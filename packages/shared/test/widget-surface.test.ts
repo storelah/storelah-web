@@ -43,19 +43,14 @@ test("null where it is not drawn: no home, page false", () => {
 });
 
 test("the templates' surfaces", () => {
-  assert.deepEqual(surfaceOf(cfgOf(FINANCE, "Spent this month"), "page"), {
-    title: "{month}",
-    unit: " spent",
-    caption: ["of_limit", "left", "days_left"],
-  });
-  assert.deepEqual(surfaceOf(cfgOf(FINANCE, "Spent this month"), "home"), { caption: ["of_limit", "days_left"] });
-  assert.deepEqual(surfaceOf(cfgOf(EXERCISE, "Last 6 months"), "home"), { weeks: 26, cell: 11, gap: 2 });
-  assert.deepEqual(surfaceOf(cfgOf(EXERCISE, "Last 6 months"), "page"), {
-    title: "Last 12 weeks",
-    weeks: 12,
-    gap: 3,
-    scale: true,
-  });
+  // Expenses' month total is Home's alone, with the bar and no line under it.
+  assert.equal(surfaceOf(cfgOf(FINANCE, "Spent this month"), "page"), null);
+  assert.deepEqual(surfaceOf(cfgOf(FINANCE, "Spent this month"), "home"), { caption: [] });
+  assert.deepEqual(surfaceOf(cfgOf(EXERCISE, "Heaviest set"), "home"), { weeks: 12, height: 56 });
+  assert.deepEqual(surfaceOf(cfgOf(EXERCISE, "Heaviest set"), "page"), { weeks: 12, height: 120 });
+  assert.deepEqual(surfaceOf(cfgOf(EXERCISE, "This month"), "page"), { weeks: 12, gap: 3, scale: true });
+  assert.equal(surfaceOf(cfgOf(EXERCISE, "This month"), "home"), null);
+  assert.deepEqual(surfaceOf(cfgOf(TODO, "Putting off"), "page"), { rows: 3 });
 });
 
 test("homeWidgets: the widgets with home, by order, other types left out", () => {
@@ -69,17 +64,13 @@ test("homeWidgets: the widgets with home, by order, other types left out", () =>
   );
   assert.deepEqual(
     homeWidgets(FINANCE).map((c) => c.title),
-    ["Spent this month", "Last 7 days"],
+    ["Spent this month", "Where it goes"],
   );
   assert.deepEqual(
     homeWidgets(EXERCISE).map((c) => c.title),
-    ["This week", "Last 6 months"],
+    ["This week", "Heaviest set"],
   );
   assert.deepEqual(homeWidgets([{ type: "summary_card", config: {} }]), []);
-});
-
-test("the two Finance widgets that carry the budget agree", () => {
-  assert.equal(cfgOf(FINANCE, "Spent this month").limit, cfgOf(FINANCE, "Last 7 days").limit);
 });
 
 test("a seeded template's to-do widgets on one table tick the same way: each names the done flag and when it was done", async () => {

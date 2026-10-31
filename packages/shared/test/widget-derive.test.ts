@@ -201,7 +201,28 @@ describe("days and bars", () => {
 });
 
 describe("streaks", () => {
+  test("weekStreak: weeks in a row that reached the goal in days, this week's counting once it has", () => {
+    // Weeks of 12, 5 and 19 Oct (this one) with 4, 4 and 2 days; two entries on one day are one day.
+    const days = [
+      ...["2026-10-12", "2026-10-13", "2026-10-15", "2026-10-17"].map((d) => b(d, 1)),
+      ...["2026-10-05", "2026-10-06", "2026-10-08", "2026-10-10"].map((d) => b(d, 3)),
+      b("2026-10-19", 2),
+      b("2026-10-20", 1),
+      // A week with 3 (28 Sep), and one with 4 before it (21 Sep): its own run.
+      ...["2026-09-28", "2026-09-29", "2026-09-30"].map((d) => b(d, 1)),
+      ...["2026-09-21", "2026-09-22", "2026-09-23", "2026-09-24"].map((d) => b(d, 1)),
+    ];
+    assert.deepEqual(D.weekStreak(TODAY, days, 4), { current: 2, best: 2, lastDay: "2026-10-12" });
+    // This week makes it with two more: three in a row.
+    const more = [...days, b("2026-10-21", 1), b("2026-10-22", 1)];
+    assert.deepEqual(D.weekStreak("2026-10-22", more, 4), { current: 3, best: 3, lastDay: "2026-10-19" });
+    // Last week missed: the run is over, the best stays.
+    const missed = days.filter((d) => !d.day.startsWith("2026-10-1"));
+    assert.deepEqual(D.weekStreak(TODAY, missed, 4).current, 0);
+    assert.deepEqual(D.weekStreak(TODAY, [], 4), { current: 0, best: 0, lastDay: null });
+  });
   test("streakLabel from the minimum on", () => {
+    assert.equal(D.streakLabel(3, 2, "week"), "3-week streak");
     assert.equal(D.streakLabel(4), "4-day streak");
     assert.equal(D.streakLabel(2), "2-day streak");
     assert.equal(D.streakLabel(1), null);
@@ -230,6 +251,34 @@ describe("groupShare", () => {
     );
     assert.equal(rows[0].ratio, 1);
     assert.equal(rows[3].ratio, 188 / 512);
+  });
+  test("ranked by count: the most frequent first, then the largest; each with its count and latest day", () => {
+    const rows = D.groupShare(
+      [
+        { label: "GrabFood", value: 96, count: 3, last: "2026-10-19" },
+        { label: "Teh tarik", value: 25.2, count: 9, last: TODAY },
+        { label: "Nasi lemak", value: 42, count: 5, last: "2026-10-20" },
+        { label: "Kopi", value: 12, count: 3, last: "2026-10-02" },
+      ],
+      3,
+      "count",
+    );
+    assert.deepEqual(
+      rows.map((r) => [r.label, r.count, r.value, r.last]),
+      [
+        ["Teh tarik", 9, 25.2, TODAY],
+        ["Nasi lemak", 5, 42, "2026-10-20"],
+        ["GrabFood", 3, 96, "2026-10-19"],
+      ],
+    );
+    assert.equal(D.timesText(9), "9 times");
+    assert.equal(D.timesText(2), "twice");
+    assert.equal(D.timesText(1), "once");
+  });
+  test("agoText: Today, Yesterday, then N days ago", () => {
+    assert.equal(D.agoText(TODAY, TODAY), "Today");
+    assert.equal(D.agoText(TODAY, "2026-10-20"), "Yesterday");
+    assert.equal(D.agoText(TODAY, "2026-10-10"), "11 days ago");
   });
   test("past `top`, the rest are left out but still count toward the shares; zeros are dropped", () => {
     const rows = D.groupShare(
@@ -273,19 +322,57 @@ describe("to-dos", () => {
       ["week-ago", "yesterday", "today-9", "today", "tomorrow", "later", "undated"],
     );
   });
-  test("boardSections per segment, empty sections left out", () => {
-    const sec = (s: "today" | "upcoming" | "done") =>
-      D.boardSections(items, s, TODAY).map((x) => [x.key, x.count, x.items.map((i) => i.id)]);
-    assert.deepEqual(sec("today"), [
-      ["overdue", 2, ["week-ago", "yesterday"]],
-      ["today", 2, ["today-9", "today"]],
-    ]);
-    assert.deepEqual(sec("upcoming"), [
-      ["tomorrow", 1, ["tomorrow"]],
-      ["later", 2, ["later", "undated"]],
+  test("boardSections per segment: Today with the overdue rolled in, This week, Later, No date; empty ones left out", () => {
+    const sec = (s: "open" | "done", list = items) =>
+      D.boardSections(list, s, TODAY).map((x) => [x.key, x.count, x.items.map((i) => i.id)]);
+    // Wed 21 Oct: this week runs to Sunday 25.
+    assert.deepEqual(sec("open"), [
+      ["today", 4, ["week-ago", "yesterday", "today-9", "today"]],
+      ["week", 1, ["tomorrow"]],
+      ["later", 1, ["later"]],
+      ["undated", 1, ["undated"]],
     ]);
     assert.deepEqual(sec("done"), [["done", 2, ["done-new", "done-old"]]]);
-    assert.deepEqual(D.boardSections([item("x", "2026-10-30")], "today", TODAY), []);
+    assert.deepEqual(sec("open", [item("sun", "2026-10-25"), item("mon", "2026-10-26")]), [
+      ["week", 1, ["sun"]],
+      ["later", 1, ["mon"]],
+    ]);
+    assert.deepEqual(D.boardSections([item("x", "2026-10-30", { done: true })], "open", TODAY), []);
+  });
+  test("rolledDueText: where an earlier one came from, in grey; today's time or nothing; later as dueText", () => {
+    assert.deepEqual(D.rolledDueText(NOW, { date: "2026-10-20" }), { label: "from yesterday", tone: "neutral" });
+    assert.deepEqual(D.rolledDueText(NOW, { date: "2026-10-15" }), { label: "from Thu", tone: "neutral" });
+    assert.deepEqual(D.rolledDueText(NOW, { date: "2026-10-13" }), { label: "from 13 Oct", tone: "neutral" });
+    assert.deepEqual(D.rolledDueText(NOW, { date: "2025-12-30" }), { label: "from 30 Dec 2025", tone: "neutral" });
+    assert.deepEqual(D.rolledDueText(NOW, { date: TODAY, time: "10:00" }), { label: "10:00", tone: "neutral" });
+    assert.equal(D.rolledDueText(NOW, { date: TODAY }), null);
+    assert.deepEqual(D.rolledDueText(NOW, { date: "2026-10-22" }), { label: "Tomorrow", tone: "neutral" });
+    assert.equal(D.rolledDueText(NOW, { date: "" }), null);
+  });
+  test("dueBefore and addedBefore: a list of what is due by its period's end, a list of what has waited", () => {
+    assert.equal(D.dueBefore({ kind: "open_items", period: "today" }, TODAY), "2026-10-22");
+    assert.equal(D.dueBefore({ kind: "open_items", period: "week" }, TODAY), "2026-10-26");
+    assert.equal(D.dueBefore({ kind: "open_items" }, TODAY), null);
+    assert.equal(D.dueBefore({ kind: "item_board", period: "today" }, TODAY), null);
+    assert.equal(D.addedBefore({ waitingDays: 7 }, TODAY), "2026-10-14");
+    assert.equal(D.addedBefore({}, TODAY), null);
+  });
+  test("waitingItems and waitedText: longest waiting first, how long in words", () => {
+    const waiting = [
+      item("new", null, { added: "2026-10-12T02:00:00Z" }),
+      item("old", "2026-10-30", { added: "2026-09-28T10:00:00+08:00" }),
+      item("done", null, { added: "2026-09-01T00:00:00Z", done: true }),
+      item("unknown", null),
+    ];
+    assert.deepEqual(
+      D.waitingItems(waiting).map((i) => i.id),
+      ["old", "new", "unknown"],
+    );
+    assert.equal(D.waitedText(TODAY, "2026-09-28T10:00:00+08:00"), "added 23 days ago");
+    // 23:30 on the 20th in Kuala Lumpur is 15:30Z: yesterday there.
+    assert.equal(D.waitedText(TODAY, "2026-10-20T15:30:00Z"), "added yesterday");
+    assert.equal(D.waitedText(TODAY, `${TODAY}T01:00:00Z`), "added today");
+    assert.equal(D.waitedText(TODAY, null), null);
   });
   test("boardSections' done list is latest first by the instant, whatever the offset, unreadable times last", () => {
     const done = [
@@ -562,14 +649,68 @@ describe("widgetHeadline and widgetIsEmpty", () => {
       empty: { kind: "top_values", tops: [] },
       headline: { value: null },
     },
+    {
+      cfg: cfg({ kind: "progress", groupBy: "exercise", aggregate: "max", field: "weight", detailField: "reps" }),
+      full: {
+        kind: "progress",
+        lines: [
+          {
+            group: "Bench press",
+            count: 6,
+            points: [
+              { week: "2026-10-12", value: 52.5, detail: 8 },
+              { week: "2026-10-19", value: 55, detail: 8 },
+            ],
+          },
+          { group: "Squat", count: 3, points: [{ week: "2026-10-19", value: 80, detail: 8 }] },
+        ],
+      },
+      empty: { kind: "progress", lines: [] },
+      headline: { value: 55, caption: "Bench press" },
+    },
+    {
+      // A cost is never empty: before the first visit the cost itself is the figure.
+      cfg: cfg({ kind: "cost_per_use", cost: 200, dayLabel: "visits" }),
+      full: { kind: "cost_per_use", used: 16 },
+      empty: { kind: "cost_per_use", used: 16 },
+      headline: { value: 12.5, caption: "16 visits" },
+    },
   ];
   for (const c of cases) {
     test(c.cfg.kind, () => {
       assert.deepEqual(D.widgetHeadline(c.cfg, c.full, TODAY), c.headline);
       assert.equal(D.widgetIsEmpty(c.cfg, c.full), false);
-      assert.equal(D.widgetIsEmpty(c.cfg, c.empty), true);
+      assert.equal(D.widgetIsEmpty(c.cfg, c.empty), c.cfg.kind !== "cost_per_use");
     });
   }
+  test("a cost before its first use reads as the cost itself, with no visits yet", () => {
+    assert.deepEqual(
+      D.widgetHeadline(
+        cfg({ kind: "cost_per_use", cost: 200, dayLabel: "visits" }),
+        { kind: "cost_per_use", used: 0 },
+        TODAY,
+      ),
+      {
+        value: 200,
+        caption: "No visits yet",
+      },
+    );
+    assert.equal(D.usesText(1, "visits"), "1 visit");
+    assert.equal(D.usesText(3), "3 days");
+    assert.equal(D.costPerUse(200, 3), 66.67);
+    assert.equal(D.costPerUse(200, 0), null);
+  });
+  test("a list that rolls the overdue ones in has no overdue caption", () => {
+    const data: WidgetData = {
+      kind: "open_items",
+      items: [item("a", "2026-10-20"), item("b", TODAY)],
+      total: 2,
+      any: true,
+    };
+    const base = { kind: "open_items" as const, titleField: "t", dueField: "d", doneField: "x" };
+    assert.deepEqual(D.widgetHeadline(cfg({ ...base, period: "today" }), data, TODAY), { value: 2 });
+    assert.deepEqual(D.widgetHeadline(cfg({ ...base, waitingDays: 7 }), data, TODAY), { value: 2 });
+  });
   test("a total without a limit has no caption; a week_days with entries before this week is not empty", () => {
     assert.deepEqual(
       D.widgetHeadline(
@@ -602,14 +743,28 @@ describe("openItemsFromRows", () => {
       row("e", { title: "Listed", due: "2026-10-20T01:00:00Z", done: false }),
     ];
     assert.deepEqual(D.openItemsFromRows(rows, cfg, "datetime", new Set(["e"])), [
-      { id: "a", title: "Call the bank", due: "2026-10-21", time: "10:00", done: false, doneAt: null },
-      { id: "b", title: "Book dentist", due: "2026-10-22", time: "09:30", done: false, doneAt: null },
-      { id: "c", title: "Undated", due: null, time: null, done: false, doneAt: null },
+      { id: "a", title: "Call the bank", due: "2026-10-21", time: "10:00", done: false, doneAt: null, added: null },
+      { id: "b", title: "Book dentist", due: "2026-10-22", time: "09:30", done: false, doneAt: null, added: null },
+      { id: "c", title: "Undated", due: null, time: null, done: false, doneAt: null, added: null },
     ]);
+    // A list of what is due by today's end: only the dated ones before tomorrow.
+    assert.deepEqual(
+      D.openItemsFromRows(rows, cfg, "datetime", new Set(["e"]), "2026-10-22").map((i) => i.id),
+      ["a"],
+    );
   });
-  test("a date field keeps its day and has no time", () => {
-    assert.deepEqual(D.openItemsFromRows([row("a", { title: "x", due: "2026-10-23" })], cfg, "date"), [
-      { id: "a", title: "x", due: "2026-10-23", time: null, done: false, doneAt: null },
+  test("a date field keeps its day and has no time; the row's saved time is when it was added", () => {
+    const saved = { ...row("a", { title: "x", due: "2026-10-23" }), createdAt: "2026-10-01T02:00:00.000Z" };
+    assert.deepEqual(D.openItemsFromRows([saved], cfg, "date"), [
+      {
+        id: "a",
+        title: "x",
+        due: "2026-10-23",
+        time: null,
+        done: false,
+        doneAt: null,
+        added: "2026-10-01T02:00:00.000Z",
+      },
     ]);
   });
 });
@@ -652,12 +807,11 @@ test("emptyText: a to-do list with to-dos but none open is all done; anything el
   assert.equal(D.emptyText({ kind: "entries", rows: [], total: 0 }), "Nothing yet");
 });
 
-test("boardEmptyText: Today and Upcoming all done once the table has to-dos, Done nothing yet", () => {
+test("boardEmptyText: the open segment all done once the table has to-dos, Done nothing yet", () => {
   const done = { kind: "item_board" as const, items: [item("d", null, { done: true })], total: 0, any: true };
   const none = { kind: "item_board" as const, items: [], total: 0, any: false };
-  assert.equal(D.boardEmptyText(done, "today"), "All done");
-  assert.equal(D.boardEmptyText(done, "upcoming"), "All done");
-  assert.equal(D.boardEmptyText(none, "today"), "Nothing yet");
+  assert.equal(D.boardEmptyText(done, "open"), "All done");
+  assert.equal(D.boardEmptyText(none, "open"), "Nothing yet");
   assert.equal(D.boardEmptyText({ ...done, items: [] }, "done"), "Nothing yet");
 });
 
@@ -675,4 +829,68 @@ test("clockTime drops a leading zero and any seconds", () => {
   assert.equal(D.clockTime("09:30"), "9:30");
   assert.equal(D.clockTime("09:30:00"), "9:30");
   assert.equal(D.clockTime("14:05"), "14:05");
+});
+
+describe("heatMonth: the calendar month, Monday first, days outside it blank", () => {
+  test("October 2026: five weeks from Mon 28 Sep, weekday columns, the 1st a Thursday", () => {
+    const { columns, months } = D.heatMonth(TODAY, [b("2026-10-01", 2, 9), b("2026-09-30", 1, 4), b(TODAY, 1, 12)]);
+    assert.equal(columns.length, 7);
+    assert.ok(columns.every((c) => c.length === 5));
+    assert.deepEqual(
+      months.map((m) => m.label),
+      ["M", "T", "W", "T", "F", "S", "S"],
+    );
+    // Row 0: Mon 28 Sep to Sun 4 Oct. Sep 30 is outside, with nothing in it; the 1st holds its sets.
+    assert.equal(columns[2][0].day, "2026-09-30");
+    assert.equal(columns[2][0].outside, true);
+    assert.equal(columns[2][0].value, 0);
+    assert.deepEqual(columns[3][0], { day: "2026-10-01", value: 9, count: 2, future: false });
+    // Sun 1 Nov closes the last row, outside and to come.
+    assert.deepEqual(columns[6][4], { day: "2026-11-01", value: 0, count: 0, future: true, outside: true });
+    const levels = D.heatCellLevels(columns);
+    assert.equal(levels[2][0], -1);
+    assert.ok(levels[3][0] > 0);
+    // Thu 22 Oct is still to come.
+    assert.equal(levels[3][3], -1);
+  });
+  test("a month heatmap's figure and emptiness count only the month so far", () => {
+    const month = {
+      collection: "x",
+      kind: "heatmap",
+      aggregate: "sum",
+      field: "sets",
+      period: "month",
+    } as WidgetConfig;
+    const days = [b("2026-09-30", 1, 4), b("2026-10-02", 1, 16), b(TODAY, 1, 12)];
+    assert.deepEqual(D.widgetHeadline(month, { kind: "heatmap", days }, TODAY), { value: 28 });
+    assert.equal(D.widgetIsEmpty(month, { kind: "heatmap", days: [b("2026-09-30", 1, 4)] }, TODAY), true);
+    assert.equal(D.widgetIsEmpty(month, { kind: "heatmap", days }, TODAY), false);
+  });
+});
+
+describe("progress", () => {
+  const line = {
+    collection: "x",
+    kind: "progress",
+    groupBy: "exercise",
+    aggregate: "max",
+    field: "weight",
+  } as WidgetConfig;
+  test("the weeks read: the most either surface draws, else 12; from that Monday to today", () => {
+    assert.equal(D.progressWeeks(line), 12);
+    assert.equal(D.progressWeeks({ ...line, home: { order: 2, weeks: 8 }, page: { weeks: 20 } }), 20);
+    assert.equal(D.progressWeeks({ ...line, home: { order: 2, weeks: 26 }, page: false }), 26);
+    assert.deepEqual(D.progressRange(TODAY, 12), { from: "2026-08-03", to: "2026-10-22" });
+  });
+  test("a surface drawing fewer weeks than were read keeps the latest", () => {
+    const points = [
+      { week: "2026-08-03", value: 45, detail: 8 },
+      { week: "2026-09-28", value: 50, detail: 8 },
+      { week: "2026-10-19", value: 55, detail: 6 },
+    ];
+    assert.deepEqual(
+      D.progressPoints({ group: "Bench press", count: 3, points }, TODAY, 4).map((p) => p.week),
+      ["2026-09-28", "2026-10-19"],
+    );
+  });
 });

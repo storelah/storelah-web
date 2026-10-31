@@ -11,10 +11,11 @@
 //  - whatever is left must still pass the component's lint on the new tables (a field whose type changed), else it is
 //    left out.
 // The model never sees the widgets, but it decides their numbers: the prompt lists each kept card's thresholds
-// (keptThresholds: a limit, a goal, with their values), and the reply may set new ones (KeptValues, from the person's
-// brief); carryWidgets applies them, a limit to every kept widget sharing it on the same table (a budget shown twice
-// stays one budget). A builder card the model added that repeats a kept threshold, measuring the same thing (a burndown
-// or a goal "down" for the same monthly amount, a goal "up" for the same weekly count), is dropped: one number, one card.
+// (keptThresholds: a limit, a goal, a cost, with their values), and the reply may set new ones (KeptValues, from the
+// person's brief: "my gym is RM 150"); carryWidgets applies them, a limit to every kept widget sharing it on the same
+// table (a budget shown twice stays one budget). A builder card the model added that repeats a kept threshold,
+// measuring the same thing (a burndown or a goal "down" for the same monthly amount, a goal "up" for the same count or
+// sum), is dropped: one number, one card.
 // Pure: no React, no network.
 import { Type, type Static } from "@sinclair/typebox";
 
@@ -27,13 +28,14 @@ const isDated = (type: string) => (DATED as readonly string[]).includes(type);
 
 type Comp = { type: string; version: number; title: string; config: Record<string, unknown> };
 
-/** What the design reply may say about the kept cards' numbers: by title, a new limit or goal (positive). */
+/** What the design reply may say about the kept cards' numbers: by title, a new limit, goal or cost (positive). */
 export const KeptValuesSchema = Type.Array(
   Type.Object(
     {
       title: Type.String({ minLength: 1, maxLength: 60 }),
       limit: Type.Optional(Type.Number({ exclusiveMinimum: 0 })),
       goal: Type.Optional(Type.Number({ exclusiveMinimum: 0 })),
+      cost: Type.Optional(Type.Number({ exclusiveMinimum: 0 })),
     },
     { additionalProperties: false },
   ),
@@ -41,22 +43,31 @@ export const KeptValuesSchema = Type.Array(
 );
 export type KeptValues = Static<typeof KeptValuesSchema>;
 
-/** A kept card's numbers the person may set, with their current values (for the prompt). */
-export type KeptThreshold = { title: string; limit?: number; goal?: number; period?: string };
+/** The numbers a kept widget may hold that the person sets: a ceiling, a target, what they pay. */
+const THRESHOLDS = ["limit", "goal", "cost"] as const;
 
-/** Each kept widget by title, with its limit or goal (and the period it is for) when it has one. */
+/** A kept card's numbers the person may set, with their current values (for the prompt). */
+export type KeptThreshold = { title: string; limit?: number; goal?: number; cost?: number; period?: string };
+
+/** Each kept widget by title, with its limit, goal or cost (and the period it is for) when it has one. */
 export function keptThresholds(components: readonly Comp[]): KeptThreshold[] {
   return components.filter(isWidget).flatMap((c) => {
-    const { limit, goal, period, kind } = c.config as { limit?: number; goal?: number; period?: string; kind?: string };
-    if (limit === undefined && goal === undefined) return [{ title: c.title }];
-    // A daily_bars widget's limit is the period's budget it divides by the days (widgets/derive.ts dailyLimit).
+    const config = c.config as { limit?: number; goal?: number; cost?: number; period?: string; kind?: string };
+    const { period, kind } = config;
+    if (THRESHOLDS.every((k) => config[k] === undefined)) return [{ title: c.title }];
+    // A daily_bars widget's limit is the period's budget it divides by the days (widgets/derive.ts dailyLimit); a cost
+    // is a month's unless its period says otherwise.
     const span =
-      period ?? (kind === "daily_bars" ? "month" : kind === "week_days" || kind === "week_bars" ? "week" : undefined);
+      period ??
+      (kind === "daily_bars" || kind === "cost_per_use"
+        ? "month"
+        : kind === "week_days" || kind === "week_bars"
+          ? "week"
+          : undefined);
     return [
       {
         title: c.title,
-        ...(limit !== undefined ? { limit } : {}),
-        ...(goal !== undefined ? { goal } : {}),
+        ...Object.fromEntries(THRESHOLDS.filter((k) => config[k] !== undefined).map((k) => [k, config[k]])),
         ...(span ? { period: span } : {}),
       },
     ];
@@ -65,15 +76,15 @@ export function keptThresholds(components: readonly Comp[]): KeptThreshold[] {
 
 /**
  * The template's widgets with the reply's numbers: a `limit` set on one sets it on every kept widget of the same table
- * that had the same limit (so a budget drawn twice stays equal); a `goal` likewise. Titles it does not know, and a
- * number for a threshold the widget has not got, are ignored.
+ * that had the same limit (so a budget drawn twice stays equal); a `goal` and a `cost` likewise. Titles it does not
+ * know, and a number for a threshold the widget has not got, are ignored.
  */
 export function applyKeptValues(components: readonly Comp[], values: KeptValues = []): Comp[] {
   let out = [...components];
   for (const v of values) {
     const target = out.find((c) => isWidget(c) && c.title === v.title);
     if (!target) continue;
-    for (const key of ["limit", "goal"] as const) {
+    for (const key of THRESHOLDS) {
       const next = v[key];
       const was = target.config[key];
       if (next === undefined || was === undefined) continue;
@@ -100,7 +111,8 @@ const sameMeasure = (a: Measure, b: Measure) =>
 
 /**
  * A kept widget's threshold as a measure: a limit is a budget over the summed field for the period (a daily_bars
- * widget's limit is the month's, divided by the days); week_days' goal counts this week's entries.
+ * widget's limit is the month's, divided by the days); week_days' goal counts this week's days with an entry ("days"),
+ * which no builder card counts (a goal counts entries: four exercises on one day are four), so none repeats it.
  */
 function keptMeasure(k: Comp): { limit?: Measure; goal?: Measure } {
   const c = k.config as {
@@ -117,7 +129,7 @@ function keptMeasure(k: Comp): { limit?: Measure; goal?: Measure } {
     (c.kind === "daily_bars" ? "month" : c.kind === "week_days" || c.kind === "week_bars" ? "week" : "month");
   const m: Measure = {
     collection: c.collection,
-    aggregate: c.aggregate ?? "sum",
+    aggregate: c.kind === "week_days" ? "days" : (c.aggregate ?? "sum"),
     field: c.field,
     period,
     filtered: false,

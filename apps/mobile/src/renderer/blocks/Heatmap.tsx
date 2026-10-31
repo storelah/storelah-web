@@ -2,6 +2,8 @@
 // (0..3; -1 is a day still to come, left blank), month names along the top. `fit` either keeps the squares' size and
 // shows as many of the latest weeks as the width holds ({ cell, gap }), or shows the latest `columns` weeks stretched
 // to the width ({ columns, gap }). No day with activity is "Nothing yet". `scale` adds "Less ▢▢▢▢ More" under it.
+// A calendar month is the same grid turned: one column per weekday, its weeks top to bottom, the weekday initials
+// along the top (`months` labels any column), as many rows as its columns hold.
 import { useState } from "react";
 import { StyleSheet, View, type LayoutChangeEvent } from "react-native";
 import Svg, { Rect, Text as SvgText } from "react-native-svg";
@@ -55,7 +57,8 @@ export function Heatmap({ columns, months, fit, scale = false, accessibilityLabe
   const band = big ? H.monthBand : H.monthBandSmall;
   const radius = big ? H.radius : H.radiusSmall;
   const drawnWidth = count > 0 ? count * cell + (count - 1) * fit.gap : 0;
-  const height = band + DAYS * cell + (DAYS - 1) * fit.gap;
+  const rows = columns.reduce((most, col) => Math.max(most, col.length), 0) || DAYS;
+  const height = band + rows * cell + (rows - 1) * fit.gap;
 
   return (
     <View style={styles.wrap} onLayout={onLayout} testID={testID ?? "heatmap"}>

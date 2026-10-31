@@ -1,7 +1,7 @@
 /**
  * Customise on a featured template (/build): the base the design model is given (build-chat.ts baseOf) holds only
  * builder components, so it passes the same schema and lint the model's answer is held to, and the prompt names the
- * template's widgets that come back on their own after the build, with the limits and goals the reply may set
+ * template's widgets that come back on their own after the build, with the limits, goals and costs the reply may set
  * (packages/shared/src/build/carry-widgets.ts).
  * No model is called and nothing is read or written, but build-chat.ts loads the db client, which needs a DATABASE_URL:
  * skipped unless TEST_DATABASE_URL is set (see tenant-isolation.test.ts).
@@ -33,6 +33,7 @@ for (const slug of ["personal-finance", "todo-list", "exercise"]) {
     for (const k of base.kept ?? []) {
       if (k.limit !== undefined) assert.ok(prompt.includes(`"${k.title}": limit for the ${k.period} ${k.limit}`), k.title);
       if (k.goal !== undefined) assert.ok(prompt.includes(`"${k.title}": goal for the ${k.period} ${k.goal}`), k.title);
+      if (k.cost !== undefined) assert.ok(prompt.includes(`"${k.title}": cost for the ${k.period} ${k.cost}`), k.title);
     }
     assert.ok(prompt.includes('put it in "kept"'));
   });

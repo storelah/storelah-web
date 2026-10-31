@@ -8,6 +8,7 @@ import { carryWidgets, fitWidget, keptThresholds, withoutWidgets } from "../src/
 import type { WidgetConfig } from "../src/registry/types/widget";
 import { toBlueprint } from "../src/templates/spec";
 import { seededSpecs } from "./seeded";
+import { lifts, workouts } from "./widget-fixtures";
 
 const FEATURED = ["personal-finance", "todo-list", "exercise"];
 
@@ -49,105 +50,102 @@ test("a model answer that keeps every table and column gets every widget back, i
   }
 });
 
-test("an answer without Exercise's duration: every widget but the heatmap, Recent workouts without its minutes", async () => {
+test("an answer without Gym's reps keeps every widget, the heaviest set without its reps; without weight it goes", async () => {
   const { spec } = (await featured())[2];
   const answer = baseOf(spec);
-  const noDuration: Blueprint = {
+  const without = (key: string): Blueprint => ({
     ...answer,
-    collections: answer.collections.map((c) =>
-      c.key === "workouts" ? { ...c, fields: c.fields.filter((f) => f.key !== "duration") } : c,
-    ),
-  };
-  const out = carryWidgets(noDuration, spec.components);
-  const widgets = out.components.filter((c) => (c.type as string) === "widget");
+    collections: answer.collections.map((c) => (c.key === "lifts" ? { ...c, fields: c.fields.filter((f) => f.key !== key) } : c)),
+  });
+  const widgets = (bp: Blueprint) => carryWidgets(bp, spec.components).components.filter((c) => (c.type as string) === "widget");
+  const noReps = widgets(without("reps"));
+  assert.deepEqual(noReps.map((c) => c.title), widgetTitles(spec.components));
+  const heaviest = noReps.find((c) => c.title === "Heaviest set")!.config as WidgetConfig;
+  assert.equal(heaviest.detailField, undefined);
+  assert.equal(heaviest.field, "weight");
+  // The weight is what the line measures: the card goes, the rest stay.
   assert.deepEqual(
-    widgets.map((c) => c.title),
-    widgetTitles(spec.components).filter((t) => t !== "Last 6 months"),
+    widgets(without("weight")).map((c) => c.title),
+    widgetTitles(spec.components).filter((t) => t !== "Heaviest set"),
   );
-  const recent = widgets.find((c) => c.title === "Recent workouts")!.config as WidgetConfig;
-  assert.equal(recent.trailingField, undefined);
-  assert.equal(recent.titleField, "name");
 });
 
-test("a widget on a dropped table, or whose field changed type, is left out; a gone related table is dropped from it", async () => {
-  const { spec } = (await featured())[2];
-  const answer = baseOf(spec);
-  const noLifts: Blueprint = { ...answer, collections: answer.collections.filter((c) => c.key !== "lifts") };
-  const kept = carryWidgets(noLifts, spec.components).components.filter((c) => (c.type as string) === "widget");
-  assert.equal(
-    kept.some((c) => c.title === "Personal bests"),
-    false,
-  );
-  const recent = kept.find((c) => c.title === "Recent workouts")!.config as WidgetConfig;
-  assert.equal(recent.related, undefined);
-  // Duration turned into text: the heatmap cannot sum it.
-  const textDuration: Blueprint = {
+test("a widget on a dropped table, or whose field changed type, is left out", async () => {
+  const [finance, , gym] = await featured();
+  // Expenses without Money in: every card reads Spending, so all of them stay.
+  const noIncome: Blueprint = { ...baseOf(finance.spec), collections: baseOf(finance.spec).collections.filter((c) => c.key !== "income") };
+  assert.deepEqual(widgetTitles(carryWidgets(noIncome, finance.spec.components).components), widgetTitles(finance.spec.components));
+  // Gym's sets turned into text: the cards that sum them cannot.
+  const answer = baseOf(gym.spec);
+  const textSets: Blueprint = {
     ...answer,
     collections: answer.collections.map((c) =>
-      c.key === "workouts"
-        ? {
-            ...c,
-            fields: c.fields.map((f) => (f.key === "duration" ? { ...f, type: "text" as const, options: {} } : f)),
-          }
-        : c,
+      c.key === "lifts" ? { ...c, fields: c.fields.map((f) => (f.key === "sets" ? { ...f, type: "text" as const, options: {} } : f)) } : c,
     ),
   };
-  const heat = spec.components.find((c) => c.title === "Last 6 months")!;
-  assert.equal(fitWidget(heat, textDuration), null);
+  assert.deepEqual(widgetTitles(carryWidgets(textSets, gym.spec.components).components), ["This week", "Heaviest set", "Cost per visit"]);
+  assert.equal(fitWidget(gym.spec.components.find((c) => c.title === "This month")!, textSets), null);
 });
 
-test("a related table that keeps no date to join by is dropped from the widget, which stays (Customise)", async () => {
-  const { spec } = (await featured())[2];
-  const answer = baseOf(spec);
-  const noLiftDate: Blueprint = {
-    ...answer,
-    collections: answer.collections.map((c) => (c.key === "lifts" ? { ...c, fields: c.fields.filter((f) => f.key !== "date") } : c)),
+test("a related table that is gone, or keeps no date to join by, is dropped from the widget, which stays (Customise)", () => {
+  const recent = {
+    type: "widget",
+    version: 1,
+    title: "Recent workouts",
+    config: { collection: "workouts", kind: "entries", titleField: "name", related: { collection: "lifts", label: "exercises" } },
   };
-  const recentComp = spec.components.find((c) => c.title === "Recent workouts")!;
-  assert.equal((recentComp.config as WidgetConfig).related?.dateField, undefined);
-  const fitted = fitWidget(recentComp, noLiftDate);
+  const table = (c: typeof workouts) => ({ key: c.key, label: c.label, description: c.label, fields: c.fields });
+  const bp = (others: (typeof workouts)[]): Pick<Blueprint, "collections"> => ({ collections: [table(workouts), ...others.map(table)] });
+  assert.ok((fitWidget(recent, bp([lifts]))!.config as WidgetConfig).related, "with its date, the join stays");
+  assert.equal((fitWidget(recent, bp([]))!.config as WidgetConfig).related, undefined);
+  const noDate = { ...lifts, fields: lifts.fields.filter((f) => f.key !== "date") };
+  const fitted = fitWidget(recent, bp([noDate]));
   assert.ok(fitted, "Recent workouts is kept");
   assert.equal((fitted.config as WidgetConfig).related, undefined);
-  // With its date still there, the join stays.
-  assert.ok((fitWidget(recentComp, answer)!.config as WidgetConfig).related);
 });
 
 const cfgOf = (bp: Blueprint, title: string) => bp.components.find((c) => c.title === title)!.config as WidgetConfig;
 
-test("keptThresholds lists every kept card, with the limit or goal it holds now and its period", async () => {
-  const [finance, , exercise] = await featured();
-  assert.deepEqual(keptThresholds(finance.spec.components).slice(0, 2), [
-    { title: "Spent this month", limit: 3000, period: "month" },
-    { title: "Last 7 days", limit: 3000, period: "month" },
+test("keptThresholds lists every kept card, with the limit, goal or cost it holds now and its period", async () => {
+  const [finance, , gym] = await featured();
+  assert.deepEqual(keptThresholds(finance.spec.components), [
+    { title: "Spent this month", limit: 2500, period: "month" },
+    { title: "Where it goes" },
+    { title: "Adds up" },
+    { title: "Last 7 days" },
   ]);
-  assert.deepEqual(keptThresholds(exercise.spec.components)[0], { title: "This week", goal: 4, period: "week" });
-  assert.deepEqual(keptThresholds(exercise.spec.components)[1], { title: "Last 6 months" });
+  const kept = keptThresholds(gym.spec.components);
+  assert.deepEqual(kept[0], { title: "This week", goal: 4, period: "week" });
+  assert.deepEqual(kept[1], { title: "Heaviest set" });
+  assert.deepEqual(kept.find((k) => k.title === "Cost per visit"), { title: "Cost per visit", cost: 200, period: "month" });
 });
 
-test("the reply's numbers reach the kept widgets: a limit on one sets the budget both Finance cards share", async () => {
-  const [finance, , exercise] = await featured();
+test("the reply's numbers reach the kept widgets: the budget, the weekly goal and the membership cost", async () => {
+  const [finance, , gym] = await featured();
   const f = carryWidgets(baseOf(finance.spec), finance.spec.components, [{ title: "Spent this month", limit: 4000 }]);
   assert.equal(cfgOf(f, "Spent this month").limit, 4000);
-  assert.equal(cfgOf(f, "Last 7 days").limit, 4000);
-  const e = carryWidgets(baseOf(exercise.spec), exercise.spec.components, [{ title: "This week", goal: 5 }]);
-  assert.equal(cfgOf(e, "This week").goal, 5);
+  const g = carryWidgets(baseOf(gym.spec), gym.spec.components, [
+    { title: "This week", goal: 3 },
+    { title: "Cost per visit", cost: 150 },
+  ]);
+  assert.equal(cfgOf(g, "This week").goal, 3);
+  assert.equal(cfgOf(g, "Cost per visit").cost, 150);
   // None given, an unknown title, or a number for a threshold the card has not got: the template's own.
   const none = carryWidgets(baseOf(finance.spec), finance.spec.components);
-  assert.equal(cfgOf(none, "Spent this month").limit, 3000);
+  assert.equal(cfgOf(none, "Spent this month").limit, 2500);
   const odd = carryWidgets(baseOf(finance.spec), finance.spec.components, [
     { title: "Nope", limit: 9 },
-    { title: "By category", limit: 9 },
+    { title: "Where it goes", limit: 9 },
     { title: "Spent this month", goal: 9 },
+    { title: "Spent this month", cost: 9 },
   ]);
-  assert.deepEqual(
-    [cfgOf(odd, "Spent this month").limit, cfgOf(odd, "Last 7 days").limit, cfgOf(odd, "By category").limit],
-    [3000, 3000, undefined],
-  );
+  assert.deepEqual([cfgOf(odd, "Spent this month").limit, cfgOf(odd, "Where it goes").limit], [2500, undefined]);
   assert.equal(cfgOf(odd, "Spent this month").goal, undefined);
+  assert.equal(cfgOf(odd, "Spent this month").cost, undefined);
 });
 
-test("a builder card the model added that measures a kept budget or goal again is dropped; one measuring something else stays", async () => {
-  const [finance, , exercise] = await featured();
+test("a builder card the model added that measures a kept budget again is dropped; one measuring something else stays", async () => {
+  const [finance, , gym] = await featured();
   const card = (type: string, title: string, config: Record<string, unknown>) => ({ type, version: 1, title, config });
   const titlesOf = (bp: Blueprint, type: string) => bp.components.filter((c) => c.type === type).map((c) => c.title);
 
@@ -199,22 +197,13 @@ test("a builder card the model added that measures a kept budget or goal again i
   const plain = { ...answer, components: [...answer.components, ...extras] } as Blueprint;
   assert.equal(carryWidgets(plain, []).components.length, plain.components.length);
 
-  // Exercise: a weekly count of workouts repeats "This week"'s goal; 300 minutes a week, or lifts a week, do not.
-  const ex = baseOf(exercise.spec);
+  // Gym: "This week" counts days trained, which no goal counts (a goal counts entries: four exercises on one day are
+  // four), so a weekly count or sum of exercises stays beside it.
+  const ex = baseOf(gym.spec);
   const exExtras = [
-    card("goal", "Workouts a week", { collection: "workouts", aggregate: "count", period: "week", target: 5 }),
-    card("goal", "300 minutes a week", {
-      collection: "workouts",
-      aggregate: "sum",
-      field: "duration",
-      period: "week",
-      target: 300,
-    }),
-    card("goal", "Lifts a week", { collection: "lifts", aggregate: "count", period: "week", target: 20 }),
+    card("goal", "Exercises a week", { collection: "lifts", aggregate: "count", period: "week", target: 20 }),
+    card("goal", "Sets a week", { collection: "lifts", aggregate: "sum", field: "sets", period: "week", target: 60 }),
   ];
-  const exOut = carryWidgets(
-    { ...ex, components: [...ex.components, ...exExtras] } as Blueprint,
-    exercise.spec.components,
-  );
-  assert.deepEqual(titlesOf(exOut, "goal"), ["300 minutes a week", "Lifts a week"]);
+  const exOut = carryWidgets({ ...ex, components: [...ex.components, ...exExtras] } as Blueprint, gym.spec.components);
+  assert.deepEqual(titlesOf(exOut, "goal"), ["Exercises a week", "Sets a week"]);
 });

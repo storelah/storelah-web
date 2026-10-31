@@ -1,8 +1,9 @@
 /**
  * What a widget reads from the database (src/lib/widget-data.ts, the web view's `load` and so GET /api/apps/[slug]/data)
- * for the three widget templates (Finance, To-do list, Exercise), on entries written relative to today:
- *  - the figures each kind returns (the last 7 days' spend, open to-dos soonest first with their due time, done ones
- *    after, each lift's best weight on the first day it was reached, "N exercises" per workout day);
+ * for the three widget templates (Expenses, To-do, Gym), on entries written relative to today:
+ *  - the figures each kind returns (the last 7 days' spend, the things bought most often with their counts, open to-dos
+ *    soonest first with their due time, done ones after, today's with the overdue rolled in, the ones waiting longest
+ *    by when they were added, each lift's heaviest set a week with its reps);
  *  - the same data as the template preview computes in memory from the same entries (previewWidget), where the two are
  *    meant to agree;
  *  - a to-do ticked off and back (src/lib/record-change.ts, PATCH /api/records/[id], with records/mark-done.ts's patches):
@@ -16,6 +17,10 @@ import type { WidgetConfig } from "@storelah/shared/registry/types/widget";
 import type { SampleRow } from "@storelah/shared/templates/sample";
 import type { WidgetData } from "@storelah/shared/widgets/data";
 import type { AppBundle } from "@/lib/apps";
+import { periodRange } from "@storelah/shared/records/shape";
+
+/** This month's days (half-open), as the month's cards read them. */
+const periodOf = (today: string) => periodRange("month", 0, today)!;
 
 const url = process.env.TEST_DATABASE_URL;
 const skip = url ? false : "set TEST_DATABASE_URL to a migrated throwaway Postgres to run it";
@@ -76,11 +81,14 @@ describe("widget data for the three widget templates", { skip }, () => {
     }
     rows.set("personal-finance", {
       expenses: [
-        { date: day(-10), item: "Rent share", amount: 900, category: "bills", payment: "online_banking" },
-        { date: day(-3), item: "Groceries", amount: 150, category: "shopping", payment: "card" },
-        { date: day(-1), item: "Grab", amount: 20, category: "transport", payment: "ewallet" },
-        { date: today, item: "Lunch", amount: 12.5, category: "food", payment: "cash" },
+        { date: day(-10), item: "Room rent", amount: 900, category: "bills" },
+        { date: day(-3), item: "Teh tarik", amount: 2.8, category: "food" },
+        { date: day(-3), item: "Shopee", amount: 150, category: "shopping" },
+        { date: day(-1), item: "teh tarik ", amount: 3, category: "food" },
+        { date: day(-1), item: "Grab home", amount: 20, category: "transport" },
+        { date: today, item: "Dinner with friends", amount: 30, category: "food", owed: 90, owed_by: "Mei, Hafiz, Wei" },
       ],
+      income: [{ date: day(-2), source: "Salary", amount: 3300 }],
     });
     rows.set("todo-list", {
       tasks: [
@@ -92,18 +100,14 @@ describe("widget data for the three widget templates", { skip }, () => {
       ],
     });
     rows.set("exercise", {
-      workouts: [
-        { date: day(-5), name: "Push day", muscle_group: "chest", duration: 55 },
-        { date: day(-2), name: "Leg day", muscle_group: "legs", duration: 60 },
-        { date: today, name: "Morning run", muscle_group: "cardio", duration: 30 },
-      ],
       lifts: [
-        { date: day(-5), exercise: "Bench press", sets: 4, reps: 8, weight: 60, workout: "Push day" },
-        { date: day(-2), exercise: "Squat", sets: 5, reps: 5, weight: 100, workout: "Leg day" },
-        { date: day(-2), exercise: "Bench press", sets: 3, reps: 5, weight: 60, workout: "Leg day" },
-        { date: today, exercise: "Deadlift", sets: 3, reps: 5, weight: 120, workout: "Morning run" },
-        { date: today, exercise: "Bench press", sets: 3, reps: 8, weight: 55, workout: "Morning run" },
-        { date: today, exercise: "Squat", sets: 3, reps: 8, weight: 90, workout: "Morning run" },
+        { date: day(-5), exercise: "Bench press", muscle_group: "chest", sets: 4, reps: 8, weight: 60, weights: "50, 55, 60, 60" },
+        { date: day(-2), exercise: "Squat", muscle_group: "legs", sets: 5, reps: 5, weight: 100 },
+        { date: day(-2), exercise: "Bench press", muscle_group: "chest", sets: 3, reps: 5, weight: 60 },
+        { date: day(-2), exercise: "Treadmill", muscle_group: "cardio", minutes: 20 },
+        { date: today, exercise: "Deadlift", muscle_group: "back", sets: 3, reps: 5, weight: 120 },
+        { date: today, exercise: "Bench press", muscle_group: "chest", sets: 3, reps: 8, weight: 55 },
+        { date: today, exercise: "Squat", muscle_group: "legs", sets: 3, reps: 8, weight: 90 },
       ],
     });
     for (const [slug, data] of rows) {
@@ -145,18 +149,25 @@ describe("widget data for the three widget templates", { skip }, () => {
   }
   const byDay = <T extends { day: string }>(list: T[]) => [...list].sort((a, b) => a.day.localeCompare(b.day));
 
-  test("Finance: the last 7 days' spend by day, and the month's total against last month's", async () => {
+  test("Expenses: the last 7 days' spend by day, the month's total, and what was bought most often", async () => {
     const { data } = await read("personal-finance", "Last 7 days");
     assert.equal(data.kind, "daily_bars");
     if (data.kind !== "daily_bars") return;
     assert.deepEqual(
       byDay(data.days).map((d) => [d.day, d.value]),
       [
-        [day(-3), 150],
-        [day(-1), 20],
-        [day(0), 12.5],
+        [day(-3), 152.8],
+        [day(-1), 23],
+        [day(0), 30],
       ],
     );
+    // Teh tarik twice, whatever its case and spaces, shown as last written; the rest once each.
+    const adds = (await read("personal-finance", "Adds up")).data;
+    assert.ok(adds.kind === "group_share");
+    const month = periodOf(today);
+    const teh = rows.get("personal-finance")!.expenses.filter((r) => String(r.item).trim().toLowerCase() === "teh tarik" && String(r.date) >= month.from);
+    if (teh.length === 2) assert.deepEqual(adds.groups[0], { label: "teh tarik", value: 5.8, count: 2, last: day(-1) });
+    assert.ok(adds.groups.every((g, i) => i === 0 || (g.count ?? 0) <= (adds.groups[i - 1].count ?? 0)));
     const total = (await read("personal-finance", "Spent this month")).data;
     assert.equal(total.kind, "total");
     if (total.kind !== "total") return;
@@ -182,8 +193,17 @@ describe("widget data for the three widget templates", { skip }, () => {
     );
     assert.equal(data.items[4].doneAt, at(0, "08:15"));
     assert.equal(data.total, 4, "every open one");
+    // Today: the ones due by today's end, the overdue rolled in first; nothing undated or later.
     const home = (await read("todo-list", "Today")).data;
-    assert.ok(home.kind === "open_items" && home.items.every((i) => !i.done) && home.items.length === 4);
+    assert.ok(home.kind === "open_items");
+    assert.deepEqual(
+      home.items.map((i) => i.title),
+      ["Pay the TNB bill", "Call the bank"],
+    );
+    assert.equal(home.total, 2);
+    // Everything was added just now: nothing has waited a week.
+    const waiting = (await read("todo-list", "Putting off")).data;
+    assert.ok(waiting.kind === "open_items" && waiting.items.length === 0 && waiting.total === 0);
     const week = (await read("todo-list", "Done this week")).data;
     assert.ok(week.kind === "week_bars");
     assert.deepEqual(
@@ -193,25 +213,65 @@ describe("widget data for the three widget templates", { skip }, () => {
     );
   });
 
-  test("Exercise: best weight per lift on the first day it was reached; lifts counted beside each workout's day", async () => {
-    const tops = (await read("exercise", "Personal bests")).data;
-    assert.ok(tops.kind === "top_values");
-    assert.deepEqual(tops.tops, [
-      { group: "Deadlift", value: 120, day: today },
-      { group: "Squat", value: 100, day: day(-2) },
-      { group: "Bench press", value: 60, day: day(-5) },
-    ]);
-    const recent = (await read("exercise", "Recent workouts")).data;
-    assert.ok(recent.kind === "entries");
+  test("Gym: the most-logged lifts' heaviest set a week with its reps; sets per muscle group with its last day; visits", async () => {
+    const heaviest = (await read("exercise", "Heaviest set")).data;
+    assert.ok(heaviest.kind === "progress");
+    // The treadmill holds no weight: no line.
     assert.deepEqual(
-      recent.rows.map((r) => r.data.name),
-      ["Morning run", "Leg day", "Push day"],
+      heaviest.lines.map((l) => [l.group, l.count]),
+      [
+        ["Bench press", 3],
+        ["Squat", 2],
+        ["Deadlift", 1],
+      ],
     );
-    assert.equal(recent.total, 3);
-    assert.deepEqual(recent.related, { [today]: 3, [day(-2)]: 2, [day(-5)]: 1 });
+    const bench = heaviest.lines[0].points;
+    assert.deepEqual(bench[bench.length - 1].week, periodRange("week", 0, today)!.from);
+    // Today's 55 kg, unless the 60 kg of two days ago was this week too.
+    assert.ok([55, 60].includes(bench[bench.length - 1].value));
+    const muscles = (await read("exercise", "Muscle groups")).data;
+    assert.ok(muscles.kind === "group_share");
+    const legs = muscles.groups.find((g) => g.label === "Legs");
+    if (legs) assert.equal(legs.last, today);
+    const visits = (await read("exercise", "Cost per visit")).data;
+    assert.ok(visits.kind === "cost_per_use" && visits.used >= 1 && visits.used <= 3);
     const week = (await read("exercise", "This week")).data;
     assert.ok(week.kind === "week_days");
     assert.ok(week.streak.current >= 1 && week.streak.lastDay === today);
+    assert.ok(week.weeks, "a weekly streak is read");
+  });
+
+  test("Putting off: the open ones added more than a week ago, longest waiting first, each with when it was added", async () => {
+    // Its own To-do app (tenant b's), so the other tests' entries stay as they are.
+    const d = lib.DEFAULT_TEMPLATES.find((x) => x.slug === "todo-list")!;
+    const app = await lib.applyBlueprint(tenantIds[1], "test", lib.toBlueprint(d.spec));
+    const bundle = (await lib.getAppBundle(tenantIds[1], app.slug))!;
+    const tasks = bundle.collections.find((c) => c.key === "tasks")!;
+    const ago = (n: number) => new Date(Date.now() - n * 86_400_000);
+    await lib.withTenant(tenantIds[1], (tx) =>
+      tx.insert(lib.t.records).values([
+        { tenantId: tenantIds[1], collectionId: tasks.id, data: { title: "Renew road tax", done: false }, source: "form", createdAt: ago(23) },
+        { tenantId: tenantIds[1], collectionId: tasks.id, data: { title: "Fix the wardrobe door", done: false }, source: "form", createdAt: ago(40) },
+        { tenantId: tenantIds[1], collectionId: tasks.id, data: { title: "Old and done", done: true }, source: "form", createdAt: ago(50) },
+        { tenantId: tenantIds[1], collectionId: tasks.id, data: { title: "Six days", done: false }, source: "form", createdAt: ago(6) },
+      ]),
+    );
+    const comp = bundle.components.find((c) => c.title === "Putting off")!;
+    const waiting = await lib.widgetData({
+      tenantId: tenantIds[1],
+      col: tasks,
+      config: comp.config as WidgetConfig,
+      filters: [],
+      today,
+      related: () => undefined,
+    });
+    assert.ok(waiting.kind === "open_items");
+    assert.deepEqual(
+      waiting.items.map((i) => i.title),
+      ["Fix the wardrobe door", "Renew road tax"],
+    );
+    assert.equal(waiting.total, 2);
+    assert.ok(waiting.items.every((i) => !!i.added && Date.parse(i.added) < Date.now() - 7 * 86_400_000));
   });
 
   test("lifts are counted on exactly the days shown, however far apart (no span cut), and only the reader's own", async () => {
@@ -239,6 +299,9 @@ describe("widget data for the three widget templates", { skip }, () => {
       const tables = lib.previewTables(d.spec, data, today);
       for (const comp of widgetsOf(slug)) {
         const cfg = comp.config as WidgetConfig;
+        // A sample to-do has no saved time, so the preview stands one in; these entries were saved just now (the
+        // test above reads a waiting list against real saved times).
+        if (cfg.waitingDays) continue;
         const live = (await read(slug, comp.title)).data;
         const shown = lib.previewWidget(tables.get(cfg.collection)!, cfg, today, tables);
         const what = `${slug} ${comp.title} (${cfg.kind})`;
@@ -285,12 +348,14 @@ describe("widget data for the three widget templates", { skip }, () => {
     const bundle = bundles.get("exercise")!;
     const lifts = bundle.collections.find((c) => c.key === "lifts")!;
     await lib.withTenant(tenantIds[0], (tx) =>
-      tx.insert(lib.t.records).values({ tenantId: tenantIds[0], collectionId: lifts.id, data: { date: today, exercise: "bench press ", weight: 62.5 }, source: "form" }),
+      tx.insert(lib.t.records).values({ tenantId: tenantIds[0], collectionId: lifts.id, data: { date: today, exercise: "bench press ", weight: 62.5, reps: 6 }, source: "form" }),
     );
-    const tops = (await read("exercise", "Personal bests")).data;
-    assert.ok(tops.kind === "top_values");
-    assert.deepEqual(tops.tops.find((x) => x.group.toLowerCase() === "bench press"), { group: "bench press", value: 62.5, day: today });
-    assert.equal(tops.tops.length, 3);
+    const heaviest = (await read("exercise", "Heaviest set")).data;
+    assert.ok(heaviest.kind === "progress");
+    assert.equal(heaviest.lines.length, 3);
+    const bench = heaviest.lines[0];
+    assert.deepEqual([bench.group, bench.count], ["bench press", 4]);
+    assert.deepEqual(bench.points[bench.points.length - 1], { week: periodRange("week", 0, today)!.from, value: 62.5, detail: 6 });
   });
 
   test("a to-do ticked off merges its done flag and when, unticked clears them, and the whole entry is checked", async () => {

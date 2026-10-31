@@ -168,15 +168,18 @@ test("each featured template tells a story and gives things to say", async () =>
   );
 });
 
-// The three featured templates are built from widgets; a figure two cards read lives in both configs, so they must agree.
-test("Finance's monthly budget is the same in both widgets that read it", async () => {
-  const finance = (await seededSpecs()).find((s) => s.slug === "personal-finance");
-  assert.ok(finance);
-  const limits = finance.spec.components
-    .filter((c) => c.type === "widget" && (c.config as { limit?: number }).limit !== undefined)
-    .map((c) => (c.config as { limit: number }).limit);
-  assert.equal(limits.length, 2);
-  assert.equal(limits[0], limits[1]);
+// The three featured templates are built from widgets; a number the person states once (a budget, a membership's cost,
+// a weekly goal) lives on the one card that measures against it.
+test("Expenses' budget, Gym's membership cost and weekly goal each live on one card", async () => {
+  const seeded = await seededSpecs();
+  const holding = (slug: string, key: "limit" | "cost" | "goal") =>
+    seeded
+      .find((s) => s.slug === slug)!
+      .spec.components.filter((c) => c.type === "widget" && (c.config as Record<string, unknown>)[key] !== undefined)
+      .map((c) => [c.title, (c.config as Record<string, number>)[key]]);
+  assert.deepEqual(holding("personal-finance", "limit"), [["Spent this month", 2500]]);
+  assert.deepEqual(holding("exercise", "cost"), [["Cost per visit", 200]]);
+  assert.deepEqual(holding("exercise", "goal"), [["This week", 4]]);
 });
 
 test("To-do's due date is its table's date field, and each featured template uses only widgets on its page", async () => {
