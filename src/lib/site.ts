@@ -7,7 +7,7 @@ import { env } from "@/lib/env";
 
 export const SITE_NAME = "storelah";
 export const SLOGAN = "The simplest way to store data.";
-export const DESCRIPTION = "storelah is the simplest way to store data. Say it, snap it or type it, and it's kept as structured data you own.";
+export const DESCRIPTION = "storelah is the simplest way to store data. Talk to it, then let Claude analyse your data.";
 
 /** The production host. */
 export const PRODUCTION_ORIGIN = "https://www.storelah.com";
