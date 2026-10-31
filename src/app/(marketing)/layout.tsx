@@ -31,7 +31,7 @@ export default function MarketingLayout({ children }: { children: React.ReactNod
       <body className="min-h-full overflow-x-clip bg-white text-ink">
         {/* Without script the entrance never runs, so show everything. */}
         <noscript>
-          <style>{"[data-reveal]{opacity:1!important}"}</style>
+          <style>{"[data-reveal],[data-chat]{opacity:1!important}"}</style>
         </noscript>
         {children}
       </body>

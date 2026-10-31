@@ -7,7 +7,7 @@ import { GridPattern } from "@/components/magicui/GridPattern";
 import { WaitlistForm } from "@/components/landing/WaitlistForm";
 import { HeroPhone } from "@/components/landing/HeroPhone";
 import { SpeakSequence } from "@/components/landing/SpeakSequence";
-import { DeviceScene } from "@/components/landing/DeviceScene";
+import { ClaudeChat } from "@/components/landing/ClaudeChat";
 import { FooterHiring } from "@/components/landing/FooterHiring";
 import { getOpenPositions } from "@/lib/positions";
 import { AppWheel } from "@/components/landing/AppWheel";
@@ -59,7 +59,7 @@ const H2 = "text-balance text-[2.5rem] font-bold leading-[1.02] tracking-[-0.045
 
 /**
  * The waitlist landing page: four scenes, each one screen tall (svh, so a phone's browser bars never cut one) and each
- * on its own background. Say it; you just speak; any data, on any device; the footer.
+ * on its own background. Say it; you just speak; then let Claude analyse it; the footer.
  */
 export default async function LandingPage() {
   const positions = await getOpenPositions();
@@ -145,16 +145,25 @@ export default async function LandingPage() {
         </div>
       </Reveal>
 
-      {/* 3. Any data, on any device. (off-white): pinned while scrolling steps through kinds of data people keep. */}
-      <DeviceScene
-        heading={
-          <>
-            Any data.
-            <br />
-            <span className="text-ink-3">On any device.</span>
-          </>
-        }
-      />
+      {/* 3. Then let Claude analyse it. (off-white): Claude answers from the table just filled, then the way to connect it.
+          On a phone it grows past one screen if it has to. */}
+      <Reveal as="section" className="flex h-svh min-h-144 snap-start snap-always items-center justify-center overflow-hidden bg-paper px-4 max-sm:h-auto max-sm:min-h-svh max-sm:py-16">
+        <div className="flex w-full max-w-3xl flex-col items-center text-center">
+          <h2 data-reveal className={`${H2} text-ink`}>
+            Then let Claude analyse it.
+          </h2>
+          <div data-reveal className="mt-10 w-full sm:mt-12">
+            <ClaudeChat />
+          </div>
+          <Link
+            data-reveal
+            href="/claude"
+            className="mt-8 flex h-12 items-center rounded-full bg-brand px-6 text-[13px] font-semibold uppercase tracking-[0.06em] text-white transition-colors hover:bg-brand-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand sm:mt-10"
+          >
+            Connect Claude
+          </Link>
+        </div>
+      </Reveal>
 
       {/* 4. Footer (black, one screen): kinds of data people keep, turning slowly; the co-founder line; the basics. */}
       <footer className="relative flex h-svh min-h-128 snap-start snap-always flex-col overflow-hidden bg-[#0a0a0a] px-5 max-sm:h-auto max-sm:min-h-svh sm:px-8">
@@ -177,6 +186,9 @@ export default async function LandingPage() {
             </a>
             <Link href="/privacy" className="rounded-sm text-white/70 transition-colors hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white">
               Privacy
+            </Link>
+            <Link href="/claude" className="rounded-sm text-white/70 transition-colors hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white">
+              Claude
             </Link>
             <span>Made in Malaysia</span>
             <span>© 2026 storelah</span>
