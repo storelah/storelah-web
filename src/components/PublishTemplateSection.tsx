@@ -2,7 +2,7 @@
 
 /**
  * On the Structure tab, above Delete: share the app's structure as a template. A name and a description (the app's,
- * to start with), a category (the gallery's chips) and, if the author likes, who it is for ("Good for" on its page) make a draft (POST /api/templates); the draft's own page is the preview, where it is published or
+ * to start with), a category (the gallery's chips) and, if the author likes, who it is for ("Good for", the paragraph on its page) make a draft (POST /api/templates); the draft's own page is the preview, where it is published or
  * discarded. Entries never leave the account: the export carries tables, columns and views only.
  */
 import { useRouter } from "next/navigation";

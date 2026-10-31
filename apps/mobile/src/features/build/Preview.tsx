@@ -1,16 +1,20 @@
-// A template looked at from Build before it is chosen (web TemplatePreviewSheet.tsx + templatePreview): the same
-// overview as its own page (name, byline, what it is good for, stores and shows, the Overview drawn from sample
-// entries), in a sheet over Build so the person never leaves it. Its foot holds the two ways on: "Use This Template"
-// (picked, back to Build's Create App / Customise) and "Customise" (picked, straight to the prompt). Both stay off
-// until the template has loaded; a template the reader cannot see says so. The "x" at the top right closes it in every
-// state, as every formSheet does, so a read-only session or a template that is gone still has a visible way back.
+// A template looked at from Build before it is chosen (web TemplatePreviewSheet.tsx + templatePreview): its name,
+// byline, what it is good for, what an app made from it stores and shows (TemplateAbout below), and the Overview drawn
+// from sample entries, in a sheet over Build so the person never leaves it. The template's own page tells its story
+// instead (TemplateDetail); here, picking what to build, the person sees what the new app will hold. Its foot holds the
+// two ways on: "Use This Template" (picked, back to Build's Create App / Customise) and "Customise" (picked, straight to
+// the prompt). Both stay off until the template has loaded; a template the reader cannot see says so. The "x" at the
+// top right closes it in every state, as every formSheet does, so a read-only session or a template that is gone still
+// has a visible way back.
 import { useRouter } from "expo-router";
-import { useMemo } from "react";
+import { useMemo, type ReactNode } from "react";
 import { ScrollView, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { overviewCards, storedTables } from "@storelah/shared/templates/describe";
+import type { TemplateSpec } from "@storelah/shared/templates/spec";
+
 import { bylineOf } from "@/features/templates/TemplateCard";
-import { TemplateAbout } from "@/features/templates/TemplateDetail";
 import { TemplatePreview } from "@/features/templates/TemplatePreview";
 import { previewToday, specKey, specOf } from "@/features/templates/preview";
 import { ApiFailure } from "@/lib/api/client";
@@ -23,6 +27,61 @@ import { SheetClose } from "@/ui/SheetClose";
 import { Skeleton } from "@/ui/Skeleton";
 import { Text } from "@/ui/Text";
 import { COLORS, RADII, SPACE } from "@/ui/tokens";
+
+function Section({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <View style={styles.section}>
+      <Text variant="eyebrow" accessibilityRole="header">
+        {title}
+      </Text>
+      {children}
+    </View>
+  );
+}
+
+/**
+ * "Good for" (its own line, else its description), "What you'll store" (each table with its columns and a simple type
+ * hint) and "What you'll see" (the Overview's cards and their kind), all but the first read off the spec.
+ */
+function TemplateAbout({ goodFor, spec }: { goodFor: string; spec: TemplateSpec }) {
+  const tables = storedTables(spec);
+  const { cards } = overviewCards(spec);
+  return (
+    <View style={styles.about} testID="template-about">
+      {goodFor ? (
+        <Section title="Good for">
+          <Text>{goodFor}</Text>
+        </Section>
+      ) : null}
+      <Section title="What you'll store">
+        {tables.map((t) => (
+          <View key={t.key} style={styles.table}>
+            <Text variant="label">{t.label}</Text>
+            <Text variant="caption" tone="ink2" style={styles.fields}>
+              {t.fields.map((f) => `${f.label} (${f.hint})`).join(", ")}
+            </Text>
+          </View>
+        ))}
+      </Section>
+      {cards.length > 0 ? (
+        <Section title="What you'll see">
+          <View>
+            {cards.map((c, i) => (
+              <View key={`${c.title}-${i}`} style={[styles.seen, i > 0 && styles.seenRule]}>
+                <Text variant="label" numberOfLines={1} style={styles.seenTitle}>
+                  {c.title}
+                </Text>
+                <Text variant="caption" tone="ink3">
+                  {c.kind}
+                </Text>
+              </View>
+            ))}
+          </View>
+        </Section>
+      ) : null}
+    </View>
+  );
+}
 
 function Loading() {
   return (
@@ -144,6 +203,19 @@ const styles = StyleSheet.create({
   shrink: { flex: 1 },
   loading: { gap: SPACE.md },
   head: { gap: SPACE.xs },
+  about: {
+    gap: SPACE.lg,
+    paddingVertical: SPACE.lg,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderColor: COLORS.line,
+  },
+  section: { gap: SPACE.sm },
+  table: { gap: 2 },
+  fields: { lineHeight: 18 },
+  seen: { flexDirection: "row", alignItems: "baseline", gap: SPACE.md, paddingVertical: SPACE.sm },
+  seenRule: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: COLORS.line },
+  seenTitle: { flex: 1, minWidth: 0 },
   sample: { marginBottom: -SPACE.sm },
   foot: {
     flexDirection: "row",

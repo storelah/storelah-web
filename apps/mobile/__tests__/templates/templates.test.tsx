@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react-native";
 import type { ReactNode } from "react";
 import { Alert } from "react-native";
 
@@ -16,7 +16,15 @@ import { useSession } from "@/lib/auth/session";
 // use every Overview component. Required, not imported, so the app's type-check does not follow the web's "@/" paths.
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const { DEFAULT_TEMPLATES } = require("../../../../src/lib/templates/defaults") as {
-  DEFAULT_TEMPLATES: { slug: string; name: string; spec: TemplateSpec }[];
+  DEFAULT_TEMPLATES: {
+    slug: string;
+    name: string;
+    description: string;
+    goodFor: string;
+    story?: string;
+    examples?: string[];
+    spec: TemplateSpec;
+  }[];
 };
 
 jest.mock("@/lib/auth/client", () => ({ authClient: { getCookie: jest.fn(async () => "storelah.session=abc") } }));
@@ -53,6 +61,8 @@ function template(over: Partial<Template> = {}): Template {
     name: seeded.name,
     description: "Track it",
     goodFor: "People who track",
+    story: "",
+    examples: [],
     category: "health",
     starter: false,
     color: null,
@@ -233,11 +243,32 @@ describe("template page and actions", () => {
     show(<TemplateDetail slug={t.slug} onMissing={jest.fn()} />);
   };
 
-  it("shows what it stores and shows, and makes an app from it in one tap", async () => {
-    const t = template();
+  it("tells its story with things to say, and makes an app from it in one tap", async () => {
+    // Storelah's Gym as the seed writes it: its own story and examples.
+    const seeded = DEFAULT_TEMPLATES.find((d) => d.slug === "exercise")!;
+    const t = template({
+      slug: seeded.slug,
+      name: seeded.name,
+      description: seeded.description,
+      goodFor: seeded.goodFor,
+      story: seeded.story,
+      examples: seeded.examples,
+      spec: seeded.spec,
+    });
     open(t);
     await screen.findByText("12 uses");
-    expect(screen.getByText("What you'll store")).toBeOnTheScreen();
+    expect(screen.getByText(seeded.story!)).toBeOnTheScreen();
+    expect(screen.getByRole("header", { name: "Say it like this" })).toBeOnTheScreen();
+    expect(screen.getByText("“Squat 3x8 at 80”")).toBeOnTheScreen();
+    expect(screen.getByText("“Treadmill 20 minutes”")).toBeOnTheScreen();
+    expect(within(screen.getByTestId("template-examples")).getAllByText(/^“.+”$/)).toHaveLength(
+      seeded.examples!.length,
+    );
+    // The story says what the description and the good-for line would: neither is shown, nor what it stores or shows.
+    expect(screen.queryByText(seeded.description)).toBeNull();
+    expect(screen.queryByText(seeded.goodFor)).toBeNull();
+    for (const gone of ["Good for", "What you'll store", "What you'll see"])
+      expect(screen.queryByText(gone)).toBeNull();
     expect(screen.getByText("Shown with sample entries")).toBeOnTheScreen();
     expect(screen.queryAllByTestId(/^app-icon-/, { includeHiddenElements: true })).toHaveLength(0);
     expect(screen.queryByTestId("template-delete")).toBeNull();
@@ -246,6 +277,25 @@ describe("template page and actions", () => {
     fireEvent.press(screen.getByTestId("template-adopt"));
     await waitFor(() => expect(mockDismissTo).toHaveBeenCalledWith("/apps/gym-2"));
     expect(calls()).toContain(`POST /api/templates/${t.slug}/adopt`);
+  });
+
+  it("tells anyone's template by its good-for line, with nothing to say", async () => {
+    const t = template({ slug: "budget", isDefault: false, authorName: "Ada", adoptCount: 3 });
+    open(t);
+    await screen.findByText("Ada · 3 uses");
+    // The good-for line is the paragraph, the description the line under the byline.
+    expect(within(screen.getByTestId("template-story")).getByText("People who track")).toBeOnTheScreen();
+    expect(screen.getByText("Track it")).toBeOnTheScreen();
+    expect(screen.queryByText("Say it like this")).toBeNull();
+    expect(screen.queryByTestId("template-examples")).toBeNull();
+  });
+
+  it("tells a template with no good-for line by its description, said once", async () => {
+    open(template({ slug: "plain", isDefault: false, authorName: "Ada", adoptCount: 3, goodFor: "" }));
+    await screen.findByText("Ada · 3 uses");
+    expect(screen.getAllByText("Track it")).toHaveLength(1);
+    expect(within(screen.getByTestId("template-story")).getByText("Track it")).toBeOnTheScreen();
+    expect(screen.queryByText("Say it like this")).toBeNull();
   });
 
   it("lets the author publish a draft, notes the export's warnings, and discards it after confirming", async () => {

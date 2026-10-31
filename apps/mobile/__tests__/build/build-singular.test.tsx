@@ -39,6 +39,8 @@ function template(slug: string, name: string, starter = false): Template {
     name,
     description: "Track it",
     goodFor: "People who track",
+    story: "",
+    examples: [],
     category: "health",
     starter,
     color: null,
