@@ -10,7 +10,7 @@ This folder is the shared memory of the project. Every agent working here should
 | `ai/` | The AI providers actually used (Qwen on DashScope, Jev), request shapes, prompting and validation rules |
 | `decisions/` | Architecture decision records: what was decided, why, and what it overrides |
 | `plans/` | Plans for work not yet shipped: the voice ingest agent, the MCP layer (`mcp-layer.md`) and which AI clients it supports (`mcp-supported-platforms.md`) |
-| `research/` | Condensed stack research (2026-09-30) and the Malaysian speech test set |
+| `research/` | Condensed stack research (2026-09-30), the Malaysian speech test set, the MCP research behind the MCP layer, and the personas behind the featured templates (`template-personas.md`: Gym, Expenses, To-do) |
 | `setup/` | Local development and Railway deployment, with every environment variable |
 | `design/` | Design system: tokens, primitives, React Bits components, the three frames |
 | `business/` | The business, not the software: strategy (business model, distribution channels), marketing (positioning, app story, strategy audit) and the influencer referral programme with its letter of engagement. Start at `business/README.md` |
