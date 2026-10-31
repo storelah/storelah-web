@@ -3,10 +3,11 @@
 /**
  * "Any data. On any device.", driven by scrolling. The scene is pinned (sticky, one screen tall) inside a taller
  * track; as the page scrolls through the track, the next kind of data becomes active: its word darkens and the browser
- * window crossfades to its Overview, as storelah's own template for it draws it (Trip budget, Gym dashboard, Shop
- * sales, with their sample entries), with a short anime.js transition. Then the page carries on to the next section.
- * Clicking a word scrolls to its step. On a phone the same whole screen shows, scaled to the width. Reduced motion:
- * no pin, no tweening; the three screens are simply listed one after another.
+ * window crossfades to its Overview, as storelah's own template for it draws it (Reading list, Gym dashboard,
+ * Medication, with their sample entries; the shelf's cards given real books and authors, as the sample generator pairs
+ * them at random), with a short anime.js transition. No money on any of them. Then the page carries on to the next
+ * section. Clicking a word scrolls to its step. On a phone the same whole screen shows, scaled to the width. Reduced
+ * motion: no pin, no tweening; the three screens are simply listed one after another.
  */
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import Image from "next/image";
@@ -23,19 +24,19 @@ type Item = {
 
 const ITEMS: Item[] = [
   {
-    name: "Trips",
-    screen: "/landing/screen-trips.png",
-    alt: "Trip data in storelah: what is left of the budget, spent per day, this week and by category",
+    name: "Books",
+    screen: "/landing/screen-reading.png",
+    alt: "Books in storelah: a shelf of to read, reading and finished, books added this year and pages per month",
   },
   {
     name: "Workouts",
     screen: "/landing/screen-workouts.png",
-    alt: "Workout data in storelah: workouts and calories this week, a streak, minutes per week by muscle and when you train",
+    alt: "Workouts in storelah: workouts and calories this week, a streak, minutes per week by muscle and when you train",
   },
   {
-    name: "Sales",
-    screen: "/landing/screen-sales.png",
-    alt: "Shop sales data in storelah: today's sales and orders, the monthly target, daily sales by payment and busy hours",
+    name: "Medicine",
+    screen: "/landing/screen-medication.png",
+    alt: "Medicine in storelah: today's doses, what is still to take, taken and missed per week and doses this week",
   },
 ];
 const N = ITEMS.length;
