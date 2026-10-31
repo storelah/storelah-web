@@ -34,8 +34,8 @@ have their columns, so do not add components that repeat them, and no other card
 goal over the same amount and period. Cards that measure something else are welcome: another field, one category,
 another period (a goal for food alone, minutes a week, today's ceiling):
 ${kept.map(keptCard).join("\n")}
-When the person's request names their own number for one of these (their budget, their weekly goal, what they pay for it), put
-it in "kept" as {"title": <the card's title>, "limit": <number>}, {"title": <title>, "goal": <number>} or {"title": <title>,
+When the person's request names their own number for one of these (their budget, their weekly goal, what they pay for it),
+put it in "kept" as {"title": <the card's title>, "limit": <number>}, {"title": <title>, "goal": <number>} or {"title": <title>,
 "cost": <number>}: cards with the same limit take it together. Leave "kept" out when the request names no such number.
 `;
 
