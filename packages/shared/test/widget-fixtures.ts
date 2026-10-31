@@ -1,5 +1,5 @@
-// The three starter templates' tables and widgets as the contract (§2.6) writes them, for the widget tests. Kept here
-// rather than imported from src/lib/templates/defaults.ts: packages/shared cannot import the web app.
+// The three featured templates' tables and widgets (Expenses, To-do, Gym) as src/lib/templates/defaults.ts writes them,
+// for the widget tests. Kept here rather than imported from there: packages/shared cannot import the web app.
 import type { WidgetConfig } from "../src/registry/types/widget";
 import type { TemplateCollection, TemplateComponent, TemplateField, TemplateSpec } from "../src/templates/spec";
 
@@ -22,12 +22,18 @@ const col = (key: string, label: string, fields: TemplateField[]): TemplateColle
 });
 const w = (title: string, config: WidgetConfig): TemplateComponent => ({ type: "widget", version: 1, title, config });
 
-export const expenses = col("expenses", "Expenses", [
+export const expenses = col("expenses", "Spending", [
   f("date", "Date", "date", { defaultNow: true }),
   f("item", "What", "text"),
   f("amount", "Amount", "currency", { currency: "MYR" }),
-  f("category", "Category", "select", choices("food", "transport", "bills", "shopping", "fun", "health", "other")),
-  f("payment", "Payment", "select", choices("cash", "card", "ewallet", "online_banking")),
+  f(
+    "category",
+    "Category",
+    "select",
+    choices("food", "transport", "bills", "shopping", "fun", "health", "family", "other"),
+  ),
+  f("owed", "Owed", "currency", { currency: "MYR" }),
+  f("owed_by", "Owed by", "text"),
   f("note", "Note", "text"),
 ]);
 export const tasks = col("tasks", "Tasks", [
@@ -37,6 +43,7 @@ export const tasks = col("tasks", "Tasks", [
   f("done_at", "Done at", "datetime"),
   f("note", "Note", "text"),
 ]);
+/** A workouts table of the older Exercise template (two tables joined by the day), for the kinds' own tests. */
 export const workouts = col("workouts", "Workouts", [
   f("date", "Date", "date", { defaultNow: true }),
   f("name", "Name", "text"),
@@ -50,13 +57,15 @@ export const workouts = col("workouts", "Workouts", [
   f("where", "Where", "location"),
   f("note", "Note", "text"),
 ]);
-export const lifts = col("lifts", "Lifts", [
+export const lifts = col("lifts", "Exercises", [
   f("date", "Date", "date", { defaultNow: true }),
   f("exercise", "Exercise", "text"),
+  f("muscle_group", "Muscle group", "select", choices("chest", "back", "legs", "shoulders", "arms", "abs", "cardio")),
   f("sets", "Sets", "number"),
   f("reps", "Reps", "number"),
   f("weight", "Weight", "number", { unit: "kg" }),
-  f("workout", "Workout", "text"),
+  f("weights", "Weights", "text"),
+  f("minutes", "Minutes", "number", { unit: "min" }),
 ]);
 
 export const FINANCE: TemplateComponent[] = [
@@ -69,9 +78,29 @@ export const FINANCE: TemplateComponent[] = [
     compare: "previous",
     goodDirection: "down",
     status: "trend",
-    limit: 3000,
-    home: { order: 1, caption: ["of_limit", "days_left"] },
-    page: { title: "{month}", unit: " spent", caption: ["of_limit", "left", "days_left"] },
+    limit: 2500,
+    home: { order: 1, caption: [] },
+    page: false,
+  }),
+  w("Where it goes", {
+    collection: "expenses",
+    kind: "group_share",
+    groupBy: "category",
+    aggregate: "sum",
+    field: "amount",
+    period: "month",
+    home: { order: 2 },
+    page: { rows: 4 },
+  }),
+  w("Adds up", {
+    collection: "expenses",
+    kind: "group_share",
+    groupBy: "item",
+    aggregate: "sum",
+    field: "amount",
+    period: "month",
+    rank: "count",
+    page: { rows: 4 },
   }),
   w("Last 7 days", {
     collection: "expenses",
@@ -79,28 +108,7 @@ export const FINANCE: TemplateComponent[] = [
     aggregate: "sum",
     field: "amount",
     days: 7,
-    limit: 3000,
-    status: "per_day_limit",
-    home: { order: 2, valueLabels: "today", height: 72 },
     page: { valueLabels: "all", height: 120 },
-  }),
-  w("By category", {
-    collection: "expenses",
-    kind: "group_share",
-    groupBy: "category",
-    aggregate: "sum",
-    field: "amount",
-    period: "month",
-    page: { rows: 4 },
-  }),
-  w("Recent transactions", {
-    collection: "expenses",
-    kind: "entries",
-    titleField: "item",
-    metaFields: ["category", "payment"],
-    trailingField: "amount",
-    groupByDay: true,
-    page: { rows: 20, bare: true },
   }),
 ];
 export const TODO: TemplateComponent[] = [
@@ -111,7 +119,7 @@ export const TODO: TemplateComponent[] = [
     dueField: "due",
     doneField: "done",
     doneAtField: "done_at",
-    status: "overdue",
+    period: "today",
     home: { order: 1, rows: 3, unit: " left" },
     page: false,
   }),
@@ -123,6 +131,16 @@ export const TODO: TemplateComponent[] = [
     doneField: "done",
     doneAtField: "done_at",
     page: { bare: true },
+  }),
+  w("Putting off", {
+    collection: "tasks",
+    kind: "open_items",
+    titleField: "title",
+    dueField: "due",
+    doneField: "done",
+    doneAtField: "done_at",
+    waitingDays: 7,
+    page: { rows: 3 },
   }),
   w("Done this week", {
     collection: "tasks",
@@ -139,44 +157,51 @@ export const TODO: TemplateComponent[] = [
 ];
 export const EXERCISE: TemplateComponent[] = [
   w("This week", {
-    collection: "workouts",
+    collection: "lifts",
     kind: "week_days",
     aggregate: "count",
     period: "week",
     goal: 4,
-    status: "streak",
+    status: "week_streak",
     streakMin: 2,
-    home: { order: 1, unit: " workouts" },
-    page: { unit: " workouts" },
+    home: { order: 1, unit: " days" },
+    page: { unit: " days" },
   }),
-  w("Last 6 months", {
-    collection: "workouts",
-    kind: "heatmap",
-    aggregate: "sum",
-    field: "duration",
-    compare: "previous",
-    goodDirection: "up",
-    status: "trend",
-    home: { order: 2, weeks: 26, cell: 11, gap: 2 },
-    page: { title: "Last 12 weeks", weeks: 12, gap: 3, scale: true },
-  }),
-  w("Personal bests", {
+  w("Heaviest set", {
     collection: "lifts",
-    kind: "top_values",
+    kind: "progress",
     groupBy: "exercise",
     aggregate: "max",
     field: "weight",
-    recentDays: 30,
-    page: { rows: 3 },
+    detailField: "reps",
+    home: { order: 2, weeks: 12 },
+    page: { weeks: 12 },
   }),
-  w("Recent workouts", {
-    collection: "workouts",
-    kind: "entries",
-    titleField: "name",
-    metaFields: ["muscle_group"],
-    related: { collection: "lifts", label: "exercises" },
-    trailingField: "duration",
-    page: { rows: 10, bare: true },
+  w("Muscle groups", {
+    collection: "lifts",
+    kind: "group_share",
+    groupBy: "muscle_group",
+    aggregate: "sum",
+    field: "sets",
+    period: "month",
+    lastEntry: true,
+    page: { rows: 6 },
+  }),
+  w("Cost per visit", {
+    collection: "lifts",
+    kind: "cost_per_use",
+    cost: 200,
+    currency: "MYR",
+    period: "month",
+    dayLabel: "visits",
+  }),
+  w("This month", {
+    collection: "lifts",
+    kind: "heatmap",
+    aggregate: "sum",
+    field: "sets",
+    period: "month",
+    page: { gap: 3 },
   }),
 ];
 
@@ -191,7 +216,7 @@ const spec = (
   components,
 });
 export const SPECS: TemplateSpec[] = [
-  spec("personal-finance", "Finance", [expenses], FINANCE),
-  spec("todo-list", "To-do", [tasks], TODO),
-  spec("exercise", "Exercise", [workouts, lifts], EXERCISE),
+  spec("finance", "Expenses", [expenses], FINANCE),
+  spec("todo", "To-do", [tasks], TODO),
+  spec("exercise", "Gym", [lifts], EXERCISE),
 ];

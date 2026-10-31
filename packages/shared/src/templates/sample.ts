@@ -11,6 +11,14 @@
  * choices, a pipeline stage has every stage and fewer at each later one, a status is mostly finished in the past and
  * open in the future, amounts and measures sit in a believable range (reps 5–15, body weight 60–85 kg drifting down),
  * text comes from a small word bank chosen by the field's name.
+ *
+ * Three kinds of table get entries that hang together instead (shapes), so a preview reads like one person's real log:
+ * a strength log (an exercise, sets and a weight) is twelve weeks of a four-day split, each exercise filed under its
+ * muscle group, its weight climbing slowly, a leg day now and then skipped; a spending log (what, an amount, a
+ * category of food and transport) is a month of everyday Kuala Lumpur spends, each with its own category and price,
+ * the small repeat buys most often, the monthly bills on their day and a dinner split with friends now and then; a
+ * to-do list (a done flag over a planned date) is life admin, mostly done when past, open ahead, a few with no date;
+ * money coming in is the salary on the 25th.
  */
 import { APP_TZ } from "../format";
 import type { LocationValue } from "../location";
@@ -213,6 +221,291 @@ function status(r: Rng, values: string[], past: boolean | null, today = false): 
   return skewed(r, values);
 }
 
+// ---- shapes: tables whose entries hang together ----------------------------------------------------------------------
+
+/**
+ * A table whose entries hang together: its own days (`offsets` from today, oldest first, one per entry) and, for each
+ * entry, the values that go with each other (`fill`, over what the field rules gave it).
+ */
+type Shape = { offsets: number[]; fill: (row: SampleRow, index: number) => void };
+
+const fieldBy = (c: TemplateCollection, type: TemplateField["type"] | TemplateField["type"][], re: RegExp) =>
+  c.fields.find((f) => ([] as string[]).concat(type).includes(f.type) && re.test(words(f)));
+/** The select's choice value `value` when it has one (a muscle group, a category), else undefined. */
+const choiceOf = (f: TemplateField | undefined, value: string) => f?.options.choices?.find((ch) => ch.value === value)?.value;
+const weekday = (day: string) => (new Date(`${day}T00:00:00Z`).getUTCDay() + 6) % 7;
+
+/**
+ * One exercise of a split: its name, the muscle group it is filed under, its weight twelve weeks ago and now (null for
+ * bodyweight or cardio), the step plates go up by, and its usual reps.
+ */
+type Lift = [name: string, group: string, from: number | null, to: number | null, step: number, reps: number];
+/** A four-day split by weekday (Monday 0): chest, back, legs, shoulders, and what a day off the plan trains. */
+const SPLIT: Record<number, Lift[]> = {
+  0: [
+    ["Bench press", "chest", 45, 57.5, 2.5, 8],
+    ["Incline dumbbell press", "chest", 16, 22, 2, 10],
+    ["Cable fly", "chest", 10, 15, 2.5, 12],
+    ["Tricep pushdown", "arms", 20, 27.5, 2.5, 12],
+  ],
+  1: [
+    ["Lat pulldown", "back", 45, 55, 2.5, 10],
+    ["Barbell row", "back", 40, 50, 2.5, 8],
+    ["Pull-ups", "back", null, null, 1, 8],
+    ["Bicep curl", "arms", 10, 14, 1, 10],
+  ],
+  3: [
+    ["Squat", "legs", 60, 80, 2.5, 8],
+    ["Leg press", "legs", 100, 130, 5, 10],
+    ["Crunches", "abs", null, null, 1, 15],
+  ],
+  5: [
+    ["Shoulder press", "shoulders", 14, 20, 2, 10],
+    ["Lateral raise", "shoulders", 6, 9, 1, 12],
+    ["Wrist curl", "arms", 8, 12, 1, 15],
+  ],
+};
+/** Today off the plan: the day it stands in for. */
+const SPLIT_DAY: Record<number, number> = { 0: 0, 1: 1, 2: 3, 3: 3, 4: 0, 5: 5, 6: 5 };
+const TREADMILL: Lift = ["Treadmill", "cardio", null, null, 1, 0];
+
+/**
+ * A strength log (an exercise, its sets and a weight): twelve weeks of a four-day split, one entry per exercise, today a
+ * session too; some weeks the leg day skipped and chest done twice, now and then a treadmill after. Weights climb from
+ * their start to now in their plate steps, some days worked up to in a few sets ("45, 50, 55").
+ */
+function strengthShape(r: Rng, c: TemplateCollection, today: string): Shape | null {
+  const exercise = fieldBy(c, "text", /exercise|lift|movement/);
+  const sets = fieldBy(c, "number", /\bsets?\b/);
+  const weight = fieldBy(c, "number", /weight|kg/);
+  if (!exercise || !sets || !weight) return null;
+  const reps = fieldBy(c, "number", /rep/);
+  const minutes = fieldBy(c, "number", /min|duration/);
+  const ramp = fieldBy(c, "text", /weights|per set/);
+  const group = c.fields.find((f) => f.type === "select" && choiceOf(f, "chest"));
+  const DAYS = 84;
+  const plan: { offset: number; lift: Lift }[] = [];
+  let skipLegs = false;
+  for (let offset = 1 - DAYS; offset <= 0; offset++) {
+    const day = addDays(today, offset);
+    const wd = weekday(day);
+    if (wd === 0) skipLegs = r.chance(0.45);
+    let split = SPLIT[wd];
+    // Legs skipped some weeks, and chest done again that Friday instead (now and then in other weeks too); another day
+    // missed rarely. Today he trains.
+    // The last three weeks kept up: four days each, a skipped leg day made up with chest.
+    const lately = offset > -21;
+    if (!split && wd === 4 && (lately ? skipLegs : r.chance(skipLegs ? 0.8 : 0.2))) split = SPLIT[0];
+    if (offset === 0 && !split) split = SPLIT[SPLIT_DAY[wd]];
+    if (!split || (offset < 0 && ((wd === 3 && skipLegs) || (!lately && r.chance(0.08))))) continue;
+    for (const lift of split) plan.push({ offset, lift });
+    if (r.chance(0.3)) plan.push({ offset, lift: TREADMILL });
+  }
+  return {
+    offsets: plan.map((p) => p.offset),
+    fill: (row, index) => {
+      const { offset, lift } = plan[index];
+      const [name, muscle, from, to, step, usual] = lift;
+      row[exercise.key] = name;
+      if (group) row[group.key] = choiceOf(group, muscle) ?? row[group.key];
+      const cardio = muscle === "cardio";
+      const n = cardio ? null : r.int(3, 5);
+      row[sets.key] = n;
+      if (reps) row[reps.key] = cardio ? null : Math.max(5, usual + r.pick([-2, 0, 0, 0, 2]));
+      if (minutes) row[minutes.key] = cardio ? r.pick([15, 20, 20, 25]) : null;
+      let top: number | null = null;
+      if (from !== null && to !== null) {
+        const t = (offset + DAYS - 1) / (DAYS - 1);
+        // An off day now and then, a step below the trend.
+        top = round(from + (to - from) * t - (r.chance(0.15) ? step : 0), step);
+      }
+      row[weight.key] = top;
+      // Some days worked up to the top weight in two steps; most at one weight.
+      if (ramp) row[ramp.key] = top !== null && n && r.chance(0.4) ? [top - 2 * step, top - step, ...Array<number>(n - 2).fill(top)].map(String).join(", ") : null;
+    },
+  };
+}
+
+/** An everyday spend: what, the category it is filed under, its usual price range, and how often it comes up. */
+type Spend = [item: string, category: string, min: number, max: number, often: number];
+const SPENDS: Spend[] = [
+  ["Teh tarik", "food", 2.6, 3.2, 9],
+  ["Roti canai", "food", 1.8, 2.5, 5],
+  ["Nasi lemak", "food", 6.5, 9.5, 5],
+  ["Lunch with colleagues", "food", 12, 18, 6],
+  ["GrabFood", "food", 24, 35, 4],
+  ["Kopi ais", "food", 3.2, 4.5, 3],
+  ["Grab home", "transport", 14, 25, 4],
+  ["Grab to the office", "transport", 12, 17, 2],
+  ["Parking", "transport", 3, 6, 2],
+  ["Shopee", "shopping", 25, 110, 2],
+  ["Watsons", "health", 15, 45, 1],
+  ["Movie", "fun", 18, 26, 1],
+  ["Cafe brunch", "food", 25, 40, 1],
+];
+/** Paid once a month, on its day. */
+const MONTHLY: [item: string, category: string, amount: number, day: number][] = [
+  ["Room rent", "bills", 700, 1],
+  ["PTPTN", "bills", 200, 3],
+  ["Phone plan", "bills", 58, 5],
+  ["To Mum and Dad", "family", 300, 26],
+];
+const FRIENDS = ["Mei", "Hafiz", "Wei", "Sharmila", "Danial"];
+
+/**
+ * A spending log (what, an amount, a category with food and transport): two months of a young Kuala Lumpur worker's
+ * spends, two to four a day picked by how often each comes up, each at its own price and category, the monthly bills on
+ * their day, and every week or so a dinner split with friends (one's own share as the amount, the rest owed by them).
+ * Not a trip's or a shop's.
+ */
+function spendShape(r: Rng, c: TemplateCollection, today: string, context: string): Shape | null {
+  if (/trip|travel|holiday|sale|shop|kedai|order|stall|event/.test(context)) return null;
+  const category = c.fields.find((f) => f.type === "select" && choiceOf(f, "food") && choiceOf(f, "transport"));
+  const item = fieldBy(c, "text", /item|what|desc/);
+  const amount = c.fields.find((f) => f.type === "currency" && !/owe|lent|budget|target|limit/.test(words(f)));
+  if (!category || !item || !amount) return null;
+  const owed = c.fields.find((f) => f !== amount && f.type === "currency" && /owe|lent/.test(words(f)));
+  const owedBy = fieldBy(c, "text", /owe|who/);
+  const note = fieldBy(c, "text", /note|comment|remark|memo/);
+  type Planned = { offset: number; item: string; category: string; amount: number; owed?: number; by?: string };
+  const plan: Planned[] = [];
+  const total = SPENDS.reduce((sum, sp) => sum + sp[4], 0);
+  const pickSpend = () => {
+    let x = r.next() * total;
+    for (const sp of SPENDS) if ((x -= sp[4]) <= 0) return sp;
+    return SPENDS[0];
+  };
+  for (let offset = -59; offset <= 0; offset++) {
+    const day = addDays(today, offset);
+    for (const [name, cat, price, dom] of MONTHLY) if (Number(day.slice(8, 10)) === dom) plan.push({ offset, item: name, category: cat, amount: price });
+    const n = offset === 0 ? 2 : r.int(2, 4);
+    for (let k = 0; k < n; k++) {
+      const [name, cat, min, max] = pickSpend();
+      plan.push({ offset, item: name, category: cat, amount: round(r.between(min, max), name === "Shopee" ? 1 : 0.1) });
+    }
+    if (offset < 0 && r.chance(0.14)) {
+      const people = r.int(3, 5);
+      const bill = round(r.between(80, 150), 1);
+      const share = round(bill / people, 0.01);
+      const others = [...FRIENDS].sort(() => r.next() - 0.5).slice(0, people - 1);
+      plan.push({ offset, item: "Dinner with friends", category: "food", amount: share, owed: round(bill - share, 0.01), by: others.join(", ") });
+    }
+  }
+  return {
+    offsets: plan.map((p) => p.offset),
+    fill: (row, index) => {
+      const p = plan[index];
+      row[item.key] = p.item;
+      row[category.key] = choiceOf(category, p.category) ?? choiceOf(category, "other") ?? row[category.key];
+      row[amount.key] = p.amount;
+      if (owed) row[owed.key] = p.owed ?? null;
+      if (owedBy) row[owedBy.key] = p.by ?? null;
+      if (note) row[note.key] = p.by ? "I paid, split the bill" : r.chance(0.08) ? r.pick(["Payday treat", "Rainy, took a Grab", "Sale"]) : null;
+    },
+  };
+}
+
+/**
+ * A log of money coming in (its table's words say income, money in or salary; an amount and where it came from): the
+ * salary on the 25th of each month, and a freelance job now and then.
+ */
+function incomeShape(r: Rng, c: TemplateCollection, today: string, context: string): Shape | null {
+  if (!/income|money in|salary|earning/.test(context)) return null;
+  const amount = c.fields.find((f) => f.type === "currency");
+  const source = fieldBy(c, "text", /source|what|from|item|name/);
+  if (!amount || !source) return null;
+  const note = fieldBy(c, "text", /note|comment|remark|memo/);
+  const plan: { offset: number; source: string; amount: number }[] = [];
+  for (let offset = -59; offset <= 0; offset++) {
+    const day = addDays(today, offset);
+    if (day.endsWith("-25")) plan.push({ offset, source: "Salary", amount: 3300 });
+    if (r.chance(0.03)) plan.push({ offset, source: "Freelance design job", amount: round(r.between(300, 600), 50) });
+  }
+  return {
+    offsets: plan.map((p) => p.offset),
+    fill: (row, index) => {
+      row[source.key] = plan[index].source;
+      row[amount.key] = plan[index].amount;
+      if (note) row[note.key] = null;
+    },
+  };
+}
+
+/** Life admin: bills, renewals, appointments, errands. */
+const LIFE_ADMIN = [
+  "Renew road tax",
+  "Book a haircut",
+  "Renew passport",
+  "Pay the credit card",
+  "Reply to the wedding invite",
+  "Book the dentist",
+  "Return the Shopee parcel",
+  "Collect Mum's prescription",
+  "Call the aircon guy",
+  "Send the car for service",
+  "Buy a farewell gift for Mei",
+  "Renew car insurance",
+  "Email the landlord",
+  "Buy cat food",
+  "Change the water filter",
+  "Fix the wardrobe door",
+  "Do e-Filing",
+  "Cancel the old gym membership",
+  "Frame the wedding photos",
+];
+/** Done again every month. */
+const MONTHLY_TASKS = ["Pay TNB", "Pay Unifi", "Top up the phone"];
+/** Said once already done, so done the day they were said. */
+const DONE_TASKS = ["Call the bank", "Pay the parking summons", "Buy Mum's birthday cake"];
+
+/**
+ * A to-do list (a done flag over a planned date): about thirty tasks over the month before and the three weeks after
+ * today, mostly done when past (done on the day, or a day before), a few still open (overdue), open from today on,
+ * and three with no date at all. One-off tasks are each their own; the monthly bills come back done.
+ */
+function todoShape(r: Rng, c: TemplateCollection, main: TemplateField | undefined, today: string): Shape | null {
+  const done = c.fields.find((f) => f.type === "boolean" && /^(done|completed)$/.test(f.key));
+  if (!done || !main || main.options.defaultNow) return null;
+  const title = fieldBy(c, "text", /title|task|todo|what/);
+  const note = fieldBy(c, "text", /note|comment|remark|memo/);
+  const doneAt = c.fields.find((f) => f !== main && (f.type === "date" || f.type === "datetime") && /done|complete|finish/.test(words(f)));
+  type Planned = { offset: number; undated: boolean; done: boolean; title: string };
+  const plan: Planned[] = [];
+  const tasks = [...LIFE_ADMIN].sort(() => r.next() - 0.5);
+  let next = 0;
+  const oneOff = () => tasks[next++ % tasks.length];
+  // The month behind, spread evenly: most done, the monthly bills always.
+  for (let k = 0; k < 12; k++) {
+    const offset = -(1 + Math.floor(k * 2.4) + r.int(0, 1));
+    plan.push({ offset, undated: false, done: k < 4 || r.chance(0.75), title: k < 4 ? MONTHLY_TASKS[k % 2] : oneOff() });
+  }
+  // Things said once done, over the last few days.
+  for (const [k, done] of DONE_TASKS.entries()) plan.push({ offset: -k, undated: false, done: true, title: done });
+  for (let k = 0; k < 3; k++) plan.push({ offset: 0, undated: false, done: k === 0, title: k === 0 ? MONTHLY_TASKS[2] : oneOff() });
+  for (let k = 0; k < 5; k++) plan.push({ offset: r.int(1, 21), undated: false, done: false, title: oneOff() });
+  for (let k = 0; k < 3; k++) plan.push({ offset: 0, undated: true, done: false, title: oneOff() });
+  plan.sort((a, b) => a.offset - b.offset);
+  return {
+    offsets: plan.map((p) => p.offset),
+    fill: (row, index) => {
+      const p = plan[index];
+      if (title) row[title.key] = p.title;
+      if (note) row[note.key] = r.chance(0.15) ? r.pick(["Bring the receipt", "Ask for a quote", "Before the 25th", "Check the price first"]) : null;
+      if (p.undated) row[main.key] = null;
+      row[done.key] = p.done;
+      if (doneAt) {
+        if (!p.done) row[doneAt.key] = null;
+        else {
+          const day = addDays(today, Math.min(0, p.offset - (r.chance(0.3) ? 1 : 0)));
+          row[doneAt.key] = doneAt.type === "date" ? day : `${day}T${pad(r.int(8, offsetHour(p.offset)))}:${pad(r.pick([5, 20, 35, 50]))}:00+08:00`;
+        }
+      }
+    },
+  };
+}
+/** The latest hour a to-do done on its day was done at: today, not later than the morning the preview is drawn. */
+const offsetHour = (offset: number) => (offset === 0 ? 9 : 21);
+
 // ---- rows ------------------------------------------------------------------------------------------------------------
 
 /** The date field an entry is filed by (like pickDateFieldKey): the one that defaults to now, else the first. */
@@ -237,9 +530,14 @@ function sampleCollection(spec: Pick<TemplateSpec, "app">, c: TemplateCollection
   const shop = logged && /sale|shop|kedai|stall/.test(context);
   const planned = !!main && !logged && PLANNED.test(`${main.key} ${main.label}`.toLowerCase());
 
-  // Day offsets from today (negative = past), oldest first.
+  // Day offsets from today (negative = past), oldest first: a shaped table's own, else by the rate below.
+  const shape =
+    (logged && (strengthShape(r, c, today) ?? spendShape(r, c, today, context) ?? incomeShape(r, c, today, context))) ||
+    (!logged && todoShape(r, c, main, today)) ||
+    null;
   let offsets: number[];
-  if (logged) {
+  if (shape) offsets = shape.offsets;
+  else if (logged) {
     // A steady rate over the 60 days, each day a little above or below it, so every week and month holds about as
     // many entries as the one before. One at least on each of the six days before today (a streak, a week kept up);
     // earlier, the odd day off.
@@ -317,6 +615,7 @@ function sampleCollection(spec: Pick<TemplateSpec, "app">, c: TemplateCollection
       const tgt = row[target.key] as number;
       row[progress.key] = round(tgt * Math.min(1, r.between(0.15, 1.1)), progress.type === "currency" ? 10 : 1);
     }
+    shape?.fill(row, index);
     return row;
   });
 }
