@@ -291,7 +291,7 @@ const finance: DefaultTemplate = {
   slug: "personal-finance",
   name: "Expenses",
   description: "What you spend this month, where it goes and what adds up.",
-  goodFor: "Anyone living on a monthly budget who wants to see at a glance how much is left and what each day cost.",
+  goodFor: "Anyone who wants to know where the month's money went, without typing in every spend.",
   story:
     "Aina gets paid on the 25th. By the 18th she's wondering where it all went. Now she says each spend as she pays, and the app adds it up: what's gone, what's left, where it goes, and the small buys that keep adding up.",
   examples: ["Nasi lemak RM8.50", "Grab to the office, 14", "Paid TNB 96", "Dinner 120, split 4", "Teh tarik 2.80, roti canai 1.80", "Shopee 89, shoes", "Salary in, 3,300"],
@@ -682,7 +682,7 @@ const todoList: DefaultTemplate = {
   slug: "todo-list",
   name: "To-do",
   description: "Today's list, what got done this week and what you keep putting off.",
-  goodFor: "Keeping on top of tasks at work, at home or for a project, and ticking them off as they get done.",
+  goodFor: "Life admin kept in your head: bills, appointments and errands, ticked off as they get done.",
   story:
     "Priya keeps her life admin in her head until something slips: road tax, the dentist, a parcel to return. Now she says it the moment she thinks of it. Each morning she sees a short list for today, what she got done this week, and the few things she keeps putting off.",
   examples: ["Dentist tomorrow 10am", "Pay TNB by Friday", "Buy cat food, return the Shopee parcel, email the landlord", "Renew road tax end of the month", "Someday fix the wardrobe door", "Called the bank, done"],
@@ -952,7 +952,7 @@ const exercise: DefaultTemplate = {
   slug: "exercise",
   name: "Gym",
   description: "Days at the gym, muscles trained and your heaviest sets.",
-  goodFor: "Anyone who trains a few times a week and wants to keep a streak going and see their lifts go up.",
+  goodFor: "Anyone on a weekly split who wants to see the days they made it, the muscles they train and their lifts going up.",
   story:
     "Joe trains four days a week, but some weeks he skips legs. Between sets he just says what he did. Now he knows how many days he made it, which muscles he trains most, what each visit costs out of his RM 200, and how heavy his bench is getting.",
   examples: ["Bench, 5 sets of 8. 45, 50, then 55kg", "Squat 3x8 at 80", "Pull-ups, 3 sets: 10, 8, 6", "Chest day: bench 4x8 at 60, pushdowns 3x12 at 25", "Shoulder press 3x10, 20kg dumbbells", "Treadmill 20 minutes"],
