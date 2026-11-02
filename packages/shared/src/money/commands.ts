@@ -6,7 +6,7 @@
  * top-up beside each row it reaches: `row + its top-ups = step`. Commands are idempotent by content: asked again, the
  * facts already say so and there is nothing to write.
  */
-import { isDay } from "../records/period-preset";
+import { isDay, LAST_DAY } from "../records/period-preset";
 import {
   currentPm,
   MAX_PM,
@@ -114,6 +114,8 @@ const withSource = (draft: Draft, source: RepeatSource): Draft => ({
 
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 
+const firstFrom = (source: RepeatSource): Ymd => source.steps.map((step) => step.from).sort()[0];
+
 const dueOf = (source: RepeatSource, state: EngineState) =>
   source.nextNatural ? landsOn(source, state, source.nextNatural) : null;
 
@@ -197,8 +199,11 @@ const stepRef = (sourceId: string, from: Ymd) => `step:${sourceId}:${from}`;
 const commitmentRef = (id: string) => `commitment:${id}`;
 const planRef = (id: string) => `plan:${id}`;
 
-/** Each date in `before` that starts a pay month after `pm`, by its natural date or where it shows, to its new start. */
-function startMoves(before: EngineState, after: EngineState, pm: number, upTo: Ymd): Map<Ymd, Ymd> {
+/**
+ * Each date in `before` that starts a pay month after `pm`, by its natural date or where it shows, to its new start. A
+ * month moved later can show ahead with its natural date gone. What's on that date has happened, so it stays.
+ */
+function startMoves(before: EngineState, after: EngineState, pm: number, upTo: Ymd, today: Ymd): Map<Ymd, Ymd> {
   const moves = new Map<Ymd, Ymd>();
   const shownAt = new Map<Ymd, Ymd>();
   const ahead = naturalStarts(after);
@@ -208,7 +213,7 @@ function startMoves(before: EngineState, after: EngineState, pm: number, upTo: Y
     const shown = shownOf(before, natural);
     if ((natural > upTo && shown > upTo) || at > MAX_PM) break;
     if (at <= pm) continue;
-    moves.set(natural, to.value.natural);
+    if (natural > today || shown <= today) moves.set(natural, to.value.natural);
     shownAt.set(shown, to.value.natural);
   }
   for (const [shown, to] of shownAt) if (!moves.has(shown)) moves.set(shown, to);
@@ -238,6 +243,7 @@ function reanchor(
   before: EngineState,
   after: EngineState,
   pm: number,
+  today: Ymd,
 ): { draft: Draft; anchors: Anchor[] } {
   const froms = [
     ...draft.sources.flatMap((source) => source.steps.map((step) => step.from)),
@@ -249,6 +255,7 @@ function reanchor(
     after,
     pm,
     froms.reduce((latest, from) => (from > latest ? from : latest), ""),
+    today,
   );
   const anchors: Anchor[] = [];
 
@@ -281,29 +288,29 @@ function reanchor(
   return { draft: { ...draft, sources, commitments, plan }, anchors };
 }
 
-function putBack(draft: Draft, anchors: readonly Anchor[]): Draft {
+function putBack(draft: Draft, anchors: readonly Anchor[], gone: Ymd): Draft {
   const was = new Map(anchors.map((anchor) => [anchor.ref, anchor.was]));
-  const back = <Row extends { id: string; from: Ymd }>(row: Row, ref: string): Row => {
+  const back = <Row extends { from: Ymd }>(row: Row, ref: string): Row => {
     const from = was.get(ref);
-    return from ? { ...row, from } : row;
+    return from && row.from > gone ? { ...row, from } : row;
   };
   return {
     ...draft,
     sources: draft.sources.map((source) => ({
       ...source,
-      steps: source.steps.map((step) => {
-        const from = was.get(stepRef(source.id, step.from));
-        return from ? { ...step, from } : step;
-      }),
+      steps: source.steps.map((step) => back(step, stepRef(source.id, step.from))),
     })),
     commitments: draft.commitments.map((row) => back(row, commitmentRef(row.id))),
     plan: draft.plan.map((row) => back(row, planRef(row.id))),
   };
 }
 
-/** Undoes payday changes, newest first, since a later one moved what an earlier one had already moved. */
-const undoPaydays = (draft: Draft, paydays: readonly Payday[]): Draft =>
-  [...paydays].reverse().reduce((undone, payday) => putBack(undone, payday.anchors), draft);
+/**
+ * Undoes payday changes, newest first, since a later one moved what an earlier one had already moved. A From on a date up
+ * to `gone` stays where it is.
+ */
+const undoPaydays = (draft: Draft, paydays: readonly Payday[], gone: Ymd = ""): Draft =>
+  [...paydays].reverse().reduce((undone, payday) => putBack(undone, payday.anchors, gone), draft);
 
 /** A source that hasn't started lands first where its first step now says. */
 function withFirstRows(facts: CommandFacts, draft: Draft): Draft {
@@ -311,7 +318,7 @@ function withFirstRows(facts: CommandFacts, draft: Draft): Draft {
     ...draft,
     sources: draft.sources.map((source) => {
       const before = facts.sources.find((s) => s.id === source.id);
-      if (!before || source.until || same(before.steps, source.steps)) return source;
+      if (!before || source.until || firstFrom(before) === firstFrom(source)) return source;
       if (repeatRows(facts, source.id).length > 0) return source;
       return { ...source, nextNatural: nextDue(source, draft.state)?.natural ?? null };
     }),
@@ -355,7 +362,9 @@ function changePayday(facts: CommandFacts, source: RepeatSource, day: MonthDay):
   const { state: now, today } = facts;
   const pm = currentPm(now, today);
   const after = naturalStart(now, pm);
-  const replaced = now.paydays.filter((payday, i) => i > 0 && payday.sourceId === source.id && payday.from > today);
+  const replaced = now.paydays.filter(
+    (payday, i) => i > 0 && payday.sourceId === source.id && shownOf(now, payday.from) > today,
+  );
   const before: EngineState = { ...now, paydays: now.paydays.filter((payday) => !replaced.includes(payday)) };
 
   const landing = firstLanding(facts, source, day);
@@ -367,7 +376,8 @@ function changePayday(facts: CommandFacts, source: RepeatSource, day: MonthDay):
   const next: EngineState = { ...before, moved, paydays: needed ? [...before.paydays, entry] : before.paydays };
 
   const draft = draftOf(facts);
-  const anchored = reanchor(draft, undoPaydays(draft, replaced), now, next, pm);
+  // What the replaced change put on a date now gone has happened, so that stays too.
+  const anchored = reanchor(draft, undoPaydays(draft, replaced, today), now, next, pm, today);
   const state: EngineState = needed
     ? { ...next, paydays: [...before.paydays, { ...entry, anchors: anchored.anchors }] }
     : next;
@@ -395,7 +405,7 @@ function amountProblem(amount: Sen, least: Sen): string | null {
  * or the source's first date. Anything else was never offered, so it's refused with the next payday.
  */
 function stepStart(facts: CommandFacts, source: RepeatSource, from: Ymd): Ymd | { refusal: string } {
-  const first = source.steps.map((step) => step.from).sort()[0];
+  const first = firstFrom(source);
   if (from === first) return first;
   const current = currentPm(facts.state, facts.today);
   let natural: Ymd | null = null;
@@ -479,7 +489,8 @@ function removeSource(facts: CommandFacts, command: Extract<MoneyCommand, { kind
   const state: EngineState = { ...now, paydays: now.paydays.filter((payday) => !set.includes(payday)) };
   // The starts differ from the pay month the first of them followed, even if that has since passed.
   const draft = draftOf(facts);
-  const { draft: back } = reanchor(draft, undoPaydays(draft, set), now, state, pmAt(now, set[0]?.after, facts.today));
+  const followed = pmAt(now, set[0]?.after, facts.today);
+  const { draft: back } = reanchor(draft, undoPaydays(draft, set), now, state, followed, facts.today);
   const kept = back.sources.filter((s) => s.id !== source.id);
   return settle(facts, withFirstRows(facts, { ...back, state, sources: kept }), actor, source.name);
 }
@@ -499,7 +510,8 @@ function addSource(facts: CommandFacts, command: Extract<MoneyCommand, { kind: "
   if (amount < LEAST_SIDE_MONEY) return refuse("Enter an amount in ringgit.");
   const problem = amountProblem(amount, LEAST_SIDE_MONEY);
   if (problem) return refuse(problem);
-  if (!isDay(from)) return refuse("Pick the day it starts.");
+  // Past the last day the dates can't run on in four digits, so a walk to it would never arrive.
+  if (!isDay(from) || from > LAST_DAY) return refuse("Pick the day it starts.");
   const floor = shownStart(facts.state, 0);
   if (from < floor) return refuse(`Pick ${dayMonth(floor)} or later.`);
   if (!isMonthDay(day)) return refuse("Pick a day of the month.");
@@ -519,7 +531,11 @@ function addSource(facts: CommandFacts, command: Extract<MoneyCommand, { kind: "
   for (let date = onOrAfter(from, day); date <= facts.today; date = nextMonth(date, day)) {
     rows.push(addedRow(source, date, date, amount));
   }
-  const nextNatural = nextDue(source, draft.state, facts.today)?.natural ?? null;
+  // A starter lands on a start ahead. If the month under way was moved earlier, its natural start is after today and
+  // isn't one.
+  const under = naturalStart(draft.state, currentPm(draft.state, facts.today));
+  const passed = source.startsPayMonth && under > facts.today ? under : facts.today;
+  const nextNatural = nextDue(source, draft.state, passed)?.natural ?? null;
   const sources = [...draft.sources, { ...source, nextNatural }];
   return settle(facts, { ...draft, sources, rows }, actor, name);
 }

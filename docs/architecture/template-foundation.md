@@ -592,11 +592,13 @@ natural date, `net = step` on each, daily ticks equal one catch-up, app-row amou
 | When a new day first lands, if that source already landed this month | Next month. The prototype's rule has only run at 15 Nov; on a real clock it gives Salary a 3-day pay month at RM 339 a day. It differs from the prototype only for a side source that landed earlier that month. |
 | A re-anchor that would pass the row's Until | The row keeps its dates |
 | A re-anchor that would land on or pass a typed row of its name | The row keeps its dates, so which of them counts doesn't change |
-| Changing a new day that hasn't landed | It's replaced. Going back to the old day leaves no entry, unless that date has gone, and then it waits for the next one. |
+| Changing a new day that hasn't landed | It's replaced. Landed goes by where its month shows, so a month moved earlier can have landed before its natural date. Going back to the old day leaves no entry, unless that date has gone, and then it waits for the next one. |
+| A From on a natural date already passed, in a month moved later that hasn't begun | It stays, since what's on it has happened. It still counts from that pay month's new start. A From on where the month shows is ahead, and moves. |
 | A new starter while a stopped Salary's new day hasn't landed | The new starter's day wins. Removing it brings that day back. |
 | A side source's new day, with a row due but not added yet | The row goes in first, on its old day, and counts as having landed |
 | Stopping a source that never came in, or removing one that did | Refused in words, each pointing at the other |
 | Add another's upper limit | RM 100,000 a month, as New amount has. The prototype sets none. |
+| How far ahead Add another's From can be | Up to 9998-12-31, as a period's end. Past that the dates leave four digits and no longer sort. |
 | Future moved months after adding then removing a new starter | Stay dropped, as the prototype drops them on add |
 | "Added by" on Claude's rows | You. The prototype has only App and You. |
 | Claude's, table-full and held Notification words | "Claude changed Rent"; "Money in is full. Salary wasn't added."; "Salary wasn't added. We'll try again." |

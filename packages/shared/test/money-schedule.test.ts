@@ -185,3 +185,12 @@ test("names match whatever their case or spaces", () => {
   assert.equal(nameKey("  To Mum "), nameKey("to mum"));
   assert.notEqual(nameKey("Rent"), nameKey("Rent 2"));
 });
+
+test("a starter's From that no pay month reaches stops looking", () => {
+  for (const from of ["9999-12-31", "zzz"]) {
+    const unreachable = { ...SALARY, steps: [{ from, amount: 100 }], nextNatural: from };
+    assert.equal(nextDue(unreachable, AINA_STATE), null);
+    assert.deepEqual(occurrences(unreachable, AINA_STATE, from, "9999-12-31"), []);
+    assert.deepEqual(expectedRows([unreachable], AINA_STATE, "2026-01-01", "9999-12-31"), []);
+  }
+});

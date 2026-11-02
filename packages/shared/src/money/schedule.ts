@@ -3,7 +3,7 @@
  * steps, and a row's amount is the step in effect on its natural date. `next_natural` is the cursor: every occurrence
  * before it has a row, and every one from it on is expected.
  */
-import { naturalStarts, shownOf, type EngineState } from "./calendar";
+import { MAX_PM, naturalStarts, shownOf, type EngineState } from "./calendar";
 import { addDays, nextMonth, onOrAfter, type MonthDay, type Ymd } from "./ymd";
 
 /** Money, in whole sen. */
@@ -43,10 +43,16 @@ export function amountOn(source: RepeatSource, natural: Ymd): Sen {
   return latest?.amount ?? 0;
 }
 
-/** Every natural date this source would land on from `from`, whatever its amount. It never ends. */
+/**
+ * Every natural date this source would land on from `from`, whatever its amount. A side source's never end, so the caller
+ * breaks out. A starter's end with the pay months, so a `from` that no start reaches can't walk forever.
+ */
 function* occurrencesFrom(source: RepeatSource, state: EngineState, from: Ymd): Generator<Ymd, void> {
   if (source.startsPayMonth) {
-    for (const { natural } of naturalStarts(state)) if (natural >= from) yield natural;
+    for (const { natural, pm } of naturalStarts(state)) {
+      if (pm > MAX_PM) return;
+      if (natural >= from) yield natural;
+    }
     return;
   }
   for (let date = onOrAfter(from, source.day); ; date = nextMonth(date, source.day)) yield date;
