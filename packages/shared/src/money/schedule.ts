@@ -53,7 +53,7 @@ function* occurrencesFrom(source: RepeatSource, state: EngineState, from: Ymd): 
 }
 
 /** Where a natural date lands: moving a pay month's start moves only the rows of the source that starts it. */
-const landsOn = (source: RepeatSource, state: EngineState, natural: Ymd): Ymd =>
+export const landsOn = (source: RepeatSource, state: EngineState, natural: Ymd): Ymd =>
   source.startsPayMonth ? shownOf(state, natural) : natural;
 
 /** The natural dates in `from` to `to`, both included, on which this source comes to something. */

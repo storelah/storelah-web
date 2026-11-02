@@ -5,6 +5,7 @@ import {
   currentPm,
   lastPayday,
   naturalStart,
+  paydayInForce,
   pmInfo,
   pmLength,
   pmOf,
@@ -63,6 +64,42 @@ test("pmInfo gives the page the data route sends", () => {
     name: "October",
     year: 2026,
   });
+});
+
+test("two changes can't follow the same pay month: the one added last wins, and dropping it brings the other back", () => {
+  const twentieth = payday("2026-11-20", 20, "2026-10-25");
+  const tenth = payday("2026-12-10", 10, "2026-10-25", "job");
+  const both: EngineState = { ...on25, paydays: [...on25.paydays, twentieth, tenth] };
+  assert.equal(shownStart(both, 1), "2026-12-10");
+  assert.equal(shownStart(both, 2), "2027-01-10");
+  // Whichever lands first.
+  const earlier = payday("2026-11-20", 20, "2026-10-25", "job");
+  const tenthFirst: EngineState = { ...on25, paydays: [...on25.paydays, tenth, earlier] };
+  assert.equal(shownStart(tenthFirst, 1), "2026-11-20");
+  assert.equal(shownStart(tenthFirst, 2), "2026-12-20");
+
+  const dropped: EngineState = { ...on25, paydays: [...on25.paydays, twentieth] };
+  assert.equal(shownStart(dropped, 1), "2026-11-20");
+});
+
+test("changes after different pay months both stand", () => {
+  const state: EngineState = {
+    ...on25,
+    paydays: [...on25.paydays, payday("2026-11-20", 20, "2026-10-25"), payday("2027-01-05", 5, "2026-12-20")],
+  };
+  assert.equal(shownStart(state, 1), "2026-11-20");
+  assert.equal(shownStart(state, 2), "2026-12-20");
+  assert.equal(shownStart(state, 3), "2027-01-05");
+  assert.equal(paydayInForce(state), 5);
+});
+
+test("the day the pay months run on", () => {
+  assert.equal(paydayInForce(on25), 25);
+  const superseded: EngineState = {
+    ...on25,
+    paydays: [...on25.paydays, payday("2026-12-10", 10, "2026-10-25", "job"), payday("2026-11-20", 20, "2026-10-25")],
+  };
+  assert.equal(paydayInForce(superseded), 20);
 });
 
 test("two pay months may share a name after a new day", () => {

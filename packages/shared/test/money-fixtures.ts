@@ -129,7 +129,7 @@ export function aina(over: Partial<MoneyFacts> = {}): MoneyFacts {
       { id: "phone", what: "Phone", amount: rm(50), day: 20, from: "2023-06-01", until: null },
       { id: "mum", what: "To Mum", amount: rm(300), day: 25, from: "2022-01-01", until: null },
     ],
-    plan: [{ from: "2026-06-25", keep: 20 }],
+    plan: [{ id: "plan-1", from: "2026-06-25", keep: 20 }],
     ...over,
   };
 }
@@ -156,7 +156,7 @@ export function firstMonth(
     moneyIn: [{ id: "salary-0", what: "Salary", amount: rm(3300), date: "2026-10-25" }],
     spending: [],
     commitments: [{ id: "all", what: "All of them", amount: rm(2030), day: 20, from: "2026-10-01", until: null }],
-    plan: [{ from: "2026-10-25", keep: 20 }],
+    plan: [{ id: "plan-1", from: "2026-10-25", keep: 20 }],
     ...over,
   };
 }
