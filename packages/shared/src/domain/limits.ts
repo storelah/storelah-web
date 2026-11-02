@@ -5,8 +5,11 @@
  * Existing apps created before a limit existed keep working: limits only stop them growing further.
  */
 
-/** Most tables (collections) one app may have. */
-export const MAX_TABLES_PER_APP = 3;
+/**
+ * Most tables (collections) one app may have. The DB enforces the same number in the collections insert trigger
+ * (drizzle/0014_collections_limit.sql); keep the two in step.
+ */
+export const MAX_TABLES_PER_APP = 4;
 
 /** Most fields one table may have. */
 export const MAX_FIELDS_PER_TABLE = 10;
