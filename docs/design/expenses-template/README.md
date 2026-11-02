@@ -1,0 +1,191 @@
+# The Expenses template: exact design and feel
+
+The founder approved this flow, these components and this feel on 2026-11-03: "I like the EXACT FLOW design, user
+experience, feel and components." **Build to it. Don't reinterpret it.**
+
+- **The reference is [`poc.html`](./poc.html).** It is the working prototype (published at
+  https://claude.ai/artifact/7Fcg9E5LvWVcgoMNTStmTD, version 28). Open it in a browser and click through it. When this
+  page and the prototype disagree, the prototype wins, except for the three limits at the end of this page.
+- **Terms** are in [`CONTEXT.md`](../../../CONTEXT.md). Use those words in code, copy and docs.
+- **Implementing a screen?** Screenshot it beside the prototype and iterate until they match.
+
+## How it should feel
+
+These are the founder's rules, reached by rejecting what broke them.
+
+1. **Screens, not explanations.** If a screen needs explaining, the screen is wrong. Nobody reads a handbook first.
+2. **The system updates itself.** Salary arrives on its own. People correct and add; they don't maintain.
+3. **It's forgiving, not strict.** Being late is normal. What happened can be recorded late; "system is too strict" was
+   the complaint that shaped the model.
+4. **Additions, not removals.** History stays. A wrong row the app added gets another row beside it.
+5. **Keep it simple.** "Stop over complicating." Don't add a concept the founder didn't ask for. Refunds don't exist.
+6. **One fact, once.** See `docs/design/design-system.md`. One exception: the calendar's rows repeat Salary breakdown's
+   figures, because they are also the key to the calendar's marks.
+7. **Details on tap.** A dotted underline means there's more. Keep labels short.
+8. **Plain, consumer words.** "Change your numbers", "What's changed?", "Cut down to RM 21 a day to stay on track".
+   Numbers are real and relatable: a salary, a Myvi loan, money to Mum.
+9. **Smooth, native motion.** Things slide and ease; nothing jumps. Finger-following pagers, not re-rendered pages. A tap
+   brings what it opened into view.
+10. **Colour carries meaning.** Blue is the app. Green is money in. Red appears only when she goes over a limit.
+
+## The money model
+
+- **Salary** repeats on its payday: the app adds its row to **Money in** by itself, using what last pay month's Salary
+  rows and top-ups came to. No fixed figure is kept. Each source has its own row (Salary, Tutoring); only Salary starts a
+  pay month.
+- **Pay month** runs from one payday to the day before the next, whether or not money landed, and is named after the
+  month it ends in (28 Jun to 27 Jul is July). Everything counts by it.
+- **Plan** is only the savings share. It can't be backdated. **Facts can be late; intentions can't**: Money in and
+  Commitments can start from a past date.
+- **Late raise:** the rows stay, and each payday already passed gets a **Top-up** for the difference, on that row's date.
+  A change slotted before a later one runs until the later one starts.
+- **Rows the app added** are never edited or deleted, except moving their date with the calendar. Someone adds a one-off
+  beside them, which may be negative (`Unpaid leave −RM 200`) and isn't carried forward. **Rows a person typed** can be
+  corrected.
+- **Stopping a Salary:** rows after the last payday stay and get a negative top-up. Pay months keep running on the old
+  payday. Each row the app adds posts a line in Notifications.
+- **Moving one month's start** affects that pay month only and moves its Salary row, not the amount. The next payday
+  stays as set. Steps and Plan lookups use each row's natural scheduled date; a move only changes where it shows.
+- **First month:** starts at once from her last payday. Only the share of free to spend for the days left counts, so
+  "RM 33 a day" is true from the first morning.
+- **Speech** only touches unlocked tables (Spending, Money in). **Claude** can change anything over MCP, within these
+  rules, and each change posts a Notification and updates Last edited.
+
+Worked figures for the sample: salary RM 3,300, commitments RM 2,030, keep 20% (RM 254), free to spend RM 1,016, RM 33 a
+day over 31 days. RM 806 spent after 21 days leaves RM 210 over 10 days: **RM 21 left today**. Kept: Jul 330, Aug 210,
+Sep 630, Oct 300.
+
+## Flow
+
+### Template page → setup → Home
+
+1. **Template page:** title, "Storelah · New", a phone preview of Home, the Story, "Say it like this" phrases (“Nasi lemak
+   8.50”, “Grab to the office, 14”, “Got 300 for tutoring last month”), then "Use this template".
+2. **What's your salary?** Money field with a number pad, checked: at least RM 500, at most RM 100,000.
+3. **When does it come in?** Day wheel, 1st to 31st plus "Last day"; a missing day falls on the month's last day.
+4. **Your monthly commitments:** list, add row (What, RM, day), tally down to Left. Tapping a row sets Amount, On, Ends.
+5. **How much of the RM 1,270 do you want to keep?** 10/20/30/40%, with a Keep and Spend bar.
+6. **You can spend RM 33 a day until your next payday**, with a small tally. "Start".
+
+### Home
+
+- **Header:** logo sphere (the wordmark's "o", never the "s" avatar), app name 29/34, ‹ › on the right. Date below in
+  lighter grey, 17/22.
+- **Cards** on a finger-following pager, one app per page, each page its own height, easing 250 ms. Dots, then "Open ›".
+- **Entries half** (`--paper`, `#043ecd`): a torn receipt top of 28 by 10 px teeth drawn by a mask, full phone width.
+  "Entries" 26/32 in white, count 18/24 with › going to Data. Rows 56 high, 16 inset: title 18/24, day only 15/20
+  ("Yesterday", "Today", "Fri 13 Nov"), value on the right, no category and no time. A tap opens the row's drawer.
+- **Floating bar:** dark pill with Apps and Notifications, and the mic. The mic is the logo sphere under liquid glass:
+  bent at the rim by a lens, lit from the top left, darker towards its edge, a soft blue glow beneath, waves in a soft
+  blue-white, no ring. It's on all three apps' Home, the app page and Notifications; never on setup, the template or Data.
+  The bar's fade and the home indicator follow what's under them.
+
+### Expenses → Overview (three cards, badge numbers are for review only)
+
+**1. Daily spending.** Title with an info icon. "RM 21" 32/38, "left today" dotted. Thin bar in the chart blue, red once
+over. Tapping the icon or "left today" opens the short reasoning, in her numbers:
+
+> You planned to keep **RM 254** (20%) after commitments.
+> So you can spend **RM 1,016** this month, or **RM 33** a day.
+> You've spent **RM 806** so far.
+> Cut down to **RM 21** a day to stay on track.
+
+The last line follows her situation: "You can spend RM 61 a day and stay on track"; "That's past it, so nothing is left
+until payday"; plus "Today's RM 5 leaves RM 16" or "Today's RM 45 puts you RM 24 over". The first month stops after two
+lines. No formula.
+
+Below: "Spent each day since payday" columns with the dotted recommended line (RM 33), and today marked. In Expenses this
+chart is a pager of past pay months ("Spent each day in September"); Home keeps one month. A picked day's bar turns
+darker, and its heading becomes `Sun 8 Nov · RM 38` with ✕.
+
+**2. Calendar.** Title; `November 2026` left aligned with ‹ › together on the right; under it a light-blue pill
+`25 Oct – 24 Nov ⌄`, the field that moves this month's start. Months slide on a pager, 4 back and 6 ahead, easing height.
+Grid Monday first, only this pay month's dates, 7 even columns, a small month name above a pay month's first date and the
+1st. Today is a 28 px circle in the chart blue.
+
+Marks are filled circles with a white stroke: green `+` Money in, dark blue `−` commitment, lighter blue `−` spending.
+Under the grid, a hairline and rows: Money in, Commitments, Spent. An ended commitment shows a quiet line in the first
+pay month after it ("SPayLater ended 31 Jan") and is absent from then on. A moved month says "Moved from 25 Oct. Kept in
+Oct and Nov changed."
+
+Tapping a date that has come, or one with something on it:
+- brings the foot of the calendar into view above the floating bar, smoothly;
+- marks the date like a selected tab (white fill, hairline);
+- replaces the rows with white cards, 44 high, radius 12: `Salary ⊕ RM ▒▒▒ ⌄`, `To Mum Commitment ⊖ RM 300 ⌄`. A card
+  opens in place to its full details, one at a time;
+- adds `Spent ⊖ RM 42 ›`, which scrolls up to Daily spending, slides its chart to that pay month and darkens that bar;
+- adds, with no card, "Daily limit" dotted and `RM 42 / RM 32.77` (the limit smaller and grey), over a bar: chart blue
+  within; past it the whole bar turns red with a notch at the limit, and RM x turns red. The limit is the Daily limit as
+  it stood that morning, so today's matches "RM 21 left today".
+
+**3. Salary breakdown.** `November 2026` left, ‹ › right. `RM ▒▒▒▒` with an eye toggle: salary is hidden by default as a
+shimmering skeleton, and the eye also covers Money in on the calendar. A stacked bar of Commitments, Spent, Kept, then its
+key. Commitments and Spent have one-line tap details; Kept has its aim. Then a ring, "Spent on" in its centre, with
+categories and amounts beside it in the same key rows, following this card's month. Each category keeps its shade.
+
+There is no "Kept each month" card.
+
+### Expenses → Data
+
+Tabs Spending, Money in, 🔒 Commitments, 🔒 Plan, all four visible at 16/22. Tables are newest first, first column pinned,
+rows 48, header row in a grey strip. Bottom bar: seamless search and a round add button, or "Change your numbers" on
+locked tables.
+
+| Table | Columns |
+|---|---|
+| Spending | What, Amount (RM), Category, Date |
+| Money in | What, Amount (RM), Date, Added by |
+| Commitments | What, Amount (RM), On, From, Until ("Ongoing") |
+| Plan | From, Until, Keep |
+
+Spending and Money in rows swipe left to delete, and tapping opens the drawer. Rows the app added open read-only with "It
+was a different amount". Commitments and Plan rows open read-only with "Fix this row" and "Delete"; the first Plan row
+can't be deleted. Deleting says which months recount and offers Undo. Ending a commitment isn't deleting it.
+
+### Change your numbers → What's changed?
+
+Four rows: **Extra money, just once** ("A side job, a bonus"), **Money every month** ("Salary RM 3,300"), **My
+commitments** ("RM 2,030 a month"), **How much I keep** ("20% of what's left").
+
+- **Extra money** opens the Add money in drawer on Money in: What, Amount, Date (today or earlier).
+- **Money every month** lists each source and "Add another". A source offers New amount, New day, This stopped. A name
+  that's already active is refused.
+- **When does this start?** A tally compares against the value on the chosen date and moves with the wheel. The wheel
+  reads "25 Oct · Last payday", "25 Nov · Next payday", other dates in full. It shows "Until 25 Sep, when RM 3,800 starts",
+  "Kept in Sep and Oct changes too", and "Already RM 3,800 on this date" with Save disabled. Plan's wheel starts at next
+  payday. An end-date-only change applies at once.
+
+### Drawers
+
+Sheet over a scrim, radius 28 at the top. Save and selected chips in `--paper`. Text fields have **no rings**: a filled
+field that darkens while typing, a red ring only on error. A read-only "Last edited" field looks like the other fields in
+quieter text (`14 Nov 2026, 1.23 pm`); it only moves when something really changes.
+
+## Visual values
+
+| Token | Light | Dark |
+|---|---|---|
+| Receipt `--paper` | `#043ecd` | `#043ecd` |
+| Commitments `--b1`, marks `--sign-commit` | `#043ecd` | `#90caf9`, mark `#043ecd` |
+| Spent, chart `--b2`, mark `--sign-spend` | `#2196f3` | `#2196f3` |
+| Kept `--b3` | `#64b5f6` | `#64b5f6` |
+| Calendar `+` | `#0e8456` | `#0e8456` |
+| Over `--c-over` | `#dc2626` | `#f87171` |
+| Brand (setup CTA, wheel) | `#185aff` | `#185aff` |
+
+The app's look is "Bright blue, lighter charts". The prototype's Colours switch and its other two looks exist for testing;
+`poc.html` holds their values. Type is Geist. Selected states on the app page use ink or a white fill, not brand blue.
+Cards are `--surface`, radius 20, padding 14/16. Pagers are native scroll snap; a mouse drag steps one page.
+
+## What the prototype can't show
+
+- **The clock is fixed** at Sunday 15 Nov 2026, 9:41, so a row can't be watched landing.
+- **Speech and Claude aren't simulated.**
+- **Seven rare combinations misbehave in the prototype and must be right in the real build:**
+  1. A raise from next payday followed by an earlier new day pays the old amount once. Plan has the same issue.
+  2. In a first month, moving the start past a typed Money in row stops it counting.
+  3. Removing a commitment before a later row of the same name brings it back at that later row.
+  4. An end date can land before the start of a commitment row added or changed in the same edit.
+  5. Removing a never-started Salary leaves its payday behind.
+  6. Fixing a future Plan row after a new day can move it a month.
+  7. New amount on a source that hasn't started shows RM 0 as the old figure and pays early.

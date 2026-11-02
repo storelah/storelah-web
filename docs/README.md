@@ -12,7 +12,7 @@ This folder is the shared memory of the project. Every agent working here should
 | `plans/` | Plans for work not yet shipped: the voice ingest agent, the MCP layer (`mcp-layer.md`) and which AI clients it supports (`mcp-supported-platforms.md`) |
 | `research/` | Condensed stack research (2026-09-30), the Malaysian speech test set, the MCP research behind the MCP layer, and the personas behind the featured templates (`template-personas.md`: Gym, Expenses, To-do) |
 | `setup/` | Local development and Railway deployment, with every environment variable |
-| `design/` | Design system: tokens, primitives, React Bits components, the three frames |
+| `design/` | Design system: tokens, primitives, React Bits components, the three frames; `expenses-template/` holds the approved Expenses flow and its working prototype |
 | `business/` | The business, not the software: strategy (business model, distribution channels), marketing (positioning, app story, strategy audit) and the influencer referral programme with its letter of engagement. Start at `business/README.md` |
 
 Product in one paragraph: one web app (mobile later) in which a user describes a tracker in a sentence, gets a working mini-app made of tables, fields and components, and then adds entries by voice or text that are routed to the right table and labelled automatically. A mini-app is never generated code; it is rows in a fixed schema plus JSON configs validated against a component registry.
