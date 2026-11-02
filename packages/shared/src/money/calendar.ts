@@ -47,7 +47,7 @@ export type PayMonthInfo = {
 };
 
 /** Past any window a card or a wheel offers: a hundred years. It stops a key from a URL walking forever. */
-const MAX_PM = 1200;
+export const MAX_PM = 1200;
 
 function assertPm(pm: number) {
   if (!Number.isInteger(pm) || pm < 0 || pm > MAX_PM) throw new RangeError(`Not a pay month: ${pm}`);

@@ -6,12 +6,15 @@
  * top-up beside each row it reaches: `row + its top-ups = step`. Commands are idempotent by content: asked again, the
  * facts already say so and there is nothing to write.
  */
+import { isDay } from "../records/period-preset";
 import {
   currentPm,
+  MAX_PM,
   naturalStart,
   naturalStarts,
   paydayInForce,
   shownOf,
+  shownStart,
   type EngineState,
   type Payday,
 } from "./calendar";
@@ -40,7 +43,10 @@ export type MoneyCommand =
   | { kind: "newAmount"; sourceId: string; from: Ymd; amount: Sen }
   | { kind: "newDay"; sourceId: string; day: MonthDay }
   /** `last` is the last row that stays, by its natural date or where it shows. */
-  | { kind: "stopSource"; sourceId: string; last: Ymd };
+  | { kind: "stopSource"; sourceId: string; last: Ymd }
+  | { kind: "removeSource"; sourceId: string }
+  /** `id` is the new source's, minted by the caller so that this stays pure. */
+  | { kind: "addSource"; id: string; name: string; amount: Sen; day: MonthDay; from: Ymd };
 
 /** A row to add to Money in. Its `ref` names it until the store gives it an id. */
 export type InsertRow = {
@@ -56,7 +62,7 @@ export type InsertRow = {
 export type PatchRow = { table: "commitments" | "plan"; id: string; from: Ymd };
 
 /** A source, new or changed, written whole, with where its next row lands. */
-export type SourceEffect = { op: "set"; source: RepeatSource; nextDue: Ymd | null };
+export type SourceEffect = { op: "set"; source: RepeatSource; nextDue: Ymd | null } | { op: "delete"; id: string };
 
 export type NoticeEffect =
   | { kind: "row_added" | "top_up_added"; ref: string; actor: Actor }
@@ -153,6 +159,9 @@ function settle(facts: CommandFacts, draft: Draft, actor: Actor, what: string): 
     sources.push({ op: "set", source, nextDue });
     inserts.push(...topUps(facts, source));
   }
+  for (const { id } of facts.sources) {
+    if (!draft.sources.some((source) => source.id === id)) sources.push({ op: "delete", id });
+  }
   const movedFrom = <Row extends { id: string; from: Ymd }>(
     table: PatchRow["table"],
     rows: readonly Row[],
@@ -197,7 +206,7 @@ function startMoves(before: EngineState, after: EngineState, pm: number, upTo: Y
     const to = ahead.next();
     if (to.done) break;
     const shown = shownOf(before, natural);
-    if (natural > upTo && shown > upTo) break;
+    if ((natural > upTo && shown > upTo) || at > MAX_PM) break;
     if (at <= pm) continue;
     moves.set(natural, to.value.natural);
     shownAt.set(shown, to.value.natural);
@@ -207,19 +216,25 @@ function startMoves(before: EngineState, after: EngineState, pm: number, upTo: Y
 }
 
 /**
- * Where a date moves to, or null when it stays. It stays past its Until, and rather than land on or pass a date of its
- * own name that isn't moving, which would change which of them counts.
+ * Where a date goes. On a start ahead it goes to that pay month's new start. Otherwise, or if that would take it past its
+ * Until, or onto or past a date of its own name that isn't moving and so change which of them counts, it goes back to
+ * `was`, its date before any change being replaced. That's the date itself when nothing is being replaced.
  */
-function moveTo(moves: Map<Ymd, Ymd>, from: Ymd, until: Ymd | null, others: readonly Ymd[]): Ymd | null {
+function placed(moves: Map<Ymd, Ymd>, from: Ymd, was: Ymd, until: Ymd | null, others: readonly Ymd[]): Ymd {
   const to = moves.get(from);
-  if (!to || to === from || (until && to > until)) return null;
+  if (!to || (until && to > until)) return was;
   const inTheWay = (other: Ymd) =>
     !moves.has(other) && (from < to ? other > from && other <= to : other >= to && other < from);
-  return others.some(inTheWay) ? null : to;
+  return others.some(inTheWay) ? was : to;
 }
 
+/**
+ * Moves what counts from a pay month as the starts go from `before` to `after`, for pay months past `pm`. `undone` is the
+ * same rows with the replaced changes taken back, so each row's anchor keeps its first date.
+ */
 function reanchor(
   draft: Draft,
+  undone: Draft,
   before: EngineState,
   after: EngineState,
   pm: number,
@@ -237,31 +252,31 @@ function reanchor(
   );
   const anchors: Anchor[] = [];
 
-  const sources = draft.sources.map((source) => ({
+  const sources = draft.sources.map((source, s) => ({
     ...source,
     steps: source.steps.map((step, i) => {
+      const was = undone.sources[s].steps[i].from;
       const others = source.steps.filter((_, k) => k !== i).map((other) => other.from);
-      const to = moveTo(moves, step.from, source.until, others);
-      if (!to) return step;
-      anchors.push({ ref: stepRef(source.id, to), was: step.from });
-      return { ...step, from: to };
+      const from = placed(moves, step.from, was, source.until, others);
+      if (from !== was) anchors.push({ ref: stepRef(source.id, from), was });
+      return { ...step, from };
     }),
   }));
-  const commitments = draft.commitments.map((row) => {
+  const commitments = draft.commitments.map((row, i) => {
+    const was = undone.commitments[i].from;
     const others = draft.commitments
       .filter((other) => other !== row && nameKey(other.what) === nameKey(row.what))
       .map((other) => other.from);
-    const to = moveTo(moves, row.from, row.until, others);
-    if (!to) return row;
-    anchors.push({ ref: commitmentRef(row.id), was: row.from });
-    return { ...row, from: to };
+    const from = placed(moves, row.from, was, row.until, others);
+    if (from !== was) anchors.push({ ref: commitmentRef(row.id), was });
+    return { ...row, from };
   });
-  const plan = draft.plan.map((row) => {
+  const plan = draft.plan.map((row, i) => {
+    const was = undone.plan[i].from;
     const others = draft.plan.filter((other) => other !== row).map((other) => other.from);
-    const to = moveTo(moves, row.from, null, others);
-    if (!to) return row;
-    anchors.push({ ref: planRef(row.id), was: row.from });
-    return { ...row, from: to };
+    const from = placed(moves, row.from, was, null, others);
+    if (from !== was) anchors.push({ ref: planRef(row.id), was });
+    return { ...row, from };
   });
   return { draft: { ...draft, sources, commitments, plan }, anchors };
 }
@@ -285,6 +300,10 @@ function putBack(draft: Draft, anchors: readonly Anchor[]): Draft {
     plan: draft.plan.map((row) => back(row, planRef(row.id))),
   };
 }
+
+/** Undoes payday changes, newest first, since a later one moved what an earlier one had already moved. */
+const undoPaydays = (draft: Draft, paydays: readonly Payday[]): Draft =>
+  [...paydays].reverse().reduce((undone, payday) => putBack(undone, payday.anchors), draft);
 
 /** A source that hasn't started lands first where its first step now says. */
 function withFirstRows(facts: CommandFacts, draft: Draft): Draft {
@@ -312,6 +331,17 @@ function firstLanding(facts: CommandFacts, source: RepeatSource, day: MonthDay):
   return here > facts.today && !landed ? here : nextMonth(here, day);
 }
 
+/** The pay month with that natural start, or the one under way when there's none. */
+function pmAt(state: EngineState, natural: Ymd | undefined, today: Ymd): number {
+  if (natural) {
+    for (const start of naturalStarts(state)) {
+      if (start.natural === natural) return start.pm;
+      if (start.natural > natural) break;
+    }
+  }
+  return currentPm(state, today);
+}
+
 const startAfter = (state: EngineState, natural: Ymd): Ymd | null => {
   for (const start of naturalStarts(state)) if (start.natural > natural) return start.natural;
   return null;
@@ -326,10 +356,6 @@ function changePayday(facts: CommandFacts, source: RepeatSource, day: MonthDay):
   const pm = currentPm(now, today);
   const after = naturalStart(now, pm);
   const replaced = now.paydays.filter((payday, i) => i > 0 && payday.sourceId === source.id && payday.from > today);
-  const draft = putBack(
-    draftOf(facts),
-    replaced.flatMap((payday) => payday.anchors),
-  );
   const before: EngineState = { ...now, paydays: now.paydays.filter((payday) => !replaced.includes(payday)) };
 
   const landing = firstLanding(facts, source, day);
@@ -340,7 +366,8 @@ function changePayday(facts: CommandFacts, source: RepeatSource, day: MonthDay):
   const needed = paydayInForce(before) !== day || startAfter(before, after) !== from;
   const next: EngineState = { ...before, moved, paydays: needed ? [...before.paydays, entry] : before.paydays };
 
-  const anchored = reanchor(draft, before, next, pm);
+  const draft = draftOf(facts);
+  const anchored = reanchor(draft, undoPaydays(draft, replaced), now, next, pm);
   const state: EngineState = needed
     ? { ...next, paydays: [...before.paydays, { ...entry, anchors: anchored.anchors }] }
     : next;
@@ -371,16 +398,13 @@ function stepStart(facts: CommandFacts, source: RepeatSource, from: Ymd): Ymd | 
   const first = source.steps.map((step) => step.from).sort()[0];
   if (from === first) return first;
   const current = currentPm(facts.state, facts.today);
-  let next: Ymd | null = null;
   let natural: Ymd | null = null;
   for (const start of naturalStarts(facts.state)) {
-    if (start.pm > current + WHEEL_AHEAD) break;
-    const shown = shownOf(facts.state, start.natural);
-    if (start.pm === current + 1) next = shown;
-    if (start.pm < current - WHEEL_BACK || natural) continue;
-    if (start.natural === from || shown === from) natural = start.natural;
+    if (start.pm > current + WHEEL_AHEAD || natural) break;
+    if (start.pm < current - WHEEL_BACK) continue;
+    if (start.natural === from || shownOf(facts.state, start.natural) === from) natural = start.natural;
   }
-  if (!natural) return { refusal: `Pick a payday. The next one is ${next ? dayMonth(next) : ""}.` };
+  if (!natural) return { refusal: `Pick a payday. The next one is ${dayMonth(shownStart(facts.state, current + 1))}.` };
   if (natural < first) return { refusal: `${source.name} starts on ${dayMonth(first)}. Pick that day or later.` };
   return natural;
 }
@@ -410,8 +434,10 @@ function newDay(facts: CommandFacts, command: Extract<MoneyCommand, { kind: "new
   if (source.startsPayMonth) {
     const draft = changePayday(facts, source, command.day);
     const moved = { ...(draft.sources.find((s) => s.id === source.id) ?? source), day: command.day };
-    const lastRow = repeatRows(facts, source.id).at(-1)?.natural;
-    const next = nextDue(moved, draft.state, lastRow)?.natural ?? null;
+    // Its next row is the next start ahead, or one still owed from before: the starts behind don't change.
+    const under = naturalStart(facts.state, currentPm(facts.state, facts.today));
+    const owed = source.nextNatural && source.nextNatural <= under ? addDays(source.nextNatural, -1) : under;
+    const next = nextDue(moved, draft.state, owed)?.natural ?? null;
     return settle(facts, withSource(draft, { ...moved, nextNatural: next }), actor, source.name);
   }
 
@@ -441,6 +467,63 @@ function stopSource(facts: CommandFacts, command: Extract<MoneyCommand, { kind: 
   return settle(facts, withSource(draftOf(facts), { ...source, until: last, nextNatural: null }), actor, source.name);
 }
 
+/** Only a source that has never come in can go. The payday it set goes with it, and what that moved goes back. */
+function removeSource(facts: CommandFacts, command: Extract<MoneyCommand, { kind: "removeSource" }>, actor: Actor) {
+  const source = facts.sources.find((s) => s.id === command.sourceId);
+  if (!source) return settle(facts, draftOf(facts), actor, "");
+  if (repeatRows(facts, source.id).length > 0) {
+    return refuse(`${source.name} has come in already. Say when it stopped instead.`);
+  }
+  const { state: now } = facts;
+  const set = now.paydays.filter((payday, i) => i > 0 && payday.sourceId === source.id);
+  const state: EngineState = { ...now, paydays: now.paydays.filter((payday) => !set.includes(payday)) };
+  // The starts differ from the pay month the first of them followed, even if that has since passed.
+  const draft = draftOf(facts);
+  const { draft: back } = reanchor(draft, undoPaydays(draft, set), now, state, pmAt(now, set[0]?.after, facts.today));
+  const kept = back.sources.filter((s) => s.id !== source.id);
+  return settle(facts, withFirstRows(facts, { ...back, state, sources: kept }), actor, source.name);
+}
+
+function addSource(facts: CommandFacts, command: Extract<MoneyCommand, { kind: "addSource" }>, actor: Actor) {
+  const { amount, day, from } = command;
+  const name = command.name.trim();
+  if (!name) return refuse("Say what it is.");
+  const clash = facts.sources.find((s) => !s.until && nameKey(s.name) === nameKey(name));
+  if (clash) {
+    const [step, ...rest] = clash.steps;
+    const again = clash.day === day && rest.length === 0 && step?.from === from && step.amount === amount;
+    if (again) return settle(facts, draftOf(facts), actor, clash.name);
+    return refuse(`You already have ${clash.name}. Tap it to change the amount.`);
+  }
+  if (facts.sources.some((s) => s.id === command.id)) return refuse("That money is already here.");
+  if (amount < LEAST_SIDE_MONEY) return refuse("Enter an amount in ringgit.");
+  const problem = amountProblem(amount, LEAST_SIDE_MONEY);
+  if (problem) return refuse(problem);
+  if (!isDay(from)) return refuse("Pick the day it starts.");
+  const floor = shownStart(facts.state, 0);
+  if (from < floor) return refuse(`Pick ${dayMonth(floor)} or later.`);
+  if (!isMonthDay(day)) return refuse("Pick a day of the month.");
+
+  const source: RepeatSource = {
+    id: command.id,
+    name,
+    day,
+    startsPayMonth: !facts.sources.some((s) => s.startsPayMonth && !s.until),
+    steps: [{ from, amount }],
+    until: null,
+    nextNatural: null,
+  };
+  const draft = source.startsPayMonth ? changePayday(facts, source, day) : draftOf(facts);
+  // Facts can be late: each date already passed gets its row now, on the source's own day.
+  const rows: InsertRow[] = [];
+  for (let date = onOrAfter(from, day); date <= facts.today; date = nextMonth(date, day)) {
+    rows.push(addedRow(source, date, date, amount));
+  }
+  const nextNatural = nextDue(source, draft.state, facts.today)?.natural ?? null;
+  const sources = [...draft.sources, { ...source, nextNatural }];
+  return settle(facts, { ...draft, sources, rows }, actor, name);
+}
+
 /** Works out what a command would write. Nothing is written here. */
 export function applyCommand(facts: CommandFacts, command: MoneyCommand, actor: Actor): CommandResult {
   switch (command.kind) {
@@ -450,6 +533,10 @@ export function applyCommand(facts: CommandFacts, command: MoneyCommand, actor: 
       return newDay(facts, command, actor);
     case "stopSource":
       return stopSource(facts, command, actor);
+    case "removeSource":
+      return removeSource(facts, command, actor);
+    case "addSource":
+      return addSource(facts, command, actor);
   }
 }
 
@@ -465,9 +552,13 @@ export function applyEffects(facts: CommandFacts, effects: MoneyEffects): Comman
     moneyIn.push({ id, what: row.what, amount: row.amount, date: row.date });
     postings.push({ recordId: id, ...row.posting });
   }
-  const written = new Map(effects.sources.map((effect) => [effect.source.id, effect.source]));
-  const sources = facts.sources.map((source) => written.get(source.id) ?? source);
-  for (const source of written.values()) if (!facts.sources.some((s) => s.id === source.id)) sources.push(source);
+  let sources = [...facts.sources];
+  for (const effect of effects.sources) {
+    if (effect.op === "delete") sources = sources.filter((source) => source.id !== effect.id);
+    else if (sources.some((source) => source.id === effect.source.id)) {
+      sources = sources.map((source) => (source.id === effect.source.id ? effect.source : source));
+    } else sources.push(effect.source);
+  }
   const moved = new Map(effects.patches.map((patch) => [`${patch.table}:${patch.id}`, patch.from]));
   const commitments = facts.commitments.map((row) => ({
     ...row,

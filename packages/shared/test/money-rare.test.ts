@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { naturalStart } from "../src/money/calendar";
 import { applyCommand, applyEffects, type CommandFacts, type MoneyCommand } from "../src/money/commands";
 import { amountOn, expectedRows, type RepeatSource } from "../src/money/schedule";
 import { payMonth } from "../src/money/values";
@@ -38,6 +39,30 @@ test("bug 1: a future Change or Plan row on an old natural start belongs to its 
   assert.equal(month.keepPct, 30);
   assert.equal(month.moneyIn, rm(3800));
   assert.equal(payMonth(after, 4).keepPct, 20);
+});
+
+test("bug 5: removing a never-started starter drops its payday and gives the old starts back", () => {
+  const stopped = run(ainaCommands(), { kind: "stopSource", sourceId: "salary", last: "2026-10-25" });
+  const added = run(stopped, {
+    kind: "addSource",
+    id: "job",
+    name: "Job",
+    amount: rm(4000),
+    day: 10,
+    from: "2026-12-01",
+  });
+  assert.equal(added.state.paydays.at(-1)?.sourceId, "job");
+  assert.equal(naturalStart(added.state, 5), "2026-12-10");
+
+  const removed = run(added, { kind: "removeSource", sourceId: "job" });
+  assert.deepEqual(removed.state.paydays, stopped.state.paydays);
+  for (let pm = 0; pm <= 12; pm += 1) assert.equal(naturalStart(removed.state, pm), naturalStart(stopped.state, pm));
+  assert.equal(naturalStart(removed.state, 5), "2026-11-25");
+  assert.equal(payMonth(removed, 4).to, "2026-11-24");
+  assert.deepEqual(
+    removed.sources.map((source) => source.id),
+    ["salary"],
+  );
 });
 
 test("bug 7: the old figure is the first step, and that date replaces it", () => {
