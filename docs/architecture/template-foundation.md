@@ -467,7 +467,7 @@ property test hold it. `Unpaid leave −200` is a one-off beside the row, outsid
 
 | Where | What |
 | --- | --- |
-| `apps.engine_state` | `{ firstStart, setupOn, paydays: [{ from, day, sourceId, after, anchors: [{ ref, was }] }], moved: { natural: shown } }`. Payday history and moved months. A later `paydays` entry's `from` is the first natural start on `day`, and `after` is the last pay month's natural start on the day before, because `from` alone can't say it: a new day first landing on 10 Dec follows 25 Oct when set on 15 Nov, and 25 Nov when set on 26 Nov. Always read whole, one small object per app. |
+| `apps.engine_state` | `{ firstStart, setupOn, paydays: [{ from, day, sourceId, after, anchors: [{ ref, was }] }], moved: { natural: shown } }`. Payday history and moved months. A later `paydays` entry's `from` is the first natural start on `day`, and `after` is the last pay month's natural start on the day before, because `from` alone can't say it: a new day first landing on 10 Dec follows 25 Oct when set on 15 Nov, and 25 Nov when set on 26 Nov. Two entries can't follow the same pay month, so the one added last wins, and dropping it brings the other back. An anchor's `ref` is `step:<source>:<its date now>`, `commitment:<id>` or `plan:<id>`. Always read whole, one small object per app. |
 | `repeat_sources` | `id, tenant_id, app_id, name, name_key, day, starts_pay_month, steps jsonb [{ from, amount }], until, next_natural, next_due, held_reason, attempts, retry_at`. RLS. Partial uniques: active `name_key`, one active starter per app. Partial index on `next_due`. |
 | `repeat_postings` | `record_id pk (no FK), tenant_id, app_id, source_id, natural, kind repeat\|topup\|beside, of_record`. Partial unique `(source_id, natural) where kind = 'repeat'`. RLS. Cascades from the app. |
 | Rows | Commitments and Plan are ordinary rows in locked tables. App rows are `records.source = 'app'`. |
@@ -488,7 +488,7 @@ and Spent can't disagree.
 **Re-anchoring.** A future step, commitment or Plan row whose From equals an old natural start means "from that pay month".
 `newDay` and a new-starter `addSource` (`poc.html:2067`) move it to that same pay month's new start, counted from today: the
 third start ahead stays the third. Every other date was typed and stays. If the move would pass the row's Until, the row keeps its dates. Each `paydays` entry records what it moved in
-`anchors`, and `removeSource` puts them back. Claude's step or Plan From must be a pay-month start or the source's first date,
+`anchors`, and `removeSource` puts them back. A new day that hasn't landed is replaced rather than followed, so what's on its starts moves to the same pay month's new start. Claude's step or Plan From must be a pay-month start or the source's first date,
 or it's refused with the next payday in words, because the wheel offers no other.
 
 | Case | Result |
@@ -591,6 +591,12 @@ natural date, `net = step` on each, daily ticks equal one catch-up, app-row amou
 | A value speech gets wrong | Dropped as `lenient` drops it, leaving a row with no amount, not a held "Add details" |
 | When a new day first lands, if that source already landed this month | Next month. The prototype's rule has only run at 15 Nov; on a real clock it gives Salary a 3-day pay month at RM 339 a day. It differs from the prototype only for a side source that landed earlier that month. |
 | A re-anchor that would pass the row's Until | The row keeps its dates |
+| A re-anchor that would land on or pass a typed row of its name | The row keeps its dates, so which of them counts doesn't change |
+| Changing a new day that hasn't landed | It's replaced. Going back to the old day leaves no entry, unless that date has gone, and then it waits for the next one. |
+| A new starter while a stopped Salary's new day hasn't landed | The new starter's day wins. Removing it brings that day back. |
+| A side source's new day, with a row due but not added yet | The row goes in first, on its old day, and counts as having landed |
+| Stopping a source that never came in, or removing one that did | Refused in words, each pointing at the other |
+| Add another's upper limit | RM 100,000 a month, as New amount has. The prototype sets none. |
 | Future moved months after adding then removing a new starter | Stay dropped, as the prototype drops them on add |
 | "Added by" on Claude's rows | You. The prototype has only App and You. |
 | Claude's, table-full and held Notification words | "Claude changed Rent"; "Money in is full. Salary wasn't added."; "Salary wasn't added. We'll try again." |
