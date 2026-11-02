@@ -13,6 +13,33 @@ function run(facts: CommandFacts, command: MoneyCommand): CommandFacts {
   return applyEffects(facts, result.effects);
 }
 
+test("bug 1: a future Change or Plan row on an old natural start belongs to its pay month", () => {
+  const facts = ainaCommands({
+    plan: [
+      { id: "plan-1", from: "2026-06-25", keep: 20 },
+      { id: "plan-2", from: "2026-11-25", keep: 30 },
+    ],
+  });
+  const raised = run(facts, { kind: "newAmount", sourceId: "salary", from: "2026-11-25", amount: rm(3800) });
+  const after = run(raised, { kind: "newDay", sourceId: "salary", day: 20 });
+
+  // The 20 Nov row is 3,800: the prototype paid the old amount once.
+  assert.deepEqual(
+    expectedRows(after.sources, after.state, "2026-11-20", "2026-11-20").map((row) => [row.date, row.amount]),
+    [["2026-11-20", rm(3800)]],
+  );
+  const landed = tickTo(after, "2026-11-20");
+  assert.equal(landed.moneyIn.find((row) => row.date === "2026-11-20")?.amount, rm(3800));
+
+  // The Plan row likewise applies from 20 Nov.
+  assert.equal(after.plan[1].from, "2026-11-20");
+  const month = payMonth(after, 5);
+  assert.equal(month.from, "2026-11-20");
+  assert.equal(month.keepPct, 30);
+  assert.equal(month.moneyIn, rm(3800));
+  assert.equal(payMonth(after, 4).keepPct, 20);
+});
+
 test("bug 7: the old figure is the first step, and that date replaces it", () => {
   const tutoring: RepeatSource = {
     id: "tutoring",
