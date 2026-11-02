@@ -52,11 +52,11 @@ Practical current target:
 | Unit | Comfortable Range Before Optimization |
 | --- | ---: |
 | Apps per user | 10 to 50 |
-| Collections per app | 1 to 3 (hard limit 3) |
+| Collections per app | 1 to 4 (hard limit 4) |
 | Fields per collection | Up to 10 (hard limit 10) |
 | Components per app | 5 to 20 |
 | Rows per collection | 1,000 to 10,000 (hard limit 10,000) |
-| Rows per app across collections | Up to 30,000 (3 tables × 10,000) |
+| Rows per app across collections | Up to 40,000 (4 tables × 10,000) |
 
 The three hard limits live in `src/lib/limits.ts` and are enforced in the DB (triggers in `drizzle/0000_baseline.sql`), in the app write paths and in the AI build checks. Apps made before the limits keep their data but cannot grow past them.
 
@@ -122,7 +122,7 @@ This is the current set of things to improve before or during scale-up.
 
 | Area | Current State | Improvement | Benefit | Status |
 | --- | --- | --- | --- | --- |
-| Scaling | Good for small personal apps | Define soft product limits for apps, components and rows | Prevent accidental overload | ✅ now hard limits: 3 tables/app, 10 fields/table, 10k rows/table (DB + app + AI); page budget caps cards per collection |
+| Scaling | Good for small personal apps | Define soft product limits for apps, components and rows | Prevent accidental overload | ✅ now hard limits: 4 tables/app, 10 fields/table, 10k rows/table (DB + app + AI); page budget caps cards per collection |
 | DB scaling | Flexible JSONB model | Add indexes/rollups for hot fields and charts | Preserves speed as data grows | ⬜ |
 | Component architecture | Registry is safe but spread out | Deepen the component interface | Easier feature development | ✅ one module + one view per type |
 | Rules / automation | Display conditions exist only in custom views | Build first-class rule engine | Enables IFTTT workflows | ⬜ IFTTT engine not started (component config rules are explicit now, `src/lib/registry/rules.ts`) |
@@ -232,7 +232,7 @@ Completed:
 - Pool tuning: `DB_POOL_MAX` (default 10, shared by pages, API and capture jobs) instead of a fixed `max: 10`.
 - Slow query visibility: per-card timing (`src/lib/usage/card-timing.ts`), shown as `card.<type>` in `/admin/costs`, with a `slow_card` log line over `SLOW_CARD_MS` (default 300).
 - Cached counts: `collections.record_count`, kept by triggers (drizzle/0000_baseline.sql).
-- Product limits, now hard: 3 tables per app, 10 fields per table, 10,000 rows per table (`src/lib/limits.ts`), enforced in DB triggers, write paths, schema editing and AI build checks.
+- Product limits, now hard: 4 tables per app, 10 fields per table, 10,000 rows per table (`src/lib/limits.ts`), enforced in DB triggers, write paths, schema editing and AI build checks.
 - Component module interface: `src/lib/registry/module.ts`, one spec file per type in `src/lib/registry/types/` and one view per type in `src/components/renderer/views/`; registry, renderer dispatch, builder lists and lints derive from it.
 - Explicit component rule checks: `src/lib/registry/rules.ts` (collection, component and page rules, including page budgets).
 
