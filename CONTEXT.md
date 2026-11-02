@@ -9,6 +9,15 @@ glossary names the things a person meets in those apps and in the templates they
 One of the person's own trackers, such as Gym or Expenses, holding one or more tables.
 _Avoid_: Project, workspace, tracker
 
+**Component**:
+One card or section on an app's page, saved as data: the blocks it shows, what they read and what a tap does. It never
+contains code.
+_Avoid_: Widget (for new work), custom view
+
+**Block**:
+A piece of interface the app ships, such as a figure, a ring or a pay-month calendar, that components are built from.
+_Avoid_: Primitive, element
+
 **Table**:
 One kind of thing an app keeps, with the same columns for every entry, like one sheet in a spreadsheet.
 _Avoid_: Collection (in anything a person reads), list
