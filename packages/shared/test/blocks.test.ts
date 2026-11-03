@@ -140,6 +140,15 @@ test("references resolve: unknown reads, state and $item outside a list are refu
   assert.match(problems(pick, EXPENSES_CTX).join("\n"), /calDay must be a date state/);
 });
 
+test("a block's references are the kind it draws, and a summary reads $now or $read", () => {
+  const swap = (card: { config: unknown }, from: string, to: string) => JSON.parse(JSON.stringify(card.config).replace(from, to));
+  assert.match(problems(swap(CALENDAR, '"days":"$page.days"', '"days":"$page.spent"'), EXPENSES_CTX).join("\n"), /days: \$page\.spent is money, not a list/);
+  assert.match(problems(swap(SALARY_BREAKDOWN, '"series":"$read.cats"', '"series":"$now.free"'), EXPENSES_CTX).join("\n"), /series: \$now\.free is money, not a series/);
+  assert.match(problems(swap(DAILY_SPENDING, '"figure":"$now.left"', '"figure":"$state.why"'), EXPENSES_CTX).join("\n"), /summary\.figure: a summary reads \$now or \$read, not \$state\.why/);
+  // A series read is a day list too, as a pager of days reads one.
+  assert.deepEqual(problems(GYM_MONTH, NO_ENGINE), []);
+});
+
 test("a read's fields are checked against its table", () => {
   const cfg = copy(COST_PER_VISIT) as unknown as { reads: { visits: { groupBy: { field: string } } } };
   cfg.reads.visits.groupBy.field = "when";

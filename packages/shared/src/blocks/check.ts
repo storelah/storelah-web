@@ -298,9 +298,24 @@ export function checkBlocks(config: BlocksConfig, ctx: BlocksContext): string[] 
   usesIn(config.summary, "summary", false, uses);
   for (const { node, where, iterating } of nodesOf(config.tree)) if (isObject(node)) usesIn(node, where, iterating || Boolean(blockEntry(node.b)?.iterates), uses);
   usesIn(config.pages?.onSwipe, "pages.onSwipe", false, uses);
+  const scopes: Scopes = { groups, reads, state, pages: Boolean(config.pages) };
   for (const use of uses) {
-    const problem = refProblem(use, { groups, reads, state, pages: Boolean(config.pages) });
+    const problem = refProblem(use, scopes);
     if (problem) errors.push(`${use.where}: ${problem}`);
+    else if (use.where.startsWith("summary")) {
+      const scope = parseRef(use.ref)?.scope;
+      if (scope !== "now" && scope !== "read") errors.push(`${use.where}: a summary reads $now or $read, not ${use.ref}`);
+    }
+  }
+  // Each block's references are the kind it draws: a list of days, a series, rows.
+  for (const { node, where } of nodesOf(config.tree)) {
+    if (!isObject(node)) continue;
+    for (const [attr, allowed] of Object.entries(REF_KINDS[node.b] ?? {})) {
+      const ref = node[attr];
+      if (typeof ref !== "string" || !REF.test(ref)) continue;
+      const kind = refKind(ref, scopes);
+      if (kind && !allowed.includes(kind)) errors.push(`${where}.${attr}: ${ref} is ${KIND_WORDS[kind] ?? kind}, not ${allowed.map((k) => KIND_WORDS[k] ?? k).join(" or ")}`);
+    }
   }
 
   // The money rule.
@@ -381,6 +396,57 @@ type Scopes = {
   state: Record<string, unknown>;
   pages: boolean;
 };
+
+/** What a reference names, by the block attributes that take one. `series` and `rows` are reads of that kind. */
+type RefKind = ValueKind | "series" | "rows" | "value" | "state" | "item";
+
+/** The kinds each block's reference attributes take. */
+const REF_KINDS: Record<string, Record<string, readonly RefKind[]>> = {
+  payCalendar: { days: ["list", "series"] },
+  dayColumns: { days: ["list", "series"] },
+  dayCards: { days: ["list", "series"] },
+  limitBar: { days: ["list", "series"] },
+  note: { lines: ["list"] },
+  keyRows: { items: ["list", "series"] },
+  ring: { series: ["series"] },
+  taskRows: { rows: ["rows"] },
+};
+
+const KIND_WORDS: Partial<Record<RefKind, string>> = {
+  money: "money",
+  number: "a number",
+  bool: "a yes or no",
+  text: "words",
+  date: "a date",
+  list: "a list",
+  series: "a series",
+  rows: "rows",
+  value: "a value",
+  state: "a state",
+  item: "an item",
+};
+
+/** The kind a reference that resolves names, or null when that isn't known. */
+function refKind(raw: string, s: Scopes): RefKind | null {
+  const ref = parseRef(raw);
+  if (!ref) return null;
+  const [first, second] = ref.path;
+  switch (ref.scope) {
+    case "now":
+      return (first && s.groups.now?.values[first]) || null;
+    case "page":
+      return (first && (s.groups.page?.values ?? PAGE_INFO)[first]) || null;
+    case "read": {
+      const read = first ? s.reads.get(first) : undefined;
+      if (!read) return null;
+      return second ? "number" : read.kind;
+    }
+    case "state":
+      return "state";
+    case "item":
+      return first ? (DAY_VALUES[first] ?? null) : "item";
+  }
+}
 
 function refProblem(use: Use, s: Scopes): string | null {
   const ref = parseRef(use.ref);
