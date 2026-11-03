@@ -1,7 +1,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react-native";
 import { useEffect, type ReactElement, type ReactNode } from "react";
-import { Switch } from "react-native";
+import { RefreshControl, Switch } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 
 import AppScreen from "../../app/(tabs)/apps/[slug]";
@@ -208,6 +208,19 @@ describe("app page frame", () => {
     expect(screen.queryByTestId("app-identity")).toBeNull();
   });
 
+  it("pull to refresh reloads the app and its tables' rows, which Data reads", async () => {
+    respond(200, bundle());
+    show();
+    await screen.findByText("This week", {}, OVERVIEW_WAIT);
+    const invalidate = jest.spyOn(client, "invalidateQueries");
+    const pull = screen.UNSAFE_getByType(RefreshControl);
+    await act(async () => pull.props.onRefresh());
+    const keys = invalidate.mock.calls.map(([filters]) => JSON.stringify(filters?.queryKey));
+    expect(keys).toEqual(
+      expect.arrayContaining([JSON.stringify(["apps", "gym"]), JSON.stringify(["collections", "c1", "rows"])]),
+    );
+  });
+
   it("hands the bar the app's name as its title, always shown", async () => {
     respond(200, bundle());
     show();
@@ -261,13 +274,17 @@ describe("app page frame", () => {
     await screen.findByText("This week", {}, OVERVIEW_WAIT);
     const switcher = within(screen.getByTestId("app-view-switch"));
     expect(switcher.getByRole("tab", { name: "Overview" }).props.accessibilityState).toMatchObject({ selected: true });
-    fireEvent(switcher.getByRole("tab", { name: "Data" }), "accessibilityAction", { nativeEvent: { actionName: "activate" } });
+    fireEvent(switcher.getByRole("tab", { name: "Data" }), "accessibilityAction", {
+      nativeEvent: { actionName: "activate" },
+    });
     expect(mockSetParams).toHaveBeenLastCalledWith({ view: "data", table: undefined });
     mockParams = { slug: "gym", view: "data" };
     rerender(<Page />);
     const onData = within(screen.getByTestId("app-view-switch"));
     expect(onData.getByRole("tab", { name: "Data" }).props.accessibilityState).toMatchObject({ selected: true });
-    fireEvent(onData.getByRole("tab", { name: "Overview" }), "accessibilityAction", { nativeEvent: { actionName: "activate" } });
+    fireEvent(onData.getByRole("tab", { name: "Overview" }), "accessibilityAction", {
+      nativeEvent: { actionName: "activate" },
+    });
     expect(mockSetParams).toHaveBeenLastCalledWith({ view: undefined, table: undefined });
     mockParams = { slug: "gym", view: "structure" };
     rerender(<Page />);

@@ -98,11 +98,13 @@ export function AppPage({
   const { data: bundle, error, isPending, refetch } = useAppBundle(slug);
   const qc = useQueryClient();
   const [refreshing, setRefreshing] = useState(false);
-  // Pull to refresh: the bundle and everything cached under it (the Overview's data among it), spinner until both land.
+  // Pull to refresh: the bundle and everything cached under it (the Overview's data among it), and its tables' rows,
+  // which Data reads and which are kept by collection, not under the app. Spinner until they land.
   const onRefresh = useCallback(() => {
     setRefreshing(true);
-    void qc.invalidateQueries({ queryKey: qk.app(slug) }).finally(() => setRefreshing(false));
-  }, [qc, slug]);
+    const tables = (bundle?.collections ?? []).map((c) => qc.invalidateQueries({ queryKey: qk.collectionRows(c.id) }));
+    void Promise.all([qc.invalidateQueries({ queryKey: qk.app(slug) }), ...tables]).finally(() => setRefreshing(false));
+  }, [qc, slug, bundle]);
   const app = bundle?.app;
   // An Overview tile in the hand (SortableBento): the page holds still under it.
   const [dragging, setDragging] = useState(false);
