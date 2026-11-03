@@ -79,5 +79,10 @@ describe("Aina's sample", { skip }, () => {
       { firstMonth: now.firstMonth, keep: rm(now.keepAmount), free: rm(now.free), perDay: rm(now.perDay), spent: rm(now.spentBefore), limit: rm(now.limit), cutDown: now.cutDown },
       { firstMonth: false, keep: 254, free: 1016, perDay: 33, spent: 806, limit: 21, cutDown: true },
     );
+    // The README's worked figures: Kept Jul 330, Aug 210, Sep 630, Oct 300, and RM 2,030 of commitments now.
+    assert.deepEqual([0, 1, 2, 3].map((pm) => rm(lib.values.payMonth(facts, pm).kept)), [330, 210, 630, 300]);
+    assert.equal(rm(lib.values.payMonth(facts, 4).commitments), 2030);
+    const spay = facts.commitments.find((c) => c.what === "SPayLater");
+    assert.deepEqual([spay?.amount, spay?.day, spay?.from, spay?.until], [18_000, 11, "2026-10-25", "2027-01-31"]);
   });
 });
