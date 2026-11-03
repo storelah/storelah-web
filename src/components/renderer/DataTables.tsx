@@ -9,15 +9,16 @@
 import { Suspense } from "react";
 import { unstable_rethrow } from "next/navigation";
 import type { AppBundle, CollectionWithFields } from "@/lib/apps";
-import { fullTableConfig, pendingEntries } from "@/lib/apps";
+import { myDataConfig, pendingEntries } from "@/lib/apps";
 import { countRecords, tablePage } from "@/lib/records";
 import type { FormConfig } from "@/lib/registry/components";
 import { decide } from "@storelah/shared/records/write-policy";
 import { TableComponent } from "./TableComponent";
 
 /** Runs one collection's query; a failed query becomes an error card for that collection only. */
-async function loadTable(tenantId: string, col: CollectionWithFields) {
-  const config = fullTableConfig(col);
+async function loadTable(tenantId: string, col: CollectionWithFields, appConfig: unknown) {
+  // The order Load more goes on in (GET /api/collections/[id]/rows), so its cursor follows this page.
+  const config = myDataConfig(appConfig, col);
   try {
     const [page, total, pending] = await Promise.all([tablePage(tenantId, col, config), countRecords(tenantId, col.id), pendingEntries(tenantId, col.id)]);
     return { config, page, total, pending };
@@ -28,8 +29,18 @@ async function loadTable(tenantId: string, col: CollectionWithFields) {
   }
 }
 
-async function CollectionTable({ tenantId, col, addForm }: { tenantId: string; col: CollectionWithFields; addForm: { title: string; config: FormConfig } }) {
-  const loaded = await loadTable(tenantId, col);
+async function CollectionTable({
+  tenantId,
+  col,
+  appConfig,
+  addForm,
+}: {
+  tenantId: string;
+  col: CollectionWithFields;
+  appConfig: unknown;
+  addForm: { title: string; config: FormConfig };
+}) {
+  const loaded = await loadTable(tenantId, col, appConfig);
   if (!loaded) {
     return (
       <div className="surface p-5 text-sm text-bad lg:col-span-2">
@@ -81,7 +92,7 @@ export function DataTables({ tenantId, bundle }: { tenantId: string; bundle: App
             </div>
           }
         >
-          <CollectionTable tenantId={tenantId} col={col} addForm={forms.get(col.key) ?? { title: "Add entry", config: { collection: col.key } }} />
+          <CollectionTable tenantId={tenantId} col={col} appConfig={bundle.app.config} addForm={forms.get(col.key) ?? { title: "Add entry", config: { collection: col.key } }} />
         </Suspense>
       ))}
     </div>

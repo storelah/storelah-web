@@ -288,12 +288,20 @@ export async function tableRowsPage(tenantId: string, col: CollectionWithFields,
     tx.select({ config: t.apps.config }).from(t.apps).where(and(eq(t.apps.tenantId, tenantId), eq(t.apps.id, col.appId))).limit(1),
   );
   const data = tableDataOf(app?.config)[col.key];
-  const config = fullTableConfig(col);
-  const first = data?.sort[0];
-  const sort = !first ? config.sort : first.by === "entry" ? undefined : { field: first.by, direction: first.dir };
   const words = q?.trim().slice(0, MAX_SEARCH);
   const search = words ? { q: words, addedBy: !!data?.columns.some((c) => "meta" in c) } : undefined;
-  return tablePage(tenantId, col, { ...config, sort }, cursor, undefined, search);
+  return tablePage(tenantId, col, myDataConfig(app?.config, col), cursor, undefined, search);
+}
+
+/**
+ * A table's "My data" config, in its `data.sort` when its app keeps one: the web's first page and every page after it
+ * (tableRowsPage) read in this one order, so a cursor from one is the other's.
+ */
+export function myDataConfig(appConfig: unknown, col: CollectionWithFields) {
+  const config = fullTableConfig(col);
+  const first = tableDataOf(appConfig)[col.key]?.sort[0];
+  const sort = !first ? config.sort : first.by === "entry" ? undefined : { field: first.by, direction: first.dir };
+  return { ...config, sort };
 }
 
 /**
