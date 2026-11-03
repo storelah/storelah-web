@@ -8,6 +8,7 @@
  * it stands. Commands are idempotent by content: asked again, the facts already say so and there is nothing to write.
  */
 import { isDay, LAST_DAY } from "../records/period-preset";
+import { audit } from "./audit";
 import {
   currentPm,
   MAX_PM,
@@ -1128,8 +1129,7 @@ function differentAmount(
   return settle(facts, { ...draftOf(facts), rows: [beside] }, actor, row.what);
 }
 
-/** Works out what a command would write. Nothing is written here. */
-export function applyCommand(facts: CommandFacts, command: MoneyCommand, actor: Actor): CommandResult {
+function commandResult(facts: CommandFacts, command: MoneyCommand, actor: Actor): CommandResult {
   switch (command.kind) {
     case "newAmount":
       return newAmount(facts, command, actor);
@@ -1160,6 +1160,21 @@ export function applyCommand(facts: CommandFacts, command: MoneyCommand, actor: 
     case "differentAmount":
       return differentAmount(facts, command, actor);
   }
+}
+
+const NOT_SAVED = "That would leave your numbers wrong, so nothing changed.";
+
+const writesNothing = ({ inserts, patches, deletes, restores, sources, state, notices }: MoneyEffects) =>
+  inserts.length + patches.length + deletes.length + restores.length + sources.length + notices.length === 0 && !state;
+
+/**
+ * Works out what a command would write. Nothing is written here. A result the tick would reject is refused, so a state
+ * that's already wrong can only be left by a command that puts it right.
+ */
+export function applyCommand(facts: CommandFacts, command: MoneyCommand, actor: Actor): CommandResult {
+  const result = commandResult(facts, command, actor);
+  if (!result.ok || writesNothing(result.effects)) return result;
+  return audit(applyEffects(facts, result.effects)).length ? refuse(NOT_SAVED) : result;
 }
 
 /**

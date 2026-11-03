@@ -744,7 +744,7 @@ test("a new day drops the moves ahead, and keeps the month under way and those b
     "2026-11-25": "2026-11-28",
     "2026-12-25": "2026-12-27",
   };
-  const facts = ainaCommands({ state: { ...AINA_STATE, moved } });
+  const facts = Object.entries(moved).reduce((at, [natural, shown]) => moveStart(at, natural, shown), ainaCommands());
   const after = run(facts, newDay(20));
   assert.deepEqual(after.state.moved, { "2026-09-25": "2026-09-27", "2026-10-25": "2026-10-23" });
   // They stay dropped when the day goes back.
@@ -829,10 +829,7 @@ test("what counts from the pay month under way or before it stays", () => {
 
 test("a row on the shown start of the month under way stays", () => {
   const rent800: CommitmentRow = { ...RENT, id: "rent-800", amount: rm(800), from: "2026-10-28" };
-  const facts = ainaCommands({
-    state: { ...AINA_STATE, moved: { "2026-10-25": "2026-10-28" } },
-    commitments: [RENT, rent800],
-  });
+  const facts = moveStart(ainaCommands({ commitments: [RENT, rent800] }), "2026-10-25", "2026-10-28");
   assert.deepEqual(effects(facts, newDay(20)).patches, []);
 });
 
