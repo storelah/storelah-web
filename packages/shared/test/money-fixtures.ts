@@ -168,7 +168,7 @@ export function ainaCommands(over: Partial<CommandFacts> = {}): CommandFacts {
   const postings: Posting[] = facts.moneyIn
     .filter((row) => row.what === "Salary")
     .map((row) => ({ recordId: row.id, sourceId: "salary", natural: row.date, kind: "repeat", of: null }));
-  return { ...facts, postings, ...over };
+  return { ...facts, postings, trashed: { commitments: [], plan: [] }, ...over };
 }
 
 /** The clock moves on, and every row due by then lands, oldest first: the tick, as far as a test needs it. */

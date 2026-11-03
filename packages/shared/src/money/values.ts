@@ -158,6 +158,19 @@ function commitmentEvents(list: readonly CommitmentRow[], from: Ymd, to: Ymd): C
   return events;
 }
 
+/** The rows in effect on a date, by name: the newest started by then, unless it has ended. */
+export function inEffectOn(list: readonly CommitmentRow[], date: Ymd): Map<string, CommitmentRow> {
+  const newest = new Map<string, CommitmentRow>();
+  for (const row of list) {
+    if (row.from > date) continue;
+    const key = nameKey(row.what);
+    const held = newest.get(key);
+    if (!held || row.from > held.from) newest.set(key, row);
+  }
+  for (const [key, row] of newest) if (row.until && row.until < date) newest.delete(key);
+  return newest;
+}
+
 /** A commitment's end: a later row of its name takes over the day before it starts, or its own Until, or none. */
 function commitmentUntil(list: readonly CommitmentRow[], row: CommitmentRow): Ymd | null {
   let next: Ymd | null = null;
@@ -286,7 +299,7 @@ function dayItems(facts: MoneyFacts, figures: MonthFigures, date: Ymd): DayItem[
   return items;
 }
 
-const andList = (words: string[]) =>
+export const andList = (words: readonly string[]) =>
   words.length > 1 ? `${words.slice(0, -1).join(", ")} and ${words[words.length - 1]}` : (words[0] ?? "");
 
 /** "Moved from 25 Oct. Kept in Oct and Nov changed.", naming only the months that have started. */

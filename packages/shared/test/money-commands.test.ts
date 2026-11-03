@@ -9,6 +9,7 @@ import {
   type CommandFacts,
   type MoneyCommand,
   type MoneyEffects,
+  type MoneyInInsert,
 } from "../src/money/commands";
 import { expectedRows, type RepeatSource } from "../src/money/schedule";
 import { payMonth, today, type CommitmentRow, type PlanRow } from "../src/money/values";
@@ -45,7 +46,18 @@ function refusal(facts: CommandFacts, command: MoneyCommand): string {
   return result.refusal;
 }
 
-const NOTHING: MoneyEffects = { inserts: [], patches: [], sources: [], state: null, notices: [] };
+const NOTHING: MoneyEffects = {
+  inserts: [],
+  patches: [],
+  deletes: [],
+  restores: [],
+  sources: [],
+  state: null,
+  notices: [],
+};
+
+/** The rows a command adds to Money in. */
+const moneyRows = (done: MoneyEffects) => done.inserts.filter((row): row is MoneyInInsert => row.table === "moneyIn");
 
 const sourceOf = (facts: CommandFacts, id = "salary") => {
   const source = facts.sources.find((s) => s.id === id);
@@ -95,7 +107,14 @@ test("a late raise adds a top-up on each passed row, and the rows stay", () => {
   const facts = ainaCommands();
   const done = effects(facts, newAmount("2026-09-25", rm(3800)));
   assert.deepEqual(
-    done.inserts.map((row) => [row.date, row.what, row.amount, row.posting.natural, row.posting.kind, row.posting.of]),
+    moneyRows(done).map((row) => [
+      row.date,
+      row.what,
+      row.amount,
+      row.posting.natural,
+      row.posting.kind,
+      row.posting.of,
+    ]),
     [
       ["2026-09-25", "Top-up", rm(500), "2026-09-25", "topup", "salary-3"],
       ["2026-10-25", "Top-up", rm(500), "2026-10-25", "topup", "salary-4"],
@@ -147,7 +166,7 @@ test("a top-up sits on the row's shown date, and is looked up by its natural one
     state: moved,
     moneyIn: base.moneyIn.map((row) => (row.id === "salary-4" ? { ...row, date: "2026-10-28" } : row)),
   };
-  const [row] = effects(facts, newAmount("2026-10-25", rm(3800))).inserts;
+  const [row] = moneyRows(effects(facts, newAmount("2026-10-25", rm(3800))));
   assert.equal(row.date, "2026-10-28");
   assert.equal(row.posting.natural, "2026-10-25");
 });
@@ -156,7 +175,7 @@ test("a change slotted before a later one runs until it, and rows after keep the
   const raised = run(ainaCommands(), newAmount("2026-09-25", rm(3800)));
   const done = effects(raised, newAmount("2026-08-25", rm(3500)));
   assert.deepEqual(
-    done.inserts.map((row) => [row.date, row.amount]),
+    moneyRows(done).map((row) => [row.date, row.amount]),
     [["2026-08-25", rm(200)]],
   );
   const after = applyEffects(raised, done);
@@ -170,7 +189,7 @@ test("a second change counts the top-ups before it: row + its top-ups = step", (
   const raised = run(ainaCommands(), newAmount("2026-09-25", rm(3800)));
   const done = effects(raised, newAmount("2026-10-25", rm(4000)));
   assert.deepEqual(
-    done.inserts.map((row) => [row.date, row.amount, row.posting.of]),
+    moneyRows(done).map((row) => [row.date, row.amount, row.posting.of]),
     [["2026-10-25", rm(200), "salary-4"]],
   );
   const after = applyEffects(raised, done);
@@ -205,7 +224,7 @@ test("a one-off beside a row isn't carried", () => {
   };
   const done = effects(facts, newAmount("2026-10-25", rm(3800)));
   assert.deepEqual(
-    done.inserts.map((row) => row.amount),
+    moneyRows(done).map((row) => row.amount),
     [rm(500)],
   );
   assert.equal(payMonth(applyEffects(facts, done), 4).moneyIn, rm(3600));
@@ -302,7 +321,7 @@ test("stop: later rows stay with negative top-ups, and pay months run on", () =>
   const facts = ainaCommands();
   const done = effects(facts, stop("2026-09-25"));
   assert.deepEqual(
-    done.inserts.map((row) => [row.date, row.what, row.amount, row.posting.of]),
+    moneyRows(done).map((row) => [row.date, row.what, row.amount, row.posting.of]),
     [["2026-10-25", "Top-up", -rm(3300), "salary-4"]],
   );
   assert.equal(done.state, null);
@@ -327,7 +346,7 @@ test("stopping undoes what a row and its top-ups came to", () => {
   const raised = run(ainaCommands(), newAmount("2026-09-25", rm(3800)));
   const done = effects(raised, stop("2026-09-25"));
   assert.deepEqual(
-    done.inserts.map((row) => [row.date, row.amount]),
+    moneyRows(done).map((row) => [row.date, row.amount]),
     [["2026-10-25", -rm(3800)]],
   );
   assert.equal(payMonth(applyEffects(raised, done), 3).moneyIn, rm(3800));
@@ -490,7 +509,7 @@ test("a side source doesn't come again days after its last row either", () => {
   });
   const done = effects(owed, newDay(1, "tutoring"));
   assert.deepEqual(
-    done.inserts.map((row) => row.date),
+    moneyRows(done).map((row) => row.date),
     ["2026-11-28"],
   );
   assert.equal(sourceOf(applyEffects(owed, done), "tutoring").nextNatural, "2027-01-01");
@@ -562,7 +581,7 @@ test("a side source's row that's due goes in first, on its old day, then the day
   const facts = ainaCommands({ sources: [SALARY, behind] });
   const done = effects(facts, newDay(20, "tutoring"));
   assert.deepEqual(
-    done.inserts.map((row) => [row.date, row.what, row.amount, row.posting.natural, row.posting.kind]),
+    moneyRows(done).map((row) => [row.date, row.what, row.amount, row.posting.natural, row.posting.kind]),
     [["2026-11-05", "Tutoring", rm(300), "2026-11-05", "repeat"]],
   );
   assert.equal(done.notices[0].kind, "row_added");
@@ -759,6 +778,7 @@ test("a stopped source takes no new day", () => {
 test("the first month's table: setup 15 Nov, new day 10, today 18 Nov", () => {
   const facts: CommandFacts = {
     ...firstMonth("2026-11-15"),
+    trashed: { commitments: [], plan: [] },
     postings: [{ recordId: "salary-0", sourceId: "salary", natural: "2026-10-25", kind: "repeat", of: null }],
   };
   const after = { ...run(facts, newDay(10)), today: "2026-11-18" };
@@ -1256,7 +1276,7 @@ test("a source from a date already passed adds its rows: poc.html's figures", ()
   const facts = ainaCommands();
   const done = effects(facts, addSource({ from: "2026-09-01" }));
   assert.deepEqual(
-    done.inserts.map((row) => [row.date, row.what, row.amount, row.posting.natural, row.posting.kind]),
+    moneyRows(done).map((row) => [row.date, row.what, row.amount, row.posting.natural, row.posting.kind]),
     [
       ["2026-09-20", "Tutoring", rm(300), "2026-09-20", "repeat"],
       ["2026-10-20", "Tutoring", rm(300), "2026-10-20", "repeat"],
@@ -1354,7 +1374,7 @@ test("a source's words, in the prototype's order", () => {
 });
 
 test("a source can't start before the first pay month", () => {
-  const first: CommandFacts = { ...firstMonth("2026-11-15"), postings: [] };
+  const first: CommandFacts = { ...firstMonth("2026-11-15"), postings: [], trashed: { commitments: [], plan: [] } };
   assert.equal(refusal(first, addSource({ from: "2026-10-24" })), "Pick 25 Oct or later.");
   assert.ok(applyCommand(first, addSource({ from: "2026-10-25" }), "person").ok);
   assert.equal(refusal(ainaCommands(), addSource({ from: "2026-06-24" })), "Pick 25 Jun or later.");
@@ -1664,7 +1684,7 @@ test("a removal that puts a step back over a passed row adds its top-up, so row 
 
   const done = effects(landed, remove("job"));
   assert.deepEqual(
-    done.inserts.map((row) => [row.date, row.amount]),
+    moneyRows(done).map((row) => [row.date, row.amount]),
     [["2026-11-28", rm(100)]],
   );
   const after = applyEffects(landed, done);
@@ -1687,9 +1707,9 @@ test("each row the app adds posts a notice, under who asked", () => {
   const done = effects(ainaCommands(), newAmount("2026-09-25", rm(3800)));
   assert.deepEqual(
     done.notices,
-    done.inserts.map((row) => ({ kind: "top_up_added", ref: row.ref, actor: "person" })),
+    moneyRows(done).map((row) => ({ kind: "top_up_added", ref: row.ref, actor: "person" })),
   );
-  assert.equal(new Set(done.inserts.map((row) => row.ref)).size, 2);
+  assert.equal(new Set(moneyRows(done).map((row) => row.ref)).size, 2);
 });
 
 test("Claude's change also says what it changed", () => {
