@@ -309,8 +309,12 @@ async function main() {
     expect(knowing.status === 200 && knowingList.length >= sent.length && knowingList.every((x) => (x.minCatalogue ?? 0) <= CATALOGUE_VERSION), `x-catalogue: ${CATALOGUE_VERSION} lists what that catalogue can run`);
     // The detail list comes from Next's data cache (src/lib/templates/cache.ts), which can outlive a run: the plain list
     // is read per request. After the seed it is Expenses alone: the test template is off the gallery, and gone.
-    const plain = (await get("templates", routes.templates())) as { templates: { slug: string }[] };
-    expect(plain.templates.map((x) => x.slug).join() === "personal-finance", `/api/templates lists Expenses alone (got ${plain.templates.map((x) => x.slug).join()})`);
+    // An old build (no x-catalogue) can't run Expenses: an empty list, not an error. One that knows the catalogue: Expenses.
+    const plainOld = (await get("templates", routes.templates())) as { templates: { slug: string }[] };
+    expect(plainOld.templates.length === 0, `/api/templates without x-catalogue is an empty list (got ${plainOld.templates.map((x) => x.slug).join()})`);
+    const plainRes = await call(routes.templates(), { headers: { [CATALOGUE_HEADER]: String(CATALOGUE_VERSION) } });
+    const plain = plainRes.body as { templates: { slug: string }[] };
+    expect(plainRes.status === 200 && plain.templates.map((x) => x.slug).join() === "personal-finance", `/api/templates lists Expenses alone (got ${plain.templates?.map((x) => x.slug).join()})`);
     await get("template", routes.template("personal-finance"));
     const gone = await call(routes.template(templateSlug));
     expect(gone.status === 404 && (gone.body as { error?: string }).error === TEMPLATE_GONE, `GET ${routes.template(templateSlug)}, taken off the gallery, is 404 "${TEMPLATE_GONE}"`);
