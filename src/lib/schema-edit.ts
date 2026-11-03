@@ -14,7 +14,12 @@
  * Keys are generated here and never reused within a collection while a field
  * with that key exists; removal strips the old values, so a later column that
  * gets the same key starts clean.
+ *
+ * A table with schema_locked keeps its columns. Each of the three refuses in words before anything else, a model call
+ * above all, and fields_guard refuses whatever gets past that. An older build, which doesn't know a table is locked,
+ * gets the same words.
  */
+import { COLUMNS_LOCKED_REASON } from "@storelah/shared/records/write-policy";
 import { and, eq } from "drizzle-orm";
 import { withTenant, type Tx } from "@/lib/db/client";
 import * as t from "@/lib/db/schema";
@@ -152,6 +157,18 @@ async function newColumnContext(tenantId: string, collectionId: string, input: N
   return { ok: true, description: await writeFieldContext(contextInput(ctx, { label, type, options: built.options }), ask) };
 }
 
+async function columnsLocked(tenantId: string, collectionId: string): Promise<boolean> {
+  const [table] = await withTenant(tenantId, (tx) => tx.select({ locked: t.collections.schemaLocked }).from(t.collections).where(and(eq(t.collections.tenantId, tenantId), eq(t.collections.id, collectionId))).limit(1));
+  return table?.locked ?? false;
+}
+
+/** A refusal from a guard or limit trigger as this file's result, in its words. Anything else is thrown on. */
+function refusedInWords<T>(e: unknown): Result<T> {
+  const refused = limitErrorMessage(e);
+  if (refused) return { ok: false, error: refused };
+  throw e;
+}
+
 /** `ask` writes the context when the person gave none (default: the Qwen writer); tests pass their own. */
 export async function addField(tenantId: string, collectionId: string, input: NewFieldInput, ask?: ContextWriter): Promise<Result<{ field: t.Field }>> {
   const label = input.label?.trim() ?? "";
@@ -160,6 +177,7 @@ export async function addField(tenantId: string, collectionId: string, input: Ne
   if (!(t.FIELD_TYPES as readonly string[]).includes(input.type)) return { ok: false, error: "Unknown column type." };
   const type = input.type as t.FieldType;
   if (!isUuid(collectionId)) return { ok: false, error: "Table not found." };
+  if (await columnsLocked(tenantId, collectionId)) return { ok: false, error: COLUMNS_LOCKED_REASON };
 
   const context = await newColumnContext(tenantId, collectionId, input, label, type, ask);
   if (!context.ok) return context;
@@ -199,12 +217,8 @@ export async function addField(tenantId: string, collectionId: string, input: Ne
     const components = await appComponents(tx, tenantId, collection.appId);
     await applyUpdates(tx, tenantId, planFieldAddition(components, collection.key, key), new Map(components.map((c) => [c.id, c.version])));
     return { ok: true, field };
-  })
-    .catch((e): Result<{ field: t.Field }> => {
-      const limit = limitErrorMessage(e);
-      if (limit) return { ok: false, error: limit };
-      throw e;
-    })
+  }, { actor: "person" })
+    .catch((e) => refusedInWords<{ field: t.Field }>(e))
     .finally(() => invalidateTenantSchema(tenantId));
 }
 
@@ -221,6 +235,7 @@ export async function updateFieldContext(
 ): Promise<Result<{ field: t.Field }>> {
   if (!isUuid(collectionId)) return { ok: false, error: "Table not found." };
   if (!isUuid(fieldId)) return { ok: false, error: "Column not found." };
+  if (await columnsLocked(tenantId, collectionId)) return { ok: false, error: COLUMNS_LOCKED_REASON };
   let description = given.trim().slice(0, FIELD_CONTEXT_MAX).trim();
   if (!description) {
     const ctx = await withTenant(tenantId, (tx) => readTableContext(tx, tenantId, collectionId));
@@ -237,7 +252,9 @@ export async function updateFieldContext(
       .where(and(eq(t.fields.tenantId, tenantId), eq(t.fields.collectionId, collectionId), eq(t.fields.id, fieldId)))
       .returning();
     return field ? { ok: true, field } : { ok: false, error: "Column not found." };
-  }).finally(() => invalidateTenantSchema(tenantId));
+  }, { actor: "person" })
+    .catch((e) => refusedInWords<{ field: t.Field }>(e))
+    .finally(() => invalidateTenantSchema(tenantId));
 }
 
 export async function removeField(
@@ -250,6 +267,7 @@ export async function removeField(
   return withTenant(tenantId, async (tx): Promise<Result<{ key: string; removedComponents: string[]; clearedRecords: number }>> => {
     const [collection] = await tx.select().from(t.collections).where(and(eq(t.collections.tenantId, tenantId), eq(t.collections.id, collectionId))).limit(1);
     if (!collection) return { ok: false, error: "Table not found." };
+    if (collection.schemaLocked) return { ok: false, error: COLUMNS_LOCKED_REASON };
     const fields = await tx.select().from(t.fields).where(and(eq(t.fields.tenantId, tenantId), eq(t.fields.collectionId, collectionId))).orderBy(t.fields.position);
     const field = fields.find((f) => f.id === fieldId);
     if (!field) return { ok: false, error: "Column not found." };
@@ -269,5 +287,7 @@ export async function removeField(
     if (wasDateField) await tx.update(t.collections).set({ dateFieldKey: pickDateFieldKey(remaining) }).where(and(eq(t.collections.tenantId, tenantId), eq(t.collections.id, collectionId)));
     const clearedRecords = await writeRecords(tx, { tenantId }, { op: "stripField", collectionId, key: field.key, everyRow: wasDateField });
     return { ok: true, key: field.key, removedComponents: plan.remove.map((c) => c.title), clearedRecords };
-  }).finally(() => invalidateTenantSchema(tenantId));
+  }, { actor: "person" })
+    .catch((e) => refusedInWords<{ key: string; removedComponents: string[]; clearedRecords: number }>(e))
+    .finally(() => invalidateTenantSchema(tenantId));
 }
