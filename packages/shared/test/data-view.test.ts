@@ -107,13 +107,13 @@ test("a Plan row's From shows where its month shows, and runs to the day before 
 test("the first column keeps 160 to 220, and a search never moves the widths", () => {
   const measure = (text: string) => text.length * 10;
   const widths = columnWidths(
-    [{ label: "What", right: false }, { label: "Amount (RM)", right: true }],
+    [{ label: "What" }, { label: "Amount (RM)" }],
     [{ cells: ["Roti", "3.00"] }, { cells: ["A very long name for a thing she bought today", "1,000.00"] }],
     measure,
   );
   assert.equal(widths[0], 220);
   assert.equal(widths[1], 140);
-  assert.equal(columnWidths([{ label: "What", right: false }], [{ cells: ["Roti"] }], measure)[0], 160);
+  assert.equal(columnWidths([{ label: "What" }], [{ cells: ["Roti"] }], measure)[0], 160);
 });
 
 test("a commitment's sheet says what deleting it recounts", () => {

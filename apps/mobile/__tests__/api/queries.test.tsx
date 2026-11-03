@@ -91,7 +91,7 @@ describe("query hooks", () => {
     respond(200, { rows: [{ id: "1", status: "saved" }], nextCursor: null, now: "2026-10-15T10:00:00Z", unsaved: 2 });
     const { result } = renderHook(() => useUnsavedCount(), { wrapper: wrapper() });
     await waitFor(() => expect(result.current).toBe(2));
-    expect(call(0).path).toBe("/api/captures");
+    expect(call(0).path).toBe("/api/notifications");
   });
 
   it("unsavedOf counts the loaded held rows from a server that sends no count, and is zero before a load", () => {
