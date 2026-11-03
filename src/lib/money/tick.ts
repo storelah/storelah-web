@@ -19,7 +19,7 @@
 import { audit } from "@storelah/shared/money/audit";
 import { applyEffects, postDue } from "@storelah/shared/money/commands";
 import type { Ymd } from "@storelah/shared/money/ymd";
-import { localToday } from "@storelah/shared/format";
+import { serverToday } from "./clock";
 import { and, asc, eq, isNull, lte, or, sql } from "drizzle-orm";
 import { db, withTenant, type Tx } from "@/lib/db/client";
 import * as t from "@/lib/db/schema";
@@ -146,7 +146,7 @@ async function postOne(tenantId: string, appId: string, today: Ymd): Promise<Ste
 export async function tickApp(
   tenantId: string,
   appId: string,
-  { today = localToday(), between }: { today?: Ymd; between?: () => Promise<void> } = {},
+  { today = serverToday(), between }: { today?: Ymd; between?: () => Promise<void> } = {},
 ): Promise<{ posted: number; busy: boolean }> {
   let posted = 0;
   for (let i = 0; i < MAX_PAYDAYS; i++) {
@@ -160,7 +160,7 @@ export async function tickApp(
 }
 
 /** One run over every app with something due. Returns how many paydays it went through. */
-export async function runMoneyTick(today: Ymd = localToday(), opts: { tenantId?: string } = {}): Promise<number> {
+export async function runMoneyTick(today: Ymd = serverToday(), opts: { tenantId?: string } = {}): Promise<number> {
   let posted = 0;
   for (const { tenantId, appId } of await dueApps(today, opts)) {
     try {

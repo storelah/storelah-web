@@ -5,6 +5,7 @@
  */
 import { and, asc, desc, eq, inArray, isNull, ne, or, sql, type AnyColumn, type SQL } from "drizzle-orm";
 import { db, withTenant } from "@/lib/db/client";
+import { serverToday } from "@/lib/money/clock";
 import * as t from "@/lib/db/schema";
 import { isComponentType, migrateConfig, type TableConfig, type UpcomingConfig } from "@/lib/registry/components";
 import { lintCustom, type CustomConfig } from "@/lib/registry/custom";
@@ -16,7 +17,6 @@ import type { PendingEntry } from "@storelah/shared/domain/dto";
 import type { ResponseOf } from "@storelah/shared/api/contracts";
 import { APP_VIEWS } from "@storelah/shared/app/views";
 import { isLayoutFixed, LAYOUT_FIXED_REASON } from "@storelah/shared/templates/spec";
-import { localToday } from "@storelah/shared/format";
 import { captureRowEntries } from "@storelah/shared/location";
 import { isTimestampText, isUuid } from "@/lib/route-checks";
 import { activeTheme, resolveThemeTokens } from "@storelah/shared/theme/palettes";
@@ -491,6 +491,6 @@ export async function appBundleResponse(tenantId: string, slug: string): Promise
     components: bundle.components.map(wireComponent),
     theme: { name: theme ? app.color : null, chart: theme?.chart ?? [], tokens: resolveThemeTokens(theme) },
     views: [...APP_VIEWS],
-    today: localToday(),
+    today: serverToday(),
   };
 }

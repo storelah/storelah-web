@@ -17,7 +17,7 @@ import type { ResponseOf } from "@storelah/shared/api/contracts";
 import { getAppBundle, getUpcomingContext, type AppBundle, type CollectionWithFields } from "@/lib/apps";
 import { withTenant } from "@/lib/db/client";
 import * as t from "@/lib/db/schema";
-import { localToday } from "@/lib/format";
+import { serverToday } from "@/lib/money/clock";
 import { filtersFor, parsePageFilters, type PageFilter } from "@/lib/page-filters";
 import { upcomingPage } from "@/lib/records";
 import { collectionOf, isComponentType, latestVersion, OVERVIEW_TYPES, UPCOMING_DEFAULTS } from "@/lib/registry/components";
@@ -76,7 +76,7 @@ export async function overviewData(tenantId: string, slug: string, rawF: string[
   if (!bundle) return null;
   const filters = parsePageFilters(rawF, bundle.collections);
   const byKey = keyed(bundle);
-  const today = localToday();
+  const today = serverToday();
   const overview = bundle.components.filter((c) => (OVERVIEW_TYPES as string[]).includes(c.type));
   // Home's cards are the ones that say where they go on Home (`config.home`).
   const shown = opts.surface === "home" ? overview.filter((c) => onHome(c.config)) : overview;
@@ -105,7 +105,7 @@ export async function componentData(
   const comp = bundle?.components.find((c) => c.id === id);
   if (!bundle || !comp) return { ok: false, status: 404, error: "Component not found" };
   const filters = parsePageFilters(rawF, bundle.collections);
-  const today = localToday();
+  const today = serverToday();
   const r = await loadOne(tenantId, comp, keyed(bundle), filters, today, { money: moneyMemo(tenantId, bundle.app, today), blocks: { page: opts.page } });
   if (!r.ok) return { ok: false, status: opts.page && r.error.startsWith("No page") ? 404 : 400, error: r.error };
   return { ok: true, body: { type: comp.type, version: comp.version, data: r.data, today, filters } };

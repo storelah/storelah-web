@@ -29,7 +29,7 @@ import type { MonthDay, Ymd } from "@storelah/shared/money/ymd";
 import { and, eq, inArray, sql } from "drizzle-orm";
 import { withTenant, type Tx } from "@/lib/db/client";
 import * as t from "@/lib/db/schema";
-import { localToday } from "@storelah/shared/format";
+import { serverToday } from "./clock";
 import { limitErrorMessage } from "@/lib/record-limits";
 import { writeRecords } from "@/lib/record-write";
 
@@ -191,7 +191,7 @@ export async function readFacts(tx: Tx, app: MoneyApp, today: Ymd): Promise<Comm
 }
 
 /** The app's facts for its screens, read from one snapshot, or null when the app isn't a money app of this tenant. */
-export async function loadMoney(tenantId: string, slug: string, today: Ymd = localToday()): Promise<CommandFacts | null> {
+export async function loadMoney(tenantId: string, slug: string, today: Ymd = serverToday()): Promise<CommandFacts | null> {
   return withTenant(
     tenantId,
     async (tx) => {
@@ -338,7 +338,7 @@ const writesNothing = ({ inserts, patches, deletes, restores, sources, state, no
  * Runs a command a person or Claude gave on the app, or null when the app isn't a money app of this tenant. Asked
  * again, the facts already say so and nothing is written.
  */
-export async function runCommand(tenantId: string, slug: string, command: MoneyCommand, actor: Actor, today: Ymd = localToday()): Promise<CommandOutcome | null> {
+export async function runCommand(tenantId: string, slug: string, command: MoneyCommand, actor: Actor, today: Ymd = serverToday()): Promise<CommandOutcome | null> {
   try {
     return await withTenant(
       tenantId,

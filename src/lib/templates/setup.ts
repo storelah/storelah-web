@@ -13,7 +13,7 @@ import { randomUUID } from "node:crypto";
 import { audit } from "@storelah/shared/money/audit";
 import { applyEffects, postDue, type MoneyEffects } from "@storelah/shared/money/commands";
 import type { Ymd } from "@storelah/shared/money/ymd";
-import { localToday } from "@storelah/shared/format";
+import { serverToday } from "@/lib/money/clock";
 import { checkAnswers, engineStart, fillComponents, setupRows } from "@storelah/shared/templates/setup";
 import { and, eq } from "drizzle-orm";
 import { applyBlueprintTx } from "@/lib/ai/blueprint";
@@ -61,7 +61,7 @@ export async function setupTemplate(
   body: { answers?: unknown; clientKey?: unknown },
   opts: { today?: Ymd; fail?: (stage: SetupStage) => void } = {},
 ): Promise<SetupResult> {
-  const { today = localToday(), fail = () => {} } = opts;
+  const { today = serverToday(), fail = () => {} } = opts;
   if (typeof body.clientKey !== "string" || !CLIENT_KEY.test(body.clientKey)) return { ok: false, status: 400, error: "clientKey: 8 to 64 letters, digits, - or _" };
   const clientKey = body.clientKey;
   const template = await getTemplate(slug, tenantId);
