@@ -95,7 +95,12 @@ tags: [data]
       - takeScreenshot: SIM-DATA-search
       - tapOn:
           id: "data-search-clear"
-      - hideKeyboard
+      # A drag on the table closes the keyboard, as it does for a person. hideKeyboard fails on some runs here.
+      - swipe:
+          start: 50%, 60%
+          end: 50%, 50%
+          duration: 300
+      - waitForAnimationToEnd
       # Money in: a row the app added is read only.
       - tapOn:
           id: "data-tab-income"
