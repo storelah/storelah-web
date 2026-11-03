@@ -5,6 +5,7 @@ import { CardBlock } from "./card";
 import { DayCardsBlock } from "./dayCards";
 import { DayColumnsBlock } from "./dayColumns";
 import { FigureBlock } from "./figure";
+import { HiddenAmountBlock } from "./hiddenAmount";
 import { KeyRowsBlock } from "./keyRows";
 import { LimitBarBlock } from "./limitBar";
 import { LinesBlock } from "./lines";
@@ -14,8 +15,10 @@ import { NoteBlock } from "./note";
 import { PagerBlock } from "./pager";
 import { PayCalendarBlock } from "./payCalendar";
 import { RevealBlock } from "./reveal";
+import { RingBlock } from "./ring";
 import { RowBlock } from "./row";
 import { StackBlock } from "./stack";
+import { StackedBarBlock } from "./stackedBar";
 import { TextBlock } from "./text";
 import { TitleBlock } from "./title";
 
@@ -37,4 +40,7 @@ export const TREE_BLOCKS: Readonly<Record<string, BlockView>> = {
   keyRows: KeyRowsBlock,
   dayCards: DayCardsBlock,
   limitBar: LimitBarBlock,
+  hiddenAmount: HiddenAmountBlock,
+  stackedBar: StackedBarBlock,
+  ring: RingBlock,
 };

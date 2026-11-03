@@ -141,7 +141,7 @@ test("Spent › picks the day, scrolls to Daily spending, fetches its page and o
   const calData = {
     ...DATA,
     window: { first: 5, current: 7, last: 13 },
-    pages: { "5": novPage, "6": novPage, "7": novPage },
+    pages: { "5": { ...novPage, page: { ...novPage.page, key: 5 } }, "6": novPage, "7": novPage },
   };
   drawCards(
     [
