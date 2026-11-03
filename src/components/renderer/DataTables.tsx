@@ -2,7 +2,8 @@
  * The "My data" view: one plain table per collection showing every field, newest first, with the
  * collection's "Add entry" form folded into the table header. It ignores the page's table and form
  * components (which may show a chosen subset of columns) and reads the entries straight from the
- * collection, so what is stored is exactly what is seen.
+ * collection, so what is stored is exactly what is seen. A table the app keeps (locked) is read here only: no add form
+ * and no delete, and a row the app added can't be selected (TableComponent).
  */
 import { Suspense } from "react";
 import { unstable_rethrow } from "next/navigation";
@@ -10,6 +11,7 @@ import type { AppBundle, CollectionWithFields } from "@/lib/apps";
 import { fullTableConfig, pendingEntries } from "@/lib/apps";
 import { countRecords, tablePage } from "@/lib/records";
 import type { FormConfig } from "@/lib/registry/components";
+import { decide } from "@storelah/shared/records/write-policy";
 import { TableComponent } from "./TableComponent";
 
 /** Runs one collection's query; a failed query becomes an error card for that collection only. */
@@ -34,7 +36,20 @@ async function CollectionTable({ tenantId, col, addForm }: { tenantId: string; c
       </div>
     );
   }
-  return <TableComponent rowsUrl={`/api/collections/${col.id}/rows`} deleteUrl={`/api/collections/${col.id}/records/delete`} title={col.label} config={loaded.config} collection={col} initial={loaded.page} total={loaded.total} filling={loaded.pending} addForm={addForm} />;
+  const open = decide({ policy: col.writePolicy, origin: "person", actor: "person", op: "insert" }).ok;
+  return (
+    <TableComponent
+      rowsUrl={`/api/collections/${col.id}/rows`}
+      deleteUrl={open ? `/api/collections/${col.id}/records/delete` : undefined}
+      title={col.label}
+      config={loaded.config}
+      collection={col}
+      initial={loaded.page}
+      total={loaded.total}
+      filling={loaded.pending}
+      addForm={open ? addForm : undefined}
+    />
+  );
 }
 
 export function DataTables({ tenantId, bundle }: { tenantId: string; bundle: AppBundle }) {

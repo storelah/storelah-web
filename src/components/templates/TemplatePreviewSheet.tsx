@@ -5,8 +5,9 @@
  * drawn on the server and handed in), in a Vaul sheet over the page, so the person never leaves Build. A bottom sheet
  * on a phone (at most 92dvh, the middle scrolls), a panel from the right from sm up, as wide as the page itself so the
  * overview lays out as it does there. Its foot holds the two ways on: "Use this template" (picked, back to Build's
- * Create app / Customise) and "Customise" (picked, straight to the prompt bar). It is open while the Build page's URL
- * says `?preview=<slug>`, so back and forward open and close it (BuildPrompt).
+ * Create app / Customise) and "Customise" (picked, straight to the prompt bar), or the notice on a template only setup
+ * can start. It is open while the Build page's URL says `?preview=<slug>`, so back and forward open and close it
+ * (BuildPrompt).
  */
 import type { ReactNode } from "react";
 import { Drawer } from "vaul";
@@ -15,9 +16,10 @@ import { Cancel01Icon } from "@hugeicons/core-free-icons";
 import { Button, cx } from "@/components/ui";
 import type { TemplateChoice } from "@/components/BuildPrompt";
 import { usePhone } from "@/lib/use-phone";
+import { SetupNotice } from "./SetupNotice";
 
 /** undefined: loading; null: not available to this reader; "error": the load failed (it can be retried). */
-export type SheetContent = { choice: TemplateChoice; overview: ReactNode } | null | "error" | undefined;
+export type SheetContent = { choice: TemplateChoice; setup: boolean; overview: ReactNode } | null | "error" | undefined;
 
 export function TemplatePreviewSheet({
   open,
@@ -92,12 +94,18 @@ export function TemplatePreviewSheet({
             )}
           </div>
           <div className="flex shrink-0 flex-wrap gap-2 border-t border-line px-5 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))] sm:px-8 sm:pb-6">
-            <Button size="lg" disabled={!ready} onClick={() => ready && onUse(ready)}>
-              Use this template
-            </Button>
-            <Button size="lg" variant="secondary" disabled={!ready} onClick={() => ready && onCustomise(ready)}>
-              Customise
-            </Button>
+            {content && content !== "error" && content.setup ? (
+              <SetupNotice />
+            ) : (
+              <>
+                <Button size="lg" disabled={!ready} onClick={() => ready && onUse(ready)}>
+                  Use this template
+                </Button>
+                <Button size="lg" variant="secondary" disabled={!ready} onClick={() => ready && onCustomise(ready)}>
+                  Customise
+                </Button>
+              </>
+            )}
           </div>
         </Drawer.Content>
       </Drawer.Portal>

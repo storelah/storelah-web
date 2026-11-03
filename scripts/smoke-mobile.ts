@@ -26,7 +26,7 @@ import * as t from "@/lib/db/schema";
 import { ensureWorkspace } from "@/lib/db/workspace";
 import { DEFAULT_TEMPLATES } from "@/lib/templates/defaults";
 import { STORELAH_AUTHOR, templateLink } from "@/lib/templates/templates";
-import { LAYOUT_FIXED_EXPORT_REASON, LAYOUT_FIXED_REASON, SETUP_NEEDED_APP_REASON, toBlueprint } from "@/lib/templates/spec";
+import { LAYOUT_FIXED_EXPORT_REASON, LAYOUT_FIXED_REASON, SETUP_NEEDED_APP_REASON, SETUP_NEEDED_WEB_REASON, toBlueprint } from "@/lib/templates/spec";
 import { COLUMNS_LOCKED_REASON } from "@storelah/shared/records/write-policy";
 import { localToday } from "@storelah/shared/format";
 import { makeEngineApp } from "../agent/tests/fixtures/engine-app";
@@ -248,6 +248,30 @@ async function main() {
     expect(Object.keys(onePage.data.pages).join() === "0", "?page=0 sends that page alone");
     const noPage = await call(routes.componentData(pagerId, { page: 99 }));
     expect(noPage.status === 404, `GET ${routes.componentData(pagerId, { page: 99 })} is 404 (got ${noPage.status})`);
+
+    // The web's way in and its Data: the notice in place of Use and Customise, Add only on the tables a person writes,
+    // and a row the app added can't be selected. Each row a person can delete says whether it is selected.
+    const webPage = await call(`/templates/${expensesSlug}`);
+    expect(
+      webPage.status === 200 && String(webPage.body).includes(SETUP_NEEDED_WEB_REASON) && !String(webPage.body).includes("Use template") && !String(webPage.body).includes("Customise template"),
+      "the web's template page shows the notice in place of Use and Customise",
+    );
+    const webData = async () => {
+      const res = await call(`/apps/${setupSlug}?view=data`);
+      const html = String(res.body);
+      return { status: res.status, adds: html.split("+ Add entry").length - 1, picks: html.split("aria-selected=").length - 1, html };
+    };
+    const webBefore = await webData();
+    expect(webBefore.status === 200 && webBefore.adds === 2, `the web's Data has Add on Spending and Money in only (got ${webBefore.adds})`);
+    expect(webBefore.html.includes(">Salary<") && webBefore.picks === 0, `the web's Data can't select a row the app added or a locked row (got ${webBefore.picks})`);
+    const setupBundle = (await get("app", routes.app(setupSlug))) as { collections: { id: string; key: string }[] };
+    const webIncome = setupBundle.collections.find((c) => c.key === "income")!;
+    const typedIn = await call(routes.records(), json("POST", { collectionId: webIncome.id, data: { source: "Tutoring", amount: 300, date: "2026-10-01" } }));
+    expect(typedIn.status === 201, `a typed Money in row is 201 (got ${typedIn.status})`);
+    const webAfter = await webData();
+    expect(webAfter.picks === 1, `the web's Data can select the row a person typed (got ${webAfter.picks})`);
+    const webStructure = String((await call(`/apps/${setupSlug}?view=structure`)).body);
+    expect(webStructure.includes("Delete this app") && !webStructure.includes("Add column") && !webStructure.includes("Publish as a template"), "the web's Structure has no column tools or Publish on a fixed layout");
 
     const comp = bundle.components.find((c) => c.type !== "form") ?? bundle.components[0];
     expect(comp, "the app has a component");

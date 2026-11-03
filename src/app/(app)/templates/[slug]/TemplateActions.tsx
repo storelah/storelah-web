@@ -3,18 +3,19 @@
 /**
  * What the reader can do with a template. Anyone: "Customise template" (the Build page with this template picked, where
  * the builder fits it to how they work, or it is sent as it is) and "Use template" (a new app of their own exactly like it, in one
- * click, then straight to it). Its author: Publish while it is a draft, Unpublish once it is listed, and Delete either
- * way.
+ * click, then straight to it). A template only setup can start says to set it up in the app instead. Its author: Publish
+ * while it is a draft, Unpublish once it is listed, and Delete either way.
  */
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { skippedKey } from "@/components/templates/links";
+import { SetupNotice } from "@/components/templates/SetupNotice";
 import { Button, ButtonLink } from "@/components/ui";
 import { Modal } from "@/components/ui/Modal";
 
 type Action = "adopt" | "publish" | "unpublish" | "delete";
 
-export function TemplateActions({ slug, name, draft, mine }: { slug: string; name: string; draft: boolean; mine: boolean }) {
+export function TemplateActions({ slug, name, draft, mine, setup }: { slug: string; name: string; draft: boolean; mine: boolean; setup: boolean }) {
   const router = useRouter();
   const [busy, setBusy] = useState<Action | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -51,6 +52,8 @@ export function TemplateActions({ slug, name, draft, mine }: { slug: string; nam
           <Button size="lg" onClick={() => void run("publish")} disabled={!!busy}>
             {busy === "publish" ? "Publishing…" : "Publish"}
           </Button>
+        ) : setup ? (
+          <SetupNotice />
         ) : (
           <>
             <ButtonLink size="lg" href={`/build?template=${encodeURIComponent(slug)}`}>

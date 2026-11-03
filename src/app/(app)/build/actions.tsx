@@ -7,6 +7,7 @@ import { pageMember, requirePageAccess } from "@/lib/access";
 import { currentTenantId } from "@/lib/db/tenant";
 import { SLUG } from "@/lib/templates/http";
 import { exportAppSpec, getTemplate } from "@/lib/templates/templates";
+import { needsSetup } from "@storelah/shared/templates/spec";
 
 /**
  * A published template drawn for the Build page's preview sheet (TemplateOverview, as on its own page, rendered on the
@@ -16,12 +17,12 @@ import { exportAppSpec, getTemplate } from "@/lib/templates/templates";
  * itself would be. While an admin simulates an account the read goes without a workspace: a server action counts as a
  * write then (currentTenantId would refuse it), and published templates are all the simulated view can use anyway.
  */
-export async function templatePreview(slug: string): Promise<{ choice: TemplateChoice; overview: React.ReactNode } | null> {
+export async function templatePreview(slug: string): Promise<{ choice: TemplateChoice; setup: boolean; overview: React.ReactNode } | null> {
   if (typeof slug !== "string" || !SLUG.test(slug)) return null;
   const member = await requirePageAccess();
   const template = await getTemplate(slug, member.simulation ? undefined : await currentTenantId());
   if (!template || (template.status !== "published" && !template.isMine)) return null;
-  return { choice: { slug: template.slug, name: template.name, icon: template.icon }, overview: <TemplateOverview template={template} heading="h2" /> };
+  return { choice: { slug: template.slug, name: template.name, icon: template.icon }, setup: needsSetup(template.spec), overview: <TemplateOverview template={template} heading="h2" /> };
 }
 
 /**

@@ -16,6 +16,7 @@ import { useKeptPages } from "@/lib/use-kept-pages";
 import type { TablePage, TableRow } from "@/lib/records";
 import type { FormConfig, TableConfig } from "@/lib/registry/components";
 import { Button, Card, CardTitle, cx } from "@/components/ui";
+import { decide, originOf } from "@storelah/shared/records/write-policy";
 import { FormComponent } from "./FormComponent";
 
 /** How long Undo is offered on the button (its fuse) and in the toast. The server keeps deleted entries far longer. */
@@ -28,7 +29,7 @@ type Pending = { ids: string[]; done: Promise<{ batchId: string } | null> };
  * "Add entry" toggle in the card header that opens the collection's form in place.
  *
  * With `deleteUrl` ("My data"), tapping rows selects them and a red Delete (React Bits' Fuse button) appears beside
- * "Add entry". The delete happens on the server the moment it is pressed (src/lib/record-trash.ts), so leaving
+ * "Add entry", except a row the app added, which only the app changes. The delete happens on the server the moment it is pressed (src/lib/record-trash.ts), so leaving
  * the page at once is safe; the button's fuse and a toast then offer Undo for a few seconds, which restores them.
  *
  * Entries on their way in (a capture routed to this table and still being filled in) are listed first as muted
@@ -235,12 +236,13 @@ export function TableComponent({
             ))}
             {rows.map((r) => {
               const on = selected.has(r.id);
+              const picks = selectable && decide({ policy: collection.writePolicy, origin: originOf(r.source), actor: "person", op: "delete" }).ok;
               return (
                 <tr
                   key={r.id}
-                  onClick={selectable ? () => toggleRow(r.id) : undefined}
-                  aria-selected={selectable ? on : undefined}
-                  className={cx("border-t border-line", selectable && "cursor-pointer select-none transition-colors hover:bg-surface", on && "bg-bad/8 hover:bg-bad/10")}
+                  onClick={picks ? () => toggleRow(r.id) : undefined}
+                  aria-selected={picks ? on : undefined}
+                  className={cx("border-t border-line", picks && "cursor-pointer select-none transition-colors hover:bg-surface", on && "bg-bad/8 hover:bg-bad/10")}
                 >
                   <td className={`${cell} font-mono text-xs text-ink-3`}>
                     {on ? (

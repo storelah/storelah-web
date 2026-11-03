@@ -10,6 +10,7 @@ import { currentTenantId } from "@/lib/db/tenant";
 import { buildModelOptions } from "@/lib/ai/build-models";
 import { buildModelQuotas } from "@/lib/ai/usage";
 import type { ModelQuota } from "@/lib/ai/models";
+import { needsSetup } from "@storelah/shared/templates/spec";
 
 export const dynamic = "force-dynamic";
 
@@ -36,7 +37,9 @@ export default async function BuildPage({ searchParams }: { searchParams: Promis
   // The pick to open with: the conversation's base, else ?template= (any template the reader may see, their drafts included).
   const wanted = conversation ? (conversation.templateSlug ?? undefined) : one(params.template);
   const known = wanted ? gallery.published.find((t) => t.slug === wanted) : undefined;
-  const initial = known ?? (wanted ? await getTemplate(wanted, tenantId).catch(() => null) : null);
+  const found = known ?? (wanted ? await getTemplate(wanted, tenantId).catch(() => null) : null);
+  // Only setup can start some templates, so they can't be picked here: their sheet says so.
+  const initial = found && !needsSetup(found.spec) ? found : null;
   return (
     <div className="pt-2 sm:pt-4">
       <Onboarding />
