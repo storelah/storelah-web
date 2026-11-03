@@ -22,11 +22,11 @@ tags: [apps]
     visible:
       id: "app-bar"
     timeout: 30000
-# The bar's gear (Settings) and the Data button beside the dock.
+# The bar's gear (Settings) and the switch to Data under the title.
 - assertVisible:
     id: "app-settings-button"
 - assertVisible:
-    id: "app-data-button"
+    id: "app-view-switch"
 - assertNotVisible:
     id: "overview-error"
 - takeScreenshot: SIM-M4-gym-overview

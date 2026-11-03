@@ -143,12 +143,11 @@ const seedNow = (): Date => (process.env.MONEY_TODAY ? new Date(`${serverToday()
 
 async function seedApps(tenantId: string, userId: string): Promise<void> {
   const today = seedNow();
+  // Only setup builds Expenses: Aina's, from her answers, up to the server's today. First, so it takes its name before
+  // the Expenses starter does.
+  const { slug: expenses } = await seedExpensesSample(tenantId, serverToday());
   for (const [i, tpl] of DEFAULT_TEMPLATES.entries()) {
-    // Only setup builds Expenses: Aina's, from its own answers, up to the server's today.
-    if (needsSetup(tpl.spec)) {
-      await seedExpensesSample(tenantId, serverToday());
-      continue;
-    }
+    if (needsSetup(tpl.spec)) continue;
     const { appId } = await applyBlueprint(tenantId, `mobile-e2e: ${tpl.name}`, toBlueprint(tpl.spec), {
       color: tpl.spec.app.color ?? null,
       themed: tpl.spec.app.themed ?? true,
@@ -157,6 +156,8 @@ async function seedApps(tenantId: string, userId: string): Promise<void> {
     if (i === 0) await addCalendar(tenantId, appId, tpl);
   }
   await seedSavings(tenantId, today);
+  // Home opens on the newest app, and the simulator's screenshots stand beside the prototype's Home.
+  await withTenant(tenantId, (tx) => tx.update(t.apps).set({ createdAt: new Date() }).where(and(eq(t.apps.tenantId, tenantId), eq(t.apps.slug, expenses))));
   const messages = [{ id: "m1", role: "user", parts: [{ type: "text", text: "A gym tracker" }] }] as never;
   await saveConversation(tenantId, userId, randomUUID(), messages, null);
   // Filed under Gym's first table: "Logs and Recordings" looks for it in Gym's Recordings (any table of the tenant's

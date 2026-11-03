@@ -12,6 +12,6 @@ tags: [notifications]
 - assertNotVisible: "Couldn't load notifications"
 - assertVisible: ".*bench press.*"
 - takeScreenshot: SIM-M4-notifications
-# No Data button beside the dock here: it shows only while an app page is open.
+# No switch to Data here: it shows only on an app page.
 - assertNotVisible:
-    id: "app-data-button"
+    id: "app-view-switch"

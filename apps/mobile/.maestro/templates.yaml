@@ -25,9 +25,27 @@ tags: [templates]
     id: "template-card-personal-finance"
 - waitForAnimationToEnd
 - takeScreenshot: SIM-M6-templates
+# Expenses starts through its setup steps: Use this template, no Customise.
 - tapOn:
-    id: "template-card-.*"
-    index: 0
+    id: "template-card-personal-finance"
+- extendedWaitUntil:
+    visible:
+      id: "template-use"
+    timeout: 30000
+- assertVisible:
+    id: "template-screen"
+- assertVisible: "Say it like this"
+- assertNotVisible:
+    id: "template-customise"
+- takeScreenshot: SIM-M6-template-expenses
+- tapOn:
+    id: "BackButton"
+- extendedWaitUntil:
+    visible:
+      id: "template-card-todo-list"
+    timeout: 10000
+- tapOn:
+    id: "template-card-todo-list"
 - extendedWaitUntil:
     visible:
       id: "template-screen"

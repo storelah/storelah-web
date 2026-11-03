@@ -9,9 +9,9 @@ tags: [apps, records]
     file: subflows/open-app.yaml
     env:
       SLUG: todo
-# The Data button beside the dock.
+# The switch under the title.
 - tapOn:
-    id: "app-data-button"
+    id: "segment-data"
 - extendedWaitUntil:
     visible:
       id: "table-tasks-add"

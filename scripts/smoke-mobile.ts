@@ -34,6 +34,7 @@ import { CATALOGUE_HEADER, CATALOGUE_VERSION } from "@storelah/shared/blocks/cat
 import { AINA_ANSWERS, EXPENSES_V2 } from "../packages/shared/test/expenses-v2";
 import { mintSession } from "./dev-session";
 import { assertTestDatabase } from "./local-only";
+import { seedTemplates } from "./templates-seed";
 
 const FIRST_COMPILE_MS = 240_000;
 const REQUEST_MS = 120_000;
@@ -256,6 +257,11 @@ async function main() {
       webPage.status === 200 && String(webPage.body).includes(SETUP_NEEDED_WEB_REASON) && !String(webPage.body).includes("Use template") && !String(webPage.body).includes("Customise template"),
       "the web's template page shows the notice in place of Use and Customise",
     );
+    await seedTemplates({ log: false });
+    const published = String((await call("/templates/personal-finance")).body);
+    expect(published.includes(SETUP_NEEDED_WEB_REASON) && published.includes("RM 3,300") && !published.includes("**"), "the published Expenses' page has the notice and its story, its figures in bold");
+    const buildPage = await call("/build?preview=personal-finance");
+    expect(buildPage.status === 200, `the Build page opens with Expenses' sheet asked for (got ${buildPage.status})`);
     const webData = async () => {
       const res = await call(`/apps/${setupSlug}?view=data`);
       const html = String(res.body);
