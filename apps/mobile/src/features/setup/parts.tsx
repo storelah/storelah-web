@@ -1,7 +1,17 @@
 // What the setup and change screens are made of (`poc.html` `.setup`, `.steps`, `.foot`, `.btn`, `.money-field`, `.keypad`,
 // `.tally`). Each screen is one question, with its way on at the foot.
-import { useId, type ReactNode } from "react";
-import { ActivityIndicator, KeyboardAvoidingView, ScrollView, StyleSheet, View } from "react-native";
+import { useId, useRef, useState, type ReactNode } from "react";
+import {
+  ActivityIndicator,
+  KeyboardAvoidingView,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  useWindowDimensions,
+  View,
+  type StyleProp,
+  type TextStyle,
+} from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Svg, { Defs, LinearGradient, Path, Rect, Stop } from "react-native-svg";
 
@@ -10,11 +20,13 @@ import { readableOn } from "@storelah/shared/theme/palettes";
 import { Icon } from "@/ui/Icon";
 import { PressableScale } from "@/ui/Pressable";
 import { Text } from "@/ui/Text";
-import { COLORS, FONTS, SECONDARY_TEXT } from "@/ui/tokens";
+import { COLORS, FONTS, SECONDARY_TEXT, TIP_SHADOW } from "@/ui/tokens";
 
 import { boldRuns } from "./flow";
 
 export const ON_BRAND = readableOn(COLORS.brand).ink;
+const TIP_WIDTH = 240;
+const TIP_MARGIN = 8;
 /** The phone's reading text here (`poc.html` `.display`). */
 export const FLOW_TEXT = {
   body: { fontFamily: FONTS.regular, fontSize: 18, lineHeight: 24, color: COLORS.ink },
@@ -23,7 +35,6 @@ export const FLOW_TEXT = {
   question: { fontFamily: FONTS.semibold, fontSize: 26, lineHeight: 32, letterSpacing: -0.48, color: COLORS.ink },
   hint: { fontFamily: FONTS.regular, fontSize: 16, lineHeight: 22, color: SECONDARY_TEXT },
   bad: { fontFamily: FONTS.medium, color: COLORS.over },
-  small: { fontFamily: FONTS.regular, fontSize: 15, lineHeight: 20, color: SECONDARY_TEXT },
 } as const;
 
 /** The round back button (`poc.html` `.glassbtn`). */
@@ -83,7 +94,12 @@ export function FlowScreen({
         {step > 0 ? <Steps step={step} total={total} /> : null}
       </View>
       {scroll ? (
-        <ScrollView style={styles.fill} contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
+        <ScrollView
+          style={styles.fill}
+          contentContainerStyle={styles.body}
+          keyboardShouldPersistTaps="handled"
+          keyboardDismissMode="on-drag"
+        >
           {children}
         </ScrollView>
       ) : (
@@ -181,15 +197,56 @@ export function Hint({
 }
 
 /** Words with `**` in bold, in the line's own style. */
-export function BoldLine({ text, style, testID }: { text: string; style?: object; testID?: string }) {
+export function BoldLine({ text, style, testID }: { text: string; style?: StyleProp<TextStyle>; testID?: string }) {
   return (
     <Text style={style} testID={testID}>
       {boldRuns(text).map((run, i) => (
-        <Text key={i} style={run.bold ? FLOW_TEXT.strong : undefined}>
+        <Text key={i} style={[style, run.bold ? FLOW_TEXT.strong : null]}>
           {run.text}
         </Text>
       ))}
     </Text>
+  );
+}
+
+/**
+ * Words with more on tap (`poc.html` `.tip-t`, `#tip`): dotted, and a tap shows the detail in a dark bubble over them. Another
+ * tap closes it.
+ */
+export function DottedTip({ words, tip, testID }: { words: string; tip: string; testID: string }) {
+  const [shift, setShift] = useState<number | null>(null);
+  const self = useRef<View>(null);
+  const { width: screen } = useWindowDimensions();
+  const toggle = () => {
+    if (shift !== null) return setShift(null);
+    setShift(0);
+    // Kept on the screen when the words sit near its edge.
+    self.current?.measureInWindow((x, _y, width) => {
+      const left = x + width / 2 - TIP_WIDTH / 2;
+      setShift(Math.max(TIP_MARGIN - left, Math.min(0, screen - TIP_MARGIN - (left + TIP_WIDTH))));
+    });
+  };
+  return (
+    <View ref={self} collapsable={false}>
+      <Pressable
+        onPress={toggle}
+        accessibilityRole="button"
+        accessibilityLabel={words}
+        accessibilityHint={tip}
+        testID={testID}
+      >
+        <Text style={[FLOW_TEXT.sub, styles.dotted]}>{words}</Text>
+      </Pressable>
+      {shift !== null ? (
+        <View
+          pointerEvents="none"
+          style={[styles.bubble, { transform: [{ translateX: shift }] }]}
+          testID={`${testID}-bubble`}
+        >
+          <Text style={styles.bubbleWords}>{tip}</Text>
+        </View>
+      ) : null}
+    </View>
   );
 }
 
@@ -261,10 +318,7 @@ export function Tally({ rows, bad = false, testID }: { rows: readonly TallyRow[]
           <Text style={[total ? styles.totalWords : styles.tallyLabel, total && bad ? styles.badInk : null]}>
             {label}
           </Text>
-          <Text
-            style={[total ? styles.totalWords : styles.tallyValue, total && bad ? styles.badInk : null]}
-            tabular
-          >
+          <Text style={[total ? styles.totalWords : styles.tallyValue, total && bad ? styles.badInk : null]} tabular>
             {value}
           </Text>
         </View>
@@ -288,7 +342,8 @@ const styles = StyleSheet.create({
   steps: { flex: 1, flexDirection: "row", gap: 5 },
   bar: { flex: 1, height: 4, borderRadius: 2, backgroundColor: COLORS.lineStrong },
   barOn: { backgroundColor: COLORS.brand },
-  body: { gap: 16, paddingTop: 16, paddingHorizontal: 16 },
+  body: { gap: 16, paddingTop: 16, paddingHorizontal: 16, paddingBottom: 16 },
+  bodyGrows: { flexGrow: 1 },
   foot: { paddingTop: 12, paddingHorizontal: 16, gap: 12, backgroundColor: COLORS.bg },
   fade: { position: "absolute", left: 0, right: 0, top: -12 },
   cta: { height: 52, borderRadius: 999, alignItems: "center", justifyContent: "center", backgroundColor: COLORS.brand },
@@ -299,12 +354,26 @@ const styles = StyleSheet.create({
   qs: { marginTop: -8 },
   hint: { minHeight: 20 },
   center: { textAlign: "center" },
+  dotted: { textDecorationLine: "underline", textDecorationStyle: "dotted", textDecorationColor: COLORS.ink3 },
+  bubble: {
+    position: "absolute",
+    bottom: "100%",
+    alignSelf: "center",
+    marginBottom: 8,
+    width: TIP_WIDTH,
+    paddingVertical: 8,
+    paddingHorizontal: 10,
+    borderRadius: 10,
+    backgroundColor: COLORS.ink,
+    boxShadow: TIP_SHADOW,
+  },
+  bubbleWords: { fontFamily: FONTS.regular, fontSize: 15, lineHeight: 21, color: COLORS.bg, textAlign: "center" },
   money: {
     flexDirection: "row",
     alignItems: "baseline",
     gap: 8,
-    paddingVertical: 12,
-    paddingHorizontal: 16,
+    paddingVertical: 10,
+    paddingHorizontal: 14,
     borderRadius: 20,
     borderWidth: 2,
     borderColor: COLORS.brand,

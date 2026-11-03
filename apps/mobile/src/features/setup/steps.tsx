@@ -1,7 +1,7 @@
 // The step kinds (docs/architecture/template-foundation.md section 1, `poc.html` SCREENS): the screens setup and "Change
 // your numbers" both run. Their words come from config, and the flow around them says where the answer goes next.
 import { useEffect, useState } from "react";
-import { Pressable, ScrollView, StyleSheet, TextInput, View } from "react-native";
+import { Keyboard, Pressable, ScrollView, StyleSheet, TextInput, View } from "react-native";
 import Animated, { useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from "react-native-reanimated";
 
 import { formatValue } from "@storelah/shared/blocks/bind";
@@ -30,6 +30,7 @@ import {
 import {
   BoldLine,
   Cta,
+  DottedTip,
   FlowScreen,
   FLOW_TEXT,
   Hint,
@@ -224,6 +225,7 @@ export function ListScreen({
     setWhat("");
     setDigits("");
     setProblem(null);
+    Keyboard.dismiss();
   };
   const lines: TallyRow[] = [
     { label: tally.firstLabel, value: rm(tally.from) },
@@ -233,6 +235,7 @@ export function ListScreen({
   return (
     <FlowScreen
       {...chrome}
+      scroll
       testID="flow-list-screen"
       foot={<Cta label="Next" disabled={short && !allowShort} onPress={onNext} testID="flow-next" />}
     >
@@ -307,6 +310,7 @@ export function ListScreen({
           <Text style={FLOW_TEXT.body} numberOfLines={1}>
             {dayWord(day)}
           </Text>
+          <Icon name="chevronDown" size={14} tone="ink" />
         </Pressable>
         <PressableScale
           onPress={add}
@@ -319,7 +323,9 @@ export function ListScreen({
         </PressableScale>
       </View>
       <Hint text={problem?.text ?? error} bad={!!problem || !!error} testID="flow-add-hint" />
-      <Tally rows={lines} bad={short} testID="flow-tally" />
+      <View style={styles.tallyEnd}>
+        <Tally rows={lines} bad={short} testID="flow-tally" />
+      </View>
       {picking ? (
         <Drawer title="Day of the month" onClose={() => setPicking(false)} testID="day-sheet">
           <Wheel
@@ -450,7 +456,6 @@ export function SummaryScreen({
   loading: boolean;
   error: string;
 }) {
-  const [showTip, setShowTip] = useState(false);
   return (
     <FlowScreen
       {...chrome}
@@ -462,18 +467,7 @@ export function SummaryScreen({
         <Text style={styles.big} tabular numberOfLines={1} adjustsFontSizeToFit testID="flow-figure">
           {figure}
         </Text>
-        {unit ? (
-          <Pressable
-            onPress={() => setShowTip(!showTip)}
-            accessibilityRole="button"
-            accessibilityLabel={unit}
-            accessibilityHint={tip}
-            testID="flow-tip"
-          >
-            <Text style={[FLOW_TEXT.sub, styles.dotted]}>{unit}</Text>
-          </Pressable>
-        ) : null}
-        {showTip ? <Text style={[FLOW_TEXT.small, styles.center]}>{tip}</Text> : null}
+        {unit ? <DottedTip words={unit} tip={tip} testID="flow-tip" /> : null}
       </View>
       <Tally rows={rows} testID="flow-summary" />
       {error ? <Hint text={error} bad center testID="flow-error" /> : null}
@@ -487,7 +481,6 @@ export const rangeWords = (from: Ymd, to: Ymd, days: number) => `${dayMonth(from
 const styles = StyleSheet.create({
   grow: { flex: 1 },
   picked: { textAlign: "center", paddingHorizontal: 12 },
-  center: { textAlign: "center" },
   list: {
     flexGrow: 0,
     flexShrink: 1,
@@ -516,9 +509,10 @@ const styles = StyleSheet.create({
   },
   addWhat: { flex: 1.4, minWidth: 0 },
   addAmount: { flex: 1, minWidth: 0 },
-  addDay: { width: 70 },
+  addDay: { width: 70, flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingRight: 6 },
   addBad: { borderWidth: 1.5, borderColor: COLORS.over },
   addGo: { width: 40, borderRadius: 10, alignItems: "center", justifyContent: "center", backgroundColor: COLORS.brand },
+  tallyEnd: { marginTop: "auto" },
   seg: { flexDirection: "row", gap: 8 },
   segOne: {
     flex: 1,
@@ -542,5 +536,4 @@ const styles = StyleSheet.create({
   keyValue: { fontFamily: FONTS.regular, fontSize: 16, lineHeight: 22, color: COLORS.ink },
   ready: { gap: 4, alignItems: "center", paddingTop: 72, paddingHorizontal: 8, paddingBottom: 8 },
   big: { fontFamily: FONTS.semibold, fontSize: 64, lineHeight: 70, letterSpacing: -2, color: COLORS.ink },
-  dotted: { textDecorationLine: "underline", textDecorationStyle: "dotted", textDecorationColor: COLORS.ink3 },
 });

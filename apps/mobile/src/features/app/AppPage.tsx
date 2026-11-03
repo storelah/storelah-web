@@ -180,7 +180,6 @@ export function AppPage({
       <PortalScope bottomInset={tabBarInset}>
         {screen}
         <TipHost slug={slug} />
-        <FlowToast />
         <View ref={frame} collapsable={false} style={styles.frame} onTouchStart={onPageTouch}>
           {/* Keyboard-aware: Data's entry forms scroll the focused field clear of the keyboard. */}
           <KeyboardAwareScrollView
@@ -230,6 +229,7 @@ export function AppPage({
             </View>
           </KeyboardAwareScrollView>
         </View>
+        <FlowToast />
       </PortalScope>
     </AppThemeProvider>
   );

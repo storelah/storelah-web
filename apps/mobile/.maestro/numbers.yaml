@@ -14,11 +14,11 @@ tags: [numbers]
       - extendedWaitUntil:
           visible: "What's changed?"
           timeout: 30000
-      - assertVisible: "Extra money, just once"
-      - assertVisible: "Money every month"
-      - assertVisible: "My commitments"
-      - assertVisible: "How much I keep"
-      - tapOn: "Money every month"
+      - assertVisible: "Extra money, just once.*"
+      - assertVisible: "Money every month.*"
+      - assertVisible: "My commitments.*"
+      - assertVisible: "How much I keep.*"
+      - tapOn: { id: "numbers-row-1" }
       - extendedWaitUntil:
           visible:
             id: "source-0"
@@ -36,7 +36,7 @@ tags: [numbers]
       - extendedWaitUntil:
           visible: "What's changed?"
           timeout: 5000
-      - tapOn: "How much I keep"
+      - tapOn: { id: "numbers-row-3" }
       - extendedWaitUntil:
           visible:
             id: "flow-keep-40"
@@ -54,6 +54,8 @@ tags: [numbers]
       - takeScreenshot: SIM-NUMBERS-when
       - tapOn:
           id: "when-save"
+      # Back on the app, on the table it changed. The toast's 2.2 s is too short for Maestro to catch.
       - extendedWaitUntil:
-          visible: "Saved. Counts from 25 Nov"
+          visible:
+            id: "table-plan.*"
           timeout: 15000

@@ -61,8 +61,7 @@ tags: [setup]
       - inputText: "750"
       - tapOn:
           id: "flow-add"
-      - assertVisible: "Every 1st"
-      - hideKeyboard
+      - assertVisible: "Rent, RM 750"
       - tapOn:
           id: "flow-next"
       - extendedWaitUntil:

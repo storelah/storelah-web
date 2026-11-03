@@ -33,7 +33,7 @@ import type {
 
 import { AmountField, DateField, DayField, Drawer, Field, FilledInput } from "@/features/setup/Drawer";
 import { onlyDigits, type ListStep, type MoneyStep, type PercentStep } from "@/features/setup/flow";
-import { Cta, FlowScreen, FLOW_TEXT, Hint, Question, Tally } from "@/features/setup/parts";
+import { Cta, DottedTip, FlowScreen, FLOW_TEXT, Hint, Question, Tally } from "@/features/setup/parts";
 import { DayScreen, ListScreen, MoneyScreen, PercentScreen } from "@/features/setup/steps";
 import { Wheel } from "@/features/setup/Wheel";
 import { failureText } from "@/lib/api/client";
@@ -328,6 +328,7 @@ function AddAnother({ slug, facts, onClose }: Body & { onClose: () => void }) {
           maxLength={24}
           placeholder="Tutoring"
           autoComplete="off"
+          autoFocus
           bad={problem?.field === "what"}
           testID="add-source-what"
         />
@@ -598,7 +599,6 @@ function When({ slug, config, facts }: Body) {
       ? { kind: "changeKeep", keep }
       : { kind: "changeCommitments", ...commitmentDraft(base?.commits ?? [], commits) };
   const preview = previewChange(facts, draft, wheel[at].pm);
-  const [tip, setTip] = useState(false);
   const save = () =>
     send({ ...draft, from: preview.from } as MoneyCommand, () =>
       finish(
@@ -627,18 +627,8 @@ function When({ slug, config, facts }: Body) {
         {preview.perDayWas !== null ? (
           <Text style={styles.old} tabular testID="when-was">{`RM ${rmSen(preview.perDayWas)}`}</Text>
         ) : null}
-        <PressableScale
-          onPress={() => setTip(!tip)}
-          feedback="none"
-          accessibilityRole="button"
-          accessibilityLabel={preview.perDayLabel}
-          accessibilityHint={preview.tip}
-          testID="when-tip"
-        >
-          <Text style={[FLOW_TEXT.sub, styles.dotted]}>{preview.perDayLabel}</Text>
-        </PressableScale>
+        <DottedTip words={preview.perDayLabel} tip={preview.tip} testID="when-tip" />
       </View>
-      {tip ? <Text style={[FLOW_TEXT.small, styles.center]}>{preview.tip}</Text> : null}
       <Hint text={preview.until} center testID="when-until" />
       <Hint text={error || preview.past} bad={!!error} center testID="when-past" />
     </FlowScreen>
@@ -670,6 +660,4 @@ const styles = StyleSheet.create({
     color: SECONDARY_TEXT,
     textDecorationLine: "line-through",
   },
-  dotted: { textDecorationLine: "underline", textDecorationStyle: "dotted", textDecorationColor: COLORS.ink3 },
-  center: { textAlign: "center" },
 });

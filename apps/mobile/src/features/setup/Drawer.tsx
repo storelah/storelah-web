@@ -169,6 +169,7 @@ function WheelField({
   children,
   chips,
   bad = false,
+  icon = "chevronDown",
 }: {
   label: string;
   shown: string;
@@ -176,6 +177,7 @@ function WheelField({
   children: ReactNode;
   chips?: ReactNode;
   bad?: boolean;
+  icon?: "chevronDown" | "calendar";
 }) {
   const [open, setOpen] = useState(false);
   return (
@@ -184,10 +186,11 @@ function WheelField({
         onPress={() => setOpen(!open)}
         accessibilityRole="button"
         accessibilityLabel={`${label}, ${shown || "not set"}`}
-        style={[styles.input, bad ? styles.bad : null]}
+        style={[styles.input, styles.pickField, bad ? styles.bad : null]}
         testID={testID}
       >
         <Text style={shown ? FLOW_TEXT.body : styles.placeholder}>{shown || "Pick a date"}</Text>
+        <Icon name={icon} size={18} tone="ink" />
       </Pressable>
       {open ? children : null}
       {chips}
@@ -309,6 +312,7 @@ export function DateField({
       shown={shown}
       testID={testID}
       bad={bad}
+      icon="calendar"
       chips={
         ongoing ? (
           <View style={styles.chips} accessibilityRole="radiogroup" accessibilityLabel={label}>
@@ -369,6 +373,7 @@ const styles = StyleSheet.create({
     color: COLORS.ink,
     backgroundColor: COLORS.surface,
   },
+  pickField: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8 },
   placeholder: { fontFamily: FONTS.regular, fontSize: 18, lineHeight: 24, color: SECONDARY_TEXT },
   typing: { backgroundColor: COLORS.surface2 },
   bad: { borderWidth: 1.5, borderColor: COLORS.over },
@@ -385,7 +390,8 @@ const styles = StyleSheet.create({
   amountInput: {
     flex: 1,
     minWidth: 0,
-    padding: 0,
+    paddingVertical: 9,
+    paddingHorizontal: 10,
     fontFamily: FONTS.semibold,
     fontSize: 26,
     lineHeight: 32,

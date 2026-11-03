@@ -14,8 +14,9 @@ type Action = { do?: string; state?: string };
 
 export function TitleBlock({ node }: BlockProps) {
   const scope = useBound(node);
-  const { run } = useTree();
-  const info = node.info as Action[] | undefined;
+  const { run, slug } = useTree();
+  // A template's preview has no app behind it, and nothing there explains itself on tap (`poc.html` dailyCard).
+  const info = slug ? (node.info as Action[] | undefined) : undefined;
   const [open] = useStateValue(info?.find((a) => a.do === "toggle")?.state);
   return (
     <View style={styles.row}>

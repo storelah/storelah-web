@@ -136,7 +136,7 @@ describe("setup", () => {
       expect(screen.getByText("− 254")).toBeTruthy();
       expect(screen.getByText("1,016")).toBeTruthy();
       fireEvent.press(screen.getByTestId("flow-tip"));
-      expect(screen.getByText("25 Oct – 24 Nov, 31 days")).toBeTruthy();
+      expect(screen.getByTestId("flow-tip-bubble")).toHaveTextContent("25 Oct – 24 Nov, 31 days");
 
       const key = useSetupDraft.getState().clientKey;
       mockApiFetch.mockResolvedValueOnce({ slug: "expenses", name: "Expenses" });
