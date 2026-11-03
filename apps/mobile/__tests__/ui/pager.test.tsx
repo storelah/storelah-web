@@ -96,3 +96,28 @@ test("with swipe off it can't be dragged", () => {
   lay();
   expect(screen.getByTestId("pager-scroll").props.scrollEnabled).toBe(false);
 });
+
+test("an index changed before the first layout opens on that page", () => {
+  render(<Fixture start={0} />);
+  fireEvent.press(screen.getByTestId("go-last"));
+  lay();
+  expect(screen.getByTestId("pager-scroll").props.contentOffset).toEqual({ x: WIDTH * 4, y: 0 });
+});
+
+test("a glide's safety timer doesn't jump the page once a finger has taken it", () => {
+  jest.useFakeTimers();
+  const scrollTo = jest
+    .spyOn(ScrollView.prototype as unknown as { scrollTo: () => void }, "scrollTo")
+    .mockImplementation(() => {});
+  render(<Fixture />);
+  lay();
+  fireEvent.press(screen.getByTestId("go-last"));
+  scrollTo.mockClear();
+  fireEvent(screen.getByTestId("pager-scroll"), "scrollBeginDrag");
+  act(() => {
+    jest.advanceTimersByTime(1000);
+  });
+  expect(scrollTo).not.toHaveBeenCalled();
+  scrollTo.mockRestore();
+  jest.useRealTimers();
+});

@@ -58,6 +58,9 @@ export function Pager({ count, index, onSwipe, swipe = true, bleed = 0, renderPa
   const [settled, setSettled] = useState(index);
   const [shownHeight, setShownHeight] = useState(0);
   const target = useRef(index);
+  // Where it opens: the page asked for when the scroll view first draws (an index set before the first layout counts),
+  // read once, because a change of `contentOffset` would jump the scroll view.
+  const [opensAt, setOpensAt] = useState<number | null>(null);
   const heights = useRef(new Map<number, number>());
   const height = useSharedValue(-1);
   const heightWanted = useRef(-1);
@@ -108,7 +111,10 @@ export function Pager({ count, index, onSwipe, swipe = true, bleed = 0, renderPa
     }, GLIDE_LANDS_MS);
   }, [index, width, eases, fit, land]);
 
-  const onLayout = useCallback((e: LayoutChangeEvent) => setWidth(e.nativeEvent.layout.width), []);
+  const onLayout = useCallback((e: LayoutChangeEvent) => {
+    setWidth(e.nativeEvent.layout.width);
+    setOpensAt((at) => at ?? target.current);
+  }, []);
 
   const measure = useCallback(
     (at: number, h: number) => {
@@ -140,8 +146,11 @@ export function Pager({ count, index, onSwipe, swipe = true, bleed = 0, renderPa
     [count, width, land, fit, onSwipe],
   );
 
+  // A finger on it ends any glide: its safety landing mustn't jump the page under the drag.
   const onScrollBeginDrag = useCallback(() => {
     dragged.current = true;
+    if (landing.current) clearTimeout(landing.current);
+    landing.current = null;
   }, []);
   // A lift with no speed, right on a page, ends with no momentum to report it.
   const onScrollEndDrag = useCallback(
@@ -158,8 +167,6 @@ export function Pager({ count, index, onSwipe, swipe = true, bleed = 0, renderPa
 
   const box = useAnimatedStyle(() => (height.get() < 0 ? {} : { height: height.get() }));
   const bleedStyle = bleed ? { marginHorizontal: -bleed } : null;
-  // Where it opens: read once, because a change of `contentOffset` would jump the scroll view.
-  const [opensAt] = useState(index);
 
   // With no glide to wait for, the page in place is simply the one asked for.
   const inPlace = eases && width > 0 ? settled : index;
@@ -184,7 +191,7 @@ export function Pager({ count, index, onSwipe, swipe = true, bleed = 0, renderPa
           overScrollMode="never"
           nestedScrollEnabled
           directionalLockEnabled
-          contentOffset={{ x: opensAt * width, y: 0 }}
+          contentOffset={{ x: (opensAt ?? index) * width, y: 0 }}
           contentContainerStyle={styles.pages}
           scrollEventThrottle={16}
           onScrollBeginDrag={onScrollBeginDrag}
