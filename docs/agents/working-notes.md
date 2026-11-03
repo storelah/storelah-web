@@ -33,6 +33,7 @@ Last updated 2026-10-15.
 | Structure reads (apps, collections, fields, components, captures) | `src/lib/apps.ts` |
 | Record reads: per-component SQL (aggregates, GROUP BY, keyset pages, calendar month) | `src/lib/records.ts` |
 | Adding one entry with known values (the typed form and MCP add_entry) | `src/lib/record-create.ts` |
+| Every write to a row of `records`, nothing else writes that table | `src/lib/record-write.ts` |
 | MCP layer: OAuth plugins, /connect pages, /mcp route, tools | `src/lib/auth.ts`, `src/app/(marketing)/connect/`, `src/app/mcp/route.ts`, `src/lib/mcp/*`, pure parts in `packages/shared/src/mcp/*`; see `architecture/mcp.md` |
 | Add / remove columns, edit a column's context | `src/lib/schema-edit.ts`, impact plan in `src/lib/registry/dependents.ts`, context writer in `src/lib/ai/field-context.ts` |
 | Display formatting, app time zone | `src/lib/format.ts` |
