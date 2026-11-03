@@ -255,6 +255,25 @@ const FIXTURES: { [K in ContractName]: { request?: RequestOf<K>; query?: QueryOf
     response: { disconnected: true },
   },
   connectionActivityClear: { response: { cleared: 3 } },
+  money: {
+    response: {
+      facts: {
+        today: day,
+        state: { firstStart: "2026-09-25", setupOn: "2026-09-25", paydays: [{ from: "2026-09-25", day: 25, sourceId: uuid, anchors: [] }], moved: {} },
+        sources: [{ id: uuid, name: "Salary", day: 25, startsPayMonth: true, steps: [{ from: "2026-09-25", amount: 330_000 }], until: null, nextNatural: "2026-10-25" }],
+        moneyIn: [{ id: uuid, what: "Salary", amount: 330_000, date: "2026-09-25" }],
+        spending: [{ date: day, amount: 1400 }],
+        commitments: [{ id: uuid, what: "Rent", amount: 75_000, day: "last", from: "2026-09-25", until: null }],
+        plan: [{ id: uuid, from: "2026-09-25", keep: 20 }],
+        postings: [{ recordId: uuid, sourceId: uuid, natural: "2026-09-25", kind: "repeat", of: null }],
+        trashed: { commitments: [], plan: [] },
+      },
+    },
+  },
+  numbers: {
+    request: { command: { kind: "newAmount", sourceId: uuid, from: "2026-10-25", amount: 350_000 } },
+    response: { ok: true, changed: true },
+  },
 };
 
 const errorsOf = (schema: TSchema, v: unknown) =>
