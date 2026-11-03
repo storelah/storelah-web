@@ -154,6 +154,25 @@ describe("Fix this row", () => {
   });
 });
 
+describe("a screen or row that isn't there", () => {
+  it.each([
+    ["an unknown screen", "nowhere", null],
+    ["a fix for a row gone since", "fix", "gone-id"],
+  ])("%s says so, with a way back", async (_name, where, fixId) => {
+    useNumbersDraft.getState().open(SLUG, { moneyIn: 0, keep: 20, commits: [] }, [where], fixId ?? undefined);
+    draw(<ChangeScreen slug={SLUG} screen={where} />);
+    expect(await screen.findByText("This is not here any more")).toBeTruthy();
+    fireEvent.press(screen.getByTestId("flow-not-here-back"));
+    expect(mockBack).toHaveBeenCalled();
+  });
+
+  it("a source gone since says so", async () => {
+    useNumbersDraft.getState().forSource("gone-source", 25, ["amount", "when"]);
+    draw(<ChangeScreen slug={SLUG} screen="amount" />);
+    expect(await screen.findByText("This is not here any more")).toBeTruthy();
+  });
+});
+
 describe("What's changed?", () => {
   it("has its four rows, with today's figures in their words", async () => {
     draw(<WhatsChanged slug={SLUG} />);

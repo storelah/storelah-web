@@ -29,6 +29,7 @@ import { COLORS } from "@/ui/tokens";
 
 import { useSetupDraft } from "./draft";
 import { onlyDigits, paydayLine } from "./flow";
+import { NotHere } from "./parts";
 import { DayScreen, ListScreen, MoneyScreen, PercentScreen, rangeWords, SummaryScreen } from "./steps";
 
 export function SetupRunner({ slug, stepId }: { slug: string; stepId: string }) {
@@ -67,7 +68,7 @@ export function SetupRunner({ slug, stepId }: { slug: string; stepId: string }) 
   const steps = setup.steps;
   const at = steps.findIndex((s) => s.id === stepId);
   const step = steps[at];
-  if (!step) return null;
+  if (!step) return <NotHere onBack={() => router.back()} />;
   const asked = steps.filter((s) => s.kind !== "summary").length;
   const { answers, answer } = draft;
   const values = setupValues(setup, answers);

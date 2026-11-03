@@ -173,6 +173,19 @@ export function Question({ title, sub }: { title: string; sub?: string }) {
   );
 }
 
+/** A step or a row that isn't there (an old link, a row changed or removed meanwhile): says so, with a way back. */
+export function NotHere({ onBack }: { onBack: () => void }) {
+  return (
+    <FlowScreen
+      onBack={onBack}
+      testID="flow-not-here"
+      foot={<Cta label="Go Back" onPress={onBack} testID="flow-not-here-back" />}
+    >
+      <Question title="This is not here any more" sub="It may have changed since. Go back and try again." />
+    </FlowScreen>
+  );
+}
+
 /** A hint under a field, turning red on a refusal. It keeps its line when it has nothing to say. */
 export function Hint({
   text,

@@ -71,6 +71,13 @@ describe("setup", () => {
     expect(mockPush).toHaveBeenCalledWith("/setup/finance/payday");
   });
 
+  it("an unknown step says so, with a way back", async () => {
+    draw("nowhere");
+    expect(await screen.findByText("This is not here any more")).toBeTruthy();
+    fireEvent.press(screen.getByTestId("flow-not-here-back"));
+    expect(mockBack).toHaveBeenCalled();
+  });
+
   it("the wheel opens on the 25th, and coming in again starts afresh", async () => {
     draw("payday");
     expect(await screen.findByTestId("flow-picked")).toHaveTextContent("On the 25th of every month");

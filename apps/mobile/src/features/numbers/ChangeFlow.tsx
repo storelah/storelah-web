@@ -33,7 +33,7 @@ import type {
 
 import { AmountField, DateField, DayField, Drawer, Field, FilledInput } from "@/features/setup/Drawer";
 import { amountDigits, onlyDigits, type ListStep, type MoneyStep, type PercentStep } from "@/features/setup/flow";
-import { Cta, DottedTip, FlowScreen, FLOW_TEXT, Hint, Question, Tally } from "@/features/setup/parts";
+import { Cta, DottedTip, FlowScreen, FLOW_TEXT, Hint, NotHere, Question, Tally } from "@/features/setup/parts";
 import { DayScreen, ListScreen, MoneyScreen, PercentScreen } from "@/features/setup/steps";
 import { Wheel } from "@/features/setup/Wheel";
 import { failureText } from "@/lib/api/client";
@@ -235,13 +235,19 @@ export function ChangeScreen({ slug, screen }: { slug: string; screen: string })
         const step = config.setup?.steps.find((s) => s.id === screen);
         if (step?.kind === "list") return <Commitments slug={slug} config={config} facts={facts} step={step} />;
         if (step?.kind === "percent") return <Keep slug={slug} config={config} facts={facts} step={step} />;
-        return null;
+        return <Gone />;
       }}
     </Loaded>
   );
 }
 
 type Body = { slug: string; config: Frozen; facts: CommandFacts };
+
+/** A screen, source or row that isn't there any more, with a way back. */
+function Gone() {
+  const router = useRouter();
+  return <NotHere onBack={() => router.back()} />;
+}
 
 /** Back through a change. Its steps count the screens it has. */
 function useChrome(here: string) {
@@ -375,7 +381,7 @@ function NewAmount({ slug, config, facts }: Body) {
     onlyDigits(String(Math.round(ringgit(source ? sourceAmount(facts, source) : 0)))),
   );
   const step = config.setup?.steps.find((s): s is MoneyStep => s.kind === "money");
-  if (!source || !step) return null;
+  if (!source || !step) return <Gone />;
   const main = source.startsPayMonth;
   return (
     <MoneyScreen
@@ -402,7 +408,7 @@ function NewDay({ slug, config, facts }: Body) {
   const { send, error, sending } = useSend(slug);
   const source = facts.sources.find((s) => s.id === sourceId);
   const step = config.setup?.steps.find((s) => s.kind === "dayWheel");
-  if (!source) return null;
+  if (!source) return <Gone />;
   const line = nextLandingLine(facts, source, day);
   return (
     <DayScreen
@@ -432,7 +438,7 @@ function Stopped({ slug, config, facts }: Body) {
   const source = facts.sources.find((s) => s.id === sourceId);
   const wheel = useMemo(() => (source ? stopWheel(facts, source.id) : []), [facts, source]);
   const [at, setAt] = useState(0);
-  if (!source) return null;
+  if (!source) return <Gone />;
   if (wheel.length === 0) {
     const first = source.steps[0]?.from;
     return (
@@ -611,7 +617,7 @@ function FixCommitment({ slug, config, facts }: Body) {
   const [from, setFrom] = useState<Ymd | null>(row?.from ?? null);
   const [until, setUntil] = useState<Ymd | null>(row?.until ?? null);
   const [problem, setProblem] = useState<{ field: string; text: string } | null>(null);
-  if (!row) return null;
+  if (!row) return <Gone />;
   const save = () => {
     const name = what.trim();
     if (!name) return setProblem({ field: "what", text: "Give it a name." });
