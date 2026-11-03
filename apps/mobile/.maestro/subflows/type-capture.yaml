@@ -1,5 +1,5 @@
-# Types ${TEXT} into the capture dock ("Type instead" beside the orb) and sends it, from the screen it is on (the Apps
-# grid, or an open app, which the capture is then made in). Leaves the dock idle; the caller waits for the card or for
+# Types ${TEXT} into the capture dock ("Type instead" beside the orb) and sends it, from the screen it is on (Home,
+# Notifications, or an open app, which the capture is then made in). Leaves the dock idle; the caller waits for the card or for
 # the held sheet (a held answer can come back so fast that the sheet covers the card before its body is ever seen).
 appId: com.storelah.app
 ---
