@@ -103,16 +103,21 @@ export type MoneyCommand =
   /** Undo: the row comes back from the trash as it was. */
   | { kind: "restoreRow"; table: LockedTable; id: string }
   /** That pay month only: its row goes to `date`, and its natural date stays what steps and the Plan read. */
-  | { kind: "moveStart"; pm: number; date: Ymd };
+  | { kind: "moveStart"; pm: number; date: Ymd }
+  /** She got `got` on a row the app added, or on the row a top-up sits beside. */
+  | { kind: "differentAmount"; rowId: string; got: Sen; what: string };
 
-/** A row to add to Money in. Its `ref` names it until the store gives it an id. */
+/**
+ * A row to add to Money in. Its `ref` names it until the store gives it an id. A `beside` row is a person's: it's stored
+ * as typed, and edited and deleted like any typed row.
+ */
 export type MoneyInInsert = {
   ref: string;
   table: "moneyIn";
   what: string;
   amount: Sen;
   date: Ymd;
-  posting: Omit<Posting, "recordId" | "kind"> & { kind: "repeat" | "topup" };
+  posting: Omit<Posting, "recordId">;
 };
 
 /** A row to add to a locked table, named by its `ref` in the same way. */
@@ -169,6 +174,8 @@ const MAX_A_MONTH: Sen = 10_000_000;
 const LEAST_SALARY: Sen = 50_000;
 const LEAST_SIDE_MONEY: Sen = 100;
 const LEAST_COMMITMENT: Sen = 100;
+/** "What did you get?" takes six figures. */
+const MOST_GOT: Sen = 99_999_900;
 /** Half a month: a source's new day doesn't first land any sooner than this after its last row. */
 const LEAST_DAYS_AFTER_LAST_ROW = 15;
 
@@ -287,11 +294,12 @@ function settle(facts: CommandFacts, draft: Draft, actor: Actor, what: string): 
   const restores = [...commitments.restores, ...plan.restores];
   const state = same(facts.state, draft.state) ? null : draft.state;
 
-  const notices: NoticeEffect[] = moneyIn.map((row) => ({
-    kind: row.posting.kind === "topup" ? "top_up_added" : "row_added",
-    ref: row.ref,
-    actor,
-  }));
+  // A one-off beside a row is a person's own, so only the app's rows post a line.
+  const notices: NoticeEffect[] = moneyIn.flatMap((row): NoticeEffect[] =>
+    row.posting.kind === "beside"
+      ? []
+      : [{ kind: row.posting.kind === "topup" ? "top_up_added" : "row_added", ref: row.ref, actor }],
+  );
   const changed =
     inserts.length > 0 ||
     patches.length > 0 ||
@@ -1081,6 +1089,41 @@ function moveStart(facts: CommandFacts, { pm, date }: Extract<MoneyCommand, { ki
   return settle(facts, { ...draftOf(facts), state: { ...state, moved }, dates }, actor, named);
 }
 
+// ---- it was a different amount ---------------------------------------------------------------------------------------
+// A row the app added is never edited. What she really got goes beside it as a one-off of her own, which isn't carried:
+// the next row is still what the step says.
+
+function differentAmount(
+  facts: CommandFacts,
+  { rowId, got, what: said }: Extract<MoneyCommand, { kind: "differentAmount" }>,
+  actor: Actor,
+) {
+  const posting = facts.postings.find((p) => p.recordId === rowId);
+  if (!facts.moneyIn.some((row) => row.id === rowId)) return refuse(ROW_GONE);
+  if (!posting || posting.kind === "beside") return refuse("You added this row, so you can just correct it.");
+  const row = facts.moneyIn.find(({ id }) => id === (posting.kind === "topup" ? posting.of : rowId));
+  if (!row) return refuse(ROW_GONE);
+  if (!Number.isSafeInteger(got) || got < 0 || got > MOST_GOT) return refuse("Enter what you got.");
+  const what = said.trim();
+  if (!what) return refuse("Say what it was for.");
+
+  // Live rows only: once a one-off is deleted, saying the same again adds it again.
+  const net = facts.postings
+    .filter((p) => p.of === row.id)
+    .reduce((sum, p) => sum + amountOfRow(facts, p.recordId), row.amount ?? 0);
+  const amount = got - net;
+  if (amount === 0) return settle(facts, draftOf(facts), actor, row.what);
+  const beside: MoneyInInsert = {
+    ref: `beside:${row.id}`,
+    table: "moneyIn",
+    what,
+    amount,
+    date: row.date,
+    posting: { sourceId: posting.sourceId, natural: posting.natural, kind: "beside", of: row.id },
+  };
+  return settle(facts, { ...draftOf(facts), rows: [beside] }, actor, row.what);
+}
+
 /** Works out what a command would write. Nothing is written here. */
 export function applyCommand(facts: CommandFacts, command: MoneyCommand, actor: Actor): CommandResult {
   switch (command.kind) {
@@ -1110,6 +1153,8 @@ export function applyCommand(facts: CommandFacts, command: MoneyCommand, actor: 
       return restoreRow(facts, command, actor);
     case "moveStart":
       return moveStart(facts, command, actor);
+    case "differentAmount":
+      return differentAmount(facts, command, actor);
   }
 }
 
@@ -1128,9 +1173,14 @@ export function applyEffects(facts: CommandFacts, effects: MoneyEffects): Comman
   const postings = [...facts.postings];
   const commitments = [...facts.commitments];
   const plan = [...facts.plan];
+  // A deleted one-off's posting waits in the trash, so its id isn't free again.
+  const taken = new Set([...moneyIn.map((row) => row.id), ...postings.map((posting) => posting.recordId)]);
   for (const row of effects.inserts) {
     if (row.table === "moneyIn") {
-      const id = `${row.ref}#${moneyIn.length}`;
+      let at = moneyIn.length;
+      while (taken.has(`${row.ref}#${at}`)) at += 1;
+      const id = `${row.ref}#${at}`;
+      taken.add(id);
       moneyIn.push({ id, what: row.what, amount: row.amount, date: row.date });
       postings.push({ recordId: id, ...row.posting });
     } else if (row.table === "commitments") {
