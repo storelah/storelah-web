@@ -61,6 +61,8 @@ import type {
   WeekdayHourBucket,
 } from "@storelah/shared/records/component-data";
 import type { GroupPoint, ItemRow, ProgressLine, TopValue } from "@storelah/shared/widgets/data";
+import type { ReadJob } from "@storelah/shared/blocks/data";
+import type { BlockReadResult } from "@storelah/shared/records/component-data";
 export type { CalendarDay, CustomResult, DayBucket, GroupedSeries, RowGroup, SeriesOrder, SeriesPoint, Streak, TablePage, TableRow, UpcomingRow, WeekdayHourBucket };
 
 // The pure half (periods, bounds) lives in records-shape.ts, shared with the template preview; re-exported here so
@@ -1017,6 +1019,66 @@ export async function customData(tenantId: string, col: Col, queries: CustomQuer
           select data from records where ${inCollection(tenantId, col.id)} ${where}
           order by ${order} limit ${Math.min(q.limit ?? 12, MAX_CUSTOM_ROWS)}`);
         out[q.name] = { kind: "rows", rows: rows.map((r) => r.data) };
+      }
+    }
+    return out;
+  });
+}
+
+// ---- blocks cards ------------------------------------------------------------------
+
+/**
+ * A `blocks` card's reads (docs/architecture/template-foundation.md section 2, "Reads"): custom's value, series and
+ * rows, each of any table of the app and over an explicit day range on a date field (the table's own by default),
+ * in one tenant transaction. A series also gives `.count` and `.sum` over all its groups, not over the 24 it returns.
+ * A rows read gives each entry's id with its data, so a card can tick one off. `from` null reads every day up to `to`.
+ */
+export async function blockReads(
+  tenantId: string,
+  jobs: readonly ReadJob[],
+  tables: ReadonlyMap<string, Col>,
+  filters?: PageFilter[],
+): Promise<Record<string, BlockReadResult>> {
+  if (jobs.length === 0) return {};
+  return withTenant(tenantId, async (tx) => {
+    const out: Record<string, BlockReadResult> = {};
+    for (const job of jobs) {
+      const col = tables.get(job.table);
+      if (!col) throw new Error(`Unknown table ${job.table}`);
+      const q = job.read;
+      const dateKey = q.period?.field ?? col.dateFieldKey;
+      const when = dateKey ? ts(col, dateKey) : sql`occurred_at`;
+      const range = !job.range
+        ? sql``
+        : job.range.from
+          ? rangeSql({ from: job.range.from, to: job.range.to }, when)
+          : sql`and ${when} < ${dayStart(job.range.to).toISOString()}::timestamptz`;
+      const where = sql.join([range, pageWhere(col, filters), ...(q.filters ?? []).map((f) => sql`and ${filterSql(col, f as CustomFilter)}`)], sql` `);
+      if (q.kind === "value") {
+        const { rows } = await tx.execute<AggregateRow>(aggregateSql(tenantId, col, q.field, where));
+        out[job.id] = { kind: "value", value: round2(rows[0]?.[q.aggregate ?? "count"]) };
+      } else if (q.kind === "series") {
+        const spec: SeriesSpec = { x: q.groupBy!, y: { aggregate: q.aggregate ?? "count", field: q.field } };
+        const { rows } = await tx.execute<{ x: string; value: string }>(seriesSql(tenantId, col, spec, where, q.limit ?? MAX_CUSTOM_ROWS));
+        const y = spec.y.field ? num(spec.y.field) : sql`null::numeric`;
+        const { rows: all } = await tx.execute<{ count: number; sum: string }>(sql`
+          select count(*)::int as count, coalesce(sum(value), 0) as sum from (
+            select ${aggSql(spec.y.aggregate)} as value
+            from (select ${bucketSql(col, spec.x)} as x, ${y} as v from records where ${inCollection(tenantId, col.id)} ${where}) s
+            group by x) g`);
+        out[job.id] = { kind: "series", points: seriesPoints(col, spec, rows), count: all[0]?.count ?? 0, sum: round2(all[0]?.sum) };
+      } else {
+        const sortField = q.sort && col.fields.find((f) => f.key === q.sort!.field);
+        const dir = q.sort?.direction === "asc" ? sql`asc` : sql`desc`;
+        const order = !q.sort
+          ? sql`seq desc`
+          : q.sort.field === col.dateFieldKey
+            ? sql`occurred_at ${dir}, seq asc`
+            : sql`${sortField && (sortField.type === "number" || sortField.type === "currency") ? num(q.sort.field) : sortField && (sortField.type === "date" || sortField.type === "datetime") ? ts(col, q.sort.field) : fieldText(col, q.sort.field)} ${dir} nulls last, seq asc`;
+        const { rows } = await tx.execute<{ id: string; data: Record<string, unknown> }>(sql`
+          select id, data from records where ${inCollection(tenantId, col.id)} ${where}
+          order by ${order} limit ${Math.min(q.limit ?? 12, MAX_CUSTOM_ROWS)}`);
+        out[job.id] = { kind: "rows", rows: rows.map((r) => ({ id: r.id, data: r.data })) };
       }
     }
     return out;

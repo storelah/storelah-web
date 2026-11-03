@@ -1,0 +1,272 @@
+/**
+ * What a `blocks` card reads on Postgres (src/lib/blocks-data.ts, src/lib/records.ts blockReads, the data route's
+ * `?page` and `?surface`):
+ *  - the fixtures say what their widgets say (packages/shared/test/blocks-fixtures.ts): Gym's Cost per visit over 30
+ *    visits (past the 24 points a series returns), To-do's Done this week with its trend, and To-do's Today;
+ *  - Expenses' cards carry today's engine values and the pages around the current one, one page on `?page`, the
+ *    current one on Home;
+ *  - a payday the scheduled job posts between two cards' reads of one request changes neither: the request reads the
+ *    app's money facts once.
+ *
+ * Needs a real, migrated Postgres, so it is skipped unless TEST_DATABASE_URL is set (see tenant-isolation.test.ts).
+ */
+import { after, before, describe, test } from "node:test";
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import type { BlocksData } from "@storelah/shared/records/component-data";
+import type { BlocksConfig } from "@storelah/shared/registry/types/blocks";
+import type { WidgetConfig } from "@storelah/shared/registry/types/widget";
+import type { WidgetData } from "@storelah/shared/widgets/data";
+import type { AppBundle } from "@/lib/apps";
+import { COST_PER_VISIT, DONE_THIS_WEEK, TODAY as TODAY_CARD } from "../../packages/shared/test/blocks-fixtures";
+import { AINA_ANSWERS, EXPENSES_V2 } from "../../packages/shared/test/expenses-v2";
+
+const url = process.env.TEST_DATABASE_URL;
+const skip = url ? false : "set TEST_DATABASE_URL to a migrated throwaway Postgres to run it";
+if (url) process.env.DATABASE_URL = url;
+
+/** A Saturday at the end of a month: 30 days of October behind it, and Monday 26 Oct starts its week. */
+const TODAY = "2026-10-31";
+/** Expenses is set up mid pay month: her last payday was 25 Oct, the next is 25 Nov. */
+const SETUP_DAY = "2026-11-15";
+
+async function load() {
+  const [client, t, drizzle, apps, blueprint, spec, defaults, widgets, blocks, templates, setup, tick, cd, money] = await Promise.all([
+    import("@/lib/db/client"),
+    import("@/lib/db/schema"),
+    import("drizzle-orm"),
+    import("@/lib/apps"),
+    import("@/lib/ai/blueprint"),
+    import("@/lib/templates/spec"),
+    import("@/lib/templates/defaults"),
+    import("@/lib/widget-data"),
+    import("@/lib/blocks-data"),
+    import("@/lib/templates/templates"),
+    import("@/lib/templates/setup"),
+    import("@/lib/money/tick"),
+    import("@/lib/component-data"),
+    import("@/lib/money/store"),
+  ]);
+  return { ...client, t, ...drizzle, ...apps, ...blueprint, ...spec, ...defaults, ...widgets, ...blocks, ...templates, ...setup, ...tick, ...cd, ...money };
+}
+type Lib = Awaited<ReturnType<typeof load>>;
+
+describe("blocks cards on Postgres", { skip }, () => {
+  let lib: Lib;
+  const tenants: string[] = [];
+  let tenantId: string;
+  const bundles = new Map<string, AppBundle>();
+  const at = (day: string, hhmm = "09:00") => `${day}T${hhmm}:00+08:00`;
+  const oct = (d: number) => `2026-10-${String(d).padStart(2, "0")}`;
+
+  before(async () => {
+    lib = await load();
+    const [{ id }] = await lib.db.insert(lib.t.tenants).values({ name: "blocks data" }).returning({ id: lib.t.tenants.id });
+    tenants.push(id);
+    tenantId = id;
+    const rows: Record<string, Record<string, Record<string, unknown>[]>> = {
+      // A visit on each of 1 to 30 Oct, two exercises on the 30th, and one next month that doesn't count yet.
+      exercise: {
+        lifts: [
+          ...Array.from({ length: 30 }, (_, i) => ({ date: oct(i + 1), exercise: "Squat", muscle_group: "legs", sets: 3, reps: 5, weight: 80 })),
+          { date: oct(30), exercise: "Bench press", muscle_group: "chest", sets: 3, reps: 8, weight: 60 },
+          { date: "2026-11-02", exercise: "Squat", muscle_group: "legs", sets: 3, reps: 5, weight: 80 },
+        ],
+      },
+      "todo-list": {
+        tasks: [
+          { title: "Pay the TNB bill", due: at(oct(29)), done: false },
+          { title: "Call the bank", due: at(TODAY, "18:00"), done: false },
+          { title: "Book the dentist", due: at("2026-11-01"), done: false },
+          { title: "Fix the tap", done: false },
+          { title: "Send the invoice", due: at(oct(27)), done: true, done_at: at(oct(27), "08:15") },
+          { title: "Renew road tax", due: at(oct(28)), done: true, done_at: at(oct(30), "10:00") },
+          { title: "Water the plants", due: at(oct(20)), done: true, done_at: at(oct(20), "10:00") },
+          { title: "Book a car service", due: at(oct(25)), done: true, done_at: at(oct(25), "10:00") },
+        ],
+      },
+    };
+    for (const [slug, data] of Object.entries(rows)) {
+      const d = lib.DEFAULT_TEMPLATES.find((x) => x.slug === slug);
+      assert.ok(d, slug);
+      const app = await lib.applyBlueprint(tenantId, "test", lib.toBlueprint(d.spec));
+      await lib.withTenant(tenantId, async (tx) => {
+        const cols = await tx.select().from(lib.t.collections).where(lib.and(lib.eq(lib.t.collections.tenantId, tenantId), lib.eq(lib.t.collections.appId, app.appId)));
+        for (const col of cols) for (const r of data[col.key] ?? []) await tx.insert(lib.t.records).values({ tenantId, collectionId: col.id, data: r, source: "form" });
+      });
+      const bundle = await lib.getAppBundle(tenantId, app.slug);
+      assert.ok(bundle);
+      bundles.set(slug, bundle);
+    }
+  });
+
+  after(async () => {
+    if (tenants.length) await lib.db.delete(lib.t.tenants).where(lib.inArray(lib.t.tenants.id, tenants));
+    await lib.pool.end();
+  });
+
+  const ctxFor = (bundle: AppBundle, collection: string, today: string) => {
+    const col = bundle.collections.find((c) => c.key === collection)!;
+    const related = (key: string) => {
+      const other = bundle.collections.find((c) => c.key === key);
+      return other ? { col: other, filters: [] } : undefined;
+    };
+    return { tenantId, col, filters: [], today, related };
+  };
+  const widget = async (slug: string, title: string): Promise<WidgetData> => {
+    const bundle = bundles.get(slug)!;
+    const comp = bundle.components.find((c) => c.type === "widget" && c.title === title)!;
+    const cfg = comp.config as WidgetConfig;
+    return lib.widgetData({ ...ctxFor(bundle, cfg.collection, TODAY), config: cfg });
+  };
+  const card = (slug: string, config: unknown, today = TODAY): Promise<BlocksData> => {
+    const cfg = config as BlocksConfig;
+    return lib.loadBlocks({ ...ctxFor(bundles.get(slug)!, cfg.collection, today), config: cfg });
+  };
+
+  test("Cost per visit counts 30 visits, past the 24 points a series returns", async () => {
+    const w = await widget("exercise", "Cost per visit");
+    assert.equal(w.kind, "cost_per_use");
+    const b = await card("exercise", COST_PER_VISIT);
+    const visits = b.reads.visits;
+    assert.equal(visits.kind, "series");
+    if (visits.kind !== "series" || w.kind !== "cost_per_use") return;
+    assert.equal(w.used, 30);
+    assert.equal(visits.count, w.used);
+    assert.equal(visits.points.length, 24);
+    assert.equal(visits.sum, 31, "31 entries over the 30 days");
+  });
+
+  test("Done this week matches its widget, trend included", async () => {
+    const w = await widget("todo-list", "Done this week");
+    const b = await card("todo-list", DONE_THIS_WEEK);
+    assert.equal(w.kind, "week_bars");
+    if (w.kind !== "week_bars") return;
+    const done = b.reads.done;
+    const before = b.reads.before;
+    assert.ok(done.kind === "value" && before.kind === "value");
+    assert.equal(done.value, w.days.reduce((n, d) => n + d.count, 0));
+    assert.equal(done.value, 2);
+    assert.equal(before.value, w.previous);
+    assert.equal(before.value, 1, "20 Oct: the 25th was last week's Sunday, past Saturday");
+  });
+
+  test("Today lists what its widget lists, overdue rolled in, with ids to tick off", async () => {
+    const w = await widget("todo-list", "Today");
+    const b = await card("todo-list", TODAY_CARD);
+    assert.equal(w.kind, "open_items");
+    if (w.kind !== "open_items") return;
+    const open = b.reads.open;
+    const left = b.reads.left;
+    assert.ok(open.kind === "rows" && left.kind === "value");
+    assert.deepEqual(
+      open.rows.map((r) => r.id),
+      w.items.map((i) => i.id),
+    );
+    assert.deepEqual(
+      open.rows.map((r) => r.data.title),
+      ["Pay the TNB bill", "Call the bank"],
+    );
+    assert.equal(left.value, w.total);
+  });
+
+  describe("Expenses", () => {
+    let slug: string;
+    let bundle: AppBundle;
+    const comps = () => bundle.components.filter((c) => c.type === "blocks");
+    const config = (key: string) => comps().find((c) => (c.config as BlocksConfig).key === key)!.config as BlocksConfig;
+
+    before(async () => {
+      const made = await lib.createDraft(tenantId, EXPENSES_V2);
+      assert.ok(made.ok, made.ok ? "" : made.errors.join("; "));
+      const set = await lib.setupTemplate(tenantId, made.value.slug, { answers: AINA_ANSWERS, clientKey: `blocks-${randomUUID()}` }, { today: SETUP_DAY });
+      assert.ok(set.ok, set.ok ? "" : set.error);
+      slug = set.slug;
+      bundle = (await lib.getAppBundle(tenantId, slug))!;
+      bundles.set(slug, bundle);
+      assert.deepEqual(
+        comps().map((c) => c.title),
+        ["Daily spending", "Calendar", "Salary breakdown"],
+      );
+    });
+
+    const withMoney = (key: string, today: string, memo: Lib["moneyMemo"] extends (...a: never[]) => infer M ? M : never, blocks?: { page?: string; surface?: "home" }) => {
+      const cfg = config(key);
+      return lib.loadBlocks({ ...ctxFor(bundle, cfg.collection, today), config: cfg, money: memo, blocks });
+    };
+
+    test("Daily spending carries today's figures and the pay months around this one", async () => {
+      const memo = lib.moneyMemo(tenantId, bundle.app, SETUP_DAY);
+      const data = await withMoney("daily_spending", SETUP_DAY, memo);
+      // The first month: RM 1,016 to spend from 25 Oct, shared out over the days left from setup.
+      assert.equal(data.now?.free, 1016);
+      assert.equal(data.now?.firstMonth, true);
+      assert.deepEqual(data.window, { first: 0, current: 0, last: 0 });
+      assert.deepEqual(Object.keys(data.pages ?? {}), ["0"]);
+      const page = data.pages!["0"].page;
+      assert.equal(page.from, "2026-10-25");
+      assert.equal(page.to, "2026-11-24");
+      assert.equal(page.name, "November");
+      assert.equal((page.days as unknown[]).length, 31);
+    });
+
+    test("Salary breakdown reads its categories for the page it's on, and ?page and Home ask for one page", async () => {
+      await lib.withTenant(tenantId, async (tx) => {
+        const spending = bundle.collections.find((c) => c.key === "expenses")!;
+        for (const r of [
+          { item: "Nasi lemak", amount: 8.5, category: "food", date: "2026-11-10" },
+          { item: "Grab", amount: 14, category: "transport", date: "2026-11-12" },
+          { item: "Teh tarik", amount: 3, category: "food", date: "2026-11-14" },
+          { item: "Before her pay month", amount: 99, category: "other", date: "2026-10-20" },
+        ])
+          await tx.insert(lib.t.records).values({ tenantId, collectionId: spending.id, data: r, source: "form" });
+      });
+      const memo = lib.moneyMemo(tenantId, bundle.app, SETUP_DAY);
+      const data = await withMoney("salary_breakdown", SETUP_DAY, memo);
+      const cats = data.pages!["0"].reads.cats;
+      assert.ok(cats.kind === "series");
+      assert.deepEqual(cats.points, [
+        { label: "Food", value: 11.5 },
+        { label: "Transport", value: 14 },
+      ]);
+      assert.equal(data.pages!["0"].page.spent, 25.5);
+      const one = await withMoney("calendar", SETUP_DAY, memo, { page: "3" });
+      assert.deepEqual(Object.keys(one.pages ?? {}), ["3"]);
+      assert.equal(one.pages!["3"].page.name, "February");
+      await assert.rejects(withMoney("calendar", SETUP_DAY, memo, { page: "9" }), /No page 9/);
+      const home = await withMoney("calendar", SETUP_DAY, memo, { surface: "home" });
+      assert.deepEqual(Object.keys(home.pages ?? {}), ["0"]);
+    });
+
+    test("componentData answers 404 for a page outside the window, and Home's batch has Home's cards only", async () => {
+      const id = comps().find((c) => (c.config as BlocksConfig).key === "calendar")!.id;
+      const out = await lib.componentData(tenantId, id, [], { page: "99" });
+      assert.deepEqual(out, { ok: false, status: 404, error: "No page 99" });
+      const home = await lib.overviewData(tenantId, slug, [], { surface: "home" });
+      assert.ok(home);
+      const homeIds = Object.keys(home.components);
+      assert.deepEqual(homeIds, [comps().find((c) => (c.config as BlocksConfig).key === "daily_spending")!.id]);
+    });
+
+    test("a payday posted between two cards' reads changes neither: the request reads its facts once", async () => {
+      const payday = "2026-11-25";
+      let reads = 0;
+      const real = lib.moneyMemo(tenantId, bundle.app, payday);
+      const memo = () => {
+        reads += 1;
+        return real();
+      };
+      const first = await withMoney("daily_spending", payday, memo);
+      const ticked = await lib.tickApp(tenantId, bundle.app.id, { today: payday });
+      assert.equal(ticked.posted, 1);
+      const second = await withMoney("salary_breakdown", payday, memo);
+      assert.equal(reads, 2, "each card asks the memo");
+      assert.equal(first.now?.moneyIn, second.now?.moneyIn);
+      assert.equal(first.now?.moneyIn, 3300);
+      // A fresh request after the job counts her Salary once, as the expected one was counted before.
+      const fresh = await withMoney("daily_spending", payday, lib.moneyMemo(tenantId, bundle.app, payday));
+      assert.equal(fresh.now?.moneyIn, 3300);
+      assert.equal((await lib.loadMoney(tenantId, slug, payday))?.moneyIn.filter((r) => r.what === "Salary").length, 2);
+    });
+  });
+});

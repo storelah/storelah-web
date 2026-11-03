@@ -432,7 +432,13 @@ export const AppBundleResponse = Type.Object({
   today: Day,
 });
 export const AppSpecResponse = Type.Intersect([Type.Object({ spec: Json }), SpecExport]);
-export const DataQuery = Type.Object({ f: Type.Optional(Type.Array(Type.String())) });
+export const DataQuery = Type.Object({
+  f: Type.Optional(Type.Array(Type.String())),
+  /** A `blocks` card's page by its key (GET /api/components/[id]/data). */
+  page: Type.Optional(Type.String()),
+  /** `home`: only Home's cards, each with its current page (GET /api/apps/[slug]/data). */
+  surface: Type.Optional(Type.Literal("home")),
+});
 export const OverviewDataResponse = Type.Object({
   components: Type.Record(Type.String(), ComponentDataResult),
   today: Day,

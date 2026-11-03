@@ -260,6 +260,7 @@ export function checkBlocks(config: BlocksConfig, ctx: BlocksContext): string[] 
     groups[name] = g;
   }
   const money = Object.keys(groups).length > 0;
+  if (config.pages && config.pages.by !== "payMonth" && (config.pages.from === "first" || config.pages.to === "first")) errors.push(`pages: "first" is a pay month's; page by ${config.pages.by} from an offset`);
 
   // Reads.
   const reads = new Map(Object.entries((config.reads ?? {}) as Record<string, ReadConfig>));

@@ -19,6 +19,7 @@ import { summaryCardView } from "./summary_card";
 import { tableView } from "./table";
 import { upcomingView } from "./upcoming";
 import { widgetView } from "./widget";
+import { blocksView } from "./blocks";
 import type { ComponentView } from "./view";
 
 export type { ComponentView, LoadCtx, RelatedCol, RenderCtx, ViewMode } from "./view";
@@ -40,6 +41,7 @@ const VIEWS: { [K in ComponentType]: ComponentView<ConfigOf<K>> } = {
   filter_chips: filterChipsView,
   custom: customView,
   widget: widgetView,
+  blocks: blocksView,
 };
 
 const ERASED = new Map<string, ComponentView<unknown>>(Object.entries(VIEWS));

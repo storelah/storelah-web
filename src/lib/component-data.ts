@@ -5,8 +5,11 @@
  * collection, then its view's `load`, timed like a web card (timeCard). A card that cannot be drawn or loaded becomes
  * the Renderer's Problem text instead of data; a view without `load` (a form) gives null.
  *
- *  - overviewData: every Overview component (OVERVIEW_TYPES), loaded in parallel (GET /api/apps/[slug]/data);
- *  - componentData: one component of any type (GET /api/components/[id]/data);
+ *  - overviewData: every Overview component (OVERVIEW_TYPES), loaded in parallel (GET /api/apps/[slug]/data); with
+ *    `surface: "home"`, only Home's cards, each `blocks` card with its current page only;
+ *  - componentData: one component of any type (GET /api/components/[id]/data); `page` is a `blocks` card's page key.
+ *
+ * The cards of one request share one money memo (src/lib/blocks-data.ts), so they read the app's money facts once.
  *  - componentUpcomingPage: an Upcoming card's open entries past its own few (GET /api/components/[id]/upcoming).
  */
 import { and, eq } from "drizzle-orm";
@@ -20,6 +23,7 @@ import { upcomingPage } from "@/lib/records";
 import { collectionOf, isComponentType, latestVersion, OVERVIEW_TYPES, UPCOMING_DEFAULTS } from "@/lib/registry/components";
 import { timeCard } from "@/lib/usage/card-timing";
 import { viewFor } from "@/components/renderer/views";
+import { BadPage, moneyMemo, type BlocksAsk, type MoneyMemo } from "@/lib/blocks-data";
 
 export type OverviewData = ResponseOf<"appData">;
 export type SingleComponentData = ResponseOf<"componentData">;
@@ -35,8 +39,11 @@ export function componentProblem(comp: Comp, byKey: Map<string, CollectionWithFi
   return null;
 }
 
+/** What a request shares across its cards: the app's money facts, read once, and what it asked of `blocks` cards. */
+type Shared = { money?: MoneyMemo; blocks?: BlocksAsk };
+
 /** One component's data, or its Problem text. Never throws for a failed query: that is "could not be loaded". */
-async function loadOne(tenantId: string, comp: Comp, byKey: Map<string, CollectionWithFields>, filters: PageFilter[], today: string): Promise<Result> {
+async function loadOne(tenantId: string, comp: Comp, byKey: Map<string, CollectionWithFields>, filters: PageFilter[], today: string, shared: Shared = {}): Promise<Result> {
   const problem = componentProblem(comp, byKey);
   if (problem) return { ok: false, error: problem };
   const view = viewFor(comp.type)!;
@@ -49,26 +56,32 @@ async function loadOne(tenantId: string, comp: Comp, byKey: Map<string, Collecti
       return other ? { col: other, filters: filtersFor(other.id, filters) } : undefined;
     };
     const data = await timeCard({ type: comp.type, componentId: comp.id, collectionId: col.id }, () =>
-      view.load!({ tenantId, col, config: comp.config, filters: own, today, related }),
+      view.load!({ tenantId, col, config: comp.config, filters: own, today, related, money: shared.money, blocks: shared.blocks }),
     );
     return { ok: true, data: data ?? null };
   } catch (e) {
+    if (e instanceof BadPage) return { ok: false, error: e.message };
     console.error(e);
     return { ok: false, error: `${comp.title} could not be loaded.` };
   }
 }
 
+const onHome = (config: unknown) => !!config && typeof config === "object" && (config as { home?: unknown }).home != null && (config as { home?: unknown }).home !== false;
+
 const keyed = (bundle: AppBundle) => new Map(bundle.collections.map((c) => [c.key, c]));
 
 /** Every Overview component's data by component id, with the day and the filters it was computed for; null when the app is not the tenant's. */
-export async function overviewData(tenantId: string, slug: string, rawF: string[]): Promise<OverviewData | null> {
+export async function overviewData(tenantId: string, slug: string, rawF: string[], opts: { surface?: "home" } = {}): Promise<OverviewData | null> {
   const bundle = await getAppBundle(tenantId, slug);
   if (!bundle) return null;
   const filters = parsePageFilters(rawF, bundle.collections);
   const byKey = keyed(bundle);
   const today = localToday();
-  const shown = bundle.components.filter((c) => (OVERVIEW_TYPES as string[]).includes(c.type));
-  const results = await Promise.all(shown.map((c) => loadOne(tenantId, c, byKey, filters, today)));
+  const overview = bundle.components.filter((c) => (OVERVIEW_TYPES as string[]).includes(c.type));
+  // Home's cards are the ones that say where they go on Home (`config.home`).
+  const shown = opts.surface === "home" ? overview.filter((c) => onHome(c.config)) : overview;
+  const shared: Shared = { money: moneyMemo(tenantId, bundle.app, today), blocks: { surface: opts.surface } };
+  const results = await Promise.all(shown.map((c) => loadOne(tenantId, c, byKey, filters, today, shared)));
   return { components: Object.fromEntries(shown.map((c, i) => [c.id, results[i]])), today, filters };
 }
 
@@ -77,6 +90,7 @@ export async function componentData(
   tenantId: string,
   id: string,
   rawF: string[],
+  opts: { page?: string | null } = {},
 ): Promise<{ ok: true; body: SingleComponentData } | { ok: false; status: 400 | 404; error: string }> {
   const slug = await withTenant(tenantId, async (tx) => {
     const [row] = await tx
@@ -92,8 +106,8 @@ export async function componentData(
   if (!bundle || !comp) return { ok: false, status: 404, error: "Component not found" };
   const filters = parsePageFilters(rawF, bundle.collections);
   const today = localToday();
-  const r = await loadOne(tenantId, comp, keyed(bundle), filters, today);
-  if (!r.ok) return { ok: false, status: 400, error: r.error };
+  const r = await loadOne(tenantId, comp, keyed(bundle), filters, today, { money: moneyMemo(tenantId, bundle.app, today), blocks: { page: opts.page } });
+  if (!r.ok) return { ok: false, status: opts.page && r.error.startsWith("No page") ? 404 : 400, error: r.error };
   return { ok: true, body: { type: comp.type, version: comp.version, data: r.data, today, filters } };
 }
 
