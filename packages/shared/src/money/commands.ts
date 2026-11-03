@@ -660,10 +660,13 @@ function removeSource(facts: CommandFacts, command: Extract<MoneyCommand, { kind
   const { state: now } = facts;
   const set = now.paydays.filter((payday, i) => i > 0 && payday.sourceId === source.id);
   const state: EngineState = { ...now, paydays: now.paydays.filter((payday) => !set.includes(payday)) };
-  // The starts differ from the pay month the first of them followed, even if that has since passed.
+  // The starts differ from the pay month the first of them followed, even if that has since passed. A source that set
+  // no payday changes no start, so nothing moves.
   const draft = draftOf(facts);
   const followed = pmAt(now, set[0]?.after, facts.today);
-  const { draft: back } = reanchor(draft, undoPaydays(draft, set), now, state, state, followed, facts.today);
+  const back = set.length
+    ? reanchor(draft, undoPaydays(draft, set), now, state, state, followed, facts.today).draft
+    : draft;
   const kept = back.sources.filter((s) => s.id !== source.id);
   return settle(facts, { ...back, state, sources: kept }, actor, source.name);
 }

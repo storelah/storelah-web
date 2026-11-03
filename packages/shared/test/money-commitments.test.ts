@@ -10,6 +10,7 @@ import {
   type CommitmentEnd,
   type MoneyCommand,
 } from "../src/money/commands";
+import type { RepeatSource } from "../src/money/schedule";
 import { inEffectOn, payMonth, type CommitmentRow } from "../src/money/values";
 import { ainaCommands, effects, firstMonth, NOTHING, refusal, rm, run, tickTo } from "./money-fixtures";
 
@@ -849,6 +850,78 @@ test("removing a source can't send a row back to a date another row has since ta
     ["rent", "2027-01-25", rm(850)],
     ["rent-800", "2027-02-10", rm(800)],
   ]);
+});
+
+test("removing a source that set no payday moves nothing: a row on a moved pay month's shown date stays", () => {
+  const tutoring: RepeatSource = {
+    id: "tutoring",
+    name: "Tutoring",
+    day: 20,
+    startsPayMonth: false,
+    steps: [{ from: "2027-01-01", amount: rm(300) }],
+    until: null,
+    nextNatural: "2027-01-20",
+  };
+  const start = ainaCommands();
+  const facts = {
+    ...start,
+    sources: [...start.sources, tutoring],
+    state: { ...start.state, moved: { "2026-11-25": "2026-11-28" } },
+  };
+  const changed = run(facts, change("2026-11-28", [{ what: "To Mum", amount: rm(350), day: 25 }]));
+  assert.deepEqual(named(changed, "To Mum")[1], [rm(350), 25, "2026-11-28", null]);
+  const paid = [
+    ["2026-10-25", rm(300)],
+    ["2026-11-25", rm(300)],
+  ];
+  assert.deepEqual(paidIn(changed, 4, "To Mum"), paid);
+  assert.equal(payMonth(changed, 4).commitments, rm(2330));
+  assert.equal(payMonth(changed, 4).kept, rm(164));
+
+  const done = effects(changed, { kind: "removeSource", sourceId: "tutoring" });
+  assert.deepEqual(done, { ...NOTHING, sources: [{ op: "delete", id: "tutoring" }] });
+  const after = applyEffects(changed, done);
+  assert.deepEqual(paidIn(after, 4, "To Mum"), paid);
+  assert.equal(payMonth(after, 4).commitments, rm(2330));
+  assert.equal(payMonth(after, 4).kept, rm(164));
+});
+
+test("removing a new starter on the old day moves nothing: it set no payday", () => {
+  const stopped = run(ainaCommands(), { kind: "stopSource", sourceId: "salary", last: "2026-10-25" });
+  const added = run(stopped, {
+    kind: "addSource",
+    id: "job",
+    name: "Job",
+    amount: rm(4000),
+    day: 25,
+    from: "2026-12-01",
+  });
+  assert.deepEqual(added.state.paydays, stopped.state.paydays);
+
+  const moved = { ...added, state: { ...added.state, moved: { "2026-11-25": "2026-11-28" } } };
+  const changed = run(moved, change("2026-11-28", [{ what: "To Mum", amount: rm(350), day: 25 }]));
+  const done = effects(changed, { kind: "removeSource", sourceId: "job" });
+  assert.deepEqual(done, { ...NOTHING, sources: [{ op: "delete", id: "job" }] });
+});
+
+test("a removed source that set no payday leaves a row where a late month shows, past a month's end too", () => {
+  const sideJob: RepeatSource = {
+    id: "side",
+    name: "Side job",
+    day: 3,
+    startsPayMonth: false,
+    steps: [{ from: "2028-06-01", amount: rm(300) }],
+    until: null,
+    nextNatural: "2028-06-03",
+  };
+  const onThe29th = run(withRows({ ...RENT_800, from: "2028-03-03" }), { kind: "newDay", sourceId: "salary", day: 29 });
+  const facts = {
+    ...onThe29th,
+    sources: [...onThe29th.sources, sideJob],
+    state: { ...onThe29th.state, moved: { "2028-02-29": "2028-03-03" } },
+  };
+  const done = effects(facts, { kind: "removeSource", sourceId: "side" });
+  assert.deepEqual(done, { ...NOTHING, sources: [{ op: "delete", id: "side" }] });
 });
 
 test("a row a rival beats to a date, when that date is also where it was: it stays, and the order holds", () => {
