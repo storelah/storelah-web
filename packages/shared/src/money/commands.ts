@@ -369,6 +369,33 @@ const fromsOf = (draft: Draft) => [
 type Placing = { refAt: (date: Ymd) => string; from: Ymd; was: Ymd; until: Ymd | null; to: Ymd | undefined };
 
 /**
+ * Where each row of a family goes. Placed one by one, two can still meet on a date: one going back to where another is
+ * staying or going, or two going back to one. Then a row already on it keeps it, or else the nearer, or else the later,
+ * as with rivals, and the other keeps the date it's on. That doesn't depend on the order they're read in. No two are on
+ * one date now, so even with every row keeping its date there would still be none.
+ */
+function settled(family: readonly Placing[]): Ymd[] {
+  const dates = family.map((row) => {
+    const staying = family.filter((other) => !other.to).map((other) => other.was);
+    const rivals = family.filter((other) => other !== row && other.to === row.to).map((other) => other.from);
+    return placed(row.to, row.from, row.was, row.until, staying, rivals);
+  });
+  const away = (i: number) => Math.abs(daysBetween(family[i].from, dates[i]));
+  for (;;) {
+    const meeting = family.flatMap((row, i) => {
+      const met = dates[i] !== row.from && dates.some((date, k) => k !== i && date === dates[i]);
+      return met ? [i] : [];
+    });
+    if (meeting.length === 0) return dates;
+    const giving = meeting.reduce((a, b) => {
+      const farther = away(b) > away(a) || (away(b) === away(a) && family[b].from < family[a].from);
+      return farther ? b : a;
+    });
+    dates[giving] = family[giving].from;
+  }
+}
+
+/**
  * Moves what counts from a pay month as the starts go from `before` to `after`, for pay months past `pm`. `undone` is
  * the same rows with the replaced changes taken back, so each row's anchor keeps its first date, and `base` is the
  * starts with those changes taken off. A row one of them left where it was goes as if that change had never been.
@@ -402,9 +429,7 @@ function reanchor(
     to: newStart(refAt(from), from, was),
   });
   const place = (row: Placing, family: readonly Placing[]) => {
-    const staying = family.filter((other) => !other.to).map((other) => other.was);
-    const rivals = family.filter((other) => other !== row && other.to === row.to).map((other) => other.from);
-    const at = placed(row.to, row.from, row.was, row.until, staying, rivals);
+    const at = settled(family)[family.indexOf(row)];
     // Left there: it couldn't go to its new start, or it was already on one of the new starts.
     const leftThere = at !== row.to && (row.to !== undefined || newStarts.has(at));
     if (at !== row.was || leftThere) anchors.push({ ref: row.refAt(at), was: row.was });
@@ -831,8 +856,10 @@ function fixCommitment(facts: CommandFacts, command: Extract<MoneyCommand, { kin
   if (!isMonthDay(day)) return refuse("Pick a day of the month.");
   if (!isRealDay(from)) return refuse("Pick the day it starts.");
   if (until && !isRealDay(until)) return refuse("Pick the day it ends.");
+  // A row that stays where it is, by name and date, takes no date from another. So it can always be corrected.
+  const movesInto = from !== row.from || !sameName(what)(row);
   const clash = facts.commitments.some((other) => other !== row && sameName(what)(other) && other.from === from);
-  if (clash) return refuse(DATE_TAKEN);
+  if (movesInto && clash) return refuse(DATE_TAKEN);
 
   const commitments = withRow(facts.commitments, row.id, { what, amount, day, from, until });
   if (endsBeforeItStarts(commitments)) return refuse("It can't end before it starts.");

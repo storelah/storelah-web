@@ -793,3 +793,151 @@ test("an ended line shows once: a name's end is its newest row's", () => {
   const removed = run(changed, change("2026-12-25", [], ["Myvi loan"]));
   assert.deepEqual(myviLines(removed), [[6, "Myvi loan ended 24 Dec"]]);
 });
+
+// ---- two rows of a name on one date, after a re-anchor --------------------------------------------------------------
+
+const rentRows = (facts: CommandFacts) =>
+  facts.commitments
+    .filter((row) => row.what === "Rent")
+    .map((row) => [row.id, row.from, row.amount])
+    .sort((a, b) => (String(a[0]) < String(b[0]) ? -1 : 1));
+
+const reversed = (facts: CommandFacts): CommandFacts => ({ ...facts, commitments: [...facts.commitments].reverse() });
+
+test("a new day can't send a row back to a date another row has since taken", () => {
+  const newDay = (day: number): MoneyCommand => ({ kind: "newDay", sourceId: "salary", day });
+  const moved = run(withRows({ ...RENT_800, from: "2027-01-25" }), newDay(28));
+  assert.equal(moved.commitments.find((row) => row.id === "rent-800")?.from, "2027-01-28");
+
+  const fixed = run(moved, fix("rent", { amount: rm(850), from: "2027-01-25" }));
+  const after = run(fixed, newDay(20));
+  assert.deepEqual(rentRows(after), [
+    ["rent", "2027-01-25", rm(850)],
+    ["rent-800", "2027-01-28", rm(800)],
+  ]);
+
+  // The 1 Feb payment is the same however the rows are read, and each row can still be corrected.
+  assert.deepEqual(paidIn(after, 7, "Rent"), [["2027-02-01", rm(800)]]);
+  assert.deepEqual(paidIn(reversed(after), 7, "Rent"), [["2027-02-01", rm(800)]]);
+  assert.deepEqual(effects(after, fix("rent", { amount: rm(860), from: "2027-01-25" })).patches, [
+    { table: "commitments", id: "rent", amount: rm(860) },
+  ]);
+  assert.deepEqual(effects(after, fix("rent-800", { amount: rm(810), from: "2027-01-28" })).patches, [
+    { table: "commitments", id: "rent-800", amount: rm(810) },
+  ]);
+});
+
+test("removing a source can't send a row back to a date another row has since taken", () => {
+  const stopped = run(withRows({ ...RENT_800, from: "2027-01-25" }), {
+    kind: "stopSource",
+    sourceId: "salary",
+    last: "2026-10-25",
+  });
+  const added = run(stopped, {
+    kind: "addSource",
+    id: "job",
+    name: "Job",
+    amount: rm(3000),
+    day: 10,
+    from: "2026-12-01",
+  });
+  assert.equal(added.commitments.find((row) => row.id === "rent-800")?.from, "2027-02-10");
+
+  const fixed = run(added, fix("rent", { amount: rm(850), from: "2027-01-25" }));
+  const after = run(fixed, { kind: "removeSource", sourceId: "job" });
+  assert.deepEqual(rentRows(after), [
+    ["rent", "2027-01-25", rm(850)],
+    ["rent-800", "2027-02-10", rm(800)],
+  ]);
+});
+
+test("a row a rival beats to a date, when that date is also where it was: it stays, and the order holds", () => {
+  const newDay = (day: number): MoneyCommand => ({ kind: "newDay", sourceId: "salary", day });
+  const moved = run(withRows({ ...RENT_800, from: "2027-01-25" }), newDay(28));
+  // That pay month then shows earlier, and the old row is put where it shows. Both now mean that pay month.
+  const shown = { ...moved, state: { ...moved.state, moved: { "2027-01-28": "2027-01-26" } } };
+  const fixed = run(shown, fix("rent", { amount: rm(850), from: "2027-01-26" }));
+
+  const expected = [
+    ["rent", "2027-01-25", rm(850)],
+    ["rent-800", "2027-01-28", rm(800)],
+  ];
+  // Back on the 25th both would go to 25 Jan. The nearer takes it, the other stays, and the order holds.
+  assert.deepEqual(rentRows(run(fixed, newDay(25))), expected);
+  assert.deepEqual(rentRows(run(reversed(fixed), newDay(25))), expected);
+});
+
+test("a row going back and a row going to its new start, meeting on a date: the nearer takes it", () => {
+  const near: CommitmentRow = { ...RENT_800, id: "near", amount: rm(800), from: "2027-01-28" };
+  const typed: CommitmentRow = { ...RENT_800, id: "typed", amount: rm(900), from: "2027-02-25" };
+  const far: CommitmentRow = { ...RENT_800, id: "far", amount: rm(850), from: "2027-02-28" };
+  const base = withRows(near, typed, far);
+  // The new day to replace had moved `far` from 20 Jan. The typed row stops it going on to 20 Feb.
+  const anchors = [{ ref: "commitment:far", was: "2027-01-20" }];
+  const entry = { from: "2026-11-28", day: 28, sourceId: "salary", after: "2026-10-25", anchors };
+  const facts: CommandFacts = {
+    ...base,
+    state: { ...base.state, paydays: [base.state.paydays[0], entry] },
+    sources: base.sources.map((source) => ({ ...source, day: 28, nextNatural: "2026-11-28" })),
+  };
+  const newDay: MoneyCommand = { kind: "newDay", sourceId: "salary", day: 20 };
+
+  const expected = [
+    ["far", "2027-02-28", rm(850)],
+    ["near", "2027-01-20", rm(800)],
+    ["rent", "2024-03-01", rm(750)],
+    ["typed", "2027-02-25", rm(900)],
+  ];
+  assert.deepEqual(rentRows(run(facts, newDay)), expected);
+  assert.deepEqual(rentRows(run(reversed(facts), newDay)), expected);
+});
+
+test("two rows going back to one date, as far from it: the later takes it", () => {
+  const earlier: CommitmentRow = { ...RENT_800, id: "earlier", amount: rm(800), from: "2027-01-17" };
+  const later: CommitmentRow = { ...RENT_800, id: "later", amount: rm(850), from: "2027-01-23" };
+  const base = withRows(earlier, later);
+  const anchors = [
+    { ref: "commitment:earlier", was: "2027-01-20" },
+    { ref: "commitment:later", was: "2027-01-20" },
+  ];
+  const entry = { from: "2026-11-28", day: 28, sourceId: "salary", after: "2026-10-25", anchors };
+  const facts: CommandFacts = {
+    ...base,
+    state: { ...base.state, paydays: [base.state.paydays[0], entry] },
+    sources: base.sources.map((source) => ({ ...source, day: 28, nextNatural: "2026-11-28" })),
+  };
+  const newDay: MoneyCommand = { kind: "newDay", sourceId: "salary", day: 26 };
+  const expected = [
+    ["earlier", "2027-01-17", rm(800)],
+    ["later", "2027-01-20", rm(850)],
+    ["rent", "2024-03-01", rm(750)],
+  ];
+  assert.deepEqual(rentRows(run(facts, newDay)), expected);
+  assert.deepEqual(rentRows(run(reversed(facts), newDay)), expected);
+});
+
+test("two rows already on one date don't stop a new day, and stay where they are", () => {
+  const twin: CommitmentRow = { ...RENT_800, id: "twin", amount: rm(850) };
+  const after = run(withRows(RENT_800, twin), { kind: "newDay", sourceId: "salary", day: 20 });
+  assert.deepEqual(rentRows(after), [
+    ["rent", "2024-03-01", rm(750)],
+    ["rent-800", "2027-01-01", rm(800)],
+    ["twin", "2027-01-01", rm(850)],
+  ]);
+});
+
+test("a fix that leaves a row's name and date alone is always allowed; moving into a taken date isn't", () => {
+  const twin: CommitmentRow = { ...RENT_800, id: "twin", amount: rm(850) };
+  const facts = withRows(RENT_800, twin);
+  assert.deepEqual(effects(facts, fix("twin", { amount: rm(860), from: "2027-01-01" })).patches, [
+    { table: "commitments", id: "twin", amount: rm(860) },
+  ]);
+
+  // The same date under a name that has a row there is a move into it.
+  const parking: CommitmentRow = { ...RENT_800, id: "parking", what: "Parking" };
+  const sameDate = withRows(RENT_800, parking);
+  assert.equal(
+    refusal(sameDate, fix("parking", { what: "Rent", amount: rm(800), from: "2027-01-01" })),
+    "That date already has a row.",
+  );
+});
