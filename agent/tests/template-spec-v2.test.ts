@@ -6,13 +6,13 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { DEFAULT_TEMPLATES } from "@/lib/templates/defaults";
+import { ALL_TEMPLATES as DEFAULT_TEMPLATES } from "./fixtures/templates";
 import { checkTemplateSpec, needsSetup, seedProblems, toBlueprint } from "@/lib/templates/spec";
 import { EXPENSES_V2 } from "../../packages/shared/test/expenses-v2";
 
 const snapshot = JSON.parse(readFileSync(new URL("./fixtures/old-specs.snapshot.json", import.meta.url), "utf8")) as Record<string, { ok: boolean; warnings: string[]; blueprint: unknown }>;
 
-test("old specs: each default but Expenses checks and builds as the snapshot from before v2 says", () => {
+test("old specs: each template Storelah has seeded but Expenses checks and builds as the snapshot from before v2 says", () => {
   const old = DEFAULT_TEMPLATES.filter((d) => !needsSetup(d.spec));
   assert.deepEqual(DEFAULT_TEMPLATES.filter((d) => needsSetup(d.spec)).map((d) => d.slug), ["personal-finance"]);
   assert.deepEqual(Object.keys(snapshot).sort(), old.map((d) => d.slug).sort());

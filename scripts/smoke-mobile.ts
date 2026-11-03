@@ -24,7 +24,7 @@ import { saveConversation } from "@/lib/conversations";
 import { db, pool, withTenant } from "@/lib/db/client";
 import * as t from "@/lib/db/schema";
 import { ensureWorkspace } from "@/lib/db/workspace";
-import { DEFAULT_TEMPLATES } from "@/lib/templates/defaults";
+import { ALL_TEMPLATES as DEFAULT_TEMPLATES } from "../agent/tests/fixtures/templates";
 import { STORELAH_AUTHOR, templateLink } from "@/lib/templates/templates";
 import { LAYOUT_FIXED_EXPORT_REASON, LAYOUT_FIXED_REASON, SETUP_NEEDED_APP_REASON, SETUP_NEEDED_WEB_REASON, toBlueprint } from "@/lib/templates/spec";
 import { COLUMNS_LOCKED_REASON } from "@storelah/shared/records/write-policy";

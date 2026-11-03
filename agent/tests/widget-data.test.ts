@@ -36,7 +36,7 @@ async function load() {
     import("@/lib/apps"),
     import("@/lib/ai/blueprint"),
     import("@/lib/templates/spec"),
-    import("@/lib/templates/defaults"),
+    import("./fixtures/templates"),
     import("@/lib/widget-data"),
     import("@/lib/record-change"),
     import("@storelah/shared/records/mark-done"),
@@ -115,7 +115,7 @@ describe("widget data for the widget templates", { skip }, () => {
       ],
     });
     for (const [slug, data] of rows) {
-      const spec = slug === OLD_EXPENSES ? WIDGET_EXPENSES : lib.DEFAULT_TEMPLATES.find((x) => x.slug === slug)?.spec;
+      const spec = slug === OLD_EXPENSES ? WIDGET_EXPENSES : lib.ALL_TEMPLATES.find((x) => x.slug === slug)?.spec;
       assert.ok(spec, slug);
       const app = await lib.applyBlueprint(tenantIds[0], "test", lib.toBlueprint(spec));
       await withTenant(tenantIds[0], async (tx) => {
@@ -247,7 +247,7 @@ describe("widget data for the widget templates", { skip }, () => {
 
   test("Putting off: the open ones added more than a week ago, longest waiting first, each with when it was added", async () => {
     // Its own To-do app (tenant b's), so the other tests' entries stay as they are.
-    const d = lib.DEFAULT_TEMPLATES.find((x) => x.slug === "todo-list")!;
+    const d = lib.ALL_TEMPLATES.find((x) => x.slug === "todo-list")!;
     const app = await lib.applyBlueprint(tenantIds[1], "test", lib.toBlueprint(d.spec));
     const bundle = (await lib.getAppBundle(tenantIds[1], app.slug))!;
     const tasks = bundle.collections.find((c) => c.key === "tasks")!;
@@ -280,7 +280,7 @@ describe("widget data for the widget templates", { skip }, () => {
 
   test("lifts are counted on exactly the days shown, however far apart (no span cut), and only the reader's own", async () => {
     const { withTenant, t, and, eq } = lib;
-    const d = lib.DEFAULT_TEMPLATES.find((x) => x.slug === "exercise")!;
+    const d = lib.ALL_TEMPLATES.find((x) => x.slug === "exercise")!;
     const app = await lib.applyBlueprint(tenantIds[1], "test", lib.toBlueprint(d.spec));
     const lifts = (await lib.getAppBundle(tenantIds[1], app.slug))!.collections.find((c) => c.key === "lifts")!;
     await withTenant(tenantIds[1], async (tx) => {
@@ -299,7 +299,7 @@ describe("widget data for the widget templates", { skip }, () => {
 
   test("every widget reads what the template preview computes from the same entries", async () => {
     for (const [slug, data] of rows) {
-      const spec = slug === OLD_EXPENSES ? WIDGET_EXPENSES : lib.DEFAULT_TEMPLATES.find((x) => x.slug === slug)!.spec;
+      const spec = slug === OLD_EXPENSES ? WIDGET_EXPENSES : lib.ALL_TEMPLATES.find((x) => x.slug === slug)!.spec;
       const tables = lib.previewTables(spec, data, today);
       for (const comp of widgetsOf(slug)) {
         const cfg = comp.config as WidgetConfig;

@@ -24,7 +24,7 @@ async function load() {
     import("@/lib/db/schema"),
     import("drizzle-orm"),
     import("@/lib/templates/templates"),
-    import("@/lib/templates/defaults"),
+    import("./fixtures/templates"),
     import("@/lib/apps"),
     import("@/lib/schema-edit"),
     import("@/lib/conversations"),
@@ -36,7 +36,7 @@ type Lib = Awaited<ReturnType<typeof load>>;
 
 /** Gym with its layout fixed: the open tables a fixed layout locks, with no engine. */
 const FIXED_GYM = (lib: Lib): TemplateSpec => {
-  const { spec } = lib.DEFAULT_TEMPLATES.find((d) => d.slug === "exercise")!;
+  const { spec } = lib.ALL_TEMPLATES.find((d) => d.slug === "exercise")!;
   return { ...structuredClone(spec), layout: { ...spec.layout, fixed: true } };
 };
 const phone = new Headers({ "x-client": "ios" });
@@ -86,7 +86,7 @@ describe("adoption's link and a fixed layout", { skip }, () => {
     const app = await appRow(tenantId, adopted.value.slug);
     assert.equal(app.templateSlug, "exercise");
     assert.equal(app.templateRevision, 1);
-    assert.deepEqual(app.config, { layout: lib.DEFAULT_TEMPLATES.find((d) => d.slug === "exercise")!.spec.layout });
+    assert.deepEqual(app.config, { layout: lib.ALL_TEMPLATES.find((d) => d.slug === "exercise")!.spec.layout });
     // Gym keeps its column editing.
     const bundle = (await lib.getAppBundle(tenantId, adopted.value.slug))!;
     assert.deepEqual(bundle.collections.map((c) => [c.writePolicy, c.schemaLocked]), [["open", false]]);

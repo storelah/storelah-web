@@ -8,7 +8,7 @@ import { pickDateFieldKey } from "../src/registry/fields";
 import { validateAgainst } from "../src/registry/validate";
 import { blueprintOf, checkTemplateSpec, needsSetup } from "../src/templates/spec";
 import { fieldHint, overviewCards, storesLine, templateCopy } from "../src/templates/describe";
-import { builtIn, FEATURED_TEMPLATE_SLUGS } from "../src/templates/gallery";
+import { featured, FEATURED_TEMPLATE_SLUGS } from "../src/templates/gallery";
 import { EXPENSES_V2 } from "./expenses-v2";
 import { seededSpecs, type Seeded } from "./seeded";
 
@@ -116,8 +116,8 @@ test("describe and gallery helpers", async () => {
     { slug: "personal-finance", isDefault: true },
   ];
   assert.deepEqual(
-    builtIn(list).map((t) => t.slug),
-    ["personal-finance", "todo-list", "exercise"],
+    featured(list).map((t) => t.slug),
+    ["personal-finance"],
   );
 });
 
@@ -165,7 +165,7 @@ test("each featured template tells a story and gives things to say", async () =>
   }
   assert.deepEqual(
     FEATURED_TEMPLATE_SLUGS.map((slug) => seeded.find((s) => s.slug === slug)?.name),
-    ["Expenses", "To-do", "Gym"],
+    ["Expenses"],
   );
 });
 

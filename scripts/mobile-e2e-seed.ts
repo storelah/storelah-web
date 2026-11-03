@@ -1,6 +1,7 @@
 /**
- * Seeds a signed-in test user for the Expo app's Maestro flows (apps/mobile/.maestro): a workspace with every default
- * template's app and its sample entries, a calendar (no template has one) so all fifteen view types draw, a Nest egg app
+ * Seeds a signed-in test user for the Expo app's Maestro flows (apps/mobile/.maestro): a workspace with an app of
+ * every template Storelah has seeded (agent/tests/fixtures/templates.ts: the old apps people still have) and its
+ * sample entries, a calendar (no template has one) so all fifteen view types draw, a Nest egg app
  * whose Overview leads with more glance cards than Home's sheet has room for (the sheet stops at its cap and the glance
  * scrolls; Today fits fewer rows) with a busy day of deposits, one capture and one builder chat, and Storelah's default templates (published, as `pnpm templates:seed` makes them) for Templates
  * and Build. Then prints the E2E sign-in link (scripts/dev-session.ts), the flows' SESSION_URL. Run it before
@@ -23,7 +24,6 @@ import { APP_TZ, localDate, localIso, zonedInstant } from "@storelah/shared/cloc
 import { db, pool, withTenant } from "@/lib/db/client";
 import * as t from "@/lib/db/schema";
 import { ensureWorkspace } from "@/lib/db/workspace";
-import { DEFAULT_TEMPLATES } from "@/lib/templates/defaults";
 import { sampleRecords } from "@/lib/templates/sample";
 import { needsSetup, toBlueprint, type TemplateSpec } from "@/lib/templates/spec";
 import { serverToday } from "@/lib/money/clock";
@@ -31,6 +31,7 @@ import { mintSession } from "./dev-session";
 import { seedExpensesSample } from "./seed-expenses-sample";
 import { assertTestDatabase } from "./local-only";
 import { seedTemplates } from "./templates-seed";
+import { ALL_TEMPLATES } from "../agent/tests/fixtures/templates";
 
 const DEFAULT_EMAIL = "mobile-e2e@storelah.test";
 /** The app (by slug) whose table the sample capture is filed under. */
@@ -118,7 +119,7 @@ async function seedSavings(tenantId: string, today: Date): Promise<void> {
 }
 
 /** Adds a calendar of the app's first table that has a date and a title-like field. */
-async function addCalendar(tenantId: string, appId: string, tpl: (typeof DEFAULT_TEMPLATES)[number]): Promise<void> {
+async function addCalendar(tenantId: string, appId: string, tpl: (typeof ALL_TEMPLATES)[number]): Promise<void> {
   for (const c of tpl.spec.collections) {
     const date = c.fields.find((f) => f.type === "date" || f.type === "datetime");
     const title = c.fields.find((f) => f.type === "text" || f.type === "select");
@@ -146,7 +147,7 @@ async function seedApps(tenantId: string, userId: string): Promise<void> {
   // Only setup builds Expenses: Aina's, from her answers, up to the server's today. First, so it takes its name before
   // the Expenses starter does.
   const { slug: expenses } = await seedExpensesSample(tenantId, serverToday());
-  for (const [i, tpl] of DEFAULT_TEMPLATES.entries()) {
+  for (const [i, tpl] of ALL_TEMPLATES.entries()) {
     if (needsSetup(tpl.spec)) continue;
     const { appId } = await applyBlueprint(tenantId, `mobile-e2e: ${tpl.name}`, toBlueprint(tpl.spec), {
       color: tpl.spec.app.color ?? null,

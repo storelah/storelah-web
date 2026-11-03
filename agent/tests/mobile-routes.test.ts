@@ -46,7 +46,7 @@ async function load() {
     import("drizzle-orm"),
     import("@/lib/apps"),
     import("@/lib/templates/templates"),
-    import("@/lib/templates/defaults"),
+    import("./fixtures/templates"),
     import("@storelah/shared/api/contracts"),
     import("@/lib/themes"),
     import("@storelah/shared/format"),
@@ -65,9 +65,9 @@ describe("mobile app routes: apps, app bundle, app spec", { skip }, () => {
 
   before(async () => {
     lib = await load();
-    const { db, t, DEFAULT_TEMPLATES, STORELAH_AUTHOR, adoptTemplate } = lib;
+    const { db, t, ALL_TEMPLATES, STORELAH_AUTHOR, adoptTemplate } = lib;
     // One default template as a published row with no tenant, as scripts/templates-seed.ts writes it, under a test slug.
-    const d = DEFAULT_TEMPLATES.find((x) => x.spec.collections.length > 0 && x.spec.components.length > 0) ?? DEFAULT_TEMPLATES[0];
+    const d = ALL_TEMPLATES.find((x) => x.spec.collections.length > 0 && x.spec.components.length > 0) ?? ALL_TEMPLATES[0];
     await db.insert(t.templates).values({
       slug: templateSlug,
       tenantId: null,
@@ -202,7 +202,7 @@ describe("mobile data routes: overview and single component data", { skip }, () 
 
   before(async () => {
     lib = await loadData();
-    const { db, t, eq, and, withTenant, DEFAULT_TEMPLATES, toBlueprint, applyBlueprint, sampleRecords, localToday } = lib;
+    const { db, t, eq, and, withTenant, ALL_TEMPLATES, toBlueprint, applyBlueprint, sampleRecords, localToday } = lib;
     for (const name of ["c", "d"]) {
       const [tenant] = await db.insert(t.tenants).values({ name: `mobile-data ${name}` }).returning({ id: t.tenants.id });
       tenantIds.push(tenant.id);
@@ -212,7 +212,7 @@ describe("mobile data routes: overview and single component data", { skip }, () 
     // entries. The Gym adds a heatmap over two tables (`also`); Exercise (shown as Gym) the widget kinds of a strength
     // log: a weekly streak, a progress line, groups with their last day, a cost per use and a month heatmap.
     for (const slug of ["shop-sales", "habits-meds", "trip-budget", "gym-dashboard", "exercise"]) {
-      const d = DEFAULT_TEMPLATES.find((x) => x.slug === slug);
+      const d = ALL_TEMPLATES.find((x) => x.slug === slug);
       assert.ok(d, `default template ${slug}`);
       const app = await applyBlueprint(tenantId, "test", toBlueprint(d.spec));
       slugs.push(app.slug);
@@ -360,7 +360,7 @@ describe("mobile routes: table summary and builder conversations", { skip }, () 
       userIds.push(userId);
     }
     const tenantId = tenantIds[0];
-    const d = lib.DEFAULT_TEMPLATES.find((x) => x.spec.collections.length > 0) ?? lib.DEFAULT_TEMPLATES[0];
+    const d = lib.ALL_TEMPLATES.find((x) => x.spec.collections.length > 0) ?? lib.ALL_TEMPLATES[0];
     const app = await lib.applyBlueprint(tenantId, "test", lib.toBlueprint(d.spec));
     await withTenant(tenantId, async (tx) => {
       const [col] = await tx.select().from(t.collections).where(and(eq(t.collections.tenantId, tenantId), eq(t.collections.appId, app.appId))).limit(1);

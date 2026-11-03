@@ -31,7 +31,7 @@ async function load() {
     import("@/lib/templates/templates"),
     import("@/lib/templates/setup"),
     import("@/lib/money/store"),
-    import("@/lib/templates/defaults"),
+    import("./fixtures/templates"),
   ]);
   return { ...client, t, ...drizzle, ...templates, ...setup, ...store, ...defaults };
 }
@@ -166,7 +166,7 @@ describe("setting up a template", { skip }, () => {
   });
 
   test("a setup with no engine sets Gym's Cost per visit from an answer", async () => {
-    const gym = structuredClone(lib.DEFAULT_TEMPLATES.find((d) => d.slug === "exercise")!.spec);
+    const gym = structuredClone(lib.ALL_TEMPLATES.find((d) => d.slug === "exercise")!.spec);
     const cost = gym.components.find((c) => c.title === "Cost per visit")!;
     cost.config = { ...cost.config, cost: "$answers.membership" };
     gym.setup = { steps: [{ id: "membership", kind: "money", answer: "membership", title: "What's your membership?", min: 1, max: 5000 }] };
