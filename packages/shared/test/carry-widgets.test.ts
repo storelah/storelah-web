@@ -8,9 +8,10 @@ import { carryWidgets, fitWidget, keptThresholds, withoutWidgets } from "../src/
 import type { WidgetConfig } from "../src/registry/types/widget";
 import { toBlueprint } from "../src/templates/spec";
 import { seededSpecs } from "./seeded";
-import { lifts, workouts } from "./widget-fixtures";
+import { lifts, WIDGET_EXPENSES, workouts } from "./widget-fixtures";
 
-const FEATURED = ["personal-finance", "todo-list", "exercise"];
+/** The published Expenses has no Customise, as only setup builds it: the widget one stands in, with its budget. */
+const FEATURED = ["todo-list", "exercise"];
 
 /** A template's widget titles, in its order. */
 const widgetTitles = (components: readonly { type: string; title: string }[]) =>
@@ -18,7 +19,7 @@ const widgetTitles = (components: readonly { type: string; title: string }[]) =>
 
 async function featured() {
   const specs = await seededSpecs();
-  return FEATURED.map((slug) => specs.find((s) => s.slug === slug)!);
+  return [{ slug: "widget-expenses", spec: WIDGET_EXPENSES }, ...FEATURED.map((slug) => specs.find((s) => s.slug === slug)!)];
 }
 
 /** The base a Customise build gives the design model: the template without its widgets (and custom views). */

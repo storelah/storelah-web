@@ -1,6 +1,6 @@
 /**
  * What a widget reads from the database (src/lib/widget-data.ts, the web view's `load` and so GET /api/apps/[slug]/data)
- * for the three widget templates (Expenses, To-do, Gym), on entries written relative to today:
+ * for the widget templates (To-do, Gym, and the widget Expenses from the fixtures), on entries written relative to today:
  *  - the figures each kind returns (the last 7 days' spend, the things bought most often with their counts, open to-dos
  *    soonest first with their due time, done ones after, today's with the overdue rolled in, the ones waiting longest
  *    by when they were added, each lift's heaviest set a week with its reps);
@@ -13,6 +13,7 @@
  */
 import { after, before, describe, test } from "node:test";
 import assert from "node:assert/strict";
+import { WIDGET_EXPENSES } from "../../packages/shared/test/widget-fixtures";
 import type { WidgetConfig } from "@storelah/shared/registry/types/widget";
 import type { SampleRow } from "@storelah/shared/templates/sample";
 import type { WidgetData } from "@storelah/shared/widgets/data";
@@ -62,7 +63,10 @@ async function load() {
 
 type Lib = Awaited<ReturnType<typeof load>>;
 
-describe("widget data for the three widget templates", { skip }, () => {
+/** The widget Expenses from the fixtures: the published one is built from blocks, and these kinds still need a reader. */
+const OLD_EXPENSES = "widget-expenses";
+
+describe("widget data for the widget templates", { skip }, () => {
   let lib: Lib;
   const tenantIds: string[] = [];
   const bundles = new Map<string, AppBundle>();
@@ -79,14 +83,14 @@ describe("widget data for the three widget templates", { skip }, () => {
       const [tenant] = await db.insert(t.tenants).values({ name: `widget-data ${name}` }).returning({ id: t.tenants.id });
       tenantIds.push(tenant.id);
     }
-    rows.set("personal-finance", {
+    rows.set(OLD_EXPENSES, {
       expenses: [
         { date: day(-10), item: "Room rent", amount: 900, category: "bills" },
         { date: day(-3), item: "Teh tarik", amount: 2.8, category: "food" },
         { date: day(-3), item: "Shopee", amount: 150, category: "shopping" },
         { date: day(-1), item: "teh tarik ", amount: 3, category: "food" },
         { date: day(-1), item: "Grab home", amount: 20, category: "transport" },
-        { date: today, item: "Dinner with friends", amount: 30, category: "food", owed: 90, owed_by: "Mei, Hafiz, Wei" },
+        { date: today, item: "Dinner with friends", amount: 30, category: "food" },
       ],
       income: [{ date: day(-2), source: "Salary", amount: 3300 }],
     });
@@ -111,9 +115,9 @@ describe("widget data for the three widget templates", { skip }, () => {
       ],
     });
     for (const [slug, data] of rows) {
-      const d = lib.DEFAULT_TEMPLATES.find((x) => x.slug === slug);
-      assert.ok(d, slug);
-      const app = await lib.applyBlueprint(tenantIds[0], "test", lib.toBlueprint(d.spec));
+      const spec = slug === OLD_EXPENSES ? WIDGET_EXPENSES : lib.DEFAULT_TEMPLATES.find((x) => x.slug === slug)?.spec;
+      assert.ok(spec, slug);
+      const app = await lib.applyBlueprint(tenantIds[0], "test", lib.toBlueprint(spec));
       await withTenant(tenantIds[0], async (tx) => {
         const cols = await tx.select().from(t.collections).where(and(eq(t.collections.tenantId, tenantIds[0]), eq(t.collections.appId, app.appId)));
         for (const col of cols) {
@@ -149,8 +153,8 @@ describe("widget data for the three widget templates", { skip }, () => {
   }
   const byDay = <T extends { day: string }>(list: T[]) => [...list].sort((a, b) => a.day.localeCompare(b.day));
 
-  test("Expenses: the last 7 days' spend by day, the month's total, and what was bought most often", async () => {
-    const { data } = await read("personal-finance", "Last 7 days");
+  test("The widget kinds Expenses used to have: the last 7 days' spend by day, the month's total, and what was bought most often", async () => {
+    const { data } = await read(OLD_EXPENSES, "Last 7 days");
     assert.equal(data.kind, "daily_bars");
     if (data.kind !== "daily_bars") return;
     assert.deepEqual(
@@ -162,16 +166,16 @@ describe("widget data for the three widget templates", { skip }, () => {
       ],
     );
     // Teh tarik twice, whatever its case and spaces, shown as last written; the rest once each.
-    const adds = (await read("personal-finance", "Adds up")).data;
+    const adds = (await read(OLD_EXPENSES, "Adds up")).data;
     assert.ok(adds.kind === "group_share");
     const month = periodOf(today);
-    const teh = rows.get("personal-finance")!.expenses.filter((r) => String(r.item).trim().toLowerCase() === "teh tarik" && String(r.date) >= month.from);
+    const teh = rows.get(OLD_EXPENSES)!.expenses.filter((r) => String(r.item).trim().toLowerCase() === "teh tarik" && String(r.date) >= month.from);
     if (teh.length === 2) assert.deepEqual(adds.groups[0], { label: "teh tarik", value: 5.8, count: 2, last: day(-1) });
     assert.ok(adds.groups.every((g, i) => i === 0 || (g.count ?? 0) <= (adds.groups[i - 1].count ?? 0)));
-    const total = (await read("personal-finance", "Spent this month")).data;
+    const total = (await read(OLD_EXPENSES, "Spent this month")).data;
     assert.equal(total.kind, "total");
     if (total.kind !== "total") return;
-    const inMonth = rows.get("personal-finance")!.expenses.filter((r) => String(r.date) >= total.range.from && String(r.date) < total.range.to);
+    const inMonth = rows.get(OLD_EXPENSES)!.expenses.filter((r) => String(r.date) >= total.range.from && String(r.date) < total.range.to);
     assert.equal(total.value, inMonth.reduce((s, r) => s + Number(r.amount), 0));
     assert.equal(total.count, inMonth.length);
     assert.equal(typeof total.previous, "number");
@@ -295,8 +299,8 @@ describe("widget data for the three widget templates", { skip }, () => {
 
   test("every widget reads what the template preview computes from the same entries", async () => {
     for (const [slug, data] of rows) {
-      const d = lib.DEFAULT_TEMPLATES.find((x) => x.slug === slug)!;
-      const tables = lib.previewTables(d.spec, data, today);
+      const spec = slug === OLD_EXPENSES ? WIDGET_EXPENSES : lib.DEFAULT_TEMPLATES.find((x) => x.slug === slug)!.spec;
+      const tables = lib.previewTables(spec, data, today);
       for (const comp of widgetsOf(slug)) {
         const cfg = comp.config as WidgetConfig;
         // A sample to-do has no saved time, so the preview stands one in; these entries were saved just now (the

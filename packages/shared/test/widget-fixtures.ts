@@ -1,5 +1,6 @@
-// The three featured templates' tables and widgets (Expenses, To-do, Gym) as src/lib/templates/defaults.ts writes them,
-// for the widget tests. Kept here rather than imported from there: packages/shared cannot import the web app.
+// To-do's and Gym's tables and widgets as src/lib/templates/defaults.ts writes them, for the widget tests, and the widget
+// Expenses from before it moved to blocks (FINANCE, WIDGET_EXPENSES), which still exercises its kinds. Kept here rather
+// than imported from there: packages/shared cannot import the web app.
 import type { WidgetConfig } from "../src/registry/types/widget";
 import type { TemplateCollection, TemplateComponent, TemplateField, TemplateSpec } from "../src/templates/spec";
 
@@ -174,7 +175,6 @@ export const EXERCISE: TemplateComponent[] = [
     aggregate: "max",
     field: "weight",
     detailField: "reps",
-    home: { order: 2, weeks: 12 },
     page: { weeks: 12 },
   }),
   w("Muscle groups", {
@@ -194,6 +194,7 @@ export const EXERCISE: TemplateComponent[] = [
     currency: "MYR",
     period: "month",
     dayLabel: "visits",
+    home: { order: 2 },
   }),
   w("This month", {
     collection: "lifts",
@@ -220,3 +221,270 @@ export const SPECS: TemplateSpec[] = [
   spec("todo", "To-do", [tasks], TODO),
   spec("exercise", "Gym", [lifts], EXERCISE),
 ];
+
+/**
+ * Expenses as it was before it moved to blocks, whole: a template built from widgets, with a budget (`limit`), whose
+ * tables and cards the Customise and widget tests still need. No published template has a `limit` or `rank` now, and both
+ * stay in the schema.
+ */
+export const WIDGET_EXPENSES = {
+  "app": {
+    "name": "Expenses",
+    "slug": "finance",
+    "description": "What you spend this month, where it goes and what adds up.",
+    "icon": "wallet",
+    "iconColor": "green"
+  },
+  "collections": [
+    {
+      "key": "expenses",
+      "label": "Spending",
+      "description": "Money spent on one thing, such as \"nasi lemak RM8.50\", \"Grab to the office, 14\" or \"dinner 120, split 4\": what, one's own share, the category, what others owe back, the day, a note. One entry per thing. Not money in, and not a Touch 'n Go reload or a transfer: moving money is not spending.",
+      "fields": [
+        {
+          "key": "item",
+          "label": "What",
+          "type": "text",
+          "description": "What it was, in a few words, e.g. \"Teh tarik\", \"Grab to the office\" or \"Shoes from Shopee\"",
+          "options": {}
+        },
+        {
+          "key": "amount",
+          "label": "Amount",
+          "type": "currency",
+          "description": "One's own share in ringgit, digits only: \"nasi lemak RM8.50\" is 8.50; \"dinner 120, split 4\" is 30 (the rest is owed); \"belanja\" (treated them) is the whole bill",
+          "options": {
+            "currency": "MYR"
+          }
+        },
+        {
+          "key": "category",
+          "label": "Category",
+          "type": "select",
+          "description": "Kind of spend: a meal, a drink or GrabFood is Food; a Grab ride, parking or petrol is Transport; TNB, Unifi, rent or a phone plan is Bills; Shopee is Shopping; money for parents is Family",
+          "options": {
+            "choices": [
+              {
+                "value": "food",
+                "label": "Food"
+              },
+              {
+                "value": "transport",
+                "label": "Transport"
+              },
+              {
+                "value": "bills",
+                "label": "Bills"
+              },
+              {
+                "value": "shopping",
+                "label": "Shopping"
+              },
+              {
+                "value": "fun",
+                "label": "Fun"
+              },
+              {
+                "value": "health",
+                "label": "Health"
+              },
+              {
+                "value": "family",
+                "label": "Family"
+              },
+              {
+                "value": "other",
+                "label": "Other"
+              }
+            ]
+          }
+        },
+        {
+          "key": "owed",
+          "label": "Owed",
+          "type": "currency",
+          "description": "What others owe back from this spend, in ringgit: \"dinner 120, split 4\" is 90; empty unless a split or paying for others is said, and nothing for \"belanja\" (treated them)",
+          "options": {
+            "currency": "MYR"
+          }
+        },
+        {
+          "key": "owed_by",
+          "label": "Owed by",
+          "type": "text",
+          "description": "Who owes it, as said, e.g. \"Mei and Hafiz\"; empty when nothing is owed",
+          "options": {}
+        },
+        {
+          "key": "date",
+          "label": "Date",
+          "type": "date",
+          "description": "Day of the spend",
+          "options": {
+            "defaultNow": true
+          }
+        },
+        {
+          "key": "note",
+          "label": "Note",
+          "type": "text",
+          "description": "Anything worth remembering",
+          "options": {}
+        }
+      ]
+    },
+    {
+      "key": "income",
+      "label": "Money in",
+      "description": "Money coming in, such as \"salary in, 3,300\", \"gaji masuk 3,300\" or \"freelance job 500\": where it came from, how much, the day, and a note.",
+      "fields": [
+        {
+          "key": "source",
+          "label": "What",
+          "type": "text",
+          "description": "Where the money came from, e.g. \"Salary\" or \"Freelance\"",
+          "options": {}
+        },
+        {
+          "key": "amount",
+          "label": "Amount",
+          "type": "currency",
+          "description": "Amount in ringgit, digits only",
+          "options": {
+            "currency": "MYR"
+          }
+        },
+        {
+          "key": "date",
+          "label": "Date",
+          "type": "date",
+          "description": "Day it came in",
+          "options": {
+            "defaultNow": true
+          }
+        },
+        {
+          "key": "note",
+          "label": "Note",
+          "type": "text",
+          "description": "Anything worth remembering",
+          "options": {}
+        }
+      ]
+    }
+  ],
+  "components": [
+    {
+      "type": "widget",
+      "version": 1,
+      "title": "Spent this month",
+      "config": {
+        "collection": "expenses",
+        "kind": "total",
+        "aggregate": "sum",
+        "field": "amount",
+        "period": "month",
+        "compare": "previous",
+        "goodDirection": "down",
+        "status": "trend",
+        "limit": 2500,
+        "home": {
+          "order": 1,
+          "caption": []
+        },
+        "page": false
+      }
+    },
+    {
+      "type": "widget",
+      "version": 1,
+      "title": "Where it goes",
+      "config": {
+        "collection": "expenses",
+        "kind": "group_share",
+        "groupBy": "category",
+        "aggregate": "sum",
+        "field": "amount",
+        "period": "month",
+        "home": {
+          "order": 2
+        },
+        "page": {
+          "rows": 4
+        }
+      }
+    },
+    {
+      "type": "widget",
+      "version": 1,
+      "title": "Adds up",
+      "config": {
+        "collection": "expenses",
+        "kind": "group_share",
+        "groupBy": "item",
+        "aggregate": "sum",
+        "field": "amount",
+        "period": "month",
+        "rank": "count",
+        "page": {
+          "rows": 4
+        }
+      }
+    },
+    {
+      "type": "widget",
+      "version": 1,
+      "title": "Last 7 days",
+      "config": {
+        "collection": "expenses",
+        "kind": "daily_bars",
+        "aggregate": "sum",
+        "field": "amount",
+        "days": 7,
+        "page": {
+          "valueLabels": "all",
+          "height": 120
+        }
+      }
+    },
+    {
+      "type": "form",
+      "version": 1,
+      "title": "Add spending",
+      "config": {
+        "collection": "expenses",
+        "submitLabel": "Add spending"
+      }
+    },
+    {
+      "type": "form",
+      "version": 1,
+      "title": "Add money in",
+      "config": {
+        "collection": "income",
+        "submitLabel": "Add money in"
+      }
+    },
+    {
+      "type": "table",
+      "version": 1,
+      "title": "All spending",
+      "config": {
+        "collection": "expenses",
+        "columns": [
+          "date",
+          "item",
+          "amount",
+          "category",
+          "owed",
+          "owed_by",
+          "note"
+        ],
+        "sort": {
+          "field": "date",
+          "direction": "desc"
+        }
+      }
+    }
+  ]
+} as unknown as TemplateSpec;

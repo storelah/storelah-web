@@ -1,6 +1,6 @@
 # Data and its drawers (`poc.html` myData, SHEETS): the tabs, a search, adding a spend, a row the app added, Fix this row and
-# Notifications. It runs only when told, on an app seeded with mobile-e2e-seed.ts --expenses, which writes to it:
-#   maestro test -e EXPENSES=1 -e APP=<app's slug> apps/mobile/.maestro/data.yaml
+# Notifications. It runs only when told, on the Expenses mobile-e2e-seed.ts sets up, which it writes to:
+#   maestro test -e EXPENSES=1 -e APP=finance apps/mobile/.maestro/data.yaml
 appId: com.storelah.app
 name: Data and drawers
 tags: [data]

@@ -1,7 +1,7 @@
 /**
  * Aina's Expenses, as the approved prototype draws it (docs/design/expenses-template/poc.html, "Aina's sample data"):
- * set up through the setup route's own work (src/lib/templates/setup.ts) from the Expenses fixture, kept as the
- * tenant's draft, on 25 June 2026, her first pay month. The payday job then posts each Salary up to the server's today
+ * set up through the setup route's own work (src/lib/templates/setup.ts) from the published template, on 25 June 2026,
+ * her first pay month. The payday job then posts each Salary up to the server's today
  * (src/lib/money/clock.ts), and her spending goes in day by day: four past pay months, and RM 806 in the one under way.
  * Run it with `MONEY_TODAY=2026-11-15` to stand on the prototype's day.
  *
@@ -17,11 +17,10 @@ import * as t from "@/lib/db/schema";
 import { serverToday } from "@/lib/money/clock";
 import { tickApp } from "@/lib/money/tick";
 import { setupTemplate } from "@/lib/templates/setup";
-import { createDraft } from "@/lib/templates/templates";
 import { addDays, type Ymd } from "@storelah/shared/money/ymd";
-import { AINA_ANSWERS, AINA_EXAMPLES, AINA_STORY, EXPENSES_V2 } from "../packages/shared/test/expenses-v2";
-import { aina } from "../packages/shared/test/money-fixtures";
+import { AINA_ANSWERS } from "../packages/shared/test/expenses-v2";
 import { assertLocalSeedTarget } from "./local-only";
+import { seedTemplates } from "./templates-seed";
 
 /** The setup's client key: the same app on every run. */
 export const SAMPLE_KEY = "expenses-sample-aina";
@@ -91,12 +90,8 @@ export async function seedExpensesSample(tenantId: string, today: Ymd = serverTo
   if (found) return { slug: found.slug, existed: true };
   if (today < SETUP_ON) throw new Error(`The sample starts on ${SETUP_ON}; today is ${today}`);
 
-  // The template page's phone reads these facts; PR 37 ships them with the published one.
-  const draft = await createDraft(tenantId, { ...EXPENSES_V2, preview: { today: "2026-11-15", facts: aina() } }, { name: "Expenses" });
-  if (!draft.ok) throw new Error(`The Expenses draft was refused: ${draft.errors.join("; ")}`);
-  // The page's words, which live in the template's own columns: PR 37 seeds them for the published one.
-  await withTenant(tenantId, (tx) => tx.update(t.templates).set({ story: AINA_STORY, examples: AINA_EXAMPLES }).where(and(eq(t.templates.tenantId, tenantId), eq(t.templates.slug, draft.value.slug))));
-  const made = await setupTemplate(tenantId, draft.value.slug, { answers: AINA_ANSWERS, clientKey: SAMPLE_KEY }, { today: SETUP_ON });
+  await seedTemplates({ log: false });
+  const made = await setupTemplate(tenantId, "personal-finance", { answers: AINA_ANSWERS, clientKey: SAMPLE_KEY }, { today: SETUP_ON });
   if (!made.ok) throw new Error(`Setup was refused: ${made.error}`);
 
   const [app] = await withTenant(tenantId, (tx) => tx.select({ id: t.apps.id }).from(t.apps).where(and(eq(t.apps.tenantId, tenantId), eq(t.apps.slug, made.slug))).limit(1));

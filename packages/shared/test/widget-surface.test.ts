@@ -46,7 +46,9 @@ test("the templates' surfaces", () => {
   // Expenses' month total is Home's alone, with the bar and no line under it.
   assert.equal(surfaceOf(cfgOf(FINANCE, "Spent this month"), "page"), null);
   assert.deepEqual(surfaceOf(cfgOf(FINANCE, "Spent this month"), "home"), { caption: [] });
-  assert.deepEqual(surfaceOf(cfgOf(EXERCISE, "Heaviest set"), "home"), { weeks: 12, height: 56 });
+  assert.deepEqual(surfaceOf({ ...cfgOf(EXERCISE, "Heaviest set"), home: { order: 2, weeks: 12 } }, "home"), { weeks: 12, height: 56 });
+  assert.equal(surfaceOf(cfgOf(EXERCISE, "Heaviest set"), "home"), null);
+  assert.deepEqual(surfaceOf(cfgOf(EXERCISE, "Cost per visit"), "home"), surfaceOf({ collection: "lifts", kind: "cost_per_use", cost: 200, currency: "MYR", period: "month", home: { order: 2 } }, "home"));
   assert.deepEqual(surfaceOf(cfgOf(EXERCISE, "Heaviest set"), "page"), { weeks: 12, height: 120 });
   assert.deepEqual(surfaceOf(cfgOf(EXERCISE, "This month"), "page"), { weeks: 12, gap: 3, scale: true });
   assert.equal(surfaceOf(cfgOf(EXERCISE, "This month"), "home"), null);
@@ -68,7 +70,7 @@ test("homeWidgets: the widgets with home, by order, other types left out", () =>
   );
   assert.deepEqual(
     homeWidgets(EXERCISE).map((c) => c.title),
-    ["This week", "Heaviest set"],
+    ["This week", "Cost per visit"],
   );
   assert.deepEqual(homeWidgets([{ type: "summary_card", config: {} }]), []);
 });

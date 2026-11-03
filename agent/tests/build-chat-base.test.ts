@@ -17,7 +17,7 @@ const url = process.env.TEST_DATABASE_URL;
 const skip = url ? false : "set TEST_DATABASE_URL to load build-chat.ts";
 if (url) process.env.DATABASE_URL = url;
 
-for (const slug of ["personal-finance", "todo-list", "exercise"]) {
+for (const slug of ["todo-list", "exercise"]) {
   test(`${slug}: the Customise base passes the blueprint schema and lint, its widgets named for the prompt`, { skip }, async () => {
     const { baseOf } = await import("@/lib/ai/build-chat");
     const t = DEFAULT_TEMPLATES.find((x) => x.slug === slug)!;

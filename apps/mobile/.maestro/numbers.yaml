@@ -1,7 +1,7 @@
 # "Change your numbers" (`poc.html` change, monthly, when): What's changed? and its rows, a share from next payday on with
 # the wheel's tally, and a source's sheet. Its way in is Settings, and Fix this row on a Plan row comes after. It runs only
-# when told, on an app seeded with mobile-e2e-seed.ts --expenses:
-#   maestro test -e EXPENSES=1 -e APP=<app's slug> apps/mobile/.maestro/numbers.yaml
+# when told, on the Expenses mobile-e2e-seed.ts sets up:
+#   maestro test -e EXPENSES=1 -e APP=finance apps/mobile/.maestro/numbers.yaml
 appId: com.storelah.app
 name: Change your numbers
 tags: [numbers]

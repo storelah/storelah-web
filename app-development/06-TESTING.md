@@ -66,7 +66,7 @@ Merge parent head → G-ROOT → G-BUILD (web-touching: M1, M2, and any merge br
 | `notifications.yaml` | notifications | grouped by day; open row → detail sheet; play audio; unread dot clears |
 | `build-adopt.yaml` | build | "+" → pick template → preview → Use this template → app page |
 | `settings.yaml` | settings | usage bars; delete account → type DELETE → cancel; sign out warning |
-| `data.yaml` | Data, drawers, Settings | `-e EXPENSES=1 -e APP=<slug>`, on an app from `mobile-e2e-seed.ts --expenses`: tabs, search, swipe and Undo, a row's drawer, Fix this row, Connect Claude, Notifications' lines, Home's drawer, an old app's grid |
+| `data.yaml` | Data, drawers, Settings | `-e EXPENSES=1 -e APP=finance`, on the Expenses from `mobile-e2e-seed.ts`: tabs, search, swipe and Undo, a row's drawer, Fix this row, Connect Claude, Notifications' lines, Home's drawer, an old app's grid |
 | `voice-ready.yaml` | voice (dev build) | open voice → connect → "Ready." line appears |
 
 iOS simulator mic uses the Mac input; Android emulator needs host audio input enabled. Deep links: `xcrun simctl openurl storelah://…` raises an "Open in Storelah?" alert simctl cannot tap; from the shell use `simctl launch … --initialUrl` instead.

@@ -7,10 +7,10 @@
  * each run of the flows: their last flow signs out, which ends the session.
  * Test database only: it refuses anything but localhost:5499 (assertTestDatabase in scripts/local-only.ts).
  *
- *   pnpm tsx --tsconfig tsconfig.json scripts/mobile-e2e-seed.ts [email] [--reseed] [--expenses]
+ *   pnpm tsx --tsconfig tsconfig.json scripts/mobile-e2e-seed.ts [email] [--reseed]
  *
  * The apps are made once per user; --reseed deletes that user's apps, captures and builder chats and makes them again.
- * --expenses also sets up Aina's Expenses (scripts/seed-expenses-sample.ts), for the simulator's screenshots beside
+ * Expenses is Aina's (scripts/seed-expenses-sample.ts), set up through its steps, for the simulator's screenshots beside
  * poc.html. Every day it writes is the server's (src/lib/money/clock.ts): with MONEY_TODAY=2026-11-15, the samples
  * are written around that day, as the server will read them.
  */
@@ -25,7 +25,7 @@ import * as t from "@/lib/db/schema";
 import { ensureWorkspace } from "@/lib/db/workspace";
 import { DEFAULT_TEMPLATES } from "@/lib/templates/defaults";
 import { sampleRecords } from "@/lib/templates/sample";
-import { toBlueprint, type TemplateSpec } from "@/lib/templates/spec";
+import { needsSetup, toBlueprint, type TemplateSpec } from "@/lib/templates/spec";
 import { serverToday } from "@/lib/money/clock";
 import { mintSession } from "./dev-session";
 import { seedExpensesSample } from "./seed-expenses-sample";
@@ -144,6 +144,11 @@ const seedNow = (): Date => (process.env.MONEY_TODAY ? new Date(`${serverToday()
 async function seedApps(tenantId: string, userId: string): Promise<void> {
   const today = seedNow();
   for (const [i, tpl] of DEFAULT_TEMPLATES.entries()) {
+    // Only setup builds Expenses: Aina's, from its own answers, up to the server's today.
+    if (needsSetup(tpl.spec)) {
+      await seedExpensesSample(tenantId, serverToday());
+      continue;
+    }
     const { appId } = await applyBlueprint(tenantId, `mobile-e2e: ${tpl.name}`, toBlueprint(tpl.spec), {
       color: tpl.spec.app.color ?? null,
       themed: tpl.spec.app.themed ?? true,
@@ -188,7 +193,6 @@ async function main() {
     });
   }
   if (apps.length === 0 || args.includes("--reseed")) await seedApps(tenantId, userId);
-  if (args.includes("--expenses")) await seedExpensesSample(tenantId, serverToday());
   await seedTemplates({ log: false });
   console.log(`storelah://dev/session?cookie=${encodeURIComponent(cookieHeader)}`);
 }

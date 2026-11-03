@@ -1,8 +1,7 @@
 /**
- * Gives a signed-up dev account the three widget templates' apps (Expenses, To-do, Gym) filled with realistic
- * entries, so the Expo app's Home cards and app pages can be checked (and screenshot) against real data: two months of
- * everyday spending a little under the RM 2,500 budget (small repeat buys, the monthly bills, a dinner split with
- * friends now and then), to-dos overdue, due today, this week, later and with no date, some done this week and last and
+ * Gives a signed-up dev account the three featured templates' apps (Expenses, To-do, Gym) filled with realistic
+ * entries, so the Expo app's Home cards and app pages can be checked (and screenshot) against real data: Aina's Expenses
+ * set up through its steps (scripts/seed-expenses-sample.ts), to-dos overdue, due today, this week, later and with no date, some done this week and last and
  * a few added weeks ago and still open, and a year of a four-day split (chest, back, legs, shoulders) with weights that
  * slowly get heavier, a leg day skipped some weeks and a treadmill now and then. Deterministic: the same day gives the
  * same entries.
@@ -20,9 +19,11 @@ import { db, pool, withTenant } from "@/lib/db/client";
 import * as t from "@/lib/db/schema";
 import { ensureWorkspace } from "@/lib/db/workspace";
 import { addLocalDays, localToday } from "@/lib/format";
+import { serverToday } from "@/lib/money/clock";
 import { DEFAULT_TEMPLATES } from "@/lib/templates/defaults";
 import { toBlueprint } from "@/lib/templates/spec";
 import { assertLocalSeedTarget } from "./local-only";
+import { seedExpensesSample } from "./seed-expenses-sample";
 
 type Row = Record<string, unknown>;
 const SLUGS = ["personal-finance", "todo-list", "exercise"] as const;
@@ -45,45 +46,6 @@ const mondayOf = (day: string) => addLocalDays(day, -((new Date(`${day}T00:00:00
 
 /** When an entry was added, for the few that were added before the day they are seeded (a to-do put off for weeks). */
 const ADDED = new WeakMap<Row, Date>();
-
-function financeRows(today: string, r: ReturnType<typeof rng>): Record<string, Row[]> {
-  const SPENDS: [string, string, number, number][] = [
-    ["Teh tarik", "food", 2.6, 3.2],
-    ["Teh tarik", "food", 2.6, 3.2],
-    ["Roti canai", "food", 1.8, 2.5],
-    ["Nasi lemak", "food", 6.5, 9.5],
-    ["Lunch with colleagues", "food", 12, 18],
-    ["GrabFood", "food", 24, 35],
-    ["Kopi ais", "food", 3.2, 4.5],
-    ["Grab home", "transport", 14, 25],
-    ["Parking", "transport", 3, 6],
-    ["Shopee", "shopping", 25, 110],
-    ["Watsons", "health", 15, 45],
-    ["Movie", "fun", 18, 26],
-  ];
-  const expenses: Row[] = [];
-  const income: Row[] = [];
-  const spend = (date: string, item: string, category: string, amount: number, extra: Row = {}) =>
-    expenses.push({ date, item, amount, category, owed: null, owed_by: null, note: null, ...extra });
-  // Back into the month before last, so this month's trend has last month's same point to compare with.
-  for (let n = -80; n <= 0; n++) {
-    const day = addLocalDays(today, n);
-    const count = n === 0 ? 2 : r.int(1, 3);
-    for (let k = 0; k < count; k++) {
-      const [item, category, lo, hi] = r.pick(SPENDS);
-      spend(day, item, category, Math.round((lo + r.next() * (hi - lo)) * 10) / 10);
-    }
-    // The monthly bills on their day, and the money sent home after payday.
-    if (day.endsWith("-01")) spend(day, "Room rent", "bills", 700);
-    if (day.endsWith("-03")) spend(day, "PTPTN", "bills", 200);
-    if (day.endsWith("-05")) spend(day, "Phone plan", "bills", 58);
-    if (day.endsWith("-26")) spend(day, "To Mum and Dad", "family", 300);
-    if (day.endsWith("-25")) income.push({ date: day, source: "Salary", amount: 3300, note: null });
-    // A dinner split four ways every week or so: her share spent, the rest owed back.
-    if (n < 0 && n % 8 === -3) spend(day, "Dinner with friends", "food", 30, { owed: 90, owed_by: "Mei, Hafiz, Wei", note: "Split 4" });
-  }
-  return { expenses, income };
-}
 
 function todoRows(today: string): Record<string, Row[]> {
   const monday = mondayOf(today);
@@ -165,8 +127,7 @@ async function main() {
   const tenantId = await ensureWorkspace(user.id, email.split("@")[0]);
   const today = localToday();
   const r = rng(Number(today.replaceAll("-", "")));
-  const rowsBySlug: Record<(typeof SLUGS)[number], Record<string, Row[]>> = {
-    "personal-finance": financeRows(today, r),
+  const rowsBySlug: Record<Exclude<(typeof SLUGS)[number], "personal-finance">, Record<string, Row[]>> = {
     "todo-list": todoRows(today),
     exercise: exerciseRows(today, r),
   };
@@ -184,6 +145,12 @@ async function main() {
     }
     if (existing.length) {
       await withTenant(tenantId, (tx) => tx.delete(t.apps).where(and(eq(t.apps.tenantId, tenantId), inArray(t.apps.id, existing.map((a) => a.id)))));
+    }
+    // Only setup builds Expenses, and its sample writes its own rows.
+    if (slug === "personal-finance") {
+      const sample = await seedExpensesSample(tenantId, serverToday());
+      console.log(`${sample.slug}: Aina's Expenses (/apps/${sample.slug})`);
+      continue;
     }
     const app = await applyBlueprint(tenantId, `Sample data for the ${d.name} template`, toBlueprint(d.spec));
     let n = 0;
