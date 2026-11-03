@@ -1,0 +1,94 @@
+// The cards' small marks and control icons, drawn from the prototype's own paths (`poc.html`, `I` and `signOf`).
+import type { ReactNode } from "react";
+import { View } from "react-native";
+import Svg, { Circle, Path } from "react-native-svg";
+
+import { COLORS } from "@/ui/tokens";
+
+import { signColor } from "./look";
+
+type GlyphProps = { size?: number; color?: string };
+
+function Glyph({
+  size,
+  width,
+  color = COLORS.ink,
+  children,
+}: {
+  size: number;
+  width: number;
+  color?: string;
+  children: ReactNode;
+}) {
+  return (
+    <Svg
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke={color}
+      strokeWidth={width}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      {children}
+    </Svg>
+  );
+}
+
+export const BackGlyph = ({ size = 20, color }: GlyphProps) => (
+  <Glyph size={size} width={2} color={color}>
+    <Path d="M15 6s-6 4.42-6 6 6 6 6 6" />
+  </Glyph>
+);
+
+export const ChevronRightGlyph = ({ size = 20, color }: GlyphProps) => (
+  <Glyph size={size} width={1.7} color={color}>
+    <Path d="M9 6s6 4.42 6 6-6 6-6 6" />
+  </Glyph>
+);
+
+export const ChevronDownGlyph = ({ size = 14, color }: GlyphProps) => (
+  <Glyph size={size} width={2} color={color}>
+    <Path d="M6 9s4.42 6 6 6 6-6 6-6" />
+  </Glyph>
+);
+
+export const InfoGlyph = ({ size = 18, color }: GlyphProps) => (
+  <Glyph size={size} width={1.8} color={color}>
+    <Circle cx={12} cy={12} r={9} />
+    <Path d="M12 11v5.2M12 7.6v.2" />
+  </Glyph>
+);
+
+export const CloseGlyph = ({ size = 14, color }: GlyphProps) => (
+  <Glyph size={size} width={2} color={color}>
+    <Path d="M18 6 6 18M6 6l12 12" />
+  </Glyph>
+);
+
+export const EyeGlyph = ({ size = 20, color, off }: GlyphProps & { off?: boolean }) => (
+  <Glyph size={size} width={1.7} color={color}>
+    <Path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12Z" />
+    <Circle cx={12} cy={12} r={3} />
+    {off ? <Path d="M4 4l16 16" /> : null}
+  </Glyph>
+);
+
+/** A filled circle with a white plus or minus: how the calendar marks money in, a commitment and spending. */
+export function Sign({ tone, plus, size = 13 }: { tone: unknown; plus: boolean; size?: number }) {
+  return (
+    <View accessible accessibilityRole="image" accessibilityLabel={plus ? "plus" : "minus"}>
+      <Svg width={size} height={size} viewBox="0 0 16 16">
+        <Circle cx={8} cy={8} r={8} fill={signColor(tone)} />
+        <Path
+          d={`M4.5 8h7${plus ? "M8 4.5v7" : ""}`}
+          fill="none"
+          stroke={COLORS.accentInk}
+          strokeWidth={2.2}
+          strokeLinecap="round"
+        />
+      </Svg>
+    </View>
+  );
+}

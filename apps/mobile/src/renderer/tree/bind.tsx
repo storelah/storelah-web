@@ -1,7 +1,7 @@
 // A card's tree on the phone: what a block reads, through the shared bindings (@storelah/shared/blocks/bind), and how a
 // node finds its view. A block asks for its scope with useBound, which subscribes it to the states it reads and no
 // others.
-import { createContext, useCallback, useContext, useMemo, type ComponentType } from "react";
+import { createContext, useContext, type ComponentType } from "react";
 import { useShallow } from "zustand/react/shallow";
 
 import { holesOf, parseRef, type BindScope } from "@storelah/shared/blocks/bind";
@@ -64,29 +64,23 @@ export function statesRead(value: unknown, out: Set<string> = new Set()): Set<st
 export function useBound(node: TreeNode): BindScope {
   const { slug, config, componentId } = useTree();
   const outer = useContext(ScopeContext);
-  const names = useMemo(() => [...statesRead(node)], [node]);
+  const names = [...statesRead(node)];
   const stored = treeStore(slug)(useShallow((s) => names.map((n) => s.values[stateKey(config, componentId, n)])));
-  return useMemo(() => {
-    const state: Record<string, unknown> = {};
-    names.forEach((n, i) => {
-      state[n] = stateOnPage(stateValue(stored[i], config, n), config, n, outer.page);
-    });
-    return { ...outer, state };
-  }, [names, stored, config, outer]);
+  const state: Record<string, unknown> = {};
+  names.forEach((n, i) => {
+    state[n] = stateOnPage(stateValue(stored[i], config, n), config, n, outer.page);
+  });
+  return { ...outer, state };
 }
 
 /** One named state and its setter. No name reads as null and sets nothing. */
 export function useStateValue(name: string | undefined): [unknown, (value: unknown) => void] {
   const { slug, config, componentId } = useTree();
-  const store = treeStore(slug);
   const key = name ? stateKey(config, componentId, name) : "";
-  const stored = store((s) => (key ? s.values[key] : undefined));
-  const set = useCallback(
-    (value: unknown) => {
-      if (key) store.getState().setValue(key, value);
-    },
-    [store, key],
-  );
+  const stored = treeStore(slug)((s) => (key ? s.values[key] : undefined));
+  const set = (value: unknown) => {
+    if (key) treeStore(slug).getState().setValue(key, value);
+  };
   return [name ? stateValue(stored, config, name) : null, set];
 }
 

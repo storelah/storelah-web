@@ -315,6 +315,11 @@ export const VEIL = {
   solid: "rgba(255, 255, 255, 0.94)",
 } as const;
 
+/** The sweep across a hidden amount (`poc.html` `--skel-hi`). */
+export const SKELETON_SHINE = "#ffffff";
+/** How much of it shows at its brightest. */
+export const SKELETON_SHINE_OPACITY = 0.75;
+
 /** Line-art strokes (onboarding drawings): the soft stroke beside ink. */
 export const ART_SOFT = "#a1a1aa";
 

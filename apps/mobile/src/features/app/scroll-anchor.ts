@@ -151,5 +151,16 @@ export function useScrollAnchor(slug: string, enabled: boolean) {
     [registry, reduced],
   );
 
-  return { registry, frame, content, scroll, onContentSizeChange, onLayout, onScrollBeginDrag, onScrollEnd, toCard, showFoot };
+  return {
+    registry,
+    frame,
+    content,
+    scroll,
+    onContentSizeChange,
+    onLayout,
+    onScrollBeginDrag,
+    onScrollEnd,
+    toCard,
+    showFoot,
+  };
 }

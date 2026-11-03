@@ -1,0 +1,43 @@
+// `title`: the card's name, with its info icon when a tap explains it (`poc.html` `.ctitle`, `.info-btn`).
+import { Pressable, StyleSheet, View } from "react-native";
+
+import { plainText } from "@storelah/shared/blocks/bind";
+
+import { Text } from "@/ui/Text";
+import { COLORS } from "@/ui/tokens";
+
+import { useBound, useStateValue, useTree, type BlockProps } from "./bind";
+import { InfoGlyph } from "./icons";
+import { CARD_TEXT } from "./look";
+
+type Action = { do?: string; state?: string };
+
+export function TitleBlock({ node }: BlockProps) {
+  const scope = useBound(node);
+  const { run } = useTree();
+  const info = node.info as Action[] | undefined;
+  const [open] = useStateValue(info?.find((a) => a.do === "toggle")?.state);
+  return (
+    <View style={styles.row}>
+      <Text style={CARD_TEXT.title}>{plainText(String(node.text ?? ""), scope)}</Text>
+      {info ? (
+        <Pressable
+          testID={`${node.id}-info`}
+          accessibilityRole="button"
+          accessibilityLabel="How this is worked out"
+          accessibilityState={{ expanded: !!open }}
+          onPress={() => run(info, scope)}
+          hitSlop={6}
+          style={styles.info}
+        >
+          <InfoGlyph color={open ? COLORS.brand : COLORS.ink3} />
+        </Pressable>
+      ) : null}
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  row: { flexDirection: "row", alignItems: "center", gap: 8, minHeight: 22 },
+  info: { width: 32, height: 32, marginVertical: -5, alignItems: "center", justifyContent: "center" },
+});

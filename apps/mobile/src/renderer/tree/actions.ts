@@ -48,7 +48,8 @@ export async function runActions(tap: unknown, scope: BindScope, env: ActionEnv)
       case "set":
         if (typeof a.state === "string") {
           const value = toValue(a.to, scope);
-          await env.fetchPage(a.state, value);
+          const page = env.fetchPage(a.state, value);
+          if (page) await page;
           env.set(a.state, value);
         }
         break;

@@ -74,3 +74,95 @@ export const stateOf = (key: string) => treeStore(SLUG).getState().values[key];
 
 /** A tree with its children in a card. */
 export const inCard = (...kids: unknown[]) => ({ b: "card", id: "card", kids });
+
+/** A pay month's days from `from`, each spending `spent` (by date), up to `today`. */
+export function monthDays(
+  from: string,
+  length: number,
+  today: string,
+  spent: Record<string, number> = {},
+  items: Record<string, unknown[]> = {},
+) {
+  const start = Date.parse(`${from}T00:00:00Z`);
+  return Array.from({ length }, (_, i) => {
+    const date = new Date(start + i * 86_400_000).toISOString().slice(0, 10);
+    return {
+      date,
+      spent: spent[date] ?? 0,
+      when: date < today ? "past" : date === today ? "today" : "later",
+      limit: date <= today ? 33 : null,
+      items: items[date] ?? [],
+    };
+  });
+}
+
+/** Aina's day, as `money.today` sends it. */
+export const NOW = {
+  key: 7,
+  firstMonth: false,
+  keepPct: 20,
+  keepAmount: 254,
+  free: 1016,
+  perDay: 33,
+  limit: 21,
+  left: 21,
+  over: false,
+  overBy: 0,
+  leftShare: 1,
+  spentBefore: 806,
+  spentToday: 0,
+  hasSpentToday: false,
+  pastIt: false,
+  cutDown: true,
+  onTrack: false,
+};
+
+const pageOf = (key: number, from: string, to: string, name: string, days: unknown[], extra: object = {}) => ({
+  page: {
+    key,
+    from,
+    to,
+    name,
+    year: 2026,
+    length: days.length,
+    free: 1016,
+    perDay: 33,
+    days,
+    moneyIn: 3300,
+    moneyInShown: 3300,
+    commitments: 2030,
+    spent: 806,
+    kept: 464,
+    keptShown: 464,
+    keepPct: 20,
+    keepAmount: 254,
+    ended: [],
+    movedFrom: null,
+    movedNote: null,
+    ...extra,
+  },
+  reads: {},
+});
+
+/** Two pay months, September's page and November's, the way the batch sends them. */
+export const TODAY_DATA = {
+  now: NOW,
+  reads: {},
+  window: { first: 6, current: 7, last: 7 },
+  pages: {
+    "6": pageOf(
+      6,
+      "2026-09-25",
+      "2026-10-24",
+      "October",
+      monthDays("2026-09-25", 30, "2026-11-15", { "2026-09-30": 40 }),
+    ),
+    "7": pageOf(
+      7,
+      "2026-10-25",
+      "2026-11-24",
+      "November",
+      monthDays("2026-10-25", 31, "2026-11-15", { "2026-11-08": 38 }),
+    ),
+  },
+};
