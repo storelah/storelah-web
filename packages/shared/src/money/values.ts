@@ -305,13 +305,19 @@ function dayItems(facts: MoneyFacts, figures: MonthFigures, date: Ymd): DayItem[
 export const andList = (words: readonly string[]) =>
   words.length > 1 ? `${words.slice(0, -1).join(", ")} and ${words[words.length - 1]}` : (words[0] ?? "");
 
-/** "Moved from 25 Oct. Kept in Oct and Nov changed.", naming only the months that have started. */
+/** "Kept in Oct and Nov": the months a move of this pay month's start touches, naming only those that have started. */
+export function keptTouched(facts: MoneyFacts, pm: number): string {
+  const current = currentPm(facts.state, facts.today);
+  const started = [pm - 1, pm].filter((at) => at >= 0 && at <= current);
+  const kept = started.map((at) => monthShort(shownEnd(facts.state, at)));
+  return kept.length ? `Kept in ${andList(kept)}` : "";
+}
+
+/** "Moved from 25 Oct. Kept in Oct and Nov changed." */
 function movedNote(facts: MoneyFacts, info: PayMonthInfo): string | null {
   if (info.from === info.natural) return null;
-  const current = currentPm(facts.state, facts.today);
-  const started = [info.key - 1, info.key].filter((pm) => pm >= 0 && pm <= current);
-  const kept = started.map((pm) => monthShort(shownEnd(facts.state, pm)));
-  return `Moved from ${dayMonth(info.natural)}.${kept.length ? ` Kept in ${andList(kept)} changed.` : ""}`;
+  const kept = keptTouched(facts, info.key);
+  return `Moved from ${dayMonth(info.natural)}.${kept ? ` ${kept} changed.` : ""}`;
 }
 
 /** One pay month's figures. A page sends these, and they stand whichever pay month is on show. */
