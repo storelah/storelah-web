@@ -340,9 +340,6 @@ export const SKELETON_SHINE = "#ffffff";
 /** How much of it shows at its brightest. */
 export const SKELETON_SHINE_OPACITY = 0.75;
 
-/** Line-art strokes (onboarding drawings): the soft stroke beside ink. */
-export const ART_SOFT = "#a1a1aa";
-
 /** A heat cell's fill and the ink drawn on it; `strong` for the two darkest shades (where a blue mark would vanish). */
 export type HeatShade = { bg: string; ink: string; strong: boolean };
 

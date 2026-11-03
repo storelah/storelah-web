@@ -16,7 +16,6 @@ export function RootStack() {
   return (
     // HEADER_MATERIAL for the screens that turn their header on here (Voice, not-found); no visible effect without one.
     <Stack screenOptions={{ ...HEADER_MATERIAL, ...motion, headerShown: false }} screenListeners={sheetDetentHaptics}>
-      <Stack.Screen name="onboarding" options={{ presentation: "fullScreenModal" }} />
       {/* Full pages pushed as cards, also when they're pushed over a sheet (a row's drawer, a record): with no
           presentation, expo-router draws a screen pushed over a modal route as a sheet too. */}
       <Stack.Screen name="numbers" options={{ presentation: "card" }} />

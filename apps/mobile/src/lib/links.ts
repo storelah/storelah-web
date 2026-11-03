@@ -24,7 +24,6 @@ export const LINKS = {
     unbuilt(`/numbers/${encodeURIComponent(slug)}${screen ? `/${encodeURIComponent(screen)}` : ""}`),
   /** A live voice session with the ingest agent (a build with LiveKit only). */
   voice: "/voice" satisfies Href,
-  onboarding: "/onboarding" satisfies Href,
   /**
    * An app's own screen, on its overview or on `view`; `table` is the table My data opens on (by key), and `add` opens
    * its add drawer.

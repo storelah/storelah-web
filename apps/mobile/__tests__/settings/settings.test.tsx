@@ -448,7 +448,7 @@ describe("Sign out", () => {
     expect(kv.get("storelah:logsVisit")).toBeNull();
     expect(useLogsVisit.getState().lastVisit).toBeNull();
     expect(kv.get("storelah:buildModel")).toBeNull();
-    expect(kv.get("storelah:onboarded")).toBe(true);
+    expect(kv.get("storelah:onboarded")).toBeNull();
     expect(mockReplace).toHaveBeenCalledWith("/sign-in");
     alert.mockRestore();
     unregister();

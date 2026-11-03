@@ -45,7 +45,6 @@ const MINE = [{ slug: "gym", name: "Gym log", status: "published", adoptCount: 0
 const routes = {
   _layout: RootStack,
   index: () => <Text>apps</Text>,
-  onboarding: () => <Text>onboarding</Text>,
   "build/index": () => <Text>build</Text>,
   "apps/[slug]/design": () => <Text>design</Text>,
   "apps/[slug]/identity": () => <Text>identity</Text>,

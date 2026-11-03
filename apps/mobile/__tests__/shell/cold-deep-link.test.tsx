@@ -58,7 +58,6 @@ jest.mock("@/features/capture/Dock", () => ({
   DockOrb: () => null,
   DockOverlay: () => null,
 }));
-jest.mock("@/features/onboarding/useOnboarding", () => ({ useOnboardingOnce: () => {} }));
 
 function NotificationsScreen() {
   const { entry } = useLocalSearchParams<{ entry?: string }>();

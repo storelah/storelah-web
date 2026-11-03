@@ -8,7 +8,6 @@ import { isLayoutFixed } from "@storelah/shared/templates/spec";
 
 import { DockOrb, DockOverlay, DockProvider } from "@/features/capture/Dock";
 import { DockVeil } from "@/features/capture/Veil";
-import { useOnboardingOnce } from "@/features/onboarding/useOnboarding";
 import {
   atHome,
   dataInFront,
@@ -36,7 +35,6 @@ export default function TabsLayout() {
   // How much of Home is on screen: Home writes it from its own transition (features/shell/home-shown.ts).
   const homeShown = useSharedValue(0);
   useActivityHeartbeat(state === "ready");
-  useOnboardingOnce(inside);
 
   // Still asking /api/me (a cold start): wait here, so a deep link such as storelah://notifications?entry=42 keeps its
   // route.

@@ -48,8 +48,8 @@ async function wipeOutbox(): Promise<boolean> {
 /**
  * Wipes what the last user left on this device, in this order: the outbox, the session cookie and the query cache
  * (signOutAndReset keeps the me observer attached so the next sign-in reaches it), then consent and the per-user kv
- * keys. The onboarding flag is about the device, not the user, so it stays. When the outbox could not be wiped the
- * session still ends, and the user is told their captures are still on this phone.
+ * keys. When the outbox could not be wiped the session still ends, and the user is told their captures are still on
+ * this phone.
  */
 export async function endSession(queryClient: QueryClient): Promise<void> {
   const wiped = await wipeOutbox();
@@ -59,10 +59,11 @@ export async function endSession(queryClient: QueryClient): Promise<void> {
   await signOutAndReset(queryClient);
   withdrawConsent();
   // The Notifications store reads its kv key once at load; reset it too, or the next account starts from this one's
-  // last visit. An older build's model pick for the builder is let go of with it.
+  // last visit. What an older build left is let go of with it: its model pick for the builder, its onboarding flag.
   kv.remove("storelah:logsVisit");
   useLogsVisit.setState({ lastVisit: null });
   kv.remove("storelah:buildModel");
+  kv.remove("storelah:onboarded");
   usePendingStore.getState().clear();
   useFreshStore.getState().clear();
   useHomeStore.getState().reset();

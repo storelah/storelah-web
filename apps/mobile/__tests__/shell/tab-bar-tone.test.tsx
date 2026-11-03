@@ -45,7 +45,6 @@ jest.mock("@/lib/api/queries/apps", () => ({
     data: slug ? { app: { config: slug === "expenses" ? { layout: { fixed: true } } : null } } : undefined,
   }),
 }));
-jest.mock("@/features/onboarding/useOnboarding", () => ({ useOnboardingOnce: () => {} }));
 jest.mock("@/features/capture/Dock", () => ({
   DockProvider: ({ children }: { children: React.ReactNode }) => children,
   DockOrb: () => null,
