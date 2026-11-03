@@ -1,0 +1,38 @@
+# Home, in the Apps tab. The tab opens on Home; from an open app the Apps button pops back to Home, and on Home it does
+# nothing. So: show the tab, and tap once more if an app was left open there.
+# Every tab stays mounted, so Home being in the hierarchy does not prove the Apps tab shows: its button being selected
+# does. A screen still leaving over the tabs (Settings, a sheet) can swallow the first tap: tap again.
+appId: com.storelah.app
+---
+- extendedWaitUntil:
+    visible:
+      id: "tab-apps"
+    timeout: 10000
+- tapOn:
+    id: "tab-apps"
+- runFlow:
+    when:
+      notVisible:
+        id: "tab-apps"
+        selected: true
+    commands:
+      - waitForAnimationToEnd
+      - tapOn:
+          id: "tab-apps"
+- extendedWaitUntil:
+    visible:
+      id: "tab-apps"
+      selected: true
+    timeout: 10000
+- waitForAnimationToEnd
+- runFlow:
+    when:
+      notVisible:
+        id: "home-dots"
+    commands:
+      - tapOn:
+          id: "tab-apps"
+- extendedWaitUntil:
+    visible:
+      id: "home-dots"
+    timeout: 30000

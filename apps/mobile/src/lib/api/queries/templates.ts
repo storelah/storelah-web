@@ -45,7 +45,7 @@ function templateChanged(client: QueryClient, slug: string, next?: TemplateStatu
   return client.invalidateQueries({ queryKey: qk.templateLists });
 }
 
-/** POST /api/templates/:slug/adopt → {slug, name}: a new app from the template's structure. The apps grid and the
+/** POST /api/templates/:slug/adopt → {slug, name}: a new app from the template's structure. The apps list and the
  *  template's adoption count refetch; the caller navigates to the new app's slug. */
 export function useAdoptTemplate() {
   const client = useQueryClient();

@@ -27,8 +27,6 @@ export const LINKS = {
   /** A live voice session with the ingest agent (a build with LiveKit only). */
   voice: "/voice" satisfies Href,
   onboarding: "/onboarding" satisfies Href,
-  /** The apps grid, pushed over Home in the Apps tab (the Apps tab button on Home opens it). */
-  appsGrid: unbuilt("/apps/all_apps"),
   /**
    * An app's own screen, on its overview or on `view`; `table` is the table My data opens on (by key), and `add` opens
    * its add drawer.

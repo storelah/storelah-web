@@ -65,9 +65,10 @@ function Home() {
   return <Text>home</Text>;
 }
 
-function AllApps() {
+/** An app's page, reading Home's share of the screen as the shell holds it. */
+function AppPage() {
   mockShown = useHomeShown();
-  return <Text>all apps</Text>;
+  return <Text>app page</Text>;
 }
 
 const routes = {
@@ -75,8 +76,7 @@ const routes = {
   "(tabs)/_layout": TabsLayout,
   "(tabs)/apps/_layout": () => <Stack screenOptions={{ headerShown: false }} />,
   "(tabs)/apps/index": Home,
-  "(tabs)/apps/all_apps": AllApps,
-  "(tabs)/apps/[slug]": () => <Text>app page</Text>,
+  "(tabs)/apps/[slug]": AppPage,
   // Its own stack, as in the app (app/(tabs)/notifications/_layout.tsx), so the tab is named "notifications".
   "(tabs)/notifications/_layout": () => <Stack screenOptions={{ headerShown: false }} />,
   "(tabs)/notifications/index": () => <Text>notifications</Text>,
@@ -131,7 +131,7 @@ describe("the floating bar", () => {
   });
 
   it("starts with Home hidden when the app opens on a page with Home under it, never drawn", () => {
-    renderRouter(routes, { initialUrl: "/apps/all_apps" });
+    renderRouter(routes, { initialUrl: "/apps/gym" });
     expect(screen.getByText("bar:same")).toBeOnTheScreen();
     expect(mockShown?.get()).toBe(0);
   });

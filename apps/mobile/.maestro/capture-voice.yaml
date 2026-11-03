@@ -19,8 +19,10 @@ tags: [capture, voice, mic]
     when:
       true: ${typeof MIC !== 'undefined' && MIC == '1'}
     commands:
-      # On the apps grid, where the recording floats its waveform over the page (Home draws it in its own card).
-      - runFlow: subflows/apps-top.yaml
+      # On Notifications, where the recording floats its waveform over the page (Home draws it in its own card).
+      - tapOn:
+          id: "tab-notifications"
+      - waitForAnimationToEnd
       - tapOn:
           id: "tab-orb"
       - runFlow: subflows/allow-mic.yaml

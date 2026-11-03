@@ -20,11 +20,9 @@ executionOrder:
   flowsOrder:
     - "Sign in with a dev session"
     - "Home pages through apps"
-    - "Apps grid opens an app"
     - "Every view type renders"
     - "Add and delete entries"
     - "App structure (Settings view)"
-    - "Apps grid edit mode"
     - "Notifications"
     - "Settings and Chats"
     - "Templates gallery"

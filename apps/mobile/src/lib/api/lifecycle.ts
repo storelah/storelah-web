@@ -1,6 +1,6 @@
 // What "the window has focus" and "back online" mean on a phone, for TanStack Query. Its defaults listen for the
 // browser's visibilitychange and online events, which React Native never fires, so refetchOnWindowFocus and
-// refetchOnReconnect did nothing: a screen kept mounted (the Apps grid, an app page left open in its stack, the session
+// refetchOnReconnect did nothing: a screen kept mounted (Home, an app page left open in its stack, the session
 // gate's me query) went on drawing what it fetched first. The web renders its pages afresh on each navigation and
 // refreshes captures when the tab comes back; these two listeners are the app's counterpart.
 import { focusManager, onlineManager } from "@tanstack/react-query";

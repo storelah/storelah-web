@@ -1,5 +1,5 @@
-// Header buttons: Settings is the gear on Notifications (03-ARCHITECTURE.md), and the stacks pushed over the tabs (Build,
-// Settings, Templates) lead with BackToTabs. Apps has its own folding "Build App +" (features/apps/BuildAppButton.tsx).
+// Header buttons: Settings is the gear on Notifications (03-ARCHITECTURE.md), and the stacks pushed over the tabs
+// (Settings, Templates) lead with BackToTabs.
 import { type NativeStackNavigationOptions, router, useRouter } from "expo-router";
 import { Platform, StyleSheet } from "react-native";
 

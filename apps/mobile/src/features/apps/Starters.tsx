@@ -1,5 +1,5 @@
-// No apps yet (web apps/page.tsx NoAppsYet + StarterCard): Storelah's three featured templates, each opening Build with
-// it picked, and a way on to the whole gallery.
+// Home with no apps yet (web apps/page.tsx NoAppsYet + StarterCard): Storelah's featured template, Expenses, opening
+// its template page. Nothing else: Settings' Templates row is the way to the gallery.
 import { useRouter } from "expo-router";
 import { StyleSheet, View } from "react-native";
 
@@ -9,7 +9,6 @@ import { featured } from "@storelah/shared/templates/gallery";
 import { useTemplates } from "@/lib/api/queries/templates";
 import { LINKS } from "@/lib/links";
 import { Banner } from "@/ui/Banner";
-import { Button } from "@/ui/Button";
 import { PressableScale } from "@/ui/Pressable";
 import { Skeleton } from "@/ui/Skeleton";
 import { label } from "@/ui/copy";
@@ -19,9 +18,8 @@ import { COLORS, RADII, SPACE } from "@/ui/tokens";
 type Starter = TemplatesResponse["templates"][number];
 
 const PER_ROW = 2;
-const SKELETON_ROWS = [0, 1];
 
-/** Two starters a row, like AppsGrid, so both columns reach the content edges at any width. */
+/** Two starters a row, so both columns reach the content edges at any width. */
 function rowsOf<T>(items: T[]): T[][] {
   const rows: T[][] = [];
   for (let i = 0; i < items.length; i += PER_ROW) rows.push(items.slice(i, i + PER_ROW));
@@ -32,10 +30,10 @@ function StarterCard({ template }: { template: Starter }) {
   const router = useRouter();
   return (
     <PressableScale
-      onPress={() => router.push(LINKS.buildFrom(template.slug))}
+      onPress={() => router.push(LINKS.template(template.slug))}
       accessibilityRole="button"
       accessibilityLabel={template.name}
-      accessibilityHint="Builds an app from this template"
+      accessibilityHint="Opens the template"
       testID={`starter-${template.slug}`}
       style={styles.card}
     >
@@ -50,23 +48,18 @@ function StarterCard({ template }: { template: Starter }) {
 }
 
 export function Starters() {
-  const router = useRouter();
   const { data, isPending, isError, refetch } = useTemplates();
   const starters = data ? featured(data.templates) : [];
   return (
     <View style={styles.section}>
       <View style={styles.intro}>
         <Text variant="heading">{label("Start with a template")}</Text>
-        <Text tone="ink2">No apps yet. Pick a template, then create it as it is or customise it.</Text>
+        <Text tone="ink2">No apps yet.</Text>
       </View>
       {isPending ? (
-        <View testID="starters-loading" style={styles.grid}>
-          {SKELETON_ROWS.map((r) => (
-            <View key={r} style={styles.row}>
-              <Skeleton height={88} radius={RADII.lg} style={styles.cell} />
-              <Skeleton height={88} radius={RADII.lg} style={styles.cell} />
-            </View>
-          ))}
+        <View testID="starters-loading" style={styles.row}>
+          <Skeleton height={88} radius={RADII.lg} style={styles.cell} />
+          <View style={styles.cell} />
         </View>
       ) : null}
       {isError ? (
@@ -89,12 +82,6 @@ export function Starters() {
           ))}
         </View>
       ) : null}
-      <Button
-        label="Browse All Templates"
-        variant="secondary"
-        onPress={() => router.push(LINKS.templates)}
-        style={styles.browse}
-      />
     </View>
   );
 }
@@ -113,5 +100,4 @@ const styles = StyleSheet.create({
     borderRadius: RADII.lg,
     borderCurve: "continuous",
   },
-  browse: { alignSelf: "flex-start" },
 });

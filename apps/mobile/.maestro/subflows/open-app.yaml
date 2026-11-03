@@ -1,20 +1,37 @@
-# Opens the app ${SLUG} from the Apps tab and waits for its Overview to finish loading.
+# Opens the app ${SLUG} from Home and waits for its Overview to finish loading.
 appId: com.storelah.app
 ---
-- runFlow: apps-top.yaml
-- scrollUntilVisible:
-    element:
-      id: "app-card-${SLUG}"
-    direction: DOWN
-    # Not centerElement: a card on the grid's last row can never reach the middle of the screen, and Maestro then
-    # reports it as not found although it is in full view. Each swipe waits out two 3 s settle timeouts (the dock's
-    # orb never stops moving), so the default 20 s allows only three swipes.
-    timeout: 60000
-# Near its top: a card on the last row can sit behind the floating tab bar, and a tap there lands on the Apps tab,
-# which scrolls the grid back to its top instead of opening the app.
+- runFlow: home-top.yaml
+# Home's pager, stepped to the app: its dot is the selected one. From wherever Home was left, on with › and, if the
+# app came before it, back with ‹.
+- repeat:
+    while:
+      notVisible:
+        id: "home-app-${SLUG}"
+        selected: true
+    times: 30
+    commands:
+      - tapOn:
+          id: "home-next"
+      - waitForAnimationToEnd
+      - runFlow:
+          when:
+            notVisible:
+              id: "home-next"
+              enabled: true
+          commands:
+            - repeat:
+                while:
+                  notVisible:
+                    id: "home-app-${SLUG}"
+                    selected: true
+                times: 30
+                commands:
+                  - tapOn:
+                      id: "home-prev"
+                  - waitForAnimationToEnd
 - tapOn:
-    id: "app-card-${SLUG}"
-    point: "50%,20%"
+    id: "home-open"
 - extendedWaitUntil:
     visible:
       id: "app-bar"

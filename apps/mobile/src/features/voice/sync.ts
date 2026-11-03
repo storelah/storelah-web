@@ -1,6 +1,6 @@
 // What a voice session changes on the server reaches the query cache (as the capture dock's `invalidateRecords` and the
 // held sheet's settle do): each entry the agent saves, confirms, edits, undoes or moves refetches its collection's rows
-// and summary, the apps (their bundles, data and components) and Notifications. Voice is pushed over the tabs, so the Apps grid
+// and summary, the apps (their bundles, data and components) and Notifications. Voice is pushed over the tabs, so Home
 // and an open app page stay mounted beneath it and would otherwise show the old entries on return. Bursts are thinned to
 // one invalidate per collection per second (the last change in a burst is never dropped), and the end of the session
 // refetches the apps once more.
