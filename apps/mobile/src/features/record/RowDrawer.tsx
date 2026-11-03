@@ -35,6 +35,7 @@ import { LINKS } from "@/lib/links";
 import { editedWord, isoInAppZone } from "@/renderer/tree/days";
 import type { Collection } from "@/renderer/views";
 import { tintRows } from "@/store/tinted";
+import { Banner } from "@/ui/Banner";
 import { haptic } from "@/ui/haptics";
 
 export type DrawerTarget = { kind: "add" } | { kind: "row"; id: string };
@@ -89,7 +90,8 @@ export function RowDrawer({
   const config = bundle.app.config as Frozen | null | undefined;
   const data = tableDataOf(bundle.app.config)[col.key];
   const slug = bundle.app.slug;
-  const facts = useMoneyFacts(slug, { enabled: !!config?.engine }).data ?? null;
+  const money = useMoneyFacts(slug, { enabled: !!config?.engine });
+  const facts = money.data ?? null;
   if (!data) return null;
   if (target.kind === "add") {
     return <EntrySheet slug={slug} col={col} data={data} today={bundle.today} facts={facts} onClose={onClose} />;
@@ -105,6 +107,8 @@ export function RowDrawer({
       facts={facts}
       canEdit={canEdit}
       config={config}
+      factsFailed={money.isError}
+      onRetry={() => void money.refetch()}
       onClose={onClose}
     />
   );
@@ -119,6 +123,8 @@ function RowSheet({
   facts,
   canEdit,
   config,
+  factsFailed,
+  onRetry,
   onClose,
 }: {
   slug: string;
@@ -129,14 +135,35 @@ function RowSheet({
   facts: CommandFacts | null;
   canEdit: boolean;
   config: Frozen | null | undefined;
+  /** The app's numbers didn't load (offline, or the server failed). */
+  factsFailed: boolean;
+  onRetry: () => void;
   onClose: () => void;
 }) {
-  const { row } = useRecordRow(col.id, id);
+  const { row, error, missing } = useRecordRow(col.id, id);
   const [different, setDifferent] = useState(false);
-  if (!row) return null;
   const locked = lockedTableOf(col, config?.engine);
-  if (locked) {
-    if (!facts) return null;
+  // A locked row opens on the app's numbers: until they're here it says why it can't open yet.
+  if (locked && (!row || !facts)) {
+    return (
+      <Drawer title={col.label} onClose={onClose} testID="row-drawer">
+        {factsFailed || error ? (
+          <Banner
+            tone="bad"
+            title="This did not load"
+            message="Check your connection, then try again."
+            action={{ label: "Try Again", onPress: onRetry }}
+          />
+        ) : missing ? (
+          <Hint text="This row is not here any more." center testID="row-drawer-missing" />
+        ) : (
+          <Hint text="Loading this row…" center testID="row-drawer-loading" />
+        )}
+      </Drawer>
+    );
+  }
+  if (!row) return null;
+  if (locked && facts) {
     return (
       <LockedSheet
         slug={slug}
