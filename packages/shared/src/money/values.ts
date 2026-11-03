@@ -125,6 +125,8 @@ export type TodayValues = {
 
 const sen = (amount: Sen | null | undefined): Sen => amount ?? 0;
 const ringgit = (amount: number) => Math.round(amount / 100);
+/** "3,300", in whole ringgit, as her screens say a figure. */
+export const rm = (amount: Sen) => ringgit(amount).toLocaleString("en");
 const later = (a: Ymd, b: Ymd) => (a > b ? a : b);
 
 function spentByDay(spending: readonly SpendRow[]): Map<Ymd, Sen> {

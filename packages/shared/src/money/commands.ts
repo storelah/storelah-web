@@ -27,14 +27,18 @@ import {
   inEffectOn,
   keepOn,
   keptTouched,
+  payMonth,
+  rm,
   type CommitmentRow,
   type MoneyFacts,
+  type PayMonthValues,
   type PlanRow,
 } from "./values";
 import {
   addDays,
   dayMonth,
   daysBetween,
+  dayWord,
   monthShort,
   nextMonth,
   onOrAfter,
@@ -1225,5 +1229,183 @@ export function applyEffects(facts: CommandFacts, effects: MoneyEffects): Comman
     commitments: nextCommitments.live,
     plan: nextPlan.live,
     trashed: { commitments: nextCommitments.bin, plan: nextPlan.bin },
+  };
+}
+
+// ---- what the When wheel shows ---------------------------------------------------------------------------------------
+
+/** A command with no date yet: the wheel is asking for it. */
+export type ChangeDraft =
+  | Omit<Extract<MoneyCommand, { kind: "newAmount" }>, "from">
+  | Omit<Extract<MoneyCommand, { kind: "changeCommitments" }>, "from">
+  | Omit<Extract<MoneyCommand, { kind: "changeKeep" }>, "from">
+  | Omit<Extract<MoneyCommand, { kind: "fixPlan" }>, "from">;
+
+export type ChangePreview = {
+  /** The date to save with: where this pay month shows, or a source's own first date. */
+  from: Ymd;
+  /** What changes against what stands on that date: "Salary", "RM 3,300 → RM 3,800". */
+  tally: readonly { label: string; value: string }[];
+  /** A day, in whole ringgit, in the pay month it reads from: the one under way for a date already passed. */
+  perDay: Sen;
+  /** The same before the change, when that reads differently. */
+  perDayWas: Sen | null;
+  /** "a day now", "a day from 25 Nov" */
+  perDayLabel: string;
+  /** The tip on that label. */
+  tip: string;
+  /** "Until 25 Sep, when RM 3,800 starts." */
+  until: string;
+  /** "Kept in Sep and Oct changes too.", or why Save is off: "Already RM 3,800 on this date". */
+  past: string;
+  /** Save is off: it's already like this on this date, or the save would be refused. */
+  same: boolean;
+};
+
+const byFrom = <Row extends { from: Ymd }>(a: Row, b: Row) => (a.from < b.from ? -1 : a.from > b.from ? 1 : 0);
+
+/** What differs between the drafts. `after` is the figures to show if the save's own result won't do. */
+type PreviewParts = Pick<ChangePreview, "from" | "tally" | "until"> & {
+  already: string | null;
+  money: boolean;
+  after?: CommandFacts;
+};
+
+/** The old figure is the step in effect on the date, or the first step before a source starts. That date replaces it. */
+function amountParts(
+  facts: CommandFacts,
+  { sourceId, amount }: Extract<ChangeDraft, { kind: "newAmount" }>,
+  natural: Ymd,
+  shown: Ymd,
+): PreviewParts {
+  const source = facts.sources.find((s) => s.id === sourceId);
+  if (!source) return { from: shown, tally: [], until: "", already: null, money: true };
+  const first = firstFrom(source);
+  const date = natural < first ? first : natural;
+  const at = amountOn(source, date);
+  const later = [...source.steps].sort(byFrom).find((step) => step.from > date);
+  return {
+    from: natural < first ? first : shown,
+    tally: [{ label: source.name, value: `RM ${rm(at)} → RM ${rm(amount)}` }],
+    until: later ? `Until ${dayMonth(shownOf(facts.state, later.from))}, when RM ${rm(later.amount)} starts.` : "",
+    already: at === amount ? `Already RM ${rm(at)} on this date` : null,
+    money: true,
+  };
+}
+
+function commitmentParts(
+  facts: CommandFacts,
+  { rows, removed }: Extract<ChangeDraft, { kind: "changeCommitments" }>,
+  shown: Ymd,
+): PreviewParts {
+  // What the list opened on, as the command reads it, and what stands on the date.
+  const listed = inEffectOn(facts.commitments, shownStart(facts.state, currentPm(facts.state, facts.today) + 1));
+  const at = inEffectOn(facts.commitments, shown);
+
+  const tally: { label: string; value: string }[] = [];
+  for (const { what, amount, day } of rows) {
+    const base = listed.get(nameKey(what));
+    const was = at.get(nameKey(what)) ?? base;
+    const label = base?.what ?? what.trim();
+    if (!base || !was) tally.push({ label, value: `New, RM ${rm(amount ?? 0)}` });
+    else if (base.amount !== amount) tally.push({ label, value: `RM ${rm(was.amount ?? 0)} → RM ${rm(amount ?? 0)}` });
+    else if (base.day !== day) tally.push({ label, value: `${dayWord(was.day)} → ${dayWord(day)}` });
+  }
+  for (const what of removed) {
+    tally.push({ label: newestOf(facts.commitments, what)?.what ?? what.trim(), value: "Removed" });
+  }
+
+  const laterRow = (what: string) =>
+    facts.commitments
+      .filter(sameName(what))
+      .sort(byFrom)
+      .find((row) => row.from > shown);
+  const until = rows.flatMap(({ what }) => {
+    const later = laterRow(what);
+    if (!later) return [];
+    const lead = rows.length > 1 ? `${what.trim()}: until` : "Until";
+    return [`${lead} ${dayMonth(later.from)}, when RM ${rm(later.amount ?? 0)} starts.`];
+  });
+
+  const isChange = rows.length + removed.length > 0;
+  const standing = rows.every(({ what, amount, day }) => {
+    const was = at.get(nameKey(what));
+    return was && was.amount === amount && was.day === day;
+  });
+  // A name with a row still to start hasn't gone: removing it takes that row too.
+  const gone = removed.every((what) => !at.has(nameKey(what)) && !laterRow(what));
+  const already =
+    !isChange || !standing || !gone
+      ? null
+      : rows.length === 1
+        ? `Already RM ${rm(rows[0].amount ?? 0)} on this date`
+        : "Already like this on this date";
+  return { from: shown, tally, until: until.join(" "), already, money: false };
+}
+
+/** The Plan as it would read with this share on the date, shown even when that date already has a row. */
+function keepParts(
+  facts: CommandFacts,
+  draft: Extract<ChangeDraft, { kind: "changeKeep" | "fixPlan" }>,
+  natural: Ymd,
+  shown: Ymd,
+): PreviewParts {
+  const { keep } = draft;
+  const id = draft.kind === "fixPlan" ? draft.id : planRef(natural);
+  const fixing = draft.kind === "fixPlan" ? facts.plan.find((row) => row.id === draft.id) : null;
+  const others = facts.plan.filter((row) => row !== fixing);
+  const later = [...others].sort(byFrom).find((row) => row.from > natural);
+  const planned = keepOn(facts.plan, natural);
+  return {
+    from: shown,
+    tally: fixing?.keep === keep ? [] : [{ label: "Keep", value: `${planned}% → ${keep}%` }],
+    until: later ? `Until ${dayMonth(shownOf(facts.state, later.from))}, when ${later.keep}% starts.` : "",
+    already: draft.kind === "changeKeep" && planned === keep ? `Already ${keep}% on this date` : null,
+    money: false,
+    after: { ...facts, plan: [...others.filter((row) => row.from !== natural), { id, from: natural, keep }] },
+  };
+}
+
+const wholePerDay = ({ free, length }: PayMonthValues): Sen => Math.round(free / length / 100) * 100;
+
+/**
+ * What the When wheel shows at a pay month, as it turns: the phone runs this with no network, and the server works it all
+ * out again on save. It runs the save's own engine and writes nothing.
+ */
+export function previewChange(facts: CommandFacts, draft: ChangeDraft, pm: number): ChangePreview {
+  const { state, today } = facts;
+  const natural = naturalStart(state, pm);
+  const shown = shownOf(state, natural);
+  const parts =
+    draft.kind === "newAmount"
+      ? amountParts(facts, draft, natural, shown)
+      : draft.kind === "changeCommitments"
+        ? commitmentParts(facts, draft, shown)
+        : keepParts(facts, draft, natural, shown);
+  const result = applyCommand(facts, { ...draft, from: parts.from } as MoneyCommand, "person");
+  const saved = result.ok ? applyEffects(facts, result.effects) : facts;
+  const after = parts.after ?? saved;
+
+  const current = currentPm(state, today);
+  const readIn = Math.max(pm, current);
+  const was = payMonth(facts, readIn);
+  const now = payMonth(after, readIn);
+  const gone: string[] = [];
+  for (let at = pm; at < current; at += 1) {
+    const month = payMonth(facts, at);
+    if (payMonth(saved, at).kept !== month.kept) gone.push(monthShort(month.to));
+  }
+  const figure = parts.money ? `Money in RM ${rm(now.moneyIn)}` : `Commitments RM ${rm(now.commitments)}`;
+  const refusal = result.ok ? null : result.refusal;
+  return {
+    from: parts.from,
+    tally: parts.tally,
+    perDay: wholePerDay(now),
+    perDayWas: wholePerDay(now) === wholePerDay(was) ? null : wholePerDay(was),
+    perDayLabel: pm <= current ? "a day now" : `a day from ${dayMonth(parts.from)}`,
+    tip: `${dayMonth(now.from)} – ${dayMonth(now.to)}, ${now.length} days\n${figure}, keep ${now.keepPct}%`,
+    until: parts.until,
+    past: refusal ?? parts.already ?? (gone.length ? `Kept in ${andList(gone)} changes too.` : ""),
+    same: refusal !== null || parts.already !== null,
   };
 }
