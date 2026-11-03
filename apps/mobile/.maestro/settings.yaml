@@ -8,10 +8,11 @@ tags: [settings]
 - tapOn: "Settings"
 - extendedWaitUntil:
     visible:
-      id: "quota-build"
+      id: "quota-ingest"
     timeout: 20000
-- assertVisible:
-    id: "quota-ingest"
+# No Build bar: building an app by chat has ended.
+- assertNotVisible:
+    id: "quota-build"
 - assertVisible: ".*@storelah.test.*"
 - takeScreenshot: SIM-M4-settings
 # No Chats row: building an app by chat has ended.

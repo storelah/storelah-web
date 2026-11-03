@@ -2,9 +2,11 @@ import { cx } from "@/components/ui";
 import { formatDateTime } from "@/lib/format";
 import type { Quota, QuotaUsage } from "@/lib/rate-limit-core";
 
-/** What counts against each quota, in the person's words. */
-const COUNTS: Record<Quota, string> = {
-  build: "Build chat messages, app builds and view designs",
+/**
+ * What counts against each quota shown, in the person's words. Build has ended, so its quota, which the server still
+ * counts and sends, gets no bar.
+ */
+const COUNTS: Partial<Record<Quota, string>> = {
   ingest: "Entries, recorded or typed, and voice sessions",
 };
 
@@ -12,16 +14,17 @@ const COUNTS: Record<Quota, string> = {
 const resetsOn = (d: Date) => `Monday ${formatDateTime(d, false)}`;
 
 /**
- * The Settings page's weekly quotas (src/lib/rate-limit.ts weeklyUsage, which leaves out a quota set to 0): one bar
- * each for Build and Ingest, "x of y this week", and when the week resets (Monday 00:00, Kuala Lumpur).
+ * The Settings page's weekly quota (src/lib/rate-limit.ts weeklyUsage, which leaves out a quota set to 0): a bar for
+ * Ingest, "x of y this week", and when the week resets (Monday 00:00, Kuala Lumpur).
  */
 export function UsageQuotas({ usage }: { usage: QuotaUsage[] }) {
-  if (usage.length === 0) return null;
+  const quotas = usage.filter((u) => COUNTS[u.quota]);
+  if (quotas.length === 0) return null;
   return (
     <section className="space-y-3">
       <h2 className="text-xl font-normal tracking-tight text-ink">This week</h2>
       <div className="surface space-y-5 p-5">
-        {usage.map((u) => {
+        {quotas.map((u) => {
           const full = u.used >= u.limit;
           return (
             <div key={u.quota} className="space-y-2">
@@ -45,7 +48,7 @@ export function UsageQuotas({ usage }: { usage: QuotaUsage[] }) {
             </div>
           );
         })}
-        <p className="text-xs text-ink-3">Resets {resetsOn(usage[0].resetsAt)}.</p>
+        <p className="text-xs text-ink-3">Resets {resetsOn(quotas[0].resetsAt)}.</p>
       </div>
     </section>
   );

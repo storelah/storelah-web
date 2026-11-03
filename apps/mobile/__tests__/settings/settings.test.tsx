@@ -139,27 +139,44 @@ describe("Settings", () => {
     expect(mockPush).toHaveBeenCalledWith("/settings/delete-account");
   });
 
-  it("draws a bar per quota and skips a quota with no limit", () => {
+  it("draws the Entries bar, and no Build bar though the server still sends that quota", () => {
     const resetsAt = "2026-10-18T16:00:00.000Z";
     show(
       me({
         usage: [
-          { quota: "build", label: "Build", used: 25, limit: 100, resetsAt },
-          { quota: "ingest", label: "Entries", used: 0, limit: 0, resetsAt },
+          { quota: "build", label: "Build", used: 3, limit: 200, resetsAt },
+          { quota: "ingest", label: "Entries", used: 25, limit: 100, resetsAt },
         ],
       }),
     );
     expect(screen.getByText("25 of 100")).toBeOnTheScreen();
-    expect(screen.getByTestId("quota-build-fill")).toHaveStyle({ width: "25%" });
-    expect(screen.queryByTestId("quota-ingest")).toBeNull();
+    expect(screen.getByTestId("quota-ingest-fill")).toHaveStyle({ width: "25%" });
+    expect(screen.queryByTestId("quota-build")).toBeNull();
+    expect(screen.queryByText(/Build/)).toBeNull();
     expect(screen.getByRole("progressbar")).toHaveAccessibilityValue({ min: 0, max: 100, now: 25 });
+  });
+
+  it("draws no section when the only quota left is Build", () => {
+    show(
+      me({ usage: [{ quota: "build", label: "Build", used: 3, limit: 200, resetsAt: "2026-10-18T16:00:00.000Z" }] }),
+    );
+    expect(screen.queryByText("This Week")).toBeNull();
+  });
+
+  it("skips a quota with no limit", () => {
+    show(
+      me({ usage: [{ quota: "ingest", label: "Entries", used: 0, limit: 0, resetsAt: "2026-10-18T16:00:00.000Z" }] }),
+    );
+    expect(screen.queryByTestId("quota-ingest")).toBeNull();
   });
 
   it("says a full quota is used up", () => {
     show(
-      me({ usage: [{ quota: "build", label: "Build", used: 120, limit: 100, resetsAt: "2026-10-18T16:00:00.000Z" }] }),
+      me({
+        usage: [{ quota: "ingest", label: "Entries", used: 120, limit: 100, resetsAt: "2026-10-18T16:00:00.000Z" }],
+      }),
     );
-    expect(screen.getByTestId("quota-build-fill")).toHaveStyle({ width: "100%" });
+    expect(screen.getByTestId("quota-ingest-fill")).toHaveStyle({ width: "100%" });
     expect(screen.getByText(/^Used up\. It resets Monday/)).toBeOnTheScreen();
   });
 
@@ -194,7 +211,7 @@ describe("Settings", () => {
 
 describe("Settings on the band", () => {
   const usage = (used: number) =>
-    me({ usage: [{ quota: "build", label: "Build", used, limit: 100, resetsAt: "2026-10-18T16:00:00.000Z" }] });
+    me({ usage: [{ quota: "ingest", label: "Entries", used, limit: 100, resetsAt: "2026-10-18T16:00:00.000Z" }] });
 
   it("draws the page on the band's black and its cards in the band's card grey, with no shadow", () => {
     show(me());
@@ -214,11 +231,11 @@ describe("Settings on the band", () => {
 
   it("draws a usage bar in white on a track that shows on the card, and red when it is used up", () => {
     show(usage(25));
-    expect(screen.getByTestId("quota-build-fill")).toHaveStyle({ backgroundColor: DARK_INK.ink });
+    expect(screen.getByTestId("quota-ingest-fill")).toHaveStyle({ backgroundColor: DARK_INK.ink });
     expect(screen.getByRole("progressbar")).toHaveStyle({ backgroundColor: DARK_INK.lineStrong });
     screen.unmount();
     show(usage(120));
-    expect(screen.getByTestId("quota-build-fill")).toHaveStyle({ backgroundColor: DARK_INK.bad });
+    expect(screen.getByTestId("quota-ingest-fill")).toHaveStyle({ backgroundColor: DARK_INK.bad });
   });
 
   it("parts rows with the band's hairline, not the page's", () => {
