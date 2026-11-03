@@ -25,7 +25,7 @@ import { db, withTenant, type Tx } from "@/lib/db/client";
 import * as t from "@/lib/db/schema";
 import { failureCode } from "@/lib/ingest/capture-log";
 import { envNum } from "@/lib/ingest/config";
-import { limitErrorMessage } from "@/lib/record-limits";
+import { limitErrorMessage, TABLE_FULL_MESSAGE } from "@/lib/record-limits";
 import { findMoneyApp, readFacts, tryLockMoney, writeEffects, type MoneyApp } from "./store";
 
 /** Why the job stopped posting a source for now. */
@@ -119,7 +119,7 @@ async function postOne(tenantId: string, appId: string, today: Ymd): Promise<Ste
   } catch (e) {
     const at = ctx.picked;
     if (!at) throw e;
-    if (limitErrorMessage(e)) {
+    if (limitErrorMessage(e) === TABLE_FULL_MESSAGE) {
       await withTenant(tenantId, (tx) => hold(tx, at.app, at, "table_full"), { actor: "app" });
       return "held";
     }
