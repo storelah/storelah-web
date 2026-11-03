@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 
 import type { ResponseOf } from "@storelah/shared/api/contracts";
 import { routes } from "@storelah/shared/api/routes";
+import type { BlocksData, BlocksPage } from "@storelah/shared/records/component-data";
 
 import { apiFetch } from "../client";
 import { qk } from "./keys";
@@ -27,4 +28,22 @@ export function useComponentData(id: string, f?: readonly string[]) {
     queryFn: () => apiFetch<ResponseOf<"componentData">>(routes.componentData(id, { f })),
     enabled: id !== "",
   });
+}
+
+/**
+ * GET /api/components/:id/data?page=…: one page of a `blocks` card's pager, past the current page and its neighbours the
+ * batch already sent. For useQuery, and for a tap that has to wait for its page.
+ */
+export const blocksPageQuery = (slug: string, id: string, key: number | string) => ({
+  queryKey: qk.blocksPage(slug, id, key),
+  queryFn: async (): Promise<BlocksPage> => {
+    const res = await apiFetch<ResponseOf<"componentData">>(routes.componentData(id, { page: key }));
+    const page = (res.data as BlocksData).pages?.[String(key)];
+    if (!page) throw new Error(`No page ${key}`);
+    return page;
+  },
+});
+
+export function useBlocksPage(slug: string, id: string, key: number | string, { enabled }: { enabled: boolean }) {
+  return useQuery({ ...blocksPageQuery(slug, id, key), enabled });
 }

@@ -19,6 +19,7 @@ import { qk } from "@/lib/api/queries/keys";
 import { useSession } from "@/lib/auth/session";
 import { Segmented } from "@/renderer/blocks/Segmented";
 import { TileRegistryContext } from "@/renderer/tile-registry";
+import { TreeScrollContext } from "@/renderer/tree/scroll";
 import { remeasureBinTargets } from "@/store/bin-targets";
 import { useDockTarget } from "@/store/dock-target";
 import { Banner } from "@/ui/Banner";
@@ -105,7 +106,10 @@ export function AppPage({
     onContentSizeChange,
     onScrollBeginDrag,
     onScrollEnd: saveAnchor,
+    toCard,
+    showFoot,
   } = useScrollAnchor(slug, view === "overview");
+  const treeScroll = useMemo(() => ({ toCard, showFoot }), [toCard, showFoot]);
   const onScrollEnd = useCallback(() => {
     remeasureBinTargets();
     saveAnchor();
@@ -200,15 +204,17 @@ export function AppPage({
               ) : null}
               {bundle ? (
                 <TileRegistryContext.Provider value={view === "overview" ? tiles : null}>
-                  <ViewBody
-                    view={view}
-                    bundle={bundle}
-                    f={f}
-                    onFilters={onFilters}
-                    table={table}
-                    canEdit={canEdit}
-                    onDragging={setDragging}
-                  />
+                  <TreeScrollContext.Provider value={treeScroll}>
+                    <ViewBody
+                      view={view}
+                      bundle={bundle}
+                      f={f}
+                      onFilters={onFilters}
+                      table={table}
+                      canEdit={canEdit}
+                      onDragging={setDragging}
+                    />
+                  </TreeScrollContext.Provider>
                 </TileRegistryContext.Provider>
               ) : null}
             </View>

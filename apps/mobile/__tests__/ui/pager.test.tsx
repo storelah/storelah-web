@@ -29,7 +29,8 @@ function Fixture({ count = 5, start = 0, onSwipe }: { count?: number; start?: nu
   );
 }
 
-const lay = () => fireEvent(screen.getByTestId("pager"), "layout", { nativeEvent: { layout: { width: WIDTH, height: 100 } } });
+const lay = () =>
+  fireEvent(screen.getByTestId("pager"), "layout", { nativeEvent: { layout: { width: WIDTH, height: 100 } } });
 const offset = (x: number) => ({ nativeEvent: { contentOffset: { x, y: 0 } } });
 
 test("draws the page on show before it knows its width, then the pages beside it", () => {
@@ -70,7 +71,9 @@ test("a lift with no speed, right on a page, still lands", () => {
 
 test("a new index glides there and isn't taken for a swipe, drawing that page and the one it left", () => {
   jest.useFakeTimers();
-  const scrollTo = jest.spyOn(ScrollView.prototype as unknown as { scrollTo: () => void }, "scrollTo").mockImplementation(() => {});
+  const scrollTo = jest
+    .spyOn(ScrollView.prototype as unknown as { scrollTo: () => void }, "scrollTo")
+    .mockImplementation(() => {});
   const onSwipe = jest.fn();
   render(<Fixture onSwipe={onSwipe} />);
   lay();

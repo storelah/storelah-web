@@ -75,7 +75,6 @@ export function Pager({ count, index, onSwipe, swipe = true, bleed = 0, renderPa
       if (to === heightWanted.current) return;
       const first = heightWanted.current < 0;
       heightWanted.current = to;
-      setShownHeight(to);
       height.set(first || !eases ? to : withTiming(to, { duration: PAGER_EASE_MS, easing: EASE_PAGER }));
     },
     [height, eases],
@@ -104,15 +103,9 @@ export function Pager({ count, index, onSwipe, swipe = true, bleed = 0, renderPa
     target.current = index;
     const known = heights.current.get(index);
     if (known !== undefined) fit(known);
-    if (width === 0) {
-      land(index);
-      return;
-    }
+    if (width === 0) return;
     scroller.current?.scrollTo({ x: index * width, y: 0, animated: eases });
-    if (!eases) {
-      land(index);
-      return;
-    }
+    if (!eases) return;
     if (landing.current) clearTimeout(landing.current);
     landing.current = setTimeout(() => {
       scroller.current?.scrollTo({ x: index * width, y: 0, animated: false });
@@ -125,7 +118,10 @@ export function Pager({ count, index, onSwipe, swipe = true, bleed = 0, renderPa
   const measure = useCallback(
     (at: number, h: number) => {
       heights.current.set(at, h);
-      if (at === target.current) fit(h);
+      if (at === target.current) {
+        fit(h);
+        setShownHeight(h);
+      }
     },
     [fit],
   );
@@ -140,7 +136,10 @@ export function Pager({ count, index, onSwipe, swipe = true, bleed = 0, renderPa
       if (!byFinger || at === target.current) return;
       target.current = at;
       const known = heights.current.get(at);
-      if (known !== undefined) fit(known);
+      if (known !== undefined) {
+        fit(known);
+        setShownHeight(known);
+      }
       onSwipe?.(at);
     },
     [count, width, land, fit, onSwipe],
@@ -167,9 +166,11 @@ export function Pager({ count, index, onSwipe, swipe = true, bleed = 0, renderPa
   // Where it opens: read once, because a change of `contentOffset` would jump the scroll view.
   const [opensAt] = useState(index);
 
+  // With no glide to wait for, the page in place is simply the one asked for.
+  const inPlace = eases && width > 0 ? settled : index;
   const page = (at: number, boxWidth: number | undefined) => (
     <PageBox key={at} at={at} width={boxWidth} bleed={bleed} onHeight={measure}>
-      {renderPage(at, { near: Math.abs(at - settled) <= 1 || at === index, height: shownHeight })}
+      {renderPage(at, { near: Math.abs(at - inPlace) <= 1 || at === index, height: shownHeight })}
     </PageBox>
   );
 
@@ -220,7 +221,10 @@ function PageBox({
     [at, onHeight],
   );
   return (
-    <View style={[width === undefined ? null : { width }, bleed ? { paddingHorizontal: bleed } : null]} onLayout={onLayout}>
+    <View
+      style={[width === undefined ? null : { width }, bleed ? { paddingHorizontal: bleed } : null]}
+      onLayout={onLayout}
+    >
       {children}
     </View>
   );

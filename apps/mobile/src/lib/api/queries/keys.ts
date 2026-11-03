@@ -7,6 +7,8 @@ export const qk = {
   apps: ["apps"] as const,
   app: (slug: string) => ["apps", slug] as const,
   appData: (slug: string, f?: Filters) => ["apps", slug, "data", f ?? []] as const,
+  /** One page of a `blocks` card's pager, under the app so a refresh of the app refetches it. */
+  blocksPage: (slug: string, id: string, key: number | string) => ["apps", slug, "blocks", id, String(key)] as const,
   /** An app as a template spec (GET /api/apps/:slug/spec): Build's finished-app card. */
   appSpec: (slug: string) => ["apps", slug, "spec"] as const,
   /** Prefix of everything cached for every component. */

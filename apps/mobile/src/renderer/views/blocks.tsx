@@ -1,6 +1,7 @@
-// blocks (docs/architecture/template-foundation.md section 2): a card drawn from a tree of catalogue blocks. This build
-// draws its `summary` only, the figure and caption every build that knows `blocks` can show, with "Update Storelah for
-// the full card" under it. The tree's blocks are drawn by later builds.
+// blocks (docs/architecture/template-foundation.md section 2): a card drawn from a tree of catalogue blocks, by
+// ../tree. A tree holding a block this build doesn't know, with no `fallback` and not `optional`, draws the card's
+// `summary` instead, the figure and caption every build that knows `blocks` can show, with "Update Storelah for the
+// full card" under it.
 import { StyleSheet, View } from "react-native";
 
 import { bindSummary } from "@storelah/shared/blocks/bind";
@@ -12,11 +13,19 @@ import { SPACE } from "@/ui/tokens";
 
 import { figureStyles } from "../CardParts";
 import { ColorCard } from "../ColorCard";
+import { TREE_BLOCKS } from "../tree";
+import { drawable } from "../tree/bind";
+import { TreeCard } from "../tree/TreeCard";
 import { defineView, type ViewProps } from "./view";
 
 export const UPDATE_FOR_CARD = "Update Storelah for the full card";
 
 function BlocksView({ data, ctx }: ViewProps<ConfigOf<"blocks">, ComponentDataByType["blocks"]>) {
+  if (data && drawable(ctx.config.tree, TREE_BLOCKS)) return <TreeCard data={data} ctx={ctx} blocks={TREE_BLOCKS} />;
+  return <SummaryCard data={data} ctx={ctx} />;
+}
+
+function SummaryCard({ data, ctx }: ViewProps<ConfigOf<"blocks">, ComponentDataByType["blocks"]>) {
   const { figure, caption, over } = bindSummary(ctx.config.summary, { now: data?.now, read: data?.reads });
   return (
     <ColorCard testID={`card-${ctx.componentId}`}>

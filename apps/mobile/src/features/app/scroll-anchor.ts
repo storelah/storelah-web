@@ -4,6 +4,7 @@
 // Home's sheet follows it too. The tiles say where they are through a TileRegistry (renderer/tile-registry.ts).
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { LayoutChangeEvent, NativeScrollEvent, NativeSyntheticEvent, View } from "react-native";
+import { useReducedMotion } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { anchorAt, SHEET_GLANCE_TOP, type CardBox } from "@/features/home/layout";
@@ -12,6 +13,12 @@ import { scrollAnchorOf, useScrollAnchors } from "@/store/home";
 
 /** How long after the page opens a late layout (the cards' data landing) still moves it to its anchor. */
 const RESTORE_MS = 1500;
+/** The header bar's height, under the status bar. */
+const BAR_HEIGHT = 44;
+/** A card a tap scrolled to sits this far under the bar (`poc.html` seeDay). */
+const UNDER_BAR = 8;
+/** A card's foot a tap brought into view sits this far above the page's bottom, clear of the floating bar (`poc.html` showCalFoot). */
+const FOOT_CLEARANCE = 100;
 
 type Scrollable = { scrollTo: (to: { y: number; animated?: boolean }) => void };
 
@@ -37,6 +44,7 @@ function windowY(view: View): Promise<number> {
  */
 export function useScrollAnchor(slug: string, enabled: boolean) {
   const { top } = useSafeAreaInsets();
+  const reduced = useReducedMotion();
   // The glance's top on Home: under the status bar, the sheet's date and the step above the glance.
   const line = top + SHEET_GLANCE_TOP;
   const registry = useMemo<TileRegistry>(() => new Map(), []);
@@ -113,5 +121,35 @@ export function useScrollAnchor(slug: string, enabled: boolean) {
     [save],
   );
 
-  return { registry, frame, content, scroll, onContentSizeChange, onLayout, onScrollBeginDrag, onScrollEnd };
+  /** A card's tap: brings another card's top to just under the bar. */
+  const toCard = useCallback(
+    async (id: string) => {
+      const tile = registry.get(id);
+      const host = content.current;
+      const outer = frame.current;
+      if (!tile || !host || !outer) return;
+      restoring.current = false;
+      const [box, frameY] = await Promise.all([boxOf(tile, host), windowY(outer)]);
+      if (box) scroll.current?.scrollTo({ y: frameY + box.y - (top + BAR_HEIGHT + UNDER_BAR), animated: !reduced });
+    },
+    [registry, top, reduced],
+  );
+
+  /** A card's tap: brings its foot into view, allowing for what it's about to grow by. Does nothing when it's in view. */
+  const showFoot = useCallback(
+    async (id: string, grow: number) => {
+      const tile = registry.get(id);
+      const host = content.current;
+      const outer = frame.current;
+      if (!tile || !host || !outer) return;
+      const [box, hostY, frameY] = await Promise.all([boxOf(tile, host), windowY(host), windowY(outer)]);
+      if (!box) return;
+      const foot = hostY + box.y + box.height + grow;
+      const limit = frameY + sizes.current.view - FOOT_CLEARANCE;
+      if (foot > limit) scroll.current?.scrollTo({ y: frameY - hostY + foot - limit, animated: !reduced });
+    },
+    [registry, reduced],
+  );
+
+  return { registry, frame, content, scroll, onContentSizeChange, onLayout, onScrollBeginDrag, onScrollEnd, toCard, showFoot };
 }

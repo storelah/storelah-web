@@ -1,0 +1,71 @@
+// The cards' state (docs/architecture/template-foundation.md section 2, "Shared state"): one zustand store per app, on
+// the phone only, read with selectors, so a change redraws only its readers. It lasts until the process ends, across
+// Home, the Overview and Data, and sign-out drops it. A card's own state is keyed by its component, so Home and the
+// Overview share its reasoning. `shared: true` keys it by name, where cards using it share it.
+//
+// The store also keeps which cards are drawn, so one card's tap can reach another's page state or scroll to it, and the
+// one tip on show.
+import { create, type StoreApi, type UseBoundStore } from "zustand";
+
+/** What one card tells the others. */
+export type CardRef = {
+  id: string;
+  pageState?: string;
+  /** Whether the batch's response already carries this page. */
+  hasPage: (key: number | string) => boolean;
+};
+
+export type TipAt = { text: string; x: number; y: number; width: number; height: number };
+
+type TreeState = {
+  values: Readonly<Record<string, unknown>>;
+  tip: TipAt | null;
+  setValue: (key: string, value: unknown) => void;
+  setTip: (tip: TipAt | null) => void;
+};
+
+export type TreeStore = UseBoundStore<StoreApi<TreeState>> & { cards: Map<string, CardRef> };
+
+const stores = new Map<string, TreeStore>();
+
+/** This app's store, made the first time anything asks. */
+export function treeStore(slug: string): TreeStore {
+  const found = stores.get(slug);
+  if (found) return found;
+  const store = create<TreeState>()((set) => ({
+    values: {},
+    tip: null,
+    setValue: (key, value) => set((s) => (s.values[key] === value ? s : { values: { ...s.values, [key]: value } })),
+    setTip: (tip) => set((s) => (s.tip === tip ? s : { tip })),
+  })) as TreeStore;
+  store.cards = new Map();
+  stores.set(slug, store);
+  return store;
+}
+
+/** Sign-out: the next account starts clean. */
+export function resetTreeStores() {
+  stores.clear();
+}
+
+/** A state declaration, as `config.state` holds it. */
+export type StateDecl = { type: "bool" | "period" | "date"; default: boolean | string | null; shared?: boolean };
+type Declares = { state?: Record<string, unknown> };
+
+const declOf = (config: Declares, name: string) => config.state?.[name] as StateDecl | undefined;
+
+/** Where a state lives: by name when it's shared, else under its component. */
+export const stateKey = (config: Declares, componentId: string, name: string): string =>
+  declOf(config, name)?.shared ? `shared:${name}` : `${componentId}:${name}`;
+
+/** A stored value, or the declaration's default until something sets it. */
+export function stateValue(stored: unknown, config: Declares, name: string): unknown {
+  return stored === undefined ? (declOf(config, name)?.default ?? null) : stored;
+}
+
+/** A date state reads as none on a page it isn't in, so a pick doesn't reach the pages beside it. */
+export function stateOnPage(value: unknown, config: Declares, name: string, page: unknown): unknown {
+  if (declOf(config, name)?.type !== "date" || typeof value !== "string" || !page) return value;
+  const { from, to } = page as { from?: string; to?: string };
+  return from && to && (value < from || value > to) ? null : value;
+}

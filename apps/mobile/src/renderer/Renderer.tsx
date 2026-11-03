@@ -18,6 +18,7 @@ import {
   typed,
 } from "@storelah/shared/registry/components";
 import type { WidgetConfig } from "@storelah/shared/registry/types/widget";
+import { isLayoutFixed } from "@storelah/shared/templates/spec";
 import { activeTheme } from "@storelah/shared/theme/palettes";
 
 import { useOverviewData } from "@/lib/api/queries/data";
@@ -48,16 +49,18 @@ export function overviewComponents(bundle: AppBundle): Comp[] {
 }
 
 /**
- * A page of template widgets is a column, not a bento: every card full width, 12 pt apart, a bare one (a list drawn
- * straight on the page) as much as a grey card. An app without widgets keeps its bento.
+ * A page of template widgets or `blocks` cards is a column, not a bento: every card full width, 12 pt apart, a bare one
+ * (a list drawn straight on the page) as much as a grey card. An app with neither keeps its bento.
  */
 export function stacksCards(components: readonly Comp[]): boolean {
-  return components.some((c) => c.type === "widget");
+  return components.some((c) => c.type === "widget" || c.type === "blocks");
 }
 
 /** The gap between a widget page's cards. */
 export const STACK_GAP = SPACE.sm + SPACE.xs;
 const STACK = { gap: STACK_GAP };
+/** The gap between `blocks` cards (`poc.html` `.abody`). */
+const BLOCKS_GAP = SPACE.md;
 
 /** The skeleton's lines for a component: its view's, or three for a type or config this build cannot read. */
 function skeletonLines(comp: Comp): number {
@@ -181,6 +184,8 @@ export function Renderer({
 }) {
   const { width } = useWindowDimensions();
   const slug = bundle.app.slug;
+  // A template's fixed layout can't be rearranged, so its cards don't lift (the routes refuse it too).
+  const editable = canEdit && !isLayoutFixed(bundle.app.config);
   const components = useMemo(() => overviewComponents(bundle), [bundle]);
   // No Overview components, no query: there is nothing to ask for.
   const query = useOverviewData(slug, f, { enabled: components.length > 0 });
@@ -237,15 +242,15 @@ export function Renderer({
   // (Move Earlier, Move Later, Delete) and can be dragged within the column.
   if (stacksCards(shown)) {
     const tiles = shown.map((c) => tile(c, true));
-    return canEdit ? (
+    return editable ? (
       <SortableBento slug={slug} tiles={tiles} stack={STACK} arrange={arrange} onDragging={onDragging} />
     ) : (
-      <Stack tiles={tiles} gap={STACK_GAP} />
+      <Stack tiles={tiles} gap={shown.some((c) => c.type === "blocks") ? BLOCKS_GAP : STACK_GAP} />
     );
   }
 
   const tiles = shown.map((c) => tile(c, false));
-  return canEdit ? (
+  return editable ? (
     <SortableBento slug={slug} tiles={tiles} columns={bentoColumns(width)} arrange={arrange} onDragging={onDragging} />
   ) : (
     <Bento tiles={tiles} columns={bentoColumns(width)} />

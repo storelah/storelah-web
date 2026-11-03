@@ -1,4 +1,5 @@
-// A blocks card on this build: its summary, bound to the server's figures (ringgit), with the over caption when over.
+// A blocks card whose tree holds a block this build can't draw: its summary, bound to the server's figures (ringgit),
+// with the over caption when over.
 import { render, screen } from "@testing-library/react-native";
 
 // The views index reaches the API client through the form view; the session cookie is stubbed.
@@ -18,7 +19,7 @@ const config = {
     overIf: "$now.over",
     overCaption: "over today",
   },
-  tree: { b: "card", id: "card", kids: [{ b: "title", id: "title", text: "Daily spending" }] },
+  tree: { b: "card", id: "card", kids: [{ b: "tomorrowsBlock", id: "new" }] },
 } as const;
 const ctx = {
   componentId: "k1",
