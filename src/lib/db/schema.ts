@@ -15,13 +15,13 @@
  */
 import { sql } from "drizzle-orm";
 import { bigint, bigserial, boolean, check, date, foreignKey, index, integer, jsonb, numeric, pgPolicy, pgRole, pgTable, primaryKey, real, text, timestamp, unique, uniqueIndex, uuid } from "drizzle-orm/pg-core";
-import { APP_COLORS, CAPTURE_STAGES, CAPTURE_STATUSES, FIELD_TYPES, TEMPLATE_CATEGORIES, TEMPLATE_GOOD_FOR_MAX, TEMPLATE_STATUSES, USER_ROLES } from "@storelah/shared/domain/enums";
+import { APP_COLORS, CAPTURE_STAGES, CAPTURE_STATUSES, FIELD_TYPES, TEMPLATE_CATEGORIES, TEMPLATE_GOOD_FOR_MAX, TEMPLATE_STATUSES, USER_ROLES, WRITE_POLICIES } from "@storelah/shared/domain/enums";
 import type { CaptureStageDetail, FieldOptions } from "@storelah/shared/domain/enums";
 
 // The value sets (and their doc comments) live in the shared package so the Expo app names the same values; re-exported
 // so every `@/lib/db/schema` importer keeps working.
-export { APP_COLORS, CAPTURE_STAGES, CAPTURE_STATUSES, FIELD_TYPES, TEMPLATE_CATEGORIES, TEMPLATE_GOOD_FOR_MAX, TEMPLATE_STATUSES, USER_ROLES };
-export type { AppColor, CaptureStage, CaptureStageDetail, CaptureStatus, FieldOptions, FieldType, TemplateCategory, TemplateStatus, UserRole } from "@storelah/shared/domain/enums";
+export { APP_COLORS, CAPTURE_STAGES, CAPTURE_STATUSES, FIELD_TYPES, TEMPLATE_CATEGORIES, TEMPLATE_GOOD_FOR_MAX, TEMPLATE_STATUSES, USER_ROLES, WRITE_POLICIES };
+export type { AppColor, CaptureStage, CaptureStageDetail, CaptureStatus, FieldOptions, FieldType, TemplateCategory, TemplateStatus, UserRole, WritePolicy } from "@storelah/shared/domain/enums";
 
 /** Non-superuser role the app runs queries as. Created by drizzle-kit (entities.roles). */
 export const appUser = pgRole("app_user");
@@ -133,6 +133,15 @@ export const collections = pgTable(
      * insert trigger refuses an entry past MAX_ROWS_PER_TABLE (src/lib/limits.ts).
      */
     recordCount: integer("record_count").notNull().default(0),
+    /**
+     * Who may write the rows (packages/shared/src/records/write-policy.ts): "locked" means only the app's commands.
+     * Fixed when the table is made. records_write_guard (drizzle/0015_write_policy.sql) holds every role to it.
+     */
+    writePolicy: text("write_policy", { enum: WRITE_POLICIES }).notNull().default("open"),
+    /** The columns are the template's: fields_guard refuses a change to them from anyone but the app. */
+    schemaLocked: boolean("schema_locked").notNull().default(false),
+    /** The one field that may hold a negative amount, never from speech. Only a v2 template sets it. */
+    signedFieldKey: text("signed_field_key"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [uniqueIndex("collections_app_key").on(t.appId, t.key), tenantPolicy("collections", [["app_id", "apps"]])],

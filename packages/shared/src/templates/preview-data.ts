@@ -63,7 +63,7 @@ import { addedBefore, dueBefore, PROGRESS_LINES, progressRange, progressWeeks, w
 export type PreviewEntry = { id: string; seq: number; data: SampleRow; at: number; created: number };
 
 /** A collection as the web loads it (src/lib/apps.ts CollectionWithFields): the wire shape with a Date timestamp. */
-export type PreviewCollection = Omit<CollectionDTO, "createdAt"> & { createdAt: Date };
+export type PreviewCollection = Omit<CollectionDTO, "createdAt"> & Required<Pick<CollectionDTO, "writePolicy" | "schemaLocked" | "signedFieldKey">> & { createdAt: Date };
 type Field = FieldDTO;
 
 /** A template table, shaped like one loaded from the database, with its entries. */
@@ -83,6 +83,9 @@ export function previewCollection(c: TemplateCollection): PreviewCollection {
     description: c.description ?? "",
     dateFieldKey: pickDateFieldKey(c.fields),
     position: 0,
+    writePolicy: "open",
+    schemaLocked: false,
+    signedFieldKey: null,
     createdAt: CREATED,
     fields: c.fields.map((f, position) => ({
       id: `${id}-${f.key}`,

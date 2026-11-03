@@ -1,6 +1,7 @@
 import { drizzle, type NodePgDatabase } from "drizzle-orm/node-postgres";
 import { sql } from "drizzle-orm";
 import type { Pool } from "pg";
+import type { WriteActor } from "@storelah/shared/records/write-policy";
 import { hasSimulationCookie } from "@/lib/admin/simulation-request";
 import { env } from "@/lib/env";
 import { createPool } from "./pool";
@@ -33,12 +34,15 @@ export type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
  * While the request carries a simulate-account cookie (an admin viewing someone else's account), the transaction
  * is opened READ ONLY first, so Postgres itself refuses any write: the last line of defence should a route miss
  * the read-only checks in src/lib/access.ts and the proxy. Outside a request (scripts) there is no cookie.
+ *
+ * `actor` is who is writing, for the guards on records and fields (drizzle/0015_write_policy.sql), which hold every row
+ * written in this transaction to it. Left out, it counts as speech, the actor that may do least.
  */
-export async function withTenant<T>(tenantId: string, fn: (tx: Tx) => Promise<T>): Promise<T> {
+export async function withTenant<T>(tenantId: string, fn: (tx: Tx) => Promise<T>, { actor }: { actor?: WriteActor } = {}): Promise<T> {
   const readOnly = await hasSimulationCookie();
   return db.transaction(async (tx) => {
     if (readOnly) await tx.execute(sql`set transaction read only`);
-    await tx.execute(sql`select set_config('app.tenant_id', ${tenantId}, true), set_config('role', 'app_user', true)`);
+    await tx.execute(sql`select set_config('app.tenant_id', ${tenantId}, true), set_config('role', 'app_user', true), set_config('app.write_actor', ${actor ?? ""}, true)`);
     return fn(tx);
   });
 }

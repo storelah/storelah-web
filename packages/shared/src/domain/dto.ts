@@ -9,6 +9,7 @@ import type {
   FieldOptions,
   FieldType,
   UserRole,
+  WritePolicy,
 } from "./enums";
 
 /** An ISO 8601 timestamp, as JSON carries a Date. */
@@ -53,6 +54,9 @@ export type CollectionDTO = {
   dateFieldKey: string | null;
   position: number;
   recordCount?: number;
+  writePolicy?: WritePolicy;
+  schemaLocked?: boolean;
+  signedFieldKey?: string | null;
   createdAt: IsoString;
   fields: FieldDTO[];
 };
