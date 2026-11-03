@@ -20,6 +20,8 @@ import {
   DAY_LABELS,
   dayIndex,
   moneyState,
+  amountDigits,
+  editedAmount,
   onlyDigits,
   pressKey,
   rowLine,
@@ -143,7 +145,10 @@ function RowSheet({
   onSave: (row: ListRow) => void;
   onClose: () => void;
 }) {
-  const [digits, setDigits] = useState(onlyDigits(String(row.amount)));
+  const stored = Number(row.amount);
+  // A stored amount with sen shows them, and is kept exactly unless it's edited.
+  const sen = !Number.isInteger(stored);
+  const [digits, setDigits] = useState(amountDigits(stored));
   const [day, setDay] = useState<MonthDay>(row.day as MonthDay);
   const [until, setUntil] = useState<Ymd | null>(typeof row.until === "string" ? row.until : null);
   const [problem, setProblem] = useState<{ field: string; text: string } | null>(null);
@@ -152,12 +157,18 @@ function RowSheet({
       return setProblem({ field: "amount", text: "Enter an amount in ringgit." });
     if (until && floor && until < floor) return setProblem({ field: "until", text: "It can't end before it starts." });
     const { until: _gone, ...rest } = row;
-    onSave({ ...rest, amount: Number(digits), day, ...(until ? { until } : {}) });
+    onSave({ ...rest, amount: editedAmount(stored, digits), day, ...(until ? { until } : {}) });
   };
   return (
     <Drawer title={String(row.what)} onClose={onClose} testID="row-sheet">
       <Field label="Amount">
-        <AmountField digits={digits} onChange={setDigits} bad={problem?.field === "amount"} testID="row-amount" />
+        <AmountField
+          digits={digits}
+          onChange={setDigits}
+          decimal={sen}
+          bad={problem?.field === "amount"}
+          testID="row-amount"
+        />
       </Field>
       <DayField label="On" day={day} onChange={setDay} testID="row-day" />
       {ends ? (

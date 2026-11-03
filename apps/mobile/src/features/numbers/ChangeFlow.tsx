@@ -32,7 +32,7 @@ import type {
 } from "@storelah/shared/templates/spec";
 
 import { AmountField, DateField, DayField, Drawer, Field, FilledInput } from "@/features/setup/Drawer";
-import { onlyDigits, type ListStep, type MoneyStep, type PercentStep } from "@/features/setup/flow";
+import { amountDigits, onlyDigits, type ListStep, type MoneyStep, type PercentStep } from "@/features/setup/flow";
 import { Cta, DottedTip, FlowScreen, FLOW_TEXT, Hint, Question, Tally } from "@/features/setup/parts";
 import { DayScreen, ListScreen, MoneyScreen, PercentScreen } from "@/features/setup/steps";
 import { Wheel } from "@/features/setup/Wheel";
@@ -596,7 +596,9 @@ function FixCommitment({ slug, config, facts }: Body) {
   const { send, error, sending } = useSend(slug);
   const row = facts.commitments.find((c) => c.id === fixId);
   const [what, setWhat] = useState(row?.what ?? "");
-  const [digits, setDigits] = useState(row?.amount == null ? "" : String(Math.round(row.amount / 100)));
+  // A stored amount with sen shows them, and is kept exactly unless it's edited.
+  const stored = row?.amount == null ? null : ringgit(row.amount);
+  const [digits, setDigits] = useState(stored == null ? "" : amountDigits(stored));
   const [day, setDay] = useState<MonthDay>(row?.day ?? 1);
   const [from, setFrom] = useState<Ymd | null>(row?.from ?? null);
   const [until, setUntil] = useState<Ymd | null>(row?.until ?? null);
@@ -610,7 +612,8 @@ function FixCommitment({ slug, config, facts }: Body) {
     if (!from) return setProblem({ field: "from", text: "Pick the day it starts." });
     if (until && until < from) return setProblem({ field: "until", text: "It can't end before it starts." });
     setProblem(null);
-    send({ kind: "fixCommitment", id: row.id, what: name, amount: sen(Number(digits)), day, from, until }, () =>
+    const amount = stored != null && digits === amountDigits(stored) ? row.amount : sen(Number(digits));
+    send({ kind: "fixCommitment", id: row.id, what: name, amount, day, from, until }, () =>
       finish("Fixed", "commitments"),
     );
   };
@@ -634,7 +637,13 @@ function FixCommitment({ slug, config, facts }: Body) {
         />
       </Field>
       <Field label="Amount">
-        <AmountField digits={digits} onChange={setDigits} bad={problem?.field === "amount"} testID="fix-amount" />
+        <AmountField
+          digits={digits}
+          onChange={setDigits}
+          decimal={stored != null && !Number.isInteger(stored)}
+          bad={problem?.field === "amount"}
+          testID="fix-amount"
+        />
       </Field>
       <DayField label="On" day={day} onChange={setDay} testID="fix-day" />
       <DateField

@@ -82,6 +82,14 @@ export const dayIndex = (day: MonthDay): number => DAY_CHOICES.indexOf(day);
 export const rowsTotal = (rows: readonly ListRow[]): number =>
   rows.reduce((sum, row) => sum + (typeof row.amount === "number" ? row.amount : 0), 0);
 
+/** A stored amount in ringgit as the amount field shows it: two decimals when it has sen. */
+export const amountDigits = (ringgit: number): string =>
+  Number.isInteger(ringgit) ? String(ringgit) : ringgit.toFixed(2);
+
+/** What an amount field means in ringgit: the stored amount as it was, unless it was edited. */
+export const editedAmount = (stored: number, digits: string): number =>
+  digits === amountDigits(stored) ? stored : Number(digits);
+
 /** What an amount field holds as it's typed: digits, and up to two decimals where they're allowed. */
 export function amountText(typed: string, decimal: boolean): string {
   if (!decimal) return onlyDigits(typed);

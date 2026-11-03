@@ -45,12 +45,12 @@ const config = {
   layout: EXPENSES_V2.layout,
 };
 
-function draw(node: React.ReactElement) {
+function draw(node: React.ReactElement, money: CommandFacts = facts) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   client.setQueryData(qk.app(SLUG), { app: { slug: SLUG, config }, collections: [], components: [] });
-  client.setQueryData(qk.money(SLUG), { facts });
+  client.setQueryData(qk.money(SLUG), { facts: money });
   mockApiFetch.mockImplementation(async (path: string) => {
-    if (path.endsWith("/money")) return { facts };
+    if (path.endsWith("/money")) return { facts: money };
     if (path.endsWith("/numbers")) return { ok: true, changed: true };
     return { app: { slug: SLUG, config }, collections: [], components: [] };
   });
@@ -112,6 +112,19 @@ describe("Fix this row", () => {
       until: rent.until,
     });
     expect(useFlowToast.getState().message).toBe("Fixed");
+  });
+
+  it("keeps a stored amount's sen when only the day is fixed, and shows them", async () => {
+    const rent = facts.commitments.find((c) => c.what === "Rent")!;
+    const withSen = {
+      ...facts,
+      commitments: facts.commitments.map((c) => (c.id === rent.id ? { ...c, amount: 5050 } : c)),
+    };
+    useNumbersDraft.getState().open(SLUG, { moneyIn: 0, keep: 20, commits: [] }, ["fix"], rent.id);
+    draw(<ChangeScreen slug={SLUG} screen="fix" />, withSen);
+    expect(screen.getByTestId("fix-amount").props.value).toBe("50.50");
+    await act(async () => fireEvent.press(screen.getByTestId("fix-save")));
+    expect(sent()).toMatchObject({ kind: "fixCommitment", id: rent.id, amount: 5050 });
   });
 
   it("a Plan row that has started asks only its share", async () => {
@@ -247,6 +260,30 @@ describe("My commitments", () => {
     expect(sent()).toMatchObject({ kind: "changeEnds", ends: [{ until: "2027-01-31" }] });
     expect(useFlowToast.getState().message).toBe("Saved");
     expect(mockPush).not.toHaveBeenCalledWith("/numbers/expenses/when");
+  });
+
+  it("a row with sen opens showing them and keeps them when only its end date is added", async () => {
+    await list();
+    act(() => {
+      const { commits, set } = useNumbersDraft.getState();
+      set({ commits: commits.map((c, i) => (i === 0 ? { ...c, amount: 18050 } : c)) });
+    });
+    fireEvent.press(screen.getByTestId("flow-row-0"));
+    expect(screen.getByTestId("row-amount").props.value).toBe("180.50");
+    fireEvent.press(screen.getByTestId("row-save"));
+    expect(useNumbersDraft.getState().commits[0].amount).toBe(18050);
+  });
+
+  it("a row with sen takes a new amount when it is edited", async () => {
+    await list();
+    act(() => {
+      const { commits, set } = useNumbersDraft.getState();
+      set({ commits: commits.map((c, i) => (i === 0 ? { ...c, amount: 18050 } : c)) });
+    });
+    fireEvent.press(screen.getByTestId("flow-row-0"));
+    fireEvent.changeText(screen.getByTestId("row-amount"), "200");
+    fireEvent.press(screen.getByTestId("row-save"));
+    expect(useNumbersDraft.getState().commits[0].amount).toBe(20000);
   });
 });
 
