@@ -114,6 +114,7 @@ export function AppPage({
   // before the server's resolved tokens come back.
   const theme = useMemo(() => (app ? activeTheme(app) : null), [app]);
   const canEdit = state === "ready";
+  const barHeight = useTemplateBarHeight();
   // The Overview opens on the card it was left on, or the one Home's sheet was showing (scroll-anchor.ts).
   const {
     registry: tiles,
@@ -126,7 +127,7 @@ export function AppPage({
     onScrollEnd: saveAnchor,
     toCard,
     showFoot,
-  } = useScrollAnchor(slug, view === "overview", isLayoutFixed(bundle?.app.config));
+  } = useScrollAnchor(slug, view === "overview", isLayoutFixed(bundle?.app.config) ? barHeight : 0);
   const treeScroll = useMemo(() => ({ toCard, showFoot }), [toCard, showFoot]);
   // The page opens on the pay month it's in, whatever month was picked when it was last open.
   const opened = useRef<string | null>(null);
@@ -147,7 +148,6 @@ export function AppPage({
   // A fixed template draws the prototype's chrome and its own Settings. An app with `data` draws its own Data.
   const fixed = isLayoutFixed(app?.config);
   const ownData = view === "data" && hasTemplateData(app?.config);
-  const barHeight = useTemplateBarHeight();
   const topInset = fixed ? barHeight : 0;
   const scrollY = useSharedValue(0);
   const onPageScroll = useCallback(

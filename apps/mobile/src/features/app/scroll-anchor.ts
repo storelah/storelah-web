@@ -29,6 +29,13 @@ export function cardScrollY(boxY: number, frameY: number, top: number, fixed: bo
   return fixed ? boxY - UNDER_BAR : frameY + boxY - (top + BAR_HEIGHT + UNDER_BAR);
 }
 
+/**
+ * How far a page is scrolled, from where its content and frame are on screen. A fixed app's page is padded by its own
+ * bar's height (`pad`) with no inset from the native header, so at rest its content starts that far down the frame.
+ * Elsewhere the native header's inset is part of the scroll offset, and `pad` is 0.
+ */
+export const pageOffset = (hostY: number, frameY: number, pad: number): number => frameY + pad - hostY;
+
 type Scrollable = { scrollTo: (to: { y: number; animated?: boolean }) => void };
 
 /** Measures a view against another, as a promise (null when it cannot be measured). */
@@ -49,9 +56,10 @@ function windowY(view: View): Promise<number> {
 /**
  * The page's side of the anchor. `enabled` is the Overview being shown. Hand `frame` to a view around the scroll
  * view, `content` to the view that holds everything scrolled, `registry` to the tiles (TileRegistryContext), and the
- * handlers to the scroll view. `fixed` is a fixed app's page, under its own bar.
+ * handlers to the scroll view. `pad` is how far a fixed app's page is padded under its own bar, and 0 on any other.
  */
-export function useScrollAnchor(slug: string, enabled: boolean, fixed = false) {
+export function useScrollAnchor(slug: string, enabled: boolean, pad = 0) {
+  const fixed = pad > 0;
   const { top } = useSafeAreaInsets();
   const reduced = useReducedMotion();
   // The glance's top on Home: under the status bar, the sheet's date and the step above the glance.
@@ -81,13 +89,13 @@ export function useScrollAnchor(slug: string, enabled: boolean, fixed = false) {
     if (!restoring.current || !a || !tile || !host || !outer) return;
     const [box, hostY, frameY] = await Promise.all([boxOf(tile, host), windowY(host), windowY(outer)]);
     if (!box || !restoring.current) return;
-    // The content's top is at hostY on screen: scrolled by `offset` from the frame's top. The anchor's point goes up
-    // to the line; never past the end of the page.
-    const offset = frameY - hostY;
+    // The content's top is at hostY on screen: scrolled by `offset`. The anchor's point goes up to the line; never past
+    // the end of the page.
+    const offset = pageOffset(hostY, frameY, pad);
     const end = Math.max(0, sizes.current.content - sizes.current.view);
     const target = Math.min(end, offset + hostY + box.y + a.frac * box.height - line);
     if (target > offset + 0.5) scroll.current?.scrollTo({ y: target, animated: false });
-  }, [registry, line]);
+  }, [registry, line, pad]);
 
   /** Where the page came to rest: the card at the line, or nothing at the top (above the first card). */
   const save = useCallback(async () => {
@@ -155,9 +163,10 @@ export function useScrollAnchor(slug: string, enabled: boolean, fixed = false) {
       if (!box) return;
       const foot = hostY + box.y + box.height + grow;
       const limit = frameY + sizes.current.view - FOOT_CLEARANCE;
-      if (foot > limit) scroll.current?.scrollTo({ y: frameY - hostY + foot - limit, animated: !reduced });
+      if (foot > limit)
+        scroll.current?.scrollTo({ y: pageOffset(hostY, frameY, pad) + foot - limit, animated: !reduced });
     },
-    [registry, reduced],
+    [registry, reduced, pad],
   );
 
   return {
