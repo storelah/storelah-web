@@ -18,6 +18,13 @@ jest.mock("@/lib/api/client", () => ({
   apiFetch: (...args: unknown[]) => mockApiFetch(...args),
 }));
 
+jest.mock("@/features/numbers/StartSheet", () => ({
+  StartSheet: ({ pm }: { pm: number }) => {
+    const { Text } = jest.requireActual("react-native");
+    return <Text testID="start-sheet-stub">{`pay month ${pm}`}</Text>;
+  },
+}));
+
 const SALARY = { type: "in", what: "Salary", amount: 3300, expected: false, id: "r1" };
 const TO_MUM = {
   type: "out",
@@ -184,10 +191,11 @@ test("the arrows step the month, clear the pick and stop at the window's ends", 
   jest.useRealTimers();
 });
 
-test("the pill does nothing yet", () => {
+test("the pill opens the start wheel on its pay month", () => {
   draw();
+  expect(screen.queryByTestId("start-sheet-stub")).toBeNull();
   fireEvent.press(screen.getByTestId("head-pill"));
-  expect(mockApiFetch).not.toHaveBeenCalled();
+  expect(screen.getByTestId("start-sheet-stub")).toHaveTextContent(/^pay month \d+$/);
 });
 
 describe("the calendar's rules", () => {
