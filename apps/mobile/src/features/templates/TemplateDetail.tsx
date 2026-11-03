@@ -80,9 +80,7 @@ function SetupTemplatePage({
         <Text style={styles.setupTitle} accessibilityRole="header">
           {template.name}
         </Text>
-        <Text style={styles.setupByline}>
-          {`${template.authorName} · ${usesLabel(template.adoptCount)}`}
-        </Text>
+        <Text style={styles.setupByline}>{`${template.authorName} · ${usesLabel(template.adoptCount)}`}</Text>
         <HomePreview spec={spec} today={today} memoKey={specKey(template)} />
         <View style={styles.setupAbout} testID="template-story">
           {copy.story ? <BoldLine text={copy.story} style={FLOW_TEXT.body} /> : null}
@@ -181,9 +179,7 @@ export function TemplateDetail({ slug, onMissing }: { slug: string; onMissing: (
               </Text>
               {copy?.lead ? <Text tone="ink2">{copy.lead}</Text> : null}
             </View>
-            {state === "ready" ? (
-              <TemplateActions slug={template.slug} />
-            ) : null}
+            {state === "ready" ? <TemplateActions slug={template.slug} /> : null}
             {copy ? <TemplateStory story={copy.story} examples={copy.examples} /> : null}
             {spec ? (
               <>

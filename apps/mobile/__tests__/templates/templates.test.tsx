@@ -129,7 +129,12 @@ describe("preview from the shared preview-data", () => {
 });
 
 describe("gallery", () => {
-  const gym = template({ slug: "exercise", name: "Exercise", description: "Workouts and personal bests", adoptCount: 14 });
+  const gym = template({
+    slug: "exercise",
+    name: "Exercise",
+    description: "Workouts and personal bests",
+    adoptCount: 14,
+  });
   const todos = template({ slug: "todo-list", name: "To-dos", description: "Tasks by due date", adoptCount: 1 });
   const booth = template({
     slug: "personal-finance",

@@ -36,9 +36,7 @@ export function ViewBody({
 }) {
   switch (view) {
     case "overview":
-      return (
-        <Renderer bundle={bundle} f={f} onFilters={onFilters} canEdit={canEdit} onDragging={onDragging} />
-      );
+      return <Renderer bundle={bundle} f={f} onFilters={onFilters} canEdit={canEdit} onDragging={onDragging} />;
     case "data":
       return <DataTables bundle={bundle} table={table} />;
     case "structure":

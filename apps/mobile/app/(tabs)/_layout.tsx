@@ -48,10 +48,7 @@ export default function TabsLayout() {
     <DockProvider>
       <HomeShownContext.Provider value={homeShown}>
         <View style={styles.root}>
-          <Tabs
-            tabBar={(props) => <DockTabBar {...props} />}
-            screenOptions={{ headerShown: false, animation: "none" }}
-          >
+          <Tabs tabBar={(props) => <DockTabBar {...props} />} screenOptions={{ headerShown: false, animation: "none" }}>
             <Tabs.Screen name="apps" options={{ title: "Apps" }} />
             <Tabs.Screen name="notifications" options={{ title: "Notifications" }} />
           </Tabs>

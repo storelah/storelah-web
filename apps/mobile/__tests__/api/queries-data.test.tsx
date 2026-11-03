@@ -7,11 +7,7 @@ import { qk } from "@/lib/api/queries/keys";
 import { useAddRecord, useDeleteRecords, useRestoreRecords } from "@/lib/api/queries/records";
 import { flattenRows, useCollectionRows, useComponentRows, type TablePage } from "@/lib/api/queries/rows";
 import { PENDING_POLL_MS, useCollectionSummary } from "@/lib/api/queries/summary";
-import {
-  useAdoptTemplate,
-  useTemplate,
-  useTemplates,
-} from "@/lib/api/queries/templates";
+import { useAdoptTemplate, useTemplate, useTemplates } from "@/lib/api/queries/templates";
 
 jest.mock("@/lib/auth/client", () => ({ authClient: { getCookie: jest.fn(async () => "storelah.session=abc") } }));
 
