@@ -128,6 +128,8 @@ export type TodayValues = {
   leftShare: number;
   spentBefore: Sen;
   spentToday: Sen;
+  /** All spent this pay month, today included: Spent. */
+  spent: Sen;
   hasSpentToday: boolean;
   pastIt: boolean;
   cutDown: boolean;
@@ -414,6 +416,7 @@ export function today(facts: MoneyFacts): TodayValues {
     leftShare: limit > 0 ? Math.max(0, Math.min(1, left / limit)) : 0,
     spentBefore: spentBetween(facts.spending, info.from, addDays(facts.today, -1)),
     spentToday,
+    spent: spentBetween(facts.spending, info.from, facts.today),
     hasSpentToday: spentToday > 0,
     pastIt,
     cutDown,

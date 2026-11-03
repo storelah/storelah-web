@@ -272,6 +272,7 @@ const TODAY_VALUES: Record<string, ValueKind> = {
   leftShare: "number",
   spentBefore: "money",
   spentToday: "money",
+  spent: "money",
   hasSpentToday: "bool",
   pastIt: "bool",
   cutDown: "bool",
