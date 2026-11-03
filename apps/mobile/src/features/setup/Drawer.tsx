@@ -1,7 +1,7 @@
 // A sheet over a scrim (`poc.html` `.sheet-up`): radius 28 at the top, a grabber, its title and ✕. It slides up over 260 ms
 // and goes at once, as the prototype's does. Fields are filled, with no ring, darkening while typed in; a red ring only on
 // error. The day and date fields open a wheel in place.
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
   KeyboardAvoidingView,
   Modal,
@@ -33,11 +33,14 @@ export function Drawer({
   title,
   onClose,
   children,
+  closes = true,
   testID,
 }: {
   title: string;
   onClose: () => void;
   children: ReactNode;
+  /** Its ✕. Connect Claude has its own way out, so it has none. */
+  closes?: boolean;
   testID: string;
 }) {
   const { bottom } = useSafeAreaInsets();
@@ -64,15 +67,17 @@ export function Drawer({
             <Text style={FLOW_TEXT.question} numberOfLines={2} accessibilityRole="header">
               {title}
             </Text>
-            <PressableScale
-              onPress={onClose}
-              accessibilityRole="button"
-              accessibilityLabel="Close"
-              style={styles.close}
-              testID={`${testID}-close`}
-            >
-              <Icon name="close" size={16} tone="ink2" />
-            </PressableScale>
+            {closes ? (
+              <PressableScale
+                onPress={onClose}
+                accessibilityRole="button"
+                accessibilityLabel="Close"
+                style={styles.close}
+                testID={`${testID}-close`}
+              >
+                <Icon name="close" size={16} tone="ink2" />
+              </PressableScale>
+            ) : null}
           </View>
           <ScrollView
             style={styles.scroll}
@@ -106,12 +111,27 @@ export function Field({
   );
 }
 
-/** A filled text field: it darkens while typed in, and only an error rings it. */
-export function FilledInput({ bad = false, style, ...rest }: TextInputProps & { bad?: boolean }) {
+/** How long a sheet slides up: a field that starts typed in waits this long, or the sheet doesn't rise over the keyboard. */
+const SLIDE_MS = 260;
+
+/**
+ * A filled text field: it darkens while typed in, and only an error rings it. `autoFocus` waits for the sheet to arrive,
+ * as a keyboard asked for while a Modal is still appearing leaves the sheet under it.
+ */
+export function FilledInput({ bad = false, style, autoFocus = false, ...rest }: TextInputProps & { bad?: boolean }) {
   const [focused, setFocused] = useState(false);
+  const input = useRef<TextInput>(null);
+  useEffect(() => {
+    if (!autoFocus) return;
+    const t = setTimeout(() => input.current?.focus(), SLIDE_MS);
+    return () => clearTimeout(t);
+    // Once, on opening.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   return (
     <TextInput
       {...rest}
+      ref={input}
       onFocus={(e) => {
         setFocused(true);
         rest.onFocus?.(e);

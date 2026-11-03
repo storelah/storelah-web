@@ -59,7 +59,7 @@ export function ConnectSheet({ name, canEdit, onClose }: { name: string; canEdit
     });
   };
   return (
-    <Drawer title={on ? "Claude connected" : "Connect Claude"} onClose={onClose} testID="connect-sheet">
+    <Drawer title={on ? "Claude connected" : "Connect Claude"} onClose={onClose} closes={false} testID="connect-sheet">
       <Text style={styles.words} testID="connect-words">
         {words}
       </Text>

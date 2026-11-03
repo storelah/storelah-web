@@ -127,7 +127,7 @@ export function TemplatePageHead({
         {name}
       </Text>
       {view === "structure" ? null : (
-        <Segmented options={SWITCH} value={view} onChange={onView} testID="app-view-switch" />
+        <Segmented large options={SWITCH} value={view} onChange={onView} testID="app-view-switch" />
       )}
     </>
   );

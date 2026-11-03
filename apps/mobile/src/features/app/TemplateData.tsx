@@ -10,6 +10,7 @@ import { RefreshControl, ScrollView, StyleSheet, TextInput, View } from "react-n
 import { KeyboardStickyView } from "react-native-keyboard-controller";
 import Animated, { useAnimatedScrollHandler, type SharedValue } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import Svg, { Path, Rect } from "react-native-svg";
 import { scheduleOnRN } from "react-native-worklets";
 
 import {
@@ -53,6 +54,16 @@ function useSettled(value: string, wait: number): string {
   return value === "" ? "" : settled;
 }
 
+/** A locked table's mark (`poc.html` I.lock). */
+function Lock() {
+  return (
+    <Svg width={12} height={12} viewBox="0 0 16 16">
+      <Rect x={3} y={7} width={10} height={7.5} rx={2} fill={COLORS.ink3} />
+      <Path d="M5.2 7V5.2a2.8 2.8 0 0 1 5.6 0V7" fill="none" stroke={COLORS.ink3} strokeWidth={1.6} />
+    </Svg>
+  );
+}
+
 function Tabs({
   tables,
   shown,
@@ -85,7 +96,7 @@ function Tabs({
               style={styles.tab}
               testID={`data-tab-${t.key}`}
             >
-              {locked ? <Icon name="lock" size={12} tone="ink3" /> : null}
+              {locked ? <Lock /> : null}
               <Text style={[styles.tabWords, on ? styles.tabOn : null]} numberOfLines={1}>
                 {t.label}
               </Text>
@@ -401,7 +412,7 @@ export function TemplateData({
 
 const styles = StyleSheet.create({
   page: { paddingHorizontal: 16, gap: 16 },
-  tabs: { marginHorizontal: -16, borderBottomWidth: 1, borderBottomColor: COLORS.line },
+  tabs: { marginHorizontal: -16, marginBottom: 8, borderBottomWidth: 1, borderBottomColor: COLORS.line },
   tabRow: { gap: 16, paddingHorizontal: 16 },
   tab: { height: 48, flexDirection: "row", alignItems: "center", gap: 5 },
   tabWords: { fontFamily: FONTS.medium, fontSize: 16, lineHeight: 22, color: SECONDARY_TEXT },

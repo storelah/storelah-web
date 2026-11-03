@@ -331,6 +331,8 @@ function EntrySheet({
               maxLength={32}
               placeholder={f.placeholder}
               autoComplete="off"
+              // A new row starts typing. An opened one is often only being read, so its keyboard waits for a tap.
+              autoFocus={!row && f === add.fields[0]}
               bad={bad}
               accessibilityLabel={label}
               testID={`row-${f.field}`}

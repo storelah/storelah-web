@@ -174,6 +174,7 @@ export function LogsFeed({
             title={c.text}
             meta={c.date ? fullDate(c.date) : timeOfDay(c.shownAt)}
             divider={!item.last}
+            line
           />
         );
       }

@@ -34,7 +34,7 @@ const SLIDE = { duration: 200, easing: EASE_PAGER };
 /** A cell's width in Geist, close enough without a canvas: 18 pt in a row, 15 in the head. */
 export function measureCell(text: string, header: boolean): number {
   let units = 0;
-  for (const ch of text) units += /[0-9]/.test(ch) ? 0.58 : /[A-Z]/.test(ch) ? 0.66 : /[il.,'’ ]/.test(ch) ? 0.3 : 0.54;
+  for (const ch of text) units += /[0-9]/.test(ch) ? 0.6 : /[A-Z]/.test(ch) ? 0.66 : /[il.,'’ ]/.test(ch) ? 0.3 : 0.54;
   return units * (header ? 15.5 : 18);
 }
 
@@ -65,7 +65,7 @@ const RowHalf = memo(function RowHalf({
   to,
   columns,
   widths,
-  grow,
+  width,
   slide,
   onPress,
   testID,
@@ -75,7 +75,8 @@ const RowHalf = memo(function RowHalf({
   to: number;
   columns: readonly TableColumn[];
   widths: readonly number[];
-  grow: boolean;
+  /** The whole half's width, so its hairline runs to the screen's edge. */
+  width: number;
   slide: object | null;
   onPress: (row: TableRowModel) => void;
   testID?: string;
@@ -94,13 +95,13 @@ const RowHalf = memo(function RowHalf({
         haptic="selection"
         accessibilityRole="button"
         accessibilityLabel={row.said}
-        style={[styles.row, tinted ? styles.tint : null]}
+        style={[styles.row, { width }, tinted ? styles.tint : null]}
         testID={testID}
       >
         {row.cells.slice(from, to).map((words, j) => (
           <Cell key={j} words={words} width={widths[from + j]} right={columns[from + j].right} pinned={pinned} />
         ))}
-        {grow ? <View style={styles.grow} /> : null}
+        {pinned ? null : <View style={styles.grow} />}
       </PressableScale>
     </Animated.View>
   );
@@ -293,7 +294,7 @@ export function TemplateGrid({
                     to={columns.length}
                     columns={columns}
                     widths={widths}
-                    grow
+                    width={restWidth}
                     slide={i === active ? slide : null}
                     onPress={press}
                   />
@@ -310,7 +311,7 @@ export function TemplateGrid({
                 to={1}
                 columns={columns}
                 widths={widths}
-                grow={false}
+                width={pinned}
                 slide={i === active ? slide : null}
                 onPress={press}
                 testID={`${testID}-row-${row.seq}`}
@@ -366,13 +367,13 @@ const styles = StyleSheet.create({
   },
   headWords: { fontFamily: FONTS.medium, fontSize: 15, lineHeight: 20, color: SECONDARY_TEXT },
   body: { position: "relative" },
-  scroller: { flexGrow: 0 },
+  // Not clipped, so a swiped row's cells show where its pinned half has moved from. The pinned rows cover the rest.
+  scroller: { flexGrow: 0, overflow: "visible" },
   pinned: {
     position: "absolute",
     left: 0,
     top: 0,
     zIndex: 2,
-    backgroundColor: COLORS.bg,
     shadowColor: "black",
     shadowOffset: { width: 4, height: 0 },
     shadowRadius: 4,

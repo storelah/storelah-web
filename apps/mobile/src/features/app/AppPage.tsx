@@ -223,7 +223,12 @@ export function AppPage({
               table={table}
               add={add}
               onAdded={onAdded ?? noop}
-              head={pageHead}
+              head={
+                <>
+                  {hasTop ? top : null}
+                  {pageHead}
+                </>
+              }
               topInset={topInset}
               scrollY={scrollY}
               canEdit={canEdit}

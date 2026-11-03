@@ -37,7 +37,6 @@ import PauseIcon from "@hugeicons/core-free-icons/PauseIcon";
 import PlayIcon from "@hugeicons/core-free-icons/PlayIcon";
 import RefreshIcon from "@hugeicons/core-free-icons/RefreshIcon";
 import Search01Icon from "@hugeicons/core-free-icons/Search01Icon";
-import LockIcon from "@hugeicons/core-free-icons/LockIcon";
 import Settings01Icon from "@hugeicons/core-free-icons/Settings01Icon";
 import Sent02Icon from "@hugeicons/core-free-icons/Sent02Icon";
 import Share01Icon from "@hugeicons/core-free-icons/Share01Icon";
@@ -94,7 +93,6 @@ export const ICONS = {
   refresh: RefreshIcon,
   search: Search01Icon,
   send: Sent02Icon,
-  lock: LockIcon,
   settings: Settings01Icon,
   share: Share01Icon,
   signOut: Logout01Icon,
