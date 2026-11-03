@@ -210,6 +210,8 @@ describe("Claude on a money app", { skip }, () => {
     const before = (await noticesOf(app.appId)).length;
     const spent = data(await call("add_entry", { app: app.slug, table: "expenses", values: { item: "Kopi", amount: 3, date: lib.localToday() } })) as { entry: { id: string } };
     await call("update_entry", { id: spent.entry.id, values: { amount: 4 } });
+    // The same value again writes nothing, so it says nothing.
+    await call("update_entry", { id: spent.entry.id, values: { amount: 4 } });
     await call("delete_entry", { id: spent.entry.id });
     assert.deepEqual((await noticesOf(app.appId)).slice(before), [
       ["claude_changed", { what: "Spending" }, "claude"],

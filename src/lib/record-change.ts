@@ -49,8 +49,9 @@ export async function changeRecord(
     // A person or Claude may give the table's signed amount a negative, so editing another value keeps a stored one.
     const v = validateRecord(fieldRows, merged, { signed: await signedKey(tx, tenantId, row.collectionId, actor) });
     if (!v.ok) return { ok: false, errors: v.errors };
-    await writeRecords(tx, { tenantId }, { op: "patch", id, data: v.value });
-    if (actor === "claude") await noteClaudeChange(tx, tenantId, row.collectionId);
+    const wrote = await writeRecords(tx, { tenantId }, { op: "patch", id, data: v.value });
+    // Only a patch that changed the row says Claude changed it: the same values again write nothing.
+    if (actor === "claude" && wrote !== 0) await noteClaudeChange(tx, tenantId, row.collectionId);
     if (editor && logsEdit(row.source, row.createdAt)) {
       const changes = editChanges(fieldRows, given.map(([k]) => k), row.data as Record<string, unknown>, v.value);
       if (changes.length > 0) {
