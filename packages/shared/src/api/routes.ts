@@ -28,6 +28,8 @@ export const routes = {
   app: (slug: string) => `/api/apps/${seg(slug)}`,
   appSpec: (slug: string) => `/api/apps/${seg(slug)}/spec`,
   appData: (slug: string, o: Filtered = {}) => `/api/apps/${seg(slug)}/data${query({ f: o.f })}`,
+  money: (slug: string) => `/api/apps/${seg(slug)}/money`,
+  numbers: (slug: string) => `/api/apps/${seg(slug)}/numbers`,
   componentOrder: (slug: string) => `/api/apps/${seg(slug)}/components/order`,
   designView: (slug: string) => `/api/apps/${seg(slug)}/views/design`,
   views: (slug: string) => `/api/apps/${seg(slug)}/views`,

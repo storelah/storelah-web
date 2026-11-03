@@ -157,6 +157,10 @@ Every entry of `CONTRACTS` in `api/contracts.ts`, in its order (§4.1 first, the
 | `connections` | GET | `/api/connections` | none | `ConnectionsResponse` |  |
 | `connectionDisconnect` | POST | `/api/connections/disconnect` | `DisconnectRequest` | `DisconnectResponse` |  |
 | `connectionActivityClear` | DELETE | `/api/connections/activity` | none | `ClearActivityResponse` |  |
+| `money` | GET | `/api/apps/[slug]/money` | none | `MoneyResponse` |  |
+| `numbers` | POST | `/api/apps/[slug]/numbers` | `NumbersRequest` | `NumbersResponse` |  |
+
+`money` and `numbers` are the money engine's (`docs/architecture/template-foundation.md` section 4), on an app made with one, else 404. `money` gives the facts the phone runs the same engine over (`packages/shared/src/money`), read from one snapshot. `numbers` takes one `MoneyCommand` as the person gives it and answers `changed: false` when it was already so, or 409 with the engine's words when it refuses. `src/lib/money/store.ts` reads and writes both.
 
 `meConsent` is P1: the route arrives with T14b (`aiConsentAt`), and `pnpm smoke:mobile` does not call it until then.
 
