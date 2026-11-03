@@ -288,7 +288,7 @@ async function main() {
       [routes.conversation(randomUUID()), { method: "GET" }, BUILD_ENDED],
       [routes.models(), { method: "GET" }, BUILD_ENDED],
       ["/api/apps/generate", json("POST", { prompt: "A water tracker" }), BUILD_ENDED],
-      [routes.designView(slug), json("POST", { request: "A chart of my sets each week" }), BUILD_ENDED],
+      [`/api/apps/${encodeURIComponent(slug)}/views/design`, json("POST", { request: "A chart of my sets each week" }), BUILD_ENDED],
       [routes.templates(), json("POST", { appSlug: slug }), PUBLISHING_ENDED],
       [routes.templatePublish("personal-finance"), json("POST"), PUBLISHING_ENDED],
       [routes.templateUnpublish("personal-finance"), json("POST"), PUBLISHING_ENDED],

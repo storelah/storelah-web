@@ -3,7 +3,6 @@ import { notFound } from "next/navigation";
 import { AppHeader } from "@/components/AppHeader";
 import { AppView } from "@/components/AppView";
 import { DeleteAppSection } from "@/components/DeleteAppSection";
-import { DesignViewBox } from "@/components/DesignViewBox";
 import { SchemaEditor } from "@/components/SchemaEditor";
 import { DataTables } from "@/components/renderer/DataTables";
 import { Renderer } from "@/components/renderer/Renderer";
@@ -62,12 +61,7 @@ export default async function AppPage({
       {theme && <style>{themeCss(theme)}</style>}
       <AppHeader app={bundle.app} />
       <AppView appId={bundle.app.id} view={view}>
-        {view === "overview" && (
-          <>
-            <Renderer tenantId={tenantId} bundle={bundle} types={OVERVIEW_TYPES} filters={filters} />
-            {!fixed && <DesignViewBox slug={bundle.app.slug} />}
-          </>
-        )}
+        {view === "overview" && <Renderer tenantId={tenantId} bundle={bundle} types={OVERVIEW_TYPES} filters={filters} />}
         {view === "data" && <DataTables tenantId={tenantId} bundle={bundle} />}
         {view === "recordings" && (
           // The Notifications page's width: the rows are drawn for that measure.

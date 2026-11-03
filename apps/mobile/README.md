@@ -77,7 +77,7 @@ The flows live in [`.maestro/`](.maestro) (`config.yaml` orders them; `subflows/
 database** (`localhost:5499/storelah_test`).
 
 ```sh
-# repo root; seed the E2E user (apps, sample entries, a capture, a chat) and print its sign-in link
+# repo root; seed the E2E user (apps, sample entries, a capture) and print its sign-in link
 URL=$(pnpm tsx --tsconfig tsconfig.json scripts/mobile-e2e-seed.ts)          # --reseed starts that user afresh
 JAVA_HOME=/opt/homebrew/opt/openjdk@17 ~/.maestro/bin/maestro test -e SESSION_URL="$URL" apps/mobile/.maestro   # [-e MIC=1] [-e LIVEKIT=1]
 ```
@@ -89,22 +89,18 @@ JAVA_HOME=/opt/homebrew/opt/openjdk@17 ~/.maestro/bin/maestro test -e SESSION_UR
 | `records.yaml`        | Data: add two entries, delete, undo, delete                                             |
 | `structure.yaml`      | tile menu, the app's Settings view, identity sheet                                      |
 | `notifications.yaml`  | Notifications by day                                                                    |
-| `settings.yaml`       | usage bars, Chats, Delete Account (opened, not done)                                    |
+| `settings.yaml`       | usage bars, Delete Account (opened, not done)                                           |
 | `templates.yaml`      | Settings → Templates gallery → a template's page                                        |
 | `capture-text.yaml`   | in Gym: "Type instead" → send → card "Saved to …" → its data, Notifications            |
 | `capture-held.yaml`   | "twenty" → the held sheet opens → pick a place → saved → in Notifications               |
 | `capture-detail.yaml` | a Notifications row's detail sheet (stored data), a held row's picker                   |
 | `offline-outbox.yaml` | airplane mode → card "Waiting for a connection" → online → saved (Android only)         |
-| `build-adopt.yaml`    | "+" → template → preview → Use This Template → Create App → the new app                 |
-| `build-generate.yaml` | "+" → template → Customise → prompt → answer questions → Open App                       |
 | `capture-voice.yaml`  | orb → speak → orb → "Saved to …", or the held sheet opens                               |
 | `voice-offline.yaml`  | Settings → Voice → Start Talking with no LiveKit server → error banner, retry           |
 | `voice-ready.yaml`    | Settings → Voice → Start Talking → "Ready." → End Session                               |
 | `sign-out.yaml`       | Sign Out → sign-in screen (last: seed again before the next run)                        |
 
-- The capture flows need the server's AI (Qwen) configured; `build-generate` (tag `ai`) needs its build model too
-  (`QWEN_MODEL_GENERATE`; when that model's quota runs out, start the E2E web server with another one, e.g.
-  `QWEN_MODEL_GENERATE=qwen-plus`). Flows that need more than the simulator run only when told and do nothing
+- The capture flows need the server's AI (Qwen) configured. Flows that need more than the simulator run only when told and do nothing
   otherwise: `capture-voice` with `-e MIC=1` (it records the Mac's microphone: say an entry aloud while the waveform
   shows; `say "gym, leg press three sets of ten at eighty kilos"` from a terminal works when the microphone hears the
   speakers), `voice-ready` with `-e LIVEKIT=1` (the LiveKit server and voice agent up; `voice-offline` then does
@@ -141,7 +137,7 @@ eas build --profile development --platform ios     # install with: xcrun simctl 
 
 The TanStack Query cache is saved on the phone (`src/lib/api/persister.ts`, expo-sqlite's kv-store), so a launch draws
 the last apps, data and logs at once, offline too, while everything refetches. Only successful answers are kept, for
-24 h; a query can opt out with `meta: { persist: false }`, and one with a gcTime under 24 h (an open chat in Build) is
+24 h; a query can opt out with `meta: { persist: false }`, and one with a gcTime under 24 h is
 never saved. A new app version (`version` in `app.config.ts`) or a bump of `CACHE_FORMAT` in the persister starts the
 saved cache from empty. A new build alone does not, since EAS raises only the build number, so any change to the shape
 of a saved answer must bump `CACHE_FORMAT`. The copy is one user's: sign-out, a lost session, a dev session link and

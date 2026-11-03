@@ -21,7 +21,6 @@ export function RootStack() {
           presentation, expo-router draws a screen pushed over a modal route as a sheet too. */}
       <Stack.Screen name="numbers" options={{ presentation: "card" }} />
       <Stack.Screen name="setup" options={{ presentation: "card" }} />
-      <Stack.Screen name="apps/[slug]/design" options={sheet([0.6, 1])} />
       <Stack.Screen name="apps/[slug]/identity" options={sheet([0.6, 1])} />
       <Stack.Screen name="held/[id]" options={sheet([0.6, 1])} />
       {/* One entry sheet at a time: a row pushes this route per tap, so taps landing while one is opening or open
