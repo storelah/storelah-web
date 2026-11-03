@@ -5,9 +5,8 @@ import { memo, useMemo } from "react";
 import { StyleSheet, View } from "react-native";
 
 import { formatValue } from "@storelah/shared/format";
-import { previewOverview, wireCollection } from "@storelah/shared/templates/preview-overview";
+import { previewOverview, previewRecords, wireCollection } from "@storelah/shared/templates/preview-overview";
 import { previewTables } from "@storelah/shared/templates/preview-data";
-import { previewRecords } from "@storelah/shared/templates/preview-overview";
 import type { TemplateSpec } from "@storelah/shared/templates/spec";
 import { activeTheme } from "@storelah/shared/theme/palettes";
 
