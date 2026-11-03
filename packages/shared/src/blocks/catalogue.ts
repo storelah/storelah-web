@@ -1,0 +1,318 @@
+/**
+ * The block catalogue (docs/architecture/template-foundation.md sections 2 and 3): every block a `blocks` card may draw,
+ * every tap action, and the other vocabularies a template may name, each with the catalogue version it arrived in
+ * (`since`). A build sends the version it knows as `x-catalogue`; the server hides a template that needs more.
+ *
+ * Blocks are named for what a person sees and take only tones and enums, never a colour, size or spacing. Each block's
+ * schema is closed. A node's `kids` and `fallback` are left open here and walked by code (./check.ts), because the
+ * shared validator has no recursive keyword.
+ *
+ * Adding to any vocabulary here: its entry with the next `since`, CATALOGUE_VERSION raised to it, a mobile view and a
+ * fixture.
+ */
+import { Type, type TObject, type TSchema } from "@sinclair/typebox";
+import { FILTER_OPS } from "../registry/custom";
+import { AGGREGATES, BUCKETS } from "../registry/vocab";
+
+/** The newest catalogue version: the highest `since` below. */
+export const CATALOGUE_VERSION = 1;
+
+const closed = <T extends Record<string, TSchema>>(props: T) => Type.Object(props, { additionalProperties: false });
+const opt = Type.Optional;
+const literals = <V extends string>(values: readonly V[]) => Type.Union(values.map((v) => Type.Literal(v)));
+const Key = Type.String({ minLength: 1, maxLength: 64, pattern: "^[a-z][a-z0-9_]*$" });
+/** A state, read or component key in camel or snake case. */
+const Name = Type.String({ minLength: 1, maxLength: 40, pattern: "^[A-Za-z][A-Za-z0-9_]*$" });
+
+// ---- bindings ----------------------------------------------------------------------------------------------------------
+
+/** What a reference reads: an engine group (`now`, `page`), a read, the card's state, or the row a list is drawing. */
+export const SCOPES = ["now", "page", "read", "state", "item"] as const;
+export type Scope = (typeof SCOPES)[number];
+
+/** `$now.left`, `$page.days`, `$read.cats.sum`, `$state.dayPick`, `$item.date`, `$item`. */
+export const REF_PATTERN = "^\\$(now|page|read|state|item)(\\.[A-Za-z][A-Za-z0-9_]*)*$";
+export const Ref = Type.String({ maxLength: 80, pattern: REF_PATTERN });
+
+/** Text with holes, `{now.limit|rmShort}`, and `**` for bold. */
+export const Text = (maxLength = 160) => Type.String({ minLength: 1, maxLength });
+
+/** Money formats read ringgit; `dayMonth` shows a day as "25 Oct". */
+export const FORMATS = ["rm", "rmShort", "rm2", "number", "percent", "dayMonth"] as const;
+export type Format = (typeof FORMATS)[number];
+const FormatSchema = literals(FORMATS);
+
+export const COMPARE_OPS = ["gt", "gte", "lt", "lte", "eq", "neq"] as const;
+export const VALUE_OPS = ["add", "sub", "mul", "div", "min", "max"] as const;
+
+/** A number written in the config, or a reference. */
+const Operand = Type.Union([Type.Number(), Ref]);
+/** One arithmetic step, as `custom` has it. Only over reads: ./check.ts refuses it over a money value. */
+export const Calc = closed({ op: literals(VALUE_OPS), a: Operand, b: Operand });
+export const Value = Type.Union([Ref, Type.Number(), Calc]);
+
+/**
+ * A condition: a reference, `{ not }`, `{ all }`, or a comparison. `not` and `all` take conditions in turn, so their
+ * insides are walked by code too.
+ */
+export const Cond = Type.Union([
+  Ref,
+  closed({ not: Type.Unknown() }),
+  closed({ all: Type.Array(Type.Unknown(), { minItems: 1, maxItems: 8 }) }),
+  closed({ value: Value, op: literals(COMPARE_OPS), than: Operand }),
+]);
+
+// ---- tones -------------------------------------------------------------------------------------------------------------
+
+/** Tones by meaning. The apps map each one to their own colours. */
+export const TONES = ["plain", "quiet", "in", "commit", "spend", "kept", "over"] as const;
+const Tone = literals(TONES);
+
+// ---- actions -----------------------------------------------------------------------------------------------------------
+
+/** Fixed drawers a tap may open. */
+export const SHEETS = [{ name: "moveStart", since: 1 }] as const;
+export type Sheet = (typeof SHEETS)[number]["name"];
+
+/** Where `navigate` may go. */
+export const PLACES = ["data"] as const;
+
+export const ACTIONS = [
+  { name: "set", since: 1, schema: closed({ do: Type.Literal("set"), state: Name, to: Type.Union([Ref, Type.String({ maxLength: 40 }), Type.Number(), Type.Boolean(), Type.Null()]) }) },
+  { name: "toggle", since: 1, schema: closed({ do: Type.Literal("toggle"), state: Name }) },
+  { name: "openSheet", since: 1, schema: closed({ do: Type.Literal("openSheet"), sheet: literals(SHEETS.map((s) => s.name)), pm: opt(Ref) }) },
+  { name: "scrollTo", since: 1, schema: closed({ do: Type.Literal("scrollTo"), component: Name }) },
+  { name: "navigate", since: 1, schema: closed({ do: Type.Literal("navigate"), to: literals(PLACES), table: opt(Key) }) },
+  { name: "toggleDone", since: 1, schema: closed({ do: Type.Literal("toggleDone"), row: Ref }) },
+] as const;
+export type ActionName = (typeof ACTIONS)[number]["name"];
+
+/**
+ * A tap: an ordered list of actions. Each is checked against its own schema by code (./check.ts), so a build that
+ * doesn't know an action can skip it rather than refuse the card.
+ */
+export const TapList = Type.Array(Type.Object({ do: Type.String({ minLength: 1, maxLength: 40 }) }), { minItems: 1, maxItems: 6 });
+const Tap = opt(TapList);
+
+// ---- blocks ------------------------------------------------------------------------------------------------------------
+
+/** What every node has: its block, its id, the subtree an older build draws instead, and whether it may be left out. */
+const NODE = {
+  b: Type.String({ minLength: 1, maxLength: 40 }),
+  id: Name,
+  fallback: opt(Type.Unknown()),
+  optional: opt(Type.Boolean()),
+};
+const Kids = Type.Array(Type.Unknown(), { minItems: 1, maxItems: 24 });
+const block = <T extends Record<string, TSchema>>(props: T) => closed({ ...NODE, ...props });
+
+/** A line of words, shown when its condition holds. */
+const Line = closed({ if: opt(Cond), text: Text() });
+/** A key row: a label, its figure, and one line of detail on tap. */
+const KeyRow = closed({
+  label: Text(60),
+  value: Value,
+  format: opt(FormatSchema),
+  tone: opt(Tone),
+  sign: opt(literals(["plus", "minus"] as const)),
+  detail: opt(Text()),
+  /** Drawn as a hidden amount until this state is true (the eye). */
+  hiddenUnless: opt(Name),
+  if: opt(Cond),
+});
+
+export type BlockEntry = {
+  name: string;
+  since: number;
+  schema: TObject;
+  /** The block draws its own children: a container. */
+  container?: boolean;
+  /** The block draws one row per item of a list, so `$item` may be read under it. */
+  iterates?: boolean;
+};
+
+export const BLOCKS: readonly BlockEntry[] = [
+  // Layout.
+  { name: "card", since: 1, container: true, schema: block({ kids: Kids }) },
+  { name: "stack", since: 1, container: true, schema: block({ kids: Kids, gap: opt(literals(["s", "m", "l"] as const)) }) },
+  { name: "row", since: 1, container: true, schema: block({ kids: Kids, align: opt(literals(["start", "between", "end"] as const)) }) },
+  { name: "text", since: 1, schema: block({ text: Text(), style: opt(literals(["body", "caption", "eyebrow"] as const)), tone: opt(Tone), if: opt(Cond) }) },
+  // Daily spending.
+  { name: "title", since: 1, schema: block({ text: Text(60), info: Tap }) },
+  { name: "reveal", since: 1, container: true, schema: block({ open: Cond, kids: Kids }) },
+  { name: "lines", since: 1, schema: block({ lines: Type.Array(Line, { minItems: 1, maxItems: 24 }) }) },
+  {
+    name: "figure",
+    since: 1,
+    schema: block({
+      value: Value,
+      abs: opt(Type.Boolean()),
+      format: opt(FormatSchema),
+      overIf: opt(Cond),
+      caption: opt(Text(60)),
+      overCaption: opt(Text(60)),
+      dotted: opt(Type.Boolean()),
+      tap: Tap,
+    }),
+  },
+  { name: "meter", since: 1, schema: block({ share: Value, overIf: opt(Cond) }) },
+  { name: "pager", since: 1, container: true, schema: block({ kids: Kids, swipe: opt(Type.Boolean()) }) },
+  {
+    name: "dayColumns",
+    since: 1,
+    iterates: true,
+    schema: block({
+      days: Ref,
+      line: opt(Value),
+      pick: opt(Name),
+      caption: Text(80),
+      pastCaption: opt(Text(80)),
+      tips: opt(closed({ today: opt(Text(40)), empty: opt(Text(40)), later: opt(Text(40)), line: opt(Text(120)) })),
+    }),
+  },
+  // Calendar.
+  {
+    name: "monthHeader",
+    since: 1,
+    schema: block({ text: Text(60), arrows: opt(Type.Boolean()), pill: opt(closed({ text: Text(60), tap: TapList })) }),
+  },
+  { name: "note", since: 1, iterates: true, schema: block({ text: opt(Text()), lines: opt(Ref), if: opt(Cond) }) },
+  { name: "payCalendar", since: 1, iterates: true, schema: block({ days: Ref, pick: Name, marks: opt(Type.Boolean()) }) },
+  { name: "keyRows", since: 1, iterates: true, schema: block({ rows: opt(Type.Array(KeyRow, { minItems: 1, maxItems: 24 })), items: opt(Ref), format: opt(FormatSchema), shades: opt(Tone), if: opt(Cond) }) },
+  {
+    name: "dayCards",
+    since: 1,
+    iterates: true,
+    schema: block({ days: Ref, pick: Name, empty: opt(Text(60)), spentLabel: opt(Text(40)), spentTap: Tap, hiddenUnless: opt(Name) }),
+  },
+  { name: "limitBar", since: 1, iterates: true, schema: block({ days: Ref, pick: Name, label: Text(40), tip: opt(Text(120)) }) },
+  // Salary breakdown.
+  { name: "hiddenAmount", since: 1, schema: block({ value: Value, format: opt(FormatSchema), show: Name }) },
+  { name: "stackedBar", since: 1, schema: block({ parts: Type.Array(closed({ label: Text(40), value: Value, tone: Tone }), { minItems: 1, maxItems: 6 }) }) },
+  { name: "ring", since: 1, schema: block({ series: Ref, center: opt(Text(40)), shades: opt(Tone), empty: opt(Text(60)) }) },
+  // Any card: a to-do list with its check. Schema and fixture only until a template uses it.
+  { name: "taskRows", since: 1, iterates: true, schema: block({ rows: Ref, title: Key, due: opt(Key), tap: Tap, empty: opt(Text(60)) }) },
+];
+
+const BY_NAME = new Map(BLOCKS.map((b) => [b.name, b]));
+export const blockEntry = (name: string): BlockEntry | undefined => BY_NAME.get(name);
+const ACTION_BY_NAME = new Map<string, (typeof ACTIONS)[number]>(ACTIONS.map((a) => [a.name, a]));
+export const actionEntry = (name: string) => ACTION_BY_NAME.get(name);
+
+/** Where a tap list sits on each block that has one. */
+export const TAP_KEYS = ["info", "tap", "spentTap"] as const;
+
+// ---- the card's own config ---------------------------------------------------------------------------------------------
+
+/** A read's period: a calendar preset, or a pay month; `offset` from the current one, or the page the pager is on. */
+export const PERIOD_BYS = ["calendar", "payMonth"] as const;
+export const CALENDAR_PRESETS = ["today", "week", "month", "year"] as const;
+export const ReadPeriod = closed({
+  by: literals(PERIOD_BYS),
+  preset: opt(literals(CALENDAR_PRESETS)),
+  offset: opt(Type.Union([Type.Integer({ minimum: -24, maximum: 0 }), Type.Literal("page")])),
+  field: opt(Key),
+  toDate: opt(Type.Boolean()),
+  /** Everything dated up to the period's end, earlier periods included: today's to-dos with the overdue ones rolled in. */
+  upTo: opt(Type.Boolean()),
+});
+
+/** One read: custom's value, series or rows, of any table of the app, over a period. */
+export const Read = closed({
+  table: opt(Key),
+  kind: literals(["value", "series", "rows"] as const),
+  aggregate: opt(literals(AGGREGATES)),
+  field: opt(Key),
+  groupBy: opt(closed({ field: Key, bucket: literals(BUCKETS) })),
+  period: opt(ReadPeriod),
+  filters: opt(Type.Array(closed({ field: Key, op: literals(FILTER_OPS), value: opt(Type.Union([Type.String({ maxLength: 120 }), Type.Number(), Type.Boolean()])) }), { maxItems: 4 })),
+  sort: opt(closed({ field: Key, direction: literals(["asc", "desc"] as const) })),
+  limit: opt(Type.Integer({ minimum: 1, maximum: 24 })),
+});
+
+export const STATE_TYPES = ["bool", "period", "date"] as const;
+export const StateDecl = closed({
+  type: literals(STATE_TYPES),
+  default: Type.Union([Type.Boolean(), Type.String({ maxLength: 20 }), Type.Null()]),
+  shared: opt(Type.Boolean()),
+});
+
+/** What a pager pages through. `key` is absolute: a pay-month index, `YYYY-MM`, or the week's Monday. */
+export const PAGE_BYS = ["payMonth", "month", "week"] as const;
+export type PageBy = (typeof PAGE_BYS)[number];
+const PageEnd = Type.Union([Type.Literal("first"), Type.Literal("current"), Type.Integer({ minimum: -24, maximum: 24 })]);
+export const Pages = closed({ by: literals(PAGE_BYS), state: Name, from: PageEnd, to: PageEnd, onSwipe: Tap });
+
+export const Summary = closed({ figure: Value, format: opt(FormatSchema), caption: Text(60), overIf: opt(Cond), overCaption: opt(Text(60)) });
+
+// ---- engines -----------------------------------------------------------------------------------------------------------
+
+/** How a value an engine sends is typed. `money` is ringgit on the wire, so a format can show it. */
+export type ValueKind = "money" | "number" | "bool" | "text" | "date" | "list";
+
+const TODAY_VALUES: Record<string, ValueKind> = {
+  key: "number",
+  firstMonth: "bool",
+  moneyIn: "money",
+  commitments: "money",
+  keepPct: "number",
+  keepAmount: "money",
+  free: "money",
+  perDay: "money",
+  length: "number",
+  daysLeft: "number",
+  pool: "money",
+  limit: "money",
+  left: "money",
+  over: "bool",
+  overBy: "money",
+  leftShare: "number",
+  spentBefore: "money",
+  spentToday: "money",
+  hasSpentToday: "bool",
+  pastIt: "bool",
+  cutDown: "bool",
+  onTrack: "bool",
+};
+
+const PAY_MONTH_VALUES: Record<string, ValueKind> = {
+  key: "number",
+  natural: "date",
+  from: "date",
+  to: "date",
+  length: "number",
+  name: "text",
+  year: "number",
+  moneyIn: "money",
+  moneyInShown: "money",
+  commitments: "money",
+  spent: "money",
+  kept: "money",
+  keptShown: "money",
+  keepPct: "number",
+  keepAmount: "money",
+  free: "money",
+  perDay: "money",
+  days: "list",
+  ended: "list",
+  movedFrom: "date",
+  movedNote: "text",
+};
+
+/** A day of `$page.days`, as `$item` reads it under a block that draws days. Its amounts are money. */
+export const DAY_VALUES: Record<string, ValueKind> = { date: "date", spent: "money", when: "text", limit: "money", items: "list" };
+
+/**
+ * The engine groups a card's `values` may name. `once` is computed for today; `perPage` for each page of the card's
+ * pager. Every group of an engine is money: a card that names one is a money card (./check.ts).
+ */
+export const ENGINE_GROUPS: Record<string, { engine: string; since: number; perPage: boolean; values: Record<string, ValueKind> }> = {
+  "money.today": { engine: "pay_month_money", since: 1, perPage: false, values: TODAY_VALUES },
+  "money.payMonth": { engine: "pay_month_money", since: 1, perPage: true, values: PAY_MONTH_VALUES },
+};
+
+export const ENGINE_KINDS = [{ name: "pay_month_money", since: 1 }] as const;
+
+/** Setup's step kinds and the change rows' `opens`, by when they arrived. */
+export const STEP_KIND_SINCE: Record<string, number> = { money: 1, dayWheel: 1, list: 1, percent: 1, summary: 1 };
+export const OPENS_SINCE: Record<string, number> = { addMoney: 1, sources: 1 };

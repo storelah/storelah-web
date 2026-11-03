@@ -85,6 +85,30 @@ export type StreakData = { streak: Streak; days: StreakDay[]; today: string };
 /** A summary card's figure and, with `compare: "previous"` (and a period other than all), the previous period's up to the same point (previousPeriodToDate: 1 to 19 Sep on 19 Oct). */
 export type SummaryData = { value: number; previous: number | null };
 
+/** One read of a `blocks` card. A series carries `.count` and `.sum` over all its groups, not just the 24 it returns. */
+export type BlockReadResult =
+  | { kind: "value"; value: number }
+  | { kind: "series"; points: SeriesPoint[]; count: number; sum: number }
+  | { kind: "rows"; rows: { id: string; data: Record<string, unknown> }[] };
+
+/** One page of a `blocks` card's pager: what the page is (`key`, `from`, `to`, `name`, plus an engine's own figures) and its reads. */
+export type BlocksPage = {
+  page: { key: number | string; from: string; to: string; name: string; [value: string]: unknown };
+  reads: Record<string, BlockReadResult>;
+};
+
+/**
+ * A `blocks` card's data (docs/architecture/template-foundation.md section 3, "The data route"): its engine values for
+ * today, its reads, and the pages around the current one by key, with the window it may page through. Money is in
+ * ringgit.
+ */
+export type BlocksData = {
+  now?: Record<string, unknown>;
+  reads: Record<string, BlockReadResult>;
+  pages?: Record<string, BlocksPage>;
+  window?: { first: number | string; current: number | string; last: number | string };
+};
+
 /** What each component type's read returns (the renderer views' `load`); a form draws without data. */
 export type ComponentDataByType = {
   form: null;
@@ -104,6 +128,7 @@ export type ComponentDataByType = {
   filter_chips: { choices: { value: string; label: string }[]; counts?: Record<string, number> };
   custom: Record<string, CustomResult>;
   widget: WidgetData;
+  blocks: BlocksData;
 };
 export type ComponentData = ComponentDataByType[keyof ComponentDataByType];
 

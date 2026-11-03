@@ -53,6 +53,11 @@ export interface ComponentModule<T extends string = string, S extends TSchema = 
   /** When the builder should pick it: one line printed before its schema in the build prompt. */
   readonly guidance?: string;
   tile(config: Static<S>): Tile;
+  /**
+   * What the schema can't say about the config's own shape, checked wherever the schema is (validateComponentConfig):
+   * a `blocks` card's tree. Default none.
+   */
+  check(config: Static<S>): string[];
   /** Every problem a JSON Schema cannot express: fields exist with the right types, numbers make sense. Empty when sound. */
   lint(config: Static<S>, collection: LintCollection): string[];
   /** Problems with what it reads of the app's other collections (unknown ones, wrong field types). Default none. */
@@ -83,6 +88,7 @@ type Definition<T extends string, S extends TSchema> = {
   guidance?: string;
   /** Default a medium tile. */
   tile?: Tile | ((config: Static<S>) => Tile);
+  check?: (config: Static<S>) => string[];
   lint: (config: Static<S>, collection: LintCollection) => string[];
   lintRelated?: (config: Static<S>, collections: LintCollections) => string[];
   fieldKeys: (config: Static<S>) => (string | undefined)[];
@@ -112,6 +118,7 @@ export function defineComponent<const T extends string, S extends TSchema>(def: 
     onOverview: def.onOverview ?? true,
     guidance: def.guidance,
     tile: (config) => (typeof tile === "function" ? tile(config) : tile),
+    check: def.check ?? (() => []),
     lint: def.lint,
     lintRelated: def.lintRelated ?? (() => []),
     fieldKeys,

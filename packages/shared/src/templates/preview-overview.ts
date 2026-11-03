@@ -88,6 +88,8 @@ export function previewComponentData(
       );
     case "widget":
       return P.previewWidget(table, cfg, today, tables);
+    case "blocks":
+      throw new Error("no preview for blocks cards yet");
     default: {
       // A new component type fails here at compile time, and loudly at run time, until it has a preview.
       const never: never = type;
