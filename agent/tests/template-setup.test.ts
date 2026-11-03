@@ -92,7 +92,7 @@ describe("setting up a template", { skip }, () => {
 
     const bundle = await lib.withTenant(tenantId, (tx) => tx.select().from(lib.t.collections).where(lib.eq(lib.t.collections.appId, app.id)));
     const rules = Object.fromEntries(bundle.map((c) => [c.key, [c.writePolicy, c.schemaLocked, c.signedFieldKey]]));
-    assert.deepEqual(rules, { expenses: ["open", false, null], income: ["open", false, "amount"], commitments: ["locked", true, null], plan: ["locked", true, null] });
+    assert.deepEqual(rules, { expenses: ["open", true, null], income: ["open", true, "amount"], commitments: ["locked", true, null], plan: ["locked", true, null] });
 
     const facts = (await lib.loadMoney(tenantId, made.slug, TODAY))!;
     assert.deepEqual(audit(facts), []);
