@@ -277,6 +277,30 @@ describe("My commitments", () => {
     expect(mockPush).not.toHaveBeenCalledWith("/numbers/expenses/when");
   });
 
+  it("an end date sent once shows it's sending, and a second tap sends nothing more", async () => {
+    await list();
+    act(() => {
+      const { commits, set } = useNumbersDraft.getState();
+      set({ commits: commits.map((c, i) => (i === 0 ? { ...c, until: "2027-01-31" } : c)) });
+    });
+    let answer: () => void = () => {};
+    mockApiFetch.mockImplementation(async (path: string) => {
+      if (path.endsWith("/numbers")) return new Promise((r) => (answer = () => r({ ok: true, changed: true })));
+      if (path.endsWith("/money")) return { facts };
+      return { app: { slug: SLUG, config }, collections: [], components: [] };
+    });
+    await act(async () => {
+      fireEvent.press(screen.getByTestId("flow-next"));
+    });
+    expect(screen.getByTestId("flow-next")).toBeDisabled();
+    await act(async () => {
+      fireEvent.press(screen.getByTestId("flow-next"));
+    });
+    await act(async () => answer());
+    expect(mockApiFetch.mock.calls.filter(([p]) => String(p).endsWith("/numbers"))).toHaveLength(1);
+    expect(mockDismissTo).toHaveBeenCalledTimes(1);
+  });
+
   it("a row with sen opens showing them and keeps them when only its end date is added", async () => {
     await list();
     act(() => {

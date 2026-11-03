@@ -3,7 +3,7 @@
 // `change` key says differently. Each ends in one command to the engine, which works it out again on save.
 import { useRouter } from "expo-router";
 import { randomUUID } from "expo-crypto";
-import { useMemo, useState, type ReactNode } from "react";
+import { useMemo, useRef, useState, type ReactNode } from "react";
 import { StyleSheet, View } from "react-native";
 
 import { currentPm, pmOf } from "@storelah/shared/money/calendar";
@@ -116,7 +116,11 @@ function useFinish(slug: string, config: Frozen) {
 function useSend(slug: string) {
   const numbers = useNumbers(slug);
   const [error, setError] = useState("");
+  // One at a time: a second tap while one is on its way sends nothing, and doesn't navigate again.
+  const busy = useRef(false);
   const send = (command: MoneyCommand, done: () => void) => {
+    if (busy.current) return;
+    busy.current = true;
     setError("");
     numbers.mutate(command, {
       onSuccess: () => {
@@ -126,6 +130,9 @@ function useSend(slug: string) {
       onError: (e) => {
         haptic.error();
         setError(failureText(e));
+      },
+      onSettled: () => {
+        busy.current = false;
       },
     });
   };
@@ -524,7 +531,7 @@ function Commitments({ slug, config, facts, step }: Body & { step: ListStep }) {
   const chrome = useChrome(step.id);
   const finish = useFinish(slug, config);
   const { base, commits, set } = useNumbersDraft();
-  const { send, error } = useSend(slug);
+  const { send, error, sending } = useSend(slug);
   const scope = useChangeScope(config);
   const words = step.change;
   return (
@@ -544,6 +551,7 @@ function Commitments({ slug, config, facts, step }: Body & { step: ListStep }) {
         shortLabel: step.tally?.shortLabel ?? "Short by",
       }}
       allowShort={words?.allowShort ?? false}
+      loading={sending}
       error={error}
       onNext={() => {
         const change = commitmentDraft(base?.commits ?? [], commits);

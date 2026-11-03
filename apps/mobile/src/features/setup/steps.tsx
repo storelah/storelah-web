@@ -202,6 +202,7 @@ export function ListScreen({
   tally,
   allowShort,
   onNext,
+  loading = false,
   error = "",
 }: {
   chrome: Chrome;
@@ -216,6 +217,8 @@ export function ListScreen({
   tally: { from: number; firstLabel: string; label: string; shortLabel: string };
   allowShort: boolean;
   onNext: () => void;
+  /** Next has sent and waits for the answer. */
+  loading?: boolean;
   /** What the engine said about the last try. */
   error?: string;
 }) {
@@ -248,7 +251,7 @@ export function ListScreen({
       {...chrome}
       scroll
       testID="flow-list-screen"
-      foot={<Cta label="Next" disabled={short && !allowShort} onPress={onNext} testID="flow-next" />}
+      foot={<Cta label="Next" disabled={short && !allowShort} loading={loading} onPress={onNext} testID="flow-next" />}
     >
       <Question title={title} sub={sub} />
       <ScrollView style={styles.list} keyboardShouldPersistTaps="handled" testID="flow-list">
