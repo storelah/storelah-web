@@ -11,6 +11,8 @@ export type DayItem = {
   from?: string;
   until?: string | null;
   natural?: string;
+  /** Who added a row in Money in and when it last changed. */
+  about?: { by: "app" | "you"; repeats?: number | "last"; addedTo?: string; edited?: string };
 };
 
 export type Day = {
@@ -29,3 +31,9 @@ export const weekdayDate = (date: string): string =>
 
 /** "8 Nov 2026". */
 export const fullDate = (date: string): string => `${dayMonth(date)} ${yearOf(date)}`;
+
+/** "14 Nov 2026, 1.23 pm", from the app zone's wall clock. */
+export function editedWord(edited: string): string {
+  const [h, m] = edited.slice(11, 16).split(":").map(Number);
+  return `${fullDate(edited.slice(0, 10))}, ${h % 12 || 12}.${String(m).padStart(2, "0")} ${h < 12 ? "am" : "pm"}`;
+}

@@ -367,6 +367,7 @@ test("an expected row later in the current pay month shows, and doesn't count un
         expected: true,
         sourceId: "tutoring",
         natural: "2026-11-20",
+        day: 20,
       },
     ],
   );
@@ -650,10 +651,21 @@ test("an expected salary shows on its pay month's first day", () => {
     expected: true,
     sourceId: "salary",
     natural: "2026-11-25",
+    day: 25,
   });
   assert.equal(month.days[0].when, "later");
   assert.equal(month.days[0].limit, null);
   assert.equal(month.moneyInShown, month.moneyIn);
+});
+
+test("what the server knows about a row in Money in reaches its card, and nothing is made up without it", () => {
+  const facts = aina();
+  const row = facts.moneyIn.find((r) => r.date === "2026-10-25")!;
+  const about = { by: "app" as const, repeats: 25, edited: "2026-10-25T09:00" };
+  const on = (f: typeof facts) => payMonth(f, 4).days.flatMap((d) => d.items).find((i) => i.type === "in" && !i.expected);
+  assert.equal(on(facts)?.type === "in" && !on(facts)?.expected && "about" in on(facts)!, false);
+  const told = { ...facts, moneyIn: facts.moneyIn.map((r) => (r === row ? { ...r, about } : r)) };
+  assert.deepEqual((on(told) as { about?: unknown }).about, about);
 });
 
 test("a row's own details reach its card", () => {

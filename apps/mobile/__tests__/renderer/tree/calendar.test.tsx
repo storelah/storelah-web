@@ -230,6 +230,32 @@ describe("the calendar's rules", () => {
     ]);
   });
 
+  test("details: a posted Salary, a top-up and a row she typed", () => {
+    const row = { type: "in", what: "Salary", amount: 3300, expected: false } as const;
+    expect(
+      itemDetails({ ...row, about: { by: "app", repeats: 25, edited: "2026-10-25T09:05" } }, "2026-10-25"),
+    ).toEqual([
+      ["Date", "25 Oct 2026"],
+      ["Repeats", "Every 25th"],
+      ["Added by", "The app"],
+      ["Last edited", "25 Oct 2026, 9.05 am"],
+    ]);
+    expect(
+      itemDetails({ ...row, about: { by: "app", addedTo: "Salary", edited: "2026-10-25T00:00" } }, "2026-10-25"),
+    ).toContainEqual(["Added to", "Salary"]);
+    expect(itemDetails({ ...row, about: { by: "you", edited: "2026-11-14T13:23" } }, "2026-11-14")).toEqual([
+      ["Date", "14 Nov 2026"],
+      ["Added by", "You"],
+      ["Last edited", "14 Nov 2026, 1.23 pm"],
+    ]);
+    expect(
+      itemDetails(
+        { type: "in", what: "Salary", amount: 3300, expected: true, natural: "2026-11-30", day: "last" },
+        "2026-11-30",
+      ),
+    ).toContainEqual(["Repeats", "Every Last day"]);
+  });
+
   test("the pager's keys run from the window's first to its last, and a head month stays out of the page", () => {
     expect(keysOf("payMonth", { first: 5, current: 7, last: 8 })).toEqual([5, 6, 7, 8]);
     const head = { b: "monthHeader", id: "h", text: "x" };

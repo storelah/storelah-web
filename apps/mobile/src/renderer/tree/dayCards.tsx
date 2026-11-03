@@ -10,7 +10,7 @@ import { Text } from "@/ui/Text";
 import { COLORS, FONTS, SECONDARY_TEXT } from "@/ui/tokens";
 
 import { useBound, useStateValue, useTree, type BlockProps } from "./bind";
-import { fullDate, type Day, type DayItem } from "./days";
+import { editedWord, fullDate, type Day, type DayItem } from "./days";
 import { HiddenBar } from "./hiddenBar";
 import { ChevronDownGlyph, ChevronRightGlyph, Sign } from "./icons";
 import { PagerStepContext } from "./pager";
@@ -35,7 +35,13 @@ export function itemDetails(item: DayItem, date: string): [string, string][] {
       ["Status", "Expected"],
     ];
   }
-  return [["Date", fullDate(date)]];
+  const about = item.about;
+  const rows: [string, string][] = [["Date", fullDate(date)]];
+  if (about?.repeats !== undefined) rows.push(["Repeats", `Every ${dayWord(about.repeats)}`]);
+  if (about?.addedTo) rows.push(["Added to", about.addedTo]);
+  if (about) rows.push(["Added by", about.by === "app" ? "The app" : "You"]);
+  if (about?.edited) rows.push(["Last edited", editedWord(about.edited)]);
+  return rows;
 }
 
 function ItemCard({

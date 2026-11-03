@@ -12,7 +12,7 @@
  * Amounts are whole sen in the engine and ringgit in the rows. A row's day is its `occurred_at` in APP_TZ.
  */
 import { randomUUID } from "node:crypto";
-import { APP_TZ } from "@storelah/shared/clock";
+import { APP_TZ, localIso } from "@storelah/shared/clock";
 import type { EngineState } from "@storelah/shared/money/calendar";
 import {
   applyCommand,
@@ -24,7 +24,7 @@ import {
   type Posting,
 } from "@storelah/shared/money/commands";
 import type { RepeatSource, Sen } from "@storelah/shared/money/schedule";
-import type { CommitmentRow, MoneyRow, PlanRow, SpendRow } from "@storelah/shared/money/values";
+import type { CommitmentRow, MoneyRow, PlanRow, RowAbout, SpendRow } from "@storelah/shared/money/values";
 import type { MonthDay, Ymd } from "@storelah/shared/money/ymd";
 import { and, eq, inArray, sql } from "drizzle-orm";
 import { withTenant, type Tx } from "@/lib/db/client";
@@ -141,7 +141,7 @@ export async function readFacts(tx: Tx, app: MoneyApp, today: Ymd): Promise<Comm
   const postings = await tx.select().from(t.repeatPostings).where(and(eq(t.repeatPostings.tenantId, tenantId), eq(t.repeatPostings.appId, appId)));
   const live = (collectionId: string) =>
     tx
-      .select({ id: t.records.id, data: t.records.data, day: localDay })
+      .select({ id: t.records.id, data: t.records.data, day: localDay, updatedAt: t.records.updatedAt })
       .from(t.records)
       .where(and(eq(t.records.tenantId, tenantId), eq(t.records.collectionId, collectionId)));
   // One after another: a transaction is one connection.
@@ -164,6 +164,17 @@ export async function readFacts(tx: Tx, app: MoneyApp, today: Ymd): Promise<Comm
     .where(and(eq(t.deletedRecords.tenantId, tenantId), inArray(t.deletedRecords.collectionId, [tables.commitments, tables.plan])));
 
   const m = MONEY_COLUMNS.moneyIn;
+  const postedAs = new Map(postings.map((p) => [p.recordId, p]));
+  const sourceOf = new Map(sources.map((s) => [s.id, s]));
+  /** Who added a row and when it last changed, for its calendar card. A one-off beside a row is a person's. */
+  const aboutOf = (recordId: string, updatedAt: Date): RowAbout => {
+    const posting = postedAs.get(recordId);
+    const source = posting ? sourceOf.get(posting.sourceId) : undefined;
+    const edited = localIso(APP_TZ, updatedAt).slice(0, 16);
+    if (posting?.kind === "repeat") return { by: "app", edited, ...(source ? { repeats: monthDayOf(source.day) } : {}) };
+    if (posting?.kind === "topup") return { by: "app", edited, ...(source ? { addedTo: source.name } : {}) };
+    return { by: "you", edited };
+  };
   return {
     today,
     state,
@@ -178,7 +189,7 @@ export async function readFacts(tx: Tx, app: MoneyApp, today: Ymd): Promise<Comm
         nextNatural: s.nextNatural,
       }),
     ),
-    moneyIn: moneyIn.map((r): MoneyRow => ({ id: r.id, what: text(r.data[m.what]), amount: toSen(r.data[m.amount]), date: r.day })),
+    moneyIn: moneyIn.map((r): MoneyRow => ({ id: r.id, what: text(r.data[m.what]), amount: toSen(r.data[m.amount]), date: r.day, about: aboutOf(r.id, r.updatedAt) })),
     spending: spending.map((r): SpendRow => ({ date: r.day, amount: Math.round(Number(r.amount) * 100) })),
     commitments: commitments.map((r) => commitmentOf(r.id, r.data)),
     plan: plan.map((r) => planOf(r.id, r.data)),
