@@ -20,7 +20,7 @@ import {
   type WheelFor,
 } from "@storelah/shared/money/draft";
 import { nameKey, type RepeatSource } from "@storelah/shared/money/schedule";
-import { payMonth, rm as rmSen } from "@storelah/shared/money/values";
+import { payMonth, rm as rmSen, rmExact } from "@storelah/shared/money/values";
 import { dayMonth, dayWord, type MonthDay, type Ymd } from "@storelah/shared/money/ymd";
 import { setupText, setupValue, setupValues, type ListRow, type SetupScope } from "@storelah/shared/templates/setup";
 import type {
@@ -284,7 +284,7 @@ function Monthly({ slug, config, facts }: Body) {
             <PickRow
               key={s.id}
               title={s.name}
-              sub={`RM ${rmSen(sourceAmount(facts, s))} ${on(s)}`}
+              sub={`RM ${rmExact(sourceAmount(facts, s))} ${on(s)}`}
               onPress={() => setSheet(s)}
               testID={`source-${i}`}
             />
@@ -377,9 +377,8 @@ function NewAmount({ slug, config, facts }: Body) {
   const chrome = useChrome("amount");
   const { sourceId, set } = useNumbersDraft();
   const source = facts.sources.find((s) => s.id === sourceId);
-  const [digits, setDigits] = useState(() =>
-    onlyDigits(String(Math.round(ringgit(source ? sourceAmount(facts, source) : 0)))),
-  );
+  const openedOn = onlyDigits(String(Math.round(ringgit(source ? sourceAmount(facts, source) : 0))));
+  const [digits, setDigits] = useState(openedOn);
   const step = config.setup?.steps.find((s): s is MoneyStep => s.kind === "money");
   if (!source || !step) return <Gone />;
   const main = source.startsPayMonth;
@@ -393,7 +392,8 @@ function NewAmount({ slug, config, facts }: Body) {
       onDigits={setDigits}
       label={`${source.name} in ringgit`}
       onNext={(amount) => {
-        set({ amount: sen(amount) });
+        // This pad has no sen: left as it opened, she hasn't changed the amount, so it stays what's stored.
+        set({ amount: digits === openedOn ? sourceAmount(facts, source) : sen(amount) });
         router.push(LINKS.numbers(slug, "when"));
       }}
     />

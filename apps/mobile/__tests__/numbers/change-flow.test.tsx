@@ -358,6 +358,23 @@ describe("My commitments", () => {
 });
 
 describe("Money every month", () => {
+  it("New amount left as it opened keeps a source's sen, and has nothing to save", async () => {
+    const salary = facts.sources[0];
+    const withSen: CommandFacts = {
+      ...facts,
+      sources: [{ ...salary, steps: salary.steps.map((s) => ({ ...s, amount: 330_050 })) }, ...facts.sources.slice(1)],
+    };
+    act(() => useNumbersDraft.getState().forSource("salary", 25, ["amount", "when"]));
+    draw(<ChangeScreen slug={SLUG} screen="amount" />, withSen);
+    await screen.findByTestId("flow-next");
+    fireEvent.press(screen.getByTestId("flow-next"));
+    expect(useNumbersDraft.getState().amount).toBe(330_050);
+    screen.unmount();
+    draw(<ChangeScreen slug={SLUG} screen="when" />, withSen);
+    expect(await screen.findByText("Already RM 3,300.50 on this date")).toBeTruthy();
+    expect(screen.getByTestId("when-save")).toBeDisabled();
+  });
+
   it("lists each source, and its sheet opens New amount, New day, This stopped", async () => {
     draw(<ChangeScreen slug={SLUG} screen="monthly" />);
     await screen.findByText("Money every month");

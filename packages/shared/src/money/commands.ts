@@ -1330,9 +1330,9 @@ function amountParts(
   const later = [...source.steps].sort(byFrom).find((step) => step.from > date);
   return {
     from: natural < first ? first : shown,
-    tally: [{ label: source.name, value: `RM ${rm(at)} → RM ${rm(amount)}` }],
+    tally: [{ label: source.name, value: `RM ${rmExact(at)} → RM ${rmExact(amount)}` }],
     until: later ? `Until ${dayMonth(shownOf(facts.state, later.from))}, when RM ${rm(later.amount)} starts.` : "",
-    already: at === amount ? `Already RM ${rm(at)} on this date` : null,
+    already: at === amount ? `Already RM ${rmExact(at)} on this date` : null,
     money: true,
   };
 }
