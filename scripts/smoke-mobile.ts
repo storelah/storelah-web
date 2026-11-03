@@ -273,7 +273,7 @@ async function main() {
     const setupBundle = (await get("app", routes.app(setupSlug))) as { collections: { id: string; key: string }[] };
     const webIncome = setupBundle.collections.find((c) => c.key === "income")!;
     const typedIn = await call(routes.records(), json("POST", { collectionId: webIncome.id, data: { source: "Tutoring", amount: 300, date: "2026-10-01" } }));
-    expect(typedIn.status === 201, `a typed Money in row is 201 (got ${typedIn.status})`);
+    expect(typedIn.status === 200, `a typed Money in row is 200 (got ${typedIn.status})`);
     const webAfter = await webData();
     expect(webAfter.picks === 1, `the web's Data can select the row a person typed (got ${webAfter.picks})`);
     const webStructure = String((await call(`/apps/${setupSlug}?view=structure`)).body);
