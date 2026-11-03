@@ -178,7 +178,9 @@ export function withLeaving(list: TodayList, leaving: Leaving): TodayList {
   const items = [...list.items];
   const shown = new Set(items.map((i) => i.id));
   // Higher rows first (fewer above them), so a row's anchor that is leaving too is back before it.
-  const missing = [...leaving.entries()].filter(([id]) => !shown.has(id)).sort(([, a], [, b]) => a.above.length - b.above.length);
+  const missing = [...leaving.entries()]
+    .filter(([id]) => !shown.has(id))
+    .sort(([, a], [, b]) => a.above.length - b.above.length);
   for (const [, { item, above }] of missing) {
     let at = 0;
     for (let k = above.length - 1; k >= 0; k--) {
@@ -211,25 +213,30 @@ export function widgetList(
     // A row checked off here stays in place, as it was, while its check rests and it fades (`leaving`), though the
     // cached item already reads done (the change shows at once in every widget); then the band lets it go.
     // One the read no longer returns at all goes back from its snapshot, in its place (withLeaving).
-    const items = leaving.size ? data.items.map((i) => (i.done && leaving.has(i.id) ? { ...i, done: false } : i)) : data.items;
-    return withLeaving({
-      kind: "todo",
-      items: openItems(items, today).next.map((item) => {
-        const due = !item.due
-          ? null
-          : cfg.period && item.due < today
-            ? rolledDueText(now, { date: item.due, time: item.time })
-            : dueBand(now, { date: item.due, time: item.time });
-        return {
-          id: item.id,
-          title: itemTitle(item, cfg, col),
-          meta: "",
-          trailing: due?.label ?? "",
-          late: due?.tone === "bad",
-          due: due ? BAND_TONE[due.tone] : undefined,
-        };
-      }),
-    }, leaving);
+    const items = leaving.size
+      ? data.items.map((i) => (i.done && leaving.has(i.id) ? { ...i, done: false } : i))
+      : data.items;
+    return withLeaving(
+      {
+        kind: "todo",
+        items: openItems(items, today).next.map((item) => {
+          const due = !item.due
+            ? null
+            : cfg.period && item.due < today
+              ? rolledDueText(now, { date: item.due, time: item.time })
+              : dueBand(now, { date: item.due, time: item.time });
+          return {
+            id: item.id,
+            title: itemTitle(item, cfg, col),
+            meta: "",
+            trailing: due?.label ?? "",
+            late: due?.tone === "bad",
+            due: due ? BAND_TONE[due.tone] : undefined,
+          };
+        }),
+      },
+      leaving,
+    );
   }
   if (data.kind === "entries") {
     return {
@@ -454,13 +461,14 @@ export function entriesList(
   rows: readonly TableRow[],
   today: string,
 ): TodayList {
+  const { value: values, title: titleKey, day: dayFrom } = entries;
   const byKey = new Map(col.fields.map((f) => [f.key, f]));
-  const title = byKey.get(entries.title);
-  const dayField = byKey.get(entries.day);
+  const title = byKey.get(titleKey);
+  const dayField = byKey.get(dayFrom);
   return {
     kind: "log",
     items: rows.map((r) => {
-      const value = entries.value.find((v) => filled(r.data[v.field]));
+      const value = values.find((v) => filled(r.data[v.field]));
       const field = value ? byKey.get(value.field) : undefined;
       const raw = value ? r.data[value.field] : null;
       const shown = field?.type === "date" ? formatDate(String(raw), false) : formatValue(raw, field);
@@ -468,7 +476,7 @@ export function entriesList(
       const day = dayField ? entryDay(dayField, r.data, datetimeOf(dayField, r.data)) : added;
       return {
         id: r.id,
-        title: formatValue(r.data[entries.title], title) || "Untitled",
+        title: formatValue(r.data[titleKey], title) || "Untitled",
         meta: dayWord(day, today),
         trailing: value && shown ? [value.prefix, shown].filter(Boolean).join(" ") : "",
       };

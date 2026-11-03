@@ -15,12 +15,7 @@ import {
   type NativeSyntheticEvent,
   type ScrollView,
 } from "react-native";
-import Animated, {
-  useAnimatedStyle,
-  useReducedMotion,
-  useSharedValue,
-  withTiming,
-} from "react-native-reanimated";
+import Animated, { useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from "react-native-reanimated";
 
 import { EASE_PAGER } from "./motion";
 

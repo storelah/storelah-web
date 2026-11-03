@@ -16,7 +16,7 @@ import {
 } from "@storelah/shared/brand/marks";
 import { WORDMARK_RATIO, WORDMARK_SVG } from "@storelah/shared/brand/wordmark";
 
-import { COLORS } from "./tokens";
+import { COLORS, LOGO_STOPS } from "./tokens";
 
 /** The wordmark's "s" in white on brand blue, a clean circle. Decorative: the name beside it says who it is. */
 export function StorelahAvatar({ size = 20, testID }: { size?: number; testID?: string }) {
@@ -56,11 +56,9 @@ export function LogoSphere({ size, testID }: { size: number; testID?: string }) 
     <Svg width={size} height={size} viewBox="1916 -1356 1482 1482" accessible={false} testID={testID}>
       <Defs>
         <LinearGradient id="sphere" gradientUnits="userSpaceOnUse" x1="2300" y1="-1400" x2="2950" y2="160">
-          <Stop offset="0" stopColor="#010314" />
-          <Stop offset="0.44" stopColor="#000c3e" />
-          <Stop offset="0.5" stopColor="#185aff" />
-          <Stop offset="0.62" stopColor="#043ecd" />
-          <Stop offset="1" stopColor="#0432aa" />
+          {LOGO_STOPS.map(([offset, color]) => (
+            <Stop key={offset} offset={offset} stopColor={color} />
+          ))}
         </LinearGradient>
       </Defs>
       <Circle cx="2657" cy="-615" r="706" fill="url(#sphere)" />

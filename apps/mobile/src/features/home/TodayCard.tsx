@@ -81,7 +81,7 @@ import { PressableScale } from "@/ui/Pressable";
 import { Skeleton } from "@/ui/Skeleton";
 import { Text } from "@/ui/Text";
 import { QuietToast, TOAST_MS } from "@/ui/Toast";
-import { COLORS, HOME, HOME_TEXT, PaperInkProvider, RADII, SPACE, useInk, WIDGET } from "@/ui/tokens";
+import { COLORS, HOME_TEXT, PaperInkProvider, RADII, SPACE, useInk, WIDGET } from "@/ui/tokens";
 
 import { useBinHandOff } from "./BinFlight";
 import {
@@ -169,7 +169,16 @@ type Entry =
   | { key: string; kind: "item"; item: TodayItem }
   | { key: string; kind: "empty" };
 
-export function TodayCard({ bundle, collection, pending: appPending, cards, onDismiss, onOpenAll, header, listening }: Props) {
+export function TodayCard({
+  bundle,
+  collection,
+  pending: appPending,
+  cards,
+  onDismiss,
+  onOpenAll,
+  header,
+  listening,
+}: Props) {
   const router = useRouter();
   const reduced = useReducedMotion();
   const collectionId = collection?.id ?? "";
@@ -281,10 +290,14 @@ export function TodayCard({ bundle, collection, pending: appPending, cards, onDi
   const total = summary.data?.total;
   const slug = bundle?.app.slug ?? "";
   const tableKey = collection?.key ?? "";
-  const openRow = useCallback(
-    (id: string) => router.push(LINKS.record(slug, tableKey, id)),
-    [router, slug, tableKey],
-  );
+  const openRow = useCallback((id: string) => router.push(LINKS.record(slug, tableKey, id)), [router, slug, tableKey]);
+  // Another app brings another list: back to the top of the page (a capture landing elsewhere moves the app from anywhere).
+  const listedSlug = useRef(slug);
+  useEffect(() => {
+    if (listedSlug.current === slug) return;
+    listedSlug.current = slug;
+    listRef.current?.scrollToOffset({ offset: 0, animated: !reduced });
+  }, [slug, reduced]);
   // Nothing to show and nothing left out: the table (or its open list) is truly empty.
   const empty = read && jobs.length === 0 && pending.length === 0 && kept.length === 0 && !count;
 
@@ -304,14 +317,7 @@ export function TodayCard({ bundle, collection, pending: appPending, cards, onDi
     (entry: Entry) => {
       switch (entry.kind) {
         case "job":
-          return (
-            <JobRow
-              key={entry.card.key}
-              card={entry.card}
-              onDismiss={onDismiss}
-              listAt={listAt}
-            />
-          );
+          return <JobRow key={entry.card.key} card={entry.card} onDismiss={onDismiss} listAt={listAt} />;
         case "ghost":
           return <Row lead={<Ring />} title={`“${entry.transcript}”`} meta={NOTIFICATION_STATUS.working} />;
         case "loading":
@@ -587,6 +593,8 @@ function useTodayRead(
   const now = useNow();
   const appDay = bundle?.today ?? "";
   const day = overview.data?.today ?? appDay;
+  // A row's day is worded against the server's day, as the rest of Home is: its midday (UTC), that same day in the app's zone.
+  const appNow = useMemo(() => new Date(`${appDay}T12:00:00Z`), [appDay]);
   const list = useMemo((): TodayList => {
     if (!collection) return { kind: "log", items: [] };
     if (configured) return entriesList(collection, configured, flattenRows(table.data), appDay);
@@ -601,7 +609,7 @@ function useTodayRead(
       const older = flattenRows(table.data).filter((r) => !seen.has(r.id));
       return {
         ...own,
-        items: [...own.items, ...todayList(collection, { rows: older }, { day: appDay, now: new Date() }).items],
+        items: [...own.items, ...todayList(collection, { rows: older }, { day: appDay, now: appNow }).items],
       };
     }
     if (!todo) {
@@ -609,7 +617,7 @@ function useTodayRead(
       const rows = (today ?? NO_ENTRIES).rows;
       const seen = new Set(rows.map((r) => r.id));
       const older = flattenRows(table.data).filter((r) => !seen.has(r.id));
-      return todayList(collection, { rows: [...rows, ...older] }, { day: appDay, now: new Date() });
+      return todayList(collection, { rows: [...rows, ...older] }, { day: appDay, now: appNow });
     }
     const pages: UpcomingRow[] = beyond ? (upcoming.data?.pages.flatMap((p) => p.rows) ?? []) : [];
     const seen = new Set(due.map((r) => r.id));
@@ -629,6 +637,7 @@ function useTodayRead(
     today,
     table.data,
     appDay,
+    appNow,
     due,
     beyond,
     upcoming.data,
@@ -636,7 +645,8 @@ function useTodayRead(
   ]);
   const held = useMemo(() => {
     const ids = new Set<string>();
-    if (widget && collection) return widgetHeld(collection, widget, widgetData, flattenRows(table.data), tablePaged, leaving);
+    if (widget && collection)
+      return widgetHeld(collection, widget, widgetData, flattenRows(table.data), tablePaged, leaving);
     if (todo) {
       for (const r of due) ids.add(r.id);
       for (const p of upcoming.data?.pages ?? []) for (const r of p.rows) ids.add(r.id);
@@ -850,12 +860,7 @@ const JobRow = memo(function JobRow({ card, onDismiss, listAt }: JobRowProps) {
     <Ring />
   );
   return (
-    <Animated.View
-      ref={self}
-      collapsable={false}
-      entering={FADE_IN}
-      testID={`job-card-${card.key}`}
-    >
+    <Animated.View ref={self} collapsable={false} entering={FADE_IN} testID={`job-card-${card.key}`}>
       <Row
         lead={lead}
         title={cardTitle(card) ?? (card.kind === "voice" ? "Recording" : "Entry")}
@@ -913,7 +918,7 @@ function Row({ lead, title, meta, metaTone = "ink3", trailing, label, testID }: 
   );
 }
 
-/** Work in progress: a grey ring with a blue arc going round (standing still under Reduce Motion). */
+/** Work in progress: a quiet ring with a white arc going round (standing still under Reduce Motion). */
 function Ring() {
   const ink = useInk();
   const reduced = useReducedMotion();
@@ -933,7 +938,7 @@ function Ring() {
           cy={10}
           r={9}
           fill="none"
-          stroke={HOME.active}
+          stroke={ink.ink}
           strokeWidth={2}
           strokeLinecap="round"
           strokeDasharray="12.44 56.55"

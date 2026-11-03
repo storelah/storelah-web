@@ -432,7 +432,9 @@ describe("the Entries half of an app with layout.home.entries", () => {
   it("reads the table it names, and old apps go on deriving theirs", () => {
     const tasksTable = { ...expenses, key: "tasks" };
     const app = (config: unknown) => ({ config });
-    const named = { app: app({ layout: { home: { entries: { table: "tasks", title: "t", value: [], day: "added" } } } }) };
+    const named = {
+      app: app({ layout: { home: { entries: { table: "tasks", title: "t", value: [], day: "added" } } } }),
+    };
     const bundle = { collections: [expenses, tasksTable], components: [] };
     expect(homeCollection({ ...bundle, ...named } as never, [])).toBe(tasksTable);
     expect(homeCollection({ ...bundle, app: app(null) } as never, [])).toBe(expenses);
@@ -450,12 +452,19 @@ describe("which cards Home draws", () => {
   const blocks = (id: string, order: number) => comp(id, "blocks", { home: { order } });
 
   it("takes the ones a template places, of any type, by their order", () => {
-    const list = [comp("table", "table"), blocks("b", 2), comp("w", "widget", { home: { order: 1 } }), comp("s", "summary_card")];
+    const list = [
+      comp("table", "table"),
+      blocks("b", 2),
+      comp("w", "widget", { home: { order: 1 } }),
+      comp("s", "summary_card"),
+    ];
     expect(glanceComponents(list).map((c) => c.id)).toEqual(["w", "b"]);
   });
 
   it("asks for Home's cards alone only when nothing else on Home reads the batch", () => {
-    const layout = { app: { config: { layout: { home: { entries: { table: "t", title: "a", value: [], day: "added" } } } } } };
+    const layout = {
+      app: { config: { layout: { home: { entries: { table: "t", title: "a", value: [], day: "added" } } } } },
+    };
     const placed = [blocks("b", 1)];
     expect(homeSurface(layout as never, placed)).toBe("home");
     // An old app's list reads the batch too, and one request answers both.

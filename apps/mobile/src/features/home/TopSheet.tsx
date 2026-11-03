@@ -97,9 +97,7 @@ export function TopSheet({ apps, index, onSelect, onOpen, today, children, leave
             index={index}
             onSwipe={onSelect}
             renderPage={(at, { near, height }) => (
-              <View style={styles.page}>
-                {near ? <AppCards app={apps[at]} /> : <View style={{ height }} />}
-              </View>
+              <View style={styles.page}>{near ? <AppCards app={apps[at]} /> : <View style={{ height }} />}</View>
             )}
           />
         ) : (

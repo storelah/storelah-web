@@ -60,7 +60,7 @@ export const TEXT = {
   figure: { fontFamily: FONTS.regular, fontSize: TYPE.xxl, lineHeight: 36, letterSpacing: -0.6 },
   /** A smaller figure, beside a ring or a bar. */
   figureSm: { fontFamily: FONTS.regular, fontSize: TYPE.xl, lineHeight: 30, letterSpacing: -0.48 },
-  /** A big name: Home's app switcher, a sheet's title. */
+  /** A big name: a sheet's title. */
   title: { fontFamily: FONTS.semibold, fontSize: TYPE.xl, lineHeight: 30, letterSpacing: -0.48 },
   /** A list's or section's head, a button's words ("Saved in Money", "Open Money"). */
   heading: { fontFamily: FONTS.medium, fontSize: TYPE.lg, lineHeight: 22 },
@@ -360,22 +360,16 @@ export function heatShade(
 }
 
 /**
- * Home (app/(tabs)/apps/index.tsx): a light sheet over a dark band. The band's inks re-declare the neutrals for dark
- * ground (DarkInkProvider), so Text, Icon and Chip read correctly inside it without knowing where they sit.
+ * The dark band's looks (Notifications, the floating bar). Its inks re-declare the neutrals for dark ground
+ * (DarkInkProvider), so Text, Icon and Chip read correctly inside it without knowing where they sit.
  */
 export const HOME = {
   /** The band under the sheet, the Today card on it, and the raised fills inside (the "Aa" badge, a stop button). */
   band: "#0a0a0a",
   card: "#1c1c1e",
   raised: "#2c2c2e",
-  /** The work-in-progress arc of a capture row (the switcher's selected name is the band's plain white ink). */
+  /** A saved entry's light on the app's name (BinFlight.tsx). */
   active: "#5aa2f6",
-  /**
-   * The switcher's other names: white at 35 % on the band (3.1:1 on #0a0a0a, the large-text floor for its 24 pt
-   * semibold), and at 55 % under Increase Contrast (6.3:1). White, not the band's blue-grey ink3, so they blend.
-   */
-  idle: "rgba(255, 255, 255, 0.35)",
-  idleStrong: "rgba(255, 255, 255, 0.55)",
   /** The "Listening" word's sweep: a soft grey with a white highlight passing through it. */
   shinyBase: "#b5b5b5",
   shinyLight: "#ffffff",
@@ -399,9 +393,16 @@ export const HOME = {
   dockFade: `linear-gradient(to bottom, ${COLORS.paperClear} 0%, ${COLORS.paper} 100%)`,
   /** The dot under the tab in front (`poc.html` .tb.on .cur). */
   dockDot: "#6b97ff",
-  /** The foot of the sheet's glance when it scrolls (past the fixed sheet's room): the cards fade into the sheet's white. */
-  sheetEdge: "linear-gradient(to bottom, rgba(255, 255, 255, 0) 0%, #ffffff 100%)",
 } as const;
+
+/** The logo sphere's gradient (`poc.html` sphere). */
+export const LOGO_STOPS = [
+  ["0", "#010314"],
+  ["0.44", "#000c3e"],
+  ["0.5", "#185aff"],
+  ["0.62", "#043ecd"],
+  ["1", "#0432aa"],
+] as const;
 
 /** A light page's white faded in behind the dock (FloatingTabBar): clear at its top, the page's white at the foot. */
 export const PAGE_DOCK_FADE = "linear-gradient(to bottom, rgba(255, 255, 255, 0) 0%, #ffffff 100%)";

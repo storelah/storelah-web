@@ -225,7 +225,10 @@ const now = { defaultNow: true };
 export const EXPENSES_V2: TemplateSpec = {
   specVersion: 2,
   revision: 1,
-  layout: { fixed: true },
+  layout: {
+    fixed: true,
+    home: { entries: { table: "expenses", title: "item", value: [{ field: "amount" }], day: "date" } },
+  },
   app: { name: "Expenses", slug: "finance", description: "What you can spend each day until your next payday.", icon: "wallet", iconColor: "green", color: "green", themed: true },
   collections: [
     {

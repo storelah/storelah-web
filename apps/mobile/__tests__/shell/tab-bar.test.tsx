@@ -69,7 +69,9 @@ describe("dockShows", () => {
   it("shows on Home, an app's page, the grid and Notifications, and before the stack has drawn", () => {
     expect(dockShows(apps([{ name: "index" }]))).toBe(true);
     expect(dockShows(apps([{ name: "index" }, { name: "[slug]", params: { slug: "gym" } }]))).toBe(true);
-    expect(dockShows(apps([{ name: "index" }, { name: "[slug]", params: { slug: "gym", view: "structure" } }]))).toBe(true);
+    expect(dockShows(apps([{ name: "index" }, { name: "[slug]", params: { slug: "gym", view: "structure" } }]))).toBe(
+      true,
+    );
     expect(dockShows(apps([{ name: "index" }, { name: "all_apps" }]))).toBe(true);
     expect(dockShows({ key: "n", name: "notifications" } as never)).toBe(true);
     expect(dockShows(undefined)).toBe(true);
@@ -330,7 +332,12 @@ describe("FloatingTabBar", () => {
     const shown = { get: () => 1, value: 1 } as unknown as SharedValue<number>;
     rerender(<FloatingTabBar {...props().p} pageFade={shown} />);
     const fade = screen.getByTestId("tab-bar-page-fade");
-    expect(fade).toHaveStyle({ position: "absolute", bottom: 0, height: DOCK_FADE, experimental_backgroundImage: PAGE_DOCK_FADE });
+    expect(fade).toHaveStyle({
+      position: "absolute",
+      bottom: 0,
+      height: DOCK_FADE,
+      experimental_backgroundImage: PAGE_DOCK_FADE,
+    });
     expect(fade.props.pointerEvents).toBe("none");
     expect(screen.queryByTestId("tab-bar-side")).toBeNull();
   });

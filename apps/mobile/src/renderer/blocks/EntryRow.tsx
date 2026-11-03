@@ -93,7 +93,11 @@ export function EntryRow({
       </View>
       {trailing ? (
         <View style={styles.trailing}>
-          <Text tabular style={paper ? HOME_TEXT.row : size === "card" ? TEXT.heading : GLANCE_TEXT.unit} numberOfLines={1}>
+          <Text
+            tabular
+            style={paper ? HOME_TEXT.row : size === "card" ? TEXT.heading : GLANCE_TEXT.unit}
+            numberOfLines={1}
+          >
             {trailing}
           </Text>
           {trailingIcon === "trendUp" ? (

@@ -10,7 +10,14 @@ export const SPHERE = 30;
  * Home's header and the first page's top (`poc.html` .hsheet, .hhead, .hpage): the head starts `belowStatusBar` under
  * the status bar, its first row as tall as the ‹ › buttons, the date `gap` under it on a 22 pt line.
  */
-export const HOME_HEAD = { belowStatusBar: 4, padY: 6, gap: 8, arrow: 38, date: HOME_TEXT.date.lineHeight, pageTop: 12 };
+export const HOME_HEAD = {
+  belowStatusBar: 4,
+  padY: 6,
+  gap: 8,
+  arrow: 38,
+  date: HOME_TEXT.date.lineHeight,
+  pageTop: 12,
+};
 
 /**
  * The first card's top on Home, under the status bar. An app page opened from Home puts its card at this height

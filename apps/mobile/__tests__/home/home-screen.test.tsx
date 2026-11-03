@@ -139,7 +139,12 @@ let widgetTodos = false;
 let entriesLayout = false;
 const flagTasks = {
   ...tasks,
-  fields: [field("task", "text", 0), field("due", "date", 1), field("done", "boolean", 2), field("done_at", "datetime", 3)],
+  fields: [
+    field("task", "text", 0),
+    field("due", "date", 1),
+    field("done", "boolean", 2),
+    field("done_at", "datetime", 3),
+  ],
 };
 const todoWidget = comp("today", "widget", {
   collection: "tasks",
@@ -152,7 +157,14 @@ const todoWidget = comp("today", "widget", {
   home: { order: 1, rows: 3, unit: " left" },
   page: false,
 });
-const openTask = (id: string, title: string, due: string) => ({ id, title, due, time: null, done: false, doneAt: null });
+const openTask = (id: string, title: string, due: string) => ({
+  id,
+  title,
+  due,
+  time: null,
+  done: false,
+  doneAt: null,
+});
 function seed() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
   client.setQueryData(qk.apps, {
@@ -175,7 +187,11 @@ function seed() {
       {
         ...app("money", "Money", "wallet"),
         config: entriesLayout
-          ? { layout: { home: { entries: { table: "expenses", title: "item", value: [{ field: "amount" }], day: "date" } } } }
+          ? {
+              layout: {
+                home: { entries: { table: "expenses", title: "item", value: [{ field: "amount" }], day: "date" } },
+              },
+            }
           : null,
       },
       [expenses],
@@ -205,22 +221,23 @@ function seed() {
       today: TODAY,
       filters: [],
     });
-  } else client.setQueryData(
-    qk.app("todos"),
-    bundle(
-      app("todos", "To-dos", "check"),
-      [tasks],
-      [
-        comp("next", "upcoming", {
-          collection: "tasks",
-          dateField: "due",
-          titleField: "task",
-          statusField: "status",
-          doneValue: "done",
-        }),
-      ],
-    ),
-  );
+  } else
+    client.setQueryData(
+      qk.app("todos"),
+      bundle(
+        app("todos", "To-dos", "check"),
+        [tasks],
+        [
+          comp("next", "upcoming", {
+            collection: "tasks",
+            dateField: "due",
+            titleField: "task",
+            statusField: "status",
+            doneValue: "done",
+          }),
+        ],
+      ),
+    );
   // The to-do list is the Upcoming card's own rows, from the Overview batch.
   if (seedTodos && !widgetTodos)
     client.setQueryData(qk.appData("todos", []), {
@@ -360,8 +377,18 @@ describe("Home", () => {
     entriesLayout = true;
     tableRows = [
       { id: "e1", seq: 3, source: "form", data: { date: TODAY, item: "Teh ais", amount: 5, payment: "cash" } },
-      { id: "e2", seq: 2, source: "form", data: { date: "2026-10-15", item: "Grab home", amount: 18, payment: "cash" } },
-      { id: "e3", seq: 1, source: "form", data: { date: "2026-10-13", item: "Nasi lemak", amount: 9, payment: "cash" } },
+      {
+        id: "e2",
+        seq: 2,
+        source: "form",
+        data: { date: "2026-10-15", item: "Grab home", amount: 18, payment: "cash" },
+      },
+      {
+        id: "e3",
+        seq: 1,
+        source: "form",
+        data: { date: "2026-10-13", item: "Nasi lemak", amount: 9, payment: "cash" },
+      },
     ];
     show();
     expect(screen.getByText("Teh ais")).toBeOnTheScreen();
@@ -555,8 +582,18 @@ describe("Home", () => {
   it("lists the newest entries whatever their day, newest first, and nothing under them repeats the count", () => {
     todayRows = [];
     tableRows = [
-      { id: "y1", seq: 18, source: "form", data: { date: "2026-10-15", item: "Nasi lemak", amount: 5, payment: "cash" } },
-      { id: "y0", seq: 17, source: "form", data: { date: "2026-10-14", item: "Roti canai", amount: 3, payment: "cash" } },
+      {
+        id: "y1",
+        seq: 18,
+        source: "form",
+        data: { date: "2026-10-15", item: "Nasi lemak", amount: 5, payment: "cash" },
+      },
+      {
+        id: "y0",
+        seq: 17,
+        source: "form",
+        data: { date: "2026-10-14", item: "Roti canai", amount: 3, payment: "cash" },
+      },
       { id: "y9", seq: 16, source: "form", data: { date: "2026-10-13", item: "Kopi", amount: 2, payment: "cash" } },
       { id: "y8", seq: 15, source: "form", data: { date: "2026-10-12", item: "Milo", amount: 2, payment: "cash" } },
     ];
@@ -734,7 +771,9 @@ describe("Home's rows paged and its to-dos checked off", () => {
   });
   const check = (name: string) =>
     act(async () => {
-      fireEvent(screen.getByRole("button", { name }), "accessibilityAction", { nativeEvent: { actionName: "activate" } });
+      fireEvent(screen.getByRole("button", { name }), "accessibilityAction", {
+        nativeEvent: { actionName: "activate" },
+      });
     });
   /**
    * Holds every Reanimated timing (a check's ring, a row's rest and fade): each ends only when the test runs the end it
@@ -743,7 +782,11 @@ describe("Home's rows paged and its to-dos checked off", () => {
   const holdTimings = () => {
     const R = jest.requireMock<typeof import("react-native-reanimated")>("react-native-reanimated");
     const ends: (() => void)[] = [];
-    const spy = jest.spyOn(R, "withTiming").mockImplementation(((to: number, _c: unknown, done?: (f: boolean) => void) => {
+    const spy = jest.spyOn(R, "withTiming").mockImplementation(((
+      to: number,
+      _c: unknown,
+      done?: (f: boolean) => void,
+    ) => {
       if (done) ends.push(() => done(true));
       return to;
     }) as typeof R.withTiming);
@@ -784,7 +827,9 @@ describe("Home's rows paged and its to-dos checked off", () => {
     openTodos();
     expect(await screen.findByText("Book dentist")).toBeOnTheScreen();
     await check("Mark Renew road tax Done");
-    await waitFor(() => expect(within(screen.getByTestId("home-today-row-t2")).getAllByText("Pay TNB")).toHaveLength(1));
+    await waitFor(() =>
+      expect(within(screen.getByTestId("home-today-row-t2")).getAllByText("Pay TNB")).toHaveLength(1),
+    );
     // The page already loaded stays: never emptied while the card's last row moved from t1 to t2.
     expect(screen.getByText("Book dentist")).toBeOnTheScreen();
     expect(screen.queryByTestId("home-today-row-t1")).toBeNull();
@@ -800,7 +845,10 @@ describe("Home's rows paged and its to-dos checked off", () => {
     // The check's ring and the row's leave animation, held: each ends only when the test lets it.
     const timing = holdTimings();
     openTodos();
-    const card = () => client!.getQueryData<{ components: { today: { data: { items: { id: string; done: boolean }[] } } } }>(qk.appData("todos", []))!.components.today.data;
+    const card = () =>
+      client!.getQueryData<{ components: { today: { data: { items: { id: string; done: boolean }[] } } } }>(
+        qk.appData("todos", []),
+      )!.components.today.data;
     expect(await screen.findByTestId("home-today-row-t1")).toBeOnTheScreen();
     await check("Mark Renew road tax Done");
     // The ring runs: the title reads done, the check is still open, nothing is saved and the sheet's card is unchanged.
@@ -872,10 +920,7 @@ describe("Home's rows paged and its to-dos checked off", () => {
     await check("Mark Renew road tax Done");
     // Its ring closes: the change is made, and the row starts on its way out.
     await timing.finish();
-    const rows = () =>
-      screen
-        .queryAllByTestId(/^home-today-row-/)
-        .map((r) => r.props.testID);
+    const rows = () => screen.queryAllByTestId(/^home-today-row-/).map((r) => r.props.testID);
     // The PATCH settles and the Overview is read again without t1, while the fade is still running.
     await waitFor(() => expect(calls.filter((c) => c.url.includes("/apps/todos/data")).length).toBeGreaterThan(0));
     await act(async () => {
@@ -930,7 +975,9 @@ describe("Home's rows paged and its to-dos checked off", () => {
     await timing.finish();
     // Away to Money mid-fade (the to-do band and its row unmount), the to-do opened again elsewhere, then back.
     act(() => {
-      fireEvent(screen.getByRole("tab", { name: "Money" }), "accessibilityAction", { nativeEvent: { actionName: "activate" } });
+      fireEvent(screen.getByRole("tab", { name: "Money" }), "accessibilityAction", {
+        nativeEvent: { actionName: "activate" },
+      });
     });
     await act(async () => {
       await new Promise((r) => setTimeout(r, 20));
