@@ -43,7 +43,6 @@ export function DockSlot({ appId }: { appId?: string }) {
 export function DockHost({ userId }: { userId: string }) {
   const slot = useContext(DockContext)?.slot ?? null;
   return (
-    // data-tabbar: steps aside with the tab bar while a build chat has its prompt bar pinned to the bottom (globals.css).
     <div data-tabbar className="contents">
       <CaptureDock appId={slot?.appId} userId={userId} />
     </div>

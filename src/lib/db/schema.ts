@@ -499,9 +499,9 @@ export const recordEdits = pgTable(
 export type RecordEditChange = { key: string; type: string };
 
 /**
- * A conversation with the builder on the home page (src/lib/ai/build-chat.ts), stored as the AI SDK's
- * UI messages so it can be reopened exactly as it was drawn: questions, build progress, view previews.
- * Owned by one signed-in user within the tenant.
+ * A conversation with the builder, stored as the AI SDK's UI messages: questions, build progress, view previews.
+ * Owned by one signed-in user within the tenant. Building an app by chat has ended (/api/conversations refuses); the
+ * rows are kept, and nothing reads them any more.
  */
 export const conversations = pgTable(
   "conversations",

@@ -1,6 +1,6 @@
 /**
  * POST { code } from the landing page's hidden unlock (hold the wordmark). Public (under /api/prerelease in
- * PUBLIC_API, src/proxy.ts). Right code: a signed-in user is admitted at once ({ next: "/build" }; the page goes on to
+ * PUBLIC_API, src/proxy.ts). Right code: a signed-in user is admitted at once ({ next: "/apps" }; the page goes on to
  * its own `?next=` if it has one); anyone else gets the short-lived pass cookie and { next: "signin" }, and Google
  * sign-in returns to /api/prerelease/claim.
  * Wrong codes are limited per IP (5 per 10 minutes), as the code is short.
@@ -37,7 +37,7 @@ export async function POST(req: Request) {
   const session = await auth.api.getSession({ headers: await headers() });
   if (session) {
     await admit(session.user.id);
-    return NextResponse.json({ ok: true, next: "/build" });
+    return NextResponse.json({ ok: true, next: "/apps" });
   }
   const res = NextResponse.json({ ok: true, next: "signin" });
   res.cookies.set(PASS_COOKIE, makePass(now), {

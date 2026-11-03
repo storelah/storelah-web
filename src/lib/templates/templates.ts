@@ -7,10 +7,10 @@
  * Every read runs inside withTenant, so RLS (drizzle/0000_baseline.sql) applies on top: published rows are readable
  * by all, a tenant writes only its own. Adopting builds the app through applyBlueprint.
  */
-import { and, asc, eq, isNull, sql } from "drizzle-orm";
+import { and, eq, isNull, sql } from "drizzle-orm";
 import { applyBlueprint } from "@/lib/ai/blueprint";
 import { getAppBundle } from "@/lib/apps";
-import { withTenant, type Tx } from "@/lib/db/client";
+import { withTenant } from "@/lib/db/client";
 import * as t from "@/lib/db/schema";
 import { NO_WORKSPACE_TENANT_ID } from "@/lib/db/workspace";
 import { CLIENT_HEADER } from "@storelah/shared/api/contracts";
@@ -45,7 +45,7 @@ export type TemplateSummary = {
   /** Things to say to it, as said: its page's "Say it like this". Empty for all but Storelah's featured templates. */
   examples: string[];
   category: t.TemplateCategory;
-  /** One of Storelah's general bases (listed on the Build page), not a specific case. */
+  /** One of Storelah's general bases, not a specific case. */
   starter: boolean;
   icon: string | null;
   iconColor: string | null;
@@ -257,18 +257,7 @@ export const templateLink = (slug: string, spec: TemplateSpec) => ({
   rules: tableRulesOf(spec),
 });
 
-/**
- * The template a build conversation starts from, new or saved, or why it can't: gone (404), or one that only setup
- * builds (400, worded for who asked, as /adopt is). A saved conversation's slug is held to the same rule.
- */
-export async function templateForBuild(tenantId: string, slug: string, headers: Headers): Promise<{ ok: true; template: TemplateDetail } | { ok: false; status: 400 | 404; error: string }> {
-  const template = await getTemplate(slug, tenantId);
-  if (!template) return { ok: false, status: 404, error: "That template is no longer available. Pick another to start." };
-  if (needsSetup(template.spec)) return { ok: false, status: 400, error: setupNeededReason(headers) };
-  return { ok: true, template };
-}
-
-/** One more app made from a published template (the gallery's count): adopting, or a build chat that started from it. */
+/** One more app made from a published template (the gallery's count): adopting it, or setting it up. */
 export async function countAdoption(tenantId: string, slug: string): Promise<void> {
   await withTenant(tenantId, (tx) => tx.execute(sql`select template_adopted(${slug})`));
 }

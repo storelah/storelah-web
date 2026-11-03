@@ -4,8 +4,7 @@
  * is the app's local day, and the resolved theme tokens equal what the web's `themeVars` emits for every palette.
  * The data routes (src/lib/component-data.ts: overviewData, componentData) give every seeded type exactly what its web
  * view's `load` returns, the Renderer's Problem text for a card it cannot draw, and null for a form. The table summary
- * (collectionSummary) and the builder conversations (listConversations / getConversation as their routes send them)
- * match their contracts, and another tenant or user gets null. The template list with `?detail=1` and the captures page
+ * (collectionSummary) matches its contract, and another tenant gets null. The template list with `?detail=1` and the captures page
  * with the server's `now` match theirs too (T19).
  *
  * Needs a real, migrated Postgres, so those are skipped unless TEST_DATABASE_URL is set (see tenant-isolation.test.ts).
@@ -325,18 +324,15 @@ describe("mobile data routes: overview and single component data", { skip }, () 
   });
 });
 
-describe("mobile routes: table summary and builder conversations", { skip }, () => {
+describe("mobile routes: table summary", { skip }, () => {
   let lib: DataLib;
-  let conv: typeof import("@/lib/conversations");
   const tenantIds: string[] = [];
   const userIds: string[] = [];
   let collectionId = "";
   let processingId = "";
-  const conversationId = randomUUID();
 
   before(async () => {
     lib = await loadData();
-    conv = await import("@/lib/conversations");
     const { db, t, withTenant, eq, and } = lib;
     for (const name of ["e", "f"]) {
       const [tenant] = await db.insert(t.tenants).values({ name: `mobile-summary ${name}` }).returning({ id: t.tenants.id });
@@ -361,8 +357,6 @@ describe("mobile routes: table summary and builder conversations", { skip }, () 
         .returning({ id: t.captures.id });
       processingId = caps[0].id;
     });
-    const messages = [{ id: "m1", role: "user", parts: [{ type: "text", text: "A shop sales tracker" }] }] as never;
-    await conv.saveConversation(tenantId, userIds[0], conversationId, messages, null);
   });
 
   after(async () => {
@@ -462,22 +456,6 @@ describe("mobile routes: table summary and builder conversations", { skip }, () 
       assert.deepEqual((await records.tablePage(tenantId, col, bySeq, cursor(c))).rows.map((r) => r.id), top, JSON.stringify(c));
       await records.tablePage(tenantId, col, byDate, cursor(c));
     }
-  });
-
-  test("conversations as the routes send them match their contracts; another user gets nothing", async () => {
-    const rows = await conv.listConversations(tenantIds[0], userIds[0]);
-    const list = { conversations: rows.map((r) => ({ id: r.id, title: r.title, updatedAt: r.updatedAt.toISOString() })) };
-    assertShape(lib.ConversationsResponse, list, "conversations");
-    assert.deepEqual(list.conversations.map((c) => [c.id, c.title]), [[conversationId, "A shop sales tracker"]]);
-    const one = await conv.getConversation(tenantIds[0], userIds[0], conversationId);
-    assert.ok(one);
-    assertShape(lib.ConversationResponse, wire(one), "conversation");
-    assert.equal(one.templateSlug, null);
-    // Another user, in this tenant's transaction or their own: no row.
-    assert.equal(await conv.getConversation(tenantIds[0], userIds[1], conversationId), null);
-    assert.equal(await conv.getConversation(tenantIds[1], userIds[1], conversationId), null);
-    assert.deepEqual(await conv.listConversations(tenantIds[0], userIds[1]), []);
-    assert.equal(await conv.getConversation(tenantIds[0], userIds[0], "not-a-uuid"), null);
   });
 });
 

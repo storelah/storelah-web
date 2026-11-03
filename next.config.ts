@@ -22,6 +22,10 @@ const nextConfig: NextConfig = {
       { source: "/docs/templates/:slug", destination: "/templates/:slug", permanent: true },
       // Notifications was called Logs. The query (?entry=, ?tab=) is passed on.
       { source: "/logs", destination: "/notifications", permanent: true },
+      // Build is gone: a new app starts from a template (docs/architecture/template-foundation.md, "Expenses only").
+      // Not permanent, so the path is free again should it come back. The query is passed on, and ignored there.
+      { source: "/build", destination: "/templates", permanent: false },
+      { source: "/build/:path*", destination: "/templates", permanent: false },
     ];
   },
 };

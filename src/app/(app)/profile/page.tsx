@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { HugeiconsIcon } from "@hugeicons/react";
-import { ArrowRight01Icon, BubbleChatIcon, Layers01Icon, Shield01Icon } from "@hugeicons/core-free-icons";
+import { ArrowRight01Icon, Layers01Icon, Shield01Icon } from "@hugeicons/core-free-icons";
 import { SignOutButton } from "@/components/auth/SignOutButton";
 import { ConnectedAis } from "@/components/connect/ConnectedAis";
 import { UsageQuotas } from "@/components/UsageQuotas";
@@ -23,7 +23,6 @@ export default async function ProfilePage() {
   const tenantId = await currentTenantId();
   const usage = await weeklyUsage(user.userId);
   const places = [
-    { href: "/chats", label: "Chats", sub: "Your conversations with the builder", icon: BubbleChatIcon },
     { href: "/templates", label: "Templates", sub: "Browse every template", icon: Layers01Icon },
     ...(user.role === "admin" && !user.simulation ? [{ href: "/admin", label: "Admin", sub: "The admin panel", icon: Shield01Icon }] : []),
   ];

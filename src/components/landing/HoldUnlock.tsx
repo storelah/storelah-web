@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useId, useRef, useState } from "react";
 import CodeSlots, { type CodeSlotsStatus } from "@/components/reactbits/CodeSlots";
 import { authClient } from "@/lib/auth-client";
-import { gateHref, nextOrBuild } from "@/lib/next-path";
+import { gateHref, nextOrApps } from "@/lib/next-path";
 import { PRERELEASE_CODE_LENGTH } from "@/lib/prerelease";
 
 /** How long the wordmark must be held before the code box opens. */
@@ -21,7 +21,7 @@ const SLOT_GAP = 8;
  * The landing header's wordmark, with a hidden way past the waitlist for people who were given the pre-release code.
  * Press and hold it: a blue ring fills around the sphere and a glow blooms out of it; at 3 s the code box opens. Let go
  * earlier and it all settles back. Right code: Google sign-in, then straight into the app (src/lib/prerelease-pass.ts):
- * to the page that sent them here (`?next=`, from the app's gate, src/lib/next-path.ts), else Build.
+ * to the page that sent them here (`?next=`, from the app's gate, src/lib/next-path.ts), else their apps.
  *
  * It is a real button, not an image: a long press on iOS must not open the image callout, select the word or lift a
  * drag preview, so the button has no touch callout, no text selection and no double-tap zoom (touch-action:
@@ -167,9 +167,9 @@ function UnlockDialog({ onClose }: { onClose: () => void }) {
       const json = (await res.json().catch(() => ({}))) as { next?: string; error?: string };
       if (!res.ok) throw new Error(json.error ?? "That code isn't right.");
       setStatus("success");
-      // Back to the page the app's gate sent them from, else Build.
+      // Back to the page the app's gate sent them from, else their apps.
       const next = new URLSearchParams(window.location.search).get("next");
-      const to = nextOrBuild(next);
+      const to = nextOrApps(next);
       if (json.next === "signin") {
         setMessage("Opening Google");
         // Resolves with an error instead of throwing when sign-in cannot start: shown, and the box can be used again.

@@ -3,23 +3,21 @@
  * every template Storelah has seeded (agent/tests/fixtures/templates.ts: the old apps people still have) and its
  * sample entries, a calendar (no template has one) so all fifteen view types draw, a Nest egg app
  * whose Overview leads with more glance cards than Home's sheet has room for (the sheet stops at its cap and the glance
- * scrolls; Today fits fewer rows) with a busy day of deposits, one capture and one builder chat, and Storelah's default templates (published, as `pnpm templates:seed` makes them) for Templates
- * and Build. Then prints the E2E sign-in link (scripts/dev-session.ts), the flows' SESSION_URL. Run it before
+ * scrolls; Today fits fewer rows) with a busy day of deposits, one capture, and Storelah's templates (Expenses, as
+ * `pnpm templates:seed` leaves them) for Templates. Then prints the E2E sign-in link (scripts/dev-session.ts), the flows' SESSION_URL. Run it before
  * each run of the flows: their last flow signs out, which ends the session.
  * Test database only: it refuses anything but localhost:5499 (assertTestDatabase in scripts/local-only.ts).
  *
  *   pnpm tsx --tsconfig tsconfig.json scripts/mobile-e2e-seed.ts [email] [--reseed]
  *
- * The apps are made once per user; --reseed deletes that user's apps, captures and builder chats and makes them again.
+ * The apps are made once per user; --reseed deletes that user's apps and captures and makes them again.
  * Expenses is Aina's (scripts/seed-expenses-sample.ts), set up through its steps, for the simulator's screenshots beside
  * poc.html. Every day it writes is the server's (src/lib/money/clock.ts): with MONEY_TODAY=2026-11-15, the samples
  * are written around that day, as the server will read them.
  */
 import "dotenv/config";
-import { randomUUID } from "node:crypto";
 import { and, asc, eq } from "drizzle-orm";
 import { applyBlueprint } from "@/lib/ai/blueprint";
-import { saveConversation } from "@/lib/conversations";
 import { APP_TZ, localDate, localIso, zonedInstant } from "@storelah/shared/clock";
 import { db, pool, withTenant } from "@/lib/db/client";
 import * as t from "@/lib/db/schema";
@@ -142,7 +140,7 @@ async function addCalendar(tenantId: string, appId: string, tpl: (typeof ALL_TEM
 /** Now, on the server's day: noon of MONEY_TODAY when it pins one. */
 const seedNow = (): Date => (process.env.MONEY_TODAY ? new Date(`${serverToday()}T12:00:00+08:00`) : new Date());
 
-async function seedApps(tenantId: string, userId: string): Promise<void> {
+async function seedApps(tenantId: string): Promise<void> {
   const today = seedNow();
   // Only setup builds Expenses: Aina's, from her answers, up to the server's today. First, so it takes its name before
   // the Expenses starter does.
@@ -159,8 +157,6 @@ async function seedApps(tenantId: string, userId: string): Promise<void> {
   await seedSavings(tenantId, today);
   // Home opens on the newest app, and the simulator's screenshots stand beside the prototype's Home.
   await withTenant(tenantId, (tx) => tx.update(t.apps).set({ createdAt: new Date() }).where(and(eq(t.apps.tenantId, tenantId), eq(t.apps.slug, expenses))));
-  const messages = [{ id: "m1", role: "user", parts: [{ type: "text", text: "A gym tracker" }] }] as never;
-  await saveConversation(tenantId, userId, randomUUID(), messages, null);
   // Filed under Gym's first table: "Logs and Recordings" looks for it in Gym's Recordings (any table of the tenant's
   // came back in no set order, so a reseed could file it under another app).
   await withTenant(tenantId, async (tx) => {
@@ -186,15 +182,14 @@ async function main() {
   const tenantId = await ensureWorkspace(userId, email.split("@")[0]);
   const apps = await withTenant(tenantId, (tx) => tx.select({ id: t.apps.id }).from(t.apps).where(eq(t.apps.tenantId, tenantId)));
   if (apps.length > 0 && args.includes("--reseed")) {
-    // seedApps also saves a capture and a builder chat each run, and a capture outlives its app (collection_id is set
-    // null), so clear those too or every reseed adds another copy to Logs and Chats.
+    // seedApps also saves a capture each run, and a capture outlives its app (collection_id is set null), so clear
+    // those too or every reseed adds another copy to Notifications. A builder chat an earlier run saved is left as it is.
     await withTenant(tenantId, async (tx) => {
       await tx.delete(t.captures).where(eq(t.captures.tenantId, tenantId));
-      await tx.delete(t.conversations).where(and(eq(t.conversations.tenantId, tenantId), eq(t.conversations.userId, userId)));
       await tx.delete(t.apps).where(eq(t.apps.tenantId, tenantId));
     });
   }
-  if (apps.length === 0 || args.includes("--reseed")) await seedApps(tenantId, userId);
+  if (apps.length === 0 || args.includes("--reseed")) await seedApps(tenantId);
   await seedTemplates({ log: false });
   console.log(`storelah://dev/session?cookie=${encodeURIComponent(cookieHeader)}`);
 }

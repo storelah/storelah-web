@@ -32,7 +32,7 @@ const refusedByRls = (e: unknown) => /row-level security/.test(String((e as { ca
 
 type Lib = Awaited<ReturnType<typeof load>>;
 async function load() {
-  const [{ db, withTenant }, t, drizzle, apps, jobs, pipeline, trash, schemaEdit, conversations, records, recordsLists, tenant] = await Promise.all([
+  const [{ db, withTenant }, t, drizzle, apps, jobs, pipeline, trash, schemaEdit, records, recordsLists, tenant] = await Promise.all([
     import("@/lib/db/client"),
     import("@/lib/db/schema"),
     import("drizzle-orm"),
@@ -41,12 +41,11 @@ async function load() {
     import("@/lib/ai/pipeline"),
     import("@/lib/record-trash"),
     import("@/lib/schema-edit"),
-    import("@/lib/conversations"),
     import("@/lib/records"),
     import("@/lib/records-lists"),
     import("@/lib/db/workspace"),
   ]);
-  return { db, withTenant, t, ...drizzle, apps, jobs, pipeline, trash, schemaEdit, conversations, records, recordsLists, tenant };
+  return { db, withTenant, t, ...drizzle, apps, jobs, pipeline, trash, schemaEdit, records, recordsLists, tenant };
 }
 
 /** One person's workspace with one app, table, field, entry, held capture and conversation. */
@@ -175,12 +174,13 @@ describe("one user cannot reach another user's data", { skip }, () => {
     assert.deepEqual(await bAsItIs(), before);
   });
 
-  test("conversations: A cannot open or overwrite B's", async () => {
+  test("conversations: A cannot open or overwrite B's saved chat", async () => {
+    const { withTenant, t, eq } = lib;
     const before = await bAsItIs();
-    assert.equal(await lib.conversations.getConversation(a.tenantId, a.userId, b.conversationId), null);
-    assert.equal(await lib.conversations.getConversation(a.tenantId, b.userId, b.conversationId), null);
-    assert.deepEqual(await lib.conversations.listConversations(a.tenantId, b.userId), []);
-    await lib.conversations.saveConversation(a.tenantId, a.userId, b.conversationId, []).catch(() => {});
+    // No code reads the builder's saved chats any more; they stay, and RLS still keeps each to its tenant.
+    assert.deepEqual(await withTenant(a.tenantId, (tx) => tx.select().from(t.conversations).where(eq(t.conversations.id, b.conversationId))), []);
+    const changed = await withTenant(a.tenantId, (tx) => tx.update(t.conversations).set({ title: "taken over" }).where(eq(t.conversations.id, b.conversationId)).returning({ id: t.conversations.id }));
+    assert.deepEqual(changed, []);
     assert.deepEqual(await bAsItIs(), before);
   });
 
@@ -236,7 +236,7 @@ describe("one user cannot reach another user's data", { skip }, () => {
     // app_user is the role withTenant switches to; BYPASSRLS turns every policy off, leaving only the queries' own filters.
     await db.execute(sql`alter role app_user bypassrls`);
     try {
-      const { apps, records, recordsLists, conversations, jobs, trash, schemaEdit, pipeline } = lib;
+      const { apps, records, recordsLists, jobs, trash, schemaEdit, pipeline } = lib;
       assert.deepEqual(
         (await apps.listApps(a.tenantId)).map((x) => x.id),
         [a.appId],
@@ -273,8 +273,6 @@ describe("one user cannot reach another user's data", { skip }, () => {
       assert.deepEqual((await records.tablePage(a.tenantId, bCol, { collection: "sales", columns: ["item"] })).rows, []);
       assert.equal(await records.summaryValue(a.tenantId, bCol, { aggregate: "count", period: "all" }), 0);
       assert.equal((await recordsLists.fieldValuesById(a.tenantId, bCol, [b.recordId], "item")).size, 0);
-      assert.deepEqual(await conversations.listConversations(a.tenantId, b.userId), []);
-      assert.equal(await conversations.getConversation(a.tenantId, b.userId, b.conversationId), null);
       // Writes aimed at B's rows find nothing to change.
       assert.equal(await apps.deleteApp(a.tenantId, b.slug), false);
       assert.deepEqual(await apps.updateAppAppearance(a.tenantId, b.slug, { name: "taken over" }), []);

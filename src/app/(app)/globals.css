@@ -58,11 +58,6 @@ body {
   }
 }
 
-/* The phone tab bar steps aside while a build chat has its prompt bar pinned to the bottom (BuildPrompt). */
-body[data-chatting] [data-tabbar] {
-  display: none;
-}
-
 
 /* The record button's glass orb (GlassOrb.tsx): its liquid drifts slowly at rest and quickens while recording. */
 .glass-orb {

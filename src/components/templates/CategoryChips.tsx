@@ -1,8 +1,8 @@
 /**
  * The category chips over a template gallery: "All", then "Yours" when the reader has
  * templates of their own. One row that scrolls sideways on a phone (bleeding to the screen edges) and wraps on wider screens.
- * Either links (`hrefFor`, the /templates page, which filters on ?category=) or buttons (`onSelect`, the Build page's
- * shelf, which filters in place). No state of its own, so it renders on the server or inside a client component.
+ * Either links (`hrefFor`, the /templates page, which filters on ?category=) or buttons (`onSelect`, filtering in
+ * place). No state of its own, so it renders on the server or inside a client component.
  */
 import Link from "next/link";
 import { cx } from "@/components/ui";

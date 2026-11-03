@@ -1,9 +1,11 @@
 /**
  * Mobile API smoke test: the routes the Expo app reads (app-development/01-BACKEND-CONTRACT.md §4.2), over HTTP
  * against a real `next dev`, checked against their shared contracts (packages/shared/src/api/contracts.ts).
- * Mints a session (scripts/dev-session.ts), gives its workspace one app, an entry, a capture, a conversation and a
- * published template, starts `next dev` on a free port, then: the proxy's 401, every §4.2 read, the routes a fixed
- * layout refuses, /adopt and the setup route on a template only setup builds, an entry edit (PATCH /api/records/[id]), and last the app's
+ * Mints a session (scripts/dev-session.ts), gives its workspace one app, an entry and a capture, and Storelah one
+ * published template under a test slug, starts `next dev` on a free port, then: the proxy's 401, every §4.2 read, the
+ * routes a fixed layout refuses, /adopt and the setup route on a template only setup builds, the seed taking the test
+ * template off the gallery, the routes of Build and publishing refusing an old phone build in words, /build sending the
+ * web to /templates, an entry edit (PATCH /api/records/[id]), and last the app's
  * "Delete account" (POST /api/auth/delete-user with `expo-origin: storelah://`), after which the workspace and the user
  * are gone.
  * Needs Postgres and MinIO (docker compose) but no AI keys. Test database only: it refuses anything but localhost:5499.
@@ -20,12 +22,12 @@ import { routes } from "@storelah/shared/api/routes";
 import { SIGN_IN_MESSAGE } from "@storelah/shared/api/errors";
 import { and, eq } from "drizzle-orm";
 import { applyBlueprint } from "@/lib/ai/blueprint";
-import { saveConversation } from "@/lib/conversations";
 import { db, pool, withTenant } from "@/lib/db/client";
 import * as t from "@/lib/db/schema";
 import { ensureWorkspace } from "@/lib/db/workspace";
 import { ALL_TEMPLATES as DEFAULT_TEMPLATES } from "../agent/tests/fixtures/templates";
-import { STORELAH_AUTHOR, templateLink } from "@/lib/templates/templates";
+import { STORELAH_AUTHOR, TEMPLATE_GONE, templateLink } from "@/lib/templates/templates";
+import { BUILD_ENDED, PUBLISHING_ENDED } from "@/lib/ended";
 import { LAYOUT_FIXED_EXPORT_REASON, LAYOUT_FIXED_REASON, SETUP_NEEDED_APP_REASON, SETUP_NEEDED_WEB_REASON, toBlueprint } from "@/lib/templates/spec";
 import { COLUMNS_LOCKED_REASON } from "@storelah/shared/records/write-policy";
 import { localToday } from "@storelah/shared/format";
@@ -99,10 +101,7 @@ async function main() {
       const [text] = await tx.select({ key: t.fields.key }).from(t.fields).where(and(eq(t.fields.collectionId, col.id), eq(t.fields.type, "text"))).limit(1);
       return { collectionId: col.id, recordId: rec.id, textKey: text?.key ?? null };
     });
-    const conversationId = randomUUID();
-    const messages = [{ id: "m1", role: "user", parts: [{ type: "text", text: "A smoke tracker" }] }] as never;
-    await saveConversation(tenantId, userId, conversationId, messages, null);
-    // One published template with no tenant, as scripts/templates-seed.ts writes it, so GET /api/templates/[slug] runs.
+    // One published template with no tenant, as scripts/templates-seed.ts once wrote the others, under a test slug.
     await db.insert(t.templates).values({
       slug: templateSlug,
       tenantId: null,
@@ -205,14 +204,12 @@ async function main() {
     const [fixedCol] = fixedBundle.collections;
     const refusals: [string, RequestInit, string][] = [
       [routes.views(fixed.slug), json("POST", { title: "Mine", config: { collection: "lifts", wide: false, queries: [{ name: "n", kind: "value", aggregate: "count" }], blocks: [{ type: "stat", label: "N", value: { query: "n" } }] } }), LAYOUT_FIXED_REASON],
-      [routes.designView(fixed.slug), json("POST", { request: "A chart of my sets each week" }), LAYOUT_FIXED_REASON],
       [routes.component(fixedBundle.components[0].id), json("DELETE"), LAYOUT_FIXED_REASON],
       [routes.componentOrder(fixed.slug), json("PUT", { ids: fixedBundle.components.map((c) => c.id).reverse() }), LAYOUT_FIXED_REASON],
       [routes.fields(fixedCol.id), json("POST", { label: "Mood", type: "text", description: "How it felt" }), COLUMNS_LOCKED_REASON],
       [routes.field(fixedCol.id, fixedCol.fields[0].id), json("PATCH", { description: "Another line" }), COLUMNS_LOCKED_REASON],
       [routes.field(fixedCol.id, fixedCol.fields[0].id), json("DELETE"), COLUMNS_LOCKED_REASON],
       [routes.appSpec(fixed.slug), { method: "GET" }, LAYOUT_FIXED_EXPORT_REASON],
-      [routes.templates(), json("POST", { appSlug: fixed.slug }), LAYOUT_FIXED_EXPORT_REASON],
     ];
     for (const [path, init, reason] of refusals) {
       const res = await call(path, init);
@@ -284,9 +281,24 @@ async function main() {
     await get("componentData", routes.componentData(comp.id));
     const summary = (await get("collectionSummary", routes.collectionSummary(collectionId))) as { total: number };
     expect(summary.total >= 1, "the table summary counts the entry");
-    const convs = (await get("conversations", routes.conversations())) as { conversations: { id: string }[] };
-    expect(convs.conversations.some((c) => c.id === conversationId), "/api/conversations lists the conversation");
-    await get("conversation", routes.conversation(conversationId));
+    // What an old phone build still calls: Build's and publishing's routes refuse it in words, which it shows.
+    const ended: [string, RequestInit, string][] = [
+      [routes.build(), json("POST", { messages: [] }), BUILD_ENDED],
+      [routes.conversations(), { method: "GET" }, BUILD_ENDED],
+      [routes.conversation(randomUUID()), { method: "GET" }, BUILD_ENDED],
+      [routes.models(), { method: "GET" }, BUILD_ENDED],
+      ["/api/apps/generate", json("POST", { prompt: "A water tracker" }), BUILD_ENDED],
+      [routes.designView(slug), json("POST", { request: "A chart of my sets each week" }), BUILD_ENDED],
+      [routes.templates(), json("POST", { appSlug: slug }), PUBLISHING_ENDED],
+      [routes.templatePublish("personal-finance"), json("POST"), PUBLISHING_ENDED],
+      [routes.templateUnpublish("personal-finance"), json("POST"), PUBLISHING_ENDED],
+    ];
+    for (const [path, init, error] of ended) {
+      const res = await call(path, init);
+      expect(res.status === 410 && (res.body as { error?: string }).error === error, `${init.method} ${path} is 410 "${error}"${res.status === 410 ? "" : ` (got ${res.status})`}`);
+    }
+    const toTemplates = await fetch(`${base}/build?template=exercise`, { headers: { cookie: cookieHeader }, redirect: "manual" });
+    expect([307, 308].includes(toTemplates.status) && new URL(toTemplates.headers.get("location") ?? "", base).pathname === "/templates", `/build sends the web to /templates (got ${toTemplates.status})`);
     const templates = (await get("templates", routes.templates({ detail: true }))) as { templates: { slug: string; spec?: unknown }[] };
     expect(templates.templates.every((x) => x.spec !== undefined), "?detail=1 gives every template its spec");
     // A build that sends no x-catalogue knows no blocks: nothing it is sent needs them, Expenses included.
@@ -296,10 +308,12 @@ async function main() {
     const knowingList = (knowing.body as { templates?: { minCatalogue?: number }[] }).templates ?? [];
     expect(knowing.status === 200 && knowingList.length >= sent.length && knowingList.every((x) => (x.minCatalogue ?? 0) <= CATALOGUE_VERSION), `x-catalogue: ${CATALOGUE_VERSION} lists what that catalogue can run`);
     // The detail list comes from Next's data cache (src/lib/templates/cache.ts), which can outlive a run: the plain list
-    // is read per request, so it is the one that must show the new template.
+    // is read per request. After the seed it is Expenses alone: the test template is off the gallery, and gone.
     const plain = (await get("templates", routes.templates())) as { templates: { slug: string }[] };
-    expect(plain.templates.some((x) => x.slug === templateSlug), "/api/templates lists the published template");
-    await get("template", routes.template(templateSlug));
+    expect(plain.templates.map((x) => x.slug).join() === "personal-finance", `/api/templates lists Expenses alone (got ${plain.templates.map((x) => x.slug).join()})`);
+    await get("template", routes.template("personal-finance"));
+    const gone = await call(routes.template(templateSlug));
+    expect(gone.status === 404 && (gone.body as { error?: string }).error === TEMPLATE_GONE, `GET ${routes.template(templateSlug)}, taken off the gallery, is 404 "${TEMPLATE_GONE}"`);
     const log1 = (await get("captures", routes.captures())) as { rows: { transcript: string }[]; now?: string };
     expect(typeof log1.now === "string" && log1.rows.some((r) => r.transcript === "smoke entry"), "/api/captures has the capture and the server's now");
     // Notifications: the capture and the money app's line in one list, the line at its row's date.
