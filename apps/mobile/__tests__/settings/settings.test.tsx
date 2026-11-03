@@ -108,10 +108,11 @@ describe("Settings", () => {
     expect(screen.getByText("A")).toBeOnTheScreen();
   });
 
-  it("hides Admin from a member", () => {
+  it("hides Admin from a member, and has Templates but no Chats", () => {
     show(me());
     expect(screen.queryByTestId("settings-admin")).toBeNull();
-    expect(screen.getByRole("button", { name: /Chats/ })).toBeOnTheScreen();
+    expect(screen.getByTestId("settings-templates")).toBeOnTheScreen();
+    expect(screen.queryByRole("button", { name: /Chats/ })).toBeNull();
   });
 
   it("shows Admin to an admin and opens it on the web", () => {

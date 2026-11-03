@@ -37,9 +37,6 @@ export function featured<T extends { slug: string; isDefault: boolean }>(publish
   });
 }
 
-/** Storelah's own templates as the Build page's grid lists them: the featured one. */
-export const builtIn = featured;
-
 /** How many apps were made from a template, in plain words: "14 uses", "1 use", or "New" before anyone has. */
 export function usesLabel(count: number): string {
   return count === 1 ? "1 use" : count > 1 ? `${count.toLocaleString("en")} uses` : "New";
