@@ -151,6 +151,12 @@ test("Undo can't land on a date that has since had a row put on it", () => {
   assert.equal(refusal(again, restore("commitments", "rent-800")), "That date already has a row.");
 });
 
+test("another name on the date is no clash", () => {
+  const facts = withRow({ ...RENT_800, what: "Water", id: "water", from: "2023-06-01" });
+  const gone = run(facts, del("commitments", "phone"));
+  assert.deepEqual(effects(gone, restore("commitments", "phone")).restores, [{ table: "commitments", id: "phone" }]);
+});
+
 test("Claude's delete and Undo say which row", () => {
   const claude = (what: string) => [{ kind: "claude_changed", what, actor: "claude" }];
   const facts = ainaCommands({ plan: [FIRST, SECOND] });

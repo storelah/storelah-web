@@ -361,6 +361,25 @@ test("Ongoing means ongoing on a new row, even with an end on the row before it"
   assert.deepEqual(named(slotted, "Rent")[1], [rm(850), 1, "2026-11-25", "2027-02-28"]);
 });
 
+test("an end set beside a change on a date with a row goes on the newest row alone", () => {
+  const onDate: CommitmentRow = { ...RENT_800, from: "2026-11-25" };
+  const newest: CommitmentRow = { ...RENT_800, id: "rent-900", amount: rm(900), from: "2027-03-25" };
+  const edit = change("2026-11-25", [rent(850)], [], [{ what: "Rent", until: "2027-06-30" }]);
+  assert.deepEqual(effects(withRows(onDate, newest), edit).patches, [
+    { table: "commitments", id: "rent-800", amount: rm(850) },
+    { table: "commitments", id: "rent-900", until: "2027-06-30" },
+  ]);
+});
+
+test("a row where a moved month shows is the row on that date", () => {
+  const facts = withRows({ ...RENT_800, from: "2026-11-28" });
+  const moved = { ...facts, state: { ...facts.state, moved: { "2026-11-25": "2026-11-28" } } };
+  assert.deepEqual(effects(moved, change("2026-11-25", [rent(850)])), {
+    ...NOTHING,
+    patches: [{ table: "commitments", id: "rent-800", amount: rm(850) }],
+  });
+});
+
 test("an end date applies at once, on the name's newest row", () => {
   const facts = withRows(RENT_800);
   assert.deepEqual(effects(facts, changeEnds({ what: "rent", until: "2027-06-30" })), {
@@ -489,6 +508,18 @@ test("Claude's change says which names it changed; a person's posts nothing, and
     { kind: "claude_changed", what: "Rent, To Mum and Phone", actor: "claude" },
   ]);
   assert.deepEqual(effects(facts, edit).notices, []);
+  // A name it knows reads as it's kept, and a name is said once.
+  assert.deepEqual(
+    effects(
+      facts,
+      change("2026-11-25", [{ ...rent(800), what: " rent" }], [], [{ what: "RENT", until: null }]),
+      "claude",
+    ).notices,
+    [{ kind: "claude_changed", what: "Rent", actor: "claude" }],
+  );
+  assert.deepEqual(effects(facts, change("2026-11-25", [{ what: "Gym ", amount: rm(90), day: 3 }]), "claude").notices, [
+    { kind: "claude_changed", what: "Gym", actor: "claude" },
+  ]);
   assert.deepEqual(effects(facts, change("2026-11-25", [rent(750)]), "claude"), NOTHING);
   assert.deepEqual(effects(facts, changeEnds({ what: "Phone", until: "2027-02-28" }), "claude").notices, [
     { kind: "claude_changed", what: "Phone", actor: "claude" },
@@ -594,6 +625,17 @@ test("a From a person fixes isn't put back when the payday change that moved it 
   assert.deepEqual([row?.from, row?.amount], ["2027-01-25", rm(850)]);
 });
 
+test("a fix that leaves the date alone keeps what a payday change remembers about it", () => {
+  const onFirst = withRows({ ...RENT_800, from: "2027-01-01" });
+  const newDay1 = run(onFirst, { kind: "newDay", sourceId: "salary", day: 1 });
+  const fixed = effects(newDay1, fix("rent-800", { amount: rm(850), from: "2027-01-01" }));
+  assert.equal(fixed.state, null);
+
+  // It stays on its date, though the new day had a start on it: 25 Dec still charges the old rent.
+  const back = run(applyEffects(newDay1, fixed), { kind: "newDay", sourceId: "salary", day: 25 });
+  assert.equal(back.commitments.find((row) => row.id === "rent-800")?.from, "2027-01-01");
+});
+
 test("Claude's fix says which row", () => {
   assert.deepEqual(effects(ainaCommands(), fix("rent", { what: "Room" }), "claude").notices, [
     { kind: "claude_changed", what: "Room", actor: "claude" },
@@ -619,4 +661,48 @@ test("an end set after a new day moved a row holds when that new day goes: the r
   const removed = run(ended, { kind: "removeSource", sourceId: "job" });
   const row = removed.commitments.find((candidate) => candidate.id === "rent-800");
   assert.deepEqual([row?.from, row?.until], ["2027-01-20", "2027-01-22"]);
+});
+
+test("two rows of a name can't re-anchor onto one date: the nearer takes it and the other keeps its date", () => {
+  const onNatural: CommitmentRow = { ...RENT_800, id: "natural", amount: rm(800), from: "2026-11-25" };
+  const onShown: CommitmentRow = { ...RENT_800, id: "shown", amount: rm(850), from: "2026-11-28" };
+  const moved = (shown: string, ...rows: CommitmentRow[]) => {
+    const facts = withRows(...rows);
+    return { ...facts, state: { ...facts.state, moved: { "2026-11-25": shown } } };
+  };
+  const froms = (facts: CommandFacts) => named(facts, "Rent").map((row) => row[2]);
+
+  // Back to 20 Nov: the earlier goes, and the two stay in order, so 850 still takes over.
+  const back = run(moved("2026-11-28", onNatural, onShown), { kind: "newDay", sourceId: "salary", day: 20 });
+  assert.deepEqual(froms(back), ["2024-03-01", "2026-11-20", "2026-11-28"]);
+  assert.deepEqual(paidIn(back, 5, "Rent"), [["2026-12-01", rm(850)]]);
+
+  // Forward to 28 Nov: the later goes.
+  const onShown27 = { ...onShown, from: "2026-11-27" };
+  const forward = run(moved("2026-11-27", onNatural, onShown27), { kind: "newDay", sourceId: "salary", day: 28 });
+  assert.deepEqual(froms(forward), ["2024-03-01", "2026-11-25", "2026-11-28"]);
+});
+
+test("a date between the two goes to the later, which has no other way to stay in its pay month", () => {
+  // Rows from a day replaced and a day it replaced: 25 Jan stayed for its Until, and 1 Feb came from the new day.
+  const stayed: CommitmentRow = { ...RENT_800, id: "stayed", from: "2027-01-25", until: "2027-01-31" };
+  const later: CommitmentRow = { ...RENT_800, id: "later", amount: rm(850), from: "2027-02-01" };
+  const facts = run(withRows(stayed), { kind: "newDay", sourceId: "salary", day: 1 });
+  assert.equal(facts.commitments.find((row) => row.id === "stayed")?.from, "2027-01-25");
+
+  const after = run(
+    { ...facts, commitments: [...facts.commitments, later] },
+    {
+      kind: "newDay",
+      sourceId: "salary",
+      day: 31,
+    },
+  );
+  assert.deepEqual(
+    after.commitments.filter((row) => row.what === "Rent" && row.id !== "rent").map((row) => [row.id, row.from]),
+    [
+      ["stayed", "2027-01-25"],
+      ["later", "2027-01-31"],
+    ],
+  );
 });

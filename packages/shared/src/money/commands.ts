@@ -3,8 +3,9 @@
  * reads. It writes nothing itself and today comes in the facts, so the phone can run the same code as the server.
  *
  * A row the app added is never edited. The past stays as rows and a source keeps dated steps, so a new amount adds a
- * top-up beside each row it reaches: `row + its top-ups = step`. Commands are idempotent by content: asked again, the
- * facts already say so and there is nothing to write.
+ * top-up beside each row it reaches: `row + its top-ups = step`. Commitments and the Plan are rows only commands write: a
+ * change adds a row from its date, and a fix corrects one where it stands. Commands are idempotent by content: asked
+ * again, the facts already say so and there is nothing to write.
  */
 import { isDay, LAST_DAY } from "../records/period-preset";
 import {
@@ -340,13 +341,22 @@ function leftBy(state: EngineState): (ref: string, from: Ymd) => Payday | null {
  * Where a date goes. `to` is the new start it would go to, if any. If there's none, or going there would take it past
  * its Until, or onto or past a date of its own name that's staying and so change which of them counts, it goes back to
  * `was`, its date before any change being replaced. That's the date itself when nothing is being replaced. An Until set
- * since can stop it going back too, and then it stays where it is.
+ * since can stop it going back too, and then it stays where it is. `rivals` are the rows of its name going to the same
+ * date: two can't share one, so the nearer takes it, or else the later, and they stay in order.
  */
-function placed(to: Ymd | undefined, from: Ymd, was: Ymd, until: Ymd | null, staying: readonly Ymd[]): Ymd {
+function placed(
+  to: Ymd | undefined,
+  from: Ymd,
+  was: Ymd,
+  until: Ymd | null,
+  staying: readonly Ymd[],
+  rivals: readonly Ymd[],
+): Ymd {
   const back = until && was > until ? from : was;
   if (!to || (until && to > until)) return back;
   const inTheWay = (other: Ymd) => (from < to ? other > from && other <= to : other >= to && other < from);
-  return staying.some(inTheWay) ? back : to;
+  const nearer = (other: Ymd) => (from < to ? other > from : inTheWay(other));
+  return staying.some(inTheWay) || rivals.some(nearer) ? back : to;
 }
 
 const fromsOf = (draft: Draft) => [
@@ -393,7 +403,8 @@ function reanchor(
   });
   const place = (row: Placing, family: readonly Placing[]) => {
     const staying = family.filter((other) => !other.to).map((other) => other.was);
-    const at = placed(row.to, row.from, row.was, row.until, staying);
+    const rivals = family.filter((other) => other !== row && other.to === row.to).map((other) => other.from);
+    const at = placed(row.to, row.from, row.was, row.until, staying, rivals);
     // Left there: it couldn't go to its new start, or it was already on one of the new starts.
     const leftThere = at !== row.to && (row.to !== undefined || newStarts.has(at));
     if (at !== row.was || leftThere) anchors.push({ ref: row.refAt(at), was: row.was });
@@ -724,8 +735,7 @@ function changeCommitments(
     if (!what) return refuse("Give it a name, like Insurance.");
     if (seen.has(nameKey(what))) return refuse(`${what} is already on the list.`);
     seen.add(nameKey(what));
-    if (!Number.isSafeInteger(row.amount) || row.amount < LEAST_COMMITMENT)
-      return refuse("Enter an amount in ringgit.");
+    if (!isCommitmentAmount(row.amount)) return refuse("Enter an amount in ringgit.");
     if (!isMonthDay(row.day)) return refuse("Pick a day of the month.");
   }
   const gone = new Set(command.removed.map(nameKey));
@@ -762,9 +772,8 @@ function changeCommitments(
     const prev = before.get(key);
     const here = onTheDate(change.what);
     const newest = newestOf(rows, change.what);
-    // A name that wasn't on the list is a new run, so its end goes on the row this change lands on and nowhere else.
-    const hasNewEnd = newEnds.has(key) && !listed.has(key) && newest?.until !== newEnds.get(key);
-    const runEnd = hasNewEnd ? { until: newEnds.get(key) ?? null } : {};
+    // A name that wasn't on the list is a new run: its newest row doesn't have this end yet, and this row takes it.
+    const runEnd = newEnds.has(key) && newest?.until !== newEnds.get(key) ? { until: newEnds.get(key) ?? null } : {};
     if (prev && prev.amount === change.amount && prev.day === change.day) {
       rows = withRow(rows, prev.id, runEnd);
     } else if (here) {
@@ -781,8 +790,8 @@ function changeCommitments(
 
   if (endsBeforeItStarts(rows)) return refuse("It can't end before it starts.");
   const names = [...command.rows.map((row) => row.what), ...command.removed, ...command.ends.map((end) => end.what)];
-  const what = [...new Map(names.map((name) => [nameKey(name), name.trim()])).values()];
-  return settle(facts, { ...draftOf(facts), commitments: rows }, actor, andList(what));
+  const said = names.map((name) => newestOf(facts.commitments, name)?.what ?? name.trim());
+  return settle(facts, { ...draftOf(facts), commitments: rows }, actor, andList([...new Set(said)]));
 }
 
 function changeEnds(facts: CommandFacts, command: Extract<MoneyCommand, { kind: "changeEnds" }>, actor: Actor) {

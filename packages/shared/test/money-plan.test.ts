@@ -175,6 +175,32 @@ test("a From a person fixes isn't put back when the payday change that moved it 
   });
 });
 
+test("a date a person picks on the wheel means that pay month, even one a payday change left a row on", () => {
+  const facts = withLater({ from: "2027-01-01" });
+  const newDay1 = run(facts, { kind: "newDay", sourceId: "salary", day: 1 });
+  assert.equal(newDay1.plan[1].from, "2027-01-01");
+
+  const away = run(newDay1, fix("plan-2", 30, "2027-02-01"));
+  const fixed = run(away, fix("plan-2", 30, "2027-01-01"));
+  assert.equal(run(fixed, { kind: "newDay", sourceId: "salary", day: 25 }).plan[1].from, "2026-12-25");
+  // Left alone, it stays on its date.
+  assert.equal(run(newDay1, { kind: "newDay", sourceId: "salary", day: 25 }).plan[1].from, "2027-01-01");
+});
+
+test("a row that starts today has started, and asking by its natural date isn't a move", () => {
+  const onTheDay = { ...withLater({ from: "2026-11-25" }), today: "2026-11-25" };
+  assert.equal(
+    refusal(onTheDay, fix("plan-2", 30, "2026-12-25")),
+    "That row has started, so only its share can change.",
+  );
+
+  const started = movedMonth(withLater({ from: "2026-11-25" }), "2026-11-25", "2026-11-10");
+  assert.deepEqual(effects(started, fix("plan-2", 35, "2026-11-25")), {
+    ...NOTHING,
+    patches: [{ table: "plan", id: "plan-2", keep: 35 }],
+  });
+});
+
 test("Claude's change to the Plan says so", () => {
   const claude = { kind: "claude_changed", what: "Plan", actor: "claude" };
   assert.deepEqual(effects(ainaCommands(), keep("2026-11-25", 30), "claude").notices, [claude]);
