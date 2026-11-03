@@ -442,8 +442,6 @@ function shownText(col: Col, f: Col["fields"][number]): SQL | null {
     case "date":
       return sql`to_char(${ts(col, f.key)} at time zone ${APP_TZ}, 'FMDD Mon YYYY')`;
     case "text":
-    case "longtext":
-    case "url":
       return text(f.key);
     case "location":
       return placeText(f.key);
