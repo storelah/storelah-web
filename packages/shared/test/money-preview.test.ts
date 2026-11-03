@@ -461,3 +461,16 @@ test("a preview reads what the save writes, and changes nothing", () => {
   }
   assert.equal(JSON.stringify(facts), before);
 });
+
+test("a commitment's tally says its sen, and whole ringgit stay as they were", () => {
+  const change = (amount: number) =>
+    previewChange(ainaCommands(), commits({ rows: [{ what: "Rent", amount, day: 1 }] }), pmAt(1)).tally;
+  assert.deepEqual(change(rm(750.5)), [{ label: "Rent", value: "RM 750 → RM 750.50" }]);
+  assert.deepEqual(change(rm(800)), [{ label: "Rent", value: "RM 750 → RM 800" }]);
+  const insurance = previewChange(
+    ainaCommands(),
+    commits({ rows: [{ what: "Insurance", amount: rm(90.05), day: 3 }] }),
+    pmAt(1),
+  ).tally;
+  assert.deepEqual(insurance, [{ label: "Insurance", value: "New, RM 90.05" }]);
+});

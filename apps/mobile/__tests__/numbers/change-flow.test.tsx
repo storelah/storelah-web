@@ -282,6 +282,18 @@ describe("My commitments", () => {
     expect(mockApiFetch.mock.calls.length).toBe(calls);
   });
 
+  it("a row with sen says them, and the tally adds up to the sen", async () => {
+    await list();
+    act(() => {
+      const { commits, set } = useNumbersDraft.getState();
+      set({ commits: [...commits, { what: "Gym membership", amount: 18_050, day: 15, until: null }] });
+    });
+    expect(screen.getByLabelText("Gym membership, RM 180.50")).toBeTruthy();
+    expect(screen.getByText("180.50")).toBeTruthy();
+    expect(screen.getByText("− 2,210.50")).toBeTruthy();
+    expect(screen.getByText("1,089.50")).toBeTruthy();
+  });
+
   it("an end date alone applies at once, with no date to ask", async () => {
     await list();
     act(() => {

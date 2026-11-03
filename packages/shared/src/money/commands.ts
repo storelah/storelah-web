@@ -30,6 +30,7 @@ import {
   keptTouched,
   payMonth,
   rm,
+  rmExact,
   type CommitmentRow,
   type MoneyFacts,
   type PayMonthValues,
@@ -1350,8 +1351,8 @@ function commitmentParts(
     const base = listed.get(nameKey(what));
     const was = at.get(nameKey(what)) ?? base;
     const label = base?.what ?? what.trim();
-    if (!base || !was) tally.push({ label, value: `New, RM ${rm(amount ?? 0)}` });
-    else if (base.amount !== amount) tally.push({ label, value: `RM ${rm(was.amount ?? 0)} → RM ${rm(amount ?? 0)}` });
+    if (!base || !was) tally.push({ label, value: `New, RM ${rmExact(amount ?? 0)}` });
+    else if (base.amount !== amount) tally.push({ label, value: `RM ${rmExact(was.amount ?? 0)} → RM ${rmExact(amount ?? 0)}` });
     else if (base.day !== day) tally.push({ label, value: `${dayWord(was.day)} → ${dayWord(day)}` });
   }
   for (const what of removed) {

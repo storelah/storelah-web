@@ -5,6 +5,7 @@ import { Keyboard, Pressable, ScrollView, StyleSheet, TextInput, View } from "re
 import Animated, { useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from "react-native-reanimated";
 
 import { formatValue } from "@storelah/shared/blocks/bind";
+import { rmExact } from "@storelah/shared/money/values";
 import { dayMonth, dayWord, type MonthDay, type Ymd } from "@storelah/shared/money/ymd";
 import type { ListRow } from "@storelah/shared/templates/setup";
 
@@ -46,6 +47,8 @@ import {
 import { Wheel } from "./Wheel";
 
 const rm = (n: number) => formatValue(n, "number");
+/** A list's figures keep their sen, so a row says what it stores and the tally adds up to the sen. */
+const exact = (n: number) => rmExact(Math.round(n * 100));
 
 type Chrome = { onBack: () => void; step: number; total: number };
 
@@ -243,8 +246,8 @@ export function ListScreen({
   };
   const lines: TallyRow[] = [
     { label: tally.firstLabel, value: rm(tally.from) },
-    { label: "Commitments", value: `− ${rm(out)}` },
-    { label: short ? tally.shortLabel : tally.label, value: rm(Math.abs(left)), total: true },
+    { label: "Commitments", value: `− ${exact(out)}` },
+    { label: short ? tally.shortLabel : tally.label, value: exact(Math.abs(left)), total: true },
   ];
   return (
     <FlowScreen
@@ -260,7 +263,7 @@ export function ListScreen({
             key={String(row.what)}
             onPress={() => setEditing(i)}
             accessibilityRole="button"
-            accessibilityLabel={`${row.what}, RM ${rm(Number(row.amount))}`}
+            accessibilityLabel={`${row.what}, RM ${exact(Number(row.amount))}`}
             style={[styles.row, i === rows.length - 1 ? null : styles.rowLine]}
             testID={`flow-row-${i}`}
           >
@@ -273,7 +276,7 @@ export function ListScreen({
               </Text>
             </View>
             <Text style={FLOW_TEXT.body} tabular>
-              {rm(Number(row.amount))}
+              {exact(Number(row.amount))}
             </Text>
             <PressableScale
               onPress={() => onRows(rows.filter((_, at) => at !== i))}
