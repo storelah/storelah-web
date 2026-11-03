@@ -14,7 +14,8 @@ import { withTenant } from "@/lib/db/client";
 import { and, eq } from "drizzle-orm";
 import * as t from "@/lib/db/schema";
 import { numbersCommand } from "@/lib/route-checks";
-import { ENGINE_TABLES, findMoneyApp, MONEY_COLUMNS, monthDayOf, type EngineTable } from "./store";
+import type { MonthDay } from "@storelah/shared/money/ymd";
+import { ENGINE_TABLES, findMoneyApp, MONEY_COLUMNS, type EngineTable } from "./store";
 
 export { APP_ROW_MCP_REASON };
 
@@ -47,12 +48,28 @@ const num = (v: unknown): number | null => {
   const n = typeof v === "number" ? v : typeof v === "string" && v.trim() !== "" ? Number(v) : NaN;
   return Number.isFinite(n) ? n : null;
 };
+/**
+ * A day Claude gives: a whole day of the month 1 to 31, or "last". Anything else is refused, not read leniently as a
+ * stored row is (monthDayOf), where "5th" would fall on the month's last day.
+ */
+const day = (v: unknown): MonthDay | null => {
+  const text = typeof v === "string" ? v.trim() : typeof v === "number" ? String(v) : "";
+  if (text === "last") return "last";
+  if (!/^\d{1,2}$/.test(text)) return null;
+  const n = Number(text);
+  return n >= 1 && n <= 31 ? n : null;
+};
 const str = (v: unknown): string | null => (typeof v === "string" && v.trim() !== "" ? v.trim() : null);
 
-/** The command, once it has the shape `change_numbers` takes (whole sen, YYYY-MM-DD dates, ids). */
+/** The command, once it has the shape the engine takes (whole sen, YYYY-MM-DD dates, ids). */
 function checked(command: MoneyCommand): Mapped {
   return numbersCommand({ command }) ? { command } : { error: "Those values aren't a change the app can make. Check the amounts and the dates (YYYY-MM-DD)." };
 }
+
+const needs = () => {
+  const c = MONEY_COLUMNS.commitments;
+  return `A commitment needs ${c.what}, ${c.amount}, ${c.day} (a day of the month or "last") and ${c.from} (a pay-month start).`;
+};
 
 /** add_entry on Commitments or Plan: a new row from its `from`, which must be a pay-month start. */
 export function addCommand(table: LockedTable, values: Values): Mapped {
@@ -67,11 +84,10 @@ export function addCommand(table: LockedTable, values: Values): Mapped {
   const what = str(values[c.what]);
   const amount = sen(values[c.amount]);
   const from = str(values[c.from]);
-  if (!what || amount === null || values[c.day] == null || !from) {
-    return { error: `A commitment needs ${c.what}, ${c.amount}, ${c.day} (a day of the month or "last") and ${c.from} (a pay-month start).` };
-  }
+  const on = day(values[c.day]);
+  if (!what || amount === null || on === null || !from) return { error: needs() };
   const until = str(values[c.until]);
-  return checked({ kind: "changeCommitments", from, rows: [{ what, amount, day: monthDayOf(values[c.day]) }], removed: [], ends: until ? [{ what, until }] : [] });
+  return checked({ kind: "changeCommitments", from, rows: [{ what, amount, day: on }], removed: [], ends: until ? [{ what, until }] : [] });
 }
 
 /** update_entry on Commitments or Plan: the row corrected where it stands, with the values not given kept. */
@@ -92,12 +108,14 @@ export function fixCommand(facts: CommandFacts, table: LockedTable, id: string, 
   const what = has(c.what) ? str(values[c.what]) : row.what;
   const from = has(c.from) ? str(values[c.from]) : row.from;
   if (!what || !from) return { error: `A commitment keeps its ${c.what} and its ${c.from}.` };
+  const on = has(c.day) ? day(values[c.day]) : row.day;
+  if (on === null) return { error: needs() };
   return checked({
     kind: "fixCommitment",
     id,
     what,
     amount: has(c.amount) ? sen(values[c.amount]) : row.amount,
-    day: has(c.day) ? monthDayOf(values[c.day]) : row.day,
+    day: on,
     from,
     until: has(c.until) ? str(values[c.until]) : row.until,
   });
