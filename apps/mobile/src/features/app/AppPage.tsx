@@ -5,7 +5,7 @@
 // the bar, and Settings behind the bar's gear; an old link to Recordings opens the Overview.
 import { Stack, useFocusEffect, useRouter, type Href } from "expo-router";
 import { useQueryClient } from "@tanstack/react-query";
-import { useCallback, useMemo, useState, type ReactElement } from "react";
+import { useCallback, useLayoutEffect, useMemo, useRef, useState, type ReactElement } from "react";
 import { RefreshControl, StyleSheet, View, type NativeScrollEvent, type NativeSyntheticEvent } from "react-native";
 import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
 import { useSharedValue } from "react-native-reanimated";
@@ -23,6 +23,7 @@ import { Segmented } from "@/renderer/blocks/Segmented";
 import { TileRegistryContext } from "@/renderer/tile-registry";
 import { TreeScrollContext } from "@/renderer/tree/scroll";
 import { FlowToast } from "@/features/numbers/FlowToast";
+import { resetPeriods } from "@/renderer/tree/store";
 import { hideTip, TipHost } from "@/renderer/tree/Tip";
 import { remeasureBinTargets } from "@/store/bin-targets";
 import { useDockTarget } from "@/store/dock-target";
@@ -127,6 +128,13 @@ export function AppPage({
     showFoot,
   } = useScrollAnchor(slug, view === "overview", isLayoutFixed(bundle?.app.config));
   const treeScroll = useMemo(() => ({ toCard, showFoot }), [toCard, showFoot]);
+  // The page opens on the pay month it's in, whatever month was picked when it was last open.
+  const opened = useRef<string | null>(null);
+  useLayoutEffect(() => {
+    if (!bundle || opened.current === slug) return;
+    opened.current = slug;
+    resetPeriods(slug, bundle.components);
+  }, [bundle, slug]);
   const onPageTouch = useCallback(() => hideTip(slug), [slug]);
   // A tip belongs to the page it was tapped on: leaving takes it away.
   useFocusEffect(useCallback(() => () => hideTip(slug), [slug]));
