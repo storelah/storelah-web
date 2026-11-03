@@ -415,8 +415,8 @@ async function pageRows(tenantId: string, col: Col, sort: PageSort, size: number
   }
 
   const { rows } = await withTenant(tenantId, (tx) =>
-    tx.execute<TableRow & { oc: string; occurred_at: Date; created_at: Date }>(sql`
-      select id, seq, data, source, occurred_at::text as oc, occurred_at, created_at
+    tx.execute<TableRow & { oc: string; occurred_at: Date; created_at: Date; updated_at: Date }>(sql`
+      select id, seq, data, source, occurred_at::text as oc, occurred_at, created_at, updated_at
       from records where ${where} order by ${order} limit ${size + 1} ${offset}`),
   );
   const page = rows.slice(0, size);
@@ -432,7 +432,7 @@ async function pageRows(tenantId: string, col: Col, sort: PageSort, size: number
 export async function tablePage(tenantId: string, col: Col, cfg: TableConfig, cursor?: string | null, filters?: PageFilter[]): Promise<TablePage> {
   const size = Math.min(cfg.limit ?? PAGE_SIZE, MAX_PAGE_SIZE);
   const { rows, nextCursor } = await pageRows(tenantId, col, cfg.sort, size, cursor, pageWhere(col, filters));
-  return { rows: rows.map(({ id, seq, data, source, created_at }) => ({ id, seq, data, source, createdAt: new Date(created_at).toISOString() })), nextCursor };
+  return { rows: rows.map(({ id, seq, data, source, created_at, updated_at }) => ({ id, seq, data, source, createdAt: new Date(created_at).toISOString(), updatedAt: new Date(updated_at).toISOString() })), nextCursor };
 }
 
 /** An exact count of a collection's rows matching `where`, bounded at MAX_ROWS_PER_TABLE rows scanned. */
