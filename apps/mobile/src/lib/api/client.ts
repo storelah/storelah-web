@@ -1,10 +1,11 @@
 // Every call to the web API goes through apiFetch (01-BACKEND-CONTRACT.md "Client error map"): it sends the session
-// cookie from SecureStore itself (credentials "omit"), names the platform in x-client, and turns a failed response
-// into an ApiFailure whose `action` says what the UI does about it.
+// cookie from SecureStore itself (credentials "omit"), names the platform in x-client and the blocks it can draw in
+// x-catalogue, and turns a failed response into an ApiFailure whose `action` says what the UI does about it.
 import { Platform } from "react-native";
 
 import { CLIENT_HEADER } from "@storelah/shared/api/contracts";
 import { classifyStatus, errorMessage, type ErrorAction } from "@storelah/shared/api/errors";
+import { CATALOGUE_HEADER, CATALOGUE_VERSION } from "@storelah/shared/blocks/catalogue";
 
 import { authClient } from "../auth/client";
 import { API_URL } from "./config";
@@ -76,11 +77,12 @@ async function readBody(res: Pick<Response, "text">): Promise<unknown> {
   }
 }
 
-/** `extra` plus the session cookie from SecureStore and x-client: what every request to the API carries. */
+/** `extra` plus the session cookie from SecureStore, x-client and x-catalogue: what every request to the API carries. */
 export async function authHeaders(extra?: HeadersInit): Promise<Headers> {
   const cookie = await authClient.getCookie();
   const headers = new Headers(extra);
   headers.set(CLIENT_HEADER, Platform.OS);
+  headers.set(CATALOGUE_HEADER, String(CATALOGUE_VERSION));
   if (cookie) headers.set("cookie", cookie);
   return headers;
 }

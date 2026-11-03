@@ -1,3 +1,4 @@
+import { CATALOGUE_HEADER, CATALOGUE_VERSION } from "@storelah/shared/blocks/catalogue";
 import { PRERELEASE_MESSAGE, SIGN_IN_MESSAGE } from "@storelah/shared/api/errors";
 
 import { ApiFailure, apiFetch, apiPost, failureText, onAuthLost } from "@/lib/api/client";
@@ -42,6 +43,14 @@ describe("apiFetch request", () => {
     expect(headers.get("x-client")).toBe("ios");
     expect(headers.get("content-type")).toBe("application/json");
     expect(init.body).toBe(JSON.stringify({ email: "a@b.co" }));
+  });
+
+  it("says which blocks this build can draw, so the server shows the templates built from them", async () => {
+    respond(200, { ok: true });
+    await apiPost("/api/waitlist", { email: "a@b.co" });
+    const [, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(new Headers(init.headers).get(CATALOGUE_HEADER)).toBe(String(CATALOGUE_VERSION));
+    expect(CATALOGUE_HEADER).toBe("x-catalogue");
   });
 
   it("returns the JSON body, and null for an empty success", async () => {
