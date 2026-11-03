@@ -24,6 +24,10 @@ export type FieldOptions = {
   defaultNow?: boolean;
 };
 
+/** Who may write a table's rows: "open" as any table, "locked" only through the app's own commands. */
+export const WRITE_POLICIES = ["open", "locked"] as const;
+export type WritePolicy = (typeof WRITE_POLICIES)[number];
+
 /**
  * "processing": accepted and stored (audio in S3), being worked on in the background (src/lib/ingest/jobs.ts); the
  * job moves it to saved / needs_confirmation / failed. A row stuck in it after a crash is picked up again on boot.
