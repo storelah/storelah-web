@@ -604,7 +604,9 @@ describe("Home", () => {
     // All of them, each saying its day.
     expect(today.getByText("Nasi lemak")).toBeOnTheScreen();
     expect(today.getByText("Milo")).toBeOnTheScreen();
-    expect(today.getByText(/^Cash · \w+, 15 Oct$/)).toBeOnTheScreen();
+    // Worded against the server's day, as the rest of Home is.
+    expect(today.getByText("Cash · Yesterday")).toBeOnTheScreen();
+    expect(today.getByText(/^Cash · \w+, 14 Oct$/)).toBeOnTheScreen();
     // The head's "18 ›" is the count: no "↓ N more" line repeats it.
     expect(within(today.getByTestId("home-today-all")).getByText("18")).toBeOnTheScreen();
     expect(today.queryByText(/more$/)).toBeNull();
