@@ -15,9 +15,11 @@ type NumbersDraft = {
   /** Its new amount, in sen. */
   amount: number;
   day: MonthDay;
+  /** The row "Fix this row" corrects. */
+  fixId: string | null;
   /** The screens of this change, for its steps. */
   path: readonly string[];
-  open: (slug: string, base: ChangeOpening, path: readonly string[]) => void;
+  open: (slug: string, base: ChangeOpening, path: readonly string[], fixId?: string) => void;
   forSource: (sourceId: string, day: MonthDay, path: readonly string[]) => void;
   set: (patch: Partial<Pick<NumbersDraft, "commits" | "keep" | "amount" | "day">>) => void;
   reset: () => void;
@@ -31,10 +33,11 @@ export const useNumbersDraft = create<NumbersDraft>()((set) => ({
   sourceId: null,
   amount: 0,
   day: 1,
+  fixId: null,
   path: [],
-  open: (slug, base, path) =>
-    set({ slug, base, commits: base.commits, keep: base.keep, path, sourceId: null, amount: 0 }),
-  forSource: (sourceId, day, path) => set({ sourceId, day, path }),
+  open: (slug, base, path, fixId) =>
+    set({ slug, base, commits: base.commits, keep: base.keep, path, sourceId: null, amount: 0, fixId: fixId ?? null }),
+  forSource: (sourceId, day, path) => set({ sourceId, day, path, fixId: null }),
   set: (patch) => set(patch),
-  reset: () => set({ slug: null, base: null, commits: [], keep: 0, sourceId: null, amount: 0, path: [] }),
+  reset: () => set({ slug: null, base: null, commits: [], keep: 0, sourceId: null, amount: 0, path: [], fixId: null }),
 }));

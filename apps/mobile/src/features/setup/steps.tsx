@@ -365,6 +365,9 @@ export function PercentScreen({
   keep,
   onKeep,
   onNext,
+  cta = "Next",
+  loading = false,
+  error = "",
 }: {
   chrome: Chrome;
   title: string;
@@ -374,6 +377,9 @@ export function PercentScreen({
   keep: number;
   onKeep: (keep: number) => void;
   onNext: () => void;
+  cta?: string;
+  loading?: boolean;
+  error?: string;
 }) {
   const reduced = useReducedMotion();
   const share = useSharedValue(keep);
@@ -387,8 +393,9 @@ export function PercentScreen({
     <FlowScreen
       {...chrome}
       testID="flow-percent-screen"
-      foot={<Cta label="Next" onPress={onNext} testID="flow-next" />}
+      foot={<Cta label={cta} loading={loading} onPress={onNext} testID="flow-next" />}
     >
+      {error ? <Hint text={error} bad testID="flow-percent-error" /> : null}
       <Question title={title} />
       <View style={styles.seg} accessibilityRole="radiogroup" accessibilityLabel={labels[0]}>
         {options.map((option) => (

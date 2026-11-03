@@ -6,7 +6,7 @@ import { randomUUID } from "expo-crypto";
 import { useMemo, useState, type ReactNode } from "react";
 import { StyleSheet, View } from "react-native";
 
-import { currentPm } from "@storelah/shared/money/calendar";
+import { currentPm, pmOf } from "@storelah/shared/money/calendar";
 import { applyCommand, previewChange, type ChangeDraft, type CommandFacts } from "@storelah/shared/money/commands";
 import {
   commitmentDraft,
@@ -182,7 +182,7 @@ function WhatsChangedBody({ slug, config, facts }: { slug: string; config: Froze
   };
   const tap = (row: (typeof rows)[number]) => {
     if (row.opens === "addMoney") {
-      router.dismissTo(LINKS.app(slug, "data", config.engine?.tables.moneyIn));
+      router.dismissTo(LINKS.app(slug, "data", config.engine?.tables.moneyIn, true));
       return;
     }
     if (row.opens === "sources") {
@@ -223,6 +223,7 @@ export function ChangeScreen({ slug, screen }: { slug: string; screen: string })
         if (screen === "day") return <NewDay slug={slug} config={config} facts={facts} />;
         if (screen === "stopped") return <Stopped slug={slug} config={config} facts={facts} />;
         if (screen === "when") return <When slug={slug} config={config} facts={facts} />;
+        if (screen === "fix") return <FixCommitment slug={slug} config={config} facts={facts} />;
         const step = config.setup?.steps.find((s) => s.id === screen);
         if (step?.kind === "list") return <Commitments slug={slug} config={config} facts={facts} step={step} />;
         if (step?.kind === "percent") return <Keep slug={slug} config={config} facts={facts} step={step} />;
@@ -559,7 +560,10 @@ function Keep({ slug, config, step }: Body & { step: PercentStep }) {
   const router = useRouter();
   const chrome = useChrome(step.id);
   const finish = useFinish(slug, config);
-  const { base, keep, set } = useNumbersDraft();
+  const { base, keep, set, fixId, path } = useNumbersDraft();
+  const { send, error, sending } = useSend(slug);
+  // A row that has started can only have its share corrected, so that's all there is to ask.
+  const fixesHere = !!fixId && path.length === 1;
   const scope = useChangeScope(config);
   const left = Math.max(0, Number(scope.values?.left ?? 0));
   return (
@@ -571,11 +575,70 @@ function Keep({ slug, config, step }: Body & { step: PercentStep }) {
       left={left}
       keep={keep}
       onKeep={(k) => set({ keep: k })}
+      cta={fixesHere ? "Save" : "Next"}
+      loading={sending}
+      error={error}
       onNext={() => {
-        if (keep === base?.keep) return finish("Nothing changed");
+        if (fixesHere) return send({ kind: "fixPlan", id: fixId!, keep }, () => finish("Fixed", "plan"));
+        if (!fixId && keep === base?.keep) return finish("Nothing changed");
         router.push(LINKS.numbers(slug, "when"));
       }}
     />
+  );
+}
+
+/** "Fix this row" on a commitment: every value of the row, corrected where it stands. */
+function FixCommitment({ slug, config, facts }: Body) {
+  const router = useRouter();
+  const finish = useFinish(slug, config);
+  const fixId = useNumbersDraft((s) => s.fixId);
+  const { send, error, sending } = useSend(slug);
+  const row = facts.commitments.find((c) => c.id === fixId);
+  const [what, setWhat] = useState(row?.what ?? "");
+  const [digits, setDigits] = useState(row?.amount == null ? "" : String(Math.round(row.amount / 100)));
+  const [day, setDay] = useState<MonthDay>(row?.day ?? 1);
+  const [from, setFrom] = useState<Ymd | null>(row?.from ?? null);
+  const [until, setUntil] = useState<Ymd | null>(row?.until ?? null);
+  const [problem, setProblem] = useState<{ field: string; text: string } | null>(null);
+  if (!row) return null;
+  const save = () => {
+    const name = what.trim();
+    if (!name) return setProblem({ field: "what", text: "Give it a name." });
+    if (digits === "" || Number(digits) < 1) return setProblem({ field: "amount", text: "Enter an amount in ringgit." });
+    if (!from) return setProblem({ field: "from", text: "Pick the day it starts." });
+    if (until && until < from) return setProblem({ field: "until", text: "It can't end before it starts." });
+    setProblem(null);
+    send({ kind: "fixCommitment", id: row.id, what: name, amount: sen(Number(digits)), day, from, until }, () =>
+      finish("Fixed", "commitments"),
+    );
+  };
+  return (
+    <FlowScreen
+      onBack={() => router.back()}
+      scroll
+      testID="numbers-fix"
+      foot={<Cta label="Save" loading={sending} onPress={save} testID="fix-save" />}
+    >
+      <Question title={`Fix ${row.what}`} />
+      <Field label="What">
+        <FilledInput
+          value={what}
+          onChangeText={setWhat}
+          maxLength={24}
+          autoComplete="off"
+          bad={problem?.field === "what"}
+          accessibilityLabel="What"
+          testID="fix-what"
+        />
+      </Field>
+      <Field label="Amount">
+        <AmountField digits={digits} onChange={setDigits} bad={problem?.field === "amount"} testID="fix-amount" />
+      </Field>
+      <DayField label="On" day={day} onChange={setDay} testID="fix-day" />
+      <DateField label="From" value={from} around={facts.today} onChange={setFrom} bad={problem?.field === "from"} testID="fix-from" />
+      <DateField label="Ends" value={until} around={facts.today} onChange={setUntil} ongoing bad={problem?.field === "until"} testID="fix-until" />
+      <Hint text={problem?.text ?? error} bad testID="fix-hint" />
+    </FlowScreen>
   );
 }
 
@@ -583,26 +646,31 @@ function Keep({ slug, config, step }: Body & { step: PercentStep }) {
 function When({ slug, config, facts }: Body) {
   const chrome = useChrome("when");
   const finish = useFinish(slug, config);
-  const { base, commits, keep, sourceId, amount, path } = useNumbersDraft();
+  const { base, commits, keep, sourceId, amount, path, fixId } = useNumbersDraft();
   const { send, error, sending } = useSend(slug);
   const kind: WheelFor = sourceId ? "money" : path[0] === "keep" ? "plan" : "commitments";
   const wheel = useMemo(() => whenWheel(facts, kind), [facts, kind]);
   const next = currentPm(facts.state, facts.today) + 1;
+  // A fix opens on the row's own month.
+  const fixing = fixId ? facts.plan.find((p) => p.id === fixId) : undefined;
+  const opensOn = fixing ? pmOf(facts.state, fixing.from) ?? next : next;
   const start = Math.max(
     0,
-    wheel.findIndex((o) => o.pm === next),
+    wheel.findIndex((o) => o.pm === opensOn),
   );
   const [at, setAt] = useState(start);
   const draft: ChangeDraft = sourceId
     ? { kind: "newAmount", sourceId, amount }
-    : kind === "plan"
+    : fixing
+      ? { kind: "fixPlan", id: fixing.id, keep }
+      : kind === "plan"
       ? { kind: "changeKeep", keep }
       : { kind: "changeCommitments", ...commitmentDraft(base?.commits ?? [], commits) };
   const preview = previewChange(facts, draft, wheel[at].pm);
   const save = () =>
     send({ ...draft, from: preview.from } as MoneyCommand, () =>
       finish(
-        `Saved. Counts from ${dayMonth(preview.from)}`,
+        fixing ? "Fixed" : `Saved. Counts from ${dayMonth(preview.from)}`,
         sourceId ? "moneyIn" : kind === "plan" ? "plan" : "commitments",
       ),
     );

@@ -81,3 +81,10 @@ export const dayIndex = (day: MonthDay): number => DAY_CHOICES.indexOf(day);
 /** The sum of a list's amounts. */
 export const rowsTotal = (rows: readonly ListRow[]): number =>
   rows.reduce((sum, row) => sum + (typeof row.amount === "number" ? row.amount : 0), 0);
+
+/** What an amount field holds as it's typed: digits, and up to two decimals where they're allowed. */
+export function amountText(typed: string, decimal: boolean): string {
+  if (!decimal) return onlyDigits(typed);
+  const [whole, ...rest] = typed.replace(/[^0-9.]/g, "").split(".");
+  return rest.length ? `${whole}.${rest.join("").slice(0, 2)}` : whole;
+}

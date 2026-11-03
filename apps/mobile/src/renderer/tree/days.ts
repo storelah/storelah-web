@@ -1,4 +1,5 @@
 // A pay month's days as the blocks read them (`$page.days`). Amounts are ringgit.
+import { APP_TZ, localIso } from "@storelah/shared/clock";
 import { dayMonth, yearOf } from "@storelah/shared/money/ymd";
 
 export type DayItem = {
@@ -31,6 +32,9 @@ export const weekdayDate = (date: string): string =>
 
 /** "8 Nov 2026". */
 export const fullDate = (date: string): string => `${dayMonth(date)} ${yearOf(date)}`;
+
+/** A stored time on the app zone's wall clock, as editedWord reads it. */
+export const isoInAppZone = (iso: string): string => localIso(APP_TZ, new Date(iso)).slice(0, 16);
 
 /** "14 Nov 2026, 1.23 pm", from the app zone's wall clock. */
 export function editedWord(edited: string): string {

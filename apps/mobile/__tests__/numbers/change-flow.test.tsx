@@ -94,7 +94,7 @@ describe("What's changed?", () => {
     draw(<WhatsChanged slug={SLUG} />);
     await screen.findByText("What's changed?");
     fireEvent.press(screen.getByTestId("numbers-row-0"));
-    expect(mockDismissTo).toHaveBeenCalledWith("/apps/expenses?view=data&table=income");
+    expect(mockDismissTo).toHaveBeenCalledWith("/apps/expenses?view=data&table=income&add=1");
     fireEvent.press(screen.getByTestId("numbers-row-3"));
     expect(mockPush).toHaveBeenCalledWith("/numbers/expenses/keep");
     expect(useNumbersDraft.getState().path).toEqual(["keep", "when"]);
