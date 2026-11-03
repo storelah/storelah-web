@@ -13,14 +13,23 @@ import {
   naturalStart,
   naturalStarts,
   paydayInForce,
+  pmInfo,
   shownOf,
   shownStart,
   type EngineState,
   type Payday,
 } from "./calendar";
 import { amountOn, expectedRows, landsOn, nameKey, nextDue, type RepeatSource, type Sen } from "./schedule";
-import { andList, inEffectOn, keepOn, type CommitmentRow, type MoneyFacts, type PlanRow } from "./values";
-import { addDays, dayMonth, daysBetween, nextMonth, onOrAfter, type MonthDay, type Ymd } from "./ymd";
+import {
+  andList,
+  commitmentEvents,
+  inEffectOn,
+  keepOn,
+  type CommitmentRow,
+  type MoneyFacts,
+  type PlanRow,
+} from "./values";
+import { addDays, dayMonth, daysBetween, monthShort, nextMonth, onOrAfter, type MonthDay, type Ymd } from "./ymd";
 
 /** Who asked. Effects are applied as the app, and this is what the notices remember. */
 export type Actor = "person" | "claude";
@@ -77,7 +86,10 @@ export type MoneyCommand =
   /** A row corrected where it stands. Every value comes, as the screen shows them all. */
   | ({ kind: "fixCommitment" } & CommitmentRow)
   /** `from` moves a row that hasn't started. A row that has can only have its share corrected. */
-  | { kind: "fixPlan"; id: string; keep: number; from?: Ymd };
+  | { kind: "fixPlan"; id: string; keep: number; from?: Ymd }
+  | { kind: "deleteRow"; table: LockedTable; id: string }
+  /** Undo: the row comes back from the trash as it was. */
+  | { kind: "restoreRow"; table: LockedTable; id: string };
 
 /** A row to add to Money in. Its `ref` names it until the store gives it an id. */
 export type MoneyInInsert = {
@@ -122,7 +134,14 @@ export type MoneyEffects = {
   notices: readonly NoticeEffect[];
 };
 
-export type CommandResult = { ok: true; effects: MoneyEffects } | { ok: false; refusal: string };
+export type CommandResult =
+  | {
+      ok: true;
+      effects: MoneyEffects;
+      /** `deleteRow`: the months whose Kept recounts once the row has gone, as the screen says them. */
+      recounts?: readonly string[];
+    }
+  | { ok: false; refusal: string };
 
 /** How far the When wheel reaches, in pay months from the current one. It never goes before the first. */
 export const WHEEL_BACK = 4;
@@ -222,7 +241,7 @@ function rowChanges<Table extends LockedTable, Row extends { id: string }>(
 }
 
 /** Works out what to write from where the draft ended up, so a change that comes to nothing writes nothing. */
-function settle(facts: CommandFacts, draft: Draft, actor: Actor, what: string): CommandResult {
+function settle(facts: CommandFacts, draft: Draft, actor: Actor, what: string): Extract<CommandResult, { ok: true }> {
   const moneyIn: MoneyInInsert[] = [...draft.rows];
   const sources: SourceEffect[] = [];
   for (const source of draft.sources) {
@@ -779,6 +798,7 @@ function changeEnds(facts: CommandFacts, command: Extract<MoneyCommand, { kind: 
 
 const ROW_GONE = "That row isn't here any more.";
 const DATE_TAKEN = "That date already has a row.";
+const CANT_COME_BACK = "That row can't come back now.";
 
 /** A date a person has now typed isn't the one a payday change moved, so undoing that change leaves it where it is. */
 const forgetAnchor = (state: EngineState, ref: string): EngineState => ({
@@ -859,6 +879,52 @@ function fixPlan(facts: CommandFacts, command: Extract<MoneyCommand, { kind: "fi
   return settle(facts, { ...draftOf(facts), state: forgetAnchor(facts.state, planRef(id)), plan }, actor, PLAN);
 }
 
+// ---- deleting a row, with Undo --------------------------------------------------------------------------------------
+
+/** The pay months so far that a commitment row left in, by name. Two can share a name after a new day. */
+function monthsPaidIn(facts: CommandFacts, id: string): string[] {
+  const months = new Set<string>();
+  for (let pm = 0; pm <= currentPm(facts.state, facts.today); pm += 1) {
+    const { from, to } = pmInfo(facts.state, pm);
+    if (commitmentEvents(facts.commitments, from, to).some((event) => event.row.id === id)) months.add(monthShort(to));
+  }
+  return [...months];
+}
+
+function deleteRow(facts: CommandFacts, { table, id }: Extract<MoneyCommand, { kind: "deleteRow" }>, actor: Actor) {
+  const draft = draftOf(facts);
+  if (table === "plan") {
+    const row = facts.plan.find((candidate) => candidate.id === id);
+    if (!row) return { ...settle(facts, draft, actor, PLAN), recounts: [] };
+    if (!facts.plan.some((other) => other.from < row.from))
+      return refuse("The first row of your Plan can't be deleted.");
+    const plan = facts.plan.filter((other) => other !== row);
+    // A Plan row sets the aim, and Kept doesn't read that.
+    return { ...settle(facts, { ...draft, plan }, actor, PLAN), recounts: [] };
+  }
+  const row = facts.commitments.find((candidate) => candidate.id === id);
+  if (!row) return { ...settle(facts, draft, actor, ""), recounts: [] };
+  const commitments = facts.commitments.filter((other) => other !== row);
+  return { ...settle(facts, { ...draft, commitments }, actor, row.what), recounts: monthsPaidIn(facts, id) };
+}
+
+function restoreRow(facts: CommandFacts, { table, id }: Extract<MoneyCommand, { kind: "restoreRow" }>, actor: Actor) {
+  const draft = draftOf(facts);
+  if (table === "plan") {
+    if (facts.plan.some((row) => row.id === id)) return settle(facts, draft, actor, PLAN);
+    const row = facts.trashed.plan.find((candidate) => candidate.id === id);
+    if (!row) return refuse(CANT_COME_BACK);
+    if (facts.plan.some((other) => other.from === row.from)) return refuse(DATE_TAKEN);
+    return settle(facts, { ...draft, plan: [...facts.plan, row] }, actor, PLAN);
+  }
+  if (facts.commitments.some((row) => row.id === id)) return settle(facts, draft, actor, "");
+  const row = facts.trashed.commitments.find((candidate) => candidate.id === id);
+  if (!row) return refuse(CANT_COME_BACK);
+  if (facts.commitments.some((other) => sameName(row.what)(other) && other.from === row.from))
+    return refuse(DATE_TAKEN);
+  return settle(facts, { ...draft, commitments: [...facts.commitments, row] }, actor, row.what);
+}
+
 /** Works out what a command would write. Nothing is written here. */
 export function applyCommand(facts: CommandFacts, command: MoneyCommand, actor: Actor): CommandResult {
   switch (command.kind) {
@@ -882,6 +948,10 @@ export function applyCommand(facts: CommandFacts, command: MoneyCommand, actor: 
       return fixCommitment(facts, command, actor);
     case "fixPlan":
       return fixPlan(facts, command, actor);
+    case "deleteRow":
+      return deleteRow(facts, command, actor);
+    case "restoreRow":
+      return restoreRow(facts, command, actor);
   }
 }
 

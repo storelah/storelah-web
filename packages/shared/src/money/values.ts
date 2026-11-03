@@ -142,7 +142,7 @@ function spentBetween(spending: readonly SpendRow[], from: Ymd, to: Ymd): Sen {
 type CommitmentEvent = { date: Ymd; row: CommitmentRow };
 
 /** What leaves from `from` to `to`: per name, the newest row started by each payment, unless it has ended. */
-function commitmentEvents(list: readonly CommitmentRow[], from: Ymd, to: Ymd): CommitmentEvent[] {
+export function commitmentEvents(list: readonly CommitmentRow[], from: Ymd, to: Ymd): CommitmentEvent[] {
   const events: CommitmentEvent[] = [];
   for (const { year, month } of monthsTouching(from, to)) {
     const newest = new Map<string, CommitmentEvent>();
