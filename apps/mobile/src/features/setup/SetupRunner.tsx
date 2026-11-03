@@ -158,7 +158,12 @@ export function SetupRunner({ slug, stepId }: { slug: string; stepId: string }) 
     case "summary": {
       const checked = checkAnswers(setup, answers, today);
       const money = checked.ok ? setupMoney(spec, checked, today) : null;
-      const moneyScope = { ...scope, money: money ?? {} };
+      // Ready reads the engine's first pay month, so what's left is what's left of it.
+      const moneyScope = {
+        ...scope,
+        values: money ? { ...scope.values, left: money.left } : scope.values,
+        money: money ?? {},
+      };
       const rows = step.rows.map(({ label, value, minus, total }) => ({
         label: setupText(label, moneyScope),
         value: `${minus ? "− " : ""}${formatValue(Number(setupValue(value, moneyScope) ?? 0), "number")}`,

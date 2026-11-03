@@ -103,6 +103,20 @@ test("the Ready screen's figures come from the money engine, on the first pay mo
   assert.deepEqual([money.from, money.to, money.days], ["2026-10-25", "2026-11-24", 31]);
 });
 
+test("Ready's rows add up on the engine's first month, with a commitment that ends before it lands", () => {
+  // Gym lands on the 1st, and ends on 28 Oct: the first month (25 Oct to 24 Nov) has no Gym in it.
+  const checked = checkAnswers(setup, { ...AINA_ANSWERS, commitments: [...AINA_ANSWERS.commitments, { what: "Gym", amount: 100, day: 1, until: "2026-10-28" }] }, "2026-11-15");
+  assert.ok(checked.ok);
+  const money = setupMoney(EXPENSES_V2, checked, "2026-11-15")!;
+  assert.equal(money.commitments, 2030);
+  assert.equal(money.left, 1270);
+  const ready = setup.steps.find((s) => s.kind === "summary")!;
+  assert.ok(ready.kind === "summary");
+  const scope = { answers: checked.answers, values: checked.values, money };
+  const [salary, commitments, keep, free] = ready.rows.map((r) => Number(setupValue(r.value, scope)));
+  assert.equal(salary - commitments - keep, free);
+});
+
 test("a template with no engine has no money figures", () => {
   const checked = checkAnswers({ steps: setup.steps.slice(0, 1) }, { salary: 3300 });
   assert.ok(checked.ok);

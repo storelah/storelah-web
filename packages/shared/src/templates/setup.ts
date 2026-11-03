@@ -211,7 +211,18 @@ export function engineStart(engine: TemplateEngine, checked: CheckedAnswers, tod
 }
 
 /** What setup's Ready screen reads off the engine, in ringgit, for the pay month she'd start in. */
-export type SetupMoney = { perDay: number; keepAmount: number; free: number; from: Ymd; to: Ymd; days: number };
+export type SetupMoney = {
+  perDay: number;
+  /** What goes out to commitments in that pay month, which a commitment ending before it lands isn't in. */
+  commitments: number;
+  /** Money in less those commitments: what Keep takes its share of. */
+  left: number;
+  keepAmount: number;
+  free: number;
+  from: Ymd;
+  to: Ymd;
+  days: number;
+};
 
 /**
  * The first pay month from the answers, by the same engine the app then runs. The phone asks this for the Ready screen,
@@ -241,7 +252,16 @@ export function setupMoney(spec: TemplateSpec, checked: CheckedAnswers, today: Y
     plan: rowsOf(plan).map((d, i) => ({ id: `plan-${i}`, from: String(d.from), keep: Number(d.keep) })),
   };
   const month = payMonth(facts, 0);
-  return { perDay: month.free / month.length / 100, keepAmount: month.keepAmount / 100, free: month.free / 100, from: month.from, to: month.to, days: month.length };
+  return {
+    perDay: month.free / month.length / 100,
+    commitments: month.commitments / 100,
+    left: Math.max(0, month.moneyIn - month.commitments) / 100,
+    keepAmount: month.keepAmount / 100,
+    free: month.free / 100,
+    from: month.from,
+    to: month.to,
+    days: month.length,
+  };
 }
 
 /** What setup's words can read: the answers and values so far, and what the engine works out. */
