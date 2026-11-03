@@ -95,8 +95,14 @@ describe("query hooks", () => {
   });
 
   it("unsavedOf counts the loaded held rows from a server that sends no count, and is zero before a load", () => {
-    const page = (statuses: string[]) => ({ rows: statuses.map((status, n) => ({ id: String(n), status })), nextCursor: null });
-    const data = { pages: [page(["needs_confirmation", "saved"]), page(["needs_confirmation"])], pageParams: [null, "c"] };
+    const page = (statuses: string[]) => ({
+      rows: statuses.map((status, n) => ({ id: String(n), status })),
+      nextCursor: null,
+    });
+    const data = {
+      pages: [page(["needs_confirmation", "saved"]), page(["needs_confirmation"])],
+      pageParams: [null, "c"],
+    };
     expect(unsavedOf(data as unknown as Parameters<typeof unsavedOf>[0])).toBe(2);
     const counted = { pages: [{ ...page(["saved"]), unsaved: 0 }], pageParams: [null] };
     expect(unsavedOf(counted as unknown as Parameters<typeof unsavedOf>[0])).toBe(0);
@@ -157,7 +163,9 @@ describe("useUpdateRecord: a change shown at once in the collection's cached pag
     const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } });
     client.setQueryData(qk.collectionRows("col1"), pages());
     const hook = renderHook(() => useUpdateRecord(), {
-      wrapper: ({ children }: { children: ReactNode }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>,
+      wrapper: ({ children }: { children: ReactNode }) => (
+        <QueryClientProvider client={client}>{children}</QueryClientProvider>
+      ),
     });
     const rows = () => client.getQueryData<Pages>(qk.collectionRows("col1"))!.pages.flatMap((p) => p.rows);
     return { client, hook, rows };
@@ -172,9 +180,18 @@ describe("useUpdateRecord: a change shown at once in the collection's cached pag
       pending = hook.result.current.mutateAsync({ id: "x", collectionId: "col1", data: { done: true } });
     });
     await waitFor(() => expect(rows().find((r) => r.id === "x")?.data.done).toBe(true));
-    expect(rows().map((r) => [r.id, r.data.done])).toEqual([["a", false], ["b", false], ["x", true]]);
+    expect(rows().map((r) => [r.id, r.data.done])).toEqual([
+      ["a", false],
+      ["b", false],
+      ["x", true],
+    ]);
     await act(async () => {
-      answer(new Response(JSON.stringify({ ok: true, id: "x" }), { status: 200, headers: { "content-type": "application/json" } }));
+      answer(
+        new Response(JSON.stringify({ ok: true, id: "x" }), {
+          status: 200,
+          headers: { "content-type": "application/json" },
+        }),
+      );
       await pending;
     });
     // Nothing observes the pages here, so the invalidation leaves them as patched: the other rows are still there.
@@ -191,7 +208,9 @@ describe("useUpdateRecord: a change shown at once in the collection's cached pag
     const { hook, rows } = setup();
     respond(422, { ok: false, error: "Not valid", errors: [] });
     await act(async () => {
-      await hook.result.current.mutateAsync({ id: "x", collectionId: "col1", data: { done: true } }).catch(() => undefined);
+      await hook.result.current
+        .mutateAsync({ id: "x", collectionId: "col1", data: { done: true } })
+        .catch(() => undefined);
     });
     expect(rows().find((r) => r.id === "x")?.data.done).toBe(false);
   });
@@ -204,33 +223,47 @@ describe("useUpdateRecord: overlapping changes take back only their own row", ()
   type Board = { kind: "item_board"; items: (ReturnType<typeof item> & { ticked?: boolean })[] };
   function setup() {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } });
-    client.setQueryData(qk.collectionRows("col1"), { pages: [{ rows: [row("x"), row("y")], nextCursor: null }], pageParams: [null] });
+    client.setQueryData(qk.collectionRows("col1"), {
+      pages: [{ rows: [row("x"), row("y")], nextCursor: null }],
+      pageParams: [null],
+    });
     client.setQueryData(qk.appData("todo", []), {
       components: { w: { ok: true, data: { kind: "item_board", items: [item("x"), item("y")], total: 2, any: true } } },
       today: "2026-10-21",
       filters: [],
     });
-    const wrap = ({ children }: { children: ReactNode }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>;
+    const wrap = ({ children }: { children: ReactNode }) => (
+      <QueryClientProvider client={client}>{children}</QueryClientProvider>
+    );
     const a = renderHook(() => useUpdateRecord(), { wrapper: wrap });
     const b = renderHook(() => useUpdateRecord(), { wrapper: wrap });
     const pageDone = () =>
-      Object.fromEntries(client.getQueryData<Pages>(qk.collectionRows("col1"))!.pages[0].rows.map((r) => [r.id, r.data.done]));
+      Object.fromEntries(
+        client.getQueryData<Pages>(qk.collectionRows("col1"))!.pages[0].rows.map((r) => [r.id, r.data.done]),
+      );
     const boardDone = () =>
       Object.fromEntries(
-        (client.getQueryData<{ components: { w: { data: Board } } }>(qk.appData("todo", []))!.components.w.data.items).map(
-          (i) => [i.id, [i.done, i.ticked ?? false]],
-        ),
+        client
+          .getQueryData<{ components: { w: { data: Board } } }>(qk.appData("todo", []))!
+          .components.w.data.items.map((i) => [i.id, [i.done, i.ticked ?? false]]),
       );
     const rowsInvalidated = () => client.getQueryState(qk.collectionRows("col1"))?.isInvalidated;
     // How many times the collection was read again (invalidateRecords invalidates it by its prefix).
     const invalidate = jest.spyOn(client, "invalidateQueries");
     const reads = () =>
-      invalidate.mock.calls.filter(([f]) => JSON.stringify((f as { queryKey?: unknown })?.queryKey) === JSON.stringify(qk.collection("col1"))).length;
+      invalidate.mock.calls.filter(
+        ([f]) => JSON.stringify((f as { queryKey?: unknown })?.queryKey) === JSON.stringify(qk.collection("col1")),
+      ).length;
     return { a, b, pageDone, boardDone, rowsInvalidated, reads };
   }
   const reply = (status: number, body: unknown) =>
     new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
-  const tick = (id: string) => ({ id, collectionId: "col1", data: { done: true, done_at: "2026-10-21T10:00:00+08:00" }, item: { done: true, doneAt: "2026-10-21T10:00:00+08:00" } });
+  const tick = (id: string) => ({
+    id,
+    collectionId: "col1",
+    data: { done: true, done_at: "2026-10-21T10:00:00+08:00" },
+    item: { done: true, doneAt: "2026-10-21T10:00:00+08:00" },
+  });
 
   it("X refused while Y goes through: Y stays done in the pages and the Overview, X goes back; one read, after the last", async () => {
     const { a, b, pageDone, boardDone, rowsInvalidated, reads } = setup();
@@ -281,30 +314,33 @@ describe("useUpdateRecord: overlapping changes take back only their own row", ()
     expect(reads()).toBe(1);
   });
 
-  it.each([200, 422])("two changes answered in the same task (%i): the collection is read again exactly once", async (status) => {
-    const { a, b, rowsInvalidated, reads } = setup();
-    let release!: () => void;
-    const gate = new Promise<void>((r) => (release = r));
-    const body = status === 200 ? { ok: true, id: "x" } : { ok: false, error: "Not valid", errors: [] };
-    fetchMock.mockImplementation(() => gate.then(() => reply(status, body)));
-    let both!: Promise<unknown>;
-    act(() => {
-      both = Promise.all([
-        a.result.current.mutateAsync(tick("x")).catch(() => undefined),
-        b.result.current.mutateAsync(tick("y")).catch(() => undefined),
-      ]);
-    });
-    await act(async () => {
-      await new Promise((r) => setTimeout(r, 20));
-    });
-    expect(reads()).toBe(0);
-    await act(async () => {
-      release();
-      await both;
-    });
-    expect(rowsInvalidated()).toBe(true);
-    expect(reads()).toBe(1);
-  });
+  it.each([200, 422])(
+    "two changes answered in the same task (%i): the collection is read again exactly once",
+    async (status) => {
+      const { a, b, rowsInvalidated, reads } = setup();
+      let release!: () => void;
+      const gate = new Promise<void>((r) => (release = r));
+      const body = status === 200 ? { ok: true, id: "x" } : { ok: false, error: "Not valid", errors: [] };
+      fetchMock.mockImplementation(() => gate.then(() => reply(status, body)));
+      let both!: Promise<unknown>;
+      act(() => {
+        both = Promise.all([
+          a.result.current.mutateAsync(tick("x")).catch(() => undefined),
+          b.result.current.mutateAsync(tick("y")).catch(() => undefined),
+        ]);
+      });
+      await act(async () => {
+        await new Promise((r) => setTimeout(r, 20));
+      });
+      expect(reads()).toBe(0);
+      await act(async () => {
+        release();
+        await both;
+      });
+      expect(rowsInvalidated()).toBe(true);
+      expect(reads()).toBe(1);
+    },
+  );
 });
 
 describe("useUpdateRecord with the band's check: the sheet's to-do card shows it at once", () => {
@@ -317,10 +353,13 @@ describe("useUpdateRecord with the band's check: the sheet's to-do card shows it
       filters: [],
     });
     const hook = renderHook(() => useUpdateRecord(), {
-      wrapper: ({ children }: { children: ReactNode }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>,
+      wrapper: ({ children }: { children: ReactNode }) => (
+        <QueryClientProvider client={client}>{children}</QueryClientProvider>
+      ),
     });
     type Open = Extract<WidgetData, { items: unknown }>;
-    const card = () => client.getQueryData<{ components: { w: { data: Open } } }>(qk.appData("todo", []))!.components.w.data;
+    const card = () =>
+      client.getQueryData<{ components: { w: { data: Open } } }>(qk.appData("todo", []))!.components.w.data;
     const rule = flagRule({ doneField: "done", doneAtField: "done_at" })!;
     // The band's check (TodayCard markDone): the patch, and the item it leaves.
     const data = donePatch(rule, "2026-10-21T10:00:00+08:00");
@@ -335,7 +374,12 @@ describe("useUpdateRecord with the band's check: the sheet's to-do card shows it
     expect(card().items[0].doneAt).toBe("2026-10-21T10:00:00+08:00");
     expect(openLeft(card())).toBe(1);
     await act(async () => {
-      answer(new Response(JSON.stringify({ ok: true, id: "x" }), { status: 200, headers: { "content-type": "application/json" } }));
+      answer(
+        new Response(JSON.stringify({ ok: true, id: "x" }), {
+          status: 200,
+          headers: { "content-type": "application/json" },
+        }),
+      );
       await pending;
     });
     // Undo (TodayCard onUndo): open again at once.
