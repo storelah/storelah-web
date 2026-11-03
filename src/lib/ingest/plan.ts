@@ -8,8 +8,10 @@
  *   fuseRoute      Jev's distribution combined with fill-ability and the person's own memory: the decision
  *   rescue         "none of these" won, but is this probably an entry anyway? (then hold it for confirmation)
  *   routeOutcome   what a decision comes to: saved in its table, held for a question, or failed
- *   captureScopes  the tables an entry is decided among: an in-app entry tries its app first, then all the person's
+ *   captureScopes  the tables an entry is decided among: an in-app entry tries its app first, then all the person's;
+ *                  never a locked one
  */
+import type { WritePolicy } from "@storelah/shared/domain/enums";
 import type { Field } from "@/lib/db/schema";
 import { cleanTextSpan, fieldUnit } from "./record";
 import type { CaptureConfig } from "./config";
@@ -229,8 +231,11 @@ export function routeOutcome(
  * tables are tried first, then every table of the person's when none of the app's fit (the pipeline asks again only
  * when the first decision would fail). An app with no tables, or one deleted before a queued entry went out, goes
  * straight to all of them. Without `appId` (or when the app holds every table) there is one scope.
+ *
+ * A locked table is never among them: speech can't write one (write-policy.ts), so it is never offered, filed or held.
  */
-export function captureScopes<T extends { appId: string }>(all: T[], appId?: string | null): T[][] {
+export function captureScopes<T extends { appId: string; writePolicy?: WritePolicy }>(tables: T[], appId?: string | null): T[][] {
+  const all = tables.filter((c) => c.writePolicy !== "locked");
   const inApp = appId ? all.filter((c) => c.appId === appId) : [];
   return inApp.length > 0 && inApp.length < all.length ? [inApp, all] : [all];
 }
