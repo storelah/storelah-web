@@ -604,7 +604,8 @@ function FixCommitment({ slug, config, facts }: Body) {
   const save = () => {
     const name = what.trim();
     if (!name) return setProblem({ field: "what", text: "Give it a name." });
-    if (digits === "" || Number(digits) < 1) return setProblem({ field: "amount", text: "Enter an amount in ringgit." });
+    if (digits === "" || Number(digits) < 1)
+      return setProblem({ field: "amount", text: "Enter an amount in ringgit." });
     if (!from) return setProblem({ field: "from", text: "Pick the day it starts." });
     if (until && until < from) return setProblem({ field: "until", text: "It can't end before it starts." });
     setProblem(null);
@@ -635,8 +636,23 @@ function FixCommitment({ slug, config, facts }: Body) {
         <AmountField digits={digits} onChange={setDigits} bad={problem?.field === "amount"} testID="fix-amount" />
       </Field>
       <DayField label="On" day={day} onChange={setDay} testID="fix-day" />
-      <DateField label="From" value={from} around={facts.today} onChange={setFrom} bad={problem?.field === "from"} testID="fix-from" />
-      <DateField label="Ends" value={until} around={facts.today} onChange={setUntil} ongoing bad={problem?.field === "until"} testID="fix-until" />
+      <DateField
+        label="From"
+        value={from}
+        around={facts.today}
+        onChange={setFrom}
+        bad={problem?.field === "from"}
+        testID="fix-from"
+      />
+      <DateField
+        label="Ends"
+        value={until}
+        around={facts.today}
+        onChange={setUntil}
+        ongoing
+        bad={problem?.field === "until"}
+        testID="fix-until"
+      />
       <Hint text={problem?.text ?? error} bad testID="fix-hint" />
     </FlowScreen>
   );
@@ -653,7 +669,7 @@ function When({ slug, config, facts }: Body) {
   const next = currentPm(facts.state, facts.today) + 1;
   // A fix opens on the row's own month.
   const fixing = fixId ? facts.plan.find((p) => p.id === fixId) : undefined;
-  const opensOn = fixing ? pmOf(facts.state, fixing.from) ?? next : next;
+  const opensOn = fixing ? (pmOf(facts.state, fixing.from) ?? next) : next;
   const start = Math.max(
     0,
     wheel.findIndex((o) => o.pm === opensOn),
@@ -664,8 +680,8 @@ function When({ slug, config, facts }: Body) {
     : fixing
       ? { kind: "fixPlan", id: fixing.id, keep }
       : kind === "plan"
-      ? { kind: "changeKeep", keep }
-      : { kind: "changeCommitments", ...commitmentDraft(base?.commits ?? [], commits) };
+        ? { kind: "changeKeep", keep }
+        : { kind: "changeCommitments", ...commitmentDraft(base?.commits ?? [], commits) };
   const preview = previewChange(facts, draft, wheel[at].pm);
   const save = () =>
     send({ ...draft, from: preview.from } as MoneyCommand, () =>

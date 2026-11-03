@@ -300,7 +300,10 @@ export function TodayCard({
   const [drawerRow, setDrawerRow] = useState<string | null>(null);
   const drawers = !!tableDataOf(bundle?.app.config)[tableKey];
   const writable = useSession().state === "ready";
-  const openEntry = useCallback((id: string) => router.push(LINKS.record(slug, tableKey, id)), [router, slug, tableKey]);
+  const openEntry = useCallback(
+    (id: string) => router.push(LINKS.record(slug, tableKey, id)),
+    [router, slug, tableKey],
+  );
   const openRow: (id: string) => void = drawers ? setDrawerRow : openEntry;
   // Another app brings another list: back to the top of the page (a capture landing elsewhere moves the app from anywhere).
   const listedSlug = useRef(slug);

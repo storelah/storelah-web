@@ -217,7 +217,10 @@ function Table({
     () => (searching ? tableModel(fields, data, flattenRows(found.data), facts).rows : null),
     [searching, fields, data, found.data, facts],
   );
-  const shown = useMemo(() => (locked ? matchTableRows(all.rows, query) : (hits ?? all.rows)), [locked, all.rows, hits, query]);
+  const shown = useMemo(
+    () => (locked ? matchTableRows(all.rows, query) : (hits ?? all.rows)),
+    [locked, all.rows, hits, query],
+  );
   const widths = useMemo(
     () => columnWidths(all.columns, [...all.rows, ...(hits ?? [])], measureCell),
     [all.columns, all.rows, hits],

@@ -176,7 +176,15 @@ export function ChipField({
 }
 
 /** A sheet's red Delete (`poc.html` `.btn-del`). */
-export function DeleteWord({ onPress, disabled = false, testID }: { onPress: () => void; disabled?: boolean; testID: string }) {
+export function DeleteWord({
+  onPress,
+  disabled = false,
+  testID,
+}: {
+  onPress: () => void;
+  disabled?: boolean;
+  testID: string;
+}) {
   return (
     <PressableScale
       onPress={onPress}

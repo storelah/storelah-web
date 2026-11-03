@@ -289,9 +289,7 @@ export function LogsFeed({
           </View>
         ) : data ? (
           <Text tone="ink2" style={styles.pad}>
-            {scoped
-              ? "Nothing said yet. Tap the orb and talk; it saves into this app."
-              : "Nothing yet."}
+            {scoped ? "Nothing said yet. Tap the orb and talk; it saves into this app." : "Nothing yet."}
           </Text>
         ) : null
       }

@@ -14,7 +14,19 @@ import { COLORS, FONTS, SECONDARY_TEXT } from "@/ui/tokens";
 import { DeleteApp } from "./DeleteApp";
 import { identityHref } from "./IdentityEditor";
 
-function Row({ label, value, onPress, last = false, testID }: { label: string; value: string; onPress?: () => void; last?: boolean; testID: string }) {
+function Row({
+  label,
+  value,
+  onPress,
+  last = false,
+  testID,
+}: {
+  label: string;
+  value: string;
+  onPress?: () => void;
+  last?: boolean;
+  testID: string;
+}) {
   const body = (
     <>
       <Text style={styles.label}>{label}</Text>
@@ -28,7 +40,14 @@ function Row({ label, value, onPress, last = false, testID }: { label: string; v
   );
   const style = [styles.row, last ? null : styles.line];
   return onPress ? (
-    <PressableScale onPress={onPress} feedback="opacity" accessibilityRole="button" accessibilityLabel={`${label}, ${value}`} style={style} testID={testID}>
+    <PressableScale
+      onPress={onPress}
+      feedback="opacity"
+      accessibilityRole="button"
+      accessibilityLabel={`${label}, ${value}`}
+      style={style}
+      testID={testID}
+    >
       {body}
     </PressableScale>
   ) : (
@@ -60,7 +79,15 @@ export function TemplateSettings({ bundle, canEdit }: { bundle: AppBundle; canEd
       ) : null}
       <View style={styles.list}>
         {madeFrom ? <Row label="Made from" value={madeFrom} last={!canEdit} testID="settings-made-from" /> : null}
-        {canEdit ? <Row label="Name" value={app.name} onPress={() => router.push(identityHref(app.slug))} last testID="structure-identity" /> : null}
+        {canEdit ? (
+          <Row
+            label="Name"
+            value={app.name}
+            onPress={() => router.push(identityHref(app.slug))}
+            last
+            testID="structure-identity"
+          />
+        ) : null}
       </View>
       {canEdit ? <DeleteApp app={app} /> : null}
     </View>

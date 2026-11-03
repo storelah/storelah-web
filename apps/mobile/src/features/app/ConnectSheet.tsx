@@ -40,7 +40,10 @@ export function ConnectSheet({ name, canEdit, onClose }: { name: string; canEdit
   const say = useFlowToast((s) => s.say);
   const [error, setError] = useState("");
   const on = connected.length > 0;
-  const words = on && connected.every(readsOnly) ? `Claude can read your ${name}.` : `Claude can read your ${name} and change your numbers when you ask.`;
+  const words =
+    on && connected.every(readsOnly)
+      ? `Claude can read your ${name}.`
+      : `Claude can read your ${name} and change your numbers when you ask.`;
   const off = () => {
     if (connected.length > 1) {
       onClose();

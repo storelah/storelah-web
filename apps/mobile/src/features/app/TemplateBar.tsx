@@ -126,7 +126,9 @@ export function TemplatePageHead({
       <Text style={styles.big} accessibilityRole="header" testID="app-big-title">
         {name}
       </Text>
-      {view === "structure" ? null : <Segmented options={SWITCH} value={view} onChange={onView} testID="app-view-switch" />}
+      {view === "structure" ? null : (
+        <Segmented options={SWITCH} value={view} onChange={onView} testID="app-view-switch" />
+      )}
     </>
   );
 }
@@ -169,5 +171,12 @@ const styles = StyleSheet.create({
   name: { position: "absolute", left: 0, right: 0, alignItems: "center" },
   nameWords: { fontFamily: FONTS.semibold, fontSize: 18, lineHeight: 24, color: COLORS.ink },
   right: { flexDirection: "row", gap: 8 },
-  big: { marginTop: 8, fontFamily: FONTS.semibold, fontSize: 32, lineHeight: 38, letterSpacing: -0.6, color: COLORS.ink },
+  big: {
+    marginTop: 8,
+    fontFamily: FONTS.semibold,
+    fontSize: 32,
+    lineHeight: 38,
+    letterSpacing: -0.6,
+    color: COLORS.ink,
+  },
 });

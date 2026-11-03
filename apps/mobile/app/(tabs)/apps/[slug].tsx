@@ -20,7 +20,8 @@ export default function AppScreen() {
   }>();
   const filters = useMemo(() => (f == null ? [] : typeof f === "string" ? [f] : f), [f]);
   const onView = useCallback(
-    (next: AppViewName) => router.setParams({ view: next === "overview" ? undefined : next, table: undefined, add: undefined }),
+    (next: AppViewName) =>
+      router.setParams({ view: next === "overview" ? undefined : next, table: undefined, add: undefined }),
     [router],
   );
   const onAdded = useCallback(() => router.setParams({ add: undefined }), [router]);

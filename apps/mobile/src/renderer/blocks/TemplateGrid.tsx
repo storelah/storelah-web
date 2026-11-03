@@ -358,7 +358,12 @@ const styles = StyleSheet.create({
     borderBottomWidth: StyleSheet.hairlineWidth,
     borderBottomColor: COLORS.line,
   },
-  headPin: { backgroundColor: COLORS.surface, shadowColor: "black", shadowOffset: { width: 4, height: 0 }, shadowRadius: 4 },
+  headPin: {
+    backgroundColor: COLORS.surface,
+    shadowColor: "black",
+    shadowOffset: { width: 4, height: 0 },
+    shadowRadius: 4,
+  },
   headWords: { fontFamily: FONTS.medium, fontSize: 15, lineHeight: 20, color: SECONDARY_TEXT },
   body: { position: "relative" },
   scroller: { flexGrow: 0 },
@@ -389,5 +394,12 @@ const styles = StyleSheet.create({
   delete: { position: "absolute", right: 0, height: ROW, zIndex: 3, overflow: "hidden", backgroundColor: COLORS.over },
   deleteButton: { width: REVEAL, height: ROW, alignItems: "center", justifyContent: "center" },
   deleteWords: { fontFamily: FONTS.semibold, fontSize: 18, lineHeight: 24, color: readableOn(COLORS.over).ink },
-  empty: { paddingVertical: 32, textAlign: "center", fontFamily: FONTS.regular, fontSize: 18, lineHeight: 24, color: SECONDARY_TEXT },
+  empty: {
+    paddingVertical: 32,
+    textAlign: "center",
+    fontFamily: FONTS.regular,
+    fontSize: 18,
+    lineHeight: 24,
+    color: SECONDARY_TEXT,
+  },
 });

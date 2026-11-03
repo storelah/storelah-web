@@ -38,7 +38,9 @@ export function useFeed(o: { app?: string | null } = {}) {
   return useInfiniteQuery({
     queryKey: app ? qk.captures({ app }) : qk.notifications,
     queryFn: ({ pageParam }) =>
-      apiFetch<NotificationsPage>(app ? routes.captures({ cursor: pageParam, app }) : routes.notifications({ cursor: pageParam })),
+      apiFetch<NotificationsPage>(
+        app ? routes.captures({ cursor: pageParam, app }) : routes.notifications({ cursor: pageParam }),
+      ),
     initialPageParam: null as string | null,
     getNextPageParam: (p: NotificationsPage) => p.nextCursor,
   });

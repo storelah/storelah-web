@@ -43,7 +43,10 @@ function draw(node: React.ReactElement, connections: unknown[] = []) {
   });
   return render(
     <SafeAreaProvider
-      initialMetrics={{ frame: { x: 0, y: 0, width: 402, height: 874 }, insets: { top: 62, bottom: 34, left: 0, right: 0 } }}
+      initialMetrics={{
+        frame: { x: 0, y: 0, width: 402, height: 874 },
+        insets: { top: 62, bottom: 34, left: 0, right: 0 },
+      }}
     >
       <QueryClientProvider client={client}>{node}</QueryClientProvider>
     </SafeAreaProvider>,
@@ -84,7 +87,12 @@ describe("Settings on a fixed template", () => {
 describe("Connect Claude", () => {
   it("knows Claude by its name or its host", () => {
     expect(claudeConnections(undefined)).toEqual([]);
-    const list = [claude(), claude({ clientId: "c2", name: "Claude Code", host: null }), claude({ clientId: "c3", name: "An AI app", host: "claude.ai" }), claude({ clientId: "c4", name: "ChatGPT", host: "chatgpt.com" })];
+    const list = [
+      claude(),
+      claude({ clientId: "c2", name: "Claude Code", host: null }),
+      claude({ clientId: "c3", name: "An AI app", host: "claude.ai" }),
+      claude({ clientId: "c4", name: "ChatGPT", host: "chatgpt.com" }),
+    ];
     expect(claudeConnections(list as never).map((c) => c.clientId)).toEqual(["c1", "c2", "c3"]);
   });
 
@@ -110,7 +118,9 @@ describe("Connect Claude", () => {
   });
 
   it("a read-only connection says so, and several open Connected AIs", async () => {
-    draw(<ConnectSheet name="Expenses" canEdit onClose={jest.fn()} />, [claude({ allows: ["Read your apps and entries"] })]);
+    draw(<ConnectSheet name="Expenses" canEdit onClose={jest.fn()} />, [
+      claude({ allows: ["Read your apps and entries"] }),
+    ]);
     expect(await screen.findByText("Claude can read your Expenses.")).toBeTruthy();
     draw(<ConnectSheet name="Expenses" canEdit onClose={jest.fn()} />, [claude(), claude({ clientId: "c2" })]);
     const offs = await screen.findAllByTestId("connect-off");

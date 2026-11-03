@@ -231,48 +231,52 @@ export function AppPage({
               onRefresh={onRefresh}
             />
           ) : (
-          /* Keyboard-aware: Data's entry forms scroll the focused field clear of the keyboard. */
-          <KeyboardAwareScrollView
-            ref={scroll as never}
-            testID="app-scroll"
-            bottomOffset={SPACE.lg}
-            keyboardShouldPersistTaps="handled"
-            // A form's multiline field has no return key to close the keyboard: dragging the page does.
-            keyboardDismissMode="interactive"
-            contentInsetAdjustmentBehavior={fixed ? "never" : "automatic"}
-            contentContainerStyle={{ paddingTop: topInset, paddingBottom: tabBarInset }}
-            scrollIndicatorInsets={{ top: topInset, bottom: tabBarInset }}
-            onScroll={fixed ? onPageScroll : undefined}
-            scrollEventThrottle={fixed ? 16 : undefined}
-            scrollEnabled={!dragging}
-            onLayout={onScrollLayout}
-            onContentSizeChange={onContentSizeChange}
-            onScrollBeginDrag={onScrollBeginDrag}
-            // The header moved: a filed capture's flight aims at where it rests now; and the page keeps its place.
-            onScrollEndDrag={onScrollEnd}
-            onMomentumScrollEnd={onScrollEnd}
-            refreshControl={bundle ? <RefreshControl refreshing={refreshing} onRefresh={onRefresh} progressViewOffset={topInset} /> : undefined}
-          >
-            <View ref={content} collapsable={false} style={[styles.content, fixed ? styles.contentFixed : null]}>
-              {hasTop ? top : null}
-              {fixed || !settings ? pageHead : null}
-              {bundle ? (
-                <TileRegistryContext.Provider value={view === "overview" ? tiles : null}>
-                  <TreeScrollContext.Provider value={treeScroll}>
-                    <ViewBody
-                      view={view}
-                      bundle={bundle}
-                      f={f}
-                      onFilters={onFilters}
-                      table={table}
-                      canEdit={canEdit}
-                      onDragging={setDragging}
-                    />
-                  </TreeScrollContext.Provider>
-                </TileRegistryContext.Provider>
-              ) : null}
-            </View>
-          </KeyboardAwareScrollView>
+            /* Keyboard-aware: Data's entry forms scroll the focused field clear of the keyboard. */
+            <KeyboardAwareScrollView
+              ref={scroll as never}
+              testID="app-scroll"
+              bottomOffset={SPACE.lg}
+              keyboardShouldPersistTaps="handled"
+              // A form's multiline field has no return key to close the keyboard: dragging the page does.
+              keyboardDismissMode="interactive"
+              contentInsetAdjustmentBehavior={fixed ? "never" : "automatic"}
+              contentContainerStyle={{ paddingTop: topInset, paddingBottom: tabBarInset }}
+              scrollIndicatorInsets={{ top: topInset, bottom: tabBarInset }}
+              onScroll={fixed ? onPageScroll : undefined}
+              scrollEventThrottle={fixed ? 16 : undefined}
+              scrollEnabled={!dragging}
+              onLayout={onScrollLayout}
+              onContentSizeChange={onContentSizeChange}
+              onScrollBeginDrag={onScrollBeginDrag}
+              // The header moved: a filed capture's flight aims at where it rests now; and the page keeps its place.
+              onScrollEndDrag={onScrollEnd}
+              onMomentumScrollEnd={onScrollEnd}
+              refreshControl={
+                bundle ? (
+                  <RefreshControl refreshing={refreshing} onRefresh={onRefresh} progressViewOffset={topInset} />
+                ) : undefined
+              }
+            >
+              <View ref={content} collapsable={false} style={[styles.content, fixed ? styles.contentFixed : null]}>
+                {hasTop ? top : null}
+                {fixed || !settings ? pageHead : null}
+                {bundle ? (
+                  <TileRegistryContext.Provider value={view === "overview" ? tiles : null}>
+                    <TreeScrollContext.Provider value={treeScroll}>
+                      <ViewBody
+                        view={view}
+                        bundle={bundle}
+                        f={f}
+                        onFilters={onFilters}
+                        table={table}
+                        canEdit={canEdit}
+                        onDragging={setDragging}
+                      />
+                    </TreeScrollContext.Provider>
+                  </TileRegistryContext.Provider>
+                ) : null}
+              </View>
+            </KeyboardAwareScrollView>
           )}
           {fixed && app ? (
             <TemplateBar
@@ -286,7 +290,9 @@ export function AppPage({
             />
           ) : null}
         </View>
-        {connecting && app ? <ConnectSheet name={app.name} canEdit={canEdit} onClose={() => setConnecting(false)} /> : null}
+        {connecting && app ? (
+          <ConnectSheet name={app.name} canEdit={canEdit} onClose={() => setConnecting(false)} />
+        ) : null}
         <FlowToast />
       </PortalScope>
     </AppThemeProvider>

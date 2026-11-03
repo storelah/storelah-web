@@ -137,7 +137,17 @@ function RowSheet({
   const locked = lockedTableOf(col, config?.engine);
   if (locked) {
     if (!facts) return null;
-    return <LockedSheet slug={slug} table={locked} id={id} facts={facts} canEdit={canEdit} config={config} onClose={onClose} />;
+    return (
+      <LockedSheet
+        slug={slug}
+        table={locked}
+        id={id}
+        facts={facts}
+        canEdit={canEdit}
+        config={config}
+        onClose={onClose}
+      />
+    );
   }
   if (row.source === "app" || !canEdit) {
     if (different && facts) return <DifferentAmount slug={slug} id={id} facts={facts} onClose={onClose} />;
@@ -155,7 +165,12 @@ function RowSheet({
 }
 
 /** The value a form opens on: the row's, its absolute value for an amount, or the field's default. */
-function opening(field: TableField | undefined, add: NonNullable<TableData["add"]>["fields"][number], row: TableRow | undefined, today: Ymd): string {
+function opening(
+  field: TableField | undefined,
+  add: NonNullable<TableData["add"]>["fields"][number],
+  row: TableRow | undefined,
+  today: Ymd,
+): string {
   const value = row?.data[add.field];
   if (field?.type === "currency") {
     if (typeof value !== "number") return "";
@@ -325,7 +340,13 @@ function EntrySheet({
       })}
       {row ? <ReadOnlyField label="Last edited" value={lastEdited(row)} testID="row-edited" /> : null}
       <Hint text={problem?.text ?? ""} bad testID="row-hint" />
-      <Cta label="Save" paper loading={create.isPending || update.isPending} onPress={() => void save()} testID="row-save" />
+      <Cta
+        label="Save"
+        paper
+        loading={create.isPending || update.isPending}
+        onPress={() => void save()}
+        testID="row-save"
+      />
       {row ? (
         <DeleteWord
           disabled={pending}
@@ -368,13 +389,25 @@ function ReadOnlyRow({
       ))}
       {showsWho ? <ReadOnlyField label="Added by" value={row.source === "app" ? "The app" : "You"} /> : null}
       <ReadOnlyField label="Last edited" value={lastEdited(row)} testID="row-edited" />
-      {onDifferent ? <Cta label="It was a different amount" paper onPress={onDifferent} testID="row-different" /> : null}
+      {onDifferent ? (
+        <Cta label="It was a different amount" paper onPress={onDifferent} testID="row-different" />
+      ) : null}
     </Drawer>
   );
 }
 
 /** What did you get? A one-off goes in beside the row, and the row itself stays as it is. */
-function DifferentAmount({ slug, id, facts, onClose }: { slug: string; id: string; facts: CommandFacts; onClose: () => void }) {
+function DifferentAmount({
+  slug,
+  id,
+  facts,
+  onClose,
+}: {
+  slug: string;
+  id: string;
+  facts: CommandFacts;
+  onClose: () => void;
+}) {
   const numbers = useNumbers(slug);
   const say = useFlowToast((s) => s.say);
   const [digits, setDigits] = useState("");

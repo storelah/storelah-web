@@ -55,7 +55,14 @@ const bundle = {
 } as unknown as AppBundle;
 
 const EDITED = "2026-11-14T05:23:00.000Z";
-const row = (id: string, seq: number, source: string, data: Record<string, unknown>) => ({ id, seq, source, data, updatedAt: EDITED, createdAt: EDITED });
+const row = (id: string, seq: number, source: string, data: Record<string, unknown>) => ({
+  id,
+  seq,
+  source,
+  data,
+  updatedAt: EDITED,
+  createdAt: EDITED,
+});
 const SPENDING = [
   row("s1", 1, "form", { item: "Roti", amount: 3, category: "food", date: "2026-11-14" }),
   row("s2", 2, "voice", { item: "Grab to the office", amount: 14, category: "transport", date: "2026-11-15" }),
@@ -70,7 +77,15 @@ const rowsFor = (id: string) =>
     : id === "col-income"
       ? INCOME
       : id === "col-commitments"
-        ? facts.commitments.map((c, i) => row(c.id, i + 1, "app", { what: c.what, amount: (c.amount ?? 0) / 100, day: String(c.day), from: c.from, until: c.until }))
+        ? facts.commitments.map((c, i) =>
+            row(c.id, i + 1, "app", {
+              what: c.what,
+              amount: (c.amount ?? 0) / 100,
+              day: String(c.day),
+              from: c.from,
+              until: c.until,
+            }),
+          )
         : facts.plan.map((p, i) => row(p.id, i + 1, "app", { from: p.from, keep: p.keep }));
 
 function Page({ table, add }: { table?: string; add?: boolean }) {
@@ -105,13 +120,18 @@ function draw(node: React.ReactElement) {
     const rows = path.match(/collections\/([^/]+)\/rows/);
     if (rows) {
       const q = /[?&]q=/.test(path);
-      return q ? { rows: rowsFor(rows[1]).slice(0, 1), nextCursor: null, matched: 1 } : { rows: rowsFor(rows[1]), nextCursor: null };
+      return q
+        ? { rows: rowsFor(rows[1]).slice(0, 1), nextCursor: null, matched: 1 }
+        : { rows: rowsFor(rows[1]), nextCursor: null };
     }
     return {};
   });
   return render(
     <SafeAreaProvider
-      initialMetrics={{ frame: { x: 0, y: 0, width: 402, height: 874 }, insets: { top: 62, bottom: 34, left: 0, right: 0 } }}
+      initialMetrics={{
+        frame: { x: 0, y: 0, width: 402, height: 874 },
+        insets: { top: 62, bottom: 34, left: 0, right: 0 },
+      }}
     >
       <QueryClientProvider client={client}>{node}</QueryClientProvider>
     </SafeAreaProvider>,
@@ -246,7 +266,12 @@ describe("Drawers", () => {
     expect(screen.getByText("Say what it was for.")).toBeTruthy();
     fireEvent.changeText(screen.getByTestId("row-got-what"), "Unpaid leave");
     await act(async () => fireEvent.press(screen.getByTestId("row-got-save")));
-    expect(post("/numbers").command).toEqual({ kind: "differentAmount", rowId: "i1", got: 310000, what: "Unpaid leave" });
+    expect(post("/numbers").command).toEqual({
+      kind: "differentAmount",
+      rowId: "i1",
+      got: 310000,
+      what: "Unpaid leave",
+    });
     expect(useFlowToast.getState().message).toBe("Saved");
     draw(<TintProbe id="t1" />);
     expect(screen.getByText("t1 tinted")).toBeTruthy();
