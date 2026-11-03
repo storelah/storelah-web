@@ -6,10 +6,8 @@
 // The dock's state machine, recorder and queue are the same everywhere (features/capture/Dock.tsx); Home only draws
 // them, flagged by useHomeStore.focused.
 //
-// Swiping sideways anywhere on Home moves between apps: a pan drives `progress` (the selected index, fractional
-// mid-swipe) on the UI thread and settles on the nearest app with the finger's velocity; the switcher follows it. One
-// swipe past the last app reaches the switcher's "+ New": it opens Build (its templates first) and the pager springs
-// back to the app it came from, so "+ New" is never the selected app.
+// Swiping sideways on the sheet moves between apps: its cards sit on the one Pager (ui/Pager.tsx), a page per app, and a
+// swipe that lands selects that app. The switcher follows the selected index on `progress`.
 //
 // The band keeps fixed spacing (features/home/layout.ts HOME_BAND): 12 pt from the sheet's edge to the switcher's pill
 // (an 11 pt gap over its 44 pt row), 12 pt from the row to the Today card, and the card's foot at least 24 pt over the
@@ -27,7 +25,7 @@
 import { useFocusEffect, useNavigation, useRouter } from "expo-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { StyleSheet, useWindowDimensions, View, type LayoutChangeEvent } from "react-native";
-import { Gesture, GestureDetector } from "react-native-gesture-handler";
+import { GestureDetector } from "react-native-gesture-handler";
 import Animated, {
   useAnimatedReaction,
   useAnimatedRef,
@@ -42,7 +40,6 @@ import Animated, {
 } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useReanimatedTransitionProgress } from "react-native-screens/reanimated";
-import { scheduleOnRN } from "react-native-worklets";
 
 import { localToday } from "@storelah/shared/format";
 
@@ -72,12 +69,6 @@ import { TodayCard, TodayCardLoading, type TodayDrawer } from "./TodayCard";
 import { glanceComponents, homeCollection } from "./today";
 import { TopSheet } from "./TopSheet";
 
-/** A swipe this long moves one app. */
-const STEP = 140;
-/** Past the first or last app the pager gives a little, then stops. */
-const RUBBER = 0.25;
-/** How far a flick carries (ms of its velocity), up to the next app either way. */
-const FLING_MS = 120;
 /** How long "+ New" stays lit once reached, before the pager springs back (Build covers Home by then). */
 const NEW_RETURN_MS = 450;
 
@@ -201,84 +192,38 @@ export function HomeScreen() {
     reset();
   }, [app?.slug, reset]);
 
-  // The pager. Set straight away the first time the apps are known; afterwards a change from a tap (or a capture
-  // landing elsewhere) springs there, while a swipe has already sent it on its way.
+  // Where the switcher sits. Set straight away the first time the apps are known; afterwards it springs to the selection.
   const progress = useSharedValue(index);
-  const start = useSharedValue(0);
-  /** Where a swipe sent the pager (-1: no swipe pending): its spring is already running there. */
-  const swiped = useSharedValue(-1);
   const placed = useRef(false);
   useEffect(() => {
     if (apps.length === 0) return;
-    const pending = swiped.get();
     if (!placed.current) {
       placed.current = true;
       progress.set(index);
-    } else if (pending === index) {
-      swiped.set(-1);
-    } else if (pending === -1) {
+    } else {
       progress.set(withSpring(index, SPRING_SETTLE));
     }
-    // Otherwise a later swipe is already on its way elsewhere: its own selection follows, and its spring stays.
-  }, [index, apps.length, progress, swiped]);
+  }, [index, apps.length, progress]);
 
   const choose = useCallback(
     (i: number, silent = false) => {
       const next = apps[i];
-      if (!next) return;
-      if (next.slug !== app?.slug) {
-        // The person picked it; Home following a capture plays only that capture's own outcome.
-        if (!silent) haptic.selection();
-        select(next.slug);
-      } else {
-        // Back on the same app: a swipe's spring is already taking it there; a tap brings it back.
-        if (swiped.get() !== i) progress.set(withSpring(i, SPRING_SETTLE));
-        swiped.set(-1);
-      }
+      if (!next || next.slug === app?.slug) return;
+      // The person picked it; Home following a capture plays only that capture's own outcome.
+      if (!silent) haptic.selection();
+      select(next.slug);
     },
-    [apps, app?.slug, select, progress, swiped],
+    [apps, app?.slug, select],
   );
 
-  // "+ New" opens Build, as Apps' "+" does; the pager goes back to the app in view while Build covers Home.
+  // "+ New" opens Build, as Apps' "+" does; the switcher goes back to the app in view while Build covers Home.
   const openNew = useCallback(() => {
     haptic.selection();
     router.push(LINKS.build);
-    swiped.set(-1);
-    // Lit on the way (a tap slides the row to it, a swipe is already there), then back once Build covers Home.
     progress.set(
       withSequence(withSpring(apps.length, SPRING_SNAP), withDelay(NEW_RETURN_MS, withSpring(index, SPRING_SETTLE))),
     );
-  }, [router, swiped, progress, apps.length, index]);
-
-  // The pager runs one past the last app, to "+ New".
-  const last = apps.length;
-  const pan = Gesture.Pan()
-    // Raised, the band's list has the screen: no swiping between apps under it.
-    .enabled(!recording && apps.length > 0 && !raised)
-    .activeOffsetX([-16, 16])
-    .failOffsetY([-12, 12])
-    .onBegin(() => {
-      start.set(progress.get());
-    })
-    .onUpdate((e) => {
-      const raw = start.get() - e.translationX / STEP;
-      const over = raw < 0 ? raw : raw > last ? raw - last : 0;
-      progress.set(raw - over + over * RUBBER);
-    })
-    .onEnd((e) => {
-      const velocity = -e.velocityX / STEP;
-      const aim = progress.get() + (velocity * FLING_MS) / 1000;
-      // One app per swipe, however far or fast: a pager, not a reel.
-      const from = Math.round(start.get());
-      const target = Math.min(last, Math.max(0, from - 1, Math.min(from + 1, Math.round(aim))));
-      if (target === last) {
-        scheduleOnRN(openNew);
-        return;
-      }
-      progress.set(withSpring(target, { ...SPRING_SNAP, velocity }));
-      swiped.set(target);
-      scheduleOnRN(choose, target);
-    });
+  }, [router, progress, apps.length, index]);
 
   // A capture filed into another app than the one in view, made while Home was in front: Home moves to it, so the
   // entry is seen landing. One that landed while Home was hidden does not move it on the way back.
@@ -357,8 +302,7 @@ export function HomeScreen() {
   // with Dynamic Type only to TEXT_SCALE_CAP: past that they were cut off. The app page and the lists keep the full range.
   return (
     <CapTextScale>
-      <GestureDetector gesture={pan}>
-        <Animated.ScrollView
+      <Animated.ScrollView
           ref={pageRef}
           testID="home-scroll"
           // While recording the page holds still, as the veil keeps every other page (the recording ends where it began).
@@ -376,6 +320,9 @@ export function HomeScreen() {
           <View pointerEvents="none" style={styles.overscroll} />
           <View pointerEvents={recording ? "none" : "auto"}>
             <TopSheet
+              apps={apps}
+              index={index}
+              onSwipe={choose}
               bundle={bundle.data}
               appName={app?.name ?? null}
               onOpen={app ? open : null}
@@ -447,8 +394,7 @@ export function HomeScreen() {
               </GestureDetector>
             </DrawerScrollProvider>
           </DarkInkProvider>
-        </Animated.ScrollView>
-      </GestureDetector>
+      </Animated.ScrollView>
     </CapTextScale>
   );
 }

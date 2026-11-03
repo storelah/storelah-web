@@ -20,8 +20,8 @@ import { scheduleOnRN } from "react-native-worklets";
 import { parsePageFilters } from "@storelah/shared/records/filters";
 import { activeTheme } from "@storelah/shared/theme/palettes";
 
+import { useAppBundle, type AppBundle } from "@/lib/api/queries/apps";
 import { useOverviewData } from "@/lib/api/queries/data";
-import type { AppBundle } from "@/lib/api/queries/apps";
 import { cardNode } from "@/renderer/Renderer";
 import { GlanceContext } from "@/renderer/glance";
 import { useScrollAnchors, type ScrollAnchor } from "@/store/home";
@@ -29,6 +29,7 @@ import { Banner } from "@/ui/Banner";
 import { Wordmark } from "@/ui/BrandMarks";
 import { Icon } from "@/ui/Icon";
 import { FADE_IN } from "@/ui/motion";
+import { Pager } from "@/ui/Pager";
 import { PressableScale } from "@/ui/Pressable";
 import { Skeleton } from "@/ui/Skeleton";
 import { Text } from "@/ui/Text";
@@ -63,6 +64,12 @@ const MORE_HEIGHT = 44;
 const SHEET_RADIUS = 36;
 
 type Props = {
+  /** The person's apps: the sheet's cards page through them. */
+  apps: readonly { slug: string }[];
+  /** The selected app in `apps`. */
+  index: number;
+  /** A swipe landed on another app. */
+  onSwipe: (index: number) => void;
   /** The selected app's bundle; undefined while it loads. */
   bundle: AppBundle | undefined;
   /** The selected app's name, for "Open <app>" (known from the apps list before its bundle loads). */
@@ -82,7 +89,7 @@ type Props = {
   onHeight?: (height: number) => void;
 };
 
-export function TopSheet({ bundle, appName, onOpen, today, children, leave, onHeight }: Props) {
+export function TopSheet({ apps, index, onSwipe, bundle, appName, onOpen, today, children, leave, onHeight }: Props) {
   const { top } = useSafeAreaInsets();
   const { height: screen } = useWindowDimensions();
   const date = homeDate(today);
@@ -179,7 +186,24 @@ export function TopSheet({ bundle, appName, onOpen, today, children, leave, onHe
             style={styles.glance}
           >
             <View onLayout={onContent} testID="home-glance-content">
-              {children ?? (bundle ? <Glance bundle={bundle} onBox={onBox} /> : <GlanceLoading />)}
+              {children ??
+                (apps.length > 0 ? (
+                  <Pager
+                    testID="home-pager"
+                    count={apps.length}
+                    index={index}
+                    onSwipe={onSwipe}
+                    renderPage={(at, { near, height }) =>
+                      near ? (
+                        <GlancePage slug={apps[at].slug} onBox={at === index ? onBox : NO_BOX} />
+                      ) : (
+                        <View style={{ height }} />
+                      )
+                    }
+                  />
+                ) : (
+                  <GlanceLoading />
+                ))}
             </View>
           </Animated.ScrollView>
           {scrolls ? <View pointerEvents="none" style={styles.edge} testID="home-glance-edge" /> : null}
@@ -204,6 +228,14 @@ export function TopSheet({ bundle, appName, onOpen, today, children, leave, onHe
     </View>
   );
 }
+
+/** One app's page of the sheet. */
+function GlancePage({ slug, onBox }: { slug: string; onBox: (box: CardBox) => void }) {
+  const { data } = useAppBundle(slug);
+  return data ? <Glance bundle={data} onBox={onBox} /> : <GlanceLoading />;
+}
+
+const NO_BOX = () => {};
 
 /** The app's glance cards, from the Overview's batch query (one request answers every card). */
 function Glance({ bundle, onBox }: { bundle: AppBundle; onBox: (box: CardBox) => void }) {
