@@ -26,6 +26,9 @@ const nextConfig: NextConfig = {
       // Not permanent, so the path is free again should it come back. The query is passed on, and ignored there.
       { source: "/build", destination: "/templates", permanent: false },
       { source: "/build/:path*", destination: "/templates", permanent: false },
+      // Chats went with Build. Saved links land on the apps.
+      { source: "/chats", destination: "/apps", permanent: false },
+      { source: "/chats/:path*", destination: "/apps", permanent: false },
     ];
   },
 };

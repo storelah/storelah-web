@@ -299,6 +299,14 @@ async function main() {
     }
     const toTemplates = await fetch(`${base}/build?template=exercise`, { headers: { cookie: cookieHeader }, redirect: "manual" });
     expect([307, 308].includes(toTemplates.status) && new URL(toTemplates.headers.get("location") ?? "", base).pathname === "/templates", `/build sends the web to /templates (got ${toTemplates.status})`);
+    const landsOn = async (path: string) => {
+      const res = await fetch(`${base}${path}`, { headers: { cookie: cookieHeader }, redirect: "manual" });
+      return [307, 308].includes(res.status) ? new URL(res.headers.get("location") ?? "", base).pathname : `status ${res.status}`;
+    };
+    const fromChats = await landsOn("/chats");
+    expect(fromChats === "/apps", `/chats sends the web to /apps (got ${fromChats})`);
+    const fromGone = await landsOn("/templates/exercise");
+    expect(fromGone === "/templates", `a template that has gone sends the web to the gallery (got ${fromGone})`);
     const templates = (await get("templates", routes.templates({ detail: true }))) as { templates: { slug: string; spec?: unknown }[] };
     expect(templates.templates.every((x) => x.spec !== undefined), "?detail=1 gives every template its spec");
     // A build that sends no x-catalogue knows no blocks: nothing it is sent needs them, Expenses included.

@@ -1,5 +1,3 @@
-import { HugeiconsIcon } from "@hugeicons/react";
-import { ArrowRight01Icon } from "@hugeicons/core-free-icons";
 import { ButtonLink, PageTitle } from "@/components/ui";
 import { AppsGrid } from "@/components/AppsGrid";
 import { NewAppButton } from "@/components/NewAppButton";
@@ -43,7 +41,7 @@ export default async function AppsPage({ searchParams }: { searchParams: Promise
 
 /**
  * No apps yet (a new account): Storelah's featured template, Expenses, opening its template page (which says to set it
- * up in the Storelah app), and a way on to the gallery.
+ * up in the Storelah app). The page's "New app" button is the way to the gallery.
  */
 async function NoAppsYet() {
   const starters = featured((await readGallery()).published);
@@ -56,10 +54,6 @@ async function NoAppsYet() {
         <p className="max-w-xl text-sm leading-relaxed text-ink-2">No apps yet.</p>
       </div>
       {starters.length > 0 && <StarterGrid starters={starters} hrefOf={templateHref} />}
-      <ButtonLink href="/templates" variant="secondary" size="sm" className="gap-1">
-        Browse all templates
-        <HugeiconsIcon icon={ArrowRight01Icon} size={16} strokeWidth={1.8} />
-      </ButtonLink>
     </section>
   );
 }
