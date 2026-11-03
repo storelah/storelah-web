@@ -2,8 +2,9 @@
  * The "My data" view: one plain table per collection showing every field, newest first, with the
  * collection's "Add entry" form folded into the table header. It ignores the page's table and form
  * components (which may show a chosen subset of columns) and reads the entries straight from the
- * collection, so what is stored is exactly what is seen. A table the app keeps (locked) is read here only: no add form
- * and no delete, and a row the app added can't be selected (TableComponent).
+ * collection, so what is stored is exactly what is seen. A table the app keeps (locked) is read here only, with a line
+ * above it saying where it changes: no add form and no delete, and a row the app added can't be selected
+ * (TableComponent).
  */
 import { Suspense } from "react";
 import { unstable_rethrow } from "next/navigation";
@@ -37,7 +38,7 @@ async function CollectionTable({ tenantId, col, addForm }: { tenantId: string; c
     );
   }
   const open = decide({ policy: col.writePolicy, origin: "person", actor: "person", op: "insert" }).ok;
-  return (
+  const table = (
     <TableComponent
       rowsUrl={`/api/collections/${col.id}/rows`}
       deleteUrl={open ? `/api/collections/${col.id}/records/delete` : undefined}
@@ -49,6 +50,14 @@ async function CollectionTable({ tenantId, col, addForm }: { tenantId: string; c
       filling={loaded.pending}
       addForm={open ? addForm : undefined}
     />
+  );
+  if (col.writePolicy !== "locked") return table;
+  // The app keeps these (Commitments, the Plan): they change through its own screens, which the web doesn't have.
+  return (
+    <div className="space-y-2">
+      <p className="text-sm text-ink-3">Change these in the Storelah app</p>
+      {table}
+    </div>
   );
 }
 
