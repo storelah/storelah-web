@@ -526,7 +526,14 @@ export const HEAT_RAMP = [COLORS.line, "#bbf7d0", "#4ade80", COLORS.ok] as const
  * checkbox, and the segmented control.
  */
 export const WIDGET = {
-  card: { radius: RADII.lg, padX: GLANCE.pad, padY: GLANCE.padY, bodyGap: SPACE.sm, bodyGapTight: SPACE.xs, subtitleGap: 6 },
+  card: {
+    radius: RADII.lg,
+    padX: GLANCE.pad,
+    padY: GLANCE.padY,
+    bodyGap: SPACE.sm,
+    bodyGapTight: SPACE.xs,
+    subtitleGap: 6,
+  },
   progress: { height: 6 },
   bar: {
     /** Bar width: a value over every bar, a value over today's only, a timeline across the card, a timeline inline. */
@@ -550,7 +557,16 @@ export const WIDGET = {
     limitDash: "1 4",
   },
   dots: { size: 28, check: 16, ring: 1.5, labelGap: 2 },
-  heat: { monthBand: 18, monthBandSmall: 14, monthBase: 6, bigCell: 16, radius: 5, radiusSmall: 3, scaleCell: 12, scaleRadius: 3 },
+  heat: {
+    monthBand: 18,
+    monthBandSmall: 14,
+    monthBase: 6,
+    bigCell: 16,
+    radius: 5,
+    radiusSmall: 3,
+    scaleCell: 12,
+    scaleRadius: 3,
+  },
   /** A line over weeks: its stroke and end dot, the room inside its edges, its floor under the lowest point (a share of the span), the labels' gap. */
   line: { stroke: 2, dot: 3.5, inset: 4, headroom: 0.15, labelGap: 4 },
   /** Choice chips over a card's visual (which lift a line follows). */
