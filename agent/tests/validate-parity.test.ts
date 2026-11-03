@@ -24,6 +24,8 @@ const FIELDS = [
   { key: "place", type: "location", options: {} },
 ] as Parameters<typeof recordSchemaFor>[0];
 const RECORD = recordSchemaFor(FIELDS);
+/** The same record where `amount` is a signed amount (a table's signed_field_key, from a person or Claude). */
+const SIGNED_RECORD = recordSchemaFor(FIELDS, { signed: "amount" });
 
 /** Records: run through validateRecord (blank and "" become null, then the coercing validator). */
 const records: [string, Record<string, unknown>][] = [
@@ -57,6 +59,15 @@ const records: [string, Record<string, unknown>][] = [
   ["a place out of range keeps its words", { place: { label: "Bad", lat: 99, lng: 0 } }],
   ["a number is not a place", { place: 42 }],
   ["a said place with the device's coordinates", { place: { label: "Titiwangsa", lat: 3.1789, lng: 101.7036, said: true } }],
+];
+
+/** Records with `amount` signed: run through validateRecord's fourth argument. */
+const signedRecords: [string, Record<string, unknown>][] = [
+  ["a typed negative", { amount: -200 }],
+  ["a negative as a string", { amount: "-12.5" }],
+  ["a negative past a trillion", { amount: -1e13 }],
+  ["a positive still taken", { amount: 300 }],
+  ["a negative beside other errors", { amount: -2, qty: "no", kind: "rent" }],
 ];
 
 const UNION_OBJECT = Type.Union([
@@ -110,7 +121,7 @@ const configs: [string, string, unknown][] = [
 const clone = <T>(v: T): T => structuredClone(v);
 
 test("at least 40 fixtures", () => {
-  assert.ok(records.length + strictCases.length + configs.length >= 40);
+  assert.ok(records.length + signedRecords.length + strictCases.length + configs.length >= 40);
 });
 
 for (const [name, data] of records) {
@@ -123,6 +134,21 @@ for (const [name, data] of records) {
     assert.deepEqual(typeboxStrict.check(RECORD, clone({ ...data, ...blanked })), ajvStrict.check(RECORD, clone({ ...data, ...blanked })));
   });
 }
+
+for (const [name, data] of signedRecords) {
+  test(`signed record: ${name}`, () => {
+    const ajv = seam.validateRecord(FIELDS, clone(data), ajvCoercingValidator, { signed: "amount" });
+    const tb = seam.validateRecord(FIELDS, clone(data), typeboxCoercing, { signed: "amount" });
+    assert.deepEqual(tb, ajv);
+    assert.deepEqual(typeboxStrict.check(SIGNED_RECORD, clone(data)), ajvStrict.check(SIGNED_RECORD, clone(data)));
+  });
+}
+
+test("the web wrapper passes the signed key through", async () => {
+  const web = await import("@/lib/registry/validate");
+  assert.deepEqual(web.validateRecord(FIELDS as never, { amount: -200 }), { ok: false, errors: ["/amount must be >= 0"] });
+  assert.equal(web.validateRecord(FIELDS as never, { amount: -200 }, { signed: "amount" }).ok, true);
+});
 
 for (const [name, schema, value] of strictCases) {
   test(`schema: ${name}`, () => {

@@ -79,15 +79,21 @@ export const MAX_FIELD_NUMBER = 1_000_000_000_000;
 /** The longest text a text column holds, in characters; the forms' text boxes stop there too. */
 export const MAX_FIELD_TEXT = 2000;
 
-/** JSON Schema for a single field value. */
-export function valueSchemaFor(field: Pick<Field, "type" | "options">): TSchema {
+/**
+ * What a caller may lift for one record: `signed` names the currency column that takes a negative (the table's
+ * signed_field_key). Only a caller that may store one passes it, so speech never does.
+ */
+export type RecordSchemaOptions = { signed?: string | null };
+
+/** JSON Schema for a single field value. `signed` lets a currency value go below 0, to minus a trillion. */
+export function valueSchemaFor(field: Pick<Field, "type" | "options">, { signed = false }: { signed?: boolean } = {}): TSchema {
   switch (field.type) {
     case "text":
       return Type.String({ maxLength: MAX_FIELD_TEXT });
     case "number":
       return Type.Number({ minimum: -MAX_FIELD_NUMBER, maximum: MAX_FIELD_NUMBER });
     case "currency":
-      return Type.Number({ minimum: 0, maximum: MAX_FIELD_NUMBER });
+      return Type.Number({ minimum: signed ? -MAX_FIELD_NUMBER : 0, maximum: MAX_FIELD_NUMBER });
     case "date":
       return Type.String({ format: "date" });
     case "datetime":
@@ -128,14 +134,15 @@ function nullable(schema: TSchema): TSchema {
 /**
  * JSON Schema for a whole record of the given collection.
  * No field is mandatory: every value may be null. Unknown keys are rejected so
- * a stale or hallucinated key can never be stored.
+ * a stale or hallucinated key can never be stored. `signed` lifts the floor of that one currency column.
  */
-export function recordSchemaFor(fields: Pick<Field, "key" | "type" | "options" | "required">[]) {
+export function recordSchemaFor(fields: Pick<Field, "key" | "type" | "options" | "required">[], { signed }: RecordSchemaOptions = {}) {
   const properties: Record<string, TSchema> = {};
   const required: string[] = [];
   for (const f of fields) {
+    const value = valueSchemaFor(f, { signed: signed != null && f.key === signed });
     // `required` is reserved (nothing sets it); if a field ever has it, null is not accepted.
-    properties[f.key] = f.required ? valueSchemaFor(f) : nullable(valueSchemaFor(f));
+    properties[f.key] = f.required ? value : nullable(value);
     if (f.required) required.push(f.key);
   }
   return {

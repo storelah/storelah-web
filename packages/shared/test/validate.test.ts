@@ -74,6 +74,33 @@ test("validateRecord refuses a number or amount past a trillion, so totals stay 
   assert.equal(validateRecord(fields, { amount: MAX_FIELD_NUMBER, qty: -MAX_FIELD_NUMBER }).ok, true);
 });
 
+test("a signed amount takes a negative only when the caller passes its key", () => {
+  const fields: FieldLike[] = [...FIELDS, { key: "fee", label: "Fee", type: "currency", options: {} }];
+  const given = { amount: -200, fee: -1 };
+  assert.deepEqual(validateRecord(fields, given), { ok: false, errors: ["/amount must be >= 0", "/fee must be >= 0"] });
+  assert.deepEqual(validateRecord(fields, given, typeboxCoercing, { signed: "amount" }), {
+    ok: false,
+    errors: ["/fee must be >= 0"],
+  });
+  assert.deepEqual(validateRecord(fields, { amount: "-200" }, typeboxCoercing, { signed: "amount" }), {
+    ok: true,
+    value: { amount: -200, day: null, kind: null, fee: null },
+  });
+  assert.deepEqual(validateRecord(fields, { amount: -1e13 }, typeboxCoercing, { signed: "amount" }), {
+    ok: false,
+    errors: [`/amount must be >= ${-MAX_FIELD_NUMBER}`],
+  });
+  assert.equal(validateRecord(fields, given, typeboxCoercing, { signed: null }).ok, false);
+});
+
+test("a signed key names only a currency column", () => {
+  assert.deepEqual(validateRecord(FIELDS, { day: "2026-11-02" }, typeboxCoercing, { signed: "day" }).ok, true);
+  assert.deepEqual(validateRecord(FIELDS, { amount: -1 }, typeboxCoercing, { signed: "missing" }), {
+    ok: false,
+    errors: ["/amount must be >= 0"],
+  });
+});
+
 test("strict validation stops at the first error", () => {
   const r = validateComponentConfig("form", 1, { collection: "Bad", submitLabel: "x".repeat(41) });
   assert.deepEqual(r, { ok: false, errors: ['/collection must match pattern "^[a-z][a-z0-9_]*$"'] });

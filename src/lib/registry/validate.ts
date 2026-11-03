@@ -14,6 +14,7 @@ import type { TSchema } from "@sinclair/typebox";
 import type { Field } from "@/lib/db/schema";
 import * as shared from "@storelah/shared/registry/validate";
 import type { ValidationResult, Validator } from "@storelah/shared/registry/validate";
+import type { RecordSchemaOptions } from "@storelah/shared/registry/fields";
 import type { ComponentType } from "./components";
 
 const ajv = new Ajv({ allErrors: false, strict: false, coerceTypes: false });
@@ -71,13 +72,14 @@ export function validateComponentConfig(type: string, version: number, config: u
  * Validates and coerces a record against its collection's fields.
  * The result has exactly one key per field: coercion rewrites "12.5" -> 12.5,
  * unknown keys are dropped, and a value that was not given (absent, undefined
- * or "") is stored as null.
+ * or "") is stored as null. `options.signed` is the shared check's: the one currency column that may go negative.
  */
 export function validateRecord(
   fieldRows: Pick<Field, "key" | "type" | "options" | "required">[],
   data: unknown,
+  options: RecordSchemaOptions = {},
 ): ValidationResult<Record<string, unknown>> {
-  return shared.validateRecord(fieldRows, data, ajvCoercingValidator);
+  return shared.validateRecord(fieldRows, data, ajvCoercingValidator, options);
 }
 
 export const isBlankRecord = shared.isBlankRecord;
