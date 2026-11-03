@@ -79,6 +79,53 @@ beforeEach(() => {
   });
 });
 
+describe("Nothing changed", () => {
+  it("goes back where she came from", () => {
+    useNumbersDraft.getState().comeFrom("data", "commitments");
+    useNumbersDraft.getState().open(SLUG, { moneyIn: 0, keep: 20, commits: [] }, ["keep", "when"]);
+    draw(<ChangeScreen slug={SLUG} screen="keep" />);
+    fireEvent.press(screen.getByTestId("flow-next"));
+    expect(useFlowToast.getState().message).toBe("Nothing changed");
+    expect(mockDismissTo).toHaveBeenCalledWith(`/apps/${SLUG}?view=data&table=commitments`);
+    useNumbersDraft.setState({ origin: null });
+  });
+});
+
+describe("Fix this row", () => {
+  it("corrects a commitment where it stands, every value going", async () => {
+    const rent = facts.commitments.find((c) => c.what === "Rent")!;
+    useNumbersDraft.getState().open(SLUG, { moneyIn: 0, keep: 20, commits: [] }, ["fix"], rent.id);
+    draw(<ChangeScreen slug={SLUG} screen="fix" />);
+    expect(screen.getByText("Fix Rent")).toBeTruthy();
+    fireEvent.changeText(screen.getByTestId("fix-amount"), "");
+    fireEvent.press(screen.getByTestId("fix-save"));
+    expect(screen.getByText("Enter an amount in ringgit.")).toBeTruthy();
+    fireEvent.changeText(screen.getByTestId("fix-amount"), "800");
+    await act(async () => fireEvent.press(screen.getByTestId("fix-save")));
+    expect(sent()).toEqual({
+      kind: "fixCommitment",
+      id: rent.id,
+      what: "Rent",
+      amount: 80000,
+      day: rent.day,
+      from: rent.from,
+      until: rent.until,
+    });
+    expect(useFlowToast.getState().message).toBe("Fixed");
+  });
+
+  it("a Plan row that has started asks only its share", async () => {
+    const row = facts.plan[0];
+    useNumbersDraft.getState().open(SLUG, { moneyIn: 0, keep: row.keep, commits: [] }, ["keep"], row.id);
+    draw(<ChangeScreen slug={SLUG} screen="keep" />);
+    expect(screen.getByText("Save")).toBeTruthy();
+    fireEvent.press(screen.getByTestId("flow-keep-30"));
+    await act(async () => fireEvent.press(screen.getByTestId("flow-next")));
+    expect(sent()).toEqual({ kind: "fixPlan", id: row.id, keep: 30 });
+    expect(useFlowToast.getState().message).toBe("Fixed");
+  });
+});
+
 describe("What's changed?", () => {
   it("has its four rows, with today's figures in their words", async () => {
     draw(<WhatsChanged slug={SLUG} />);

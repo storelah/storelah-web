@@ -35,7 +35,6 @@ export function useNumbers(slug: string) {
     // Not waited for: she's on her way back while it recounts.
     onSuccess: (res) => {
       tintRows(res.rows ?? []);
-      void qc.invalidateQueries({ queryKey: qk.app(slug) });
       void qc.invalidateQueries({ queryKey: qk.captureLogs });
       void invalidateRecords(qc);
     },

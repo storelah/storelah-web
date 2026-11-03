@@ -23,6 +23,7 @@ import {
 } from "@storelah/shared/templates/data-view";
 import type { TableData } from "@storelah/shared/templates/spec";
 
+import { useNumbersDraft } from "@/features/numbers/draft";
 import { RowDrawer, useRemoveRow, type DrawerTarget } from "@/features/record/RowDrawer";
 import type { AppBundle } from "@/lib/api/queries/apps";
 import { useMoneyFacts } from "@/lib/api/queries/money";
@@ -317,7 +318,10 @@ function Table({
         action={
           !canEdit ? null : locked ? (
             <PressableScale
-              onPress={() => router.push(LINKS.numbers(slug))}
+              onPress={() => {
+                useNumbersDraft.getState().comeFrom("data", col.key);
+                router.push(LINKS.numbers(slug));
+              }}
               accessibilityRole="button"
               accessibilityLabel="Change your numbers"
               style={styles.change}

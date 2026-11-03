@@ -3,6 +3,7 @@
 import { useRouter } from "expo-router";
 import { StyleSheet, View } from "react-native";
 
+import { useNumbersDraft } from "@/features/numbers/draft";
 import type { AppBundle } from "@/lib/api/queries/apps";
 import { useTemplate } from "@/lib/api/queries/templates";
 import { LINKS } from "@/lib/links";
@@ -68,7 +69,10 @@ export function TemplateSettings({ bundle, canEdit }: { bundle: AppBundle; canEd
     <View style={styles.view} testID="template-settings">
       {canEdit && hasEngine ? (
         <PressableScale
-          onPress={() => router.push(LINKS.numbers(app.slug))}
+          onPress={() => {
+            useNumbersDraft.getState().comeFrom("structure");
+            router.push(LINKS.numbers(app.slug));
+          }}
           accessibilityRole="button"
           accessibilityLabel="Change your numbers"
           style={styles.change}

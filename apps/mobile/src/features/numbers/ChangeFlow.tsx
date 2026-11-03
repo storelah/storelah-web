@@ -100,14 +100,15 @@ function Loaded({ slug, children }: { slug: string; children: (config: Frozen, f
   );
 }
 
-/** Saving ends a change: back to the app on the table it changed, saying so. */
+/** Saving ends a change: back to the app on the table it changed, saying so. With nothing changed, back where she was. */
 function useFinish(slug: string, config: Frozen) {
   const router = useRouter();
   const say = useFlowToast((s) => s.say);
+  const origin = useNumbersDraft((s) => s.origin);
   return (message: string, table?: keyof TemplateEngine["tables"]) => {
     say(message);
     const key = table ? config.engine?.tables[table] : undefined;
-    router.dismissTo(LINKS.app(slug, key ? "data" : undefined, key));
+    router.dismissTo(key ? LINKS.app(slug, "data", key) : LINKS.app(slug, origin?.view, origin?.table));
   };
 }
 
