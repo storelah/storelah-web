@@ -3,7 +3,11 @@
  * refuses a call to one with 403 insufficient_scope (src/app/mcp/route.ts). Each goes through the write path the app
  * itself uses, so an entry an AI adds is checked, numbered, dated and limited exactly like one typed in the app, and is
  * stored with source "mcp". add_entry, update_entry and delete_entry write as actor claude; log_entry files as speech,
- * because it calls runCapture.
+ * because it calls runCapture, so it never reaches a locked table.
+ *
+ * On an app that runs the money engine (src/lib/money/claude.ts), the locked tables' rows are written as commands, held
+ * to the app's rules, a row the app added is refused with the way forward, and change_numbers takes any command. Each
+ * change there posts a notice in its own transaction.
  */
 import { z } from "zod";
 import { runCapture } from "@/lib/ai/pipeline";
@@ -19,6 +23,11 @@ import { limitErrorMessage } from "@/lib/record-limits";
 import { TRASH_HOURS, trashRecords } from "@/lib/record-trash";
 import { recordById } from "@/lib/records";
 import { withUsageRequest } from "@/lib/usage/context";
+import { addCommand, APP_ROW_MCP_REASON, fixCommand, isLocked, moneyTableOf, moveCommand } from "@/lib/money/claude";
+import { loadMoney, runCommand } from "@/lib/money/store";
+import { numbersCommand } from "@/lib/route-checks";
+import { APP_ROW_REASON } from "@storelah/shared/records/write-policy";
+import type { MoneyCommand } from "@storelah/shared/money/commands";
 
 const ADD: ToolAnnotations = { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false };
 const CHANGE: ToolAnnotations = { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false };
@@ -46,6 +55,34 @@ function tableValues(col: Col, values: Record<string, unknown>): Record<string, 
   return formEntryData(col.fields, resolved);
 }
 
+/** Runs a command on a money app as Claude, and says what came of it, or why not in the app's words. */
+async function runNumbers(caller: McpCaller, slug: string, command: MoneyCommand) {
+  const r = await runCommand(caller.tenantId, slug, command, "claude");
+  if (!r) throw new ToolError(`App "${slug}" has no numbers to change.`);
+  if (!r.ok) throw new ToolError(r.refusal, { userData: false });
+  return {
+    result: { changed: r.changed, command: command.kind, ...(r.recounts ? { recounts: r.recounts } : {}), ...(r.changed ? {} : { note: "It was already so: nothing changed." }) },
+    appSlug: slug,
+    userData: true,
+  };
+}
+
+/** What a mapping said instead of a command, as a tool error. */
+function commandOf(mapped: { command: MoneyCommand } | { error: string }): MoneyCommand {
+  if ("error" in mapped) throw new ToolError(mapped.error, { userData: false });
+  return mapped.command;
+}
+
+/** The facts of a money app, for a mapping that reads a row's current values. */
+async function factsOf(caller: McpCaller, slug: string) {
+  const facts = await loadMoney(caller.tenantId, slug);
+  if (!facts) throw new ToolError(`App "${slug}" has no numbers to change.`);
+  return facts;
+}
+
+/** A write refused for an app row says, to Claude, the tool that makes the change. */
+const forClaude = (errors: string[]) => errors.map((e) => (e === APP_ROW_REASON ? APP_ROW_MCP_REASON : e)).join(" ");
+
 /** The stored entry, as get_entry returns it, after a write. */
 async function stored(caller: McpCaller, col: Col, id: string) {
   const rec = await recordById(caller.tenantId, id);
@@ -68,10 +105,12 @@ const addEntryTool: ToolDef<typeof addInput> = {
     const [apps, cols] = await Promise.all([listApps(caller.tenantId), listCollections(caller.tenantId)]);
     const col = findTable({ apps, cols }, input.app, input.table);
     const values = tableValues(col, input.values);
+    const money = await moneyTableOf(caller.tenantId, col.id);
+    if (money && isLocked(money.table)) return runNumbers(caller, money.slug, commandOf(addCommand(money.table, values)));
     try {
       const r = await createRecord(caller.tenantId, col.id, values, MCP_SOURCE, "claude");
       if (!r) throw new ToolError(`Table "${col.key}" has no fields to fill.`);
-      if (!r.ok) throw new ToolError(r.errors.join(" "));
+      if (!r.ok) throw new ToolError(forClaude(r.errors));
       return { result: { saved: true, entry: await stored(caller, col, r.id) }, appSlug: col.app.slug, userData: true };
     } catch (e) {
       const limit = limitErrorMessage(e);
@@ -92,11 +131,15 @@ const updateEntryTool: ToolDef<typeof updateInput> = {
   annotations: CHANGE,
   scope: SCOPE_WRITE,
   run: async (caller, input) => {
-    const { col } = await entryWithTable(caller, input.id);
+    const { rec, col } = await entryWithTable(caller, input.id);
     if (Object.keys(input.values).length === 0) throw new ToolError(`Give at least one value to change. Fields: ${col.fields.map((f) => f.key).join(", ")}.`);
-    const r = await changeRecord(caller.tenantId, input.id, tableValues(col, input.values), "claude");
+    const values = tableValues(col, input.values);
+    const money = await moneyTableOf(caller.tenantId, col.id);
+    if (money && isLocked(money.table)) return runNumbers(caller, money.slug, commandOf(fixCommand(await factsOf(caller, money.slug), money.table, input.id, values)));
+    if (money && rec.source === "app") return runNumbers(caller, money.slug, commandOf(moveCommand(await factsOf(caller, money.slug), input.id, values, col.dateFieldKey)));
+    const r = await changeRecord(caller.tenantId, input.id, values, "claude");
     if (!r) throw new ToolError(`No entry with id "${input.id}".`);
-    if (!r.ok) throw new ToolError(r.errors.join(" "));
+    if (!r.ok) throw new ToolError(forClaude(r.errors));
     return { result: { updated: true, entry: await stored(caller, col, input.id) }, appSlug: col.app.slug, userData: true };
   },
 };
@@ -113,9 +156,12 @@ const deleteEntryTool: ToolDef<typeof deleteInput> = {
   scope: SCOPE_WRITE,
   run: async (caller, { id }) => {
     const { rec, col } = await entryWithTable(caller, id);
+    const money = await moneyTableOf(caller.tenantId, col.id);
+    if (money && isLocked(money.table)) return runNumbers(caller, money.slug, { kind: "deleteRow", table: money.table, id: rec.id });
+    if (money && rec.source === "app") throw new ToolError(APP_ROW_MCP_REASON, { userData: false });
     const gone = await trashRecords(caller.tenantId, col.id, [rec.id], "claude");
     if (!gone) throw new ToolError(`No entry with id "${id}".`);
-    if ("error" in gone) throw new ToolError(gone.error);
+    if ("error" in gone) throw new ToolError(forClaude([gone.error]));
     return {
       result: { deleted: true, id: rec.id, app: col.app.slug, table: col.key, seq: rec.seq, restorable_for_hours: TRASH_HOURS, batch_id: gone.batchId },
       appSlug: col.app.slug,
@@ -171,5 +217,36 @@ const logEntryTool: ToolDef<typeof logInput> = {
   },
 };
 
+const numbersInput = z.object({
+  app: z.string().describe("The app's slug: one whose describe_app says it keeps numbers."),
+  command: z
+    .looseObject({ kind: z.string() })
+    .describe(
+      [
+        "One change, by kind. Amounts are whole sen (RM 3,300 is 330000), dates YYYY-MM-DD, a day of the month 1 to 31 or \"last\", ids from query_entries or describe_app.",
+        "newAmount { sourceId, from, amount }: money in changes from a date. newDay { sourceId, day }: it lands on another day. stopSource { sourceId, last }: the last row that stays. removeSource { sourceId }. addSource { id (a new UUID), name, amount, day, from }.",
+        "changeCommitments { from (a pay-month start), rows: [{ what, amount, day }], removed: [what], ends: [{ what, until or null }] }: only what changed. changeEnds { ends }.",
+        "changeKeep { from (a pay-month start from the next payday on), keep (0 to 100) }. fixCommitment { id, what, amount, day, from, until }. fixPlan { id, keep, from? }.",
+        "deleteRow { table: commitments or plan, id }. restoreRow { table, id }. moveStart { pm, date }: one pay month's start. differentAmount { rowId, got, what }: what came in on a row the app added.",
+      ].join(" "),
+    ),
+});
+
+const changeNumbersTool: ToolDef<typeof numbersInput> = {
+  name: "change_numbers",
+  title: "Change the numbers",
+  description:
+    "Changes an app's money the way its Change your numbers screen does: money in, its day, commitments, the Plan, a pay month's start, or what came in on a row. The app checks it against its rules and says why when it can't. A change asked again changes nothing. Use it for anything add_entry, update_entry and delete_entry can't say on an app that keeps numbers.",
+  input: numbersInput,
+  output: looseResult,
+  annotations: CHANGE,
+  scope: SCOPE_WRITE,
+  run: async (caller, input) => {
+    const command = numbersCommand({ command: input.command });
+    if (!command) throw new ToolError("That isn't a change to the numbers. Check the kind, the keys, whole sen for amounts and YYYY-MM-DD for dates.", { userData: false });
+    return runNumbers(caller, input.app, command);
+  },
+};
+
 /** The write tools, in the order tools/list returns them after the reads. */
-export const WRITE_TOOLS: ToolDef[] = [addEntryTool, logEntryTool, updateEntryTool, deleteEntryTool] as unknown as ToolDef[];
+export const WRITE_TOOLS: ToolDef[] = [addEntryTool, logEntryTool, updateEntryTool, deleteEntryTool, changeNumbersTool] as unknown as ToolDef[];

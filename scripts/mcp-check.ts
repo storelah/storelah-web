@@ -775,7 +775,7 @@ async function main() {
       const ro = await mcpClient(state.readToken!);
       const names = (await ro.listTools()).tools.map((t) => t.name);
       await ro.close();
-      assert(!names.some((n) => ["add_entry", "log_entry", "update_entry", "delete_entry"].includes(n)) && names.includes("search"), `listed: ${names}`);
+      assert(!names.some((n) => ["add_entry", "log_entry", "update_entry", "delete_entry", "change_numbers"].includes(n)) && names.includes("search"), `listed: ${names}`);
       const res = await fetch(MCP_URL, {
         method: "POST",
         headers: { authorization: `Bearer ${state.readToken}`, "content-type": "application/json", accept: "application/json, text/event-stream", "mcp-protocol-version": "2025-11-25" },

@@ -8,6 +8,7 @@ import { withTenant } from "@/lib/db/client";
 import * as t from "@/lib/db/schema";
 import { givenValues } from "@/lib/form-entry";
 import { localToday } from "@/lib/format";
+import { noteClaudeChange } from "@/lib/money/store";
 import { tableRoomError } from "@/lib/record-limits";
 import { signedKey, writeRecords, writeRefusal } from "@/lib/record-write";
 import { isBlankRecord, validateRecord } from "@/lib/registry/validate";
@@ -18,7 +19,8 @@ export type RecordCreate = { ok: true; id: string; seq: number } | { ok: false; 
  * Inserts an entry into the tenant's collection: only the collection's own fields count, blanks ("" or null) mean "not
  * given", a date field with defaultNow left blank becomes today (a date-time one, now), the values go through the same
  * validator as every other write (a person or Claude may give the table's signed amount a negative), and a full table says so. `source` is how it came in ("form", "mcp"), and `actor` who
- * is adding it, which a locked table refuses in words. Null when the collection is not the tenant's. A table filling up
+ * is adding it, which a locked table refuses in words. Claude's entry on a money app posts its notice in the same
+ * transaction. Null when the collection is not the tenant's. A table filling up
  * between the check and the insert is refused by the trigger: that error is thrown, for the caller to translate with
  * limitErrorMessage.
  */
@@ -43,6 +45,7 @@ export async function createRecord(tenantId: string, collectionId: string, data:
     const full = await tableRoomError(tx, tenantId, collectionId);
     if (full) return { ok: false, errors: [full] };
     const [rec] = await writeRecords(tx, { tenantId }, { op: "insert", rows: [{ collectionId, data: v.value, source }] });
+    if (actor === "claude") await noteClaudeChange(tx, tenantId, collectionId);
     return { ok: true, id: rec.id, seq: rec.seq };
   }, { actor });
 }

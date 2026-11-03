@@ -10,7 +10,7 @@ import { after, before, describe, test } from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import type { Tx } from "@/lib/db/client";
-import { APP_ROW_REASON, COLUMNS_LOCKED_REASON, decide, LOCKED_TABLE_REASON, originOf, type WriteActor, type WriteOp } from "@storelah/shared/records/write-policy";
+import { APP_ROW_MCP_REASON, APP_ROW_REASON, COLUMNS_LOCKED_REASON, decide, LOCKED_TABLE_REASON, originOf, type WriteActor, type WriteOp } from "@storelah/shared/records/write-policy";
 
 const url = process.env.TEST_DATABASE_URL;
 const skip = url ? false : "set TEST_DATABASE_URL to a migrated throwaway Postgres to run it";
@@ -373,8 +373,9 @@ describe("the write guards", { skip }, () => {
       assert.equal(await said("add_entry", { app: slug, table: "plan", values: { keep: 5 } }), LOCKED_TABLE_REASON);
       assert.equal(await said("update_entry", { id: lockedRow, values: { keep: 5 } }), LOCKED_TABLE_REASON);
       assert.equal(await said("delete_entry", { id: lockedRow }), LOCKED_TABLE_REASON);
-      assert.equal(await said("update_entry", { id: appRow, values: { amount: 1 } }), APP_ROW_REASON);
-      assert.equal(await said("delete_entry", { id: appRow }), APP_ROW_REASON);
+      // To Claude, the way forward is the tool that makes the change.
+      assert.equal(await said("update_entry", { id: appRow, values: { amount: 1 } }), APP_ROW_MCP_REASON);
+      assert.equal(await said("delete_entry", { id: appRow }), APP_ROW_MCP_REASON);
     });
 
     test("the voice agent writes as speech, and is refused a locked table and an app row in words", async () => {

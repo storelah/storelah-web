@@ -7,6 +7,7 @@ import { and, eq } from "drizzle-orm";
 import { withTenant } from "@/lib/db/client";
 import * as t from "@/lib/db/schema";
 import { editChanges, logsEdit } from "@/lib/record-edits";
+import { noteClaudeChange } from "@/lib/money/store";
 import { limitErrorMessage } from "@/lib/record-limits";
 import { signedKey, writeRecords, writeRefusal } from "@/lib/record-write";
 import { isBlankRecord, validateRecord } from "@/lib/registry/validate";
@@ -22,7 +23,8 @@ export type RecordChange = { ok: true; id: string } | { ok: false; errors: strin
  * transaction: the admin users page counts those as the capture's misses (src/lib/admin/misses.ts). `editor.intent`
  * "tick" (a card or row's done or status quick-set) logs it as a tick, never a miss, whatever fields it set; any other
  * change, a done switch flipped in the record sheet too, is a correction. `actor` is who is changing it: a locked table or
- * an app row refuses in words, and so does the guard if it gets that far.
+ * an app row refuses in words, and so does the guard if it gets that far. Claude's change on a money app posts its
+ * notice in the same transaction.
  */
 export async function changeRecord(
   tenantId: string,
@@ -48,6 +50,7 @@ export async function changeRecord(
     const v = validateRecord(fieldRows, merged, { signed: await signedKey(tx, tenantId, row.collectionId, actor) });
     if (!v.ok) return { ok: false, errors: v.errors };
     await writeRecords(tx, { tenantId }, { op: "patch", id, data: v.value });
+    if (actor === "claude") await noteClaudeChange(tx, tenantId, row.collectionId);
     if (editor && logsEdit(row.source, row.createdAt)) {
       const changes = editChanges(fieldRows, given.map(([k]) => k), row.data as Record<string, unknown>, v.value);
       if (changes.length > 0) {

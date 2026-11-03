@@ -313,6 +313,21 @@ export async function writeEffects(tx: Tx, app: MoneyApp, effects: MoneyEffects,
   return ids;
 }
 
+/**
+ * Claude added, changed or deleted a row of an open table, in the caller's transaction: on an app that runs the money
+ * engine, that posts "Claude changed …" with the table's name. An app without one (Gym, To-do) posts nothing.
+ */
+export async function noteClaudeChange(tx: Tx, tenantId: string, collectionId: string): Promise<void> {
+  const [col] = await tx
+    .select({ appId: t.apps.id, label: t.collections.label, config: t.apps.config })
+    .from(t.collections)
+    .innerJoin(t.apps, eq(t.apps.id, t.collections.appId))
+    .where(and(eq(t.collections.tenantId, tenantId), eq(t.collections.id, collectionId)))
+    .limit(1);
+  if (!col || !engineOf(col.config)) return;
+  await tx.insert(t.notices).values({ tenantId, appId: col.appId, kind: "claude_changed", payload: { what: col.label }, actor: "claude" });
+}
+
 /** A command's outcome: whether it wrote anything, and what `deleteRow` says recounts. A refusal is in her words. */
 export type CommandOutcome = { ok: true; changed: boolean; recounts?: readonly string[] } | { ok: false; refusal: string };
 

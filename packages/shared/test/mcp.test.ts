@@ -140,6 +140,7 @@ test("Connect Claude opens Claude's dialog with the server link encoded; every t
     "log_entry",
     "update_entry",
     "delete_entry",
+    "change_numbers",
   ])
     assert.ok(TOOL_WORDS[tool], tool);
 });

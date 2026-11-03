@@ -114,7 +114,7 @@ period the accepted forms.
 | Tool | Scope | Backed by |
 | --- | --- | --- |
 | `list_apps` | read | `listApps`, `listCollections` (`src/lib/apps.ts`), `collectionSpans` (`src/lib/records.ts`) |
-| `describe_app` | read | the same; fields with type, meaning, unit or currency, choices (value and label), operators |
+| `describe_app` | read | the same; fields with type, meaning, unit or currency, choices (value and label), operators. A table the app keeps is `locked: true`, and the app then carries `numbers`, a sentence on how to change it |
 | `query_entries` | read | `entryPage`: the table component's keyset paging (`pageRows`) with conditions, period, search; at most 50 rows, total bounded like a filtered count |
 | `aggregate_entries` | read | `entryAggregate`: count, sum, avg, min, max in SQL, grouped by a field or by day, week or month; at most 50 buckets, `truncated` |
 | `get_entry` | read | `recordById` |
@@ -122,6 +122,7 @@ period the accepted forms.
 | `log_entry` | write | `runCapture` with `kind: "text"` and `source: "mcp"`: the same decide-and-extract pipeline as a typed capture. Returns `saved`, `held` (confirm in the app, or `add_entry`) or `refused`. Counts against the `capture` rate limit and the weekly Entries quota. |
 | `update_entry` | write | `changeRecord` (`src/lib/record-change.ts`): merged over the stored values, null clears, validated again |
 | `delete_entry` | write | `trashRecords` (`src/lib/record-trash.ts`): 24 h in the trash, restored by the app's Undo (`POST /api/records/restore`) |
+| `change_numbers` | write | `runCommand` (`src/lib/money/store.ts`) as actor `claude`: `{ app, command }`, one `MoneyCommand` checked as `POST /api/apps/[slug]/numbers` checks it (whole sen, `YYYY-MM-DD`). Returns `changed` (false when it was already so) and `recounts` for a delete; a refusal is the engine's words |
 
 | `get_profile` | read | the user's row: `id` is the Better Auth user id (random, never reassigned; not the email), with `name` and `email`. `_meta["openai/profile"]: true` |
 | `search` | read | `{ query }` → `{ results: [{ id, title, url }] }`, OpenAI's shape: tables whose name matches (`table:<app>/<key>`), then entries whose text, choice or place matches (`entry:<uuid>`, 5 per table, 20 in all). `url` is the app's data view, absolute (`<BETTER_AUTH_URL>/apps/<slug>?view=data`; the app has no per-entry link). |
@@ -131,6 +132,17 @@ Write tools need `data:write`: without it they are not registered (absent from `
 call to one with 403 `insufficient_scope` before the server runs. A select value may be given by its label, and a
 date-time without a zone is read in Asia/Kuala_Lumpur (`formEntryData`), as the form does. No tool changes structure
 (apps, tables, fields).
+
+**A money app** (`apps.config.engine`, `docs/architecture/template-foundation.md` sections 4 and 5). `add_entry`,
+`update_entry` and `delete_entry` write as actor `claude`, and `log_entry` as speech through `runCapture`, so it is never
+offered a locked table. On the locked tables (Commitments, Plan) the first three run as commands
+(`src/lib/money/claude.ts`): `add_entry` is `changeCommitments` or `changeKeep`, `update_entry` is `fixCommitment` or
+`fixPlan` with the values not given kept, and `delete_entry` is `deleteRow`. So the engine holds Claude to its rules: a
+From must be a pay-month start, a Plan can't be backdated, the first Plan row stays. A row the app added is refused with
+"The app added this row. Add a one-off beside it, or use change_numbers.", except a date-only `update_entry` on a payday's
+row, which is `moveStart` for that pay month. On an app with the engine, each change Claude makes posts a
+`claude_changed` notice in its transaction: a command's from the engine, and an open table's row (Spending, Money in) as
+"Claude changed" and the table's name. An app with a `config` but no engine (Gym, To-do) posts none.
 
 Conditions: `{ field, op, value }` with `op` in `eq neq gt gte lt lte contains in between is_empty is_not_empty`,
 joined by `match: all | any`. On a date or date-time field a day-only value means that whole day in Asia/Kuala_Lumpur

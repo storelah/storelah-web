@@ -317,7 +317,7 @@ describe("MCP tools through an MCP client", { skip }, () => {
     assert.equal(written.n, 0);
     await ro.close();
     const full = (await asA.client.listTools()).tools;
-    assert.deepEqual(full.map((x) => x.name).slice(8), ["add_entry", "log_entry", "update_entry", "delete_entry"]);
+    assert.deepEqual(full.map((x) => x.name).slice(8), ["add_entry", "log_entry", "update_entry", "delete_entry", "change_numbers"]);
     const del = full.find((x) => x.name === "delete_entry")!;
     assert.equal(del.annotations?.destructiveHint, true);
     assert.equal(full.find((x) => x.name === "add_entry")!.annotations?.destructiveHint, false);
