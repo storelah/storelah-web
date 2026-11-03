@@ -127,6 +127,21 @@ describe("Fix this row", () => {
     expect(sent()).toMatchObject({ kind: "fixCommitment", id: rent.id, amount: 5050 });
   });
 
+  it("an end date years ahead opens on its own year and stays as it was", async () => {
+    const rent = facts.commitments.find((c) => c.what === "Rent")!;
+    const far = {
+      ...facts,
+      commitments: facts.commitments.map((c) => (c.id === rent.id ? { ...c, until: "2035-06-30" } : c)),
+    };
+    useNumbersDraft.getState().open(SLUG, { moneyIn: 0, keep: 20, commits: [] }, ["fix"], rent.id);
+    draw(<ChangeScreen slug={SLUG} screen="fix" />, far);
+    fireEvent.press(screen.getByTestId("fix-until"));
+    expect(screen.getByText("2035", HIDDEN)).toBeTruthy();
+    expect(screen.getByText("30 Jun 2035")).toBeTruthy();
+    await act(async () => fireEvent.press(screen.getByTestId("fix-save")));
+    expect(sent()).toMatchObject({ kind: "fixCommitment", until: "2035-06-30" });
+  });
+
   it("a Plan row that has started asks only its share", async () => {
     const row = facts.plan[0];
     useNumbersDraft.getState().open(SLUG, { moneyIn: 0, keep: row.keep, commits: [] }, ["keep"], row.id);

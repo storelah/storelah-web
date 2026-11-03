@@ -13,6 +13,7 @@ import {
   rowLine,
   rowsTotal,
   withCommas,
+  yearChoices,
   type MoneyStep,
 } from "@/features/setup/flow";
 import { wheelIndex, WHEEL_ROW } from "@/features/setup/Wheel";
@@ -120,5 +121,14 @@ describe("a stored amount in the amount field", () => {
     expect(editedAmount(180.5, "180.50")).toBe(180.5);
     expect(editedAmount(180.5, "200")).toBe(200);
     expect(editedAmount(1800, "1800")).toBe(1800);
+  });
+});
+
+describe("the date wheel's years", () => {
+  it("reaches thirty years ahead and five back, and always holds the date's own year", () => {
+    const years = yearChoices("2026-11-03", null);
+    expect([years[0], years.at(-1)]).toEqual([2021, 2056]);
+    expect(yearChoices("2026-11-03", "2060-06-30").at(-1)).toBe(2060);
+    expect(yearChoices("2026-11-03", "2015-01-31")[0]).toBe(2015);
   });
 });

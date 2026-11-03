@@ -1,6 +1,6 @@
 // The wheel (`poc.html` wheel, `.wheel-wrap`): a snapping list of 44 pt rows, the middle one picked, on a tinted band that
-// fades out top and bottom. Its choice is reported on mount and as it turns.
-import { useEffect, useId, useRef, useState } from "react";
+// fades out top and bottom. Its choice is reported as it turns to another row, never for the row it opens on.
+import { useId, useRef, useState } from "react";
 import {
   Pressable,
   ScrollView,
@@ -43,12 +43,6 @@ export function Wheel({
   const [at, setAt] = useState(start);
   const shown = useRef(start);
   const fade = useId().replace(/:/g, "");
-
-  useEffect(() => {
-    onPick(start);
-    // Once, on mount: `start` only says where it opens.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
 
   const onScroll = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
     const index = wheelIndex(e.nativeEvent.contentOffset.y, labels.length);
