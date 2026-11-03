@@ -29,9 +29,15 @@ export function useCollectionRows(collectionId: string, { enabled = true, q }: {
     initialPageParam: firstPage,
     getNextPageParam: nextCursor,
     enabled: enabled && collectionId !== "",
-    // A search keeps what it found on screen while the next words are read.
-    ...(q ? { placeholderData: keepPreviousData } : {}),
+    // A search keeps what it found on screen while the next words are read. Its first words have found nothing yet:
+    // the whole table isn't shown in their place.
+    ...(q ? { placeholderData: searchedBefore } : {}),
   });
+}
+
+/** The previous rows as a placeholder only when they were a search's too. */
+function searchedBefore(previous: Rows | undefined, query: { queryKey: readonly unknown[] } | undefined) {
+  return query && query.queryKey.length > qk.collectionRows("").length ? keepPreviousData(previous) : undefined;
 }
 
 export type UpcomingPage = ResponseOf<"componentUpcoming">;
