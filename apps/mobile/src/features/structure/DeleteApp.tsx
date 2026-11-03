@@ -2,11 +2,12 @@
 // app's name, then confirms in an alert; the server checks the name again. Afterwards the app's page closes onto the
 // Apps tab, which no longer lists it.
 import { useRouter, type Href } from "expo-router";
-import { useState } from "react";
+import { useContext, useEffect, useState } from "react";
 import { AccessibilityInfo, Keyboard, StyleSheet, View } from "react-native";
 
 import { ApiFailure } from "@/lib/api/client";
 import { useDeleteApp, type AppBundle } from "@/lib/api/queries/apps";
+import { TreeScrollContext } from "@/renderer/tree/scroll";
 import { confirmDestructive } from "@/ui/alerts";
 import { label } from "@/ui/copy";
 import { Button } from "@/ui/Button";
@@ -23,6 +24,20 @@ export function DeleteApp({ app }: { app: Pick<AppBundle["app"], "slug" | "name"
   const [error, setError] = useState<string | null>(null);
   const matches = typed.trim() === app.name;
   const busy = remove.isPending;
+
+  // The page keeps a focused field clear of the keyboard, which leaves the button under this one behind it. This is
+  // the end of the page, so once the keyboard is up the page goes to its end.
+  const page = useContext(TreeScrollContext);
+  const [focused, setFocused] = useState(false);
+  useEffect(() => {
+    if (!focused) return;
+    const sub = Keyboard.addListener("keyboardDidShow", () => page?.toEnd());
+    return () => sub.remove();
+  }, [focused, page]);
+  const onFocus = () => {
+    setFocused(true);
+    if (Keyboard.isVisible()) page?.toEnd();
+  };
 
   const run = async () => {
     if (!matches || busy) return;
@@ -69,6 +84,8 @@ export function DeleteApp({ app }: { app: Pick<AppBundle["app"], "slug" | "name"
         editable={!busy}
         returnKeyType="done"
         onSubmitEditing={() => void run()}
+        onFocus={onFocus}
+        onBlur={() => setFocused(false)}
         testID="delete-app-name"
       />
       {error ? (

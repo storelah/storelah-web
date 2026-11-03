@@ -5,14 +5,16 @@
 // the rename sheet PATCHes {name}.
 import { notifyManager, QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
-import { Alert, type AlertButton } from "react-native";
+import { Alert, Keyboard, type AlertButton } from "react-native";
 
 import { columnRequest } from "@/features/structure/AddColumn";
 import { columnSummary, removalMessage } from "@/features/structure/CollectionSchema";
+import { DeleteApp } from "@/features/structure/DeleteApp";
 import { IdentityEditor, identityHref } from "@/features/structure/IdentityEditor";
 import { StructureView } from "@/features/structure/StructureView";
 import type { AppBundle } from "@/lib/api/queries/apps";
 import { qk } from "@/lib/api/queries/keys";
+import { TreeScrollContext } from "@/renderer/tree/scroll";
 
 const mockPush = jest.fn();
 const mockNavigate = jest.fn();
@@ -372,6 +374,57 @@ describe("Delete App", () => {
       "Type the app's name exactly to delete it.",
     );
     expect(mockNavigate).not.toHaveBeenCalled();
+  });
+});
+
+describe("Delete App with the keyboard up", () => {
+  const app = { slug: "gym", name: "Gym" };
+  type Listener = () => void;
+
+  function showIt(keyboardUp = false) {
+    const toEnd = jest.fn();
+    let shown: Listener = () => {};
+    const remove = jest.fn();
+    jest.spyOn(Keyboard, "isVisible").mockReturnValue(keyboardUp);
+    jest.spyOn(Keyboard, "addListener").mockImplementation(((_: string, cb: Listener) => {
+      shown = cb;
+      return { remove };
+    }) as never);
+    const view = render(
+      <QueryClientProvider client={new QueryClient()}>
+        <TreeScrollContext.Provider value={{ toCard: jest.fn(), showFoot: jest.fn(), toEnd }}>
+          <DeleteApp app={app} />
+        </TreeScrollContext.Provider>
+      </QueryClientProvider>,
+    );
+    return { toEnd, shown: () => shown(), remove, view };
+  }
+
+  afterEach(() => jest.restoreAllMocks());
+
+  it("brings the page's end into view once the keyboard is up, so the button under the field isn't behind it", () => {
+    const { toEnd, shown } = showIt();
+    fireEvent(screen.getByTestId("delete-app-name"), "focus");
+    expect(toEnd).not.toHaveBeenCalled();
+    act(() => shown());
+    expect(toEnd).toHaveBeenCalledTimes(1);
+  });
+
+  it("does it at once when the keyboard is already up", () => {
+    const { toEnd } = showIt(true);
+    fireEvent(screen.getByTestId("delete-app-name"), "focus");
+    expect(toEnd).toHaveBeenCalledTimes(1);
+  });
+
+  it("only listens while the field is focused", () => {
+    const { toEnd, shown, remove } = showIt();
+    act(() => shown());
+    expect(toEnd).not.toHaveBeenCalled();
+    expect(Keyboard.addListener).not.toHaveBeenCalled();
+    fireEvent(screen.getByTestId("delete-app-name"), "focus");
+    expect(Keyboard.addListener).toHaveBeenCalledTimes(1);
+    fireEvent(screen.getByTestId("delete-app-name"), "blur");
+    expect(remove).toHaveBeenCalled();
   });
 });
 

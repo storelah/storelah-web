@@ -169,6 +169,8 @@ export function useScrollAnchor(slug: string, enabled: boolean, pad = 0) {
     [registry, reduced, pad],
   );
 
+  const toEnd = useCallback(() => scroll.current?.scrollToEnd({ animated: !reduced }), [reduced]);
+
   return {
     registry,
     frame,
@@ -180,5 +182,6 @@ export function useScrollAnchor(slug: string, enabled: boolean, pad = 0) {
     onScrollEnd,
     toCard,
     showFoot,
+    toEnd,
   };
 }

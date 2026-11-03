@@ -127,8 +127,9 @@ export function AppPage({
     onScrollEnd: saveAnchor,
     toCard,
     showFoot,
+    toEnd,
   } = useScrollAnchor(slug, view === "overview", isLayoutFixed(bundle?.app.config) ? barHeight : 0);
-  const treeScroll = useMemo(() => ({ toCard, showFoot }), [toCard, showFoot]);
+  const treeScroll = useMemo(() => ({ toCard, showFoot, toEnd }), [toCard, showFoot, toEnd]);
   // The page opens on the pay month it's in, whatever month was picked when it was last open.
   const opened = useRef<string | null>(null);
   useLayoutEffect(() => {
