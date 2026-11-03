@@ -11,11 +11,12 @@ export type ConnectionsData = ResponseOf<"connections">;
 /**
  * GET /api/connections: the AI apps connected now and their last 20 tool calls. Read fresh each time the screen opens.
  */
-export function useConnections() {
+export function useConnections({ enabled = true }: { enabled?: boolean } = {}) {
   return useQuery({
     queryKey: qk.connections,
     queryFn: () => apiFetch<ConnectionsData>(routes.connections()),
     refetchOnMount: "always",
+    enabled,
   });
 }
 

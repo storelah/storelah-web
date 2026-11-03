@@ -6,9 +6,11 @@
 import { Stack, useRouter, type Href } from "expo-router";
 import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useMemo, useState, type ReactElement } from "react";
-import { RefreshControl, StyleSheet, View } from "react-native";
+import { RefreshControl, StyleSheet, View, type NativeScrollEvent, type NativeSyntheticEvent } from "react-native";
 import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
+import { useSharedValue } from "react-native-reanimated";
 
+import { isLayoutFixed } from "@storelah/shared/templates/spec";
 import { activeTheme } from "@storelah/shared/theme/palettes";
 
 import { useFloatingTabBarInset } from "@/features/shell/FloatingTabBar";
@@ -30,7 +32,10 @@ import { Skeleton } from "@/ui/Skeleton";
 import { AppThemeProvider, COLORS, RADII, SPACE } from "@/ui/tokens";
 
 import { BarTitle, SettingsButton } from "./AppHeader";
+import { ConnectSheet, useClaudeConnected } from "./ConnectSheet";
 import { useScrollAnchor } from "./scroll-anchor";
+import { TemplateBar, TemplatePageHead, useTemplateBarHeight } from "./TemplateBar";
+import { hasTemplateData, TemplateData } from "./TemplateData";
 import { ViewBody } from "./ViewBody";
 
 /** The phone's app page views: the Overview, Data (`data`) and Settings (`structure`, as the URL has kept it). */
@@ -51,6 +56,8 @@ const SWITCH = [
   { value: "data", label: "Data" },
 ] as const satisfies { value: PageView; label: string }[];
 
+const noop = () => {};
+
 function Loading() {
   return (
     <View testID="app-loading" style={styles.loading}>
@@ -68,6 +75,8 @@ export function AppPage({
   f,
   onFilters,
   table,
+  add = false,
+  onAdded,
 }: {
   slug: string;
   view: PageView;
@@ -78,6 +87,10 @@ export function AppPage({
   onFilters?: (f: string[]) => void;
   /** The table Data opens on, from the route (`?table=`). */
   table?: string;
+  /** Data opens its add drawer, from the route (`?add=1`). */
+  add?: boolean;
+  /** That drawer closed. */
+  onAdded?: () => void;
 }) {
   const router = useRouter();
   const tabBarInset = useFloatingTabBarInset();
@@ -119,12 +132,35 @@ export function AppPage({
   }, [saveAnchor]);
   const barTitle = useCallback(() => (app ? <BarTitle app={app} /> : null), [app]);
   const settings = view === "structure";
+  // A fixed template draws the prototype's chrome and its own Settings. An app with `data` draws its own Data.
+  const fixed = isLayoutFixed(app?.config);
+  const ownData = view === "data" && hasTemplateData(app?.config);
+  const barHeight = useTemplateBarHeight();
+  const topInset = fixed ? barHeight : 0;
+  const scrollY = useSharedValue(0);
+  const onPageScroll = useCallback(
+    (e: NativeSyntheticEvent<NativeScrollEvent>) => {
+      scrollY.set(e.nativeEvent.contentOffset.y);
+    },
+    [scrollY],
+  );
+  const [connecting, setConnecting] = useState(false);
+  const claude = useClaudeConnected(fixed);
+  const pageHead = bundle ? (
+    fixed ? (
+      <TemplatePageHead name={bundle.app.name} view={view} onView={onView} />
+    ) : (
+      <Segmented options={SWITCH} value={view as "overview" | "data"} onChange={onView} testID="app-view-switch" />
+    )
+  ) : null;
   const barRight = useCallback(
     () => <SettingsButton on={settings} onPress={() => onView(settings ? "overview" : "structure")} />,
     [settings, onView],
   );
 
-  const screen = (
+  const screen = fixed ? (
+    <Stack.Screen options={{ title: app?.name ?? "", headerShown: false }} />
+  ) : (
     <Stack.Screen
       options={{
         // The bar as the mock draws it: "‹ Apps" (headerBackTitle), the app's name centred, the Settings button. `title`
@@ -181,7 +217,21 @@ export function AppPage({
         {screen}
         <TipHost slug={slug} />
         <View ref={frame} collapsable={false} style={styles.frame} onTouchStart={onPageTouch}>
-          {/* Keyboard-aware: Data's entry forms scroll the focused field clear of the keyboard. */}
+          {bundle && ownData ? (
+            <TemplateData
+              bundle={bundle}
+              table={table}
+              add={add}
+              onAdded={onAdded ?? noop}
+              head={pageHead}
+              topInset={topInset}
+              scrollY={scrollY}
+              canEdit={canEdit}
+              refreshing={refreshing}
+              onRefresh={onRefresh}
+            />
+          ) : (
+          /* Keyboard-aware: Data's entry forms scroll the focused field clear of the keyboard. */
           <KeyboardAwareScrollView
             ref={scroll as never}
             testID="app-scroll"
@@ -189,9 +239,11 @@ export function AppPage({
             keyboardShouldPersistTaps="handled"
             // A form's multiline field has no return key to close the keyboard: dragging the page does.
             keyboardDismissMode="interactive"
-            contentInsetAdjustmentBehavior="automatic"
-            contentContainerStyle={{ paddingBottom: tabBarInset }}
-            scrollIndicatorInsets={{ bottom: tabBarInset }}
+            contentInsetAdjustmentBehavior={fixed ? "never" : "automatic"}
+            contentContainerStyle={{ paddingTop: topInset, paddingBottom: tabBarInset }}
+            scrollIndicatorInsets={{ top: topInset, bottom: tabBarInset }}
+            onScroll={fixed ? onPageScroll : undefined}
+            scrollEventThrottle={fixed ? 16 : undefined}
             scrollEnabled={!dragging}
             onLayout={onScrollLayout}
             onContentSizeChange={onContentSizeChange}
@@ -199,18 +251,11 @@ export function AppPage({
             // The header moved: a filed capture's flight aims at where it rests now; and the page keeps its place.
             onScrollEndDrag={onScrollEnd}
             onMomentumScrollEnd={onScrollEnd}
-            refreshControl={bundle ? <RefreshControl refreshing={refreshing} onRefresh={onRefresh} /> : undefined}
+            refreshControl={bundle ? <RefreshControl refreshing={refreshing} onRefresh={onRefresh} progressViewOffset={topInset} /> : undefined}
           >
-            <View ref={content} collapsable={false} style={styles.content}>
+            <View ref={content} collapsable={false} style={[styles.content, fixed ? styles.contentFixed : null]}>
               {hasTop ? top : null}
-              {bundle && !settings ? (
-                <Segmented
-                  options={SWITCH}
-                  value={view as "overview" | "data"}
-                  onChange={onView}
-                  testID="app-view-switch"
-                />
-              ) : null}
+              {fixed || !settings ? pageHead : null}
               {bundle ? (
                 <TileRegistryContext.Provider value={view === "overview" ? tiles : null}>
                   <TreeScrollContext.Provider value={treeScroll}>
@@ -228,7 +273,20 @@ export function AppPage({
               ) : null}
             </View>
           </KeyboardAwareScrollView>
+          )}
+          {fixed && app ? (
+            <TemplateBar
+              slug={app.slug}
+              name={app.name}
+              settings={settings}
+              claudeOn={claude.length > 0}
+              scrollY={scrollY}
+              onSettings={() => onView(settings ? "overview" : "structure")}
+              onClaude={() => setConnecting(true)}
+            />
+          ) : null}
         </View>
+        {connecting && app ? <ConnectSheet name={app.name} canEdit={canEdit} onClose={() => setConnecting(false)} /> : null}
         <FlowToast />
       </PortalScope>
     </AppThemeProvider>
@@ -240,5 +298,7 @@ const styles = StyleSheet.create({
   frame: { flex: 1 },
   // The cards start 12 pt under the bar, 16 pt in from the sides; the scroll view pads the end by the dock's inset.
   content: { paddingHorizontal: SPACE.md, paddingTop: SPACE.sm + SPACE.xs, gap: SPACE.md },
+  // Under the bar, the big title's own margin sets the page's top.
+  contentFixed: { paddingTop: 0 },
   loading: { gap: SPACE.lg },
 });

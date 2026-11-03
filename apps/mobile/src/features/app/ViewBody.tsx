@@ -6,6 +6,7 @@ import { isLayoutFixed } from "@storelah/shared/templates/spec";
 
 import { AddComponentButton } from "@/features/design/DesignViewBox";
 import { StructureView } from "@/features/structure/StructureView";
+import { TemplateSettings } from "@/features/structure/TemplateSettings";
 import type { AppBundle } from "@/lib/api/queries/apps";
 import { Renderer } from "@/renderer/Renderer";
 
@@ -46,6 +47,7 @@ export function ViewBody({
     case "data":
       return <DataTables bundle={bundle} table={table} />;
     case "structure":
+      if (isLayoutFixed(bundle.app.config)) return <TemplateSettings bundle={bundle} canEdit={canEdit} />;
       return (
         <>
           <AppAbout app={bundle.app} canEdit={canEdit} />
