@@ -116,9 +116,9 @@ Every entry of `CONTRACTS` in `api/contracts.ts`, in its order (§4.1 first, the
 | `appPatch` | PATCH | `/api/apps/[slug]` | `AppPatchRequest` | `Ok` |  |
 | `appDelete` | DELETE | `/api/apps/[slug]` | `AppDeleteRequest` | `Ok` |  |
 | `componentOrder` | PUT | `/api/apps/[slug]/components/order` | `ComponentOrderRequest` | `Ok` |  |
-| `designView` | POST | `/api/apps/[slug]/views/design` | `DesignViewRequest` | `DesignViewResponse` | 410 for everyone now |
+| `designView` | POST | `/api/apps/[slug]/views/design` | `DesignViewRequest` | `DesignViewResponse` |  |
 | `saveView` | POST | `/api/apps/[slug]/views` | `SaveViewRequest` | `SaveViewResponse` |  |
-| `build` | POST | `/api/build` | `BuildRequest` | `BuildChunk` | ui-message; 410 for everyone now |
+| `build` | POST | `/api/build` | `BuildRequest` | `BuildChunk` | ui-message |
 | `capture` | POST | `/api/capture` | `CaptureRequest` | `CaptureAccepted` |  |
 | `captureWarm` | POST | `/api/capture/warm` | none | none (`null`) |  |
 | `captureGet` | GET | `/api/captures/[id]` | none | `CaptureView` |  |
@@ -138,13 +138,13 @@ Every entry of `CONTRACTS` in `api/contracts.ts`, in its order (§4.1 first, the
 | `componentUpcoming` | GET | `/api/components/[id]/upcoming` | query `AfterQuery` | `UpcomingPage` |  |
 | `componentDelete` | DELETE | `/api/components/[id]` | none | `Ok` |  |
 | `templates` | GET | `/api/templates` | query `TemplatesQuery` | `TemplatesResponse` |  |
-| `templateCreate` | POST | `/api/templates` | `NewTemplateRequest` | `NewTemplateResponse` | 410 for everyone now |
+| `templateCreate` | POST | `/api/templates` | `NewTemplateRequest` | `NewTemplateResponse` |  |
 | `template` | GET | `/api/templates/[slug]` | none | `TemplateResponse` |  |
 | `templateDelete` | DELETE | `/api/templates/[slug]` | none | `Ok` |  |
 | `templateAdopt` | POST | `/api/templates/[slug]/adopt` | none | `AdoptResponse` |  |
 | `templateSetup` | POST | `/api/templates/[slug]/setup` | `SetupRequest` | `SetupResponse` |  |
-| `templatePublish` | POST | `/api/templates/[slug]/publish` | none | `TemplateResponse` | 410 for everyone now |
-| `templateUnpublish` | POST | `/api/templates/[slug]/unpublish` | none | `TemplateResponse` | 410 for everyone now |
+| `templatePublish` | POST | `/api/templates/[slug]/publish` | none | `TemplateResponse` |  |
+| `templateUnpublish` | POST | `/api/templates/[slug]/unpublish` | none | `TemplateResponse` |  |
 | `models` | GET | `/api/models` | none | `ModelsResponse` |  |
 | `livekitToken` | POST | `/api/livekit/token` | `VoiceTokenRequest` | `VoiceTokenResponse` |  |
 | `me` | GET | `/api/me` | none | `MeResponse` |  |
