@@ -71,8 +71,7 @@ export function StructureView({ bundle, canEdit }: { bundle: AppBundle; canEdit:
     <View style={styles.view} testID="structure-view">
       {canEdit ? <IdentityRow app={bundle.app} /> : null}
       <Text tone="ink2">
-        How this app is put together. It was set up for you from your description, so there is usually nothing to change
-        here.
+        How this app is put together. It was set up for you, so there is usually nothing to change here.
       </Text>
       {bundle.collections.length === 0 ? (
         <Text tone="ink2">This app has no tables yet.</Text>

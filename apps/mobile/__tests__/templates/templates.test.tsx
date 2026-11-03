@@ -160,9 +160,7 @@ describe("gallery", () => {
     expect(screen.getByTestId("templates-loading", HIDDEN)).toBeTruthy();
     await screen.findByText("Finance");
     expect(calls()).toEqual(["GET /api/templates?detail=1"]);
-    expect(
-      screen.getByText("Ready-made apps. Pick one and start adding. Each comes with its tables and charts."),
-    ).toBeOnTheScreen();
+    expect(screen.getByText("Ready-made apps from Storelah.")).toBeOnTheScreen();
     expect(screen.getAllByTestId(/^template-card-/).map((n) => n.props.testID)).toEqual([
       "template-card-personal-finance",
     ]);

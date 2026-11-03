@@ -19,7 +19,7 @@ export const TEMPLATE_CATEGORY_LABELS: Record<TemplateCategory, string> = {
 export const categoryOptions = TEMPLATE_CATEGORIES.map((value) => ({ value, label: TEMPLATE_CATEGORY_LABELS[value] }));
 
 /** The gallery's line under its title (the web page and its loading state, the Expo app's gallery): what a template is. */
-export const TEMPLATES_INTRO = "Ready-made apps. Pick one and start adding. Each comes with its tables and charts.";
+export const TEMPLATES_INTRO = "Ready-made apps from Storelah.";
 
 /**
  * The one of Storelah's templates the galleries list: Expenses. Storelah lists only templates it has verified, one at a
