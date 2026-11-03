@@ -256,16 +256,16 @@ export type TallyRow = { label: string; value: string; total?: boolean };
 export function Tally({ rows, bad = false, testID }: { rows: readonly TallyRow[]; bad?: boolean; testID?: string }) {
   return (
     <View style={styles.tally} testID={testID}>
-      {rows.map((row) => (
-        <View key={row.label} style={[styles.tallyRow, row.total ? styles.tallyTotal : null]}>
-          <Text style={[row.total ? styles.totalWords : styles.tallyLabel, row.total && bad ? styles.badInk : null]}>
-            {row.label}
+      {rows.map(({ label, value, total }) => (
+        <View key={label} style={[styles.tallyRow, total ? styles.tallyTotal : null]}>
+          <Text style={[total ? styles.totalWords : styles.tallyLabel, total && bad ? styles.badInk : null]}>
+            {label}
           </Text>
           <Text
-            style={[row.total ? styles.totalWords : styles.tallyValue, row.total && bad ? styles.badInk : null]}
+            style={[total ? styles.totalWords : styles.tallyValue, total && bad ? styles.badInk : null]}
             tabular
           >
-            {row.value}
+            {value}
           </Text>
         </View>
       ))}

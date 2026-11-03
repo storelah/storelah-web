@@ -6,7 +6,6 @@ import { randomUUID } from "expo-crypto";
 import { useMemo, useState, type ReactNode } from "react";
 import { StyleSheet, View } from "react-native";
 
-import { formatValue } from "@storelah/shared/blocks/bind";
 import { currentPm } from "@storelah/shared/money/calendar";
 import { applyCommand, previewChange, type ChangeDraft, type CommandFacts } from "@storelah/shared/money/commands";
 import {
@@ -62,7 +61,6 @@ type Frozen = {
 
 const sen = (ringgit: number) => Math.round(ringgit * 100);
 const ringgit = (amount: number) => amount / 100;
-const whole = (n: number) => formatValue(n, "number");
 const toRows = (list: readonly DraftCommitment[]): ListRow[] =>
   list.map((c) => ({ what: c.what, amount: ringgit(c.amount), day: c.day, ...(c.until ? { until: c.until } : {}) }));
 const fromRows = (rows: readonly ListRow[]): DraftCommitment[] =>

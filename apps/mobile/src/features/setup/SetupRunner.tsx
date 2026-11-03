@@ -159,14 +159,11 @@ export function SetupRunner({ slug, stepId }: { slug: string; stepId: string }) 
       const checked = checkAnswers(setup, answers);
       const money = checked.ok ? setupMoney(spec, checked, today) : null;
       const moneyScope = { ...scope, money: money ?? {} };
-      const rows = step.rows.map((row) => {
-        const value = Number(setupValue(row.value, moneyScope) ?? 0);
-        return {
-          label: setupText(row.label, moneyScope),
-          value: `${row.minus ? "− " : ""}${formatValue(value, "number")}`,
-          total: row.total,
-        };
-      });
+      const rows = step.rows.map(({ label, value, minus, total }) => ({
+        label: setupText(label, moneyScope),
+        value: `${minus ? "− " : ""}${formatValue(Number(setupValue(value, moneyScope) ?? 0), "number")}`,
+        total,
+      }));
       return (
         <SummaryScreen
           chrome={chrome}

@@ -52,7 +52,8 @@ function HomePreviewImpl({ spec, today, memoKey }: { spec: TemplateSpec; today: 
     if (!table) return { list: [], count: 0, col: null };
     const collection = wireCollection(table.col) as Collection;
     const sorted = [...table.entries].sort((a, b) => b.at - a.at);
-    const money = entries.value[0];
+    const { value: shows } = entries;
+    const money = shows[0];
     return {
       count: sorted.length,
       col: collection,
@@ -63,7 +64,7 @@ function HomePreviewImpl({ spec, today, memoKey }: { spec: TemplateSpec; today: 
           key: `${i}-${e.at}`,
           title: String(e.data[entries.title] ?? ""),
           day: dayWord(String(e.data[entries.day] ?? ""), today),
-          value: field && value != null ? formatValue(value, field) : "",
+          amount: field && value != null ? formatValue(value, field) : "",
         };
       }),
     };
@@ -161,7 +162,7 @@ function HomePreviewImpl({ spec, today, memoKey }: { spec: TemplateSpec; today: 
                   </Text>
                 </View>
                 <Text style={[HOME_TEXT.row, styles.paperInk]} tabular numberOfLines={1}>
-                  {row.value}
+                  {row.amount}
                 </Text>
               </View>
             ))}
