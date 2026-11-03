@@ -6,7 +6,7 @@
 // Android and under Reduce Transparency, edged with the dark hairline. So switching tabs or pushing a page never
 // changes the bar; only the dot moves. On Home the paper's blue fades in behind the dock (`fade`).
 //
-// Where it shows (`poc.html` render): Home, an app's page and Notifications, never an app's Data (dockShows). The
+// Where it shows (`poc.html` render): Home, an app's page and Notifications, never a fixed app's Data (dockShows). The
 // template and setup are pushed over the tabs, so they cover it.
 //
 // While any of the person's captures is Unsaved (held, waiting on them, for any reason), the bell carries a small red
@@ -86,12 +86,29 @@ export function atHome(route: TabBarProps["state"]["routes"][number]): boolean {
   return index === 0 && nested.routes[0]?.name === "index";
 }
 
-/** The Apps tab's stack has an app's Data in front: the one tab screen the bar stays off, as Data has its own bottom bar. */
-export function dockShows(route: TabBarProps["state"]["routes"][number] | undefined): boolean {
+/** The slug of the app whose Data is in front of the Apps tab's stack, or null. */
+export function dataInFront(route: TabBarProps["state"]["routes"][number] | undefined): string | null {
   const nested = route?.state;
-  if (!nested?.routes?.length) return true;
+  if (!nested?.routes?.length) return null;
   const top = nested.routes[nested.index ?? nested.routes.length - 1];
-  return !(top?.name === "[slug]" && (top.params as { view?: unknown } | undefined)?.view === "data");
+  const params = top?.params as { view?: unknown; slug?: unknown } | undefined;
+  return top?.name === "[slug]" && params?.view === "data"
+    ? typeof params.slug === "string"
+      ? params.slug
+      : ""
+    : null;
+}
+
+/**
+ * The bar stays off a fixed app's Data, which draws its own bottom bar. An app without a fixed layout keeps it there,
+ * with the mic and both tabs. `fixed` says whether an app (by slug) has a fixed layout.
+ */
+export function dockShows(
+  route: TabBarProps["state"]["routes"][number] | undefined,
+  fixed: (slug: string) => boolean,
+): boolean {
+  const slug = dataInFront(route);
+  return slug === null || !fixed(slug);
 }
 
 // The pill's foot sits SPACE.sm over the home indicator (whose top is about SPACE.sm over the screen's edge), inside

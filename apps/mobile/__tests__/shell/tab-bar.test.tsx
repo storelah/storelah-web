@@ -63,31 +63,37 @@ afterEach(() => {
 });
 
 describe("dockShows", () => {
+  const fixed = (slug: string) => slug === "expenses";
   const apps = (routes: { name: string; params?: object }[]) =>
     ({ key: "apps-1", name: "apps", state: { index: routes.length - 1, routes } }) as never;
 
   it("shows on Home, an app's page, the grid and Notifications, and before the stack has drawn", () => {
-    expect(dockShows(apps([{ name: "index" }]))).toBe(true);
-    expect(dockShows(apps([{ name: "index" }, { name: "[slug]", params: { slug: "gym" } }]))).toBe(true);
-    expect(dockShows(apps([{ name: "index" }, { name: "[slug]", params: { slug: "gym", view: "structure" } }]))).toBe(
-      true,
-    );
-    expect(dockShows(apps([{ name: "index" }, { name: "all_apps" }]))).toBe(true);
-    expect(dockShows({ key: "n", name: "notifications" } as never)).toBe(true);
-    expect(dockShows(undefined)).toBe(true);
+    expect(dockShows(apps([{ name: "index" }]), fixed)).toBe(true);
+    expect(dockShows(apps([{ name: "index" }, { name: "[slug]", params: { slug: "gym" } }]), fixed)).toBe(true);
+    expect(
+      dockShows(apps([{ name: "index" }, { name: "[slug]", params: { slug: "gym", view: "structure" } }]), fixed),
+    ).toBe(true);
+    expect(dockShows(apps([{ name: "index" }, { name: "all_apps" }]), fixed)).toBe(true);
+    expect(dockShows({ key: "n", name: "notifications" } as never, fixed)).toBe(true);
+    expect(dockShows(undefined, fixed)).toBe(true);
   });
 
-  it("stays off an app's Data", () => {
-    expect(dockShows(apps([{ name: "index" }, { name: "[slug]", params: { slug: "gym", view: "data" } }]))).toBe(false);
+  it("stays off a fixed app's Data, which draws its own bottom bar, and stays on an older app's", () => {
+    expect(
+      dockShows(apps([{ name: "index" }, { name: "[slug]", params: { slug: "expenses", view: "data" } }]), fixed),
+    ).toBe(false);
+    expect(dockShows(apps([{ name: "index" }, { name: "[slug]", params: { slug: "gym", view: "data" } }]), fixed)).toBe(
+      true,
+    );
   });
 
   it("reads the screen in front of a stack with no index yet (a deep link)", () => {
     const route = {
       key: "apps-1",
       name: "apps",
-      state: { routes: [{ name: "index" }, { name: "[slug]", params: { view: "data" } }] },
+      state: { routes: [{ name: "index" }, { name: "[slug]", params: { slug: "expenses", view: "data" } }] },
     };
-    expect(dockShows(route as never)).toBe(false);
+    expect(dockShows(route as never, fixed)).toBe(false);
   });
 });
 

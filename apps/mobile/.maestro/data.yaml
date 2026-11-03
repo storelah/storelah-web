@@ -222,7 +222,7 @@ tags: [data]
       - takeScreenshot: SIM-HOME-drawer
       - tapOn:
           id: "row-drawer-close"
-      # An app with no data config keeps today's grid and its bar.
+      # An app with no data config keeps today's grid and its bar, and the floating bar with the mic and both tabs.
       - openLink: storelah://apps/exercise?view=data
       - extendedWaitUntil:
           visible:
@@ -232,4 +232,10 @@ tags: [data]
           id: "app-settings-button"
       - assertNotVisible:
           id: "data-bar"
+      - assertVisible:
+          id: "tab-orb"
+      - assertVisible:
+          id: "tab-apps"
+      - assertVisible:
+          id: "tab-notifications"
       - takeScreenshot: SIM-DATA-old-app
