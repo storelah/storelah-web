@@ -15,9 +15,9 @@ tenants ─┬─ apps ─┬─ collections ─┬─ fields
 | --- | --- | --- |
 | `tenants` | a customer account (org id once auth exists) | `id`, `name` |
 | `apps` | a mini-app | `tenant_id`, `slug` (unique per tenant), `name`, `description`, `prompt` (original request), `color` (one of five colour palettes, or null), `themed` (whether the palette colours the app's components; false = the app looks uncoloured) |
-| `collections` | a user-defined table | `app_id`, `key` (stable, unique per app), `label` (cosmetic), `description` (one sentence the decision model reads), `date_field_key` (which field says when an entry happened), `position` |
+| `collections` | a user-defined table | `app_id`, `key` (stable, unique per app), `label` (cosmetic), `description` (one sentence the decision model reads), `date_field_key` (which field says when an entry happened), `position`, `write_policy` (open or locked), `schema_locked`, `signed_field_key` (see Who may write) |
 | `fields` | a column of a collection | `collection_id`, `key` (stable, unique per collection), `label`, `type`, `required` (reserved, never set: no field is mandatory), `options` JSONB, `description` (the field's context: one line saying what its value is, which the extraction model fills the field from; mandatory, see "Field context" below), `position` |
-| `records` | one entry | `collection_id`, `seq` (entry number per collection), `data` JSONB `{ [field.key]: value or null }`, `occurred_at` (typed copy of the date field, set by trigger), `source` (form, voice, text, mcp: added by an AI client over MCP), timestamps; indexes `(collection_id, occurred_at, seq)`, unique `(collection_id, seq)`, GIN `jsonb_path_ops` on `data` |
+| `records` | one entry | `collection_id`, `seq` (entry number per collection), `data` JSONB `{ [field.key]: value or null }`, `occurred_at` (typed copy of the date field, set by trigger), `source` (form, voice, text, mcp: added by an AI client over MCP; app: added by the app itself), timestamps; indexes `(collection_id, occurred_at, seq)`, unique `(collection_id, seq)`, GIN `jsonb_path_ops` on `data` |
 | `components` | one UI block on the app page | `app_id`, `type`, `version`, `title`, `config` JSONB, `position` |
 | `captures` | one ingestion attempt | `kind`, `media_key` (S3), `recorded_at` (when the client recorded it, clamped; only for the location window), `transcript`, `decision` JSONB, `extraction` JSONB, `entries` JSONB (one row per item), `confidence`, `status`, `collection_id`, `record_ids`, `error`, `timings` JSONB |
 | `mcp_calls` | one tool call from an AI client over MCP ([mcp.md](mcp.md)) | `user_id`, `client_id` (the OAuth client), `tool`, `app_slug`, `ok`, `ms`, `created_at`; never the arguments or values; index `(tenant_id, created_at)` |
@@ -110,6 +110,29 @@ row in one statement-level update, -1/+1 when a row changes table). An unfiltere
 
 Apps and tables made before the limits keep everything they have and keep working: the checks only refuse growth (a
 new entry, column or table past the limit). Nothing is trimmed or deleted.
+
+## Who may write
+
+`packages/shared/src/records/write-policy.ts` `decide({ policy, origin, actor, op })` says who may write what, and
+`docs/architecture/template-foundation.md` section 5 has the table. Each of `createRecord`, `changeRecord`, `trashRecords` and
+`restoreRecords` takes a required `actor` and asks it first (`writeRefusal`, `src/lib/record-write.ts`), so a refusal comes
+back in words.
+
+The database holds the same line (`drizzle/0015_write_policy.sql`). `withTenant(id, fn, { actor })` sets `app.write_actor` for
+its transaction, and no actor counts as speech. Both triggers run on every role and pass when nested, so the cascades from
+deleting an app or an account go through. They raise `check_violation`, as the limit triggers do, and `src/lib/record-limits.ts`
+turns the constraint name into the same words. They stop forgetful code, not malicious SQL.
+
+| Trigger | Refuses | Constraint |
+| --- | --- | --- |
+| `records_write_guard` | A changed `source`, or `source = 'app'` from anyone but the app | `records_source_fixed` |
+| | A write to a locked table from anyone but the app | `records_locked_table` |
+| | On an open table: deleting an app row, or changing one in any way but the app moving its date | `records_app_row` |
+| | Speech storing a new negative in `signed_field_key`. It can edit another field of a row that holds one. | `records_signed_value` |
+| `fields_guard` | A column change on a `schema_locked` table from anyone but the app | `fields_schema_locked` |
+
+Tables made before this are open, with no locked schema and no signed field, so they pass at once. Each guard adds one
+`collections` lookup per row written.
 
 ## Rendering
 

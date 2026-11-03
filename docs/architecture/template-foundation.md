@@ -667,7 +667,8 @@ Commands check their human actor, then apply effects as actor `app`. So locked r
 recorded on the notice. Then the engine's checks hold everyone to the domain rules: Plan backdating, first Plan row, date
 floors. `signed` is false for speech.
 
-**The one writer.** `src/lib/record-write.ts`: `writeRecords(tx, { tenantId, actor }, op)`, with ops `insert`, `patch`,
+**The one writer.** `src/lib/record-write.ts`: `writeRecords(tx, { tenantId }, op)`, with who is writing set once by the
+transaction's `withTenant(id, fn, { actor })`, and ops `insert`, `patch`,
 `trash`, `restore`, `moveTable`, `silentPatch`, `stripField`. It replaces `record-create.ts:40`, `record-change.ts:43`,
 `record-trash.ts:24,51`, `pipeline.ts:1099,1300`, `agent/db/write.ts:118,256,313-314`, `ingest/locate.ts:64` and
 `schema-edit.ts:271`.
@@ -686,7 +687,8 @@ BEFORE each row on every role:
 2. No actor counts as speech.
 3. `source` can't change. `source = 'app'` only from actor `app`.
 4. Locked table: actor `app` only.
-5. App row: no delete. Update only by actor `app`, and only when `NEW.data - date_key = OLD.data - date_key`.
+5. App row on an open table: no delete. Update only by actor `app`, and only when `NEW.data - date_key = OLD.data - date_key`.
+   Rule 4 settles a locked table's rows, so `fixCommitment` and `deleteRow` can write them whatever their `source`.
 6. Speech: refused when `signed_field_key`'s new value is negative and differs from the old one, so it can edit another field
    of a typed negative row.
 
