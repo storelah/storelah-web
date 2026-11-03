@@ -114,7 +114,7 @@ export function checkAnswers(setup: TemplateSetup, given: unknown): CheckedAnswe
     if (!r.ok) return { ok: false, step: step.id, error: r.error };
     if (r.value !== undefined) answers[step.answer] = r.value;
   }
-  const values = setupValues(setup, answers);
+  const values = workOutValues(setup, answers, Number.NaN);
   for (const check of setup.checks ?? []) {
     const value = Number(resolve(check.value, answers, values));
     if (!Number.isFinite(value) || !TESTS[check.op](value, check.than)) return { ok: false, step: check.step, error: check.message ?? "That doesn't add up yet." };
@@ -122,14 +122,17 @@ export function checkAnswers(setup: TemplateSetup, given: unknown): CheckedAnswe
   return { ok: true, answers, values };
 }
 
-/** `setup.values` worked out from the answers so far. An answer not given yet counts as nothing. */
-export function setupValues(setup: Pick<TemplateSetup, "values">, answers: Record<string, Answer>): Record<string, number> {
+/** `setup.values` from the answers, with `missing` for an answer that isn't there. */
+function workOutValues(setup: Pick<TemplateSetup, "values">, answers: Record<string, Answer>, missing: number): Record<string, number> {
   const values: Record<string, number> = {};
   for (const [name, { op, a, b }] of Object.entries(setup.values ?? {})) {
-    values[name] = OPS[op](Number(resolve(a, answers, values) ?? 0), Number(resolve(b, answers, values) ?? 0));
+    values[name] = OPS[op](Number(resolve(a, answers, values) ?? missing), Number(resolve(b, answers, values) ?? missing));
   }
   return values;
 }
+
+/** `setup.values` as the phone asks: from the answers so far, one not given yet counting as nothing. */
+export const setupValues = (setup: Pick<TemplateSetup, "values">, answers: Record<string, Answer>): Record<string, number> => workOutValues(setup, answers, 0);
 
 /** The cards with their `$answers` filled in, as the new app keeps them. */
 export function fillComponents(components: readonly TemplateComponent[], answers: Record<string, Answer>): TemplateComponent[] {

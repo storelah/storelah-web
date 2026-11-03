@@ -376,6 +376,52 @@ describe("preview sheet", () => {
   });
 });
 
+describe("a template with setup", () => {
+  const setupSpec = {
+    ...DEFAULT_TEMPLATES[0].spec,
+    setup: {
+      steps: [{ id: "salary", kind: "money", answer: "salary", title: "What's your salary?", min: 500, max: 100000 }],
+    },
+  } as TemplateSpec;
+
+  it("has one way on from its preview: into setup, with no pick and no Customise", async () => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    client.setQueryData(qk.template("expenses"), {
+      template: {
+        slug: "expenses",
+        name: "Expenses",
+        spec: setupSpec,
+        status: "published",
+        isMine: false,
+        goodFor: "",
+        description: "",
+        adoptCount: 0,
+        isDefault: true,
+        authorName: "Storelah",
+        updatedAt: "2026-11-03",
+      },
+      warnings: [],
+    });
+    render(
+      <SafeAreaProvider
+        initialMetrics={{
+          frame: { x: 0, y: 0, width: 402, height: 874 },
+          insets: { top: 62, bottom: 34, left: 0, right: 0 },
+        }}
+      >
+        <QueryClientProvider client={client}>
+          <BuildPreview slug="expenses" />
+        </QueryClientProvider>
+      </SafeAreaProvider>,
+    );
+    fireEvent.press(await screen.findByTestId("build-preview-setup"));
+    expect(screen.queryByTestId("build-preview-customise")).toBeNull();
+    expect(mockBack).toHaveBeenCalled();
+    expect(mockPush).toHaveBeenCalledWith("/setup/expenses/salary");
+    expect(useBuildPick.getState().picked).toBeNull();
+  });
+});
+
 describe("prompt", () => {
   const picked = { slug: "exercise", name: "Gym log" };
 
