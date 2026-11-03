@@ -4,6 +4,8 @@
 //
 // A `monthHeader` at the head of a page stays above the pager and follows the page on show, as in the prototype: the
 // month's name and its arrows don't slide (`poc.html` `.msw`, above `.cal-pager`).
+//
+// On Home it draws its current page only: Home is itself a sideways pager, and a card there keeps to this month.
 import { createContext, useContext, useMemo, useRef } from "react";
 import { View } from "react-native";
 
@@ -13,6 +15,7 @@ import type { PageBy } from "@storelah/shared/blocks/catalogue";
 import type { BlocksPage } from "@storelah/shared/records/component-data";
 
 import { useBlocksPage } from "@/lib/api/queries/data";
+import { useGlance } from "@/renderer/glance";
 import { Pager, type PagerControls } from "@/ui/Pager";
 import { Skeleton } from "@/ui/Skeleton";
 import { RADII } from "@/ui/tokens";
@@ -131,6 +134,7 @@ function Paged({
 
 export function PagerBlock({ node }: BlockProps) {
   const { config, data } = useTree();
+  const home = useGlance();
   // No pages to go through: its children, once.
   if (!config.pages || !data.window)
     return (
@@ -138,5 +142,6 @@ export function PagerBlock({ node }: BlockProps) {
         <Kids kids={node.kids} />
       </View>
     );
+  if (home) return <PageBody pageKey={data.window.current} kids={node.kids} height={0} />;
   return <Paged node={node} pages={config.pages as never} window={data.window} />;
 }

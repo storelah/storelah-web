@@ -10,7 +10,6 @@ import type { UpcomingConfig } from "@storelah/shared/registry/components";
 import type { WidgetConfig } from "@storelah/shared/registry/types/widget";
 import type { WidgetData } from "@storelah/shared/widgets/data";
 import { dueBand, dueBefore, openItems, openItemsFromRows, rolledDueText } from "@storelah/shared/widgets/derive";
-import { homeWidgets } from "@storelah/shared/widgets/surface";
 import { pickAmountFieldKey } from "@storelah/shared/registry/fields";
 import { dueBadge, type DueTone } from "@storelah/shared/render/due";
 import type { CaptureCard } from "@storelah/shared/capture/queue-core";
@@ -44,8 +43,9 @@ const GLANCE_MAX = 4;
  * the sheet's cap and scrolls inside it (features/home/layout.ts).
  */
 export function glanceComponents(components: readonly Comp[]): Comp[] {
-  // An app made from a template names its own two: the widgets it puts on Home, by their order.
-  if (components.some(isHomeWidget)) return homeWidgets([...components]);
+  // An app made from a template names its own: the cards it puts on Home, by their order (ties keep page order).
+  const placed = components.filter((c) => homeOrder(c) != null);
+  if (placed.length > 0) return [...placed].sort((a, b) => homeOrder(a)! - homeOrder(b)!);
   const start = components.findIndex((c) => FIGURES.has(c.type));
   const figures: Comp[] = [];
   for (let i = start; i >= 0 && i < components.length && figures.length < GLANCE_FIGURES; i++) {
@@ -58,8 +58,30 @@ export function glanceComponents(components: readonly Comp[]): Comp[] {
   return [...figures, detail ?? rest].filter((c): c is Comp => c != null).slice(0, GLANCE_MAX);
 }
 
-/** A widget its template puts on Home (`home: {order}`). */
-const isHomeWidget = (c: Comp) => c.type === "widget" && (c.config as Partial<WidgetConfig> | null)?.home != null;
+/** Where a card's template puts it on Home (`config.home.order`), else null. */
+const homeOrder = (c: Comp): number | null => {
+  const order = (c.config as { home?: { order?: unknown } } | null)?.home?.order;
+  return typeof order === "number" ? order : null;
+};
+
+/**
+ * `?surface=home` when the data route can answer for Home alone: every card says where it goes (the route sends only
+ * those), and the Entries half doesn't read the batch (it has `layout.home.entries`).
+ */
+export function homeSurface(bundle: Pick<AppBundle, "app">, shown: readonly Comp[]): "home" | undefined {
+  return homeEntries(bundle) && shown.length > 0 && shown.every((c) => homeOrder(c) != null) ? "home" : undefined;
+}
+
+/** One value a row can show (the first non-empty wins): a field, with words in front of it. */
+export type EntryValue = { field: string; prefix?: string };
+/** What feeds an app's Entries half (`layout.home.entries`, section 1 of the design). */
+export type HomeEntries = { table: string; title: string; value: readonly EntryValue[]; day: string };
+
+/** The app's `layout.home.entries`, frozen at adoption; null for an app with none. */
+export function homeEntries(bundle: Pick<AppBundle, "app">): HomeEntries | null {
+  const config = bundle.app.config as { layout?: { home?: { entries?: HomeEntries } } } | null | undefined;
+  return config?.layout?.home?.entries ?? null;
+}
 
 const collectionKey = (c: Comp): string | undefined => {
   const key = (c.config as { collection?: unknown }).collection;

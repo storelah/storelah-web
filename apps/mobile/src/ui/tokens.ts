@@ -79,6 +79,17 @@ export const TEXT = {
   mono: { fontFamily: FONTS.mono, fontSize: TYPE.md, lineHeight: 20 },
 } as const;
 
+/** Home's words, in the prototype's sizes (`poc.html` .hhead, .open, .rhead, .erow). */
+export const HOME_TEXT = {
+  name: { fontFamily: FONTS.semibold, fontSize: 29, lineHeight: 34, letterSpacing: -0.6 },
+  date: { fontFamily: FONTS.regular, fontSize: 17, lineHeight: 22 },
+  open: { fontFamily: FONTS.medium, fontSize: 17, lineHeight: 22 },
+  entries: { fontFamily: FONTS.semibold, fontSize: 26, lineHeight: 32, letterSpacing: -0.48 },
+  count: { fontFamily: FONTS.medium, fontSize: 18, lineHeight: 24 },
+  row: { fontFamily: FONTS.regular, fontSize: 18, lineHeight: 24 },
+  day: { fontFamily: FONTS.regular, fontSize: 15, lineHeight: 20 },
+} as const;
+
 export type TextRole = keyof typeof TEXT;
 
 /**

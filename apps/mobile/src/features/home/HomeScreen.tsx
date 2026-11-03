@@ -7,7 +7,7 @@
 // them, flagged by useHomeStore.focused.
 //
 // Swiping sideways on the sheet moves between apps: its cards sit on the one Pager (ui/Pager.tsx), a page per app, and a
-// swipe that lands selects that app. The switcher follows the selected index on `progress`.
+// swipe that lands selects that app, as ‹ › and the dots do.
 //
 // The band keeps fixed spacing (features/home/layout.ts HOME_BAND): 12 pt from the sheet's edge to the switcher's pill
 // (an 11 pt gap over its 44 pt row), 12 pt from the row to the Today card, and the card's foot at least 24 pt over the
@@ -60,11 +60,10 @@ import { EASE_UIKIT, SHEET_FADE_MS, SPRING_SETTLE, SPRING_SNAP } from "@/ui/moti
 import { CapTextScale } from "@/ui/Text";
 import { COLORS, DarkInkProvider, HOME, SPACE } from "@/ui/tokens";
 
-import { AppSwitcher, SWITCHER_HEIGHT } from "./AppSwitcher";
 import { BinLayer } from "./BinFlight";
 import { DrawerScrollProvider, useBandDrawer } from "./drawer";
 import { ListenCard, ListeningHeader } from "./Listening";
-import { drawerLift, HOME_BAND, openRoom, sheetHeight, todayRoom } from "./layout";
+import { drawerLift, HOME_BAND, openRoom, todayRoom } from "./layout";
 import { TodayCard, TodayCardLoading, type TodayDrawer } from "./TodayCard";
 import { glanceComponents, homeCollection } from "./today";
 import { TopSheet } from "./TopSheet";
@@ -192,19 +191,6 @@ export function HomeScreen() {
     reset();
   }, [app?.slug, reset]);
 
-  // Where the switcher sits. Set straight away the first time the apps are known; afterwards it springs to the selection.
-  const progress = useSharedValue(index);
-  const placed = useRef(false);
-  useEffect(() => {
-    if (apps.length === 0) return;
-    if (!placed.current) {
-      placed.current = true;
-      progress.set(index);
-    } else {
-      progress.set(withSpring(index, SPRING_SETTLE));
-    }
-  }, [index, apps.length, progress]);
-
   const choose = useCallback(
     (i: number, silent = false) => {
       const next = apps[i];
@@ -215,15 +201,6 @@ export function HomeScreen() {
     },
     [apps, app?.slug, select],
   );
-
-  // "+ New" opens Build, as Apps' "+" does; the switcher goes back to the app in view while Build covers Home.
-  const openNew = useCallback(() => {
-    haptic.selection();
-    router.push(LINKS.build);
-    progress.set(
-      withSequence(withSpring(apps.length, SPRING_SNAP), withDelay(NEW_RETURN_MS, withSpring(index, SPRING_SETTLE))),
-    );
-  }, [router, progress, apps.length, index]);
 
   // A capture filed into another app than the one in view, made while Home was in front: Home moves to it, so the
   // entry is seen landing. One that landed while Home was hidden does not move it on the way back.
@@ -267,9 +244,9 @@ export function HomeScreen() {
 
   // Today's room: the band under the sheet (as tall as its glance, at most sheetHeight) down to the dock's top (the bar's
   // height ends there, the raised orb included), less the switcher and the band's fixed gaps.
-  const [switcherH, setSwitcherH] = useState<number>(SWITCHER_HEIGHT);
+  const [switcherH, setSwitcherH] = useState<number>(0);
   const [noticeH, setNoticeH] = useState(0);
-  const [sheetH, setSheetH] = useState(() => sheetHeight(screen));
+  const [sheetH] = useState(() => Math.round(screen * 0.55));
   const reach = screen - barHeight - noticeH;
   const room = todayRoom(reach - sheetH, switcherH);
   // The page itself scrolls only when it is taller than the screen (very large text, the starters): otherwise a drag
@@ -322,13 +299,10 @@ export function HomeScreen() {
             <TopSheet
               apps={apps}
               index={index}
-              onSwipe={choose}
-              bundle={bundle.data}
-              appName={app?.name ?? null}
+              onSelect={choose}
               onOpen={app ? open : null}
               today={today}
               leave={leave}
-              onHeight={setSheetH}
             >
               {/* A failed refetch over cached data keeps the data (Today does the same); only nothing at all is a failure. */}
               {isError && !data ? (
@@ -363,11 +337,7 @@ export function HomeScreen() {
                   <View pointerEvents="none" style={[styles.bandFill, { bottom: -screen }]} />
                   <View style={styles.aboveSwitcher} testID="home-band-gap" />
                   <View onLayout={onSwitcher}>
-                    {recording ? (
-                      <ListeningHeader />
-                    ) : apps.length > 0 ? (
-                      <AppSwitcher apps={apps} progress={progress} selected={index} onSelect={choose} onNew={openNew} />
-                    ) : null}
+                    {recording ? <ListeningHeader /> : null}
                   </View>
                   <View style={styles.belowSwitcher} testID="home-band-gap" />
                   <View testID="home-today-slot">

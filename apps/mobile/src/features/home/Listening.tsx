@@ -1,5 +1,5 @@
-// Home while recording (the capture dock's "recording" phase): the switcher's row says "Listening" with a light
-// sweeping through the word and the time so far, and the Today card becomes the listening card, the voice drawn as it
+// Home while recording (the capture dock's "recording" phase): the Entries head says "Listening" with a light
+// sweeping through the word and the time so far, and the rows become the listening card, the voice drawn as it
 // is heard. The orb below has become the stop button (Dock.tsx). No words are shown as they are said: the phone sends
 // the recording when it stops, and speech-to-text runs on the server, so the card's line says how to finish instead.
 import { Canvas, Glyphs, LinearGradient, Picture, Skia, createPicture } from "@shopify/react-native-skia";
@@ -21,9 +21,8 @@ import { clock } from "@/features/logs/MiniPlayer";
 import { useDockStore } from "@/store/dock";
 import { useDisplayPrefs } from "@/ui/display-prefs";
 import { Text } from "@/ui/Text";
-import { HOME, RADII, SPACE, TEXT } from "@/ui/tokens";
+import { HOME, HOME_TEXT, RADII, SPACE, TEXT } from "@/ui/tokens";
 
-import { SWITCHER_HEIGHT } from "./AppSwitcher";
 import { SWEEP_STOPS, WORD_LINE, useSweep, useWordGlyphs } from "./shiny";
 
 /** One pass of the light across the word. */
@@ -32,7 +31,7 @@ const SWEEP_MS = 2000;
 /** "0:04": minutes and seconds since `startedAt`, as the player writes a length. */
 export const elapsed = (startedAt: number, now: number): string => clock(Math.floor((now - startedAt) / 1000));
 
-/** The switcher's row while recording: "Listening" and the time so far. */
+/** The Entries head while recording: "Listening" and the time so far. */
 export function ListeningHeader() {
   const startedAt = useDockStore((s) => s.startedAt);
   const [now, setNow] = useState(() => Date.now());
@@ -149,8 +148,8 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "space-between",
     paddingHorizontal: SPACE.md,
-    // As tall as the switcher it stands in for, so the card below does not move as recording starts.
-    minHeight: Math.max(WORD_LINE, SWITCHER_HEIGHT),
+    // As tall as the head it stands in for, so nothing moves as recording starts.
+    minHeight: Math.max(WORD_LINE, HOME_TEXT.entries.lineHeight),
   },
   word: { ...TEXT.title, color: HOME.shinyLight },
   // On the word's baseline: the word's line is 30 pt, the timer's 22.

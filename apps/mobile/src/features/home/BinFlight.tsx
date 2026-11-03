@@ -25,7 +25,7 @@ import { haptic } from "@/ui/haptics";
 import type { WindowRect } from "@/ui/Menu";
 import { EASE_IN_OUT, EASE_OUT, KEEP_UNDER_REDUCE_MOTION } from "@/ui/motion";
 import { TEXT_SCALE_CAP } from "@/ui/Text";
-import { COLORS, HOME, RADII, SPACE, TEXT } from "@/ui/tokens";
+import { COLORS, HOME, HOME_TEXT, RADII, SPACE, TEXT } from "@/ui/tokens";
 
 import {
   BALL_LAND_SCALE,
@@ -261,7 +261,7 @@ const LIGHT_IN_MS = 160;
 const LIGHT_OUT_MS = 420;
 
 /**
- * Over a switcher name (AppSwitcher's SwitcherItem): registers the name as somewhere a ball can land, and when one lands
+ * Over the app's name in Home's header (TopSheet): registers the name as somewhere a ball can land, and when one lands
  * in it, lays the name in blue over itself with a light passing through it (Shiny Text), or under Reduce Motion a soft
  * blue glow with no light, then fades away to the name's own colour underneath.
  */
@@ -371,8 +371,8 @@ const styles = StyleSheet.create({
   creaseA: { left: 4, top: 9, width: 18, transform: [{ rotate: "28deg" }] },
   creaseB: { left: 8, top: 16, width: 16, transform: [{ rotate: "-36deg" }] },
   creaseC: { left: 3, top: 20, width: 12, transform: [{ rotate: "12deg" }] },
-  // The switcher's name (AppSwitcher) in the lit blue; under Reduce Motion with a soft glow round it.
-  name: { ...TEXT.title, color: HOME.active },
+  // The app's name in Home's header (TopSheet) in the lit blue; under Reduce Motion with a soft glow round it.
+  name: { ...HOME_TEXT.name, color: HOME.active },
   glow: { textShadowColor: HOME.active, textShadowRadius: 12, textShadowOffset: { width: 0, height: 0 } },
   sweep: { position: "absolute", left: 0, top: 0 },
 });

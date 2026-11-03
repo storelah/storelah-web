@@ -2,40 +2,33 @@
 // has room for, and which glance card is at the top of a scrolled glance. Pure numbers in pt, no React, so they are
 // tested alone.
 import type { ScrollAnchor } from "@/store/home";
-import { GLANCE, SPACE, TEXT } from "@/ui/tokens";
+import { GLANCE, HOME_TEXT, SPACE, TEXT } from "@/ui/tokens";
+
+/** The logo sphere beside the app's name (`poc.html` .hrow .sphere). */
+export const SPHERE = 30;
 
 /**
- * The most of the screen's height the top sheet takes: on a tall screen (`from` pt and up, the 6.1" Pro class) enough
- * for a template's two cards (the mock's sheet is about 510 pt of 852); on a shorter one the smaller share, so the band
- * under it keeps its rows (an 812 pt screen three, a 667 pt one two). A glance shorter than that sizes the sheet to it
- * ("Open ›" right under its cards) and the band takes the rest.
+ * Home's header and the first page's top (`poc.html` .hsheet, .hhead, .hpage): the head starts `belowStatusBar` under
+ * the status bar, its first row as tall as the ‹ › buttons, the date `gap` under it on a 22 pt line.
  */
-export const HOME_SHEET_SHARE = { tall: 0.59, short: 0.55, from: 850 } as const;
+export const HOME_HEAD = { belowStatusBar: 4, padY: 6, gap: 8, arrow: 38, date: HOME_TEXT.date.lineHeight, pageTop: 12 };
 
-/** The sheet's share on a screen this tall (pt). */
-export function sheetShare(screen: number): number {
-  return screen >= HOME_SHEET_SHARE.from ? HOME_SHEET_SHARE.tall : HOME_SHEET_SHARE.short;
+/**
+ * The first card's top on Home, under the status bar. An app page opened from Home puts its card at this height
+ * (features/app/scroll-anchor.ts), where Home showed it.
+ */
+export const SHEET_GLANCE_TOP =
+  HOME_HEAD.belowStatusBar + HOME_HEAD.padY * 2 + HOME_HEAD.arrow + HOME_HEAD.gap + HOME_HEAD.date + HOME_HEAD.pageTop;
+
+/** The most dots in the row: more than this and they run into "Open ›". The prototype has three apps. */
+export const MAX_DOTS = 9;
+
+/** Which dots show: every one, or `max` of them with the selected app's as near the middle as it can be. */
+export function dotWindow(count: number, index: number, max: number): { from: number; to: number } {
+  if (count <= max) return { from: 0, to: count };
+  const from = Math.max(0, Math.min(count - max, index - Math.floor(max / 2)));
+  return { from, to: from + max };
 }
-
-/** The top sheet's tallest (pt) on a screen this tall: the glance scrolls inside it when its cards are taller. */
-export function sheetHeight(screen: number, share = sheetShare(screen)): number {
-  return Math.round(screen * share);
-}
-
-/**
- * The sheet's header (TopSheet): a small step under the status bar, the weekday on the display role's line and the date
- * on the body's line under it. The wordmark beside them is centred on the weekday's line, inside the same height.
- */
-export const SHEET_HEADER = { padTop: SPACE.xs, weekday: TEXT.display.lineHeight, date: TEXT.body.lineHeight };
-
-/** The header's height at the default text size (the sheet lays it out at least this tall). */
-export const SHEET_HEADER_HEIGHT = SHEET_HEADER.padTop + SHEET_HEADER.weekday + SHEET_HEADER.date;
-
-/**
- * The glance's top on Home, under the status bar: the header and the one step (GLANCE.stack) before the glance. An
- * app page opened from the sheet puts its card at this height (features/app/scroll-anchor.ts), where the sheet showed it.
- */
-export const SHEET_GLANCE_TOP = SHEET_HEADER_HEIGHT + GLANCE.stack;
 
 /** The glance's content is taller than the sheet lets it be: it scrolls. */
 export function glanceScrolls(content: number, shown: number): boolean {
