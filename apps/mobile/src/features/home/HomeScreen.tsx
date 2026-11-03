@@ -33,9 +33,11 @@ import { ReadOnlyNotice } from "@/features/shell/ReadOnlyNotice";
 import { useAppBundle, useApps } from "@/lib/api/queries/apps";
 import { useSession } from "@/lib/auth/session";
 import { LINKS } from "@/lib/links";
+import { hideTip, TipHost } from "@/renderer/tree/Tip";
 import { useHomeRows, useHomeStore } from "@/store/home";
 import { Banner } from "@/ui/Banner";
 import { haptic } from "@/ui/haptics";
+import { PortalScope } from "@/ui/Portal";
 import { EASE_UIKIT, SHEET_FADE_MS } from "@/ui/motion";
 import { CapTextScale } from "@/ui/Text";
 import { COLORS, PaperInkProvider, SPACE } from "@/ui/tokens";
@@ -120,6 +122,16 @@ export function HomeScreen() {
   );
   const app = apps[index] ?? null;
   const bundle = useAppBundle(app?.slug ?? "");
+  const tipSlug = app?.slug ?? "";
+  // A tap's detail shows over Home and goes with the next touch, or on leaving: it isn't left for the app's page.
+  useFocusEffect(
+    useCallback(() => {
+      if (tipSlug) return () => hideTip(tipSlug);
+    }, [tipSlug]),
+  );
+  const onTouch = useCallback(() => {
+    if (tipSlug) hideTip(tipSlug);
+  }, [tipSlug]);
 
   const { phase, queue, meter } = useDock();
   const recording = phase === "recording";
@@ -196,61 +208,64 @@ export function HomeScreen() {
   // Home's words grow with Dynamic Type only to TEXT_SCALE_CAP, as the app page's headers do. The lists keep the full range.
   return (
     <CapTextScale>
-      <View style={styles.screen}>
-        <TodayCard
-          bundle={bundle.data}
-          collection={collection}
-          pending={loadingApp}
-          cards={cards}
-          onDismiss={dismiss}
-          onOpenAll={openAll}
-          listening={
-            recording ? (
+      <View style={styles.screen} onTouchStart={onTouch} testID="home-screen">
+        <PortalScope>
+          {tipSlug ? <TipHost slug={tipSlug} /> : null}
+          <TodayCard
+            bundle={bundle.data}
+            collection={collection}
+            pending={loadingApp}
+            cards={cards}
+            onDismiss={dismiss}
+            onOpenAll={openAll}
+            listening={
+              recording ? (
+                <>
+                  <ListeningHeader />
+                  <ListenCard meter={meter} />
+                </>
+              ) : null
+            }
+            header={
               <>
-                <ListeningHeader />
-                <ListenCard meter={meter} />
+                <View pointerEvents={recording ? "none" : "auto"}>
+                  <TopSheet
+                    apps={apps}
+                    index={index}
+                    onSelect={choose}
+                    onOpen={app ? open : null}
+                    today={today}
+                    leave={leave}
+                  >
+                    {/* A failed refetch over cached data keeps the data (the list does the same); only nothing at all is a failure. */}
+                    {isError && !data ? (
+                      <Banner
+                        tone="bad"
+                        title="Your apps did not load"
+                        message="Check your connection, then try again."
+                        action={{ label: "Try Again", onPress: () => void refetch() }}
+                      />
+                    ) : noApps ? (
+                      <Starters />
+                    ) : undefined}
+                  </TopSheet>
+                </View>
+                <TornTop />
+                {session === "readOnly" ? (
+                  <PaperInkProvider>
+                    <View style={styles.notice}>
+                      <ReadOnlyNotice />
+                    </View>
+                  </PaperInkProvider>
+                ) : null}
               </>
-            ) : null
-          }
-          header={
-            <>
-              <View pointerEvents={recording ? "none" : "auto"}>
-                <TopSheet
-                  apps={apps}
-                  index={index}
-                  onSelect={choose}
-                  onOpen={app ? open : null}
-                  today={today}
-                  leave={leave}
-                >
-                  {/* A failed refetch over cached data keeps the data (the list does the same); only nothing at all is a failure. */}
-                  {isError && !data ? (
-                    <Banner
-                      tone="bad"
-                      title="Your apps did not load"
-                      message="Check your connection, then try again."
-                      action={{ label: "Try Again", onPress: () => void refetch() }}
-                    />
-                  ) : noApps ? (
-                    <Starters />
-                  ) : undefined}
-                </TopSheet>
-              </View>
-              <TornTop />
-              {session === "readOnly" ? (
-                <PaperInkProvider>
-                  <View style={styles.notice}>
-                    <ReadOnlyNotice />
-                  </View>
-                </PaperInkProvider>
-              ) : null}
-            </>
-          }
-        />
-        {/* The status bar's strip stays white as the page scrolls under it (`poc.html` .sb-solid). */}
-        <View pointerEvents="none" style={[styles.statusBar, { height: insets.top }]} testID="home-status-bar" />
-        {/* A saved row's paper crumpling and flying into its app's name (BinFlight.tsx); takes no touches. */}
-        <BinLayer stopped={recording} />
+            }
+          />
+          {/* The status bar's strip stays white as the page scrolls under it (`poc.html` .sb-solid). */}
+          <View pointerEvents="none" style={[styles.statusBar, { height: insets.top }]} testID="home-status-bar" />
+          {/* A saved row's paper crumpling and flying into its app's name (BinFlight.tsx); takes no touches. */}
+          <BinLayer stopped={recording} />
+        </PortalScope>
       </View>
     </CapTextScale>
   );

@@ -11,6 +11,7 @@ import { SafeAreaProvider } from "react-native-safe-area-context";
 import { NEEDS_NOTICE, type CaptureCard } from "@storelah/shared/capture/queue-core";
 
 import { HomeScreen } from "@/features/home/HomeScreen";
+import { treeStore } from "@/renderer/tree/store";
 import { qk } from "@/lib/api/queries/keys";
 import { useHomeStore } from "@/store/home";
 import { TEXT_SCALE_CAP } from "@/ui/Text";
@@ -335,6 +336,19 @@ describe("Home", () => {
     });
     // My data on the table the link names, whichever one was picked there last.
     expect(mockPush).toHaveBeenLastCalledWith("/apps/money?view=data&table=expenses");
+  });
+
+  it("shows a tapped detail on Home itself, hides it at the next touch, and clears it on leaving", () => {
+    const view = show();
+    const tip = { text: "Spent so far this pay month", x: 40, y: 300, width: 120, height: 20 };
+    act(() => treeStore("money").getState().setTip(tip));
+    expect(screen.getByText("Spent so far this pay month")).toBeOnTheScreen();
+    fireEvent(screen.getByTestId("home-screen"), "touchStart");
+    expect(treeStore("money").getState().tip).toBeNull();
+    expect(screen.queryByTestId("tree-tip")).toBeNull();
+    act(() => treeStore("money").getState().setTip(tip));
+    view.unmount();
+    expect(treeStore("money").getState().tip).toBeNull();
   });
 
   it("holds its words to TEXT_SCALE_CAP under Dynamic Type, so the largest sizes are not cut off", () => {

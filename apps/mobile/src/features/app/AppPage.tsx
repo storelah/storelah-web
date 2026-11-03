@@ -3,7 +3,7 @@
 // cards stacked under the bar, in a plain ScrollView padded clear of the floating dock. While the page is focused the
 // capture dock files into this app. Three views: Overview and Data, switched by the "Overview | Data" control under
 // the bar, and Settings behind the bar's gear; an old link to Recordings opens the Overview.
-import { Stack, useRouter, type Href } from "expo-router";
+import { Stack, useFocusEffect, useRouter, type Href } from "expo-router";
 import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useMemo, useState, type ReactElement } from "react";
 import { RefreshControl, StyleSheet, View, type NativeScrollEvent, type NativeSyntheticEvent } from "react-native";
@@ -126,6 +126,8 @@ export function AppPage({
   } = useScrollAnchor(slug, view === "overview");
   const treeScroll = useMemo(() => ({ toCard, showFoot }), [toCard, showFoot]);
   const onPageTouch = useCallback(() => hideTip(slug), [slug]);
+  // A tip belongs to the page it was tapped on: leaving takes it away.
+  useFocusEffect(useCallback(() => () => hideTip(slug), [slug]));
   const onScrollEnd = useCallback(() => {
     remeasureBinTargets();
     saveAnchor();
