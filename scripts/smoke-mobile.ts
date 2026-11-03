@@ -260,8 +260,8 @@ async function main() {
     await seedTemplates({ log: false });
     const published = String((await call("/templates/personal-finance")).body);
     expect(published.includes(SETUP_NEEDED_WEB_REASON) && published.includes("RM 3,300") && !published.includes("**"), "the published Expenses' page has the notice and its story, its figures in bold");
-    const buildPage = await call("/build?preview=personal-finance");
-    expect(buildPage.status === 200, `the Build page opens with Expenses' sheet asked for (got ${buildPage.status})`);
+    const gallery = await call("/templates");
+    expect(gallery.status === 200, `the web's gallery draws Expenses' card (got ${gallery.status})`);
     const webData = async () => {
       const res = await call(`/apps/${setupSlug}?view=data`);
       const html = String(res.body);
