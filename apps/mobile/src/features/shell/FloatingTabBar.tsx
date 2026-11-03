@@ -4,14 +4,17 @@
 // first reach. The two tabs are bare glyphs either side of it, the current one white with a dot under it. One look on
 // every page, Notifications' own: blurred glass in the dark chrome material on iOS, the dark ground's raised surface on
 // Android and under Reduce Transparency, edged with the dark hairline. So switching tabs or pushing a page never
-// changes the bar; only the dot moves. On Home the band's black fades in behind the dock (`fade`).
+// changes the bar; only the dot moves. On Home the paper's blue fades in behind the dock (`fade`).
+//
+// Where it shows (`poc.html` render): Home, an app's page and Notifications, never an app's Data (dockShows). The
+// template and setup are pushed over the tabs, so they cover it.
 //
 // While any of the person's captures is Unsaved (held, waiting on them, for any reason), the bell carries a small red
 // dot at its top right, ringed in the bar's own dark so it reads on the glass, and its label says how many ("Notifications,
 // 2 unsaved"). The dot is never dimmed with an idle glyph. It goes by the count alone (useUnsavedCount): opening
 // Notifications does not clear it, only settling the last one does.
 //
-// Behind the dock the page's ground fades in, so the last rows run under it without a hard edge: Home's band black
+// Behind the dock the page's ground fades in, so the last rows run under it without a hard edge: Home's paper
 // (`fade`), a light page's white (`pageFade`).
 import { BlurView } from "expo-blur";
 import { router, type Tabs } from "expo-router";
@@ -39,7 +42,7 @@ export type FloatingTabBarProps = TabBarProps & {
   locked?: boolean;
   /** How many captures are Unsaved, waiting on the person: above zero, the bell shows a red dot. */
   unsaved?: number;
-  /** How strongly the band's black fades in behind the dock, 0..1 (Home's share of the screen); left out, none. */
+  /** How strongly the paper's blue fades in behind the dock, 0..1 (Home's share of the screen); left out, none. */
   fade?: SharedValue<number>;
   /** How strongly a light page's white fades in behind the dock, 0..1 (a page pushed over Home); left out, none. */
   pageFade?: SharedValue<number>;
@@ -64,7 +67,7 @@ const BADGE_RISE = -BADGE_INSET;
 export const DOCK_HEIGHT = Math.ceil(TAB_BAR_HEIGHT + ORB_RISE + BADGE_RISE);
 /** Each tab's glyph centre stands this far from the orb's edge. */
 const TAB_GAP = 40;
-/** The band's black behind the dock: over this much of the screen's foot. */
+/** The ground behind the dock: over this much of the screen's foot. */
 export const DOCK_FADE = 80;
 /** The bell's red dot, and the ring of the bar's dark around it that keeps it apart from the glyph and the glass. */
 export const UNSAVED_DOT = 8;
@@ -81,6 +84,14 @@ export function atHome(route: TabBarProps["state"]["routes"][number]): boolean {
   // A partial state (a deep link, before the stack draws) has no index: its last screen is the one in front.
   const index = nested.index ?? nested.routes.length - 1;
   return index === 0 && nested.routes[0]?.name === "index";
+}
+
+/** The Apps tab's stack has an app's Data in front: the one tab screen the bar stays off, as Data has its own bottom bar. */
+export function dockShows(route: TabBarProps["state"]["routes"][number] | undefined): boolean {
+  const nested = route?.state;
+  if (!nested?.routes?.length) return true;
+  const top = nested.routes[nested.index ?? nested.routes.length - 1];
+  return !(top?.name === "[slug]" && (top.params as { view?: unknown } | undefined)?.view === "data");
 }
 
 // The pill's foot sits SPACE.sm over the home indicator (whose top is about SPACE.sm over the screen's edge), inside
@@ -304,6 +315,6 @@ const styles = StyleSheet.create({
   right: { right: TAB_SIDE },
   tabFace: { flex: 1, alignItems: "center", justifyContent: "center", gap: 3 },
   idle: { opacity: 0.6 },
-  dot: { width: 4, height: 4, borderRadius: 2, backgroundColor: DARK_INK.ink },
+  dot: { width: 4, height: 4, borderRadius: 2, backgroundColor: HOME.dockDot },
   locked: { opacity: 0.4 },
 });

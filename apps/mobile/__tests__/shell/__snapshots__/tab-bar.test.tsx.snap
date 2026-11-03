@@ -325,7 +325,7 @@ exports[`FloatingTabBar is blurred glass on iOS (snapshot) 1`] = `
           pointerEvents="none"
           style={
             {
-              "backgroundColor": "#ffffff",
+              "backgroundColor": "#6b97ff",
               "borderRadius": 2,
               "height": 4,
               "width": 4,
@@ -883,7 +883,7 @@ exports[`FloatingTabBar is opaque under Reduce Transparency, and follows the set
           pointerEvents="none"
           style={
             {
-              "backgroundColor": "#ffffff",
+              "backgroundColor": "#6b97ff",
               "borderRadius": 2,
               "height": 4,
               "width": 4,

@@ -23,9 +23,8 @@ jest.mock("@/features/shell/FloatingTabBar", () => {
   const { Text: RNText } = jest.requireActual<typeof import("react-native")>("react-native");
   return {
     ...jest.requireActual("@/features/shell/FloatingTabBar"),
-    FloatingTabBar: (p: Record<string, unknown>) => (
-      <RNText>{`bar:${"tone" in p || "band" in p ? "ground" : "same"}`}</RNText>
-    ),
+    FloatingTabBar: (p: Record<string, unknown>) =>
+      p.hidden ? null : <RNText>{`bar:${"tone" in p || "band" in p ? "ground" : "same"}`}</RNText>,
     useFloatingTabBarInset: () => 0,
   };
 });
@@ -71,6 +70,7 @@ const routes = {
   "(tabs)/apps/_layout": () => <Stack screenOptions={{ headerShown: false }} />,
   "(tabs)/apps/index": Home,
   "(tabs)/apps/all_apps": AllApps,
+  "(tabs)/apps/[slug]": () => <Text>app page</Text>,
   // Its own stack, as in the app (app/(tabs)/notifications/_layout.tsx), so the tab is named "notifications".
   "(tabs)/notifications/_layout": () => <Stack screenOptions={{ headerShown: false }} />,
   "(tabs)/notifications/index": () => <Text>notifications</Text>,
@@ -97,6 +97,26 @@ describe("the floating bar", () => {
     expect(screen.getByText("home")).toBeOnTheScreen();
     expect(screen.getByText("bar:same")).toBeOnTheScreen();
     expect(mockShown?.get()).toBe(1);
+  });
+
+  it("shows on an app's page and goes on its Data, as a switch of view in place", () => {
+    renderRouter(routes, { initialUrl: "/apps/gym" });
+    expect(screen.getByText("app page")).toBeOnTheScreen();
+    expect(screen.getByText("bar:same")).toBeOnTheScreen();
+
+    act(() => router.setParams({ view: "data" }));
+    expect(screen.queryByText("bar:same")).toBeNull();
+
+    act(() => router.setParams({ view: undefined }));
+    expect(screen.getByText("bar:same")).toBeOnTheScreen();
+  });
+
+  it("is off when the app opens straight on an app's Data, and on Notifications over it", () => {
+    renderRouter(routes, { initialUrl: "/apps/gym?view=data" });
+    expect(screen.queryByText("bar:same")).toBeNull();
+
+    act(() => router.push("/notifications"));
+    expect(screen.getByText("bar:same")).toBeOnTheScreen();
   });
 
   it("starts with Home hidden when the app opens on a page with Home under it, never drawn", () => {
