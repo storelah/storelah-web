@@ -95,6 +95,21 @@ describe("the money store", { skip }, () => {
     assert.ok(Value.Check(MoneyResponse, JSON.parse(JSON.stringify({ facts: f }))), "the money route's body matches MoneyResponse");
   });
 
+  test("rows read in entry order, however Postgres holds them", async () => {
+    const app = await fresh();
+    const from = (await facts(app)).sources[0].nextNatural!;
+    const added = await run(app, { kind: "changeCommitments", from, rows: [{ what: "Phone", amount: 5_050, day: 20 }, { what: "Gym", amount: 18_050, day: 15 }], removed: [], ends: [] });
+    assert.ok(added?.ok, added && !added.ok ? added.refusal : "no app");
+    // Last in the table and first by number: only a read sorted by entry number puts it first. Without one, Postgres
+    // gives back a row it has just updated last, which moved Phone to the bottom of My commitments on a new end date.
+    const gym = (await facts(app)).commitments.find((c) => c.what === "Gym")!;
+    await lib.withTenant(tenantId, async (tx) => {
+      await tx.execute(lib.sql`select set_config('app.write_actor', 'app', true)`);
+      await tx.update(lib.t.records).set({ seq: 0 }).where(lib.eq(lib.t.records.id, gym.id));
+    });
+    assert.equal((await facts(app)).commitments[0].what, "Gym");
+  });
+
   test("a command sent again writes nothing", async () => {
     const app = await fresh();
     const raise = { kind: "newAmount" as const, sourceId: app.salaryId, from: "2026-11-25", amount: 350_000 };
