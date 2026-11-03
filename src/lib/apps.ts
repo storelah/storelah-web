@@ -401,6 +401,9 @@ function wireCollection(c: CollectionWithFields): WireCollection {
     dateFieldKey: c.dateFieldKey,
     position: c.position,
     ...(c.recordCount === undefined ? {} : { recordCount: c.recordCount }),
+    writePolicy: c.writePolicy,
+    schemaLocked: c.schemaLocked,
+    signedFieldKey: c.signedFieldKey,
     createdAt: iso(c.createdAt),
     fields: c.fields.map(wireField),
   };
