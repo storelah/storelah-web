@@ -234,6 +234,15 @@ describe("the payday job", { skip }, () => {
     assert.deepEqual(await lib.dueApps(LATER, { tenantId }), []);
   });
 
+  test("a run goes on reading due apps until none are left, past one read's worth", async () => {
+    const { tenantId } = await fresh();
+    await lib.makeEngineApp(tenantId, MADE);
+    await lib.makeEngineApp(tenantId, MADE);
+    // Two at a time: three apps take two reads in the one run.
+    assert.equal(await lib.runMoneyTick(LATER, { tenantId, batch: 2 }), 9);
+    assert.deepEqual(await lib.dueApps(LATER, { tenantId }), []);
+  });
+
   test("Notifications lists each row's line at the live row's date, merged with captures, and pages through it", async () => {
     const { tenantId, app } = await fresh();
     await lib.db.insert(lib.t.captures).values({ tenantId, kind: "text", status: "saved", transcript: "nasi lemak 14", createdAt: new Date("2026-12-01T04:00:00Z") });

@@ -3,8 +3,9 @@
  * the web service, from src/instrumentation.ts: 5 s after boot, then every 60 s, on unref'd timers. MONEY_TICK_DISABLED
  * turns it off.
  *
- * A run scans every tenant on the owner connection for sources due by today in APP_TZ, then works through each app one
- * payday at a time, oldest first, each in its own transaction as actor `app`:
+ * A run scans every tenant on the owner connection for sources due by today in APP_TZ, 100 apps a read, reading again
+ * until none are left, and works through each app one payday at a time, oldest first, each in its own transaction as
+ * actor `app`:
  *
  *  1. try the app's lock (a command takes the same one, waiting). Busy means leave the app to the next run;
  *  2. read the facts again, so a command that landed between two paydays is seen;
@@ -20,7 +21,7 @@ import { audit } from "@storelah/shared/money/audit";
 import { applyEffects, postDue } from "@storelah/shared/money/commands";
 import type { Ymd } from "@storelah/shared/money/ymd";
 import { serverToday } from "./clock";
-import { and, asc, eq, isNull, lte, or, sql } from "drizzle-orm";
+import { and, asc, eq, isNull, lte, notInArray, or, sql } from "drizzle-orm";
 import { db, withTenant, type Tx } from "@/lib/db/client";
 import * as t from "@/lib/db/schema";
 import { failureCode } from "@/lib/ingest/capture-log";
@@ -38,12 +39,25 @@ const MAX_PAYDAYS = 500;
 
 const retryOk = or(isNull(t.repeatSources.retryAt), lte(t.repeatSources.retryAt, sql`now()`));
 
-/** The apps with a source due by `today`, the longest waiting first. `tenantId` narrows it to one tenant's, for tests. */
-export async function dueApps(today: Ymd, opts: { tenantId?: string; limit?: number } = {}): Promise<{ tenantId: string; appId: string }[]> {
+/**
+ * The apps with a source due by `today`, the longest waiting first, leaving out `skip` (the apps a run has already been
+ * through). `tenantId` narrows it to one tenant's, for tests.
+ */
+export async function dueApps(
+  today: Ymd,
+  opts: { tenantId?: string; limit?: number; skip?: readonly string[] } = {},
+): Promise<{ tenantId: string; appId: string }[]> {
   return db
     .select({ tenantId: t.repeatSources.tenantId, appId: t.repeatSources.appId })
     .from(t.repeatSources)
-    .where(and(lte(t.repeatSources.nextDue, today), retryOk, opts.tenantId ? eq(t.repeatSources.tenantId, opts.tenantId) : undefined))
+    .where(
+      and(
+        lte(t.repeatSources.nextDue, today),
+        retryOk,
+        opts.tenantId ? eq(t.repeatSources.tenantId, opts.tenantId) : undefined,
+        opts.skip?.length ? notInArray(t.repeatSources.appId, [...opts.skip]) : undefined,
+      ),
+    )
     .groupBy(t.repeatSources.tenantId, t.repeatSources.appId)
     .orderBy(sql`min(${t.repeatSources.nextDue})`)
     .limit(opts.limit ?? 100);
@@ -159,14 +173,24 @@ export async function tickApp(
   return { posted, busy: false };
 }
 
-/** One run over every app with something due. Returns how many paydays it went through. */
-export async function runMoneyTick(today: Ymd = serverToday(), opts: { tenantId?: string } = {}): Promise<number> {
+/**
+ * One run over every app with something due, `batch` apps a read, reading again until none are left that this run
+ * hasn't been through: an app it left busy, held or failed waits for the next run. Returns how many paydays it went
+ * through.
+ */
+export async function runMoneyTick(today: Ymd = serverToday(), opts: { tenantId?: string; batch?: number } = {}): Promise<number> {
   let posted = 0;
-  for (const { tenantId, appId } of await dueApps(today, opts)) {
-    try {
-      posted += (await tickApp(tenantId, appId, { today })).posted;
-    } catch (e) {
-      console.warn(`money tick: app ${appId} failed: ${failureCode(e)}`);
+  const done: string[] = [];
+  for (;;) {
+    const due = await dueApps(today, { tenantId: opts.tenantId, limit: opts.batch ?? 100, skip: done });
+    if (due.length === 0) break;
+    for (const { tenantId, appId } of due) {
+      done.push(appId);
+      try {
+        posted += (await tickApp(tenantId, appId, { today })).posted;
+      } catch (e) {
+        console.warn(`money tick: app ${appId} failed: ${failureCode(e)}`);
+      }
     }
   }
   return posted;
