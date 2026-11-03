@@ -41,7 +41,9 @@ _Avoid_: Change, amendment
 
 **Template**:
 A ready-made app built around one persona's routine; starting from it copies its tables and views into a new app.
-_Avoid_: Starter (when meaning a featured template), preset
+Only Storelah's verified templates are offered (today Expenses alone); people don't publish their own, and a new app
+always starts from one.
+_Avoid_: Starter (when meaning a featured template), preset, build (for making a new app)
 
 **Persona**:
 The one specific person a template is built around, with their numbers and their habit that goes wrong.
