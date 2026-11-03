@@ -11,7 +11,6 @@ import type { MeResponse } from "@storelah/shared/api/contracts";
 import { ADMIN_URL } from "@/features/profile/Places";
 import { HEADER_MATERIAL_DARK } from "@/features/shell/headers";
 import { useMe } from "@/lib/api/queries/me";
-import { useTemplates } from "@/lib/api/queries/templates";
 import { authClient } from "@/lib/auth/client";
 import { useSession, type SessionState } from "@/lib/auth/session";
 import { registerOutbox, signOut } from "@/lib/auth/sign-out";
@@ -25,7 +24,6 @@ jest.mock("@/lib/auth/client", () => ({
 }));
 jest.mock("expo-web-browser", () => ({ openBrowserAsync: jest.fn(async () => ({ type: "dismiss" })) }));
 jest.mock("@/lib/api/queries/me", () => ({ useMe: jest.fn() }));
-jest.mock("@/lib/api/queries/templates", () => ({ useTemplates: jest.fn() }));
 jest.mock("@/lib/auth/session", () => ({
   ...jest.requireActual<object>("@/lib/auth/session"),
   useSession: jest.fn(),
@@ -75,9 +73,8 @@ const me = (over: Partial<MeResponse> & { role?: "admin" | "user" } = {}): MeRes
 
 const newClient = () => new QueryClient({ defaultOptions: { queries: { retry: false } } });
 
-function show(m: MeResponse, mine: { slug: string; name: string; status: string; adoptCount: number }[] = []) {
+function show(m: MeResponse) {
   (useMe as jest.Mock).mockReturnValue({ data: m });
-  (useTemplates as jest.Mock).mockReturnValue({ data: { templates: [], mine } });
   // Under the dark inks, as its layout draws it.
   render(
     <QueryClientProvider client={newClient()}>
@@ -178,22 +175,6 @@ describe("Settings", () => {
     );
     expect(screen.getByTestId("quota-ingest-fill")).toHaveStyle({ width: "100%" });
     expect(screen.getByText(/^Used up\. It resets Monday/)).toBeOnTheScreen();
-  });
-
-  it("lists your templates with their status", () => {
-    show(me(), [
-      { slug: "a", name: "Gym", status: "draft", adoptCount: 0 },
-      { slug: "b", name: "Budget", status: "published", adoptCount: 3 },
-    ]);
-    expect(screen.getByText("Draft")).toBeOnTheScreen();
-    expect(screen.getByText("Published · adopted 3×")).toBeOnTheScreen();
-  });
-
-  it("opens a template's own screen, never its web page (which has no session and lands on the sign-in wall)", () => {
-    show(me(), [{ slug: "b", name: "Budget", status: "published", adoptCount: 3 }]);
-    fireEvent.press(screen.getByTestId("template-b"));
-    expect(mockPush).toHaveBeenCalledWith("/templates/b", { withAnchor: true });
-    expect(WebBrowser.openBrowserAsync).not.toHaveBeenCalled();
   });
 
   it("opens Connected AIs from its row", () => {

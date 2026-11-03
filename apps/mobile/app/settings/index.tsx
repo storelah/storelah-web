@@ -6,9 +6,7 @@ import { StyleSheet } from "react-native";
 import { Places } from "@/features/profile/Places";
 import { ProfileCard } from "@/features/profile/ProfileCard";
 import { UsageQuotas } from "@/features/profile/UsageQuotas";
-import { YourTemplates } from "@/features/profile/YourTemplates";
 import { useMe } from "@/lib/api/queries/me";
-import { useTemplates } from "@/lib/api/queries/templates";
 import { LINKS } from "@/lib/links";
 import { openPrivacyPolicy } from "@/lib/auth/privacy";
 import { signOut } from "@/lib/auth/sign-out";
@@ -20,14 +18,12 @@ import { RADII, SPACE } from "@/ui/tokens";
 const DELETE_ACCOUNT = "/settings/delete-account" as Href;
 
 /**
- * Settings (web src/app/(app)/profile/page.tsx): who is signed in, this week's quotas, Connected AIs, other places,
- * templates.
+ * Settings (web src/app/(app)/profile/page.tsx): who is signed in, this week's quota, Connected AIs, other places.
  */
 export default function SettingsScreen() {
   const router = useRouter();
   const queryClient = useQueryClient();
   const { data: me } = useMe();
-  const { data: templates } = useTemplates();
   const [signingOut, setSigningOut] = useState(false);
 
   async function onSignOut() {
@@ -54,7 +50,6 @@ export default function SettingsScreen() {
         />
       </ListSection>
       <Places admin={me?.user.role === "admin" && !me.readOnly} />
-      <YourTemplates templates={templates?.mine ?? []} />
       <ListSection>
         <ListRow icon="info" title="Privacy Policy" accessibilityRole="link" onPress={openPrivacyPolicy} />
         <ListRow
