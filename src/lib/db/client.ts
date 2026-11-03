@@ -37,12 +37,23 @@ export type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
  *
  * `actor` is who is writing, for the guards on records and fields (drizzle/0015_write_policy.sql), which hold every row
  * written in this transaction to it. Left out, it counts as speech, the actor that may do least.
+ *
+ * `isolation` is READ COMMITTED unless asked. "repeatable read" gives every statement in `fn` one snapshot, taken at its
+ * first, so several reads agree with each other and a commit landing between them can't be counted twice
+ * (src/lib/money/store.ts reads an app's money that way).
  */
-export async function withTenant<T>(tenantId: string, fn: (tx: Tx) => Promise<T>, { actor }: { actor?: WriteActor } = {}): Promise<T> {
+export async function withTenant<T>(
+  tenantId: string,
+  fn: (tx: Tx) => Promise<T>,
+  { actor, isolation }: { actor?: WriteActor; isolation?: "repeatable read" } = {},
+): Promise<T> {
   const readOnly = await hasSimulationCookie();
-  return db.transaction(async (tx) => {
-    if (readOnly) await tx.execute(sql`set transaction read only`);
-    await tx.execute(sql`select set_config('app.tenant_id', ${tenantId}, true), set_config('role', 'app_user', true), set_config('app.write_actor', ${actor ?? ""}, true)`);
-    return fn(tx);
-  });
+  return db.transaction(
+    async (tx) => {
+      if (readOnly) await tx.execute(sql`set transaction read only`);
+      await tx.execute(sql`select set_config('app.tenant_id', ${tenantId}, true), set_config('role', 'app_user', true), set_config('app.write_actor', ${actor ?? ""}, true)`);
+      return fn(tx);
+    },
+    isolation ? { isolationLevel: isolation } : undefined,
+  );
 }
