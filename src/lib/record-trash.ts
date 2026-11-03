@@ -8,7 +8,7 @@
  * this tenant's rows older than TRASH_HOURS, so the table stays small without a cron.
  */
 import type { WriteActor } from "@storelah/shared/records/write-policy";
-import { and, eq, inArray, lt, sql } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 import { withTenant } from "@/lib/db/client";
 import * as t from "@/lib/db/schema";
 import { limitErrorMessage, TableFullError, tableRoomError, WriteRefusedError } from "@/lib/record-limits";
@@ -30,7 +30,7 @@ export async function trashRecords(tenantId: string, collectionId: string, ids: 
         const rows = await tx.select({ source: t.records.source }).from(t.records).where(and(eq(t.records.tenantId, tenantId), eq(t.records.collectionId, collectionId), inArray(t.records.id, ids)));
         const refused = await writeRefusal(tx, tenantId, collectionId, actor, "delete", rows.map((r) => r.source));
         if (refused) return { error: refused };
-        await tx.delete(t.deletedRecords).where(and(eq(t.deletedRecords.tenantId, tenantId), lt(t.deletedRecords.deletedAt, sql`now() - make_interval(hours => ${TRASH_HOURS})`)));
+        await writeRecords(tx, { tenantId }, { op: "purge", hours: TRASH_HOURS });
         const count = await writeRecords(tx, { tenantId }, { op: "trash", collectionId, ids, batchId });
         return count === 0 ? null : { batchId, count };
       },
