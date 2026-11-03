@@ -59,6 +59,11 @@ export const App = Type.Object({
   themed: Type.Boolean(),
   icon: Nullable(Type.String()),
   iconColor: Nullable(Type.String()),
+  /** The template it was made from and the spec's revision then ("Made from Expenses template"). Null on older apps. */
+  templateSlug: Type.Optional(Nullable(Type.String())),
+  templateRevision: Type.Optional(Nullable(Type.Number())),
+  /** What it keeps of its template, frozen at adoption: `engine`, `setup`, `change`, `layout`, each table's `data`. */
+  config: Type.Optional(Nullable(Json)),
   createdAt: Iso,
 });
 export const Collection = Type.Object({

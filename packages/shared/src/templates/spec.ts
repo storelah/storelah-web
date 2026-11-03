@@ -468,3 +468,37 @@ function checkV2(spec: TemplateSpec): string[] {
 
 /** A list step's columns; none for anything else. */
 const columnsOf = (step: AnswerStep | undefined): string[] => (step?.kind === "list" ? step.columns : []);
+
+// ---- what an app keeps of its template -----------------------------------------------------------------------------
+
+/** What an app made from the spec keeps of it in `apps.config`, frozen then: `engine`, `setup`, `change`, `layout`, each table's `data`. Null when it has none. */
+export function appConfigOf(spec: TemplateSpec): Record<string, unknown> | null {
+  const data = Object.fromEntries(spec.collections.flatMap((c) => (c.data ? [[c.key, c.data] as const] : [])));
+  const config: Record<string, unknown> = {
+    ...(spec.engine ? { engine: spec.engine } : {}),
+    ...(spec.setup ? { setup: spec.setup } : {}),
+    ...(spec.change ? { change: spec.change } : {}),
+    ...(spec.layout ? { layout: spec.layout } : {}),
+    ...(Object.keys(data).length ? { data } : {}),
+  };
+  return Object.keys(config).length ? config : null;
+}
+
+/** Each table's rules, by key: `layout.fixed` locks every table's columns, and a locked table's too. */
+export function tableRulesOf(spec: TemplateSpec): Record<string, { writePolicy: "open" | "locked"; schemaLocked: boolean; signedFieldKey: string | null }> {
+  const fixed = spec.layout?.fixed === true;
+  return Object.fromEntries(
+    spec.collections.map((c) => [c.key, { writePolicy: c.write ?? "open", schemaLocked: fixed || c.write === "locked", signedFieldKey: c.signedField ?? null }]),
+  );
+}
+
+/** Whether an app's `apps.config` says its structure is its template's. */
+export const isLayoutFixed = (config: unknown): boolean => (config as { layout?: { fixed?: unknown } } | null)?.layout?.fixed === true;
+
+/** Refused on an app whose layout is its template's: its views, cards and their order. */
+export const LAYOUT_FIXED_REASON = "This app's template sets its layout, so it can't change.";
+/** Refused when an app whose layout is its template's would be exported or saved as a template. */
+export const LAYOUT_FIXED_EXPORT_REASON = "This app's template can't be saved as a new template.";
+/** `/adopt` and a build on a template that only setup builds, for the phone and for the web (decision 1). */
+export const SETUP_NEEDED_APP_REASON = "Update Storelah to start this template";
+export const SETUP_NEEDED_WEB_REASON = "Set this up in the Storelah app";

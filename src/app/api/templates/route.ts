@@ -7,6 +7,7 @@ import { badRequest, failure, SLUG } from "@/lib/templates/http";
 import { createDraft, exportAppSpec, isTemplateCategory, listMine, listMineDetails, listPublished } from "@/lib/templates/templates";
 import { TEMPLATE_CATEGORIES, TEMPLATE_GOOD_FOR_MAX as GOOD_FOR_MAX } from "@/lib/db/schema";
 import { jsonObject } from "@/lib/route-checks";
+import { LAYOUT_FIXED_EXPORT_REASON } from "@/lib/templates/spec";
 
 /**
  * GET [?detail=1] -> { templates: TemplateSummary[], mine: TemplateSummary[] }
@@ -34,7 +35,8 @@ export async function GET(req: NextRequest) {
  * POST { appSlug, name?, description?, goodFor?, category? } -> 201 { template: TemplateDetail, warnings: string[], skipped: string[] }
  * Exports one of the caller's apps (structure only, never entries) as a draft template under their name. `warnings`
  * are build rules the app does not follow (it still works); `skipped` are components that could not be exported.
- * 400 { error, errors } when the app would not make a working template; 404 when there is no such app.
+ * 400 { error, errors } when the app would not make a working template or its layout is its template's; 404 when there
+ * is no such app.
  */
 export async function POST(req: Request) {
   const denied = await guardApi();
@@ -48,6 +50,7 @@ export async function POST(req: Request) {
   const [access, tenantId] = await Promise.all([requireAccess(), currentTenantId()]);
   const exported = await exportAppSpec(tenantId, body.appSlug);
   if (!exported) return NextResponse.json({ error: "App not found" }, { status: 404 });
+  if (exported.fixed) return badRequest(LAYOUT_FIXED_EXPORT_REASON);
   if (exported.errors.length) return failure({ ok: false, status: 400, errors: exported.errors });
   const draft = await createDraft(tenantId, exported.spec, {
     name: body.name as string | undefined,

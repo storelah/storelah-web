@@ -15,6 +15,7 @@ import { captureConfig } from "@/lib/ingest/config";
 import type { PendingEntry } from "@storelah/shared/domain/dto";
 import type { ResponseOf } from "@storelah/shared/api/contracts";
 import { APP_VIEWS } from "@storelah/shared/app/views";
+import { isLayoutFixed, LAYOUT_FIXED_REASON } from "@storelah/shared/templates/spec";
 import { localToday } from "@storelah/shared/format";
 import { captureRowEntries } from "@storelah/shared/location";
 import { isTimestampText, isUuid } from "@/lib/route-checks";
@@ -344,8 +345,9 @@ export async function saveView(tenantId: string, slug: string, title: string, co
   if (!valid.ok) return valid;
   const cfg = valid.value as CustomConfig;
   return withTenant(tenantId, async (tx) => {
-    const [app] = await tx.select({ id: t.apps.id }).from(t.apps).where(and(eq(t.apps.tenantId, tenantId), eq(t.apps.slug, slug))).limit(1);
+    const [app] = await tx.select({ id: t.apps.id, config: t.apps.config }).from(t.apps).where(and(eq(t.apps.tenantId, tenantId), eq(t.apps.slug, slug))).limit(1);
     if (!app) return { ok: false as const, errors: ["App not found"] };
+    if (isLayoutFixed(app.config)) return { ok: false as const, errors: [LAYOUT_FIXED_REASON] };
     const [col] = await tx
       .select()
       .from(t.collections)
@@ -369,23 +371,35 @@ export async function saveView(tenantId: string, slug: string, title: string, co
 
 /**
  * Removes one component from its app's page: any type, from the hold or right-click menu on a component. Only the
- * component goes; its table, fields and entries are untouched, so a removed form or chart loses no data.
+ * component goes; its table, fields and entries are untouched, so a removed form or chart loses no data. "fixed" when
+ * the app's layout is its template's (layout.fixed), and nothing is removed.
  */
-export async function removeComponent(tenantId: string, componentId: string): Promise<boolean> {
+export async function removeComponent(tenantId: string, componentId: string): Promise<boolean | "fixed"> {
   if (!isUuid(componentId)) return false;
-  const rows = await withTenant(tenantId, (tx) => tx.delete(t.components).where(and(eq(t.components.tenantId, tenantId), eq(t.components.id, componentId))).returning({ id: t.components.id }));
-  return rows.length > 0;
+  return withTenant(tenantId, async (tx) => {
+    const [app] = await tx
+      .select({ config: t.apps.config })
+      .from(t.components)
+      .innerJoin(t.apps, eq(t.apps.id, t.components.appId))
+      .where(and(eq(t.components.tenantId, tenantId), eq(t.components.id, componentId)))
+      .limit(1);
+    if (!app) return false;
+    if (isLayoutFixed(app.config)) return "fixed" as const;
+    const rows = await tx.delete(t.components).where(and(eq(t.components.tenantId, tenantId), eq(t.components.id, componentId))).returning({ id: t.components.id });
+    return rows.length > 0;
+  });
 }
 
 /**
  * Saves the order the person dragged an app's components into: `ids` in their new order get positions 0, 1, 2…
  * Ids of another app are ignored. Components of other views are not listed and keep their positions; each view
- * shows only its own types, so the interleaving never shows.
+ * shows only its own types, so the interleaving never shows. "fixed" when the app's layout is its template's.
  */
-export async function reorderComponents(tenantId: string, slug: string, ids: string[]): Promise<boolean> {
+export async function reorderComponents(tenantId: string, slug: string, ids: string[]): Promise<boolean | "fixed"> {
   return withTenant(tenantId, async (tx) => {
-    const [app] = await tx.select({ id: t.apps.id }).from(t.apps).where(and(eq(t.apps.tenantId, tenantId), eq(t.apps.slug, slug)));
+    const [app] = await tx.select({ id: t.apps.id, config: t.apps.config }).from(t.apps).where(and(eq(t.apps.tenantId, tenantId), eq(t.apps.slug, slug)));
     if (!app) return false;
+    if (isLayoutFixed(app.config)) return "fixed" as const;
     for (const [position, id] of ids.entries()) {
       await tx.update(t.components).set({ position }).where(and(eq(t.components.tenantId, tenantId), eq(t.components.id, id), eq(t.components.appId, app.id)));
     }
@@ -407,7 +421,20 @@ type WireComponent = AppBody["components"][number];
 const iso = (d: Date | string) => new Date(d).toISOString();
 
 function wireApp(a: t.App): WireApp {
-  return { id: a.id, slug: a.slug, name: a.name, description: a.description, color: a.color, themed: a.themed, icon: a.icon, iconColor: a.iconColor, createdAt: iso(a.createdAt) };
+  return {
+    id: a.id,
+    slug: a.slug,
+    name: a.name,
+    description: a.description,
+    color: a.color,
+    themed: a.themed,
+    icon: a.icon,
+    iconColor: a.iconColor,
+    templateSlug: a.templateSlug,
+    templateRevision: a.templateRevision,
+    config: a.config,
+    createdAt: iso(a.createdAt),
+  };
 }
 
 function wireField(f: t.Field): WireField {
