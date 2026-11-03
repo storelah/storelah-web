@@ -1,4 +1,5 @@
 import { fireEvent, render, screen } from "@testing-library/react-native";
+import { StyleSheet } from "react-native";
 
 import { Starters } from "@/features/apps/Starters";
 import { useTemplates } from "@/lib/api/queries/templates";
@@ -42,6 +43,23 @@ describe("Home with no apps", () => {
     expect(screen.queryByText(/customise/i)).toBeNull();
     fireEvent.press(screen.getByRole("button", { name: "Expenses" }));
     expect(mockPush).toHaveBeenCalledWith("/templates/personal-finance");
+  });
+
+  it("draws the card the sheet's full width, not half of a row", () => {
+    (useTemplates as jest.Mock).mockReturnValue(
+      query({ templates: [template("personal-finance", "Expenses")], mine: [] }),
+    );
+    render(<Starters />);
+    const card = StyleSheet.flatten(screen.getByTestId("starter-personal-finance").props.style);
+    expect(card.flex).toBeUndefined();
+    expect(card.alignSelf).toBe("stretch");
+  });
+
+  it("draws its skeleton the full width too", () => {
+    (useTemplates as jest.Mock).mockReturnValue(query(undefined));
+    render(<Starters />);
+    const box = StyleSheet.flatten(screen.getByTestId("starters-loading").props.style);
+    expect(box?.flexDirection).not.toBe("row");
   });
 
   it("shows a skeleton while loading and a retry banner on error", () => {

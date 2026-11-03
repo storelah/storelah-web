@@ -17,15 +17,6 @@ import { COLORS, RADII, SPACE } from "@/ui/tokens";
 
 type Starter = TemplatesResponse["templates"][number];
 
-const PER_ROW = 2;
-
-/** Two starters a row, so both columns reach the content edges at any width. */
-function rowsOf<T>(items: T[]): T[][] {
-  const rows: T[][] = [];
-  for (let i = 0; i < items.length; i += PER_ROW) rows.push(items.slice(i, i + PER_ROW));
-  return rows;
-}
-
 function StarterCard({ template }: { template: Starter }) {
   const router = useRouter();
   return (
@@ -57,9 +48,8 @@ export function Starters() {
         <Text tone="ink2">No apps yet.</Text>
       </View>
       {isPending ? (
-        <View testID="starters-loading" style={styles.row}>
-          <Skeleton height={88} radius={RADII.lg} style={styles.cell} />
-          <View style={styles.cell} />
+        <View testID="starters-loading">
+          <Skeleton height={88} radius={RADII.lg} />
         </View>
       ) : null}
       {isError ? (
@@ -69,19 +59,9 @@ export function Starters() {
           action={{ label: "Try Again", onPress: () => void refetch() }}
         />
       ) : null}
-      {starters.length > 0 ? (
-        <View style={styles.grid}>
-          {rowsOf(starters).map((row) => (
-            <View key={row[0].slug} style={styles.row}>
-              {row.map((t) => (
-                <StarterCard key={t.slug} template={t} />
-              ))}
-              {/* An odd last starter keeps its column width instead of stretching across. */}
-              {row.length < PER_ROW ? <View style={styles.cell} /> : null}
-            </View>
-          ))}
-        </View>
-      ) : null}
+      {starters.map((t) => (
+        <StarterCard key={t.slug} template={t} />
+      ))}
     </View>
   );
 }
@@ -89,11 +69,8 @@ export function Starters() {
 const styles = StyleSheet.create({
   section: { gap: SPACE.lg },
   intro: { gap: SPACE.xs },
-  grid: { gap: SPACE.md },
-  row: { flexDirection: "row", gap: SPACE.md },
-  cell: { flex: 1, width: undefined },
   card: {
-    flex: 1,
+    alignSelf: "stretch",
     gap: SPACE.xs,
     padding: SPACE.md,
     backgroundColor: COLORS.surface,
