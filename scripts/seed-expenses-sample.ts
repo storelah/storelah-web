@@ -117,7 +117,7 @@ export async function seedExpensesSample(tenantId: string, today: Ymd = serverTo
   await tickApp(tenantId, app.id, { today });
   if (today >= CURRENT_START) {
     const { what, amount, day, until } = SPAYLATER;
-    const changed = await runCommand(tenantId, made.slug, { kind: "changeCommitments", from: CURRENT_START, rows: [{ what, amount, day }], removed: [], ends: [{ what, until }] }, "app", today);
+    const changed = await runCommand(tenantId, made.slug, { kind: "changeCommitments", from: CURRENT_START, rows: [{ what, amount, day }], removed: [], ends: [{ what, until }] }, "person", today);
     if (!changed?.ok) throw new Error(`SPayLater was refused: ${changed ? changed.refusal : "no app"}`);
   }
 

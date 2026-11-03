@@ -38,7 +38,7 @@ test("the Entries are Aina's rows, as many as the engine's, day by day the same"
   };
   assert.deepEqual(
     days(spending.map((r) => ({ date: String(r.date), sen: Math.round(Number(r.amount) * 100) }))),
-    days(facts.spending.map((r) => ({ date: r.date, sen: r.amount }))),
+    days(facts.spending.map((r) => ({ date: r.date, sen: r.amount ?? 0 }))),
   );
   assert.ok(spending.some((r) => r.item === "Shopee shoes"));
 });
