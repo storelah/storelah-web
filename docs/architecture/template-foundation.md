@@ -640,7 +640,7 @@ natural date, `net = step` on each, daily ticks equal one catch-up, app-row amou
 | Which months' starts can move | Every calendar page: back to the first pay month and 6 ahead, as its code does. A date the month is already on writes nothing, whenever it's asked. |
 | What "What did you get?" can say | RM 0 to RM 999,999, the field's six figures. Claude can say sen. |
 | Who hears about a one-off beside a row | A person's posts no Notification, as a typed row posts none. Claude's posts "Claude changed Salary". |
-| Removing a name on a date it has ended by, with a row of it still to start | Save stays on, and that row goes, as bug 3 says. The prototype says "Already like this on this date" and leaves it. |
+| Removing a name on a date it isn't running on, with a row of it still to start | "Already like this on this date" with Save off, as the prototype says. Claude has no wheel, so its save goes through, and bug 3 takes that row. |
 | A new starter backdated over a moved month | Its row lands where that month shows, as its later rows do. The prototype leaves it on the natural date, in the month before. |
 | A save on facts that already fail the audit | Refused if they'd still fail after it: "That would leave your numbers wrong, so nothing changed." A save that puts them right goes through, and asking for what's already so still writes nothing. |
 | What the audit doesn't fail | Two rows of a name on one date, and a move on a date no pay month starts on. Neither changes a figure, so neither holds a Salary back. The commands still can't make either. |

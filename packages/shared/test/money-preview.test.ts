@@ -337,21 +337,19 @@ test("already like this on this date: Save stays off", () => {
   });
 });
 
-test("bug 3: a name that has ended by the date but has a row still to start isn't removed yet", () => {
+test("removing a name on a date it hasn't started by: already like this, though a save would take its row", () => {
+  // Golden: SPayLater starts on 1 Nov, and the wheel is on 25 Oct.
   const facts = ainaCommands();
-  const ended: CommandFacts = {
-    ...facts,
-    commitments: [
-      ...facts.commitments.map((c) => (c.id === "rent" ? { ...c, until: "2026-12-31" } : c)),
-      row("rent-800", "Rent", 800, 1, "2027-03-01"),
-    ],
-  };
-  const preview = previewChange(ended, commits({ removed: ["Rent"] }), pmAt(3));
-  assert.deepEqual([preview.same, preview.past], [false, ""]);
-  const after = run(ended, { ...commits({ removed: ["Rent"] }), from: preview.from } as MoneyCommand);
-  assert.deepEqual(
-    after.commitments.filter((c) => c.what === "Rent").map((c) => c.id),
-    ["rent"],
+  const preview = previewChange(facts, commits({ removed: ["SPayLater"] }), pmAt(0));
+  assert.deepEqual([preview.same, preview.past], [true, "Already like this on this date"]);
+  assert.deepEqual(preview.tally, [{ label: "SPayLater", value: "Removed" }]);
+  assert.deepEqual([preview.perDay, preview.perDayWas], [rm(33), null]);
+
+  // Save is off for her. Claude has no wheel, and bug 3 holds: what starts from that date goes.
+  const after = run(facts, { ...commits({ removed: ["SPayLater"] }), from: preview.from } as MoneyCommand);
+  assert.equal(
+    after.commitments.some((c) => c.what === "SPayLater"),
+    false,
   );
 });
 

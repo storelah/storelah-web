@@ -383,7 +383,8 @@ function checkPreview(d: Dice, facts: CommandFacts, command: MoneyCommand) {
   const preview = previewChange(facts, draft, pm);
   assert.equal(JSON.stringify(facts), before, "a preview changed the facts");
   assert.ok(Number.isFinite(preview.perDay));
-  if (!preview.same || ("ends" in draft && draft.ends.length > 0)) return;
+  // Already so on this date writes nothing. Only an end, or removing a name with a row still to start, has more to say.
+  if (!preview.same || ("ends" in draft && (draft.ends.length > 0 || draft.removed.length > 0))) return;
   const saved = applyCommand(facts, { ...draft, from: preview.from } as MoneyCommand, "person");
   if (saved.ok) assert.ok(writesNothing(saved.effects), `Save was off, and it would write: ${preview.past}`);
 }

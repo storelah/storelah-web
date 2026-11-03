@@ -1330,13 +1330,11 @@ function commitmentParts(
     tally.push({ label: newestOf(facts.commitments, what)?.what ?? what.trim(), value: "Removed" });
   }
 
-  const laterRow = (what: string) =>
-    facts.commitments
+  const until = rows.flatMap(({ what }) => {
+    const later = facts.commitments
       .filter(sameName(what))
       .sort(byFrom)
       .find((row) => row.from > shown);
-  const until = rows.flatMap(({ what }) => {
-    const later = laterRow(what);
     if (!later) return [];
     const lead = rows.length > 1 ? `${what.trim()}: until` : "Until";
     return [`${lead} ${dayMonth(later.from)}, when RM ${rm(later.amount ?? 0)} starts.`];
@@ -1347,8 +1345,7 @@ function commitmentParts(
     const was = at.get(nameKey(what));
     return was && was.amount === amount && was.day === day;
   });
-  // A name with a row still to start hasn't gone: removing it takes that row too.
-  const gone = removed.every((what) => !at.has(nameKey(what)) && !laterRow(what));
+  const gone = removed.every((what) => !at.has(nameKey(what)));
   const already =
     !isChange || !standing || !gone
       ? null
@@ -1398,7 +1395,8 @@ export function previewChange(facts: CommandFacts, draft: ChangeDraft, pm: numbe
         ? commitmentParts(facts, draft, shown)
         : keepParts(facts, draft, natural, shown);
   const result = applyCommand(facts, { ...draft, from: parts.from } as MoneyCommand, "person");
-  const saved = result.ok ? applyEffects(facts, result.effects) : facts;
+  // Already so on this date, Save is off, so the figures don't move.
+  const saved = result.ok && !parts.already ? applyEffects(facts, result.effects) : facts;
   const after = parts.after ?? saved;
 
   const current = currentPm(state, today);
