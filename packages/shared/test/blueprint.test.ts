@@ -6,7 +6,7 @@ import { needLines, NeedSchema } from "../src/build/need";
 import { asTemplateField, structureLines, structureOfSpec, StructureSchema } from "../src/build/structure";
 import { pickDateFieldKey } from "../src/registry/fields";
 import { validateAgainst } from "../src/registry/validate";
-import { blueprintOf, checkTemplateSpec, needsSetup, toBlueprint } from "../src/templates/spec";
+import { blueprintOf, checkTemplateSpec, needsSetup } from "../src/templates/spec";
 import { fieldHint, overviewCards, storesLine, templateCopy } from "../src/templates/describe";
 import { builtIn, FEATURED_TEMPLATE_SLUGS } from "../src/templates/gallery";
 import { EXPENSES_V2 } from "./expenses-v2";

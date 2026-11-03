@@ -11,10 +11,9 @@ import {
   type MoneyEffects,
   type Posting,
 } from "../src/money/commands";
-import { amountOn, landsOn, nextDue, type RepeatSource } from "../src/money/schedule";
+import { amountOn, landsOn, nextDue } from "../src/money/schedule";
 import { aina, AINA_STATE, payday, rm, SALARY, TODAY } from "../src/templates/expenses-sample";
-import type { MoneyFacts, MoneyRow } from "../src/money/values";
-import { addDays, dayIn, daysBetween } from "../src/money/ymd";
+import type { MoneyFacts } from "../src/money/values";
 
 export { aina, AINA_STATE, payday, rm, SALARY, TODAY };
 
