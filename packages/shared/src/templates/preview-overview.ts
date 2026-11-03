@@ -13,7 +13,7 @@ import type { ComponentDataByType, ComponentDataResult } from "../records/compon
 import { collectionOf, OVERVIEW_TYPES, type ComponentType, type HeatmapConfig } from "../registry/components";
 import type { MoneyFacts } from "../money/values";
 import * as P from "./preview-data";
-import { sampleRecords } from "./sample";
+import { sampleRecords, type SampleRow } from "./sample";
 import type { TemplateComponent, TemplateSpec } from "./spec";
 
 /** A component of the spec with the id a preview gives it (its position and type: stable for one spec). */
@@ -166,8 +166,13 @@ function heatmapWithOthers(table: P.PreviewTable, cfg: HeatmapConfig, tables: Re
   return P.previewHeatmap(table, cfg, today, others);
 }
 
+/** A template's sample entries: the rows its preview carries for a table, and made-up ones for the rest. */
+export function previewRecords(spec: Pick<TemplateSpec, "app" | "collections" | "preview">, today: string): Record<string, SampleRow[]> {
+  return { ...sampleRecords(spec, today), ...((spec.preview?.records ?? {}) as Record<string, SampleRow[]>) };
+}
+
 function computeOverview(spec: TemplateSpec, today: string, thumb: boolean): PreviewCard[] {
-  const tables = P.previewTables(spec, sampleRecords(spec, today), today);
+  const tables = P.previewTables(spec, previewRecords(spec, today), today);
   const overview = spec.components
     .map((c, i): PreviewComponent => ({ ...c, id: `${i}-${c.type}` }))
     .filter((c) => isOverviewType(c.type));
