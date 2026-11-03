@@ -6,8 +6,10 @@
  *
  * Amounts are ringgit, as the person types them and the tables keep them. The engine's are sen.
  */
+import { formatValue } from "../blocks/bind";
 import type { EngineState } from "../money/calendar";
 import type { RepeatSource } from "../money/schedule";
+import { payMonth, type MoneyFacts } from "../money/values";
 import { onOrAfter, onOrBefore, type MonthDay, type Ymd } from "../money/ymd";
 import { mapAnswerRefs, type SetupStep, type TemplateComponent, type TemplateEngine, type TemplateSetup, type TemplateSpec } from "./spec";
 
@@ -112,15 +114,21 @@ export function checkAnswers(setup: TemplateSetup, given: unknown): CheckedAnswe
     if (!r.ok) return { ok: false, step: step.id, error: r.error };
     if (r.value !== undefined) answers[step.answer] = r.value;
   }
-  const values: Record<string, number> = {};
-  for (const [name, { op, a, b }] of Object.entries(setup.values ?? {})) {
-    values[name] = OPS[op](Number(resolve(a, answers, values)), Number(resolve(b, answers, values)));
-  }
+  const values = setupValues(setup, answers);
   for (const check of setup.checks ?? []) {
     const value = Number(resolve(check.value, answers, values));
     if (!Number.isFinite(value) || !TESTS[check.op](value, check.than)) return { ok: false, step: check.step, error: check.message ?? "That doesn't add up yet." };
   }
   return { ok: true, answers, values };
+}
+
+/** `setup.values` worked out from the answers so far. An answer not given yet counts as nothing. */
+export function setupValues(setup: Pick<TemplateSetup, "values">, answers: Record<string, Answer>): Record<string, number> {
+  const values: Record<string, number> = {};
+  for (const [name, { op, a, b }] of Object.entries(setup.values ?? {})) {
+    values[name] = OPS[op](Number(resolve(a, answers, values) ?? 0), Number(resolve(b, answers, values) ?? 0));
+  }
+  return values;
 }
 
 /** The cards with their `$answers` filled in, as the new app keeps them. */
@@ -178,3 +186,59 @@ export function engineStart(engine: TemplateEngine, checked: CheckedAnswers, tod
   );
   return { firstStart, state, sources };
 }
+
+/** What setup's Ready screen reads off the engine, in ringgit, for the pay month she'd start in. */
+export type SetupMoney = { perDay: number; keepAmount: number; free: number; from: Ymd; to: Ymd; days: number };
+
+/**
+ * The first pay month from the answers, by the same engine the app then runs. The phone asks this for the Ready screen,
+ * and the server works it out again from the rows it writes. Null with no engine.
+ */
+export function setupMoney(spec: TemplateSpec, checked: CheckedAnswers, today: Ymd): SetupMoney | null {
+  if (!spec.engine) return null;
+  let made = 0;
+  const { firstStart, state, sources } = engineStart(spec.engine, checked, today, () => `source-${(made += 1)}`);
+  const { commitments, plan } = spec.engine.tables;
+  const rows = setupRows(spec, checked, firstStart);
+  const rowsOf = (table: string) => rows.filter((r) => r.table === table).map((r) => r.data);
+  const facts: MoneyFacts = {
+    today,
+    state,
+    sources,
+    moneyIn: [],
+    spending: [],
+    commitments: rowsOf(commitments).map((d, i) => ({
+      id: `commitment-${i}`,
+      what: String(d.what),
+      amount: Math.round(Number(d.amount) * 100),
+      day: d.day === "last" ? "last" : Number(d.day),
+      from: String(d.from),
+      until: typeof d.until === "string" ? d.until : null,
+    })),
+    plan: rowsOf(plan).map((d, i) => ({ id: `plan-${i}`, from: String(d.from), keep: Number(d.keep) })),
+  };
+  const month = payMonth(facts, 0);
+  return { perDay: month.free / month.length / 100, keepAmount: month.keepAmount / 100, free: month.free / 100, from: month.from, to: month.to, days: month.length };
+}
+
+/** What setup's words can read: the answers and values so far, and what the engine works out. */
+export type SetupScope = {
+  answers?: Record<string, Answer>;
+  values?: Record<string, number>;
+  money?: Record<string, unknown>;
+  now?: Record<string, unknown>;
+};
+
+/** What a `$ref` in setup's config comes to in a scope. A literal is itself. */
+export function setupValue(ref: unknown, scope: SetupScope): unknown {
+  if (typeof ref !== "string" || !ref.startsWith("$")) return ref;
+  const [root, ...path] = ref.slice(1).split(".");
+  if (root === "answers" || root === "values") return resolve(ref, scope.answers ?? {}, scope.values ?? {});
+  let at: unknown = root === "money" ? scope.money : root === "now" ? scope.now : undefined;
+  for (const key of path) at = at && typeof at === "object" ? (at as Record<string, unknown>)[key] : undefined;
+  return at;
+}
+
+/** Setup's words with their `{answers.keep}` and `{values.left|rm}` holes filled. */
+export const setupText = (text: string, scope: SetupScope): string =>
+  text.replace(/\{([a-z]+(?:\.[A-Za-z][A-Za-z0-9_]*)+)(?:\|([A-Za-z0-9]+))?\}/g, (_, path: string, format?: string) => formatValue(setupValue(`$${path}`, scope), format));

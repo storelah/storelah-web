@@ -1,0 +1,173 @@
+// The setup runner, on the Expenses fixture: empty to start, checked as she goes, the engine's figure on Ready, and Start
+// sending the answers once with its client key.
+import { act, fireEvent, render, screen } from "@testing-library/react-native";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { SafeAreaProvider } from "react-native-safe-area-context";
+
+import { openSetup, useSetupDraft } from "@/features/setup/draft";
+import { SetupRunner } from "@/features/setup/SetupRunner";
+import { useHomeStore } from "@/store/home";
+
+import { AINA_ANSWERS, EXPENSES_V2 } from "../../../../packages/shared/test/expenses-v2";
+
+jest.mock("@/lib/auth/client", () => ({ authClient: { getCookie: jest.fn(async () => "storelah.session=abc") } }));
+const mockApiFetch = jest.fn();
+jest.mock("@/lib/api/client", () => {
+  const real = jest.requireActual("@/lib/api/client");
+  return {
+    ...real,
+    apiFetch: (...args: unknown[]) => mockApiFetch(...args),
+    apiPost: (path: string, json: unknown) => mockApiFetch(path, { method: "POST", body: JSON.stringify(json) }),
+  };
+});
+const mockPush = jest.fn();
+const mockDismissTo = jest.fn();
+const mockBack = jest.fn();
+jest.mock("expo-router", () => ({ useRouter: () => ({ push: mockPush, dismissTo: mockDismissTo, back: mockBack }) }));
+
+const template = { slug: "finance", name: "Expenses", spec: EXPENSES_V2, status: "published", isMine: false };
+
+function draw(step: string) {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  client.setQueryData(["templates", "finance"], { template, warnings: [] });
+  mockApiFetch.mockResolvedValue({ template, warnings: [] });
+  return render(
+    <SafeAreaProvider
+      initialMetrics={{
+        frame: { x: 0, y: 0, width: 402, height: 874 },
+        insets: { top: 62, bottom: 34, left: 0, right: 0 },
+      }}
+    >
+      <QueryClientProvider client={client}>
+        <SetupRunner slug="finance" stepId={step} />
+      </QueryClientProvider>
+    </SafeAreaProvider>,
+  );
+}
+
+beforeEach(() => {
+  jest.clearAllMocks();
+  act(() => useSetupDraft.getState().reset());
+});
+
+describe("setup", () => {
+  it("starts empty, with Next off until the salary is right", async () => {
+    draw("salary");
+    expect(await screen.findByText("What's your salary?")).toBeTruthy();
+    expect(screen.getByText("After EPF and tax.")).toBeTruthy();
+    expect(screen.getByTestId("flow-next")).toBeDisabled();
+    for (const key of ["4", "9", "9"]) fireEvent.press(screen.getByTestId(`key-${key}`));
+    expect(screen.getByText("At least RM 500 a month.")).toBeTruthy();
+    expect(screen.getByTestId("flow-next")).toBeDisabled();
+    fireEvent.press(screen.getByTestId("key-del"));
+    fireEvent.press(screen.getByTestId("key-del"));
+    fireEvent.press(screen.getByTestId("key-del"));
+    fireEvent.press(screen.getByTestId("key-3"));
+    fireEvent.press(screen.getByTestId("key-3"));
+    fireEvent.press(screen.getByTestId("key-00"));
+    expect(screen.getByTestId("flow-money-value")).toHaveTextContent("3,300");
+    fireEvent.press(screen.getByTestId("flow-next"));
+    expect(useSetupDraft.getState().answers.salary).toBe(3300);
+    expect(mockPush).toHaveBeenCalledWith("/setup/finance/payday");
+  });
+
+  it("the wheel opens on the 25th, and coming in again starts afresh", async () => {
+    draw("payday");
+    expect(await screen.findByTestId("flow-picked")).toHaveTextContent("On the 25th of every month");
+    act(() => useSetupDraft.getState().answer("salary", 3300));
+    const key = useSetupDraft.getState().clientKey;
+    fireEvent.press(screen.getByTestId("flow-back"));
+    expect(mockBack).toHaveBeenCalled();
+    act(() => openSetup({ push: mockPush }, "finance", "salary"));
+    expect(mockPush).toHaveBeenCalledWith("/setup/finance/salary");
+    const { answers, clientKey } = useSetupDraft.getState();
+    expect(answers.salary).toBeUndefined();
+    expect(clientKey).not.toBe(key);
+  });
+
+  it("the list tallies down to Left, and won't go on when it's short", async () => {
+    draw("commits");
+    await screen.findByText("Your monthly commitments");
+    act(() => useSetupDraft.getState().answer("salary", 1000));
+    fireEvent.press(screen.getByTestId("flow-add"));
+    expect(screen.getByText("Give it a name, like Insurance.")).toBeTruthy();
+    fireEvent.changeText(screen.getByTestId("flow-add-what"), "Rent");
+    fireEvent.changeText(screen.getByTestId("flow-add-amount"), "1,200");
+    fireEvent.press(screen.getByTestId("flow-add"));
+    expect(screen.getByText("Every 1st")).toBeTruthy();
+    expect(screen.getByText("Short by")).toBeTruthy();
+    expect(screen.getByTestId("flow-next")).toBeDisabled();
+    fireEvent.press(screen.getByTestId("flow-row-0-remove"));
+    expect(screen.getByText("Left")).toBeTruthy();
+  });
+
+  it("the question reads what's left, and the bar's key follows the choice", async () => {
+    draw("keep");
+    await screen.findByTestId("flow-keep-20");
+    act(() => {
+      const { answer } = useSetupDraft.getState();
+      answer("salary", AINA_ANSWERS.salary);
+      answer("commitments", AINA_ANSWERS.commitments);
+    });
+    expect(screen.getByText("How much of the RM 1,270 do you want to keep?")).toBeTruthy();
+    expect(screen.getByText("254")).toBeTruthy();
+    fireEvent.press(screen.getByTestId("flow-keep-40"));
+    expect(screen.getByText("508")).toBeTruthy();
+    expect(useSetupDraft.getState().answers.keep).toBe(40);
+  });
+
+  it("Ready's figure comes from the engine, and Start sends once then opens Home on the app", async () => {
+    jest.useFakeTimers({
+      now: new Date("2026-11-15T01:41:00Z"),
+      doNotFake: ["nextTick", "setImmediate", "queueMicrotask"],
+    });
+    try {
+      draw("ready");
+      await screen.findByTestId("flow-start");
+      act(() => {
+        const { answer } = useSetupDraft.getState();
+        answer("salary", AINA_ANSWERS.salary);
+        answer("payday", AINA_ANSWERS.payday);
+        answer("commitments", AINA_ANSWERS.commitments);
+        answer("keep", AINA_ANSWERS.keep);
+      });
+      expect(screen.getByTestId("flow-figure")).toHaveTextContent("RM 33");
+      expect(screen.getByText("Keep 20%")).toBeTruthy();
+      expect(screen.getByText("− 254")).toBeTruthy();
+      expect(screen.getByText("1,016")).toBeTruthy();
+      fireEvent.press(screen.getByTestId("flow-tip"));
+      expect(screen.getByText("25 Oct – 24 Nov, 31 days")).toBeTruthy();
+
+      const key = useSetupDraft.getState().clientKey;
+      mockApiFetch.mockResolvedValueOnce({ slug: "expenses", name: "Expenses" });
+      await act(async () => {
+        fireEvent.press(screen.getByTestId("flow-start"));
+      });
+      const [path, init] = mockApiFetch.mock.calls.find(([p]) => p === "/api/templates/finance/setup")!;
+      expect(path).toBe("/api/templates/finance/setup");
+      expect(JSON.parse(init.body)).toEqual({ answers: AINA_ANSWERS, clientKey: key });
+      expect(useHomeStore.getState().slug).toBe("expenses");
+      expect(mockDismissTo).toHaveBeenCalledWith("/apps");
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it("a refusal from the server stays on Ready, in its words", async () => {
+    draw("ready");
+    await screen.findByTestId("flow-start");
+    act(() => {
+      const { answer } = useSetupDraft.getState();
+      answer("salary", AINA_ANSWERS.salary);
+      answer("payday", AINA_ANSWERS.payday);
+      answer("commitments", AINA_ANSWERS.commitments);
+      answer("keep", AINA_ANSWERS.keep);
+    });
+    mockApiFetch.mockRejectedValueOnce(new Error("Check your connection."));
+    await act(async () => {
+      fireEvent.press(screen.getByTestId("flow-start"));
+    });
+    expect(screen.getByTestId("flow-error")).toBeTruthy();
+    expect(mockDismissTo).not.toHaveBeenCalled();
+  });
+});

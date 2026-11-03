@@ -1,7 +1,8 @@
 // What the reader can do with a template (web src/app/(app)/templates/[slug]/TemplateActions.tsx). Anyone: "Customise
 // Template" (Build with it picked, where the builder fits it to how they work) and "Use Template" (a new app exactly
 // like it, then straight to that app). Its author: Publish while it is a draft, Unpublish once it is listed, and
-// Delete (or Discard Draft) either way, behind a destructive confirmation. A read-only session sees none of them.
+// Delete (or Discard Draft) either way, behind a destructive confirmation. A read-only session sees none of them. A
+// template with setup has only its author's actions here: its way in is setup, from the page's foot.
 import { useRouter } from "expo-router";
 import { useState } from "react";
 import { StyleSheet, View } from "react-native";
@@ -42,11 +43,14 @@ export function TemplateActions({
   name,
   draft,
   mine,
+  setup = false,
 }: {
   slug: string;
   name: string;
   draft: boolean;
   mine: boolean;
+  /** A template with setup: "Use this template" is at the page's foot, and it can't be customised. */
+  setup?: boolean;
 }) {
   const router = useRouter();
   const adopt = useAdoptTemplate();
@@ -101,7 +105,7 @@ export function TemplateActions({
           accessibilityHint="Anyone with the link can use it"
           testID="template-publish"
         />
-      ) : (
+      ) : setup ? null : (
         <>
           <Button
             label="Customise Template"

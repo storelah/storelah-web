@@ -28,6 +28,7 @@ executionOrder:
     - "Notifications"
     - "Settings and Chats"
     - "Templates gallery"
+    - "Set up a template"
     - "Capture a typed entry"
     - "Held entry"
     - "Capture detail"

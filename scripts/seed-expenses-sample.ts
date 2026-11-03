@@ -19,7 +19,8 @@ import { tickApp } from "@/lib/money/tick";
 import { setupTemplate } from "@/lib/templates/setup";
 import { createDraft } from "@/lib/templates/templates";
 import { addDays, type Ymd } from "@storelah/shared/money/ymd";
-import { AINA_ANSWERS, EXPENSES_V2 } from "../packages/shared/test/expenses-v2";
+import { AINA_ANSWERS, AINA_EXAMPLES, AINA_STORY, EXPENSES_V2 } from "../packages/shared/test/expenses-v2";
+import { aina } from "../packages/shared/test/money-fixtures";
 import { assertLocalSeedTarget } from "./local-only";
 
 /** The setup's client key: the same app on every run. */
@@ -90,8 +91,11 @@ export async function seedExpensesSample(tenantId: string, today: Ymd = serverTo
   if (found) return { slug: found.slug, existed: true };
   if (today < SETUP_ON) throw new Error(`The sample starts on ${SETUP_ON}; today is ${today}`);
 
-  const draft = await createDraft(tenantId, EXPENSES_V2, { name: "Expenses" });
+  // The template page's phone reads these facts; PR 37 ships them with the published one.
+  const draft = await createDraft(tenantId, { ...EXPENSES_V2, preview: { today: "2026-11-15", facts: aina() } }, { name: "Expenses" });
   if (!draft.ok) throw new Error(`The Expenses draft was refused: ${draft.errors.join("; ")}`);
+  // The page's words, which live in the template's own columns: PR 37 seeds them for the published one.
+  await withTenant(tenantId, (tx) => tx.update(t.templates).set({ story: AINA_STORY, examples: AINA_EXAMPLES }).where(and(eq(t.templates.tenantId, tenantId), eq(t.templates.slug, draft.value.slug))));
   const made = await setupTemplate(tenantId, draft.value.slug, { answers: AINA_ANSWERS, clientKey: SAMPLE_KEY }, { today: SETUP_ON });
   if (!made.ok) throw new Error(`Setup was refused: ${made.error}`);
 

@@ -56,6 +56,20 @@ export function useAdoptTemplate() {
   });
 }
 
+/**
+ * POST /api/templates/:slug/setup → {slug, name}: a new app from a template's setup answers. Sent twice with the same
+ * client key, it answers with the app it already made.
+ */
+export function useTemplateSetup(slug: string) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (body: RequestOf<"templateSetup">) =>
+      apiPost<ResponseOf<"templateSetup">>(routes.templateSetup(slug), body),
+    onSuccess: () =>
+      Promise.all([client.invalidateQueries({ queryKey: qk.apps }), templateChanged(client, slug)]).then(() => {}),
+  });
+}
+
 /** POST /api/templates/:slug/publish → {template: summary}: one of the reader's own drafts into the gallery. */
 export function usePublishTemplate() {
   const client = useQueryClient();

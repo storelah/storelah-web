@@ -1,0 +1,546 @@
+// The step kinds (docs/architecture/template-foundation.md section 1, `poc.html` SCREENS): the screens setup and "Change
+// your numbers" both run. Their words come from config, and the flow around them says where the answer goes next.
+import { useEffect, useState } from "react";
+import { Pressable, ScrollView, StyleSheet, TextInput, View } from "react-native";
+import Animated, { useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from "react-native-reanimated";
+
+import { formatValue } from "@storelah/shared/blocks/bind";
+import { dayMonth, dayWord, type MonthDay, type Ymd } from "@storelah/shared/money/ymd";
+import type { ListRow } from "@storelah/shared/templates/setup";
+
+import { Icon } from "@/ui/Icon";
+import { PressableScale } from "@/ui/Pressable";
+import { Text } from "@/ui/Text";
+import { COLORS, FONTS, SECONDARY_TEXT } from "@/ui/tokens";
+
+import { AmountField, DateField, DayField, Drawer, Field } from "./Drawer";
+import {
+  addRowProblem,
+  DAY_CHOICES,
+  DAY_LABELS,
+  dayIndex,
+  moneyState,
+  onlyDigits,
+  pressKey,
+  rowLine,
+  rowsTotal,
+  withCommas,
+  type MoneyStep,
+} from "./flow";
+import {
+  BoldLine,
+  Cta,
+  FlowScreen,
+  FLOW_TEXT,
+  Hint,
+  Keypad,
+  MoneyField,
+  ON_BRAND,
+  Question,
+  Tally,
+  type TallyRow,
+} from "./parts";
+import { Wheel } from "./Wheel";
+
+const rm = (n: number) => formatValue(n, "number");
+
+type Chrome = { onBack: () => void; step: number; total: number };
+
+/** "What's your salary?": the amount on the number pad, checked as it's typed. */
+export function MoneyScreen({
+  chrome,
+  title,
+  sub,
+  step,
+  digits,
+  onDigits,
+  label,
+  onNext,
+}: {
+  chrome: Chrome;
+  title: string;
+  sub?: string;
+  step: Pick<MoneyStep, "id" | "answer" | "min" | "max" | "hint" | "title" | "kind">;
+  digits: string;
+  onDigits: (digits: string) => void;
+  label: string;
+  onNext: (amount: number) => void;
+}) {
+  const state = moneyState(step, digits);
+  return (
+    <FlowScreen
+      {...chrome}
+      testID="flow-money-screen"
+      foot={<Cta label="Next" disabled={!state.ok} onPress={() => onNext(state.amount)} testID="flow-next" />}
+    >
+      <Question title={title} sub={sub} />
+      <MoneyField shown={withCommas(digits)} bad={state.bad} label={label} />
+      <Hint text={state.hint} bad={state.bad} testID="flow-hint" />
+      <View style={styles.grow} />
+      <Keypad onKey={(key) => onDigits(pressKey(digits, key))} />
+    </FlowScreen>
+  );
+}
+
+/** "When does it come in?": the day wheel, and what that day means. */
+export function DayScreen({
+  chrome,
+  title,
+  day,
+  onDay,
+  line,
+  cta,
+  onNext,
+  loading = false,
+  error = "",
+}: {
+  chrome: Chrome;
+  title: string;
+  day: MonthDay;
+  onDay: (day: MonthDay) => void;
+  line: string;
+  cta: string;
+  onNext: () => void;
+  loading?: boolean;
+  error?: string;
+}) {
+  return (
+    <FlowScreen
+      {...chrome}
+      testID="flow-day-screen"
+      foot={<Cta label={cta} onPress={onNext} loading={loading} testID="flow-next" />}
+    >
+      <Question title={title} />
+      <Wheel
+        labels={DAY_LABELS}
+        start={dayIndex(day)}
+        onPick={(i) => onDay(DAY_CHOICES[i])}
+        label="Payday"
+        testID="wheel-day"
+      />
+      <BoldLine text={line} style={[FLOW_TEXT.sub, styles.picked]} testID="flow-picked" />
+      {error ? <Hint text={error} bad center testID="flow-error" /> : null}
+    </FlowScreen>
+  );
+}
+
+/** Tapping a row: its Amount, On and Ends. */
+function RowSheet({
+  row,
+  ends,
+  around,
+  floor,
+  onSave,
+  onClose,
+}: {
+  row: ListRow;
+  /** The list keeps end dates. */
+  ends: boolean;
+  around: Ymd;
+  /** It can't end before this. */
+  floor?: Ymd;
+  onSave: (row: ListRow) => void;
+  onClose: () => void;
+}) {
+  const [digits, setDigits] = useState(onlyDigits(String(row.amount)));
+  const [day, setDay] = useState<MonthDay>(row.day as MonthDay);
+  const [until, setUntil] = useState<Ymd | null>(typeof row.until === "string" ? row.until : null);
+  const [problem, setProblem] = useState<{ field: string; text: string } | null>(null);
+  const save = () => {
+    if (digits === "" || Number(digits) < 1)
+      return setProblem({ field: "amount", text: "Enter an amount in ringgit." });
+    if (until && floor && until < floor) return setProblem({ field: "until", text: "It can't end before it starts." });
+    const { until: _gone, ...rest } = row;
+    onSave({ ...rest, amount: Number(digits), day, ...(until ? { until } : {}) });
+  };
+  return (
+    <Drawer title={String(row.what)} onClose={onClose} testID="row-sheet">
+      <Field label="Amount">
+        <AmountField digits={digits} onChange={setDigits} bad={problem?.field === "amount"} testID="row-amount" />
+      </Field>
+      <DayField label="On" day={day} onChange={setDay} testID="row-day" />
+      {ends ? (
+        <DateField
+          label="Ends"
+          value={until}
+          around={around}
+          onChange={setUntil}
+          ongoing
+          bad={problem?.field === "until"}
+          testID="row-until"
+        />
+      ) : null}
+      <Hint text={problem?.text ?? ""} bad testID="row-hint" />
+      <Cta label="Save" paper onPress={save} testID="row-save" />
+    </Drawer>
+  );
+}
+
+/** "Your monthly commitments": the list, a row to add, and the tally down to Left. */
+export function ListScreen({
+  chrome,
+  title,
+  sub,
+  rows,
+  onRows,
+  noName,
+  ends,
+  around,
+  floor,
+  tally,
+  allowShort,
+  onNext,
+  error = "",
+}: {
+  chrome: Chrome;
+  title: string;
+  sub?: string;
+  rows: readonly ListRow[];
+  onRows: (rows: ListRow[]) => void;
+  noName: string;
+  ends: boolean;
+  around: Ymd;
+  floor?: Ymd;
+  tally: { from: number; firstLabel: string; label: string; shortLabel: string };
+  allowShort: boolean;
+  onNext: () => void;
+  /** What the engine said about the last try. */
+  error?: string;
+}) {
+  const [what, setWhat] = useState("");
+  const [digits, setDigits] = useState("");
+  const [day, setDay] = useState<MonthDay>(1);
+  const [picking, setPicking] = useState(false);
+  const [editing, setEditing] = useState<number | null>(null);
+  const [problem, setProblem] = useState<{ field: "what" | "amount"; text: string } | null>(null);
+  const out = rowsTotal(rows);
+  const left = tally.from - out;
+  const short = left <= 0;
+
+  const add = () => {
+    const found = addRowProblem(rows, what, digits, noName);
+    if (found) return setProblem(found);
+    onRows([...rows, { what: what.trim(), amount: Number(digits), day }]);
+    setWhat("");
+    setDigits("");
+    setProblem(null);
+  };
+  const lines: TallyRow[] = [
+    { label: tally.firstLabel, value: rm(tally.from) },
+    { label: "Commitments", value: `− ${rm(out)}` },
+    { label: short ? tally.shortLabel : tally.label, value: rm(Math.abs(left)), total: true },
+  ];
+  return (
+    <FlowScreen
+      {...chrome}
+      testID="flow-list-screen"
+      foot={<Cta label="Next" disabled={short && !allowShort} onPress={onNext} testID="flow-next" />}
+    >
+      <Question title={title} sub={sub} />
+      <ScrollView style={styles.list} keyboardShouldPersistTaps="handled" testID="flow-list">
+        {rows.map((row, i) => (
+          <Pressable
+            key={String(row.what)}
+            onPress={() => setEditing(i)}
+            accessibilityRole="button"
+            accessibilityLabel={`${row.what}, RM ${rm(Number(row.amount))}`}
+            style={[styles.row, i === rows.length - 1 ? null : styles.rowLine]}
+            testID={`flow-row-${i}`}
+          >
+            <View style={styles.rowText}>
+              <Text style={FLOW_TEXT.body} numberOfLines={1}>
+                {String(row.what)}
+              </Text>
+              <Text style={styles.rowDay} numberOfLines={1}>
+                {rowLine(row.day as MonthDay, typeof row.until === "string" ? row.until : null)}
+              </Text>
+            </View>
+            <Text style={FLOW_TEXT.body} tabular>
+              {rm(Number(row.amount))}
+            </Text>
+            <PressableScale
+              onPress={() => onRows(rows.filter((_, at) => at !== i))}
+              accessibilityRole="button"
+              accessibilityLabel={`Remove ${row.what}`}
+              style={styles.remove}
+              testID={`flow-row-${i}-remove`}
+            >
+              <Icon name="close" size={16} tone="ink3" />
+            </PressableScale>
+          </Pressable>
+        ))}
+      </ScrollView>
+      <View style={styles.addRow}>
+        <TextInput
+          value={what}
+          onChangeText={(t) => {
+            setWhat(t);
+            if (problem) setProblem(null);
+          }}
+          placeholder="What"
+          placeholderTextColor={SECONDARY_TEXT}
+          maxLength={24}
+          accessibilityLabel="What"
+          style={[styles.addInput, styles.addWhat, problem?.field === "what" ? styles.addBad : null]}
+          testID="flow-add-what"
+        />
+        <TextInput
+          value={withCommas(digits)}
+          onChangeText={(t) => {
+            setDigits(onlyDigits(t));
+            if (problem) setProblem(null);
+          }}
+          placeholder="RM"
+          placeholderTextColor={SECONDARY_TEXT}
+          keyboardType="number-pad"
+          accessibilityLabel="Amount in ringgit"
+          style={[styles.addInput, styles.addAmount, problem?.field === "amount" ? styles.addBad : null]}
+          testID="flow-add-amount"
+        />
+        <Pressable
+          onPress={() => setPicking(true)}
+          accessibilityRole="button"
+          accessibilityLabel={`Day of the month, ${dayWord(day)}`}
+          style={[styles.addInput, styles.addDay]}
+          testID="flow-add-day"
+        >
+          <Text style={FLOW_TEXT.body} numberOfLines={1}>
+            {dayWord(day)}
+          </Text>
+        </Pressable>
+        <PressableScale
+          onPress={add}
+          accessibilityRole="button"
+          accessibilityLabel="Add"
+          style={styles.addGo}
+          testID="flow-add"
+        >
+          <Icon name="add" size={20} tone="onStrong" strokeWidth={2} />
+        </PressableScale>
+      </View>
+      <Hint text={problem?.text ?? error} bad={!!problem || !!error} testID="flow-add-hint" />
+      <Tally rows={lines} bad={short} testID="flow-tally" />
+      {picking ? (
+        <Drawer title="Day of the month" onClose={() => setPicking(false)} testID="day-sheet">
+          <Wheel
+            labels={DAY_LABELS}
+            start={dayIndex(day)}
+            onPick={(i) => setDay(DAY_CHOICES[i])}
+            label="Day of the month"
+            testID="wheel-add-day"
+          />
+          <Cta label="Done" paper onPress={() => setPicking(false)} testID="day-done" />
+        </Drawer>
+      ) : null}
+      {editing !== null && rows[editing] ? (
+        <RowSheet
+          row={rows[editing]}
+          ends={ends}
+          around={around}
+          floor={floor}
+          onClose={() => setEditing(null)}
+          onSave={(row) => {
+            onRows(rows.map((r, at) => (at === editing ? row : r)));
+            setEditing(null);
+          }}
+        />
+      ) : null}
+    </FlowScreen>
+  );
+}
+
+/** "How much of the RM 1,270 do you want to keep?": the choices, and Keep and Spend on a bar. */
+export function PercentScreen({
+  chrome,
+  title,
+  options,
+  labels,
+  left,
+  keep,
+  onKeep,
+  onNext,
+}: {
+  chrome: Chrome;
+  title: string;
+  options: readonly number[];
+  labels: readonly string[];
+  left: number;
+  keep: number;
+  onKeep: (keep: number) => void;
+  onNext: () => void;
+}) {
+  const reduced = useReducedMotion();
+  const share = useSharedValue(keep);
+  useEffect(() => {
+    share.set(reduced ? keep : withTiming(keep, { duration: 300 }));
+  }, [keep, reduced, share]);
+  const keepBar = useAnimatedStyle(() => ({ flexGrow: Math.max(share.get(), 6) }));
+  const spendBar = useAnimatedStyle(() => ({ flexGrow: 100 - share.get() }));
+  const amount = Math.round((left * keep) / 100);
+  return (
+    <FlowScreen
+      {...chrome}
+      testID="flow-percent-screen"
+      foot={<Cta label="Next" onPress={onNext} testID="flow-next" />}
+    >
+      <Question title={title} />
+      <View style={styles.seg} accessibilityRole="radiogroup" accessibilityLabel={labels[0]}>
+        {options.map((option) => (
+          <PressableScale
+            key={option}
+            onPress={() => onKeep(option)}
+            accessibilityRole="radio"
+            accessibilityLabel={`${option}%`}
+            accessibilityState={{ selected: keep === option }}
+            haptic="selection"
+            style={[styles.segOne, keep === option ? styles.segOn : null]}
+            testID={`flow-keep-${option}`}
+          >
+            <Text style={[styles.segWords, keep === option ? styles.segWordsOn : null]}>{`${option}%`}</Text>
+          </PressableScale>
+        ))}
+      </View>
+      <View>
+        <View style={styles.hbar} accessibilityElementsHidden>
+          <Animated.View style={[styles.hbarPart, styles.hbarKeep, keepBar]} />
+          <Animated.View style={[styles.hbarPart, styles.hbarSpend, spendBar]} />
+        </View>
+        <View style={styles.hkey}>
+          <KeyRow color={COLORS.b3} label={labels[0]} value={rm(amount)} />
+          <KeyRow color={COLORS.b2} label={labels[1]} value={rm(left - amount)} />
+        </View>
+      </View>
+    </FlowScreen>
+  );
+}
+
+function KeyRow({ color, label, value }: { color: string; label: string; value: string }) {
+  return (
+    <View style={styles.keyRow}>
+      <View style={[styles.keySwatch, { backgroundColor: color }]} />
+      <Text style={styles.keyLabel}>{label}</Text>
+      <Text style={styles.keyValue} tabular>
+        {value}
+      </Text>
+    </View>
+  );
+}
+
+/** "You can spend RM 33 a day until your next payday", with a small tally. */
+export function SummaryScreen({
+  chrome,
+  lead,
+  figure,
+  unit,
+  tip,
+  rows,
+  cta,
+  onStart,
+  loading,
+  error,
+}: {
+  chrome: Chrome;
+  lead: string;
+  figure: string;
+  unit?: string;
+  tip: string;
+  rows: readonly TallyRow[];
+  cta: string;
+  onStart: () => void;
+  loading: boolean;
+  error: string;
+}) {
+  const [showTip, setShowTip] = useState(false);
+  return (
+    <FlowScreen
+      {...chrome}
+      testID="flow-summary-screen"
+      foot={<Cta label={cta} onPress={onStart} loading={loading} testID="flow-start" />}
+    >
+      <View style={styles.ready}>
+        <Text style={FLOW_TEXT.sub}>{lead}</Text>
+        <Text style={styles.big} tabular numberOfLines={1} adjustsFontSizeToFit testID="flow-figure">
+          {figure}
+        </Text>
+        {unit ? (
+          <Pressable
+            onPress={() => setShowTip(!showTip)}
+            accessibilityRole="button"
+            accessibilityLabel={unit}
+            accessibilityHint={tip}
+            testID="flow-tip"
+          >
+            <Text style={[FLOW_TEXT.sub, styles.dotted]}>{unit}</Text>
+          </Pressable>
+        ) : null}
+        {showTip ? <Text style={[FLOW_TEXT.small, styles.center]}>{tip}</Text> : null}
+      </View>
+      <Tally rows={rows} testID="flow-summary" />
+      {error ? <Hint text={error} bad center testID="flow-error" /> : null}
+    </FlowScreen>
+  );
+}
+
+/** A pay month's dates and length, for a figure's tap detail. */
+export const rangeWords = (from: Ymd, to: Ymd, days: number) => `${dayMonth(from)} – ${dayMonth(to)}, ${days} days`;
+
+const styles = StyleSheet.create({
+  grow: { flex: 1 },
+  picked: { textAlign: "center", paddingHorizontal: 12 },
+  center: { textAlign: "center" },
+  list: {
+    flexGrow: 0,
+    flexShrink: 1,
+    minHeight: 120,
+    maxHeight: 300,
+    borderRadius: 20,
+    backgroundColor: COLORS.surface,
+  },
+  row: { flexDirection: "row", alignItems: "center", gap: 8, paddingVertical: 6, paddingLeft: 16, paddingRight: 6 },
+  rowLine: { borderBottomWidth: 1, borderBottomColor: COLORS.line },
+  rowText: { flex: 1, minWidth: 0 },
+  rowDay: { fontFamily: FONTS.regular, fontSize: 14, lineHeight: 18, color: SECONDARY_TEXT },
+  remove: { width: 32, height: 32, borderRadius: 16, alignItems: "center", justifyContent: "center" },
+  addRow: { flexDirection: "row", gap: 6 },
+  addInput: {
+    minHeight: 42,
+    justifyContent: "center",
+    borderRadius: 10,
+    paddingVertical: 9,
+    paddingHorizontal: 10,
+    fontFamily: FONTS.regular,
+    fontSize: 18,
+    lineHeight: 24,
+    color: COLORS.ink,
+    backgroundColor: COLORS.surface,
+  },
+  addWhat: { flex: 1.4, minWidth: 0 },
+  addAmount: { flex: 1, minWidth: 0 },
+  addDay: { width: 70 },
+  addBad: { borderWidth: 1.5, borderColor: COLORS.over },
+  addGo: { width: 40, borderRadius: 10, alignItems: "center", justifyContent: "center", backgroundColor: COLORS.brand },
+  seg: { flexDirection: "row", gap: 8 },
+  segOne: {
+    flex: 1,
+    height: 52,
+    borderRadius: 14,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: COLORS.surface,
+  },
+  segOn: { backgroundColor: COLORS.brand },
+  segWords: { fontFamily: FONTS.semibold, fontSize: 18, lineHeight: 24, color: COLORS.ink },
+  segWordsOn: { color: ON_BRAND },
+  hbar: { flexDirection: "row", gap: 2, height: 40 },
+  hbarPart: { minWidth: 6, flexBasis: 0, borderRadius: 8 },
+  hbarKeep: { backgroundColor: COLORS.b3 },
+  hbarSpend: { backgroundColor: COLORS.b2 },
+  hkey: { gap: 6, marginTop: 12 },
+  keyRow: { flexDirection: "row", alignItems: "center", gap: 8 },
+  keySwatch: { width: 12, height: 12, borderRadius: 3 },
+  keyLabel: { flex: 1, fontFamily: FONTS.regular, fontSize: 16, lineHeight: 22, color: COLORS.ink },
+  keyValue: { fontFamily: FONTS.regular, fontSize: 16, lineHeight: 22, color: COLORS.ink },
+  ready: { gap: 4, alignItems: "center", paddingTop: 72, paddingHorizontal: 8, paddingBottom: 8 },
+  big: { fontFamily: FONTS.semibold, fontSize: 64, lineHeight: 70, letterSpacing: -2, color: COLORS.ink },
+  dotted: { textDecorationLine: "underline", textDecorationStyle: "dotted", textDecorationColor: COLORS.ink3 },
+});

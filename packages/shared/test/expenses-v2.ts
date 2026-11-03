@@ -323,7 +323,7 @@ export const EXPENSES_V2: TemplateSpec = {
         answer: "commitments",
         title: "Your monthly commitments",
         sub: "Rent, loans, family, instalments.",
-        columns: ["what", "amount", "day"],
+        columns: ["what", "amount", "day", "until"],
         hint: "Give it a name, like Insurance.",
         tally: { from: "$answers.salary", firstLabel: "Salary", label: "Left", shortLabel: "Short by" },
         change: { tallyFrom: "$money.next.in", firstLabel: "Money in", allowShort: true },
@@ -343,6 +343,14 @@ export const EXPENSES_V2: TemplateSpec = {
           { label: "To spend", value: "$money.free", total: true },
         ],
       },
+    ],
+  },
+  change: {
+    rows: [
+      { title: "Extra money, just once", sub: "A side job, a bonus", opens: "addMoney" },
+      { title: "Money every month", sub: "{money.sourcesLine}", opens: "sources" },
+      { title: "My commitments", sub: "{now.commitments|rm} a month", path: ["commits", "when"] },
+      { title: "How much I keep", sub: "{now.keepPct}% of what's left", path: ["keep", "when"] },
     ],
   },
   components: [
@@ -368,3 +376,7 @@ export const AINA_ANSWERS = {
   ],
   keep: 20,
 };
+
+/** The template page's words (`poc.html` SCREENS.template). */
+export const AINA_STORY = "Aina earns **RM 3,300** a month. **RM 2,030** of it goes to rent, her Myvi loan, PTPTN and her mum. She sees what is left to spend each day until her next payday.";
+export const AINA_EXAMPLES = ["Nasi lemak 8.50", "Grab to the office, 14", "Got 300 for tutoring last month"];

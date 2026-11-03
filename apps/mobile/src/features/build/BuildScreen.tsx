@@ -28,7 +28,9 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { builtIn } from "@storelah/shared/templates/gallery";
 
 import { ReadOnlyNotice } from "@/features/shell/ReadOnlyNotice";
-import { previewToday, type Template } from "@/features/templates/preview";
+import { openSetup } from "@/features/setup/draft";
+import { previewToday, specOf, type Template } from "@/features/templates/preview";
+import { needsSetup } from "@storelah/shared/templates/spec";
 import { failureText } from "@/lib/api/client";
 import { useAdoptTemplate, useTemplate, useTemplates } from "@/lib/api/queries/templates";
 import { useSession } from "@/lib/auth/session";
@@ -172,6 +174,13 @@ export function BuildScreen({ template, onSend }: { template?: string; onSend?: 
     list.current?.scrollToOffset({ offset: restTop.current, animated: false });
   }, [pickedSlug, mode]);
 
+  // A template with setup goes into its setup: it can't be made as it is or customised.
+  const pickedTemplate = query.data
+    ? [...query.data.templates, ...query.data.mine].find((t) => t.slug === pickedSlug)
+    : undefined;
+  const pickedSpec = pickedTemplate ? specOf(pickedTemplate) : null;
+  const setupFirst = pickedSpec && needsSetup(pickedSpec) ? pickedSpec.setup?.steps[0]?.id : undefined;
+
   const customising = !!picked && mode === "customise" && adoption === null && canWrite;
   // The prompt gets the keyboard when it opens and whenever Build is back on top (its sheets closed).
   useEffect(() => {
@@ -242,7 +251,8 @@ export function BuildScreen({ template, onSend }: { template?: string; onSend?: 
               disabled={!canWrite}
               onPreview={() => onOpen(picked.slug)}
               onUnpick={unpick}
-              onCreate={() => void create(picked)}
+              setup={!!setupFirst}
+              onCreate={() => (setupFirst ? openSetup(router, picked.slug, setupFirst) : void create(picked))}
               onCustomise={() => choose(picked, "customise")}
             />
           )}

@@ -5,15 +5,16 @@
 // two ways on: "Use This Template" (picked, back to Build's Create App / Customise) and "Customise" (picked, straight to
 // the prompt). Both stay off until the template has loaded; a template the reader cannot see says so. The "x" at the
 // top right closes it in every state, as every formSheet does, so a read-only session or a template that is gone still
-// has a visible way back.
+// has a visible way back. A template with setup has one way on, "Use this template", into its setup.
 import { useRouter } from "expo-router";
 import { useMemo, type ReactNode } from "react";
 import { ScrollView, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { overviewCards, storedTables } from "@storelah/shared/templates/describe";
-import type { TemplateSpec } from "@storelah/shared/templates/spec";
+import { needsSetup, type TemplateSpec } from "@storelah/shared/templates/spec";
 
+import { openSetup } from "@/features/setup/draft";
 import { bylineOf } from "@/features/templates/TemplateCard";
 import { TemplatePreview } from "@/features/templates/TemplatePreview";
 import { previewToday, specKey, specOf } from "@/features/templates/preview";
@@ -106,6 +107,9 @@ export function BuildPreview({ slug }: { slug: string }) {
   // Someone else's draft is never offered, as on the web; a read-only session looks but cannot pick.
   const usable = !!template && (template.status === "published" || template.isMine) && state === "ready";
 
+  // A template with setup can't be made as it is or customised: its one way on is setup.
+  const setupFirst = spec && needsSetup(spec) ? spec.setup?.steps[0]?.id : undefined;
+
   function pick(mode: PickMode) {
     if (!template) return;
     const choice: TemplateChoice = { slug: template.slug, name: template.name };
@@ -172,25 +176,43 @@ export function BuildPreview({ slug }: { slug: string }) {
         ) : null}
       </ScrollView>
       <View style={[styles.foot, { paddingBottom: Math.max(insets.bottom, SPACE.md) }]}>
-        <Button
-          label="Use This Template"
-          onPress={() => pick("choose")}
-          disabled={!usable}
-          haptic="selection"
-          accessibilityHint="Picks it, then make the app as it is or customise it"
-          testID="build-preview-use"
-          style={styles.footButton}
-        />
-        <Button
-          label="Customise"
-          variant="secondary"
-          onPress={() => pick("customise")}
-          disabled={!usable}
-          haptic="selection"
-          accessibilityHint="Picks it and opens the prompt to say how you will use it"
-          testID="build-preview-customise"
-          style={styles.footButton}
-        />
+        {setupFirst && template ? (
+          <Button
+            label="Use this template"
+            verbatim
+            onPress={() => {
+              router.back();
+              openSetup(router, template.slug, setupFirst);
+            }}
+            disabled={!usable}
+            haptic="selection"
+            accessibilityHint="Asks a few questions, then makes the app"
+            testID="build-preview-setup"
+            style={styles.footButton}
+          />
+        ) : (
+          <>
+            <Button
+              label="Use This Template"
+              onPress={() => pick("choose")}
+              disabled={!usable}
+              haptic="selection"
+              accessibilityHint="Picks it, then make the app as it is or customise it"
+              testID="build-preview-use"
+              style={styles.footButton}
+            />
+            <Button
+              label="Customise"
+              variant="secondary"
+              onPress={() => pick("customise")}
+              disabled={!usable}
+              haptic="selection"
+              accessibilityHint="Picks it and opens the prompt to say how you will use it"
+              testID="build-preview-customise"
+              style={styles.footButton}
+            />
+          </>
+        )}
       </View>
     </View>
   );

@@ -1,0 +1,219 @@
+// A template's setup (docs/architecture/template-foundation.md section 7): one route per step, its screen by its kind, its
+// words from config. "Start" sends the answers, and the server checks them again and makes the app, then Home opens on it.
+import { useRouter } from "expo-router";
+import { useEffect, useMemo, useState } from "react";
+import { StyleSheet, View } from "react-native";
+
+import { formatValue } from "@storelah/shared/blocks/bind";
+import { localToday } from "@storelah/shared/format";
+import { onOrBefore, type MonthDay } from "@storelah/shared/money/ymd";
+import {
+  checkAnswers,
+  setupMoney,
+  setupText,
+  setupValue,
+  setupValues,
+  type ListRow,
+  type SetupScope,
+} from "@storelah/shared/templates/setup";
+
+import { specOf } from "@/features/templates/preview";
+import { failureText } from "@/lib/api/client";
+import { useTemplate, useTemplateSetup } from "@/lib/api/queries/templates";
+import { LINKS } from "@/lib/links";
+import { useHomeStore } from "@/store/home";
+import { Banner } from "@/ui/Banner";
+import { haptic } from "@/ui/haptics";
+import { Skeleton } from "@/ui/Skeleton";
+import { COLORS } from "@/ui/tokens";
+
+import { useSetupDraft } from "./draft";
+import { onlyDigits, paydayLine } from "./flow";
+import { DayScreen, ListScreen, MoneyScreen, PercentScreen, rangeWords, SummaryScreen } from "./steps";
+
+export function SetupRunner({ slug, stepId }: { slug: string; stepId: string }) {
+  const router = useRouter();
+  const query = useTemplate(slug);
+  const spec = query.data ? specOf(query.data.template) : null;
+  const setup = spec?.setup;
+  const draft = useSetupDraft();
+  const begin = draft.begin;
+  const start = useTemplateSetup(slug);
+  const [error, setError] = useState("");
+  const select = useHomeStore((s) => s.select);
+  const today = useMemo(() => localToday(), []);
+
+  useEffect(() => {
+    if (setup) begin(slug, setup);
+  }, [slug, setup, begin]);
+
+  if (!setup || !spec || draft.slug !== slug) {
+    return (
+      <View style={styles.loading} testID="setup-loading">
+        {query.error ? (
+          <Banner
+            tone="bad"
+            title="This did not load"
+            message="Check your connection, then try again."
+            action={{ label: "Try Again", onPress: () => void query.refetch() }}
+          />
+        ) : (
+          <Skeleton height={44} />
+        )}
+      </View>
+    );
+  }
+
+  const steps = setup.steps;
+  const at = steps.findIndex((s) => s.id === stepId);
+  const step = steps[at];
+  if (!step) return null;
+  const asked = steps.filter((s) => s.kind !== "summary").length;
+  const { answers, answer } = draft;
+  const values = setupValues(setup, answers);
+  const scope: SetupScope = { answers, values };
+  const chrome = {
+    onBack: () => router.back(),
+    step: step.kind === "summary" ? 0 : at + 1,
+    total: asked,
+  };
+  const next = () => router.push(LINKS.setup(slug, steps[at + 1].id));
+
+  switch (step.kind) {
+    case "money":
+      return (
+        <MoneyDigits
+          key={step.id}
+          initial={typeof answers[step.answer] === "number" ? String(answers[step.answer]) : ""}
+          render={(digits, onDigits) => (
+            <MoneyScreen
+              chrome={chrome}
+              title={setupText(step.title, scope)}
+              sub={step.sub}
+              step={step}
+              digits={digits}
+              onDigits={onDigits}
+              label="Salary in ringgit"
+              onNext={(amount) => {
+                answer(step.answer, amount);
+                next();
+              }}
+            />
+          )}
+        />
+      );
+    case "dayWheel": {
+      const day = (answers[step.answer] ?? 25) as MonthDay;
+      return (
+        <DayScreen
+          chrome={chrome}
+          title={setupText(step.title, scope)}
+          day={day}
+          onDay={(d) => answer(step.answer, d)}
+          line={paydayLine(day)}
+          cta="Next"
+          onNext={next}
+        />
+      );
+    }
+    case "list": {
+      const rows = (answers[step.answer] ?? []) as ListRow[];
+      const payday = steps.find((s) => s.kind === "dayWheel");
+      const dayAnswer = payday && "answer" in payday ? (answers[payday.answer] as MonthDay) : 1;
+      return (
+        <ListScreen
+          chrome={chrome}
+          title={setupText(step.title, scope)}
+          sub={step.sub}
+          rows={rows}
+          onRows={(list) => answer(step.answer, list)}
+          noName={step.hint ?? "Give it a name."}
+          ends={step.columns.includes("until")}
+          around={today}
+          floor={onOrBefore(today, dayAnswer)}
+          tally={{
+            from: Number(setupValue(step.tally?.from, scope) ?? 0),
+            firstLabel: step.tally?.firstLabel ?? "",
+            label: step.tally?.label ?? "Left",
+            shortLabel: step.tally?.shortLabel ?? "Short by",
+          }}
+          allowShort={false}
+          onNext={next}
+        />
+      );
+    }
+    case "percent":
+      return (
+        <PercentScreen
+          chrome={chrome}
+          title={setupText(step.title, scope)}
+          options={step.options}
+          labels={step.labels ?? ["Keep", "Spend"]}
+          left={Math.max(0, values.left ?? 0)}
+          keep={Number(answers[step.answer] ?? step.default)}
+          onKeep={(keep) => answer(step.answer, keep)}
+          onNext={next}
+        />
+      );
+    case "summary": {
+      const checked = checkAnswers(setup, answers);
+      const money = checked.ok ? setupMoney(spec, checked, today) : null;
+      const moneyScope = { ...scope, money: money ?? {} };
+      const rows = step.rows.map((row) => {
+        const value = Number(setupValue(row.value, moneyScope) ?? 0);
+        return {
+          label: setupText(row.label, moneyScope),
+          value: `${row.minus ? "− " : ""}${formatValue(value, "number")}`,
+          total: row.total,
+        };
+      });
+      return (
+        <SummaryScreen
+          chrome={chrome}
+          lead={step.lead}
+          figure={formatValue(setupValue(step.figure, moneyScope), "rm")}
+          unit={step.unit}
+          tip={money ? rangeWords(money.from, money.to, money.days) : ""}
+          rows={rows}
+          cta={step.cta}
+          loading={start.isPending}
+          error={error || (checked.ok ? "" : checked.error)}
+          onStart={() => {
+            if (!checked.ok) return;
+            setError("");
+            start.mutate(
+              { answers, clientKey: draft.clientKey },
+              {
+                onSuccess: (made) => {
+                  haptic.success();
+                  select(made.slug);
+                  router.dismissTo(LINKS.home);
+                },
+                onError: (e) => {
+                  haptic.error();
+                  setError(failureText(e));
+                },
+              },
+            );
+          }}
+        />
+      );
+    }
+  }
+}
+
+/** The number pad's digits, held while the screen is up. */
+function MoneyDigits({
+  initial,
+  render,
+}: {
+  initial: string;
+  render: (digits: string, onDigits: (digits: string) => void) => React.ReactElement;
+}) {
+  const [digits, setDigits] = useState(onlyDigits(initial));
+  return render(digits, setDigits);
+}
+
+const styles = StyleSheet.create({
+  loading: { flex: 1, padding: 16, paddingTop: 80, backgroundColor: COLORS.bg },
+});
