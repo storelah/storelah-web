@@ -4,7 +4,7 @@ import { StyleSheet, Text, View } from "react-native";
 export default function NotFound() {
   return (
     <>
-      <Stack.Screen options={{ title: "Not found", headerShown: true }} />
+      <Stack.Screen options={{ title: "Not found", headerShown: true, headerBackTitle: "Back" }} />
       <View style={styles.screen}>
         <Text accessibilityRole="header" style={styles.title}>
           This page does not exist.
