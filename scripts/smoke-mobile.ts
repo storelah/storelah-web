@@ -206,6 +206,15 @@ async function main() {
     await get("template", routes.template(templateSlug));
     const log1 = (await get("captures", routes.captures())) as { rows: { transcript: string }[]; now?: string };
     expect(typeof log1.now === "string" && log1.rows.some((r) => r.transcript === "smoke entry"), "/api/captures has the capture and the server's now");
+    // Notifications: the capture and the money app's line in one list, the line at its row's date.
+    const salaryRow = money.salaryRows[money.salaryRows.length - 1];
+    await withTenant(tid, (tx) => tx.insert(t.notices).values({ tenantId: tid, appId: money.appId, kind: "row_added", recordId: salaryRow.id, actor: "app" }), { actor: "app" });
+    const feed = (await get("notifications", routes.notifications())) as { rows: { type: string; transcript?: string; text?: string; date?: string }[]; unsaved?: number };
+    expect(feed.rows.some((r) => r.type === "capture" && r.transcript === "smoke entry"), "/api/notifications has the capture");
+    expect(
+      feed.rows.some((r) => r.type === "notice" && r.text === "RM 3,300 Salary added" && r.date === salaryRow.natural) && typeof feed.unsaved === "number",
+      "/api/notifications has the Salary line at its row's date, and the unsaved count",
+    );
 
     // PATCH /api/records/[id]: a partial edit is merged and checked; unknown keys alone change nothing; another id is 404.
     expect(textKey, "the smoke table has a text field to edit");
