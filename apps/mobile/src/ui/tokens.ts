@@ -98,6 +98,8 @@ export const GLANCE_TEXT = {
 export const CARD_SHADOW = "0 1px 2px rgba(0, 0, 0, 0.08)";
 /** A menu floating over the page (a long-press menu): lifted clear of the cards under it. */
 export const MENU_SHADOW = "0 8px 28px rgba(0, 0, 0, 0.16)";
+/** A tap detail's bubble over the page. */
+export const TIP_SHADOW = "0 6px 20px rgba(0, 0, 0, 0.2)";
 /** A tile or card lifted under the finger while it is dragged. */
 export const LIFT_SHADOW = "0 18px 40px rgba(0, 0, 0, 0.22)";
 /** A recessed groove (a meter's track). */

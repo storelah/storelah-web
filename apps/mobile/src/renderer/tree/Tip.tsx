@@ -5,7 +5,7 @@ import { AccessibilityInfo, type LayoutChangeEvent, StyleSheet, View } from "rea
 
 import { Portal, usePortalFrame } from "@/ui/Portal";
 import { Text } from "@/ui/Text";
-import { COLORS, FONTS } from "@/ui/tokens";
+import { COLORS, FONTS, TIP_SHADOW } from "@/ui/tokens";
 
 import { useTree } from "./bind";
 import { treeStore, type TipAt } from "./store";
@@ -78,7 +78,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 10,
     borderRadius: 10,
     backgroundColor: COLORS.ink,
-    boxShadow: "0 6px 20px rgba(0, 0, 0, 0.2)",
+    boxShadow: TIP_SHADOW,
   },
   unplaced: { left: 0, top: 0, opacity: 0 },
   words: { fontFamily: FONTS.regular, fontSize: 15, lineHeight: 21, color: COLORS.bg },
