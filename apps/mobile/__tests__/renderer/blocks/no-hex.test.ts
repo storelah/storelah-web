@@ -18,7 +18,7 @@ const DIRS = [
   "features/home",
   "features/app",
   "features/setup",
-
+  "features/numbers",
 ];
 const FILES = [
   "features/shell/FloatingTabBar.tsx",

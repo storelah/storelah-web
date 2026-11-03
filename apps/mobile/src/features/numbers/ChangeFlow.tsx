@@ -1,0 +1,677 @@
+// "Change your numbers" (docs/design/expenses-template/README.md, `poc.html` SCREENS.change and its neighbours): What's
+// changed? with its rows from config, Money every month and its sheets, and the step kinds setup runs, with what a step's
+// `change` key says differently. Each ends in one command to the engine, which works it out again on save.
+import { useRouter } from "expo-router";
+import { randomUUID } from "expo-crypto";
+import { useMemo, useState, type ReactNode } from "react";
+import { StyleSheet, View } from "react-native";
+
+import { formatValue } from "@storelah/shared/blocks/bind";
+import { currentPm } from "@storelah/shared/money/calendar";
+import { applyCommand, previewChange, type ChangeDraft, type CommandFacts } from "@storelah/shared/money/commands";
+import {
+  commitmentDraft,
+  nextLandingLine,
+  openChange,
+  sourceAmount,
+  sourcesLine,
+  stopWheel,
+  whenWheel,
+  type DraftCommitment,
+  type WheelFor,
+} from "@storelah/shared/money/draft";
+import { nameKey, type RepeatSource } from "@storelah/shared/money/schedule";
+import { payMonth, rm as rmSen } from "@storelah/shared/money/values";
+import { dayMonth, dayWord, type MonthDay, type Ymd } from "@storelah/shared/money/ymd";
+import { setupText, setupValue, setupValues, type ListRow, type SetupScope } from "@storelah/shared/templates/setup";
+import type {
+  TemplateLayout,
+  TemplateSetup,
+  TemplateSpec,
+  SetupStep,
+  TemplateEngine,
+} from "@storelah/shared/templates/spec";
+
+import { AmountField, DateField, DayField, Drawer, Field, FilledInput } from "@/features/setup/Drawer";
+import { onlyDigits, type ListStep, type MoneyStep, type PercentStep } from "@/features/setup/flow";
+import { Cta, FlowScreen, FLOW_TEXT, Hint, Question, Tally } from "@/features/setup/parts";
+import { DayScreen, ListScreen, MoneyScreen, PercentScreen } from "@/features/setup/steps";
+import { Wheel } from "@/features/setup/Wheel";
+import { failureText } from "@/lib/api/client";
+import { useAppBundle } from "@/lib/api/queries/apps";
+import { useMoneyFacts, useNumbers, type MoneyCommand } from "@/lib/api/queries/money";
+import { LINKS } from "@/lib/links";
+import { Banner } from "@/ui/Banner";
+import { haptic } from "@/ui/haptics";
+import { Icon } from "@/ui/Icon";
+import { PressableScale } from "@/ui/Pressable";
+import { Skeleton } from "@/ui/Skeleton";
+import { Text } from "@/ui/Text";
+import { COLORS, FONTS, SECONDARY_TEXT } from "@/ui/tokens";
+
+import { useNumbersDraft } from "./draft";
+import { useFlowToast } from "./FlowToast";
+
+/** What an app keeps of its template, frozen at adoption (`appConfigOf`). */
+type Frozen = {
+  setup?: TemplateSetup;
+  change?: TemplateSpec["change"];
+  engine?: TemplateEngine;
+  layout?: TemplateLayout;
+};
+
+const sen = (ringgit: number) => Math.round(ringgit * 100);
+const ringgit = (amount: number) => amount / 100;
+const whole = (n: number) => formatValue(n, "number");
+const toRows = (list: readonly DraftCommitment[]): ListRow[] =>
+  list.map((c) => ({ what: c.what, amount: ringgit(c.amount), day: c.day, ...(c.until ? { until: c.until } : {}) }));
+const fromRows = (rows: readonly ListRow[]): DraftCommitment[] =>
+  rows.map((r) => ({
+    what: String(r.what),
+    amount: sen(Number(r.amount)),
+    day: r.day as MonthDay,
+    until: typeof r.until === "string" ? r.until : null,
+  }));
+
+/** A flow's screen with the app's frozen config and its facts, or a way to try again. */
+function Loaded({ slug, children }: { slug: string; children: (config: Frozen, facts: CommandFacts) => ReactNode }) {
+  const bundle = useAppBundle(slug);
+  const money = useMoneyFacts(slug);
+  const config = bundle.data?.app.config as Frozen | null | undefined;
+  if (config && money.data) return <>{children(config, money.data)}</>;
+  const failed = bundle.isError || money.isError;
+  return (
+    <View style={styles.loading} testID="numbers-loading">
+      {failed ? (
+        <Banner
+          tone="bad"
+          title="This did not load"
+          message="Check your connection, then try again."
+          action={{
+            label: "Try Again",
+            onPress: () => {
+              void bundle.refetch();
+              void money.refetch();
+            },
+          }}
+        />
+      ) : (
+        <Skeleton height={68} />
+      )}
+    </View>
+  );
+}
+
+/** Saving ends a change: back to the app on the table it changed, saying so. */
+function useFinish(slug: string, config: Frozen) {
+  const router = useRouter();
+  const say = useFlowToast((s) => s.say);
+  return (message: string, table?: keyof TemplateEngine["tables"]) => {
+    say(message);
+    const key = table ? config.engine?.tables[table] : undefined;
+    router.dismissTo(LINKS.app(slug, key ? "data" : undefined, key));
+  };
+}
+
+/** Sends one command, keeping its refusal on screen in the engine's words. */
+function useSend(slug: string) {
+  const numbers = useNumbers(slug);
+  const [error, setError] = useState("");
+  const send = (command: MoneyCommand, done: () => void) => {
+    setError("");
+    numbers.mutate(command, {
+      onSuccess: () => {
+        haptic.success();
+        done();
+      },
+      onError: (e) => {
+        haptic.error();
+        setError(failureText(e));
+      },
+    });
+  };
+  return { send, error, sending: numbers.isPending };
+}
+
+function PickRow({
+  title,
+  sub,
+  onPress,
+  icon = "chevronRight",
+  last = false,
+  testID,
+}: {
+  title: string;
+  sub?: string;
+  onPress: () => void;
+  icon?: "chevronRight" | "add";
+  last?: boolean;
+  testID: string;
+}) {
+  return (
+    <PressableScale
+      onPress={onPress}
+      feedback="opacity"
+      accessibilityRole="button"
+      accessibilityLabel={sub ? `${title}, ${sub}` : title}
+      style={[styles.pick, last ? null : styles.pickLine]}
+      testID={testID}
+    >
+      <View style={styles.pickText}>
+        <Text style={FLOW_TEXT.body}>{title}</Text>
+        {sub ? <Text style={styles.pickSub}>{sub}</Text> : null}
+      </View>
+      <Icon name={icon} size={20} tone="ink3" />
+    </PressableScale>
+  );
+}
+
+/** What's changed? */
+export function WhatsChanged({ slug }: { slug: string }) {
+  return (
+    <Loaded slug={slug}>{(config, facts) => <WhatsChangedBody slug={slug} config={config} facts={facts} />}</Loaded>
+  );
+}
+
+function WhatsChangedBody({ slug, config, facts }: { slug: string; config: Frozen; facts: CommandFacts }) {
+  const router = useRouter();
+  const open = useNumbersDraft((s) => s.open);
+  const rows = config.change?.rows ?? [];
+  const now = payMonth(facts, currentPm(facts.state, facts.today));
+  const scope: SetupScope = {
+    money: { sourcesLine: sourcesLine(facts) },
+    now: { commitments: ringgit(now.commitments), keepPct: now.keepPct },
+  };
+  const tap = (row: (typeof rows)[number]) => {
+    if (row.opens === "addMoney") {
+      router.dismissTo(LINKS.app(slug, "data", config.engine?.tables.moneyIn));
+      return;
+    }
+    if (row.opens === "sources") {
+      router.push(LINKS.numbers(slug, "monthly"));
+      return;
+    }
+    if (row.path?.length) {
+      open(slug, openChange(facts), row.path);
+      router.push(LINKS.numbers(slug, row.path[0]));
+    }
+  };
+  return (
+    <FlowScreen onBack={() => router.back()} testID="numbers-changed">
+      <Question title="What's changed?" />
+      <View style={styles.picks}>
+        {rows.map((row, i) => (
+          <PickRow
+            key={row.title}
+            title={row.title}
+            sub={row.sub ? setupText(row.sub, scope) : undefined}
+            onPress={() => tap(row)}
+            last={i === rows.length - 1}
+            testID={`numbers-row-${i}`}
+          />
+        ))}
+      </View>
+    </FlowScreen>
+  );
+}
+
+/** One screen of a change, by its name. */
+export function ChangeScreen({ slug, screen }: { slug: string; screen: string }) {
+  return (
+    <Loaded slug={slug}>
+      {(config, facts) => {
+        if (screen === "monthly") return <Monthly slug={slug} config={config} facts={facts} />;
+        if (screen === "amount") return <NewAmount slug={slug} config={config} facts={facts} />;
+        if (screen === "day") return <NewDay slug={slug} config={config} facts={facts} />;
+        if (screen === "stopped") return <Stopped slug={slug} config={config} facts={facts} />;
+        if (screen === "when") return <When slug={slug} config={config} facts={facts} />;
+        const step = config.setup?.steps.find((s) => s.id === screen);
+        if (step?.kind === "list") return <Commitments slug={slug} config={config} facts={facts} step={step} />;
+        if (step?.kind === "percent") return <Keep slug={slug} config={config} facts={facts} step={step} />;
+        return null;
+      }}
+    </Loaded>
+  );
+}
+
+type Body = { slug: string; config: Frozen; facts: CommandFacts };
+
+/** Back through a change. Its steps count the screens it has. */
+function useChrome(here: string) {
+  const router = useRouter();
+  const path = useNumbersDraft((s) => s.path);
+  const at = path.indexOf(here);
+  return { onBack: () => router.back(), step: path.length > 1 && at >= 0 ? at + 1 : 0, total: path.length };
+}
+
+/** Money every month: each source, and "Add another". */
+function Monthly({ slug, config, facts }: Body) {
+  const router = useRouter();
+  const forSource = useNumbersDraft((s) => s.forSource);
+  const [sheet, setSheet] = useState<RepeatSource | null>(null);
+  const [adding, setAdding] = useState(false);
+  const on = (s: RepeatSource) => (s.day === "last" ? "on the last day" : `on the ${dayWord(s.day)}`);
+  const act = (screen: "amount" | "day" | "stopped") => {
+    if (!sheet) return;
+    forSource(sheet.id, sheet.day, screen === "amount" ? ["amount", "when"] : [screen]);
+    setSheet(null);
+    router.push(LINKS.numbers(slug, screen));
+  };
+  return (
+    <FlowScreen onBack={() => router.back()} testID="numbers-monthly">
+      <Question title="Money every month" />
+      <View style={styles.picks}>
+        {facts.sources.map((s, i) =>
+          s.until ? (
+            <View key={s.id} style={[styles.pick, styles.pickLine, styles.pickOff]} testID={`source-${i}-off`}>
+              <Text style={styles.pickOffWords}>{s.name}</Text>
+              <Text style={styles.pickSub}>Stopped</Text>
+            </View>
+          ) : (
+            <PickRow
+              key={s.id}
+              title={s.name}
+              sub={`RM ${rmSen(sourceAmount(facts, s))} ${on(s)}`}
+              onPress={() => setSheet(s)}
+              testID={`source-${i}`}
+            />
+          ),
+        )}
+        <PickRow title="Add another" icon="add" onPress={() => setAdding(true)} last testID="source-add" />
+      </View>
+      {sheet ? (
+        <Drawer title={sheet.name} onClose={() => setSheet(null)} testID="source-sheet">
+          <View style={styles.picks}>
+            <PickRow title="New amount" onPress={() => act("amount")} testID="source-amount" />
+            <PickRow title="New day" onPress={() => act("day")} testID="source-day" />
+            <PickRow title="This stopped" onPress={() => act("stopped")} last testID="source-stopped" />
+          </View>
+        </Drawer>
+      ) : null}
+      {adding ? <AddAnother slug={slug} config={config} facts={facts} onClose={() => setAdding(false)} /> : null}
+    </FlowScreen>
+  );
+}
+
+/** "Add another": a source with its name, amount, day and first date. A name that's already active is refused. */
+function AddAnother({ slug, facts, onClose }: Body & { onClose: () => void }) {
+  const say = useFlowToast((s) => s.say);
+  const { send, error, sending } = useSend(slug);
+  const [what, setWhat] = useState("");
+  const [digits, setDigits] = useState("");
+  const [day, setDay] = useState<MonthDay>(15);
+  const [from, setFrom] = useState<Ymd>(facts.today);
+  const [problem, setProblem] = useState<{ field: string; text: string } | null>(null);
+
+  const save = () => {
+    const name = what.trim();
+    if (!name) return setProblem({ field: "what", text: "Say what it is." });
+    if (digits === "" || Number(digits) < 1)
+      return setProblem({ field: "amount", text: "Enter an amount in ringgit." });
+    const command = { kind: "addSource" as const, id: randomUUID(), name, amount: sen(Number(digits)), day, from };
+    // The engine's own check, so the words come before the network does.
+    const tried = applyCommand(facts, command, "person");
+    if (!tried.ok) {
+      const field = facts.sources.some((s) => !s.until && nameKey(s.name) === nameKey(name)) ? "what" : "from";
+      return setProblem({ field, text: tried.refusal });
+    }
+    setProblem(null);
+    send(command, () => {
+      onClose();
+      say(`${name} added`);
+    });
+  };
+  return (
+    <Drawer title="Add another" onClose={onClose} testID="add-source">
+      <Field label="What">
+        <FilledInput
+          value={what}
+          onChangeText={setWhat}
+          maxLength={24}
+          placeholder="Tutoring"
+          autoComplete="off"
+          bad={problem?.field === "what"}
+          testID="add-source-what"
+        />
+      </Field>
+      <Field label="Amount">
+        <AmountField
+          digits={digits}
+          onChange={setDigits}
+          bad={problem?.field === "amount"}
+          testID="add-source-amount"
+        />
+      </Field>
+      <DayField label="On" day={day} onChange={setDay} testID="add-source-day" />
+      <DateField
+        label="From"
+        value={from}
+        around={facts.today}
+        onChange={(d) => setFrom(d ?? facts.today)}
+        bad={problem?.field === "from"}
+        testID="add-source-from"
+      />
+      <Hint text={problem?.text ?? error} bad testID="add-source-hint" />
+      <Cta label="Save" paper onPress={save} loading={sending} testID="add-source-save" />
+    </Drawer>
+  );
+}
+
+/** New amount: the money step, on what the source shows now. A source that isn't the salary asks in its own name. */
+function NewAmount({ slug, config, facts }: Body) {
+  const router = useRouter();
+  const chrome = useChrome("amount");
+  const { sourceId, set } = useNumbersDraft();
+  const source = facts.sources.find((s) => s.id === sourceId);
+  const [digits, setDigits] = useState(() =>
+    onlyDigits(String(Math.round(ringgit(source ? sourceAmount(facts, source) : 0)))),
+  );
+  const step = config.setup?.steps.find((s): s is MoneyStep => s.kind === "money");
+  if (!source || !step) return null;
+  const main = source.startsPayMonth;
+  return (
+    <MoneyScreen
+      chrome={chrome}
+      title={main ? (step.change?.title ?? step.title) : `How much is ${source.name} now?`}
+      sub={main ? (step.change?.sub ?? step.sub) : undefined}
+      step={main ? step : { ...step, min: 1, hint: undefined }}
+      digits={digits}
+      onDigits={setDigits}
+      label={`${source.name} in ringgit`}
+      onNext={(amount) => {
+        set({ amount: sen(amount) });
+        router.push(LINKS.numbers(slug, "when"));
+      }}
+    />
+  );
+}
+
+/** New day: the day wheel, and when the next row lands. It applies to rows still to come. */
+function NewDay({ slug, config, facts }: Body) {
+  const chrome = useChrome("day");
+  const finish = useFinish(slug, config);
+  const { sourceId, day, set } = useNumbersDraft();
+  const { send, error, sending } = useSend(slug);
+  const source = facts.sources.find((s) => s.id === sourceId);
+  const step = config.setup?.steps.find((s) => s.kind === "dayWheel");
+  if (!source) return null;
+  const line = nextLandingLine(facts, source, day);
+  return (
+    <DayScreen
+      chrome={chrome}
+      title={step && "title" in step ? step.title : "When does it come in?"}
+      day={day}
+      onDay={(d) => set({ day: d })}
+      line={line}
+      cta="Save"
+      loading={sending}
+      error={error}
+      onNext={() =>
+        send({ kind: "newDay", sourceId: source.id, day }, () =>
+          finish(line.replace(/\*\*/g, "").split(".")[0], "moneyIn"),
+        )
+      }
+    />
+  );
+}
+
+/** This stopped: when it last came in, or, if it never has, removing it. */
+function Stopped({ slug, config, facts }: Body) {
+  const chrome = useChrome("stopped");
+  const finish = useFinish(slug, config);
+  const sourceId = useNumbersDraft((s) => s.sourceId);
+  const { send, error, sending } = useSend(slug);
+  const source = facts.sources.find((s) => s.id === sourceId);
+  const wheel = useMemo(() => (source ? stopWheel(facts, source.id) : []), [facts, source]);
+  const [at, setAt] = useState(0);
+  if (!source) return null;
+  if (wheel.length === 0) {
+    const first = source.steps[0]?.from;
+    return (
+      <FlowScreen
+        {...chrome}
+        testID="numbers-not-yet"
+        foot={
+          <Cta
+            label="Remove it"
+            loading={sending}
+            onPress={() =>
+              send({ kind: "removeSource", sourceId: source.id }, () => finish(`${source.name} removed`, "moneyIn"))
+            }
+            testID="flow-next"
+          />
+        }
+      >
+        <Question
+          title={`${source.name} hasn't come in yet`}
+          sub={first ? `It starts on ${dayMonth(first)}.` : undefined}
+        />
+        {error ? <Hint text={error} bad center testID="flow-error" /> : null}
+      </FlowScreen>
+    );
+  }
+  return (
+    <FlowScreen
+      {...chrome}
+      testID="numbers-stopped"
+      foot={
+        <Cta
+          label="Save"
+          loading={sending}
+          onPress={() =>
+            send({ kind: "stopSource", sourceId: source.id, last: wheel[at].natural }, () =>
+              finish(`${source.name} stopped`, "moneyIn"),
+            )
+          }
+          testID="flow-next"
+        />
+      }
+    >
+      <Question title="When did it last come in?" />
+      <Wheel
+        labels={wheel.map((o) => o.label)}
+        start={0}
+        onPick={setAt}
+        label="When it last came in"
+        testID="wheel-stop"
+      />
+      <Hint text={error || wheel[at].changes} bad={!!error} center testID="flow-past" />
+    </FlowScreen>
+  );
+}
+
+const scopeOf = (
+  setup: TemplateSetup | undefined,
+  base: { moneyIn: number } | null,
+  rows: readonly ListRow[],
+  commitsAnswer: string,
+  salaryAnswer: string,
+  keepAnswer: string,
+  keep: number,
+): SetupScope => {
+  const answers = { [salaryAnswer]: ringgit(base?.moneyIn ?? 0), [commitsAnswer]: [...rows], [keepAnswer]: keep };
+  return {
+    answers,
+    values: setup ? setupValues(setup, answers) : {},
+    money: { next: { in: ringgit(base?.moneyIn ?? 0) } },
+  };
+};
+
+const answerOf = (steps: readonly SetupStep[], kind: SetupStep["kind"], fallback: string) => {
+  const step = steps.find((s) => s.kind === kind);
+  return step && "answer" in step ? step.answer : fallback;
+};
+
+/** The change's words read what she's been told so far. */
+function useChangeScope(config: Frozen) {
+  const { base, commits, keep } = useNumbersDraft();
+  const steps = config.setup?.steps ?? [];
+  return scopeOf(
+    config.setup,
+    base,
+    toRows(commits),
+    answerOf(steps, "list", "commitments"),
+    answerOf(steps, "money", "salary"),
+    answerOf(steps, "percent", "keep"),
+    keep,
+  );
+}
+
+/** Commitments: the setup's list, tallied against next pay month's money in. Going on works out what really changed. */
+function Commitments({ slug, config, facts, step }: Body & { step: ListStep }) {
+  const router = useRouter();
+  const chrome = useChrome(step.id);
+  const finish = useFinish(slug, config);
+  const { base, commits, set } = useNumbersDraft();
+  const { send, error } = useSend(slug);
+  const scope = useChangeScope(config);
+  const words = step.change;
+  return (
+    <ListScreen
+      chrome={chrome}
+      title={setupText(words?.title ?? step.title, scope)}
+      sub={words?.sub ?? step.sub}
+      rows={toRows(commits)}
+      onRows={(rows) => set({ commits: fromRows(rows) })}
+      noName={words?.hint ?? step.hint ?? "Give it a name."}
+      ends
+      around={facts.today}
+      tally={{
+        from: Number(setupValue(words?.tallyFrom ?? step.tally?.from, scope) ?? 0),
+        firstLabel: words?.firstLabel ?? step.tally?.firstLabel ?? "",
+        label: step.tally?.label ?? "Left",
+        shortLabel: step.tally?.shortLabel ?? "Short by",
+      }}
+      allowShort={words?.allowShort ?? false}
+      error={error}
+      onNext={() => {
+        const change = commitmentDraft(base?.commits ?? [], commits);
+        if (!change.rows.length && !change.removed.length && !change.ends.length) return finish("Nothing changed");
+        if (!change.rows.length && !change.removed.length)
+          return send({ kind: "changeEnds", ends: change.ends }, () => finish("Saved", "commitments"));
+        router.push(LINKS.numbers(slug, "when"));
+      }}
+    />
+  );
+}
+
+/** How much I keep: the setup's choices, on what's left of next pay month. */
+function Keep({ slug, config, step }: Body & { step: PercentStep }) {
+  const router = useRouter();
+  const chrome = useChrome(step.id);
+  const finish = useFinish(slug, config);
+  const { base, keep, set } = useNumbersDraft();
+  const scope = useChangeScope(config);
+  const left = Math.max(0, Number(scope.values?.left ?? 0));
+  return (
+    <PercentScreen
+      chrome={chrome}
+      title={setupText(step.change?.title ?? step.title, scope)}
+      options={step.options}
+      labels={step.labels ?? ["Keep", "Spend"]}
+      left={left}
+      keep={keep}
+      onKeep={(k) => set({ keep: k })}
+      onNext={() => {
+        if (keep === base?.keep) return finish("Nothing changed");
+        router.push(LINKS.numbers(slug, "when"));
+      }}
+    />
+  );
+}
+
+/** When does this start? The wheel, and what each date does by the engine's own preview. */
+function When({ slug, config, facts }: Body) {
+  const chrome = useChrome("when");
+  const finish = useFinish(slug, config);
+  const { base, commits, keep, sourceId, amount, path } = useNumbersDraft();
+  const { send, error, sending } = useSend(slug);
+  const kind: WheelFor = sourceId ? "money" : path[0] === "keep" ? "plan" : "commitments";
+  const wheel = useMemo(() => whenWheel(facts, kind), [facts, kind]);
+  const next = currentPm(facts.state, facts.today) + 1;
+  const start = Math.max(
+    0,
+    wheel.findIndex((o) => o.pm === next),
+  );
+  const [at, setAt] = useState(start);
+  const draft: ChangeDraft = sourceId
+    ? { kind: "newAmount", sourceId, amount }
+    : kind === "plan"
+      ? { kind: "changeKeep", keep }
+      : { kind: "changeCommitments", ...commitmentDraft(base?.commits ?? [], commits) };
+  const preview = previewChange(facts, draft, wheel[at].pm);
+  const [tip, setTip] = useState(false);
+  const save = () =>
+    send({ ...draft, from: preview.from } as MoneyCommand, () =>
+      finish(
+        `Saved. Counts from ${dayMonth(preview.from)}`,
+        sourceId ? "moneyIn" : kind === "plan" ? "plan" : "commitments",
+      ),
+    );
+  return (
+    <FlowScreen
+      {...chrome}
+      scroll
+      testID="numbers-when"
+      foot={<Cta label="Save" disabled={preview.same} loading={sending} onPress={save} testID="when-save" />}
+    >
+      <Question title="When does this start?" />
+      {preview.tally.length ? <Tally rows={preview.tally} testID="when-tally" /> : null}
+      <Wheel
+        labels={wheel.map((o) => o.label)}
+        start={start}
+        onPick={setAt}
+        label="When this starts"
+        testID="wheel-when"
+      />
+      <View style={styles.was}>
+        <Text style={styles.now} tabular testID="when-now">{`RM ${rmSen(preview.perDay)}`}</Text>
+        {preview.perDayWas !== null ? (
+          <Text style={styles.old} tabular testID="when-was">{`RM ${rmSen(preview.perDayWas)}`}</Text>
+        ) : null}
+        <PressableScale
+          onPress={() => setTip(!tip)}
+          feedback="none"
+          accessibilityRole="button"
+          accessibilityLabel={preview.perDayLabel}
+          accessibilityHint={preview.tip}
+          testID="when-tip"
+        >
+          <Text style={[FLOW_TEXT.sub, styles.dotted]}>{preview.perDayLabel}</Text>
+        </PressableScale>
+      </View>
+      {tip ? <Text style={[FLOW_TEXT.small, styles.center]}>{preview.tip}</Text> : null}
+      <Hint text={preview.until} center testID="when-until" />
+      <Hint text={error || preview.past} bad={!!error} center testID="when-past" />
+    </FlowScreen>
+  );
+}
+
+const styles = StyleSheet.create({
+  loading: { flex: 1, padding: 16, paddingTop: 80, backgroundColor: COLORS.bg },
+  picks: { borderRadius: 20, paddingHorizontal: 16, backgroundColor: COLORS.surface },
+  pick: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 12, minHeight: 68 },
+  pickLine: { borderBottomWidth: 1, borderBottomColor: COLORS.line },
+  pickText: { flex: 1, minWidth: 0 },
+  pickSub: { fontFamily: FONTS.regular, fontSize: 15, lineHeight: 20, color: SECONDARY_TEXT },
+  pickOff: { flexDirection: "column", alignItems: "flex-start", justifyContent: "center", gap: 0 },
+  pickOffWords: { fontFamily: FONTS.regular, fontSize: 18, lineHeight: 24, color: SECONDARY_TEXT },
+  was: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    alignItems: "baseline",
+    justifyContent: "center",
+    gap: 10,
+    minHeight: 40,
+  },
+  now: { fontFamily: FONTS.semibold, fontSize: 32, lineHeight: 38, letterSpacing: -0.6, color: COLORS.ink },
+  old: {
+    fontFamily: FONTS.regular,
+    fontSize: 17,
+    lineHeight: 22,
+    color: SECONDARY_TEXT,
+    textDecorationLine: "line-through",
+  },
+  dotted: { textDecorationLine: "underline", textDecorationStyle: "dotted", textDecorationColor: COLORS.ink3 },
+  center: { textAlign: "center" },
+});

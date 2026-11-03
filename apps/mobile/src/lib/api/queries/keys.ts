@@ -10,6 +10,8 @@ export const qk = {
     (surface ? ["apps", slug, "data", f ?? [], surface] : ["apps", slug, "data", f ?? []]) as readonly unknown[],
   /** One page of a `blocks` card's pager, under the app so a refresh of the app refetches it. */
   blocksPage: (slug: string, id: string, key: number | string) => ["apps", slug, "blocks", id, String(key)] as const,
+  /** A money app's facts (GET /api/apps/:slug/money), under the app so a change to its numbers refetches them. */
+  money: (slug: string) => ["apps", slug, "money"] as const,
   /** An app as a template spec (GET /api/apps/:slug/spec): Build's finished-app card. */
   appSpec: (slug: string) => ["apps", slug, "spec"] as const,
   /** Prefix of everything cached for every component. */

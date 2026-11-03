@@ -20,6 +20,7 @@ import { useSession } from "@/lib/auth/session";
 import { Segmented } from "@/renderer/blocks/Segmented";
 import { TileRegistryContext } from "@/renderer/tile-registry";
 import { TreeScrollContext } from "@/renderer/tree/scroll";
+import { FlowToast } from "@/features/numbers/FlowToast";
 import { hideTip, TipHost } from "@/renderer/tree/Tip";
 import { remeasureBinTargets } from "@/store/bin-targets";
 import { useDockTarget } from "@/store/dock-target";
@@ -179,6 +180,7 @@ export function AppPage({
       <PortalScope bottomInset={tabBarInset}>
         {screen}
         <TipHost slug={slug} />
+        <FlowToast />
         <View ref={frame} collapsable={false} style={styles.frame} onTouchStart={onPageTouch}>
           {/* Keyboard-aware: Data's entry forms scroll the focused field clear of the keyboard. */}
           <KeyboardAwareScrollView
