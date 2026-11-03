@@ -150,7 +150,7 @@ describe("watching processing rows", () => {
     expect(await screen.findByText("Working out what you said…")).toBeOnTheScreen();
     expect(entryRow("w")).toHaveAccessibleName(/Saving…/);
     expect(streams.map((s) => s.id)).toEqual(["w"]);
-    const listAsks = () => paths().filter((p) => p === "/api/captures").length;
+    const listAsks = () => paths().filter((p) => p === "/api/notifications").length;
     expect(listAsks()).toBe(1);
 
     // The first state only sets what is known; a status that stays processing changes nothing.
@@ -194,7 +194,7 @@ describe("watching processing rows", () => {
     expect(streams.map((s) => s.id)).toEqual(["a", "b", "x"]);
     // Each stream says where it is on connect, so neither falls back to polling.
     act(() => streams.forEach((s) => s.message(JSON.stringify(view(s.id, "processing")))));
-    expect(paths()).toEqual(["/api/captures"]);
+    expect(paths()).toEqual(["/api/notifications"]);
 
     await act(async () => void jest.advanceTimersByTime(PROCESSING_CHECK_MS));
     expect(paths()).toContain("/api/captures/c");
@@ -204,7 +204,7 @@ describe("watching processing rows", () => {
         .every((p) => p === "/api/captures/c"),
     ).toBe(true);
     await waitFor(() => expect(entryRow("c")).toHaveAccessibleName(/Couldn't save/));
-    expect(paths().filter((p) => p === "/api/captures")).toHaveLength(2);
+    expect(paths().filter((p) => p === "/api/notifications")).toHaveLength(2);
     expect(entryRow("a")).toHaveAccessibleName(/Saving…/);
   });
 
@@ -248,7 +248,7 @@ describe("watching processing rows", () => {
     await screen.findByText("Working out what you said…");
     await act(async () => void jest.advanceTimersByTime(PROCESSING_CHECK_MS * 4));
     expect(streams).toHaveLength(0);
-    expect(paths()).toEqual(["/api/captures"]);
+    expect(paths()).toEqual(["/api/notifications"]);
   });
 
   it("stops watching on blur and while the app is away, and starts again on return", async () => {
