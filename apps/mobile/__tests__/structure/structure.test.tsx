@@ -1,8 +1,7 @@
-// The Settings view (T35; web SchemaEditor, PublishTemplateSection, DeleteAppSection, AppIdentityEditor), round-tripped
+// The Settings view (T35; web SchemaEditor, DeleteAppSection, AppIdentityEditor), round-tripped
 // against a mocked API: columns are listed with their type and options, added (POST .../fields with only what the type
 // uses), their context edited in place (PATCH .../fields/:id {description}) and removed after an alert that names the
-// components going with them (DELETE .../fields/:id); the publish sheet makes a draft (POST /api/templates), shows it
-// and publishes or discards it; Delete App needs the typed name and an alert, sends it, and leaves for the Apps tab;
+// components going with them (DELETE .../fields/:id); there is no way to publish the app as a template; Delete App needs the typed name and an alert, sends it, and leaves for the Apps tab;
 // the rename sheet PATCHes {name}.
 import { notifyManager, QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
@@ -11,7 +10,6 @@ import { Alert, type AlertButton } from "react-native";
 import { columnRequest } from "@/features/structure/AddColumn";
 import { columnSummary, removalMessage } from "@/features/structure/CollectionSchema";
 import { IdentityEditor, identityHref } from "@/features/structure/IdentityEditor";
-import { PublishSheet, publishHref } from "@/features/structure/PublishTemplate";
 import { StructureView } from "@/features/structure/StructureView";
 import type { AppBundle } from "@/lib/api/queries/apps";
 import { qk } from "@/lib/api/queries/keys";
@@ -210,7 +208,6 @@ describe("helpers", () => {
 
   it("links the sheets by slug", () => {
     expect(identityHref("my app")).toBe("/apps/my%20app/identity");
-    expect(publishHref("my app")).toBe("/apps/my%20app/publish");
   });
 });
 
@@ -225,7 +222,9 @@ describe("Settings view", () => {
     expect(screen.getByText("Invalid")).toBeOnTheScreen();
     expect(screen.getByTestId("component-k2-errors")).toHaveTextContent("missing aggregate");
     expect(screen.getByTestId("structure-identity")).toBeOnTheScreen();
-    expect(screen.getByTestId("publish-template")).toBeOnTheScreen();
+    // People no longer publish their apps as templates.
+    expect(screen.queryByTestId("publish-template")).toBeNull();
+    expect(screen.queryByText(/publish/i)).toBeNull();
     expect(screen.getByTestId("delete-app")).toBeOnTheScreen();
     // A table's only column cannot be removed.
     expect(screen.getByTestId("column-text-remove")).toBeDisabled();
@@ -243,15 +242,13 @@ describe("Settings view", () => {
     expect(screen.queryByTestId("delete-app")).toBeNull();
   });
 
-  it("opens the rename sheet and the publish sheet", () => {
+  it("opens the rename sheet", () => {
     mount(<StructureView bundle={makeBundle()} canEdit />);
     // The name row shows the name, no app icon.
     expect(screen.getByRole("button", { name: "Name, Gym Log" })).toBeOnTheScreen();
     expect(screen.queryAllByTestId(/^app-icon-/, { includeHiddenElements: true })).toHaveLength(0);
     activate("structure-identity");
     expect(mockPush).toHaveBeenLastCalledWith("/apps/gym/identity");
-    activate("publish-template-open");
-    expect(mockPush).toHaveBeenLastCalledWith("/apps/gym/publish");
   });
 
   it("adds a column with what its type needs, then refetches the app", async () => {
@@ -375,102 +372,6 @@ describe("Delete App", () => {
       "Type the app's name exactly to delete it.",
     );
     expect(mockNavigate).not.toHaveBeenCalled();
-  });
-});
-
-const TEMPLATE = {
-  slug: "gym-log-ab12",
-  name: "Lifting log",
-  description: "Sets and reps",
-  goodFor: "",
-  category: "health",
-  starter: false,
-  color: null,
-  icon: "dumbbell",
-  iconColor: null,
-  authorName: "Lim",
-  isDefault: false,
-  isMine: true,
-  status: "draft",
-  adoptCount: 0,
-  collections: 2,
-  components: 1,
-  componentTypes: ["chart"],
-};
-
-describe("publish sheet", () => {
-  it("makes a draft, shows it with its export notes, and publishes it", async () => {
-    reply = (s) => {
-      if (s.method === "POST" && s.path === "/api/templates")
-        return json(201, {
-          template: TEMPLATE,
-          warnings: ["No date column"],
-          skipped: ['summary_card "Broken card": missing aggregate'],
-        });
-      if (s.method === "POST" && s.path === "/api/templates/gym-log-ab12/publish")
-        return json(200, { template: { ...TEMPLATE, status: "published" } });
-      return s.path === "/api/apps/gym" ? json(200, makeBundle()) : json(200, { templates: [], mine: [] });
-    };
-    const onClose = jest.fn();
-    mount(<PublishSheet slug="gym" onClose={onClose} />);
-    // The app's name and description to start with; a category is required.
-    expect(screen.getByTestId("publish-name").props.value).toBe("Gym Log");
-    expect(screen.getByTestId("publish-description").props.value).toBe("Sets and reps");
-    expect(screen.getByTestId("publish-preview")).toBeDisabled();
-    fireEvent.changeText(screen.getByTestId("publish-name"), " Lifting log ");
-    activate("publish-category-health");
-    fireEvent.changeText(screen.getByTestId("publish-good-for"), " New lifters ");
-    activate("publish-preview");
-
-    expect(await screen.findByTestId("publish-draft")).toBeOnTheScreen();
-    expect(writes()[0]).toEqual({
-      path: "/api/templates",
-      method: "POST",
-      body: {
-        appSlug: "gym",
-        name: "Lifting log",
-        description: "Sets and reps",
-        goodFor: "New lifters",
-        category: "health",
-      },
-    });
-    expect(screen.getByText("Health & fitness · 2 tables · 1 view")).toBeOnTheScreen();
-    expect(screen.getByText("2 notes on how it was exported")).toBeOnTheScreen();
-    expect(screen.getByText('• Left out: summary_card "Broken card": missing aggregate')).toBeOnTheScreen();
-
-    activate("publish-confirm");
-    expect(await screen.findByTestId("publish-done")).toBeOnTheScreen();
-    expect(writes()[1]).toMatchObject({ path: "/api/templates/gym-log-ab12/publish", method: "POST" });
-    expect(onClose).not.toHaveBeenCalled();
-  });
-
-  it("lists every reason a draft could not be made", async () => {
-    reply = () => json(400, { error: "This app would not make a working template.", errors: ["No tables"] });
-    mount(<PublishSheet slug="gym" onClose={jest.fn()} />);
-    activate("publish-category-other");
-    activate("publish-preview");
-    expect(await screen.findByTestId("publish-error")).toHaveTextContent(
-      "This app would not make a working template.\nNo tables",
-    );
-  });
-
-  it("discards the draft after an alert and closes", async () => {
-    reply = (s) =>
-      s.method === "POST"
-        ? json(201, { template: TEMPLATE, warnings: [], skipped: [] })
-        : s.path === "/api/apps/gym"
-          ? json(200, makeBundle())
-          : json(200, { ok: true });
-    answerAlert("Discard");
-    const onClose = jest.fn();
-    mount(<PublishSheet slug="gym" onClose={onClose} />);
-    activate("publish-category-money");
-    activate("publish-preview");
-    await screen.findByTestId("publish-draft");
-    expect(screen.queryByTestId("publish-notes")).toBeNull();
-    activate("publish-discard");
-    await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
-    expect(writes()[1]).toEqual({ path: "/api/templates/gym-log-ab12", method: "DELETE", body: undefined });
   });
 });
 

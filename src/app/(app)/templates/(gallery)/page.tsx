@@ -14,17 +14,15 @@ export const metadata: Metadata = { title: "Templates · storelah" };
 export const dynamic = "force-dynamic";
 
 /**
- * The template gallery (/templates): ready-made apps to start from, under a line that says what a template is, all
- * drawn the same way (TemplateCard): Storelah's three featured templates (the same set, in the same order, as the Build
- * page's grid). When the reader has templates of their own, "All" and "Yours" chips (`?category=yours`) switch between
- * the three and theirs, drafts included; an old category link falls back to All. Each card opens the template's page
- * (/templates/[slug]), with "Customise template" and "Use template". The components docs (/docs) hang off here.
+ * The template gallery (/templates): ready-made apps to start from, under a line that says what a template is, drawn
+ * as TemplateCards: Storelah's featured template, Expenses. An old category link (`?category=yours` among them) shows
+ * the same list. Each card opens the template's page (/templates/[slug]). The components docs (/docs) hang off here.
  */
 export default async function TemplatesPage({ searchParams }: PageProps<"/templates">) {
   // The page gates itself: the layout's gate does not run again on a client-side navigation.
   await requirePageAccess();
-  const [{ category }, { published, mine }] = await Promise.all([searchParams, readGallery()]);
-  const { chips, active, shown } = galleryView(published, mine, typeof category === "string" ? category : ALL);
+  const [{ category }, { published }] = await Promise.all([searchParams, readGallery()]);
+  const { chips, active, shown } = galleryView(published, [], typeof category === "string" ? category : ALL);
   const today = localToday();
 
   return (

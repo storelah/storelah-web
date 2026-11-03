@@ -30,18 +30,8 @@ export function useTemplate(slug: string) {
 
 const post = <T>(path: string) => apiFetch<T>(path, { method: "POST" });
 
-/** POST publish/unpublish answer `{template}` as a summary: the new status, no spec and no warnings. */
-type TemplateStatusChange = ResponseOf<"templatePublish">;
-
-/** After a template changes: the server's summary is merged over the cached detail (so the spec the preview draws
- *  and the warnings already read stay put while the status flips) and every list refetches (status, adoption
- *  counts). Nothing is cached when the detail was never opened; the next read fetches it whole. */
-function templateChanged(client: QueryClient, slug: string, next?: TemplateStatusChange): Promise<void> {
-  if (next) {
-    client.setQueryData<TemplateDetail>(qk.template(slug), (prev) =>
-      prev ? { ...prev, template: { ...prev.template, ...next.template } } : prev,
-    );
-  }
+/** After an app is made from a template: every list refetches (its adoption count). */
+function templateChanged(client: QueryClient): Promise<void> {
   return client.invalidateQueries({ queryKey: qk.templateLists });
 }
 
@@ -51,8 +41,8 @@ export function useAdoptTemplate() {
   const client = useQueryClient();
   return useMutation({
     mutationFn: (slug: string) => post<ResponseOf<"templateAdopt">>(routes.templateAdopt(slug)),
-    onSuccess: (_res, slug) =>
-      Promise.all([client.invalidateQueries({ queryKey: qk.apps }), templateChanged(client, slug)]).then(() => {}),
+    onSuccess: () =>
+      Promise.all([client.invalidateQueries({ queryKey: qk.apps }), templateChanged(client)]).then(() => {}),
   });
 }
 
@@ -66,52 +56,6 @@ export function useTemplateSetup(slug: string) {
     mutationFn: (body: RequestOf<"templateSetup">) =>
       apiPost<ResponseOf<"templateSetup">>(routes.templateSetup(slug), body),
     onSuccess: () =>
-      Promise.all([client.invalidateQueries({ queryKey: qk.apps }), templateChanged(client, slug)]).then(() => {}),
-  });
-}
-
-/** POST /api/templates/:slug/publish → {template: summary}: one of the reader's own drafts into the gallery. */
-export function usePublishTemplate() {
-  const client = useQueryClient();
-  return useMutation({
-    mutationFn: (slug: string) => post<TemplateStatusChange>(routes.templatePublish(slug)),
-    onSuccess: (res, slug) => templateChanged(client, slug, res),
-  });
-}
-
-/** POST /api/templates/:slug/unpublish: back to a draft only its author sees. */
-export function useUnpublishTemplate() {
-  const client = useQueryClient();
-  return useMutation({
-    mutationFn: (slug: string) => post<TemplateStatusChange>(routes.templateUnpublish(slug)),
-    onSuccess: (res, slug) => templateChanged(client, slug, res),
-  });
-}
-
-/** DELETE /api/templates/:slug: one of the reader's own; apps already made from it stay. */
-export function useDeleteTemplate() {
-  const client = useQueryClient();
-  return useMutation({
-    mutationFn: (slug: string) => apiFetch<ResponseOf<"templateDelete">>(routes.template(slug), { method: "DELETE" }),
-    onSuccess: (_res, slug) => {
-      client.removeQueries({ queryKey: qk.template(slug), exact: true });
-      return client.invalidateQueries({ queryKey: qk.templateLists });
-    },
-  });
-}
-
-/** POST /api/templates {appSlug, …} → 201 {template, warnings, skipped}: one of the reader's apps exported as a draft.
- *  A 400 carries every reason it would not make a working template in the ApiFailure's `errors`. */
-export function useCreateTemplate() {
-  const client = useQueryClient();
-  return useMutation({
-    mutationFn: (body: RequestOf<"templateCreate">) => apiPost<ResponseOf<"templateCreate">>(routes.templates(), body),
-    onSuccess: (res) => {
-      client.setQueryData<TemplateDetail>(qk.template(res.template.slug), {
-        template: res.template,
-        warnings: res.warnings,
-      });
-      return client.invalidateQueries({ queryKey: qk.templateLists });
-    },
+      Promise.all([client.invalidateQueries({ queryKey: qk.apps }), templateChanged(client)]).then(() => {}),
   });
 }

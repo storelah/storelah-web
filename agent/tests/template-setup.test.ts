@@ -24,7 +24,7 @@ const TODAY = "2026-11-15";
 const STAGES = ["app", "rows", "engine", "posting"] as const;
 
 async function load() {
-  const [client, t, drizzle, templates, setup, store, defaults] = await Promise.all([
+  const [client, t, drizzle, templates, setup, store, defaults, rows] = await Promise.all([
     import("@/lib/db/client"),
     import("@/lib/db/schema"),
     import("drizzle-orm"),
@@ -32,14 +32,16 @@ async function load() {
     import("@/lib/templates/setup"),
     import("@/lib/money/store"),
     import("./fixtures/templates"),
+    import("./fixtures/storelah-row"),
   ]);
-  return { ...client, t, ...drizzle, ...templates, ...setup, ...store, ...defaults };
+  return { ...client, t, ...drizzle, ...templates, ...setup, ...store, ...defaults, ...rows };
 }
 type Lib = Awaited<ReturnType<typeof load>>;
 
 describe("setting up a template", { skip }, () => {
   let lib: Lib;
   const tenants: string[] = [];
+  const rows: string[] = [];
 
   before(async () => {
     lib = await load();
@@ -47,16 +49,17 @@ describe("setting up a template", { skip }, () => {
 
   after(async () => {
     if (tenants.length) await lib.db.delete(lib.t.tenants).where(lib.inArray(lib.t.tenants.id, tenants));
+    await lib.dropStorelahRows(rows);
     await lib.pool.end();
   });
 
-  /** A tenant of its own with a draft of `spec`, which its author may set up. */
+  /** A tenant of its own, and `spec` as one of Storelah's templates under a test slug: only those set up. */
   const fresh = async (spec: TemplateSpec = EXPENSES_V2) => {
     const [{ id }] = await lib.db.insert(lib.t.tenants).values({ name: "template setup test" }).returning({ id: lib.t.tenants.id });
     tenants.push(id);
-    const made = await lib.createDraft(id, spec);
-    assert.ok(made.ok, made.ok ? "" : made.errors.join("; "));
-    return { tenantId: id, slug: made.value.slug };
+    const slug = await lib.storelahRow(`test-setup-${randomUUID().slice(0, 8)}`, spec);
+    rows.push(slug);
+    return { tenantId: id, slug };
   };
   const key = () => `setup-${randomUUID()}`;
   const setUp = (tenantId: string, slug: string, answers: unknown = AINA_ANSWERS, clientKey = key(), fail?: (stage: string) => void) =>
@@ -162,7 +165,7 @@ describe("setting up a template", { skip }, () => {
     assert.deepEqual(await setUp(tenantId, slug, AINA_ANSWERS, "short"), { ok: false, status: 400, error: "clientKey: 8 to 64 letters, digits, - or _" });
     assert.deepEqual(await counts(tenantId), NONE);
     // A template with no setup is /adopt's.
-    assert.deepEqual(await setUp(tenantId, "exercise-none"), { ok: false, status: 404, error: "Template not found" });
+    assert.deepEqual(await setUp(tenantId, "exercise-none"), { ok: false, status: 404, error: lib.TEMPLATE_GONE });
   });
 
   test("a setup with no engine sets Gym's Cost per visit from an answer", async () => {

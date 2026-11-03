@@ -1,6 +1,6 @@
 // The views of the app page under its bar: the Overview (the renderer, over the batch data query, then "Add
 // Component" for a writable session), Data (every table's entries, with add, delete and undo: DataTables) and Settings
-// (the app's description and colour, AppAbout, then the structure editor: name, columns, components, publish, delete).
+// (the app's description and colour, AppAbout, then the structure editor: name, columns, components, delete).
 
 import { isLayoutFixed } from "@storelah/shared/templates/spec";
 

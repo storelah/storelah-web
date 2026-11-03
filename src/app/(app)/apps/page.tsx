@@ -49,7 +49,7 @@ export default async function AppsPage({ searchParams }: { searchParams: Promise
  * opens its template page, which says to set it up in the Storelah app.
  */
 async function NoAppsYet({ tenantId }: { tenantId: string }) {
-  const starters = featured((await readGallery({ mine: false })).published);
+  const starters = featured((await readGallery()).published);
   const details = await Promise.all(starters.map((s) => getTemplate(s.slug, tenantId).catch(() => null)));
   const setup = new Set(details.filter((d) => d && needsSetup(d.spec)).map((d) => d!.slug));
   const hrefOf = (slug: string) => (setup.has(slug) ? templateHref(slug) : `/build?template=${encodeURIComponent(slug)}`);

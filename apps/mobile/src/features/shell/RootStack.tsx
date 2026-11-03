@@ -28,7 +28,6 @@ export function RootStack() {
       <Stack.Screen name="setup" options={{ presentation: "card" }} />
       <Stack.Screen name="apps/[slug]/design" options={sheet([0.6, 1])} />
       <Stack.Screen name="apps/[slug]/identity" options={sheet([0.6, 1])} />
-      <Stack.Screen name="apps/[slug]/publish" options={sheet([1])} />
       <Stack.Screen name="held/[id]" options={sheet([0.6, 1])} />
       {/* One entry sheet at a time: a row pushes this route per tap, so taps landing while one is opening or open
           (quick taps, the same row twice, another row) would each stack another sheet. Singular, a second push brings

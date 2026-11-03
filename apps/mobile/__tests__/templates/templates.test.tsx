@@ -233,14 +233,12 @@ describe("template page and actions", () => {
       if (path === `/api/templates/${t.slug}` && (init?.method ?? "GET") === "GET")
         return json(200, { template: t, warnings });
       if (path.endsWith("/adopt")) return json(200, { slug: "gym-2", name: t.name });
-      if (path.endsWith("/publish")) return json(200, { template: { ...t, status: "published", spec: undefined } });
-      if (path === `/api/templates/${t.slug}`) return json(200, { ok: true });
       return json(200, { templates: [], mine: [] });
     });
     show(<TemplateDetail slug={t.slug} onMissing={jest.fn()} />);
   };
 
-  it("tells its story with things to say, and makes an app from it in one tap", async () => {
+  it("tells its story with things to say, and makes an app from it in one tap, with no Customise", async () => {
     // Storelah's Gym as the seed writes it: its own story and examples.
     const seeded = DEFAULT_TEMPLATES.find((d) => d.slug === "exercise")!;
     const t = template({
@@ -268,9 +266,10 @@ describe("template page and actions", () => {
       expect(screen.queryByText(gone)).toBeNull();
     expect(screen.getByText("Shown with sample entries")).toBeOnTheScreen();
     expect(screen.queryAllByTestId(/^app-icon-/, { includeHiddenElements: true })).toHaveLength(0);
-    expect(screen.queryByTestId("template-delete")).toBeNull();
-    fireEvent.press(screen.getByTestId("template-customise"));
-    expect(mockPush).toHaveBeenCalledWith(`/build?template=${t.slug}`);
+    // Use Template is the one action: no Customise (Build is gone), nothing of an author's.
+    for (const gone of ["template-customise", "template-publish", "template-unpublish", "template-delete"])
+      expect(screen.queryByTestId(gone)).toBeNull();
+    expect(screen.queryByText(/Customise/)).toBeNull();
     fireEvent.press(screen.getByTestId("template-adopt"));
     await waitFor(() => expect(mockDismissTo).toHaveBeenCalledWith("/apps/gym-2"));
     expect(calls()).toContain(`POST /api/templates/${t.slug}/adopt`);
@@ -293,25 +292,6 @@ describe("template page and actions", () => {
     expect(screen.getAllByText("Track it")).toHaveLength(1);
     expect(within(screen.getByTestId("template-story")).getByText("Track it")).toBeOnTheScreen();
     expect(screen.queryByText("Say it like this")).toBeNull();
-  });
-
-  it("lets the author publish a draft, notes the export's warnings, and discards it after confirming", async () => {
-    const t = template({ slug: "mine", status: "draft", isMine: true, isDefault: false, authorName: "Ada" });
-    open(t, ["Add a form for Sets"]);
-    await screen.findByText("Draft by Ada");
-    expect(screen.getByText("Only you can see this draft.")).toBeOnTheScreen();
-    expect(screen.getByText("• Add a form for Sets")).toBeOnTheScreen();
-    expect(screen.queryByTestId("template-adopt")).toBeNull();
-    fireEvent.press(screen.getByTestId("template-publish"));
-    await waitFor(() => expect(calls()).toContain("POST /api/templates/mine/publish"));
-
-    const alert = jest.spyOn(Alert, "alert").mockImplementation(() => {});
-    fireEvent.press(screen.getByTestId("template-delete"));
-    const buttons = alert.mock.calls[0][2]!;
-    await act(async () => buttons.find((b) => b.style === "destructive")!.onPress!());
-    await waitFor(() => expect(mockDismissTo).toHaveBeenCalledWith("/templates"));
-    expect(calls()).toContain("DELETE /api/templates/mine");
-    alert.mockRestore();
   });
 
   it("shows every reason the server gave when an action fails, and keeps the buttons", async () => {

@@ -4,7 +4,6 @@ import { AppHeader } from "@/components/AppHeader";
 import { AppView } from "@/components/AppView";
 import { DeleteAppSection } from "@/components/DeleteAppSection";
 import { DesignViewBox } from "@/components/DesignViewBox";
-import { PublishTemplateSection } from "@/components/PublishTemplateSection";
 import { SchemaEditor } from "@/components/SchemaEditor";
 import { DataTables } from "@/components/renderer/DataTables";
 import { Renderer } from "@/components/renderer/Renderer";
@@ -81,7 +80,6 @@ export default async function AppPage({
         {view === "structure" && (
           <div className="space-y-6">
             {!fixed && <SchemaEditor bundle={bundle} />}
-            {!fixed && <PublishTemplateSection app={bundle.app} />}
             <DeleteAppSection app={bundle.app} />
           </div>
         )}

@@ -213,9 +213,10 @@ describe("blocks cards on Postgres", { skip }, () => {
     const config = (key: string) => comps().find((c) => (c.config as BlocksConfig).key === key)!.config as BlocksConfig;
 
     before(async () => {
-      const made = await lib.createDraft(tenantId, EXPENSES_V2);
-      assert.ok(made.ok, made.ok ? "" : made.errors.join("; "));
-      const set = await lib.setupTemplate(tenantId, made.value.slug, { answers: AINA_ANSWERS, clientKey: `blocks-${randomUUID()}` }, { today: SETUP_DAY });
+      // Expenses as one of Storelah's templates, under a test slug: only those set up.
+      const { storelahRow } = await import("./fixtures/storelah-row");
+      const template = await storelahRow(`test-blocks-${randomUUID().slice(0, 8)}`, EXPENSES_V2);
+      const set = await lib.setupTemplate(tenantId, template, { answers: AINA_ANSWERS, clientKey: `blocks-${randomUUID()}` }, { today: SETUP_DAY });
       assert.ok(set.ok, set.ok ? "" : set.error);
       slug = set.slug;
       bundle = (await lib.getAppBundle(tenantId, slug))!;

@@ -1,17 +1,21 @@
 /**
- * Adoption's link to its template and `layout.fixed` on Postgres (docs/architecture/template-foundation.md section 1):
- * an adopted app keeps the template's slug, revision, config and table rules; a template with setup is refused by
- * /adopt and by a build, a saved conversation's slug included; and each route a fixed layout refuses says so, through
- * the function it calls. scripts/smoke-mobile.ts asks the same routes over HTTP.
+ * Adoption's link to its template and `layout.fixed` on Postgres (docs/architecture/template-foundation.md section 1),
+ * and Storelah's templates only ("Expenses only"): an adopted app keeps the template's slug, revision, config and table
+ * rules; a template with setup is refused by /adopt; each route a fixed layout refuses says so, through the function
+ * it calls; and after the seed the gallery is Expenses alone, a removed template and anyone's own answer as gone, and
+ * an app made from a removed template still opens, reads its Data and draws its Settings. scripts/smoke-mobile.ts asks
+ * the same routes over HTTP.
  *
  * Needs a real, migrated Postgres, so it is skipped unless TEST_DATABASE_URL is set (see tenant-isolation.test.ts).
+ * The only test file that runs the whole seed (its retiring step takes every other Storelah row off the gallery), so
+ * the rows it adds as Storelah's are never retired from under another file's test.
  */
 import { after, before, describe, test } from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { COLUMNS_LOCKED_REASON } from "@storelah/shared/records/write-policy";
 import { LAYOUT_FIXED_REASON, SETUP_NEEDED_APP_REASON, SETUP_NEEDED_WEB_REASON, type TemplateSpec } from "@storelah/shared/templates/spec";
-import { EXPENSES_V2 } from "../../packages/shared/test/expenses-v2";
+import type { DefaultTemplate } from "@/lib/templates/defaults";
 
 const url = process.env.TEST_DATABASE_URL;
 const skip = url ? false : "set TEST_DATABASE_URL to a migrated throwaway Postgres to run it";
@@ -19,18 +23,20 @@ const skip = url ? false : "set TEST_DATABASE_URL to a migrated throwaway Postgr
 if (url) process.env.DATABASE_URL = url;
 
 async function load() {
-  const [client, t, drizzle, templates, defaults, apps, schemaEdit, conversations, seed] = await Promise.all([
+  const [client, t, drizzle, templates, spec, blueprint, fixtures, apps, schemaEdit, data, seed] = await Promise.all([
     import("@/lib/db/client"),
     import("@/lib/db/schema"),
     import("drizzle-orm"),
     import("@/lib/templates/templates"),
+    import("@/lib/templates/spec"),
+    import("@/lib/ai/blueprint"),
     import("./fixtures/templates"),
     import("@/lib/apps"),
     import("@/lib/schema-edit"),
-    import("@/lib/conversations"),
+    import("@/lib/component-data"),
     import("../../scripts/templates-seed"),
   ]);
-  return { ...client, t, ...drizzle, ...templates, ...defaults, ...apps, ...schemaEdit, ...conversations, ...seed };
+  return { ...client, t, ...drizzle, ...templates, toBlueprint: spec.toBlueprint, ...blueprint, ...fixtures, ...apps, ...schemaEdit, ...data, ...seed };
 }
 type Lib = Awaited<ReturnType<typeof load>>;
 
@@ -40,20 +46,46 @@ const FIXED_GYM = (lib: Lib): TemplateSpec => {
   return { ...structuredClone(spec), layout: { ...spec.layout, fixed: true } };
 };
 const phone = new Headers({ "x-client": "ios" });
+const GONE = "That template is no longer available.";
+
+/** A Storelah row (no tenant, published), as the seed writes one; `slug` defaults to the template's own. */
+async function storelahRow(lib: Lib, d: DefaultTemplate, slug = d.slug) {
+  const values = {
+    name: d.name,
+    description: d.description,
+    goodFor: d.goodFor,
+    story: d.story ?? "",
+    examples: d.examples ?? [],
+    category: d.category,
+    starter: d.starter ?? false,
+    icon: d.spec.app.icon ?? null,
+    iconColor: d.spec.app.iconColor ?? null,
+    color: d.spec.app.color ?? null,
+    spec: d.spec,
+    status: "published" as const,
+    authorName: lib.STORELAH_AUTHOR,
+    publishedAt: new Date(),
+  };
+  await lib.db
+    .insert(lib.t.templates)
+    .values({ slug, tenantId: null, ...values })
+    .onConflictDoUpdate({ target: lib.t.templates.slug, set: values, setWhere: lib.sql`${lib.t.templates.tenantId} is null` });
+}
 
 describe("adoption's link and a fixed layout", { skip }, () => {
   let lib: Lib;
   const tenants: string[] = [];
+  /** A Storelah template with no setup, under a test slug: Expenses, the one default, only sets up. */
+  const gymSlug = `test-gym-${randomUUID().slice(0, 8)}`;
 
   before(async () => {
     lib = await load();
-    // Gym and Kedai are adopted by their default slugs.
-    await lib.seedTemplates({ log: false });
+    await lib.upsertDefaults({ log: false });
   });
 
   after(async () => {
     if (tenants.length) await lib.db.delete(lib.t.tenants).where(lib.inArray(lib.t.tenants.id, tenants));
-    await lib.pool.end();
+    await lib.db.delete(lib.t.templates).where(lib.eq(lib.t.templates.slug, gymSlug));
   });
 
   const fresh = async () => {
@@ -61,45 +93,39 @@ describe("adoption's link and a fixed layout", { skip }, () => {
     tenants.push(id);
     return id;
   };
-  /** A draft of `spec` in the tenant's account, adoptable by them. */
-  const draft = async (tenantId: string, spec: TemplateSpec) => {
-    const made = await lib.createDraft(tenantId, spec);
-    assert.ok(made.ok, made.ok ? "" : made.errors.join("; "));
-    return made.value.slug;
-  };
   const appRow = (tenantId: string, slug: string) =>
     lib.withTenant(tenantId, async (tx) => (await tx.select().from(lib.t.apps).where(lib.and(lib.eq(lib.t.apps.tenantId, tenantId), lib.eq(lib.t.apps.slug, slug))))[0]);
+  /** Gym adopted from its Storelah row, as it was before Expenses was the only template. */
+  const adoptGym = async (tenantId: string) => {
+    await storelahRow(lib, lib.ALL_TEMPLATES.find((d) => d.slug === "exercise")!, gymSlug);
+    const adopted = await lib.adoptTemplate(tenantId, gymSlug);
+    assert.ok(adopted.ok, adopted.ok ? "" : adopted.errors.join("; "));
+    return adopted.value.slug;
+  };
 
-  /** An adopted Gym whose layout is the template's, with a component id and a table id. */
+  /** An app made from a fixed Gym, as adopting one makes it, with a component id and a table id. */
   const fixedApp = async () => {
     const tenantId = await fresh();
-    const adopted = await lib.adoptTemplate(tenantId, await draft(tenantId, FIXED_GYM(lib)));
-    assert.ok(adopted.ok);
-    const bundle = (await lib.getAppBundle(tenantId, adopted.value.slug))!;
-    return { tenantId, slug: adopted.value.slug, bundle, componentId: bundle.components[0].id, collectionId: bundle.collections[0].id, fieldId: bundle.collections[0].fields[0].id };
+    const spec = FIXED_GYM(lib);
+    const made = await lib.applyBlueprint(tenantId, "fixed gym", lib.toBlueprint(spec), { ...lib.templateLink("exercise", spec), color: spec.app.color ?? null });
+    const bundle = (await lib.getAppBundle(tenantId, made.slug))!;
+    return { tenantId, slug: made.slug, bundle, componentId: bundle.components[0].id, collectionId: bundle.collections[0].id, fieldId: bundle.collections[0].fields[0].id };
   };
 
   test("an adopted app keeps its template's slug, revision, config and table rules", async () => {
     const tenantId = await fresh();
-    const adopted = await lib.adoptTemplate(tenantId, "exercise");
-    assert.ok(adopted.ok);
-    const app = await appRow(tenantId, adopted.value.slug);
-    assert.equal(app.templateSlug, "exercise");
+    const slug = await adoptGym(tenantId);
+    const app = await appRow(tenantId, slug);
+    assert.equal(app.templateSlug, gymSlug);
     assert.equal(app.templateRevision, 1);
     assert.deepEqual(app.config, { layout: lib.ALL_TEMPLATES.find((d) => d.slug === "exercise")!.spec.layout });
     // Gym keeps its column editing.
-    const bundle = (await lib.getAppBundle(tenantId, adopted.value.slug))!;
+    const bundle = (await lib.getAppBundle(tenantId, slug))!;
     assert.deepEqual(bundle.collections.map((c) => [c.writePolicy, c.schemaLocked]), [["open", false]]);
     // The wire carries the link.
-    const wire = await lib.appBundleResponse(tenantId, adopted.value.slug);
-    assert.equal(wire?.app.templateSlug, "exercise");
+    const wire = await lib.appBundleResponse(tenantId, slug);
+    assert.equal(wire?.app.templateSlug, gymSlug);
     assert.equal(wire?.app.templateRevision, 1);
-
-    // An old spec (no specVersion) is linked too, as its first revision, with no config.
-    const old = await lib.adoptTemplate(tenantId, "shop-sales");
-    assert.ok(old.ok);
-    const oldApp = await appRow(tenantId, old.value.slug);
-    assert.deepEqual([oldApp.templateSlug, oldApp.templateRevision, oldApp.config], ["shop-sales", 1, null]);
   });
 
   test("a fixed layout locks every table's columns", async () => {
@@ -109,27 +135,10 @@ describe("adoption's link and a fixed layout", { skip }, () => {
 
   test("/adopt refuses a template with setup, in the phone's words or the web's", async () => {
     const tenantId = await fresh();
-    const slug = await draft(tenantId, EXPENSES_V2);
-    assert.deepEqual(await lib.adoptTemplate(tenantId, slug, lib.setupNeededReason(phone)), { ok: false, status: 400, errors: [SETUP_NEEDED_APP_REASON] });
-    assert.deepEqual(await lib.adoptTemplate(tenantId, slug, lib.setupNeededReason(new Headers())), { ok: false, status: 400, errors: [SETUP_NEEDED_WEB_REASON] });
+    assert.deepEqual(await lib.adoptTemplate(tenantId, "personal-finance", lib.setupNeededReason(phone)), { ok: false, status: 400, errors: [SETUP_NEEDED_APP_REASON] });
+    assert.deepEqual(await lib.adoptTemplate(tenantId, "personal-finance", lib.setupNeededReason(new Headers())), { ok: false, status: 400, errors: [SETUP_NEEDED_WEB_REASON] });
     const apps = await lib.withTenant(tenantId, (tx) => tx.select({ id: lib.t.apps.id }).from(lib.t.apps).where(lib.eq(lib.t.apps.tenantId, tenantId)));
     assert.equal(apps.length, 0);
-  });
-
-  test("a build refuses a template with setup, also through a saved conversation's slug", async () => {
-    const tenantId = await fresh();
-    const slug = await draft(tenantId, EXPENSES_V2);
-    assert.deepEqual(await lib.templateForBuild(tenantId, slug, phone), { ok: false, status: 400, error: SETUP_NEEDED_APP_REASON });
-
-    const userId = randomUUID();
-    await lib.db.insert(lib.t.authUsers).values({ id: userId, name: "adoption", email: `${userId}@test.invalid`, tenantId });
-    const conversationId = randomUUID();
-    await lib.saveConversation(tenantId, userId, conversationId, [], slug);
-    const saved = await lib.getConversation(tenantId, userId, conversationId);
-    assert.equal(saved?.templateSlug, slug);
-    assert.deepEqual(await lib.templateForBuild(tenantId, saved!.templateSlug!, new Headers()), { ok: false, status: 400, error: SETUP_NEEDED_WEB_REASON });
-    // A template with no setup still starts a build.
-    assert.equal((await lib.templateForBuild(tenantId, "exercise", phone)).ok, true);
   });
 
   test("POST views: saveView refuses a fixed layout", async () => {
@@ -143,14 +152,13 @@ describe("adoption's link and a fixed layout", { skip }, () => {
     assert.deepEqual(await lib.saveView(tenantId, slug, "Mine", view), { ok: false, errors: [LAYOUT_FIXED_REASON] });
   });
 
-  test("POST views/design: the route's check reads the app's config", async () => {
+  test("a fixed layout is read from the app's config", async () => {
     const { bundle } = await fixedApp();
     const { isLayoutFixed } = await import("@storelah/shared/templates/spec");
     assert.equal(isLayoutFixed(bundle.app.config), true);
     const tenantId = await fresh();
-    const open = await lib.adoptTemplate(tenantId, "exercise");
-    assert.ok(open.ok);
-    assert.equal(isLayoutFixed((await lib.getAppBundle(tenantId, open.value.slug))!.app.config), false);
+    const open = await adoptGym(tenantId);
+    assert.equal(isLayoutFixed((await lib.getAppBundle(tenantId, open))!.app.config), false);
   });
 
   test("DELETE components/[id]: removeComponent refuses and keeps the card", async () => {
@@ -173,11 +181,111 @@ describe("adoption's link and a fixed layout", { skip }, () => {
     assert.deepEqual(await lib.removeField(tenantId, collectionId, fieldId), { ok: false, error: COLUMNS_LOCKED_REASON });
   });
 
-  test("GET spec and POST /api/templates: the export says the layout is fixed", async () => {
+  test("GET spec: the export says the layout is fixed", async () => {
     const { tenantId, slug } = await fixedApp();
     assert.equal((await lib.exportAppSpec(tenantId, slug))?.fixed, true);
-    const other = await lib.adoptTemplate(tenantId, "exercise");
-    assert.ok(other.ok);
-    assert.equal((await lib.exportAppSpec(tenantId, other.value.slug))?.fixed, false);
+    const other = await adoptGym(tenantId);
+    assert.equal((await lib.exportAppSpec(tenantId, other))?.fixed, false);
+  });
+});
+
+describe("Storelah's templates only: the seed leaves Expenses alone on the gallery", { skip }, () => {
+  let lib: Lib;
+  const tenants: string[] = [];
+  const mineSlug = `test-mine-${randomUUID().slice(0, 8)}`;
+  let tenantId = "";
+  /** An app the tenant made from Gym while it was still listed. */
+  let oldApp = "";
+
+  before(async () => {
+    lib = await load();
+    // As production was before: every template Storelah seeded, published.
+    for (const d of lib.ALL_TEMPLATES) await storelahRow(lib, d);
+    const [{ id }] = await lib.db.insert(lib.t.tenants).values({ name: "storelah only test" }).returning({ id: lib.t.tenants.id });
+    tenants.push(id);
+    tenantId = id;
+    // The tenant's own published template, as publishing wrote it.
+    const gym = lib.ALL_TEMPLATES.find((d) => d.slug === "exercise")!;
+    await lib.withTenant(tenantId, (tx) =>
+      tx.insert(lib.t.templates).values({ slug: mineSlug, tenantId, authorName: "Ada", name: "My gym", description: "", spec: gym.spec, status: "published", publishedAt: new Date() }),
+    );
+    const adopted = await lib.adoptTemplate(tenantId, "exercise");
+    assert.ok(adopted.ok, adopted.ok ? "" : adopted.errors.join("; "));
+    oldApp = adopted.value.slug;
+    const bundle = (await lib.getAppBundle(tenantId, oldApp))!;
+    await lib.withTenant(tenantId, (tx) =>
+      tx.insert(lib.t.records).values({ tenantId, collectionId: bundle.collections[0].id, data: { exercise: "Squat", sets: 3 }, source: "form" }),
+    );
+    await lib.seedTemplates({ log: false });
+  });
+
+  after(async () => {
+    if (tenants.length) await lib.db.delete(lib.t.tenants).where(lib.inArray(lib.t.tenants.id, tenants));
+    await lib.pool.end();
+  });
+
+  test("the gallery lists only Expenses, for anyone", async () => {
+    assert.deepEqual((await lib.listPublished()).map((x) => x.slug), ["personal-finance"]);
+    assert.deepEqual((await lib.listPublished(tenantId)).map((x) => x.slug), ["personal-finance"]);
+    assert.deepEqual((await lib.listPublishedDetails(tenantId)).map((x) => x.slug), ["personal-finance"]);
+  });
+
+  test("an old phone build that knows too little for Expenses gets an empty gallery, not an error", async () => {
+    const { catalogueOf, tooNew } = await import("@/lib/templates/cache");
+    const { minCatalogueOf } = await import("@storelah/shared/blocks/check");
+    // As the route reads it: the shared cache's list with each template's catalogue, filtered for the asking build.
+    const published = (await lib.listPublishedDetails()).map((x) => ({ ...x, minCatalogue: minCatalogueOf(x.spec) }));
+    const listed = (headers: Record<string, string>) => {
+      const hidden = tooNew(published, catalogueOf(new Headers(headers)));
+      return published.filter((x) => !hidden.has(x.slug)).map((x) => x.slug);
+    };
+    assert.deepEqual(listed({ "x-client": "ios" }), []);
+    assert.deepEqual(listed({ "x-client": "android", "x-catalogue": "0" }), []);
+    assert.deepEqual(listed({}), ["personal-finance"]);
+  });
+
+  test("a removed template and the tenant's own answer as gone, and adopting or setting up either is refused in words", async () => {
+    for (const slug of ["exercise", "todo-list", mineSlug]) {
+      assert.equal(await lib.getTemplate(slug, tenantId), null, slug);
+      assert.deepEqual(await lib.adoptTemplate(tenantId, slug), { ok: false, status: 404, errors: [GONE] }, slug);
+    }
+    const { setupTemplate } = await import("@/lib/templates/setup");
+    assert.deepEqual(await setupTemplate(tenantId, mineSlug, { answers: {}, clientKey: "storelah-only-1" }), { ok: false, status: 404, error: GONE });
+    assert.ok(await lib.getTemplate("personal-finance", tenantId));
+  });
+
+  test("every row stays: the removed ones as drafts with their adoption count, the tenant's as it was", async () => {
+    const rows = await lib.db.select().from(lib.t.templates).where(lib.inArray(lib.t.templates.slug, [...lib.ALL_TEMPLATES.map((d) => d.slug), mineSlug]));
+    assert.equal(rows.length, lib.ALL_TEMPLATES.length + 1);
+    const bySlug = new Map(rows.map((r) => [r.slug, r]));
+    assert.equal(bySlug.get("personal-finance")?.status, "published");
+    for (const d of lib.REMOVED_TEMPLATES) assert.equal(bySlug.get(d.slug)?.status, "draft", d.slug);
+    assert.ok((bySlug.get("exercise")?.adoptCount ?? 0) >= 1);
+    assert.deepEqual([bySlug.get(mineSlug)?.tenantId, bySlug.get(mineSlug)?.status], [tenantId, "published"]);
+  });
+
+  test("a second run changes nothing", async () => {
+    const before = await lib.db.select().from(lib.t.templates).where(lib.inArray(lib.t.templates.slug, [...lib.REMOVED_TEMPLATES.map((d) => d.slug), mineSlug]));
+    assert.deepEqual(await lib.retireRemoved({ log: false }), []);
+    await lib.seedTemplates({ log: false });
+    const again = await lib.db.select().from(lib.t.templates).where(lib.inArray(lib.t.templates.slug, [...lib.REMOVED_TEMPLATES.map((d) => d.slug), mineSlug]));
+    const key = (r: (typeof before)[number]) => [r.slug, r.status, r.adoptCount, r.updatedAt.toISOString()].join(" ");
+    assert.deepEqual(again.map(key).sort(), before.map(key).sort());
+  });
+
+  test("an app made from a removed template still opens, reads its Data and draws its Settings", async () => {
+    const wire = await lib.appBundleResponse(tenantId, oldApp);
+    assert.ok(wire);
+    assert.equal(wire.app.templateSlug, "exercise");
+    assert.ok(wire.components.length > 0);
+    const overview = await lib.overviewData(tenantId, oldApp, []);
+    assert.ok(overview);
+    const col = (await lib.getCollectionContext(tenantId, wire.collections[0].id))!;
+    const page = await lib.tableRowsPage(tenantId, col, null, null);
+    assert.deepEqual(page.rows.map((r) => r.data.exercise), ["Squat"]);
+    // Its Settings: the structure it is drawn from, and nothing that reads the template it was made from fails.
+    const spec = await lib.exportAppSpec(tenantId, oldApp);
+    assert.ok(spec && spec.errors.length === 0);
+    assert.equal(spec.fixed, false);
   });
 });

@@ -40,7 +40,7 @@ after(async () => {
 });
 
 async function load() {
-  const [client, t, drizzle, apps, templates, defaults, contracts, themes, format, enums] = await Promise.all([
+  const [client, t, drizzle, apps, templates, defaults, contracts, themes, format, enums, spec, blueprint, seed] = await Promise.all([
     import("@/lib/db/client"),
     import("@/lib/db/schema"),
     import("drizzle-orm"),
@@ -51,8 +51,11 @@ async function load() {
     import("@/lib/themes"),
     import("@storelah/shared/format"),
     import("@storelah/shared/domain/enums"),
+    import("@/lib/templates/spec"),
+    import("@/lib/ai/blueprint"),
+    import("../../scripts/templates-seed"),
   ]);
-  return { ...client, t, ...drizzle, ...apps, ...templates, ...defaults, ...contracts, ...themes, ...format, APP_COLORS: enums.APP_COLORS };
+  return { ...client, t, ...drizzle, ...apps, ...templates, ...defaults, ...contracts, ...themes, ...format, APP_COLORS: enums.APP_COLORS, toBlueprint: spec.toBlueprint, applyBlueprint: blueprint.applyBlueprint, upsertDefaults: seed.upsertDefaults };
 }
 
 describe("mobile app routes: apps, app bundle, app spec", { skip }, () => {
@@ -65,35 +68,20 @@ describe("mobile app routes: apps, app bundle, app spec", { skip }, () => {
 
   before(async () => {
     lib = await load();
-    const { db, t, ALL_TEMPLATES, STORELAH_AUTHOR, adoptTemplate } = lib;
-    // One default template as a published row with no tenant, as scripts/templates-seed.ts writes it, under a test slug.
+    const { db, t, ALL_TEMPLATES, applyBlueprint, toBlueprint, templateLink, upsertDefaults } = lib;
+    // The gallery as the seed writes it (Expenses), for the templates list's shape.
+    await upsertDefaults({ log: false });
+    // An app made from one of Storelah's templates, as adopting it did, under a test slug: adopting needs a listed
+    // Storelah template without setup, and Expenses only sets up.
     const d = ALL_TEMPLATES.find((x) => x.spec.collections.length > 0 && x.spec.components.length > 0) ?? ALL_TEMPLATES[0];
-    await db.insert(t.templates).values({
-      slug: templateSlug,
-      tenantId: null,
-      publishedAt: new Date(),
-      name: d.name,
-      description: d.description,
-      goodFor: d.goodFor,
-      story: d.story ?? "",
-      examples: d.examples ?? [],
-      category: d.category,
-      starter: d.starter ?? false,
-      icon: d.spec.app.icon ?? null,
-      iconColor: d.spec.app.iconColor ?? null,
-      color: d.spec.app.color ?? null,
-      spec: d.spec,
-      status: "published",
-      authorName: STORELAH_AUTHOR,
-    });
     for (const name of ["a", "b"]) {
       const [tenant] = await db.insert(t.tenants).values({ name: `mobile-routes ${name}` }).returning({ id: t.tenants.id });
       tenantIds.push(tenant.id);
     }
     const adopted = [];
-    for (const id of [tenantIds[0], tenantIds[1], tenantIds[0]]) adopted.push(await adoptTemplate(id, templateSlug));
-    for (const r of adopted) assert.ok(r.ok, `adoptTemplate failed: ${r.ok ? "" : r.errors.join("; ")}`);
-    const [a, b, a2] = adopted.map((r) => (r.ok ? r.value.slug : ""));
+    for (const id of [tenantIds[0], tenantIds[1], tenantIds[0]])
+      adopted.push(await applyBlueprint(id, "mobile-routes", toBlueprint(d.spec), { ...templateLink(templateSlug, d.spec), color: d.spec.app.color ?? null }));
+    const [a, b, a2] = adopted.map((r) => r.slug);
     slugA = a;
     onlyA = a2;
     assert.equal(b, a);
@@ -102,8 +90,7 @@ describe("mobile app routes: apps, app bundle, app spec", { skip }, () => {
 
   after(async () => {
     if (!lib) return;
-    const { db, t, eq, inArray } = lib;
-    await db.delete(t.templates).where(eq(t.templates.slug, templateSlug));
+    const { db, t, inArray } = lib;
     if (tenantIds.length) await db.delete(t.tenants).where(inArray(t.tenants.id, tenantIds));
   });
 
@@ -140,16 +127,15 @@ describe("mobile app routes: apps, app bundle, app spec", { skip }, () => {
   });
 
   test("?detail=1 as the route sends it matches TemplatesResponse, each with its spec; the plain list does too", async () => {
-    const { listPublishedDetails, listMineDetails, listPublished, listMine } = lib;
-    const { markMine } = await import("@/lib/templates/cache");
+    const { listPublishedDetails, listPublished } = lib;
     // The same reads as src/app/api/templates/route.ts (cachedPublished is listPublishedDetails behind Next's cache).
-    const [published, mine] = await Promise.all([listPublishedDetails(), listMineDetails(tenantIds[0])]);
-    const detail = wire({ templates: markMine(published, mine), mine });
+    const published = await listPublishedDetails();
+    const detail = wire({ templates: published, mine: [] });
     assertShape(lib.TemplatesResponse, detail, "templates ?detail=1");
-    const row = (detail as { templates: { slug: string; spec?: unknown }[] }).templates.find((x) => x.slug === templateSlug);
+    const row = (detail as { templates: { slug: string; spec?: unknown }[] }).templates.find((x) => x.slug === "personal-finance");
     assert.ok(row && row.spec && typeof row.spec === "object", "the published template carries its spec");
-    const [plain, plainMine] = await Promise.all([listPublished(tenantIds[0]), listMine(tenantIds[0])]);
-    assertShape(lib.TemplatesResponse, wire({ templates: plain, mine: plainMine }), "templates");
+    const plain = await listPublished(tenantIds[0]);
+    assertShape(lib.TemplatesResponse, wire({ templates: plain, mine: [] }), "templates");
   });
 
   test("theme tokens equal the web's themeVars for every palette, uncoloured and switched off", async () => {

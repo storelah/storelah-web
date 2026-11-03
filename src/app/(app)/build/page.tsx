@@ -31,7 +31,7 @@ export default async function BuildPage({ searchParams }: { searchParams: Promis
   const tenantId = await currentTenantId();
   const [conversation, gallery, quotas] = await Promise.all([
     id ? getConversation(tenantId, member.userId, id) : null,
-    readGallery({ mine: false }),
+    readGallery(),
     readQuotas(models.models),
   ]);
   // The pick to open with: the conversation's base, else ?template= (any template the reader may see, their drafts included).

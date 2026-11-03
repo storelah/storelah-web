@@ -2,13 +2,11 @@ import Link from "next/link";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { ArrowRight01Icon, BubbleChatIcon, Layers01Icon, Shield01Icon } from "@hugeicons/core-free-icons";
 import { SignOutButton } from "@/components/auth/SignOutButton";
-import { templateHref } from "@/components/templates/links";
 import { ConnectedAis } from "@/components/connect/ConnectedAis";
 import { UsageQuotas } from "@/components/UsageQuotas";
 import { requirePageAccess } from "@/lib/access";
 import { currentTenantId } from "@/lib/db/tenant";
 import { weeklyUsage } from "@/lib/rate-limit";
-import { listMine } from "@/lib/templates/templates";
 import { BackButton } from "../notifications/BackButton";
 
 export const dynamic = "force-dynamic";
@@ -16,15 +14,14 @@ export const dynamic = "force-dynamic";
 /**
  * Settings: the Profile tab from sm up, and on a phone (whose bar has no Profile) the gear at the top right of Notifications.
  * Who is signed in (the account itself lives with Google; this page only shows it), this week's Build and Ingest
- * quotas (src/lib/rate-limit.ts), the AI apps connected to their data (Connected AIs, src/components/connect/ConnectedAis.tsx), the places that are not in the bottom bar (Chats, the template gallery, and Admin for
- * an admin), the templates they have made from their apps
- * (drafts included, each opening its page to publish, unpublish or delete it), and Log out. Members only, like every
+ * quotas (src/lib/rate-limit.ts), the AI apps connected to their data (Connected AIs, src/components/connect/ConnectedAis.tsx), the places that are not in the bottom bar (the template gallery, and Admin for
+ * an admin), and Log out. Members only, like every
  * app page; someone signed in without the pre-release code logs out from the landing page instead (OpenAppButton).
  */
 export default async function ProfilePage() {
   const user = await requirePageAccess();
   const tenantId = await currentTenantId();
-  const [templates, usage] = await Promise.all([listMine(tenantId), weeklyUsage(user.userId)]);
+  const usage = await weeklyUsage(user.userId);
   const places = [
     { href: "/chats", label: "Chats", sub: "Your conversations with the builder", icon: BubbleChatIcon },
     { href: "/templates", label: "Templates", sub: "Browse every template", icon: Layers01Icon },
@@ -71,21 +68,6 @@ export default async function ProfilePage() {
             </li>
           ))}
         </ul>
-      )}
-      {templates.length > 0 && (
-        <section className="space-y-3">
-          <h2 className="text-xl font-normal tracking-tight text-ink">Your templates</h2>
-          <ul className="surface divide-y divide-line">
-            {templates.map((t) => (
-              <li key={t.slug}>
-                <Link href={templateHref(t.slug)} className="flex items-center gap-3 px-5 py-4 transition hover:bg-surface/60">
-                  <span className="min-w-0 flex-1 truncate text-base text-ink">{t.name}</span>
-                  <span className="shrink-0 text-sm text-ink-3">{t.status === "draft" ? "Draft" : t.adoptCount > 0 ? `Published · adopted ${t.adoptCount}×` : "Published"}</span>
-                </Link>
-              </li>
-            ))}
-          </ul>
-        </section>
       )}
     </div>
   );

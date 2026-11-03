@@ -24,7 +24,7 @@ import { ENGINE_TABLES, engineOf, readFacts, writeEffects, type EngineTable, typ
 import { limitErrorMessage } from "@/lib/record-limits";
 import { writeRecords } from "@/lib/record-write";
 import { blueprintOf, checkTemplateSpec } from "./spec";
-import { countAdoption, freeAppName, getTemplate, templateLink } from "./templates";
+import { countAdoption, freeAppName, getTemplate, TEMPLATE_GONE, templateLink } from "./templates";
 
 /** The phone's key for one setup: it sends the same key again when it retries. */
 export const CLIENT_KEY = /^[A-Za-z0-9_-]{8,64}$/;
@@ -65,7 +65,7 @@ export async function setupTemplate(
   if (typeof body.clientKey !== "string" || !CLIENT_KEY.test(body.clientKey)) return { ok: false, status: 400, error: "clientKey: 8 to 64 letters, digits, - or _" };
   const clientKey = body.clientKey;
   const template = await getTemplate(slug, tenantId);
-  if (!template) return { ok: false, status: 404, error: "Template not found" };
+  if (!template) return { ok: false, status: 404, error: TEMPLATE_GONE };
   const check = checkTemplateSpec(template.spec);
   if (!check.ok) return { ok: false, status: 400, error: check.errors[0] ?? "This template can't be set up." };
   const spec = check.spec;

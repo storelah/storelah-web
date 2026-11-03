@@ -1,8 +1,7 @@
 // One template (web src/app/(app)/templates/[slug]/page.tsx + TemplateOverview + TemplateAbout): its author (and its
 // description beside a "good for" line only, templateCopy), what the reader can do with it (TemplateActions), its
-// story and the things to say to it, a draft's note, and the whole Overview drawn from sample entries, as an app made
-// from it would look once it has entries. The name is the screen's large title. A draft is the publish preview: only
-// its author can open it.
+// story and the things to say to it, and the whole Overview drawn from sample entries, as an app made from it would
+// look once it has entries. The name is the screen's large title. Only Storelah's published templates open.
 import { Stack, useRouter } from "expo-router";
 import { useMemo, useState } from "react";
 import { RefreshControl, ScrollView, StyleSheet, View } from "react-native";
@@ -54,39 +53,8 @@ function TemplateStory({ story, examples }: { story: string; examples: readonly 
 }
 
 /**
- * Above a draft's preview: who can see it, what publishing shares and that the preview is sample data, then the build
- * rules the app does not follow (it still works).
- */
-export function DraftNote({ warnings }: { warnings: readonly string[] }) {
-  return (
-    <View style={styles.note} testID="template-draft-note">
-      <Text variant="label">Only you can see this draft.</Text>
-      <Text variant="caption" tone="ink2">
-        Publishing lists the app’s tables, columns and views under your name. Your entries are never included: the
-        preview below is made-up sample data.
-      </Text>
-      {warnings.length > 0 ? (
-        <View style={styles.warnings}>
-          <Text variant="caption" tone="ink3">
-            {warnings.length === 1
-              ? "1 note on how it was exported"
-              : `${warnings.length} notes on how it was exported`}
-          </Text>
-          {warnings.map((w) => (
-            <Text key={w} variant="caption" tone="ink2">
-              {`• ${w}`}
-            </Text>
-          ))}
-        </View>
-      ) : null}
-    </View>
-  );
-}
-
-/**
  * A template with setup (`poc.html` SCREENS.template): its name, "Storelah · New", a phone with Home on it, the Story with
- * its figures in bold, "Say it like this", then "Use this template" held at the foot. Its author still has Publish,
- * Unpublish and Delete, under the phrases.
+ * its figures in bold, "Say it like this", then "Use this template" held at the foot.
  */
 function SetupTemplatePage({
   template,
@@ -102,7 +70,6 @@ function SetupTemplatePage({
   const copy = templateCopy(template);
   const today = spec.preview?.today ?? previewToday();
   const first = spec.setup?.steps[0]?.id;
-  const draft = template.status === "draft";
   return (
     <View style={[styles.setupPage, { paddingTop: top }]} testID="template-screen">
       <Stack.Screen options={{ headerShown: false }} />
@@ -114,7 +81,7 @@ function SetupTemplatePage({
           {template.name}
         </Text>
         <Text style={styles.setupByline}>
-          {draft ? bylineOf(template) : `${template.authorName} · ${usesLabel(template.adoptCount)}`}
+          {`${template.authorName} · ${usesLabel(template.adoptCount)}`}
         </Text>
         <HomePreview spec={spec} today={today} memoKey={specKey(template)} />
         <View style={styles.setupAbout} testID="template-story">
@@ -130,9 +97,6 @@ function SetupTemplatePage({
             </View>
           ) : null}
         </View>
-        {canWrite && template.isMine ? (
-          <TemplateActions slug={template.slug} name={template.name} draft={draft} mine setup />
-        ) : null}
       </ScrollView>
       {canWrite && first ? (
         <Foot>
@@ -176,7 +140,6 @@ export function TemplateDetail({ slug, onMissing }: { slug: string; onMissing: (
     }
   }
 
-  const draft = template?.status === "draft";
   const copy = template ? templateCopy(template) : null;
   if (template && spec && needsSetup(spec))
     return <SetupTemplatePage template={template} spec={spec} canWrite={state === "ready"} />;
@@ -219,14 +182,13 @@ export function TemplateDetail({ slug, onMissing }: { slug: string; onMissing: (
               {copy?.lead ? <Text tone="ink2">{copy.lead}</Text> : null}
             </View>
             {state === "ready" ? (
-              <TemplateActions slug={template.slug} name={template.name} draft={draft} mine={template.isMine} />
+              <TemplateActions slug={template.slug} />
             ) : null}
             {copy ? <TemplateStory story={copy.story} examples={copy.examples} /> : null}
             {spec ? (
               <>
-                {draft ? <DraftNote warnings={query.data?.warnings ?? []} /> : null}
                 <View style={styles.preview}>
-                  {draft ? null : <Text variant="eyebrow">Shown with sample entries</Text>}
+                  <Text variant="eyebrow">Shown with sample entries</Text>
                   <TemplatePreview spec={spec} today={today} memoKey={specKey(template)} />
                 </View>
               </>
@@ -250,14 +212,6 @@ const styles = StyleSheet.create({
     borderColor: COLORS.line,
   },
   section: { gap: SPACE.sm },
-  note: {
-    gap: SPACE.sm,
-    padding: SPACE.md,
-    backgroundColor: COLORS.surface,
-    borderRadius: RADII.lg,
-    borderCurve: "continuous",
-  },
-  warnings: { gap: SPACE.xs, paddingTop: SPACE.xs },
   preview: { gap: SPACE.sm },
   setupPage: { flex: 1, backgroundColor: COLORS.bg },
   setupBody: { gap: SPACE.md, paddingHorizontal: SPACE.md, paddingBottom: SPACE.md },

@@ -45,9 +45,10 @@ describe("Data's rows", { skip }, () => {
     lib = await load();
     const [{ id }] = await lib.db.insert(lib.t.tenants).values({ name: "data rows test" }).returning({ id: lib.t.tenants.id });
     tenantId = id;
-    const draft = await lib.createDraft(id, EXPENSES_V2);
-    assert.ok(draft.ok, draft.ok ? "" : draft.errors.join("; "));
-    const made = await lib.setupTemplate(id, draft.value.slug, { answers: AINA_ANSWERS, clientKey: `data-${randomUUID()}` }, { today: TODAY });
+    // Expenses as one of Storelah's templates, under a test slug: only those set up.
+    const { storelahRow } = await import("./fixtures/storelah-row");
+    const template = await storelahRow(`test-rows-${randomUUID().slice(0, 8)}`, EXPENSES_V2);
+    const made = await lib.setupTemplate(id, template, { answers: AINA_ANSWERS, clientKey: `data-${randomUUID()}` }, { today: TODAY });
     assert.ok(made.ok, JSON.stringify(made));
     slug = made.slug;
     const spending = await collection("expenses");
