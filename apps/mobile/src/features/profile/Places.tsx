@@ -9,8 +9,8 @@ import { ListRow, ListSection } from "@/ui/ListRow";
 export const ADMIN_URL = `${API_URL}/admin`;
 
 /**
- * The places that are not in the tab bar: Voice (only in a build that has LiveKit, never Expo Go), Chats, the
- * template gallery and, for an admin who is not in a read-only session, the admin panel. Admin stays on the web
+ * The places that are not in the tab bar: Voice (only in a build that has LiveKit, never Expo Go), the template
+ * gallery and, for an admin who is not in a read-only session, the admin panel. Admin stays on the web
  * (01-BACKEND-CONTRACT.md), so it opens there; the gallery is native (app/templates/*), since a browser sheet would
  * not carry the app's session and the web would ask to sign in.
  */
@@ -27,12 +27,6 @@ export function Places({ admin, voice = voiceAvailability().ok }: { admin: boole
           testID="settings-voice"
         />
       ) : null}
-      <ListRow
-        icon="chats"
-        title="Chats"
-        subtitle="Your conversations with the builder"
-        onPress={() => router.push(LINKS.chats)}
-      />
       <ListRow
         icon="apps"
         title="Templates"

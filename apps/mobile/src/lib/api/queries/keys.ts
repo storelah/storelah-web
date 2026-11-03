@@ -12,8 +12,6 @@ export const qk = {
   blocksPage: (slug: string, id: string, key: number | string) => ["apps", slug, "blocks", id, String(key)] as const,
   /** A money app's facts (GET /api/apps/:slug/money), under the app so a change to its numbers refetches them. */
   money: (slug: string) => ["apps", slug, "money"] as const,
-  /** An app as a template spec (GET /api/apps/:slug/spec): Build's finished-app card. */
-  appSpec: (slug: string) => ["apps", slug, "spec"] as const,
   /** Prefix of everything cached for every component. */
   components: ["components"] as const,
   /** Prefix of everything cached for one component (its data and its table rows). */
@@ -43,9 +41,6 @@ export const qk = {
   templateLists: ["templates", "list"] as const,
   templateList: (o: { detail?: boolean } = {}) => ["templates", "list", o.detail ? "detail" : "summary"] as const,
   template: (slug: string) => ["templates", "one", slug] as const,
-  conversations: ["conversations"] as const,
-  conversation: (id: string) => ["conversations", id] as const,
-  models: ["models"] as const,
   /** Settings → Connected AIs: the server's link, the connected AI apps and their recent activity. */
   connections: ["connections"] as const,
 };

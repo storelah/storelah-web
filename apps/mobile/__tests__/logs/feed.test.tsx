@@ -5,7 +5,6 @@ import { act, fireEvent, render, screen, waitFor, within } from "@testing-librar
 import { useEffect } from "react";
 import { AppState, RefreshControl, type AppStateStatus } from "react-native";
 
-import ChatsScreen from "../../app/chats/index";
 import { LogsFeed } from "@/features/logs/LogsFeed";
 import { useSession, type SessionState } from "@/lib/auth/session";
 import { kv } from "@/lib/kv";
@@ -415,37 +414,5 @@ describe("Notifications feed", () => {
     act(() => screen.UNSAFE_getByType(RefreshControl).props.onRefresh());
     expect(spinner()).toBe(true);
     await waitFor(() => expect(spinner()).toBe(false));
-  });
-});
-
-describe("Chats", () => {
-  it("lists conversations by day and opens one on Build", async () => {
-    respond({ conversations: [{ id: "c 1", title: "Gym tracker", updatedAt: new Date().toISOString() }] });
-    show(<ChatsScreen />);
-    expect(await screen.findByText("Gym tracker")).toBeOnTheScreen();
-    expect(screen.getByText("Today")).toBeOnTheScreen();
-    expect(path(0)).toBe("/api/conversations");
-    fireEvent.press(screen.getByRole("link", { name: /Gym tracker/ }));
-    await waitFor(() => expect(mockPush).toHaveBeenCalledWith("/build?c=c%201"));
-  });
-
-  it.each<SessionState>(["signedOut", "needsCode", "needsConsent"])(
-    "sends a %s session back through the gate without loading chats",
-    async (state) => {
-      sessionAs(state);
-      show(<ChatsScreen />);
-      expect(screen.getByText("redirect:/")).toBeOnTheScreen();
-      await act(async () => {});
-      expect(fetchMock).not.toHaveBeenCalled();
-    },
-  );
-
-  it("waits in place while the session is loading, without loading chats", async () => {
-    sessionAs("loading");
-    show(<ChatsScreen />);
-    expect(screen.getByLabelText("Loading")).toBeOnTheScreen();
-    expect(screen.queryByText("redirect:/")).toBeNull();
-    await act(async () => {});
-    expect(fetchMock).not.toHaveBeenCalled();
   });
 });

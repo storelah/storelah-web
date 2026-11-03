@@ -3,9 +3,8 @@
 #   URL=$(pnpm tsx --tsconfig tsconfig.json scripts/mobile-e2e-seed.ts)
 #   maestro test -e SESSION_URL="$URL" apps/mobile/.maestro
 # Seed again before each run: the last flow signs out. subflows/ hold shared steps and are not run on their own.
-# The capture flows need the web server's AI (Qwen) configured, and the builder flow ("Build an app with the builder",
-# tag ai) its build model. The flows that need more than the simulator run only when told, and do nothing otherwise:
-# "Capture a recording" with -e MIC=1 (words spoken into the Mac's microphone while it records), "Voice session gets
+# The capture flows need the web server's AI (Qwen) configured. The flows that need more than the simulator run only
+# when told, and do nothing otherwise: "Capture a recording" with -e MIC=1 (words spoken into the Mac's microphone while it records), "Voice session gets
 # ready" with -e LIVEKIT=1 (a LiveKit server and the voice agent; "Voice without a server" then does nothing, as it
 # expects none), and "Offline capture waits, then sends" on Android only (setAirplaneMode; on iOS, outbox/ covers it by
 # hand, with the web server stopped and started between its two flows: outbox/offline.yaml).
@@ -24,7 +23,7 @@ executionOrder:
     - "Add and delete entries"
     - "App structure (Settings view)"
     - "Notifications"
-    - "Settings and Chats"
+    - "Settings"
     - "Templates gallery"
     # In this order: Data fixes the Plan row Change your numbers reads, and setup makes a newer app for Home to open on,
     # where Data looks for its rows.
@@ -35,8 +34,6 @@ executionOrder:
     - "Held entry"
     - "Capture detail"
     - "Offline capture waits, then sends"
-    - "Build an app from a template"
-    - "Build an app with the builder"
     - "Capture a recording"
     - "Voice without a server"
     - "Voice session gets ready"

@@ -6,7 +6,7 @@ import { useSession } from "@/lib/auth/session";
 import { useStackMotion } from "@/ui/motion";
 import { COLORS } from "@/ui/tokens";
 
-// The gallery is pushed over the tabs (from Settings, or "Browse All Templates" on an empty Apps page or on Build).
+// The gallery is pushed over the tabs (from Settings' Templates row).
 // Its first screen has nothing below it in this stack, so it draws its own back button (BackToTabs).
 // A screen past the first, opened cold (a deep link) or pushed from outside the stack with `withAnchor`, keeps the
 // first screen below it, so its back button leads somewhere.

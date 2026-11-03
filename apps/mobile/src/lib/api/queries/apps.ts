@@ -22,18 +22,6 @@ export function useAppBundle(slug: string) {
   });
 }
 
-/**
- * GET /api/apps/:slug/spec: the app as a template spec (its tables, Overview and colour), which Build's finished-app
- * card draws from sample entries, as the web's NewAppCard does. A 404 means the app is gone (deleted since).
- */
-export function useAppSpec(slug: string) {
-  return useQuery({
-    queryKey: qk.appSpec(slug),
-    queryFn: () => apiFetch<ResponseOf<"appSpec">>(routes.appSpec(slug)),
-    enabled: slug !== "",
-  });
-}
-
 /** What the app page's palette changes: the app's colour, and whether its own page uses it. */
 export type AppAppearance = Pick<AppPatchRequest, "color" | "themed">;
 

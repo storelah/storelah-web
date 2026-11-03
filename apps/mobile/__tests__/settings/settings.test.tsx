@@ -17,7 +17,6 @@ import { useSession, type SessionState } from "@/lib/auth/session";
 import { registerOutbox, signOut } from "@/lib/auth/sign-out";
 import { consentGivenAt, giveConsent } from "@/lib/consent";
 import { kv } from "@/lib/kv";
-import { useBuildModelStore } from "@/store/build-model";
 import { COLORS, DARK_INK, DarkInkProvider, HOME } from "@/ui/tokens";
 import { useLogsVisit } from "@/store/logs-visit";
 
@@ -436,7 +435,7 @@ describe("Sign out", () => {
     kv.set("storelah:logsVisit", "2026-10-01T00:00:00.000Z");
     kv.set("storelah:onboarded", true);
     useLogsVisit.setState({ lastVisit: "2026-10-01T00:00:00.000Z" });
-    useBuildModelStore.getState().pick("qwen3.8-flash");
+    kv.set("storelah:buildModel", "qwen3.8-flash");
 
     await act(async () => {
       await expect(signOut(client)).resolves.toBe(true);
@@ -448,7 +447,6 @@ describe("Sign out", () => {
     expect(kv.get("storelah:logsVisit")).toBeNull();
     expect(useLogsVisit.getState().lastVisit).toBeNull();
     expect(kv.get("storelah:buildModel")).toBeNull();
-    expect(useBuildModelStore.getState().saved).toBeNull();
     expect(kv.get("storelah:onboarded")).toBe(true);
     expect(mockReplace).toHaveBeenCalledWith("/sign-in");
     alert.mockRestore();

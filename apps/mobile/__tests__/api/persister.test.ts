@@ -17,7 +17,6 @@ import {
   saveQueryCache,
   serialise,
 } from "@/lib/api/persister";
-import { useConversation } from "@/lib/api/queries/conversations";
 import { qk } from "@/lib/api/queries/keys";
 import { resetSessionCache } from "@/lib/auth/session";
 
@@ -45,24 +44,11 @@ describe("query persister", () => {
 
   it("never keeps a query that asks to be forgotten sooner than the max age (gcTime 0, staleTime Infinity)", async () => {
     const a = client();
-    await a.prefetchQuery({ queryKey: qk.conversation("c1"), queryFn: async () => ({ id: "c1" }), gcTime: 0 });
+    await a.prefetchQuery({ queryKey: ["notes", "c1"], queryFn: async () => ({ id: "c1" }), gcTime: 0 });
     await a.prefetchQuery({ queryKey: qk.apps, queryFn: async () => ({ apps: [] }), gcTime: MAX_AGE_MS - 1 });
     await saveQueryCache(a);
     expect(saved()).toBeNull();
     a.clear(); // drops the 24 h gc timer, so jest can exit
-  });
-
-  it("an open chat in Build (useConversation) is never saved, so a reopened chat is read afresh", async () => {
-    const a = client();
-    const wrapper = ({ children }: { children: ReactNode }) =>
-      createElement(QueryClientProvider, { client: a }, children);
-    const { result, unmount } = renderHook(() => useConversation("c1"), { wrapper });
-    await waitFor(() => expect(result.current.isSuccess).toBe(true));
-    const query = a.getQueryCache().find({ queryKey: qk.conversation("c1") });
-    expect(query?.meta).toEqual({ persist: false });
-    await saveQueryCache(a);
-    expect(saved()).toBeNull();
-    unmount();
   });
 
   it("tells caches apart by app version and by cache format", () => {
@@ -96,8 +82,8 @@ describe("query persister", () => {
     expect(saved()).not.toBeNull();
 
     a.removeQueries();
-    await a.prefetchQuery({ queryKey: qk.models, queryFn: () => Promise.reject(new Error("offline")) });
-    await a.prefetchQuery({ queryKey: qk.conversations, queryFn: async () => ["x"], meta: { persist: false } });
+    await a.prefetchQuery({ queryKey: ["summary"], queryFn: () => Promise.reject(new Error("offline")) });
+    await a.prefetchQuery({ queryKey: ["notes"], queryFn: async () => ["x"], meta: { persist: false } });
     await saveQueryCache(a);
     expect(saved()).toBeNull();
   });
@@ -152,7 +138,7 @@ describe("query persister", () => {
       const a = client();
       const stop = persistQueryCache(a);
       a.setQueryData(qk.apps, { apps: [] });
-      a.setQueryData(qk.models, { models: [] });
+      a.setQueryData(["summary"], { models: [] });
       expect(Storage.setItem).not.toHaveBeenCalled();
       jest.advanceTimersByTime(SAVE_THROTTLE_MS);
       await jest.runOnlyPendingTimersAsync();

@@ -1,6 +1,6 @@
-// Read a streamed response body (expo/fetch) as text as it arrives: the capture events (sse.ts) and, later, the build
-// stream. `chunk` is destructured from each read on purpose: the lint rule against `.value` (Reanimated shared values)
-// would flag `result.value`.
+// Read a streamed response body (expo/fetch) as text as it arrives: the capture events (sse.ts). `chunk` is
+// destructured from each read on purpose: the lint rule against `.value` (Reanimated shared values) would flag
+// `result.value`.
 
 type Chunks = {
   read(): Promise<{ done: boolean; value?: Uint8Array }>;

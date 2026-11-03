@@ -4,7 +4,7 @@
 //
 // Rules: only settled successes are kept (never an error, a pending fetch or a mutation); a query can opt out with
 // `meta: { persist: false }`, and one that asks to be forgotten sooner than MAX_AGE_MS (its gcTime) is never kept, so a
-// copy that lives only while its screen is open (a chat in Build) is never drawn from disk later; anything older than
+// copy that lives only while its screen is open is never drawn from disk later; anything older than
 // MAX_AGE_MS is dropped on save and on restore; a new app version or a CACHE_FORMAT bump (both in the buster) starts
 // from empty, since a cached shape may no longer match, but a new build number alone does not (see CACHE_FORMAT). The
 // cache is one user's: every change of who is signed in (resetSessionCache) clears it, and writes are serialised with

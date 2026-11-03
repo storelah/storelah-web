@@ -18,7 +18,7 @@ import { TemplatePreview, THUMB_ASPECT } from "./TemplatePreview";
 
 const AVATAR = 20;
 
-/** The line under a template's name on its page and in Build's preview: "14 uses", "Ada · 3 uses" or "Draft by Ada". */
+/** The line under a template's name on its page: "14 uses", "Ada · 3 uses" or "Draft by Ada". */
 export function bylineOf(t: Pick<Template, "isDefault" | "authorName" | "status" | "adoptCount">): string {
   return sharedByline(t);
 }
@@ -33,7 +33,7 @@ function TemplateCardImpl({
   template: Template;
   today: string;
   onOpen: (slug: string) => void;
-  /** Build's pick grid: the template picked there, said first in its label. */
+  /** A picked card: said first in its label. */
   picked?: boolean;
   hint?: string;
 }) {

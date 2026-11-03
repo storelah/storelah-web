@@ -6,7 +6,6 @@ import { router } from "expo-router";
 
 import { withdrawConsent } from "../consent";
 import { kv } from "../kv";
-import { useBuildModelStore } from "../../store/build-model";
 import { useLogsVisit } from "../../store/logs-visit";
 import { resetTreeStores } from "@/renderer/tree/store";
 import { useHomeStore } from "../../store/home";
@@ -59,11 +58,11 @@ export async function endSession(queryClient: QueryClient): Promise<void> {
   // old user's consent back.
   await signOutAndReset(queryClient);
   withdrawConsent();
-  // The Notifications and build-model stores read their kv keys once at load; reset them too, or the next account starts from
-  // this one's last visit and model pick.
+  // The Notifications store reads its kv key once at load; reset it too, or the next account starts from this one's
+  // last visit. An older build's model pick for the builder is let go of with it.
   kv.remove("storelah:logsVisit");
   useLogsVisit.setState({ lastVisit: null });
-  useBuildModelStore.getState().forget();
+  kv.remove("storelah:buildModel");
   usePendingStore.getState().clear();
   useFreshStore.getState().clear();
   useHomeStore.getState().reset();

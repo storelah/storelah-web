@@ -3,9 +3,7 @@ import { act, renderHook, waitFor } from "@testing-library/react-native";
 import type { ReactNode } from "react";
 
 import { ApiFailure } from "@/lib/api/client";
-import { useConversation } from "@/lib/api/queries/conversations";
 import { qk } from "@/lib/api/queries/keys";
-import { pickModel, quotaOf, useModels, type Models } from "@/lib/api/queries/models";
 import { useAddRecord, useDeleteRecords, useRestoreRecords } from "@/lib/api/queries/records";
 import { flattenRows, useCollectionRows, useComponentRows, type TablePage } from "@/lib/api/queries/rows";
 import { PENDING_POLL_MS, useCollectionSummary } from "@/lib/api/queries/summary";
@@ -119,7 +117,6 @@ describe("rows", () => {
     const { wrapper } = setup();
     renderHook(() => useCollectionRows(""), { wrapper });
     renderHook(() => useCollectionSummary(""), { wrapper });
-    renderHook(() => useConversation(null), { wrapper });
     expect(fetchMock).not.toHaveBeenCalled();
   });
 });
@@ -254,43 +251,5 @@ describe("templates", () => {
     expect(call(0)).toMatchObject({ path: "/api/templates/gym/adopt", method: "POST" });
     expect(client.getQueryState(qk.apps)?.isInvalidated).toBe(true);
     expect(client.getQueryState(qk.templateList())?.isInvalidated).toBe(true);
-  });
-});
-
-describe("conversations and models", () => {
-  it("useConversation reads one chat; a 404 is an error", async () => {
-    respond(200, { id: "c1", title: "Gym", templateSlug: null, messages: [{ id: "m" }] });
-    respond(404, { error: "Conversation not found" });
-    const { wrapper } = setup();
-    const ok = renderHook(() => useConversation("c1"), { wrapper });
-    await waitFor(() => expect(ok.result.current.data?.messages).toHaveLength(1));
-    const gone = renderHook(() => useConversation("c2"), { wrapper });
-    await waitFor(() => expect(gone.result.current.isError).toBe(true));
-    expect([call(0).path, call(1).path]).toEqual(["/api/conversations/c1", "/api/conversations/c2"]);
-    expect((gone.result.current.error as ApiFailure).status).toBe(404);
-  });
-
-  it("useModels reads the offer and quotas", async () => {
-    const offer: Models = {
-      models: ["qwen-max", "qwen-plus"],
-      default: "qwen-plus",
-      quotas: [{ id: "qwen-max", used: 10, left: 0, exhausted: true }],
-    };
-    respond(200, offer);
-    const { wrapper } = setup();
-    const { result } = renderHook(() => useModels(), { wrapper });
-    await waitFor(() => expect(result.current.data).toEqual(offer));
-    expect(call().path).toBe("/api/models");
-    expect(quotaOf(result.current.data, "qwen-max")?.exhausted).toBe(true);
-    expect(quotaOf(result.current.data, "qwen-plus")).toBeUndefined();
-  });
-
-  it("pickModel keeps a saved choice still on offer, else the default, else the first", () => {
-    const offer: Models = { models: ["a", "b"], default: "b", quotas: [] };
-    expect(pickModel(offer, "a")).toBe("a");
-    expect(pickModel(offer, "gone")).toBe("b");
-    expect(pickModel({ ...offer, default: null }, null)).toBe("a");
-    expect(pickModel({ models: [], default: null, quotas: [] }, "a")).toBeUndefined();
-    expect(pickModel(undefined, "a")).toBeUndefined();
   });
 });

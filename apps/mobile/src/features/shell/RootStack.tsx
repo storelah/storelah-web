@@ -1,4 +1,4 @@
-// The app's root stack (app/_layout.tsx): the tabs, the stacks pushed over them (Build, Templates, Settings, ...) and the
+// The app's root stack (app/_layout.tsx): the tabs, the stacks pushed over them (Templates, Settings, ...) and the
 // sheets over an app. Its own module so a routing test can mount the real stack without the fonts, splash and providers.
 import { Stack } from "expo-router";
 
@@ -14,14 +14,9 @@ const oneRecordSheet = () => "record";
 export function RootStack() {
   const motion = useStackMotion();
   return (
-    // HEADER_MATERIAL for the screens that turn their header on here (Chats, Voice, not-found); no visible effect without one.
+    // HEADER_MATERIAL for the screens that turn their header on here (Voice, not-found); no visible effect without one.
     <Stack screenOptions={{ ...HEADER_MATERIAL, ...motion, headerShown: false }} screenListeners={sheetDetentHaptics}>
       <Stack.Screen name="onboarding" options={{ presentation: "fullScreenModal" }} />
-      {/* One Build at a time. Its pick (store/build-pick.ts) is app-wide and cleared when Build closes, so a second
-          Build pushed over the first (Build > Browse All > a template > "Customise Template") would wipe the first's
-          pick on closing. Pushing /build?template= while a Build is open brings that Build forward with the new
-          pick instead. */}
-      <Stack.Screen name="build" dangerouslySingular />
       {/* Full pages pushed as cards, also when they're pushed over a sheet (a row's drawer, a record): with no
           presentation, expo-router draws a screen pushed over a modal route as a sheet too. */}
       <Stack.Screen name="numbers" options={{ presentation: "card" }} />

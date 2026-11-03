@@ -1,6 +1,6 @@
-# Settings (the gear on Notifications): profile, usage bars, Chats, Delete Account (opened, not done), back to Notifications.
+# Settings (the gear on Notifications): profile, usage bars, Delete Account (opened, not done), back to Notifications.
 appId: com.storelah.app
-name: Settings and Chats
+name: Settings
 tags: [settings]
 ---
 - tapOn:
@@ -14,19 +14,10 @@ tags: [settings]
     id: "quota-ingest"
 - assertVisible: ".*@storelah.test.*"
 - takeScreenshot: SIM-M4-settings
-# Chats, with the seeded conversation
-- tapOn: "Chats.*"
-- extendedWaitUntil:
-    visible:
-      id: "chat-.*"
-    timeout: 20000
-- assertNotVisible: "Your chats did not load"
-- takeScreenshot: SIM-M4-chats
-- assertVisible: "Settings"
-- tapOn:
-    id: "BackButton"
+# No Chats row: building an app by chat has ended.
+- assertNotVisible: "Chats.*"
 # Delete Account: the confirmation screen opens; leave without deleting
-# Below Voice, Chats, Templates and Sign Out: scrolled into view.
+# Below Voice, Templates and Sign Out: scrolled into view.
 - scrollUntilVisible:
     element:
       id: "settings-delete-account"
