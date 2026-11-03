@@ -123,7 +123,7 @@ export function AppPage({
     onScrollEnd: saveAnchor,
     toCard,
     showFoot,
-  } = useScrollAnchor(slug, view === "overview");
+  } = useScrollAnchor(slug, view === "overview", isLayoutFixed(bundle?.app.config));
   const treeScroll = useMemo(() => ({ toCard, showFoot }), [toCard, showFoot]);
   const onPageTouch = useCallback(() => hideTip(slug), [slug]);
   // A tip belongs to the page it was tapped on: leaving takes it away.

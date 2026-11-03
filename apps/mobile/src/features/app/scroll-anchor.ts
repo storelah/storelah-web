@@ -20,6 +20,15 @@ const UNDER_BAR = 8;
 /** A card's foot a tap brought into view sits this far above the page's bottom, clear of the floating bar (`poc.html` showCalFoot). */
 const FOOT_CLEARANCE = 100;
 
+/**
+ * The scroll offset that brings a card's top to just under the bar. A fixed app draws its own bar over a page padded
+ * by its height, with no inset from the native header: the card goes UNDER_BAR under that padding. Otherwise the
+ * native header's automatic inset puts it under the status bar and the header.
+ */
+export function cardScrollY(boxY: number, frameY: number, top: number, fixed: boolean): number {
+  return fixed ? boxY - UNDER_BAR : frameY + boxY - (top + BAR_HEIGHT + UNDER_BAR);
+}
+
 type Scrollable = { scrollTo: (to: { y: number; animated?: boolean }) => void };
 
 /** Measures a view against another, as a promise (null when it cannot be measured). */
@@ -40,9 +49,9 @@ function windowY(view: View): Promise<number> {
 /**
  * The page's side of the anchor. `enabled` is the Overview being shown. Hand `frame` to a view around the scroll
  * view, `content` to the view that holds everything scrolled, `registry` to the tiles (TileRegistryContext), and the
- * handlers to the scroll view.
+ * handlers to the scroll view. `fixed` is a fixed app's page, under its own bar.
  */
-export function useScrollAnchor(slug: string, enabled: boolean) {
+export function useScrollAnchor(slug: string, enabled: boolean, fixed = false) {
   const { top } = useSafeAreaInsets();
   const reduced = useReducedMotion();
   // The glance's top on Home: under the status bar, the sheet's date and the step above the glance.
@@ -130,9 +139,9 @@ export function useScrollAnchor(slug: string, enabled: boolean) {
       if (!tile || !host || !outer) return;
       restoring.current = false;
       const [box, frameY] = await Promise.all([boxOf(tile, host), windowY(outer)]);
-      if (box) scroll.current?.scrollTo({ y: frameY + box.y - (top + BAR_HEIGHT + UNDER_BAR), animated: !reduced });
+      if (box) scroll.current?.scrollTo({ y: cardScrollY(box.y, frameY, top, fixed), animated: !reduced });
     },
-    [registry, top, reduced],
+    [registry, top, fixed, reduced],
   );
 
   /** A card's tap: brings its foot into view, allowing for what it's about to grow by. Does nothing when it's in view. */
