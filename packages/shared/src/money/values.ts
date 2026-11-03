@@ -196,7 +196,7 @@ function endedLines(list: readonly CommitmentRow[], from: Ymd, to: Ymd): string[
 }
 
 /** The share kept in a pay month, by its natural start: the newest row started by then, else the first. */
-function keepOn(plan: readonly PlanRow[], natural: Ymd): number {
+export function keepOn(plan: readonly PlanRow[], natural: Ymd): number {
   let at: PlanRow | null = null;
   let first: PlanRow | null = null;
   for (const row of plan) {

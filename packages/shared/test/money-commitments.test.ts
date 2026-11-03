@@ -3,27 +3,14 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import {
-  applyCommand,
   applyEffects,
-  type Actor,
   type CommandFacts,
   type CommitmentChange,
   type CommitmentEnd,
   type MoneyCommand,
-  type MoneyEffects,
 } from "../src/money/commands";
 import { inEffectOn, payMonth, type CommitmentRow } from "../src/money/values";
-import { ainaCommands, firstMonth, rm, tickTo } from "./money-fixtures";
-
-const NOTHING: MoneyEffects = {
-  inserts: [],
-  patches: [],
-  deletes: [],
-  restores: [],
-  sources: [],
-  state: null,
-  notices: [],
-};
+import { ainaCommands, effects, firstMonth, NOTHING, refusal, rm, run, tickTo } from "./money-fixtures";
 
 const RENT_800: CommitmentRow = {
   id: "rent-800",
@@ -38,21 +25,6 @@ const withRows = (...rows: CommitmentRow[]) => {
   const facts = ainaCommands();
   return { ...facts, commitments: [...facts.commitments, ...rows] };
 };
-
-function effects(facts: CommandFacts, command: MoneyCommand, actor: Actor = "person"): MoneyEffects {
-  const result = applyCommand(facts, command, actor);
-  assert.ok(result.ok, result.ok ? "" : result.refusal);
-  return result.effects;
-}
-
-const run = (facts: CommandFacts, command: MoneyCommand, actor: Actor = "person") =>
-  applyEffects(facts, effects(facts, command, actor));
-
-function refusal(facts: CommandFacts, command: MoneyCommand): string {
-  const result = applyCommand(facts, command, "person");
-  assert.ok(!result.ok, "It should have been refused.");
-  return result.refusal;
-}
 
 const change = (
   from: string,
@@ -426,4 +398,103 @@ test("a change leaves the facts it was given alone", () => {
   const before = JSON.stringify(facts);
   effects(facts, change("2026-11-25", [rent(800)], ["Phone"], [{ what: "To Mum", until: "2027-02-28" }]));
   assert.equal(JSON.stringify(facts), before);
+});
+
+// ---- a row fixed where it stands ------------------------------------------------------------------------------------
+
+const fix = (id: string, over: Partial<Omit<CommitmentRow, "id">> = {}): MoneyCommand => {
+  const row = { what: "Rent", amount: rm(750), day: 1, from: "2024-03-01", until: null, ...over };
+  return { kind: "fixCommitment", id, ...row };
+};
+
+test("fixing a row corrects it where it stands, with no new row", () => {
+  const facts = ainaCommands();
+  assert.deepEqual(
+    effects(
+      facts,
+      fix("rent", { what: "Rent room", amount: rm(700), day: "last", from: "2024-04-01", until: "2027-06-30" }),
+    ),
+    {
+      ...NOTHING,
+      patches: [
+        {
+          table: "commitments",
+          id: "rent",
+          what: "Rent room",
+          amount: rm(700),
+          day: "last",
+          from: "2024-04-01",
+          until: "2027-06-30",
+        },
+      ],
+    },
+  );
+});
+
+test("a correction changes every day it already counted on", () => {
+  const facts = ainaCommands();
+  const after = run(facts, fix("rent", { amount: rm(700) }));
+  for (const pm of [0, 1, 2, 3, 4]) assert.equal(payMonth(after, pm).kept, payMonth(facts, pm).kept + rm(50));
+});
+
+test("a fix to what's there already writes nothing", () => {
+  assert.deepEqual(effects(ainaCommands(), fix("rent")), NOTHING);
+});
+
+test("a fix's words, in the prototype's order", () => {
+  const facts = ainaCommands();
+  assert.equal(refusal(facts, fix("rent", { what: " ", amount: 0, from: "x" })), "Give it a name.");
+  assert.equal(refusal(facts, fix("rent", { amount: 0, from: "x" })), "Enter an amount in ringgit.");
+  assert.equal(refusal(facts, fix("rent", { amount: rm(1) + 0.5 })), "Enter an amount in ringgit.");
+  assert.equal(refusal(facts, fix("rent", { day: 40, from: "x" })), "Pick a day of the month.");
+  assert.equal(refusal(facts, fix("rent", { from: "2026-02-30" })), "Pick the day it starts.");
+  assert.equal(refusal(facts, fix("rent", { from: "9999-01-01" })), "Pick the day it starts.");
+  assert.equal(refusal(facts, fix("rent", { until: "2026-02-30" })), "Pick the day it ends.");
+  assert.equal(refusal(facts, fix("rent", { until: "2024-02-29" })), "It can't end before it starts.");
+  assert.equal(refusal(facts, fix("gone")), "That row isn't here any more.");
+});
+
+test("two rows of a name can't start on one date, so nothing has to pick between them", () => {
+  const facts = withRows(RENT_800);
+  assert.equal(refusal(facts, fix("rent", { from: "2027-01-01" })), "That date already has a row.");
+  assert.equal(
+    refusal(facts, { ...fix("rent-800", { what: " rent ", amount: rm(800), from: "2024-03-01" }) }),
+    "That date already has a row.",
+  );
+  assert.equal(
+    effects(facts, fix("rent-800", { what: "Parking", amount: rm(800), from: "2024-03-01" })).patches.length,
+    1,
+  );
+});
+
+test("a From a person fixes isn't put back when the payday change that moved it goes", () => {
+  const facts = withRows({ ...RENT_800, from: "2027-01-25" });
+  const stopped = run(facts, { kind: "stopSource", sourceId: "salary", last: "2026-10-25" });
+  const added = run(stopped, {
+    kind: "addSource",
+    id: "job",
+    name: "Job",
+    amount: rm(4000),
+    day: 10,
+    from: "2026-12-01",
+  });
+  const moved = added.commitments.find((row) => row.id === "rent-800");
+  assert.equal(moved?.from, "2027-02-10");
+
+  const fixed = run(added, fix("rent-800", { amount: rm(800), from: "2027-01-15" }));
+  const removed = run(fixed, { kind: "removeSource", sourceId: "job" });
+  assert.equal(removed.commitments.find((row) => row.id === "rent-800")?.from, "2027-01-15");
+
+  // A fix that leaves the date alone keeps what puts it back.
+  const amountOnly = run(added, fix("rent-800", { amount: rm(850), from: "2027-02-10" }));
+  const back = run(amountOnly, { kind: "removeSource", sourceId: "job" });
+  const row = back.commitments.find((candidate) => candidate.id === "rent-800");
+  assert.deepEqual([row?.from, row?.amount], ["2027-01-25", rm(850)]);
+});
+
+test("Claude's fix says which row", () => {
+  assert.deepEqual(effects(ainaCommands(), fix("rent", { what: "Room" }), "claude").notices, [
+    { kind: "claude_changed", what: "Room", actor: "claude" },
+  ]);
+  assert.deepEqual(effects(ainaCommands(), fix("rent"), "claude").notices, []);
 });

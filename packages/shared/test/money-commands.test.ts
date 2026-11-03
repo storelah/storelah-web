@@ -5,7 +5,6 @@ import { naturalStart, pmLength, shownStart, type EngineState } from "../src/mon
 import {
   applyCommand,
   applyEffects,
-  type Actor,
   type CommandFacts,
   type MoneyCommand,
   type MoneyEffects,
@@ -14,7 +13,18 @@ import {
 import { expectedRows, type RepeatSource } from "../src/money/schedule";
 import { payMonth, today, type CommitmentRow, type PlanRow } from "../src/money/values";
 import { addDays } from "../src/money/ymd";
-import { ainaCommands, AINA_STATE, firstMonth, rm, SALARY, tickTo } from "./money-fixtures";
+import {
+  ainaCommands,
+  AINA_STATE,
+  effects,
+  firstMonth,
+  NOTHING,
+  refusal,
+  rm,
+  run,
+  SALARY,
+  tickTo,
+} from "./money-fixtures";
 
 const TUTORING: RepeatSource = {
   id: "tutoring",
@@ -30,31 +40,6 @@ const RENT: CommitmentRow = { id: "rent", what: "Rent", amount: rm(750), day: 25
 const RENT_800: CommitmentRow = { ...RENT, id: "rent-800", amount: rm(800), from: "2027-01-01" };
 
 const SALARY_ROWS = ["2026-06-25", "2026-07-25", "2026-08-25", "2026-09-25", "2026-10-25"];
-
-function effects(facts: CommandFacts, command: MoneyCommand, actor: Actor = "person"): MoneyEffects {
-  const result = applyCommand(facts, command, actor);
-  assert.ok(result.ok, result.ok ? "" : result.refusal);
-  return result.effects;
-}
-
-const run = (facts: CommandFacts, command: MoneyCommand, actor: Actor = "person") =>
-  applyEffects(facts, effects(facts, command, actor));
-
-function refusal(facts: CommandFacts, command: MoneyCommand): string {
-  const result = applyCommand(facts, command, "person");
-  assert.ok(!result.ok, "It should have been refused.");
-  return result.refusal;
-}
-
-const NOTHING: MoneyEffects = {
-  inserts: [],
-  patches: [],
-  deletes: [],
-  restores: [],
-  sources: [],
-  state: null,
-  notices: [],
-};
 
 /** The rows a command adds to Money in. */
 const moneyRows = (done: MoneyEffects) => done.inserts.filter((row): row is MoneyInInsert => row.table === "moneyIn");

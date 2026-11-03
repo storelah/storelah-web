@@ -19,7 +19,7 @@ import {
   type Payday,
 } from "./calendar";
 import { amountOn, expectedRows, landsOn, nameKey, nextDue, type RepeatSource, type Sen } from "./schedule";
-import { andList, inEffectOn, type CommitmentRow, type MoneyFacts, type PlanRow } from "./values";
+import { andList, inEffectOn, keepOn, type CommitmentRow, type MoneyFacts, type PlanRow } from "./values";
 import { addDays, dayMonth, daysBetween, nextMonth, onOrAfter, type MonthDay, type Ymd } from "./ymd";
 
 /** Who asked. Effects are applied as the app, and this is what the notices remember. */
@@ -71,7 +71,13 @@ export type MoneyCommand =
       ends: readonly CommitmentEnd[];
     }
   /** Ends set or moved with nothing else changed, which apply at once, with no date to ask for. */
-  | { kind: "changeEnds"; ends: readonly CommitmentEnd[] };
+  | { kind: "changeEnds"; ends: readonly CommitmentEnd[] }
+  /** `from` is a pay-month start from the next payday on: a Plan can't be backdated. */
+  | { kind: "changeKeep"; from: Ymd; keep: number }
+  /** A row corrected where it stands. Every value comes, as the screen shows them all. */
+  | ({ kind: "fixCommitment" } & CommitmentRow)
+  /** `from` moves a row that hasn't started. A row that has can only have its share corrected. */
+  | { kind: "fixPlan"; id: string; keep: number; from?: Ymd };
 
 /** A row to add to Money in. Its `ref` names it until the store gives it an id. */
 export type MoneyInInsert = {
@@ -656,6 +662,9 @@ function addSource(facts: CommandFacts, command: Extract<MoneyCommand, { kind: "
 
 const isRealDay = (day: Ymd) => isDay(day) && day <= LAST_DAY;
 
+const isCommitmentAmount = (amount: Sen | null) =>
+  amount !== null && Number.isSafeInteger(amount) && amount >= LEAST_COMMITMENT;
+
 const sameName = (what: string) => (row: CommitmentRow) => nameKey(row.what) === nameKey(what);
 
 const newestOf = (rows: readonly CommitmentRow[], what: string): CommitmentRow | null =>
@@ -768,6 +777,88 @@ function changeEnds(facts: CommandFacts, command: Extract<MoneyCommand, { kind: 
   return settle(facts, { ...draftOf(facts), commitments: rows }, actor, what);
 }
 
+const ROW_GONE = "That row isn't here any more.";
+const DATE_TAKEN = "That date already has a row.";
+
+/** A date a person has now typed isn't the one a payday change moved, so undoing that change leaves it where it is. */
+const forgetAnchor = (state: EngineState, ref: string): EngineState => ({
+  ...state,
+  paydays: state.paydays.map((payday) => ({
+    ...payday,
+    anchors: payday.anchors.filter((anchor) => anchor.ref !== ref),
+  })),
+});
+
+function fixCommitment(facts: CommandFacts, command: Extract<MoneyCommand, { kind: "fixCommitment" }>, actor: Actor) {
+  const row = facts.commitments.find((candidate) => candidate.id === command.id);
+  if (!row) return refuse(ROW_GONE);
+  const what = command.what.trim();
+  const { amount, day, from, until } = command;
+  if (!what) return refuse("Give it a name.");
+  if (!isCommitmentAmount(amount)) return refuse("Enter an amount in ringgit.");
+  if (!isMonthDay(day)) return refuse("Pick a day of the month.");
+  if (!isRealDay(from)) return refuse("Pick the day it starts.");
+  if (until && !isRealDay(until)) return refuse("Pick the day it ends.");
+  const clash = facts.commitments.some((other) => other !== row && sameName(what)(other) && other.from === from);
+  if (clash) return refuse(DATE_TAKEN);
+
+  const commitments = withRow(facts.commitments, row.id, { what, amount, day, from, until });
+  if (endsBeforeItStarts(commitments)) return refuse("It can't end before it starts.");
+  const state = from === row.from ? facts.state : forgetAnchor(facts.state, commitmentRef(row.id));
+  return settle(facts, { ...draftOf(facts), state, commitments }, actor, what);
+}
+
+// ---- the Plan -------------------------------------------------------------------------------------------------------
+// What a person means to keep, by each pay month's natural date. Facts can be late; intentions can't.
+
+const PLAN = "Plan";
+
+const keepProblem = (keep: number) =>
+  Number.isInteger(keep) && keep >= 0 && keep <= 100 ? null : "Pick how much to keep, from 0% to 100%.";
+
+function planStart(facts: CommandFacts, from: Ymd): Ymd | { refusal: string } {
+  const start = wheelStart(facts, from);
+  if (!start) return { refusal: pickAPayday(facts) };
+  if (start.pm <= currentPm(facts.state, facts.today)) {
+    return { refusal: `What you keep can only change from your next payday, ${nextPayday(facts)}.` };
+  }
+  return start.natural;
+}
+
+function changeKeep(facts: CommandFacts, command: Extract<MoneyCommand, { kind: "changeKeep" }>, actor: Actor) {
+  const { keep } = command;
+  const problem = keepProblem(keep);
+  if (problem) return refuse(problem);
+  const from = planStart(facts, command.from);
+  if (typeof from !== "string") return refuse(from.refusal);
+  if (keepOn(facts.plan, from) === keep) return settle(facts, draftOf(facts), actor, PLAN);
+  const here = facts.plan.some((row) => row.from === from);
+  const plan = here
+    ? facts.plan.map((row) => (row.from === from ? { ...row, keep } : row))
+    : [...facts.plan, { id: `plan:${from}`, from, keep }];
+  return settle(facts, { ...draftOf(facts), plan }, actor, PLAN);
+}
+
+function fixPlan(facts: CommandFacts, command: Extract<MoneyCommand, { kind: "fixPlan" }>, actor: Actor) {
+  const { id, keep } = command;
+  const row = facts.plan.find((candidate) => candidate.id === id);
+  if (!row) return refuse(ROW_GONE);
+  const problem = keepProblem(keep);
+  if (problem) return refuse(problem);
+
+  const shown = shownOf(facts.state, row.from);
+  if (!command.from || command.from === row.from || command.from === shown) {
+    const plan = facts.plan.map((other) => (other === row ? { ...other, keep } : other));
+    return settle(facts, { ...draftOf(facts), plan }, actor, PLAN);
+  }
+  if (shown <= facts.today) return refuse("That row has started, so only its share can change.");
+  const from = planStart(facts, command.from);
+  if (typeof from !== "string") return refuse(from.refusal);
+  if (facts.plan.some((other) => other !== row && other.from === from)) return refuse(DATE_TAKEN);
+  const plan = facts.plan.map((other) => (other === row ? { ...other, keep, from } : other));
+  return settle(facts, { ...draftOf(facts), state: forgetAnchor(facts.state, planRef(id)), plan }, actor, PLAN);
+}
+
 /** Works out what a command would write. Nothing is written here. */
 export function applyCommand(facts: CommandFacts, command: MoneyCommand, actor: Actor): CommandResult {
   switch (command.kind) {
@@ -785,6 +876,12 @@ export function applyCommand(facts: CommandFacts, command: MoneyCommand, actor: 
       return changeCommitments(facts, command, actor);
     case "changeEnds":
       return changeEnds(facts, command, actor);
+    case "changeKeep":
+      return changeKeep(facts, command, actor);
+    case "fixCommitment":
+      return fixCommitment(facts, command, actor);
+    case "fixPlan":
+      return fixPlan(facts, command, actor);
   }
 }
 

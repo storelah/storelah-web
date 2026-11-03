@@ -2,17 +2,11 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { naturalStart } from "../src/money/calendar";
-import { applyCommand, applyEffects, type CommandFacts, type MoneyCommand } from "../src/money/commands";
+import { naturalStart, pmOf } from "../src/money/calendar";
+import { applyCommand, applyEffects, type MoneyCommand } from "../src/money/commands";
 import { amountOn, expectedRows, type RepeatSource } from "../src/money/schedule";
 import { payMonth } from "../src/money/values";
-import { ainaCommands, rm, SALARY, tickTo } from "./money-fixtures";
-
-function run(facts: CommandFacts, command: MoneyCommand): CommandFacts {
-  const result = applyCommand(facts, command, "person");
-  assert.ok(result.ok, result.ok ? "" : result.refusal);
-  return applyEffects(facts, result.effects);
-}
+import { ainaCommands, rm, run, SALARY, tickTo } from "./money-fixtures";
 
 test("bug 1: a future Change or Plan row on an old natural start belongs to its pay month", () => {
   const facts = ainaCommands({
@@ -131,6 +125,27 @@ test("bug 5: removing a never-started starter drops its payday and gives the old
     removed.sources.map((source) => source.id),
     ["salary"],
   );
+});
+
+test("bug 6: a Plan row moves with its pay month, so Fix finds it", () => {
+  const facts = ainaCommands({
+    plan: [
+      { id: "plan-1", from: "2026-06-25", keep: 20 },
+      { id: "plan-2", from: "2027-01-25", keep: 30 },
+    ],
+  });
+  const before = pmOf(facts.state, "2027-01-25");
+  const moved = run(facts, { kind: "newDay", sourceId: "salary", day: 20 });
+  assert.equal(moved.plan[1].from, "2027-01-20");
+  assert.equal(pmOf(moved.state, "2027-01-20"), before);
+
+  // Fix to 40%: still 20 Jan, the same pay month, whether or not the wheel's date comes with it. The prototype moved it.
+  for (const from of [undefined, "2027-01-20"]) {
+    const fixed = run(moved, { kind: "fixPlan", id: "plan-2", keep: 40, ...(from ? { from } : {}) });
+    assert.deepEqual(fixed.plan[1], { id: "plan-2", from: "2027-01-20", keep: 40 });
+    assert.equal(payMonth(fixed, before ?? -1).keepPct, 40);
+    assert.equal(payMonth(fixed, (before ?? -1) - 1).keepPct, 20);
+  }
 });
 
 test("bug 7: the old figure is the first step, and that date replaces it", () => {
