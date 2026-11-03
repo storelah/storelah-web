@@ -789,8 +789,9 @@ phone, and the server recomputes it.
 
 ## 8. Build order after #79
 
-Each PR stacks on the one before and retargets to main after two clean reviews. All heavy jobs run one at a time, with one
-simulator.
+Each PR stacks on the one before. Rows 1 to 10 were one PR each. From row 11 the rows are built as combined PRs: 11-12,
+13-15, 16-19, 20-24, 25-28, 29-30, 31-34 and 35-37, each running the gates of all its rows once at the end. One final
+audit of the whole stack replaces the two clean reviews per PR. All heavy jobs run one at a time, with one simulator.
 
 | Gate | Command |
 | --- | --- |
