@@ -184,6 +184,7 @@ export function SetupRunner({ slug, stepId }: { slug: string; stepId: string }) 
           onStart={() => {
             if (!checked.ok) return;
             setError("");
+            draft.markSent();
             start.mutate(
               { answers, clientKey: draft.clientKey },
               {
