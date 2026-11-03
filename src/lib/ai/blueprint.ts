@@ -96,6 +96,8 @@ export type AppExtras = {
   templateRevision?: number;
   config?: Record<string, unknown> | null;
   rules?: Record<string, TableRules>;
+  /** The phone's key for the setup that made it (src/lib/templates/setup.ts). */
+  clientKey?: string;
 };
 
 /**
@@ -110,7 +112,7 @@ export async function applyBlueprint(tenantId: string, prompt: string, bp: Bluep
 
 /** applyBlueprint in the caller's transaction, which must be actor `app` when a table is locked. The caller invalidates the schema cache after commit. */
 export async function applyBlueprintTx(tx: Tx, tenantId: string, prompt: string, bp: Blueprint, extras: AppExtras = {}): Promise<{ appId: string; slug: string }> {
-  const { rules = {}, templateSlug, templateRevision, config, ...appearance } = extras;
+  const { rules = {}, templateSlug, templateRevision, config, clientKey, ...appearance } = extras;
   // Keep slugs unique per tenant by suffixing.
   let slug = bp.app.slug;
   for (let n = 2; ; n++) {
@@ -132,6 +134,7 @@ export async function applyBlueprintTx(tx: Tx, tenantId: string, prompt: string,
       templateSlug: templateSlug ?? null,
       templateRevision: templateRevision ?? null,
       config: config ?? null,
+      clientKey: clientKey ?? null,
     })
     .returning({ id: t.apps.id });
 

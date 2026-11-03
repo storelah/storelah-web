@@ -203,6 +203,7 @@ const FIXTURES: { [K in ContractName]: { request?: RequestOf<K>; query?: QueryOf
   template: { response: { template: { ...template, spec: {} }, warnings: [] } },
   templateDelete: { response: { ok: true } },
   templateAdopt: { response: { slug: "spending-2", name: "Spending" } },
+  templateSetup: { request: { answers: { salary: 3300, payday: 25, commitments: [], keep: 20 }, clientKey: "setup-3f9c1e20" }, response: { slug: "finance", name: "Expenses" } },
   templatePublish: { response: { template } },
   templateUnpublish: { response: { template: { ...template, status: "draft", publishedAt: null } } },
   models: {

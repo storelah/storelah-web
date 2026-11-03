@@ -139,6 +139,7 @@ Every entry of `CONTRACTS` in `api/contracts.ts`, in its order (§4.1 first, the
 | `template` | GET | `/api/templates/[slug]` | none | `TemplateResponse` |  |
 | `templateDelete` | DELETE | `/api/templates/[slug]` | none | `Ok` |  |
 | `templateAdopt` | POST | `/api/templates/[slug]/adopt` | none | `AdoptResponse` |  |
+| `templateSetup` | POST | `/api/templates/[slug]/setup` | `SetupRequest` | `SetupResponse` |  |
 | `templatePublish` | POST | `/api/templates/[slug]/publish` | none | `TemplateResponse` |  |
 | `templateUnpublish` | POST | `/api/templates/[slug]/unpublish` | none | `TemplateResponse` |  |
 | `models` | GET | `/api/models` | none | `ModelsResponse` |  |

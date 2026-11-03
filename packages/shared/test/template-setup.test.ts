@@ -1,0 +1,75 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+
+import { checkAnswers, engineStart, fillComponents, setupRows } from "../src/templates/setup";
+import type { TemplateSpec } from "../src/templates/spec";
+import { AINA_ANSWERS, EXPENSES_V2 } from "./expenses-v2";
+
+const setup = EXPENSES_V2.setup!;
+const refused = (answers: unknown) => {
+  const r = checkAnswers(setup, answers);
+  return r.ok ? null : { step: r.step, error: r.error };
+};
+
+test("Aina's answers pass, and setup's values come from them", () => {
+  const r = checkAnswers(setup, AINA_ANSWERS);
+  assert.ok(r.ok);
+  assert.deepEqual(r.values, { left: 1270 });
+  assert.equal(r.answers.salary, 3300);
+});
+
+test("each step's own rules, in the prototype's words", () => {
+  assert.deepEqual(refused({ ...AINA_ANSWERS, salary: 499 }), { step: "salary", error: "At least RM 500 a month." });
+  assert.deepEqual(refused({ ...AINA_ANSWERS, salary: 100_001 }), { step: "salary", error: "No more than RM 100,000 a month." });
+  assert.deepEqual(refused({ ...AINA_ANSWERS, salary: "lots" }), { step: "salary", error: "At least RM 500 a month." });
+  assert.deepEqual(refused({ ...AINA_ANSWERS, payday: 32 }), { step: "payday", error: "Pick a day." });
+  assert.equal(refused({ ...AINA_ANSWERS, payday: "last" }), null);
+  const rows = AINA_ANSWERS.commitments;
+  assert.deepEqual(refused({ ...AINA_ANSWERS, commitments: [...rows, { what: " rent ", amount: 10, day: 1 }] }), { step: "commits", error: "rent is already on the list." });
+  assert.deepEqual(refused({ ...AINA_ANSWERS, commitments: [{ what: "", amount: 10, day: 1 }] }), { step: "commits", error: "Give it a name, like Insurance." });
+  assert.deepEqual(refused({ ...AINA_ANSWERS, commitments: [{ what: "Gym", amount: 0, day: 1 }] }), { step: "commits", error: "Enter an amount in ringgit." });
+  assert.deepEqual(refused({ ...AINA_ANSWERS, commitments: [{ what: "Gym", amount: 50, day: 0 }] }), { step: "commits", error: "Pick a day." });
+  assert.deepEqual(refused({ ...AINA_ANSWERS, commitments: "none" }), { step: "commits", error: "Give it a name, like Insurance." });
+  assert.equal(refused({ ...AINA_ANSWERS, commitments: [] }), null);
+  assert.deepEqual(refused({ ...AINA_ANSWERS, keep: 25 }), { step: "keep", error: "Pick one of the choices." });
+});
+
+test("setup's checks run on the server: left above 0", () => {
+  assert.deepEqual(refused({ ...AINA_ANSWERS, salary: 2030 }), { step: "commits", error: "Your commitments come to more than your salary." });
+  assert.equal(refused({ ...AINA_ANSWERS, salary: 2031 }), null);
+});
+
+test("the first month starts on her last payday", () => {
+  const ids = ["s1"];
+  const start = engineStart(EXPENSES_V2.engine!, checkOk(), "2026-11-15", () => ids.shift()!);
+  assert.equal(start.firstStart, "2026-10-25");
+  assert.deepEqual(start.state, { firstStart: "2026-10-25", setupOn: "2026-11-15", paydays: [{ from: "2026-10-25", day: 25, sourceId: "s1", anchors: [] }], moved: {} });
+  assert.deepEqual(start.sources, [{ id: "s1", name: "Salary", day: 25, startsPayMonth: true, steps: [{ from: "2026-10-25", amount: 330_000 }], until: null, nextNatural: "2026-10-25" }]);
+  // Set up on payday itself: today is the first start.
+  assert.equal(engineStart(EXPENSES_V2.engine!, checkOk(), "2026-11-25", () => "s").firstStart, "2026-11-25");
+  // "Last day" falls on the month's last day.
+  assert.equal(engineStart(EXPENSES_V2.engine!, checkOk({ payday: "last" }), "2026-11-15", () => "s").firstStart, "2026-10-31");
+});
+
+test("setup's writes put the answers in rows, with the engine's first start", () => {
+  const rows = setupRows(EXPENSES_V2, checkOk(), "2026-10-25");
+  assert.deepEqual(rows.find((r) => r.table === "plan")?.data, { from: "2026-10-25", keep: 20 });
+  const commitments = rows.filter((r) => r.table === "commitments").map((r) => r.data);
+  assert.equal(commitments.length, 6);
+  // A commitment's day is text, as the table keeps it.
+  assert.deepEqual(commitments[0], { what: "Rent", amount: 750, day: "1", from: "2026-10-25" });
+  assert.equal(commitments[5].day, "last");
+});
+
+test("a no-engine setup sets a card's config from an answer", () => {
+  const components: TemplateSpec["components"] = [{ type: "widget", version: 1, title: "Cost per visit", config: { collection: "lifts", kind: "cost_per_use", cost: "$answers.membership", currency: "MYR" } }];
+  const filled = fillComponents(components, { membership: 180 });
+  assert.equal((filled[0].config as { cost: number }).cost, 180);
+  assert.equal((components[0].config as { cost: string }).cost, "$answers.membership");
+});
+
+function checkOk(change: Record<string, unknown> = {}) {
+  const r = checkAnswers(setup, { ...AINA_ANSWERS, ...change });
+  assert.ok(r.ok, r.ok ? "" : r.error);
+  return r;
+}

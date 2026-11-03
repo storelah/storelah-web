@@ -248,8 +248,8 @@ export function toBlueprint(spec: TemplateSpec): Blueprint {
   return blueprintOf(spec);
 }
 
-/** The Blueprint part of a spec, with the spec-only keys of its tables left out. */
-function blueprintOf(spec: TemplateSpec): Blueprint {
+/** The Blueprint part of a spec, with the spec-only keys of its tables left out. Setup builds from it; toBlueprint guards it. */
+export function blueprintOf(spec: TemplateSpec): Blueprint {
   const { name, slug, description, icon, iconColor } = spec.app;
   return {
     app: { name, slug, description, ...(icon ? { icon } : {}), ...(iconColor ? { iconColor } : {}) },

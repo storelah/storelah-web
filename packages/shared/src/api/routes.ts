@@ -60,6 +60,7 @@ export const routes = {
   templates: (o: { detail?: boolean } = {}) => `/api/templates${o.detail ? "?detail=1" : ""}`,
   template: (slug: string) => `/api/templates/${seg(slug)}`,
   templateAdopt: (slug: string) => `/api/templates/${seg(slug)}/adopt`,
+  templateSetup: (slug: string) => `/api/templates/${seg(slug)}/setup`,
   templatePublish: (slug: string) => `/api/templates/${seg(slug)}/publish`,
   templateUnpublish: (slug: string) => `/api/templates/${seg(slug)}/unpublish`,
   models: () => "/api/models",

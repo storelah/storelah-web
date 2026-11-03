@@ -3,7 +3,7 @@
  * against a real `next dev`, checked against their shared contracts (packages/shared/src/api/contracts.ts).
  * Mints a session (scripts/dev-session.ts), gives its workspace one app, an entry, a capture, a conversation and a
  * published template, starts `next dev` on a free port, then: the proxy's 401, every §4.2 read, the routes a fixed
- * layout refuses, /adopt on a template only setup builds, an entry edit (PATCH /api/records/[id]), and last the app's
+ * layout refuses, /adopt and the setup route on a template only setup builds, an entry edit (PATCH /api/records/[id]), and last the app's
  * "Delete account" (POST /api/auth/delete-user with `expo-origin: storelah://`), after which the workspace and the user
  * are gone.
  * Needs Postgres and MinIO (docker compose) but no AI keys. Test database only: it refuses anything but localhost:5499.
@@ -30,7 +30,7 @@ import { LAYOUT_FIXED_EXPORT_REASON, LAYOUT_FIXED_REASON, SETUP_NEEDED_APP_REASO
 import { COLUMNS_LOCKED_REASON } from "@storelah/shared/records/write-policy";
 import { localToday } from "@storelah/shared/format";
 import { makeEngineApp } from "../agent/tests/fixtures/engine-app";
-import { EXPENSES_V2 } from "../packages/shared/test/expenses-v2";
+import { AINA_ANSWERS, EXPENSES_V2 } from "../packages/shared/test/expenses-v2";
 import { mintSession } from "./dev-session";
 import { assertTestDatabase } from "./local-only";
 
@@ -222,6 +222,19 @@ async function main() {
     extraTemplates.push(expensesSlug);
     const adoptSetup = await call(routes.templateAdopt(expensesSlug), json("POST"));
     expect(adoptSetup.status === 400 && (adoptSetup.body as { error?: string }).error === SETUP_NEEDED_APP_REASON, `POST ${routes.templateAdopt(expensesSlug)} is 400 "${SETUP_NEEDED_APP_REASON}"`);
+    // Its setup route instead: a new app from the answers, the same one for a replayed key, and a refusal with its step.
+    const clientKey = `smoke-${randomUUID()}`;
+    const setup = (answers: unknown, key = clientKey) => call(routes.templateSetup(expensesSlug), json("POST", { answers, clientKey: key }));
+    const madeSetup = await setup(AINA_ANSWERS);
+    expect(madeSetup.status === 201, `POST ${routes.templateSetup(expensesSlug)} is 201${madeSetup.status === 201 ? "" : ` (got ${madeSetup.status})`}`);
+    expectShape("templateSetup", madeSetup.body, `POST ${routes.templateSetup(expensesSlug)}`);
+    const setupSlug = (madeSetup.body as { slug: string }).slug;
+    const replayed = await setup(AINA_ANSWERS);
+    expect(replayed.status === 200 && (replayed.body as { slug?: string }).slug === setupSlug, "the same clientKey again is 200 with the same app");
+    const short = await setup({ ...AINA_ANSWERS, salary: 2000 }, `smoke-${randomUUID()}`);
+    expect(short.status === 400 && (short.body as { step?: string }).step === "commits", "answers that leave nothing are 400 with the step to go back to");
+    const setupMoney = (await get("money", routes.money(setupSlug))) as { facts: { moneyIn: { what: string }[]; sources: { name: string }[] } };
+    expect(setupMoney.facts.moneyIn.length === 1 && setupMoney.facts.moneyIn[0].what === "Salary", "the set-up app has her last payday's Salary row");
 
     const comp = bundle.components.find((c) => c.type !== "form") ?? bundle.components[0];
     expect(comp, "the app has a component");

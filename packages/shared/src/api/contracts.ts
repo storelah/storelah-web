@@ -386,6 +386,9 @@ export const SpecExport = Type.Object({ warnings: Type.Array(Type.String()), ski
 export const NewTemplateResponse = Type.Intersect([Type.Object({ template: Template }), SpecExport]);
 export const TemplateResponse = Type.Object({ template: Template, warnings: Type.Optional(Type.Array(Type.String())) });
 export const AdoptResponse = Type.Object({ slug: Type.String(), name: Type.String() });
+/** A template's setup answers, by each step's `answer`, and the phone's key for this one setup (a retry sends it again). */
+export const SetupRequest = Type.Object({ answers: Json, clientKey: Type.String({ minLength: 8, maxLength: 64, pattern: "^[A-Za-z0-9_-]+$" }) });
+export const SetupResponse = AdoptResponse;
 export const ModelsResponse = Type.Object({
   models: Type.Array(Type.String()),
   default: Nullable(Type.String()),
@@ -643,6 +646,8 @@ export type NewTemplateRequest = Static<typeof NewTemplateRequest>;
 export type NewTemplateResponse = Static<typeof NewTemplateResponse>;
 export type TemplateResponse = Static<typeof TemplateResponse>;
 export type AdoptResponse = Static<typeof AdoptResponse>;
+export type SetupRequest = Static<typeof SetupRequest>;
+export type SetupResponse = Static<typeof SetupResponse>;
 export type ModelsResponse = Static<typeof ModelsResponse>;
 export type VoiceTokenRequest = Static<typeof VoiceTokenRequest>;
 export type VoiceTokenResponse = Static<typeof VoiceTokenResponse>;
@@ -728,6 +733,7 @@ export const CONTRACTS = {
   template: c("GET", "/api/templates/[slug]", null, TemplateResponse),
   templateDelete: c("DELETE", "/api/templates/[slug]", null, Ok),
   templateAdopt: c("POST", "/api/templates/[slug]/adopt", null, AdoptResponse),
+  templateSetup: c("POST", "/api/templates/[slug]/setup", SetupRequest, SetupResponse),
   templatePublish: c("POST", "/api/templates/[slug]/publish", null, TemplateResponse),
   templateUnpublish: c("POST", "/api/templates/[slug]/unpublish", null, TemplateResponse),
   models: c("GET", "/api/models", null, ModelsResponse),
