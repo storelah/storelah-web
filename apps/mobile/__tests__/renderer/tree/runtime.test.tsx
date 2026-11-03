@@ -3,6 +3,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render, screen } from "@testing-library/react-native";
 
+import { ViewBody } from "@/features/app/ViewBody";
 import { qk } from "@/lib/api/queries/keys";
 import { Renderer, stacksCards, type CardEnv } from "@/renderer/Renderer";
 import { SortableBento } from "@/renderer/SortableBento";
@@ -16,6 +17,12 @@ import { drawCard, inCard, SLUG } from "../../../test-utils/tree-fixture";
 
 // The views index reaches the API client through the form view; the session cookie is stubbed.
 jest.mock("@/lib/auth/client", () => ({ authClient: { getCookie: jest.fn(async () => "storelah.session=abc") } }));
+
+// The real button needs the router; here it only has to be there or not.
+jest.mock("@/features/design/DesignViewBox", () => {
+  const { Text } = jest.requireActual("react-native");
+  return { AddComponentButton: () => <Text>Add Component</Text> };
+});
 
 const env = (over: Partial<ActionEnv> = {}): ActionEnv & { log: string[] } => {
   const log: string[] = [];
@@ -193,7 +200,7 @@ describe("the page", () => {
       today: "2026-11-15",
     }) as unknown as CardEnv["bundle"];
 
-  const show = (config: object, canEdit = true) => {
+  const show = (config: object, canEdit = true, body?: "viewBody") => {
     const client = new QueryClient({
       defaultOptions: { queries: { retry: false, gcTime: Infinity, staleTime: Infinity } },
     });
@@ -204,7 +211,11 @@ describe("the page", () => {
     });
     return render(
       <QueryClientProvider client={client}>
-        <Renderer bundle={bundleOf(config)} canEdit={canEdit} />
+        {body ? (
+          <ViewBody view="overview" bundle={bundleOf(config)} canEdit={canEdit} />
+        ) : (
+          <Renderer bundle={bundleOf(config)} canEdit={canEdit} />
+        )}
       </QueryClientProvider>,
     );
   };
@@ -219,6 +230,13 @@ describe("the page", () => {
   test("a template's fixed layout can't be lifted or rearranged, even by a writable session", () => {
     show({ layout: { fixed: true } });
     expect(screen.UNSAFE_queryByType(SortableBento)).toBeNull();
+  });
+
+  test("a fixed layout's page has no Add Component, and another app's does", () => {
+    show({ layout: { fixed: true } }, true, "viewBody");
+    expect(screen.queryByText("Add Component")).toBeNull();
+    show({}, true, "viewBody");
+    expect(screen.getByText("Add Component")).toBeTruthy();
   });
 
   test("another app's cards still can", () => {

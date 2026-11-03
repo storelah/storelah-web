@@ -164,7 +164,7 @@ describe("setting up a template", { skip }, () => {
     const made = await setUp(tenantId, slug, { membership: 180 });
     assert.ok(made.ok, JSON.stringify(made));
     const comps = await lib.withTenant(tenantId, (tx) =>
-      tx.select({ title: lib.t.components.title, config: lib.t.components.config }).from(lib.t.components).innerJoin(lib.t.apps, lib.eq(lib.t.apps.id, lib.t.components.appId)).where(lib.eq(lib.t.apps.slug, made.slug)),
+      tx.select({ title: lib.t.components.title, config: lib.t.components.config }).from(lib.t.components).innerJoin(lib.t.apps, lib.eq(lib.t.apps.id, lib.t.components.appId)).where(lib.and(lib.eq(lib.t.apps.tenantId, tenantId), lib.eq(lib.t.apps.slug, made.slug))),
     );
     assert.equal((comps.find((c) => c.title === "Cost per visit")!.config as { cost: unknown }).cost, 180);
     const [app] = await lib.withTenant(tenantId, (tx) => tx.select().from(lib.t.apps).where(lib.and(lib.eq(lib.t.apps.tenantId, tenantId), lib.eq(lib.t.apps.slug, made.slug))));
