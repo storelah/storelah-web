@@ -12,7 +12,7 @@ Sources: `src/app/tokens.css:5-68`, `src/app/(app)/globals.css`, `src/lib/themes
 | Elevation | none, except cards `boxShadow:"0 1px 2px rgba(0,0,0,.08)"` |
 | Palettes | 5 (`themes.ts:30-71`); tint components only; text on colour via `readableOn()` (4.5:1); colour for status only |
 | Chart | `DEFAULT_SERIES`, `ON_COLOR_SERIES`, `CHART_SCHEME`, `seriesColors()` (`renderer/echarts-base.ts:16-37`) |
-| Motion values | 900 ms `cubic-bezier(0.23,1,0.32,1)` track/ring grow; orb drift 7 s/11 s idle, 2.2 s/3.4 s live (`globals.css:38-96`) |
+| Motion values | 900 ms `cubic-bezier(0.23,1,0.32,1)` track/ring grow; web orb drift 7 s/11 s idle, 2.2 s/3.4 s live (`globals.css:38-96`) |
 | Dock | `ARMED_SCALE` 1.25, `DOUBLE_TAP_MS` 300, `FILED_REST_MS` 350, `FLY_S` 450 ms, `MAX_RECORDING_MS` 120 000 (`design-system.md:46-62`) |
 
 Native binds in `apps/mobile/src/ui/tokens.ts`; lint forbids hex literals elsewhere.
@@ -37,7 +37,7 @@ Native binds in `apps/mobile/src/ui/tokens.ts`; lint forbids hex literals elsewh
 
 ## Signature: GlassOrb
 
-Skia: radial gradients; 48 bars from recorder metering `clamp((dB+60)/60)`; drift 7 s/11 s idle, 2.2 s/3.4 s live; ×1.25 armed; veil behind while recording. Reduced motion: no drift. Everything else stays quiet and system-native.
+Skia: the logo's sphere under the prototype's lens (`poc.html` `#liquid`: one displacement per colour, in screen mode, from its map), a soft line round the rim, a soft blue glow beneath; four bars from recorder metering `clamp((dB+60)/60)`, the only thing that moves; ×1.25 armed; veil behind while recording. Everything else stays quiet and system-native.
 
 ## Motion gate (`animate-expo`)
 

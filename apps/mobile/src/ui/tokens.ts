@@ -308,27 +308,22 @@ export function AppThemeProvider({ theme, children }: { theme: AppTheme | null; 
 
 /** The capture orb's glass (web GlassOrb.tsx): a fixed brand blue on every app colour. */
 export const ORB = {
-  body: "#3f74ec",
-  bodyLight: "#4f93f2",
-  edge: "#bfeaff00",
-  edgeGlow: "#bfeaff99",
-  shine: "#ffffff47",
+  /** The bars: a softer white, and the shadow that sits them a hair above the glass. */
+  bar: "rgba(222, 232, 255, 0.86)",
+  barShadow: "rgba(0, 4, 30, 0.45)",
+  /** The soft line round the rim, brightest at the top left (`.orb::after`, clockwise from twelve). */
+  rimLight: [
+    "rgba(215, 228, 255, 0.2)",
+    "rgba(215, 228, 255, 0.04)",
+    "rgba(215, 228, 255, 0.26)",
+    "rgba(215, 228, 255, 0.04)",
+    "rgba(215, 228, 255, 0.46)",
+    "rgba(215, 228, 255, 0.2)",
+  ],
+  rimPositions: [0, 80 / 360, 140 / 360, 205 / 360, 310 / 360, 1],
   shineClear: "#ffffff00",
-  rim: "#8fdcffb3",
-  /** The live orb's layers (web GlassOrb.tsx, top to bottom of its <defs>). */
-  bodyTop: "#3f74ec",
-  bodyBottom: "#4f93f2",
-  liquidA: ["#5aa2f6", "#6cc0fb"],
-  liquidB: ["#8fe0ff", "#7ad2ff"],
-  crescent: "#e2f7ffb3",
-  rimLight: ["#e6f8fff2", "#8fdcffb3", "#c8f0fff2"],
-  innerRim: "#ffffff2e",
-  bar: "#fffffff7",
-  /**
-   * The orb's halo in the dock: a 2 pt ring of the band's black, so it reads cleanly where it crosses the pill's edge,
-   * a faint blue line round that, and a soft glow cast mostly downward.
-   */
-  halo: "0 0 0 2px #0a0a0a, 0 0 0 2.5px rgba(150, 220, 255, 0.25), 0 8px 16px -4px rgba(70, 150, 255, 0.45)",
+  /** Under the mic and its stop button: a lift, and a soft blue glow beneath. No ring. */
+  halo: "0 2px 3px rgba(0, 0, 0, 0.45), 0 10px 18px -6px rgba(0, 0, 0, 0.7), 0 14px 24px -8px rgba(24, 90, 255, 0.6)",
 } as const;
 
 /**
