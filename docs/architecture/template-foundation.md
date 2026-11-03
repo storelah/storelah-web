@@ -444,11 +444,12 @@ safe. `ComponentDataByType` gains `blocks`:
 | `calendar.ts` | Natural and shown start of `pm`, `pmOf(date)`, current, name |
 | `schedule.ts` | `amountOn(source, natural)`, occurrences, `nextDue`, expected rows |
 | `values.ts` | `today(facts)`, `payMonth(facts, pm)`, `limitOn(day)`: the named values |
-| `commands.ts` | `applyCommand(facts, cmd, actor)`, `previewChange(facts, draft, pm)` |
+| `commands.ts` | `applyCommand(facts, cmd, actor)`, `previewChange(facts, draft, pm)`, `moveBounds(facts, pm)` |
 | `audit.ts` | `audit(facts)`: the invariants |
 
 `applyCommand` returns effects (`inserts`, `patches`, `deletes`, `restores`, `sources`, `state`, `notices`) or a refusal in
-the prototype's words. `src/lib/money/store.ts` loads facts in one REPEATABLE READ transaction, with what's waiting in the
+the prototype's words. `patches` also carries the new date of each Money in row a moved start takes with it, and an insert
+with a `beside` posting is stored as typed. `src/lib/money/store.ts` loads facts in one REPEATABLE READ transaction, with what's waiting in the
 locked tables' trash, and applies effects. The phone runs the same engine on `GET /api/apps/[slug]/money`, so the When
 wheel's tally moves without a network; the server recomputes on save.
 
