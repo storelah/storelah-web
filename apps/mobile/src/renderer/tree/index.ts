@@ -2,11 +2,17 @@
 // card to its summary (./bind.tsx `drawable`).
 import type { BlockView } from "./bind";
 import { CardBlock } from "./card";
+import { DayCardsBlock } from "./dayCards";
 import { DayColumnsBlock } from "./dayColumns";
 import { FigureBlock } from "./figure";
+import { KeyRowsBlock } from "./keyRows";
+import { LimitBarBlock } from "./limitBar";
 import { LinesBlock } from "./lines";
 import { MeterBlock } from "./meter";
+import { MonthHeaderBlock } from "./monthHeader";
+import { NoteBlock } from "./note";
 import { PagerBlock } from "./pager";
+import { PayCalendarBlock } from "./payCalendar";
 import { RevealBlock } from "./reveal";
 import { RowBlock } from "./row";
 import { StackBlock } from "./stack";
@@ -25,4 +31,10 @@ export const TREE_BLOCKS: Readonly<Record<string, BlockView>> = {
   meter: MeterBlock,
   pager: PagerBlock,
   dayColumns: DayColumnsBlock,
+  monthHeader: MonthHeaderBlock,
+  note: NoteBlock,
+  payCalendar: PayCalendarBlock,
+  keyRows: KeyRowsBlock,
+  dayCards: DayCardsBlock,
+  limitBar: LimitBarBlock,
 };

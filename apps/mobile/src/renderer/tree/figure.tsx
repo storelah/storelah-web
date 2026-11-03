@@ -23,7 +23,7 @@ export function FigureBlock({ node }: BlockProps) {
   ) : null;
   return (
     <View style={styles.row}>
-      <Text style={[styles.value, over ? styles.over : null]} numberOfLines={1} tabular testID={`${node.id}-value`}>
+      <Text style={[styles.big, over ? styles.over : null]} numberOfLines={1} tabular testID={`${node.id}-figure`}>
         {formatValue(shown, node.format as string)}
       </Text>
       {node.tap && words ? (
@@ -44,7 +44,7 @@ export function FigureBlock({ node }: BlockProps) {
 
 const styles = StyleSheet.create({
   row: { flexDirection: "row", alignItems: "baseline", gap: 8, marginTop: 4 },
-  value: { fontFamily: FONTS.semibold, fontSize: 32, lineHeight: 38, letterSpacing: -0.6, color: COLORS.ink },
+  big: { fontFamily: FONTS.semibold, fontSize: 32, lineHeight: 38, letterSpacing: -0.6, color: COLORS.ink },
   over: { color: COLORS.over },
   caption: { fontFamily: FONTS.regular, fontSize: 18, lineHeight: 24 },
 });

@@ -15,14 +15,14 @@ const setShared = (name: string, value: unknown) =>
 
 test("shows what's left today, in a figure with its dotted caption", () => {
   draw();
-  expect(screen.getByTestId("left-value")).toHaveTextContent("RM 21");
+  expect(screen.getByTestId("left-figure")).toHaveTextContent("RM 21");
   expect(screen.getByTestId("left-caption")).toHaveTextContent("left today");
   expect(screen.getByText("Daily spending")).toBeTruthy();
 });
 
 test("over: the size of it, in red words", () => {
   draw({ ...NOW, left: -24, over: true, overBy: 24, leftShare: 0 });
-  expect(screen.getByTestId("left-value")).toHaveTextContent("RM 24");
+  expect(screen.getByTestId("left-figure")).toHaveTextContent("RM 24");
   expect(screen.getByTestId("left-caption")).toHaveTextContent("over today");
   expect(screen.getByLabelText("Over today's limit")).toBeTruthy();
 });
