@@ -20,6 +20,10 @@ import {
   Cond,
   DAY_VALUES,
   ENGINE_GROUPS,
+  ENGINE_KINDS,
+  OPENS_SINCE,
+  SHEETS,
+  STEP_KIND_SINCE,
   Read,
   REF_PATTERN,
   StateDecl,
@@ -453,4 +457,38 @@ export function blocksFieldKeys(config: BlocksConfig): string[] {
   for (const k of [config.doneField, config.doneAtField]) if (k) keys.add(k);
   for (const { node } of nodesOf(config.tree)) if (isObject(node) && node.b === "taskRows") for (const k of [node.title, node.due]) if (typeof k === "string") keys.add(k);
   return [...keys];
+}
+
+// ---- what a template needs of a build --------------------------------------------------------------------------------
+
+type SpecLike = {
+  components: readonly { type: string; config: unknown }[];
+  engine?: { kind: string } | null;
+  setup?: { steps: readonly { kind: string }[] } | null;
+  change?: { rows: readonly { opens?: string }[] } | null;
+};
+
+/**
+ * The lowest catalogue a build must know to run a template: the highest `since` of every block, action, engine value,
+ * sheet, step kind, `opens` and engine kind it names. 0 for a template that names none (an old build runs it).
+ */
+export function minCatalogueOf(spec: SpecLike): number {
+  let min = 0;
+  const need = (since: number | undefined) => {
+    if (since !== undefined && since > min) min = since;
+  };
+  for (const comp of spec.components) {
+    if (comp.type !== "blocks" || !isObject(comp.config)) continue;
+    const config = comp.config as BlocksConfig;
+    for (const { entry } of nodesOf(config.tree)) need(entry?.since);
+    for (const { action } of actionsOf(config)) {
+      need(actionEntry(String(action.do))?.since);
+      if (action.do === "openSheet") need(SHEETS.find((x) => x.name === action.sheet)?.since);
+    }
+    for (const group of Object.values(config.values ?? {})) if (group) need(ENGINE_GROUPS[group]?.since);
+  }
+  if (spec.engine) need(ENGINE_KINDS.find((e) => e.name === spec.engine!.kind)?.since);
+  for (const step of spec.setup?.steps ?? []) need(STEP_KIND_SINCE[step.kind]);
+  for (const row of spec.change?.rows ?? []) if (row.opens) need(OPENS_SINCE[row.opens]);
+  return min;
 }

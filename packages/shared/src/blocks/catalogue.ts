@@ -17,6 +17,9 @@ import { AGGREGATES, BUCKETS } from "../registry/vocab";
 /** The newest catalogue version: the highest `since` below. */
 export const CATALOGUE_VERSION = 1;
 
+/** The header a build sends with the catalogue version it knows. A request with `x-client` and none is version 0. */
+export const CATALOGUE_HEADER = "x-catalogue";
+
 const closed = <T extends Record<string, TSchema>>(props: T) => Type.Object(props, { additionalProperties: false });
 const opt = Type.Optional;
 const literals = <V extends string>(values: readonly V[]) => Type.Union(values.map((v) => Type.Literal(v)));

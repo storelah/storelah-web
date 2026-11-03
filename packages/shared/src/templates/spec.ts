@@ -24,7 +24,7 @@ import { MAX_FIELDS_PER_TABLE, MAX_TABLES_PER_APP } from "../domain/limits";
 import { BUILDER_TYPES, isComponentType, latestVersion, migrateConfig, type ComponentType } from "../registry/components";
 import { lintCustom, type CustomConfig } from "../registry/custom";
 import type { BlocksConfig } from "../registry/types/blocks";
-import { checkBlocks, checkPage, type CheckTable } from "../blocks/check";
+import { checkBlocks, checkPage, minCatalogueOf, type CheckTable } from "../blocks/check";
 import { validateAgainst, validateComponentConfig, validators, type Validator } from "../registry/validate";
 
 const bp = BlueprintSchema.properties;
@@ -476,10 +476,15 @@ const columnsOf = (step: AnswerStep | undefined): string[] => (step?.kind === "l
 
 // ---- what an app keeps of its template -----------------------------------------------------------------------------
 
-/** What an app made from the spec keeps of it in `apps.config`, frozen then: `engine`, `setup`, `change`, `layout`, each table's `data`. Null when it has none. */
+/**
+ * What an app made from the spec keeps of it in `apps.config`, frozen then: `engine`, `setup`, `change`, `layout`, each
+ * table's `data` and the catalogue its flows need (`minCatalogue`, when above 0). Null when it has none.
+ */
 export function appConfigOf(spec: TemplateSpec): Record<string, unknown> | null {
   const data = Object.fromEntries(spec.collections.flatMap((c) => (c.data ? [[c.key, c.data] as const] : [])));
+  const minCatalogue = minCatalogueOf(spec);
   const config: Record<string, unknown> = {
+    ...(minCatalogue > 0 ? { minCatalogue } : {}),
     ...(spec.engine ? { engine: spec.engine } : {}),
     ...(spec.setup ? { setup: spec.setup } : {}),
     ...(spec.change ? { change: spec.change } : {}),

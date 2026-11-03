@@ -6,7 +6,9 @@
  *  - Expenses' cards carry today's engine values and the pages around the current one, one page on `?page`, the
  *    current one on Home;
  *  - a payday the scheduled job posts between two cards' reads of one request changes neither: the request reads the
- *    app's money facts once.
+ *    app's money facts once;
+ *  - a template preview (previewBlocks) over the same entries and facts says what Postgres says;
+ *  - `x-catalogue` hides a template a build can't run, after the shared cache, and the web sees every one.
  *
  * Needs a real, migrated Postgres, so it is skipped unless TEST_DATABASE_URL is set (see tenant-isolation.test.ts).
  */
@@ -18,6 +20,7 @@ import type { BlocksConfig } from "@storelah/shared/registry/types/blocks";
 import type { WidgetConfig } from "@storelah/shared/registry/types/widget";
 import type { WidgetData } from "@storelah/shared/widgets/data";
 import type { AppBundle } from "@/lib/apps";
+import { minCatalogueOf } from "@storelah/shared/blocks/check";
 import { COST_PER_VISIT, DONE_THIS_WEEK, TODAY as TODAY_CARD } from "../../packages/shared/test/blocks-fixtures";
 import { AINA_ANSWERS, EXPENSES_V2 } from "../../packages/shared/test/expenses-v2";
 
@@ -31,7 +34,7 @@ const TODAY = "2026-10-31";
 const SETUP_DAY = "2026-11-15";
 
 async function load() {
-  const [client, t, drizzle, apps, blueprint, spec, defaults, widgets, blocks, templates, setup, tick, cd, money] = await Promise.all([
+  const [client, t, drizzle, apps, blueprint, spec, defaults, widgets, blocks, templates, setup, tick, cd, money, preview, cache] = await Promise.all([
     import("@/lib/db/client"),
     import("@/lib/db/schema"),
     import("drizzle-orm"),
@@ -46,8 +49,10 @@ async function load() {
     import("@/lib/money/tick"),
     import("@/lib/component-data"),
     import("@/lib/money/store"),
+    import("@storelah/shared/templates/preview-data"),
+    import("@/lib/templates/cache"),
   ]);
-  return { ...client, t, ...drizzle, ...apps, ...blueprint, ...spec, ...defaults, ...widgets, ...blocks, ...templates, ...setup, ...tick, ...cd, ...money };
+  return { minCatalogueOf, ...client, t, ...drizzle, ...apps, ...blueprint, ...spec, ...defaults, ...widgets, ...blocks, ...templates, ...setup, ...tick, ...cd, ...money, ...preview, ...cache };
 }
 type Lib = Awaited<ReturnType<typeof load>>;
 
@@ -56,6 +61,9 @@ describe("blocks cards on Postgres", { skip }, () => {
   const tenants: string[] = [];
   let tenantId: string;
   const bundles = new Map<string, AppBundle>();
+  let sampleRows: Record<string, Record<string, Record<string, unknown>[]>> = {};
+  /** A read's result without the entry ids, which a preview makes up. */
+  const noIds = (data: BlocksData) => JSON.parse(JSON.stringify(data, (k, v) => (k === "id" && typeof v === "string" ? "-" : v))) as unknown;
   const at = (day: string, hhmm = "09:00") => `${day}T${hhmm}:00+08:00`;
   const oct = (d: number) => `2026-10-${String(d).padStart(2, "0")}`;
 
@@ -86,6 +94,7 @@ describe("blocks cards on Postgres", { skip }, () => {
         ],
       },
     };
+    sampleRows = rows;
     for (const [slug, data] of Object.entries(rows)) {
       const d = lib.DEFAULT_TEMPLATES.find((x) => x.slug === slug);
       assert.ok(d, slug);
@@ -168,6 +177,33 @@ describe("blocks cards on Postgres", { skip }, () => {
       ["Pay the TNB bill", "Call the bank"],
     );
     assert.equal(left.value, w.total);
+  });
+
+  test("a preview over the same entries says what Postgres says", async () => {
+    for (const [slug, config] of [
+      ["exercise", COST_PER_VISIT],
+      ["todo-list", DONE_THIS_WEEK],
+      ["todo-list", TODAY_CARD],
+    ] as const) {
+      const d = lib.DEFAULT_TEMPLATES.find((x) => x.slug === slug)!;
+      const tables = lib.previewTables(d.spec, sampleRows[slug] as never, TODAY);
+      const cfg = config as unknown as BlocksConfig;
+      const shown = lib.previewBlocks(tables.get(cfg.collection)!, cfg, TODAY, tables);
+      assert.deepEqual(noIds(shown), noIds(await card(slug, config)), `${slug}: ${cfg.key}`);
+    }
+  });
+
+  test("x-catalogue hides a template a build can't run, after the cache; the web sees every one", () => {
+    const listed = [
+      { slug: "finance", minCatalogue: lib.minCatalogueOf(EXPENSES_V2) },
+      { slug: "exercise", minCatalogue: lib.minCatalogueOf(lib.DEFAULT_TEMPLATES.find((x) => x.slug === "exercise")!.spec) },
+    ];
+    assert.deepEqual(listed.map((x) => x.minCatalogue), [1, 0]);
+    const hidden = (h: Record<string, string>) => [...lib.tooNew(listed, lib.catalogueOf(new Headers(h)))];
+    assert.deepEqual(hidden({}), [], "the web");
+    assert.deepEqual(hidden({ "x-client": "ios" }), ["finance"], "a build that predates the catalogue");
+    assert.deepEqual(hidden({ "x-client": "ios", "x-catalogue": "1" }), []);
+    assert.deepEqual(hidden({ "x-client": "android", "x-catalogue": "zero" }), ["finance"]);
   });
 
   describe("Expenses", () => {
@@ -267,6 +303,23 @@ describe("blocks cards on Postgres", { skip }, () => {
       const fresh = await withMoney("daily_spending", payday, lib.moneyMemo(tenantId, bundle.app, payday));
       assert.equal(fresh.now?.moneyIn, 3300);
       assert.equal((await lib.loadMoney(tenantId, slug, payday))?.moneyIn.filter((r) => r.what === "Salary").length, 2);
+    });
+
+    test("a preview of each card over the app's own facts and entries says what Postgres says", async () => {
+      const facts = await lib.loadMoney(tenantId, slug, SETUP_DAY);
+      assert.ok(facts);
+      const rows = await lib.withTenant(tenantId, async (tx) => {
+        const out: Record<string, Record<string, unknown>[]> = {};
+        for (const col of bundle.collections)
+          out[col.key] = (await tx.select({ data: lib.t.records.data }).from(lib.t.records).where(lib.eq(lib.t.records.collectionId, col.id)).orderBy(lib.t.records.seq)).map((r) => r.data);
+        return out;
+      });
+      const tables = lib.previewTables(EXPENSES_V2, rows as never, SETUP_DAY);
+      for (const key of ["daily_spending", "calendar", "salary_breakdown"]) {
+        const cfg = config(key);
+        const shown = lib.previewBlocks(tables.get(cfg.collection)!, cfg, SETUP_DAY, tables, facts);
+        assert.deepEqual(noIds(shown), noIds(await withMoney(key, SETUP_DAY, lib.moneyMemo(tenantId, bundle.app, SETUP_DAY))), key);
+      }
     });
   });
 });

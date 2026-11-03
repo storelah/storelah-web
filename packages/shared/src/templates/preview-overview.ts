@@ -11,6 +11,7 @@ import type { CollectionDTO } from "../domain/dto";
 import { arrangeOverview } from "../layout/bento";
 import type { ComponentDataByType, ComponentDataResult } from "../records/component-data";
 import { collectionOf, OVERVIEW_TYPES, type ComponentType, type HeatmapConfig } from "../registry/components";
+import type { MoneyFacts } from "../money/values";
 import * as P from "./preview-data";
 import { sampleRecords } from "./sample";
 import type { TemplateComponent, TemplateSpec } from "./spec";
@@ -34,7 +35,8 @@ const THUMB_SKIPS = new Set<string>(["filter_chips"]);
 
 /**
  * What one component type's view loads live, computed over a preview table's sample entries. `tables` (every table of
- * the spec, by key) is for a component that also reads other tables: a heatmap's `also`.
+ * the spec, by key) is for a component that also reads other tables: a heatmap's `also`, a `blocks` card's reads.
+ * `facts` are the money engine's, for a `blocks` card that picks its values (a spec's `preview.facts`).
  */
 export function previewComponentData<K extends ComponentType>(
   type: K,
@@ -42,6 +44,7 @@ export function previewComponentData<K extends ComponentType>(
   config: unknown,
   today: string,
   tables?: ReadonlyMap<string, P.PreviewTable>,
+  facts?: MoneyFacts | null,
 ): ComponentDataByType[K];
 export function previewComponentData(
   type: ComponentType,
@@ -49,6 +52,7 @@ export function previewComponentData(
   config: unknown,
   today: string,
   tables: ReadonlyMap<string, P.PreviewTable> = new Map(),
+  facts: MoneyFacts | null = null,
 ): unknown {
   const cfg = config as never;
   switch (type) {
@@ -89,7 +93,7 @@ export function previewComponentData(
     case "widget":
       return P.previewWidget(table, cfg, today, tables);
     case "blocks":
-      throw new Error("no preview for blocks cards yet");
+      return P.previewBlocks(table, cfg, today, tables, facts);
     default: {
       // A new component type fails here at compile time, and loudly at run time, until it has a preview.
       const never: never = type;
@@ -175,7 +179,8 @@ function computeOverview(spec: TemplateSpec, today: string, thumb: boolean): Pre
     if (!table) return { comp, result: { ok: false, error: `Unknown table in ${comp.title}` } };
     const { col } = table;
     try {
-      return { comp, col, result: { ok: true, data: previewComponentData(comp.type, table, comp.config, today, tables) } };
+      const facts = (spec.preview?.facts ?? null) as MoneyFacts | null;
+      return { comp, col, result: { ok: true, data: previewComponentData(comp.type, table, comp.config, today, tables, facts) } };
     } catch (e) {
       // Logged, then drawn as a problem card, so one bad card never stops the rest of the page.
       console.error(`Template preview failed for ${comp.title}`, e);

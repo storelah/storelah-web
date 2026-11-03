@@ -30,6 +30,7 @@ import { LAYOUT_FIXED_EXPORT_REASON, LAYOUT_FIXED_REASON, SETUP_NEEDED_APP_REASO
 import { COLUMNS_LOCKED_REASON } from "@storelah/shared/records/write-policy";
 import { localToday } from "@storelah/shared/format";
 import { makeEngineApp } from "../agent/tests/fixtures/engine-app";
+import { CATALOGUE_HEADER, CATALOGUE_VERSION } from "@storelah/shared/blocks/catalogue";
 import { AINA_ANSWERS, EXPENSES_V2 } from "../packages/shared/test/expenses-v2";
 import { mintSession } from "./dev-session";
 import { assertTestDatabase } from "./local-only";
@@ -258,6 +259,12 @@ async function main() {
     await get("conversation", routes.conversation(conversationId));
     const templates = (await get("templates", routes.templates({ detail: true }))) as { templates: { slug: string; spec?: unknown }[] };
     expect(templates.templates.every((x) => x.spec !== undefined), "?detail=1 gives every template its spec");
+    // A build that sends no x-catalogue knows no blocks: nothing it is sent needs them, Expenses included.
+    const sent = templates.templates as { slug: string; minCatalogue?: number }[];
+    expect(sent.every((x) => (x.minCatalogue ?? 0) === 0) && !sent.some((x) => x.slug === expensesSlug), "without x-catalogue, no template that needs the block catalogue is listed");
+    const knowing = await call(routes.templates({ detail: true }), { headers: { [CATALOGUE_HEADER]: String(CATALOGUE_VERSION) } });
+    const knowingList = (knowing.body as { templates?: { minCatalogue?: number }[] }).templates ?? [];
+    expect(knowing.status === 200 && knowingList.length >= sent.length && knowingList.every((x) => (x.minCatalogue ?? 0) <= CATALOGUE_VERSION), `x-catalogue: ${CATALOGUE_VERSION} lists what that catalogue can run`);
     // The detail list comes from Next's data cache (src/lib/templates/cache.ts), which can outlive a run: the plain list
     // is read per request, so it is the one that must show the new template.
     const plain = (await get("templates", routes.templates())) as { templates: { slug: string }[] };
