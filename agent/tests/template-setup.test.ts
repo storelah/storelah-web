@@ -87,7 +87,7 @@ describe("setting up a template", { skip }, () => {
     const [app] = await lib.withTenant(tenantId, (tx) => tx.select().from(lib.t.apps).where(lib.and(lib.eq(lib.t.apps.tenantId, tenantId), lib.eq(lib.t.apps.slug, made.slug))));
     assert.equal(app.templateSlug, slug);
     assert.equal(app.templateRevision, 1);
-    assert.deepEqual(Object.keys(app.config ?? {}).sort(), ["data", "engine", "setup"]);
+    assert.deepEqual(Object.keys(app.config ?? {}).sort(), ["data", "engine", "minCatalogue", "setup"]);
     assert.deepEqual(app.engineState, { firstStart: "2026-10-25", setupOn: TODAY, paydays: [{ from: "2026-10-25", day: 25, sourceId: app.engineState!.paydays[0].sourceId, anchors: [] }], moved: {} });
 
     const bundle = await lib.withTenant(tenantId, (tx) => tx.select().from(lib.t.collections).where(lib.eq(lib.t.collections.appId, app.id)));
@@ -169,6 +169,6 @@ describe("setting up a template", { skip }, () => {
     assert.equal((comps.find((c) => c.title === "Cost per visit")!.config as { cost: unknown }).cost, 180);
     const [app] = await lib.withTenant(tenantId, (tx) => tx.select().from(lib.t.apps).where(lib.and(lib.eq(lib.t.apps.tenantId, tenantId), lib.eq(lib.t.apps.slug, made.slug))));
     assert.equal(app.engineState, null);
-    assert.deepEqual(Object.keys(app.config ?? {}).sort(), ["layout", "setup"]);
+    assert.deepEqual(Object.keys(app.config ?? {}).sort(), ["layout", "minCatalogue", "setup"]);
   });
 });

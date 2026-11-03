@@ -71,5 +71,5 @@ const covered: { [K in Exclude<keyof ComponentDataByType, "form">]: Same<DataOf<
 
 test("every component type with data is checked against the shared wire type", () => {
   assert.ok(Object.values(covered).every((v) => v === true));
-  assert.equal(Object.keys(covered).length, 15);
+  assert.equal(Object.keys(covered).length, 16);
 });
