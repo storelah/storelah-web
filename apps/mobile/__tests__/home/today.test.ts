@@ -7,9 +7,11 @@ import type { UpcomingRow } from "@storelah/shared/records/component-data";
 import { cardStatus } from "@/features/capture/JobCardStack";
 import {
   glanceComponents,
+  dayWord,
+  entriesList,
   homeCollection,
   homeDate,
-  dayLines,
+  homeSurface,
   homeStage,
   todayList,
   todoCard,
@@ -369,30 +371,97 @@ describe("homeStage", () => {
   });
 });
 
-describe("dayLines: the raised list under day headers", () => {
-  const item = (id: string, day: string | null, amount: number | null) => ({ id, title: id, meta: "", trailing: "", day, amount });
-  const rm = (n: number) => `RM ${n.toFixed(2)}`;
+describe("the Entries half of an app with layout.home.entries", () => {
+  const fields = [
+    field("date", "date", 0),
+    field("item", "text", 1),
+    field("amount", "currency", 2, { currency: "MYR" }),
+    field("weight", "number", 3, { unit: "kg" }),
+    field("minutes", "number", 4, { unit: "min" }),
+    field("due", "date", 5),
+  ];
+  const col = { ...expenses, fields } as unknown as Collection;
+  const list = (entries: Parameters<typeof entriesList>[1], rows: Parameters<typeof entriesList>[2]) =>
+    entriesList(col, entries, rows, "2026-11-15").items;
+  const row2 = (id: string, data: Record<string, unknown>, createdAt?: string) => ({
+    id,
+    seq: 1,
+    source: "form",
+    data,
+    createdAt,
+  });
 
-  it("heads each day once, newest first, with the sum of its entries", () => {
-    const lines = dayLines([item("a", "2026-10-16", 15.5), item("b", "2026-10-16", 18.5), item("c", "2026-10-15", 42)], "2026-10-16", rm);
-    expect(lines.map((l) => (l.kind === "day" ? `${l.label}|${l.total}` : l.item.id))).toEqual([
-      "Today|RM 34.00",
-      "a",
-      "b",
-      // One entry: its row already shows the amount, so the header does not repeat it.
-      "Yesterday|null",
-      "c",
+  it("shows the title, the day alone and the value, with no category and no time", () => {
+    const [today, yesterday, older] = list(
+      { table: "expenses", title: "item", value: [{ field: "amount" }], day: "date" },
+      [
+        row2("a", { item: "Teh ais", amount: 5, date: "2026-11-15" }),
+        row2("b", { item: "Chicken rice", amount: 6.7, date: "2026-11-14" }),
+        row2("c", { item: "Grab home", amount: 18, date: "2026-11-13" }),
+      ],
+    );
+    expect(today).toMatchObject({ id: "a", title: "Teh ais", meta: "Today", trailing: "RM\u00a05.00" });
+    expect(yesterday).toMatchObject({ title: "Chicken rice", meta: "Yesterday", trailing: "RM\u00a06.70" });
+    expect(older).toMatchObject({ meta: "Fri 13 Nov", trailing: "RM\u00a018.00" });
+  });
+
+  it("takes the first value that isn't empty, in its field's unit, and an empty one draws nothing", () => {
+    const value = [{ field: "weight" }, { field: "minutes" }];
+    const [bench, tread, none] = list({ table: "lifts", title: "item", value, day: "date" }, [
+      row2("a", { item: "Bench press", weight: 80, date: "2026-11-13" }),
+      row2("b", { item: "Treadmill", weight: "", minutes: 20, date: "2026-11-09" }),
+      row2("c", { item: "Plank", date: "2026-11-09" }),
     ]);
+    expect(bench.trailing).toBe("80 kg");
+    expect(tread.trailing).toBe("20 min");
+    expect(none.trailing).toBe("");
   });
 
-  it("names older days by weekday and date, and leaves the total out without amounts or a format", () => {
-    const [head] = dayLines([item("a", "2026-10-12", null)], "2026-10-16", rm);
-    expect(head).toEqual({ kind: "day", day: "2026-10-12", label: "Mon, 12 Oct", total: null });
-    const [plain] = dayLines([item("a", "2026-10-16", 5), item("b", "2026-10-16", 2)], "2026-10-16");
-    expect(plain).toMatchObject({ kind: "day", total: null });
+  it("puts a value's words in front, drops the year from a date, and dates a row by when it was added", () => {
+    const [road, car] = list(
+      { table: "tasks", title: "item", value: [{ field: "due", prefix: "Due" }], day: "added" },
+      [
+        row2("a", { item: "Renew road tax", due: "2026-11-30" }, "2026-11-14T13:15:00Z"),
+        row2("b", { item: "Book car service" }, "2026-11-13T12:02:00Z"),
+      ],
+    );
+    expect(road).toMatchObject({ meta: "Yesterday", trailing: "Due 30 Nov" });
+    expect(car).toMatchObject({ meta: "Fri 13 Nov", trailing: "" });
   });
 
-  it("puts an entry with no day under no header", () => {
-    expect(dayLines([item("a", null, 3)], "2026-10-16", rm)).toEqual([{ kind: "item", item: item("a", null, 3) }]);
+  it("reads the table it names, and old apps go on deriving theirs", () => {
+    const tasksTable = { ...expenses, key: "tasks" };
+    const app = (config: unknown) => ({ config });
+    const named = { app: app({ layout: { home: { entries: { table: "tasks", title: "t", value: [], day: "added" } } } }) };
+    const bundle = { collections: [expenses, tasksTable], components: [] };
+    expect(homeCollection({ ...bundle, ...named } as never, [])).toBe(tasksTable);
+    expect(homeCollection({ ...bundle, app: app(null) } as never, [])).toBe(expenses);
+  });
+
+  it("words a day against the server's today", () => {
+    expect(dayWord("2026-11-15", "2026-11-15")).toBe("Today");
+    expect(dayWord("2026-11-14", "2026-11-15")).toBe("Yesterday");
+    expect(dayWord("2026-10-31", "2026-11-15")).toBe("Sat 31 Oct");
+    expect(dayWord(null, "2026-11-15")).toBe("");
+  });
+});
+
+describe("which cards Home draws", () => {
+  const blocks = (id: string, order: number) => comp(id, "blocks", { home: { order } });
+
+  it("takes the ones a template places, of any type, by their order", () => {
+    const list = [comp("table", "table"), blocks("b", 2), comp("w", "widget", { home: { order: 1 } }), comp("s", "summary_card")];
+    expect(glanceComponents(list).map((c) => c.id)).toEqual(["w", "b"]);
+  });
+
+  it("asks for Home's cards alone only when nothing else on Home reads the batch", () => {
+    const layout = { app: { config: { layout: { home: { entries: { table: "t", title: "a", value: [], day: "added" } } } } } };
+    const placed = [blocks("b", 1)];
+    expect(homeSurface(layout as never, placed)).toBe("home");
+    // An old app's list reads the batch too, and one request answers both.
+    expect(homeSurface({ app: { config: null } } as never, placed)).toBeUndefined();
+    // The route sends only placed cards, so a card with no place needs the whole batch.
+    expect(homeSurface(layout as never, [comp("s", "summary_card")])).toBeUndefined();
+    expect(homeSurface(layout as never, [])).toBeUndefined();
   });
 });

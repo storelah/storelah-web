@@ -5,7 +5,7 @@ import { chartMax, columnTip } from "@/renderer/tree/dayColumns";
 import { treeStore } from "@/renderer/tree/store";
 
 import { DAILY_SPENDING } from "../../../../../packages/shared/test/expenses-v2";
-import { drawCard, NOW, SLUG, stateOf, TODAY_DATA } from "../../../test-utils/tree-fixture";
+import { drawCard, drawCards, NOW, SLUG, stateOf, TODAY_DATA } from "../../../test-utils/tree-fixture";
 
 jest.mock("@/lib/auth/client", () => ({ authClient: { getCookie: jest.fn(async () => "storelah.session=abc") } }));
 
@@ -114,4 +114,21 @@ test("the chart's top leaves room above its tallest column, and never drops belo
   expect(chartMax([10], 20)).toBeCloseTo(63);
   expect(chartMax([10], 100)).toBeCloseTo(168);
   expect(chartMax([200], 33)).toBeCloseTo(210);
+});
+
+describe("on Home", () => {
+  const onHome = () => drawCards([{ config: DAILY_SPENDING.config, data: TODAY_DATA }], undefined, true);
+
+  test("the chart draws its current month with no pager of its own: Home is itself a sideways pager", () => {
+    onHome();
+    expect(screen.queryByTestId(/^pager-/)).toBeNull();
+    expect(screen.getByText("Spent each day since payday")).toBeTruthy();
+  });
+
+  test("a day picked on the app page's chart doesn't show here", () => {
+    onHome();
+    setShared("dayPick", "2026-11-08");
+    expect(screen.queryByTestId("day-picked")).toBeNull();
+    expect(screen.getByText("Spent each day since payday")).toBeTruthy();
+  });
 });

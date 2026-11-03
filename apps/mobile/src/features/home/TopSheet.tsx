@@ -98,7 +98,7 @@ export function TopSheet({ apps, index, onSelect, onOpen, today, children, leave
             onSwipe={onSelect}
             renderPage={(at, { near, height }) => (
               <View style={styles.page}>
-                {near ? <AppCards slug={apps[at].slug} /> : <View style={{ height }} />}
+                {near ? <AppCards app={apps[at]} /> : <View style={{ height }} />}
               </View>
             )}
           />
@@ -260,15 +260,15 @@ function Foot({
 }
 
 /** One app's page. */
-function AppCards({ slug }: { slug: string }) {
-  const { data, isError, refetch } = useAppBundle(slug);
+function AppCards({ app }: { app: SheetApp }) {
+  const { data, isError, refetch } = useAppBundle(app.slug);
   if (data) return <Cards bundle={data} />;
   if (!isError) return <CardsLoading />;
   return (
     <Banner
       tone="bad"
-      testID="home-glance-error"
-      title="This app did not load"
+      testID="home-app-error"
+      title={`${app.name} did not load`}
       message="Check your connection, then try again."
       action={{ label: "Try Again", onPress: () => void refetch() }}
     />

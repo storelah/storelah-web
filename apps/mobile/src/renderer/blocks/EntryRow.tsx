@@ -11,9 +11,9 @@ import { TrendArrow } from "@/renderer/GlanceParts";
 import { Badge } from "@/renderer/ListItem";
 import { PressableScale } from "@/ui/Pressable";
 import { Text } from "@/ui/Text";
-import { GLANCE_TEXT, SPACE, TEXT, useInk, WIDGET, type BadgeTone } from "@/ui/tokens";
+import { GLANCE_TEXT, HOME_TEXT, SPACE, TEXT, useInk, WIDGET, type BadgeTone } from "@/ui/tokens";
 
-export type RowSize = "band" | "page" | "card";
+export type RowSize = "band" | "page" | "card" | "paper";
 export type RowTone = "bad" | "warn" | "neutral";
 
 /** A widget's tone as a list badge's (late red, soon amber, else grey). */
@@ -29,7 +29,7 @@ export type EntryRowProps = {
   /** A 1 pt line on the row's top edge, its whole width (a list parted above every row, the first included). */
   topLine?: boolean;
   size: RowSize;
-  /** Taller than the size's own row (Home's band spreads its rows over its room); the words stay centred in it. */
+  /** Taller than the size's own row; the words stay centred in it. */
   minHeight?: number;
   /** Before the words: a capture's ring or tick. */
   lead?: ReactNode;
@@ -76,21 +76,24 @@ export function EntryRow({
   const spoken =
     accessibilityLabel ??
     [title, meta, trailing, trailingIcon ? "recent" : undefined, badge?.label].filter(Boolean).join(", ");
-  const gap = size === "band" ? SPACE.sm : SPACE.md - SPACE.xs;
+  const gap = size === "band" ? SPACE.sm : size === "paper" ? WIDGET.task.gap.paper : SPACE.md - SPACE.xs;
+  const paper = size === "paper";
   const content = (
     <>
       {lead ? <View style={styles.lead}>{lead}</View> : null}
       <View style={styles.text}>
-        <Text numberOfLines={1}>{title}</Text>
+        <Text style={paper ? HOME_TEXT.row : undefined} numberOfLines={1}>
+          {title}
+        </Text>
         {meta ? (
-          <Text variant="caption" tone={metaTone} numberOfLines={1}>
+          <Text variant="caption" style={paper ? HOME_TEXT.day : undefined} tone={metaTone} numberOfLines={1}>
             {meta}
           </Text>
         ) : null}
       </View>
       {trailing ? (
         <View style={styles.trailing}>
-          <Text tabular style={size === "card" ? TEXT.heading : GLANCE_TEXT.unit} numberOfLines={1}>
+          <Text tabular style={paper ? HOME_TEXT.row : size === "card" ? TEXT.heading : GLANCE_TEXT.unit} numberOfLines={1}>
             {trailing}
           </Text>
           {trailingIcon === "trendUp" ? (
@@ -105,7 +108,7 @@ export function EntryRow({
   );
   return (
     <View
-      style={[styles.row, { minHeight: Math.max(minHeight ?? 0, WIDGET.row[size]), gap }]}
+      style={[styles.row, paper && styles.inset, { minHeight: Math.max(minHeight ?? 0, WIDGET.row[size]), gap }]}
       onLayout={onLayout}
       testID={testID ?? "entry-row"}
     >
@@ -146,6 +149,8 @@ const LEAD = 20;
 
 const styles = StyleSheet.create({
   row: { flexDirection: "row", alignItems: "center" },
+  // On Home's receipt a row runs the phone's width, its words inset (`poc.html` .erow).
+  inset: { paddingHorizontal: SPACE.md },
   body: { flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center" },
   lead: { width: LEAD, alignItems: "center" },
   press: { alignSelf: "stretch" },

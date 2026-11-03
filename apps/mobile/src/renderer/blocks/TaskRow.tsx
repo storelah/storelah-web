@@ -54,7 +54,7 @@ export type TaskRowProps = {
     role?: "button";
   };
   size: RowSize;
-  /** Taller than the size's own row (Home's band spreads its rows over its room); the words stay centred in it. */
+  /** Taller than the size's own row; the words stay centred in it. */
   minHeight?: number;
   divider?: boolean;
   /** A 1 pt line on the row's top edge, its whole width. */
@@ -223,7 +223,11 @@ export function TaskRow({
   return (
     <Animated.View
       exiting={slideOut && phase === "set" && !reduced ? SLIDE_OUT : undefined}
-      style={[styles.row, { minHeight: Math.max(minHeight ?? 0, T[size]), gap: T.gap[size] }]}
+      style={[
+        styles.row,
+        size === "paper" && styles.inset,
+        { minHeight: Math.max(minHeight ?? 0, T[size]), gap: T.gap[size] },
+      ]}
       onLayout={onLayout}
       testID={testID ?? "task-row"}
     >
@@ -275,6 +279,8 @@ export function TaskRow({
 
 const styles = StyleSheet.create({
   row: { flexDirection: "row", alignItems: "center" },
+  // On Home's receipt a row runs the phone's width, its words inset (`poc.html` .erow).
+  inset: { paddingHorizontal: 16 },
   box: { alignItems: "center", justifyContent: "center" },
   ring: { position: "absolute", top: -1.5, left: -1.5 },
   title: { flex: 1, minWidth: 0 },

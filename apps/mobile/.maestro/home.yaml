@@ -1,7 +1,7 @@
-# Home, the screen sign-in lands on: the wordmark and the day over the selected app's glance in the light sheet, the
-# switcher and its Today card on the dark band. Sideways swipes page between apps (one per swipe), "Open <app>" at the
-# sheet's foot opens the app full screen, "+ New" at the switcher's end opens Build's templates, and the Apps button
-# opens the grid over Home (and from an app goes back to Home).
+# Home, the screen sign-in lands on (`poc.html` homeInner): the app half (the logo and name, the date, the cards on one
+# sideways pager, the dots and "Open") over Entries on a torn receipt. Sideways swipes on the cards page between apps,
+# ‹ › and the dots step, "Open" opens the app full screen, the count goes to Data, and the Apps button opens the grid over
+# Home (and from an app goes back to Home).
 appId: com.storelah.app
 name: Home pages through apps
 tags: [home]
@@ -19,19 +19,21 @@ tags: [home]
           id: "tab-apps"
 - extendedWaitUntil:
     visible:
-      id: "home-switcher"
+      id: "home-dots"
     timeout: 30000
 - assertVisible:
     id: "home-sheet"
 - assertVisible:
     id: "home-date"
+- assertVisible:
+    id: "home-sphere"
 # To the first app.
 - repeat:
     times: 4
     commands:
       - swipe:
-          start: 15%, 75%
-          end: 85%, 75%
+          start: 15%, 30%
+          end: 85%, 30%
           duration: 400
       - waitForAnimationToEnd
 - extendedWaitUntil:
@@ -39,10 +41,10 @@ tags: [home]
       id: "home-today"
     timeout: 30000
 - takeScreenshot: SIM-HOME-first
-# A swipe to the left on the band moves to the next app, whose Today card loads.
+# A swipe to the left on the cards moves to the next app, whose Entries load.
 - swipe:
-    start: 85%, 75%
-    end: 15%, 75%
+    start: 85%, 30%
+    end: 15%, 30%
     duration: 400
 - waitForAnimationToEnd
 - extendedWaitUntil:
@@ -50,6 +52,13 @@ tags: [home]
       id: "home-today"
     timeout: 30000
 - takeScreenshot: SIM-HOME-next
+# ‹ steps back, › steps on.
+- tapOn:
+    id: "home-prev"
+- waitForAnimationToEnd
+- tapOn:
+    id: "home-next"
+- waitForAnimationToEnd
 - assertVisible:
     id: "home-today-all"
 - tapOn:
@@ -62,32 +71,8 @@ tags: [home]
     id: "tab-apps"
 - extendedWaitUntil:
     visible:
-      id: "home-switcher"
+      id: "home-dots"
     timeout: 10000
-# "+ New", one swipe past the last app: Build opens on its templates; back, Home is on the last app, not on "+ New".
-- repeat:
-    while:
-      notVisible:
-        id: "build-screen"
-    times: 30
-    commands:
-      - swipe:
-          start: 85%, 75%
-          end: 15%, 75%
-          duration: 400
-      - waitForAnimationToEnd
-- extendedWaitUntil:
-    visible:
-      id: "build-pick"
-    timeout: 30000
-- takeScreenshot: SIM-HOME-new
-- tapOn: "Back"
-- extendedWaitUntil:
-    visible:
-      id: "home-today"
-    timeout: 30000
-- assertVisible:
-    id: "home-switcher-new"
 - tapOn:
     id: "tab-apps"
 - extendedWaitUntil:

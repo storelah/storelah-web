@@ -8,7 +8,7 @@ import { TEXT } from "@/ui/tokens";
 
 const GEIST_SEMIBOLD = require("../../../assets/fonts/Geist-SemiBold.ttf");
 
-/** The word's size, as the switcher's names (the title role, scaled with Dynamic Type up to twice). */
+/** The word's size, as the title role (scaled with Dynamic Type up to twice). */
 export const WORD_SIZE = TEXT.title.fontSize;
 export const WORD_LINE = TEXT.title.lineHeight;
 /** The names' tracking, applied glyph by glyph in Skia. */
@@ -18,7 +18,7 @@ const WORD_TRACKING = TEXT.title.letterSpacing;
 export const SWEEP_STOPS = [0, 0.35, 0.5, 0.65, 1];
 
 /**
- * A word laid out in Skia as the switcher's names are drawn (Geist semibold on the title role's line, its tracking,
+ * A word laid out in Skia on the title role (Geist semibold on its line, its tracking,
  * scaled with Dynamic Type up to twice), glyph by glyph on the line's baseline; null until the face has loaded.
  */
 export function useWordGlyphs(text: string) {

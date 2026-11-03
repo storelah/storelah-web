@@ -21,7 +21,7 @@ import { clock } from "@/features/logs/MiniPlayer";
 import { useDockStore } from "@/store/dock";
 import { useDisplayPrefs } from "@/ui/display-prefs";
 import { Text } from "@/ui/Text";
-import { HOME, HOME_TEXT, RADII, SPACE, TEXT } from "@/ui/tokens";
+import { COLORS, HOME, HOME_TEXT, RADII, SPACE, TEXT } from "@/ui/tokens";
 
 import { SWEEP_STOPS, WORD_LINE, useSweep, useWordGlyphs } from "./shiny";
 
@@ -148,6 +148,8 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "space-between",
     paddingHorizontal: SPACE.md,
+    paddingTop: 12,
+    paddingBottom: 10,
     // As tall as the head it stands in for, so nothing moves as recording starts.
     minHeight: Math.max(WORD_LINE, HOME_TEXT.entries.lineHeight),
   },
@@ -162,7 +164,7 @@ const styles = StyleSheet.create({
     paddingBottom: SPACE.md,
     borderRadius: RADII.lg,
     borderCurve: "continuous",
-    backgroundColor: HOME.card,
+    backgroundColor: COLORS.paperNew,
   },
   wave: { height: WAVE_HEIGHT },
   line: { marginTop: SPACE.sm + SPACE.xs, textAlign: "center" },
