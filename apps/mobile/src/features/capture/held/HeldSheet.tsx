@@ -4,7 +4,7 @@
 // saves in the background (save.ts). A missing detail is answered and saved here, then it shows how it ended with Done;
 // a discard simply closes. Swiped away, nothing changes: the entry stays Unsaved in Notifications. Opened on a capture
 // that is no longer held (a stale link), it shows how that one ended.
-import { useCallback, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import { ScrollView, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
@@ -25,6 +25,7 @@ import { HeldConfirm } from "./HeldConfirm";
 import { CaptureResult } from "./CaptureResult";
 import { usePickHeld } from "./save";
 import { useSettleCapture } from "./settle";
+import { useKeyboardSlack } from "./useKeyboardSlack";
 
 export function HeldSheet({
   captureId,
@@ -36,6 +37,8 @@ export function HeldSheet({
   onClose: () => void;
 }) {
   const insets = useSafeAreaInsets();
+  const scroll = useRef<ScrollView>(null);
+  const onScroll = useKeyboardSlack(scroll);
   const { me } = useSession();
   const queue = useCaptureQueue(me?.user.id);
   // The dock card it was opened from (by key, else by capture), for its words and its copy of the capture.
@@ -68,11 +71,14 @@ export function HeldSheet({
 
   return (
     <ScrollView
+      ref={scroll}
       style={styles.fill}
       contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + SPACE.lg }]}
       keyboardShouldPersistTaps="handled"
       keyboardDismissMode="interactive"
       automaticallyAdjustKeyboardInsets
+      onScroll={onScroll}
+      scrollEventThrottle={16}
       testID="held-sheet"
     >
       {result ? (
