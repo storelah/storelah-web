@@ -73,7 +73,7 @@ export async function setupTemplate(
 
   const replay = await madeWith(tenantId, clientKey);
   if (replay) return { ok: true, ...replay, replayed: true };
-  const answers = checkAnswers(spec.setup, body.answers);
+  const answers = checkAnswers(spec.setup, body.answers, today);
   if (!answers.ok) return { ok: false, status: 400, error: answers.error, step: answers.step };
 
   const name = await freeAppName(tenantId, spec.app.name);
@@ -131,6 +131,7 @@ export async function setupTemplate(
       const first = await madeWith(tenantId, clientKey);
       if (first) return { ok: true, ...first, replayed: true };
     }
+    if (e instanceof SetupAuditError) return { ok: false, status: 400, error: e.problems[0] ?? "That doesn't add up yet." };
     const refused = limitErrorMessage(e);
     if (refused) return { ok: false, status: 409, error: refused };
     throw e;
@@ -143,6 +144,13 @@ export async function setupTemplate(
 async function tablesOf(tx: Tx, tenantId: string, appId: string): Promise<Map<string, string>> {
   const cols = await tx.select({ id: t.collections.id, key: t.collections.key }).from(t.collections).where(and(eq(t.collections.tenantId, tenantId), eq(t.collections.appId, appId)));
   return new Map(cols.map((c) => [c.key, c.id]));
+}
+
+/** The first month fails its audit: the answers can't make an app, so setup refuses them as a 400. */
+class SetupAuditError extends Error {
+  constructor(readonly problems: readonly string[]) {
+    super(`setup: the first month fails its audit: ${problems.join(" ")}`);
+  }
 }
 
 /** Most rows one source posts at setup: only what landed between her last payday and today. */
@@ -160,7 +168,7 @@ async function postFirstRows(tx: Tx, app: MoneyApp, today: Ymd): Promise<void> {
       const effects = postDue(facts, sourceId);
       if (!effects) break;
       const problems = audit(applyEffects(facts, effects));
-      if (problems.length) throw new Error(`setup: the first month fails its audit: ${problems.join(" ")}`);
+      if (problems.length) throw new SetupAuditError(problems);
       const ids = await writeEffects(tx, app, effects, "app");
       const recordId = ids.get("payday");
       if (recordId) await tx.insert(t.notices).values({ tenantId: app.tenantId, appId: app.appId, kind: "row_added", recordId, actor: "app" });

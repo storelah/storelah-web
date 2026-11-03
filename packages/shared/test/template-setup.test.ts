@@ -35,6 +35,23 @@ test("each step's own rules, in the prototype's words", () => {
   assert.deepEqual(refused({ ...AINA_ANSWERS, keep: 25 }), { step: "keep", error: "Pick one of the choices." });
 });
 
+test("a commitment's end is a real date on or after the first start, or none", () => {
+  const ends = (until: unknown, today = "2026-11-15") => {
+    const r = checkAnswers(setup, { ...AINA_ANSWERS, commitments: [{ what: "Gym", amount: 50, day: 5, until }] }, today);
+    return r.ok ? (r.answers.commitments as Record<string, unknown>[])[0].until : { step: r.step, error: r.error };
+  };
+  // Her last payday was 25 Oct, the first start.
+  assert.equal(ends("2027-01-31"), "2027-01-31");
+  assert.equal(ends("2026-10-25"), "2026-10-25");
+  assert.equal(ends(undefined), undefined);
+  assert.equal(ends(null), undefined);
+  assert.equal(ends(""), undefined);
+  assert.deepEqual(ends("2026-10-01"), { step: "commits", error: "It can't end before it starts." });
+  assert.deepEqual(ends("garbage"), { step: "commits", error: "Pick the day it ends, or none." });
+  assert.deepEqual(ends("2027-02-30"), { step: "commits", error: "Pick the day it ends, or none." });
+  assert.deepEqual(ends(20270131), { step: "commits", error: "Pick the day it ends, or none." });
+});
+
 test("setup's checks run on the server: left above 0", () => {
   assert.deepEqual(refused({ ...AINA_ANSWERS, salary: 2030 }), { step: "commits", error: "Your commitments come to more than your salary." });
   assert.equal(refused({ ...AINA_ANSWERS, salary: 2031 }), null);

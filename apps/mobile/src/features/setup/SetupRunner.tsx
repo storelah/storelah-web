@@ -156,7 +156,7 @@ export function SetupRunner({ slug, stepId }: { slug: string; stepId: string }) 
         />
       );
     case "summary": {
-      const checked = checkAnswers(setup, answers);
+      const checked = checkAnswers(setup, answers, today);
       const money = checked.ok ? setupMoney(spec, checked, today) : null;
       const moneyScope = { ...scope, money: money ?? {} };
       const rows = step.rows.map(({ label, value, minus, total }) => ({

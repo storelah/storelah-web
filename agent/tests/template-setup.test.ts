@@ -79,6 +79,16 @@ describe("setting up a template", { skip }, () => {
     });
   const NONE = { apps: 0, collections: 0, fields: 0, components: 0, records: 0, sources: 0, postings: 0, notices: 0 };
 
+  test("a commitment ending before the first start, or on no real date, is a 400 on its step and writes nothing", async () => {
+    const { tenantId, slug } = await fresh();
+    for (const until of ["2026-10-01", "garbage"]) {
+      const answers = { ...AINA_ANSWERS, commitments: [...AINA_ANSWERS.commitments, { what: "Gym", amount: 50, day: 5, until }] };
+      const r = await setUp(tenantId, slug, answers);
+      assert.ok(!r.ok && r.status === 400 && r.step === "commits", JSON.stringify(r));
+    }
+    assert.deepEqual(await counts(tenantId), NONE);
+  });
+
   test("the first month: her last payday's Salary row, its posting and notice, and the next payday due", async () => {
     const { tenantId, slug } = await fresh();
     const made = await setUp(tenantId, slug);
