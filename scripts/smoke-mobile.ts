@@ -27,6 +27,8 @@ import { ensureWorkspace } from "@/lib/db/workspace";
 import { DEFAULT_TEMPLATES } from "@/lib/templates/defaults";
 import { STORELAH_AUTHOR } from "@/lib/templates/templates";
 import { toBlueprint } from "@/lib/templates/spec";
+import { localToday } from "@storelah/shared/format";
+import { makeEngineApp } from "../agent/tests/fixtures/engine-app";
 import { mintSession } from "./dev-session";
 import { assertTestDatabase } from "./local-only";
 
@@ -171,6 +173,22 @@ async function main() {
     expect((await call(routes.app(`no-such-${randomUUID().slice(0, 8)}`))).status === 404, "an unknown app slug is 404");
     await get("appSpec", routes.appSpec(slug));
     await get("appData", routes.appData(slug));
+    // The money routes, on an app made with the engine: its facts, a change sent twice that writes once, a refusal in words.
+    const money = await makeEngineApp(tid, localToday());
+    const { facts } = (await get("money", routes.money(money.slug))) as { facts: { sources: { id: string; nextNatural: string }[] } };
+    expect(facts.sources[0]?.id === money.salaryId, "/api/apps/[slug]/money has the Salary");
+    expect((await call(routes.money(slug))).status === 404, "an app with no money engine has no money route");
+    const numbers = (command: unknown) =>
+      call(routes.numbers(money.slug), { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ command }) });
+    const keepMore = { kind: "changeKeep", from: facts.sources[0].nextNatural, keep: 30 };
+    for (const changed of [true, false]) {
+      const res = await numbers(keepMore);
+      expect(res.status === 200 && (res.body as { changed?: boolean }).changed === changed, `POST ${routes.numbers(money.slug)} is 200, changed ${changed}${res.status === 200 ? "" : ` (got ${res.status})`}`);
+      expectShape("numbers", res.body, `POST ${routes.numbers(money.slug)}`);
+    }
+    const refused = await numbers({ kind: "deleteRow", table: "plan", id: money.planId });
+    expect(refused.status === 409 && typeof (refused.body as { error?: unknown }).error === "string", "deleting the first Plan row is 409 in words");
+    expect((await numbers({ kind: "dropTable" })).status === 400, "a body that is no change is 400");
     const comp = bundle.components.find((c) => c.type !== "form") ?? bundle.components[0];
     expect(comp, "the app has a component");
     await get("componentData", routes.componentData(comp.id));
