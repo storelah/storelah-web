@@ -27,6 +27,8 @@ tags: [data]
       - extendedWaitUntil:
           visible: "Add a spend"
           timeout: 5000
+      # The sheet rises again as its keyboard comes.
+      - waitForAnimationToEnd
       - tapOn:
           id: "row-save"
       - assertVisible: "Say what it was."
