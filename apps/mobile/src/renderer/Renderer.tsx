@@ -58,7 +58,6 @@ export function stacksCards(components: readonly Comp[]): boolean {
 
 /** The gap between a widget page's cards. */
 export const STACK_GAP = SPACE.sm + SPACE.xs;
-const STACK = { gap: STACK_GAP };
 /** The gap between `blocks` cards (`poc.html` `.abody`). */
 const BLOCKS_GAP = SPACE.md;
 
@@ -242,10 +241,11 @@ export function Renderer({
   // (Move Earlier, Move Later, Delete) and can be dragged within the column.
   if (stacksCards(shown)) {
     const tiles = shown.map((c) => tile(c, true));
+    const gap = shown.some((c) => c.type === "blocks") ? BLOCKS_GAP : STACK_GAP;
     return editable ? (
-      <SortableBento slug={slug} tiles={tiles} stack={STACK} arrange={arrange} onDragging={onDragging} />
+      <SortableBento slug={slug} tiles={tiles} stack={{ gap }} arrange={arrange} onDragging={onDragging} />
     ) : (
-      <Stack tiles={tiles} gap={shown.some((c) => c.type === "blocks") ? BLOCKS_GAP : STACK_GAP} />
+      <Stack tiles={tiles} gap={gap} />
     );
   }
 

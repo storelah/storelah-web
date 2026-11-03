@@ -13,8 +13,8 @@ import { scrollAnchorOf, useScrollAnchors } from "@/store/home";
 
 /** How long after the page opens a late layout (the cards' data landing) still moves it to its anchor. */
 const RESTORE_MS = 1500;
-/** The header bar's height, under the status bar. */
-const BAR_HEIGHT = 44;
+/** The header bar's height under the status bar, on the iOS the app builds for. */
+const BAR_HEIGHT = 54;
 /** A card a tap scrolled to sits this far under the bar (`poc.html` seeDay). */
 const UNDER_BAR = 8;
 /** A card's foot a tap brought into view sits this far above the page's bottom, clear of the floating bar (`poc.html` showCalFoot). */

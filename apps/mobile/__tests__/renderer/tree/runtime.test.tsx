@@ -1,13 +1,18 @@
 // The cards' runtime: bindings, what an older build does with a block or an action it doesn't know, the shared state and
 // a tap's order.
-import { screen } from "@testing-library/react-native";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { render, screen } from "@testing-library/react-native";
+
+import { qk } from "@/lib/api/queries/keys";
+import { Renderer, stacksCards, type CardEnv } from "@/renderer/Renderer";
+import { SortableBento } from "@/renderer/SortableBento";
 
 import { runActions, SCROLL_SETTLE_MS, type ActionEnv } from "@/renderer/tree/actions";
 import { drawable, statesRead } from "@/renderer/tree/bind";
 import { stateOnPage, stateValue } from "@/renderer/tree/store";
 import { UPDATE_FOR_CARD } from "@/renderer/views/blocks";
 
-import { drawCard, inCard } from "../../../test-utils/tree-fixture";
+import { drawCard, inCard, SLUG } from "../../../test-utils/tree-fixture";
 
 // The views index reaches the API client through the form view; the session cookie is stubbed.
 jest.mock("@/lib/auth/client", () => ({ authClient: { getCookie: jest.fn(async () => "storelah.session=abc") } }));
@@ -164,5 +169,60 @@ describe("a tap", () => {
       e,
     );
     expect(e.log).toEqual(["set why=true", "sheet moveStart 7", "go data expenses", "done r1"]);
+  });
+});
+
+describe("the page", () => {
+  const card = {
+    id: "k1",
+    type: "blocks",
+    version: 1,
+    title: "Card",
+    config: {
+      key: "k1",
+      collection: "expenses",
+      summary: { figure: "$now.left", caption: "left" },
+      tree: inCard({ b: "text", id: "t", text: "Hello" }),
+    },
+  };
+  const bundleOf = (config: object) =>
+    ({
+      app: { id: "a1", slug: SLUG, name: "Expenses", config },
+      collections: [{ id: "c1", key: "expenses", label: "Spending", fields: [] }],
+      components: [card],
+      today: "2026-11-15",
+    }) as unknown as CardEnv["bundle"];
+
+  const show = (config: object, canEdit = true) => {
+    const client = new QueryClient({
+      defaultOptions: { queries: { retry: false, gcTime: Infinity, staleTime: Infinity } },
+    });
+    client.setQueryData(qk.appData(SLUG, undefined), {
+      components: { k1: { ok: true, data: { reads: {} } } },
+      filters: [],
+      today: "2026-11-15",
+    });
+    return render(
+      <QueryClientProvider client={client}>
+        <Renderer bundle={bundleOf(config)} canEdit={canEdit} />
+      </QueryClientProvider>,
+    );
+  };
+
+  test("blocks cards stack in a column, full width", () => {
+    expect(stacksCards([card] as never)).toBe(true);
+    show({ layout: { fixed: true } });
+    expect(screen.getByText("Hello")).toBeTruthy();
+    expect(screen.getByTestId("widget-stack")).toHaveStyle({ gap: 16 });
+  });
+
+  test("a template's fixed layout can't be lifted or rearranged, even by a writable session", () => {
+    show({ layout: { fixed: true } });
+    expect(screen.UNSAFE_queryByType(SortableBento)).toBeNull();
+  });
+
+  test("another app's cards still can", () => {
+    show({});
+    expect(screen.UNSAFE_queryByType(SortableBento)).not.toBeNull();
   });
 });

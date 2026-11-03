@@ -5,7 +5,7 @@ import { Pressable, StyleSheet, View } from "react-native";
 import { formatValue, holds, plainText, valueOf } from "@storelah/shared/blocks/bind";
 
 import { Text } from "@/ui/Text";
-import { COLORS, FONTS } from "@/ui/tokens";
+import { COLORS, FONTS, SECONDARY_TEXT } from "@/ui/tokens";
 
 import { useBound, useTree, type BlockProps } from "./bind";
 import { DOTTED } from "./look";
@@ -46,5 +46,5 @@ const styles = StyleSheet.create({
   row: { flexDirection: "row", alignItems: "baseline", gap: 8, marginTop: 4 },
   big: { fontFamily: FONTS.semibold, fontSize: 32, lineHeight: 38, letterSpacing: -0.6, color: COLORS.ink },
   over: { color: COLORS.over },
-  caption: { fontFamily: FONTS.regular, fontSize: 18, lineHeight: 24 },
+  caption: { fontFamily: FONTS.regular, fontSize: 18, lineHeight: 24, color: SECONDARY_TEXT },
 });
