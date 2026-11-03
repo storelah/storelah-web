@@ -15,8 +15,10 @@
  */
 import { sql } from "drizzle-orm";
 import { bigint, bigserial, boolean, check, date, foreignKey, index, integer, jsonb, numeric, pgPolicy, pgRole, pgTable, primaryKey, real, text, timestamp, unique, uniqueIndex, uuid } from "drizzle-orm/pg-core";
-import { APP_COLORS, CAPTURE_STAGES, CAPTURE_STATUSES, FIELD_TYPES, TEMPLATE_CATEGORIES, TEMPLATE_GOOD_FOR_MAX, TEMPLATE_STATUSES, USER_ROLES, WRITE_POLICIES } from "@storelah/shared/domain/enums";
+import { APP_COLORS, CAPTURE_STAGES, CAPTURE_STATUSES, FIELD_TYPES, NOTICE_KINDS, POSTING_KINDS, TEMPLATE_CATEGORIES, TEMPLATE_GOOD_FOR_MAX, TEMPLATE_STATUSES, USER_ROLES, WRITE_POLICIES } from "@storelah/shared/domain/enums";
 import type { CaptureStageDetail, FieldOptions } from "@storelah/shared/domain/enums";
+import type { EngineState } from "@storelah/shared/money/calendar";
+import type { RepeatStep } from "@storelah/shared/money/schedule";
 
 // The value sets (and their doc comments) live in the shared package so the Expo app names the same values; re-exported
 // so every `@/lib/db/schema` importer keeps working.
@@ -98,6 +100,13 @@ export const apps = pgTable(
     /** Home-screen icon: a key of APP_ICON_KEYS and of ICON_COLORS (src/lib/app-icons.ts). Null = derived from name and slug. */
     icon: text("icon"),
     iconColor: text("icon_color"),
+    /**
+     * What the app was made with, copied at adoption and never read from its template again: `engine`, `setup`,
+     * `change`, `layout`, each table's `data`. Null on apps made before it. src/lib/money/store.ts reads `engine`.
+     */
+    config: jsonb("config").$type<Record<string, unknown>>(),
+    /** The money engine's own state (packages/shared/src/money/calendar.ts EngineState), read whole. Null without one. */
+    engineState: jsonb("engine_state").$type<EngineState>(),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [uniqueIndex("apps_tenant_slug").on(t.tenantId, t.slug), tenantPolicy("apps")],
@@ -242,6 +251,107 @@ export const deletedRecords = pgTable(
     deletedAt: timestamp("deleted_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [index("deleted_records_batch").on(t.batchId), index("deleted_records_tenant_deleted").on(t.tenantId, t.deletedAt), tenantPolicy("deleted_records", [["collection_id", "collections"]])],
+).enableRLS();
+
+/**
+ * What repeats in a money app: a salary, a side income. No current amount is kept, only dated `steps`
+ * (packages/shared/src/money/schedule.ts RepeatSource). `next_natural` is the cursor, the next row's natural date, and
+ * `next_due` where that row lands, which a moved start changes. Written only by src/lib/money/store.ts.
+ */
+export const repeatSources = pgTable(
+  "repeat_sources",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tenantId: uuid("tenant_id")
+      .notNull()
+      .references(() => tenants.id, { onDelete: "cascade" }),
+    appId: uuid("app_id")
+      .notNull()
+      .references(() => apps.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    /** The name whatever its case or spaces, so two running sources can't share one. */
+    nameKey: text("name_key").notNull(),
+    /** "1" to "31", or "last". */
+    day: text("day").notNull(),
+    /** Only this source starts a pay month. */
+    startsPayMonth: boolean("starts_pay_month").notNull().default(false),
+    steps: jsonb("steps").$type<RepeatStep[]>().notNull(),
+    /** Its last natural date once stopped, else null. */
+    until: date("until", { mode: "string" }),
+    nextNatural: date("next_natural", { mode: "string" }),
+    nextDue: date("next_due", { mode: "string" }),
+    /** Why the scheduled job holds it back ("table_full", "audit_failed"), else null. */
+    heldReason: text("held_reason"),
+    attempts: integer("attempts").notNull().default(0),
+    retryAt: timestamp("retry_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex("repeat_sources_active_name").on(t.appId, t.nameKey).where(sql`${t.until} is null`),
+    uniqueIndex("repeat_sources_active_starter").on(t.appId).where(sql`${t.startsPayMonth} and ${t.until} is null`),
+    index("repeat_sources_next_due").on(t.nextDue).where(sql`${t.nextDue} is not null`),
+    tenantPolicy("repeat_sources", [["app_id", "apps"]]),
+  ],
+).enableRLS();
+
+/**
+ * What ties a Money in row to its source and natural date: the row it added, a top-up, or a one-off beside it. No
+ * foreign key to records, so a row waiting in the trash keeps its posting. A one-off's goes when its date is changed or
+ * the trash purge takes it (src/lib/record-write.ts).
+ */
+export const repeatPostings = pgTable(
+  "repeat_postings",
+  {
+    recordId: uuid("record_id").primaryKey(),
+    tenantId: uuid("tenant_id")
+      .notNull()
+      .references(() => tenants.id, { onDelete: "cascade" }),
+    appId: uuid("app_id")
+      .notNull()
+      .references(() => apps.id, { onDelete: "cascade" }),
+    sourceId: uuid("source_id")
+      .notNull()
+      .references(() => repeatSources.id, { onDelete: "cascade" }),
+    natural: date("natural", { mode: "string" }).notNull(),
+    kind: text("kind", { enum: POSTING_KINDS }).notNull(),
+    /** The row a top-up or one-off sits beside. */
+    ofRecord: uuid("of_record"),
+  },
+  (t) => [
+    // One row a source added per natural date, whoever races to add it.
+    uniqueIndex("repeat_postings_one_row").on(t.sourceId, t.natural).where(sql`${t.kind} = 'repeat'`),
+    index("repeat_postings_app").on(t.appId),
+    tenantPolicy("repeat_postings", [["app_id", "apps"], ["source_id", "repeat_sources"]]),
+  ],
+).enableRLS();
+
+/**
+ * A line the money engine posts to Notifications, written in the same transaction as what it says. `record_id` is the
+ * row it's about, so a moved row's line can follow the move. `dedupe_key` keeps a repeated warning to one line.
+ */
+export const notices = pgTable(
+  "notices",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tenantId: uuid("tenant_id")
+      .notNull()
+      .references(() => tenants.id, { onDelete: "cascade" }),
+    appId: uuid("app_id")
+      .notNull()
+      .references(() => apps.id, { onDelete: "cascade" }),
+    kind: text("kind", { enum: NOTICE_KINDS }).notNull(),
+    payload: jsonb("payload").$type<Record<string, unknown>>().notNull().default({}),
+    recordId: uuid("record_id"),
+    /** Who asked: "person", "claude" or "app". */
+    actor: text("actor").notNull(),
+    dedupeKey: text("dedupe_key"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    index("notices_tenant_created").on(t.tenantId, t.createdAt, t.id),
+    uniqueIndex("notices_dedupe").on(t.appId, t.dedupeKey).where(sql`${t.dedupeKey} is not null`),
+    tenantPolicy("notices", [["app_id", "apps"]]),
+  ],
 ).enableRLS();
 
 /**

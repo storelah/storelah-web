@@ -37,7 +37,7 @@ const fuseCfg = { fillWeight: 1, memoryWeight: 1.5, noneDiscount: 0.35, habitWei
 let n = 0;
 const id = () => `00000000-0000-4000-9100-${String(++n).padStart(12, "0")}`;
 function app(name: string, description = ""): App {
-  return { id: id(), tenantId: "t", slug: name.toLowerCase(), name, description, prompt: description, color: null, themed: true, icon: null, iconColor: null, createdAt: new Date(0) };
+  return { id: id(), tenantId: "t", slug: name.toLowerCase(), name, description, prompt: description, color: null, themed: true, icon: null, iconColor: null, config: null, engineState: null, createdAt: new Date(0) };
 }
 type Spec = [key: string, label: string, type: FieldType, options?: FieldOptions];
 function col(a: App, label: string, description: string, specs: Spec[]): Col {
