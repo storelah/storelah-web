@@ -2,13 +2,14 @@
  * Adding one entry with known values: the typed form (POST /api/records) and an AI client's add_entry over MCP
  * (src/lib/mcp/write-tools.ts) share this one path, so both store exactly what the other would.
  */
+import type { WriteActor } from "@storelah/shared/records/write-policy";
 import { and, eq } from "drizzle-orm";
 import { withTenant } from "@/lib/db/client";
 import * as t from "@/lib/db/schema";
 import { givenValues } from "@/lib/form-entry";
 import { localToday } from "@/lib/format";
 import { tableRoomError } from "@/lib/record-limits";
-import { writeRecords } from "@/lib/record-write";
+import { writeRecords, writeRefusal } from "@/lib/record-write";
 import { isBlankRecord, validateRecord } from "@/lib/registry/validate";
 
 export type RecordCreate = { ok: true; id: string; seq: number } | { ok: false; errors: string[] };
@@ -16,14 +17,17 @@ export type RecordCreate = { ok: true; id: string; seq: number } | { ok: false; 
 /**
  * Inserts an entry into the tenant's collection: only the collection's own fields count, blanks ("" or null) mean "not
  * given", a date field with defaultNow left blank becomes today (a date-time one, now), the values go through the same
- * validator as every other write, and a full table says so. `source` is how it came in ("form", "mcp"). Null when the
- * collection is not the tenant's. A table filling up between the check and the insert is refused by the trigger: that
- * error is thrown, for the caller to translate with limitErrorMessage.
+ * validator as every other write, and a full table says so. `source` is how it came in ("form", "mcp"), and `actor` who
+ * is adding it, which a locked table refuses in words. Null when the collection is not the tenant's. A table filling up
+ * between the check and the insert is refused by the trigger: that error is thrown, for the caller to translate with
+ * limitErrorMessage.
  */
-export async function createRecord(tenantId: string, collectionId: string, data: Readonly<Record<string, unknown>> | null | undefined, source: string): Promise<RecordCreate | null> {
+export async function createRecord(tenantId: string, collectionId: string, data: Readonly<Record<string, unknown>> | null | undefined, source: string, actor: WriteActor): Promise<RecordCreate | null> {
   return withTenant(tenantId, async (tx) => {
     const fieldRows = await tx.select().from(t.fields).where(and(eq(t.fields.tenantId, tenantId), eq(t.fields.collectionId, collectionId)));
     if (fieldRows.length === 0) return null;
+    const refused = await writeRefusal(tx, tenantId, collectionId, actor, "insert", [source]);
+    if (refused) return { ok: false, errors: [refused] };
     // Only this table's fields count; blank strings from an HTML form mean "not provided".
     const cleaned = givenValues(fieldRows, data);
     // No field is mandatory, but an entry with nothing in it is not an entry.
@@ -40,5 +44,5 @@ export async function createRecord(tenantId: string, collectionId: string, data:
     if (full) return { ok: false, errors: [full] };
     const [rec] = await writeRecords(tx, { tenantId }, { op: "insert", rows: [{ collectionId, data: v.value, source }] });
     return { ok: true, id: rec.id, seq: rec.seq };
-  });
+  }, { actor });
 }

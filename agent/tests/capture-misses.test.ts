@@ -142,7 +142,7 @@ describe("misses (Postgres)", { skip }, () => {
   test("a person's change to a captured entry is logged with what moved; others are not", async () => {
     const { changeRecord } = lib;
     const voice = await entry("voice", { what: "Kopi", amount: 4.5 });
-    assert.deepEqual(await changeRecord(tenantId, voice, { amount: 5.5, what: "Kopi" }, { userId: "u1" }), { ok: true, id: voice });
+    assert.deepEqual(await changeRecord(tenantId, voice, { amount: 5.5, what: "Kopi" }, "person", { userId: "u1" }), { ok: true, id: voice });
     const [logged, ...rest] = await edits(voice);
     assert.equal(rest.length, 0);
     assert.equal(logged.userId, "u1");
@@ -151,28 +151,28 @@ describe("misses (Postgres)", { skip }, () => {
     assert.deepEqual(logged.changes, [{ key: "amount", type: "number" }]);
 
     const form = await entry("form", { what: "Kopi", amount: 4.5 });
-    await changeRecord(tenantId, form, { amount: 6 }, { userId: "u1" });
+    await changeRecord(tenantId, form, { amount: 6 }, "person", { userId: "u1" });
     assert.equal((await edits(form)).length, 0, "a hand-made entry");
 
     const byAi = await entry("text", { what: "Kopi", amount: 4.5 });
-    await changeRecord(tenantId, byAi, { amount: 6 });
+    await changeRecord(tenantId, byAi, { amount: 6 }, "claude");
     assert.equal((await edits(byAi)).length, 0, "no editor: an AI client's change");
 
     const same = await entry("voice", { what: "Kopi", amount: 4.5 });
-    await changeRecord(tenantId, same, { amount: 4.5 }, { userId: "u1" });
+    await changeRecord(tenantId, same, { amount: 4.5 }, "person", { userId: "u1" });
     assert.equal((await edits(same)).length, 0, "nothing moved");
 
     // A done switch flipped in the record sheet is a correction; the same change sent as a tick is not.
     const flipped = await entry("voice", { what: "Rent", amount: 900 });
-    await changeRecord(tenantId, flipped, { paid: true }, { userId: "u1" });
+    await changeRecord(tenantId, flipped, { paid: true }, "person", { userId: "u1" });
     assert.equal((await edits(flipped))[0]?.tick, false, "no intent");
     const ticked = await entry("voice", { what: "Rent", amount: 900 });
-    await changeRecord(tenantId, ticked, { paid: true }, { userId: "u1", intent: "tick" });
+    await changeRecord(tenantId, ticked, { paid: true }, "person", { userId: "u1", intent: "tick" });
     assert.equal((await edits(ticked))[0]?.tick, true, "tick intent");
 
     // A status quick-set moves a choice, not a done flag: only the tick intent keeps it out of the misses.
     const quickSet = await entry("voice", { what: "Phone bill", amount: 80 });
-    await changeRecord(tenantId, quickSet, { what: "Phone bill (paid)" }, { userId: "u1", intent: "tick" });
+    await changeRecord(tenantId, quickSet, { what: "Phone bill (paid)" }, "person", { userId: "u1", intent: "tick" });
     assert.equal((await edits(quickSet))[0]?.tick, true, "tick intent");
   });
 
@@ -180,10 +180,10 @@ describe("misses (Postgres)", { skip }, () => {
     const { changeRecord, missesByTenant } = lib;
     const before = (await missesByTenant(tenantId)).get(tenantId)!;
     const twice = await entry("voice", { what: "Teh", amount: 3 });
-    await changeRecord(tenantId, twice, { amount: 3.5 }, { userId: "u1" });
-    await changeRecord(tenantId, twice, { what: "Teh tarik" }, { userId: "u1" });
+    await changeRecord(tenantId, twice, { amount: 3.5 }, "person", { userId: "u1" });
+    await changeRecord(tenantId, twice, { what: "Teh tarik" }, "person", { userId: "u1" });
     const tick = await entry("voice", { what: "Water bill", amount: 30 });
-    await changeRecord(tenantId, tick, { paid: true }, { userId: "u1", intent: "tick" });
+    await changeRecord(tenantId, tick, { paid: true }, "person", { userId: "u1", intent: "tick" });
     // Captured long before the log began: neither a miss nor in the rate's denominator.
     await entry("voice", { what: "Old", amount: 1 }, new Date("2000-01-01T00:00:00Z"));
     const now = (await missesByTenant(tenantId)).get(tenantId)!;

@@ -130,7 +130,7 @@ describe("locate: the device's place on a capture's entries", { skip }, () => {
     assert.deepEqual(await viewPlace(captureId), { label: TITIWANGSA.label, lat: 3.1789, lng: 101.7036, accuracy: 12 }, "the detail's Where link");
     assert.equal(await lib.locateCapture(tenantId, captureId, TITIWANGSA), 0, "a second call changes nothing");
     // Scenario B: the run is deleted. Nothing of its place is left on the capture or in what Notifications shows.
-    await lib.trash.trashRecords(tenantId, runsId, recordIds);
+    await lib.trash.trashRecords(tenantId, runsId, recordIds, "person");
     assert.equal((await captureRow(captureId)).coords, false);
     assert.equal(await viewPlace(captureId), null);
   });
@@ -168,7 +168,7 @@ describe("locate: the device's place on a capture's entries", { skip }, () => {
     assert.equal(((await recordData(res.recordIds[0])).where as { lat: number }).lat, 3.1789);
     assert.equal((await captureRow(cap.id)).coords, false);
     assert.equal(((await viewPlace(cap.id)) as { lat: number }).lat, 3.1789);
-    await lib.trash.trashRecords(tenantId, runsId, res.recordIds);
+    await lib.trash.trashRecords(tenantId, runsId, res.recordIds, "person");
     assert.equal((await captureRow(cap.id)).coords, false);
     assert.equal(await viewPlace(cap.id), null);
   });
@@ -191,7 +191,7 @@ describe("locate: the device's place on a capture's entries", { skip }, () => {
     assert.equal(row.coords, false);
     assert.deepEqual((row.cap.entries[0] as { where: unknown }).where, { label: "Titiwangsa Lake" }, "the person's words stay");
     assert.equal(((await recordData(res.recordId)).where as { lat: number }).lat, 3.1789, "the record keeps the place");
-    await lib.trash.trashRecords(tenantId, runsId, [res.recordId]);
+    await lib.trash.trashRecords(tenantId, runsId, [res.recordId], "person");
     assert.equal((await captureRow(cap.id)).coords, false);
     assert.doesNotMatch(JSON.stringify(await viewPlace(cap.id)), /"lat"/);
   });
@@ -215,7 +215,7 @@ describe("locate: the device's place on a capture's entries", { skip }, () => {
     assert.equal(row.coords, false);
     assert.equal(row.cap.entries.length, 2, "the other row is kept");
     assert.equal((row.cap.entries[1] as { distance: number }).distance, 2);
-    await lib.trash.trashRecords(tenantId, walks, [recordIds[0]]);
+    await lib.trash.trashRecords(tenantId, walks, [recordIds[0]], "person");
     assert.equal((await captureRow(captureId)).coords, false);
   });
 

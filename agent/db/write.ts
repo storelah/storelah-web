@@ -47,6 +47,9 @@ function fillDefaultNow(fields: t.Field[], row: Record<string, unknown>): Record
   return out;
 }
 
+/** Who every write here is, for records_write_guard: the agent writes what somebody said. */
+const SPEECH = { actor: "speech" } as const;
+
 export const recordIdFor = (sessionId: string, turnId: string, collectionId: string) => uuidv5(`${sessionId}:${turnId}:${collectionId}`);
 export const clarifyCaptureIdFor = (sessionId: string, turnId: string) => uuidv5(`${sessionId}:${turnId}:clarify`);
 const captureIdFor = (recordId: string) => uuidv5(`${recordId}:capture`);
@@ -160,7 +163,7 @@ export async function writeRecord(input: WriteRecordInput): Promise<WriteRecordR
       .onConflictDoNothing({ target: t.captures.id })
       .returning({ id: t.captures.id });
     return { recordId, created: true, captureId: cap?.id ?? null, data };
-  });
+  }, SPEECH);
 }
 
 /** The audit row for a turn the agent asked about. Shows on the Notifications page as "needs confirming". Idempotent per turn. */
@@ -217,8 +220,8 @@ export type UndoResult = { recordId: string; collectionId: string; batchId: stri
 export async function undoRecord(tenantId: string, recordId: string): Promise<UndoResult | null> {
   const row = await recordRow(tenantId, recordId);
   if (!row) return null;
-  const res = await trashRecords(tenantId, row.collectionId, [recordId]);
-  if (!res) return null;
+  const res = await trashRecords(tenantId, row.collectionId, [recordId], SPEECH.actor);
+  if (!res || "error" in res) return null;
   // The capture that saved it would still read "saved" on the Notifications page; it is discarded now, and saved again on redo.
   await setCaptureStatus(tenantId, recordId, "discarded");
   return { recordId, collectionId: row.collectionId, batchId: res.batchId, data: row.data };
@@ -226,7 +229,7 @@ export async function undoRecord(tenantId: string, recordId: string): Promise<Un
 
 /** Puts an undone record back (same id, number and timestamps). */
 export async function redoRecord(tenantId: string, batchId: string, recordId?: string): Promise<boolean> {
-  const n = await restoreRecords(tenantId, batchId);
+  const n = await restoreRecords(tenantId, batchId, SPEECH.actor);
   const restored = typeof n === "number" && n > 0;
   if (restored && recordId) await setCaptureStatus(tenantId, recordId, "saved");
   return restored;
@@ -252,7 +255,7 @@ export async function updateRecord(tenantId: string, recordId: string, patch: Re
     const dropped = Object.keys(patch).filter((k) => !known.has(k) || data[k] == null);
     await writeRecords(tx, { tenantId }, { op: "patch", id: recordId, data });
     return { recordId, collectionId: row.collectionId, data, dropped };
-  });
+  }, SPEECH);
 }
 
 const NUMERIC = new Set<t.FieldType>(["number", "currency"]);
@@ -323,5 +326,5 @@ export async function moveRecord(tenantId: string, recordId: string, toCollectio
         .where(and(eq(t.captures.tenantId, tenantId), eq(t.captures.id, c.id)));
     }
     return { recordId, fromCollectionId: row.collectionId, data, dropped: mapped.dropped };
-  });
+  }, SPEECH);
 }

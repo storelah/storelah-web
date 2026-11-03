@@ -2,11 +2,13 @@
  * Changing some of an entry's values in place (PATCH /api/records/[id]): the phone's Home marks a to-do done with it,
  * and a template's widgets tick a to-do off (its done flag and when), or any other partial edit.
  */
+import type { WriteActor } from "@storelah/shared/records/write-policy";
 import { and, eq } from "drizzle-orm";
 import { withTenant } from "@/lib/db/client";
 import * as t from "@/lib/db/schema";
 import { editChanges, logsEdit } from "@/lib/record-edits";
-import { writeRecords } from "@/lib/record-write";
+import { limitErrorMessage } from "@/lib/record-limits";
+import { writeRecords, writeRefusal } from "@/lib/record-write";
 import { isBlankRecord, validateRecord } from "@/lib/registry/validate";
 
 export type RecordChange = { ok: true; id: string } | { ok: false; errors: string[] };
@@ -19,18 +21,22 @@ export type RecordChange = { ok: true; id: string } | { ok: false; errors: strin
  * AI client's), a change to an entry a capture saved within the last day is logged to record_edits in the same
  * transaction: the admin users page counts those as the capture's misses (src/lib/admin/misses.ts). `editor.intent`
  * "tick" (a card or row's done or status quick-set) logs it as a tick, never a miss, whatever fields it set; any other
- * change, a done switch flipped in the record sheet too, is a correction.
+ * change, a done switch flipped in the record sheet too, is a correction. `actor` is who is changing it: a locked table or
+ * an app row refuses in words, and so does the guard if it gets that far.
  */
 export async function changeRecord(
   tenantId: string,
   id: string,
   patch: Readonly<Record<string, unknown>>,
+  actor: WriteActor,
   editor?: { userId: string; intent?: "tick" },
 ): Promise<RecordChange | null> {
-  return withTenant(tenantId, async (tx) => {
+  const change = withTenant(tenantId, async (tx): Promise<RecordChange | null> => {
     // Locked until the change is written: two changes at once (a tick and its Undo) never lose one another's values.
     const [row] = await tx.select().from(t.records).where(and(eq(t.records.tenantId, tenantId), eq(t.records.id, id))).limit(1).for("update");
     if (!row) return null;
+    const refused = await writeRefusal(tx, tenantId, row.collectionId, actor, "edit", [row.source]);
+    if (refused) return { ok: false, errors: [refused] };
     const fieldRows = await tx.select().from(t.fields).where(and(eq(t.fields.tenantId, tenantId), eq(t.fields.collectionId, row.collectionId)));
     const known = new Set(fieldRows.map((f) => f.key));
     const given = Object.entries(patch).filter(([k]) => known.has(k));
@@ -57,5 +63,10 @@ export async function changeRecord(
       }
     }
     return { ok: true, id };
+  }, { actor });
+  return change.catch((e): RecordChange => {
+    const refused = limitErrorMessage(e);
+    if (refused) return { ok: false, errors: [refused] };
+    throw e;
   });
 }

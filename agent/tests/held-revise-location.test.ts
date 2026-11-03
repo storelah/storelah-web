@@ -90,7 +90,7 @@ describe("held voice settle: revise with a place, then confirm", { skip }, () =>
     assert.deepEqual((rec.data as { where: unknown }).where, place, "the record has the place");
     const view = await lib.jobs.captureView(tenantId, cap.id);
     assert.deepEqual((view?.capture.entries[0] as { where: unknown }).where, place, "Notifications shows it from the record");
-    await lib.trash.trashRecords(tenantId, runsId, row.recordIds);
+    await lib.trash.trashRecords(tenantId, runsId, row.recordIds, "person");
     const gone = await lib.jobs.captureView(tenantId, cap.id);
     assert.doesNotMatch(JSON.stringify(gone?.capture.entries), /"lat"/);
   });

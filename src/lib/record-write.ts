@@ -7,7 +7,11 @@
  * `updated_at` is when the entry's values were last edited. patch and moveTable move it. silentPatch and stripField
  * leave it: the device's place and a column taken away are nobody editing the entry. A restored row keeps the time it
  * had. `occurred_at` and `seq` are the triggers' (drizzle/0000_baseline.sql), never written here but for restore's seq.
+ *
+ * Who is writing is the transaction's: withTenant's `actor`, which records_write_guard reads for every row. The functions
+ * above ask writeRefusal first, so a refusal comes back in words before the guard has to raise one.
  */
+import { decide, originOf, type WriteActor, type WriteOp } from "@storelah/shared/records/write-policy";
 import { and, eq, inArray, sql } from "drizzle-orm";
 import type { Tx } from "@/lib/db/client";
 import * as t from "@/lib/db/schema";
@@ -41,6 +45,20 @@ export type RecordWrite =
   | { op: "moveTable"; row: Pick<t.RecordRow, "id" | "source" | "createdAt">; toCollectionId: string; data: Values }
   /** Takes a column's values out. `everyRow` touches the rows without one too, so the date trigger reruns on them all. */
   | { op: "stripField"; collectionId: string; key: string; everyRow: boolean };
+
+/**
+ * Why `actor` can't do `op` to rows with these sources in this table, in words, or null when it can (or the table isn't
+ * the tenant's, which the caller says as not found).
+ */
+export async function writeRefusal(tx: Tx, tenantId: string, collectionId: string, actor: WriteActor, op: WriteOp, sources: readonly string[]): Promise<string | null> {
+  const [table] = await tx.select({ policy: t.collections.writePolicy }).from(t.collections).where(and(eq(t.collections.tenantId, tenantId), eq(t.collections.id, collectionId))).limit(1);
+  if (!table) return null;
+  for (const source of new Set(sources)) {
+    const decision = decide({ policy: table.policy, origin: originOf(source), actor, op });
+    if (!decision.ok) return decision.reason;
+  }
+  return null;
+}
 
 /** insert returns the new rows; every other write how many rows it wrote. */
 export function writeRecords(tx: Tx, who: RecordWriter, write: RecordInsert): Promise<{ id: string; seq: number }[]>;

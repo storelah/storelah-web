@@ -347,7 +347,7 @@ describe("MCP tools through an MCP client", { skip }, () => {
     assert.equal(d.restorable_for_hours, 24);
     assert.equal((await db.select().from(t.records).where(eq(t.records.id, id))).length, 0);
     assert.match(errorText(await asA.call("get_entry", { id })), /No entry with id/);
-    assert.equal(await restoreRecords(a.tenantId, d.batch_id), 1);
+    assert.equal(await restoreRecords(a.tenantId, d.batch_id, "person"), 1);
     const back = data(await asA.call("get_entry", { id })) as { values: Record<string, unknown> };
     assert.equal(back.values.amount, 3);
   });
