@@ -339,12 +339,14 @@ function leftBy(state: EngineState): (ref: string, from: Ymd) => Payday | null {
 /**
  * Where a date goes. `to` is the new start it would go to, if any. If there's none, or going there would take it past
  * its Until, or onto or past a date of its own name that's staying and so change which of them counts, it goes back to
- * `was`, its date before any change being replaced. That's the date itself when nothing is being replaced.
+ * `was`, its date before any change being replaced. That's the date itself when nothing is being replaced. An Until set
+ * since can stop it going back too, and then it stays where it is.
  */
 function placed(to: Ymd | undefined, from: Ymd, was: Ymd, until: Ymd | null, staying: readonly Ymd[]): Ymd {
-  if (!to || (until && to > until)) return was;
+  const back = until && was > until ? from : was;
+  if (!to || (until && to > until)) return back;
   const inTheWay = (other: Ymd) => (from < to ? other > from && other <= to : other >= to && other < from);
-  return staying.some(inTheWay) ? was : to;
+  return staying.some(inTheWay) ? back : to;
 }
 
 const fromsOf = (draft: Draft) => [
@@ -738,41 +740,42 @@ function changeCommitments(
   const newEnds = new Map(command.ends.map((end) => [nameKey(end.what), end.until]));
 
   let rows: readonly CommitmentRow[] = facts.commitments;
+  const onTheDate = (what: string) => rows.find((row) => sameName(what)(row) && row.from === start.shown);
+
   for (const end of command.ends) {
     const problem = endProblem(end);
     if (problem) return refuse(problem);
     const key = nameKey(end.what);
-    const changing = command.rows.some((row) => nameKey(row.what) === key);
+    const change = command.rows.find((row) => nameKey(row.what) === key);
     const newest = newestOf(rows, end.what);
-    if (!newest && !changing) return refuse(`${end.what.trim()} isn't in your commitments.`);
-    // A name coming back after it ended is a new run: its end goes on the new row alone.
-    const comingBack = changing && !listed.has(key) && newest?.until && newest.until < start.shown;
-    if (newest && !comingBack) rows = withRow(rows, newest.id, { until: end.until });
+    if (!newest && !change) return refuse(`${end.what.trim()} isn't in your commitments.`);
+    if (!newest || (change && !listed.has(key))) continue;
+    // Asked again, the row on this date already says all of it.
+    const here = onTheDate(end.what);
+    const again = here?.until === end.until && here?.amount === change?.amount && here?.day === change?.day;
+    if (!again) rows = withRow(rows, newest.id, { until: end.until });
   }
 
   const before = inEffectOn(rows, start.shown);
   for (const change of command.rows) {
     const key = nameKey(change.what);
     const prev = before.get(key);
-    if (prev && prev.amount === change.amount && prev.day === change.day) continue;
-    const here = rows.find((row) => sameName(change.what)(row) && row.from === start.shown);
-    if (here) {
-      rows = withRow(rows, here.id, { amount: change.amount, day: change.day });
-      continue;
-    }
+    const here = onTheDate(change.what);
     const newest = newestOf(rows, change.what);
-    const until = newEnds.has(key) ? (newEnds.get(key) ?? null) : listed.has(key) ? newest?.until : prev?.until;
-    rows = [
-      ...rows,
-      {
-        id: `commitment:${key}:${start.shown}`,
-        what: newest?.what ?? change.what.trim(),
-        amount: change.amount,
-        day: change.day,
-        from: start.shown,
-        until: until ?? null,
-      },
-    ];
+    // A name that wasn't on the list is a new run, so its end goes on the row this change lands on and nowhere else.
+    const hasNewEnd = newEnds.has(key) && !listed.has(key) && newest?.until !== newEnds.get(key);
+    const runEnd = hasNewEnd ? { until: newEnds.get(key) ?? null } : {};
+    if (prev && prev.amount === change.amount && prev.day === change.day) {
+      rows = withRow(rows, prev.id, runEnd);
+    } else if (here) {
+      rows = withRow(rows, here.id, { amount: change.amount, day: change.day, ...runEnd });
+    } else {
+      const kept = (listed.has(key) ? newest?.until : null) ?? prev?.until ?? null;
+      const until = newEnds.has(key) ? (newEnds.get(key) ?? null) : kept;
+      const what = newest?.what ?? change.what.trim();
+      const { amount, day } = change;
+      rows = [...rows, { id: `commitment:${key}:${start.shown}`, what, amount, day, from: start.shown, until }];
+    }
   }
   for (const what of command.removed) rows = removedFrom(rows, what, start.shown);
 
@@ -971,10 +974,10 @@ export function applyEffects(facts: CommandFacts, effects: MoneyEffects): Comman
       postings.push({ recordId: id, ...row.posting });
     } else if (row.table === "commitments") {
       const { ref, table: _, ...values } = row;
-      commitments.push({ id: `${ref}#${commitments.length}`, ...values });
+      commitments.push({ id: `${ref}#${commitments.length + facts.trashed.commitments.length}`, ...values });
     } else {
       const { ref, table: _, ...values } = row;
-      plan.push({ id: `${ref}#${plan.length}`, ...values });
+      plan.push({ id: `${ref}#${plan.length + facts.trashed.plan.length}`, ...values });
     }
   }
   let sources = [...facts.sources];

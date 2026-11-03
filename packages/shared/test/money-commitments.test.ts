@@ -205,12 +205,31 @@ test("a name ended since, changed from a date it was running, is the same run", 
   const after = run(facts, change("2026-09-25", [gym]));
   assert.deepEqual(named(after, "Gym")[1], [rm(100), 3, "2026-09-25", "2026-10-31"]);
 
-  // A new end moves it along with the new row.
+  // It wasn't on the list, so a new end goes on the new row alone, or on the row running if nothing else changed.
   const moved = run(facts, change("2026-09-25", [gym], [], [{ what: "Gym", until: "2026-12-31" }]));
   assert.deepEqual(named(moved, "Gym"), [
-    [rm(90), 3, "2025-01-01", "2026-12-31"],
+    [rm(90), 3, "2025-01-01", "2026-10-31"],
     [rm(100), 3, "2026-09-25", "2026-12-31"],
   ]);
+  const same = { what: "Gym", amount: rm(90), day: 3 };
+  assert.deepEqual(effects(facts, change("2026-09-25", [same], [], [{ what: "Gym", until: "2026-12-31" }])).patches, [
+    { table: "commitments", id: "gym", until: "2026-12-31" },
+  ]);
+});
+
+test("an end on a new row doesn't reach a later row of its name that wasn't on the list", () => {
+  const later: CommitmentRow = { id: "gym", what: "Gym", amount: rm(40), day: 28, from: "2027-04-25", until: null };
+  const edit = (from: string) =>
+    change(from, [{ what: "Gym", amount: rm(90), day: 28 }], [], [{ what: "Gym", until: "2027-06-30" }]);
+  const after = run(withRows(later), edit("2026-12-25"));
+  assert.deepEqual(named(after, "Gym"), [
+    [rm(90), 28, "2026-12-25", "2027-06-30"],
+    [rm(40), 28, "2027-04-25", null],
+  ]);
+
+  // From a date already gone it's on the list by the time it's asked again, and still nothing more is written.
+  const late = run(withRows(later), edit("2026-08-25"));
+  assert.deepEqual(effects(late, edit("2026-08-25")), NOTHING);
 });
 
 test("a name on the list that ends before the date: a later end carries it across", () => {
@@ -257,6 +276,89 @@ test("removing a name with no row before the date takes every row of it, and lea
 test("removing leaves an earlier end alone", () => {
   const facts = withRows({ id: "gym", what: "Gym", amount: rm(90), day: 3, from: "2025-01-01", until: "2026-01-31" });
   assert.deepEqual(effects(facts, change("2026-11-25", [], ["Gym"])), NOTHING);
+});
+
+test("a date that already has a row of a name that wasn't on the list takes the end with the change", () => {
+  const facts = withRows({
+    id: "gym",
+    what: "Gym",
+    amount: rm(90),
+    day: 3,
+    from: "2026-09-25",
+    until: "2026-10-20",
+  });
+  const edit = change(
+    "2026-09-25",
+    [{ what: "Gym", amount: rm(100), day: 3 }],
+    [],
+    [{ what: "Gym", until: "2026-10-31" }],
+  );
+  assert.deepEqual(effects(facts, edit).patches, [
+    { table: "commitments", id: "gym", amount: rm(100), until: "2026-10-31" },
+  ]);
+  assert.deepEqual(effects(run(facts, edit), edit), NOTHING);
+});
+
+test("an end that takes a name off the list writes nothing more when it's asked again", () => {
+  const onDate: CommitmentRow = { id: "gym-old", what: "Gym", amount: rm(90), day: 3, from: "2026-08-25", until: null };
+  const newest: CommitmentRow = { id: "gym", what: "Gym", amount: rm(95), day: 3, from: "2026-11-01", until: null };
+  const edit = change(
+    "2026-08-25",
+    [{ what: "Gym", amount: rm(100), day: 3 }],
+    [],
+    [{ what: "Gym", until: "2026-11-10" }],
+  );
+  const after = run(withRows(onDate, newest), edit);
+  assert.equal(after.commitments.find((row) => row.id === "gym")?.until, "2026-11-10");
+  assert.deepEqual(effects(after, edit), NOTHING);
+});
+
+test("Ongoing beside a change on a date with a row still reaches the name's newest row", () => {
+  const onDate: CommitmentRow = { ...RENT_800, id: "rent-800", from: "2026-11-25" };
+  const newest: CommitmentRow = {
+    ...RENT_800,
+    id: "rent-900",
+    amount: rm(900),
+    from: "2027-03-25",
+    until: "2027-05-26",
+  };
+  const done = effects(
+    withRows(onDate, newest),
+    change("2026-11-25", [rent(850)], [], [{ what: "Rent", until: null }]),
+  );
+  assert.deepEqual(done.patches, [
+    { table: "commitments", id: "rent-800", amount: rm(850) },
+    { table: "commitments", id: "rent-900", until: null },
+  ]);
+});
+
+test("Ongoing means ongoing on a new row, even with an end on the row before it", () => {
+  const before: CommitmentRow = {
+    ...RENT_800,
+    id: "rent-750",
+    amount: rm(750),
+    from: "2026-08-01",
+    until: "2027-02-28",
+  };
+  const newest: CommitmentRow = {
+    ...RENT_800,
+    id: "rent-900",
+    amount: rm(900),
+    from: "2027-03-25",
+    until: "2027-05-26",
+  };
+  const edit = change("2026-11-25", [rent(850)], [], [{ what: "Rent", until: null }]);
+  const facts = ainaCommands({ commitments: [before, newest] });
+  const after = run(facts, edit);
+  assert.deepEqual(named(after, "Rent")[1], [rm(850), 1, "2026-11-25", null]);
+  assert.deepEqual(effects(after, edit), NOTHING);
+
+  // With no new end, a row with none takes the end of the row it follows, as the prototype does.
+  const slotted = run(
+    ainaCommands({ commitments: [before, { ...newest, until: null }] }),
+    change("2026-11-25", [rent(850)]),
+  );
+  assert.deepEqual(named(slotted, "Rent")[1], [rm(850), 1, "2026-11-25", "2027-02-28"]);
 });
 
 test("an end date applies at once, on the name's newest row", () => {
@@ -497,4 +599,24 @@ test("Claude's fix says which row", () => {
     { kind: "claude_changed", what: "Room", actor: "claude" },
   ]);
   assert.deepEqual(effects(ainaCommands(), fix("rent"), "claude").notices, []);
+});
+
+test("an end set after a new day moved a row holds when that new day goes: the row keeps its dates", () => {
+  const facts = withRows({ ...RENT_800, from: "2027-01-25" });
+  const stopped = run(facts, { kind: "stopSource", sourceId: "salary", last: "2026-10-25" });
+  const added = run(stopped, {
+    kind: "addSource",
+    id: "job",
+    name: "Job",
+    amount: rm(4000),
+    day: 20,
+    from: "2026-12-01",
+  });
+  const moved = added.commitments.find((row) => row.id === "rent-800");
+  assert.equal(moved?.from, "2027-01-20");
+
+  const ended = run(added, changeEnds({ what: "Rent", until: "2027-01-22" }));
+  const removed = run(ended, { kind: "removeSource", sourceId: "job" });
+  const row = removed.commitments.find((candidate) => candidate.id === "rent-800");
+  assert.deepEqual([row?.from, row?.until], ["2027-01-20", "2027-01-22"]);
 });
