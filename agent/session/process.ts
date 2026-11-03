@@ -270,7 +270,9 @@ async function routeTurn(state: SessionState, input: TurnInput): Promise<Outcome
       } catch (e) {
         log.db(turnId);
         console.warn(`[agent] correction ${route.action} failed on turn ${turnId}: ${failureLog(e)}`);
-        return spoken(say.correctFailed, { kind: "stop", say: say.correctFailed, route: "correct" });
+        // A locked table or an app row (agent/db/write.ts) is said as it is, not as something going wrong.
+        const msg = limitErrorMessage(e) ?? say.correctFailed;
+        return spoken(msg, { kind: "stop", say: msg, route: "correct" });
       }
     }
 

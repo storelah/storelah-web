@@ -377,15 +377,16 @@ describe("the write guards", { skip }, () => {
       assert.equal(await said("delete_entry", { id: appRow }), APP_ROW_REASON);
     });
 
-    test("the voice agent writes as speech, so the guard holds it off a locked table and an app row", async () => {
+    test("the voice agent writes as speech, and is refused a locked table and an app row in words", async () => {
       const fields = await lib.db.select().from(lib.t.fields).where(lib.eq(lib.t.fields.collectionId, locked));
       const table = { collectionId: locked, collectionKey: "plan", label: "Plan", fields, app: { id: "a", name: "Guards" } } as unknown as Parameters<typeof lib.agent.writeRecord>[0]["table"];
+      const inWords = (reason: string) => (e: unknown) => e instanceof lib.WriteRefusedError && e.message === reason && constraintOf(e) === null;
       await assert.rejects(
         lib.agent.writeRecord({ tenantId, sessionId: randomUUID(), turnId: randomUUID(), table, data: { keep: 5 }, source: "voice", transcript: "keep five", routeInfo: {}, confidence: 1, timings: {} }),
-        (e) => constraintOf(e) === LOCKED,
+        inWords(LOCKED_TABLE_REASON),
       );
-      await assert.rejects(lib.agent.updateRecord(tenantId, appRow, { source: "Renamed" }), (e) => constraintOf(e) === APP_ROW);
-      await assert.rejects(lib.agent.moveRecord(tenantId, typed, locked, table), (e) => constraintOf(e) === LOCKED);
+      await assert.rejects(lib.agent.updateRecord(tenantId, appRow, { source: "Renamed" }), inWords(APP_ROW_REASON));
+      await assert.rejects(lib.agent.moveRecord(tenantId, typed, locked, table), inWords(LOCKED_TABLE_REASON));
       assert.equal(await lib.agent.undoRecord(tenantId, appRow), null, "nothing to undo: it stays");
       assert.ok((await lib.db.select().from(lib.t.records).where(lib.eq(lib.t.records.id, appRow))).length === 1);
     });
