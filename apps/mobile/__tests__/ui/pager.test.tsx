@@ -121,3 +121,47 @@ test("a glide's safety timer doesn't jump the page once a finger has taken it", 
   scrollTo.mockRestore();
   jest.useRealTimers();
 });
+
+describe("the scroll view's own layout", () => {
+  const layScroll = (width: number, height = 100) =>
+    fireEvent(screen.getByTestId("pager-scroll"), "layout", { nativeEvent: { layout: { width, height } } });
+
+  let scrollTo: jest.SpyInstance;
+  beforeEach(() => {
+    scrollTo = jest
+      .spyOn(ScrollView.prototype as unknown as { scrollTo: () => void }, "scrollTo")
+      .mockImplementation(() => {});
+  });
+  afterEach(() => scrollTo.mockRestore());
+
+  test("puts it on the page on show, as a recycled native view can have clamped the offset to its old width", () => {
+    render(<Fixture start={4} />);
+    lay();
+    scrollTo.mockClear();
+    layScroll(WIDTH);
+    expect(scrollTo).toHaveBeenCalledTimes(1);
+    expect(scrollTo).toHaveBeenCalledWith({ x: WIDTH * 4, y: 0, animated: false });
+  });
+
+  test("follows a swipe: a new width lands on the page a person moved to, not the one it opened on", () => {
+    render(<Fixture start={1} />);
+    lay();
+    layScroll(WIDTH);
+    const scroll = screen.getByTestId("pager-scroll");
+    fireEvent(scroll, "scrollBeginDrag");
+    fireEvent(scroll, "momentumScrollEnd", offset(WIDTH * 2));
+    scrollTo.mockClear();
+    layScroll(WIDTH * 2);
+    expect(scrollTo).toHaveBeenCalledWith({ x: WIDTH * 2 * 2, y: 0, animated: false });
+  });
+
+  test("leaves it alone when only the height changes, as the easing does on every frame of a glide", () => {
+    render(<Fixture start={4} />);
+    lay();
+    layScroll(WIDTH);
+    scrollTo.mockClear();
+    layScroll(WIDTH, 120);
+    layScroll(WIDTH, 140);
+    expect(scrollTo).not.toHaveBeenCalled();
+  });
+});
