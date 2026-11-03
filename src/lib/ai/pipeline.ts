@@ -39,6 +39,7 @@ import { isBlankRecord, validateRecord } from "@/lib/registry/validate";
 import { captureRowEntries } from "@storelah/shared/location";
 import { editedRows } from "@/lib/form-entry";
 import { limitErrorMessage, TableFullError, tableRoomError } from "@/lib/record-limits";
+import { writeRecords } from "@/lib/record-write";
 import { captureConfig } from "@/lib/ingest/config";
 import { parseValues } from "@/lib/ingest/parse";
 import { captureScopes, fillability, fuseRoute, habitDisagrees, asksWithoutValue, namesSubject, nothingToRecord, onlyNamesPlace, routeOutcome, subjectGate, subjectWords, thinEntry, withoutProformOnes, type TableScore } from "@/lib/ingest/plan";
@@ -1094,12 +1095,7 @@ async function writeOutcome(
   const recordIds = twin
     ? twin.recordIds
     : records?.length
-      ? (
-          await tx
-            .insert(t.records)
-            .values(records.map((data) => ({ tenantId: d.input.tenantId, collectionId: values.collectionId!, data, source: d.input.source ?? d.input.kind })))
-            .returning({ id: t.records.id })
-        ).map((r) => r.id)
+      ? (await writeRecords(tx, { tenantId: d.input.tenantId }, { op: "insert", rows: records.map((data) => ({ collectionId: values.collectionId!, data, source: d.input.source ?? d.input.kind })) })).map((r) => r.id)
       : [];
   if (d.input.captureId) {
     // Only a row still being processed: one given up on or settled meanwhile keeps its outcome, and throwing rolls the
@@ -1296,10 +1292,7 @@ export async function confirmCapture(
   const result = await withTenant(tenantId, async (tx) => {
     const full = await tableRoomError(tx, tenantId, col.id, rows.length);
     if (full) return { ok: false as const, errors: [full] };
-    const recs = await tx
-      .insert(t.records)
-      .values(rows.map((data) => ({ tenantId, collectionId: col.id, data, source: cap.kind })))
-      .returning({ id: t.records.id });
+    const recs = await writeRecords(tx, { tenantId }, { op: "insert", rows: rows.map((data) => ({ collectionId: col.id, data, source: cap.kind })) });
     const recordIds = recs.map((r) => r.id);
     const [done] = await tx
       .update(t.captures)

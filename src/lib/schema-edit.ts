@@ -15,7 +15,7 @@
  * with that key exists; removal strips the old values, so a later column that
  * gets the same key starts clean.
  */
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { withTenant, type Tx } from "@/lib/db/client";
 import * as t from "@/lib/db/schema";
 import { migrateConfig, type ComponentType } from "@/lib/registry/components";
@@ -26,6 +26,7 @@ import { invalidateTenantSchema } from "@/lib/ingest/schema-cache";
 import { contextInput, FIELD_CONTEXT_MAX, readTableContext, writeFieldContext, type ContextWriter } from "@/lib/ai/field-context";
 import { MAX_FIELDS_PER_TABLE } from "@/lib/limits";
 import { FIELDS_FULL_MESSAGE, limitErrorMessage } from "@/lib/record-limits";
+import { writeRecords } from "@/lib/record-write";
 import { isUuid } from "@/lib/route-checks";
 
 export type NewFieldInput = {
@@ -266,11 +267,7 @@ export async function removeField(
     // column first and touch every row, so the trigger recomputes occurred_at for all of them.
     const wasDateField = collection.dateFieldKey === field.key;
     if (wasDateField) await tx.update(t.collections).set({ dateFieldKey: pickDateFieldKey(remaining) }).where(and(eq(t.collections.tenantId, tenantId), eq(t.collections.id, collectionId)));
-    const stripped = await tx.execute(
-      wasDateField
-        ? sql`update records set data = data - ${field.key}::text, updated_at = now() where tenant_id = ${tenantId}::uuid and collection_id = ${collectionId}::uuid`
-        : sql`update records set data = data - ${field.key}::text, updated_at = now() where tenant_id = ${tenantId}::uuid and collection_id = ${collectionId}::uuid and data ? ${field.key}::text`,
-    );
-    return { ok: true, key: field.key, removedComponents: plan.remove.map((c) => c.title), clearedRecords: stripped.rowCount ?? 0 };
+    const clearedRecords = await writeRecords(tx, { tenantId }, { op: "stripField", collectionId, key: field.key, everyRow: wasDateField });
+    return { ok: true, key: field.key, removedComponents: plan.remove.map((c) => c.title), clearedRecords };
   }).finally(() => invalidateTenantSchema(tenantId));
 }
