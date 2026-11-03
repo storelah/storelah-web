@@ -31,7 +31,10 @@ const ON_OPEN: Record<WriteActor, Record<RowOrigin, readonly WriteOp[]>> = {
   app: { person: ["insert"], app: ["insert", "moveDate"] },
 };
 
-/** `signed` is whether a negative may be stored where the table allows one: never from speech. */
+/** Whether `actor` may store a negative where the table allows one (its signed_field_key): never speech. */
+export const storesNegatives = (actor: WriteActor): boolean => actor !== "speech";
+
+/** `signed` is storesNegatives: whether a negative may be stored where the table allows one. */
 export function decide({
   policy,
   origin,
@@ -44,6 +47,6 @@ export function decide({
   op: WriteOp;
 }): WriteDecision {
   if (policy === "locked" && actor !== "app") return { ok: false, reason: LOCKED_TABLE_REASON };
-  if (policy === "locked" || ON_OPEN[actor][origin].includes(op)) return { ok: true, signed: actor !== "speech" };
+  if (policy === "locked" || ON_OPEN[actor][origin].includes(op)) return { ok: true, signed: storesNegatives(actor) };
   return { ok: false, reason: origin === "app" ? APP_ROW_REASON : OTHER_REASON };
 }

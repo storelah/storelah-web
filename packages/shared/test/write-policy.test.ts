@@ -6,6 +6,7 @@ import {
   decide,
   LOCKED_TABLE_REASON,
   originOf,
+  storesNegatives,
   type RowOrigin,
   type WriteActor,
   type WriteOp,
@@ -59,4 +60,9 @@ test("a refusal says the way forward where there is one", () => {
 test("only the source 'app' makes an app row", () => {
   assert.equal(originOf("app"), "app");
   for (const source of ["form", "voice", "text", "mcp", "App", ""]) assert.equal(originOf(source), "person");
+});
+
+test("everyone but speech may store a negative", () => {
+  for (const actor of ["person", "claude", "app"] as const) assert.equal(storesNegatives(actor), true, actor);
+  assert.equal(storesNegatives("speech"), false);
 });

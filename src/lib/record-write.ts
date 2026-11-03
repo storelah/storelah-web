@@ -11,7 +11,7 @@
  * Who is writing is the transaction's: withTenant's `actor`, which records_write_guard reads for every row. The functions
  * above ask writeRefusal first, so a refusal comes back in words before the guard has to raise one.
  */
-import { decide, originOf, type WriteActor, type WriteOp } from "@storelah/shared/records/write-policy";
+import { decide, originOf, storesNegatives, type WriteActor, type WriteOp } from "@storelah/shared/records/write-policy";
 import { and, eq, inArray, sql } from "drizzle-orm";
 import type { Tx } from "@/lib/db/client";
 import * as t from "@/lib/db/schema";
@@ -58,6 +58,16 @@ export async function writeRefusal(tx: Tx, tenantId: string, collectionId: strin
     if (!decision.ok) return decision.reason;
   }
   return null;
+}
+
+/**
+ * The column of this table that `actor` may store a negative in, for validateRecord's `signed`: the table's
+ * signed_field_key, or null when it has none or `actor` is speech (records_write_guard refuses speech's anyway).
+ */
+export async function signedKey(tx: Tx, tenantId: string, collectionId: string, actor: WriteActor): Promise<string | null> {
+  if (!storesNegatives(actor)) return null;
+  const [table] = await tx.select({ key: t.collections.signedFieldKey }).from(t.collections).where(and(eq(t.collections.tenantId, tenantId), eq(t.collections.id, collectionId))).limit(1);
+  return table?.key ?? null;
 }
 
 /** insert returns the new rows; every other write how many rows it wrote. */

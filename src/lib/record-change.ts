@@ -8,7 +8,7 @@ import { withTenant } from "@/lib/db/client";
 import * as t from "@/lib/db/schema";
 import { editChanges, logsEdit } from "@/lib/record-edits";
 import { limitErrorMessage } from "@/lib/record-limits";
-import { writeRecords, writeRefusal } from "@/lib/record-write";
+import { signedKey, writeRecords, writeRefusal } from "@/lib/record-write";
 import { isBlankRecord, validateRecord } from "@/lib/registry/validate";
 
 export type RecordChange = { ok: true; id: string } | { ok: false; errors: string[] };
@@ -44,7 +44,8 @@ export async function changeRecord(
     const merged: Record<string, unknown> = { ...(row.data as Record<string, unknown>), ...Object.fromEntries(given) };
     for (const [k, v] of given) if (v == null || v === "") delete merged[k];
     if (isBlankRecord(merged)) return { ok: false, errors: ["Fill in at least one field."] };
-    const v = validateRecord(fieldRows, merged);
+    // A person or Claude may give the table's signed amount a negative, so editing another value keeps a stored one.
+    const v = validateRecord(fieldRows, merged, { signed: await signedKey(tx, tenantId, row.collectionId, actor) });
     if (!v.ok) return { ok: false, errors: v.errors };
     await writeRecords(tx, { tenantId }, { op: "patch", id, data: v.value });
     if (editor && logsEdit(row.source, row.createdAt)) {

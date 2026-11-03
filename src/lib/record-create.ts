@@ -9,7 +9,7 @@ import * as t from "@/lib/db/schema";
 import { givenValues } from "@/lib/form-entry";
 import { localToday } from "@/lib/format";
 import { tableRoomError } from "@/lib/record-limits";
-import { writeRecords, writeRefusal } from "@/lib/record-write";
+import { signedKey, writeRecords, writeRefusal } from "@/lib/record-write";
 import { isBlankRecord, validateRecord } from "@/lib/registry/validate";
 
 export type RecordCreate = { ok: true; id: string; seq: number } | { ok: false; errors: string[] };
@@ -17,7 +17,7 @@ export type RecordCreate = { ok: true; id: string; seq: number } | { ok: false; 
 /**
  * Inserts an entry into the tenant's collection: only the collection's own fields count, blanks ("" or null) mean "not
  * given", a date field with defaultNow left blank becomes today (a date-time one, now), the values go through the same
- * validator as every other write, and a full table says so. `source` is how it came in ("form", "mcp"), and `actor` who
+ * validator as every other write (a person or Claude may give the table's signed amount a negative), and a full table says so. `source` is how it came in ("form", "mcp"), and `actor` who
  * is adding it, which a locked table refuses in words. Null when the collection is not the tenant's. A table filling up
  * between the check and the insert is refused by the trigger: that error is thrown, for the caller to translate with
  * limitErrorMessage.
@@ -37,7 +37,7 @@ export async function createRecord(tenantId: string, collectionId: string, data:
         cleaned[f.key] = f.type === "date" ? localToday() : new Date().toISOString();
       }
     }
-    const v = validateRecord(fieldRows, cleaned);
+    const v = validateRecord(fieldRows, cleaned, { signed: await signedKey(tx, tenantId, collectionId, actor) });
     if (!v.ok) return { ok: false, errors: v.errors };
     // A full table (MAX_ROWS_PER_TABLE) says so; the insert trigger refuses it anyway.
     const full = await tableRoomError(tx, tenantId, collectionId);
