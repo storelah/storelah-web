@@ -19,11 +19,13 @@ const DIRS = [
   "features/app",
   "features/setup",
   "features/numbers",
+  "features/record",
 ];
 const FILES = [
   "features/shell/FloatingTabBar.tsx",
   "features/templates/TemplateDetail.tsx",
   "features/templates/HomePreview.tsx",
+  "features/structure/TemplateSettings.tsx",
 ];
 
 /** Every .ts/.tsx file under `dir` (relative to src), recursively. */

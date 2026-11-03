@@ -60,6 +60,7 @@ const CollectionData = closed({
       fields: Type.Array(
         closed({
           field: Key,
+          label: opt(Text(40)),
           placeholder: opt(Text(40)),
           default: opt(Type.Union([Type.String({ maxLength: 40 }), Type.Number()])),
           min: opt(Type.Number()),
@@ -72,6 +73,9 @@ const CollectionData = closed({
   ),
   lockedAction: opt(Type.Literal("change")),
 });
+
+/** How Data lists one table, as `apps.config.data` keeps it. */
+export type TableData = Static<typeof CollectionData>;
 
 /** A table in a spec: the Blueprint's, plus the rules only a template sets. BlueprintSchema itself stays closed. */
 const SpecCollection = closed({

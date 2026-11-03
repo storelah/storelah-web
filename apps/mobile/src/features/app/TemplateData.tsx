@@ -1,0 +1,481 @@
+// Data on an app whose template gives its tables a `data` config (README "Expenses → Data", `poc.html` myData, dataBar),
+// built beside DataTables: every table on underline tabs, a lock on the ones only the engine writes, one table at a time,
+// and a bottom bar in place of the floating one, with a seamless search and a round add button, or "Change your numbers"
+// on a locked table. A locked table is read whole and matched here, so "Ongoing" finds rows; the others search every row
+// on the server. All of it is fed by `collections[].data`.
+import { useRouter } from "expo-router";
+import { BlurView } from "expo-blur";
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
+import { RefreshControl, ScrollView, StyleSheet, TextInput, View } from "react-native";
+import { KeyboardStickyView } from "react-native-keyboard-controller";
+import Animated, { useAnimatedScrollHandler, type SharedValue } from "react-native-reanimated";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { scheduleOnRN } from "react-native-worklets";
+
+import {
+  columnWidths,
+  matchTableRows,
+  tableDataOf,
+  tableModel,
+  type TableField,
+  type TableRowModel,
+} from "@storelah/shared/templates/data-view";
+import type { TableData } from "@storelah/shared/templates/spec";
+
+import { RowDrawer, useRemoveRow, type DrawerTarget } from "@/features/record/RowDrawer";
+import type { AppBundle } from "@/lib/api/queries/apps";
+import { useMoneyFacts } from "@/lib/api/queries/money";
+import { flattenRows, useCollectionRows } from "@/lib/api/queries/rows";
+import { LINKS } from "@/lib/links";
+import { measureCell, TemplateGrid } from "@/renderer/blocks/TemplateGrid";
+import type { Collection } from "@/renderer/views";
+import { Banner } from "@/ui/Banner";
+import { Icon } from "@/ui/Icon";
+import { PressableScale } from "@/ui/Pressable";
+import { Text } from "@/ui/Text";
+import { BAR_GLASS, COLORS, FONTS, PLACEHOLDER, SECONDARY_TEXT } from "@/ui/tokens";
+
+const SEARCH_WAIT_MS = 250;
+/** The bar's own height, without the phone's foot. */
+const BAR = 12 + 52;
+/** How near the end a table reads its next page. */
+const NEAR_END = 400;
+
+/** Whether an app's tables draw here, not on today's grid. */
+export const hasTemplateData = (config: unknown) => Object.keys(tableDataOf(config)).length > 0;
+
+function useSettled(value: string, wait: number): string {
+  const [settled, setSettled] = useState(value);
+  useEffect(() => {
+    const t = setTimeout(() => setSettled(value), wait);
+    return () => clearTimeout(t);
+  }, [value, wait]);
+  return value === "" ? "" : settled;
+}
+
+function Tabs({
+  tables,
+  shown,
+  onPick,
+}: {
+  tables: readonly Collection[];
+  shown: string;
+  onPick: (key: string) => void;
+}) {
+  return (
+    <View style={styles.tabs}>
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        accessibilityRole="tablist"
+        accessibilityLabel="Table"
+        contentContainerStyle={styles.tabRow}
+      >
+        {tables.map((t) => {
+          const on = t.key === shown;
+          const locked = t.writePolicy === "locked";
+          return (
+            <PressableScale
+              key={t.key}
+              onPress={() => onPick(t.key)}
+              feedback="opacity"
+              accessibilityRole="tab"
+              accessibilityLabel={locked ? `${t.label}, locked` : t.label}
+              accessibilityState={{ selected: on }}
+              style={styles.tab}
+              testID={`data-tab-${t.key}`}
+            >
+              {locked ? <Icon name="lock" size={12} tone="ink3" /> : null}
+              <Text style={[styles.tabWords, on ? styles.tabOn : null]} numberOfLines={1}>
+                {t.label}
+              </Text>
+              {on ? <View style={styles.underline} /> : null}
+            </PressableScale>
+          );
+        })}
+      </ScrollView>
+    </View>
+  );
+}
+
+/** The bar under a table. */
+function DataBar({
+  col,
+  query,
+  onQuery,
+  count,
+  action,
+}: {
+  col: Collection;
+  query: string;
+  onQuery: (q: string) => void;
+  count: string | null;
+  action: ReactNode;
+}) {
+  const { bottom } = useSafeAreaInsets();
+  const foot = Math.max(bottom, 34);
+  return (
+    <KeyboardStickyView offset={{ closed: 0, opened: foot - 26 }} style={styles.barWrap}>
+      <View style={[styles.bar, { paddingBottom: foot }]} testID="data-bar">
+        <BlurView intensity={40} tint="light" style={StyleSheet.absoluteFill} />
+        <View style={styles.searchWrap}>
+          <View style={styles.search}>
+            <Icon name="search" size={18} tone="ink3" strokeWidth={1.7} />
+            <TextInput
+              value={query}
+              onChangeText={onQuery}
+              placeholder={col.writePolicy === "locked" ? "Search" : `Search ${col.label}`}
+              placeholderTextColor={PLACEHOLDER}
+              accessibilityLabel={`Search ${col.label}`}
+              autoComplete="off"
+              autoCorrect={false}
+              returnKeyType="search"
+              style={styles.searchInput}
+              testID="data-search"
+            />
+            {query ? (
+              <PressableScale
+                onPress={() => onQuery("")}
+                feedback="opacity"
+                accessibilityRole="button"
+                accessibilityLabel="Clear search"
+                style={styles.clear}
+                testID="data-search-clear"
+              >
+                <Icon name="close" size={12} tone="onStrong" strokeWidth={2} />
+              </PressableScale>
+            ) : null}
+          </View>
+          {count ? (
+            <Text style={styles.count} accessibilityLiveRegion="polite" testID="data-count">
+              {count}
+            </Text>
+          ) : null}
+        </View>
+        {action}
+      </View>
+    </KeyboardStickyView>
+  );
+}
+
+/** One table: its rows, its search and its bar. */
+function Table({
+  bundle,
+  col,
+  data,
+  head,
+  tabs,
+  topInset,
+  scrollY,
+  canEdit,
+  refreshing,
+  onRefresh,
+  add,
+  onAdded,
+}: {
+  bundle: AppBundle;
+  col: Collection;
+  data: TableData;
+  head: ReactNode;
+  tabs: ReactNode;
+  topInset: number;
+  scrollY: SharedValue<number>;
+  canEdit: boolean;
+  refreshing: boolean;
+  onRefresh: () => void;
+  add: boolean;
+  onAdded: () => void;
+}) {
+  const router = useRouter();
+  const slug = bundle.app.slug;
+  const locked = col.writePolicy === "locked";
+  const [query, setQuery] = useState("");
+  const asked = useSettled(query.trim(), SEARCH_WAIT_MS);
+  const searching = !locked && asked !== "";
+  const base = useCollectionRows(col.id);
+  const found = useCollectionRows(col.id, { q: asked, enabled: searching });
+  const hasEngine = !!(bundle.app.config as { engine?: unknown } | null | undefined)?.engine;
+  const facts = useMoneyFacts(slug, { enabled: hasEngine }).data ?? null;
+  const fields = col.fields as unknown as readonly TableField[];
+  const { remove } = useRemoveRow(col);
+  const [drawer, setDrawer] = useState<DrawerTarget | null>(add ? { kind: "add" } : null);
+  // A link's `add` opens the drawer, also when she was already here.
+  const [addSeen, setAddSeen] = useState(add);
+  if (add !== addSeen) {
+    setAddSeen(add);
+    if (add) setDrawer({ kind: "add" });
+  }
+
+  // A locked table is read whole, so search can match its computed columns here.
+  const { hasNextPage, isFetchingNextPage, fetchNextPage } = base;
+  useEffect(() => {
+    if (locked && hasNextPage && !isFetchingNextPage) void fetchNextPage();
+  }, [locked, hasNextPage, isFetchingNextPage, fetchNextPage]);
+
+  const all = useMemo(() => tableModel(fields, data, flattenRows(base.data), facts), [fields, data, base.data, facts]);
+  const hits = useMemo(
+    () => (searching ? tableModel(fields, data, flattenRows(found.data), facts).rows : null),
+    [searching, fields, data, found.data, facts],
+  );
+  const shown = useMemo(() => (locked ? matchTableRows(all.rows, query) : (hits ?? all.rows)), [locked, all.rows, hits, query]);
+  const widths = useMemo(
+    () => columnWidths(all.columns, [...all.rows, ...(hits ?? [])], measureCell),
+    [all.columns, all.rows, hits],
+  );
+  const reader = searching ? found : base;
+  const n = locked ? shown.length : (found.data?.pages[0]?.matched ?? shown.length);
+  const typed = query.trim() !== "";
+  const count = typed ? `${n} ${n === 1 ? "result" : "results"}` : null;
+
+  const loadMore = useCallback(() => {
+    if (reader.hasNextPage && !reader.isFetchingNextPage && !reader.isFetchNextPageError) void reader.fetchNextPage();
+  }, [reader]);
+  const onScroll = useAnimatedScrollHandler((e) => {
+    scrollY.set(e.contentOffset.y);
+    if (e.contentOffset.y + e.layoutMeasurement.height > e.contentSize.height - NEAR_END) scheduleOnRN(loadMore);
+  });
+  const press = useCallback((row: TableRowModel) => setDrawer({ kind: "row", id: row.id }), []);
+  const swipeDelete = useCallback((row: TableRowModel) => void remove(row.id), [remove]);
+  const { bottom } = useSafeAreaInsets();
+  const barHeight = BAR + Math.max(bottom, 34);
+  const hasForm = !!data.add;
+
+  return (
+    <>
+      <Animated.ScrollView
+        onScroll={onScroll}
+        scrollEventThrottle={16}
+        contentInsetAdjustmentBehavior={topInset ? "never" : "automatic"}
+        keyboardDismissMode="on-drag"
+        keyboardShouldPersistTaps="handled"
+        scrollIndicatorInsets={{ top: topInset, bottom: barHeight }}
+        contentContainerStyle={{ paddingTop: topInset, paddingBottom: barHeight + 16 }}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} progressViewOffset={topInset} />}
+        testID="app-scroll"
+      >
+        <View style={styles.page}>
+          {head}
+          {tabs}
+        </View>
+        {base.error && !base.data ? (
+          <View style={styles.page}>
+            <Banner
+              tone="bad"
+              testID={`table-${col.key}-failed`}
+              title={`${col.label} did not load`}
+              message="Check your connection, then try again."
+              action={{ label: "Try Again", onPress: () => void base.refetch() }}
+            />
+          </View>
+        ) : (
+          <TemplateGrid
+            columns={all.columns}
+            rows={shown}
+            widths={widths}
+            scrollY={scrollY}
+            topInset={topInset}
+            swipes={canEdit && !locked && hasForm}
+            loading={reader.isPending}
+            emptyText={typed ? "Nothing matches." : "Nothing yet."}
+            onRowPress={press}
+            onDelete={swipeDelete}
+            testID={`table-${col.key}`}
+          />
+        )}
+        {reader.isFetchNextPageError ? (
+          <PressableScale
+            onPress={() => void reader.fetchNextPage()}
+            feedback="opacity"
+            accessibilityRole="button"
+            accessibilityLabel="More entries did not load. Try again."
+            style={styles.more}
+            testID={`table-${col.key}-error`}
+          >
+            <Text tone="bad">More entries did not load. Try again.</Text>
+          </PressableScale>
+        ) : null}
+      </Animated.ScrollView>
+      <DataBar
+        col={col}
+        query={query}
+        onQuery={setQuery}
+        count={count}
+        action={
+          !canEdit ? null : locked ? (
+            <PressableScale
+              onPress={() => router.push(LINKS.numbers(slug))}
+              accessibilityRole="button"
+              accessibilityLabel="Change your numbers"
+              style={styles.change}
+              testID="data-change"
+            >
+              <Text style={styles.changeWords}>Change your numbers</Text>
+            </PressableScale>
+          ) : hasForm ? (
+            <PressableScale
+              onPress={() => setDrawer({ kind: "add" })}
+              accessibilityRole="button"
+              accessibilityLabel={data.add!.title}
+              style={styles.add}
+              testID="data-add"
+            >
+              <Icon name="add" size={26} tone="onStrong" strokeWidth={2.2} />
+            </PressableScale>
+          ) : null
+        }
+      />
+      {drawer ? (
+        <RowDrawer
+          bundle={bundle}
+          col={col}
+          target={drawer}
+          canEdit={canEdit}
+          onClose={() => {
+            setDrawer(null);
+            if (add) onAdded();
+          }}
+        />
+      ) : null}
+    </>
+  );
+}
+
+/** Data: `table` is the one a link opens on, `add` opens its add drawer once. */
+export function TemplateData({
+  bundle,
+  table,
+  add = false,
+  onAdded,
+  head,
+  topInset,
+  scrollY,
+  canEdit,
+  refreshing,
+  onRefresh,
+}: {
+  bundle: AppBundle;
+  table?: string;
+  add?: boolean;
+  onAdded: () => void;
+  /** What heads the page, over the tabs. */
+  head: ReactNode;
+  topInset: number;
+  scrollY: SharedValue<number>;
+  canEdit: boolean;
+  refreshing: boolean;
+  onRefresh: () => void;
+}) {
+  const data = tableDataOf(bundle.app.config);
+  const tables = useMemo(() => bundle.collections.filter((c) => data[c.key]), [bundle.collections, data]);
+  const [picked, setPicked] = useState(table);
+  // A link's `table` picks it, also when she was already here.
+  const [tableSeen, setTableSeen] = useState(table);
+  if (table !== tableSeen) {
+    setTableSeen(table);
+    if (table) setPicked(table);
+  }
+  const shown = tables.find((c) => c.key === picked) ?? tables[0];
+  if (!shown) return null;
+  return (
+    <Table
+      // A table's search and place stay with it: a tab starts clear, as the prototype's does.
+      key={shown.id}
+      bundle={bundle}
+      col={shown}
+      data={data[shown.key]}
+      head={head}
+      tabs={<Tabs tables={tables} shown={shown.key} onPick={setPicked} />}
+      topInset={topInset}
+      scrollY={scrollY}
+      canEdit={canEdit}
+      refreshing={refreshing}
+      onRefresh={onRefresh}
+      add={add}
+      onAdded={onAdded}
+    />
+  );
+}
+
+const styles = StyleSheet.create({
+  page: { paddingHorizontal: 16, gap: 16 },
+  tabs: { marginHorizontal: -16, borderBottomWidth: 1, borderBottomColor: COLORS.line },
+  tabRow: { gap: 16, paddingHorizontal: 16 },
+  tab: { height: 48, flexDirection: "row", alignItems: "center", gap: 5 },
+  tabWords: { fontFamily: FONTS.medium, fontSize: 16, lineHeight: 22, color: SECONDARY_TEXT },
+  tabOn: { color: COLORS.ink },
+  underline: {
+    position: "absolute",
+    left: 0,
+    right: 0,
+    bottom: -1,
+    height: 2,
+    borderRadius: 1,
+    backgroundColor: COLORS.ink,
+  },
+  more: { padding: 16, alignItems: "center" },
+  barWrap: { position: "absolute", left: 0, right: 0, bottom: 0 },
+  bar: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    paddingTop: 12,
+    paddingHorizontal: 16,
+    overflow: "hidden",
+    backgroundColor: BAR_GLASS,
+    borderTopWidth: 1,
+    borderTopColor: COLORS.line,
+  },
+  searchWrap: { flex: 1, minWidth: 0 },
+  search: {
+    height: 48,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    paddingLeft: 16,
+    paddingRight: 12,
+    borderRadius: 24,
+    backgroundColor: COLORS.surface,
+  },
+  searchInput: {
+    flex: 1,
+    minWidth: 0,
+    paddingVertical: 0,
+    fontFamily: FONTS.regular,
+    fontSize: 18,
+    color: COLORS.ink,
+  },
+  clear: {
+    width: 24,
+    height: 24,
+    borderRadius: 12,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: COLORS.lineStrong,
+  },
+  count: {
+    position: "absolute",
+    left: 16,
+    top: 52,
+    fontFamily: FONTS.regular,
+    fontSize: 14,
+    lineHeight: 18,
+    color: SECONDARY_TEXT,
+  },
+  add: {
+    width: 52,
+    height: 52,
+    borderRadius: 26,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: COLORS.brand,
+  },
+  change: {
+    height: 52,
+    paddingHorizontal: 20,
+    borderRadius: 999,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: COLORS.ink,
+  },
+  changeWords: { fontFamily: FONTS.medium, fontSize: 18, lineHeight: 24, color: COLORS.bg },
+});

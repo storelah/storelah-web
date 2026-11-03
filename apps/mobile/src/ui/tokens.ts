@@ -197,6 +197,14 @@ export const SECONDARY_TEXT = "#6b6b73";
 export const PREVIEW_FRAME = "#1c1c1f";
 /** What dims the page behind a sheet (`poc.html` `--scrim`). */
 export const SCRIM = "rgba(10, 10, 12, 0.34)";
+/** The toast's Undo (`poc.html` --toast-accent). */
+export const TOAST_ACCENT = "#8fb0ff";
+/** Claude's connected dot (`poc.html` --c-left). */
+export const OK_DOT = "#1baf7a";
+/** Claude's own mark (`poc.html` I.claude). */
+export const CLAUDE_MARK = "#D97757";
+/** A bar over a scrolling page (`poc.html` --bar-glass). */
+export const BAR_GLASS = "rgba(255, 255, 255, 0.86)";
 
 const readable = new Map<string, string>([[COLORS.ink3, SECONDARY_TEXT]]);
 

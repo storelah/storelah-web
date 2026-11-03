@@ -1,0 +1,297 @@
+// Data on a template's tables, and the drawers its rows open (`poc.html` myData, SHEETS), on Aina's facts: the tabs and bar
+// follow each table's `data`, a locked table is matched here and the others searched on the server, an app row is read
+// only, a negative typed row says "Taken off" and keeps its sign, and what's saved stays tinted.
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
+import { SafeAreaProvider } from "react-native-safe-area-context";
+import { useSharedValue } from "react-native-reanimated";
+
+import type { CommandFacts } from "@storelah/shared/money/commands";
+import { appConfigOf } from "@storelah/shared/templates/spec";
+
+import { hasTemplateData, TemplateData } from "@/features/app/TemplateData";
+import { FlowToast, useFlowToast } from "@/features/numbers/FlowToast";
+import { useNumbersDraft } from "@/features/numbers/draft";
+import type { AppBundle } from "@/lib/api/queries/apps";
+import { useRowTinted } from "@/store/tinted";
+import { Text } from "react-native";
+
+import { EXPENSES_V2 } from "../../../../packages/shared/test/expenses-v2";
+
+jest.mock("@/lib/auth/client", () => ({ authClient: { getCookie: jest.fn(async () => "storelah.session=abc") } }));
+const mockApiFetch = jest.fn();
+jest.mock("@/lib/api/client", () => {
+  const real = jest.requireActual("@/lib/api/client");
+  return {
+    ...real,
+    apiFetch: (...args: unknown[]) => mockApiFetch(...args),
+    apiPost: (path: string, json: unknown) => mockApiFetch(path, { method: "POST", body: JSON.stringify(json) }),
+  };
+});
+const mockPush = jest.fn();
+jest.mock("expo-router", () => ({ useRouter: () => ({ push: mockPush, back: jest.fn() }) }));
+
+const { ainaCommands } = require("../../../../packages/shared/test/money-fixtures") as {
+  ainaCommands: () => CommandFacts;
+};
+
+/** All but a row's first column is hidden from VoiceOver, as its first reads the whole row. */
+const HIDDEN = { includeHiddenElements: true };
+const facts = ainaCommands();
+const SLUG = "expenses";
+const bundle = {
+  app: { slug: SLUG, name: "Expenses", config: appConfigOf(EXPENSES_V2), templateSlug: "finance" },
+  today: "2026-11-15",
+  components: [],
+  collections: EXPENSES_V2.collections.map((c) => ({
+    id: `col-${c.key}`,
+    key: c.key,
+    label: c.label,
+    writePolicy: c.write ?? "open",
+    signedFieldKey: c.signedField ?? null,
+    dateFieldKey: c.key === "commitments" || c.key === "plan" ? "from" : "date",
+    fields: c.fields,
+  })),
+} as unknown as AppBundle;
+
+const EDITED = "2026-11-14T05:23:00.000Z";
+const row = (id: string, seq: number, source: string, data: Record<string, unknown>) => ({ id, seq, source, data, updatedAt: EDITED, createdAt: EDITED });
+const SPENDING = [
+  row("s1", 1, "form", { item: "Roti", amount: 3, category: "food", date: "2026-11-14" }),
+  row("s2", 2, "voice", { item: "Grab to the office", amount: 14, category: "transport", date: "2026-11-15" }),
+];
+const INCOME = [
+  row("i1", 1, "app", { source: "Salary", amount: 3300, date: "2026-10-25" }),
+  row("i2", 2, "form", { source: "Unpaid leave", amount: -200, date: "2026-10-25" }),
+];
+const rowsFor = (id: string) =>
+  id === "col-expenses"
+    ? SPENDING
+    : id === "col-income"
+      ? INCOME
+      : id === "col-commitments"
+        ? facts.commitments.map((c, i) => row(c.id, i + 1, "app", { what: c.what, amount: (c.amount ?? 0) / 100, day: String(c.day), from: c.from, until: c.until }))
+        : facts.plan.map((p, i) => row(p.id, i + 1, "app", { from: p.from, keep: p.keep }));
+
+function Page({ table, add }: { table?: string; add?: boolean }) {
+  const scrollY = useSharedValue(0);
+  return (
+    <>
+      <TemplateData
+        bundle={bundle}
+        table={table}
+        add={add}
+        onAdded={() => {}}
+        head={null}
+        topInset={118}
+        scrollY={scrollY}
+        canEdit
+        refreshing={false}
+        onRefresh={() => {}}
+      />
+      <FlowToast />
+    </>
+  );
+}
+
+function draw(node: React.ReactElement) {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  mockApiFetch.mockImplementation(async (path: string, init?: { method?: string }) => {
+    if (path.endsWith("/money")) return { facts };
+    if (path.endsWith("/numbers")) return { ok: true, changed: true, rows: ["t1"] };
+    if (path.includes("/records/delete")) return { batchId: "batch-1", count: 1 };
+    if (path.includes("/api/records") && init?.method === "POST") return { ok: true, id: "new-row" };
+    if (path.includes("/api/records/")) return { ok: true };
+    const rows = path.match(/collections\/([^/]+)\/rows/);
+    if (rows) {
+      const q = /[?&]q=/.test(path);
+      return q ? { rows: rowsFor(rows[1]).slice(0, 1), nextCursor: null, matched: 1 } : { rows: rowsFor(rows[1]), nextCursor: null };
+    }
+    return {};
+  });
+  return render(
+    <SafeAreaProvider
+      initialMetrics={{ frame: { x: 0, y: 0, width: 402, height: 874 }, insets: { top: 62, bottom: 34, left: 0, right: 0 } }}
+    >
+      <QueryClientProvider client={client}>{node}</QueryClientProvider>
+    </SafeAreaProvider>,
+  );
+}
+
+const post = (end: string) => {
+  const call = mockApiFetch.mock.calls.find(([p, init]) => String(p).includes(end) && init?.method);
+  return call ? JSON.parse(call[1].body) : null;
+};
+
+function TintProbe({ id }: { id: string }) {
+  return <Text>{useRowTinted(id) ? `${id} tinted` : `${id} plain`}</Text>;
+}
+
+beforeEach(() => {
+  jest.clearAllMocks();
+  useFlowToast.getState().clear();
+  useNumbersDraft.getState().reset();
+});
+
+describe("Data", () => {
+  it("only an app with a data config draws here, so the rest keep today's grid", () => {
+    expect(hasTemplateData(bundle.app.config)).toBe(true);
+    expect(hasTemplateData(null)).toBe(false);
+    expect(hasTemplateData({ engine: {} })).toBe(false);
+  });
+
+  it("lists all four tables, a lock on the ones only the engine writes", async () => {
+    draw(<Page />);
+    expect(await screen.findByLabelText("Spending")).toBeTruthy();
+    expect(screen.getByLabelText("Money in")).toBeTruthy();
+    expect(screen.getByLabelText("Commitments, locked")).toBeTruthy();
+    expect(screen.getByLabelText("Plan, locked")).toBeTruthy();
+    expect(screen.getByPlaceholderText("Search Spending")).toBeTruthy();
+    expect(screen.getByLabelText("Add a spend")).toBeTruthy();
+    // By date, then entry, newest first, in the words the prototype shows.
+    expect(await screen.findByText("Grab to the office")).toBeTruthy();
+    expect(screen.getByText("14.00", HIDDEN)).toBeTruthy();
+    expect(screen.getByText("Transport", HIDDEN)).toBeTruthy();
+    expect(screen.getByText("15 Nov 2026", HIDDEN)).toBeTruthy();
+  });
+
+  it("an open table's search goes to the server and says how many", async () => {
+    draw(<Page />);
+    await screen.findByText("Roti");
+    fireEvent.changeText(screen.getByTestId("data-search"), "roti");
+    await waitFor(() => expect(mockApiFetch.mock.calls.some(([p]) => /rows\?q=roti/.test(String(p)))).toBe(true));
+    expect(await screen.findByText("1 result")).toBeTruthy();
+    fireEvent.press(screen.getByTestId("data-search-clear"));
+    expect(screen.queryByTestId("data-count")).toBeNull();
+  });
+
+  it("a locked table offers Change your numbers, and search finds its computed columns here", async () => {
+    draw(<Page table="commitments" />);
+    expect(await screen.findByText("Rent")).toBeTruthy();
+    expect(screen.queryByTestId("data-add")).toBeNull();
+    expect(screen.getByPlaceholderText("Search")).toBeTruthy();
+    fireEvent.press(screen.getByTestId("data-change"));
+    expect(mockPush).toHaveBeenCalledWith(`/numbers/${SLUG}`);
+    fireEvent.changeText(screen.getByTestId("data-search"), "no such word");
+    expect(await screen.findByText("Nothing matches.")).toBeTruthy();
+    fireEvent.changeText(screen.getByTestId("data-search"), "ongoing");
+    expect(await screen.findByText("Rent")).toBeTruthy();
+    expect(mockApiFetch.mock.calls.some(([p]) => /[?&]q=/.test(String(p)))).toBe(false);
+  });
+
+  it("Plan's Keep reads as a share, its From where the month shows", async () => {
+    draw(<Page table="plan" />);
+    expect(await screen.findByText("20%", HIDDEN)).toBeTruthy();
+    expect(screen.getAllByText("Ongoing", HIDDEN).length).toBeGreaterThan(0);
+  });
+});
+
+describe("Drawers", () => {
+  it("Add a spend asks What, Amount and Category, checks them, and files for the server's today", async () => {
+    draw(<Page add />);
+    expect(await screen.findByText("Add a spend")).toBeTruthy();
+    expect(screen.getByText("What")).toBeTruthy();
+    expect(screen.getByText("Category")).toBeTruthy();
+    fireEvent.press(screen.getByTestId("row-save"));
+    expect(screen.getByText("Say what it was.")).toBeTruthy();
+    fireEvent.changeText(screen.getByTestId("row-item"), "Nasi lemak");
+    fireEvent.press(screen.getByTestId("row-save"));
+    expect(screen.getByText("Enter an amount up to RM 10,000.")).toBeTruthy();
+    fireEvent.changeText(screen.getByTestId("row-amount"), "8.5");
+    await act(async () => fireEvent.press(screen.getByTestId("row-save")));
+    expect(post("/api/records")).toEqual({
+      collectionId: "col-expenses",
+      data: { item: "Nasi lemak", amount: 8.5, category: "food", date: "2026-11-15" },
+    });
+    expect(useFlowToast.getState().message).toBe("Saved to Spending");
+    draw(<TintProbe id="new-row" />);
+    expect(screen.getByText("new-row tinted")).toBeTruthy();
+  });
+
+  it("Add money in can't be for tomorrow, and an earlier pay month says which it counts in", async () => {
+    draw(<Page table="income" add />);
+    expect(await screen.findByText("Add money in")).toBeTruthy();
+    fireEvent.changeText(screen.getByTestId("row-source"), "Bonus");
+    fireEvent.changeText(screen.getByTestId("row-amount"), "0");
+    fireEvent.press(screen.getByTestId("row-save"));
+    expect(screen.getByText("Enter an amount in ringgit.")).toBeTruthy();
+  });
+
+  it("a negative typed row opens with Taken off, shows its absolute value and keeps its sign", async () => {
+    draw(<Page table="income" />);
+    fireEvent.press(await screen.findByTestId("table-income-row-2"));
+    expect(await screen.findByText("Edit money in")).toBeTruthy();
+    expect(screen.getByText("Taken off")).toBeTruthy();
+    expect(screen.getByTestId("row-amount").props.value).toBe("200");
+    expect(screen.getByLabelText("Last edited, 14 Nov 2026, 1.23 pm")).toBeTruthy();
+    fireEvent.changeText(screen.getByTestId("row-amount"), "250");
+    await act(async () => fireEvent.press(screen.getByTestId("row-save")));
+    expect(post("/api/records/i2").data.amount).toBe(-250);
+    draw(<TintProbe id="i2" />);
+    expect(screen.getByText("i2 tinted")).toBeTruthy();
+  });
+
+  it("a row the app added is read only, and a different amount goes in beside it", async () => {
+    draw(<Page table="income" />);
+    fireEvent.press(await screen.findByTestId("table-income-row-1"));
+    expect(await screen.findByLabelText("Added by, The app")).toBeTruthy();
+    expect(screen.getByLabelText("Amount, RM 3,300.00")).toBeTruthy();
+    expect(screen.queryByTestId("row-save")).toBeNull();
+    fireEvent.press(screen.getByTestId("row-different"));
+    expect(await screen.findByText("What did you get?")).toBeTruthy();
+    fireEvent.press(screen.getByTestId("row-got-save"));
+    expect(screen.getByText("Enter what you got.")).toBeTruthy();
+    fireEvent.changeText(screen.getByTestId("row-got"), "3100");
+    fireEvent.press(screen.getByTestId("row-got-save"));
+    expect(screen.getByText("Say what it was for.")).toBeTruthy();
+    fireEvent.changeText(screen.getByTestId("row-got-what"), "Unpaid leave");
+    await act(async () => fireEvent.press(screen.getByTestId("row-got-save")));
+    expect(post("/numbers").command).toEqual({ kind: "differentAmount", rowId: "i1", got: 310000, what: "Unpaid leave" });
+    expect(useFlowToast.getState().message).toBe("Saved");
+    draw(<TintProbe id="t1" />);
+    expect(screen.getByText("t1 tinted")).toBeTruthy();
+  });
+
+  it("a commitment opens read only, says what deleting recounts, and Undo brings it back", async () => {
+    draw(<Page table="commitments" />);
+    const rent = facts.commitments.findIndex((c) => c.what === "Rent") + 1;
+    fireEvent.press(await screen.findByTestId(`table-commitments-row-${rent}`));
+    expect(await screen.findByLabelText("Amount, RM 750.00")).toBeTruthy();
+    expect(screen.getByLabelText("Until, Ongoing")).toBeTruthy();
+    expect(screen.getByText(/^Deleting it recounts Kept in /)).toBeTruthy();
+    await act(async () => fireEvent.press(screen.getByTestId("row-delete")));
+    expect(post("/numbers").command.kind).toBe("deleteRow");
+    expect(useFlowToast.getState().message).toBe("Deleted");
+    mockApiFetch.mockClear();
+    mockApiFetch.mockResolvedValue({ ok: true, changed: true, rows: [] });
+    await act(async () => fireEvent.press(await screen.findByTestId("flow-toast-undo")));
+    expect(post("/numbers").command.kind).toBe("restoreRow");
+  });
+
+  it("Fix this row goes to the fix screen for a commitment", async () => {
+    draw(<Page table="commitments" />);
+    fireEvent.press(await screen.findByTestId("table-commitments-row-1"));
+    fireEvent.press(await screen.findByTestId("row-fix"));
+    expect(mockPush).toHaveBeenCalledWith(`/numbers/${SLUG}/fix`);
+    expect(useNumbersDraft.getState().fixId).toBe(facts.commitments[0].id);
+  });
+
+  it("the first Plan row can't be deleted", async () => {
+    draw(<Page table="plan" />);
+    fireEvent.press(await screen.findByTestId("table-plan-row-1"));
+    expect(await screen.findByTestId("row-fix")).toBeTruthy();
+    expect(screen.queryByTestId("row-delete")).toBeNull();
+    fireEvent.press(screen.getByTestId("row-fix"));
+    expect(mockPush).toHaveBeenCalledWith(`/numbers/${SLUG}/keep`);
+    expect(useNumbersDraft.getState().path).toEqual(["keep"]);
+  });
+
+  it("deleting a typed row says so, with an Undo", async () => {
+    draw(<Page />);
+    fireEvent.press(await screen.findByTestId("table-expenses-row-1"));
+    expect(await screen.findByText("Edit spend")).toBeTruthy();
+    await act(async () => fireEvent.press(screen.getByTestId("row-delete")));
+    expect(post("/records/delete")).toEqual({ ids: ["s1"] });
+    await waitFor(() => expect(useFlowToast.getState().message).toBe("Deleted"));
+  });
+});

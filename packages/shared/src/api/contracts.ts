@@ -121,6 +121,8 @@ const TableRow = Type.Object({ id: Type.String(), seq: Type.Number(), data: Json
 export const TablePage = Type.Object({
   rows: Type.Array(TableRow),
   nextCursor: Nullable(Type.String()),
+  /** A search's first page: how many rows match in all. */
+  matched: Type.Optional(Type.Integer({ minimum: 0 })),
 });
 /** One row of an Upcoming card (records/component-data.ts UpcomingRow). */
 const UpcomingRowBody = Type.Object({
@@ -342,6 +344,7 @@ export const RecordPatchRequest = Type.Object({ data: Json, intent: Type.Optiona
 export const RestoreRequest = Type.Object({ batchId: Uuid });
 export const RestoreResponse = Type.Object({ restored: Type.Number() });
 export const CursorQuery = Type.Object({ cursor: Type.Optional(Type.String()) });
+export const RowsQuery = Type.Object({ cursor: Type.Optional(Type.String()), q: Type.Optional(Type.String()) });
 export const FilteredQuery = Type.Object({
   cursor: Type.Optional(Type.String()),
   f: Type.Optional(Type.Array(Type.String())),
@@ -601,6 +604,8 @@ export const NumbersResponse = Type.Object({
   changed: Type.Boolean(),
   /** `deleteRow`: the months whose Kept recounts, as the screen says them. */
   recounts: Type.Optional(Type.Array(Type.String())),
+  /** The rows it added, changed or brought back, which the phone tints until its next launch. Optional for older servers. */
+  rows: Type.Optional(Type.Array(Type.String())),
 });
 
 export type CaptureViewBody = Static<typeof CaptureView>;
@@ -726,7 +731,7 @@ export const CONTRACTS = {
   records: c("POST", "/api/records", RecordRequest, RecordResponse),
   recordsRestore: c("POST", "/api/records/restore", RestoreRequest, RestoreResponse),
   recordUpdate: c("PATCH", "/api/records/[id]", RecordPatchRequest, RecordResponse),
-  collectionRows: c("GET", "/api/collections/[id]/rows", null, TablePage, { query: CursorQuery }),
+  collectionRows: c("GET", "/api/collections/[id]/rows", null, TablePage, { query: RowsQuery }),
   recordsDelete: c("POST", "/api/collections/[id]/records/delete", RecordsDeleteRequest, RecordsDeleteResponse),
   fieldAdd: c("POST", "/api/collections/[id]/fields", AddFieldRequest, AddFieldResponse),
   fieldRemove: c("DELETE", "/api/collections/[id]/fields/[fieldId]", null, RemoveFieldResponse),

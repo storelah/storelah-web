@@ -44,7 +44,7 @@ export const routes = {
   records: () => "/api/records",
   recordsRestore: () => "/api/records/restore",
   record: (id: string) => `/api/records/${seg(id)}`,
-  collectionRows: (id: string, o: Page = {}) => `/api/collections/${seg(id)}/rows${query({ cursor: o.cursor })}`,
+  collectionRows: (id: string, o: Page & { q?: string } = {}) => `/api/collections/${seg(id)}/rows${query({ cursor: o.cursor, q: o.q })}`,
   collectionSummary: (id: string) => `/api/collections/${seg(id)}/summary`,
   recordsDelete: (id: string) => `/api/collections/${seg(id)}/records/delete`,
   fields: (id: string) => `/api/collections/${seg(id)}/fields`,

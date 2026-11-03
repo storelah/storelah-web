@@ -1,4 +1,4 @@
-import { useInfiniteQuery, type InfiniteData, type QueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useInfiniteQuery, type InfiniteData, type QueryClient } from "@tanstack/react-query";
 import { useEffect } from "react";
 
 import type { ResponseOf } from "@storelah/shared/api/contracts";
@@ -17,16 +17,20 @@ const SEEDED_FRESH_MS = 30_000;
 const nextCursor = (p: TablePage) => p.nextCursor;
 
 /**
- * GET /api/collections/:id/rows?cursor=: a collection's "My data" table (every field, newest first), page by page.
- * `enabled: false` holds it unread (Home reads it only once its list is pulled open).
+ * GET /api/collections/:id/rows?cursor=&q=: a collection's "My data" table (every field, newest first), page by page, or
+ * the rows with `q` in the words Data shows. `enabled: false` holds it unread (Home reads it only once its list is pulled
+ * open).
  */
-export function useCollectionRows(collectionId: string, { enabled = true }: { enabled?: boolean } = {}) {
+export function useCollectionRows(collectionId: string, { enabled = true, q }: { enabled?: boolean; q?: string } = {}) {
   return useInfiniteQuery({
-    queryKey: qk.collectionRows(collectionId),
-    queryFn: ({ pageParam }) => apiFetch<TablePage>(routes.collectionRows(collectionId, { cursor: pageParam })),
+    // The words go last, so a change to the table's rows reaches its searches too.
+    queryKey: q ? [...qk.collectionRows(collectionId), q] : qk.collectionRows(collectionId),
+    queryFn: ({ pageParam }) => apiFetch<TablePage>(routes.collectionRows(collectionId, { cursor: pageParam, q })),
     initialPageParam: firstPage,
     getNextPageParam: nextCursor,
     enabled: enabled && collectionId !== "",
+    // A search keeps what it found on screen while the next words are read.
+    ...(q ? { placeholderData: keepPreviousData } : {}),
   });
 }
 
