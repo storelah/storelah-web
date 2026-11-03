@@ -150,6 +150,8 @@ export function commitmentEvents(list: readonly CommitmentRow[], from: Ymd, to: 
       const date = dayIn(year, month, row.day);
       if (date < from || date > to || row.from > date) continue;
       const key = nameKey(row.what);
+      // Asked of the whole name: a newer row on another day may have no date in this month or this range to compete with.
+      if (list.some((other) => nameKey(other.what) === key && other.from > row.from && other.from <= date)) continue;
       const held = newest.get(key);
       if (!held || row.from > held.row.from) newest.set(key, { date, row });
     }
@@ -188,7 +190,8 @@ function endedLines(list: readonly CommitmentRow[], from: Ymd, to: Ymd): string[
     const until = row.until;
     if (!until) continue;
     const key = nameKey(row.what);
-    if (list.some((other) => other !== row && nameKey(other.what) === key && other.from > until)) continue;
+    // A name's end is its newest row's. An older row has been taken over from, so its own Until says nothing now.
+    if (list.some((other) => nameKey(other.what) === key && other.from > row.from)) continue;
     const firstMissed = onOrAfter(addDays(until, 1), row.day);
     if (firstMissed >= from && firstMissed <= to) lines.set(key, `${row.what} ended ${dayMonth(until)}`);
   }

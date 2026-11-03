@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import {
+  applyCommand,
   applyEffects,
   type CommandFacts,
   type CommitmentChange,
@@ -705,4 +706,90 @@ test("a date between the two goes to the later, which has no other way to stay i
       ["later", "2027-01-31"],
     ],
   );
+});
+
+// ---- a new day on the other side of the payday ----------------------------------------------------------------------
+
+const rentOn28 = () => run(ainaCommands(), change("2026-11-25", [rent(750, 28)]));
+
+test("a new day after the payday: Rent leaves once a pay month, and the figures hold", () => {
+  const after = rentOn28();
+  assert.deepEqual(paidIn(after, 4, "Rent"), [["2026-11-01", rm(750)]]);
+  assert.deepEqual(paidIn(after, 5, "Rent"), [["2026-11-28", rm(750)]]);
+  assert.deepEqual(paidIn(after, 6, "Rent"), [["2026-12-28", rm(750)]]);
+  assert.deepEqual(paidIn(after, 7, "Rent"), [["2027-01-28", rm(750)]]);
+  assert.equal(payMonth(after, 5).commitments, rm(2030));
+  assert.equal(payMonth(after, 5).free, rm(1016));
+  assert.equal(payMonth(after, 6).commitments, rm(2030));
+  assert.equal(payMonth(after, 7).commitments, rm(1850));
+});
+
+test("a new day before the payday: To Mum leaves once a pay month", () => {
+  const after = run(ainaCommands(), change("2026-11-25", [{ what: "To Mum", amount: rm(300), day: 10 }]));
+  assert.deepEqual(paidIn(after, 4, "To Mum"), [["2026-10-25", rm(300)]]);
+  assert.deepEqual(paidIn(after, 5, "To Mum"), [["2026-12-10", rm(300)]]);
+  assert.deepEqual(paidIn(after, 6, "To Mum"), [["2027-01-10", rm(300)]]);
+});
+
+test("a new day from a past pay month leaves Kept as it was, and the old row recounts only what it paid", () => {
+  const after = run(ainaCommands(), change("2026-09-25", [rent(750, 28)]));
+  assert.equal(payMonth(after, 3).kept, rm(300));
+  assert.equal(payMonth(after, 4).kept, rm(464));
+  assert.deepEqual(paidIn(after, 3, "Rent"), [["2026-09-28", rm(750)]]);
+  assert.deepEqual(paidIn(after, 4, "Rent"), [["2026-10-28", rm(750)]]);
+
+  const result = applyCommand(after, { kind: "deleteRow", table: "commitments", id: "rent" }, "person");
+  assert.ok(result.ok);
+  assert.deepEqual(result.recounts, ["Jul", "Aug", "Sep"]);
+});
+
+test("removing a name after a new day stops it: the old row doesn't come back", () => {
+  const after = run(rentOn28(), change("2026-12-25", [], ["Rent"]));
+  assert.deepEqual(paidIn(after, 5, "Rent"), [["2026-11-28", rm(750)]]);
+  for (const pm of [6, 7, 8]) assert.deepEqual(paidIn(after, pm, "Rent"), []);
+  assert.deepEqual(payMonth(after, 6).ended, ["Rent ended 24 Dec"]);
+});
+
+test("an end date after a new day stops it, with one line where the first missed payment falls", () => {
+  const after = run(rentOn28(), changeEnds({ what: "Rent", until: "2026-12-31" }));
+  assert.deepEqual(paidIn(after, 6, "Rent"), [["2026-12-28", rm(750)]]);
+  assert.deepEqual(paidIn(after, 7, "Rent"), []);
+  assert.deepEqual(paidIn(after, 8, "Rent"), []);
+  const lines = [5, 6, 7, 8, 9].flatMap((pm) => payMonth(after, pm).ended.filter((line) => line.startsWith("Rent")));
+  assert.deepEqual(lines, ["Rent ended 31 Dec"]);
+});
+
+test("a payday on the 31st: a new day from 28 Feb pays the new row alone", () => {
+  const on31 = run(ainaCommands(), { kind: "newDay", sourceId: "salary", day: 31 });
+  const after = run(on31, change("2027-02-28", [rent(800, 31)]));
+  const pm = 8;
+  assert.equal(payMonth(after, pm).from, "2027-02-28");
+  assert.deepEqual(paidIn(after, pm, "Rent"), [["2027-02-28", rm(800)]]);
+});
+
+test("rows of a name on one day read as they did: the newest started by each payment", () => {
+  const after = run(ainaCommands(), change("2026-11-25", [rent(800)]));
+  assert.deepEqual(paidIn(after, 4, "Rent"), [["2026-11-01", rm(750)]]);
+  assert.deepEqual(paidIn(after, 5, "Rent"), [["2026-12-01", rm(800)]]);
+});
+
+test("an ended line shows once: a name's end is its newest row's", () => {
+  const myvi = (ringgit: number, day: number) => ({ what: "Myvi loan", amount: rm(ringgit), day });
+  const myviLines = (facts: CommandFacts) =>
+    [5, 6, 7, 8, 9, 10, 11].flatMap((pm) =>
+      payMonth(facts, pm)
+        .ended.filter((line) => line.startsWith("Myvi"))
+        .map((line) => [pm, line]),
+    );
+
+  // The new row takes the name's end, and its last payment is 28 Mar, so the first it misses is 28 Apr.
+  const newDay = run(ainaCommands(), change("2026-11-25", [myvi(550, 28)]));
+  assert.deepEqual(paidIn(newDay, 9, "Myvi loan"), [["2027-03-28", rm(550)]]);
+  assert.deepEqual(paidIn(newDay, 10, "Myvi loan"), []);
+  assert.deepEqual(myviLines(newDay), [[10, "Myvi loan ended 31 Mar"]]);
+
+  // Removed: the end she asked for is the only one, and the older row's own Until says nothing.
+  const changed = run(ainaCommands(), change("2026-11-25", [myvi(600, 5)]));
+  const removed = run(changed, change("2026-12-25", [], ["Myvi loan"]));
+  assert.deepEqual(myviLines(removed), [[6, "Myvi loan ended 24 Dec"]]);
 });
