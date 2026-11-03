@@ -21,7 +21,10 @@ export type Payday = {
    * on 26 Nov. With none, the old day runs on up to `from`.
    */
   after?: Ymd;
-  /** What this change re-anchored, so removing it can put them back. */
+  /**
+   * What this change re-anchored, so removing it can put them back, and any row it left where it was, with `was` that
+   * row's own date: one already on one of its starts, whose date doesn't mean that pay month, or one it couldn't move.
+   */
   anchors: readonly { ref: string; was: Ymd }[];
 };
 

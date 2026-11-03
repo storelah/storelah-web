@@ -467,7 +467,7 @@ property test hold it. `Unpaid leave −200` is a one-off beside the row, outsid
 
 | Where | What |
 | --- | --- |
-| `apps.engine_state` | `{ firstStart, setupOn, paydays: [{ from, day, sourceId, after, anchors: [{ ref, was }] }], moved: { natural: shown } }`. Payday history and moved months. A later `paydays` entry's `from` is the first natural start on `day`, and `after` is the last pay month's natural start on the day before, because `from` alone can't say it: a new day first landing on 10 Dec follows 25 Oct when set on 15 Nov, and 25 Nov when set on 26 Nov. Two entries can't follow the same pay month, so the one added last wins, and dropping it brings the other back. An anchor's `ref` is `step:<source>:<its date now>`, `commitment:<id>` or `plan:<id>`. Always read whole, one small object per app. |
+| `apps.engine_state` | `{ firstStart, setupOn, paydays: [{ from, day, sourceId, after, anchors: [{ ref, was }] }], moved: { natural: shown } }`. Payday history and moved months. A later `paydays` entry's `from` is the first natural start on `day`, and `after` is the last pay month's natural start on the day before, because `from` alone can't say it: a new day first landing on 10 Dec follows 25 Oct when set on 15 Nov, and 25 Nov when set on 26 Nov. Two entries can't follow the same pay month, so the one added last wins, and dropping it brings the other back. An anchor's `ref` is `step:<source>:<its date now>`, `commitment:<id>` or `plan:<id>`. An anchor whose `was` is the row's date now marks a row the entry left where it was. Always read whole, one small object per app. |
 | `repeat_sources` | `id, tenant_id, app_id, name, name_key, day, starts_pay_month, steps jsonb [{ from, amount }], until, next_natural, next_due, held_reason, attempts, retry_at`. RLS. Partial uniques: active `name_key`, one active starter per app. Partial index on `next_due`. |
 | `repeat_postings` | `record_id pk (no FK), tenant_id, app_id, source_id, natural, kind repeat\|topup\|beside, of_record`. Partial unique `(source_id, natural) where kind = 'repeat'`. RLS. Cascades from the app. |
 | Rows | Commitments and Plan are ordinary rows in locked tables. App rows are `records.source = 'app'`. |
@@ -485,11 +485,17 @@ re-enter; a date edit then `moveStart`, which leaves it behind.
 which decides the pay month. `occurred_at` follows `data.date` by trigger, so a cleared date falls to `created_at` and the ring
 and Spent can't disagree.
 
-**Re-anchoring.** A future step, commitment or Plan row whose From equals an old natural start means "from that pay month".
-`newDay` and a new-starter `addSource` (`poc.html:2067`) move it to that same pay month's new start, counted from today: the
-third start ahead stays the third. Every other date was typed and stays. If the move would pass the row's Until, the row keeps its dates. Each `paydays` entry records what it moved in
-`anchors`, and `removeSource` puts them back. A new day that hasn't landed is replaced rather than followed, so what's on its starts moves to the same pay month's new start. Claude's step or Plan From must be a pay-month start or the source's first date,
-or it's refused with the next payday in words, because the wheel offers no other.
+**Re-anchoring.** A future Change (a source's step after its first), commitment or Plan row whose From equals an old natural
+start means "from that pay month". `newDay` and a new-starter `addSource` (`poc.html:2067`) move it to that same pay month's
+new start, counted from today: the third start ahead stays the third. Every other date was typed and stays. So does a source's
+first date, which Add another asks for and the prototype's new day leaves alone (`poc.html:2007`). If the move would pass the
+row's Until, the row keeps its dates. Each `paydays` entry records what it moved in `anchors`, and `removeSource` puts them back.
+It also records any row it left where it was, with `was` that row's own date: one already on one of its new starts, or one it
+couldn't move. A date typed earlier that happens to fall on a start isn't taken to mean that pay month, by this change or a
+later one. A new day that hasn't landed is replaced rather than followed: what was there before it goes where the next change
+alone would take it, and what was put on its starts since moves to the same pay month's new start. Claude's step or Plan From
+must be a pay-month start or the source's first date, or it's refused with the next payday in words, because the wheel offers
+no other.
 
 | Case | Result |
 | --- | --- |
@@ -497,6 +503,9 @@ or it's refused with the next payday in words, because the wheel offers no other
 | Rent 800 From 25 Nov, Until 30 Nov, new day 10 | Keeps both dates. |
 | Plan 30% from 25 Jan, Salary stopped, Job on the 10th from 1 Dec | Starts ahead become 10 Dec, 10 Jan, 10 Feb, so From 10 Feb. Fix finds its pay month. |
 | Then remove Job | From 25 Jan again. |
+| Tutoring from 25 Nov on the 28th, new day 30 | Stays 25 Nov. First row 28 Nov, in the month under way. |
+| Salary stopped, Job from 10 Dec on the 10th, new day 20 | Stays 10 Dec. 20 Nov to 19 Dec has nothing in; first row 20 Dec. |
+| Rent 800 From 1 Jan 2027, new day 1, then new day 25 | Stays 1 Jan, though new day 1 had a start on it. 25 Dec still charges 750. |
 
 **Negative amounts.** `collections.signed_field_key` is set on Money in's `amount` only, and only from a v2 spec.
 `validateRecord(fields, data, v, { signed })`, a new fourth argument passed through web's wrapper, lifts `minimum: 0` for that
@@ -525,7 +534,7 @@ counts as 0 in every figure and draws blank on Data and Home.
 | App rows are never edited; a one-off goes beside them | `differentAmount` got 3,100 on 3,300: a −200 row, next row still 3,300 |
 | Stop: later rows stay with negative top-ups; months run on | Stop with 25 Sep as the last: −3,300 on 25 Oct's row; next pay month still starts 25 Nov |
 | Move: that month only; moves the starter row, top-ups, same-date linked one-offs; prototype's bounds | 25 Oct's start moved to 28 Oct: 25 Nov stays next; lookups still use 25 Oct; "Moved from 25 Oct. Kept in Oct and Nov changed." |
-| New day: this calendar month only if that source has no row this month and the date is still ahead, else next month | 15 Nov: new day 20 gives 20 Nov, 28 gives 28 Nov, 10 gives 10 Dec. 26 Nov, last row 25 Nov: new day 28 gives 28 Dec, and no 3-day pay month. |
+| New day: this calendar month only if that source has no row this month and the date is still ahead, else next month; and a month later if that's under 15 days after its last row, whichever month that fell in | 15 Nov: new day 20 gives 20 Nov, 28 gives 28 Nov, 10 gives 10 Dec. 26 Nov, last row 25 Nov: new day 28 gives 28 Dec, and no 3-day pay month; 10 gives 10 Dec, 15 days on; 1 gives 1 Jan. 30 Nov, row that day: new day 1 gives 1 Jan, and no 1-day pay month with a second salary. |
 | First month: only the share of free for the days left counts | Below |
 | The reasoning in a first month | Two lines each morning, three after a spend today |
 | A row with no amount counts as 0 | "Nasi lemak" with none: totals stay numbers; property test includes such rows |
@@ -590,9 +599,10 @@ natural date, `net = step` on each, daily ticks equal one catch-up, app-row amou
 | "Got 300 for tutoring" or "salary masuk" for a source the app already adds | Filed as a typed row, so it counts twice. Listed as a risk. |
 | A value speech gets wrong | Dropped as `lenient` drops it, leaving a row with no amount, not a held "Add details" |
 | When a new day first lands, if that source already landed this month | Next month. The prototype's rule has only run at 15 Nov; on a real clock it gives Salary a 3-day pay month at RM 339 a day. It differs from the prototype only for a side source that landed earlier that month. |
+| When a new day first lands, if that's days after that source's last row in an earlier month | A month later, under 15 days after that row or a row owed. Half a month is the threshold, and it's one constant. Going from the 25th to the 1st on 26 Nov otherwise gives a 6-day pay month and a second salary. The prototype's clock can't reach this: on 15 Nov the nearest is 16 days after 31 Oct. A source with no row yet isn't held back, so a new job's first pay still comes when it's due. |
 | A re-anchor that would pass the row's Until | The row keeps its dates |
 | A re-anchor that would land on or pass a typed row of its name | The row keeps its dates, so which of them counts doesn't change |
-| Changing a new day that hasn't landed | It's replaced. Landed goes by where its month shows, so a month moved earlier can have landed before its natural date. Going back to the old day leaves no entry, unless that date has gone, and then it waits for the next one. |
+| Changing a new day that hasn't landed | It's replaced, and what was there before it goes where the next change alone would take it. Landed goes by where its month shows, so a month moved earlier can have landed before its natural date. Going back to the old day leaves no entry, unless that date has gone, and then it waits for the next one. |
 | A From on a natural date already passed, in a month moved later that hasn't begun | It stays, since what's on it has happened. It still counts from that pay month's new start. A From on where the month shows is ahead, and moves. |
 | A new starter while a stopped Salary's new day hasn't landed | The new starter's day wins. Removing it brings that day back. |
 | A side source's new day, with a row due but not added yet | The row goes in first, on its old day, and counts as having landed |

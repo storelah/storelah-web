@@ -12,6 +12,7 @@ import {
 } from "../src/money/commands";
 import { expectedRows, type RepeatSource } from "../src/money/schedule";
 import { payMonth, today, type CommitmentRow, type PlanRow } from "../src/money/values";
+import { addDays } from "../src/money/ymd";
 import { ainaCommands, AINA_STATE, firstMonth, rm, SALARY, tickTo } from "./money-fixtures";
 
 const TUTORING: RepeatSource = {
@@ -23,6 +24,9 @@ const TUTORING: RepeatSource = {
   until: null,
   nextNatural: "2026-11-20",
 };
+
+const RENT: CommitmentRow = { id: "rent", what: "Rent", amount: rm(750), day: 25, from: "2024-03-01", until: null };
+const RENT_800: CommitmentRow = { ...RENT, id: "rent-800", amount: rm(800), from: "2027-01-01" };
 
 const SALARY_ROWS = ["2026-06-25", "2026-07-25", "2026-08-25", "2026-09-25", "2026-10-25"];
 
@@ -419,6 +423,90 @@ test("a new day in a month its source has landed in waits for next month: no 3-d
   assert.equal(run(ainaCommands(), newDay(10)).state.paydays[1].after, "2026-10-25");
 });
 
+test("a salary doesn't come again days after the last one, in whichever month that fell", () => {
+  const cases: [number | "last", string, number, string, number][] = [
+    ["last", "2026-11-30", 1, "2027-01-01", 32],
+    [28, "2026-11-29", 1, "2027-01-01", 34],
+    [28, "2026-12-01", 3, "2027-01-03", 36],
+    [25, "2026-11-26", 1, "2027-01-01", 37],
+  ];
+  for (const [day, on, next, landing, length] of cases) {
+    const facts = day === 25 ? tickTo(ainaCommands(), on) : tickTo(run(ainaCommands(), newDay(day)), on);
+    const after = run(facts, newDay(next));
+    assert.equal(sourceOf(after).nextNatural, landing, `from the ${day} to the ${next}`);
+    assert.equal(shownStart(after.state, 6), landing);
+    assert.equal(pmLength(after.state, 5), length);
+    assert.equal(payMonth(after, 5).moneyIn, rm(3300));
+    assert.deepEqual(
+      expectedRows(after.sources, after.state, addDays(on, 1), landing).map((row) => row.date),
+      [landing],
+    );
+  }
+});
+
+test("the pay month under way after such a new day reads a normal Daily limit", () => {
+  const facts = tickTo(run(ainaCommands(), newDay("last")), "2026-11-30");
+  const n = today(run(facts, newDay(1)));
+  assert.equal(n.length, 32);
+  assert.equal(n.free, rm(1016));
+  assert.equal(n.limit, rm(31.75));
+});
+
+test("half a month after the last row is near enough, and a day less waits a month", () => {
+  const landed = tickTo(ainaCommands(), "2026-11-26");
+  assert.equal(sourceOf(run(landed, newDay(10))).nextNatural, "2026-12-10");
+  assert.equal(pmLength(run(landed, newDay(10)).state, 5), 15);
+  assert.equal(sourceOf(run(landed, newDay(9))).nextNatural, "2027-01-09");
+});
+
+test("a row due but not added yet counts as the last row too", () => {
+  const dueNow = ainaCommands({ today: "2026-11-26" });
+  const after = run(dueNow, newDay(1));
+  assert.equal(shownStart(after.state, 6), "2027-01-01");
+  assert.equal(sourceOf(after).nextNatural, "2026-11-25");
+  assert.deepEqual(
+    expectedRows(after.sources, after.state, "2026-11-25", "2027-01-01").map((row) => row.date),
+    ["2026-11-25", "2027-01-01"],
+  );
+});
+
+test("a side source doesn't come again days after its last row either", () => {
+  const cases: [number | "last", string, number, string][] = [
+    ["last", "2026-11-30", 1, "2027-01-01"],
+    [28, "2026-11-29", 1, "2027-01-01"],
+    [28, "2026-12-01", 3, "2027-01-03"],
+    [25, "2026-11-26", 1, "2027-01-01"],
+  ];
+  for (const [day, on, next, landing] of cases) {
+    const facts = tickTo(run(ainaCommands(), addSource({ day, from: "2026-09-01" })), on);
+    const after = run(facts, newDay(next, "tutoring"));
+    assert.equal(sourceOf(after, "tutoring").nextNatural, landing, `from the ${day} to the ${next}`);
+    assert.equal(after.state, facts.state);
+  }
+  // A row due but not added yet goes in first, and counts as its last row.
+  const owed = ainaCommands({
+    today: "2026-11-30",
+    sources: [SALARY, { ...TUTORING, day: 28, nextNatural: "2026-11-28" }],
+  });
+  const done = effects(owed, newDay(1, "tutoring"));
+  assert.deepEqual(
+    done.inserts.map((row) => row.date),
+    ["2026-11-28"],
+  );
+  assert.equal(sourceOf(applyEffects(owed, done), "tutoring").nextNatural, "2027-01-01");
+});
+
+test("a source with no row yet isn't held back: its first pay comes when it's due", () => {
+  // Salary landed on 25 Nov and stopped. Job is new, and its own first row is 1 Dec.
+  const stopped = run(tickTo(ainaCommands(), "2026-11-26"), stop("2026-11-25"));
+  const after = run(stopped, addSource({ ...JOB, day: 1, from: "2026-12-01" }));
+  assert.equal(sourceOf(after, "job").nextNatural, "2026-12-01");
+  assert.equal(shownStart(after.state, 6), "2026-12-01");
+
+  const fresh = run(ainaCommands({ today: "2026-11-26" }), addSource({ day: 1, from: "2026-12-01" }));
+  assert.equal(sourceOf(fresh, "tutoring").nextNatural, "2026-12-01");
+});
+
 test("a row due but not added yet counts as landed, and is still owed", () => {
   const dueNow = ainaCommands({ today: "2026-11-26" });
   const after = run(dueNow, newDay(28));
@@ -564,7 +652,30 @@ test("a new day that hasn't landed: a row the next change can't move goes back t
   assert.equal(moved.commitments[1].from, "2026-11-28");
   const after = run(moved, newDay(10));
   assert.equal(after.commitments[1].from, "2026-11-25");
-  assert.deepEqual(after.state.paydays[1].anchors, []);
+  assert.deepEqual(after.state.paydays[1].anchors, [{ ref: "commitment:rent-800", was: "2026-11-25" }]);
+});
+
+test("a new day that hasn't landed: a row it couldn't move goes where the next change alone would take it", () => {
+  const short: CommitmentRow = { ...RENT, id: "rent-800", amount: rm(800), from: "2026-11-25", until: "2026-11-30" };
+  const facts = ainaCommands({ commitments: [RENT, short] });
+  const kept = run(facts, newDay(10));
+  assert.equal(kept.commitments[1].from, "2026-11-25");
+  const after = run(kept, newDay(28));
+  assert.equal(after.commitments[1].from, "2026-11-28");
+  assert.deepEqual(after.state, run(facts, newDay(28)).state);
+  // Taken back altogether, it has its dates and the state has nothing of it.
+  assert.deepEqual(run(kept, newDay(25)).state, facts.state);
+  assert.deepEqual(run(kept, newDay(25)).commitments, facts.commitments);
+});
+
+test("a new day that hasn't landed: a date typed under it stays through every change that replaces it", () => {
+  const moved = run(ainaCommands({ commitments: [RENT] }), newDay(27));
+  const typedUnder: CommitmentRow = { ...RENT_800, from: "2026-11-25" };
+  const added: CommandFacts = { ...moved, commitments: [...moved.commitments, typedUnder] };
+  const once = run(added, newDay(16));
+  assert.equal(once.commitments[1].from, "2026-11-25");
+  assert.equal(run(once, newDay(10)).commitments[1].from, "2026-11-25");
+  assert.deepEqual(run(once, newDay(10)).state, run(added, newDay(10)).state);
 });
 
 test("going back to the old day after its date has passed waits for the next one", () => {
@@ -660,7 +771,6 @@ test("the first month's table: setup 15 Nov, new day 10, today 18 Nov", () => {
 
 // ---- re-anchoring -------------------------------------------------------------------------------------------------
 
-const RENT: CommitmentRow = { id: "rent", what: "Rent", amount: rm(750), day: 25, from: "2024-03-01", until: null };
 const plans = (...rows: [string, number][]): PlanRow[] =>
   rows.map(([from, keep], i) => ({ id: `plan-${i + 1}`, from, keep }));
 
@@ -739,7 +849,7 @@ test("re-anchoring reaches every source's steps", () => {
   assert.equal(sourceOf(after, "tutoring").nextNatural, "2026-11-20");
 });
 
-test("moving the first step of a source that hasn't started moves its first row", () => {
+test("a source's first date was typed, so a new day leaves it and its first row alone", () => {
   const late: RepeatSource = {
     ...TUTORING,
     day: 22,
@@ -747,9 +857,78 @@ test("moving the first step of a source that hasn't started moves its first row"
     nextNatural: "2026-12-22",
   };
   const facts = ainaCommands({ sources: [SALARY, late] });
-  const after = run(facts, newDay(20));
-  assert.equal(sourceOf(after, "tutoring").steps[0].from, "2026-11-20");
-  assert.equal(sourceOf(after, "tutoring").nextNatural, "2026-11-22");
+  const done = effects(facts, newDay(20));
+  assert.deepEqual(done.state?.paydays[1].anchors, []);
+  const after = applyEffects(facts, done);
+  assert.deepEqual(sourceOf(after, "tutoring"), late);
+});
+
+test("a new starter's first date stays through its new day: poc.html's figures", () => {
+  const stopped = run(ainaCommands(), stop("2026-10-25"));
+  const added = run(stopped, addSource({ ...JOB, from: "2026-12-10" }));
+  const after = run(added, newDay(20, "job"));
+  assert.equal(sourceOf(after, "job").steps[0].from, "2026-12-10");
+  assert.equal(sourceOf(after, "job").nextNatural, "2026-12-20");
+  assert.deepEqual([payMonth(after, 4).from, payMonth(after, 4).to], ["2026-10-25", "2026-11-19"]);
+  assert.equal(payMonth(after, 4).moneyIn, rm(3300));
+  assert.deepEqual([payMonth(after, 5).from, payMonth(after, 5).to], ["2026-11-20", "2026-12-19"]);
+  assert.equal(payMonth(after, 5).moneyIn, 0);
+  assert.equal(payMonth(after, 6).from, "2026-12-20");
+  assert.equal(payMonth(after, 6).moneyIn, rm(4000));
+  assert.deepEqual(
+    expectedRows(after.sources, after.state, "2026-11-16", "2026-12-31").map((row) => [row.date, row.amount]),
+    [["2026-12-20", rm(4000)]],
+  );
+});
+
+test("a side source's first date stays through a new day, and its first row with it: poc.html's figures", () => {
+  const added = run(ainaCommands(), addSource({ day: 28, from: "2026-11-25" }));
+  assert.equal(sourceOf(added, "tutoring").nextNatural, "2026-11-28");
+  const after = run(added, newDay(30));
+  assert.equal(sourceOf(after, "tutoring").steps[0].from, "2026-11-25");
+  assert.equal(sourceOf(after, "tutoring").nextNatural, "2026-11-28");
+  const under = payMonth(after, 4);
+  assert.deepEqual([under.from, under.to], ["2026-10-25", "2026-11-29"]);
+  assert.equal(under.moneyIn, rm(3300));
+  assert.equal(under.moneyInShown, rm(3600));
+  assert.deepEqual(
+    expectedRows(after.sources, after.state, "2026-11-16", "2026-12-31")
+      .filter((row) => row.sourceId === "tutoring")
+      .map((row) => row.date),
+    ["2026-11-28", "2026-12-28"],
+  );
+  assert.equal(payMonth(after, 5).from, "2026-11-30");
+  assert.equal(payMonth(after, 5).moneyIn, rm(3600));
+});
+
+test("a first date on a start stays when that start goes: removing a starter leaves it", () => {
+  const typed: RepeatSource = {
+    ...TUTORING,
+    day: 15,
+    steps: [{ from: "2026-12-10", amount: rm(300) }],
+    nextNatural: "2026-12-15",
+  };
+  const stopped = run(ainaCommands({ sources: [SALARY, typed] }), stop("2026-10-25"));
+  const removed = run(run(stopped, addSource(JOB)), remove("job"));
+  assert.deepEqual(sourceOf(removed, "tutoring"), typed);
+});
+
+test("a later step can't land on or pass a first date, even one on a start, since that one stays", () => {
+  // 25 Nov shows on 20 Dec, so 20 Dec is a start ahead. New day 16 would take 25 Dec to 16 Dec, before the source starts.
+  const raised: RepeatSource = {
+    ...TUTORING,
+    steps: [
+      { from: "2026-12-20", amount: rm(300) },
+      { from: "2026-12-25", amount: rm(400) },
+    ],
+    nextNatural: "2026-12-20",
+  };
+  const facts = ainaCommands({
+    sources: [SALARY, raised],
+    state: { ...AINA_STATE, moved: { "2026-11-25": "2026-12-20" } },
+  });
+  const after = run(facts, newDay(16));
+  assert.deepEqual(sourceOf(after, "tutoring").steps, raised.steps);
 });
 
 test("a later step moving leaves alone the first row of a source that hasn't started", () => {
@@ -827,7 +1006,10 @@ test("a From already passed stays, though its month was moved later and hasn't b
   const tutoring: RepeatSource = {
     ...TUTORING,
     day: 25,
-    steps: [{ from: "2026-11-25", amount: rm(300) }],
+    steps: [
+      { from: "2026-11-01", amount: rm(200) },
+      { from: "2026-11-25", amount: rm(300) },
+    ],
     nextNatural: "2026-11-25",
   };
   const gym: CommitmentRow = { id: "gym", what: "Gym", amount: rm(100), day: 25, from: "2026-11-25", until: null };
@@ -861,36 +1043,26 @@ test("a From already passed stays, though its month was moved later and hasn't b
 });
 
 test("a From a replaced new day put on a date now gone stays, and doesn't go back to where it was", () => {
-  // Its row landed on 20 Nov, where the new day put it. That month shows on 23 Nov, so the new day can still be replaced.
+  // Its row landed on 20 Nov at RM 400, where the new day put the step. That month shows on 23 Nov, so the new day can still
+  // be replaced. Going back to 25 Nov would take RM 100 off a row that has landed.
   const landed: RepeatSource = {
     ...TUTORING,
-    steps: [{ from: "2026-11-25", amount: rm(300) }],
-    nextNatural: "2026-12-20",
+    steps: [
+      { from: "2026-11-01", amount: rm(300) },
+      { from: "2026-11-25", amount: rm(400) },
+    ],
   };
   const changed = run(ainaCommands({ sources: [SALARY, landed] }), newDay(20));
-  assert.equal(sourceOf(changed, "tutoring").steps[0].from, "2026-11-20");
+  assert.equal(sourceOf(changed, "tutoring").steps[1].from, "2026-11-20");
   const today21 = tickTo(moveStart(changed, "2026-11-20", "2026-11-23"), "2026-11-21");
   assert.equal(today21.moneyIn.at(-1)?.what, "Tutoring");
+  assert.equal(today21.moneyIn.at(-1)?.amount, rm(400));
   const done = effects(today21, newDay(27));
   assert.deepEqual(done.inserts, []);
   const after = applyEffects(today21, done);
   assert.equal(after.state.paydays.length, 2);
-  assert.equal(sourceOf(after, "tutoring").steps[0].from, "2026-11-20");
+  assert.equal(sourceOf(after, "tutoring").steps[1].from, "2026-11-20");
   assert.equal(sourceOf(after, "tutoring").nextNatural, "2026-12-20");
-
-  // Nothing landed yet: going back to 25 Nov, gone by now, would owe a row that was never due.
-  const late: RepeatSource = {
-    ...TUTORING,
-    day: 25,
-    steps: [{ from: "2026-11-25", amount: rm(300) }],
-    nextNatural: "2026-11-25",
-  };
-  const moved = run(ainaCommands({ sources: [SALARY, late] }), newDay(28));
-  assert.equal(sourceOf(moved, "tutoring").nextNatural, "2026-12-25");
-  const today29 = tickTo(moveStart(moved, "2026-11-28", "2026-11-30"), "2026-11-29");
-  const later = run(today29, newDay(31));
-  assert.equal(sourceOf(later, "tutoring").steps[0].from, "2026-11-28");
-  assert.equal(sourceOf(later, "tutoring").nextNatural, "2026-12-25");
 });
 
 test("a From on where that month shows is still ahead, so it moves with the month", () => {
@@ -899,6 +1071,171 @@ test("a From on where that month shows is still ahead, so it moves with the mont
     "2026-11-26",
   );
   assert.deepEqual(effects(facts, newDay(20)).patches, [{ table: "plan", id: "plan-2", from: "2026-12-20" }]);
+});
+
+test("a typed From on a new day's start stays when that new day is taken back: 25 Dec still charges 750", () => {
+  const facts = ainaCommands({ commitments: [RENT, RENT_800] });
+  const moved = run(facts, newDay(1));
+  // It's on the 1st's second start ahead, but it was typed.
+  assert.equal(shownStart(moved.state, 6), "2027-01-01");
+  assert.deepEqual(moved.commitments, facts.commitments);
+  assert.deepEqual(moved.state.paydays[1].anchors, [{ ref: "commitment:rent-800", was: "2027-01-01" }]);
+
+  const back = run(moved, newDay(25));
+  assert.deepEqual(back.state, facts.state);
+  assert.deepEqual(back.commitments, facts.commitments);
+  const christmas = payMonth(back, 6).days.find((day) => day.date === "2026-12-25");
+  assert.equal(christmas?.items.find((item) => item.what === "Rent")?.amount, rm(750));
+});
+
+test("a typed From on a starter's start stays when that starter is removed", () => {
+  const stopped = run(ainaCommands({ commitments: [RENT, RENT_800] }), stop("2026-10-25"));
+  const added = run(stopped, addSource({ ...JOB, day: 1 }));
+  assert.equal(naturalStart(added.state, 6), "2027-01-01");
+  const removed = run(added, remove("job"));
+  assert.deepEqual(removed.state, stopped.state);
+  assert.deepEqual(removed.commitments, stopped.commitments);
+});
+
+test("adding a starter then removing it leaves every date as it was", () => {
+  for (const day of [1, 3, 5, 10, 16, 20, 24, 28, 30, 31, "last"] as const) {
+    const facts = ainaCommands({
+      sources: [
+        SALARY,
+        {
+          ...TUTORING,
+          steps: [
+            { from: "2026-11-01", amount: rm(300) },
+            { from: "2027-02-25", amount: rm(400) },
+          ],
+        },
+      ],
+      plan: plans(["2026-06-25", 20], ["2026-12-25", 30]),
+    });
+    const stopped = run(facts, stop("2026-10-25"));
+    const job = { ...JOB, day, from: "2026-12-01" };
+    const typedOn = naturalStart(run(stopped, addSource(job)).state, 6);
+    const typed: CommitmentRow = { ...RENT, id: "typed", what: "Gym", from: typedOn };
+    const withTyped = { ...stopped, commitments: [RENT, typed] };
+    const removed = run(run(withTyped, addSource(job)), remove("job"));
+    assert.deepEqual(removed.state, stopped.state, `on the ${day}: state`);
+    assert.deepEqual(removed.commitments, withTyped.commitments, `on the ${day}: commitments`);
+    assert.deepEqual(removed.plan, stopped.plan, `on the ${day}: Plan`);
+    assert.deepEqual(removed.sources, stopped.sources, `on the ${day}: sources`);
+  }
+});
+
+test("the bug 7 sample keeps nothing before January through a new day taken back", () => {
+  const late: RepeatSource = {
+    ...TUTORING,
+    day: 28,
+    steps: [{ from: "2027-01-01", amount: rm(300) }],
+    nextNatural: "2027-01-28",
+  };
+  const back = run(run(ainaCommands({ sources: [SALARY, late] }), newDay(1)), newDay(25));
+  assert.deepEqual(sourceOf(back, "tutoring"), late);
+  assert.deepEqual(
+    expectedRows(back.sources, back.state, "2026-11-16", "2027-01-31")
+      .filter((row) => row.sourceId === "tutoring")
+      .map((row) => row.date),
+    ["2027-01-28"],
+  );
+});
+
+test("a first row isn't a month late for a new day that came between: poc.html's figures", () => {
+  const onThird: RepeatSource = {
+    ...TUTORING,
+    day: 3,
+    steps: [{ from: "2027-01-01", amount: rm(300) }],
+    nextNatural: "2027-01-03",
+  };
+  const facts = ainaCommands({ sources: [SALARY, onThird] });
+  const alone = run(facts, newDay(5));
+  const between = run(run(facts, newDay(1)), newDay(5));
+  assert.equal(sourceOf(alone, "tutoring").nextNatural, "2027-01-03");
+  assert.deepEqual(sourceOf(between, "tutoring"), sourceOf(alone, "tutoring"));
+});
+
+test("new day X then new day Y gives what new day Y alone gives", () => {
+  const days: (number | "last")[] = [1, 3, 5, 10, 16, 20, 24, 28, 30, 31, "last"];
+  // Typed dates that happen to fall on X's starts, there before X comes.
+  const startOf = (day: number | "last", pm: number) => naturalStart(run(ainaCommands(), newDay(day)).state, pm);
+  for (const x of days) {
+    for (const y of days) {
+      const facts = ainaCommands({
+        sources: [
+          SALARY,
+          {
+            ...TUTORING,
+            steps: [
+              { from: "2026-11-01", amount: rm(300) },
+              { from: "2027-02-25", amount: rm(400) },
+            ],
+          },
+        ],
+        commitments: [
+          RENT,
+          { ...RENT, id: "typed", what: "Gym", from: startOf(x, 6) },
+          // A move would pass its Until, for some days.
+          { ...RENT, id: "short", what: "Phone", from: "2026-11-25", until: "2026-11-30" },
+          // A typed row of its name is in the way, for some days.
+          { ...RENT, id: "wheel", what: "PTPTN", from: "2027-01-25" },
+          { ...RENT, id: "blocker", what: "PTPTN", amount: rm(100), from: "2027-01-22" },
+        ],
+        plan: plans(["2026-06-25", 20], ["2026-12-25", 30], [startOf(x, 8), 40]),
+      });
+      const alone = run(facts, newDay(y));
+      const between = run(run(facts, newDay(x)), newDay(y));
+      assert.deepEqual(between.commitments, alone.commitments, `${x} then ${y}: commitments`);
+      assert.deepEqual(between.plan, alone.plan, `${x} then ${y}: Plan`);
+      assert.deepEqual(between.sources, alone.sources, `${x} then ${y}: sources`);
+      assert.deepEqual(between.state, alone.state, `${x} then ${y}: state`);
+    }
+  }
+});
+
+test("a typed From stays through every change after the new day that left it there, landed or not", () => {
+  const facts = ainaCommands({ commitments: [RENT, RENT_800] });
+  const landed = tickTo(run(facts, newDay(1)), "2026-12-05");
+  assert.equal(landed.moneyIn.at(-1)?.date, "2026-12-01");
+  const next = run(landed, newDay(5));
+  assert.equal(next.state.paydays.length, 3);
+  assert.equal(naturalStart(next.state, 6), "2027-01-05");
+  assert.equal(next.commitments[1].from, "2027-01-01");
+});
+
+test("a date typed under a new day, on a start of it, still moves with that start", () => {
+  const moved = run(ainaCommands({ commitments: [RENT] }), newDay(1));
+  const typedUnder: CommandFacts = { ...moved, commitments: [...moved.commitments, RENT_800] };
+  const after = run(typedUnder, newDay(5));
+  assert.equal(after.commitments[1].from, "2027-01-05");
+});
+
+test("a row left on a start stays in the way of one that would move past it", () => {
+  const typed: CommitmentRow = { ...RENT, id: "typed", amount: rm(850), from: "2026-12-20" };
+  const changed = run(ainaCommands({ commitments: [RENT, typed] }), newDay(20));
+  const moved = moveStart(changed, "2026-12-20", "2026-12-24");
+  const wheel: CommitmentRow = { ...RENT, id: "wheel", amount: rm(800), from: "2026-12-24" };
+  const after = run({ ...moved, commitments: [...moved.commitments, wheel] }, newDay(16));
+  assert.equal(after.commitments[1].from, "2026-12-20");
+  assert.equal(after.commitments[2].from, "2026-12-24");
+});
+
+test("a date on a start that stays the same isn't taken for typed: it still means that pay month", () => {
+  // The 31st and Last day have the same starts, so going from one to the other moves nothing.
+  const onLast = run(ainaCommands(), newDay(31));
+  const planned: CommandFacts = { ...onLast, plan: plans(["2026-06-25", 20], ["2026-12-31", 30]) };
+  const same = run(planned, newDay("last"));
+  assert.equal(same.plan[1].from, "2026-12-31");
+  assert.deepEqual(same.state.paydays[1].anchors, []);
+  assert.equal(run(same, newDay(20)).plan[1].from, "2026-12-20");
+});
+
+test("a typed date stays typed through a new day on the same starts", () => {
+  const rent: CommitmentRow = { ...RENT_800, from: "2026-12-31" };
+  const facts = ainaCommands({ commitments: [RENT, rent] });
+  const after = run(run(run(facts, newDay(31)), newDay("last")), newDay(20));
+  assert.equal(after.commitments[1].from, "2026-12-31");
 });
 
 test("a From that isn't a real date can't send the walk on forever", () => {
@@ -1269,7 +1606,10 @@ test("removal: a row on one of its starts goes to that pay month's old start, ev
 test("removal: a From already passed stays, though the month on it was moved later and hasn't begun", () => {
   const typed: RepeatSource = {
     ...TUTORING,
-    steps: [{ from: "2026-11-20", amount: rm(300) }],
+    steps: [
+      { from: "2026-11-01", amount: rm(200) },
+      { from: "2026-11-20", amount: rm(300) },
+    ],
     nextNatural: "2026-11-20",
   };
   const stopped = run(ainaCommands({ sources: [SALARY, typed] }), stop("2026-10-25"));
