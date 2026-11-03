@@ -1,0 +1,4634 @@
+{
+ "gym-dashboard": {
+  "ok": true,
+  "warnings": [],
+  "blueprint": {
+   "app": {
+    "name": "Gym",
+    "slug": "gym",
+    "description": "Runs and gym sessions, with exercise per day and this week's totals.",
+    "icon": "dumbbell",
+    "iconColor": "orange"
+   },
+   "collections": [
+    {
+     "key": "workouts",
+     "label": "Workouts",
+     "description": "One gym session, such as \"leg day, 45 minutes\" or \"chest and triceps at Anytime Fitness, bench press 4 sets of 8\": the day, which workout, how many minutes, the exercises with sets and reps, which gym, and notes. Not a run.",
+     "fields": [
+      {
+       "key": "date",
+       "label": "Date",
+       "type": "date",
+       "description": "Day of the session",
+       "options": {
+        "defaultNow": true
+       }
+      },
+      {
+       "key": "workout",
+       "label": "Workout",
+       "type": "select",
+       "description": "Which workout or muscle group, e.g. \"leg day\" is Legs, \"push day\" is Chest",
+       "options": {
+        "choices": [
+         {
+          "value": "chest",
+          "label": "Chest"
+         },
+         {
+          "value": "back",
+          "label": "Back"
+         },
+         {
+          "value": "legs",
+          "label": "Legs"
+         },
+         {
+          "value": "shoulders",
+          "label": "Shoulders"
+         },
+         {
+          "value": "arms",
+          "label": "Arms"
+         },
+         {
+          "value": "core",
+          "label": "Core"
+         },
+         {
+          "value": "full_body",
+          "label": "Full body"
+         }
+        ]
+       }
+      },
+      {
+       "key": "duration",
+       "label": "Duration",
+       "type": "number",
+       "description": "Minutes the session took",
+       "options": {
+        "unit": "min"
+       }
+      },
+      {
+       "key": "exercises",
+       "label": "Exercises",
+       "type": "text",
+       "description": "Exercises done with their sets and reps, e.g. squats 4x8 at 80 kg, lunges 3x12",
+       "options": {}
+      },
+      {
+       "key": "gym",
+       "label": "Gym",
+       "type": "location",
+       "description": "Which gym, as said, e.g. \"Anytime Fitness Bangsar\"; otherwise where the phone was",
+       "options": {}
+      },
+      {
+       "key": "note",
+       "label": "Note",
+       "type": "text",
+       "description": "Anything worth remembering about the session",
+       "options": {}
+      }
+     ]
+    },
+    {
+     "key": "runs",
+     "label": "Runs",
+     "description": "One run, outdoors or on a treadmill, such as \"five K done, twenty-eight minutes\" or \"ran 10 km at KLCC Park in an hour\": the day, the distance in km, how many minutes it took, where, and notes. Not a gym session.",
+     "fields": [
+      {
+       "key": "date",
+       "label": "Date",
+       "type": "date",
+       "description": "Day of the run",
+       "options": {
+        "defaultNow": true
+       }
+      },
+      {
+       "key": "distance",
+       "label": "Distance",
+       "type": "number",
+       "description": "Distance run in km: \"five K\" or \"5k\" is 5, a half marathon is 21.1",
+       "options": {
+        "unit": "km"
+       }
+      },
+      {
+       "key": "duration",
+       "label": "Duration",
+       "type": "number",
+       "description": "Minutes the run took: \"twenty-eight minutes\" is 28, \"an hour\" is 60",
+       "options": {
+        "unit": "min"
+       }
+      },
+      {
+       "key": "where",
+       "label": "Where",
+       "type": "location",
+       "description": "Where the run was, as said, e.g. \"Titiwangsa Lake\" or \"KLCC Park\"; otherwise where the phone was",
+       "options": {}
+      },
+      {
+       "key": "note",
+       "label": "Note",
+       "type": "text",
+       "description": "Anything else worth remembering, e.g. how it felt",
+       "options": {}
+      }
+     ]
+    }
+   ],
+   "components": [
+    {
+     "type": "summary_card",
+     "version": 1,
+     "title": "Km this week",
+     "config": {
+      "collection": "runs",
+      "label": "Km run this week",
+      "aggregate": "sum",
+      "field": "distance",
+      "period": "week",
+      "compare": "previous"
+     }
+    },
+    {
+     "type": "summary_card",
+     "version": 1,
+     "title": "Runs this week",
+     "config": {
+      "collection": "runs",
+      "label": "Runs this week",
+      "aggregate": "count",
+      "period": "week",
+      "compare": "previous"
+     }
+    },
+    {
+     "type": "goal",
+     "version": 1,
+     "title": "Gym sessions this week",
+     "config": {
+      "collection": "workouts",
+      "aggregate": "count",
+      "period": "week",
+      "target": 3,
+      "style": "ring",
+      "label": "Sessions"
+     }
+    },
+    {
+     "type": "heatmap",
+     "version": 1,
+     "title": "Exercise per day",
+     "config": {
+      "collection": "workouts",
+      "layout": "year",
+      "dateField": "date",
+      "aggregate": "count",
+      "also": [
+       {
+        "collection": "runs",
+        "dateField": "date"
+       }
+      ]
+     }
+    },
+    {
+     "type": "custom",
+     "version": 1,
+     "title": "Running",
+     "config": {
+      "collection": "runs",
+      "wide": false,
+      "queries": [
+       {
+        "name": "km",
+        "kind": "value",
+        "aggregate": "sum",
+        "field": "distance",
+        "period": "month"
+       },
+       {
+        "name": "minutes",
+        "kind": "value",
+        "aggregate": "sum",
+        "field": "duration",
+        "period": "month"
+       },
+       {
+        "name": "longest",
+        "kind": "value",
+        "aggregate": "max",
+        "field": "distance",
+        "period": "month"
+       },
+       {
+        "name": "latest",
+        "kind": "rows",
+        "sort": {
+         "field": "date",
+         "direction": "desc"
+        },
+        "limit": 5
+       }
+      ],
+      "blocks": [
+       {
+        "type": "stat",
+        "label": "Average pace",
+        "value": {
+         "op": "div",
+         "a": {
+          "query": "minutes"
+         },
+         "b": {
+          "query": "km"
+         }
+        },
+        "format": "number",
+        "sub": "min per km this month",
+        "icon": "run"
+       },
+       {
+        "type": "stat",
+        "label": "Longest run",
+        "value": {
+         "query": "longest"
+        },
+        "format": "auto",
+        "sub": "this month",
+        "icon": "trophy"
+       },
+       {
+        "type": "divider"
+       },
+       {
+        "type": "repeat",
+        "rows": "latest",
+        "columns": 4,
+        "layout": "strip",
+        "items": [
+         {
+          "type": "text",
+          "text": "{date}",
+          "muted": true
+         },
+         {
+          "type": "stat",
+          "label": "",
+          "value": {
+           "field": "distance"
+          },
+          "format": "auto"
+         },
+         {
+          "type": "text",
+          "text": "{duration}"
+         },
+         {
+          "type": "text",
+          "text": "{where}",
+          "muted": true
+         }
+        ],
+        "empty": "No runs yet"
+       }
+      ]
+     }
+    },
+    {
+     "type": "filter_chips",
+     "version": 1,
+     "title": "Workout",
+     "config": {
+      "collection": "workouts",
+      "field": "workout"
+     }
+    },
+    {
+     "type": "chart",
+     "version": 1,
+     "title": "Km per week",
+     "config": {
+      "collection": "runs",
+      "kind": "bar",
+      "x": {
+       "field": "date",
+       "bucket": "week"
+      },
+      "y": {
+       "aggregate": "sum",
+       "field": "distance"
+      }
+     }
+    },
+    {
+     "type": "chart",
+     "version": 1,
+     "title": "Gym minutes per week",
+     "config": {
+      "collection": "workouts",
+      "kind": "bar",
+      "x": {
+       "field": "date",
+       "bucket": "week"
+      },
+      "y": {
+       "aggregate": "sum",
+       "field": "duration"
+      },
+      "series": "workout",
+      "stack": "stacked"
+     }
+    },
+    {
+     "type": "leaderboard",
+     "version": 1,
+     "title": "Most trained this month",
+     "config": {
+      "collection": "workouts",
+      "groupBy": "workout",
+      "aggregate": "count",
+      "period": "month",
+      "limit": 5
+     }
+    },
+    {
+     "type": "custom",
+     "version": 1,
+     "title": "Recent sessions",
+     "config": {
+      "collection": "workouts",
+      "wide": false,
+      "queries": [
+       {
+        "name": "latest",
+        "kind": "rows",
+        "sort": {
+         "field": "date",
+         "direction": "desc"
+        },
+        "limit": 5
+       }
+      ],
+      "blocks": [
+       {
+        "type": "repeat",
+        "rows": "latest",
+        "columns": 1,
+        "items": [
+         {
+          "type": "heading",
+          "text": "{workout}"
+         },
+         {
+          "type": "text",
+          "text": "{date} · {duration}",
+          "muted": true
+         },
+         {
+          "type": "text",
+          "text": "{exercises}"
+         },
+         {
+          "type": "text",
+          "text": "{gym}",
+          "muted": true
+         }
+        ],
+        "empty": "No gym sessions yet"
+       }
+      ]
+     }
+    },
+    {
+     "type": "form",
+     "version": 1,
+     "title": "Log workout",
+     "config": {
+      "collection": "workouts",
+      "submitLabel": "Log workout"
+     }
+    },
+    {
+     "type": "form",
+     "version": 1,
+     "title": "Log run",
+     "config": {
+      "collection": "runs",
+      "submitLabel": "Log run"
+     }
+    },
+    {
+     "type": "table",
+     "version": 1,
+     "title": "Recent workouts",
+     "config": {
+      "collection": "workouts",
+      "columns": [
+       "date",
+       "workout",
+       "duration",
+       "exercises",
+       "gym",
+       "note"
+      ],
+      "sort": {
+       "field": "date",
+       "direction": "desc"
+      }
+     }
+    },
+    {
+     "type": "table",
+     "version": 1,
+     "title": "Recent runs",
+     "config": {
+      "collection": "runs",
+      "columns": [
+       "date",
+       "distance",
+       "duration",
+       "where",
+       "note"
+      ],
+      "sort": {
+       "field": "date",
+       "direction": "desc"
+      }
+     }
+    }
+   ]
+  }
+ },
+ "personal-finance": {
+  "ok": true,
+  "warnings": [],
+  "blueprint": {
+   "app": {
+    "name": "Expenses",
+    "slug": "finance",
+    "description": "What you spend this month, where it goes and what adds up.",
+    "icon": "wallet",
+    "iconColor": "green"
+   },
+   "collections": [
+    {
+     "key": "expenses",
+     "label": "Spending",
+     "description": "Money spent on one thing, such as \"nasi lemak RM8.50\", \"Grab to the office, 14\" or \"dinner 120, split 4\": what, one's own share, the category, what others owe back, the day, a note. One entry per thing. Not money in, and not a Touch 'n Go reload or a transfer: moving money is not spending.",
+     "fields": [
+      {
+       "key": "item",
+       "label": "What",
+       "type": "text",
+       "description": "What it was, in a few words, e.g. \"Teh tarik\", \"Grab to the office\" or \"Shoes from Shopee\"",
+       "options": {}
+      },
+      {
+       "key": "amount",
+       "label": "Amount",
+       "type": "currency",
+       "description": "One's own share in ringgit, digits only: \"nasi lemak RM8.50\" is 8.50; \"dinner 120, split 4\" is 30 (the rest is owed); \"belanja\" (treated them) is the whole bill",
+       "options": {
+        "currency": "MYR"
+       }
+      },
+      {
+       "key": "category",
+       "label": "Category",
+       "type": "select",
+       "description": "Kind of spend: a meal, a drink or GrabFood is Food; a Grab ride, parking or petrol is Transport; TNB, Unifi, rent or a phone plan is Bills; Shopee is Shopping; money for parents is Family",
+       "options": {
+        "choices": [
+         {
+          "value": "food",
+          "label": "Food"
+         },
+         {
+          "value": "transport",
+          "label": "Transport"
+         },
+         {
+          "value": "bills",
+          "label": "Bills"
+         },
+         {
+          "value": "shopping",
+          "label": "Shopping"
+         },
+         {
+          "value": "fun",
+          "label": "Fun"
+         },
+         {
+          "value": "health",
+          "label": "Health"
+         },
+         {
+          "value": "family",
+          "label": "Family"
+         },
+         {
+          "value": "other",
+          "label": "Other"
+         }
+        ]
+       }
+      },
+      {
+       "key": "owed",
+       "label": "Owed",
+       "type": "currency",
+       "description": "What others owe back from this spend, in ringgit: \"dinner 120, split 4\" is 90; empty unless a split or paying for others is said, and nothing for \"belanja\" (treated them)",
+       "options": {
+        "currency": "MYR"
+       }
+      },
+      {
+       "key": "owed_by",
+       "label": "Owed by",
+       "type": "text",
+       "description": "Who owes it, as said, e.g. \"Mei and Hafiz\"; empty when nothing is owed",
+       "options": {}
+      },
+      {
+       "key": "date",
+       "label": "Date",
+       "type": "date",
+       "description": "Day of the spend",
+       "options": {
+        "defaultNow": true
+       }
+      },
+      {
+       "key": "note",
+       "label": "Note",
+       "type": "text",
+       "description": "Anything worth remembering",
+       "options": {}
+      }
+     ]
+    },
+    {
+     "key": "income",
+     "label": "Money in",
+     "description": "Money coming in, such as \"salary in, 3,300\", \"gaji masuk 3,300\" or \"freelance job 500\": where it came from, how much, the day, and a note.",
+     "fields": [
+      {
+       "key": "source",
+       "label": "What",
+       "type": "text",
+       "description": "Where the money came from, e.g. \"Salary\" or \"Freelance\"",
+       "options": {}
+      },
+      {
+       "key": "amount",
+       "label": "Amount",
+       "type": "currency",
+       "description": "Amount in ringgit, digits only",
+       "options": {
+        "currency": "MYR"
+       }
+      },
+      {
+       "key": "date",
+       "label": "Date",
+       "type": "date",
+       "description": "Day it came in",
+       "options": {
+        "defaultNow": true
+       }
+      },
+      {
+       "key": "note",
+       "label": "Note",
+       "type": "text",
+       "description": "Anything worth remembering",
+       "options": {}
+      }
+     ]
+    }
+   ],
+   "components": [
+    {
+     "type": "widget",
+     "version": 1,
+     "title": "Spent this month",
+     "config": {
+      "collection": "expenses",
+      "kind": "total",
+      "aggregate": "sum",
+      "field": "amount",
+      "period": "month",
+      "compare": "previous",
+      "goodDirection": "down",
+      "status": "trend",
+      "limit": 2500,
+      "home": {
+       "order": 1,
+       "caption": []
+      },
+      "page": false
+     }
+    },
+    {
+     "type": "widget",
+     "version": 1,
+     "title": "Where it goes",
+     "config": {
+      "collection": "expenses",
+      "kind": "group_share",
+      "groupBy": "category",
+      "aggregate": "sum",
+      "field": "amount",
+      "period": "month",
+      "home": {
+       "order": 2
+      },
+      "page": {
+       "rows": 4
+      }
+     }
+    },
+    {
+     "type": "widget",
+     "version": 1,
+     "title": "Adds up",
+     "config": {
+      "collection": "expenses",
+      "kind": "group_share",
+      "groupBy": "item",
+      "aggregate": "sum",
+      "field": "amount",
+      "period": "month",
+      "rank": "count",
+      "page": {
+       "rows": 4
+      }
+     }
+    },
+    {
+     "type": "widget",
+     "version": 1,
+     "title": "Last 7 days",
+     "config": {
+      "collection": "expenses",
+      "kind": "daily_bars",
+      "aggregate": "sum",
+      "field": "amount",
+      "days": 7,
+      "page": {
+       "valueLabels": "all",
+       "height": 120
+      }
+     }
+    },
+    {
+     "type": "form",
+     "version": 1,
+     "title": "Add spending",
+     "config": {
+      "collection": "expenses",
+      "submitLabel": "Add spending"
+     }
+    },
+    {
+     "type": "form",
+     "version": 1,
+     "title": "Add money in",
+     "config": {
+      "collection": "income",
+      "submitLabel": "Add money in"
+     }
+    },
+    {
+     "type": "table",
+     "version": 1,
+     "title": "All spending",
+     "config": {
+      "collection": "expenses",
+      "columns": [
+       "date",
+       "item",
+       "amount",
+       "category",
+       "owed",
+       "owed_by",
+       "note"
+      ],
+      "sort": {
+       "field": "date",
+       "direction": "desc"
+      }
+     }
+    }
+   ]
+  }
+ },
+ "shop-sales": {
+  "ok": true,
+  "warnings": [],
+  "blueprint": {
+   "app": {
+    "name": "Kedai",
+    "slug": "kedai",
+    "description": "Daily sales and catering orders.",
+    "icon": "shopping",
+    "iconColor": "amber"
+   },
+   "collections": [
+    {
+     "key": "sales",
+     "label": "Sales",
+     "description": "One sale at the counter: what was sold, the total, how it was paid and how it was ordered.",
+     "fields": [
+      {
+       "key": "sold_at",
+       "label": "Time",
+       "type": "datetime",
+       "description": "When the sale was made",
+       "options": {
+        "defaultNow": true
+       }
+      },
+      {
+       "key": "item",
+       "label": "Item",
+       "type": "text",
+       "description": "What was sold",
+       "options": {}
+      },
+      {
+       "key": "qty",
+       "label": "Qty",
+       "type": "number",
+       "description": "How many",
+       "options": {
+        "unit": "pcs"
+       }
+      },
+      {
+       "key": "total",
+       "label": "Total",
+       "type": "currency",
+       "description": "Total paid in ringgit",
+       "options": {
+        "currency": "MYR"
+       }
+      },
+      {
+       "key": "payment",
+       "label": "Payment",
+       "type": "select",
+       "description": "How the customer paid",
+       "options": {
+        "choices": [
+         {
+          "value": "cash",
+          "label": "Cash"
+         },
+         {
+          "value": "qr",
+          "label": "DuitNow QR"
+         },
+         {
+          "value": "card",
+          "label": "Card"
+         }
+        ]
+       }
+      },
+      {
+       "key": "channel",
+       "label": "Channel",
+       "type": "select",
+       "description": "How it was ordered",
+       "options": {
+        "choices": [
+         {
+          "value": "walk_in",
+          "label": "Walk-in"
+         },
+         {
+          "value": "delivery",
+          "label": "Delivery"
+         },
+         {
+          "value": "phone",
+          "label": "Phone order"
+         }
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "key": "orders",
+     "label": "Catering orders",
+     "description": "A catering or bulk order: the customer, its value, its stage and the delivery day.",
+     "fields": [
+      {
+       "key": "customer",
+       "label": "Customer",
+       "type": "text",
+       "description": "Who ordered",
+       "options": {}
+      },
+      {
+       "key": "value",
+       "label": "Value",
+       "type": "currency",
+       "description": "Order value in ringgit",
+       "options": {
+        "currency": "MYR"
+       }
+      },
+      {
+       "key": "stage",
+       "label": "Stage",
+       "type": "select",
+       "description": "Where the order is",
+       "options": {
+        "choices": [
+         {
+          "value": "enquiry",
+          "label": "Enquiry"
+         },
+         {
+          "value": "quoted",
+          "label": "Quoted"
+         },
+         {
+          "value": "confirmed",
+          "label": "Confirmed"
+         },
+         {
+          "value": "delivered",
+          "label": "Delivered"
+         },
+         {
+          "value": "paid",
+          "label": "Paid"
+         }
+        ]
+       }
+      },
+      {
+       "key": "due",
+       "label": "Delivery day",
+       "type": "date",
+       "description": "Day the order is delivered",
+       "options": {}
+      },
+      {
+       "key": "pax",
+       "label": "Pax",
+       "type": "number",
+       "description": "Number of people",
+       "options": {
+        "unit": "pax"
+       }
+      }
+     ]
+    }
+   ],
+   "components": [
+    {
+     "type": "custom",
+     "version": 1,
+     "title": "Kedai today",
+     "config": {
+      "collection": "sales",
+      "wide": false,
+      "queries": [
+       {
+        "name": "sales",
+        "kind": "value",
+        "aggregate": "sum",
+        "field": "total",
+        "period": "today"
+       },
+       {
+        "name": "orders",
+        "kind": "value",
+        "aggregate": "count",
+        "period": "today"
+       },
+       {
+        "name": "latest",
+        "kind": "rows",
+        "period": "today",
+        "limit": 8
+       }
+      ],
+      "blocks": [
+       {
+        "type": "stat",
+        "label": "Sales",
+        "value": {
+         "query": "sales"
+        },
+        "format": "auto",
+        "icon": "cash"
+       },
+       {
+        "type": "stat",
+        "label": "Orders",
+        "value": {
+         "query": "orders"
+        },
+        "format": "number",
+        "icon": "receipt"
+       },
+       {
+        "type": "stat",
+        "label": "Avg ticket",
+        "value": {
+         "op": "div",
+         "a": {
+          "query": "sales"
+         },
+         "b": {
+          "query": "orders"
+         }
+        },
+        "format": "currency",
+        "icon": "chart_up"
+       },
+       {
+        "type": "badge",
+        "text": "Past today's RM 1,500 target",
+        "tone": "ok",
+        "when": {
+         "value": {
+          "query": "sales"
+         },
+         "op": "gte",
+         "than": {
+          "number": 1500
+         }
+        }
+       },
+       {
+        "type": "divider"
+       },
+       {
+        "type": "repeat",
+        "rows": "latest",
+        "columns": 4,
+        "layout": "strip",
+        "items": [
+         {
+          "type": "icon",
+          "icon": "money",
+          "cases": [
+           {
+            "field": "payment",
+            "equals": "cash",
+            "icon": "cash",
+            "tone": "ok"
+           },
+           {
+            "field": "payment",
+            "equals": "card",
+            "icon": "card"
+           }
+          ]
+         },
+         {
+          "type": "stat",
+          "label": "",
+          "value": {
+           "field": "total"
+          },
+          "format": "auto"
+         },
+         {
+          "type": "text",
+          "text": "{item}",
+          "muted": true
+         }
+        ]
+       }
+      ]
+     }
+    },
+    {
+     "type": "summary_card",
+     "version": 1,
+     "title": "Sales this week",
+     "config": {
+      "collection": "sales",
+      "label": "Sales this week",
+      "aggregate": "sum",
+      "field": "total",
+      "period": "week",
+      "compare": "previous"
+     }
+    },
+    {
+     "type": "summary_card",
+     "version": 1,
+     "title": "Orders today",
+     "config": {
+      "collection": "sales",
+      "label": "Orders today",
+      "aggregate": "count",
+      "period": "today",
+      "compare": "previous"
+     }
+    },
+    {
+     "type": "goal",
+     "version": 1,
+     "title": "Monthly sales",
+     "config": {
+      "collection": "sales",
+      "aggregate": "sum",
+      "field": "total",
+      "period": "month",
+      "target": 8000,
+      "style": "bar",
+      "pace": true,
+      "label": "Sales"
+     }
+    },
+    {
+     "type": "filter_chips",
+     "version": 1,
+     "title": "Channel",
+     "config": {
+      "collection": "sales",
+      "field": "channel"
+     }
+    },
+    {
+     "type": "chart",
+     "version": 1,
+     "title": "Daily sales",
+     "config": {
+      "collection": "sales",
+      "kind": "line",
+      "x": {
+       "field": "sold_at",
+       "bucket": "day"
+      },
+      "y": {
+       "aggregate": "sum",
+       "field": "total"
+      },
+      "series": "payment"
+     }
+    },
+    {
+     "type": "heatmap",
+     "version": 1,
+     "title": "Busy hours",
+     "config": {
+      "collection": "sales",
+      "layout": "weekday_hour",
+      "dateField": "sold_at",
+      "aggregate": "sum",
+      "field": "total"
+     }
+    },
+    {
+     "type": "leaderboard",
+     "version": 1,
+     "title": "Best sellers this month",
+     "config": {
+      "collection": "sales",
+      "groupBy": "item",
+      "aggregate": "sum",
+      "field": "total",
+      "period": "month",
+      "limit": 6
+     }
+    },
+    {
+     "type": "kanban",
+     "version": 1,
+     "title": "Catering pipeline",
+     "config": {
+      "collection": "orders",
+      "groupField": "stage",
+      "titleField": "customer",
+      "subtitleField": "pax",
+      "amountField": "value",
+      "sumField": "value",
+      "dateField": "due",
+      "order": "date_asc",
+      "perColumn": 4
+     }
+    },
+    {
+     "type": "funnel",
+     "version": 1,
+     "title": "Enquiry to paid",
+     "config": {
+      "collection": "orders",
+      "stage": "stage",
+      "aggregate": "count"
+     }
+    },
+    {
+     "type": "upcoming",
+     "version": 1,
+     "title": "Deliveries",
+     "config": {
+      "collection": "orders",
+      "dateField": "due",
+      "titleField": "customer",
+      "subtitleField": "value",
+      "statusField": "stage",
+      "doneValue": "paid",
+      "overdueDays": 14,
+      "limit": 6
+     }
+    },
+    {
+     "type": "form",
+     "version": 1,
+     "title": "Record sale",
+     "config": {
+      "collection": "sales",
+      "submitLabel": "Record sale"
+     }
+    },
+    {
+     "type": "form",
+     "version": 1,
+     "title": "New order",
+     "config": {
+      "collection": "orders",
+      "submitLabel": "Save order"
+     }
+    },
+    {
+     "type": "table",
+     "version": 1,
+     "title": "Today's sales",
+     "config": {
+      "collection": "sales",
+      "columns": [
+       "sold_at",
+       "item",
+       "qty",
+       "total",
+       "payment",
+       "channel"
+      ],
+      "sort": {
+       "field": "sold_at",
+       "direction": "desc"
+      }
+     }
+    }
+   ]
+  }
+ },
+ "trip-budget": {
+  "ok": true,
+  "warnings": [],
+  "blueprint": {
+   "app": {
+    "name": "Trip",
+    "slug": "trip",
+    "description": "Trip spending against a RM 3,000 budget, and the itinerary.",
+    "icon": "sun",
+    "iconColor": "cyan"
+   },
+   "collections": [
+    {
+     "key": "trip",
+     "label": "Trip spending",
+     "description": "Money spent on the trip: what, how much, the category and the town.",
+     "fields": [
+      {
+       "key": "date",
+       "label": "Date",
+       "type": "date",
+       "description": "Day of the spend",
+       "options": {
+        "defaultNow": true
+       }
+      },
+      {
+       "key": "item",
+       "label": "Item",
+       "type": "text",
+       "description": "What it was for",
+       "options": {}
+      },
+      {
+       "key": "amount",
+       "label": "Amount",
+       "type": "currency",
+       "description": "Amount in ringgit",
+       "options": {
+        "currency": "MYR"
+       }
+      },
+      {
+       "key": "category",
+       "label": "Category",
+       "type": "select",
+       "description": "Kind of spend",
+       "options": {
+        "choices": [
+         {
+          "value": "food",
+          "label": "Food"
+         },
+         {
+          "value": "stay",
+          "label": "Stay"
+         },
+         {
+          "value": "transport",
+          "label": "Transport"
+         },
+         {
+          "value": "fun",
+          "label": "Fun"
+         }
+        ]
+       }
+      },
+      {
+       "key": "city",
+       "label": "Town",
+       "type": "text",
+       "description": "Where it was spent",
+       "options": {}
+      }
+     ]
+    },
+    {
+     "key": "plan",
+     "label": "Itinerary",
+     "description": "A planned activity on the trip: what, which day, where, and whether it is booked or done.",
+     "fields": [
+      {
+       "key": "activity",
+       "label": "Activity",
+       "type": "text",
+       "description": "What to do",
+       "options": {}
+      },
+      {
+       "key": "day",
+       "label": "Day",
+       "type": "date",
+       "description": "Day it is planned for",
+       "options": {}
+      },
+      {
+       "key": "city",
+       "label": "Town",
+       "type": "text",
+       "description": "Where it happens",
+       "options": {}
+      },
+      {
+       "key": "status",
+       "label": "Status",
+       "type": "select",
+       "description": "Planned, booked or done",
+       "options": {
+        "choices": [
+         {
+          "value": "planned",
+          "label": "Planned"
+         },
+         {
+          "value": "booked",
+          "label": "Booked"
+         },
+         {
+          "value": "done",
+          "label": "Done"
+         }
+        ]
+       }
+      }
+     ]
+    }
+   ],
+   "components": [
+    {
+     "type": "custom",
+     "version": 1,
+     "title": "Trip budget",
+     "config": {
+      "collection": "trip",
+      "wide": false,
+      "look": {
+       "style": "hero",
+       "color": "green",
+       "alert": {
+        "when": {
+         "value": {
+          "query": "spent"
+         },
+         "op": "gt",
+         "than": {
+          "number": 3000
+         }
+        },
+        "color": "red",
+        "text": "Over budget"
+       }
+      },
+      "queries": [
+       {
+        "name": "spent",
+        "kind": "value",
+        "aggregate": "sum",
+        "field": "amount"
+       },
+       {
+        "name": "biggest",
+        "kind": "value",
+        "aggregate": "max",
+        "field": "amount"
+       },
+       {
+        "name": "average",
+        "kind": "value",
+        "aggregate": "avg",
+        "field": "amount"
+       },
+       {
+        "name": "per_day",
+        "kind": "series",
+        "aggregate": "sum",
+        "field": "amount",
+        "groupBy": {
+         "field": "date",
+         "bucket": "day"
+        }
+       }
+      ],
+      "blocks": [
+       {
+        "type": "hero",
+        "value": {
+         "op": "sub",
+         "a": {
+          "number": 3000
+         },
+         "b": {
+          "query": "spent"
+         }
+        },
+        "format": "auto",
+        "icon": "plane",
+        "eyebrow": "{today}",
+        "aside": "On track",
+        "caption": "left of RM 3,000"
+       },
+       {
+        "type": "stat",
+        "label": "Spent",
+        "value": {
+         "query": "spent"
+        },
+        "format": "auto"
+       },
+       {
+        "type": "stat",
+        "label": "Per entry",
+        "value": {
+         "query": "average"
+        },
+        "format": "auto"
+       },
+       {
+        "type": "stat",
+        "label": "Biggest",
+        "value": {
+         "query": "biggest"
+        },
+        "format": "auto"
+       },
+       {
+        "type": "chart",
+        "title": "Spent per day",
+        "kind": "bar",
+        "series": "per_day"
+       }
+      ]
+     }
+    },
+    {
+     "type": "burndown",
+     "version": 1,
+     "title": "Budget left",
+     "config": {
+      "collection": "trip",
+      "field": "amount",
+      "dateField": "date",
+      "budget": 3000,
+      "period": "month"
+     }
+    },
+    {
+     "type": "summary_card",
+     "version": 1,
+     "title": "Spent this week",
+     "config": {
+      "collection": "trip",
+      "label": "Spent this week",
+      "aggregate": "sum",
+      "field": "amount",
+      "period": "week",
+      "compare": "previous",
+      "goodDirection": "down"
+     }
+    },
+    {
+     "type": "filter_chips",
+     "version": 1,
+     "title": "Category",
+     "config": {
+      "collection": "trip",
+      "field": "category"
+     }
+    },
+    {
+     "type": "chart",
+     "version": 1,
+     "title": "Spent per day",
+     "config": {
+      "collection": "trip",
+      "kind": "bar",
+      "x": {
+       "field": "date",
+       "bucket": "day"
+      },
+      "y": {
+       "aggregate": "sum",
+       "field": "amount"
+      },
+      "series": "category",
+      "stack": "stacked"
+     }
+    },
+    {
+     "type": "chart",
+     "version": 1,
+     "title": "By category",
+     "config": {
+      "collection": "trip",
+      "kind": "pie",
+      "x": {
+       "field": "category",
+       "bucket": "value"
+      },
+      "y": {
+       "aggregate": "sum",
+       "field": "amount"
+      }
+     }
+    },
+    {
+     "type": "leaderboard",
+     "version": 1,
+     "title": "Spend by town",
+     "config": {
+      "collection": "trip",
+      "groupBy": "city",
+      "aggregate": "sum",
+      "field": "amount",
+      "limit": 5
+     }
+    },
+    {
+     "type": "upcoming",
+     "version": 1,
+     "title": "Next up",
+     "config": {
+      "collection": "plan",
+      "dateField": "day",
+      "titleField": "activity",
+      "subtitleField": "city",
+      "statusField": "status",
+      "doneValue": "done",
+      "overdueDays": 2,
+      "limit": 6
+     }
+    },
+    {
+     "type": "kanban",
+     "version": 1,
+     "title": "Plan board",
+     "config": {
+      "collection": "plan",
+      "groupField": "status",
+      "titleField": "activity",
+      "subtitleField": "city",
+      "dateField": "day",
+      "order": "date_asc",
+      "perColumn": 5
+     }
+    },
+    {
+     "type": "form",
+     "version": 1,
+     "title": "Add spend",
+     "config": {
+      "collection": "trip",
+      "submitLabel": "Add spend"
+     }
+    },
+    {
+     "type": "form",
+     "version": 1,
+     "title": "Add activity",
+     "config": {
+      "collection": "plan",
+      "submitLabel": "Add to plan"
+     }
+    },
+    {
+     "type": "table",
+     "version": 1,
+     "title": "All spending",
+     "config": {
+      "collection": "trip",
+      "columns": [
+       "date",
+       "item",
+       "amount",
+       "category",
+       "city"
+      ],
+      "sort": {
+       "field": "date",
+       "direction": "desc"
+      }
+     }
+    }
+   ]
+  }
+ },
+ "habits-meds": {
+  "ok": true,
+  "warnings": [],
+  "blueprint": {
+   "app": {
+    "name": "Habits",
+    "slug": "habits",
+    "description": "Medication doses and daily habits.",
+    "icon": "heart",
+    "iconColor": "purple"
+   },
+   "collections": [
+    {
+     "key": "doses",
+     "label": "Doses",
+     "description": "One scheduled dose of a medicine: which, the time, and whether it was taken.",
+     "fields": [
+      {
+       "key": "medicine",
+       "label": "Medicine",
+       "type": "text",
+       "description": "Name of the medicine",
+       "options": {}
+      },
+      {
+       "key": "time",
+       "label": "Time",
+       "type": "text",
+       "description": "Scheduled time, e.g. 8:00",
+       "options": {}
+      },
+      {
+       "key": "status",
+       "label": "Status",
+       "type": "select",
+       "description": "Taken, due, missed or later",
+       "options": {
+        "choices": [
+         {
+          "value": "taken",
+          "label": "Taken"
+         },
+         {
+          "value": "due",
+          "label": "Due"
+         },
+         {
+          "value": "missed",
+          "label": "Missed"
+         },
+         {
+          "value": "later",
+          "label": "Later"
+         }
+        ]
+       }
+      },
+      {
+       "key": "date",
+       "label": "Date",
+       "type": "date",
+       "description": "Day of the dose",
+       "options": {
+        "defaultNow": true
+       }
+      }
+     ]
+    },
+    {
+     "key": "habits",
+     "label": "Habits",
+     "description": "One check-in of a daily habit: which habit, how many minutes, and a note.",
+     "fields": [
+      {
+       "key": "done_at",
+       "label": "When",
+       "type": "datetime",
+       "description": "When it was done",
+       "options": {
+        "defaultNow": true
+       }
+      },
+      {
+       "key": "habit",
+       "label": "Habit",
+       "type": "select",
+       "description": "Which habit",
+       "options": {
+        "choices": [
+         {
+          "value": "walk",
+          "label": "Walk"
+         },
+         {
+          "value": "read",
+          "label": "Read"
+         },
+         {
+          "value": "meditate",
+          "label": "Meditate"
+         },
+         {
+          "value": "stretch",
+          "label": "Stretch"
+         },
+         {
+          "value": "journal",
+          "label": "Journal"
+         }
+        ]
+       }
+      },
+      {
+       "key": "minutes",
+       "label": "Minutes",
+       "type": "number",
+       "description": "How long, in minutes",
+       "options": {
+        "unit": "min"
+       }
+      },
+      {
+       "key": "note",
+       "label": "Note",
+       "type": "text",
+       "description": "Anything worth remembering",
+       "options": {}
+      }
+     ]
+    }
+   ],
+   "components": [
+    {
+     "type": "custom",
+     "version": 1,
+     "title": "Today's pills",
+     "config": {
+      "collection": "doses",
+      "wide": false,
+      "look": {
+       "style": "hero",
+       "color": "purple",
+       "alert": {
+        "when": {
+         "value": {
+          "query": "missed"
+         },
+         "op": "gt",
+         "than": {
+          "number": 0
+         }
+        },
+        "color": "red",
+        "text": "Missed one"
+       }
+      },
+      "queries": [
+       {
+        "name": "taken",
+        "kind": "value",
+        "aggregate": "count",
+        "period": "today",
+        "filters": [
+         {
+          "field": "status",
+          "op": "eq",
+          "value": "taken"
+         }
+        ]
+       },
+       {
+        "name": "missed",
+        "kind": "value",
+        "aggregate": "count",
+        "period": "today",
+        "filters": [
+         {
+          "field": "status",
+          "op": "eq",
+          "value": "missed"
+         }
+        ]
+       },
+       {
+        "name": "doses",
+        "kind": "value",
+        "aggregate": "count",
+        "period": "today"
+       },
+       {
+        "name": "schedule",
+        "kind": "rows",
+        "period": "today",
+        "sort": {
+         "field": "time",
+         "direction": "asc"
+        },
+        "limit": 8
+       }
+      ],
+      "blocks": [
+       {
+        "type": "hero",
+        "value": {
+         "query": "taken"
+        },
+        "format": "number",
+        "icon": "pill",
+        "eyebrow": "{today}",
+        "aside": "On schedule",
+        "caption": "of {doses} doses taken"
+       },
+       {
+        "type": "repeat",
+        "rows": "schedule",
+        "columns": 4,
+        "layout": "strip",
+        "items": [
+         {
+          "type": "text",
+          "text": "{time}"
+         },
+         {
+          "type": "icon",
+          "icon": "clock",
+          "cases": [
+           {
+            "field": "status",
+            "equals": "taken",
+            "icon": "check",
+            "tone": "ok"
+           },
+           {
+            "field": "status",
+            "equals": "missed",
+            "icon": "alert",
+            "tone": "bad"
+           },
+           {
+            "field": "status",
+            "equals": "due",
+            "icon": "clock",
+            "tone": "warn"
+           }
+          ]
+         },
+         {
+          "type": "text",
+          "text": "{medicine}",
+          "muted": true
+         }
+        ]
+       }
+      ]
+     }
+    },
+    {
+     "type": "upcoming",
+     "version": 1,
+     "title": "Still to take",
+     "config": {
+      "collection": "doses",
+      "dateField": "date",
+      "titleField": "medicine",
+      "subtitleField": "time",
+      "statusField": "status",
+      "doneValue": "taken",
+      "overdueDays": 1,
+      "limit": 8
+     }
+    },
+    {
+     "type": "summary_card",
+     "version": 1,
+     "title": "Doses this week",
+     "config": {
+      "collection": "doses",
+      "label": "Doses logged this week",
+      "aggregate": "count",
+      "period": "week",
+      "compare": "previous"
+     }
+    },
+    {
+     "type": "chart",
+     "version": 1,
+     "title": "Doses by week",
+     "config": {
+      "collection": "doses",
+      "kind": "bar",
+      "x": {
+       "field": "date",
+       "bucket": "week"
+      },
+      "y": {
+       "aggregate": "count"
+      },
+      "series": "status",
+      "stack": "stacked"
+     }
+    },
+    {
+     "type": "streak",
+     "version": 1,
+     "title": "Active days",
+     "config": {
+      "collection": "habits",
+      "label": "active day",
+      "field": "minutes",
+      "min": 20
+     }
+    },
+    {
+     "type": "goal",
+     "version": 1,
+     "title": "Minutes this week",
+     "config": {
+      "collection": "habits",
+      "aggregate": "sum",
+      "field": "minutes",
+      "period": "week",
+      "target": 420,
+      "style": "ring",
+      "pace": true,
+      "label": "Minutes"
+     }
+    },
+    {
+     "type": "filter_chips",
+     "version": 1,
+     "title": "Habit",
+     "config": {
+      "collection": "habits",
+      "field": "habit"
+     }
+    },
+    {
+     "type": "heatmap",
+     "version": 1,
+     "title": "A year of check-ins",
+     "config": {
+      "collection": "habits",
+      "layout": "year",
+      "dateField": "done_at",
+      "aggregate": "count"
+     }
+    },
+    {
+     "type": "leaderboard",
+     "version": 1,
+     "title": "Top habits this month",
+     "config": {
+      "collection": "habits",
+      "groupBy": "habit",
+      "aggregate": "sum",
+      "field": "minutes",
+      "period": "month",
+      "limit": 5
+     }
+    },
+    {
+     "type": "form",
+     "version": 1,
+     "title": "Log dose",
+     "config": {
+      "collection": "doses",
+      "submitLabel": "Log dose"
+     }
+    },
+    {
+     "type": "form",
+     "version": 1,
+     "title": "Check in",
+     "config": {
+      "collection": "habits",
+      "submitLabel": "Check in"
+     }
+    },
+    {
+     "type": "table",
+     "version": 1,
+     "title": "Recent doses",
+     "config": {
+      "collection": "doses",
+      "columns": [
+       "date",
+       "time",
+       "medicine",
+       "status"
+      ],
+      "sort": {
+       "field": "date",
+       "direction": "desc"
+      }
+     }
+    }
+   ]
+  }
+ },
+ "expense-tracker": {
+  "ok": true,
+  "warnings": [],
+  "blueprint": {
+   "app": {
+    "name": "Expenses",
+    "slug": "expenses",
+    "description": "What was spent, on what, and where it goes.",
+    "icon": "wallet"
+   },
+   "collections": [
+    {
+     "key": "expenses",
+     "label": "Expenses",
+     "description": "Money spent on one thing: what, how much and which category.",
+     "fields": [
+      {
+       "key": "date",
+       "label": "Date",
+       "type": "date",
+       "description": "Day of the spend",
+       "options": {
+        "defaultNow": true
+       }
+      },
+      {
+       "key": "item",
+       "label": "Item",
+       "type": "text",
+       "description": "What it was for",
+       "options": {}
+      },
+      {
+       "key": "amount",
+       "label": "Amount",
+       "type": "currency",
+       "description": "How much was spent",
+       "options": {
+        "currency": "MYR"
+       }
+      },
+      {
+       "key": "category",
+       "label": "Category",
+       "type": "select",
+       "description": "Kind of spend",
+       "options": {
+        "choices": [
+         {
+          "value": "food",
+          "label": "Food"
+         },
+         {
+          "value": "transport",
+          "label": "Transport"
+         },
+         {
+          "value": "bills",
+          "label": "Bills"
+         },
+         {
+          "value": "shopping",
+          "label": "Shopping"
+         },
+         {
+          "value": "other",
+          "label": "Other"
+         }
+        ]
+       }
+      },
+      {
+       "key": "note",
+       "label": "Note",
+       "type": "text",
+       "description": "Anything worth remembering",
+       "options": {}
+      }
+     ]
+    }
+   ],
+   "components": [
+    {
+     "type": "summary_card",
+     "version": 1,
+     "title": "Spent this month",
+     "config": {
+      "collection": "expenses",
+      "label": "Spent this month",
+      "aggregate": "sum",
+      "field": "amount",
+      "period": "month",
+      "compare": "previous",
+      "goodDirection": "down"
+     }
+    },
+    {
+     "type": "summary_card",
+     "version": 1,
+     "title": "Spent this week",
+     "config": {
+      "collection": "expenses",
+      "label": "Spent this week",
+      "aggregate": "sum",
+      "field": "amount",
+      "period": "week",
+      "compare": "previous",
+      "goodDirection": "down"
+     }
+    },
+    {
+     "type": "chart",
+     "version": 1,
+     "title": "Where it goes",
+     "config": {
+      "collection": "expenses",
+      "kind": "pie",
+      "x": {
+       "field": "category",
+       "bucket": "value"
+      },
+      "y": {
+       "aggregate": "sum",
+       "field": "amount"
+      }
+     }
+    },
+    {
+     "type": "chart",
+     "version": 1,
+     "title": "Spent per week",
+     "config": {
+      "collection": "expenses",
+      "kind": "bar",
+      "x": {
+       "field": "date",
+       "bucket": "week"
+      },
+      "y": {
+       "aggregate": "sum",
+       "field": "amount"
+      }
+     }
+    },
+    {
+     "type": "form",
+     "version": 1,
+     "title": "Add expense",
+     "config": {
+      "collection": "expenses",
+      "submitLabel": "Add expense"
+     }
+    },
+    {
+     "type": "table",
+     "version": 1,
+     "title": "All expenses",
+     "config": {
+      "collection": "expenses",
+      "columns": [
+       "date",
+       "item",
+       "amount",
+       "category"
+      ],
+      "sort": {
+       "field": "date",
+       "direction": "desc"
+      }
+     }
+    }
+   ]
+  }
+ },
+ "event-budget": {
+  "ok": true,
+  "warnings": [],
+  "blueprint": {
+   "app": {
+    "name": "Budget",
+    "slug": "budget",
+    "description": "Spending against a budget of RM 5,000.",
+    "icon": "target"
+   },
+   "collections": [
+    {
+     "key": "spending",
+     "label": "Spending",
+     "description": "Money spent from the budget: what, how much and which part of the plan.",
+     "fields": [
+      {
+       "key": "date",
+       "label": "Date",
+       "type": "date",
+       "description": "Day of the spend",
+       "options": {
+        "defaultNow": true
+       }
+      },
+      {
+       "key": "item",
+       "label": "Item",
+       "type": "text",
+       "description": "What it was for",
+       "options": {}
+      },
+      {
+       "key": "amount",
+       "label": "Amount",
+       "type": "currency",
+       "description": "How much was spent",
+       "options": {
+        "currency": "MYR"
+       }
+      },
+      {
+       "key": "category",
+       "label": "Category",
+       "type": "select",
+       "description": "Which part of the budget",
+       "options": {
+        "choices": [
+         {
+          "value": "bookings",
+          "label": "Bookings"
+         },
+         {
+          "value": "food",
+          "label": "Food"
+         },
+         {
+          "value": "transport",
+          "label": "Transport"
+         },
+         {
+          "value": "supplies",
+          "label": "Supplies"
+         },
+         {
+          "value": "other",
+          "label": "Other"
+         }
+        ]
+       }
+      }
+     ]
+    }
+   ],
+   "components": [
+    {
+     "type": "burndown",
+     "version": 1,
+     "title": "Budget left",
+     "config": {
+      "collection": "spending",
+      "field": "amount",
+      "dateField": "date",
+      "budget": 5000,
+      "period": "month",
+      "card": "color"
+     }
+    },
+    {
+     "type": "summary_card",
+     "version": 1,
+     "title": "Spent so far",
+     "config": {
+      "collection": "spending",
+      "label": "Spent so far",
+      "aggregate": "sum",
+      "field": "amount",
+      "period": "all"
+     }
+    },
+    {
+     "type": "chart",
+     "version": 1,
+     "title": "By category",
+     "config": {
+      "collection": "spending",
+      "kind": "pie",
+      "x": {
+       "field": "category",
+       "bucket": "value"
+      },
+      "y": {
+       "aggregate": "sum",
+       "field": "amount"
+      }
+     }
+    },
+    {
+     "type": "form",
+     "version": 1,
+     "title": "Add spend",
+     "config": {
+      "collection": "spending",
+      "submitLabel": "Add spend"
+     }
+    },
+    {
+     "type": "table",
+     "version": 1,
+     "title": "All spending",
+     "config": {
+      "collection": "spending",
+      "columns": [
+       "date",
+       "item",
+       "amount",
+       "category"
+      ],
+      "sort": {
+       "field": "date",
+       "direction": "desc"
+      }
+     }
+    }
+   ]
+  }
+ },
+ "savings-goals": {
+  "ok": true,
+  "warnings": [],
+  "blueprint": {
+   "app": {
+    "name": "Savings",
+    "slug": "savings",
+    "description": "Savings goals, what is saved and their deadlines.",
+    "icon": "piggy_bank"
+   },
+   "collections": [
+    {
+     "key": "goals",
+     "label": "Goals",
+     "description": "Something to save up for: the target, what is saved so far and when it is needed by.",
+     "fields": [
+      {
+       "key": "goal",
+       "label": "Goal",
+       "type": "text",
+       "description": "What the money is for",
+       "options": {}
+      },
+      {
+       "key": "target",
+       "label": "Target",
+       "type": "currency",
+       "description": "Amount to reach",
+       "options": {
+        "currency": "MYR"
+       }
+      },
+      {
+       "key": "saved",
+       "label": "Saved",
+       "type": "currency",
+       "description": "Saved so far",
+       "options": {
+        "currency": "MYR"
+       }
+      },
+      {
+       "key": "deadline",
+       "label": "Needed by",
+       "type": "date",
+       "description": "Day the money is needed",
+       "options": {}
+      }
+     ]
+    }
+   ],
+   "components": [
+    {
+     "type": "summary_card",
+     "version": 1,
+     "title": "Saved in total",
+     "config": {
+      "collection": "goals",
+      "label": "Saved across all goals",
+      "aggregate": "sum",
+      "field": "saved",
+      "period": "all"
+     }
+    },
+    {
+     "type": "leaderboard",
+     "version": 1,
+     "title": "Saved per goal",
+     "config": {
+      "collection": "goals",
+      "groupBy": "goal",
+      "aggregate": "sum",
+      "field": "saved",
+      "limit": 6
+     }
+    },
+    {
+     "type": "upcoming",
+     "version": 1,
+     "title": "Next deadlines",
+     "config": {
+      "collection": "goals",
+      "dateField": "deadline",
+      "titleField": "goal",
+      "subtitleField": "target",
+      "overdueDays": 30,
+      "limit": 6
+     }
+    },
+    {
+     "type": "form",
+     "version": 1,
+     "title": "Add goal",
+     "config": {
+      "collection": "goals",
+      "submitLabel": "Save goal"
+     }
+    },
+    {
+     "type": "table",
+     "version": 1,
+     "title": "All goals",
+     "config": {
+      "collection": "goals",
+      "columns": [
+       "goal",
+       "saved",
+       "target",
+       "deadline"
+      ],
+      "sort": {
+       "field": "deadline",
+       "direction": "asc"
+      }
+     }
+    }
+   ]
+  }
+ },
+ "todo-list": {
+  "ok": true,
+  "warnings": [],
+  "blueprint": {
+   "app": {
+    "name": "To-do",
+    "slug": "todo",
+    "description": "What to do today, what's next and what got done.",
+    "icon": "check"
+   },
+   "collections": [
+    {
+     "key": "tasks",
+     "label": "Tasks",
+     "description": "Something to do, such as \"dentist tomorrow 10am\", \"pay TNB by Friday\" or \"someday fix the wardrobe door\": what, when it is due if a day is said, whether and when it was done. One task per thing. Something said as done (\"called the bank, done\") is a task done now.",
+     "fields": [
+      {
+       "key": "title",
+       "label": "Task",
+       "type": "text",
+       "description": "What needs doing, in a few words, e.g. \"Pay TNB\" or \"Return the Shopee parcel\"",
+       "options": {}
+      },
+      {
+       "key": "done",
+       "label": "Done",
+       "type": "boolean",
+       "description": "Whether it is done: true for something said as done (\"called the bank, done\"), false for a new task",
+       "options": {}
+      },
+      {
+       "key": "due",
+       "label": "Due",
+       "type": "datetime",
+       "description": "When it is due, with a time when one is said: \"tomorrow 10am\" is tomorrow 10:00, \"by Friday\" is Friday, \"end of the month\" its last day; empty when no day is said (\"someday\")",
+       "options": {}
+      },
+      {
+       "key": "done_at",
+       "label": "Done at",
+       "type": "datetime",
+       "description": "When it was done: now for something said as done; empty while it is not",
+       "options": {}
+      },
+      {
+       "key": "note",
+       "label": "Note",
+       "type": "text",
+       "description": "Anything worth remembering",
+       "options": {}
+      }
+     ]
+    }
+   ],
+   "components": [
+    {
+     "type": "widget",
+     "version": 1,
+     "title": "Today",
+     "config": {
+      "collection": "tasks",
+      "kind": "open_items",
+      "titleField": "title",
+      "dueField": "due",
+      "doneField": "done",
+      "doneAtField": "done_at",
+      "period": "today",
+      "home": {
+       "order": 1,
+       "rows": 3,
+       "unit": " left"
+      },
+      "page": false
+     }
+    },
+    {
+     "type": "widget",
+     "version": 1,
+     "title": "Tasks",
+     "config": {
+      "collection": "tasks",
+      "kind": "item_board",
+      "titleField": "title",
+      "dueField": "due",
+      "doneField": "done",
+      "doneAtField": "done_at",
+      "page": {
+       "bare": true
+      }
+     }
+    },
+    {
+     "type": "widget",
+     "version": 1,
+     "title": "Putting off",
+     "config": {
+      "collection": "tasks",
+      "kind": "open_items",
+      "titleField": "title",
+      "dueField": "due",
+      "doneField": "done",
+      "doneAtField": "done_at",
+      "waitingDays": 7,
+      "page": {
+       "rows": 3
+      }
+     }
+    },
+    {
+     "type": "widget",
+     "version": 1,
+     "title": "Done this week",
+     "config": {
+      "collection": "tasks",
+      "kind": "week_bars",
+      "aggregate": "count",
+      "dateField": "done_at",
+      "period": "week",
+      "compare": "previous",
+      "goodDirection": "up",
+      "status": "trend",
+      "home": {
+       "order": 2,
+       "layout": "inline",
+       "valueLabels": "none"
+      },
+      "page": {
+       "valueLabels": "all",
+       "height": 72
+      }
+     }
+    },
+    {
+     "type": "form",
+     "version": 1,
+     "title": "Add task",
+     "config": {
+      "collection": "tasks",
+      "submitLabel": "Add task"
+     }
+    },
+    {
+     "type": "table",
+     "version": 1,
+     "title": "All tasks",
+     "config": {
+      "collection": "tasks",
+      "columns": [
+       "due",
+       "title",
+       "done",
+       "done_at",
+       "note"
+      ],
+      "sort": {
+       "field": "due",
+       "direction": "asc"
+      }
+     }
+    }
+   ]
+  }
+ },
+ "habit-tracker": {
+  "ok": true,
+  "warnings": [],
+  "blueprint": {
+   "app": {
+    "name": "Habits",
+    "slug": "habits",
+    "description": "Habit check-ins with a streak and a weekly goal.",
+    "icon": "fire"
+   },
+   "collections": [
+    {
+     "key": "check_ins",
+     "label": "Check-ins",
+     "description": "One time a habit was kept: which habit, when and for how long.",
+     "fields": [
+      {
+       "key": "done_at",
+       "label": "When",
+       "type": "datetime",
+       "description": "When it was done",
+       "options": {
+        "defaultNow": true
+       }
+      },
+      {
+       "key": "habit",
+       "label": "Habit",
+       "type": "select",
+       "description": "Which habit",
+       "options": {
+        "choices": [
+         {
+          "value": "exercise",
+          "label": "Exercise"
+         },
+         {
+          "value": "read",
+          "label": "Read"
+         },
+         {
+          "value": "meditate",
+          "label": "Meditate"
+         },
+         {
+          "value": "journal",
+          "label": "Journal"
+         },
+         {
+          "value": "other",
+          "label": "Other"
+         }
+        ]
+       }
+      },
+      {
+       "key": "minutes",
+       "label": "Minutes",
+       "type": "number",
+       "description": "How long, in minutes",
+       "options": {
+        "unit": "min"
+       }
+      },
+      {
+       "key": "note",
+       "label": "Note",
+       "type": "text",
+       "description": "Anything worth remembering",
+       "options": {}
+      }
+     ]
+    }
+   ],
+   "components": [
+    {
+     "type": "streak",
+     "version": 1,
+     "title": "Streak",
+     "config": {
+      "collection": "check_ins"
+     }
+    },
+    {
+     "type": "goal",
+     "version": 1,
+     "title": "This week",
+     "config": {
+      "collection": "check_ins",
+      "aggregate": "count",
+      "period": "week",
+      "target": 14,
+      "style": "ring",
+      "label": "Check-ins"
+     }
+    },
+    {
+     "type": "heatmap",
+     "version": 1,
+     "title": "A year of check-ins",
+     "config": {
+      "collection": "check_ins",
+      "layout": "year",
+      "dateField": "done_at",
+      "aggregate": "count"
+     }
+    },
+    {
+     "type": "leaderboard",
+     "version": 1,
+     "title": "Most kept this month",
+     "config": {
+      "collection": "check_ins",
+      "groupBy": "habit",
+      "aggregate": "count",
+      "period": "month",
+      "limit": 5
+     }
+    },
+    {
+     "type": "form",
+     "version": 1,
+     "title": "Check in",
+     "config": {
+      "collection": "check_ins",
+      "submitLabel": "Check in"
+     }
+    },
+    {
+     "type": "table",
+     "version": 1,
+     "title": "Recent check-ins",
+     "config": {
+      "collection": "check_ins",
+      "columns": [
+       "done_at",
+       "habit",
+       "minutes",
+       "note"
+      ],
+      "sort": {
+       "field": "done_at",
+       "direction": "desc"
+      }
+     }
+    }
+   ]
+  }
+ },
+ "workout-log": {
+  "ok": true,
+  "warnings": [],
+  "blueprint": {
+   "app": {
+    "name": "Workouts",
+    "slug": "workouts",
+    "description": "Workouts with a weekly goal and streak.",
+    "icon": "dumbbell"
+   },
+   "collections": [
+    {
+     "key": "workouts",
+     "label": "Workouts",
+     "description": "One workout: when, what kind, what was done and for how long.",
+     "fields": [
+      {
+       "key": "done_at",
+       "label": "When",
+       "type": "datetime",
+       "description": "When the workout was",
+       "options": {
+        "defaultNow": true
+       }
+      },
+      {
+       "key": "type",
+       "label": "Type",
+       "type": "select",
+       "description": "Kind of workout",
+       "options": {
+        "choices": [
+         {
+          "value": "strength",
+          "label": "Strength"
+         },
+         {
+          "value": "cardio",
+          "label": "Cardio"
+         },
+         {
+          "value": "sport",
+          "label": "Sport"
+         },
+         {
+          "value": "mobility",
+          "label": "Mobility"
+         }
+        ]
+       }
+      },
+      {
+       "key": "exercise",
+       "label": "Exercise",
+       "type": "text",
+       "description": "What was done, e.g. squats or a 5 km run",
+       "options": {}
+      },
+      {
+       "key": "duration",
+       "label": "Duration",
+       "type": "number",
+       "description": "Minutes spent",
+       "options": {
+        "unit": "min"
+       }
+      },
+      {
+       "key": "note",
+       "label": "Note",
+       "type": "text",
+       "description": "Anything worth remembering",
+       "options": {}
+      }
+     ]
+    }
+   ],
+   "components": [
+    {
+     "type": "goal",
+     "version": 1,
+     "title": "Workouts this week",
+     "config": {
+      "collection": "workouts",
+      "aggregate": "count",
+      "period": "week",
+      "target": 4,
+      "style": "ring",
+      "label": "Workouts"
+     }
+    },
+    {
+     "type": "streak",
+     "version": 1,
+     "title": "Workout streak",
+     "config": {
+      "collection": "workouts",
+      "label": "workout day"
+     }
+    },
+    {
+     "type": "summary_card",
+     "version": 1,
+     "title": "Minutes this week",
+     "config": {
+      "collection": "workouts",
+      "label": "Minutes this week",
+      "aggregate": "sum",
+      "field": "duration",
+      "period": "week",
+      "compare": "previous"
+     }
+    },
+    {
+     "type": "chart",
+     "version": 1,
+     "title": "Minutes per week",
+     "config": {
+      "collection": "workouts",
+      "kind": "bar",
+      "x": {
+       "field": "done_at",
+       "bucket": "week"
+      },
+      "y": {
+       "aggregate": "sum",
+       "field": "duration"
+      },
+      "series": "type",
+      "stack": "stacked"
+     }
+    },
+    {
+     "type": "form",
+     "version": 1,
+     "title": "Log workout",
+     "config": {
+      "collection": "workouts",
+      "submitLabel": "Log workout"
+     }
+    },
+    {
+     "type": "table",
+     "version": 1,
+     "title": "Recent workouts",
+     "config": {
+      "collection": "workouts",
+      "columns": [
+       "done_at",
+       "type",
+       "exercise",
+       "duration"
+      ],
+      "sort": {
+       "field": "done_at",
+       "direction": "desc"
+      }
+     }
+    }
+   ]
+  }
+ },
+ "food-log": {
+  "ok": true,
+  "warnings": [],
+  "blueprint": {
+   "app": {
+    "name": "Food",
+    "slug": "food",
+    "description": "Meals and calories against a daily limit.",
+    "icon": "coffee"
+   },
+   "collections": [
+    {
+     "key": "meals",
+     "label": "Meals",
+     "description": "Something eaten: which meal, what it was and its calories.",
+     "fields": [
+      {
+       "key": "eaten_at",
+       "label": "When",
+       "type": "datetime",
+       "description": "When it was eaten",
+       "options": {
+        "defaultNow": true
+       }
+      },
+      {
+       "key": "meal",
+       "label": "Meal",
+       "type": "select",
+       "description": "Which meal",
+       "options": {
+        "choices": [
+         {
+          "value": "breakfast",
+          "label": "Breakfast"
+         },
+         {
+          "value": "lunch",
+          "label": "Lunch"
+         },
+         {
+          "value": "dinner",
+          "label": "Dinner"
+         },
+         {
+          "value": "snack",
+          "label": "Snack"
+         }
+        ]
+       }
+      },
+      {
+       "key": "food",
+       "label": "Food",
+       "type": "text",
+       "description": "What was eaten",
+       "options": {}
+      },
+      {
+       "key": "calories",
+       "label": "Calories",
+       "type": "number",
+       "description": "Calories, roughly",
+       "options": {
+        "unit": "kcal"
+       }
+      }
+     ]
+    }
+   ],
+   "components": [
+    {
+     "type": "goal",
+     "version": 1,
+     "title": "Calories today",
+     "config": {
+      "collection": "meals",
+      "aggregate": "sum",
+      "field": "calories",
+      "period": "today",
+      "target": 2000,
+      "direction": "down",
+      "style": "gauge",
+      "label": "Eaten"
+     }
+    },
+    {
+     "type": "chart",
+     "version": 1,
+     "title": "Calories per day",
+     "config": {
+      "collection": "meals",
+      "kind": "bar",
+      "x": {
+       "field": "eaten_at",
+       "bucket": "day"
+      },
+      "y": {
+       "aggregate": "sum",
+       "field": "calories"
+      },
+      "series": "meal",
+      "stack": "stacked"
+     }
+    },
+    {
+     "type": "leaderboard",
+     "version": 1,
+     "title": "Eaten most this month",
+     "config": {
+      "collection": "meals",
+      "groupBy": "food",
+      "aggregate": "count",
+      "period": "month",
+      "limit": 5
+     }
+    },
+    {
+     "type": "form",
+     "version": 1,
+     "title": "Log food",
+     "config": {
+      "collection": "meals",
+      "submitLabel": "Log food"
+     }
+    },
+    {
+     "type": "table",
+     "version": 1,
+     "title": "Recent meals",
+     "config": {
+      "collection": "meals",
+      "columns": [
+       "eaten_at",
+       "meal",
+       "food",
+       "calories"
+      ],
+      "sort": {
+       "field": "eaten_at",
+       "direction": "desc"
+      }
+     }
+    }
+   ]
+  }
+ },
+ "sleep-log": {
+  "ok": true,
+  "warnings": [],
+  "blueprint": {
+   "app": {
+    "name": "Sleep",
+    "slug": "sleep",
+    "description": "Hours slept each night against a target.",
+    "icon": "sleep"
+   },
+   "collections": [
+    {
+     "key": "nights",
+     "label": "Nights",
+     "description": "One night's sleep: the date, how many hours and how it felt.",
+     "fields": [
+      {
+       "key": "date",
+       "label": "Night of",
+       "type": "date",
+       "description": "Day the night began",
+       "options": {
+        "defaultNow": true
+       }
+      },
+      {
+       "key": "hours",
+       "label": "Hours",
+       "type": "number",
+       "description": "Hours slept",
+       "options": {
+        "unit": "h"
+       }
+      },
+      {
+       "key": "quality",
+       "label": "Quality",
+       "type": "select",
+       "description": "How it felt",
+       "options": {
+        "choices": [
+         {
+          "value": "good",
+          "label": "Good"
+         },
+         {
+          "value": "okay",
+          "label": "Okay"
+         },
+         {
+          "value": "poor",
+          "label": "Poor"
+         }
+        ]
+       }
+      },
+      {
+       "key": "note",
+       "label": "Note",
+       "type": "text",
+       "description": "Anything worth remembering",
+       "options": {}
+      }
+     ]
+    }
+   ],
+   "components": [
+    {
+     "type": "goal",
+     "version": 1,
+     "title": "Nightly average",
+     "config": {
+      "collection": "nights",
+      "aggregate": "avg",
+      "field": "hours",
+      "period": "week",
+      "target": 8,
+      "style": "ring",
+      "pace": false,
+      "label": "Hours"
+     }
+    },
+    {
+     "type": "summary_card",
+     "version": 1,
+     "title": "Average this month",
+     "config": {
+      "collection": "nights",
+      "label": "Average a night this month",
+      "aggregate": "avg",
+      "field": "hours",
+      "period": "month",
+      "compare": "previous"
+     }
+    },
+    {
+     "type": "chart",
+     "version": 1,
+     "title": "Hours per night",
+     "config": {
+      "collection": "nights",
+      "kind": "line",
+      "x": {
+       "field": "date",
+       "bucket": "day"
+      },
+      "y": {
+       "aggregate": "avg",
+       "field": "hours"
+      }
+     }
+    },
+    {
+     "type": "form",
+     "version": 1,
+     "title": "Log night",
+     "config": {
+      "collection": "nights",
+      "submitLabel": "Log night"
+     }
+    },
+    {
+     "type": "table",
+     "version": 1,
+     "title": "Recent nights",
+     "config": {
+      "collection": "nights",
+      "columns": [
+       "date",
+       "hours",
+       "quality",
+       "note"
+      ],
+      "sort": {
+       "field": "date",
+       "direction": "desc"
+      }
+     }
+    }
+   ]
+  }
+ },
+ "water-tracker": {
+  "ok": true,
+  "warnings": [],
+  "blueprint": {
+   "app": {
+    "name": "Water",
+    "slug": "water",
+    "description": "Drinks through the day against a 2 litre target.",
+    "icon": "heart"
+   },
+   "collections": [
+    {
+     "key": "drinks",
+     "label": "Drinks",
+     "description": "One drink: when, and how much.",
+     "fields": [
+      {
+       "key": "drank_at",
+       "label": "When",
+       "type": "datetime",
+       "description": "When it was drunk",
+       "options": {
+        "defaultNow": true
+       }
+      },
+      {
+       "key": "amount",
+       "label": "Amount",
+       "type": "number",
+       "description": "How much, in ml",
+       "options": {
+        "unit": "ml"
+       }
+      }
+     ]
+    }
+   ],
+   "components": [
+    {
+     "type": "goal",
+     "version": 1,
+     "title": "Today",
+     "config": {
+      "collection": "drinks",
+      "aggregate": "sum",
+      "field": "amount",
+      "period": "today",
+      "target": 2000,
+      "style": "ring",
+      "label": "Drunk",
+      "card": "color"
+     }
+    },
+    {
+     "type": "streak",
+     "version": 1,
+     "title": "Days at target",
+     "config": {
+      "collection": "drinks",
+      "field": "amount",
+      "min": 2000
+     }
+    },
+    {
+     "type": "chart",
+     "version": 1,
+     "title": "Per day",
+     "config": {
+      "collection": "drinks",
+      "kind": "bar",
+      "x": {
+       "field": "drank_at",
+       "bucket": "day"
+      },
+      "y": {
+       "aggregate": "sum",
+       "field": "amount"
+      }
+     }
+    },
+    {
+     "type": "form",
+     "version": 1,
+     "title": "Add drink",
+     "config": {
+      "collection": "drinks",
+      "submitLabel": "Add drink"
+     }
+    },
+    {
+     "type": "table",
+     "version": 1,
+     "title": "Today's drinks",
+     "config": {
+      "collection": "drinks",
+      "columns": [
+       "drank_at",
+       "amount"
+      ],
+      "sort": {
+       "field": "drank_at",
+       "direction": "desc"
+      }
+     }
+    }
+   ]
+  }
+ },
+ "medication-schedule": {
+  "ok": true,
+  "warnings": [],
+  "blueprint": {
+   "app": {
+    "name": "Medication",
+    "slug": "medication",
+    "description": "Doses by time, taken or missed.",
+    "icon": "clock"
+   },
+   "collections": [
+    {
+     "key": "doses",
+     "label": "Doses",
+     "description": "One scheduled dose: which medicine, the day and time, and whether it was taken.",
+     "fields": [
+      {
+       "key": "date",
+       "label": "Date",
+       "type": "date",
+       "description": "Day of the dose",
+       "options": {
+        "defaultNow": true
+       }
+      },
+      {
+       "key": "time",
+       "label": "Time",
+       "type": "text",
+       "description": "Scheduled time, e.g. 8:00",
+       "options": {}
+      },
+      {
+       "key": "medicine",
+       "label": "Medicine",
+       "type": "text",
+       "description": "Name of the medicine",
+       "options": {}
+      },
+      {
+       "key": "status",
+       "label": "Status",
+       "type": "select",
+       "description": "Taken, due or missed",
+       "options": {
+        "choices": [
+         {
+          "value": "taken",
+          "label": "Taken"
+         },
+         {
+          "value": "due",
+          "label": "Due"
+         },
+         {
+          "value": "missed",
+          "label": "Missed"
+         }
+        ]
+       }
+      }
+     ]
+    }
+   ],
+   "components": [
+    {
+     "type": "custom",
+     "version": 1,
+     "title": "Today's pills",
+     "config": {
+      "collection": "doses",
+      "wide": false,
+      "look": {
+       "style": "hero",
+       "color": "purple",
+       "alert": {
+        "when": {
+         "value": {
+          "query": "missed"
+         },
+         "op": "gt",
+         "than": {
+          "number": 0
+         }
+        },
+        "color": "red",
+        "text": "Missed one"
+       }
+      },
+      "queries": [
+       {
+        "name": "taken",
+        "kind": "value",
+        "aggregate": "count",
+        "period": "today",
+        "filters": [
+         {
+          "field": "status",
+          "op": "eq",
+          "value": "taken"
+         }
+        ]
+       },
+       {
+        "name": "missed",
+        "kind": "value",
+        "aggregate": "count",
+        "period": "today",
+        "filters": [
+         {
+          "field": "status",
+          "op": "eq",
+          "value": "missed"
+         }
+        ]
+       },
+       {
+        "name": "doses",
+        "kind": "value",
+        "aggregate": "count",
+        "period": "today"
+       },
+       {
+        "name": "schedule",
+        "kind": "rows",
+        "period": "today",
+        "sort": {
+         "field": "time",
+         "direction": "asc"
+        },
+        "limit": 8
+       }
+      ],
+      "blocks": [
+       {
+        "type": "hero",
+        "value": {
+         "query": "taken"
+        },
+        "format": "number",
+        "icon": "pill",
+        "eyebrow": "{today}",
+        "aside": "On schedule",
+        "caption": "of {doses} doses taken"
+       },
+       {
+        "type": "repeat",
+        "rows": "schedule",
+        "columns": 4,
+        "layout": "strip",
+        "items": [
+         {
+          "type": "text",
+          "text": "{time}"
+         },
+         {
+          "type": "icon",
+          "icon": "clock",
+          "cases": [
+           {
+            "field": "status",
+            "equals": "taken",
+            "icon": "check",
+            "tone": "ok"
+           },
+           {
+            "field": "status",
+            "equals": "missed",
+            "icon": "alert",
+            "tone": "bad"
+           },
+           {
+            "field": "status",
+            "equals": "due",
+            "icon": "clock",
+            "tone": "warn"
+           }
+          ]
+         },
+         {
+          "type": "text",
+          "text": "{medicine}",
+          "muted": true
+         }
+        ]
+       }
+      ]
+     }
+    },
+    {
+     "type": "upcoming",
+     "version": 1,
+     "title": "Still to take",
+     "config": {
+      "collection": "doses",
+      "dateField": "date",
+      "titleField": "medicine",
+      "subtitleField": "time",
+      "statusField": "status",
+      "doneValue": "taken",
+      "overdueDays": 1,
+      "limit": 8
+     }
+    },
+    {
+     "type": "summary_card",
+     "version": 1,
+     "title": "Doses this week",
+     "config": {
+      "collection": "doses",
+      "label": "Doses this week",
+      "aggregate": "count",
+      "period": "week",
+      "compare": "previous"
+     }
+    },
+    {
+     "type": "chart",
+     "version": 1,
+     "title": "Taken and missed",
+     "config": {
+      "collection": "doses",
+      "kind": "bar",
+      "x": {
+       "field": "date",
+       "bucket": "week"
+      },
+      "y": {
+       "aggregate": "count"
+      },
+      "series": "status",
+      "stack": "stacked"
+     }
+    },
+    {
+     "type": "form",
+     "version": 1,
+     "title": "Log dose",
+     "config": {
+      "collection": "doses",
+      "submitLabel": "Log dose"
+     }
+    },
+    {
+     "type": "table",
+     "version": 1,
+     "title": "Recent doses",
+     "config": {
+      "collection": "doses",
+      "columns": [
+       "date",
+       "time",
+       "medicine",
+       "status"
+      ],
+      "sort": {
+       "field": "date",
+       "direction": "desc"
+      }
+     }
+    }
+   ]
+  }
+ },
+ "reading-list": {
+  "ok": true,
+  "warnings": [],
+  "blueprint": {
+   "app": {
+    "name": "Reading",
+    "slug": "reading",
+    "description": "Books by status and pages read.",
+    "icon": "book"
+   },
+   "collections": [
+    {
+     "key": "books",
+     "label": "Books",
+     "description": "A book: its title and author, where you are with it and its length.",
+     "fields": [
+      {
+       "key": "added",
+       "label": "Added",
+       "type": "date",
+       "description": "Day it was added",
+       "options": {
+        "defaultNow": true
+       }
+      },
+      {
+       "key": "book",
+       "label": "Title",
+       "type": "text",
+       "description": "Title of the book",
+       "options": {}
+      },
+      {
+       "key": "author",
+       "label": "Author",
+       "type": "text",
+       "description": "Who wrote it",
+       "options": {}
+      },
+      {
+       "key": "status",
+       "label": "Status",
+       "type": "select",
+       "description": "Where you are with it",
+       "options": {
+        "choices": [
+         {
+          "value": "to_read",
+          "label": "To read"
+         },
+         {
+          "value": "reading",
+          "label": "Reading"
+         },
+         {
+          "value": "finished",
+          "label": "Finished"
+         }
+        ]
+       }
+      },
+      {
+       "key": "pages",
+       "label": "Pages",
+       "type": "number",
+       "description": "Number of pages",
+       "options": {
+        "unit": "pages"
+       }
+      }
+     ]
+    }
+   ],
+   "components": [
+    {
+     "type": "kanban",
+     "version": 1,
+     "title": "Shelf",
+     "config": {
+      "collection": "books",
+      "groupField": "status",
+      "titleField": "book",
+      "subtitleField": "author",
+      "perColumn": 5
+     }
+    },
+    {
+     "type": "summary_card",
+     "version": 1,
+     "title": "Added this year",
+     "config": {
+      "collection": "books",
+      "label": "Books added this year",
+      "aggregate": "count",
+      "period": "year"
+     }
+    },
+    {
+     "type": "chart",
+     "version": 1,
+     "title": "Pages per month",
+     "config": {
+      "collection": "books",
+      "kind": "bar",
+      "x": {
+       "field": "added",
+       "bucket": "month"
+      },
+      "y": {
+       "aggregate": "sum",
+       "field": "pages"
+      }
+     }
+    },
+    {
+     "type": "form",
+     "version": 1,
+     "title": "Add book",
+     "config": {
+      "collection": "books",
+      "submitLabel": "Add book"
+     }
+    },
+    {
+     "type": "table",
+     "version": 1,
+     "title": "All books",
+     "config": {
+      "collection": "books",
+      "columns": [
+       "book",
+       "author",
+       "status",
+       "pages"
+      ],
+      "sort": {
+       "field": "added",
+       "direction": "desc"
+      }
+     }
+    }
+   ]
+  }
+ },
+ "upkeep-schedule": {
+  "ok": true,
+  "warnings": [],
+  "blueprint": {
+   "app": {
+    "name": "Upkeep",
+    "slug": "upkeep",
+    "description": "Recurring jobs by due date, and their cost.",
+    "icon": "tool"
+   },
+   "collections": [
+    {
+     "key": "jobs",
+     "label": "Jobs",
+     "description": "One upkeep job: on what, what needs doing, when it is due, its cost and whether it is done.",
+     "fields": [
+      {
+       "key": "thing",
+       "label": "What",
+       "type": "text",
+       "description": "The thing looked after, e.g. car",
+       "options": {}
+      },
+      {
+       "key": "job",
+       "label": "Job",
+       "type": "text",
+       "description": "What needs doing, e.g. oil change",
+       "options": {}
+      },
+      {
+       "key": "due",
+       "label": "Due",
+       "type": "date",
+       "description": "Day it is due",
+       "options": {}
+      },
+      {
+       "key": "cost",
+       "label": "Cost",
+       "type": "currency",
+       "description": "What it cost",
+       "options": {
+        "currency": "MYR"
+       }
+      },
+      {
+       "key": "status",
+       "label": "Status",
+       "type": "select",
+       "description": "Due or done",
+       "options": {
+        "choices": [
+         {
+          "value": "due",
+          "label": "Due"
+         },
+         {
+          "value": "done",
+          "label": "Done"
+         }
+        ]
+       }
+      }
+     ]
+    }
+   ],
+   "components": [
+    {
+     "type": "upcoming",
+     "version": 1,
+     "title": "Coming up",
+     "config": {
+      "collection": "jobs",
+      "dateField": "due",
+      "titleField": "job",
+      "subtitleField": "thing",
+      "statusField": "status",
+      "doneValue": "done",
+      "overdueDays": 30,
+      "limit": 8
+     }
+    },
+    {
+     "type": "summary_card",
+     "version": 1,
+     "title": "Spent this year",
+     "config": {
+      "collection": "jobs",
+      "label": "Spent on upkeep this year",
+      "aggregate": "sum",
+      "field": "cost",
+      "period": "year"
+     }
+    },
+    {
+     "type": "leaderboard",
+     "version": 1,
+     "title": "Cost by thing",
+     "config": {
+      "collection": "jobs",
+      "groupBy": "thing",
+      "aggregate": "sum",
+      "field": "cost",
+      "limit": 5
+     }
+    },
+    {
+     "type": "form",
+     "version": 1,
+     "title": "Add job",
+     "config": {
+      "collection": "jobs",
+      "submitLabel": "Add job"
+     }
+    },
+    {
+     "type": "table",
+     "version": 1,
+     "title": "All jobs",
+     "config": {
+      "collection": "jobs",
+      "columns": [
+       "due",
+       "thing",
+       "job",
+       "cost",
+       "status"
+      ],
+      "sort": {
+       "field": "due",
+       "direction": "desc"
+      }
+     }
+    }
+   ]
+  }
+ },
+ "work-list": {
+  "ok": true,
+  "warnings": [],
+  "blueprint": {
+   "app": {
+    "name": "Work",
+    "slug": "work",
+    "description": "Work tasks by client, due date and status.",
+    "icon": "laptop",
+    "iconColor": "blue"
+   },
+   "collections": [
+    {
+     "key": "tasks",
+     "label": "Tasks",
+     "description": "One piece of work, such as \"send the Acme proposal by Friday, high priority\": what it is, the client or project, the due date, how urgent and where it is.",
+     "fields": [
+      {
+       "key": "task",
+       "label": "Task",
+       "type": "text",
+       "description": "What needs doing",
+       "options": {}
+      },
+      {
+       "key": "client",
+       "label": "Client",
+       "type": "text",
+       "description": "Which client or project it is for, e.g. Acme",
+       "options": {}
+      },
+      {
+       "key": "due",
+       "label": "Due",
+       "type": "date",
+       "description": "Day it is due",
+       "options": {}
+      },
+      {
+       "key": "priority",
+       "label": "Priority",
+       "type": "select",
+       "description": "How urgent",
+       "options": {
+        "choices": [
+         {
+          "value": "high",
+          "label": "High"
+         },
+         {
+          "value": "medium",
+          "label": "Medium"
+         },
+         {
+          "value": "low",
+          "label": "Low"
+         }
+        ]
+       }
+      },
+      {
+       "key": "status",
+       "label": "Status",
+       "type": "select",
+       "description": "Where it is",
+       "options": {
+        "choices": [
+         {
+          "value": "todo",
+          "label": "To do"
+         },
+         {
+          "value": "doing",
+          "label": "Doing"
+         },
+         {
+          "value": "waiting",
+          "label": "Waiting"
+         },
+         {
+          "value": "done",
+          "label": "Done"
+         }
+        ]
+       }
+      },
+      {
+       "key": "note",
+       "label": "Note",
+       "type": "text",
+       "description": "Anything worth remembering about the task",
+       "options": {}
+      }
+     ]
+    }
+   ],
+   "components": [
+    {
+     "type": "summary_card",
+     "version": 1,
+     "title": "Due this week",
+     "config": {
+      "collection": "tasks",
+      "label": "Due this week",
+      "aggregate": "count",
+      "period": "week",
+      "compare": "previous",
+      "goodDirection": "down"
+     }
+    },
+    {
+     "type": "upcoming",
+     "version": 1,
+     "title": "Due next",
+     "config": {
+      "collection": "tasks",
+      "dateField": "due",
+      "titleField": "task",
+      "subtitleField": "client",
+      "statusField": "status",
+      "doneValue": "done",
+      "overdueDays": 14,
+      "limit": 8
+     }
+    },
+    {
+     "type": "kanban",
+     "version": 1,
+     "title": "By status",
+     "config": {
+      "collection": "tasks",
+      "groupField": "status",
+      "titleField": "task",
+      "subtitleField": "client",
+      "dateField": "due",
+      "order": "date_asc",
+      "perColumn": 5
+     }
+    },
+    {
+     "type": "leaderboard",
+     "version": 1,
+     "title": "By client",
+     "config": {
+      "collection": "tasks",
+      "groupBy": "client",
+      "aggregate": "count",
+      "limit": 6
+     }
+    },
+    {
+     "type": "filter_chips",
+     "version": 1,
+     "title": "Priority",
+     "config": {
+      "collection": "tasks",
+      "field": "priority"
+     }
+    },
+    {
+     "type": "chart",
+     "version": 1,
+     "title": "Tasks by status",
+     "config": {
+      "collection": "tasks",
+      "kind": "pie",
+      "x": {
+       "field": "status",
+       "bucket": "value"
+      },
+      "y": {
+       "aggregate": "count"
+      }
+     }
+    },
+    {
+     "type": "form",
+     "version": 1,
+     "title": "Add task",
+     "config": {
+      "collection": "tasks",
+      "submitLabel": "Add task"
+     }
+    },
+    {
+     "type": "table",
+     "version": 1,
+     "title": "All tasks",
+     "config": {
+      "collection": "tasks",
+      "columns": [
+       "due",
+       "task",
+       "client",
+       "priority",
+       "status"
+      ],
+      "sort": {
+       "field": "due",
+       "direction": "asc"
+      }
+     }
+    }
+   ]
+  }
+ },
+ "booth-orders": {
+  "ok": true,
+  "warnings": [],
+  "blueprint": {
+   "app": {
+    "name": "Booth",
+    "slug": "booth",
+    "description": "Orders at the booth: today's takings, unpaid orders and top items.",
+    "icon": "shopping",
+    "iconColor": "amber"
+   },
+   "collections": [
+    {
+     "key": "orders",
+     "label": "Orders",
+     "description": "One order at the booth, such as \"Aina, 2 boxes of kuih, RM 24, paid, pick up at 3pm\": who ordered, what and how many, the amount, whether it is paid, the pickup time and where the order is.",
+     "fields": [
+      {
+       "key": "ordered_at",
+       "label": "Ordered",
+       "type": "datetime",
+       "description": "When the order was taken",
+       "options": {
+        "defaultNow": true
+       }
+      },
+      {
+       "key": "customer",
+       "label": "Customer",
+       "type": "text",
+       "description": "Who ordered",
+       "options": {}
+      },
+      {
+       "key": "item",
+       "label": "Item",
+       "type": "text",
+       "description": "What was ordered",
+       "options": {}
+      },
+      {
+       "key": "qty",
+       "label": "Qty",
+       "type": "number",
+       "description": "How many",
+       "options": {
+        "unit": "pcs"
+       }
+      },
+      {
+       "key": "amount",
+       "label": "Amount",
+       "type": "currency",
+       "description": "Order total in ringgit, digits only",
+       "options": {
+        "currency": "MYR"
+       }
+      },
+      {
+       "key": "pay_status",
+       "label": "Paid",
+       "type": "select",
+       "description": "Paid yet or not",
+       "options": {
+        "choices": [
+         {
+          "value": "unpaid",
+          "label": "Not paid"
+         },
+         {
+          "value": "paid",
+          "label": "Paid"
+         }
+        ]
+       }
+      },
+      {
+       "key": "time",
+       "label": "Pickup",
+       "type": "text",
+       "description": "When it is picked up, e.g. 15:00",
+       "options": {}
+      },
+      {
+       "key": "status",
+       "label": "Status",
+       "type": "select",
+       "description": "Where the order is",
+       "options": {
+        "choices": [
+         {
+          "value": "new",
+          "label": "New"
+         },
+         {
+          "value": "ready",
+          "label": "Ready"
+         },
+         {
+          "value": "done",
+          "label": "Collected"
+         }
+        ]
+       }
+      }
+     ]
+    }
+   ],
+   "components": [
+    {
+     "type": "custom",
+     "version": 1,
+     "title": "Today at the booth",
+     "config": {
+      "collection": "orders",
+      "wide": false,
+      "look": {
+       "style": "hero",
+       "color": "yellow",
+       "alert": {
+        "when": {
+         "value": {
+          "query": "unpaid"
+         },
+         "op": "gt",
+         "than": {
+          "number": 0
+         }
+        },
+        "color": "red",
+        "text": "Unpaid orders"
+       }
+      },
+      "queries": [
+       {
+        "name": "revenue",
+        "kind": "value",
+        "aggregate": "sum",
+        "field": "amount",
+        "period": "today"
+       },
+       {
+        "name": "orders",
+        "kind": "value",
+        "aggregate": "count",
+        "period": "today"
+       },
+       {
+        "name": "unpaid",
+        "kind": "value",
+        "aggregate": "count",
+        "filters": [
+         {
+          "field": "pay_status",
+          "op": "eq",
+          "value": "unpaid"
+         }
+        ]
+       },
+       {
+        "name": "owed",
+        "kind": "value",
+        "aggregate": "sum",
+        "field": "amount",
+        "filters": [
+         {
+          "field": "pay_status",
+          "op": "eq",
+          "value": "unpaid"
+         }
+        ]
+       },
+       {
+        "name": "pickups",
+        "kind": "rows",
+        "period": "today",
+        "sort": {
+         "field": "ordered_at",
+         "direction": "asc"
+        },
+        "limit": 8
+       }
+      ],
+      "blocks": [
+       {
+        "type": "hero",
+        "value": {
+         "query": "revenue"
+        },
+        "format": "auto",
+        "icon": "cash",
+        "eyebrow": "{today}",
+        "aside": "All paid",
+        "caption": "taken today from {orders} orders"
+       },
+       {
+        "type": "stat",
+        "label": "Unpaid",
+        "value": {
+         "query": "unpaid"
+        },
+        "format": "number",
+        "icon": "alert"
+       },
+       {
+        "type": "stat",
+        "label": "Still owed",
+        "value": {
+         "query": "owed"
+        },
+        "format": "auto",
+        "icon": "money"
+       },
+       {
+        "type": "repeat",
+        "rows": "pickups",
+        "columns": 4,
+        "layout": "strip",
+        "items": [
+         {
+          "type": "text",
+          "text": "{time}"
+         },
+         {
+          "type": "icon",
+          "icon": "clock",
+          "cases": [
+           {
+            "field": "pay_status",
+            "equals": "paid",
+            "icon": "check",
+            "tone": "ok"
+           },
+           {
+            "field": "pay_status",
+            "equals": "unpaid",
+            "icon": "alert",
+            "tone": "bad"
+           }
+          ]
+         },
+         {
+          "type": "text",
+          "text": "{customer}",
+          "muted": true
+         }
+        ],
+        "empty": "No orders today"
+       }
+      ]
+     }
+    },
+    {
+     "type": "summary_card",
+     "version": 1,
+     "title": "Sales this week",
+     "config": {
+      "collection": "orders",
+      "label": "Sales this week",
+      "aggregate": "sum",
+      "field": "amount",
+      "period": "week",
+      "compare": "previous"
+     }
+    },
+    {
+     "type": "kanban",
+     "version": 1,
+     "title": "Orders",
+     "config": {
+      "collection": "orders",
+      "groupField": "status",
+      "titleField": "customer",
+      "subtitleField": "item",
+      "amountField": "amount",
+      "sumField": "amount",
+      "order": "date_asc",
+      "perColumn": 5
+     }
+    },
+    {
+     "type": "leaderboard",
+     "version": 1,
+     "title": "Top items this month",
+     "config": {
+      "collection": "orders",
+      "groupBy": "item",
+      "aggregate": "sum",
+      "field": "qty",
+      "period": "month",
+      "limit": 5
+     }
+    },
+    {
+     "type": "chart",
+     "version": 1,
+     "title": "Sales per day",
+     "config": {
+      "collection": "orders",
+      "kind": "bar",
+      "x": {
+       "field": "ordered_at",
+       "bucket": "day"
+      },
+      "y": {
+       "aggregate": "sum",
+       "field": "amount"
+      },
+      "series": "pay_status",
+      "stack": "stacked"
+     }
+    },
+    {
+     "type": "filter_chips",
+     "version": 1,
+     "title": "Status",
+     "config": {
+      "collection": "orders",
+      "field": "status"
+     }
+    },
+    {
+     "type": "form",
+     "version": 1,
+     "title": "New order",
+     "config": {
+      "collection": "orders",
+      "submitLabel": "Save order"
+     }
+    },
+    {
+     "type": "table",
+     "version": 1,
+     "title": "All orders",
+     "config": {
+      "collection": "orders",
+      "columns": [
+       "ordered_at",
+       "customer",
+       "item",
+       "qty",
+       "amount",
+       "pay_status",
+       "time",
+       "status"
+      ],
+      "sort": {
+       "field": "ordered_at",
+       "direction": "desc"
+      }
+     }
+    }
+   ]
+  }
+ },
+ "exercise": {
+  "ok": true,
+  "warnings": [],
+  "blueprint": {
+   "app": {
+    "name": "Gym",
+    "slug": "exercise",
+    "description": "Days at the gym, muscles trained and your heaviest sets.",
+    "icon": "dumbbell",
+    "iconColor": "orange"
+   },
+   "collections": [
+    {
+     "key": "lifts",
+     "label": "Exercises",
+     "description": "One exercise on a day, such as \"bench, 5 sets of 8, 45, 50, then 55kg\", \"squat 3x8 at 80\" or \"treadmill 20 minutes\": the exercise, muscle group, sets, reps, weights, cardio minutes and the day. A session said at once is one entry per exercise (\"bench 4x8 at 60, pushdowns 3x12 at 25\" is two).",
+     "fields": [
+      {
+       "key": "exercise",
+       "label": "Exercise",
+       "type": "text",
+       "description": "The exercise by its usual name, e.g. \"Bench press\" for \"bench\", \"Tricep pushdown\" for \"pushdowns\"",
+       "options": {}
+      },
+      {
+       "key": "muscle_group",
+       "label": "Muscle group",
+       "type": "select",
+       "description": "The main muscle, from the exercise when not said: bench or a fly is Chest, rows or pull-ups Back, squats Legs, a shoulder press Shoulders, curls or pushdowns Arms, crunches Abs, the treadmill Cardio",
+       "options": {
+        "choices": [
+         {
+          "value": "chest",
+          "label": "Chest"
+         },
+         {
+          "value": "back",
+          "label": "Back"
+         },
+         {
+          "value": "legs",
+          "label": "Legs"
+         },
+         {
+          "value": "shoulders",
+          "label": "Shoulders"
+         },
+         {
+          "value": "arms",
+          "label": "Arms"
+         },
+         {
+          "value": "abs",
+          "label": "Abs"
+         },
+         {
+          "value": "cardio",
+          "label": "Cardio"
+         }
+        ]
+       }
+      },
+      {
+       "key": "sets",
+       "label": "Sets",
+       "type": "number",
+       "description": "How many sets: \"3x8\" or \"3 sets of 8\" is 3, \"10, 8, 6\" is 3",
+       "options": {}
+      },
+      {
+       "key": "reps",
+       "label": "Reps",
+       "type": "number",
+       "description": "Reps per set: \"3x8\" is 8; when they change from set to set, the reps of the heaviest set, or the most reps when no weight is said (\"10, 8, 6\" is 10)",
+       "options": {}
+      },
+      {
+       "key": "weight",
+       "label": "Weight",
+       "type": "number",
+       "description": "The heaviest weight lifted, in kg: \"45, 50, then 55\" is 55, \"3x8 at 80\" is 80, \"20kg dumbbells\" is 20; empty when no weight is said (pull-ups, the treadmill)",
+       "options": {
+        "unit": "kg"
+       }
+      },
+      {
+       "key": "weights",
+       "label": "Weights",
+       "type": "text",
+       "description": "Each set's weight as said, in order: \"45, 50, then 55\" is \"45, 50, 55\"; empty when one weight is said",
+       "options": {}
+      },
+      {
+       "key": "minutes",
+       "label": "Minutes",
+       "type": "number",
+       "description": "Minutes of cardio: \"treadmill 20 minutes\" is 20; empty for lifting",
+       "options": {
+        "unit": "min"
+       }
+      },
+      {
+       "key": "date",
+       "label": "Date",
+       "type": "date",
+       "description": "Day it was done",
+       "options": {
+        "defaultNow": true
+       }
+      }
+     ]
+    }
+   ],
+   "components": [
+    {
+     "type": "widget",
+     "version": 1,
+     "title": "This week",
+     "config": {
+      "collection": "lifts",
+      "kind": "week_days",
+      "aggregate": "count",
+      "period": "week",
+      "goal": 4,
+      "status": "week_streak",
+      "streakMin": 2,
+      "home": {
+       "order": 1,
+       "unit": " days"
+      },
+      "page": {
+       "unit": " days"
+      }
+     }
+    },
+    {
+     "type": "widget",
+     "version": 1,
+     "title": "Heaviest set",
+     "config": {
+      "collection": "lifts",
+      "kind": "progress",
+      "groupBy": "exercise",
+      "aggregate": "max",
+      "field": "weight",
+      "detailField": "reps",
+      "home": {
+       "order": 2,
+       "weeks": 12
+      },
+      "page": {
+       "weeks": 12
+      }
+     }
+    },
+    {
+     "type": "widget",
+     "version": 1,
+     "title": "Muscle groups",
+     "config": {
+      "collection": "lifts",
+      "kind": "group_share",
+      "groupBy": "muscle_group",
+      "aggregate": "sum",
+      "field": "sets",
+      "period": "month",
+      "lastEntry": true,
+      "page": {
+       "rows": 6
+      }
+     }
+    },
+    {
+     "type": "widget",
+     "version": 1,
+     "title": "Cost per visit",
+     "config": {
+      "collection": "lifts",
+      "kind": "cost_per_use",
+      "cost": 200,
+      "currency": "MYR",
+      "period": "month",
+      "dayLabel": "visits"
+     }
+    },
+    {
+     "type": "widget",
+     "version": 1,
+     "title": "This month",
+     "config": {
+      "collection": "lifts",
+      "kind": "heatmap",
+      "aggregate": "sum",
+      "field": "sets",
+      "period": "month",
+      "page": {
+       "gap": 3
+      }
+     }
+    },
+    {
+     "type": "form",
+     "version": 1,
+     "title": "Log exercise",
+     "config": {
+      "collection": "lifts",
+      "submitLabel": "Log exercise"
+     }
+    },
+    {
+     "type": "table",
+     "version": 1,
+     "title": "All exercises",
+     "config": {
+      "collection": "lifts",
+      "columns": [
+       "date",
+       "exercise",
+       "muscle_group",
+       "sets",
+       "reps",
+       "weight",
+       "minutes"
+      ],
+      "sort": {
+       "field": "date",
+       "direction": "desc"
+      }
+     }
+    }
+   ]
+  }
+ }
+}

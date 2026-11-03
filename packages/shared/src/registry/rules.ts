@@ -4,7 +4,7 @@
  *  - component rules: the right version, a config valid against the registry, a known collection, then the type's own
  *    lint (its module in ./types: every field reference exists with the right type, numbers make sense);
  *  - page rules, across components: at most 2 colour cards, filter chips that have something to filter (one per
- *    collection), a budget of summary cards and charts, a form for every collection.
+ *    collection), a budget of summary cards and charts, a form for every collection but a locked one.
  * lintBlueprint (src/lib/ai/blueprint.ts) runs all three on a model's reply and sends the problems back for a repair;
  * the template checks run them too. Every problem is one readable line, prefixed with where it is.
  *
@@ -21,7 +21,8 @@ export type ConfigValidator = (type: string, version: number, config: unknown) =
 
 /** The structure the rules read: a Blueprint and a template spec both fit. */
 export type RuleField = { key: string; type: string; options: { choices?: { value: string; label?: string }[] } };
-export type RuleCollection = { key: string; fields: RuleField[] };
+/** `write: "locked"` (a template's table only its engine writes) needs no form. */
+export type RuleCollection = { key: string; fields: RuleField[]; write?: "open" | "locked" };
 export type RuleComponent = { type: string; version: number; config: Record<string, unknown> };
 
 /** Most colour cards on a page: the headline, never every card. */
@@ -114,8 +115,8 @@ export function lintPage(components: RuleComponent[], collections: Map<string, R
   });
 
   const formsFor = new Set(components.filter((c) => c.type === "form").map((c) => collectionOf(c.config)));
-  for (const key of collections.keys()) {
-    if (!formsFor.has(key)) errors.push(`collection ${key} has no form component; add one so users can enter data`);
+  for (const [key, col] of collections) {
+    if (!formsFor.has(key) && col.write !== "locked") errors.push(`collection ${key} has no form component; add one so users can enter data`);
   }
   return errors;
 }

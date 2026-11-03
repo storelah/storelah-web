@@ -11,12 +11,17 @@
  *    published or adopted.
  *  - warnings: what lintBlueprint would ask a fresh build to fix (a table without a form, say). An app someone has
  *    reshaped by hand may have these and still work, so they are reported, not enforced. Defaults have none.
+ *
+ * Spec v2 (docs/architecture/template-foundation.md section 1) adds optional closed keys: `specVersion: 2` and
+ * `revision`, each table's `write`, `signedField` and `data`, and `engine`, `setup`, `change`, `layout` and `preview`.
+ * No `specVersion` means today's one-click path, unchanged. A spec with `setup` or `engine` is only built by its setup
+ * route, so toBlueprint throws on one.
  */
-import { Type, type Static } from "@sinclair/typebox";
+import { Type, type Static, type TSchema } from "@sinclair/typebox";
 import { BlueprintSchema, lintBlueprint, type Blueprint } from "../build/blueprint";
-import { APP_COLORS } from "../domain/enums";
+import { APP_COLORS, WRITE_POLICIES } from "../domain/enums";
 import { MAX_FIELDS_PER_TABLE, MAX_TABLES_PER_APP } from "../domain/limits";
-import { BUILDER_TYPES, latestVersion, type ComponentType } from "../registry/components";
+import { BUILDER_TYPES, isComponentType, latestVersion, migrateConfig, type ComponentType } from "../registry/components";
 import { lintCustom, type CustomConfig } from "../registry/custom";
 import { validateAgainst, validateComponentConfig, validators, type Validator } from "../registry/validate";
 
@@ -24,8 +29,167 @@ const bp = BlueprintSchema.properties;
 
 export const TEMPLATE_COMPONENT_TYPES: ComponentType[] = [...BUILDER_TYPES, "custom", "widget"];
 
+const literals = <T extends string>(values: readonly T[]) => Type.Union(values.map((v) => Type.Literal(v)));
+const Key = Type.String({ minLength: 1, maxLength: 64, pattern: "^[a-z][a-z0-9_]*$" });
+const Text = (maxLength: number) => Type.String({ minLength: 1, maxLength });
+const closed = <T extends Record<string, TSchema>>(props: T) => Type.Object(props, { additionalProperties: false });
+const opt = Type.Optional;
+
+/** `$answers.salary`, `$answers.commitments.sum`, `$values.left`, `$engine.firstStart`; `$money` and `$now` are the phone's. */
+const Ref = Type.String({ pattern: "^\\$(answers|values|engine|money|now)(\\.[A-Za-z][A-Za-z0-9_]*)+$" });
+const Operand = Type.Union([Type.Number(), Ref]);
+const Value = Type.Union([Type.String({ maxLength: 200 }), Type.Number(), Type.Boolean(), Type.Null()]);
+
+/** How Data lists a table, and its add sheet: words beside what they label. */
+const CollectionData = closed({
+  sort: Type.Array(closed({ by: Key, dir: literals(["asc", "desc"] as const) }), { maxItems: 3 }),
+  columns: Type.Array(
+    Type.Union([
+      closed({ field: Key, label: opt(Text(40)) }),
+      closed({ meta: literals(["added_by"] as const), label: opt(Text(40)) }),
+      closed({ computed: literals(["on", "until", "shown_from"] as const), label: opt(Text(40)) }),
+    ]),
+    { minItems: 1, maxItems: 8 },
+  ),
+  add: opt(
+    closed({
+      title: Text(40),
+      editTitle: Text(40),
+      fields: Type.Array(
+        closed({
+          field: Key,
+          placeholder: opt(Text(40)),
+          default: opt(Type.Union([Type.String({ maxLength: 40 }), Type.Number()])),
+          min: opt(Type.Number()),
+          max: opt(Type.Union([Type.Number(), Type.Literal("today")])),
+          int: opt(Type.Boolean()),
+        }),
+        { minItems: 1, maxItems: 8 },
+      ),
+    }),
+  ),
+  lockedAction: opt(Type.Literal("change")),
+});
+
+/** A table in a spec: the Blueprint's, plus the rules only a template sets. BlueprintSchema itself stays closed. */
+const SpecCollection = closed({
+  ...bp.collections.items.properties,
+  write: opt(literals(WRITE_POLICIES)),
+  signedField: opt(Key),
+  data: opt(CollectionData),
+});
+
+/** The engine's own table names, and the columns src/lib/money/store.ts reads from each. */
+export const ENGINE_COLUMNS = {
+  spending: ["amount"],
+  moneyIn: ["source", "amount", "date"],
+  commitments: ["what", "amount", "day", "from", "until"],
+  plan: ["from", "keep"],
+} as const;
+
+const EngineSchema = closed({
+  kind: Type.Literal("pay_month_money"),
+  tables: closed({ spending: Key, moneyIn: Key, commitments: Key, plan: Key }),
+  period: closed({ naming: Type.Literal("ends_in") }),
+  repeats: Type.Array(
+    closed({
+      name: Text(40),
+      amount: Operand,
+      day: Type.Union([Type.Integer({ minimum: 1, maximum: 31 }), Type.Literal("last"), Ref]),
+      startsPayMonth: Type.Boolean(),
+    }),
+    { minItems: 1, maxItems: 4 },
+  ),
+});
+
+/** What a step says differently in "Change your numbers". */
+const StepChange = closed({ title: opt(Text(120)), sub: opt(Text(160)), hint: opt(Text(160)), tallyFrom: opt(Ref), firstLabel: opt(Text(40)), allowShort: opt(Type.Boolean()) });
+const asked = { id: Key, title: Text(120), sub: opt(Text(160)), hint: opt(Text(160)), change: opt(StepChange) };
+
+/** The step kinds: screens the apps ship. Their content is config. */
+export const STEP_KINDS = ["money", "dayWheel", "list", "percent", "summary"] as const;
+export type StepKind = (typeof STEP_KINDS)[number];
+
+const StepSchema = Type.Union([
+  closed({ ...asked, kind: Type.Literal("money"), answer: Key, min: Type.Number({ minimum: 0 }), max: Type.Number({ exclusiveMinimum: 0 }) }),
+  closed({ ...asked, kind: Type.Literal("dayWheel"), answer: Key }),
+  closed({
+    ...asked,
+    kind: Type.Literal("list"),
+    answer: Key,
+    columns: Type.Array(Key, { minItems: 1, maxItems: 6 }),
+    tally: opt(closed({ from: Ref, firstLabel: Text(40), label: Text(40), shortLabel: Text(40) })),
+  }),
+  closed({
+    ...asked,
+    kind: Type.Literal("percent"),
+    answer: Key,
+    options: Type.Array(Type.Integer({ minimum: 0, maximum: 100 }), { minItems: 1, maxItems: 6 }),
+    default: Type.Integer({ minimum: 0, maximum: 100 }),
+    labels: opt(Type.Array(Text(20), { minItems: 2, maxItems: 2 })),
+  }),
+  closed({
+    id: Key,
+    kind: Type.Literal("summary"),
+    lead: Text(60),
+    figure: Ref,
+    unit: opt(Text(60)),
+    cta: Text(24),
+    rows: Type.Array(closed({ label: Text(40), value: Operand, minus: opt(Type.Boolean()), total: opt(Type.Boolean()) }), { maxItems: 8 }),
+    change: opt(StepChange),
+  }),
+]);
+
+/** custom's operations (../registry/custom.ts), for setup's values and checks. */
+export const VALUE_OPS = ["add", "sub", "mul", "div", "min", "max"] as const;
+export const CHECK_OPS = ["gt", "gte", "lt", "lte", "eq", "neq"] as const;
+
+const SetupSchema = closed({
+  values: opt(Type.Record(Key, closed({ op: literals(VALUE_OPS), a: Operand, b: Operand }))),
+  checks: opt(Type.Array(closed({ value: Operand, op: literals(CHECK_OPS), than: Type.Number(), step: Key, message: opt(Text(160)) }), { maxItems: 8 })),
+  writes: opt(
+    Type.Array(
+      Type.Union([closed({ table: Key, rows: Ref, with: opt(Type.Record(Key, Value)) }), closed({ table: Key, row: Type.Record(Key, Value) })]),
+      { maxItems: 8 },
+    ),
+  ),
+  steps: Type.Array(StepSchema, { minItems: 1, maxItems: 12 }),
+});
+
+const ChangeSchema = closed({
+  rows: Type.Array(
+    closed({ title: Text(60), sub: opt(Text(120)), opens: opt(literals(["addMoney", "sources"] as const)), path: opt(Type.Array(Key, { minItems: 1, maxItems: 4 })) }),
+    { minItems: 1, maxItems: 8 },
+  ),
+});
+
+const LayoutSchema = closed({
+  /** The app's structure is the template's: no column edits, no card removal or reorder, no Customise, no export. */
+  fixed: opt(Type.Boolean()),
+  home: opt(
+    closed({
+      entries: opt(
+        closed({
+          table: Key,
+          title: Key,
+          /** The first non-empty wins, formatted by its field's unit; an empty one draws nothing. */
+          value: Type.Array(closed({ field: Key, prefix: opt(Text(20)) }), { minItems: 1, maxItems: 3 }),
+          /** The row's date field, or `added` for when it was added. */
+          day: Key,
+        }),
+      ),
+    }),
+  ),
+  page: opt(closed({ views: Type.Array(literals(["overview", "data"] as const), { minItems: 1, maxItems: 2 }) })),
+});
+
+const PreviewSchema = closed({ today: Type.String({ pattern: "^\\d{4}-\\d{2}-\\d{2}$" }), facts: opt(Type.Unknown()) });
+
 export const TemplateSpecSchema = Type.Object(
   {
+    specVersion: opt(Type.Literal(2)),
+    /** Which edit of the template an app was made from (apps.template_revision). */
+    revision: opt(Type.Integer({ minimum: 1 })),
     app: Type.Object(
       {
         /** Up to 30 like a renamed app (a build names it in 24). */
@@ -42,7 +206,12 @@ export const TemplateSpecSchema = Type.Object(
       },
       { additionalProperties: false },
     ),
-    collections: Type.Array(bp.collections.items, { minItems: 1, maxItems: 8 }),
+    collections: Type.Array(SpecCollection, { minItems: 1, maxItems: 8 }),
+    engine: opt(EngineSchema),
+    setup: opt(SetupSchema),
+    change: opt(ChangeSchema),
+    layout: opt(LayoutSchema),
+    preview: opt(PreviewSchema),
     components: Type.Array(
       Type.Object(
         {
@@ -63,16 +232,65 @@ export type TemplateSpec = Static<typeof TemplateSpecSchema>;
 export type TemplateCollection = TemplateSpec["collections"][number];
 export type TemplateField = TemplateCollection["fields"][number];
 export type TemplateComponent = TemplateSpec["components"][number];
+export type TemplateEngine = NonNullable<TemplateSpec["engine"]>;
+export type TemplateSetup = NonNullable<TemplateSpec["setup"]>;
+export type SetupStep = TemplateSetup["steps"][number];
+export type TemplateLayout = NonNullable<TemplateSpec["layout"]>;
 
 export type SpecCheck = { ok: true; spec: TemplateSpec; warnings: string[] } | { ok: false; errors: string[]; warnings: string[] };
 
+/** Only setup builds a spec with `setup` or `engine`: its tables, rules and first rows come from the answers. */
+export const needsSetup = (spec: Pick<TemplateSpec, "setup" | "engine">): boolean => Boolean(spec.setup || spec.engine);
+
 /** The spec as the Blueprint applyBlueprint inserts (custom components included: the insert does not care). */
 export function toBlueprint(spec: TemplateSpec): Blueprint {
+  if (needsSetup(spec)) throw new Error(`${spec.app.name} is set up through its setup steps, not built from a blueprint`);
+  return blueprintOf(spec);
+}
+
+/** The Blueprint part of a spec, with the spec-only keys of its tables left out. */
+function blueprintOf(spec: TemplateSpec): Blueprint {
   const { name, slug, description, icon, iconColor } = spec.app;
   return {
     app: { name, slug, description, ...(icon ? { icon } : {}), ...(iconColor ? { iconColor } : {}) },
-    collections: spec.collections,
+    collections: spec.collections.map(({ write, signedField, data, ...c }) => c),
     components: spec.components,
+  };
+}
+
+/** Every string under `value` that is `$answers.<answer>`, replaced by `fill(answer)`. Everything else is copied. */
+export function mapAnswerRefs(value: unknown, fill: (answer: string) => unknown): unknown {
+  if (typeof value === "string") {
+    const m = /^\$answers\.([A-Za-z][A-Za-z0-9_]*)$/.exec(value);
+    return m ? fill(m[1]) : value;
+  }
+  if (Array.isArray(value)) return value.map((v) => mapAnswerRefs(v, fill));
+  if (value && typeof value === "object") return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, mapAnswerRefs(v, fill)]));
+  return value;
+}
+
+/**
+ * Each component's config brought up to its type's latest version, before anything checks the version. A stored
+ * template must stay adoptable after a component's version goes up. A component with no way up is left as it was, for
+ * the version check to name.
+ */
+export function migrateSpecComponents(
+  spec: TemplateSpec,
+  latest: (type: ComponentType) => number = latestVersion,
+  migrate: (type: ComponentType, from: number, config: Record<string, unknown>) => { version: number; config: Record<string, unknown> } = migrateConfig,
+): TemplateSpec {
+  if (!Array.isArray(spec?.components)) return spec;
+  return {
+    ...spec,
+    components: spec.components.map((comp) => {
+      if (!isComponentType(comp.type) || !Number.isInteger(comp.version) || comp.version < 1 || comp.version >= latest(comp.type)) return comp;
+      try {
+        const up = migrate(comp.type, comp.version, comp.config);
+        return { ...comp, version: up.version, config: up.config };
+      } catch {
+        return comp;
+      }
+    }),
   };
 }
 
@@ -80,15 +298,27 @@ export function toBlueprint(spec: TemplateSpec): Blueprint {
 export function checkTemplateSpec(value: unknown, v: Validator = validators().strict): SpecCheck {
   const shape = validateAgainst<TemplateSpec>(TemplateSpecSchema, value, v);
   if (!shape.ok) return { ok: false, errors: shape.errors.map((e) => `spec${e}`), warnings: [] };
-  const spec = shape.value;
+  const spec = migrateSpecComponents(shape.value);
   const errors: string[] = [];
   // The product limits (../domain/limits.ts) are errors, not warnings: the adopted app could not be built past them.
   if (spec.collections.length > MAX_TABLES_PER_APP) errors.push(`an app can have at most ${MAX_TABLES_PER_APP} tables (this has ${spec.collections.length})`);
   for (const c of spec.collections) {
     if (c.fields.length > MAX_FIELDS_PER_TABLE) errors.push(`collection ${c.key}: a table can have at most ${MAX_FIELDS_PER_TABLE} fields (this has ${c.fields.length})`);
   }
+  errors.push(...checkV2(spec));
+  // A config may say `$answers.x`, filled in at adoption: it is checked with the step's least answer.
+  const answers = answerSteps(spec.setup);
   const byKey = new Map(spec.collections.map((c) => [c.key, c]));
-  spec.components.forEach((comp, i) => {
+  const components = spec.components.map((comp, i) => {
+    const where = `components[${i}] (${comp.type})`;
+    const config = mapAnswerRefs(comp.config, (answer) => {
+      const least = leastAnswer(answers.get(answer));
+      if (least === undefined) errors.push(`${where}: $answers.${answer} is not a setup answer that holds one value`);
+      return least;
+    }) as Record<string, unknown>;
+    return { ...comp, config };
+  });
+  components.forEach((comp, i) => {
     const where = `components[${i}] (${comp.type})`;
     const latest = latestVersion(comp.type as ComponentType);
     if (comp.version !== latest) return void errors.push(`${where}: version must be ${latest}`);
@@ -99,8 +329,142 @@ export function checkTemplateSpec(value: unknown, v: Validator = validators().st
     if (!col) return void errors.push(`${where}: unknown collection ${key}`);
     if (comp.type === "custom") errors.push(...lintCustom(comp.config as CustomConfig, col.fields).map((e) => `${where}: ${e}`));
   });
-  // lintBlueprint over the build-able part: its rules are a fresh build's, so they warn here.
-  const builder = { ...toBlueprint(spec), components: spec.components.filter((c) => c.type !== "custom") };
+  // lintBlueprint over the build-able part: its rules are a fresh build's, so they warn here. Tables keep `write`, so
+  // a locked one needs no form.
+  const builder = { ...blueprintOf(spec), collections: spec.collections, components: components.filter((c) => c.type !== "custom") } as Blueprint;
   const warnings = lintBlueprint(builder, (type, version, config) => validateComponentConfig(type, version, config, v));
   return errors.length ? { ok: false, errors, warnings } : { ok: true, spec, warnings };
 }
+
+// ---- v2 ----------------------------------------------------------------------------------------------------------------
+
+type AnswerStep = Extract<SetupStep, { answer: string }>;
+
+/** Each setup answer's step, by the answer's name. */
+function answerSteps(setup: TemplateSpec["setup"]): Map<string, AnswerStep> {
+  return new Map((setup?.steps ?? []).flatMap((s) => ("answer" in s ? [[s.answer, s] as const] : [])));
+}
+
+/** The least answer a step takes: what a config holding it is checked with. Undefined for a list or no step. */
+function leastAnswer(step: AnswerStep | undefined): number | undefined {
+  if (!step) return undefined;
+  if (step.kind === "money") return step.min;
+  if (step.kind === "percent") return step.default;
+  if (step.kind === "dayWheel") return 1;
+  return undefined;
+}
+
+const V2_KEYS = ["revision", "engine", "setup", "change", "layout", "preview"] as const;
+
+/** What the schema can't say about the v2 keys: every name points at something, and a locked table has its engine. */
+function checkV2(spec: TemplateSpec): string[] {
+  const errors: string[] = [];
+  const v2 = [...V2_KEYS.filter((k) => spec[k] !== undefined), ...spec.collections.flatMap((c) => (["write", "signedField", "data"] as const).filter((k) => c[k] !== undefined).map((k) => `collection ${c.key}'s ${k}`))];
+  if (!spec.specVersion) return v2.length ? [`specVersion 2 is needed for ${v2.join(", ")}`] : [];
+
+  const byKey = new Map(spec.collections.map((c) => [c.key, c]));
+  const fieldOf = (table: string, field: string) => byKey.get(table)?.fields.find((f) => f.key === field);
+  for (const c of spec.collections) {
+    if (c.write === "locked" && !spec.engine) errors.push(`collection ${c.key}: a locked table needs an engine, as only its commands write one`);
+    if (c.signedField && !["currency", "number"].includes(fieldOf(c.key, c.signedField)?.type ?? "")) errors.push(`collection ${c.key}: signedField ${c.signedField} is not a currency or number field`);
+    for (const col of c.data?.columns ?? []) if ("field" in col && !fieldOf(c.key, col.field)) errors.push(`collection ${c.key}: data column ${col.field} is not a field`);
+    for (const s of c.data?.sort ?? []) if (s.by !== "entry" && !fieldOf(c.key, s.by)) errors.push(`collection ${c.key}: data sorts by ${s.by}, not a field`);
+    for (const f of c.data?.add?.fields ?? []) if (!fieldOf(c.key, f.field)) errors.push(`collection ${c.key}: data add field ${f.field} is not a field`);
+  }
+
+  const answers = answerSteps(spec.setup);
+  const values = new Set(Object.keys(spec.setup?.values ?? {}));
+  /** A ref the server works out: an answer (`.sum` of a list), a value, or the engine's first start. */
+  const refProblem = (ref: unknown, where: string, as: "one" | "list" = "one"): string | null => {
+    if (typeof ref !== "string" || !ref.startsWith("$")) return null;
+    const [, root, name, more] = /^\$(\w+)\.(\w+)(?:\.(\w+))?$/.exec(ref) ?? [];
+    if (root === "answers") {
+      const step = answers.get(name);
+      if (!step) return `${where}: ${ref} is not a setup answer`;
+      if (as === "list") return step.kind === "list" && !more ? null : `${where}: ${ref} is not a list`;
+      if (step.kind === "list") return more === "sum" ? null : `${where}: ${ref} is a list; use ${ref}.sum`;
+      return more ? `${where}: ${ref} is not a setup answer` : null;
+    }
+    if (as === "list") return `${where}: ${ref} is not a list`;
+    if (root === "values") return values.has(name) && !more ? null : `${where}: ${ref} is not a setup value`;
+    if (root === "engine") return !spec.engine ? `${where}: ${ref} needs an engine` : name === "firstStart" && !more ? null : `${where}: ${ref} is not something the engine gives`;
+    return `${where}: ${ref} is worked out on the phone, not here`;
+  };
+  const push = (problem: string | null) => void (problem && errors.push(problem));
+
+  if (spec.engine) {
+    const e = spec.engine;
+    if (!spec.setup) errors.push("engine needs setup: its first figures come from the answers");
+    for (const [name, key] of Object.entries(e.tables) as [keyof typeof ENGINE_COLUMNS, string][]) {
+      if (!byKey.has(key)) {
+        errors.push(`engine.tables.${name}: unknown collection ${key}`);
+        continue;
+      }
+      for (const column of ENGINE_COLUMNS[name]) if (!fieldOf(key, column)) errors.push(`engine.tables.${name}: needs a ${column} field`);
+    }
+    if (new Set(Object.values(e.tables)).size !== Object.keys(e.tables).length) errors.push("engine.tables: each table is one of the app's own");
+    if (e.repeats.filter((r) => r.startsPayMonth).length !== 1) errors.push("engine.repeats: exactly one starts the pay month");
+    e.repeats.forEach((r, i) => {
+      push(refProblem(r.amount, `engine.repeats[${i}].amount`));
+      push(refProblem(r.day, `engine.repeats[${i}].day`));
+      if (typeof r.day === "string" && r.day.startsWith("$answers.") && answers.get(r.day.slice(9))?.kind !== "dayWheel") errors.push(`engine.repeats[${i}].day: ${r.day} is not a day`);
+    });
+  }
+
+  if (spec.setup) {
+    const s = spec.setup;
+    const ids = new Set<string>();
+    const seenAnswers = new Set<string>();
+    for (const step of s.steps) {
+      if (ids.has(step.id)) errors.push(`setup: step id ${step.id} is used twice`);
+      ids.add(step.id);
+      if ("answer" in step) {
+        if (seenAnswers.has(step.answer)) errors.push(`setup: answer ${step.answer} is asked twice`);
+        seenAnswers.add(step.answer);
+      }
+      if (step.kind === "money" && step.min > step.max) errors.push(`setup step ${step.id}: min is above max`);
+      if (step.kind === "percent" && !step.options.includes(step.default)) errors.push(`setup step ${step.id}: default is not one of its options`);
+      if (step.kind === "list" && step.tally) push(refProblem(step.tally.from, `setup step ${step.id}: tally.from`));
+    }
+    // A value may use the ones before it.
+    const before = new Set<string>();
+    for (const [name, value] of Object.entries(s.values ?? {})) {
+      for (const operand of [value.a, value.b]) {
+        if (typeof operand === "string" && operand.startsWith("$values.") && !before.has(operand.slice(8))) errors.push(`setup.values.${name}: ${operand} must come before it`);
+        else push(refProblem(operand, `setup.values.${name}`));
+      }
+      before.add(name);
+    }
+    (s.checks ?? []).forEach((c, i) => {
+      push(refProblem(c.value, `setup.checks[${i}]`));
+      if (!ids.has(c.step)) errors.push(`setup.checks[${i}]: unknown step ${c.step}`);
+    });
+    (s.writes ?? []).forEach((w, i) => {
+      const where = `setup.writes[${i}]`;
+      if (!byKey.has(w.table)) return void errors.push(`${where}: unknown collection ${w.table}`);
+      const fields = "rows" in w ? { ...Object.fromEntries(columnsOf(answers.get(w.rows.slice(9))).map((c) => [c, null])), ...(w.with ?? {}) } : w.row;
+      if ("rows" in w) push(refProblem(w.rows, where, "list"));
+      for (const [field, value] of Object.entries(fields)) {
+        if (!fieldOf(w.table, field)) errors.push(`${where}: ${field} is not a field of ${w.table}`);
+        push(refProblem(value, `${where}.${field}`));
+      }
+    });
+  }
+
+  const entries = spec.layout?.home?.entries;
+  if (entries) {
+    if (!byKey.has(entries.table)) errors.push(`layout.home.entries: unknown collection ${entries.table}`);
+    else {
+      for (const field of [entries.title, ...entries.value.map((x) => x.field)]) if (!fieldOf(entries.table, field)) errors.push(`layout.home.entries: ${field} is not a field of ${entries.table}`);
+      const day = fieldOf(entries.table, entries.day);
+      if (entries.day !== "added" && day?.type !== "date" && day?.type !== "datetime") errors.push(`layout.home.entries: day is a date field or "added"`);
+    }
+  }
+  for (const [i, row] of (spec.change?.rows ?? []).entries()) {
+    for (const id of row.path ?? []) if (id !== "when" && !spec.setup?.steps.some((s) => s.id === id)) errors.push(`change.rows[${i}]: unknown step ${id}`);
+  }
+  return errors;
+}
+
+/** A list step's columns; none for anything else. */
+const columnsOf = (step: AnswerStep | undefined): string[] => (step?.kind === "list" ? step.columns : []);
