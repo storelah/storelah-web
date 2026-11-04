@@ -253,7 +253,8 @@ async function main() {
     expect(noPage.status === 404, `GET ${routes.componentData(pagerId, { page: 99 })} is 404 (got ${noPage.status})`);
 
     // The web asks first: until the account agrees, a web page is the consent screen and not the app; then the app.
-    const appsPage = async () => String((await call("/apps")).body);
+    // What is drawn, without the scripts: Next still sends the page's render in its payload, but nothing mounts it.
+    const appsPage = async () => String((await call("/apps")).body).replace(/<script\b[\s\S]*?<\/script>/g, "");
     const asked = await appsPage();
     expect(
       asked.includes("Before you start") && asked.includes(CONSENT_INTRO) && !asked.includes('aria-label="Main"') && !asked.includes("Your apps"),
