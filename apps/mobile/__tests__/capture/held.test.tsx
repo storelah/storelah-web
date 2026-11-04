@@ -150,6 +150,17 @@ function missingHeld(): CaptureResponse {
 }
 
 /** A routed entry the job gave up on reading (decision.unfilled "extract_failed"): held in its table, every field empty. */
+function repeatsHeld(): CaptureResponse {
+  return {
+    ...unreadHeld(),
+    capture: capture({
+      decision: { repeatsAlready: { sourceId: "s1", name: "Salary", payday: true } },
+      collectionId: "col-1",
+      entries: [],
+    }),
+  };
+}
+
 function unreadHeld(): CaptureResponse {
   return {
     capture: capture({ decision: { unfilled: "extract_failed" }, collectionId: "col-1", entries: [] }),
@@ -605,6 +616,12 @@ describe("auto-open", () => {
     expect(nextHeld([unread("a")], [])?.key).toBe("a");
     expect(nextHeld([unread("a")], ["a"])).toBeUndefined();
     expect(nextHeld([unread("a", { late: true })], [])).toBeUndefined();
+    // The question before a salary counts twice: nothing else asks it.
+    const repeats = (key: string, over: Partial<CaptureCard> = {}) =>
+      held(key, { held: false, needs: "details", result: repeatsHeld(), ...over });
+    expect(nextHeld([repeats("a")], [])?.key).toBe("a");
+    expect(nextHeld([repeats("a")], ["a"])).toBeUndefined();
+    expect(nextHeld([repeats("a", { late: true })], [])).toBeUndefined();
     // Any other details hold (the agent's question) waits in Notifications.
     expect(nextHeld([held("a", { held: false, needs: "details", result: missingHeld() })], [])).toBeUndefined();
   });

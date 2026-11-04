@@ -45,6 +45,15 @@ export function unreadHold(capture: CaptureLike): boolean {
 }
 
 /**
+ * Held to ask before it counts twice (`decision.repeatsAlready`, repeatsQuestion). Nothing is saved until the person
+ * answers and nothing else asks them, so its sheet opens by itself, on the phone and on the web.
+ */
+export function repeatsHold(capture: CaptureLike): boolean {
+  const d = (capture.decision ?? {}) as Decision;
+  return !!d.repeatsAlready && !!capture.collectionId;
+}
+
+/**
  * A spoken whole number the pipeline also read as hundredths ("1299" heard, 12.99 the person's usual amount there):
  * `decision.decimalsRecovered`. Both readings are plausible, so the entry is held in its table with the hundredths
  * reading filled in and a question naming both. `digits`: the decimals of the field's currency when it has other than

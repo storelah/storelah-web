@@ -12,6 +12,7 @@ import { GlassOrb } from "@/components/GlassOrb";
 import { HeldCaptureDrawer } from "@/components/HeldCaptureDrawer";
 import { CAPTURE_CHANGED, captureQueue, NEEDS_NOTICE, type CaptureCard, type CaptureChangedDetail } from "@/lib/audio/capture-queue";
 import { stepLabel, unsavedOf, type Unsaved } from "@/lib/audio/capture-stage";
+import { repeatsHold } from "@/lib/held-reason";
 import { MAX_TEXT_CHARS } from "@/lib/ingest/upload";
 import type { Field } from "@/lib/db/schema";
 import type { CaptureDTO } from "@storelah/shared/domain/dto";
@@ -287,13 +288,16 @@ export function CaptureDock({ appId, userId }: { appId?: string; /** The signed-
   // Nothing in it is positioned on its own, so nothing can cover anything else.
   const cards = dockDemo?.cards ?? jobs;
 
-  // A capture held because the app was unclear opens the drawer, once, while the person is here (not one reported later).
+  // A capture held because the app was unclear, or to ask before it counts twice, opens the drawer, once, while the person
+  // is here (not one reported later).
   // The card is kept here as it was when the drawer opened: the drawer must not depend on the card staying in the queue.
   const [settling, setSettling] = useState<Job | null>(null);
   const [offered, setOffered] = useState<string[]>([]);
   /** `?dock-demo=held`: swiped away, the demo drawer stays closed until the page reloads. */
   const [demoHeldClosed, setDemoHeldClosed] = useState(false);
-  const unsettled = jobs.find((j) => j.held && !j.late && !offered.includes(j.key));
+  const unsettled = jobs.find(
+    (j) => (j.held || (j.needs === "details" && !!j.result && repeatsHold(j.result.capture))) && !j.late && !offered.includes(j.key),
+  );
   if (unsettled && !settling) {
     setOffered([...offered, unsettled.key]);
     setSettling(unsettled);

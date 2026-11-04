@@ -1,7 +1,7 @@
 // A capture held because its app was unclear opens the held sheet by itself (web CaptureDock), once, while the person
 // is here. So does one held in its table because its details could not be read at all (unreadHold: the LLM failed on
 // every attempt, every field empty), which the sheet asks to fill in ("What should be saved?"); the phone alone does
-// this, the web's dock still opens only for an unclear app. Either way: not one reported later (`late`), and not over a recording or the text field (it waits until the dock is
+// this. And one held to ask before it counts twice (repeatsHold), on the web too. Either way: not one reported later (`late`), and not over a recording or the text field (it waits until the dock is
 // idle). One sheet at a time: while one is open the next waits, and opens once that one closes. Only for a session
 // that can settle it: the held route (app/held/[id].tsx) shows its sheet to a writable session alone and sends any
 // other back through the gate, so opening it there would only bounce the person through "/".
@@ -9,7 +9,7 @@ import { router, type Href } from "expo-router";
 import { useEffect } from "react";
 import { create } from "zustand";
 
-import { unreadHold } from "@storelah/shared/capture/held-reason";
+import { repeatsHold, unreadHold } from "@storelah/shared/capture/held-reason";
 import type { CaptureCard } from "@storelah/shared/capture/queue-core";
 
 import { useSession } from "@/lib/auth/session";
@@ -46,13 +46,12 @@ export function claimHeldSheet(captureId: string): () => void {
 export const heldHref = (captureId: string, key?: string): Href =>
   `/held/${encodeURIComponent(captureId)}${key ? `?key=${encodeURIComponent(key)}` : ""}` as Href;
 
-/** Held for its app, or held in its table with nothing of it read (unreadHold). */
+/** Held for its app, or held in its table with nothing of it read (unreadHold) or to ask if it counts twice (repeatsHold). */
 const opensItself = (c: CaptureCard) =>
-  !!c.held || (c.needs === "details" && !!c.result && unreadHold(c.result.capture));
+  !!c.held || (c.needs === "details" && !!c.result && (unreadHold(c.result.capture) || repeatsHold(c.result.capture)));
 
 /**
- * The next card whose sheet should open by itself: held for its app or unread in its table, here and now, not offered
- * yet.
+ * The next card whose sheet should open by itself (opensItself), here and now, not offered yet.
  */
 export function nextHeld(cards: readonly CaptureCard[], offered: readonly string[]): CaptureCard | undefined {
   return cards.find((c) => opensItself(c) && !!c.captureId && !!c.result && !offered.includes(c.key) && !c.late);

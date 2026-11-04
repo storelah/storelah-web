@@ -6,7 +6,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { FieldDTO as Field } from "../src/domain/dto";
-import { heldMissing, heldPlaces, heldReason, placeName, repeatsQuestion, unreadHold } from "../src/capture/held-reason";
+import { heldMissing, heldPlaces, heldReason, placeName, repeatsHold, repeatsQuestion, unreadHold } from "../src/capture/held-reason";
 
 const field = (key: string, type: Field["type"]): Field => ({ id: key, tenantId: "t", collectionId: "col-1", key, label: key, type, required: false, options: {}, description: "", position: 0 });
 const fields = [field("item", "text"), field("amount", "currency"), field("date", "date")];
@@ -73,4 +73,11 @@ test("held reason: money in named like a source the app adds by itself asks befo
   assert.deepEqual(heldMissing(capture, fields), { keys: [], question: "Your salary is added by itself on payday. Add this one too?" });
   assert.equal(repeatsQuestion({ name: "Rental from Ali", payday: false }), "Your rental from Ali is added by itself each month. Add this one too?");
   assert.equal(repeatsQuestion({ name: "ASB dividend", payday: false }), "Your ASB dividend is added by itself each month. Add this one too?");
+});
+
+test("held reason: only an entry held in its table to ask if it counts twice is a repeats hold", () => {
+  const capture = { decision: { repeatsAlready: { sourceId: "s1", name: "Salary", payday: true } }, collectionId: "col-1" };
+  assert.equal(repeatsHold(capture), true);
+  assert.equal(repeatsHold({ ...capture, collectionId: null }), false);
+  assert.equal(repeatsHold({ decision: { unfilled: "extract_failed" }, collectionId: "col-1" }), false);
 });
