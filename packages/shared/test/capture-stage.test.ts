@@ -39,3 +39,10 @@ test("capture stage: a card that ended unsaved says what it waits for, or that i
   assert.deepEqual(unsavedOf({ discarded: false }), { state: "failed", text: "Couldn't save" });
   assert.deepEqual(unsavedOf({}), { state: "failed", text: "Couldn't save" });
 });
+
+test("a card that only asks a yes or no reads as its Notifications row: Check this", () => {
+  const result = { capture: { decision: { repeatsAlready: { sourceId: "s1", name: "Salary", payday: true } }, collectionId: "col-1" } };
+  const card = { needs: "details", result } as unknown as Parameters<typeof unsavedOf>[0];
+  assert.deepEqual(unsavedOf(card), { state: "needs", text: "Check this" });
+  assert.deepEqual(unsavedOf({ needs: "details" }), { state: "needs", text: "Add details" });
+});

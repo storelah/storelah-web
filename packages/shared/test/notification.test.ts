@@ -55,6 +55,14 @@ test("an entry waiting on the person asks where to save it, or names it when onl
   assert.equal(notificationOf(row("needs_confirmation", { appName: "Money", collectionId: "c" })).status, "Choose where to save");
 });
 
+test("an entry that only asks a yes or no, before it counts twice, says Check this and names its app", () => {
+  const decision = { repeatsAlready: { sourceId: "s1", name: "Salary", payday: true } };
+  const held = notificationOf({ status: "needs_confirmation", appName: "Expenses", collectionId: "col-1", decision });
+  assert.deepEqual(held, { app: "Expenses", state: "needs", status: "Check this", label: "Expenses, Check this" });
+  // Without its table it is not this hold: where to save it comes first.
+  assert.equal(notificationOf({ status: "needs_confirmation", appName: null, collectionId: null, decision }).status, "Choose where to save");
+});
+
 test("working, not saved and discarded entries say so", () => {
   assert.deepEqual(notificationOf(row("processing")), {
     app: "Unsaved",
