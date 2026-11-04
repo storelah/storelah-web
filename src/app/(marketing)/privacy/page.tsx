@@ -7,31 +7,34 @@ export const metadata: Metadata = {
   description: "What storelah collects, who processes it, how long it is kept and how to delete it.",
 };
 
-const EFFECTIVE_DATE = "15 October 2026";
+const EFFECTIVE_DATE = "4 November 2026";
 
-/** Who handles your data for us, and for what. Keep in step with the vendors in docs/agents/working-notes.md (Jev: both routes in src/lib/ai/jev.ts). */
+/**
+ * Who handles your data for us, by kind and job: no vendor is named here. Which company does each job is in
+ * docs/agents/working-notes.md ("Fixed decisions"), with the routing service's two routes in src/lib/ai/jev.ts and the
+ * rest in the deploy's settings; keep this list in step with it. The sign-in buttons are named as people see them.
+ */
 const PROCESSORS: { name: string; purpose: string }[] = [
   { name: "Google sign-in", purpose: "Signs you in and gives us your Google account's name, email address and profile image." },
-  { name: "Apple sign-in (when enabled)", purpose: "Signs you in on Apple devices and gives us the name and email address you choose to share." },
-  { name: "xAI Grok via OpenRouter", purpose: "Turns your voice recordings into text (speech to text)." },
+  { name: "Apple sign-in (when offered)", purpose: "Signs you in on Apple devices and gives us the name and email address you choose to share." },
+  { name: "An AI speech-to-text service", purpose: "Turns your voice recordings into text." },
   {
-    name: "Alibaba Cloud DashScope (Qwen)",
-    purpose:
-      "Builds your apps from what you ask for, files what you say into them, and in a voice conversation hears you and speaks the replies.",
+    name: "An AI language service",
+    purpose: "Files what you say into your apps, and in a voice conversation hears you and speaks the replies.",
   },
   {
-    name: "Jev by TypeSafe AI, directly or via Vercel AI Gateway",
+    name: "An AI routing service, directly or through an AI gateway",
     purpose: "Reads the transcript of a capture to decide which app it belongs to and label it.",
   },
-  { name: "LiveKit", purpose: "Carries the live audio of a voice conversation between your device and our voice assistant." },
+  { name: "A live audio service", purpose: "Carries the live audio of a voice conversation between your device and our voice assistant." },
   {
-    name: "LangSmith (LangChain)",
+    name: "A tracing service",
     purpose:
-      "When tracing is turned on, records the steps of a build or capture (your prompt, the transcript and what was extracted, not the recording) so we can find and fix errors.",
+      "Only when tracing is turned on: records the steps of a capture (the transcript and what was extracted, not the recording) so we can find and fix errors.",
   },
-  { name: "Railway", purpose: "Hosts the app and its Postgres database." },
-  { name: "Railway bucket (MinIO-compatible storage)", purpose: "Stores your voice recordings." },
-  { name: "Resend", purpose: "Sends our emails, such as the waitlist confirmation." },
+  { name: "The service that hosts our app", purpose: "Runs storelah and keeps its database." },
+  { name: "A file storage service", purpose: "Stores your voice recordings." },
+  { name: "An email service", purpose: "Sends our emails, such as the waitlist confirmation." },
 ];
 
 const sectionTitle = "text-[1.25rem] font-bold tracking-[-0.03em] text-ink";
@@ -52,8 +55,8 @@ export default function PrivacyPage() {
         <h1 className="text-balance text-[2rem] font-bold leading-[1.05] tracking-[-0.045em] text-ink sm:text-[2.5rem]">Privacy policy</h1>
         <p className="mt-3 text-[13px] text-ink-3">Effective {EFFECTIVE_DATE}</p>
         <p className={body}>
-          storelah turns what you say into entries in apps you build. This page explains what we collect to do that, who
-          processes it for us, how long we keep it and how you delete it.
+          storelah turns what you say into entries in your apps. This page explains what we collect to do that, how we use
+          it, who we provide it to, how long we keep it, and how you see and delete it.
         </p>
 
         <section className="mt-10">
@@ -72,8 +75,8 @@ export default function PrivacyPage() {
               account secure.
             </li>
             <li>
-              What you put in: your apps, their entries, your build chats, your voice recordings, their transcripts and what
-              we extracted from them.
+              What you put in: your apps, their entries, your voice recordings, their transcripts and what we extracted from
+              them, and the chats saved from when storelah could build apps.
             </li>
             <li>
               Where an entry was made, only for tables that have a place column (such as a run&apos;s &quot;Where&quot;): your
@@ -92,11 +95,11 @@ export default function PrivacyPage() {
               .
             </li>
             <li>
-              Usage: how many captures, builds, voice conversations and AI requests you make, how long they take, and how
-              many seconds a day you actively use the app, so we can apply fair-use limits and understand our costs.
+              Usage: how many captures, voice conversations and AI requests you make, how long they take, and how many
+              seconds a day you actively use the app, so we can apply fair-use limits and understand our costs.
             </li>
             <li>
-              AI apps you connect (Claude, ChatGPT and others): which app, what you allowed it to do (read your data, or
+              AI apps you connect yourself: which app, what you allowed it to do (read your data, or
               also change entries) and when you connected it, with the sign-in tokens that let it act for you. To stop
               abuse, requests that register or introduce an AI app are counted per minute by a salted hash of your IP
               address, never the address itself.
@@ -114,8 +117,25 @@ export default function PrivacyPage() {
         </section>
 
         <section className="mt-10">
-          <h2 className={sectionTitle}>Who processes it</h2>
-          <p className={body}>These services handle your data on our behalf, only for the purpose listed.</p>
+          <h2 className={sectionTitle}>How we use it</h2>
+          <p className={body}>
+            When you record or type an entry, we send it to outside AI services. One turns a recording into text, one
+            decides which app and table the entry belongs in, and one reads it to fill in the entry. The entry is then
+            saved in your app.
+          </p>
+          <p className={body}>
+            In a voice conversation, the live audio goes to our voice assistant, which uses an AI service to hear you and
+            speak its replies.
+          </p>
+        </section>
+
+        <section className="mt-10">
+          <h2 className={sectionTitle}>Who we provide it to</h2>
+          <p className={body}>
+            We provide your data only to the kinds of services below. They work for us and handle your data on our
+            behalf, only for the purpose listed. The storelah app asks your permission before it first sends what you say
+            or type to the AI services.
+          </p>
           <dl className="mt-4 divide-y divide-line border-y border-line">
             {PROCESSORS.map((p) => (
               <div key={p.name} className="py-3 sm:grid sm:grid-cols-[14rem_1fr] sm:gap-4">
@@ -133,7 +153,7 @@ export default function PrivacyPage() {
             activity log's (ACTIVITY_DAYS, src/lib/mcp/connections.ts purgeOldActivity). Change each together with its code.
           */}
           <p className={body}>
-            We keep your account, apps, entries, build chats, recordings and transcripts for as long as your account
+            We keep your account, apps, entries, recordings, transcripts and saved chats for as long as your account
             exists. AI request samples are deleted after 14 days. Usage is kept as daily totals per person.
           </p>
           <p className={body}>
@@ -144,7 +164,15 @@ export default function PrivacyPage() {
         </section>
 
         <section className="mt-10">
-          <h2 className={sectionTitle}>Deleting your account</h2>
+          <h2 className={sectionTitle}>Seeing and deleting your data</h2>
+          <p className={body}>
+            You can see your apps, their entries and what you said in the storelah app at any time, and change or delete
+            an entry there. To ask what else we hold about you, write to{" "}
+            <a href="mailto:team@storelah.com" className={link}>
+              team@storelah.com
+            </a>
+            .
+          </p>
           {/*
             The in-app path is the mobile Settings "Delete Account" (apps/mobile/app/settings/delete-account.tsx), which calls
             Better Auth's deleteUser (src/lib/auth.ts). The scope below must match what account-delete.test.ts asserts

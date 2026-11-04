@@ -71,7 +71,11 @@ export function useTemplateSetup(slug: string) {
 /** The reader's app set up from this template, read afresh (after a refusal), or null when they have none or it fails. */
 export async function yoursNow(client: QueryClient, slug: string): Promise<{ slug: string; name: string } | null> {
   const detail = await client
-    .fetchQuery({ queryKey: qk.template(slug), queryFn: () => apiFetch<TemplateDetail>(routes.template(slug)), staleTime: 0 })
+    .fetchQuery({
+      queryKey: qk.template(slug),
+      queryFn: () => apiFetch<TemplateDetail>(routes.template(slug)),
+      staleTime: 0,
+    })
     .catch(() => null);
   return detail?.yours ?? null;
 }

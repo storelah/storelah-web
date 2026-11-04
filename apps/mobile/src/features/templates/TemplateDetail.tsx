@@ -157,7 +157,12 @@ export function TemplateDetail({ slug, onMissing }: { slug: string; onMissing: (
   const copy = template ? templateCopy(template) : null;
   if (template && spec && needsSetup(spec))
     return (
-      <SetupTemplatePage template={template} spec={spec} canWrite={state === "ready"} yours={query.data?.yours ?? null} />
+      <SetupTemplatePage
+        template={template}
+        spec={spec}
+        canWrite={state === "ready"}
+        yours={query.data?.yours ?? null}
+      />
     );
   return (
     <>

@@ -146,9 +146,11 @@ describe("Invite", () => {
 });
 
 describe("Consent", () => {
-  it("names every AI processor and stores consent for the signed-in user on agree", async () => {
+  it("names every AI processor by its kind and job, no vendor, and stores consent for the signed-in user on agree", async () => {
     render(withSession(<Consent />, newClient()));
-    for (const name of ["Grok via OpenRouter", /Qwen.*DashScope/, /Jev/]) {
+    expect(screen.getByText(/sends what you record and type to these outside AI services/)).toBeOnTheScreen();
+    expect(screen.queryByText(/Grok|OpenRouter|Qwen|DashScope|Alibaba|Jev|TypeSafe|builds your apps/)).toBeNull();
+    for (const name of ["An AI speech-to-text service", "An AI language service", "An AI routing service"]) {
       expect(screen.getByText(name)).toBeOnTheScreen();
     }
     const agree = screen.getByTestId("consent-agree");

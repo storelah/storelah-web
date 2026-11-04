@@ -46,7 +46,6 @@ export function claimHeldSheet(captureId: string): () => void {
 export const heldHref = (captureId: string, key?: string): Href =>
   `/held/${encodeURIComponent(captureId)}${key ? `?key=${encodeURIComponent(key)}` : ""}` as Href;
 
-
 /** Held for its app, or held in its table with nothing of it read (unreadHold). */
 const opensItself = (c: CaptureCard) =>
   !!c.held || (c.needs === "details" && !!c.result && unreadHold(c.result.capture));
@@ -56,9 +55,7 @@ const opensItself = (c: CaptureCard) =>
  * yet.
  */
 export function nextHeld(cards: readonly CaptureCard[], offered: readonly string[]): CaptureCard | undefined {
-  return cards.find(
-    (c) => opensItself(c) && !!c.captureId && !!c.result && !offered.includes(c.key) && !c.late,
-  );
+  return cards.find((c) => opensItself(c) && !!c.captureId && !!c.result && !offered.includes(c.key) && !c.late);
 }
 
 /**
