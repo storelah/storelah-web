@@ -1,6 +1,6 @@
 // The capture cards stacked just above the orb (web CaptureDock JobCard): one per capture on its way, naming the step
-// the server is really on ("Working out what you said", "Choosing where to save", "Saved to Money"), newest nearest the
-// orb. A filed card rests long enough for its tick to be read, then flies into its app's card or icon (fly.ts); a
+// the server is really on ("Working out what you said", "Choosing where to save", "Saving to Money"), newest nearest the
+// orb. Only a saved card is filed ("Saved to Spending"); it rests long enough for its tick to be read, then flies into its app's card or icon (fly.ts); a
 // card that ended without a save reads as its Notifications row does (unsavedOf): amber when it waits on the person
 // ("Choose where to save", "Add details"), quiet when they discarded it, red only when it failed. It stays
 // FAILED_STAY_MS and can be dismissed sooner (informational only: one waiting on the person is finished in
@@ -9,7 +9,7 @@ import { memo, useEffect, useLayoutEffect, useRef } from "react";
 import { AccessibilityInfo, ActivityIndicator, Dimensions, Platform, StyleSheet, View } from "react-native";
 import Animated, { FadeIn, FadeOut, LinearTransition, useReducedMotion } from "react-native-reanimated";
 
-import { routedApp, stepLabel, unsavedOf, type Unsaved } from "@storelah/shared/capture/capture-stage";
+import { stepLabel, unsavedOf, type Unsaved } from "@storelah/shared/capture/capture-stage";
 import { rowName } from "@storelah/shared/capture/held-places";
 import type { FieldDTO } from "@storelah/shared/domain/dto";
 
@@ -73,8 +73,8 @@ export function cardStatus(card: CaptureCard): string {
   if (card.state === "sending") return sendingLabel(card);
   if (card.state === "failed") return unsavedOf(card).text;
   if (card.state === "filed") {
-    // Routed (still being filled in): the app it went to; once saved, the table.
-    const home = card.routed ? routedApp(card.stageDetail) : (card.result?.collection?.label ?? null);
+    // Only once saved: the table it is in.
+    const home = card.result?.collection?.label ?? null;
     return home ? `Saved to ${home}` : "Saved";
   }
   return stepLabel(card.stage, card.stageDetail);

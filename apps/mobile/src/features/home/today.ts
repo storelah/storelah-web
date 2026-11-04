@@ -13,7 +13,6 @@ import { dueBand, dueBefore, openItems, openItemsFromRows, rolledDueText } from 
 import { pickAmountFieldKey } from "@storelah/shared/registry/fields";
 import { dueBadge, type DueTone } from "@storelah/shared/render/due";
 import type { CaptureCard } from "@storelah/shared/capture/queue-core";
-import { NOTIFICATION_STATUS } from "@storelah/shared/logs/notification";
 
 import { cardStatus, entryName } from "@/features/capture/JobCardStack";
 import type { AppBundle } from "@/lib/api/queries/apps";
@@ -505,18 +504,11 @@ export function homeDate(day: string): { weekday: string; date: string } {
 }
 
 /**
- * Routed and not saved yet: the entry is in its table for good but still being filled in (the queue adds the capture's
- * `result` to the same card once the save lands). The floating card has already said "Saved to Money" and flown off;
- * Home keeps its row, ring and all, until the entry itself is listed.
- */
-export const stillSaving = (card: CaptureCard) => card.state === "filed" && !!card.routed && !card.result;
-
-/**
  * A capture row's status on Home, in the floating card's own words (cardStatus), so an entry reads the same wherever it
- * is shown: why it waits to be sent, the step the server is really on ("Understanding what you want", "Choosing where to
- * save"), then how it ended, in the words its Notifications row uses ("Saved to Expenses", "Choose where to save",
- * "Discarded", "Couldn't save"). Still saving, the row says so as Notifications does ("Saving…").
+ * is shown: why it waits to be sent, the step the server is really on ("Understanding what you want", "Saving to
+ * Money", "Filling in the details"), then how it ended, in the words its Notifications row uses ("Saved to Expenses",
+ * only once saved; "Choose where to save", "Discarded", "Couldn't save").
  */
 export function homeStage(card: CaptureCard): string {
-  return stillSaving(card) ? NOTIFICATION_STATUS.working : cardStatus(card);
+  return cardStatus(card);
 }

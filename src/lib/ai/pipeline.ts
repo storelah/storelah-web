@@ -208,7 +208,7 @@ export type CaptureInput = {
   receiveMs?: number;
   /**
    * When the request that brought this entry started (the handler's first line), for timings.toRouted: request →
-   * "Saved to <App>". Only a request's first attempt has one.
+   * routed to its table. Only a request's first attempt has one.
    */
   requestStartedAt?: number;
 };
@@ -925,8 +925,8 @@ async function runCaptureInner(input: CaptureInput): Promise<CaptureResult> {
     };
   }
 
-  // Routed: a table won with confidence, so the entry belongs there whatever happens next. The card says it is saved
-  // and bins it now (the job writes collection_id with this step) while EXTRACT's reading is awaited and saved; from
+  // Routed: a table won with confidence, so the entry belongs there whatever happens next (the job writes
+  // collection_id with this step) while EXTRACT's reading is awaited and saved. The card says saved only once it is; from
   // here on an entry EXTRACT cannot read is held in this table with every field empty instead of dropped.
   const target = decision.target;
   draft.routed = target;

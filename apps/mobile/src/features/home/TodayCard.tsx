@@ -97,7 +97,6 @@ import {
   homeEntries,
   homeStage,
   onlyHeld,
-  stillSaving,
   todayList,
   todoCard,
   todoList,
@@ -282,12 +281,6 @@ export function TodayCard({
   // A capture with its own row is not also a pending row.
   const busy = new Set(cards.map((c) => c.captureId).filter(Boolean));
   const pending = mergePending(collectionId, routed, summary.data?.pending).filter((p) => !busy.has(p.captureId));
-  // A routed entry that then ended another way (held, or not filled in) gets a card of its own (`<key>:final`): the
-  // routed row it replaces goes, as the floating card would have flown off already.
-  useEffect(() => {
-    for (const c of cards)
-      if (c.routed && !c.result && cards.some((o) => o.key === `${c.key}:final`)) dismissCard(c.key, onDismiss);
-  }, [cards, onDismiss]);
   // An entry just removed with its ×, or checked off, leaves at once, before the list is read again.
   const kept = list.items.filter((i) => !fresh.gone.has(i.id) && !left.has(i.id));
   // Until the list is read it is built from nothing: no empty line before it lands.
@@ -855,17 +848,15 @@ type JobRowProps = {
 };
 
 const JobRow = memo(function JobRow({ card, onDismiss, listAt }: JobRowProps) {
-  // Routed: the entry is in its table but still being filled in. The row stays (the floating card flies off here) so
-  // nothing blinks out before the entry itself lands in the list; it ticks once the save is final.
-  const routed = stillSaving(card);
-  const filed = card.state === "filed" && !routed;
+  // It ticks only once the entry is saved; until then the ring and the step the server is on.
+  const filed = card.state === "filed";
   const failed = card.state === "failed";
-  /** How it ended, drawn as the floating card draws it; a routed row is still on its way here. */
-  const ending = routed ? null : cardEnding(card);
+  /** How it ended, drawn as the floating card draws it. */
+  const ending = cardEnding(card);
   const status = homeStage(card);
   const outcome = failed && card.error ? `${status}. ${card.error}` : status;
-  // Felt and announced when the row draws its tick, not when the card is routed (it still says "Saving…" then).
-  const latest = useCardOutcome(routed ? { ...card, state: "thinking" } : card, outcome, onDismiss);
+  // Felt and announced when the row draws its tick.
+  const latest = useCardOutcome(card, outcome, onDismiss);
   // Filed: the tick rests long enough to be read, then the row gives way to the entry itself, once the list has been
   // read again since the save (so the entry is there to take its place), or after LIST_WAIT_MS whatever happens.
   // As it goes, its paper crumples and flies into the app's name in the header (BinFlight.tsx).

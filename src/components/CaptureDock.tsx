@@ -11,7 +11,7 @@ import { cx } from "@/components/ui";
 import { GlassOrb } from "@/components/GlassOrb";
 import { HeldCaptureDrawer } from "@/components/HeldCaptureDrawer";
 import { CAPTURE_CHANGED, captureQueue, NEEDS_NOTICE, type CaptureCard, type CaptureChangedDetail } from "@/lib/audio/capture-queue";
-import { routedApp, stepLabel, unsavedOf, type Unsaved } from "@/lib/audio/capture-stage";
+import { stepLabel, unsavedOf, type Unsaved } from "@/lib/audio/capture-stage";
 import { MAX_TEXT_CHARS } from "@/lib/ingest/upload";
 import type { Field } from "@/lib/db/schema";
 import type { CaptureDTO } from "@storelah/shared/domain/dto";
@@ -85,9 +85,10 @@ type Phase = "idle" | "recording";
  * names the capture job's real step in words, as the server reports it (captures.stage: "Working out what you said",
  * "Understanding what you want", "Choosing where to save", "Filling in the details", "Saving to Expenses"); when it is
  * filed the card is ticked and flies into its app (any element with a matching `data-bin-target="<app slug>"`). That
- * happens as soon as the job has routed the entry to a confident table ("Saved to Money"), while its values are still
- * being filled in; the page data is refreshed when the save itself lands (a `capture:changed` with `final`), and an
- * entry that could not be filled in after all comes back as a quiet "Add details" card, waiting in Notifications.
+ * happens only once the entry is saved: routed to a confident table, it still says what the job is doing ("Saving to
+ * Money", "Filling in the details"); the page data is refreshed when the save lands (a `capture:changed` with
+ * `final`), and an entry that could not be filled in, or is held to ask, never says saved: it ends as a quiet "Add
+ * details" card, waiting in Notifications.
  *
  * It is drawn as a luminous blue glass orb with voice bars that follow the voice (GlassOrb).
  *
@@ -257,8 +258,7 @@ export function CaptureDock({ appId, userId }: { appId?: string; /** The signed-
     void captureQueue.resume();
   }, [userId]);
 
-  // A capture reached its outcome (saved for real, held, failed): cards, charts and tables pick it up. Not at bin time:
-  // a routed card bins before the entry is written.
+  // A capture reached its outcome (saved, held, failed): cards, charts and tables pick it up.
   useEffect(() => {
     const onChanged = (e: Event) => (e as CustomEvent<CaptureChangedDetail>).detail?.final && router.refresh();
     window.addEventListener(CAPTURE_CHANGED, onChanged);
@@ -497,8 +497,8 @@ type DockDemo = { cards: Job[]; held?: Job };
 
 /**
  * Development only: `?dock-demo=<state>` renders the dock with one capture card in that state, with no capture, for
- * screenshots: `uploading`, `transcribing`, `understanding`, `filing`, `saving`, `routed` (ticked "Saved to Money",
- * then it flies), `unfilled` (routed, then its details could not be filled in). `held` opens the held-entry drawer
+ * screenshots: `uploading`, `transcribing`, `understanding`, `filing`, `saving`, `routed` ("Saving to Money",
+ * still working), `unfilled` (routed, then its details could not be filled in). `held` opens the held-entry drawer
  * (HeldCaptureDrawer) on a made-up entry with one place offered, `held-long` on one with two places and enough
  * columns to scroll, and `held-missing` on the voice agent's question about a missing amount; tapping an app, Save
  * and Discard there fail (the capture does not exist), which is fine for looking at it.
@@ -525,7 +525,7 @@ function useDockDemo(): DockDemo | null {
     case "saving":
       return card({ stage: "saving", stageDetail: detail });
     case "routed":
-      return card({ state: "filed", routed: true, stage: "routed", stageDetail: { ...detail, appSlug: "money" } });
+      return card({ stage: "routed", stageDetail: { ...detail, appSlug: "money" } });
     case "unfilled":
       return card({ state: "failed", needs: "details", error: NEEDS_NOTICE });
     case "held":
@@ -697,8 +697,8 @@ function JobCard({ job, reduce, onBinned, onDismiss, settling }: { job: Job; red
 
   const fields = job.result?.collection?.fields ?? [];
   const names = (job.result?.capture.entries ?? []).map((e) => rowName(fields, e));
-  // Routed (still being filled in): "Saved to Money", the app it flew to; once saved, the table.
-  const home = job.routed ? routedApp(job.stageDetail) : (job.result?.collection?.label ?? null);
+  // Only once saved: the table it is in.
+  const home = job.result?.collection?.label ?? null;
   const title = filed && names.length ? (names.length > 1 ? `${names.length} entries: ${names.join(", ")}` : names[0]) : job.heard ? `“${job.heard}”` : filed ? "Saved" : null;
 
   return (

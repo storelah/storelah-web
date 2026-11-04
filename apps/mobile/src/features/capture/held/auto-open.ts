@@ -46,19 +46,6 @@ export function claimHeldSheet(captureId: string): () => void {
 export const heldHref = (captureId: string, key?: string): Href =>
   `/held/${encodeURIComponent(captureId)}${key ? `?key=${encodeURIComponent(key)}` : ""}` as Href;
 
-/** The card a routed entry's own ending card (`<key>:final`, queue-core's settle) stands for, when it is one. */
-const FINAL_SUFFIX = ":final";
-
-/**
- * Whether a card was reported on a later visit: its own flag, or, for a routed entry's ending card (which the queue
- * makes without one), its routed card's.
- */
-function reportedLate(c: CaptureCard, cards: readonly CaptureCard[]): boolean {
-  if (c.late) return true;
-  if (!c.key.endsWith(FINAL_SUFFIX)) return false;
-  const routed = c.key.slice(0, -FINAL_SUFFIX.length);
-  return !!cards.find((o) => o.key === routed)?.late;
-}
 
 /** Held for its app, or held in its table with nothing of it read (unreadHold). */
 const opensItself = (c: CaptureCard) =>
@@ -70,7 +57,7 @@ const opensItself = (c: CaptureCard) =>
  */
 export function nextHeld(cards: readonly CaptureCard[], offered: readonly string[]): CaptureCard | undefined {
   return cards.find(
-    (c) => opensItself(c) && !!c.captureId && !!c.result && !offered.includes(c.key) && !reportedLate(c, cards),
+    (c) => opensItself(c) && !!c.captureId && !!c.result && !offered.includes(c.key) && !c.late,
   );
 }
 

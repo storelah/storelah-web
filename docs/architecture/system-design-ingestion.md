@@ -46,12 +46,12 @@ sequenceDiagram
     J->>J: Fill the fields (rules; Qwen LLM only when needed)
     B->>API: GET /api/captures/:id/events (each step pushed; polling GET /api/captures/:id as the fallback)
     alt Confident
-        J-->>B: Routed: the card says "Saved to Money" and flies into the app
+        J-->>B: Routed: the card says "Saving to Money"; it says saved and flies into the app once the save lands
         J->>DB: Insert record, capture "saved" (values not fillable: "needs_confirmation", Add details)
     else Unsure (calibrated confidence under CAPTURE_AUTOSAVE_THRESHOLD, or "none of these" but it looks like an entry)
         J->>DB: Capture "needs_confirmation" with the top two tables
     end
-    Note over B: Routed → the card flies into its app before the save lands<br/>Held → the drawer opens (section 2)
+    Note over B: Saved → the card flies into its app<br/>Held → the drawer opens (section 2)
 ```
 
 - **Typed entries** take the same path with no audio: nothing goes to the bucket.

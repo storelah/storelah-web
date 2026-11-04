@@ -535,8 +535,7 @@ describe("Home", () => {
         key: "k1",
         kind: "text",
         heard: "teh tarik ringgit two",
-        state: "filed",
-        routed: true,
+        state: "thinking",
         captureId: "cap-1",
         stage: "routed",
         stageDetail: { app: "Money", appSlug: "money" },
@@ -546,8 +545,8 @@ describe("Home", () => {
     mockPending = [{ captureId: "cap-1", transcript: "teh tarik ringgit two" }];
     show();
     expect(screen.getAllByText("“teh tarik ringgit two”")).toHaveLength(1);
-    // Still being saved, as its Notifications row says it, on its one row (no "Saved" yet: it has not landed).
-    expect(screen.getAllByText("Saving…")).toHaveLength(1);
+    // Still being saved, in the step's words, on its one row (no "Saved" yet: it has not landed).
+    expect(screen.getAllByText("Saving to Money")).toHaveLength(1);
     expect(screen.queryByText(/^Saved to /)).toBeNull();
   });
 

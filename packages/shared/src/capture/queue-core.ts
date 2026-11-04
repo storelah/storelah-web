@@ -6,13 +6,15 @@
  *   submit ─▶ outbox (store) ─▶ card "sending" at once ─▶ upload (retried; outbox-core decides what an answer means)
  *          ─▶ accepted { captureId } ─▶ card "thinking" ─▶ follow it: pushed over its event stream, or polled when the
  *             stream is unavailable or silent for STREAM_SILENCE_MS
- *          ─▶ "routed": card "filed" at once (it flies into its app) while the server fills it in (a pending row)
- *          ─▶ final: "filed" | "failed" ─▶ removed from the outbox, `emit({ final: true })`
+ *          ─▶ "routed": still "thinking", its step in words, while the server fills it in (a pending row)
+ *          ─▶ final: "filed" (saved: only now it says so and flies into its app) | "failed" ─▶ removed from the outbox,
+ *             `emit({ final: true })`
  *
  * "failed" is any ending without a save; how it reads is its Notifications row's (unsavedOf in capture-stage.ts): waiting
  * on the person (`needs`, with NEEDS_NOTICE), discarded by them (`discarded`), or a real failure with the server's
- * reason. "Routed" means a table won with confidence: the card says saved and the table shows a muted "Saving…" row
- * until the real save lands. Should it end held or failed after all, a card of its own says so. `resume()` sends what
+ * reason. "Routed" means a table won with confidence: the table shows a muted "Saving…" row until the real save lands,
+ * and the card keeps saying what the server is doing. It says saved only once the entry is saved, so a read that
+ * fails or a capture held after routing never shows "Saved" first. `resume()` sends what
  * the outbox still holds and follows what was sent but not seen finished: that is how captures that finished while the
  * person was away are reported.
  */
@@ -50,8 +52,6 @@ export type CaptureCard = {
   discarded?: boolean;
   /** When it was recorded (ms). */
   createdAt: number;
-  /** Shown as filed at "routed", before the save itself: the final state still decides how it ends. */
-  routed?: boolean;
   /** Reported on a later visit rather than live. */
   late?: boolean;
 };
@@ -327,7 +327,7 @@ export function createCaptureQueue(deps: CaptureQueueDeps) {
     }
   }
 
-  /** One state of a followed capture on its card. Final: outbox item deleted, card settled (true). Routed: filed at once. */
+  /** One state of a followed capture on its card. Final: outbox item deleted, card settled (true). Else its step. */
   async function apply(key: string, captureId: string, kind: Kind, createdAt: number, view: CaptureResponse): Promise<boolean> {
     const heard = view.capture.transcript;
     if (isFinal(view.capture.status)) {
@@ -340,12 +340,8 @@ export function createCaptureQueue(deps: CaptureQueueDeps) {
     const stageDetail = view.stageDetail ?? null;
     const routedTo = isRouted(stage) ? (stageDetail?.collectionId ?? view.collection?.id ?? null) : null;
     if (routedTo && !pending.some((p) => p.captureId === captureId)) setPending([...pending, { captureId, collectionId: routedTo, heard }]);
-    // Routed: shown as saved from now on, so later steps change nothing on the card. Once dismissed it is not brought back.
-    if (routedTo && card && !card.routed) {
-      setCard(key, { kind, createdAt, heard: heard || card.heard, captureId, stage, stageDetail: { ...stageDetail, appSlug: stageDetail?.appSlug ?? view.collection?.appSlug }, state: "filed", routed: true });
-      return false;
-    }
-    if (!card || card.routed) return false;
+    // Once dismissed it is not brought back. Routed or not, it waits for the save to say saved.
+    if (!card) return false;
     const moved = stage !== (card.stage ?? null) || placeKey(stageDetail) !== placeKey(card.stageDetail);
     if (heard || moved) setCard(key, { kind, createdAt, heard, captureId, stage, stageDetail });
     return false;
@@ -356,9 +352,7 @@ export function createCaptureQueue(deps: CaptureQueueDeps) {
   }
 
   /**
-   * A capture's final state on its card. Saved where a routed card said: nothing changes on it. Any other ending of a
-   * routed entry gets a card of its own (`<key>:final`), since the routed one may be mid-flight. A card never shown as
-   * routed settles in place. Held (for its app, or for details after routing) ends waiting on the person: `needs` and
+   * A capture's final state, on its card. Saved: "filed", and only now. Held (for its app, or for details after routing) ends waiting on the person: `needs` and
    * NEEDS_NOTICE, and held for its app also opens the held drawer. Discarded (a held entry the person threw away, read
    * again by `recheck`) ends `discarded`, with nothing more to say. Only a real failure carries a reason: the server's.
    * Every ending sets all of these, so nothing of an earlier one (a held card settled later) stays on the card.
@@ -369,15 +363,8 @@ export function createCaptureQueue(deps: CaptureQueueDeps) {
     const filed = status === "saved" || status === "confirmed";
     const card = cards.find((c) => c.key === key);
     const routedTo = pending.find((p) => p.captureId === captureId)?.collectionId ?? card?.stageDetail?.collectionId ?? null;
-    const wasRouted = !!routedTo || !!card?.routed;
     forgetPending(captureId);
     deps.settled?.(captureId, view, createdAt);
-    if (filed && wasRouted && (!routedTo || view.collection?.id === routedTo)) {
-      if (card) setCard(key, { kind, createdAt, heard, captureId, result: view, state: "filed" });
-      announce(true);
-      return;
-    }
-    const at = wasRouted ? `${key}:final` : key;
     const waiting = status === "needs_confirmation";
     // Classified as its Notifications row classifies it (heldReason): a hold on a known table for its details (one it
     // could not fill in, a number that reads two ways, the agent's question) is "details", anything else "choose".
@@ -386,7 +373,7 @@ export function createCaptureQueue(deps: CaptureQueueDeps) {
     const needs = waiting ? (missing ? "details" : "choose") : undefined;
     const discarded = status === "discarded";
     const error = filed || discarded ? undefined : waiting ? NEEDS_NOTICE : (view.capture.error ?? undefined);
-    setCard(at, { kind, createdAt, heard, captureId, stage: null, stageDetail: null, state: filed ? "filed" : "failed", held: needs === "choose", needs, discarded, result: view, error });
+    setCard(key, { kind, createdAt, heard, captureId, stage: null, stageDetail: null, state: filed ? "filed" : "failed", held: needs === "choose", needs, discarded, result: view, error });
     announce(true);
   }
 

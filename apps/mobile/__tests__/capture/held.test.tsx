@@ -605,9 +605,6 @@ describe("auto-open", () => {
     expect(nextHeld([unread("a")], [])?.key).toBe("a");
     expect(nextHeld([unread("a")], ["a"])).toBeUndefined();
     expect(nextHeld([unread("a", { late: true })], [])).toBeUndefined();
-    // A routed entry's ending card is reported late when its routed card was.
-    expect(nextHeld([held("a", { held: false, late: true }), unread("a:final")], [])).toBeUndefined();
-    expect(nextHeld([held("a", { held: false }), unread("a:final")], [])?.key).toBe("a:final");
     // Any other details hold (the agent's question) waits in Notifications.
     expect(nextHeld([held("a", { held: false, needs: "details", result: missingHeld() })], [])).toBeUndefined();
   });

@@ -243,13 +243,15 @@ describe("mobile capture queue", () => {
 
     send(view({ stage: "routed", stageDetail: { app: "Money", table: "Expenses", collectionId: "col-1" } }));
     await flush();
-    expect(queue.snapshot()[0]).toMatchObject({ state: "filed", routed: true });
+    // Routed is not saved: the card keeps working until the save lands.
+    expect(queue.snapshot()[0]).toMatchObject({ state: "thinking", stage: "routed" });
     expect(queue.pending()).toEqual([{ captureId: "cap-1", collectionId: "col-1", heard: "nasi lemak" }]);
 
     send(view({ status: "saved", collection: { id: "col-1" } as CaptureResponse["collection"] }));
     await flush();
     expect(await store.all()).toEqual([]);
     expect(queue.pending()).toEqual([]);
+    expect(queue.snapshot()[0]).toMatchObject({ state: "filed" });
     expect(events).toEqual([false, true]);
     off();
   });

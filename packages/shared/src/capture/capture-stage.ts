@@ -21,8 +21,8 @@ export const routedApp = (d: StageDetail | null | undefined) => d?.app || d?.tab
 
 /**
  * The step in words, saying what the system is actually doing (never a guess ahead of it), in everyday words: "Working
- * out what you said", "Understanding what you want", "Choosing where to save", "Saved to Money" (routed: the app it
- * went to), "Filling in the details", "Saving to Expenses"; before the first step is known, "Saving…", the word a
+ * out what you said", "Understanding what you want", "Choosing where to save", "Saving to Money" (routed: the app it
+ * is going to, not saved yet), "Filling in the details", "Saving to Expenses"; before the first step is known, "Saving…", the word a
  * Notifications row uses for an entry still on its way (NOTIFICATION_STATUS.working).
  */
 export function stepLabel(stage: CaptureStep | null | undefined, detail?: StageDetail | null): string {
@@ -35,8 +35,10 @@ export function stepLabel(stage: CaptureStep | null | undefined, detail?: StageD
       return "Understanding what you want";
     case "filing":
       return "Choosing where to save";
-    case "routed":
-      return `Saved to ${routedApp(detail) ?? "your app"}`;
+    case "routed": {
+      const app = routedApp(detail);
+      return app ? `Saving to ${app}` : NOTIFICATION_STATUS.working;
+    }
     case "extracting":
       return "Filling in the details";
     case "saving":

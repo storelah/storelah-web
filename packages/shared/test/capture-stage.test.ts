@@ -16,8 +16,10 @@ test("capture stage: the card names each step in words, with the table once it i
   assert.equal(stepLabel("filing", at), "Choosing where to save");
   assert.equal(stepLabel("filing", { app: "Money" }), "Choosing where to save");
   assert.equal(stepLabel("filing", null), "Choosing where to save");
-  assert.equal(stepLabel("routed", routedAt), "Saved to Money");
-  assert.equal(stepLabel("routed", { table: "Expenses" }), "Saved to Expenses");
+  // Routed is not saved: it says where it is going, never "Saved".
+  assert.equal(stepLabel("routed", routedAt), "Saving to Money");
+  assert.equal(stepLabel("routed", { table: "Expenses" }), "Saving to Expenses");
+  assert.equal(stepLabel("routed", null), "Saving…");
   assert.equal(stepLabel("extracting", at), "Filling in the details");
   assert.equal(stepLabel("saving", at), "Saving to Expenses");
   assert.equal(stepLabel("saving"), "Saving…");

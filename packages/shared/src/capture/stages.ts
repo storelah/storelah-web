@@ -9,7 +9,8 @@
  *
  * "understanding" is the single Jev call that answers the table and the labels together. "routed" means a table won
  * with confidence: the entry goes there whatever happens next (a failure after it is held in that table, never
- * dropped), so the card shows it saved and bins it while the values are filled in. "filing" is the held path's table,
+ * dropped), and its table shows a pending row while the values are filled in. It is not saved yet: the card keeps
+ * saying what the server is doing and says saved only once the capture is ("saved"). "filing" is the held path's table,
  * the closest one, which the question will offer. A capture that ends without saving (nothing heard, no match, held
  * for confirmation) stops where it was; its final status says the rest. ("uploading" is the browser's own step, before
  * the job exists.)
