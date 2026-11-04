@@ -99,8 +99,6 @@ test("a card whose data cannot be computed says so, is logged, and the rest stil
 });
 
 test("uses line and category labels", () => {
-  assert.equal(usesLabel(0), "New");
-  assert.equal(usesLabel(1), "1 use");
-  assert.equal(usesLabel(1200), "1,200 uses");
+  assert.equal(usesLabel(), "New");
   assert.equal(TEMPLATE_CATEGORY_LABELS.health, "Health & fitness");
 });

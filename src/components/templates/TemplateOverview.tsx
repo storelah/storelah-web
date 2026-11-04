@@ -1,6 +1,6 @@
 /**
  * One template, as a reader looks at it before using it: its icon and name, its byline (bylineOf, as the Expo app's
- * page reads it: "14 uses" for Storelah's, "Ada · 3 uses" for someone's, "Draft by Ada"), its story and the things to
+ * page reads it: "Storelah · New" for Storelah's, "Ada · New" for someone's, "Draft by Ada"), its story and the things to
  * say to it (TemplateAbout; the description shows under the byline only beside a "good for" line, templateCopy), and
  * the whole overview drawn from sample data, as an app made from it would look once it has entries. Drawn on the
  * template's page (/templates/[slug], with its way back and its actions).
