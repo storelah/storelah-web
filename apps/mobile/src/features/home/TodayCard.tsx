@@ -146,6 +146,8 @@ type Props = {
   header: ReactNode;
   /** While recording, in place of the head and the rows, and the page holds still. */
   listening: ReactNode;
+  /** Home's "+" page: the blue paper stays, empty, with no Entries head and no rows. */
+  blank?: boolean;
 };
 
 /** The paper's torn top, standing on the paper below it. */
@@ -183,6 +185,7 @@ export function TodayCard({
   onOpenAll,
   header,
   listening,
+  blank = false,
 }: Props) {
   const router = useRouter();
   const reduced = useReducedMotion();
@@ -312,16 +315,17 @@ export function TodayCard({
   // Nothing to show and nothing left out: the table (or its open list) is truly empty.
   const empty = read && jobs.length === 0 && pending.length === 0 && kept.length === 0 && !count;
 
-  const entries: Entry[] = listening
-    ? []
-    : [
-        ...jobs.map((card): Entry => ({ key: `job:${card.key}`, kind: "job", card })),
-        ...pending.map((p): Entry => ({ key: `ghost:${p.captureId}`, kind: "ghost", transcript: p.transcript })),
-        ...(loading ? Array.from({ length: 2 }, (_, i): Entry => ({ key: `loading:${i}`, kind: "loading" })) : []),
-        ...(failedRead ? [{ key: "error", kind: "error" } as const] : []),
-        ...kept.map((item): Entry => ({ key: `item:${item.id}`, kind: "item", item })),
-        ...(empty ? [{ key: "empty", kind: "empty" } as const] : []),
-      ];
+  const entries: Entry[] =
+    listening || blank
+      ? []
+      : [
+          ...jobs.map((card): Entry => ({ key: `job:${card.key}`, kind: "job", card })),
+          ...pending.map((p): Entry => ({ key: `ghost:${p.captureId}`, kind: "ghost", transcript: p.transcript })),
+          ...(loading ? Array.from({ length: 2 }, (_, i): Entry => ({ key: `loading:${i}`, kind: "loading" })) : []),
+          ...(failedRead ? [{ key: "error", kind: "error" } as const] : []),
+          ...kept.map((item): Entry => ({ key: `item:${item.id}`, kind: "item", item })),
+          ...(empty ? [{ key: "empty", kind: "empty" } as const] : []),
+        ];
   const appName = bundle?.app.name ?? "This app";
 
   const renderRow = useCallback(
@@ -406,30 +410,32 @@ export function TodayCard({
     if (more.hasNext && !more.fetching && !more.failed) more.load();
   }, [more]);
 
-  const head = listening ?? (
-    <View style={styles.head} testID="home-today">
-      <Text style={HOME_TEXT.entries} accessibilityRole="header" numberOfLines={1} testID="home-today-head">
-        Entries
-      </Text>
-      {collection ? (
-        <PressableScale
-          onPress={onOpenAll}
-          accessibilityRole="link"
-          accessibilityLabel={total != null ? `All ${total} in ${collection.label}` : `All ${collection.label}`}
-          accessibilityHint="Shows the full list"
-          testID="home-today-all"
-          style={styles.more}
-        >
-          {total != null ? (
-            <Text style={HOME_TEXT.count} tone="ink3" tabular numberOfLines={1}>
-              {String(total)}
-            </Text>
-          ) : null}
-          <Icon name="chevronRight" size={18} tone="ink3" strokeWidth={1.7} />
-        </PressableScale>
-      ) : null}
-    </View>
-  );
+  const head =
+    listening ??
+    (blank ? null : (
+      <View style={styles.head} testID="home-today">
+        <Text style={HOME_TEXT.entries} accessibilityRole="header" numberOfLines={1} testID="home-today-head">
+          Entries
+        </Text>
+        {collection ? (
+          <PressableScale
+            onPress={onOpenAll}
+            accessibilityRole="link"
+            accessibilityLabel={total != null ? `All ${total} in ${collection.label}` : `All ${collection.label}`}
+            accessibilityHint="Shows the full list"
+            testID="home-today-all"
+            style={styles.more}
+          >
+            {total != null ? (
+              <Text style={HOME_TEXT.count} tone="ink3" tabular numberOfLines={1}>
+                {String(total)}
+              </Text>
+            ) : null}
+            <Icon name="chevronRight" size={18} tone="ink3" strokeWidth={1.7} />
+          </PressableScale>
+        ) : null}
+      </View>
+    ));
 
   return (
     <View style={styles.page}>

@@ -314,7 +314,7 @@ beforeEach(() => {
   tableRows = null;
   moneyTotal = 19;
   mockPush.mockClear();
-  useHomeStore.setState({ focused: false, slug: null });
+  useHomeStore.setState({ focused: false, slug: null, plus: false });
 });
 
 type ReactTestInstance = ReturnType<typeof screen.getByTestId>;
@@ -413,21 +413,106 @@ describe("Home", () => {
     expect(screen.queryByTestId(/^home-today-done-/)).toBeNull();
   });
 
-  it("steps through the apps by ‹ › and the dots, with no way to a new app here", () => {
-    show();
-    expect(screen.getByTestId("home-sphere")).toBeOnTheScreen();
-    expect(screen.getByTestId("home-title")).toHaveTextContent("Money");
-    expect(screen.getByRole("button", { name: "Previous app" })).toBeDisabled();
+  const next = () =>
     act(() => {
       fireEvent(screen.getByRole("button", { name: "Next app" }), "accessibilityAction", {
         nativeEvent: { actionName: "activate" },
       });
     });
+
+  it("steps through the apps by ‹ ›, then on to the + page, greyed at each end", () => {
+    show();
+    expect(screen.getByTestId("home-sphere")).toBeOnTheScreen();
+    expect(screen.getByTestId("home-title")).toHaveTextContent("Money");
+    expect(screen.getByRole("button", { name: "Previous app" })).toBeDisabled();
+    next();
     expect(useHomeStore.getState().slug).toBe("todos");
     expect(screen.getByTestId("home-title")).toHaveTextContent("To-dos");
-    expect(screen.getByRole("button", { name: "Next app" })).toBeDisabled();
     expect(screen.getByRole("tab", { name: "To-dos", selected: true })).toBeOnTheScreen();
+    expect(screen.getByRole("button", { name: "Next app" })).not.toBeDisabled();
+    next();
+    expect(useHomeStore.getState().plus).toBe(true);
+    expect(screen.getByTestId("home-title")).toHaveTextContent("New app");
+    expect(screen.getByRole("button", { name: "Next app" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Previous app" })).not.toBeDisabled();
+    expect(screen.getByRole("tab", { name: "New app", selected: true })).toBeOnTheScreen();
     expect(screen.queryByText("+ New")).toBeNull();
+  });
+
+  it("draws the + page: New app, one Templates card that opens the gallery, no Open and an empty paper", () => {
+    show();
+    next();
+    next();
+    expect(screen.getByTestId("home-date")).toHaveTextContent("Friday, 16 October");
+    expect(screen.getByTestId("home-sphere")).toBeOnTheScreen();
+    expect(screen.queryByTestId("home-open")).toBeNull();
+    expect(screen.queryByText("Entries")).toBeNull();
+    expect(screen.queryByText("Nothing yet.")).toBeNull();
+    expect(screen.queryByText("Teh tarik")).toBeNull();
+    expect(screen.getByTestId("home-paper-top")).toBeOnTheScreen();
+    // The dots, then the + mark lit, in the same row; only one + on Home, the card's.
+    const dots = within(screen.getByTestId("home-dots"));
+    expect(dots.getAllByRole("tab").map((t) => t.props.accessibilityLabel)).toEqual(["Money", "To-dos", "New app"]);
+    const card = screen.getByRole("button", { name: "Templates" });
+    expect(within(card).getByText("Templates")).toBeOnTheScreen();
+    expect(screen.getAllByTestId("home-new-card")).toHaveLength(1);
+    fireEvent.press(card);
+    expect(mockPush).toHaveBeenLastCalledWith("/templates");
+    // Leaving it by a dot goes back to that app.
+    act(() => {
+      fireEvent(screen.getByRole("tab", { name: "Money" }), "accessibilityAction", {
+        nativeEvent: { actionName: "activate" },
+      });
+    });
+    expect(useHomeStore.getState()).toMatchObject({ slug: "money", plus: false });
+    expect(screen.getByTestId("home-title")).toHaveTextContent("Money");
+  });
+
+  it("reaches the + page from its mark in the dots, and a new app selected lands on that app, not on +", () => {
+    show();
+    act(() => {
+      fireEvent(screen.getByRole("tab", { name: "New app" }), "accessibilityAction", {
+        nativeEvent: { actionName: "activate" },
+      });
+    });
+    expect(screen.getByTestId("home-title")).toHaveTextContent("New app");
+    // Setup's landing (SetupRunner) selects the new app: Home is on it, not on +.
+    act(() => useHomeStore.getState().select("todos"));
+    expect(useHomeStore.getState().plus).toBe(false);
+    expect(screen.getByTestId("home-title")).toHaveTextContent("To-dos");
+  });
+
+  it("lets a capture made on the + page show as the floating cards do with no app in view", () => {
+    useHomeStore.setState({ plus: true });
+    mockCards = [{ key: "k1", kind: "text", heard: "kopi", state: "thinking", stage: "understanding", createdAt: 0 }];
+    show();
+    expect(screen.getByTestId("home-title")).toHaveTextContent("New app");
+    expect(useHomeStore.getState().inline).toBe(false);
+    expect(screen.queryByText("“kopi”")).toBeNull();
+  });
+
+  it("clamps the page when an app is deleted: off a deleted app onto an app, and the + page stays last", async () => {
+    show();
+    next();
+    expect(screen.getByTestId("home-title")).toHaveTextContent("To-dos");
+    const apps = client?.getQueryData<{ apps: { slug: string }[] }>(qk.apps)?.apps ?? [];
+    act(() => client?.setQueryData(qk.apps, { apps: apps.filter((a) => a.slug !== "todos") }));
+    await waitFor(() => expect(screen.getByTestId("home-title")).toHaveTextContent("Money"));
+    const dots = within(screen.getByTestId("home-dots"));
+    expect(dots.getAllByRole("tab").map((t) => t.props.accessibilityLabel)).toEqual(["Money", "New app"]);
+    // One app: ‹ greyed, › to the + page.
+    expect(screen.getByRole("button", { name: "Previous app" })).toBeDisabled();
+    next();
+    expect(screen.getByTestId("home-title")).toHaveTextContent("New app");
+  });
+
+  it("has no + page while the apps load, and none with no apps", async () => {
+    useHomeStore.setState({ plus: true });
+    show();
+    act(() => client?.setQueryData(qk.apps, { apps: [] }));
+    await waitFor(() => expect(screen.queryByTestId("home-pager")).toBeNull());
+    expect(screen.queryByText("New app")).toBeNull();
+    expect(screen.queryByTestId("home-new-card")).toBeNull();
   });
 
   it("selects another app from its dot and lists its open tasks", () => {
