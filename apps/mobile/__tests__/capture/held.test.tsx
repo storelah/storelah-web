@@ -626,6 +626,12 @@ describe("auto-open", () => {
     expect(nextHeld([held("a", { held: false, needs: "details", result: missingHeld() })], [])).toBeUndefined();
   });
 
+  it("opens low only for a hold that just asks one question", () => {
+    expect(heldHref("cap 1", "k1")).toBe("/held/cap%201?key=k1");
+    expect(heldHref("cap 1", "k1", true)).toBe("/held/cap%201?key=k1&short=1");
+    expect(heldHref("cap 1", undefined, true)).toBe("/held/cap%201?short=1");
+  });
+
   it("opens the sheet once, waits for the dock to be idle and for an open sheet to close", () => {
     const { rerender } = renderHook(
       ({ cards, idle }: { cards: CaptureCard[]; idle: boolean }) => useHeldAutoOpen(cards, idle),

@@ -42,9 +42,14 @@ export function claimHeldSheet(captureId: string): () => void {
   };
 }
 
-/** The held sheet of a capture; `key` is its dock card, so settling it there turns that card filed. */
-export const heldHref = (captureId: string, key?: string): Href =>
-  `/held/${encodeURIComponent(captureId)}${key ? `?key=${encodeURIComponent(key)}` : ""}` as Href;
+/**
+ * The held sheet of a capture; `key` is its dock card, so settling it there turns that card filed. `short`: it only asks
+ * one question (repeatsHold), so it opens low instead of leaving white under its buttons (RootStack's detents).
+ */
+export const heldHref = (captureId: string, key?: string, short?: boolean): Href => {
+  const query = [key ? `key=${encodeURIComponent(key)}` : "", short ? "short=1" : ""].filter(Boolean).join("&");
+  return `/held/${encodeURIComponent(captureId)}${query ? `?${query}` : ""}` as Href;
+};
 
 /** Held for its app, or held in its table with nothing of it read (unreadHold) or to ask if it counts twice (repeatsHold). */
 const opensItself = (c: CaptureCard) =>
@@ -68,6 +73,7 @@ export function useHeldAutoOpen(cards: readonly CaptureCard[], idle: boolean): v
   const next = nextHeld(cards, offered);
   const captureId = next?.captureId;
   const key = next?.key;
+  const short = !!next?.result && repeatsHold(next.result.capture);
   useEffect(() => {
     if (!captureId || !key || open || !idle || !writable) return;
     // Read live, not from this render: an effect run again in the same commit (StrictMode in a dev build) would
@@ -78,6 +84,6 @@ export function useHeldAutoOpen(cards: readonly CaptureCard[], idle: boolean): v
     // The slot is taken now, before the route mounts (the route takes it over and frees it however it ends): the next
     // held card waits for this one instead of opening a second sheet in the same frame.
     setOpen(captureId);
-    router.push(heldHref(captureId, key));
-  }, [captureId, key, open, idle, writable]);
+    router.push(heldHref(captureId, key, short));
+  }, [captureId, key, short, open, idle, writable]);
 }

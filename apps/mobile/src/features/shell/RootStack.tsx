@@ -21,7 +21,13 @@ export function RootStack() {
       <Stack.Screen name="numbers" options={{ presentation: "card" }} />
       <Stack.Screen name="setup" options={{ presentation: "card" }} />
       <Stack.Screen name="apps/[slug]/identity" options={sheet([0.6, 1])} />
-      <Stack.Screen name="held/[id]" options={sheet([0.6, 1])} />
+      {/* A hold that only asks one question opens low (`short`, heldHref), so no white is left under its buttons. */}
+      <Stack.Screen
+        name="held/[id]"
+        options={({ route }) =>
+          sheet((route.params as { short?: string } | undefined)?.short === "1" ? [0.4, 1] : [0.6, 1])
+        }
+      />
       {/* One entry sheet at a time: a row pushes this route per tap, so taps landing while one is opening or open
           (quick taps, the same row twice, another row) would each stack another sheet. Singular, a second push brings
           the open sheet forward on the new entry instead. It fits its contents, on the detail's dark ground. */}
