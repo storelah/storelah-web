@@ -21,11 +21,12 @@
  *
  * A "none of these" decision for something that still looks like an entry is held for confirmation with the top two
  * tables as suggestions, never silently dropped; "failed" is for chit-chat, silence and nothing usable. Once a table
- * has won with confidence the entry is "routed" there (the card bins it at once), and from then on it is never failed:
+ * has won with confidence the entry is "routed" there, and from then on it is never failed:
  * when EXTRACT cannot read it (a model failure: an answer still unusable after its repair turn, every attempt failing)
  * it is held in that table with every field empty and `decision.unfilled: "extract_failed"`; when EXTRACT's valid
  * answer holds nothing usable it is held for its details (`nothing_found`, `no_usable_values`); when the table is full
- * it is held with its rows.
+ * it is held with its rows. Money in named like a source the app adds by itself, in a pay month it comes in
+ * ("Salary masuk" on payday), is held as it was read to ask whether to add it too (`decision.repeatsAlready`).
  * A provider error is thrown, so the job retries the capture; should every attempt throw, the job's give-up holds the
  * entry in the last table it was routed to.
  */
@@ -72,7 +73,8 @@ import {
 import { lastTable, rememberLastTable } from "@/lib/ingest/schema-cache";
 import type { ParsedValues } from "@/lib/ingest/types";
 import { putObject } from "@/lib/storage/s3";
-import { CHECK_AMOUNTS, ONLY_PLACE_ERROR, UNFILLED_PREFIX, type Unfilled } from "@/lib/held-reason";
+import { CHECK_AMOUNTS, ONLY_PLACE_ERROR, repeatsQuestion, UNFILLED_PREFIX, type Unfilled } from "@/lib/held-reason";
+import { repeatsAlready } from "@/lib/money/repeats";
 import { STT_FAILED_MESSAGE, SttFailedError, sttUsesVocabulary, transcribe, type Transcription } from "./asr";
 import { stripVocabularyEcho } from "@/lib/ingest/vocab-echo";
 import { keytermWaitMs, peekKeyterms, RECENT_PER_TABLE, refreshKeyterms, termsFromSchema, type KeytermRecord, type KeytermTable } from "@/lib/ingest/keyterms";
@@ -956,6 +958,23 @@ async function runCaptureInner(input: CaptureInput): Promise<CaptureResult> {
   // instead of saved.
   if (out.reading.read && out.reading.numbers?.held) {
     const capture = await finish(draft, { ...base(), status: "needs_confirmation", decision: decisionJson, extraction, entries, confidence, collectionId: target.id, error: CHECK_AMOUNTS });
+    return { capture, collection: ctxOf(target) };
+  }
+
+  // Money in named like a source the app adds by itself, in a pay month it comes in ("Salary masuk" on top of the
+  // salary): held to ask whether to add this one too, as it was read (src/lib/money/repeats.ts).
+  const repeats = await repeatsAlready(input.tenantId, target.id, entries, clock.today);
+  if (repeats) {
+    const capture = await finish(draft, {
+      ...base(),
+      status: "needs_confirmation",
+      decision: { ...decisionJson, repeatsAlready: repeats },
+      extraction,
+      entries,
+      confidence,
+      collectionId: target.id,
+      error: repeatsQuestion(repeats),
+    });
     return { capture, collection: ctxOf(target) };
   }
 

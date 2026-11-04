@@ -6,7 +6,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { FieldDTO as Field } from "../src/domain/dto";
-import { heldMissing, heldPlaces, heldReason, placeName, unreadHold } from "../src/capture/held-reason";
+import { heldMissing, heldPlaces, heldReason, placeName, repeatsQuestion, unreadHold } from "../src/capture/held-reason";
 
 const field = (key: string, type: Field["type"]): Field => ({ id: key, tenantId: "t", collectionId: "col-1", key, label: key, type, required: false, options: {}, description: "", position: 0 });
 const fields = [field("item", "text"), field("amount", "currency"), field("date", "date")];
@@ -65,4 +65,12 @@ test("held reason: an entry whose details could not be read at all is an unread 
   assert.equal(unreadHold({ ...capture, collectionId: null }), false);
   assert.equal(unreadHold({ ...capture, decision: { unfilled: "nothing_found" } }), false);
   assert.equal(unreadHold({ decision: { suggestions: [] }, collectionId: null }), false);
+});
+
+test("held reason: money in named like a source the app adds by itself asks before adding it, with no fields", () => {
+  const capture = { decision: { repeatsAlready: { sourceId: "s", name: "Salary", payday: true } }, collectionId: "col-1", entries: [{ item: "Salary masuk", amount: 3300 }] };
+  assert.deepEqual(heldReason(capture), { kind: "missing" });
+  assert.deepEqual(heldMissing(capture, fields), { keys: [], question: "Your salary is added by itself on payday. Add this one too?" });
+  assert.equal(repeatsQuestion({ name: "Rental from Ali", payday: false }), "Your rental from Ali is added by itself each month. Add this one too?");
+  assert.equal(repeatsQuestion({ name: "ASB dividend", payday: false }), "Your ASB dividend is added by itself each month. Add this one too?");
 });

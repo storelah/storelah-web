@@ -61,8 +61,24 @@ export type NumberCheck = { kinds: string[]; held: boolean; still?: string[] };
 /** The question a held entry with numbers to check asks. */
 export const CHECK_AMOUNTS = "Check the amounts.";
 
+/**
+ * Money in named like a source the app adds by itself, in a pay month it comes in (`decision.repeatsAlready`, from the
+ * pipeline's check, src/lib/money/repeats.ts): held to ask before it counts twice. `payday`: the source starts the pay
+ * month (the salary).
+ */
+export type RepeatsAlready = { sourceId: string; name: string; payday: boolean };
+
+/** Why a capture named like a repeating source is held: "Your salary is added by itself on payday. Add this one too?" */
+export function repeatsQuestion(r: Pick<RepeatsAlready, "name" | "payday">): string {
+  const name = r.name.trim();
+  // "Salary" reads "salary"; a name that starts in capitals ("ASB") stays as it is.
+  const said = /^\p{Lu}\p{Ll}/u.test(name) ? name[0].toLowerCase() + name.slice(1) : name;
+  return `Your ${said} is added by itself ${r.payday ? "on payday" : "each month"}. Add this one too?`;
+}
+
 type Decision = {
   agent?: boolean;
+  repeatsAlready?: RepeatsAlready;
   unfilled?: Unfilled;
   decimalsRecovered?: AmountReading[];
   numberCheck?: NumberCheck;
@@ -114,7 +130,7 @@ export function amountQuestion(readings: readonly AmountReading[], fields?: read
 }
 
 /**
- * A hold on a known table, waiting on details: those fields' keys and the question. Four kinds:
+ * A hold on a known table, waiting on details: those fields' keys and the question. Five kinds:
  *  - the pipeline's routed entry it could not fill in (`decision.unfilled`): the fields the held row leaves empty, or
  *    every field when its values were there but could not be saved (invalid, or the table full), and `any` (one value
  *    is enough to save it);
@@ -123,6 +139,8 @@ export function amountQuestion(readings: readonly AmountReading[], fields?: read
  *  - the pipeline's routed entry whose numbers looked wrong on two readings (`decision.numberCheck.held`): the
  *    table's number and money fields, and "Check the amounts."; the same for one whose numbers EXTRACT failed to read
  *    (`decision.extractFailed`, older captures), held with a rule-built reading;
+ *  - the pipeline's Money in entry named like a source the app adds by itself (`decision.repeatsAlready`): no fields,
+ *    and a question saying why ("Your salary is added by itself on payday. Add this one too?"); Save adds it as read;
  *  - the voice agent's (the agent's `missing`; for an unclear date, which it does not list, the table's date fields),
  *    with its question.
  * Null for every other hold. Without `fields` (a Notifications row, which does not load its table's columns) both still count,
@@ -139,6 +157,7 @@ export function heldMissing(capture: CaptureLike, fields?: FieldLike[]): { keys:
     const keys = (checkAll ? (fields ?? []) : empty).map((f) => f.key);
     return { keys, question: "What should be saved?", any: true };
   }
+  if (d.repeatsAlready && capture.collectionId) return { keys: [], question: repeatsQuestion(d.repeatsAlready) };
   if (d.decimalsRecovered?.length && capture.collectionId && !d.suggestions?.length && !d.agent) {
     const keys = [...new Set(d.decimalsRecovered.map((r) => r.field))];
     return { keys, question: amountQuestion(d.decimalsRecovered, fields) };
