@@ -922,6 +922,8 @@ has verified are offered, and today that is Expenses (slug `personal-finance`).
   code and the release path never import. `agent/tests/template-adoption.test.ts` proves the seed and the reads on Postgres.
 - **One Home on the phone.** The apps grid that Apps pushed over Home is gone (`docs/architecture/mobile.md`, "One Home,
   templates only"). The web keeps its Apps page.
+- **Commitments keep their real dates.** The owner's decision of 2026-11-04: a commitment lands on its own day, so rent on
+  the 30th with payday on the last day gives pay months with none and then two. That is right; don't "fix" it.
 
 ## Rejected
 
