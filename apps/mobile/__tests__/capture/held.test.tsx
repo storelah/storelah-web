@@ -14,6 +14,8 @@ import { pickApps } from "@storelah/shared/capture/held-places";
 import type { CaptureCard, CaptureQueue } from "@storelah/shared/capture/queue-core";
 import type { CaptureResponse, FieldDTO } from "@storelah/shared/domain/dto";
 
+import { FAILED_STAY_MS } from "@/store/dock";
+import { useCardOutcome } from "@/features/capture/JobCardStack";
 import { CaptureResult } from "@/features/capture/held/CaptureResult";
 import { Distribution } from "@/features/capture/held/Distribution";
 import { appZoneStamp, EntryFields, FieldValueInput, storedValue } from "@/features/capture/held/EntryFields";
@@ -624,6 +626,20 @@ describe("auto-open", () => {
     expect(nextHeld([repeats("a", { late: true })], [])).toBeUndefined();
     // Any other details hold (the agent's question) waits in Notifications.
     expect(nextHeld([held("a", { held: false, needs: "details", result: missingHeld() })], [])).toBeUndefined();
+  });
+
+  it("keeps a card until its sheet has opened, however long the text field holds it up", () => {
+    jest.useFakeTimers();
+    const onDismiss = jest.fn();
+    const card = held("a", { held: false, state: "failed", needs: "details", result: repeatsHeld() });
+    renderHook(() => useCardOutcome(card, "Add details", onDismiss));
+    act(() => jest.advanceTimersByTime(FAILED_STAY_MS * 3));
+    expect(onDismiss).not.toHaveBeenCalled();
+    // Offered as it opens: only now does it clear, as any ending without a save does.
+    act(() => useHeldSheetStore.getState().offer("a"));
+    act(() => jest.advanceTimersByTime(FAILED_STAY_MS));
+    expect(onDismiss).toHaveBeenCalledWith("a");
+    jest.useRealTimers();
   });
 
   it("opens low only for a hold that just asks one question", () => {

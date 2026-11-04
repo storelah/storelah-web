@@ -7,28 +7,15 @@
 // other back through the gate, so opening it there would only bounce the person through "/".
 import { router, type Href } from "expo-router";
 import { useEffect } from "react";
-import { create } from "zustand";
 
-import { repeatsHold, unreadHold } from "@storelah/shared/capture/held-reason";
+import { repeatsHold } from "@storelah/shared/capture/held-reason";
 import type { CaptureCard } from "@storelah/shared/capture/queue-core";
 
 import { useSession } from "@/lib/auth/session";
 
-type HeldSheetState = {
-  /** Card keys already offered a sheet: each opens once, however it was closed. */
-  offered: string[];
-  /** The capture whose held route is up, or was just pushed: the one-sheet slot. */
-  open: string | null;
-  offer: (key: string) => void;
-  setOpen: (captureId: string | null) => void;
-};
+import { sheetToCome, useHeldSheetStore } from "./sheet-store";
 
-export const useHeldSheetStore = create<HeldSheetState>((set) => ({
-  offered: [],
-  open: null,
-  offer: (key) => set((s) => (s.offered.includes(key) ? s : { offered: [...s.offered, key] })),
-  setOpen: (open) => set({ open }),
-}));
+export { sheetToCome, useHeldSheetStore };
 
 /**
  * Takes the one-sheet slot for `captureId` and returns its release, which frees the slot only while it is still this
@@ -51,15 +38,9 @@ export const heldHref = (captureId: string, key?: string, short?: boolean): Href
   return `/held/${encodeURIComponent(captureId)}${query ? `?${query}` : ""}` as Href;
 };
 
-/** Held for its app, or held in its table with nothing of it read (unreadHold) or to ask if it counts twice (repeatsHold). */
-const opensItself = (c: CaptureCard) =>
-  !!c.held || (c.needs === "details" && !!c.result && (unreadHold(c.result.capture) || repeatsHold(c.result.capture)));
-
-/**
- * The next card whose sheet should open by itself (opensItself), here and now, not offered yet.
- */
+/** The next card whose sheet should open by itself. */
 export function nextHeld(cards: readonly CaptureCard[], offered: readonly string[]): CaptureCard | undefined {
-  return cards.find((c) => opensItself(c) && !!c.captureId && !!c.result && !offered.includes(c.key) && !c.late);
+  return cards.find((c) => sheetToCome(c, offered));
 }
 
 /**

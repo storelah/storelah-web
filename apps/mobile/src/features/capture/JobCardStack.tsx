@@ -19,6 +19,7 @@ import { EASE_OUT, KEEP_UNDER_REDUCE_MOTION } from "@/ui/motion";
 import { PressableScale } from "@/ui/Pressable";
 import { Text } from "@/ui/Text";
 import { CARD_SHADOW, COLORS, RADII, SPACE, type Tone } from "@/ui/tokens";
+import { sheetToCome, useHeldSheetStore } from "@/features/capture/held/sheet-store";
 import { heldSaveLine, useHeldSaves } from "@/features/capture/held/saves";
 import { binTarget, remeasureBinTarget } from "@/store/bin-targets";
 import { FAILED_STAY_MS, FILED_REST_MS } from "@/store/dock";
@@ -141,7 +142,8 @@ const dismiss = dismissCard;
  * into the visible few or moves between the floating stack and Home's Today card, so what was felt is remembered by
  * key, not by this mount. iOS has no live regions, so VoiceOver hears the outcome as the haptic plays (Android's polite
  * live region on the card already speaks it). A layout effect, so the haptic plays in the frame that first draws the
- * tick. An ending without a save then clears itself after FAILED_STAY_MS (informational only).
+ * tick. An ending without a save then clears itself after FAILED_STAY_MS (informational only), unless its sheet is
+ * still to open: with the card gone, nothing would open it (a text field or a recording can hold it up for any time).
  */
 export function useCardOutcome(card: CaptureCard, outcome: string, onDismiss: (key: string) => void) {
   const ending = cardEnding(card);
@@ -159,11 +161,12 @@ export function useCardOutcome(card: CaptureCard, outcome: string, onDismiss: (k
     if (Platform.OS === "ios") AccessibilityInfo.announceForAccessibility(outcome);
   }, [ending, card.late, card.key, outcome]);
 
+  const sheetComing = useHeldSheetStore((s) => sheetToCome(card, s.offered));
   useEffect(() => {
-    if (!failed) return;
+    if (!failed || sheetComing) return;
     const timer = setTimeout(() => dismiss(card.key, latest.current), FAILED_STAY_MS);
     return () => clearTimeout(timer);
-  }, [failed, card.key]);
+  }, [failed, sheetComing, card.key]);
   return latest;
 }
 
