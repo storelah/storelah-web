@@ -1,6 +1,6 @@
 /**
- * AI processing consent, given once per person on the app's consent screen (apps/mobile/app/(auth)/consent.tsx) and
- * stored on the user (auth_users.ai_consent_at), so it follows them to every device. GET /api/me reports it.
+ * AI processing consent, given once per person on the app's consent screen (apps/mobile/app/(auth)/consent.tsx) or the
+ * web's (src/components/auth/ConsentGate.tsx) and stored on the user (auth_users.ai_consent_at), so it follows them to every device. GET /api/me reports it.
  */
 import { eq, sql } from "drizzle-orm";
 import { db } from "@/lib/db/client";
