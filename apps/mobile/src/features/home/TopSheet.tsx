@@ -423,10 +423,11 @@ const styles = StyleSheet.create({
   inPlace: { paddingTop: HOME_HEAD.pageTop, paddingHorizontal: SPACE.md },
   stack: { gap: SPACE.sm },
   nothing: { paddingVertical: SPACE.lg, textAlign: "center" },
+  // As tall with "Open ›" as without it (it is 36 high, under the padding), so the dots sit the same on the "+" page.
   foot: {
     flexDirection: "row",
     alignItems: "center",
-    minHeight: 36,
+    minHeight: 36 + SPACE.xs,
     paddingTop: SPACE.xs,
     paddingHorizontal: SPACE.md,
   },
