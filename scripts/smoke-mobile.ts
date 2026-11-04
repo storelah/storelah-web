@@ -251,12 +251,17 @@ async function main() {
     const noPage = await call(routes.componentData(pagerId, { page: 99 }));
     expect(noPage.status === 404, `GET ${routes.componentData(pagerId, { page: 99 })} is 404 (got ${noPage.status})`);
 
-    // The web's way in and its Data: the notice in place of Use and Customise, Add only on the tables a person writes,
-    // and a row the app added can't be selected. Each row a person can delete says whether it is selected.
+    // The web's way in and its Data: their own app, or the notice, in place of Use and Customise, Add only on the tables
+    // a person writes, and a row the app added can't be selected. Each row a person can delete says whether it is selected.
     const webPage = await call(`/templates/${expensesSlug}`);
     expect(
-      webPage.status === 200 && String(webPage.body).includes(SETUP_NEEDED_WEB_REASON) && !String(webPage.body).includes("Use template") && !String(webPage.body).includes("Customise template"),
-      "the web's template page shows the notice in place of Use and Customise",
+      webPage.status === 200 &&
+        String(webPage.body).includes(`/apps/${setupSlug}`) &&
+        String(webPage.body).includes("Open ") &&
+        !String(webPage.body).includes(SETUP_NEEDED_WEB_REASON) &&
+        !String(webPage.body).includes("Use template") &&
+        !String(webPage.body).includes("Customise template"),
+      "the web's template page opens the app set up from it, in place of the notice, Use and Customise",
     );
     await seedTemplates({ log: false });
     const published = String((await call("/templates/personal-finance")).body);
