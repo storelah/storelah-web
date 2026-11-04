@@ -25,8 +25,8 @@
  * when EXTRACT cannot read it (a model failure: an answer still unusable after its repair turn, every attempt failing)
  * it is held in that table with every field empty and `decision.unfilled: "extract_failed"`; when EXTRACT's valid
  * answer holds nothing usable it is held for its details (`nothing_found`, `no_usable_values`); when the table is full
- * it is held with its rows. Money in named like a source the app adds by itself, in a pay month it comes in
- * ("Salary masuk" on payday), is held as it was read to ask whether to add it too (`decision.repeatsAlready`).
+ * it is held with its rows. Money in that is a source the app adds by itself, in a pay month it comes in ("Salary masuk"
+ * or "gaji masuk" on payday), is held as it was read to ask whether to add it too (`decision.repeatsAlready`).
  * A provider error is thrown, so the job retries the capture; should every attempt throw, the job's give-up holds the
  * entry in the last table it was routed to.
  */
@@ -85,6 +85,7 @@ import { traced } from "./tracing";
 import { withUsageStep } from "@/lib/usage/context";
 import { extractModel, generateValidatedJson } from "./qwen";
 import { ensureFieldContexts } from "./field-context";
+import { askSameIncome } from "./same-income";
 import { fallbackUserPrompt, FALLBACK_SYSTEM_PROMPT } from "@/prompts/PROMPTS-INGEST-DATA/DECIDE/fallback";
 import { buildQuestions, decideState, NONE, pastEntriesBlock, UNKNOWN, type AppCtx, type DecideContext } from "@/prompts/PROMPTS-INGEST-DATA/DECIDE/questions";
 
@@ -422,12 +423,14 @@ async function extractEntries(transcript: string, collection: Pick<ExtractTable,
 
 /**
  * The model calls a capture makes and the field-context writer, in one place so a test can stand in for them
- * (agent/tests/capture-extract.test.ts): DECIDE's answers, EXTRACT's reading, and ensureFieldContexts.
+ * (agent/tests/capture-extract.test.ts): DECIDE's answers, EXTRACT's reading, ensureFieldContexts, and whether Money in
+ * is the same income as a repeating source (src/lib/money/repeats.ts).
  */
 export const captureModels = {
   decide: answerQuestions,
   extract: extractEntries,
   fieldContexts: (tenantId: string, collectionId: string) => ensureFieldContexts(tenantId, collectionId),
+  sameIncome: askSameIncome,
 };
 
 /** One capture, end to end, as one LangSmith run in STORELAH-INGEST-DATA-AND-BIN. */
@@ -961,9 +964,10 @@ async function runCaptureInner(input: CaptureInput): Promise<CaptureResult> {
     return { capture, collection: ctxOf(target) };
   }
 
-  // Money in named like a source the app adds by itself, in a pay month it comes in ("Salary masuk" on top of the
-  // salary): held to ask whether to add this one too, as it was read (src/lib/money/repeats.ts).
-  const repeats = await repeatsAlready(input.tenantId, target.id, entries, clock.today);
+  // Money in that is a source the app adds by itself, in a pay month it comes in ("Salary masuk" or "gaji masuk" on top
+  // of the salary): held to ask whether to add this one too, as it was read (src/lib/money/repeats.ts). May make one small
+  // model call per row; no transaction is open here.
+  const repeats = await repeatsAlready(input.tenantId, target.id, entries, clock.today, captureModels.sameIncome, input.captureId);
   if (repeats) {
     const capture = await finish(draft, {
       ...base(),
