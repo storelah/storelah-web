@@ -387,7 +387,12 @@ export const NewTemplateRequest = Type.Object({
 });
 export const SpecExport = Type.Object({ warnings: Type.Array(Type.String()), skipped: Type.Array(Type.String()) });
 export const NewTemplateResponse = Type.Intersect([Type.Object({ template: Template }), SpecExport]);
-export const TemplateResponse = Type.Object({ template: Template, warnings: Type.Optional(Type.Array(Type.String())) });
+export const TemplateResponse = Type.Object({
+  template: Template,
+  warnings: Type.Optional(Type.Array(Type.String())),
+  /** The caller's app set up from this template, to open instead of setting it up again; null when they have none. */
+  yours: Type.Optional(Nullable(Type.Object({ slug: Type.String(), name: Type.String() }))),
+});
 export const AdoptResponse = Type.Object({ slug: Type.String(), name: Type.String() });
 /** A template's setup answers, by each step's `answer`, and the phone's key for this one setup (a retry sends it again). */
 export const SetupRequest = Type.Object({ answers: Json, clientKey: Type.String({ minLength: 8, maxLength: 64, pattern: "^[A-Za-z0-9_-]+$" }) });

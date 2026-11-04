@@ -1,5 +1,6 @@
 # Templates (Settings → Templates): the gallery lists Storelah's one template, Expenses (no category chips); its card opens
-# the template's page with Use this template; Back returns to the gallery, then Settings and Notifications.
+# the template's page. The seeded account already set Expenses up (mobile-e2e-seed.ts), so its foot reads Open Expenses
+# instead of Use this template; Back returns to the gallery, then Settings and Notifications.
 appId: com.storelah.app
 name: Templates gallery
 tags: [templates]
@@ -29,13 +30,16 @@ tags: [templates]
     id: "template-card-exercise"
 - waitForAnimationToEnd
 - takeScreenshot: SIM-M6-templates
-# Expenses starts through its setup steps: Use this template, no Customise.
+# Expenses already set up: Open Expenses, not Use this template, and no Customise.
 - tapOn:
     id: "template-card-personal-finance"
 - extendedWaitUntil:
     visible:
-      id: "template-use"
+      id: "template-open"
     timeout: 30000
+- assertVisible: "Open Expenses"
+- assertNotVisible:
+    id: "template-use"
 - assertVisible:
     id: "template-screen"
 - assertVisible: "Say it like this"

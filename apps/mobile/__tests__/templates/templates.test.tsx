@@ -2,8 +2,10 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react-native";
 import type { ReactNode } from "react";
 import { Alert } from "react-native";
+import { SafeAreaProvider } from "react-native-safe-area-context";
 
 import { previewOverview } from "@storelah/shared/templates/preview-overview";
+import { EXPENSES_V2 } from "@storelah/shared/templates/expenses";
 import type { TemplateSpec } from "@storelah/shared/templates/spec";
 
 import { Gallery } from "@/features/templates/Gallery";
@@ -11,6 +13,7 @@ import type { Template } from "@/features/templates/preview";
 import { TemplateDetail } from "@/features/templates/TemplateDetail";
 import { TemplatePreview } from "@/features/templates/TemplatePreview";
 import { useSession } from "@/lib/auth/session";
+import { useHomeStore } from "@/store/home";
 
 // Every template Storelah has seeded (the test-only agent/tests/fixtures/templates.ts, whose web imports are type-only):
 // real specs that use every Overview component, as the old apps people still have do. Required, not imported, so the
@@ -85,13 +88,19 @@ function template(over: Partial<Template> = {}): Template {
   };
 }
 
+const METRICS = { frame: { x: 0, y: 0, width: 390, height: 844 }, insets: { top: 47, left: 0, right: 0, bottom: 34 } };
+
 let client: QueryClient;
 function show(node: ReactNode) {
   // No garbage-collection timers (Infinity schedules none), so a finished mutation does not keep jest alive.
   client = new QueryClient({
     defaultOptions: { queries: { retry: false, gcTime: Infinity }, mutations: { gcTime: Infinity } },
   });
-  return render(<QueryClientProvider client={client}>{node}</QueryClientProvider>);
+  return render(
+    <SafeAreaProvider initialMetrics={METRICS}>
+      <QueryClientProvider client={client}>{node}</QueryClientProvider>
+    </SafeAreaProvider>,
+  );
 }
 
 beforeEach(() => {
@@ -215,7 +224,7 @@ describe("gallery", () => {
     show(<Gallery />);
     await screen.findByText("Expenses");
     expect(screen.getByTestId("template-card-personal-finance").props.accessibilityLabel).toBe(
-      "Expenses, by Storelah, verified, 32 uses",
+      "Expenses, by Storelah, verified, New",
     );
   });
 
@@ -230,11 +239,11 @@ describe("gallery", () => {
 });
 
 describe("template page and actions", () => {
-  const open = (t: Template, warnings: string[] = []) => {
+  const open = (t: Template, warnings: string[] = [], yours: { slug: string; name: string } | null = null) => {
     fetchMock.mockImplementation(async (url: string, init?: RequestInit) => {
       const path = String(url).replace(/^https?:\/\/[^/]+/, "");
       if (path === `/api/templates/${t.slug}` && (init?.method ?? "GET") === "GET")
-        return json(200, { template: t, warnings });
+        return json(200, { template: t, warnings, yours });
       if (path.endsWith("/adopt")) return json(200, { slug: "gym-2", name: t.name });
       return json(200, { templates: [], mine: [] });
     });
@@ -254,7 +263,7 @@ describe("template page and actions", () => {
       spec: seeded.spec,
     });
     open(t);
-    await screen.findByText("12 uses");
+    await screen.findByText("Storelah · New");
     expect(screen.getByText(seeded.story!)).toBeOnTheScreen();
     expect(screen.getByRole("header", { name: "Say it like this" })).toBeOnTheScreen();
     expect(screen.getByText("“Squat 3x8 at 80”")).toBeOnTheScreen();
@@ -278,10 +287,28 @@ describe("template page and actions", () => {
     expect(calls()).toContain(`POST /api/templates/${t.slug}/adopt`);
   });
 
+  it("offers Use this template on Expenses, and Open Expenses once it is set up, which opens theirs", async () => {
+    const expenses = template({ slug: "personal-finance", name: "Expenses", spec: EXPENSES_V2, adoptCount: 40 });
+    open(expenses);
+    await screen.findByTestId("template-use");
+    // The design's byline, not the stored count.
+    expect(screen.getByText("Storelah · New")).toBeOnTheScreen();
+    expect(screen.queryByText(/uses?$/)).toBeNull();
+    client.clear();
+
+    open(expenses, [], { slug: "expenses", name: "Expenses" });
+    await screen.findByTestId("template-open");
+    expect(screen.getByText("Open Expenses")).toBeOnTheScreen();
+    expect(screen.queryByTestId("template-use")).toBeNull();
+    fireEvent.press(screen.getByTestId("template-open"));
+    expect(useHomeStore.getState().slug).toBe("expenses");
+    expect(mockDismissTo).toHaveBeenCalledWith("/apps");
+  });
+
   it("tells anyone's template by its good-for line, with nothing to say", async () => {
     const t = template({ slug: "budget", isDefault: false, authorName: "Ada", adoptCount: 3 });
     open(t);
-    await screen.findByText("Ada · 3 uses");
+    await screen.findByText("Ada · New");
     // The good-for line is the paragraph, the description the line under the byline.
     expect(within(screen.getByTestId("template-story")).getByText("People who track")).toBeOnTheScreen();
     expect(screen.getByText("Track it")).toBeOnTheScreen();
@@ -291,7 +318,7 @@ describe("template page and actions", () => {
 
   it("tells a template with no good-for line by its description, said once", async () => {
     open(template({ slug: "plain", isDefault: false, authorName: "Ada", adoptCount: 3, goodFor: "" }));
-    await screen.findByText("Ada · 3 uses");
+    await screen.findByText("Ada · New");
     expect(screen.getAllByText("Track it")).toHaveLength(1);
     expect(within(screen.getByTestId("template-story")).getByText("Track it")).toBeOnTheScreen();
     expect(screen.queryByText("Say it like this")).toBeNull();
@@ -311,7 +338,7 @@ describe("template page and actions", () => {
   it("offers no actions to a read-only session", async () => {
     (useSession as jest.Mock).mockReturnValue({ state: "readOnly" });
     open(template());
-    await screen.findByText("12 uses");
+    await screen.findByText("Storelah · New");
     expect(screen.queryByTestId("template-adopt")).toBeNull();
     expect(screen.queryByTestId("template-customise")).toBeNull();
   });

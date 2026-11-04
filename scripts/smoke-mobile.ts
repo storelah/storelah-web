@@ -232,6 +232,10 @@ async function main() {
     expect(replayed.status === 200 && (replayed.body as { slug?: string }).slug === setupSlug, "the same clientKey again is 200 with the same app");
     const short = await setup({ ...AINA_ANSWERS, salary: 2000 }, `smoke-${randomUUID()}`);
     expect(short.status === 400 && (short.body as { step?: string }).step === "commits", "answers that leave nothing are 400 with the step to go back to");
+    const twice = await setup(AINA_ANSWERS, `smoke-${randomUUID()}`);
+    expect(twice.status === 409 && (twice.body as { slug?: string }).slug === setupSlug, "a template already set up is 409 with the app's slug");
+    const page = (await get("template", routes.template(expensesSlug))) as { yours?: { slug: string } | null };
+    expect(page.yours?.slug === setupSlug, "the template's page names the app set up from it");
     const setupMoney = (await get("money", routes.money(setupSlug))) as { facts: { moneyIn: { what: string }[]; sources: { name: string }[] } };
     expect(setupMoney.facts.moneyIn.length === 1 && setupMoney.facts.moneyIn[0].what === "Salary", "the set-up app has her last payday's Salary row");
     // Its cards: every one drawn, Home's alone with its current page, and one page of a pager by its key.
