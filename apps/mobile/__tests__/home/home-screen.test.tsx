@@ -491,6 +491,23 @@ describe("Home", () => {
     expect(screen.queryByText("“kopi”")).toBeNull();
   });
 
+  it("moves off the + page to the app a capture made there was saved in", () => {
+    useHomeStore.setState({ plus: true });
+    mockCards = [
+      {
+        key: "k1",
+        kind: "text",
+        heard: "buy milk",
+        state: "filed",
+        stageDetail: { appSlug: "todos" },
+        createdAt: Date.now() + 1000,
+      } as CaptureCard,
+    ];
+    show();
+    expect(useHomeStore.getState()).toMatchObject({ slug: "todos", plus: false });
+    expect(screen.getByTestId("home-title")).toHaveTextContent("To-dos");
+  });
+
   it("clamps the page when an app is deleted: off a deleted app onto an app, and the + page stays last", async () => {
     show();
     next();

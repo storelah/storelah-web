@@ -170,15 +170,17 @@ export function HomeScreen() {
   const openTemplates = useCallback(() => router.push(LINKS.templates), [router]);
 
   // A capture filed into another app than the one in view, made while Home was in front: Home moves to it, so the
-  // entry is seen landing. One that landed while Home was hidden does not move it on the way back.
+  // entry is seen landing. One that landed while Home was hidden does not move it on the way back. The "+" page draws
+  // no rows and has no app of its own, so it follows the floating card's capture off the page.
   const followed = useRef(new Set<string>());
   const since = useRef(0);
   const focused = useHomeStore((st) => st.focused);
+  const following = plus && focused ? all : cards;
   useEffect(() => {
     if (focused) since.current = Date.now();
   }, [focused]);
   useEffect(() => {
-    for (const card of cards) {
+    for (const card of following) {
       if (card.state !== "filed" || card.late || card.createdAt < since.current || followed.current.has(card.key))
         continue;
       followed.current.add(card.key);
@@ -186,7 +188,7 @@ export function HomeScreen() {
       const at = slug ? apps.findIndex((a) => a.slug === slug) : -1;
       if (at >= 0 && slug !== app?.slug) choose(at, true);
     }
-  }, [cards, apps, app?.slug, choose]);
+  }, [following, apps, app?.slug, choose]);
 
   const collection = bundle.data ? homeCollection(bundle.data, shown) : undefined;
   // The "+" page has no app of its own: its date is the server's day, as the app before it read it.
