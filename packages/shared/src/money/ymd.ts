@@ -76,3 +76,11 @@ export const monthShort = (date: Ymd): string => monthName(date).slice(0, 3);
 
 /** "31 Jan" */
 export const dayMonth = (date: Ymd): string => `${Number(date.slice(8, 10))} ${monthShort(date)}`;
+
+/** "1st", "22nd", "Last day" */
+export function dayWord(day: MonthDay): string {
+  if (day === "last") return "Last day";
+  const teens = day % 100 >= 11 && day % 100 <= 13;
+  const ending = teens ? "th" : ({ 1: "st", 2: "nd", 3: "rd" } as Record<number, string>)[day % 10];
+  return `${day}${ending ?? "th"}`;
+}

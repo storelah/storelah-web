@@ -5,6 +5,7 @@ import {
   addDays,
   dayIn,
   dayMonth,
+  dayWord,
   daysBetween,
   monthName,
   monthShort,
@@ -83,4 +84,24 @@ test("a date's words", () => {
   assert.equal(dayMonth("2027-01-31"), "31 Jan");
   assert.equal(dayMonth("2026-11-05"), "5 Nov");
   assert.equal(yearOf("2027-01-31"), 2027);
+});
+
+test("a day of the month, as a person says it", () => {
+  const words = [1, 2, 3, 4, 11, 12, 13, 20, 21, 22, 23, 30, 31].map(dayWord);
+  assert.deepEqual(words, [
+    "1st",
+    "2nd",
+    "3rd",
+    "4th",
+    "11th",
+    "12th",
+    "13th",
+    "20th",
+    "21st",
+    "22nd",
+    "23rd",
+    "30th",
+    "31st",
+  ]);
+  assert.equal(dayWord("last"), "Last day");
 });

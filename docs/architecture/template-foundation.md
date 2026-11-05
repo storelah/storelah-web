@@ -444,11 +444,12 @@ safe. `ComponentDataByType` gains `blocks`:
 | `calendar.ts` | Natural and shown start of `pm`, `pmOf(date)`, current, name |
 | `schedule.ts` | `amountOn(source, natural)`, occurrences, `nextDue`, expected rows |
 | `values.ts` | `today(facts)`, `payMonth(facts, pm)`, `limitOn(day)`: the named values |
-| `commands.ts` | `applyCommand(facts, cmd, actor)`, `previewChange(facts, draft, pm)` |
+| `commands.ts` | `applyCommand(facts, cmd, actor)`, `previewChange(facts, draft, pm)`, `moveBounds(facts, pm)` |
 | `audit.ts` | `audit(facts)`: the invariants |
 
 `applyCommand` returns effects (`inserts`, `patches`, `deletes`, `restores`, `sources`, `state`, `notices`) or a refusal in
-the prototype's words. `src/lib/money/store.ts` loads facts in one REPEATABLE READ transaction, with what's waiting in the
+the prototype's words. `patches` also carries the new date of each Money in row a moved start takes with it, and an insert
+with a `beside` posting is stored as typed. `src/lib/money/store.ts` loads facts in one REPEATABLE READ transaction, with what's waiting in the
 locked tables' trash, and applies effects. The phone runs the same engine on `GET /api/apps/[slug]/money`, so the When
 wheel's tally moves without a network; the server recomputes on save.
 
@@ -635,6 +636,15 @@ natural date, `net = step` on each, daily ticks equal one catch-up, app-row amou
 | Undo on a row the trash has let go | Refused: "That row can't come back now." |
 | Connect Claude on a read-only connection, or several | Read-only says "Claude can read your Expenses". Several: Disconnect opens Connected AIs. |
 | A row's check and capture-follow on old apps' Home | Both stay, decision 3 |
+| What stops the first pay month's start, besides a row in it | A side source's row due but not added yet, as it already counts. A row from before the start stops nothing, because it has no pay month to lose. |
+| Bug 2 once later pay months exist | It still holds. Past pay month 0's start a row has no earlier month to fall into, whichever month is under way. |
+| Which months' starts can move | Every calendar page: back to the first pay month and 6 ahead, as its code does. A date the month is already on writes nothing, whenever it's asked. |
+| What "What did you get?" can say | RM 0 to RM 999,999, the field's six figures. Claude can say sen. |
+| Who hears about a one-off beside a row | A person's posts no Notification, as a typed row posts none. Claude's posts "Claude changed Salary". |
+| Removing a name on a date it isn't running on, with a row of it still to start | "Already like this on this date" with Save off, as the prototype says. Claude has no wheel, so its save goes through, and bug 3 takes that row. |
+| A new starter backdated over a moved month | Its row lands where that month shows, as its later rows do. The prototype leaves it on the natural date, in the month before. |
+| A save on facts that already fail the audit | Refused if they'd still fail after it: "That would leave your numbers wrong, so nothing changed." A save that puts them right goes through, and asking for what's already so still writes nothing. |
+| What the audit doesn't fail | Two rows of a name on one date, and a move on a date no pay month starts on. Neither changes a figure, so neither holds a Salary back. The commands still can't make either. |
 
 ## 5. Write rules
 

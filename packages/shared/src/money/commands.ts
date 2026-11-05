@@ -2,12 +2,13 @@
  * What changes an app's money. A command takes the facts and returns what to write, or a refusal in the words a person
  * reads. It writes nothing itself and today comes in the facts, so the phone can run the same code as the server.
  *
- * A row the app added is never edited. The past stays as rows and a source keeps dated steps, so a new amount adds a
- * top-up beside each row it reaches: `row + its top-ups = step`. Commitments and the Plan are rows only commands write: a
- * change adds a row from its date, and a fix corrects one where it stands. Commands are idempotent by content: asked
- * again, the facts already say so and there is nothing to write.
+ * A row the app added is never edited, and only moving its pay month's start moves its date. The past stays as rows and
+ * a source keeps dated steps, so a new amount adds a top-up beside each row it reaches: `row + its top-ups = step`.
+ * Commitments and the Plan are rows only commands write: a change adds a row from its date, and a fix corrects one where
+ * it stands. Commands are idempotent by content: asked again, the facts already say so and there is nothing to write.
  */
 import { isDay, LAST_DAY } from "../records/period-preset";
+import { audit } from "./audit";
 import {
   currentPm,
   MAX_PM,
@@ -26,11 +27,26 @@ import {
   commitmentEvents,
   inEffectOn,
   keepOn,
+  keptTouched,
+  payMonth,
+  rm,
   type CommitmentRow,
   type MoneyFacts,
+  type PayMonthValues,
   type PlanRow,
 } from "./values";
-import { addDays, dayMonth, daysBetween, monthShort, nextMonth, onOrAfter, type MonthDay, type Ymd } from "./ymd";
+import {
+  addDays,
+  dayMonth,
+  daysBetween,
+  dayWord,
+  monthShort,
+  nextMonth,
+  onOrAfter,
+  onOrBefore,
+  type MonthDay,
+  type Ymd,
+} from "./ymd";
 
 /** Who asked. Effects are applied as the app, and this is what the notices remember. */
 export type Actor = "person" | "claude";
@@ -90,16 +106,23 @@ export type MoneyCommand =
   | { kind: "fixPlan"; id: string; keep: number; from?: Ymd }
   | { kind: "deleteRow"; table: LockedTable; id: string }
   /** Undo: the row comes back from the trash as it was. */
-  | { kind: "restoreRow"; table: LockedTable; id: string };
+  | { kind: "restoreRow"; table: LockedTable; id: string }
+  /** That pay month only: its row goes to `date`, and its natural date stays what steps and the Plan read. */
+  | { kind: "moveStart"; pm: number; date: Ymd }
+  /** She got `got` on a row the app added, or on the row a top-up sits beside. */
+  | { kind: "differentAmount"; rowId: string; got: Sen; what: string };
 
-/** A row to add to Money in. Its `ref` names it until the store gives it an id. */
+/**
+ * A row to add to Money in. Its `ref` names it until the store gives it an id. A `beside` row is a person's: it's stored
+ * as typed, and edited and deleted like any typed row.
+ */
 export type MoneyInInsert = {
   ref: string;
   table: "moneyIn";
   what: string;
   amount: Sen;
   date: Ymd;
-  posting: Omit<Posting, "recordId" | "kind"> & { kind: "repeat" | "topup" };
+  posting: Omit<Posting, "recordId">;
 };
 
 /** A row to add to a locked table, named by its `ref` in the same way. */
@@ -109,10 +132,14 @@ export type LockedInsert =
 
 export type InsertRow = MoneyInInsert | LockedInsert;
 
-/** The values that changed on a commitment or Plan row. */
+/** A row of Money in that goes with a moved start. Only its date changes, and its natural date doesn't. */
+export type MoneyInPatch = { table: "moneyIn"; id: string; date: Ymd };
+
+/** The values that changed on a commitment or Plan row, or a Money in row's new date. */
 export type PatchRow =
   | ({ table: "commitments"; id: string } & Partial<Omit<CommitmentRow, "id">>)
-  | ({ table: "plan"; id: string } & Partial<Omit<PlanRow, "id">>);
+  | ({ table: "plan"; id: string } & Partial<Omit<PlanRow, "id">>)
+  | MoneyInPatch;
 
 /** A row of a locked table that goes to the trash, or comes back from it as it was. */
 export type RowRef = { table: LockedTable; id: string };
@@ -152,6 +179,8 @@ const MAX_A_MONTH: Sen = 10_000_000;
 const LEAST_SALARY: Sen = 50_000;
 const LEAST_SIDE_MONEY: Sen = 100;
 const LEAST_COMMITMENT: Sen = 100;
+/** "What did you get?" takes six figures. */
+const MOST_GOT: Sen = 99_999_900;
 /** Half a month: a source's new day doesn't first land any sooner than this after its last row. */
 const LEAST_DAYS_AFTER_LAST_ROW = 15;
 
@@ -165,6 +194,8 @@ type Draft = {
   plan: readonly PlanRow[];
   /** Rows a source owes now, added on top of any top-ups. */
   rows: readonly MoneyInInsert[];
+  /** Money in rows going to a new date, with a moved start. */
+  dates: readonly MoneyInPatch[];
 };
 
 const draftOf = ({ state, sources, commitments, plan }: CommandFacts): Draft => ({
@@ -173,6 +204,7 @@ const draftOf = ({ state, sources, commitments, plan }: CommandFacts): Draft => 
   commitments,
   plan,
   rows: [],
+  dates: [],
 });
 
 const withSource = (draft: Draft, source: RepeatSource): Draft => ({
@@ -262,16 +294,17 @@ function settle(facts: CommandFacts, draft: Draft, actor: Actor, what: string): 
     ...commitments.added.map(({ id, ...row }): InsertRow => ({ ref: id, table: "commitments", ...row })),
     ...plan.added.map(({ id, ...row }): InsertRow => ({ ref: id, table: "plan", ...row })),
   ];
-  const patches = [...commitments.patches, ...plan.patches] as PatchRow[];
+  const patches = [...draft.dates, ...commitments.patches, ...plan.patches] as PatchRow[];
   const deletes = [...commitments.deletes, ...plan.deletes];
   const restores = [...commitments.restores, ...plan.restores];
   const state = same(facts.state, draft.state) ? null : draft.state;
 
-  const notices: NoticeEffect[] = moneyIn.map((row) => ({
-    kind: row.posting.kind === "topup" ? "top_up_added" : "row_added",
-    ref: row.ref,
-    actor,
-  }));
+  // A one-off beside a row is a person's own, so only the app's rows post a line.
+  const notices: NoticeEffect[] = moneyIn.flatMap((row): NoticeEffect[] =>
+    row.posting.kind === "beside"
+      ? []
+      : [{ kind: row.posting.kind === "topup" ? "top_up_added" : "row_added", ref: row.ref, actor }],
+  );
   const changed =
     inserts.length > 0 ||
     patches.length > 0 ||
@@ -650,6 +683,19 @@ function stopSource(facts: CommandFacts, command: Extract<MoneyCommand, { kind: 
   return settle(facts, withSource(draftOf(facts), { ...source, until: last, nextNatural: null }), actor, source.name);
 }
 
+/** The moves still on a start. A date the starts have left has no pay month to move. */
+function movesOnStarts(state: EngineState): EngineState["moved"] {
+  const dates = Object.keys(state.moved);
+  if (dates.length === 0) return state.moved;
+  const last = dates.reduce((latest, date) => (date > latest ? date : latest));
+  const starts = new Set<Ymd>();
+  for (const { natural, pm } of naturalStarts(state)) {
+    if (natural > last || pm > MAX_PM) break;
+    starts.add(natural);
+  }
+  return Object.fromEntries(Object.entries(state.moved).filter(([natural]) => starts.has(natural)));
+}
+
 /** Only a source that has never come in can go. The payday it set goes with it, and what that moved goes back. */
 function removeSource(facts: CommandFacts, command: Extract<MoneyCommand, { kind: "removeSource" }>, actor: Actor) {
   const source = facts.sources.find((s) => s.id === command.sourceId);
@@ -659,7 +705,8 @@ function removeSource(facts: CommandFacts, command: Extract<MoneyCommand, { kind
   }
   const { state: now } = facts;
   const set = now.paydays.filter((payday, i) => i > 0 && payday.sourceId === source.id);
-  const state: EngineState = { ...now, paydays: now.paydays.filter((payday) => !set.includes(payday)) };
+  const left: EngineState = { ...now, paydays: now.paydays.filter((payday) => !set.includes(payday)) };
+  const state: EngineState = set.length ? { ...left, moved: movesOnStarts(left) } : left;
   // The starts differ from the pay month the first of them followed, even if that has since passed. A source that set
   // no payday changes no start, so nothing moves.
   const draft = draftOf(facts);
@@ -704,8 +751,8 @@ function addSource(facts: CommandFacts, command: Extract<MoneyCommand, { kind: "
   const draft = source.startsPayMonth ? changePayday(facts, source, day) : draftOf(facts);
   // Facts can be late: each date already passed gets its row now, on the source's own day.
   const rows: MoneyInInsert[] = [];
-  for (let date = onOrAfter(from, day); date <= facts.today; date = nextMonth(date, day)) {
-    rows.push(addedRow(source, date, date, amount));
+  for (let natural = onOrAfter(from, day); natural <= facts.today; natural = nextMonth(natural, day)) {
+    rows.push(addedRow(source, natural, landsOn(source, draft.state, natural), amount));
   }
   // A starter lands on a start ahead. If the month under way was moved earlier, its natural start is after today and
   // isn't one.
@@ -967,8 +1014,122 @@ function restoreRow(facts: CommandFacts, { table, id }: Extract<MoneyCommand, { 
   return settle(facts, { ...draft, commitments: [...facts.commitments, row] }, actor, row.what);
 }
 
-/** Works out what a command would write. Nothing is written here. */
-export function applyCommand(facts: CommandFacts, command: MoneyCommand, actor: Actor): CommandResult {
+// ---- moving a pay month's start --------------------------------------------------------------------------------------
+// That month only. Its row goes with it and keeps its amount, the next payday stays as set, and steps and the Plan still
+// read its natural date.
+
+const isStarter = (facts: CommandFacts, sourceId: string) =>
+  facts.sources.some((source) => source.id === sourceId && source.startsPayMonth);
+
+/** The rows that go with a pay month's start: its starter row, the row's top-ups, and any one-off still on its date. */
+function rowsOnStart(facts: CommandFacts, natural: Ymd, shown: Ymd): string[] {
+  const dateOf = (id: string) => facts.moneyIn.find((row) => row.id === id)?.date;
+  return facts.postings
+    .filter((p) => p.kind === "repeat" && p.natural === natural && isStarter(facts, p.sourceId))
+    .flatMap(({ recordId }) => [
+      recordId,
+      ...facts.postings
+        .filter((p) => p.of === recordId && (p.kind === "topup" || dateOf(p.recordId) === shown))
+        .map((p) => p.recordId),
+    ])
+    .filter((id) => dateOf(id) !== undefined);
+}
+
+/**
+ * The first row of the first pay month that wouldn't move with its start: a row past it would count in no pay month, as
+ * none comes before. A row already before the start has nothing to lose, and one due but not added yet counts as added.
+ */
+function firstRowStaying(facts: CommandFacts, natural: Ymd, shown: Ymd): Ymd | null {
+  const moving = rowsOnStart(facts, natural, shown);
+  const due = expectedRows(facts.sources, facts.state, shown, facts.today);
+  const dates = [
+    ...facts.moneyIn.filter((row) => !moving.includes(row.id)).map((row) => row.date),
+    ...facts.spending.map((row) => row.date),
+    ...due.filter((row) => row.natural !== natural || !isStarter(facts, row.sourceId)).map((row) => row.date),
+  ].filter((date) => date >= shown);
+  return dates.length ? dates.reduce((soonest, date) => (date < soonest ? date : soonest)) : null;
+}
+
+/**
+ * The dates a pay month's start can move to, which are the wheel's, and what its line says will change. It stays between
+ * its neighbours, the month under way can't start after today, and the next one can't start by today. The month before
+ * the first is only a floor, a month back from her last payday.
+ */
+export function moveBounds(facts: CommandFacts, pm: number): { first: Ymd; last: Ymd; changes: string } {
+  const { state, today } = facts;
+  const current = currentPm(state, today);
+  const natural = naturalStart(state, pm);
+  const before = pm > 0 ? shownStart(state, pm - 1) : onOrBefore(addDays(natural, -1), state.paydays[0].day);
+  let first = addDays(before, 1);
+  let last = addDays(shownStart(state, pm + 1), -1);
+  if (pm === current && last > today) last = today;
+  if (pm === current + 1 && first <= today) first = addDays(today, 1);
+  const staying = pm === 0 ? firstRowStaying(facts, natural, shownOf(state, natural)) : null;
+  if (staying && staying < last) last = staying;
+  const kept = keptTouched(facts, pm);
+  return { first, last, changes: kept && `${kept} changes too.` };
+}
+
+function moveStart(facts: CommandFacts, { pm, date }: Extract<MoneyCommand, { kind: "moveStart" }>, actor: Actor) {
+  const { state } = facts;
+  if (!Number.isInteger(pm) || pm < 0 || pm > MAX_PM) return refuse("That pay month isn't here.");
+  const natural = naturalStart(state, pm);
+  const shown = shownOf(state, natural);
+  const rows = rowsOnStart(facts, natural, shown);
+  const starter = facts.sources.find((source) => source.startsPayMonth && !source.until);
+  const named = facts.moneyIn.find((row) => row.id === rows[0])?.what ?? starter?.name ?? "Your pay month";
+  if (date === shown) return settle(facts, draftOf(facts), actor, named);
+  if (pm > currentPm(state, facts.today) + WHEEL_AHEAD) {
+    return refuse(`You can move a pay month up to ${WHEEL_AHEAD} ahead.`);
+  }
+  if (!isRealDay(date)) return refuse("Pick a date.");
+  const { first, last } = moveBounds(facts, pm);
+  if (date < first || date > last) return refuse(`Pick a date from ${dayMonth(first)} to ${dayMonth(last)}.`);
+
+  const others = Object.fromEntries(Object.entries(state.moved).filter(([from]) => from !== natural));
+  const moved = date === natural ? others : { ...others, [natural]: date };
+  const dates = facts.moneyIn
+    .filter((row) => rows.includes(row.id) && row.date !== date)
+    .map(({ id }): MoneyInPatch => ({ table: "moneyIn", id, date }));
+  return settle(facts, { ...draftOf(facts), state: { ...state, moved }, dates }, actor, named);
+}
+
+// ---- it was a different amount ---------------------------------------------------------------------------------------
+// A row the app added is never edited. What she really got goes beside it as a one-off of her own, which isn't carried:
+// the next row is still what the step says.
+
+function differentAmount(
+  facts: CommandFacts,
+  { rowId, got, what: said }: Extract<MoneyCommand, { kind: "differentAmount" }>,
+  actor: Actor,
+) {
+  const posting = facts.postings.find((p) => p.recordId === rowId);
+  if (!facts.moneyIn.some((row) => row.id === rowId)) return refuse(ROW_GONE);
+  if (!posting || posting.kind === "beside") return refuse("You added this row, so you can just correct it.");
+  const row = facts.moneyIn.find(({ id }) => id === (posting.kind === "topup" ? posting.of : rowId));
+  if (!row) return refuse(ROW_GONE);
+  if (!Number.isSafeInteger(got) || got < 0 || got > MOST_GOT) return refuse("Enter what you got.");
+  const what = said.trim();
+  if (!what) return refuse("Say what it was for.");
+
+  // Live rows only: once a one-off is deleted, saying the same again adds it again.
+  const net = facts.postings
+    .filter((p) => p.of === row.id)
+    .reduce((sum, p) => sum + amountOfRow(facts, p.recordId), row.amount ?? 0);
+  const amount = got - net;
+  if (amount === 0) return settle(facts, draftOf(facts), actor, row.what);
+  const beside: MoneyInInsert = {
+    ref: `beside:${row.id}`,
+    table: "moneyIn",
+    what,
+    amount,
+    date: row.date,
+    posting: { sourceId: posting.sourceId, natural: posting.natural, kind: "beside", of: row.id },
+  };
+  return settle(facts, { ...draftOf(facts), rows: [beside] }, actor, row.what);
+}
+
+function commandResult(facts: CommandFacts, command: MoneyCommand, actor: Actor): CommandResult {
   switch (command.kind) {
     case "newAmount":
       return newAmount(facts, command, actor);
@@ -994,7 +1155,26 @@ export function applyCommand(facts: CommandFacts, command: MoneyCommand, actor: 
       return deleteRow(facts, command, actor);
     case "restoreRow":
       return restoreRow(facts, command, actor);
+    case "moveStart":
+      return moveStart(facts, command, actor);
+    case "differentAmount":
+      return differentAmount(facts, command, actor);
   }
+}
+
+const NOT_SAVED = "That would leave your numbers wrong, so nothing changed.";
+
+const writesNothing = ({ inserts, patches, deletes, restores, sources, state, notices }: MoneyEffects) =>
+  inserts.length + patches.length + deletes.length + restores.length + sources.length + notices.length === 0 && !state;
+
+/**
+ * Works out what a command would write. Nothing is written here. A result the tick would reject is refused, so a state
+ * that's already wrong can only be left by a command that puts it right.
+ */
+export function applyCommand(facts: CommandFacts, command: MoneyCommand, actor: Actor): CommandResult {
+  const result = commandResult(facts, command, actor);
+  if (!result.ok || writesNothing(result.effects)) return result;
+  return audit(applyEffects(facts, result.effects)).length ? refuse(NOT_SAVED) : result;
 }
 
 /**
@@ -1002,13 +1182,24 @@ export function applyCommand(facts: CommandFacts, command: MoneyCommand, actor: 
  * one the store gives it.
  */
 export function applyEffects(facts: CommandFacts, effects: MoneyEffects): CommandFacts {
-  const moneyIn = [...facts.moneyIn];
+  const newDates = new Map(
+    effects.patches.flatMap((patch) => (patch.table === "moneyIn" ? [[patch.id, patch.date]] : [])),
+  );
+  const moneyIn = facts.moneyIn.map((row) => {
+    const date = newDates.get(row.id);
+    return date ? { ...row, date } : row;
+  });
   const postings = [...facts.postings];
   const commitments = [...facts.commitments];
   const plan = [...facts.plan];
+  // A deleted one-off's posting waits in the trash, so its id isn't free again.
+  const taken = new Set([...moneyIn.map((row) => row.id), ...postings.map((posting) => posting.recordId)]);
   for (const row of effects.inserts) {
     if (row.table === "moneyIn") {
-      const id = `${row.ref}#${moneyIn.length}`;
+      let at = moneyIn.length;
+      while (taken.has(`${row.ref}#${at}`)) at += 1;
+      const id = `${row.ref}#${at}`;
+      taken.add(id);
       moneyIn.push({ id, what: row.what, amount: row.amount, date: row.date });
       postings.push({ recordId: id, ...row.posting });
     } else if (row.table === "commitments") {
@@ -1053,5 +1244,181 @@ export function applyEffects(facts: CommandFacts, effects: MoneyEffects): Comman
     commitments: nextCommitments.live,
     plan: nextPlan.live,
     trashed: { commitments: nextCommitments.bin, plan: nextPlan.bin },
+  };
+}
+
+// ---- what the When wheel shows ---------------------------------------------------------------------------------------
+
+/** A command with no date yet: the wheel is asking for it. */
+export type ChangeDraft =
+  | Omit<Extract<MoneyCommand, { kind: "newAmount" }>, "from">
+  | Omit<Extract<MoneyCommand, { kind: "changeCommitments" }>, "from">
+  | Omit<Extract<MoneyCommand, { kind: "changeKeep" }>, "from">
+  | Omit<Extract<MoneyCommand, { kind: "fixPlan" }>, "from">;
+
+export type ChangePreview = {
+  /** The date to save with: where this pay month shows, or a source's own first date. */
+  from: Ymd;
+  /** What changes against what stands on that date: "Salary", "RM 3,300 → RM 3,800". */
+  tally: readonly { label: string; value: string }[];
+  /** A day, in whole ringgit, in the pay month it reads from: the one under way for a date already passed. */
+  perDay: Sen;
+  /** The same before the change, when that reads differently. */
+  perDayWas: Sen | null;
+  /** "a day now", "a day from 25 Nov" */
+  perDayLabel: string;
+  /** The tip on that label. */
+  tip: string;
+  /** "Until 25 Sep, when RM 3,800 starts." */
+  until: string;
+  /** "Kept in Sep and Oct changes too.", or why Save is off: "Already RM 3,800 on this date". */
+  past: string;
+  /** Save is off: it's already like this on this date, or the save would be refused. */
+  same: boolean;
+};
+
+const byFrom = <Row extends { from: Ymd }>(a: Row, b: Row) => (a.from < b.from ? -1 : a.from > b.from ? 1 : 0);
+
+/** What differs between the drafts. `after` is the figures to show if the save's own result won't do. */
+type PreviewParts = Pick<ChangePreview, "from" | "tally" | "until"> & {
+  already: string | null;
+  money: boolean;
+  after?: CommandFacts;
+};
+
+/** The old figure is the step in effect on the date, or the first step before a source starts. That date replaces it. */
+function amountParts(
+  facts: CommandFacts,
+  { sourceId, amount }: Extract<ChangeDraft, { kind: "newAmount" }>,
+  natural: Ymd,
+  shown: Ymd,
+): PreviewParts {
+  const source = facts.sources.find((s) => s.id === sourceId);
+  if (!source) return { from: shown, tally: [], until: "", already: null, money: true };
+  const first = firstFrom(source);
+  const date = natural < first ? first : natural;
+  const at = amountOn(source, date);
+  const later = [...source.steps].sort(byFrom).find((step) => step.from > date);
+  return {
+    from: natural < first ? first : shown,
+    tally: [{ label: source.name, value: `RM ${rm(at)} → RM ${rm(amount)}` }],
+    until: later ? `Until ${dayMonth(shownOf(facts.state, later.from))}, when RM ${rm(later.amount)} starts.` : "",
+    already: at === amount ? `Already RM ${rm(at)} on this date` : null,
+    money: true,
+  };
+}
+
+function commitmentParts(
+  facts: CommandFacts,
+  { rows, removed }: Extract<ChangeDraft, { kind: "changeCommitments" }>,
+  shown: Ymd,
+): PreviewParts {
+  // What the list opened on, as the command reads it, and what stands on the date.
+  const listed = inEffectOn(facts.commitments, shownStart(facts.state, currentPm(facts.state, facts.today) + 1));
+  const at = inEffectOn(facts.commitments, shown);
+
+  const tally: { label: string; value: string }[] = [];
+  for (const { what, amount, day } of rows) {
+    const base = listed.get(nameKey(what));
+    const was = at.get(nameKey(what)) ?? base;
+    const label = base?.what ?? what.trim();
+    if (!base || !was) tally.push({ label, value: `New, RM ${rm(amount ?? 0)}` });
+    else if (base.amount !== amount) tally.push({ label, value: `RM ${rm(was.amount ?? 0)} → RM ${rm(amount ?? 0)}` });
+    else if (base.day !== day) tally.push({ label, value: `${dayWord(was.day)} → ${dayWord(day)}` });
+  }
+  for (const what of removed) {
+    tally.push({ label: newestOf(facts.commitments, what)?.what ?? what.trim(), value: "Removed" });
+  }
+
+  const until = rows.flatMap(({ what }) => {
+    const later = facts.commitments
+      .filter(sameName(what))
+      .sort(byFrom)
+      .find((row) => row.from > shown);
+    if (!later) return [];
+    const lead = rows.length > 1 ? `${what.trim()}: until` : "Until";
+    return [`${lead} ${dayMonth(later.from)}, when RM ${rm(later.amount ?? 0)} starts.`];
+  });
+
+  const isChange = rows.length + removed.length > 0;
+  const standing = rows.every(({ what, amount, day }) => {
+    const was = at.get(nameKey(what));
+    return was && was.amount === amount && was.day === day;
+  });
+  const gone = removed.every((what) => !at.has(nameKey(what)));
+  const already =
+    !isChange || !standing || !gone
+      ? null
+      : rows.length === 1
+        ? `Already RM ${rm(rows[0].amount ?? 0)} on this date`
+        : "Already like this on this date";
+  return { from: shown, tally, until: until.join(" "), already, money: false };
+}
+
+/** The Plan as it would read with this share on the date, shown even when that date already has a row. */
+function keepParts(
+  facts: CommandFacts,
+  draft: Extract<ChangeDraft, { kind: "changeKeep" | "fixPlan" }>,
+  natural: Ymd,
+  shown: Ymd,
+): PreviewParts {
+  const { keep } = draft;
+  const id = draft.kind === "fixPlan" ? draft.id : planRef(natural);
+  const fixing = draft.kind === "fixPlan" ? facts.plan.find((row) => row.id === draft.id) : null;
+  const others = facts.plan.filter((row) => row !== fixing);
+  const later = [...others].sort(byFrom).find((row) => row.from > natural);
+  const planned = keepOn(facts.plan, natural);
+  return {
+    from: shown,
+    tally: fixing?.keep === keep ? [] : [{ label: "Keep", value: `${planned}% → ${keep}%` }],
+    until: later ? `Until ${dayMonth(shownOf(facts.state, later.from))}, when ${later.keep}% starts.` : "",
+    already: draft.kind === "changeKeep" && planned === keep ? `Already ${keep}% on this date` : null,
+    money: false,
+    after: { ...facts, plan: [...others.filter((row) => row.from !== natural), { id, from: natural, keep }] },
+  };
+}
+
+const wholePerDay = ({ free, length }: PayMonthValues): Sen => Math.round(free / length / 100) * 100;
+
+/**
+ * What the When wheel shows at a pay month, as it turns: the phone runs this with no network, and the server works it all
+ * out again on save. It runs the save's own engine and writes nothing.
+ */
+export function previewChange(facts: CommandFacts, draft: ChangeDraft, pm: number): ChangePreview {
+  const { state, today } = facts;
+  const natural = naturalStart(state, pm);
+  const shown = shownOf(state, natural);
+  const parts =
+    draft.kind === "newAmount"
+      ? amountParts(facts, draft, natural, shown)
+      : draft.kind === "changeCommitments"
+        ? commitmentParts(facts, draft, shown)
+        : keepParts(facts, draft, natural, shown);
+  const result = applyCommand(facts, { ...draft, from: parts.from } as MoneyCommand, "person");
+  // Already so on this date, Save is off, so the figures don't move.
+  const saved = result.ok && !parts.already ? applyEffects(facts, result.effects) : facts;
+  const after = parts.after ?? saved;
+
+  const current = currentPm(state, today);
+  const readIn = Math.max(pm, current);
+  const was = payMonth(facts, readIn);
+  const now = payMonth(after, readIn);
+  const gone: string[] = [];
+  for (let at = pm; at < current; at += 1) {
+    const month = payMonth(facts, at);
+    if (payMonth(saved, at).kept !== month.kept) gone.push(monthShort(month.to));
+  }
+  const figure = parts.money ? `Money in RM ${rm(now.moneyIn)}` : `Commitments RM ${rm(now.commitments)}`;
+  const refusal = result.ok ? null : result.refusal;
+  return {
+    from: parts.from,
+    tally: parts.tally,
+    perDay: wholePerDay(now),
+    perDayWas: wholePerDay(now) === wholePerDay(was) ? null : wholePerDay(was),
+    perDayLabel: pm <= current ? "a day now" : `a day from ${dayMonth(parts.from)}`,
+    tip: `${dayMonth(now.from)} – ${dayMonth(now.to)}, ${now.length} days\n${figure}, keep ${now.keepPct}%`,
+    until: parts.until,
+    past: refusal ?? parts.already ?? (gone.length ? `Kept in ${andList(gone)} changes too.` : ""),
+    same: refusal !== null || parts.already !== null,
   };
 }

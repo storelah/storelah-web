@@ -3,10 +3,10 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { naturalStart, pmOf } from "../src/money/calendar";
-import { applyCommand, applyEffects, type MoneyCommand } from "../src/money/commands";
+import { applyCommand, applyEffects, moveBounds, type CommandFacts, type MoneyCommand } from "../src/money/commands";
 import { amountOn, expectedRows, type RepeatSource } from "../src/money/schedule";
 import { payMonth } from "../src/money/values";
-import { ainaCommands, rm, run, SALARY, tickTo } from "./money-fixtures";
+import { ainaCommands, firstMonth, refusal, rm, run, SALARY, tickTo } from "./money-fixtures";
 
 test("bug 1: a future Change or Plan row on an old natural start belongs to its pay month", () => {
   const facts = ainaCommands({
@@ -184,4 +184,94 @@ test("bug 7: the old figure is the first step, and that date replaces it", () =>
   const landed = tickTo(later, "2027-01-31");
   assert.equal(landed.moneyIn.find((row) => row.what === "Tutoring")?.amount, rm(400));
   assert.equal(amountOn(later.sources[1], "2027-01-01"), rm(300));
+});
+
+test("bug 2: in a first month the start can't pass a row that wouldn't move with it", () => {
+  const first: CommandFacts = {
+    ...firstMonth("2026-10-25", {
+      today: "2026-11-01",
+      moneyIn: [
+        { id: "salary-0", what: "Salary", amount: rm(3300), date: "2026-10-25" },
+        { id: "bonus", what: "Bonus", amount: rm(300), date: "2026-10-28" },
+      ],
+    }),
+    postings: [{ recordId: "salary-0", sourceId: "salary", natural: "2026-10-25", kind: "repeat", of: null }],
+    trashed: { commitments: [], plan: [] },
+  };
+  const move = (date: string): MoneyCommand => ({ kind: "moveStart", pm: 0, date });
+
+  // The wheel stops there, and the engine refuses past it.
+  assert.equal(moveBounds(first, 0).last, "2026-10-28");
+  assert.equal(refusal(first, move("2026-10-30")), "Pick a date from 26 Sep to 28 Oct.");
+
+  const after = run(first, move("2026-10-28"));
+  assert.equal(after.moneyIn[0].date, "2026-10-28");
+  assert.equal(after.moneyIn[1].date, "2026-10-28");
+  assert.equal(payMonth(after, 0).moneyIn, rm(3600));
+
+  // A spend stops it too.
+  const spent: CommandFacts = { ...first, spending: [{ date: "2026-10-27", amount: rm(8) }] };
+  assert.equal(moveBounds(spent, 0).last, "2026-10-27");
+  // Not a spend from before its start, which has no pay month to fall out of.
+  const earlier: CommandFacts = { ...first, spending: [{ date: "2026-10-20", amount: rm(8) }] };
+  assert.equal(moveBounds(earlier, 0).last, "2026-10-28");
+  // And a row with no amount is still a row.
+  const empty: CommandFacts = { ...first, spending: [{ date: "2026-10-26", amount: null }] };
+  assert.equal(moveBounds(empty, 0).last, "2026-10-26");
+
+  // A side source's row due but not added yet counts as much as one that's in.
+  const tutoring: RepeatSource = {
+    id: "tutoring",
+    name: "Tutoring",
+    day: 26,
+    startsPayMonth: false,
+    steps: [{ from: "2026-10-01", amount: rm(100) }],
+    until: null,
+    nextNatural: "2026-10-26",
+  };
+  assert.equal(moveBounds({ ...first, sources: [...first.sources, tutoring] }, 0).last, "2026-10-26");
+});
+
+test("bug 2: the starter row, its top-ups and same-date linked one-offs don't count", () => {
+  const first: CommandFacts = {
+    ...firstMonth("2026-10-25", {
+      today: "2026-11-01",
+      moneyIn: [
+        { id: "salary-0", what: "Salary", amount: rm(3300), date: "2026-10-25" },
+        { id: "up", what: "Top-up", amount: rm(500), date: "2026-10-25" },
+        { id: "leave", what: "Unpaid leave", amount: rm(-200), date: "2026-10-25" },
+      ],
+      sources: [{ ...SALARY, steps: [{ from: "2026-10-25", amount: rm(3800) }] }],
+    }),
+    postings: [
+      { recordId: "salary-0", sourceId: "salary", natural: "2026-10-25", kind: "repeat", of: null },
+      { recordId: "up", sourceId: "salary", natural: "2026-10-25", kind: "topup", of: "salary-0" },
+      { recordId: "leave", sourceId: "salary", natural: "2026-10-25", kind: "beside", of: "salary-0" },
+    ],
+    trashed: { commitments: [], plan: [] },
+  };
+  assert.equal(moveBounds(first, 0).last, "2026-11-01");
+  const after = run(first, { kind: "moveStart", pm: 0, date: "2026-10-30" });
+  assert.deepEqual(
+    after.moneyIn.map((row) => row.date),
+    ["2026-10-30", "2026-10-30", "2026-10-30"],
+  );
+  assert.equal(payMonth(after, 0).moneyIn, rm(3600));
+
+  // Typed on its date with no link, a row stays, so the start can't leave it.
+  const typed: CommandFacts = {
+    ...first,
+    moneyIn: [...first.moneyIn, { id: "bonus", what: "Bonus", amount: rm(100), date: "2026-10-25" }],
+  };
+  assert.equal(moveBounds(typed, 0).last, "2026-10-25");
+});
+
+test("bug 2 is a first month's: a later month's start can pass a row, which falls in the month before", () => {
+  const facts = ainaCommands({
+    moneyIn: [...ainaCommands().moneyIn, { id: "bonus", what: "Bonus", amount: rm(300), date: "2026-10-26" }],
+  });
+  assert.equal(moveBounds(facts, 4).last, "2026-11-15");
+  const after = run(facts, { kind: "moveStart", pm: 4, date: "2026-10-28" });
+  assert.equal(payMonth(after, 3).moneyIn, rm(3600));
+  assert.equal(payMonth(after, 4).moneyIn, rm(3300));
 });
