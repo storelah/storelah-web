@@ -112,7 +112,7 @@ const filters = [{ collectionId: uuid, collection: "expenses", field: "category"
 const FIXTURES: { [K in ContractName]: { request?: RequestOf<K>; query?: QueryOf<K>; response: unknown } } = {
   authGet: { response: { session: { id: "s" }, user: { id: "u" } } },
   authPost: { request: { provider: "google", callbackURL: "/" }, response: { url: "https://accounts.google.com" } },
-  prereleasePass: { request: { code: "early" }, response: { ok: true, next: "/build" } },
+  prereleasePass: { request: { code: "early" }, response: { ok: true, next: "/apps" } },
   waitlist: { request: { email: "a@b.co" }, response: { ok: true, alreadyJoined: false } },
   activity: { request: { seconds: 60 }, response: null },
   appPatch: { request: { color: "red", name: "Money" }, response: { ok: true } },

@@ -9,7 +9,7 @@ appId: com.storelah.app
       true: ${!output.held}
     times: 3
     commands:
-      - runFlow: apps-top.yaml
+      - runFlow: home-top.yaml
       # Typed here, not with type-capture.yaml: a held answer can come back so fast that the sheet covers the card
       # before its body is ever seen.
       - tapOn:

@@ -11,7 +11,6 @@ import { SafeAreaProvider } from "react-native-safe-area-context";
 import TemplateScreen from "../../app/templates/[slug]";
 import * as TemplatesLayout from "../../app/templates/_layout";
 
-import { YourTemplates } from "@/features/profile/YourTemplates";
 import { RootStack } from "@/features/shell/RootStack";
 
 jest.mock("@/lib/auth/client", () => ({ authClient: { getCookie: jest.fn(async () => "storelah.session=abc") } }));
@@ -38,20 +37,14 @@ const Wrapper = ({ children }: { children: ReactNode }) => (
   </SafeAreaProvider>
 );
 
-const MINE = [{ slug: "gym", name: "Gym log", status: "published", adoptCount: 0 }] as Parameters<
-  typeof YourTemplates
->[0]["templates"];
-
 const routes = {
   _layout: RootStack,
   index: () => <Text>apps</Text>,
-  onboarding: () => <Text>onboarding</Text>,
   "build/index": () => <Text>build</Text>,
   "apps/[slug]/design": () => <Text>design</Text>,
   "apps/[slug]/identity": () => <Text>identity</Text>,
   "apps/[slug]/publish": () => <Text>publish</Text>,
   "held/[id]": () => <Text>held</Text>,
-  "settings/index": () => <YourTemplates templates={MINE} />,
   "templates/_layout": TemplatesLayout,
   "templates/index": () => <Text>gallery</Text>,
   "templates/[slug]": TemplateScreen,
@@ -77,15 +70,6 @@ async function seeTemplates(view: ReturnType<typeof renderRouter>) {
 }
 
 describe("a template page", () => {
-  it("pushed from Your Templates has the gallery below it, and See Templates returns to that gallery", async () => {
-    const view = renderRouter(routes, { initialUrl: "/settings", wrapper: Wrapper });
-    fireEvent.press(screen.getByTestId("template-gym"));
-    expect(screen.getByTestId("template-screen")).toBeOnTheScreen();
-    expect(view.getPathname()).toBe("/templates/gym");
-    expect(templatesStack(view)).toEqual(["index", "[slug]"]);
-    await seeTemplates(view);
-  });
-
   it("opened cold from a link has the gallery below it, and See Templates returns to that gallery", async () => {
     const view = renderRouter(routes, { initialUrl: "/templates/gym", wrapper: Wrapper });
     expect(screen.getByTestId("template-screen")).toBeOnTheScreen();

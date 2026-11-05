@@ -36,7 +36,10 @@ export function cardScrollY(boxY: number, frameY: number, top: number, fixed: bo
  */
 export const pageOffset = (hostY: number, frameY: number, pad: number): number => frameY + pad - hostY;
 
-type Scrollable = { scrollTo: (to: { y: number; animated?: boolean }) => void };
+type Scrollable = {
+  scrollTo: (to: { y: number; animated?: boolean }) => void;
+  scrollToEnd: (options?: { animated?: boolean }) => void;
+};
 
 /** Measures a view against another, as a promise (null when it cannot be measured). */
 function boxOf(view: View, host: View): Promise<{ y: number; height: number } | null> {
@@ -169,6 +172,8 @@ export function useScrollAnchor(slug: string, enabled: boolean, pad = 0) {
     [registry, reduced, pad],
   );
 
+  const toEnd = useCallback(() => scroll.current?.scrollToEnd({ animated: !reduced }), [reduced]);
+
   return {
     registry,
     frame,
@@ -180,5 +185,6 @@ export function useScrollAnchor(slug: string, enabled: boolean, pad = 0) {
     onScrollEnd,
     toCard,
     showFoot,
+    toEnd,
   };
 }

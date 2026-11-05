@@ -6,12 +6,12 @@
  *    is where they can leave, or switch Google accounts.
  *  - "Log in", for a visitor, only once the pre-release gate is off (PRERELEASE_GATE=off). While it is on there is no
  *    "Log in": the only way in is the code box that holding the wordmark opens (HoldUnlock). Google sign-in comes back
- *    to the app page that sent them here (`?next=`), else Build.
+ *    to the app page that sent them here (`?next=`), else their apps.
  */
 import { useState } from "react";
 import { useSignOut } from "@/components/auth/SignOutButton";
 import { authClient } from "@/lib/auth-client";
-import { gateHref, nextOrBuild } from "@/lib/next-path";
+import { gateHref, nextOrApps } from "@/lib/next-path";
 
 const pill =
   "flex h-9 items-center rounded-full border border-[#e6e6e9] bg-white px-4 text-[12px] font-semibold uppercase tracking-[0.06em] text-ink transition-colors hover:bg-[#f6f6f7] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand disabled:opacity-60";
@@ -37,7 +37,7 @@ export function LandingLogIn() {
         // When sign-in cannot start (an error response, or no network) the button comes back.
         try {
           // Cancelled or failed at Google: back here, keeping `next`, with a plain message (SignInNotice).
-          const { error } = await authClient.signIn.social({ provider: "google", callbackURL: nextOrBuild(next), errorCallbackURL: gateHref(next) });
+          const { error } = await authClient.signIn.social({ provider: "google", callbackURL: nextOrApps(next), errorCallbackURL: gateHref(next) });
           if (error) setBusy(false);
         } catch {
           setBusy(false);

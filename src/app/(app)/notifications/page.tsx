@@ -1,6 +1,5 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { redirect } from "next/navigation";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { Settings01Icon } from "@hugeicons/core-free-icons";
 import { requirePageAccess } from "@/lib/access";
@@ -14,15 +13,13 @@ export const metadata: Metadata = { title: "Notifications · storelah" };
 
 /**
  * Everything the user has said or typed across all apps, as a notifications screen (NotificationsFeed). The page was
- * called Logs: /logs still lands here, with its query (next.config.ts). Conversations live on /chats.
+ * called Logs: /logs still lands here, with its query (next.config.ts).
  * `?entry=<capture id>` opens that entry. At the top right the gear opens Settings (/profile), which holds everything
  * that is not one of the bar's three places, so the account (and Log out) is always reachable on a phone.
  */
-export default async function NotificationsPage({ searchParams }: { searchParams: Promise<{ tab?: string | string[]; entry?: string | string[] }> }) {
+export default async function NotificationsPage({ searchParams }: { searchParams: Promise<{ entry?: string | string[] }> }) {
   // The page gates itself: the layout's gate does not run again on a client-side navigation.
-  const [, { tab, entry }] = await Promise.all([requirePageAccess(), searchParams]);
-  // Old links to the conversations tab now go to their own page.
-  if (tab === "conversations") redirect("/chats");
+  const [, { entry }] = await Promise.all([requirePageAccess(), searchParams]);
   const tenantId = await currentTenantId();
   // One clock for the render, so "Today" and "Yesterday" are worked out once, on the server.
   const now = new Date().toISOString();

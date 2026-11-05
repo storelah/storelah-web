@@ -10,9 +10,11 @@ import { RADII, SPACE, accentShows, cardLook, useAppTheme, useInk } from "@/ui/t
 
 type Usage = MeResponse["usage"][number];
 
-/** What counts against each quota, in the person's words (web src/components/UsageQuotas.tsx). */
-const COUNTS: Record<Usage["quota"], string> = {
-  build: "Build chat messages, app builds and view designs",
+/**
+ * What counts against each quota shown, in the person's words (web src/components/UsageQuotas.tsx). Build has ended, so
+ * its quota, which the server still sends for older builds, gets no bar.
+ */
+const COUNTS: Partial<Record<Usage["quota"], string>> = {
   ingest: "Entries, recorded or typed, and voice sessions",
 };
 
@@ -20,13 +22,13 @@ const COUNTS: Record<Usage["quota"], string> = {
 const resetsOn = (iso: string) => `Monday ${formatDateTime(iso, false)}`;
 const count = (n: number) => n.toLocaleString("en-US");
 
-/** This week's Build and Ingest quotas from /api/me. A limit of 0 means no quota, so it gets no bar. */
+/** This week's Ingest quota from /api/me. A limit of 0 means no quota, so it gets no bar. */
 export function UsageQuotas({ usage }: { usage: Usage[] }) {
   const theme = useAppTheme();
   const ink = useInk();
   // The bar is the accent where it shows on the card, else the ink (white on the dark band); used up, it is the ink's red.
   const fillColor = accentShows(theme, cardLook(ink).fill) ? theme.accent : ink.ink;
-  const quotas = usage.filter((u) => u.limit > 0);
+  const quotas = usage.filter((u) => u.limit > 0 && COUNTS[u.quota]);
   if (quotas.length === 0) return null;
   return (
     <View style={styles.section}>

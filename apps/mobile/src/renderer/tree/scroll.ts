@@ -7,6 +7,8 @@ export type TreeScroll = {
   toCard: (componentId: string) => void;
   /** Brings a card's foot above the floating bar, allowing for `grow` pt it's about to gain. */
   showFoot: (componentId: string, grow: number) => void;
+  /** Brings the end of the page into view. */
+  toEnd: () => void;
 };
 
 export const TreeScrollContext = createContext<TreeScroll | null>(null);

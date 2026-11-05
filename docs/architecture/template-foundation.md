@@ -891,6 +891,32 @@ too, and `defaults.ts` publishes it with Aina's facts (`expenses-sample.ts`) as 
    following a filed capture with its landing flight, on every app. The prototype simulates no speech, so it decides neither. The
    alternative is maintaining two Homes.
 
+## 10. Expenses only (2026-11-03)
+
+The founder's decision: build template by template, on things people will use, one at a time. Only templates Storelah
+has verified are offered, and today that is Expenses (slug `personal-finance`).
+
+- **One gallery entry.** `DEFAULT_TEMPLATES` (`src/lib/templates/defaults.ts`) and `FEATURED_TEMPLATE_SLUGS` hold Expenses
+  alone. `scripts/templates-seed.ts` upserts it, then takes every published row with no tenant and a slug not in
+  `DEFAULT_TEMPLATES` back to draft, the status a template off the gallery has, and logs each. Nothing else writes rows with
+  no tenant (`app_user` can't), so that is exactly the templates Storelah stopped shipping. It never deletes a row, keeps
+  each spec and adoption count, and a second run changes nothing.
+- **Storelah's rows only.** `listPublished`, `listPublishedDetails`, `getTemplate`, `adoptTemplate` and setup read only
+  published rows with no tenant. A template someone published keeps its row and is no longer listed, opened or adopted;
+  `GET /api/templates` sends `mine` empty. People no longer publish: `POST /api/templates`, `/publish` and `/unpublish`
+  answer 410 for everyone, in words. A link to a template that is gone answers 404 "That template is no longer available."
+- **No Build.** Templates replace building an app by chat. `/build` redirects to `/templates`; the "+" (web: "New app") opens
+  the gallery; Chats and the AI card designer ("What do you want to see?") are gone. `/api/build`, `/api/conversations`,
+  `/api/models`, `/api/apps/generate` and `/api/apps/[slug]/views/design` answer 410 "Building an app by chat has ended.
+  Start from a template." (`src/lib/ended.ts`). The AI that files what people say or capture (ingest, capture, voice) is a
+  different thing and stays. Saved chats stay in `conversations`; nothing reads them.
+- **Old apps keep working.** An app never reads its template again (`templateSlug` is a link only), so every app made from
+  a removed template still opens, reads its Data and draws its Settings, and every widget kind, renderer and route they use
+  stays. Their specs live on, for the tests, seeds and Maestro flows only, in `agent/tests/fixtures/templates.ts`, which app
+  code and the release path never import. `agent/tests/template-adoption.test.ts` proves the seed and the reads on Postgres.
+- **One Home on the phone.** The apps grid that Apps pushed over Home is gone (`docs/architecture/mobile.md`, "One Home,
+  templates only"). The web keeps its Apps page.
+
 ## Rejected
 
 - **`custom` v2 as the stored component.** A version bump breaks saved custom views on older builds, and its schema is

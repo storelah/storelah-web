@@ -41,7 +41,7 @@ async function load() {
     import("@/lib/apps"),
     import("@/lib/ai/blueprint"),
     import("@/lib/templates/spec"),
-    import("@/lib/templates/defaults"),
+    import("./fixtures/templates"),
     import("@/lib/widget-data"),
     import("@/lib/blocks-data"),
     import("@/lib/templates/templates"),
@@ -96,7 +96,7 @@ describe("blocks cards on Postgres", { skip }, () => {
     };
     sampleRows = rows;
     for (const [slug, data] of Object.entries(rows)) {
-      const d = lib.DEFAULT_TEMPLATES.find((x) => x.slug === slug);
+      const d = lib.ALL_TEMPLATES.find((x) => x.slug === slug);
       assert.ok(d, slug);
       const app = await lib.applyBlueprint(tenantId, "test", lib.toBlueprint(d.spec));
       await lib.withTenant(tenantId, async (tx) => {
@@ -185,7 +185,7 @@ describe("blocks cards on Postgres", { skip }, () => {
       ["todo-list", DONE_THIS_WEEK],
       ["todo-list", TODAY_CARD],
     ] as const) {
-      const d = lib.DEFAULT_TEMPLATES.find((x) => x.slug === slug)!;
+      const d = lib.ALL_TEMPLATES.find((x) => x.slug === slug)!;
       const tables = lib.previewTables(d.spec, sampleRows[slug] as never, TODAY);
       const cfg = config as unknown as BlocksConfig;
       const shown = lib.previewBlocks(tables.get(cfg.collection)!, cfg, TODAY, tables);
@@ -196,7 +196,7 @@ describe("blocks cards on Postgres", { skip }, () => {
   test("x-catalogue hides a template a build can't run, after the cache; the web sees every one", () => {
     const listed = [
       { slug: "finance", minCatalogue: lib.minCatalogueOf(EXPENSES_V2) },
-      { slug: "exercise", minCatalogue: lib.minCatalogueOf(lib.DEFAULT_TEMPLATES.find((x) => x.slug === "exercise")!.spec) },
+      { slug: "exercise", minCatalogue: lib.minCatalogueOf(lib.ALL_TEMPLATES.find((x) => x.slug === "exercise")!.spec) },
     ];
     assert.deepEqual(listed.map((x) => x.minCatalogue), [1, 0]);
     const hidden = (h: Record<string, string>) => [...lib.tooNew(listed, lib.catalogueOf(new Headers(h)))];
@@ -213,9 +213,10 @@ describe("blocks cards on Postgres", { skip }, () => {
     const config = (key: string) => comps().find((c) => (c.config as BlocksConfig).key === key)!.config as BlocksConfig;
 
     before(async () => {
-      const made = await lib.createDraft(tenantId, EXPENSES_V2);
-      assert.ok(made.ok, made.ok ? "" : made.errors.join("; "));
-      const set = await lib.setupTemplate(tenantId, made.value.slug, { answers: AINA_ANSWERS, clientKey: `blocks-${randomUUID()}` }, { today: SETUP_DAY });
+      // Expenses as one of Storelah's templates, under a test slug: only those set up.
+      const { storelahRow } = await import("./fixtures/storelah-row");
+      const template = await storelahRow(`test-blocks-${randomUUID().slice(0, 8)}`, EXPENSES_V2);
+      const set = await lib.setupTemplate(tenantId, template, { answers: AINA_ANSWERS, clientKey: `blocks-${randomUUID()}` }, { today: SETUP_DAY });
       assert.ok(set.ok, set.ok ? "" : set.error);
       slug = set.slug;
       bundle = (await lib.getAppBundle(tenantId, slug))!;

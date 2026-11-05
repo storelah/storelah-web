@@ -17,13 +17,12 @@
 // Behind the dock the page's ground fades in, so the last rows run under it without a hard edge: Home's paper
 // (`fade`), a light page's white (`pageFade`).
 import { BlurView } from "expo-blur";
-import { router, type Tabs } from "expo-router";
+import type { Tabs } from "expo-router";
 import type { ComponentProps, ReactNode } from "react";
 import { Platform, StyleSheet, View } from "react-native";
 import Animated, { useAnimatedStyle, type SharedValue } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { LINKS } from "@/lib/links";
 import { Icon, type IconName } from "@/ui/Icon";
 import { MIN_TARGET, PressableScale } from "@/ui/Pressable";
 import { DARK_INK, DarkInkProvider, HOME, PAGE_DOCK_FADE, RADII, SPACE } from "@/ui/tokens";
@@ -186,11 +185,9 @@ export function FloatingTabBar({
     const focused = state.index === index;
     const { label, icon } = TABS[name];
     const onPress = () => {
-      // Apps on Home: its grid. (Again on the grid or an app, the stack pops back to Home, as any tab's does.)
-      if (focused && name === "apps" && atHome(route)) {
-        router.push(LINKS.appsGrid);
-        return;
-      }
+      // Apps (poc.html tab-apps): on Home, nothing; on an app's page, the stack pops back to Home, as any tab's does;
+      // from Notifications, back to the Apps tab where it was.
+      if (focused && name === "apps" && atHome(route)) return;
       const event = navigation.emit({ type: "tabPress", target: route.key, canPreventDefault: true });
       if (!focused && !event.defaultPrevented) navigation.navigate(route.name, route.params);
     };
@@ -203,7 +200,6 @@ export function FloatingTabBar({
         disabled={locked}
         accessibilityRole="tab"
         accessibilityLabel={name === "notifications" ? notificationsLabel(unsaved) : label}
-        accessibilityHint={focused && name === "apps" && atHome(route) ? "Shows all apps" : undefined}
         accessibilityState={{ selected: focused }}
         testID={`tab-${name}`}
         style={[styles.tab, name === "apps" ? styles.left : styles.right]}

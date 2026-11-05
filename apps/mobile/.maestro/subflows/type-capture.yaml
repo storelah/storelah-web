@@ -1,5 +1,5 @@
-# Types ${TEXT} into the capture dock ("Type instead" beside the orb) and sends it, from the screen it is on (the Apps
-# grid, or an open app, which the capture is then made in). Leaves the dock idle; the caller waits for the card or for
+# Types ${TEXT} into the capture dock ("Type instead" beside the orb) and sends it, from the screen it is on (Home,
+# Notifications, or an open app, which the capture is then made in). Leaves the dock idle; the caller waits for the card or for
 # the held sheet (a held answer can come back so fast that the sheet covers the card before its body is ever seen).
 appId: com.storelah.app
 ---
@@ -21,6 +21,18 @@ appId: com.storelah.app
 - waitForAnimationToEnd
 - tapOn:
     id: "text-capture-send"
+# Maestro's typing hides the keyboard for a moment and it comes back, so the bar can move under that tap and it misses.
+# Tap again while the bar is still up. Sent, it clears, and a late tap on an empty Send does nothing.
+- repeat:
+    while:
+      visible:
+        id: "text-capture"
+    times: 3
+    commands:
+      - waitForAnimationToEnd
+      - tapOn:
+          id: "text-capture-send"
+          optional: true
 - extendedWaitUntil:
     notVisible:
       id: "text-capture"

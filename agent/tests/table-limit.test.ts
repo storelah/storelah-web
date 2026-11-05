@@ -1,6 +1,6 @@
 /**
  * An app holds at most MAX_TABLES_PER_APP tables. packages/shared/test/domain.test.ts pins the number and the checks an
- * app is built through; this covers what reads it from outside the shared package: both build prompts, and the trigger
+ * app is built through; this covers what reads it from outside the shared package: the design prompt, and the trigger
  * collections_limit (drizzle/0014_collections_limit.sql), the backstop for every path that writes a table. Using the
  * constant here is the point: raising it without a migration fails on the trigger.
  *
@@ -13,18 +13,15 @@ import { randomUUID } from "node:crypto";
 import { MAX_TABLES_PER_APP, TABLES_FULL_MESSAGE } from "@/lib/limits";
 import type { Blueprint } from "@/lib/ai/blueprint";
 import { DESIGN_SYSTEM_PROMPT } from "@/prompts/PROMPTS-BUILD-APP/DESIGN/system";
-import { buildChatSystemPrompt } from "@/prompts/PROMPTS-BUILD-CHAT/CHAT/system";
 
 const url = process.env.TEST_DATABASE_URL;
 const skip = url ? false : "set TEST_DATABASE_URL to a migrated throwaway Postgres to run it";
 // The db client reads DATABASE_URL when it is loaded: point it at the test database first.
 if (url) process.env.DATABASE_URL = url;
 
-test("both build prompts state the limit", () => {
+test("the design prompt states the limit", () => {
   assert.match(DESIGN_SYSTEM_PROMPT, new RegExp(`1 to ${MAX_TABLES_PER_APP} collections`));
   assert.match(DESIGN_SYSTEM_PROMPT, new RegExp(`at most ${MAX_TABLES_PER_APP} collections per app`));
-  const chat = buildChatSystemPrompt([], { name: "Gym", description: "Workouts", tables: "Workouts", cards: [] });
-  assert.match(chat, new RegExp(`At most ${MAX_TABLES_PER_APP} tables`));
 });
 
 describe("the collections_limit trigger", { skip }, () => {

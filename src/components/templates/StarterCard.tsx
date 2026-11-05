@@ -1,7 +1,6 @@
 /**
  * Storelah's templates as compact cards: a line glyph, the name and one short line, each opening `hrefOf(slug)`
- * (default: its template page). The empty Apps page lists the three featured ones, opening the Build page with the
- * template picked. `glyphOf` also marks the picked template in the Build page's prompt bar.
+ * (default: its template page). The empty Apps page lists the featured one, Expenses, opening its template page.
  * No state: renders on the server.
  */
 import Link from "next/link";
@@ -86,10 +85,10 @@ export function StarterCard({ template, href = templateHref(template.slug) }: { 
   );
 }
 
-/** The starters as a grid: two across on a phone, three from md. Each links to `hrefOf(slug)` (default: the template page). */
+/** The starters as a grid: two across on a phone (a lone one takes the width), three from md. Each links to `hrefOf(slug)` (default: the template page). */
 export function StarterGrid({ starters, className, hrefOf }: { starters: Starter[]; className?: string; hrefOf?: (slug: string) => string }) {
   return (
-    <div className={cx("grid grid-cols-2 gap-3 md:grid-cols-3", className)}>
+    <div className={cx("grid gap-3 md:grid-cols-3", starters.length === 1 ? "grid-cols-1" : "grid-cols-2", className)}>
       {starters.map((t) => (
         <StarterCard key={t.slug} template={t} href={hrefOf?.(t.slug)} />
       ))}

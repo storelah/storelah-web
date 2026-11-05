@@ -116,6 +116,18 @@ export function Pager({ count, index, onSwipe, swipe = true, bleed = 0, renderPa
     setOpensAt((at) => at ?? target.current);
   }, []);
 
+  // Fabric can hand this scroll view a recycled native one, still at the frame of what it last was (Data's full-width
+  // grid). It takes `contentOffset` and its content size before its new frame, so on the last page UIKit clamps the
+  // offset to the old, wider frame, and nothing sets it again. Once it has its own frame, it goes back to the page on
+  // show. Only on a new width: the height easing lays it out on every frame, which mustn't stop a glide or a drag.
+  const scrollWidth = useRef(0);
+  const onScrollLayout = useCallback((e: LayoutChangeEvent) => {
+    const w = e.nativeEvent.layout.width;
+    if (w === scrollWidth.current) return;
+    scrollWidth.current = w;
+    scroller.current?.scrollTo({ x: target.current * w, y: 0, animated: false });
+  }, []);
+
   const measure = useCallback(
     (at: number, h: number) => {
       heights.current.set(at, h);
@@ -192,6 +204,7 @@ export function Pager({ count, index, onSwipe, swipe = true, bleed = 0, renderPa
           nestedScrollEnabled
           directionalLockEnabled
           contentOffset={{ x: (opensAt ?? index) * width, y: 0 }}
+          onLayout={onScrollLayout}
           contentContainerStyle={styles.pages}
           scrollEventThrottle={16}
           onScrollBeginDrag={onScrollBeginDrag}

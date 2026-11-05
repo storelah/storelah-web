@@ -1,7 +1,7 @@
 # Home, the screen sign-in lands on (`poc.html` homeInner): the app half (the logo and name, the date, the cards on one
 # sideways pager, the dots and "Open") over Entries on a torn receipt. Sideways swipes on the cards page between apps,
-# ‹ › and the dots step, "Open" opens the app full screen, the count goes to Data, and the Apps button opens the grid over
-# Home (and from an app goes back to Home).
+# ‹ › and the dots step, "Open" opens the app full screen, the count goes to Data, and the Apps button goes back to Home
+# from an app (and on Home does nothing).
 appId: com.storelah.app
 name: Home pages through apps
 tags: [home]
@@ -9,7 +9,7 @@ tags: [home]
 - tapOn:
     id: "tab-apps"
 - waitForAnimationToEnd
-# Back to Home from wherever the Apps tab was left (the grid or an app pops back to it).
+# Back to Home from wherever the Apps tab was left (an app pops back to it).
 - runFlow:
     when:
       notVisible:
@@ -73,9 +73,11 @@ tags: [home]
     visible:
       id: "home-dots"
     timeout: 10000
+# Again on Home: nothing moves, Home stays.
 - tapOn:
     id: "tab-apps"
-- extendedWaitUntil:
-    visible:
-      id: "apps-scroll"
-    timeout: 10000
+- waitForAnimationToEnd
+- assertVisible:
+    id: "home-dots"
+- assertVisible:
+    id: "home-open"

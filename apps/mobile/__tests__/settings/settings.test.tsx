@@ -11,13 +11,11 @@ import type { MeResponse } from "@storelah/shared/api/contracts";
 import { ADMIN_URL } from "@/features/profile/Places";
 import { HEADER_MATERIAL_DARK } from "@/features/shell/headers";
 import { useMe } from "@/lib/api/queries/me";
-import { useTemplates } from "@/lib/api/queries/templates";
 import { authClient } from "@/lib/auth/client";
 import { useSession, type SessionState } from "@/lib/auth/session";
 import { registerOutbox, signOut } from "@/lib/auth/sign-out";
 import { consentGivenAt, giveConsent } from "@/lib/consent";
 import { kv } from "@/lib/kv";
-import { useBuildModelStore } from "@/store/build-model";
 import { COLORS, DARK_INK, DarkInkProvider, HOME } from "@/ui/tokens";
 import { useLogsVisit } from "@/store/logs-visit";
 
@@ -26,7 +24,6 @@ jest.mock("@/lib/auth/client", () => ({
 }));
 jest.mock("expo-web-browser", () => ({ openBrowserAsync: jest.fn(async () => ({ type: "dismiss" })) }));
 jest.mock("@/lib/api/queries/me", () => ({ useMe: jest.fn() }));
-jest.mock("@/lib/api/queries/templates", () => ({ useTemplates: jest.fn() }));
 jest.mock("@/lib/auth/session", () => ({
   ...jest.requireActual<object>("@/lib/auth/session"),
   useSession: jest.fn(),
@@ -76,9 +73,8 @@ const me = (over: Partial<MeResponse> & { role?: "admin" | "user" } = {}): MeRes
 
 const newClient = () => new QueryClient({ defaultOptions: { queries: { retry: false } } });
 
-function show(m: MeResponse, mine: { slug: string; name: string; status: string; adoptCount: number }[] = []) {
+function show(m: MeResponse) {
   (useMe as jest.Mock).mockReturnValue({ data: m });
-  (useTemplates as jest.Mock).mockReturnValue({ data: { templates: [], mine } });
   // Under the dark inks, as its layout draws it.
   render(
     <QueryClientProvider client={newClient()}>
@@ -109,10 +105,11 @@ describe("Settings", () => {
     expect(screen.getByText("A")).toBeOnTheScreen();
   });
 
-  it("hides Admin from a member", () => {
+  it("hides Admin from a member, and has Templates but no Chats", () => {
     show(me());
     expect(screen.queryByTestId("settings-admin")).toBeNull();
-    expect(screen.getByRole("button", { name: /Chats/ })).toBeOnTheScreen();
+    expect(screen.getByTestId("settings-templates")).toBeOnTheScreen();
+    expect(screen.queryByRole("button", { name: /Chats/ })).toBeNull();
   });
 
   it("shows Admin to an admin and opens it on the web", () => {
@@ -139,44 +136,45 @@ describe("Settings", () => {
     expect(mockPush).toHaveBeenCalledWith("/settings/delete-account");
   });
 
-  it("draws a bar per quota and skips a quota with no limit", () => {
+  it("draws the Entries bar, and no Build bar though the server still sends that quota", () => {
     const resetsAt = "2026-10-18T16:00:00.000Z";
     show(
       me({
         usage: [
-          { quota: "build", label: "Build", used: 25, limit: 100, resetsAt },
-          { quota: "ingest", label: "Entries", used: 0, limit: 0, resetsAt },
+          { quota: "build", label: "Build", used: 3, limit: 200, resetsAt },
+          { quota: "ingest", label: "Entries", used: 25, limit: 100, resetsAt },
         ],
       }),
     );
     expect(screen.getByText("25 of 100")).toBeOnTheScreen();
-    expect(screen.getByTestId("quota-build-fill")).toHaveStyle({ width: "25%" });
-    expect(screen.queryByTestId("quota-ingest")).toBeNull();
+    expect(screen.getByTestId("quota-ingest-fill")).toHaveStyle({ width: "25%" });
+    expect(screen.queryByTestId("quota-build")).toBeNull();
+    expect(screen.queryByText(/Build/)).toBeNull();
     expect(screen.getByRole("progressbar")).toHaveAccessibilityValue({ min: 0, max: 100, now: 25 });
+  });
+
+  it("draws no section when the only quota left is Build", () => {
+    show(
+      me({ usage: [{ quota: "build", label: "Build", used: 3, limit: 200, resetsAt: "2026-10-18T16:00:00.000Z" }] }),
+    );
+    expect(screen.queryByText("This Week")).toBeNull();
+  });
+
+  it("skips a quota with no limit", () => {
+    show(
+      me({ usage: [{ quota: "ingest", label: "Entries", used: 0, limit: 0, resetsAt: "2026-10-18T16:00:00.000Z" }] }),
+    );
+    expect(screen.queryByTestId("quota-ingest")).toBeNull();
   });
 
   it("says a full quota is used up", () => {
     show(
-      me({ usage: [{ quota: "build", label: "Build", used: 120, limit: 100, resetsAt: "2026-10-18T16:00:00.000Z" }] }),
+      me({
+        usage: [{ quota: "ingest", label: "Entries", used: 120, limit: 100, resetsAt: "2026-10-18T16:00:00.000Z" }],
+      }),
     );
-    expect(screen.getByTestId("quota-build-fill")).toHaveStyle({ width: "100%" });
+    expect(screen.getByTestId("quota-ingest-fill")).toHaveStyle({ width: "100%" });
     expect(screen.getByText(/^Used up\. It resets Monday/)).toBeOnTheScreen();
-  });
-
-  it("lists your templates with their status", () => {
-    show(me(), [
-      { slug: "a", name: "Gym", status: "draft", adoptCount: 0 },
-      { slug: "b", name: "Budget", status: "published", adoptCount: 3 },
-    ]);
-    expect(screen.getByText("Draft")).toBeOnTheScreen();
-    expect(screen.getByText("Published · adopted 3×")).toBeOnTheScreen();
-  });
-
-  it("opens a template's own screen, never its web page (which has no session and lands on the sign-in wall)", () => {
-    show(me(), [{ slug: "b", name: "Budget", status: "published", adoptCount: 3 }]);
-    fireEvent.press(screen.getByTestId("template-b"));
-    expect(mockPush).toHaveBeenCalledWith("/templates/b", { withAnchor: true });
-    expect(WebBrowser.openBrowserAsync).not.toHaveBeenCalled();
   });
 
   it("opens Connected AIs from its row", () => {
@@ -194,7 +192,7 @@ describe("Settings", () => {
 
 describe("Settings on the band", () => {
   const usage = (used: number) =>
-    me({ usage: [{ quota: "build", label: "Build", used, limit: 100, resetsAt: "2026-10-18T16:00:00.000Z" }] });
+    me({ usage: [{ quota: "ingest", label: "Entries", used, limit: 100, resetsAt: "2026-10-18T16:00:00.000Z" }] });
 
   it("draws the page on the band's black and its cards in the band's card grey, with no shadow", () => {
     show(me());
@@ -214,11 +212,11 @@ describe("Settings on the band", () => {
 
   it("draws a usage bar in white on a track that shows on the card, and red when it is used up", () => {
     show(usage(25));
-    expect(screen.getByTestId("quota-build-fill")).toHaveStyle({ backgroundColor: DARK_INK.ink });
+    expect(screen.getByTestId("quota-ingest-fill")).toHaveStyle({ backgroundColor: DARK_INK.ink });
     expect(screen.getByRole("progressbar")).toHaveStyle({ backgroundColor: DARK_INK.lineStrong });
     screen.unmount();
     show(usage(120));
-    expect(screen.getByTestId("quota-build-fill")).toHaveStyle({ backgroundColor: DARK_INK.bad });
+    expect(screen.getByTestId("quota-ingest-fill")).toHaveStyle({ backgroundColor: DARK_INK.bad });
   });
 
   it("parts rows with the band's hairline, not the page's", () => {
@@ -436,7 +434,7 @@ describe("Sign out", () => {
     kv.set("storelah:logsVisit", "2026-10-01T00:00:00.000Z");
     kv.set("storelah:onboarded", true);
     useLogsVisit.setState({ lastVisit: "2026-10-01T00:00:00.000Z" });
-    useBuildModelStore.getState().pick("qwen3.8-flash");
+    kv.set("storelah:buildModel", "qwen3.8-flash");
 
     await act(async () => {
       await expect(signOut(client)).resolves.toBe(true);
@@ -448,8 +446,7 @@ describe("Sign out", () => {
     expect(kv.get("storelah:logsVisit")).toBeNull();
     expect(useLogsVisit.getState().lastVisit).toBeNull();
     expect(kv.get("storelah:buildModel")).toBeNull();
-    expect(useBuildModelStore.getState().saved).toBeNull();
-    expect(kv.get("storelah:onboarded")).toBe(true);
+    expect(kv.get("storelah:onboarded")).toBeNull();
     expect(mockReplace).toHaveBeenCalledWith("/sign-in");
     alert.mockRestore();
     unregister();

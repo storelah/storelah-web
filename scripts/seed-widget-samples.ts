@@ -1,5 +1,5 @@
 /**
- * Gives a signed-up dev account the three featured templates' apps (Expenses, To-do, Gym) filled with realistic
+ * Gives a signed-up dev account Expenses and two of the old templates' apps (To-do, Gym; agent/tests/fixtures/templates.ts) filled with realistic
  * entries, so the Expo app's Home cards and app pages can be checked (and screenshot) against real data: Aina's Expenses
  * set up through its steps (scripts/seed-expenses-sample.ts), to-dos overdue, due today, this week, later and with no date, some done this week and last and
  * a few added weeks ago and still open, and a year of a four-day split (chest, back, legs, shoulders) with weights that
@@ -20,7 +20,7 @@ import * as t from "@/lib/db/schema";
 import { ensureWorkspace } from "@/lib/db/workspace";
 import { addLocalDays, localToday } from "@/lib/format";
 import { serverToday } from "@/lib/money/clock";
-import { DEFAULT_TEMPLATES } from "@/lib/templates/defaults";
+import { ALL_TEMPLATES as DEFAULT_TEMPLATES } from "../agent/tests/fixtures/templates";
 import { toBlueprint } from "@/lib/templates/spec";
 import { assertLocalSeedTarget } from "./local-only";
 import { seedExpensesSample } from "./seed-expenses-sample";

@@ -18,12 +18,6 @@ import { drawCard, inCard, SLUG } from "../../../test-utils/tree-fixture";
 // The views index reaches the API client through the form view; the session cookie is stubbed.
 jest.mock("@/lib/auth/client", () => ({ authClient: { getCookie: jest.fn(async () => "storelah.session=abc") } }));
 
-// The real button needs the router; here it only has to be there or not.
-jest.mock("@/features/design/DesignViewBox", () => {
-  const { Text } = jest.requireActual("react-native");
-  return { AddComponentButton: () => <Text>Add Component</Text> };
-});
-
 const env = (over: Partial<ActionEnv> = {}): ActionEnv & { log: string[] } => {
   const log: string[] = [];
   const state: Record<string, unknown> = {};
@@ -232,11 +226,13 @@ describe("the page", () => {
     expect(screen.UNSAFE_queryByType(SortableBento)).toBeNull();
   });
 
-  test("a fixed layout's page has no Add Component, and another app's does", () => {
+  test("no app's page offers Add Component: asking the AI for a card has ended", () => {
     show({ layout: { fixed: true } }, true, "viewBody");
-    expect(screen.queryByText("Add Component")).toBeNull();
+    expect(screen.queryByText(/Add Component/i)).toBeNull();
     show({}, true, "viewBody");
-    expect(screen.getByText("Add Component")).toBeTruthy();
+    expect(screen.queryByText(/Add Component/i)).toBeNull();
+    // The cards already made are still drawn, and can still be moved.
+    expect(screen.UNSAFE_queryByType(SortableBento)).not.toBeNull();
   });
 
   test("another app's cards still can", () => {

@@ -3,21 +3,11 @@ import { act, renderHook, waitFor } from "@testing-library/react-native";
 import type { ReactNode } from "react";
 
 import { ApiFailure } from "@/lib/api/client";
-import { useConversation } from "@/lib/api/queries/conversations";
 import { qk } from "@/lib/api/queries/keys";
-import { pickModel, quotaOf, useModels, type Models } from "@/lib/api/queries/models";
 import { useAddRecord, useDeleteRecords, useRestoreRecords } from "@/lib/api/queries/records";
 import { flattenRows, useCollectionRows, useComponentRows, type TablePage } from "@/lib/api/queries/rows";
 import { PENDING_POLL_MS, useCollectionSummary } from "@/lib/api/queries/summary";
-import {
-  useAdoptTemplate,
-  useCreateTemplate,
-  useDeleteTemplate,
-  usePublishTemplate,
-  useTemplate,
-  useTemplates,
-  useUnpublishTemplate,
-} from "@/lib/api/queries/templates";
+import { useAdoptTemplate, useTemplate, useTemplates } from "@/lib/api/queries/templates";
 
 jest.mock("@/lib/auth/client", () => ({ authClient: { getCookie: jest.fn(async () => "storelah.session=abc") } }));
 
@@ -123,7 +113,6 @@ describe("rows", () => {
     const { wrapper } = setup();
     renderHook(() => useCollectionRows(""), { wrapper });
     renderHook(() => useCollectionSummary(""), { wrapper });
-    renderHook(() => useConversation(null), { wrapper });
     expect(fetchMock).not.toHaveBeenCalled();
   });
 });
@@ -246,12 +235,10 @@ describe("templates", () => {
     ]);
   });
 
-  it("adopt refreshes the apps and the lists; publish and unpublish merge the status into the cached detail", async () => {
+  it("adopt refreshes the apps and the lists", async () => {
     const { client, wrapper } = setup();
     client.setQueryData(qk.apps, { apps: [] });
     client.setQueryData(qk.templateList(), { templates: [], mine: [] });
-    const spec = { collections: [{ name: "Workouts" }] };
-    client.setQueryData(qk.template("gym"), { template: { slug: "gym", status: "draft", spec }, warnings: ["w"] });
     respond(201, { slug: "gym-2", name: "Gym 2" });
     const adopt = renderHook(() => useAdoptTemplate(), { wrapper });
     await act(async () => {
@@ -260,87 +247,5 @@ describe("templates", () => {
     expect(call(0)).toMatchObject({ path: "/api/templates/gym/adopt", method: "POST" });
     expect(client.getQueryState(qk.apps)?.isInvalidated).toBe(true);
     expect(client.getQueryState(qk.templateList())?.isInvalidated).toBe(true);
-
-    // The real routes answer a summary: the new status, no spec and no warnings.
-    respond(200, { template: { slug: "gym", status: "published" } });
-    const publish = renderHook(() => usePublishTemplate(), { wrapper });
-    await act(() => publish.result.current.mutateAsync("gym"));
-    expect(call(1)).toMatchObject({ path: "/api/templates/gym/publish", method: "POST" });
-    expect(client.getQueryData(qk.template("gym"))).toEqual({
-      template: { slug: "gym", status: "published", spec },
-      warnings: ["w"],
-    });
-
-    respond(200, { template: { slug: "gym", status: "draft" } });
-    const unpublish = renderHook(() => useUnpublishTemplate(), { wrapper });
-    await act(() => unpublish.result.current.mutateAsync("gym"));
-    expect(call(2)).toMatchObject({ path: "/api/templates/gym/unpublish", method: "POST" });
-    expect(client.getQueryData(qk.template("gym"))).toEqual({
-      template: { slug: "gym", status: "draft", spec },
-      warnings: ["w"],
-    });
-
-    // A detail never opened is not invented from a summary.
-    respond(200, { template: { slug: "other", status: "published" } });
-    await act(() => publish.result.current.mutateAsync("other"));
-    expect(client.getQueryData(qk.template("other"))).toBeUndefined();
-  });
-
-  it("delete drops the cached detail; create seeds it and surfaces every export error", async () => {
-    const { client, wrapper } = setup();
-    client.setQueryData(qk.template("old"), { template: { slug: "old" } });
-    respond(200, { ok: true });
-    const del = renderHook(() => useDeleteTemplate(), { wrapper });
-    await act(() => del.result.current.mutateAsync("old"));
-    expect(call(0)).toMatchObject({ path: "/api/templates/old", method: "DELETE" });
-    expect(client.getQueryData(qk.template("old"))).toBeUndefined();
-
-    respond(201, { template: { slug: "mine" }, warnings: ["w"], skipped: [] });
-    respond(400, { error: "This app would not make a working template.", errors: ["No collections", "No cards"] });
-    const create = renderHook(() => useCreateTemplate(), { wrapper });
-    await act(() => create.result.current.mutateAsync({ appSlug: "gym", name: "Mine" }));
-    expect(call(1)).toMatchObject({ path: "/api/templates", method: "POST", body: { appSlug: "gym", name: "Mine" } });
-    expect(client.getQueryData(qk.template("mine"))).toEqual({ template: { slug: "mine" }, warnings: ["w"] });
-    let error: unknown;
-    await act(() => create.result.current.mutateAsync({ appSlug: "empty" }).catch((e) => (error = e)));
-    expect((error as ApiFailure).errors).toEqual(["No collections", "No cards"]);
-  });
-});
-
-describe("conversations and models", () => {
-  it("useConversation reads one chat; a 404 is an error", async () => {
-    respond(200, { id: "c1", title: "Gym", templateSlug: null, messages: [{ id: "m" }] });
-    respond(404, { error: "Conversation not found" });
-    const { wrapper } = setup();
-    const ok = renderHook(() => useConversation("c1"), { wrapper });
-    await waitFor(() => expect(ok.result.current.data?.messages).toHaveLength(1));
-    const gone = renderHook(() => useConversation("c2"), { wrapper });
-    await waitFor(() => expect(gone.result.current.isError).toBe(true));
-    expect([call(0).path, call(1).path]).toEqual(["/api/conversations/c1", "/api/conversations/c2"]);
-    expect((gone.result.current.error as ApiFailure).status).toBe(404);
-  });
-
-  it("useModels reads the offer and quotas", async () => {
-    const offer: Models = {
-      models: ["qwen-max", "qwen-plus"],
-      default: "qwen-plus",
-      quotas: [{ id: "qwen-max", used: 10, left: 0, exhausted: true }],
-    };
-    respond(200, offer);
-    const { wrapper } = setup();
-    const { result } = renderHook(() => useModels(), { wrapper });
-    await waitFor(() => expect(result.current.data).toEqual(offer));
-    expect(call().path).toBe("/api/models");
-    expect(quotaOf(result.current.data, "qwen-max")?.exhausted).toBe(true);
-    expect(quotaOf(result.current.data, "qwen-plus")).toBeUndefined();
-  });
-
-  it("pickModel keeps a saved choice still on offer, else the default, else the first", () => {
-    const offer: Models = { models: ["a", "b"], default: "b", quotas: [] };
-    expect(pickModel(offer, "a")).toBe("a");
-    expect(pickModel(offer, "gone")).toBe("b");
-    expect(pickModel({ ...offer, default: null }, null)).toBe("a");
-    expect(pickModel({ models: [], default: null, quotas: [] }, "a")).toBeUndefined();
-    expect(pickModel(undefined, "a")).toBeUndefined();
   });
 });

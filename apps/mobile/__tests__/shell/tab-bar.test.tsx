@@ -67,13 +67,13 @@ describe("dockShows", () => {
   const apps = (routes: { name: string; params?: object }[]) =>
     ({ key: "apps-1", name: "apps", state: { index: routes.length - 1, routes } }) as never;
 
-  it("shows on Home, an app's page, the grid and Notifications, and before the stack has drawn", () => {
+  it("shows on Home, an app's page and Notifications, and before the stack has drawn", () => {
     expect(dockShows(apps([{ name: "index" }]), fixed)).toBe(true);
     expect(dockShows(apps([{ name: "index" }, { name: "[slug]", params: { slug: "gym" } }]), fixed)).toBe(true);
     expect(
       dockShows(apps([{ name: "index" }, { name: "[slug]", params: { slug: "gym", view: "structure" } }]), fixed),
     ).toBe(true);
-    expect(dockShows(apps([{ name: "index" }, { name: "all_apps" }]), fixed)).toBe(true);
+    expect(dockShows(apps([{ name: "index" }, { name: "[slug]", params: { slug: "gym" } }]), fixed)).toBe(true);
     expect(dockShows({ key: "n", name: "notifications" } as never, fixed)).toBe(true);
     expect(dockShows(undefined, fixed)).toBe(true);
   });
@@ -149,26 +149,39 @@ describe("FloatingTabBar", () => {
     expect(navigation.navigate).toHaveBeenCalledTimes(1);
   });
 
-  it("opens the apps grid from Apps on Home, and pops back to Home from deeper in the Apps tab", async () => {
+  it("does nothing from Apps on Home, and pops back to Home from an app's page", async () => {
     mockReduceTransparency(false);
     const home = props(0, { index: 0, routes: [{ name: "index" }] });
     const { unmount } = render(<FloatingTabBar {...home.p} />);
     await waitFor(() => expect(AccessibilityInfo.isReduceTransparencyEnabled).toHaveBeenCalled());
-    fireEvent(screen.getByRole("tab", { name: "Apps" }), "accessibilityAction", {
-      nativeEvent: { actionName: "activate" },
-    });
-    expect(router.push).toHaveBeenCalledWith("/apps/all_apps");
+    const apps = screen.getByRole("tab", { name: "Apps" });
+    expect(apps.props.accessibilityHint).toBeUndefined();
+    fireEvent(apps, "accessibilityAction", { nativeEvent: { actionName: "activate" } });
+    expect(router.push).not.toHaveBeenCalled();
     expect(home.navigation.emit).not.toHaveBeenCalled();
+    expect(home.navigation.navigate).not.toHaveBeenCalled();
     unmount();
 
-    (router.push as jest.Mock).mockClear();
-    const grid = props(0, { index: 1, routes: [{ name: "index" }, { name: "all_apps" }] });
-    render(<FloatingTabBar {...grid.p} />);
+    const app = props(0, { index: 1, routes: [{ name: "index" }, { name: "[slug]" }] });
+    render(<FloatingTabBar {...app.p} />);
     fireEvent(screen.getByRole("tab", { name: "Apps" }), "accessibilityAction", {
       nativeEvent: { actionName: "activate" },
     });
     // The tab press the native stack answers by popping to its first screen.
-    expect(grid.navigation.emit).toHaveBeenCalledWith(expect.objectContaining({ type: "tabPress" }));
+    expect(app.navigation.emit).toHaveBeenCalledWith(expect.objectContaining({ type: "tabPress" }));
+    expect(app.navigation.navigate).not.toHaveBeenCalled();
+    expect(router.push).not.toHaveBeenCalled();
+  });
+
+  it("goes back to the Apps tab from Notifications, where it was", async () => {
+    mockReduceTransparency(false);
+    const notif = props(1, { index: 1, routes: [{ name: "index" }, { name: "[slug]" }] });
+    render(<FloatingTabBar {...notif.p} />);
+    await waitFor(() => expect(AccessibilityInfo.isReduceTransparencyEnabled).toHaveBeenCalled());
+    fireEvent(screen.getByRole("tab", { name: "Apps" }), "accessibilityAction", {
+      nativeEvent: { actionName: "activate" },
+    });
+    expect(notif.navigation.navigate).toHaveBeenCalledWith("apps", undefined);
     expect(router.push).not.toHaveBeenCalled();
   });
 
@@ -180,7 +193,7 @@ describe("FloatingTabBar", () => {
     expect(atHome(route({ index: 0, routes: [{ name: "[slug]" }] }))).toBe(false);
     expect(atHome(route({ index: 1, routes: [{ name: "index" }, { name: "[slug]" }] }))).toBe(false);
     // A deep link's partial state, before the stack draws: its last screen is in front.
-    expect(atHome(route({ routes: [{ name: "all_apps" }] } as never))).toBe(false);
+    expect(atHome(route({ routes: [{ name: "[slug]" }] } as never))).toBe(false);
     expect(atHome(route({ routes: [{ name: "index" }] } as never))).toBe(true);
   });
 

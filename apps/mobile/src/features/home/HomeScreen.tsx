@@ -1,5 +1,5 @@
 // Home, the first screen after sign-in (app/(tabs)/apps/index.tsx), built to `poc.html` homeInner: one app at a time,
-// paged through the person's apps in the apps grid's order. The app half (TopSheet): the header, the cards on the one
+// paged through the person's apps in the order the apps list keeps. The app half (TopSheet): the header, the cards on the one
 // Pager (ui/Pager.tsx), the dots and "Open ›". The Entries half (TodayCard): blue paper with a torn top, the page's one
 // list, which the app half scrolls with. The floating bar sits over it with the capture orb.
 //

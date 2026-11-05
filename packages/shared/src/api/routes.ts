@@ -31,7 +31,6 @@ export const routes = {
   money: (slug: string) => `/api/apps/${seg(slug)}/money`,
   numbers: (slug: string) => `/api/apps/${seg(slug)}/numbers`,
   componentOrder: (slug: string) => `/api/apps/${seg(slug)}/components/order`,
-  designView: (slug: string) => `/api/apps/${seg(slug)}/views/design`,
   views: (slug: string) => `/api/apps/${seg(slug)}/views`,
   build: () => "/api/build",
   capture: () => "/api/capture",

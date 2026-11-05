@@ -6,7 +6,6 @@ import { router } from "expo-router";
 
 import { withdrawConsent } from "../consent";
 import { kv } from "../kv";
-import { useBuildModelStore } from "../../store/build-model";
 import { useLogsVisit } from "../../store/logs-visit";
 import { resetTreeStores } from "@/renderer/tree/store";
 import { useHomeStore } from "../../store/home";
@@ -49,8 +48,8 @@ async function wipeOutbox(): Promise<boolean> {
 /**
  * Wipes what the last user left on this device, in this order: the outbox, the session cookie and the query cache
  * (signOutAndReset keeps the me observer attached so the next sign-in reaches it), then consent and the per-user kv
- * keys. The onboarding flag is about the device, not the user, so it stays. When the outbox could not be wiped the
- * session still ends, and the user is told their captures are still on this phone.
+ * keys. When the outbox could not be wiped the session still ends, and the user is told their captures are still on
+ * this phone.
  */
 export async function endSession(queryClient: QueryClient): Promise<void> {
   const wiped = await wipeOutbox();
@@ -59,11 +58,12 @@ export async function endSession(queryClient: QueryClient): Promise<void> {
   // old user's consent back.
   await signOutAndReset(queryClient);
   withdrawConsent();
-  // The Notifications and build-model stores read their kv keys once at load; reset them too, or the next account starts from
-  // this one's last visit and model pick.
+  // The Notifications store reads its kv key once at load; reset it too, or the next account starts from this one's
+  // last visit. What an older build left is let go of with it: its model pick for the builder, its onboarding flag.
   kv.remove("storelah:logsVisit");
   useLogsVisit.setState({ lastVisit: null });
-  useBuildModelStore.getState().forget();
+  kv.remove("storelah:buildModel");
+  kv.remove("storelah:onboarded");
   usePendingStore.getState().clear();
   useFreshStore.getState().clear();
   useHomeStore.getState().reset();

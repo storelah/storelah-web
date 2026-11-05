@@ -1,10 +1,9 @@
 /**
- * A template in a gallery (/templates and the Build page's "Start with a template"): its name in large type, one small
- * line on what it is for, a large picture of its overview (the "thumb" preview, drawn from sample data) in a rounded
+ * A template in a gallery (/templates): its name in large type, one small line on what it is for, a large picture of its overview (the "thumb" preview, drawn from sample data) in a rounded
  * frame, and a meta row with who made it on the left (Storelah's avatar, its name and the verified badge for one of
  * its own; someone's initial and name, never a badge, for theirs) and how often it was used on the right ("14 uses",
  * or "Draft"). The whole card opens the template's page; with `link={false}` it is only the lines and the picture, for
- * a gallery that wraps it in its own control (the Build page's shelf, where picking a card selects the template).
+ * a gallery that wraps it in its own control.
  */
 import Link from "next/link";
 import { StorelahAvatar, VerifiedBadge } from "@/components/Brand";

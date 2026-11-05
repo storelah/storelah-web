@@ -1,4 +1,5 @@
-// Globals the AI SDK (build chat streaming) expects and Hermes lacks. Installed once, before the router loads.
+// Globals Hermes lacks (structuredClone, the text-encoding streams), which the AI SDK of the retired build chat needed.
+// Installed once, before the router loads.
 import structuredClone from "@ungap/structured-clone";
 import { Platform } from "react-native";
 

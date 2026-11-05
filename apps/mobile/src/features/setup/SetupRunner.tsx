@@ -18,7 +18,7 @@ import {
 } from "@storelah/shared/templates/setup";
 
 import { specOf } from "@/features/templates/preview";
-import { failureText } from "@/lib/api/client";
+import { ApiFailure, failureText } from "@/lib/api/client";
 import { useTemplate, useTemplateSetup } from "@/lib/api/queries/templates";
 import { LINKS } from "@/lib/links";
 import { useHomeStore } from "@/store/home";
@@ -29,7 +29,7 @@ import { COLORS } from "@/ui/tokens";
 
 import { useSetupDraft } from "./draft";
 import { onlyDigits, paydayLine } from "./flow";
-import { NotHere } from "./parts";
+import { GlassBack, NotHere } from "./parts";
 import { DayScreen, ListScreen, MoneyScreen, PercentScreen, rangeWords, SummaryScreen } from "./steps";
 
 export function SetupRunner({ slug, stepId }: { slug: string; stepId: string }) {
@@ -48,9 +48,15 @@ export function SetupRunner({ slug, stepId }: { slug: string; stepId: string }) 
     if (setup) begin(slug, setup);
   }, [slug, setup, begin]);
 
+  // Back to where the link was opened from; opened cold (a deep link), there is nothing behind it but Home.
+  const leave = () => (router.canGoBack() ? router.back() : router.replace(LINKS.home));
+  // A template that is no longer listed (one Storelah stopped offering, or someone's own) answers 404: it is not coming
+  // back, so say so, with the way back.
+  if (query.error instanceof ApiFailure && query.error.status === 404) return <NotHere onBack={leave} />;
   if (!setup || !spec || draft.slug !== slug) {
     return (
       <View style={styles.loading} testID="setup-loading">
+        {query.error ? <GlassBack onPress={leave} testID="setup-back" /> : null}
         {query.error ? (
           <Banner
             tone="bad"
@@ -68,7 +74,7 @@ export function SetupRunner({ slug, stepId }: { slug: string; stepId: string }) 
   const steps = setup.steps;
   const at = steps.findIndex((s) => s.id === stepId);
   const step = steps[at];
-  if (!step) return <NotHere onBack={() => router.back()} />;
+  if (!step) return <NotHere onBack={leave} />;
   const asked = steps.filter((s) => s.kind !== "summary").length;
   const { answers, answer } = draft;
   const values = setupValues(setup, answers);
@@ -219,5 +225,5 @@ function MoneyDigits({
 }
 
 const styles = StyleSheet.create({
-  loading: { flex: 1, padding: 16, paddingTop: 80, backgroundColor: COLORS.bg },
+  loading: { flex: 1, gap: 16, padding: 16, paddingTop: 80, backgroundColor: COLORS.bg },
 });

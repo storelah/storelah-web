@@ -1,6 +1,6 @@
 // How a route is presented as a sheet (03-ARCHITECTURE.md "Sheets", 04-DESIGN-SYSTEM.md "Navigation and platform"): a
 // native formSheet with at most three detents and the grabber on iOS only. Every sheet's route takes its options from
-// here (the root stack's, and Build's preview and model list), so they all look and behave alike.
+// here (the root stack's), so they all look and behave alike.
 import { Platform } from "react-native";
 
 import { haptic } from "./haptics";

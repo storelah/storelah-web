@@ -1,6 +1,6 @@
 // Routes the shell links to. Typed routes only know the screens the generated route types include, so Settings,
-// Build (T44), the app page (a dynamic segment with a query) and Templates keep their casts until they are listed
-// there; the rest stay type-checked.
+// the app page (a dynamic segment with a query) and Templates keep their casts until they are listed there; the rest
+// stay type-checked.
 import type { Href } from "expo-router";
 
 const unbuilt = (p: string) => p as Href;
@@ -14,7 +14,6 @@ export const LINKS = {
   settings: unbuilt("/settings"),
   /** Settings → Connected AIs: connect Claude and other AI apps, see and end their access. */
   connectedAis: unbuilt("/settings/connected-ais"),
-  build: unbuilt("/build"),
   templates: unbuilt("/templates"),
   /** One template's page: its preview and what the reader can do with it. */
   template: (slug: string) => unbuilt(`/templates/${encodeURIComponent(slug)}`),
@@ -23,12 +22,8 @@ export const LINKS = {
   /** "Change your numbers": What's changed?, or one of its screens. */
   numbers: (slug: string, screen?: string) =>
     unbuilt(`/numbers/${encodeURIComponent(slug)}${screen ? `/${encodeURIComponent(screen)}` : ""}`),
-  chats: "/chats" satisfies Href,
   /** A live voice session with the ingest agent (a build with LiveKit only). */
   voice: "/voice" satisfies Href,
-  onboarding: "/onboarding" satisfies Href,
-  /** The apps grid, pushed over Home in the Apps tab (the Apps tab button on Home opens it). */
-  appsGrid: unbuilt("/apps/all_apps"),
   /**
    * An app's own screen, on its overview or on `view`; `table` is the table My data opens on (by key), and `add` opens
    * its add drawer.
@@ -57,12 +52,4 @@ export const LINKS = {
     unbuilt(
       `/record/${encodeURIComponent(id)}?app=${encodeURIComponent(slug)}&table=${encodeURIComponent(table)}${dark ? "&dark=1" : ""}`,
     ),
-  /** The Build screen with a starter picked. */
-  buildFrom: (template: string) => unbuilt(`/build?template=${encodeURIComponent(template)}`),
-  /** A template previewed over Build, in a sheet, to be used or customised. */
-  buildPreview: (slug: string) => unbuilt(`/build/preview/${encodeURIComponent(slug)}`),
-  /** The builder's model list, in a sheet over Build. */
-  buildModel: unbuilt("/build/model"),
-  /** The Build screen reopening a conversation. */
-  chat: (id: string) => unbuilt(`/build?c=${encodeURIComponent(id)}`),
 } as const;

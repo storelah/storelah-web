@@ -53,7 +53,7 @@ import { ComponentMenu } from "./ComponentMenu";
 
 /**
  * How long a tile is held before it lifts and its menu opens: web SortableBento's TouchSensor delay and ComponentMenu's
- * long press, both 0.5 s (the apps grid's own hold, EditMode.ts HOLD_MS, is web AppsGrid's 450 ms).
+ * long press, both 0.5 s.
  */
 export const HOLD_MS = 500;
 /** Movement, in pt, that turns the hold into a drag and closes the menu (web SortableBento's 10 px drag tolerance). */

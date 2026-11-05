@@ -1,5 +1,5 @@
-# Templates (Settings → Templates): the gallery lists Storelah's three featured templates (no category chips); a card opens the
-# template's page with its preview and Customise / Use Template; Back returns to the gallery, then Settings and Notifications.
+# Templates (Settings → Templates): the gallery lists Storelah's one template, Expenses (no category chips); its card opens
+# the template's page with Use this template; Back returns to the gallery, then Settings and Notifications.
 appId: com.storelah.app
 name: Templates gallery
 tags: [templates]
@@ -20,9 +20,13 @@ tags: [templates]
 - assertNotVisible:
     id: "templates-loading"
 - assertNotVisible: "Templates did not load"
-# Finance leads the three featured templates.
+# Expenses alone: the templates Storelah no longer lists are not there.
 - assertVisible:
     id: "template-card-personal-finance"
+- assertNotVisible:
+    id: "template-card-todo-list"
+- assertNotVisible:
+    id: "template-card-exercise"
 - waitForAnimationToEnd
 - takeScreenshot: SIM-M6-templates
 # Expenses starts through its setup steps: Use this template, no Customise.
@@ -38,35 +42,6 @@ tags: [templates]
 - assertNotVisible:
     id: "template-customise"
 - takeScreenshot: SIM-M6-template-expenses
-- tapOn:
-    id: "BackButton"
-- extendedWaitUntil:
-    visible:
-      id: "template-card-todo-list"
-    timeout: 10000
-- tapOn:
-    id: "template-card-todo-list"
-- extendedWaitUntil:
-    visible:
-      id: "template-screen"
-    timeout: 10000
-- extendedWaitUntil:
-    notVisible:
-      id: "template-loading"
-    timeout: 30000
-- waitForAnimationToEnd
-- takeScreenshot: SIM-M6-template-detail-top
-- scrollUntilVisible:
-    element:
-      id: "template-customise"
-    direction: DOWN
-    timeout: 30000
-- assertNotVisible:
-    id: "template-missing"
-- assertVisible:
-    id: "template-adopt"
-- waitForAnimationToEnd
-- takeScreenshot: SIM-M6-template-detail
 - tapOn:
     id: "BackButton"
 - extendedWaitUntil:

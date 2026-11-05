@@ -6,16 +6,13 @@
  * (each named for screen readers and with a tooltip); the current one sits on a soft grey capsule.
  *
  *   Phone:         Apps · [record button] · Notifications
- *   sm and up:     Apps · Build · [record button] · Notifications · Profile   (+ a round Admin button for an admin)
+ *   sm and up:     Apps · New app · [record button] · Notifications · Profile   (+ a round Admin button for an admin)
  *
- * A phone's bar holds three places and nothing more: Build is the Apps page's "+" button there, and Settings (the
- * account, Chats, templates, Admin, Log out) is the gear at the top right of Notifications; from sm up Settings is the Profile
+ * A phone's bar holds three places and nothing more: New app (the templates gallery) is the Apps page's "+" button
+ * there, and Settings (the account, templates, Admin, Log out) is the gear at the top right of Notifications; from sm up Settings is the Profile
  * tab. The record button is not drawn here: it is the one CaptureDock the layout renders (DockHost), positioned over
  * the middle slot, so it keeps its tap-to-talk behaviour and its captures in flight. An admin also gets a separate
  * round Admin button beside the bar. Only members see the app (the layout's gate), so there is no visitor's version.
- *
- * Steps aside while a build chat is open, whose prompt bar is pinned to the bottom then (BuildPrompt sets
- * data-chatting on <body>; globals.css hides [data-tabbar], the record button included).
  */
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -54,17 +51,17 @@ export function TabBar({ admin }: { admin: boolean }) {
         <div
           className={cx(
             "mx-auto grid h-16 items-center rounded-full border border-line/80 bg-bg/85 px-2 shadow-[0_12px_32px_-12px_rgb(0_0_0/0.22)] backdrop-blur-xl",
-            // On a phone Build and Profile are hidden, so the three that are left spread over three equal columns of a
+            // On a phone New app and Profile are hidden, so the three that are left spread over three equal columns of a
             // wide pill rather than bunching in the middle.
             "max-w-sm grid-cols-3 px-4 sm:max-w-md sm:grid-cols-[1fr_1fr_4.5rem_1fr_1fr] sm:px-2",
           )}
         >
           <Tab href="/apps" label="Apps" icon={DashboardSquare01Icon} active={path.startsWith("/apps")} />
-          <Tab href="/build" label="Build" icon={PlusSignIcon} active={path === "/build"} className="max-sm:hidden" />
+          <Tab href="/templates" label="New app" icon={PlusSignIcon} active={path.startsWith("/templates")} className="max-sm:hidden" />
           {/* The middle slot, left empty for the record button. */}
           <span aria-hidden />
           <Tab href="/notifications" label="Notifications" icon={Notification01Icon} active={path.startsWith("/notifications")} />
-          <Tab href="/profile" label="Profile" icon={UserIcon} active={path.startsWith("/profile") || path.startsWith("/chats")} className="max-sm:hidden" />
+          <Tab href="/profile" label="Profile" icon={UserIcon} active={path.startsWith("/profile")} className="max-sm:hidden" />
         </div>
       </nav>
       {/* Admin, apart from the bar: a round button beside it from sm up. A phone reaches Admin from Settings. */}

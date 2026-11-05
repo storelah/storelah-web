@@ -4,8 +4,7 @@
  * is the app's local day, and the resolved theme tokens equal what the web's `themeVars` emits for every palette.
  * The data routes (src/lib/component-data.ts: overviewData, componentData) give every seeded type exactly what its web
  * view's `load` returns, the Renderer's Problem text for a card it cannot draw, and null for a form. The table summary
- * (collectionSummary) and the builder conversations (listConversations / getConversation as their routes send them)
- * match their contracts, and another tenant or user gets null. The template list with `?detail=1` and the captures page
+ * (collectionSummary) matches its contract, and another tenant gets null. The template list with `?detail=1` and the captures page
  * with the server's `now` match theirs too (T19).
  *
  * Needs a real, migrated Postgres, so those are skipped unless TEST_DATABASE_URL is set (see tenant-isolation.test.ts).
@@ -40,19 +39,22 @@ after(async () => {
 });
 
 async function load() {
-  const [client, t, drizzle, apps, templates, defaults, contracts, themes, format, enums] = await Promise.all([
+  const [client, t, drizzle, apps, templates, defaults, contracts, themes, format, enums, spec, blueprint, seed] = await Promise.all([
     import("@/lib/db/client"),
     import("@/lib/db/schema"),
     import("drizzle-orm"),
     import("@/lib/apps"),
     import("@/lib/templates/templates"),
-    import("@/lib/templates/defaults"),
+    import("./fixtures/templates"),
     import("@storelah/shared/api/contracts"),
     import("@/lib/themes"),
     import("@storelah/shared/format"),
     import("@storelah/shared/domain/enums"),
+    import("@/lib/templates/spec"),
+    import("@/lib/ai/blueprint"),
+    import("../../scripts/templates-seed"),
   ]);
-  return { ...client, t, ...drizzle, ...apps, ...templates, ...defaults, ...contracts, ...themes, ...format, APP_COLORS: enums.APP_COLORS };
+  return { ...client, t, ...drizzle, ...apps, ...templates, ...defaults, ...contracts, ...themes, ...format, APP_COLORS: enums.APP_COLORS, toBlueprint: spec.toBlueprint, applyBlueprint: blueprint.applyBlueprint, upsertDefaults: seed.upsertDefaults };
 }
 
 describe("mobile app routes: apps, app bundle, app spec", { skip }, () => {
@@ -65,35 +67,20 @@ describe("mobile app routes: apps, app bundle, app spec", { skip }, () => {
 
   before(async () => {
     lib = await load();
-    const { db, t, DEFAULT_TEMPLATES, STORELAH_AUTHOR, adoptTemplate } = lib;
-    // One default template as a published row with no tenant, as scripts/templates-seed.ts writes it, under a test slug.
-    const d = DEFAULT_TEMPLATES.find((x) => x.spec.collections.length > 0 && x.spec.components.length > 0) ?? DEFAULT_TEMPLATES[0];
-    await db.insert(t.templates).values({
-      slug: templateSlug,
-      tenantId: null,
-      publishedAt: new Date(),
-      name: d.name,
-      description: d.description,
-      goodFor: d.goodFor,
-      story: d.story ?? "",
-      examples: d.examples ?? [],
-      category: d.category,
-      starter: d.starter ?? false,
-      icon: d.spec.app.icon ?? null,
-      iconColor: d.spec.app.iconColor ?? null,
-      color: d.spec.app.color ?? null,
-      spec: d.spec,
-      status: "published",
-      authorName: STORELAH_AUTHOR,
-    });
+    const { db, t, ALL_TEMPLATES, applyBlueprint, toBlueprint, templateLink, upsertDefaults } = lib;
+    // The gallery as the seed writes it (Expenses), for the templates list's shape.
+    await upsertDefaults({ log: false });
+    // An app made from one of Storelah's templates, as adopting it did, under a test slug: adopting needs a listed
+    // Storelah template without setup, and Expenses only sets up.
+    const d = ALL_TEMPLATES.find((x) => x.spec.collections.length > 0 && x.spec.components.length > 0) ?? ALL_TEMPLATES[0];
     for (const name of ["a", "b"]) {
       const [tenant] = await db.insert(t.tenants).values({ name: `mobile-routes ${name}` }).returning({ id: t.tenants.id });
       tenantIds.push(tenant.id);
     }
     const adopted = [];
-    for (const id of [tenantIds[0], tenantIds[1], tenantIds[0]]) adopted.push(await adoptTemplate(id, templateSlug));
-    for (const r of adopted) assert.ok(r.ok, `adoptTemplate failed: ${r.ok ? "" : r.errors.join("; ")}`);
-    const [a, b, a2] = adopted.map((r) => (r.ok ? r.value.slug : ""));
+    for (const id of [tenantIds[0], tenantIds[1], tenantIds[0]])
+      adopted.push(await applyBlueprint(id, "mobile-routes", toBlueprint(d.spec), { ...templateLink(templateSlug, d.spec), color: d.spec.app.color ?? null }));
+    const [a, b, a2] = adopted.map((r) => r.slug);
     slugA = a;
     onlyA = a2;
     assert.equal(b, a);
@@ -102,8 +89,7 @@ describe("mobile app routes: apps, app bundle, app spec", { skip }, () => {
 
   after(async () => {
     if (!lib) return;
-    const { db, t, eq, inArray } = lib;
-    await db.delete(t.templates).where(eq(t.templates.slug, templateSlug));
+    const { db, t, inArray } = lib;
     if (tenantIds.length) await db.delete(t.tenants).where(inArray(t.tenants.id, tenantIds));
   });
 
@@ -140,16 +126,15 @@ describe("mobile app routes: apps, app bundle, app spec", { skip }, () => {
   });
 
   test("?detail=1 as the route sends it matches TemplatesResponse, each with its spec; the plain list does too", async () => {
-    const { listPublishedDetails, listMineDetails, listPublished, listMine } = lib;
-    const { markMine } = await import("@/lib/templates/cache");
+    const { listPublishedDetails, listPublished } = lib;
     // The same reads as src/app/api/templates/route.ts (cachedPublished is listPublishedDetails behind Next's cache).
-    const [published, mine] = await Promise.all([listPublishedDetails(), listMineDetails(tenantIds[0])]);
-    const detail = wire({ templates: markMine(published, mine), mine });
+    const published = await listPublishedDetails();
+    const detail = wire({ templates: published, mine: [] });
     assertShape(lib.TemplatesResponse, detail, "templates ?detail=1");
-    const row = (detail as { templates: { slug: string; spec?: unknown }[] }).templates.find((x) => x.slug === templateSlug);
+    const row = (detail as { templates: { slug: string; spec?: unknown }[] }).templates.find((x) => x.slug === "personal-finance");
     assert.ok(row && row.spec && typeof row.spec === "object", "the published template carries its spec");
-    const [plain, plainMine] = await Promise.all([listPublished(tenantIds[0]), listMine(tenantIds[0])]);
-    assertShape(lib.TemplatesResponse, wire({ templates: plain, mine: plainMine }), "templates");
+    const plain = await listPublished(tenantIds[0]);
+    assertShape(lib.TemplatesResponse, wire({ templates: plain, mine: [] }), "templates");
   });
 
   test("theme tokens equal the web's themeVars for every palette, uncoloured and switched off", async () => {
@@ -202,7 +187,7 @@ describe("mobile data routes: overview and single component data", { skip }, () 
 
   before(async () => {
     lib = await loadData();
-    const { db, t, eq, and, withTenant, DEFAULT_TEMPLATES, toBlueprint, applyBlueprint, sampleRecords, localToday } = lib;
+    const { db, t, eq, and, withTenant, ALL_TEMPLATES, toBlueprint, applyBlueprint, sampleRecords, localToday } = lib;
     for (const name of ["c", "d"]) {
       const [tenant] = await db.insert(t.tenants).values({ name: `mobile-data ${name}` }).returning({ id: t.tenants.id });
       tenantIds.push(tenant.id);
@@ -212,7 +197,7 @@ describe("mobile data routes: overview and single component data", { skip }, () 
     // entries. The Gym adds a heatmap over two tables (`also`); Exercise (shown as Gym) the widget kinds of a strength
     // log: a weekly streak, a progress line, groups with their last day, a cost per use and a month heatmap.
     for (const slug of ["shop-sales", "habits-meds", "trip-budget", "gym-dashboard", "exercise"]) {
-      const d = DEFAULT_TEMPLATES.find((x) => x.slug === slug);
+      const d = ALL_TEMPLATES.find((x) => x.slug === slug);
       assert.ok(d, `default template ${slug}`);
       const app = await applyBlueprint(tenantId, "test", toBlueprint(d.spec));
       slugs.push(app.slug);
@@ -339,18 +324,15 @@ describe("mobile data routes: overview and single component data", { skip }, () 
   });
 });
 
-describe("mobile routes: table summary and builder conversations", { skip }, () => {
+describe("mobile routes: table summary", { skip }, () => {
   let lib: DataLib;
-  let conv: typeof import("@/lib/conversations");
   const tenantIds: string[] = [];
   const userIds: string[] = [];
   let collectionId = "";
   let processingId = "";
-  const conversationId = randomUUID();
 
   before(async () => {
     lib = await loadData();
-    conv = await import("@/lib/conversations");
     const { db, t, withTenant, eq, and } = lib;
     for (const name of ["e", "f"]) {
       const [tenant] = await db.insert(t.tenants).values({ name: `mobile-summary ${name}` }).returning({ id: t.tenants.id });
@@ -360,7 +342,7 @@ describe("mobile routes: table summary and builder conversations", { skip }, () 
       userIds.push(userId);
     }
     const tenantId = tenantIds[0];
-    const d = lib.DEFAULT_TEMPLATES.find((x) => x.spec.collections.length > 0) ?? lib.DEFAULT_TEMPLATES[0];
+    const d = lib.ALL_TEMPLATES.find((x) => x.spec.collections.length > 0) ?? lib.ALL_TEMPLATES[0];
     const app = await lib.applyBlueprint(tenantId, "test", lib.toBlueprint(d.spec));
     await withTenant(tenantId, async (tx) => {
       const [col] = await tx.select().from(t.collections).where(and(eq(t.collections.tenantId, tenantId), eq(t.collections.appId, app.appId))).limit(1);
@@ -375,8 +357,6 @@ describe("mobile routes: table summary and builder conversations", { skip }, () 
         .returning({ id: t.captures.id });
       processingId = caps[0].id;
     });
-    const messages = [{ id: "m1", role: "user", parts: [{ type: "text", text: "A shop sales tracker" }] }] as never;
-    await conv.saveConversation(tenantId, userIds[0], conversationId, messages, null);
   });
 
   after(async () => {
@@ -476,22 +456,6 @@ describe("mobile routes: table summary and builder conversations", { skip }, () 
       assert.deepEqual((await records.tablePage(tenantId, col, bySeq, cursor(c))).rows.map((r) => r.id), top, JSON.stringify(c));
       await records.tablePage(tenantId, col, byDate, cursor(c));
     }
-  });
-
-  test("conversations as the routes send them match their contracts; another user gets nothing", async () => {
-    const rows = await conv.listConversations(tenantIds[0], userIds[0]);
-    const list = { conversations: rows.map((r) => ({ id: r.id, title: r.title, updatedAt: r.updatedAt.toISOString() })) };
-    assertShape(lib.ConversationsResponse, list, "conversations");
-    assert.deepEqual(list.conversations.map((c) => [c.id, c.title]), [[conversationId, "A shop sales tracker"]]);
-    const one = await conv.getConversation(tenantIds[0], userIds[0], conversationId);
-    assert.ok(one);
-    assertShape(lib.ConversationResponse, wire(one), "conversation");
-    assert.equal(one.templateSlug, null);
-    // Another user, in this tenant's transaction or their own: no row.
-    assert.equal(await conv.getConversation(tenantIds[0], userIds[1], conversationId), null);
-    assert.equal(await conv.getConversation(tenantIds[1], userIds[1], conversationId), null);
-    assert.deepEqual(await conv.listConversations(tenantIds[0], userIds[1]), []);
-    assert.equal(await conv.getConversation(tenantIds[0], userIds[0], "not-a-uuid"), null);
   });
 });
 

@@ -6,6 +6,7 @@ import { SafeAreaProvider } from "react-native-safe-area-context";
 
 import { openSetup, useSetupDraft } from "@/features/setup/draft";
 import { SetupRunner } from "@/features/setup/SetupRunner";
+import { ApiFailure } from "@/lib/api/client";
 import { useHomeStore } from "@/store/home";
 
 import { AINA_ANSWERS, EXPENSES_V2 } from "../../../../packages/shared/test/expenses-v2";
@@ -23,12 +24,22 @@ jest.mock("@/lib/api/client", () => {
 const mockPush = jest.fn();
 const mockDismissTo = jest.fn();
 const mockBack = jest.fn();
+const mockReplace = jest.fn();
+let mockCanGoBack = true;
 // A new key each time one is minted.
 jest.mock("expo-crypto", () => {
   let n = 0;
   return { randomUUID: () => `key-${(n += 1)}` };
 });
-jest.mock("expo-router", () => ({ useRouter: () => ({ push: mockPush, dismissTo: mockDismissTo, back: mockBack }) }));
+jest.mock("expo-router", () => ({
+  useRouter: () => ({
+    push: mockPush,
+    dismissTo: mockDismissTo,
+    back: mockBack,
+    replace: mockReplace,
+    canGoBack: () => mockCanGoBack,
+  }),
+}));
 
 const template = { slug: "finance", name: "Expenses", spec: EXPENSES_V2, status: "published", isMine: false };
 
@@ -50,8 +61,32 @@ function draw(step: string) {
   );
 }
 
+/** The runner on a template the server can't give: gone (404) or not reached. */
+let failing: QueryClient | null = null;
+afterEach(() => {
+  failing?.clear();
+  failing = null;
+});
+function drawFailing(error: Error) {
+  const client = (failing = new QueryClient({ defaultOptions: { queries: { retry: false } } }));
+  mockApiFetch.mockRejectedValue(error);
+  return render(
+    <SafeAreaProvider
+      initialMetrics={{
+        frame: { x: 0, y: 0, width: 402, height: 874 },
+        insets: { top: 62, bottom: 34, left: 0, right: 0 },
+      }}
+    >
+      <QueryClientProvider client={client}>
+        <SetupRunner slug="exercise" stepId="salary" />
+      </QueryClientProvider>
+    </SafeAreaProvider>,
+  );
+}
+
 beforeEach(() => {
   jest.clearAllMocks();
+  mockCanGoBack = true;
   act(() => useSetupDraft.getState().reset());
 });
 
@@ -80,6 +115,30 @@ describe("setup", () => {
     draw("nowhere");
     expect(await screen.findByText("This is not here any more")).toBeTruthy();
     fireEvent.press(screen.getByTestId("flow-not-here-back"));
+    expect(mockBack).toHaveBeenCalled();
+  });
+
+  it("a link to a template that's gone says so, with a way back", async () => {
+    drawFailing(new ApiFailure(404, "error", "That template is no longer available."));
+    expect(await screen.findByText("This is not here any more")).toBeTruthy();
+    expect(screen.queryByText("This did not load")).toBeNull();
+    fireEvent.press(screen.getByTestId("flow-not-here-back"));
+    expect(mockBack).toHaveBeenCalled();
+  });
+
+  it("opened cold on a link to a template that's gone, its way back is Home", async () => {
+    mockCanGoBack = false;
+    drawFailing(new ApiFailure(404, "error", "That template is no longer available."));
+    fireEvent.press(await screen.findByTestId("flow-not-here-back"));
+    expect(mockBack).not.toHaveBeenCalled();
+    expect(mockReplace).toHaveBeenCalledWith("/apps");
+  });
+
+  it("a template that did not load offers Try Again and a way back", async () => {
+    drawFailing(new TypeError("Network request failed"));
+    expect(await screen.findByText("This did not load")).toBeTruthy();
+    expect(screen.getByText("Try Again")).toBeTruthy();
+    fireEvent.press(screen.getByRole("button", { name: "Back" }));
     expect(mockBack).toHaveBeenCalled();
   });
 

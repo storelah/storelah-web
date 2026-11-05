@@ -12,11 +12,12 @@ import { TemplateDetail } from "@/features/templates/TemplateDetail";
 import { TemplatePreview } from "@/features/templates/TemplatePreview";
 import { useSession } from "@/lib/auth/session";
 
-// Storelah's seeded templates (the web's src/lib/templates/defaults.ts, whose imports are type-only): real specs that
-// use every Overview component. Required, not imported, so the app's type-check does not follow the web's "@/" paths.
+// Every template Storelah has seeded (the test-only agent/tests/fixtures/templates.ts, whose web imports are type-only):
+// real specs that use every Overview component, as the old apps people still have do. Required, not imported, so the
+// app's type-check does not follow the web's "@/" paths.
 // eslint-disable-next-line @typescript-eslint/no-require-imports
-const { DEFAULT_TEMPLATES } = require("../../../../src/lib/templates/defaults") as {
-  DEFAULT_TEMPLATES: {
+const { ALL_TEMPLATES: DEFAULT_TEMPLATES } = require("../../../../agent/tests/fixtures/templates") as {
+  ALL_TEMPLATES: {
     slug: string;
     name: string;
     description: string;
@@ -128,7 +129,12 @@ describe("preview from the shared preview-data", () => {
 });
 
 describe("gallery", () => {
-  const gym = template({ slug: "exercise", name: "Exercise", description: "Workouts and personal bests", adoptCount: 14 });
+  const gym = template({
+    slug: "exercise",
+    name: "Exercise",
+    description: "Workouts and personal bests",
+    adoptCount: 14,
+  });
   const todos = template({ slug: "todo-list", name: "To-dos", description: "Tasks by due date", adoptCount: 1 });
   const booth = template({
     slug: "personal-finance",
@@ -148,45 +154,39 @@ describe("gallery", () => {
     authorName: "Ada",
   });
 
-  it("says what a template is and lists only the featured ones, each card with its name, line and uses", async () => {
+  it("says what a template is and lists only Expenses, its card with its name, line and uses", async () => {
     fetchMock.mockResolvedValue(json(200, { templates: [community, hidden, booth, todos, gym], mine: [] }));
     show(<Gallery />);
     expect(screen.getByTestId("templates-loading", HIDDEN)).toBeTruthy();
-    await screen.findByText("Exercise");
+    await screen.findByText("Finance");
     expect(calls()).toEqual(["GET /api/templates?detail=1"]);
-    expect(
-      screen.getByText("Ready-made apps. Pick one and start adding. Each comes with its tables and charts."),
-    ).toBeOnTheScreen();
+    expect(screen.getByText("Ready-made apps from Storelah.")).toBeOnTheScreen();
     expect(screen.getAllByTestId(/^template-card-/).map((n) => n.props.testID)).toEqual([
       "template-card-personal-finance",
-      "template-card-todo-list",
-      "template-card-exercise",
     ]);
-    expect(screen.queryByText("Habit tracker")).toBeNull();
-    expect(screen.queryByText("Budget")).toBeNull();
+    // The templates Storelah no longer lists, and someone else's, are left out even when an old server sends them.
+    for (const name of ["Habit tracker", "Budget", "Exercise", "To-dos"]) expect(screen.queryByText(name)).toBeNull();
     // Name, one small line, then the meta row: Storelah's avatar, its name and the verified badge, then the uses.
-    expect(screen.getByText("Workouts and personal bests")).toBeOnTheScreen();
-    expect(screen.getByText("14 uses")).toBeOnTheScreen();
-    expect(screen.getByText("1 use")).toBeOnTheScreen();
+    expect(screen.getByText("Spending against a budget")).toBeOnTheScreen();
     expect(screen.getByText("New")).toBeOnTheScreen();
-    expect(screen.getAllByTestId("storelah-mark", HIDDEN)).toHaveLength(3);
-    expect(screen.getAllByText("Storelah", HIDDEN)).toHaveLength(3);
-    expect(screen.getAllByTestId("verified-badge", HIDDEN)).toHaveLength(3);
-    expect(screen.getAllByLabelText("Verified", HIDDEN)).toHaveLength(3);
-    expect(screen.getByTestId("template-card-exercise").props.accessibilityLabel).toBe(
-      "Exercise, Workouts and personal bests, by Storelah, verified, 14 uses",
+    expect(screen.getAllByTestId("storelah-mark", HIDDEN)).toHaveLength(1);
+    expect(screen.getAllByText("Storelah", HIDDEN)).toHaveLength(1);
+    expect(screen.getAllByTestId("verified-badge", HIDDEN)).toHaveLength(1);
+    expect(screen.getAllByLabelText("Verified", HIDDEN)).toHaveLength(1);
+    expect(screen.getByTestId("template-card-personal-finance").props.accessibilityLabel).toBe(
+      "Finance, Spending against a budget, by Storelah, verified, New",
     );
     expect(screen.queryByText(/Adopted|Stores /)).toBeNull();
-    // Three cards need no category chips; with nothing of the reader's own there is no "Yours" either.
+    // One card needs no category chips; with nothing of the reader's own there is no "Yours" either.
     expect(screen.queryByTestId("template-chips")).toBeNull();
     expect(screen.queryAllByTestId(/^app-icon-/, { includeHiddenElements: true })).toHaveLength(0);
-    fireEvent.press(screen.getByTestId("template-card-todo-list"));
-    expect(mockPush).toHaveBeenCalledWith("/templates/todo-list");
+    fireEvent.press(screen.getByTestId("template-card-personal-finance"));
+    expect(mockPush).toHaveBeenCalledWith("/templates/personal-finance");
   });
 
   it("opens on Yours when asked, switches back to All, and falls back to All for an old category link", async () => {
     // A fresh response per read: the gallery is drawn twice.
-    fetchMock.mockImplementation(async () => json(200, { templates: [gym, todos], mine: [mine] }));
+    fetchMock.mockImplementation(async () => json(200, { templates: [booth, todos], mine: [mine] }));
     const first = show(<Gallery initialCategory="yours" />);
     await screen.findByText("My gym");
     expect(screen.getByText("Draft")).toBeOnTheScreen();
@@ -198,24 +198,24 @@ describe("gallery", () => {
     expect(screen.queryByText("Storelah", HIDDEN)).toBeNull();
     expect(screen.queryAllByTestId("storelah-mark", HIDDEN)).toHaveLength(0);
     expect(screen.queryAllByTestId("verified-badge", HIDDEN)).toHaveLength(0);
-    expect(screen.queryByText("Exercise")).toBeNull();
+    expect(screen.queryByText("Finance")).toBeNull();
     fireEvent.press(screen.getByTestId("chip-all"));
-    await screen.findByText("Exercise");
+    await screen.findByText("Finance");
     expect(screen.queryByText("My gym")).toBeNull();
     first.unmount();
     show(<Gallery initialCategory="health" />);
-    await screen.findByText("To-dos");
-    expect(screen.getByText("Exercise")).toBeOnTheScreen();
+    await screen.findByText("Finance");
+    expect(screen.queryByText("To-dos")).toBeNull();
     expect(screen.queryByTestId("chip-health")).toBeNull();
   });
 
   it("leaves an empty description out of a card's label", async () => {
-    const plain = template({ slug: "todo-list", name: "To-dos", description: "", adoptCount: 32 });
+    const plain = template({ slug: "personal-finance", name: "Expenses", description: "", adoptCount: 32 });
     fetchMock.mockResolvedValue(json(200, { templates: [plain], mine: [] }));
     show(<Gallery />);
-    await screen.findByText("To-dos");
-    expect(screen.getByTestId("template-card-todo-list").props.accessibilityLabel).toBe(
-      "To-dos, by Storelah, verified, 32 uses",
+    await screen.findByText("Expenses");
+    expect(screen.getByTestId("template-card-personal-finance").props.accessibilityLabel).toBe(
+      "Expenses, by Storelah, verified, 32 uses",
     );
   });
 
@@ -223,9 +223,9 @@ describe("gallery", () => {
     fetchMock.mockRejectedValueOnce(new TypeError("Network request failed"));
     show(<Gallery />);
     await screen.findByText("Templates did not load");
-    fetchMock.mockResolvedValue(json(200, { templates: [todos], mine: [] }));
+    fetchMock.mockResolvedValue(json(200, { templates: [booth], mine: [] }));
     fireEvent.press(screen.getByText("Try Again"));
-    await screen.findByText("To-dos");
+    await screen.findByText("Finance");
   });
 });
 
@@ -236,14 +236,12 @@ describe("template page and actions", () => {
       if (path === `/api/templates/${t.slug}` && (init?.method ?? "GET") === "GET")
         return json(200, { template: t, warnings });
       if (path.endsWith("/adopt")) return json(200, { slug: "gym-2", name: t.name });
-      if (path.endsWith("/publish")) return json(200, { template: { ...t, status: "published", spec: undefined } });
-      if (path === `/api/templates/${t.slug}`) return json(200, { ok: true });
       return json(200, { templates: [], mine: [] });
     });
     show(<TemplateDetail slug={t.slug} onMissing={jest.fn()} />);
   };
 
-  it("tells its story with things to say, and makes an app from it in one tap", async () => {
+  it("tells its story with things to say, and makes an app from it in one tap, with no Customise", async () => {
     // Storelah's Gym as the seed writes it: its own story and examples.
     const seeded = DEFAULT_TEMPLATES.find((d) => d.slug === "exercise")!;
     const t = template({
@@ -271,9 +269,10 @@ describe("template page and actions", () => {
       expect(screen.queryByText(gone)).toBeNull();
     expect(screen.getByText("Shown with sample entries")).toBeOnTheScreen();
     expect(screen.queryAllByTestId(/^app-icon-/, { includeHiddenElements: true })).toHaveLength(0);
-    expect(screen.queryByTestId("template-delete")).toBeNull();
-    fireEvent.press(screen.getByTestId("template-customise"));
-    expect(mockPush).toHaveBeenCalledWith(`/build?template=${t.slug}`);
+    // Use Template is the one action: no Customise (Build is gone), nothing of an author's.
+    for (const gone of ["template-customise", "template-publish", "template-unpublish", "template-delete"])
+      expect(screen.queryByTestId(gone)).toBeNull();
+    expect(screen.queryByText(/Customise/)).toBeNull();
     fireEvent.press(screen.getByTestId("template-adopt"));
     await waitFor(() => expect(mockDismissTo).toHaveBeenCalledWith("/apps/gym-2"));
     expect(calls()).toContain(`POST /api/templates/${t.slug}/adopt`);
@@ -296,25 +295,6 @@ describe("template page and actions", () => {
     expect(screen.getAllByText("Track it")).toHaveLength(1);
     expect(within(screen.getByTestId("template-story")).getByText("Track it")).toBeOnTheScreen();
     expect(screen.queryByText("Say it like this")).toBeNull();
-  });
-
-  it("lets the author publish a draft, notes the export's warnings, and discards it after confirming", async () => {
-    const t = template({ slug: "mine", status: "draft", isMine: true, isDefault: false, authorName: "Ada" });
-    open(t, ["Add a form for Sets"]);
-    await screen.findByText("Draft by Ada");
-    expect(screen.getByText("Only you can see this draft.")).toBeOnTheScreen();
-    expect(screen.getByText("• Add a form for Sets")).toBeOnTheScreen();
-    expect(screen.queryByTestId("template-adopt")).toBeNull();
-    fireEvent.press(screen.getByTestId("template-publish"));
-    await waitFor(() => expect(calls()).toContain("POST /api/templates/mine/publish"));
-
-    const alert = jest.spyOn(Alert, "alert").mockImplementation(() => {});
-    fireEvent.press(screen.getByTestId("template-delete"));
-    const buttons = alert.mock.calls[0][2]!;
-    await act(async () => buttons.find((b) => b.style === "destructive")!.onPress!());
-    await waitFor(() => expect(mockDismissTo).toHaveBeenCalledWith("/templates"));
-    expect(calls()).toContain("DELETE /api/templates/mine");
-    alert.mockRestore();
   });
 
   it("shows every reason the server gave when an action fails, and keeps the buttons", async () => {

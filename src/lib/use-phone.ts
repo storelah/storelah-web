@@ -2,7 +2,7 @@
 
 import { useSyncExternalStore } from "react";
 
-/** Below Tailwind's `sm` breakpoint: where a panel becomes a bottom sheet (the Notifications entry, the Build page's template preview). */
+/** Below Tailwind's `sm` breakpoint: where a panel becomes a bottom sheet (the Notifications entry). */
 const PHONE = "(max-width: 639px)";
 
 function subscribePhone(onChange: () => void) {

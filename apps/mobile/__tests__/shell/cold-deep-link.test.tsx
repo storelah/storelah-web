@@ -8,7 +8,6 @@ import { Text } from "react-native";
 import Home from "../../app/index";
 import TabsLayout from "../../app/(tabs)/_layout";
 import SettingsLayout from "../../app/settings/_layout";
-import ChatsScreen from "../../app/chats/index";
 import LogsRedirect from "../../app/logs";
 import type { SessionState } from "@/lib/auth/session";
 
@@ -59,13 +58,6 @@ jest.mock("@/features/capture/Dock", () => ({
   DockOrb: () => null,
   DockOverlay: () => null,
 }));
-jest.mock("@/features/onboarding/useOnboarding", () => ({ useOnboardingOnce: () => {} }));
-jest.mock("@/features/logs/ChatsList", () => ({
-  ChatsList: () => {
-    const { Text: RNText } = jest.requireActual<typeof import("react-native")>("react-native");
-    return <RNText>chats-list</RNText>;
-  },
-}));
 
 function NotificationsScreen() {
   const { entry } = useLocalSearchParams<{ entry?: string }>();
@@ -83,7 +75,6 @@ const routes = {
   "settings/_layout": SettingsLayout,
   "settings/index": () => <Text>settings</Text>,
   "settings/delete-account": () => <Text>delete-account</Text>,
-  "chats/index": ChatsScreen,
 };
 
 beforeEach(() => {
@@ -115,10 +106,7 @@ describe("cold start on a deep link", () => {
     expect(screen.getByText("notifications entry:42")).toBeOnTheScreen();
   });
 
-  it.each([
-    ["/settings", "settings"],
-    ["/chats", "chats-list"],
-  ])("keeps %s while /api/me loads", async (initialUrl, text) => {
+  it.each([["/settings", "settings"]])("keeps %s while /api/me loads", async (initialUrl, text) => {
     const router = renderRouter(routes, { initialUrl });
     expect(screen.getByLabelText("Loading")).toBeOnTheScreen();
 

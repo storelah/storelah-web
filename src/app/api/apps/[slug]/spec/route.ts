@@ -8,7 +8,7 @@ import { exportAppSpec } from "@/lib/templates/templates";
 const NO_STORE = { "cache-control": "no-store" };
 
 /**
- * GET -> {spec, warnings, skipped}: the app as a template spec (the Build page's "new app" card); 404 {missing}; 400 when
+ * GET -> {spec, warnings, skipped}: the app as a template spec; 404 {missing}; 400 when
  * the app's layout is its template's.
  */
 export async function GET(_req: Request, ctx: RouteContext<"/api/apps/[slug]/spec">) {

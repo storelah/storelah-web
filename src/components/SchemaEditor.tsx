@@ -25,7 +25,7 @@ export function SchemaEditor({ bundle }: { bundle: AppBundle }) {
   return (
     <div className="space-y-10">
       <p className="max-w-2xl text-sm text-ink-2">
-        How this app is put together. It was set up for you from your description, so there is usually nothing to change here.
+        How this app is put together. It was set up for you, so there is usually nothing to change here.
       </p>
       {bundle.collections.map((c) => (
         <CollectionSchema key={c.id} collection={c} bundle={bundle} />

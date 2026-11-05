@@ -1,6 +1,6 @@
-// The app page's Settings view (web SchemaEditor + PublishTemplateSection + DeleteAppSection on the Structure tab):
+// The app page's Settings view (web SchemaEditor + DeleteAppSection on the Structure tab):
 // the app's name, every table with its columns (add and remove them), the components built on them with
-// whether each still checks out, then sharing the app as a template and deleting it. A read-only session sees the
+// whether each still checks out, then deleting it. A read-only session sees the
 // structure without the controls that change it.
 import { useRouter } from "expo-router";
 import { StyleSheet, View } from "react-native";
@@ -16,7 +16,6 @@ import { COLORS, SPACE } from "@/ui/tokens";
 import { CollectionSchema } from "./CollectionSchema";
 import { DeleteApp } from "./DeleteApp";
 import { identityHref } from "./IdentityEditor";
-import { PublishTemplateSection } from "./PublishTemplate";
 
 /** The app's name, opening the rename sheet. */
 function IdentityRow({ app }: { app: AppBundle["app"] }) {
@@ -72,8 +71,7 @@ export function StructureView({ bundle, canEdit }: { bundle: AppBundle; canEdit:
     <View style={styles.view} testID="structure-view">
       {canEdit ? <IdentityRow app={bundle.app} /> : null}
       <Text tone="ink2">
-        How this app is put together. It was set up for you from your description, so there is usually nothing to change
-        here.
+        How this app is put together. It was set up for you, so there is usually nothing to change here.
       </Text>
       {bundle.collections.length === 0 ? (
         <Text tone="ink2">This app has no tables yet.</Text>
@@ -81,12 +79,7 @@ export function StructureView({ bundle, canEdit }: { bundle: AppBundle; canEdit:
         bundle.collections.map((c) => <CollectionSchema key={c.id} collection={c} bundle={bundle} editable={canEdit} />)
       )}
       <Components components={bundle.components} />
-      {canEdit ? (
-        <>
-          <PublishTemplateSection slug={bundle.app.slug} />
-          <DeleteApp app={bundle.app} />
-        </>
-      ) : null}
+      {canEdit ? <DeleteApp app={bundle.app} /> : null}
     </View>
   );
 }

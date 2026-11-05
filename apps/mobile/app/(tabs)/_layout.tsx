@@ -8,7 +8,6 @@ import { isLayoutFixed } from "@storelah/shared/templates/spec";
 
 import { DockOrb, DockOverlay, DockProvider } from "@/features/capture/Dock";
 import { DockVeil } from "@/features/capture/Veil";
-import { useOnboardingOnce } from "@/features/onboarding/useOnboarding";
 import {
   atHome,
   dataInFront,
@@ -22,10 +21,9 @@ import { useActivityHeartbeat } from "@/lib/activity";
 import { useAppBundle } from "@/lib/api/queries/apps";
 import { useUnsavedCount } from "@/lib/api/queries/captures";
 import { useSession } from "@/lib/auth/session";
-import { useAppsEdit } from "@/store/apps-edit";
 import { useDockPhase } from "@/store/dock";
 
-// The signed-in shell: Apps (Home first, the grid and each app pushed over it) and Notifications under one floating bar, with the capture dock's orb in its middle and the capture
+// The signed-in shell: Apps (Home first, each app pushed over it) and Notifications under one floating bar, with the capture dock's orb in its middle and the capture
 // cards and text field floating over every tab screen. Tab switches never animate (04-DESIGN-SYSTEM.md). While
 // recording, the veil covers the tab screens but not the bar: it is drawn just before the bar, in the tab view's own
 // layer, so the orb stays on top of it and the waveform (in the overlay) above both. The tabs hold still meanwhile, as
@@ -33,13 +31,10 @@ import { useDockPhase } from "@/store/dock";
 // listening card) and holds still on its own: no scrolling, paging or taps on its sheet until the recording ends.
 export default function TabsLayout() {
   const { state } = useSession();
-  // The apps grid's trash bar takes the bar's place while the grid is in edit mode.
-  const editing = useAppsEdit((s) => s.editing);
   const inside = state === "ready" || state === "readOnly";
   // How much of Home is on screen: Home writes it from its own transition (features/shell/home-shown.ts).
   const homeShown = useSharedValue(0);
   useActivityHeartbeat(state === "ready");
-  useOnboardingOnce(inside);
 
   // Still asking /api/me (a cold start): wait here, so a deep link such as storelah://notifications?entry=42 keeps its
   // route.
@@ -51,10 +46,7 @@ export default function TabsLayout() {
     <DockProvider>
       <HomeShownContext.Provider value={homeShown}>
         <View style={styles.root}>
-          <Tabs
-            tabBar={(props) => <DockTabBar {...props} hidden={editing} />}
-            screenOptions={{ headerShown: false, animation: "none" }}
-          >
+          <Tabs tabBar={(props) => <DockTabBar {...props} />} screenOptions={{ headerShown: false, animation: "none" }}>
             <Tabs.Screen name="apps" options={{ title: "Apps" }} />
             <Tabs.Screen name="notifications" options={{ title: "Notifications" }} />
           </Tabs>
@@ -87,7 +79,7 @@ function DockTabBar(props: FloatingTabBarProps) {
   const homeShown = useHomeShown(0);
   // The paper behind the dock comes and goes with Home itself (Notifications' list draws its own, TabBarEdge).
   const fade = useDerivedValue(() => (notifications ? 0 : homeShown.get()));
-  // A light page pushed over Home (an app, the grid) fades the dock into its white as Home leaves.
+  // A light page pushed over Home (an app) fades the dock into its white as Home leaves.
   const pageFade = useDerivedValue(() => (notifications ? 0 : 1 - homeShown.get()));
   // Home's transition says nothing on a tab switch (its screen is just shown again) nor on a cold start on an app page
   // (Home is under it, never drawn): there the stack's own state sets where it starts.

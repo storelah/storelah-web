@@ -1,5 +1,5 @@
 /**
- * The pure half of a template gallery (/templates, the Build page's shelf, the empty Apps page): which of Storelah's
+ * The pure half of a template gallery (/templates, the empty Apps page and Home): which of Storelah's
  * templates are listed and in what order, the chips over the gallery, and how a card's meta row reads. The web's
  * src/components/templates/gallery.ts adds the reads (the cached published list, the reader's own).
  */
@@ -19,14 +19,14 @@ export const TEMPLATE_CATEGORY_LABELS: Record<TemplateCategory, string> = {
 export const categoryOptions = TEMPLATE_CATEGORIES.map((value) => ({ value, label: TEMPLATE_CATEGORY_LABELS[value] }));
 
 /** The gallery's line under its title (the web page and its loading state, the Expo app's gallery): what a template is. */
-export const TEMPLATES_INTRO = "Ready-made apps. Pick one and start adding. Each comes with its tables and charts.";
+export const TEMPLATES_INTRO = "Ready-made apps from Storelah.";
 
 /**
- * The three of Storelah's templates the galleries list, in this order: Expenses, To-do and Gym. Every other
- * default stays seeded and published (apps made from it, a link to its page and adopting it keep working); it is only
- * left out of the lists.
+ * The one of Storelah's templates the galleries list: Expenses. Storelah lists only templates it has verified, one at a
+ * time (docs/architecture/template-foundation.md, "Expenses only"); the seed takes the others off the gallery, and apps
+ * made from them keep working.
  */
-export const FEATURED_TEMPLATE_SLUGS = ["personal-finance", "todo-list", "exercise"] as const;
+export const FEATURED_TEMPLATE_SLUGS = ["personal-finance"] as const;
 
 /** Storelah's featured templates out of a published list, in FEATURED_TEMPLATE_SLUGS order; nothing else. */
 export function featured<T extends { slug: string; isDefault: boolean }>(published: T[]): T[] {
@@ -36,9 +36,6 @@ export function featured<T extends { slug: string; isDefault: boolean }>(publish
     return t ? [t] : [];
   });
 }
-
-/** Storelah's own templates as the Build page's grid and the empty Apps page list them: the featured three. */
-export const builtIn = featured;
 
 /** How many apps were made from a template, in plain words: "14 uses", "1 use", or "New" before anyone has. */
 export function usesLabel(count: number): string {
@@ -80,7 +77,7 @@ export const ALL = "all";
 export const YOURS = "yours";
 
 /**
- * What the gallery shows for the chip `asked`: Storelah's featured templates (featured), the chips ("All", then
+ * What the gallery shows for the chip `asked`: Storelah's featured template (featured), the chips ("All", then
  * "Yours" when the reader has templates of their own), the chip in effect (anything not offered, such as "Yours"
  * after the last of the reader's own was deleted or an old category link, falls back to "All") and what it lists.
  */

@@ -1,18 +1,16 @@
 /**
- * Templates: an app's structure, shared. A person exports one of their apps as a draft, previews it, publishes it for
- * everyone (under their name) and may unpublish it again; anyone adopts a published template into a new app of their
- * own. Storelah's defaults (tenant_id null) are seeded by scripts/templates-seed.ts, the only writer of a template's
- * story and things to say: a draft or a published template has none.
+ * Templates: an app's structure, ready to start from. Only Storelah's own are listed, opened, adopted or set up: the
+ * published rows with no tenant, seeded by scripts/templates-seed.ts (docs/architecture/template-foundation.md,
+ * "Expenses only"). People no longer publish templates; the rows they published earlier stay, unlisted, and the apps
+ * made from any template keep working, as an app never reads its template again.
  *
- * Every read and write runs inside withTenant, so RLS (drizzle/0000_baseline.sql) decides: published rows are
- * readable by all, a tenant writes only its own. Adopting builds the app through applyBlueprint, the same insert a
- * generated app goes through.
+ * Every read runs inside withTenant, so RLS (drizzle/0000_baseline.sql) applies on top: published rows are readable
+ * by all, a tenant writes only its own. Adopting builds the app through applyBlueprint.
  */
-import { randomBytes } from "node:crypto";
-import { and, asc, eq, sql } from "drizzle-orm";
+import { and, eq, isNull, sql } from "drizzle-orm";
 import { applyBlueprint } from "@/lib/ai/blueprint";
 import { getAppBundle } from "@/lib/apps";
-import { withTenant, type Tx } from "@/lib/db/client";
+import { withTenant } from "@/lib/db/client";
 import * as t from "@/lib/db/schema";
 import { NO_WORKSPACE_TENANT_ID } from "@/lib/db/workspace";
 import { CLIENT_HEADER } from "@storelah/shared/api/contracts";
@@ -29,8 +27,8 @@ import {
   type TemplateSpec,
 } from "./spec";
 
-/** Whether `value` is one of the categories a template can be filed under. */
-export const isTemplateCategory = (value: unknown): value is t.TemplateCategory => (t.TEMPLATE_CATEGORIES as readonly unknown[]).includes(value);
+/** What a template that is not one of Storelah's listed ones answers: one taken off the gallery, or anyone's own. */
+export const TEMPLATE_GONE = "That template is no longer available.";
 
 /** The author shown on the defaults. */
 export const STORELAH_AUTHOR = "Storelah";
@@ -47,7 +45,7 @@ export type TemplateSummary = {
   /** Things to say to it, as said: its page's "Say it like this". Empty for all but Storelah's featured templates. */
   examples: string[];
   category: t.TemplateCategory;
-  /** One of Storelah's general bases (listed on the Build page), not a specific case. */
+  /** One of Storelah's general bases, not a specific case. */
   starter: boolean;
   icon: string | null;
   iconColor: string | null;
@@ -116,13 +114,6 @@ function withFieldContexts(spec: TemplateSpec): TemplateSpec {
 
 const detail = (row: t.Template, tenantId: string): TemplateDetail => ({ ...summary(row, tenantId), spec: withFieldContexts(row.spec as TemplateSpec) });
 
-/** Defaults first (in the order they were seeded), then the community's, newest published first. */
-function byListOrder(a: t.Template, b: t.Template): number {
-  if ((a.tenantId === null) !== (b.tenantId === null)) return a.tenantId === null ? -1 : 1;
-  if (a.tenantId === null) return a.createdAt.getTime() - b.createdAt.getTime();
-  return (b.publishedAt?.getTime() ?? 0) - (a.publishedAt?.getTime() ?? 0);
-}
-
 // ---- export ----------------------------------------------------------------------------------------------------------
 
 const clip = (s: string, max: number) => (s.length > max ? s.slice(0, max).trimEnd() : s);
@@ -177,102 +168,7 @@ export async function exportAppSpec(
   return { spec, errors: check.ok ? [] : check.errors, warnings: check.warnings, skipped, fixed: isLayoutFixed(app.config) };
 }
 
-// ---- drafts and publishing -------------------------------------------------------------------------------------------
-
-/**
- * A user template's slug: its name plus a random suffix, so any number of people can publish a "Gym dashboard"
- * (gym-dashboard-3fa9c1, gym-dashboard-b70e24…) and none can take a default's clean slug. The suffix is drawn again
- * in the rare case it is already taken (createDraft).
- */
-function templateSlug(name: string): string {
-  const base = name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40) || "template";
-  return `${base}-${randomBytes(3).toString("hex")}`;
-}
-
-/** Tries for a free slug before giving up: with 16.7M suffixes per name, a second miss is already vanishingly rare. */
-const SLUG_TRIES = 5;
-
-/** The name the tenant's owner goes by (auth_users.name), for the author line. */
-async function ownerName(tx: Tx): Promise<string | null> {
-  const [u] = await tx
-    .select({ name: t.authUsers.name })
-    .from(t.authUsers)
-    .where(eq(t.authUsers.tenantId, sql`current_setting('app.tenant_id', true)::uuid`))
-    .orderBy(asc(t.authUsers.createdAt))
-    .limit(1);
-  return u?.name?.trim() || null;
-}
-
-/**
- * Saves a spec as the tenant's draft. Name and description default to the app's; "good for" to none; the category to
- * "other"; the author to `authorName`, else the workspace owner's display name. Refuses a spec with errors or an
- * unknown category. Never a starter (only the seed makes those).
- */
-export async function createDraft(
-  tenantId: string,
-  spec: unknown,
-  opts: { name?: string; description?: string; goodFor?: string; category?: t.TemplateCategory; authorName?: string } = {},
-): Promise<TemplateResult<TemplateDetail & { warnings: string[] }>> {
-  if (opts.category !== undefined && !isTemplateCategory(opts.category)) return { ok: false, status: 400, errors: [`category: one of ${t.TEMPLATE_CATEGORIES.join(", ")}`] };
-  const check = checkTemplateSpec(spec);
-  if (!check.ok) return { ok: false, status: 400, errors: check.errors };
-  const s = check.spec;
-  const name = clip(opts.name?.trim() || s.app.name, 60);
-  return withTenant(tenantId, async (tx) => {
-    const authorName = clip(opts.authorName?.trim() || (await ownerName(tx)) || "Someone", 60);
-    const values = {
-      tenantId,
-      authorName,
-      name,
-      description: clip(opts.description?.trim() ?? s.app.description, 300),
-      goodFor: clip(opts.goodFor?.trim() ?? "", t.TEMPLATE_GOOD_FOR_MAX),
-      category: opts.category ?? "other",
-      icon: s.app.icon ?? null,
-      iconColor: s.app.iconColor ?? null,
-      color: s.app.color ?? null,
-      spec: s,
-      status: "draft" as const,
-    };
-    // A taken slug skips the row (no error, so the transaction stays usable) and the next suffix is tried.
-    for (let i = 0; i < SLUG_TRIES; i++) {
-      const [row] = await tx
-        .insert(t.templates)
-        .values({ ...values, slug: templateSlug(name) })
-        .onConflictDoNothing({ target: t.templates.slug })
-        .returning();
-      if (row) return { ok: true as const, value: { ...detail(row, tenantId), warnings: check.warnings } };
-    }
-    throw new Error(`templates: no free slug for "${name}" after ${SLUG_TRIES} tries`);
-  });
-}
-
-/** Lists the template for everyone. The spec is checked again; a draft with errors stays a draft. */
-export async function publish(tenantId: string, slug: string): Promise<TemplateResult<TemplateSummary>> {
-  return withTenant(tenantId, async (tx) => {
-    const [row] = await tx.select().from(t.templates).where(and(eq(t.templates.slug, slug), eq(t.templates.tenantId, tenantId))).limit(1);
-    if (!row) return { ok: false as const, status: 404 as const, errors: ["Template not found"] };
-    const check = checkTemplateSpec(withFieldContexts(row.spec as TemplateSpec));
-    if (!check.ok) return { ok: false as const, status: 400 as const, errors: check.errors };
-    const [updated] = await tx
-      .update(t.templates)
-      .set({ status: "published", publishedAt: new Date(), updatedAt: new Date() })
-      .where(and(eq(t.templates.tenantId, tenantId), eq(t.templates.id, row.id)))
-      .returning();
-    return { ok: true as const, value: summary(updated, tenantId) };
-  });
-}
-
-/** Takes the template back to draft: no longer listed or adoptable by others. Apps already made from it stay. */
-export async function unpublish(tenantId: string, slug: string): Promise<TemplateResult<TemplateSummary>> {
-  return withTenant(tenantId, async (tx) => {
-    const [updated] = await tx
-      .update(t.templates)
-      .set({ status: "draft", publishedAt: null, updatedAt: new Date() })
-      .where(and(eq(t.templates.slug, slug), eq(t.templates.tenantId, tenantId)))
-      .returning();
-    return updated ? { ok: true as const, value: summary(updated, tenantId) } : { ok: false as const, status: 404 as const, errors: ["Template not found"] };
-  });
-}
+// ---- deleting --------------------------------------------------------------------------------------------------------
 
 /** Deletes one of the tenant's own templates. Apps made from it stay. */
 export async function deleteTemplate(tenantId: string, slug: string): Promise<boolean> {
@@ -284,10 +180,7 @@ export async function deleteTemplate(tenantId: string, slug: string): Promise<bo
 
 // ---- reading ---------------------------------------------------------------------------------------------------------
 
-/**
- * Every published template: Storelah's defaults first, then the community's, newest first. With `tenantId`, the
- * caller's own are marked `isMine`; without, it reads as no one (published rows only).
- */
+/** Storelah's published templates, in the order they were seeded. `tenantId` is who asks (none: no one). */
 export async function listPublished(tenantId: string = NO_WORKSPACE_TENANT_ID): Promise<TemplateSummary[]> {
   return (await publishedRows(tenantId)).map((r) => summary(r, tenantId));
 }
@@ -297,29 +190,17 @@ export async function listPublishedDetails(tenantId: string = NO_WORKSPACE_TENAN
   return (await publishedRows(tenantId)).map((r) => detail(r, tenantId));
 }
 
+/** Storelah's own and published: the only templates anyone lists, opens, adopts or sets up. */
+const storelahListed = and(isNull(t.templates.tenantId), eq(t.templates.status, "published"));
+
 async function publishedRows(tenantId: string): Promise<t.Template[]> {
-  const rows = await withTenant(tenantId, (tx) => tx.select().from(t.templates).where(eq(t.templates.status, "published")));
-  return rows.sort(byListOrder);
+  const rows = await withTenant(tenantId, (tx) => tx.select().from(t.templates).where(storelahListed));
+  return rows.sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime());
 }
 
-/** The tenant's own templates, drafts and published, newest first. */
-export async function listMine(tenantId: string): Promise<TemplateSummary[]> {
-  return (await mineRows(tenantId)).map((r) => summary(r, tenantId));
-}
-
-/** listMine with each spec, for the gallery's "Yours" filter. */
-export async function listMineDetails(tenantId: string): Promise<TemplateDetail[]> {
-  return (await mineRows(tenantId)).map((r) => detail(r, tenantId));
-}
-
-async function mineRows(tenantId: string): Promise<t.Template[]> {
-  const rows = await withTenant(tenantId, (tx) => tx.select().from(t.templates).where(eq(t.templates.tenantId, tenantId)));
-  return rows.sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
-}
-
-/** One template with its spec, if published or the tenant's own. */
+/** One of Storelah's published templates with its spec; null for any other (someone's own, or one off the gallery). */
 export async function getTemplate(slug: string, tenantId: string = NO_WORKSPACE_TENANT_ID): Promise<TemplateDetail | null> {
-  const [row] = await withTenant(tenantId, (tx) => tx.select().from(t.templates).where(eq(t.templates.slug, slug)).limit(1));
+  const [row] = await withTenant(tenantId, (tx) => tx.select().from(t.templates).where(and(eq(t.templates.slug, slug), storelahListed)).limit(1));
   return row ? detail(row, tenantId) : null;
 }
 
@@ -348,15 +229,14 @@ export function setupNeededReason(headers: Headers): string {
 }
 
 /**
- * Makes a new app in the tenant's account from a template they can see (published, or their own draft, which is how
- * an author tries theirs). Same insert as a generated app; the slug and name get a number when already taken. The app
+ * Makes a new app in the tenant's account from one of Storelah's published templates (getTemplate). Same insert as a generated app; the slug and name get a number when already taken. The app
  * keeps its link to the template, the spec's revision and its config, and each table's rules; the spec is the
  * migrated one the check returns. A template with setup is refused with `setupReason`: only its setup route builds
  * it. A published template's adoption count goes up by one. Returns the new app's slug.
  */
 export async function adoptTemplate(tenantId: string, slug: string, setupReason = SETUP_NEEDED_WEB_REASON): Promise<TemplateResult<{ slug: string; name: string }>> {
   const template = await getTemplate(slug, tenantId);
-  if (!template) return { ok: false, status: 404, errors: ["Template not found"] };
+  if (!template) return { ok: false, status: 404, errors: [TEMPLATE_GONE] };
   const check = checkTemplateSpec(template.spec);
   if (!check.ok) return { ok: false, status: 400, errors: check.errors };
   const spec = check.spec;
@@ -377,18 +257,7 @@ export const templateLink = (slug: string, spec: TemplateSpec) => ({
   rules: tableRulesOf(spec),
 });
 
-/**
- * The template a build conversation starts from, new or saved, or why it can't: gone (404), or one that only setup
- * builds (400, worded for who asked, as /adopt is). A saved conversation's slug is held to the same rule.
- */
-export async function templateForBuild(tenantId: string, slug: string, headers: Headers): Promise<{ ok: true; template: TemplateDetail } | { ok: false; status: 400 | 404; error: string }> {
-  const template = await getTemplate(slug, tenantId);
-  if (!template) return { ok: false, status: 404, error: "That template is no longer available. Pick another to start." };
-  if (needsSetup(template.spec)) return { ok: false, status: 400, error: setupNeededReason(headers) };
-  return { ok: true, template };
-}
-
-/** One more app made from a published template (the gallery's count): adopting, or a build chat that started from it. */
+/** One more app made from a published template (the gallery's count): adopting it, or setting it up. */
 export async function countAdoption(tenantId: string, slug: string): Promise<void> {
   await withTenant(tenantId, (tx) => tx.execute(sql`select template_adopted(${slug})`));
 }

@@ -1,4 +1,4 @@
-// A small long-press menu that floats beside what was held (web AppsGrid's AppMenu, ComponentMenu): an optional
+// A small long-press menu that floats beside what was held (web ComponentMenu): an optional
 // heading, then a column of actions, a destructive one in red. FloatingMenu draws it in the screen's Portal layer,
 // not in a Modal, so the finger that opened it keeps its drag: moving on closes the menu and moves the thing instead.
 import { useState } from "react";
