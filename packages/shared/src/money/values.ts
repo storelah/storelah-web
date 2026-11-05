@@ -1,0 +1,400 @@
+/**
+ * The figures a money card can show, worked out from plain facts: `today(facts)`, `payMonth(facts, pm)` and
+ * `limitOn(facts, day)`. A card only picks these named outputs, so it can't compute a money figure of its own. Amounts
+ * are whole sen, and a row with no amount counts as 0.
+ */
+import { currentPm, pmInfo, pmOf, shownEnd, type EngineState, type PayMonthInfo } from "./calendar";
+import { expectedRows, nameKey, type ExpectedRow, type RepeatSource, type Sen } from "./schedule";
+import {
+  addDays,
+  dayIn,
+  dayMonth,
+  daysBetween,
+  monthShort,
+  monthsTouching,
+  onOrAfter,
+  type MonthDay,
+  type Ymd,
+} from "./ymd";
+
+/** A row in Money in, on its day (its `occurred_at`'s local date). */
+export type MoneyRow = { id: string; what: string; amount: Sen | null; date: Ymd };
+
+/** Spending on a day: one row, or a day's sum as one row. */
+export type SpendRow = { date: Ymd; amount: Sen | null };
+
+export type CommitmentRow = {
+  id: string;
+  what: string;
+  amount: Sen | null;
+  day: MonthDay;
+  from: Ymd;
+  until: Ymd | null;
+};
+
+/** A row of the Plan: the savings share, in percent, from a natural start. */
+export type PlanRow = { from: Ymd; keep: number };
+
+/** All an app's money facts, read once. `today` is always passed in. */
+export type MoneyFacts = {
+  today: Ymd;
+  state: EngineState;
+  sources: readonly RepeatSource[];
+  moneyIn: readonly MoneyRow[];
+  spending: readonly SpendRow[];
+  commitments: readonly CommitmentRow[];
+  plan: readonly PlanRow[];
+};
+
+/** What's on a date of the calendar: money in, posted or expected, and commitments, whose amount reads positive. */
+export type DayItem =
+  | { type: "in"; what: string; amount: Sen; expected: false; id: string }
+  | { type: "in"; what: string; amount: Sen; expected: true; sourceId: string; natural: Ymd }
+  | {
+      type: "out";
+      what: string;
+      amount: Sen;
+      expected: boolean;
+      id: string;
+      day: MonthDay;
+      from: Ymd;
+      /** The day before a later row of its name takes over, else its own Until. */
+      until: Ymd | null;
+    };
+
+export type PayMonthDay = {
+  date: Ymd;
+  spent: Sen;
+  when: "past" | "today" | "later";
+  /** The Daily limit as it stood that morning. Null on a day still to come, and on one before setup. */
+  limit: Sen | null;
+  items: DayItem[];
+};
+
+export type PayMonthValues = PayMonthInfo & {
+  /** What counts this pay month: its rows, expected rows due by today, and all expected rows in a later pay month. */
+  moneyIn: Sen;
+  /** The calendar's Money in, which also shows what's still to land this pay month. */
+  moneyInShown: Sen;
+  commitments: Sen;
+  spent: Sen;
+  /** Money in less commitments and spending. It can go below 0. */
+  kept: Sen;
+  /** What the bar draws. */
+  keptShown: Sen;
+  keepPct: number;
+  /** The aim: the savings share of what's left after commitments. */
+  keepAmount: Sen;
+  free: Sen;
+  perDay: Sen;
+  days: PayMonthDay[];
+  /** The commitments whose first payment after their end would have fallen in this pay month. */
+  ended: string[];
+  /** Its natural start, when this month's start was moved. */
+  movedFrom: Ymd | null;
+  movedNote: string | null;
+};
+
+export type TodayValues = {
+  key: number;
+  /** Pay month 0: only the share of free for the days left counts. */
+  firstMonth: boolean;
+  moneyIn: Sen;
+  commitments: Sen;
+  keepPct: number;
+  keepAmount: Sen;
+  free: Sen;
+  perDay: Sen;
+  length: number;
+  daysLeft: number;
+  /** What the limit shares out. It's `free`, except in a first month. */
+  pool: number;
+  limit: Sen;
+  left: Sen;
+  over: boolean;
+  overBy: Sen;
+  /** How much of today's limit is left, 0 to 1. */
+  leftShare: number;
+  spentBefore: Sen;
+  spentToday: Sen;
+  hasSpentToday: boolean;
+  pastIt: boolean;
+  cutDown: boolean;
+  onTrack: boolean;
+};
+
+const sen = (amount: Sen | null | undefined): Sen => amount ?? 0;
+const ringgit = (amount: number) => Math.round(amount / 100);
+const later = (a: Ymd, b: Ymd) => (a > b ? a : b);
+
+function spentByDay(spending: readonly SpendRow[]): Map<Ymd, Sen> {
+  const days = new Map<Ymd, Sen>();
+  for (const row of spending) days.set(row.date, (days.get(row.date) ?? 0) + sen(row.amount));
+  return days;
+}
+
+function spentBetween(spending: readonly SpendRow[], from: Ymd, to: Ymd): Sen {
+  let sum = 0;
+  for (const row of spending) if (row.date >= from && row.date <= to) sum += sen(row.amount);
+  return sum;
+}
+
+type CommitmentEvent = { date: Ymd; row: CommitmentRow };
+
+/** What leaves from `from` to `to`: per name, the newest row started by each payment, unless it has ended. */
+function commitmentEvents(list: readonly CommitmentRow[], from: Ymd, to: Ymd): CommitmentEvent[] {
+  const events: CommitmentEvent[] = [];
+  for (const { year, month } of monthsTouching(from, to)) {
+    const newest = new Map<string, CommitmentEvent>();
+    for (const row of list) {
+      const date = dayIn(year, month, row.day);
+      if (date < from || date > to || row.from > date) continue;
+      const key = nameKey(row.what);
+      const held = newest.get(key);
+      if (!held || row.from > held.row.from) newest.set(key, { date, row });
+    }
+    for (const event of newest.values()) if (!event.row.until || event.date <= event.row.until) events.push(event);
+  }
+  return events;
+}
+
+/** A commitment's end: a later row of its name takes over the day before it starts, or its own Until, or none. */
+function commitmentUntil(list: readonly CommitmentRow[], row: CommitmentRow): Ymd | null {
+  let next: Ymd | null = null;
+  for (const other of list) {
+    if (nameKey(other.what) !== nameKey(row.what) || other.from <= row.from) continue;
+    if (!next || other.from < next) next = other.from;
+  }
+  return next ? addDays(next, -1) : row.until;
+}
+
+/** "SPayLater ended 31 Jan": once, in the pay month its first payment after its end would have fallen in. */
+function endedLines(list: readonly CommitmentRow[], from: Ymd, to: Ymd): string[] {
+  const lines = new Map<string, string>();
+  for (const row of list) {
+    const until = row.until;
+    if (!until) continue;
+    const key = nameKey(row.what);
+    if (list.some((other) => other !== row && nameKey(other.what) === key && other.from > until)) continue;
+    const firstMissed = onOrAfter(addDays(until, 1), row.day);
+    if (firstMissed >= from && firstMissed <= to) lines.set(key, `${row.what} ended ${dayMonth(until)}`);
+  }
+  return [...lines.values()];
+}
+
+/** The share kept in a pay month, by its natural start: the newest row started by then, else the first. */
+function keepOn(plan: readonly PlanRow[], natural: Ymd): number {
+  let at: PlanRow | null = null;
+  let first: PlanRow | null = null;
+  for (const row of plan) {
+    if (!first || row.from < first.from) first = row;
+    if (row.from <= natural && (!at || row.from >= at.from)) at = row;
+  }
+  return (at ?? first)?.keep ?? 0;
+}
+
+type MonthFigures = {
+  rows: MoneyRow[];
+  expected: ExpectedRow[];
+  moneyIn: Sen;
+  moneyInShown: Sen;
+  events: CommitmentEvent[];
+  commitments: Sen;
+  keepPct: number;
+  keepAmount: Sen;
+  free: Sen;
+};
+
+function monthFigures(facts: MoneyFacts, info: PayMonthInfo): MonthFigures {
+  const rows = facts.moneyIn.filter((row) => row.date >= info.from && row.date <= info.to);
+  const expected = expectedRows(facts.sources, facts.state, info.from, info.to);
+  const posted = rows.reduce((sum, row) => sum + sen(row.amount), 0);
+  const isLater = info.key > currentPm(facts.state, facts.today);
+  const counted = expected.filter((row) => isLater || row.date <= facts.today);
+  const moneyIn = counted.reduce((sum, row) => sum + row.amount, posted);
+  const moneyInShown = expected.reduce((sum, row) => sum + row.amount, posted);
+  const events = commitmentEvents(facts.commitments, info.from, info.to);
+  const commitments = events.reduce((sum, event) => sum + sen(event.row.amount), 0);
+  const keepPct = keepOn(facts.plan, info.natural);
+  const afterCommitments = Math.max(0, moneyIn - commitments);
+  const keepAmount = Math.round((afterCommitments * keepPct) / 100);
+  return {
+    rows,
+    expected,
+    moneyIn,
+    moneyInShown,
+    events,
+    commitments,
+    keepPct,
+    keepAmount,
+    free: afterCommitments - keepAmount,
+  };
+}
+
+/**
+ * What the Daily limit shares out in a pay month, and the first day it counts from. A first month only has the share
+ * of free for the days from setup, or from its start if that's later, so spending to plan never lowers tomorrow.
+ * Spending before that day counts in Spent and Kept, not here.
+ */
+function limitBasis(facts: MoneyFacts, info: PayMonthInfo, free: Sen): { from: Ymd; pool: number } {
+  if (info.key !== 0) return { from: info.from, pool: free };
+  const from = later(facts.state.setupOn, info.from);
+  return { from, pool: (free * Math.max(0, daysBetween(from, info.to) + 1)) / info.length };
+}
+
+/** The Daily limit, unrounded: what's left of the pool over the days left. A first month says it in whole ringgit. */
+function morningLimit(info: PayMonthInfo, pool: number, spentBefore: Sen, day: Ymd) {
+  const daysLeft = Math.max(1, daysBetween(day, info.to) + 1);
+  const exact = Math.max(0, pool - spentBefore) / daysLeft;
+  return { daysLeft, exact, limit: info.key === 0 ? ringgit(exact) * 100 : Math.round(exact) };
+}
+
+function dayItems(facts: MoneyFacts, figures: MonthFigures, date: Ymd): DayItem[] {
+  const items: DayItem[] = [];
+  for (const row of figures.rows) {
+    if (row.date === date) {
+      items.push({ type: "in", what: row.what, amount: sen(row.amount), expected: false, id: row.id });
+    }
+  }
+  for (const row of figures.expected) {
+    if (row.date === date) {
+      items.push({
+        type: "in",
+        what: row.what,
+        amount: row.amount,
+        expected: true,
+        sourceId: row.sourceId,
+        natural: row.natural,
+      });
+    }
+  }
+  for (const event of figures.events) {
+    if (event.date === date) {
+      const { row } = event;
+      items.push({
+        type: "out",
+        what: row.what,
+        amount: sen(row.amount),
+        expected: date > facts.today,
+        id: row.id,
+        day: row.day,
+        from: row.from,
+        until: commitmentUntil(facts.commitments, row),
+      });
+    }
+  }
+  return items;
+}
+
+const andList = (words: string[]) =>
+  words.length > 1 ? `${words.slice(0, -1).join(", ")} and ${words[words.length - 1]}` : (words[0] ?? "");
+
+/** "Moved from 25 Oct. Kept in Oct and Nov changed.", naming only the months that have started. */
+function movedNote(facts: MoneyFacts, info: PayMonthInfo): string | null {
+  if (info.from === info.natural) return null;
+  const current = currentPm(facts.state, facts.today);
+  const started = [info.key - 1, info.key].filter((pm) => pm >= 0 && pm <= current);
+  const kept = started.map((pm) => monthShort(shownEnd(facts.state, pm)));
+  return `Moved from ${dayMonth(info.natural)}.${kept.length ? ` Kept in ${andList(kept)} changed.` : ""}`;
+}
+
+/** One pay month's figures. A page sends these, and they stand whichever pay month is on show. */
+export function payMonth(facts: MoneyFacts, pm: number): PayMonthValues {
+  const info = pmInfo(facts.state, pm);
+  const figures = monthFigures(facts, info);
+  const { from: countsFrom, pool } = limitBasis(facts, info, figures.free);
+  const byDay = spentByDay(facts.spending);
+
+  const days: PayMonthDay[] = [];
+  let spent = 0;
+  let spentBefore = 0;
+  for (let date = info.from; date <= info.to; date = addDays(date, 1)) {
+    const onDay = byDay.get(date) ?? 0;
+    const counts = date >= countsFrom;
+    const limit = counts && date <= facts.today ? morningLimit(info, pool, spentBefore, date).limit : null;
+    const when = date < facts.today ? "past" : date === facts.today ? "today" : "later";
+    days.push({ date, spent: onDay, when, limit, items: dayItems(facts, figures, date) });
+    spent += onDay;
+    if (counts) spentBefore += onDay;
+  }
+
+  const kept = figures.moneyIn - figures.commitments - spent;
+  return {
+    ...info,
+    moneyIn: figures.moneyIn,
+    moneyInShown: figures.moneyInShown,
+    commitments: figures.commitments,
+    spent,
+    kept,
+    keptShown: Math.max(0, kept),
+    keepPct: figures.keepPct,
+    keepAmount: figures.keepAmount,
+    free: figures.free,
+    perDay: Math.round(figures.free / info.length),
+    days,
+    ended: endedLines(facts.commitments, info.from, info.to),
+    movedFrom: info.from === info.natural ? null : info.natural,
+    movedNote: movedNote(facts, info),
+  };
+}
+
+/** Today's figures, from the pay month under way. */
+export function today(facts: MoneyFacts): TodayValues {
+  const pm = currentPm(facts.state, facts.today);
+  const info = pmInfo(facts.state, pm);
+  const figures = monthFigures(facts, info);
+  const { from: countsFrom, pool } = limitBasis(facts, info, figures.free);
+  const morning = later(facts.today, countsFrom);
+  const yesterday = addDays(morning, -1);
+  const { daysLeft, exact, limit } = morningLimit(
+    info,
+    pool,
+    spentBetween(facts.spending, countsFrom, yesterday),
+    morning,
+  );
+  const spentToday = spentBetween(facts.spending, facts.today, facts.today);
+  const left = limit - spentToday;
+  const over = left < 0;
+  const exactPerDay = figures.free / info.length;
+  const pastIt = limit <= 0;
+  // In whole ringgit, as she reads them: RM 33 against RM 33 is on track, whatever the sen.
+  const cutDown = !pastIt && ringgit(exact) < ringgit(exactPerDay);
+  return {
+    key: pm,
+    firstMonth: pm === 0,
+    moneyIn: figures.moneyIn,
+    commitments: figures.commitments,
+    keepPct: figures.keepPct,
+    keepAmount: figures.keepAmount,
+    free: figures.free,
+    perDay: Math.round(exactPerDay),
+    length: info.length,
+    daysLeft,
+    pool,
+    limit,
+    left,
+    over,
+    overBy: over ? -left : 0,
+    leftShare: limit > 0 ? Math.max(0, Math.min(1, left / limit)) : 0,
+    spentBefore: spentBetween(facts.spending, info.from, addDays(facts.today, -1)),
+    spentToday,
+    hasSpentToday: spentToday > 0,
+    pastIt,
+    cutDown,
+    onTrack: !pastIt && !cutDown,
+  };
+}
+
+/**
+ * The Daily limit as it stood on a day's morning, in the pay month that day falls in. Null for a day still to come, one
+ * in no pay month, and one before setup in a first month, when none stood yet.
+ */
+export function limitOn(facts: MoneyFacts, day: Ymd): Sen | null {
+  if (day > facts.today) return null;
+  const pm = pmOf(facts.state, day);
+  if (pm === null) return null;
+  const info = pmInfo(facts.state, pm);
+  const { from, pool } = limitBasis(facts, info, monthFigures(facts, info).free);
+  if (day < from) return null;
+  return morningLimit(info, pool, spentBetween(facts.spending, from, addDays(day, -1)), day).limit;
+}

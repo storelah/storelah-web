@@ -467,7 +467,7 @@ property test hold it. `Unpaid leave −200` is a one-off beside the row, outsid
 
 | Where | What |
 | --- | --- |
-| `apps.engine_state` | `{ firstStart, setupOn, paydays: [{ from, day, sourceId, anchors: [{ ref, was }] }], moved: { natural: shown } }`. Payday history and moved months. Always read whole, one small object per app. |
+| `apps.engine_state` | `{ firstStart, setupOn, paydays: [{ from, day, sourceId, after, anchors: [{ ref, was }] }], moved: { natural: shown } }`. Payday history and moved months. A later `paydays` entry's `from` is the first natural start on `day`, and `after` is the last pay month's natural start on the day before, because `from` alone can't say it: a new day first landing on 10 Dec follows 25 Oct when set on 15 Nov, and 25 Nov when set on 26 Nov. Always read whole, one small object per app. |
 | `repeat_sources` | `id, tenant_id, app_id, name, name_key, day, starts_pay_month, steps jsonb [{ from, amount }], until, next_natural, next_due, held_reason, attempts, retry_at`. RLS. Partial uniques: active `name_key`, one active starter per app. Partial index on `next_due`. |
 | `repeat_postings` | `record_id pk (no FK), tenant_id, app_id, source_id, natural, kind repeat\|topup\|beside, of_record`. Partial unique `(source_id, natural) where kind = 'repeat'`. RLS. Cascades from the app. |
 | Rows | Commitments and Plan are ordinary rows in locked tables. App rows are `records.source = 'app'`. |
