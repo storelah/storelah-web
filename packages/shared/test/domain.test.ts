@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { BlueprintSchema, lintBlueprint, type Blueprint } from "../src/build/blueprint";
+import { StructureSchema } from "../src/build/structure";
 import type { CaptureDTO, CaptureResponse, CaptureStep, FieldLike } from "../src/domain/dto";
 import {
   APP_COLORS,
@@ -20,6 +22,9 @@ import {
   TABLE_FULL_MESSAGE,
   TABLES_FULL_MESSAGE,
 } from "../src/domain/limits";
+import { lintCollections } from "../src/registry/rules";
+import { validateAgainst } from "../src/registry/validate";
+import { checkTemplateSpec } from "../src/templates/spec";
 
 // The database columns hold these exact strings: a changed tuple changes stored data, so each is pinned here.
 test("the enum tuples are the stored values", () => {
@@ -34,12 +39,62 @@ test("the enum tuples are the stored values", () => {
 });
 
 test("the limits and their messages", () => {
-  assert.equal(MAX_TABLES_PER_APP, 3);
+  assert.equal(MAX_TABLES_PER_APP, 4);
   assert.equal(MAX_FIELDS_PER_TABLE, 10);
   assert.equal(MAX_ROWS_PER_TABLE, 10_000);
   assert.equal(TABLE_FULL_MESSAGE, "This table is full: 10,000 entries max.");
   assert.equal(FIELDS_FULL_MESSAGE, "A table can have at most 10 columns.");
-  assert.equal(TABLES_FULL_MESSAGE, "An app can have at most 3 tables.");
+  assert.equal(TABLES_FULL_MESSAGE, "An app can have at most 4 tables.");
+});
+
+// `n` tables, each with a date column and a form: all a build or a template needs but the count.
+const withTables = (n: number): Blueprint => {
+  const keys = Array.from({ length: n }, (_, i) => `table_${i + 1}`);
+  return {
+    app: { name: "Tables", slug: "tables", description: "An app of n tables" },
+    collections: keys.map((key) => ({
+      key,
+      label: key,
+      description: `What ${key} keeps.`,
+      fields: [
+        { key: "date", label: "Date", type: "date", description: "When it happened", options: { defaultNow: true } },
+        { key: "what", label: "What", type: "text", description: "What happened", options: {} },
+      ],
+    })),
+    components: keys.map((key) => ({
+      type: "form",
+      version: 1,
+      title: `Add to ${key}`,
+      config: { collection: key, fields: ["date", "what"] },
+    })),
+  };
+};
+const asStructure = (n: number) => ({
+  tables: Array.from({ length: n }, (_, i) => ({ name: `Table ${i + 1}`, fields: [{ name: "Date", type: "date" }] })),
+});
+
+test("every check an app is built through allows four tables", () => {
+  const four = withTables(4);
+  assert.deepEqual(lintCollections(four.collections), []);
+  assert.deepEqual(lintBlueprint(four), []);
+  assert.ok(validateAgainst(BlueprintSchema, four).ok, "the blueprint schema the model answers in");
+  assert.ok(StructureSchema.safeParse(asStructure(4)).success, "the tables shown in the build chat");
+  const spec = checkTemplateSpec(four);
+  assert.ok(spec.ok, spec.ok ? "" : spec.errors.join("; "));
+});
+
+test("every check an app is built through refuses a fifth table", () => {
+  const five = withTables(5);
+  assert.ok(
+    lintCollections(five.collections).includes(
+      "an app has at most 4 collections (tables); this one has 5, merge or drop some",
+    ),
+  );
+  assert.equal(validateAgainst(BlueprintSchema, five).ok, false);
+  assert.equal(StructureSchema.safeParse(asStructure(5)).success, false);
+  const spec = checkTemplateSpec(five);
+  assert.equal(spec.ok, false);
+  assert.ok(!spec.ok && spec.errors.includes("an app can have at most 4 tables (this has 5)"));
 });
 
 test("a capture view read from JSON fits CaptureResponse with ISO timestamps", () => {

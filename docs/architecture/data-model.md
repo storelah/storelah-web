@@ -95,12 +95,12 @@ Measured on 20,000 entries in one table (local Postgres 17, 2026-10-02): summary
 
 ## Limits
 
-`src/lib/limits.ts`: 3 tables per app, 10 fields per table, 10,000 entries per table. Each is checked twice: by the app
+`src/lib/limits.ts`: 4 tables per app, 10 fields per table, 10,000 entries per table. Each is checked twice: by the app
 first, for a friendly message (`src/lib/record-limits.ts`: form route, capture `finish`/`confirmCapture`, Undo of a
 delete, `addField`, the generate route, `checkTemplateSpec` for templates; the AI build's `lintBlueprint`), and by a
-trigger as the backstop for every path (`drizzle/0000_baseline.sql`: `records_count_insert`, `collections_limit`,
-`fields_limit`, raising `check_violation` with constraint names `records_per_table_limit`, `tables_per_app_limit`,
-`fields_per_table_limit`).
+trigger as the backstop for every path (`drizzle/0000_baseline.sql`: `records_count_insert`, `fields_limit`;
+`drizzle/0014_collections_limit.sql`: `collections_limit`), raising `check_violation` with constraint names
+`records_per_table_limit`, `fields_per_table_limit`, `tables_per_app_limit`.
 
 `collections.record_count` is the live entry count, kept by triggers on `records` (+1 per inserted row, -1 per deleted
 row in one statement-level update, -1/+1 when a row changes table). An unfiltered table count reads it instead of

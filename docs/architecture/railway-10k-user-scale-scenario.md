@@ -25,13 +25,13 @@ The data model can hold the data. The main risks are connection pooling, concurr
 | Live users at 5 percent | 500 |
 | Apps per user | 2 |
 | Total apps | 20,000 |
-| Max tables per app (hard limit) | 3 |
+| Max tables per app (hard limit) | 4 |
 | Max rows per table (hard limit) | 10,000 |
-| Max rows per app | 30,000 |
-| Total possible records (every table full) | 600,000,000 |
+| Max rows per app | 40,000 |
+| Total possible records (every table full) | 800,000,000 |
 | Planning case (10,000 rows per app) | 200,000,000 |
 
-The hard limits (3 tables per app, 10 fields per table, 10,000 rows per table) are enforced by DB triggers, the app write paths and the AI build checks, so no app can grow past 30,000 rows. Real usage will sit far below the 600 million ceiling; most personal apps hold hundreds to low thousands of rows.
+The hard limits (4 tables per app, 10 fields per table, 10,000 rows per table) are enforced by DB triggers, the app write paths and the AI build checks, so no app can grow past 40,000 rows. Real usage will sit far below the 800 million ceiling; most personal apps hold hundreds to low thousands of rows.
 
 Postgres can store 200 million records with the right instance size, indexes, maintenance and backups. The harder problem is request latency under 500 concurrent users.
 
@@ -220,7 +220,7 @@ Completed:
 - PgBouncer in transaction mode: `docker-compose.yml` service, `DATABASE_URL` (pooler) and `DATABASE_DIRECT_URL` (migrations, Payload, admin read pool), Railway steps in `docs/setup/railway.md`. The Railway service itself is still to be added by the owner.
 - App pool tuned: `DB_POOL_MAX` (default 10), idle timeout 30s, connect timeout 15s.
 - Cached counts: `collections.record_count`, kept by triggers (drizzle/0000_baseline.sql).
-- Hard limits: 3 tables per app, 10 fields per table, 10,000 rows per table, enforced in DB triggers, the write paths (form, capture, restore, voice agent), schema editing and the AI build checks. Scale math updated to match.
+- Hard limits: 4 tables per app, 10 fields per table, 10,000 rows per table, enforced in DB triggers, the write paths (form, capture, restore, voice agent), schema editing and the AI build checks. Scale math updated to match.
 - Per-card timing: every dashboard card load is timed (`card.<type>` in `/admin/costs`) and loads over `SLOW_CARD_MS` (default 300) write a `slow_card` log line.
 
 Still open: web replicas, worker service, rollups, hot-field indexes, rate limits, import queue, backups/PITR, load testing.

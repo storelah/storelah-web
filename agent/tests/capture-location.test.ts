@@ -265,7 +265,7 @@ describe("locate: the device's place on a capture's entries", { skip }, () => {
   });
   test("charts group by a place's words and tables sort by them, never by the coordinates", async () => {
     const { visitsId, fields } = await lib.withTenant(tenantId, async (tx) => {
-      // An app of its own: the Gym app above is at its 3 tables.
+      // An app of its own, so the Gym app above keeps its three tables.
       const [app] = await tx.insert(lib.t.apps).values({ tenantId, slug: `visits-${randomUUID().slice(0, 8)}`, name: "Visits", prompt: "visits" }).returning({ appId: lib.t.apps.id });
       const [col] = await tx.insert(lib.t.collections).values({ tenantId, appId: app.appId, key: "visits", label: "Visits" }).returning();
       const fields = await tx.insert(lib.t.fields).values([{ tenantId, collectionId: col.id, key: "where", label: "Where", description: "Where", type: "location", position: 0 }]).returning();
