@@ -64,12 +64,12 @@ export function engineOf(config: unknown): EngineConfig | null {
   return { kind: "pay_month_money", tables: tables as Record<EngineTable, string> };
 }
 
-/** The app by its slug when it runs the money engine and holds its state, else null. */
-export async function findMoneyApp(tx: Tx, tenantId: string, slug: string): Promise<MoneyApp | null> {
+/** The app by its slug, or by its id, when it runs the money engine and holds its state, else null. */
+export async function findMoneyApp(tx: Tx, tenantId: string, key: string, by: "slug" | "id" = "slug"): Promise<MoneyApp | null> {
   const [app] = await tx
     .select({ id: t.apps.id, config: t.apps.config, hasState: sql<boolean>`${t.apps.engineState} is not null` })
     .from(t.apps)
-    .where(and(eq(t.apps.tenantId, tenantId), eq(t.apps.slug, slug)))
+    .where(and(eq(t.apps.tenantId, tenantId), by === "id" ? eq(t.apps.id, key) : eq(t.apps.slug, key)))
     .limit(1);
   const engine = app?.hasState ? engineOf(app.config) : null;
   if (!app || !engine) return null;
@@ -84,9 +84,17 @@ export async function findMoneyApp(tx: Tx, tenantId: string, slug: string): Prom
   return { tenantId, appId: app.id, tables };
 }
 
+const lockKey = (appId: string) => sql`hashtextextended(${`money:${appId}`}, 0)`;
+
 /** Holds the app's money for the rest of the transaction. The scheduled job takes the same lock, without waiting. */
 export async function lockMoney(tx: Tx, appId: string): Promise<void> {
-  await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${`money:${appId}`}, 0))`);
+  await tx.execute(sql`select pg_advisory_xact_lock(${lockKey(appId)})`);
+}
+
+/** The same lock, only when it is free: the scheduled job leaves a busy app to its next run. */
+export async function tryLockMoney(tx: Tx, appId: string): Promise<boolean> {
+  const { rows } = await tx.execute<{ got: boolean }>(sql`select pg_try_advisory_xact_lock(${lockKey(appId)}) as got`);
+  return rows[0]?.got === true;
 }
 
 // ---- reading -------------------------------------------------------------------------------------------------------
@@ -214,14 +222,17 @@ const planData = (row: Partial<Omit<PlanRow, "id">>): Values => {
   return data;
 };
 
+/** Who a write is for: a person or Claude through a command, or the app itself (the scheduled job). */
+export type Writer = Actor | "app";
+
 /** Where a row added by the engine came from: the app's own, or the one-off a person or Claude put beside a row. */
-const sourceOf = (kind: Posting["kind"], actor: Actor) => (kind !== "beside" ? "app" : actor === "claude" ? "mcp" : "form");
+const sourceOf = (kind: Posting["kind"], actor: Writer) => (kind !== "beside" ? "app" : actor === "claude" ? "mcp" : "form");
 
 /**
  * Writes a command's effects, in the caller's transaction, which must be actor `app` and hold the app's lock. Returns
  * the ids the new rows were given, by their `ref`.
  */
-export async function writeEffects(tx: Tx, app: MoneyApp, effects: MoneyEffects, actor: Actor): Promise<Map<string, string>> {
+export async function writeEffects(tx: Tx, app: MoneyApp, effects: MoneyEffects, actor: Writer): Promise<Map<string, string>> {
   const { tenantId, appId, tables } = app;
   const who = { tenantId };
   const ids = new Map<string, string>();
@@ -302,6 +313,21 @@ export async function writeEffects(tx: Tx, app: MoneyApp, effects: MoneyEffects,
   return ids;
 }
 
+/**
+ * Claude added, changed or deleted a row of an open table, in the caller's transaction: on an app that runs the money
+ * engine, that posts "Claude changed …" with the table's name. An app without one (Gym, To-do) posts nothing.
+ */
+export async function noteClaudeChange(tx: Tx, tenantId: string, collectionId: string): Promise<void> {
+  const [col] = await tx
+    .select({ appId: t.apps.id, label: t.collections.label, config: t.apps.config })
+    .from(t.collections)
+    .innerJoin(t.apps, eq(t.apps.id, t.collections.appId))
+    .where(and(eq(t.collections.tenantId, tenantId), eq(t.collections.id, collectionId)))
+    .limit(1);
+  if (!col || !engineOf(col.config)) return;
+  await tx.insert(t.notices).values({ tenantId, appId: col.appId, kind: "claude_changed", payload: { what: col.label }, actor: "claude" });
+}
+
 /** A command's outcome: whether it wrote anything, and what `deleteRow` says recounts. A refusal is in her words. */
 export type CommandOutcome = { ok: true; changed: boolean; recounts?: readonly string[] } | { ok: false; refusal: string };
 
@@ -323,7 +349,14 @@ export async function runCommand(tenantId: string, slug: string, command: MoneyC
         const result: CommandResult = applyCommand(await readFacts(tx, app, today), command, actor);
         if (!result.ok) return { ok: false, refusal: result.refusal };
         const changed = !writesNothing(result.effects);
-        if (changed) await writeEffects(tx, app, result.effects, actor);
+        if (changed) {
+          await writeEffects(tx, app, result.effects, actor);
+          // The command passed the audit, so a source the scheduled job held for a failed one can go again.
+          await tx
+            .update(t.repeatSources)
+            .set({ heldReason: null, retryAt: null, attempts: 0 })
+            .where(and(eq(t.repeatSources.tenantId, tenantId), eq(t.repeatSources.appId, app.appId), eq(t.repeatSources.heldReason, "audit_failed")));
+        }
         return { ok: true, changed, ...(result.recounts ? { recounts: result.recounts } : {}) };
       },
       { actor: "app" },

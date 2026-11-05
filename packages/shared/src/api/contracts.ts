@@ -237,28 +237,59 @@ export const CaptureAccepted = Type.Object({
   duplicate: Type.Boolean(),
 });
 export const CapturesQuery = Type.Object({ cursor: Type.Optional(Type.String()), app: Type.Optional(Type.String()) });
+const CaptureLogRow = Type.Intersect([
+  Capture,
+  Type.Object({
+    appName: Nullable(Type.String()),
+    appSlug: Nullable(Type.String()),
+    appIcon: Nullable(Type.String()),
+    appIconColor: Nullable(Type.String()),
+    collectionLabel: Nullable(Type.String()),
+    /** Why a held entry is held, and its values: a Notifications row reads them for its words (logs/notification.ts). */
+    decision: Type.Optional(Json),
+    entries: Type.Optional(Type.Array(Json)),
+  }),
+]);
 export const CaptureLogPage = Type.Object({
-  rows: Type.Array(
-    Type.Intersect([
-      Capture,
-      Type.Object({
-        appName: Nullable(Type.String()),
-        appSlug: Nullable(Type.String()),
-        appIcon: Nullable(Type.String()),
-        appIconColor: Nullable(Type.String()),
-        collectionLabel: Nullable(Type.String()),
-        /** Why a held entry is held, and its values: a Notifications row reads them for its words (logs/notification.ts). */
-        decision: Type.Optional(Json),
-        entries: Type.Optional(Type.Array(Json)),
-      }),
-    ]),
-  ),
+  rows: Type.Array(CaptureLogRow),
   nextCursor: Nullable(Type.String()),
   now: Type.Optional(Iso),
   /**
    * On the whole log's first page (no cursor, no app): how many captures are Unsaved, waiting on the person
    * (needs_confirmation, any reason). The Expo app's red dot on Notifications reads it.
    */
+  unsaved: Type.Optional(Type.Integer({ minimum: 0 })),
+});
+/**
+ * A line the money engine posted (`notices`): a row or top-up the app added, a change Claude made, or a payday it held.
+ * `text` is the line as noticeText (logs/notification.ts) words it. A row's and a top-up's `what`, `amount` (whole sen)
+ * and `date` are the live row's, so a moved row's line follows the move. `shownAt` is where it sits in the list.
+ */
+export const NoticeRow = Type.Object({
+  type: Type.Literal("notice"),
+  id: Type.String(),
+  kind: Type.String(),
+  appId: Type.String(),
+  appName: Type.String(),
+  appSlug: Type.String(),
+  appIcon: Nullable(Type.String()),
+  appIconColor: Nullable(Type.String()),
+  recordId: Nullable(Type.String()),
+  what: Nullable(Type.String()),
+  amount: Nullable(Type.Integer()),
+  reason: Nullable(Type.String()),
+  date: Nullable(Day),
+  shownAt: Iso,
+  text: Type.String(),
+});
+/** One row of Notifications: a capture, as the capture log has it, or one of the money engine's lines. */
+export const NotificationRow = Type.Union([Type.Intersect([CaptureLogRow, Type.Object({ type: Type.Literal("capture") })]), NoticeRow]);
+export const NotificationsQuery = Type.Object({ cursor: Type.Optional(Type.String()) });
+/** GET /api/notifications: captures and the money engine's lines in one list, newest first. `unsaved` as CaptureLogPage has it. */
+export const NotificationsPage = Type.Object({
+  rows: Type.Array(NotificationRow),
+  nextCursor: Nullable(Type.String()),
+  now: Type.Optional(Iso),
   unsaved: Type.Optional(Type.Integer({ minimum: 0 })),
 });
 /** §4.2 #10: `action` checked by this schema, message "Unknown action.". */
@@ -584,6 +615,10 @@ export type BuildRequest = Static<typeof BuildRequest>;
 export type CaptureRequest = Static<typeof CaptureRequest>;
 export type CaptureAccepted = Static<typeof CaptureAccepted>;
 export type CaptureLogPage = Static<typeof CaptureLogPage>;
+export type NoticeRow = Static<typeof NoticeRow>;
+export type NotificationRow = Static<typeof NotificationRow>;
+export type NotificationsQuery = Static<typeof NotificationsQuery>;
+export type NotificationsPage = Static<typeof NotificationsPage>;
 export type CaptureActionRequest = Static<typeof CaptureActionRequest>;
 export type CaptureActionResponse = Static<typeof CaptureActionResponse>;
 export type RecordRequest = Static<typeof RecordRequest>;
@@ -671,6 +706,7 @@ export const CONTRACTS = {
   captureEvents: c("GET", "/api/captures/[id]/events", null, CaptureView, { stream: "sse" }),
   captureAudio: c("GET", "/api/captures/[id]/audio", null, Audio, { stream: "bytes" }),
   captures: c("GET", "/api/captures", null, CaptureLogPage, { query: CapturesQuery }),
+  notifications: c("GET", "/api/notifications", null, NotificationsPage, { query: NotificationsQuery }),
   records: c("POST", "/api/records", RecordRequest, RecordResponse),
   recordsRestore: c("POST", "/api/records/restore", RestoreRequest, RestoreResponse),
   recordUpdate: c("PATCH", "/api/records/[id]", RecordPatchRequest, RecordResponse),

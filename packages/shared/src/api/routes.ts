@@ -37,6 +37,7 @@ export const routes = {
   capture: () => "/api/capture",
   captureWarm: () => "/api/capture/warm",
   captures: (o: Page & { app?: string | null } = {}) => `/api/captures${query({ cursor: o.cursor, app: o.app })}`,
+  notifications: (o: Page = {}) => `/api/notifications${query({ cursor: o.cursor })}`,
   capture1: (id: string) => `/api/captures/${seg(id)}`,
   captureEvents: (id: string) => `/api/captures/${seg(id)}/events`,
   captureAudio: (id: string) => `/api/captures/${seg(id)}/audio`,

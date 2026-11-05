@@ -3,7 +3,7 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { notificationOf, notificationTitle } from "../src/logs/notification";
+import { noticeText, notificationOf, notificationTitle } from "../src/logs/notification";
 
 const row = (status: string, extra: Partial<Parameters<typeof notificationOf>[0]> = {}) => ({
   status,
@@ -95,4 +95,16 @@ test("the title is what was heard, in quotes, or what stands in for it", () => {
   assert.equal(notificationTitle({ transcript: "lunch 12", status: "saved" }), "“lunch 12”");
   assert.equal(notificationTitle({ transcript: "", status: "processing" }), "Working out what you said…");
   assert.equal(notificationTitle({ transcript: null, status: "failed" }), "Nothing heard");
+});
+
+test("a line the money engine posts reads as the prototype words it", () => {
+  assert.equal(noticeText({ kind: "row_added", what: "Salary", amount: 330_000 }), "RM 3,300 Salary added");
+  assert.equal(noticeText({ kind: "row_added", what: "Salary", amount: 330_050 }), "RM 3,300.50 Salary added");
+  assert.equal(noticeText({ kind: "top_up_added", what: "Salary", amount: 20_000 }), "RM 200 top-up added");
+  assert.equal(noticeText({ kind: "top_up_added", what: "Salary", amount: -20_000 }), "−RM 200 top-up added");
+  assert.equal(noticeText({ kind: "claude_changed", what: "Rent" }), "Claude changed Rent");
+  assert.equal(noticeText({ kind: "source_held", what: "Salary", reason: "table_full", table: "Money in" }), "Money in is full. Salary wasn't added.");
+  assert.equal(noticeText({ kind: "source_held", what: "Salary", reason: "audit_failed" }), "Salary wasn't added. We'll try again.");
+  // A kind this build doesn't know yet still reads as something.
+  assert.equal(noticeText({ kind: "later_kind", what: "Salary" }), "Salary changed");
 });

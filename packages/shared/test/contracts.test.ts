@@ -153,6 +153,34 @@ const FIXTURES: { [K in ContractName]: { request?: RequestOf<K>; query?: QueryOf
       now: at,
     },
   },
+  notifications: {
+    query: { cursor: "abc" },
+    response: {
+      rows: [
+        { type: "capture", ...capture, appName: "Spending", appSlug: "spending", appIcon: "wallet", appIconColor: null, collectionLabel: "Expenses" },
+        {
+          type: "notice",
+          id: uuid,
+          kind: "row_added",
+          appId: uuid,
+          appName: "Expenses",
+          appSlug: "expenses",
+          appIcon: null,
+          appIconColor: null,
+          recordId: uuid,
+          what: "Salary",
+          amount: 330_000,
+          reason: null,
+          date: "2026-11-25",
+          shownAt: at,
+          text: "RM 3,300 Salary added",
+        },
+      ],
+      nextCursor: null,
+      now: at,
+      unsaved: 0,
+    },
+  },
   records: { request: { collectionId: uuid, data: { amount: 5 } }, response: { ok: true, id: uuid } },
   recordsRestore: { request: { batchId: uuid }, response: { restored: 2 } },
   recordUpdate: { request: { data: { status: "paid" } }, response: { ok: true, id: uuid } },
@@ -360,6 +388,7 @@ test("route builders", () => {
   );
   assert.equal(routes.captureEvents(uuid), `/api/captures/${uuid}/events`);
   assert.equal(routes.captures({ cursor: null, app: uuid }), `/api/captures?app=${uuid}`);
+  assert.equal(routes.notifications({ cursor: "abc" }), "/api/notifications?cursor=abc");
   assert.equal(routes.componentRows("c1", { cursor: "n", f: [] }), "/api/components/c1/rows?cursor=n");
   assert.equal(routes.templates({ detail: true }), "/api/templates?detail=1");
   assert.equal(routes.auth("/get-session"), "/api/auth/get-session");

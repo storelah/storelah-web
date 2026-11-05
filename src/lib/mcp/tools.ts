@@ -253,7 +253,7 @@ const describeAppTool: ToolDef<z.ZodObject<{ app: typeof appArg }>> = {
   name: "describe_app",
   title: "Describe an app",
   description:
-    "Describes one app's tables and fields: each field's key, label, type, what its value means, unit or currency, the choices of a select (value and label), and the filter operators its type accepts. Names the field that dates each entry. Use it before query_entries, aggregate_entries or add_entry. Use list_apps when only the app and table names are needed.",
+    "Describes one app's tables and fields: each field's key, label, type, what its value means, unit or currency, the choices of a select (value and label), and the filter operators its type accepts. Names the field that dates each entry, and marks the tables the app keeps (locked). Use it before query_entries, aggregate_entries or add_entry. Use list_apps when only the app and table names are needed.",
   input: z.object({ app: appArg }),
   output: looseResult,
   annotations: READ,
@@ -269,6 +269,7 @@ const describeAppTool: ToolDef<z.ZodObject<{ app: typeof appArg }>> = {
         description: c.description,
         date_field: c.dateFieldKey,
         entry_count: c.recordCount,
+        ...(c.writePolicy === "locked" ? { locked: true } : {}),
         fields: c.fields.map((f) => ({
           key: f.key,
           label: f.label,
@@ -280,9 +281,18 @@ const describeAppTool: ToolDef<z.ZodObject<{ app: typeof appArg }>> = {
           operators: opsOf(f),
         })),
       }));
-    return { result: { app: { slug: app.slug, name: app.name, description: app.description }, tables, time_zone: APP_TZ }, appSlug: app.slug, userData: true };
+    const locked = tables.some((x) => x.locked);
+    return {
+      result: { app: { slug: app.slug, name: app.name, description: app.description }, tables, time_zone: APP_TZ, ...(locked ? { numbers: LOCKED_NOTE } : {}) },
+      appSlug: app.slug,
+      userData: true,
+    };
   },
 };
+
+/** What describe_app says on an app with locked tables. */
+export const LOCKED_NOTE =
+  "The tables marked locked are kept by the app. add_entry, update_entry and delete_entry on them change the numbers through the app's rules: a commitment or Plan row starts on a pay-month start. A row the app added can't be edited or deleted, but a new date on a payday's row moves that pay month's start. Use change_numbers for money in, its day, stopping it, or anything else.";
 
 const queryInput = z.object({
   app: appArg,

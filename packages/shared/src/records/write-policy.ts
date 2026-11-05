@@ -14,6 +14,8 @@ export type WriteDecision = { ok: true; signed: boolean } | { ok: false; reason:
 
 export const LOCKED_TABLE_REASON = "The app keeps this table. Change it with Change your numbers.";
 export const APP_ROW_REASON = "The app added this row. Add a one-off beside it, or use Change your numbers.";
+/** The same, as Claude reads it over MCP: the way forward is the tool that makes the change. */
+export const APP_ROW_MCP_REASON = "The app added this row. Add a one-off beside it, or use change_numbers.";
 export const COLUMNS_LOCKED_REASON = "This app's template sets its columns, so they can't change.";
 const OTHER_REASON = "This entry can't be changed that way.";
 

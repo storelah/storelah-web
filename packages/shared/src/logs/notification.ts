@@ -102,3 +102,41 @@ export function notificationTitle(c: { transcript: string | null; status: string
   if (c.transcript) return `“${c.transcript}”`;
   return c.status === "processing" ? "Working out what you said…" : "Nothing heard";
 }
+
+/**
+ * What a line the money engine posted says (`notices`, docs/architecture/template-foundation.md section 6). Amounts are
+ * whole sen; a row's and a top-up's come from the live row, so an edit or a move shows. The app rows' lines are the
+ * prototype's (poc.html's notifications screen): "RM 3,300 Salary added", "−RM 200 top-up added".
+ */
+export type NoticeSubject = {
+  kind: string;
+  what: string | null;
+  amount?: number | null;
+  /** `source_held`: why the row wasn't added, `table_full` or `audit_failed`. */
+  reason?: string | null;
+  /** `source_held` for `table_full`: the table that's full. */
+  table?: string | null;
+};
+
+/** RM in whole ringgit when it is whole, else to the sen: "3,300", "3,300.50". */
+function ringgit(sen: number): string {
+  const whole = sen % 100 === 0;
+  return (sen / 100).toLocaleString("en", whole ? { maximumFractionDigits: 0 } : { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+}
+
+export function noticeText(n: NoticeSubject): string {
+  const what = n.what || "A row";
+  const amount = n.amount ?? 0;
+  switch (n.kind) {
+    case "row_added":
+      return `RM ${ringgit(Math.abs(amount))} ${what} added`;
+    case "top_up_added":
+      return `${amount < 0 ? "−" : ""}RM ${ringgit(Math.abs(amount))} top-up added`;
+    case "claude_changed":
+      return `Claude changed ${what}`;
+    case "source_held":
+      return n.reason === "table_full" ? `${n.table || "The table"} is full. ${what} wasn't added.` : `${what} wasn't added. We'll try again.`;
+    default:
+      return `${what} changed`;
+  }
+}

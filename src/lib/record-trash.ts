@@ -11,6 +11,7 @@ import type { WriteActor } from "@storelah/shared/records/write-policy";
 import { and, eq, inArray } from "drizzle-orm";
 import { withTenant } from "@/lib/db/client";
 import * as t from "@/lib/db/schema";
+import { noteClaudeChange } from "@/lib/money/store";
 import { limitErrorMessage, TableFullError, tableRoomError, WriteRefusedError } from "@/lib/record-limits";
 import { writeRecords, writeRefusal } from "@/lib/record-write";
 
@@ -19,7 +20,8 @@ export const TRASH_HOURS = 24;
 
 /**
  * Moves the entries to the trash; returns the batch to undo, or null when none of them belong to the collection, or the
- * reason `actor` can't delete them (a locked table, an app row among them): then none of them goes.
+ * reason `actor` can't delete them (a locked table, an app row among them): then none of them goes. Claude's delete on a
+ * money app posts its notice in the same transaction.
  */
 export async function trashRecords(tenantId: string, collectionId: string, ids: string[], actor: WriteActor): Promise<{ batchId: string; count: number } | { error: string } | null> {
   const batchId = crypto.randomUUID();
@@ -32,6 +34,7 @@ export async function trashRecords(tenantId: string, collectionId: string, ids: 
         if (refused) return { error: refused };
         await writeRecords(tx, { tenantId }, { op: "purge", hours: TRASH_HOURS });
         const count = await writeRecords(tx, { tenantId }, { op: "trash", collectionId, ids, batchId });
+        if (count > 0 && actor === "claude") await noteClaudeChange(tx, tenantId, collectionId);
         return count === 0 ? null : { batchId, count };
       },
       { actor },

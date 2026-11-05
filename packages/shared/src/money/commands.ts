@@ -1247,6 +1247,34 @@ export function applyEffects(facts: CommandFacts, effects: MoneyEffects): Comman
   };
 }
 
+/**
+ * The scheduled job's one step: the source's next row, once it has landed by today. Exactly one row, for the cursor's
+ * natural date, dated where it shows, with its posting, and the cursor on to the next. A natural date that comes to
+ * nothing (a stopped source) only moves the cursor. Null when the source has nothing due. The caller posts the notice.
+ */
+export function postDue(facts: CommandFacts, sourceId: string): MoneyEffects | null {
+  const source = facts.sources.find(({ id }) => id === sourceId);
+  const natural = source?.nextNatural;
+  if (!source || !natural) return null;
+  const date = landsOn(source, facts.state, natural);
+  if (date > facts.today) return null;
+  const amount = amountOn(source, natural);
+  const next = nextDue(source, facts.state, natural);
+  const inserts: InsertRow[] =
+    amount === 0
+      ? []
+      : [{ ref: "payday", table: "moneyIn", what: source.name, amount, date, posting: { sourceId, natural, kind: "repeat", of: null } }];
+  return {
+    inserts,
+    patches: [],
+    deletes: [],
+    restores: [],
+    sources: [{ op: "set", source: { ...source, nextNatural: next?.natural ?? null }, nextDue: next?.due ?? null }],
+    state: null,
+    notices: [],
+  };
+}
+
 // ---- what the When wheel shows ---------------------------------------------------------------------------------------
 
 /** A command with no date yet: the wheel is asking for it. */

@@ -24,6 +24,7 @@ export const TOOL_WORDS: Record<string, string> = {
   log_entry: "Logged an entry from text",
   update_entry: "Changed an entry",
   delete_entry: "Deleted an entry",
+  change_numbers: "Changed your numbers",
 };
 
 /** How long a tool call stays in the activity list (mcp_calls; the privacy page says so; change both together). */

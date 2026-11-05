@@ -3,7 +3,7 @@
  * Record reads live in records.ts. Every call runs inside a tenant-scoped transaction (RLS is the boundary), and
  * every query also names its tenant (`eq(table.tenantId, tenantId)`) so a policy mistake alone cannot leak a row.
  */
-import { and, asc, desc, eq, inArray, isNull, ne, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNull, ne, or, sql, type AnyColumn, type SQL } from "drizzle-orm";
 import { db, withTenant } from "@/lib/db/client";
 import * as t from "@/lib/db/schema";
 import { isComponentType, migrateConfig, type TableConfig, type UpcomingConfig } from "@/lib/registry/components";
@@ -155,14 +155,39 @@ export type CaptureLogPage = { rows: CaptureLogRow[]; nextCursor: string | null 
  */
 export async function captureLog(tenantId: string, opts: { appId?: string; cursor?: string | null; limit?: number } = {}): Promise<CaptureLogPage> {
   const limit = Math.min(opts.limit ?? 50, 100);
-  let after: { at: string; id: string } | null = null;
-  if (opts.cursor) {
-    try {
-      const c = JSON.parse(Buffer.from(opts.cursor, "base64url").toString()) as { at?: unknown; id?: unknown };
-      // Checked, not just typed: a tampered cursor starts from the top instead of failing the query's casts.
-      if (isTimestampText(c.at) && isUuid(c.id)) after = { at: c.at, id: c.id };
-    } catch {}
-  }
+  const { rows, ats } = await captureLogRows(tenantId, { appId: opts.appId, after: decodeLogCursor(opts.cursor), limit: limit + 1 });
+  const page = rows.slice(0, limit);
+  const last = page.length ? { at: ats[page.length - 1], id: page[page.length - 1].id } : null;
+  return { rows: page, nextCursor: rows.length > limit && last ? encodeLogCursor(last) : null };
+}
+
+/**
+ * A time as fixed-width UTC text to the microsecond ("2026-11-25T01:02:03.000004Z"): what a cursor carries, and what
+ * orders two logs' rows the same way Postgres does when they are merged.
+ */
+export const utcText = (at: SQL | AnyColumn) => sql<string>`to_char(${at} at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')`;
+
+/** Where a page of a log ends: the last row's time, at full precision, and its id. */
+export type LogCursor = { at: string; id: string };
+
+export const encodeLogCursor = (c: LogCursor): string => Buffer.from(JSON.stringify(c)).toString("base64url");
+
+/** The cursor, or null when there is none or it doesn't decode: checked, not just typed, so a tampered one starts from the top. */
+export function decodeLogCursor(cursor: string | null | undefined): LogCursor | null {
+  if (!cursor) return null;
+  try {
+    const c = JSON.parse(Buffer.from(cursor, "base64url").toString()) as { at?: unknown; id?: unknown };
+    if (isTimestampText(c.at) && isUuid(c.id)) return { at: c.at, id: c.id };
+  } catch {}
+  return null;
+}
+
+/**
+ * Up to `limit` captures after `after`, newest first, each with its `created_at` at full precision in `ats`: what a page
+ * of the log reads, and what GET /api/notifications merges with the money engine's lines.
+ */
+export async function captureLogRows(tenantId: string, opts: { appId?: string; after: LogCursor | null; limit: number }): Promise<{ rows: CaptureLogRow[]; ats: string[] }> {
+  const { after, limit } = opts;
   const rows = await withTenant(tenantId, (tx) =>
     tx
       .select({
@@ -172,7 +197,7 @@ export async function captureLog(tenantId: string, opts: { appId?: string; curso
         appIcon: t.apps.icon,
         appIconColor: t.apps.iconColor,
         collectionLabel: t.collections.label,
-        at: sql<string>`${t.captures.createdAt}::text`, // full precision, for the cursor
+        at: utcText(t.captures.createdAt), // full precision, for the cursor
       })
       .from(t.captures)
       .leftJoin(t.collections, and(eq(t.captures.collectionId, t.collections.id), eq(t.collections.tenantId, tenantId)))
@@ -185,13 +210,11 @@ export async function captureLog(tenantId: string, opts: { appId?: string; curso
         ),
       )
       .orderBy(desc(t.captures.createdAt), desc(t.captures.id))
-      .limit(limit + 1),
+      .limit(limit),
   );
-  const page = rows.slice(0, limit);
-  const last = page[page.length - 1];
   return {
-    rows: page.map((r) => ({ ...r.capture, entries: captureRowEntries(r.capture.entries), appName: r.appName, appSlug: r.appSlug, appIcon: r.appIcon, appIconColor: r.appIconColor, collectionLabel: r.collectionLabel })),
-    nextCursor: rows.length > limit && last ? Buffer.from(JSON.stringify({ at: last.at, id: last.capture.id })).toString("base64url") : null,
+    rows: rows.map((r) => ({ ...r.capture, entries: captureRowEntries(r.capture.entries), appName: r.appName, appSlug: r.appSlug, appIcon: r.appIcon, appIconColor: r.appIconColor, collectionLabel: r.collectionLabel })),
+    ats: rows.map((r) => r.at),
   };
 }
 
