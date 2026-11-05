@@ -1,214 +1,285 @@
-// Home's top sheet: the light half of the screen. The day at the top left ("Tuesday" large over "20 October") with the
-// wordmark level with it on the right, the app's glance (its first figure cards and the card that pictures them, drawn
-// by the app page's own views from the same data; features/home/today.ts picks them, renderer/glance.ts flattens them),
-// and "Open ›" at its foot (the selected app full screen; the switcher under the sheet names it). Its bottom corners round off into the dark band below.
+// Home's app half (`poc.html` homeInner, `.hsheet`): the logo sphere and the app's name with ‹ › beside it, the date, the
+// apps' cards on the one sideways Pager with each page its own height, then the dots and "Open ›".
 //
-// The sheet is as tall as its glance, "Open ›" right under the cards, up to sheetHeight (features/home/layout.ts): past
-// that the glance takes what the date and "Open ›" leave it and scrolls inside it. Where the glance was scrolled to is
-// kept per app (store/home.ts `useScrollAnchors`), so it opens there again.
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { StyleSheet, useWindowDimensions, View, type LayoutChangeEvent } from "react-native";
+// A page is one app's cards, drawn by the app page's own views from the same data. features/home/today.ts picks them,
+// and renderer/glance.ts draws them flatter. Only the pages by the one on show are drawn. A swipe on the pager moves one
+// app; ‹ ›, a dot or a capture landing elsewhere glides there, and only ‹ › and the dots slide the name in.
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { StyleSheet, View } from "react-native";
 import Animated, {
-  useAnimatedRef,
-  useAnimatedScrollHandler,
   useAnimatedStyle,
+  useReducedMotion,
+  useSharedValue,
+  withTiming,
   type SharedValue,
 } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { scheduleOnRN } from "react-native-worklets";
 
 import { parsePageFilters } from "@storelah/shared/records/filters";
 import { activeTheme } from "@storelah/shared/theme/palettes";
 
+import { useAppBundle, type AppBundle } from "@/lib/api/queries/apps";
 import { useOverviewData } from "@/lib/api/queries/data";
-import type { AppBundle } from "@/lib/api/queries/apps";
 import { cardNode } from "@/renderer/Renderer";
 import { GlanceContext } from "@/renderer/glance";
-import { useScrollAnchors, type ScrollAnchor } from "@/store/home";
 import { Banner } from "@/ui/Banner";
-import { Wordmark } from "@/ui/BrandMarks";
+import { LogoSphere } from "@/ui/BrandMarks";
 import { Icon } from "@/ui/Icon";
-import { FADE_IN } from "@/ui/motion";
+import { EASE_PAGER, FADE_IN } from "@/ui/motion";
+import { Pager } from "@/ui/Pager";
 import { PressableScale } from "@/ui/Pressable";
 import { Skeleton } from "@/ui/Skeleton";
 import { Text } from "@/ui/Text";
-import { AppThemeProvider, COLORS, GLANCE, HOME, RADII, SPACE } from "@/ui/tokens";
+import { AppThemeProvider, COLORS, HOME_TEXT, RADII, SPACE } from "@/ui/tokens";
 
-import {
-  anchorAt,
-  glanceScrolls,
-  offsetOf,
-  SHEET_HEADER,
-  SHEET_HEADER_HEIGHT,
-  sheetHeight,
-  type CardBox,
-} from "./layout";
-import { glanceComponents, homeDate } from "./today";
-
-/** The wordmark's drawn height. */
-const WORDMARK_H = 16;
+import { NameShine, useBinName } from "./BinFlight";
+import { dotWindow, HOME_HEAD, MAX_DOTS, SPHERE } from "./layout";
+import { glanceComponents, homeDate, homeSurface } from "./today";
 
 const NO_FILTERS: readonly string[] = [];
+/** The name's slide on ‹ › or a dot (`poc.html` homeGo). */
+const SLIDE = { from: 28, duration: 200, easing: EASE_PAGER };
 
-/**
- * The sheet's spacing, from the tokens: its inset at the sides (SHEET_INSET), one step between the date and the glance
- * and between its cards (GLANCE.stack), and the same room (GLANCE.around) above "Open <app>" and under it to the
- * sheet's rounded foot.
- */
-const SHEET_INSET = SPACE.md;
-const SHEET_FOOT = GLANCE.around;
-/** "Open <app>": a full-width button as grey as a glance card, at the 44 pt touch height. */
-const MORE_HEIGHT = 44;
-/** The sheet's bottom corners (the design's 36 pt). */
-const SHEET_RADIUS = 36;
+type SheetApp = { slug: string; name: string };
 
 type Props = {
-  /** The selected app's bundle; undefined while it loads. */
-  bundle: AppBundle | undefined;
-  /** The selected app's name, for "Open <app>" (known from the apps list before its bundle loads). */
-  appName: string | null;
-  /** Opens the app page ("Open <app>"). */
+  /** The person's apps: the cards page through them. */
+  apps: readonly SheetApp[];
+  /** The selected app in `apps`. */
+  index: number;
+  /** Selects an app, from the pager, ‹ › or a dot. */
+  onSelect: (index: number) => void;
+  /** Opens the app page. */
   onOpen: (() => void) | null;
   /** The day to show (the server's), YYYY-MM-DD. */
   today: string;
-  /** In place of the glance: no apps yet (the starters), or a failure. */
+  /** In place of the cards: no apps yet (the starters), or a failure. */
   children?: ReactNode;
   /**
    * How far Home is through leaving for the app page, 0..1 (0 when it is not): the sheet's own content fades out in the
    * first half, so it never sits on the page fading in over it.
    */
   leave: SharedValue<number>;
-  /** The sheet's height as laid out (pt): the band under it takes the rest of the screen. */
-  onHeight?: (height: number) => void;
 };
 
-export function TopSheet({ bundle, appName, onOpen, today, children, leave, onHeight }: Props) {
+export function TopSheet({ apps, index, onSelect, onOpen, today, children, leave }: Props) {
   const { top } = useSafeAreaInsets();
-  const { height: screen } = useWindowDimensions();
-  const date = homeDate(today);
-  const slug = bundle?.app.slug;
-
-  // The glance's box (what the date and "Open <app>" leave it) and its content's height: past the box, it scrolls.
-  const [box, setBox] = useState(0);
-  const [content, setContent] = useState(0);
-  const scrolls = box > 0 && glanceScrolls(content, box);
-  // "Open <app>" shows under an app's glance; the starters or a failure in its place have their own ways on.
-  const more = !!onOpen && !children;
+  const app = apps[index];
   const contentStyle = useAnimatedStyle(() => ({ opacity: Math.max(0, 1 - leave.get() * 2) }));
-
-  // ---- where the glance is scrolled to, kept per app -------------------------------------------------------------
-  const scroll = useAnimatedRef<Animated.ScrollView>();
-  const boxes = useRef(new Map<string, CardBox>());
-  const [laidOut, setLaidOut] = useState(0);
-  const onBox = useCallback((card: CardBox) => {
-    const was = boxes.current.get(card.id);
-    if (was && was.y === card.y && was.height === card.height) return;
-    boxes.current.set(card.id, card);
-    setLaidOut((n) => n + 1);
-  }, []);
-  const setAnchor = useScrollAnchors((s) => s.setAnchor);
-  const anchor = useScrollAnchors((s) => (slug ? s.anchors[slug] : undefined));
-  /** The anchor this sheet wrote itself: it is where the glance already is. */
-  const own = useRef<{ slug: string; anchor: ScrollAnchor | undefined } | null>(null);
-  const maxScroll = Math.max(0, content - box);
-  useEffect(() => {
-    boxes.current.clear();
-  }, [slug]);
-  useEffect(() => {
-    if (!slug || (own.current?.slug === slug && own.current.anchor === anchor)) return;
-    // Another app's offset is never kept: an app with no anchor starts at the top of its glance.
-    const y = anchor ? offsetOf([...boxes.current.values()], anchor) : 0;
-    if (y != null) scroll.current?.scrollTo({ y: Math.min(y, maxScroll), animated: false });
-  }, [slug, anchor, laidOut, maxScroll, scroll]);
-  const save = useCallback(
-    (y: number) => {
-      if (!slug) return;
-      const at = y <= 1 ? null : anchorAt([...boxes.current.values()], y);
-      own.current = { slug, anchor: at ?? undefined };
-      setAnchor(slug, at);
-    },
-    [slug, setAnchor],
-  );
-  const onScroll = useAnimatedScrollHandler(
-    {
-      onEndDrag: (e) => {
-        const end = Math.max(0, e.contentSize.height - e.layoutMeasurement.height);
-        scheduleOnRN(save, Math.max(0, Math.min(end, e.contentOffset.y)));
-      },
-      onMomentumEnd: (e) => {
-        const end = Math.max(0, e.contentSize.height - e.layoutMeasurement.height);
-        scheduleOnRN(save, Math.max(0, Math.min(end, e.contentOffset.y)));
-      },
-    },
-    [save],
-  );
-
-  const onGlance = useCallback((e: LayoutChangeEvent) => setBox(e.nativeEvent.layout.height), []);
-  const onContent = useCallback((e: LayoutChangeEvent) => setContent(e.nativeEvent.layout.height), []);
-  const onSheet = useCallback((e: LayoutChangeEvent) => onHeight?.(e.nativeEvent.layout.height), [onHeight]);
-
+  /** The last step by ‹ › or a dot, and which way: the name slides in from there. */
+  const [slide, setSlide] = useState({ dir: 0, n: 0 });
+  const step = (to: number) => {
+    if (to === index || !apps[to]) return;
+    setSlide((s) => ({ dir: to > index ? 1 : -1, n: s.n + 1 }));
+    onSelect(to);
+  };
   return (
-    <View
-      style={[styles.sheet, { paddingTop: top, maxHeight: sheetHeight(screen) }]}
-      onLayout={onSheet}
-      testID="home-sheet"
-    >
-      <Animated.View style={[styles.body, contentStyle]}>
-        <View style={styles.header}>
-          <View accessible accessibilityLabel={`${date.weekday}, ${date.date}`} style={styles.date} testID="home-date">
-            <Text variant="display" accessibilityRole="none" numberOfLines={1}>
-              {date.weekday}
-            </Text>
-            <Text tone="ink3" numberOfLines={1}>
-              {date.date}
-            </Text>
+    <View style={[styles.sheet, { paddingTop: top + HOME_HEAD.belowStatusBar }]} testID="home-sheet">
+      {/* The sheet's white continues above it when the page is pulled down. */}
+      <View pointerEvents="none" style={styles.overscroll} />
+      <Animated.View style={contentStyle}>
+        <Header
+          app={app}
+          today={today}
+          slide={slide}
+          arrows={apps.length > 0}
+          canBack={index > 0}
+          canNext={index < apps.length - 1}
+          onBack={() => step(index - 1)}
+          onNext={() => step(index + 1)}
+        />
+        {children ? (
+          <View style={styles.inPlace}>{children}</View>
+        ) : apps.length > 0 ? (
+          <Pager
+            testID="home-pager"
+            count={apps.length}
+            index={index}
+            onSwipe={onSelect}
+            renderPage={(at, { near, height }) => (
+              <View style={styles.page}>{near ? <AppCards app={apps[at]} /> : <View style={{ height }} />}</View>
+            )}
+          />
+        ) : (
+          <View style={styles.page}>
+            <CardsLoading />
           </View>
-          <View style={styles.wordmark}>
-            <Wordmark height={WORDMARK_H} testID="home-wordmark" />
-          </View>
-        </View>
-        <View style={styles.tiles} onLayout={onGlance} testID="home-glance-box">
-          <Animated.ScrollView
-            ref={scroll}
-            testID="home-glance"
-            onScroll={onScroll}
-            scrollEventThrottle={16}
-            scrollEnabled={scrolls}
-            showsVerticalScrollIndicator={scrolls}
-            contentInsetAdjustmentBehavior="never"
-            style={styles.glance}
-          >
-            <View onLayout={onContent} testID="home-glance-content">
-              {children ?? (bundle ? <Glance bundle={bundle} onBox={onBox} /> : <GlanceLoading />)}
-            </View>
-          </Animated.ScrollView>
-          {scrolls ? <View pointerEvents="none" style={styles.edge} testID="home-glance-edge" /> : null}
-        </View>
-        {more && onOpen ? (
-          <PressableScale
-            onPress={onOpen}
-            accessibilityRole="button"
-            accessibilityLabel={appName ? `Open ${appName}` : "Open"}
-            accessibilityHint="Shows the app full screen"
-            style={styles.more}
-            testID="home-open"
-          >
-            {/* "Open" alone: the switcher under the sheet already names the app (VoiceOver still hears it). */}
-            <Text variant="heading" accessibilityRole="none" style={styles.moreText} numberOfLines={1}>
-              Open
-            </Text>
-            <Icon name="chevronRight" size={18} tone="ink" strokeWidth={1.7} />
-          </PressableScale>
-        ) : null}
+        )}
+        {!children && app ? <Foot apps={apps} index={index} onDot={step} onOpen={onOpen} name={app.name} /> : null}
       </Animated.View>
     </View>
   );
 }
 
-/** The app's glance cards, from the Overview's batch query (one request answers every card). */
-function Glance({ bundle, onBox }: { bundle: AppBundle; onBox: (box: CardBox) => void }) {
+function Header({
+  app,
+  today,
+  slide,
+  arrows,
+  canBack,
+  canNext,
+  onBack,
+  onNext,
+}: {
+  app: SheetApp | undefined;
+  today: string;
+  slide: { dir: number; n: number };
+  arrows: boolean;
+  canBack: boolean;
+  canNext: boolean;
+  onBack: () => void;
+  onNext: () => void;
+}) {
+  const date = homeDate(today);
+  const reduced = useReducedMotion();
+  const x = useSharedValue(0);
+  const shown = useSharedValue(1);
+  useEffect(() => {
+    if (slide.dir === 0 || reduced) return;
+    x.set(slide.dir * SLIDE.from);
+    shown.set(0);
+    x.set(withTiming(0, SLIDE));
+    shown.set(withTiming(1, SLIDE));
+  }, [slide, reduced, x, shown]);
+  const nameStyle = useAnimatedStyle(() => ({ opacity: shown.get(), transform: [{ translateX: x.get() }] }));
+  // A saved entry's paper ball lands in this name, which lights up as it does (BinFlight.tsx).
+  const self = useRef<View>(null);
+  useBinName(app?.slug ?? "", self);
+  const name = app?.name ?? "Storelah";
+  return (
+    <View style={styles.head}>
+      <View style={styles.top}>
+        <View style={styles.title}>
+          <LogoSphere size={SPHERE} testID="home-sphere" />
+          <Animated.View ref={self} collapsable={false} style={[styles.nameBox, nameStyle]}>
+            <Text style={HOME_TEXT.name} accessibilityRole="header" numberOfLines={1} testID="home-title">
+              {name}
+            </Text>
+            {app ? <NameShine slug={app.slug} name={app.name} /> : null}
+          </Animated.View>
+        </View>
+        {arrows ? (
+          <View style={styles.arrows} accessibilityRole="toolbar">
+            <Arrow icon="back" label="Previous app" on={canBack} onPress={onBack} testID="home-prev" />
+            <Arrow icon="chevronRight" label="Next app" on={canNext} onPress={onNext} testID="home-next" />
+          </View>
+        ) : null}
+      </View>
+      <Text style={styles.date} numberOfLines={1} testID="home-date">
+        {`${date.weekday}, ${date.date}`}
+      </Text>
+    </View>
+  );
+}
+
+function Arrow({
+  icon,
+  label,
+  on,
+  onPress,
+  testID,
+}: {
+  icon: "back" | "chevronRight";
+  label: string;
+  on: boolean;
+  onPress: () => void;
+  testID: string;
+}) {
+  return (
+    <PressableScale
+      onPress={onPress}
+      disabled={!on}
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      accessibilityState={{ disabled: !on }}
+      style={[styles.arrow, !on && styles.arrowOff]}
+      testID={testID}
+    >
+      <Icon name={icon} size={20} tone="ink" />
+    </PressableScale>
+  );
+}
+
+/** The dots, a page's way of saying where it is, and "Open ›". */
+function Foot({
+  apps,
+  index,
+  onDot,
+  onOpen,
+  name,
+}: {
+  apps: readonly SheetApp[];
+  index: number;
+  onDot: (index: number) => void;
+  onOpen: (() => void) | null;
+  name: string;
+}) {
+  const { from, to } = dotWindow(apps.length, index, MAX_DOTS);
+  return (
+    <View style={styles.foot}>
+      <View style={styles.footSide} />
+      <View style={styles.dots} accessibilityRole="tablist" testID="home-dots">
+        {apps.slice(from, to).map((a, i) => {
+          const at = from + i;
+          return (
+            <PressableScale
+              key={a.slug}
+              onPress={() => onDot(at)}
+              accessibilityRole="tab"
+              accessibilityLabel={a.name}
+              accessibilityState={{ selected: at === index }}
+              style={styles.dotHit}
+              testID={`home-app-${a.slug}`}
+            >
+              <View style={[styles.dot, at === index && styles.dotOn]} />
+            </PressableScale>
+          );
+        })}
+      </View>
+      <View style={styles.footSide}>
+        {onOpen ? (
+          <PressableScale
+            onPress={onOpen}
+            accessibilityRole="button"
+            accessibilityLabel={`Open ${name}`}
+            accessibilityHint="Shows the app full screen"
+            style={styles.open}
+            testID="home-open"
+          >
+            <Text style={HOME_TEXT.open} tone="ink2" accessibilityRole="none" numberOfLines={1}>
+              Open
+            </Text>
+            <Icon name="chevronRight" size={16} tone="ink2" />
+          </PressableScale>
+        ) : null}
+      </View>
+    </View>
+  );
+}
+
+/** One app's page. */
+function AppCards({ app }: { app: SheetApp }) {
+  const { data, isError, refetch } = useAppBundle(app.slug);
+  if (data) return <Cards bundle={data} />;
+  if (!isError) return <CardsLoading />;
+  return (
+    <Banner
+      tone="bad"
+      testID="home-app-error"
+      title={`${app.name} did not load`}
+      message="Check your connection, then try again."
+      action={{ label: "Try Again", onPress: () => void refetch() }}
+    />
+  );
+}
+
+/** The app's cards, from one batch query. An app with only Home's cards to read asks for those alone. */
+function Cards({ bundle }: { bundle: AppBundle }) {
   const shown = useMemo(() => glanceComponents(bundle.components), [bundle.components]);
-  const query = useOverviewData(bundle.app.slug, NO_FILTERS, { enabled: shown.length > 0 });
+  const query = useOverviewData(bundle.app.slug, NO_FILTERS, {
+    enabled: shown.length > 0,
+    surface: homeSurface(bundle, shown),
+  });
   const byKey = useMemo(() => new Map(bundle.collections.map((c) => [c.key, c])), [bundle.collections]);
   const current = useMemo(() => parsePageFilters([], bundle.collections), [bundle.collections]);
   const theme = useMemo(() => activeTheme(bundle.app), [bundle.app]);
@@ -245,11 +316,7 @@ function Glance({ bundle, onBox }: { bundle: AppBundle; onBox: (box: CardBox) =>
       <GlanceContext.Provider value>
         <Animated.View key={bundle.app.slug} entering={FADE_IN} style={styles.stack}>
           {shown.map((comp) => (
-            <View
-              key={comp.id}
-              testID={`home-glance-${comp.type}`}
-              onLayout={(e) => onBox({ id: comp.id, y: e.nativeEvent.layout.y, height: e.nativeEvent.layout.height })}
-            >
+            <View key={comp.id} testID={`home-glance-${comp.type}`}>
               {cardNode(comp, env)}
             </View>
           ))}
@@ -259,7 +326,7 @@ function Glance({ bundle, onBox }: { bundle: AppBundle; onBox: (box: CardBox) =>
   );
 }
 
-function GlanceLoading() {
+function CardsLoading() {
   return (
     <View style={styles.stack} testID="home-glance-loading">
       <Skeleton height={98} radius={RADII.lg} />
@@ -269,53 +336,47 @@ function GlanceLoading() {
 }
 
 const styles = StyleSheet.create({
-  sheet: {
-    paddingHorizontal: SHEET_INSET,
-    paddingBottom: SHEET_FOOT,
-    backgroundColor: COLORS.bg,
-    borderBottomLeftRadius: SHEET_RADIUS,
-    borderBottomRightRadius: SHEET_RADIUS,
-    borderCurve: "continuous",
+  sheet: { backgroundColor: COLORS.bg },
+  overscroll: { position: "absolute", left: 0, right: 0, top: -1000, height: 1000, backgroundColor: COLORS.bg },
+  head: {
+    paddingVertical: HOME_HEAD.padY,
+    paddingHorizontal: SPACE.md,
+    gap: HOME_HEAD.gap,
   },
-  // The date and the glance one step (GLANCE.stack) apart, "Open <app>" GLANCE.around under the glance; capped, the
-  // glance gives way and takes what the others leave.
-  body: { flexShrink: 1, gap: GLANCE.stack },
-  // The day on the left; the wordmark on the right, centred on the weekday's line. At the default text size it is
-  // SHEET_HEADER_HEIGHT tall, so the glance starts at SHEET_GLANCE_TOP, where an app page anchors its card; under
-  // Dynamic Type the date's lines grow it.
-  header: {
-    minHeight: SHEET_HEADER_HEIGHT,
-    paddingTop: SHEET_HEADER.padTop,
-    flexDirection: "row",
-    alignItems: "flex-start",
-    gap: SPACE.md,
-  },
-  date: { flex: 1, minWidth: 0 },
-  wordmark: { minHeight: SHEET_HEADER.weekday, justifyContent: "center" },
-  tiles: { flexShrink: 1, minHeight: 0 },
-  // The cards' rounded corners stay whole at the glance's edges: it clips only what scrolls past them.
-  glance: { overflow: "hidden", borderRadius: RADII.lg, borderCurve: "continuous" },
-  edge: {
-    position: "absolute",
-    left: 0,
-    right: 0,
-    bottom: 0,
-    height: SPACE.md,
-    experimental_backgroundImage: HOME.sheetEdge,
-  },
-  stack: { gap: GLANCE.stack },
-  nothing: { paddingVertical: SPACE.lg, textAlign: "center" },
-  more: {
-    marginTop: GLANCE.around - GLANCE.stack,
-    height: MORE_HEIGHT,
-    flexDirection: "row",
+  top: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 12 },
+  title: { flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", gap: 10 },
+  nameBox: { flexShrink: 1 },
+  arrows: { flexDirection: "row", gap: SPACE.sm },
+  arrow: {
+    width: HOME_HEAD.arrow,
+    height: HOME_HEAD.arrow,
+    borderRadius: RADII.pill,
+    backgroundColor: COLORS.surface,
     alignItems: "center",
     justifyContent: "center",
-    gap: SPACE.xs,
-    paddingHorizontal: SPACE.md,
-    borderRadius: RADII.md,
-    borderCurve: "continuous",
-    backgroundColor: COLORS.surface,
   },
-  moreText: { flexShrink: 1 },
+  arrowOff: { opacity: 0.35 },
+  date: { ...HOME_TEXT.date, color: COLORS.ink3 },
+  // Each page its own height (`poc.html` .hpage).
+  page: {
+    paddingTop: HOME_HEAD.pageTop,
+    paddingBottom: 2,
+    paddingHorizontal: SPACE.md,
+  },
+  inPlace: { paddingTop: HOME_HEAD.pageTop, paddingHorizontal: SPACE.md },
+  stack: { gap: SPACE.sm },
+  nothing: { paddingVertical: SPACE.lg, textAlign: "center" },
+  foot: {
+    flexDirection: "row",
+    alignItems: "center",
+    minHeight: 36,
+    paddingTop: SPACE.xs,
+    paddingHorizontal: SPACE.md,
+  },
+  footSide: { flex: 1, alignItems: "flex-end" },
+  dots: { flexDirection: "row" },
+  dotHit: { width: 22, height: 28, alignItems: "center", justifyContent: "center" },
+  dot: { width: 7, height: 7, borderRadius: RADII.pill, backgroundColor: COLORS.lineStrong },
+  dotOn: { backgroundColor: COLORS.ink },
+  open: { flexDirection: "row", alignItems: "center", gap: 2, height: 36, paddingLeft: SPACE.sm, paddingRight: 2 },
 });

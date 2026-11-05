@@ -3,7 +3,7 @@
 // wordmark (Home's sheet), drawn as a vector from the web's own SVG (@storelah/shared/brand/wordmark): no bitmap asset
 // to load, so it never shows a broken image where the asset is not served, and it is sharp at every scale.
 import { View } from "react-native";
-import Svg, { Circle, Path, SvgXml } from "react-native-svg";
+import Svg, { Circle, Defs, LinearGradient, Path, Stop, SvgXml } from "react-native-svg";
 
 import {
   AVATAR_CIRCLE,
@@ -16,7 +16,7 @@ import {
 } from "@storelah/shared/brand/marks";
 import { WORDMARK_RATIO, WORDMARK_SVG } from "@storelah/shared/brand/wordmark";
 
-import { COLORS } from "./tokens";
+import { COLORS, LOGO_STOPS } from "./tokens";
 
 /** The wordmark's "s" in white on brand blue, a clean circle. Decorative: the name beside it says who it is. */
 export function StorelahAvatar({ size = 20, testID }: { size?: number; testID?: string }) {
@@ -50,6 +50,22 @@ export function VerifiedBadge({ size = 14, testID }: { size?: number; testID?: s
 }
 
 /** The storelah wordmark at `height` pt, read as "Storelah" (a header: it names the screen). */
+/** Storelah's logo: the wordmark's "o", with its own gradient (`poc.html` sphere). */
+export function LogoSphere({ size, testID }: { size: number; testID?: string }) {
+  return (
+    <Svg width={size} height={size} viewBox="1916 -1356 1482 1482" accessible={false} testID={testID}>
+      <Defs>
+        <LinearGradient id="sphere" gradientUnits="userSpaceOnUse" x1="2300" y1="-1400" x2="2950" y2="160">
+          {LOGO_STOPS.map(([offset, color]) => (
+            <Stop key={offset} offset={offset} stopColor={color} />
+          ))}
+        </LinearGradient>
+      </Defs>
+      <Circle cx="2657" cy="-615" r="706" fill="url(#sphere)" />
+    </Svg>
+  );
+}
+
 export function Wordmark({ height = 18, testID }: { height?: number; testID?: string }) {
   return (
     <View accessible accessibilityRole="header" accessibilityLabel="Storelah" testID={testID}>

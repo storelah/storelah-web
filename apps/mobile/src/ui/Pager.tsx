@@ -1,7 +1,7 @@
 // One sideways pager (docs/architecture/template-foundation.md section 3, "One pager"): a native paging scroll view
 // that follows the finger, each page its own height, the pager easing to the settled page's height over 250 ms
-// (`poc.html` fitCal, fitHome). It knows nothing about cards: the cards' `pager` block (renderer/tree/pager.tsx) and,
-// from PR 25, Home sit on it.
+// (`poc.html` fitCal, fitHome). It knows nothing about cards: the cards' `pager` block (renderer/tree/pager.tsx) and
+// Home sit on it.
 //
 // `index` is controlled. A new `index` glides there; a person's swipe lands and calls `onSwipe`, so what a caller sets
 // is never mistaken for a swipe. Only the pages by the one on show are drawn. A glide across many draws the others at
@@ -15,17 +15,12 @@ import {
   type NativeSyntheticEvent,
   type ScrollView,
 } from "react-native";
-import Animated, {
-  Easing,
-  useAnimatedStyle,
-  useReducedMotion,
-  useSharedValue,
-  withTiming,
-} from "react-native-reanimated";
+import Animated, { useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from "react-native-reanimated";
+
+import { EASE_PAGER } from "./motion";
 
 /** The height easing: its length and curve (`poc.html` fitCal). */
 export const PAGER_EASE_MS = 250;
-const EASE_PAGER = Easing.bezier(0.2, 0.8, 0.2, 1);
 /** A glide that never reports its end (a thumbnail, a hidden screen) still lands (`poc.html` glide). */
 const GLIDE_LANDS_MS = 600;
 

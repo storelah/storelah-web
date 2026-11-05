@@ -74,7 +74,7 @@ describe("binReducer", () => {
     ).toEqual(["crumple", "crumple"]);
   });
 
-  it("tosses the ball away when the switcher does not show the app", () => {
+  it("tosses the ball away when the header does not show the app", () => {
     expect(
       steps([
         { type: "start", run: run() },

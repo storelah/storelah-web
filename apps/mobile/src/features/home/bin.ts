@@ -1,5 +1,5 @@
 // Home's save moment ("binning"): a capture row that was saved crumples into a paper ball, flies in an arc into its
-// app's name in the switcher, and the name lights up blue with a shine passing through it before it settles back.
+// app's name in Home's header, and the name lights up blue with a shine passing through it before it settles back.
 // This file is the pure half: the steps in order (a reducer, so a stale step from an interrupted run is dropped), where
 // the ball goes, and the timings. The drawing is BinFlight.tsx; the row hands off in TodayCard (JobRow).
 //
@@ -56,7 +56,7 @@ export type BinState =
 
 export type BinEvent =
   | { type: "start"; run: BinStart }
-  /** The paper is a ball; `to` is the name's box (overlay coordinates), null when the switcher does not show it. */
+  /** The paper is a ball; `to` is the name's box (overlay coordinates), null when the header does not show it. */
   | { type: "crumpled"; key: string; to: WindowRect | null; bounds: { width: number; height: number } }
   /** The phase under way finished (its animation's end). */
   | { type: "done"; key: string }

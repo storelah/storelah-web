@@ -1,6 +1,6 @@
 // The drawing of Home's save moment (bin.ts has the steps): a layer over the band (BinLayer) where the saved row's paper
 // crumples into a ball and flies into its app's name, the hand-off a row makes once it is saved (useBinHandOff), and
-// what the switcher's name does when the ball lands (NameShine): blue with a light passing through it, then its own
+// what the app's name in the header does when the ball lands (NameShine): blue with a light passing through it, then its own
 // colour again. Transform, opacity and colour only, on the UI thread; React renders once per step, never per frame.
 // The layer sits over the band and takes no touches; a recording starting (or Home going away) ends the run.
 import { Canvas, Glyphs, LinearGradient } from "@shopify/react-native-skia";
@@ -25,7 +25,7 @@ import { haptic } from "@/ui/haptics";
 import type { WindowRect } from "@/ui/Menu";
 import { EASE_IN_OUT, EASE_OUT, KEEP_UNDER_REDUCE_MOTION } from "@/ui/motion";
 import { TEXT_SCALE_CAP } from "@/ui/Text";
-import { COLORS, HOME, RADII, SPACE, TEXT } from "@/ui/tokens";
+import { COLORS, HOME, HOME_TEXT, RADII, SPACE, TEXT } from "@/ui/tokens";
 
 import {
   BALL_LAND_SCALE,
@@ -93,7 +93,7 @@ export function useBinHandOff(): { ref: RefObject<View | null>; bin: (run: BinRu
 
 type BinRun = { key: string; slug: string | null; title: string; reduced: boolean };
 
-/** The paper's fill as a row (the card's raised grey) and as a ball (paper white), and its creases. */
+/** The paper's fill as a row (the band's raised grey, as it lifts off the blue) and as a ball (paper white), and its creases. */
 const ROW_FILL = HOME.raised;
 const BALL_FILL = COLORS.surface2;
 const CREASE = COLORS.lineStrong;
@@ -126,7 +126,7 @@ type Run = Exclude<BinState, { phase: "idle" }>;
 const hasPaper = (state: BinState): state is Run =>
   state.phase === "crumple" || state.phase === "fly" || state.phase === "toss" || state.phase === "fade";
 
-/** Measures the name the ball is going into and aims it (the switcher has had the crumple to scroll to it). */
+/** Measures the name the ball is going into and aims it (the header's name, once the crumple is done). */
 async function aim(key: string, slug: string | null) {
   const target = slug ? (names.get(slug) ?? null) : null;
   const [to, host] = await Promise.all([measure(target), measure(layer)]);
@@ -261,7 +261,7 @@ const LIGHT_IN_MS = 160;
 const LIGHT_OUT_MS = 420;
 
 /**
- * Over a switcher name (AppSwitcher's SwitcherItem): registers the name as somewhere a ball can land, and when one lands
+ * Over the app's name in Home's header (TopSheet): registers the name as somewhere a ball can land, and when one lands
  * in it, lays the name in blue over itself with a light passing through it (Shiny Text), or under Reduce Motion a soft
  * blue glow with no light, then fades away to the name's own colour underneath.
  */
@@ -371,8 +371,8 @@ const styles = StyleSheet.create({
   creaseA: { left: 4, top: 9, width: 18, transform: [{ rotate: "28deg" }] },
   creaseB: { left: 8, top: 16, width: 16, transform: [{ rotate: "-36deg" }] },
   creaseC: { left: 3, top: 20, width: 12, transform: [{ rotate: "12deg" }] },
-  // The switcher's name (AppSwitcher) in the lit blue; under Reduce Motion with a soft glow round it.
-  name: { ...TEXT.title, color: HOME.active },
+  // The app's name in Home's header (TopSheet) in the lit blue; under Reduce Motion with a soft glow round it.
+  name: { ...HOME_TEXT.name, color: HOME.active },
   glow: { textShadowColor: HOME.active, textShadowRadius: 12, textShadowOffset: { width: 0, height: 0 } },
   sweep: { position: "absolute", left: 0, top: 0 },
 });

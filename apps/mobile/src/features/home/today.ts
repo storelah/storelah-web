@@ -2,7 +2,7 @@
 // its Today card reads, what that card lists, and the words a capture row shows. No React, so it is tested alone.
 import type { ResponseOf } from "@storelah/shared/api/contracts";
 import { MONTH_NAMES } from "@storelah/shared/clock";
-import { formatValue } from "@storelah/shared/format";
+import { formatDate, formatValue } from "@storelah/shared/format";
 import { dayKey, dayLabel, timeOfDay } from "@storelah/shared/logs/days";
 import type { TableRow, UpcomingRow } from "@storelah/shared/records/component-data";
 import { doneRule, flagRule, type DoneRule } from "@storelah/shared/records/mark-done";
@@ -10,7 +10,6 @@ import type { UpcomingConfig } from "@storelah/shared/registry/components";
 import type { WidgetConfig } from "@storelah/shared/registry/types/widget";
 import type { WidgetData } from "@storelah/shared/widgets/data";
 import { dueBand, dueBefore, openItems, openItemsFromRows, rolledDueText } from "@storelah/shared/widgets/derive";
-import { homeWidgets } from "@storelah/shared/widgets/surface";
 import { pickAmountFieldKey } from "@storelah/shared/registry/fields";
 import { dueBadge, type DueTone } from "@storelah/shared/render/due";
 import type { CaptureCard } from "@storelah/shared/capture/queue-core";
@@ -18,7 +17,6 @@ import { NOTIFICATION_STATUS } from "@storelah/shared/logs/notification";
 
 import { cardStatus, entryName } from "@/features/capture/JobCardStack";
 import type { AppBundle } from "@/lib/api/queries/apps";
-import { valueText } from "@/renderer/widgets/format";
 import { entryLine, itemTitle } from "@/renderer/widgets/lines";
 
 type Comp = AppBundle["components"][number];
@@ -44,8 +42,9 @@ const GLANCE_MAX = 4;
  * the sheet's cap and scrolls inside it (features/home/layout.ts).
  */
 export function glanceComponents(components: readonly Comp[]): Comp[] {
-  // An app made from a template names its own two: the widgets it puts on Home, by their order.
-  if (components.some(isHomeWidget)) return homeWidgets([...components]);
+  // An app made from a template names its own: the cards it puts on Home, by their order (ties keep page order).
+  const placed = components.filter((c) => homeOrder(c) != null);
+  if (placed.length > 0) return [...placed].sort((a, b) => homeOrder(a)! - homeOrder(b)!);
   const start = components.findIndex((c) => FIGURES.has(c.type));
   const figures: Comp[] = [];
   for (let i = start; i >= 0 && i < components.length && figures.length < GLANCE_FIGURES; i++) {
@@ -58,17 +57,45 @@ export function glanceComponents(components: readonly Comp[]): Comp[] {
   return [...figures, detail ?? rest].filter((c): c is Comp => c != null).slice(0, GLANCE_MAX);
 }
 
-/** A widget its template puts on Home (`home: {order}`). */
-const isHomeWidget = (c: Comp) => c.type === "widget" && (c.config as Partial<WidgetConfig> | null)?.home != null;
+/** Where a card's template puts it on Home (`config.home.order`), else null. */
+const homeOrder = (c: Comp): number | null => {
+  const order = (c.config as { home?: { order?: unknown } } | null)?.home?.order;
+  return typeof order === "number" ? order : null;
+};
+
+/**
+ * `?surface=home` when the data route can answer for Home alone: every card says where it goes (the route sends only
+ * those), and the Entries half doesn't read the batch (it has `layout.home.entries`).
+ */
+export function homeSurface(bundle: Partial<Pick<AppBundle, "app">>, shown: readonly Comp[]): "home" | undefined {
+  return homeEntries(bundle) && shown.length > 0 && shown.every((c) => homeOrder(c) != null) ? "home" : undefined;
+}
+
+/** One value a row can show (the first non-empty wins): a field, with words in front of it. */
+export type EntryValue = { field: string; prefix?: string };
+/** What feeds an app's Entries half (`layout.home.entries`, section 1 of the design). */
+export type HomeEntries = { table: string; title: string; value: readonly EntryValue[]; day: string };
+
+/** The app's `layout.home.entries`, frozen at adoption; null for an app with none. */
+export function homeEntries(bundle: Partial<Pick<AppBundle, "app">>): HomeEntries | null {
+  const config = bundle.app?.config as { layout?: { home?: { entries?: HomeEntries } } } | null | undefined;
+  return config?.layout?.home?.entries ?? null;
+}
 
 const collectionKey = (c: Comp): string | undefined => {
   const key = (c.config as { collection?: unknown }).collection;
   return typeof key === "string" ? key : undefined;
 };
 
-/** The table Home's Today card reads: the one the sheet's first card is about, else the app's first. */
-export function homeCollection(bundle: Pick<AppBundle, "collections" | "components">, shown: readonly Comp[]) {
-  const key = shown.map(collectionKey).find(Boolean);
+/**
+ * The table Home's Entries half reads: the one `layout.home.entries` names. An app without it: the one the first card
+ * is about, else the app's first.
+ */
+export function homeCollection(
+  bundle: Pick<AppBundle, "collections" | "components"> & Partial<Pick<AppBundle, "app">>,
+  shown: readonly Comp[],
+) {
+  const key = homeEntries(bundle)?.table ?? shown.map(collectionKey).find(Boolean);
   return bundle.collections.find((c) => c.key === key) ?? bundle.collections[0];
 }
 
@@ -151,7 +178,9 @@ export function withLeaving(list: TodayList, leaving: Leaving): TodayList {
   const items = [...list.items];
   const shown = new Set(items.map((i) => i.id));
   // Higher rows first (fewer above them), so a row's anchor that is leaving too is back before it.
-  const missing = [...leaving.entries()].filter(([id]) => !shown.has(id)).sort(([, a], [, b]) => a.above.length - b.above.length);
+  const missing = [...leaving.entries()]
+    .filter(([id]) => !shown.has(id))
+    .sort(([, a], [, b]) => a.above.length - b.above.length);
   for (const [, { item, above }] of missing) {
     let at = 0;
     for (let k = above.length - 1; k >= 0; k--) {
@@ -184,28 +213,32 @@ export function widgetList(
     // A row checked off here stays in place, as it was, while its check rests and it fades (`leaving`), though the
     // cached item already reads done (the change shows at once in every widget); then the band lets it go.
     // One the read no longer returns at all goes back from its snapshot, in its place (withLeaving).
-    const items = leaving.size ? data.items.map((i) => (i.done && leaving.has(i.id) ? { ...i, done: false } : i)) : data.items;
-    return withLeaving({
-      kind: "todo",
-      items: openItems(items, today).next.map((item) => {
-        const due = !item.due
-          ? null
-          : cfg.period && item.due < today
-            ? rolledDueText(now, { date: item.due, time: item.time })
-            : dueBand(now, { date: item.due, time: item.time });
-        return {
-          id: item.id,
-          title: itemTitle(item, cfg, col),
-          meta: "",
-          trailing: due?.label ?? "",
-          late: due?.tone === "bad",
-          due: due ? BAND_TONE[due.tone] : undefined,
-        };
-      }),
-    }, leaving);
+    const items = leaving.size
+      ? data.items.map((i) => (i.done && leaving.has(i.id) ? { ...i, done: false } : i))
+      : data.items;
+    return withLeaving(
+      {
+        kind: "todo",
+        items: openItems(items, today).next.map((item) => {
+          const due = !item.due
+            ? null
+            : cfg.period && item.due < today
+              ? rolledDueText(now, { date: item.due, time: item.time })
+              : dueBand(now, { date: item.due, time: item.time });
+          return {
+            id: item.id,
+            title: itemTitle(item, cfg, col),
+            meta: "",
+            trailing: due?.label ?? "",
+            late: due?.tone === "bad",
+            due: due ? BAND_TONE[due.tone] : undefined,
+          };
+        }),
+      },
+      leaving,
+    );
   }
   if (data.kind === "entries") {
-    const amount = numericField(col.fields.find((f) => f.key === cfg.trailingField));
     return {
       kind: "log",
       items: data.rows.map((row) => {
@@ -215,11 +248,8 @@ export function widgetList(
           title: line.title,
           meta: line.meta,
           trailing: line.trailing,
-          day: line.day,
-          amount: amount ? numberOf(row.data[amount.key]) : null,
         };
       }),
-      sum: amount ? (n) => valueText(n, amount) : undefined,
     };
   }
   return { kind: "log", items: [] };
@@ -259,10 +289,10 @@ export function widgetHeld(
 }
 
 /**
- * A to-do widget's band list with the table's pages merged in (the band raised and paging past the widget's read):
+ * A to-do widget's band list with the table's pages merged in (paging past the widget's read):
  * the widget's own rows, then the pages' open rows it does not list, all in due order (widgetList). The cached pages
  * already show a check made here (useUpdateRecord patches them at once, and back on a refusal), so a to-do
- * checked off with the band down is done in them when the band is raised, before they are read again.
+ * checked off here is done in them before they are read again.
  */
 export function pagedTodoList(
   col: Collection,
@@ -314,63 +344,13 @@ export type TodayItem = {
   late?: boolean;
   /** A to-do's due badge tone (dueBadge: later, soon, late): its badge's colour. */
   due?: DueTone;
-  /** The local day an entry is dated (YYYY-MM-DD), for the raised list's day headers; null without one. */
-  day?: string | null;
-  /** Its amount, summed into its day's header; null without one. */
-  amount?: number | null;
 };
 
-/** What the Today list holds: a to-do table's open tasks, or any other table's entries. Its head reads "Recently in <app>". */
+/** What the Entries half holds: a to-do table's open tasks, or any other table's entries. */
 export type TodayList = {
   kind: "log" | "todo";
   items: TodayItem[];
-  /** How a day's summed amounts read on its header ("RM 34.00"); without it the headers carry no total. */
-  sum?: (n: number) => string;
 };
-
-/** A number field (an amount or a measure), whose values a day header can sum. */
-function numericField<F extends { type: string }>(f: F | undefined): F | undefined {
-  return f && (f.type === "currency" || f.type === "number") ? f : undefined;
-}
-
-function numberOf(v: unknown): number | null {
-  if (v == null || v === "") return null;
-  const n = Number(v);
-  return Number.isFinite(n) ? n : null;
-}
-
-/** One line of the raised entry list: a day's header (its label and total) or an entry under it. */
-export type DayLine = { kind: "day"; day: string; label: string; total: string | null } | { kind: "item"; item: TodayItem };
-
-/**
- * The raised entry list under day headers ("Today  RM 34.00", "Yesterday", "Mon, 19 Oct"), in the list's order (newest
- * first): a header where the day changes, carrying the sum of that day's entries the list holds (`sum`'s words; none
- * without it, nor for a day with fewer than two amounts, whose one row already shows it). Entries with no day sit under no header.
- */
-export function dayLines(items: readonly TodayItem[], today: string, sum?: (n: number) => string): DayLine[] {
-  // Labelled against the server's day (`today`, YYYY-MM-DD), as the rest of Home is: its midday (UTC), which is that
-  // same day in the app's zone.
-  const now = new Date(`${today}T12:00:00Z`);
-  const out: DayLine[] = [];
-  const totals = new Map<string, { n: number; count: number }>();
-  for (const it of items) {
-    if (!it.day) continue;
-    const t = totals.get(it.day) ?? { n: 0, count: 0 };
-    totals.set(it.day, it.amount != null ? { n: t.n + it.amount, count: t.count + 1 } : t);
-  }
-  let last: string | null | undefined;
-  for (const it of items) {
-    const day = it.day ?? null;
-    if (day && day !== last) {
-      const t = totals.get(day);
-      // One amount alone is its row's own figure: the header would only repeat it.
-      out.push({ kind: "day", day, label: dayLabel(day, now), total: sum && t && t.count > 1 ? sum(t.n) : null });
-    }
-    last = day;
-    out.push({ kind: "item", item: it });
-  }
-  return out;
-}
 
 const filled = (v: unknown) => v != null && v !== "";
 
@@ -401,20 +381,19 @@ export function todoList(col: Collection, card: Comp, rows: readonly UpcomingRow
 /**
  * Any other table's Today list, from its summary's `today` (todayEntries in src/lib/records.ts: today's newest entries
  * by its date field, read by the server; without a date field, the latest): each entry with its choices and time and
- * its amount. The list pulled open goes on into older entries (the table's pages): given `day` (today, YYYY-MM-DD) and
+ * its amount. The list goes on into older entries (the table's pages): given `day` (today, YYYY-MM-DD) and
  * `now`, an entry dated another day says which ("Yesterday, 9:10 pm", "Fri, 9 Oct") where today's say only the time.
  */
 export function todayList(
   col: Collection,
   today: { rows: ResponseOf<"collectionSummary">["today"]["rows"]; sum?: number | null },
-  older?: { day: string; now: Date; grouped?: boolean },
+  older?: { day: string; now: Date },
 ): TodayList {
   const fields = [...col.fields].sort((a, b) => a.position - b.position);
   const dateField = fields.find((f) => f.key === col.dateFieldKey);
   const amountKey = pickAmountFieldKey(fields);
   const amount = fields.find((f) => f.key === amountKey);
   const choices = fields.filter((f) => f.type === "select");
-  const numeric = numericField(amount);
   return {
     kind: "log",
     items: today.rows.map((r) => {
@@ -422,8 +401,7 @@ export function todayList(
       const valid = at != null && !Number.isNaN(new Date(at).getTime());
       const clock = valid ? timeOfDay(at) : null;
       const day = entryDay(dateField, r.data, valid ? at : null);
-      // Under day headers (the raised list) the day is the header's: the row keeps only its time.
-      const time = older && !older.grouped ? withDay(clock, day, older) : clock;
+      const time = older ? withDay(clock, day, older) : clock;
       const picked = choices.map((f) => formatValue(r.data[f.key], f)).filter(Boolean);
       // Named by its words or its place (a run: "Taman Tasik Titiwangsa"); a table with neither (a drink: a time and
       // an amount) by its first choice, else its time. A place that is not the title joins the meta line.
@@ -441,11 +419,8 @@ export function todayList(
         title,
         meta: meta.join(" · "),
         trailing: amount && filled(r.data[amount.key]) ? formatValue(r.data[amount.key], amount) : "",
-        day,
-        amount: numeric ? numberOf(r.data[numeric.key]) : null,
       };
     }),
-    sum: numeric ? (n) => formatValue(n, numeric) : undefined,
   };
 }
 
@@ -461,6 +436,58 @@ function withDay(time: string | null, day: string | null, older: { day: string; 
   if (!day || day === older.day) return time;
   const label = dayLabel(day, older.now);
   return time ? `${label}, ${time}` : label;
+}
+
+/** A row's day on the Entries half: "Today", "Yesterday", else "Fri 13 Nov". Calendar numbers only, no time zone. */
+export function dayWord(day: string | null, today: string): string {
+  if (!day) return "";
+  const at = (d: string) => {
+    const [y, m, n] = d.split("-").map(Number);
+    return Date.UTC(y, m - 1, n);
+  };
+  const diff = Math.round((at(today) - at(day)) / 86_400_000);
+  if (diff === 0) return "Today";
+  if (diff === 1) return "Yesterday";
+  return `${WEEKDAY_NAMES[new Date(at(day)).getUTCDay()].slice(0, 3)} ${formatDate(day, false)}`;
+}
+
+/**
+ * The rows of an app with `layout.home.entries`, newest first as the table reads: the title, the day alone, and the
+ * first value that isn't empty in its field's unit (a date without its year). No category and no time.
+ */
+export function entriesList(
+  col: Collection,
+  entries: HomeEntries,
+  rows: readonly TableRow[],
+  today: string,
+): TodayList {
+  const { value: values, title: titleKey, day: dayFrom } = entries;
+  const byKey = new Map(col.fields.map((f) => [f.key, f]));
+  const title = byKey.get(titleKey);
+  const dayField = byKey.get(dayFrom);
+  return {
+    kind: "log",
+    items: rows.map((r) => {
+      const value = values.find((v) => filled(r.data[v.field]));
+      const field = value ? byKey.get(value.field) : undefined;
+      const raw = value ? r.data[value.field] : null;
+      const shown = field?.type === "date" ? formatDate(String(raw), false) : formatValue(raw, field);
+      const added = r.createdAt ? dayKey(r.createdAt) : null;
+      const day = dayField ? entryDay(dayField, r.data, datetimeOf(dayField, r.data)) : added;
+      return {
+        id: r.id,
+        title: formatValue(r.data[titleKey], title) || "Untitled",
+        meta: dayWord(day, today),
+        trailing: value && shown ? [value.prefix, shown].filter(Boolean).join(" ") : "",
+      };
+    }),
+  };
+}
+
+/** A datetime field's value, when it holds a real moment. */
+function datetimeOf(field: Collection["fields"][number], data: Record<string, unknown>): string | null {
+  const v = data[field.key];
+  return field.type === "datetime" && filled(v) && !Number.isNaN(new Date(String(v)).getTime()) ? String(v) : null;
 }
 
 const WEEKDAY_NAMES = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];

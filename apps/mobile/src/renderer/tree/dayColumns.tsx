@@ -21,6 +21,7 @@ import { Text } from "@/ui/Text";
 import { COLORS, FONTS, SECONDARY_TEXT } from "@/ui/tokens";
 
 import { SCROLL_SETTLE_MS } from "./actions";
+import { useGlance } from "../glance";
 import { useBound, useStateValue, type BlockProps } from "./bind";
 import { weekdayDate, type Day } from "./days";
 import { CloseGlyph } from "./icons";
@@ -83,7 +84,9 @@ function Column({ day, max, picked }: { day: Day; max: number; picked: boolean }
 
 export function DayColumnsBlock({ node }: BlockProps) {
   const scope = useBound(node);
-  const [pick, setPick] = useStateValue(node.pick as string | undefined);
+  const [stored, setPick] = useStateValue(node.pick as string | undefined);
+  // A pick belongs to the app page's chart: Home's keeps to its one month (`poc.html` dayChart's `paged`).
+  const pick = useGlance() ? null : stored;
   const showTip = useTip();
   const chart = useRef<View>(null);
   const label = useRef<View>(null);

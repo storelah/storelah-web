@@ -11,6 +11,7 @@ import { DARK_INK, HOME, PAGE_DOCK_FADE } from "@/ui/tokens";
 
 import {
   atHome,
+  dockShows,
   DOCK_FADE,
   DOCK_HEIGHT,
   FloatingTabBar,
@@ -61,6 +62,35 @@ afterEach(() => {
   jest.restoreAllMocks();
 });
 
+describe("dockShows", () => {
+  const apps = (routes: { name: string; params?: object }[]) =>
+    ({ key: "apps-1", name: "apps", state: { index: routes.length - 1, routes } }) as never;
+
+  it("shows on Home, an app's page, the grid and Notifications, and before the stack has drawn", () => {
+    expect(dockShows(apps([{ name: "index" }]))).toBe(true);
+    expect(dockShows(apps([{ name: "index" }, { name: "[slug]", params: { slug: "gym" } }]))).toBe(true);
+    expect(dockShows(apps([{ name: "index" }, { name: "[slug]", params: { slug: "gym", view: "structure" } }]))).toBe(
+      true,
+    );
+    expect(dockShows(apps([{ name: "index" }, { name: "all_apps" }]))).toBe(true);
+    expect(dockShows({ key: "n", name: "notifications" } as never)).toBe(true);
+    expect(dockShows(undefined)).toBe(true);
+  });
+
+  it("stays off an app's Data", () => {
+    expect(dockShows(apps([{ name: "index" }, { name: "[slug]", params: { slug: "gym", view: "data" } }]))).toBe(false);
+  });
+
+  it("reads the screen in front of a stack with no index yet (a deep link)", () => {
+    const route = {
+      key: "apps-1",
+      name: "apps",
+      state: { routes: [{ name: "index" }, { name: "[slug]", params: { view: "data" } }] },
+    };
+    expect(dockShows(route as never)).toBe(false);
+  });
+});
+
 describe("FloatingTabBar", () => {
   it("is blurred glass on iOS (snapshot)", async () => {
     mockReduceTransparency(false);
@@ -83,6 +113,15 @@ describe("FloatingTabBar", () => {
     expect(screen.getByTestId("tab-bar-blur")).toBeOnTheScreen();
     unmount();
     expect(remove).toHaveBeenCalled();
+  });
+
+  it("draws nothing at all while hidden: no pill, no orb, no fade", async () => {
+    mockReduceTransparency(false);
+    render(<FloatingTabBar {...props().p} hidden />);
+    await act(async () => {});
+    expect(screen.queryByTestId("tab-bar-dock")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Capture" })).toBeNull();
+    expect(screen.queryByTestId("tab-bar-fade")).toBeNull();
   });
 
   it("names its tabs and the orb, marks the current tab, and switches tabs", async () => {
@@ -165,7 +204,7 @@ describe("FloatingTabBar", () => {
     // No capsule: bare white glyphs, the current one with a white dot under it, the other at 60 %.
     expect(screen.queryByTestId(`tab-${on}-capsule`)).toBeNull();
     const dot = StyleSheet.flatten(screen.getByTestId(`tab-${on}-dot`).props.style);
-    expect(dot).toMatchObject({ width: 4, height: 4, backgroundColor: DARK_INK.ink });
+    expect(dot).toMatchObject({ width: 4, height: 4, backgroundColor: HOME.dockDot });
     expect(screen.queryByTestId(`tab-${off}-dot`)).toBeNull();
     const color = (id: string) => screen.getByTestId(id).findAll((n) => n.props.color !== undefined)[0]?.props.color;
     expect(color(`tab-${on}-glyph`)).toBe(DARK_INK.ink);
@@ -199,7 +238,7 @@ describe("FloatingTabBar", () => {
     expect(TAB_BAR_WIDTH - bell.right - 22 - (orb.left + ORB_SIZE)).toBe(40);
   });
 
-  it("fades the band's black in behind the dock as strongly as it is told, letting touches through", async () => {
+  it("fades the paper in behind the dock as strongly as it is told, letting touches through", async () => {
     mockReduceTransparency(false);
     const { unmount } = render(<FloatingTabBar {...props().p} />);
     await waitFor(() => expect(AccessibilityInfo.isReduceTransparencyEnabled).toHaveBeenCalled());
@@ -211,7 +250,7 @@ describe("FloatingTabBar", () => {
     const style = StyleSheet.flatten(fade.props.style);
     expect(fade.props.pointerEvents).toBe("none");
     expect(style).toMatchObject({ position: "absolute", left: 0, right: 0, bottom: 0, height: DOCK_FADE });
-    expect(style.experimental_backgroundImage).toBe("linear-gradient(to bottom, rgba(10, 10, 10, 0) 0%, #0a0a0a 100%)");
+    expect(style.experimental_backgroundImage).toBe("linear-gradient(to bottom, rgba(4, 62, 205, 0) 0%, #043ecd 100%)");
   });
 
   it("is the dark ground's raised surface under Reduce Transparency, edge kept", async () => {
@@ -293,7 +332,12 @@ describe("FloatingTabBar", () => {
     const shown = { get: () => 1, value: 1 } as unknown as SharedValue<number>;
     rerender(<FloatingTabBar {...props().p} pageFade={shown} />);
     const fade = screen.getByTestId("tab-bar-page-fade");
-    expect(fade).toHaveStyle({ position: "absolute", bottom: 0, height: DOCK_FADE, experimental_backgroundImage: PAGE_DOCK_FADE });
+    expect(fade).toHaveStyle({
+      position: "absolute",
+      bottom: 0,
+      height: DOCK_FADE,
+      experimental_backgroundImage: PAGE_DOCK_FADE,
+    });
     expect(fade.props.pointerEvents).toBe("none");
     expect(screen.queryByTestId("tab-bar-side")).toBeNull();
   });

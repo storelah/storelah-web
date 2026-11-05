@@ -13,6 +13,8 @@ export const EASE_IN_OUT = Easing.bezier(0.77, 0, 0.175, 1);
 export const EASE_SHEET = Easing.bezier(0.32, 0.72, 0, 1);
 /** UIKit's own ease-in-out (UIViewAnimationCurveEaseInOut): for motion kept in step with a native transition. */
 export const EASE_UIKIT = Easing.bezier(0.42, 0, 0.58, 1);
+/** A pager's height easing, and what moves with it (`poc.html` fitCal, homeGo). */
+export const EASE_PAGER = Easing.bezier(0.2, 0.8, 0.2, 1);
 /**
  * An app page fading in out of Home's sheet (app/(tabs)/apps/_layout.tsx sets it as the push's `animationDuration`):
  * the native fade reports no progress, so what moves with it is timed to the same length and curve (EASE_UIKIT).

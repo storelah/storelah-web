@@ -1,4 +1,5 @@
 // A card's tree drawn the way the app page draws it: through the blocks view, with a fresh app store.
+import { GlanceContext } from "@/renderer/glance";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render } from "@testing-library/react-native";
 
@@ -47,16 +48,18 @@ export function Card({ config, data, id = "k1", slug = SLUG }: Draw) {
   return <Blocks data={data} ctx={ctx} />;
 }
 
-export function drawCards(cards: Draw[], scroll?: Partial<TreeScroll>) {
+export function drawCards(cards: Draw[], scroll?: Partial<TreeScroll>, onHome = false) {
   resetTreeStores();
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } });
   const value: TreeScroll = { toCard: jest.fn(), showFoot: jest.fn(), ...scroll };
   const view = render(
     <QueryClientProvider client={client}>
       <TreeScrollContext.Provider value={value}>
-        {cards.map((c) => (
-          <Card key={c.id ?? "k1"} {...c} />
-        ))}
+        <GlanceContext.Provider value={onHome}>
+          {cards.map((c) => (
+            <Card key={c.id ?? "k1"} {...c} />
+          ))}
+        </GlanceContext.Provider>
       </TreeScrollContext.Provider>
     </QueryClientProvider>,
   );

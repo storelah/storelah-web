@@ -60,7 +60,7 @@ export const TEXT = {
   figure: { fontFamily: FONTS.regular, fontSize: TYPE.xxl, lineHeight: 36, letterSpacing: -0.6 },
   /** A smaller figure, beside a ring or a bar. */
   figureSm: { fontFamily: FONTS.regular, fontSize: TYPE.xl, lineHeight: 30, letterSpacing: -0.48 },
-  /** A big name: Home's app switcher, a sheet's title. */
+  /** A big name: a sheet's title. */
   title: { fontFamily: FONTS.semibold, fontSize: TYPE.xl, lineHeight: 30, letterSpacing: -0.48 },
   /** A list's or section's head, a button's words ("Saved in Money", "Open Money"). */
   heading: { fontFamily: FONTS.medium, fontSize: TYPE.lg, lineHeight: 22 },
@@ -77,6 +77,17 @@ export const TEXT = {
   /** A chart's axis labels. */
   axis: { fontFamily: FONTS.regular, fontSize: TYPE.xs, lineHeight: 12 },
   mono: { fontFamily: FONTS.mono, fontSize: TYPE.md, lineHeight: 20 },
+} as const;
+
+/** Home's words, in the prototype's sizes (`poc.html` .hhead, .open, .rhead, .erow). */
+export const HOME_TEXT = {
+  name: { fontFamily: FONTS.semibold, fontSize: 29, lineHeight: 34, letterSpacing: -0.6 },
+  date: { fontFamily: FONTS.regular, fontSize: 17, lineHeight: 22 },
+  open: { fontFamily: FONTS.medium, fontSize: 17, lineHeight: 22 },
+  entries: { fontFamily: FONTS.semibold, fontSize: 26, lineHeight: 32, letterSpacing: -0.48 },
+  count: { fontFamily: FONTS.medium, fontSize: 18, lineHeight: 24 },
+  row: { fontFamily: FONTS.regular, fontSize: 18, lineHeight: 24 },
+  day: { fontFamily: FONTS.regular, fontSize: 15, lineHeight: 20 },
 } as const;
 
 export type TextRole = keyof typeof TEXT;
@@ -349,22 +360,16 @@ export function heatShade(
 }
 
 /**
- * Home (app/(tabs)/apps/index.tsx): a light sheet over a dark band. The band's inks re-declare the neutrals for dark
- * ground (DarkInkProvider), so Text, Icon and Chip read correctly inside it without knowing where they sit.
+ * The dark band's looks (Notifications, the floating bar). Its inks re-declare the neutrals for dark ground
+ * (DarkInkProvider), so Text, Icon and Chip read correctly inside it without knowing where they sit.
  */
 export const HOME = {
   /** The band under the sheet, the Today card on it, and the raised fills inside (the "Aa" badge, a stop button). */
   band: "#0a0a0a",
   card: "#1c1c1e",
   raised: "#2c2c2e",
-  /** The work-in-progress arc of a capture row (the switcher's selected name is the band's plain white ink). */
+  /** A saved entry's light on the app's name (BinFlight.tsx). */
   active: "#5aa2f6",
-  /**
-   * The switcher's other names: white at 35 % on the band (3.1:1 on #0a0a0a, the large-text floor for its 24 pt
-   * semibold), and at 55 % under Increase Contrast (6.3:1). White, not the band's blue-grey ink3, so they blend.
-   */
-  idle: "rgba(255, 255, 255, 0.35)",
-  idleStrong: "rgba(255, 255, 255, 0.55)",
   /** The "Listening" word's sweep: a soft grey with a white highlight passing through it. */
   shinyBase: "#b5b5b5",
   shinyLight: "#ffffff",
@@ -384,11 +389,20 @@ export const HOME = {
    * its foot and below it.
    */
   edge: "linear-gradient(to bottom, rgba(10, 10, 10, 0) 0%, rgba(10, 10, 10, 0.14) 12%, rgba(10, 10, 10, 0.45) 25%, rgba(10, 10, 10, 0.8) 45%, rgba(10, 10, 10, 0.96) 70%, #0a0a0a 100%)",
-  /** The band's black faded in behind the dock on Home (FloatingTabBar's DockFade): clear at its top, the band's black at the foot. */
-  dockFade: "linear-gradient(to bottom, rgba(10, 10, 10, 0) 0%, #0a0a0a 100%)",
-  /** The foot of the sheet's glance when it scrolls (past the fixed sheet's room): the cards fade into the sheet's white. */
-  sheetEdge: "linear-gradient(to bottom, rgba(255, 255, 255, 0) 0%, #ffffff 100%)",
+  /** The paper faded in behind the dock on Home (FloatingTabBar's DockFade): clear at its top, the paper's blue at the foot. */
+  dockFade: `linear-gradient(to bottom, ${COLORS.paperClear} 0%, ${COLORS.paper} 100%)`,
+  /** The dot under the tab in front (`poc.html` .tb.on .cur). */
+  dockDot: "#6b97ff",
 } as const;
+
+/** The logo sphere's gradient (`poc.html` sphere). */
+export const LOGO_STOPS = [
+  ["0", "#010314"],
+  ["0.44", "#000c3e"],
+  ["0.5", "#185aff"],
+  ["0.62", "#043ecd"],
+  ["1", "#0432aa"],
+] as const;
 
 /** A light page's white faded in behind the dock (FloatingTabBar): clear at its top, the page's white at the foot. */
 export const PAGE_DOCK_FADE = "linear-gradient(to bottom, rgba(255, 255, 255, 0) 0%, #ffffff 100%)";
@@ -408,8 +422,20 @@ export const DARK_INK: Ink = {
   bad: "#f87171",
 };
 
+/** The neutrals on Home's receipt: white ink on blue paper, the band's status colours (`poc.html` --paper-*). */
+export const PAPER_INK: Ink = {
+  ...DARK_INK,
+  bg: COLORS.paper,
+  surface: COLORS.paperNew,
+  surface2: COLORS.paperNew,
+  line: COLORS.paperLine,
+  ink: COLORS.paperInk,
+  ink2: COLORS.paperInk,
+  ink3: COLORS.paperInk3,
+};
+
 /** Whether `ink` is the dark band's: for the few looks no ink token carries (a scroll indicator, the keyboard). */
-export const onDark = (ink: Ink): boolean => ink === DARK_INK;
+export const onDark = (ink: Ink): boolean => ink === DARK_INK || ink === PAPER_INK;
 
 /**
  * The neutrals a control (a button, a choice chip, an input) is drawn with where `ink` is: the band's on a dark ground
@@ -448,6 +474,11 @@ export function cardLook(ink: Ink): CardLook {
 /** Re-declares the neutrals below it for the dark band (Home's switcher, Today card and tab bar, Notifications, Settings). */
 export function DarkInkProvider({ children }: { children: ReactNode }) {
   return createElement(InkContext.Provider, { value: DARK_INK }, children);
+}
+
+/** Re-declares the neutrals for Home's receipt, as DarkInkProvider does for the dark band. */
+export function PaperInkProvider({ children }: { children: ReactNode }) {
+  return createElement(InkContext.Provider, { value: PAPER_INK }, children);
 }
 
 /**
@@ -572,13 +603,14 @@ export const WIDGET = {
   /** Choice chips over a card's visual (which lift a line follows). */
   chips: { height: 32, padX: 12, gap: 6, below: SPACE.sm },
   category: { padTop: 6, padBottom: 8, barGap: 6 },
-  row: { band: 47, page: 56, card: 46 },
+  row: { band: 47, page: 56, card: 46, paper: 56 },
   task: {
     band: 47,
     page: 56,
     card: 32,
-    check: { band: 20, page: 20, card: 18 },
-    gap: { band: SPACE.sm, page: SPACE.md - SPACE.xs, card: 10 },
+    paper: 56,
+    check: { band: 20, page: 20, card: 18, paper: 20 },
+    gap: { band: SPACE.sm, page: SPACE.md - SPACE.xs, card: 10, paper: 12 },
     /**
      * A tick confirms itself: a ring draws round the check for `confirmMs` (a tap meanwhile takes it back), then the
      * change is made; `ring` is the ring's stroke. Under Reduce Motion the ring stands whole for the same hold.

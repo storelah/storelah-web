@@ -7,7 +7,7 @@ import { useDerivedValue, useSharedValue } from "react-native-reanimated";
 import { DockOrb, DockOverlay, DockProvider } from "@/features/capture/Dock";
 import { DockVeil } from "@/features/capture/Veil";
 import { useOnboardingOnce } from "@/features/onboarding/useOnboarding";
-import { atHome, FloatingTabBar, type FloatingTabBarProps } from "@/features/shell/FloatingTabBar";
+import { atHome, dockShows, FloatingTabBar, type FloatingTabBarProps } from "@/features/shell/FloatingTabBar";
 import { HomeShownContext, useHomeShown } from "@/features/shell/home-shown";
 import { SessionPending } from "@/features/shell/SessionPending";
 import { useActivityHeartbeat } from "@/lib/activity";
@@ -60,18 +60,20 @@ export default function TabsLayout() {
  * The veil, then the bar with the dock's orb in its middle; the tabs are locked while recording. The bar is the same
  * on every page (FloatingTabBar), so switching tabs or pushing a page never changes it; only Home's black fade behind
  * it follows Home in and out. The bell's red dot counts the Unsaved captures from the Notifications feed's own query
- * (useUnsavedCount). Behind it, the page's ground fades in: Home's black with Home, a pushed page's white otherwise.
+ * (useUnsavedCount). Behind it, the page's ground fades in: Home's paper with Home, a pushed page's white otherwise.
+ * An app's Data has no bar at all (dockShows).
  */
 function DockTabBar(props: FloatingTabBarProps) {
   const recording = useDockPhase() === "recording";
   const unsaved = useUnsavedCount();
-  const notifications = props.state.routes[props.state.index]?.name === "notifications";
+  const front = props.state.routes[props.state.index];
+  const notifications = front?.name === "notifications";
   const apps = props.state.routes.find((r) => r.name === "apps");
   const onHome = apps ? atHome(apps) : true;
   // The Apps stack has said which screens it holds (until it draws, it is taken to be on Home).
   const known = apps?.state != null;
   const homeShown = useHomeShown(0);
-  // The band's black behind the dock comes and goes with Home itself (Notifications' list draws its own, TabBarEdge).
+  // The paper behind the dock comes and goes with Home itself (Notifications' list draws its own, TabBarEdge).
   const fade = useDerivedValue(() => (notifications ? 0 : homeShown.get()));
   // A light page pushed over Home (an app, the grid) fades the dock into its white as Home leaves.
   const pageFade = useDerivedValue(() => (notifications ? 0 : 1 - homeShown.get()));
@@ -86,7 +88,15 @@ function DockTabBar(props: FloatingTabBarProps) {
     <>
       <DockVeil />
       <NotificationsStatusBar shown={notifications && !recording} />
-      <FloatingTabBar {...props} orb={<DockOrb />} locked={recording} fade={fade} pageFade={pageFade} unsaved={unsaved} />
+      <FloatingTabBar
+        {...props}
+        hidden={props.hidden || !dockShows(front)}
+        orb={<DockOrb />}
+        locked={recording}
+        fade={fade}
+        pageFade={pageFade}
+        unsaved={unsaved}
+      />
     </>
   );
 }
