@@ -2,7 +2,8 @@
  * The MCP tools that change the person's data (data:write): hidden from tools/list without that scope, and the route
  * refuses a call to one with 403 insufficient_scope (src/app/mcp/route.ts). Each goes through the write path the app
  * itself uses, so an entry an AI adds is checked, numbered, dated and limited exactly like one typed in the app, and is
- * stored with source "mcp".
+ * stored with source "mcp". add_entry, update_entry and delete_entry write as actor claude; log_entry files as speech,
+ * because it calls runCapture.
  */
 import { z } from "zod";
 import { runCapture } from "@/lib/ai/pipeline";
@@ -68,7 +69,7 @@ const addEntryTool: ToolDef<typeof addInput> = {
     const col = findTable({ apps, cols }, input.app, input.table);
     const values = tableValues(col, input.values);
     try {
-      const r = await createRecord(caller.tenantId, col.id, values, MCP_SOURCE);
+      const r = await createRecord(caller.tenantId, col.id, values, MCP_SOURCE, "claude");
       if (!r) throw new ToolError(`Table "${col.key}" has no fields to fill.`);
       if (!r.ok) throw new ToolError(r.errors.join(" "));
       return { result: { saved: true, entry: await stored(caller, col, r.id) }, appSlug: col.app.slug, userData: true };
@@ -93,7 +94,7 @@ const updateEntryTool: ToolDef<typeof updateInput> = {
   run: async (caller, input) => {
     const { col } = await entryWithTable(caller, input.id);
     if (Object.keys(input.values).length === 0) throw new ToolError(`Give at least one value to change. Fields: ${col.fields.map((f) => f.key).join(", ")}.`);
-    const r = await changeRecord(caller.tenantId, input.id, tableValues(col, input.values));
+    const r = await changeRecord(caller.tenantId, input.id, tableValues(col, input.values), "claude");
     if (!r) throw new ToolError(`No entry with id "${input.id}".`);
     if (!r.ok) throw new ToolError(r.errors.join(" "));
     return { result: { updated: true, entry: await stored(caller, col, input.id) }, appSlug: col.app.slug, userData: true };
@@ -112,8 +113,9 @@ const deleteEntryTool: ToolDef<typeof deleteInput> = {
   scope: SCOPE_WRITE,
   run: async (caller, { id }) => {
     const { rec, col } = await entryWithTable(caller, id);
-    const gone = await trashRecords(caller.tenantId, col.id, [rec.id]);
+    const gone = await trashRecords(caller.tenantId, col.id, [rec.id], "claude");
     if (!gone) throw new ToolError(`No entry with id "${id}".`);
+    if ("error" in gone) throw new ToolError(gone.error);
     return {
       result: { deleted: true, id: rec.id, app: col.app.slug, table: col.key, seq: rec.seq, restorable_for_hours: TRASH_HOURS, batch_id: gone.batchId },
       appSlug: col.app.slug,

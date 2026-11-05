@@ -33,7 +33,7 @@ type Spec = [key: string, label: string, type: FieldType, options?: FieldOptions
 function col(a: App, label: string, description: string, specs: Spec[]): Col {
   const cid = id();
   const fields: Field[] = specs.map(([key, flabel, type, options = {}, fdesc = ""], i) => ({ id: id(), tenantId: "t", collectionId: cid, key, label: flabel, type, required: false, options, description: fdesc, position: i }));
-  return { id: cid, tenantId: "t", appId: a.id, key: label.toLowerCase().replace(/\W+/g, "_"), label, description, dateFieldKey: null, position: 0, recordCount: 0, createdAt: new Date(0), app: a, fields };
+  return { id: cid, tenantId: "t", appId: a.id, key: label.toLowerCase().replace(/\W+/g, "_"), label, description, dateFieldKey: null, position: 0, recordCount: 0, writePolicy: "open", schemaLocked: false, signedFieldKey: null, createdAt: new Date(0), app: a, fields };
 }
 const choices = (...xs: string[]) => ({ choices: xs.map((v) => ({ value: v.toLowerCase(), label: v })) });
 

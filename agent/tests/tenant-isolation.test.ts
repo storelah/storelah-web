@@ -155,7 +155,7 @@ describe("one user cannot reach another user's data", { skip }, () => {
     );
     const changed = await withTenant(a.tenantId, (tx) => tx.update(t.records).set({ data: { item: "changed" } }).where(eq(t.records.id, b.recordId)).returning());
     assert.deepEqual(changed, []);
-    assert.equal(await lib.trash.trashRecords(a.tenantId, b.collectionId, [b.recordId]), null);
+    assert.equal(await lib.trash.trashRecords(a.tenantId, b.collectionId, [b.recordId], "person"), null);
     // A row claiming B's workspace is refused by the policy's WITH CHECK.
     await assert.rejects(withTenant(a.tenantId, (tx) => tx.insert(t.records).values({ tenantId: b.tenantId, collectionId: b.collectionId, data: { item: "x" } })));
     assert.deepEqual(await bAsItIs(), before);
@@ -278,7 +278,7 @@ describe("one user cannot reach another user's data", { skip }, () => {
       // Writes aimed at B's rows find nothing to change.
       assert.equal(await apps.deleteApp(a.tenantId, b.slug), false);
       assert.deepEqual(await apps.updateAppAppearance(a.tenantId, b.slug, { name: "taken over" }), []);
-      assert.equal(await trash.trashRecords(a.tenantId, b.collectionId, [b.recordId]), null);
+      assert.equal(await trash.trashRecords(a.tenantId, b.collectionId, [b.recordId], "person"), null);
       assert.equal((await schemaEdit.addField(a.tenantId, b.collectionId, { label: "Planted", type: "text" })).ok, false);
       await assert.rejects(pipeline.discardCapture(a.tenantId, b.captureId), /not awaiting confirmation/);
     } finally {

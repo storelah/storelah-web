@@ -92,6 +92,11 @@ type Lib = Awaited<ReturnType<typeof load>>;
 /** Long before any test ran: a row still showing it was not touched, whatever the clock's resolution. */
 const OLD = new Date("2020-01-02T03:04:05.000Z");
 const place = { lat: 3.139, lng: 101.687, accuracy: 20, label: "KLCC" };
+/** The batch a delete made. A refused or empty one fails the test here. */
+function batchOf(gone: { batchId: string; count: number } | { error: string } | null): string {
+  assert.ok(gone && "batchId" in gone);
+  return gone.batchId;
+}
 /** The values an entry holds: the validator stores every other field of its table as null. */
 const held = (data: Record<string, unknown>) => Object.fromEntries(Object.entries(data).filter(([, v]) => v != null));
 
@@ -137,7 +142,7 @@ describe("what each write does to a row", { skip }, () => {
 
   /** A saved entry last edited long ago, added the same way a form adds one. */
   async function oldEntry(data: Record<string, unknown>, collectionId = runs) {
-    const made = await lib.createRecord(tenantId, collectionId, data, "form");
+    const made = await lib.createRecord(tenantId, collectionId, data, "form", "person");
     assert.ok(made?.ok);
     await lib.withTenant(tenantId, (tx) => tx.update(lib.t.records).set({ updatedAt: OLD }).where(lib.eq(lib.t.records.id, made.id)));
     return made.id;
@@ -148,7 +153,7 @@ describe("what each write does to a row", { skip }, () => {
   };
 
   test("insert gives the row its number, and the day it happened", async () => {
-    const made = await lib.createRecord(tenantId, runs, { distance: 5, day: "2026-03-04" }, "form");
+    const made = await lib.createRecord(tenantId, runs, { distance: 5, day: "2026-03-04" }, "form", "person");
     assert.ok(made?.ok);
     assert.ok(made.seq > 0);
     const row = await stored(made.id);
@@ -159,10 +164,10 @@ describe("what each write does to a row", { skip }, () => {
 
   test("a PATCH that changes nothing leaves last edited alone", async () => {
     const id = await oldEntry({ distance: 5, day: "2026-03-04" });
-    assert.deepEqual(await lib.changeRecord(tenantId, id, { distance: 5 }), { ok: true, id });
+    assert.deepEqual(await lib.changeRecord(tenantId, id, { distance: 5 }, "person"), { ok: true, id });
     // A blank on a value that was never given is no change either, and neither is the same number as text.
-    assert.deepEqual(await lib.changeRecord(tenantId, id, { note: "" }), { ok: true, id });
-    assert.deepEqual(await lib.changeRecord(tenantId, id, { distance: "5" }), { ok: true, id });
+    assert.deepEqual(await lib.changeRecord(tenantId, id, { note: "" }, "person"), { ok: true, id });
+    assert.deepEqual(await lib.changeRecord(tenantId, id, { distance: "5" }, "person"), { ok: true, id });
     const row = await stored(id);
     assert.equal(row.updatedAt.getTime(), OLD.getTime());
     assert.deepEqual(held(row.data), { distance: 5, day: "2026-03-04" });
@@ -171,7 +176,7 @@ describe("what each write does to a row", { skip }, () => {
   test("a column added after the row was saved is no change to it", async () => {
     const id = await oldEntry({ distance: 5 });
     await lib.withTenant(tenantId, (tx) => tx.update(lib.t.records).set({ data: { distance: 5 } }).where(lib.eq(lib.t.records.id, id)));
-    assert.deepEqual(await lib.changeRecord(tenantId, id, { distance: 5 }), { ok: true, id });
+    assert.deepEqual(await lib.changeRecord(tenantId, id, { distance: 5 }, "person"), { ok: true, id });
     const row = await stored(id);
     assert.equal(row.updatedAt.getTime(), OLD.getTime());
     assert.deepEqual(row.data, { distance: 5 });
@@ -179,7 +184,7 @@ describe("what each write does to a row", { skip }, () => {
 
   test("clearing a value is a change", async () => {
     const id = await oldEntry({ distance: 5, note: "park" });
-    assert.deepEqual(await lib.changeRecord(tenantId, id, { note: null }), { ok: true, id });
+    assert.deepEqual(await lib.changeRecord(tenantId, id, { note: null }, "person"), { ok: true, id });
     const row = await stored(id);
     assert.ok(row.updatedAt.getTime() > OLD.getTime());
     assert.deepEqual(held(row.data), { distance: 5 });
@@ -187,7 +192,7 @@ describe("what each write does to a row", { skip }, () => {
 
   test("a PATCH that changes a value moves last edited, and the date follows", async () => {
     const id = await oldEntry({ distance: 5, day: "2026-03-04" });
-    assert.deepEqual(await lib.changeRecord(tenantId, id, { distance: 6, day: "2026-05-06" }), { ok: true, id });
+    assert.deepEqual(await lib.changeRecord(tenantId, id, { distance: 6, day: "2026-05-06" }, "person"), { ok: true, id });
     const row = await stored(id);
     assert.ok(row.updatedAt.getTime() > OLD.getTime());
     assert.deepEqual(held(row.data), { distance: 6, day: "2026-05-06" });
@@ -248,10 +253,10 @@ describe("what each write does to a row", { skip }, () => {
     const first = await oldEntry({ distance: 1 }, notes);
     const second = await oldEntry({ distance: 2 }, notes);
     const [before1, before2] = [await stored(first), await stored(second)];
-    const gone = await lib.trashRecords(tenantId, notes, [first, second]);
-    assert.equal(gone?.count, 2);
+    const gone = await lib.trashRecords(tenantId, notes, [first, second], "person");
+    assert.deepEqual(gone && "count" in gone ? gone.count : gone, 2);
     assert.equal(await stored(first), undefined);
-    const restored = await lib.restoreRecords(tenantId, gone!.batchId);
+    const restored = await lib.restoreRecords(tenantId, batchOf(gone), "person");
     assert.equal(restored, 2);
     for (const was of [before1, before2]) {
       const row = await stored(was.id);
@@ -261,17 +266,17 @@ describe("what each write does to a row", { skip }, () => {
       assert.equal(row.createdAt.getTime(), was.createdAt.getTime());
       assert.equal(row.updatedAt.getTime(), OLD.getTime());
     }
-    assert.equal(await lib.trashRecords(tenantId, notes, [crypto.randomUUID()]), null);
+    assert.equal(await lib.trashRecords(tenantId, notes, [crypto.randomUUID()], "person"), null);
   });
 
   test("a number taken while its row was in the trash moves on, and never onto one still waiting to come back", async () => {
     const lower = await stored(await oldEntry({ distance: 1 }, notes));
     const higher = await stored(await oldEntry({ distance: 2 }, notes));
-    const gone = await lib.trashRecords(tenantId, notes, [lower.id, higher.id]);
-    const taken = await lib.createRecord(tenantId, notes, { distance: 3 }, "form");
+    const gone = await lib.trashRecords(tenantId, notes, [lower.id, higher.id], "person");
+    const taken = await lib.createRecord(tenantId, notes, { distance: 3 }, "form", "person");
     assert.ok(taken?.ok);
     assert.equal(taken.seq, lower.seq);
-    assert.equal(await lib.restoreRecords(tenantId, gone!.batchId), 2);
+    assert.equal(await lib.restoreRecords(tenantId, batchOf(gone), "person"), 2);
     assert.equal((await stored(higher.id)).seq, higher.seq);
     assert.equal((await stored(lower.id)).seq, higher.seq + 1);
   });
@@ -314,8 +319,8 @@ describe("what each write does to a row", { skip }, () => {
     const id = await oldEntry({ distance: 11 });
     const [other] = await lib.db.insert(lib.t.tenants).values({ name: "record-write other" }).returning({ id: lib.t.tenants.id });
     try {
-      assert.equal(await lib.changeRecord(other.id, id, { distance: 12 }), null);
-      assert.equal(await lib.trashRecords(other.id, runs, [id]), null);
+      assert.equal(await lib.changeRecord(other.id, id, { distance: 12 }, "person"), null);
+      assert.equal(await lib.trashRecords(other.id, runs, [id], "person"), null);
       const row = await stored(id);
       assert.deepEqual(held(row.data), { distance: 11 });
       assert.equal(row.updatedAt.getTime(), OLD.getTime());

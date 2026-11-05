@@ -17,7 +17,7 @@ export async function POST(req: Request) {
   if (!isUuid(collectionId)) return NextResponse.json({ error: "Table not found" }, { status: 404 });
   if (data != null && (typeof data !== "object" || Array.isArray(data))) return NextResponse.json({ ok: false, errors: ["Fill in at least one field."] }, { status: 400 });
   try {
-    const result = await createRecord(tenantId, collectionId, data as Record<string, unknown> | null | undefined, "form");
+    const result = await createRecord(tenantId, collectionId, data as Record<string, unknown> | null | undefined, "form", "person");
     if (!result) return NextResponse.json({ error: "Table not found" }, { status: 404 });
     return NextResponse.json(result.ok ? { ok: true, id: result.id } : result, { status: result.ok ? 200 : 400 });
   } catch (e) {

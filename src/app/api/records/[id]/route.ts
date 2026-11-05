@@ -23,7 +23,7 @@ export async function PATCH(req: Request, ctx: RouteContext<"/api/records/[id]">
   }
   const [{ userId }, tenantId] = await Promise.all([requireAccess(), currentTenantId()]);
   try {
-    const result = await changeRecord(tenantId, id, patch as Record<string, unknown>, { userId, intent: body?.intent === "tick" ? "tick" : undefined });
+    const result = await changeRecord(tenantId, id, patch as Record<string, unknown>, "person", { userId, intent: body?.intent === "tick" ? "tick" : undefined });
     if (!result) return NextResponse.json({ error: "Entry not found" }, { status: 404 });
     return NextResponse.json(result, { status: result.ok ? 200 : 400 });
   } catch (e) {

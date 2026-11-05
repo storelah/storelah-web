@@ -117,7 +117,7 @@ describe("PATCH /api/records/[id]: changeRecord", { skip }, () => {
   test("merges over the stored values, keeps only the table's own keys, and leaves record_count alone", async () => {
     const id = await insertTask(lib, a, { task: "Pay rent", due: lib.localToday(), priority: "high", status: "todo" });
     const before = await recordCount(lib, a);
-    const r = await lib.changeRecord(a.tenantId, id, { status: "done", nope: "dropped" });
+    const r = await lib.changeRecord(a.tenantId, id, { status: "done", nope: "dropped" }, "person");
     assert.deepEqual(r, { ok: true, id });
     const row = await stored(lib, a, id);
     assert.deepEqual(row.data, { task: "Pay rent", due: lib.localToday(), priority: "high", status: "done" });
@@ -126,14 +126,14 @@ describe("PATCH /api/records/[id]: changeRecord", { skip }, () => {
 
   test("only keys the table does not have: refused, nothing written", async () => {
     const id = await insertTask(lib, a, { task: "Call mum", status: "todo" });
-    const r = await lib.changeRecord(a.tenantId, id, { nope: 1 });
+    const r = await lib.changeRecord(a.tenantId, id, { nope: 1 }, "person");
     assert.equal(r?.ok, false);
     assert.deepEqual((await stored(lib, a, id)).data, { task: "Call mum", status: "todo" });
   });
 
   test("a value outside a select's choices is refused by the record check; the entry is unchanged", async () => {
     const id = await insertTask(lib, a, { task: "Fix tap", status: "todo" });
-    const r = await lib.changeRecord(a.tenantId, id, { status: "finished" });
+    const r = await lib.changeRecord(a.tenantId, id, { status: "finished" }, "person");
     assert.equal(r?.ok, false);
     assert.ok(r && !r.ok && r.errors.length > 0);
     assert.deepEqual((await stored(lib, a, id)).data, { task: "Fix tap", status: "todo" });
@@ -141,21 +141,21 @@ describe("PATCH /api/records/[id]: changeRecord", { skip }, () => {
 
   test("a null clears a value; clearing the only value is refused as a blank entry", async () => {
     const id = await insertTask(lib, a, { task: "Buy milk", priority: "low" });
-    assert.deepEqual(await lib.changeRecord(a.tenantId, id, { priority: null }), { ok: true, id });
+    assert.deepEqual(await lib.changeRecord(a.tenantId, id, { priority: null }, "person"), { ok: true, id });
     // The record check stores a value not given as null (no field is mandatory).
     assert.deepEqual((await stored(lib, a, id)).data, { task: "Buy milk", due: null, priority: null, status: null });
-    const blank = await lib.changeRecord(a.tenantId, id, { task: null });
+    const blank = await lib.changeRecord(a.tenantId, id, { task: null }, "person");
     assert.equal(blank?.ok, false);
     assert.equal((await stored(lib, a, id)).data.task, "Buy milk");
   });
 
   test("a blank text value clears it as a null does, never stored as \"\"", async () => {
     const id = await insertTask(lib, a, { task: "Water plants", priority: "low", status: "todo" });
-    assert.deepEqual(await lib.changeRecord(a.tenantId, id, { task: "" }), { ok: true, id });
+    assert.deepEqual(await lib.changeRecord(a.tenantId, id, { task: "" }, "person"), { ok: true, id });
     assert.deepEqual((await stored(lib, a, id)).data, { task: null, due: null, priority: "low", status: "todo" });
     // Blanking the only value left is a blank entry, refused as a null would be.
     const only = await insertTask(lib, a, { task: "Sweep" });
-    const blank = await lib.changeRecord(a.tenantId, only, { task: "" });
+    const blank = await lib.changeRecord(a.tenantId, only, { task: "" }, "person");
     assert.equal(blank?.ok, false);
     assert.equal((await stored(lib, a, only)).data.task, "Sweep");
   });
@@ -163,13 +163,13 @@ describe("PATCH /api/records/[id]: changeRecord", { skip }, () => {
   test("changing the date field recomputes occurred_at (the trigger, never the route)", async () => {
     const id = await insertTask(lib, a, { task: "Renew passport", due: "2026-01-05" });
     assert.equal((await stored(lib, a, id)).occurredAt.toISOString(), "2026-01-04T16:00:00.000Z");
-    assert.deepEqual(await lib.changeRecord(a.tenantId, id, { due: "2026-03-10" }), { ok: true, id });
+    assert.deepEqual(await lib.changeRecord(a.tenantId, id, { due: "2026-03-10" }, "person"), { ok: true, id });
     assert.equal((await stored(lib, a, id)).occurredAt.toISOString(), "2026-03-09T16:00:00.000Z");
   });
 
   test("another tenant's entry is not found and stays as it was", async () => {
     const id = await insertTask(lib, b, { task: "B's task", status: "todo" });
-    assert.equal(await lib.changeRecord(a.tenantId, id, { status: "done" }), null);
+    assert.equal(await lib.changeRecord(a.tenantId, id, { status: "done" }, "person"), null);
     assert.deepEqual((await stored(lib, b, id)).data, { task: "B's task", status: "todo" });
   });
 });
@@ -241,19 +241,19 @@ describe("GET /api/components/[id]/upcoming: componentUpcomingPage", { skip }, (
     const seen = await walk(b.tenantId, b.upcomingId, async (rows) => {
       // Tick off the page's last entry (the cursor itself) and an entry already shown on it.
       for (const r of [rows.at(-1)!, rows[0]]) {
-        assert.deepEqual(await lib.changeRecord(b.tenantId, r.id, { status: "done" }), { ok: true, id: r.id });
+        assert.deepEqual(await lib.changeRecord(b.tenantId, r.id, { status: "done" }, "person"), { ok: true, id: r.id });
         checked.push(r.id);
       }
     });
     assert.deepEqual(seen, expected);
     // Put them back for the tests after this one.
-    for (const id of checked) await lib.changeRecord(b.tenantId, id, { status: "todo" });
+    for (const id of checked) await lib.changeRecord(b.tenantId, id, { status: "todo" }, "person");
     const again = await walk(b.tenantId, b.upcomingId);
     assert.deepEqual(again, expected);
     // And a fresh walk after they are done leaves them out.
-    for (const id of checked) await lib.changeRecord(b.tenantId, id, { status: "done" });
+    for (const id of checked) await lib.changeRecord(b.tenantId, id, { status: "done" }, "person");
     assert.deepEqual(await walk(b.tenantId, b.upcomingId), expected.filter((id) => !checked.includes(id)));
-    for (const id of checked) await lib.changeRecord(b.tenantId, id, { status: "todo" });
+    for (const id of checked) await lib.changeRecord(b.tenantId, id, { status: "todo" }, "person");
   });
 
   test("another tenant's card, a card that is not an Upcoming one and a missing id are not found", async () => {

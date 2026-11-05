@@ -37,7 +37,7 @@ function table(a: App, key: string, label: string, description: string, specs: F
     position: i,
   }));
   const dateField = fields.find((f) => (f.type === "date" || f.type === "datetime") && f.options.defaultNow) ?? fields.find((f) => f.type === "date" || f.type === "datetime");
-  return { id, tenantId: TENANT, appId: a.id, key, label, description, dateFieldKey: dateField?.key ?? null, position, recordCount: 0, createdAt: CREATED, app: a, fields };
+  return { id, tenantId: TENANT, appId: a.id, key, label, description, dateFieldKey: dateField?.key ?? null, position, recordCount: 0, writePolicy: "open", schemaLocked: false, signedFieldKey: null, createdAt: CREATED, app: a, fields };
 }
 
 const choices = (...xs: [string, string, string?][]) => xs.map(([value, label, description]) => ({ value, label, ...(description ? { description } : {}) }));

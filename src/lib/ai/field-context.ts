@@ -179,6 +179,7 @@ async function fillBlankContexts(tenantId: string, collectionId: string, ask: Co
   const written = drafts.filter((d): d is { field: t.Field; line: string } => d.line != null);
   let saved = new Map<string, string>();
   if (written.length) {
+    // The app filling in its own blank line, not a change of column, so fields_guard lets it through on a locked table.
     saved = await withTenant(tenantId, async (tx) => {
       const out = new Map<string, string>();
       for (const { field, line } of written) {
@@ -190,7 +191,7 @@ async function fillBlankContexts(tenantId: string, collectionId: string, ask: Co
         if (row) out.set(row.id, row.description);
       }
       return out;
-    }).finally(() => invalidateTenantSchema(tenantId));
+    }, { actor: "app" }).finally(() => invalidateTenantSchema(tenantId));
   }
   // A line another writer saved first is not in `saved`: the fields are read again so the caller gets what is stored.
   const lost = written.some((w) => !saved.has(w.field.id));

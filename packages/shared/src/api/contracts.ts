@@ -15,6 +15,7 @@ import {
   TEMPLATE_CATEGORIES,
   TEMPLATE_STATUSES,
   USER_ROLES,
+  WRITE_POLICIES,
 } from "../domain/enums";
 import { RecordsFailure } from "./errors";
 
@@ -68,6 +69,9 @@ export const Collection = Type.Object({
   dateFieldKey: Nullable(Type.String()),
   position: Type.Number(),
   recordCount: Type.Optional(Type.Number()),
+  writePolicy: Type.Optional(literals(WRITE_POLICIES)),
+  schemaLocked: Type.Optional(Type.Boolean()),
+  signedFieldKey: Type.Optional(Nullable(Type.String())),
   createdAt: Iso,
   fields: Type.Array(Field),
 });

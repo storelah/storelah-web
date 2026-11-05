@@ -27,6 +27,9 @@ function collection(key: string, label: string, dateFieldKey: string, fields: [s
     description: "",
     dateFieldKey,
     position: 0,
+    writePolicy: "open",
+    schemaLocked: false,
+    signedFieldKey: null,
     createdAt: CREATED,
     fields: fields.map(([fkey, flabel, type, options = {}], position) => ({
       id: `${id}-${fkey}`,

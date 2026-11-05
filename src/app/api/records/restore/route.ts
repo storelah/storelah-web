@@ -12,7 +12,7 @@ export async function POST(req: Request) {
   if (denied) return denied;
   const { batchId } = ((await jsonObject(req)) ?? {}) as { batchId?: unknown };
   if (typeof batchId !== "string" || !UUID.test(batchId)) return NextResponse.json({ error: "batchId is required" }, { status: 400 });
-  const restored = await restoreRecords(await currentTenantId(), batchId);
+  const restored = await restoreRecords(await currentTenantId(), batchId, "person");
   if (typeof restored === "object") return NextResponse.json({ error: restored.error }, { status: 409 });
   return restored ? NextResponse.json({ restored }) : NextResponse.json({ error: "Those entries can no longer be restored." }, { status: 410 });
 }

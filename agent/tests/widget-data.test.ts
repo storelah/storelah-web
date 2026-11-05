@@ -369,7 +369,7 @@ describe("widget data for the three widget templates", { skip }, () => {
       const [row] = await lib.withTenant(tenantIds[0], (tx) => tx.select({ data: lib.t.records.data }).from(lib.t.records).where(lib.eq(lib.t.records.id, id)));
       return row.data as Record<string, unknown>;
     };
-    assert.deepEqual(await lib.changeRecord(tenantIds[0], id, { ...lib.donePatch(rule, doneAt), nonsense: 1 }), { ok: true, id });
+    assert.deepEqual(await lib.changeRecord(tenantIds[0], id, { ...lib.donePatch(rule, doneAt), nonsense: 1 }, "person"), { ok: true, id });
     const done = await stored();
     assert.equal(done.done, true);
     assert.equal(done.title, "Call the bank", "the other values are kept");
@@ -380,15 +380,15 @@ describe("widget data for the three widget templates", { skip }, () => {
     assert.equal(after.total, 3);
     assert.equal(after.items.find((i) => i.id === id)?.done, true);
 
-    assert.deepEqual(await lib.changeRecord(tenantIds[0], id, lib.undonePatch(rule)), { ok: true, id });
+    assert.deepEqual(await lib.changeRecord(tenantIds[0], id, lib.undonePatch(rule), "person"), { ok: true, id });
     const undone = await stored();
     assert.equal(undone.done, false);
     assert.equal(undone.done_at ?? null, null);
 
-    assert.deepEqual(await lib.changeRecord(tenantIds[0], id, { nonsense: 1 }), { ok: false, errors: ["Change at least one field."] });
-    const bad = await lib.changeRecord(tenantIds[0], id, { due: "not a date" });
+    assert.deepEqual(await lib.changeRecord(tenantIds[0], id, { nonsense: 1 }, "person"), { ok: false, errors: ["Change at least one field."] });
+    const bad = await lib.changeRecord(tenantIds[0], id, { due: "not a date" }, "person");
     assert.ok(bad && !bad.ok && bad.errors.length > 0);
-    assert.equal(await lib.changeRecord(tenantIds[1], id, { done: true }), null, "another tenant's entry is not found");
-    assert.equal(await lib.changeRecord(tenantIds[0], "00000000-0000-4000-8000-000000000000", { done: true }), null);
+    assert.equal(await lib.changeRecord(tenantIds[1], id, { done: true }, "person"), null, "another tenant's entry is not found");
+    assert.equal(await lib.changeRecord(tenantIds[0], "00000000-0000-4000-8000-000000000000", { done: true }, "person"), null);
   });
 });
