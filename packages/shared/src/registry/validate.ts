@@ -10,7 +10,7 @@
 import type { TSchema } from "@sinclair/typebox";
 import { registryEntry } from "./components";
 import { asLocation } from "../location";
-import { recordSchemaFor } from "./fields";
+import { recordSchemaFor, type RecordSchemaOptions } from "./fields";
 import { typeboxCoercing, typeboxStrict } from "./validate-typebox";
 
 export type ValidationResult<T> = { ok: true; value: T } | { ok: false; errors: string[] };
@@ -56,12 +56,14 @@ export function validateComponentConfig(
  * Validates and coerces a record against its collection's fields.
  * The result has exactly one key per field: coercion rewrites "12.5" -> 12.5,
  * unknown keys are dropped, and a value that was not given (absent, undefined
- * or "") is stored as null.
+ * or "") is stored as null. `options.signed` names the currency column that may hold a negative, for a caller allowed
+ * to store one; without it every amount stays at 0 or more.
  */
 export function validateRecord(
   fieldRows: Parameters<typeof recordSchemaFor>[0],
   data: unknown,
   v: Validator = bound.coercing,
+  options: RecordSchemaOptions = {},
 ): ValidationResult<Record<string, unknown>> {
   const input = (data ?? {}) as Record<string, unknown>;
   const copy: Record<string, unknown> = {};
@@ -72,7 +74,7 @@ export function validateRecord(
       f.type === "location" && (typeof value === "string" || isPlainObject(value)) ? asLocation(value) : value;
     copy[f.key] = place === undefined || place === "" ? null : place;
   }
-  const r = v.check<Record<string, unknown>>(recordSchemaFor(fieldRows), copy);
+  const r = v.check<Record<string, unknown>>(recordSchemaFor(fieldRows, options), copy);
   return r.ok ? { ok: true, value: copy } : r;
 }
 

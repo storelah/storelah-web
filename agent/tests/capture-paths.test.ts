@@ -4,6 +4,8 @@
  * isn't offered one (src/lib/ai/pipeline.ts confirmCapture, src/lib/ingest/capture-jobs.ts captureView), and the voice
  * agent neither lists one nor writes or moves into one (agent/db/schema.ts, agent/db/write.ts), in words. A voice change
  * checks only the values it changes, so renaming an entry keeps a −200 the field's rule would not take from speech.
+ * Signed amounts (registry/validate.ts `signed`): a person types the −200 into the table's signed amount, speech's minus
+ * never stores a negative, and speech can still change another value of a negative row.
  *
  * The model calls are stood in for (pipeline.ts captureModels): no network. The database part needs a migrated
  * throwaway Postgres (TEST_DATABASE_URL, see tenant-isolation.test.ts) and is skipped without one.
@@ -44,7 +46,7 @@ describe("a spoken change", () => {
 });
 
 async function load() {
-  const [client, t, drizzle, pipeline, jobs, apps, cache, limits, agentWrite, agentSchema] = await Promise.all([
+  const [client, t, drizzle, pipeline, jobs, apps, cache, limits, agentWrite, agentSchema, create, change] = await Promise.all([
     import("@/lib/db/client"),
     import("@/lib/db/schema"),
     import("drizzle-orm"),
@@ -55,8 +57,10 @@ async function load() {
     import("@/lib/record-limits"),
     import("../db/write"),
     import("../db/schema"),
+    import("@/lib/record-create"),
+    import("@/lib/record-change"),
   ]);
-  return { ...client, t, ...drizzle, pipeline, jobs, apps, cache, limits, agent: { ...agentWrite, ...agentSchema } };
+  return { ...client, t, ...drizzle, pipeline, jobs, apps, cache, limits, agent: { ...agentWrite, ...agentSchema }, ...create, ...change };
 }
 type Lib = Awaited<ReturnType<typeof load>>;
 
@@ -67,7 +71,7 @@ describe("capture and a locked table", { skip }, () => {
   let plan: string;
   let spending: string;
   let notes: string;
-  /** In Spending: a typed −200 no speech could store. */
+  /** In Spending: a −200 a person typed, which no speech could store. */
   let negative: string;
   /** In Notes. */
   let note: string;
@@ -105,18 +109,14 @@ describe("capture and a locked table", { skip }, () => {
           { tenantId, collectionId: spending, key: "date", label: "Date", description: "When it was bought", type: "date", position: 2 },
           { tenantId, collectionId: notes, key: "text", label: "Text", description: "The note", type: "text", position: 0 },
         ]);
-        const rows = await tx
-          .insert(t.records)
-          .values([
-            { tenantId, collectionId: spending, data: { item: "Unpaid leave", amount: -200, date: "2026-11-02" }, source: "form" },
-            { tenantId, collectionId: notes, data: { text: "Lunch with Ana" }, source: "voice" },
-          ])
-          .returning({ id: t.records.id });
-        [negative, note] = rows.map((r) => r.id);
+        const [row] = await tx.insert(t.records).values({ tenantId, collectionId: notes, data: { text: "Lunch with Ana" }, source: "voice" }).returning({ id: t.records.id });
+        note = row.id;
       },
-      // The −200 is set up as the app, which may store one; no person path takes it until signed amounts arrive.
       { actor: "app" },
     );
+    const typed = await lib.createRecord(tenantId, spending, { item: "Unpaid leave", amount: -200, date: "2026-11-02" }, "form", "person");
+    assert.ok(typed?.ok, "a person types a negative into the signed amount");
+    negative = typed.id;
     lib.cache.invalidateTenantSchema(tenantId);
     const models = lib.pipeline.captureModels;
     models.decide = async (_transcript, apps) => {
@@ -185,6 +185,51 @@ describe("capture and a locked table", { skip }, () => {
     );
     assert.equal((await record(note)).collectionId, spending, "where it was");
     assert.equal(await rowsIn(plan), 0);
+  });
+
+  test("a person and Claude store a negative only in the signed amount, and keep it when editing another value", async () => {
+    assert.deepEqual((await record(negative)).data, { item: "Unpaid leave", amount: -200, date: "2026-11-02" });
+    const byClaude = await lib.createRecord(tenantId, spending, { item: "Refund", amount: "-15.5" }, "mcp", "claude");
+    assert.ok(byClaude?.ok);
+    assert.equal((await record(byClaude.id)).data.amount, -15.5);
+    // Plan's amount is no signed amount, and a locked table refuses a person before that.
+    const fields = await lib.db.select().from(lib.t.fields).where(lib.eq(lib.t.fields.collectionId, spending));
+    const unsigned = await lib.withTenant(tenantId, async (tx) => {
+      const [c] = await tx.insert(lib.t.collections).values({ tenantId, appId, key: "bills", label: "Bills", description: "Bills", position: 3 }).returning({ id: lib.t.collections.id });
+      await tx.insert(lib.t.fields).values(fields.map(({ key, label, description, type, options, position }) => ({ tenantId, collectionId: c.id, key, label, description, type, options, position })));
+      return c.id;
+    });
+    assert.deepEqual(await lib.createRecord(tenantId, unsigned, { item: "Fee", amount: -1 }, "form", "person"), { ok: false, errors: ["/amount must be >= 0"] });
+
+    const edited = await lib.changeRecord(tenantId, byClaude.id, { item: "Refund from Ana" }, "person");
+    assert.deepEqual(edited, { ok: true, id: byClaude.id });
+    assert.deepEqual((await record(byClaude.id)).data, { item: "Refund from Ana", amount: -15.5, date: null });
+    assert.deepEqual(await lib.changeRecord(tenantId, byClaude.id, { amount: -20 }, "claude"), { ok: true, id: byClaude.id });
+    assert.equal((await record(byClaude.id)).data.amount, -20);
+    await lib.db.delete(lib.t.collections).where(lib.eq(lib.t.collections.id, unsigned));
+  });
+
+  test("speech's minus stores no negative", async () => {
+    lib.cache.invalidateTenantSchema(tenantId);
+    const models = lib.pipeline.captureModels;
+    const extract = models.extract;
+    models.extract = async () => ({ entries: [{ item: "unpaid leave", amount: -300 }], ms: 1, attempts: 1 });
+    try {
+      const { capture } = await lib.pipeline.runCapture({ tenantId, kind: "text", text: "Unpaid leave minus three hundred", appId });
+      assert.equal(capture.collectionId, spending);
+      // The amount is dropped, not stored as −300; the number check then holds it, as an entry whose said amount went missing.
+      assert.equal(capture.status, "needs_confirmation");
+      assert.deepEqual(capture.entries, [{ item: "unpaid leave", amount: null, date: null }]);
+      const rows = await lib.db.select().from(lib.t.records).where(lib.eq(lib.t.records.collectionId, spending));
+      assert.equal(rows.filter((r) => r.data.item === "unpaid leave").length, 0);
+      assert.ok(rows.every((r) => r.data.amount !== -300));
+      // Confirming it with the minus back is speech's too.
+      const confirmed = await lib.pipeline.confirmCapture(tenantId, capture.id, [{ item: "unpaid leave", amount: -300 }], spending);
+      assert.deepEqual(confirmed, { ok: false, errors: ["/amount must be >= 0"] });
+      assert.ok(!(await lib.db.select().from(lib.t.records).where(lib.eq(lib.t.records.collectionId, spending))).some((r) => r.data.amount === -300));
+    } finally {
+      models.extract = extract;
+    }
   });
 
   test("a voice rename keeps a −200", async () => {
