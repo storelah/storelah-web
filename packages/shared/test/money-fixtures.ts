@@ -1,6 +1,7 @@
 // Aina's sample, as poc.html seeds it, on the prototype's clock: Sunday 15 November 2026. Amounts are in sen.
 import type { EngineState, Payday } from "../src/money/calendar";
-import type { RepeatSource } from "../src/money/schedule";
+import type { CommandFacts, Posting } from "../src/money/commands";
+import { amountOn, landsOn, nextDue, type RepeatSource } from "../src/money/schedule";
 import type { MoneyFacts, MoneyRow } from "../src/money/values";
 import { addDays, dayIn, daysBetween } from "../src/money/ymd";
 
@@ -129,7 +130,7 @@ export function aina(over: Partial<MoneyFacts> = {}): MoneyFacts {
       { id: "phone", what: "Phone", amount: rm(50), day: 20, from: "2023-06-01", until: null },
       { id: "mum", what: "To Mum", amount: rm(300), day: 25, from: "2022-01-01", until: null },
     ],
-    plan: [{ from: "2026-06-25", keep: 20 }],
+    plan: [{ id: "plan-1", from: "2026-06-25", keep: 20 }],
     ...over,
   };
 }
@@ -156,7 +157,34 @@ export function firstMonth(
     moneyIn: [{ id: "salary-0", what: "Salary", amount: rm(3300), date: "2026-10-25" }],
     spending: [],
     commitments: [{ id: "all", what: "All of them", amount: rm(2030), day: 20, from: "2026-10-01", until: null }],
-    plan: [{ from: "2026-10-25", keep: 20 }],
+    plan: [{ id: "plan-1", from: "2026-10-25", keep: 20 }],
     ...over,
   };
+}
+
+/** Aina's facts as a command reads them: with what ties each Salary row to its natural date. */
+export function ainaCommands(over: Partial<CommandFacts> = {}): CommandFacts {
+  const facts = aina();
+  const postings: Posting[] = facts.moneyIn
+    .filter((row) => row.what === "Salary")
+    .map((row) => ({ recordId: row.id, sourceId: "salary", natural: row.date, kind: "repeat", of: null }));
+  return { ...facts, postings, ...over };
+}
+
+/** The clock moves on, and every row due by then lands, oldest first: the tick, as far as a test needs it. */
+export function tickTo(facts: CommandFacts, today: string): CommandFacts {
+  const moneyIn = [...facts.moneyIn];
+  const postings = [...facts.postings];
+  const sources = facts.sources.map((source) => {
+    let at = source;
+    while (at.nextNatural && landsOn(at, facts.state, at.nextNatural) <= today) {
+      const id = `${at.id}-${at.nextNatural}`;
+      const natural = at.nextNatural;
+      moneyIn.push({ id, what: at.name, amount: amountOn(at, natural), date: landsOn(at, facts.state, natural) });
+      postings.push({ recordId: id, sourceId: at.id, natural, kind: "repeat", of: null });
+      at = { ...at, nextNatural: nextDue(at, facts.state, natural)?.natural ?? null };
+    }
+    return at;
+  });
+  return { ...facts, today, moneyIn, postings, sources };
 }

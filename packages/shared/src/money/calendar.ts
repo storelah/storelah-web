@@ -21,7 +21,10 @@ export type Payday = {
    * on 26 Nov. With none, the old day runs on up to `from`.
    */
   after?: Ymd;
-  /** What this change re-anchored, so removing it can put them back. */
+  /**
+   * What this change re-anchored, so removing it can put them back, and any row it left where it was, with `was` that
+   * row's own date: one already on one of its starts, whose date doesn't mean that pay month, or one it couldn't move.
+   */
   anchors: readonly { ref: string; was: Ymd }[];
 };
 
@@ -47,16 +50,33 @@ export type PayMonthInfo = {
 };
 
 /** Past any window a card or a wheel offers: a hundred years. It stops a key from a URL walking forever. */
-const MAX_PM = 1200;
+export const MAX_PM = 1200;
 
 function assertPm(pm: number) {
   if (!Number.isInteger(pm) || pm < 0 || pm > MAX_PM) throw new RangeError(`Not a pay month: ${pm}`);
 }
 
+/**
+ * The payday changes in force, in the order they land. Two can't follow the same pay month, so the one added last wins,
+ * and dropping it brings the other back.
+ */
+function paydaysInForce(state: EngineState): Payday[] {
+  const paydays = state.paydays.filter(
+    (payday, i) => !payday.after || !state.paydays.slice(i + 1).some((later) => later.after === payday.after),
+  );
+  if (paydays.length === 0) throw new Error("A money app always has a payday.");
+  return paydays.sort((a, b) => (a.from < b.from ? -1 : a.from > b.from ? 1 : 0));
+}
+
+/** The day the pay months run on, once every change in force has landed. */
+export function paydayInForce(state: EngineState): MonthDay {
+  const paydays = paydaysInForce(state);
+  return paydays[paydays.length - 1].day;
+}
+
 /** Every natural start in order, with its pay month. It never ends, so the caller breaks out. */
 export function* naturalStarts(state: EngineState): Generator<{ natural: Ymd; pm: number }, void> {
-  const paydays = [...state.paydays].sort((a, b) => (a.from < b.from ? -1 : a.from > b.from ? 1 : 0));
-  if (paydays.length === 0) throw new Error("A money app always has a payday.");
+  const paydays = paydaysInForce(state);
   let entry = 0;
   let natural = state.firstStart;
   for (let pm = 0; ; pm++) {

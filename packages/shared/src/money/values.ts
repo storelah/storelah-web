@@ -33,7 +33,7 @@ export type CommitmentRow = {
 };
 
 /** A row of the Plan: the savings share, in percent, from a natural start. */
-export type PlanRow = { from: Ymd; keep: number };
+export type PlanRow = { id: string; from: Ymd; keep: number };
 
 /** All an app's money facts, read once. `today` is always passed in. */
 export type MoneyFacts = {

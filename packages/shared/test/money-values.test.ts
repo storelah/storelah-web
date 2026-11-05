@@ -503,9 +503,9 @@ test("no ended line when a later row of that name takes over", () => {
 
 test("the plan is looked up by the pay month's natural date", () => {
   const plan = [
-    { from: "2026-06-25", keep: 20 },
-    { from: "2026-10-25", keep: 30 },
-    { from: "2026-11-25", keep: 40 },
+    { id: "plan-1", from: "2026-06-25", keep: 20 },
+    { id: "plan-2", from: "2026-10-25", keep: 30 },
+    { id: "plan-3", from: "2026-11-25", keep: 40 },
   ];
   assert.equal(payMonth(aina({ plan }), 3).keepPct, 20);
   assert.equal(payMonth(aina({ plan }), 4).keepPct, 30);
@@ -515,7 +515,7 @@ test("the plan is looked up by the pay month's natural date", () => {
   assert.equal(payMonth(aina({ plan, state }), 4).keepPct, 30);
   assert.equal(payMonth(aina({ plan, state }), 5).keepPct, 40);
   // Before its first row, the first row; with none, nothing kept.
-  assert.equal(payMonth(aina({ plan: [{ from: "2026-11-25", keep: 40 }] }), 4).keepPct, 40);
+  assert.equal(payMonth(aina({ plan: [{ id: "plan-1", from: "2026-11-25", keep: 40 }] }), 4).keepPct, 40);
   assert.equal(payMonth(aina({ plan: [] }), 4).keepPct, 0);
   assert.equal(payMonth(aina({ plan: [] }), 4).free, rm(1270));
 });
