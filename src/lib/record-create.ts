@@ -8,6 +8,7 @@ import * as t from "@/lib/db/schema";
 import { givenValues } from "@/lib/form-entry";
 import { localToday } from "@/lib/format";
 import { tableRoomError } from "@/lib/record-limits";
+import { writeRecords } from "@/lib/record-write";
 import { isBlankRecord, validateRecord } from "@/lib/registry/validate";
 
 export type RecordCreate = { ok: true; id: string; seq: number } | { ok: false; errors: string[] };
@@ -37,7 +38,7 @@ export async function createRecord(tenantId: string, collectionId: string, data:
     // A full table (MAX_ROWS_PER_TABLE) says so; the insert trigger refuses it anyway.
     const full = await tableRoomError(tx, tenantId, collectionId);
     if (full) return { ok: false, errors: [full] };
-    const [rec] = await tx.insert(t.records).values({ tenantId, collectionId, data: v.value, source }).returning({ id: t.records.id, seq: t.records.seq });
+    const [rec] = await writeRecords(tx, { tenantId }, { op: "insert", rows: [{ collectionId, data: v.value, source }] });
     return { ok: true, id: rec.id, seq: rec.seq };
   });
 }

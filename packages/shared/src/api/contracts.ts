@@ -107,7 +107,7 @@ export const CaptureView = Type.Object({
   places: Type.Optional(Type.Array(Json)),
   transcript: Type.Optional(Nullable(Type.String())),
 });
-const TableRow = Type.Object({ id: Type.String(), seq: Type.Number(), data: Json, source: Type.String(), createdAt: Type.Optional(Type.String()) });
+const TableRow = Type.Object({ id: Type.String(), seq: Type.Number(), data: Json, source: Type.String(), createdAt: Type.Optional(Type.String()), updatedAt: Type.Optional(Type.String()) });
 export const TablePage = Type.Object({
   rows: Type.Array(TableRow),
   nextCursor: Nullable(Type.String()),

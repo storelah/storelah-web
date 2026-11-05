@@ -11,10 +11,11 @@
  * and locates its records then, within the same window. Anything else (processing, failed, discarded, or made over
  * LOCATE_WINDOW_MS ago) gets nothing.
  */
-import { and, asc, eq, inArray, sql } from "drizzle-orm";
+import { and, asc, eq, inArray } from "drizzle-orm";
 import { capturedAt, fillLocation, LOCATE_WINDOW_MS, wantsLocation, type DevicePosition } from "@storelah/shared/location";
 import { withTenant } from "@/lib/db/client";
 import * as t from "@/lib/db/schema";
+import { writeRecords } from "@/lib/record-write";
 import { validateRecord } from "@/lib/registry/validate";
 
 type Fields = Pick<t.Field, "key" | "type" | "options" | "required">[];
@@ -60,10 +61,7 @@ export async function locateCapture(tenantId: string, captureId: string, pos: De
       if (!next) continue;
       // Only the location keys are written, so an edit made meanwhile to another value is kept.
       const patch = Object.fromEntries(fields.filter((f) => f.type === "location").map((f) => [f.key, next[f.key]]));
-      await tx
-        .update(t.records)
-        .set({ data: sql`${t.records.data} || ${JSON.stringify(patch)}::jsonb`, updatedAt: sql`now()` })
-        .where(and(eq(t.records.tenantId, tenantId), eq(t.records.id, r.id)));
+      await writeRecords(tx, { tenantId }, { op: "silentPatch", id: r.id, values: patch });
       n++;
     }
     return n;

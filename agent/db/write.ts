@@ -15,6 +15,7 @@ import { and, eq, inArray, sql } from "drizzle-orm";
 import { withTenant } from "@/lib/db/client";
 import * as t from "@/lib/db/schema";
 import { restoreRecords, trashRecords } from "@/lib/record-trash";
+import { writeRecords } from "@/lib/record-write";
 import { isBlankRecord, validateRecord } from "@/lib/registry/validate";
 import { captureRowEntries, stripDevicePlaces } from "@storelah/shared/location";
 import { agentConfig } from "../config";
@@ -114,11 +115,7 @@ export async function writeRecord(input: WriteRecordInput): Promise<WriteRecordR
   };
 
   return withTenant(input.tenantId, async (tx) => {
-    const inserted = await tx
-      .insert(t.records)
-      .values({ id: recordId, tenantId: input.tenantId, collectionId: table.collectionId, data, source: input.source })
-      .onConflictDoNothing({ target: t.records.id })
-      .returning({ id: t.records.id });
+    const inserted = await writeRecords(tx, { tenantId: input.tenantId }, { op: "insert", rows: [{ id: recordId, collectionId: table.collectionId, data, source: input.source }], skipExisting: true });
     if (inserted.length === 0) return { recordId, created: false, captureId: null, data };
 
     if (input.answersTurnId) {
@@ -253,7 +250,7 @@ export async function updateRecord(tenantId: string, recordId: string, patch: Re
     const data = lenient(fields, merged);
     if (!data) return null;
     const dropped = Object.keys(patch).filter((k) => !known.has(k) || data[k] == null);
-    await tx.update(t.records).set({ data, updatedAt: sql`now()` }).where(and(eq(t.records.tenantId, tenantId), eq(t.records.id, recordId)));
+    await writeRecords(tx, { tenantId }, { op: "patch", id: recordId, data });
     return { recordId, collectionId: row.collectionId, data, dropped };
   });
 }
@@ -310,8 +307,7 @@ export async function moveRecord(tenantId: string, recordId: string, toCollectio
     const mapped = remapData(fromFields, table.fields, row.data);
     const data = lenient(table.fields, fillDefaultNow(table.fields, mapped.data));
     if (!data) return null;
-    await tx.delete(t.records).where(and(eq(t.records.tenantId, tenantId), eq(t.records.id, recordId)));
-    await tx.insert(t.records).values({ id: recordId, tenantId, collectionId: toCollectionId, data, source: row.source, createdAt: row.createdAt });
+    await writeRecords(tx, { tenantId }, { op: "moveTable", row, toCollectionId, data });
     // Keep the Notifications page truthful: the capture that saved it now points at the new table, and its copy of this
     // row (only this one: a capture can hold several) reads as moved. Never a device place on the capture row.
     const caps = await tx

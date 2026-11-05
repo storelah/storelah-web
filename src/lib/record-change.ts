@@ -2,10 +2,11 @@
  * Changing some of an entry's values in place (PATCH /api/records/[id]): the phone's Home marks a to-do done with it,
  * and a template's widgets tick a to-do off (its done flag and when), or any other partial edit.
  */
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { withTenant } from "@/lib/db/client";
 import * as t from "@/lib/db/schema";
 import { editChanges, logsEdit } from "@/lib/record-edits";
+import { writeRecords } from "@/lib/record-write";
 import { isBlankRecord, validateRecord } from "@/lib/registry/validate";
 
 export type RecordChange = { ok: true; id: string } | { ok: false; errors: string[] };
@@ -39,10 +40,7 @@ export async function changeRecord(
     if (isBlankRecord(merged)) return { ok: false, errors: ["Fill in at least one field."] };
     const v = validateRecord(fieldRows, merged);
     if (!v.ok) return { ok: false, errors: v.errors };
-    await tx
-      .update(t.records)
-      .set({ data: v.value, updatedAt: sql`now()` })
-      .where(and(eq(t.records.tenantId, tenantId), eq(t.records.id, id)));
+    await writeRecords(tx, { tenantId }, { op: "patch", id, data: v.value });
     if (editor && logsEdit(row.source, row.createdAt)) {
       const changes = editChanges(fieldRows, given.map(([k]) => k), row.data as Record<string, unknown>, v.value);
       if (changes.length > 0) {

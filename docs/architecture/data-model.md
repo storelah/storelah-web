@@ -55,6 +55,8 @@ Rows. A per-user physical table would need DDL at runtime, per-table RLS, per-ta
 
 `PATCH /api/records/[id]` (`src/lib/record-change.ts` `changeRecord`, contract `recordUpdate`) changes some values of one entry, as checking a to-do off does (an Upcoming card's status set to its done value, or a widget's `done` and `done_at`; `packages/shared/src/records/mark-done.ts` gives both): the values given are merged over the stored ones, null or "" clears one, keys that are not the table's fields are ignored (a patch with none of them is refused), and the merged entry goes through `validateRecord` like a new one (an entry left blank is refused). The entry's row is locked until it is written, and another tenant's entry is not found. `occurred_at` follows by trigger.
 
+**One writer.** Every change to a row of `records` goes through `writeRecords` (`src/lib/record-write.ts`); `createRecord`, `changeRecord`, `trashRecords`, `restoreRecords`, the capture pipeline, the voice agent, `locateCapture` and `removeField` decide what to write and wrap it, and `agent/tests/record-write.test.ts` fails on any other write in `src` or `agent`. `updated_at` is when a value was last edited: a change that leaves every stored value as it was writes nothing (null and never given count as the same), and the device's place and a column taken away leave it. Trash and restore keep it. Table pages carry it as `TableRow.updatedAt`.
+
 ## Dynamic columns
 
 `src/lib/schema-edit.ts`, used by the Schema view (web and phone) and `POST /api/collections/[id]/fields`, `PATCH|DELETE /api/collections/[id]/fields/[fieldId]`.
