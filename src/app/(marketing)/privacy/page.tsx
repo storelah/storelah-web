@@ -133,8 +133,8 @@ export default function PrivacyPage() {
           <h2 className={sectionTitle}>Who we provide it to</h2>
           <p className={body}>
             We provide your data only to the kinds of services below. They work for us and handle your data on our
-            behalf, only for the purpose listed. The storelah app asks your permission before it first sends what you say
-            or type to the AI services.
+            behalf, only for the purpose listed. storelah asks your permission before it first sends what you say or type
+            to the AI services.
           </p>
           <dl className="mt-4 divide-y divide-line border-y border-line">
             {PROCESSORS.map((p) => (

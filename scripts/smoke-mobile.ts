@@ -7,9 +7,9 @@
  * template off the gallery, the routes of Build and publishing refusing an old phone build in words, /build sending the
  * web to /templates, an entry edit (PATCH /api/records/[id]), and last the app's
  * "Delete account" (POST /api/auth/delete-user with `expo-origin: storelah://`), after which the workspace and the user
- * are gone.
+ * are gone. Before its first web page the account agrees to AI processing (POST /api/me/consent): until then a web
+ * page shows the consent screen in place of the app.
  * Needs Postgres and MinIO (docker compose) but no AI keys. Test database only: it refuses anything but localhost:5499.
- * /api/me/consent is not checked until T14b adds it.
  */
 import "dotenv/config";
 import { spawn, type ChildProcess } from "node:child_process";
@@ -20,6 +20,7 @@ import { Value } from "@sinclair/typebox/value";
 import { CLIENT_HEADER, CONTRACTS, type ContractName } from "@storelah/shared/api/contracts";
 import { routes } from "@storelah/shared/api/routes";
 import { SIGN_IN_MESSAGE } from "@storelah/shared/api/errors";
+import { CONSENT_INTRO } from "@storelah/shared/ai/consent";
 import { and, eq } from "drizzle-orm";
 import { applyBlueprint } from "@/lib/ai/blueprint";
 import { db, pool, withTenant } from "@/lib/db/client";
@@ -250,6 +251,20 @@ async function main() {
     expect(Object.keys(onePage.data.pages).join() === "0", "?page=0 sends that page alone");
     const noPage = await call(routes.componentData(pagerId, { page: 99 }));
     expect(noPage.status === 404, `GET ${routes.componentData(pagerId, { page: 99 })} is 404 (got ${noPage.status})`);
+
+    // The web asks first: until the account agrees, a web page is the consent screen and not the app; then the app.
+    // What is drawn, without the scripts: Next still sends the page's render in its payload, but nothing mounts it.
+    const appsPage = async () => String((await call("/apps")).body).replace(/<script\b[\s\S]*?<\/script>/g, "");
+    const asked = await appsPage();
+    expect(
+      asked.includes("Before you start") && asked.includes(CONSENT_INTRO) && !asked.includes('aria-label="Main"') && !asked.includes("Your apps"),
+      "before agreeing, a web page shows the consent words and not the app",
+    );
+    const agreed = await call(routes.meConsent(), json("POST"));
+    expect(agreed.status === 200, `POST ${routes.meConsent()} is 200${agreed.status === 200 ? "" : ` (got ${agreed.status})`}`);
+    expectShape("meConsent", agreed.body, `POST ${routes.meConsent()}`);
+    const opened = await appsPage();
+    expect(opened.includes('aria-label="Main"') && opened.includes("Your apps") && !opened.includes(CONSENT_INTRO), "after agreeing, the same web page shows the app");
 
     // The web's way in and its Data: their own app, or the notice, in place of Use and Customise, Add only on the tables
     // a person writes, and a row the app added can't be selected. Each row a person can delete says whether it is selected.
