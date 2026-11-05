@@ -142,7 +142,7 @@ function spentBetween(spending: readonly SpendRow[], from: Ymd, to: Ymd): Sen {
 type CommitmentEvent = { date: Ymd; row: CommitmentRow };
 
 /** What leaves from `from` to `to`: per name, the newest row started by each payment, unless it has ended. */
-function commitmentEvents(list: readonly CommitmentRow[], from: Ymd, to: Ymd): CommitmentEvent[] {
+export function commitmentEvents(list: readonly CommitmentRow[], from: Ymd, to: Ymd): CommitmentEvent[] {
   const events: CommitmentEvent[] = [];
   for (const { year, month } of monthsTouching(from, to)) {
     const newest = new Map<string, CommitmentEvent>();
@@ -150,12 +150,27 @@ function commitmentEvents(list: readonly CommitmentRow[], from: Ymd, to: Ymd): C
       const date = dayIn(year, month, row.day);
       if (date < from || date > to || row.from > date) continue;
       const key = nameKey(row.what);
+      // Asked of the whole name: a newer row on another day may have no date in this month or this range to compete with.
+      if (list.some((other) => nameKey(other.what) === key && other.from > row.from && other.from <= date)) continue;
       const held = newest.get(key);
       if (!held || row.from > held.row.from) newest.set(key, { date, row });
     }
     for (const event of newest.values()) if (!event.row.until || event.date <= event.row.until) events.push(event);
   }
   return events;
+}
+
+/** The rows in effect on a date, by name: the newest started by then, unless it has ended. */
+export function inEffectOn(list: readonly CommitmentRow[], date: Ymd): Map<string, CommitmentRow> {
+  const newest = new Map<string, CommitmentRow>();
+  for (const row of list) {
+    if (row.from > date) continue;
+    const key = nameKey(row.what);
+    const held = newest.get(key);
+    if (!held || row.from > held.from) newest.set(key, row);
+  }
+  for (const [key, row] of newest) if (row.until && row.until < date) newest.delete(key);
+  return newest;
 }
 
 /** A commitment's end: a later row of its name takes over the day before it starts, or its own Until, or none. */
@@ -175,7 +190,8 @@ function endedLines(list: readonly CommitmentRow[], from: Ymd, to: Ymd): string[
     const until = row.until;
     if (!until) continue;
     const key = nameKey(row.what);
-    if (list.some((other) => other !== row && nameKey(other.what) === key && other.from > until)) continue;
+    // A name's end is its newest row's. An older row has been taken over from, so its own Until says nothing now.
+    if (list.some((other) => nameKey(other.what) === key && other.from > row.from)) continue;
     const firstMissed = onOrAfter(addDays(until, 1), row.day);
     if (firstMissed >= from && firstMissed <= to) lines.set(key, `${row.what} ended ${dayMonth(until)}`);
   }
@@ -183,7 +199,7 @@ function endedLines(list: readonly CommitmentRow[], from: Ymd, to: Ymd): string[
 }
 
 /** The share kept in a pay month, by its natural start: the newest row started by then, else the first. */
-function keepOn(plan: readonly PlanRow[], natural: Ymd): number {
+export function keepOn(plan: readonly PlanRow[], natural: Ymd): number {
   let at: PlanRow | null = null;
   let first: PlanRow | null = null;
   for (const row of plan) {
@@ -286,7 +302,7 @@ function dayItems(facts: MoneyFacts, figures: MonthFigures, date: Ymd): DayItem[
   return items;
 }
 
-const andList = (words: string[]) =>
+export const andList = (words: readonly string[]) =>
   words.length > 1 ? `${words.slice(0, -1).join(", ")} and ${words[words.length - 1]}` : (words[0] ?? "");
 
 /** "Moved from 25 Oct. Kept in Oct and Nov changed.", naming only the months that have started. */

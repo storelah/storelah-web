@@ -447,16 +447,22 @@ safe. `ComponentDataByType` gains `blocks`:
 | `commands.ts` | `applyCommand(facts, cmd, actor)`, `previewChange(facts, draft, pm)` |
 | `audit.ts` | `audit(facts)`: the invariants |
 
-`applyCommand` returns effects (`inserts`, `patches`, `deletes`, `sources`, `state`, `notices`) or a refusal in the
-prototype's words. `src/lib/money/store.ts` loads facts in one REPEATABLE READ transaction and applies effects. The phone
-runs the same engine on `GET /api/apps/[slug]/money`, so the When wheel's tally moves without a network; the server
-recomputes on save.
+`applyCommand` returns effects (`inserts`, `patches`, `deletes`, `restores`, `sources`, `state`, `notices`) or a refusal in
+the prototype's words. `src/lib/money/store.ts` loads facts in one REPEATABLE READ transaction, with what's waiting in the
+locked tables' trash, and applies effects. The phone runs the same engine on `GET /api/apps/[slug]/money`, so the When
+wheel's tally moves without a network; the server recomputes on save.
 
 Commands: `newAmount`, `newDay`, `stopSource`, `removeSource`, `addSource`, `changeCommitments`, `changeEnds`, `changeKeep`,
 `fixCommitment`, `fixPlan`, `deleteRow`, `restoreRow`, `moveStart`, `differentAmount`. They arrive at
 `POST /api/apps/[slug]/numbers`, which shares the union with the MCP tool `change_numbers`. They are idempotent by content:
 a repeated `differentAmount` finds a difference of 0, and a repeated `newAmount` replaces its own step. A command runs `audit`
 on its result, and refuses rather than write a state the tick would reject.
+
+`changeCommitments` carries only what changed: `rows` (new, or a new amount or day), `removed` (names) and `ends`. A name left
+out stays as it is, so Claude changing one row or a second device's edit can't end the rest. The phone works this out from
+its list against the rows it opened on, as the prototype's `draftCommitsAt` does. `changeEnds` is `ends` alone, with no date.
+`deleteRow` and `restoreRow` take a locked table's row: Spending and Money in rows stay on the record routes. `deleteRow` also
+returns `recounts`, the months a person reads before it goes, so the sheet can ask for them without writing.
 
 **"No fixed figure is kept".** No current-amount column exists anywhere. What's stored is dated steps, because a future
 amount has no row to read. The past is rows. A row's amount is the step in effect on its natural date. Top-ups keep this
@@ -615,6 +621,18 @@ natural date, `net = step` on each, daily ticks equal one catch-up, app-row amou
 | Notifications beside captures | App rows by their live date, as the prototype lists them, so a top-up sits at its payday. Claude's lines and captures by when they happened. |
 | How long a row's tint lasts | Until the next launch |
 | Settings rows the prototype doesn't show | Keep delete and rename, hide column tools |
+| What Keep can be set to | Any whole percent from 0 to 100. The prototype's screen offers 10 to 40, and Claude isn't held to those. |
+| Fixing a Plan row that has started, with a new date | Refused: "That row has started, so only its share can change." The prototype only offers the wheel on a row that hasn't. |
+| Removing a name on the date a row of it starts | That row goes, and the one before ends the day before. The prototype leaves a row that ends before it starts, which bug 4 refuses. |
+| Ongoing on a changed row, when the row it follows has an end | Ongoing, as she said. The prototype gives the new row that old end. |
+| An end on a name that wasn't on the list, on a date with a row of it | The row takes the end. The prototype drops it. |
+| Two rows of a name on one date | A change on that date replaces the row. A fix or an Undo onto it is refused: "That date already has a row." A fix that leaves a row's name and date alone is allowed. Two that would re-anchor onto one date: the nearer takes it, or else the later, and the other keeps its dates. That goes for a row going back to where it was too, and a row already on the date keeps it. |
+| A row going back when the change that moved it goes, with a typed row of its name in between | It goes back, as undoing that change says, so which of them counts can change. It never lands on the typed row's date. |
+| A commitment's new day, on the other side of the payday from its old one | It leaves once a pay month. A row stops paying once a newer row of its name has started by that payment, whatever day each is on, so removing or ending the name stops it too. This departs from the prototype's code, not its rule: `commitEvents` only compares rows within one calendar month and range, so Rent moved from the 1st to the 28th pays on 28 Nov and 1 Dec, and goes on after it's removed. A name whose rows share a day reads as it does there. |
+| An older row's own Until, once a newer row of its name has started | It says nothing, as a name's end is its newest row's, so an ended line shows once. This departs from the prototype's `endedIn`, where a name changed and then removed says it ended twice, as does a name that keeps its end on a new day. |
+| A From a person fixes | Forgets what a payday change remembered about that row, so removing the change leaves it. A date on a start still means that pay month to the next change. |
+| An Until set after a new day moved a row, when that new day goes | The row keeps its dates, as a re-anchor past its Until does. |
+| Undo on a row the trash has let go | Refused: "That row can't come back now." |
 | Connect Claude on a read-only connection, or several | Read-only says "Claude can read your Expenses". Several: Disconnect opens Connected AIs. |
 | A row's check and capture-follow on old apps' Home | Both stay, decision 3 |
 

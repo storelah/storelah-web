@@ -3,8 +3,9 @@
  * reads. It writes nothing itself and today comes in the facts, so the phone can run the same code as the server.
  *
  * A row the app added is never edited. The past stays as rows and a source keeps dated steps, so a new amount adds a
- * top-up beside each row it reaches: `row + its top-ups = step`. Commands are idempotent by content: asked again, the
- * facts already say so and there is nothing to write.
+ * top-up beside each row it reaches: `row + its top-ups = step`. Commitments and the Plan are rows only commands write: a
+ * change adds a row from its date, and a fix corrects one where it stands. Commands are idempotent by content: asked
+ * again, the facts already say so and there is nothing to write.
  */
 import { isDay, LAST_DAY } from "../records/period-preset";
 import {
@@ -13,14 +14,23 @@ import {
   naturalStart,
   naturalStarts,
   paydayInForce,
+  pmInfo,
   shownOf,
   shownStart,
   type EngineState,
   type Payday,
 } from "./calendar";
 import { amountOn, expectedRows, landsOn, nameKey, nextDue, type RepeatSource, type Sen } from "./schedule";
-import type { CommitmentRow, MoneyFacts, PlanRow } from "./values";
-import { addDays, dayMonth, daysBetween, nextMonth, onOrAfter, type MonthDay, type Ymd } from "./ymd";
+import {
+  andList,
+  commitmentEvents,
+  inEffectOn,
+  keepOn,
+  type CommitmentRow,
+  type MoneyFacts,
+  type PlanRow,
+} from "./values";
+import { addDays, dayMonth, daysBetween, monthShort, nextMonth, onOrAfter, type MonthDay, type Ymd } from "./ymd";
 
 /** Who asked. Effects are applied as the app, and this is what the notices remember. */
 export type Actor = "person" | "claude";
@@ -36,8 +46,20 @@ export type Posting = {
   of: string | null;
 };
 
-/** The facts, plus what only a command reads. */
-export type CommandFacts = MoneyFacts & { postings: readonly Posting[] };
+/** The tables only commands write. */
+export type LockedTable = "commitments" | "plan";
+
+/** The facts, plus what only a command reads. `trashed` is what's waiting for Undo in the locked tables. */
+export type CommandFacts = MoneyFacts & {
+  postings: readonly Posting[];
+  trashed: { commitments: readonly CommitmentRow[]; plan: readonly PlanRow[] };
+};
+
+/** A commitment that's new, or has a new amount or day, from the change's date. */
+export type CommitmentChange = { what: string; amount: Sen; day: MonthDay };
+
+/** A name's end: a date, or null for ongoing. */
+export type CommitmentEnd = { what: string; until: Ymd | null };
 
 export type MoneyCommand =
   | { kind: "newAmount"; sourceId: string; from: Ymd; amount: Sen }
@@ -46,10 +68,32 @@ export type MoneyCommand =
   | { kind: "stopSource"; sourceId: string; last: Ymd }
   | { kind: "removeSource"; sourceId: string }
   /** `id` is the new source's, minted by the caller so that this stays pure. */
-  | { kind: "addSource"; id: string; name: string; amount: Sen; day: MonthDay; from: Ymd };
+  | { kind: "addSource"; id: string; name: string; amount: Sen; day: MonthDay; from: Ymd }
+  /**
+   * Only what changed goes in. A name left out stays as it is, so another device's edit, or Claude changing one row,
+   * can't end the rest. `from` is a pay-month start the wheel offers.
+   */
+  | {
+      kind: "changeCommitments";
+      from: Ymd;
+      rows: readonly CommitmentChange[];
+      removed: readonly string[];
+      ends: readonly CommitmentEnd[];
+    }
+  /** Ends set or moved with nothing else changed, which apply at once, with no date to ask for. */
+  | { kind: "changeEnds"; ends: readonly CommitmentEnd[] }
+  /** `from` is a pay-month start from the next payday on: a Plan can't be backdated. */
+  | { kind: "changeKeep"; from: Ymd; keep: number }
+  /** A row corrected where it stands. Every value comes, as the screen shows them all. */
+  | ({ kind: "fixCommitment" } & CommitmentRow)
+  /** `from` moves a row that hasn't started. A row that has can only have its share corrected. */
+  | { kind: "fixPlan"; id: string; keep: number; from?: Ymd }
+  | { kind: "deleteRow"; table: LockedTable; id: string }
+  /** Undo: the row comes back from the trash as it was. */
+  | { kind: "restoreRow"; table: LockedTable; id: string };
 
 /** A row to add to Money in. Its `ref` names it until the store gives it an id. */
-export type InsertRow = {
+export type MoneyInInsert = {
   ref: string;
   table: "moneyIn";
   what: string;
@@ -58,8 +102,20 @@ export type InsertRow = {
   posting: Omit<Posting, "recordId" | "kind"> & { kind: "repeat" | "topup" };
 };
 
-/** A commitment or Plan row whose From moved with its pay month. */
-export type PatchRow = { table: "commitments" | "plan"; id: string; from: Ymd };
+/** A row to add to a locked table, named by its `ref` in the same way. */
+export type LockedInsert =
+  | ({ ref: string; table: "commitments" } & Omit<CommitmentRow, "id">)
+  | ({ ref: string; table: "plan" } & Omit<PlanRow, "id">);
+
+export type InsertRow = MoneyInInsert | LockedInsert;
+
+/** The values that changed on a commitment or Plan row. */
+export type PatchRow =
+  | ({ table: "commitments"; id: string } & Partial<Omit<CommitmentRow, "id">>)
+  | ({ table: "plan"; id: string } & Partial<Omit<PlanRow, "id">>);
+
+/** A row of a locked table that goes to the trash, or comes back from it as it was. */
+export type RowRef = { table: LockedTable; id: string };
 
 /** A source, new or changed, written whole, with where its next row lands. */
 export type SourceEffect = { op: "set"; source: RepeatSource; nextDue: Ymd | null } | { op: "delete"; id: string };
@@ -71,13 +127,22 @@ export type NoticeEffect =
 export type MoneyEffects = {
   inserts: readonly InsertRow[];
   patches: readonly PatchRow[];
+  deletes: readonly RowRef[];
+  restores: readonly RowRef[];
   sources: readonly SourceEffect[];
   /** The whole engine state when it changed, else null. */
   state: EngineState | null;
   notices: readonly NoticeEffect[];
 };
 
-export type CommandResult = { ok: true; effects: MoneyEffects } | { ok: false; refusal: string };
+export type CommandResult =
+  | {
+      ok: true;
+      effects: MoneyEffects;
+      /** `deleteRow`: the months whose Kept recounts once the row has gone, as the screen says them. */
+      recounts?: readonly string[];
+    }
+  | { ok: false; refusal: string };
 
 /** How far the When wheel reaches, in pay months from the current one. It never goes before the first. */
 export const WHEEL_BACK = 4;
@@ -86,6 +151,7 @@ export const WHEEL_AHEAD = 6;
 const MAX_A_MONTH: Sen = 10_000_000;
 const LEAST_SALARY: Sen = 50_000;
 const LEAST_SIDE_MONEY: Sen = 100;
+const LEAST_COMMITMENT: Sen = 100;
 /** Half a month: a source's new day doesn't first land any sooner than this after its last row. */
 const LEAST_DAYS_AFTER_LAST_ROW = 15;
 
@@ -98,7 +164,7 @@ type Draft = {
   commitments: readonly CommitmentRow[];
   plan: readonly PlanRow[];
   /** Rows a source owes now, added on top of any top-ups. */
-  rows: readonly InsertRow[];
+  rows: readonly MoneyInInsert[];
 };
 
 const draftOf = ({ state, sources, commitments, plan }: CommandFacts): Draft => ({
@@ -135,7 +201,7 @@ function repeatRows(facts: CommandFacts, sourceId: string) {
 }
 
 /** The difference on each of a source's rows, against what its steps now say that natural date comes to. */
-function topUps(facts: CommandFacts, source: RepeatSource): InsertRow[] {
+function topUps(facts: CommandFacts, source: RepeatSource): MoneyInInsert[] {
   return repeatRows(facts, source.id).flatMap(({ natural, row }) => {
     const net = facts.postings
       .filter((posting) => posting.kind === "topup" && posting.of === row.id)
@@ -147,47 +213,74 @@ function topUps(facts: CommandFacts, source: RepeatSource): InsertRow[] {
   });
 }
 
-function addedRow(source: RepeatSource, natural: Ymd, date: Ymd, amount: Sen): InsertRow {
+function addedRow(source: RepeatSource, natural: Ymd, date: Ymd, amount: Sen): MoneyInInsert {
   const posting = { sourceId: source.id, natural, kind: "repeat" as const, of: null };
   return { ref: `repeat:${source.id}:${natural}`, table: "moneyIn", what: source.name, amount, date, posting };
 }
 
+/** How a locked table got from `before` to `after`. A row with an id it has never had is new, and that id is its `ref`. */
+function rowChanges<Table extends LockedTable, Row extends { id: string }>(
+  table: Table,
+  before: readonly Row[],
+  after: readonly Row[],
+  trashed: readonly Row[],
+) {
+  const has = (rows: readonly Row[], id: string) => rows.some((row) => row.id === id);
+  const arrived = after.filter((row) => !has(before, row.id));
+  const patches = after.flatMap((row) => {
+    const old = before.find((candidate) => candidate.id === row.id);
+    if (!old) return [];
+    const keys = (Object.keys(row) as (keyof Row)[]).filter((key) => row[key] !== old[key]);
+    return keys.length ? [{ table, id: row.id, ...Object.fromEntries(keys.map((key) => [key, row[key]])) }] : [];
+  });
+  return {
+    added: arrived.filter((row) => !has(trashed, row.id)),
+    patches,
+    deletes: before.filter((row) => !has(after, row.id)).map(({ id }): RowRef => ({ table, id })),
+    restores: arrived.filter((row) => has(trashed, row.id)).map(({ id }): RowRef => ({ table, id })),
+  };
+}
+
 /** Works out what to write from where the draft ended up, so a change that comes to nothing writes nothing. */
-function settle(facts: CommandFacts, draft: Draft, actor: Actor, what: string): CommandResult {
-  const inserts: InsertRow[] = [...draft.rows];
+function settle(facts: CommandFacts, draft: Draft, actor: Actor, what: string): Extract<CommandResult, { ok: true }> {
+  const moneyIn: MoneyInInsert[] = [...draft.rows];
   const sources: SourceEffect[] = [];
   for (const source of draft.sources) {
     const before = facts.sources.find((s) => s.id === source.id);
     const nextDue = dueOf(source, draft.state);
     if (before && same(before, source) && dueOf(before, facts.state) === nextDue) continue;
     sources.push({ op: "set", source, nextDue });
-    inserts.push(...topUps(facts, source));
+    moneyIn.push(...topUps(facts, source));
   }
   for (const { id } of facts.sources) {
     if (!draft.sources.some((source) => source.id === id)) sources.push({ op: "delete", id });
   }
-  const movedFrom = <Row extends { id: string; from: Ymd }>(
-    table: PatchRow["table"],
-    rows: readonly Row[],
-    before: readonly Row[],
-  ): PatchRow[] =>
-    rows.flatMap((row) =>
-      before.find((old) => old.id === row.id)?.from === row.from ? [] : [{ table, id: row.id, from: row.from }],
-    );
-  const patches = [
-    ...movedFrom("commitments", draft.commitments, facts.commitments),
-    ...movedFrom("plan", draft.plan, facts.plan),
+  const commitments = rowChanges("commitments", facts.commitments, draft.commitments, facts.trashed.commitments);
+  const plan = rowChanges("plan", facts.plan, draft.plan, facts.trashed.plan);
+  const inserts: InsertRow[] = [
+    ...moneyIn,
+    ...commitments.added.map(({ id, ...row }): InsertRow => ({ ref: id, table: "commitments", ...row })),
+    ...plan.added.map(({ id, ...row }): InsertRow => ({ ref: id, table: "plan", ...row })),
   ];
+  const patches = [...commitments.patches, ...plan.patches] as PatchRow[];
+  const deletes = [...commitments.deletes, ...plan.deletes];
+  const restores = [...commitments.restores, ...plan.restores];
   const state = same(facts.state, draft.state) ? null : draft.state;
 
-  const notices: NoticeEffect[] = inserts.map((row) => ({
+  const notices: NoticeEffect[] = moneyIn.map((row) => ({
     kind: row.posting.kind === "topup" ? "top_up_added" : "row_added",
     ref: row.ref,
     actor,
   }));
-  const changed = inserts.length > 0 || patches.length > 0 || sources.length > 0 || state !== null;
+  const changed =
+    inserts.length > 0 ||
+    patches.length > 0 ||
+    deletes.length > 0 ||
+    restores.length > 0 ||
+    sources.length > 0 ||
+    state !== null;
   if (changed && actor === "claude") notices.push({ kind: "claude_changed", what, actor });
-  return { ok: true, effects: { inserts, patches, sources, state, notices } };
+  return { ok: true, effects: { inserts, patches, deletes, restores, sources, state, notices } };
 }
 
 // ---- re-anchoring ---------------------------------------------------------------------------------------------------
@@ -247,12 +340,23 @@ function leftBy(state: EngineState): (ref: string, from: Ymd) => Payday | null {
 /**
  * Where a date goes. `to` is the new start it would go to, if any. If there's none, or going there would take it past
  * its Until, or onto or past a date of its own name that's staying and so change which of them counts, it goes back to
- * `was`, its date before any change being replaced. That's the date itself when nothing is being replaced.
+ * `was`, its date before any change being replaced. That's the date itself when nothing is being replaced. An Until set
+ * since can stop it going back too, and then it stays where it is. `rivals` are the rows of its name going to the same
+ * date: two can't share one, so the nearer takes it, or else the later, and they stay in order.
  */
-function placed(to: Ymd | undefined, from: Ymd, was: Ymd, until: Ymd | null, staying: readonly Ymd[]): Ymd {
-  if (!to || (until && to > until)) return was;
+function placed(
+  to: Ymd | undefined,
+  from: Ymd,
+  was: Ymd,
+  until: Ymd | null,
+  staying: readonly Ymd[],
+  rivals: readonly Ymd[],
+): Ymd {
+  const back = until && was > until ? from : was;
+  if (!to || (until && to > until)) return back;
   const inTheWay = (other: Ymd) => (from < to ? other > from && other <= to : other >= to && other < from);
-  return staying.some(inTheWay) ? was : to;
+  const nearer = (other: Ymd) => (from < to ? other > from : inTheWay(other));
+  return staying.some(inTheWay) || rivals.some(nearer) ? back : to;
 }
 
 const fromsOf = (draft: Draft) => [
@@ -263,6 +367,33 @@ const fromsOf = (draft: Draft) => [
 
 /** One row being re-anchored. `refAt` names it on a date, and `to` is the new start it would go to. */
 type Placing = { refAt: (date: Ymd) => string; from: Ymd; was: Ymd; until: Ymd | null; to: Ymd | undefined };
+
+/**
+ * Where each row of a family goes. Placed one by one, two can still meet on a date: one going back to where another is
+ * staying or going, or two going back to one. Then a row already on it keeps it, or else the nearer, or else the later,
+ * as with rivals, and the other keeps the date it's on. That doesn't depend on the order they're read in. No two are on
+ * one date now, so even with every row keeping its date there would still be none.
+ */
+function settled(family: readonly Placing[]): Ymd[] {
+  const dates = family.map((row) => {
+    const staying = family.filter((other) => !other.to).map((other) => other.was);
+    const rivals = family.filter((other) => other !== row && other.to === row.to).map((other) => other.from);
+    return placed(row.to, row.from, row.was, row.until, staying, rivals);
+  });
+  const away = (i: number) => Math.abs(daysBetween(family[i].from, dates[i]));
+  for (;;) {
+    const meeting = family.flatMap((row, i) => {
+      const met = dates[i] !== row.from && dates.some((date, k) => k !== i && date === dates[i]);
+      return met ? [i] : [];
+    });
+    if (meeting.length === 0) return dates;
+    const giving = meeting.reduce((a, b) => {
+      const farther = away(b) > away(a) || (away(b) === away(a) && family[b].from < family[a].from);
+      return farther ? b : a;
+    });
+    dates[giving] = family[giving].from;
+  }
+}
 
 /**
  * Moves what counts from a pay month as the starts go from `before` to `after`, for pay months past `pm`. `undone` is
@@ -298,8 +429,7 @@ function reanchor(
     to: newStart(refAt(from), from, was),
   });
   const place = (row: Placing, family: readonly Placing[]) => {
-    const staying = family.filter((other) => !other.to).map((other) => other.was);
-    const at = placed(row.to, row.from, row.was, row.until, staying);
+    const at = settled(family)[family.indexOf(row)];
     // Left there: it couldn't go to its new start, or it was already on one of the new starts.
     const leftThere = at !== row.to && (row.to !== undefined || newStarts.has(at));
     if (at !== row.was || leftThere) anchors.push({ ref: row.refAt(at), was: row.was });
@@ -433,21 +563,31 @@ function amountProblem(amount: Sen, least: Sen): string | null {
   return null;
 }
 
+/** A pay-month start the When wheel offers, by its natural date or where it shows. It never goes before the first. */
+function wheelStart(facts: CommandFacts, from: Ymd): { pm: number; natural: Ymd; shown: Ymd } | null {
+  const current = currentPm(facts.state, facts.today);
+  for (const { natural, pm } of naturalStarts(facts.state)) {
+    if (pm > current + WHEEL_AHEAD) break;
+    if (pm < current - WHEEL_BACK) continue;
+    const shown = shownOf(facts.state, natural);
+    if (natural === from || shown === from) return { pm, natural, shown };
+  }
+  return null;
+}
+
+const nextPayday = (facts: CommandFacts) => dayMonth(shownStart(facts.state, currentPm(facts.state, facts.today) + 1));
+
+const pickAPayday = (facts: CommandFacts) => `Pick a payday. The next one is ${nextPayday(facts)}.`;
+
 /**
- * The natural date a new amount counts from: a pay-month start the wheel offers, by its natural date or where it shows,
- * or the source's first date. Anything else was never offered, so it's refused with the next payday.
+ * The natural date a new amount counts from: a pay-month start the wheel offers or the source's first date. Anything
+ * else was never offered, so it's refused with the next payday.
  */
 function stepStart(facts: CommandFacts, source: RepeatSource, from: Ymd): Ymd | { refusal: string } {
   const first = firstFrom(source);
   if (from === first) return first;
-  const current = currentPm(facts.state, facts.today);
-  let natural: Ymd | null = null;
-  for (const start of naturalStarts(facts.state)) {
-    if (start.pm > current + WHEEL_AHEAD || natural) break;
-    if (start.pm < current - WHEEL_BACK) continue;
-    if (start.natural === from || shownOf(facts.state, start.natural) === from) natural = start.natural;
-  }
-  if (!natural) return { refusal: `Pick a payday. The next one is ${dayMonth(shownStart(facts.state, current + 1))}.` };
+  const natural = wheelStart(facts, from)?.natural;
+  if (!natural) return { refusal: pickAPayday(facts) };
   if (natural < first) return { refusal: `${source.name} starts on ${dayMonth(first)}. Pick that day or later.` };
   return natural;
 }
@@ -520,10 +660,13 @@ function removeSource(facts: CommandFacts, command: Extract<MoneyCommand, { kind
   const { state: now } = facts;
   const set = now.paydays.filter((payday, i) => i > 0 && payday.sourceId === source.id);
   const state: EngineState = { ...now, paydays: now.paydays.filter((payday) => !set.includes(payday)) };
-  // The starts differ from the pay month the first of them followed, even if that has since passed.
+  // The starts differ from the pay month the first of them followed, even if that has since passed. A source that set
+  // no payday changes no start, so nothing moves.
   const draft = draftOf(facts);
   const followed = pmAt(now, set[0]?.after, facts.today);
-  const { draft: back } = reanchor(draft, undoPaydays(draft, set), now, state, state, followed, facts.today);
+  const back = set.length
+    ? reanchor(draft, undoPaydays(draft, set), now, state, state, followed, facts.today).draft
+    : draft;
   const kept = back.sources.filter((s) => s.id !== source.id);
   return settle(facts, { ...back, state, sources: kept }, actor, source.name);
 }
@@ -560,7 +703,7 @@ function addSource(facts: CommandFacts, command: Extract<MoneyCommand, { kind: "
   };
   const draft = source.startsPayMonth ? changePayday(facts, source, day) : draftOf(facts);
   // Facts can be late: each date already passed gets its row now, on the source's own day.
-  const rows: InsertRow[] = [];
+  const rows: MoneyInInsert[] = [];
   for (let date = onOrAfter(from, day); date <= facts.today; date = nextMonth(date, day)) {
     rows.push(addedRow(source, date, date, amount));
   }
@@ -571,6 +714,257 @@ function addSource(facts: CommandFacts, command: Extract<MoneyCommand, { kind: "
   const nextNatural = nextDue(source, draft.state, passed)?.natural ?? null;
   const sources = [...draft.sources, { ...source, nextNatural }];
   return settle(facts, { ...draft, sources, rows }, actor, name);
+}
+
+// ---- commitments ----------------------------------------------------------------------------------------------------
+// Rows are never overwritten by a change. A new amount or day is a new row from its date, and the rows before it keep
+// what they were. Each name has one end, its newest row's.
+
+const isRealDay = (day: Ymd) => isDay(day) && day <= LAST_DAY;
+
+const isCommitmentAmount = (amount: Sen | null) =>
+  amount !== null && Number.isSafeInteger(amount) && amount >= LEAST_COMMITMENT;
+
+const sameName = (what: string) => (row: CommitmentRow) => nameKey(row.what) === nameKey(what);
+
+const newestOf = (rows: readonly CommitmentRow[], what: string): CommitmentRow | null =>
+  rows.filter(sameName(what)).reduce<CommitmentRow | null>((newest, row) => {
+    return !newest || row.from > newest.from ? row : newest;
+  }, null);
+
+const withRow = (rows: readonly CommitmentRow[], id: string, values: Partial<CommitmentRow>) =>
+  rows.map((row) => (row.id === id ? { ...row, ...values } : row));
+
+const endsBeforeItStarts = (rows: readonly CommitmentRow[]) => rows.some((row) => row.until && row.until < row.from);
+
+function endProblem({ until }: CommitmentEnd): string | null {
+  return until && !isRealDay(until) ? "Pick the day it ends." : null;
+}
+
+/** A name stops from `from`: what starts then or later goes, and the row running up to it ends the day before. */
+function removedFrom(rows: readonly CommitmentRow[], what: string, from: Ymd): CommitmentRow[] {
+  const kept = rows.filter((row) => !(sameName(what)(row) && row.from >= from));
+  const running = newestOf(kept, what);
+  if (!running || (running.until && running.until < from)) return kept;
+  return withRow(kept, running.id, { until: addDays(from, -1) });
+}
+
+function changeCommitments(
+  facts: CommandFacts,
+  command: Extract<MoneyCommand, { kind: "changeCommitments" }>,
+  actor: Actor,
+) {
+  const start = wheelStart(facts, command.from);
+  if (!start) return refuse(pickAPayday(facts));
+
+  const seen = new Set<string>();
+  for (const row of command.rows) {
+    const what = row.what.trim();
+    if (!what) return refuse("Give it a name, like Insurance.");
+    if (seen.has(nameKey(what))) return refuse(`${what} is already on the list.`);
+    seen.add(nameKey(what));
+    if (!isCommitmentAmount(row.amount)) return refuse("Enter an amount in ringgit.");
+    if (!isMonthDay(row.day)) return refuse("Pick a day of the month.");
+  }
+  const gone = new Set(command.removed.map(nameKey));
+  for (const { what } of [...command.rows, ...command.ends]) {
+    if (gone.has(nameKey(what))) return refuse(`${what.trim()} can't be changed and removed at once.`);
+  }
+
+  // What the person was looking at: the rows in effect at the next pay month's start. A name that had ended by then
+  // wasn't on the list, so bringing it back starts a new run.
+  const next = shownStart(facts.state, currentPm(facts.state, facts.today) + 1);
+  const listed = inEffectOn(facts.commitments, next);
+  const newEnds = new Map(command.ends.map((end) => [nameKey(end.what), end.until]));
+
+  let rows: readonly CommitmentRow[] = facts.commitments;
+  const onTheDate = (what: string) => rows.find((row) => sameName(what)(row) && row.from === start.shown);
+
+  for (const end of command.ends) {
+    const problem = endProblem(end);
+    if (problem) return refuse(problem);
+    const key = nameKey(end.what);
+    const change = command.rows.find((row) => nameKey(row.what) === key);
+    const newest = newestOf(rows, end.what);
+    if (!newest && !change) return refuse(`${end.what.trim()} isn't in your commitments.`);
+    if (!newest || (change && !listed.has(key))) continue;
+    // Asked again, the row on this date already says all of it.
+    const here = onTheDate(end.what);
+    const again = here?.until === end.until && here?.amount === change?.amount && here?.day === change?.day;
+    if (!again) rows = withRow(rows, newest.id, { until: end.until });
+  }
+
+  const before = inEffectOn(rows, start.shown);
+  for (const change of command.rows) {
+    const key = nameKey(change.what);
+    const prev = before.get(key);
+    const here = onTheDate(change.what);
+    const newest = newestOf(rows, change.what);
+    // A name that wasn't on the list is a new run: its newest row doesn't have this end yet, and this row takes it.
+    const runEnd = newEnds.has(key) && newest?.until !== newEnds.get(key) ? { until: newEnds.get(key) ?? null } : {};
+    if (prev && prev.amount === change.amount && prev.day === change.day) {
+      rows = withRow(rows, prev.id, runEnd);
+    } else if (here) {
+      rows = withRow(rows, here.id, { amount: change.amount, day: change.day, ...runEnd });
+    } else {
+      const kept = (listed.has(key) ? newest?.until : null) ?? prev?.until ?? null;
+      const until = newEnds.has(key) ? (newEnds.get(key) ?? null) : kept;
+      const what = newest?.what ?? change.what.trim();
+      const { amount, day } = change;
+      rows = [...rows, { id: `commitment:${key}:${start.shown}`, what, amount, day, from: start.shown, until }];
+    }
+  }
+  for (const what of command.removed) rows = removedFrom(rows, what, start.shown);
+
+  if (endsBeforeItStarts(rows)) return refuse("It can't end before it starts.");
+  const names = [...command.rows.map((row) => row.what), ...command.removed, ...command.ends.map((end) => end.what)];
+  const said = names.map((name) => newestOf(facts.commitments, name)?.what ?? name.trim());
+  return settle(facts, { ...draftOf(facts), commitments: rows }, actor, andList([...new Set(said)]));
+}
+
+function changeEnds(facts: CommandFacts, command: Extract<MoneyCommand, { kind: "changeEnds" }>, actor: Actor) {
+  let rows: readonly CommitmentRow[] = facts.commitments;
+  for (const end of command.ends) {
+    const problem = endProblem(end);
+    if (problem) return refuse(problem);
+    const newest = newestOf(rows, end.what);
+    if (!newest) return refuse(`${end.what.trim()} isn't in your commitments.`);
+    rows = withRow(rows, newest.id, { until: end.until });
+  }
+  if (endsBeforeItStarts(rows)) return refuse("It can't end before it starts.");
+  const what = andList(command.ends.map((end) => newestOf(rows, end.what)?.what ?? ""));
+  return settle(facts, { ...draftOf(facts), commitments: rows }, actor, what);
+}
+
+const ROW_GONE = "That row isn't here any more.";
+const DATE_TAKEN = "That date already has a row.";
+const CANT_COME_BACK = "That row can't come back now.";
+
+/** A date a person has now typed isn't the one a payday change moved, so undoing that change leaves it where it is. */
+const forgetAnchor = (state: EngineState, ref: string): EngineState => ({
+  ...state,
+  paydays: state.paydays.map((payday) => ({
+    ...payday,
+    anchors: payday.anchors.filter((anchor) => anchor.ref !== ref),
+  })),
+});
+
+function fixCommitment(facts: CommandFacts, command: Extract<MoneyCommand, { kind: "fixCommitment" }>, actor: Actor) {
+  const row = facts.commitments.find((candidate) => candidate.id === command.id);
+  if (!row) return refuse(ROW_GONE);
+  const what = command.what.trim();
+  const { amount, day, from, until } = command;
+  if (!what) return refuse("Give it a name.");
+  if (!isCommitmentAmount(amount)) return refuse("Enter an amount in ringgit.");
+  if (!isMonthDay(day)) return refuse("Pick a day of the month.");
+  if (!isRealDay(from)) return refuse("Pick the day it starts.");
+  if (until && !isRealDay(until)) return refuse("Pick the day it ends.");
+  // A row that stays where it is, by name and date, takes no date from another. So it can always be corrected.
+  const movesInto = from !== row.from || !sameName(what)(row);
+  const clash = facts.commitments.some((other) => other !== row && sameName(what)(other) && other.from === from);
+  if (movesInto && clash) return refuse(DATE_TAKEN);
+
+  const commitments = withRow(facts.commitments, row.id, { what, amount, day, from, until });
+  if (endsBeforeItStarts(commitments)) return refuse("It can't end before it starts.");
+  const state = from === row.from ? facts.state : forgetAnchor(facts.state, commitmentRef(row.id));
+  return settle(facts, { ...draftOf(facts), state, commitments }, actor, what);
+}
+
+// ---- the Plan -------------------------------------------------------------------------------------------------------
+// What a person means to keep, by each pay month's natural date. Facts can be late; intentions can't.
+
+const PLAN = "Plan";
+
+const keepProblem = (keep: number) =>
+  Number.isInteger(keep) && keep >= 0 && keep <= 100 ? null : "Pick how much to keep, from 0% to 100%.";
+
+function planStart(facts: CommandFacts, from: Ymd): Ymd | { refusal: string } {
+  const start = wheelStart(facts, from);
+  if (!start) return { refusal: pickAPayday(facts) };
+  if (start.pm <= currentPm(facts.state, facts.today)) {
+    return { refusal: `What you keep can only change from your next payday, ${nextPayday(facts)}.` };
+  }
+  return start.natural;
+}
+
+function changeKeep(facts: CommandFacts, command: Extract<MoneyCommand, { kind: "changeKeep" }>, actor: Actor) {
+  const { keep } = command;
+  const problem = keepProblem(keep);
+  if (problem) return refuse(problem);
+  const from = planStart(facts, command.from);
+  if (typeof from !== "string") return refuse(from.refusal);
+  if (keepOn(facts.plan, from) === keep) return settle(facts, draftOf(facts), actor, PLAN);
+  const here = facts.plan.some((row) => row.from === from);
+  const plan = here
+    ? facts.plan.map((row) => (row.from === from ? { ...row, keep } : row))
+    : [...facts.plan, { id: `plan:${from}`, from, keep }];
+  return settle(facts, { ...draftOf(facts), plan }, actor, PLAN);
+}
+
+function fixPlan(facts: CommandFacts, command: Extract<MoneyCommand, { kind: "fixPlan" }>, actor: Actor) {
+  const { id, keep } = command;
+  const row = facts.plan.find((candidate) => candidate.id === id);
+  if (!row) return refuse(ROW_GONE);
+  const problem = keepProblem(keep);
+  if (problem) return refuse(problem);
+
+  const shown = shownOf(facts.state, row.from);
+  if (!command.from || command.from === row.from || command.from === shown) {
+    const plan = facts.plan.map((other) => (other === row ? { ...other, keep } : other));
+    return settle(facts, { ...draftOf(facts), plan }, actor, PLAN);
+  }
+  if (shown <= facts.today) return refuse("That row has started, so only its share can change.");
+  const from = planStart(facts, command.from);
+  if (typeof from !== "string") return refuse(from.refusal);
+  if (facts.plan.some((other) => other !== row && other.from === from)) return refuse(DATE_TAKEN);
+  const plan = facts.plan.map((other) => (other === row ? { ...other, keep, from } : other));
+  return settle(facts, { ...draftOf(facts), state: forgetAnchor(facts.state, planRef(id)), plan }, actor, PLAN);
+}
+
+// ---- deleting a row, with Undo --------------------------------------------------------------------------------------
+
+/** The pay months so far that a commitment row left in, by name. Two can share a name after a new day. */
+function monthsPaidIn(facts: CommandFacts, id: string): string[] {
+  const months = new Set<string>();
+  for (let pm = 0; pm <= currentPm(facts.state, facts.today); pm += 1) {
+    const { from, to } = pmInfo(facts.state, pm);
+    if (commitmentEvents(facts.commitments, from, to).some((event) => event.row.id === id)) months.add(monthShort(to));
+  }
+  return [...months];
+}
+
+function deleteRow(facts: CommandFacts, { table, id }: Extract<MoneyCommand, { kind: "deleteRow" }>, actor: Actor) {
+  const draft = draftOf(facts);
+  if (table === "plan") {
+    const row = facts.plan.find((candidate) => candidate.id === id);
+    if (!row) return { ...settle(facts, draft, actor, PLAN), recounts: [] };
+    if (!facts.plan.some((other) => other.from < row.from))
+      return refuse("The first row of your Plan can't be deleted.");
+    const plan = facts.plan.filter((other) => other !== row);
+    // A Plan row sets the aim, and Kept doesn't read that.
+    return { ...settle(facts, { ...draft, plan }, actor, PLAN), recounts: [] };
+  }
+  const row = facts.commitments.find((candidate) => candidate.id === id);
+  if (!row) return { ...settle(facts, draft, actor, ""), recounts: [] };
+  const commitments = facts.commitments.filter((other) => other !== row);
+  return { ...settle(facts, { ...draft, commitments }, actor, row.what), recounts: monthsPaidIn(facts, id) };
+}
+
+function restoreRow(facts: CommandFacts, { table, id }: Extract<MoneyCommand, { kind: "restoreRow" }>, actor: Actor) {
+  const draft = draftOf(facts);
+  if (table === "plan") {
+    if (facts.plan.some((row) => row.id === id)) return settle(facts, draft, actor, PLAN);
+    const row = facts.trashed.plan.find((candidate) => candidate.id === id);
+    if (!row) return refuse(CANT_COME_BACK);
+    if (facts.plan.some((other) => other.from === row.from)) return refuse(DATE_TAKEN);
+    return settle(facts, { ...draft, plan: [...facts.plan, row] }, actor, PLAN);
+  }
+  if (facts.commitments.some((row) => row.id === id)) return settle(facts, draft, actor, "");
+  const row = facts.trashed.commitments.find((candidate) => candidate.id === id);
+  if (!row) return refuse(CANT_COME_BACK);
+  if (facts.commitments.some((other) => sameName(row.what)(other) && other.from === row.from))
+    return refuse(DATE_TAKEN);
+  return settle(facts, { ...draft, commitments: [...facts.commitments, row] }, actor, row.what);
 }
 
 /** Works out what a command would write. Nothing is written here. */
@@ -586,6 +980,20 @@ export function applyCommand(facts: CommandFacts, command: MoneyCommand, actor: 
       return removeSource(facts, command, actor);
     case "addSource":
       return addSource(facts, command, actor);
+    case "changeCommitments":
+      return changeCommitments(facts, command, actor);
+    case "changeEnds":
+      return changeEnds(facts, command, actor);
+    case "changeKeep":
+      return changeKeep(facts, command, actor);
+    case "fixCommitment":
+      return fixCommitment(facts, command, actor);
+    case "fixPlan":
+      return fixPlan(facts, command, actor);
+    case "deleteRow":
+      return deleteRow(facts, command, actor);
+    case "restoreRow":
+      return restoreRow(facts, command, actor);
   }
 }
 
@@ -596,10 +1004,20 @@ export function applyCommand(facts: CommandFacts, command: MoneyCommand, actor: 
 export function applyEffects(facts: CommandFacts, effects: MoneyEffects): CommandFacts {
   const moneyIn = [...facts.moneyIn];
   const postings = [...facts.postings];
+  const commitments = [...facts.commitments];
+  const plan = [...facts.plan];
   for (const row of effects.inserts) {
-    const id = `${row.ref}#${moneyIn.length}`;
-    moneyIn.push({ id, what: row.what, amount: row.amount, date: row.date });
-    postings.push({ recordId: id, ...row.posting });
+    if (row.table === "moneyIn") {
+      const id = `${row.ref}#${moneyIn.length}`;
+      moneyIn.push({ id, what: row.what, amount: row.amount, date: row.date });
+      postings.push({ recordId: id, ...row.posting });
+    } else if (row.table === "commitments") {
+      const { ref, table: _, ...values } = row;
+      commitments.push({ id: `${ref}#${commitments.length + facts.trashed.commitments.length}`, ...values });
+    } else {
+      const { ref, table: _, ...values } = row;
+      plan.push({ id: `${ref}#${plan.length + facts.trashed.plan.length}`, ...values });
+    }
   }
   let sources = [...facts.sources];
   for (const effect of effects.sources) {
@@ -608,11 +1026,32 @@ export function applyEffects(facts: CommandFacts, effects: MoneyEffects): Comman
       sources = sources.map((source) => (source.id === effect.source.id ? effect.source : source));
     } else sources.push(effect.source);
   }
-  const moved = new Map(effects.patches.map((patch) => [`${patch.table}:${patch.id}`, patch.from]));
-  const commitments = facts.commitments.map((row) => ({
-    ...row,
-    from: moved.get(`commitments:${row.id}`) ?? row.from,
-  }));
-  const plan = facts.plan.map((row) => ({ ...row, from: moved.get(`plan:${row.id}`) ?? row.from }));
-  return { ...facts, state: effects.state ?? facts.state, moneyIn, postings, sources, commitments, plan };
+
+  const table = <Row extends { id: string }>(name: LockedTable, rows: readonly Row[], bin: readonly Row[]) => {
+    const refs = (list: readonly RowRef[]) => new Set(list.filter((ref) => ref.table === name).map((ref) => ref.id));
+    const deleted = refs(effects.deletes);
+    const restored = refs(effects.restores);
+    const live = rows.map((row) => {
+      const patch = effects.patches.find((candidate) => candidate.table === name && candidate.id === row.id);
+      if (!patch) return row;
+      const { table: _, ...values } = patch;
+      return { ...row, ...values };
+    });
+    return {
+      live: [...live.filter((row) => !deleted.has(row.id)), ...bin.filter((row) => restored.has(row.id))],
+      bin: [...bin.filter((row) => !restored.has(row.id)), ...live.filter((row) => deleted.has(row.id))],
+    };
+  };
+  const nextCommitments = table("commitments", commitments, facts.trashed.commitments);
+  const nextPlan = table("plan", plan, facts.trashed.plan);
+  return {
+    ...facts,
+    state: effects.state ?? facts.state,
+    moneyIn,
+    postings,
+    sources,
+    commitments: nextCommitments.live,
+    plan: nextPlan.live,
+    trashed: { commitments: nextCommitments.bin, plan: nextPlan.bin },
+  };
 }

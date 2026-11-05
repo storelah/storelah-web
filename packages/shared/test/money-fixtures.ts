@@ -1,6 +1,16 @@
 // Aina's sample, as poc.html seeds it, on the prototype's clock: Sunday 15 November 2026. Amounts are in sen.
 import type { EngineState, Payday } from "../src/money/calendar";
-import type { CommandFacts, Posting } from "../src/money/commands";
+import assert from "node:assert/strict";
+
+import {
+  applyCommand,
+  applyEffects,
+  type Actor,
+  type CommandFacts,
+  type MoneyCommand,
+  type MoneyEffects,
+  type Posting,
+} from "../src/money/commands";
 import { amountOn, landsOn, nextDue, type RepeatSource } from "../src/money/schedule";
 import type { MoneyFacts, MoneyRow } from "../src/money/values";
 import { addDays, dayIn, daysBetween } from "../src/money/ymd";
@@ -168,7 +178,7 @@ export function ainaCommands(over: Partial<CommandFacts> = {}): CommandFacts {
   const postings: Posting[] = facts.moneyIn
     .filter((row) => row.what === "Salary")
     .map((row) => ({ recordId: row.id, sourceId: "salary", natural: row.date, kind: "repeat", of: null }));
-  return { ...facts, postings, ...over };
+  return { ...facts, postings, trashed: { commitments: [], plan: [] }, ...over };
 }
 
 /** The clock moves on, and every row due by then lands, oldest first: the tick, as far as a test needs it. */
@@ -187,4 +197,31 @@ export function tickTo(facts: CommandFacts, today: string): CommandFacts {
     return at;
   });
   return { ...facts, today, moneyIn, postings, sources };
+}
+
+/** What a command that comes to nothing writes. */
+export const NOTHING: MoneyEffects = {
+  inserts: [],
+  patches: [],
+  deletes: [],
+  restores: [],
+  sources: [],
+  state: null,
+  notices: [],
+};
+
+export function effects(facts: CommandFacts, command: MoneyCommand, actor: Actor = "person"): MoneyEffects {
+  const result = applyCommand(facts, command, actor);
+  assert.ok(result.ok, result.ok ? "" : result.refusal);
+  return result.effects;
+}
+
+/** The facts once a command has been written. */
+export const run = (facts: CommandFacts, command: MoneyCommand, actor: Actor = "person") =>
+  applyEffects(facts, effects(facts, command, actor));
+
+export function refusal(facts: CommandFacts, command: MoneyCommand): string {
+  const result = applyCommand(facts, command, "person");
+  assert.ok(!result.ok, "It should have been refused.");
+  return result.refusal;
 }
