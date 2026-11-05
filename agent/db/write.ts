@@ -9,13 +9,19 @@
  * capture row that goes with it has a derived id too and is only written when the record was actually created.
  *
  * Values are validated with the collection's record schema exactly like the capture pipeline's `lenient` step: a value
- * that breaks its field's rule is dropped and the rest is kept; a row with nothing left is not saved.
+ * that breaks its field's rule is dropped and the rest is kept; a row with nothing left is not saved. A change checks
+ * only the values it changes (patchedValues).
+ *
+ * Every write is speech's. A locked table, or an app row, is refused in words (WriteRefusedError, which
+ * record-limits.ts limitErrorMessage reads) before anything is written; records_write_guard holds the same line.
  */
 import { and, eq, inArray, sql } from "drizzle-orm";
-import { withTenant } from "@/lib/db/client";
+import { withTenant, type Tx } from "@/lib/db/client";
 import * as t from "@/lib/db/schema";
+import { WriteRefusedError } from "@/lib/record-limits";
 import { restoreRecords, trashRecords } from "@/lib/record-trash";
-import { writeRecords } from "@/lib/record-write";
+import { writeRecords, writeRefusal } from "@/lib/record-write";
+import type { WriteOp } from "@storelah/shared/records/write-policy";
 import { isBlankRecord, validateRecord } from "@/lib/registry/validate";
 import { captureRowEntries, stripDevicePlaces } from "@storelah/shared/location";
 import { agentConfig } from "../config";
@@ -49,6 +55,12 @@ function fillDefaultNow(fields: t.Field[], row: Record<string, unknown>): Record
 
 /** Who every write here is, for records_write_guard: the agent writes what somebody said. */
 const SPEECH = { actor: "speech" } as const;
+
+/** Throws the reason in words when speech can't do `op` to rows with these sources in this table. */
+async function refuseUnlessSpeechMay(tx: Tx, tenantId: string, collectionId: string, op: WriteOp, sources: readonly string[]): Promise<void> {
+  const refused = await writeRefusal(tx, tenantId, collectionId, SPEECH.actor, op, sources);
+  if (refused) throw new WriteRefusedError(refused);
+}
 
 export const recordIdFor = (sessionId: string, turnId: string, collectionId: string) => uuidv5(`${sessionId}:${turnId}:${collectionId}`);
 export const clarifyCaptureIdFor = (sessionId: string, turnId: string) => uuidv5(`${sessionId}:${turnId}:clarify`);
@@ -118,6 +130,7 @@ export async function writeRecord(input: WriteRecordInput): Promise<WriteRecordR
   };
 
   return withTenant(input.tenantId, async (tx) => {
+    await refuseUnlessSpeechMay(tx, input.tenantId, table.collectionId, "insert", [input.source]);
     const inserted = await writeRecords(tx, { tenantId: input.tenantId }, { op: "insert", rows: [{ id: recordId, collectionId: table.collectionId, data, source: input.source }], skipExisting: true });
     if (inserted.length === 0) return { recordId, created: false, captureId: null, data };
 
@@ -242,19 +255,39 @@ async function setCaptureStatus(tenantId: string, recordId: string, status: t.Ca
 
 export type UpdateResult = { recordId: string; collectionId: string; data: Record<string, unknown>; dropped: string[] };
 
-/** Merges `patch` into the record's values, re-validated against the collection's current fields. */
+/**
+ * An entry's values after a spoken change: only the values `patch` gives for the table's fields are checked (leniently:
+ * one its field won't take is dropped), and every other field keeps its stored value as it is. So renaming an entry
+ * can't erase a value speech couldn't have stored, a −200. A column taken away is left behind. `dropped` is the keys
+ * given that came to nothing. Null when the entry would be left with nothing.
+ */
+export function patchedValues(fields: FieldRow[], stored: Record<string, unknown>, patch: Record<string, unknown>): { data: Record<string, unknown>; dropped: string[] } | null {
+  const known = new Set(fields.map((f) => f.key));
+  const given = Object.fromEntries(Object.entries(patch).filter(([k]) => known.has(k)));
+  const changed = fields.filter((f) => f.key in given);
+  const first = validateRecord(changed, given);
+  let checked: Record<string, unknown> = first.ok ? first.value : {};
+  if (!first.ok) {
+    const bad = new Set(first.errors.map((e) => e.replace(/^\/([^ ]*).*/, "$1")).filter(Boolean));
+    const second = validateRecord(changed.filter((f) => !bad.has(f.key)), given);
+    checked = second.ok ? second.value : {};
+  }
+  const data = Object.fromEntries(fields.map((f) => [f.key, f.key in checked ? checked[f.key] : (stored[f.key] ?? null)]));
+  if (isBlankRecord(data)) return null;
+  return { data, dropped: Object.keys(patch).filter((k) => !known.has(k) || data[k] == null || !(k in checked)) };
+}
+
+/** Changes some of the record's values (patchedValues), against the collection's current fields. */
 export async function updateRecord(tenantId: string, recordId: string, patch: Record<string, unknown>): Promise<UpdateResult | null> {
   return withTenant(tenantId, async (tx) => {
     const [row] = await tx.select().from(t.records).where(and(eq(t.records.tenantId, tenantId), eq(t.records.id, recordId))).limit(1);
     if (!row) return null;
+    await refuseUnlessSpeechMay(tx, tenantId, row.collectionId, "edit", [row.source]);
     const fields = await tx.select().from(t.fields).where(and(eq(t.fields.tenantId, tenantId), eq(t.fields.collectionId, row.collectionId)));
-    const known = new Set(fields.map((f) => f.key));
-    const merged = { ...row.data, ...Object.fromEntries(Object.entries(patch).filter(([k]) => known.has(k))) };
-    const data = lenient(fields, merged);
-    if (!data) return null;
-    const dropped = Object.keys(patch).filter((k) => !known.has(k) || data[k] == null);
-    await writeRecords(tx, { tenantId }, { op: "patch", id: recordId, data });
-    return { recordId, collectionId: row.collectionId, data, dropped };
+    const next = patchedValues(fields, row.data, patch);
+    if (!next) return null;
+    await writeRecords(tx, { tenantId }, { op: "patch", id: recordId, data: next.data });
+    return { recordId, collectionId: row.collectionId, ...next };
   }, SPEECH);
 }
 
@@ -300,12 +333,15 @@ export type MoveResult = { recordId: string; fromCollectionId: string; data: Rec
 /**
  * Moves a record to another table, keeping its id (so the web page's row and later corrections still find it).
  * Delete + insert in one transaction: the new collection numbers it (records_assign_seq) and recomputes occurred_at.
+ * Both tables must be open to speech, and the row one somebody added.
  */
 export async function moveRecord(tenantId: string, recordId: string, toCollectionId: string, table: TableCtx): Promise<MoveResult | null> {
   return withTenant(tenantId, async (tx) => {
     const [row] = await tx.select().from(t.records).where(and(eq(t.records.tenantId, tenantId), eq(t.records.id, recordId))).limit(1);
     if (!row) return null;
     if (row.collectionId === toCollectionId) return { recordId, fromCollectionId: row.collectionId, data: row.data, dropped: [] };
+    await refuseUnlessSpeechMay(tx, tenantId, row.collectionId, "moveTable", [row.source]);
+    await refuseUnlessSpeechMay(tx, tenantId, toCollectionId, "moveTable", [row.source]);
     const fromFields = await tx.select().from(t.fields).where(and(eq(t.fields.tenantId, tenantId), eq(t.fields.collectionId, row.collectionId)));
     const mapped = remapData(fromFields, table.fields, row.data);
     const data = lenient(table.fields, fillDefaultNow(table.fields, mapped.data));

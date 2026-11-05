@@ -65,5 +65,6 @@ export async function locateCapture(tenantId: string, captureId: string, pos: De
       n++;
     }
     return n;
-  });
+    // The capture's own rows, filled in for what was said: speech's, as the rest of capture.
+  }, { actor: "speech" });
 }

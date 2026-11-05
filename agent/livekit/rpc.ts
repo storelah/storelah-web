@@ -12,6 +12,7 @@ import { RpcError, type Room, type RpcInvocationData } from "@livekit/rtc-node";
 import { z } from "zod";
 import { LOCATION_LABEL_MAX } from "@storelah/shared/location";
 import { RPC, type IngestEvent, type PendingRecord, type RpcResponse, type TableCtx } from "../contracts";
+import { WriteRefusedError } from "@/lib/record-limits";
 import { AlreadySettledError, moveRecord, undoRecord, writeRecord } from "../db/write";
 import { UUID_RE } from "../db/uuid";
 import { parseValues } from "../extract/parse";
@@ -165,8 +166,11 @@ export function registerIngestRpc(room: Room, state: SessionState, agent: Ingest
           placeSet: !!p.placeSetIn?.includes(table.collectionId),
         }).catch((e: Error) => {
           if (e instanceof AlreadySettledError) return null;
+          if (e instanceof WriteRefusedError) return e;
           throw e;
         });
+        // A locked table (agent/db/write.ts): said in words, and the entry stays held to save somewhere open.
+        if (res instanceof WriteRefusedError) return fail(res.message);
         state.pending = null;
         // Saved or discarded on the web meanwhile: nothing was written, and nothing is waiting any more.
         if (!res) return fail("That entry was already saved or discarded.");
@@ -209,7 +213,11 @@ export function registerIngestRpc(room: Room, state: SessionState, agent: Ingest
         let table = findTable(state.schema.current().tables, name);
         if (!table) table = findTable((await state.schema.refresh()).tables, name);
         if (!table) return fail(`No table "${name}".`);
-        const res = await moveRecord(state.tenantId, record_id, table.collectionId, table);
+        const res = await moveRecord(state.tenantId, record_id, table.collectionId, table).catch((e: Error) => {
+          if (e instanceof WriteRefusedError) return e;
+          throw e;
+        });
+        if (res instanceof WriteRefusedError) return fail(res.message);
         if (!res) return fail("That entry could not be moved.");
         const turnId = state.recordTurns.get(record_id) ?? (state.last?.recordId === record_id ? state.last.turnId : "rpc");
         if (state.last?.recordId === record_id) state.last = { ...state.last, tableKey: table.key, data: res.data };

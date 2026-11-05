@@ -258,6 +258,20 @@ test("captureScopes: an in-app entry tries its app first, then every table; a mi
   assert.deepEqual(captureScopes([], "money"), [[]]);
 });
 
+test("captureScopes: a locked table is never a place to file, inside its app or out", () => {
+  const tables = [
+    { id: "plan", appId: "money", writePolicy: "locked" as const },
+    { id: "spending", appId: "money", writePolicy: "open" as const },
+    { id: "workouts", appId: "gym", writePolicy: "open" as const },
+  ];
+  const ids = (scopes: { id: string }[][]) => scopes.map((s) => s.map((c) => c.id));
+  assert.deepEqual(ids(captureScopes(tables, "money")), [["spending"], ["spending", "workouts"]]);
+  assert.deepEqual(ids(captureScopes(tables)), [["spending", "workouts"]]);
+  // An app whose only table is locked has nothing of its own to try: every open table, once.
+  assert.deepEqual(ids(captureScopes([tables[0], tables[2]], "money")), [["workouts"]]);
+  assert.deepEqual(captureScopes([tables[0]], "money"), [[]]);
+});
+
 test("tableScores: P(app) × P(table | app), best first", () => {
   const apps = [
     { key: "a0", tables: [{ key: "c0" }, { key: "c1" }] },

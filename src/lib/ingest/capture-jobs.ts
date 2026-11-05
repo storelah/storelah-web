@@ -7,7 +7,7 @@
  * outcome into that row (instead of inserting one), so the browser's capture id and the Notifications page see one entry.
  */
 import { randomUUID } from "node:crypto";
-import { and, asc, desc, eq, inArray, lt, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, lt, ne, sql } from "drizzle-orm";
 import { runCapture, type CaptureInput, type CaptureResult, type CaptureSuggestion } from "@/lib/ai/pipeline";
 import { db, withTenant } from "@/lib/db/client";
 import * as t from "@/lib/db/schema";
@@ -304,8 +304,8 @@ export function startCaptureSweeper() {
 /**
  * A capture as the dock and the Notifications entry card show it (GET /api/captures/:id): the row, where it was filed, and for a
  * held capture the field definitions of every suggested table (`decision.suggestions` does not carry them, and "What
- * will be saved" shows them) and every table of the person's apps (`places`), so the picker can save it into any of
- * them. Null when not found.
+ * will be saved" shows them) and every open table of the person's apps (`places`), so the picker can save it into any
+ * of them. Null when not found.
  */
 export async function captureView(tenantId: string, id: string): Promise<CaptureView | null> {
   return withTenant(tenantId, async (tx) => {
@@ -321,13 +321,14 @@ export async function captureView(tenantId: string, id: string): Promise<Capture
     const fieldsOf = (collectionId: string) => fieldRows.filter((f) => f.collectionId === collectionId);
     const held = cap.status === "needs_confirmation";
     const suggestionFields = held ? Object.fromEntries(suggested.map((c) => [c, fieldsOf(c)])) : undefined;
-    // A held entry can be saved into any of the person's tables ("Another app…"), so it carries them all.
+    // A held entry can be saved into any of the person's tables ("Another app…"), so it carries them all, but a locked
+    // one: speech can't write it, and confirmCapture would refuse it.
     const places = held
       ? await tx
           .select({ collectionId: t.collections.id, label: t.collections.label, appId: t.apps.id, appName: t.apps.name, appSlug: t.apps.slug, appIcon: t.apps.icon, appIconColor: t.apps.iconColor })
           .from(t.collections)
           .innerJoin(t.apps, and(eq(t.collections.appId, t.apps.id), eq(t.apps.tenantId, tenantId)))
-          .where(eq(t.collections.tenantId, tenantId))
+          .where(and(eq(t.collections.tenantId, tenantId), ne(t.collections.writePolicy, "locked")))
           .orderBy(desc(t.apps.createdAt), asc(t.collections.position))
       : undefined;
     if (!cap.collectionId) return { capture: { ...cap, entries: captureRowEntries(cap.entries) }, suggestionFields, places, stage, stageDetail, transcript };

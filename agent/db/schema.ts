@@ -27,10 +27,15 @@ async function fingerprint(tenantId: string): Promise<string> {
   return rows[0]?.v ?? "empty";
 }
 
-/** Loads a fresh snapshot: every collection of every app the tenant has, as TableCtx. */
+/**
+ * Loads a fresh snapshot: every collection of every app the tenant has, as TableCtx, but a locked one. Speech can't
+ * write a locked table (write-policy.ts), so the agent never names, files or moves into one. Locks are set when a
+ * template is adopted, with the table, so the fingerprint needs no column for them.
+ */
 export async function loadSchema(tenantId: string, cfg: Pick<AgentConfig, "requireAmount">): Promise<SchemaSnapshot> {
   const [version, collections] = await Promise.all([fingerprint(tenantId), listCollections(tenantId)]);
-  return { tenantId, tables: toTableCtx(collections, { requireAmount: cfg.requireAmount }), version: version.slice(0, 12), loadedAt: Date.now() };
+  const open = collections.filter((c) => c.writePolicy !== "locked");
+  return { tenantId, tables: toTableCtx(open, { requireAmount: cfg.requireAmount }), version: version.slice(0, 12), loadedAt: Date.now() };
 }
 
 export class SchemaCache {

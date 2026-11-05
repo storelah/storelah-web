@@ -39,7 +39,7 @@ import { isBlankRecord, validateRecord } from "@/lib/registry/validate";
 import { captureRowEntries } from "@storelah/shared/location";
 import { editedRows } from "@/lib/form-entry";
 import { limitErrorMessage, TableFullError, tableRoomError } from "@/lib/record-limits";
-import { writeRecords } from "@/lib/record-write";
+import { writeRecords, writeRefusal } from "@/lib/record-write";
 import { captureConfig } from "@/lib/ingest/config";
 import { parseValues } from "@/lib/ingest/parse";
 import { captureScopes, fillability, fuseRoute, habitDisagrees, asksWithoutValue, namesSubject, nothingToRecord, onlyNamesPlace, routeOutcome, subjectGate, subjectWords, thinEntry, withoutProformOnes, type TableScore } from "@/lib/ingest/plan";
@@ -87,6 +87,9 @@ import { fallbackUserPrompt, FALLBACK_SYSTEM_PROMPT } from "@/prompts/PROMPTS-IN
 import { buildQuestions, decideState, NONE, pastEntriesBlock, UNKNOWN, type AppCtx, type DecideContext } from "@/prompts/PROMPTS-INGEST-DATA/DECIDE/questions";
 
 type CollectionCtx = Awaited<ReturnType<typeof listCollectionsCached>>["collections"][number];
+
+/** Who a capture's writes are, for records_write_guard: what somebody said or typed, the actor that may do least. */
+const SPEECH = { actor: "speech" } as const;
 
 export type LabelDecision = { value: string; confidence: number; probabilities: Record<string, number> };
 
@@ -1032,7 +1035,7 @@ async function finish(d: Draft, given: Omit<typeof t.captures.$inferInsert, "tim
   if (!d.persist) return dryRun(d.input, row);
   let capture: t.Capture;
   try {
-    capture = await withTenant(d.input.tenantId, (tx) => writeOutcome(tx, d, values, row, records));
+    capture = await withTenant(d.input.tenantId, (tx) => writeOutcome(tx, d, values, row, records), SPEECH);
   } catch (e) {
     // Settled meanwhile (given up on by a sweep, say): nothing was written (the records rolled back); that outcome stands.
     if (e instanceof NotProcessingError) return e.current;
@@ -1229,7 +1232,8 @@ async function loadLastTable(tenantId: string): Promise<string | null> {
  * that table (its suggestion's, or the held rows when it is the table they were built for), else a fresh EXTRACT of the transcript for that table, dated from when it was said and validated leniently as
  * the pipeline does. The capture then reads "confirmed" with its records and table, like any capture saved after a
  * question. The extraction runs outside the transaction; the write re-checks the capture is still held, so a capture
- * settled meanwhile (by the voice agent, or another tab) is not saved twice.
+ * settled meanwhile (by the voice agent, or another tab) is not saved twice. A locked table is refused in words before
+ * anything is read or written, as speech can't write one.
  */
 export async function confirmCapture(
   tenantId: string,
@@ -1250,11 +1254,15 @@ export async function confirmCapture(
     // Read fresh (not the schema cache), so a table deleted or changed a moment ago is seen as it is now.
     const [row] = await tx.select().from(t.collections).where(and(eq(t.collections.tenantId, tenantId), eq(t.collections.id, targetId))).limit(1);
     if (!row) return { cap, col: undefined };
+    // A locked table is the app's to write: said in words here, before any model call, not left to the guard.
+    const refused = await writeRefusal(tx, tenantId, row.id, SPEECH.actor, "insert", [cap.kind]);
+    if (refused) return { cap, col: undefined, refused };
     const fields = await tx.select().from(t.fields).where(and(eq(t.fields.tenantId, tenantId), eq(t.fields.collectionId, row.id))).orderBy(asc(t.fields.position));
     return { cap, col: { ...row, fields } };
   });
   const { cap, col } = read;
   if (col === null) return { ok: false as const, errors: ["Pick an app to save it in"] };
+  if ("refused" in read && read.refused) return { ok: false as const, errors: [read.refused] };
   if (!col) return { ok: false as const, errors: ["That table no longer exists"] };
 
   let rows: Record<string, unknown>[];
@@ -1303,7 +1311,7 @@ export async function confirmCapture(
     // Settled meanwhile: throwing rolls the records back.
     if (!done) throw new Error(NOT_HELD);
     return { ok: true as const, recordIds, collectionId: col.id, entries: rows, fields: col.fields };
-  });
+  }, SPEECH);
   if (result.ok) rememberLastTable(tenantId, result.collectionId);
   return result;
 }
