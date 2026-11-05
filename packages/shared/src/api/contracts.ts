@@ -3,7 +3,7 @@
 // Objects allow extra properties: routes may add fields (§4.2 #9 is additive), never remove them. Timestamps are ISO
 // strings on the wire; local days are YYYY-MM-DD.
 /* eslint-disable @typescript-eslint/no-redeclare -- a TypeBox schema and its Static type share a name */
-import { Type, type Static, type TSchema } from "@sinclair/typebox";
+import { Type, type Static, type TProperties, type TSchema } from "@sinclair/typebox";
 
 import { MIN_DESIGN_REQUEST_CHARS } from "../ai/prompt-limits";
 import { APP_VIEWS } from "../app/views";
@@ -12,6 +12,7 @@ import {
   CAPTURE_STAGES,
   CAPTURE_STATUSES,
   FIELD_TYPES,
+  POSTING_KINDS,
   TEMPLATE_CATEGORIES,
   TEMPLATE_STATUSES,
   USER_ROLES,
@@ -456,6 +457,107 @@ export const DisconnectRequest = Type.Object({ clientId: Type.String({ minLength
 export const DisconnectResponse = Type.Object({ disconnected: Type.Literal(true) });
 export const ClearActivityResponse = Type.Object({ cleared: Type.Number() });
 
+// The money engine (docs/architecture/template-foundation.md section 4): an app's facts, as the phone runs the same
+// engine over them (packages/shared/src/money), and the commands that change them. Amounts are whole sen.
+const Sen = Type.Integer();
+const MonthDay = Type.Union([Type.Integer({ minimum: 1, maximum: 31 }), Type.Literal("last")]);
+const Name = Type.String({ maxLength: 200 });
+export const MoneyFacts = Type.Object({
+  today: Day,
+  state: Type.Object({
+    firstStart: Day,
+    setupOn: Day,
+    paydays: Type.Array(
+      Type.Object({
+        from: Day,
+        day: MonthDay,
+        sourceId: Type.String(),
+        after: Type.Optional(Day),
+        anchors: Type.Array(Type.Object({ ref: Type.String(), was: Day })),
+      }),
+    ),
+    moved: Type.Record(Type.String(), Day),
+  }),
+  sources: Type.Array(
+    Type.Object({
+      id: Type.String(),
+      name: Type.String(),
+      day: MonthDay,
+      startsPayMonth: Type.Boolean(),
+      steps: Type.Array(Type.Object({ from: Day, amount: Sen })),
+      until: Nullable(Day),
+      nextNatural: Nullable(Day),
+    }),
+  ),
+  moneyIn: Type.Array(Type.Object({ id: Type.String(), what: Type.String(), amount: Nullable(Sen), date: Day })),
+  spending: Type.Array(Type.Object({ date: Day, amount: Nullable(Sen) })),
+  commitments: Type.Array(
+    Type.Object({ id: Type.String(), what: Type.String(), amount: Nullable(Sen), day: MonthDay, from: Day, until: Nullable(Day) }),
+  ),
+  plan: Type.Array(Type.Object({ id: Type.String(), from: Day, keep: Type.Number() })),
+  postings: Type.Array(
+    Type.Object({
+      recordId: Type.String(),
+      sourceId: Type.String(),
+      natural: Day,
+      kind: literals(POSTING_KINDS),
+      of: Nullable(Type.String()),
+    }),
+  ),
+  trashed: Type.Object({
+    commitments: Type.Array(
+      Type.Object({ id: Type.String(), what: Type.String(), amount: Nullable(Sen), day: MonthDay, from: Day, until: Nullable(Day) }),
+    ),
+    plan: Type.Array(Type.Object({ id: Type.String(), from: Day, keep: Type.Number() })),
+  }),
+});
+export const MoneyResponse = Type.Object({ facts: MoneyFacts });
+const Commitment = Type.Object({ what: Name, amount: Sen, day: MonthDay });
+const CommitmentEnd = Type.Object({ what: Name, until: Nullable(Day) });
+const LockedTable = Type.Union([Type.Literal("commitments"), Type.Literal("plan")]);
+const Closed = <T extends TProperties>(properties: T) => Type.Object(properties, { additionalProperties: false });
+/** One command of `MoneyCommand` (packages/shared/src/money/commands.ts), closed so a misspelt key is refused. */
+export const MoneyCommand = Type.Union(
+  [
+    Closed({ kind: Type.Literal("newAmount"), sourceId: Uuid, from: Day, amount: Sen }),
+    Closed({ kind: Type.Literal("newDay"), sourceId: Uuid, day: MonthDay }),
+    Closed({ kind: Type.Literal("stopSource"), sourceId: Uuid, last: Day }),
+    Closed({ kind: Type.Literal("removeSource"), sourceId: Uuid }),
+    Closed({ kind: Type.Literal("addSource"), id: Uuid, name: Name, amount: Sen, day: MonthDay, from: Day }),
+    Closed({
+      kind: Type.Literal("changeCommitments"),
+      from: Day,
+      rows: Type.Array(Commitment, { maxItems: 100 }),
+      removed: Type.Array(Name, { maxItems: 100 }),
+      ends: Type.Array(CommitmentEnd, { maxItems: 100 }),
+    }),
+    Closed({ kind: Type.Literal("changeEnds"), ends: Type.Array(CommitmentEnd, { maxItems: 100 }) }),
+    Closed({ kind: Type.Literal("changeKeep"), from: Day, keep: Type.Number() }),
+    Closed({
+      kind: Type.Literal("fixCommitment"),
+      id: Uuid,
+      what: Name,
+      amount: Nullable(Sen),
+      day: MonthDay,
+      from: Day,
+      until: Nullable(Day),
+    }),
+    Closed({ kind: Type.Literal("fixPlan"), id: Uuid, keep: Type.Number(), from: Type.Optional(Day) }),
+    Closed({ kind: Type.Literal("deleteRow"), table: LockedTable, id: Uuid }),
+    Closed({ kind: Type.Literal("restoreRow"), table: LockedTable, id: Uuid }),
+    Closed({ kind: Type.Literal("moveStart"), pm: Type.Integer({ minimum: 0 }), date: Day }),
+    Closed({ kind: Type.Literal("differentAmount"), rowId: Uuid, got: Sen, what: Name }),
+  ],
+);
+export const NumbersRequest = Type.Object({ command: MoneyCommand });
+export const NumbersResponse = Type.Object({
+  ok: Type.Literal(true),
+  /** False when the facts already said so: a repeated command writes nothing. */
+  changed: Type.Boolean(),
+  /** `deleteRow`: the months whose Kept recounts, as the screen says them. */
+  recounts: Type.Optional(Type.Array(Type.String())),
+});
+
 export type CaptureViewBody = Static<typeof CaptureView>;
 export type AuthRequest = Static<typeof AuthRequest>;
 export type AuthResponse = Static<typeof AuthResponse>;
@@ -519,6 +621,11 @@ export type ConnectionsResponse = Static<typeof ConnectionsResponse>;
 export type DisconnectRequest = Static<typeof DisconnectRequest>;
 export type DisconnectResponse = Static<typeof DisconnectResponse>;
 export type ClearActivityResponse = Static<typeof ClearActivityResponse>;
+export type MoneyFacts = Static<typeof MoneyFacts>;
+export type MoneyResponse = Static<typeof MoneyResponse>;
+export type MoneyCommand = Static<typeof MoneyCommand>;
+export type NumbersRequest = Static<typeof NumbersRequest>;
+export type NumbersResponse = Static<typeof NumbersResponse>;
 
 // ---- the table ------------------------------------------------------------------------------------------------------
 
@@ -600,6 +707,9 @@ export const CONTRACTS = {
   connections: c("GET", "/api/connections", null, ConnectionsResponse),
   connectionDisconnect: c("POST", "/api/connections/disconnect", DisconnectRequest, DisconnectResponse),
   connectionActivityClear: c("DELETE", "/api/connections/activity", null, ClearActivityResponse),
+  // The money engine
+  money: c("GET", "/api/apps/[slug]/money", null, MoneyResponse),
+  numbers: c("POST", "/api/apps/[slug]/numbers", NumbersRequest, NumbersResponse),
 } satisfies Record<string, Contract>;
 
 export type ContractName = keyof typeof CONTRACTS;

@@ -10,9 +10,13 @@
  *
  * Who is writing is the transaction's: withTenant's `actor`, which records_write_guard reads for every row. The functions
  * above ask writeRefusal first, so a refusal comes back in words before the guard has to raise one.
+ *
+ * A one-off a person put beside an app row in Money in is tied to it by its `repeat_postings` row. Changing its date
+ * unties it, so a later move of that pay month's start leaves it where it was, and the trash purge takes the posting
+ * with the row. Only the money store moves a row's date and keeps the tie (`keepLinks`).
  */
 import { decide, originOf, storesNegatives, type WriteActor, type WriteOp } from "@storelah/shared/records/write-policy";
-import { and, eq, inArray, sql } from "drizzle-orm";
+import { and, eq, inArray, lt, sql } from "drizzle-orm";
 import type { Tx } from "@/lib/db/client";
 import * as t from "@/lib/db/schema";
 
@@ -33,12 +37,17 @@ export type RecordInsert = {
 
 export type RecordWrite =
   | RecordInsert
-  /** The entry's whole new values. Written only when one differs from what is stored, so a no-op stays a no-op. */
-  | { op: "patch"; id: string; data: Values }
+  /**
+   * The entry's whole new values. Written only when one differs from what is stored, so a no-op stays a no-op. A new
+   * date unties a one-off from the row it sat beside, unless `keepLinks`.
+   */
+  | { op: "patch"; id: string; data: Values; keepLinks?: boolean }
   /** These values merged over the stored ones, with no edit recorded. */
   | { op: "silentPatch"; id: string; values: Values }
   /** Moves the table's rows with these ids to deleted_records as one batch. */
   | { op: "trash"; collectionId: string; ids: string[]; batchId: string }
+  /** Empties the tenant's trash of rows deleted more than `hours` ago, with the postings of any among them. */
+  | { op: "purge"; hours: number }
   /** Puts trashed rows back with their id, number and timestamps. */
   | { op: "restore"; rows: Pick<t.RecordRow, "id" | "collectionId" | "seq" | "data" | "source" | "createdAt" | "updatedAt">[] }
   /** To another table, as the row it was: same id, origin and added time, numbered by its new table. */
@@ -85,6 +94,13 @@ export async function writeRecords(tx: Tx, { tenantId }: RecordWriter, write: Re
       // A value never given and a null are the same to a reader, and validateRecord writes every field, so a column
       // added since the row was saved is no change. jsonb compares by value: key order and 5 against 5.0 don't count.
       const differs = sql`jsonb_strip_nulls(${t.records.data}) is distinct from jsonb_strip_nulls(${JSON.stringify(write.data)}::jsonb)`;
+      if (!write.keepLinks) {
+        await tx.execute(sql`
+          delete from ${t.repeatPostings} p using ${t.records} r, ${t.collections} c
+           where p.record_id = r.id and p.kind = 'beside' and r.id = ${write.id} and r.tenant_id = ${tenantId}
+             and c.id = r.collection_id and c.date_field_key is not null
+             and (r.data -> c.date_field_key) is distinct from (${JSON.stringify(write.data)}::jsonb -> c.date_field_key)`);
+      }
       const res = await tx
         .update(t.records)
         .set({ data: write.data, updatedAt: sql`now()` })
@@ -107,6 +123,14 @@ export async function writeRecords(tx: Tx, { tenantId }: RecordWriter, write: Re
       await tx.insert(t.deletedRecords).values(
         gone.map((r) => ({ id: r.id, tenantId, collectionId: r.collectionId, seq: r.seq, data: r.data, source: r.source, createdAt: r.createdAt, updatedAt: r.updatedAt, batchId: write.batchId })),
       );
+      return gone.length;
+    }
+    case "purge": {
+      const gone = await tx
+        .delete(t.deletedRecords)
+        .where(and(eq(t.deletedRecords.tenantId, tenantId), lt(t.deletedRecords.deletedAt, sql`now() - make_interval(hours => ${write.hours})`)))
+        .returning({ id: t.deletedRecords.id });
+      if (gone.length) await tx.delete(t.repeatPostings).where(and(eq(t.repeatPostings.tenantId, tenantId), inArray(t.repeatPostings.recordId, gone.map((r) => r.id))));
       return gone.length;
     }
     case "restore": {

@@ -6,7 +6,8 @@
 // that does not fit is refused before the query, so a bad id is a plain 404, never a database error.
 import { Type } from "@sinclair/typebox";
 import { Value } from "@sinclair/typebox/value";
-import { AddFieldRequest, CaptureActionRequest, FieldContextRequest, ComponentOrderRequest, DevicePositionBody, UUID_PATTERN } from "@storelah/shared/api/contracts";
+import { AddFieldRequest, CaptureActionRequest, FieldContextRequest, ComponentOrderRequest, DevicePositionBody, NumbersRequest, UUID_PATTERN } from "@storelah/shared/api/contracts";
+import type { MoneyCommand } from "@storelah/shared/money/commands";
 import type { DevicePosition } from "@storelah/shared/location";
 import { MAX_AGE_MS } from "@storelah/shared/capture/outbox-core";
 
@@ -23,6 +24,11 @@ export async function jsonObject(req: Request): Promise<Record<string, unknown> 
 /** PUT /api/apps/[slug]/components/order: the 1-200 component ids (UUIDs, either case), or null when the body is not that. */
 export function orderIds(body: unknown): string[] | null {
   return Value.Check(ComponentOrderRequest, body) ? body.ids : null;
+}
+
+/** POST /api/apps/[slug]/numbers: the one command the body carries, checked whole (NumbersRequest), or null. */
+export function numbersCommand(body: unknown): MoneyCommand | null {
+  return Value.Check(NumbersRequest, body) ? (body.command satisfies MoneyCommand) : null;
 }
 
 /**

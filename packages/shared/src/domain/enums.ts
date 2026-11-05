@@ -29,6 +29,17 @@ export const WRITE_POLICIES = ["open", "locked"] as const;
 export type WritePolicy = (typeof WRITE_POLICIES)[number];
 
 /**
+ * What ties a Money in row to the source it came from (`repeat_postings.kind`): the row the source added, a top-up
+ * beside it, or a one-off a person put beside it, which isn't carried.
+ */
+export const POSTING_KINDS = ["repeat", "topup", "beside"] as const;
+export type PostingKind = (typeof POSTING_KINDS)[number];
+
+/** A line the money engine posts to Notifications (`notices.kind`), written in the writer's transaction. */
+export const NOTICE_KINDS = ["row_added", "top_up_added", "claude_changed", "source_held"] as const;
+export type NoticeKind = (typeof NOTICE_KINDS)[number];
+
+/**
  * "processing": accepted and stored (audio in S3), being worked on in the background (src/lib/ingest/jobs.ts); the
  * job moves it to saved / needs_confirmation / failed. A row stuck in it after a crash is picked up again on boot.
  * The column has no check constraint, so a new status needs no migration. Older rows may also hold "handed_off" (a

@@ -19,7 +19,7 @@ const uuid = () => `00000000-0000-4000-8000-${String(++seq).padStart(12, "0")}`;
 type FieldSpec = [key: string, label: string, type: FieldType, options?: FieldOptions, description?: string];
 
 function app(slug: string, name: string, description: string): App {
-  return { id: uuid(), tenantId: TENANT, slug, name, description, prompt: description, color: null, themed: true, icon: null, iconColor: null, createdAt: CREATED };
+  return { id: uuid(), tenantId: TENANT, slug, name, description, prompt: description, color: null, themed: true, icon: null, iconColor: null, config: null, engineState: null, createdAt: CREATED };
 }
 
 function table(a: App, key: string, label: string, description: string, specs: FieldSpec[], position = 0): CollectionRow {
