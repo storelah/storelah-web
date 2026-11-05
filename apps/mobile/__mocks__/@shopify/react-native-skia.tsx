@@ -23,6 +23,7 @@ export const RoundedRect = drawing("RoundedRect");
 export const Line = drawing("Line");
 export const LinearGradient = drawing("LinearGradient");
 export const RadialGradient = drawing("RadialGradient");
+export const SweepGradient = drawing("SweepGradient");
 export const Text = drawing("Text");
 export const DashPathEffect = drawing("DashPathEffect");
 export const BlurMask = drawing("BlurMask");
@@ -61,6 +62,7 @@ function makePaint() {
     setAntiAlias: jest.fn(),
     setColor: jest.fn((c: unknown) => void (paint.color = c)),
     setAlphaf: jest.fn((a: number) => void (paint.alpha = a)),
+    setImageFilter: jest.fn(),
   };
   return paint;
 }
@@ -88,7 +90,27 @@ export const Skia = {
   Paint: jest.fn(makePaint),
   XYWHRect: jest.fn((x: number, y: number, width: number, height: number) => ({ x, y, width, height })),
   RRectXY: jest.fn((rect: MockRect, rx: number, ry: number) => ({ rect, rx, ry })),
+  Data: { fromBase64: jest.fn((base64: string) => ({ base64 })) },
+  Image: { MakeImageFromEncoded: jest.fn((): unknown => ({ width: () => 128, height: () => 128 })) },
+  ColorFilter: { MakeMatrix: jest.fn((matrix: number[]) => ({ matrix })) },
+  ImageFilter: {
+    MakeImage: jest.fn((...args: unknown[]) => ({ image: args })),
+    MakeColorFilter: jest.fn((filter: unknown, input: unknown) => ({ filter, input })),
+    MakeBlend: jest.fn((mode: unknown, background: unknown, foreground: unknown) => ({ mode, background, foreground })),
+    MakeDisplacementMap: jest.fn((x: unknown, y: unknown, scale: number, map: unknown, input: unknown) => ({
+      x,
+      y,
+      scale,
+      map,
+      input,
+    })),
+  },
 };
+
+export const BlendMode = { Screen: "screen" };
+export const ColorChannel = { R: "r", G: "g", B: "b", A: "a" };
+export const FilterMode = { Nearest: 0, Linear: 1 };
+export const MipmapMode = { None: 0 };
 
 /** Runs the drawing callback against a recording canvas; the "picture" is the list of what was drawn. */
 export const createPicture = jest.fn((draw: (canvas: unknown) => void) => {
@@ -118,6 +140,7 @@ export function __reset() {
     Line,
     LinearGradient,
     RadialGradient,
+    SweepGradient,
     Text,
     DashPathEffect,
     BlurMask,
@@ -131,6 +154,13 @@ export function __reset() {
     Skia.Path.MakeFromSVGString,
     Skia.PathBuilder.Make,
     Skia.Color,
+    Skia.Data.fromBase64,
+    Skia.Image.MakeImageFromEncoded,
+    Skia.ColorFilter.MakeMatrix,
+    Skia.ImageFilter.MakeImage,
+    Skia.ImageFilter.MakeColorFilter,
+    Skia.ImageFilter.MakeBlend,
+    Skia.ImageFilter.MakeDisplacementMap,
     useFont,
   ].forEach((fn) => fn.mockClear());
 }

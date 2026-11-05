@@ -25,9 +25,16 @@ appId: com.storelah.app
     notVisible:
       id: "table-tasks-form"
     timeout: 15000
-# Rows are newest first by their date (an entry with no due date sits at today's place).
+# Rows are newest first by their date (an entry with no due date sits at today's place): from the top of the table, as
+# the form may have left the page scrolled past it.
+- scrollUntilVisible:
+    element:
+      id: "table-tasks-add"
+    direction: UP
 - scrollUntilVisible:
     element: ".*${TASK}.*"
     direction: DOWN
     # A row is as wide as all its columns (the table scrolls sideways): only part of it is ever on screen.
     visibilityPercentage: 30
+    # Under a pinned MONEY_TODAY the new row is dated by the real clock, and may sit far down the list.
+    timeout: 60000

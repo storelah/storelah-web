@@ -85,7 +85,7 @@ The schema is not recursive on purpose (blocks hold items, items hold nothing). 
 
 ## Widgets: templates as data
 
-A `widget` (`packages/shared/src/registry/types/widget.ts`, re-exported at `src/lib/registry/types/widget.ts` like every other type) is how a template configures a card without new code: the kind picks the shape, the rest of the config says what it reads and its thresholds, so Expenses' budget is `limit: 2500` on its month's total, Gym's weekly goal `goal: 4` and its membership `cost: 200` (`packages/shared/test/blueprint.test.ts` keeps each on one card). A key a kind does not read fails the lint (`READ_BY`), so every option says where it belongs. Three files hold everything that is not drawing:
+A `widget` (`packages/shared/src/registry/types/widget.ts`, re-exported at `src/lib/registry/types/widget.ts` like every other type) is how a template configures a card without new code: the kind picks the shape, the rest of the config says what it reads and its thresholds, so Gym's weekly goal is `goal: 4` and its membership `cost: 200` (`packages/shared/test/blueprint.test.ts` keeps each on one card). A key a kind does not read fails the lint (`READ_BY`), so every option says where it belongs. Three files hold everything that is not drawing:
 
 - `packages/shared/src/widgets/data.ts`: what each kind's read returns (`WidgetData`), the same on Home and the app page;
 - `packages/shared/src/widgets/derive.ts`: the derived numbers (trend, daily limit, budget share, a streak of days or of weeks, week days, heatmap columns or a calendar month, personal bests, a progress line's weeks, a cost per use, day groups, how long ago, a rolled-in due day), pure and unit-tested;

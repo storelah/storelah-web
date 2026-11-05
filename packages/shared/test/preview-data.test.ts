@@ -3,7 +3,8 @@ import { test } from "node:test";
 
 import { bucketLabel } from "../src/records/shape";
 import { leaderLabel } from "../src/render/leaderboard";
-import type { TemplateComponent } from "../src/templates/spec";
+import type { MoneyFacts } from "../src/money/values";
+import type { TemplateComponent, TemplateSpec } from "../src/templates/spec";
 import * as P from "../src/templates/preview-data";
 import { previewComponentData } from "../src/templates/preview-overview";
 import { sampleRecords } from "../src/templates/sample";
@@ -12,8 +13,8 @@ import { seededSpecs } from "./seeded";
 const TODAY = "2026-10-15";
 
 /** What each type's view `preview` calls (src/components/renderer/views/<type>.tsx); form draws no data. */
-const previewOf = (t: P.PreviewTable, comp: TemplateComponent): unknown =>
-  previewComponentData(comp.type, t, comp.config, TODAY);
+const previewOf = (t: P.PreviewTable, comp: TemplateComponent, preview?: TemplateSpec["preview"]): unknown =>
+  previewComponentData(comp.type, t, comp.config, preview?.today ?? TODAY, new Map(), (preview?.facts ?? null) as MoneyFacts | null);
 
 test("every seeded template previews every component, deterministically", async () => {
   const seeded = await seededSpecs();
@@ -26,7 +27,7 @@ test("every seeded template previews every component, deterministically", async 
         const table = tables.get(key);
         assert.ok(table, `${slug}: ${comp.type} reads unknown collection ${key}`);
         assert.ok(table.entries.length > 0, `${slug}: ${key} has no sample entries`);
-        return previewOf(table, comp);
+        return previewOf(table, comp, spec.preview);
       });
     };
     const first = draw();

@@ -385,11 +385,13 @@ exports[`FloatingTabBar is blurred glass on iOS (snapshot) 1`] = `
         testID="tab-orb"
       >
         <View
+          accessible={false}
+          importantForAccessibility="no-hide-descendants"
           pointerEvents="none"
           style={
             [
               {
-                "boxShadow": "0 0 0 2px #0a0a0a, 0 0 0 2.5px rgba(150, 220, 255, 0.25), 0 8px 16px -4px rgba(70, 150, 255, 0.45)",
+                "boxShadow": "0 2px 3px rgba(0, 0, 0, 0.45), 0 10px 18px -6px rgba(0, 0, 0, 0.7), 0 14px 24px -8px rgba(24, 90, 255, 0.6)",
               },
               {
                 "borderRadius": 28,
@@ -398,34 +400,55 @@ exports[`FloatingTabBar is blurred glass on iOS (snapshot) 1`] = `
               },
             ]
           }
+          testID="glass-orb"
         >
           <View
             testID="skia-Canvas"
           >
             <View
-              testID="skia-Circle"
+              testID="skia-Group"
             >
               <View
-                testID="skia-RadialGradient"
-              />
+                testID="skia-Group"
+              >
+                <View
+                  testID="skia-Group"
+                >
+                  <View
+                    testID="skia-Rect"
+                  >
+                    <View
+                      testID="skia-LinearGradient"
+                    />
+                  </View>
+                  <View
+                    testID="skia-Group"
+                  >
+                    <View
+                      testID="skia-Group"
+                    >
+                      <View
+                        testID="skia-Path"
+                      >
+                        <View
+                          testID="skia-BlurMask"
+                        />
+                      </View>
+                    </View>
+                    <View
+                      testID="skia-Path"
+                    />
+                  </View>
+                </View>
+                <View
+                  testID="skia-Circle"
+                >
+                  <View
+                    testID="skia-SweepGradient"
+                  />
+                </View>
+              </View>
             </View>
-            <View
-              testID="skia-Circle"
-            >
-              <View
-                testID="skia-RadialGradient"
-              />
-            </View>
-            <View
-              testID="skia-Circle"
-            >
-              <View
-                testID="skia-RadialGradient"
-              />
-            </View>
-            <View
-              testID="skia-Circle"
-            />
           </View>
         </View>
       </View>
@@ -943,11 +966,13 @@ exports[`FloatingTabBar is opaque under Reduce Transparency, and follows the set
         testID="tab-orb"
       >
         <View
+          accessible={false}
+          importantForAccessibility="no-hide-descendants"
           pointerEvents="none"
           style={
             [
               {
-                "boxShadow": "0 0 0 2px #0a0a0a, 0 0 0 2.5px rgba(150, 220, 255, 0.25), 0 8px 16px -4px rgba(70, 150, 255, 0.45)",
+                "boxShadow": "0 2px 3px rgba(0, 0, 0, 0.45), 0 10px 18px -6px rgba(0, 0, 0, 0.7), 0 14px 24px -8px rgba(24, 90, 255, 0.6)",
               },
               {
                 "borderRadius": 28,
@@ -956,34 +981,55 @@ exports[`FloatingTabBar is opaque under Reduce Transparency, and follows the set
               },
             ]
           }
+          testID="glass-orb"
         >
           <View
             testID="skia-Canvas"
           >
             <View
-              testID="skia-Circle"
+              testID="skia-Group"
             >
               <View
-                testID="skia-RadialGradient"
-              />
+                testID="skia-Group"
+              >
+                <View
+                  testID="skia-Group"
+                >
+                  <View
+                    testID="skia-Rect"
+                  >
+                    <View
+                      testID="skia-LinearGradient"
+                    />
+                  </View>
+                  <View
+                    testID="skia-Group"
+                  >
+                    <View
+                      testID="skia-Group"
+                    >
+                      <View
+                        testID="skia-Path"
+                      >
+                        <View
+                          testID="skia-BlurMask"
+                        />
+                      </View>
+                    </View>
+                    <View
+                      testID="skia-Path"
+                    />
+                  </View>
+                </View>
+                <View
+                  testID="skia-Circle"
+                >
+                  <View
+                    testID="skia-SweepGradient"
+                  />
+                </View>
+              </View>
             </View>
-            <View
-              testID="skia-Circle"
-            >
-              <View
-                testID="skia-RadialGradient"
-              />
-            </View>
-            <View
-              testID="skia-Circle"
-            >
-              <View
-                testID="skia-RadialGradient"
-              />
-            </View>
-            <View
-              testID="skia-Circle"
-            />
           </View>
         </View>
       </View>

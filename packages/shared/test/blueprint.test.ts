@@ -6,9 +6,10 @@ import { needLines, NeedSchema } from "../src/build/need";
 import { asTemplateField, structureLines, structureOfSpec, StructureSchema } from "../src/build/structure";
 import { pickDateFieldKey } from "../src/registry/fields";
 import { validateAgainst } from "../src/registry/validate";
-import { checkTemplateSpec, toBlueprint } from "../src/templates/spec";
+import { blueprintOf, checkTemplateSpec, needsSetup } from "../src/templates/spec";
 import { fieldHint, overviewCards, storesLine, templateCopy } from "../src/templates/describe";
 import { builtIn, FEATURED_TEMPLATE_SLUGS } from "../src/templates/gallery";
+import { EXPENSES_V2 } from "./expenses-v2";
 import { seededSpecs, type Seeded } from "./seeded";
 
 const blueprint = (): Blueprint => ({
@@ -44,7 +45,7 @@ test("every seeded template passes the spec checks with no errors and no warning
     assert.ok(
       validateAgainst(
         BlueprintSchema,
-        toBlueprint({ ...spec, components: spec.components.filter((c) => c.type !== "custom" && c.type !== "widget") }),
+        blueprintOf({ ...spec, components: spec.components.filter((c) => !["custom", "widget", "blocks"].includes(c.type)) }),
       ).ok,
       `${slug} as a blueprint`,
     );
@@ -168,26 +169,39 @@ test("each featured template tells a story and gives things to say", async () =>
   );
 });
 
-// The three featured templates are built from widgets; a number the person states once (a budget, a membership's cost,
-// a weekly goal) lives on the one card that measures against it.
-test("Expenses' budget, Gym's membership cost and weekly goal each live on one card", async () => {
+// To-do and Gym are built from widgets; a number the person states once (a membership's cost, a weekly goal) lives on the
+// one card that measures against it.
+test("Gym's membership cost and weekly goal each live on one card", async () => {
   const seeded = await seededSpecs();
   const holding = (slug: string, key: "limit" | "cost" | "goal") =>
     seeded
       .find((s) => s.slug === slug)!
       .spec.components.filter((c) => c.type === "widget" && (c.config as Record<string, unknown>)[key] !== undefined)
       .map((c) => [c.title, (c.config as Record<string, number>)[key]]);
-  assert.deepEqual(holding("personal-finance", "limit"), [["Spent this month", 2500]]);
   assert.deepEqual(holding("exercise", "cost"), [["Cost per visit", 200]]);
   assert.deepEqual(holding("exercise", "goal"), [["This week", 4]]);
 });
 
-test("To-do's due date is its table's date field, and each featured template uses only widgets on its page", async () => {
+test("Expenses is published with the prototype's six categories, set up by its steps, and no widgets", async () => {
+  const seeded = await seededSpecs();
+  const { spec } = seeded.find((s) => s.slug === "personal-finance")!;
+  assert.deepEqual(spec, { ...EXPENSES_V2, preview: spec.preview });
+  assert.ok(needsSetup(spec));
+  assert.equal(spec.preview?.today, "2026-11-15");
+  const category = spec.collections.find((c) => c.key === "expenses")!.fields.find((f) => f.key === "category")!;
+  // poc.html's CATS, and the description names each, so speech can file to any of them.
+  assert.deepEqual(category.options?.choices?.map((c) => c.label), ["Food", "Transport", "Shopping", "Fun", "Health", "Other"]);
+  for (const { label } of category.options!.choices!) assert.ok(category.description.includes(label), label);
+  assert.deepEqual([...new Set(spec.components.map((c) => c.type))].sort(), ["blocks", "form"]);
+  assert.deepEqual(spec.components.filter((c) => c.type === "blocks").map((c) => c.title), ["Daily spending", "Calendar", "Salary breakdown"]);
+});
+
+test("To-do's due date is its table's date field, and To-do and Gym use only widgets on their page", async () => {
   const seeded = await seededSpecs();
   const todo = seeded.find((s) => s.slug === "todo-list")!;
   const tasks = todo.spec.collections.find((c) => c.key === "tasks")!;
   assert.equal(pickDateFieldKey(tasks.fields), "due");
-  for (const slug of ["personal-finance", "todo-list", "exercise"]) {
+  for (const slug of ["todo-list", "exercise"]) {
     const spec = seeded.find((s) => s.slug === slug)!.spec;
     assert.deepEqual([...new Set(spec.components.map((c) => c.type))].sort(), ["form", "table", "widget"], slug);
     const home = spec.components.filter((c) => c.type === "widget" && (c.config as { home?: unknown }).home);

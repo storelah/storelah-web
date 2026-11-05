@@ -4,7 +4,7 @@
 // and query invalidation when a capture lands. Captures file into the open app (useDockTarget), else the decision model
 // picks the app. Voice: the phone's capture recorder (voice.ts) unless a `recorder` is given (tests); where there is
 // none (a build without the recorder's native module, as Expo Go on Android) the orb opens the text field. While
-// recording the orb's light quickens and its bars follow the voice (GlassOrb), a waveform with "Tap to send" floats
+// recording the orb's bars follow the voice (GlassOrb), a waveform with "Tap to send" floats
 // above it (Waveform), and the page steps back behind the veil (Veil.tsx, rendered by the tab layout under the bar,
 // whose tabs hold still until the recording ends).
 import { useQueryClient } from "@tanstack/react-query";
@@ -46,7 +46,6 @@ import { useDockTargetAppId } from "@/store/dock-target";
 import { useHomeFocused, useHomeRows } from "@/store/home";
 
 import { GlassOrb } from "./GlassOrb";
-import { useOrbAwake } from "./orbAwake";
 import { useHeldAutoOpen } from "./held/auto-open";
 import { JobCardStack } from "./JobCardStack";
 import { ORB_PULSE, useVoiceMeter, type VoiceMeter } from "./meter";
@@ -217,13 +216,9 @@ export function DockProvider({ recorder: given, children }: { recorder?: DockRec
   return <DockContext.Provider value={value}>{children}</DockContext.Provider>;
 }
 
-/**
- * The orb in the tab bar's middle slot, and the "Aa" badge on its shoulder. Its light holds still while a sheet or
- * screen covers the tabs (./orbAwake.ts).
- */
+/** The orb in the tab bar's middle slot, and the "Aa" badge on its shoulder. */
 export function DockOrb() {
   const { phase, voice, disabled, meter, run } = useDock();
-  const awake = useOrbAwake();
   const reduced = useReducedMotion();
   const recording = phase === "recording";
   // On Home the recording orb is a stop button (its listening card shows the voice), and the badge stays, dimmed.
@@ -267,7 +262,7 @@ export function DockOrb() {
             <StopFace size={ORB_SIZE} />
           ) : (
             // The same glass orb on every page, as the bar is (FloatingTabBar).
-            <GlassOrb size={ORB_SIZE} live={recording} level={level} awake={awake} />
+            <GlassOrb size={ORB_SIZE} level={level} />
           )}
         </PressableScale>
       </Animated.View>

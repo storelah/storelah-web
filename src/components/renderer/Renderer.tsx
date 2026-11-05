@@ -23,7 +23,8 @@ import { serverToday } from "@/lib/money/clock";
 import { timeCard, type CardMeta } from "@/lib/usage/card-timing";
 import { ComponentMenu } from "./ComponentMenu";
 import { Fit } from "./Fit";
-import { SortableBento, type BentoTile } from "./SortableBento";
+import { isLayoutFixed } from "@storelah/shared/templates/spec";
+import { SortableBento, StaticBento, type BentoTile } from "./SortableBento";
 import { arrangeOverview, tileOf } from "./bento";
 import { viewFor, type ComponentView, type LoadCtx, type RelatedCol, type RenderCtx } from "./views";
 
@@ -64,6 +65,8 @@ async function Card({ view, load, ctx, meta, wide }: { view: ComponentView<unkno
 
 export function Renderer({ tenantId, bundle, types, filters = [] }: { tenantId: string; bundle: AppBundle; types: ComponentType[]; filters?: PageFilter[] }) {
   const components = bundle.components.filter((c) => (types as string[]).includes(c.type));
+  // The app's cards are its template's: none to remove or move, so no menu and no drag.
+  const fixed = isLayoutFixed(bundle.app.config);
   // Charts are drawn on a canvas, so they cannot read the CSS tokens: hand them the palette's series colours. The
   // first is the palette's strong tone, which also fills a colour card (`card: "color"`, ./color-card.tsx).
   const theme = activeTheme(bundle.app);
@@ -96,7 +99,9 @@ export function Renderer({ tenantId, bundle, types, filters = [] }: { tenantId: 
       // flex-col + grow on the card (one level down: ComponentMenu is display: contents), so the card fills its tile.
       size,
       className: "flex min-w-0 flex-col [&>*>*]:grow",
-      node: (
+      node: fixed ? (
+        <div className="contents">{fit ? <Fit width={fit}>{drawn}</Fit> : drawn}</div>
+      ) : (
         <ComponentMenu id={comp.id} title={comp.title} kind={isComponentType(comp.type) ? KIND[comp.type] : comp.type}>
           {fit ? <Fit width={fit}>{drawn}</Fit> : drawn}
         </ComponentMenu>
@@ -144,5 +149,5 @@ export function Renderer({ tenantId, bundle, types, filters = [] }: { tenantId: 
   };
 
   if (components.length === 0) return <div className="surface-muted px-6 py-10 text-center text-sm text-ink-3">Nothing to show in this view.</div>;
-  return <SortableBento slug={bundle.app.slug} tiles={shown.map(tile)} />;
+  return fixed ? <StaticBento tiles={shown.map(tile)} /> : <SortableBento slug={bundle.app.slug} tiles={shown.map(tile)} />;
 }

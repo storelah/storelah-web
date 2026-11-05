@@ -1,13 +1,16 @@
 /**
  * Storelah's default templates, seeded by scripts/templates-seed.ts (tenant_id null, author "Storelah"): the specific
  * templates (a worked case each) and the starters (general bases). The galleries list only three of them
- * (FEATURED_TEMPLATE_SLUGS in packages/shared/src/templates/gallery.ts: Expenses, To-do, Gym), each built from
- * widgets (src/lib/registry/types/widget.ts): cards configured by data, drawn by the generic widget renderer, and each
- * with a story and things to say for its page. The rest stay seeded and published, so apps made from them and links to
+ * (FEATURED_TEMPLATE_SLUGS in packages/shared/src/templates/gallery.ts: Expenses, To-do, Gym). To-do and Gym are built
+ * from widgets (src/lib/registry/types/widget.ts): cards configured by data, drawn by the generic widget renderer.
+ * Expenses is built from blocks, its spec in packages/shared/src/templates/expenses.ts. Each has a story and things to
+ * say for its page. The rest stay seeded and published, so apps made from them and links to
  * them keep working. Each is a full TemplateSpec that passes lintBlueprint and the registry with no warnings.
  */
 import type { TemplateCategory } from "@/lib/db/schema";
 import type { CustomConfig } from "@/lib/registry/custom";
+import { AINA_EXAMPLES, AINA_STORY, EXPENSES_V2 } from "@storelah/shared/templates/expenses";
+import { aina, TODAY } from "@storelah/shared/templates/expenses-sample";
 import type { TemplateCollection, TemplateComponent, TemplateField, TemplateSpec } from "./spec";
 
 export type DefaultTemplate = {
@@ -284,76 +287,16 @@ const gym: DefaultTemplate = {
   },
 };
 
-/** Expenses' monthly budget: the limit "Spent this month" measures against (its only card with one). */
-export const FINANCE_BUDGET = 2500;
-
+/** Expenses is the one template only setup can start (docs/design/expenses-template/README.md). Its page draws Aina's month. */
 const finance: DefaultTemplate = {
   slug: "personal-finance",
   name: "Expenses",
-  description: "What you spend this month, where it goes and what adds up.",
-  goodFor: "Anyone who wants to know where the month's money went, without typing in every spend.",
-  story:
-    "Aina gets paid on the 25th. By the 18th she's wondering where it all went. Now she says each spend as she pays, and the app adds it up: what's gone, what's left, where it goes, and the small buys that keep adding up.",
-  examples: ["Nasi lemak RM8.50", "Grab to the office, 14", "Paid TNB 96", "Dinner 120, split 4", "Teh tarik 2.80, roti canai 1.80", "Shopee 89, shoes", "Salary in, 3,300"],
+  description: "What you can spend each day until your next payday.",
+  goodFor: "Anyone paid monthly who wants to know what is left to spend today.",
+  story: AINA_STORY,
+  examples: AINA_EXAMPLES,
   category: "money",
-  spec: {
-    app: { name: "Expenses", slug: "finance", description: "What you spend this month, where it goes and what adds up.", icon: "wallet", iconColor: "green", color: "green", themed: true },
-    // Two tables, as the Data page shows them: Spending (one's own share of each spend, and what others owe back from
-    // it) and Money in. The cards read Spending; the budget the month's total measures against is its own `limit`.
-    collections: [
-      col(
-        "expenses",
-        "Spending",
-        'Money spent on one thing, such as "nasi lemak RM8.50", "Grab to the office, 14" or "dinner 120, split 4": what, one\'s own share, the category, what others owe back, the day, a note. One entry per thing. Not money in, and not a Touch \'n Go reload or a transfer: moving money is not spending.',
-        [
-          f("item", "What", "text", 'What it was, in a few words, e.g. "Teh tarik", "Grab to the office" or "Shoes from Shopee"'),
-          f("amount", "Amount", "currency", 'One\'s own share in ringgit, digits only: "nasi lemak RM8.50" is 8.50; "dinner 120, split 4" is 30 (the rest is owed); "belanja" (treated them) is the whole bill', myr),
-          f(
-            "category",
-            "Category",
-            "select",
-            "Kind of spend: a meal, a drink or GrabFood is Food; a Grab ride, parking or petrol is Transport; TNB, Unifi, rent or a phone plan is Bills; Shopee is Shopping; money for parents is Family",
-            choices(["food", "Food"], ["transport", "Transport"], ["bills", "Bills"], ["shopping", "Shopping"], ["fun", "Fun"], ["health", "Health"], ["family", "Family"], ["other", "Other"]),
-          ),
-          f("owed", "Owed", "currency", 'What others owe back from this spend, in ringgit: "dinner 120, split 4" is 90; empty unless a split or paying for others is said, and nothing for "belanja" (treated them)', myr),
-          f("owed_by", "Owed by", "text", 'Who owes it, as said, e.g. "Mei and Hafiz"; empty when nothing is owed'),
-          f("date", "Date", "date", "Day of the spend", now),
-          notes(),
-        ],
-      ),
-      col("income", "Money in", 'Money coming in, such as "salary in, 3,300", "gaji masuk 3,300" or "freelance job 500": where it came from, how much, the day, and a note.', [
-        f("source", "What", "text", 'Where the money came from, e.g. "Salary" or "Freelance"'),
-        f("amount", "Amount", "currency", "Amount in ringgit, digits only", myr),
-        f("date", "Date", "date", "Day it came in", now),
-        notes(),
-      ]),
-    ],
-    components: [
-      c("widget", "Spent this month", {
-        collection: "expenses",
-        kind: "total",
-        aggregate: "sum",
-        field: "amount",
-        period: "month",
-        compare: "previous",
-        goodDirection: "down",
-        status: "trend",
-        limit: FINANCE_BUDGET,
-        // Home: the figure, the trend and the bar alone (the bar draws the share of the budget). The app page leaves it
-        // to Home (the Overview never repeats Home's summary).
-        home: { order: 1, caption: [] },
-        page: false,
-      }),
-      c("widget", "Where it goes", { collection: "expenses", kind: "group_share", groupBy: "category", aggregate: "sum", field: "amount", period: "month", home: { order: 2 }, page: { rows: 4 } }),
-      // The things bought most often this month, each with how often and what they came to: "Teh tarik, 9 times, RM 25.20".
-      c("widget", "Adds up", { collection: "expenses", kind: "group_share", groupBy: "item", aggregate: "sum", field: "amount", period: "month", rank: "count", page: { rows: 4 } }),
-      // The days that blew up; no daily allowance (one nudges spending up to it).
-      c("widget", "Last 7 days", { collection: "expenses", kind: "daily_bars", aggregate: "sum", field: "amount", days: 7, page: { valueLabels: "all", height: 120 } }),
-      c("form", "Add spending", { collection: "expenses", submitLabel: "Add spending" }),
-      c("form", "Add money in", { collection: "income", submitLabel: "Add money in" }),
-      c("table", "All spending", { collection: "expenses", columns: ["date", "item", "amount", "category", "owed", "owed_by", "note"], sort: { field: "date", direction: "desc" } }),
-    ],
-  },
+  spec: { ...EXPENSES_V2, preview: { today: TODAY, facts: aina() } },
 };
 
 const shop: DefaultTemplate = {
@@ -979,11 +922,11 @@ const exercise: DefaultTemplate = {
       }),
       // The heaviest set each week of the most-logged exercise, "55 kg × 8" last; the page picks among the five most
       // logged. Its peak is the personal best.
-      c("widget", "Heaviest set", { collection: "lifts", kind: "progress", groupBy: "exercise", aggregate: "max", field: "weight", detailField: "reps", home: { order: 2, weeks: 12 }, page: { weeks: 12 } }),
+      c("widget", "Heaviest set", { collection: "lifts", kind: "progress", groupBy: "exercise", aggregate: "max", field: "weight", detailField: "reps", page: { weeks: 12 } }),
       // Sets per muscle group this month, each with when it was last trained: a skipped leg day is a short bar and an old date.
       c("widget", "Muscle groups", { collection: "lifts", kind: "group_share", groupBy: "muscle_group", aggregate: "sum", field: "sets", period: "month", lastEntry: true, page: { rows: 6 } }),
       // What each visit cost out of the month's membership (RM 200): the one place the month's visits are counted.
-      c("widget", "Cost per visit", { collection: "lifts", kind: "cost_per_use", cost: 200, currency: "MYR", period: "month", dayLabel: "visits" }),
+      c("widget", "Cost per visit", { collection: "lifts", kind: "cost_per_use", cost: 200, currency: "MYR", period: "month", dayLabel: "visits", home: { order: 2 } }),
       // The month's days trained as a calendar, shaded by sets, with no figure of its own.
       c("widget", "This month", { collection: "lifts", kind: "heatmap", aggregate: "sum", field: "sets", period: "month", page: { gap: 3 } }),
       c("form", "Log exercise", { collection: "lifts", submitLabel: "Log exercise" }),

@@ -28,8 +28,11 @@ executionOrder:
     - "Notifications"
     - "Settings and Chats"
     - "Templates gallery"
-    - "Set up a template"
+    # In this order: Data fixes the Plan row Change your numbers reads, and setup makes a newer app for Home to open on,
+    # where Data looks for its rows.
     - "Change your numbers"
+    - "Data and drawers"
+    - "Set up a template"
     - "Capture a typed entry"
     - "Held entry"
     - "Capture detail"

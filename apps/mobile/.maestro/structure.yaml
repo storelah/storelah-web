@@ -30,8 +30,12 @@ tags: [apps, structure]
     visible:
       id: "structure-view"
     timeout: 15000
-- assertVisible:
-    id: "app-colour"
+# The page keeps its scroll when the view changes, and the held tile may have scrolled it.
+- scrollUntilVisible:
+    element:
+      id: "app-colour"
+    direction: UP
+    timeout: 20000
 - takeScreenshot: SIM-M4-structure-1
 - swipe:
     start: 50%, 80%

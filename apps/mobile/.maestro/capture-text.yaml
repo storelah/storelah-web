@@ -51,7 +51,7 @@ tags: [capture]
           duration: 300
 - waitForAnimationToEnd
 - tapOn:
-    id: "app-data-button"
+    id: "segment-data"
 # What it stored, not the words typed: the exercise may be written "Leg press".
 - extendedWaitUntil:
     visible: "(?i).*leg press.*"

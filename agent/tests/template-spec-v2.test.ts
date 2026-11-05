@@ -7,14 +7,16 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { DEFAULT_TEMPLATES } from "@/lib/templates/defaults";
-import { checkTemplateSpec, seedProblems, toBlueprint } from "@/lib/templates/spec";
+import { checkTemplateSpec, needsSetup, seedProblems, toBlueprint } from "@/lib/templates/spec";
 import { EXPENSES_V2 } from "../../packages/shared/test/expenses-v2";
 
 const snapshot = JSON.parse(readFileSync(new URL("./fixtures/old-specs.snapshot.json", import.meta.url), "utf8")) as Record<string, { ok: boolean; warnings: string[]; blueprint: unknown }>;
 
-test("old specs: each default checks and builds as the snapshot from before v2 says", () => {
-  assert.deepEqual(Object.keys(snapshot).sort(), DEFAULT_TEMPLATES.map((d) => d.slug).sort());
-  for (const d of DEFAULT_TEMPLATES) {
+test("old specs: each default but Expenses checks and builds as the snapshot from before v2 says", () => {
+  const old = DEFAULT_TEMPLATES.filter((d) => !needsSetup(d.spec));
+  assert.deepEqual(DEFAULT_TEMPLATES.filter((d) => needsSetup(d.spec)).map((d) => d.slug), ["personal-finance"]);
+  assert.deepEqual(Object.keys(snapshot).sort(), old.map((d) => d.slug).sort());
+  for (const d of old) {
     const check = checkTemplateSpec(d.spec);
     assert.deepEqual({ ok: check.ok, warnings: check.warnings, blueprint: toBlueprint(d.spec) }, snapshot[d.slug], d.slug);
   }
@@ -32,7 +34,8 @@ test("Gym and To-do are v2 for Home's entries only: no engine, no setup, no fixe
   }
 });
 
-test("the Expenses v2 fixture, its text day field included, passes the seed path on Ajv", () => {
+test("the published Expenses, its text day field included, passes the seed path on Ajv", () => {
+  assert.deepEqual(seedProblems(DEFAULT_TEMPLATES.find((d) => d.slug === "personal-finance")!.spec), []);
   assert.deepEqual(seedProblems(EXPENSES_V2), []);
   const check = checkTemplateSpec(EXPENSES_V2);
   assert.ok(check.ok);

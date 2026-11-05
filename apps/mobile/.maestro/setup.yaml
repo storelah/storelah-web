@@ -1,7 +1,7 @@
 # A template with setup, from its page to Home (`poc.html` template, salary, payday, commits, keep, ready): "Use this
 # template", the number pad and its checks, the day wheel, a commitment added and tallied, the share to keep, then the
-# engine's figure and Start. It runs only when told, with an Expenses draft seeded (mobile-e2e-seed.ts --expenses):
-#   maestro test -e EXPENSES=1 -e TEMPLATE=<draft's slug> apps/mobile/.maestro/setup.yaml
+# engine's figure and Start. It runs only when told, as it makes another app (mobile-e2e-seed.ts publishes the template):
+#   maestro test -e EXPENSES=1 -e TEMPLATE=personal-finance apps/mobile/.maestro/setup.yaml
 appId: com.storelah.app
 name: Set up a template
 tags: [setup]

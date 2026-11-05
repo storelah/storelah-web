@@ -15,6 +15,7 @@ import { requirePageAccess } from "@/lib/access";
 import { currentTenantId } from "@/lib/db/tenant";
 import { activeTheme, themeCss } from "@/lib/themes";
 import { APP_VIEWS, type AppViewName } from "@/lib/views";
+import { isLayoutFixed } from "@storelah/shared/templates/spec";
 import { NotificationsFeed } from "../../notifications/NotificationsFeed";
 
 export const dynamic = "force-dynamic";
@@ -53,6 +54,8 @@ export default async function AppPage({
   const filters = parsePageFilters(rawFilters, bundle.collections);
 
   const theme = activeTheme(bundle.app);
+  // The app's structure is its template's: nothing to design, no columns to edit, nothing to publish.
+  const fixed = isLayoutFixed(bundle.app.config);
 
   return (
     <div className="space-y-6">
@@ -63,7 +66,7 @@ export default async function AppPage({
         {view === "overview" && (
           <>
             <Renderer tenantId={tenantId} bundle={bundle} types={OVERVIEW_TYPES} filters={filters} />
-            <DesignViewBox slug={bundle.app.slug} />
+            {!fixed && <DesignViewBox slug={bundle.app.slug} />}
           </>
         )}
         {view === "data" && <DataTables tenantId={tenantId} bundle={bundle} />}
@@ -77,8 +80,8 @@ export default async function AppPage({
         )}
         {view === "structure" && (
           <div className="space-y-6">
-            <SchemaEditor bundle={bundle} />
-            <PublishTemplateSection app={bundle.app} />
+            {!fixed && <SchemaEditor bundle={bundle} />}
+            {!fixed && <PublishTemplateSection app={bundle.app} />}
             <DeleteAppSection app={bundle.app} />
           </div>
         )}

@@ -854,6 +854,9 @@ daily allowance" comment (`:332-351`), `owed`, `owed_by`, `note`, the Bills and 
 and the story and seven examples (`:295-297`). `component-registry.md:86`'s sentence on Expenses' budget goes too. Gym, To-do,
 the widget kinds and the `story` and `examples` columns stay. `rank` loses its only user and stays.
 
+The published spec lives in `packages/shared/src/templates/expenses.ts`, because this package's tests and the phone's read it
+too, and `defaults.ts` publishes it with Aina's facts (`expenses-sample.ts`) as its `preview`.
+
 ## 9. Risks and founder decisions
 
 **Risks.**

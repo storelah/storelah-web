@@ -1,7 +1,7 @@
 /**
  * The server's one clock (src/lib/money/clock.ts) and Aina's sample (scripts/seed-expenses-sample.ts):
  *  - `MONEY_TODAY` pins the day outside production and is refused in production, by the boot check and by every read;
- *  - the sample, set up through setup as the tenant's draft and run up to 15 November, says what the prototype says
+ *  - the sample, set up through setup from the published template and run up to 15 November, says what the prototype says
  *    (README "Daily spending": keep RM 254, spend RM 1,016 or RM 33 a day, RM 806 so far, RM 21 a day left).
  *
  * The sample needs a real, migrated Postgres, so it is skipped unless TEST_DATABASE_URL is set.
@@ -54,14 +54,18 @@ describe("Aina's sample", { skip }, () => {
     await lib.pool.end();
   });
 
-  test("set up as the tenant's draft and run to 15 November, it says what the prototype says", async () => {
+  test("set up from the published template and run to 15 November, it says what the prototype says", async () => {
     const made = await lib.seedExpensesSample(tenantId, "2026-11-15");
     assert.equal(made.existed, false);
+    // The real slug: only setup builds Expenses now, so no other app has it first.
+    assert.equal(made.slug, "finance");
     const again = await lib.seedExpensesSample(tenantId, "2026-11-15");
     assert.deepEqual(again, { slug: made.slug, existed: true });
 
     const drafts = await lib.withTenant(tenantId, (tx) => tx.select({ status: lib.t.templates.status }).from(lib.t.templates).where(lib.eq(lib.t.templates.tenantId, tenantId)));
-    assert.deepEqual(drafts.map((d) => d.status), ["draft"]);
+    assert.deepEqual(drafts, [], "no draft of its own");
+    const [app] = await lib.withTenant(tenantId, (tx) => tx.select({ template: lib.t.apps.templateSlug, name: lib.t.apps.name }).from(lib.t.apps).where(lib.eq(lib.t.apps.tenantId, tenantId)));
+    assert.deepEqual(app, { template: "personal-finance", name: "Expenses" });
 
     const facts = await lib.loadMoney(tenantId, made.slug, "2026-11-15");
     assert.ok(facts);
