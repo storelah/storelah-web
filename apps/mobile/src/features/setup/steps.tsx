@@ -5,6 +5,7 @@ import { Keyboard, Pressable, ScrollView, StyleSheet, TextInput, View } from "re
 import Animated, { useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from "react-native-reanimated";
 
 import { formatValue } from "@storelah/shared/blocks/bind";
+import { rmExact } from "@storelah/shared/money/values";
 import { dayMonth, dayWord, type MonthDay, type Ymd } from "@storelah/shared/money/ymd";
 import type { ListRow } from "@storelah/shared/templates/setup";
 
@@ -20,6 +21,8 @@ import {
   DAY_LABELS,
   dayIndex,
   moneyState,
+  amountDigits,
+  editedAmount,
   onlyDigits,
   pressKey,
   rowLine,
@@ -44,6 +47,8 @@ import {
 import { Wheel } from "./Wheel";
 
 const rm = (n: number) => formatValue(n, "number");
+/** A list's figures keep their sen, so a row says what it stores and the tally adds up to the sen. */
+const exact = (n: number) => rmExact(Math.round(n * 100));
 
 type Chrome = { onBack: () => void; step: number; total: number };
 
@@ -143,7 +148,10 @@ function RowSheet({
   onSave: (row: ListRow) => void;
   onClose: () => void;
 }) {
-  const [digits, setDigits] = useState(onlyDigits(String(row.amount)));
+  const stored = Number(row.amount);
+  // A stored amount with sen shows them, and is kept exactly unless it's edited.
+  const sen = !Number.isInteger(stored);
+  const [digits, setDigits] = useState(amountDigits(stored));
   const [day, setDay] = useState<MonthDay>(row.day as MonthDay);
   const [until, setUntil] = useState<Ymd | null>(typeof row.until === "string" ? row.until : null);
   const [problem, setProblem] = useState<{ field: string; text: string } | null>(null);
@@ -152,12 +160,18 @@ function RowSheet({
       return setProblem({ field: "amount", text: "Enter an amount in ringgit." });
     if (until && floor && until < floor) return setProblem({ field: "until", text: "It can't end before it starts." });
     const { until: _gone, ...rest } = row;
-    onSave({ ...rest, amount: Number(digits), day, ...(until ? { until } : {}) });
+    onSave({ ...rest, amount: editedAmount(stored, digits), day, ...(until ? { until } : {}) });
   };
   return (
     <Drawer title={String(row.what)} onClose={onClose} testID="row-sheet">
       <Field label="Amount">
-        <AmountField digits={digits} onChange={setDigits} bad={problem?.field === "amount"} testID="row-amount" />
+        <AmountField
+          digits={digits}
+          onChange={setDigits}
+          decimal={sen}
+          bad={problem?.field === "amount"}
+          testID="row-amount"
+        />
       </Field>
       <DayField label="On" day={day} onChange={setDay} testID="row-day" />
       {ends ? (
@@ -191,6 +205,7 @@ export function ListScreen({
   tally,
   allowShort,
   onNext,
+  loading = false,
   error = "",
 }: {
   chrome: Chrome;
@@ -205,6 +220,8 @@ export function ListScreen({
   tally: { from: number; firstLabel: string; label: string; shortLabel: string };
   allowShort: boolean;
   onNext: () => void;
+  /** Next has sent and waits for the answer. */
+  loading?: boolean;
   /** What the engine said about the last try. */
   error?: string;
 }) {
@@ -229,15 +246,15 @@ export function ListScreen({
   };
   const lines: TallyRow[] = [
     { label: tally.firstLabel, value: rm(tally.from) },
-    { label: "Commitments", value: `− ${rm(out)}` },
-    { label: short ? tally.shortLabel : tally.label, value: rm(Math.abs(left)), total: true },
+    { label: "Commitments", value: `− ${exact(out)}` },
+    { label: short ? tally.shortLabel : tally.label, value: exact(Math.abs(left)), total: true },
   ];
   return (
     <FlowScreen
       {...chrome}
       scroll
       testID="flow-list-screen"
-      foot={<Cta label="Next" disabled={short && !allowShort} onPress={onNext} testID="flow-next" />}
+      foot={<Cta label="Next" disabled={short && !allowShort} loading={loading} onPress={onNext} testID="flow-next" />}
     >
       <Question title={title} sub={sub} />
       <ScrollView style={styles.list} keyboardShouldPersistTaps="handled" testID="flow-list">
@@ -246,7 +263,7 @@ export function ListScreen({
             key={String(row.what)}
             onPress={() => setEditing(i)}
             accessibilityRole="button"
-            accessibilityLabel={`${row.what}, RM ${rm(Number(row.amount))}`}
+            accessibilityLabel={`${row.what}, RM ${exact(Number(row.amount))}`}
             style={[styles.row, i === rows.length - 1 ? null : styles.rowLine]}
             testID={`flow-row-${i}`}
           >
@@ -259,7 +276,7 @@ export function ListScreen({
               </Text>
             </View>
             <Text style={FLOW_TEXT.body} tabular>
-              {rm(Number(row.amount))}
+              {exact(Number(row.amount))}
             </Text>
             <PressableScale
               onPress={() => onRows(rows.filter((_, at) => at !== i))}

@@ -217,13 +217,33 @@ const logEntryTool: ToolDef<typeof logInput> = {
   },
 };
 
+/** Ringgit as whole sen. An amount with more than two decimals stays fractional, so the command's check refuses it. */
+const senOf = (v: unknown): unknown => {
+  if (typeof v !== "number" || !Number.isFinite(v)) return v;
+  const sen = v * 100;
+  return Math.abs(sen - Math.round(sen)) < 1e-6 ? Math.round(sen) : sen;
+};
+
+/** change_numbers takes ringgit, as add_entry and update_entry do; the engine's commands keep whole sen. */
+function inSen(command: Record<string, unknown>): Record<string, unknown> {
+  const out: Record<string, unknown> = { ...command };
+  if ("amount" in out) out.amount = senOf(out.amount);
+  if ("got" in out) out.got = senOf(out.got);
+  if (Array.isArray(out.rows)) {
+    out.rows = out.rows.map((r: unknown) =>
+      r && typeof r === "object" && "amount" in r ? { ...(r as Record<string, unknown>), amount: senOf((r as { amount: unknown }).amount) } : r,
+    );
+  }
+  return out;
+}
+
 const numbersInput = z.object({
   app: z.string().describe("The app's slug: one whose describe_app says it keeps numbers."),
   command: z
     .looseObject({ kind: z.string() })
     .describe(
       [
-        "One change, by kind. Amounts are whole sen (RM 3,300 is 330000), dates YYYY-MM-DD, a day of the month 1 to 31 or \"last\", ids from query_entries or describe_app.",
+        "One change, by kind. Amounts are in ringgit, as add_entry takes them (RM 3,300 is 3300, RM 7.50 is 7.5), dates YYYY-MM-DD, a day of the month 1 to 31 or \"last\", ids from query_entries or describe_app.",
         "newAmount { sourceId, from, amount }: money in changes from a date. newDay { sourceId, day }: it lands on another day. stopSource { sourceId, last }: the last row that stays. removeSource { sourceId }. addSource { id (a new UUID), name, amount, day, from }.",
         "changeCommitments { from (a pay-month start), rows: [{ what, amount, day }], removed: [what], ends: [{ what, until or null }] }: only what changed. changeEnds { ends }.",
         "changeKeep { from (a pay-month start from the next payday on), keep (0 to 100) }. fixCommitment { id, what, amount, day, from, until }. fixPlan { id, keep, from? }.",
@@ -242,8 +262,8 @@ const changeNumbersTool: ToolDef<typeof numbersInput> = {
   annotations: CHANGE,
   scope: SCOPE_WRITE,
   run: async (caller, input) => {
-    const command = numbersCommand({ command: input.command });
-    if (!command) throw new ToolError("That isn't a change to the numbers. Check the kind, the keys, whole sen for amounts and YYYY-MM-DD for dates.", { userData: false });
+    const command = numbersCommand({ command: inSen(input.command) });
+    if (!command) throw new ToolError("That isn't a change to the numbers. Check the kind, the keys, ringgit with at most two decimals for amounts and YYYY-MM-DD for dates.", { userData: false });
     return runNumbers(caller, input.app, command);
   },
 };

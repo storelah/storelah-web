@@ -4,13 +4,22 @@ import { useLayoutEffect } from "react";
 import { StyleSheet, View } from "react-native";
 import { useDerivedValue, useSharedValue } from "react-native-reanimated";
 
+import { isLayoutFixed } from "@storelah/shared/templates/spec";
+
 import { DockOrb, DockOverlay, DockProvider } from "@/features/capture/Dock";
 import { DockVeil } from "@/features/capture/Veil";
 import { useOnboardingOnce } from "@/features/onboarding/useOnboarding";
-import { atHome, dockShows, FloatingTabBar, type FloatingTabBarProps } from "@/features/shell/FloatingTabBar";
+import {
+  atHome,
+  dataInFront,
+  dockShows,
+  FloatingTabBar,
+  type FloatingTabBarProps,
+} from "@/features/shell/FloatingTabBar";
 import { HomeShownContext, useHomeShown } from "@/features/shell/home-shown";
 import { SessionPending } from "@/features/shell/SessionPending";
 import { useActivityHeartbeat } from "@/lib/activity";
+import { useAppBundle } from "@/lib/api/queries/apps";
 import { useUnsavedCount } from "@/lib/api/queries/captures";
 import { useSession } from "@/lib/auth/session";
 import { useAppsEdit } from "@/store/apps-edit";
@@ -61,12 +70,15 @@ export default function TabsLayout() {
  * on every page (FloatingTabBar), so switching tabs or pushing a page never changes it; only Home's black fade behind
  * it follows Home in and out. The bell's red dot counts the Unsaved captures from the Notifications feed's own query
  * (useUnsavedCount). Behind it, the page's ground fades in: Home's paper with Home, a pushed page's white otherwise.
- * An app's Data has no bar at all (dockShows).
+ * A fixed app's Data has no bar at all, as it draws its own (dockShows).
  */
 function DockTabBar(props: FloatingTabBarProps) {
   const recording = useDockPhase() === "recording";
   const unsaved = useUnsavedCount();
   const front = props.state.routes[props.state.index];
+  // The app whose Data is in front, from the bundle its page already reads.
+  const dataSlug = dataInFront(props.state.routes.find((r) => r.name === "apps")) ?? "";
+  const dataApp = useAppBundle(front?.name === "apps" ? dataSlug : "").data;
   const notifications = front?.name === "notifications";
   const apps = props.state.routes.find((r) => r.name === "apps");
   const onHome = apps ? atHome(apps) : true;
@@ -90,7 +102,7 @@ function DockTabBar(props: FloatingTabBarProps) {
       <NotificationsStatusBar shown={notifications && !recording} />
       <FloatingTabBar
         {...props}
-        hidden={props.hidden || !dockShows(front)}
+        hidden={props.hidden || !dockShows(front, () => isLayoutFixed(dataApp?.app.config))}
         orb={<DockOrb />}
         locked={recording}
         fade={fade}

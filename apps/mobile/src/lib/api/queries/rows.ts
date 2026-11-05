@@ -1,4 +1,4 @@
-import { keepPreviousData, useInfiniteQuery, type InfiniteData, type QueryClient } from "@tanstack/react-query";
+import { useInfiniteQuery, type InfiniteData, type QueryClient } from "@tanstack/react-query";
 import { useEffect } from "react";
 
 import type { ResponseOf } from "@storelah/shared/api/contracts";
@@ -29,10 +29,14 @@ export function useCollectionRows(collectionId: string, { enabled = true, q }: {
     initialPageParam: firstPage,
     getNextPageParam: nextCursor,
     enabled: enabled && collectionId !== "",
-    // A search keeps what it found on screen while the next words are read.
-    ...(q ? { placeholderData: keepPreviousData } : {}),
+    // A search keeps what it found on screen while the next words are read. Its first words have found nothing yet:
+    // the whole table isn't shown in their place.
+    placeholderData: (previous, query) => (q && query && isSearch(query.queryKey) ? previous : undefined),
   });
 }
+
+/** A collection's rows key with words after it. */
+const isSearch = (key: readonly unknown[]) => key.length > qk.collectionRows("").length;
 
 export type UpcomingPage = ResponseOf<"componentUpcoming">;
 

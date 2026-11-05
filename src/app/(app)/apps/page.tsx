@@ -5,10 +5,13 @@ import { AppsGrid } from "@/components/AppsGrid";
 import { BuildAppButton } from "@/components/BuildAppButton";
 import { DockSlot } from "@/components/DockSlot";
 import { featured, readGallery } from "@/components/templates/gallery";
+import { templateHref } from "@/components/templates/links";
 import { StarterGrid } from "@/components/templates/StarterCard";
 import { listApps, listCollections } from "@/lib/apps";
 import { requirePageAccess } from "@/lib/access";
 import { currentTenantId } from "@/lib/db/tenant";
+import { getTemplate } from "@/lib/templates/templates";
+import { needsSetup } from "@storelah/shared/templates/spec";
 
 export const dynamic = "force-dynamic";
 
@@ -28,7 +31,7 @@ export default async function AppsPage({ searchParams }: { searchParams: Promise
         </ButtonLink>
       </div>
       {apps.length === 0 ? (
-        <NoAppsYet />
+        <NoAppsYet tenantId={tenantId} />
       ) : (
         // A home screen of app icons on a phone, window cards from sm up. Hold an app to edit or delete apps (AppsGrid).
         <AppsGrid apps={apps} collections={collections} fresh={fresh} />
@@ -42,10 +45,14 @@ export default async function AppsPage({ searchParams }: { searchParams: Promise
 
 /**
  * No apps yet (a new account): Storelah's three featured templates to begin from, the same ones the Build page lists,
- * each opening the Build page with it picked, and a way on to the whole gallery.
+ * and a way on to the whole gallery. Each opens the Build page with it picked, but one only setup can start (Expenses)
+ * opens its template page, which says to set it up in the Storelah app.
  */
-async function NoAppsYet() {
+async function NoAppsYet({ tenantId }: { tenantId: string }) {
   const starters = featured((await readGallery({ mine: false })).published);
+  const details = await Promise.all(starters.map((s) => getTemplate(s.slug, tenantId).catch(() => null)));
+  const setup = new Set(details.filter((d) => d && needsSetup(d.spec)).map((d) => d!.slug));
+  const hrefOf = (slug: string) => (setup.has(slug) ? templateHref(slug) : `/build?template=${encodeURIComponent(slug)}`);
   return (
     <section aria-labelledby="no-apps-heading" className="space-y-5">
       <div className="space-y-1">
@@ -53,10 +60,10 @@ async function NoAppsYet() {
           Start with a template
         </h2>
         <p className="max-w-xl text-sm leading-relaxed text-ink-2">
-          No apps yet. Pick a template, then create it as it is or customise it.
+          No apps yet. Pick a template to see what is in it and how to start it.
         </p>
       </div>
-      {starters.length > 0 && <StarterGrid starters={starters} hrefOf={(slug) => `/build?template=${encodeURIComponent(slug)}`} />}
+      {starters.length > 0 && <StarterGrid starters={starters} hrefOf={hrefOf} />}
       <ButtonLink href="/templates" variant="secondary" size="sm" className="gap-1">
         Browse all templates
         <HugeiconsIcon icon={ArrowRight01Icon} size={16} strokeWidth={1.8} />

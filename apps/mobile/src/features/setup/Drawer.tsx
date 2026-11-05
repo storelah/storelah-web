@@ -1,7 +1,7 @@
 // A sheet over a scrim (`poc.html` `.sheet-up`): radius 28 at the top, a grabber, its title and ✕. It slides up over 260 ms
 // and goes at once, as the prototype's does. Fields are filled, with no ring, darkening while typed in; a red ring only on
 // error. The day and date fields open a wheel in place.
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import {
   KeyboardAvoidingView,
   Modal,
@@ -25,7 +25,7 @@ import { PressableScale } from "@/ui/Pressable";
 import { Text } from "@/ui/Text";
 import { COLORS, FONTS, SCRIM, SECONDARY_TEXT } from "@/ui/tokens";
 
-import { amountText, DAY_CHOICES, DAY_LABELS, dayIndex, withCommas } from "./flow";
+import { amountText, DAY_CHOICES, DAY_LABELS, dayIndex, withCommas, yearChoices } from "./flow";
 import { FLOW_TEXT, ON_BRAND } from "./parts";
 import { Wheel } from "./Wheel";
 
@@ -337,7 +337,8 @@ function DateWheels({
   testID: string;
 }) {
   const opening = value ?? around;
-  const years = useMemo(() => Array.from({ length: 11 }, (_, i) => yearOf(around) - 5 + i), [around]);
+  // From the date it opens on, so the list doesn't move under the wheel as it turns.
+  const [years] = useState(() => yearChoices(around, value));
   const [parts, setParts] = useState({
     y: yearOf(opening),
     m: Number(opening.slice(5, 7)),
@@ -375,7 +376,7 @@ function DateWheels({
       <Wheel
         compact
         labels={years.map(String)}
-        start={Math.max(0, years.indexOf(parts.y))}
+        start={years.indexOf(parts.y)}
         onPick={(i) => (years[i] === parts.y ? undefined : change({ y: years[i] }))}
         label="Year"
         testID={`${testID}-year`}

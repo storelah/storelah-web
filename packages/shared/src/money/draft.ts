@@ -15,7 +15,7 @@ import {
   type LockedTable,
 } from "./commands";
 import { amountOn, nameKey, type RepeatSource, type Sen } from "./schedule";
-import { andList, inEffectOn, payMonth, rm, type CommitmentRow, type PlanRow } from "./values";
+import { andList, inEffectOn, payMonth, rmExact, type CommitmentRow, type PlanRow } from "./values";
 import { addDays, dayMonth, dayWord, monthName, monthShort, onOrAfter, yearOf, type MonthDay, type Ymd } from "./ymd";
 
 /** One row of the commitments list while it's being changed. */
@@ -119,7 +119,7 @@ export function sourceAmount(facts: CommandFacts, source: RepeatSource): Sen {
 /** "Money every month"'s line on What's changed?. */
 export function sourcesLine(facts: CommandFacts): string {
   const active = facts.sources.filter((s) => !s.until);
-  if (active.length) return active.map((s) => `${s.name} RM ${rm(sourceAmount(facts, s))}`).join(" · ");
+  if (active.length) return active.map((s) => `${s.name} RM ${rmExact(sourceAmount(facts, s))}`).join(" · ");
   return facts.sources.length ? `${andList(facts.sources.map((s) => s.name))} stopped` : "Nothing yet";
 }
 

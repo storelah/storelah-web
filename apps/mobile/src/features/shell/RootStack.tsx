@@ -22,6 +22,10 @@ export function RootStack() {
           pick on closing. Pushing /build?template= while a Build is open brings that Build forward with the new
           pick instead. */}
       <Stack.Screen name="build" dangerouslySingular />
+      {/* Full pages pushed as cards, also when they're pushed over a sheet (a row's drawer, a record): with no
+          presentation, expo-router draws a screen pushed over a modal route as a sheet too. */}
+      <Stack.Screen name="numbers" options={{ presentation: "card" }} />
+      <Stack.Screen name="setup" options={{ presentation: "card" }} />
       <Stack.Screen name="apps/[slug]/design" options={sheet([0.6, 1])} />
       <Stack.Screen name="apps/[slug]/identity" options={sheet([0.6, 1])} />
       <Stack.Screen name="apps/[slug]/publish" options={sheet([1])} />

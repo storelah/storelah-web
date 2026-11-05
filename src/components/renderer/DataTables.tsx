@@ -2,21 +2,23 @@
  * The "My data" view: one plain table per collection showing every field, newest first, with the
  * collection's "Add entry" form folded into the table header. It ignores the page's table and form
  * components (which may show a chosen subset of columns) and reads the entries straight from the
- * collection, so what is stored is exactly what is seen. A table the app keeps (locked) is read here only: no add form
- * and no delete, and a row the app added can't be selected (TableComponent).
+ * collection, so what is stored is exactly what is seen. A table the app keeps (locked) is read here only, with a line
+ * above it saying where it changes: no add form and no delete, and a row the app added can't be selected
+ * (TableComponent).
  */
 import { Suspense } from "react";
 import { unstable_rethrow } from "next/navigation";
 import type { AppBundle, CollectionWithFields } from "@/lib/apps";
-import { fullTableConfig, pendingEntries } from "@/lib/apps";
+import { myDataConfig, pendingEntries } from "@/lib/apps";
 import { countRecords, tablePage } from "@/lib/records";
 import type { FormConfig } from "@/lib/registry/components";
 import { decide } from "@storelah/shared/records/write-policy";
 import { TableComponent } from "./TableComponent";
 
 /** Runs one collection's query; a failed query becomes an error card for that collection only. */
-async function loadTable(tenantId: string, col: CollectionWithFields) {
-  const config = fullTableConfig(col);
+async function loadTable(tenantId: string, col: CollectionWithFields, appConfig: unknown) {
+  // The order Load more goes on in (GET /api/collections/[id]/rows), so its cursor follows this page.
+  const config = myDataConfig(appConfig, col);
   try {
     const [page, total, pending] = await Promise.all([tablePage(tenantId, col, config), countRecords(tenantId, col.id), pendingEntries(tenantId, col.id)]);
     return { config, page, total, pending };
@@ -27,8 +29,18 @@ async function loadTable(tenantId: string, col: CollectionWithFields) {
   }
 }
 
-async function CollectionTable({ tenantId, col, addForm }: { tenantId: string; col: CollectionWithFields; addForm: { title: string; config: FormConfig } }) {
-  const loaded = await loadTable(tenantId, col);
+async function CollectionTable({
+  tenantId,
+  col,
+  appConfig,
+  addForm,
+}: {
+  tenantId: string;
+  col: CollectionWithFields;
+  appConfig: unknown;
+  addForm: { title: string; config: FormConfig };
+}) {
+  const loaded = await loadTable(tenantId, col, appConfig);
   if (!loaded) {
     return (
       <div className="surface p-5 text-sm text-bad lg:col-span-2">
@@ -37,7 +49,7 @@ async function CollectionTable({ tenantId, col, addForm }: { tenantId: string; c
     );
   }
   const open = decide({ policy: col.writePolicy, origin: "person", actor: "person", op: "insert" }).ok;
-  return (
+  const table = (
     <TableComponent
       rowsUrl={`/api/collections/${col.id}/rows`}
       deleteUrl={open ? `/api/collections/${col.id}/records/delete` : undefined}
@@ -49,6 +61,14 @@ async function CollectionTable({ tenantId, col, addForm }: { tenantId: string; c
       filling={loaded.pending}
       addForm={open ? addForm : undefined}
     />
+  );
+  if (col.writePolicy !== "locked") return table;
+  // The app keeps these (Commitments, the Plan): they change through its own screens, which the web doesn't have.
+  return (
+    <div className="space-y-2">
+      <p className="text-sm text-ink-3">Change these in the Storelah app</p>
+      {table}
+    </div>
   );
 }
 
@@ -72,7 +92,7 @@ export function DataTables({ tenantId, bundle }: { tenantId: string; bundle: App
             </div>
           }
         >
-          <CollectionTable tenantId={tenantId} col={col} addForm={forms.get(col.key) ?? { title: "Add entry", config: { collection: col.key } }} />
+          <CollectionTable tenantId={tenantId} col={col} appConfig={bundle.app.config} addForm={forms.get(col.key) ?? { title: "Add entry", config: { collection: col.key } }} />
         </Suspense>
       ))}
     </div>

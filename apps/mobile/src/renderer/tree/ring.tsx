@@ -5,6 +5,7 @@ import { StyleSheet, View } from "react-native";
 import Svg, { Circle, G } from "react-native-svg";
 
 import { formatValue, resolve } from "@storelah/shared/blocks/bind";
+import { NONE_BUCKET } from "@storelah/shared/records/shape";
 
 import { Text } from "@/ui/Text";
 import { COLORS, FONTS, SECONDARY_TEXT } from "@/ui/tokens";
@@ -20,10 +21,18 @@ const CIRCUMFERENCE = 2 * Math.PI * RADIUS;
 
 type Point = { label: string; value: number };
 
-/** Each slice's length and where it starts, largest first, with a small gap between two or more. */
+/**
+ * Each slice's length and where it starts, largest first, with a small gap between two or more. Spending with no
+ * category is Other, with the Other category if there is one.
+ */
 export function slices(points: readonly Point[]): { label: string; amount: number; dash: number; at: number }[] {
-  const shown = points
-    .map(({ label, value: amount }) => ({ label, amount }))
+  const merged = new Map<string, number>();
+  for (const { label, value } of points) {
+    const name = label === NONE_BUCKET ? "Other" : label;
+    merged.set(name, (merged.get(name) ?? 0) + value);
+  }
+  const shown = [...merged]
+    .map(([label, amount]) => ({ label, amount }))
     .filter((p) => p.amount > 0)
     .sort((a, b) => b.amount - a.amount);
   const total = shown.reduce((sum, p) => sum + p.amount, 0);

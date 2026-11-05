@@ -95,7 +95,12 @@ tags: [data]
       - takeScreenshot: SIM-DATA-search
       - tapOn:
           id: "data-search-clear"
-      - hideKeyboard
+      # A drag on the table closes the keyboard, as it does for a person. hideKeyboard fails on some runs here.
+      - swipe:
+          start: 50%, 60%
+          end: 50%, 50%
+          duration: 300
+      - waitForAnimationToEnd
       # Money in: a row the app added is read only.
       - tapOn:
           id: "data-tab-income"
@@ -222,7 +227,7 @@ tags: [data]
       - takeScreenshot: SIM-HOME-drawer
       - tapOn:
           id: "row-drawer-close"
-      # An app with no data config keeps today's grid and its bar.
+      # An app with no data config keeps today's grid and its bar, and the floating bar with the mic and both tabs.
       - openLink: storelah://apps/exercise?view=data
       - extendedWaitUntil:
           visible:
@@ -232,4 +237,10 @@ tags: [data]
           id: "app-settings-button"
       - assertNotVisible:
           id: "data-bar"
+      - assertVisible:
+          id: "tab-orb"
+      - assertVisible:
+          id: "tab-apps"
+      - assertVisible:
+          id: "tab-notifications"
       - takeScreenshot: SIM-DATA-old-app

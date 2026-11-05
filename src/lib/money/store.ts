@@ -26,7 +26,7 @@ import {
 import type { RepeatSource, Sen } from "@storelah/shared/money/schedule";
 import type { CommitmentRow, MoneyRow, PlanRow, RowAbout, SpendRow } from "@storelah/shared/money/values";
 import type { MonthDay, Ymd } from "@storelah/shared/money/ymd";
-import { and, eq, inArray, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import { withTenant, type Tx } from "@/lib/db/client";
 import * as t from "@/lib/db/schema";
 import { serverToday } from "./clock";
@@ -143,7 +143,9 @@ export async function readFacts(tx: Tx, app: MoneyApp, today: Ymd): Promise<Comm
     tx
       .select({ id: t.records.id, data: t.records.data, day: localDay, updatedAt: t.records.updatedAt })
       .from(t.records)
-      .where(and(eq(t.records.tenantId, tenantId), eq(t.records.collectionId, collectionId)));
+      .where(and(eq(t.records.tenantId, tenantId), eq(t.records.collectionId, collectionId)))
+      // By entry number: with no order, Postgres moves a row it has just updated to the end, and My commitments with it.
+      .orderBy(asc(t.records.seq));
   // One after another: a transaction is one connection.
   const moneyIn = await live(tables.moneyIn);
   const commitments = await live(tables.commitments);

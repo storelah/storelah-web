@@ -10,7 +10,7 @@
 import type { TemplateCategory } from "@/lib/db/schema";
 import type { CustomConfig } from "@/lib/registry/custom";
 import { AINA_EXAMPLES, AINA_STORY, EXPENSES_V2 } from "@storelah/shared/templates/expenses";
-import { aina, TODAY } from "@storelah/shared/templates/expenses-sample";
+import { aina, AINA_SPENDING, TODAY } from "@storelah/shared/templates/expenses-sample";
 import type { TemplateCollection, TemplateComponent, TemplateField, TemplateSpec } from "./spec";
 
 export type DefaultTemplate = {
@@ -296,7 +296,7 @@ const finance: DefaultTemplate = {
   story: AINA_STORY,
   examples: AINA_EXAMPLES,
   category: "money",
-  spec: { ...EXPENSES_V2, preview: { today: TODAY, facts: aina() } },
+  spec: { ...EXPENSES_V2, preview: { today: TODAY, facts: aina(), records: { expenses: AINA_SPENDING } } },
 };
 
 const shop: DefaultTemplate = {

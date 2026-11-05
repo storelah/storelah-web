@@ -29,6 +29,7 @@ import { COLORS } from "@/ui/tokens";
 
 import { useSetupDraft } from "./draft";
 import { onlyDigits, paydayLine } from "./flow";
+import { NotHere } from "./parts";
 import { DayScreen, ListScreen, MoneyScreen, PercentScreen, rangeWords, SummaryScreen } from "./steps";
 
 export function SetupRunner({ slug, stepId }: { slug: string; stepId: string }) {
@@ -67,7 +68,7 @@ export function SetupRunner({ slug, stepId }: { slug: string; stepId: string }) 
   const steps = setup.steps;
   const at = steps.findIndex((s) => s.id === stepId);
   const step = steps[at];
-  if (!step) return null;
+  if (!step) return <NotHere onBack={() => router.back()} />;
   const asked = steps.filter((s) => s.kind !== "summary").length;
   const { answers, answer } = draft;
   const values = setupValues(setup, answers);
@@ -156,9 +157,14 @@ export function SetupRunner({ slug, stepId }: { slug: string; stepId: string }) 
         />
       );
     case "summary": {
-      const checked = checkAnswers(setup, answers);
+      const checked = checkAnswers(setup, answers, today);
       const money = checked.ok ? setupMoney(spec, checked, today) : null;
-      const moneyScope = { ...scope, money: money ?? {} };
+      // Ready reads the engine's first pay month, so what's left is what's left of it.
+      const moneyScope = {
+        ...scope,
+        values: money ? { ...scope.values, left: money.left } : scope.values,
+        money: money ?? {},
+      };
       const rows = step.rows.map(({ label, value, minus, total }) => ({
         label: setupText(label, moneyScope),
         value: `${minus ? "− " : ""}${formatValue(Number(setupValue(value, moneyScope) ?? 0), "number")}`,
@@ -178,6 +184,7 @@ export function SetupRunner({ slug, stepId }: { slug: string; stepId: string }) 
           onStart={() => {
             if (!checked.ok) return;
             setError("");
+            draft.markSent();
             start.mutate(
               { answers, clientKey: draft.clientKey },
               {

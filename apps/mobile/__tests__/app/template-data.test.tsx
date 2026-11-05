@@ -109,10 +109,13 @@ function Page({ table, add }: { table?: string; add?: boolean }) {
   );
 }
 
+/** What GET /money answers with: Aina's facts, unless a test says otherwise. */
+let money: () => Promise<unknown> = async () => ({ facts });
+
 function draw(node: React.ReactElement) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   mockApiFetch.mockImplementation(async (path: string, init?: { method?: string }) => {
-    if (path.endsWith("/money")) return { facts };
+    if (path.endsWith("/money")) return money();
     if (path.endsWith("/numbers")) return { ok: true, changed: true, rows: ["t1"] };
     if (path.includes("/records/delete")) return { batchId: "batch-1", count: 1 };
     if (path.includes("/api/records") && init?.method === "POST") return { ok: true, id: "new-row" };
@@ -149,6 +152,7 @@ function TintProbe({ id }: { id: string }) {
 
 beforeEach(() => {
   jest.clearAllMocks();
+  money = async () => ({ facts });
   useFlowToast.getState().clear();
   useNumbersDraft.getState().reset();
 });
@@ -291,6 +295,23 @@ describe("Drawers", () => {
     mockApiFetch.mockResolvedValue({ ok: true, changed: true, rows: [] });
     await act(async () => fireEvent.press(await screen.findByTestId("flow-toast-undo")));
     expect(post("/numbers").command.kind).toBe("restoreRow");
+  });
+
+  it("a commitment tapped while its numbers can't be read says why, with Try Again", async () => {
+    money = async () => {
+      throw new TypeError("Network request failed");
+    };
+    draw(<Page table="commitments" />);
+    fireEvent.press(await screen.findByTestId("table-commitments-row-1"));
+    expect(await screen.findByText("This did not load")).toBeTruthy();
+    expect(screen.getByText("Try Again")).toBeTruthy();
+  });
+
+  it("a commitment tapped while its numbers are on their way says so", async () => {
+    money = () => new Promise(() => {});
+    draw(<Page table="commitments" />);
+    fireEvent.press(await screen.findByTestId("table-commitments-row-1"));
+    expect(await screen.findByText("Loading this row…")).toBeTruthy();
   });
 
   it("Fix this row goes to the fix screen for a commitment", async () => {

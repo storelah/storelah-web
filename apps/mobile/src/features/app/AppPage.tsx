@@ -3,9 +3,9 @@
 // cards stacked under the bar, in a plain ScrollView padded clear of the floating dock. While the page is focused the
 // capture dock files into this app. Three views: Overview and Data, switched by the "Overview | Data" control under
 // the bar, and Settings behind the bar's gear; an old link to Recordings opens the Overview.
-import { Stack, useRouter, type Href } from "expo-router";
+import { Stack, useFocusEffect, useRouter, type Href } from "expo-router";
 import { useQueryClient } from "@tanstack/react-query";
-import { useCallback, useMemo, useState, type ReactElement } from "react";
+import { useCallback, useLayoutEffect, useMemo, useRef, useState, type ReactElement } from "react";
 import { RefreshControl, StyleSheet, View, type NativeScrollEvent, type NativeSyntheticEvent } from "react-native";
 import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
 import { useSharedValue } from "react-native-reanimated";
@@ -23,6 +23,7 @@ import { Segmented } from "@/renderer/blocks/Segmented";
 import { TileRegistryContext } from "@/renderer/tile-registry";
 import { TreeScrollContext } from "@/renderer/tree/scroll";
 import { FlowToast } from "@/features/numbers/FlowToast";
+import { resetPeriods } from "@/renderer/tree/store";
 import { hideTip, TipHost } from "@/renderer/tree/Tip";
 import { remeasureBinTargets } from "@/store/bin-targets";
 import { useDockTarget } from "@/store/dock-target";
@@ -98,11 +99,13 @@ export function AppPage({
   const { data: bundle, error, isPending, refetch } = useAppBundle(slug);
   const qc = useQueryClient();
   const [refreshing, setRefreshing] = useState(false);
-  // Pull to refresh: the bundle and everything cached under it (the Overview's data among it), spinner until both land.
+  // Pull to refresh: the bundle and everything cached under it (the Overview's data among it), and its tables' rows,
+  // which Data reads and which are kept by collection, not under the app. Spinner until they land.
   const onRefresh = useCallback(() => {
     setRefreshing(true);
-    void qc.invalidateQueries({ queryKey: qk.app(slug) }).finally(() => setRefreshing(false));
-  }, [qc, slug]);
+    const tables = (bundle?.collections ?? []).map((c) => qc.invalidateQueries({ queryKey: qk.collectionRows(c.id) }));
+    void Promise.all([qc.invalidateQueries({ queryKey: qk.app(slug) }), ...tables]).finally(() => setRefreshing(false));
+  }, [qc, slug, bundle]);
   const app = bundle?.app;
   // An Overview tile in the hand (SortableBento): the page holds still under it.
   const [dragging, setDragging] = useState(false);
@@ -111,6 +114,7 @@ export function AppPage({
   // before the server's resolved tokens come back.
   const theme = useMemo(() => (app ? activeTheme(app) : null), [app]);
   const canEdit = state === "ready";
+  const barHeight = useTemplateBarHeight();
   // The Overview opens on the card it was left on, or the one Home's sheet was showing (scroll-anchor.ts).
   const {
     registry: tiles,
@@ -123,9 +127,18 @@ export function AppPage({
     onScrollEnd: saveAnchor,
     toCard,
     showFoot,
-  } = useScrollAnchor(slug, view === "overview");
+  } = useScrollAnchor(slug, view === "overview", isLayoutFixed(bundle?.app.config) ? barHeight : 0);
   const treeScroll = useMemo(() => ({ toCard, showFoot }), [toCard, showFoot]);
+  // The page opens on the pay month it's in, whatever month was picked when it was last open.
+  const opened = useRef<string | null>(null);
+  useLayoutEffect(() => {
+    if (!bundle || opened.current === slug) return;
+    opened.current = slug;
+    resetPeriods(slug, bundle.components);
+  }, [bundle, slug]);
   const onPageTouch = useCallback(() => hideTip(slug), [slug]);
+  // A tip belongs to the page it was tapped on: leaving takes it away.
+  useFocusEffect(useCallback(() => () => hideTip(slug), [slug]));
   const onScrollEnd = useCallback(() => {
     remeasureBinTargets();
     saveAnchor();
@@ -135,7 +148,6 @@ export function AppPage({
   // A fixed template draws the prototype's chrome and its own Settings. An app with `data` draws its own Data.
   const fixed = isLayoutFixed(app?.config);
   const ownData = view === "data" && hasTemplateData(app?.config);
-  const barHeight = useTemplateBarHeight();
   const topInset = fixed ? barHeight : 0;
   const scrollY = useSharedValue(0);
   const onPageScroll = useCallback(

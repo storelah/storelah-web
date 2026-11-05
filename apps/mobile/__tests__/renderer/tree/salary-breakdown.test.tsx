@@ -114,3 +114,15 @@ test("slices run largest first and leave out what's nothing", () => {
   expect(parts[1].at).toBeCloseTo(parts[0].dash + 2);
   expect(slices([{ label: "Food", value: 300 }])[0].dash).toBeCloseTo(2 * Math.PI * 47);
 });
+
+test("spending with no category is Other, together with the Other category", () => {
+  const parts = slices([
+    { label: "(none)", value: 50 },
+    { label: "Other", value: 100 },
+    { label: "Food", value: 120 },
+  ]);
+  expect(parts.map((p) => [p.label, p.amount])).toEqual([
+    ["Other", 150],
+    ["Food", 120],
+  ]);
+});

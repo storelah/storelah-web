@@ -39,6 +39,12 @@ jest.mock("@/features/capture/Veil", () => ({ DockVeil: () => null }));
 jest.mock("@/lib/activity", () => ({ useActivityHeartbeat: () => {} }));
 // The bar's Unsaved count reads the capture log; these tests draw no bar of their own.
 jest.mock("@/lib/api/queries/captures", () => ({ useUnsavedCount: () => 0 }));
+// Expenses has a fixed layout and draws its own bottom bar on Data; Gym is an older app.
+jest.mock("@/lib/api/queries/apps", () => ({
+  useAppBundle: (slug: string) => ({
+    data: slug ? { app: { config: slug === "expenses" ? { layout: { fixed: true } } : null } } : undefined,
+  }),
+}));
 jest.mock("@/features/onboarding/useOnboarding", () => ({ useOnboardingOnce: () => {} }));
 jest.mock("@/features/capture/Dock", () => ({
   DockProvider: ({ children }: { children: React.ReactNode }) => children,
@@ -99,8 +105,8 @@ describe("the floating bar", () => {
     expect(mockShown?.get()).toBe(1);
   });
 
-  it("shows on an app's page and goes on its Data, as a switch of view in place", () => {
-    renderRouter(routes, { initialUrl: "/apps/gym" });
+  it("shows on a fixed app's page and goes on its Data, as a switch of view in place", () => {
+    renderRouter(routes, { initialUrl: "/apps/expenses" });
     expect(screen.getByText("app page")).toBeOnTheScreen();
     expect(screen.getByText("bar:same")).toBeOnTheScreen();
 
@@ -111,11 +117,16 @@ describe("the floating bar", () => {
     expect(screen.getByText("bar:same")).toBeOnTheScreen();
   });
 
-  it("is off when the app opens straight on an app's Data, and on Notifications over it", () => {
-    renderRouter(routes, { initialUrl: "/apps/gym?view=data" });
+  it("is off when the app opens straight on a fixed app's Data, and on Notifications over it", () => {
+    renderRouter(routes, { initialUrl: "/apps/expenses?view=data" });
     expect(screen.queryByText("bar:same")).toBeNull();
 
     act(() => router.push("/notifications"));
+    expect(screen.getByText("bar:same")).toBeOnTheScreen();
+  });
+
+  it("stays on an older app's Data, with the mic and both tabs", () => {
+    renderRouter(routes, { initialUrl: "/apps/gym?view=data" });
     expect(screen.getByText("bar:same")).toBeOnTheScreen();
   });
 

@@ -160,6 +160,21 @@ describe("Claude on a money app", { skip }, () => {
     assert.match(errorText(await call("add_entry", { app: app.slug, table: "plan", values: { keep: 40 } })), /from/);
   });
 
+  test("a commitment's day is a whole day of the month 1 to 31 or last, or it's refused", async () => {
+    const start = (await facts()).sources[0].nextNatural!;
+    const before = await rowsIn(app.tables.commitments);
+    for (const day of ["5th", 0, 32, 4.5, "first", "1.5"]) {
+      const said = errorText(await call("add_entry", { app: app.slug, table: "commitments", values: { what: "Gym", amount: 120, day, from: start } }));
+      assert.match(said, /a day of the month or "last"/, `day ${JSON.stringify(day)}`);
+      assert.match(errorText(await call("update_entry", { id: app.rentId, values: { day } })), /a day of the month or "last"/, `fix day ${JSON.stringify(day)}`);
+    }
+    assert.equal(await rowsIn(app.tables.commitments), before);
+    data(await call("add_entry", { app: app.slug, table: "commitments", values: { what: "Gym", amount: 120, day: "15 ", from: start } }));
+    assert.equal((await facts()).commitments.find((c) => c.what === "Gym")?.day, 15);
+    data(await call("update_entry", { id: app.rentId, values: { day: "last" } }));
+    assert.equal((await facts()).commitments.find((c) => c.id === app.rentId)?.day, "last");
+  });
+
   test("a row the app added is refused with the way forward; a payday row's new date moves its start", async () => {
     const row = app.salaryRows[1];
     assert.equal(errorText(await call("update_entry", { id: row.id, values: { amount: 1 } })), APP_ROW_MCP_REASON);
@@ -176,18 +191,26 @@ describe("Claude on a money app", { skip }, () => {
 
   test("change_numbers runs any command once, says when it was already so, and refuses what isn't one", async () => {
     const start = (await facts()).sources[0].nextNatural!;
-    const command = { kind: "newAmount", sourceId: app.salaryId, from: start, amount: 350_000 };
+    // Amounts in ringgit, as add_entry and update_entry take them.
+    const command = { kind: "newAmount", sourceId: app.salaryId, from: start, amount: 3500 };
     assert.deepEqual(data(await call("change_numbers", { app: app.slug, command })), { changed: true, command: "newAmount" });
+    assert.equal((await facts()).sources[0].steps.find((s) => s.from === start)?.amount, 350_000);
     const again = data(await call("change_numbers", { app: app.slug, command })) as { changed: boolean };
     assert.equal(again.changed, false);
     assert.match(errorText(await call("change_numbers", { app: app.slug, command: { kind: "dropTable" } })), /isn't a change/);
-    assert.match(errorText(await call("change_numbers", { app: app.slug, command: { ...command, amount: 3500.5 } })), /isn't a change/);
+    assert.match(errorText(await call("change_numbers", { app: app.slug, command: { ...command, amount: 3500.505 } })), /isn't a change/);
+    const rent = (await facts()).commitments.find((c) => c.id === app.rentId)!;
+    const fix = { kind: "fixCommitment", id: rent.id, what: rent.what, amount: 750.5, day: rent.day, from: rent.from, until: rent.until };
+    data(await call("change_numbers", { app: app.slug, command: fix }));
+    assert.equal((await facts()).commitments.find((c) => c.id === app.rentId)?.amount, 75_050);
     assert.match(errorText(await call("change_numbers", { app: plain.slug, command })), /no numbers/);
   });
 
   test("an open table's change posts a notice on an app with the engine, and none on one without", async () => {
     const before = (await noticesOf(app.appId)).length;
     const spent = data(await call("add_entry", { app: app.slug, table: "expenses", values: { item: "Kopi", amount: 3, date: lib.localToday() } })) as { entry: { id: string } };
+    await call("update_entry", { id: spent.entry.id, values: { amount: 4 } });
+    // The same value again writes nothing, so it says nothing.
     await call("update_entry", { id: spent.entry.id, values: { amount: 4 } });
     await call("delete_entry", { id: spent.entry.id });
     assert.deepEqual((await noticesOf(app.appId)).slice(before), [

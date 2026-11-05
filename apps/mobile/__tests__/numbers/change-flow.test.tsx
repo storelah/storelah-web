@@ -45,12 +45,12 @@ const config = {
   layout: EXPENSES_V2.layout,
 };
 
-function draw(node: React.ReactElement) {
+function draw(node: React.ReactElement, money: CommandFacts = facts) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   client.setQueryData(qk.app(SLUG), { app: { slug: SLUG, config }, collections: [], components: [] });
-  client.setQueryData(qk.money(SLUG), { facts });
+  client.setQueryData(qk.money(SLUG), { facts: money });
   mockApiFetch.mockImplementation(async (path: string) => {
-    if (path.endsWith("/money")) return { facts };
+    if (path.endsWith("/money")) return { facts: money };
     if (path.endsWith("/numbers")) return { ok: true, changed: true };
     return { app: { slug: SLUG, config }, collections: [], components: [] };
   });
@@ -114,6 +114,34 @@ describe("Fix this row", () => {
     expect(useFlowToast.getState().message).toBe("Fixed");
   });
 
+  it("keeps a stored amount's sen when only the day is fixed, and shows them", async () => {
+    const rent = facts.commitments.find((c) => c.what === "Rent")!;
+    const withSen = {
+      ...facts,
+      commitments: facts.commitments.map((c) => (c.id === rent.id ? { ...c, amount: 5050 } : c)),
+    };
+    useNumbersDraft.getState().open(SLUG, { moneyIn: 0, keep: 20, commits: [] }, ["fix"], rent.id);
+    draw(<ChangeScreen slug={SLUG} screen="fix" />, withSen);
+    expect(screen.getByTestId("fix-amount").props.value).toBe("50.50");
+    await act(async () => fireEvent.press(screen.getByTestId("fix-save")));
+    expect(sent()).toMatchObject({ kind: "fixCommitment", id: rent.id, amount: 5050 });
+  });
+
+  it("an end date years ahead opens on its own year and stays as it was", async () => {
+    const rent = facts.commitments.find((c) => c.what === "Rent")!;
+    const far = {
+      ...facts,
+      commitments: facts.commitments.map((c) => (c.id === rent.id ? { ...c, until: "2035-06-30" } : c)),
+    };
+    useNumbersDraft.getState().open(SLUG, { moneyIn: 0, keep: 20, commits: [] }, ["fix"], rent.id);
+    draw(<ChangeScreen slug={SLUG} screen="fix" />, far);
+    fireEvent.press(screen.getByTestId("fix-until"));
+    expect(screen.getByText("2035", HIDDEN)).toBeTruthy();
+    expect(screen.getByText("30 Jun 2035")).toBeTruthy();
+    await act(async () => fireEvent.press(screen.getByTestId("fix-save")));
+    expect(sent()).toMatchObject({ kind: "fixCommitment", until: "2035-06-30" });
+  });
+
   it("a Plan row that has started asks only its share", async () => {
     const row = facts.plan[0];
     useNumbersDraft.getState().open(SLUG, { moneyIn: 0, keep: row.keep, commits: [] }, ["keep"], row.id);
@@ -123,6 +151,25 @@ describe("Fix this row", () => {
     await act(async () => fireEvent.press(screen.getByTestId("flow-next")));
     expect(sent()).toEqual({ kind: "fixPlan", id: row.id, keep: 30 });
     expect(useFlowToast.getState().message).toBe("Fixed");
+  });
+});
+
+describe("a screen or row that isn't there", () => {
+  it.each([
+    ["an unknown screen", "nowhere", null],
+    ["a fix for a row gone since", "fix", "gone-id"],
+  ])("%s says so, with a way back", async (_name, where, fixId) => {
+    useNumbersDraft.getState().open(SLUG, { moneyIn: 0, keep: 20, commits: [] }, [where], fixId ?? undefined);
+    draw(<ChangeScreen slug={SLUG} screen={where} />);
+    expect(await screen.findByText("This is not here any more")).toBeTruthy();
+    fireEvent.press(screen.getByTestId("flow-not-here-back"));
+    expect(mockBack).toHaveBeenCalled();
+  });
+
+  it("a source gone since says so", async () => {
+    useNumbersDraft.getState().forSource("gone-source", 25, ["amount", "when"]);
+    draw(<ChangeScreen slug={SLUG} screen="amount" />);
+    expect(await screen.findByText("This is not here any more")).toBeTruthy();
   });
 });
 
@@ -235,6 +282,18 @@ describe("My commitments", () => {
     expect(mockApiFetch.mock.calls.length).toBe(calls);
   });
 
+  it("a row with sen says them, and the tally adds up to the sen", async () => {
+    await list();
+    act(() => {
+      const { commits, set } = useNumbersDraft.getState();
+      set({ commits: [...commits, { what: "Gym membership", amount: 18_050, day: 15, until: null }] });
+    });
+    expect(screen.getByLabelText("Gym membership, RM 180.50")).toBeTruthy();
+    expect(screen.getByText("180.50")).toBeTruthy();
+    expect(screen.getByText("− 2,210.50")).toBeTruthy();
+    expect(screen.getByText("1,089.50")).toBeTruthy();
+  });
+
   it("an end date alone applies at once, with no date to ask", async () => {
     await list();
     act(() => {
@@ -248,9 +307,74 @@ describe("My commitments", () => {
     expect(useFlowToast.getState().message).toBe("Saved");
     expect(mockPush).not.toHaveBeenCalledWith("/numbers/expenses/when");
   });
+
+  it("an end date sent once shows it's sending, and a second tap sends nothing more", async () => {
+    await list();
+    act(() => {
+      const { commits, set } = useNumbersDraft.getState();
+      set({ commits: commits.map((c, i) => (i === 0 ? { ...c, until: "2027-01-31" } : c)) });
+    });
+    let answer: () => void = () => {};
+    mockApiFetch.mockImplementation(async (path: string) => {
+      if (path.endsWith("/numbers")) return new Promise((r) => (answer = () => r({ ok: true, changed: true })));
+      if (path.endsWith("/money")) return { facts };
+      return { app: { slug: SLUG, config }, collections: [], components: [] };
+    });
+    await act(async () => {
+      fireEvent.press(screen.getByTestId("flow-next"));
+    });
+    expect(screen.getByTestId("flow-next")).toBeDisabled();
+    await act(async () => {
+      fireEvent.press(screen.getByTestId("flow-next"));
+    });
+    await act(async () => answer());
+    expect(mockApiFetch.mock.calls.filter(([p]) => String(p).endsWith("/numbers"))).toHaveLength(1);
+    expect(mockDismissTo).toHaveBeenCalledTimes(1);
+  });
+
+  it("a row with sen opens showing them and keeps them when only its end date is added", async () => {
+    await list();
+    act(() => {
+      const { commits, set } = useNumbersDraft.getState();
+      set({ commits: commits.map((c, i) => (i === 0 ? { ...c, amount: 18050 } : c)) });
+    });
+    fireEvent.press(screen.getByTestId("flow-row-0"));
+    expect(screen.getByTestId("row-amount").props.value).toBe("180.50");
+    fireEvent.press(screen.getByTestId("row-save"));
+    expect(useNumbersDraft.getState().commits[0].amount).toBe(18050);
+  });
+
+  it("a row with sen takes a new amount when it is edited", async () => {
+    await list();
+    act(() => {
+      const { commits, set } = useNumbersDraft.getState();
+      set({ commits: commits.map((c, i) => (i === 0 ? { ...c, amount: 18050 } : c)) });
+    });
+    fireEvent.press(screen.getByTestId("flow-row-0"));
+    fireEvent.changeText(screen.getByTestId("row-amount"), "200");
+    fireEvent.press(screen.getByTestId("row-save"));
+    expect(useNumbersDraft.getState().commits[0].amount).toBe(20000);
+  });
 });
 
 describe("Money every month", () => {
+  it("New amount left as it opened keeps a source's sen, and has nothing to save", async () => {
+    const salary = facts.sources[0];
+    const withSen: CommandFacts = {
+      ...facts,
+      sources: [{ ...salary, steps: salary.steps.map((s) => ({ ...s, amount: 330_050 })) }, ...facts.sources.slice(1)],
+    };
+    act(() => useNumbersDraft.getState().forSource("salary", 25, ["amount", "when"]));
+    draw(<ChangeScreen slug={SLUG} screen="amount" />, withSen);
+    await screen.findByTestId("flow-next");
+    fireEvent.press(screen.getByTestId("flow-next"));
+    expect(useNumbersDraft.getState().amount).toBe(330_050);
+    screen.unmount();
+    draw(<ChangeScreen slug={SLUG} screen="when" />, withSen);
+    expect(await screen.findByText("Already RM 3,300.50 on this date")).toBeTruthy();
+    expect(screen.getByTestId("when-save")).toBeDisabled();
+  });
+
   it("lists each source, and its sheet opens New amount, New day, This stopped", async () => {
     draw(<ChangeScreen slug={SLUG} screen="monthly" />);
     await screen.findByText("Money every month");

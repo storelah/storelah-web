@@ -23,6 +23,11 @@ jest.mock("@/lib/api/client", () => {
 const mockPush = jest.fn();
 const mockDismissTo = jest.fn();
 const mockBack = jest.fn();
+// A new key each time one is minted.
+jest.mock("expo-crypto", () => {
+  let n = 0;
+  return { randomUUID: () => `key-${(n += 1)}` };
+});
 jest.mock("expo-router", () => ({ useRouter: () => ({ push: mockPush, dismissTo: mockDismissTo, back: mockBack }) }));
 
 const template = { slug: "finance", name: "Expenses", spec: EXPENSES_V2, status: "published", isMine: false };
@@ -69,6 +74,13 @@ describe("setup", () => {
     fireEvent.press(screen.getByTestId("flow-next"));
     expect(useSetupDraft.getState().answers.salary).toBe(3300);
     expect(mockPush).toHaveBeenCalledWith("/setup/finance/payday");
+  });
+
+  it("an unknown step says so, with a way back", async () => {
+    draw("nowhere");
+    expect(await screen.findByText("This is not here any more")).toBeTruthy();
+    fireEvent.press(screen.getByTestId("flow-not-here-back"));
+    expect(mockBack).toHaveBeenCalled();
   });
 
   it("the wheel opens on the 25th, and coming in again starts afresh", async () => {
@@ -169,5 +181,33 @@ describe("setup", () => {
     });
     expect(screen.getByTestId("flow-error")).toBeTruthy();
     expect(mockDismissTo).not.toHaveBeenCalled();
+  });
+
+  it("after a Start that failed, the same answers keep the key, and changed ones send a new one", async () => {
+    draw("ready");
+    await screen.findByTestId("flow-start");
+    act(() => {
+      const { answer } = useSetupDraft.getState();
+      answer("salary", AINA_ANSWERS.salary);
+      answer("payday", AINA_ANSWERS.payday);
+      answer("commitments", AINA_ANSWERS.commitments);
+      answer("keep", AINA_ANSWERS.keep);
+    });
+    const keys = () =>
+      mockApiFetch.mock.calls
+        .filter(([p]) => p === "/api/templates/finance/setup")
+        .map(([, init]) => JSON.parse(init.body).clientKey as string);
+    // The reply timed out: the app may have been made, so the same answers again must find it.
+    mockApiFetch.mockRejectedValueOnce(new Error("Check your connection."));
+    await act(async () => fireEvent.press(screen.getByTestId("flow-start")));
+    mockApiFetch.mockRejectedValueOnce(new Error("Check your connection."));
+    await act(async () => fireEvent.press(screen.getByTestId("flow-start")));
+    expect(keys()[1]).toBe(keys()[0]);
+    act(() => useSetupDraft.getState().answer("salary", 4000));
+    mockApiFetch.mockRejectedValueOnce(new Error("Check your connection."));
+    await act(async () => fireEvent.press(screen.getByTestId("flow-start")));
+    expect(keys()[0]).toMatch(/^key-/);
+    expect(keys()[2]).toMatch(/^key-/);
+    expect(keys()[2]).not.toBe(keys()[0]);
   });
 });

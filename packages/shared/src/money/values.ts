@@ -128,6 +128,8 @@ export type TodayValues = {
   leftShare: number;
   spentBefore: Sen;
   spentToday: Sen;
+  /** All spent this pay month, today included: Spent. */
+  spent: Sen;
   hasSpentToday: boolean;
   pastIt: boolean;
   cutDown: boolean;
@@ -138,6 +140,11 @@ const sen = (amount: Sen | null | undefined): Sen => amount ?? 0;
 const ringgit = (amount: number) => Math.round(amount / 100);
 /** "3,300", in whole ringgit, as her screens say a figure. */
 export const rm = (amount: Sen) => ringgit(amount).toLocaleString("en");
+/** The same, with its sen when it has them: "180.50". For one row's own amount, where rounding would misquote it. */
+export const rmExact = (amount: Sen): string => {
+  const cents = Math.abs(amount) % 100;
+  return cents === 0 ? rm(amount) : `${rm(amount - (amount % 100))}.${String(cents).padStart(2, "0")}`;
+};
 const later = (a: Ymd, b: Ymd) => (a > b ? a : b);
 
 function spentByDay(spending: readonly SpendRow[]): Map<Ymd, Sen> {
@@ -414,6 +421,7 @@ export function today(facts: MoneyFacts): TodayValues {
     leftShare: limit > 0 ? Math.max(0, Math.min(1, left / limit)) : 0,
     spentBefore: spentBetween(facts.spending, info.from, addDays(facts.today, -1)),
     spentToday,
+    spent: spentBetween(facts.spending, info.from, facts.today),
     hasSpentToday: spentToday > 0,
     pastIt,
     cutDown,

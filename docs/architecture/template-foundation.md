@@ -79,7 +79,7 @@ one-click path. Expenses, with `fields`, `components` and `preview.facts` abridg
       { "id": "ready", "kind": "summary", "lead": "You can spend", "figure": "$money.perDay", "unit": "a day until your next payday", "cta": "Start",
         "rows": [
           { "label": "Salary", "value": "$answers.salary" },
-          { "label": "Commitments", "value": "$answers.commitments.sum", "minus": true },
+          { "label": "Commitments", "value": "$money.commitments", "minus": true },
           { "label": "Keep {answers.keep}%", "value": "$money.keepAmount", "minus": true },
           { "label": "To spend", "value": "$money.free", "total": true }
         ] }

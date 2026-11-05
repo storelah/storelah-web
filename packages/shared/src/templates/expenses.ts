@@ -96,7 +96,7 @@ export const CALENDAR = {
   config: {
     key: "calendar",
     collection: "expenses",
-    summary: { figure: "$now.spentToday", format: "rmShort", caption: "spent today" },
+    summary: { figure: "$now.spent", format: "rmShort", caption: "spent this pay month" },
     values: { now: "money.today", page: "money.payMonth" },
     state: {
       calPm: { type: "period", default: "current" },
@@ -339,7 +339,7 @@ export const EXPENSES_V2: TemplateSpec = {
         cta: "Start",
         rows: [
           { label: "Salary", value: "$answers.salary" },
-          { label: "Commitments", value: "$answers.commitments.sum", minus: true },
+          { label: "Commitments", value: "$money.commitments", minus: true },
           { label: "Keep {answers.keep}%", value: "$money.keepAmount", minus: true },
           { label: "To spend", value: "$money.free", total: true },
         ],

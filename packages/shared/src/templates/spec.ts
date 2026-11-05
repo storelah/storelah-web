@@ -189,7 +189,15 @@ const LayoutSchema = closed({
   page: opt(closed({ views: Type.Array(literals(["overview", "data"] as const), { minItems: 1, maxItems: 2 }) })),
 });
 
-const PreviewSchema = closed({ today: Type.String({ pattern: "^\\d{4}-\\d{2}-\\d{2}$" }), facts: opt(Type.Unknown()) });
+/**
+ * A template page's own sample: its day, the engine's facts, and a table's rows by key in place of the made-up ones, so
+ * a card reading a table agrees with the figures the engine works out.
+ */
+const PreviewSchema = closed({
+  today: Type.String({ pattern: "^\\d{4}-\\d{2}-\\d{2}$" }),
+  facts: opt(Type.Unknown()),
+  records: opt(Type.Record(Type.String(), Type.Array(Type.Record(Type.String(), Type.Unknown())))),
+});
 
 export const TemplateSpecSchema = Type.Object(
   {

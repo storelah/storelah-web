@@ -181,7 +181,7 @@ Cards are `--surface`, radius 20, padding 14/16. Pagers are native scroll snap; 
 
 - **The clock is fixed** at Sunday 15 Nov 2026, 9:41, so a row can't be watched landing.
 - **Speech and Claude aren't simulated.**
-- **Seven rare combinations misbehave in the prototype and must be right in the real build:**
+- **Eight rare combinations misbehave in the prototype and must be right in the real build:**
   1. A raise from next payday followed by an earlier new day pays the old amount once. Plan has the same issue.
   2. In a first month, moving the start past a typed Money in row stops it counting.
   3. Removing a commitment before a later row of the same name brings it back at that later row.
@@ -189,3 +189,5 @@ Cards are `--surface`, radius 20, padding 14/16. Pagers are native scroll snap; 
   5. Removing a never-started Salary leaves its payday behind.
   6. Fixing a future Plan row after a new day can move it a month.
   7. New amount on a source that hasn't started shows RM 0 as the old figure and pays early.
+  8. Moving Rent from the 1st to the 28th pays it twice in the pay month the change starts in: once on the 1st under the
+     old row and again on the 28th. The build follows the rule: from that pay month on, only the new row counts.

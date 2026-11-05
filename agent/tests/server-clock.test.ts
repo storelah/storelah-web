@@ -79,5 +79,24 @@ describe("Aina's sample", { skip }, () => {
       { firstMonth: now.firstMonth, keep: rm(now.keepAmount), free: rm(now.free), perDay: rm(now.perDay), spent: rm(now.spentBefore), limit: rm(now.limit), cutDown: now.cutDown },
       { firstMonth: false, keep: 254, free: 1016, perDay: 33, spent: 806, limit: 21, cutDown: true },
     );
+    // The README's worked figures: Kept Jul 330, Aug 210, Sep 630, Oct 300, and RM 2,030 of commitments now.
+    assert.deepEqual([0, 1, 2, 3].map((pm) => rm(lib.values.payMonth(facts, pm).kept)), [330, 210, 630, 300]);
+    assert.equal(rm(lib.values.payMonth(facts, 4).commitments), 2030);
+    // A past month's ring is the prototype's: its categories, in whole ringgit.
+    const rows = await lib.withTenant(tenantId, (tx) =>
+      tx
+        .select({ data: lib.t.records.data })
+        .from(lib.t.records)
+        .innerJoin(lib.t.collections, lib.eq(lib.t.collections.id, lib.t.records.collectionId))
+        .innerJoin(lib.t.apps, lib.eq(lib.t.apps.id, lib.t.collections.appId))
+        .where(lib.and(lib.eq(lib.t.apps.tenantId, tenantId), lib.eq(lib.t.apps.slug, made.slug), lib.eq(lib.t.collections.key, "expenses"))),
+    );
+    const july: Record<string, number> = {};
+    for (const { data } of rows) {
+      if (String(data.date) >= "2026-06-25" && String(data.date) <= "2026-07-24") july[String(data.category)] = (july[String(data.category)] ?? 0) + Math.round(Number(data.amount) * 100);
+    }
+    assert.deepEqual(july, { food: 52_000, transport: 22_000, shopping: 23_000, fun: 11_000, health: 4_000 });
+    const spay = facts.commitments.find((c) => c.what === "SPayLater");
+    assert.deepEqual([spay?.amount, spay?.day, spay?.from, spay?.until], [18_000, 11, "2026-10-25", "2027-01-31"]);
   });
 });

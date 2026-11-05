@@ -35,6 +35,23 @@ test("each step's own rules, in the prototype's words", () => {
   assert.deepEqual(refused({ ...AINA_ANSWERS, keep: 25 }), { step: "keep", error: "Pick one of the choices." });
 });
 
+test("a commitment's end is a real date on or after the first start, or none", () => {
+  const ends = (until: unknown, today = "2026-11-15") => {
+    const r = checkAnswers(setup, { ...AINA_ANSWERS, commitments: [{ what: "Gym", amount: 50, day: 5, until }] }, today);
+    return r.ok ? (r.answers.commitments as Record<string, unknown>[])[0].until : { step: r.step, error: r.error };
+  };
+  // Her last payday was 25 Oct, the first start.
+  assert.equal(ends("2027-01-31"), "2027-01-31");
+  assert.equal(ends("2026-10-25"), "2026-10-25");
+  assert.equal(ends(undefined), undefined);
+  assert.equal(ends(null), undefined);
+  assert.equal(ends(""), undefined);
+  assert.deepEqual(ends("2026-10-01"), { step: "commits", error: "It can't end before it starts." });
+  assert.deepEqual(ends("garbage"), { step: "commits", error: "Pick the day it ends, or none." });
+  assert.deepEqual(ends("2027-02-30"), { step: "commits", error: "Pick the day it ends, or none." });
+  assert.deepEqual(ends(20270131), { step: "commits", error: "Pick the day it ends, or none." });
+});
+
 test("setup's checks run on the server: left above 0", () => {
   assert.deepEqual(refused({ ...AINA_ANSWERS, salary: 2030 }), { step: "commits", error: "Your commitments come to more than your salary." });
   assert.equal(refused({ ...AINA_ANSWERS, salary: 2031 }), null);
@@ -84,6 +101,20 @@ test("the Ready screen's figures come from the money engine, on the first pay mo
   assert.equal(money.keepAmount, 254);
   assert.equal(money.free, 1016);
   assert.deepEqual([money.from, money.to, money.days], ["2026-10-25", "2026-11-24", 31]);
+});
+
+test("Ready's rows add up on the engine's first month, with a commitment that ends before it lands", () => {
+  // Gym lands on the 1st, and ends on 28 Oct: the first month (25 Oct to 24 Nov) has no Gym in it.
+  const checked = checkAnswers(setup, { ...AINA_ANSWERS, commitments: [...AINA_ANSWERS.commitments, { what: "Gym", amount: 100, day: 1, until: "2026-10-28" }] }, "2026-11-15");
+  assert.ok(checked.ok);
+  const money = setupMoney(EXPENSES_V2, checked, "2026-11-15")!;
+  assert.equal(money.commitments, 2030);
+  assert.equal(money.left, 1270);
+  const ready = setup.steps.find((s) => s.kind === "summary")!;
+  assert.ok(ready.kind === "summary");
+  const scope = { answers: checked.answers, values: checked.values, money };
+  const [salary, commitments, keep, free] = ready.rows.map((r) => Number(setupValue(r.value, scope)));
+  assert.equal(salary - commitments - keep, free);
 });
 
 test("a template with no engine has no money figures", () => {

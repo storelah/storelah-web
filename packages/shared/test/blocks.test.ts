@@ -9,6 +9,9 @@ import { validateComponentConfig } from "../src/registry/validate";
 import { checkTemplateSpec, TEMPLATE_COMPONENT_TYPES } from "../src/templates/spec";
 import { COST_PER_VISIT, DONE_THIS_WEEK, GYM_MONTH, LIFTS, TASKS, TODAY } from "./blocks-fixtures";
 import { CALENDAR, DAILY_SPENDING, EXPENSES_V2, SALARY_BREAKDOWN } from "./expenses-v2";
+import { wireToday } from "../src/blocks/pages";
+import { today as todayValues } from "../src/money/values";
+import { aina } from "../src/templates/expenses-sample";
 
 const EXPENSES_CTX: BlocksContext = {
   tables: new Map<string, CheckTable>(EXPENSES_V2.collections.map((c) => [c.key, { fields: c.fields, write: c.write }])),
@@ -140,6 +143,15 @@ test("references resolve: unknown reads, state and $item outside a list are refu
   assert.match(problems(pick, EXPENSES_CTX).join("\n"), /calDay must be a date state/);
 });
 
+test("a block's references are the kind it draws, and a summary reads $now or $read", () => {
+  const swap = (card: { config: unknown }, from: string, to: string) => JSON.parse(JSON.stringify(card.config).replace(from, to));
+  assert.match(problems(swap(CALENDAR, '"days":"$page.days"', '"days":"$page.spent"'), EXPENSES_CTX).join("\n"), /days: \$page\.spent is money, not a list/);
+  assert.match(problems(swap(SALARY_BREAKDOWN, '"series":"$read.cats"', '"series":"$now.free"'), EXPENSES_CTX).join("\n"), /series: \$now\.free is money, not a series/);
+  assert.match(problems(swap(DAILY_SPENDING, '"figure":"$now.left"', '"figure":"$state.why"'), EXPENSES_CTX).join("\n"), /summary\.figure: a summary reads \$now or \$read, not \$state\.why/);
+  // A series read is a day list too, as a pager of days reads one.
+  assert.deepEqual(problems(GYM_MONTH, NO_ENGINE), []);
+});
+
 test("a read's fields are checked against its table", () => {
   const cfg = copy(COST_PER_VISIT) as unknown as { reads: { visits: { groupBy: { field: string } } } };
   cfg.reads.visits.groupBy.field = "when";
@@ -178,6 +190,12 @@ test("Daily spending's reasoning reads her numbers", () => {
     "You've spent **RM 806** so far.",
     "Cut down to **RM 21** a day to stay on track.",
   ]);
+});
+
+test("Calendar's summary is the pay month's Spent, not today's", () => {
+  const facts = aina();
+  const now = wireToday(todayValues(facts));
+  assert.deepEqual(bindSummary(CALENDAR.config.summary, { now }), { figure: "RM 806", caption: "spent this pay month", over: false });
 });
 
 test("a summary shows its over caption with the figure's size", () => {

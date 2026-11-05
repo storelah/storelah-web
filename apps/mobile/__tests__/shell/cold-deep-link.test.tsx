@@ -15,6 +15,8 @@ import type { SessionState } from "@/lib/auth/session";
 // The session is a tiny external store, so a test can move it from "loading" to an answer like /api/me would.
 let mockState: SessionState = "loading";
 const mockListeners = new Set<() => void>();
+// The tab bar reads the app in front; no app is in front here.
+jest.mock("@/lib/api/queries/apps", () => ({ useAppBundle: () => ({ data: undefined }) }));
 jest.mock("@/lib/auth/session", () => {
   const { useSyncExternalStore } = jest.requireActual<typeof import("react")>("react");
   const subscribe = (listener: () => void) => {

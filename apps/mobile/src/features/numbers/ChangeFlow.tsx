@@ -3,7 +3,7 @@
 // `change` key says differently. Each ends in one command to the engine, which works it out again on save.
 import { useRouter } from "expo-router";
 import { randomUUID } from "expo-crypto";
-import { useMemo, useState, type ReactNode } from "react";
+import { useMemo, useRef, useState, type ReactNode } from "react";
 import { StyleSheet, View } from "react-native";
 
 import { currentPm, pmOf } from "@storelah/shared/money/calendar";
@@ -20,7 +20,7 @@ import {
   type WheelFor,
 } from "@storelah/shared/money/draft";
 import { nameKey, type RepeatSource } from "@storelah/shared/money/schedule";
-import { payMonth, rm as rmSen } from "@storelah/shared/money/values";
+import { payMonth, rm as rmSen, rmExact } from "@storelah/shared/money/values";
 import { dayMonth, dayWord, type MonthDay, type Ymd } from "@storelah/shared/money/ymd";
 import { setupText, setupValue, setupValues, type ListRow, type SetupScope } from "@storelah/shared/templates/setup";
 import type {
@@ -32,8 +32,8 @@ import type {
 } from "@storelah/shared/templates/spec";
 
 import { AmountField, DateField, DayField, Drawer, Field, FilledInput } from "@/features/setup/Drawer";
-import { onlyDigits, type ListStep, type MoneyStep, type PercentStep } from "@/features/setup/flow";
-import { Cta, DottedTip, FlowScreen, FLOW_TEXT, Hint, Question, Tally } from "@/features/setup/parts";
+import { amountDigits, onlyDigits, type ListStep, type MoneyStep, type PercentStep } from "@/features/setup/flow";
+import { Cta, DottedTip, FlowScreen, FLOW_TEXT, Hint, NotHere, Question, Tally } from "@/features/setup/parts";
 import { DayScreen, ListScreen, MoneyScreen, PercentScreen } from "@/features/setup/steps";
 import { Wheel } from "@/features/setup/Wheel";
 import { failureText } from "@/lib/api/client";
@@ -116,7 +116,11 @@ function useFinish(slug: string, config: Frozen) {
 function useSend(slug: string) {
   const numbers = useNumbers(slug);
   const [error, setError] = useState("");
+  // One at a time: a second tap while one is on its way sends nothing, and doesn't navigate again.
+  const busy = useRef(false);
   const send = (command: MoneyCommand, done: () => void) => {
+    if (busy.current) return;
+    busy.current = true;
     setError("");
     numbers.mutate(command, {
       onSuccess: () => {
@@ -126,6 +130,9 @@ function useSend(slug: string) {
       onError: (e) => {
         haptic.error();
         setError(failureText(e));
+      },
+      onSettled: () => {
+        busy.current = false;
       },
     });
   };
@@ -228,13 +235,19 @@ export function ChangeScreen({ slug, screen }: { slug: string; screen: string })
         const step = config.setup?.steps.find((s) => s.id === screen);
         if (step?.kind === "list") return <Commitments slug={slug} config={config} facts={facts} step={step} />;
         if (step?.kind === "percent") return <Keep slug={slug} config={config} facts={facts} step={step} />;
-        return null;
+        return <Gone />;
       }}
     </Loaded>
   );
 }
 
 type Body = { slug: string; config: Frozen; facts: CommandFacts };
+
+/** A screen, source or row that isn't there any more, with a way back. */
+function Gone() {
+  const router = useRouter();
+  return <NotHere onBack={() => router.back()} />;
+}
 
 /** Back through a change. Its steps count the screens it has. */
 function useChrome(here: string) {
@@ -271,7 +284,7 @@ function Monthly({ slug, config, facts }: Body) {
             <PickRow
               key={s.id}
               title={s.name}
-              sub={`RM ${rmSen(sourceAmount(facts, s))} ${on(s)}`}
+              sub={`RM ${rmExact(sourceAmount(facts, s))} ${on(s)}`}
               onPress={() => setSheet(s)}
               testID={`source-${i}`}
             />
@@ -364,11 +377,10 @@ function NewAmount({ slug, config, facts }: Body) {
   const chrome = useChrome("amount");
   const { sourceId, set } = useNumbersDraft();
   const source = facts.sources.find((s) => s.id === sourceId);
-  const [digits, setDigits] = useState(() =>
-    onlyDigits(String(Math.round(ringgit(source ? sourceAmount(facts, source) : 0)))),
-  );
+  const openedOn = onlyDigits(String(Math.round(ringgit(source ? sourceAmount(facts, source) : 0))));
+  const [digits, setDigits] = useState(openedOn);
   const step = config.setup?.steps.find((s): s is MoneyStep => s.kind === "money");
-  if (!source || !step) return null;
+  if (!source || !step) return <Gone />;
   const main = source.startsPayMonth;
   return (
     <MoneyScreen
@@ -380,7 +392,8 @@ function NewAmount({ slug, config, facts }: Body) {
       onDigits={setDigits}
       label={`${source.name} in ringgit`}
       onNext={(amount) => {
-        set({ amount: sen(amount) });
+        // This pad has no sen: left as it opened, she hasn't changed the amount, so it stays what's stored.
+        set({ amount: digits === openedOn ? sourceAmount(facts, source) : sen(amount) });
         router.push(LINKS.numbers(slug, "when"));
       }}
     />
@@ -395,7 +408,7 @@ function NewDay({ slug, config, facts }: Body) {
   const { send, error, sending } = useSend(slug);
   const source = facts.sources.find((s) => s.id === sourceId);
   const step = config.setup?.steps.find((s) => s.kind === "dayWheel");
-  if (!source) return null;
+  if (!source) return <Gone />;
   const line = nextLandingLine(facts, source, day);
   return (
     <DayScreen
@@ -425,7 +438,7 @@ function Stopped({ slug, config, facts }: Body) {
   const source = facts.sources.find((s) => s.id === sourceId);
   const wheel = useMemo(() => (source ? stopWheel(facts, source.id) : []), [facts, source]);
   const [at, setAt] = useState(0);
-  if (!source) return null;
+  if (!source) return <Gone />;
   if (wheel.length === 0) {
     const first = source.steps[0]?.from;
     return (
@@ -524,7 +537,7 @@ function Commitments({ slug, config, facts, step }: Body & { step: ListStep }) {
   const chrome = useChrome(step.id);
   const finish = useFinish(slug, config);
   const { base, commits, set } = useNumbersDraft();
-  const { send, error } = useSend(slug);
+  const { send, error, sending } = useSend(slug);
   const scope = useChangeScope(config);
   const words = step.change;
   return (
@@ -544,6 +557,7 @@ function Commitments({ slug, config, facts, step }: Body & { step: ListStep }) {
         shortLabel: step.tally?.shortLabel ?? "Short by",
       }}
       allowShort={words?.allowShort ?? false}
+      loading={sending}
       error={error}
       onNext={() => {
         const change = commitmentDraft(base?.commits ?? [], commits);
@@ -596,12 +610,14 @@ function FixCommitment({ slug, config, facts }: Body) {
   const { send, error, sending } = useSend(slug);
   const row = facts.commitments.find((c) => c.id === fixId);
   const [what, setWhat] = useState(row?.what ?? "");
-  const [digits, setDigits] = useState(row?.amount == null ? "" : String(Math.round(row.amount / 100)));
+  // A stored amount with sen shows them, and is kept exactly unless it's edited.
+  const stored = row?.amount == null ? null : ringgit(row.amount);
+  const [digits, setDigits] = useState(stored == null ? "" : amountDigits(stored));
   const [day, setDay] = useState<MonthDay>(row?.day ?? 1);
   const [from, setFrom] = useState<Ymd | null>(row?.from ?? null);
   const [until, setUntil] = useState<Ymd | null>(row?.until ?? null);
   const [problem, setProblem] = useState<{ field: string; text: string } | null>(null);
-  if (!row) return null;
+  if (!row) return <Gone />;
   const save = () => {
     const name = what.trim();
     if (!name) return setProblem({ field: "what", text: "Give it a name." });
@@ -610,7 +626,8 @@ function FixCommitment({ slug, config, facts }: Body) {
     if (!from) return setProblem({ field: "from", text: "Pick the day it starts." });
     if (until && until < from) return setProblem({ field: "until", text: "It can't end before it starts." });
     setProblem(null);
-    send({ kind: "fixCommitment", id: row.id, what: name, amount: sen(Number(digits)), day, from, until }, () =>
+    const amount = stored != null && digits === amountDigits(stored) ? row.amount : sen(Number(digits));
+    send({ kind: "fixCommitment", id: row.id, what: name, amount, day, from, until }, () =>
       finish("Fixed", "commitments"),
     );
   };
@@ -634,7 +651,13 @@ function FixCommitment({ slug, config, facts }: Body) {
         />
       </Field>
       <Field label="Amount">
-        <AmountField digits={digits} onChange={setDigits} bad={problem?.field === "amount"} testID="fix-amount" />
+        <AmountField
+          digits={digits}
+          onChange={setDigits}
+          decimal={stored != null && !Number.isInteger(stored)}
+          bad={problem?.field === "amount"}
+          testID="fix-amount"
+        />
       </Field>
       <DayField label="On" day={day} onChange={setDay} testID="fix-day" />
       <DateField

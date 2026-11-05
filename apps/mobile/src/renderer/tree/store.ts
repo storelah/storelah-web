@@ -69,3 +69,23 @@ export function stateOnPage(value: unknown, config: Declares, name: string, page
   const { from, to } = page as { from?: string; to?: string };
   return from && to && (value < from || value > to) ? null : value;
 }
+
+/**
+ * Each of these cards' period states back to its default (the pay month it's in): the app page opens on the current
+ * pay month, so a month picked before a payday doesn't outlast it. The rest of the cards' state stays.
+ */
+export function resetPeriods(slug: string, components: readonly { id: string; config: unknown }[]) {
+  const keys = components.flatMap((c) => {
+    const config = (c.config ?? {}) as Declares;
+    return Object.keys(config.state ?? {})
+      .filter((name) => declOf(config, name)?.type === "period")
+      .map((name) => stateKey(config, c.id, name));
+  });
+  const store = treeStore(slug);
+  if (!keys.some((key) => store.getState().values[key] !== undefined)) return;
+  store.setState((s) => {
+    const values = { ...s.values };
+    for (const key of keys) delete values[key];
+    return { values };
+  });
+}

@@ -1,0 +1,49 @@
+// The published Expenses' template page draws Aina's month: its Spending rows are hers, with the prototype's categories
+// (poc.html SEED and PAST), and add up to the same days the engine reads.
+import assert from "node:assert/strict";
+import { test } from "node:test";
+
+import { aina, AINA_SPENDING, TODAY } from "../src/templates/expenses-sample";
+import { EXPENSES_V2 } from "../src/templates/expenses";
+import { previewTables } from "../src/templates/preview-data";
+import { previewRecords } from "../src/templates/preview-overview";
+
+const spec = { ...EXPENSES_V2, preview: { today: TODAY, facts: aina(), records: { expenses: AINA_SPENDING } } };
+const spending = previewTables(spec, previewRecords(spec, TODAY), TODAY).get("expenses")!.entries.map((e) => e.data);
+const byCategory = (from: string, to: string) => {
+  const sums: Record<string, number> = {};
+  for (const r of spending) {
+    if (String(r.date) < from || String(r.date) > to) continue;
+    sums[String(r.category)] = Math.round(((sums[String(r.category)] ?? 0) + Number(r.amount)) * 100) / 100;
+  }
+  return sums;
+};
+
+test("November's ring is Food 412, Transport 182, Shopping 150, Fun 62: RM 806", () => {
+  assert.deepEqual(byCategory("2026-10-25", "2026-11-24"), { food: 412, transport: 182, shopping: 150, fun: 62 });
+});
+
+test("a past month's rows keep its categories", () => {
+  assert.deepEqual(byCategory("2026-06-25", "2026-07-24"), { food: 520, transport: 220, shopping: 230, fun: 110, health: 40 });
+  assert.deepEqual(byCategory("2026-09-25", "2026-10-24"), { food: 560, transport: 240, shopping: 210, fun: 90, health: 50 });
+});
+
+test("the Entries are Aina's rows, as many as the engine's, day by day the same", () => {
+  const facts = aina();
+  assert.equal(spending.length, facts.spending.length);
+  const days = (rows: { date: string; sen: number }[]) => {
+    const m = new Map<string, number>();
+    for (const r of rows) m.set(r.date, (m.get(r.date) ?? 0) + r.sen);
+    return m;
+  };
+  assert.deepEqual(
+    days(spending.map((r) => ({ date: String(r.date), sen: Math.round(Number(r.amount) * 100) }))),
+    days(facts.spending.map((r) => ({ date: r.date, sen: r.amount ?? 0 }))),
+  );
+  assert.ok(spending.some((r) => r.item === "Shopee shoes"));
+});
+
+test("a template without its own rows keeps the made-up ones", () => {
+  const plain = { ...EXPENSES_V2, preview: { today: TODAY, facts: aina() } };
+  assert.ok(previewRecords(plain, TODAY).expenses.length > 0);
+});

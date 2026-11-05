@@ -87,6 +87,38 @@ describe("rows", () => {
     expect(call(1).path).toBe("/api/components/t1/rows?cursor=n&f=week");
   });
 
+  it("a search shows nothing found yet on its first words, and keeps what it found while later words are read", async () => {
+    respond(200, page(["a", "b", "c"], null));
+    const { wrapper } = setup();
+    const { result, rerender } = renderHook(
+      ({ q }: { q: string }) => useCollectionRows("col1", { q, enabled: q !== "" }),
+      {
+        wrapper,
+        initialProps: { q: "" },
+      },
+    );
+    const all = renderHook(() => useCollectionRows("col1"), { wrapper });
+    await waitFor(() => expect(all.result.current.data?.pages).toHaveLength(1));
+    let answer: (r: Response) => void = () => {};
+    fetchMock.mockImplementationOnce(() => new Promise<Response>((r) => (answer = r)));
+    rerender({ q: "a" });
+    // Not the whole table under the first letter.
+    expect(result.current.data).toBeUndefined();
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
+    await act(async () =>
+      answer(
+        new Response(JSON.stringify(page(["a"], null)), {
+          status: 200,
+          headers: { "content-type": "application/json" },
+        }),
+      ),
+    );
+    await waitFor(() => expect(flattenRows(result.current.data).map((r) => r.id)).toEqual(["a"]));
+    fetchMock.mockImplementationOnce(() => new Promise<Response>(() => {}));
+    rerender({ q: "ab" });
+    expect(flattenRows(result.current.data).map((r) => r.id)).toEqual(["a"]);
+  });
+
   it("an empty id asks for nothing", () => {
     const { wrapper } = setup();
     renderHook(() => useCollectionRows(""), { wrapper });

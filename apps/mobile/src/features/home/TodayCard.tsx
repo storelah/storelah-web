@@ -296,8 +296,11 @@ export function TodayCard({
   const total = summary.data?.total;
   const slug = bundle?.app.slug ?? "";
   const tableKey = collection?.key ?? "";
-  // A template's table opens its row in its drawer, over Home. Others open the entry's sheet.
-  const [drawerRow, setDrawerRow] = useState<string | null>(null);
+  // A template's table opens its row in its drawer, over Home. Others open the entry's sheet. The row is kept with its
+  // app, so another app shown (by its dot, or a capture landing there) closes the drawer and it doesn't come back.
+  const [drawer, setDrawer] = useState<{ slug: string; id: string } | null>(null);
+  const drawerRow = drawer?.slug === slug ? drawer.id : null;
+  const setDrawerRow = useCallback((id: string | null) => setDrawer(id ? { slug, id } : null), [slug]);
   const drawers = !!tableDataOf(bundle?.app.config)[tableKey];
   const writable = useSession().state === "ready";
   const openEntry = useCallback(
@@ -310,6 +313,7 @@ export function TodayCard({
   useEffect(() => {
     if (listedSlug.current === slug) return;
     listedSlug.current = slug;
+    setDrawer(null);
     listRef.current?.scrollToOffset({ offset: 0, animated: !reduced });
   }, [slug, reduced]);
   // Nothing to show and nothing left out: the table (or its open list) is truly empty.

@@ -3,6 +3,8 @@ import type { ListRow } from "@storelah/shared/templates/setup";
 
 import {
   addRowProblem,
+  amountDigits,
+  editedAmount,
   boldRuns,
   moneyState,
   onlyDigits,
@@ -11,6 +13,7 @@ import {
   rowLine,
   rowsTotal,
   withCommas,
+  yearChoices,
   type MoneyStep,
 } from "@/features/setup/flow";
 import { wheelIndex, WHEEL_ROW } from "@/features/setup/Wheel";
@@ -104,5 +107,28 @@ describe("the wheel", () => {
     expect(wheelIndex(WHEEL_ROW * 2.6, 32)).toBe(3);
     expect(wheelIndex(-40, 32)).toBe(0);
     expect(wheelIndex(WHEEL_ROW * 99, 32)).toBe(31);
+  });
+});
+
+describe("a stored amount in the amount field", () => {
+  it("shows sen with two decimals, and whole ringgit without", () => {
+    expect(amountDigits(180.5)).toBe("180.50");
+    expect(amountDigits(50.05)).toBe("50.05");
+    expect(amountDigits(1800)).toBe("1800");
+  });
+
+  it("keeps the stored amount exactly unless it was edited", () => {
+    expect(editedAmount(180.5, "180.50")).toBe(180.5);
+    expect(editedAmount(180.5, "200")).toBe(200);
+    expect(editedAmount(1800, "1800")).toBe(1800);
+  });
+});
+
+describe("the date wheel's years", () => {
+  it("reaches thirty years ahead and five back, and always holds the date's own year", () => {
+    const years = yearChoices("2026-11-03", null);
+    expect([years[0], years.at(-1)]).toEqual([2021, 2056]);
+    expect(yearChoices("2026-11-03", "2060-06-30").at(-1)).toBe(2060);
+    expect(yearChoices("2026-11-03", "2015-01-31")[0]).toBe(2015);
   });
 });

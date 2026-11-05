@@ -27,7 +27,8 @@ async function load() {
     import("@/lib/apps"),
     import("@/lib/record-create"),
   ]);
-  return { ...client, t, ...drizzle, ...templates, ...setup, ...store, ...apps, ...create };
+  const records = await import("@/lib/records");
+  return { ...client, t, ...drizzle, ...templates, ...setup, ...store, ...apps, ...create, tablePage: records.tablePage };
 }
 
 describe("Data's rows", { skip }, () => {
@@ -101,6 +102,32 @@ describe("Data's rows", { skip }, () => {
     assert.deepEqual(seqs, [...seqs].sort((a, b) => b - a));
     const plan = await lib.tableRowsPage(tenantId, await collection("plan"), null, null);
     assert.equal(plan.rows.length, 1);
+  });
+
+  test("My data's first page of Commitments is in the order Load more goes on in, past 50 rows", async () => {
+    const col = await collection("commitments");
+    await lib.withTenant(tenantId, (tx) =>
+      tx.insert(lib.t.records).values(
+        Array.from({ length: 60 }, (_, i) => ({
+          tenantId,
+          collectionId: col.id,
+          source: "app",
+          data: { what: `Row ${i}`, amount: 10, day: "1", from: `2026-${String((i % 9) + 1).padStart(2, "0")}-25` },
+        })),
+      ),
+      { actor: "app" },
+    );
+    const [app] = await lib.withTenant(tenantId, (tx) => tx.select({ config: lib.t.apps.config }).from(lib.t.apps).where(lib.and(lib.eq(lib.t.apps.tenantId, tenantId), lib.eq(lib.t.apps.slug, slug))));
+    // What the web's My data draws first, then what its Load more reads.
+    const first = await lib.tablePage(tenantId, col, lib.myDataConfig(app.config, col));
+    assert.ok(first.nextCursor);
+    const next = await lib.tableRowsPage(tenantId, col, first.nextCursor, null);
+    const ids = [...first.rows, ...next.rows].map((r) => r.id);
+    assert.equal(new Set(ids).size, ids.length, "no row twice");
+    assert.equal(ids.length, 66);
+    const seqs = [...first.rows, ...next.rows].map((r) => r.seq);
+    assert.deepEqual(seqs, [...seqs].sort((a, b) => b - a));
+    await lib.withTenant(tenantId, (tx) => tx.delete(lib.t.records).where(lib.and(lib.eq(lib.t.records.tenantId, tenantId), lib.eq(lib.t.records.collectionId, col.id), lib.like(lib.sql`${lib.t.records.data}->>'what'`, "Row %"))), { actor: "app" });
   });
 
   test("a command says which rows it touched", async () => {

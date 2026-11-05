@@ -28,9 +28,18 @@ const said = (n: number) => n.toLocaleString("en");
 const isDay = (v: unknown): v is MonthDay => v === "last" || (Number.isInteger(v) && (v as number) >= 1 && (v as number) <= 31);
 const isAmount = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
 const sameName = (s: string) => s.trim().toLowerCase();
+/** A real calendar date as YYYY-MM-DD: "2027-02-30" isn't one. */
+const isDate = (v: unknown): v is Ymd => {
+  if (typeof v !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(v)) return false;
+  const d = new Date(`${v}T00:00:00Z`);
+  return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === v;
+};
 
-/** One step's answer as it is kept, or its refusal in the prototype's words. */
-function checkStep(step: SetupStep, value: unknown): { ok: true; value?: Answer } | { ok: false; error: string } {
+/**
+ * One step's answer as it is kept, or its refusal in the prototype's words. A list row's end is a real date or none, and
+ * with `firstStart` it can't be before it.
+ */
+function checkStep(step: SetupStep, value: unknown, firstStart?: Ymd): { ok: true; value?: Answer } | { ok: false; error: string } {
   switch (step.kind) {
     case "money":
       if (isAmount(value) && value > step.max) return { ok: false, error: `No more than RM ${said(step.max)} a month.` };
@@ -61,6 +70,11 @@ function checkStep(step: SetupStep, value: unknown): { ok: true; value?: Answer 
             kept[column] = v;
           } else if (column === "day") {
             if (!isDay(v)) return { ok: false, error: "Pick a day." };
+            kept[column] = v;
+          } else if (column === "until") {
+            if (v === undefined || v === null || v === "") continue;
+            if (!isDate(v)) return { ok: false, error: "Pick the day it ends, or none." };
+            if (firstStart && v < firstStart) return { ok: false, error: "It can't end before it starts." };
             kept[column] = v;
           } else if (typeof v === "string" || isAmount(v)) kept[column] = v;
         }
@@ -104,13 +118,19 @@ const TESTS: Record<string, (a: number, b: number) => boolean> = {
   neq: (a, b) => a !== b,
 };
 
-/** Each step's own rules, in step order, then `setup.checks` on the values. The first refusal wins, with its step. */
-export function checkAnswers(setup: TemplateSetup, given: unknown): CheckedAnswers | AnswersRefusal {
+/**
+ * Each step's own rules, in step order, then `setup.checks` on the values. The first refusal wins, with its step. With
+ * `today`, a list row can't end before the first start: the day wheel's day on or before today, her last payday.
+ */
+export function checkAnswers(setup: TemplateSetup, given: unknown, today?: Ymd): CheckedAnswers | AnswersRefusal {
   const input = (given && typeof given === "object" && !Array.isArray(given) ? given : {}) as Record<string, unknown>;
   const answers: Record<string, Answer> = {};
+  const payday = setup.steps.find((s) => s.kind === "dayWheel");
   for (const step of setup.steps) {
     if (!("answer" in step)) continue;
-    const r = checkStep(step, input[step.answer]);
+    const day = payday && "answer" in payday ? answers[payday.answer] : undefined;
+    const firstStart = today && isDay(day) ? onOrBefore(today, day) : undefined;
+    const r = checkStep(step, input[step.answer], firstStart);
     if (!r.ok) return { ok: false, step: step.id, error: r.error };
     if (r.value !== undefined) answers[step.answer] = r.value;
   }
@@ -191,7 +211,18 @@ export function engineStart(engine: TemplateEngine, checked: CheckedAnswers, tod
 }
 
 /** What setup's Ready screen reads off the engine, in ringgit, for the pay month she'd start in. */
-export type SetupMoney = { perDay: number; keepAmount: number; free: number; from: Ymd; to: Ymd; days: number };
+export type SetupMoney = {
+  perDay: number;
+  /** What goes out to commitments in that pay month, which a commitment ending before it lands isn't in. */
+  commitments: number;
+  /** Money in less those commitments: what Keep takes its share of. */
+  left: number;
+  keepAmount: number;
+  free: number;
+  from: Ymd;
+  to: Ymd;
+  days: number;
+};
 
 /**
  * The first pay month from the answers, by the same engine the app then runs. The phone asks this for the Ready screen,
@@ -221,7 +252,16 @@ export function setupMoney(spec: TemplateSpec, checked: CheckedAnswers, today: Y
     plan: rowsOf(plan).map((d, i) => ({ id: `plan-${i}`, from: String(d.from), keep: Number(d.keep) })),
   };
   const month = payMonth(facts, 0);
-  return { perDay: month.free / month.length / 100, keepAmount: month.keepAmount / 100, free: month.free / 100, from: month.from, to: month.to, days: month.length };
+  return {
+    perDay: month.free / month.length / 100,
+    commitments: month.commitments / 100,
+    left: Math.max(0, month.moneyIn - month.commitments) / 100,
+    keepAmount: month.keepAmount / 100,
+    free: month.free / 100,
+    from: month.from,
+    to: month.to,
+    days: month.length,
+  };
 }
 
 /** What setup's words can read: the answers and values so far, and what the engine works out. */

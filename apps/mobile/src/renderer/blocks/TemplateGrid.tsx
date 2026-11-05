@@ -3,7 +3,7 @@
 // hairlines, the first column pinned with a soft shadow only once scrolled sideways, and a just-saved row tinted. A row
 // a person typed swipes left to show Delete. A table that can still scroll sideways takes the drag first; at its right
 // end, the row does. A tap opens the row. Rows aren't virtualised: fine at a few pages, as DataGrid.
-import { memo, useCallback, useEffect, useMemo, useState } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ActivityIndicator, StyleSheet, useWindowDimensions, View, type LayoutChangeEvent } from "react-native";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import Animated, {
@@ -239,13 +239,19 @@ export function TemplateGrid({
 
   const slide = useAnimatedStyle(() => ({ transform: [{ translateX: dx.get() }] }));
   const reveal = useAnimatedStyle(() => ({ width: -dx.get() }));
+  // Read by the tap from a ref, so the tap stays the same function and a swipe redraws only the row it moves, not
+  // every row of a long table.
+  const activeNow = useRef(active);
+  useEffect(() => {
+    activeNow.current = active;
+  }, [active]);
   const press = useCallback(
     (row: TableRowModel) => {
       // A tap anywhere shuts a row that's open, and does nothing else.
-      if (active >= 0) close();
+      if (activeNow.current >= 0) close();
       else onRowPress(row);
     },
-    [active, close, onRowPress],
+    [close, onRowPress],
   );
 
   return (

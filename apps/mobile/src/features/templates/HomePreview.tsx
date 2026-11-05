@@ -5,9 +5,8 @@ import { memo, useMemo } from "react";
 import { StyleSheet, View } from "react-native";
 
 import { formatValue } from "@storelah/shared/format";
-import { previewOverview, wireCollection } from "@storelah/shared/templates/preview-overview";
+import { previewOverview, previewRecords, wireCollection } from "@storelah/shared/templates/preview-overview";
 import { previewTables } from "@storelah/shared/templates/preview-data";
-import { sampleRecords } from "@storelah/shared/templates/sample";
 import type { TemplateSpec } from "@storelah/shared/templates/spec";
 import { activeTheme } from "@storelah/shared/theme/palettes";
 
@@ -48,10 +47,11 @@ function HomePreviewImpl({ spec, today, memoKey }: { spec: TemplateSpec; today: 
   }, [spec, today, memoKey]);
   const rows = useMemo(() => {
     if (!entries) return { list: [], count: 0, col: null };
-    const table = previewTables(spec, sampleRecords(spec, today), today).get(entries.table);
+    const table = previewTables(spec, previewRecords(spec, today), today).get(entries.table);
     if (!table) return { list: [], count: 0, col: null };
     const collection = wireCollection(table.col) as Collection;
-    const sorted = [...table.entries].sort((a, b) => b.at - a.at);
+    // Newest first, and within a day the latest entry first, as Home's own Entries are.
+    const sorted = [...table.entries].sort((a, b) => b.at - a.at || b.seq - a.seq);
     const { value: shows } = entries;
     const money = shows[0];
     return {
