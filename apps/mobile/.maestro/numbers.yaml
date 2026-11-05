@@ -1,0 +1,61 @@
+# "Change your numbers" (`poc.html` change, monthly, when): What's changed? and its rows, a share from next payday on with
+# the wheel's tally, and a source's sheet. Its way in is an E2E deep link until Data and Settings add theirs (PRs 31 and
+# 33). It runs only when told, on an app seeded with mobile-e2e-seed.ts --expenses:
+#   maestro test -e EXPENSES=1 -e APP=<app's slug> apps/mobile/.maestro/numbers.yaml
+appId: com.storelah.app
+name: Change your numbers
+tags: [numbers]
+---
+- runFlow:
+    when:
+      true: ${EXPENSES == '1'}
+    commands:
+      - openLink: storelah://dev/numbers?slug=${APP}
+      - extendedWaitUntil:
+          visible: "What's changed?"
+          timeout: 30000
+      - assertVisible: "Extra money, just once.*"
+      - assertVisible: "Money every month.*"
+      - assertVisible: "My commitments.*"
+      - assertVisible: "How much I keep.*"
+      - tapOn: { id: "numbers-row-1" }
+      - extendedWaitUntil:
+          visible:
+            id: "source-0"
+          timeout: 5000
+      - tapOn:
+          id: "source-0"
+      - extendedWaitUntil:
+          visible: "New amount"
+          timeout: 5000
+      - assertVisible: "This stopped"
+      - tapOn:
+          id: "source-sheet-close"
+      - tapOn:
+          id: "flow-back"
+      - extendedWaitUntil:
+          visible: "What's changed?"
+          timeout: 5000
+      - tapOn: { id: "numbers-row-3" }
+      - extendedWaitUntil:
+          visible:
+            id: "flow-keep-40"
+          timeout: 5000
+      - tapOn:
+          id: "flow-keep-40"
+      - tapOn:
+          id: "flow-next"
+      - extendedWaitUntil:
+          visible: "When does this start?"
+          timeout: 5000
+      # A Plan can't be backdated: the wheel starts at next payday, and the figure reads from that date.
+      - assertVisible: "a day from 25 Nov"
+      - assertVisible: "20% → 40%"
+      - takeScreenshot: SIM-NUMBERS-when
+      - tapOn:
+          id: "when-save"
+      # Back on the app, on the table it changed. The toast's 2.2 s is too short for Maestro to catch.
+      - extendedWaitUntil:
+          visible:
+            id: "table-plan.*"
+          timeout: 15000

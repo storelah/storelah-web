@@ -1,0 +1,87 @@
+# A template with setup, from its page to Home (`poc.html` template, salary, payday, commits, keep, ready): "Use this
+# template", the number pad and its checks, the day wheel, a commitment added and tallied, the share to keep, then the
+# engine's figure and Start. It runs only when told, with an Expenses draft seeded (mobile-e2e-seed.ts --expenses):
+#   maestro test -e EXPENSES=1 -e TEMPLATE=<draft's slug> apps/mobile/.maestro/setup.yaml
+appId: com.storelah.app
+name: Set up a template
+tags: [setup]
+---
+- runFlow:
+    when:
+      true: ${EXPENSES == '1'}
+    commands:
+      - openLink: storelah://templates/${TEMPLATE}
+      - extendedWaitUntil:
+          visible:
+            id: "template-use"
+          timeout: 30000
+      - assertVisible:
+          id: "template-phone"
+      - assertVisible: "Say it like this"
+      - tapOn:
+          id: "template-use"
+      - extendedWaitUntil:
+          visible: "What's your salary?"
+          timeout: 10000
+      # Too little is refused in words, and Next stays off.
+      - tapOn:
+          id: "key-4"
+      - tapOn:
+          id: "key-00"
+      - assertVisible: "At least RM 500 a month."
+      - tapOn:
+          id: "key-del"
+      - tapOn:
+          id: "key-del"
+      - tapOn:
+          id: "key-del"
+      - tapOn:
+          id: "key-3"
+      - tapOn:
+          id: "key-3"
+      - tapOn:
+          id: "key-00"
+      - assertVisible: "3,300"
+      - tapOn:
+          id: "flow-next"
+      - extendedWaitUntil:
+          visible: "When does it come in?"
+          timeout: 5000
+      - assertVisible: "On the 25th of every month"
+      - tapOn:
+          id: "flow-next"
+      - extendedWaitUntil:
+          visible: "Your monthly commitments"
+          timeout: 5000
+      - tapOn:
+          id: "flow-add-what"
+      - inputText: "Rent"
+      - tapOn:
+          id: "flow-add-amount"
+      - inputText: "750"
+      - tapOn:
+          id: "flow-add"
+      - assertVisible: "Rent, RM 750"
+      - tapOn:
+          id: "flow-next"
+      - extendedWaitUntil:
+          visible: "How much of the RM 2,550 do you want to keep?"
+          timeout: 5000
+      - tapOn:
+          id: "flow-keep-30"
+      - tapOn:
+          id: "flow-next"
+      - extendedWaitUntil:
+          visible:
+            id: "flow-figure"
+          timeout: 5000
+      - assertVisible: "a day until your next payday"
+      - takeScreenshot: SIM-SETUP-ready
+      - tapOn:
+          id: "flow-start"
+      - extendedWaitUntil:
+          visible:
+            id: "home-sheet"
+          timeout: 30000
+      - assertVisible:
+          id: "home-title"

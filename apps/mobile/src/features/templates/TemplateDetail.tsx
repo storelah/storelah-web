@@ -3,12 +3,17 @@
 // story and the things to say to it, a draft's note, and the whole Overview drawn from sample entries, as an app made
 // from it would look once it has entries. The name is the screen's large title. A draft is the publish preview: only
 // its author can open it.
-import { Stack } from "expo-router";
+import { Stack, useRouter } from "expo-router";
 import { useMemo, useState } from "react";
-import { RefreshControl, StyleSheet, View } from "react-native";
+import { RefreshControl, ScrollView, StyleSheet, View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { templateCopy } from "@storelah/shared/templates/describe";
+import { usesLabel } from "@storelah/shared/templates/gallery";
+import { needsSetup, type TemplateSpec } from "@storelah/shared/templates/spec";
 
+import { openSetup } from "@/features/setup/draft";
+import { BoldLine, Cta, Foot, FLOW_TEXT, GlassBack } from "@/features/setup/parts";
 import { ReadOnlyNotice } from "@/features/shell/ReadOnlyNotice";
 import { ApiFailure } from "@/lib/api/client";
 import { useTemplate } from "@/lib/api/queries/templates";
@@ -17,10 +22,11 @@ import { Banner } from "@/ui/Banner";
 import { Screen } from "@/ui/Screen";
 import { Skeleton } from "@/ui/Skeleton";
 import { Text } from "@/ui/Text";
-import { COLORS, RADII, SPACE } from "@/ui/tokens";
+import { COLORS, FONTS, RADII, SECONDARY_TEXT, SPACE } from "@/ui/tokens";
 
 import { bylineOf } from "./TemplateCard";
 import { TemplateActions } from "./TemplateActions";
+import { HomePreview } from "./HomePreview";
 import { TemplatePreview } from "./TemplatePreview";
 import { previewToday, specKey, specOf } from "./preview";
 
@@ -77,6 +83,70 @@ export function DraftNote({ warnings }: { warnings: readonly string[] }) {
   );
 }
 
+/**
+ * A template with setup (`poc.html` SCREENS.template): its name, "Storelah · New", a phone with Home on it, the Story with
+ * its figures in bold, "Say it like this", then "Use this template" held at the foot. Its author still has Publish,
+ * Unpublish and Delete, under the phrases.
+ */
+function SetupTemplatePage({
+  template,
+  spec,
+  canWrite,
+}: {
+  template: NonNullable<ReturnType<typeof useTemplate>["data"]>["template"];
+  spec: TemplateSpec;
+  canWrite: boolean;
+}) {
+  const router = useRouter();
+  const { top } = useSafeAreaInsets();
+  const copy = templateCopy(template);
+  const today = spec.preview?.today ?? previewToday();
+  const first = spec.setup?.steps[0]?.id;
+  const draft = template.status === "draft";
+  return (
+    <View style={[styles.setupPage, { paddingTop: top }]} testID="template-screen">
+      <Stack.Screen options={{ headerShown: false }} />
+      <ScrollView contentContainerStyle={styles.setupBody}>
+        <View style={styles.setupTop}>
+          <GlassBack onPress={() => router.back()} testID="BackButton" />
+        </View>
+        <Text style={styles.setupTitle} accessibilityRole="header">
+          {template.name}
+        </Text>
+        <Text style={styles.setupByline}>
+          {draft ? bylineOf(template) : `${template.authorName} · ${usesLabel(template.adoptCount)}`}
+        </Text>
+        <HomePreview spec={spec} today={today} memoKey={specKey(template)} />
+        <View style={styles.setupAbout} testID="template-story">
+          {copy.story ? <BoldLine text={copy.story} style={FLOW_TEXT.body} /> : null}
+          {copy.examples.length > 0 ? (
+            <View style={styles.setupSay} testID="template-examples">
+              <Text style={styles.setupEyebrow} accessibilityRole="header">
+                Say it like this
+              </Text>
+              {copy.examples.map((e, i) => (
+                <Text key={`${i}-${e}`} style={FLOW_TEXT.body}>{`“${e}”`}</Text>
+              ))}
+            </View>
+          ) : null}
+        </View>
+        {canWrite && template.isMine ? (
+          <TemplateActions slug={template.slug} name={template.name} draft={draft} mine setup />
+        ) : null}
+      </ScrollView>
+      {canWrite && first ? (
+        <Foot>
+          <Cta
+            label="Use this template"
+            onPress={() => openSetup(router, template.slug, first)}
+            testID="template-use"
+          />
+        </Foot>
+      ) : null}
+    </View>
+  );
+}
+
 function Loading() {
   return (
     <View testID="template-loading" style={styles.loading}>
@@ -108,6 +178,8 @@ export function TemplateDetail({ slug, onMissing }: { slug: string; onMissing: (
 
   const draft = template?.status === "draft";
   const copy = template ? templateCopy(template) : null;
+  if (template && spec && needsSetup(spec))
+    return <SetupTemplatePage template={template} spec={spec} canWrite={state === "ready"} />;
   return (
     <>
       <Stack.Screen options={{ title: template?.name ?? "" }} />
@@ -187,4 +259,18 @@ const styles = StyleSheet.create({
   },
   warnings: { gap: SPACE.xs, paddingTop: SPACE.xs },
   preview: { gap: SPACE.sm },
+  setupPage: { flex: 1, backgroundColor: COLORS.bg },
+  setupBody: { gap: SPACE.md, paddingHorizontal: SPACE.md, paddingBottom: SPACE.md },
+  setupTop: { flexDirection: "row", minHeight: 44 },
+  setupTitle: { fontFamily: FONTS.semibold, fontSize: 32, lineHeight: 38, letterSpacing: -0.6, color: COLORS.ink },
+  setupByline: { marginTop: -12, fontFamily: FONTS.medium, fontSize: 16, lineHeight: 22, color: COLORS.ink2 },
+  setupAbout: {
+    gap: SPACE.lg,
+    paddingVertical: SPACE.lg,
+    borderTopWidth: 1,
+    borderBottomWidth: 1,
+    borderColor: COLORS.line,
+  },
+  setupSay: { gap: SPACE.sm },
+  setupEyebrow: { fontFamily: FONTS.medium, fontSize: 14, lineHeight: 18, color: SECONDARY_TEXT },
 });

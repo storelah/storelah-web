@@ -2,7 +2,7 @@
 // cards: their page state, their place on the page.
 import { useQueryClient } from "@tanstack/react-query";
 import { router, type Href } from "expo-router";
-import { useContext, useEffect, useMemo, useRef } from "react";
+import { useContext, useEffect, useMemo, useRef, useState } from "react";
 import { useReducedMotion } from "react-native-reanimated";
 
 import { routes } from "@storelah/shared/api/routes";
@@ -11,6 +11,7 @@ import type { BlocksData } from "@storelah/shared/records/component-data";
 import { doneAtNow } from "@storelah/shared/records/mark-done";
 import type { BlocksConfig } from "@storelah/shared/registry/types/blocks";
 
+import { StartSheet } from "@/features/numbers/StartSheet";
 import { apiFetch } from "@/lib/api/client";
 import { blocksPageQuery } from "@/lib/api/queries/data";
 import { qk } from "@/lib/api/queries/keys";
@@ -37,6 +38,7 @@ export function TreeCard({
   const scroll = useContext(TreeScrollContext);
   const reduced = useReducedMotion();
   const store = treeStore(slug);
+  const [startSheet, setStartSheet] = useState<number | null>(null);
 
   const pages = useRef(data.pages);
   useEffect(() => {
@@ -74,8 +76,10 @@ export function TreeCard({
         const card = store.cards.get(component);
         if (card) scroll?.toCard(card.id);
       },
-      // The fixed sheets arrive with their flows (PR 30), so until then this does nothing.
-      openSheet: () => {},
+      // The one fixed sheet a card opens: the calendar's pill, moving a pay month's start.
+      openSheet: (sheet, pm) => {
+        if (sheet === "moveStart" && typeof pm === "number" && slug) setStartSheet(pm);
+      },
       navigate: (to, table) =>
         router.navigate({
           pathname: "/apps/[slug]",
@@ -115,6 +119,7 @@ export function TreeCard({
     <TreeContext.Provider value={tree}>
       <ScopeContext.Provider value={scope}>
         <Node node={config.tree as unknown as TreeNode} />
+        {startSheet !== null ? <StartSheet slug={slug} pm={startSheet} onClose={() => setStartSheet(null)} /> : null}
       </ScopeContext.Provider>
     </TreeContext.Provider>
   );

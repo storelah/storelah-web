@@ -1,0 +1,282 @@
+// "Change your numbers", on Aina's facts: What's changed? reads the engine, the wheel moves the tally with no network, and
+// each change sends one command.
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { act, fireEvent, render, screen } from "@testing-library/react-native";
+import { SafeAreaProvider } from "react-native-safe-area-context";
+
+import type { CommandFacts } from "@storelah/shared/money/commands";
+
+import { useNumbersDraft } from "@/features/numbers/draft";
+import { ChangeScreen, WhatsChanged } from "@/features/numbers/ChangeFlow";
+import { useFlowToast } from "@/features/numbers/FlowToast";
+import { StartSheet } from "@/features/numbers/StartSheet";
+import { qk } from "@/lib/api/queries/keys";
+
+import { EXPENSES_V2 } from "../../../../packages/shared/test/expenses-v2";
+
+jest.mock("@/lib/auth/client", () => ({ authClient: { getCookie: jest.fn(async () => "storelah.session=abc") } }));
+const mockApiFetch = jest.fn();
+jest.mock("@/lib/api/client", () => {
+  const real = jest.requireActual("@/lib/api/client");
+  return {
+    ...real,
+    apiFetch: (...args: unknown[]) => mockApiFetch(...args),
+    apiPost: (path: string, json: unknown) => mockApiFetch(path, { method: "POST", body: JSON.stringify(json) }),
+  };
+});
+const mockPush = jest.fn();
+const mockDismissTo = jest.fn();
+const mockBack = jest.fn();
+jest.mock("expo-router", () => ({ useRouter: () => ({ push: mockPush, dismissTo: mockDismissTo, back: mockBack }) }));
+
+// By `require`: the fixture is typed for Node, and this package's tsconfig has no Node types.
+const { ainaCommands } = require("../../../../packages/shared/test/money-fixtures") as {
+  ainaCommands: () => CommandFacts;
+};
+
+const SLUG = "expenses";
+/** A wheel reads as one control to VoiceOver, so its rows are hidden. */
+const HIDDEN = { includeHiddenElements: true };
+const facts = ainaCommands();
+const config = {
+  setup: EXPENSES_V2.setup,
+  change: EXPENSES_V2.change,
+  engine: EXPENSES_V2.engine,
+  layout: EXPENSES_V2.layout,
+};
+
+function draw(node: React.ReactElement) {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  client.setQueryData(qk.app(SLUG), { app: { slug: SLUG, config }, collections: [], components: [] });
+  client.setQueryData(qk.money(SLUG), { facts });
+  mockApiFetch.mockImplementation(async (path: string) => {
+    if (path.endsWith("/money")) return { facts };
+    if (path.endsWith("/numbers")) return { ok: true, changed: true };
+    return { app: { slug: SLUG, config }, collections: [], components: [] };
+  });
+  return render(
+    <SafeAreaProvider
+      initialMetrics={{
+        frame: { x: 0, y: 0, width: 402, height: 874 },
+        insets: { top: 62, bottom: 34, left: 0, right: 0 },
+      }}
+    >
+      <QueryClientProvider client={client}>{node}</QueryClientProvider>
+    </SafeAreaProvider>,
+  );
+}
+
+const sent = () => {
+  const call = mockApiFetch.mock.calls.find(([p]) => String(p).endsWith("/numbers"));
+  return call ? JSON.parse(call[1].body).command : null;
+};
+
+beforeEach(() => {
+  jest.clearAllMocks();
+  act(() => {
+    useNumbersDraft.getState().reset();
+    useFlowToast.getState().clear();
+  });
+});
+
+describe("What's changed?", () => {
+  it("has its four rows, with today's figures in their words", async () => {
+    draw(<WhatsChanged slug={SLUG} />);
+    expect(await screen.findByText("What's changed?")).toBeTruthy();
+    expect(screen.getByText("Extra money, just once")).toBeTruthy();
+    expect(screen.getByText("A side job, a bonus")).toBeTruthy();
+    expect(screen.getByText("Salary RM 3,300")).toBeTruthy();
+    expect(screen.getByText("RM 2,030 a month")).toBeTruthy();
+    expect(screen.getByText("20% of what's left")).toBeTruthy();
+  });
+
+  it("Extra money goes to Money in, and the rows with a path start there", async () => {
+    draw(<WhatsChanged slug={SLUG} />);
+    await screen.findByText("What's changed?");
+    fireEvent.press(screen.getByTestId("numbers-row-0"));
+    expect(mockDismissTo).toHaveBeenCalledWith("/apps/expenses?view=data&table=income");
+    fireEvent.press(screen.getByTestId("numbers-row-3"));
+    expect(mockPush).toHaveBeenCalledWith("/numbers/expenses/keep");
+    expect(useNumbersDraft.getState().path).toEqual(["keep", "when"]);
+    expect(useNumbersDraft.getState().keep).toBe(20);
+  });
+});
+
+describe("How much I keep", () => {
+  const open = async () => {
+    draw(<WhatsChanged slug={SLUG} />);
+    await screen.findByText("What's changed?");
+    fireEvent.press(screen.getByTestId("numbers-row-3"));
+  };
+
+  it("nothing changed says so and goes back", async () => {
+    await open();
+    screen.unmount();
+    draw(<ChangeScreen slug={SLUG} screen="keep" />);
+    await screen.findByTestId("flow-keep-20");
+    fireEvent.press(screen.getByTestId("flow-next"));
+    expect(useFlowToast.getState().message).toBe("Nothing changed");
+    expect(mockPush).not.toHaveBeenCalledWith("/numbers/expenses/when");
+  });
+
+  it("a new share asks when, from next payday on, and saves that date", async () => {
+    await open();
+    screen.unmount();
+    draw(<ChangeScreen slug={SLUG} screen="keep" />);
+    await screen.findByTestId("flow-keep-40");
+    fireEvent.press(screen.getByTestId("flow-keep-40"));
+    fireEvent.press(screen.getByTestId("flow-next"));
+    expect(mockPush).toHaveBeenCalledWith("/numbers/expenses/when");
+    screen.unmount();
+
+    draw(<ChangeScreen slug={SLUG} screen="when" />);
+    await screen.findByText("When does this start?");
+    expect(screen.getByText("Keep")).toBeTruthy();
+    expect(screen.getByText("20% → 40%")).toBeTruthy();
+    expect(screen.getByText("a day from 25 Nov")).toBeTruthy();
+    expect(screen.queryByText("25 Oct · Last payday", HIDDEN)).toBeNull();
+    expect(screen.getByText("25 Nov · Next payday", HIDDEN)).toBeTruthy();
+    await act(async () => {
+      fireEvent.press(screen.getByTestId("when-save"));
+    });
+    expect(sent()).toEqual({ kind: "changeKeep", from: "2026-11-25", keep: 40 });
+    expect(useFlowToast.getState().message).toBe("Saved. Counts from 25 Nov");
+    expect(mockDismissTo).toHaveBeenCalledWith("/apps/expenses?view=data&table=plan");
+  });
+});
+
+describe("My commitments", () => {
+  const list = async () => {
+    draw(<WhatsChanged slug={SLUG} />);
+    await screen.findByText("What's changed?");
+    fireEvent.press(screen.getByTestId("numbers-row-2"));
+    screen.unmount();
+    draw(<ChangeScreen slug={SLUG} screen="commits" />);
+    await screen.findByText("Your monthly commitments");
+  };
+
+  it("tallies against next pay month's money in, and can go short", async () => {
+    await list();
+    expect(screen.getByText("Money in")).toBeTruthy();
+    fireEvent.changeText(screen.getByTestId("flow-add-what"), "Car");
+    fireEvent.changeText(screen.getByTestId("flow-add-amount"), "5000");
+    fireEvent.press(screen.getByTestId("flow-add"));
+    expect(screen.getByText("Short by")).toBeTruthy();
+    expect(screen.getByTestId("flow-next")).not.toBeDisabled();
+  });
+
+  it("the wheel goes back over days already passed, moving the words with no network", async () => {
+    await list();
+    fireEvent.press(screen.getByTestId("flow-row-0-remove"));
+    fireEvent.press(screen.getByTestId("flow-next"));
+    expect(mockPush).toHaveBeenCalledWith("/numbers/expenses/when");
+    screen.unmount();
+    draw(<ChangeScreen slug={SLUG} screen="when" />);
+    await screen.findByText("When does this start?");
+    expect(screen.getByText("Removed")).toBeTruthy();
+    expect(screen.getByText("25 Oct · Last payday", HIDDEN)).toBeTruthy();
+    const calls = mockApiFetch.mock.calls.length;
+    fireEvent.scroll(screen.getByTestId("wheel-when-list"), {
+      nativeEvent: {
+        contentOffset: { x: 0, y: 44 * 3 },
+        contentSize: { width: 300, height: 500 },
+        layoutMeasurement: { width: 300, height: 220 },
+      },
+    });
+    expect(screen.getByText("a day now")).toBeTruthy();
+    expect(sent()).toBeNull();
+    expect(mockApiFetch.mock.calls.length).toBe(calls);
+  });
+
+  it("an end date alone applies at once, with no date to ask", async () => {
+    await list();
+    act(() => {
+      const { commits, set } = useNumbersDraft.getState();
+      set({ commits: commits.map((c, i) => (i === 0 ? { ...c, until: "2027-01-31" } : c)) });
+    });
+    await act(async () => {
+      fireEvent.press(screen.getByTestId("flow-next"));
+    });
+    expect(sent()).toMatchObject({ kind: "changeEnds", ends: [{ until: "2027-01-31" }] });
+    expect(useFlowToast.getState().message).toBe("Saved");
+    expect(mockPush).not.toHaveBeenCalledWith("/numbers/expenses/when");
+  });
+});
+
+describe("Money every month", () => {
+  it("lists each source, and its sheet opens New amount, New day, This stopped", async () => {
+    draw(<ChangeScreen slug={SLUG} screen="monthly" />);
+    await screen.findByText("Money every month");
+    expect(screen.getByText("RM 3,300 on the 25th")).toBeTruthy();
+    fireEvent.press(screen.getByTestId("source-0"));
+    expect(await screen.findByText("New amount")).toBeTruthy();
+    expect(screen.getByText("New day")).toBeTruthy();
+    fireEvent.press(screen.getByTestId("source-amount"));
+    expect(mockPush).toHaveBeenCalledWith("/numbers/expenses/amount");
+    expect(useNumbersDraft.getState().path).toEqual(["amount", "when"]);
+  });
+
+  it("Add another refuses a name that's already active, in the engine's words", async () => {
+    draw(<ChangeScreen slug={SLUG} screen="monthly" />);
+    await screen.findByText("Money every month");
+    fireEvent.press(screen.getByTestId("source-add"));
+    await screen.findByTestId("add-source");
+    fireEvent.press(screen.getByTestId("add-source-save"));
+    expect(screen.getByText("Say what it is.")).toBeTruthy();
+    fireEvent.changeText(screen.getByTestId("add-source-what"), "salary");
+    fireEvent.changeText(screen.getByTestId("add-source-amount"), "300");
+    fireEvent.press(screen.getByTestId("add-source-save"));
+    expect(screen.getByTestId("add-source-hint")).toHaveTextContent(/already have Salary/);
+    expect(sent()).toBeNull();
+  });
+
+  it("a new amount shows the old against the new, and a date the amount already has keeps Save off", async () => {
+    act(() => useNumbersDraft.getState().forSource("salary", 25, ["amount", "when"]));
+    draw(<ChangeScreen slug={SLUG} screen="amount" />);
+    await screen.findByText("What's your salary?");
+    expect(screen.getByTestId("flow-money-value")).toHaveTextContent("3,300");
+    fireEvent.press(screen.getByTestId("flow-next"));
+    screen.unmount();
+    draw(<ChangeScreen slug={SLUG} screen="when" />);
+    await screen.findByText("When does this start?");
+    expect(screen.getByText("Already RM 3,300 on this date")).toBeTruthy();
+    expect(screen.getByTestId("when-save")).toBeDisabled();
+  });
+
+  it("New day says when the next pay lands, and saves", async () => {
+    act(() => useNumbersDraft.getState().forSource("salary", 10, ["day"]));
+    draw(<ChangeScreen slug={SLUG} screen="day" />);
+    expect(await screen.findByTestId("flow-picked")).toHaveTextContent(
+      "Next pay lands on 10 Dec. This pay month runs 25 Oct → 9 Dec.",
+    );
+    await act(async () => {
+      fireEvent.press(screen.getByTestId("flow-next"));
+    });
+    expect(sent()).toEqual({ kind: "newDay", sourceId: "salary", day: 10 });
+    expect(useFlowToast.getState().message).toBe("Next pay lands on 10 Dec");
+  });
+
+  it("This stopped asks when it last came in", async () => {
+    act(() => useNumbersDraft.getState().forSource("salary", 25, ["stopped"]));
+    draw(<ChangeScreen slug={SLUG} screen="stopped" />);
+    expect(await screen.findByText("When did it last come in?")).toBeTruthy();
+    await act(async () => {
+      fireEvent.press(screen.getByTestId("flow-next"));
+    });
+    expect(sent()).toEqual({ kind: "stopSource", sourceId: "salary", last: "2026-10-25" });
+    expect(useFlowToast.getState().message).toBe("Salary stopped");
+  });
+});
+
+describe("the pill's sheet", () => {
+  it("asks when the month started, and saving where it stands changes nothing", async () => {
+    const onClose = jest.fn();
+    draw(<StartSheet slug={SLUG} pm={4} onClose={onClose} />);
+    expect(await screen.findByText("When did November start?")).toBeTruthy();
+    expect(screen.getByText("25 Oct", HIDDEN)).toBeTruthy();
+    fireEvent.press(screen.getByTestId("start-save"));
+    expect(onClose).toHaveBeenCalled();
+    expect(useFlowToast.getState().message).toBe("Nothing changed");
+    expect(sent()).toBeNull();
+  });
+});

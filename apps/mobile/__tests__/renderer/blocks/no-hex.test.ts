@@ -11,8 +11,20 @@ declare const __dirname: string;
 const { readdirSync, readFileSync, statSync } = require("fs") as Fs;
 
 const SRC = `${__dirname}/../../../src`;
-const DIRS = ["renderer/blocks", "renderer/widgets", "renderer/tree", "features/home", "features/app"];
-const FILES = ["features/shell/FloatingTabBar.tsx"];
+const DIRS = [
+  "renderer/blocks",
+  "renderer/widgets",
+  "renderer/tree",
+  "features/home",
+  "features/app",
+  "features/setup",
+  "features/numbers",
+];
+const FILES = [
+  "features/shell/FloatingTabBar.tsx",
+  "features/templates/TemplateDetail.tsx",
+  "features/templates/HomePreview.tsx",
+];
 
 /** Every .ts/.tsx file under `dir` (relative to src), recursively. */
 function walk(dir: string): string[] {

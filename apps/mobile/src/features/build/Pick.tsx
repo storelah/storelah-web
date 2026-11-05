@@ -94,6 +94,7 @@ export function Chosen({
   onCreate,
   onCustomise,
   disabled = false,
+  setup = false,
 }: {
   picked: TemplateChoice;
   onPreview: () => void;
@@ -102,6 +103,8 @@ export function Chosen({
   onCustomise: () => void;
   /** A read-only session sees the pick but cannot make an app from it. */
   disabled?: boolean;
+  /** A template with setup: `onCreate` goes into its setup, and it can't be customised. */
+  setup?: boolean;
 }) {
   return (
     <View testID="build-chosen" style={styles.chosen}>
@@ -137,23 +140,30 @@ export function Chosen({
       </View>
       <View style={styles.ways}>
         <Button
-          label="Create App"
+          label={setup ? "Use this template" : "Create App"}
+          verbatim={setup}
           onPress={onCreate}
           disabled={disabled}
-          accessibilityHint="Makes a new app exactly like the template, then opens it"
+          accessibilityHint={
+            setup
+              ? "Asks a few questions, then makes the app"
+              : "Makes a new app exactly like the template, then opens it"
+          }
           testID="build-create"
           style={styles.way}
         />
-        <Button
-          label="Customise"
-          variant="secondary"
-          onPress={onCustomise}
-          disabled={disabled}
-          haptic="selection"
-          accessibilityHint="Opens the prompt to say how you will use it"
-          testID="build-customise"
-          style={styles.way}
-        />
+        {setup ? null : (
+          <Button
+            label="Customise"
+            variant="secondary"
+            onPress={onCustomise}
+            disabled={disabled}
+            haptic="selection"
+            accessibilityHint="Opens the prompt to say how you will use it"
+            testID="build-customise"
+            style={styles.way}
+          />
+        )}
       </View>
     </View>
   );

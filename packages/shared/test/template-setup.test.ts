@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { checkAnswers, engineStart, fillComponents, setupRows } from "../src/templates/setup";
+import { formatValue } from "../src/blocks/bind";
+import { checkAnswers, engineStart, fillComponents, setupMoney, setupRows, setupText, setupValue, setupValues } from "../src/templates/setup";
 import type { TemplateSpec } from "../src/templates/spec";
 import { AINA_ANSWERS, EXPENSES_V2 } from "./expenses-v2";
 
@@ -73,3 +74,42 @@ function checkOk(change: Record<string, unknown> = {}) {
   assert.ok(r.ok, r.ok ? "" : r.error);
   return r;
 }
+
+test("the Ready screen's figures come from the money engine, on the first pay month", () => {
+  const checked = checkAnswers(setup, AINA_ANSWERS);
+  assert.ok(checked.ok);
+  const money = setupMoney(EXPENSES_V2, checked, "2026-11-15");
+  assert.ok(money);
+  assert.equal(formatValue(money.perDay, "rm"), "RM 33");
+  assert.equal(money.keepAmount, 254);
+  assert.equal(money.free, 1016);
+  assert.deepEqual([money.from, money.to, money.days], ["2026-10-25", "2026-11-24", 31]);
+});
+
+test("a template with no engine has no money figures", () => {
+  const checked = checkAnswers({ steps: setup.steps.slice(0, 1) }, { salary: 3300 });
+  assert.ok(checked.ok);
+  assert.equal(setupMoney({ ...EXPENSES_V2, engine: undefined }, checked, "2026-11-15"), null);
+});
+
+test("setup's words read answers, values and what the engine works out", () => {
+  const scope = {
+    answers: { keep: 20, commitments: [{ what: "Rent", amount: 750, day: 1 }] },
+    values: { left: 1270 },
+    money: { free: 1016, sourcesLine: "Salary RM 3,300" },
+    now: { keepPct: 20 },
+  };
+  assert.equal(setupText("How much of the {values.left|rm} do you want to keep?", scope), "How much of the RM 1,270 do you want to keep?");
+  assert.equal(setupText("Keep {answers.keep}%", scope), "Keep 20%");
+  assert.equal(setupText("{money.sourcesLine}", scope), "Salary RM 3,300");
+  assert.equal(setupText("{now.keepPct}% of what's left", scope), "20% of what's left");
+  assert.equal(setupValue("$answers.commitments.sum", scope), 750);
+  assert.equal(setupValue("$money.free", scope), 1016);
+  assert.equal(setupValue(300, scope), 300);
+  assert.equal(setupValue("$money.nothing.here", scope), undefined);
+});
+
+test("the values so far work on answers still being given", () => {
+  assert.deepEqual(setupValues(setup, { salary: 3300, commitments: [{ what: "Rent", amount: 750, day: 1 }] }), { left: 2550 });
+  assert.deepEqual(setupValues(setup, { salary: 3300 }), { left: 3300 });
+});

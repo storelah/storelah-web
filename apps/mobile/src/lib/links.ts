@@ -9,6 +9,8 @@ const unbuilt = (p: string) => p as Href;
 export const OPENED_FROM_SHEET = "sheet";
 
 export const LINKS = {
+  /** Home, in the Apps tab. */
+  home: unbuilt("/apps"),
   settings: unbuilt("/settings"),
   /** Settings → Connected AIs: connect Claude and other AI apps, see and end their access. */
   connectedAis: unbuilt("/settings/connected-ais"),
@@ -16,6 +18,11 @@ export const LINKS = {
   templates: unbuilt("/templates"),
   /** One template's page: its preview and what the reader can do with it. */
   template: (slug: string) => unbuilt(`/templates/${encodeURIComponent(slug)}`),
+  /** One screen of a template's setup, by its step's id. */
+  setup: (slug: string, step: string) => unbuilt(`/setup/${encodeURIComponent(slug)}/${encodeURIComponent(step)}`),
+  /** "Change your numbers": What's changed?, or one of its screens. */
+  numbers: (slug: string, screen?: string) =>
+    unbuilt(`/numbers/${encodeURIComponent(slug)}${screen ? `/${encodeURIComponent(screen)}` : ""}`),
   chats: "/chats" satisfies Href,
   /** A live voice session with the ingest agent (a build with LiveKit only). */
   voice: "/voice" satisfies Href,

@@ -20,6 +20,7 @@ import { useSession } from "@/lib/auth/session";
 import { Segmented } from "@/renderer/blocks/Segmented";
 import { TileRegistryContext } from "@/renderer/tile-registry";
 import { TreeScrollContext } from "@/renderer/tree/scroll";
+import { FlowToast } from "@/features/numbers/FlowToast";
 import { hideTip, TipHost } from "@/renderer/tree/Tip";
 import { remeasureBinTargets } from "@/store/bin-targets";
 import { useDockTarget } from "@/store/dock-target";
@@ -228,6 +229,7 @@ export function AppPage({
             </View>
           </KeyboardAwareScrollView>
         </View>
+        <FlowToast />
       </PortalScope>
     </AppThemeProvider>
   );

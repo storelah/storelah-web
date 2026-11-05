@@ -193,6 +193,10 @@ export function accentShows(theme: ThemeTokens, ground: string): boolean {
  * itself stays the web's #8b8b94 for icons, hints and the dark band, where it already reads.
  */
 export const SECONDARY_TEXT = "#6b6b73";
+/** The template page's little phone (`poc.html` `--frame`). */
+export const PREVIEW_FRAME = "#1c1c1f";
+/** What dims the page behind a sheet (`poc.html` `--scrim`). */
+export const SCRIM = "rgba(10, 10, 12, 0.34)";
 
 const readable = new Map<string, string>([[COLORS.ink3, SECONDARY_TEXT]]);
 
