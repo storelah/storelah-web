@@ -1,13 +1,13 @@
-// One template (web src/app/(app)/templates/[slug]/page.tsx + TemplateOverview + TemplateAbout): its author and
-// description, what the reader can do with it (TemplateActions), what it is good for, stores and shows, a draft's note,
-// and the whole Overview drawn from sample entries, as an app made from it would look once it has entries. The name
-// is the screen's large title. A draft is the publish preview: only its author can open it.
+// One template (web src/app/(app)/templates/[slug]/page.tsx + TemplateOverview + TemplateAbout): its author (and its
+// description beside a "good for" line only, templateCopy), what the reader can do with it (TemplateActions), its
+// story and the things to say to it, a draft's note, and the whole Overview drawn from sample entries, as an app made
+// from it would look once it has entries. The name is the screen's large title. A draft is the publish preview: only
+// its author can open it.
 import { Stack } from "expo-router";
-import { useMemo, useState, type ReactNode } from "react";
+import { useMemo, useState } from "react";
 import { RefreshControl, StyleSheet, View } from "react-native";
 
-import { overviewCards, storedTables } from "@storelah/shared/templates/describe";
-import type { TemplateSpec } from "@storelah/shared/templates/spec";
+import { templateCopy } from "@storelah/shared/templates/describe";
 
 import { ReadOnlyNotice } from "@/features/shell/ReadOnlyNotice";
 import { ApiFailure } from "@/lib/api/client";
@@ -24,56 +24,24 @@ import { TemplateActions } from "./TemplateActions";
 import { TemplatePreview } from "./TemplatePreview";
 import { previewToday, specKey, specOf } from "./preview";
 
-function Section({ title, children }: { title: string; children: ReactNode }) {
-  return (
-    <View style={styles.section}>
-      <Text variant="eyebrow" accessibilityRole="header">
-        {title}
-      </Text>
-      {children}
-    </View>
-  );
-}
-
 /**
- * "Good for" (its own line, else its description), "What you'll store" (each table with its columns and a simple type
- * hint) and "What you'll see" (the Overview's cards and their kind), all but the first read off the spec.
+ * Its story, one person's use of it (else its "good for" line, else its description, for a template anyone
+ * publishes), and "Say it like this": the things to say to it, each as a quote, left out when it has none.
  */
-export function TemplateAbout({ goodFor, spec }: { goodFor: string; spec: TemplateSpec }) {
-  const tables = storedTables(spec);
-  const { cards } = overviewCards(spec);
+function TemplateStory({ story, examples }: { story: string; examples: readonly string[] }) {
+  if (!story && !examples.length) return null;
   return (
-    <View style={styles.about} testID="template-about">
-      {goodFor ? (
-        <Section title="Good for">
-          <Text>{goodFor}</Text>
-        </Section>
-      ) : null}
-      <Section title="What you'll store">
-        {tables.map((t) => (
-          <View key={t.key} style={styles.table}>
-            <Text variant="label">{t.label}</Text>
-            <Text variant="caption" tone="ink2" style={styles.fields}>
-              {t.fields.map((f) => `${f.label} (${f.hint})`).join(", ")}
-            </Text>
-          </View>
-        ))}
-      </Section>
-      {cards.length > 0 ? (
-        <Section title="What you'll see">
-          <View>
-            {cards.map((c, i) => (
-              <View key={`${c.title}-${i}`} style={[styles.seen, i > 0 && styles.seenRule]}>
-                <Text variant="label" numberOfLines={1} style={styles.seenTitle}>
-                  {c.title}
-                </Text>
-                <Text variant="caption" tone="ink3">
-                  {c.kind}
-                </Text>
-              </View>
-            ))}
-          </View>
-        </Section>
+    <View style={styles.about} testID="template-story">
+      {story ? <Text>{story}</Text> : null}
+      {examples.length > 0 ? (
+        <View style={styles.section} testID="template-examples">
+          <Text variant="eyebrow" accessibilityRole="header">
+            Say it like this
+          </Text>
+          {examples.map((e, i) => (
+            <Text key={`${i}-${e}`}>{`“${e}”`}</Text>
+          ))}
+        </View>
       ) : null}
     </View>
   );
@@ -139,6 +107,7 @@ export function TemplateDetail({ slug, onMissing }: { slug: string; onMissing: (
   }
 
   const draft = template?.status === "draft";
+  const copy = template ? templateCopy(template) : null;
   return (
     <>
       <Stack.Screen options={{ title: template?.name ?? "" }} />
@@ -175,14 +144,14 @@ export function TemplateDetail({ slug, onMissing }: { slug: string; onMissing: (
               <Text variant="label" tone="ink2" tabular>
                 {bylineOf(template)}
               </Text>
-              {template.goodFor && template.description ? <Text tone="ink2">{template.description}</Text> : null}
+              {copy?.lead ? <Text tone="ink2">{copy.lead}</Text> : null}
             </View>
             {state === "ready" ? (
               <TemplateActions slug={template.slug} name={template.name} draft={draft} mine={template.isMine} />
             ) : null}
+            {copy ? <TemplateStory story={copy.story} examples={copy.examples} /> : null}
             {spec ? (
               <>
-                <TemplateAbout goodFor={template.goodFor || template.description} spec={spec} />
                 {draft ? <DraftNote warnings={query.data?.warnings ?? []} /> : null}
                 <View style={styles.preview}>
                   {draft ? null : <Text variant="eyebrow">Shown with sample entries</Text>}
@@ -209,11 +178,6 @@ const styles = StyleSheet.create({
     borderColor: COLORS.line,
   },
   section: { gap: SPACE.sm },
-  table: { gap: 2 },
-  fields: { lineHeight: 18 },
-  seen: { flexDirection: "row", alignItems: "baseline", gap: SPACE.md, paddingVertical: SPACE.sm },
-  seenRule: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: COLORS.line },
-  seenTitle: { flex: 1, minWidth: 0 },
   note: {
     gap: SPACE.sm,
     padding: SPACE.md,

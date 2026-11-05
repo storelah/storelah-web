@@ -3,12 +3,14 @@
 // comes from @storelah/shared/widgets/derive, how it looks on each surface from surfaceOf.
 import type { WidgetKind } from "@storelah/shared/registry/types/widget";
 
+import { CostPerUseKind } from "./kinds/cost_per_use";
 import { DailyBarsKind } from "./kinds/daily_bars";
 import { EntriesKind } from "./kinds/entries";
 import { GroupShareKind } from "./kinds/group_share";
 import { HeatmapKind } from "./kinds/heatmap";
 import { ItemBoardKind } from "./kinds/item_board";
 import { OpenItemsKind } from "./kinds/open_items";
+import { ProgressKind } from "./kinds/progress";
 import { TopValuesKind } from "./kinds/top_values";
 import { TotalKind } from "./kinds/total";
 import type { KindView } from "./kinds/types";
@@ -26,6 +28,8 @@ export const KINDS: { [K in WidgetKind]: KindView<K> } = {
   week_days: WeekDaysKind,
   heatmap: HeatmapKind,
   top_values: TopValuesKind,
+  progress: ProgressKind,
+  cost_per_use: CostPerUseKind,
 };
 
 export type { KindProps } from "./kinds/types";

@@ -75,6 +75,8 @@ describe("mobile app routes: apps, app bundle, app spec", { skip }, () => {
       name: d.name,
       description: d.description,
       goodFor: d.goodFor,
+      story: d.story ?? "",
+      examples: d.examples ?? [],
       category: d.category,
       starter: d.starter ?? false,
       icon: d.spec.app.icon ?? null,
@@ -207,8 +209,8 @@ describe("mobile data routes: overview and single component data", { skip }, () 
     }
     const tenantId = tenantIds[0];
     // Three defaults hold every type but calendar and widget between them (custom included); each gets its sample
-    // entries. The Gym adds a heatmap over two tables (`also`); Exercise every widget kind but the to-do ones (and an
-    // entries widget reading another table, `related`).
+    // entries. The Gym adds a heatmap over two tables (`also`); Exercise (shown as Gym) the widget kinds of a strength
+    // log: a weekly streak, a progress line, groups with their last day, a cost per use and a month heatmap.
     for (const slug of ["shop-sales", "habits-meds", "trip-budget", "gym-dashboard", "exercise"]) {
       const d = DEFAULT_TEMPLATES.find((x) => x.slug === slug);
       assert.ok(d, `default template ${slug}`);

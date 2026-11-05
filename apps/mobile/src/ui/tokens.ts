@@ -544,6 +544,10 @@ export const WIDGET = {
   },
   dots: { size: 28, check: 16, ring: 1.5, labelGap: 2 },
   heat: { monthBand: 18, monthBandSmall: 14, monthBase: 6, bigCell: 16, radius: 5, radiusSmall: 3, scaleCell: 12, scaleRadius: 3 },
+  /** A line over weeks: its stroke and end dot, the room inside its edges, its floor under the lowest point (a share of the span), the labels' gap. */
+  line: { stroke: 2, dot: 3.5, inset: 4, headroom: 0.15, labelGap: 4 },
+  /** Choice chips over a card's visual (which lift a line follows). */
+  chips: { height: 32, padX: 12, gap: 6, below: SPACE.sm },
   category: { padTop: 6, padBottom: 8, barGap: 6 },
   row: { band: 47, page: 56, card: 46 },
   task: {

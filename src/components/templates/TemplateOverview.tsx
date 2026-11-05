@@ -1,9 +1,10 @@
 /**
  * One template, as a reader looks at it before using it: its icon and name, its byline (bylineOf, as the Expo app's
- * page reads it: "14 uses" for Storelah's, "Ada · 3 uses" for someone's, "Draft by Ada") and description, what it is good
- * for, stores and shows (TemplateAbout), and the whole overview drawn from sample data, as an app made from it would
- * look once it has entries. Shared by the template's page (/templates/[slug], with its way back, its actions and a
- * draft's note) and the Build page's preview sheet (TemplatePreviewSheet, whose actions sit in the sheet's foot).
+ * page reads it: "14 uses" for Storelah's, "Ada · 3 uses" for someone's, "Draft by Ada"), its story and the things to
+ * say to it (TemplateAbout; the description shows under the byline only beside a "good for" line, templateCopy), and
+ * the whole overview drawn from sample data, as an app made from it would look once it has entries. Shared by the
+ * template's page (/templates/[slug], with its way back, its actions and a draft's note) and the Build page's preview
+ * sheet (TemplatePreviewSheet, whose actions sit in the sheet's foot).
  * A Server Component: the preview is drawn on the server (TemplatePreview).
  */
 import Link from "next/link";
@@ -15,6 +16,7 @@ import { Eyebrow } from "@/components/ui";
 import { appIconOf } from "@/lib/app-icons";
 import { localToday } from "@/lib/format";
 import { bylineOf } from "@storelah/shared/templates/gallery";
+import { templateCopy } from "@storelah/shared/templates/describe";
 import type { TemplateDetail } from "@/lib/templates/templates";
 import { TemplateAbout } from "./TemplateAbout";
 import { TemplatePreview } from "./TemplatePreview";
@@ -38,8 +40,7 @@ export function TemplateOverview({
 }) {
   const draft = template.status === "draft";
   const look = appIconOf({ slug: template.slug, name: template.name, icon: template.icon });
-  // A template without its own "Good for" line lets its description stand in there rather than say it twice.
-  const goodFor = template.goodFor || template.description;
+  const copy = templateCopy(template);
 
   return (
     <div className="space-y-8">
@@ -62,12 +63,12 @@ export function TemplateOverview({
         </div>
         <div className="max-w-2xl space-y-1">
           <p className="text-sm tabular-nums text-ink-3">{bylineOf(template)}</p>
-          {template.goodFor && template.description && <p className="text-base leading-relaxed text-ink-2">{template.description}</p>}
+          {copy.lead && <p className="text-base leading-relaxed text-ink-2">{copy.lead}</p>}
         </div>
         {actions}
       </div>
 
-      <TemplateAbout goodFor={goodFor} spec={template.spec} />
+      <TemplateAbout story={copy.story} examples={copy.examples} />
 
       {note}
 

@@ -18,6 +18,8 @@ const DEFAULTS: Record<WidgetKind, Record<Surface, WidgetSurface>> = {
   week_days: { home: {}, page: {} },
   heatmap: { home: { weeks: 26, cell: 11, gap: 2 }, page: { weeks: 12, gap: 3, scale: true } },
   top_values: { home: { rows: 3 }, page: { rows: 3 } },
+  progress: { home: { weeks: 12, height: 56 }, page: { weeks: 12, height: 120 } },
+  cost_per_use: { home: {}, page: {} },
 };
 
 /** The widget's look on `surface`, its kind's defaults under the config's; null when it is not drawn there. */

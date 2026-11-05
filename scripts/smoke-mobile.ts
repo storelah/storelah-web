@@ -102,6 +102,8 @@ async function main() {
       name: tpl.name,
       description: tpl.description,
       goodFor: tpl.goodFor,
+      story: tpl.story ?? "",
+      examples: tpl.examples ?? [],
       category: tpl.category,
       starter: tpl.starter ?? false,
       icon: tpl.spec.app.icon ?? null,

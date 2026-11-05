@@ -205,22 +205,25 @@ test("removing a field a widget only reads when there keeps the widget without i
   const widgetUpdates = (plan: ReturnType<typeof planFieldRemoval>) =>
     plan.update.filter((u) => u.component.type === "widget");
 
-  // To-do: deleting "Done at" takes "Done this week" (it buckets by it), and keeps Today and Tasks without doneAtField.
+  // To-do: deleting "Done at" takes "Done this week" (it buckets by it), and keeps the lists without doneAtField.
   const todo = planFieldRemoval(refs("todo-list"), "tasks", "done_at", []);
   assert.deepEqual(titles(todo.remove), ["Done this week"]);
-  assert.deepEqual(titles(todo.update.map((u) => u.component)).sort(), ["Tasks", "Today"]);
+  assert.deepEqual(titles(todo.update.map((u) => u.component)).sort(), ["Putting off", "Tasks", "Today"]);
   for (const u of widgetUpdates(todo)) assert.equal((u.config as WidgetConfig).doneAtField, undefined);
   // Their tick still works: the done flag alone.
   for (const u of widgetUpdates(todo))
     assert.deepEqual(flagRule(u.config as WidgetConfig), { field: "done", value: true, label: "Done" });
 
-  // Exercise: deleting "Duration" takes the heatmap (it sums it), and keeps Recent workouts without its minutes.
-  const ex = planFieldRemoval(refs("exercise"), "workouts", "duration", []);
-  assert.deepEqual(titles(ex.remove), ["Last 6 months"]);
-  assert.deepEqual(titles(ex.update.map((u) => u.component)), ["Recent workouts"]);
-  const recent = widgetUpdates(ex)[0].config as WidgetConfig;
-  assert.equal(recent.trailingField, undefined);
-  assert.equal(recent.titleField, "name");
+  // Gym: deleting "Reps" keeps the heaviest set without its "× 8"; deleting "Weight" takes it (it is what it measures).
+  const reps = planFieldRemoval(refs("exercise"), "lifts", "reps", []);
+  assert.deepEqual(titles(reps.remove), []);
+  assert.deepEqual(titles(reps.update.map((u) => u.component)), ["Heaviest set"]);
+  const heaviest = widgetUpdates(reps)[0].config as WidgetConfig;
+  assert.equal(heaviest.detailField, undefined);
+  assert.equal(heaviest.field, "weight");
+  assert.deepEqual(titles(planFieldRemoval(refs("exercise"), "lifts", "weight", []).remove), ["Heaviest set"]);
+  // Deleting "Sets" takes the two cards that sum them.
+  assert.deepEqual(titles(planFieldRemoval(refs("exercise"), "lifts", "sets", []).remove), ["Muscle groups", "This month"]);
 });
 
 test("removing a field a kind requires, or its measured field or date, takes the widget", () => {
@@ -250,7 +253,7 @@ test("removing a field a kind requires, or its measured field or date, takes the
 test("removing the table's last date takes the dated widgets that bucket by it without a dateField, as Customise does", () => {
   for (const [spec, table] of [
     [SPECS.find((sp) => sp.collections.some((c) => c.key === "expenses"))!, expenses],
-    [SPECS.find((sp) => sp.collections.some((c) => c.key === "workouts"))!, workouts],
+    [SPECS.find((sp) => sp.collections.some((c) => c.key === "lifts"))!, lifts],
   ] as const) {
     const comps = spec.components.map((c, i) => ({ id: String(i), type: c.type, title: c.title, config: c.config as Record<string, unknown> }));
     const remaining = table.fields.filter((f) => f.key !== "date");
@@ -319,4 +322,64 @@ test("aggregate max only where a real max is read (total, top_values), never on 
     assert.deepEqual(lint({ kind, aggregate: "sum", field: "duration" }), [], kind);
   }
   assert.deepEqual(lint({ kind: "total", aggregate: "max", field: "duration" }), []);
+});
+
+test("progress: a group to draw a line for, and a detail beside a max only", () => {
+  const line: WidgetConfig = { collection: "lifts", kind: "progress", groupBy: "exercise", aggregate: "max", field: "weight", detailField: "reps" };
+  assert.deepEqual(lint(line), []);
+  assert.ok(lint({ ...line, groupBy: undefined }).includes("progress needs groupBy"));
+  assert.ok(lint({ ...line, detailField: "exercise" }).some((e) => e.startsWith("detailField must be a number or currency field")));
+  assert.ok(lint({ ...line, aggregate: "sum" }).includes("detailField is the value beside a week's max: it needs aggregate max"));
+  assert.deepEqual(lint({ ...line, aggregate: "count", field: undefined, detailField: undefined }), []);
+  assert.ok(
+    lint({ collection: "lifts", kind: "top_values", groupBy: "exercise", aggregate: "max", field: "weight", detailField: "reps" }).includes(
+      "detailField is only read by a progress widget",
+    ),
+  );
+  // Its group and its measured field take it; the detail goes on its own.
+  assert.equal(widget.onFieldRemoved(line, "exercise", []), "remove");
+  assert.equal(widget.onFieldRemoved(line, "weight", []), "remove");
+  const { detailField: _d, ...withoutReps } = line;
+  void _d;
+  assert.deepEqual(widget.onFieldRemoved(line, "reps", []), { update: withoutReps });
+});
+
+test("cost_per_use: a cost above 0 over a week or a month, on a dated table", () => {
+  const cost: WidgetConfig = { collection: "lifts", kind: "cost_per_use", cost: 200, currency: "MYR", period: "month", dayLabel: "visits" };
+  assert.deepEqual(lint(cost), []);
+  assert.deepEqual(lint({ collection: "lifts", kind: "cost_per_use" }), ["cost_per_use needs cost"]);
+  assert.ok(lint({ ...cost, cost: 0 }).includes("cost must be above 0"));
+  assert.ok(lint({ ...cost, period: "today" }).includes("cost_per_use divides a week's or a month's cost: period week or month"));
+  assert.equal(Value.Check(WidgetV1, { ...cost, currency: "ringgit" }), false);
+  const plain: LintCollection = { fields: [{ key: "n", type: "number" }] };
+  assert.ok(widget.lint({ ...cost, collection: "p" }, plain).some((e) => e.includes("date or datetime field")));
+  for (const key of ["cost", "currency", "dayLabel"] as const) {
+    assert.ok(
+      lint({ collection: "expenses", kind: "total", aggregate: "count", [key]: cost[key] }).includes(`${key} is only read by a cost_per_use widget`),
+      key,
+    );
+  }
+});
+
+test("group_share's rank and last entry, a to-do list's waiting days: only on the kinds that read them", () => {
+  const share: WidgetConfig = { collection: "expenses", kind: "group_share", groupBy: "item", aggregate: "sum", field: "amount", rank: "count", lastEntry: true };
+  assert.deepEqual(lint(share), []);
+  assert.ok(lint({ collection: "expenses", kind: "total", aggregate: "count", rank: "count" }).includes("rank is only read by a group_share widget"));
+  assert.ok(lint({ collection: "expenses", kind: "total", aggregate: "count", lastEntry: true }).includes("lastEntry is only read by a group_share widget"));
+  const waiting: WidgetConfig = { collection: "tasks", kind: "open_items", titleField: "title", dueField: "due", doneField: "done", waitingDays: 7 };
+  assert.deepEqual(lint(waiting), []);
+  assert.deepEqual(lint({ ...waiting, waitingDays: undefined, period: "today" }), []);
+  assert.ok(lint({ ...waiting, kind: "item_board" }).includes("waitingDays is only read by an open_items widget"));
+});
+
+test("a weekly streak needs a goal a week can reach; a heatmap's period is its calendar month, with no trend", () => {
+  const week: WidgetConfig = { collection: "lifts", kind: "week_days", aggregate: "count", goal: 4, status: "week_streak" };
+  assert.deepEqual(lint(week), []);
+  assert.ok(lint({ ...week, goal: undefined }).includes("status week_streak needs a goal of 1 to 7 days"));
+  assert.ok(lint({ ...week, goal: 8 }).includes("status week_streak needs a goal of 1 to 7 days"));
+  assert.ok(lint({ collection: "expenses", kind: "total", aggregate: "count", status: "week_streak", goal: 4 }).includes("status week_streak does not fit a total widget"));
+  const month: WidgetConfig = { collection: "lifts", kind: "heatmap", aggregate: "sum", field: "sets", period: "month" };
+  assert.deepEqual(lint(month), []);
+  assert.ok(lint({ ...month, period: "week" }).includes("a heatmap draws a calendar month: period month, not week"));
+  assert.ok(lint({ ...month, compare: "previous", status: "trend" }).includes("a heatmap over the month has no trend: leave status out"));
 });

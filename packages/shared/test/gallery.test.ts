@@ -31,7 +31,7 @@ const published = [
 ];
 const mine = [t("mine-b70e24", false)];
 
-test("the featured three are Finance, To-do list and Exercise", () => {
+test("the featured three are Expenses, To-do and Gym", () => {
   assert.deepEqual([...FEATURED_TEMPLATE_SLUGS], ["personal-finance", "todo-list", "exercise"]);
 });
 

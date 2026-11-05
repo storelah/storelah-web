@@ -1,7 +1,10 @@
 /**
- * A template in plain words, read off its spec, so it works the same for Storelah's and anyone's: the tables it makes
- * and their columns with a simple type hint ("What you'll store"), the overview cards with their kind ("What you'll
- * see"), and the short "Stores workouts, weigh-ins" line on a gallery card. Pure: server or client.
+ * A template in plain words. What its page says about it (templateCopy: its story, else its "good for" line, else its
+ * description, and the things to say to it), the same on the web and the Expo app. And, read off its spec so it works
+ * the same for Storelah's and anyone's: the tables it makes and their columns with a simple type hint, and the overview
+ * cards with their kind ("What you'll store" and "What you'll see" on the Expo app's Build preview; the build
+ * model's prompt lists the cards too), and the short "Stores workouts, weigh-ins" line on a gallery card. Pure: server
+ * or client.
  */
 import { isComponentType, KIND } from "../registry/components";
 import type { TemplateField, TemplateSpec } from "./spec";
@@ -79,5 +82,28 @@ export function overviewCards(spec: TemplateSpec): { cards: SeenCard[]; forms: n
     cards: spec.components.filter((c) => !INPUTS.has(c.type)).map((c) => ({ title: c.title, kind: kindOf(c) })),
     forms: spec.components.filter((c) => c.type === "form").length,
     tables: spec.components.filter((c) => c.type === "table").length,
+  };
+}
+
+type Told = { description: string; goodFor: string; story: string; examples: readonly string[] };
+
+export type TemplateCopy = {
+  /**
+   * The line under the byline: the description, beside a "good for" paragraph only (that says who it suits, the
+   * description what it does). A story tells what the description sums up, so beside one it is left out.
+   */
+  lead: string | null;
+  /** The paragraph under the actions: its story, else its "good for" line, else its description; empty with none. */
+  story: string;
+  /** "Say it like this": the things to say, in order; none hides the section. */
+  examples: readonly string[];
+};
+
+/** What a template's page says about it, each fact once (docs/design/design-system.md › One fact, once). */
+export function templateCopy(t: Told): TemplateCopy {
+  return {
+    lead: !t.story && t.goodFor && t.description ? t.description : null,
+    story: t.story || t.goodFor || t.description,
+    examples: t.examples,
   };
 }

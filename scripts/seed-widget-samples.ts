@@ -1,9 +1,11 @@
 /**
- * Gives a signed-up dev account the three widget templates' apps (Finance, To-do, Exercise) filled with realistic
- * entries, so the Expo app's Home cards and app pages can be checked (and screenshot) against real data: a month of
- * spending a little under budget with one day over the daily limit, to-dos overdue, due today, tomorrow and later with
- * some done this week and last, and a year of workouts about four a week with lifts that slowly get heavier (a
- * personal best in the last 30 days). Deterministic: the same day gives the same entries.
+ * Gives a signed-up dev account the three widget templates' apps (Expenses, To-do, Gym) filled with realistic
+ * entries, so the Expo app's Home cards and app pages can be checked (and screenshot) against real data: two months of
+ * everyday spending a little under the RM 2,500 budget (small repeat buys, the monthly bills, a dinner split with
+ * friends now and then), to-dos overdue, due today, this week, later and with no date, some done this week and last and
+ * a few added weeks ago and still open, and a year of a four-day split (chest, back, legs, shoulders) with weights that
+ * slowly get heavier, a leg day skipped some weeks and a treadmill now and then. Deterministic: the same day gives the
+ * same entries.
  *
  *   pnpm tsx --tsconfig tsconfig.json scripts/seed-widget-samples.ts <email> [--reseed]
  *
@@ -41,97 +43,116 @@ const at = (day: string, h: number, m: number) => `${day}T${String(h).padStart(2
 /** Monday of the week `day` is in. */
 const mondayOf = (day: string) => addLocalDays(day, -((new Date(`${day}T00:00:00Z`).getUTCDay() + 6) % 7));
 
+/** When an entry was added, for the few that were added before the day they are seeded (a to-do put off for weeks). */
+const ADDED = new WeakMap<Row, Date>();
+
 function financeRows(today: string, r: ReturnType<typeof rng>): Record<string, Row[]> {
-  const SPENDS: [string, string, number, number, string[]][] = [
-    ["Nasi lemak", "food", 6, 12, ["cash", "ewallet"]],
-    ["Kopi ais", "food", 3, 7, ["cash", "ewallet"]],
-    ["Lunch with team", "food", 15, 35, ["card", "ewallet"]],
-    ["Groceries at Jaya Grocer", "shopping", 40, 110, ["card"]],
-    ["Grab to work", "transport", 9, 22, ["ewallet"]],
-    ["Petrol", "transport", 50, 90, ["card"]],
-    ["Parking", "transport", 3, 8, ["ewallet", "cash"]],
-    ["Movie night", "fun", 20, 45, ["card", "ewallet"]],
-    ["Pharmacy", "health", 12, 60, ["card", "cash"]],
-    ["Shopee order", "shopping", 20, 70, ["online_banking", "card"]],
+  const SPENDS: [string, string, number, number][] = [
+    ["Teh tarik", "food", 2.6, 3.2],
+    ["Teh tarik", "food", 2.6, 3.2],
+    ["Roti canai", "food", 1.8, 2.5],
+    ["Nasi lemak", "food", 6.5, 9.5],
+    ["Lunch with colleagues", "food", 12, 18],
+    ["GrabFood", "food", 24, 35],
+    ["Kopi ais", "food", 3.2, 4.5],
+    ["Grab home", "transport", 14, 25],
+    ["Parking", "transport", 3, 6],
+    ["Shopee", "shopping", 25, 110],
+    ["Watsons", "health", 15, 45],
+    ["Movie", "fun", 18, 26],
   ];
   const expenses: Row[] = [];
+  const income: Row[] = [];
+  const spend = (date: string, item: string, category: string, amount: number, extra: Row = {}) =>
+    expenses.push({ date, item, amount, category, owed: null, owed_by: null, note: null, ...extra });
   // Back into the month before last, so this month's trend has last month's same point to compare with.
   for (let n = -80; n <= 0; n++) {
     const day = addLocalDays(today, n);
-    const count = n === 0 ? 2 : r.int(1, 2);
+    const count = n === 0 ? 2 : r.int(1, 3);
     for (let k = 0; k < count; k++) {
-      const [item, category, lo, hi, pays] = r.pick(SPENDS);
-      expenses.push({ date: day, item, amount: Math.round((lo + r.next() * (hi - lo)) * 10) / 10, category, payment: r.pick(pays), note: null });
+      const [item, category, lo, hi] = r.pick(SPENDS);
+      spend(day, item, category, Math.round((lo + r.next() * (hi - lo)) * 10) / 10);
     }
-    // The monthly bills, early each month.
-    if (day.endsWith("-03")) expenses.push({ date: day, item: "TNB electricity", amount: 142.6, category: "bills", payment: "online_banking", note: null });
-    if (day.endsWith("-05")) expenses.push({ date: day, item: "Unifi internet", amount: 129, category: "bills", payment: "online_banking", note: null });
+    // The monthly bills on their day, and the money sent home after payday.
+    if (day.endsWith("-01")) spend(day, "Room rent", "bills", 700);
+    if (day.endsWith("-03")) spend(day, "PTPTN", "bills", 200);
+    if (day.endsWith("-05")) spend(day, "Phone plan", "bills", 58);
+    if (day.endsWith("-26")) spend(day, "To Mum and Dad", "family", 300);
+    if (day.endsWith("-25")) income.push({ date: day, source: "Salary", amount: 3300, note: null });
+    // A dinner split four ways every week or so: her share spent, the rest owed back.
+    if (n < 0 && n % 8 === -3) spend(day, "Dinner with friends", "food", 30, { owed: 90, owed_by: "Mei, Hafiz, Wei", note: "Split 4" });
   }
-  // One day in the last week over the daily limit (RM 3,000 / days in the month, about RM 97).
-  expenses.push({ date: addLocalDays(today, -2), item: "Dinner for Mum's birthday", amount: 168, category: "food", payment: "card", note: "Seafood at Jalan Imbi" });
-  return { expenses };
+  return { expenses, income };
 }
 
 function todoRows(today: string): Record<string, Row[]> {
   const monday = mondayOf(today);
   const lastMonday = addLocalDays(monday, -7);
-  const open = (title: string, n: number, h: number, m: number): Row => ({ title, due: at(addLocalDays(today, n), h, m), done: false, done_at: null, note: null });
+  const daysAgo = (n: number) => new Date(Date.parse(`${addLocalDays(today, -n)}T09:00:00+08:00`));
+  const open = (title: string, n: number | null, h = 10, m = 0, waited?: number): Row => {
+    const row: Row = { title, due: n === null ? null : at(addLocalDays(today, n), h, m), done: false, done_at: null, note: null };
+    if (waited) ADDED.set(row, daysAgo(waited));
+    return row;
+  };
   const done = (title: string, dueDay: string, doneDay: string, h: number): Row => ({ title, due: at(dueDay, 10, 0), done: true, done_at: at(doneDay, h, 20), note: null });
   const tasks: Row[] = [
-    open("Pay the credit card", -2, 9, 0),
-    open("Reply to the landlord", -1, 18, 0),
-    open("Call the bank", 0, 10, 0),
-    open("Send the invoice to Kumar & Sons", 0, 15, 30),
-    open("Pick up the parcel", 0, 19, 0),
+    // Put off: added weeks ago and still open, two of them overdue.
+    open("Renew road tax", -3, 9, 0, 23),
+    open("Call the aircon guy", -1, 18, 0, 16),
+    open("Fix the wardrobe door", null, 10, 0, 31),
+    open("Pay TNB", 0, 10, 0),
+    open("Collect Mum's prescription", 0, 17, 30),
+    open("Return the Shopee parcel", 0, 19, 0),
     open("Book the dentist", 1, 9, 30),
-    open("Renew road tax", 1, 12, 0),
-    open("Plan the team lunch", 4, 12, 30),
-    open("Update CV", 9, 20, 0),
-    { title: "Fix the kitchen tap", due: null, done: false, done_at: null, note: "Ask the plumber for a quote" },
+    open("Buy a farewell gift for Mei", 2, 12, 0),
+    open("Send the car for service", 9, 9, 0),
+    open("Renew car insurance", 18, 12, 0),
+    open("Change the water filter", null),
+    { title: "Do e-Filing", due: null, done: false, done_at: null, note: "Before the end of April" },
   ];
   // Done this week, each up to today, and a few last week (so the trend has something to compare with).
   for (let d = monday, i = 0; d <= today; d = addLocalDays(d, 1), i++) {
-    for (let k = 0; k < [2, 3, 1, 4, 2, 3, 1][i]; k++) tasks.push(done(["Water the plants", "Pay TNB", "Order groceries", "Email the accountant"][k % 4], d, d, 9 + 2 * k));
+    for (let k = 0; k < [2, 3, 1, 4, 2, 3, 1][i]; k++) tasks.push(done(["Pay Unifi", "Buy cat food", "Email the landlord", "Top up the phone"][k % 4], d, d, 9 + 2 * k));
   }
   for (let i = 0; i < 7; i++) {
     const d = addLocalDays(lastMonday, i);
-    if (i % 2 === 0) tasks.push(done("Weekly review", d, d, 17));
+    if (i % 2 === 0) tasks.push(done("Water the plants", d, d, 17));
   }
   return { tasks };
 }
 
 function exerciseRows(today: string, r: ReturnType<typeof rng>): Record<string, Row[]> {
-  const PLANS: [string, string, [string, number][]][] = [
-    ["Push day", "chest", [["Bench press", 55], ["Overhead press", 32.5], ["Incline dumbbell press", 22]]],
-    ["Pull day", "back", [["Deadlift", 100], ["Barbell row", 55], ["Pull-ups", 0]]],
-    ["Leg day", "legs", [["Squat", 80], ["Leg press", 140], ["Lunges", 20]]],
-    ["Morning run", "cardio", []],
-    ["Core and arms", "arms", [["Bicep curl", 14], ["Plank", 0]]],
-  ];
-  const GYMS = ["Anytime Fitness Bangsar", "Fitness First Mid Valley", "Home"];
-  const workouts: Row[] = [];
+  // A four-day split by weekday (Monday 0): each exercise, its muscle group, its weight a year ago (null for none),
+  // the plate step and its reps.
+  const SPLIT: Record<number, [string, string, number | null, number, number][]> = {
+    0: [["Bench press", "chest", 40, 2.5, 8], ["Incline dumbbell press", "chest", 14, 2, 10], ["Cable fly", "chest", 10, 2.5, 12], ["Tricep pushdown", "arms", 17.5, 2.5, 12]],
+    1: [["Lat pulldown", "back", 40, 2.5, 10], ["Barbell row", "back", 35, 2.5, 8], ["Pull-ups", "back", null, 1, 8], ["Bicep curl", "arms", 8, 1, 10]],
+    3: [["Squat", "legs", 50, 2.5, 8], ["Leg press", "legs", 90, 5, 10], ["Crunches", "abs", null, 1, 15]],
+    5: [["Shoulder press", "shoulders", 12, 2, 10], ["Lateral raise", "shoulders", 5, 1, 12], ["Wrist curl", "arms", 7, 1, 15]],
+  };
   const lifts: Row[] = [];
   const thisMonday = mondayOf(today);
-  // A year back: the Home heatmap's six months have the six before them to compare with (its trend).
+  // A year back: the heaviest set's 12 weeks and this month's calendar, with a year of entries behind them.
   const start = addLocalDays(thisMonday, -7 * 52);
-  const halfway = addLocalDays(thisMonday, -7 * 26);
-  let i = 0;
+  let skipLegs = false;
   for (let d = start; d <= today; d = addLocalDays(d, 1)) {
     const weekday = (new Date(`${d}T00:00:00Z`).getUTCDay() + 6) % 7;
-    // About four a week (Mon, Tue, Thu, Sat), now and then one missed; this week every planned day so far, and today.
-    const planned = [0, 1, 3, 5].includes(weekday) || d === today;
-    // The older half a little less often, so the trend shows a modest rise.
-    if (!planned || (d < thisMonday && r.next() < (d < halfway ? 0.3 : 0.15))) continue;
-    const [name, group, moves] = PLANS[i++ % PLANS.length];
+    if (weekday === 0) skipLegs = r.next() < 0.35;
+    // Legs skipped some weeks, chest done again that Friday instead; today a session whatever the day.
+    let plan = SPLIT[weekday] ?? (weekday === 4 && skipLegs ? SPLIT[0] : undefined);
+    if (!plan && d === today) plan = SPLIT[0];
+    if (!plan || (d < today && weekday === 3 && skipLegs) || (d < thisMonday && r.next() < 0.06)) continue;
     const weeksIn = Math.floor((Date.parse(d) - Date.parse(start)) / (7 * 86_400_000));
-    workouts.push({ date: d, name, muscle_group: group, duration: name === "Morning run" ? r.int(25, 40) : r.int(45, 75), where: { label: r.pick(GYMS) }, note: null });
-    for (const [exercise, base] of moves) {
-      // A little heavier every few weeks: the best of each lift lands in the last month.
-      const weight = base === 0 ? null : Math.round((base + weeksIn * (base > 60 ? 0.6 : 0.25)) / 2.5) * 2.5;
-      lifts.push({ date: d, exercise, sets: r.int(3, 5), reps: r.pick([5, 6, 8, 10, 12]), weight, workout: name });
+    for (const [exercise, group, base, step, reps] of plan) {
+      // A step heavier every few weeks: the heaviest of each lift lands in the last month.
+      const weight = base === null ? null : Math.round((base + weeksIn * step * 0.25) / step) * step;
+      const sets = r.int(3, 5);
+      const ramp = weight !== null && r.next() < 0.4 ? [weight - 2 * step, weight - step, ...Array<number>(sets - 2).fill(weight)].join(", ") : null;
+      lifts.push({ date: d, exercise, muscle_group: group, sets, reps: reps + r.pick([-2, 0, 0, 2]), weight, weights: ramp, minutes: null });
     }
+    if (r.next() < 0.3) lifts.push({ date: d, exercise: "Treadmill", muscle_group: "cardio", sets: null, reps: null, weight: null, weights: null, minutes: r.pick([15, 20, 25]) });
   }
-  return { workouts, lifts };
+  return { lifts };
 }
 
 async function main() {
@@ -171,7 +192,8 @@ async function main() {
       for (const col of cols) {
         const data = rowsBySlug[slug][col.key] ?? [];
         // Oldest first, one statement per table: entry numbers follow the days.
-        if (data.length) await tx.insert(t.records).values(data.map((row) => ({ tenantId, collectionId: col.id, data: row, source: "form" })));
+        if (data.length)
+          await tx.insert(t.records).values(data.map((row) => ({ tenantId, collectionId: col.id, data: row, source: "form", ...(ADDED.has(row) ? { createdAt: ADDED.get(row) } : {}) })));
         n += data.length;
       }
     });

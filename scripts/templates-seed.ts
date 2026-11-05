@@ -2,8 +2,9 @@
  * Seeds Storelah's default templates (src/lib/templates/defaults.ts), the specific ones and the starters, as published
  * rows with no tenant, author "Storelah". Usage: pnpm templates:seed. Runs in pnpm release.
  *
- * Idempotent, keyed by slug: a default that exists is rewritten from the file (name, description, "good for", category, starter, icon,
- * palette, spec) and stays published; its adoption count and creation time are kept. Runs on the owner connection, as app_user
+ * Idempotent, keyed by slug: a default that exists is rewritten from the file (name, description, "good for", story and things
+ * to say, category, starter, icon, palette, spec) and stays published; its adoption count and creation time are kept. A
+ * default without a story or examples is written with none, so one taken out of the file goes from its page too. Runs on the owner connection, as app_user
  * can never write a row without a tenant. Refuses to seed a spec that fails its checks or draws any lint warning.
  * scripts/mobile-e2e-seed.ts calls seedTemplates too, so the app's Templates and Build flows have a gallery to show.
  */
@@ -28,6 +29,8 @@ export async function seedTemplates({ log = true }: { log?: boolean } = {}): Pro
       name: d.name,
       description: d.description,
       goodFor: d.goodFor,
+      story: d.story ?? "",
+      examples: d.examples ?? [],
       category: d.category,
       starter: d.starter ?? false,
       icon: d.spec.app.icon ?? null,

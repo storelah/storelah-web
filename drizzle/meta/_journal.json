@@ -92,6 +92,13 @@
       "when": 1792744174676,
       "tag": "0012_record_edits",
       "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1793445138559,
+      "tag": "0013_template_story",
+      "breakpoints": true
     }
   ]
 }

@@ -7,9 +7,9 @@ import { asTemplateField, structureLines, structureOfSpec, StructureSchema } fro
 import { pickDateFieldKey } from "../src/registry/fields";
 import { validateAgainst } from "../src/registry/validate";
 import { checkTemplateSpec, toBlueprint } from "../src/templates/spec";
-import { fieldHint, overviewCards, storesLine } from "../src/templates/describe";
-import { builtIn } from "../src/templates/gallery";
-import { seededSpecs } from "./seeded";
+import { fieldHint, overviewCards, storesLine, templateCopy } from "../src/templates/describe";
+import { builtIn, FEATURED_TEMPLATE_SLUGS } from "../src/templates/gallery";
+import { seededSpecs, type Seeded } from "./seeded";
 
 const blueprint = (): Blueprint => ({
   app: { name: "Gym", slug: "gym", description: "Workouts" },
@@ -120,15 +120,66 @@ test("describe and gallery helpers", async () => {
   );
 });
 
-// The three featured templates are built from widgets; a figure two cards read lives in both configs, so they must agree.
-test("Finance's monthly budget is the same in both widgets that read it", async () => {
-  const finance = (await seededSpecs()).find((s) => s.slug === "personal-finance");
-  assert.ok(finance);
-  const limits = finance.spec.components
-    .filter((c) => c.type === "widget" && (c.config as { limit?: number }).limit !== undefined)
-    .map((c) => (c.config as { limit: number }).limit);
-  assert.equal(limits.length, 2);
-  assert.equal(limits[0], limits[1]);
+test("a template's page tells its story, else its good-for line, else its description, each fact once", () => {
+  const told = {
+    description: "Days at the gym",
+    goodFor: "Anyone who trains",
+    story: "Joe trains four days a week.",
+    examples: ["Squat 3x8 at 80"],
+  };
+  // A story tells what the description sums up: the description is not said again under the byline.
+  assert.deepEqual(templateCopy(told), {
+    lead: null,
+    story: "Joe trains four days a week.",
+    examples: ["Squat 3x8 at 80"],
+  });
+  // Anyone's published template has neither: its good-for line is the paragraph, its description the line above.
+  assert.deepEqual(templateCopy({ ...told, story: "", examples: [] }), {
+    lead: "Days at the gym",
+    story: "Anyone who trains",
+    examples: [],
+  });
+  // With no good-for line either, the description is the paragraph, said once.
+  assert.deepEqual(templateCopy({ ...told, story: "", goodFor: "", examples: [] }), {
+    lead: null,
+    story: "Days at the gym",
+    examples: [],
+  });
+  assert.deepEqual(templateCopy({ description: "", goodFor: "", story: "", examples: [] }), {
+    lead: null,
+    story: "",
+    examples: [],
+  });
+});
+
+test("each featured template tells a story and gives things to say", async () => {
+  const seeded = (await seededSpecs()) as (Seeded & { name: string; story?: string; examples?: string[] })[];
+  for (const slug of FEATURED_TEMPLATE_SLUGS) {
+    const d = seeded.find((s) => s.slug === slug);
+    assert.ok(d, slug);
+    assert.ok(d.story && d.story.length <= 400, `${slug}: a short story`);
+    assert.ok(d.examples && d.examples.length >= 3, `${slug}: things to say`);
+    for (const e of d.examples)
+      assert.ok(e.trim() === e && e.length > 0 && !/["“”]/.test(e), `${slug}: "${e}" as said`);
+  }
+  assert.deepEqual(
+    FEATURED_TEMPLATE_SLUGS.map((slug) => seeded.find((s) => s.slug === slug)?.name),
+    ["Expenses", "To-do", "Gym"],
+  );
+});
+
+// The three featured templates are built from widgets; a number the person states once (a budget, a membership's cost,
+// a weekly goal) lives on the one card that measures against it.
+test("Expenses' budget, Gym's membership cost and weekly goal each live on one card", async () => {
+  const seeded = await seededSpecs();
+  const holding = (slug: string, key: "limit" | "cost" | "goal") =>
+    seeded
+      .find((s) => s.slug === slug)!
+      .spec.components.filter((c) => c.type === "widget" && (c.config as Record<string, unknown>)[key] !== undefined)
+      .map((c) => [c.title, (c.config as Record<string, number>)[key]]);
+  assert.deepEqual(holding("personal-finance", "limit"), [["Spent this month", 2500]]);
+  assert.deepEqual(holding("exercise", "cost"), [["Cost per visit", 200]]);
+  assert.deepEqual(holding("exercise", "goal"), [["This week", 4]]);
 });
 
 test("To-do's due date is its table's date field, and each featured template uses only widgets on its page", async () => {

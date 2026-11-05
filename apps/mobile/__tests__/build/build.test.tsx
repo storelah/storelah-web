@@ -69,6 +69,8 @@ function template(over: Partial<Template> = {}): Template {
     name: seeded.name,
     description: "Track it",
     goodFor: "People who track",
+    story: "",
+    examples: [],
     category: "health",
     starter: false,
     color: null,
@@ -90,7 +92,12 @@ function template(over: Partial<Template> = {}): Template {
   };
 }
 
-const gym = template({ slug: "exercise", name: "Gym log" });
+const gym = template({
+  slug: "exercise",
+  name: "Gym log",
+  story: "Joe trains four days a week.",
+  examples: ["Squat 3x8 at 80"],
+});
 const todo = template({ slug: "todo-list", name: "To-do list", starter: true, category: "habits" });
 const community = template({ slug: "budget", name: "Budget", isDefault: false, authorName: "Ada" });
 /** Listed nowhere Build reads: only its own read finds it. */
@@ -325,7 +332,12 @@ describe("preview sheet", () => {
     serve();
     show(<BuildPreview slug="exercise" />);
     await screen.findByText("Gym log");
+    // Picking what to build, it shows what the new app stores and shows; the template's own page tells the story.
+    expect(screen.getByText("Good for")).toBeOnTheScreen();
     expect(screen.getByText("What you'll store")).toBeOnTheScreen();
+    expect(screen.getByText("What you'll see")).toBeOnTheScreen();
+    expect(screen.queryByText("Joe trains four days a week.")).toBeNull();
+    expect(screen.queryByText("Say it like this")).toBeNull();
     expect(screen.queryAllByTestId(/^app-icon-/, { includeHiddenElements: true })).toHaveLength(0);
     expect(screen.getByText("Shown with sample entries")).toBeOnTheScreen();
     fireEvent.press(screen.getByTestId("build-preview-use"));

@@ -14,8 +14,11 @@ import { listPublishedDetails, type TemplateDetail } from "./templates";
 export const TEMPLATES_TAG = "templates";
 const REFRESH_S = 60;
 
-/** Every published template with its spec, in list order (listPublishedDetails), from the cache when it has them. */
-export const cachedPublished: () => Promise<TemplateDetail[]> = unstable_cache(() => listPublishedDetails(), ["templates:published:v1"], {
+/**
+ * Every published template with its spec, in list order (listPublishedDetails), from the cache when it has them. The key's
+ * version moves with TemplateDetail's shape (v2: story and examples), so an entry cached before a deploy is never read.
+ */
+export const cachedPublished: () => Promise<TemplateDetail[]> = unstable_cache(() => listPublishedDetails(), ["templates:published:v2"], {
   tags: [TEMPLATES_TAG],
   revalidate: REFRESH_S,
 });

@@ -9,7 +9,9 @@
  * buckets by local day / Monday of the week / month, select values labelled by their choice label and ordered by
  * choice, the same caps (90 date buckets, 50 value buckets, MAX_SERIES with "Other", 20 upcoming, 12 columns of at
  * most 10 cards, 24 custom rows), empty aggregates as 0, figures rounded to cents. A collection's date (occurred_at)
- * is its date field's value, else the moment the preview is drawn.
+ * is its date field's value, else the moment the preview is drawn. When an entry was saved (created_at) is its date for
+ * a table that files entries as they happen (its date defaults to now); a planned one (a to-do's due) has no saved
+ * time in a sample, so it stands in as a few days to a month before the earlier of its date and now.
  *
  * Pure and deterministic: (spec, records, today) in, props out. No clock, no I/O.
  */
@@ -49,12 +51,16 @@ import type { Period } from "../registry/vocab";
 import type { SampleRow } from "./sample";
 import type { TemplateCollection, TemplateSpec } from "./spec";
 import type { WidgetConfig } from "../registry/types/widget";
-import type { ItemRow, TopValue, WidgetData } from "../widgets/data";
+import type { GroupPoint, ItemRow, ProgressLine, TopValue, WidgetData } from "../widgets/data";
+import { addedBefore, dueBefore, PROGRESS_LINES, progressRange, progressWeeks, weekStreak } from "../widgets/derive";
 
 // ---- tables in memory ------------------------------------------------------------------------------------------------
 
-/** One sample entry as a record: `seq` in insertion order (the sample's oldest first), `at` its occurred_at (ms). */
-export type PreviewEntry = { id: string; seq: number; data: SampleRow; at: number };
+/**
+ * One sample entry as a record: `seq` in insertion order (the sample's oldest first), `at` its occurred_at (ms),
+ * `created` its created_at (ms).
+ */
+export type PreviewEntry = { id: string; seq: number; data: SampleRow; at: number; created: number };
 
 /** A collection as the web loads it (src/lib/apps.ts CollectionWithFields): the wire shape with a Date timestamp. */
 export type PreviewCollection = Omit<CollectionDTO, "createdAt"> & { createdAt: Date };
@@ -100,12 +106,13 @@ export function previewTables(spec: Pick<TemplateSpec, "collections">, records: 
   return new Map(
     spec.collections.map((c) => {
       const col = previewCollection(c);
-      const entries = (records[c.key] ?? []).map((data, i) => ({
-        id: `${c.key}-${i + 1}`,
-        seq: i + 1,
-        data,
-        at: (col.dateFieldKey ? recordTs(text(data[col.dateFieldKey])) : null) ?? now,
-      }));
+      const logged = !!c.fields.find((f) => f.key === col.dateFieldKey)?.options.defaultNow;
+      const entries = (records[c.key] ?? []).map((data, i) => {
+        const at = (col.dateFieldKey ? recordTs(text(data[col.dateFieldKey])) : null) ?? now;
+        // Saved as it happened; a planned one 1 to 30 days before its date (or before now, when that is earlier).
+        const created = logged ? at : Math.min(at, now) - (1 + ((i * 11) % 30)) * DAY - ((i * 7) % 10) * HOUR;
+        return { id: `${c.key}-${i + 1}`, seq: i + 1, data, at, created };
+      });
       return [c.key, { col, entries }];
     }),
   );
@@ -114,6 +121,7 @@ export function previewTables(spec: Pick<TemplateSpec, "collections">, records: 
 // ---- values, as the SQL reads them -----------------------------------------------------------------------------------
 
 const HOUR = 3_600_000;
+const DAY = 24 * HOUR;
 /** APP_TZ's offset (Asia/Kuala_Lumpur, no daylight saving), as records.ts assumes. */
 const TZ_OFFSET_MS = 8 * HOUR;
 
@@ -673,9 +681,11 @@ export function previewWidget(t: PreviewTable, cfg: WidgetConfig, today: string,
     }
     case "group_share": {
       const how = cfg.aggregate ?? "count";
-      const groups = seriesData(t, { x: { field: cfg.groupBy!, bucket: "value" }, y: { aggregate: how, field: how === "count" ? undefined : cfg.field }, order: "value_desc", period: cfg.period }, today);
+      const range = cfg.period ? periodRange(cfg.period, 0, today) : null;
+      const inSpan = range ? inDays(range) : () => true;
+      const groups = groupStats(t, t.entries.filter(inSpan), { groupBy: cfg.groupBy!, aggregate: how, field: cfg.field, dayOf: dayOfEntry, order: cfg.rank ?? "value", today });
       // The period's exact total (not just the groups returned); a max has no total, so its groups are summed.
-      const sum = how === "max" ? round2(groups.reduce((s, g) => s + g.value, 0)) : round2(aggregate(t.entries.filter((e) => inPeriod(e, cfg.period, today)), how, cfg.field));
+      const sum = how === "max" ? round2(groups.reduce((s, g) => s + g.value, 0)) : total(inSpan);
       return { kind: "group_share", groups, total: sum };
     }
     case "entries": {
@@ -712,11 +722,23 @@ export function previewWidget(t: PreviewTable, cfg: WidgetConfig, today: string,
           time: due && datetime ? due.time : null,
           done,
           doneAt: cfg.doneAtField ? text(e.data[cfg.doneAtField]) || null : null,
+          added: new Date(e.created).toISOString(),
         };
       };
       const isDone = (e: PreviewEntry) => !!cfg.doneField && e.data[cfg.doneField] === true;
       const nullsLast = (a: number | null, b: number | null, sign: 1 | -1) => (a === null ? (b === null ? 0 : 1) : b === null ? -1 : sign * (a - b));
-      const open = t.entries.filter((e) => !isDone(e)).sort((a, b) => nullsLast(dueMs(a), dueMs(b), 1) || a.seq - b.seq);
+      // A list of what is due by its period's end holds only dated ones before it; a waiting list only those added
+      // before its day, longest waiting first.
+      const before = dueBefore(cfg, today);
+      const addedBy = addedBefore(cfg, today);
+      const kept = (e: PreviewEntry) => {
+        const due = dueMs(e);
+        if (before && !(due !== null && due < dayStart(before))) return false;
+        return !addedBy || e.created < dayStart(addedBy);
+      };
+      const open = t.entries
+        .filter((e) => !isDone(e) && kept(e))
+        .sort((a, b) => (addedBy ? a.created - b.created : 0) || nullsLast(dueMs(a), dueMs(b), 1) || a.seq - b.seq);
       const done =
         cfg.kind === "item_board"
           ? t.entries
@@ -733,6 +755,8 @@ export function previewWidget(t: PreviewTable, cfg: WidgetConfig, today: string,
     }
     case "week_days": {
       const range = periodRange("week", 0, today)!;
+      // With a weekly streak, the 52 weeks to this one (the days of this week among them).
+      const history = cfg.status === "week_streak" ? days({ from: addLocalDays(range.from, -7 * 51), to: addLocalDays(today, 1) }) : null;
       const window = { from: addLocalDays(today, 1 - MAX_DAY_SPAN), to: addLocalDays(today, 1) };
       const active = [...new Set(t.entries.filter(inDays(window)).map(dayOfEntry).filter((d): d is string => !!d))].sort(cmp);
       const runs: { stop: string; len: number }[] = [];
@@ -749,7 +773,9 @@ export function previewWidget(t: PreviewTable, cfg: WidgetConfig, today: string,
         best: Math.max(0, ...runs.map((r) => r.len)),
         lastDay: runs.length ? runs[runs.length - 1].stop : null,
       };
-      return { kind: "week_days", days: days(range), streak };
+      if (!history) return { kind: "week_days", days: days(range), streak };
+      const week = history.filter((b) => b.day >= range.from && b.day < range.to);
+      return { kind: "week_days", days: week, streak, weeks: weekStreak(today, history, cfg.goal ?? 1) };
     }
     case "heatmap": {
       const monday = periodRange("week", 0, today)!.from;
@@ -781,5 +807,85 @@ export function previewWidget(t: PreviewTable, cfg: WidgetConfig, today: string,
         .map(([, g]) => ({ group: labels.get(g.label) ?? g.label, value: round2(g.best.value), day: g.best.day }));
       return { kind: "top_values", tops };
     }
+    case "progress": {
+      // progressRows: the groups with the most entries holding a value over the weeks read, each its figure per week.
+      const range = progressRange(today, progressWeeks(cfg));
+      return { kind: "progress", lines: progressLines(t, t.entries.filter(inDays(range)), cfg, dayOfEntry) };
+    }
+    case "cost_per_use": {
+      // The days of the period so far with an entry.
+      const range = periodRange(cfg.period ?? "month", 0, today)!;
+      const to = range.to < addLocalDays(today, 1) ? range.to : addLocalDays(today, 1);
+      return { kind: "cost_per_use", used: days({ from: range.from, to }).filter((b) => b.count > 0).length };
+    }
   }
+}
+
+/**
+ * groupStats (records.ts): per group of `groupBy`, its aggregate, how many entries it holds and its latest local day up
+ * to today. A text group is matched without case or surrounding spaces and shown as last written; a select by its
+ * value, labelled by its choice; none is "(none)". Largest first, or most entries first, at most MAX_VALUE_BUCKETS.
+ */
+function groupStats(
+  t: PreviewTable,
+  entries: PreviewEntry[],
+  q: { groupBy: string; aggregate: Aggregate; field?: string; dayOf: (e: PreviewEntry) => string | null; order: "value" | "count"; today: string },
+): GroupPoint[] {
+  const isText = fieldOf(t, q.groupBy)?.type !== "select";
+  const labels = choiceLabels(t, q.groupBy);
+  const groups = new Map<string, { label: string; labelSeq: number; rows: PreviewEntry[]; last: string | null }>();
+  for (const e of entries) {
+    const raw = text(e.data[q.groupBy])?.trim() || "(none)";
+    const key = isText ? raw.toLowerCase() : raw;
+    const g = groups.get(key) ?? { label: raw, labelSeq: e.seq, rows: [], last: null };
+    if (e.seq > g.labelSeq) Object.assign(g, { label: raw, labelSeq: e.seq });
+    g.rows.push(e);
+    const day = q.dayOf(e);
+    if (day && day <= q.today && (!g.last || day > g.last)) g.last = day;
+    groups.set(key, g);
+  }
+  return [...groups]
+    .map(([key, g]) => ({ key, label: labels.get(g.label) ?? g.label, value: round2(aggregate(g.rows, q.aggregate, q.field)), count: g.rows.length, last: g.last }))
+    .sort((a, b) => (q.order === "count" ? b.count - a.count : 0) || b.value - a.value || cmp(a.key, b.key))
+    .slice(0, MAX_VALUE_BUCKETS)
+    .map(({ label, value, count, last }) => ({ label, value, count, last }));
+}
+
+/**
+ * progressRows (records.ts): the PROGRESS_LINES groups with the most entries that hold a value of `field` (any entry
+ * for a count), each its aggregate per week (the Monday), oldest first, with the `detailField` value of the entry that
+ * set a week's max (the most of it on a tie, then the latest). Groups matched as top_values matches them.
+ */
+function progressLines(t: PreviewTable, entries: PreviewEntry[], cfg: WidgetConfig, dayOf: (e: PreviewEntry) => string | null): ProgressLine[] {
+  const how = cfg.aggregate ?? "count";
+  const labels = cfg.groupBy ? choiceLabels(t, cfg.groupBy) : new Map<string, string>();
+  const isText = fieldOf(t, cfg.groupBy)?.type !== "select";
+  const groups = new Map<string, { label: string; labelSeq: number; rows: (PreviewEntry & { week: string })[] }>();
+  for (const e of entries) {
+    const raw = cfg.groupBy ? text(e.data[cfg.groupBy])?.trim() : undefined;
+    const day = dayOf(e);
+    if (!raw || !day || (how !== "count" && num(cfg.field ? e.data[cfg.field] : null) === null)) continue;
+    const key = isText ? raw.toLowerCase() : raw;
+    const g = groups.get(key) ?? { label: raw, labelSeq: e.seq, rows: [] };
+    if (e.seq > g.labelSeq) Object.assign(g, { label: raw, labelSeq: e.seq });
+    g.rows.push({ ...e, week: periodRange("week", 0, day)!.from });
+    groups.set(key, g);
+  }
+  const detail = (e: PreviewEntry) => (cfg.detailField ? num(e.data[cfg.detailField]) : null);
+  const value = (e: PreviewEntry) => (cfg.field ? num(e.data[cfg.field]) : null);
+  const desc = (a: number | null, b: number | null) => (a === null ? (b === null ? 0 : 1) : b === null ? -1 : b - a);
+  return [...groups]
+    .sort(([ka, a], [kb, b]) => b.rows.length - a.rows.length || cmp(ka, kb))
+    .slice(0, PROGRESS_LINES)
+    .map(([, g]) => {
+      const weeks = new Map<string, PreviewEntry[]>();
+      for (const r of g.rows) weeks.set(r.week, [...(weeks.get(r.week) ?? []), r]);
+      const points = [...weeks]
+        .sort(([a], [b]) => cmp(a, b))
+        .map(([week, rows]) => {
+          const top = [...rows].sort((a, b) => desc(value(a), value(b)) || desc(detail(a), detail(b)) || b.seq - a.seq)[0];
+          return { week, value: round2(aggregate(rows, how, cfg.field)), detail: cfg.detailField ? detail(top) : null };
+        });
+      return { group: labels.get(g.label) ?? g.label, count: g.rows.length, points };
+    });
 }
