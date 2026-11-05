@@ -21,11 +21,12 @@
  *
  * A "none of these" decision for something that still looks like an entry is held for confirmation with the top two
  * tables as suggestions, never silently dropped; "failed" is for chit-chat, silence and nothing usable. Once a table
- * has won with confidence the entry is "routed" there (the card bins it at once), and from then on it is never failed:
+ * has won with confidence the entry is "routed" there, and from then on it is never failed:
  * when EXTRACT cannot read it (a model failure: an answer still unusable after its repair turn, every attempt failing)
  * it is held in that table with every field empty and `decision.unfilled: "extract_failed"`; when EXTRACT's valid
  * answer holds nothing usable it is held for its details (`nothing_found`, `no_usable_values`); when the table is full
- * it is held with its rows.
+ * it is held with its rows. Money in that is a source the app adds by itself, in a pay month it comes in ("Salary masuk"
+ * or "gaji masuk" on payday), is held as it was read to ask whether to add it too (`decision.repeatsAlready`).
  * A provider error is thrown, so the job retries the capture; should every attempt throw, the job's give-up holds the
  * entry in the last table it was routed to.
  */
@@ -72,7 +73,8 @@ import {
 import { lastTable, rememberLastTable } from "@/lib/ingest/schema-cache";
 import type { ParsedValues } from "@/lib/ingest/types";
 import { putObject } from "@/lib/storage/s3";
-import { CHECK_AMOUNTS, ONLY_PLACE_ERROR, UNFILLED_PREFIX, type Unfilled } from "@/lib/held-reason";
+import { CHECK_AMOUNTS, ONLY_PLACE_ERROR, repeatsQuestion, UNFILLED_PREFIX, type Unfilled } from "@/lib/held-reason";
+import { repeatsAlready } from "@/lib/money/repeats";
 import { STT_FAILED_MESSAGE, SttFailedError, sttUsesVocabulary, transcribe, type Transcription } from "./asr";
 import { stripVocabularyEcho } from "@/lib/ingest/vocab-echo";
 import { keytermWaitMs, peekKeyterms, RECENT_PER_TABLE, refreshKeyterms, termsFromSchema, type KeytermRecord, type KeytermTable } from "@/lib/ingest/keyterms";
@@ -83,6 +85,7 @@ import { traced } from "./tracing";
 import { withUsageStep } from "@/lib/usage/context";
 import { extractModel, generateValidatedJson } from "./qwen";
 import { ensureFieldContexts } from "./field-context";
+import { askSameIncome } from "./same-income";
 import { fallbackUserPrompt, FALLBACK_SYSTEM_PROMPT } from "@/prompts/PROMPTS-INGEST-DATA/DECIDE/fallback";
 import { buildQuestions, decideState, NONE, pastEntriesBlock, UNKNOWN, type AppCtx, type DecideContext } from "@/prompts/PROMPTS-INGEST-DATA/DECIDE/questions";
 
@@ -206,7 +209,7 @@ export type CaptureInput = {
   receiveMs?: number;
   /**
    * When the request that brought this entry started (the handler's first line), for timings.toRouted: request →
-   * "Saved to <App>". Only a request's first attempt has one.
+   * routed to its table. Only a request's first attempt has one.
    */
   requestStartedAt?: number;
 };
@@ -420,12 +423,14 @@ async function extractEntries(transcript: string, collection: Pick<ExtractTable,
 
 /**
  * The model calls a capture makes and the field-context writer, in one place so a test can stand in for them
- * (agent/tests/capture-extract.test.ts): DECIDE's answers, EXTRACT's reading, and ensureFieldContexts.
+ * (agent/tests/capture-extract.test.ts): DECIDE's answers, EXTRACT's reading, ensureFieldContexts, and whether Money in
+ * is the same income as a repeating source (src/lib/money/repeats.ts).
  */
 export const captureModels = {
   decide: answerQuestions,
   extract: extractEntries,
   fieldContexts: (tenantId: string, collectionId: string) => ensureFieldContexts(tenantId, collectionId),
+  sameIncome: askSameIncome,
 };
 
 /** One capture, end to end, as one LangSmith run in STORELAH-INGEST-DATA-AND-BIN. */
@@ -923,8 +928,8 @@ async function runCaptureInner(input: CaptureInput): Promise<CaptureResult> {
     };
   }
 
-  // Routed: a table won with confidence, so the entry belongs there whatever happens next. The card says it is saved
-  // and bins it now (the job writes collection_id with this step) while EXTRACT's reading is awaited and saved; from
+  // Routed: a table won with confidence, so the entry belongs there whatever happens next (the job writes
+  // collection_id with this step) while EXTRACT's reading is awaited and saved. The card says saved only once it is; from
   // here on an entry EXTRACT cannot read is held in this table with every field empty instead of dropped.
   const target = decision.target;
   draft.routed = target;
@@ -956,6 +961,24 @@ async function runCaptureInner(input: CaptureInput): Promise<CaptureResult> {
   // instead of saved.
   if (out.reading.read && out.reading.numbers?.held) {
     const capture = await finish(draft, { ...base(), status: "needs_confirmation", decision: decisionJson, extraction, entries, confidence, collectionId: target.id, error: CHECK_AMOUNTS });
+    return { capture, collection: ctxOf(target) };
+  }
+
+  // Money in that is a source the app adds by itself, in a pay month it comes in ("Salary masuk" or "gaji masuk" on top
+  // of the salary): held to ask whether to add this one too, as it was read (src/lib/money/repeats.ts). May make one small
+  // model call per row; no transaction is open here.
+  const repeats = await repeatsAlready(input.tenantId, target.id, entries, clock.today, captureModels.sameIncome, input.captureId);
+  if (repeats) {
+    const capture = await finish(draft, {
+      ...base(),
+      status: "needs_confirmation",
+      decision: { ...decisionJson, repeatsAlready: repeats },
+      extraction,
+      entries,
+      confidence,
+      collectionId: target.id,
+      error: repeatsQuestion(repeats),
+    });
     return { capture, collection: ctxOf(target) };
   }
 

@@ -1,7 +1,7 @@
 # Typed capture end to end: in Expenses (the one template Storelah ships, set up by mobile-e2e-seed.ts), "Type instead"
 # beside the orb → type → send. A card above the orb follows the entry ("Working out what you said", "Choosing where to
-# save") until it is saved: "Saved to Expenses" while its values are still being filled in, then "Saved to Spending"
-# (the table) once they are, as on the web; it rests only a moment once ticked. Then the spend shows in the app's Data
+# save", "Saving to Expenses", "Filling in the details") until it is saved, and only then reads "Saved to Spending"
+# (the table), as on the web; it rests only a moment once ticked. Then the spend shows in the app's Data
 # and at the top of Notifications. Needs the web server's AI (Qwen) configured.
 appId: com.storelah.app
 name: Capture a typed entry
@@ -30,7 +30,7 @@ tags: [capture]
     commands:
       # The card's status is read as part of its label, so match anywhere in it.
       - extendedWaitUntil:
-          visible: ".*(Saved to (Expenses|Spending)|Couldn't save).*"
+          visible: ".*(Saved to Spending|Couldn't save).*"
           timeout: 90000
           optional: true
       - takeScreenshot: SIM-M6-capture-text-saved

@@ -8,7 +8,6 @@ import { RefreshControl, ScrollView, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { templateCopy } from "@storelah/shared/templates/describe";
-import { usesLabel } from "@storelah/shared/templates/gallery";
 import { needsSetup, type TemplateSpec } from "@storelah/shared/templates/spec";
 
 import { openSetup } from "@/features/setup/draft";
@@ -17,6 +16,8 @@ import { ReadOnlyNotice } from "@/features/shell/ReadOnlyNotice";
 import { ApiFailure } from "@/lib/api/client";
 import { useTemplate } from "@/lib/api/queries/templates";
 import { useSession } from "@/lib/auth/session";
+import { LINKS } from "@/lib/links";
+import { useHomeStore } from "@/store/home";
 import { Banner } from "@/ui/Banner";
 import { Screen } from "@/ui/Screen";
 import { Skeleton } from "@/ui/Skeleton";
@@ -54,18 +55,22 @@ function TemplateStory({ story, examples }: { story: string; examples: readonly 
 
 /**
  * A template with setup (`poc.html` SCREENS.template): its name, "Storelah · New", a phone with Home on it, the Story with
- * its figures in bold, "Say it like this", then "Use this template" held at the foot.
+ * its figures in bold, "Say it like this", then "Use this template" held at the foot. Someone who already set it up
+ * (`yours`) gets "Open Expenses" there instead, which opens their app on Home: setup would only be refused.
  */
 function SetupTemplatePage({
   template,
   spec,
   canWrite,
+  yours,
 }: {
   template: NonNullable<ReturnType<typeof useTemplate>["data"]>["template"];
   spec: TemplateSpec;
   canWrite: boolean;
+  yours: { slug: string; name: string } | null;
 }) {
   const router = useRouter();
+  const select = useHomeStore((s) => s.select);
   const { top } = useSafeAreaInsets();
   const copy = templateCopy(template);
   const today = spec.preview?.today ?? previewToday();
@@ -80,7 +85,7 @@ function SetupTemplatePage({
         <Text style={styles.setupTitle} accessibilityRole="header">
           {template.name}
         </Text>
-        <Text style={styles.setupByline}>{`${template.authorName} · ${usesLabel(template.adoptCount)}`}</Text>
+        <Text style={styles.setupByline}>{bylineOf(template)}</Text>
         <HomePreview spec={spec} today={today} memoKey={specKey(template)} />
         <View style={styles.setupAbout} testID="template-story">
           {copy.story ? <BoldLine text={copy.story} style={FLOW_TEXT.body} /> : null}
@@ -96,7 +101,18 @@ function SetupTemplatePage({
           ) : null}
         </View>
       </ScrollView>
-      {canWrite && first ? (
+      {yours ? (
+        <Foot>
+          <Cta
+            label={`Open ${yours.name}`}
+            onPress={() => {
+              select(yours.slug);
+              router.dismissTo(LINKS.home);
+            }}
+            testID="template-open"
+          />
+        </Foot>
+      ) : canWrite && first ? (
         <Foot>
           <Cta
             label="Use this template"
@@ -140,7 +156,14 @@ export function TemplateDetail({ slug, onMissing }: { slug: string; onMissing: (
 
   const copy = template ? templateCopy(template) : null;
   if (template && spec && needsSetup(spec))
-    return <SetupTemplatePage template={template} spec={spec} canWrite={state === "ready"} />;
+    return (
+      <SetupTemplatePage
+        template={template}
+        spec={spec}
+        canWrite={state === "ready"}
+        yours={query.data?.yours ?? null}
+      />
+    );
   return (
     <>
       <Stack.Screen options={{ title: template?.name ?? "" }} />

@@ -1,6 +1,6 @@
 // The capture cards stacked just above the orb (web CaptureDock JobCard): one per capture on its way, naming the step
-// the server is really on ("Working out what you said", "Choosing where to save", "Saved to Money"), newest nearest the
-// orb. A filed card rests long enough for its tick to be read, then flies into its app's card or icon (fly.ts); a
+// the server is really on ("Working out what you said", "Choosing where to save", "Saving to Money"), newest nearest the
+// orb. Only a saved card is filed ("Saved to Spending"); it rests long enough for its tick to be read, then flies into its app's card or icon (fly.ts); a
 // card that ended without a save reads as its Notifications row does (unsavedOf): amber when it waits on the person
 // ("Choose where to save", "Add details"), quiet when they discarded it, red only when it failed. It stays
 // FAILED_STAY_MS and can be dismissed sooner (informational only: one waiting on the person is finished in
@@ -9,7 +9,7 @@ import { memo, useEffect, useLayoutEffect, useRef } from "react";
 import { AccessibilityInfo, ActivityIndicator, Dimensions, Platform, StyleSheet, View } from "react-native";
 import Animated, { FadeIn, FadeOut, LinearTransition, useReducedMotion } from "react-native-reanimated";
 
-import { routedApp, stepLabel, unsavedOf, type Unsaved } from "@storelah/shared/capture/capture-stage";
+import { stepLabel, unsavedOf, type Unsaved } from "@storelah/shared/capture/capture-stage";
 import { rowName } from "@storelah/shared/capture/held-places";
 import type { FieldDTO } from "@storelah/shared/domain/dto";
 
@@ -19,6 +19,7 @@ import { EASE_OUT, KEEP_UNDER_REDUCE_MOTION } from "@/ui/motion";
 import { PressableScale } from "@/ui/Pressable";
 import { Text } from "@/ui/Text";
 import { CARD_SHADOW, COLORS, RADII, SPACE, type Tone } from "@/ui/tokens";
+import { sheetToCome, useHeldSheetStore } from "@/features/capture/held/sheet-store";
 import { heldSaveLine, useHeldSaves } from "@/features/capture/held/saves";
 import { binTarget, remeasureBinTarget } from "@/store/bin-targets";
 import { FAILED_STAY_MS, FILED_REST_MS } from "@/store/dock";
@@ -73,8 +74,8 @@ export function cardStatus(card: CaptureCard): string {
   if (card.state === "sending") return sendingLabel(card);
   if (card.state === "failed") return unsavedOf(card).text;
   if (card.state === "filed") {
-    // Routed (still being filled in): the app it went to; once saved, the table.
-    const home = card.routed ? routedApp(card.stageDetail) : (card.result?.collection?.label ?? null);
+    // Only once saved: the table it is in.
+    const home = card.result?.collection?.label ?? null;
     return home ? `Saved to ${home}` : "Saved";
   }
   return stepLabel(card.stage, card.stageDetail);
@@ -141,7 +142,8 @@ const dismiss = dismissCard;
  * into the visible few or moves between the floating stack and Home's Today card, so what was felt is remembered by
  * key, not by this mount. iOS has no live regions, so VoiceOver hears the outcome as the haptic plays (Android's polite
  * live region on the card already speaks it). A layout effect, so the haptic plays in the frame that first draws the
- * tick. An ending without a save then clears itself after FAILED_STAY_MS (informational only).
+ * tick. An ending without a save then clears itself after FAILED_STAY_MS (informational only), unless its sheet is
+ * still to open: with the card gone, nothing would open it (a text field or a recording can hold it up for any time).
  */
 export function useCardOutcome(card: CaptureCard, outcome: string, onDismiss: (key: string) => void) {
   const ending = cardEnding(card);
@@ -159,11 +161,12 @@ export function useCardOutcome(card: CaptureCard, outcome: string, onDismiss: (k
     if (Platform.OS === "ios") AccessibilityInfo.announceForAccessibility(outcome);
   }, [ending, card.late, card.key, outcome]);
 
+  const sheetComing = useHeldSheetStore((s) => sheetToCome(card, s.offered));
   useEffect(() => {
-    if (!failed) return;
+    if (!failed || sheetComing) return;
     const timer = setTimeout(() => dismiss(card.key, latest.current), FAILED_STAY_MS);
     return () => clearTimeout(timer);
-  }, [failed, card.key]);
+  }, [failed, sheetComing, card.key]);
   return latest;
 }
 

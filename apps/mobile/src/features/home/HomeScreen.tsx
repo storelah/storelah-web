@@ -1,5 +1,6 @@
 // Home, the first screen after sign-in (app/(tabs)/apps/index.tsx), built to `poc.html` homeInner: one app at a time,
-// paged through the person's apps in the order the apps list keeps. The app half (TopSheet): the header, the cards on the one
+// paged through the person's apps in the order the apps list keeps, then one last "+" page whose card opens the
+// templates gallery, where a new app starts (the owner's addition; none with no apps). The app half (TopSheet): the header, the cards on the one
 // Pager (ui/Pager.tsx), the dots and "Open ›". The Entries half (TodayCard): blue paper with a torn top, the page's one
 // list, which the app half scrolls with. The floating bar sits over it with the capture orb.
 //
@@ -116,10 +117,16 @@ export function HomeScreen() {
   const apps = data?.apps ?? NO_APPS;
   const chosen = useHomeStore((s) => s.slug);
   const select = useHomeStore((s) => s.select);
-  const index = Math.max(
-    0,
-    apps.findIndex((a) => a.slug === chosen),
-  );
+  const selectPlus = useHomeStore((s) => s.selectPlus);
+  // The "+" page, after the apps: only once they are read and there is one, so it never flashes while they load. An
+  // app no longer there (deleted) falls back to the first.
+  const plus = useHomeStore((s) => s.plus) && apps.length > 0;
+  const index = plus
+    ? apps.length
+    : Math.max(
+        0,
+        apps.findIndex((a) => a.slug === chosen),
+      );
   const app = apps[index] ?? null;
   const bundle = useAppBundle(app?.slug ?? "");
   const tipSlug = app?.slug ?? "";
@@ -146,25 +153,34 @@ export function HomeScreen() {
 
   const choose = useCallback(
     (i: number, silent = false) => {
+      if (i === apps.length && apps.length > 0) {
+        if (plus) return;
+        if (!silent) haptic.selection();
+        selectPlus();
+        return;
+      }
       const next = apps[i];
       if (!next || next.slug === app?.slug) return;
       // The person picked it; Home following a capture plays only that capture's own outcome.
       if (!silent) haptic.selection();
       select(next.slug);
     },
-    [apps, app?.slug, select],
+    [apps, app?.slug, plus, select, selectPlus],
   );
+  const openTemplates = useCallback(() => router.push(LINKS.templates), [router]);
 
   // A capture filed into another app than the one in view, made while Home was in front: Home moves to it, so the
-  // entry is seen landing. One that landed while Home was hidden does not move it on the way back.
+  // entry is seen landing. One that landed while Home was hidden does not move it on the way back. The "+" page draws
+  // no rows and has no app of its own, so it follows the floating card's capture off the page.
   const followed = useRef(new Set<string>());
   const since = useRef(0);
   const focused = useHomeStore((st) => st.focused);
+  const following = plus && focused ? all : cards;
   useEffect(() => {
     if (focused) since.current = Date.now();
   }, [focused]);
   useEffect(() => {
-    for (const card of cards) {
+    for (const card of following) {
       if (card.state !== "filed" || card.late || card.createdAt < since.current || followed.current.has(card.key))
         continue;
       followed.current.add(card.key);
@@ -172,10 +188,12 @@ export function HomeScreen() {
       const at = slug ? apps.findIndex((a) => a.slug === slug) : -1;
       if (at >= 0 && slug !== app?.slug) choose(at, true);
     }
-  }, [cards, apps, app?.slug, choose]);
+  }, [following, apps, app?.slug, choose]);
 
   const collection = bundle.data ? homeCollection(bundle.data, shown) : undefined;
-  const today = bundle.data?.today ?? localToday();
+  // The "+" page has no app of its own: its date is the server's day, as the app before it read it.
+  const before = useAppBundle(plus ? (apps.at(-1)?.slug ?? "") : "");
+  const today = bundle.data?.today ?? before.data?.today ?? localToday();
   const slug = app?.slug;
   // My data on the table the card names (it otherwise opens on the one picked there last).
   const tableKey = collection?.key;
@@ -218,6 +236,7 @@ export function HomeScreen() {
             cards={cards}
             onDismiss={dismiss}
             onOpenAll={openAll}
+            blank={plus}
             listening={
               recording ? (
                 <>
@@ -234,6 +253,7 @@ export function HomeScreen() {
                     index={index}
                     onSelect={choose}
                     onOpen={app ? open : null}
+                    onNew={openTemplates}
                     today={today}
                     leave={leave}
                   >

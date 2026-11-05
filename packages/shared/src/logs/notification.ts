@@ -8,12 +8,13 @@
  *    "Saved" under "Unsaved";
  *  - working: still being worked on, a small spinner and "Saving…" (named once its app is known);
  *  - needs: waiting on the person, a small dot. "Choose where to save" when it is not sure where the entry goes; "Add
- *    details" when the app is known and a detail is missing (heldReason), and only then is that app named;
+ *    details" when the app is known and a detail is missing (heldReason), and only then is that app named; "Check this"
+ *    when nothing is missing and it asks a yes or no, before it counts twice (repeatsHold);
  *  - failed: nothing in it became an entry, a muted mark and "Couldn't save". It was never saved, so it is "Unsaved"
  *    even with an app on the row (a table it was headed for before it failed): naming that app would say it went there;
  *  - discarded: the person chose not to save it, a muted mark and "Discarded", under "Unsaved" for the same reason.
  */
-import { heldReason, type CaptureLike } from "../capture/held-reason";
+import { heldReason, repeatsHold, type CaptureLike } from "../capture/held-reason";
 
 export type NotificationState = "filed" | "working" | "needs" | "failed" | "discarded";
 
@@ -50,6 +51,7 @@ export const NOTIFICATION_STATUS = {
   working: "Saving…",
   choose: "Choose where to save",
   details: "Add details",
+  check: "Check this",
   failed: "Couldn't save",
   discarded: "Discarded",
   saved: "Saved",
@@ -82,12 +84,10 @@ export function notificationOf(c: NotificationSubject): NotificationLine {
       // Once its app is known (it is being filled in there), it already names that app.
       return line(c.appName, "working", NOTIFICATION_STATUS.working);
     case "needs_confirmation": {
-      const missing =
-        c.decision !== undefined &&
-        heldReason({ decision: c.decision, collectionId: c.collectionId, entries: c.entries }).kind === "missing";
-      return missing && c.appName
-        ? line(c.appName, "needs", NOTIFICATION_STATUS.details)
-        : line(null, "needs", NOTIFICATION_STATUS.choose);
+      const held = { decision: c.decision, collectionId: c.collectionId, entries: c.entries };
+      const missing = c.decision !== undefined && heldReason(held).kind === "missing";
+      if (!missing || !c.appName) return line(null, "needs", NOTIFICATION_STATUS.choose);
+      return line(c.appName, "needs", repeatsHold(held) ? NOTIFICATION_STATUS.check : NOTIFICATION_STATUS.details);
     }
     case "discarded":
       return line(null, "discarded", NOTIFICATION_STATUS.discarded);

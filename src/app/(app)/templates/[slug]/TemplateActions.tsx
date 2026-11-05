@@ -2,14 +2,15 @@
 
 /**
  * What the reader can do with a template: "Use template" (a new app of their own exactly like it, in one click, then
- * straight to it). A template only setup can start says to set it up in the app instead.
+ * straight to it). A template only setup can start says to set it up in the app instead, and one they already set up
+ * opens their app (`yours`), as the phone's does.
  */
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { SetupNotice } from "@/components/templates/SetupNotice";
-import { Button } from "@/components/ui";
+import { Button, ButtonLink } from "@/components/ui";
 
-export function TemplateActions({ slug, setup }: { slug: string; setup: boolean }) {
+export function TemplateActions({ slug, setup, yours }: { slug: string; setup: boolean; yours: { slug: string; name: string } | null }) {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -31,7 +32,11 @@ export function TemplateActions({ slug, setup }: { slug: string; setup: boolean 
   return (
     <div className="space-y-2">
       <div className="flex flex-wrap items-center gap-2">
-        {setup ? (
+        {yours ? (
+          <ButtonLink size="lg" href={`/apps/${yours.slug}`}>
+            {`Open ${yours.name}`}
+          </ButtonLink>
+        ) : setup ? (
           <SetupNotice />
         ) : (
           <Button size="lg" onClick={() => void adopt()} disabled={busy}>

@@ -376,7 +376,9 @@ describe("JobCardStack", () => {
     expect(cardStatus(card({ state: "sending", waiting: "offline" }))).toBe("Waiting for a connection");
     expect(cardStatus(card({ stage: "transcribing" }))).toBe("Working out what you said");
     expect(cardStatus(card({ stage: "filing", stageDetail: { table: "Expenses" } }))).toBe("Choosing where to save");
-    expect(cardStatus(card({ state: "filed", routed: true, stageDetail: { app: "Money" } }))).toBe("Saved to Money");
+    // Routed to its app and not saved yet: still working, never "Saved".
+    expect(cardStatus(card({ stage: "routed", stageDetail: { app: "Money" } }))).toBe("Saving to Money");
+    expect(cardStatus(card({ state: "filed" }))).toBe("Saved");
     expect(cardStatus(card({ state: "failed" }))).toBe("Couldn't save");
     expect(cardTitle(card({}))).toBe("“nasi lemak”");
   });

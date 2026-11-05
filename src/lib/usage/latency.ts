@@ -178,7 +178,7 @@ export function ackKind(header: string | null): RequestKind {
  *                        stages: loading the tables (cached), storing the audio (or waiting for it), the deterministic
  *                        parse, and waiting for a speculative extraction after Jev answered
  *   capture.receive / capture.to_routed   the upload's body read in full by the capture route (from the handler's
- *                        start), and the request's start → "routed" (the card's "Saved to <App>"): the server's share of
+ *                        start), and the request's start → "routed" (the card's "Saving to <App>"): the server's share of
  *                        the tap-to-saved target (a request's first attempt only)
  *   capture.queued / capture.recent   accepted → the job started (waiting for a queue slot), and waiting for the
  *                        tenant's last table (the speculation's guess, read from the database once per process)

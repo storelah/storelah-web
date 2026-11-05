@@ -69,19 +69,16 @@ test("galleryView falls back to All for a chip that is not offered", () => {
   );
 });
 
-test("usesLabel says how often a template was used in plain words", () => {
-  assert.equal(usesLabel(0), "New");
-  assert.equal(usesLabel(1), "1 use");
-  assert.equal(usesLabel(14), "14 uses");
-  assert.equal(usesLabel(1200), "1,200 uses");
+test("usesLabel says New, whatever the stored count", () => {
+  assert.equal(usesLabel(), "New");
 });
 
 const credited = { isDefault: true, authorName: "Storelah", status: "published", adoptCount: 14 };
 
-test("cardMeta credits Storelah's own templates to Storelah, verified, with the uses", () => {
+test("cardMeta credits Storelah's own templates to Storelah, verified, and says New, not the count", () => {
   assert.deepEqual(cardMeta(credited), {
     author: { name: "Storelah", official: true, initial: "S" },
-    uses: "14 uses",
+    uses: "New",
   });
   // A default is Storelah's whatever its author column says.
   assert.equal(cardMeta({ ...credited, authorName: "seed" }).author.name, "Storelah");
@@ -90,7 +87,7 @@ test("cardMeta credits Storelah's own templates to Storelah, verified, with the 
 test("cardMeta credits someone's template to them by name, never verified; Draft for a draft", () => {
   assert.deepEqual(cardMeta({ ...credited, isDefault: false, authorName: " ada ", adoptCount: 1 }), {
     author: { name: "ada", official: false, initial: "A" },
-    uses: "1 use",
+    uses: "New",
   });
   assert.equal(cardMeta({ ...credited, isDefault: false, status: "draft" }).uses, "Draft");
   assert.deepEqual(cardMeta({ ...credited, isDefault: false, authorName: "  " }).author, {
@@ -104,8 +101,8 @@ test("cardMeta credits someone's template to them by name, never verified; Draft
   assert.equal(cardMeta({ ...credited, isDefault: false, authorName: "Storelah" }).author.official, false);
 });
 
-test("bylineOf never names Storelah", () => {
-  assert.equal(bylineOf(credited), "14 uses");
-  assert.equal(bylineOf({ ...credited, isDefault: false, authorName: "Ada", adoptCount: 3 }), "Ada · 3 uses");
+test("bylineOf reads Storelah · New as the design does, never a count", () => {
+  assert.equal(bylineOf(credited), "Storelah · New");
+  assert.equal(bylineOf({ ...credited, isDefault: false, authorName: "Ada", adoptCount: 3 }), "Ada · New");
   assert.equal(bylineOf({ ...credited, isDefault: false, authorName: "Ada", status: "draft" }), "Draft by Ada");
 });

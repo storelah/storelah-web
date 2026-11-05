@@ -18,7 +18,7 @@ import { TemplatePreview, THUMB_ASPECT } from "./TemplatePreview";
 
 const AVATAR = 20;
 
-/** The line under a template's name on its page: "14 uses", "Ada · 3 uses" or "Draft by Ada". */
+/** The line under a template's name on its page: "Storelah · New", "Ada · New" or "Draft by Ada". */
 export function bylineOf(t: Pick<Template, "isDefault" | "authorName" | "status" | "adoptCount">): string {
   return sharedByline(t);
 }

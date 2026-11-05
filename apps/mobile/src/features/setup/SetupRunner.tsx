@@ -1,5 +1,6 @@
 // A template's setup (docs/architecture/template-foundation.md section 7): one route per step, its screen by its kind, its
 // words from config. "Start" sends the answers, and the server checks them again and makes the app, then Home opens on it.
+import { useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "expo-router";
 import { useEffect, useMemo, useState } from "react";
 import { StyleSheet, View } from "react-native";
@@ -19,7 +20,7 @@ import {
 
 import { specOf } from "@/features/templates/preview";
 import { ApiFailure, failureText } from "@/lib/api/client";
-import { useTemplate, useTemplateSetup } from "@/lib/api/queries/templates";
+import { useTemplate, useTemplateSetup, yoursNow } from "@/lib/api/queries/templates";
 import { LINKS } from "@/lib/links";
 import { useHomeStore } from "@/store/home";
 import { Banner } from "@/ui/Banner";
@@ -42,6 +43,7 @@ export function SetupRunner({ slug, stepId }: { slug: string; stepId: string }) 
   const start = useTemplateSetup(slug);
   const [error, setError] = useState("");
   const select = useHomeStore((s) => s.select);
+  const client = useQueryClient();
   const today = useMemo(() => localToday(), []);
 
   useEffect(() => {
@@ -199,7 +201,14 @@ export function SetupRunner({ slug, stepId }: { slug: string; stepId: string }) 
                   select(made.slug);
                   router.dismissTo(LINKS.home);
                 },
-                onError: (e) => {
+                onError: async (e) => {
+                  // Already set up (a second Start, a deep link): theirs opens instead of a second one.
+                  const yours = e instanceof ApiFailure && e.status === 409 ? await yoursNow(client, slug) : null;
+                  if (yours) {
+                    select(yours.slug);
+                    router.dismissTo(LINKS.home);
+                    return;
+                  }
                   haptic.error();
                   setError(failureText(e));
                 },

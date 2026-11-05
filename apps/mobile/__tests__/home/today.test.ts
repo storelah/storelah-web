@@ -333,17 +333,13 @@ describe("homeStage", () => {
     expect(homeStage(card({ stage: "saving", stageDetail: { table: "Expenses" } }))).toBe("Saving to Expenses");
   });
 
-  it("says it is still saving while a routed entry is filled in, as its Notifications row does", () => {
-    const routed = card({
-      state: "filed",
-      routed: true,
-      stage: "routed",
-      stageDetail: { app: "Money", table: "Spend" },
-    });
-    expect(homeStage(routed)).toBe("Saving…");
+  it("says it is still saving while a routed entry is filled in, and saved only once it is", () => {
+    const routed = card({ stage: "routed", stageDetail: { app: "Money", table: "Spend" } });
+    expect(homeStage(routed)).toBe("Saving to Money");
+    expect(homeStage({ ...routed, stage: "extracting" })).toBe("Filling in the details");
     expect(notificationOf({ status: "processing", appName: "Money", collectionId: "c1" }).status).toBe("Saving…");
-    // Once the save lands the same card carries its result, and the row ticks.
-    expect(homeStage({ ...routed, result: saved })).toBe("Saved to Money");
+    // Once the save lands the same card is filed with its result, and the row ticks.
+    expect(homeStage({ ...routed, state: "filed", result: saved })).toBe("Saved to Spend");
   });
 
   it("says how it ended, in the words its Notifications row uses", () => {

@@ -6,6 +6,7 @@
 
 import type { CaptureStep, StageDetail } from "../domain/dto";
 import { NOTIFICATION_STATUS, type NotificationState } from "../logs/notification";
+import { repeatsHold } from "./held-reason";
 import type { CaptureCard } from "./queue-core";
 
 /**
@@ -21,8 +22,8 @@ export const routedApp = (d: StageDetail | null | undefined) => d?.app || d?.tab
 
 /**
  * The step in words, saying what the system is actually doing (never a guess ahead of it), in everyday words: "Working
- * out what you said", "Understanding what you want", "Choosing where to save", "Saved to Money" (routed: the app it
- * went to), "Filling in the details", "Saving to Expenses"; before the first step is known, "Saving…", the word a
+ * out what you said", "Understanding what you want", "Choosing where to save", "Saving to Money" (routed: the app it
+ * is going to, not saved yet), "Filling in the details", "Saving to Expenses"; before the first step is known, "Saving…", the word a
  * Notifications row uses for an entry still on its way (NOTIFICATION_STATUS.working).
  */
 export function stepLabel(stage: CaptureStep | null | undefined, detail?: StageDetail | null): string {
@@ -35,8 +36,10 @@ export function stepLabel(stage: CaptureStep | null | undefined, detail?: StageD
       return "Understanding what you want";
     case "filing":
       return "Choosing where to save";
-    case "routed":
-      return `Saved to ${routedApp(detail) ?? "your app"}`;
+    case "routed": {
+      const app = routedApp(detail);
+      return app ? `Saving to ${app}` : NOTIFICATION_STATUS.working;
+    }
     case "extracting":
       return "Filling in the details";
     case "saving":
@@ -52,11 +55,14 @@ export type Unsaved = { state: Extract<NotificationState, "needs" | "discarded" 
 /**
  * How a card that ended without a save (state "failed") reads, in its Notifications row's state and words
  * (NOTIFICATION_STATUS), so the card and the row never differ: what it waits on the person for ("needs": "Choose where
- * to save", "Add details"; the queue's `needs`), that they "discarded" it ("Discarded"), else that it "failed"
+ * to save", "Add details", "Check this"; the queue's `needs`), that they "discarded" it ("Discarded"), else that it "failed"
  * ("Couldn't save"). Only a failure says it failed, and only a failure is drawn as one (red, an error haptic).
  */
-export function unsavedOf(card: Pick<CaptureCard, "needs" | "discarded">): Unsaved {
-  if (card.needs) return { state: "needs", text: card.needs === "details" ? NOTIFICATION_STATUS.details : NOTIFICATION_STATUS.choose };
+export function unsavedOf(card: Pick<CaptureCard, "needs" | "discarded" | "result">): Unsaved {
+  if (card.needs === "details") {
+    return { state: "needs", text: card.result && repeatsHold(card.result.capture) ? NOTIFICATION_STATUS.check : NOTIFICATION_STATUS.details };
+  }
+  if (card.needs) return { state: "needs", text: NOTIFICATION_STATUS.choose };
   if (card.discarded) return { state: "discarded", text: NOTIFICATION_STATUS.discarded };
   return { state: "failed", text: NOTIFICATION_STATUS.failed };
 }

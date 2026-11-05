@@ -19,7 +19,10 @@ export function useTemplates(o: { detail?: boolean } = {}) {
   });
 }
 
-/** GET /api/templates/:slug: one template with its spec and the build rules it does not follow (`warnings`). */
+/**
+ * GET /api/templates/:slug: one template with its spec, the build rules it does not follow (`warnings`), and the
+ * reader's app set up from it (`yours`), if any.
+ */
 export function useTemplate(slug: string) {
   return useQuery({
     queryKey: qk.template(slug),
@@ -48,7 +51,8 @@ export function useAdoptTemplate() {
 
 /**
  * POST /api/templates/:slug/setup → {slug, name}: a new app from a template's setup answers. Sent twice with the same
- * client key, it answers with the app it already made.
+ * client key, it answers with the app it already made. A template the reader already set up is refused (409): see
+ * `yoursNow`.
  */
 export function useTemplateSetup(slug: string) {
   const client = useQueryClient();
@@ -56,6 +60,22 @@ export function useTemplateSetup(slug: string) {
     mutationFn: (body: RequestOf<"templateSetup">) =>
       apiPost<ResponseOf<"templateSetup">>(routes.templateSetup(slug), body),
     onSuccess: () =>
-      Promise.all([client.invalidateQueries({ queryKey: qk.apps }), templateChanged(client)]).then(() => {}),
+      Promise.all([
+        client.invalidateQueries({ queryKey: qk.apps }),
+        client.invalidateQueries({ queryKey: qk.template(slug) }),
+        templateChanged(client),
+      ]).then(() => {}),
   });
+}
+
+/** The reader's app set up from this template, read afresh (after a refusal), or null when they have none or it fails. */
+export async function yoursNow(client: QueryClient, slug: string): Promise<{ slug: string; name: string } | null> {
+  const detail = await client
+    .fetchQuery({
+      queryKey: qk.template(slug),
+      queryFn: () => apiFetch<TemplateDetail>(routes.template(slug)),
+      staleTime: 0,
+    })
+    .catch(() => null);
+  return detail?.yours ?? null;
 }

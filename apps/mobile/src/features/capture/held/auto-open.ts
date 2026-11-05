@@ -1,34 +1,21 @@
 // A capture held because its app was unclear opens the held sheet by itself (web CaptureDock), once, while the person
 // is here. So does one held in its table because its details could not be read at all (unreadHold: the LLM failed on
 // every attempt, every field empty), which the sheet asks to fill in ("What should be saved?"); the phone alone does
-// this, the web's dock still opens only for an unclear app. Either way: not one reported later (`late`), and not over a recording or the text field (it waits until the dock is
+// this. And one held to ask before it counts twice (repeatsHold), on the web too. Either way: not one reported later (`late`), and not over a recording or the text field (it waits until the dock is
 // idle). One sheet at a time: while one is open the next waits, and opens once that one closes. Only for a session
 // that can settle it: the held route (app/held/[id].tsx) shows its sheet to a writable session alone and sends any
 // other back through the gate, so opening it there would only bounce the person through "/".
 import { router, type Href } from "expo-router";
 import { useEffect } from "react";
-import { create } from "zustand";
 
-import { unreadHold } from "@storelah/shared/capture/held-reason";
+import { repeatsHold } from "@storelah/shared/capture/held-reason";
 import type { CaptureCard } from "@storelah/shared/capture/queue-core";
 
 import { useSession } from "@/lib/auth/session";
 
-type HeldSheetState = {
-  /** Card keys already offered a sheet: each opens once, however it was closed. */
-  offered: string[];
-  /** The capture whose held route is up, or was just pushed: the one-sheet slot. */
-  open: string | null;
-  offer: (key: string) => void;
-  setOpen: (captureId: string | null) => void;
-};
+import { sheetToCome, useHeldSheetStore } from "./sheet-store";
 
-export const useHeldSheetStore = create<HeldSheetState>((set) => ({
-  offered: [],
-  open: null,
-  offer: (key) => set((s) => (s.offered.includes(key) ? s : { offered: [...s.offered, key] })),
-  setOpen: (open) => set({ open }),
-}));
+export { sheetToCome, useHeldSheetStore };
 
 /**
  * Takes the one-sheet slot for `captureId` and returns its release, which frees the slot only while it is still this
@@ -42,36 +29,18 @@ export function claimHeldSheet(captureId: string): () => void {
   };
 }
 
-/** The held sheet of a capture; `key` is its dock card, so settling it there turns that card filed. */
-export const heldHref = (captureId: string, key?: string): Href =>
-  `/held/${encodeURIComponent(captureId)}${key ? `?key=${encodeURIComponent(key)}` : ""}` as Href;
-
-/** The card a routed entry's own ending card (`<key>:final`, queue-core's settle) stands for, when it is one. */
-const FINAL_SUFFIX = ":final";
-
 /**
- * Whether a card was reported on a later visit: its own flag, or, for a routed entry's ending card (which the queue
- * makes without one), its routed card's.
+ * The held sheet of a capture; `key` is its dock card, so settling it there turns that card filed. `short`: it only asks
+ * one question (repeatsHold), so it opens low instead of leaving white under its buttons (RootStack's detents).
  */
-function reportedLate(c: CaptureCard, cards: readonly CaptureCard[]): boolean {
-  if (c.late) return true;
-  if (!c.key.endsWith(FINAL_SUFFIX)) return false;
-  const routed = c.key.slice(0, -FINAL_SUFFIX.length);
-  return !!cards.find((o) => o.key === routed)?.late;
-}
+export const heldHref = (captureId: string, key?: string, short?: boolean): Href => {
+  const query = [key ? `key=${encodeURIComponent(key)}` : "", short ? "short=1" : ""].filter(Boolean).join("&");
+  return `/held/${encodeURIComponent(captureId)}${query ? `?${query}` : ""}` as Href;
+};
 
-/** Held for its app, or held in its table with nothing of it read (unreadHold). */
-const opensItself = (c: CaptureCard) =>
-  !!c.held || (c.needs === "details" && !!c.result && unreadHold(c.result.capture));
-
-/**
- * The next card whose sheet should open by itself: held for its app or unread in its table, here and now, not offered
- * yet.
- */
+/** The next card whose sheet should open by itself. */
 export function nextHeld(cards: readonly CaptureCard[], offered: readonly string[]): CaptureCard | undefined {
-  return cards.find(
-    (c) => opensItself(c) && !!c.captureId && !!c.result && !offered.includes(c.key) && !reportedLate(c, cards),
-  );
+  return cards.find((c) => sheetToCome(c, offered));
 }
 
 /**
@@ -85,6 +54,7 @@ export function useHeldAutoOpen(cards: readonly CaptureCard[], idle: boolean): v
   const next = nextHeld(cards, offered);
   const captureId = next?.captureId;
   const key = next?.key;
+  const short = !!next?.result && repeatsHold(next.result.capture);
   useEffect(() => {
     if (!captureId || !key || open || !idle || !writable) return;
     // Read live, not from this render: an effect run again in the same commit (StrictMode in a dev build) would
@@ -95,6 +65,6 @@ export function useHeldAutoOpen(cards: readonly CaptureCard[], idle: boolean): v
     // The slot is taken now, before the route mounts (the route takes it over and frees it however it ends): the next
     // held card waits for this one instead of opening a second sheet in the same frame.
     setOpen(captureId);
-    router.push(heldHref(captureId, key));
-  }, [captureId, key, open, idle, writable]);
+    router.push(heldHref(captureId, key, short));
+  }, [captureId, key, short, open, idle, writable]);
 }

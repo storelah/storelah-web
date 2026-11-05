@@ -779,6 +779,12 @@ unchanged for old builds. The new route needs its row in `docs/architecture/mobi
   her last payday with its posting and notice, and `next_due`.
 - `countAdoption` and `invalidateTenantSchema` run after commit.
 - A replayed `clientKey` returns the same app, by a partial unique on `(tenant_id, client_key)`.
+- One app per template set up (the owner's decision of 2026-11-04). A tenant that already has an app set up from the
+  template is refused with 409 "You already have Expenses. Open it from Home." and that app's `slug`, under a lock per
+  tenant and template, so a deep link or a second Start makes no "Expenses 2". "Set up from it" means the app carries the
+  template's slug, `setup` in its `config` and, with an engine, `engine_state`: an app adopted from the old Finance template
+  of the same slug has neither, so its owner can still set Expenses up. `GET /api/templates/[slug]` names that app as
+  `yours`, and the phone's page then reads "Open Expenses". Once the app is deleted, the template can be set up again.
 - An injected failure at each step leaves nothing behind.
 - `/adopt` stays for templates with no `setup`. On one with `setup` it returns 400 worded by `x-client`: "Update Storelah to
   start this template" for a phone, the notice in decision 1 for web.
@@ -916,6 +922,8 @@ has verified are offered, and today that is Expenses (slug `personal-finance`).
   code and the release path never import. `agent/tests/template-adoption.test.ts` proves the seed and the reads on Postgres.
 - **One Home on the phone.** The apps grid that Apps pushed over Home is gone (`docs/architecture/mobile.md`, "One Home,
   templates only"). The web keeps its Apps page.
+- **Commitments keep their real dates.** The owner's decision of 2026-11-04: a commitment lands on its own day, so rent on
+  the 30th with payday on the last day gives pay months with none and then two. That is right; don't "fix" it.
 
 ## Rejected
 

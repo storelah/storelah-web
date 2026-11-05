@@ -1,8 +1,9 @@
 /**
  * The setup route's work on Postgres (src/lib/templates/setup.ts, docs/architecture/template-foundation.md section 7):
  * Expenses set up from Aina's answers makes a true first month, a failure at any step leaves nothing, a replayed client
- * key returns the same app (also when two arrive at once), refused answers write nothing, and a setup with no engine
- * sets Gym's Cost per visit from an answer.
+ * key returns the same app (also when two arrive at once), refused answers write nothing, a setup with no engine
+ * sets Gym's Cost per visit from an answer, and a template already set up is refused with the app's slug, while an app
+ * made from the old Finance template of the same slug is not one, and a deleted one can be set up again.
  *
  * Needs a real, migrated Postgres, so it is skipped unless TEST_DATABASE_URL is set (see tenant-isolation.test.ts).
  */
@@ -24,7 +25,7 @@ const TODAY = "2026-11-15";
 const STAGES = ["app", "rows", "engine", "posting"] as const;
 
 async function load() {
-  const [client, t, drizzle, templates, setup, store, defaults, rows] = await Promise.all([
+  const [client, t, drizzle, templates, setup, store, defaults, rows, apps] = await Promise.all([
     import("@/lib/db/client"),
     import("@/lib/db/schema"),
     import("drizzle-orm"),
@@ -33,8 +34,9 @@ async function load() {
     import("@/lib/money/store"),
     import("./fixtures/templates"),
     import("./fixtures/storelah-row"),
+    import("@/lib/apps"),
   ]);
-  return { ...client, t, ...drizzle, ...templates, ...setup, ...store, ...defaults, ...rows };
+  return { ...client, t, ...drizzle, ...templates, ...setup, ...store, ...defaults, ...rows, apps };
 }
 type Lib = Awaited<ReturnType<typeof load>>;
 
@@ -151,11 +153,54 @@ describe("setting up a template", { skip }, () => {
     const once = await counts(tenantId);
     assert.equal(once.apps, 1);
 
+    const other = await fresh();
     const racing = key();
-    const both = await Promise.all([setUp(tenantId, slug, AINA_ANSWERS, racing), setUp(tenantId, slug, AINA_ANSWERS, racing)]);
-    assert.ok(both.every((r) => r.ok));
+    const both = await Promise.all([setUp(other.tenantId, other.slug, AINA_ANSWERS, racing), setUp(other.tenantId, other.slug, AINA_ANSWERS, racing)]);
+    assert.ok(both.every((r) => r.ok), JSON.stringify(both));
     assert.equal(new Set(both.map((r) => (r.ok ? r.slug : ""))).size, 1);
+    assert.equal((await counts(other.tenantId)).apps, 1);
+  });
+
+  test("a template already set up is refused with its app's slug, also two at once, until that app is deleted", async () => {
+    const { tenantId, slug } = await fresh();
+    const made = await setUp(tenantId, slug);
+    assert.ok(made.ok);
+    assert.deepEqual(await lib.templateAppOf(tenantId, slug, EXPENSES_V2), { slug: made.slug, name: "Expenses" });
+
+    // A second Start, a deep link: a new key, refused in words, with the app to open.
+    assert.deepEqual(await setUp(tenantId, slug), { ok: false, status: 409, error: "You already have Expenses. Open it from Home.", slug: made.slug });
+    // Answers that can't make an app still say so first, on their step.
+    assert.equal((await setUp(tenantId, slug, { ...AINA_ANSWERS, salary: 100 })).ok, false);
+    assert.equal((await counts(tenantId)).apps, 1);
+
+    // Deleted, it can be set up again.
+    assert.equal(await lib.apps.deleteApp(tenantId, made.slug, { deleteObjects: async (keys) => keys.length }), true);
+    assert.equal(await lib.templateAppOf(tenantId, slug, EXPENSES_V2), null);
+    const again = await setUp(tenantId, slug);
+    assert.ok(again.ok && !again.replayed, JSON.stringify(again));
+
+    // Two Starts at once with different keys: one app, the other refused.
+    const other = await fresh();
+    const both = await Promise.all([setUp(other.tenantId, other.slug), setUp(other.tenantId, other.slug)]);
+    assert.deepEqual(both.map((r) => r.ok).sort(), [false, true]);
+    assert.equal((await counts(other.tenantId)).apps, 1);
+  });
+
+  test("an app from the old Finance template of the same slug isn't Expenses: the new one can still be set up", async () => {
+    const { tenantId, slug } = await fresh();
+    // What /adopt left from the old Finance spec: the template's slug, a config with no setup and no engine state.
+    await lib.withTenant(
+      tenantId,
+      (tx) => tx.insert(lib.t.apps).values({ tenantId, slug: "finance", name: "Expenses", prompt: "Adopted the old Finance template.", templateSlug: slug, templateRevision: 1, config: { layout: { home: {} } } }),
+      { actor: "app" },
+    );
+    assert.equal(await lib.templateAppOf(tenantId, slug, EXPENSES_V2), null);
+    const made = await setUp(tenantId, slug);
+    assert.ok(made.ok, JSON.stringify(made));
+    assert.notEqual(made.slug, "finance");
     assert.equal((await counts(tenantId)).apps, 2);
+    assert.deepEqual(await lib.templateAppOf(tenantId, slug, EXPENSES_V2), { slug: made.slug, name: made.name });
+    assert.equal((await setUp(tenantId, slug)).ok, false, "and then it is had");
   });
 
   test("refused answers say why and which step, and write nothing", async () => {

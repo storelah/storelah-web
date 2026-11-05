@@ -8,6 +8,10 @@
  *
  * Nothing is left behind when any step fails. A replayed `clientKey` returns the app it made, by the partial unique on
  * `apps (tenant_id, client_key)`, also when two arrive at once. The adoption count and the schema cache follow the commit.
+ *
+ * One app per template set up: a tenant that already has one (setUpFrom) is refused with its slug, so a deep link or a
+ * second Start can't make "Expenses 2". The check runs under a lock per tenant and template, so two at once make one.
+ * Once that app is deleted, the template can be set up again.
  */
 import { randomUUID } from "node:crypto";
 import { audit } from "@storelah/shared/money/audit";
@@ -15,7 +19,8 @@ import { applyEffects, postDue, type MoneyEffects } from "@storelah/shared/money
 import type { Ymd } from "@storelah/shared/money/ymd";
 import { serverToday } from "@/lib/money/clock";
 import { checkAnswers, engineStart, fillComponents, setupRows } from "@storelah/shared/templates/setup";
-import { and, eq } from "drizzle-orm";
+import { and, asc, eq, isNotNull, sql } from "drizzle-orm";
+import type { TemplateSpec } from "@storelah/shared/templates/spec";
 import { applyBlueprintTx } from "@/lib/ai/blueprint";
 import { withTenant, type Tx } from "@/lib/db/client";
 import * as t from "@/lib/db/schema";
@@ -34,7 +39,8 @@ export type SetupStage = "app" | "rows" | "engine" | "posting";
 
 export type SetupResult =
   | { ok: true; slug: string; name: string; replayed: boolean }
-  | { ok: false; status: 400 | 404 | 409; error: string; step?: string };
+  /** `slug`: the app the tenant already set up from this template, when that is why. */
+  | { ok: false; status: 400 | 404 | 409; error: string; step?: string; slug?: string };
 
 const NO_SETUP = "This template has no setup. Use it as it is.";
 
@@ -42,6 +48,46 @@ const NO_SETUP = "This template has no setup. Use it as it is.";
 function isUniqueViolation(e: unknown): boolean {
   const err = e as { code?: string; cause?: { code?: string } } | null;
   return err?.code === "23505" || err?.cause?.code === "23505";
+}
+
+/** Why setup refuses a template the tenant already set up. */
+export const alreadySetUp = (name: string) => `You already have ${name}. Open it from Home.`;
+
+/**
+ * The tenant's app set up from this template as it is now, or null. Setup leaves the template's slug on the app and
+ * its `setup` in the app's config, and with an engine, the engine's state. An app adopted from an older spec of the
+ * same slug (the old Finance template, with no setup) has neither, so it doesn't count.
+ */
+export async function setUpFrom(tx: Tx, tenantId: string, slug: string, spec: Pick<TemplateSpec, "engine">): Promise<{ slug: string; name: string } | null> {
+  const [app] = await tx
+    .select({ slug: t.apps.slug, name: t.apps.name })
+    .from(t.apps)
+    .where(
+      and(
+        eq(t.apps.tenantId, tenantId),
+        eq(t.apps.templateSlug, slug),
+        sql`${t.apps.config} ? 'setup'`,
+        spec.engine ? isNotNull(t.apps.engineState) : undefined,
+      ),
+    )
+    .orderBy(asc(t.apps.createdAt))
+    .limit(1);
+  return app ?? null;
+}
+
+/** The app the tenant set up from this template, read on its own (the template page's "Open Expenses"). */
+export async function templateAppOf(tenantId: string, slug: string, spec: unknown): Promise<{ slug: string; name: string } | null> {
+  const check = checkTemplateSpec(spec);
+  if (!check.ok || !check.spec.setup) return null;
+  const parsed = check.spec;
+  return withTenant(tenantId, (tx) => setUpFrom(tx, tenantId, slug, parsed));
+}
+
+/** Thrown inside setup's transaction when the tenant already has the template's app: nothing is written. */
+class AlreadySetUpError extends Error {
+  constructor(readonly app: { slug: string; name: string }) {
+    super(`setup: already set up as ${app.slug}`);
+  }
 }
 
 async function madeWith(tenantId: string, clientKey: string): Promise<{ slug: string; name: string } | null> {
@@ -83,6 +129,10 @@ export async function setupTemplate(
     const made = await withTenant(
       tenantId,
       async (tx) => {
+        // One at a time per tenant and template, so two setups at once can't both find none.
+        await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${`setup:${tenantId}:${slug}`}, 0))`);
+        const already = await setUpFrom(tx, tenantId, slug, spec);
+        if (already) throw new AlreadySetUpError(already);
         const app = await applyBlueprintTx(tx, tenantId, prompt, blueprint, {
           ...templateLink(slug, spec),
           clientKey,
@@ -127,10 +177,11 @@ export async function setupTemplate(
   } catch (e) {
     // The same setup sent twice at once meets the first on the client key's index, or on the slug's they both picked:
     // the first one's app is the answer.
-    if (isUniqueViolation(e)) {
+    if (isUniqueViolation(e) || e instanceof AlreadySetUpError) {
       const first = await madeWith(tenantId, clientKey);
       if (first) return { ok: true, ...first, replayed: true };
     }
+    if (e instanceof AlreadySetUpError) return { ok: false, status: 409, error: alreadySetUp(e.app.name), slug: e.app.slug };
     if (e instanceof SetupAuditError) return { ok: false, status: 400, error: e.problems[0] ?? "That doesn't add up yet." };
     const refused = limitErrorMessage(e);
     if (refused) return { ok: false, status: 409, error: refused };

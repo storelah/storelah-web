@@ -110,6 +110,17 @@ export function monthDayOf(value: unknown): MonthDay {
   return Number.isInteger(n) && n >= 1 && n <= 31 ? n : "last";
 }
 
+/** A `repeat_sources` row as the engine reads it. */
+export const repeatSourceOf = (s: typeof t.repeatSources.$inferSelect): RepeatSource => ({
+  id: s.id,
+  name: s.name,
+  day: monthDayOf(s.day),
+  startsPayMonth: s.startsPayMonth,
+  steps: s.steps,
+  until: s.until,
+  nextNatural: s.nextNatural,
+});
+
 const localDay = sql<string>`to_char(${t.records.occurredAt} at time zone ${APP_TZ}, 'YYYY-MM-DD')`;
 
 const commitmentOf = (id: string, data: Values): CommitmentRow => {
@@ -180,17 +191,7 @@ export async function readFacts(tx: Tx, app: MoneyApp, today: Ymd): Promise<Comm
   return {
     today,
     state,
-    sources: sources.map(
-      (s): RepeatSource => ({
-        id: s.id,
-        name: s.name,
-        day: monthDayOf(s.day),
-        startsPayMonth: s.startsPayMonth,
-        steps: s.steps,
-        until: s.until,
-        nextNatural: s.nextNatural,
-      }),
-    ),
+    sources: sources.map(repeatSourceOf),
     moneyIn: moneyIn.map((r): MoneyRow => ({ id: r.id, what: text(r.data[m.what]), amount: toSen(r.data[m.amount]), date: r.day, about: aboutOf(r.id, r.updatedAt) })),
     spending: spending.map((r): SpendRow => ({ date: r.day, amount: Math.round(Number(r.amount) * 100) })),
     commitments: commitments.map((r) => commitmentOf(r.id, r.data)),

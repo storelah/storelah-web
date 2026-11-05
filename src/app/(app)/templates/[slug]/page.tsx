@@ -5,6 +5,7 @@ import { TemplateOverview } from "@/components/templates/TemplateOverview";
 import { requirePageAccess } from "@/lib/access";
 import { currentTenantId } from "@/lib/db/tenant";
 import { needsSetup } from "@storelah/shared/templates/spec";
+import { templateAppOf } from "@/lib/templates/setup";
 import { getTemplate } from "@/lib/templates/templates";
 import { TemplateActions } from "./TemplateActions";
 
@@ -26,20 +27,22 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
 }
 
 /**
- * One template (TemplateOverview), with "Use template", or the notice on a template only setup can start. Its way back
- * is the templates gallery, and a link to a template that has gone lands there too.
+ * One template (TemplateOverview), with "Use template", the notice on a template only setup can start, or the way into
+ * the reader's own app when they already set it up. Its way back is the templates gallery, and a link to a template that
+ * has gone lands there too.
  */
 export default async function TemplatePage({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
   const template = await readTemplate(slug);
   if (!template) redirect(templatesHref());
   const back = { href: templatesHref(), label: "Back to templates" };
+  const yours = await templateAppOf(await currentTenantId(), template.slug, template.spec);
 
   return (
     <TemplateOverview
       template={template}
       back={back}
-      actions={<TemplateActions slug={template.slug} setup={needsSetup(template.spec)} />}
+      actions={<TemplateActions slug={template.slug} setup={needsSetup(template.spec)} yours={yours} />}
     />
   );
 }

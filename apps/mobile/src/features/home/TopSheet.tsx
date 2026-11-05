@@ -1,6 +1,10 @@
 // Home's app half (`poc.html` homeInner, `.hsheet`): the logo sphere and the app's name with ‹ › beside it, the date, the
 // apps' cards on the one sideways Pager with each page its own height, then the dots and "Open ›".
 //
+// With an app, the pager ends on one more page, the "+" page (the owner's addition, in Home's own style): "New app" where
+// the name goes, one card where an app's cards sit, a large "+" over "Templates", the whole card one button to the
+// templates gallery, and a small "+" mark after the dots, lit on it. No "Open ›" there. It is how a new app starts.
+//
 // A page is one app's cards, drawn by the app page's own views from the same data. features/home/today.ts picks them,
 // and renderer/glance.ts draws them flatter. Only the pages by the one on show are drawn. A swipe on the pager moves one
 // app; ‹ ›, a dot or a capture landing elsewhere glides there, and only ‹ › and the dots slide the name in.
@@ -37,6 +41,8 @@ import { dotWindow, HOME_HEAD, MAX_DOTS, SPHERE } from "./layout";
 import { glanceComponents, homeDate, homeSurface } from "./today";
 
 const NO_FILTERS: readonly string[] = [];
+/** The "+" page's name, where an app's goes, and its mark's in the dots. */
+const NEW_APP = "New app";
 /** The name's slide on ‹ › or a dot (`poc.html` homeGo). */
 const SLIDE = { from: 28, duration: 200, easing: EASE_PAGER };
 
@@ -51,6 +57,8 @@ type Props = {
   onSelect: (index: number) => void;
   /** Opens the app page. */
   onOpen: (() => void) | null;
+  /** The "+" page's card: opens the templates gallery. */
+  onNew: () => void;
   /** The day to show (the server's), YYYY-MM-DD. */
   today: string;
   /** In place of the cards: no apps yet (the starters), or a failure. */
@@ -62,14 +70,17 @@ type Props = {
   leave: SharedValue<number>;
 };
 
-export function TopSheet({ apps, index, onSelect, onOpen, today, children, leave }: Props) {
+export function TopSheet({ apps, index, onSelect, onOpen, onNew, today, children, leave }: Props) {
   const { top } = useSafeAreaInsets();
   const app = apps[index];
+  // The "+" page is the last one, after the apps; there is none with no apps.
+  const pages = apps.length > 0 ? apps.length + 1 : 0;
+  const plus = pages > 0 && index === apps.length;
   const contentStyle = useAnimatedStyle(() => ({ opacity: Math.max(0, 1 - leave.get() * 2) }));
   /** The last step by ‹ › or a dot, and which way: the name slides in from there. */
   const [slide, setSlide] = useState({ dir: 0, n: 0 });
   const step = (to: number) => {
-    if (to === index || !apps[to]) return;
+    if (to === index || to < 0 || to >= pages) return;
     setSlide((s) => ({ dir: to > index ? 1 : -1, n: s.n + 1 }));
     onSelect(to);
   };
@@ -80,11 +91,12 @@ export function TopSheet({ apps, index, onSelect, onOpen, today, children, leave
       <Animated.View style={contentStyle}>
         <Header
           app={app}
+          plus={plus}
           today={today}
           slide={slide}
           arrows={apps.length > 0}
           canBack={index > 0}
-          canNext={index < apps.length - 1}
+          canNext={index < pages - 1}
           onBack={() => step(index - 1)}
           onNext={() => step(index + 1)}
         />
@@ -93,11 +105,19 @@ export function TopSheet({ apps, index, onSelect, onOpen, today, children, leave
         ) : apps.length > 0 ? (
           <Pager
             testID="home-pager"
-            count={apps.length}
+            count={pages}
             index={index}
             onSwipe={onSelect}
             renderPage={(at, { near, height }) => (
-              <View style={styles.page}>{near ? <AppCards app={apps[at]} /> : <View style={{ height }} />}</View>
+              <View style={styles.page}>
+                {!near ? (
+                  <View style={{ height }} />
+                ) : at === apps.length ? (
+                  <NewAppCard onPress={onNew} />
+                ) : (
+                  <AppCards app={apps[at]} />
+                )}
+              </View>
             )}
           />
         ) : (
@@ -105,7 +125,9 @@ export function TopSheet({ apps, index, onSelect, onOpen, today, children, leave
             <CardsLoading />
           </View>
         )}
-        {!children && app ? <Foot apps={apps} index={index} onDot={step} onOpen={onOpen} name={app.name} /> : null}
+        {!children && pages > 0 ? (
+          <Foot apps={apps} index={index} onDot={step} onOpen={plus ? null : onOpen} name={app?.name ?? ""} />
+        ) : null}
       </Animated.View>
     </View>
   );
@@ -113,6 +135,7 @@ export function TopSheet({ apps, index, onSelect, onOpen, today, children, leave
 
 function Header({
   app,
+  plus,
   today,
   slide,
   arrows,
@@ -122,6 +145,8 @@ function Header({
   onNext,
 }: {
   app: SheetApp | undefined;
+  /** On the "+" page: "New app" where the name goes. */
+  plus: boolean;
   today: string;
   slide: { dir: number; n: number };
   arrows: boolean;
@@ -145,7 +170,7 @@ function Header({
   // A saved entry's paper ball lands in this name, which lights up as it does (BinFlight.tsx).
   const self = useRef<View>(null);
   useBinName(app?.slug ?? "", self);
-  const name = app?.name ?? "Storelah";
+  const name = plus ? NEW_APP : (app?.name ?? "Storelah");
   return (
     <View style={styles.head}>
       <View style={styles.top}>
@@ -214,7 +239,9 @@ function Foot({
   onOpen: (() => void) | null;
   name: string;
 }) {
-  const { from, to } = dotWindow(apps.length, index, MAX_DOTS);
+  // One dot per app, then the "+" mark for the last page (it takes a dot's room).
+  const plus = index === apps.length;
+  const { from, to } = dotWindow(apps.length, Math.min(index, apps.length - 1), MAX_DOTS - 1);
   return (
     <View style={styles.foot}>
       <View style={styles.footSide} />
@@ -235,6 +262,16 @@ function Foot({
             </PressableScale>
           );
         })}
+        <PressableScale
+          onPress={() => onDot(apps.length)}
+          accessibilityRole="tab"
+          accessibilityLabel={NEW_APP}
+          accessibilityState={{ selected: plus }}
+          style={styles.dotHit}
+          testID="home-new-mark"
+        >
+          <Icon name="add" size={12} tone={plus ? "ink" : "ink3"} strokeWidth={2.4} />
+        </PressableScale>
       </View>
       <View style={styles.footSide}>
         {onOpen ? (
@@ -254,6 +291,26 @@ function Foot({
         ) : null}
       </View>
     </View>
+  );
+}
+
+/** The "+" page's one card, where an app's cards sit: a large "+" and "Templates", the whole card one button. */
+function NewAppCard({ onPress }: { onPress: () => void }) {
+  return (
+    <PressableScale
+      onPress={onPress}
+      haptic="light"
+      accessibilityRole="button"
+      accessibilityLabel="Templates"
+      accessibilityHint="Opens the templates, to start a new app"
+      style={styles.newCard}
+      testID="home-new-card"
+    >
+      <Icon name="add" size={44} tone="ink" strokeWidth={1.6} />
+      <Text style={HOME_TEXT.name} accessibilityRole="none" numberOfLines={1}>
+        Templates
+      </Text>
+    </PressableScale>
   );
 }
 
@@ -366,10 +423,11 @@ const styles = StyleSheet.create({
   inPlace: { paddingTop: HOME_HEAD.pageTop, paddingHorizontal: SPACE.md },
   stack: { gap: SPACE.sm },
   nothing: { paddingVertical: SPACE.lg, textAlign: "center" },
+  // As tall with "Open ›" as without it (it is 36 high, under the padding), so the dots sit the same on the "+" page.
   foot: {
     flexDirection: "row",
     alignItems: "center",
-    minHeight: 36,
+    minHeight: 36 + SPACE.xs,
     paddingTop: SPACE.xs,
     paddingHorizontal: SPACE.md,
   },
@@ -379,4 +437,14 @@ const styles = StyleSheet.create({
   dot: { width: 7, height: 7, borderRadius: RADII.pill, backgroundColor: COLORS.lineStrong },
   dotOn: { backgroundColor: COLORS.ink },
   open: { flexDirection: "row", alignItems: "center", gap: 2, height: 36, paddingLeft: SPACE.sm, paddingRight: 2 },
+  // An app's card's width and corner (the Overview cards on the page beside it), as tall as a short one.
+  newCard: {
+    minHeight: 184,
+    alignItems: "center",
+    justifyContent: "center",
+    gap: SPACE.xs,
+    borderRadius: RADII.lg,
+    borderCurve: "continuous",
+    backgroundColor: COLORS.surface,
+  },
 });

@@ -14,6 +14,8 @@ import { pickApps } from "@storelah/shared/capture/held-places";
 import type { CaptureCard, CaptureQueue } from "@storelah/shared/capture/queue-core";
 import type { CaptureResponse, FieldDTO } from "@storelah/shared/domain/dto";
 
+import { FAILED_STAY_MS } from "@/store/dock";
+import { useCardOutcome } from "@/features/capture/JobCardStack";
 import { CaptureResult } from "@/features/capture/held/CaptureResult";
 import { Distribution } from "@/features/capture/held/Distribution";
 import { appZoneStamp, EntryFields, FieldValueInput, storedValue } from "@/features/capture/held/EntryFields";
@@ -150,6 +152,17 @@ function missingHeld(): CaptureResponse {
 }
 
 /** A routed entry the job gave up on reading (decision.unfilled "extract_failed"): held in its table, every field empty. */
+function repeatsHeld(): CaptureResponse {
+  return {
+    ...unreadHeld(),
+    capture: capture({
+      decision: { repeatsAlready: { sourceId: "s1", name: "Salary", payday: true } },
+      collectionId: "col-1",
+      entries: [],
+    }),
+  };
+}
+
 function unreadHeld(): CaptureResponse {
   return {
     capture: capture({ decision: { unfilled: "extract_failed" }, collectionId: "col-1", entries: [] }),
@@ -605,11 +618,34 @@ describe("auto-open", () => {
     expect(nextHeld([unread("a")], [])?.key).toBe("a");
     expect(nextHeld([unread("a")], ["a"])).toBeUndefined();
     expect(nextHeld([unread("a", { late: true })], [])).toBeUndefined();
-    // A routed entry's ending card is reported late when its routed card was.
-    expect(nextHeld([held("a", { held: false, late: true }), unread("a:final")], [])).toBeUndefined();
-    expect(nextHeld([held("a", { held: false }), unread("a:final")], [])?.key).toBe("a:final");
+    // The question before a salary counts twice: nothing else asks it.
+    const repeats = (key: string, over: Partial<CaptureCard> = {}) =>
+      held(key, { held: false, needs: "details", result: repeatsHeld(), ...over });
+    expect(nextHeld([repeats("a")], [])?.key).toBe("a");
+    expect(nextHeld([repeats("a")], ["a"])).toBeUndefined();
+    expect(nextHeld([repeats("a", { late: true })], [])).toBeUndefined();
     // Any other details hold (the agent's question) waits in Notifications.
     expect(nextHeld([held("a", { held: false, needs: "details", result: missingHeld() })], [])).toBeUndefined();
+  });
+
+  it("keeps a card until its sheet has opened, however long the text field holds it up", () => {
+    jest.useFakeTimers();
+    const onDismiss = jest.fn();
+    const card = held("a", { held: false, state: "failed", needs: "details", result: repeatsHeld() });
+    renderHook(() => useCardOutcome(card, "Add details", onDismiss));
+    act(() => jest.advanceTimersByTime(FAILED_STAY_MS * 3));
+    expect(onDismiss).not.toHaveBeenCalled();
+    // Offered as it opens: only now does it clear, as any ending without a save does.
+    act(() => useHeldSheetStore.getState().offer("a"));
+    act(() => jest.advanceTimersByTime(FAILED_STAY_MS));
+    expect(onDismiss).toHaveBeenCalledWith("a");
+    jest.useRealTimers();
+  });
+
+  it("opens low only for a hold that just asks one question", () => {
+    expect(heldHref("cap 1", "k1")).toBe("/held/cap%201?key=k1");
+    expect(heldHref("cap 1", "k1", true)).toBe("/held/cap%201?key=k1&short=1");
+    expect(heldHref("cap 1", undefined, true)).toBe("/held/cap%201?short=1");
   });
 
   it("opens the sheet once, waits for the dock to be idle and for an open sheet to close", () => {

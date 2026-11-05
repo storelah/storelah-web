@@ -267,17 +267,18 @@ test("queue: an outbox entry stored before owners were recorded is still sent by
   assert.equal(t.counts().sent, 1);
 });
 
-test("queue: routed turns the card filed and adds a pending row until the save lands", async () => {
+test("queue: routed keeps the card working and adds a pending row; it is filed only when the save lands", async () => {
   const t = setup();
   uploads(t, accepted);
   await t.q.submit({ kind: "text", text: "x" });
   await t.advance(0);
   await t.push(view("processing", { stage: "routed", stageDetail: { table: "Spend", app: "Money", appSlug: "money", collectionId: "col" } }));
-  assert.equal(t.card().state, "filed");
-  assert.equal(t.card().routed, true);
+  assert.equal(t.card().state, "thinking");
+  assert.equal(t.card().stage, "routed");
   assert.deepEqual(t.q.pending(), [{ captureId: "c1", collectionId: "col", heard: "nasi lemak five ringgit" }]);
   await t.push(view("processing", { stage: "saving", stageDetail: { collectionId: "col" } }));
-  assert.equal(t.card().stage, "routed");
+  assert.equal(t.card().state, "thinking");
+  assert.equal(t.card().stage, "saving");
   await t.push(view("saved", { collection: { id: "col", key: "k", label: "Spend", appSlug: "money", appName: "Money", fields: [] } }));
   assert.deepEqual(t.q.pending(), []);
   assert.equal(t.q.snapshot().length, 1);
@@ -285,16 +286,18 @@ test("queue: routed turns the card filed and adds a pending row until the save l
   assert.deepEqual(t.events, [false, true]);
 });
 
-test("queue: routed then held for its details gets its own quiet card that needs details", async () => {
+test("queue: routed then held for its details never says saved: the one card ends needing details", async () => {
   const t = setup();
   uploads(t, accepted);
   await t.q.submit({ kind: "text", text: "x" });
   await t.advance(0);
   const key = t.card().key;
   await t.push(view("processing", { stage: "routed", stageDetail: { collectionId: "col" } }));
+  assert.notEqual(t.card().state, "filed");
   await t.push(view("needs_confirmation", { decision: { unfilled: "amount" } }));
-  const last = t.q.snapshot()[1];
-  assert.equal(last.key, `${key}:final`);
+  assert.equal(t.q.snapshot().length, 1);
+  const last = t.q.snapshot()[0];
+  assert.equal(last.key, key);
   assert.equal(last.state, "failed");
   assert.equal(last.error, NEEDS_NOTICE);
   assert.equal(last.needs, "details");
@@ -309,7 +312,7 @@ test("queue: routed then held for a number that reads two ways needs details, no
   await t.advance(0);
   await t.push(view("processing", { stage: "routed", stageDetail: { collectionId: "col" } }));
   await t.push(view("needs_confirmation", { decision: { decimalsRecovered: [{ field: "amount", from: 1299, to: 12.99 }] }, collectionId: "col" }));
-  const last = t.q.snapshot()[1];
+  const last = t.q.snapshot()[0];
   assert.equal(last.needs, "details");
   assert.equal(last.held, false);
   assert.deepEqual(unsavedOf(last), { state: "needs", text: "Add details" });

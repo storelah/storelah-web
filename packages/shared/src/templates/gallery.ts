@@ -37,9 +37,13 @@ export function featured<T extends { slug: string; isDefault: boolean }>(publish
   });
 }
 
-/** How many apps were made from a template, in plain words: "14 uses", "1 use", or "New" before anyone has. */
-export function usesLabel(count: number): string {
-  return count === 1 ? "1 use" : count > 1 ? `${count.toLocaleString("en")} uses` : "New";
+/**
+ * What a card and a template's page say beside the author: "New", as the approved design has it (poc.html's template
+ * screen, "Storelah · New"), whatever the adoption count. The count is still stored and counted (templates.adopt_count),
+ * only not shown: the owner's decision of 2026-11-04.
+ */
+export function usesLabel(): string {
+  return "New";
 }
 
 type Credited = { isDefault: boolean; authorName: string; status: string; adoptCount: number };
@@ -54,20 +58,20 @@ export const STORELAH_AUTHOR = "Storelah";
  */
 export type CardAuthor = { name: string; official: boolean; initial: string };
 
-/** A card's meta row: the author on the left (CardAuthor), on the right "Draft" or how often it was used (usesLabel). */
+/** A card's meta row: the author on the left (CardAuthor), on the right "Draft" or "New" (usesLabel). */
 export function cardMeta(t: Credited): { author: CardAuthor; uses: string } {
   const official = t.isDefault;
   const name = official ? STORELAH_AUTHOR : t.authorName.trim() || "Someone";
   return {
     author: { name, official, initial: official ? "S" : (Array.from(t.authorName.trim())[0] ?? "").toUpperCase() || "?" },
-    uses: t.status === "draft" ? "Draft" : usesLabel(t.adoptCount),
+    uses: t.status === "draft" ? "Draft" : usesLabel(),
   };
 }
 
-/** The one line under a template's name on its page: "14 uses" for Storelah's, "Ada · 3 uses" for someone's, or "Draft by Ada". */
+/** The one line under a template's name on its page: "Storelah · New" for Storelah's, "Ada · New" for someone's, or "Draft by Ada". */
 export function bylineOf(t: Credited): string {
   if (t.status === "draft") return `Draft by ${t.authorName}`;
-  return t.isDefault ? usesLabel(t.adoptCount) : `${t.authorName} · ${usesLabel(t.adoptCount)}`;
+  return `${t.isDefault ? STORELAH_AUTHOR : t.authorName} · ${usesLabel()}`;
 }
 
 /** A filter chip: its value and what it says. */
