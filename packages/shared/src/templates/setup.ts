@@ -1,0 +1,180 @@
+/**
+ * A template's setup, pure (docs/architecture/template-foundation.md sections 1 and 7): the answers checked against each
+ * step's own rules and then `setup.checks`, the values worked out from them, the rows `setup.writes` makes, the cards'
+ * `$answers` filled in, and the money engine's first state. The phone runs the same checks as it asks; the setup route
+ * (src/lib/templates/setup.ts) runs them again before it writes anything.
+ *
+ * Amounts are ringgit, as the person types them and the tables keep them. The engine's are sen.
+ */
+import type { EngineState } from "../money/calendar";
+import type { RepeatSource } from "../money/schedule";
+import { onOrAfter, onOrBefore, type MonthDay, type Ymd } from "../money/ymd";
+import { mapAnswerRefs, type SetupStep, type TemplateComponent, type TemplateEngine, type TemplateSetup, type TemplateSpec } from "./spec";
+
+/** One list row, by its step's columns. */
+export type ListRow = Record<string, string | number>;
+export type Answer = number | "last" | ListRow[];
+export type CheckedAnswers = { ok: true; answers: Record<string, Answer>; values: Record<string, number> };
+export type AnswersRefusal = { ok: false; step: string; error: string };
+
+/** Most rows a list step takes. */
+export const MAX_LIST_ROWS = 30;
+/** A list name's longest, as a row's text keeps it. */
+const MAX_NAME = 60;
+
+const said = (n: number) => n.toLocaleString("en");
+const isDay = (v: unknown): v is MonthDay => v === "last" || (Number.isInteger(v) && (v as number) >= 1 && (v as number) <= 31);
+const isAmount = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
+const sameName = (s: string) => s.trim().toLowerCase();
+
+/** One step's answer as it is kept, or its refusal in the prototype's words. */
+function checkStep(step: SetupStep, value: unknown): { ok: true; value?: Answer } | { ok: false; error: string } {
+  switch (step.kind) {
+    case "money":
+      if (isAmount(value) && value > step.max) return { ok: false, error: `No more than RM ${said(step.max)} a month.` };
+      if (!isAmount(value) || value < step.min) return { ok: false, error: `At least RM ${said(step.min)} a month.` };
+      return { ok: true, value };
+    case "dayWheel":
+      return isDay(value) ? { ok: true, value } : { ok: false, error: "Pick a day." };
+    case "percent":
+      return typeof value === "number" && step.options.includes(value) ? { ok: true, value } : { ok: false, error: "Pick one of the choices." };
+    case "list": {
+      const noName = step.hint ?? "Give it a name.";
+      if (!Array.isArray(value) || value.length > MAX_LIST_ROWS) return { ok: false, error: noName };
+      const rows: ListRow[] = [];
+      const names = new Set<string>();
+      for (const raw of value) {
+        const row = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
+        const kept: ListRow = {};
+        for (const column of step.columns) {
+          const v = row[column];
+          if (column === "what") {
+            const name = typeof v === "string" ? v.trim().slice(0, MAX_NAME) : "";
+            if (!name) return { ok: false, error: noName };
+            if (names.has(sameName(name))) return { ok: false, error: `${name} is already on the list.` };
+            names.add(sameName(name));
+            kept[column] = name;
+          } else if (column === "amount") {
+            if (!isAmount(v) || v < 1) return { ok: false, error: "Enter an amount in ringgit." };
+            kept[column] = v;
+          } else if (column === "day") {
+            if (!isDay(v)) return { ok: false, error: "Pick a day." };
+            kept[column] = v;
+          } else if (typeof v === "string" || isAmount(v)) kept[column] = v;
+        }
+        rows.push(kept);
+      }
+      return { ok: true, value: rows };
+    }
+    case "summary":
+      return { ok: true };
+  }
+}
+
+/** What a ref comes to, given the answers so far, the values so far and the engine's first start. Undefined: nothing. */
+function resolve(ref: unknown, answers: Record<string, Answer>, values: Record<string, number>, firstStart?: Ymd): unknown {
+  if (typeof ref !== "string" || !ref.startsWith("$")) return ref;
+  const [root, name, more] = ref.slice(1).split(".");
+  if (root === "answers") {
+    const answer = answers[name];
+    if (Array.isArray(answer)) return more === "sum" ? answer.reduce((sum, row) => sum + (isAmount(row.amount) ? row.amount : 0), 0) : answer;
+    return answer;
+  }
+  if (root === "values") return values[name];
+  if (root === "engine" && name === "firstStart") return firstStart;
+  return undefined;
+}
+
+const OPS: Record<string, (a: number, b: number) => number> = {
+  add: (a, b) => a + b,
+  sub: (a, b) => a - b,
+  mul: (a, b) => a * b,
+  div: (a, b) => (b === 0 ? NaN : a / b),
+  min: Math.min,
+  max: Math.max,
+};
+const TESTS: Record<string, (a: number, b: number) => boolean> = {
+  gt: (a, b) => a > b,
+  gte: (a, b) => a >= b,
+  lt: (a, b) => a < b,
+  lte: (a, b) => a <= b,
+  eq: (a, b) => a === b,
+  neq: (a, b) => a !== b,
+};
+
+/** Each step's own rules, in step order, then `setup.checks` on the values. The first refusal wins, with its step. */
+export function checkAnswers(setup: TemplateSetup, given: unknown): CheckedAnswers | AnswersRefusal {
+  const input = (given && typeof given === "object" && !Array.isArray(given) ? given : {}) as Record<string, unknown>;
+  const answers: Record<string, Answer> = {};
+  for (const step of setup.steps) {
+    if (!("answer" in step)) continue;
+    const r = checkStep(step, input[step.answer]);
+    if (!r.ok) return { ok: false, step: step.id, error: r.error };
+    if (r.value !== undefined) answers[step.answer] = r.value;
+  }
+  const values: Record<string, number> = {};
+  for (const [name, { op, a, b }] of Object.entries(setup.values ?? {})) {
+    values[name] = OPS[op](Number(resolve(a, answers, values)), Number(resolve(b, answers, values)));
+  }
+  for (const check of setup.checks ?? []) {
+    const value = Number(resolve(check.value, answers, values));
+    if (!Number.isFinite(value) || !TESTS[check.op](value, check.than)) return { ok: false, step: check.step, error: check.message ?? "That doesn't add up yet." };
+  }
+  return { ok: true, answers, values };
+}
+
+/** The cards with their `$answers` filled in, as the new app keeps them. */
+export function fillComponents(components: readonly TemplateComponent[], answers: Record<string, Answer>): TemplateComponent[] {
+  return components.map((c) => ({ ...c, config: mapAnswerRefs(c.config, (name) => answers[name]) as Record<string, unknown> }));
+}
+
+/** A row setup writes: its table's key and its values, as the table keeps them. */
+export type SetupRow = { table: string; data: Record<string, unknown> };
+
+/** The rows `setup.writes` makes, in order. A value for a text field is kept as text, as a commitment's day is ("25", "last"). */
+export function setupRows(spec: TemplateSpec, checked: CheckedAnswers, firstStart?: Ymd): SetupRow[] {
+  const { answers, values } = checked;
+  const textFields = (table: string) => new Set(spec.collections.find((c) => c.key === table)?.fields.filter((f) => f.type === "text").map((f) => f.key));
+  const rows: SetupRow[] = [];
+  for (const write of spec.setup?.writes ?? []) {
+    const text = textFields(write.table);
+    const kept = (data: Record<string, unknown>) =>
+      Object.fromEntries(
+        Object.entries(data)
+          .map(([k, v]) => [k, resolve(v, answers, values, firstStart)] as const)
+          .filter(([, v]) => v !== undefined)
+          .map(([k, v]) => [k, text.has(k) && typeof v === "number" ? String(v) : v]),
+      );
+    if ("rows" in write) {
+      const list = resolve(write.rows, answers, values);
+      for (const row of Array.isArray(list) ? (list as ListRow[]) : []) rows.push({ table: write.table, data: kept({ ...row, ...(write.with ?? {}) }) });
+    } else rows.push({ table: write.table, data: kept(write.row) });
+  }
+  return rows;
+}
+
+/**
+ * The engine's first state and its sources, from the answers: pay month 0 starts on her last payday (the starter's day
+ * on or before today), `setupOn` is today, and each source starts then with its answer, in sen. Each source's cursor is
+ * on its first natural date, so the scheduled job's own step posts the rows due by today.
+ */
+export function engineStart(engine: TemplateEngine, checked: CheckedAnswers, today: Ymd, newId: () => string): { firstStart: Ymd; state: EngineState; sources: RepeatSource[] } {
+  const at = (ref: unknown) => resolve(ref, checked.answers, checked.values);
+  const repeats = engine.repeats.map((r) => ({ ...r, id: newId(), day: at(r.day) as MonthDay, amount: Math.round(Number(at(r.amount)) * 100) }));
+  const starter = repeats.find((r) => r.startsPayMonth)!;
+  const firstStart = onOrBefore(today, starter.day);
+  const state: EngineState = { firstStart, setupOn: today, paydays: [{ from: firstStart, day: starter.day, sourceId: starter.id, anchors: [] }], moved: {} };
+  const sources = repeats.map(
+    (r): RepeatSource => ({
+      id: r.id,
+      name: r.name,
+      day: r.day,
+      startsPayMonth: r.startsPayMonth,
+      steps: [{ from: firstStart, amount: r.amount }],
+      until: null,
+      // A side source's first row lands on its own day from the first start on.
+      nextNatural: r.startsPayMonth ? firstStart : onOrAfter(firstStart, r.day),
+    }),
+  );
+  return { firstStart, state, sources };
+}

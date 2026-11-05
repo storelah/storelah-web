@@ -9,12 +9,14 @@ import { rateLimit } from "@/lib/rate-limit";
 import { withUsageRequest } from "@/lib/usage/context";
 import { timeRequest } from "@/lib/usage/queue";
 import { jsonObject } from "@/lib/route-checks";
+import { isLayoutFixed, LAYOUT_FIXED_REASON } from "@/lib/templates/spec";
 
 export const maxDuration = 300;
 
 /**
  * POST { request } (MIN_DESIGN_REQUEST_CHARS to MAX_PROMPT_CHARS characters) -> a view composed from the fixed vocabulary, to preview
- * ({ kind: "blocks", title, config, preview, collection }). Nothing is saved. 429 past the per-user limits.
+ * ({ kind: "blocks", title, config, preview, collection }). Nothing is saved. 429 past the per-user limits. 400 when the
+ * app's layout is its template's.
  */
 export async function POST(req: Request, ctx: RouteContext<"/api/apps/[slug]/views/design">) {
   const denied = await guardApi();
@@ -27,6 +29,7 @@ export async function POST(req: Request, ctx: RouteContext<"/api/apps/[slug]/vie
   const [{ userId }, tenantId] = await Promise.all([requireAccess(), currentTenantId()]);
   const bundle = await getAppBundle(tenantId, slug);
   if (!bundle) return NextResponse.json({ error: "App not found" }, { status: 404 });
+  if (isLayoutFixed(bundle.app.config)) return NextResponse.json({ error: LAYOUT_FIXED_REASON }, { status: 400 });
   const limited = await rateLimit("design", userId);
   if (limited) return limited;
   // Loads the admin's builder toggles, so this request's default model (generateModel) follows them.

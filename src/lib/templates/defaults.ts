@@ -663,6 +663,8 @@ const todoList: DefaultTemplate = {
   spec: {
     // `due` is the table's date field (the first date column, as none defaults to now): entries file by when they are
     // due. It may be empty: a task with no day is fine ("someday").
+    specVersion: 2,
+    revision: 1,
     app: app("To-do", "todo", "What to do today, what's next and what got done.", "check", "purple"),
     collections: [
       col(
@@ -699,6 +701,8 @@ const todoList: DefaultTemplate = {
       c("form", "Add task", { collection: "tasks", submitLabel: "Add task" }),
       c("table", "All tasks", { collection: "tasks", columns: ["due", "title", "done", "done_at", "note"], sort: { field: "due", direction: "asc" } }),
     ],
+    // Home's Entries rows: the task, "Due …" when it has a day, and the day it was added.
+    layout: { home: { entries: { table: "tasks", title: "title", value: [{ field: "due", prefix: "Due" }], day: "added" } } },
   },
 };
 
@@ -932,6 +936,8 @@ const exercise: DefaultTemplate = {
   examples: ["Bench, 5 sets of 8. 45, 50, then 55kg", "Squat 3x8 at 80", "Pull-ups, 3 sets: 10, 8, 6", "Chest day: bench 4x8 at 60, pushdowns 3x12 at 25", "Shoulder press 3x10, 20kg dumbbells", "Treadmill 20 minutes"],
   category: "health",
   spec: {
+    specVersion: 2,
+    revision: 1,
     app: { name: "Gym", slug: "exercise", description: "Days at the gym, muscles trained and your heaviest sets.", icon: "dumbbell", iconColor: "orange", color: "red", themed: true },
     // One table, one row per exercise per day: a session is just a day with rows, so every card reads the same entries.
     collections: [
@@ -983,6 +989,8 @@ const exercise: DefaultTemplate = {
       c("form", "Log exercise", { collection: "lifts", submitLabel: "Log exercise" }),
       c("table", "All exercises", { collection: "lifts", columns: ["date", "exercise", "muscle_group", "sets", "reps", "weight", "minutes"], sort: { field: "date", direction: "desc" } }),
     ],
+    // Home's Entries rows: the exercise, its weight or else its minutes, on its day.
+    layout: { home: { entries: { table: "lifts", title: "exercise", value: [{ field: "weight" }, { field: "minutes" }], day: "date" } } },
   },
 };
 

@@ -27,7 +27,7 @@ const calCfg = { calibrationMin: 20, calibrationPrior: 8, autosave: 0.6 };
 let n = 0;
 const id = () => `00000000-0000-4000-9000-${String(++n).padStart(12, "0")}`;
 function app(name: string, description = ""): App {
-  return { id: id(), tenantId: "t", slug: name.toLowerCase(), name, description, prompt: description, color: null, themed: true, icon: null, iconColor: null, config: null, engineState: null, createdAt: new Date(0) };
+  return { id: id(), tenantId: "t", slug: name.toLowerCase(), name, description, prompt: description, color: null, themed: true, icon: null, iconColor: null, config: null, engineState: null, templateSlug: null, templateRevision: null, clientKey: null, createdAt: new Date(0) };
 }
 type Spec = [key: string, label: string, type: FieldType, options?: FieldOptions, description?: string];
 function col(a: App, label: string, description: string, specs: Spec[]): Col {

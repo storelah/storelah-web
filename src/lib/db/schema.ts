@@ -107,9 +107,21 @@ export const apps = pgTable(
     config: jsonb("config").$type<Record<string, unknown>>(),
     /** The money engine's own state (packages/shared/src/money/calendar.ts EngineState), read whole. Null without one. */
     engineState: jsonb("engine_state").$type<EngineState>(),
+    /**
+     * The template it was made from ("Made from Expenses template") and that template's spec revision, set on every
+     * adoption and setup. No foreign key: a template deleted later leaves the app as it is. Null on older apps.
+     */
+    templateSlug: text("template_slug"),
+    templateRevision: integer("template_revision"),
+    /** The phone's key for one setup, so a replayed setup returns this app (src/lib/templates/setup.ts). */
+    clientKey: text("client_key"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [uniqueIndex("apps_tenant_slug").on(t.tenantId, t.slug), tenantPolicy("apps")],
+  (t) => [
+    uniqueIndex("apps_tenant_slug").on(t.tenantId, t.slug),
+    uniqueIndex("apps_tenant_client_key").on(t.tenantId, t.clientKey).where(sql`${t.clientKey} is not null`),
+    tenantPolicy("apps"),
+  ],
 ).enableRLS();
 
 /** A user-defined "table". Stored as a row, never as DDL. */

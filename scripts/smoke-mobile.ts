@@ -2,8 +2,8 @@
  * Mobile API smoke test: the routes the Expo app reads (app-development/01-BACKEND-CONTRACT.md §4.2), over HTTP
  * against a real `next dev`, checked against their shared contracts (packages/shared/src/api/contracts.ts).
  * Mints a session (scripts/dev-session.ts), gives its workspace one app, an entry, a capture, a conversation and a
- * published template, starts `next dev` on a free port, then: the proxy's 401, every §4.2 read, an entry edit
- * (PATCH /api/records/[id]), and last the app's
+ * published template, starts `next dev` on a free port, then: the proxy's 401, every §4.2 read, the routes a fixed
+ * layout refuses, /adopt and the setup route on a template only setup builds, an entry edit (PATCH /api/records/[id]), and last the app's
  * "Delete account" (POST /api/auth/delete-user with `expo-origin: storelah://`), after which the workspace and the user
  * are gone.
  * Needs Postgres and MinIO (docker compose) but no AI keys. Test database only: it refuses anything but localhost:5499.
@@ -25,10 +25,12 @@ import { db, pool, withTenant } from "@/lib/db/client";
 import * as t from "@/lib/db/schema";
 import { ensureWorkspace } from "@/lib/db/workspace";
 import { DEFAULT_TEMPLATES } from "@/lib/templates/defaults";
-import { STORELAH_AUTHOR } from "@/lib/templates/templates";
-import { toBlueprint } from "@/lib/templates/spec";
+import { STORELAH_AUTHOR, templateLink } from "@/lib/templates/templates";
+import { LAYOUT_FIXED_EXPORT_REASON, LAYOUT_FIXED_REASON, SETUP_NEEDED_APP_REASON, toBlueprint } from "@/lib/templates/spec";
+import { COLUMNS_LOCKED_REASON } from "@storelah/shared/records/write-policy";
 import { localToday } from "@storelah/shared/format";
 import { makeEngineApp } from "../agent/tests/fixtures/engine-app";
+import { AINA_ANSWERS, EXPENSES_V2 } from "../packages/shared/test/expenses-v2";
 import { mintSession } from "./dev-session";
 import { assertTestDatabase } from "./local-only";
 
@@ -78,6 +80,8 @@ async function main() {
   const email = `smoke-mobile-${randomUUID().slice(0, 8)}@storelah.test`;
   const { userId, cookieHeader } = await mintSession({ email });
   const templateSlug = `smoke-mobile-${randomUUID().slice(0, 8)}`;
+  /** Other templates this run publishes, deleted with the first. */
+  const extraTemplates: string[] = [];
   let tenantId: string | null = null;
   let server: ChildProcess | null = null;
   let log = "";
@@ -189,6 +193,49 @@ async function main() {
     const refused = await numbers({ kind: "deleteRow", table: "plan", id: money.planId });
     expect(refused.status === 409 && typeof (refused.body as { error?: unknown }).error === "string", "deleting the first Plan row is 409 in words");
     expect((await numbers({ kind: "dropTable" })).status === 400, "a body that is no change is 400");
+    // A fixed layout (layout.fixed): every route that would change the app's structure or export it refuses in words.
+    const gym = DEFAULT_TEMPLATES.find((d) => d.slug === "exercise")!.spec;
+    const fixedSpec = { ...gym, layout: { ...gym.layout, fixed: true } };
+    const fixed = await applyBlueprint(tid, "smoke:mobile fixed", toBlueprint(fixedSpec), templateLink("exercise", fixedSpec));
+    const fixedBundle = (await get("app", routes.app(fixed.slug))) as { app: { templateSlug?: string | null }; components: { id: string }[]; collections: { id: string; fields: { id: string }[] }[] };
+    expect(fixedBundle.app.templateSlug === "exercise", "/api/apps/[slug] has the app's template link");
+    const json = (method: string, body?: unknown): RequestInit => ({ method, headers: { "content-type": "application/json" }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
+    const [fixedCol] = fixedBundle.collections;
+    const refusals: [string, RequestInit, string][] = [
+      [routes.views(fixed.slug), json("POST", { title: "Mine", config: { collection: "lifts", wide: false, queries: [{ name: "n", kind: "value", aggregate: "count" }], blocks: [{ type: "stat", label: "N", value: { query: "n" } }] } }), LAYOUT_FIXED_REASON],
+      [routes.designView(fixed.slug), json("POST", { request: "A chart of my sets each week" }), LAYOUT_FIXED_REASON],
+      [routes.component(fixedBundle.components[0].id), json("DELETE"), LAYOUT_FIXED_REASON],
+      [routes.componentOrder(fixed.slug), json("PUT", { ids: fixedBundle.components.map((c) => c.id).reverse() }), LAYOUT_FIXED_REASON],
+      [routes.fields(fixedCol.id), json("POST", { label: "Mood", type: "text", description: "How it felt" }), COLUMNS_LOCKED_REASON],
+      [routes.field(fixedCol.id, fixedCol.fields[0].id), json("PATCH", { description: "Another line" }), COLUMNS_LOCKED_REASON],
+      [routes.field(fixedCol.id, fixedCol.fields[0].id), json("DELETE"), COLUMNS_LOCKED_REASON],
+      [routes.appSpec(fixed.slug), { method: "GET" }, LAYOUT_FIXED_EXPORT_REASON],
+      [routes.templates(), json("POST", { appSlug: fixed.slug }), LAYOUT_FIXED_EXPORT_REASON],
+    ];
+    for (const [path, init, reason] of refusals) {
+      const res = await call(path, init);
+      expect(res.status === 400 && (res.body as { error?: string }).error === reason, `${init.method} ${path} on a fixed layout is 400 "${reason}"${res.status === 400 ? "" : ` (got ${res.status})`}`);
+    }
+    // A template only setup builds: /adopt refuses it in the phone's words.
+    const expensesSlug = `smoke-expenses-${randomUUID().slice(0, 8)}`;
+    await db.insert(t.templates).values({ slug: expensesSlug, tenantId: null, publishedAt: new Date(), name: "Expenses", description: "", goodFor: "", category: "money", spec: EXPENSES_V2, status: "published", authorName: STORELAH_AUTHOR });
+    extraTemplates.push(expensesSlug);
+    const adoptSetup = await call(routes.templateAdopt(expensesSlug), json("POST"));
+    expect(adoptSetup.status === 400 && (adoptSetup.body as { error?: string }).error === SETUP_NEEDED_APP_REASON, `POST ${routes.templateAdopt(expensesSlug)} is 400 "${SETUP_NEEDED_APP_REASON}"`);
+    // Its setup route instead: a new app from the answers, the same one for a replayed key, and a refusal with its step.
+    const clientKey = `smoke-${randomUUID()}`;
+    const setup = (answers: unknown, key = clientKey) => call(routes.templateSetup(expensesSlug), json("POST", { answers, clientKey: key }));
+    const madeSetup = await setup(AINA_ANSWERS);
+    expect(madeSetup.status === 201, `POST ${routes.templateSetup(expensesSlug)} is 201${madeSetup.status === 201 ? "" : ` (got ${madeSetup.status})`}`);
+    expectShape("templateSetup", madeSetup.body, `POST ${routes.templateSetup(expensesSlug)}`);
+    const setupSlug = (madeSetup.body as { slug: string }).slug;
+    const replayed = await setup(AINA_ANSWERS);
+    expect(replayed.status === 200 && (replayed.body as { slug?: string }).slug === setupSlug, "the same clientKey again is 200 with the same app");
+    const short = await setup({ ...AINA_ANSWERS, salary: 2000 }, `smoke-${randomUUID()}`);
+    expect(short.status === 400 && (short.body as { step?: string }).step === "commits", "answers that leave nothing are 400 with the step to go back to");
+    const setupMoney = (await get("money", routes.money(setupSlug))) as { facts: { moneyIn: { what: string }[]; sources: { name: string }[] } };
+    expect(setupMoney.facts.moneyIn.length === 1 && setupMoney.facts.moneyIn[0].what === "Salary", "the set-up app has her last payday's Salary row");
+
     const comp = bundle.components.find((c) => c.type !== "form") ?? bundle.components[0];
     expect(comp, "the app has a component");
     await get("componentData", routes.componentData(comp.id));
@@ -259,6 +306,7 @@ async function main() {
     }
     // A failed run leaves nothing behind either.
     await db.delete(t.templates).where(eq(t.templates.slug, templateSlug));
+    for (const slug of extraTemplates) await db.delete(t.templates).where(eq(t.templates.slug, slug));
     if (tenantId) await db.delete(t.tenants).where(eq(t.tenants.id, tenantId));
     await db.delete(t.authUsers).where(eq(t.authUsers.id, userId));
   }

@@ -11,7 +11,7 @@ import { generateModel, withBuildModel } from "@/lib/ai/qwen";
 import { getConversation, isConversationId, saveConversation } from "@/lib/conversations";
 import { overviewCards } from "@/components/templates/describe";
 import { structureLines, structureOfSpec } from "@/lib/ai/structure";
-import { getTemplate, type TemplateDetail } from "@/lib/templates/templates";
+import { templateForBuild, type TemplateDetail } from "@/lib/templates/templates";
 import { currentTenantId } from "@/lib/db/tenant";
 import { withUsageRequest } from "@/lib/usage/context";
 import { recordRequest } from "@/lib/usage/queue";
@@ -55,6 +55,7 @@ function chatErrorText(e: unknown): string {
  * `template` is the slug of the template the conversation starts from: required for a new conversation (templates come
  * first), saved with it on the first reply, and from then on the saved one wins, so a conversation keeps its base.
  * Conversations from before templates came first have none and continue without one.
+ * A template that only setup builds (one with `setup` or an engine) is refused with 400 in words, new or saved.
  * `model` is the model picked next to the prompt bar; the whole turn runs on it. It must be one an admin has switched
  * on for the builder, else 400; without one the default applies (rules in src/lib/ai/build-models.ts).
  */
@@ -85,8 +86,9 @@ export async function POST(req: Request) {
     const messages = next.messages;
     const templateSlug = saved ? saved.templateSlug : typeof template === "string" && template ? template : null;
     if (!saved && !templateSlug) return NextResponse.json({ error: "Pick a template to start." }, { status: 400 });
-    const [apps, base] = await Promise.all([listApps(tenantId), templateSlug ? getTemplate(templateSlug, tenantId) : null]);
-    if (templateSlug && !base) return NextResponse.json({ error: "That template is no longer available. Pick another to start." }, { status: 404 });
+    const [apps, found] = await Promise.all([listApps(tenantId), templateSlug ? templateForBuild(tenantId, templateSlug, req.headers) : null]);
+    if (found && !found.ok) return NextResponse.json({ error: found.error }, { status: found.status });
+    const base = found?.template ?? null;
     // Counted once the turn is known to be valid: each reply the model writes is one against the Build quota.
     const limited = await rateLimit("build", userId);
     if (limited) return limited;

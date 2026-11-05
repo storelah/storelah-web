@@ -14,14 +14,13 @@ import { sql } from "drizzle-orm";
 import { db, pool } from "@/lib/db/client";
 import * as t from "@/lib/db/schema";
 import { DEFAULT_TEMPLATES } from "@/lib/templates/defaults";
-import { checkTemplateSpec } from "@/lib/templates/spec";
+import { seedProblems } from "@/lib/templates/spec";
 import { STORELAH_AUTHOR } from "@/lib/templates/templates";
 
 /** Upserts every default template as published (see above); `log: false` keeps it quiet. */
 export async function seedTemplates({ log = true }: { log?: boolean } = {}): Promise<void> {
   for (const d of DEFAULT_TEMPLATES) {
-    const check = checkTemplateSpec(d.spec);
-    const problems = check.ok ? check.warnings : [...check.errors, ...check.warnings];
+    const problems = seedProblems(d.spec);
     if (problems.length) throw new Error(`${d.slug}:\n  ${problems.join("\n  ")}`);
   }
   for (const d of DEFAULT_TEMPLATES) {
