@@ -98,6 +98,8 @@ export const GLANCE_TEXT = {
 export const CARD_SHADOW = "0 1px 2px rgba(0, 0, 0, 0.08)";
 /** A menu floating over the page (a long-press menu): lifted clear of the cards under it. */
 export const MENU_SHADOW = "0 8px 28px rgba(0, 0, 0, 0.16)";
+/** A tap detail's bubble over the page. */
+export const TIP_SHADOW = "0 6px 20px rgba(0, 0, 0, 0.2)";
 /** A tile or card lifted under the finger while it is dragged. */
 export const LIFT_SHADOW = "0 18px 40px rgba(0, 0, 0, 0.22)";
 /** A recessed groove (a meter's track). */
@@ -315,6 +317,11 @@ export const VEIL = {
   solid: "rgba(255, 255, 255, 0.94)",
 } as const;
 
+/** The sweep across a hidden amount (`poc.html` `--skel-hi`). */
+export const SKELETON_SHINE = "#ffffff";
+/** How much of it shows at its brightest. */
+export const SKELETON_SHINE_OPACITY = 0.75;
+
 /** Line-art strokes (onboarding drawings): the soft stroke beside ink. */
 export const ART_SOFT = "#a1a1aa";
 
@@ -519,7 +526,14 @@ export const HEAT_RAMP = [COLORS.line, "#bbf7d0", "#4ade80", COLORS.ok] as const
  * checkbox, and the segmented control.
  */
 export const WIDGET = {
-  card: { radius: RADII.lg, padX: GLANCE.pad, padY: GLANCE.padY, bodyGap: SPACE.sm, bodyGapTight: SPACE.xs, subtitleGap: 6 },
+  card: {
+    radius: RADII.lg,
+    padX: GLANCE.pad,
+    padY: GLANCE.padY,
+    bodyGap: SPACE.sm,
+    bodyGapTight: SPACE.xs,
+    subtitleGap: 6,
+  },
   progress: { height: 6 },
   bar: {
     /** Bar width: a value over every bar, a value over today's only, a timeline across the card, a timeline inline. */
@@ -543,7 +557,16 @@ export const WIDGET = {
     limitDash: "1 4",
   },
   dots: { size: 28, check: 16, ring: 1.5, labelGap: 2 },
-  heat: { monthBand: 18, monthBandSmall: 14, monthBase: 6, bigCell: 16, radius: 5, radiusSmall: 3, scaleCell: 12, scaleRadius: 3 },
+  heat: {
+    monthBand: 18,
+    monthBandSmall: 14,
+    monthBase: 6,
+    bigCell: 16,
+    radius: 5,
+    radiusSmall: 3,
+    scaleCell: 12,
+    scaleRadius: 3,
+  },
   /** A line over weeks: its stroke and end dot, the room inside its edges, its floor under the lowest point (a share of the span), the labels' gap. */
   line: { stroke: 2, dot: 3.5, inset: 4, headroom: 0.15, labelGap: 4 },
   /** Choice chips over a card's visual (which lift a line follows). */

@@ -1,0 +1,119 @@
+// `ring`: what was spent on in a pay month: a ring with "Spent on" in its centre and the categories beside it (`poc.html`
+// spentBreakdown). Each category keeps its shade whichever month is on show. A slice says its category and figure on tap.
+import { useRef } from "react";
+import { StyleSheet, View } from "react-native";
+import Svg, { Circle, G } from "react-native-svg";
+
+import { formatValue, resolve } from "@storelah/shared/blocks/bind";
+
+import { Text } from "@/ui/Text";
+import { COLORS, FONTS, SECONDARY_TEXT } from "@/ui/tokens";
+
+import { useBound, useTree, type BlockProps } from "./bind";
+import { keyFigure, SwatchRow } from "./keyRows";
+import { choiceLabels, shadeFor } from "./shades";
+import { useTip } from "./Tip";
+
+const SIZE = 124;
+const RADIUS = 47;
+const CIRCUMFERENCE = 2 * Math.PI * RADIUS;
+
+type Point = { label: string; value: number };
+
+/** Each slice's length and where it starts, largest first, with a small gap between two or more. */
+export function slices(points: readonly Point[]): { label: string; amount: number; dash: number; at: number }[] {
+  const shown = points
+    .map(({ label, value: amount }) => ({ label, amount }))
+    .filter((p) => p.amount > 0)
+    .sort((a, b) => b.amount - a.amount);
+  const total = shown.reduce((sum, p) => sum + p.amount, 0);
+  const gap = shown.length > 1 ? 2 : 0;
+  let at = 0;
+  return shown.map((p) => {
+    const length = (p.amount / total) * CIRCUMFERENCE;
+    const slice = { ...p, dash: Math.max(length - gap, 1), at };
+    at += length;
+    return slice;
+  });
+}
+
+export function RingBlock({ node }: BlockProps) {
+  const scope = useBound(node);
+  const { col, config } = useTree();
+  const showTip = useTip();
+  const box = useRef<View>(null);
+  const series = String(node.series);
+  const points = resolve(series, scope);
+  const parts = slices(Array.isArray(points) ? (points as Point[]) : []);
+  if (parts.length === 0) return null;
+  const labels = choiceLabels(col, config, series);
+  const words = parts.map((p) => `${p.label} ${formatValue(p.amount, "rmShort")}`).join(", ");
+  return (
+    <View style={styles.row} testID={node.id}>
+      <View
+        ref={box}
+        collapsable={false}
+        style={styles.ring}
+        accessibilityRole="image"
+        accessibilityLabel={`Spent on ${words}`}
+      >
+        <Svg width={SIZE} height={SIZE} viewBox="0 0 120 120">
+          <G rotation={-90} originX={60} originY={60}>
+            {parts.map((p) => (
+              <Circle
+                key={p.label}
+                cx={60}
+                cy={60}
+                r={RADIUS}
+                fill="none"
+                stroke={shadeFor(p.label, labels)}
+                strokeWidth={18}
+                strokeDasharray={`${p.dash} ${CIRCUMFERENCE}`}
+                strokeDashoffset={-p.at}
+                onPress={() => showTip(`${p.label}\n${formatValue(p.amount, "rmShort")}`, box.current)}
+              />
+            ))}
+          </G>
+        </Svg>
+        <View pointerEvents="none" style={styles.centre}>
+          <Text style={styles.centreWords}>{String(node.center ?? "")}</Text>
+        </View>
+      </View>
+      <View style={styles.key}>
+        {parts.map(({ label, amount }) => (
+          <SwatchRow
+            key={label}
+            color={shadeFor(label, labels)}
+            label={<Text style={styles.words}>{label}</Text>}
+            figure={keyFigure(amount, "rmShort")}
+          />
+        ))}
+      </View>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  row: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 16,
+    marginTop: 12,
+    paddingTop: 12,
+    borderTopWidth: 1,
+    borderTopColor: COLORS.line,
+  },
+  ring: { width: SIZE, height: SIZE },
+  centre: {
+    position: "absolute",
+    top: 0,
+    right: 0,
+    bottom: 0,
+    left: 0,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  centreWords: { fontFamily: FONTS.regular, fontSize: 14, lineHeight: 18, color: SECONDARY_TEXT },
+  key: { flex: 1, minWidth: 0, gap: 6 },
+  words: { fontFamily: FONTS.regular, fontSize: 16, lineHeight: 22, color: COLORS.ink },
+});

@@ -1,0 +1,160 @@
+// `keyRows`: a key under a chart. With signs, the calendar's rows (`poc.html` `.cal-sum .r`), whose amounts the eye can
+// hide. Without, Salary breakdown's swatches (`.hkey`). Or one row per point of a series, each keeping its shade. A row
+// with a `detail` has a dotted label and shows it on tap.
+import { useRef } from "react";
+import { Pressable, StyleSheet, View } from "react-native";
+
+import { formatValue, holds, plainText, resolve, valueOf, type BindScope } from "@storelah/shared/blocks/bind";
+
+import { Text } from "@/ui/Text";
+import { COLORS, FONTS } from "@/ui/tokens";
+
+import { useBound, useStateValue, useTree, type BlockProps } from "./bind";
+import { HiddenBar } from "./hiddenBar";
+import { Sign } from "./icons";
+import { DOTTED, toneColor } from "./look";
+import { choiceLabels, shadeFor } from "./shades";
+import { useTip } from "./Tip";
+
+type Row = {
+  label: string;
+  value: unknown;
+  format?: string;
+  tone?: string;
+  sign?: "plus" | "minus";
+  detail?: string;
+  hiddenUnless?: string;
+  if?: unknown;
+};
+
+/** The figure in a swatch key: its number alone, because the swatch has said what it is. */
+export const keyFigure = (value: unknown, format?: string): string => formatValue(value, format).replace(/^RM /, "");
+
+function Label({ row, scope }: { row: Row; scope: BindScope }) {
+  const showTip = useTip();
+  const ref = useRef<View>(null);
+  if (!row.detail) return <Text style={styles.words}>{row.label}</Text>;
+  const detail = plainText(row.detail, scope);
+  return (
+    <Pressable ref={ref} collapsable={false} accessibilityHint={detail} onPress={() => showTip(detail, ref.current)}>
+      <Text style={[styles.words, DOTTED]}>{row.label}</Text>
+    </Pressable>
+  );
+}
+
+function SignedRow({ row, scope }: { row: Row; scope: BindScope }) {
+  const [shown] = useStateValue(row.hiddenUnless);
+  const { value: written } = row;
+  const raw = valueOf(written, scope);
+  const amount = typeof raw === "number" ? raw : 0;
+  const hidden = !!row.hiddenUnless && !shown;
+  return (
+    <View style={styles.signed} testID={`key-${row.label}`}>
+      <Label row={row} scope={scope} />
+      <View style={styles.amount}>
+        {amount ? <Sign tone={row.tone} plus={row.sign === "plus"} size={18} /> : null}
+        {hidden ? (
+          <>
+            <Text style={styles.words}>RM</Text>
+            <HiddenBar size="small" />
+          </>
+        ) : (
+          <Text style={styles.words} tabular>
+            {formatValue(Math.abs(amount), row.format)}
+          </Text>
+        )}
+      </View>
+    </View>
+  );
+}
+
+/** One swatch row, shared with the ring's key. */
+export function SwatchRow({
+  color,
+  label,
+  figure,
+  bad,
+}: {
+  color: string;
+  label: React.ReactNode;
+  figure: string;
+  bad?: boolean;
+}) {
+  return (
+    <View style={styles.swatchRow}>
+      <View style={[styles.swatch, { backgroundColor: color }]} />
+      <View style={styles.swatchLabel}>{label}</View>
+      <Text style={[styles.words, bad ? styles.bad : null]} tabular>
+        {figure}
+      </Text>
+    </View>
+  );
+}
+
+function SwatchKeyRow({ row, scope }: { row: Row; scope: BindScope }) {
+  const { value: written } = row;
+  const raw = valueOf(written, scope);
+  return (
+    <SwatchRow
+      color={toneColor(row.tone)}
+      label={<Label row={row} scope={scope} />}
+      figure={keyFigure(raw, row.format)}
+      bad={typeof raw === "number" && raw < 0}
+    />
+  );
+}
+
+function SeriesKey({ node, scope }: BlockProps & { scope: BindScope }) {
+  const { col, config } = useTree();
+  const points = resolve(String(node.items), scope);
+  if (!Array.isArray(points) || points.length === 0) return null;
+  const labels = choiceLabels(col, config, String(node.items));
+  return (
+    <View style={styles.swatches} testID={node.id}>
+      {(points as { label: string; value: number }[]).map(({ label, value: amount }) => (
+        <SwatchRow
+          key={label}
+          color={shadeFor(label, labels)}
+          label={<Text style={styles.words}>{label}</Text>}
+          figure={keyFigure(amount, (node.format as string) ?? "rmShort")}
+        />
+      ))}
+    </View>
+  );
+}
+
+export function KeyRowsBlock({ node }: BlockProps) {
+  const scope = useBound(node);
+  if (node.if !== undefined && !holds(node.if, scope)) return null;
+  if (node.items) return <SeriesKey node={node} scope={scope} />;
+  const rows = ((node.rows ?? []) as Row[]).filter((r) => r.if === undefined || holds(r.if, scope));
+  if (rows.length === 0) return null;
+  if (rows.some((r) => r.sign)) {
+    return (
+      <View style={styles.signedRows} testID={node.id}>
+        {rows.map((r) => (
+          <SignedRow key={r.label} row={r} scope={scope} />
+        ))}
+      </View>
+    );
+  }
+  return (
+    <View style={styles.swatches} testID={node.id}>
+      {rows.map((r) => (
+        <SwatchKeyRow key={r.label} row={r} scope={scope} />
+      ))}
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  words: { fontFamily: FONTS.regular, fontSize: 16, lineHeight: 22, color: COLORS.ink },
+  bad: { color: COLORS.over },
+  signedRows: { gap: 6 },
+  signed: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", gap: 12 },
+  amount: { flexDirection: "row", alignItems: "center", gap: 6 },
+  swatches: { gap: 6, marginTop: 12 },
+  swatchRow: { flexDirection: "row", alignItems: "center", gap: 8 },
+  swatch: { width: 12, height: 12, borderRadius: 3 },
+  swatchLabel: { flex: 1, minWidth: 0, alignItems: "flex-start" },
+});

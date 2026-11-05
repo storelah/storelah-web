@@ -1,0 +1,236 @@
+// One sideways pager (docs/architecture/template-foundation.md section 3, "One pager"): a native paging scroll view
+// that follows the finger, each page its own height, the pager easing to the settled page's height over 250 ms
+// (`poc.html` fitCal, fitHome). It knows nothing about cards: the cards' `pager` block (renderer/tree/pager.tsx) and,
+// from PR 25, Home sit on it.
+//
+// `index` is controlled. A new `index` glides there; a person's swipe lands and calls `onSwipe`, so what a caller sets
+// is never mistaken for a swipe. Only the pages by the one on show are drawn. A glide across many draws the others at
+// the current page's height.
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import {
+  StyleSheet,
+  View,
+  type LayoutChangeEvent,
+  type NativeScrollEvent,
+  type NativeSyntheticEvent,
+  type ScrollView,
+} from "react-native";
+import Animated, {
+  Easing,
+  useAnimatedStyle,
+  useReducedMotion,
+  useSharedValue,
+  withTiming,
+} from "react-native-reanimated";
+
+/** The height easing: its length and curve (`poc.html` fitCal). */
+export const PAGER_EASE_MS = 250;
+const EASE_PAGER = Easing.bezier(0.2, 0.8, 0.2, 1);
+/** A glide that never reports its end (a thumbnail, a hidden screen) still lands (`poc.html` glide). */
+const GLIDE_LANDS_MS = 600;
+
+export type PageInfo = {
+  /** On show or next to it: draw it in full. Otherwise draw a placeholder of `height`. */
+  near: boolean;
+  /** The current page's height, for that placeholder. */
+  height: number;
+};
+
+export type PagerControls = {
+  /** How much the pager is still to grow to reach the page on show. */
+  growth: () => number;
+};
+
+export type PagerProps = {
+  count: number;
+  index: number;
+  /** A person's swipe landed on another page. */
+  onSwipe?: (index: number) => void;
+  /** False steps by `index` only (Salary breakdown's arrows), with no glide and no height easing. */
+  swipe?: boolean;
+  /** Pages run this far past the pager's box each side, and pad it back: a card's pages meet its edges. */
+  bleed?: number;
+  renderPage: (index: number, info: PageInfo) => ReactNode;
+  controls?: (controls: PagerControls) => void;
+  testID?: string;
+};
+
+export function Pager({ count, index, onSwipe, swipe = true, bleed = 0, renderPage, controls, testID }: PagerProps) {
+  const reduced = useReducedMotion();
+  const scroller = useRef<ScrollView>(null);
+  const [width, setWidth] = useState(0);
+  // The page in place. While a glide runs, `index` is already ahead of it.
+  const [settled, setSettled] = useState(index);
+  const [shownHeight, setShownHeight] = useState(0);
+  const target = useRef(index);
+  const heights = useRef(new Map<number, number>());
+  const height = useSharedValue(-1);
+  const heightWanted = useRef(-1);
+  const dragged = useRef(false);
+  const landing = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const eases = swipe && !reduced;
+
+  const fit = useCallback(
+    (to: number) => {
+      if (to === heightWanted.current) return;
+      const first = heightWanted.current < 0;
+      heightWanted.current = to;
+      height.set(first || !eases ? to : withTiming(to, { duration: PAGER_EASE_MS, easing: EASE_PAGER }));
+    },
+    [height, eases],
+  );
+
+  useEffect(() => {
+    controls?.({ growth: () => Math.max(0, heightWanted.current - Math.max(0, height.get())) });
+  }, [controls, height]);
+
+  const land = useCallback((at: number) => {
+    if (landing.current) clearTimeout(landing.current);
+    landing.current = null;
+    setSettled(at);
+  }, []);
+
+  useEffect(
+    () => () => {
+      if (landing.current) clearTimeout(landing.current);
+    },
+    [],
+  );
+
+  // The caller moved it: glide there. A swipe's own index is already the target.
+  useEffect(() => {
+    if (index === target.current) return;
+    target.current = index;
+    const known = heights.current.get(index);
+    if (known !== undefined) fit(known);
+    if (width === 0) return;
+    scroller.current?.scrollTo({ x: index * width, y: 0, animated: eases });
+    if (!eases) return;
+    if (landing.current) clearTimeout(landing.current);
+    landing.current = setTimeout(() => {
+      scroller.current?.scrollTo({ x: index * width, y: 0, animated: false });
+      land(index);
+    }, GLIDE_LANDS_MS);
+  }, [index, width, eases, fit, land]);
+
+  const onLayout = useCallback((e: LayoutChangeEvent) => setWidth(e.nativeEvent.layout.width), []);
+
+  const measure = useCallback(
+    (at: number, h: number) => {
+      heights.current.set(at, h);
+      if (at === target.current) {
+        fit(h);
+        setShownHeight(h);
+      }
+    },
+    [fit],
+  );
+
+  const settle = useCallback(
+    (x: number) => {
+      if (width === 0) return;
+      const at = Math.max(0, Math.min(count - 1, Math.round(x / width)));
+      const byFinger = dragged.current;
+      dragged.current = false;
+      land(at);
+      if (!byFinger || at === target.current) return;
+      target.current = at;
+      const known = heights.current.get(at);
+      if (known !== undefined) {
+        fit(known);
+        setShownHeight(known);
+      }
+      onSwipe?.(at);
+    },
+    [count, width, land, fit, onSwipe],
+  );
+
+  const onScrollBeginDrag = useCallback(() => {
+    dragged.current = true;
+  }, []);
+  // A lift with no speed, right on a page, ends with no momentum to report it.
+  const onScrollEndDrag = useCallback(
+    (e: NativeSyntheticEvent<NativeScrollEvent>) => {
+      const x = e.nativeEvent.contentOffset.x;
+      if (width > 0 && Math.abs(x - Math.round(x / width) * width) < 1) settle(x);
+    },
+    [settle, width],
+  );
+  const onMomentumScrollEnd = useCallback(
+    (e: NativeSyntheticEvent<NativeScrollEvent>) => settle(e.nativeEvent.contentOffset.x),
+    [settle],
+  );
+
+  const box = useAnimatedStyle(() => (height.get() < 0 ? {} : { height: height.get() }));
+  const bleedStyle = bleed ? { marginHorizontal: -bleed } : null;
+  // Where it opens: read once, because a change of `contentOffset` would jump the scroll view.
+  const [opensAt] = useState(index);
+
+  // With no glide to wait for, the page in place is simply the one asked for.
+  const inPlace = eases && width > 0 ? settled : index;
+  const page = (at: number, boxWidth: number | undefined) => (
+    <PageBox key={at} at={at} width={boxWidth} bleed={bleed} onHeight={measure}>
+      {renderPage(at, { near: Math.abs(at - inPlace) <= 1 || at === index, height: shownHeight })}
+    </PageBox>
+  );
+
+  return (
+    <Animated.View style={[styles.box, bleedStyle, box]} onLayout={onLayout} testID={testID}>
+      {width === 0 ? (
+        page(index, undefined)
+      ) : (
+        <Animated.ScrollView
+          ref={scroller as never}
+          testID={testID ? `${testID}-scroll` : undefined}
+          horizontal
+          pagingEnabled
+          scrollEnabled={swipe}
+          showsHorizontalScrollIndicator={false}
+          overScrollMode="never"
+          nestedScrollEnabled
+          directionalLockEnabled
+          contentOffset={{ x: opensAt * width, y: 0 }}
+          contentContainerStyle={styles.pages}
+          scrollEventThrottle={16}
+          onScrollBeginDrag={onScrollBeginDrag}
+          onScrollEndDrag={onScrollEndDrag}
+          onMomentumScrollEnd={onMomentumScrollEnd}
+        >
+          {Array.from({ length: count }, (_, at) => page(at, width))}
+        </Animated.ScrollView>
+      )}
+    </Animated.View>
+  );
+}
+
+function PageBox({
+  at,
+  width,
+  bleed,
+  onHeight,
+  children,
+}: {
+  at: number;
+  width: number | undefined;
+  bleed: number;
+  onHeight: (at: number, height: number) => void;
+  children: ReactNode;
+}) {
+  const onLayout = useCallback(
+    (e: LayoutChangeEvent) => onHeight(at, Math.ceil(e.nativeEvent.layout.height)),
+    [at, onHeight],
+  );
+  return (
+    <View
+      style={[width === undefined ? null : { width }, bleed ? { paddingHorizontal: bleed } : null]}
+      onLayout={onLayout}
+    >
+      {children}
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  box: { overflow: "hidden" },
+  pages: { alignItems: "flex-start" },
+});

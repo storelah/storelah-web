@@ -31,6 +31,35 @@
   --color-ok: #16a34a;
   --color-warn: #d97706;
   --color-bad: #dc2626;
+  /* The Expenses template's look, "Bright blue, lighter charts" (docs/design/expenses-template). The -dark values wait
+     for a dark theme: the phone is light only today. */
+  --color-b1: #043ecd;
+  --color-b1-dark: #90caf9;
+  --color-b2: #2196f3;
+  --color-b2-dark: #2196f3;
+  --color-b3: #64b5f6;
+  --color-b3-dark: #64b5f6;
+  --color-b4: #90caf9;
+  --color-b4-dark: #bbdefb;
+  --color-b5: #bbdefb;
+  --color-b5-dark: #42a5f5;
+  --color-paper: #043ecd;
+  --color-paper-ink: #ffffff;
+  --color-paper-ink-3: #afc1ef;
+  --color-paper-line: rgba(255, 255, 255, 0.16);
+  --color-paper-new: rgba(255, 255, 255, 0.14);
+  --color-paper-edge: transparent;
+  --color-paper-edge-dark: rgba(255, 255, 255, 0.18);
+  --color-paper-clear: rgba(4, 62, 205, 0);
+  --color-new: #fff3cc;
+  --color-new-dark: #3a3114;
+  --color-sign-in: #0e8456;
+  --color-sign-commit: #043ecd;
+  --color-sign-spend: #2196f3;
+  --color-over: #dc2626;
+  --color-over-dark: #f87171;
+  --color-brand-tint: #e8efff;
+  --color-brand-tint-dark: #16234a;
 
   --radius-sm: 10px;
   --radius-md: 14px;

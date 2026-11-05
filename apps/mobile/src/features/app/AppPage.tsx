@@ -19,6 +19,8 @@ import { qk } from "@/lib/api/queries/keys";
 import { useSession } from "@/lib/auth/session";
 import { Segmented } from "@/renderer/blocks/Segmented";
 import { TileRegistryContext } from "@/renderer/tile-registry";
+import { TreeScrollContext } from "@/renderer/tree/scroll";
+import { hideTip, TipHost } from "@/renderer/tree/Tip";
 import { remeasureBinTargets } from "@/store/bin-targets";
 import { useDockTarget } from "@/store/dock-target";
 import { Banner } from "@/ui/Banner";
@@ -105,7 +107,11 @@ export function AppPage({
     onContentSizeChange,
     onScrollBeginDrag,
     onScrollEnd: saveAnchor,
+    toCard,
+    showFoot,
   } = useScrollAnchor(slug, view === "overview");
+  const treeScroll = useMemo(() => ({ toCard, showFoot }), [toCard, showFoot]);
+  const onPageTouch = useCallback(() => hideTip(slug), [slug]);
   const onScrollEnd = useCallback(() => {
     remeasureBinTargets();
     saveAnchor();
@@ -172,7 +178,8 @@ export function AppPage({
       {/* The Overview tiles' menus float over the page, clear of the tab bar. */}
       <PortalScope bottomInset={tabBarInset}>
         {screen}
-        <View ref={frame} collapsable={false} style={styles.frame}>
+        <TipHost slug={slug} />
+        <View ref={frame} collapsable={false} style={styles.frame} onTouchStart={onPageTouch}>
           {/* Keyboard-aware: Data's entry forms scroll the focused field clear of the keyboard. */}
           <KeyboardAwareScrollView
             ref={scroll as never}
@@ -196,19 +203,26 @@ export function AppPage({
             <View ref={content} collapsable={false} style={styles.content}>
               {hasTop ? top : null}
               {bundle && !settings ? (
-                <Segmented options={SWITCH} value={view as "overview" | "data"} onChange={onView} testID="app-view-switch" />
+                <Segmented
+                  options={SWITCH}
+                  value={view as "overview" | "data"}
+                  onChange={onView}
+                  testID="app-view-switch"
+                />
               ) : null}
               {bundle ? (
                 <TileRegistryContext.Provider value={view === "overview" ? tiles : null}>
-                  <ViewBody
-                    view={view}
-                    bundle={bundle}
-                    f={f}
-                    onFilters={onFilters}
-                    table={table}
-                    canEdit={canEdit}
-                    onDragging={setDragging}
-                  />
+                  <TreeScrollContext.Provider value={treeScroll}>
+                    <ViewBody
+                      view={view}
+                      bundle={bundle}
+                      f={f}
+                      onFilters={onFilters}
+                      table={table}
+                      canEdit={canEdit}
+                      onDragging={setDragging}
+                    />
+                  </TreeScrollContext.Provider>
                 </TileRegistryContext.Provider>
               ) : null}
             </View>

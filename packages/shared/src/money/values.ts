@@ -17,8 +17,19 @@ import {
   type Ymd,
 } from "./ymd";
 
+/** What a calendar card says about a row in Money in, as the server knows it: who added it and when it last changed. */
+export type RowAbout = {
+  by: "app" | "you";
+  /** The day it repeats on, for a row its source posted. */
+  repeats?: MonthDay;
+  /** The source a top-up was added to. */
+  addedTo?: string;
+  /** The app zone's wall clock, "YYYY-MM-DDTHH:MM". */
+  edited?: string;
+};
+
 /** A row in Money in, on its day (its `occurred_at`'s local date). */
-export type MoneyRow = { id: string; what: string; amount: Sen | null; date: Ymd };
+export type MoneyRow = { id: string; what: string; amount: Sen | null; date: Ymd; about?: RowAbout };
 
 /** Spending on a day: one row, or a day's sum as one row. */
 export type SpendRow = { date: Ymd; amount: Sen | null };
@@ -48,8 +59,8 @@ export type MoneyFacts = {
 
 /** What's on a date of the calendar: money in, posted or expected, and commitments, whose amount reads positive. */
 export type DayItem =
-  | { type: "in"; what: string; amount: Sen; expected: false; id: string }
-  | { type: "in"; what: string; amount: Sen; expected: true; sourceId: string; natural: Ymd }
+  | { type: "in"; what: string; amount: Sen; expected: false; id: string; about?: RowAbout }
+  | { type: "in"; what: string; amount: Sen; expected: true; sourceId: string; natural: Ymd; day?: MonthDay }
   | {
       type: "out";
       what: string;
@@ -271,7 +282,7 @@ function dayItems(facts: MoneyFacts, figures: MonthFigures, date: Ymd): DayItem[
   const items: DayItem[] = [];
   for (const row of figures.rows) {
     if (row.date === date) {
-      items.push({ type: "in", what: row.what, amount: sen(row.amount), expected: false, id: row.id });
+      items.push({ type: "in", what: row.what, amount: sen(row.amount), expected: false, id: row.id, ...(row.about ? { about: row.about } : {}) });
     }
   }
   for (const row of figures.expected) {
@@ -283,6 +294,7 @@ function dayItems(facts: MoneyFacts, figures: MonthFigures, date: Ymd): DayItem[
         expected: true,
         sourceId: row.sourceId,
         natural: row.natural,
+        day: facts.sources.find((source) => source.id === row.sourceId)?.day,
       });
     }
   }

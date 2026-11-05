@@ -2,6 +2,8 @@
 // Component" for a writable session), Data (every table's entries, with add, delete and undo: DataTables) and Settings
 // (the app's description and colour, AppAbout, then the structure editor: name, columns, components, publish, delete).
 
+import { isLayoutFixed } from "@storelah/shared/templates/spec";
+
 import { AddComponentButton } from "@/features/design/DesignViewBox";
 import { StructureView } from "@/features/structure/StructureView";
 import type { AppBundle } from "@/lib/api/queries/apps";
@@ -38,7 +40,7 @@ export function ViewBody({
       return (
         <>
           <Renderer bundle={bundle} f={f} onFilters={onFilters} canEdit={canEdit} onDragging={onDragging} />
-          {canEdit ? <AddComponentButton slug={bundle.app.slug} /> : null}
+          {canEdit && !isLayoutFixed(bundle.app.config) ? <AddComponentButton slug={bundle.app.slug} /> : null}
         </>
       );
     case "data":

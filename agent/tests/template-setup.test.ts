@@ -87,12 +87,12 @@ describe("setting up a template", { skip }, () => {
     const [app] = await lib.withTenant(tenantId, (tx) => tx.select().from(lib.t.apps).where(lib.and(lib.eq(lib.t.apps.tenantId, tenantId), lib.eq(lib.t.apps.slug, made.slug))));
     assert.equal(app.templateSlug, slug);
     assert.equal(app.templateRevision, 1);
-    assert.deepEqual(Object.keys(app.config ?? {}).sort(), ["data", "engine", "minCatalogue", "setup"]);
+    assert.deepEqual(Object.keys(app.config ?? {}).sort(), ["data", "engine", "layout", "minCatalogue", "setup"]);
     assert.deepEqual(app.engineState, { firstStart: "2026-10-25", setupOn: TODAY, paydays: [{ from: "2026-10-25", day: 25, sourceId: app.engineState!.paydays[0].sourceId, anchors: [] }], moved: {} });
 
     const bundle = await lib.withTenant(tenantId, (tx) => tx.select().from(lib.t.collections).where(lib.eq(lib.t.collections.appId, app.id)));
     const rules = Object.fromEntries(bundle.map((c) => [c.key, [c.writePolicy, c.schemaLocked, c.signedFieldKey]]));
-    assert.deepEqual(rules, { expenses: ["open", false, null], income: ["open", false, "amount"], commitments: ["locked", true, null], plan: ["locked", true, null] });
+    assert.deepEqual(rules, { expenses: ["open", true, null], income: ["open", true, "amount"], commitments: ["locked", true, null], plan: ["locked", true, null] });
 
     const facts = (await lib.loadMoney(tenantId, made.slug, TODAY))!;
     assert.deepEqual(audit(facts), []);
@@ -164,7 +164,7 @@ describe("setting up a template", { skip }, () => {
     const made = await setUp(tenantId, slug, { membership: 180 });
     assert.ok(made.ok, JSON.stringify(made));
     const comps = await lib.withTenant(tenantId, (tx) =>
-      tx.select({ title: lib.t.components.title, config: lib.t.components.config }).from(lib.t.components).innerJoin(lib.t.apps, lib.eq(lib.t.apps.id, lib.t.components.appId)).where(lib.eq(lib.t.apps.slug, made.slug)),
+      tx.select({ title: lib.t.components.title, config: lib.t.components.config }).from(lib.t.components).innerJoin(lib.t.apps, lib.eq(lib.t.apps.id, lib.t.components.appId)).where(lib.and(lib.eq(lib.t.apps.tenantId, tenantId), lib.eq(lib.t.apps.slug, made.slug))),
     );
     assert.equal((comps.find((c) => c.title === "Cost per visit")!.config as { cost: unknown }).cost, 180);
     const [app] = await lib.withTenant(tenantId, (tx) => tx.select().from(lib.t.apps).where(lib.and(lib.eq(lib.t.apps.tenantId, tenantId), lib.eq(lib.t.apps.slug, made.slug))));

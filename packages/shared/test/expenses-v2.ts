@@ -120,7 +120,6 @@ export const CALENDAR = {
               kids: [
                 { b: "monthHeader", id: "head", text: "{page.name} {page.year}", arrows: true, pill: { text: "{page.from|dayMonth} – {page.to|dayMonth}", tap: [{ do: "openSheet", sheet: "moveStart", pm: "$page.key" }] } },
                 { b: "note", id: "moved", text: "{page.movedNote}", if: "$page.movedFrom" },
-                { b: "note", id: "ended", lines: "$page.ended" },
                 { b: "payCalendar", id: "grid", days: "$page.days", pick: "calDay", marks: true },
                 {
                   b: "keyRows",
@@ -128,10 +127,11 @@ export const CALENDAR = {
                   if: { not: "$state.calDay" },
                   rows: [
                     { label: "Money in", value: "$page.moneyInShown", format: "rmShort", tone: "in", sign: "plus", hiddenUnless: "showIncome" },
-                    { label: "Commitments", value: "$page.commitments", format: "rmShort", tone: "commit", sign: "minus" },
-                    { label: "Spent", value: "$page.spent", format: "rmShort", tone: "spend", sign: "minus" },
+                    { label: "Commitments", value: "$page.commitments", format: "rmShort", tone: "commit", sign: "minus", detail: COMMIT_TIP },
+                    { label: "Spent", value: "$page.spent", format: "rmShort", tone: "spend", sign: "minus", detail: SPENT_TIP, if: "$page.spent" },
                   ],
                 },
+                { b: "note", id: "ended", lines: "$page.ended", if: { not: "$state.calDay" } },
                 {
                   b: "dayCards",
                   id: "day",
@@ -210,7 +210,6 @@ export const SALARY_BREAKDOWN = {
                   ],
                 },
                 { b: "ring", id: "ring", series: "$read.cats", center: "Spent on", shades: "spend" },
-                { b: "keyRows", id: "cats", items: "$read.cats", format: "rmShort", shades: "spend", if: "$read.cats" },
               ],
             },
           ],
@@ -226,6 +225,7 @@ const now = { defaultNow: true };
 export const EXPENSES_V2: TemplateSpec = {
   specVersion: 2,
   revision: 1,
+  layout: { fixed: true },
   app: { name: "Expenses", slug: "finance", description: "What you can spend each day until your next payday.", icon: "wallet", iconColor: "green", color: "green", themed: true },
   collections: [
     {
