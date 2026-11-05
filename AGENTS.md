@@ -9,3 +9,5 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 <!-- END:nextjs-agent-rules -->
 
 Mobile and shared code: read `docs/architecture/mobile.md` before touching `packages/shared` or `apps/mobile`.
+
+Templates and the Expenses flow: read `docs/design/expenses-template/README.md` first. Its `poc.html` is the approved design; build to it exactly. Terms are in `CONTEXT.md`.

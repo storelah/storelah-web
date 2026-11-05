@@ -1,0 +1,864 @@
+# Template foundation
+
+Status: design, 2026-11-03. Implements [ADR-004](../decisions/adr-004-components-as-stored-data.md) and the approved
+[Expenses template](../design/expenses-template/README.md). Terms are in [`CONTEXT.md`](../../CONTEXT.md). The prototype
+(`poc.html`) wins over this page, except for the limits the README lists.
+
+This is server-driven UI: the server sends each component's definition and its figures, and the apps draw blocks they
+ship. Storage never supplies code.
+
+- Three small vocabularies live in code: blocks and their actions (what can be drawn and tapped), step kinds and fixed
+  screens (what can be asked), engines (what can be worked out). Everything else is data.
+- A pure engine decides, one server module writes, one trigger refuses the rest.
+- Cards read. Their one write is `toggleDone`, on open tables with no engine, through the existing PATCH. No config can
+  change a money figure.
+
+| Adding | Needs |
+| --- | --- |
+| A template on the existing vocabulary, with setup questions that fill rows or card settings | One spec file. No migration, no app release. |
+| A locked table | An engine. In v2 only commands write locked rows, so `checkTemplateSpec` refuses a locked table without one. |
+| A block, action, step kind or sheet | Schema, mobile view, fixture, its `since`. A widget kind touches about 13 places today. |
+| New logic | One engine module. |
+
+Blocks are named for what a person sees and take only `tone` and enums, never colour, size or spacing. Motion lives inside
+them, so neither a template nor an AI can break the feel.
+
+## 1. Template spec v2
+
+Optional closed keys on `TemplateSpecSchema` (`packages/shared/src/templates/spec.ts`). No `specVersion` means today's
+one-click path. Expenses, with `fields`, `components` and `preview.facts` abridged:
+
+```json
+{
+  "specVersion": 2,
+  "revision": 1,
+  "app": { "name": "Expenses", "slug": "finance", "description": "...", "icon": "wallet", "iconColor": "green" },
+  "collections": [
+    { "key": "expenses", "label": "Spending", "description": "...", "fields": ["item, amount, category, date"],
+      "write": "open",
+      "data": {
+        "sort": [{ "by": "date", "dir": "desc" }, { "by": "entry", "dir": "desc" }],
+        "columns": [{ "field": "item" }, { "field": "amount", "label": "Amount (RM)" }, { "field": "category" }, { "field": "date" }],
+        "add": { "title": "Add a spend", "editTitle": "Edit spend", "fields": [{ "field": "item", "placeholder": "Nasi lemak" }, { "field": "amount", "max": 10000, "placeholder": "0.00" }, { "field": "category", "default": "food" }] } } },
+    { "key": "income", "label": "Money in", "description": "...", "fields": ["source, amount, date"],
+      "write": "open", "signedField": "amount",
+      "data": {
+        "sort": [{ "by": "date", "dir": "desc" }, { "by": "entry", "dir": "desc" }],
+        "columns": [{ "field": "source" }, { "field": "amount", "label": "Amount (RM)" }, { "field": "date" }, { "meta": "added_by", "label": "Added by" }],
+        "add": { "title": "Add money in", "editTitle": "Edit money in", "fields": [{ "field": "source", "placeholder": "Bonus" }, { "field": "amount", "int": true, "min": 1, "max": 100000 }, { "field": "date", "default": "today", "max": "today" }] } } },
+    { "key": "commitments", "label": "Commitments", "description": "...", "fields": ["what, amount, day (text), from, until"],
+      "write": "locked",
+      "data": {
+        "sort": [{ "by": "entry", "dir": "desc" }],
+        "columns": [{ "field": "what" }, { "field": "amount", "label": "Amount (RM)" }, { "computed": "on", "label": "On" }, { "field": "from" }, { "computed": "until", "label": "Until" }],
+        "lockedAction": "change" } },
+    { "key": "plan", "label": "Plan", "description": "...", "fields": ["from, keep"],
+      "write": "locked",
+      "data": { "sort": [{ "by": "from", "dir": "desc" }], "columns": [{ "computed": "shown_from", "label": "From" }, { "computed": "until", "label": "Until" }, { "field": "keep" }], "lockedAction": "change" } }
+  ],
+  "engine": {
+    "kind": "pay_month_money",
+    "tables": { "spending": "expenses", "moneyIn": "income", "commitments": "commitments", "plan": "plan" },
+    "period": { "naming": "ends_in" },
+    "repeats": [{ "name": "Salary", "amount": "$answers.salary", "day": "$answers.payday", "startsPayMonth": true }]
+  },
+  "setup": {
+    "values": { "left": { "op": "-", "a": "$answers.salary", "b": "$answers.commitments.sum" } },
+    "checks": [{ "value": "$values.left", "op": ">", "than": 0, "step": "commits" }],
+    "writes": [
+      { "table": "commitments", "rows": "$answers.commitments", "with": { "from": "$engine.firstStart" } },
+      { "table": "plan", "row": { "from": "$engine.firstStart", "keep": "$answers.keep" } }
+    ],
+    "steps": [
+      { "id": "salary", "kind": "money", "answer": "salary", "title": "What's your salary?", "sub": "What lands in your account each month.", "hint": "After EPF and tax.", "min": 500, "max": 100000 },
+      { "id": "payday", "kind": "dayWheel", "answer": "payday", "title": "When does it come in?" },
+      { "id": "commits", "kind": "list", "answer": "commitments", "title": "Your monthly commitments", "sub": "Rent, loans, family, instalments.", "columns": ["what", "amount", "day"], "hint": "Give it a name, like Insurance.",
+        "tally": { "from": "$answers.salary", "firstLabel": "Salary", "label": "Left", "shortLabel": "Short by" },
+        "change": { "tallyFrom": "$money.next.in", "firstLabel": "Money in", "allowShort": true } },
+      { "id": "keep", "kind": "percent", "answer": "keep", "title": "How much of the {values.left|rm} do you want to keep?", "options": [10, 20, 30, 40], "default": 20, "labels": ["Keep", "Spend"] },
+      { "id": "ready", "kind": "summary", "lead": "You can spend", "figure": "$money.perDay", "unit": "a day until your next payday", "cta": "Start",
+        "rows": [
+          { "label": "Salary", "value": "$answers.salary" },
+          { "label": "Commitments", "value": "$answers.commitments.sum", "minus": true },
+          { "label": "Keep {answers.keep}%", "value": "$money.keepAmount", "minus": true },
+          { "label": "To spend", "value": "$money.free", "total": true }
+        ] }
+    ]
+  },
+  "change": {
+    "rows": [
+      { "title": "Extra money, just once", "sub": "A side job, a bonus", "opens": "addMoney" },
+      { "title": "Money every month", "sub": "{money.sourcesLine}", "opens": "sources" },
+      { "title": "My commitments", "sub": "{now.commitments|rm} a month", "path": ["commits", "when"] },
+      { "title": "How much I keep", "sub": "{now.keepPct}% of what's left", "path": ["keep", "when"] }
+    ]
+  },
+  "layout": {
+    "fixed": true,
+    "home": { "entries": { "table": "expenses", "title": "item", "value": [{ "field": "amount" }], "day": "date" } },
+    "page": { "views": ["overview", "data"] }
+  },
+  "preview": { "today": "2026-11-15", "facts": "Aina's facts, as the engine reads them" },
+  "components": ["Daily spending, Calendar, Salary breakdown, and a form per open table"]
+}
+```
+
+- **Step kinds are shipped screens;** their content is config. "Change your numbers" runs the same kinds, and a step's
+  `change` key holds what differs. In a change, answers start from next pay month's income and the rows in effect at its
+  start, each with its name's newest `until` (`poc.html:1060`). Editing a list row sets Amount, On and Ends. `when` is a
+  fixed screen, not a step kind, because its tally is the engine's.
+- **Setup needs no engine.** `values` derives figures with `custom`'s `{ op, a, b }`. `checks` are declared and re-run on
+  the server. `writes` puts answers in rows. `$answers` in a component's config is filled in at adoption, and
+  `checkTemplateSpec` uses each answer's `min` when checking that config. The money engine is one consumer, through
+  `engine.repeats`. So "What's your membership?" can set Cost per visit's `cost` with no code. That's a fixture; Gym ships
+  with no setup.
+- **Words live beside what they label:** steps, card trees, `data`, `change`. There is no separate copy bag. The Story and
+  examples stay in their `templates` columns (`drizzle/0013_template_story.sql`). The engine's refusals are app words in
+  the engine.
+- **Data's columns:** `field` is a stored value, `meta` comes from the row (`added_by`), and `computed` comes from the engine
+  (a commitment's On and Until, a Plan row's shown From and Until), worked out on the phone from the facts route in section
+  4. A commitment's `day` is text, `"25"` or `"last"`, checked by the commands: a select allows 30 choices
+  (`build/blueprint.ts:55`), and a number can't hold "Last day". On reads "25th" or "Last day".
+- **`layout.fixed`** means the app's structure is the template's: no column editing, no removing or reordering cards, no
+  Customise, no spec export. It sets `schema_locked` on all the app's tables. The server refuses in words on `saveView`,
+  `designView`, component delete, component order, the field routes, `GET spec` and `POST /api/templates`. The founder's
+  "template-run tables" is read as tables an engine runs, so only Expenses sets it; Gym and To-do keep their column editing
+  and Customise.
+- **Only setup builds these.** `toBlueprint` throws on a spec with `setup` or `engine`, and `POST /api/build` refuses one in
+  words, including through a saved conversation's slug. Otherwise Customise gives an Expenses with open tables and no engine.
+- **Spec-only keys.** `write`, `signedField` and `data` go on a spec-only extension of `bp.collections.items`.
+  `BlueprintSchema` stays closed, so an AI build can't lock a table or widen a currency field.
+
+**Existing templates.**
+
+- No `specVersion`: same schema path, same `toBlueprint`, same `/adopt`. Kedai, Trip, Habits and the starters don't change.
+- Gym and To-do become v2 for `layout.home.entries` only. No engine, no setup, and their `widget` cards stay. `value` is a
+  list: the first non-empty wins, formatted by its field's unit, and an empty one draws nothing. `day` is the row's date
+  field or when it was added.
+
+  ```json
+  { "table": "lifts", "title": "exercise", "value": [{ "field": "weight" }, { "field": "minutes" }], "day": "date" }
+  { "table": "tasks", "title": "title", "value": [{ "field": "due", "prefix": "Due" }], "day": "added" }
+  ```
+
+- Gym's second Home card moves from Heaviest set to Cost per visit, as the prototype draws it (`poc.html:2783`). It's config
+  only, and both stay on the page.
+- `checkTemplateSpec` must migrate before its version check (`spec.ts:94`), and `adoptTemplate` must use the migrated spec.
+  Otherwise a stored template stops being adoptable after a component version bump.
+- `checkTemplateSpec` leaves `blocks` out of `lintBlueprint`, as it does `custom`, and runs `checkBlocks` as an error
+  instead. `lintPage`'s "a form for every collection" skips locked tables, or `templates:seed` refuses the template. Open
+  tables keep their forms because web's Data uses them.
+
+**The app's copy.** Adoption copies, and runtime never reads the template. Template edits never reach existing apps.
+
+| Column | Holds |
+| --- | --- |
+| `apps.template_slug`, `apps.template_revision` | Its link to its template ("Made from Expenses template"). Set on every adoption from now on. Null on old apps. |
+| `apps.config` jsonb | `engine`, `setup`, `change`, `layout`, each table's `data` and `minCatalogue`, frozen at adoption |
+| `apps.engine_state` jsonb | The engine's own state, section 4 |
+| `apps.client_key` | Setup replay, section 7 |
+| `collections.write_policy`, `schema_locked`, `signed_field_key` | Table rules, section 5 |
+| `fields`, `components` rows | As today |
+
+The wire mappers list their fields (`src/lib/apps.ts:386,394`), so each column above that the phone needs goes through
+`wireApp`, `wireCollection` and `contracts.ts`, additively.
+
+## 2. A stored component
+
+A new registry type, `blocks`, beside `widget` and `custom` on the same seam: module, `VIEWS`, `getAppBundle`, batch route.
+`config.collection` stays the primary table, so `collectionOf`, `componentProblem` and `getAppBundle` don't change.
+
+Daily spending, whole:
+
+```json
+{
+  "type": "blocks",
+  "version": 1,
+  "title": "Daily spending",
+  "config": {
+    "key": "daily_spending",
+    "collection": "expenses",
+    "home": { "order": 1 },
+    "summary": { "figure": "$now.left", "format": "rmShort", "caption": "left today", "overIf": "$now.over", "overCaption": "over today" },
+    "values": { "now": "money.today", "page": "money.payMonth" },
+    "state": {
+      "why": { "type": "bool", "default": false },
+      "dayPm": { "type": "period", "default": "current", "shared": true },
+      "dayPick": { "type": "date", "default": null, "shared": true }
+    },
+    "pages": { "by": "payMonth", "state": "dayPm", "from": "first", "to": "current", "onSwipe": [{ "do": "set", "state": "dayPick", "to": null }] },
+    "tree": {
+      "b": "card", "id": "card", "kids": [
+        { "b": "title", "id": "title", "text": "Daily spending", "info": [{ "do": "toggle", "state": "why" }] },
+        { "b": "reveal", "id": "reveal", "open": "$state.why", "kids": [
+          { "b": "lines", "id": "why", "lines": [
+            { "text": "You planned to keep **{now.keepAmount|rm}** ({now.keepPct}%) after commitments." },
+            { "text": "So you can spend **{now.free|rm}** this month, or **{now.perDay|rm}** a day." },
+            { "if": { "all": [{ "not": "$now.firstMonth" }, "$now.hasSpentToday"] }, "text": "You've spent **{now.spentBefore|rmShort}** before today." },
+            { "if": { "all": [{ "not": "$now.firstMonth" }, { "not": "$now.hasSpentToday" }] }, "text": "You've spent **{now.spentBefore|rmShort}** so far." },
+            { "if": { "all": [{ "not": "$now.firstMonth" }, "$now.pastIt"] }, "text": "That's past it, so nothing is left until payday." },
+            { "if": { "all": [{ "not": "$now.firstMonth" }, "$now.cutDown"] }, "text": "Cut down to **{now.limit|rmShort}** a day to stay on track." },
+            { "if": { "all": [{ "not": "$now.firstMonth" }, "$now.onTrack"] }, "text": "You can spend **{now.limit|rmShort}** a day and stay on track." },
+            { "if": { "all": ["$now.hasSpentToday", "$now.over"] }, "text": "Today's **{now.spentToday|rmShort}** puts you **{now.overBy|rmShort}** over." },
+            { "if": { "all": ["$now.hasSpentToday", { "not": "$now.over" }] }, "text": "Today's **{now.spentToday|rmShort}** leaves **{now.left|rmShort}**." }
+          ] }
+        ] },
+        { "b": "figure", "id": "left", "value": "$now.left", "abs": true, "format": "rmShort", "overIf": "$now.over", "caption": "left today", "overCaption": "over today", "dotted": true, "tap": [{ "do": "toggle", "state": "why" }] },
+        { "b": "meter", "id": "bar", "share": "$now.leftShare", "overIf": "$now.over" },
+        { "b": "pager", "id": "months", "kids": [
+          { "b": "dayColumns", "id": "chart", "days": "$page.days", "line": "$page.perDay", "pick": "dayPick", "caption": "Spent each day since payday", "pastCaption": "Spent each day in {page.name}",
+            "tips": { "today": "today", "empty": "Nothing yet", "later": "Still to come", "line": "Recommended a day\n{page.free|rm} to spend ÷ {page.length} days" } }
+        ] }
+      ]
+    }
+  }
+}
+```
+
+On Home a `pager` draws its current page only. Home is itself a sideways pager, so this is the block's behaviour, not
+config.
+
+**Reads.** `reads` is a superset of `custom.queries`: `custom`'s `value`, `series` and `rows`, plus `table` and `period`.
+They run through `customData` (`src/lib/records.ts:995`), which gains an explicit day range and a date field beside its
+presets. Salary breakdown's ring:
+
+```json
+"reads": { "cats": { "table": "expenses", "kind": "series", "aggregate": "sum", "field": "amount",
+  "groupBy": { "field": "category", "bucket": "value" }, "period": { "by": "payMonth", "offset": "page" } } }
+```
+
+`period` is `{ by, preset?, offset?, field?, toDate? }`.
+
+- `by` is `"calendar"` with a `preset`, or `"payMonth"`.
+- `offset` is an integer from the current period, or `"page"` for the page the card's pager is on, whatever its `pages.by`.
+- `field` is the date field to filter by, default the table's. Checked by `lintRelated`.
+- `toDate` stops at the same point in the period, as `previousPeriodToDate` does.
+
+To-do's Done this week counts `{ "by": "calendar", "preset": "week", "field": "done_at" }` and compares with the same plus
+`"offset": -1, "toDate": true`. Other tables go through `lintRelated`, so `planFieldRemoval` sees them.
+
+**Values.** `values` names engine groups, computed on the server: `money.today` once, `money.payMonth` per page. A card
+can't compute a money figure; it can only pick named outputs. Booleans such as `cutDown` are engine outputs, so config picks
+lines but never decides them.
+
+**Bindings.**
+
+- A reference: `$now.left`, `$page.days`, `$read.cats`, `$state.dayPick`, `$item.date`. A series also has `.count` and `.sum`,
+  computed in SQL over all its groups, not over the 24 points it returns (`MAX_CUSTOM_ROWS`).
+- Text with holes: `{now.limit|rmShort}`, and `**` for bold. Formats are `rm`, `rmShort` and `rm2`, each with its "RM ".
+- Conditions: a reference, `{ "not": ... }`, `{ "all": [...] }`, or `custom`'s `{ value, op, than }`.
+- Values also allow `custom`'s one arithmetic step, `{ op, a, b }`, over reads only, never over a money value.
+
+**Tap actions.** A tap is an ordered list from a closed set. Only `toggleDone` writes. Otherwise an action opens a fixed
+screen, and the screen writes through the numbers route.
+
+| Action | Does |
+| --- | --- |
+| `set`, `toggle` | Change state: select a day, change a period, show the reasoning |
+| `openSheet` | A fixed drawer: `{ "do": "openSheet", "sheet": "moveStart", "pm": "$page.key" }` |
+| `scrollTo` | Another component by `key`. The next action runs after a fixed 340 ms, 0 under Reduce Motion, as `seeDay` does (`poc.html:2424`). RN fires no end event when the card is already in place. Built on `TileRegistry` and `scroll-anchor.ts`. |
+| `navigate` | `{ "do": "navigate", "to": "data", "table": "expenses" }` |
+| `toggleDone` | `{ "do": "toggleDone", "row": "$item.id" }`. Uses the block's `doneField` and optional `doneAtField`, and goes through `PATCH /api/records/[id]` as actor person, so `decide` still rules. `checkBlocks` refuses it on locked and engine tables. |
+
+**Shared state.** `state` is declared per card and lives on the phone only, in one zustand store per app, read with selectors,
+so a change redraws only its readers (zustand 5.0.15 is already in `apps/mobile`). The store lasts until the process ends,
+across Home, Overview and Data, as the prototype's `S` does. A card's own state is keyed by its component, so Home and
+Overview share its reasoning. `shared: true` keys it by name, where cards using it share it. Calendar's `Spent ›`:
+
+```json
+"tap": [
+  { "do": "set", "state": "dayPick", "to": "$item.date" },
+  { "do": "scrollTo", "component": "daily_spending" },
+  { "do": "set", "state": "dayPm", "to": "$page.key" }
+]
+```
+
+The order follows the prototype's `seeDay`: pick, scroll, then slide the chart. `onSwipe` fires on a person's swipe only,
+so this glide doesn't clear the pick. Setting a pager's state fetches its target page first, and a `set` on a page state
+waits for it, so the glide shows real bars and the darker pick. Pages between draw a same-height skeleton. The eye is shared
+state too (`showIncome`), because it also covers Money in on the calendar. It returns to hidden only on a cold start.
+
+**Validation.** Three checks in `packages/shared/src/blocks/check.ts`.
+
+- `checkTree(config)`: one TypeBox schema per block, closed, walked by code, because the shared walker has no recursive
+  keyword (`registry/validate-typebox.ts`). Budgets: 80 nodes, depth 8, 8 reads, 24 rows. `summary` is required. It also runs
+  on read through `validateComponentConfig`, which gets no tables: `defineComponent` gains an optional `check`, because a
+  flat schema can't reach the tree.
+- `checkBlocks(config, { tables, engine, catalogue })`: every table, field, value, state, node id and sheet resolves, plus the
+  money rule below.
+- `checkPage(components)`: keys are unique, scroll targets resolve, and a shared state name has one type.
+
+The last two run at seed, adoption and any edit.
+
+**Versioning and migration.**
+
+- A card stays at `version: 1`. Mobile's `drawFor` (`apps/mobile/src/renderer/Renderer.tsx:108`) draws a Problem on any
+  version mismatch, so a bump breaks every older build.
+- Change within v1 is additive only.
+- A breaking change gets a new block name and the old one keeps drawing. `migrateUp` stays available for a rewrite that
+  ships with a forced update.
+- `CATALOGUE_VERSION` in `blocks/catalogue.ts` counts every addition to the vocabularies: blocks, actions, step kinds, sheets,
+  `opens` values and engine kinds, each with its `since`. A template's `minCatalogue` is worked out from all of them when
+  `cachedPublished()` loads, and copied to `apps.config` at adoption.
+- Builds send `x-catalogue: n`. The server uses it for one thing: after the shared cache, hiding a template from a build below
+  its `minCatalogue`. A request with `x-client` and no `x-catalogue` is treated as version 0; web sends neither and sees
+  everything.
+
+**What an older build does.**
+
+| Build | Sees |
+| --- | --- |
+| Predates `blocks` | `overviewComponents` filters by its compiled `OVERVIEW_TYPES` (`Renderer.tsx:47`), so no cards and no Problem. Data works, and server rules apply. It sends no `x-catalogue`, so it doesn't list Expenses, and `/adopt` refuses it. |
+| Knows `blocks`, not this block | The node's `fallback` subtree; else `optional: true` hides it; else the whole card draws `summary`, with "Update Storelah for the full card". |
+| Unknown action | That tap does nothing. |
+| Unknown attribute | Ignored. |
+| Below a template's `minCatalogue` | Doesn't list it. |
+| Below an adopted app's `minCatalogue` | "Update Storelah" in place of any flow it can't run: Change your numbers, a sheet, a step. Cards and Data follow the rows above. |
+
+**How an AI edit would be checked.** Structured output refuses recursive schemas (`registry/custom.ts:14`), so a model
+returns non-recursive ops by node id: `setProp`, `insert` (one childless node), `remove`, `move`, `setRead`. Then
+`applyOps`, `checkBlocks`, `checkPage`, a dry run of the load on the person's own rows with no Problem, and save, on
+`saveView`'s flow. Ops can't reach the engine, table rules or commands. The schemas are closed, so a style key is a refusal.
+
+Money cards have one more rule, because no check can tell whether words match a figure. On a card whose `values` name an
+engine group, an op may move or hide a node and nothing else: no change to a `value`, `overIf`, caption, line text or read
+period. `checkBlocks` refuses arithmetic over money values and literal digits in text on these cards, at seed too. So these
+are all refused: `{ "op": "+", "a": "$now.left", "b": 500 }`, `"$now.free"` under "left today", `overIf: false`, "You can
+spend {now.free|rm} a day", and a week's `setRead` under a pay-month card.
+
+Ids go in from day one because a tree can't gain them cheaply later. `blocks/ops.ts` and its tests wait for the first product
+path that calls them; no PR here adds them.
+
+**Widgets and custom.** Both stay, and `WIDGET_KINDS` freezes.
+
+- A `widget` card is already a row on the page, so Gym and To-do need no wrapper.
+- `custom` has a mechanical path: its queries are already `reads`, and each of its block types gets a catalogue block if and
+  when `custom` retires.
+- A widget kind retires through a pure `widgetToBlocks(kind)`, gated on read parity against `agent/tests/widget-data.test.ts`
+  and on `useTick`'s patch. `toggleDone` is what lets `open_items` and `item_board` retire.
+- Fixtures prove the vocabulary now, with no new read code, each asserting full parity with its widget:
+  - Gym's Cost per visit (`defaults.ts:980`), past 24 visits.
+  - To-do's Done this week (`defaults.ts:687`), trend included.
+  - To-do's Today (`defaults.ts:683`), with `toggleDone`.
+  - A Gym month heatmap with a calendar-month pager and no engine.
+  - A no-engine setup that sets Gym's `cost`.
+
+## 3. The block catalogue
+
+Everything below is drawn on mobile, except that `taskRows` has only its schema and fixture until a template first uses it.
+
+| Where | Element | Block or fixed |
+| --- | --- | --- |
+| Daily spending | Title and info icon | `title` |
+| | "RM 21" and dotted "left today" | `figure` |
+| | Thin bar | `meter` |
+| | Reasoning | `reveal`, `lines` |
+| | Chart pager | `pager` |
+| | Columns, dotted line, tips, today, darker pick, `Sun 8 Nov · RM 38 ✕` | `dayColumns` |
+| Calendar | `November 2026`, ‹ ›, the pill | `monthHeader` |
+| | Moved note, ended lines | `note` |
+| | Grid, month names, today, marks, selected date | `payCalendar` |
+| | Money in, Commitments, Spent | `keyRows` |
+| | White cards opening in place, `Spent ›`, "Nothing spent" | `dayCards` |
+| | "Daily limit", `RM 42 / RM 32.77`, bar and notch | `limitBar` |
+| Salary breakdown | `RM ▒▒▒▒` and eye | `hiddenAmount` |
+| | Commitments, Spent, Kept bar | `stackedBar` |
+| | Its key and tap details | `keyRows` |
+| | Ring, "Spent on", categories | `ring`, with `shades` by tone |
+| Any card | Layout | `card`, `stack`, `row`, `text` |
+| | A to-do list with its check | `taskRows`, on today's `TaskRow` |
+| Home | Cards | Components, chosen by `config.home.order`, else `homeWidgets` and `glanceComponents` for old types |
+| | Header, card pager, dots, "Open ›" | Fixed |
+| | Entries half | Fixed, fed by `layout.home.entries`. Old apps derive it from the first table as `today.ts` does, and keep a row's check where `doneRule` or `flagRule` gives a rule. |
+| | Capture rows, following a filed capture, its flight | Fixed, as today, on every app |
+| | Floating bar and mic | Fixed |
+| Data | Tabs, grid, search and add bar, swipe, "Change your numbers" | Fixed, fed by `collections[].data` |
+| Drawers | Add a spend, Add money in, their edit forms | Fixed, fields from `data.add` |
+| | Read-only row, "It was a different amount", Fix this row, Add another, source sheet, start wheel, Connect Claude | Fixed in code |
+| Flows | Setup runner | Fixed, steps from `setup` |
+| | What's changed? | Fixed, rows from `change` |
+| | Money every month, When does this start? | Fixed in code, figures from the engine |
+| Other | Template page, Settings, Notifications | Fixed in code |
+
+Dotted tips belong to the blocks that have labels. Pager, height easing and tap-into-view are inside blocks.
+
+**Fixed behaviour the config doesn't carry.**
+
+- A negative typed row opens with "Taken off", shows its absolute value and keeps its sign on save.
+- Just-saved rows are tinted on Data and Home. Commands and writes return the row ids they touched, and the phone keeps them
+  until the next launch.
+- The Story's `**` draws bold on the template page, because its figures are bold in the prototype.
+- Connect Claude opens `claudeConnectUrl`. Its connected state comes from `useConnections`, and Disconnect uses the existing
+  route. The connection is the account's, not this app's.
+
+**Data.** Apps with no `data` config keep today's grid, and Expenses' Data is built beside `DataGrid`, not inside it.
+`data.sort` is the prototype's order: Spending and Money in by date then entry, Commitments by entry, Plan by From, on the
+existing `(collection_id, occurred_at, seq)` index. Search covers all rows: `GET /api/collections/[id]/rows?q=` matches stored
+values as shown and `Added by`. Locked tables are read whole and matched on the phone, computed columns included, so "Ongoing"
+finds rows.
+
+**One pager.** `apps/mobile/src/ui/Pager.tsx`, an `Animated.ScrollView` with `pagingEnabled` and a 250 ms `withTiming`
+height, serves Home and the cards. It replaces Home's `Gesture.Pan`. Salary breakdown sets `swipe: false` because the
+prototype steps it by arrows only.
+
+**Web.** A `blocks` view (`src/components/renderer/views/blocks.tsx`) draws `summary` as one plain card, `WidgetFallback`
+style. No pagers, no calendar, no second renderer. Data shows the same rows, with Add hidden on locked tables and app rows
+read-only. Column editing is hidden when `layout.fixed`. A template with `setup` shows the notice in decision 1 in place of
+Use and Customise, on the template page and the preview sheet.
+
+**The data route.** `GET /api/apps/[slug]/data` keeps its shape. `data` is already `Type.Unknown()`, so old builds are
+safe. `ComponentDataByType` gains `blocks`:
+
+```json
+{
+  "now": { "left": 21, "limit": 21, "over": false },
+  "reads": {},
+  "pages": { "6": { "page": { "key": 6, "from": "2026-09-25", "to": "2026-10-24", "name": "October" }, "reads": {} }, "7": { "page": { "key": 7 }, "reads": {} } },
+  "window": { "first": 0, "current": 7, "last": 7 }
+}
+```
+
+- **Pages are generic.** `pages.by` is `payMonth`, `month` or `week`; `from` and `to` are `"first"` (pay months only),
+  `"current"` or an integer offset. The server supplies `page.key`, `from`, `to` and `name` for any `by`, and `window` counts
+  in that unit. The money engine adds its fields (`days`, `perDay`, `free`) only for `payMonth`.
+- **`key`** is absolute: a pay-month index with 0 the first, `YYYY-MM`, or the week's Monday. An offset would shift every page
+  at midnight on payday.
+- The response carries the current page and its neighbours, so a pager follows the finger.
+- `GET /api/components/[id]/data?page=<key>` fetches further pages when a pager settles or its state is set. Calendar's future
+  pages come from the engine, with no read.
+- `?surface=home` limits the batch to Home's cards and their current page.
+- `LoadCtx` gains a per-request `money()` memo at both its construction sites (`component-data.ts:52`, web `Renderer.tsx:51`):
+  Money in, Commitments, Plan, sources, state and spending by day, read once in one REPEATABLE READ transaction, so two cards
+  never disagree and a tick committing mid-read can't count a Salary twice. `withTenant` runs at READ COMMITTED today, so it
+  gains an option.
+- Template previews get a `previewBlocks` twin in `packages/shared/src/templates/preview-data.ts`, running the same engine
+  over `spec.preview.facts`.
+
+## 4. The money engine
+
+`packages/shared/src/money/`: pure, over plain facts, `YYYY-MM-DD` strings and integer sen. `today` is always passed in.
+
+| File | Holds |
+| --- | --- |
+| `ymd.ts` | Date maths; a missing day falls on the month's last day |
+| `calendar.ts` | Natural and shown start of `pm`, `pmOf(date)`, current, name |
+| `schedule.ts` | `amountOn(source, natural)`, occurrences, `nextDue`, expected rows |
+| `values.ts` | `today(facts)`, `payMonth(facts, pm)`, `limitOn(day)`: the named values |
+| `commands.ts` | `applyCommand(facts, cmd, actor)`, `previewChange(facts, draft, pm)` |
+| `audit.ts` | `audit(facts)`: the invariants |
+
+`applyCommand` returns effects (`inserts`, `patches`, `deletes`, `sources`, `state`, `notices`) or a refusal in the
+prototype's words. `src/lib/money/store.ts` loads facts in one REPEATABLE READ transaction and applies effects. The phone
+runs the same engine on `GET /api/apps/[slug]/money`, so the When wheel's tally moves without a network; the server
+recomputes on save.
+
+Commands: `newAmount`, `newDay`, `stopSource`, `removeSource`, `addSource`, `changeCommitments`, `changeEnds`, `changeKeep`,
+`fixCommitment`, `fixPlan`, `deleteRow`, `restoreRow`, `moveStart`, `differentAmount`. They arrive at
+`POST /api/apps/[slug]/numbers`, which shares the union with the MCP tool `change_numbers`. They are idempotent by content:
+a repeated `differentAmount` finds a difference of 0, and a repeated `newAmount` replaces its own step. A command runs `audit`
+on its result, and refuses rather than write a state the tick would reject.
+
+**"No fixed figure is kept".** No current-amount column exists anywhere. What's stored is dated steps, because a future
+amount has no row to read. The past is rows. A row's amount is the step in effect on its natural date. Top-ups keep this
+true: `row + its top-ups = step`, so "what last pay month's rows and top-ups came to" is the invariant, and `audit` and a
+property test hold it. `Unpaid leave −200` is a one-off beside the row, outside that sum, so it isn't carried.
+
+**Stored.**
+
+| Where | What |
+| --- | --- |
+| `apps.engine_state` | `{ firstStart, setupOn, paydays: [{ from, day, sourceId, anchors: [{ ref, was }] }], moved: { natural: shown } }`. Payday history and moved months. Always read whole, one small object per app. |
+| `repeat_sources` | `id, tenant_id, app_id, name, name_key, day, starts_pay_month, steps jsonb [{ from, amount }], until, next_natural, next_due, held_reason, attempts, retry_at`. RLS. Partial uniques: active `name_key`, one active starter per app. Partial index on `next_due`. |
+| `repeat_postings` | `record_id pk (no FK), tenant_id, app_id, source_id, natural, kind repeat\|topup\|beside, of_record`. Partial unique `(source_id, natural) where kind = 'repeat'`. RLS. Cascades from the app. |
+| Rows | Commitments and Plan are ordinary rows in locked tables. App rows are `records.source = 'app'`. |
+
+A typed row has no posting, except a one-off beside an app row. `records` gains no column, and `deleted_records` needs no
+change. Nothing hidden can leak through a plain `select` of `records`.
+
+**The one-off beside an app row.** `differentAmount` writes a typed row: `source = 'form'`, Added by You, edited and deleted
+like any typed row, as the prototype does (`poc.html:2084`). Its `beside` posting links it to the app row. `net` sums live
+rows only, so after she deletes the −200, saying she got 3,100 again adds a new −200. Changing its date drops the link in the
+same transaction (`poc.html:2147`). When the trash purge removes it, `writeRecords` deletes its posting. Tests: delete then
+re-enter; a date edit then `moveStart`, which leaves it behind.
+
+**Natural versus shown.** `natural` is identity, and drives step and Plan lookups. A row's day is `occurred_at`'s local date,
+which decides the pay month. `occurred_at` follows `data.date` by trigger, so a cleared date falls to `created_at` and the ring
+and Spent can't disagree.
+
+**Re-anchoring.** A future step, commitment or Plan row whose From equals an old natural start means "from that pay month".
+`newDay` and a new-starter `addSource` (`poc.html:2067`) move it to that same pay month's new start, counted from today: the
+third start ahead stays the third. Every other date was typed and stays. If the move would pass the row's Until, the row keeps its dates. Each `paydays` entry records what it moved in
+`anchors`, and `removeSource` puts them back. Claude's step or Plan From must be a pay-month start or the source's first date,
+or it's refused with the next payday in words, because the wheel offers no other.
+
+| Case | Result |
+| --- | --- |
+| Rent 800, day 25, From 1 Jan 2027, new day 20 | Stays 1 Jan. 25 Dec still charges 750. |
+| Rent 800 From 25 Nov, Until 30 Nov, new day 10 | Keeps both dates. |
+| Plan 30% from 25 Jan, Salary stopped, Job on the 10th from 1 Dec | Starts ahead become 10 Dec, 10 Jan, 10 Feb, so From 10 Feb. Fix finds its pay month. |
+| Then remove Job | From 25 Jan again. |
+
+**Negative amounts.** `collections.signed_field_key` is set on Money in's `amount` only, and only from a v2 spec.
+`validateRecord(fields, data, v, { signed })`, a new fourth argument passed through web's wrapper, lifts `minimum: 0` for that
+one key, and only when the caller passes it. Other currency fields don't change (`registry/fields.ts:90`). Speech never passes
+it, so `lenient` (`pipeline.ts:985`) drops the value as it drops any value its field rejects, and no negative is stored. The
+prototype's form can't type a minus; a negative comes from `differentAmount`, a top-up, or Claude.
+
+**Empty values.** No field is mandatory (`record-create.ts:28`), and dropping a value leaves a saved row. A row with no amount
+counts as 0 in every figure and draws blank on Data and Home.
+
+**Rules, each with a test in `packages/shared/test/money-*.test.ts`.**
+
+| Rule | Test |
+| --- | --- |
+| Free to spend = `max(0, in − commitments) × (1 − keep)` | 3,300, 2,030, 20%: keep 254, free 1,016, 32.77 a day over 31 days |
+| Daily limit = `max(0, free − spent before today) ÷ days left`; left today = limit − spent today | 806 after 21 days: 210 over 10 days, RM 21 |
+| Kept = in − commitments − spent; the bar draws `max(0, kept)` | Aina's seed: Jul 330, Aug 210, Sep 630, Oct 300 |
+| Pay month runs whether or not money landed, named by the month it ends in | 28 Jun to 27 Jul is July; two pay months may share a name after a new day |
+| A missing day and "Last day" | 31st in February is its last day |
+| Each source has its own rows; only the starter starts a pay month | Tutoring on the 15th moves no boundary |
+| Plan: next payday onward; first row can't be deleted; a fixed row can't land on another's date | Backdated `changeKeep` refused; `deleteRow` on the first refused |
+| Facts can be late: wheel 4 back, 6 ahead, never before the first pay month | Commitment change from a past pay month recounts its Kept |
+| Late raise: a top-up on each passed row, on that row's shown date | 3,300 to 3,800 from two paydays back: two +500 rows |
+| A change slotted before a later one runs until it | "Until 25 Sep, when RM 3,800 starts"; rows after keep the later amount |
+| "Already RM 3,800 on this date" | `previewChange` returns `same`; `newAmount` is a no-op |
+| App rows are never edited; a one-off goes beside them | `differentAmount` got 3,100 on 3,300: a −200 row, next row still 3,300 |
+| Stop: later rows stay with negative top-ups; months run on | Stop with 25 Sep as the last: −3,300 on 25 Oct's row; next pay month still starts 25 Nov |
+| Move: that month only; moves the starter row, top-ups, same-date linked one-offs; prototype's bounds | 25 Oct's start moved to 28 Oct: 25 Nov stays next; lookups still use 25 Oct; "Moved from 25 Oct. Kept in Oct and Nov changed." |
+| New day: this calendar month only if that source has no row this month and the date is still ahead, else next month | 15 Nov: new day 20 gives 20 Nov, 28 gives 28 Nov, 10 gives 10 Dec. 26 Nov, last row 25 Nov: new day 28 gives 28 Dec, and no 3-day pay month. |
+| First month: only the share of free for the days left counts | Below |
+| The reasoning in a first month | Two lines each morning, three after a spend today |
+| A row with no amount counts as 0 | "Nasi lemak" with none: totals stay numbers; property test includes such rows |
+| Commitments: per name, the newest row started by each payment; ended line once | "SPayLater ended 31 Jan" in the first pay month after, then nothing |
+| Name clash, end-date-only | "You already have Salary…"; an Ends change applies with no wheel |
+| Delete says which months recount, with Undo | `deleteRow` returns the months; `restoreRow` puts it back |
+
+**First month.** The fixed clock hides a prototype bug. Its pool, `free × (L − ti) ÷ L`, shrinks every day, so spending to plan
+lowers tomorrow. Only `setupOn` is stored, and the share is worked out from dates each time, because the pay month's length
+can change:
+
+```text
+from  = max(setupOn, shown start)
+pool  = free × (days from `from` to the shown end) ÷ L        never above free
+limit = round(max(0, pool − spent from `from` up to yesterday) ÷ days left)
+```
+
+`free` still follows the rows. `limitOn` in a first month returns that morning's figure, not today's as the prototype does.
+
+| Case, with free 1,016 | Result |
+| --- | --- |
+| Setup 15 Nov, 32.77 spent each day | RM 33 every morning |
+| Setup 15 Nov, start moved to 17 Nov, today 18 Nov | Pool 1,016, RM 145 |
+| Setup 15 Nov, new day 10, today 18 Nov | L 46, 25 days, RM 25 |
+| Setup 1 Nov, start moved to 5 Nov, today 6 Nov | Pool 1,016, RM 53 |
+
+**What counts as money in.** Three cases, so downtime can't drop a number and money that hasn't landed isn't spent:
+
+1. A pay month's rows.
+2. Expected rows not yet posted, due today or earlier, in any pay month.
+3. All expected rows, for pay months after the current one.
+
+An expected row due later in the current pay month shows on the calendar's Money in (`poc.html:1446`), but doesn't count until
+it lands (`poc.html:990`). Tests: payday 25, today 15 Nov, RM 806 spent, Tutoring RM 300 on the 20th reads income 3,300 and RM 21
+a day until 20 Nov. Figures are identical before and after a tick, including with the tick committed between two reads.
+
+**The seven rare bugs.** Today 15 Nov 2026, payday 25, unless stated. In `money-rare.test.ts`.
+
+| # | Right behaviour | Test |
+| --- | --- | --- |
+| 1 | A future Change or Plan row on an old natural start belongs to its pay month, and is re-anchored. | Salary 3,800 from 25 Nov, new day 20: the 20 Nov row is 3,800. Plan 30% from 25 Nov likewise applies from 20 Nov. |
+| 2 | In a first month the start can't pass the earliest Money in or Spending row that wouldn't move with it. The starter row, its top-ups and same-date linked one-offs don't count. The wheel stops there; the engine refuses past it. | First month from 25 Oct, Bonus 300 on 28 Oct: move to 30 Oct refused, move to 28 Oct saved, Money in includes 300. |
+| 3 | Removing from F ends the row at F−1 and deletes later rows of that name, in one transaction. | Rent 750 and Rent 800 from 1 Jan, removed from 25 Nov: 750 until 24 Nov, no Rent in Dec or Jan. |
+| 4 | After the whole edit, `until ≥ from` on every row, or the whole edit is refused: "It can't end before it starts." The wheel stops at the earliest `until`. | Rent 800 with Ends 30 Nov, from 25 Dec: nothing written. From 25 Nov: From 25 Nov, Until 30 Nov. |
+| 5 | A `paydays` entry carries the `sourceId` that added it; `removeSource` drops it and restores its `anchors`. | Stop Salary, add a source on the 10th from 1 Dec, remove it: natural starts equal the pre-add ones, next 25 Nov. |
+| 6 | Follows from re-anchoring: a Plan row on a natural start moves with it, so Fix finds its pay month. | Plan 30% from 25 Jan, new day 20: From 20 Jan. Fix to 40%: still 20 Jan, same `pm`. |
+| 7 | The old figure is the first step. The wheel starts at the source's start, and that date replaces the first step. | Tutoring 300 from 1 Jan on the 28th, New amount 400: tally RM 300 → RM 400, first row 28 Jan at 400, nothing before January. |
+
+**Property test.** Seeded command sequences over three years on a daily clock: pay months with no gaps, one repeat row per
+natural date, `net = step` on each, daily ticks equal one catch-up, app-row amounts never change, pool never above free.
+
+**The prototype doesn't decide these.** This design takes the default shown, and each is one rule to change.
+
+| Case | Default |
+| --- | --- |
+| When a row lands | First tick after local midnight. Its 09:00 is sample data. |
+| Bug 2's fix | Cap the wheel rather than count a row with no calendar cell. It matches Money in's date floor. |
+| How early pay month 0 reaches | Cards back to the first pay month and the When wheel 4 back, as its code does. Money in's form floors at pay month 0's shown start. The move wheel keeps the prototype's lower bound. |
+| A spend said for a day before setup, in the first month | Counts in Spent and Kept, not the limit |
+| A row said for a day before the first pay month ("last month", on day one) | Saved and shown in Data. Counts in no pay month, since none exists. |
+| A future-dated row from speech or Claude | Saved and counted by its date. "Today or earlier" is the form's rule. |
+| "Got 300 for tutoring" or "salary masuk" for a source the app already adds | Filed as a typed row, so it counts twice. Listed as a risk. |
+| A value speech gets wrong | Dropped as `lenient` drops it, leaving a row with no amount, not a held "Add details" |
+| When a new day first lands, if that source already landed this month | Next month. The prototype's rule has only run at 15 Nov; on a real clock it gives Salary a 3-day pay month at RM 339 a day. It differs from the prototype only for a side source that landed earlier that month. |
+| A re-anchor that would pass the row's Until | The row keeps its dates |
+| Future moved months after adding then removing a new starter | Stay dropped, as the prototype drops them on add |
+| "Added by" on Claude's rows | You. The prototype has only App and You. |
+| Claude's, table-full and held Notification words | "Claude changed Rent"; "Money in is full. Salary wasn't added."; "Salary wasn't added. We'll try again." |
+| Notifications beside captures | App rows by their live date, as the prototype lists them, so a top-up sits at its payday. Claude's lines and captures by when they happened. |
+| How long a row's tint lasts | Until the next launch |
+| Settings rows the prototype doesn't show | Keep delete and rename, hide column tools |
+| Connect Claude on a read-only connection, or several | Read-only says "Claude can read your Expenses". Several: Disconnect opens Connected AIs. |
+| A row's check and capture-follow on old apps' Home | Both stay, decision 3 |
+
+## 5. Write rules
+
+**The policy.** `packages/shared/src/records/write-policy.ts`, pure, so the phone reads it too:
+
+```ts
+decide({ policy, origin, actor, op }): { ok: true; signed: boolean } | { ok: false; reason: string }
+// policy: "open" | "locked"; origin: "person" | "app"; actor: "person" | "speech" | "claude" | "app"
+// op: "insert" | "edit" | "delete" | "moveTable" | "moveDate"
+```
+
+| Actor | Open table, typed row | Open table, app row | Locked table |
+| --- | --- | --- | --- |
+| speech (capture, `log_entry`, `confirmCapture`, voice agent) | insert, edit, delete, move table | refused | refused, and hidden from its table list |
+| person | insert, edit, delete | refused; the calendar's `moveStart` only | refused; Fix, Delete and Change your numbers run as commands |
+| claude | insert, edit, delete | refused; a date-only `update_entry` on a starter row maps to `moveStart` | `add_entry`, `update_entry`, `delete_entry` map to commands |
+| app | insert | insert, `moveDate` | applies command effects |
+
+Commands check their human actor, then apply effects as actor `app`. So locked rows have one writer, and the actor is
+recorded on the notice. Then the engine's checks hold everyone to the domain rules: Plan backdating, first Plan row, date
+floors. `signed` is false for speech.
+
+**The one writer.** `src/lib/record-write.ts`: `writeRecords(tx, { tenantId, actor }, op)`, with ops `insert`, `patch`,
+`trash`, `restore`, `moveTable`, `silentPatch`, `stripField`. It replaces `record-create.ts:40`, `record-change.ts:43`,
+`record-trash.ts:24,51`, `pipeline.ts:1099,1300`, `agent/db/write.ts:118,256,313-314`, `ingest/locate.ts:64` and
+`schema-edit.ts:271`.
+
+- PR 6 only moves the writes, so the existing functions keep their signatures and wrap it.
+- PR 7 adds a required `actor` to `createRecord`, `changeRecord`, `trashRecords` and `restoreRecords`, with each caller passing
+  its own. One function serves several actors, and nothing else says who is calling.
+- Speech validates only the keys it changes and keeps stored values, so a voice rename can't erase a −200.
+- A source test fails on any other write to `t.records`, or raw `update records`, `insert into records` or
+  `delete from records`, in `src` or `agent`, leaving out `agent/tests`.
+
+**The backstop.** `withTenant(id, fn, { actor })` sets `app.write_actor` transaction-locally. Trigger `records_write_guard`,
+BEFORE each row on every role:
+
+1. `pg_trigger_depth() > 1`: pass. FK cascades from app and account delete run nested.
+2. No actor counts as speech.
+3. `source` can't change. `source = 'app'` only from actor `app`.
+4. Locked table: actor `app` only.
+5. App row: no delete. Update only by actor `app`, and only when `NEW.data - date_key = OLD.data - date_key`.
+6. Speech: refused when `signed_field_key`'s new value is negative and differs from the old one, so it can edit another field
+   of a typed negative row.
+
+Trigger `fields_guard` refuses column changes when `schema_locked`, with the same depth pass, and lets actor `app` through, so
+Setup can insert its tables' fields. `schema-edit.ts` refuses in words before any model call, and `record-limits.ts` maps the
+constraint, so an older build gets words, not a 500. They raise `check_violation` with their own constraint names, as the limit
+triggers do. They stop forgetful code, not malicious SQL.
+
+**Row origin.** `origin = source === 'app' ? 'app' : 'person'`. `source` is already free text with no contract limit
+(`TableRow.source: string`), and trash copies it. "Added by" is a meta column from it, not a field, so nothing can forge it,
+capture doesn't see it, and it uses no column of the 10.
+
+**Date moves.** `moveStart` is the only path. It writes `data.date`, so `occurred_at` and `updated_at` follow, and it keeps
+`natural`. The trigger's rule 5 lets nothing else through.
+
+**Last edited.** `records.updated_at`. Nothing reads it for display today, and trash already keeps it. `patch` moves it only
+when a stored value differs. `silentPatch` (location fill) and `stripField` (column removal) leave it. `TableRow` gains
+`updatedAt`. A no-op PATCH leaves it alone.
+
+**Capture.**
+
+- Filter inside `captureScopes` (`src/lib/ingest/plan.ts:233`), which covers both call sites, `pipeline.ts:515` and `:537`.
+- Filter `places` (`capture-jobs.ts:325`).
+- `confirmCapture` refuses a locked target in words (`pipeline.ts:1238`).
+- `log_entry` is actor speech with no extra code, because it calls `runCapture`.
+- Locks are fixed at adoption, so the 45 s schema cache is safe.
+
+**The undeployed voice agent.** `agent/db/schema.ts:32` filters its list. `agent/db/write.ts` writes through the module as
+speech. A move's target must be open. The trigger covers it either way.
+
+**MCP.**
+
+- `add_entry`, `update_entry` and `delete_entry` are actor claude. On locked tables they map to commands.
+- App rows are refused with a way forward: "The app added this row. Add a one-off beside it, or use change_numbers."
+- New tool `change_numbers` carries the command union. Existing tools can't say New amount, New day or Stop, and the Connect
+  sheet promises Claude can change the numbers.
+- `describe_app` says which tables are locked.
+- On apps whose `config.engine` is present, each change posts a notice in the same transaction. Gym and To-do have a `config`
+  for `layout`, and post nothing.
+
+## 6. The scheduled job
+
+`startMoneyTick()` from `src/instrumentation.ts`, in `src/lib/money/tick.ts`. Its own gate, `MONEY_TICK_DISABLED`, separate
+from `CAPTURE_JOBS_DISABLED`. First run 5 s after boot, then every 60 s, on unref'd timers. It runs inside today's one web
+service, with no new service and no change to `railway.json`.
+
+**Scan.** Owner connection, as the capture sweep does: `next_due <= localDate(APP_TZ)`, not held or past `retry_at`, oldest first.
+
+**Then a loop, one transaction per payday,** in `withTenant` as actor `app`. Nothing carries over between iterations:
+
+1. `pg_try_advisory_xact_lock` on the app. Busy means skip until the next tick. Transaction-local, so safe under PgBouncer and
+   any replica count (`pipeline.ts:1168` is the precedent). Commands take the same lock, waiting.
+2. Re-read facts and `audit`.
+3. Post exactly one row, dated `shown(natural)`, with its posting, its notice and the cursor forward.
+4. Commit, and start again at 1 for the next payday, oldest first, until caught up.
+
+A command landing between two paydays is seen by the next iteration. Test: a `stopSource` and a `moveStart` injected between
+two catch-up transactions.
+
+- **Stored due state.** `next_natural` is identity; `next_due` is where it lands. `moveStart` changes only `next_due`.
+- **Idempotency.** The cursor, plus the partial unique on `(source_id, natural)`. The row's id is random, so a trash restore
+  can't collide. App rows can't reach the trash. Moves never touch `natural`.
+- **One timezone.** `APP_TZ`, like every other date in the app.
+- **Table full.** Roll back, set `held_reason = 'table_full'`, `retry_at` an hour on, and post one notice with a dedupe key.
+  The retry resumes oldest first with natural dates, and expected rows keep the figures right meanwhile.
+- **Audit failure.** Set `held_reason = 'audit_failed'`, `retry_at` an hour on, log it, and post one `source_held` notice, so
+  nothing builds on a wrong number. The retry and every command re-audit it, and a pass clears the hold. Test: a held source
+  catches up oldest first once fixed.
+- **Other errors.** Back off through `attempts` and `retry_at`.
+
+**Notifications.** `notices(id, tenant_id, app_id, kind, payload jsonb, record_id, actor, dedupe_key, created_at)`, RLS, kinds
+`row_added`, `top_up_added`, `claude_changed`, `source_held`, written in the writer's transaction. Words go in
+`packages/shared/src/logs/notification.ts`; app-row lines follow `poc.html:1433`. New `GET /api/notifications` merges notices
+with `captureLog` by keyset on `(shown_at, id)`. For `row_added` and `top_up_added`, `shown_at` and the date shown come from the
+live row through `record_id`, so a moved row's line follows the move. Everything else uses `created_at`. `/api/captures` stays
+unchanged for old builds. The new route needs its row in `docs/architecture/mobile.md`, because
+`agent/tests/mobile-routes.test.ts` checks that table.
+
+## 7. Setup to app
+
+`POST /api/templates/[slug]/setup { answers, clientKey }`.
+
+- Shared `checkAnswers(spec.setup, answers)`: each step's own rules (at least RM 500, at most RM 100,000, a valid day, names
+  unique), then `setup.checks` (left above 0).
+- One `withTenant` transaction as actor `app`, through a `tx` variant of `applyBlueprint` (`src/lib/ai/blueprint.ts:88`, which
+  opens its own today): the app with `template_slug`, `template_revision` and `config`; tables with their rules; components with
+  `$answers` filled in; `setup.writes`. With an engine, also `engine_state`, the source and its first step, one Salary row dated
+  her last payday with its posting and notice, and `next_due`.
+- `countAdoption` and `invalidateTenantSchema` run after commit.
+- A replayed `clientKey` returns the same app, by a partial unique on `(tenant_id, client_key)`.
+- An injected failure at each step leaves nothing behind.
+- `/adopt` stays for templates with no `setup`. On one with `setup` it returns 400 worded by `x-client`: "Update Storelah to
+  start this template" for a phone, the notice in decision 1 for web.
+
+**First month.** `firstStart` is her last payday and `setupOn` is today. `pm` 0 is the first pay month, and its start can later
+move, as section 4 says. No earlier rows, months or Kept exist. The Ready screen's figure comes from the same engine on the
+phone, and the server recomputes it.
+
+## 8. Build order after #79
+
+Each PR stacks on the one before and retargets to main after two clean reviews. All heavy jobs run one at a time, with one
+simulator.
+
+| Gate | Command |
+| --- | --- |
+| shared | `pnpm -F @storelah/shared typecheck`, `lint`, `test` |
+| checks | `pnpm exec next typegen && pnpm typecheck && pnpm lint && pnpm build` |
+| agent | Fresh PG17 on 5499: `pnpm db:migrate && pnpm agent:test && pnpm db:check-isolation` |
+| upgrade | `.github/workflows/tests.yml:91-149`: `scripts/migrate-folder.ts` from the base, its inserts, `pnpm release` twice. From PR 7, also insert an app, table, fields, rows and a trashed row before migrating, then edit, trash, restore, remove a column and delete the app after. |
+| drizzle | `pnpm db:generate` writes nothing |
+| smoke | `pnpm smoke:mobile` |
+| mobile | `CI=1 sh apps/mobile/scripts/gates.sh` |
+| sim | One simulator, screenshot beside `poc.html`, with `scripts/seed-expenses-sample.ts` (PR 19) and non-production `MONEY_TODAY=2026-11-15` |
+
+`checks` runs on every PR. A PR touching `packages/shared` also runs `shared` and `mobile`, as `mobile.yml` does. The Verify
+column lists the rest. `apps.config` arrives in PR 10, and adoption starts writing it in PR 14.
+
+| # | Scope | Main files | Migration | Tests | Verify |
+| --- | --- | --- | --- | --- | --- |
+| 1 | Four tables | `domain/limits.ts`, `data-model.md`, `shared/test/domain.test.ts`, `PROMPTS-BUILD-CHAT/README.md`. `spec.ts:86`, `rules.ts:45`, `structure.ts:32`, `blueprint.ts:72` and both prompts read the constant. | 0014: `collections_limit` | Four allowed, fifth refused by app and trigger | agent upgrade |
+| 2 | Money: calendar, values | `money/{ymd,calendar,schedule,values}.ts` | | Golden figures, naming, first month, three money-in cases, no amount | shared |
+| 3 | Money: sources | `money/commands.ts`: `newAmount`, `newDay`, `stopSource`, `removeSource`, `addSource` | | Bugs 1, 5, 7; re-anchoring; new day in a landed month | shared |
+| 4 | Money: commitments, Plan | `commands.ts`: `changeCommitments`, `changeEnds`, `changeKeep`, `fixCommitment`, `fixPlan`, `deleteRow`, `restoreRow` | | Bugs 3, 4, 6 | shared |
+| 5 | Money: move, audit | `commands.ts`: `moveStart`, `differentAmount`, `previewChange`; `money/audit.ts` | | Bug 2, property test | shared |
+| 6 | One writer, no new rules | `src/lib/record-write.ts`, all listed sites, `TableRow.updatedAt` | | One-writer source test; no-op PATCH, locate and column removal keep `updated_at` | agent smoke |
+| 7 | Policy, actor, guards | `records/write-policy.ts`, `db/client.ts`, `record-{create,change,trash}.ts`, record routes, `mcp/write-tools.ts`, `agent/db/write.ts`, `schema-edit.ts`, `record-limits.ts`, `wireCollection`, contracts | 0015: `collections` columns, both guards | Actor matrix on Postgres, direct SQL refused, app and account delete pass with a locked table that has fields, older build's column calls refused in words | agent upgrade drizzle smoke |
+| 8 | Capture paths | `ingest/plan.ts`, `capture-jobs.ts`, `pipeline.ts`, `agent/db/*` | | Locked table never filed or confirmed; agent's list and move; a voice rename keeps a −200 | agent |
+| 9 | Signed amounts | `registry/fields.ts`, `registry/validate.ts` and its web wrapper | | Speech's minus stores no negative, speech edits another field of a negative row, Ajv parity | agent |
+| 10 | Money storage, numbers route | `src/lib/money/store.ts`, `numbers` and `money` routes, `withTenant` isolation, contracts, `mobile.md`, an engine app fixture | 0016: `repeat_sources`, `repeat_postings`, `notices`, `apps.engine_state`, `apps.config` | Replay, concurrent commands, isolation, repeatable read, one-off delete and date edit | agent upgrade drizzle smoke |
+| 11 | The tick, Notifications feed | `src/lib/money/tick.ts`, `instrumentation.ts`, `api/notifications`, `logs/notification.ts` | | Two racing ticks, catch-up with injected commands, move then tick, restore, full table, held then fixed, figures before and after, live-row dates | agent smoke |
+| 12 | MCP | `mcp/write-tools.ts`, `change_numbers`, `mcp.md` | | Locked rows within rules, app rows refused, off-start From refused, notices on engine apps only, `log_entry` can't reach locked | agent |
+| 13 | Spec v2 | `templates/spec.ts`, `toBlueprint` throw, `lintPage`, Gym and To-do v2, Expenses v2 fixture with tables, setup, engine and forms only, not seeded | | Old specs snapshot, migrate before check, locked with no engine refused, the fixture's `day` passes the seed path | agent smoke |
+| 14 | Adoption link, `layout.fixed` | `templates/templates.ts`, `wireApp`, contracts, `api/build/route.ts`, `views`, `views/design`, `components/[id]`, `components/order`, field, `spec` and `POST /api/templates` routes | 0017: `template_slug`, `template_revision`, `client_key` | One refusal test per route, a saved conversation's slug refused | agent upgrade drizzle smoke |
+| 15 | Setup route | `templates/setup.ts`, `ai/blueprint.ts`, `setup` route | | Injected failure, replay, first month, a no-engine setup that sets Gym's `cost` | agent smoke |
+| 16 | Blocks: vocabulary | `registry/types/blocks.ts`, `blocks/{catalogue,check,bind}.ts`, `TEMPLATE_COMPONENT_TYPES`, `apps/mobile/src/renderer/views/blocks.tsx` drawing `summary` only, as `VIEWS` needs a view | | Three cards and fixtures pass, money rule refusals, `checkPage`, Expenses fixture gains its cards | shared mobile |
+| 17 | Blocks: reads | `records.ts`, `component-data.ts`, web `Renderer.tsx`, data route `?page` and `?surface` | | Fixtures match their widgets, trend and 30 visits included; tick between reads | agent smoke |
+| 18 | Blocks: web, previews | web `views/blocks.tsx`, `preview-data.ts`, `templates` route, `component-registry.md` | | Preview matches Postgres; `x-catalogue` hides a template after the cache | agent smoke |
+| 19 | Sample and clock | `scripts/seed-expenses-sample.ts` behind `local-only.ts`, through the setup route as the tenant's draft; one server clock read by `overviewData`, `appBundleResponse`, the money route and the tick; `mobile-e2e-seed.ts` | | `MONEY_TODAY` refused in production | agent smoke |
+| 20 | Pager alone | `ui/Pager.tsx` on a fixture screen | | Jest | mobile, device |
+| 21 | Mobile runtime | `renderer/tree/*` (bind, actions, store, `card`, `stack`, `row`, `text`), `views/blocks.tsx`, `Renderer.tsx` (`stacksCards` true for `blocks`, `canEdit` false under `layout.fixed`), `AppPage.tsx`, `queries/data.ts`, `no-hex` `DIRS` | | Jest on bind, unknown block, unknown action, `scrollTo` | mobile sim |
+| 22 | Daily spending | `renderer/tree/{title,reveal,lines,figure,meter,pager,dayColumns}.tsx`; the sky look's `--color-*` tokens in `tokens.css` and `theme/tokens.ts`: `--b1` to `--b5` with dark values, `--paper*`, `--new`, the sign colours | | Jest, first month's lines | mobile sim |
+| 23 | Calendar, `Spent ›` | `renderer/tree/{payCalendar,dayCards,limitBar,monthHeader,note,keyRows}.tsx`. The pill is inert until PR 30. | | Jest, target page fetched before the glide | mobile sim |
+| 24 | Salary breakdown, eye | `renderer/tree/{hiddenAmount,stackedBar,ring}.tsx` | | Jest | mobile sim |
+| 25 | Home: one pager | `features/home/HomeScreen.tsx` swaps `Gesture.Pan` for `Pager`, no visible change | | `__tests__/home/*` unchanged | mobile sim |
+| 26 | Home: header, cards | `HomeScreen.tsx`, `TopSheet.tsx`, `AppSwitcher.tsx`, `today.ts`, `glance.ts`, `?surface=home`, `config.home.order` | | Jest; Gym and To-do keep their cards | mobile sim |
+| 27 | Home: Entries half | `TodayCard.tsx`, `today.ts`, `__tests__/home/*`, `.maestro/home.yaml`; replaced components go | | Jest; `home.yaml`; old apps keep the check and capture-follow | mobile sim |
+| 28 | Dock rules | `features/shell/FloatingTabBar.tsx`, `app/(tabs)/_layout.tsx` | | Jest for where the dock shows | mobile sim |
+| 29 | Template page, setup runner | `features/templates/{TemplateDetail,TemplateActions}.tsx`, `features/build/{Preview,Pick}.tsx`, `features/setup/*`, `no-hex` `DIRS` | | Maestro subset | mobile sim |
+| 30 | Change flows, start wheel | `features/numbers/*`, a deep link in E2E builds only until PRs 31 and 33 add the way in, the pill's sheet, `no-hex` `DIRS` | | Maestro subset, wheel bounds | mobile sim |
+| 31 | Data | A new Expenses Data view beside `renderer/blocks/DataGrid.tsx`, `features/app/DataTables.tsx`, rows route `?q` and date order | | Maestro subset; apps with no `data` keep today's grid | mobile sim |
+| 32 | Drawers | `features/record/RecordSheet.tsx` and fixed sheets | | Maestro subset, "Taken off", tint | mobile sim |
+| 33 | Settings, Connect Claude | `features/structure/*`, `features/app/AppPage.tsx`, the Connect sheet on `useConnections` | | Maestro subset | mobile sim |
+| 34 | Notifications | `features/logs/LogsFeed.tsx` | | Maestro subset | mobile sim |
+| 35 | Native mic | `features/capture/GlassOrb.tsx`, `features/shell/StaticOrb.tsx`. No native rebuild, because Skia is already linked. | | | mobile, device |
+| 36 | Web and build paths | `templates/[slug]/TemplateActions.tsx`, `TemplatePreviewSheet.tsx`, web `DataTables.tsx` | | Notice shown, Add hidden on locked, app rows read-only | smoke |
+| 37 | Publish Expenses | `src/lib/templates/defaults.ts`, Gym's `home`, tests that assert the old spec, `agent/tests/build-chat-base.test.ts`, `.maestro/*`, docs. `seed-widget-samples.ts` and `mobile-e2e-seed.ts` adopt Expenses through setup instead of `toBlueprint`. | | Full Maestro | agent upgrade sim |
+
+PR 37 merges last, because `templates:seed` rewrites defaults by slug on every deploy.
+
+**What it replaces from PR #78, in `defaults.ts`:** `FINANCE_BUDGET` (`:288`, `:341`), the four Expenses cards and their "no
+daily allowance" comment (`:332-351`), `owed`, `owed_by`, `note`, the Bills and Family categories, the `All spending` columns,
+and the story and seven examples (`:295-297`). `component-registry.md:86`'s sentence on Expenses' budget goes too. Gym, To-do,
+the widget kinds and the `story` and `examples` columns stay. `rank` loses its only user and stays.
+
+## 9. Risks and founder decisions
+
+**Risks.**
+
+- **Engine mismodel.** Built first, on figures from the running prototype, with a property test.
+- **The mic.** The lens bends only its own sphere (`.orb .lens`, `poc.html:185`), through an `feDisplacementMap` at scales 19,
+  20 and 22 per channel (`#liquid`, `poc.html:740`). That isn't the backdrop displacement `working-notes.md` bans. The installed
+  Skia has the same filter: one static `Skia.ImageFilter.MakeDisplacementMap` per channel from the prototype's PNG, with
+  `MakeColorFilter` and `MakeBlend` in screen mode. Only the bars under it change per frame. A `RuntimeShader` filter can't sample
+  a second image, so `MakeRuntimeShaderWithChildren` is the fallback. Only a device shows how close it gets and what it costs.
+- **Pagers on Hermes.** Height easing may stutter. PR 20 proves it alone on a device before anything else builds on it.
+- **Block creep.** Closed schemas refuse style keys. A block request needs a review.
+- **Speech's sign errors and repeats.** "Unpaid leave 200" may file as +200, and "Got 300 for tutoring" for a source the app
+  already adds counts twice. Rules can't see either.
+- **An in-process timer.** Downtime delays rows but not figures. Live replica count is unknown, and the locks don't depend
+  on it.
+- **Guard cost.** One collection lookup per row written, beside `records_count_insert`'s own. Old apps stay on open tables and
+  pass at once.
+- **Stack length.** 37 PRs is many, but each is reviewable, and PRs 2-5, 20 and 35 stand alone.
+- **Unknown:** whether phone builds are in users' hands, and whether CI billing is fixed. Older builds lose nothing they have,
+  and gates run locally either way.
+
+**Decisions for the founder.** The build goes ahead on the recommendations below; the founder hasn't confirmed them yet.
+
+1. **Starting Expenses on web.** Web has no setup and no desktop design exists. Show "Set this up in the Storelah app", or
+   build a plain web form from the same steps? **Recommend the notice.** The form can come later from the same config, but
+   until then a web-only person can't start Expenses.
+2. **Setup's first screens.** The prototype opens on Aina's RM 3,300 and six commitments, because it has only her data. Start
+   empty, or with those as examples? **Recommend empty**, with Keep at 20%.
+3. **Old apps on Home.** There's one Home and it pages every app, while old apps are meant to be untouched. **Recommend the
+   new shell for every app**, with old apps keeping their own cards and rows, ticking a row off where its table can, and Home
+   following a filed capture with its landing flight, on every app. The prototype simulates no speech, so it decides neither. The
+   alternative is maintaining two Homes.
+
+## Rejected
+
+- **`custom` v2 as the stored component.** A version bump breaks saved custom views on older builds, and its schema is
+  non-recursive on purpose.
+- **Normalised money tables and `money_commands`.** Nothing queries payday history or moves on their own, and commands are
+  idempotent by content. Five tables and five RLS policies buy nothing.
+- **`records.meta`, money columns on `records`, `records.origin`, `edited_at`.** A side table keeps `records` generic and keeps
+  hidden facts out of every plain select. `source` and `updated_at` already do the other two jobs.
+- **Storing Changes by pay-month index.** It needs a second representation beside Data's From dates. Dates plus one re-anchor
+  stay closest to the prototype. `pm` stays on the wire only, where an offset would shift at midnight.
+- **A `widget` block wrapping widgets inside trees.** A `widget` card already sits on the page. Retire kinds by mapping them.
+- **A second tree renderer on web.** The settled scope is that web isn't redesigned, and `summary` also serves older builds.
+- **`upgradeSpec()` reading v1 as v2.** Optional keys leave v1 untouched with less code.
+- **Merging notices into `/api/captures` behind a header.** A new route leaves the old contract alone.
+- **`seq` action, `components.key` column, a `catalog` number in every config.** A tap is already a list, `config.key` needs no
+  migration, and the build walks the tree anyway.
+- **A list of approved lines for AI edits.** It moves a card's words out of its config. Ops can't edit text on money cards
+  instead.
+- **Locked tables with no engine, and a generic Fix for them.** Nothing asks for one yet, and it can ship additively.
+- **Other bug fixes.** Bug 7 with no wheel: the prototype's flow has one, and a later start for the new amount is legitimate.
+  Bug 2 counting a row with no calendar cell: its Money in total would no longer match its marks. An Undo batch for bug 3:
+  the prototype offers no Undo on that flow.
+- **Stored executable UI.** ADR-004 decided this.

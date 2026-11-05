@@ -1,0 +1,124 @@
+# Storelah
+
+Storelah stores what a person says or types as entries in their own apps, and shows those entries back as views. This
+glossary names the things a person meets in those apps and in the templates they start from.
+
+## Apps and entries
+
+**App**:
+One of the person's own trackers, such as Gym or Expenses, holding one or more tables.
+_Avoid_: Project, workspace, tracker
+
+**Component**:
+One card or section on an app's page, saved as data: the blocks it shows, what they read and what a tap does. It never
+contains code.
+_Avoid_: Widget (for new work), custom view
+
+**Block**:
+A piece of interface the app ships, such as a figure, a ring or a pay-month calendar, that components are built from.
+_Avoid_: Primitive, element
+
+**Table**:
+One kind of thing an app keeps, with the same columns for every entry, like one sheet in a spreadsheet.
+_Avoid_: Collection (in anything a person reads), list
+
+**Entry**:
+One row in a table: one thing said or typed, filed with its values.
+_Avoid_: Record, item, transaction
+
+**Change**:
+A new value for something an app already keeps, such as rent being 800 from January, added as a new entry that counts
+from its date; days before that date keep the old value. Money in and commitments are what happened, so they can change
+from a date already passed; a Plan is what a person means to do, so it cannot.
+_Avoid_: Update, edit (for this)
+
+**Correction**:
+Fixing an entry a person typed wrong by editing it directly, which changes every day it already counted on. Rows the app
+added by itself are never corrected; a person adds another row instead, which can be negative if it comes just once.
+_Avoid_: Change, amendment
+
+## Templates
+
+**Template**:
+A ready-made app built around one persona's routine; starting from it copies its tables and views into a new app.
+_Avoid_: Starter (when meaning a featured template), preset
+
+**Persona**:
+The one specific person a template is built around, with their numbers and their habit that goes wrong.
+_Avoid_: Target user, segment
+
+**Story**:
+The short paragraph on a template's page saying the persona's pain and what the app does about it.
+_Avoid_: Good for, description, about
+
+**Setup**:
+The short step-by-step flow, one question per screen with checked inputs, that sets a template's own numbers (its
+salary, plan and commitments); changing them later goes through the same checked steps.
+_Avoid_: Onboarding (in anything a person reads), settings form, edit
+
+**Example phrase**:
+A short sentence a person can say to add an entry, listed under "Say it like this" on a template's page.
+_Avoid_: Prompt, hint, sample
+
+## Money
+
+**Commitment**:
+An amount that leaves every month before any spending, such as rent, a car loan, PTPTN, money to family or an
+instalment. It runs from its From date until its Until date, or stays ongoing if it has none.
+_Avoid_: Bill, fixed cost, recurring expense, subscription
+
+**Spending**:
+What a person pays for day to day, one entry at a time, on top of commitments. It is never planned ahead and never
+repeats by itself, which is what separates it from a commitment.
+_Avoid_: Expense, cost, transaction
+
+**Savings share**:
+The percentage of what is left after commitments that a person puts aside before spending ("save 40%").
+_Avoid_: Savings rate (that is a share of the whole salary), savings goal
+
+**Kept**:
+What is left of a pay month's money after its commitments and spending; the savings share is the least a person aims
+to keep by the next payday.
+_Avoid_: Left, saved, balance, leftover
+
+**Free to spend**:
+What is left of the money in after the pay month's commitments and the savings share: the most a person can spend in
+the pay month.
+_Avoid_: Budget, disposable income, balance, allowance
+
+**Plan**:
+The savings share a person means to keep, kept as rows in its own table; each row counts from its From date until the
+next row starts, and a row cannot be backdated. Salary is not part of the Plan.
+_Avoid_: Settings, config, threshold, goal (in anything a person reads)
+
+**Money in**:
+Money that reaches a person, either every month or just once, kept as rows in its own table, one for each source. What
+repeats, such as a Salary or tutoring, gets a new row from the app on its own day; only a Salary starts a new pay month.
+_Avoid_: Income (in anything a person reads), deposit, credit
+
+**Salary**:
+Pay that repeats every month on its payday: when the day comes, the app adds a row to Money in by itself, for what the
+last pay month's Salary rows and top-ups came to. No fixed figure is kept; the rows are the amount. A new amount can
+start from a date already passed.
+_Avoid_: Plan (for this), recurring income
+
+**Top-up**:
+A row the app adds when a new Salary amount is entered late, for the difference on each Salary row already added, on
+that row's date. The earlier row stays as it was.
+_Avoid_: Replacement, overwrite
+
+**Payday**:
+The day of the month a person sets for their Salary to land, which starts a new pay month.
+_Avoid_: Pay date, salary date
+
+**Pay month**:
+The days from one payday to the day before the next, whether or not money landed, named after the calendar month it
+ends in, so 28 Jun to 27 Jul is July. Money in, commitments and spending all count in the pay month their date falls in.
+When pay lands on a different day, a person can move that one pay month's start, which moves its Salary row with it and
+leaves the payday as it was.
+_Avoid_: Month (when the dates matter), pay cycle, billing cycle
+
+**Daily limit**:
+What is left of free to spend divided by the days to the next payday, worked out again each morning, so overspending
+one day lowers every day after it.
+_Avoid_: Allowance, per-day budget, advised limit
