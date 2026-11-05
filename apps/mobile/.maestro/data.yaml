@@ -1,0 +1,235 @@
+# Data and its drawers (`poc.html` myData, SHEETS): the tabs, a search, adding a spend, a row the app added, Fix this row and
+# Notifications. It runs only when told, on an app seeded with mobile-e2e-seed.ts --expenses, which writes to it:
+#   maestro test -e EXPENSES=1 -e APP=<app's slug> apps/mobile/.maestro/data.yaml
+appId: com.storelah.app
+name: Data and drawers
+tags: [data]
+---
+- runFlow:
+    when:
+      true: ${EXPENSES == '1'}
+    commands:
+      - openLink: storelah://apps/${APP}?view=data&table=expenses
+      - extendedWaitUntil:
+          visible:
+            id: "data-search"
+          timeout: 30000
+      - assertVisible: "Spending"
+      - assertVisible: "Money in"
+      - assertVisible:
+          id: "data-tab-commitments"
+      - assertVisible:
+          id: "data-tab-plan"
+      - takeScreenshot: SIM-DATA-spending
+      # Add a spend: its checks, and the row tinted at the top.
+      - tapOn:
+          id: "data-add"
+      - extendedWaitUntil:
+          visible: "Add a spend"
+          timeout: 5000
+      # The sheet rises again as its keyboard comes.
+      - waitForAnimationToEnd
+      - tapOn:
+          id: "row-save"
+      - assertVisible: "Say what it was."
+      - tapOn:
+          id: "row-item"
+      - inputText: "Maestro lunch"
+      - tapOn:
+          id: "row-amount"
+      - inputText: "12.5"
+      - takeScreenshot: SIM-DATA-add
+      - tapOn:
+          id: "row-save"
+      - extendedWaitUntil:
+          visible: "Maestro lunch.*"
+          timeout: 10000
+      - takeScreenshot: SIM-DATA-tinted
+      # Sideways the table goes first; at its right end the row swipes, and Delete offers Undo.
+      - swipe:
+          start: "90%,40%"
+          end: "10%,40%"
+          duration: 300
+      - takeScreenshot: SIM-DATA-sideways
+      - swipe:
+          start: "85%,40%"
+          end: "45%,40%"
+          duration: 400
+      - extendedWaitUntil:
+          visible:
+            id: "table-expenses-delete"
+          timeout: 3000
+      - takeScreenshot: SIM-DATA-swiped
+      - tapOn:
+          id: "table-expenses-delete"
+      - extendedWaitUntil:
+          visible:
+            id: "flow-toast-undo"
+          timeout: 5000
+      - takeScreenshot: SIM-DATA-deleted
+      - tapOn:
+          id: "flow-toast-undo"
+      - swipe:
+          start: "50%,40%"
+          end: "95%,40%"
+          duration: 300
+      # The table's header stays under the bar.
+      - swipe:
+          start: "50%,70%"
+          end: "50%,30%"
+          duration: 400
+      - takeScreenshot: SIM-DATA-scrolled
+      - swipe:
+          start: "50%,30%"
+          end: "50%,70%"
+          duration: 400
+      # Search goes through every row, in the words shown.
+      - tapOn:
+          id: "data-search"
+      - inputText: "maestro"
+      - extendedWaitUntil:
+          visible:
+            id: "data-count"
+          timeout: 5000
+      - assertVisible: "1 result"
+      - takeScreenshot: SIM-DATA-search
+      - tapOn:
+          id: "data-search-clear"
+      - hideKeyboard
+      # Money in: a row the app added is read only.
+      - tapOn:
+          id: "data-tab-income"
+      - extendedWaitUntil:
+          visible: "Salary.*"
+          timeout: 10000
+      - takeScreenshot: SIM-DATA-money
+      - tapOn: "Salary.*"
+      - waitForAnimationToEnd
+      - extendedWaitUntil:
+          visible:
+            id: "row-different"
+          timeout: 5000
+      - assertVisible: "Added by.*"
+      - takeScreenshot: SIM-DATA-app-row
+      - tapOn:
+          id: "row-drawer-close"
+      # Commitments: read only, with Fix this row, and the bar changes.
+      - tapOn:
+          id: "data-tab-commitments"
+      - extendedWaitUntil:
+          visible:
+            id: "data-change"
+          timeout: 10000
+      - takeScreenshot: SIM-DATA-commitments
+      - tapOn: "Rent.*"
+      - extendedWaitUntil:
+          visible:
+            id: "row-fix"
+          timeout: 5000
+      - takeScreenshot: SIM-DATA-locked
+      - tapOn:
+          id: "row-fix"
+      - extendedWaitUntil:
+          visible: "Fix Rent"
+          timeout: 5000
+      - waitForAnimationToEnd
+      - takeScreenshot: SIM-DATA-fix
+      - tapOn:
+          id: "flow-back"
+      # Plan.
+      - extendedWaitUntil:
+          visible:
+            id: "data-tab-plan"
+          timeout: 5000
+      - tapOn:
+          id: "data-tab-plan"
+      - extendedWaitUntil:
+          visible:
+            id: "table-plan-row-1"
+          timeout: 10000
+      - takeScreenshot: SIM-DATA-plan
+      # Fix this row on a Plan row that has started asks only its share.
+      - tapOn:
+          id: "table-plan-row-1"
+      - extendedWaitUntil:
+          visible:
+            id: "row-fix"
+          timeout: 5000
+      - takeScreenshot: SIM-DATA-plan-row
+      - tapOn:
+          id: "row-fix"
+      - extendedWaitUntil:
+          visible:
+            id: "flow-keep-30"
+          timeout: 5000
+      - waitForAnimationToEnd
+      - tapOn:
+          id: "flow-keep-30"
+      - takeScreenshot: SIM-DATA-fix-keep
+      - tapOn:
+          id: "flow-next"
+      - extendedWaitUntil:
+          visible:
+            id: "table-plan-row-1"
+          timeout: 15000
+      - takeScreenshot: SIM-DATA-fixed
+      # Settings and Connect Claude.
+      - openLink: storelah://apps/${APP}?view=structure
+      - extendedWaitUntil:
+          visible:
+            id: "settings-change"
+          timeout: 10000
+      - assertVisible: "Made from.*"
+      - takeScreenshot: SIM-SETTINGS
+      - tapOn:
+          id: "app-claude"
+      - extendedWaitUntil:
+          visible: "Connect Claude"
+          timeout: 5000
+      - takeScreenshot: SIM-CONNECT
+      - tapOn:
+          id: "connect-later"
+      # Extra money opens the Add money in drawer on Money in.
+      - tapOn:
+          id: "settings-change"
+      - extendedWaitUntil:
+          visible: "What's changed?"
+          timeout: 10000
+      - tapOn: { id: "numbers-row-0" }
+      - extendedWaitUntil:
+          visible: "Add money in"
+          timeout: 10000
+      - waitForAnimationToEnd
+      - takeScreenshot: SIM-DATA-extra-money
+      - tapOn:
+          id: "row-drawer-close"
+      # Notifications lists the app's rows.
+      - openLink: storelah://notifications
+      - extendedWaitUntil:
+          visible: ".*Salary added.*"
+          timeout: 15000
+      - takeScreenshot: SIM-NOTIFICATIONS
+      # Home's rows open the same drawers.
+      - openLink: storelah://apps
+      - extendedWaitUntil:
+          visible: "Chicken rice.*"
+          timeout: 15000
+      - tapOn: "Chicken rice.*"
+      - extendedWaitUntil:
+          visible: "Edit spend"
+          timeout: 5000
+      - waitForAnimationToEnd
+      - takeScreenshot: SIM-HOME-drawer
+      - tapOn:
+          id: "row-drawer-close"
+      # An app with no data config keeps today's grid and its bar.
+      - openLink: storelah://apps/exercise?view=data
+      - extendedWaitUntil:
+          visible:
+            id: "data-tables-picker"
+          timeout: 15000
+      - assertVisible:
+          id: "app-settings-button"
+      - assertNotVisible:
+          id: "data-bar"
+      - takeScreenshot: SIM-DATA-old-app

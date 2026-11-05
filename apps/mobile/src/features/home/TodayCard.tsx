@@ -71,7 +71,13 @@ import { FreshRemoveButton, useRemoveFresh } from "@/renderer/FreshRemove";
 import { EntryRow, type RowTone } from "@/renderer/blocks/EntryRow";
 import { TaskRow } from "@/renderer/blocks/TaskRow";
 import { FILED_REST_MS } from "@/store/dock";
+import { tableDataOf } from "@storelah/shared/templates/data-view";
+
+import { FlowToast } from "@/features/numbers/FlowToast";
+import { RowDrawer } from "@/features/record/RowDrawer";
+import { useSession } from "@/lib/auth/session";
 import { useFreshRow } from "@/store/fresh";
+import { useRowTinted } from "@/store/tinted";
 import { mergePending, useRoutedEntries } from "@/store/pending";
 import { label as platformLabel } from "@/ui/copy";
 import { haptic } from "@/ui/haptics";
@@ -290,7 +296,15 @@ export function TodayCard({
   const total = summary.data?.total;
   const slug = bundle?.app.slug ?? "";
   const tableKey = collection?.key ?? "";
-  const openRow = useCallback((id: string) => router.push(LINKS.record(slug, tableKey, id)), [router, slug, tableKey]);
+  // A template's table opens its row in its drawer, over Home. Others open the entry's sheet.
+  const [drawerRow, setDrawerRow] = useState<string | null>(null);
+  const drawers = !!tableDataOf(bundle?.app.config)[tableKey];
+  const writable = useSession().state === "ready";
+  const openEntry = useCallback(
+    (id: string) => router.push(LINKS.record(slug, tableKey, id)),
+    [router, slug, tableKey],
+  );
+  const openRow: (id: string) => void = drawers ? setDrawerRow : openEntry;
   // Another app brings another list: back to the top of the page (a capture landing elsewhere moves the app from anywhere).
   const listedSlug = useRef(slug);
   useEffect(() => {
@@ -458,6 +472,16 @@ export function TodayCard({
           <QuietToast message={(fresh.toast ?? note)!} testID="home-today-toast" />
         </PaperInkProvider>
       ) : null}
+      {drawerRow && bundle && collection ? (
+        <RowDrawer
+          bundle={bundle}
+          col={collection}
+          target={{ kind: "row", id: drawerRow }}
+          canEdit={writable}
+          onClose={() => setDrawerRow(null)}
+        />
+      ) : null}
+      <FlowToast />
     </View>
   );
 }
@@ -736,6 +760,7 @@ const ItemRow = memo(function ItemRow({
   onOpen,
 }: ItemRowProps) {
   const fresh = useFreshRow(item.id);
+  const tinted = useRowTinted(item.id);
   const reduced = useReducedMotion();
   // Checked (its ring closed and the change made): the filled check rests a moment, then the row fades (and slides, unless Reduce Motion is on) out.
   const shown = useSharedValue(1);
@@ -770,7 +795,7 @@ const ItemRow = memo(function ItemRow({
     <Animated.View
       entering={FADE_IN}
       exiting={fresh ? FADE_OUT : undefined}
-      style={[leave, fresh && styles.fresh]}
+      style={[leave, (fresh || tinted) && styles.fresh]}
       testID={`home-today-row-${item.id}`}
     >
       {todo ? (

@@ -1,6 +1,6 @@
-// The Notifications feed (web notifications/NotificationsFeed.tsx): what was said or typed, grouped by day like a
-// phone's notifications, one text row per entry named for the app it went into ("Unsaved" when none) with one quiet
-// status, and an unread dot for what arrived since the last visit. Days are labelled against the server's clock (`now`
+// The Notifications feed (web notifications/NotificationsFeed.tsx): what was said or typed and the money engine's lines,
+// grouped by day like a phone's notifications, one text row per entry named for the app it went into ("Unsaved" when none)
+// with one quiet status, and an unread dot for what arrived since the last visit. Days are labelled against the server's clock (`now`
 // on the first /api/captures page). A row opens its detail sheet (app/capture/[id].tsx). `entry`
 // (storelah://notifications?entry=<id>) scrolls to that row, highlights it and opens it, once per link. With `app` (an
 // app id) it is that app's Recordings view: only its entries, so no app name on each, and no unread dots, since a visit
@@ -21,8 +21,9 @@ import { timeOfDay } from "@storelah/shared/logs/days";
 import { NOTIFICATION_LOAD_FAILED } from "@storelah/shared/logs/notification";
 
 import { heldSaveLine, useHeldSaves } from "@/features/capture/held/saves";
+import { fullDate } from "@/renderer/tree/days";
 import { LINKS } from "@/lib/links";
-import { serverNow, useCaptures, type CapturesPage } from "@/lib/api/queries/captures";
+import { isNotice, serverNow, useFeed, type FeedRow, type NoticeFeedRow } from "@/lib/api/queries/captures";
 import { isUnread, useLogsVisit } from "@/store/logs-visit";
 import { Banner } from "@/ui/Banner";
 import { Skeleton } from "@/ui/Skeleton";
@@ -33,8 +34,11 @@ import { DayHeader, LogRow, dayItems, type DayItem } from "./LogRow";
 import { notificationOf, titleOf } from "./marks";
 import { useWatchCaptures } from "./watch";
 
-export type CaptureRow = CapturesPage["rows"][number];
-type Item = DayItem<CaptureRow>;
+export type CaptureRow = Exclude<FeedRow, NoticeFeedRow>;
+type Item = DayItem<FeedRow>;
+
+/** Where a row sits in the list: a capture by when it happened, an app row by its live date. */
+const rowAt = (row: FeedRow) => (isNotice(row) ? row.shownAt : row.createdAt);
 
 const getItemType = (item: Item) => item.type;
 const keyExtractor = (item: Item) => item.key;
@@ -69,7 +73,7 @@ export function LogsFeed({
     hasNextPage,
     isFetchingNextPage,
     dataUpdatedAt,
-  } = useCaptures({ app });
+  } = useFeed({ app });
   const markVisited = useLogsVisit((s) => s.markVisited);
   const saves = useHeldSaves((s) => s.saves);
   // The last visit as it stood when this visit began: it drives this visit's dots, so recording the visit below does
@@ -78,9 +82,12 @@ export function LogsFeed({
 
   const rows = useMemo(() => data?.pages.flatMap((p) => p.rows) ?? [], [data]);
   const now = serverNow(data) ?? new Date(dataUpdatedAt).toISOString();
-  const items = useMemo(() => dayItems(rows, (c) => c.createdAt, new Date(now)), [rows, now]);
+  const items = useMemo(() => dayItems(rows, rowAt, new Date(now)), [rows, now]);
   // Entries still being worked on (here, on the web or another device) flip to their outcome while the screen is open.
-  const processing = useMemo(() => rows.filter((c) => c.status === "processing").map((c) => c.id), [rows]);
+  const processing = useMemo(
+    () => rows.flatMap((c) => (!isNotice(c) && c.status === "processing" ? [c.id] : [])),
+    [rows],
+  );
   useWatchCaptures(processing);
 
   // As on the web (useLastVisit), the visit is recorded as soon as the screen is shown, so it does not depend on how
@@ -90,7 +97,7 @@ export function LogsFeed({
   const newest = useRef<string | undefined>(undefined);
   const loaded = useRef(false);
   useEffect(() => {
-    newest.current = rows[0]?.createdAt;
+    newest.current = rows.find((r) => !isNotice(r))?.createdAt;
     loaded.current = data !== undefined;
   });
   useFocusEffect(
@@ -159,6 +166,18 @@ export function LogsFeed({
     ({ item }: { item: Item }) => {
       if (item.type === "header") return <DayHeader label={item.label} />;
       const c = item.row;
+      if (isNotice(c)) {
+        // `poc.html` notifications: its line, and under it the date of the row it's about. Nothing opens.
+        return (
+          <LogRow
+            testID={`notice-${c.id}`}
+            title={c.text}
+            meta={c.date ? fullDate(c.date) : timeOfDay(c.shownAt)}
+            divider={!item.last}
+            line
+          />
+        );
+      }
       const n = notificationOf(c);
       // A choice made in the held drawer, still saving in the background (or just saved, or failed): its own words.
       const save = saves[c.id];
@@ -271,9 +290,7 @@ export function LogsFeed({
           </View>
         ) : data ? (
           <Text tone="ink2" style={styles.pad}>
-            {scoped
-              ? "Nothing said yet. Tap the orb and talk; it saves into this app."
-              : "Everything you say or type will be listed here. Tap the orb and talk."}
+            {scoped ? "Nothing said yet. Tap the orb and talk; it saves into this app." : "Nothing yet."}
           </Text>
         ) : null
       }

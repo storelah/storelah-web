@@ -65,7 +65,14 @@ describe("the money store", { skip }, () => {
 
   const fresh = () => lib.makeEngineApp(tenantId, TODAY);
   const facts = async (app: EngineApp) => (await lib.loadMoney(tenantId, app.slug, TODAY))!;
-  const run = (app: EngineApp, command: Parameters<Lib["runCommand"]>[2]) => lib.runCommand(tenantId, app.slug, command, "person", TODAY);
+  /** What a command said, without the rows it touched, which data-rows.test.ts reads. */
+  const said = (outcome: Awaited<ReturnType<Lib["runCommand"]>>) => {
+    if (!outcome?.ok) return outcome;
+    const { rows, ...rest } = outcome;
+    void rows;
+    return rest;
+  };
+  const run = (app: EngineApp, command: Parameters<Lib["runCommand"]>[2]) => lib.runCommand(tenantId, app.slug, command, "person", TODAY).then(said);
   const besides = (f: CommandFacts) => f.postings.filter((p) => p.kind === "beside");
   const rowOf = (f: CommandFacts, id: string) => f.moneyIn.find((r) => r.id === id);
 

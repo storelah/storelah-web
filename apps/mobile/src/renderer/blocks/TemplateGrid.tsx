@@ -1,0 +1,406 @@
+// A table on an app whose template gives it a `data` config (`poc.html` gridHtml), built beside DataGrid and fed by
+// templates/data-view.ts: a grey header strip that stays under the bar and follows the table sideways, 48 pt rows parted by
+// hairlines, the first column pinned with a soft shadow only once scrolled sideways, and a just-saved row tinted. A row
+// a person typed swipes left to show Delete. A table that can still scroll sideways takes the drag first; at its right
+// end, the row does. A tap opens the row. Rows aren't virtualised: fine at a few pages, as DataGrid.
+import { memo, useCallback, useEffect, useMemo, useState } from "react";
+import { ActivityIndicator, StyleSheet, useWindowDimensions, View, type LayoutChangeEvent } from "react-native";
+import { Gesture, GestureDetector } from "react-native-gesture-handler";
+import Animated, {
+  useAnimatedScrollHandler,
+  useAnimatedStyle,
+  useSharedValue,
+  withTiming,
+  type SharedValue,
+} from "react-native-reanimated";
+
+import { scheduleOnRN } from "react-native-worklets";
+
+import type { TableColumn, TableRowModel } from "@storelah/shared/templates/data-view";
+import { readableOn } from "@storelah/shared/theme/palettes";
+
+import { useRowTinted } from "@/store/tinted";
+import { EASE_PAGER } from "@/ui/motion";
+import { PressableScale } from "@/ui/Pressable";
+import { Text } from "@/ui/Text";
+import { COLORS, FONTS, SECONDARY_TEXT } from "@/ui/tokens";
+
+const ROW = 48;
+const HEAD = 32;
+/** How far a row swipes open, and past which half it stays open. */
+const REVEAL = 84;
+const SLIDE = { duration: 200, easing: EASE_PAGER };
+
+/** A cell's width in Geist, close enough without a canvas: 18 pt in a row, 15 in the head. */
+export function measureCell(text: string, header: boolean): number {
+  let units = 0;
+  for (const ch of text) units += /[0-9]/.test(ch) ? 0.6 : /[A-Z]/.test(ch) ? 0.66 : /[il.,'’ ]/.test(ch) ? 0.3 : 0.54;
+  return units * (header ? 15.5 : 18);
+}
+
+const Cell = memo(function Cell({
+  words,
+  width,
+  right,
+  pinned,
+}: {
+  words: string;
+  width: number;
+  right: boolean;
+  pinned: boolean;
+}) {
+  return (
+    <View style={[styles.cell, { width }, pinned ? styles.pinPad : null, right ? styles.right : null]}>
+      <Text style={[styles.words, pinned ? styles.pinWords : null]} tabular={right} numberOfLines={1}>
+        {words}
+      </Text>
+    </View>
+  );
+});
+
+/** One half of a row: the pinned column reads the whole row out; the other is the same target, hidden from VoiceOver. */
+const RowHalf = memo(function RowHalf({
+  row,
+  from,
+  to,
+  columns,
+  widths,
+  width,
+  slide,
+  onPress,
+  testID,
+}: {
+  row: TableRowModel;
+  from: number;
+  to: number;
+  columns: readonly TableColumn[];
+  widths: readonly number[];
+  /** The whole half's width, so its hairline runs to the screen's edge. */
+  width: number;
+  slide: object | null;
+  onPress: (row: TableRowModel) => void;
+  testID?: string;
+}) {
+  const tinted = useRowTinted(row.id);
+  const pinned = from === 0;
+  return (
+    <Animated.View
+      style={slide}
+      accessibilityElementsHidden={!pinned}
+      importantForAccessibility={pinned ? "auto" : "no-hide-descendants"}
+    >
+      <PressableScale
+        onPress={() => onPress(row)}
+        feedback="opacity"
+        haptic="selection"
+        accessibilityRole="button"
+        accessibilityLabel={row.said}
+        style={[styles.row, { width }, tinted ? styles.tint : null]}
+        testID={testID}
+      >
+        {row.cells.slice(from, to).map((words, j) => (
+          <Cell key={j} words={words} width={widths[from + j]} right={columns[from + j].right} pinned={pinned} />
+        ))}
+        {pinned ? null : <View style={styles.grow} />}
+      </PressableScale>
+    </Animated.View>
+  );
+});
+
+export function TemplateGrid({
+  columns,
+  rows,
+  widths,
+  scrollY,
+  topInset,
+  swipes,
+  loading,
+  emptyText,
+  onRowPress,
+  onDelete,
+  testID,
+}: {
+  columns: readonly TableColumn[];
+  rows: readonly TableRowModel[];
+  widths: readonly number[];
+  /** The page's scroll, so the header strip stays under its bar. */
+  scrollY: SharedValue<number>;
+  topInset: number;
+  /** Rows a person typed swipe left to delete. */
+  swipes: boolean;
+  loading: boolean;
+  emptyText: string;
+  onRowPress: (row: TableRowModel) => void;
+  onDelete: (row: TableRowModel) => void;
+  testID: string;
+}) {
+  const { width: screen } = useWindowDimensions();
+  const pinned = widths[0] ?? 0;
+  const rest = widths.slice(1).reduce((a, b) => a + b, 0);
+  const scrolls = pinned + rest > screen;
+  const restWidth = Math.max(rest, screen - pinned);
+
+  const stickAt = useSharedValue(0);
+  const scrollX = useSharedValue(0);
+  const atEnd = useSharedValue(!scrolls);
+  useEffect(() => {
+    if (!scrolls) atEnd.set(true);
+  }, [scrolls, atEnd]);
+  const onScroll = useAnimatedScrollHandler((e) => {
+    scrollX.set(e.contentOffset.x);
+    atEnd.set(e.contentOffset.x + e.layoutMeasurement.width >= e.contentSize.width - 1);
+  });
+  const onLayout = useCallback(
+    (e: LayoutChangeEvent) => {
+      stickAt.set(e.nativeEvent.layout.y - topInset);
+    },
+    [stickAt, topInset],
+  );
+  const stuck = useAnimatedStyle(() => ({ transform: [{ translateY: Math.max(0, scrollY.get() - stickAt.get()) }] }));
+  const follows = useAnimatedStyle(() => ({ transform: [{ translateX: -scrollX.get() }] }));
+  const shadow = useAnimatedStyle(() => ({ shadowOpacity: scrollX.get() > 0 ? 0.06 : 0 }));
+
+  // The swipe. One row moves at a time: `active` is which, for React; `opened` is which rests open, for the gesture.
+  const [active, setActive] = useState(-1);
+  const dx = useSharedValue(0);
+  const base = useSharedValue(0);
+  const opened = useSharedValue(-1);
+  const moving = useSharedValue(-1);
+  const start = useSharedValue({ x: 0, y: 0, row: -1 });
+  const deletable = useSharedValue<boolean[]>([]);
+  useEffect(() => {
+    deletable.set(rows.map((r) => !r.app));
+  }, [rows, deletable]);
+  const close = useCallback(() => {
+    opened.set(-1);
+    dx.set(
+      withTiming(0, SLIDE, (done) => {
+        if (done) scheduleOnRN(setActive, -1);
+      }),
+    );
+  }, [dx, opened]);
+  // A search or a delete moves the rows under it.
+  const [rowsSeen, setRowsSeen] = useState(rows);
+  if (rows !== rowsSeen) {
+    setRowsSeen(rows);
+    setActive(-1);
+  }
+  useEffect(() => {
+    opened.set(-1);
+    dx.set(0);
+  }, [rows, dx, opened]);
+
+  const swipe = useMemo(
+    () =>
+      Gesture.Pan()
+        .enabled(swipes)
+        .manualActivation(true)
+        .onTouchesDown((e) => {
+          const t = e.changedTouches[0];
+          if (t) start.set({ x: t.absoluteX, y: t.absoluteY, row: Math.floor(t.y / ROW) });
+        })
+        .onTouchesMove((e, state) => {
+          const t = e.allTouches[0];
+          if (!t) return;
+          const mx = t.absoluteX - start.get().x;
+          const my = t.absoluteY - start.get().y;
+          if (Math.abs(my) > 10 && Math.abs(my) > Math.abs(mx)) return state.fail();
+          if (Math.abs(mx) <= 8) return;
+          const at = start.get().row;
+          const free = mx < 0 && atEnd.get() && opened.get() < 0 && deletable.get()[at] === true;
+          if (opened.get() === at || free) state.activate();
+          else state.fail();
+        })
+        .onStart(() => {
+          moving.set(start.get().row);
+          base.set(opened.get() === moving.get() ? -REVEAL : 0);
+          scheduleOnRN(setActive, moving.get());
+        })
+        .onUpdate((e) => {
+          dx.set(Math.max(-REVEAL, Math.min(0, base.get() + e.translationX)));
+        })
+        .onEnd(() => {
+          if (dx.get() < -REVEAL / 2) {
+            opened.set(moving.get());
+            dx.set(withTiming(-REVEAL, SLIDE));
+          } else {
+            opened.set(-1);
+            dx.set(
+              withTiming(0, SLIDE, (done) => {
+                if (done) scheduleOnRN(setActive, -1);
+              }),
+            );
+          }
+        }),
+    [swipes, start, atEnd, opened, deletable, moving, base, dx],
+  );
+  // The sideways scroll waits to see whether the row wants the drag.
+  const sideways = useMemo(() => Gesture.Native().requireExternalGestureToFail(swipe), [swipe]);
+
+  const slide = useAnimatedStyle(() => ({ transform: [{ translateX: dx.get() }] }));
+  const reveal = useAnimatedStyle(() => ({ width: -dx.get() }));
+  const press = useCallback(
+    (row: TableRowModel) => {
+      // A tap anywhere shuts a row that's open, and does nothing else.
+      if (active >= 0) close();
+      else onRowPress(row);
+    },
+    [active, close, onRowPress],
+  );
+
+  return (
+    <View onLayout={onLayout} testID={testID} accessibilityLabel="Table">
+      <Animated.View
+        style={[styles.head, stuck]}
+        accessibilityElementsHidden
+        importantForAccessibility="no-hide-descendants"
+      >
+        <Animated.View style={[styles.headRest, { left: pinned, width: restWidth }, follows]}>
+          {columns.slice(1).map((c, j) => (
+            <View key={c.label} style={[styles.headCell, { width: widths[j + 1] }, c.right ? styles.right : null]}>
+              <Text style={styles.headWords} numberOfLines={1}>
+                {c.label}
+              </Text>
+            </View>
+          ))}
+        </Animated.View>
+        {columns[0] ? (
+          <Animated.View style={[styles.headCell, styles.headPin, styles.pinPad, { width: pinned }, shadow]}>
+            <Text style={styles.headWords} numberOfLines={1}>
+              {columns[0].label}
+            </Text>
+          </Animated.View>
+        ) : null}
+      </Animated.View>
+      <GestureDetector gesture={swipe}>
+        <View style={styles.body} testID={`${testID}-body`}>
+          <GestureDetector gesture={sideways}>
+            <Animated.ScrollView
+              horizontal
+              bounces={false}
+              showsHorizontalScrollIndicator={false}
+              scrollEventThrottle={16}
+              onScroll={onScroll}
+              style={[styles.scroller, { marginLeft: pinned }]}
+              contentContainerStyle={{ width: restWidth }}
+              testID={`${testID}-scroll`}
+            >
+              <View>
+                {rows.map((row, i) => (
+                  <RowHalf
+                    key={row.id}
+                    row={row}
+                    from={1}
+                    to={columns.length}
+                    columns={columns}
+                    widths={widths}
+                    width={restWidth}
+                    slide={i === active ? slide : null}
+                    onPress={press}
+                  />
+                ))}
+              </View>
+            </Animated.ScrollView>
+          </GestureDetector>
+          <Animated.View style={[styles.pinned, { width: pinned }, shadow]}>
+            {rows.map((row, i) => (
+              <RowHalf
+                key={row.id}
+                row={row}
+                from={0}
+                to={1}
+                columns={columns}
+                widths={widths}
+                width={pinned}
+                slide={i === active ? slide : null}
+                onPress={press}
+                testID={`${testID}-row-${row.seq}`}
+              />
+            ))}
+          </Animated.View>
+          {active >= 0 && rows[active] ? (
+            <Animated.View style={[styles.delete, { top: active * ROW }, reveal]}>
+              <PressableScale
+                onPress={() => onDelete(rows[active])}
+                feedback="opacity"
+                accessibilityRole="button"
+                accessibilityLabel="Delete"
+                style={styles.deleteButton}
+                testID={`${testID}-delete`}
+              >
+                <Text style={styles.deleteWords} numberOfLines={1}>
+                  Delete
+                </Text>
+              </PressableScale>
+            </Animated.View>
+          ) : null}
+        </View>
+      </GestureDetector>
+      {rows.length === 0 ? (
+        loading ? (
+          <ActivityIndicator style={styles.empty} color={COLORS.ink3} testID={`${testID}-loading`} />
+        ) : (
+          <Text style={styles.empty} testID={`${testID}-empty`}>
+            {emptyText}
+          </Text>
+        )
+      ) : null}
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  head: { height: HEAD, zIndex: 4, overflow: "hidden", backgroundColor: COLORS.surface },
+  headRest: { position: "absolute", top: 0, flexDirection: "row" },
+  headCell: {
+    height: HEAD,
+    paddingHorizontal: 12,
+    justifyContent: "center",
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: COLORS.line,
+  },
+  headPin: {
+    backgroundColor: COLORS.surface,
+    shadowColor: "black",
+    shadowOffset: { width: 4, height: 0 },
+    shadowRadius: 4,
+  },
+  headWords: { fontFamily: FONTS.medium, fontSize: 15, lineHeight: 20, color: SECONDARY_TEXT },
+  body: { position: "relative" },
+  // Not clipped, so a swiped row's cells show where its pinned half has moved from. The pinned rows cover the rest.
+  scroller: { flexGrow: 0, overflow: "visible" },
+  pinned: {
+    position: "absolute",
+    left: 0,
+    top: 0,
+    zIndex: 2,
+    shadowColor: "black",
+    shadowOffset: { width: 4, height: 0 },
+    shadowRadius: 4,
+  },
+  row: { flexDirection: "row", backgroundColor: COLORS.bg },
+  tint: { backgroundColor: COLORS.new },
+  cell: {
+    height: ROW,
+    paddingHorizontal: 12,
+    justifyContent: "center",
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: COLORS.line,
+  },
+  pinPad: { paddingLeft: 16 },
+  right: { alignItems: "flex-end" },
+  grow: { flex: 1, height: ROW, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: COLORS.line },
+  words: { fontFamily: FONTS.regular, fontSize: 18, lineHeight: 24, color: COLORS.ink2 },
+  pinWords: { color: COLORS.ink },
+  delete: { position: "absolute", right: 0, height: ROW, zIndex: 3, overflow: "hidden", backgroundColor: COLORS.over },
+  deleteButton: { width: REVEAL, height: ROW, alignItems: "center", justifyContent: "center" },
+  deleteWords: { fontFamily: FONTS.semibold, fontSize: 18, lineHeight: 24, color: readableOn(COLORS.over).ink },
+  empty: {
+    paddingVertical: 32,
+    textAlign: "center",
+    fontFamily: FONTS.regular,
+    fontSize: 18,
+    lineHeight: 24,
+    color: SECONDARY_TEXT,
+  },
+});

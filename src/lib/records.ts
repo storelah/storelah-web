@@ -430,11 +430,54 @@ async function pageRows(tenantId: string, col: Col, sort: PageSort, size: number
   return { rows: page, nextCursor };
 }
 
-/** One page of a table component (pageRows, with the page filters). */
-export async function tablePage(tenantId: string, col: Col, cfg: TableConfig, cursor?: string | null, filters?: PageFilter[]): Promise<TablePage> {
+/** A field's value in the words Data shows (shownCell in templates/data-view.ts), for `?q=`; null for what has none. */
+function shownText(col: Col, f: Col["fields"][number]): SQL | null {
+  switch (f.type) {
+    case "currency":
+      return sql`case when ${num(f.key)} < 0 then '−' else '' end || to_char(abs(${num(f.key)}), 'FM999,999,990.00')`;
+    case "number": {
+      const unit = f.options.unit;
+      return sql`${text(f.key)} || ${unit ? (unit === "%" ? unit : ` ${unit}`) : ""}::text`;
+    }
+    case "date":
+      return sql`to_char(${ts(col, f.key)} at time zone ${APP_TZ}, 'FMDD Mon YYYY')`;
+    case "text":
+      return text(f.key);
+    case "location":
+      return placeText(f.key);
+    default:
+      return null;
+  }
+}
+
+/** What `?q=` looks through: the words Data shows, and "App" or "You" when the table has that column. */
+export type RowSearch = { q: string; addedBy: boolean };
+
+function searchWhere(col: Col, { q, addedBy }: RowSearch): SQL {
+  const words = q.toLowerCase();
+  const like = `%${words.replace(/[\\%_]/g, "\\$&")}%`;
+  const tests: SQL[] = [];
+  for (const f of col.fields) {
+    if (f.type === "select") {
+      const hits = (f.options.choices ?? []).filter((c) => c.label.toLowerCase().includes(words)).map((c) => c.value);
+      if (hits.length) tests.push(sql`${text(f.key)} in (${sql.join(hits.map((v) => sql`${v}`), sql`, `)})`);
+      continue;
+    }
+    const shown = shownText(col, f);
+    if (shown) tests.push(sql`lower(${shown}) like ${like}`);
+  }
+  if (addedBy && "app".includes(words)) tests.push(sql`source = 'app'`);
+  if (addedBy && "you".includes(words)) tests.push(sql`source <> 'app'`);
+  return tests.length ? sql`and (${sql.join(tests, sql` or `)})` : sql`and false`;
+}
+
+/** One page of a table component (pageRows, with the page filters), or of a search, which also says how many match. */
+export async function tablePage(tenantId: string, col: Col, cfg: TableConfig, cursor?: string | null, filters?: PageFilter[], search?: RowSearch): Promise<TablePage & { matched?: number }> {
   const size = Math.min(cfg.limit ?? PAGE_SIZE, MAX_PAGE_SIZE);
-  const { rows, nextCursor } = await pageRows(tenantId, col, cfg.sort, size, cursor, pageWhere(col, filters));
-  return { rows: rows.map(({ id, seq, data, source, created_at, updated_at }) => ({ id, seq, data, source, createdAt: new Date(created_at).toISOString(), updatedAt: new Date(updated_at).toISOString() })), nextCursor };
+  const where = search ? searchWhere(col, search) : pageWhere(col, filters);
+  const { rows, nextCursor } = await pageRows(tenantId, col, cfg.sort, size, cursor, where);
+  const matched = search && !cursor ? await boundedCount(tenantId, col.id, where) : undefined;
+  return { ...(matched === undefined ? {} : { matched }), rows: rows.map(({ id, seq, data, source, created_at, updated_at }) => ({ id, seq, data, source, createdAt: new Date(created_at).toISOString(), updatedAt: new Date(updated_at).toISOString() })), nextCursor };
 }
 
 /** An exact count of a collection's rows matching `where`, bounded at MAX_ROWS_PER_TABLE rows scanned. */

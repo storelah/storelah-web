@@ -1,7 +1,7 @@
 // A sheet over a scrim (`poc.html` `.sheet-up`): radius 28 at the top, a grabber, its title and ✕. It slides up over 260 ms
 // and goes at once, as the prototype's does. Fields are filled, with no ring, darkening while typed in; a red ring only on
 // error. The day and date fields open a wheel in place.
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
   KeyboardAvoidingView,
   Modal,
@@ -25,7 +25,7 @@ import { PressableScale } from "@/ui/Pressable";
 import { Text } from "@/ui/Text";
 import { COLORS, FONTS, SCRIM, SECONDARY_TEXT } from "@/ui/tokens";
 
-import { DAY_CHOICES, DAY_LABELS, dayIndex, onlyDigits, withCommas } from "./flow";
+import { amountText, DAY_CHOICES, DAY_LABELS, dayIndex, withCommas } from "./flow";
 import { FLOW_TEXT, ON_BRAND } from "./parts";
 import { Wheel } from "./Wheel";
 
@@ -33,11 +33,14 @@ export function Drawer({
   title,
   onClose,
   children,
+  closes = true,
   testID,
 }: {
   title: string;
   onClose: () => void;
   children: ReactNode;
+  /** Its ✕. Connect Claude has its own way out, so it has none. */
+  closes?: boolean;
   testID: string;
 }) {
   const { bottom } = useSafeAreaInsets();
@@ -64,15 +67,17 @@ export function Drawer({
             <Text style={FLOW_TEXT.question} numberOfLines={2} accessibilityRole="header">
               {title}
             </Text>
-            <PressableScale
-              onPress={onClose}
-              accessibilityRole="button"
-              accessibilityLabel="Close"
-              style={styles.close}
-              testID={`${testID}-close`}
-            >
-              <Icon name="close" size={16} tone="ink2" />
-            </PressableScale>
+            {closes ? (
+              <PressableScale
+                onPress={onClose}
+                accessibilityRole="button"
+                accessibilityLabel="Close"
+                style={styles.close}
+                testID={`${testID}-close`}
+              >
+                <Icon name="close" size={16} tone="ink2" />
+              </PressableScale>
+            ) : null}
           </View>
           <ScrollView
             style={styles.scroll}
@@ -106,12 +111,27 @@ export function Field({
   );
 }
 
-/** A filled text field: it darkens while typed in, and only an error rings it. */
-export function FilledInput({ bad = false, style, ...rest }: TextInputProps & { bad?: boolean }) {
+/** How long a sheet slides up: a field that starts typed in waits this long, or the sheet doesn't rise over the keyboard. */
+const SLIDE_MS = 260;
+
+/**
+ * A filled text field: it darkens while typed in, and only an error rings it. `autoFocus` waits for the sheet to arrive,
+ * as a keyboard asked for while a Modal is still appearing leaves the sheet under it.
+ */
+export function FilledInput({ bad = false, style, autoFocus = false, ...rest }: TextInputProps & { bad?: boolean }) {
   const [focused, setFocused] = useState(false);
+  const input = useRef<TextInput>(null);
+  useEffect(() => {
+    if (!autoFocus) return;
+    const t = setTimeout(() => input.current?.focus(), SLIDE_MS);
+    return () => clearTimeout(t);
+    // Once, on opening.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   return (
     <TextInput
       {...rest}
+      ref={input}
       onFocus={(e) => {
         setFocused(true);
         rest.onFocus?.(e);
@@ -126,28 +146,105 @@ export function FilledInput({ bad = false, style, ...rest }: TextInputProps & { 
   );
 }
 
-/** An amount in a sheet: "RM" and a big figure, digits only. */
+/** A read-only value in a sheet: like a field, in quieter text (`poc.html` `.ro`). */
+export function ReadOnlyField({ label, value, testID }: { label: string; value: string; testID?: string }) {
+  return (
+    <Field label={label}>
+      <View style={styles.input} accessible accessibilityLabel={`${label}, ${value}`} testID={testID}>
+        <Text style={styles.readOnly}>{value}</Text>
+      </View>
+    </Field>
+  );
+}
+
+/** One choice of a few, on chips. */
+export function ChipField({
+  label,
+  options,
+  value,
+  onChange,
+  testID,
+}: {
+  label: string;
+  options: readonly { value: string; label: string }[];
+  value: string;
+  onChange: (value: string) => void;
+  testID: string;
+}) {
+  return (
+    <Field label={label}>
+      <View style={styles.chipRows} accessibilityRole="radiogroup" accessibilityLabel={label}>
+        {options.map(({ value: key, label: word }) => {
+          const on = key === value;
+          return (
+            <PressableScale
+              key={key}
+              onPress={() => onChange(key)}
+              accessibilityRole="radio"
+              accessibilityLabel={word}
+              accessibilityState={{ selected: on }}
+              style={[styles.chip, on ? styles.chipOn : null]}
+              testID={`${testID}-${key}`}
+            >
+              <Text style={[styles.chipWords, on ? styles.chipWordsOn : null]}>{word}</Text>
+            </PressableScale>
+          );
+        })}
+      </View>
+    </Field>
+  );
+}
+
+/** A sheet's red Delete (`poc.html` `.btn-del`). */
+export function DeleteWord({
+  onPress,
+  disabled = false,
+  testID,
+}: {
+  onPress: () => void;
+  disabled?: boolean;
+  testID: string;
+}) {
+  return (
+    <PressableScale
+      onPress={onPress}
+      disabled={disabled}
+      feedback="opacity"
+      accessibilityRole="button"
+      accessibilityLabel="Delete"
+      style={styles.deleteWord}
+      testID={testID}
+    >
+      <Text style={styles.deleteWords}>Delete</Text>
+    </PressableScale>
+  );
+}
+
+/** An amount in a sheet: "RM" and a big figure, digits only unless `decimal`. */
 export function AmountField({
   digits,
   onChange,
   bad = false,
   placeholder,
+  decimal = false,
   testID,
 }: {
   digits: string;
   onChange: (digits: string) => void;
   bad?: boolean;
   placeholder?: string;
+  decimal?: boolean;
   testID: string;
 }) {
   const [focused, setFocused] = useState(false);
+  const [whole, cents] = digits.split(".");
   return (
     <View style={[styles.amount, focused ? styles.typing : null, bad ? styles.bad : null]}>
       <Text style={styles.amountRm}>RM</Text>
       <TextInput
-        value={withCommas(digits)}
-        onChangeText={(t) => onChange(onlyDigits(t))}
-        keyboardType="number-pad"
+        value={`${withCommas(whole)}${cents === undefined ? "" : `.${cents}`}`}
+        onChangeText={(t) => onChange(amountText(t, decimal))}
+        keyboardType={decimal ? "decimal-pad" : "number-pad"}
         autoComplete="off"
         accessibilityLabel="Amount in ringgit"
         placeholder={placeholder}
@@ -400,6 +497,10 @@ const styles = StyleSheet.create({
   },
   dateWheels: { flexDirection: "row", gap: 8 },
   chips: { flexDirection: "row", gap: 6, marginTop: 2 },
+  chipRows: { flexDirection: "row", flexWrap: "wrap", gap: 6 },
+  readOnly: { fontFamily: FONTS.regular, fontSize: 18, lineHeight: 24, color: COLORS.ink3 },
+  deleteWord: { height: 44, alignItems: "center", justifyContent: "center" },
+  deleteWords: { fontFamily: FONTS.medium, fontSize: 18, lineHeight: 24, color: COLORS.over },
   chip: {
     height: 32,
     paddingHorizontal: 12,

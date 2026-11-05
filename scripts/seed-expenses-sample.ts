@@ -30,7 +30,7 @@ const SETUP_ON = "2026-06-25";
 /** The pay month under way on 15 November starts here. */
 const CURRENT_START = "2026-10-25";
 
-const CATEGORY: Record<string, string> = { Food: "food", Transport: "transport" };
+const CATEGORY: Record<string, string> = { Food: "food", Transport: "transport", Shopping: "shopping", Fun: "fun", Health: "health" };
 const categoryOf = (name: string) => CATEGORY[name] ?? "other";
 
 /** The prototype's spending this pay month, by its day from payday (`poc.html:807`): RM 806 in all. */

@@ -61,7 +61,14 @@ describe("the payday job", { skip }, () => {
   };
   const facts = async (tenantId: string, app: EngineApp, today = LATER): Promise<CommandFacts> => (await lib.loadMoney(tenantId, app.slug, today))!;
   const tick = (tenantId: string, app: EngineApp, today = LATER, between?: () => Promise<void>) => lib.tickApp(tenantId, app.appId, { today, between });
-  const run = (tenantId: string, app: EngineApp, command: Parameters<Lib["runCommand"]>[2], today = LATER) => lib.runCommand(tenantId, app.slug, command, "person", today);
+  /** What a command said, without the rows it touched, which data-rows.test.ts reads. */
+  const said = (outcome: Awaited<ReturnType<Lib["runCommand"]>>) => {
+    if (!outcome?.ok) return outcome;
+    const { rows, ...rest } = outcome;
+    void rows;
+    return rest;
+  };
+  const run = (tenantId: string, app: EngineApp, command: Parameters<Lib["runCommand"]>[2], today = LATER) => lib.runCommand(tenantId, app.slug, command, "person", today).then(said);
   /** The rows the job added after the fixture's two, oldest natural date first, as [date, natural]. */
   const posted = (f: CommandFacts, app: EngineApp) => {
     const old = new Set(app.salaryRows.map((r) => r.id));

@@ -340,7 +340,7 @@ export async function noteClaudeChange(tx: Tx, tenantId: string, collectionId: s
 }
 
 /** A command's outcome: whether it wrote anything, and what `deleteRow` says recounts. A refusal is in her words. */
-export type CommandOutcome = { ok: true; changed: boolean; recounts?: readonly string[] } | { ok: false; refusal: string };
+export type CommandOutcome = { ok: true; changed: boolean; recounts?: readonly string[]; rows: readonly string[] } | { ok: false; refusal: string };
 
 const writesNothing = ({ inserts, patches, deletes, restores, sources, state, notices }: MoneyEffects) =>
   inserts.length + patches.length + deletes.length + restores.length + sources.length + notices.length === 0 && !state;
@@ -360,15 +360,17 @@ export async function runCommand(tenantId: string, slug: string, command: MoneyC
         const result: CommandResult = applyCommand(await readFacts(tx, app, today), command, actor);
         if (!result.ok) return { ok: false, refusal: result.refusal };
         const changed = !writesNothing(result.effects);
+        const rows: string[] = [];
         if (changed) {
-          await writeEffects(tx, app, result.effects, actor);
+          const added = await writeEffects(tx, app, result.effects, actor);
+          rows.push(...added.values(), ...result.effects.patches.map((p) => p.id), ...result.effects.restores.map((r) => r.id));
           // The command passed the audit, so a source the scheduled job held for a failed one can go again.
           await tx
             .update(t.repeatSources)
             .set({ heldReason: null, retryAt: null, attempts: 0 })
             .where(and(eq(t.repeatSources.tenantId, tenantId), eq(t.repeatSources.appId, app.appId), eq(t.repeatSources.heldReason, "audit_failed")));
         }
-        return { ok: true, changed, ...(result.recounts ? { recounts: result.recounts } : {}) };
+        return { ok: true, changed, rows, ...(result.recounts ? { recounts: result.recounts } : {}) };
       },
       { actor: "app" },
     );

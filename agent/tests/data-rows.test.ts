@@ -1,0 +1,116 @@
+/**
+ * Data's rows read on Postgres (GET /api/collections/[id]/rows, src/lib/apps.ts tableRowsPage): a table with a `data` config
+ * comes in its order, and `?q=` looks through every row in the words Data shows, with "Added by" only where the table has
+ * it. A command says which rows it touched, for the phone's tint.
+ *
+ * Needs a real, migrated Postgres, so it is skipped unless TEST_DATABASE_URL is set (see tenant-isolation.test.ts).
+ */
+import { after, before, describe, test } from "node:test";
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import { AINA_ANSWERS, EXPENSES_V2 } from "../../packages/shared/test/expenses-v2";
+
+const url = process.env.TEST_DATABASE_URL;
+const skip = url ? false : "set TEST_DATABASE_URL to a migrated throwaway Postgres to run it";
+if (url) process.env.DATABASE_URL = url;
+
+const TODAY = "2026-11-15";
+
+async function load() {
+  const [client, t, drizzle, templates, setup, store, apps, create] = await Promise.all([
+    import("@/lib/db/client"),
+    import("@/lib/db/schema"),
+    import("drizzle-orm"),
+    import("@/lib/templates/templates"),
+    import("@/lib/templates/setup"),
+    import("@/lib/money/store"),
+    import("@/lib/apps"),
+    import("@/lib/record-create"),
+  ]);
+  return { ...client, t, ...drizzle, ...templates, ...setup, ...store, ...apps, ...create };
+}
+
+describe("Data's rows", { skip }, () => {
+  let lib: Awaited<ReturnType<typeof load>>;
+  let tenantId = "";
+  let slug = "";
+  const collection = async (key: string) => {
+    const [row] = await lib.withTenant(tenantId, (tx) => tx.select().from(lib.t.collections).where(lib.and(lib.eq(lib.t.collections.tenantId, tenantId), lib.eq(lib.t.collections.key, key))));
+    return (await lib.getCollectionContext(tenantId, row.id))!;
+  };
+  const words = (rows: { data: Record<string, unknown> }[], key: string) => rows.map((r) => r.data[key]);
+
+  before(async () => {
+    lib = await load();
+    const [{ id }] = await lib.db.insert(lib.t.tenants).values({ name: "data rows test" }).returning({ id: lib.t.tenants.id });
+    tenantId = id;
+    const draft = await lib.createDraft(id, EXPENSES_V2);
+    assert.ok(draft.ok, draft.ok ? "" : draft.errors.join("; "));
+    const made = await lib.setupTemplate(id, draft.value.slug, { answers: AINA_ANSWERS, clientKey: `data-${randomUUID()}` }, { today: TODAY });
+    assert.ok(made.ok, JSON.stringify(made));
+    slug = made.slug;
+    const spending = await collection("expenses");
+    for (const data of [
+      { item: "Nasi lemak", amount: 8.5, category: "food", date: "2026-11-14" },
+      { item: "Grab_home", amount: 14, category: "transport", date: "2026-11-15" },
+      { item: "Roti 100%", amount: 1234.5, category: "food", date: "2026-11-14" },
+    ]) {
+      const saved = await lib.createRecord(tenantId, spending.id, data, "form", "person");
+      assert.ok(saved?.ok, JSON.stringify(saved));
+    }
+  });
+
+  after(async () => {
+    if (tenantId) await lib.db.delete(lib.t.tenants).where(lib.eq(lib.t.tenants.id, tenantId));
+    await lib.pool.end();
+  });
+
+  test("an open table comes by date, then entry, newest first", async () => {
+    const page = await lib.tableRowsPage(tenantId, await collection("expenses"), null, null);
+    assert.deepEqual(words(page.rows, "item"), ["Grab_home", "Roti 100%", "Nasi lemak"]);
+    assert.equal(page.matched, undefined);
+  });
+
+  test("a search matches what's shown, in any case, and pages count it", async () => {
+    const spending = await collection("expenses");
+    const find = async (q: string) => words((await lib.tableRowsPage(tenantId, spending, null, q)).rows, "item");
+    assert.deepEqual(await find("NASI"), ["Nasi lemak"]);
+    // The amount as shown, the category's label, not its value's case, and the date in words.
+    assert.deepEqual(await find("1,234.50"), ["Roti 100%"]);
+    assert.deepEqual(await find("Transport"), ["Grab_home"]);
+    assert.deepEqual(await find("14 Nov 2026"), ["Roti 100%", "Nasi lemak"]);
+    // What LIKE would read as wildcards is only itself here.
+    assert.deepEqual(await find("100%"), ["Roti 100%"]);
+    assert.deepEqual(await find("_"), ["Grab_home"]);
+    assert.deepEqual(await find("no such thing"), []);
+    assert.equal((await lib.tableRowsPage(tenantId, spending, null, "14 Nov 2026")).matched, 2);
+    assert.equal((await lib.tableRowsPage(tenantId, spending, null, "   ")).matched, undefined);
+    // Spending has no "Added by" column, so its word isn't there to find.
+    assert.deepEqual(await find("you"), []);
+  });
+
+  test("Added by is found where the table has it", async () => {
+    const income = await collection("income");
+    assert.deepEqual(words((await lib.tableRowsPage(tenantId, income, null, "app")).rows, "source"), ["Salary"]);
+    assert.deepEqual((await lib.tableRowsPage(tenantId, income, null, "you")).rows, []);
+  });
+
+  test("Commitments come by entry, and Plan by From", async () => {
+    const commitments = await lib.tableRowsPage(tenantId, await collection("commitments"), null, null);
+    const seqs = commitments.rows.map((r) => r.seq);
+    assert.deepEqual(seqs, [...seqs].sort((a, b) => b - a));
+    const plan = await lib.tableRowsPage(tenantId, await collection("plan"), null, null);
+    assert.equal(plan.rows.length, 1);
+  });
+
+  test("a command says which rows it touched", async () => {
+    const facts = (await lib.loadMoney(tenantId, slug, TODAY))!;
+    const row = facts.moneyIn[0];
+    const done = await lib.runCommand(tenantId, slug, { kind: "differentAmount", rowId: row.id, got: 310_000, what: "Unpaid leave" }, "person", TODAY);
+    assert.ok(done?.ok && done.changed, JSON.stringify(done));
+    assert.equal(done.rows.length, 1);
+    const again = await lib.runCommand(tenantId, slug, { kind: "differentAmount", rowId: row.id, got: 310_000, what: "Unpaid leave" }, "person", TODAY);
+    assert.ok(again?.ok && !again.changed);
+    assert.deepEqual(again.rows, []);
+  });
+});

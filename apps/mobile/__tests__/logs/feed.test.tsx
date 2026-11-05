@@ -103,6 +103,34 @@ afterEach(() => {
 });
 
 describe("Notifications feed", () => {
+  it("lists the money engine's lines beside captures, each with the date of its row, and they open nothing", async () => {
+    const notice = {
+      type: "notice",
+      id: "n1",
+      kind: "row_added",
+      appId: "a",
+      appName: "Expenses",
+      appSlug: "finance",
+      appIcon: null,
+      appIconColor: null,
+      recordId: "r",
+      what: "Salary",
+      amount: 330000,
+      reason: null,
+      date: "2026-10-25",
+      shownAt: "2026-10-25T01:00:00Z",
+      text: "RM 3,300 Salary added",
+    };
+    respond({ rows: [{ ...row("1", "2026-10-26T05:00:00Z"), type: "capture" }, notice], nextCursor: null, now: NOW });
+    show(<LogsFeed bottomInset={0} />);
+    expect(await screen.findByText("RM 3,300 Salary added")).toBeTruthy();
+    expect(screen.getByText("25 Oct 2026")).toBeTruthy();
+    expect(await screen.findByText("“entry 1”")).toBeTruthy();
+    expect(String(fetchMock.mock.calls[0][0])).toContain("/api/notifications");
+    fireEvent.press(screen.getByText("RM 3,300 Salary added"));
+    expect(mockPush).not.toHaveBeenCalled();
+  });
+
   it("asks for the next page with the server's cursor when the end is reached", async () => {
     respond({ rows: [row("1", "2026-10-15T05:00:00Z")], nextCursor: "cur 2", now: NOW });
     let release!: () => void;
@@ -130,8 +158,8 @@ describe("Notifications feed", () => {
     await act(async () => release());
     expect(await screen.findByText("“entry 2”", {}, { timeout: 3000 })).toBeOnTheScreen();
     expect(screen.queryByTestId("logs-loading-more")).toBeNull();
-    expect(path(0)).toBe("/api/captures");
-    expect(path(1)).toBe("/api/captures?cursor=cur%202");
+    expect(path(0)).toBe("/api/notifications");
+    expect(path(1)).toBe("/api/notifications?cursor=cur%202");
   });
 
   it("shows a failed next page at the foot, and Try Again asks for that page again", async () => {
@@ -161,8 +189,8 @@ describe("Notifications feed", () => {
     expect(await screen.findByText("“entry 2”")).toBeOnTheScreen();
     expect(screen.queryByTestId("logs-more-error")).toBeNull();
     expect(fetchMock).toHaveBeenCalledTimes(3);
-    expect(path(1)).toBe("/api/captures?cursor=cur%202");
-    expect(path(2)).toBe("/api/captures?cursor=cur%202");
+    expect(path(1)).toBe("/api/notifications?cursor=cur%202");
+    expect(path(2)).toBe("/api/notifications?cursor=cur%202");
   });
 
   it("says a first load that failed as every Notifications failure is said, with Try Again", async () => {
@@ -301,7 +329,7 @@ describe("Notifications feed", () => {
     act(() => mockRefocus?.());
     expect(await screen.findByText("Yesterday")).toBeOnTheScreen();
     expect(fetchMock).toHaveBeenCalledTimes(2);
-    expect(path(1)).toBe("/api/captures");
+    expect(path(1)).toBe("/api/notifications");
 
     respond({ rows: [row("a", "2026-10-15T05:00:00Z")], nextCursor: null, now: "2026-10-15T07:00:00Z" });
     act(() => appStateChange?.("background"));

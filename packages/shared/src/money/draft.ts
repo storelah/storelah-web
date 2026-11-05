@@ -3,11 +3,20 @@
  * mountRoute): what a change opens on, what it sends, and what the wheels offer. Pure, over the facts route's facts. The
  * engine says what a date does (previewChange, moveBounds) and refuses on save.
  */
-import { currentPm, naturalStart, pmInfo, pmOf, shownStart } from "./calendar";
-import { moveBounds, WHEEL_AHEAD, WHEEL_BACK, type CommandFacts, type CommitmentChange, type CommitmentEnd } from "./commands";
+import { currentPm, naturalStart, pmInfo, pmOf, shownOf, shownStart } from "./calendar";
+import {
+  applyCommand,
+  moveBounds,
+  WHEEL_AHEAD,
+  WHEEL_BACK,
+  type CommandFacts,
+  type CommitmentChange,
+  type CommitmentEnd,
+  type LockedTable,
+} from "./commands";
 import { amountOn, nameKey, type RepeatSource, type Sen } from "./schedule";
-import { andList, inEffectOn, payMonth, rm } from "./values";
-import { addDays, dayMonth, monthName, monthShort, onOrAfter, yearOf, type MonthDay, type Ymd } from "./ymd";
+import { andList, inEffectOn, payMonth, rm, type CommitmentRow, type PlanRow } from "./values";
+import { addDays, dayMonth, dayWord, monthName, monthShort, onOrAfter, yearOf, type MonthDay, type Ymd } from "./ymd";
 
 /** One row of the commitments list while it's being changed. */
 export type DraftCommitment = { what: string; amount: Sen; day: MonthDay; until: Ymd | null };
@@ -120,4 +129,77 @@ export function nextLandingLine(facts: CommandFacts, source: RepeatSource, day: 
   if (!source.startsPayMonth) return `Next lands on **${dayMonth(next)}**.`;
   const start = shownStart(facts.state, currentPm(facts.state, facts.today));
   return `Next pay lands on **${dayMonth(next)}**. This pay month runs ${dayMonth(start)} → ${dayMonth(addDays(next, -1))}.`;
+}
+
+/** "14 Nov 2026". */
+export const fullDay = (date: Ymd): string => `${dayMonth(date)} ${yearOf(date)}`;
+
+/** "1,016.00", from sen. */
+export const rm2 = (amount: Sen): string =>
+  (amount / 100).toLocaleString("en", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+/** A commitment runs to the day before a newer row of its name starts, else to its own end. */
+export function commitmentUntil(list: readonly CommitmentRow[], row: CommitmentRow): Ymd | null {
+  const newer = list
+    .filter((other) => other !== row && nameKey(other.what) === nameKey(row.what) && other.from > row.from)
+    .sort((a, b) => a.from.localeCompare(b.from))[0];
+  return newer ? addDays(newer.from, -1) : row.until;
+}
+
+/** A Plan row runs to the day before the next starts, where that month shows. */
+export function planUntil(facts: Pick<CommandFacts, "plan" | "state">, row: PlanRow): Ymd | null {
+  const next = facts.plan.filter((other) => other.from > row.from).sort((a, b) => a.from.localeCompare(b.from))[0];
+  return next ? addDays(shownOf(facts.state, next.from), -1) : null;
+}
+
+/** What a locked table's row says in its read-only sheet (`poc.html` SHEETS.locked). */
+export type LockedRowSheet = { title: string; rows: [string, string][]; canDelete: boolean; note: string };
+
+export function lockedRowSheet(facts: CommandFacts, table: LockedTable, id: string): LockedRowSheet | null {
+  if (table === "commitments") {
+    const row = facts.commitments.find((c) => c.id === id);
+    if (!row) return null;
+    const until = commitmentUntil(facts.commitments, row);
+    const tried = applyCommand(facts, { kind: "deleteRow", table, id }, "person");
+    const recounts = tried.ok ? (tried.recounts ?? []) : [];
+    return {
+      title: row.what,
+      rows: [
+        ["Amount", `RM ${rm2(row.amount ?? 0)}`],
+        ["On", dayWord(row.day)],
+        ["From", fullDay(row.from)],
+        ["Until", until ? fullDay(until) : "Ongoing"],
+      ],
+      canDelete: true,
+      note: recounts.length ? `Deleting it recounts Kept in ${andList(recounts)}.` : "",
+    };
+  }
+  const plan = [...facts.plan].sort((a, b) => a.from.localeCompare(b.from));
+  const at = plan.findIndex((p) => p.id === id);
+  if (at < 0) return null;
+  const until = planUntil(facts, plan[at]);
+  return {
+    title: "Plan",
+    rows: [
+      ["From", fullDay(shownOf(facts.state, plan[at].from))],
+      ["Until", until ? fullDay(until) : "Ongoing"],
+      ["Keep", `${plan[at].keep}%`],
+    ],
+    canDelete: at > 0,
+    note: at > 0 ? `Deleting it puts Keep back to ${plan[at - 1].keep}%.` : "",
+  };
+}
+
+/** What she got on a row the app added, or on the row a top-up sits beside: the row, its top-ups and its one-offs. */
+export function rowGot(facts: Pick<CommandFacts, "moneyIn" | "postings">, rowId: string): Sen {
+  const posting = facts.postings.find((p) => p.recordId === rowId);
+  const baseId = posting?.kind === "topup" && posting.of ? posting.of : rowId;
+  const amountOf = (id: string) => facts.moneyIn.find((row) => row.id === id)?.amount ?? 0;
+  return facts.postings.filter((p) => p.of === baseId).reduce((sum, p) => sum + amountOf(p.recordId), amountOf(baseId));
+}
+
+/** The name of the earlier pay month a date counts in, or null when it's this one's. */
+export function countsIn(facts: Pick<CommandFacts, "state" | "today">, date: Ymd): string | null {
+  const pm = pmOf(facts.state, date);
+  return pm !== null && pm < currentPm(facts.state, facts.today) ? pmInfo(facts.state, pm).name : null;
 }

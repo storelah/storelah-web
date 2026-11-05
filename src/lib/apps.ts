@@ -11,11 +11,13 @@ import { isComponentType, migrateConfig, type TableConfig, type UpcomingConfig }
 import { lintCustom, type CustomConfig } from "@/lib/registry/custom";
 import { validateComponentConfig } from "@/lib/registry/validate";
 import { cachedSchema, invalidateTenantSchema } from "@/lib/ingest/schema-cache";
-import { countRecords, todayEntries } from "@/lib/records";
+import { countRecords, tablePage, todayEntries } from "@/lib/records";
 import { captureConfig } from "@/lib/ingest/config";
 import type { PendingEntry } from "@storelah/shared/domain/dto";
 import type { ResponseOf } from "@storelah/shared/api/contracts";
 import { APP_VIEWS } from "@storelah/shared/app/views";
+import { fullTableConfig } from "@storelah/shared/render/table";
+import { tableDataOf } from "@storelah/shared/templates/data-view";
 import { isLayoutFixed, LAYOUT_FIXED_REASON } from "@storelah/shared/templates/spec";
 import { captureRowEntries } from "@storelah/shared/location";
 import { isTimestampText, isUuid } from "@/lib/route-checks";
@@ -261,7 +263,7 @@ export async function captureMediaKey(tenantId: string, captureId: string): Prom
 
 /** Changes an app's colour and/or whether that colour's template tints the app's own pages. */
 // The "My data" table config is built from the fields alone, so it lives in the shared package.
-export { fullTableConfig } from "@storelah/shared/render/table";
+export { fullTableConfig };
 
 /** A collection with its fields, by id, for the "My data" rows endpoint. */
 export async function getCollectionContext(tenantId: string, collectionId: string): Promise<CollectionWithFields | null> {
@@ -272,6 +274,26 @@ export async function getCollectionContext(tenantId: string, collectionId: strin
     const fieldRows = await tx.select().from(t.fields).where(and(eq(t.fields.tenantId, tenantId), eq(t.fields.collectionId, col.id))).orderBy(asc(t.fields.position));
     return { ...col, fields: fieldRows };
   });
+}
+
+/** The most of a search that counts: past this she's typing a sentence, not looking for a row. */
+const MAX_SEARCH = 100;
+
+/**
+ * A page of GET /api/collections/[id]/rows: in the table's `data.sort` when its app keeps one, else as "My data" is, and
+ * narrowed by `q` in the words Data shows, with "Added by" when the table has that column.
+ */
+export async function tableRowsPage(tenantId: string, col: CollectionWithFields, cursor: string | null, q: string | null) {
+  const [app] = await withTenant(tenantId, (tx) =>
+    tx.select({ config: t.apps.config }).from(t.apps).where(and(eq(t.apps.tenantId, tenantId), eq(t.apps.id, col.appId))).limit(1),
+  );
+  const data = tableDataOf(app?.config)[col.key];
+  const config = fullTableConfig(col);
+  const first = data?.sort[0];
+  const sort = !first ? config.sort : first.by === "entry" ? undefined : { field: first.by, direction: first.dir };
+  const words = q?.trim().slice(0, MAX_SEARCH);
+  const search = words ? { q: words, addedBy: !!data?.columns.some((c) => "meta" in c) } : undefined;
+  return tablePage(tenantId, col, { ...config, sort }, cursor, undefined, search);
 }
 
 /**

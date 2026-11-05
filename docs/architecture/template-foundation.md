@@ -38,14 +38,14 @@ one-click path. Expenses, with `fields`, `components` and `preview.facts` abridg
       "write": "open",
       "data": {
         "sort": [{ "by": "date", "dir": "desc" }, { "by": "entry", "dir": "desc" }],
-        "columns": [{ "field": "item" }, { "field": "amount", "label": "Amount (RM)" }, { "field": "category" }, { "field": "date" }],
-        "add": { "title": "Add a spend", "editTitle": "Edit spend", "fields": [{ "field": "item", "placeholder": "Nasi lemak" }, { "field": "amount", "max": 10000, "placeholder": "0.00" }, { "field": "category", "default": "food" }] } } },
+        "columns": [{ "field": "item", "label": "What" }, { "field": "amount", "label": "Amount (RM)" }, { "field": "category" }, { "field": "date" }],
+        "add": { "title": "Add a spend", "editTitle": "Edit spend", "fields": [{ "field": "item", "label": "What", "placeholder": "Nasi lemak" }, { "field": "amount", "max": 10000, "placeholder": "0.00" }, { "field": "category", "default": "food" }] } } },
     { "key": "income", "label": "Money in", "description": "...", "fields": ["source, amount, date"],
       "write": "open", "signedField": "amount",
       "data": {
         "sort": [{ "by": "date", "dir": "desc" }, { "by": "entry", "dir": "desc" }],
-        "columns": [{ "field": "source" }, { "field": "amount", "label": "Amount (RM)" }, { "field": "date" }, { "meta": "added_by", "label": "Added by" }],
-        "add": { "title": "Add money in", "editTitle": "Edit money in", "fields": [{ "field": "source", "placeholder": "Bonus" }, { "field": "amount", "int": true, "min": 1, "max": 100000 }, { "field": "date", "default": "today", "max": "today" }] } } },
+        "columns": [{ "field": "source", "label": "What" }, { "field": "amount", "label": "Amount (RM)" }, { "field": "date" }, { "meta": "added_by", "label": "Added by" }],
+        "add": { "title": "Add money in", "editTitle": "Edit money in", "fields": [{ "field": "source", "label": "What", "placeholder": "Bonus" }, { "field": "amount", "int": true, "min": 1, "max": 100000 }, { "field": "date", "default": "today", "max": "today" }] } } },
     { "key": "commitments", "label": "Commitments", "description": "...", "fields": ["what, amount, day (text), from, until"],
       "write": "locked",
       "data": {

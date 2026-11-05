@@ -64,6 +64,8 @@ type LogRowProps = {
   highlighted?: boolean;
   /** A hairline under the row: every row of a day but its last. */
   divider?: boolean;
+  /** One of the money engine's lines (`poc.html` `.nrow`): larger words, and its date under them. */
+  line?: boolean;
   onPress?: () => void;
   testID?: string;
 };
@@ -78,6 +80,7 @@ export const LogRow = memo(function LogRow({
   unread,
   highlighted,
   divider,
+  line = false,
   onPress,
   testID,
 }: LogRowProps) {
@@ -99,13 +102,18 @@ export const LogRow = memo(function LogRow({
             </Text>
           </View>
         ) : null}
-        <Text variant="body" tone={named && !unread ? "ink2" : "ink"} numberOfLines={2}>
+        <Text
+          variant="body"
+          tone={named && !unread ? "ink2" : "ink"}
+          numberOfLines={2}
+          style={line ? styles.lineTitle : null}
+        >
           {title}
         </Text>
         {!named || status ? (
           <View style={styles.status}>
             {named ? null : (
-              <Text variant="caption" tone="ink3">
+              <Text variant="caption" tone="ink3" style={line ? styles.lineDate : null}>
                 {status ? `${meta} ·` : meta}
               </Text>
             )}
@@ -176,6 +184,8 @@ const ROW_PAD_RIGHT = SPACE.md;
 const ROW_PAD_V = SPACE.sm + SPACE.xs;
 
 const styles = StyleSheet.create({
+  lineTitle: { fontSize: 18, lineHeight: 24 },
+  lineDate: { fontSize: 15, lineHeight: 20 },
   header: { paddingHorizontal: SPACE.md + SPACE.xs, paddingTop: SPACE.lg, paddingBottom: SPACE.xs },
   // The left inset leaves room for the unread dot in the gutter, as Mail draws it.
   row: {
