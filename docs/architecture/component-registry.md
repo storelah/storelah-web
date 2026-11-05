@@ -21,6 +21,8 @@ The registry (`src/lib/registry/components.ts`, built from one module per type i
 | `custom` | `collection`, `wide`, `queries[]`, `blocks[]` (see below) | a view designed for one app (`CustomComponent.tsx`) |
 | `widget` | `collection`, `kind` (total, daily_bars, group_share, entries, open_items, item_board, week_bars, week_days, heatmap, top_values, progress, cost_per_use), what it reads (`aggregate` sum/count/max, `field`, `dateField`, `period` today/week/month or `days`, `groupBy`, `rank` value/count, `lastEntry`, `detailField`, `titleField`, `metaFields`, `trailingField`, `dueField`, `doneField`, `doneAtField`, `waitingDays`, `related {collection, dateField?, label}`), its thresholds (`limit`, `goal`, `cost` with `currency` and `dayLabel`, `streakMin`, `recentDays`), `compare`, `goodDirection`, `status` (trend/streak/overdue/per_day_limit/week_streak), and per surface `home {order 1/2, …}` / `page {…} \| false` (title, unit, caption, valueLabels, height, layout, rows, weeks, cell, gap, scale, bare) | a template's card configured by data: the Expo app draws it from generic blocks (`apps/mobile/src/renderer/widgets/`), the web a plain fallback card (`WidgetFallback.tsx`). Templates only (`builder: false`) |
 
+| `blocks` | `key`, `collection`, `summary` (required), optional `home {order}`, `values {now, page}` (engine groups), `reads {name: read}`, `state`, `pages {by, state, from, to, onSwipe}`, `doneField`, `doneAtField`, `tree` (blocks from the catalogue) | a template's card drawn from catalogue blocks (`packages/shared/src/blocks/`). The web draws its `summary` only. Templates only (`builder: false`) |
+
 Configs reference collections and fields by `key`, never by id, so a config is portable between environments and readable by the LLM.
 
 Each type is one **component module** (`src/lib/registry/types/<type>.ts`, interface in `src/lib/registry/module.ts`) holding its schema and version chain, its menu label, tile size, whether the builder may pick it and when (`guidance`), its lint, and what removing or adding a field does to it. A second file per type, its **view** (`src/components/renderer/views/<type>.tsx`), loads its data (SQL), computes the same data from sample entries for template previews, and renders it.
@@ -108,3 +110,35 @@ Day buckets are by `dateField`, else the collection's date field; `max` is summe
 
 **Customise** (`/build`, a template adapted in the build chat): the design model writes only builder types, so the template's widgets are left out of the base it adapts (`src/lib/ai/build-chat.ts` `baseOf`) and put back on its answer (`packages/shared/src/build/carry-widgets.ts` `carryWidgets`): each fitted to the tables it settled on by the widget's own field-removal rules and lint (a widget on a dropped table, or missing its measured field, date or a key its kind requires, is left out; one missing an optional key keeps going without it). The prompt lists the kept cards with their limits, goals and costs (`keptThresholds`), and the reply's optional `kept` sets them from the person's numbers ("my gym is RM 150"): a limit given for one card sets every kept widget of that table that shared it, so a budget drawn twice stays equal. A card the model adds that measures a kept threshold again is dropped: a burndown or a goal "down" for the same amount over the same period as a kept limit, or a goal "up" for the same count or sum and period as a kept goal (same table, aggregate and field, no `only` filter). A week_days goal counts days with an entry, which no builder card counts, so none repeats it. One measuring something else (another field, one category, today, a fixed span) stays.
 
+
+## Blocks: cards drawn from a catalogue
+
+A `blocks` card (`packages/shared/src/registry/types/blocks.ts`, docs/architecture/template-foundation.md sections 2
+and 3) is a tree of blocks the apps ship: `card`, `stack`, `row`, `text`, `title`, `reveal`, `lines`, `figure`, `meter`,
+`pager`, `dayColumns`, `monthHeader`, `note`, `payCalendar`, `keyRows`, `dayCards`, `limitBar`, `hiddenAmount`,
+`stackedBar`, `ring` and `taskRows`. Blocks take only tones and enums. Every block, action, sheet, engine value, step
+kind and `opens` value has the catalogue version it arrived in (`packages/shared/src/blocks/catalogue.ts`), and a
+template's `minCatalogue` is the highest it names.
+
+- **Checks** (`blocks/check.ts`): `checkTree` walks the tree, its actions, conditions, reads and state against the
+  closed schemas, within 80 blocks, 8 deep and 8 reads; it runs wherever the schema does, through the module's `check`.
+  `checkBlocks` resolves every table, field, engine value, read, state and sheet, and holds the money rule: a card whose
+  `values` name an engine group does no arithmetic over money values, writes no figure in its words and reads by pay
+  month only. `checkPage` keeps card keys unique, scroll targets real and a shared state one type. `checkTemplateSpec`
+  runs all three.
+- **Bindings** (`blocks/bind.ts`): `$now.left`, `$page.days`, `$read.cats.count`, `$state.dayPick`, `$item.date`;
+  text with `{now.limit|rmShort}` holes and `**` bold; formats `rm`, `rmShort`, `rm2`, `number`, `percent`, `dayMonth`.
+- **Data** (`blocks/data.ts`, `src/lib/blocks-data.ts`, `records.ts` `blockReads`): the engine's `money.today` once and
+  `money.payMonth` per page, in ringgit; reads of any table over an explicit day range (`period` by calendar preset or
+  pay month, `offset` or `"page"`, `field`, `toDate`, `upTo`); a series also has `.count` and `.sum` over all its
+  groups; a rows read gives ids. Pages are by `payMonth`, `month` or `week`, keyed absolutely; the data route sends the
+  current page and its neighbours, `GET /api/components/[id]/data?page=<key>` one more, and
+  `GET /api/apps/[slug]/data?surface=home` Home's cards with their current page. One money memo per request reads the
+  app's facts once, in one REPEATABLE READ snapshot.
+- **Previews**: `previewBlocks` (`templates/preview-data.ts`) runs the same plan over the sample entries and
+  `spec.preview.facts`.
+- **Builds**: a build sends the catalogue it knows as `x-catalogue` (the phone starts sending it with the flows that run these templates); `GET /api/templates` leaves out a template above it, after the shared
+  cache. A request with `x-client` and no `x-catalogue` is version 0; the web sends neither and sees every template.
+
+The phone draws a card's `summary` until the block views arrive. `agent/tests/blocks-data.test.ts` holds the reads to
+the widgets they replace (Cost per visit, Done this week, Today) and to the preview.

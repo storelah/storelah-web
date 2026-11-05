@@ -23,11 +23,13 @@ import { APP_COLORS, WRITE_POLICIES } from "../domain/enums";
 import { MAX_FIELDS_PER_TABLE, MAX_TABLES_PER_APP } from "../domain/limits";
 import { BUILDER_TYPES, isComponentType, latestVersion, migrateConfig, type ComponentType } from "../registry/components";
 import { lintCustom, type CustomConfig } from "../registry/custom";
+import type { BlocksConfig } from "../registry/types/blocks";
+import { checkBlocks, checkPage, minCatalogueOf, type CheckTable } from "../blocks/check";
 import { validateAgainst, validateComponentConfig, validators, type Validator } from "../registry/validate";
 
 const bp = BlueprintSchema.properties;
 
-export const TEMPLATE_COMPONENT_TYPES: ComponentType[] = [...BUILDER_TYPES, "custom", "widget"];
+export const TEMPLATE_COMPONENT_TYPES: ComponentType[] = [...BUILDER_TYPES, "custom", "widget", "blocks"];
 
 const literals = <T extends string>(values: readonly T[]) => Type.Union(values.map((v) => Type.Literal(v)));
 const Key = Type.String({ minLength: 1, maxLength: 64, pattern: "^[a-z][a-z0-9_]*$" });
@@ -309,6 +311,7 @@ export function checkTemplateSpec(value: unknown, v: Validator = validators().st
   // A config may say `$answers.x`, filled in at adoption: it is checked with the step's least answer.
   const answers = answerSteps(spec.setup);
   const byKey = new Map(spec.collections.map((c) => [c.key, c]));
+  const tables = new Map<string, CheckTable>(spec.collections.map((c) => [c.key, { fields: c.fields, write: c.write }]));
   const components = spec.components.map((comp, i) => {
     const where = `components[${i}] (${comp.type})`;
     const config = mapAnswerRefs(comp.config, (answer) => {
@@ -328,10 +331,12 @@ export function checkTemplateSpec(value: unknown, v: Validator = validators().st
     const col = key ? byKey.get(key) : undefined;
     if (!col) return void errors.push(`${where}: unknown collection ${key}`);
     if (comp.type === "custom") errors.push(...lintCustom(comp.config as CustomConfig, col.fields).map((e) => `${where}: ${e}`));
+    if (comp.type === "blocks") errors.push(...checkBlocks(comp.config as BlocksConfig, { tables, engine: spec.engine }).map((e) => `${where}: ${e}`));
   });
+  errors.push(...checkPage(components).map((e) => `components: ${e}`));
   // lintBlueprint over the build-able part: its rules are a fresh build's, so they warn here. Tables keep `write`, so
   // a locked one needs no form.
-  const builder = { ...blueprintOf(spec), collections: spec.collections, components: components.filter((c) => c.type !== "custom") } as Blueprint;
+  const builder = { ...blueprintOf(spec), collections: spec.collections, components: components.filter((c) => c.type !== "custom" && c.type !== "blocks") } as Blueprint;
   const warnings = lintBlueprint(builder, (type, version, config) => validateComponentConfig(type, version, config, v));
   return errors.length ? { ok: false, errors, warnings } : { ok: true, spec, warnings };
 }
@@ -471,10 +476,15 @@ const columnsOf = (step: AnswerStep | undefined): string[] => (step?.kind === "l
 
 // ---- what an app keeps of its template -----------------------------------------------------------------------------
 
-/** What an app made from the spec keeps of it in `apps.config`, frozen then: `engine`, `setup`, `change`, `layout`, each table's `data`. Null when it has none. */
+/**
+ * What an app made from the spec keeps of it in `apps.config`, frozen then: `engine`, `setup`, `change`, `layout`, each
+ * table's `data` and the catalogue its flows need (`minCatalogue`, when above 0). Null when it has none.
+ */
 export function appConfigOf(spec: TemplateSpec): Record<string, unknown> | null {
   const data = Object.fromEntries(spec.collections.flatMap((c) => (c.data ? [[c.key, c.data] as const] : [])));
+  const minCatalogue = minCatalogueOf(spec);
   const config: Record<string, unknown> = {
+    ...(minCatalogue > 0 ? { minCatalogue } : {}),
     ...(spec.engine ? { engine: spec.engine } : {}),
     ...(spec.setup ? { setup: spec.setup } : {}),
     ...(spec.change ? { change: spec.change } : {}),

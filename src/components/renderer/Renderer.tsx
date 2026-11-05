@@ -15,10 +15,11 @@
 import { Fragment, Suspense, type ReactNode } from "react";
 import { unstable_rethrow } from "next/navigation";
 import type { AppBundle } from "@/lib/apps";
-import { localToday } from "@/lib/format";
 import { filtersFor, pageFilterKey, type PageFilter } from "@/lib/page-filters";
 import { collectionOf, isComponentType, KIND, latestVersion, typed, type ComponentType } from "@/lib/registry/components";
 import { activeTheme } from "@/lib/themes";
+import { moneyMemo } from "@/lib/blocks-data";
+import { serverToday } from "@/lib/money/clock";
 import { timeCard, type CardMeta } from "@/lib/usage/card-timing";
 import { ComponentMenu } from "./ComponentMenu";
 import { Fit } from "./Fit";
@@ -68,7 +69,9 @@ export function Renderer({ tenantId, bundle, types, filters = [] }: { tenantId: 
   const theme = activeTheme(bundle.app);
   const colors = theme?.chart;
   const byKey = new Map(bundle.collections.map((c) => [c.key, c]));
-  const today = localToday();
+  const today = serverToday();
+  // Every card of the page reads the app's money facts from one read (src/lib/blocks-data.ts).
+  const money = moneyMemo(tenantId, bundle.app, today);
   // Another collection a card also reads (a heatmap's `also`), with its own page filters.
   const related: RelatedCol = (key) => {
     const other = byKey.get(key);
@@ -135,7 +138,7 @@ export function Renderer({ tenantId, bundle, types, filters = [] }: { tenantId: 
     const sk = view.streamKey === "component" ? comp.id : `${comp.id}?${pageFilterKey(col.id, filters)}`;
     return (
       <Suspense key={sk} fallback={<Skeleton lines={lines} wide={wide} />}>
-        <Card view={view} load={{ tenantId, col, config, filters: own, today, related }} ctx={ctx} meta={{ type: comp.type, componentId: comp.id, collectionId: col.id }} wide={wide} />
+        <Card view={view} load={{ tenantId, col, config, filters: own, today, related, money }} ctx={ctx} meta={{ type: comp.type, componentId: comp.id, collectionId: col.id }} wide={wide} />
       </Suspense>
     );
   };

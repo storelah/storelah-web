@@ -287,7 +287,8 @@ describe("mobile data routes: overview and single component data", { skip }, () 
         if (comp.type === "form") assert.equal(one.body.data, null);
       }
     }
-    assert.deepEqual([...seen].sort(), lib.MODULES.map((m) => m.type).sort(), "every component type is seeded");
+    // No default template has a blocks card yet; agent/tests/blocks-data.test.ts holds its route data to its load.
+    assert.deepEqual([...seen].sort(), lib.MODULES.map((m) => m.type).filter((type) => type !== "blocks").sort(), "every component type is seeded");
   });
 
   test("a card the Renderer cannot draw gives its Problem text: 400 for the single route", async () => {

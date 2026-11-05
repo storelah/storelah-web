@@ -19,7 +19,10 @@ import type { CollectionDTO, FieldDTO } from "../domain/dto";
 import { addLocalDays } from "../format";
 import { locationText } from "../location";
 import { mergeHeatmapData } from "../render/heatmap";
-import type { CalendarDay, CustomResult, DayBucket, GroupedSeries, RowGroup, SeriesPoint, Streak, TablePage, UpcomingRow, WeekdayHourBucket } from "../records/component-data";
+import { finishBlocks, planBlocks, type PlanOptions, type ReadJob } from "../blocks/data";
+import type { MoneyFacts } from "../money/values";
+import type { BlocksConfig } from "../registry/types/blocks";
+import type { BlockReadResult, BlocksData, CalendarDay, CustomResult, DayBucket, GroupedSeries, RowGroup, SeriesPoint, Streak, TablePage, UpcomingRow, WeekdayHourBucket } from "../records/component-data";
 import {
   MAX_CUSTOM_ROWS,
   MAX_DATE_BUCKETS,
@@ -636,6 +639,68 @@ export function previewCustom(t: PreviewTable, queries: CustomQuery[], today: st
     }
   }
   return out;
+}
+
+// ---- blocks ----------------------------------------------------------------------------------------------------------
+
+/** records.ts blockReads over the sample entries: one job's result. */
+function blockRead(t: PreviewTable, job: ReadJob): BlockReadResult {
+  const q = job.read;
+  const dateKey = q.period?.field ?? t.col.dateFieldKey ?? undefined;
+  const when = (e: PreviewEntry) => (dateKey ? tsOf(t, e, dateKey) : e.at);
+  const inDays = (e: PreviewEntry) => {
+    if (!job.range) return true;
+    const ms = when(e);
+    if (ms === null) return false;
+    return (job.range.from === null || ms >= dayStart(job.range.from)) && ms < dayStart(job.range.to);
+  };
+  const scoped = t.entries.filter((e) => inDays(e) && (q.filters ?? []).every((f) => matches(t, e, f as CustomFilter)));
+  if (q.kind === "value") return { kind: "value", value: round2(aggregate(scoped, q.aggregate ?? "count", q.field)) };
+  if (q.kind === "series") {
+    const spec: SeriesSpec = { x: q.groupBy!, y: { aggregate: q.aggregate ?? "count", field: q.field } };
+    const groups = groupBy(t, scoped, spec);
+    return {
+      kind: "series",
+      points: toPoints(t, spec, orderBuckets(t, spec, groups, q.limit ?? MAX_CUSTOM_ROWS)),
+      count: groups.length,
+      sum: round2(groups.reduce((n, g) => n + g.value, 0)),
+    };
+  }
+  const sort = q.sort;
+  const field = sort ? fieldOf(t, sort.field) : undefined;
+  const key = (e: PreviewEntry): number | string | null => {
+    if (!sort) return null;
+    if (sort.field === t.col.dateFieldKey) return e.at;
+    if (field?.type === "date" || field?.type === "datetime") return tsOf(t, e, sort.field);
+    if (field?.type === "number" || field?.type === "currency") return num(e.data[sort.field]);
+    return text(e.data[sort.field]);
+  };
+  const sign = sort?.direction === "asc" ? 1 : -1;
+  const sorted = !sort
+    ? [...scoped].sort((a, b) => b.seq - a.seq)
+    : [...scoped].sort((a, b) => {
+        const ka = key(a);
+        const kb = key(b);
+        if (ka === null || kb === null) return ka === kb ? a.seq - b.seq : ka === null ? 1 : -1;
+        const c = typeof ka === "number" ? ka - (kb as number) : cmp(ka, kb as string);
+        return sign * c || a.seq - b.seq;
+      });
+  return { kind: "rows", rows: sorted.slice(0, Math.min(q.limit ?? 12, MAX_CUSTOM_ROWS)).map((e) => ({ id: e.id, data: e.data })) };
+}
+
+/**
+ * blocks: the card's plan (../blocks/data.ts) with its reads run over the sample entries, and its engine values worked
+ * out by the same engine over `facts` (a spec's `preview.facts`). A money card with no facts can't be previewed.
+ */
+export function previewBlocks(t: PreviewTable, cfg: BlocksConfig, today: string, tables: ReadonlyMap<string, PreviewTable>, facts?: MoneyFacts | null, opts: Omit<PlanOptions, "today" | "facts"> = {}): BlocksData {
+  const plan = planBlocks(cfg, { ...opts, today, facts });
+  const results: Record<string, BlockReadResult> = {};
+  for (const job of plan.jobs) {
+    const table = job.table === t.col.key ? t : tables.get(job.table);
+    if (!table) throw new Error(`Unknown table ${job.table}`);
+    results[job.id] = blockRead(table, job);
+  }
+  return finishBlocks(plan, results);
 }
 
 // ---- widget ----------------------------------------------------------------------------------------------------------

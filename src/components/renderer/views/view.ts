@@ -8,6 +8,7 @@
  * renderer component (client or server) with the same props in every mode.
  */
 import type { ReactNode } from "react";
+import type { MoneyFacts } from "@storelah/shared/money/values";
 import type { CollectionWithFields } from "@/lib/apps";
 import type { Field } from "@/lib/db/schema";
 import type { PageFilter } from "@/lib/page-filters";
@@ -23,7 +24,18 @@ export type { RelatedCol };
  * What `load` gets: the page filters already narrowed to this component's collection, and `related` for a component
  * that also reads other collections of the app (a heatmap's `also`).
  */
-export type LoadCtx<C> = { tenantId: string; col: CollectionWithFields; config: C; filters: PageFilter[]; today: string; related: RelatedCol };
+export type LoadCtx<C> = {
+  tenantId: string;
+  col: CollectionWithFields;
+  config: C;
+  filters: PageFilter[];
+  today: string;
+  related: RelatedCol;
+  /** The app's money facts, read once per request (src/lib/blocks-data.ts). Absent where nothing reads them. */
+  money?: () => Promise<MoneyFacts | null>;
+  /** What the data route asked of a `blocks` card: one page, or Home's current page only. */
+  blocks?: { page?: string | null; surface?: "home" };
+};
 
 export type RenderCtx<C> = {
   mode: ViewMode;

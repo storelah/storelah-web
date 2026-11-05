@@ -7,9 +7,12 @@
  * each run of the flows: their last flow signs out, which ends the session.
  * Test database only: it refuses anything but localhost:5499 (assertTestDatabase in scripts/local-only.ts).
  *
- *   pnpm tsx --tsconfig tsconfig.json scripts/mobile-e2e-seed.ts [email] [--reseed]
+ *   pnpm tsx --tsconfig tsconfig.json scripts/mobile-e2e-seed.ts [email] [--reseed] [--expenses]
  *
  * The apps are made once per user; --reseed deletes that user's apps, captures and builder chats and makes them again.
+ * --expenses also sets up Aina's Expenses (scripts/seed-expenses-sample.ts), for the simulator's screenshots beside
+ * poc.html. Every day it writes is the server's (src/lib/money/clock.ts): with MONEY_TODAY=2026-11-15, the samples
+ * are written around that day, as the server will read them.
  */
 import "dotenv/config";
 import { randomUUID } from "node:crypto";
@@ -23,7 +26,9 @@ import { ensureWorkspace } from "@/lib/db/workspace";
 import { DEFAULT_TEMPLATES } from "@/lib/templates/defaults";
 import { sampleRecords } from "@/lib/templates/sample";
 import { toBlueprint, type TemplateSpec } from "@/lib/templates/spec";
+import { serverToday } from "@/lib/money/clock";
 import { mintSession } from "./dev-session";
+import { seedExpensesSample } from "./seed-expenses-sample";
 import { assertTestDatabase } from "./local-only";
 import { seedTemplates } from "./templates-seed";
 
@@ -133,8 +138,11 @@ async function addCalendar(tenantId: string, appId: string, tpl: (typeof DEFAULT
   }
 }
 
+/** Now, on the server's day: noon of MONEY_TODAY when it pins one. */
+const seedNow = (): Date => (process.env.MONEY_TODAY ? new Date(`${serverToday()}T12:00:00+08:00`) : new Date());
+
 async function seedApps(tenantId: string, userId: string): Promise<void> {
-  const today = new Date();
+  const today = seedNow();
   for (const [i, tpl] of DEFAULT_TEMPLATES.entries()) {
     const { appId } = await applyBlueprint(tenantId, `mobile-e2e: ${tpl.name}`, toBlueprint(tpl.spec), {
       color: tpl.spec.app.color ?? null,
@@ -180,6 +188,7 @@ async function main() {
     });
   }
   if (apps.length === 0 || args.includes("--reseed")) await seedApps(tenantId, userId);
+  if (args.includes("--expenses")) await seedExpensesSample(tenantId, serverToday());
   await seedTemplates({ log: false });
   console.log(`storelah://dev/session?cookie=${encodeURIComponent(cookieHeader)}`);
 }

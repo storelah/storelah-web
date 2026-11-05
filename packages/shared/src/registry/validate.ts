@@ -8,7 +8,7 @@
  * `<instancePath or "/"> <message>` either way.
  */
 import type { TSchema } from "@sinclair/typebox";
-import { registryEntry } from "./components";
+import { moduleFor, registryEntry } from "./components";
 import { asLocation } from "../location";
 import { recordSchemaFor, type RecordSchemaOptions } from "./fields";
 import { typeboxCoercing, typeboxStrict } from "./validate-typebox";
@@ -49,7 +49,12 @@ export function validateComponentConfig(
 ): ValidationResult<Record<string, unknown>> {
   const entry = registryEntry(type, version);
   if (!entry) return { ok: false, errors: [`Unknown component ${type} v${version}`] };
-  return v.check<Record<string, unknown>>(entry.schema, config);
+  const r = v.check<Record<string, unknown>>(entry.schema, config);
+  // The module's own check reads the latest shape only (a `blocks` tree); older versions are migrated before use.
+  const m = moduleFor(type);
+  if (!r.ok || !m || m.version !== version) return r;
+  const problems = m.check(r.value);
+  return problems.length ? { ok: false, errors: problems.map((p) => `/ ${p}`) } : r;
 }
 
 /**
