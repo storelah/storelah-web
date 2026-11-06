@@ -10,7 +10,9 @@
  *    over the same rows: an undated one is on no day, a done one only in the day's list, one never ticked still to do;
  *    a yes or no never set reads as no in every filter, on Postgres as in a preview;
  *  - Data pages a list in the order the apps draw it (tableModel): open ones first, never ticked among them, then by day
- *    and time, undated last, across pages.
+ *    and time, undated last, across pages; and its search finds a row by the words it shows, and only those;
+ *  - Claude's count by done agrees with its count where done is false, and so does the voice agent's: a spoken "not
+ *    done" and a count by done both take a to-do never ticked as not done.
  *
  * Needs a real, migrated Postgres, so it is skipped unless TEST_DATABASE_URL is set (see tenant-isolation.test.ts).
  */
@@ -48,7 +50,7 @@ async function load() {
     import("@storelah/shared/templates/data-view"),
   ]);
   const records = await import("@/lib/records");
-  return { ...client, t, ...drizzle, ...apps, ...blueprint, toBlueprint: spec.toBlueprint, ...templates, ...change, ...blocks, ...preview, ...overview, ...rows, ...fixtures, agent, ...dataView, tablePage: records.tablePage };
+  return { ...client, t, ...drizzle, ...apps, ...blueprint, toBlueprint: spec.toBlueprint, ...templates, ...change, ...blocks, ...preview, ...overview, ...rows, ...fixtures, agent, ...dataView, tablePage: records.tablePage, entryAggregate: records.entryAggregate };
 }
 type Lib = Awaited<ReturnType<typeof load>>;
 
@@ -224,6 +226,60 @@ describe("the To-do template", { skip }, () => {
     const whats = (data: BlocksData) => Object.fromEntries(Object.entries(data.reads).map(([k, r]) => [k, r.kind === "rows" ? r.rows.map((x) => x.data.what).sort() : []]));
     assert.deepEqual(whats(onPostgres), { eqtrue: ["ticked"], neqtrue: ["never", "unsaid", "unticked"], eqfalse: ["never", "unsaid", "unticked"], neqfalse: ["ticked"] });
     assert.deepEqual(whats(inPreview), whats(onPostgres));
+  });
+
+  test("Data's search finds a to-do by the words its row shows, and only those", async () => {
+    const to = await adopted();
+    for (const data of [
+      { what: "Review the pricing deck", type: "task", date: "2026-11-15", time: "20:00", done: false },
+      { what: "Investor call", type: "meeting", date: "2026-11-12", time: "11:00", done: true },
+      { what: "Fix the login bug", type: "task", date: "2026-11-13" },
+      { what: "Swipe to snooze", type: "idea" },
+    ]) {
+      await insert(to, to.work, data);
+    }
+    const col = (await lib.getCollectionContext(to.tenantId, to.work))!;
+    const all = (await lib.tableRowsPage(to.tenantId, col, null, null)).rows;
+    const drawn = lib.tableModel(col.fields, lib.tableDataOf(to.bundle.app.config).work, all, null).rows;
+    const what = new Map(all.map((r) => [r.id, String(r.data.what)]));
+    const found = async (q: string) => (await lib.tableRowsPage(to.tenantId, col, null, q)).rows.map((r) => String(r.data.what)).sort();
+    // The server finds exactly what the apps find in the words they draw (When "15 November, 8 pm", Done "Yes").
+    for (const q of ["8 pm", "November", "13 nov", "11 am", "yes", "Meeting", "snooze", "20:00", "2026"]) {
+      assert.deepEqual(await found(q), lib.matchTableRows(drawn, q).map((r) => what.get(r.id)!).sort(), q);
+    }
+    assert.deepEqual(await found("8 pm"), ["Review the pricing deck"]);
+    assert.deepEqual(await found("yes"), ["Investor call"]);
+    assert.deepEqual(await found("November"), ["Fix the login bug", "Investor call", "Review the pricing deck"], "an undated one is on no day");
+    assert.deepEqual(await found("20:00"), [], "a time as stored isn't shown");
+    assert.deepEqual(await found("2026"), [], "When has no year");
+  });
+
+  test("Claude's count by done agrees with its count where done is false: never ticked is no", async () => {
+    const to = await adopted();
+    const rows: Record<string, string | boolean | null>[] = [{ what: "ticked", done: true }, { what: "unticked", done: false }, { what: "never", done: null }, { what: "unsaid" }];
+    for (const data of rows) await insert(to, to.work, data);
+    const col = (await lib.getCollectionContext(to.tenantId, to.work))!;
+    const everything = { match: "all" as const, conditions: [], range: null };
+    const byDone = await lib.entryAggregate(to.tenantId, col, everything, [], { field: "done" });
+    assert.deepEqual(byDone.buckets.map((b) => [b.key, b.count]).sort(), [["false", 3], ["true", 1]]);
+    const notDone = await lib.entryAggregate(to.tenantId, col, { ...everything, conditions: [{ field: "done", op: "eq", value: false }] }, [], undefined);
+    assert.equal(notDone.total.count, byDone.buckets.find((b) => b.key === "false")?.count);
+  });
+
+  test("the voice agent reads a to-do never ticked as not done: \"what's not done\" and a count by done agree", async () => {
+    const to = await adopted();
+    const rows: Record<string, string | boolean | null>[] = [{ what: "ticked", done: true }, { what: "unticked", done: false }, { what: "never", done: null }, { what: "unsaid" }];
+    for (const data of rows) await insert(to, to.work, data);
+    const [tools, schemaMod, config] = await Promise.all([import("../llm/tools"), import("../db/schema"), import("../config")]);
+    const cache = await schemaMod.SchemaCache.create(to.tenantId, config.agentConfig());
+    const deps = { tenantId: to.tenantId, schema: () => cache.current(), timeZone: "Asia/Kuala_Lumpur" };
+    const notDone = await tools.getRecords(deps, { table: "Work", filters: [{ field: "done", equals: false }], limit: 10 });
+    assert.match(notDone, /^Work, 3 matching entries/, notDone);
+    assert.doesNotMatch(notDone, /What: ticked/);
+    assert.match(await tools.getRecords(deps, { table: "Work", filters: [{ field: "done", equals: "yes" }] }), /^Work, 1 matching entry/);
+    const byDone = await tools.getSummary(deps, { table: "Work", period: "all", metric: "count", group_by: "done" });
+    assert.match(byDone, /\nno: 3 \(3\)\nyes: 1 \(1\)$/, byDone);
+    assert.match(await tools.getSummary(deps, { table: "Work", period: "all", metric: "count", filters: [{ field: "done", equals: "no" }] }), /count = 3 \(3 entries\)/);
   });
 
   test("Data pages a list in the order the apps draw it, never-ticked to-dos with the open ones, across pages", async () => {

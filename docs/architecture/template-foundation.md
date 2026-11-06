@@ -455,9 +455,10 @@ needs catalogue 3 for its blocks, so a build that draws less isn't sent it (`x-c
 
 **Data.** Apps with no `data` config keep today's grid, and Expenses' Data is built beside `DataGrid`, not inside it.
 `data.sort` is the prototype's order: Spending and Money in by date then entry, Commitments by entry, Plan by From, on the
-existing `(collection_id, occurred_at, seq)` index. Search covers all rows: `GET /api/collections/[id]/rows?q=` matches stored
-values as shown and `Added by`. Locked tables are read whole and matched on the phone, computed columns included, so "Ongoing"
-finds rows.
+existing `(collection_id, occurred_at, seq)` index. Search covers all rows: `GET /api/collections/[id]/rows?q=` matches the
+words Data shows in the table's columns (`shownCell`, `whenCell`: "15 November, 8 pm", "Yes") and `Added by`, never a value as
+stored that no column shows, so "8 pm" finds a to-do and "20:00" doesn't. Locked tables are read whole and matched on the
+phone, computed columns included, so "Ongoing" finds rows.
 
 **One pager.** `apps/mobile/src/ui/Pager.tsx`, an `Animated.ScrollView` with `pagingEnabled` and a 250 ms `withTiming`
 height, serves Home and the cards. It replaces Home's `Gesture.Pan`. Salary breakdown sets `swipe: false` because the
@@ -1021,7 +1022,8 @@ two lists, Work and Personal, each to-do on its day. Its spec is `packages/share
   `occurred_at` falls back to when it was added. The blocks count what's still to do: `done` anything but yes, so one
   never ticked counts. That is the one rule for a yes or no everywhere it's read (`records/filters.ts` isYes): only
   true is yes, and one never set is no, in a card's or Claude's filter (`done eq false` and `done neq true` agree), a
-  page chip, a preview and Data's order, on Postgres as in memory.
+  grouping (a count by done has "true" and "false", one never set among the "false"), a page chip, Data's words and
+  order, and a preview of each, on Postgres (`records.ts` yesSql, bucketValueSql) as in memory.
 - **Home's paper** is `layout.home.recent`: "Recently added", every row of the lists, newest added first. `layout.home.entries`
   stays for builds that predate it: Work's rows, "Due …", by when they were added.
 - **Data**: Work's What, Type, When, Done and Personal's What, When, Done, open ones first, then by day and time, undated

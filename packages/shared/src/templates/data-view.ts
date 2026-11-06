@@ -57,7 +57,7 @@ export function shownCell(field: TableField, value: unknown): string {
     case "select":
       return field.options.choices?.find((c) => c.value === value)?.label ?? String(value);
     case "boolean":
-      return value === true ? "Yes" : "";
+      return isYes(value) ? "Yes" : "";
     default:
       return String(value);
   }

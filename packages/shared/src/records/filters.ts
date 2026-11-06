@@ -36,7 +36,9 @@ export type PageFilter = {
 /**
  * Whether a yes or no field's stored value reads as yes. Only `true` does: one never set, or null, is no, wherever a yes
  * or no is read: a filter chip ("false" matches it), a card's or Claude's filter (src/lib/records.ts filterSql), a
- * template's preview and Data's order. So `done eq false` and `done neq true` find the same rows.
+ * grouping (bucketValueSql: "true" or "false"), Data's words ("Yes") and order, the voice agent's tools
+ * (agent/llm/tools.ts) and a template's preview of each. So `done eq false`, `done neq true` and the "false" group of a
+ * count by done are the same rows.
  */
 export const isYes = (value: unknown): boolean => value === true;
 

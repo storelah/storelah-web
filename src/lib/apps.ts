@@ -289,7 +289,7 @@ export async function tableRowsPage(tenantId: string, col: CollectionWithFields,
   );
   const data = tableDataOf(app?.config)[col.key];
   const words = q?.trim().slice(0, MAX_SEARCH);
-  const search = words ? { q: words, addedBy: !!data?.columns.some((c) => "meta" in c) } : undefined;
+  const search = words ? { q: words, columns: data?.columns } : undefined;
   return tablePage(tenantId, col, myDataConfig(app?.config, col), cursor, undefined, search);
 }
 

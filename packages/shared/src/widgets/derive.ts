@@ -15,6 +15,7 @@ import { heatLevel, heatThresholds } from "../render/heat-scale";
 import { compareChip } from "../render/summary";
 import type { GroupPoint, ItemRow, ProgressLine, ProgressPoint, TopValue, WidgetData } from "./data";
 import { surfaceOf } from "./surface";
+import { isYes } from "../records/filters";
 
 const dayNumber = (day: string) => Date.parse(`${day.slice(0, 10)}T00:00:00Z`) / 86_400_000;
 /** Whole days from `a` to `b` (positive when `b` is later). */
@@ -308,7 +309,7 @@ export function openItemsFromRows(
 ): ItemRow[] {
   const out: ItemRow[] = [];
   for (const { id, data, createdAt } of rows) {
-    if (except.has(id) || data[cfg.doneField] === true) continue;
+    if (except.has(id) || isYes(data[cfg.doneField])) continue;
     const raw = data[cfg.dueField];
     let due: string | null = null;
     let time: string | null = null;
