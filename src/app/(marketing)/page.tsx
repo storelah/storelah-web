@@ -15,7 +15,7 @@ import { TravelOrb } from "@/components/landing/TravelOrb";
 import { HoldUnlock } from "@/components/landing/HoldUnlock";
 import { OpenAppButton } from "@/components/landing/OpenAppButton";
 import { SignInNotice } from "@/components/landing/SignInNotice";
-import { DESCRIPTION, SITE_NAME, siteOrigin } from "@/lib/site";
+import { DESCRIPTION, SITE_NAME, SLOGAN, siteOrigin } from "@/lib/site";
 
 export const metadata: Metadata = { alternates: { canonical: "/" } };
 
@@ -92,7 +92,7 @@ export default async function LandingPage() {
             <SignInNotice />
           </Suspense>
           <h1 style={step(0)} className="enter max-w-[13ch] text-balance text-[2.6rem] font-bold leading-[1.02] tracking-[-0.045em] text-ink sm:text-6xl lg:text-[4.25rem]">
-            The simplest way to store data.
+            {SLOGAN}
           </h1>
           <div style={step(1)} id="join" className="enter mt-8 flex w-full justify-center">
             <WaitlistForm source="landing-hero" note="First 1,000 users get free credits." />
@@ -178,7 +178,7 @@ export default async function LandingPage() {
         <div className="mx-auto flex w-full max-w-6xl flex-col gap-4 border-t border-white/10 py-6 text-[12px] text-white/45 sm:flex-row sm:items-end sm:justify-between">
           <div>
             <Image src="/brand/storelah-wordmark-reverse.svg" alt="storelah" width={81} height={16} className="h-4 w-auto" />
-            <p className="mt-2">The simplest way to store data.</p>
+            <p className="mt-2">{SLOGAN}</p>
           </div>
           <div className="flex flex-wrap gap-x-5 gap-y-1">
             <a href="mailto:team@storelah.com" className="rounded-sm text-white/70 transition-colors hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white">

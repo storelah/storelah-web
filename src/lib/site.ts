@@ -13,8 +13,10 @@ export const DESCRIPTION = "storelah is the simplest way to store data. Talk to 
 export const PRODUCTION_ORIGIN = "https://www.storelah.com";
 
 /**
- * The origin for metadataBase, canonicals, the sitemap and robots.txt: the production host on Railway's production
- * environment, else the app's own origin (BETTER_AUTH_URL, Railway's public domain, localhost; env.publicBaseUrl()).
+ * The origin for metadataBase, canonicals, the sitemap, robots.txt and JSON-LD: the production host on Railway's
+ * production environment, else the app's own origin (BETTER_AUTH_URL, Railway's public domain, localhost;
+ * env.publicBaseUrl()). It is for what search engines and share cards read only. Anything a token or a redirect names,
+ * such as the MCP link, uses env.publicBaseUrl(), the origin the server itself is built on.
  */
 export function siteOrigin(): string {
   return process.env.RAILWAY_ENVIRONMENT_NAME === "production" ? PRODUCTION_ORIGIN : env.publicBaseUrl();

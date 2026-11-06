@@ -5,7 +5,8 @@ import { ConnectorLink } from "@/components/landing/ConnectorLink";
 import { WaitlistForm } from "@/components/landing/WaitlistForm";
 import { claudeConnectUrl } from "@storelah/shared/mcp/connected-ais";
 import { mcpResourceUrl } from "@storelah/shared/mcp/scopes";
-import { SITE_NAME, siteOrigin } from "@/lib/site";
+import { env } from "@/lib/env";
+import { SITE_NAME } from "@/lib/site";
 
 const title = "Connect storelah to Claude";
 const description = "Add storelah to Claude in three steps, then ask Claude about your data.";
@@ -27,13 +28,14 @@ const body = "mt-2 text-[15px] leading-6 text-ink-2";
  * The steps are the ones Settings → Connected AIs gives a member (CONNECT_COPY in @storelah/shared/mcp/connected-ais,
  * web and phone): Claude's add-connector dialog filled in with storelah, or the link pasted as a custom connector, on
  * the web or the desktop app (the Claude phone app uses a connector but cannot add one); then Continue with Google on
- * /connect and Allow on /connect/consent. The link is the MCP endpoint, https://www.storelah.com/mcp in production
- * (src/app/mcp, the resource its tokens name), never the bare domain: it redirects, and Claude drops the token on a
+ * /connect and Allow on /connect/consent. The link is the MCP endpoint, https://www.storelah.com/mcp in production,
+ * built as Settings builds it, from BETTER_AUTH_URL (env.publicBaseUrl()), because it must be the resource its tokens
+ * name (src/lib/auth.ts MCP_RESOURCE); never the bare domain: it redirects, and Claude drops the token on a
  * redirect to another host. storelah is pre-release, so the waitlist is here too. Static: the only script is the
  * copy button and the waitlist.
  */
 export default function ClaudePage() {
-  const url = mcpResourceUrl(siteOrigin());
+  const url = mcpResourceUrl(env.publicBaseUrl());
   return (
     <main className="flex min-h-svh flex-col items-center bg-white px-5">
       <header className="flex h-16 w-full max-w-6xl items-center sm:h-20 sm:px-3">

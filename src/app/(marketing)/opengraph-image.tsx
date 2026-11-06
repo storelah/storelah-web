@@ -1,13 +1,13 @@
 import { ImageResponse } from "next/og";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
-import { SLOGAN } from "@/lib/site";
+import { SITE_NAME, SLOGAN } from "@/lib/site";
 
 /**
  * The share card for every marketing page (the landing's look): white, the wordmark, the slogan in Manrope bold set
  * tight in ink. Generated at build time; twitter-image.tsx serves the same picture.
  */
-export const alt = `storelah. ${SLOGAN}`;
+export const alt = `${SITE_NAME}. ${SLOGAN}`;
 export const size = { width: 1200, height: 630 };
 export const contentType = "image/png";
 

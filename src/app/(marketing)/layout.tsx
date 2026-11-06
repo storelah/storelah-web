@@ -1,6 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { Geist, Manrope } from "next/font/google";
-import { DESCRIPTION, SITE_NAME, siteOrigin } from "@/lib/site";
+import { DESCRIPTION, SITE_NAME, SLOGAN, siteOrigin } from "@/lib/site";
 import "./marketing.css";
 
 const manrope = Manrope({ variable: "--font-manrope", subsets: ["latin"], display: "swap" });
@@ -11,7 +11,7 @@ const geist = Geist({ variable: "--font-geist-sans", subsets: ["latin"], display
  * Every marketing page: the home page's title and description (the positioning's own words, src/lib/site.ts), and a
  * title template so the others read "<Page> — storelah". The share card is opengraph-image.tsx / twitter-image.tsx.
  */
-const title = `${SITE_NAME} — The simplest way to store data`;
+const title = `${SITE_NAME} — ${SLOGAN.replace(/\.$/, "")}`;
 
 export const metadata: Metadata = {
   metadataBase: new URL(siteOrigin()),
