@@ -1,6 +1,7 @@
 // A sheet over a scrim (`poc.html` `.sheet-up`): radius 28 at the top, a grabber, its title and ✕. It slides up over 260 ms
-// and goes at once, as the prototype's does. Fields are filled, with no ring, darkening while typed in; a red ring only on
-// error. The day and date fields open a wheel in place.
+// and goes at once, as the prototype's does. A sheet that only explains (`.sheet-up.read`) sits wider, its title smaller,
+// with a line under it. Fields are filled, with no ring, darkening while typed in; a red ring only on error. The day and
+// date fields open a wheel in place.
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import {
   KeyboardAvoidingView,
@@ -31,16 +32,22 @@ import { Wheel } from "./Wheel";
 
 export function Drawer({
   title,
+  sub,
   onClose,
   children,
   closes = true,
+  read = false,
   testID,
 }: {
   title: string;
+  /** A line under the title: a pay month's dates. */
+  sub?: string;
   onClose: () => void;
   children: ReactNode;
   /** Its ✕. Connect Claude has its own way out, so it has none. */
   closes?: boolean;
+  /** Only explains, with nothing to fill in: the reasoning behind a figure, a pay month's figures. */
+  read?: boolean;
   testID: string;
 }) {
   const { bottom } = useSafeAreaInsets();
@@ -58,15 +65,22 @@ export function Drawer({
         </Animated.View>
         <Animated.View
           entering={SlideInDown.duration(260).easing(EASE_PAGER)}
-          style={[styles.sheet, { paddingBottom: Math.max(bottom, 34) }]}
+          style={[styles.sheet, read ? styles.reading : null, { paddingBottom: Math.max(bottom, 34) }]}
           accessibilityViewIsModal
           testID={testID}
         >
           <View style={styles.grab} />
           <View style={styles.head}>
-            <Text style={FLOW_TEXT.question} numberOfLines={2} accessibilityRole="header">
-              {title}
-            </Text>
+            <View style={styles.heading}>
+              <Text
+                style={[FLOW_TEXT.question, read ? styles.readTitle : null]}
+                numberOfLines={2}
+                accessibilityRole="header"
+              >
+                {title}
+              </Text>
+              {sub ? <Text style={styles.sub}>{sub}</Text> : null}
+            </View>
             {closes ? (
               <PressableScale
                 onPress={onClose}
@@ -446,8 +460,14 @@ const styles = StyleSheet.create({
     borderCurve: "continuous",
     backgroundColor: COLORS.bg,
   },
+  // `.sheet-up.read`.
+  reading: { gap: 18, paddingHorizontal: 20 },
   grab: { alignSelf: "center", width: 36, height: 5, borderRadius: 3, backgroundColor: COLORS.lineStrong },
   head: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", gap: 12 },
+  heading: { flexShrink: 1 },
+  readTitle: { fontSize: 22, lineHeight: 28, letterSpacing: -0.3 },
+  // `.sheet-sub`.
+  sub: { marginTop: 2, fontFamily: FONTS.regular, fontSize: 15, lineHeight: 20, color: SECONDARY_TEXT },
   close: {
     width: 32,
     height: 32,

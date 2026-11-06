@@ -2,6 +2,7 @@
 import { GlanceContext } from "@/renderer/glance";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render } from "@testing-library/react-native";
+import { SafeAreaProvider } from "react-native-safe-area-context";
 
 import { TreeScrollContext, type TreeScroll } from "@/renderer/tree/scroll";
 import { resetTreeStores, treeStore } from "@/renderer/tree/store";
@@ -14,6 +15,8 @@ const col = {
   key: "expenses",
   label: "Spending",
   fields: [
+    { key: "item", label: "What", type: "text", options: {} },
+    { key: "amount", label: "Amount", type: "currency", options: {} },
     {
       key: "category",
       label: "Category",
@@ -52,16 +55,23 @@ export function drawCards(cards: Draw[], scroll?: Partial<TreeScroll>, onHome = 
   resetTreeStores();
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } });
   const value: TreeScroll = { toCard: jest.fn(), showFoot: jest.fn(), toEnd: jest.fn(), ...scroll };
+  // A sheet opens over the page, clear of its insets.
+  const metrics = {
+    frame: { x: 0, y: 0, width: 402, height: 874 },
+    insets: { top: 62, bottom: 34, left: 0, right: 0 },
+  };
   const view = render(
-    <QueryClientProvider client={client}>
-      <TreeScrollContext.Provider value={value}>
-        <GlanceContext.Provider value={onHome}>
-          {cards.map((c) => (
-            <Card key={c.id ?? "k1"} {...c} />
-          ))}
-        </GlanceContext.Provider>
-      </TreeScrollContext.Provider>
-    </QueryClientProvider>,
+    <SafeAreaProvider initialMetrics={metrics}>
+      <QueryClientProvider client={client}>
+        <TreeScrollContext.Provider value={value}>
+          <GlanceContext.Provider value={onHome}>
+            {cards.map((c) => (
+              <Card key={c.id ?? "k1"} {...c} />
+            ))}
+          </GlanceContext.Provider>
+        </TreeScrollContext.Provider>
+      </QueryClientProvider>
+    </SafeAreaProvider>,
   );
   return { ...view, client, scroll: value };
 }
@@ -102,6 +112,7 @@ export function monthDays(
 /** Aina's day, as `money.today` sends it. */
 export const NOW = {
   key: 7,
+  daysLeft: 10,
   firstMonth: false,
   keepPct: 20,
   keepAmount: 254,
@@ -126,10 +137,13 @@ const pageOf = (key: number, from: string, to: string, name: string, days: unkno
     from,
     to,
     name,
+    title: name,
     year: 2026,
     length: days.length,
     free: 1016,
     perDay: 33,
+    forecast: null,
+    spentPerDay: 26,
     days,
     moneyIn: 3300,
     moneyInShown: 3300,
@@ -147,11 +161,11 @@ const pageOf = (key: number, from: string, to: string, name: string, days: unkno
   reads: {},
 });
 
-/** Two pay months, September's page and November's, the way the batch sends them. */
+/** Three pay months, October's, November's (under way) and December's, the way the batch sends them. */
 export const TODAY_DATA = {
   now: NOW,
   reads: {},
-  window: { first: 6, current: 7, last: 7 },
+  window: { first: 6, current: 7, last: 8 },
   pages: {
     "6": pageOf(
       6,
@@ -166,6 +180,13 @@ export const TODAY_DATA = {
       "2026-11-24",
       "November",
       monthDays("2026-10-25", 31, "2026-11-15", { "2026-11-08": 38 }),
+      { title: "This November", forecast: 21 },
     ),
+    "8": pageOf(8, "2026-11-25", "2026-12-24", "December", monthDays("2026-11-25", 30, "2026-11-15"), {
+      forecast: 33,
+      spent: 0,
+      kept: 1270,
+      keptShown: 1270,
+    }),
   },
 };

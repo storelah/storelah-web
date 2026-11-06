@@ -28,6 +28,8 @@ const CARD_BLEED = 16;
 /** What a block inside a pager can do with it: the month header's arrows, a date's "bring the foot into view". */
 export type PagerStep = { canBack: boolean; canNext: boolean; step: (by: number) => void; growth: () => number };
 export const PagerStepContext = createContext<PagerStep | null>(null);
+/** Whether the page a block is on is the one on show: the pages beside it are drawn too, ready for a swipe. */
+export const PageShownContext = createContext(true);
 
 /** Every key from the window's first to its last. */
 export function keysOf(by: PageBy, window: PageWindow): PageKey[] {
@@ -125,7 +127,13 @@ function Paged({
           run(pages.onSwipe, outer);
         }}
         renderPage={(at, { near, height }) =>
-          near ? <PageBody pageKey={keys[at]} kids={kids} height={height} /> : <Placeholder height={height} />
+          near ? (
+            <PageShownContext.Provider value={at === index}>
+              <PageBody pageKey={keys[at]} kids={kids} height={height} />
+            </PageShownContext.Provider>
+          ) : (
+            <Placeholder height={height} />
+          )
         }
       />
     </PagerStepContext.Provider>

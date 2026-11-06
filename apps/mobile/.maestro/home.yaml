@@ -41,6 +41,9 @@ tags: [home]
     visible:
       id: "home-today"
     timeout: 30000
+# The newest app is the Expenses mobile-e2e-seed.ts sets up: Today, then Daily spending.
+- assertVisible: "(left|over) today"
+- assertVisible: "Daily spending"
 - takeScreenshot: SIM-HOME-first
 # A swipe to the left on the cards moves to the next app, whose Entries load.
 - swipe:

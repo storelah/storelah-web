@@ -70,6 +70,12 @@ export function whenCell(date: unknown, time: unknown): string {
   return typeof time === "string" && time ? `${day}, ${clockTime(time)}` : day;
 }
 
+/** A stored value as a drawer or a list shows it on its own, out of its column: an amount with its "RM ". */
+export function shownValue(field: TableField, value: unknown): string {
+  const shown = shownCell(field, value);
+  return field.type === "currency" && shown ? shown.replace(/^(−?)/, "$1RM ") : shown;
+}
+
 const COMPUTED_LABEL = { on: "On", until: "Until", shown_from: "From" } as const;
 const WHEN_LABEL = "When";
 

@@ -1,6 +1,7 @@
 // `payCalendar`: one pay month's dates, Monday first, a small month name above its first date and the 1st, today in a
 // circle, and marks for what's on each day (`poc.html` calPage). Tapping a date that has come, or one with something on
-// it, marks it like a selected tab and brings the foot of the calendar into view. The rows under it follow the pick.
+// it, marks it like a selected tab and brings the foot of the calendar into view. The rows under it follow the pick, and
+// start with a rule (UNDER_GRID): with nothing under the grid, there's no rule either (`.cal-sum:empty`).
 import { useContext } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 
@@ -132,12 +133,14 @@ export function PayCalendarBlock({ node }: BlockProps) {
           />
         ))}
       </View>
-      <View style={styles.hairline} />
     </CapTextScale>
   );
 }
 
 const SEVENTH = `${100 / 7}%` as const;
+
+/** What's drawn under the grid starts here: a rule, then the rows (`poc.html` `.cal-sum`). */
+export const UNDER_GRID = { marginTop: 8, paddingTop: 12, borderTopWidth: 1, borderTopColor: COLORS.line } as const;
 
 const styles = StyleSheet.create({
   weekdays: { flexDirection: "row", marginTop: 12 },
@@ -184,5 +187,4 @@ const styles = StyleSheet.create({
   date: { fontFamily: FONTS.regular, fontSize: 15, lineHeight: 28, color: COLORS.ink },
   dateNow: { fontFamily: FONTS.semibold, color: COLORS.accentInk },
   marks: { flexDirection: "row", justifyContent: "center", gap: 2, height: 14, marginTop: 1 },
-  hairline: { height: 1, marginTop: 8, marginBottom: 12, backgroundColor: COLORS.line },
 });

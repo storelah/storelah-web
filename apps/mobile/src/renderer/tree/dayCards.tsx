@@ -1,19 +1,25 @@
-// `dayCards`: what's on the date picked (`poc.html` calSummary, calItemCard). A white card per item, opening in place to
-// its details, one at a time. Then `Spent ›`, which goes to the day on Daily spending, or "Nothing spent".
+// `dayCards`: what's on the date picked (`poc.html` calSummary, calItemCard, spentCard): its date over the cards, then a
+// white card per item, opening in place to its details, one at a time. Then what was spent, opening in place the same
+// way into a row per thing bought, each opening its own entry; or "Nothing spent". Revision 1's Spent went to the day on
+// Daily spending instead (`spentTap`).
 import { useContext, useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 
-import { formatValue, resolve } from "@storelah/shared/blocks/bind";
+import { fillText, formatValue, resolve, type BindScope } from "@storelah/shared/blocks/bind";
+import type { BlockRow } from "@storelah/shared/records/component-data";
 import { dayWord, type MonthDay } from "@storelah/shared/money/ymd";
+import { shownValue, type TableField } from "@storelah/shared/templates/data-view";
 
 import { Text } from "@/ui/Text";
 import { COLORS, FONTS, SECONDARY_TEXT } from "@/ui/tokens";
 
+import type { Collection } from "../views/view";
 import { useBound, useStateValue, useTree, type BlockProps } from "./bind";
-import { editedWord, fullDate, type Day, type DayItem } from "./days";
+import { fullDate, type Day, type DayItem } from "./days";
 import { HiddenBar } from "./hiddenBar";
 import { ChevronDownGlyph, ChevronRightGlyph, Sign } from "./icons";
 import { PagerStepContext } from "./pager";
+import { UNDER_GRID } from "./payCalendar";
 
 const AFTER_LAYOUT_MS = 60;
 
@@ -40,8 +46,71 @@ export function itemDetails(item: DayItem, date: string): [string, string][] {
   if (about?.repeats !== undefined) rows.push(["Repeats", `Every ${dayWord(about.repeats)}`]);
   if (about?.addedTo) rows.push(["Added to", about.addedTo]);
   if (about) rows.push(["Added by", about.by === "app" ? "The app" : "You"]);
-  if (about?.edited) rows.push(["Last edited", editedWord(about.edited)]);
   return rows;
+}
+
+type SpentRows = { rows: string; titleField: string; subField?: string; valueField?: string; tap?: unknown };
+
+/** An entry's value in the words its drawer shows it in. */
+function cellWords(col: Collection, key: string | undefined, row: BlockRow): string {
+  if (!key) return "";
+  const field = col.fields.find((f) => f.key === key) as TableField | undefined;
+  return field ? shownValue(field, row.data[key]) : String(row.data[key] ?? "");
+}
+
+/** The entries of `date` a days read gave. */
+export function rowsOn(read: unknown, date: string): BlockRow[] {
+  if (!Array.isArray(read)) return [];
+  return (read as { day: string; rows: BlockRow[] }[]).find((d) => d.day === date)?.rows ?? [];
+}
+
+/** What was spent on a day, one row a thing bought, each opening its entry (`poc.html` `.spent-rows`). */
+function BoughtRows({ spent, rows, scope }: { spent: SpentRows; rows: BlockRow[]; scope: BindScope }) {
+  const { col, run } = useTree();
+  return (
+    <View style={styles.bought} testID="day-spent-rows">
+      {rows.map((row, i) => {
+        const title = cellWords(col, spent.titleField, row);
+        const sub = cellWords(col, spent.subField, row);
+        const value = cellWords(col, spent.valueField, row);
+        return (
+          <Pressable
+            key={row.id}
+            accessibilityRole="button"
+            accessibilityLabel={[title, sub, value].filter(Boolean).join(", ")}
+            onPress={() => run(spent.tap, { ...scope, item: row })}
+            style={({ pressed }) => [
+              styles.boughtRow,
+              i < rows.length - 1 ? styles.boughtLine : null,
+              pressed ? styles.pressed : null,
+            ]}
+            testID={`day-spent-row-${row.id}`}
+          >
+            <Text style={styles.boughtTitle} numberOfLines={1}>
+              {title}
+              {sub ? <Text style={styles.boughtSub}>{`  ${sub}`}</Text> : null}
+            </Text>
+            <Text style={styles.boughtWords} tabular>
+              {value}
+            </Text>
+          </Pressable>
+        );
+      })}
+    </View>
+  );
+}
+
+/** The picked day's heading, "**15th November** expenses": its bold runs set larger (`poc.html` `.cal-dayhead`). */
+function DayHead({ text, scope }: { text: string; scope: BindScope }) {
+  return (
+    <View style={styles.dayHead} accessibilityRole="header" testID="day-head">
+      {fillText(text, scope).map((part, i) => (
+        <Text key={i} style={part.bold ? styles.dayDate : styles.dayWords}>
+          {part.text.trim()}
+        </Text>
+      ))}
+    </View>
+  );
 }
 
 function ItemCard({
@@ -108,16 +177,24 @@ function ItemCard({
 
 export function DayCardsBlock({ node }: BlockProps) {
   const scope = useBound(node);
-  const { run, showFoot } = useTree();
-  const pager = useContext(PagerStepContext);
   const [pick] = useStateValue(node.pick as string);
-  const [shown] = useStateValue(node.hiddenUnless as string | undefined);
-  const [open, setOpen] = useState<string | null>(null);
   const days = (resolve(String(node.days), scope) as Day[] | undefined) ?? [];
   const day = days.find((d) => d.date === pick);
-  if (!day) return null;
+  // A date picked again opens with its cards closed (`poc.html` cal-day), so its cards are drawn afresh for each pick.
+  return day ? <DayList key={day.date} node={node} day={day} scope={scope} /> : null;
+}
+
+function DayList({ node, day, scope }: BlockProps & { day: Day; scope: BindScope }) {
+  const { run, showFoot } = useTree();
+  const pager = useContext(PagerStepContext);
+  const [shown] = useStateValue(node.hiddenUnless as string | undefined);
+  const [open, setOpen] = useState<string | null>(null);
   const items = day.items ?? [];
   const hasCome = day.limit !== null;
+  const spent = node.spentRows as SpentRows | undefined;
+  const bought = spent ? rowsOn(resolve(spent.rows, scope), day.date) : [];
+  const spentKey = `${day.date}:spent`;
+  const spentOpen = open === spentKey;
   const toggle = (key: string) => {
     if (open === key) {
       setOpen(null);
@@ -129,6 +206,7 @@ export function DayCardsBlock({ node }: BlockProps) {
   const empty = String(node.empty ?? "");
   return (
     <View style={styles.list} testID={node.id}>
+      {node.head ? <DayHead text={String(node.head)} scope={{ ...scope, item: day }} /> : null}
       {items.map((item, k) => {
         const key = `${day.date}:${k}`;
         return (
@@ -146,7 +224,8 @@ export function DayCardsBlock({ node }: BlockProps) {
         <View style={styles.card}>
           <Pressable
             accessibilityRole="button"
-            onPress={() => run(node.spentTap, { ...scope, item: day })}
+            accessibilityState={spent ? { expanded: spentOpen } : undefined}
+            onPress={() => (spent ? toggle(spentKey) : run(node.spentTap, { ...scope, item: day }))}
             style={styles.head}
             testID="day-spent"
           >
@@ -158,9 +237,16 @@ export function DayCardsBlock({ node }: BlockProps) {
                   {formatValue(day.spent, "rmShort")}
                 </Text>
               </View>
-              <ChevronRightGlyph size={18} color={COLORS.ink3} />
+              {spent ? (
+                <View style={spentOpen ? styles.flipped : null}>
+                  <ChevronDownGlyph color={COLORS.ink3} />
+                </View>
+              ) : (
+                <ChevronRightGlyph size={18} color={COLORS.ink3} />
+              )}
             </View>
           </Pressable>
+          {spent && spentOpen ? <BoughtRows spent={spent} rows={bought} scope={scope} /> : null}
         </View>
       ) : null}
       {hasCome && day.spent <= 0 && empty ? (
@@ -173,7 +259,7 @@ export function DayCardsBlock({ node }: BlockProps) {
 }
 
 const styles = StyleSheet.create({
-  list: { gap: 6 },
+  list: { ...UNDER_GRID, gap: 6 },
   card: { backgroundColor: COLORS.bg, borderRadius: 12, borderCurve: "continuous" },
   head: {
     flexDirection: "row",
@@ -202,4 +288,27 @@ const styles = StyleSheet.create({
   detailName: { fontFamily: FONTS.regular, fontSize: 15, lineHeight: 20, color: SECONDARY_TEXT },
   detailValue: { fontFamily: FONTS.regular, fontSize: 15, lineHeight: 20, color: COLORS.ink },
   quiet: { fontFamily: FONTS.regular, fontSize: 14, lineHeight: 18, color: SECONDARY_TEXT },
+  dayHead: {
+    flexDirection: "row",
+    alignItems: "baseline",
+    gap: 6,
+    paddingTop: 2,
+    paddingHorizontal: 2,
+    paddingBottom: 4,
+  },
+  dayDate: { fontFamily: FONTS.semibold, fontSize: 18, lineHeight: 24, color: COLORS.ink },
+  dayWords: { fontFamily: FONTS.regular, fontSize: 14, lineHeight: 18, color: SECONDARY_TEXT },
+  bought: {
+    marginHorizontal: 14,
+    paddingTop: 2,
+    paddingBottom: 6,
+    borderTopWidth: 1,
+    borderTopColor: COLORS.line,
+  },
+  boughtRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 12, minHeight: 40 },
+  boughtLine: { borderBottomWidth: 1, borderBottomColor: COLORS.line },
+  pressed: { backgroundColor: COLORS.surface },
+  boughtTitle: { flexShrink: 1, fontFamily: FONTS.regular, fontSize: 15, lineHeight: 20, color: COLORS.ink },
+  boughtSub: { fontFamily: FONTS.regular, fontSize: 13, color: SECONDARY_TEXT },
+  boughtWords: { fontFamily: FONTS.regular, fontSize: 15, lineHeight: 20, color: COLORS.ink },
 });

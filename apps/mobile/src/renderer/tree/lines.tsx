@@ -1,5 +1,7 @@
-// `lines`: the short reasoning, in her numbers (`poc.html` `.calc`). Each line shows when its condition holds, and the
-// engine's named values decide that, so a card can't say something its figures don't.
+// `lines`: the short reasoning, in her numbers (`poc.html` `.calc`), or in a sheet its paragraphs (`.why-lines`). Each
+// line shows when its condition holds, and the engine's named values decide that, so a card can't say something its
+// figures don't.
+import { useContext } from "react";
 import { StyleSheet, View } from "react-native";
 
 import { fillText, holds } from "@storelah/shared/blocks/bind";
@@ -8,20 +10,26 @@ import { Text } from "@/ui/Text";
 import { COLORS, FONTS } from "@/ui/tokens";
 
 import { useBound, type BlockProps } from "./bind";
+import { InSheetContext } from "./sheet";
 
 type Line = { if?: unknown; text: string };
 
+/** A figure that doesn't break across lines, "RM 33" whole (`.why-lines b`). */
+const keepTogether = (text: string) => text.replace(/ /g, "\u00a0");
+
 export function LinesBlock({ node }: BlockProps) {
   const scope = useBound(node);
+  const inSheet = useContext(InSheetContext);
   const shown = ((node.lines ?? []) as Line[]).filter((l) => l.if === undefined || holds(l.if, scope));
   if (shown.length === 0) return null;
+  const look = inSheet ? sheet : styles;
   return (
-    <View style={styles.box} testID={node.id}>
+    <View style={look.box} testID={node.id}>
       {shown.map((line, i) => (
-        <Text key={i} style={styles.line} tabular>
+        <Text key={i} style={look.line} tabular>
           {fillText(line.text, scope).map((s, k) => (
-            <Text key={k} style={s.bold ? styles.bold : styles.line}>
-              {s.text}
+            <Text key={k} style={s.bold ? look.bold : look.line}>
+              {inSheet && s.bold ? keepTogether(s.text) : s.text}
             </Text>
           ))}
         </Text>
@@ -41,4 +49,10 @@ const styles = StyleSheet.create({
   },
   line: { fontFamily: FONTS.regular, fontSize: 15, lineHeight: 20, color: COLORS.ink2 },
   bold: { fontFamily: FONTS.semibold, fontSize: 15, lineHeight: 20, color: COLORS.ink },
+});
+
+const sheet = StyleSheet.create({
+  box: { gap: 14, paddingBottom: 6 },
+  line: { fontFamily: FONTS.regular, fontSize: 17, lineHeight: 25, color: COLORS.ink2 },
+  bold: { fontFamily: FONTS.semibold, fontSize: 17, lineHeight: 25, color: COLORS.ink },
 });

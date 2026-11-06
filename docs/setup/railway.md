@@ -108,7 +108,9 @@ Kept in `railway.json` (config as code), so nothing has to be set in the dashboa
 - **Pre-deploy:** `pnpm release`, in this order:
   1. `pnpm db:migrate` (`scripts/migrate.ts`, see [Migrations](#migrations)).
   2. `pnpm payload:migrate` (Payload's own schema, `src/payload/migrations`).
-  3. The seeds: `models:seed`, `positions:seed`, `templates:seed` (templates and starters), `admin:ensure` (`ADMIN_EMAILS`).
+  3. The seeds: `models:seed`, `positions:seed`, `templates:seed` (templates and starters), `templates:upgrade` (apps
+     set up from Expenses take its current revision's cards; `scripts/templates-upgrade.ts`), `admin:ensure`
+     (`ADMIN_EMAILS`).
   4. The [tenant isolation check](#tenant-isolation-check).
 
   Every step skips what is already applied or present, so it is safe on every deploy, and a failure stops the deploy before traffic moves, so the previous deployment stays live. If a deploy ever leaves the database empty (an early production deploy recorded the pre-deploy command but never ran it), run `pnpm release` once against it from a local checkout (see

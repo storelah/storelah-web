@@ -53,9 +53,13 @@
   --color-paper-clear: rgba(4, 62, 205, 0);
   --color-new: #fff3cc;
   --color-new-dark: #3a3114;
-  --color-sign-in: #0e8456;
-  --color-sign-commit: #043ecd;
-  --color-sign-spend: #2196f3;
+  /* The calendar's marks, Salary breakdown's bar and their keys: money in, commitments and spending. */
+  --color-cal-in: #22a55a;
+  --color-cal-commit: #e8590c;
+  --color-cal-spend: #e0a100;
+  /* What hasn't happened yet: Daily spending's forecast bars. */
+  --color-fc: #d6d6db;
+  --color-fc-dark: #3e3e45;
   --color-over: #dc2626;
   --color-over-dark: #f87171;
   --color-brand-tint: #e8efff;

@@ -5,7 +5,7 @@ import Svg, { Circle, Path } from "react-native-svg";
 
 import { COLORS } from "@/ui/tokens";
 
-import { signColor } from "./look";
+import { toneColor } from "./look";
 
 type GlyphProps = { size?: number; color?: string };
 
@@ -80,7 +80,7 @@ export function Sign({ tone, plus, size = 13 }: { tone: unknown; plus: boolean; 
   return (
     <View accessible accessibilityRole="image" accessibilityLabel={plus ? "plus" : "minus"}>
       <Svg width={size} height={size} viewBox="0 0 16 16">
-        <Circle cx={8} cy={8} r={8} fill={signColor(tone)} />
+        <Circle cx={8} cy={8} r={8} fill={toneColor(tone)} />
         <Path
           d={`M4.5 8h7${plus ? "M8 4.5v7" : ""}`}
           fill="none"

@@ -1,5 +1,5 @@
 // `note`: a quiet line. Words with holes centred above the grid ("Moved from 25 Oct. Kept in Oct and Nov changed."), or a
-// list of lines under the rows ("SPayLater ended 31 Jan") (`poc.html` `.cal-note`, `.cal-sum .quiet`).
+// list of lines under the calendar's grid ("SPayLater ended 31 Jan") (`poc.html` `.cal-note`, `.cal-sum .quiet`).
 import { StyleSheet, View } from "react-native";
 
 import { holds, plainText, resolve } from "@storelah/shared/blocks/bind";
@@ -8,6 +8,7 @@ import { Text } from "@/ui/Text";
 import { FONTS, SECONDARY_TEXT } from "@/ui/tokens";
 
 import { useBound, type BlockProps } from "./bind";
+import { UNDER_GRID } from "./payCalendar";
 
 export function NoteBlock({ node }: BlockProps) {
   const scope = useBound(node);
@@ -35,5 +36,5 @@ export function NoteBlock({ node }: BlockProps) {
 const styles = StyleSheet.create({
   words: { fontFamily: FONTS.regular, fontSize: 14, lineHeight: 18, color: SECONDARY_TEXT },
   centred: { marginTop: 6, textAlign: "center" },
-  lines: { gap: 6, marginTop: 6 },
+  lines: { ...UNDER_GRID, gap: 6 },
 });

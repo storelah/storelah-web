@@ -1,6 +1,6 @@
 // A row of a template's table, in its drawer (README "Drawers", `poc.html` SHEETS): the add and edit forms, fields from
 // `data.add`; a row the app added, read only with "It was a different amount"; and a locked table's row, read only with
-// "Fix this row" and "Delete". Other apps keep RecordSheet.
+// "Fix this row" and "Delete". A card opens an entry by its id (EntryDrawer). Other apps keep RecordSheet.
 import { useRouter } from "expo-router";
 import { useState } from "react";
 import { View } from "react-native";
@@ -10,7 +10,7 @@ import type { CommandFacts, LockedTable } from "@storelah/shared/money/commands"
 import { countsIn, lockedRowSheet, openChange, rowGot } from "@storelah/shared/money/draft";
 import { rm as rmSen } from "@storelah/shared/money/values";
 import { dayMonth, type Ymd } from "@storelah/shared/money/ymd";
-import { shownCell, tableDataOf, type TableField } from "@storelah/shared/templates/data-view";
+import { shownValue, tableDataOf, type TableField } from "@storelah/shared/templates/data-view";
 import type { TableData, TemplateEngine, TemplateSetup } from "@storelah/shared/templates/spec";
 
 import { useFlowToast } from "@/features/numbers/FlowToast";
@@ -28,9 +28,11 @@ import {
 import { Cta, Hint } from "@/features/setup/parts";
 import { failureText } from "@/lib/api/client";
 import type { AppBundle } from "@/lib/api/queries/apps";
+import { useAppBundle } from "@/lib/api/queries/apps";
 import { useMoneyFacts, useNumbers } from "@/lib/api/queries/money";
 import { useAddRecord, useDeleteRecords, useRestoreRecords, useUpdateRecord } from "@/lib/api/queries/records";
 import { useRecordRow, type TableRow } from "@/lib/api/queries/rows";
+import { useSession } from "@/lib/auth/session";
 import { LINKS } from "@/lib/links";
 import { editedWord, isoInAppZone } from "@/renderer/tree/days";
 import type { Collection } from "@/renderer/views";
@@ -114,6 +116,28 @@ export function RowDrawer({
   );
 }
 
+/** An entry a card opened by its id (`openRow`: a calendar day's spent rows), in its table's drawer. */
+export function EntryDrawer({
+  slug,
+  table,
+  id,
+  onClose,
+}: {
+  slug: string;
+  /** Its table's key. */
+  table: string;
+  id: string;
+  onClose: () => void;
+}) {
+  const { data: bundle } = useAppBundle(slug);
+  const { state } = useSession();
+  const col = bundle?.collections.find((c) => c.key === table);
+  if (!bundle || !col) return null;
+  return (
+    <RowDrawer bundle={bundle} col={col} target={{ kind: "row", id }} canEdit={state === "ready"} onClose={onClose} />
+  );
+}
+
 function RowSheet({
   slug,
   col,
@@ -140,19 +164,20 @@ function RowSheet({
   onRetry: () => void;
   onClose: () => void;
 }) {
-  const { row, error, missing } = useRecordRow(col.id, id);
+  const { row, error, missing, retry } = useRecordRow(col.id, id);
   const [different, setDifferent] = useState(false);
   const locked = lockedTableOf(col, config?.engine);
-  // A locked row opens on the app's numbers: until they're here it says why it can't open yet.
-  if (locked && (!row || !facts)) {
+  // Until the row is found it says why it can't open yet: a card opens an entry its table's pages may not hold yet. A
+  // locked row also waits for the app's numbers.
+  if (!row || (locked && !facts)) {
     return (
       <Drawer title={col.label} onClose={onClose} testID="row-drawer">
-        {factsFailed || error ? (
+        {error || (locked && factsFailed) ? (
           <Banner
             tone="bad"
             title="This did not load"
             message="Check your connection, then try again."
-            action={{ label: "Try Again", onPress: onRetry }}
+            action={{ label: "Try Again", onPress: error ? retry : onRetry }}
           />
         ) : missing ? (
           <Hint text="This row is not here any more." center testID="row-drawer-missing" />
@@ -162,7 +187,6 @@ function RowSheet({
       </Drawer>
     );
   }
-  if (!row) return null;
   if (locked && facts) {
     return (
       <LockedSheet
@@ -407,8 +431,7 @@ function ReadOnlyRow({
   const rows = (data.add?.fields ?? []).map((f) => {
     const field = fieldOf(col, f.field);
     const label = f.label ?? field?.label ?? f.field;
-    const shown = field ? shownCell(field, row.data[f.field]) : "";
-    return [label, field?.type === "currency" ? shown.replace(/^(−?)/, "$1RM ") : shown] as const;
+    return [label, field ? shownValue(field, row.data[f.field]) : ""] as const;
   });
   const showsWho = data.columns.some((c) => "meta" in c);
   return (

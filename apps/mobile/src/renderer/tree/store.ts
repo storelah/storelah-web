@@ -1,7 +1,8 @@
 // The cards' state (docs/architecture/template-foundation.md section 2, "Shared state"): one zustand store per app, on
 // the phone only, read with selectors, so a change redraws only its readers. It lasts until the process ends, across
-// Home, the Overview and Data, and sign-out drops it. A card's own state is keyed by its component, so Home and the
-// Overview share its reasoning. `shared: true` keys it by name, where cards using it share it.
+// Home, the Overview and Data, and sign-out drops it. A card's own state is keyed by its owner: its component on the
+// Overview, and apart on Home, which stays drawn under the app page, so a sheet opens only where it was tapped.
+// `shared: true` keys it by name, where cards using it share it.
 //
 // The store also keeps which cards are drawn, so one card's tap can reach another's page state or scroll to it, and the
 // one tip on show.
@@ -52,11 +53,12 @@ export function resetTreeStores() {
 export type StateDecl = { type: "bool" | "period" | "date"; default: boolean | string | null; shared?: boolean };
 type Declares = { state?: Record<string, unknown> };
 
-const declOf = (config: Declares, name: string) => config.state?.[name] as StateDecl | undefined;
+/** A state's declaration on a card, if it has one. */
+export const declOf = (config: Declares, name: string) => config.state?.[name] as StateDecl | undefined;
 
-/** Where a state lives: by name when it's shared, else under its component. */
-export const stateKey = (config: Declares, componentId: string, name: string): string =>
-  declOf(config, name)?.shared ? `shared:${name}` : `${componentId}:${name}`;
+/** Where a state lives: by name when it's shared, else under its owner (the component, or Home's copy of it). */
+export const stateKey = (config: Declares, owner: string, name: string): string =>
+  declOf(config, name)?.shared ? `shared:${name}` : `${owner}:${name}`;
 
 /** A stored value, or the declaration's default until something sets it. */
 export function stateValue(stored: unknown, config: Declares, name: string): unknown {

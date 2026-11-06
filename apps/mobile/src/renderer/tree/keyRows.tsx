@@ -1,5 +1,6 @@
 // `keyRows`: a key under a chart. With signs, the calendar's rows (`poc.html` `.cal-sum .r`), whose amounts the eye can
-// hide. Without, Salary breakdown's swatches (`.hkey`). Or one row per point of a series, each keeping its shade. A row
+// hide. With tones, Salary breakdown's swatches (`.hkey`). With neither, a sheet's list of figures, each with its note
+// under it (`.mrow`), the eye beside the one it hides. Or one row per point of a series, each keeping its shade. A row
 // with a `detail` has a dotted label and shows it on tap.
 import { useRef } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
@@ -7,12 +8,14 @@ import { Pressable, StyleSheet, View } from "react-native";
 import { formatValue, holds, plainText, resolve, valueOf, type BindScope } from "@storelah/shared/blocks/bind";
 
 import { Text } from "@/ui/Text";
-import { COLORS, FONTS } from "@/ui/tokens";
+import { COLORS, FONTS, SECONDARY_TEXT } from "@/ui/tokens";
 
 import { useBound, useStateValue, useTree, type BlockProps } from "./bind";
+import { EyeButton } from "./hiddenAmount";
 import { HiddenBar } from "./hiddenBar";
 import { Sign } from "./icons";
 import { DOTTED, toneColor } from "./look";
+import { UNDER_GRID } from "./payCalendar";
 import { choiceLabels, shadeFor } from "./shades";
 import { useTip } from "./Tip";
 
@@ -23,7 +26,9 @@ type Row = {
   tone?: string;
   sign?: "plus" | "minus";
   detail?: string;
+  note?: string;
   hiddenUnless?: string;
+  eye?: boolean;
   if?: unknown;
 };
 
@@ -33,12 +38,50 @@ export const keyFigure = (value: unknown, format?: string): string => formatValu
 function Label({ row, scope }: { row: Row; scope: BindScope }) {
   const showTip = useTip();
   const ref = useRef<View>(null);
-  if (!row.detail) return <Text style={styles.words}>{row.label}</Text>;
-  const detail = plainText(row.detail, scope);
-  return (
+  const detail = row.detail ? plainText(row.detail, scope) : "";
+  const name = detail ? (
     <Pressable ref={ref} collapsable={false} accessibilityHint={detail} onPress={() => showTip(detail, ref.current)}>
       <Text style={[styles.words, DOTTED]}>{row.label}</Text>
     </Pressable>
+  ) : (
+    <Text style={styles.words}>{row.label}</Text>
+  );
+  if (!row.note) return name;
+  return (
+    <View>
+      {name}
+      <Text style={styles.note}>{plainText(row.note, scope)}</Text>
+    </View>
+  );
+}
+
+/** A figure in a sheet's list, with its note under its name, and behind the eye when it has one. */
+function ListRow({ row, scope }: { row: Row; scope: BindScope }) {
+  const [shown, setShown] = useStateValue(row.hiddenUnless);
+  const { value: written } = row;
+  const hidden = !!row.hiddenUnless && !shown;
+  return (
+    <View style={styles.listRow} testID={`key-${row.label}`}>
+      <View style={styles.listName}>
+        <Text style={styles.listLabel}>{row.label}</Text>
+        {row.note ? <Text style={styles.note}>{plainText(row.note, scope)}</Text> : null}
+      </View>
+      <View style={styles.listValue}>
+        {hidden ? (
+          <>
+            <Text style={styles.listFigure}>RM</Text>
+            <HiddenBar size="small" />
+          </>
+        ) : (
+          <Text style={styles.listFigure} tabular>
+            {formatValue(valueOf(written, scope), row.format)}
+          </Text>
+        )}
+        {row.eye && row.hiddenUnless ? (
+          <EyeButton shown={!!shown} onPress={() => setShown(!shown)} style={styles.listEye} testID="key-eye" />
+        ) : null}
+      </View>
+    </View>
   );
 }
 
@@ -138,10 +181,19 @@ export function KeyRowsBlock({ node }: BlockProps) {
       </View>
     );
   }
+  if (rows.some((r) => r.tone)) {
+    return (
+      <View style={styles.swatches} testID={node.id}>
+        {rows.map((r) => (
+          <SwatchKeyRow key={r.label} row={r} scope={scope} />
+        ))}
+      </View>
+    );
+  }
   return (
-    <View style={styles.swatches} testID={node.id}>
+    <View testID={node.id}>
       {rows.map((r) => (
-        <SwatchKeyRow key={r.label} row={r} scope={scope} />
+        <ListRow key={r.label} row={r} scope={scope} />
       ))}
     </View>
   );
@@ -150,11 +202,27 @@ export function KeyRowsBlock({ node }: BlockProps) {
 const styles = StyleSheet.create({
   words: { fontFamily: FONTS.regular, fontSize: 16, lineHeight: 22, color: COLORS.ink },
   bad: { color: COLORS.over },
-  signedRows: { gap: 6 },
+  signedRows: { ...UNDER_GRID, gap: 6 },
   signed: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", gap: 12 },
   amount: { flexDirection: "row", alignItems: "center", gap: 6 },
   swatches: { gap: 6, marginTop: 12 },
   swatchRow: { flexDirection: "row", alignItems: "center", gap: 8 },
   swatch: { width: 12, height: 12, borderRadius: 3 },
   swatchLabel: { flex: 1, minWidth: 0, alignItems: "flex-start" },
+  // `.mrow`.
+  listRow: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    gap: 12,
+    paddingVertical: 12,
+    borderBottomWidth: 1,
+    borderBottomColor: COLORS.line,
+  },
+  listName: { flexShrink: 1, gap: 2 },
+  listLabel: { fontFamily: FONTS.medium, fontSize: 17, lineHeight: 22, color: COLORS.ink },
+  note: { fontFamily: FONTS.regular, fontSize: 14, lineHeight: 18, color: SECONDARY_TEXT },
+  listValue: { flexDirection: "row", alignItems: "center", gap: 4, flexShrink: 0 },
+  listFigure: { fontFamily: FONTS.semibold, fontSize: 18, lineHeight: 24, color: COLORS.ink },
+  listEye: { width: 32, height: 32, marginRight: -6 },
 });
