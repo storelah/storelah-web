@@ -55,7 +55,14 @@ const ROW = {
   seq: 127,
   source: "voice",
   createdAt: "2026-10-21T13:02:00.000Z",
-  data: { item: "Dinner for Mum's birthday", amount: 86, payment: "card", date: "2026-10-19", reimbursable: false, note: NOTE },
+  data: {
+    item: "Dinner for Mum's birthday",
+    amount: 86,
+    payment: "card",
+    date: "2026-10-19",
+    reimbursable: false,
+    note: NOTE,
+  },
 };
 
 const sent: { path: string; method: string; body: unknown }[] = [];
@@ -69,6 +76,7 @@ beforeEach(() => {
     sent.push({ path, method, body: typeof init.body === "string" ? JSON.parse(init.body) : undefined });
     if (path === `/api/collections/${C}/rows`) return json(200, { rows: [ROW], nextCursor: null });
     if (path === `/api/records/${R}` && method === "PATCH") return json(200, { ok: true, id: R });
+    if (path === `/api/records/${R}`) return json(200, { collectionId: C, row: ROW });
     if (path === `/api/collections/${C}/records/delete`) return json(200, { batchId: "b", count: 1 });
     return json(500, { error: `unexpected ${method} ${path}` });
   });
@@ -78,9 +86,15 @@ let client: QueryClient;
 afterEach(() => client?.clear());
 
 function show(canEdit = true, onClose = jest.fn(), dark = false) {
-  client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity }, mutations: { gcTime: Infinity } } });
+  client = new QueryClient({
+    defaultOptions: { queries: { retry: false, gcTime: Infinity }, mutations: { gcTime: Infinity } },
+  });
   const sheet = <RecordSheet col={col} id={R} canEdit={canEdit} onClose={onClose} />;
-  render(<QueryClientProvider client={client}>{dark ? <DarkInkProvider>{sheet}</DarkInkProvider> : sheet}</QueryClientProvider>);
+  render(
+    <QueryClientProvider client={client}>
+      {dark ? <DarkInkProvider>{sheet}</DarkInkProvider> : sheet}
+    </QueryClientProvider>,
+  );
   return onClose;
 }
 
@@ -120,7 +134,9 @@ describe("RecordSheet", () => {
     fireEvent(screen.getByTestId("record-input-amount-input"), "blur");
     await waitFor(() => expect(sent.filter((s) => s.method === "PATCH")).toHaveLength(1));
     // A correction, so no tick intent: an edit here counts as a capture's miss.
-    expect(sent.find((s) => s.method === "PATCH")).toEqual(expect.objectContaining({ path: `/api/records/${R}`, body: { data: { amount: "90" } } }));
+    expect(sent.find((s) => s.method === "PATCH")).toEqual(
+      expect.objectContaining({ path: `/api/records/${R}`, body: { data: { amount: "90" } } }),
+    );
   });
 
   it("saves a switch at once", async () => {
@@ -138,7 +154,10 @@ describe("RecordSheet", () => {
     await act(async () => fireEvent.press(del));
     expect(confirmInSheet).toHaveBeenCalledWith("Delete Entry", "#127 leaves Expenses.");
     await waitFor(() => expect(onClose).toHaveBeenCalled());
-    expect(sent.find((s) => s.method === "POST")).toMatchObject({ path: `/api/collections/${C}/records/delete`, body: { ids: [R] } });
+    expect(sent.find((s) => s.method === "POST")).toMatchObject({
+      path: `/api/collections/${C}/records/delete`,
+      body: { ids: [R] },
+    });
   });
 
   it("keeps nothing when the delete is not confirmed", async () => {

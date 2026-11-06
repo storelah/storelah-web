@@ -1034,12 +1034,14 @@ two lists, Work and Personal, each to-do on its day. Its spec is `packages/share
   at once wherever the to-do is drawn (`useUpdateRecord` patches the cached cards' reads, `records/row-patch.ts`
   patchBlockRows), then "Done" with Undo; opening one again says nothing. The week's pager, its header carrying ‹ ›,
   pages on Home too, inside Home's own pager; a template's phone draws this week alone. Home's own copy of a card's
-  state goes back to its defaults whenever Home comes back into view or the app returns to the front (`store.ts`
+  state goes back to its defaults whenever Home comes back into view or the app comes back from the background (`store.ts`
   resetHome), so it reopens on this week with today picked, as the app page reopens on the pay month it's in. Recently
   added reads each list's first `order=added` page, kept beside the table's other reads so a tick or an edit shows there
-  at once, "10 mins ago" worded against the server's day at the clock's time. The drawer's List chips turn the form into
-  that list's and its save moves the row (`to`), shown at once as it leaves its table, while the drawer keeps the row it
-  opened until the server answers, and keeps what was typed when it refuses; When is a day and a time side by side with
+  at once, "10 mins ago" worded against the server's day at the clock's time. A to-do's drawer finds its row in the
+  table's cached reads, else reads it by its id (`GET /api/records/[id]`), one read however deep it sits in Data's order.
+  The drawer's List chips turn the form into that list's and its save moves the row (`to`), shown at once as it leaves
+  its table, while the drawer keeps the row it opened, looking for nothing more, until the server answers, and keeps what
+  was typed when it refuses; When is a day and a time side by side with
   "No date", a time with no day is today's, and an empty What says the add form's `empty` words ("Say what it is.").
   Data's lists say how many each holds, and a yes is a tick.
 - **Local sample.** `scripts/seed-todo-sample.ts` (behind `local-only.ts`) adopts To-do and adds Lim's to-dos around the

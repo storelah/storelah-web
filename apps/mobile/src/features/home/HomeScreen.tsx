@@ -105,8 +105,8 @@ type Comp = NonNullable<ReturnType<typeof useAppBundle>["data"]>["components"][n
 
 /**
  * Home's own copy of the shown app's card state back to its defaults (store.ts resetHome) whenever Home comes back into
- * view or the app returns to the front: To-do's week reopens on this week with today picked, as the app page reopens
- * on the pay month it's in.
+ * view or the app comes back from the background: To-do's week reopens on this week with today picked, as the app page
+ * reopens on the pay month it's in.
  */
 function useResetOnReturn(slug: string, components: readonly Comp[] | undefined) {
   const latest = useRef(components);
@@ -119,8 +119,11 @@ function useResetOnReturn(slug: string, components: readonly Comp[] | undefined)
         if (slug && latest.current) resetHome(slug, latest.current);
       };
       reset();
+      // Back from the background only: Control Center or a system alert (`inactive`) leaves Home as it was.
+      let was = AppState.currentState;
       const sub = AppState.addEventListener("change", (state) => {
-        if (state === "active") reset();
+        if (state === "active" && was === "background") reset();
+        was = state;
       });
       return () => sub.remove();
     }, [slug]),

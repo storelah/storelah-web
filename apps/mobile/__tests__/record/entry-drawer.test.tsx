@@ -1,5 +1,5 @@
-// An entry a card opens by its id (a calendar day's spent rows): its table's drawer, which says it's loading while it
-// reads further pages for the entry, and that it's gone when none hold it.
+// An entry a card opens by its id (a calendar day's spent rows): its table's drawer, which finds it in the table's cached
+// reads, else reads it by its id, saying it's loading meanwhile, and that it's gone when the server has no such entry.
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render, screen } from "@testing-library/react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
@@ -9,6 +9,7 @@ import { appConfigOf } from "@storelah/shared/templates/spec";
 
 import { EntryDrawer } from "@/features/record/RowDrawer";
 import type { AppBundle } from "@/lib/api/queries/apps";
+import { ApiFailure } from "@/lib/api/client";
 import { qk } from "@/lib/api/queries/keys";
 
 import { EXPENSES_V2 } from "../../../../packages/shared/test/expenses-v2";
@@ -51,16 +52,20 @@ const spend = (id: string, item: string) => ({
   updatedAt: "2026-11-05T04:00:00.000Z",
 });
 
-/** Spending's rows a page at a time: the entry is on the second page, or on none. */
+/** Spending with one page read (Roti); any other entry is read by its id: GrabFood McD, or none. */
 function draw(id: string) {
   mockApiFetch.mockImplementation(async (path: string) => {
     if (path.endsWith(`/apps/${SLUG}`)) return bundle;
     if (path.endsWith("/money")) return { facts: ainaCommands() };
-    if (path.includes("cursor=")) return { rows: [spend("e9", "GrabFood McD")], nextCursor: null };
-    return { rows: [spend("e1", "Roti")], nextCursor: "next" };
+    if (path === "/api/records/e9") return { collectionId: "col-expenses", row: spend("e9", "GrabFood McD") };
+    throw new ApiFailure(404, "error", "Entry not found");
   });
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } });
   client.setQueryData(qk.app(SLUG), bundle);
+  client.setQueryData(qk.collectionRows("col-expenses"), {
+    pages: [{ rows: [spend("e1", "Roti")], nextCursor: "next" }],
+    pageParams: [null],
+  });
   return render(
     <SafeAreaProvider
       initialMetrics={{
@@ -75,14 +80,28 @@ function draw(id: string) {
   );
 }
 
-test("it says it's loading until a page holds the entry, then opens it to edit", async () => {
+/** What was read to find the entry: its table's pages or the entry itself. */
+const reads = () =>
+  mockApiFetch.mock.calls
+    .map(([path]) => String(path))
+    .filter((p) => p.includes("/rows") || p.startsWith("/api/records/"));
+
+test("an entry a page read already holds opens at once, with nothing more read", async () => {
+  draw("e1");
+  expect(screen.getByText("Edit spend")).toBeTruthy();
+  expect(screen.getByDisplayValue("Roti")).toBeTruthy();
+  expect(reads()).toEqual([]);
+});
+
+test("one no page holds says it's loading, then opens after one read by its id, however deep in the table", async () => {
   draw("e9");
   expect(screen.getByTestId("row-drawer-loading")).toBeTruthy();
   expect(await screen.findByText("Edit spend")).toBeTruthy();
   expect(screen.getByDisplayValue("GrabFood McD")).toBeTruthy();
+  expect(reads()).toEqual(["/api/records/e9"]);
 });
 
-test("an entry no page holds says it's gone", async () => {
+test("an entry the server has none of says it's gone", async () => {
   draw("gone");
   expect(await screen.findByTestId("row-drawer-missing")).toHaveTextContent("This row is not here any more.");
 });

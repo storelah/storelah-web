@@ -9,7 +9,9 @@
  *
  * Needs a real, migrated Postgres, so it is skipped unless TEST_DATABASE_URL is set (see tenant-isolation.test.ts).
  * The only test file that runs the whole seed (its retiring step takes every other Storelah row off the gallery), so
- * the rows it adds as Storelah's are never retired from under another file's test.
+ * the rows it adds as Storelah's are never retired from under another file's test. The other files run alongside it and
+ * list their own `test-` rows again right before each use (fixtures/storelah-row.ts), so what it says of the gallery and
+ * of the retiring step leaves those rows out.
  */
 import { after, before, describe, test } from "node:test";
 import assert from "node:assert/strict";
@@ -212,6 +214,9 @@ describe("Storelah's templates only: the seed leaves Expenses and To-do on the g
   let tenantId = "";
   /** An app the tenant made from Gym while it was still listed. */
   let oldApp = "";
+  /** A Storelah row another test file lists for itself while this one runs (fixtures/storelah-row.ts). */
+  const anotherFiles = (slug: string) => slug.startsWith("test-") && slug !== mineSlug;
+  const listed = (xs: { slug: string }[]) => xs.map((x) => x.slug).filter((slug) => !anotherFiles(slug));
 
   before(async () => {
     lib = await load();
@@ -241,26 +246,28 @@ describe("Storelah's templates only: the seed leaves Expenses and To-do on the g
   });
 
   test("the seed publishes Expenses and To-do, and the gallery lists only them, for anyone", async () => {
-    assert.deepEqual((await lib.listPublished()).map((x) => x.slug), ["personal-finance", "todo"]);
-    assert.deepEqual((await lib.listPublished(tenantId)).map((x) => x.slug), ["personal-finance", "todo"]);
-    assert.deepEqual((await lib.listPublishedDetails(tenantId)).map((x) => x.slug), ["personal-finance", "todo"]);
+    assert.deepEqual(listed(await lib.listPublished()), ["personal-finance", "todo"]);
+    assert.deepEqual(listed(await lib.listPublished(tenantId)), ["personal-finance", "todo"]);
+    assert.deepEqual(listed(await lib.listPublishedDetails(tenantId)), ["personal-finance", "todo"]);
   });
 
   test("an old phone build that knows too little for Expenses gets an empty gallery, not an error", async () => {
     const { catalogueOf, tooNew } = await import("@/lib/templates/cache");
     const { minCatalogueOf } = await import("@storelah/shared/blocks/check");
     // As the route reads it: the shared cache's list with each template's catalogue, filtered for the asking build.
-    const published = (await lib.listPublishedDetails()).map((x) => ({ ...x, minCatalogue: minCatalogueOf(x.spec) }));
-    const listed = (headers: Record<string, string>) => {
+    const published = (await lib.listPublishedDetails())
+      .filter((x) => !anotherFiles(x.slug))
+      .map((x) => ({ ...x, minCatalogue: minCatalogueOf(x.spec) }));
+    const sent = (headers: Record<string, string>) => {
       const hidden = tooNew(published, catalogueOf(new Headers(headers)));
       return published.filter((x) => !hidden.has(x.slug)).map((x) => x.slug);
     };
-    assert.deepEqual(listed({ "x-client": "ios" }), []);
-    assert.deepEqual(listed({ "x-client": "android", "x-catalogue": "0" }), []);
+    assert.deepEqual(sent({ "x-client": "ios" }), []);
+    assert.deepEqual(sent({ "x-client": "android", "x-catalogue": "0" }), []);
     // A build that draws catalogue 2 runs Expenses, and isn't sent To-do until it draws its week and month.
-    assert.deepEqual(listed({ "x-client": "ios", "x-catalogue": "2" }), ["personal-finance"]);
-    assert.deepEqual(listed({ "x-client": "ios", "x-catalogue": "3" }), ["personal-finance", "todo"]);
-    assert.deepEqual(listed({}), ["personal-finance", "todo"]);
+    assert.deepEqual(sent({ "x-client": "ios", "x-catalogue": "2" }), ["personal-finance"]);
+    assert.deepEqual(sent({ "x-client": "ios", "x-catalogue": "3" }), ["personal-finance", "todo"]);
+    assert.deepEqual(sent({}), ["personal-finance", "todo"]);
   });
 
   test("a removed template and the tenant's own answer as gone, and adopting or setting up either is refused in words", async () => {
@@ -288,7 +295,7 @@ describe("Storelah's templates only: the seed leaves Expenses and To-do on the g
 
   test("a second run changes nothing", async () => {
     const before = await lib.db.select().from(lib.t.templates).where(lib.inArray(lib.t.templates.slug, [...lib.REMOVED_TEMPLATES.map((d) => d.slug), mineSlug]));
-    assert.deepEqual(await lib.retireRemoved({ log: false }), []);
+    assert.deepEqual((await lib.retireRemoved({ log: false })).filter((slug) => !anotherFiles(slug)), []);
     await lib.seedTemplates({ log: false });
     const again = await lib.db.select().from(lib.t.templates).where(lib.inArray(lib.t.templates.slug, [...lib.REMOVED_TEMPLATES.map((d) => d.slug), mineSlug]));
     const key = (r: (typeof before)[number]) => [r.slug, r.status, r.adoptCount, r.updatedAt.toISOString()].join(" ");

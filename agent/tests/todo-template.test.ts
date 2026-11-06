@@ -13,6 +13,8 @@
  *    and time, undated last, across pages; and its search finds a row by the words it shows, and only those;
  *  - Home's Recently added reads each list newest added first (`order=added`), a page of 50, done ones and undated
  *    ones too, a moved to-do by when it was first added;
+ *  - a drawer reads one to-do by its id (GET /api/records/[id]), however deep in its list's pages, with the list it's in
+ *    now; another tenant's is not found;
  *  - Claude's count by done agrees with its count where done is false, and so does the voice agent's: a spoken "not
  *    done" and a count by done both take a to-do never ticked as not done.
  *
@@ -52,7 +54,7 @@ async function load() {
     import("@storelah/shared/templates/data-view"),
   ]);
   const records = await import("@/lib/records");
-  return { ...client, t, ...drizzle, ...apps, ...blueprint, toBlueprint: spec.toBlueprint, ...templates, ...change, ...blocks, ...preview, ...overview, ...rows, ...fixtures, agent, ...dataView, tablePage: records.tablePage, entryAggregate: records.entryAggregate };
+  return { ...client, t, ...drizzle, ...apps, ...blueprint, toBlueprint: spec.toBlueprint, ...templates, ...change, ...blocks, ...preview, ...overview, ...rows, ...fixtures, agent, ...dataView, tablePage: records.tablePage, entryAggregate: records.entryAggregate, recordRow: records.recordRow };
 }
 type Lib = Awaited<ReturnType<typeof load>>;
 
@@ -318,6 +320,21 @@ describe("the To-do template", { skip }, () => {
     const personal = await newest(to.personal);
     assert.deepEqual(personal.rows.map((r) => r.data.what), ["Buy groceries"]);
     assert.equal(personal.nextCursor, null);
+  });
+
+  test("a to-do reads by its id, as its list's rows read gives it, with the list it's in now; another tenant's is not found", async () => {
+    const to = await adopted();
+    const added = new Date("2026-11-12T10:00:00+08:00");
+    const call = await insert(to, to.personal, { what: "Call Mum", date: "2026-11-15", time: "20:00", done: true }, { createdAt: added });
+    const page = await lib.tableRowsPage(to.tenantId, (await lib.getCollectionContext(to.tenantId, to.personal))!, null, null);
+    assert.deepEqual(await lib.recordRow(to.tenantId, call.id), { collectionId: to.personal, row: page.rows.find((r) => r.id === call.id) });
+    // Moved, it reads in its new list, still added when it was.
+    assert.deepEqual(await lib.changeRecord(to.tenantId, call.id, {}, "person", undefined, to.work), { ok: true, id: call.id });
+    const moved = (await lib.recordRow(to.tenantId, call.id))!;
+    assert.deepEqual([moved.collectionId, moved.row.createdAt], [to.work, added.toISOString()]);
+    const other = await adopted();
+    assert.equal(await lib.recordRow(other.tenantId, call.id), null);
+    assert.equal(await lib.recordRow(to.tenantId, randomUUID()), null);
   });
 
   test("Data pages a list in the order the apps draw it, never-ticked to-dos with the open ones, across pages", async () => {

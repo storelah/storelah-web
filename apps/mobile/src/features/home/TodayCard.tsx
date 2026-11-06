@@ -3,8 +3,9 @@
 // then every row, a page at a time as the list's end nears. A row opens its entry; the capture rows of what is being
 // saved right now sit on top.
 //
-// What it lists: To-do's lists (`layout.home.recent`), every row newest added first under "Recently added", each opening
-// its drawer (recentList, RecentRow). An app with `layout.home.entries` that table's rows, newest first (entriesList). Any other app keeps
+// What it lists: To-do's lists (`layout.home.recent`) under "Recently added", each list's newest 50 by when they were
+// added, in one list newest first, each opening its drawer (recentList, RecentRow). An app with `layout.home.entries`
+// that table's rows, newest first (entriesList). Any other app keeps
 // its own rows: its band widget's (bandSource), its to-do table's Upcoming card's, or today's entries then the table's
 // newest. An old app's to-do keeps its check (records/mark-done.ts: never a hard-coded "done"): a tap draws a ring round
 // the check like a short timer (TaskRow), a second tap takes it back, and when the ring closes the entry's status is
@@ -496,7 +497,7 @@ export function TodayCard({
         }
         ListFooterComponent={
           <PaperInkProvider>
-            {/* A first read that failed has its own row and Try Again. Recently added reads its lists whole. */}
+            {/* A first read that failed has its own row and Try Again. Recently added is one page a list: no more to load. */}
             {failedRead || recent ? null : <MoreFoot more={more} />}
           </PaperInkProvider>
         }

@@ -84,7 +84,7 @@ export function homeEntries(bundle: Partial<Pick<AppBundle, "app">>): HomeEntrie
   return config?.layout?.home?.entries ?? null;
 }
 
-/** What feeds To-do's paper (`layout.home.recent`): every row of the app's lists, newest added first. */
+/** What feeds To-do's paper (`layout.home.recent`): the app's lists' newest rows, newest added first. */
 export type HomeRecent = { heading: string; title: string; due: string; time?: string; done?: string };
 
 /** The app's `layout.home.recent` and its lists, frozen at adoption; null for an app without them. */

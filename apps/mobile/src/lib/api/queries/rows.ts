@@ -1,10 +1,10 @@
-import { useInfiniteQuery, type InfiniteData, type QueryClient } from "@tanstack/react-query";
-import { useEffect } from "react";
+import { useInfiniteQuery, useQuery, useQueryClient, type InfiniteData, type QueryClient } from "@tanstack/react-query";
+import { useCallback, useSyncExternalStore } from "react";
 
 import type { ResponseOf } from "@storelah/shared/api/contracts";
 import { routes } from "@storelah/shared/api/routes";
 
-import { apiFetch } from "../client";
+import { ApiFailure, apiFetch } from "../client";
 import { qk } from "./keys";
 
 export type TablePage = ResponseOf<"collectionRows">;
@@ -110,29 +110,39 @@ export function restoreRows(client: QueryClient, snapshot: [readonly unknown[], 
   for (const [key, data] of snapshot) client.setQueryData(key, data);
 }
 
-/** The most pages useRecordRow reads to find an entry that is not on the ones already loaded. */
-const FIND_PAGES = 20;
+/** Row `id` in any cached rows read of a collection (Data's pages, a search, Recently added's newest), if one holds it. */
+function cachedRow(client: QueryClient, collectionId: string, id: string): TableRow | undefined {
+  for (const [, data] of client.getQueriesData<Rows>({ queryKey: qk.collectionRows(collectionId) }))
+    for (const page of data?.pages ?? []) {
+      const row = page.rows.find((r) => r.id === id);
+      if (row) return row;
+    }
+  return undefined;
+}
 
 /**
- * One entry of a collection, as its table's pages hold it (so an edit made anywhere shows here at once): found in the
- * cached pages, reading the next ones until it turns up (an open to-do far down a long table) or the table ends.
- * `missing` once every page is read without it (deleted meanwhile).
+ * One entry of a collection: as a cached rows read of its table holds it, so an edit made anywhere shows here at once,
+ * else read by its id (GET /api/records/:id), in one read however long the table. `missing` when the server has no such
+ * entry in this table (deleted, or moved to another). `lookup: false` reads nothing more: a drawer that already holds
+ * the row, while a move takes it out of this table's pages, has nothing to look for.
  */
-export function useRecordRow(collectionId: string, id: string) {
-  const query = useCollectionRows(collectionId);
-  const rows = flattenRows(query.data);
-  const row = rows.find((r) => r.id === id) ?? null;
-  const pages = query.data?.pages.length ?? 0;
-  const { hasNextPage, isFetchingNextPage, fetchNextPage } = query;
-  useEffect(() => {
-    if (!row && hasNextPage && !isFetchingNextPage && pages < FIND_PAGES) void fetchNextPage();
-  }, [row, hasNextPage, isFetchingNextPage, pages, fetchNextPage]);
-  const searching = !row && (query.isPending || hasNextPage === true) && pages < FIND_PAGES;
+export function useRecordRow(collectionId: string, id: string, { lookup = true }: { lookup?: boolean } = {}) {
+  const client = useQueryClient();
+  const subscribe = useCallback((changed: () => void) => client.getQueryCache().subscribe(changed), [client]);
+  const cached = useSyncExternalStore(subscribe, () => cachedRow(client, collectionId, id));
+  const read = useQuery({
+    queryKey: qk.collectionRecord(collectionId, id),
+    queryFn: () => apiFetch<ResponseOf<"recordGet">>(routes.record(id)),
+    enabled: lookup && !cached && collectionId !== "" && id !== "",
+  });
+  const here = read.data?.collectionId === collectionId ? read.data.row : undefined;
+  const gone = (read.error instanceof ApiFailure && read.error.status === 404) || (!!read.data && !here);
+  const row = cached ?? here ?? null;
   return {
     row,
-    loading: searching,
-    missing: !row && !searching,
-    error: query.error,
-    retry: () => void query.refetch(),
+    loading: !row && !gone && !read.error,
+    missing: !row && gone,
+    error: row || gone ? null : read.error,
+    retry: () => void read.refetch(),
   };
 }

@@ -163,6 +163,44 @@ function holdPatch() {
     answer(new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } }));
 }
 
+/** What the drawer read: every GET it sent. */
+const got = () =>
+  fetchMock.mock.calls
+    .filter(([, init]) => ((init as RequestInit | undefined)?.method ?? "GET") === "GET")
+    .map(([url]) => String(url).replace(/^https?:\/\/[^/]+/, ""));
+
+test("a done to-do no page read holds opens with one read, by its id, however long its list", async () => {
+  const investor = {
+    id: "w-done",
+    seq: 1203,
+    source: "voice",
+    data: { what: "Investor call", type: "meeting", date: "2026-11-12", time: "11:00", done: true },
+    createdAt: "2026-11-09T02:12:00.000Z",
+  };
+  draw("work", { kind: "row", id: "w-done" });
+  fetchMock.mockImplementation(
+    async () =>
+      new Response(JSON.stringify({ collectionId: "col-work", row: investor }), {
+        headers: { "content-type": "application/json" },
+      }),
+  );
+  expect(await screen.findByText("Edit to-do")).toBeTruthy();
+  expect(screen.getByDisplayValue("Investor call")).toBeTruthy();
+  expect(got()).toEqual(["/api/records/w-done"]);
+});
+
+test("a to-do the server has none of says it's gone", async () => {
+  draw("work", { kind: "row", id: "w-gone" });
+  fetchMock.mockImplementation(
+    async () =>
+      new Response(JSON.stringify({ error: "Entry not found" }), {
+        status: 404,
+        headers: { "content-type": "application/json" },
+      }),
+  );
+  expect(await screen.findByTestId("row-drawer-missing")).toHaveTextContent("This row is not here any more.");
+});
+
 test("a move keeps its drawer on the to-do while it's saved: it never says it's loading or gone", async () => {
   callMum.data = { what: "Call Mum", date: "2026-11-15", time: "20:00", done: false };
   const onClose = draw("personal", { kind: "row", id: "p1" });
@@ -171,12 +209,13 @@ test("a move keeps its drawer on the to-do while it's saved: it never says it's 
   fireEvent.press(screen.getByTestId("row-list-work"));
   fireEvent.press(screen.getByTestId("row-save"));
   await waitFor(() => expect(sent()).toHaveLength(1));
-  // The row has left Personal's pages, and the drawer is still the form being saved.
+  // The row has left Personal's pages, and the drawer is still the form being saved, looking for nothing.
   expect(screen.getByText("Edit to-do")).toBeTruthy();
   expect(screen.queryByTestId("row-drawer-missing")).toBeNull();
   expect(screen.queryByTestId("row-drawer-loading")).toBeNull();
   await act(async () => answer(200, { ok: true, id: "p1" }));
   await waitFor(() => expect(onClose).toHaveBeenCalled());
+  expect(got()).toEqual([]);
 });
 
 test("a move the server refuses keeps what was typed, and says why", async () => {

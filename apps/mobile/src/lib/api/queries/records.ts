@@ -96,7 +96,11 @@ type UpdateUndo = {
   blocks: [readonly unknown[], Record<string, unknown>][];
   /** A move's rows as they were, before it left its table. */
   moved: ReturnType<typeof hideRows>;
+  /** The entry as its by-id read held it (a drawer's), before the change. */
+  record?: RecordRow;
 };
+
+type RecordRow = ResponseOf<"recordGet">;
 
 /** A cached query of an app that may draw `blocks` cards: its Overview batch, or one page of a card's pager. */
 const isAppData = (q: { queryKey: readonly unknown[] }) =>
@@ -159,7 +163,8 @@ function countDown(client: QueryClient, collectionId: string): boolean {
  * PATCH /api/records/:id {data}: merges fields into one entry (the server validates the whole entry again). A refused
  * change throws an ApiFailure with the validator's `errors`. The change shows at once and goes back if the server
  * refuses: in every cached table of the entry's collection (its rows' pages, patchRowPages: Home's raised band and My
- * data read them, so a to-do checked off with the band down is already done in the pages it shows when raised), in
+ * data read them, so a to-do checked off with the band down is already done in the pages it shows when raised) and its
+ * read by id (a drawer's, useRecordRow), in
  * every cached `blocks` card that lists it (To-do's week and month, patchBlockRows) and, with `item`, in every cached
  * Overview batch's widgets (the tick lands under the finger). A refusal puts back that row alone (rowFields, itemState),
  * so another change made meanwhile stays. With `to` it moves to that table: it leaves its own table's pages at once, and
@@ -181,14 +186,26 @@ export function useUpdateRecord() {
       const undo: UpdateUndo = { rows: [], items: [], blocks: [], moved: [] };
       const rowsKey = qk.collectionRows(collectionId);
       await client.cancelQueries({ queryKey: rowsKey });
+      await client.cancelQueries({ queryKey: qk.collectionRecord(collectionId, id) });
       if (to) undo.moved = hideRows(client, [id]);
-      else
+      else {
         for (const [key, value] of client.getQueriesData<RowPages>({ queryKey: rowsKey })) {
           const before = rowFields(value, id, Object.keys(data));
           if (!before) continue;
           undo.rows.push([key, before]);
           client.setQueryData(key, patchRowPages(value, id, data));
         }
+        // The entry read by its id, as a drawer opened on it holds it.
+        const recordKey = qk.collectionRecord(collectionId, id);
+        undo.record = client.getQueryData<RecordRow>(recordKey);
+        if (undo.record) {
+          const { row } = undo.record;
+          client.setQueryData<RecordRow>(recordKey, {
+            ...undo.record,
+            row: { ...row, data: { ...row.data, ...data } },
+          });
+        }
+      }
       const listing = client
         .getQueriesData<unknown>({ predicate: isAppData })
         .some(([key, value]) => patchBlocksCache(key, value, id, data));
@@ -221,8 +238,9 @@ export function useUpdateRecord() {
       }
       return undo;
     },
-    onError: (_e, { id }, undo) => {
+    onError: (_e, { id, collectionId }, undo) => {
       if (undo?.moved.length) restoreRows(client, undo.moved);
+      if (undo?.record) client.setQueryData(qk.collectionRecord(collectionId, id), undo.record);
       for (const [key, before] of undo?.rows ?? [])
         client.setQueryData<RowPages>(key, (v) => patchRowPages(v, id, before));
       for (const [key, before] of undo?.blocks ?? [])

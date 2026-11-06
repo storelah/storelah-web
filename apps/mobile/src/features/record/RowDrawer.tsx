@@ -78,7 +78,10 @@ export function useRemoveRow(col: Collection) {
   };
 }
 
-/** The drawer for `target`, on `col`. It reads the row from its table's pages, so an edit anywhere shows at once. */
+/**
+ * The drawer for `target`, on `col`. It reads the row from its table's cached reads, so an edit anywhere shows at once,
+ * else by its id (useRecordRow).
+ */
 export function RowDrawer({
   bundle,
   col,
@@ -182,10 +185,11 @@ function RowSheet({
   onRetry: () => void;
   onClose: () => void;
 }) {
-  const { row: found, error, missing, retry } = useRecordRow(col.id, id);
-  // Once found, the drawer keeps the row it opened: a move takes it out of this table's pages before the server answers,
-  // and the form being saved, with what was typed in it, stays where it is (and stays to say why, if it's refused).
+  // Once found, the drawer keeps the row it opened and looks no further: a move takes it out of this table's pages before
+  // the server answers, and the form being saved, with what was typed in it, stays where it is (and stays to say why, if
+  // it's refused).
   const [opened, setOpened] = useState<TableRow | null>(null);
+  const { row: found, error, missing, retry } = useRecordRow(col.id, id, { lookup: !opened });
   if (found && found !== opened) setOpened(found);
   const row = found ?? opened;
   const [different, setDifferent] = useState(false);

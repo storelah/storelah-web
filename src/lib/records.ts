@@ -23,6 +23,7 @@ import { isSeq, isTimestampText, isUuid } from "@/lib/route-checks";
 import { pickAmountFieldKey } from "@/lib/registry/fields";
 import type { CalendarConfig, ChartConfig, SummaryCardConfig, TableConfig } from "@/lib/registry/components";
 import type { TableData } from "@storelah/shared/templates/spec";
+import type { ResponseOf } from "@storelah/shared/api/contracts";
 import type { CustomFilter, CustomQuery } from "@/lib/registry/custom";
 import type { Period } from "@/lib/registry/vocab";
 import {
@@ -1412,13 +1413,28 @@ export async function collectionSpans(tenantId: string, collectionIds: string[])
   return new Map(rows.filter((r) => r.oldest && r.newest).map((r) => [r.id, { oldest: new Date(r.oldest!), newest: new Date(r.newest!) }]));
 }
 
+type RecordAt = EntryRow & { collectionId: string; source: string; createdAt: Date; updatedAt: Date };
+
 /** One entry of the tenant by id, with its collection, or null when it is not theirs (or not an entry at all). */
-export async function recordById(tenantId: string, id: string): Promise<(EntryRow & { collectionId: string; source: string }) | null> {
+export async function recordById(tenantId: string, id: string): Promise<RecordAt | null> {
   if (!isUuid(id)) return null;
   const { rows } = await withTenant(tenantId, (tx) =>
-    tx.execute<{ id: string; seq: number; data: Record<string, unknown>; occurred_at: Date; collection_id: string; source: string }>(sql`
-      select id, seq, data, occurred_at, collection_id, source from records where tenant_id = ${tenantId}::uuid and id = ${id}::uuid`),
+    tx.execute<{ id: string; seq: number; data: Record<string, unknown>; occurred_at: Date; collection_id: string; source: string; created_at: Date; updated_at: Date }>(sql`
+      select id, seq, data, occurred_at, collection_id, source, created_at, updated_at from records where tenant_id = ${tenantId}::uuid and id = ${id}::uuid`),
   );
   const r = rows[0];
-  return r ? { id: r.id, seq: r.seq, data: r.data, occurredAt: new Date(r.occurred_at), collectionId: r.collection_id, source: r.source } : null;
+  return r
+    ? { id: r.id, seq: r.seq, data: r.data, occurredAt: new Date(r.occurred_at), collectionId: r.collection_id, source: r.source, createdAt: new Date(r.created_at), updatedAt: new Date(r.updated_at) }
+    : null;
+}
+
+/**
+ * GET /api/records/[id]: one entry as a table's rows read gives it, with its table, or null when it isn't the tenant's.
+ * The phone's drawer opens an entry by it when no page it has read holds it, in one read however long the table.
+ */
+export async function recordRow(tenantId: string, id: string): Promise<ResponseOf<"recordGet"> | null> {
+  const r = await recordById(tenantId, id);
+  return r
+    ? { collectionId: r.collectionId, row: { id: r.id, seq: r.seq, data: r.data, source: r.source, createdAt: r.createdAt.toISOString(), updatedAt: r.updatedAt.toISOString() } }
+    : null;
 }

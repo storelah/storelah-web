@@ -374,6 +374,7 @@ async function main() {
     );
 
     // PATCH /api/records/[id]: a partial edit is merged and checked; unknown keys alone change nothing; another id is 404.
+    // GET reads it back by its id.
     expect(textKey, "the smoke table has a text field to edit");
     const patch = (id: string, data: unknown, collectionId?: string) =>
       call(routes.record(id), { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ data, collectionId }) });
@@ -386,6 +387,10 @@ async function main() {
     expect(nothing.status === 400, "a PATCH with no field of the table is 400");
     expectShape("recordUpdate", nothing.body, "PATCH with no field");
     expect((await patch(randomUUID(), { [textKey]: "x" })).status === 404, "PATCH of an unknown entry is 404");
+    // GET /api/records/[id]: the entry by its id, as saved, with its table; another id is 404.
+    const one = (await get("recordGet", routes.record(recordId))) as { collectionId: string; row: { data: Record<string, unknown> } };
+    expect(one.collectionId === collectionId && one.row.data[textKey] === "smoke edit", "GET /api/records/[id] reads the entry as saved, with its table");
+    expect((await call(routes.record(randomUUID()))).status === 404, "GET of an unknown entry is 404");
     // A move goes only to another table of the entry's own app: the fixed Gym is another app.
     const elsewhere = await patch(recordId, {}, fixedCol.id);
     expect(elsewhere.status === 400 && (elsewhere.body as { errors?: string[] }).errors?.[0] === OTHER_APP_TABLE, `PATCH with another app's table is 400 "${OTHER_APP_TABLE}"`);

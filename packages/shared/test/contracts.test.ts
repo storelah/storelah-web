@@ -183,6 +183,12 @@ const FIXTURES: { [K in ContractName]: { request?: RequestOf<K>; query?: QueryOf
   },
   records: { request: { collectionId: uuid, data: { amount: 5 } }, response: { ok: true, id: uuid } },
   recordsRestore: { request: { batchId: uuid }, response: { restored: 2 } },
+  recordGet: {
+    response: {
+      collectionId: uuid,
+      row: { id: uuid, seq: 1, data: { amount: 5 }, source: "form", createdAt: at, updatedAt: at },
+    },
+  },
   recordUpdate: { request: { data: { status: "paid" } }, response: { ok: true, id: uuid } },
   collectionRows: { query: { cursor: "x" }, response: page },
   recordsDelete: { request: { ids: [uuid] }, response: { batchId: uuid, count: 1 } },
