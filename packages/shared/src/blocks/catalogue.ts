@@ -1,14 +1,14 @@
 /**
  * The block catalogue (docs/architecture/template-foundation.md sections 2 and 3): every block a `blocks` card may draw,
  * every tap action, and the other vocabularies a template may name, each with the catalogue version it arrived in
- * (`since`). A build sends the version it knows as `x-catalogue`; the server hides a template that needs more.
+ * (`since`). A build sends the newest version it draws as `x-catalogue`; the server hides a template that needs more.
  *
  * Blocks are named for what a person sees and take only tones and enums, never a colour, size or spacing. Each block's
  * schema is closed. A node's `kids` and `fallback` are left open here and walked by code (./check.ts), because the
  * shared validator has no recursive keyword.
  *
  * Adding to any vocabulary here: its entry with the next `since`, CATALOGUE_VERSION raised to it, a mobile view and a
- * fixture.
+ * fixture. The phone's `DRAWN_CATALOGUE` rises to it with the view, not before.
  */
 import { Type, type TObject, type TSchema } from "@sinclair/typebox";
 import { FILTER_OPS } from "../registry/custom";
