@@ -250,7 +250,7 @@ Auth's after-sign-in hook drops both once the new session exists), never "Contin
 In `/profile` (web), `src/components/connect/ConnectedAis.tsx`, data from `src/lib/mcp/connections.ts`:
 
 - **Connect Claude** opens Claude's own dialog prefilled
-  (`https://claude.ai/customize/connectors?modal=add-custom-connector&connectorName=Storelah&connectorUrl=<the /mcp URL>`).
+  (`https://claude.ai/customize/connectors?modal=add-custom-connector&connectorName=storelah&connectorUrl=<the /mcp URL>`).
   ChatGPT and "Other apps" show the link with Copy and two lines of steps; ChatGPT's says it needs a Business or Pro
   plan until Storelah is in its directory. The copy never says "MCP".
 - **Connected now**: every client with a consent or a live refresh token for the person, by name and host (CIMD host,
