@@ -8,8 +8,12 @@ import { qk } from "@/lib/api/queries/keys";
 import { Renderer, stacksCards, type CardEnv } from "@/renderer/Renderer";
 import { SortableBento } from "@/renderer/SortableBento";
 
+import { ACTIONS, BLOCKS } from "@storelah/shared/blocks/catalogue";
+
+import { TREE_BLOCKS } from "@/renderer/tree";
 import { runActions, SCROLL_SETTLE_MS, type ActionEnv } from "@/renderer/tree/actions";
 import { drawable, statesRead } from "@/renderer/tree/bind";
+import { DRAWN_CATALOGUE } from "@/renderer/tree/drawn";
 import { stateOnPage, stateValue } from "@/renderer/tree/store";
 import { UPDATE_FOR_CARD } from "@/renderer/views/blocks";
 
@@ -83,6 +87,26 @@ describe("bind", () => {
 
 describe("what a build doesn't know", () => {
   const known = { card: 1, text: 1 };
+
+  // The catalogue a build sends is one it draws, so the server never lists it a template it would have to fall back on.
+  test("every block and action up to the catalogue it sends has a view or a handler", async () => {
+    // taskRows has only its schema until a template first uses it (template-foundation.md, section 3).
+    const blocks = BLOCKS.filter((b) => b.since <= DRAWN_CATALOGUE && b.name !== "taskRows");
+    expect(blocks.filter((b) => !TREE_BLOCKS[b.name]).map((b) => b.name)).toEqual([]);
+    const sample: Record<string, Record<string, unknown>> = {
+      set: { state: "s", to: 1 },
+      toggle: { state: "s" },
+      scrollTo: { component: "c" },
+      openSheet: { sheet: "moveStart" },
+      navigate: { to: "data" },
+      toggleDone: { row: "r" },
+    };
+    for (const { name } of ACTIONS.filter((a) => a.since <= DRAWN_CATALOGUE)) {
+      const e = env();
+      await runActions([{ do: name, ...sample[name] }], {}, e);
+      expect({ name, handled: e.log.length > 0 }).toEqual({ name, handled: true });
+    }
+  });
 
   test("a tree of known blocks draws", () => {
     expect(drawable(inCard({ b: "text", id: "t" }), known)).toBe(true);

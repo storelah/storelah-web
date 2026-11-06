@@ -1,8 +1,9 @@
-import { CATALOGUE_HEADER, CATALOGUE_VERSION } from "@storelah/shared/blocks/catalogue";
+import { CATALOGUE_HEADER } from "@storelah/shared/blocks/catalogue";
 import { PRERELEASE_MESSAGE, SIGN_IN_MESSAGE } from "@storelah/shared/api/errors";
 
 import { ApiFailure, apiFetch, apiPost, failureText, onAuthLost } from "@/lib/api/client";
 import { authClient } from "@/lib/auth/client";
+import { DRAWN_CATALOGUE } from "@/renderer/tree/drawn";
 
 jest.mock("@/lib/auth/client", () => ({ authClient: { getCookie: jest.fn(async () => "storelah.session=abc") } }));
 
@@ -49,7 +50,7 @@ describe("apiFetch request", () => {
     respond(200, { ok: true });
     await apiPost("/api/waitlist", { email: "a@b.co" });
     const [, init] = fetchMock.mock.calls[0] as [string, RequestInit];
-    expect(new Headers(init.headers).get(CATALOGUE_HEADER)).toBe(String(CATALOGUE_VERSION));
+    expect(new Headers(init.headers).get(CATALOGUE_HEADER)).toBe(String(DRAWN_CATALOGUE));
     expect(CATALOGUE_HEADER).toBe("x-catalogue");
   });
 

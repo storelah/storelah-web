@@ -330,7 +330,8 @@ The last two run at seed, adoption and any edit.
   `cachedPublished()` loads, and copied to `apps.config` at adoption.
 - Builds send `x-catalogue: n`. The server uses it for one thing: after the shared cache, hiding a template from a build below
   its `minCatalogue`. A request with `x-client` and no `x-catalogue` is treated as version 0; web sends neither and sees
-  everything.
+  everything. `n` is the newest catalogue the build draws (`DRAWN_CATALOGUE`, `apps/mobile/src/renderer/tree/drawn.ts`), not
+  `CATALOGUE_VERSION`: it rises only once every block and action up to it has its phone view, which a test holds it to.
 
 **What an older build does.**
 
