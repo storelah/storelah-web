@@ -2,8 +2,11 @@
 // its Today card reads, what that card lists, and the words a capture row shows. No React, so it is tested alone.
 import type { ResponseOf } from "@storelah/shared/api/contracts";
 import { MONTH_NAMES } from "@storelah/shared/clock";
-import { formatDate, formatValue } from "@storelah/shared/format";
+import { clockTime, formatDate, formatValue } from "@storelah/shared/format";
 import { dayKey, dayLabel, timeOfDay } from "@storelah/shared/logs/days";
+import { addDays, dayWord as ordinal, monthName, monthShort } from "@storelah/shared/money/ymd";
+import { isYes } from "@storelah/shared/records/filters";
+import { listsOf } from "@storelah/shared/templates/data-view";
 import type { TableRow, UpcomingRow } from "@storelah/shared/records/component-data";
 import { doneRule, flagRule, type DoneRule } from "@storelah/shared/records/mark-done";
 import type { UpcomingConfig } from "@storelah/shared/registry/components";
@@ -79,6 +82,86 @@ export type HomeEntries = { table: string; title: string; value: readonly EntryV
 export function homeEntries(bundle: Partial<Pick<AppBundle, "app">>): HomeEntries | null {
   const config = bundle.app?.config as { layout?: { home?: { entries?: HomeEntries } } } | null | undefined;
   return config?.layout?.home?.entries ?? null;
+}
+
+/** What feeds To-do's paper (`layout.home.recent`): the app's lists' newest rows, newest added first. */
+export type HomeRecent = { heading: string; title: string; due: string; time?: string; done?: string };
+
+/** The app's `layout.home.recent` and its lists, frozen at adoption; null for an app without them. */
+export function homeRecent(
+  bundle: Partial<Pick<AppBundle, "app">>,
+): { recent: HomeRecent; lists: readonly string[] } | null {
+  const config = bundle.app?.config;
+  const recent = (config as { layout?: { home?: { recent?: HomeRecent } } } | null | undefined)?.layout?.home?.recent;
+  const lists = listsOf(config);
+  return recent && lists.length ? { recent, lists } : null;
+}
+
+const MINUTE = 60_000;
+
+/**
+ * How long ago a row was added, at `now` (ms): "Just now", "10 mins ago", "12 hours ago", then its day ("14th
+ * November") once a day has passed (`poc.html` tdAgo).
+ */
+export function addedAgo(addedAt: string, now: number): string {
+  const m = Math.floor((now - Date.parse(addedAt)) / MINUTE);
+  const h = Math.floor(m / 60);
+  if (m < 1) return "Just now";
+  if (m < 60) return `${m} min${m > 1 ? "s" : ""} ago`;
+  if (h < 24) return `${h} hour${h > 1 ? "s" : ""} ago`;
+  const day = dayKey(addedAt);
+  return `${ordinal(Number(day.slice(8, 10)))} ${monthName(day)}`;
+}
+
+/** When a to-do is due against `today`: "Due today", "Due tomorrow", else "Due 20th Nov" (`poc.html` tdDue). */
+export function dueWords(date: string, today: string): string {
+  if (date === today) return "Due today";
+  if (date === addDays(today, 1)) return "Due tomorrow";
+  return `Due ${ordinal(Number(date.slice(8, 10)))} ${monthShort(date)}`;
+}
+
+/** One row of Recently added: its title, how long ago it was added, and when it's due, with its time. */
+export type RecentItem = {
+  id: string;
+  /** The key of the list it's in. */
+  table: string;
+  title: string;
+  ago: string;
+  due: string;
+  time: string;
+  done: boolean;
+};
+
+/**
+ * Recently added (`poc.html` tdRecentList): the lists' rows in one list, newest added first. Each list's are its newest
+ * (the rows read's `order: "added"` page). A row with no day has no due words. `now` (ms) words how long ago each was
+ * added.
+ */
+export function recentList(
+  recent: HomeRecent,
+  lists: readonly { col: Collection; rows: readonly TableRow[] }[],
+  today: string,
+  now: number,
+): RecentItem[] {
+  const later = (a: TableRow, b: TableRow) => (b.createdAt ?? "").localeCompare(a.createdAt ?? "") || b.seq - a.seq;
+  return lists
+    .flatMap(({ col, rows }) => rows.map((row) => ({ col, row })))
+    .sort((a, b) => later(a.row, b.row))
+    .map(({ col, row }) => {
+      const title = col.fields.find((f) => f.key === recent.title);
+      const due = row.data[recent.due];
+      const time = recent.time ? row.data[recent.time] : null;
+      const dated = typeof due === "string" && /^\d{4}-\d{2}-\d{2}$/.test(due);
+      return {
+        id: row.id,
+        table: col.key,
+        title: formatValue(row.data[recent.title], title) || "Untitled",
+        ago: row.createdAt ? addedAgo(row.createdAt, now) : "",
+        due: dated ? dueWords(due, today) : "",
+        time: dated && typeof time === "string" && time ? clockTime(time) : "",
+        done: !!recent.done && isYes(row.data[recent.done]),
+      };
+    });
 }
 
 const collectionKey = (c: Comp): string | undefined => {

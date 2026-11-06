@@ -2,6 +2,7 @@
 // description beside a "good for" line only, templateCopy), what the reader can do with it (TemplateActions), its
 // story and the things to say to it, and the whole Overview drawn from sample entries, as an app made from it would
 // look once it has entries. The name is the screen's large title. Only Storelah's published templates open.
+import { useQueryClient } from "@tanstack/react-query";
 import { Stack, useRouter } from "expo-router";
 import { useMemo, useState } from "react";
 import { RefreshControl, ScrollView, StyleSheet, View } from "react-native";
@@ -11,14 +12,15 @@ import { templateCopy } from "@storelah/shared/templates/describe";
 import { needsSetup, type TemplateSpec } from "@storelah/shared/templates/spec";
 
 import { openSetup } from "@/features/setup/draft";
-import { BoldLine, Cta, Foot, FLOW_TEXT, GlassBack } from "@/features/setup/parts";
+import { BoldLine, Cta, Foot, FLOW_TEXT, GlassBack, Hint } from "@/features/setup/parts";
 import { ReadOnlyNotice } from "@/features/shell/ReadOnlyNotice";
-import { ApiFailure } from "@/lib/api/client";
-import { useTemplate } from "@/lib/api/queries/templates";
+import { ApiFailure, failureText } from "@/lib/api/client";
+import { useAdoptTemplate, useTemplate, yoursNow } from "@/lib/api/queries/templates";
 import { useSession } from "@/lib/auth/session";
 import { LINKS } from "@/lib/links";
 import { useHomeStore } from "@/store/home";
 import { Banner } from "@/ui/Banner";
+import { haptic } from "@/ui/haptics";
 import { Screen } from "@/ui/Screen";
 import { Skeleton } from "@/ui/Skeleton";
 import { Text } from "@/ui/Text";
@@ -54,11 +56,12 @@ function TemplateStory({ story, examples }: { story: string; examples: readonly 
 }
 
 /**
- * A template with setup (`poc.html` SCREENS.template): its name, "Storelah · New", a phone with Home on it, the Story with
- * its figures in bold, "Say it like this", then "Use this template" held at the foot. Someone who already set it up
- * (`yours`) gets "Open Expenses" there instead, which opens their app on Home: setup would only be refused.
+ * Storelah's own template (`poc.html` SCREENS.template, SCREENS.todoTpl): its name, "Storelah · New", a phone with Home on
+ * it, the Story with its figures in bold, "Say it like this", then "Use this template" held at the foot: its setup, or
+ * for one with none (To-do) the app made as it is, landing on Home on it. Someone who already has its app (`yours`: one
+ * each) gets "Open Expenses" there instead, which opens their app on Home: another would only be refused.
  */
-function SetupTemplatePage({
+function StorelahTemplatePage({
   template,
   spec,
   canWrite,
@@ -70,11 +73,32 @@ function SetupTemplatePage({
   yours: { slug: string; name: string } | null;
 }) {
   const router = useRouter();
+  const client = useQueryClient();
   const select = useHomeStore((s) => s.select);
+  const adopt = useAdoptTemplate();
+  const [problem, setProblem] = useState("");
   const { top } = useSafeAreaInsets();
   const copy = templateCopy(template);
   const today = spec.preview?.today ?? previewToday();
   const first = spec.setup?.steps[0]?.id;
+  const openOnHome = (slug: string) => {
+    select(slug);
+    router.dismissTo(LINKS.home);
+  };
+  // No setup: the app as it is. One made meanwhile (409, one each) is opened instead.
+  const use = async () => {
+    setProblem("");
+    try {
+      const made = await adopt.mutateAsync(template.slug);
+      haptic.success();
+      openOnHome(made.slug);
+    } catch (e) {
+      const had = e instanceof ApiFailure && e.status === 409 ? await yoursNow(client, template.slug) : null;
+      if (had) return openOnHome(had.slug);
+      haptic.error();
+      setProblem(failureText(e));
+    }
+  };
   return (
     <View style={[styles.setupPage, { paddingTop: top }]} testID="template-screen">
       <Stack.Screen options={{ headerShown: false }} />
@@ -103,20 +127,15 @@ function SetupTemplatePage({
       </ScrollView>
       {yours ? (
         <Foot>
-          <Cta
-            label={`Open ${yours.name}`}
-            onPress={() => {
-              select(yours.slug);
-              router.dismissTo(LINKS.home);
-            }}
-            testID="template-open"
-          />
+          <Cta label={`Open ${yours.name}`} onPress={() => openOnHome(yours.slug)} testID="template-open" />
         </Foot>
-      ) : canWrite && first ? (
+      ) : canWrite ? (
         <Foot>
+          {problem ? <Hint text={problem} bad center testID="template-use-problem" /> : null}
           <Cta
             label="Use this template"
-            onPress={() => openSetup(router, template.slug, first)}
+            loading={adopt.isPending}
+            onPress={() => (first ? openSetup(router, template.slug, first) : void use())}
             testID="template-use"
           />
         </Foot>
@@ -155,9 +174,10 @@ export function TemplateDetail({ slug, onMissing }: { slug: string; onMissing: (
   }
 
   const copy = template ? templateCopy(template) : null;
-  if (template && spec && needsSetup(spec))
+  // Storelah's own designs: a template with setup, or one whose layout is the template's (Expenses, To-do).
+  if (template && spec && (needsSetup(spec) || spec.layout?.fixed))
     return (
-      <SetupTemplatePage
+      <StorelahTemplatePage
         template={template}
         spec={spec}
         canWrite={state === "ready"}

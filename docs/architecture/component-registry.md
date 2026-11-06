@@ -144,6 +144,6 @@ template's `minCatalogue` is the highest it names.
 - **Builds**: a build sends the catalogue it knows as `x-catalogue` (the phone starts sending it with the flows that run these templates); `GET /api/templates` leaves out a template above it, after the shared
   cache. A request with `x-client` and no `x-catalogue` is version 0; the web sends neither and sees every template.
 
-The phone draws a card's `summary` until the block views arrive. `agent/tests/blocks-data.test.ts` holds the reads to
+The phone draws catalogue 3's blocks (`apps/mobile/src/renderer/tree`); an older build draws a card's `summary`. `agent/tests/blocks-data.test.ts` holds the reads to
 the widgets they replace (Cost per visit, Done this week, Today) and to the preview, and `agent/tests/todo-template.test.ts`
 To-do's week and month to theirs.

@@ -335,6 +335,8 @@ export const CaptureActionResponse = Type.Union([
 export const Audio = Type.Uint8Array();
 export const RecordRequest = Type.Object({ collectionId: Type.String(), data: Json });
 export const RecordResponse = Type.Union([Type.Object({ ok: Type.Literal(true), id: Type.String() }), RecordsFailure]);
+/** GET /api/records/[id]: one entry as a table's rows read gives it, and its table (404 when it isn't the caller's). */
+export const RecordRowResponse = Type.Object({ collectionId: Type.String(), row: TableRow });
 /**
  * PATCH /api/records/[id]: some of an entry's values (keys of its table's fields; the rest are dropped), merged over
  * the ones it holds and checked again against the table's fields as a whole. A null clears a value. `intent` "tick"
@@ -346,7 +348,12 @@ export const RecordPatchRequest = Type.Object({ data: Json, intent: Type.Optiona
 export const RestoreRequest = Type.Object({ batchId: Uuid });
 export const RestoreResponse = Type.Object({ restored: Type.Number() });
 export const CursorQuery = Type.Object({ cursor: Type.Optional(Type.String()) });
-export const RowsQuery = Type.Object({ cursor: Type.Optional(Type.String()), q: Type.Optional(Type.String()) });
+/** `order: "added"`: newest added first, as Home's Recently added reads a list, in place of Data's order. */
+export const RowsQuery = Type.Object({
+  cursor: Type.Optional(Type.String()),
+  q: Type.Optional(Type.String()),
+  order: Type.Optional(Type.Literal("added")),
+});
 export const FilteredQuery = Type.Object({
   cursor: Type.Optional(Type.String()),
   f: Type.Optional(Type.Array(Type.String())),
@@ -737,6 +744,7 @@ export const CONTRACTS = {
   notifications: c("GET", "/api/notifications", null, NotificationsPage, { query: NotificationsQuery }),
   records: c("POST", "/api/records", RecordRequest, RecordResponse),
   recordsRestore: c("POST", "/api/records/restore", RestoreRequest, RestoreResponse),
+  recordGet: c("GET", "/api/records/[id]", null, RecordRowResponse),
   recordUpdate: c("PATCH", "/api/records/[id]", RecordPatchRequest, RecordResponse),
   collectionRows: c("GET", "/api/collections/[id]/rows", null, TablePage, { query: RowsQuery }),
   recordsDelete: c("POST", "/api/collections/[id]/records/delete", RecordsDeleteRequest, RecordsDeleteResponse),

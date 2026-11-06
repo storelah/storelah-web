@@ -59,6 +59,13 @@ export const COLORS = {
   overDark: "#f87171",
   brandTint: "#e8efff",
   brandTintDark: "#16234a",
+  // An app's first and second list (To-do's Work and Personal): each list's colour, which tints its badges, and its ink.
+  list1: "#2196f3",
+  list1Ink: "#0b5fb0",
+  list1InkDark: "#9fd2ff",
+  list2: "#e8590c",
+  list2Ink: "#a94107",
+  list2InkDark: "#ffbe94",
 } as const;
 
 export type ColorToken = keyof typeof COLORS;

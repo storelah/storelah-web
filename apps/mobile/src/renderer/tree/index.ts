@@ -4,12 +4,15 @@ import type { BlockView } from "./bind";
 import { CardBlock } from "./card";
 import { DayCardsBlock } from "./dayCards";
 import { DayColumnsBlock } from "./dayColumns";
+import { DayListBlock } from "./dayList";
 import { FigureBlock } from "./figure";
 import { HiddenAmountBlock } from "./hiddenAmount";
 import { KeyRowsBlock } from "./keyRows";
 import { LimitBarBlock } from "./limitBar";
 import { LinesBlock } from "./lines";
+import { ListCardsBlock } from "./listCards";
 import { MeterBlock } from "./meter";
+import { MonthGridBlock } from "./monthGrid";
 import { MonthHeaderBlock } from "./monthHeader";
 import { NoteBlock } from "./note";
 import { PagerBlock } from "./pager";
@@ -23,6 +26,7 @@ import { StackedBarBlock } from "./stackedBar";
 import { TextBlock } from "./text";
 import { TilesBlock } from "./tiles";
 import { TitleBlock } from "./title";
+import { WeekTilesBlock } from "./weekTiles";
 
 export const TREE_BLOCKS: Readonly<Record<string, BlockView>> = {
   card: CardBlock,
@@ -47,4 +51,8 @@ export const TREE_BLOCKS: Readonly<Record<string, BlockView>> = {
   stackedBar: StackedBarBlock,
   ring: RingBlock,
   tiles: TilesBlock,
+  weekTiles: WeekTilesBlock,
+  dayList: DayListBlock,
+  monthGrid: MonthGridBlock,
+  listCards: ListCardsBlock,
 };

@@ -15,6 +15,7 @@ import { scheduleOnRN } from "react-native-worklets";
 
 import {
   columnWidths,
+  listsOf,
   matchTableRows,
   tableDataOf,
   tableModel,
@@ -68,10 +69,13 @@ function Lock() {
 function Tabs({
   tables,
   shown,
+  counted,
   onPick,
 }: {
   tables: readonly Collection[];
   shown: string;
+  /** The tables that say how many rows they hold: an app's lists (`poc.html` tdDataView `.tcount`). */
+  counted: readonly string[];
   onPick: (key: string) => void;
 }) {
   return (
@@ -86,13 +90,16 @@ function Tabs({
         {tables.map((t) => {
           const on = t.key === shown;
           const locked = t.writePolicy === "locked";
+          const count = counted.includes(t.key) ? t.recordCount : undefined;
           return (
             <PressableScale
               key={t.key}
               onPress={() => onPick(t.key)}
               feedback="opacity"
               accessibilityRole="tab"
-              accessibilityLabel={locked ? `${t.label}, locked` : t.label}
+              accessibilityLabel={[t.label, locked ? "locked" : "", count != null ? String(count) : ""]
+                .filter(Boolean)
+                .join(", ")}
               accessibilityState={{ selected: on }}
               style={styles.tab}
               testID={`data-tab-${t.key}`}
@@ -101,6 +108,11 @@ function Tabs({
               <Text style={[styles.tabWords, on ? styles.tabOn : null]} numberOfLines={1}>
                 {t.label}
               </Text>
+              {count != null ? (
+                <Text style={styles.tabCount} tabular>
+                  {count}
+                </Text>
+              ) : null}
               {on ? <View style={styles.underline} /> : null}
             </PressableScale>
           );
@@ -385,6 +397,7 @@ export function TemplateData({
 }) {
   const data = tableDataOf(bundle.app.config);
   const tables = useMemo(() => bundle.collections.filter((c) => data[c.key]), [bundle.collections, data]);
+  const lists = useMemo(() => listsOf(bundle.app.config), [bundle.app.config]);
   const [picked, setPicked] = useState(table);
   // A link's `table` picks it, also when she was already here.
   const [tableSeen, setTableSeen] = useState(table);
@@ -402,7 +415,7 @@ export function TemplateData({
       col={shown}
       data={data[shown.key]}
       head={head}
-      tabs={<Tabs tables={tables} shown={shown.key} onPick={setPicked} />}
+      tabs={<Tabs tables={tables} shown={shown.key} counted={lists} onPick={setPicked} />}
       topInset={topInset}
       scrollY={scrollY}
       canEdit={canEdit}
@@ -421,6 +434,7 @@ const styles = StyleSheet.create({
   tab: { height: 48, flexDirection: "row", alignItems: "center", gap: 5 },
   tabWords: { fontFamily: FONTS.medium, fontSize: 16, lineHeight: 22, color: SECONDARY_TEXT },
   tabOn: { color: COLORS.ink },
+  tabCount: { marginLeft: 6, fontFamily: FONTS.medium, fontSize: 13, lineHeight: 22, color: COLORS.ink3 },
   underline: {
     position: "absolute",
     left: 0,

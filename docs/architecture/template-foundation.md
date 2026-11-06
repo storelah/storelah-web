@@ -380,8 +380,7 @@ path that calls them; no PR here adds them.
 
 ## 3. The block catalogue
 
-Everything below is drawn on mobile, except that `taskRows` has only its schema and fixture until a template first uses it,
-and catalogue 3's To-do blocks wait for their phone views (section 11).
+Everything below is drawn on mobile, except that `taskRows` has only its schema and fixture until a template first uses it.
 
 | Where | Element | Block or fixed |
 | --- | --- | --- |
@@ -1024,12 +1023,27 @@ two lists, Work and Personal, each to-do on its day. Its spec is `packages/share
   true is yes, and one never set is no, in a card's or Claude's filter (`done eq false` and `done neq true` agree), a
   grouping (a count by done has "true" and "false", one never set among the "false"), a page chip, Data's words and
   order, and a preview of each, on Postgres (`records.ts` yesSql, bucketValueSql) as in memory.
-- **Home's paper** is `layout.home.recent`: "Recently added", every row of the lists, newest added first. `layout.home.entries`
-  stays for builds that predate it: Work's rows, "Due …", by when they were added.
+- **Home's paper** is `layout.home.recent`: "Recently added", the rows of the lists, newest added first. Each list is one
+  read, `GET /api/collections/[id]/rows?order=added` (`records.ts` tablePage's `added` order: by created_at, which a
+  moved row keeps, then the entry number), whose first page is its newest 50; older ones are in Data. The read is
+  bounded by the list's own rows, with no index of its own. `layout.home.entries` stays for builds that predate it:
+  Work's rows, "Due …", by when they were added.
 - **Data**: Work's What, Type, When, Done and Personal's What, When, Done, open ones first, then by day and time, undated
   last; the drawer's List chips move a to-do between the lists (section 5).
-- **The phone's views come next.** Until the blocks above have views, the phone's `DRAWN_CATALOGUE` stays below 3, so
-  phones aren't listed To-do; an app adopted on the web draws its cards' summaries there.
+- **On the phone** (`DRAWN_CATALOGUE` 3): `renderer/tree/{weekTiles,dayList,monthGrid,listCards,todo}.tsx`. A tick shows
+  at once wherever the to-do is drawn (`useUpdateRecord` patches the cached cards' reads, `records/row-patch.ts`
+  patchBlockRows), then "Done" with Undo; opening one again says nothing. The week's pager, its header carrying ‹ ›,
+  pages on Home too, inside Home's own pager; a template's phone draws this week alone. Home's own copy of a card's
+  state goes back to its defaults whenever Home comes back into view or the app comes back from the background (`store.ts`
+  resetHome), so it reopens on this week with today picked, as the app page reopens on the pay month it's in. Recently
+  added reads each list's first `order=added` page, kept beside the table's other reads so a tick or an edit shows there
+  at once, "10 mins ago" worded against the server's day at the clock's time. A to-do's drawer finds its row in the
+  table's cached reads, else reads it by its id (`GET /api/records/[id]`), one read however deep it sits in Data's order.
+  The drawer's List chips turn the form into that list's and its save moves the row (`to`), shown at once as it leaves
+  its table, while the drawer keeps the row it opened, looking for nothing more, until the server answers, and keeps what
+  was typed when it refuses; When is a day and a time side by side with
+  "No date", a time with no day is today's, and an empty What says the add form's `empty` words ("Say what it is.").
+  Data's lists say how many each holds, and a yes is a tick.
 - **Local sample.** `scripts/seed-todo-sample.ts` (behind `local-only.ts`) adopts To-do and adds Lim's to-dos around the
   server's today, each added when the prototype says; `MONEY_TODAY=2026-11-15` stands on the prototype's Sunday.
 

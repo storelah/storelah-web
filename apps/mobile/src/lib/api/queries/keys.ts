@@ -28,6 +28,8 @@ export const qk = {
   /** Prefix of everything cached for one collection (its "My data" rows and its summary). */
   collection: (id: string) => ["collections", id] as const,
   collectionRows: (id: string) => ["collections", id, "rows"] as const,
+  /** One entry read by its id (GET /api/records/:id), under its table so a change to the table reads it again. */
+  collectionRecord: (id: string, recordId: string) => ["collections", id, "record", recordId] as const,
   collectionSummary: (id: string) => ["collections", id, "summary"] as const,
   /** Prefix of every capture log (all apps' and each app's). */
   captureLogs: ["captures"] as const,

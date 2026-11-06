@@ -7,6 +7,7 @@ import { commitmentUntil, countsIn, lockedRowSheet, planUntil, rowGot } from "..
 import {
   addedByWord,
   columnWidths,
+  listsOf,
   matchTableRows,
   shownCell,
   shownValue,
@@ -194,6 +195,14 @@ test("To-do's Data: open ones first, then by day and time, undated last; When jo
   assert.deepEqual(model.rows[5].cells.slice(2), ["12 November, 11 am", "Yes"]);
   assert.equal(model.rows[5].said, "Investor call, Type Meeting, When 12 November, 11 am, Done Yes");
   assert.deepEqual(tableModel(TO_DO_SPEC.collections[1].fields as readonly TableField[], todo.personal, [], null).columns.map((c) => c.label), ["What", "When", "Done"]);
+  // Done, a yes or no, is drawn as a tick; the others as words.
+  assert.deepEqual(model.columns.map((c) => c.tick), [false, false, false, true]);
+});
+
+test("an app's lists are its layout's, in their order, and none for an app without them", () => {
+  assert.deepEqual(listsOf(appConfigOf(TO_DO_SPEC)), ["work", "personal"]);
+  assert.deepEqual(listsOf(appConfigOf(EXPENSES_V2)), []);
+  assert.deepEqual(listsOf(null), []);
 });
 
 test("a day with no time reads alone, and a time that isn't one as it is", () => {

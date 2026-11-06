@@ -164,7 +164,7 @@ const WHEN = { when: { date: "date", time: "time" } };
 const drawer = (...fields: { field: string; default?: string }[]) => ({
   title: "New to-do",
   editTitle: "Edit to-do",
-  fields: [{ field: "what", placeholder: "Dentist" }, ...fields, { field: "date" }, { field: "time" }],
+  fields: [{ field: "what", placeholder: "Dentist", max: 60, empty: "Say what it is." }, ...fields, { field: "date" }, { field: "time" }],
 });
 
 export const TO_DO_SPEC: TemplateSpec = {

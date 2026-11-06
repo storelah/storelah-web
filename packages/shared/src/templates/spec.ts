@@ -69,8 +69,11 @@ const CollectionData = closed({
           placeholder: opt(Text(40)),
           default: opt(Type.Union([Type.String({ maxLength: 40 }), Type.Number()])),
           min: opt(Type.Number()),
+          /** An amount's highest, a date's latest ("today"), or how many letters a text field takes. */
           max: opt(Type.Union([Type.Number(), Type.Literal("today")])),
           int: opt(Type.Boolean()),
+          /** What the form says under a text field left empty: "Say what it is." An older build says its own words. */
+          empty: opt(Text(60)),
         }),
         { minItems: 1, maxItems: 8 },
       ),

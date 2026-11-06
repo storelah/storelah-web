@@ -2,7 +2,11 @@
 // this month's start (`poc.html` `.msw`, `.cal-start`). With no pill, the month's dates are a tap detail on its name.
 //
 // `size: "page"` is the pay month above a page of cards (`poc.html` pmHead): its eyebrow, the month set large with ⓘ
-// beside it, ‹ › of 32 pt, and its dates under it as plain words with a ⌄.
+// beside it, ‹ › of 32 pt, and its dates under it as plain words with a ⌄. To-do's week sets its month the same, with
+// "This week" under it (`sub`, tdWeekLabel).
+//
+// With a `key`, the month sits over a dot and a word for each list, its ‹ › of 32 pt beside both (`poc.html`
+// tdMonthHead, `.tkey`).
 import { useContext, useRef, type ReactNode } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 
@@ -13,12 +17,14 @@ import { Text } from "@/ui/Text";
 import { COLORS, FONTS, SECONDARY_TEXT } from "@/ui/tokens";
 
 import { useBound, useStateValue, useTree, type BlockProps } from "./bind";
+import { OnCardContext } from "./card";
 import { BackGlyph, ChevronDownGlyph, ChevronRightGlyph, InfoGlyph } from "./icons";
-import { DOTTED } from "./look";
+import { DOTTED, toneColor } from "./look";
 import { PagerStepContext, type PagerStep } from "./pager";
 import { useTip } from "./Tip";
 
 type Pill = { text: string; tap: unknown };
+type Key = { label: string; tone: string }[];
 type Action = { do?: string; state?: string };
 
 function Arrow({
@@ -27,6 +33,7 @@ function Arrow({
   onPress,
   testID,
   page,
+  onCard,
   glyph,
 }: {
   label: string;
@@ -34,6 +41,7 @@ function Arrow({
   onPress: () => void;
   testID: string;
   page: boolean;
+  onCard: boolean;
   glyph: (color: string) => ReactNode;
 }) {
   return (
@@ -43,7 +51,12 @@ function Arrow({
       accessibilityState={{ disabled: !on }}
       disabled={!on}
       onPress={onPress}
-      style={[styles.arrow, page ? styles.pageArrow : null, on ? null : styles.arrowOff]}
+      style={[
+        styles.arrow,
+        page ? styles.pageArrow : null,
+        page && onCard ? styles.cardArrow : null,
+        on ? null : styles.arrowOff,
+      ]}
       testID={testID}
     >
       {glyph(on ? COLORS.ink : COLORS.ink3)}
@@ -51,23 +64,32 @@ function Arrow({
   );
 }
 
+/** What ‹ › step through, as VoiceOver says it: "Earlier pay month", "Later week". */
+const UNITS = { payMonth: "pay month", month: "month", week: "week" } as const;
+
 function Arrows({ id, pager, page }: { id: string; pager: PagerStep; page: boolean }) {
+  const { config } = useTree();
+  // White on a card's grey (`poc.html` `.wk-sw`), grey on the page (`.pm`).
+  const onCard = useContext(OnCardContext);
+  const unit = UNITS[(config.pages as { by?: keyof typeof UNITS } | undefined)?.by ?? "month"] ?? UNITS.month;
   return (
     <View style={[styles.arrows, page ? styles.pageArrows : null]}>
       <Arrow
-        label={page ? "Earlier pay month" : "Earlier month"}
+        label={`Earlier ${unit}`}
         on={pager.canBack}
         onPress={() => pager.step(-1)}
         testID={`${id}-back`}
         page={page}
+        onCard={onCard}
         glyph={(color) => <BackGlyph color={color} />}
       />
       <Arrow
-        label={page ? "Later pay month" : "Later month"}
+        label={`Later ${unit}`}
         on={pager.canNext}
         onPress={() => pager.step(1)}
         testID={`${id}-next`}
         page={page}
+        onCard={onCard}
         glyph={(color) => <ChevronRightGlyph color={color} />}
       />
     </View>
@@ -105,6 +127,11 @@ function PageHeader({ node, scope, title, range }: BlockProps & { scope: BindSco
         </View>
         {node.arrows && pager ? <Arrows id={node.id} pager={pager} page /> : null}
       </View>
+      {node.sub ? (
+        <Text style={styles.sub} testID={`${node.id}-sub`}>
+          {plainText(String(node.sub), scope)}
+        </Text>
+      ) : null}
       {pill ? (
         <Pressable
           accessibilityRole="button"
@@ -134,6 +161,7 @@ export function MonthHeaderBlock({ node }: BlockProps) {
   const { from, to } = (scope.page ?? {}) as { from?: string; to?: string };
   const range = from && to ? `${dayMonth(from)} – ${dayMonth(to)}` : "";
   if (node.size === "page") return <PageHeader node={node} scope={scope} title={title} range={range} />;
+  if (Array.isArray(node.key)) return <KeyHeader node={node} title={title} />;
   return (
     <View style={styles.row}>
       <View style={styles.month}>
@@ -167,6 +195,29 @@ export function MonthHeaderBlock({ node }: BlockProps) {
         )}
       </View>
       {node.arrows && pager ? <Arrows id={node.id} pager={pager} page={false} /> : null}
+    </View>
+  );
+}
+
+/** The month over its lists' key, ‹ › beside both. */
+function KeyHeader({ node, title }: BlockProps & { title: string }) {
+  const pager = useContext(PagerStepContext);
+  return (
+    <View style={styles.keyed}>
+      <View style={styles.keyTitle}>
+        <Text style={styles.name} accessibilityRole="header" testID={`${node.id}-month`}>
+          {title}
+        </Text>
+        <View style={styles.key} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+          {(node.key as Key).map((k) => (
+            <View key={k.label} style={styles.keyItem}>
+              <View style={[styles.keyDot, { backgroundColor: toneColor(k.tone) }]} />
+              <Text style={styles.keyWord}>{k.label}</Text>
+            </View>
+          ))}
+        </View>
+      </View>
+      {node.arrows && pager ? <Arrows id={node.id} pager={pager} page /> : null}
     </View>
   );
 }
@@ -213,6 +264,16 @@ const styles = StyleSheet.create({
   info: { width: 32, height: 32, borderRadius: 16, alignItems: "center", justifyContent: "center" },
   pageArrows: { gap: 8 },
   pageArrow: { width: 32, height: 32, borderRadius: 16, backgroundColor: COLORS.surface },
+  cardArrow: { backgroundColor: COLORS.bg },
   dates: { flexDirection: "row", alignItems: "center", gap: 4, height: 24, marginTop: 10 },
   datesWords: { fontFamily: FONTS.regular, fontSize: 16, lineHeight: 22, color: COLORS.ink2 },
+  // `.card.week .wk-head small`.
+  sub: { fontFamily: FONTS.regular, fontSize: 15, lineHeight: 20, color: SECONDARY_TEXT },
+  // `.wk-head`, `.tkey`.
+  keyed: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 12 },
+  keyTitle: { flexShrink: 1 },
+  key: { flexDirection: "row", gap: 12 },
+  keyItem: { flexDirection: "row", alignItems: "center", gap: 6 },
+  keyDot: { width: 8, height: 8, borderRadius: 4 },
+  keyWord: { fontFamily: FONTS.regular, fontSize: 13, lineHeight: 18, color: SECONDARY_TEXT },
 });

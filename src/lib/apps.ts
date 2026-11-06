@@ -281,16 +281,18 @@ const MAX_SEARCH = 100;
 
 /**
  * A page of GET /api/collections/[id]/rows: in the table's `data.sort` when its app keeps one, else as "My data" is, and
- * narrowed by `q` in the words Data shows, with "Added by" when the table has that column.
+ * narrowed by `q` in the words Data shows, with "Added by" when the table has that column. `order: "added"` reads the
+ * newest added first instead, a page at a time: To-do's Recently added reads each list's first.
  */
-export async function tableRowsPage(tenantId: string, col: CollectionWithFields, cursor: string | null, q: string | null) {
+export async function tableRowsPage(tenantId: string, col: CollectionWithFields, cursor: string | null, q: string | null, order?: "added") {
   const [app] = await withTenant(tenantId, (tx) =>
     tx.select({ config: t.apps.config }).from(t.apps).where(and(eq(t.apps.tenantId, tenantId), eq(t.apps.id, col.appId))).limit(1),
   );
   const data = tableDataOf(app?.config)[col.key];
   const words = q?.trim().slice(0, MAX_SEARCH);
   const search = words ? { q: words, columns: data?.columns } : undefined;
-  return tablePage(tenantId, col, myDataConfig(app?.config, col), cursor, undefined, search);
+  const cfg = order ? { ...fullTableConfig(col), order } : myDataConfig(app?.config, col);
+  return tablePage(tenantId, col, cfg, cursor, undefined, search);
 }
 
 /**

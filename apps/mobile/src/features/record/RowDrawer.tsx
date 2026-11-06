@@ -2,7 +2,7 @@
 // `data.add`; a row the app added, read only with "It was a different amount"; and a locked table's row, read only with
 // "Fix this row" and "Delete". A card opens an entry by its id (EntryDrawer). Other apps keep RecordSheet.
 import { useRouter } from "expo-router";
-import { useState } from "react";
+import { useState, type ComponentProps } from "react";
 import { View } from "react-native";
 
 import { pmOf, shownOf, shownStart } from "@storelah/shared/money/calendar";
@@ -10,7 +10,7 @@ import type { CommandFacts, LockedTable } from "@storelah/shared/money/commands"
 import { countsIn, lockedRowSheet, openChange, rowGot } from "@storelah/shared/money/draft";
 import { rm as rmSen } from "@storelah/shared/money/values";
 import { dayMonth, type Ymd } from "@storelah/shared/money/ymd";
-import { shownValue, tableDataOf, type TableField } from "@storelah/shared/templates/data-view";
+import { listsOf, shownValue, tableDataOf, type TableField } from "@storelah/shared/templates/data-view";
 import type { TableData, TemplateEngine, TemplateSetup } from "@storelah/shared/templates/spec";
 
 import { useFlowToast } from "@/features/numbers/FlowToast";
@@ -24,6 +24,7 @@ import {
   Field,
   FilledInput,
   ReadOnlyField,
+  WhenField,
 } from "@/features/setup/Drawer";
 import { Cta, Hint } from "@/features/setup/parts";
 import { failureText } from "@/lib/api/client";
@@ -51,6 +52,8 @@ function lockedTableOf(col: Collection, engine: TemplateEngine | undefined): Loc
 }
 
 const fieldOf = (col: Collection, key: string) => col.fields.find((f) => f.key === key) as TableField | undefined;
+/** The most letters a text field takes, unless its form says otherwise. */
+const TEXT_MAX = 32;
 const lastEdited = (row: TableRow) => (row.updatedAt ? editedWord(isoInAppZone(row.updatedAt)) : "");
 
 /** Takes a typed row out, saying so with an Undo. */
@@ -75,7 +78,10 @@ export function useRemoveRow(col: Collection) {
   };
 }
 
-/** The drawer for `target`, on `col`. It reads the row from its table's pages, so an edit anywhere shows at once. */
+/**
+ * The drawer for `target`, on `col`. It reads the row from its table's cached reads, so an edit anywhere shows at once,
+ * else by its id (useRecordRow).
+ */
 export function RowDrawer({
   bundle,
   col,
@@ -95,8 +101,20 @@ export function RowDrawer({
   const money = useMoneyFacts(slug, { enabled: !!config?.engine });
   const facts = money.data ?? null;
   if (!data) return null;
+  const cols = listCols(bundle, col);
+  const lists = cols ? { cols, data: tableDataOf(bundle.app.config) } : null;
   if (target.kind === "add") {
-    return <EntrySheet slug={slug} col={col} data={data} today={bundle.today} facts={facts} onClose={onClose} />;
+    return (
+      <EntrySheet
+        slug={slug}
+        col={col}
+        data={data}
+        today={bundle.today}
+        facts={facts}
+        lists={lists}
+        onClose={onClose}
+      />
+    );
   }
   return (
     <RowSheet
@@ -109,6 +127,7 @@ export function RowDrawer({
       facts={facts}
       canEdit={canEdit}
       config={config}
+      lists={lists}
       factsFailed={money.isError}
       onRetry={() => void money.refetch()}
       onClose={onClose}
@@ -147,6 +166,7 @@ function RowSheet({
   facts,
   canEdit,
   config,
+  lists,
   factsFailed,
   onRetry,
   onClose,
@@ -159,12 +179,19 @@ function RowSheet({
   facts: CommandFacts | null;
   canEdit: boolean;
   config: Frozen | null | undefined;
+  lists: ComponentProps<typeof EntrySheet>["lists"];
   /** The app's numbers didn't load (offline, or the server failed). */
   factsFailed: boolean;
   onRetry: () => void;
   onClose: () => void;
 }) {
-  const { row, error, missing, retry } = useRecordRow(col.id, id);
+  // Once found, the drawer keeps the row it opened and looks no further: a move takes it out of this table's pages before
+  // the server answers, and the form being saved, with what was typed in it, stays where it is (and stays to say why, if
+  // it's refused).
+  const [opened, setOpened] = useState<TableRow | null>(null);
+  const { row: found, error, missing, retry } = useRecordRow(col.id, id, { lookup: !opened });
+  if (found && found !== opened) setOpened(found);
+  const row = found ?? opened;
   const [different, setDifferent] = useState(false);
   const locked = lockedTableOf(col, config?.engine);
   // Until the row is found it says why it can't open yet: a card opens an entry its table's pages may not hold yet. A
@@ -212,7 +239,18 @@ function RowSheet({
       />
     );
   }
-  return <EntrySheet slug={slug} col={col} data={data} row={row} today={today} facts={facts} onClose={onClose} />;
+  return (
+    <EntrySheet
+      slug={slug}
+      col={col}
+      data={data}
+      row={row}
+      today={today}
+      facts={facts}
+      lists={lists}
+      onClose={onClose}
+    />
+  );
 }
 
 /** The value a form opens on: the row's, its absolute value for an amount, or the field's default. */
@@ -233,14 +271,31 @@ function opening(
   return add.default === "today" ? today : add.default == null ? "" : String(add.default);
 }
 
-/** Add a spend, Edit spend, Add money in, Edit money in: what `data.add` lists. */
+/** The app's lists (To-do's Work and Personal), when `col` is one of them; else null. */
+function listCols(bundle: AppBundle, col: Collection): Collection[] | null {
+  const keys = listsOf(bundle.app.config);
+  if (!keys.includes(col.key)) return null;
+  return keys.flatMap((key) => bundle.collections.filter((c) => c.key === key));
+}
+
+/** The date and time a table's Data shows as one When (`data.columns`' `when`), which its form asks for together. */
+function whenOf(data: TableData): { date: string; time?: string; label: string } | null {
+  for (const column of data.columns) if ("when" in column) return { ...column.when, label: column.label ?? "When" };
+  return null;
+}
+
+/**
+ * Add a spend, Edit spend, Add money in, Edit money in, New to-do: what `data.add` lists. A list's row also picks its
+ * list (List chips, after its first field): the form becomes that list's, and saving moves the row there.
+ */
 function EntrySheet({
   slug,
   col,
-  data,
+  data: own,
   row,
   today,
   facts,
+  lists,
   onClose,
 }: {
   slug: string;
@@ -249,9 +304,15 @@ function EntrySheet({
   row?: TableRow;
   today: Ymd;
   facts: CommandFacts | null;
+  /** The app's lists, when `col` is one: its row may move between them. */
+  lists: { cols: Collection[]; data: Record<string, TableData> } | null;
   onClose: () => void;
 }) {
+  const [listKey, setListKey] = useState(col.key);
+  const target = lists?.cols.find((c) => c.key === listKey) ?? col;
+  const data = lists?.data[listKey] ?? own;
   const add = data.add!;
+  const when = whenOf(data);
   const say = useFlowToast((s) => s.say);
   const create = useAddRecord();
   const update = useUpdateRecord();
@@ -264,13 +325,24 @@ function EntrySheet({
     setProblem(null);
     setValues((v) => ({ ...v, [key]: value }));
   };
+  // Another list's form keeps what's typed, and starts what it adds as a new row there would (Work's Task).
+  const pickList = (key: string) => {
+    const next = lists?.data[key]?.add;
+    const into = lists?.cols.find((c) => c.key === key);
+    if (!next || !into) return;
+    setListKey(key);
+    setValues((v) => ({
+      ...Object.fromEntries(next.fields.map((f) => [f.field, opening(fieldOf(into, f.field), f, undefined, today)])),
+      ...v,
+    }));
+  };
   const floor = facts ? shownStart(facts.state, 0) : null;
   const signed = col.signedFieldKey;
   const negative = !!row && !!signed && typeof row.data[signed] === "number" && (row.data[signed] as number) < 0;
 
   const check = (): { field: string; text: string } | null => {
     for (const f of add.fields) {
-      const field = fieldOf(col, f.field);
+      const field = fieldOf(target, f.field);
       const value = values[f.field] ?? "";
       if (field?.type === "currency") {
         const n = Number(value);
@@ -282,11 +354,13 @@ function EntrySheet({
             text: f.int ? "Enter an amount in ringgit." : `Enter an amount up to RM ${most.toLocaleString("en")}.`,
           };
       } else if (field?.type === "date") {
+        // A to-do's day may be left out.
+        if (when?.date === f.field) continue;
         if (!value) return { field: f.field, text: "Pick the day it came in." };
         if (f.max === "today" && value > today) return { field: f.field, text: "Pick today or an earlier day." };
         if (floor && value < floor) return { field: f.field, text: `Pick ${dayMonth(floor)} or later.` };
-      } else if (!value.trim()) {
-        return { field: f.field, text: "Say what it was." };
+      } else if (field?.type === "text" && f.field !== when?.time && !value.trim()) {
+        return { field: f.field, text: f.empty ?? "Say what it was." };
       }
     }
     return null;
@@ -301,97 +375,135 @@ function EntrySheet({
     }
     const body: Record<string, unknown> = {};
     for (const f of add.fields) {
-      const field = fieldOf(col, f.field);
+      const field = fieldOf(target, f.field);
       const value = values[f.field] ?? "";
       if (field?.type === "currency") body[f.field] = (negative && f.field === signed ? -1 : 1) * Number(value);
       else body[f.field] = field?.type === "text" ? value.trim() : value;
     }
+    // A time with no day is today's.
+    if (when?.time && body[when.time] && !body[when.date]) body[when.date] = today;
     // A form with no date of its own files for today, by the server's clock.
-    const dated = col.dateFieldKey && add.fields.some((f) => f.field === col.dateFieldKey);
-    if (!row && col.dateFieldKey && !dated) body[col.dateFieldKey] = today;
-    const dateValue = dated ? values[col.dateFieldKey!] : null;
+    const dated = target.dateFieldKey && add.fields.some((f) => f.field === target.dateFieldKey);
+    if (!row && target.dateFieldKey && !dated) body[target.dateFieldKey] = today;
+    const dateValue = dated ? values[target.dateFieldKey!] : null;
     const earlier = dateValue && facts ? countsIn(facts, dateValue) : null;
     try {
       if (row) {
-        await update.mutateAsync({ id: row.id, collectionId: col.id, data: body });
+        const to = target.id === col.id ? undefined : target.id;
+        await update.mutateAsync({ id: row.id, collectionId: col.id, data: body, to });
         tintRows([row.id]);
       } else {
-        const made = await create.mutateAsync({ collectionId: col.id, data: body });
+        const made = await create.mutateAsync({ collectionId: target.id, data: body });
         tintRows([made.id]);
       }
       haptic.success();
       onClose();
-      say(earlier ? `Saved. Counts in ${earlier}` : row && !dated ? "Saved" : `Saved to ${col.label}`);
+      say(earlier ? `Saved. Counts in ${earlier}` : row && (lists || !dated) ? "Saved" : `Saved to ${target.label}`);
     } catch (e) {
       haptic.error();
       setProblem({ field: "", text: failureText(e) });
     }
   };
 
+  const fieldView = (f: (typeof add.fields)[number]) => {
+    const field = fieldOf(target, f.field);
+    const label = f.label ?? field?.label ?? f.field;
+    const value = values[f.field] ?? "";
+    const bad = problem?.field === f.field;
+    if (f.field === when?.time) return null;
+    if (f.field === when?.date) {
+      const time = when.time ?? "";
+      return (
+        <WhenField
+          key={f.field}
+          label={when.label}
+          date={value || null}
+          time={values[time] || null}
+          around={today}
+          onChange={(next) => {
+            setProblem(null);
+            setValues((v) => ({
+              ...v,
+              [f.field]: next.date ?? "",
+              ...(when.time ? { [time]: next.time ?? "" } : null),
+            }));
+          }}
+          testID="row-when"
+        />
+      );
+    }
+    if (field?.type === "currency") {
+      return (
+        <Field key={f.field} label={negative && f.field === signed ? "Taken off" : label}>
+          <AmountField
+            digits={value}
+            onChange={(next) => set(f.field, next)}
+            decimal={!f.int || value.includes(".")}
+            placeholder={f.placeholder}
+            bad={bad}
+            testID={`row-${f.field}`}
+          />
+        </Field>
+      );
+    }
+    if (field?.type === "select") {
+      return (
+        <ChipField
+          key={f.field}
+          label={label}
+          options={field.options.choices ?? []}
+          value={value}
+          onChange={(next) => set(f.field, next)}
+          testID={`row-${f.field}`}
+        />
+      );
+    }
+    if (field?.type === "date") {
+      return (
+        <DateField
+          key={f.field}
+          label={label}
+          value={value || null}
+          around={today}
+          onChange={(next) => set(f.field, next ?? "")}
+          bad={bad}
+          testID={`row-${f.field}`}
+        />
+      );
+    }
+    return (
+      <Field key={f.field} label={label}>
+        <FilledInput
+          value={value}
+          onChangeText={(next) => set(f.field, next)}
+          maxLength={typeof f.max === "number" ? f.max : TEXT_MAX}
+          placeholder={f.placeholder}
+          autoComplete="off"
+          // A new row starts typing. An opened one is often only being read, so its keyboard waits for a tap.
+          autoFocus={!row && f === add.fields[0]}
+          bad={bad}
+          accessibilityLabel={label}
+          testID={`row-${f.field}`}
+        />
+      </Field>
+    );
+  };
+
+  const [first, ...rest] = add.fields;
   return (
     <Drawer title={row ? add.editTitle : add.title} onClose={onClose} testID="row-drawer">
-      {add.fields.map((f) => {
-        const field = fieldOf(col, f.field);
-        const label = f.label ?? field?.label ?? f.field;
-        const value = values[f.field] ?? "";
-        const bad = problem?.field === f.field;
-        if (field?.type === "currency") {
-          return (
-            <Field key={f.field} label={negative && f.field === signed ? "Taken off" : label}>
-              <AmountField
-                digits={value}
-                onChange={(next) => set(f.field, next)}
-                decimal={!f.int || value.includes(".")}
-                placeholder={f.placeholder}
-                bad={bad}
-                testID={`row-${f.field}`}
-              />
-            </Field>
-          );
-        }
-        if (field?.type === "select") {
-          return (
-            <ChipField
-              key={f.field}
-              label={label}
-              options={field.options.choices ?? []}
-              value={value}
-              onChange={(next) => set(f.field, next)}
-              testID={`row-${f.field}`}
-            />
-          );
-        }
-        if (field?.type === "date") {
-          return (
-            <DateField
-              key={f.field}
-              label={label}
-              value={value || null}
-              around={today}
-              onChange={(next) => set(f.field, next ?? "")}
-              bad={bad}
-              testID={`row-${f.field}`}
-            />
-          );
-        }
-        return (
-          <Field key={f.field} label={label}>
-            <FilledInput
-              value={value}
-              onChangeText={(next) => set(f.field, next)}
-              maxLength={32}
-              placeholder={f.placeholder}
-              autoComplete="off"
-              // A new row starts typing. An opened one is often only being read, so its keyboard waits for a tap.
-              autoFocus={!row && f === add.fields[0]}
-              bad={bad}
-              accessibilityLabel={label}
-              testID={`row-${f.field}`}
-            />
-          </Field>
-        );
-      })}
-      {row ? <ReadOnlyField label="Last edited" value={lastEdited(row)} testID="row-edited" /> : null}
+      {fieldView(first)}
+      {lists ? (
+        <ChipField
+          label="List"
+          options={lists.cols.map((c) => ({ value: c.key, label: c.label }))}
+          value={listKey}
+          onChange={pickList}
+          testID="row-list"
+        />
+      ) : null}
+      {rest.map(fieldView)}
+      {row && !lists ? <ReadOnlyField label="Last edited" value={lastEdited(row)} testID="row-edited" /> : null}
       <Hint text={problem?.text ?? ""} bad testID="row-hint" />
       <Cta
         label="Save"

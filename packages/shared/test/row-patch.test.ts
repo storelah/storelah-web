@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { patchRowPages, rowFields } from "../src/records/row-patch";
+import { blockRowFields, patchBlockRows, patchRowPages, rowFields } from "../src/records/row-patch";
 
 const row = (id: string, data: Record<string, unknown>) => ({ id, seq: 1, source: "form", data });
 const pages = {
@@ -40,4 +40,55 @@ test("rowFields: what one row held for the patched keys, null where it had none;
   assert.equal(back.pages[0].rows[0].data.done, true);
   assert.equal(rowFields(pages, "zz", ["done"]), undefined);
   assert.equal(rowFields(undefined, "x", ["done"]), undefined);
+});
+
+// A To-do week's batch: the reads of the page on show and the pages beside it, each list's to-dos by day.
+const todo = (id: string, done: boolean) => ({ id, data: { what: id, done } });
+const week = {
+  now: {},
+  reads: { workLeft: { kind: "value" as const, value: 2 } },
+  pages: {
+    "2026-11-09": {
+      page: { key: "2026-11-09" },
+      reads: {
+        work: {
+          kind: "days" as const,
+          days: [{ day: "2026-11-15", count: 2, rows: [todo("w1", false), todo("w2", false)] }],
+        },
+        personal: { kind: "days" as const, days: [{ day: "2026-11-15", count: 1, rows: [todo("p1", false)] }] },
+      },
+    },
+    "2026-11-16": {
+      page: { key: "2026-11-16" },
+      reads: { work: { kind: "rows" as const, rows: [todo("w9", false)] } },
+    },
+  },
+};
+
+test("patchBlockRows ticks a to-do wherever a card's reads list it, and leaves every other read and page as it was", () => {
+  const out = patchBlockRows(week, "w2", { done: true })!;
+  const page = out.pages["2026-11-09"].reads;
+  assert.ok(page.work.kind === "days" && page.personal.kind === "days");
+  assert.deepEqual(
+    page.work.days[0].rows.map((r) => r.data.done),
+    [false, true],
+  );
+  assert.equal(page.personal, week.pages["2026-11-09"].reads.personal);
+  assert.equal(out.pages["2026-11-16"], week.pages["2026-11-16"]);
+  assert.equal(out.reads, week.reads);
+  // A rows read too.
+  const later = patchBlockRows(week, "w9", { done: true })!.pages["2026-11-16"].reads.work;
+  assert.ok(later.kind === "rows" && later.rows[0].data.done === true);
+  // The input is not changed, and a row no read lists changes nothing.
+  assert.equal(week.pages["2026-11-09"].reads.work.days[0].rows[1].data.done, false);
+  assert.equal(patchBlockRows(week, "zz", { done: true }), week);
+  assert.equal(patchBlockRows(undefined, "w1", { done: true }), undefined);
+});
+
+test("blockRowFields: what a card's reads held of a row, to put back when the server refuses", () => {
+  assert.deepEqual(blockRowFields(week, "p1", ["done", "done_at"]), { done: false, done_at: null });
+  const ticked = patchBlockRows(week, "p1", { done: true })!;
+  const back = patchBlockRows(ticked, "p1", blockRowFields(week, "p1", ["done"])!)!.pages["2026-11-09"].reads.personal;
+  assert.ok(back.kind === "days" && back.days[0].rows[0].data.done === false);
+  assert.equal(blockRowFields(week, "zz", ["done"]), undefined);
 });

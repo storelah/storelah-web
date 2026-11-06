@@ -1,28 +1,32 @@
 // A whole `blocks` card: its tree, with what its blocks need around them. A tap runs here, because it can reach other
-// cards: their page state, their place on the page.
+// cards: their page state, their place on the page. A tick shows at once wherever the entry is drawn, then "Done" with
+// Undo (`poc.html` td-tick); opening it again says nothing.
 import { useQueryClient } from "@tanstack/react-query";
 import { router, type Href } from "expo-router";
 import { useContext, useEffect, useMemo, useRef, useState } from "react";
 import { useReducedMotion } from "react-native-reanimated";
 
-import { routes } from "@storelah/shared/api/routes";
 import type { BindScope } from "@storelah/shared/blocks/bind";
-import type { BlockReadResult, BlocksData } from "@storelah/shared/records/component-data";
+import type { BlockReadResult, BlockRow, BlocksData } from "@storelah/shared/records/component-data";
+import { isYes } from "@storelah/shared/records/filters";
 import { doneAtNow } from "@storelah/shared/records/mark-done";
 import type { BlocksConfig } from "@storelah/shared/registry/types/blocks";
 
+import { useFlowToast } from "@/features/numbers/FlowToast";
 import { StartSheet } from "@/features/numbers/StartSheet";
 import { EntryDrawer } from "@/features/record/RowDrawer";
-import { apiFetch } from "@/lib/api/client";
+import { failureText } from "@/lib/api/client";
+import { useAppBundle } from "@/lib/api/queries/apps";
 import { blocksPageQuery } from "@/lib/api/queries/data";
-import { qk } from "@/lib/api/queries/keys";
+import { useUpdateRecord } from "@/lib/api/queries/records";
+import { haptic } from "@/ui/haptics";
 
 import { useGlance } from "../glance";
 import type { RenderCtx } from "../views/view";
 import { runActions, type ActionEnv } from "./actions";
 import { Node, ScopeContext, TreeContext, type BlockView, type Tree, type TreeNode } from "./bind";
 import { TreeScrollContext } from "./scroll";
-import { declOf, stateKey, stateValue, treeStore, type CardRef } from "./store";
+import { declOf, homeOwner, stateKey, stateValue, treeStore, type CardRef } from "./store";
 
 const wait = (ms: number) => new Promise<void>((done) => setTimeout(done, ms));
 
@@ -47,12 +51,16 @@ export function TreeCard({
   ctx: RenderCtx<BlocksConfig>;
   blocks: Readonly<Record<string, BlockView>>;
 }) {
-  const { slug, componentId, config, col } = ctx;
+  const { slug, componentId, config, col, today } = ctx;
   const qc = useQueryClient();
+  const { mutateAsync: change } = useUpdateRecord();
+  const say = useFlowToast((s) => s.say);
+  const { data: bundle } = useAppBundle(slug);
+  const collections = bundle?.collections;
   const scroll = useContext(TreeScrollContext);
   const reduced = useReducedMotion();
   // A card's own state belongs to where it's drawn: a sheet opened on the app page doesn't open on Home beneath it.
-  const owner = useGlance() ? `home:${componentId}` : componentId;
+  const owner = useGlance() ? homeOwner(componentId) : componentId;
   const store = treeStore(slug);
   const [startSheet, setStartSheet] = useState<number | null>(null);
   const [entry, setEntry] = useState<{ table: string; id: string } | null>(null);
@@ -102,17 +110,27 @@ export function TreeCard({
         } as unknown as Href),
       toggleDone: (row, scope: BindScope) => {
         const field = config.doneField;
-        if (typeof row !== "string" || !field) return;
-        const item = scope.item as { data?: Record<string, unknown> } | undefined;
-        const done = !item?.data?.[field];
-        const patch = {
-          [field]: done,
-          ...(config.doneAtField ? { [config.doneAtField]: done ? doneAtNow() : null } : null),
+        const table = typeof row === "string" ? rowTable(config, scope.read, row) : null;
+        const collectionId = (collections ?? [col]).find((c) => c.key === table)?.id;
+        if (typeof row !== "string" || !field || !collectionId) return;
+        const done = !isYes((scope.item as BlockRow | undefined)?.data[field]);
+        const write = (to: boolean) =>
+          change({
+            id: row,
+            collectionId,
+            intent: "tick",
+            data: {
+              [field]: to,
+              ...(config.doneAtField ? { [config.doneAtField]: to ? doneAtNow() : null } : null),
+            },
+          });
+        const refused = (e: unknown) => {
+          haptic.error();
+          say(failureText(e));
         };
-        void apiFetch(routes.record(row), {
-          method: "PATCH",
-          body: JSON.stringify({ data: patch, intent: "tick" }),
-        }).finally(() => void qc.invalidateQueries({ queryKey: qk.app(slug) }));
+        haptic.selection();
+        write(done).catch(refused);
+        if (done) say("Done", () => void write(false).catch(refused));
       },
       openRow: (row, scope: BindScope) => {
         const table = typeof row === "string" && slug ? rowTable(config, scope.read, row) : null;
@@ -127,11 +145,28 @@ export function TreeCard({
       config,
       data,
       col,
+      today,
       blocks,
       run: (tap, scope) => void runActions(tap, scope, env),
       showFoot: (grow) => scroll?.showFoot(componentId, grow),
     };
-  }, [slug, componentId, owner, config, data, col, blocks, qc, reduced, scroll, store]);
+  }, [
+    slug,
+    componentId,
+    owner,
+    config,
+    data,
+    col,
+    today,
+    blocks,
+    qc,
+    reduced,
+    scroll,
+    store,
+    change,
+    say,
+    collections,
+  ]);
 
   const scope = useMemo<BindScope>(() => ({ now: data.now, read: data.reads }), [data.now, data.reads]);
 

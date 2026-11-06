@@ -1161,3 +1161,118 @@ describe("Home's rows paged and its to-dos checked off", () => {
     expect(screen.queryByText("Undo")).toBeNull();
   });
 });
+
+describe("To-do's Recently added", () => {
+  const list = (key: string, label: string) => ({
+    ...expenses,
+    id: `c-${key}`,
+    appId: "app-todo",
+    key,
+    label,
+    fields: [field("what", "text", 0), field("date", "date", 1), field("time", "text", 2), field("done", "boolean", 3)],
+  });
+  const work = list("work", "Work");
+  const personal = list("personal", "Personal");
+  const row = (id: string, data: Record<string, unknown>, createdAt: string) => ({
+    id,
+    seq: 1,
+    source: "form",
+    data,
+    createdAt,
+  });
+  const newest = (id: string) => [...qk.collectionRows(id), { order: "added" }];
+  /** The week's page and its day picked, without a place on Home here, so nothing reads its data. */
+  const week = comp("week", "blocks", {
+    key: "week",
+    state: {
+      wk: { type: "period", default: "current" },
+      day: { type: "date", default: null },
+      dayOpen: { type: "bool", default: true },
+    },
+  });
+
+  function showTodo({ personalRows = true } = {}) {
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
+    qc.setQueryData(qk.apps, { apps: [{ ...app("todo", "To-do", "check"), collections: [work, personal] }] });
+    qc.setQueryData(qk.app("todo"), {
+      app: {
+        ...app("todo", "To-do", "check"),
+        config: {
+          layout: {
+            lists: ["work", "personal"],
+            home: { recent: { heading: "Recently added", title: "what", due: "date", time: "time", done: "done" } },
+          },
+        },
+      },
+      collections: [work, personal],
+      components: [week],
+      theme: { name: null, chart: [], tokens: {} },
+      views: ["overview", "data"],
+      today: TODAY,
+    });
+    qc.setQueryData(qk.collectionSummary("c-work"), { total: 2, pending: [], today: { rows: [], sum: null } });
+    qc.setQueryData(newest("c-work"), {
+      pages: [
+        {
+          rows: [
+            row("w1", { what: "Plan the week", date: TODAY, time: "21:00" }, "2026-10-16T01:50:00.000Z"),
+            row("w2", { what: "Standup", date: "2026-10-17", done: true }, "2026-10-15T01:00:00.000Z"),
+          ],
+          nextCursor: null,
+        },
+      ],
+      pageParams: [null],
+    });
+    if (personalRows)
+      qc.setQueryData(newest("c-personal"), {
+        pages: [{ rows: [row("p1", { what: "Call Mum" }, "2026-10-16T01:30:00.000Z")], nextCursor: null }],
+        pageParams: [null],
+      });
+    client = qc;
+    return render(<HomeScreen />, {
+      wrapper: ({ children }: { children: ReactNode }) => (
+        <SafeAreaProvider initialMetrics={metrics}>
+          <QueryClientProvider client={qc}>{children}</QueryClientProvider>
+        </SafeAreaProvider>
+      ),
+    });
+  }
+
+  it("lists both lists newest added first: each title, how long ago, and when it's due with its time", () => {
+    showTodo();
+    expect(screen.getByText("Recently added")).toBeOnTheScreen();
+    expect(screen.queryByText("Entries")).toBeNull();
+    const rows = screen.getAllByTestId(/^home-recent-/);
+    expect(rows.map((r) => r.props.accessibilityLabel)).toEqual([
+      "Plan the week, added 10 mins ago, Due today at 9 pm",
+      "Call Mum, added 30 mins ago",
+      "Standup, done, added 15th October, Due tomorrow",
+    ]);
+  });
+
+  it("reopens Home's week on this week with today picked, whatever was picked when it was last in view", () => {
+    const store = treeStore("todo");
+    store.getState().setValue("home:week:wk", "2026-10-26");
+    store.getState().setValue("home:week:day", "2026-10-28");
+    store.getState().setValue("week:wk", "2026-11-02");
+    showTodo();
+    expect(store.getState().values["home:week:wk"]).toBeUndefined();
+    expect(store.getState().values["home:week:day"]).toBeUndefined();
+    // The app page's own pages are its to reset, as it opens.
+    expect(store.getState().values["week:wk"]).toBe("2026-11-02");
+  });
+
+  it("says when a list did not load, with Try Again", async () => {
+    const fetchMock = jest.fn(() => Promise.reject(new TypeError("offline")));
+    const before = globalThis.fetch;
+    globalThis.fetch = fetchMock as unknown as typeof fetch;
+    try {
+      showTodo({ personalRows: false });
+      await waitFor(() => expect(screen.getByText("To-do did not load.")).toBeOnTheScreen());
+      expect(screen.getByRole("button", { name: "Try Again" })).toBeOnTheScreen();
+      expect(screen.queryByText("Nothing added yet")).toBeNull();
+    } finally {
+      globalThis.fetch = before;
+    }
+  });
+});

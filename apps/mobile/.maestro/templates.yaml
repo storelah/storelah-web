@@ -1,5 +1,5 @@
-# Templates (Settings → Templates): the gallery lists Storelah's one template, Expenses (no category chips); its card opens
-# the template's page. The seeded account already set Expenses up (mobile-e2e-seed.ts), so its foot reads Open Expenses
+# Templates (Settings → Templates): the gallery lists Storelah's templates, Expenses and To-do (no category chips); a card
+# opens the template's page. The seeded account already set Expenses up (mobile-e2e-seed.ts), so its foot reads Open Expenses
 # instead of Use this template; Back returns to the gallery, then Settings and Notifications.
 appId: com.storelah.app
 name: Templates gallery
@@ -21,9 +21,17 @@ tags: [templates]
 - assertNotVisible:
     id: "templates-loading"
 - assertNotVisible: "Templates did not load"
-# Expenses alone: the templates Storelah no longer lists are not there.
+# Expenses and To-do: the templates Storelah no longer lists are not there.
 - assertVisible:
     id: "template-card-personal-finance"
+- scrollUntilVisible:
+    element:
+      id: "template-card-todo"
+    direction: DOWN
+- scrollUntilVisible:
+    element:
+      id: "template-card-personal-finance"
+    direction: UP
 - assertNotVisible:
     id: "template-card-todo-list"
 - assertNotVisible:

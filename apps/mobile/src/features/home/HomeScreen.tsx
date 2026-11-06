@@ -12,7 +12,7 @@
 // progress, which also turns the tab bar's fade from the paper to the page in step (features/shell/home-shown.ts).
 import { useFocusEffect, useNavigation, useRouter } from "expo-router";
 import { useCallback, useEffect, useMemo, useRef } from "react";
-import { StyleSheet, View } from "react-native";
+import { AppState, StyleSheet, View } from "react-native";
 import {
   useAnimatedReaction,
   useDerivedValue,
@@ -34,6 +34,7 @@ import { ReadOnlyNotice } from "@/features/shell/ReadOnlyNotice";
 import { useAppBundle, useApps } from "@/lib/api/queries/apps";
 import { useSession } from "@/lib/auth/session";
 import { LINKS } from "@/lib/links";
+import { resetHome } from "@/renderer/tree/store";
 import { hideTip, TipHost } from "@/renderer/tree/Tip";
 import { useHomeRows, useHomeStore } from "@/store/home";
 import { Banner } from "@/ui/Banner";
@@ -100,6 +101,35 @@ function useReportHomeShown(homeShown: SharedValue<number>, onHidden: () => void
   );
 }
 
+type Comp = NonNullable<ReturnType<typeof useAppBundle>["data"]>["components"][number];
+
+/**
+ * Home's own copy of the shown app's card state back to its defaults (store.ts resetHome) whenever Home comes back into
+ * view or the app comes back from the background: To-do's week reopens on this week with today picked, as the app page
+ * reopens on the pay month it's in.
+ */
+function useResetOnReturn(slug: string, components: readonly Comp[] | undefined) {
+  const latest = useRef(components);
+  useEffect(() => {
+    latest.current = components;
+  }, [components]);
+  useFocusEffect(
+    useCallback(() => {
+      const reset = () => {
+        if (slug && latest.current) resetHome(slug, latest.current);
+      };
+      reset();
+      // Back from the background only: Control Center or a system alert (`inactive`) leaves Home as it was.
+      let was = AppState.currentState;
+      const sub = AppState.addEventListener("change", (state) => {
+        if (state === "active" && was === "background") reset();
+        was = state;
+      });
+      return () => sub.remove();
+    }, [slug]),
+  );
+}
+
 export function HomeScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
@@ -129,6 +159,7 @@ export function HomeScreen() {
       );
   const app = apps[index] ?? null;
   const bundle = useAppBundle(app?.slug ?? "");
+  useResetOnReturn(app?.slug ?? "", bundle.data?.components);
   const tipSlug = app?.slug ?? "";
   // A tap's detail shows over Home and goes with the next touch, or on leaving: it isn't left for the app's page.
   useFocusEffect(

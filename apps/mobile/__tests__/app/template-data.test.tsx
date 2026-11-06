@@ -8,11 +8,13 @@ import { useSharedValue } from "react-native-reanimated";
 
 import type { CommandFacts } from "@storelah/shared/money/commands";
 import { appConfigOf } from "@storelah/shared/templates/spec";
+import { TO_DO_SPEC } from "@storelah/shared/templates/todo";
 
 import { hasTemplateData, TemplateData } from "@/features/app/TemplateData";
 import { FlowToast, useFlowToast } from "@/features/numbers/FlowToast";
 import { useNumbersDraft } from "@/features/numbers/draft";
 import type { AppBundle } from "@/lib/api/queries/apps";
+import { TickGlyph } from "@/renderer/tree/icons";
 import { useRowTinted } from "@/store/tinted";
 import { Text } from "react-native";
 
@@ -339,5 +341,69 @@ describe("Drawers", () => {
     await act(async () => fireEvent.press(screen.getByTestId("row-delete")));
     expect(post("/records/delete")).toEqual({ ids: ["s1"] });
     await waitFor(() => expect(useFlowToast.getState().message).toBe("Deleted"));
+  });
+});
+
+describe("To-do's Data", () => {
+  const todo = {
+    app: { slug: "todo", name: "To-do", config: appConfigOf(TO_DO_SPEC), templateSlug: "todo" },
+    today: "2026-11-15",
+    components: [],
+    collections: TO_DO_SPEC.collections.map((c, i) => ({
+      id: `col-${c.key}`,
+      key: c.key,
+      label: c.label,
+      writePolicy: "open",
+      signedFieldKey: null,
+      dateFieldKey: "date",
+      recordCount: [16, 11][i],
+      fields: c.fields,
+    })),
+  } as unknown as AppBundle;
+  const WORK = [
+    row("w1", 1, "form", { what: "Investor call", type: "meeting", date: "2026-11-12", time: "11:00", done: true }),
+    row("w2", 2, "form", { what: "Plan the week", type: "task", date: "2026-11-15", time: "21:00", done: false }),
+  ];
+
+  function TodoPage() {
+    const scrollY = useSharedValue(0);
+    return (
+      <TemplateData
+        bundle={todo}
+        onAdded={() => {}}
+        head={null}
+        topInset={118}
+        scrollY={scrollY}
+        canEdit
+        refreshing={false}
+        onRefresh={() => {}}
+      />
+    );
+  }
+
+  test("each list's tab says how many it holds, When is the day with its time, and a done one is a tick", async () => {
+    mockApiFetch.mockImplementation(async (path: string) =>
+      path.includes("collections/col-work/rows") ? { rows: WORK, nextCursor: null } : { rows: [], nextCursor: null },
+    );
+    render(
+      <SafeAreaProvider
+        initialMetrics={{
+          frame: { x: 0, y: 0, width: 402, height: 874 },
+          insets: { top: 62, bottom: 34, left: 0, right: 0 },
+        }}
+      >
+        <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+          <TodoPage />
+        </QueryClientProvider>
+      </SafeAreaProvider>,
+    );
+    expect(await screen.findByText("Plan the week")).toBeTruthy();
+    expect(screen.getByLabelText("Work, 16")).toBeTruthy();
+    expect(screen.getByLabelText("Personal, 11")).toBeTruthy();
+    expect(screen.getByText("15 November, 9 pm", HIDDEN)).toBeTruthy();
+    // Open ones first; only the done one has its tick, and nothing says "Yes".
+    expect(screen.getByLabelText("Plan the week, Type Task, When 15 November, 9 pm")).toBeTruthy();
+    expect(screen.queryByText("Yes", HIDDEN)).toBeNull();
+    expect(screen.UNSAFE_getAllByType(TickGlyph)).toHaveLength(1);
   });
 });

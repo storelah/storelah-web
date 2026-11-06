@@ -3,7 +3,26 @@ import { guardApi, requireAccess } from "@/lib/access";
 import { currentTenantId } from "@/lib/db/tenant";
 import { failureCode } from "@/lib/ingest/capture-log";
 import { changeRecord, OTHER_APP_TABLE } from "@/lib/record-change";
+import { recordRow } from "@/lib/records";
 import { isUuid, jsonObject } from "@/lib/route-checks";
+
+/**
+ * GET -> { collectionId, row }: one entry by its id, as a table's rows read gives it (the phone's drawer opens a to-do
+ * from a card or Recently added this way, in one read however long its table). Another tenant's entry is "not found".
+ */
+export async function GET(_req: Request, ctx: RouteContext<"/api/records/[id]">) {
+  const denied = await guardApi();
+  if (denied) return denied;
+  const { id } = await ctx.params;
+  if (!isUuid(id)) return NextResponse.json({ error: "Entry not found" }, { status: 404 });
+  try {
+    const found = await recordRow(await currentTenantId(), id);
+    return found ? NextResponse.json(found) : NextResponse.json({ error: "Entry not found" }, { status: 404 });
+  } catch (e) {
+    console.error(`[records] could not read entry ${id}: ${failureCode(e)}`);
+    return NextResponse.json({ error: "Could not load it. Try again." }, { status: 500 });
+  }
+}
 
 /**
  * PATCH { data, intent?, collectionId? } -> { ok, id }: changes some of an entry's values and keeps the rest (the phone's

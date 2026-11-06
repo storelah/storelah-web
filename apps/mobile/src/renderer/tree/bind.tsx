@@ -26,6 +26,8 @@ export type Tree = {
   config: BlocksConfig;
   data: BlocksData;
   col: Collection;
+  /** The server's day, YYYY-MM-DD: what the week picks when nothing is. */
+  today: string;
   blocks: Readonly<Record<string, BlockView>>;
   /** Runs a tap's actions with this scope. */
   run: (tap: unknown, scope: BindScope) => void;

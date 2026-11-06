@@ -72,17 +72,50 @@ export function stateOnPage(value: unknown, config: Declares, name: string, page
   return from && to && (value < from || value > to) ? null : value;
 }
 
+/** Whose a card's own state is on Home: apart from the app page's, which stays drawn above it. */
+export const homeOwner = (componentId: string): string => `home:${componentId}`;
+
+type Card = { id: string; config: unknown };
+
+/** The keys of these cards' states of `types`, as `owner` keeps them; `own` leaves out shared ones. */
+function keysOf(
+  components: readonly Card[],
+  types: readonly StateDecl["type"][],
+  owner: (id: string) => string,
+  own: boolean,
+) {
+  return components.flatMap((c) => {
+    const config = (c.config ?? {}) as Declares;
+    return Object.keys(config.state ?? {})
+      .filter((name) => {
+        const decl = declOf(config, name);
+        return !!decl && types.includes(decl.type) && !(own && decl.shared);
+      })
+      .map((name) => stateKey(config, owner(c.id), name));
+  });
+}
+
 /**
  * Each of these cards' period states back to its default (the pay month it's in): the app page opens on the current
  * pay month, so a month picked before a payday doesn't outlast it. The rest of the cards' state stays.
  */
-export function resetPeriods(slug: string, components: readonly { id: string; config: unknown }[]) {
-  const keys = components.flatMap((c) => {
-    const config = (c.config ?? {}) as Declares;
-    return Object.keys(config.state ?? {})
-      .filter((name) => declOf(config, name)?.type === "period")
-      .map((name) => stateKey(config, c.id, name));
-  });
+export function resetPeriods(slug: string, components: readonly Card[]) {
+  clearKeys(
+    slug,
+    keysOf(components, ["period"], (id) => id, false),
+  );
+}
+
+/**
+ * Home's own copy of these cards' state (their page, the day picked on it, what's open) back to its defaults, as Home
+ * comes back into view: it reopens on this week with today picked and open, as the app page reopens on the pay month
+ * it's in. A shared state is the app page's to reset.
+ */
+export function resetHome(slug: string, components: readonly Card[]) {
+  clearKeys(slug, keysOf(components, ["period", "date", "bool"], homeOwner, true));
+}
+
+function clearKeys(slug: string, keys: readonly string[]) {
   const store = treeStore(slug);
   if (!keys.some((key) => store.getState().values[key] !== undefined)) return;
   store.setState((s) => {

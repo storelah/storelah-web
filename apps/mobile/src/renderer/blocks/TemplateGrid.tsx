@@ -19,6 +19,7 @@ import { scheduleOnRN } from "react-native-worklets";
 import type { TableColumn, TableRowModel } from "@storelah/shared/templates/data-view";
 import { readableOn } from "@storelah/shared/theme/palettes";
 
+import { TickGlyph } from "@/renderer/tree/icons";
 import { useRowTinted } from "@/store/tinted";
 import { EASE_PAGER } from "@/ui/motion";
 import { PressableScale } from "@/ui/Pressable";
@@ -41,17 +42,19 @@ export function measureCell(text: string, header: boolean): number {
 const Cell = memo(function Cell({
   words,
   width,
-  right,
+  column,
   pinned,
 }: {
   words: string;
   width: number;
-  right: boolean;
+  column: TableColumn;
   pinned: boolean;
 }) {
+  if (column.tick)
+    return <View style={[styles.cell, styles.tick, { width }]}>{words ? <TickGlyph color={COLORS.b2} /> : null}</View>;
   return (
-    <View style={[styles.cell, { width }, pinned ? styles.pinPad : null, right ? styles.right : null]}>
-      <Text style={[styles.words, pinned ? styles.pinWords : null]} tabular={right} numberOfLines={1}>
+    <View style={[styles.cell, { width }, pinned ? styles.pinPad : null, column.right ? styles.right : null]}>
+      <Text style={[styles.words, pinned ? styles.pinWords : null]} tabular={column.right} numberOfLines={1}>
         {words}
       </Text>
     </View>
@@ -99,7 +102,7 @@ const RowHalf = memo(function RowHalf({
         testID={testID}
       >
         {row.cells.slice(from, to).map((words, j) => (
-          <Cell key={j} words={words} width={widths[from + j]} right={columns[from + j].right} pinned={pinned} />
+          <Cell key={j} words={words} width={widths[from + j]} column={columns[from + j]} pinned={pinned} />
         ))}
         {pinned ? null : <View style={styles.grow} />}
       </PressableScale>
@@ -395,6 +398,8 @@ const styles = StyleSheet.create({
   },
   pinPad: { paddingLeft: 16 },
   right: { alignItems: "flex-end" },
+  // `.tdt td.dn`: a yes is a tick in the middle of its cell.
+  tick: { alignItems: "center" },
   grow: { flex: 1, height: ROW, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: COLORS.line },
   words: { fontFamily: FONTS.regular, fontSize: 18, lineHeight: 24, color: COLORS.ink2 },
   pinWords: { color: COLORS.ink },

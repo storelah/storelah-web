@@ -5,7 +5,9 @@
 // A `monthHeader` at the head of a page stays above the pager and follows the page on show, as in the prototype: the
 // month's name and its arrows don't slide (`poc.html` `.msw`, above `.cal-pager`).
 //
-// On Home it draws its current page only: Home is itself a sideways pager, and a card there keeps to this month.
+// On Home it draws its current page only: Home is itself a sideways pager, and a card there keeps to this month. A pager
+// whose pages carry their own header with ‹ › (To-do's week) pages on Home too, inside Home's pager, as the prototype's
+// week does; never on a template's page, whose phone is a picture of this week.
 import { createContext, useContext, useMemo, useRef } from "react";
 import { View } from "react-native";
 
@@ -141,7 +143,7 @@ function Paged({
 }
 
 export function PagerBlock({ node }: BlockProps) {
-  const { config, data } = useTree();
+  const { config, data, slug } = useTree();
   const home = useGlance();
   // No pages to go through: its children, once.
   if (!config.pages || !data.window)
@@ -150,6 +152,7 @@ export function PagerBlock({ node }: BlockProps) {
         <Kids kids={node.kids} />
       </View>
     );
-  if (home) return <PageBody pageKey={data.window.current} kids={node.kids} height={0} />;
+  if (home && (!slug || liftHeader(node.kids).header?.arrows !== true))
+    return <PageBody pageKey={data.window.current} kids={node.kids} height={0} />;
   return <Paged node={node} pages={config.pages as never} window={data.window} />;
 }
