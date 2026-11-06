@@ -4,7 +4,7 @@ import Link from "next/link";
 import { isSubscribed, validUnsubscribe } from "@/lib/waitlist";
 import { UnsubscribeButton, Unsubscribed } from "@/components/landing/UnsubscribeButton";
 
-export const metadata: Metadata = { title: "Unsubscribe · storelah", robots: { index: false, follow: false } };
+export const metadata: Metadata = { title: "Unsubscribe", robots: { index: false, follow: false } };
 
 /**
  * Where the email's "Unsubscribe" link lands. It asks once before acting, so a mail scanner that opens links cannot

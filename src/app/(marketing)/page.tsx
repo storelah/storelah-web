@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { Suspense } from "react";
 import Image from "next/image";
 import Link from "next/link";
@@ -6,7 +7,7 @@ import { GridPattern } from "@/components/magicui/GridPattern";
 import { WaitlistForm } from "@/components/landing/WaitlistForm";
 import { HeroPhone } from "@/components/landing/HeroPhone";
 import { SpeakSequence } from "@/components/landing/SpeakSequence";
-import { DeviceScene } from "@/components/landing/DeviceScene";
+import { ClaudeChat } from "@/components/landing/ClaudeChat";
 import { FooterHiring } from "@/components/landing/FooterHiring";
 import { getOpenPositions } from "@/lib/positions";
 import { AppWheel } from "@/components/landing/AppWheel";
@@ -14,6 +15,32 @@ import { TravelOrb } from "@/components/landing/TravelOrb";
 import { HoldUnlock } from "@/components/landing/HoldUnlock";
 import { OpenAppButton } from "@/components/landing/OpenAppButton";
 import { SignInNotice } from "@/components/landing/SignInNotice";
+import { DESCRIPTION, SITE_NAME, SLOGAN, siteOrigin } from "@/lib/site";
+
+export const metadata: Metadata = { alternates: { canonical: "/" } };
+
+/** Structured data for search engines: who we are (Organization), the site (WebSite) and what it is (SoftwareApplication). */
+function JsonLd() {
+  const url = siteOrigin();
+  const data = {
+    "@context": "https://schema.org",
+    "@graph": [
+      { "@type": "Organization", "@id": `${url}/#organization`, name: SITE_NAME, url, logo: `${url}/brand/storelah-sphere.svg`, email: "team@storelah.com" },
+      { "@type": "WebSite", "@id": `${url}/#website`, name: SITE_NAME, url, description: DESCRIPTION, publisher: { "@id": `${url}/#organization` } },
+      {
+        "@type": "SoftwareApplication",
+        name: SITE_NAME,
+        url,
+        description: DESCRIPTION,
+        applicationCategory: "ProductivityApplication",
+        operatingSystem: "Web",
+        publisher: { "@id": `${url}/#organization` },
+      },
+    ],
+  };
+  // "<" escaped so nothing in the payload can close the script tag (docs: guides/json-ld).
+  return <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(data).replace(/</g, "\\u003c") }} />;
+}
 
 /** Order in the hero's CSS entrance (`.enter` in marketing.css): each step starts 80 ms after the last. */
 const step = (i: number) => ({ "--i": i }) as React.CSSProperties;
@@ -31,13 +58,14 @@ const GRID_SQUARES: [number, number][] = [
 const H2 = "text-balance text-[2.5rem] font-bold leading-[1.02] tracking-[-0.045em] sm:text-6xl";
 
 /**
- * The waitlist landing page: three scenes, each one screen tall (svh, so a phone's browser bars never cut one) and each
- * on its own background. Say it; you just speak; the footer.
+ * The waitlist landing page: four scenes, each one screen tall (svh, so a phone's browser bars never cut one) and each
+ * on its own background. Say it; you just speak; then let Claude analyse it; the footer.
  */
 export default async function LandingPage() {
   const positions = await getOpenPositions();
   return (
     <main>
+      <JsonLd />
       {/* The record button that travels with the scroll from the hero to "You just speak.". */}
       <TravelOrb />
       {/* 1. Hero (white): the line, the waitlist, and the app itself on a phone rising from the bottom of the screen. */}
@@ -64,7 +92,7 @@ export default async function LandingPage() {
             <SignInNotice />
           </Suspense>
           <h1 style={step(0)} className="enter max-w-[13ch] text-balance text-[2.6rem] font-bold leading-[1.02] tracking-[-0.045em] text-ink sm:text-6xl lg:text-[4.25rem]">
-            The simplest way to store data.
+            {SLOGAN}
           </h1>
           <div style={step(1)} id="join" className="enter mt-8 flex w-full justify-center">
             <WaitlistForm source="landing-hero" note="First 1,000 users get free credits." />
@@ -117,18 +145,27 @@ export default async function LandingPage() {
         </div>
       </Reveal>
 
-      {/* 3. Anything, on any device. (off-white): pinned while scrolling steps through the things people track. */}
-      <DeviceScene
-        heading={
-          <>
-            Anything you track.
-            <br />
-            <span className="text-ink-3">On any device.</span>
-          </>
-        }
-      />
+      {/* 3. Then let Claude analyse it. (off-white): Claude answers from the table just filled, then the way to connect it.
+          On a phone it grows past one screen if it has to. */}
+      <Reveal as="section" className="flex h-svh min-h-144 snap-start snap-always items-center justify-center overflow-hidden bg-paper px-4 max-sm:h-auto max-sm:min-h-svh max-sm:py-16">
+        <div className="flex w-full max-w-3xl flex-col items-center text-center">
+          <h2 data-reveal className={`${H2} text-ink`}>
+            Then let Claude analyse it.
+          </h2>
+          <div data-reveal className="mt-10 w-full sm:mt-12">
+            <ClaudeChat />
+          </div>
+          <Link
+            data-reveal
+            href="/claude"
+            className="mt-8 flex h-12 items-center rounded-full bg-brand px-6 text-[13px] font-semibold uppercase tracking-[0.06em] text-white transition-colors hover:bg-brand-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand sm:mt-10"
+          >
+            Connect Claude
+          </Link>
+        </div>
+      </Reveal>
 
-      {/* 4. Footer (black, one screen): the apps people could build, turning slowly; the co-founder line; the basics. */}
+      {/* 4. Footer (black, one screen): kinds of data people keep, turning slowly; the co-founder line; the basics. */}
       <footer className="relative flex h-svh min-h-128 snap-start snap-always flex-col overflow-hidden bg-[#0a0a0a] px-5 max-sm:h-auto max-sm:min-h-svh sm:px-8">
         {/* The drum takes whatever height is left, so it gives way when the roles open below it. On a phone the roles
             are too long for one screen, so the drum keeps its height and the footer grows to fit them. */}
@@ -141,7 +178,7 @@ export default async function LandingPage() {
         <div className="mx-auto flex w-full max-w-6xl flex-col gap-4 border-t border-white/10 py-6 text-[12px] text-white/45 sm:flex-row sm:items-end sm:justify-between">
           <div>
             <Image src="/brand/storelah-wordmark-reverse.svg" alt="storelah" width={81} height={16} className="h-4 w-auto" />
-            <p className="mt-2">The simplest way to store data.</p>
+            <p className="mt-2">{SLOGAN}</p>
           </div>
           <div className="flex flex-wrap gap-x-5 gap-y-1">
             <a href="mailto:team@storelah.com" className="rounded-sm text-white/70 transition-colors hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white">
@@ -149,6 +186,9 @@ export default async function LandingPage() {
             </a>
             <Link href="/privacy" className="rounded-sm text-white/70 transition-colors hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white">
               Privacy
+            </Link>
+            <Link href="/claude" className="rounded-sm text-white/70 transition-colors hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white">
+              Claude
             </Link>
             <span>Made in Malaysia</span>
             <span>© 2026 storelah</span>

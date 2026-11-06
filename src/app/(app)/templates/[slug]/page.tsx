@@ -22,7 +22,7 @@ async function readTemplate(slug: string) {
 
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
   const template = await readTemplate((await params).slug);
-  return { title: `${template?.name ?? "Template"} · storelah` };
+  return { title: template?.name ?? "Template" };
 }
 
 /**

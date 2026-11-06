@@ -6,10 +6,10 @@
  *  2. The rings settle and a dark glass pill grows out of it unevenly: the left end runs far left carrying the button,
  *     the right end moves only a little (one 380 ms ease-out motion).
  *  3. What was said types in (about 28 ms a character): a glowing blue caret sweeps across, casting a cone of light.
- *  4. The words resolve into what was filed (Spending · RM 5.00 · Food · Cash, identical plain chips) and "Saved to
- *     Spending".
- *  5. The Spending app's table, there from the start but faded, comes to full strength as the chips travel down along
- *     a short arc and land as a new row at the
+ *  4. The words resolve into what was filed (Diary · Dr Tan · Fri 6 Nov · 3:00 PM, identical plain chips) and "Saved
+ *     to Diary".
+ *  5. The Diary's Appointments table, there from the start but faded, comes to full strength as the chips travel down
+ *     along a short arc and land as a new row at the
  *     top (#187), the rows below make room, and the new row's light-blue tint fades.
  *  6. Everything folds back into the button, and it starts again.
  * Reduced motion: the finished state, still.
@@ -21,22 +21,24 @@ import { GlassOrb } from "@/components/GlassOrb";
 import { Ripple } from "@/components/magicui/Ripple";
 import { cx } from "@/components/ui";
 
-const SAID = "Nasi lemak, five ringgit, cash";
+const SAID = "Dentist, Dr Tan, Friday 3 pm";
+/** The table the entry is filed into, and the app it belongs to. */
+const APP = "Diary";
 /** The filed values and the column each lands in. */
 const FILED: { label: string; to: string }[] = [
-  { label: "RM 5.00", to: "amount" },
-  { label: "Food", to: "category" },
-  { label: "Cash", to: "payment" },
+  { label: "Dr Tan", to: "who" },
+  { label: "Fri 6 Nov", to: "day" },
+  { label: "3:00 PM", to: "time" },
 ];
-type Row = { id: number; item: string; amount: string; category: string; payment: string; date: string };
-const NEW_ROW: Row = { id: 187, item: "Nasi lemak", amount: "RM 5.00", category: "Food", payment: "Cash", date: "2026-10-10" };
+type Row = { id: number; what: string; who: string; day: string; time: string; added: string };
+const NEW_ROW: Row = { id: 187, what: "Dentist", who: "Dr Tan", day: "Fri 6 Nov", time: "3:00 PM", added: "2026-10-31" };
 const ROWS: Row[] = [
-  { id: 186, item: "Grab to work", amount: "RM 55.30", category: "Transport", payment: "Card", date: "2026-10-10" },
-  { id: 185, item: "Cinema", amount: "RM 55.30", category: "Entertainment", payment: "Card", date: "2026-10-10" },
-  { id: 184, item: "Lunch", amount: "RM 47.90", category: "Food", payment: "Card", date: "2026-10-10" },
-  { id: 183, item: "Petrol", amount: "RM 58.10", category: "Transport", payment: "E-wallet", date: "2026-10-09" },
+  { id: 186, what: "Haircut", who: "Kim's Barber", day: "Sun 1 Nov", time: "11:00 AM", added: "2026-10-30" },
+  { id: 185, what: "Car service", who: "Auto City", day: "Mon 2 Nov", time: "9:00 AM", added: "2026-10-29" },
+  { id: 184, what: "Call", who: "Mei Ling", day: "Tue 3 Nov", time: "8:30 PM", added: "2026-10-28" },
+  { id: 183, what: "School meeting", who: "Ms Rao", day: "Thu 5 Nov", time: "4:00 PM", added: "2026-10-27" },
 ];
-/** ID / Item / Amount / Category / Payment / Date; a phone shows Item / Amount / Category. */
+/** ID / What / With / Day / Time / Added; a phone shows What / With / Day. */
 const GRID = "grid grid-cols-[1.4fr_1fr_1.1fr] items-center gap-3 px-3 sm:grid-cols-[2.75rem_1.5fr_1fr_1.2fr_1fr_1.1fr] sm:px-4";
 const TINT = "#e0e9ff";
 /** The table before anything is said: there, but faded and greyed. */
@@ -240,7 +242,7 @@ export function SpeakSequence() {
   return (
     <div ref={rootRef} className="flex w-full flex-col items-center">
       <p className="sr-only">
-        You say “{SAID}”. storelah saves it to your Spending app as a new entry: Nasi lemak, RM 5.00, Food, Cash.
+        You say “{SAID}”. storelah saves it to your {APP} as a new entry: Dentist, Dr Tan, Fri 6 Nov, 3:00 PM.
       </p>
 
       <div ref={stage} aria-hidden className="relative z-10 h-16 w-[min(34rem,100%)] sm:h-[4.75rem]">
@@ -274,7 +276,7 @@ export function SpeakSequence() {
             {/* What was filed. */}
             <div className="absolute inset-0 flex items-center gap-1 sm:gap-2">
               <span data-part="chip" data-to="app" className={cx(CHIP, hidden)}>
-                Spending
+                {APP}
               </span>
               {FILED.map((f) => (
                 <span
@@ -305,10 +307,10 @@ export function SpeakSequence() {
       </div>
 
       <p data-part="tick" aria-hidden className={cx("mt-5 text-[13px] font-medium text-white/65", hidden)}>
-        Saved to Spending
+        Saved to {APP}
       </p>
 
-      {/* The Spending app's table, as the app draws it. */}
+      {/* The Diary's Appointments table, as the app draws it. */}
       <div
         data-part="table"
         aria-hidden
@@ -316,19 +318,19 @@ export function SpeakSequence() {
         style={reduced ? undefined : STALE}
       >
         <div className="flex items-center justify-between px-4 py-3 sm:px-5 sm:py-3.5">
-          <p className="text-[14px] font-medium text-ink sm:text-[15px]">Expenses</p>
+          <p className="text-[14px] font-medium text-ink sm:text-[15px]">Appointments</p>
           <span data-part="tag" data-target="app" className="rounded-full bg-[#eef2ff] px-2.5 py-0.5 text-[12px] font-semibold text-brand">
-            Spending
+            {APP}
           </span>
         </div>
         <div className="mx-3 mb-3 overflow-hidden rounded-[12px] border border-[#e8e8eb] text-[12px] sm:mx-4 sm:mb-4 sm:text-[13px]">
           <div className={cx(GRID, "h-8 bg-[#f6f6f7] text-[11px] text-ink-3 sm:text-[12px]")}>
             <span className="max-sm:hidden">ID</span>
-            <span>Item</span>
-            <span>Amount</span>
-            <span>Category</span>
-            <span className="max-sm:hidden">Payment</span>
-            <span className="max-sm:hidden">Date</span>
+            <span>What</span>
+            <span>With</span>
+            <span>Day</span>
+            <span className="max-sm:hidden">Time</span>
+            <span className="max-sm:hidden">Added</span>
           </div>
           <div data-part="newrow" className="overflow-hidden bg-white" style={reduced ? undefined : { height: 0 }}>
             <RowCells row={NEW_ROW} cellPart="newcell" hidden={!reduced} />
@@ -353,11 +355,11 @@ function RowCells({ row, cellPart, hidden }: { row: Row; cellPart?: string; hidd
   return (
     <div className={cx(GRID, "h-9 border-t border-[#ececee] text-ink sm:h-10")}>
       <span {...cell(undefined, "text-[11px] text-ink-3 max-sm:hidden")}>#{row.id}</span>
-      <span {...cell("item", "font-medium")}>{row.item}</span>
-      <span {...cell("amount")}>{row.amount}</span>
-      <span {...cell("category")}>{row.category}</span>
-      <span {...cell("payment", "max-sm:hidden")}>{row.payment}</span>
-      <span {...cell("date", "text-ink-2 max-sm:hidden")}>{row.date}</span>
+      <span {...cell("what", "font-medium")}>{row.what}</span>
+      <span {...cell("who")}>{row.who}</span>
+      <span {...cell("day")}>{row.day}</span>
+      <span {...cell("time", "max-sm:hidden")}>{row.time}</span>
+      <span {...cell("added", "text-ink-2 max-sm:hidden")}>{row.added}</span>
     </div>
   );
 }

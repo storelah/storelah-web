@@ -2,7 +2,9 @@
 
 **Current consumer slogan (2026-10-30):** "The simplest way to store data." It replaces "Apps within an app" and "Say what you want to track."
 
-Storelah is the integration layer between a person and the AI models they use. The consumer app captures daily life by voice and camera into the person's own structured database. Any AI model (Claude, ChatGPT, Gemini or an agent harness) connects to that database over MCP. The app fills the database; MCP is how it gets used.
+**One-sentence description (2026-10-31; meta description, JSON-LD, share cards, verbatim):** "storelah is the simplest way to store data. Talk to it, then let Claude analyse your data." The brand is written **storelah**, lowercase, as the wordmark. Web copy and metadata take both lines from src/lib/site.ts.
+
+Storelah is the integration layer between a person and the AI models they use. The consumer app captures daily life by voice and typing into the person's own structured database. Any AI model (Claude, ChatGPT, Gemini or an agent harness) connects to that database over MCP. The app fills the database; MCP is how it gets used.
 
 Written 2026-10-20 from the founder's notes. Revised 2026-10-21: Storelah is the user-owned data layer for AI, not a tracking or finance app.
 
@@ -12,11 +14,11 @@ Use the one that fits the audience. Don't mix them in one piece.
 
 **Product (for users):**
 
-> Tell Storelah once, and every AI you use knows it. Say it or snap it; it becomes your own database, ready for Claude, ChatGPT or any AI.
+> Tell Storelah once, and every AI you use knows it. Say it or type it; it becomes your own database, ready for Claude, ChatGPT or any AI.
 
 **Company (for investors, partners, pitch decks):**
 
-> Storelah is the personal data layer for the AI era: a consumer app that turns what people say and snap into a database they own, which any AI model connects to through MCP.
+> Storelah is the personal data layer for the AI era: a consumer app that turns what people say and type into a database they own, which any AI model connects to through MCP.
 
 **Investor version, when the pitch needs focus:**
 
@@ -24,7 +26,7 @@ Use the one that fits the audience. Don't mix them in one piece.
 
 ## The two halves
 
-- **The app solves the empty database.** A data layer is worthless to an AI until it holds something. Voice and camera capture with no setup is how it fills, every day, without typing.
+- **The app solves the empty database.** A data layer is worthless to an AI until it holds something. Voice capture with no setup, or a typed line, is how it fills, every day.
 - **MCP is the product's reason to exist.** Each AI keeps its own memory, locked in its own app. Storelah holds one structured copy that the person owns and any model can read, so switching or mixing AIs never means starting over.
 
 ## Why now
@@ -45,7 +47,7 @@ The main reason is not security or privacy. It is:
 - **Components they can customise** to track progress for their own use case.
 - **Structured data with direction**, not loose notes.
 - **Context on capture**, with possible location or environment tags added when data comes in.
-- **The lowest-effort capture** for day-to-day activity: voice and camera, no typing.
+- **The lowest-effort capture** for day-to-day activity: voice, or typing when talking does not suit.
 - **Rules, analytics and context management with almost no setup**, so the data stays clean.
 - **Not sold as AI tokens.** People won't spend valuable AI tokens on logging their lunch, so logging must not feel like a token cost.
 
@@ -58,7 +60,7 @@ Privacy and security of personal data. Even if ownership is not about privacy fo
 - In user copy, lead with the outcome (tell it once, every AI knows), not the category words "data layer", "integration layer" or "personal database". Those belong in the company and investor statements.
 - Don't use "memory layer": AI wearables and ChatGPT memory own that phrase, and it means passive recording.
 - Show ownership as something you do: export it, plug it into ChatGPT or Claude.
-- Only claim what is live. MCP access is planned, not shipped (as of 2026-10-20), so say "soon" until it ships.
+- Only claim what is live. MCP access is live for Claude (the connector at https://www.storelah.com/mcp, /claude explains it); name another AI only once its connector ships.
 - Keep "first" out of public copy and in investor material only; it invites comparison with ChatGPT and Claude memory, Mem0, Supermemory and Personal.ai.
 - Storelah is a data layer for AI, not a tracking, habit or finance app. Use cases (workouts, to-dos and the rest) are examples of what goes in, never the pitch.
 - Keep the market (Malaysia and Singapore) for investor material.

@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { ArrowRight01Icon, Layers01Icon, Shield01Icon } from "@hugeicons/core-free-icons";
@@ -8,6 +9,8 @@ import { requirePageAccess } from "@/lib/access";
 import { currentTenantId } from "@/lib/db/tenant";
 import { weeklyUsage } from "@/lib/rate-limit";
 import { BackButton } from "../notifications/BackButton";
+
+export const metadata: Metadata = { title: "Profile" };
 
 export const dynamic = "force-dynamic";
 

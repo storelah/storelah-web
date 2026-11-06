@@ -22,7 +22,7 @@ import { goalVariants, leaderboardVariants, streakVariants, summaryCardVariants 
 import { VariantCarousel, type DocVariant } from "./VariantCarousel";
 import { BY_CATEGORY, BY_WEEK, calendarDays, EXPENSES, heatDays, TABLE_ROWS } from "./samples";
 
-export const metadata: Metadata = { title: "Docs · storelah" };
+export const metadata: Metadata = { title: "Docs" };
 export const dynamic = "force-dynamic";
 
 const amount = EXPENSES.fields.find((f) => f.key === "amount");

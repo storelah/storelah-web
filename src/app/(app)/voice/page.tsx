@@ -1,6 +1,9 @@
+import type { Metadata } from "next";
 import { PageTitle } from "@/components/ui";
 import { VoiceSession } from "@/components/voice/VoiceSession";
 import { requirePageAccess } from "@/lib/access";
+
+export const metadata: Metadata = { title: "Voice" };
 
 export const dynamic = "force-dynamic";
 

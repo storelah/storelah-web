@@ -6,7 +6,7 @@ import { ConsentButtons } from "@/components/connect/ConsentButtons";
 import { getAccess } from "@/lib/access";
 import { describeClient, param, rawQuery, scopeLines, signedQueryValid } from "@/lib/mcp/connect";
 
-export const metadata: Metadata = { title: "Allow access · storelah", robots: { index: false, follow: false } };
+export const metadata: Metadata = { title: "Allow access", robots: { index: false, follow: false } };
 
 /**
  * The MCP plugin's consentPage (src/lib/auth.ts): once signed in, the person allows (or not) an AI app to use their

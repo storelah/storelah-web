@@ -25,7 +25,7 @@ export function WaitlistForm({
   tone = "light",
   className,
 }: {
-  source: "landing-hero" | "landing-footer";
+  source: "landing-hero" | "landing-footer" | "claude-page";
   /** The one line under the pill until there is an answer. */
   note: string;
   tone?: "light" | "dark";

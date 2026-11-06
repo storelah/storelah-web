@@ -225,7 +225,7 @@ const listAppsTool: ToolDef<z.ZodObject<Record<string, never>>> = {
   name: "list_apps",
   title: "List apps",
   description:
-    "Lists the person's apps in Storelah with each app's tables, how many entries each table holds and the dates of its oldest and newest entry. Use it first to find an app's slug and a table's key. Use describe_app for a table's fields.",
+    "Lists the person's apps in storelah with each app's tables, how many entries each table holds and the dates of its oldest and newest entry. Use it first to find an app's slug and a table's key. Use describe_app for a table's fields.",
   input: z.object({}),
   output: looseResult,
   annotations: READ,

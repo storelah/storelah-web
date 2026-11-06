@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { ButtonLink, PageTitle } from "@/components/ui";
 import { AppsGrid } from "@/components/AppsGrid";
 import { NewAppButton } from "@/components/NewAppButton";
@@ -8,6 +9,8 @@ import { StarterGrid } from "@/components/templates/StarterCard";
 import { listApps, listCollections } from "@/lib/apps";
 import { requirePageAccess } from "@/lib/access";
 import { currentTenantId } from "@/lib/db/tenant";
+
+export const metadata: Metadata = { title: "Apps" };
 
 export const dynamic = "force-dynamic";
 

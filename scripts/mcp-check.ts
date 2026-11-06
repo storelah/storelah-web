@@ -661,7 +661,7 @@ async function main() {
 
     await check("prompts are listed", async () => {
       const p = (await client.listPrompts()).prompts.map((x) => x.name);
-      assert(p.includes("weekly_review") && p.includes("what_do_i_track"), p.join(","));
+      assert(p.includes("weekly_review") && p.includes("what_data_do_i_keep"), p.join(","));
       return p.join(", ");
     });
 
@@ -833,7 +833,7 @@ async function main() {
       const raw = await call(client, "log_entry", { text: "nasi lemak 7 ringgit for lunch" });
       // With a working DASHSCOPE_API_KEY it saves into Expenses with source mcp; with the rejected key in this
       // checkout's .env the extraction model answers 401 and the tool says exactly this, nothing else.
-      const failure = "Storelah could not file that sentence just now. Try again later, or call add_entry with the values.";
+      const failure = "storelah could not file that sentence just now. Try again later, or call add_entry with the values.";
       if (raw.isError) {
         assert(raw.content[0].text === failure, `unexpected tool error: ${raw.content[0].text}`);
         return `the extraction model refused the key; tool error: ${raw.content[0].text}`;

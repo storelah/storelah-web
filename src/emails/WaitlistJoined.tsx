@@ -4,7 +4,8 @@
  *
  * Its look is the landing page's, not a new one: white, the wordmark, Manrope bold set tight in ink (#0a0a0a) with
  * ink-2/ink-3 for quieter lines, and the hero visual itself (public/email/waitlist-hero@2x.jpg, captured from the
- * landing hero: the phone with the real apps, the "Nasi lemak" and "Bench press" cards, the grid, the record orb).
+ * landing hero at 1440 wide, still: the phone with Home in the app, the "Leg day" and "Book the car service" cards
+ * beside it, the grid, the record orb; 1120 × 695, shown at 560 wide).
  * The line under it is the landing's own slogan: "The simplest way to store data."
  * Built for email clients: one 560px column of tables, inline styles, absolute image URLs with alt text, Manrope as a
  * web font where the client allows it and the system font elsewhere. No dashes, no thanks. The footer's unsubscribe
@@ -63,7 +64,7 @@ export function WaitlistJoinedEmail({ email, unsubscribeUrl }: { email: string; 
               src={`${SITE_URL}/email/waitlist-hero@2x.jpg`}
               width="560"
               height="348"
-              alt="storelah on a phone: your apps for spending, gym, car maintenance and invoices, with Nasi lemak RM 5.00 saved to Spending and Bench press 3 × 8 at 60 kg saved to Gym"
+              alt="storelah on a phone: Home in the app, with Leg day saved to Exercise and Book the car service coming up tomorrow"
               style={{ display: "block", width: "100%", maxWidth: "560px", height: "auto", border: 0 }}
             />
           </Section>

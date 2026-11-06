@@ -32,7 +32,7 @@ export function TemplateCard({ template, today, link = true }: { template: Templ
             </span>
           )}
           <span className="truncate text-xs font-medium text-ink-2">{meta.author.name}</span>
-          {meta.author.official && <VerifiedBadge size={14} label="Official Storelah template" />}
+          {meta.author.official && <VerifiedBadge size={14} label="Official storelah template" />}
         </span>
         <span className="shrink-0 text-xs tabular-nums text-ink-3">{meta.uses}</span>
       </div>
