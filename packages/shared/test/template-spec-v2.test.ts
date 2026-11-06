@@ -3,8 +3,11 @@ import { test } from "node:test";
 
 import { lintPage } from "../src/registry/rules";
 import type { BlocksConfig } from "../src/registry/types/blocks";
-import { checkTemplateSpec, migrateSpecComponents, toBlueprint, type TemplateSpec } from "../src/templates/spec";
+import { minCatalogueOf } from "../src/blocks/check";
+import { appConfigOf, checkTemplateSpec, migrateSpecComponents, needsSetup, tableRulesOf, toBlueprint, type TemplateSpec } from "../src/templates/spec";
+import { TO_DO_SPEC } from "../src/templates/todo";
 import { EXPENSES_V2 } from "./expenses-v2";
+import { defaultSpecs } from "./seeded";
 
 const copy = (spec: TemplateSpec): TemplateSpec => structuredClone(spec);
 const errorsOf = (value: unknown) => {
@@ -135,4 +138,52 @@ test("components are migrated before their version is checked", () => {
     throw new Error("No migration");
   });
   assert.equal(stuck.components[0].version, 1);
+});
+
+// ---- To-do ------------------------------------------------------------------------------------------------------------
+
+test("the published To-do passes the seed path with its preview: no errors, no warnings, catalogue 3", async () => {
+  const todo = (await defaultSpecs()).find((d) => d.slug === "todo");
+  assert.ok(todo);
+  const check = checkTemplateSpec(todo.spec);
+  assert.ok(check.ok, check.ok ? "" : check.errors.join("\n"));
+  assert.deepEqual(check.warnings, []);
+  assert.equal(minCatalogueOf(todo.spec), 3);
+  // No setup: "Use this template" makes it as it is, with its layout fixed and both lists open.
+  assert.equal(needsSetup(TO_DO_SPEC), false);
+  assert.deepEqual(tableRulesOf(TO_DO_SPEC), {
+    work: { writePolicy: "open", schemaLocked: true, signedFieldKey: null },
+    personal: { writePolicy: "open", schemaLocked: true, signedFieldKey: null },
+  });
+  assert.deepEqual(Object.keys(appConfigOf(TO_DO_SPEC) ?? {}).sort(), ["data", "layout", "minCatalogue"]);
+});
+
+test("a template's lists are open tables of its own, each once, and Recently added reads them", () => {
+  const errorsWith = (layout: Partial<NonNullable<TemplateSpec["layout"]>>) => errorsOf({ ...copy(TO_DO_SPEC), layout: { ...TO_DO_SPEC.layout, ...layout } });
+  assert.ok(errorsWith({ lists: ["work", "chores"] }).includes("layout.lists: unknown collection chores"));
+  assert.ok(errorsWith({ lists: ["work", "work"] }).includes("layout.lists: each table once"));
+  const locked = copy(EXPENSES_V2);
+  locked.layout = { ...locked.layout, lists: ["expenses", "plan"] };
+  assert.ok(errorsOf(locked).includes("layout.lists: plan is locked, and a row moves only between open tables"), errorsOf(locked).join("\n"));
+  // Recently added reads every list: each has its fields, a date to be due on and a yes or no to be done.
+  const { lists: _, ...noLists } = TO_DO_SPEC.layout!;
+  assert.ok(errorsOf({ ...copy(TO_DO_SPEC), layout: noLists }).includes("layout.home.recent: it reads the tables of layout.lists, and there are none"));
+  const recent = (over: object) => errorsWith({ home: { ...TO_DO_SPEC.layout!.home, recent: { ...TO_DO_SPEC.layout!.home!.recent!, ...over } } });
+  assert.ok(recent({ time: "when" }).includes("layout.home.recent: work has no field when"));
+  assert.ok(recent({ due: "time" }).includes("layout.home.recent: personal's time is not a date field"));
+  assert.ok(recent({ done: "what" }).includes("layout.home.recent: work's what is not a yes or no field"));
+});
+
+test("a When column joins a date field with a field for its time", () => {
+  const spec = copy(TO_DO_SPEC);
+  spec.collections[1].data!.columns[1] = { when: { date: "time", time: "hour" } };
+  const lines = errorsOf(spec);
+  assert.ok(lines.includes("collection personal: data column when.date time is not a date field"), lines.join("\n"));
+  assert.ok(lines.includes("collection personal: data column when.time hour is not a field"), lines.join("\n"));
+});
+
+test("a preview's added times are one for each of its rows", () => {
+  const spec = { ...copy(TO_DO_SPEC), preview: { today: "2026-11-15", records: { work: [{ what: "Standup" }] }, added: { work: ["2026-11-15T09:00:00+08:00", "2026-11-15T09:30:00+08:00"] } } };
+  assert.ok(errorsOf(spec).includes("preview.added.work: one time for each of preview.records.work"));
+  assert.ok(errorsOf({ ...spec, preview: { ...spec.preview, added: { work: ["yesterday"] } } }).includes("preview.added.work[0]: yesterday is not a time"));
 });

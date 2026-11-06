@@ -21,21 +21,16 @@ export function choicesOf(col: ChoiceCollection, key: string): Choice[] {
 }
 
 /**
- * Series points (labelled by choice label, by seriesData) back to stored values. A boolean's buckets are its raw
- * "true"/"false"; an empty value is "(none)". `asFilter`: as a boolean filter
- * counts them, where "false" also matches an empty value.
+ * Series points (labelled by choice label, by seriesData) back to stored values. A boolean's buckets are "true" and
+ * "false", one never ticked among the "false" (records.ts bucketValueSql); another empty value is "(none)".
  */
-export function byValue(col: ChoiceCollection, key: string, points: SeriesPoint[], asFilter = false): Record<string, number> {
+export function byValue(col: ChoiceCollection, key: string, points: SeriesPoint[]): Record<string, number> {
   const field = fieldOf(col, key);
   const valueOf = new Map((field?.options.choices ?? []).map((c) => [c.label, c.value]));
   const out: Record<string, number> = {};
   for (const p of points) {
     const v = valueOf.get(p.label) ?? p.label;
     out[v] = (out[v] ?? 0) + p.value;
-  }
-  if (asFilter && field?.type === "boolean" && out["(none)"]) {
-    out.false = (out.false ?? 0) + out["(none)"];
-    delete out["(none)"];
   }
   return out;
 }

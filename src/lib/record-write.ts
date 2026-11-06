@@ -11,10 +11,11 @@
  * Who is writing is the transaction's: withTenant's `actor`, which records_write_guard reads for every row. The functions
  * above ask writeRefusal first, so a refusal comes back in words before the guard has to raise one.
  *
- * A one-off a person put beside an app row in Money in is tied to it by its `repeat_postings` row. Changing its date
- * unties it, so a later move of that pay month's start leaves it where it was, and the trash purge takes the posting
- * with the row. Only the money store moves a row's date and keeps the tie (`keepLinks`).
+ * A one-off a person put beside an app row in Money in is tied to it by its `repeat_postings` row. Changing its date, or
+ * moving it to another table, unties it, so a later move of that pay month's start leaves it where it was, and the trash
+ * purge takes the posting with the row. Only the money store moves a row's date and keeps the tie (`keepLinks`).
  */
+import { captureRowEntries } from "@storelah/shared/location";
 import { decide, originOf, storesNegatives, type WriteActor, type WriteOp } from "@storelah/shared/records/write-policy";
 import { and, eq, inArray, lt, sql } from "drizzle-orm";
 import type { Tx } from "@/lib/db/client";
@@ -50,7 +51,10 @@ export type RecordWrite =
   | { op: "purge"; hours: number }
   /** Puts trashed rows back with their id, number and timestamps. */
   | { op: "restore"; rows: Pick<t.RecordRow, "id" | "collectionId" | "seq" | "data" | "source" | "createdAt" | "updatedAt">[] }
-  /** To another table, as the row it was: same id, origin and added time, numbered by its new table. */
+  /**
+   * To another table, as the row it was: same id, origin and added time, numbered by its new table. The capture that
+   * saved it follows it, so Notifications stays truthful.
+   */
   | { op: "moveTable"; row: Pick<t.RecordRow, "id" | "source" | "createdAt">; toCollectionId: string; data: Values }
   /** Takes a column's values out. `everyRow` touches the rows without one too, so the date trigger reruns on them all. */
   | { op: "stripField"; collectionId: string; key: string; everyRow: boolean };
@@ -142,8 +146,24 @@ export async function writeRecords(tx: Tx, { tenantId }: RecordWriter, write: Re
       return write.rows.length;
     }
     case "moveTable": {
-      await tx.delete(t.records).where(and(mine, eq(t.records.id, write.row.id)));
-      await tx.insert(t.records).values({ id: write.row.id, tenantId, collectionId: write.toCollectionId, data: write.data, source: write.row.source, createdAt: write.row.createdAt });
+      const { id } = write.row;
+      await tx.delete(t.repeatPostings).where(and(eq(t.repeatPostings.tenantId, tenantId), eq(t.repeatPostings.recordId, id), eq(t.repeatPostings.kind, "beside")));
+      await tx.delete(t.records).where(and(mine, eq(t.records.id, id)));
+      await tx.insert(t.records).values({ id, tenantId, collectionId: write.toCollectionId, data: write.data, source: write.row.source, createdAt: write.row.createdAt });
+      // The capture that saved it now points at the new table, and its copy of this row (only this one: a capture can
+      // hold several) reads as moved. Never a device place on the capture row.
+      const caps = await tx
+        .select({ id: t.captures.id, entries: t.captures.entries, recordIds: t.captures.recordIds })
+        .from(t.captures)
+        .where(and(eq(t.captures.tenantId, tenantId), sql`${id}::uuid = any(${t.captures.recordIds})`, inArray(t.captures.status, ["saved", "confirmed"])));
+      for (const c of caps) {
+        const at = c.recordIds.indexOf(id);
+        const entries = c.recordIds.length <= 1 ? [write.data] : (c.entries ?? []).map((e, i) => (i === at ? write.data : e));
+        await tx
+          .update(t.captures)
+          .set({ collectionId: write.toCollectionId, entries: captureRowEntries(entries) })
+          .where(and(eq(t.captures.tenantId, tenantId), eq(t.captures.id, c.id)));
+      }
       return 1;
     }
     case "stripField": {

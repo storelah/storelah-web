@@ -5,7 +5,7 @@
  * published template under a test slug, starts `next dev` on a free port, then: the proxy's 401, every §4.2 read, the
  * routes a fixed layout refuses, /adopt and the setup route on a template only setup builds, the seed taking the test
  * template off the gallery, the routes of Build and publishing refusing an old phone build in words, /build sending the
- * web to /templates, an entry edit (PATCH /api/records/[id]), and last the app's
+ * web to /templates, an entry edit (PATCH /api/records/[id], and no move to another app's table), and last the app's
  * "Delete account" (POST /api/auth/delete-user with `expo-origin: storelah://`), after which the workspace and the user
  * are gone. Before its first web page the account agrees to AI processing (POST /api/me/consent): until then a web
  * page shows the consent screen in place of the app.
@@ -28,6 +28,7 @@ import * as t from "@/lib/db/schema";
 import { ensureWorkspace } from "@/lib/db/workspace";
 import { ALL_TEMPLATES as DEFAULT_TEMPLATES } from "../agent/tests/fixtures/templates";
 import { STORELAH_AUTHOR, TEMPLATE_GONE, templateLink } from "@/lib/templates/templates";
+import { OTHER_APP_TABLE } from "@/lib/record-change";
 import { BUILD_ENDED, PUBLISHING_ENDED } from "@/lib/ended";
 import { LAYOUT_FIXED_EXPORT_REASON, LAYOUT_FIXED_REASON, SETUP_NEEDED_APP_REASON, SETUP_NEEDED_WEB_REASON, toBlueprint } from "@/lib/templates/spec";
 import { COLUMNS_LOCKED_REASON } from "@storelah/shared/records/write-policy";
@@ -344,13 +345,19 @@ async function main() {
     const knowingList = (knowing.body as { templates?: { minCatalogue?: number }[] }).templates ?? [];
     expect(knowing.status === 200 && knowingList.length >= sent.length && knowingList.every((x) => (x.minCatalogue ?? 0) <= CATALOGUE_VERSION), `x-catalogue: ${CATALOGUE_VERSION} lists what that catalogue can run`);
     // The detail list comes from Next's data cache (src/lib/templates/cache.ts), which can outlive a run: the plain list
-    // is read per request. After the seed it is Expenses alone: the test template is off the gallery, and gone.
-    // An old build (no x-catalogue) can't run Expenses: an empty list, not an error. One that knows the catalogue: Expenses.
+    // is read per request. After the seed it is Expenses and To-do: the test template is off the gallery, and gone.
+    // An old build (no x-catalogue) can't run either: an empty list, not an error. One that draws catalogue 2 runs
+    // Expenses alone; one that knows the whole catalogue, both.
     const plainOld = (await get("templates", routes.templates())) as { templates: { slug: string }[] };
     expect(plainOld.templates.length === 0, `/api/templates without x-catalogue is an empty list (got ${plainOld.templates.map((x) => x.slug).join()})`);
-    const plainRes = await call(routes.templates(), { headers: { [CATALOGUE_HEADER]: String(CATALOGUE_VERSION) } });
-    const plain = plainRes.body as { templates: { slug: string }[] };
-    expect(plainRes.status === 200 && plain.templates.map((x) => x.slug).join() === "personal-finance", `/api/templates lists Expenses alone (got ${plain.templates?.map((x) => x.slug).join()})`);
+    const listedFor = async (catalogue: number) => {
+      const res = await call(routes.templates(), { headers: { [CATALOGUE_HEADER]: String(catalogue) } });
+      return res.status === 200 ? (res.body as { templates: { slug: string }[] }).templates.map((x) => x.slug).join() : `status ${res.status}`;
+    };
+    const plain = await listedFor(CATALOGUE_VERSION);
+    expect(plain === "personal-finance,todo", `/api/templates lists Expenses and To-do (got ${plain})`);
+    const olderBuild = await listedFor(2);
+    expect(olderBuild === "personal-finance", `x-catalogue: 2 lists Expenses alone, not To-do (got ${olderBuild})`);
     await get("template", routes.template("personal-finance"));
     const gone = await call(routes.template(templateSlug));
     expect(gone.status === 404 && (gone.body as { error?: string }).error === TEMPLATE_GONE, `GET ${routes.template(templateSlug)}, taken off the gallery, is 404 "${TEMPLATE_GONE}"`);
@@ -368,8 +375,8 @@ async function main() {
 
     // PATCH /api/records/[id]: a partial edit is merged and checked; unknown keys alone change nothing; another id is 404.
     expect(textKey, "the smoke table has a text field to edit");
-    const patch = (id: string, data: unknown) =>
-      call(routes.record(id), { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ data }) });
+    const patch = (id: string, data: unknown, collectionId?: string) =>
+      call(routes.record(id), { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ data, collectionId }) });
     const edited = await patch(recordId, { [textKey]: "smoke edit" });
     expect(edited.status === 200, `PATCH ${routes.record(recordId)} is 200${edited.status === 200 ? "" : ` (got ${edited.status})`}`);
     expectShape("recordUpdate", edited.body, `PATCH ${routes.record(recordId)}`);
@@ -379,6 +386,10 @@ async function main() {
     expect(nothing.status === 400, "a PATCH with no field of the table is 400");
     expectShape("recordUpdate", nothing.body, "PATCH with no field");
     expect((await patch(randomUUID(), { [textKey]: "x" })).status === 404, "PATCH of an unknown entry is 404");
+    // A move goes only to another table of the entry's own app: the fixed Gym is another app.
+    const elsewhere = await patch(recordId, {}, fixedCol.id);
+    expect(elsewhere.status === 400 && (elsewhere.body as { errors?: string[] }).errors?.[0] === OTHER_APP_TABLE, `PATCH with another app's table is 400 "${OTHER_APP_TABLE}"`);
+    expectShape("recordUpdate", elsewhere.body, "PATCH to another app's table");
 
     // Delete account, as the app does it: Better Auth's endpoint, through the expo() origin check.
     const del = await call(routes.auth("delete-user"), {

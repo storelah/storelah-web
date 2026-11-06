@@ -10,7 +10,7 @@ import { blueprintOf, checkTemplateSpec, needsSetup } from "../src/templates/spe
 import { fieldHint, overviewCards, storesLine, templateCopy } from "../src/templates/describe";
 import { featured, FEATURED_TEMPLATE_SLUGS } from "../src/templates/gallery";
 import { EXPENSES_V2 } from "./expenses-v2";
-import { seededSpecs, type Seeded } from "./seeded";
+import { defaultSpecs, seededSpecs, type Seeded } from "./seeded";
 
 const blueprint = (): Blueprint => ({
   app: { name: "Gym", slug: "gym", description: "Workouts" },
@@ -154,7 +154,7 @@ test("a template's page tells its story, else its good-for line, else its descri
 });
 
 test("each featured template tells a story and gives things to say", async () => {
-  const seeded = (await seededSpecs()) as (Seeded & { name: string; story?: string; examples?: string[] })[];
+  const seeded = (await defaultSpecs()) as (Seeded & { name: string; story?: string; examples?: string[] })[];
   for (const slug of FEATURED_TEMPLATE_SLUGS) {
     const d = seeded.find((s) => s.slug === slug);
     assert.ok(d, slug);
@@ -165,7 +165,7 @@ test("each featured template tells a story and gives things to say", async () =>
   }
   assert.deepEqual(
     FEATURED_TEMPLATE_SLUGS.map((slug) => seeded.find((s) => s.slug === slug)?.name),
-    ["Expenses"],
+    ["Expenses", "To-do"],
   );
 });
 

@@ -1,5 +1,5 @@
 // Storelah's template specs, loaded at run time: the web's src/lib/templates/defaults.ts (what the seed writes today:
-// Expenses alone) and the test-only agent/tests/fixtures/templates.ts (every template Storelah has seeded, the ones it
+// Expenses and To-do) and the test-only agent/tests/fixtures/templates.ts (every template Storelah has seeded, the ones it
 // no longer lists among them, which people still have apps made from). Both import only this package at run time, so
 // tsx runs them here, while a static import would pull the web's "@/..." paths into this package's type-check.
 import type { TemplateSpec } from "../src/templates/spec";

@@ -10,6 +10,7 @@ import { checkTemplateSpec, TEMPLATE_COMPONENT_TYPES } from "../src/templates/sp
 import { COST_PER_VISIT, DONE_THIS_WEEK, GYM_MONTH, LIFTS, TASKS, TODAY } from "./blocks-fixtures";
 import { CALENDAR, DAILY_SPENDING, EXPENSES_V2, PAY_MONTH, SALARY_BREAKDOWN, TODAY_CARD } from "./expenses-v2";
 import * as R1 from "./expenses-r1";
+import { MONTH_CARD, TO_DO_SPEC, WEEK_CARD } from "../src/templates/todo";
 import { wireToday } from "../src/blocks/pages";
 import { today as todayValues } from "../src/money/values";
 import { aina } from "../src/templates/expenses-sample";
@@ -32,7 +33,7 @@ test("blocks is a template component type, and the catalogue is the highest sinc
   assert.ok(TEMPLATE_COMPONENT_TYPES.includes("blocks"));
   const sinces = [BLOCKS, ACTIONS, SHEETS, ENGINE_KINDS, Object.values(ENGINE_GROUPS)].flatMap((list) => list.map((x) => x.since));
   assert.equal(CATALOGUE_VERSION, Math.max(...sinces, ...Object.values(STEP_KIND_SINCE), ...Object.values(OPENS_SINCE)));
-  assert.equal(CATALOGUE_VERSION, 2);
+  assert.equal(CATALOGUE_VERSION, 3);
 });
 
 for (const card of [PAY_MONTH, TODAY_CARD, DAILY_SPENDING, CALENDAR, SALARY_BREAKDOWN]) {
@@ -233,12 +234,12 @@ test("a days read covers a bounded period, and a day's spent rows read one, with
 test("openRow opens an entry of a day's spent rows, from catalogue 2", () => {
   const date = edit(CALENDAR);
   spentRowsOf(date).tap = [{ do: "openRow", row: "$item.date" }];
-  assert.match(problems(date, EXPENSES_CTX).join("\n"), /openRow opens an entry of a day's spent rows, \$item\.id/);
+  assert.match(problems(date, EXPENSES_CTX).join("\n"), /openRow opens an entry a list draws, \$item\.id/);
   const outside = edit(DAILY_SPENDING);
   outside.tree.kids[0].info = [{ do: "openRow", row: "$item.id" }];
   const outsideProblems = problems(outside, EXPENSES_CTX).join("\n");
   assert.match(outsideProblems, /\$item\.id is only read under a block that draws a list/);
-  assert.match(outsideProblems, /info\[0\]: openRow opens an entry of a day's spent rows/);
+  assert.match(outsideProblems, /info\[0\]: openRow opens an entry a list draws/);
   const old = checkBlocks(CALENDAR.config as unknown as BlocksConfig, { ...EXPENSES_CTX, catalogue: 1 }).join("\n");
   assert.match(old, /spentRows\.tap\[0\]: openRow needs catalogue 2/);
   assert.match(checkBlocks(DAILY_SPENDING.config as unknown as BlocksConfig, { ...EXPENSES_CTX, catalogue: 1 }).join("\n"), /sheet needs catalogue 2/);
@@ -251,6 +252,74 @@ test("Expenses needs catalogue 2, and revision 1's cards catalogue 1", () => {
 
 test("a day's spent rows are fields of the card's own table, so a column removal sees them", () => {
   assert.deepEqual(blocksFieldKeys(CALENDAR.config as unknown as BlocksConfig).sort(), ["amount", "category", "date", "item"]);
+});
+
+// ---- catalogue 3: To-do's week and month, each list by day -------------------------------------------------------------
+
+const TO_DO_CTX: BlocksContext = { tables: new Map<string, CheckTable>(TO_DO_SPEC.collections.map((c) => [c.key, { fields: c.fields, write: c.write }])) };
+/** The week card's tiles and day list, the month card's header and its lists' cards. */
+const weekKids = (cfg: Editable) => cfg.tree.kids[0].kids[0].kids;
+
+for (const card of [WEEK_CARD, MONTH_CARD]) {
+  test(`To-do's ${card.title} passes its checks`, () => {
+    assert.deepEqual(problems(card.config, TO_DO_CTX), []);
+  });
+}
+
+test("To-do needs catalogue 3, and a build on 2 is told so block by block", () => {
+  assert.equal(minCatalogueOf(TO_DO_SPEC), 3);
+  const old = checkBlocks(WEEK_CARD.config as unknown as BlocksConfig, { ...TO_DO_CTX, catalogue: 2 }).join("\n");
+  assert.match(old, /weekTiles needs catalogue 3/);
+  assert.match(old, /dayList needs catalogue 3/);
+  assert.match(checkBlocks(MONTH_CARD.config as unknown as BlocksConfig, { ...TO_DO_CTX, catalogue: 2 }).join("\n"), /monthGrid needs catalogue 3/);
+});
+
+test("a list's days are a days read, its rows fields of that read's table, and its schema closed", () => {
+  const kind = edit(WEEK_CARD);
+  (weekKids(kind)[1].lists as Record<string, unknown>[])[0].days = "$read.workLeft";
+  assert.match(problems(kind, TO_DO_CTX).join("\n"), /lists\[0\]\.days: \$read\.workLeft is a value, not entries by day/);
+  const sub = edit(WEEK_CARD);
+  (weekKids(sub)[2].lists as Record<string, unknown>[])[1].subField = "type";
+  assert.match(problems(sub, TO_DO_CTX).join("\n"), /lists\[1\]\.subField: personal has no field type/);
+  const time = edit(MONTH_CARD);
+  weekKids(time)[2].timeField = "when";
+  const lines = problems(time, TO_DO_CTX).join("\n");
+  assert.match(lines, /timeField: work has no field when/);
+  assert.match(lines, /timeField: personal has no field when/);
+  const styled = edit(WEEK_CARD);
+  (weekKids(styled)[1].lists as Record<string, unknown>[])[0].color = "#ff0000";
+  assert.match(checkTree(styled as unknown as BlocksConfig).join("\n"), /must NOT have additional properties/);
+});
+
+test("a day's to-dos open in their drawer and tick off in either list, never on a table only an engine writes", () => {
+  // openRow is an entry's here, as it is under a day's spent rows; tick toggles both lists' rows.
+  assert.deepEqual(problems(WEEK_CARD.config, TO_DO_CTX), []);
+  const locked: BlocksContext = { tables: new Map([...TO_DO_CTX.tables].map(([k, t]) => [k, k === "personal" ? { ...t, write: "locked" as const } : t])) };
+  assert.match(problems(WEEK_CARD.config, locked).join("\n"), /tick\[0\]: toggleDone can't write personal, which only its engine writes/);
+  const notDone = { tables: new Map([...TO_DO_CTX.tables].map(([k, t]) => [k, k === "personal" ? { ...t, fields: t.fields.filter((f) => f.key !== "done") } : t])) };
+  assert.match(problems(WEEK_CARD.config, notDone).join("\n"), /doneField: done must be a boolean field of personal/);
+  // A row opens its entry, not its day.
+  const day = edit(WEEK_CARD);
+  weekKids(day)[2].tap = [{ do: "openRow", row: "$item.date" }];
+  assert.match(problems(day, TO_DO_CTX).join("\n"), /kids\[2\]\.tap\[0\]: openRow opens an entry a list draws, \$item\.id/);
+});
+
+test("a week or a month page says itself in words, and a pay month's page holds no such words", () => {
+  const head = (cfg: Editable) => weekKids(cfg)[0];
+  assert.deepEqual([head(edit(WEEK_CARD)).text, head(edit(WEEK_CARD)).sub], ["{page.title}", "{page.range}"]);
+  const payMonth = edit(R1.CALENDAR);
+  payMonth.tree.kids[0].text = "{page.range}";
+  assert.match(problems(payMonth, EXPENSES_CTX).join("\n"), /\$page\.range: a page has no range/);
+  // A week's state picks a date and opens the day: the tiles' pick is a date, their show a yes or no.
+  const show = edit(WEEK_CARD);
+  show.state.dayOpen = { type: "date", default: null };
+  assert.match(problems(show, TO_DO_CTX).join("\n"), /\.show: dayOpen must be a bool state/);
+});
+
+test("the week reads its own table's fields for a column removal, and each list's undated to-dos never", () => {
+  assert.deepEqual(blocksFieldKeys(WEEK_CARD.config as unknown as BlocksConfig).sort(), ["date", "done", "time", "type", "what"]);
+  const reads = (WEEK_CARD.config.reads as Record<string, { filters?: unknown[] }>);
+  for (const read of Object.values(reads)) assert.deepEqual(read.filters?.[0], { field: "date", op: "not_empty" });
 });
 
 // ---- the page ---------------------------------------------------------------------------------------------------------

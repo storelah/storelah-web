@@ -219,7 +219,7 @@ test("choices: select and boolean choices, counts keyed back to stored values", 
   assert.deepEqual(choicesOf(SPENDING, "paid"), [{ value: "true", label: "Paid" }, { value: "false", label: "Not paid" }]);
   assert.deepEqual(choicesOf(SPENDING, "nope"), []);
   assert.deepEqual(byValue(SPENDING, "category", [{ label: "Food & drink", value: 2 }, { label: "(none)", value: 1 }]), { food: 2, "(none)": 1 });
-  assert.deepEqual(byValue(SPENDING, "paid", [{ label: "false", value: 2 }, { label: "(none)", value: 1 }], true), { false: 3 });
+  assert.deepEqual(byValue(SPENDING, "paid", [{ label: "true", value: 1 }, { label: "false", value: 3 }]), { true: 1, false: 3 });
 });
 
 test("color card: fill and re-declared tokens", () => {

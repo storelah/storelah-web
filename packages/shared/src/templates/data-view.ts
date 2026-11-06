@@ -1,12 +1,14 @@
 /**
- * How Data lists a table with a `data` config (docs/architecture/template-foundation.md "Data", `poc.html` tableModel): its
- * columns, order and cells, the words search looks through, and column widths. Pure, over a table's rows and, for its
- * computed columns, the money engine's facts. Apps with no `data` keep today's grid.
+ * How Data lists a table with a `data` config (docs/architecture/template-foundation.md "Data", `poc.html` tableModel and
+ * tdDataView): its columns, order and cells, the words search looks through, and column widths. Pure, over a table's
+ * rows and, for its computed columns, the money engine's facts. Apps with no `data` keep today's grid.
  */
+import { clockTime } from "../format";
 import { commitmentUntil, fullDay, planUntil, rm2 } from "../money/draft";
 import { shownOf } from "../money/calendar";
 import type { CommandFacts } from "../money/commands";
-import { dayWord } from "../money/ymd";
+import { isYes } from "../records/filters";
+import { dayWord, monthName } from "../money/ymd";
 import type { TableData } from "./spec";
 
 export type TableField = {
@@ -54,9 +56,18 @@ export function shownCell(field: TableField, value: unknown): string {
       return fullDay(String(value).slice(0, 10));
     case "select":
       return field.options.choices?.find((c) => c.value === value)?.label ?? String(value);
+    case "boolean":
+      return isYes(value) ? "Yes" : "";
     default:
       return String(value);
   }
+}
+
+/** A date with its time, as a to-do's When reads (`poc.html` tdDataView): "15 November, 8 pm", "16 November"; none without a date. */
+export function whenCell(date: unknown, time: unknown): string {
+  if (typeof date !== "string" || !/^\d{4}-\d{2}-\d{2}/.test(date)) return "";
+  const day = `${Number(date.slice(8, 10))} ${monthName(date.slice(0, 10))}`;
+  return typeof time === "string" && time ? `${day}, ${clockTime(time)}` : day;
 }
 
 /** A stored value as a drawer or a list shows it on its own, out of its column: an amount with its "RM ". */
@@ -66,6 +77,7 @@ export function shownValue(field: TableField, value: unknown): string {
 }
 
 const COMPUTED_LABEL = { on: "On", until: "Until", shown_from: "From" } as const;
+const WHEN_LABEL = "When";
 
 type DataColumn = TableData["columns"][number];
 
@@ -82,15 +94,23 @@ function computedCell(kind: keyof typeof COMPUTED_LABEL, id: string, facts: Comm
 function columnLabel(column: DataColumn, fields: readonly TableField[]): string {
   if ("computed" in column) return column.label ?? COMPUTED_LABEL[column.computed];
   if ("meta" in column) return column.label ?? "Added by";
+  if ("when" in column) return column.label ?? WHEN_LABEL;
   return column.label ?? fields.find((f) => f.key === column.field)?.label ?? column.field;
 }
 
 const isNumeric = (field: TableField | undefined) => field?.type === "currency" || field?.type === "number";
 
-function sortValue(row: TableRowInput, by: string): string | number {
+/**
+ * What a row sorts by: a yes or no as 1 or 0 (never ticked is no, isYes), a number, words; null for an empty value. The
+ * rows route pages a table in this same order (src/lib/records.ts dataOrderSql), so a page loaded later never lands
+ * among the rows already drawn.
+ */
+function sortValue(row: TableRowInput, by: string, field: TableField | undefined): string | number | null {
   if (by === "entry") return row.seq;
   const value = row.data[by];
-  return typeof value === "number" ? value : String(value ?? "");
+  if (field?.type === "boolean") return isYes(value) ? 1 : 0;
+  if (value == null || value === "") return null;
+  return typeof value === "number" ? value : String(value);
 }
 
 export function tableModel(
@@ -104,10 +124,14 @@ export function tableModel(
     label: columnLabel(column, fields),
     right: isNumeric(fieldOf(column)),
   }));
+  // An empty value sorts last whichever way, as the database's `nulls last` does: an undated to-do after the dated.
   const sorted = [...rows].sort((a, b) => {
     for (const { by, dir } of data.sort) {
-      const [x, y] = [sortValue(a, by), sortValue(b, by)];
-      if (x !== y) return (x < y ? -1 : 1) * (dir === "desc" ? -1 : 1);
+      const field = fields.find((f) => f.key === by);
+      const [x, y] = [sortValue(a, by, field), sortValue(b, by, field)];
+      if (x === y) continue;
+      if (x === null || y === null) return x === null ? 1 : -1;
+      return (x < y ? -1 : 1) * (dir === "desc" ? -1 : 1);
     }
     return 0;
   });
@@ -117,6 +141,7 @@ export function tableModel(
       const cells = data.columns.map((column) => {
         if ("computed" in column) return computedCell(column.computed, row.id, facts);
         if ("meta" in column) return addedByWord(row.source);
+        if ("when" in column) return whenCell(row.data[column.when.date], column.when.time ? row.data[column.when.time] : null);
         const field = fieldOf(column);
         return field ? shownCell(field, row.data[column.field]) : "";
       });

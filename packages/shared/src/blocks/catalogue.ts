@@ -15,7 +15,7 @@ import { FILTER_OPS } from "../registry/custom";
 import { AGGREGATES, BUCKETS } from "../registry/vocab";
 
 /** The newest catalogue version: the highest `since` below. */
-export const CATALOGUE_VERSION = 2;
+export const CATALOGUE_VERSION = 3;
 
 /** The header a build sends with the catalogue version it knows. A request with `x-client` and none is version 0. */
 export const CATALOGUE_HEADER = "x-catalogue";
@@ -67,8 +67,11 @@ export const Cond = Type.Union([
 
 // ---- tones -------------------------------------------------------------------------------------------------------------
 
-/** Tones by meaning. The apps map each one to their own colours. */
-export const TONES = ["plain", "quiet", "in", "commit", "spend", "kept", "over"] as const;
+/**
+ * Tones by meaning. The apps map each one to their own colours. `list1` and `list2` are an app's first and second list,
+ * such as To-do's Work and Personal.
+ */
+export const TONES = ["plain", "quiet", "in", "commit", "spend", "kept", "over", "list1", "list2"] as const;
 const Tone = literals(TONES);
 
 // ---- actions -----------------------------------------------------------------------------------------------------------
@@ -134,6 +137,19 @@ const Tile = closed({ label: Text(40), value: Value, format: opt(FormatSchema), 
 /** The entries of a day, from a `days` read: each its title, a quieter line and a value, by field, and a tap. */
 const SpentRows = closed({ rows: Ref, titleField: Key, subField: opt(Key), valueField: opt(Key), tap: opt(TapList) });
 
+/**
+ * A list a To-do card draws, by day: its name, the `days` read of its table, its tone, and the field shown under a
+ * to-do's title (Work's type).
+ */
+const List = closed({ label: Text(40), days: Ref, tone: Tone, subField: opt(Key) });
+const Lists = Type.Array(List, { minItems: 1, maxItems: 4 });
+/**
+ * A day's to-dos as rows, each list's under its name: a tick, the title with its list's `subField` under it, and the time
+ * as a badge. A tap opens the row, the tick toggles it. A list cut at the rows its read sends a day ends with `more`,
+ * where `{item.more}` is how many are left out.
+ */
+const DAY_ROWS = { titleField: Key, timeField: opt(Key), tap: Tap, tick: Tap, more: opt(Text(60)) };
+
 export type BlockEntry = {
   name: string;
   since: number;
@@ -142,6 +158,8 @@ export type BlockEntry = {
   container?: boolean;
   /** The block draws one row per item of a list, so `$item` may be read under it. */
   iterates?: boolean;
+  /** Its tap lists (as TAP_KEYS and NESTED_TAP_KEYS name them) whose `$item` is an entry, which openRow may open. */
+  entryTaps?: readonly string[];
 };
 
 export const BLOCKS: readonly BlockEntry[] = [
@@ -208,6 +226,10 @@ export const BLOCKS: readonly BlockEntry[] = [
       info: Tap,
       /** `page`: the header above a whole page of cards, set larger. */
       size: opt(Type.Literal("page")),
+      /** A quiet line under the month, with no gap: "This week". */
+      sub: opt(Text(60)),
+      /** A colour key beside the month: a dot in each tone and its word. */
+      key: opt(Type.Array(closed({ label: Text(40), tone: Tone }), { minItems: 1, maxItems: 4 })),
       arrows: opt(Type.Boolean()),
       pill: opt(closed({ text: Text(60), tap: TapList })),
     }),
@@ -219,6 +241,7 @@ export const BLOCKS: readonly BlockEntry[] = [
     name: "dayCards",
     since: 1,
     iterates: true,
+    entryTaps: ["spentRows.tap"],
     schema: block({
       days: Ref,
       pick: Name,
@@ -240,7 +263,26 @@ export const BLOCKS: readonly BlockEntry[] = [
   // Any card: figures side by side.
   { name: "tiles", since: 2, schema: block({ tiles: Type.Array(Tile, { minItems: 1, maxItems: 4 }) }) },
   // Any card: a to-do list with its check. Schema and fixture only until a template uses it.
-  { name: "taskRows", since: 1, iterates: true, schema: block({ rows: Ref, title: Key, due: opt(Key), tap: Tap, empty: opt(Text(60)) }) },
+  { name: "taskRows", since: 1, iterates: true, entryTaps: ["tap"], schema: block({ rows: Ref, title: Key, due: opt(Key), tap: Tap, empty: opt(Text(60)) }) },
+  // To-do: the week and the month, each list's to-dos by day.
+  /**
+   * The page's seven days as tiles, Monday first: the short day (`today` on today's), then each list with to-dos still to
+   * do that day, how many and its word, else `free` (nothing that day) or `allDone`. A tap picks a day and opens its
+   * list (`show`); on the day picked it folds or opens it. Nothing picked is today, on the week that holds it.
+   */
+  { name: "weekTiles", since: 3, schema: block({ lists: Lists, pick: Name, show: Name, today: Text(20), free: Text(40), allDone: Text(40) }) },
+  /**
+   * The day the week's tiles picked (`pick`, today when none): its weekday (`today` on today) and date, folding the
+   * list below open while `show` is, then each list's to-dos that day under its name, or `empty`.
+   */
+  { name: "dayList", since: 3, iterates: true, entryTaps: ["tap", "tick"], schema: block({ lists: Lists, pick: Name, show: Name, today: Text(20), empty: Text(60), ...DAY_ROWS }) },
+  /** The page's month as a grid, Monday first, each date with a badge per list of how many are still to do. A tap picks a date, again unpicks it. */
+  { name: "monthGrid", since: 3, schema: block({ lists: Lists, pick: Name }) },
+  /**
+   * The picked date's lists: `head`, then a card per list with to-dos that day, its name and how many are `left`, or
+   * `allDone`, opening in place, one at a time, into its rows. `empty` when the date has none.
+   */
+  { name: "listCards", since: 3, iterates: true, entryTaps: ["tap", "tick"], schema: block({ lists: Lists, pick: Name, head: Text(60), empty: Text(60), left: Text(40), allDone: Text(40), ...DAY_ROWS }) },
 ];
 
 const BY_NAME = new Map(BLOCKS.map((b) => [b.name, b]));
@@ -249,7 +291,7 @@ const ACTION_BY_NAME = new Map<string, (typeof ACTIONS)[number]>(ACTIONS.map((a)
 export const actionEntry = (name: string) => ACTION_BY_NAME.get(name);
 
 /** Where a tap list sits on each block that has one. A pill's and a day's spent rows' sit one level down. */
-export const TAP_KEYS = ["info", "tap", "spentTap"] as const;
+export const TAP_KEYS = ["info", "tap", "spentTap", "tick"] as const;
 export const NESTED_TAP_KEYS = ["pill", "spentRows"] as const;
 
 // ---- the card's own config ---------------------------------------------------------------------------------------------

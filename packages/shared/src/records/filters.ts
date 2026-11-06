@@ -33,6 +33,15 @@ export type PageFilter = {
   values: string[];
 };
 
+/**
+ * Whether a yes or no field's stored value reads as yes. Only `true` does: one never set, or null, is no, wherever a yes
+ * or no is read: a filter chip ("false" matches it), a card's or Claude's filter (src/lib/records.ts filterSql), a
+ * grouping (bucketValueSql: "true" or "false"), Data's words ("Yes") and order, the voice agent's tools
+ * (agent/llm/tools.ts) and a template's preview of each. So `done eq false`, `done neq true` and the "false" group of a
+ * count by done are the same rows.
+ */
+export const isYes = (value: unknown): boolean => value === true;
+
 /** What parsing needs of a collection: structural, so the web's CollectionWithFields and the Expo app's DTOs both fit. */
 export type FilterCollection = { id: string; key: string; fields: Pick<FieldLike, "key" | "type" | "options">[] };
 

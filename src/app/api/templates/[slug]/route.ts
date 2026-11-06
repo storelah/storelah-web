@@ -5,8 +5,7 @@ import { currentTenantId } from "@/lib/db/tenant";
 import { templatesChanged } from "@/lib/templates/cache";
 import { badRequest, notFound, SLUG } from "@/lib/templates/http";
 import { checkTemplateSpec } from "@/lib/templates/spec";
-import { templateAppOf } from "@/lib/templates/setup";
-import { deleteTemplate, getTemplate } from "@/lib/templates/templates";
+import { deleteTemplate, getTemplate, templateAppOf } from "@/lib/templates/templates";
 
 /**
  * GET -> { template: TemplateDetail, warnings: string[], yours } (with its spec): a published template, or one of the

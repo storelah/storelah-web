@@ -22,6 +22,7 @@ import type { PageFilter } from "@/lib/page-filters";
 import { isSeq, isTimestampText, isUuid } from "@/lib/route-checks";
 import { pickAmountFieldKey } from "@/lib/registry/fields";
 import type { CalendarConfig, ChartConfig, SummaryCardConfig, TableConfig } from "@/lib/registry/components";
+import type { TableData } from "@storelah/shared/templates/spec";
 import type { CustomFilter, CustomQuery } from "@/lib/registry/custom";
 import type { Period } from "@/lib/registry/vocab";
 import {
@@ -89,6 +90,17 @@ const placeText = (key: string) => sql`coalesce(${json(key)}->>'label', case whe
  */
 const fieldText = (col: Pick<Col, "fields">, key: string) => (col.fields.find((f) => f.key === key)?.type === "location" ? placeText(key) : text(key));
 const num = (key: string) => sql`case when jsonb_typeof(${json(key)}) = 'number' then (${text(key)})::numeric end`;
+/**
+ * A yes or no field as isYes (@storelah/shared/records/filters) reads it: only true is yes, never set is no. The voice
+ * agent's tools read through it too (agent/llm/tools.ts).
+ */
+export const yesSql = (key: string) => sql`(${json(key)} is not distinct from 'true'::jsonb)`;
+/**
+ * A field's value as the bucket a grouping puts it in: a yes or no as "true" or "false" (yesSql, so one never set is
+ * "false"), else its words (fieldText). A template's preview buckets the same way (templates/preview-data.ts bucketValue).
+ */
+export const bucketValueSql = (col: Pick<Col, "fields">, key: string) =>
+  col.fields.find((f) => f.key === key)?.type === "boolean" ? sql`case when ${yesSql(key)} then 'true' else 'false' end` : fieldText(col, key);
 
 /**
  * A date field's value as a timestamp. The collection's own date field is the
@@ -135,7 +147,7 @@ export function pageWhere(col: Pick<Col, "id">, filters: PageFilter[] | undefine
         const no = f.values.includes("false");
         if (yes && no) return sql``;
         // "false" also matches an entry where the box was never ticked (no value).
-        return yes ? sql`and ${json(f.field)} = 'true'::jsonb` : sql`and ${json(f.field)} is distinct from 'true'::jsonb`;
+        return sql`and ${yesSql(f.field)} = ${yes}`;
       }
       return sql`and ${text(f.field)} in (${sql.join(
         f.values.map((v) => sql`${v}`),
@@ -206,7 +218,7 @@ type SeriesSpec = {
 
 /** A bucket label: the raw value, or the local day / Monday of the week / month of a date field. */
 function bucketSql(col: Col, x: SeriesSpec["x"]): SQL {
-  if (x.bucket === "value") return sql`coalesce(${fieldText(col, x.field)}, '(none)')`;
+  if (x.bucket === "value") return sql`coalesce(${bucketValueSql(col, x.field)}, '(none)')`;
   const local = sql`(${ts(col, x.field)} at time zone ${APP_TZ})`;
   const label =
     x.bucket === "day"
@@ -382,8 +394,46 @@ function decodeCursor(raw: string | null | undefined): Cursor {
   }
 }
 
-/** A page's order: newest first by entry number, or by a field (the collection's date field pages by keyset). */
-type PageSort = { field: string; direction?: "asc" | "desc" } | undefined;
+/** A Data table's order: its `data.sort`, every key in turn, as tableModel (templates/data-view.ts) sorts what it draws. */
+export type DataOrder = TableData["sort"];
+
+/**
+ * A page's order: newest first by entry number, by a field (the collection's date field pages by keyset), or a Data
+ * table's `keys`.
+ */
+type PageSort = { field: string; direction?: "asc" | "desc" } | { keys: DataOrder } | undefined;
+
+/**
+ * A Data order as SQL, each key read as tableModel's sortValue reads it, so a page loaded later never lands among the
+ * rows the apps already drew: the entry number; a yes or no as 1 or 0 (never set is no); a number; else the stored
+ * words, byte by byte as the apps compare them. An empty value goes last whichever way, and ties newest first.
+ */
+function dataOrderSql(col: Col, keys: DataOrder): SQL {
+  const parts = keys.map(({ by, dir }) => {
+    const d = dir === "desc" ? sql`desc` : sql`asc`;
+    if (by === "entry") return sql`seq ${d}`;
+    const type = col.fields.find((f) => f.key === by)?.type;
+    if (type === "boolean") return sql`${yesSql(by)}::int ${d}`;
+    const value = type === "number" || type === "currency" ? num(by) : sql`nullif(${text(by)}, '') collate "C"`;
+    return sql`${value} ${d} nulls last`;
+  });
+  return sql.join([...parts, sql`seq desc`], sql`, `);
+}
+
+/**
+ * The keyset a Data order is, when one can page it: none of its keys (newest entry first), the newest entry first, or
+ * the collection's date field with nothing or the entry after it in the same direction (Spending, Money in). A keyset
+ * never repeats or skips a row added while someone scrolls. Null for any other order, which pages by offset
+ * (dataOrderSql). A rule about the order's shape: Expenses' tables keep their keysets.
+ */
+function keysetOf(col: Col, order: DataOrder): { sort: PageSort } | null {
+  const [first, second, ...rest] = order;
+  if (!first) return { sort: undefined };
+  if (rest.length) return null;
+  if (first.by === "entry") return first.dir === "desc" && !second ? { sort: undefined } : null;
+  if (first.by !== col.dateFieldKey || (second && (second.by !== "entry" || second.dir !== first.dir))) return null;
+  return { sort: { field: first.by, direction: first.dir } };
+}
 
 /**
  * One page of a collection's rows matching `where` (an `and ...` fragment), with its cursor. Shared by table
@@ -391,29 +441,35 @@ type PageSort = { field: string; direction?: "asc" | "desc" } | undefined;
  *  - no sort: newest first by entry number; keyset on (collection_id, seq).
  *  - sorted by the collection's date field: keyset on (collection_id, occurred_at, seq).
  *    Both read exactly one page from an index, however deep the page is.
- *  - sorted by any other field: ordered by the JSON value inside this collection's rows
- *    and paged by offset. Bounded by the collection, not by the whole records table.
+ *  - sorted by any other field, or by a Data table's keys no keyset expresses (dataOrderSql): ordered by the JSON
+ *    values inside this collection's rows and paged by offset. Bounded by the collection, not by the whole records
+ *    table.
  */
 async function pageRows(tenantId: string, col: Col, sort: PageSort, size: number, cursor: string | null | undefined, extra: SQL) {
   const c = decodeCursor(cursor);
-  const desc = (sort?.direction ?? "desc") === "desc";
-  const dir = desc ? sql`desc` : sql`asc`;
   let where = sql`${inCollection(tenantId, col.id)} ${extra}`;
   let order: SQL;
   let offset = sql``;
-  const mode = !sort ? "seq" : sort.field === col.dateFieldKey ? "date" : "field";
+  const mode = !sort ? "seq" : "keys" in sort ? "keys" : sort.field === col.dateFieldKey ? "date" : "field";
 
-  if (mode === "seq") {
+  if (!sort) {
     if (c.s != null) where = sql`${where} and seq < ${c.s}`;
     order = sql`seq desc`;
-  } else if (mode === "date") {
-    if (c.o != null && c.s != null) where = sql`${where} and (occurred_at, seq) ${desc ? sql`<` : sql`>`} (${c.o}::timestamptz, ${c.s})`;
-    order = sql`occurred_at ${dir}, seq ${dir}`;
-  } else {
-    const field = col.fields.find((f) => f.key === sort!.field);
-    const expr = field && (field.type === "number" || field.type === "currency") ? num(field.key) : fieldText(col, sort!.field);
-    order = sql`${expr} ${dir} nulls last, seq desc`;
+  } else if ("keys" in sort) {
+    order = dataOrderSql(col, sort.keys);
     if (c.n) offset = sql`offset ${c.n}`;
+  } else {
+    const desc = (sort.direction ?? "desc") === "desc";
+    const dir = desc ? sql`desc` : sql`asc`;
+    if (mode === "date") {
+      if (c.o != null && c.s != null) where = sql`${where} and (occurred_at, seq) ${desc ? sql`<` : sql`>`} (${c.o}::timestamptz, ${c.s})`;
+      order = sql`occurred_at ${dir}, seq ${dir}`;
+    } else {
+      const field = col.fields.find((f) => f.key === sort.field);
+      const expr = field && (field.type === "number" || field.type === "currency") ? num(field.key) : fieldText(col, sort.field);
+      order = sql`${expr} ${dir} nulls last, seq desc`;
+      if (c.n) offset = sql`offset ${c.n}`;
+    }
   }
 
   const { rows } = await withTenant(tenantId, (tx) =>
@@ -430,8 +486,14 @@ async function pageRows(tenantId: string, col: Col, sort: PageSort, size: number
   return { rows: page, nextCursor };
 }
 
-/** A field's value in the words Data shows (shownCell in templates/data-view.ts), for `?q=`; null for what has none. */
-function shownText(col: Col, f: Col["fields"][number]): SQL | null {
+/** A stored day ("2026-11-15", or a moment that starts with one) as to_char words, from the value itself, never occurred_at. */
+const dayText = (key: string, format: string) => sql`to_char(record_ts(left(${text(key)}, 10)) at time zone ${APP_TZ}, ${format})`;
+
+/**
+ * A field's value in the words Data shows (shownCell in templates/data-view.ts), for `?q=`; null for what has none. A
+ * date reads from the stored value, so an undated row is found by no day.
+ */
+function shownText(f: Col["fields"][number]): SQL | null {
   switch (f.type) {
     case "currency":
       return sql`case when ${num(f.key)} < 0 then '−' else '' end || to_char(abs(${num(f.key)}), 'FM999,999,990.00')`;
@@ -440,8 +502,11 @@ function shownText(col: Col, f: Col["fields"][number]): SQL | null {
       return sql`${text(f.key)} || ${unit ? (unit === "%" ? unit : ` ${unit}`) : ""}::text`;
     }
     case "date":
-      return sql`to_char(${ts(col, f.key)} at time zone ${APP_TZ}, 'FMDD Mon YYYY')`;
+      return dayText(f.key, "FMDD Mon YYYY");
+    case "boolean":
+      return sql`case when ${yesSql(f.key)} then 'Yes' end`;
     case "text":
+    case "datetime":
       return text(f.key);
     case "location":
       return placeText(f.key);
@@ -450,32 +515,72 @@ function shownText(col: Col, f: Col["fields"][number]): SQL | null {
   }
 }
 
-/** What `?q=` looks through: the words Data shows, and "App" or "You" when the table has that column. */
-export type RowSearch = { q: string; addedBy: boolean };
+/** A When column's words (whenCell): "15 November, 8 pm", the time as clockTime (@storelah/shared/format) says it. */
+function whenText(date: string, time: string | undefined): SQL {
+  const day = dayText(date, "FMDD FMMonth");
+  if (!time) return day;
+  const t = text(time);
+  const hour = sql`split_part(${t}, ':', 1)::int`;
+  const minutes = sql`split_part(${t}, ':', 2)`;
+  const clock = sql`case when ${t} ~ '^([01]?[0-9]|2[0-3]):[0-5][0-9]$'
+    then ((${hour} + 11) % 12 + 1)::text || case when ${minutes} = '00' then '' else '.' || ${minutes} end || case when ${hour} < 12 then ' am' else ' pm' end
+    else ${t} end`;
+  return sql`${day} || case when coalesce(${t}, '') <> '' then ', ' || ${clock} else '' end`;
+}
 
-function searchWhere(col: Col, { q, addedBy }: RowSearch): SQL {
+/**
+ * What `?q=` looks through: the words Data shows, by the table's `data.columns` when it has them (a When column's
+ * words, "App" or "You" for Added by), else every field's.
+ */
+export type RowSearch = { q: string; columns?: DataColumns };
+type DataColumns = TableData["columns"];
+
+function searchWhere(col: Col, { q, columns }: RowSearch): SQL {
   const words = q.toLowerCase();
   const like = `%${words.replace(/[\\%_]/g, "\\$&")}%`;
   const tests: SQL[] = [];
-  for (const f of col.fields) {
+  const shown = (f: Col["fields"][number]) => {
     if (f.type === "select") {
       const hits = (f.options.choices ?? []).filter((c) => c.label.toLowerCase().includes(words)).map((c) => c.value);
       if (hits.length) tests.push(sql`${text(f.key)} in (${sql.join(hits.map((v) => sql`${v}`), sql`, `)})`);
-      continue;
+      return;
     }
-    const shown = shownText(col, f);
-    if (shown) tests.push(sql`lower(${shown}) like ${like}`);
+    const cell = shownText(f);
+    if (cell) tests.push(sql`lower(${cell}) like ${like}`);
+  };
+  if (!columns) col.fields.forEach(shown);
+  for (const c of columns ?? []) {
+    if ("field" in c) {
+      const f = col.fields.find((x) => x.key === c.field);
+      if (f) shown(f);
+    } else if ("when" in c) tests.push(sql`lower(${whenText(c.when.date, c.when.time)}) like ${like}`);
+    else if ("meta" in c) {
+      if ("app".includes(words)) tests.push(sql`source = 'app'`);
+      if ("you".includes(words)) tests.push(sql`source <> 'app'`);
+    }
+    // A computed column is the engine's, on a locked table the apps read whole and match themselves.
   }
-  if (addedBy && "app".includes(words)) tests.push(sql`source = 'app'`);
-  if (addedBy && "you".includes(words)) tests.push(sql`source <> 'app'`);
   return tests.length ? sql`and (${sql.join(tests, sql` or `)})` : sql`and false`;
 }
 
-/** One page of a table component (pageRows, with the page filters), or of a search, which also says how many match. */
-export async function tablePage(tenantId: string, col: Col, cfg: TableConfig, cursor?: string | null, filters?: PageFilter[], search?: RowSearch): Promise<TablePage & { matched?: number }> {
+/**
+ * One page of a table component (pageRows, with the page filters), or of a search, which also says how many match. A
+ * Data table's `order` (myDataConfig) takes the place of the component's `sort`: by its keyset when it is one
+ * (keysetOf), else by offset.
+ */
+export async function tablePage(
+  tenantId: string,
+  col: Col,
+  cfg: TableConfig & { order?: DataOrder },
+  cursor?: string | null,
+  filters?: PageFilter[],
+  search?: RowSearch,
+): Promise<TablePage & { matched?: number }> {
   const size = Math.min(cfg.limit ?? PAGE_SIZE, MAX_PAGE_SIZE);
   const where = search ? searchWhere(col, search) : pageWhere(col, filters);
-  const { rows, nextCursor } = await pageRows(tenantId, col, cfg.sort, size, cursor, where);
+  const keyset = cfg.order ? keysetOf(col, cfg.order) : null;
+  const sort = !cfg.order ? cfg.sort : keyset ? keyset.sort : { keys: cfg.order };
+  const { rows, nextCursor } = await pageRows(tenantId, col, sort, size, cursor, where);
   const matched = search && !cursor ? await boundedCount(tenantId, col.id, where) : undefined;
   return { ...(matched === undefined ? {} : { matched }), rows: rows.map(({ id, seq, data, source, created_at, updated_at }) => ({ id, seq, data, source, createdAt: new Date(created_at).toISOString(), updatedAt: new Date(updated_at).toISOString() })), nextCursor };
 }
@@ -674,7 +779,7 @@ export async function itemRows(
   const hasDue = sql`coalesce(${text(opts.dueField)}, '') <> ''`;
   const dueLocal = sql`(${ts(col, opts.dueField)} at time zone ${APP_TZ})`;
   const datetime = col.fields.find((f) => f.key === opts.dueField)?.type === "datetime";
-  const isDone = sql`${json(opts.doneField)} = 'true'::jsonb`;
+  const isDone = yesSql(opts.doneField);
   const select = sql`
     select id, ${json(opts.titleField)} as title,
       case when ${hasDue} then to_char(${dueLocal}, 'YYYY-MM-DD') end as due,
@@ -689,7 +794,7 @@ export async function itemRows(
   const { open, done, total, any } = await withTenant(tenantId, async (tx) => {
     const open = await tx.execute<Row & { total: number }>(sql`
       ${select}, count(*) over ()::int as total
-      from records where ${scope} and ${json(opts.doneField)} is distinct from 'true'::jsonb ${dueBy} ${addedBy}
+      from records where ${scope} and not ${isDone} ${dueBy} ${addedBy}
       order by ${opts.addedBefore ? sql`created_at asc,` : sql``} case when ${hasDue} then ${ts(col, opts.dueField)} end asc nulls last, seq asc
       limit ${Math.max(1, openLimit)}`);
     const done = doneLimit
@@ -734,7 +839,7 @@ export async function groupStats(
   filters?: PageFilter[],
 ): Promise<GroupPoint[]> {
   const when = opts.dateField ? ts(col, opts.dateField) : sql`occurred_at`;
-  const g = sql`coalesce(nullif(btrim(${fieldText(col, opts.groupBy)}), ''), '(none)')`;
+  const g = sql`coalesce(nullif(btrim(${bucketValueSql(col, opts.groupBy)}), ''), '(none)')`;
   const isText = col.fields.find((f) => f.key === opts.groupBy)?.type !== "select";
   const v = opts.field ? num(opts.field) : sql`null::numeric`;
   const tomorrow = dayStart(addLocalDays(localToday(), 1)).toISOString();
@@ -771,7 +876,7 @@ export async function progressRows(
   filters?: PageFilter[],
 ): Promise<ProgressLine[]> {
   const when = opts.dateField ? ts(col, opts.dateField) : sql`occurred_at`;
-  const g = fieldText(col, opts.groupBy);
+  const g = bucketValueSql(col, opts.groupBy);
   const isText = col.fields.find((f) => f.key === opts.groupBy)?.type !== "select";
   const v = opts.field ? num(opts.field) : sql`null::numeric`;
   const d = opts.detailField ? num(opts.detailField) : sql`null::numeric`;
@@ -820,7 +925,7 @@ export async function groupMaxRows(
   opts: { groupBy: string; field: string; dateField?: string; limit?: number },
   filters?: PageFilter[],
 ): Promise<TopValue[]> {
-  const g = fieldText(col, opts.groupBy);
+  const g = bucketValueSql(col, opts.groupBy);
   const when = opts.dateField ? ts(col, opts.dateField) : sql`occurred_at`;
   const { rows } = await withTenant(tenantId, (tx) =>
     tx.execute<{ label: string; value: string; day: string }>(sql`
@@ -943,7 +1048,7 @@ export async function groupedRows(
   filters?: PageFilter[],
 ): Promise<RowGroup[]> {
   const per = Math.max(1, Math.min(opts.perGroup ?? 5, MAX_PER_GROUP));
-  const g = fieldText(col, opts.groupField);
+  const g = bucketValueSql(col, opts.groupField);
   const order = opts.order === "date_asc" ? sql`occurred_at asc, seq asc` : sql`seq desc`;
   const { rows } = await withTenant(tenantId, (tx) =>
     tx.execute<{ g: string | null; n: number; id: string; seq: number; data: Record<string, unknown> }>(sql`
@@ -1012,7 +1117,10 @@ function datedSql(when: SQL, op: "eq" | "neq" | "gt" | "gte" | "lt" | "lte", v: 
   }
 }
 
-/** One filter as a WHERE fragment. Numbers compare as numbers, dates as timestamps, everything else as text; values are bound. */
+/**
+ * One filter as a WHERE fragment. Numbers compare as numbers, dates as timestamps, a yes or no as isYes reads it (never
+ * set is no, so `done eq false` and `done neq true` agree), everything else as text; values are bound.
+ */
 function filterSql(col: Col, f: CustomFilter): SQL {
   const field = col.fields.find((x) => x.key === f.field);
   // A place compares by its words only, never its stored JSON (which holds the coordinates); one stored as plain text
@@ -1028,7 +1136,7 @@ function filterSql(col: Col, f: CustomFilter): SQL {
   const dated = field && (field.type === "date" || field.type === "datetime");
   if (numeric) return sql`${num(f.field)} ${cmp} ${Number(v)}::numeric`;
   if (dated) return datedSql(ts(col, f.field), f.op as "eq" | "neq" | "gt" | "gte" | "lt" | "lte", String(v));
-  if (typeof v === "boolean") return sql`(${json(f.field)} = ${String(v)}::jsonb) = ${f.op !== "neq"}`;
+  if (typeof v === "boolean") return sql`${yesSql(f.field)} = ${v === (f.op !== "neq")}`;
   return f.op === "neq" ? sql`${text(f.field)} is distinct from ${String(v)}` : sql`${text(f.field)} ${cmp} ${String(v)}`;
 }
 

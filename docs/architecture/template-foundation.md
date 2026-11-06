@@ -1,7 +1,7 @@
 # Template foundation
 
 Status: design, 2026-11-03. Implements [ADR-004](../decisions/adr-004-components-as-stored-data.md) and the approved
-[Expenses template](../design/expenses-template/README.md). Terms are in [`CONTEXT.md`](../../CONTEXT.md). The prototype
+[Expenses](../design/expenses-template/README.md) and [To-do](../design/todo-template/README.md) templates. Terms are in [`CONTEXT.md`](../../CONTEXT.md). The prototype
 (`poc.html`) wins over this page, except for the limits the README lists.
 
 This is server-driven UI: the server sends each component's definition and its figures, and the apps draw blocks they
@@ -115,15 +115,21 @@ one-click path. Expenses, with `fields`, `components` and `preview.facts` abridg
 - **Words live beside what they label:** steps, card trees, `data`, `change`. There is no separate copy bag. The Story and
   examples stay in their `templates` columns (`drizzle/0013_template_story.sql`). The engine's refusals are app words in
   the engine.
-- **Data's columns:** `field` is a stored value, `meta` comes from the row (`added_by`), and `computed` comes from the engine
+- **Data's columns:** `field` is a stored value, `meta` comes from the row (`added_by`), `computed` comes from the engine
   (a commitment's On and Until, a Plan row's shown From and Until), worked out on the phone from the facts route in section
-  4. A commitment's `day` is text, `"25"` or `"last"`, checked by the commands: a select allows 30 choices
+  4, and `when` joins a date field with its time field, as To-do's When reads ("15 November, 8 pm"). `data.sort` orders
+  by up to four keys: an empty value sorts last whichever way, and a yes or no sorts no first, never set included, so
+  To-do's open ones come first and its undated ones last. The rows route pages a table in that same order, so a page
+  loaded later never lands among the rows the apps already drew: by the existing keysets when the order is one (newest
+  entry first, or the date then the entry, as Spending and Money in are, which never repeat or skip a row added while
+  someone scrolls), else every key in SQL by offset (`records.ts` keysetOf, dataOrderSql).
+  A commitment's `day` is text, `"25"` or `"last"`, checked by the commands: a select allows 30 choices
   (`build/blueprint.ts:55`), and a number can't hold "Last day". On reads "25th" or "Last day".
 - **`layout.fixed`** means the app's structure is the template's: no column editing, no removing or reordering cards, no
   Customise, no spec export. It sets `schema_locked` on all the app's tables. The server refuses in words on `saveView`,
-  `designView`, component delete, component order, the field routes, `GET spec` and `POST /api/templates`. The founder's
-  "template-run tables" is read as tables an engine runs, so only Expenses sets it; Gym and To-do keep their column editing
-  and Customise.
+  `designView`, component delete, component order, the field routes, `GET spec` and `POST /api/templates`. Expenses sets
+  it, as its tables are the engine's, and so does To-do (the owner's decision of 2026-11-06), as its cards lean on each
+  list's date, time and type. The old Gym and To-do fixtures keep their column editing.
 - **Only setup builds these.** `toBlueprint` throws on a spec with `setup` or `engine`, and `POST /api/build` refuses one in
   words, including through a saved conversation's slug. Otherwise Customise gives an Expenses with open tables and no engine.
 - **Spec-only keys.** `write`, `signedField` and `data` go on a spec-only extension of `bp.collections.items`.
@@ -132,7 +138,7 @@ one-click path. Expenses, with `fields`, `components` and `preview.facts` abridg
 **Existing templates.**
 
 - No `specVersion`: same schema path, same `toBlueprint`, same `/adopt`. Kedai, Trip, Habits and the starters don't change.
-- Gym and To-do become v2 for `layout.home.entries` only. No engine, no setup, and their `widget` cards stay. `value` is a
+- Gym and the old To-do (`todo-list`) become v2 for `layout.home.entries` only. No engine, no setup, and their `widget` cards stay. `value` is a
   list: the first non-empty wins, formatted by its field's unit, and an empty one draws nothing. `day` is the row's date
   field or when it was added.
 
@@ -275,8 +281,8 @@ screen, and the screen writes through the numbers route.
 | `openSheet` | A fixed drawer: `{ "do": "openSheet", "sheet": "moveStart", "pm": "$page.key" }` |
 | `scrollTo` | Another component by `key`. The next action runs after a fixed 340 ms, 0 under Reduce Motion, as the prototype's `seeDay` does. RN fires no end event when the card is already in place. Built on `TileRegistry` and `scroll-anchor.ts`. |
 | `navigate` | `{ "do": "navigate", "to": "data", "table": "expenses" }` |
-| `openRow` | `{ "do": "openRow", "row": "$item.id" }`, since catalogue 2: the entry a list draws opens in its drawer, as Data opens it. `checkBlocks` refuses any other `row`. |
-| `toggleDone` | `{ "do": "toggleDone", "row": "$item.id" }`. Uses the block's `doneField` and optional `doneAtField`, and goes through `PATCH /api/records/[id]` as actor person, so `decide` still rules. `checkBlocks` refuses it on locked and engine tables. |
+| `openRow` | `{ "do": "openRow", "row": "$item.id" }`, since catalogue 2: the entry a list draws opens in its drawer, as Data opens it. Only on a block's entry taps (its catalogue `entryTaps`: a day's spent rows, a To-do day's rows), and `checkBlocks` refuses any other `row`. |
+| `toggleDone` | `{ "do": "toggleDone", "row": "$item.id" }`. Uses the card's `doneField` and optional `doneAtField`, and goes through `PATCH /api/records/[id]` as actor person, so `decide` still rules. `checkBlocks` refuses it on locked and engine tables, and holds `doneField` to a yes or no field of every table the block draws rows from (both of To-do's lists). |
 
 **Shared state.** `state` is declared per card and lives on the phone only, in one zustand store per app, read with selectors,
 so a change redraws only its readers (zustand 5.0.15 is already in `apps/mobile`). The store lasts until the process ends,
@@ -374,7 +380,8 @@ path that calls them; no PR here adds them.
 
 ## 3. The block catalogue
 
-Everything below is drawn on mobile, except that `taskRows` has only its schema and fixture until a template first uses it.
+Everything below is drawn on mobile, except that `taskRows` has only its schema and fixture until a template first uses it,
+and catalogue 3's To-do blocks wait for their phone views (section 11).
 
 | Where | Element | Block or fixed |
 | --- | --- | --- |
@@ -399,6 +406,13 @@ Everything below is drawn on mobile, except that `taskRows` has only its schema 
 | | Calendar's `November 2026` with ‹ › and the pill; its Money in, Commitments and Spent rows | `monthHeader`, `keyRows` |
 | | `Spent ›` to Daily spending, its darker pick and `Sun 8 Nov · RM 38 ✕`, the dotted line | `dayCards` `spentTap`, `dayColumns` `pick`, `line` |
 | | "Daily limit", `RM 42 / RM 32.77`, bar and notch | `limitBar` |
+| To-do's week | **November**, "This week" under it, ‹ › of 32 px | `monthHeader` with `size: "page"`, `sub`, over the page's `title` and `range` |
+| | Seven tiles: the day, "2 Work" and "2 Personal" in their colours, or "Free" or "All done"; the picked one tinted | `weekTiles`, with tones `list1` and `list2` |
+| | "Today 15th Nov" folding open, then Work's to-dos and Personal's: tick, title, type, time badge | `dayList` (rows tap `openRow`, ticks `toggleDone`) |
+| To-do's month | "This November" with the Work and Personal key, ‹ › | `monthHeader` with `key` |
+| | Grid, today, a badge per list under each date, the picked date | `monthGrid` |
+| | **15th November** to-dos, a card per list ("2 to do" or "All done") opening into its rows | `listCards` |
+| To-do's Home | "Recently added": every to-do, newest added first, how long ago, when it's due | Fixed, fed by `layout.home.recent` over `layout.lists` |
 | Any card | Layout | `card`, `stack`, `row`, `text` |
 | | A to-do list with its check | `taskRows`, on today's `TaskRow` |
 | Home | Cards | Components, chosen by `config.home.order`, else `homeWidgets` and `glanceComponents` for old types |
@@ -424,6 +438,12 @@ catalogue 2 for their blocks anyway. A new attribute (`eyebrow`, `info`, `size`,
 back to a `reveal`, so an older build still draws every card. A blocks entry is never removed: apps set up from
 revision 1 keep its blocks until they are upgraded.
 
+Catalogue 3 added To-do's `weekTiles`, `dayList`, `monthGrid` and `listCards`, which draw each list of the card's `lists`
+(its name, its `days` read, its tone and the field under a title) by day, and the tones `list1` and `list2`. Their new
+attributes elsewhere, `monthHeader`'s `sub` and `key` and a week's or month's `title` and `range`, carry no `since`. To-do
+needs catalogue 3 for its blocks, so a build that draws less isn't sent it (`x-catalogue`), and every card has a
+`summary` an older build and the web draw: "5 to do this week", "17 to do this month".
+
 **Fixed behaviour the config doesn't carry.**
 
 - A negative typed row opens with "Taken off", shows its absolute value and keeps its sign on save.
@@ -435,9 +455,10 @@ revision 1 keep its blocks until they are upgraded.
 
 **Data.** Apps with no `data` config keep today's grid, and Expenses' Data is built beside `DataGrid`, not inside it.
 `data.sort` is the prototype's order: Spending and Money in by date then entry, Commitments by entry, Plan by From, on the
-existing `(collection_id, occurred_at, seq)` index. Search covers all rows: `GET /api/collections/[id]/rows?q=` matches stored
-values as shown and `Added by`. Locked tables are read whole and matched on the phone, computed columns included, so "Ongoing"
-finds rows.
+existing `(collection_id, occurred_at, seq)` index. Search covers all rows: `GET /api/collections/[id]/rows?q=` matches the
+words Data shows in the table's columns (`shownCell`, `whenCell`: "15 November, 8 pm", "Yes") and `Added by`, never a value as
+stored that no column shows, so "8 pm" finds a to-do and "20:00" doesn't. Locked tables are read whole and matched on the
+phone, computed columns included, so "Ongoing" finds rows.
 
 **One pager.** `apps/mobile/src/ui/Pager.tsx`, an `Animated.ScrollView` with `pagingEnabled` and a 250 ms `withTiming`
 height, serves Home and the cards. It replaces Home's `Gesture.Pan`. Salary breakdown sets `swipe: false` because the
@@ -461,7 +482,10 @@ safe. `ComponentDataByType` gains `blocks`:
 ```
 
 - **Pages are generic.** `pages.by` is `payMonth`, `month` or `week`; `from` and `to` are `"first"` (pay months only),
-  `"current"` or an integer offset. The server supplies `page.key`, `from`, `to` and `name` for any `by`, and `window` counts
+  `"current"` or an integer offset. The server supplies `page.key`, `from`, `to` and `name` for any `by`, and a week's or
+  a month's `title` and `range` (`blocks/pages.ts` pageOf): a week's month, its Thursday's, over "This week", "Next week",
+  "Last week" or "23 – 29 November"; a month's "This November", "December" or "January 2027" over "1 – 30 November".
+  `window` counts
   in that unit. The money engine adds its fields (`days`, `perDay`, `free`) only for `payMonth`.
 - **`key`** is absolute: a pay-month index with 0 the first, `YYYY-MM`, or the week's Monday. An offset would shift every page
   at midnight on payday.
@@ -701,13 +725,22 @@ decide({ policy, origin, actor, op }): { ok: true; signed: boolean } | { ok: fal
 | Actor | Open table, typed row | Open table, app row | Locked table |
 | --- | --- | --- | --- |
 | speech (capture, `log_entry`, `confirmCapture`, voice agent) | insert, edit, delete, move table | refused | refused, and hidden from its table list |
-| person | insert, edit, delete | refused; the calendar's `moveStart` only | refused; Fix, Delete and Change your numbers run as commands |
-| claude | insert, edit, delete | refused; a date-only `update_entry` on a starter row maps to `moveStart` | `add_entry`, `update_entry`, `delete_entry` map to commands |
+| person | insert, edit, delete, move table | refused; the calendar's `moveStart` only | refused; Fix, Delete and Change your numbers run as commands |
+| claude | insert, edit, delete, move table | refused; a date-only `update_entry` on a starter row maps to `moveStart` | `add_entry`, `update_entry`, `delete_entry` map to commands |
 | app | insert | insert, `moveDate` | applies command effects |
 
 Commands check their human actor, then apply effects as actor `app`. So locked rows have one writer, and the actor is
 recorded on the notice. Then the engine's checks hold everyone to the domain rules: Plan backdating, first Plan row, date
 floors. `signed` is false for speech.
+
+**Moving a row to another table.** `PATCH /api/records/[id]` with `collectionId`, as To-do's drawer moves a to-do from Work
+to Personal: the target must be another table of the row's own app, else "An entry moves only to another table of its
+app.", and `decide` must allow "moveTable" on both tables. The row becomes what the voice agent's move makes of it too
+(`records/move.ts` movedRow): its values remapped onto the new table's fields, the patch, in those fields, over them,
+and the new table's add-form defaults for what's still empty. A Work to-do going to Personal loses its type, a Personal
+one going to Work is a Task, whether the drawer or speech moves it. One write keeps the row's id, origin and when it was
+added (`writeRecords`' `moveTable`, the voice agent's move too): the capture that saved it follows it, and a one-off is
+untied from the app row it sat beside.
 
 **The one writer.** `src/lib/record-write.ts`: `writeRecords(tx, { tenantId }, op)`, with who is writing set once by the
 transaction's `withTenant(id, fn, { actor })`, and ops `insert`, `patch`,
@@ -821,15 +854,18 @@ unchanged for old builds. The new route needs its row in `docs/architecture/mobi
   her last payday with its posting and notice, and `next_due`.
 - `countAdoption` and `invalidateTenantSchema` run after commit.
 - A replayed `clientKey` returns the same app, by a partial unique on `(tenant_id, client_key)`.
-- One app per template set up (the owner's decision of 2026-11-04). A tenant that already has an app set up from the
-  template is refused with 409 "You already have Expenses. Open it from Home." and that app's `slug`, under a lock per
-  tenant and template, so a deep link or a second Start makes no "Expenses 2". "Set up from it" means the app carries the
-  template's slug, `setup` in its `config` and, with an engine, `engine_state`: an app adopted from the old Finance template
-  of the same slug has neither, so its owner can still set Expenses up. `GET /api/templates/[slug]` names that app as
-  `yours`, and the phone's page then reads "Open Expenses". Once the app is deleted, the template can be set up again.
+- One app per template (the owner's decisions of 2026-11-04 for Expenses and 2026-11-06 for To-do), set up or adopted. A
+  tenant that already has an app made from the template is refused with 409 "You already have Expenses. Open it from
+  Home." and that app's `slug`, under a lock per tenant and template, so a deep link or a second Start makes no "Expenses
+  2" (`madeFrom`, `src/lib/templates/templates.ts`). "Made from it" means the app carries the template's slug and, for a
+  template with setup, `setup` in its `config` and, with an engine, `engine_state`: an app adopted from the old Finance
+  template of the same slug has neither, so its owner can still set Expenses up. `GET /api/templates/[slug]` names that
+  app as `yours`, and the template's page then reads "Open Expenses" or "Open To-do". Once the app is deleted, the
+  template can be used again.
 - An injected failure at each step leaves nothing behind.
-- `/adopt` stays for templates with no `setup`. On one with `setup` it returns 400 worded by `x-client`: "Update Storelah to
-  start this template" for a phone, the notice in decision 1 for web.
+- `/adopt` stays for templates with no `setup`, To-do among them, and answers a second adoption as setup does: 409 with
+  the app's `slug`. On one with `setup` it returns 400 worded by `x-client`: "Update Storelah to start this template" for a
+  phone, the notice in decision 1 for web.
 
 **First month.** `firstStart` is her last payday and `setupOn` is today. `pm` 0 is the first pay month, and its start can later
 move, as section 4 says. No earlier rows, months or Kept exist. The Ready screen's figure comes from the same engine on the
@@ -942,10 +978,10 @@ too, and `defaults.ts` publishes it with Aina's facts (`expenses-sample.ts`) as 
 ## 10. Expenses only (2026-11-03)
 
 The founder's decision: build template by template, on things people will use, one at a time. Only templates Storelah
-has verified are offered, and today that is Expenses (slug `personal-finance`).
+has verified are offered: Expenses (slug `personal-finance`), and since 2026-11-06 To-do (slug `todo`, section 11).
 
-- **One gallery entry.** `DEFAULT_TEMPLATES` (`src/lib/templates/defaults.ts`) and `FEATURED_TEMPLATE_SLUGS` hold Expenses
-  alone. `scripts/templates-seed.ts` upserts it, then takes every published row with no tenant and a slug not in
+- **The gallery's entries.** `DEFAULT_TEMPLATES` (`src/lib/templates/defaults.ts`) and `FEATURED_TEMPLATE_SLUGS` hold
+  Expenses, then To-do. `scripts/templates-seed.ts` upserts them, then takes every published row with no tenant and a slug not in
   `DEFAULT_TEMPLATES` back to draft, the status a template off the gallery has, and logs each. Nothing else writes rows with
   no tenant (`app_user` can't), so that is exactly the templates Storelah stopped shipping. It never deletes a row, keeps
   each spec and adoption count, and a second run changes nothing.
@@ -966,6 +1002,36 @@ has verified are offered, and today that is Expenses (slug `personal-finance`).
   templates only"). The web keeps its Apps page.
 - **Commitments keep their real dates.** The owner's decision of 2026-11-04: a commitment lands on its own day, so rent on
   the 30th with payday on the last day gives pay months with none and then two. That is right; don't "fix" it.
+
+## 11. To-do (2026-11-06)
+
+The second verified template ([its design](../design/todo-template/README.md), the To-do of the same `poc.html`): Lim's
+two lists, Work and Personal, each to-do on its day. Its spec is `packages/shared/src/templates/todo.ts`, its sample
+`todo-sample.ts` (the prototype's `TD_SEED`, counted from any today), published from `defaults.ts` with Lim's week around
+15 November as its `preview`.
+
+- **No setup, no engine, one per account.** "Use this template" adopts it as it is, on the phone and on the web, and a
+  second adoption answers 409 with the app's slug (section 7). Its layout is fixed: Settings and Connect Claude on its app
+  page, as Expenses has, and no column editing, as the cards lean on each list's date, time and type.
+- **Two open tables** (`layout.lists`, in order): Work (what, type, date, time, done) and Personal (what, date, time,
+  done). `date` has no default, so a to-do said with no day has none; `time` is wall-clock "HH:MM" text. Type is a select
+  of Meeting, Email, Task and Idea, Task by the add form's default.
+- **The week** (`week`, first on Home): weeks two back to four ahead; `weekTiles` and `dayList` over a `days` read of each
+  list for the page, timed first. **The month** (`month`, the app page only): the month before to two ahead; `monthGrid`
+  and `listCards` over the same reads for the month. Every read asks `date` `not_empty`, because an undated row's
+  `occurred_at` falls back to when it was added. The blocks count what's still to do: `done` anything but yes, so one
+  never ticked counts. That is the one rule for a yes or no everywhere it's read (`records/filters.ts` isYes): only
+  true is yes, and one never set is no, in a card's or Claude's filter (`done eq false` and `done neq true` agree), a
+  grouping (a count by done has "true" and "false", one never set among the "false"), a page chip, Data's words and
+  order, and a preview of each, on Postgres (`records.ts` yesSql, bucketValueSql) as in memory.
+- **Home's paper** is `layout.home.recent`: "Recently added", every row of the lists, newest added first. `layout.home.entries`
+  stays for builds that predate it: Work's rows, "Due …", by when they were added.
+- **Data**: Work's What, Type, When, Done and Personal's What, When, Done, open ones first, then by day and time, undated
+  last; the drawer's List chips move a to-do between the lists (section 5).
+- **The phone's views come next.** Until the blocks above have views, the phone's `DRAWN_CATALOGUE` stays below 3, so
+  phones aren't listed To-do; an app adopted on the web draws its cards' summaries there.
+- **Local sample.** `scripts/seed-todo-sample.ts` (behind `local-only.ts`) adopts To-do and adds Lim's to-dos around the
+  server's today, each added when the prototype says; `MONEY_TODAY=2026-11-15` stands on the prototype's Sunday.
 
 ## Rejected
 

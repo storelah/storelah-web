@@ -8,7 +8,8 @@ import { adoptTemplate, setupNeededReason } from "@/lib/templates/templates";
 /**
  * POST -> 201 { slug, name }: a new app in the caller's account built from the template's structure (no entries),
  * at /apps/<slug>. Slug and name get a number when the caller already has them. 404 if the template is not visible. 400
- * on a template with setup, worded for the phone or the web by `x-client`: only its setup route builds one.
+ * on a template with setup, worded for the phone or the web by `x-client`: only its setup route builds one. 409
+ * { error, slug } when the caller already has an app from it: one To-do per account, the app to open instead.
  */
 export async function POST(req: Request, ctx: RouteContext<"/api/templates/[slug]/adopt">) {
   const denied = await guardApi();

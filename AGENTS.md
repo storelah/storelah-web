@@ -10,4 +10,4 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 
 Mobile and shared code: read `docs/architecture/mobile.md` before touching `packages/shared` or `apps/mobile`.
 
-Templates and the Expenses flow: read `docs/design/expenses-template/README.md` first. Its `poc.html` is the approved design; build to it exactly. Terms are in `CONTEXT.md`.
+Templates, the Expenses flow and To-do: read `docs/design/expenses-template/README.md` first, and `docs/design/todo-template/README.md` for To-do. The one `poc.html` beside the Expenses README is the approved design of both; build to it exactly. Terms are in `CONTEXT.md`.

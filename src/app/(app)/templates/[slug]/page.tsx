@@ -5,8 +5,7 @@ import { TemplateOverview } from "@/components/templates/TemplateOverview";
 import { requirePageAccess } from "@/lib/access";
 import { currentTenantId } from "@/lib/db/tenant";
 import { needsSetup } from "@storelah/shared/templates/spec";
-import { templateAppOf } from "@/lib/templates/setup";
-import { getTemplate } from "@/lib/templates/templates";
+import { getTemplate, templateAppOf } from "@/lib/templates/templates";
 import { TemplateActions } from "./TemplateActions";
 
 export const dynamic = "force-dynamic";

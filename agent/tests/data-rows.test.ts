@@ -1,7 +1,8 @@
 /**
  * Data's rows read on Postgres (GET /api/collections/[id]/rows, src/lib/apps.ts tableRowsPage): a table with a `data` config
- * comes in its order, and `?q=` looks through every row in the words Data shows, with "Added by" only where the table has
- * it. A command says which rows it touched, for the phone's tint.
+ * comes in its order, Spending by its keyset so a spend added while someone scrolls repeats or skips nothing, and `?q=`
+ * looks through every row in the words Data shows, with "Added by" only where the table has it. A command says which
+ * rows it touched, for the phone's tint.
  *
  * Needs a real, migrated Postgres, so it is skipped unless TEST_DATABASE_URL is set (see tenant-isolation.test.ts).
  */
@@ -129,6 +130,34 @@ describe("Data's rows", { skip }, () => {
     const seqs = [...first.rows, ...next.rows].map((r) => r.seq);
     assert.deepEqual(seqs, [...seqs].sort((a, b) => b - a));
     await lib.withTenant(tenantId, (tx) => tx.delete(lib.t.records).where(lib.and(lib.eq(lib.t.records.tenantId, tenantId), lib.eq(lib.t.records.collectionId, col.id), lib.like(lib.sql`${lib.t.records.data}->>'what'`, "Row %"))), { actor: "app" });
+  });
+
+  test("Spending pages by its keyset: a spend added between two pages repeats or skips nothing", async () => {
+    const spending = await collection("expenses");
+    const made: string[] = [];
+    const spend = async (item: string, date: string) => {
+      const saved = await lib.createRecord(tenantId, spending.id, { item, amount: 1, category: "food", date }, "form", "person");
+      assert.ok(saved?.ok, JSON.stringify(saved));
+      made.push(saved.id);
+      return saved.id;
+    };
+    for (let i = 0; i < 60; i++) await spend(`Spend ${i}`, `2026-10-${String(1 + (i % 28)).padStart(2, "0")}`);
+    const first = await lib.tableRowsPage(tenantId, spending, null, null);
+    assert.ok(first.nextCursor);
+    // A kopi said today lands at the top while the next page is on its way: by offset, the first page's last row would
+    // come again.
+    const late = await spend("Late kopi", TODAY);
+    const rest = [];
+    for (let cursor: string | null = first.nextCursor; cursor; ) {
+      const page = await lib.tableRowsPage(tenantId, spending, cursor, null);
+      rest.push(...page.rows);
+      cursor = page.nextCursor;
+    }
+    const ids = [...first.rows, ...rest].map((r) => r.id);
+    assert.equal(new Set(ids).size, ids.length, "no row twice");
+    assert.equal(ids.length, 63, "every row that was there, once: the 3 from before and the 60");
+    assert.ok(!ids.includes(late), "the late one is for the next look from the top");
+    await lib.withTenant(tenantId, (tx) => tx.delete(lib.t.records).where(lib.and(lib.eq(lib.t.records.tenantId, tenantId), lib.inArray(lib.t.records.id, made))));
   });
 
   test("a command says which rows it touched", async () => {

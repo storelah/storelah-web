@@ -1,5 +1,5 @@
 /**
- * Seeds Storelah's default templates (src/lib/templates/defaults.ts, today Expenses alone) as published rows with no
+ * Seeds Storelah's default templates (src/lib/templates/defaults.ts, today Expenses and To-do) as published rows with no
  * tenant, author "Storelah", then takes every other Storelah template off the gallery. Usage: pnpm templates:seed.
  * Runs in pnpm release.
  *

@@ -339,8 +339,10 @@ export const RecordResponse = Type.Union([Type.Object({ ok: Type.Literal(true), 
  * PATCH /api/records/[id]: some of an entry's values (keys of its table's fields; the rest are dropped), merged over
  * the ones it holds and checked again against the table's fields as a whole. A null clears a value. `intent` "tick"
  * marks a done or status quick-set from a card or row, so a capture's admin metrics don't count it as a correction.
+ * `collectionId` moves the entry to another open table of its app, as a to-do moves from Work to Personal: the values
+ * are then the new table's, with its add form's defaults for what it leaves empty (records/move.ts).
  */
-export const RecordPatchRequest = Type.Object({ data: Json, intent: Type.Optional(Type.Literal("tick")) });
+export const RecordPatchRequest = Type.Object({ data: Json, intent: Type.Optional(Type.Literal("tick")), collectionId: Type.Optional(Uuid) });
 export const RestoreRequest = Type.Object({ batchId: Uuid });
 export const RestoreResponse = Type.Object({ restored: Type.Number() });
 export const CursorQuery = Type.Object({ cursor: Type.Optional(Type.String()) });

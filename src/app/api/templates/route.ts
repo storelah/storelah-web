@@ -8,7 +8,7 @@ import { listPublished } from "@/lib/templates/templates";
 
 /**
  * GET [?detail=1] -> { templates: TemplateSummary[], mine: [] }
- * `templates`: Storelah's published ones, in the order they were seeded (today Expenses alone).
+ * `templates`: Storelah's published ones, in the order they were seeded (today Expenses, then To-do).
  * `mine`: always empty, as no one's own template is listed any more; kept for older phone builds, which read it.
  * `?detail=1` gives each with its spec (TemplateDetail), for a client that draws the templates itself (the Expo app),
  * from the gallery's shared cache (cachedPublished, refreshed by templatesChanged()).

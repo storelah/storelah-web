@@ -9,9 +9,10 @@
  * buckets by local day / Monday of the week / month, select values labelled by their choice label and ordered by
  * choice, the same caps (90 date buckets, 50 value buckets, MAX_SERIES with "Other", 20 upcoming, 12 columns of at
  * most 10 cards, 24 custom rows), empty aggregates as 0, figures rounded to cents. A collection's date (occurred_at)
- * is its date field's value, else the moment the preview is drawn. When an entry was saved (created_at) is its date for
- * a table that files entries as they happen (its date defaults to now); a planned one (a to-do's due) has no saved
- * time in a sample, so it stands in as a few days to a month before the earlier of its date and now.
+ * is its date field's value, else the moment the preview is drawn. When an entry was saved (created_at) is the time the
+ * spec's preview gives it (`preview.added`), else its date for a table that files entries as they happen (its date
+ * defaults to now); a planned one (a to-do's due) with no saved time stands in as a few days to a month before the
+ * earlier of its date and now.
  *
  * Pure and deterministic: (spec, records, today) in, props out. No clock, no I/O.
  */
@@ -48,7 +49,7 @@ import {
 import { KANBAN_DEFAULTS, UPCOMING_DEFAULTS, type BurndownConfig, type CalendarConfig, type ChartConfig, type ChartSeriesOptions, type FilterChipsConfig, type FunnelConfig, type GoalConfig, type HeatmapConfig, type KanbanConfig, type LeaderboardConfig, type StreakConfig, type SummaryCardConfig, type SummaryCompareConfig, type TableConfig, type UpcomingConfig } from "../registry/components";
 import type { CustomFilter, CustomQuery } from "../registry/custom";
 import type { Only } from "../registry/module";
-import { onlyFilters } from "../records/filters";
+import { isYes, onlyFilters } from "../records/filters";
 import { pickDateFieldKey } from "../registry/fields";
 import type { Period } from "../registry/vocab";
 import type { SampleRow } from "./sample";
@@ -105,18 +106,22 @@ export function previewCollection(c: TemplateCollection): PreviewCollection {
   };
 }
 
-/** Every table of the spec with its sample entries (sampleRecords(spec, today)), by collection key. */
-export function previewTables(spec: Pick<TemplateSpec, "collections">, records: Record<string, SampleRow[]>, today: string): Map<string, PreviewTable> {
+/**
+ * Every table of the spec with its sample entries (previewRecords(spec, today)), by collection key. A table's rows the
+ * spec's preview gives (`preview.records`) were added when its `preview.added` says.
+ */
+export function previewTables(spec: Pick<TemplateSpec, "collections" | "preview">, records: Record<string, SampleRow[]>, today: string): Map<string, PreviewTable> {
   // An entry without a date is filed when it was made: the preview's "now", midday of today.
   const now = dayStart(today) + 12 * HOUR;
   return new Map(
     spec.collections.map((c) => {
       const col = previewCollection(c);
       const logged = !!c.fields.find((f) => f.key === col.dateFieldKey)?.options.defaultNow;
+      const added = spec.preview?.added?.[c.key];
       const entries = (records[c.key] ?? []).map((data, i) => {
         const at = (col.dateFieldKey ? recordTs(text(data[col.dateFieldKey])) : null) ?? now;
         // Saved as it happened; a planned one 1 to 30 days before its date (or before now, when that is earlier).
-        const created = logged ? at : Math.min(at, now) - (1 + ((i * 11) % 30)) * DAY - ((i * 7) % 10) * HOUR;
+        const created = added?.[i] ? Date.parse(added[i]) : logged ? at : Math.min(at, now) - (1 + ((i * 11) % 30)) * DAY - ((i * 7) % 10) * HOUR;
         return { id: `${c.key}-${i + 1}`, seq: i + 1, data, at, created };
       });
       return [c.key, { col, entries }];
@@ -167,6 +172,13 @@ const tsOf = (t: PreviewTable, e: PreviewEntry, key: string) => (key === t.col.d
 const cmp = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
 
 const fieldOf = (t: PreviewTable, key: string | undefined): Field | undefined => (key ? t.col.fields.find((f) => f.key === key) : undefined);
+
+/**
+ * records.ts bucketValueSql: a field's value as the bucket a grouping puts it in, a yes or no as "true" or "false" (isYes,
+ * so one never set is "false"), else its text.
+ */
+const bucketValue = (t: PreviewTable, e: PreviewEntry, key: string): string | null =>
+  fieldOf(t, key)?.type === "boolean" ? (isYes(e.data[key]) ? "true" : "false") : text(e.data[key]);
 const choicesOf = (t: PreviewTable, key: string) => fieldOf(t, key)?.options.choices ?? [];
 const choiceLabels = (t: PreviewTable, key: string) => new Map(choicesOf(t, key).map((c) => [c.value, c.label]));
 
@@ -204,7 +216,7 @@ type SeriesSpec = { x: { field: string; bucket: Bucket }; y: { aggregate: Aggreg
 
 /** bucketSql: the raw value ("(none)"), or the local day / Monday of the week / month of a date field ("(no date)"). */
 function bucketOf(t: PreviewTable, e: PreviewEntry, x: SeriesSpec["x"]): string {
-  if (x.bucket === "value") return text(e.data[x.field]) ?? "(none)";
+  if (x.bucket === "value") return bucketValue(t, e, x.field) ?? "(none)";
   const ms = tsOf(t, e, x.field);
   if (ms === null) return "(no date)";
   const l = local(ms);
@@ -319,12 +331,12 @@ function dayBuckets(t: PreviewTable, opts: { dateField: string; range: DayRange;
 
 /**
  * The table with only the entries a figure's `only` keeps: pageWhere over onlyFilters, in memory (a select's text is one
- * of the values; a boolean's "false" also keeps an entry where the box was never ticked).
+ * of the values; a boolean's "false" also keeps an entry where the box was never ticked, isYes).
  */
 function narrow(t: PreviewTable, only: Only | undefined): PreviewTable {
   const [f] = onlyFilters(t.col, only);
   if (!f) return t;
-  const keep = (v: unknown) => (f.kind === "boolean" ? f.values.includes(text(v) === "true" ? "true" : "false") : f.values.includes(text(v) ?? ""));
+  const keep = (v: unknown) => (f.kind === "boolean" ? f.values.includes(isYes(v) ? "true" : "false") : f.values.includes(text(v) ?? ""));
   return { ...t, entries: t.entries.filter((e) => keep(e.data[f.field])) };
 }
 
@@ -516,7 +528,7 @@ export function previewKanban(t: PreviewTable, cfg: KanbanConfig): { groups: Row
   const field = fieldOf(t, cfg.groupField);
   const byValue = new Map<string | null, PreviewEntry[]>();
   for (const e of t.entries) {
-    const g = text(e.data[cfg.groupField]);
+    const g = bucketValue(t, e, cfg.groupField);
     byValue.set(g, [...(byValue.get(g) ?? []), e]);
   }
   // Choice order, then other values, then no value; at most MAX_GROUPS.
@@ -556,9 +568,8 @@ export function previewFilterChips(t: PreviewTable, cfg: FilterChipsConfig): { c
   if (cfg.counts === false) return { choices };
   const counts: Record<string, number> = {};
   for (const e of t.entries) {
-    let v = text(e.data[cfg.field]) ?? "(none)";
-    // A boolean filter's "false" also matches an entry where the box was never ticked.
-    if (field?.type === "boolean" && v === "(none)") v = "false";
+    // A boolean filter's "false" also matches an entry where the box was never ticked (bucketValue).
+    const v = bucketValue(t, e, cfg.field) ?? "(none)";
     counts[v] = (counts[v] ?? 0) + 1;
   }
   return { choices, counts };
@@ -593,7 +604,7 @@ function sortEntries(t: PreviewTable, entries: PreviewEntry[], sort: { field: st
   });
 }
 
-/** filterSql: numbers compare as numbers, dates as instants, booleans as JSON, everything else as text. */
+/** filterSql: numbers compare as numbers, dates as instants, a yes or no as isYes reads it, everything else as text. */
 function matches(t: PreviewTable, e: PreviewEntry, f: CustomFilter): boolean {
   const raw = text(e.data[f.field]);
   if (f.op === "is_empty") return (raw ?? "") === "";
@@ -614,11 +625,7 @@ function matches(t: PreviewTable, e: PreviewEntry, f: CustomFilter): boolean {
     const b = recordTs(String(v));
     return a !== null && b !== null && compare(a, b);
   }
-  if (typeof v === "boolean") {
-    const stored = e.data[f.field];
-    if (stored === null || stored === undefined) return false;
-    return (stored === v) === (f.op !== "neq");
-  }
+  if (typeof v === "boolean") return isYes(e.data[f.field]) === (isYes(v) === (f.op !== "neq"));
   if (f.op === "neq") return raw !== String(v);
   return raw !== null && compare(raw, String(v));
 }
@@ -806,7 +813,7 @@ export function previewWidget(t: PreviewTable, cfg: WidgetConfig, today: string,
           added: new Date(e.created).toISOString(),
         };
       };
-      const isDone = (e: PreviewEntry) => !!cfg.doneField && e.data[cfg.doneField] === true;
+      const isDone = (e: PreviewEntry) => !!cfg.doneField && isYes(e.data[cfg.doneField]);
       const nullsLast = (a: number | null, b: number | null, sign: 1 | -1) => (a === null ? (b === null ? 0 : 1) : b === null ? -1 : sign * (a - b));
       // A list of what is due by its period's end holds only dated ones before it; a waiting list only those added
       // before its day, longest waiting first.
@@ -868,7 +875,7 @@ export function previewWidget(t: PreviewTable, cfg: WidgetConfig, today: string,
       const labels = cfg.groupBy ? choiceLabels(t, cfg.groupBy) : new Map<string, string>();
       const groups = new Map<string, { label: string; labelSeq: number; best: { value: number; day: string; seq: number } }>();
       for (const e of t.entries) {
-        const group = cfg.groupBy ? text(e.data[cfg.groupBy])?.trim() : undefined;
+        const group = cfg.groupBy ? bucketValue(t, e, cfg.groupBy)?.trim() : undefined;
         const value = cfg.field ? num(e.data[cfg.field]) : null;
         const day = dayOfEntry(e);
         if (!group || value === null || !day || day > today) continue;
@@ -916,7 +923,7 @@ function groupStats(
   const labels = choiceLabels(t, q.groupBy);
   const groups = new Map<string, { label: string; labelSeq: number; rows: PreviewEntry[]; last: string | null }>();
   for (const e of entries) {
-    const raw = text(e.data[q.groupBy])?.trim() || "(none)";
+    const raw = bucketValue(t, e, q.groupBy)?.trim() || "(none)";
     const key = isText ? raw.toLowerCase() : raw;
     const g = groups.get(key) ?? { label: raw, labelSeq: e.seq, rows: [], last: null };
     if (e.seq > g.labelSeq) Object.assign(g, { label: raw, labelSeq: e.seq });
@@ -943,7 +950,7 @@ function progressLines(t: PreviewTable, entries: PreviewEntry[], cfg: WidgetConf
   const isText = fieldOf(t, cfg.groupBy)?.type !== "select";
   const groups = new Map<string, { label: string; labelSeq: number; rows: (PreviewEntry & { week: string })[] }>();
   for (const e of entries) {
-    const raw = cfg.groupBy ? text(e.data[cfg.groupBy])?.trim() : undefined;
+    const raw = cfg.groupBy ? bucketValue(t, e, cfg.groupBy)?.trim() : undefined;
     const day = dayOf(e);
     if (!raw || !day || (how !== "count" && num(cfg.field ? e.data[cfg.field] : null) === null)) continue;
     const key = isText ? raw.toLowerCase() : raw;

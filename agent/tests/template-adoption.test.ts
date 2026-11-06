@@ -2,9 +2,10 @@
  * Adoption's link to its template and `layout.fixed` on Postgres (docs/architecture/template-foundation.md section 1),
  * and Storelah's templates only ("Expenses only"): an adopted app keeps the template's slug, revision, config and table
  * rules; a template with setup is refused by /adopt; each route a fixed layout refuses says so, through the function
- * it calls; and after the seed the gallery is Expenses alone, a removed template and anyone's own answer as gone, and
- * an app made from a removed template still opens, reads its Data and draws its Settings. scripts/smoke-mobile.ts asks
- * the same routes over HTTP.
+ * it calls; one app per template, a second adoption refused with the first app's slug, also two at once; and after
+ * the seed the gallery is Expenses and To-do, a removed template and anyone's own answer as gone, and an app made from a
+ * removed template still opens, reads its Data and draws its Settings. scripts/smoke-mobile.ts asks the same routes
+ * over HTTP.
  *
  * Needs a real, migrated Postgres, so it is skipped unless TEST_DATABASE_URL is set (see tenant-isolation.test.ts).
  * The only test file that runs the whole seed (its retiring step takes every other Storelah row off the gallery), so
@@ -128,6 +129,21 @@ describe("adoption's link and a fixed layout", { skip }, () => {
     assert.equal(wire?.app.templateRevision, 1);
   });
 
+  test("one app per template: a second adoption is refused with the first app's slug, also two at once, until it's deleted", async () => {
+    const tenantId = await fresh();
+    const slug = await adoptGym(tenantId);
+    assert.deepEqual(await lib.templateAppOf(tenantId, gymSlug, lib.ALL_TEMPLATES.find((d) => d.slug === "exercise")!.spec), { slug, name: "Gym" });
+    assert.deepEqual(await lib.adoptTemplate(tenantId, gymSlug), { ok: false, status: 409, errors: ["You already have Gym. Open it from Home."], slug });
+    assert.equal(await lib.deleteApp(tenantId, slug, { deleteObjects: async (keys) => keys.length }), true);
+    assert.ok((await lib.adoptTemplate(tenantId, gymSlug)).ok, "deleted, it can be used again");
+
+    const other = await fresh();
+    const both = await Promise.all([lib.adoptTemplate(other, gymSlug), lib.adoptTemplate(other, gymSlug)]);
+    assert.deepEqual(both.map((r) => (r.ok ? 201 : r.status)).sort(), [201, 409]);
+    const apps = await lib.withTenant(other, (tx) => tx.select({ id: lib.t.apps.id }).from(lib.t.apps).where(lib.eq(lib.t.apps.tenantId, other)));
+    assert.equal(apps.length, 1);
+  });
+
   test("a fixed layout locks every table's columns", async () => {
     const { bundle } = await fixedApp();
     assert.ok(bundle.collections.every((c) => c.schemaLocked && c.writePolicy === "open"));
@@ -189,7 +205,7 @@ describe("adoption's link and a fixed layout", { skip }, () => {
   });
 });
 
-describe("Storelah's templates only: the seed leaves Expenses alone on the gallery", { skip }, () => {
+describe("Storelah's templates only: the seed leaves Expenses and To-do on the gallery", { skip }, () => {
   let lib: Lib;
   const tenants: string[] = [];
   const mineSlug = `test-mine-${randomUUID().slice(0, 8)}`;
@@ -224,10 +240,10 @@ describe("Storelah's templates only: the seed leaves Expenses alone on the galle
     await lib.pool.end();
   });
 
-  test("the gallery lists only Expenses, for anyone", async () => {
-    assert.deepEqual((await lib.listPublished()).map((x) => x.slug), ["personal-finance"]);
-    assert.deepEqual((await lib.listPublished(tenantId)).map((x) => x.slug), ["personal-finance"]);
-    assert.deepEqual((await lib.listPublishedDetails(tenantId)).map((x) => x.slug), ["personal-finance"]);
+  test("the seed publishes Expenses and To-do, and the gallery lists only them, for anyone", async () => {
+    assert.deepEqual((await lib.listPublished()).map((x) => x.slug), ["personal-finance", "todo"]);
+    assert.deepEqual((await lib.listPublished(tenantId)).map((x) => x.slug), ["personal-finance", "todo"]);
+    assert.deepEqual((await lib.listPublishedDetails(tenantId)).map((x) => x.slug), ["personal-finance", "todo"]);
   });
 
   test("an old phone build that knows too little for Expenses gets an empty gallery, not an error", async () => {
@@ -241,7 +257,10 @@ describe("Storelah's templates only: the seed leaves Expenses alone on the galle
     };
     assert.deepEqual(listed({ "x-client": "ios" }), []);
     assert.deepEqual(listed({ "x-client": "android", "x-catalogue": "0" }), []);
-    assert.deepEqual(listed({}), ["personal-finance"]);
+    // A build that draws catalogue 2 runs Expenses, and isn't sent To-do until it draws its week and month.
+    assert.deepEqual(listed({ "x-client": "ios", "x-catalogue": "2" }), ["personal-finance"]);
+    assert.deepEqual(listed({ "x-client": "ios", "x-catalogue": "3" }), ["personal-finance", "todo"]);
+    assert.deepEqual(listed({}), ["personal-finance", "todo"]);
   });
 
   test("a removed template and the tenant's own answer as gone, and adopting or setting up either is refused in words", async () => {
@@ -252,6 +271,7 @@ describe("Storelah's templates only: the seed leaves Expenses alone on the galle
     const { setupTemplate } = await import("@/lib/templates/setup");
     assert.deepEqual(await setupTemplate(tenantId, mineSlug, { answers: {}, clientKey: "storelah-only-1" }), { ok: false, status: 404, error: GONE });
     assert.ok(await lib.getTemplate("personal-finance", tenantId));
+    assert.ok(await lib.getTemplate("todo", tenantId));
   });
 
   test("every row stays: the removed ones as drafts with their adoption count, the tenant's as it was", async () => {
@@ -259,6 +279,8 @@ describe("Storelah's templates only: the seed leaves Expenses alone on the galle
     assert.equal(rows.length, lib.ALL_TEMPLATES.length + 1);
     const bySlug = new Map(rows.map((r) => [r.slug, r]));
     assert.equal(bySlug.get("personal-finance")?.status, "published");
+    const [todo] = await lib.db.select().from(lib.t.templates).where(lib.eq(lib.t.templates.slug, "todo"));
+    assert.deepEqual([todo?.tenantId, todo?.status, todo?.name], [null, "published", "To-do"]);
     for (const d of lib.REMOVED_TEMPLATES) assert.equal(bySlug.get(d.slug)?.status, "draft", d.slug);
     assert.ok((bySlug.get("exercise")?.adoptCount ?? 0) >= 1);
     assert.deepEqual([bySlug.get(mineSlug)?.tenantId, bySlug.get(mineSlug)?.status], [tenantId, "published"]);

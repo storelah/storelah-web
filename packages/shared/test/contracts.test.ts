@@ -359,6 +359,10 @@ test("the id-list and action checks match the routes", () => {
   assert.ok(Value.Check(action, { action: "discard" }));
   assert.equal(Value.Check(action, { action: "save" }), false);
   assert.equal(Value.Check(action, {}), false);
+  // An edit may move the entry to another table, named by its id, as the route checks it.
+  const edit = CONTRACTS.recordUpdate.request;
+  assert.ok(Value.Check(edit, { data: {}, collectionId: uuid }));
+  assert.equal(Value.Check(edit, { data: {}, collectionId: "personal" }), false);
 });
 
 test("error bodies and the client error map", () => {

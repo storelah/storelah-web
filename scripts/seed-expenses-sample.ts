@@ -82,7 +82,8 @@ export async function seedExpensesSample(tenantId: string, today: Ymd = serverTo
   return { slug: made.slug, existed: false };
 }
 
-async function tenantFor(email: string | undefined): Promise<string> {
+/** The workspace of the user with this email (they must have signed in once), else the demo tenant. */
+export async function tenantFor(email: string | undefined): Promise<string> {
   // Loaded here: these modules read the auth settings, which the sample alone doesn't need.
   if (!email) return (await import("@/lib/db/tenant")).DEMO_TENANT_ID;
   const [user] = await db.select({ id: t.authUsers.id }).from(t.authUsers).where(eq(t.authUsers.email, email)).limit(1);

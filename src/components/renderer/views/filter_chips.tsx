@@ -19,7 +19,7 @@ export const filterChipsView = defineView<"filter_chips", { choices: FilterChoic
     const others = filters.filter((f) => f.field !== config.field);
     const points =
       config.counts === false ? null : await seriesData(tenantId, col, { x: { field: config.field, bucket: "value" }, y: { aggregate: "count" }, order: "choice" }, others);
-    return { choices: choicesOf(col, config.field), counts: points ? byValue(col, config.field, points, true) : undefined };
+    return { choices: choicesOf(col, config.field), counts: points ? byValue(col, config.field, points) : undefined };
   },
   render: ({ choices, counts }, { title, config, col, live }) =>
     live ? (

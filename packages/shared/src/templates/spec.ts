@@ -13,7 +13,8 @@
  *    reshaped by hand may have these and still work, so they are reported, not enforced. Defaults have none.
  *
  * Spec v2 (docs/architecture/template-foundation.md section 1) adds optional closed keys: `specVersion: 2` and
- * `revision`, each table's `write`, `signedField` and `data`, and `engine`, `setup`, `change`, `layout` and `preview`.
+ * `revision`, each table's `write`, `signedField` and `data`, and `engine`, `setup`, `change`, `layout` (with To-do's
+ * `lists` and Home's `recent`) and `preview`.
  * No `specVersion` means today's one-click path, unchanged. A spec with `setup` or `engine` is only built by its setup
  * route, so toBlueprint throws on one.
  */
@@ -42,14 +43,18 @@ const Ref = Type.String({ pattern: "^\\$(answers|values|engine|money|now)(\\.[A-
 const Operand = Type.Union([Type.Number(), Ref]);
 const Value = Type.Union([Type.String({ maxLength: 200 }), Type.Number(), Type.Boolean(), Type.Null()]);
 
-/** How Data lists a table, and its add sheet: words beside what they label. */
+/**
+ * How Data lists a table, and its add sheet: words beside what they label. A `when` column is a date with its time, as
+ * one cell ("15 November, 8 pm").
+ */
 const CollectionData = closed({
-  sort: Type.Array(closed({ by: Key, dir: literals(["asc", "desc"] as const) }), { maxItems: 3 }),
+  sort: Type.Array(closed({ by: Key, dir: literals(["asc", "desc"] as const) }), { maxItems: 4 }),
   columns: Type.Array(
     Type.Union([
       closed({ field: Key, label: opt(Text(40)) }),
       closed({ meta: literals(["added_by"] as const), label: opt(Text(40)) }),
       closed({ computed: literals(["on", "until", "shown_from"] as const), label: opt(Text(40)) }),
+      closed({ when: closed({ date: Key, time: opt(Key) }), label: opt(Text(40)) }),
     ]),
     { minItems: 1, maxItems: 8 },
   ),
@@ -172,8 +177,19 @@ const ChangeSchema = closed({
 const LayoutSchema = closed({
   /** The app's structure is the template's: no column edits, no card removal or reorder, no Customise, no export. */
   fixed: opt(Type.Boolean()),
+  /**
+   * Open tables a person keeps as lists of one thing, in their order, such as To-do's Work and Personal: the drawer
+   * offers to move a row between them (records/move.ts), and Home's `recent` reads them all.
+   */
+  lists: opt(Type.Array(Key, { minItems: 2, maxItems: 4 })),
   home: opt(
     closed({
+      /**
+       * Home's paper as one list of every row of `lists`, newest added first, under `heading`: each its `title`, how
+       * long ago it was added, when it's `due` with its `time`, struck through once `done`. An older build reads
+       * `entries` instead.
+       */
+      recent: opt(closed({ heading: Text(40), title: Key, due: Key, time: opt(Key), done: opt(Key) })),
       entries: opt(
         closed({
           table: Key,
@@ -191,12 +207,14 @@ const LayoutSchema = closed({
 
 /**
  * A template page's own sample: its day, the engine's facts, and a table's rows by key in place of the made-up ones, so
- * a card reading a table agrees with the figures the engine works out.
+ * a card reading a table agrees with the figures the engine works out. `added` is when each of a table's `records` was
+ * added, in their order, for what reads it (Home's Recently added); without it a row's time is made up.
  */
 const PreviewSchema = closed({
   today: Type.String({ pattern: "^\\d{4}-\\d{2}-\\d{2}$" }),
   facts: opt(Type.Unknown()),
   records: opt(Type.Record(Type.String(), Type.Array(Type.Record(Type.String(), Type.Unknown())))),
+  added: opt(Type.Record(Type.String(), Type.Array(Type.String({ format: "date-time" })))),
 });
 
 export const TemplateSpecSchema = Type.Object(
@@ -384,7 +402,12 @@ function checkV2(spec: TemplateSpec): string[] {
   for (const c of spec.collections) {
     if (c.write === "locked" && !spec.engine) errors.push(`collection ${c.key}: a locked table needs an engine, as only its commands write one`);
     if (c.signedField && !["currency", "number"].includes(fieldOf(c.key, c.signedField)?.type ?? "")) errors.push(`collection ${c.key}: signedField ${c.signedField} is not a currency or number field`);
-    for (const col of c.data?.columns ?? []) if ("field" in col && !fieldOf(c.key, col.field)) errors.push(`collection ${c.key}: data column ${col.field} is not a field`);
+    for (const col of c.data?.columns ?? []) {
+      if ("field" in col && !fieldOf(c.key, col.field)) errors.push(`collection ${c.key}: data column ${col.field} is not a field`);
+      if (!("when" in col)) continue;
+      if (fieldOf(c.key, col.when.date)?.type !== "date") errors.push(`collection ${c.key}: data column when.date ${col.when.date} is not a date field`);
+      if (col.when.time && !fieldOf(c.key, col.when.time)) errors.push(`collection ${c.key}: data column when.time ${col.when.time} is not a field`);
+    }
     for (const s of c.data?.sort ?? []) if (s.by !== "entry" && !fieldOf(c.key, s.by)) errors.push(`collection ${c.key}: data sorts by ${s.by}, not a field`);
     for (const f of c.data?.add?.fields ?? []) if (!fieldOf(c.key, f.field)) errors.push(`collection ${c.key}: data add field ${f.field} is not a field`);
   }
@@ -466,6 +489,28 @@ function checkV2(spec: TemplateSpec): string[] {
         push(refProblem(value, `${where}.${field}`));
       }
     });
+  }
+
+  const lists = spec.layout?.lists ?? [];
+  if (new Set(lists).size !== lists.length) errors.push("layout.lists: each table once");
+  for (const key of lists) {
+    if (!byKey.has(key)) errors.push(`layout.lists: unknown collection ${key}`);
+    else if (byKey.get(key)!.write === "locked") errors.push(`layout.lists: ${key} is locked, and a row moves only between open tables`);
+  }
+  const recent = spec.layout?.home?.recent;
+  if (recent) {
+    if (!lists.length) errors.push("layout.home.recent: it reads the tables of layout.lists, and there are none");
+    for (const key of lists.filter((k) => byKey.has(k))) {
+      const at = `layout.home.recent: ${key}`;
+      for (const field of [recent.title, recent.time]) if (field && !fieldOf(key, field)) errors.push(`${at} has no field ${field}`);
+      if (fieldOf(key, recent.due)?.type !== "date") errors.push(`${at}'s ${recent.due} is not a date field`);
+      if (recent.done && fieldOf(key, recent.done)?.type !== "boolean") errors.push(`${at}'s ${recent.done} is not a yes or no field`);
+    }
+  }
+  // The shared validator doesn't walk a record's values, so its times are checked here as well.
+  for (const [key, times] of Object.entries(spec.preview?.added ?? {})) {
+    if ((spec.preview?.records?.[key]?.length ?? 0) !== times.length) errors.push(`preview.added.${key}: one time for each of preview.records.${key}`);
+    times.forEach((at, i) => Number.isNaN(Date.parse(at)) && errors.push(`preview.added.${key}[${i}]: ${at} is not a time`));
   }
 
   const entries = spec.layout?.home?.entries;
