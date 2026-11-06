@@ -85,11 +85,18 @@ export type StreakData = { streak: Streak; days: StreakDay[]; today: string };
 /** A summary card's figure and, with `compare: "previous"` (and a period other than all), the previous period's up to the same point (previousPeriodToDate: 1 to 19 Sep on 19 Oct). */
 export type SummaryData = { value: number; previous: number | null };
 
-/** One read of a `blocks` card. A series carries `.count` and `.sum` over all its groups, not just the 24 it returns. */
+/** An entry as a `blocks` card's rows and days reads give it: its id, to open or tick it, and its values. */
+export type BlockRow = { id: string; data: Record<string, unknown> };
+
+/**
+ * One read of a `blocks` card. A series carries `.count` and `.sum` over all its groups, not just the 24 it returns. A
+ * days read gives each day that has entries, first day first, with how many it has and the first of them.
+ */
 export type BlockReadResult =
   | { kind: "value"; value: number }
   | { kind: "series"; points: SeriesPoint[]; count: number; sum: number }
-  | { kind: "rows"; rows: { id: string; data: Record<string, unknown> }[] };
+  | { kind: "rows"; rows: BlockRow[] }
+  | { kind: "days"; days: { day: string; count: number; rows: BlockRow[] }[] };
 
 /** One page of a `blocks` card's pager: what the page is (`key`, `from`, `to`, `name`, plus an engine's own figures) and its reads. */
 export type BlocksPage = {

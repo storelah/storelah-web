@@ -1,11 +1,11 @@
-// Salary breakdown, drawn from the template's own card: the hidden amount and its eye, the bar and its key, the ring, and
+// Salary breakdown, drawn from revision 1's card: the hidden amount and its eye, the bar and its key, the ring, and
 // the arrows that step it.
 import { fireEvent, screen } from "@testing-library/react-native";
 
 import { slices } from "@/renderer/tree/ring";
 import { COLORS } from "@/ui/tokens";
 
-import { CALENDAR, SALARY_BREAKDOWN } from "../../../../../packages/shared/test/expenses-v2";
+import { CALENDAR, SALARY_BREAKDOWN } from "../../../../../packages/shared/test/expenses-r1";
 import { drawCards, NOW, stateOf, TODAY_DATA } from "../../../test-utils/tree-fixture";
 
 jest.mock("@/lib/auth/client", () => ({ authClient: { getCookie: jest.fn(async () => "storelah.session=abc") } }));

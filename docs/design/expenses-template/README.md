@@ -4,8 +4,9 @@ The founder approved this flow, these components and this feel on 2026-11-03: "I
 experience, feel and components." **Build to it. Don't reinterpret it.**
 
 - **The reference is [`poc.html`](./poc.html).** It is the working prototype (published at
-  https://claude.ai/artifact/7Fcg9E5LvWVcgoMNTStmTD, version 28). Open it in a browser and click through it. When this
-  page and the prototype disagree, the prototype wins, except for the three limits at the end of this page.
+  https://claude.ai/artifact/7Fcg9E5LvWVcgoMNTStmTD, version 55). It holds Expenses and To-do, as one Home pages
+  through both. Open it in a browser and click through it. When this page and the prototype disagree, the prototype
+  wins, except for the three limits at the end of this page.
 - **Terms** are in [`CONTEXT.md`](../../../CONTEXT.md). Use those words in code, copy and docs.
 - **Implementing a screen?** Screenshot it beside the prototype and iterate until they match.
 
@@ -26,7 +27,9 @@ These are the founder's rules, reached by rejecting what broke them.
    Numbers are real and relatable: a salary, a Myvi loan, money to Mum.
 9. **Smooth, native motion.** Things slide and ease; nothing jumps. Finger-following pagers, not re-rendered pages. A tap
    brings what it opened into view.
-10. **Colour carries meaning.** Blue is the app. Green is money in. Red appears only when she goes over a limit.
+10. **Colour carries meaning.** Blue is the app and its charts. On the calendar, the Salary breakdown bar and its key,
+    green is money in, orange is commitments and yellow is spending. Grey is what hasn't happened yet: the forecast.
+    Red appears only when she goes over a limit.
 
 ## The money model
 
@@ -71,7 +74,9 @@ Sep 630, Oct 300.
 
 - **Header:** logo sphere (the wordmark's "o", never the "s" avatar), app name 29/34, ‹ › on the right. Date below in
   lighter grey, 17/22.
-- **Cards** on a finger-following pager, one app per page, each page its own height, easing 250 ms. Dots, then "Open ›".
+- **One slide per app**, on a finger-following pager: its cards, its dots and "Open ›", and its receipt move together,
+  so a swipe anywhere moves to the next app. Each slide is its own height, easing 250 ms. Expenses shows two cards:
+  Today, then Daily spending.
 - **Entries half** (`--paper`, `#043ecd`): a torn receipt top of 28 by 10 px teeth drawn by a mask, full phone width.
   "Entries" 26/32 in white, count 18/24 with › going to Data. Rows 56 high, 16 inset: title 18/24, day only 15/20
   ("Yesterday", "Today", "Fri 13 Nov"), value on the right, no category and no time. A tap opens the row's drawer.
@@ -80,10 +85,25 @@ Sep 630, Oct 300.
   blue-white, no ring. It's on all three apps' Home, the app page and Notifications; never on setup, the template or Data.
   The bar's fade and the home indicator follow what's under them.
 
-### Expenses → Overview (three cards, badge numbers are for review only)
+### Expenses → Overview (the pay month, then four cards; badge numbers are for review only)
 
-**1. Daily spending.** Title with an info icon. "RM 21" 32/38, "left today" dotted. Thin bar in the chart blue, red once
-over. Tapping the icon or "left today" opens the short reasoning, in her numbers:
+**The pay month** sits above the cards, with no card of its own. "Pay month" in small grey, then **This November**
+(other months by name, the year only when it isn't this one's) with ⓘ, and ‹ › of 32 px on the right. Under it the
+pill `25 Oct – 24 Nov ⌄`, the field that moves this month's start. It is one pay month for the whole page: ‹ ›, or a
+swipe on Daily spending's chart or the calendar, moves the header and all four cards together, from the first pay month
+to 6 ahead, and clears a picked day.
+
+ⓘ opens the month's drawer: its name and dates, then rows with a small note each: **Money in** ("Salary and anything
+extra", or "Expected on payday" ahead) behind the eye, **Commitments** ("Leave on their own dates"), **Spent** ("So far
+this pay month", "In October", "Nothing yet") and **Saving planned** ("20% of what's left after commitments"). Under
+them two tiles: "Planned a day" (RM 33, "Spread over 31 days") and "Now a day" (RM 21, "To stay on track"). A past
+month's second tile is "Spent a day" ("On average"); a month ahead shows only "Planned a day".
+
+**1. Today.** `RM 21` and "left today", or `RM 24` "over today" in red. No bar, no percentage.
+
+**2. Daily spending.** Title with an info icon. `RM 21 ~~RM 33~~ a day`: today's Daily limit, with what was planned
+struck through beside it only when the two round differently. The figure turns red once nothing is left. The icon
+opens a drawer, "Why RM 21 a day", with the short reasoning in her numbers:
 
 > You planned to keep **RM 254** (20%) after commitments.
 > So you can spend **RM 1,016** this month, or **RM 33** a day.
@@ -94,34 +114,33 @@ The last line follows her situation: "You can spend RM 61 a day and stay on trac
 until payday"; plus "Today's RM 5 leaves RM 16" or "Today's RM 45 puts you RM 24 over". The first month stops after two
 lines. No formula.
 
-Below: "Spent each day since payday" columns with the dotted recommended line (RM 33), and today marked. In Expenses this
-chart is a pager of past pay months ("Spent each day in September"); Home keeps one month. A picked day's bar turns
-darker, and its heading becomes `Sun 8 Nov · RM 38` with ✕.
+Below, one column a day: "Spent each day since payday", "Spent each day in September", or "Forecast for December". A
+soft line over a light area marks what was planned a day, behind the days that have passed. Days ahead have grey
+forecast bars at what they may take (today's limit this month, the plan in a later one), and today's column draws its
+forecast bar behind what was spent. "Actual" and "Forecast" sit under this month's chart, "Forecast" alone under a later
+month's. Tips: `8 Nov / RM 38`; `15 Nov, today / Actual RM 0 / Forecast RM 21`; `20 Nov / Forecast RM 21 / To stay on
+track`.
 
-**2. Calendar.** Title; `November 2026` left aligned with ‹ › together on the right; under it a light-blue pill
-`25 Oct – 24 Nov ⌄`, the field that moves this month's start. Months slide on a pager, 4 back and 6 ahead, easing height.
-Grid Monday first, only this pay month's dates, 7 even columns, a small month name above a pay month's first date and the
-1st. Today is a 28 px circle in the chart blue.
+**3. Calendar.** Title, then the months on a pager, easing height. Grid Monday first, only this pay month's dates, 7
+even columns, a small month name above a pay month's first date and the 1st. Today is a 28 px circle in the chart blue.
 
-Marks are filled circles with a white stroke: green `+` Money in, dark blue `−` commitment, lighter blue `−` spending.
-Under the grid, a hairline and rows: Money in, Commitments, Spent. An ended commitment shows a quiet line in the first
-pay month after it ("SPayLater ended 31 Jan") and is absent from then on. A moved month says "Moved from 25 Oct. Kept in
-Oct and Nov changed."
+Marks are filled circles with a white stroke: green `+` Money in, orange `−` commitment, yellow `−` spending. With no
+date picked nothing sits under the grid but an ended commitment's quiet line in the first pay month after it
+("SPayLater ended 31 Jan"), absent from then on. A moved month says "Moved from 25 Oct. Kept in Oct and Nov changed."
 
 Tapping a date that has come, or one with something on it:
 - brings the foot of the calendar into view above the floating bar, smoothly;
 - marks the date like a selected tab (white fill, hairline);
-- replaces the rows with white cards, 44 high, radius 12: `Salary ⊕ RM ▒▒▒ ⌄`, `To Mum Commitment ⊖ RM 300 ⌄`. A card
-  opens in place to its full details, one at a time;
-- adds `Spent ⊖ RM 42 ›`, which scrolls up to Daily spending, slides its chart to that pay month and darkens that bar;
-- adds, with no card, "Daily limit" dotted and `RM 42 / RM 32.77` (the limit smaller and grey), over a bar: chart blue
-  within; past it the whole bar turns red with a notch at the limit, and RM x turns red. The limit is the Daily limit as
-  it stood that morning, so today's matches "RM 21 left today".
+- shows its heading, **15th November** expenses, then white cards, 44 high, radius 12: `Salary ⊕ RM ▒▒▒ ⌄`,
+  `To Mum Commitment ⊖ RM 300 ⌄`. A card opens in place to its full details, one at a time;
+- adds `Spent ⊖ RM 42 ⌄`, which opens in place into one row per thing bought (its name, its category, its amount);
+  each row opens its own entry. A date with nothing spent says "Nothing spent", or "Nothing spent yet" today.
 
-**3. Salary breakdown.** `November 2026` left, ‹ › right. `RM ▒▒▒▒` with an eye toggle: salary is hidden by default as a
-shimmering skeleton, and the eye also covers Money in on the calendar. A stacked bar of Commitments, Spent, Kept, then its
-key. Commitments and Spent have one-line tap details; Kept has its aim. Then a ring, "Spent on" in its centre, with
-categories and amounts beside it in the same key rows, following this card's month. Each category keeps its shade.
+**4. Salary breakdown.** It follows the pay month above, with no month header of its own. `RM ▒▒▒▒` with an eye
+toggle: salary is hidden by default as a shimmering skeleton, and the eye also covers Money in on the calendar and in
+the month's drawer. A stacked bar of Commitments (orange), Spent (yellow), Kept (blue), then its key. Commitments and
+Spent have one-line tap details; Kept has its aim. Then a ring, "Spent on" in its centre, with categories and amounts
+beside it in the same key rows. The ring stays blue, and each category keeps its shade.
 
 There is no "Kept each month" card.
 
@@ -166,10 +185,13 @@ quieter text (`14 Nov 2026, 1.23 pm`); it only moves when something really chang
 | Token | Light | Dark |
 |---|---|---|
 | Receipt `--paper` | `#043ecd` | `#043ecd` |
-| Commitments `--b1`, marks `--sign-commit` | `#043ecd` | `#90caf9`, mark `#043ecd` |
-| Spent, chart `--b2`, mark `--sign-spend` | `#2196f3` | `#2196f3` |
+| Chart columns, Spent's planned zone `--c-spent` (`--b2`) | `#2196f3` | `#2196f3` |
 | Kept `--b3` | `#64b5f6` | `#64b5f6` |
-| Calendar `+` | `#0e8456` | `#0e8456` |
+| Ring, by category `--b1` to `--b5` | `#043ecd` `#2196f3` `#64b5f6` `#90caf9` `#bbdefb` | `#90caf9` `#2196f3` `#64b5f6` `#bbdefb` `#42a5f5` |
+| Money in mark `--cal-in` | `#22a55a` | `#22a55a` |
+| Commitments: mark, key and bar `--cal-commit` | `#e8590c` | `#e8590c` |
+| Spending: mark, key and bar `--cal-spend` | `#e0a100` | `#e0a100` |
+| Forecast bars `--fc` | `#d6d6db` | `#3e3e45` |
 | Over `--c-over` | `#dc2626` | `#f87171` |
 | Brand (setup CTA, wheel) | `#185aff` | `#185aff` |
 

@@ -88,6 +88,32 @@ test("every pay month's figures match the running prototype", () => {
   });
 });
 
+test("a pay month's title, its forecast and what was spent a day, as its sheet and chart say them", () => {
+  const facts = aina();
+  const at = (pm: number) => payMonth(facts, pm);
+  assert.deepEqual([0, 3, 4, 5, 6].map((pm) => at(pm).title), ["July", "October", "This November", "December", "January 2027"]);
+  // The year shows when it isn't the pay month under way's: on 26 Dec that is January 2027's.
+  const boxing = { ...facts, today: "2026-12-26" };
+  assert.deepEqual([5, 6, 7].map((pm) => payMonth(boxing, pm).title), ["December 2026", "This January", "February"]);
+  // Passed: no forecast. Under way: today's Daily limit, RM 21. Later: what's planned a day.
+  assert.equal(at(3).forecast, null);
+  assert.equal(at(4).forecast, rm(21));
+  assert.equal(at(4).forecast, today(facts).limit);
+  assert.equal(at(5).forecast, rm(33.87));
+  assert.equal(at(5).forecast, at(5).perDay);
+  // On average: October's RM 1,150 over 30 days, November's RM 806 over 31, nothing yet in December.
+  assert.equal(at(3).spentPerDay, rm(38.33));
+  assert.equal(at(4).spentPerDay, rm(26));
+  assert.equal(at(5).spentPerDay, 0);
+});
+
+test("a first month's forecast is that morning's limit, in whole ringgit", () => {
+  const facts = firstMonth("2026-11-15");
+  assert.equal(payMonth(facts, 0).title, "This November");
+  assert.equal(payMonth(facts, 0).forecast, rm(33));
+  assert.equal(payMonth(facts, 0).forecast, today(facts).limit);
+});
+
 test("the daily limit each morning matches the running prototype", () => {
   // Spent that day, and the limit as it stood that morning, from poc.html's limitOn, 25 Oct to today.
   const golden = [

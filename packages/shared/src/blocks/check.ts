@@ -21,7 +21,10 @@ import {
   DAY_VALUES,
   ENGINE_GROUPS,
   ENGINE_KINDS,
+  MAX_READ_DAYS,
+  NESTED_TAP_KEYS,
   OPENS_SINCE,
+  READ_KINDS,
   SHEETS,
   STEP_KIND_SINCE,
   Read,
@@ -65,18 +68,24 @@ function nodesOf(tree: unknown): Visit[] {
 function tapsOf(node: Node): { where: string; list: unknown[] }[] {
   const taps: { where: string; list: unknown[] }[] = [];
   for (const key of TAP_KEYS) if (Array.isArray(node[key])) taps.push({ where: key, list: node[key] as unknown[] });
-  const pill = node.pill as { tap?: unknown } | undefined;
-  if (isObject(pill) && Array.isArray(pill.tap)) taps.push({ where: "pill.tap", list: pill.tap });
+  for (const key of NESTED_TAP_KEYS) {
+    const holder = node[key];
+    if (isObject(holder) && Array.isArray(holder.tap)) taps.push({ where: `${key}.tap`, list: holder.tap });
+  }
   return taps;
 }
 
-/** Every condition in a node (`if`, `open`, `overIf`, each line's `if`, each key row's `if`). */
+/** Every condition in a node (`if`, `open`, `overIf`, and each line's, key row's and tile's `if` and `overIf`). */
 function condsOf(node: Node): { where: string; cond: unknown }[] {
   const conds: { where: string; cond: unknown }[] = [];
   for (const key of ["if", "open", "overIf"]) if (node[key] !== undefined) conds.push({ where: key, cond: node[key] });
-  for (const list of ["lines", "rows"]) {
+  for (const list of ["lines", "rows", "tiles"]) {
     const items = node[list];
-    if (Array.isArray(items)) items.forEach((l, i) => isObject(l) && l.if !== undefined && conds.push({ where: `${list}[${i}].if`, cond: l.if }));
+    if (!Array.isArray(items)) continue;
+    items.forEach((item, i) => {
+      if (!isObject(item)) return;
+      for (const key of ["if", "overIf"]) if (item[key] !== undefined) conds.push({ where: `${list}[${i}].${key}`, cond: item[key] });
+    });
   }
   return conds;
 }
@@ -191,7 +200,10 @@ function calcsIn(value: unknown, where: string, out: { where: string; calc: Reco
 
 /** Every text an author wrote in a node: words with holes, never a reference or an enum. */
 function textsIn(node: Record<string, unknown>, where: string, out: { where: string; text: string }[]): void {
-  const TEXT_KEYS = new Set(["text", "caption", "pastCaption", "overCaption", "label", "detail", "center", "empty", "spentLabel", "tip", "today", "later", "line"]);
+  const TEXT_KEYS = new Set([
+    ...["text", "caption", "pastCaption", "futureCaption", "overCaption", "label", "detail", "note", "center", "empty", "spentLabel", "tip"],
+    ...["eyebrow", "sub", "head", "today", "later", "line", "actual", "forecast"],
+  ]);
   for (const [k, v] of Object.entries(node)) {
     if (k === "kids" || k === "fallback") continue;
     if (typeof v === "string" && TEXT_KEYS.has(k) && !REF.test(v)) out.push({ where: `${where}.${k}`, text: v });
@@ -211,6 +223,7 @@ function stateNeeds(config: BlocksConfig): { state: string; type: string; where:
     if (!isObject(node)) continue;
     if (typeof node.pick === "string") needs.push({ state: node.pick, type: "date", where: `${where}.pick` });
     if (typeof node.show === "string") needs.push({ state: node.show, type: "bool", where: `${where}.show` });
+    if (node.b === "sheet" && typeof node.state === "string") needs.push({ state: node.state, type: "bool", where: `${where}.state` });
     if (typeof node.hiddenUnless === "string") needs.push({ state: node.hiddenUnless, type: "bool", where: `${where}.hiddenUnless` });
     if (Array.isArray(node.rows)) node.rows.forEach((r, i) => isObject(r) && typeof r.hiddenUnless === "string" && needs.push({ state: r.hiddenUnless, type: "bool", where: `${where}.rows[${i}].hiddenUnless` }));
     for (const { where: tw, list } of tapsOf(node)) {
@@ -284,6 +297,8 @@ export function checkBlocks(config: BlocksConfig, ctx: BlocksContext): string[] 
     const a = actionEntry(String(action.do));
     if (a && a.since > catalogue) errors.push(`${where}: ${a.name} needs catalogue ${a.since}`);
     if (action.do === "navigate" && typeof action.table === "string" && !tables.has(action.table)) errors.push(`${where}: unknown table ${action.table}`);
+    // A day's spent rows are the only list whose items are entries; elsewhere $item is a day or a group.
+    if (action.do === "openRow" && (action.row !== "$item.id" || !where.includes(".spentRows.tap["))) errors.push(`${where}: openRow opens an entry of a day's spent rows, $item.id`);
     if (action.do === "toggleDone") {
       if (own?.write === "locked" || engineTables.has(config.collection)) errors.push(`${where}: toggleDone can't write ${config.collection}, which only its engine writes`);
       const done = own?.fields.find((f) => f.key === config.doneField);
@@ -292,6 +307,21 @@ export function checkBlocks(config: BlocksConfig, ctx: BlocksContext): string[] 
     }
   }
   if (config.doneAtField && own && !own.fields.some((f) => f.key === config.doneAtField && DATED.includes(f.type))) errors.push(`doneAtField: ${config.doneAtField} must be a date field of ${config.collection}`);
+
+  // An eye flips a state, and a day's spent rows show fields of the table their read reads.
+  for (const { node, where } of nodesOf(config.tree)) {
+    if (!isObject(node)) continue;
+    if (Array.isArray(node.rows)) node.rows.forEach((r, i) => isObject(r) && r.eye && !r.hiddenUnless && errors.push(`${where}.rows[${i}]: the eye needs hiddenUnless, the state it flips`));
+    const spent = node.spentRows as SpentRowsConfig | undefined;
+    const read = spent ? reads.get(parseRef(spent.rows)?.path[0] ?? "") : undefined;
+    const key = read ? (read.table ?? config.collection) : "";
+    const table = tables.get(key);
+    if (!spent || !table) continue;
+    for (const attr of ["titleField", "subField", "valueField"] as const) {
+      const field = spent[attr];
+      if (field && !table.fields.some((f) => f.key === field)) errors.push(`${where}.spentRows.${attr}: ${key} has no field ${field}`);
+    }
+  }
 
   // References.
   const uses: Use[] = [];
@@ -311,7 +341,7 @@ export function checkBlocks(config: BlocksConfig, ctx: BlocksContext): string[] 
   for (const { node, where } of nodesOf(config.tree)) {
     if (!isObject(node)) continue;
     for (const [attr, allowed] of Object.entries(REF_KINDS[node.b] ?? {})) {
-      const ref = node[attr];
+      const ref = attr.split(".").reduce<unknown>((at, k) => (isObject(at) ? at[k] : undefined), node);
       if (typeof ref !== "string" || !REF.test(ref)) continue;
       const kind = refKind(ref, scopes);
       if (kind && !allowed.includes(kind)) errors.push(`${where}.${attr}: ${ref} is ${KIND_WORDS[kind] ?? kind}, not ${allowed.map((k) => KIND_WORDS[k] ?? k).join(" or ")}`);
@@ -340,7 +370,7 @@ export function checkBlocks(config: BlocksConfig, ctx: BlocksContext): string[] 
 
 type ReadConfig = {
   table?: string;
-  kind: "value" | "series" | "rows";
+  kind: (typeof READ_KINDS)[number];
   aggregate?: string;
   field?: string;
   groupBy?: { field: string; bucket: string };
@@ -348,6 +378,8 @@ type ReadConfig = {
   filters?: { field: string }[];
   sort?: { field: string };
 };
+
+type SpentRowsConfig = { rows: string; titleField: string; subField?: string; valueField?: string };
 
 function readProblems(name: string, read: ReadConfig, config: BlocksConfig, ctx: BlocksContext, money: boolean): string[] {
   const errors: string[] = [];
@@ -361,7 +393,7 @@ function readProblems(name: string, read: ReadConfig, config: BlocksConfig, ctx:
     if (!f) errors.push(`${at}.${label}: ${key} has no field ${k}`);
     else if (types && !types.includes(f.type)) errors.push(`${at}.${label}: ${k} must be ${what}`);
   };
-  if (read.kind !== "rows") {
+  if (read.kind === "value" || read.kind === "series") {
     if (!read.aggregate) errors.push(`${at}: ${read.kind} reads need an aggregate`);
     else if (read.aggregate !== "count") {
       if (!read.field) errors.push(`${at}: field is required unless aggregate is count`);
@@ -372,7 +404,7 @@ function readProblems(name: string, read: ReadConfig, config: BlocksConfig, ctx:
     if (!read.groupBy) errors.push(`${at}: series reads need groupBy`);
     else field(read.groupBy.field, "groupBy.field", read.groupBy.bucket === "value" ? undefined : DATED, "a date field");
   } else if (read.groupBy) errors.push(`${at}: groupBy is only for series reads`);
-  if (read.sort && read.kind !== "rows") errors.push(`${at}: sort is only for rows reads`);
+  if (read.sort && read.kind !== "rows" && read.kind !== "days") errors.push(`${at}: sort is only for rows and days reads`);
   field(read.sort?.field, "sort.field");
   (read.filters ?? []).forEach((f, i) => field(f.field, `filters[${i}].field`));
   const p = read.period;
@@ -386,6 +418,8 @@ function readProblems(name: string, read: ReadConfig, config: BlocksConfig, ctx:
     if (dateKey) field(dateKey, "period.field", DATED, "a date field");
     else if (!table.fields.some((f) => DATED.includes(f.type))) errors.push(`${at}.period: ${key} has no date field to read the period by`);
   }
+  // A days read sends every entry of every day, so its days are bounded: a page, a week or a month, never a year.
+  if (read.kind === "days" && (!p || p.upTo || p.preset === "year")) errors.push(`${at}: a days read covers a pay month, a month, a week or a day, at most ${MAX_READ_DAYS} days`);
   if (money && p?.by !== "payMonth") errors.push(`${at}: a money card reads by pay month only`);
   return errors;
 }
@@ -397,14 +431,14 @@ type Scopes = {
   pages: boolean;
 };
 
-/** What a reference names, by the block attributes that take one. `series` and `rows` are reads of that kind. */
-type RefKind = ValueKind | "series" | "rows" | "value" | "state" | "item";
+/** What a reference names, by the block attributes that take one. `series`, `rows` and `days` are reads of that kind. */
+type RefKind = ValueKind | "series" | "rows" | "days" | "value" | "state" | "item";
 
-/** The kinds each block's reference attributes take. */
+/** The kinds each block's reference attributes take, by the attribute's path in the node. */
 const REF_KINDS: Record<string, Record<string, readonly RefKind[]>> = {
   payCalendar: { days: ["list", "series"] },
   dayColumns: { days: ["list", "series"] },
-  dayCards: { days: ["list", "series"] },
+  dayCards: { days: ["list", "series"], "spentRows.rows": ["days"] },
   limitBar: { days: ["list", "series"] },
   note: { lines: ["list"] },
   keyRows: { items: ["list", "series"] },
@@ -421,6 +455,7 @@ const KIND_WORDS: Partial<Record<RefKind, string>> = {
   list: "a list",
   series: "a series",
   rows: "rows",
+  days: "entries by day",
   value: "a value",
   state: "a state",
   item: "an item",
@@ -521,7 +556,13 @@ export function blocksFieldKeys(config: BlocksConfig): string[] {
     for (const k of [read.field, read.groupBy?.field, read.period?.field, read.sort?.field, ...(read.filters ?? []).map((f) => f.field)]) if (k) keys.add(k);
   }
   for (const k of [config.doneField, config.doneAtField]) if (k) keys.add(k);
-  for (const { node } of nodesOf(config.tree)) if (isObject(node) && node.b === "taskRows") for (const k of [node.title, node.due]) if (typeof k === "string") keys.add(k);
+  for (const { node } of nodesOf(config.tree)) {
+    if (!isObject(node)) continue;
+    if (node.b === "taskRows") for (const k of [node.title, node.due]) if (typeof k === "string") keys.add(k);
+    const spent = node.spentRows as SpentRowsConfig | undefined;
+    const read = isObject(spent) ? (config.reads as Record<string, ReadConfig> | undefined)?.[parseRef(spent.rows)?.path[0] ?? ""] : undefined;
+    if (spent && read && (read.table ?? config.collection) === config.collection) for (const k of [spent.titleField, spent.subField, spent.valueField]) if (k) keys.add(k);
+  }
   return [...keys];
 }
 

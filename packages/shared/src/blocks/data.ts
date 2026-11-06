@@ -9,14 +9,15 @@
  * (`?surface=home`), the current page only. The money engine adds its own figures to a pay month's page.
  */
 import { payMonth, today as todayValues, type MoneyFacts } from "../money/values";
-import type { Ymd } from "../money/ymd";
+import { addDays, type Ymd } from "../money/ymd";
 import type { BlockReadResult, BlocksData, BlocksPage } from "../records/component-data";
 import type { BlocksConfig } from "../registry/types/blocks";
+import { MAX_READ_DAYS, type READ_KINDS } from "./catalogue";
 import { aroundCurrent, inWindow, pageOf, pageWindow, readRange, wirePayMonth, wireToday, type PageInfo, type PageKey, type PageWindow, type ReadPeriod } from "./pages";
 
 export type BlockRead = {
   table?: string;
-  kind: "value" | "series" | "rows";
+  kind: (typeof READ_KINDS)[number];
   aggregate?: "sum" | "count" | "avg" | "min" | "max";
   field?: string;
   groupBy?: { field: string; bucket: "value" | "day" | "week" | "month" };
@@ -43,6 +44,17 @@ export class PageNotFound extends Error {}
 
 const isPageRead = (r: BlockRead) => r.period?.offset === "page";
 
+/**
+ * The days a read covers. A days read sends every entry of each day, so it keeps at most MAX_READ_DAYS, the last of
+ * them, as dayBuckets keeps a long range's end; one with no period of its own reads the days up to today.
+ */
+function daysOf(read: BlockRead, range: ReadJob["range"], today: Ymd): ReadJob["range"] {
+  if (read.kind !== "days") return range;
+  const to = range?.to ?? addDays(today, 1);
+  const earliest = addDays(to, -MAX_READ_DAYS);
+  return { from: range?.from && range.from > earliest ? range.from : earliest, to };
+}
+
 /** What to read and send for a card. Throws when the card names engine values and there are no facts. */
 export function planBlocks(config: BlocksConfig, opts: PlanOptions): BlocksPlan {
   const { today } = opts;
@@ -57,7 +69,7 @@ export function planBlocks(config: BlocksConfig, opts: PlanOptions): BlocksPlan 
   const tableOf = (r: BlockRead) => r.table ?? config.collection;
   for (const [name, read] of reads) {
     if (isPageRead(read)) continue;
-    jobs.push({ id: name, name, table: tableOf(read), read, range: readRange(read.period, today, null, state), page: null });
+    jobs.push({ id: name, name, table: tableOf(read), read, range: daysOf(read, readRange(read.period, today, null, state), today), page: null });
   }
   const pages = config.pages;
   if (!pages) return plan;
@@ -74,7 +86,7 @@ export function planBlocks(config: BlocksConfig, opts: PlanOptions): BlocksPlan 
     plan.pages.push({ key, page: page as BlocksPage["page"] });
     for (const [name, read] of reads) {
       if (!isPageRead(read)) continue;
-      jobs.push({ id: `${key}:${name}`, name, table: tableOf(read), read, range: readRange(read.period, today, info, state), page: key });
+      jobs.push({ id: `${key}:${name}`, name, table: tableOf(read), read, range: daysOf(read, readRange(read.period, today, info, state), today), page: key });
     }
   }
   return plan;

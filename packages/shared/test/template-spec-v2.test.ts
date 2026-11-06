@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { lintPage } from "../src/registry/rules";
+import type { BlocksConfig } from "../src/registry/types/blocks";
 import { checkTemplateSpec, migrateSpecComponents, toBlueprint, type TemplateSpec } from "../src/templates/spec";
 import { EXPENSES_V2 } from "./expenses-v2";
 
@@ -17,6 +18,22 @@ test("the Expenses v2 fixture passes the seed path: no errors and no warnings, i
   assert.deepEqual(check.warnings, []);
   const day = check.spec.collections.find((c) => c.key === "commitments")!.fields.find((f) => f.key === "day")!;
   assert.equal(day.type, "text");
+});
+
+test("one pay month moves the page: every pager shares `pm`, of one type, from the first pay month to six ahead", () => {
+  const cards = EXPENSES_V2.components.filter((c) => c.type === "blocks").map((c) => c.config as BlocksConfig);
+  const paged = cards.filter((c) => c.pages);
+  assert.deepEqual(paged.map((c) => c.key), ["pay_month", "daily_spending", "calendar", "salary_breakdown"]);
+  for (const c of paged) {
+    const { onSwipe: _, ...pages } = c.pages!;
+    assert.deepEqual(pages, { by: "payMonth", state: "pm", from: "first", to: 6 }, c.key);
+    assert.deepEqual((c.state as Record<string, unknown>).pm, { type: "period", default: "current", shared: true }, c.key);
+  }
+  // A swipe or the header's arrows clear the calendar's day, which every card that moves the page shares.
+  for (const c of paged.filter((p) => p.key !== "salary_breakdown")) assert.deepEqual(c.pages?.onSwipe, [{ do: "set", state: "calDay", to: null }], c.key);
+  const twoTypes = copy(EXPENSES_V2);
+  (twoTypes.components[3].config as { state: Record<string, unknown> }).state.pm = { type: "date", default: null, shared: true };
+  assert.ok(errorsOf(twoTypes).some((e) => /shared state pm is a date here and a period on another card/.test(e)), errorsOf(twoTypes).join("\n"));
 });
 
 test("a locked table forms no page warning, an open one still needs its form", () => {

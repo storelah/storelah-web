@@ -1,7 +1,11 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { MAX_READ_DAYS } from "../src/blocks/catalogue";
+import { planBlocks } from "../src/blocks/data";
+import { addLocalDays } from "../src/format";
 import { bucketLabel } from "../src/records/shape";
+import type { BlocksConfig } from "../src/registry/types/blocks";
 import { leaderLabel } from "../src/render/leaderboard";
 import type { MoneyFacts } from "../src/money/values";
 import type { TemplateComponent, TemplateSpec } from "../src/templates/spec";
@@ -171,4 +175,58 @@ test("a summary's previous figure stops at the same point of the previous period
   const t = P.previewTables({ collections: [EXPENSES] }, { expenses: rows }, DAY).get("expenses")!;
   const cfg = { collection: "expenses", label: "Spent this month", aggregate: "sum" as const, field: "amount", period: "month" as const, compare: "previous" as const, goodDirection: "down" as const };
   assert.deepEqual(P.previewSummary(t, cfg, DAY), { value: 1072.4, previous: 704 });
+});
+
+// A log with a day of 26 entries in October: a days read sends each day that has any, first day first, how many it
+// has, and the first of them by its sort, at most 24 a day.
+test("a days read gives each day its count and its first entries, and keeps to the page", () => {
+  const LOG = {
+    key: "log",
+    label: "Log",
+    description: "Each thing done.",
+    fields: [
+      { key: "what", label: "What", type: "text" as const, description: "", options: {} },
+      { key: "date", label: "Date", type: "date" as const, description: "", options: {} },
+      { key: "n", label: "N", type: "number" as const, description: "", options: {} },
+    ],
+  };
+  const rows = [
+    { what: "late September", date: "2026-09-30", n: 1 },
+    ...Array.from({ length: 26 }, (_, i) => ({ what: `busy ${i}`, date: "2026-10-14", n: 26 - i })),
+    { what: "second", date: "2026-10-02", n: 2 },
+    { what: "first", date: "2026-10-02", n: 1 },
+    { what: "November", date: "2026-11-01", n: 1 },
+  ];
+  const tables = P.previewTables({ collections: [LOG] }, { log: rows }, TODAY);
+  const cfg = {
+    key: "log_days",
+    collection: "log",
+    summary: { figure: 0, caption: "done" },
+    state: { month: { type: "period", default: "current" } },
+    pages: { by: "month", state: "month", from: -1, to: "current" },
+    reads: { byDay: { kind: "days", period: { by: "calendar", preset: "month", offset: "page" }, sort: { field: "n", direction: "asc" } } },
+    tree: { b: "pager", id: "months", kids: [{ b: "text", id: "t", text: "{page.name}" }] },
+  } as unknown as BlocksConfig;
+  const data = P.previewBlocks(tables.get("log")!, cfg, TODAY, tables);
+  const october = data.pages!["2026-10"].reads.byDay;
+  assert.ok(october.kind === "days");
+  assert.deepEqual(
+    october.days.map((d) => [d.day, d.count, d.rows.length]),
+    [
+      ["2026-10-02", 2, 2],
+      ["2026-10-14", 26, 24],
+    ],
+  );
+  assert.deepEqual(october.days[0].rows.map((r) => r.data.what), ["first", "second"]);
+  assert.deepEqual(october.days[1].rows.slice(0, 2).map((r) => r.data.n), [1, 2]);
+  const september = data.pages!["2026-09"].reads.byDay;
+  assert.deepEqual(september.kind === "days" && september.days.map((d) => d.day), ["2026-09-30"]);
+});
+
+test("a days read covers at most its days, the last of a longer period, or the days up to today with none", () => {
+  const read = (period?: unknown) =>
+    planBlocks({ key: "k", collection: "log", summary: { figure: 0, caption: "x" }, reads: { r: { kind: "days", period } }, tree: { b: "text", id: "t", text: "x" } } as unknown as BlocksConfig, { today: TODAY }).jobs[0].range;
+  assert.deepEqual(read({ by: "calendar", preset: "month" }), { from: "2026-10-01", to: "2026-11-01" });
+  assert.deepEqual(read({ by: "calendar", preset: "year" }), { from: addLocalDays("2027-01-01", -MAX_READ_DAYS), to: "2027-01-01" });
+  assert.deepEqual(read(), { from: addLocalDays(TODAY, 1 - MAX_READ_DAYS), to: addLocalDays(TODAY, 1) });
 });

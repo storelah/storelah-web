@@ -643,6 +643,26 @@ export function previewCustom(t: PreviewTable, queries: CustomQuery[], today: st
 
 // ---- blocks ----------------------------------------------------------------------------------------------------------
 
+/** records.ts readOrder: newest added first, or by the sort field (nulls last), then the one added first. */
+function readOrder(t: PreviewTable, sort: ReadJob["read"]["sort"]): (a: PreviewEntry, b: PreviewEntry) => number {
+  if (!sort) return (a, b) => b.seq - a.seq;
+  const field = fieldOf(t, sort.field);
+  const key = (e: PreviewEntry): number | string | null => {
+    if (sort.field === t.col.dateFieldKey) return e.at;
+    if (field?.type === "date" || field?.type === "datetime") return tsOf(t, e, sort.field);
+    if (field?.type === "number" || field?.type === "currency") return num(e.data[sort.field]);
+    return text(e.data[sort.field]);
+  };
+  const sign = sort.direction === "asc" ? 1 : -1;
+  return (a, b) => {
+    const ka = key(a);
+    const kb = key(b);
+    if (ka === null || kb === null) return ka === kb ? a.seq - b.seq : ka === null ? 1 : -1;
+    const c = typeof ka === "number" ? ka - (kb as number) : cmp(ka, kb as string);
+    return sign * c || a.seq - b.seq;
+  };
+}
+
 /** records.ts blockReads over the sample entries: one job's result. */
 function blockRead(t: PreviewTable, job: ReadJob): BlockReadResult {
   const q = job.read;
@@ -666,26 +686,19 @@ function blockRead(t: PreviewTable, job: ReadJob): BlockReadResult {
       sum: round2(groups.reduce((n, g) => n + g.value, 0)),
     };
   }
-  const sort = q.sort;
-  const field = sort ? fieldOf(t, sort.field) : undefined;
-  const key = (e: PreviewEntry): number | string | null => {
-    if (!sort) return null;
-    if (sort.field === t.col.dateFieldKey) return e.at;
-    if (field?.type === "date" || field?.type === "datetime") return tsOf(t, e, sort.field);
-    if (field?.type === "number" || field?.type === "currency") return num(e.data[sort.field]);
-    return text(e.data[sort.field]);
-  };
-  const sign = sort?.direction === "asc" ? 1 : -1;
-  const sorted = !sort
-    ? [...scoped].sort((a, b) => b.seq - a.seq)
-    : [...scoped].sort((a, b) => {
-        const ka = key(a);
-        const kb = key(b);
-        if (ka === null || kb === null) return ka === kb ? a.seq - b.seq : ka === null ? 1 : -1;
-        const c = typeof ka === "number" ? ka - (kb as number) : cmp(ka, kb as string);
-        return sign * c || a.seq - b.seq;
-      });
-  return { kind: "rows", rows: sorted.slice(0, Math.min(q.limit ?? 12, MAX_CUSTOM_ROWS)).map((e) => ({ id: e.id, data: e.data })) };
+  const sorted = [...scoped].sort(readOrder(t, q.sort));
+  const row = (e: PreviewEntry) => ({ id: e.id, data: e.data });
+  if (q.kind === "rows") return { kind: "rows", rows: sorted.slice(0, Math.min(q.limit ?? 12, MAX_CUSTOM_ROWS)).map(row) };
+  // Each local day with entries, first day first: how many it has, and the first `limit` of them.
+  const byDay = new Map<string, PreviewEntry[]>();
+  for (const e of sorted) {
+    const ms = when(e);
+    if (ms === null) continue;
+    const day = local(ms).day;
+    byDay.set(day, [...(byDay.get(day) ?? []), e]);
+  }
+  const perDay = Math.min(q.limit ?? MAX_CUSTOM_ROWS, MAX_CUSTOM_ROWS);
+  return { kind: "days", days: [...byDay].sort(([a], [b]) => cmp(a, b)).map(([day, es]) => ({ day, count: es.length, rows: es.slice(0, perDay).map(row) })) };
 }
 
 /**

@@ -31,7 +31,7 @@ one-click path. Expenses, with `fields`, `components` and `preview.facts` abridg
 ```json
 {
   "specVersion": 2,
-  "revision": 1,
+  "revision": 2,
   "app": { "name": "Expenses", "slug": "finance", "description": "...", "icon": "wallet", "iconColor": "green" },
   "collections": [
     { "key": "expenses", "label": "Spending", "description": "...", "fields": ["item, amount, category, date"],
@@ -99,13 +99,13 @@ one-click path. Expenses, with `fields`, `components` and `preview.facts` abridg
     "page": { "views": ["overview", "data"] }
   },
   "preview": { "today": "2026-11-15", "facts": "Aina's facts, as the engine reads them" },
-  "components": ["Daily spending, Calendar, Salary breakdown, and a form per open table"]
+  "components": ["Pay month, Today, Daily spending, Calendar, Salary breakdown, and a form per open table"]
 }
 ```
 
 - **Step kinds are shipped screens;** their content is config. "Change your numbers" runs the same kinds, and a step's
   `change` key holds what differs. In a change, answers start from next pay month's income and the rows in effect at its
-  start, each with its name's newest `until` (`poc.html:1060`). Editing a list row sets Amount, On and Ends. `when` is a
+  start, each with its name's newest `until` (`poc.html` draftFor). Editing a list row sets Amount, On and Ends. `when` is a
   fixed screen, not a step kind, because its tally is the engine's.
 - **Setup needs no engine.** `values` derives figures with `custom`'s `{ op, a, b }`. `checks` are declared and re-run on
   the server. `writes` puts answers in rows. `$answers` in a component's config is filled in at adoption, and
@@ -141,8 +141,8 @@ one-click path. Expenses, with `fields`, `components` and `preview.facts` abridg
   { "table": "tasks", "title": "title", "value": [{ "field": "due", "prefix": "Due" }], "day": "added" }
   ```
 
-- Gym's second Home card moves from Heaviest set to Cost per visit, as the prototype draws it (`poc.html:2783`). It's config
-  only, and both stay on the page.
+- Gym's second Home card moves from Heaviest set to Cost per visit, as the prototype drew it before v55 left Gym out
+  (`card2`). It's config only, and both stay on the page.
 - `checkTemplateSpec` must migrate before its version check (`spec.ts:94`), and `adoptTemplate` must use the migrated spec.
   Otherwise a stored template stops being adoptable after a component version bump.
 - `checkTemplateSpec` leaves `blocks` out of `lintBlueprint`, as it does `custom`, and runs `checkBlocks` as an error
@@ -168,7 +168,7 @@ The wire mappers list their fields (`src/lib/apps.ts:386,394`), so each column a
 A new registry type, `blocks`, beside `widget` and `custom` on the same seam: module, `VIEWS`, `getAppBundle`, batch route.
 `config.collection` stays the primary table, so `collectionOf`, `componentProblem` and `getAppBundle` don't change.
 
-Daily spending, whole:
+Daily spending, whole, as revision 2 has it (the fallback's nine lines abridged):
 
 ```json
 {
@@ -178,42 +178,46 @@ Daily spending, whole:
   "config": {
     "key": "daily_spending",
     "collection": "expenses",
-    "home": { "order": 1 },
-    "summary": { "figure": "$now.left", "format": "rmShort", "caption": "left today", "overIf": "$now.over", "overCaption": "over today" },
+    "home": { "order": 2 },
+    "summary": { "figure": "$now.limit", "format": "rm", "caption": "a day", "overIf": "$now.pastIt" },
     "values": { "now": "money.today", "page": "money.payMonth" },
     "state": {
       "why": { "type": "bool", "default": false },
-      "dayPm": { "type": "period", "default": "current", "shared": true },
-      "dayPick": { "type": "date", "default": null, "shared": true }
+      "pm": { "type": "period", "default": "current", "shared": true },
+      "calDay": { "type": "date", "default": null, "shared": true }
     },
-    "pages": { "by": "payMonth", "state": "dayPm", "from": "first", "to": "current", "onSwipe": [{ "do": "set", "state": "dayPick", "to": null }] },
+    "pages": { "by": "payMonth", "state": "pm", "from": "first", "to": 6, "onSwipe": [{ "do": "set", "state": "calDay", "to": null }] },
     "tree": {
       "b": "card", "id": "card", "kids": [
         { "b": "title", "id": "title", "text": "Daily spending", "info": [{ "do": "toggle", "state": "why" }] },
-        { "b": "reveal", "id": "reveal", "open": "$state.why", "kids": [
-          { "b": "lines", "id": "why", "lines": [
+        { "b": "sheet", "id": "why", "state": "why", "text": "Why {now.limit|rm} a day", "kids": [
+          { "b": "lines", "id": "whyLines", "lines": [
             { "text": "You planned to keep **{now.keepAmount|rm}** ({now.keepPct}%) after commitments." },
             { "text": "So you can spend **{now.free|rm}** this month, or **{now.perDay|rm}** a day." },
             { "if": { "all": [{ "not": "$now.firstMonth" }, "$now.hasSpentToday"] }, "text": "You've spent **{now.spentBefore|rmShort}** before today." },
             { "if": { "all": [{ "not": "$now.firstMonth" }, { "not": "$now.hasSpentToday" }] }, "text": "You've spent **{now.spentBefore|rmShort}** so far." },
             { "if": { "all": [{ "not": "$now.firstMonth" }, "$now.pastIt"] }, "text": "That's past it, so nothing is left until payday." },
-            { "if": { "all": [{ "not": "$now.firstMonth" }, "$now.cutDown"] }, "text": "Cut down to **{now.limit|rmShort}** a day to stay on track." },
-            { "if": { "all": [{ "not": "$now.firstMonth" }, "$now.onTrack"] }, "text": "You can spend **{now.limit|rmShort}** a day and stay on track." },
+            { "if": { "all": [{ "not": "$now.firstMonth" }, "$now.cutDown"] }, "text": "Cut down to **{now.limit|rm}** a day to stay on track." },
+            { "if": { "all": [{ "not": "$now.firstMonth" }, "$now.onTrack"] }, "text": "You can spend **{now.limit|rm}** a day and stay on track." },
             { "if": { "all": ["$now.hasSpentToday", "$now.over"] }, "text": "Today's **{now.spentToday|rmShort}** puts you **{now.overBy|rmShort}** over." },
             { "if": { "all": ["$now.hasSpentToday", { "not": "$now.over" }] }, "text": "Today's **{now.spentToday|rmShort}** leaves **{now.left|rmShort}**." }
           ] }
-        ] },
-        { "b": "figure", "id": "left", "value": "$now.left", "abs": true, "format": "rmShort", "overIf": "$now.over", "caption": "left today", "overCaption": "over today", "dotted": true, "tap": [{ "do": "toggle", "state": "why" }] },
-        { "b": "meter", "id": "bar", "share": "$now.leftShare", "overIf": "$now.over" },
+        ], "fallback": { "b": "reveal", "id": "reveal", "open": "$state.why", "kids": [{ "b": "lines", "id": "whyInline", "lines": ["the same nine"] }] } },
+        { "b": "figure", "id": "rate", "value": "$now.limit", "format": "rm", "was": "$now.perDay", "overIf": "$now.pastIt", "caption": "a day" },
         { "b": "pager", "id": "months", "kids": [
-          { "b": "dayColumns", "id": "chart", "days": "$page.days", "line": "$page.perDay", "pick": "dayPick", "caption": "Spent each day since payday", "pastCaption": "Spent each day in {page.name}",
-            "tips": { "today": "today", "empty": "Nothing yet", "later": "Still to come", "line": "Recommended a day\n{page.free|rm} to spend ÷ {page.length} days" } }
+          { "b": "dayColumns", "id": "chart", "days": "$page.days", "zone": "$page.perDay", "forecast": "$page.forecast",
+            "caption": "Spent each day since payday", "pastCaption": "Spent each day in {page.name}", "futureCaption": "Forecast for {page.name}",
+            "legend": { "actual": "Actual", "forecast": "Forecast" },
+            "tips": { "today": "today", "actual": "Actual", "forecast": "Forecast", "later": "To stay on track" } }
         ] }
       ]
     }
   }
 }
 ```
+
+The sheet opens over the page on a new build. An older build doesn't know `sheet`, so it draws the `fallback`: the same
+lines in place, under the title, as revision 1 had them.
 
 On Home a `pager` draws its current page only. Home is itself a sideways pager, so this is the block's behaviour, not
 config.
@@ -237,15 +241,28 @@ presets. Salary breakdown's ring:
 To-do's Done this week counts `{ "by": "calendar", "preset": "week", "field": "done_at" }` and compares with the same plus
 `"offset": -1, "toDate": true`. Other tables go through `lintRelated`, so `planFieldRemoval` sees them.
 
+A `days` read (catalogue 2) is rows grouped by their local day over its period: each day with entries, first day first,
+its count from SQL, and its first `limit` entries (24 at most) in the read's `sort`. A month holds more than the 24 rows
+a rows read returns (`MAX_CUSTOM_ROWS`), so this is how a calendar opens a day's entries. Its period is a pay month, a
+month, a week or a day, never a year or `upTo`, and the plan keeps at most `MAX_READ_DAYS` (62) of them, the longest page:
+a pay month a new payday has stretched runs up to 46 days. The calendar's spent rows:
+
+```json
+"reads": { "bought": { "table": "expenses", "kind": "days", "period": { "by": "payMonth", "offset": "page" },
+  "sort": { "field": "date", "direction": "asc" } } }
+```
+
 **Values.** `values` names engine groups, computed on the server: `money.today` once, `money.payMonth` per page. A card
 can't compute a money figure; it can only pick named outputs. Booleans such as `cutDown` are engine outputs, so config picks
 lines but never decides them.
 
 **Bindings.**
 
-- A reference: `$now.left`, `$page.days`, `$read.cats`, `$state.dayPick`, `$item.date`. A series also has `.count` and `.sum`,
+- A reference: `$now.left`, `$page.days`, `$read.cats`, `$state.calDay`, `$item.date`. A series also has `.count` and `.sum`,
   computed in SQL over all its groups, not over the 24 points it returns (`MAX_CUSTOM_ROWS`).
-- Text with holes: `{now.limit|rmShort}`, and `**` for bold. Formats are `rm`, `rmShort` and `rm2`, each with its "RM ".
+- Text with holes: `{now.limit|rmShort}`, and `**` for bold. Formats are `rm`, `rmShort` and `rm2`, each with its "RM ",
+  `number`, `percent`, `days` ("1 day", "10 days"), and for a date `dayMonth` ("25 Oct") and `ordinalMonth` ("15th
+  November").
 - Conditions: a reference, `{ "not": ... }`, `{ "all": [...] }`, or `custom`'s `{ value, op, than }`.
 - Values also allow `custom`'s one arithmetic step, `{ op, a, b }`, over reads only, never over a money value.
 
@@ -256,27 +273,28 @@ screen, and the screen writes through the numbers route.
 | --- | --- |
 | `set`, `toggle` | Change state: select a day, change a period, show the reasoning |
 | `openSheet` | A fixed drawer: `{ "do": "openSheet", "sheet": "moveStart", "pm": "$page.key" }` |
-| `scrollTo` | Another component by `key`. The next action runs after a fixed 340 ms, 0 under Reduce Motion, as `seeDay` does (`poc.html:2424`). RN fires no end event when the card is already in place. Built on `TileRegistry` and `scroll-anchor.ts`. |
+| `scrollTo` | Another component by `key`. The next action runs after a fixed 340 ms, 0 under Reduce Motion, as the prototype's `seeDay` does. RN fires no end event when the card is already in place. Built on `TileRegistry` and `scroll-anchor.ts`. |
 | `navigate` | `{ "do": "navigate", "to": "data", "table": "expenses" }` |
+| `openRow` | `{ "do": "openRow", "row": "$item.id" }`, since catalogue 2: the entry a list draws opens in its drawer, as Data opens it. `checkBlocks` refuses any other `row`. |
 | `toggleDone` | `{ "do": "toggleDone", "row": "$item.id" }`. Uses the block's `doneField` and optional `doneAtField`, and goes through `PATCH /api/records/[id]` as actor person, so `decide` still rules. `checkBlocks` refuses it on locked and engine tables. |
 
 **Shared state.** `state` is declared per card and lives on the phone only, in one zustand store per app, read with selectors,
 so a change redraws only its readers (zustand 5.0.15 is already in `apps/mobile`). The store lasts until the process ends,
 across Home, Overview and Data, as the prototype's `S` does. A card's own state is keyed by its component, so Home and
-Overview share its reasoning. `shared: true` keys it by name, where cards using it share it. Calendar's `Spent ›`:
+Overview share its reasoning. `shared: true` keys it by name, where cards using it share it.
 
-```json
-"tap": [
-  { "do": "set", "state": "dayPick", "to": "$item.date" },
-  { "do": "scrollTo", "component": "daily_spending" },
-  { "do": "set", "state": "dayPm", "to": "$page.key" }
-]
-```
+In revision 2 one pay month drives the page (`poc.html` pmSet): the pay month header, Daily spending, Calendar and Salary
+breakdown all page by the shared `pm`, from the first pay month to 6 ahead, so the header's ‹ › or a swipe on any pager
+moves all four. Each card a person can page by hand clears the shared `calDay` in its `onSwipe`, so any move clears the
+calendar's picked day. Salary breakdown's pager doesn't swipe and has no ‹ › of its own; it only follows. `checkPage`
+holds `pm` to one type across the cards. Setting a pager's state fetches its target page first, and a `set` on a page
+state waits for it, so the glide shows real bars. Pages between draw a same-height skeleton. The eye is shared state too
+(`showIncome`), because it also covers Money in on the calendar and in the pay month's sheet. It returns to hidden only
+on a cold start.
 
-The order follows the prototype's `seeDay`: pick, scroll, then slide the chart. `onSwipe` fires on a person's swipe only,
-so this glide doesn't clear the pick. Setting a pager's state fetches its target page first, and a `set` on a page state
-waits for it, so the glide shows real bars and the darker pick. Pages between draw a same-height skeleton. The eye is shared
-state too (`showIncome`), because it also covers Money in on the calendar. It returns to hidden only on a cold start.
+Revision 1 tied two cards with a tap instead, Calendar's `Spent ›` (`poc.html` seeDay in v28): pick the day, `scrollTo`
+Daily spending, then `set` its pager to the calendar's page. Apps set up from revision 1 keep that tap until they are
+upgraded, so `scrollTo` and its timing stay.
 
 **Validation.** Three checks in `packages/shared/src/blocks/check.ts`.
 
@@ -349,22 +367,27 @@ Everything below is drawn on mobile, except that `taskRows` has only its schema 
 
 | Where | Element | Block or fixed |
 | --- | --- | --- |
+| Pay month | "Pay month", **This November**, ⓘ, ‹ › of 32 px, the pill `25 Oct – 24 Nov ⌄` | `monthHeader` with `eyebrow`, `info`, `size: "page"` |
+| | Its drawer: name and dates, then its figures | `sheet` |
+| | Money in with the eye, Commitments, Spent, Saving planned, each with its note | `keyRows` with `note`, `eye` |
+| | "Planned a day", "Now a day" or "Spent a day" | `tiles` |
+| Today | "RM 21" and "left today" | `title`, `figure` |
 | Daily spending | Title and info icon | `title` |
-| | "RM 21" and dotted "left today" | `figure` |
-| | Thin bar | `meter` |
-| | Reasoning | `reveal`, `lines` |
+| | `RM 21 ~~RM 33~~ a day` | `figure` with `was` |
+| | "Why RM 21 a day" and its reasoning | `sheet`, `lines` (older builds: `reveal`) |
 | | Chart pager | `pager` |
-| | Columns, dotted line, tips, today, darker pick, `Sun 8 Nov · RM 38 ✕` | `dayColumns` |
-| Calendar | `November 2026`, ‹ ›, the pill | `monthHeader` |
-| | Moved note, ended lines | `note` |
+| | Columns, the planned zone, grey forecast bars, today's forecast behind it, Actual and Forecast, tips | `dayColumns` with `zone`, `forecast`, `futureCaption`, `legend` |
+| Calendar | Moved note, ended lines | `note` |
 | | Grid, month names, today, marks, selected date | `payCalendar` |
-| | Money in, Commitments, Spent | `keyRows` |
-| | White cards opening in place, `Spent ›`, "Nothing spent" | `dayCards` |
-| | "Daily limit", `RM 42 / RM 32.77`, bar and notch | `limitBar` |
+| | **15th November** expenses, white cards opening in place, Spent opening into what was bought, "Nothing spent" | `dayCards` with `head`, `spentRows` (a `days` read, rows tap `openRow`) |
 | Salary breakdown | `RM ▒▒▒▒` and eye | `hiddenAmount` |
 | | Commitments, Spent, Kept bar | `stackedBar` |
 | | Its key and tap details | `keyRows` |
 | | Ring, "Spent on", categories | `ring`, with `shades` by tone |
+| Revision 1 only | Thin bar under "left today" | `meter` |
+| | Calendar's `November 2026` with ‹ › and the pill; its Money in, Commitments and Spent rows | `monthHeader`, `keyRows` |
+| | `Spent ›` to Daily spending, its darker pick and `Sun 8 Nov · RM 38 ✕`, the dotted line | `dayCards` `spentTap`, `dayColumns` `pick`, `line` |
+| | "Daily limit", `RM 42 / RM 32.77`, bar and notch | `limitBar` |
 | Any card | Layout | `card`, `stack`, `row`, `text` |
 | | A to-do list with its check | `taskRows`, on today's `TaskRow` |
 | Home | Cards | Components, chosen by `config.home.order`, else `homeWidgets` and `glanceComponents` for old types |
@@ -381,6 +404,14 @@ Everything below is drawn on mobile, except that `taskRows` has only its schema 
 | Other | Template page, Settings, Notifications | Fixed in code |
 
 Dotted tips belong to the blocks that have labels. Pager, height easing and tap-into-view are inside blocks.
+
+Catalogue 2 added `sheet`, `tiles` and `openRow`. The `days` read and the `days` and `ordinalMonth` formats came with
+revision 2 but carry no `since`, as read kinds and formats never have: only revision 2's cards use them, and those need
+catalogue 2 for their blocks anyway. A new attribute (`eyebrow`, `info`, `size`, `was`,
+`zone`, `forecast`, `futureCaption`, `legend`, the `actual` and `forecast` tips, `head`, `spentRows`, `note`, `eye`) has no
+`since`: an older build ignores it. Revision 2's pay-month sheet and tiles are `optional`, and its reasoning sheet falls
+back to a `reveal`, so an older build still draws every card. A blocks entry is never removed: apps set up from
+revision 1 keep its blocks until they are upgraded.
 
 **Fixed behaviour the config doesn't carry.**
 
@@ -483,9 +514,9 @@ A typed row has no posting, except a one-off beside an app row. `records` gains 
 change. Nothing hidden can leak through a plain `select` of `records`.
 
 **The one-off beside an app row.** `differentAmount` writes a typed row: `source = 'form'`, Added by You, edited and deleted
-like any typed row, as the prototype does (`poc.html:2084`). Its `beside` posting links it to the app row. `net` sums live
+like any typed row, as the prototype does (`poc.html` saveDiff). Its `beside` posting links it to the app row. `net` sums live
 rows only, so after she deletes the −200, saying she got 3,100 again adds a new −200. Changing its date drops the link in the
-same transaction (`poc.html:2147`). When the trash purge removes it, `writeRecords` deletes its posting. Tests: delete then
+same transaction (`poc.html` save). When the trash purge removes it, `writeRecords` deletes its posting. Tests: delete then
 re-enter; a date edit then `moveStart`, which leaves it behind.
 
 **Natural versus shown.** `natural` is identity, and drives step and Plan lookups. A row's day is `occurred_at`'s local date,
@@ -493,9 +524,9 @@ which decides the pay month. `occurred_at` follows `data.date` by trigger, so a 
 and Spent can't disagree.
 
 **Re-anchoring.** A future Change (a source's step after its first), commitment or Plan row whose From equals an old natural
-start means "from that pay month". `newDay` and a new-starter `addSource` (`poc.html:2067`) move it to that same pay month's
+start means "from that pay month". `newDay` and a new-starter `addSource` (`poc.html` saveMonthly) move it to that same pay month's
 new start, counted from today: the third start ahead stays the third. Every other date was typed and stays. So does a source's
-first date, which Add another asks for and the prototype's new day leaves alone (`poc.html:2007`). If the move would pass the
+first date, which Add another asks for and the prototype's new day leaves alone (`poc.html` saveDay). If the move would pass the
 row's Until, the row keeps its dates. Each `paydays` entry records what it moved in `anchors`, and `removeSource` puts them back.
 It also records any row it left where it was, with `was` that row's own date: one already on one of its new starts, or one it
 couldn't move. A date typed earlier that happens to fall on a start isn't taken to mean that pay month, by this change or a
@@ -574,8 +605,8 @@ limit = round(max(0, pool − spent from `from` up to yesterday) ÷ days left)
 2. Expected rows not yet posted, due today or earlier, in any pay month.
 3. All expected rows, for pay months after the current one.
 
-An expected row due later in the current pay month shows on the calendar's Money in (`poc.html:1446`), but doesn't count until
-it lands (`poc.html:990`). Tests: payday 25, today 15 Nov, RM 806 spent, Tutoring RM 300 on the 20th reads income 3,300 and RM 21
+An expected row due later in the current pay month shows on the calendar's Money in (`poc.html` calItems), but doesn't count until
+it lands (`poc.html` incomeFor). Tests: payday 25, today 15 Nov, RM 806 spent, Tutoring RM 300 on the 20th reads income 3,300 and RM 21
 a day until 20 Nov. Figures are identical before and after a tick, including with the tick committed between two reads.
 
 **The seven rare bugs.** Today 15 Nov 2026, payday 25, unless stated. In `money-rare.test.ts`.
@@ -761,7 +792,7 @@ two catch-up transactions.
 
 **Notifications.** `notices(id, tenant_id, app_id, kind, payload jsonb, record_id, actor, dedupe_key, created_at)`, RLS, kinds
 `row_added`, `top_up_added`, `claude_changed`, `source_held`, written in the writer's transaction. Words go in
-`packages/shared/src/logs/notification.ts`; app-row lines follow `poc.html:1433`. New `GET /api/notifications` merges notices
+`packages/shared/src/logs/notification.ts`; app-row lines follow `poc.html` SCREENS.notifications. New `GET /api/notifications` merges notices
 with `captureLog` by keyset on `(shown_at, id)`. For `row_added` and `top_up_added`, `shown_at` and the date shown come from the
 live row through `record_id`, so a moved row's line follows the move. Everything else uses `created_at`. `/api/captures` stays
 unchanged for old builds. The new route needs its row in `docs/architecture/mobile.md`, because
@@ -868,8 +899,8 @@ too, and `defaults.ts` publishes it with Aina's facts (`expenses-sample.ts`) as 
 **Risks.**
 
 - **Engine mismodel.** Built first, on figures from the running prototype, with a property test.
-- **The mic.** The lens bends only its own sphere (`.orb .lens`, `poc.html:185`), through an `feDisplacementMap` at scales 19,
-  20 and 22 per channel (`#liquid`, `poc.html:740`). That isn't the backdrop displacement `working-notes.md` bans. The installed
+- **The mic.** The lens bends only its own sphere (`poc.html` `.orb .lens`), through an `feDisplacementMap` at scales 19,
+  20 and 22 per channel (`poc.html` `#liquid`). That isn't the backdrop displacement `working-notes.md` bans. The installed
   Skia has the same filter: one static `Skia.ImageFilter.MakeDisplacementMap` per channel from the prototype's PNG, with
   `MakeColorFilter` and `MakeBlend` in screen mode. Only the bars under it change per frame. A `RuntimeShader` filter can't sample
   a second image, so `MakeRuntimeShaderWithChildren` is the fallback. Only a device shows how close it gets and what it costs.

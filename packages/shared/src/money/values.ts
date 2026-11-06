@@ -13,6 +13,7 @@ import {
   monthShort,
   monthsTouching,
   onOrAfter,
+  yearOf,
   type MonthDay,
   type Ymd,
 } from "./ymd";
@@ -83,6 +84,8 @@ export type PayMonthDay = {
 };
 
 export type PayMonthValues = PayMonthInfo & {
+  /** "This November" for the pay month under way; others by their month, with the year only when it isn't that one's. */
+  title: string;
   /** What counts this pay month: its rows, expected rows due by today, and all expected rows in a later pay month. */
   moneyIn: Sen;
   /** The calendar's Money in, which also shows what's still to land this pay month. */
@@ -98,6 +101,10 @@ export type PayMonthValues = PayMonthInfo & {
   keepAmount: Sen;
   free: Sen;
   perDay: Sen;
+  /** What a day ahead may take: today's Daily limit in the pay month under way, `perDay` in a later one, none once passed. */
+  forecast: Sen | null;
+  /** What was spent a day on average, over the whole pay month. */
+  spentPerDay: Sen;
   days: PayMonthDay[];
   /** The commitments whose first payment after their end would have fallen in this pay month. */
   ended: string[];
@@ -285,6 +292,18 @@ function morningLimit(info: PayMonthInfo, pool: number, spentBefore: Sen, day: Y
   return { daysLeft, exact, limit: info.key === 0 ? ringgit(exact) * 100 : Math.round(exact) };
 }
 
+/** This morning's Daily limit in the pay month under way, counted from the first day it stood. */
+function todayLimit(facts: MoneyFacts, info: PayMonthInfo, countsFrom: Ymd, pool: number) {
+  const morning = later(facts.today, countsFrom);
+  return morningLimit(info, pool, spentBetween(facts.spending, countsFrom, addDays(morning, -1)), morning);
+}
+
+/** "This November", "December", "January 2027": the year only when it isn't the pay month under way's. */
+function payMonthTitle(facts: MoneyFacts, info: PayMonthInfo, current: number): string {
+  if (info.key === current) return `This ${info.name}`;
+  return info.year === yearOf(shownEnd(facts.state, current)) ? info.name : `${info.name} ${info.year}`;
+}
+
 function dayItems(facts: MoneyFacts, figures: MonthFigures, date: Ymd): DayItem[] {
   const items: DayItem[] = [];
   for (const row of figures.rows) {
@@ -344,6 +363,7 @@ function movedNote(facts: MoneyFacts, info: PayMonthInfo): string | null {
 /** One pay month's figures. A page sends these, and they stand whichever pay month is on show. */
 export function payMonth(facts: MoneyFacts, pm: number): PayMonthValues {
   const info = pmInfo(facts.state, pm);
+  const current = currentPm(facts.state, facts.today);
   const figures = monthFigures(facts, info);
   const { from: countsFrom, pool } = limitBasis(facts, info, figures.free);
   const byDay = spentByDay(facts.spending);
@@ -362,8 +382,10 @@ export function payMonth(facts: MoneyFacts, pm: number): PayMonthValues {
   }
 
   const kept = figures.moneyIn - figures.commitments - spent;
+  const perDay = Math.round(figures.free / info.length);
   return {
     ...info,
+    title: payMonthTitle(facts, info, current),
     moneyIn: figures.moneyIn,
     moneyInShown: figures.moneyInShown,
     commitments: figures.commitments,
@@ -373,7 +395,9 @@ export function payMonth(facts: MoneyFacts, pm: number): PayMonthValues {
     keepPct: figures.keepPct,
     keepAmount: figures.keepAmount,
     free: figures.free,
-    perDay: Math.round(figures.free / info.length),
+    perDay,
+    forecast: pm < current ? null : pm === current ? todayLimit(facts, info, countsFrom, pool).limit : perDay,
+    spentPerDay: Math.round(spent / info.length),
     days,
     ended: endedLines(facts.commitments, info.from, info.to),
     movedFrom: info.from === info.natural ? null : info.natural,
@@ -387,14 +411,7 @@ export function today(facts: MoneyFacts): TodayValues {
   const info = pmInfo(facts.state, pm);
   const figures = monthFigures(facts, info);
   const { from: countsFrom, pool } = limitBasis(facts, info, figures.free);
-  const morning = later(facts.today, countsFrom);
-  const yesterday = addDays(morning, -1);
-  const { daysLeft, exact, limit } = morningLimit(
-    info,
-    pool,
-    spentBetween(facts.spending, countsFrom, yesterday),
-    morning,
-  );
+  const { daysLeft, exact, limit } = todayLimit(facts, info, countsFrom, pool);
   const spentToday = spentBetween(facts.spending, facts.today, facts.today);
   const left = limit - spentToday;
   const over = left < 0;

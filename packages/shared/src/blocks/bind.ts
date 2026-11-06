@@ -10,6 +10,7 @@
  *
  * Money arrives in ringgit (the server converts the engine's sen), so every format reads ringgit.
  */
+import { dayMonth, dayWord, monthName } from "../money/ymd";
 import type { Format, Scope } from "./catalogue";
 import { SCOPES } from "./catalogue";
 
@@ -30,12 +31,16 @@ export function holesOf(text: string): { path: string; format?: string; raw: str
   return [...text.matchAll(/\{([a-z]+(?:\.[A-Za-z][A-Za-z0-9_]*)*)(?:\|([A-Za-z0-9]+))?\}/g)].map((m) => ({ path: m[1], format: m[2], raw: m[0] }));
 }
 
-/** A read's result as a reference sees it: a value read is its number, a series its points with `.count` and `.sum`. */
+/**
+ * A read's result as a reference sees it: a value read is its number, a series its points with `.count` and `.sum`,
+ * a rows read its rows and a days read its days.
+ */
 function readValue(read: unknown, pick: string | undefined): unknown {
   if (!isObject(read)) return undefined;
   if (read.kind === "value") return pick ? undefined : read.value;
   if (read.kind === "series") return pick === "count" ? read.count : pick === "sum" ? read.sum : read.points;
   if (read.kind === "rows") return pick ? undefined : read.rows;
+  if (read.kind === "days") return pick ? undefined : read.days;
   return undefined;
 }
 
@@ -105,16 +110,17 @@ export function holds(cond: unknown, scope: BindScope): boolean {
 
 // ---- formats -----------------------------------------------------------------------------------------------------------
 
-const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const isYmd = (value: unknown): value is string => typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value);
 const whole = (n: number) => Math.round(n).toLocaleString("en");
 const cents = (n: number) => n.toLocaleString("en", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
-/** A figure as the prototype shows it (`poc.html` rm, rm2, rmShort), each money format with its "RM ". */
+/**
+ * A figure as the prototype shows it (`poc.html` rm, rm2, rmShort), each money format with its "RM ". A day reads "25 Oct"
+ * (`dayMonth`) or "15th November" (`ordinalMonth`).
+ */
 export function formatValue(value: unknown, format?: Format | string): string {
-  if (format === "dayMonth" && typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value)) {
-    const [, m, d] = value.split("-").map(Number);
-    return `${d} ${MONTHS[m - 1]}`;
-  }
+  if (format === "dayMonth" && isYmd(value)) return dayMonth(value);
+  if (format === "ordinalMonth" && isYmd(value)) return `${dayWord(Number(value.slice(8, 10)))} ${monthName(value)}`;
   if (typeof value !== "number" || !Number.isFinite(value)) return value == null ? "" : String(value);
   switch (format) {
     case "rm":
@@ -127,6 +133,8 @@ export function formatValue(value: unknown, format?: Format | string): string {
       return `${Math.round(value * 100)}%`;
     case "number":
       return whole(value);
+    case "days":
+      return `${whole(value)} ${Math.round(value) === 1 ? "day" : "days"}`;
     default:
       return String(value);
   }

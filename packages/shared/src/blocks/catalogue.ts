@@ -15,7 +15,7 @@ import { FILTER_OPS } from "../registry/custom";
 import { AGGREGATES, BUCKETS } from "../registry/vocab";
 
 /** The newest catalogue version: the highest `since` below. */
-export const CATALOGUE_VERSION = 1;
+export const CATALOGUE_VERSION = 2;
 
 /** The header a build sends with the catalogue version it knows. A request with `x-client` and none is version 0. */
 export const CATALOGUE_HEADER = "x-catalogue";
@@ -40,8 +40,8 @@ export const Ref = Type.String({ maxLength: 80, pattern: REF_PATTERN });
 /** Text with holes, `{now.limit|rmShort}`, and `**` for bold. */
 export const Text = (maxLength = 160) => Type.String({ minLength: 1, maxLength });
 
-/** Money formats read ringgit; `dayMonth` shows a day as "25 Oct". */
-export const FORMATS = ["rm", "rmShort", "rm2", "number", "percent", "dayMonth"] as const;
+/** Money formats read ringgit; `days` counts "1 day", "10 days"; `dayMonth` shows a day as "25 Oct", `ordinalMonth` as "15th November". */
+export const FORMATS = ["rm", "rmShort", "rm2", "number", "percent", "days", "dayMonth", "ordinalMonth"] as const;
 export type Format = (typeof FORMATS)[number];
 const FormatSchema = literals(FORMATS);
 
@@ -87,6 +87,8 @@ export const ACTIONS = [
   { name: "scrollTo", since: 1, schema: closed({ do: Type.Literal("scrollTo"), component: Name }) },
   { name: "navigate", since: 1, schema: closed({ do: Type.Literal("navigate"), to: literals(PLACES), table: opt(Key) }) },
   { name: "toggleDone", since: 1, schema: closed({ do: Type.Literal("toggleDone"), row: Ref }) },
+  /** Opens the entry a list is drawing in its drawer, as Data opens a row. */
+  { name: "openRow", since: 2, schema: closed({ do: Type.Literal("openRow"), row: Ref }) },
 ] as const;
 export type ActionName = (typeof ACTIONS)[number]["name"];
 
@@ -119,10 +121,18 @@ const KeyRow = closed({
   tone: opt(Tone),
   sign: opt(literals(["plus", "minus"] as const)),
   detail: opt(Text()),
+  /** A small line under the label, always shown. */
+  note: opt(Text(80)),
   /** Drawn as a hidden amount until this state is true (the eye). */
   hiddenUnless: opt(Name),
+  /** The eye itself beside the figure, which flips `hiddenUnless`. */
+  eye: opt(Type.Boolean()),
   if: opt(Cond),
 });
+/** A tile: a figure with its label above and a caption below. */
+const Tile = closed({ label: Text(40), value: Value, format: opt(FormatSchema), caption: opt(Text(60)), overIf: opt(Cond), if: opt(Cond) });
+/** The entries of a day, from a `days` read: each its title, a quieter line and a value, by field, and a tap. */
+const SpentRows = closed({ rows: Ref, titleField: Key, subField: opt(Key), valueField: opt(Key), tap: opt(TapList) });
 
 export type BlockEntry = {
   name: string;
@@ -143,6 +153,8 @@ export const BLOCKS: readonly BlockEntry[] = [
   // Daily spending.
   { name: "title", since: 1, schema: block({ text: Text(60), info: Tap }) },
   { name: "reveal", since: 1, container: true, schema: block({ open: Cond, kids: Kids }) },
+  // Its children in a bottom sheet, open while its bool state is. Older builds draw its `fallback`, a `reveal`.
+  { name: "sheet", since: 2, container: true, schema: block({ state: Name, text: Text(60), sub: opt(Text(60)), kids: Kids }) },
   { name: "lines", since: 1, schema: block({ lines: Type.Array(Line, { minItems: 1, maxItems: 24 }) }) },
   {
     name: "figure",
@@ -155,6 +167,8 @@ export const BLOCKS: readonly BlockEntry[] = [
       caption: opt(Text(60)),
       overCaption: opt(Text(60)),
       dotted: opt(Type.Boolean()),
+      /** A figure it stands in for, struck through beside it when the two read differently. */
+      was: opt(Value),
       tap: Tap,
     }),
   },
@@ -167,17 +181,36 @@ export const BLOCKS: readonly BlockEntry[] = [
     schema: block({
       days: Ref,
       line: opt(Value),
+      /** What was planned a day: a soft line over a light area, behind the days that have passed. */
+      zone: opt(Value),
+      /** What a day ahead may take: a grey bar on each, and behind today's. None on a page that has passed. */
+      forecast: opt(Value),
       pick: opt(Name),
       caption: Text(80),
       pastCaption: opt(Text(80)),
-      tips: opt(closed({ today: opt(Text(40)), empty: opt(Text(40)), later: opt(Text(40)), line: opt(Text(120)) })),
+      futureCaption: opt(Text(80)),
+      /** The key under a page with a forecast: actual only where a day has come. */
+      legend: opt(closed({ actual: Text(40), forecast: Text(40) })),
+      tips: opt(
+        closed({ today: opt(Text(40)), empty: opt(Text(40)), later: opt(Text(40)), line: opt(Text(120)), actual: opt(Text(40)), forecast: opt(Text(40)) }),
+      ),
     }),
   },
   // Calendar.
   {
     name: "monthHeader",
     since: 1,
-    schema: block({ text: Text(60), arrows: opt(Type.Boolean()), pill: opt(closed({ text: Text(60), tap: TapList })) }),
+    schema: block({
+      text: Text(60),
+      /** A small line above the month. */
+      eyebrow: opt(Text(40)),
+      /** The info icon beside the month. */
+      info: Tap,
+      /** `page`: the header above a whole page of cards, set larger. */
+      size: opt(Type.Literal("page")),
+      arrows: opt(Type.Boolean()),
+      pill: opt(closed({ text: Text(60), tap: TapList })),
+    }),
   },
   { name: "note", since: 1, iterates: true, schema: block({ text: opt(Text()), lines: opt(Ref), if: opt(Cond) }) },
   { name: "payCalendar", since: 1, iterates: true, schema: block({ days: Ref, pick: Name, marks: opt(Type.Boolean()) }) },
@@ -186,13 +219,26 @@ export const BLOCKS: readonly BlockEntry[] = [
     name: "dayCards",
     since: 1,
     iterates: true,
-    schema: block({ days: Ref, pick: Name, empty: opt(Text(60)), spentLabel: opt(Text(40)), spentTap: Tap, hiddenUnless: opt(Name) }),
+    schema: block({
+      days: Ref,
+      pick: Name,
+      /** Above a picked day's cards, its date: bold runs larger. */
+      head: opt(Text(60)),
+      empty: opt(Text(60)),
+      spentLabel: opt(Text(40)),
+      spentTap: Tap,
+      /** What was spent opens in place into these rows, the picked day's. */
+      spentRows: opt(SpentRows),
+      hiddenUnless: opt(Name),
+    }),
   },
   { name: "limitBar", since: 1, iterates: true, schema: block({ days: Ref, pick: Name, label: Text(40), tip: opt(Text(120)) }) },
   // Salary breakdown.
   { name: "hiddenAmount", since: 1, schema: block({ value: Value, format: opt(FormatSchema), show: Name }) },
   { name: "stackedBar", since: 1, schema: block({ parts: Type.Array(closed({ label: Text(40), value: Value, tone: Tone }), { minItems: 1, maxItems: 6 }) }) },
   { name: "ring", since: 1, schema: block({ series: Ref, center: opt(Text(40)), shades: opt(Tone), empty: opt(Text(60)) }) },
+  // Any card: figures side by side.
+  { name: "tiles", since: 2, schema: block({ tiles: Type.Array(Tile, { minItems: 1, maxItems: 4 }) }) },
   // Any card: a to-do list with its check. Schema and fixture only until a template uses it.
   { name: "taskRows", since: 1, iterates: true, schema: block({ rows: Ref, title: Key, due: opt(Key), tap: Tap, empty: opt(Text(60)) }) },
 ];
@@ -202,8 +248,9 @@ export const blockEntry = (name: string): BlockEntry | undefined => BY_NAME.get(
 const ACTION_BY_NAME = new Map<string, (typeof ACTIONS)[number]>(ACTIONS.map((a) => [a.name, a]));
 export const actionEntry = (name: string) => ACTION_BY_NAME.get(name);
 
-/** Where a tap list sits on each block that has one. */
+/** Where a tap list sits on each block that has one. A pill's and a day's spent rows' sit one level down. */
 export const TAP_KEYS = ["info", "tap", "spentTap"] as const;
+export const NESTED_TAP_KEYS = ["pill", "spentRows"] as const;
 
 // ---- the card's own config ---------------------------------------------------------------------------------------------
 
@@ -220,10 +267,17 @@ export const ReadPeriod = closed({
   upTo: opt(Type.Boolean()),
 });
 
-/** One read: custom's value, series or rows, of any table of the app, over a period. */
+/** Most days a `days` read covers: the longest page, a pay month a new payday has stretched. */
+export const MAX_READ_DAYS = 62;
+
+/**
+ * One read: custom's value, series or rows, of any table of the app, over a period. `days` is rows grouped by their
+ * day, at most `limit` a day (24) with how many each day has, over at most MAX_READ_DAYS days.
+ */
+export const READ_KINDS = ["value", "series", "rows", "days"] as const;
 export const Read = closed({
   table: opt(Key),
-  kind: literals(["value", "series", "rows"] as const),
+  kind: literals(READ_KINDS),
   aggregate: opt(literals(AGGREGATES)),
   field: opt(Key),
   groupBy: opt(closed({ field: Key, bucket: literals(BUCKETS) })),
@@ -287,6 +341,7 @@ const PAY_MONTH_VALUES: Record<string, ValueKind> = {
   length: "number",
   name: "text",
   year: "number",
+  title: "text",
   moneyIn: "money",
   moneyInShown: "money",
   commitments: "money",
@@ -297,6 +352,8 @@ const PAY_MONTH_VALUES: Record<string, ValueKind> = {
   keepAmount: "money",
   free: "money",
   perDay: "money",
+  forecast: "money",
+  spentPerDay: "money",
   days: "list",
   ended: "list",
   movedFrom: "date",
