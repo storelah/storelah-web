@@ -305,3 +305,16 @@ test("a yes or no never set reads as no in every filter, and a set one reads as 
   const chip = P.previewSummary(t, { collection: "tasks", label: "Open", aggregate: "count", period: "all", only: { field: "done", values: ["false"] } }, TODAY);
   assert.equal(chip.value, 3);
 });
+
+// The same rule groups: a count by a yes or no has a "true" and a "false" bucket, one never set among the "false",
+// as `eq false` finds it (records.ts bucketValueSql), in a chart, a board and a filter chip's count alike.
+test("grouping by a yes or no puts one never set with the no's", () => {
+  const TASKS = { key: "tasks", label: "Tasks", description: "", fields: [{ key: "what", label: "What", type: "text" as const, description: "", options: {} }, { key: "done", label: "Done", type: "boolean" as const, description: "", options: {} }] };
+  const rows: SampleRow[] = [{ what: "ticked", done: true }, { what: "unticked", done: false }, { what: "never", done: null }, { what: "unsaid" }];
+  const t = P.previewTables({ collections: [TASKS] }, { tasks: rows }, TODAY).get("tasks")!;
+  const byDone = P.previewCustom(t, [{ name: "n", kind: "series", aggregate: "count", groupBy: { field: "done", bucket: "value" } }], TODAY).n;
+  assert.deepEqual(byDone, { kind: "series", points: [{ label: "false", value: 3 }, { label: "true", value: 1 }] });
+  const board = P.previewKanban(t, { collection: "tasks", groupField: "done" } as never);
+  assert.deepEqual(board.groups.map((g) => [g.label, g.count]), [["No", 3], ["Yes", 1]]);
+  assert.deepEqual(P.previewFilterChips(t, { collection: "tasks", field: "done" } as never).counts, { true: 1, false: 3 });
+});

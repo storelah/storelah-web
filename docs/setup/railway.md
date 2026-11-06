@@ -149,6 +149,10 @@ not break the code it replaces. Two to know:
 - `0008_captures_tenant_unsaved` is a partial index on `captures (tenant_id) WHERE status = 'needs_confirmation'` (the
   Unsaved count). Built inside the migrator: the table is small and the index holds only held captures. Planner use
   checked with `EXPLAIN` under `app_user` and RLS (a bitmap index scan on `captures_tenant_unsaved`).
+- `templates:upgrade` gives apps set up from Expenses a newer revision's cards. The previous deployment serves them until
+  the switch, so it must already know their blocks: deploy the code that adds a revision's blocks (Expenses revision 2:
+  `sheet` and `tiles`, catalogue 2) before, or in an earlier deploy than, the release whose upgrade first moves apps onto
+  it. Otherwise the old instances read the upgraded cards as not valid until traffic switches.
 
 **How Drizzle decides what to run.** It reads only the newest row of `drizzle.__drizzle_migrations` and runs every journal
 entry whose `when` is newer than that row's `created_at`. It never compares hashes or tags. So: never edit an applied

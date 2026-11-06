@@ -14,7 +14,9 @@ import { sql, type SQL } from "drizzle-orm";
 import { z } from "zod";
 import { withTenant } from "@/lib/db/client";
 import type { Field } from "@/lib/db/schema";
+import { bucketValueSql, yesSql } from "@/lib/records";
 import { placeWords } from "@storelah/shared/location";
+import { isYes } from "@storelah/shared/records/filters";
 import type { SchemaSnapshot, TableCtx } from "../contracts";
 import { addDays, localDate } from "../session/clock";
 import { failureLog } from "@/lib/ingest/capture-log";
@@ -120,8 +122,9 @@ function filterSql(table: TableCtx, f: Filter): { sql: SQL } | { error: string }
     return { sql: sql`and ${num(field.key)} = ${n}::numeric` };
   }
   if (field.type === "boolean") {
+    // As every other reader of a yes or no (yesSql): one never set is no, so "not done" finds a to-do never ticked.
     const b = f.equals === true || String(f.equals).toLowerCase() === "true" || String(f.equals).toLowerCase() === "yes";
-    return { sql: sql`and (${json(field.key)} = ${String(b)}::jsonb)` };
+    return { sql: sql`and ${yesSql(field.key)} = ${b}` };
   }
   if (field.type === "select") {
     const choice = (field.options.choices ?? []).find((c) => c.value === f.equals || norm(c.label) === norm(String(f.equals)) || norm(c.value) === norm(String(f.equals)));
@@ -147,7 +150,7 @@ export function speakValue(field: Field, v: unknown): string {
   if (field.type === "select") return (field.options.choices ?? []).find((c) => c.value === v)?.label ?? String(v);
   if (field.type === "currency") return `${field.options.currency ?? ""} ${round2(v)}`.trim();
   if (field.type === "number") return `${round2(v)}${field.options.unit ? ` ${field.options.unit}` : ""}`;
-  if (field.type === "boolean") return v ? "yes" : "no";
+  if (field.type === "boolean") return isYes(v) ? "yes" : "no";
   // Its words only: a place with no name is never read out as coordinates.
   if (field.type === "location") return placeWords(v).slice(0, 80);
   return String(v).slice(0, 80);
@@ -225,7 +228,8 @@ export async function getSummary(
       groupField!.type === "location"
         ? // Every place with no name (its label only coordinates or a Plus Code) is one group, never one per GPS reading.
           sql`coalesce(case when btrim(regexp_replace(${placeText(groupField!.key)}, '\\s+', ' ', 'g')) ~* ${NAMELESS_PLACE_SQL} then ${UNNAMED} else ${placeText(groupField!.key)} end, '(none)')`
-        : sql`coalesce(${text(groupField!.key)}, '(none)')`;
+        : // A yes or no is "true" or "false", one never set among the "false", as every grouping has it (bucketValueSql).
+          sql`coalesce(${bucketValueSql(table, groupField!.key)}, '(none)')`;
   }
   // Per group, with no 0 for an average of nothing (that would pull a merged average down) and how many values each
   // average stands on (nv). More groups than are shown are read, so groups merged below (same words) are whole.
@@ -240,7 +244,9 @@ export async function getSummary(
   const label = (raw: string) =>
     groupField?.type === "select"
       ? ((groupField.options.choices ?? []).find((c) => c.value === raw)?.label ?? raw)
-      : // A place by its words: one with no name is never read out as coordinates.
+      : groupField?.type === "boolean"
+        ? speakValue(groupField, raw === "true")
+        : // A place by its words: one with no name is never read out as coordinates.
         groupField?.type === "location" && raw !== "(none)"
         ? raw === UNNAMED
           ? "a place with no name"

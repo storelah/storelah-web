@@ -90,8 +90,17 @@ const placeText = (key: string) => sql`coalesce(${json(key)}->>'label', case whe
  */
 const fieldText = (col: Pick<Col, "fields">, key: string) => (col.fields.find((f) => f.key === key)?.type === "location" ? placeText(key) : text(key));
 const num = (key: string) => sql`case when jsonb_typeof(${json(key)}) = 'number' then (${text(key)})::numeric end`;
-/** A yes or no field as isYes (@storelah/shared/records/filters) reads it: only true is yes, never set is no. */
-const yesSql = (key: string) => sql`(${json(key)} is not distinct from 'true'::jsonb)`;
+/**
+ * A yes or no field as isYes (@storelah/shared/records/filters) reads it: only true is yes, never set is no. The voice
+ * agent's tools read through it too (agent/llm/tools.ts).
+ */
+export const yesSql = (key: string) => sql`(${json(key)} is not distinct from 'true'::jsonb)`;
+/**
+ * A field's value as the bucket a grouping puts it in: a yes or no as "true" or "false" (yesSql, so one never set is
+ * "false"), else its words (fieldText). A template's preview buckets the same way (templates/preview-data.ts bucketValue).
+ */
+export const bucketValueSql = (col: Pick<Col, "fields">, key: string) =>
+  col.fields.find((f) => f.key === key)?.type === "boolean" ? sql`case when ${yesSql(key)} then 'true' else 'false' end` : fieldText(col, key);
 
 /**
  * A date field's value as a timestamp. The collection's own date field is the
@@ -209,7 +218,7 @@ type SeriesSpec = {
 
 /** A bucket label: the raw value, or the local day / Monday of the week / month of a date field. */
 function bucketSql(col: Col, x: SeriesSpec["x"]): SQL {
-  if (x.bucket === "value") return sql`coalesce(${fieldText(col, x.field)}, '(none)')`;
+  if (x.bucket === "value") return sql`coalesce(${bucketValueSql(col, x.field)}, '(none)')`;
   const local = sql`(${ts(col, x.field)} at time zone ${APP_TZ})`;
   const label =
     x.bucket === "day"
@@ -477,8 +486,14 @@ async function pageRows(tenantId: string, col: Col, sort: PageSort, size: number
   return { rows: page, nextCursor };
 }
 
-/** A field's value in the words Data shows (shownCell in templates/data-view.ts), for `?q=`; null for what has none. */
-function shownText(col: Col, f: Col["fields"][number]): SQL | null {
+/** A stored day ("2026-11-15", or a moment that starts with one) as to_char words, from the value itself, never occurred_at. */
+const dayText = (key: string, format: string) => sql`to_char(record_ts(left(${text(key)}, 10)) at time zone ${APP_TZ}, ${format})`;
+
+/**
+ * A field's value in the words Data shows (shownCell in templates/data-view.ts), for `?q=`; null for what has none. A
+ * date reads from the stored value, so an undated row is found by no day.
+ */
+function shownText(f: Col["fields"][number]): SQL | null {
   switch (f.type) {
     case "currency":
       return sql`case when ${num(f.key)} < 0 then '−' else '' end || to_char(abs(${num(f.key)}), 'FM999,999,990.00')`;
@@ -487,8 +502,11 @@ function shownText(col: Col, f: Col["fields"][number]): SQL | null {
       return sql`${text(f.key)} || ${unit ? (unit === "%" ? unit : ` ${unit}`) : ""}::text`;
     }
     case "date":
-      return sql`to_char(${ts(col, f.key)} at time zone ${APP_TZ}, 'FMDD Mon YYYY')`;
+      return dayText(f.key, "FMDD Mon YYYY");
+    case "boolean":
+      return sql`case when ${yesSql(f.key)} then 'Yes' end`;
     case "text":
+    case "datetime":
       return text(f.key);
     case "location":
       return placeText(f.key);
@@ -497,24 +515,51 @@ function shownText(col: Col, f: Col["fields"][number]): SQL | null {
   }
 }
 
-/** What `?q=` looks through: the words Data shows, and "App" or "You" when the table has that column. */
-export type RowSearch = { q: string; addedBy: boolean };
+/** A When column's words (whenCell): "15 November, 8 pm", the time as clockTime (@storelah/shared/format) says it. */
+function whenText(date: string, time: string | undefined): SQL {
+  const day = dayText(date, "FMDD FMMonth");
+  if (!time) return day;
+  const t = text(time);
+  const hour = sql`split_part(${t}, ':', 1)::int`;
+  const minutes = sql`split_part(${t}, ':', 2)`;
+  const clock = sql`case when ${t} ~ '^([01]?[0-9]|2[0-3]):[0-5][0-9]$'
+    then ((${hour} + 11) % 12 + 1)::text || case when ${minutes} = '00' then '' else '.' || ${minutes} end || case when ${hour} < 12 then ' am' else ' pm' end
+    else ${t} end`;
+  return sql`${day} || case when coalesce(${t}, '') <> '' then ', ' || ${clock} else '' end`;
+}
 
-function searchWhere(col: Col, { q, addedBy }: RowSearch): SQL {
+/**
+ * What `?q=` looks through: the words Data shows, by the table's `data.columns` when it has them (a When column's
+ * words, "App" or "You" for Added by), else every field's.
+ */
+export type RowSearch = { q: string; columns?: DataColumns };
+type DataColumns = TableData["columns"];
+
+function searchWhere(col: Col, { q, columns }: RowSearch): SQL {
   const words = q.toLowerCase();
   const like = `%${words.replace(/[\\%_]/g, "\\$&")}%`;
   const tests: SQL[] = [];
-  for (const f of col.fields) {
+  const shown = (f: Col["fields"][number]) => {
     if (f.type === "select") {
       const hits = (f.options.choices ?? []).filter((c) => c.label.toLowerCase().includes(words)).map((c) => c.value);
       if (hits.length) tests.push(sql`${text(f.key)} in (${sql.join(hits.map((v) => sql`${v}`), sql`, `)})`);
-      continue;
+      return;
     }
-    const shown = shownText(col, f);
-    if (shown) tests.push(sql`lower(${shown}) like ${like}`);
+    const cell = shownText(f);
+    if (cell) tests.push(sql`lower(${cell}) like ${like}`);
+  };
+  if (!columns) col.fields.forEach(shown);
+  for (const c of columns ?? []) {
+    if ("field" in c) {
+      const f = col.fields.find((x) => x.key === c.field);
+      if (f) shown(f);
+    } else if ("when" in c) tests.push(sql`lower(${whenText(c.when.date, c.when.time)}) like ${like}`);
+    else if ("meta" in c) {
+      if ("app".includes(words)) tests.push(sql`source = 'app'`);
+      if ("you".includes(words)) tests.push(sql`source <> 'app'`);
+    }
+    // A computed column is the engine's, on a locked table the apps read whole and match themselves.
   }
-  if (addedBy && "app".includes(words)) tests.push(sql`source = 'app'`);
-  if (addedBy && "you".includes(words)) tests.push(sql`source <> 'app'`);
   return tests.length ? sql`and (${sql.join(tests, sql` or `)})` : sql`and false`;
 }
 
@@ -734,7 +779,7 @@ export async function itemRows(
   const hasDue = sql`coalesce(${text(opts.dueField)}, '') <> ''`;
   const dueLocal = sql`(${ts(col, opts.dueField)} at time zone ${APP_TZ})`;
   const datetime = col.fields.find((f) => f.key === opts.dueField)?.type === "datetime";
-  const isDone = sql`${json(opts.doneField)} = 'true'::jsonb`;
+  const isDone = yesSql(opts.doneField);
   const select = sql`
     select id, ${json(opts.titleField)} as title,
       case when ${hasDue} then to_char(${dueLocal}, 'YYYY-MM-DD') end as due,
@@ -749,7 +794,7 @@ export async function itemRows(
   const { open, done, total, any } = await withTenant(tenantId, async (tx) => {
     const open = await tx.execute<Row & { total: number }>(sql`
       ${select}, count(*) over ()::int as total
-      from records where ${scope} and ${json(opts.doneField)} is distinct from 'true'::jsonb ${dueBy} ${addedBy}
+      from records where ${scope} and not ${isDone} ${dueBy} ${addedBy}
       order by ${opts.addedBefore ? sql`created_at asc,` : sql``} case when ${hasDue} then ${ts(col, opts.dueField)} end asc nulls last, seq asc
       limit ${Math.max(1, openLimit)}`);
     const done = doneLimit
@@ -794,7 +839,7 @@ export async function groupStats(
   filters?: PageFilter[],
 ): Promise<GroupPoint[]> {
   const when = opts.dateField ? ts(col, opts.dateField) : sql`occurred_at`;
-  const g = sql`coalesce(nullif(btrim(${fieldText(col, opts.groupBy)}), ''), '(none)')`;
+  const g = sql`coalesce(nullif(btrim(${bucketValueSql(col, opts.groupBy)}), ''), '(none)')`;
   const isText = col.fields.find((f) => f.key === opts.groupBy)?.type !== "select";
   const v = opts.field ? num(opts.field) : sql`null::numeric`;
   const tomorrow = dayStart(addLocalDays(localToday(), 1)).toISOString();
@@ -831,7 +876,7 @@ export async function progressRows(
   filters?: PageFilter[],
 ): Promise<ProgressLine[]> {
   const when = opts.dateField ? ts(col, opts.dateField) : sql`occurred_at`;
-  const g = fieldText(col, opts.groupBy);
+  const g = bucketValueSql(col, opts.groupBy);
   const isText = col.fields.find((f) => f.key === opts.groupBy)?.type !== "select";
   const v = opts.field ? num(opts.field) : sql`null::numeric`;
   const d = opts.detailField ? num(opts.detailField) : sql`null::numeric`;
@@ -880,7 +925,7 @@ export async function groupMaxRows(
   opts: { groupBy: string; field: string; dateField?: string; limit?: number },
   filters?: PageFilter[],
 ): Promise<TopValue[]> {
-  const g = fieldText(col, opts.groupBy);
+  const g = bucketValueSql(col, opts.groupBy);
   const when = opts.dateField ? ts(col, opts.dateField) : sql`occurred_at`;
   const { rows } = await withTenant(tenantId, (tx) =>
     tx.execute<{ label: string; value: string; day: string }>(sql`
@@ -1003,7 +1048,7 @@ export async function groupedRows(
   filters?: PageFilter[],
 ): Promise<RowGroup[]> {
   const per = Math.max(1, Math.min(opts.perGroup ?? 5, MAX_PER_GROUP));
-  const g = fieldText(col, opts.groupField);
+  const g = bucketValueSql(col, opts.groupField);
   const order = opts.order === "date_asc" ? sql`occurred_at asc, seq asc` : sql`seq desc`;
   const { rows } = await withTenant(tenantId, (tx) =>
     tx.execute<{ g: string | null; n: number; id: string; seq: number; data: Record<string, unknown> }>(sql`

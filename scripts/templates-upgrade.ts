@@ -5,7 +5,8 @@
  * new cards need. Its rows, tables and the engine's state never change: the cards read the same figures. Usage:
  * pnpm templates:upgrade. Runs in pnpm release, after templates:seed.
  *
- * An Expenses app is one setup made (setUpFrom: the template's slug, its `setup` in the config, the engine's state). An
+ * An Expenses app is one setup made (as madeFrom in src/lib/templates/templates.ts finds it: the template's slug, its
+ * `setup` in the config, the engine's state, read here across tenants). An
  * app adopted from the old Finance template of the same slug has neither and is left alone, as is every other app. A
  * card the revision keeps is updated in place (its id stays, so the page keeps its place by it), a new one is added and
  * one it dropped is deleted: a fixed layout has only the template's cards. Expenses' cards take no setup answers.

@@ -172,6 +172,13 @@ const tsOf = (t: PreviewTable, e: PreviewEntry, key: string) => (key === t.col.d
 const cmp = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
 
 const fieldOf = (t: PreviewTable, key: string | undefined): Field | undefined => (key ? t.col.fields.find((f) => f.key === key) : undefined);
+
+/**
+ * records.ts bucketValueSql: a field's value as the bucket a grouping puts it in, a yes or no as "true" or "false" (isYes,
+ * so one never set is "false"), else its text.
+ */
+const bucketValue = (t: PreviewTable, e: PreviewEntry, key: string): string | null =>
+  fieldOf(t, key)?.type === "boolean" ? (isYes(e.data[key]) ? "true" : "false") : text(e.data[key]);
 const choicesOf = (t: PreviewTable, key: string) => fieldOf(t, key)?.options.choices ?? [];
 const choiceLabels = (t: PreviewTable, key: string) => new Map(choicesOf(t, key).map((c) => [c.value, c.label]));
 
@@ -209,7 +216,7 @@ type SeriesSpec = { x: { field: string; bucket: Bucket }; y: { aggregate: Aggreg
 
 /** bucketSql: the raw value ("(none)"), or the local day / Monday of the week / month of a date field ("(no date)"). */
 function bucketOf(t: PreviewTable, e: PreviewEntry, x: SeriesSpec["x"]): string {
-  if (x.bucket === "value") return text(e.data[x.field]) ?? "(none)";
+  if (x.bucket === "value") return bucketValue(t, e, x.field) ?? "(none)";
   const ms = tsOf(t, e, x.field);
   if (ms === null) return "(no date)";
   const l = local(ms);
@@ -521,7 +528,7 @@ export function previewKanban(t: PreviewTable, cfg: KanbanConfig): { groups: Row
   const field = fieldOf(t, cfg.groupField);
   const byValue = new Map<string | null, PreviewEntry[]>();
   for (const e of t.entries) {
-    const g = text(e.data[cfg.groupField]);
+    const g = bucketValue(t, e, cfg.groupField);
     byValue.set(g, [...(byValue.get(g) ?? []), e]);
   }
   // Choice order, then other values, then no value; at most MAX_GROUPS.
@@ -561,9 +568,8 @@ export function previewFilterChips(t: PreviewTable, cfg: FilterChipsConfig): { c
   if (cfg.counts === false) return { choices };
   const counts: Record<string, number> = {};
   for (const e of t.entries) {
-    let v = text(e.data[cfg.field]) ?? "(none)";
-    // A boolean filter's "false" also matches an entry where the box was never ticked.
-    if (field?.type === "boolean" && v === "(none)") v = "false";
+    // A boolean filter's "false" also matches an entry where the box was never ticked (bucketValue).
+    const v = bucketValue(t, e, cfg.field) ?? "(none)";
     counts[v] = (counts[v] ?? 0) + 1;
   }
   return { choices, counts };
@@ -807,7 +813,7 @@ export function previewWidget(t: PreviewTable, cfg: WidgetConfig, today: string,
           added: new Date(e.created).toISOString(),
         };
       };
-      const isDone = (e: PreviewEntry) => !!cfg.doneField && e.data[cfg.doneField] === true;
+      const isDone = (e: PreviewEntry) => !!cfg.doneField && isYes(e.data[cfg.doneField]);
       const nullsLast = (a: number | null, b: number | null, sign: 1 | -1) => (a === null ? (b === null ? 0 : 1) : b === null ? -1 : sign * (a - b));
       // A list of what is due by its period's end holds only dated ones before it; a waiting list only those added
       // before its day, longest waiting first.
@@ -869,7 +875,7 @@ export function previewWidget(t: PreviewTable, cfg: WidgetConfig, today: string,
       const labels = cfg.groupBy ? choiceLabels(t, cfg.groupBy) : new Map<string, string>();
       const groups = new Map<string, { label: string; labelSeq: number; best: { value: number; day: string; seq: number } }>();
       for (const e of t.entries) {
-        const group = cfg.groupBy ? text(e.data[cfg.groupBy])?.trim() : undefined;
+        const group = cfg.groupBy ? bucketValue(t, e, cfg.groupBy)?.trim() : undefined;
         const value = cfg.field ? num(e.data[cfg.field]) : null;
         const day = dayOfEntry(e);
         if (!group || value === null || !day || day > today) continue;
@@ -917,7 +923,7 @@ function groupStats(
   const labels = choiceLabels(t, q.groupBy);
   const groups = new Map<string, { label: string; labelSeq: number; rows: PreviewEntry[]; last: string | null }>();
   for (const e of entries) {
-    const raw = text(e.data[q.groupBy])?.trim() || "(none)";
+    const raw = bucketValue(t, e, q.groupBy)?.trim() || "(none)";
     const key = isText ? raw.toLowerCase() : raw;
     const g = groups.get(key) ?? { label: raw, labelSeq: e.seq, rows: [], last: null };
     if (e.seq > g.labelSeq) Object.assign(g, { label: raw, labelSeq: e.seq });
@@ -944,7 +950,7 @@ function progressLines(t: PreviewTable, entries: PreviewEntry[], cfg: WidgetConf
   const isText = fieldOf(t, cfg.groupBy)?.type !== "select";
   const groups = new Map<string, { label: string; labelSeq: number; rows: (PreviewEntry & { week: string })[] }>();
   for (const e of entries) {
-    const raw = cfg.groupBy ? text(e.data[cfg.groupBy])?.trim() : undefined;
+    const raw = cfg.groupBy ? bucketValue(t, e, cfg.groupBy)?.trim() : undefined;
     const day = dayOf(e);
     if (!raw || !day || (how !== "count" && num(cfg.field ? e.data[cfg.field] : null) === null)) continue;
     const key = isText ? raw.toLowerCase() : raw;
