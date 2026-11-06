@@ -48,9 +48,13 @@ export const COLORS = {
   paperClear: "rgba(4, 62, 205, 0)",
   new: "#fff3cc",
   newDark: "#3a3114",
-  signIn: "#0e8456",
-  signCommit: "#043ecd",
-  signSpend: "#2196f3",
+  // The calendar's marks, Salary breakdown's bar and their keys: money in, commitments and spending.
+  calIn: "#22a55a",
+  calCommit: "#e8590c",
+  calSpend: "#e0a100",
+  // What hasn't happened yet: Daily spending's forecast bars.
+  fc: "#d6d6db",
+  fcDark: "#3e3e45",
   over: "#dc2626",
   overDark: "#f87171",
   brandTint: "#e8efff",

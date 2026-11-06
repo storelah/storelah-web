@@ -9,6 +9,7 @@ import {
   columnWidths,
   matchTableRows,
   shownCell,
+  shownValue,
   tableDataOf,
   tableModel,
   type TableField,
@@ -37,6 +38,14 @@ test("a cell reads as the prototype shows it", () => {
   assert.equal(shownCell({ key: "c", type: "select", options: { choices: [{ value: "food", label: "Food" }] } }, "food"), "Food");
   assert.equal(shownCell({ key: "w", type: "text", options: {} }, "Nasi lemak"), "Nasi lemak");
   assert.equal(shownCell({ key: "w", type: "text", options: {} }, null), "");
+});
+
+test("a value on its own, out of its column, says its RM", () => {
+  const money: TableField = { key: "amount", type: "currency", options: { currency: "MYR" } };
+  assert.equal(shownValue(money, 32), "RM 32.00");
+  assert.equal(shownValue(money, -200), "−RM 200.00");
+  assert.equal(shownValue(money, null), "");
+  assert.equal(shownValue({ key: "c", type: "select", options: { choices: [{ value: "food", label: "Food" }] } }, "food"), "Food");
 });
 
 test("a table's columns, order and cells come from its data config", () => {

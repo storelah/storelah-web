@@ -24,6 +24,26 @@ tags: [apps]
     file: subflows/open-app.yaml
     env:
       SLUG: finance
+# Expenses: the pay month above its cards, its figures in a sheet, and Daily spending's reasoning in another.
+- assertVisible:
+    id: "head-month"
+- tapOn:
+    id: "head-info"
+- extendedWaitUntil:
+    visible: "Saving planned"
+    timeout: 5000
+- takeScreenshot: SIM-M4-finance-pay-month
+- tapOn:
+    id: "figures-close"
+- tapOn:
+    id: "title-info"
+- extendedWaitUntil:
+    visible: "Why RM .* a day"
+    timeout: 5000
+- takeScreenshot: SIM-M4-finance-why
+- tapOn:
+    id: "why-close"
+- waitForAnimationToEnd
 - runFlow:
     file: subflows/overview-pages.yaml
     env:

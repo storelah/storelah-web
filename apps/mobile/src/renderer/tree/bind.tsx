@@ -21,6 +21,8 @@ export type BlockView = ComponentType<BlockProps>;
 export type Tree = {
   slug: string;
   componentId: string;
+  /** Whose the card's own state is: its component on the app page, and apart from it on Home. */
+  owner: string;
   config: BlocksConfig;
   data: BlocksData;
   col: Collection;
@@ -62,10 +64,10 @@ export function statesRead(value: unknown, out: Set<string> = new Set()): Set<st
 
 /** The scope a block binds with: what's around it, plus the states it reads. */
 export function useBound(node: TreeNode): BindScope {
-  const { slug, config, componentId } = useTree();
+  const { slug, config, owner } = useTree();
   const outer = useContext(ScopeContext);
   const names = [...statesRead(node)];
-  const stored = treeStore(slug)(useShallow((s) => names.map((n) => s.values[stateKey(config, componentId, n)])));
+  const stored = treeStore(slug)(useShallow((s) => names.map((n) => s.values[stateKey(config, owner, n)])));
   const state: Record<string, unknown> = {};
   names.forEach((n, i) => {
     state[n] = stateOnPage(stateValue(stored[i], config, n), config, n, outer.page);
@@ -75,8 +77,8 @@ export function useBound(node: TreeNode): BindScope {
 
 /** One named state and its setter. No name reads as null and sets nothing. */
 export function useStateValue(name: string | undefined): [unknown, (value: unknown) => void] {
-  const { slug, config, componentId } = useTree();
-  const key = name ? stateKey(config, componentId, name) : "";
+  const { slug, config, owner } = useTree();
+  const key = name ? stateKey(config, owner, name) : "";
   const stored = treeStore(slug)((s) => (key ? s.values[key] : undefined));
   const set = (value: unknown) => {
     if (key) treeStore(slug).getState().setValue(key, value);

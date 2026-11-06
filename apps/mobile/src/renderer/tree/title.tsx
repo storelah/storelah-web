@@ -1,4 +1,5 @@
-// `title`: the card's name, with its info icon when a tap explains it (`poc.html` `.ctitle`, `.info-btn`).
+// `title`: the card's name, with its info icon when a tap explains it (`poc.html` `.ctitle`, `.info-btn`). The icon
+// stays grey: what it opens sits over the page in a sheet.
 import { Pressable, StyleSheet, View } from "react-native";
 
 import { plainText } from "@storelah/shared/blocks/bind";
@@ -31,7 +32,7 @@ export function TitleBlock({ node }: BlockProps) {
           hitSlop={6}
           style={styles.info}
         >
-          <InfoGlyph color={open ? COLORS.brand : COLORS.ink3} />
+          <InfoGlyph color={COLORS.ink3} />
         </Pressable>
       ) : null}
     </View>

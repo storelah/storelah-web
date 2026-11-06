@@ -1,6 +1,8 @@
-// `dayColumns`: a pay month's spending, a column a day, with the dotted recommended line and today marked (`poc.html`
-// dayChart). A tap on a column shows its day and figure. A day picked from the calendar turns darker, and its heading
-// takes the caption's place with a ✕.
+// `dayColumns`: a pay month's spending, a column a day, and today marked (`poc.html` dayChart). What was planned a day
+// is a soft line over a light area behind the days that have passed (`zone`); days ahead have grey forecast bars at what
+// they may take, today's behind what it spent (`forecast`), with Actual and Forecast under the chart (`legend`). A tap
+// on a column shows its day and figures. Revision 1 drew a dotted recommended line (`line`), and a day picked from the
+// calendar darker, its heading in the caption's place with a ✕ (`pick`).
 import { useEffect, useRef, type ReactNode } from "react";
 import { Pressable, StyleSheet, View, type GestureResponderEvent } from "react-native";
 import Animated, {
@@ -28,20 +30,30 @@ import { CloseGlyph } from "./icons";
 import { DOTTED } from "./look";
 import { useTip } from "./Tip";
 
-const CHART_HEIGHT = 100;
+const CHART_HEIGHT = 110;
 const EASE_POP = Easing.bezier(0.2, 0.8, 0.2, 1);
 
-type Tips = { today?: string; empty?: string; later?: string; line?: string };
+type Tips = { today?: string; empty?: string; later?: string; line?: string; actual?: string; forecast?: string };
 
-/** The top of the chart: its tallest column, the recommended line or RM 60, with a little room (`poc.html` dayChart). */
-export const chartMax = (spent: readonly number[], line: number): number => Math.max(60, line * 1.6, ...spent) * 1.05;
+/**
+ * The top of the chart: its tallest column, what was planned a day or what a day may take, or RM 60, with a little
+ * room (`poc.html` dayChart).
+ */
+export const chartMax = (spent: readonly number[], planned: number, forecast = 0): number =>
+  Math.max(60, planned * 1.6, forecast * 1.2, ...spent) * 1.05;
 
-/** What a tap on a day's column says. */
-export function columnTip(day: Day, tips: Tips): string {
+/** What a tap on a day's column says. With a forecast, today's and the days ahead say what they may take. */
+export function columnTip(day: Day, tips: Tips, forecast: number | null = null): string {
   const on = dayMonth(day.date);
   const amount = formatValue(day.spent, "rmShort");
-  if (day.when === "later") return `${on}\n${tips.later ?? ""}`;
-  if (day.when === "today") return `${on}, ${tips.today ?? "today"}\n${day.spent ? amount : (tips.empty ?? "")}`;
+  const ahead = forecast === null ? "" : `${tips.forecast ?? ""} ${formatValue(forecast, "rm")}`;
+  if (day.when === "later")
+    return forecast === null ? `${on}\n${tips.later ?? ""}` : `${on}\n${ahead}\n${tips.later ?? ""}`;
+  if (day.when === "today") {
+    const today = `${on}, ${tips.today ?? "today"}`;
+    if (forecast !== null) return `${today}\n${tips.actual ?? ""} ${amount}\n${ahead}`;
+    return `${today}\n${day.spent ? amount : (tips.empty ?? "")}`;
+  }
   return `${on}\n${amount}`;
 }
 
@@ -62,21 +74,69 @@ function PickedBar({ height }: { height: `${number}%` }) {
   return <Animated.View style={[styles.bar, styles.picked, { height }, pop]} testID="day-picked-bar" />;
 }
 
-function Column({ day, max, picked }: { day: Day; max: number; picked: boolean }) {
+const share = (value: number, max: number): `${number}%` => `${(value / max) * 100}%`;
+
+function Column({ day, max, picked, forecast }: { day: Day; max: number; picked: boolean; forecast: number | null }) {
   if (day.when === "later") {
     return (
       <View style={styles.column}>
-        <View style={[styles.bar, styles.later]} />
+        {forecast === null ? (
+          <View style={[styles.bar, styles.later]} />
+        ) : (
+          <View style={[styles.bar, styles.ahead, { height: share(forecast, max) }]} />
+        )}
       </View>
     );
   }
-  const height: `${number}%` = `${(day.spent / max) * 100}%`;
+  const height = share(day.spent, max);
+  const today = day.when === "today";
   return (
     <View style={styles.column}>
+      {today && forecast !== null ? (
+        <View style={[styles.bar, styles.ahead, styles.behind, { height: share(forecast, max) }]} />
+      ) : null}
       {picked ? (
         <PickedBar height={height} />
       ) : (
-        <View style={[styles.bar, day.when === "today" ? styles.today : null, { height }]} />
+        <View style={[styles.bar, today && forecast === null ? styles.today : null, { height }]} />
+      )}
+    </View>
+  );
+}
+
+/** What was planned a day, behind the days that have passed: a soft line over a light area. */
+function Zone({ height, width }: { height: `${number}%`; width: `${number}%` }) {
+  return (
+    <View pointerEvents="none" style={[styles.zone, { height, width }]} testID="day-zone">
+      <View style={[StyleSheet.absoluteFill, styles.zoneArea]} />
+      <View style={styles.zoneLine} />
+    </View>
+  );
+}
+
+/** Actual and Forecast under a page that has a forecast; the same room, empty, under one that has passed. */
+function Legend({
+  legend,
+  current,
+  past,
+}: {
+  legend: { actual: string; forecast: string };
+  current: boolean;
+  past: boolean;
+}) {
+  return (
+    <View style={styles.legend} testID="day-legend">
+      {current ? (
+        <View style={styles.legendItem}>
+          <View style={[styles.swatch, styles.swatchActual]} />
+          <Text style={styles.legendWords}>{legend.actual}</Text>
+        </View>
+      ) : null}
+      {past ? null : (
+        <View style={styles.legendItem}>
+          <View style={[styles.swatch, styles.ahead]} />
+          <Text style={styles.legendWords}>{legend.forecast}</Text>
+        </View>
       )}
     </View>
   );
@@ -92,24 +152,35 @@ export function DayColumnsBlock({ node }: BlockProps) {
   const label = useRef<View>(null);
   const width = useRef(0);
   const days = (resolve(String(node.days), scope) as Day[] | undefined) ?? [];
-  const lineValue = valueOf(node.line, scope);
-  const line = typeof lineValue === "number" ? lineValue : 0;
+  const amount = (ref: unknown): number | null => {
+    const value = valueOf(ref, scope);
+    return typeof value === "number" ? value : null;
+  };
+  const line = amount(node.line) ?? 0;
+  const zone = amount(node.zone);
+  const forecast = amount(node.forecast);
   const max = chartMax(
     days.filter((d) => d.when !== "later").map((d) => d.spent),
-    line,
+    zone ?? line,
+    forecast ?? 0,
   );
   const tips = (node.tips ?? {}) as Tips;
   const todayAt = days.findIndex((d) => d.when === "today");
   const current = todayAt >= 0;
+  const future = !current && days[0]?.when === "later";
+  const past = !current && !future;
   const picked = days.find((d) => d.date === pick);
   const first = days[0]?.date;
   const last = days[days.length - 1]?.date;
+  const legend = node.legend as { actual: string; forecast: string } | undefined;
+  const planned = zone === null ? "" : `, planned ${formatValue(zone, "rm")} a day`;
+  const now = current && forecast !== null ? `, now ${formatValue(forecast, "rm")} a day` : "";
 
   const onColumns = (e: GestureResponderEvent) => {
     if (width.current === 0 || days.length === 0) return;
     const slot = width.current / days.length;
     const at = Math.max(0, Math.min(days.length - 1, Math.floor(e.nativeEvent.locationX / slot)));
-    showTip(columnTip(days[at], tips), chart.current, { x: at * slot, width: slot });
+    showTip(columnTip(days[at], tips, forecast), chart.current, { x: at * slot, width: slot });
   };
 
   let caption: ReactNode;
@@ -132,7 +203,7 @@ export function DayColumnsBlock({ node }: BlockProps) {
       </>
     );
   } else {
-    const text = current || !node.pastCaption ? node.caption : node.pastCaption;
+    const text = (future && node.futureCaption) || (past && node.pastCaption) || node.caption;
     caption = <Text style={styles.caption}>{plainText(String(text), scope)}</Text>;
   }
 
@@ -148,11 +219,16 @@ export function DayColumnsBlock({ node }: BlockProps) {
         }}
         accessible
         accessibilityRole="image"
-        accessibilityLabel={first && last ? `Spending each day, ${dayMonth(first)} to ${dayMonth(last)}` : undefined}
+        accessibilityLabel={
+          first && last ? `Spending each day, ${dayMonth(first)} to ${dayMonth(last)}${planned}${now}` : undefined
+        }
       >
+        {zone !== null && !future && days.length ? (
+          <Zone height={share(zone, max)} width={`${((current ? todayAt : days.length) / days.length) * 100}%`} />
+        ) : null}
         <Pressable style={styles.columns} onPress={onColumns} testID={`${node.id}-columns`}>
           {days.map((day) => (
-            <Column key={day.date} day={day} max={max} picked={day.date === pick} />
+            <Column key={day.date} day={day} max={max} picked={day.date === pick} forecast={forecast} />
           ))}
         </Pressable>
         {line > 0 ? (
@@ -195,6 +271,7 @@ export function DayColumnsBlock({ node }: BlockProps) {
         ) : null}
         <Text style={styles.axisWords}>{current ? "Payday" : last ? dayMonth(last) : ""}</Text>
       </View>
+      {legend ? <Legend legend={legend} current={current} past={past} /> : null}
     </View>
   );
 }
@@ -225,6 +302,17 @@ const styles = StyleSheet.create({
   },
   today: { opacity: 0.7 },
   later: { height: 2, backgroundColor: COLORS.lineStrong },
+  ahead: { backgroundColor: COLORS.fc },
+  behind: { position: "absolute", left: 0, right: 0, bottom: 0 },
+  // `.zone`: the charts' blue at 10 % under a line of it at 60 %, whatever the ground.
+  zone: { position: "absolute", left: 0, bottom: 0 },
+  zoneArea: { backgroundColor: COLORS.b2, opacity: 0.1 },
+  zoneLine: { height: 1.5, backgroundColor: COLORS.b2, opacity: 0.6 },
+  legend: { flexDirection: "row", gap: 14, minHeight: 16, marginTop: 8 },
+  legendItem: { flexDirection: "row", alignItems: "center", gap: 6 },
+  legendWords: { fontFamily: FONTS.regular, fontSize: 13, lineHeight: 16, color: SECONDARY_TEXT },
+  swatch: { width: 9, height: 9, borderRadius: 2 },
+  swatchActual: { backgroundColor: COLORS.b2 },
   picked: { backgroundColor: COLORS.b1, transformOrigin: "50% 100%" },
   line: { position: "absolute", left: 0, right: 0, height: 0 },
   dots: { position: "absolute", left: 0, right: 0, top: -1, height: 2 },

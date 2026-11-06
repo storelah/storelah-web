@@ -124,5 +124,11 @@ export function useRecordRow(collectionId: string, id: string) {
     if (!row && hasNextPage && !isFetchingNextPage && pages < FIND_PAGES) void fetchNextPage();
   }, [row, hasNextPage, isFetchingNextPage, pages, fetchNextPage]);
   const searching = !row && (query.isPending || hasNextPage === true) && pages < FIND_PAGES;
-  return { row, loading: searching, missing: !row && !searching, error: query.error };
+  return {
+    row,
+    loading: searching,
+    missing: !row && !searching,
+    error: query.error,
+    retry: () => void query.refetch(),
+  };
 }

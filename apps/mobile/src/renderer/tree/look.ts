@@ -18,17 +18,20 @@ export const DOTTED = {
   textDecorationColor: COLORS.ink3,
 } as const;
 
-/** A tone's colour, as text and as a fill. */
+/**
+ * A tone's colour, as text and as a fill: money in green, commitments orange and spending yellow on the calendar's
+ * marks, Salary breakdown's bar and their keys; Kept in the charts' blue (README rule 10).
+ */
 export function toneColor(tone: unknown): string {
   switch (tone) {
     case "quiet":
       return SECONDARY_TEXT;
     case "in":
-      return COLORS.signIn;
+      return COLORS.calIn;
     case "commit":
-      return COLORS.b1;
+      return COLORS.calCommit;
     case "spend":
-      return COLORS.b2;
+      return COLORS.calSpend;
     case "kept":
       return COLORS.b3;
     case "over":
@@ -36,9 +39,4 @@ export function toneColor(tone: unknown): string {
     default:
       return COLORS.ink;
   }
-}
-
-/** A mark's fill, which isn't always its tone's fill. */
-export function signColor(tone: unknown): string {
-  return tone === "commit" ? COLORS.signCommit : tone === "spend" ? COLORS.signSpend : COLORS.signIn;
 }

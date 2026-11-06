@@ -1,27 +1,23 @@
-// Calendar, drawn from revision 1's card: its grid and marks, a day's cards, the Daily limit, and `Spent ›`, which
-// fetches its page before the chart glides there.
+// Calendar, drawn from revision 2's card: its grid and marks, nothing under it until a date is picked, then the date,
+// its cards and what was spent, which opens in place into the things bought, each opening its own entry.
 import { act, fireEvent, screen } from "@testing-library/react-native";
 
+import { CALENDAR } from "@storelah/shared/templates/expenses";
+
+import { itemDetails, rowsOn } from "@/renderer/tree/dayCards";
 import { limitFill } from "@/renderer/tree/limitBar";
-import { itemDetails } from "@/renderer/tree/dayCards";
 import { keysOf, liftHeader } from "@/renderer/tree/pager";
 import { canPick, marksOf, padsBefore } from "@/renderer/tree/payCalendar";
 import { treeStore } from "@/renderer/tree/store";
 
-import { CALENDAR, DAILY_SPENDING } from "../../../../../packages/shared/test/expenses-r1";
-import { drawCard, drawCards, monthDays, NOW, SLUG, stateOf, TODAY_DATA } from "../../../test-utils/tree-fixture";
+import { drawCard, monthDays, NOW, SLUG, stateOf, TODAY_DATA } from "../../../test-utils/tree-fixture";
 
 jest.mock("@/lib/auth/client", () => ({ authClient: { getCookie: jest.fn(async () => "storelah.session=abc") } }));
-const mockApiFetch = jest.fn();
-jest.mock("@/lib/api/client", () => ({
-  ...jest.requireActual("@/lib/api/client"),
-  apiFetch: (...args: unknown[]) => mockApiFetch(...args),
-}));
 
-jest.mock("@/features/numbers/StartSheet", () => ({
-  StartSheet: ({ pm }: { pm: number }) => {
+jest.mock("@/features/record/RowDrawer", () => ({
+  EntryDrawer: ({ table, id }: { table: string; id: string }) => {
     const { Text } = jest.requireActual("react-native");
-    return <Text testID="start-sheet-stub">{`pay month ${pm}`}</Text>;
+    return <Text testID="entry-drawer-stub">{`${table} ${id}`}</Text>;
   },
 }));
 
@@ -42,73 +38,93 @@ const NOV = monthDays(
   "2026-11-15",
   { "2026-11-05": 42, "2026-11-08": 38, "2026-11-15": 0 },
   { "2026-10-25": [SALARY], "2026-11-05": [TO_MUM], "2026-11-20": [{ ...TO_MUM, expected: true, what: "Myvi" }] },
-).map((d) => (d.date === "2026-11-05" ? { ...d, limit: 32.77 } : d));
-
+);
+/** What the days read gives for 5 November: two things bought. */
+const BOUGHT = {
+  kind: "days",
+  days: [
+    {
+      day: "2026-11-05",
+      count: 2,
+      rows: [
+        { id: "e1", data: { item: "GrabFood McD", category: "food", amount: 32 } },
+        { id: "e2", data: { item: "Grab to the office", category: "transport", amount: 10 } },
+      ],
+    },
+  ],
+};
 const novPage = {
   ...TODAY_DATA.pages["7"],
-  page: { ...TODAY_DATA.pages["7"].page, days: NOV, year: 2026 },
+  page: { ...TODAY_DATA.pages["7"].page, days: NOV, ended: ["SPayLater ended 31 Jan"] },
+  reads: { bought: BOUGHT },
 };
-const DATA = {
-  ...TODAY_DATA,
-  now: NOW,
-  window: { first: 5, current: 7, last: 13 },
-  pages: { "6": TODAY_DATA.pages["6"], "7": novPage, "8": novPage },
-};
+const DATA = { ...TODAY_DATA, now: NOW, pages: { ...TODAY_DATA.pages, "7": novPage } };
 
 const draw = () => drawCard(CALENDAR.config, DATA);
 const pick = (date: string) => fireEvent.press(screen.getByTestId(`date-${date}`));
 
-beforeEach(() => {
-  mockApiFetch.mockReset();
-});
+beforeEach(() => jest.useFakeTimers());
+afterEach(() => jest.useRealTimers());
 
-test("the month's name and its dates' pill stay above the pager", () => {
+test("with no date picked nothing sits under the grid but an ended commitment's line", () => {
   draw();
-  expect(screen.getByTestId("head-month")).toHaveTextContent("November 2026");
-  expect(screen.getByTestId("head-pill")).toHaveTextContent("25 Oct – 24 Nov");
+  expect(screen.queryByTestId("key-Commitments")).toBeNull();
+  expect(screen.queryByTestId("day")).toBeNull();
+  expect(screen.getByText("SPayLater ended 31 Jan")).toBeTruthy();
 });
 
-test("under the grid, rows of Money in, Commitments and Spent, with Money in hidden", () => {
-  draw();
-  expect(screen.getByTestId("key-Money in")).not.toHaveTextContent(/3,300/);
-  expect(screen.getByTestId("key-Commitments")).toHaveTextContent(/RM 2,030/);
-  expect(screen.getByTestId("key-Spent")).toHaveTextContent(/RM 806/);
-  expect(screen.getAllByLabelText("Amount hidden").length).toBeGreaterThan(0);
-  act(() => treeStore(SLUG).getState().setValue("shared:showIncome", true));
-  expect(screen.getByTestId("key-Money in")).toHaveTextContent(/RM 3,300/);
-});
-
-test("a date replaces the rows with its cards, and tapping it again brings them back", () => {
-  jest.useFakeTimers();
+test("a date: its heading, then its cards and what was spent, in place of the ended line", () => {
   draw();
   pick("2026-11-05");
-  expect(screen.queryByTestId("key-Commitments")).toBeNull();
+  expect(screen.getByTestId("day-head")).toHaveTextContent("5th Novemberexpenses");
   expect(screen.getByTestId("day-item-To Mum")).toHaveTextContent(/To Mum/);
   expect(screen.getByTestId("day-item-To Mum")).toHaveTextContent(/Commitment/);
-  expect(screen.getByTestId("day-spent")).toHaveTextContent(/Spent/);
+  expect(screen.getByTestId("day-spent")).toHaveTextContent(/SpentRM 42/);
+  expect(screen.queryByText("SPayLater ended 31 Jan")).toBeNull();
   pick("2026-11-05");
-  expect(screen.getByTestId("key-Commitments")).toBeTruthy();
-  jest.useRealTimers();
+  expect(screen.queryByTestId("day")).toBeNull();
 });
 
-test("a card opens in place to its details, one at a time", () => {
-  jest.useFakeTimers();
+test("Spent opens in place into a row per thing bought, its category and amount", () => {
   draw();
-  pick("2026-10-25");
-  fireEvent.press(screen.getByTestId("day-item-Salary"));
-  expect(screen.getByTestId("day-item-Salary-more")).toHaveTextContent(/Date.*25 Oct 2026/);
   pick("2026-11-05");
-  expect(screen.queryByTestId("day-item-Salary-more")).toBeNull();
+  expect(screen.queryByTestId("day-spent-rows")).toBeNull();
+  fireEvent.press(screen.getByTestId("day-spent"));
+  expect(screen.getByTestId("day-spent")).toBeExpanded();
+  expect(screen.getByTestId("day-spent-row-e1")).toHaveTextContent("GrabFood McD  FoodRM 32.00");
+  expect(screen.getByLabelText("Grab to the office, Transport, RM 10.00")).toBeTruthy();
+  fireEvent.press(screen.getByTestId("day-spent"));
+  expect(screen.queryByTestId("day-spent-rows")).toBeNull();
+});
+
+test("a thing bought opens its own entry, in its table's drawer", () => {
+  draw();
+  pick("2026-11-05");
+  fireEvent.press(screen.getByTestId("day-spent"));
+  fireEvent.press(screen.getByTestId("day-spent-row-e2"));
+  expect(screen.getByTestId("entry-drawer-stub")).toHaveTextContent("expenses e2");
+});
+
+test("one card opens at a time, what was spent among them", () => {
+  draw();
+  pick("2026-11-05");
   fireEvent.press(screen.getByTestId("day-item-To Mum"));
   expect(screen.getByTestId("day-item-To Mum-more")).toHaveTextContent(/Every 5th/);
-  expect(screen.getByTestId("day-item-To Mum-more")).toHaveTextContent(/Ongoing/);
-  fireEvent.press(screen.getByTestId("day-item-To Mum"));
+  fireEvent.press(screen.getByTestId("day-spent"));
   expect(screen.queryByTestId("day-item-To Mum-more")).toBeNull();
-  jest.useRealTimers();
+  expect(screen.getByTestId("day-spent-rows")).toBeTruthy();
+  pick("2026-10-25");
+  expect(screen.queryByTestId("day-spent-rows")).toBeNull();
+  // Back on a date, and picked again after leaving it: its cards are closed.
+  pick("2026-11-05");
+  expect(screen.queryByTestId("day-spent-rows")).toBeNull();
+  fireEvent.press(screen.getByTestId("day-spent"));
+  pick("2026-11-05");
+  pick("2026-11-05");
+  expect(screen.queryByTestId("day-spent-rows")).toBeNull();
 });
 
-test("a date that has come with nothing on it says so; today says yet; a date to come has no limit bar", () => {
-  jest.useFakeTimers();
+test("a date that has come with nothing spent says so, today says yet, and a date to come only has its items", () => {
   draw();
   pick("2026-11-02");
   expect(screen.getByTestId("day-nothing")).toHaveTextContent("Nothing spent");
@@ -116,86 +132,24 @@ test("a date that has come with nothing on it says so; today says yet; a date to
   expect(screen.getByTestId("day-nothing")).toHaveTextContent("Nothing spent yet");
   pick("2026-11-20");
   expect(screen.queryByTestId("day-nothing")).toBeNull();
-  expect(screen.queryByTestId("limit")).toBeNull();
-  jest.useRealTimers();
+  expect(screen.getByTestId("day-item-Myvi")).toBeTruthy();
 });
 
-test("the Daily limit goes red with a notch past the limit", () => {
-  jest.useFakeTimers();
+test("a swipe to another pay month moves the one every card follows and clears the date", () => {
   draw();
   pick("2026-11-05");
-  expect(screen.getByTestId("limit")).toHaveTextContent(/RM 42/);
-  expect(screen.getByTestId("limit")).toHaveTextContent(/RM 32.77/);
-  expect(screen.getByTestId("limit-notch")).toBeTruthy();
-  jest.useRealTimers();
-  expect(limitFill(42, 32.77)).toEqual({ over: true, fill: 100, notch: (32.77 / 42) * 100 });
-  expect(limitFill(21, 42)).toEqual({ over: false, fill: 50, notch: null });
-  expect(limitFill(21, 0)).toEqual({ over: true, fill: 100, notch: 0 });
-  expect(limitFill(0, 0)).toEqual({ over: false, fill: 0, notch: null });
+  fireEvent(screen.getByTestId("pager-k1-months"), "layout", { nativeEvent: { layout: { width: 300, height: 400 } } });
+  const scroll = screen.getByTestId("pager-k1-months-scroll");
+  fireEvent(scroll, "scrollBeginDrag");
+  fireEvent(scroll, "momentumScrollEnd", { nativeEvent: { contentOffset: { x: 600, y: 0 } } });
+  expect(stateOf("shared:pm")).toBe(8);
+  expect(stateOf("shared:calDay")).toBeNull();
 });
 
-test("Spent › picks the day, scrolls to Daily spending, fetches its page and only then slides the chart there", async () => {
-  jest.useFakeTimers();
-  let release: (v: unknown) => void = () => {};
-  mockApiFetch.mockImplementation(
-    () =>
-      new Promise((done) => {
-        release = done;
-      }),
-  );
-  const toCard = jest.fn();
-  const dailyData = { ...TODAY_DATA, window: { first: 0, current: 7, last: 7 } };
-  const calData = {
-    ...DATA,
-    window: { first: 5, current: 7, last: 13 },
-    pages: { "5": { ...novPage, page: { ...novPage.page, key: 5 } }, "6": novPage, "7": novPage },
-  };
-  drawCards(
-    [
-      { id: "cal", config: CALENDAR.config, data: calData },
-      { id: "day", config: { ...DAILY_SPENDING.config, key: "daily_spending" }, data: dailyData },
-    ],
-    { toCard },
-  );
-  const store = treeStore(SLUG);
-  // The calendar stands on a pay month the chart's batch didn't send.
-  act(() => store.getState().setValue("cal:calPm", 5));
-  pick("2026-11-05");
-  fireEvent.press(screen.getAllByTestId("day-spent")[0]);
-  expect(stateOf("shared:dayPick")).toBe("2026-11-05");
-  expect(toCard).toHaveBeenCalledWith("day");
-  // The page is asked for at once, and the chart stays put until it's here.
-  await act(async () => {
-    await jest.advanceTimersByTimeAsync(0);
-  });
-  expect(mockApiFetch).toHaveBeenCalledWith(expect.stringContaining("page=5"));
-  await act(async () => {
-    await jest.advanceTimersByTimeAsync(400);
-  });
-  expect(stateOf("shared:dayPm")).toBeUndefined();
-  await act(async () => {
-    release({ data: { pages: { "5": TODAY_DATA.pages["6"] } } });
-    await jest.advanceTimersByTimeAsync(10);
-  });
-  expect(stateOf("shared:dayPm")).toBe(5);
-  jest.useRealTimers();
-});
-
-test("the arrows step the month, clear the pick and stop at the window's ends", () => {
-  jest.useFakeTimers();
+test("a date picked elsewhere reads as none off its page", () => {
   draw();
-  pick("2026-11-05");
-  fireEvent.press(screen.getByTestId("head-next"));
-  expect(stateOf("k1:calPm")).toBe(8);
-  expect(stateOf("k1:calDay")).toBeNull();
-  jest.useRealTimers();
-});
-
-test("the pill opens the start wheel on its pay month", () => {
-  draw();
-  expect(screen.queryByTestId("start-sheet-stub")).toBeNull();
-  fireEvent.press(screen.getByTestId("head-pill"));
-  expect(screen.getByTestId("start-sheet-stub")).toHaveTextContent(/^pay month \d+$/);
+  act(() => treeStore(SLUG).getState().setValue("shared:calDay", "2026-12-01"));
+  expect(screen.queryByTestId("day")).toBeNull();
 });
 
 describe("the calendar's rules", () => {
@@ -224,6 +178,12 @@ describe("the calendar's rules", () => {
     expect(canPick({ ...later, limit: 10 })).toBe(true);
   });
 
+  test("a day's entries come from its days read; a day with none has none", () => {
+    expect(rowsOn(BOUGHT.days, "2026-11-05").map((r) => r.id)).toEqual(["e1", "e2"]);
+    expect(rowsOn(BOUGHT.days, "2026-11-06")).toEqual([]);
+    expect(rowsOn(undefined, "2026-11-05")).toEqual([]);
+  });
+
   test("details: a commitment still to come is Expected; an expected Salary repeats", () => {
     expect(itemDetails({ ...TO_MUM, expected: true } as never, "2026-11-05")).toContainEqual(["Status", "Expected"]);
     expect(
@@ -238,7 +198,7 @@ describe("the calendar's rules", () => {
     ]);
   });
 
-  test("details: a posted Salary, a top-up and a row she typed", () => {
+  test("details: a posted Salary, a top-up and a row she typed, with no Last edited", () => {
     const row = { type: "in", what: "Salary", amount: 3300, expected: false } as const;
     expect(
       itemDetails({ ...row, about: { by: "app", repeats: 25, edited: "2026-10-25T09:05" } }, "2026-10-25"),
@@ -246,7 +206,6 @@ describe("the calendar's rules", () => {
       ["Date", "25 Oct 2026"],
       ["Repeats", "Every 25th"],
       ["Added by", "The app"],
-      ["Last edited", "25 Oct 2026, 9.05 am"],
     ]);
     expect(
       itemDetails({ ...row, about: { by: "app", addedTo: "Salary", edited: "2026-10-25T00:00" } }, "2026-10-25"),
@@ -254,14 +213,14 @@ describe("the calendar's rules", () => {
     expect(itemDetails({ ...row, about: { by: "you", edited: "2026-11-14T13:23" } }, "2026-11-14")).toEqual([
       ["Date", "14 Nov 2026"],
       ["Added by", "You"],
-      ["Last edited", "14 Nov 2026, 1.23 pm"],
     ]);
-    expect(
-      itemDetails(
-        { type: "in", what: "Salary", amount: 3300, expected: true, natural: "2026-11-30", day: "last" },
-        "2026-11-30",
-      ),
-    ).toContainEqual(["Repeats", "Every Last day"]);
+  });
+
+  test("revision 1's Daily limit goes red with a notch past the limit", () => {
+    expect(limitFill(42, 32.77)).toEqual({ over: true, fill: 100, notch: (32.77 / 42) * 100 });
+    expect(limitFill(21, 42)).toEqual({ over: false, fill: 50, notch: null });
+    expect(limitFill(21, 0)).toEqual({ over: true, fill: 100, notch: 0 });
+    expect(limitFill(0, 0)).toEqual({ over: false, fill: 0, notch: null });
   });
 
   test("the pager's keys run from the window's first to its last, and a head month stays out of the page", () => {

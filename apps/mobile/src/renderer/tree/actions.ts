@@ -1,7 +1,8 @@
 // What a tap does (docs/architecture/template-foundation.md section 2, "Tap actions"): an ordered list from a closed set.
 // Only `toggleDone` writes. An action this build doesn't know does nothing. `scrollTo` waits a fixed 340 ms before the
-// next action, 0 under Reduce Motion, as `seeDay` does (`poc.html:2424`), because React Native reports no end when the
-// card is already in place. A `set` on a pager's state waits for its target page, so the glide shows real bars.
+// next action, 0 under Reduce Motion, as the prototype's `seeDay` does (`poc.html` v28), because React Native reports no
+// end when the card is already in place. A `set` on a pager's state waits for its target page, so the glide shows real
+// bars. `openRow` opens the entry a list drew in its drawer.
 import { resolve, type BindScope } from "@storelah/shared/blocks/bind";
 
 export const SCROLL_SETTLE_MS = 340;
@@ -16,6 +17,7 @@ export type ActionEnv = {
   openSheet: (sheet: string, pm: unknown) => void;
   navigate: (to: string, table?: string) => void;
   toggleDone: (row: unknown, scope: BindScope) => void;
+  openRow: (row: unknown, scope: BindScope) => void;
   wait: (ms: number) => Promise<void>;
 };
 
@@ -69,6 +71,9 @@ export async function runActions(tap: unknown, scope: BindScope, env: ActionEnv)
         break;
       case "toggleDone":
         if (typeof a.row === "string") env.toggleDone(resolve(a.row, scope), scope);
+        break;
+      case "openRow":
+        if (typeof a.row === "string") env.openRow(resolve(a.row, scope), scope);
         break;
       default:
         break;

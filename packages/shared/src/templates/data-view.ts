@@ -59,6 +59,12 @@ export function shownCell(field: TableField, value: unknown): string {
   }
 }
 
+/** A stored value as a drawer or a list shows it on its own, out of its column: an amount with its "RM ". */
+export function shownValue(field: TableField, value: unknown): string {
+  const shown = shownCell(field, value);
+  return field.type === "currency" && shown ? shown.replace(/^(−?)/, "$1RM ") : shown;
+}
+
 const COMPUTED_LABEL = { on: "On", until: "Until", shown_from: "From" } as const;
 
 type DataColumn = TableData["columns"][number];
