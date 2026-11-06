@@ -100,6 +100,7 @@ describe("what a build doesn't know", () => {
       openSheet: { sheet: "moveStart" },
       navigate: { to: "data" },
       toggleDone: { row: "r" },
+      openRow: { row: "r" },
     };
     for (const { name } of ACTIONS.filter((a) => a.since <= DRAWN_CATALOGUE)) {
       const e = env();
