@@ -1,10 +1,10 @@
-// Daily spending, drawn from the template's own card: its figure, its reasoning in her numbers, and its chart.
+// Daily spending, drawn from revision 1's card: its figure, its reasoning in her numbers, and its chart.
 import { act, fireEvent, screen } from "@testing-library/react-native";
 
 import { chartMax, columnTip } from "@/renderer/tree/dayColumns";
 import { treeStore } from "@/renderer/tree/store";
 
-import { DAILY_SPENDING } from "../../../../../packages/shared/test/expenses-v2";
+import { DAILY_SPENDING } from "../../../../../packages/shared/test/expenses-r1";
 import { drawCard, drawCards, NOW, SLUG, stateOf, TODAY_DATA } from "../../../test-utils/tree-fixture";
 
 jest.mock("@/lib/auth/client", () => ({ authClient: { getCookie: jest.fn(async () => "storelah.session=abc") } }));

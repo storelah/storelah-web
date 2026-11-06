@@ -101,7 +101,7 @@ describe("setting up a template", { skip }, () => {
 
     const [app] = await lib.withTenant(tenantId, (tx) => tx.select().from(lib.t.apps).where(lib.and(lib.eq(lib.t.apps.tenantId, tenantId), lib.eq(lib.t.apps.slug, made.slug))));
     assert.equal(app.templateSlug, slug);
-    assert.equal(app.templateRevision, 1);
+    assert.equal(app.templateRevision, 2);
     assert.deepEqual(Object.keys(app.config ?? {}).sort(), ["change", "data", "engine", "layout", "minCatalogue", "setup"]);
     assert.deepEqual(app.engineState, { firstStart: "2026-10-25", setupOn: TODAY, paydays: [{ from: "2026-10-25", day: 25, sourceId: app.engineState!.paydays[0].sourceId, anchors: [] }], moved: {} });
 

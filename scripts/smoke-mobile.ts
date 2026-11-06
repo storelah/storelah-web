@@ -242,10 +242,14 @@ async function main() {
     // Its cards: every one drawn, Home's alone with its current page, and one page of a pager by its key.
     type Results = { components: Record<string, { ok: boolean; data?: { pages?: Record<string, unknown> } }> };
     const cards = (await get("appData", routes.appData(setupSlug))) as Results;
-    expect(Object.values(cards.components).filter((c) => c.ok && c.data?.pages).length === 3, "the set-up app's three cards load, each with its pages");
+    const all = Object.values(cards.components);
+    expect(all.length === 5 && all.every((c) => c.ok) && all.filter((c) => c.data?.pages).length === 4, "the set-up app's five cards load, its four pagers with their pages");
     const homeCards = (await get("appData", routes.appData(setupSlug, { surface: "home" }))) as Results;
     const homeOnly = Object.values(homeCards.components);
-    expect(homeOnly.length === 1 && Object.keys(homeOnly[0].data?.pages ?? {}).length === 1, "?surface=home sends Daily spending with its current page only");
+    expect(
+      homeOnly.length === 2 && homeOnly.filter((c) => c.data?.pages).every((c) => Object.keys(c.data!.pages!).length === 1),
+      "?surface=home sends Today, and Daily spending with its current page only",
+    );
     const pagerId = Object.keys(cards.components).find((id) => !(id in homeCards.components))!;
     const onePage = (await get("componentData", routes.componentData(pagerId, { page: 0 }))) as { data: { pages: Record<string, unknown> } };
     expect(Object.keys(onePage.data.pages).join() === "0", "?page=0 sends that page alone");

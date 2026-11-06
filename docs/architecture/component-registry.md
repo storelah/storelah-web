@@ -114,9 +114,9 @@ Day buckets are by `dateField`, else the collection's date field; `max` is summe
 ## Blocks: cards drawn from a catalogue
 
 A `blocks` card (`packages/shared/src/registry/types/blocks.ts`, docs/architecture/template-foundation.md sections 2
-and 3) is a tree of blocks the apps ship: `card`, `stack`, `row`, `text`, `title`, `reveal`, `lines`, `figure`, `meter`,
-`pager`, `dayColumns`, `monthHeader`, `note`, `payCalendar`, `keyRows`, `dayCards`, `limitBar`, `hiddenAmount`,
-`stackedBar`, `ring` and `taskRows`. Blocks take only tones and enums. Every block, action, sheet, engine value, step
+and 3) is a tree of blocks the apps ship: `card`, `stack`, `row`, `text`, `title`, `reveal`, `sheet`, `lines`, `figure`,
+`meter`, `pager`, `dayColumns`, `monthHeader`, `note`, `payCalendar`, `keyRows`, `dayCards`, `limitBar`, `hiddenAmount`,
+`stackedBar`, `ring`, `tiles` and `taskRows`. Blocks take only tones and enums. Every block, action, sheet, engine value, step
 kind and `opens` value has the catalogue version it arrived in (`packages/shared/src/blocks/catalogue.ts`), and a
 template's `minCatalogue` is the highest it names.
 
@@ -126,12 +126,14 @@ template's `minCatalogue` is the highest it names.
   `values` name an engine group does no arithmetic over money values, writes no figure in its words and reads by pay
   month only. `checkPage` keeps card keys unique, scroll targets real and a shared state one type. `checkTemplateSpec`
   runs all three.
-- **Bindings** (`blocks/bind.ts`): `$now.left`, `$page.days`, `$read.cats.count`, `$state.dayPick`, `$item.date`;
-  text with `{now.limit|rmShort}` holes and `**` bold; formats `rm`, `rmShort`, `rm2`, `number`, `percent`, `dayMonth`.
+- **Bindings** (`blocks/bind.ts`): `$now.left`, `$page.days`, `$read.cats.count`, `$state.calDay`, `$item.date`;
+  text with `{now.limit|rmShort}` holes and `**` bold; formats `rm`, `rmShort`, `rm2`, `number`, `percent`, `days`,
+  `dayMonth`, `ordinalMonth`. Taps: `set`, `toggle`, `openSheet`, `scrollTo`, `navigate`, `toggleDone` and `openRow`.
 - **Data** (`blocks/data.ts`, `src/lib/blocks-data.ts`, `records.ts` `blockReads`): the engine's `money.today` once and
   `money.payMonth` per page, in ringgit; reads of any table over an explicit day range (`period` by calendar preset or
   pay month, `offset` or `"page"`, `field`, `toDate`, `upTo`); a series also has `.count` and `.sum` over all its
-  groups; a rows read gives ids. Pages are by `payMonth`, `month` or `week`, keyed absolutely; the data route sends the
+  groups; a rows read gives ids; a days read gives each day with entries, its count from SQL and its first 24, over at
+  most 62 days. Pages are by `payMonth`, `month` or `week`, keyed absolutely; the data route sends the
   current page and its neighbours, `GET /api/components/[id]/data?page=<key>` one more, and
   `GET /api/apps/[slug]/data?surface=home` Home's cards with their current page. One money memo per request reads the
   app's facts once, in one REPEATABLE READ snapshot.

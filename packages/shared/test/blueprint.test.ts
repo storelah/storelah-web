@@ -193,7 +193,7 @@ test("Expenses is published with the prototype's six categories, set up by its s
   assert.deepEqual(category.options?.choices?.map((c) => c.label), ["Food", "Transport", "Shopping", "Fun", "Health", "Other"]);
   for (const { label } of category.options!.choices!) assert.ok(category.description.includes(label), label);
   assert.deepEqual([...new Set(spec.components.map((c) => c.type))].sort(), ["blocks", "form"]);
-  assert.deepEqual(spec.components.filter((c) => c.type === "blocks").map((c) => c.title), ["Daily spending", "Calendar", "Salary breakdown"]);
+  assert.deepEqual(spec.components.filter((c) => c.type === "blocks").map((c) => c.title), ["Pay month", "Today", "Daily spending", "Calendar", "Salary breakdown"]);
 });
 
 test("To-do's due date is its table's date field, and To-do and Gym use only widgets on their page", async () => {

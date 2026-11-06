@@ -2,13 +2,14 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { bindSummary, fillText, formatValue, holds, resolve, valueOf } from "../src/blocks/bind";
-import { BLOCKS, CATALOGUE_VERSION } from "../src/blocks/catalogue";
-import { checkBlocks, checkPage, checkTree, type BlocksContext, type CheckTable } from "../src/blocks/check";
+import { ACTIONS, BLOCKS, CATALOGUE_VERSION, ENGINE_GROUPS, ENGINE_KINDS, MAX_READ_DAYS, OPENS_SINCE, SHEETS, STEP_KIND_SINCE } from "../src/blocks/catalogue";
+import { blocksFieldKeys, checkBlocks, checkPage, checkTree, minCatalogueOf, type BlocksContext, type CheckTable } from "../src/blocks/check";
 import type { BlocksConfig } from "../src/registry/types/blocks";
 import { validateComponentConfig } from "../src/registry/validate";
 import { checkTemplateSpec, TEMPLATE_COMPONENT_TYPES } from "../src/templates/spec";
 import { COST_PER_VISIT, DONE_THIS_WEEK, GYM_MONTH, LIFTS, TASKS, TODAY } from "./blocks-fixtures";
-import { CALENDAR, DAILY_SPENDING, EXPENSES_V2, SALARY_BREAKDOWN } from "./expenses-v2";
+import { CALENDAR, DAILY_SPENDING, EXPENSES_V2, PAY_MONTH, SALARY_BREAKDOWN, TODAY_CARD } from "./expenses-v2";
+import * as R1 from "./expenses-r1";
 import { wireToday } from "../src/blocks/pages";
 import { today as todayValues } from "../src/money/values";
 import { aina } from "../src/templates/expenses-sample";
@@ -27,20 +28,29 @@ function problems(config: unknown, ctx: BlocksContext): string[] {
   return checkBlocks(config as BlocksConfig, ctx);
 }
 
-test("blocks is a template component type, and the catalogue counts every block's since", () => {
+test("blocks is a template component type, and the catalogue is the highest since of every vocabulary", () => {
   assert.ok(TEMPLATE_COMPONENT_TYPES.includes("blocks"));
-  assert.equal(CATALOGUE_VERSION, Math.max(...BLOCKS.map((b) => b.since)));
+  const sinces = [BLOCKS, ACTIONS, SHEETS, ENGINE_KINDS, Object.values(ENGINE_GROUPS)].flatMap((list) => list.map((x) => x.since));
+  assert.equal(CATALOGUE_VERSION, Math.max(...sinces, ...Object.values(STEP_KIND_SINCE), ...Object.values(OPENS_SINCE)));
+  assert.equal(CATALOGUE_VERSION, 2);
 });
 
-for (const card of [DAILY_SPENDING, CALENDAR, SALARY_BREAKDOWN]) {
+for (const card of [PAY_MONTH, TODAY_CARD, DAILY_SPENDING, CALENDAR, SALARY_BREAKDOWN]) {
   test(`Expenses' ${card.title} passes its checks`, () => {
     assert.deepEqual(problems(card.config, EXPENSES_CTX), []);
   });
 }
 
-test("the Expenses fixture gains its three cards and still passes the seed path", () => {
+for (const card of [R1.DAILY_SPENDING, R1.CALENDAR, R1.SALARY_BREAKDOWN]) {
+  test(`revision 1's ${card.title}, which apps set up from it still hold, passes its checks`, () => {
+    assert.deepEqual(problems(card.config, EXPENSES_CTX), []);
+  });
+}
+
+test("the Expenses fixture has the pay month and its four cards, and still passes the seed path", () => {
   const titles = EXPENSES_V2.components.filter((c) => c.type === "blocks").map((c) => c.title);
-  assert.deepEqual(titles, ["Daily spending", "Calendar", "Salary breakdown"]);
+  assert.deepEqual(titles, ["Pay month", "Today", "Daily spending", "Calendar", "Salary breakdown"]);
+  assert.equal(EXPENSES_V2.revision, 2);
   const check = checkTemplateSpec(EXPENSES_V2);
   assert.ok(check.ok, check.ok ? "" : check.errors.join("\n"));
   assert.deepEqual(check.warnings, []);
@@ -101,8 +111,8 @@ test("checkTree refuses unknown blocks and actions, a twice-used id, and a style
   action.tree.kids[0].info = [{ do: "launch" }];
   assert.match(checkTree(action as unknown as BlocksConfig).join("\n"), /unknown action launch/);
   const twice = daily();
-  twice.tree.kids[3].id = "left";
-  assert.match(checkTree(twice as unknown as BlocksConfig).join("\n"), /id left is used twice/);
+  twice.tree.kids[3].id = "rate";
+  assert.match(checkTree(twice as unknown as BlocksConfig).join("\n"), /id rate is used twice/);
   const style = daily();
   style.tree.kids[0].color = "#ff0000";
   assert.match(checkTree(style as unknown as BlocksConfig).join("\n"), /must NOT have additional properties/);
@@ -147,7 +157,7 @@ test("a block's references are the kind it draws, and a summary reads $now or $r
   const swap = (card: { config: unknown }, from: string, to: string) => JSON.parse(JSON.stringify(card.config).replace(from, to));
   assert.match(problems(swap(CALENDAR, '"days":"$page.days"', '"days":"$page.spent"'), EXPENSES_CTX).join("\n"), /days: \$page\.spent is money, not a list/);
   assert.match(problems(swap(SALARY_BREAKDOWN, '"series":"$read.cats"', '"series":"$now.free"'), EXPENSES_CTX).join("\n"), /series: \$now\.free is money, not a series/);
-  assert.match(problems(swap(DAILY_SPENDING, '"figure":"$now.left"', '"figure":"$state.why"'), EXPENSES_CTX).join("\n"), /summary\.figure: a summary reads \$now or \$read, not \$state\.why/);
+  assert.match(problems(swap(DAILY_SPENDING, '"figure":"$now.limit"', '"figure":"$state.why"'), EXPENSES_CTX).join("\n"), /summary\.figure: a summary reads \$now or \$read, not \$state\.why/);
   // A series read is a day list too, as a pager of days reads one.
   assert.deepEqual(problems(GYM_MONTH, NO_ENGINE), []);
 });
@@ -158,13 +168,99 @@ test("a read's fields are checked against its table", () => {
   assert.match(problems(cfg, NO_ENGINE).join("\n"), /lifts has no field when/);
 });
 
+// ---- catalogue 2: the pay month's sheet and tiles, a day's entries, openRow --------------------------------------------
+
+type Tree = Record<string, unknown> & { kids: Tree[] };
+type Editable = Record<string, unknown> & { state: Record<string, unknown>; reads: Record<string, Record<string, unknown>>; tree: Tree };
+const edit = (card: { config: unknown }) => copy(card.config) as Editable;
+/** The pay month's sheet, its key rows and its tiles; the calendar's day cards; Daily spending's chart. */
+const sheetOf = (cfg: Editable) => cfg.tree.kids[0].kids[1];
+const rowsOf = (cfg: Editable) => sheetOf(cfg).kids[0].rows as Record<string, unknown>[];
+const tilesOf = (cfg: Editable) => sheetOf(cfg).kids[1].tiles as Record<string, unknown>[];
+const dayCardsOf = (cfg: Editable) => cfg.tree.kids[1].kids[0].kids[3];
+const spentRowsOf = (cfg: Editable) => dayCardsOf(cfg).spentRows as Record<string, unknown>;
+
+test("the new blocks' schemas are closed: a style key is refused on a sheet, a tile, spent rows and a legend", () => {
+  const sheet = edit(DAILY_SPENDING);
+  sheet.tree.kids[1].color = "#ff0000";
+  const tile = edit(PAY_MONTH);
+  tilesOf(tile)[0].color = "#ff0000";
+  const spent = edit(CALENDAR);
+  spentRowsOf(spent).color = "#ff0000";
+  const legend = edit(DAILY_SPENDING);
+  (legend.tree.kids[3].kids[0].legend as Record<string, unknown>).color = "#ff0000";
+  for (const cfg of [sheet, tile, spent, legend]) assert.match(checkTree(cfg as unknown as BlocksConfig).join("\n"), /must NOT have additional properties/);
+});
+
+test("a sheet opens on a bool state, and an eye needs the state it flips", () => {
+  const cfg = edit(PAY_MONTH);
+  cfg.state.info = { type: "date", default: null };
+  assert.match(problems(cfg, EXPENSES_CTX).join("\n"), /\.state: info must be a bool state/);
+  const eye = edit(PAY_MONTH);
+  delete rowsOf(eye)[0].hiddenUnless;
+  assert.match(problems(eye, EXPENSES_CTX).join("\n"), /rows\[0\]: the eye needs hiddenUnless/);
+});
+
+test("the money rule holds over tiles: no arithmetic, no figure in their words, conditions walked", () => {
+  const calc = edit(PAY_MONTH);
+  tilesOf(calc)[2].value = { op: "div", a: "$page.spent", b: "$page.length" };
+  assert.match(problems(calc, EXPENSES_CTX).join("\n"), /arithmetic over \$page\.spent is refused/);
+  const words = edit(PAY_MONTH);
+  tilesOf(words)[0].caption = "Spread over 31 days";
+  assert.match(problems(words, EXPENSES_CTX).join("\n"), /can't hold a figure of their own \("Spread over 31 days"\)/);
+  const cond = edit(PAY_MONTH);
+  tilesOf(cond)[1].overIf = { not: 7 };
+  assert.match(problems(cond, EXPENSES_CTX).join("\n"), /tiles\[1\]\.overIf\.not/);
+});
+
+test("a days read covers a bounded period, and a day's spent rows read one, with fields of its table", () => {
+  for (const period of [undefined, { by: "payMonth", offset: "page", upTo: true }, { by: "calendar", preset: "year" }]) {
+    const cfg = edit(CALENDAR);
+    cfg.reads.bought.period = period;
+    assert.match(problems(cfg, EXPENSES_CTX).join("\n"), new RegExp(`reads\\.bought: a days read covers .* at most ${MAX_READ_DAYS} days`), JSON.stringify(period));
+  }
+  const kind = edit(CALENDAR);
+  spentRowsOf(kind).rows = "$page.days";
+  assert.match(problems(kind, EXPENSES_CTX).join("\n"), /spentRows\.rows: \$page\.days is a list, not entries by day/);
+  const field = edit(CALENDAR);
+  spentRowsOf(field).subField = "what";
+  assert.match(problems(field, EXPENSES_CTX).join("\n"), /spentRows\.subField: expenses has no field what/);
+  const sorted = edit(SALARY_BREAKDOWN);
+  sorted.reads.cats.sort = { field: "amount", direction: "desc" };
+  assert.match(problems(sorted, EXPENSES_CTX).join("\n"), /sort is only for rows and days reads/);
+});
+
+test("openRow opens an entry of a day's spent rows, from catalogue 2", () => {
+  const date = edit(CALENDAR);
+  spentRowsOf(date).tap = [{ do: "openRow", row: "$item.date" }];
+  assert.match(problems(date, EXPENSES_CTX).join("\n"), /openRow opens an entry of a day's spent rows, \$item\.id/);
+  const outside = edit(DAILY_SPENDING);
+  outside.tree.kids[0].info = [{ do: "openRow", row: "$item.id" }];
+  const outsideProblems = problems(outside, EXPENSES_CTX).join("\n");
+  assert.match(outsideProblems, /\$item\.id is only read under a block that draws a list/);
+  assert.match(outsideProblems, /info\[0\]: openRow opens an entry of a day's spent rows/);
+  const old = checkBlocks(CALENDAR.config as unknown as BlocksConfig, { ...EXPENSES_CTX, catalogue: 1 }).join("\n");
+  assert.match(old, /spentRows\.tap\[0\]: openRow needs catalogue 2/);
+  assert.match(checkBlocks(DAILY_SPENDING.config as unknown as BlocksConfig, { ...EXPENSES_CTX, catalogue: 1 }).join("\n"), /sheet needs catalogue 2/);
+});
+
+test("Expenses needs catalogue 2, and revision 1's cards catalogue 1", () => {
+  assert.equal(minCatalogueOf(EXPENSES_V2), 2);
+  assert.equal(minCatalogueOf({ ...EXPENSES_V2, components: [R1.DAILY_SPENDING, R1.CALENDAR, R1.SALARY_BREAKDOWN] }), 1);
+});
+
+test("a day's spent rows are fields of the card's own table, so a column removal sees them", () => {
+  assert.deepEqual(blocksFieldKeys(CALENDAR.config as unknown as BlocksConfig).sort(), ["amount", "category", "date", "item"]);
+});
+
 // ---- the page ---------------------------------------------------------------------------------------------------------
 
 const blocks = (config: unknown, title = "x") => ({ type: "blocks", title, config });
 
-test("checkPage: Expenses' cards pass, and its scroll target resolves", () => {
-  assert.deepEqual(checkPage([DAILY_SPENDING, CALENDAR, SALARY_BREAKDOWN]), []);
-  assert.match(checkPage([CALENDAR, SALARY_BREAKDOWN]).join("\n"), /no card has the key daily_spending/);
+test("checkPage: Expenses' cards pass, and revision 1's scroll target resolves", () => {
+  assert.deepEqual(checkPage(EXPENSES_V2.components), []);
+  assert.deepEqual(checkPage([R1.DAILY_SPENDING, R1.CALENDAR, R1.SALARY_BREAKDOWN]), []);
+  assert.match(checkPage([R1.CALENDAR, R1.SALARY_BREAKDOWN]).join("\n"), /no card has the key daily_spending/);
 });
 
 test("checkPage refuses a key used twice and a shared state with two types", () => {
@@ -200,8 +296,16 @@ test("Calendar's summary is the pay month's Spent, not today's", () => {
 
 test("a summary shows its over caption with the figure's size", () => {
   const over = { now: { left: -24, over: true } };
-  assert.deepEqual(bindSummary(DAILY_SPENDING.config.summary, over), { figure: "RM 24", caption: "over today", over: true });
-  assert.deepEqual(bindSummary(DAILY_SPENDING.config.summary, AINA), { figure: "RM 21", caption: "left today", over: false });
+  assert.deepEqual(bindSummary(TODAY_CARD.config.summary, over), { figure: "RM 24", caption: "over today", over: true });
+  assert.deepEqual(bindSummary(TODAY_CARD.config.summary, AINA), { figure: "RM 21", caption: "left today", over: false });
+});
+
+test("the web's summaries: days to payday, today's limit a day, red once nothing is left", () => {
+  const now = wireToday(todayValues(aina()));
+  assert.deepEqual(bindSummary(PAY_MONTH.config.summary, { now }), { figure: "10 days", caption: "to payday", over: false });
+  assert.deepEqual(bindSummary(PAY_MONTH.config.summary, { now: { daysLeft: 1 } }), { figure: "1 day", caption: "to payday", over: false });
+  assert.deepEqual(bindSummary(DAILY_SPENDING.config.summary, { now }), { figure: "RM 21", caption: "a day", over: false });
+  assert.deepEqual(bindSummary(DAILY_SPENDING.config.summary, { now: { limit: 0, pastIt: true } }), { figure: "RM 0", caption: "a day", over: true });
 });
 
 test("formats, series picks and arithmetic", () => {
@@ -210,6 +314,10 @@ test("formats, series picks and arithmetic", () => {
   assert.equal(formatValue(1016.4, "rm"), "RM 1,016");
   assert.equal(formatValue(5, "rm2"), "RM 5.00");
   assert.equal(formatValue("2026-10-25", "dayMonth"), "25 Oct");
+  assert.equal(formatValue("2026-11-15", "ordinalMonth"), "15th November");
+  assert.equal(formatValue("2026-12-01", "ordinalMonth"), "1st December");
+  assert.equal(formatValue(10, "days"), "10 days");
+  assert.equal(formatValue(1, "days"), "1 day");
   assert.equal(formatValue(2026), "2026");
   const scope = { read: { visits: { kind: "series", points: [], count: 30, sum: 30 } } };
   assert.equal(resolve("$read.visits.count", scope), 30);

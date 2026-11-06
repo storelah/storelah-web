@@ -1,4 +1,4 @@
-// Calendar, drawn from the template's own card: its grid and marks, a day's cards, the Daily limit, and `Spent ›`, which
+// Calendar, drawn from revision 1's card: its grid and marks, a day's cards, the Daily limit, and `Spent ›`, which
 // fetches its page before the chart glides there.
 import { act, fireEvent, screen } from "@testing-library/react-native";
 
@@ -8,7 +8,7 @@ import { keysOf, liftHeader } from "@/renderer/tree/pager";
 import { canPick, marksOf, padsBefore } from "@/renderer/tree/payCalendar";
 import { treeStore } from "@/renderer/tree/store";
 
-import { CALENDAR, DAILY_SPENDING } from "../../../../../packages/shared/test/expenses-v2";
+import { CALENDAR, DAILY_SPENDING } from "../../../../../packages/shared/test/expenses-r1";
 import { drawCard, drawCards, monthDays, NOW, SLUG, stateOf, TODAY_DATA } from "../../../test-utils/tree-fixture";
 
 jest.mock("@/lib/auth/client", () => ({ authClient: { getCookie: jest.fn(async () => "storelah.session=abc") } }));

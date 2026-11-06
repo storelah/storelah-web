@@ -62,7 +62,7 @@ import type {
 } from "@storelah/shared/records/component-data";
 import type { GroupPoint, ItemRow, ProgressLine, TopValue } from "@storelah/shared/widgets/data";
 import type { ReadJob } from "@storelah/shared/blocks/data";
-import type { BlockReadResult } from "@storelah/shared/records/component-data";
+import type { BlockReadResult, BlockRow } from "@storelah/shared/records/component-data";
 export type { CalendarDay, CustomResult, DayBucket, GroupedSeries, RowGroup, SeriesOrder, SeriesPoint, Streak, TablePage, TableRow, UpcomingRow, WeekdayHourBucket };
 
 // The pure half (periods, bounds) lives in records-shape.ts, shared with the template preview; re-exported here so
@@ -1070,11 +1070,28 @@ export async function customData(tenantId: string, col: Col, queries: CustomQuer
 
 // ---- blocks cards ------------------------------------------------------------------
 
+/** A rows or days read's order: newest added first, or by its sort field (nulls last), then the one added first. */
+function readOrder(col: Col, sort: ReadJob["read"]["sort"]): SQL {
+  if (!sort) return sql`seq desc`;
+  const dir = sort.direction === "asc" ? sql`asc` : sql`desc`;
+  if (sort.field === col.dateFieldKey) return sql`occurred_at ${dir}, seq asc`;
+  const field = col.fields.find((f) => f.key === sort.field);
+  const key =
+    field && (field.type === "number" || field.type === "currency")
+      ? num(sort.field)
+      : field && (field.type === "date" || field.type === "datetime")
+        ? ts(col, sort.field)
+        : fieldText(col, sort.field);
+  return sql`${key} ${dir} nulls last, seq asc`;
+}
+
 /**
  * A `blocks` card's reads (docs/architecture/template-foundation.md section 2, "Reads"): custom's value, series and
- * rows, each of any table of the app and over an explicit day range on a date field (the table's own by default),
- * in one tenant transaction. A series also gives `.count` and `.sum` over all its groups, not over the 24 it returns.
- * A rows read gives each entry's id with its data, so a card can tick one off. `from` null reads every day up to `to`.
+ * rows, and days, each of any table of the app and over an explicit day range on a date field (the table's own by
+ * default), in one tenant transaction. A series also gives `.count` and `.sum` over all its groups, not over the 24 it
+ * returns. A rows read gives each entry's id with its data, so a card can tick one off. A days read gives each local
+ * day with entries, with its count from SQL and its first `limit` (24) entries, over the plan's bounded range. `from`
+ * null reads every day up to `to`.
  */
 export async function blockReads(
   tenantId: string,
@@ -1110,18 +1127,28 @@ export async function blockReads(
             from (select ${bucketSql(col, spec.x)} as x, ${y} as v from records where ${inCollection(tenantId, col.id)} ${where}) s
             group by x) g`);
         out[job.id] = { kind: "series", points: seriesPoints(col, spec, rows), count: all[0]?.count ?? 0, sum: round2(all[0]?.sum) };
-      } else {
-        const sortField = q.sort && col.fields.find((f) => f.key === q.sort!.field);
-        const dir = q.sort?.direction === "asc" ? sql`asc` : sql`desc`;
-        const order = !q.sort
-          ? sql`seq desc`
-          : q.sort.field === col.dateFieldKey
-            ? sql`occurred_at ${dir}, seq asc`
-            : sql`${sortField && (sortField.type === "number" || sortField.type === "currency") ? num(q.sort.field) : sortField && (sortField.type === "date" || sortField.type === "datetime") ? ts(col, q.sort.field) : fieldText(col, q.sort.field)} ${dir} nulls last, seq asc`;
+      } else if (q.kind === "rows") {
         const { rows } = await tx.execute<{ id: string; data: Record<string, unknown> }>(sql`
           select id, data from records where ${inCollection(tenantId, col.id)} ${where}
-          order by ${order} limit ${Math.min(q.limit ?? 12, MAX_CUSTOM_ROWS)}`);
+          order by ${readOrder(col, q.sort)} limit ${Math.min(q.limit ?? 12, MAX_CUSTOM_ROWS)}`);
         out[job.id] = { kind: "rows", rows: rows.map((r) => ({ id: r.id, data: r.data })) };
+      } else {
+        const day = sql`to_char(${when} at time zone ${APP_TZ}, 'YYYY-MM-DD')`;
+        const { rows } = await tx.execute<{ day: string; count: number; id: string; data: Record<string, unknown> }>(sql`
+          select day, count, id, data from (
+            select ${day} as day, count(*) over (partition by ${day})::int as count,
+              row_number() over (partition by ${day} order by ${readOrder(col, q.sort)}) as rn, id, data
+            from records where ${inCollection(tenantId, col.id)} ${where}
+          ) s
+          where rn <= ${Math.min(q.limit ?? MAX_CUSTOM_ROWS, MAX_CUSTOM_ROWS)}
+          order by day, rn`);
+        const days = new Map<string, { day: string; count: number; rows: BlockRow[] }>();
+        for (const r of rows) {
+          const day = days.get(r.day) ?? { day: r.day, count: r.count, rows: [] };
+          day.rows.push({ id: r.id, data: r.data });
+          days.set(r.day, day);
+        }
+        out[job.id] = { kind: "days", days: [...days.values()] };
       }
     }
     return out;

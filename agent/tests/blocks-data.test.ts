@@ -4,7 +4,7 @@
  *  - the fixtures say what their widgets say (packages/shared/test/blocks-fixtures.ts): Gym's Cost per visit over 30
  *    visits (past the 24 points a series returns), To-do's Done this week with its trend, and To-do's Today;
  *  - Expenses' cards carry today's engine values and the pages around the current one, one page on `?page`, the
- *    current one on Home;
+ *    current one on Home; the calendar's days read gives each day its count from SQL and its first 24 entries;
  *  - a payday the scheduled job posts between two cards' reads of one request changes neither: the request reads the
  *    app's money facts once;
  *  - a template preview (previewBlocks) over the same entries and facts says what Postgres says;
@@ -198,11 +198,12 @@ describe("blocks cards on Postgres", { skip }, () => {
       { slug: "finance", minCatalogue: lib.minCatalogueOf(EXPENSES_V2) },
       { slug: "exercise", minCatalogue: lib.minCatalogueOf(lib.ALL_TEMPLATES.find((x) => x.slug === "exercise")!.spec) },
     ];
-    assert.deepEqual(listed.map((x) => x.minCatalogue), [1, 0]);
+    assert.deepEqual(listed.map((x) => x.minCatalogue), [2, 0]);
     const hidden = (h: Record<string, string>) => [...lib.tooNew(listed, lib.catalogueOf(new Headers(h)))];
     assert.deepEqual(hidden({}), [], "the web");
     assert.deepEqual(hidden({ "x-client": "ios" }), ["finance"], "a build that predates the catalogue");
-    assert.deepEqual(hidden({ "x-client": "ios", "x-catalogue": "1" }), []);
+    assert.deepEqual(hidden({ "x-client": "ios", "x-catalogue": "1" }), ["finance"], "a build that can't draw its sheets");
+    assert.deepEqual(hidden({ "x-client": "ios", "x-catalogue": "2" }), []);
     assert.deepEqual(hidden({ "x-client": "android", "x-catalogue": "zero" }), ["finance"]);
   });
 
@@ -223,7 +224,7 @@ describe("blocks cards on Postgres", { skip }, () => {
       bundles.set(slug, bundle);
       assert.deepEqual(
         comps().map((c) => c.title),
-        ["Daily spending", "Calendar", "Salary breakdown"],
+        ["Pay month", "Today", "Daily spending", "Calendar", "Salary breakdown"],
       );
     });
 
@@ -232,19 +233,25 @@ describe("blocks cards on Postgres", { skip }, () => {
       return lib.loadBlocks({ ...ctxFor(bundle, cfg.collection, today), config: cfg, money: memo, blocks });
     };
 
-    test("Daily spending carries today's figures and the pay months around this one", async () => {
+    test("Daily spending carries today's figures and the pay months around this one, six ahead", async () => {
       const memo = lib.moneyMemo(tenantId, bundle.app, SETUP_DAY);
       const data = await withMoney("daily_spending", SETUP_DAY, memo);
       // The first month: RM 1,016 to spend from 25 Oct, shared out over the days left from setup.
       assert.equal(data.now?.free, 1016);
       assert.equal(data.now?.firstMonth, true);
-      assert.deepEqual(data.window, { first: 0, current: 0, last: 0 });
-      assert.deepEqual(Object.keys(data.pages ?? {}), ["0"]);
+      assert.deepEqual(data.window, { first: 0, current: 0, last: 6 });
+      assert.deepEqual(Object.keys(data.pages ?? {}), ["0", "1"]);
       const page = data.pages!["0"].page;
       assert.equal(page.from, "2026-10-25");
       assert.equal(page.to, "2026-11-24");
       assert.equal(page.name, "November");
+      assert.equal(page.title, "This November");
+      assert.equal(page.forecast, data.now?.limit);
       assert.equal((page.days as unknown[]).length, 31);
+      // December is ahead: what's planned a day is its forecast.
+      const december = data.pages!["1"].page;
+      assert.equal(december.title, "December");
+      assert.equal(december.forecast, december.perDay);
     });
 
     test("Salary breakdown reads its categories for the page it's on, and ?page and Home ask for one page", async () => {
@@ -275,6 +282,29 @@ describe("blocks cards on Postgres", { skip }, () => {
       assert.deepEqual(Object.keys(home.pages ?? {}), ["0"]);
     });
 
+    test("Calendar's spent rows: each day with entries, its count from SQL and its first 24, in the order bought", async () => {
+      await lib.withTenant(tenantId, async (tx) => {
+        const spending = bundle.collections.find((c) => c.key === "expenses")!;
+        for (let i = 0; i < 26; i++) await tx.insert(lib.t.records).values({ tenantId, collectionId: spending.id, data: { item: `Kopi ${i}`, amount: 2, category: "food", date: "2026-11-13" }, source: "form" });
+      });
+      const data = await withMoney("calendar", SETUP_DAY, lib.moneyMemo(tenantId, bundle.app, SETUP_DAY));
+      const bought = data.pages!["0"].reads.bought;
+      assert.ok(bought.kind === "days");
+      assert.deepEqual(
+        bought.days.map((d) => [d.day, d.count, d.rows.length]),
+        [
+          ["2026-11-10", 1, 1],
+          ["2026-11-12", 1, 1],
+          ["2026-11-13", 26, 24],
+          ["2026-11-14", 1, 1],
+        ],
+      );
+      assert.deepEqual(bought.days[2].rows.slice(0, 3).map((r) => r.data.item), ["Kopi 0", "Kopi 1", "Kopi 2"]);
+      // December has nothing bought yet.
+      const december = data.pages!["1"].reads.bought;
+      assert.deepEqual(december, { kind: "days", days: [] });
+    });
+
     test("componentData answers 404 for a page outside the window, and Home's batch has Home's cards only", async () => {
       const id = comps().find((c) => (c.config as BlocksConfig).key === "calendar")!.id;
       const out = await lib.componentData(tenantId, id, [], { page: "99" });
@@ -282,7 +312,8 @@ describe("blocks cards on Postgres", { skip }, () => {
       const home = await lib.overviewData(tenantId, slug, [], { surface: "home" });
       assert.ok(home);
       const homeIds = Object.keys(home.components);
-      assert.deepEqual(homeIds, [comps().find((c) => (c.config as BlocksConfig).key === "daily_spending")!.id]);
+      const idOf = (key: string) => comps().find((c) => (c.config as BlocksConfig).key === key)!.id;
+      assert.deepEqual(homeIds, [idOf("today"), idOf("daily_spending")]);
     });
 
     test("a payday posted between two cards' reads changes neither: the request reads its facts once", async () => {
@@ -316,7 +347,7 @@ describe("blocks cards on Postgres", { skip }, () => {
         return out;
       });
       const tables = lib.previewTables(EXPENSES_V2, rows as never, SETUP_DAY);
-      for (const key of ["daily_spending", "calendar", "salary_breakdown"]) {
+      for (const key of ["pay_month", "today", "daily_spending", "calendar", "salary_breakdown"]) {
         const cfg = config(key);
         const shown = lib.previewBlocks(tables.get(cfg.collection)!, cfg, SETUP_DAY, tables, facts);
         assert.deepEqual(noIds(shown), noIds(await withMoney(key, SETUP_DAY, lib.moneyMemo(tenantId, bundle.app, SETUP_DAY))), key);
