@@ -17,7 +17,6 @@ import {
   homeSurface,
   homeStage,
   recentList,
-  RECENT_PER_LIST,
   todayList,
   todoCard,
   todoList,
@@ -534,15 +533,6 @@ describe("To-do's Recently added", () => {
       ["Call Mum", "personal", "41 mins ago", "Due tomorrow", "", true],
       ["Plan the week", "work", "46 mins ago", "Due today", "9 pm", false],
     ]);
-  });
-
-  it("takes the newest of each list only", () => {
-    const many = Array.from({ length: RECENT_PER_LIST + 5 }, (_, i) =>
-      row(`w${i}`, { what: `To-do ${i}` }, new Date(now - i * 60_000).toISOString(), i),
-    );
-    const items = recentList(recent, [{ col: list("work"), rows: many }], "2026-11-15", now);
-    expect(items).toHaveLength(RECENT_PER_LIST);
-    expect(items[0].title).toBe("To-do 0");
   });
 
   it("reads an app's layout: its heading and lists, and nothing for an app without them", () => {

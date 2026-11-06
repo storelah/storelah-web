@@ -43,7 +43,8 @@ export const routes = {
   records: () => "/api/records",
   recordsRestore: () => "/api/records/restore",
   record: (id: string) => `/api/records/${seg(id)}`,
-  collectionRows: (id: string, o: Page & { q?: string } = {}) => `/api/collections/${seg(id)}/rows${query({ cursor: o.cursor, q: o.q })}`,
+  collectionRows: (id: string, o: Page & { q?: string; order?: "added" } = {}) =>
+    `/api/collections/${seg(id)}/rows${query({ cursor: o.cursor, q: o.q, order: o.order })}`,
   collectionSummary: (id: string) => `/api/collections/${seg(id)}/summary`,
   recordsDelete: (id: string) => `/api/collections/${seg(id)}/records/delete`,
   fields: (id: string) => `/api/collections/${seg(id)}/fields`,

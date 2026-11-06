@@ -346,7 +346,12 @@ export const RecordPatchRequest = Type.Object({ data: Json, intent: Type.Optiona
 export const RestoreRequest = Type.Object({ batchId: Uuid });
 export const RestoreResponse = Type.Object({ restored: Type.Number() });
 export const CursorQuery = Type.Object({ cursor: Type.Optional(Type.String()) });
-export const RowsQuery = Type.Object({ cursor: Type.Optional(Type.String()), q: Type.Optional(Type.String()) });
+/** `order: "added"`: newest added first, as Home's Recently added reads a list, in place of Data's order. */
+export const RowsQuery = Type.Object({
+  cursor: Type.Optional(Type.String()),
+  q: Type.Optional(Type.String()),
+  order: Type.Optional(Type.Literal("added")),
+});
 export const FilteredQuery = Type.Object({
   cursor: Type.Optional(Type.String()),
   f: Type.Optional(Type.Array(Type.String())),

@@ -182,7 +182,12 @@ function RowSheet({
   onRetry: () => void;
   onClose: () => void;
 }) {
-  const { row, error, missing, retry } = useRecordRow(col.id, id);
+  const { row: found, error, missing, retry } = useRecordRow(col.id, id);
+  // Once found, the drawer keeps the row it opened: a move takes it out of this table's pages before the server answers,
+  // and the form being saved, with what was typed in it, stays where it is (and stays to say why, if it's refused).
+  const [opened, setOpened] = useState<TableRow | null>(null);
+  if (found && found !== opened) setOpened(found);
+  const row = found ?? opened;
   const [different, setDifferent] = useState(false);
   const locked = lockedTableOf(col, config?.engine);
   // Until the row is found it says why it can't open yet: a card opens an entry its table's pages may not hold yet. A

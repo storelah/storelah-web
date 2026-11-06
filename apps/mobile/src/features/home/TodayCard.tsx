@@ -583,13 +583,11 @@ function MoreFoot({ more }: { more: TodayRead["more"] }) {
 
 /** The most lists Recently added reads: as many as `layout.lists` may name. */
 const RECENT_LISTS = 4;
-/** The most pages of a list it reads for the newest: a list's pages come in Data's order, not by when added. */
-const RECENT_PAGES = 20;
 
 /**
- * Recently added, for an app with `layout.home.recent` (else null): each list's pages, the same reads Data and the
- * drawer use, so a tick or an edit shows here at once, put in one list newest added first (recentList). How long ago is
- * worded against the server's day at the clock's time.
+ * Recently added, for an app with `layout.home.recent` (else null): each list's newest added, one page each from the
+ * server (`order: "added"`, 50), kept with the table's other reads so a tick or an edit shows here at once, put in one
+ * list newest added first (recentList). How long ago is worded against the server's day at the clock's time.
  */
 function useRecentRead(bundle: AppBundle | undefined) {
   const found = useMemo(() => (bundle ? homeRecent(bundle) : null), [bundle]);
@@ -600,23 +598,20 @@ function useRecentRead(bundle: AppBundle | undefined) {
         .slice(0, RECENT_LISTS),
     [found, bundle],
   );
-  const id = (i: number) => cols[i]?.id ?? "";
+  const newest = (i: number) => ({ enabled: !!cols[i], order: "added" as const });
   // One read a list, a fixed number of them so the hooks keep their order.
   const queries = [
-    useCollectionRows(id(0)),
-    useCollectionRows(id(1)),
-    useCollectionRows(id(2)),
-    useCollectionRows(id(3)),
+    useCollectionRows(cols[0]?.id ?? "", newest(0)),
+    useCollectionRows(cols[1]?.id ?? "", newest(1)),
+    useCollectionRows(cols[2]?.id ?? "", newest(2)),
+    useCollectionRows(cols[3]?.id ?? "", newest(3)),
   ];
   const reads = queries.slice(0, cols.length);
-  useEffect(() => {
-    for (const r of reads)
-      if (r.hasNextPage && !r.isFetchingNextPage && (r.data?.pages.length ?? 0) < RECENT_PAGES) void r.fetchNextPage();
-  });
   const clock = useNow().slice(11, 16);
   const today = bundle?.today ?? "";
   const [d0, d1, d2, d3] = queries.map((q) => q.data);
   const loading = reads.some((r) => r.isPending);
+  // Only a first read that failed has nothing to show: a refresh that fails keeps the list it had.
   const failed = reads.some((r) => r.isError && !r.data);
   const read = reads.every((r) => !!r.data);
   const [r0, r1, r2, r3] = queries.map((q) => q.refetch);
@@ -625,7 +620,7 @@ function useRecentRead(bundle: AppBundle | undefined) {
     () => [r0, r1, r2, r3].slice(0, listed).forEach((refetch) => void refetch()),
     [r0, r1, r2, r3, listed],
   );
-  // Made again only when a list's pages, the day or the minute change, so the rows aren't drawn afresh on every render.
+  // Made again only when a list's rows, the day or the minute change, so the rows aren't drawn afresh on every render.
   return useMemo(() => {
     if (!found) return null;
     const now = Date.parse(zonedInstant(APP_TZ, `${today}T${clock}`) ?? "");

@@ -97,9 +97,6 @@ export function homeRecent(
   return recent && lists.length ? { recent, lists } : null;
 }
 
-/** The newest a list gives Recently added; older ones are in Data. */
-export const RECENT_PER_LIST = 50;
-
 const MINUTE = 60_000;
 
 /**
@@ -136,8 +133,9 @@ export type RecentItem = {
 };
 
 /**
- * Recently added (`poc.html` tdRecentList): every list's rows in one list, newest added first, the newest
- * RECENT_PER_LIST of each. A row with no day has no due words. `now` (ms) words how long ago each was added.
+ * Recently added (`poc.html` tdRecentList): the lists' rows in one list, newest added first. Each list's are its newest
+ * (the rows read's `order: "added"` page). A row with no day has no due words. `now` (ms) words how long ago each was
+ * added.
  */
 export function recentList(
   recent: HomeRecent,
@@ -147,12 +145,7 @@ export function recentList(
 ): RecentItem[] {
   const later = (a: TableRow, b: TableRow) => (b.createdAt ?? "").localeCompare(a.createdAt ?? "") || b.seq - a.seq;
   return lists
-    .flatMap(({ col, rows }) =>
-      [...rows]
-        .sort(later)
-        .slice(0, RECENT_PER_LIST)
-        .map((row) => ({ col, row })),
-    )
+    .flatMap(({ col, rows }) => rows.map((row) => ({ col, row })))
     .sort((a, b) => later(a.row, b.row))
     .map(({ col, row }) => {
       const title = col.fields.find((f) => f.key === recent.title);

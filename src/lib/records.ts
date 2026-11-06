@@ -398,10 +398,10 @@ function decodeCursor(raw: string | null | undefined): Cursor {
 export type DataOrder = TableData["sort"];
 
 /**
- * A page's order: newest first by entry number, by a field (the collection's date field pages by keyset), or a Data
- * table's `keys`.
+ * A page's order: newest first by entry number, by a field (the collection's date field pages by keyset), a Data
+ * table's `keys`, or newest added first (`added`: by created_at, which a row keeps when it moves to another table).
  */
-type PageSort = { field: string; direction?: "asc" | "desc" } | { keys: DataOrder } | undefined;
+type PageSort = { field: string; direction?: "asc" | "desc" } | { keys: DataOrder } | { added: true } | undefined;
 
 /**
  * A Data order as SQL, each key read as tableModel's sortValue reads it, so a page loaded later never lands among the
@@ -444,17 +444,21 @@ function keysetOf(col: Col, order: DataOrder): { sort: PageSort } | null {
  *  - sorted by any other field, or by a Data table's keys no keyset expresses (dataOrderSql): ordered by the JSON
  *    values inside this collection's rows and paged by offset. Bounded by the collection, not by the whole records
  *    table.
+ *  - newest added first (`added`): by created_at, then the entry number, paged by offset, bounded by the collection.
  */
 async function pageRows(tenantId: string, col: Col, sort: PageSort, size: number, cursor: string | null | undefined, extra: SQL) {
   const c = decodeCursor(cursor);
   let where = sql`${inCollection(tenantId, col.id)} ${extra}`;
   let order: SQL;
   let offset = sql``;
-  const mode = !sort ? "seq" : "keys" in sort ? "keys" : sort.field === col.dateFieldKey ? "date" : "field";
+  const mode = !sort ? "seq" : "keys" in sort ? "keys" : "added" in sort ? "added" : sort.field === col.dateFieldKey ? "date" : "field";
 
   if (!sort) {
     if (c.s != null) where = sql`${where} and seq < ${c.s}`;
     order = sql`seq desc`;
+  } else if ("added" in sort) {
+    order = sql`created_at desc, seq desc`;
+    if (c.n) offset = sql`offset ${c.n}`;
   } else if ("keys" in sort) {
     order = dataOrderSql(col, sort.keys);
     if (c.n) offset = sql`offset ${c.n}`;
@@ -566,20 +570,21 @@ function searchWhere(col: Col, { q, columns }: RowSearch): SQL {
 /**
  * One page of a table component (pageRows, with the page filters), or of a search, which also says how many match. A
  * Data table's `order` (myDataConfig) takes the place of the component's `sort`: by its keyset when it is one
- * (keysetOf), else by offset.
+ * (keysetOf), else by offset; `added` reads the newest added first.
  */
 export async function tablePage(
   tenantId: string,
   col: Col,
-  cfg: TableConfig & { order?: DataOrder },
+  cfg: TableConfig & { order?: DataOrder | "added" },
   cursor?: string | null,
   filters?: PageFilter[],
   search?: RowSearch,
 ): Promise<TablePage & { matched?: number }> {
   const size = Math.min(cfg.limit ?? PAGE_SIZE, MAX_PAGE_SIZE);
   const where = search ? searchWhere(col, search) : pageWhere(col, filters);
-  const keyset = cfg.order ? keysetOf(col, cfg.order) : null;
-  const sort = !cfg.order ? cfg.sort : keyset ? keyset.sort : { keys: cfg.order };
+  const order = cfg.order;
+  const keyset = order && order !== "added" ? keysetOf(col, order) : null;
+  const sort: PageSort = !order ? cfg.sort : order === "added" ? { added: true } : keyset ? keyset.sort : { keys: order };
   const { rows, nextCursor } = await pageRows(tenantId, col, sort, size, cursor, where);
   const matched = search && !cursor ? await boundedCount(tenantId, col.id, where) : undefined;
   return { ...(matched === undefined ? {} : { matched }), rows: rows.map(({ id, seq, data, source, created_at, updated_at }) => ({ id, seq, data, source, createdAt: new Date(created_at).toISOString(), updatedAt: new Date(updated_at).toISOString() })), nextCursor };

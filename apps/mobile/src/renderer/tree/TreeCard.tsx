@@ -26,7 +26,7 @@ import type { RenderCtx } from "../views/view";
 import { runActions, type ActionEnv } from "./actions";
 import { Node, ScopeContext, TreeContext, type BlockView, type Tree, type TreeNode } from "./bind";
 import { TreeScrollContext } from "./scroll";
-import { declOf, stateKey, stateValue, treeStore, type CardRef } from "./store";
+import { declOf, homeOwner, stateKey, stateValue, treeStore, type CardRef } from "./store";
 
 const wait = (ms: number) => new Promise<void>((done) => setTimeout(done, ms));
 
@@ -60,7 +60,7 @@ export function TreeCard({
   const scroll = useContext(TreeScrollContext);
   const reduced = useReducedMotion();
   // A card's own state belongs to where it's drawn: a sheet opened on the app page doesn't open on Home beneath it.
-  const owner = useGlance() ? `home:${componentId}` : componentId;
+  const owner = useGlance() ? homeOwner(componentId) : componentId;
   const store = treeStore(slug);
   const [startSheet, setStartSheet] = useState<number | null>(null);
   const [entry, setEntry] = useState<{ table: string; id: string } | null>(null);

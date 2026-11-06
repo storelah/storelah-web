@@ -167,7 +167,7 @@ Every entry of `CONTRACTS` in `api/contracts.ts`, in its order (§4.1 first, the
 | `numbers` | POST | `/api/apps/[slug]/numbers` | `NumbersRequest` | `NumbersResponse` |  |
 | `notifications` | GET | `/api/notifications` | query `NotificationsQuery` | `NotificationsPage` |  |
 
-`recordUpdate` with `collectionId` also moves the entry to another open table of its app, as To-do's drawer moves a to-do between Work and Personal: one write that keeps its id and when it was added (`records/move.ts`, `src/lib/record-change.ts`). A table of another app is refused in words.
+`collectionRows` with `order=added` reads newest added first instead of Data's order: Home's Recently added reads each of To-do's lists' first page so. `recordUpdate` with `collectionId` also moves the entry to another open table of its app, as To-do's drawer moves a to-do between Work and Personal: one write that keeps its id and when it was added (`records/move.ts`, `src/lib/record-change.ts`). A table of another app is refused in words.
 
 `money` and `numbers` are the money engine's (`docs/architecture/template-foundation.md` section 4), on an app made with one, else 404. `money` gives the facts the phone runs the same engine over (`packages/shared/src/money`), read from one snapshot. `numbers` takes one `MoneyCommand` as the person gives it and answers `changed: false` when it was already so, or 409 with the engine's words when it refuses. `src/lib/money/store.ts` reads and writes both.
 

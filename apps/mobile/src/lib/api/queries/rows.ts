@@ -17,15 +17,19 @@ const SEEDED_FRESH_MS = 30_000;
 const nextCursor = (p: TablePage) => p.nextCursor;
 
 /**
- * GET /api/collections/:id/rows?cursor=&q=: a collection's "My data" table (every field, newest first), page by page, or
- * the rows with `q` in the words Data shows. `enabled: false` holds it unread (Home reads it only once its list is pulled
- * open).
+ * GET /api/collections/:id/rows?cursor=&q=&order=: a collection's "My data" table (every field, newest first), page by
+ * page, or the rows with `q` in the words Data shows, or with `order: "added"` newest added first (To-do's Recently
+ * added). `enabled: false` holds it unread (Home reads it only once its list is pulled open).
  */
-export function useCollectionRows(collectionId: string, { enabled = true, q }: { enabled?: boolean; q?: string } = {}) {
+export function useCollectionRows(
+  collectionId: string,
+  { enabled = true, q, order }: { enabled?: boolean; q?: string; order?: "added" } = {},
+) {
   return useInfiniteQuery({
-    // The words go last, so a change to the table's rows reaches its searches too.
-    queryKey: q ? [...qk.collectionRows(collectionId), q] : qk.collectionRows(collectionId),
-    queryFn: ({ pageParam }) => apiFetch<TablePage>(routes.collectionRows(collectionId, { cursor: pageParam, q })),
+    // The words and the order go after the table's key, so a change to the table's rows reaches them too.
+    queryKey: [...qk.collectionRows(collectionId), ...(q ? [q] : []), ...(order ? [{ order }] : [])],
+    queryFn: ({ pageParam }) =>
+      apiFetch<TablePage>(routes.collectionRows(collectionId, { cursor: pageParam, q, order })),
     initialPageParam: firstPage,
     getNextPageParam: nextCursor,
     enabled: enabled && collectionId !== "",

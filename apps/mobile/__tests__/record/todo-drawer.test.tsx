@@ -1,7 +1,7 @@
 // To-do's drawer (`poc.html` tdSheet): "New to-do" and "Edit to-do", its List chips moving a row between Work and
 // Personal, Type for Work only, When as a day and a time with "No date", and "Say what it is." for an empty What.
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react-native";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 
 import { appConfigOf } from "@storelah/shared/templates/spec";
@@ -148,4 +148,50 @@ test("a time with no day is saved on today", async () => {
   fireEvent.press(screen.getByTestId("row-save"));
   await waitFor(() => expect(onClose).toHaveBeenCalled());
   expect(sent()[0].body).toEqual({ data: { what: "Call Mum", date: "2026-11-15", time: "20:00" } });
+});
+
+/** The server's answer to the PATCH, held until the test lets it go. */
+function holdPatch() {
+  let answer!: (r: Response) => void;
+  const ok = (body: unknown) => new Response(JSON.stringify(body), { headers: { "content-type": "application/json" } });
+  fetchMock.mockImplementation(async (_url: string, init?: RequestInit) =>
+    init?.method === "PATCH"
+      ? new Promise<Response>((r) => (answer = r))
+      : ok({ ok: true, id: "new", rows: [], nextCursor: null }),
+  );
+  return (status: number, body: unknown) =>
+    answer(new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } }));
+}
+
+test("a move keeps its drawer on the to-do while it's saved: it never says it's loading or gone", async () => {
+  callMum.data = { what: "Call Mum", date: "2026-11-15", time: "20:00", done: false };
+  const onClose = draw("personal", { kind: "row", id: "p1" });
+  await screen.findByText("Edit to-do");
+  const answer = holdPatch();
+  fireEvent.press(screen.getByTestId("row-list-work"));
+  fireEvent.press(screen.getByTestId("row-save"));
+  await waitFor(() => expect(sent()).toHaveLength(1));
+  // The row has left Personal's pages, and the drawer is still the form being saved.
+  expect(screen.getByText("Edit to-do")).toBeTruthy();
+  expect(screen.queryByTestId("row-drawer-missing")).toBeNull();
+  expect(screen.queryByTestId("row-drawer-loading")).toBeNull();
+  await act(async () => answer(200, { ok: true, id: "p1" }));
+  await waitFor(() => expect(onClose).toHaveBeenCalled());
+});
+
+test("a move the server refuses keeps what was typed, and says why", async () => {
+  callMum.data = { what: "Call Mum", date: "2026-11-15", time: "20:00", done: false };
+  const onClose = draw("personal", { kind: "row", id: "p1" });
+  await screen.findByText("Edit to-do");
+  const answer = holdPatch();
+  fireEvent.changeText(screen.getByTestId("row-what"), "Call Mum and Dad");
+  fireEvent.press(screen.getByTestId("row-list-work"));
+  fireEvent.press(screen.getByTestId("row-save"));
+  await waitFor(() => expect(sent()).toHaveLength(1));
+  await act(async () => answer(409, { error: "An entry moves only to another table of its app." }));
+  expect(await screen.findByText("An entry moves only to another table of its app.")).toBeTruthy();
+  expect(screen.getByDisplayValue("Call Mum and Dad")).toBeTruthy();
+  expect(screen.getByTestId("row-list-work").props.accessibilityState).toMatchObject({ selected: true });
+  expect(screen.queryByTestId("row-drawer-missing")).toBeNull();
+  expect(onClose).not.toHaveBeenCalled();
 });

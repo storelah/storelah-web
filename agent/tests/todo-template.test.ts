@@ -11,6 +11,8 @@
  *    a yes or no never set reads as no in every filter, on Postgres as in a preview;
  *  - Data pages a list in the order the apps draw it (tableModel): open ones first, never ticked among them, then by day
  *    and time, undated last, across pages; and its search finds a row by the words it shows, and only those;
+ *  - Home's Recently added reads each list newest added first (`order=added`), a page of 50, done ones and undated
+ *    ones too, a moved to-do by when it was first added;
  *  - Claude's count by done agrees with its count where done is false, and so does the voice agent's: a spoken "not
  *    done" and a count by done both take a to-do never ticked as not done.
  *
@@ -64,7 +66,7 @@ const PUBLISHED: TemplateSpec = {
 describe("the To-do template", { skip }, () => {
   let lib: Lib;
   const tenants: string[] = [];
-  /** To-do as one of Storelah's templates, under a test slug: the seed's run in another file never retires it here. */
+  /** To-do as one of Storelah's templates, under a test slug, listed again before each adoption (storelahRow). */
   const slug = `test-todo-${randomUUID().slice(0, 8)}`;
 
   before(async () => {
@@ -82,6 +84,8 @@ describe("the To-do template", { skip }, () => {
   const adopted = async () => {
     const [{ id: tenantId }] = await lib.db.insert(lib.t.tenants).values({ name: "to-do test" }).returning({ id: lib.t.tenants.id });
     tenants.push(tenantId);
+    // Listed again right before each use: the seed's retiring step, run in another file meanwhile, takes it off.
+    await lib.storelahRow(slug, PUBLISHED, { name: "To-do" });
     const made = await lib.adoptTemplate(tenantId, slug);
     assert.ok(made.ok, made.ok ? "" : made.errors.join("; "));
     const bundle = (await lib.getAppBundle(tenantId, made.value.slug))!;
@@ -280,6 +284,40 @@ describe("the To-do template", { skip }, () => {
     const byDone = await tools.getSummary(deps, { table: "Work", period: "all", metric: "count", group_by: "done" });
     assert.match(byDone, /\nno: 3 \(3\)\nyes: 1 \(1\)$/, byDone);
     assert.match(await tools.getSummary(deps, { table: "Work", period: "all", metric: "count", filters: [{ field: "done", equals: "no" }] }), /count = 3 \(3 entries\)/);
+  });
+
+  test("Recently added reads each list newest added first, a page of 50, done, undated and moved ones too", async () => {
+    const to = await adopted();
+    const at = (minutes: number) => new Date(Date.parse("2026-11-15T09:41:00+08:00") - minutes * 60_000);
+    // 55 Work to-dos added a minute apart, the oldest first, so the entry numbers follow when they were added; then one
+    // added long ago, moved in from Personal, whose number is the newest here.
+    for (let i = 0; i < 55; i++) {
+      const data: Record<string, unknown> = { what: `Work ${i}`, type: "task", done: i % 4 === 0 };
+      if (i % 3) data.date = "2026-11-16";
+      await insert(to, to.work, data, { createdAt: at(1000 - i) });
+    }
+    const call = await insert(to, to.personal, { what: "Call Mum", date: "2026-11-15", time: "20:00" }, { createdAt: at(2000) });
+    await insert(to, to.personal, { what: "Buy groceries" }, { createdAt: at(10) });
+    assert.deepEqual(await lib.changeRecord(to.tenantId, call.id, {}, "person", undefined, to.work), { ok: true, id: call.id });
+
+    const newest = async (id: string, cursor: string | null = null) =>
+      lib.tableRowsPage(to.tenantId, (await lib.getCollectionContext(to.tenantId, id))!, cursor, null, "added");
+    const work = await newest(to.work);
+    const names = work.rows.map((r) => r.data.what);
+    assert.equal(work.rows.length, 50);
+    assert.deepEqual(names.slice(0, 3), ["Work 54", "Work 53", "Work 52"]);
+    assert.ok(work.rows.some((r) => r.data.done === true), "done ones are listed");
+    assert.ok(work.rows.some((r) => r.data.date == null), "so are undated ones");
+    assert.ok(!names.includes("Call Mum"), "moved in, it was added long ago: past the newest 50");
+    const stamps = work.rows.map((r) => r.createdAt);
+    assert.deepEqual(stamps, [...stamps].sort().reverse(), "newest added first");
+    // The rest come by offset, the moved one last of all.
+    const rest = await newest(to.work, work.nextCursor);
+    assert.deepEqual(rest.rows.map((r) => r.data.what), ["Work 4", "Work 3", "Work 2", "Work 1", "Work 0", "Call Mum"]);
+    assert.equal(rest.nextCursor, null);
+    const personal = await newest(to.personal);
+    assert.deepEqual(personal.rows.map((r) => r.data.what), ["Buy groceries"]);
+    assert.equal(personal.nextCursor, null);
   });
 
   test("Data pages a list in the order the apps draw it, never-ticked to-dos with the open ones, across pages", async () => {
