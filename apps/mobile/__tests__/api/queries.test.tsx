@@ -392,3 +392,110 @@ describe("useUpdateRecord with the band's check: the sheet's to-do card shows it
     expect(openLeft(card())).toBe(2);
   });
 });
+
+describe("useUpdateRecord on To-do's cards and lists", () => {
+  const todo = (id: string, done: boolean) => ({ id, data: { what: id, done } });
+  const days = (rows: ReturnType<typeof todo>[]) => ({
+    kind: "days",
+    days: [{ day: "2026-11-15", count: rows.length, rows }],
+  });
+  function setup() {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } });
+    client.setQueryData(qk.appData("todo", [], "home"), {
+      components: {
+        week: {
+          ok: true,
+          data: { reads: {}, pages: { "2026-11-09": { page: {}, reads: { work: days([todo("w1", false)]) } } } },
+        },
+      },
+      today: "2026-11-15",
+      filters: [],
+    });
+    client.setQueryData(qk.blocksPage("todo", "week", "2026-11-09"), {
+      page: {},
+      reads: { work: days([todo("w1", false)]) },
+    });
+    client.setQueryData(qk.collectionRows("work"), {
+      pages: [{ rows: [{ id: "w1", seq: 1, source: "form", data: { what: "w1" } }], nextCursor: null }],
+      pageParams: [null],
+    });
+    const hook = renderHook(() => useUpdateRecord(), {
+      wrapper: ({ children }: { children: ReactNode }) => (
+        <QueryClientProvider client={client}>{children}</QueryClientProvider>
+      ),
+    });
+    type Days = { work: { days: { rows: ReturnType<typeof todo>[] }[] } };
+    const batch = () =>
+      client.getQueryData<{ components: { week: { data: { pages: Record<string, { reads: Days }> } } } }>(
+        qk.appData("todo", [], "home"),
+      )!.components.week.data.pages["2026-11-09"].reads.work.days[0].rows[0].data.done;
+    const page = () =>
+      client.getQueryData<{ reads: Days }>(qk.blocksPage("todo", "week", "2026-11-09"))!.reads.work.days[0].rows[0].data
+        .done;
+    return { client, hook, batch, page };
+  }
+
+  it("a tick on the week shows done in the cached batch and its page before the server answers", async () => {
+    const { hook, batch, page } = setup();
+    let answer!: (r: Response) => void;
+    fetchMock.mockReturnValueOnce(new Promise<Response>((r) => (answer = r)));
+    let pending!: Promise<unknown>;
+    act(() => {
+      pending = hook.result.current.mutateAsync({
+        id: "w1",
+        collectionId: "work",
+        data: { done: true },
+        intent: "tick",
+      });
+    });
+    await waitFor(() => expect(batch()).toBe(true));
+    expect(page()).toBe(true);
+    await act(async () => {
+      answer(
+        new Response(JSON.stringify({ ok: true, id: "w1" }), {
+          status: 200,
+          headers: { "content-type": "application/json" },
+        }),
+      );
+      await pending;
+    });
+  });
+
+  it("and goes back when the server refuses", async () => {
+    const { hook, batch, page } = setup();
+    respond(422, { ok: false, error: "Not valid", errors: [] });
+    await act(async () => {
+      await hook.result.current
+        .mutateAsync({ id: "w1", collectionId: "work", data: { done: true } })
+        .catch(() => undefined);
+    });
+    expect([batch(), page()]).toEqual([false, false]);
+  });
+
+  it("a move sends the list's table and leaves its own table's pages at once, coming back if refused", async () => {
+    const { client, hook } = setup();
+    const listed = () =>
+      client.getQueryData<{ pages: { rows: unknown[] }[] }>(qk.collectionRows("work"))!.pages[0].rows.length;
+    let answer!: (r: Response) => void;
+    fetchMock.mockReturnValueOnce(new Promise<Response>((r) => (answer = r)));
+    let pending!: Promise<unknown>;
+    act(() => {
+      pending = hook.result.current
+        .mutateAsync({ id: "w1", collectionId: "work", data: { what: "w1" }, to: "personal" })
+        .catch(() => undefined);
+    });
+    await waitFor(() => expect(listed()).toBe(0));
+    const [, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(JSON.parse(String(init.body))).toEqual({ data: { what: "w1" }, collectionId: "personal" });
+    await act(async () => {
+      answer(
+        new Response(JSON.stringify({ ok: false, error: "No" }), {
+          status: 409,
+          headers: { "content-type": "application/json" },
+        }),
+      );
+      await pending;
+    });
+    expect(listed()).toBe(1);
+  });
+});

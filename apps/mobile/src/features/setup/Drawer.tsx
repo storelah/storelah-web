@@ -1,7 +1,7 @@
 // A sheet over a scrim (`poc.html` `.sheet-up`): radius 28 at the top, a grabber, its title and ✕. It slides up over 260 ms
 // and goes at once, as the prototype's does. A sheet that only explains (`.sheet-up.read`) sits wider, its title smaller,
-// with a line under it. Fields are filled, with no ring, darkening while typed in; a red ring only on error. The day and
-// date fields open a wheel in place.
+// with a line under it. Fields are filled, with no ring, darkening while typed in; a red ring only on error. The day,
+// date and time fields open a wheel in place.
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import {
   KeyboardAvoidingView,
@@ -18,6 +18,7 @@ import {
 import Animated, { FadeIn, SlideInDown } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { clockTime } from "@storelah/shared/format";
 import { dayMonth, dayWord, monthName, yearOf, type MonthDay, type Ymd } from "@storelah/shared/money/ymd";
 
 import { Icon } from "@/ui/Icon";
@@ -399,6 +400,137 @@ function DateWheels({
   );
 }
 
+const HOURS = Array.from({ length: 12 }, (_, i) => String(i + 1));
+const MINUTES = Array.from({ length: 12 }, (_, i) => pad(i * 5));
+const HALVES = ["am", "pm"];
+/** What a time wheel opens on with no time yet. */
+const OPENING_TIME = "09:00";
+
+/** A wall-clock "HH:MM" on an hour, a five-minute and an am or pm wheel. */
+function TimeWheels({
+  value,
+  onChange,
+  testID,
+}: {
+  value: string | null;
+  onChange: (time: string) => void;
+  testID: string;
+}) {
+  const [h, m] = (value ?? OPENING_TIME).split(":").map(Number);
+  const [parts, setParts] = useState({ h: h % 12 || 12, m: Math.min(55, Math.round(m / 5) * 5), pm: h >= 12 });
+  const change = (next: Partial<typeof parts>) => {
+    const merged = { ...parts, ...next };
+    setParts(merged);
+    onChange(`${pad((merged.h % 12) + (merged.pm ? 12 : 0))}:${pad(merged.m)}`);
+  };
+  // Opened on no time, it means the one it shows.
+  useEffect(() => {
+    if (!value) onChange(OPENING_TIME);
+    // Once, on opening.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  return (
+    <View style={styles.dateWheels}>
+      <Wheel
+        compact
+        labels={HOURS}
+        start={parts.h - 1}
+        onPick={(i) => change({ h: i + 1 })}
+        label="Hour"
+        testID={`${testID}-hour`}
+      />
+      <Wheel
+        compact
+        labels={MINUTES}
+        start={parts.m / 5}
+        onPick={(i) => change({ m: i * 5 })}
+        label="Minutes"
+        testID={`${testID}-minute`}
+      />
+      <Wheel
+        compact
+        labels={HALVES}
+        start={parts.pm ? 1 : 0}
+        onPick={(i) => change({ pm: i === 1 })}
+        label="Morning or afternoon"
+        testID={`${testID}-half`}
+      />
+    </View>
+  );
+}
+
+/**
+ * When: a day and a time side by side, each opening its wheels under them, and a "No date" chip that clears both
+ * (`poc.html` tdSheet `.when`). Either may stay empty.
+ */
+export function WhenField({
+  label,
+  date,
+  time,
+  around,
+  onChange,
+  testID,
+}: {
+  label: string;
+  date: Ymd | null;
+  time: string | null;
+  around: Ymd;
+  onChange: (next: { date: Ymd | null; time: string | null }) => void;
+  testID: string;
+}) {
+  const [open, setOpen] = useState<"date" | "time" | null>(null);
+  const none = !date && !time;
+  const box = (which: "date" | "time", shown: string, placeholder: string, icon: "calendar" | "clock") => (
+    <Pressable
+      onPress={() => setOpen(open === which ? null : which)}
+      accessibilityRole="button"
+      accessibilityLabel={`${placeholder}, ${shown || "not set"}`}
+      accessibilityState={{ expanded: open === which }}
+      style={[styles.input, styles.pickField, which === "date" ? styles.whenDate : styles.whenTime]}
+      testID={`${testID}-${which}`}
+    >
+      <Text style={shown ? FLOW_TEXT.body : styles.placeholder} numberOfLines={1}>
+        {shown || placeholder}
+      </Text>
+      <Icon name={icon} size={18} tone="ink" />
+    </Pressable>
+  );
+  return (
+    <Field label={label}>
+      <View style={styles.when}>
+        {box("date", date ? `${dayMonth(date)} ${yearOf(date)}` : "", "Date", "calendar")}
+        {box("time", time ? clockTime(time) : "", "Time", "clock")}
+      </View>
+      {open === "date" ? (
+        <DateWheels
+          value={date}
+          around={around}
+          onChange={(next) => onChange({ date: next, time })}
+          testID={`${testID}-date`}
+        />
+      ) : null}
+      {open === "time" ? (
+        <TimeWheels value={time} onChange={(next) => onChange({ date, time: next })} testID={`${testID}-time`} />
+      ) : null}
+      <View style={styles.chips} accessibilityRole="radiogroup" accessibilityLabel={label}>
+        <PressableScale
+          onPress={() => {
+            setOpen(null);
+            onChange({ date: null, time: null });
+          }}
+          accessibilityRole="radio"
+          accessibilityLabel="No date"
+          accessibilityState={{ selected: none }}
+          style={[styles.chip, none ? styles.chipOn : null]}
+          testID={`${testID}-none`}
+        >
+          <Text style={[styles.chipWords, none ? styles.chipWordsOn : null]}>No date</Text>
+        </PressableScale>
+      </View>
+    </Field>
+  );
+}
+
 /** A date with its wheels; `ongoing` adds the chip that clears it. */
 export function DateField({
   label,
@@ -517,6 +649,10 @@ const styles = StyleSheet.create({
     color: COLORS.ink,
   },
   dateWheels: { flexDirection: "row", gap: 8 },
+  // `.when`: the day a little wider than the time.
+  when: { flexDirection: "row", gap: 8 },
+  whenDate: { flex: 1.4, minWidth: 0 },
+  whenTime: { flex: 1, minWidth: 0 },
   chips: { flexDirection: "row", gap: 6, marginTop: 2 },
   chipRows: { flexDirection: "row", flexWrap: "wrap", gap: 6 },
   readOnly: { fontFamily: FONTS.regular, fontSize: 18, lineHeight: 24, color: COLORS.ink3 },

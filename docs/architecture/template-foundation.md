@@ -380,8 +380,7 @@ path that calls them; no PR here adds them.
 
 ## 3. The block catalogue
 
-Everything below is drawn on mobile, except that `taskRows` has only its schema and fixture until a template first uses it,
-and catalogue 3's To-do blocks wait for their phone views (section 11).
+Everything below is drawn on mobile, except that `taskRows` has only its schema and fixture until a template first uses it.
 
 | Where | Element | Block or fixed |
 | --- | --- | --- |
@@ -1026,8 +1025,14 @@ two lists, Work and Personal, each to-do on its day. Its spec is `packages/share
   stays for builds that predate it: Work's rows, "Due …", by when they were added.
 - **Data**: Work's What, Type, When, Done and Personal's What, When, Done, open ones first, then by day and time, undated
   last; the drawer's List chips move a to-do between the lists (section 5).
-- **The phone's views come next.** Until the blocks above have views, the phone's `DRAWN_CATALOGUE` stays below 3, so
-  phones aren't listed To-do; an app adopted on the web draws its cards' summaries there.
+- **On the phone** (`DRAWN_CATALOGUE` 3): `renderer/tree/{weekTiles,dayList,monthGrid,listCards,todo}.tsx`. A tick shows
+  at once wherever the to-do is drawn (`useUpdateRecord` patches the cached cards' reads, `records/row-patch.ts`
+  patchBlockRows), then "Done" with Undo; opening one again says nothing. The week's pager, its header carrying ‹ ›,
+  pages on Home too, inside Home's own pager; a template's phone draws this week alone. Home's paper reads each list's
+  pages (newest 50 of each) for Recently added, "10 mins ago" worded against the server's day at the clock's time. The
+  drawer's List chips turn the form into that list's and its save moves the row (`to`), shown at once as it leaves its
+  table; When is a day and a time side by side with "No date", a time with no day is today's, and an empty What says the
+  add form's `empty` words ("Say what it is."). Data's lists say how many each holds, and a yes is a tick.
 - **Local sample.** `scripts/seed-todo-sample.ts` (behind `local-only.ts`) adopts To-do and adds Lim's to-dos around the
   server's today, each added when the prototype says; `MONEY_TODAY=2026-11-15` stands on the prototype's Sunday.
 

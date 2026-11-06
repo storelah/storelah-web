@@ -3,7 +3,8 @@
 // then every row, a page at a time as the list's end nears. A row opens its entry; the capture rows of what is being
 // saved right now sit on top.
 //
-// What it lists: an app with `layout.home.entries` that table's rows, newest first (entriesList). Any other app keeps
+// What it lists: To-do's lists (`layout.home.recent`), every row newest added first under "Recently added", each opening
+// its drawer (recentList, RecentRow). An app with `layout.home.entries` that table's rows, newest first (entriesList). Any other app keeps
 // its own rows: its band widget's (bandSource), its to-do table's Upcoming card's, or today's entries then the table's
 // newest. An old app's to-do keeps its check (records/mark-done.ts: never a hard-coded "done"): a tap draws a ring round
 // the check like a short timer (TaskRow), a second tap takes it back, and when the ring closes the entry's status is
@@ -38,6 +39,7 @@ import Svg, { Circle, Path } from "react-native-svg";
 import { scheduleOnRN } from "react-native-worklets";
 
 import type { CaptureCard } from "@storelah/shared/capture/queue-core";
+import { APP_TZ, zonedInstant } from "@storelah/shared/clock";
 import { NOTIFICATION_STATUS } from "@storelah/shared/logs/notification";
 import type { ComponentDataByType, UpcomingRow } from "@storelah/shared/records/component-data";
 import {
@@ -90,11 +92,13 @@ import { QuietToast, TOAST_MS } from "@/ui/Toast";
 import { COLORS, HOME_TEXT, PaperInkProvider, RADII, SPACE, useInk, WIDGET } from "@/ui/tokens";
 
 import { useBinHandOff } from "./BinFlight";
+import { RecentRow } from "./RecentRow";
 import {
   aboveOf,
   bandSource,
   entriesList,
   homeEntries,
+  homeRecent,
   homeStage,
   onlyHeld,
   todayList,
@@ -104,7 +108,9 @@ import {
   pagedTodoList,
   widgetHeld,
   widgetList,
+  recentList,
   type Leaving,
+  type RecentItem,
   type TodayItem,
   type TodayList,
 } from "./today";
@@ -174,6 +180,7 @@ type Entry =
   | { key: string; kind: "loading" }
   | { key: string; kind: "error" }
   | { key: string; kind: "item"; item: TodayItem }
+  | { key: string; kind: "recent"; item: RecentItem; line: boolean }
   | { key: string; kind: "empty" };
 
 export function TodayCard({
@@ -204,6 +211,7 @@ export function TodayCard({
     held,
     count,
   } = useTodayRead(bundle, collection, summary, appPending, leaving);
+  const recent = useRecentRead(bundle);
   const routed = useRoutedEntries();
   const fresh = useRemoveFresh(collectionId);
   const listRef = useRef<FlashListRef<Entry>>(null);
@@ -287,16 +295,21 @@ export function TodayCard({
   // An entry just removed with its ×, or checked off, leaves at once, before the list is read again.
   const kept = list.items.filter((i) => !fresh.gone.has(i.id) && !left.has(i.id));
   // Until the list is read it is built from nothing: no empty line before it lands.
-  const read = !!collection && !loading && !failedRead;
+  const read = recent ? recent.read : !!collection && !loading && !failedRead;
   const jobs = [...cards].reverse();
   const total = summary.data?.total;
   const slug = bundle?.app.slug ?? "";
   const tableKey = collection?.key ?? "";
   // A template's table opens its row in its drawer, over Home. Others open the entry's sheet. The row is kept with its
-  // app, so another app shown (by its dot, or a capture landing there) closes the drawer and it doesn't come back.
-  const [drawer, setDrawer] = useState<{ slug: string; id: string } | null>(null);
-  const drawerRow = drawer?.slug === slug ? drawer.id : null;
-  const setDrawerRow = useCallback((id: string | null) => setDrawer(id ? { slug, id } : null), [slug]);
+  // app, so another app shown (by its dot, or a capture landing there) closes the drawer and it doesn't come back. A
+  // row of Recently added opens in its own list's drawer.
+  const [drawer, setDrawer] = useState<{ slug: string; id: string; table: string } | null>(null);
+  const drawerRow = drawer?.slug === slug ? drawer : null;
+  const setDrawerRow = useCallback(
+    (id: string | null, table = tableKey) => setDrawer(id ? { slug, id, table } : null),
+    [slug, tableKey],
+  );
+  const drawerCol = bundle?.collections.find((c) => c.key === drawerRow?.table) ?? collection;
   const drawers = !!tableDataOf(bundle?.app.config)[tableKey];
   const writable = useSession().state === "ready";
   const openEntry = useCallback(
@@ -313,7 +326,9 @@ export function TodayCard({
     listRef.current?.scrollToOffset({ offset: 0, animated: !reduced });
   }, [slug, reduced]);
   // Nothing to show and nothing left out: the table (or its open list) is truly empty.
-  const empty = read && jobs.length === 0 && pending.length === 0 && kept.length === 0 && !count;
+  const shown = recent ? recent.items.length : kept.length;
+  const empty = read && jobs.length === 0 && pending.length === 0 && shown === 0 && (!!recent || !count);
+  const above = jobs.length + pending.length;
 
   const entries: Entry[] =
     listening || blank
@@ -321,9 +336,18 @@ export function TodayCard({
       : [
           ...jobs.map((card): Entry => ({ key: `job:${card.key}`, kind: "job", card })),
           ...pending.map((p): Entry => ({ key: `ghost:${p.captureId}`, kind: "ghost", transcript: p.transcript })),
-          ...(loading ? Array.from({ length: 2 }, (_, i): Entry => ({ key: `loading:${i}`, kind: "loading" })) : []),
-          ...(failedRead ? [{ key: "error", kind: "error" } as const] : []),
-          ...kept.map((item): Entry => ({ key: `item:${item.id}`, kind: "item", item })),
+          ...((recent ? recent.loading : loading)
+            ? Array.from({ length: 2 }, (_, i): Entry => ({ key: `loading:${i}`, kind: "loading" }))
+            : []),
+          ...((recent ? recent.failed : failedRead) ? [{ key: "error", kind: "error" } as const] : []),
+          ...(recent
+            ? recent.items.map((item, i): Entry => ({
+                key: `recent:${item.id}`,
+                kind: "recent",
+                item,
+                line: i + above > 0,
+              }))
+            : kept.map((item): Entry => ({ key: `item:${item.id}`, kind: "item", item }))),
           ...(empty ? [{ key: "empty", kind: "empty" } as const] : []),
         ];
   const appName = bundle?.app.name ?? "This app";
@@ -348,7 +372,7 @@ export function TodayCard({
                 {`${appName} did not load.`}
               </Text>
               <PressableScale
-                onPress={retry}
+                onPress={recent ? recent.retry : retry}
                 accessibilityRole="button"
                 accessibilityLabel={platformLabel("Try Again")}
                 testID="home-today-retry"
@@ -374,11 +398,20 @@ export function TodayCard({
               onOpen={openRow}
             />
           );
+        case "recent":
+          return (
+            <RecentRow
+              key={entry.item.id}
+              item={entry.item}
+              line={entry.line}
+              onOpen={() => setDrawerRow(entry.item.id, entry.item.table)}
+            />
+          );
         case "empty":
           return (
-            <View style={[styles.row, styles.topLine]} testID="home-today-empty">
+            <View style={[styles.row, recent ? null : styles.topLine]} testID="home-today-empty">
               <Text tone="ink3" style={HOME_TEXT.day}>
-                {list.kind === "todo" ? "Nothing open." : "Nothing yet."}
+                {recent ? "Nothing added yet" : list.kind === "todo" ? "Nothing open." : "Nothing yet."}
               </Text>
             </View>
           );
@@ -389,6 +422,8 @@ export function TodayCard({
       listAt,
       appName,
       retry,
+      recent,
+      setDrawerRow,
       list.kind,
       rule,
       leaving,
@@ -407,12 +442,18 @@ export function TodayCard({
   );
 
   const onEndReached = useCallback(() => {
-    if (more.hasNext && !more.fetching && !more.failed) more.load();
-  }, [more]);
+    if (!recent && more.hasNext && !more.fetching && !more.failed) more.load();
+  }, [more, recent]);
 
   const head =
     listening ??
-    (blank ? null : (
+    (blank ? null : recent ? (
+      <View style={styles.head} testID="home-today">
+        <Text style={HOME_TEXT.entries} accessibilityRole="header" numberOfLines={1} testID="home-today-head">
+          {recent.heading}
+        </Text>
+      </View>
+    ) : (
       <View style={styles.head} testID="home-today">
         <Text style={HOME_TEXT.entries} accessibilityRole="header" numberOfLines={1} testID="home-today-head">
           Entries
@@ -455,8 +496,8 @@ export function TodayCard({
         }
         ListFooterComponent={
           <PaperInkProvider>
-            {/* A first read that failed has its own row and Try Again. */}
-            {failedRead ? null : <MoreFoot more={more} />}
+            {/* A first read that failed has its own row and Try Again. Recently added reads its lists whole. */}
+            {failedRead || recent ? null : <MoreFoot more={more} />}
           </PaperInkProvider>
         }
         contentContainerStyle={styles.content}
@@ -475,11 +516,11 @@ export function TodayCard({
           <QuietToast message={(fresh.toast ?? note)!} testID="home-today-toast" />
         </PaperInkProvider>
       ) : null}
-      {drawerRow && bundle && collection ? (
+      {drawerRow && bundle && drawerCol ? (
         <RowDrawer
           bundle={bundle}
-          col={collection}
-          target={{ kind: "row", id: drawerRow }}
+          col={drawerCol}
+          target={{ kind: "row", id: drawerRow.id }}
           canEdit={writable}
           onClose={() => setDrawerRow(null)}
         />
@@ -538,6 +579,67 @@ function MoreFoot({ more }: { more: TodayRead["more"] }) {
       </View>
     );
   return null;
+}
+
+/** The most lists Recently added reads: as many as `layout.lists` may name. */
+const RECENT_LISTS = 4;
+/** The most pages of a list it reads for the newest: a list's pages come in Data's order, not by when added. */
+const RECENT_PAGES = 20;
+
+/**
+ * Recently added, for an app with `layout.home.recent` (else null): each list's pages, the same reads Data and the
+ * drawer use, so a tick or an edit shows here at once, put in one list newest added first (recentList). How long ago is
+ * worded against the server's day at the clock's time.
+ */
+function useRecentRead(bundle: AppBundle | undefined) {
+  const found = useMemo(() => (bundle ? homeRecent(bundle) : null), [bundle]);
+  const cols = useMemo(
+    () =>
+      (found?.lists ?? [])
+        .flatMap((key) => bundle?.collections.filter((c) => c.key === key) ?? [])
+        .slice(0, RECENT_LISTS),
+    [found, bundle],
+  );
+  const id = (i: number) => cols[i]?.id ?? "";
+  // One read a list, a fixed number of them so the hooks keep their order.
+  const queries = [
+    useCollectionRows(id(0)),
+    useCollectionRows(id(1)),
+    useCollectionRows(id(2)),
+    useCollectionRows(id(3)),
+  ];
+  const reads = queries.slice(0, cols.length);
+  useEffect(() => {
+    for (const r of reads)
+      if (r.hasNextPage && !r.isFetchingNextPage && (r.data?.pages.length ?? 0) < RECENT_PAGES) void r.fetchNextPage();
+  });
+  const clock = useNow().slice(11, 16);
+  const today = bundle?.today ?? "";
+  const [d0, d1, d2, d3] = queries.map((q) => q.data);
+  const loading = reads.some((r) => r.isPending);
+  const failed = reads.some((r) => r.isError && !r.data);
+  const read = reads.every((r) => !!r.data);
+  const [r0, r1, r2, r3] = queries.map((q) => q.refetch);
+  const listed = cols.length;
+  const retry = useCallback(
+    () => [r0, r1, r2, r3].slice(0, listed).forEach((refetch) => void refetch()),
+    [r0, r1, r2, r3, listed],
+  );
+  // Made again only when a list's pages, the day or the minute change, so the rows aren't drawn afresh on every render.
+  return useMemo(() => {
+    if (!found) return null;
+    const now = Date.parse(zonedInstant(APP_TZ, `${today}T${clock}`) ?? "");
+    const pages = [d0, d1, d2, d3];
+    const lists = cols.map((col, i) => ({ col, rows: flattenRows(pages[i]) }));
+    return {
+      heading: found.recent.heading,
+      items: recentList(found.recent, lists, today, now),
+      loading,
+      failed,
+      read,
+      retry,
+    };
+  }, [found, cols, today, clock, loading, failed, read, retry, d0, d1, d2, d3]);
 }
 
 type TodayRead = {

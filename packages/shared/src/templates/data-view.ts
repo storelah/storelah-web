@@ -19,7 +19,8 @@ export type TableField = {
 };
 export type TableRowInput = { id: string; seq: number; source: string; data: Record<string, unknown> };
 
-export type TableColumn = { label: string; right: boolean };
+/** A column: its label, whether its figures sit right, and whether it's a yes or no Data draws as a tick (tdDataView). */
+export type TableColumn = { label: string; right: boolean; tick: boolean };
 export type TableRowModel = {
   id: string;
   seq: number;
@@ -35,6 +36,12 @@ export type TableModel = { columns: TableColumn[]; rows: TableRowModel[] };
 export function tableDataOf(config: unknown): Record<string, TableData> {
   const data = (config as { data?: unknown } | null | undefined)?.data;
   return data && typeof data === "object" ? (data as Record<string, TableData>) : {};
+}
+
+/** The app's lists (`layout.lists`, To-do's Work and Personal), by table key, from what it keeps of its template. */
+export function listsOf(config: unknown): string[] {
+  const lists = (config as { layout?: { lists?: unknown } } | null | undefined)?.layout?.lists;
+  return Array.isArray(lists) ? (lists as string[]) : [];
 }
 
 /** Who added a row: "App", or "You" for anything a person or Claude did. */
@@ -123,6 +130,7 @@ export function tableModel(
   const columns = data.columns.map((column) => ({
     label: columnLabel(column, fields),
     right: isNumeric(fieldOf(column)),
+    tick: fieldOf(column)?.type === "boolean",
   }));
   // An empty value sorts last whichever way, as the database's `nulls last` does: an undated to-do after the dated.
   const sorted = [...rows].sort((a, b) => {

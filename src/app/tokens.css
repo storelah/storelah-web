@@ -64,6 +64,14 @@
   --color-over-dark: #f87171;
   --color-brand-tint: #e8efff;
   --color-brand-tint-dark: #16234a;
+  /* An app's first and second list (To-do's Work and Personal, docs/design/todo-template): each list's colour, which
+     tints its badges, and its ink, for their numbers and the key's dots. */
+  --color-list-1: #2196f3;
+  --color-list-1-ink: #0b5fb0;
+  --color-list-1-ink-dark: #9fd2ff;
+  --color-list-2: #e8590c;
+  --color-list-2-ink: #a94107;
+  --color-list-2-ink-dark: #ffbe94;
 
   --radius-sm: 10px;
   --radius-md: 14px;

@@ -54,6 +54,12 @@ export const ChevronDownGlyph = ({ size = 14, color }: GlyphProps) => (
   </Glyph>
 );
 
+export const TickGlyph = ({ size = 14, color }: GlyphProps) => (
+  <Glyph size={size} width={2.6} color={color}>
+    <Path d="M5 12.5 10 17 19 7" />
+  </Glyph>
+);
+
 export const InfoGlyph = ({ size = 18, color }: GlyphProps) => (
   <Glyph size={size} width={1.8} color={color}>
     <Circle cx={12} cy={12} r={9} />

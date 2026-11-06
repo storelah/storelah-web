@@ -6,13 +6,18 @@ import type { UpcomingRow } from "@storelah/shared/records/component-data";
 
 import { cardStatus } from "@/features/capture/JobCardStack";
 import {
+  addedAgo,
+  dueWords,
   glanceComponents,
   dayWord,
   entriesList,
   homeCollection,
   homeDate,
+  homeRecent,
   homeSurface,
   homeStage,
+  recentList,
+  RECENT_PER_LIST,
   todayList,
   todoCard,
   todoList,
@@ -468,5 +473,85 @@ describe("which cards Home draws", () => {
     // The route sends only placed cards, so a card with no place needs the whole batch.
     expect(homeSurface(layout as never, [comp("s", "summary_card")])).toBeUndefined();
     expect(homeSurface(layout as never, [])).toBeUndefined();
+  });
+});
+
+describe("To-do's Recently added", () => {
+  const now = Date.parse("2026-11-15T09:41:00+08:00");
+  const list = (key: string) =>
+    ({
+      id: key,
+      key,
+      label: key,
+      fields: [field("what", "text", 0), field("date", "date", 1), field("done", "boolean", 2)],
+    }) as unknown as Collection;
+  const row = (id: string, data: Record<string, unknown>, createdAt: string, seq = 1) => ({
+    id,
+    seq,
+    source: "form",
+    data,
+    createdAt,
+  });
+  const recent = { heading: "Recently added", title: "what", due: "date", time: "time", done: "done" };
+
+  it("says how long ago a row was added, then its day once a day has passed", () => {
+    expect(addedAgo("2026-11-15T09:41:00+08:00", now)).toBe("Just now");
+    expect(addedAgo("2026-11-15T09:40:00+08:00", now)).toBe("1 min ago");
+    expect(addedAgo("2026-11-15T09:31:00+08:00", now)).toBe("10 mins ago");
+    expect(addedAgo("2026-11-15T08:40:00+08:00", now)).toBe("1 hour ago");
+    expect(addedAgo("2026-11-14T21:15:00+08:00", now)).toBe("12 hours ago");
+    expect(addedAgo("2026-11-14T09:30:00+08:00", now)).toBe("14th November");
+  });
+
+  it("says when it's due against today", () => {
+    expect(dueWords("2026-11-15", "2026-11-15")).toBe("Due today");
+    expect(dueWords("2026-11-16", "2026-11-15")).toBe("Due tomorrow");
+    expect(dueWords("2026-11-20", "2026-11-15")).toBe("Due 20th Nov");
+    expect(dueWords("2026-11-01", "2026-11-15")).toBe("Due 1st Nov");
+  });
+
+  it("lists both lists together, newest added first, each with its due day and time, and done ones marked", () => {
+    const items = recentList(
+      recent,
+      [
+        {
+          col: list("work"),
+          rows: [
+            row("w1", { what: "Plan the week", date: "2026-11-15", time: "21:00" }, "2026-11-15T00:55:00.000Z"),
+            row("w2", { what: "Swipe to snooze" }, "2026-11-15T01:31:00.000Z"),
+          ],
+        },
+        {
+          col: list("personal"),
+          rows: [row("p1", { what: "Call Mum", date: "2026-11-16", done: true }, "2026-11-15T01:00:00.000Z")],
+        },
+      ],
+      "2026-11-15",
+      now,
+    );
+    expect(items.map((i) => [i.title, i.table, i.ago, i.due, i.time, i.done])).toEqual([
+      ["Swipe to snooze", "work", "10 mins ago", "", "", false],
+      ["Call Mum", "personal", "41 mins ago", "Due tomorrow", "", true],
+      ["Plan the week", "work", "46 mins ago", "Due today", "9 pm", false],
+    ]);
+  });
+
+  it("takes the newest of each list only", () => {
+    const many = Array.from({ length: RECENT_PER_LIST + 5 }, (_, i) =>
+      row(`w${i}`, { what: `To-do ${i}` }, new Date(now - i * 60_000).toISOString(), i),
+    );
+    const items = recentList(recent, [{ col: list("work"), rows: many }], "2026-11-15", now);
+    expect(items).toHaveLength(RECENT_PER_LIST);
+    expect(items[0].title).toBe("To-do 0");
+  });
+
+  it("reads an app's layout: its heading and lists, and nothing for an app without them", () => {
+    const app = (config: unknown) => ({ app: { config } }) as unknown as Pick<AppBundle, "app">;
+    expect(homeRecent(app({ layout: { lists: ["work", "personal"], home: { recent } } }))).toEqual({
+      recent,
+      lists: ["work", "personal"],
+    });
+    expect(homeRecent(app({ layout: { home: { recent } } }))).toBeNull();
+    expect(homeRecent(app({ layout: { home: { entries: {} } } }))).toBeNull();
   });
 });

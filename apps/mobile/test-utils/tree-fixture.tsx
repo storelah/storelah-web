@@ -34,15 +34,16 @@ const col = {
 
 const Blocks = VIEWS.blocks.Render as unknown as (p: { data: unknown; ctx: unknown }) => React.ReactElement;
 
-export type Draw = { config: Record<string, unknown>; data: unknown; id?: string; slug?: string };
+/** A card's tree, its data, and the table it is about (Expenses' Spending unless given). */
+export type Draw = { config: Record<string, unknown>; data: unknown; id?: string; slug?: string; table?: Collection };
 
-export function Card({ config, data, id = "k1", slug = SLUG }: Draw) {
+export function Card({ config, data, id = "k1", slug = SLUG, table = col }: Draw) {
   const ctx = {
     componentId: id,
     slug,
     title: "Card",
     config: { key: id, collection: "expenses", summary: { figure: "$now.left", caption: "left" }, ...config },
-    col,
+    col: table,
     today: "2026-11-15",
     field: () => undefined,
     filters: [],

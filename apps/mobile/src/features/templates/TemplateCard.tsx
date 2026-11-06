@@ -64,7 +64,8 @@ function TemplateCardImpl({
         ) : null}
       </View>
       {spec ? (
-        <TemplatePreview spec={spec} today={today} variant="thumb" memoKey={specKey(template)} />
+        // A template with its own sample day (Lim's week, Aina's pay month) is drawn on it, as its page is.
+        <TemplatePreview spec={spec} today={spec.preview?.today ?? today} variant="thumb" memoKey={specKey(template)} />
       ) : (
         <View style={styles.blank} />
       )}

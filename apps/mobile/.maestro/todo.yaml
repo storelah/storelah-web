@@ -1,0 +1,88 @@
+# To-do (docs/design/todo-template/README.md): Settings → Templates → To-do, whose page offers Use this template. It makes
+# the app as it is and lands on Home on To-do: the week with today picked and open ("Nothing planned"), and Recently
+# added ("Nothing added yet"). A to-do added from Data with a time and no day is today's: Saved to Work, then it is on
+# today's list and the top of Recently added. Its tick says Done with Undo, and Undo opens it again. Its template page now
+# says Open To-do. Run last before Sign out: Home opens on To-do from here on.
+appId: com.storelah.app
+name: To-do
+tags: [todo]
+---
+- tapOn:
+    id: "tab-notifications"
+- tapOn: "Settings"
+- scrollUntilVisible:
+    element:
+      id: "settings-templates"
+    direction: DOWN
+- tapOn:
+    id: "settings-templates"
+- scrollUntilVisible:
+    element:
+      id: "template-card-todo"
+    direction: DOWN
+    timeout: 30000
+- tapOn:
+    id: "template-card-todo"
+- extendedWaitUntil:
+    visible:
+      id: "template-use"
+    timeout: 30000
+- assertVisible: "Say it like this"
+- takeScreenshot: SIM-TODO-template
+- tapOn:
+    id: "template-use"
+- extendedWaitUntil:
+    visible: "Recently added"
+    timeout: 30000
+- assertVisible:
+    id: "home-title"
+    text: "To-do"
+- assertVisible: "This week"
+- assertVisible: "Nothing planned"
+- assertVisible: "Nothing added yet"
+- takeScreenshot: SIM-TODO-home
+- tapOn:
+    id: "home-open"
+- tapOn: "Data"
+- assertVisible:
+    id: "data-tab-work"
+- tapOn:
+    id: "data-add"
+- extendedWaitUntil:
+    visible: "New to-do"
+    timeout: 10000
+# What starts typing: the keyboard goes before Save is reached.
+- hideKeyboard
+- tapOn:
+    id: "row-save"
+- assertVisible: "Say what it is."
+- tapOn:
+    id: "row-what"
+- inputText: "Book flights"
+- hideKeyboard
+# A time with no day: the wheel opens on 9 am, and the to-do is today's.
+- tapOn:
+    id: "row-when-time"
+- scrollUntilVisible:
+    element:
+      id: "row-save"
+    direction: DOWN
+- tapOn:
+    id: "row-save"
+- assertVisible: "Saved to Work"
+- tapOn:
+    id: "app-back"
+- extendedWaitUntil:
+    visible:
+      id: "home-recent-.*"
+    timeout: 30000
+- assertVisible: ".*Due today at 9 am"
+- tapOn: "Mark done: Book flights"
+- assertVisible: "Mark not done: Book flights"
+- assertVisible: "Done"
+- tapOn:
+    id: "flow-toast-undo"
+- extendedWaitUntil:
+    visible: "Mark done: Book flights"
+    timeout: 10000
+- takeScreenshot: SIM-TODO-home-added

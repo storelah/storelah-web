@@ -101,7 +101,7 @@ function BoughtRows({ spent, rows, scope }: { spent: SpentRows; rows: BlockRow[]
 }
 
 /** The picked day's heading, "**15th November** expenses": its bold runs set larger (`poc.html` `.cal-dayhead`). */
-function DayHead({ text, scope }: { text: string; scope: BindScope }) {
+export function DayHead({ text, scope }: { text: string; scope: BindScope }) {
   return (
     <View style={styles.dayHead} accessibilityRole="header" testID="day-head">
       {fillText(text, scope).map((part, i) => (

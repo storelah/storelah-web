@@ -1,6 +1,7 @@
-// The template page's phone (`poc.html` `.preview-phone`, homeInner(true)): Home at half size in a small dark frame, on this
-// template's own app alone: the logo and name, the date, its first card from the preview's facts, the dots and "Open", and
-// Entries on the paper from the sample rows. Nothing in it can be tapped, and it reads as one picture.
+// The template page's phone (`poc.html` `.preview-phone`, homeInner(true), tdHomePreview): Home at half size in a small
+// dark frame, on this template's own app alone: the logo and name, the date, its first card from the preview's facts,
+// the dots and "Open", and on the paper Entries from the sample rows, or To-do's Recently added, its five newest, each
+// worded from when the sample says it was added. Nothing in it can be tapped, and it reads as one picture.
 import { memo, useMemo } from "react";
 import { StyleSheet, View } from "react-native";
 
@@ -10,7 +11,8 @@ import { previewTables } from "@storelah/shared/templates/preview-data";
 import type { TemplateSpec } from "@storelah/shared/templates/spec";
 import { activeTheme } from "@storelah/shared/theme/palettes";
 
-import { dayWord, homeDate } from "@/features/home/today";
+import { RecentRow } from "@/features/home/RecentRow";
+import { dayWord, homeDate, recentList, type RecentItem } from "@/features/home/today";
 import { HOME_HEAD, SPHERE } from "@/features/home/layout";
 import { TornTop } from "@/features/home/TodayCard";
 import { GlanceContext } from "@/renderer/glance";
@@ -19,11 +21,15 @@ import { viewFor, type Collection, type RenderCtx } from "@/renderer/views";
 import { LogoSphere } from "@/ui/BrandMarks";
 import { Icon } from "@/ui/Icon";
 import { Text } from "@/ui/Text";
-import { AppThemeProvider, COLORS, HOME_TEXT, PREVIEW_FRAME, RADII, SPACE } from "@/ui/tokens";
+import { AppThemeProvider, COLORS, HOME_TEXT, PaperInkProvider, PREVIEW_FRAME, RADII, SPACE } from "@/ui/tokens";
 
 const SCALE = 0.5;
 const PHONE = { width: 172, border: 5, screen: 300, inner: 324 };
 const ROWS = 6;
+/** Recently added's rows on the template page (`poc.html` tdRecentList(true)). */
+const RECENT_ROWS = 5;
+/** The sample's moment, the prototype's 9:41 on its day (templates/todo-sample.ts): how long ago its rows were added. */
+const SAMPLE_CLOCK = "09:41";
 /** The prototype's three apps, as dots. */
 const DOTS = [true, false, false];
 
@@ -45,6 +51,26 @@ function HomePreviewImpl({ spec, today, memoKey }: { spec: TemplateSpec; today: 
       cards.find((c) => (c.comp.config as { home?: { order?: number } }).home?.order !== undefined) ?? cards[0] ?? null
     );
   }, [spec, today, memoKey]);
+  const recent = useMemo((): RecentItem[] | null => {
+    const shape = spec.layout?.home?.recent;
+    const lists = spec.layout?.lists;
+    if (!shape || !lists) return null;
+    const tables = previewTables(spec, previewRecords(spec, today), today);
+    const read = lists.flatMap((key) => {
+      const table = tables.get(key);
+      if (!table) return [];
+      const rows = table.entries.map((e) => ({
+        id: e.id,
+        seq: e.seq,
+        data: e.data,
+        source: "form",
+        createdAt: new Date(e.created).toISOString(),
+      }));
+      return [{ col: wireCollection(table.col) as Collection, rows }];
+    });
+    const now = Date.parse(`${today}T${SAMPLE_CLOCK}:00+08:00`);
+    return recentList(shape, read, today, now).slice(0, RECENT_ROWS);
+  }, [spec, today]);
   const rows = useMemo(() => {
     if (!entries) return { list: [], count: 0, col: null };
     const table = previewTables(spec, previewRecords(spec, today), today).get(entries.table);
@@ -141,32 +167,45 @@ function HomePreviewImpl({ spec, today, memoKey }: { spec: TemplateSpec; today: 
             </View>
           </View>
           <TornTop />
-          <View style={styles.paper}>
-            <View style={styles.head}>
-              <Text style={[HOME_TEXT.entries, styles.paperInk]}>Entries</Text>
-              <View style={styles.count}>
-                <Text style={[HOME_TEXT.count, styles.paperInk3]} tabular>
-                  {String(rows.count)}
-                </Text>
-                <Icon name="chevronRight" size={18} tone="onStrong" strokeWidth={1.7} />
+          {recent ? (
+            <View style={styles.paper}>
+              <View style={styles.head}>
+                <Text style={[HOME_TEXT.entries, styles.paperInk]}>{spec.layout?.home?.recent?.heading}</Text>
               </View>
+              <PaperInkProvider>
+                {recent.map((item, i) => (
+                  <RecentRow key={item.id} item={item} line={i > 0} />
+                ))}
+              </PaperInkProvider>
             </View>
-            {rows.list.map((row) => (
-              <View key={row.key} style={styles.row}>
-                <View style={styles.rowText}>
-                  <Text style={[HOME_TEXT.row, styles.paperInk]} numberOfLines={1}>
-                    {row.title}
+          ) : (
+            <View style={styles.paper}>
+              <View style={styles.head}>
+                <Text style={[HOME_TEXT.entries, styles.paperInk]}>Entries</Text>
+                <View style={styles.count}>
+                  <Text style={[HOME_TEXT.count, styles.paperInk3]} tabular>
+                    {String(rows.count)}
                   </Text>
-                  <Text style={[HOME_TEXT.day, styles.paperInk3]} numberOfLines={1}>
-                    {row.day}
+                  <Icon name="chevronRight" size={18} tone="onStrong" strokeWidth={1.7} />
+                </View>
+              </View>
+              {rows.list.map((row) => (
+                <View key={row.key} style={styles.row}>
+                  <View style={styles.rowText}>
+                    <Text style={[HOME_TEXT.row, styles.paperInk]} numberOfLines={1}>
+                      {row.title}
+                    </Text>
+                    <Text style={[HOME_TEXT.day, styles.paperInk3]} numberOfLines={1}>
+                      {row.day}
+                    </Text>
+                  </View>
+                  <Text style={[HOME_TEXT.row, styles.paperInk]} tabular numberOfLines={1}>
+                    {row.amount}
                   </Text>
                 </View>
-                <Text style={[HOME_TEXT.row, styles.paperInk]} tabular numberOfLines={1}>
-                  {row.amount}
-                </Text>
-              </View>
-            ))}
-          </View>
+              ))}
+            </View>
+          )}
         </View>
       </View>
       <View style={styles.island} />

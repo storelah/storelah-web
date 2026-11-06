@@ -6,6 +6,7 @@ import { SafeAreaProvider } from "react-native-safe-area-context";
 
 import { previewOverview } from "@storelah/shared/templates/preview-overview";
 import { EXPENSES_V2 } from "@storelah/shared/templates/expenses";
+import { TO_DO_SPEC } from "@storelah/shared/templates/todo";
 import type { TemplateSpec } from "@storelah/shared/templates/spec";
 
 import { Gallery } from "@/features/templates/Gallery";
@@ -303,6 +304,35 @@ describe("template page and actions", () => {
     fireEvent.press(screen.getByTestId("template-open"));
     expect(useHomeStore.getState().slug).toBe("expenses");
     expect(mockDismissTo).toHaveBeenCalledWith("/apps");
+  });
+
+  it("offers Use this template on To-do, which makes it as it is and opens it on Home, or the one made meanwhile", async () => {
+    const todo = template({ slug: "todo", name: "To-do", spec: TO_DO_SPEC });
+    open(todo);
+    await screen.findByTestId("template-use");
+    expect(screen.getByText("Storelah · New")).toBeOnTheScreen();
+    expect(screen.getByTestId("template-phone")).toBeOnTheScreen();
+    fireEvent.press(screen.getByTestId("template-use"));
+    await waitFor(() => expect(mockDismissTo).toHaveBeenCalledWith("/apps"));
+    expect(calls()).toContain("POST /api/templates/todo/adopt");
+    expect(useHomeStore.getState().slug).toBe("gym-2");
+    client.clear();
+    mockDismissTo.mockClear();
+
+    // One To-do each: the server says one was made meanwhile (409), and that one opens.
+    fetchMock.mockImplementation(async (url: string, init?: RequestInit) => {
+      const path = String(url).replace(/^https?:\/\/[^/]+/, "");
+      if (path.endsWith("/adopt")) return json(409, { error: "You already have To-do.", slug: "todo" });
+      const yours = calls().some((c) => c.endsWith("/adopt")) ? { slug: "todo", name: "To-do" } : null;
+      if (path === "/api/templates/todo" && (init?.method ?? "GET") === "GET")
+        return json(200, { template: todo, warnings: [], yours });
+      return json(200, { templates: [], mine: [] });
+    });
+    fetchMock.mockClear();
+    show(<TemplateDetail slug="todo" onMissing={jest.fn()} />);
+    fireEvent.press(await screen.findByTestId("template-use"));
+    await waitFor(() => expect(mockDismissTo).toHaveBeenCalledWith("/apps"));
+    expect(useHomeStore.getState().slug).toBe("todo");
   });
 
   it("tells anyone's template by its good-for line, with nothing to say", async () => {

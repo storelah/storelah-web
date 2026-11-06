@@ -1,5 +1,5 @@
-// Home with no apps yet (web apps/page.tsx NoAppsYet + StarterCard): Storelah's featured template, Expenses, opening
-// its template page. Nothing else: Settings' Templates row is the way to the gallery.
+// Home with no apps yet (web apps/page.tsx NoAppsYet + StarterCard): Storelah's featured templates, Expenses and To-do,
+// each opening its template page. Nothing else: Settings' Templates row is the way to the gallery.
 import { useRouter } from "expo-router";
 import { StyleSheet, View } from "react-native";
 

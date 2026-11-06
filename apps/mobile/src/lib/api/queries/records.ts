@@ -3,8 +3,15 @@ import { useMutation, useQueryClient, type QueryClient } from "@tanstack/react-q
 import type { RequestOf, ResponseOf } from "@storelah/shared/api/contracts";
 import { routes } from "@storelah/shared/api/routes";
 
-import type { ComponentDataResult, OverviewData } from "@storelah/shared/records/component-data";
-import { patchRowPages, rowFields, type RowPages } from "@storelah/shared/records/row-patch";
+import type { BlocksData, ComponentDataResult, OverviewData } from "@storelah/shared/records/component-data";
+import {
+  blockRowFields,
+  patchBlockRows,
+  patchRowPages,
+  rowFields,
+  type BlockReads,
+  type RowPages,
+} from "@storelah/shared/records/row-patch";
 import type { ItemRow, WidgetData } from "@storelah/shared/widgets/data";
 import { itemState, restoreItem, withItem } from "@storelah/shared/widgets/derive";
 
@@ -75,13 +82,54 @@ export type RecordUpdate = {
   item?: Partial<Pick<ItemRow, "done" | "doneAt">>;
   /** "tick": a done or status quick-set from a card or row, not a correction of what a capture saved. */
   intent?: "tick";
+  /**
+   * Another open table of the app it moves to, by its collection id (To-do's List chips): `data` is the whole row as
+   * it is there (records/move.ts movedRow). It leaves this table's pages at once.
+   */
+  to?: string;
 };
 
 /** What one record change put aside to take itself back: that row's previous fields, per cache that showed it. */
 type UpdateUndo = {
   rows: [readonly unknown[], Record<string, unknown>][];
   items: [readonly unknown[], string, Pick<ItemRow, "done" | "doneAt" | "ticked">][];
+  blocks: [readonly unknown[], Record<string, unknown>][];
+  /** A move's rows as they were, before it left its table. */
+  moved: ReturnType<typeof hideRows>;
 };
+
+/** A cached query of an app that may draw `blocks` cards: its Overview batch, or one page of a card's pager. */
+const isAppData = (q: { queryKey: readonly unknown[] }) =>
+  q.queryKey[0] === "apps" && (q.queryKey[2] === "data" || q.queryKey[2] === "blocks");
+
+/** A component's `blocks` data in an Overview batch (its reads), or null for any other result. */
+function blocksDataOf(result: ComponentDataResult): BlocksData | null {
+  const data = result.ok ? (result.data as BlocksData | null) : null;
+  return data && typeof data === "object" && "reads" in data ? data : null;
+}
+
+/**
+ * Row `id` patched in a cached app query's `blocks` cards (every card of a batch, or one page), with what it held
+ * before; null when none lists it.
+ */
+function patchBlocksCache(key: readonly unknown[], value: unknown, id: string, data: Record<string, unknown>) {
+  const keys = Object.keys(data);
+  if (key[2] === "blocks") {
+    const page = value as BlockReads | undefined;
+    const before = blockRowFields(page, id, keys);
+    return before ? { next: patchBlockRows(page, id, data), before } : null;
+  }
+  const batch = value as OverviewData | undefined;
+  let before: Record<string, unknown> | undefined;
+  const components: Record<string, ComponentDataResult> = {};
+  for (const [cid, result] of Object.entries(batch?.components ?? {})) {
+    const blocks = blocksDataOf(result);
+    const held = blocks ? blockRowFields(blocks, id, keys) : undefined;
+    before ??= held;
+    components[cid] = held && blocks ? { ok: true, data: patchBlockRows(blocks, id, data)! } : result;
+  }
+  return before && batch ? { next: { ...batch, components }, before } : null;
+}
 
 const UPDATE_RECORD = ["records", "update"] as const;
 
@@ -111,35 +159,49 @@ function countDown(client: QueryClient, collectionId: string): boolean {
  * PATCH /api/records/:id {data}: merges fields into one entry (the server validates the whole entry again). A refused
  * change throws an ApiFailure with the validator's `errors`. The change shows at once and goes back if the server
  * refuses: in every cached table of the entry's collection (its rows' pages, patchRowPages: Home's raised band and My
- * data read them, so a to-do checked off with the band down is already done in the pages it shows when raised) and,
- * with `item`, in every cached Overview batch (the tick lands under the finger). A refusal puts back that row alone
- * (rowFields, itemState), so another change made meanwhile stays. The entry's collection and every card reading it
- * are read again once the last change to that collection still on its way has settled, so an earlier one's read can't
- * take back a later one's tick before the server has it.
+ * data read them, so a to-do checked off with the band down is already done in the pages it shows when raised), in
+ * every cached `blocks` card that lists it (To-do's week and month, patchBlockRows) and, with `item`, in every cached
+ * Overview batch's widgets (the tick lands under the finger). A refusal puts back that row alone (rowFields, itemState),
+ * so another change made meanwhile stays. With `to` it moves to that table: it leaves its own table's pages at once, and
+ * both are read again. The entry's collection and every card reading it are read again once the last change to that
+ * collection still on its way has settled, so an earlier one's read can't take back a later one's tick before the
+ * server has it.
  */
 export function useUpdateRecord() {
   const client = useQueryClient();
   return useMutation({
     mutationKey: UPDATE_RECORD,
-    mutationFn: ({ id, data, intent }: RecordUpdate) =>
+    mutationFn: ({ id, data, intent, to }: RecordUpdate) =>
       apiFetch<Extract<ResponseOf<"recordUpdate">, { ok: true }>>(routes.record(id), {
         method: "PATCH",
-        body: JSON.stringify({ data, intent } satisfies RequestOf<"recordUpdate">),
+        body: JSON.stringify({ data, intent, collectionId: to } satisfies RequestOf<"recordUpdate">),
       }),
-    onMutate: async ({ id, collectionId, data, item }): Promise<UpdateUndo> => {
+    onMutate: async ({ id, collectionId, data, item, to }): Promise<UpdateUndo> => {
       countUp(client, collectionId);
-      const undo: UpdateUndo = { rows: [], items: [] };
+      const undo: UpdateUndo = { rows: [], items: [], blocks: [], moved: [] };
       const rowsKey = qk.collectionRows(collectionId);
       await client.cancelQueries({ queryKey: rowsKey });
-      for (const [key, value] of client.getQueriesData<RowPages>({ queryKey: rowsKey })) {
-        const before = rowFields(value, id, Object.keys(data));
-        if (!before) continue;
-        undo.rows.push([key, before]);
-        client.setQueryData(key, patchRowPages(value, id, data));
+      if (to) undo.moved = hideRows(client, [id]);
+      else
+        for (const [key, value] of client.getQueriesData<RowPages>({ queryKey: rowsKey })) {
+          const before = rowFields(value, id, Object.keys(data));
+          if (!before) continue;
+          undo.rows.push([key, before]);
+          client.setQueryData(key, patchRowPages(value, id, data));
+        }
+      const listing = client
+        .getQueriesData<unknown>({ predicate: isAppData })
+        .some(([key, value]) => patchBlocksCache(key, value, id, data));
+      if (!item && !listing) return undo;
+      await client.cancelQueries({ predicate: isAppData });
+      for (const [key, value] of client.getQueriesData<unknown>({ predicate: isAppData })) {
+        const patched = patchBlocksCache(key, value, id, data);
+        if (!patched) continue;
+        undo.blocks.push([key, patched.before]);
+        client.setQueryData(key, patched.next);
       }
       if (!item) return undo;
       const isData = (q: { queryKey: readonly unknown[] }) => q.queryKey[0] === "apps" && q.queryKey[2] === "data";
-      await client.cancelQueries({ predicate: isData });
       for (const [key, value] of client.getQueriesData<OverviewData>({ predicate: isData })) {
         if (!value?.components) continue;
         let changed = false;
@@ -160,7 +222,11 @@ export function useUpdateRecord() {
       return undo;
     },
     onError: (_e, { id }, undo) => {
-      for (const [key, before] of undo?.rows ?? []) client.setQueryData<RowPages>(key, (v) => patchRowPages(v, id, before));
+      if (undo?.moved.length) restoreRows(client, undo.moved);
+      for (const [key, before] of undo?.rows ?? [])
+        client.setQueryData<RowPages>(key, (v) => patchRowPages(v, id, before));
+      for (const [key, before] of undo?.blocks ?? [])
+        client.setQueryData(key, (v: unknown) => patchBlocksCache(key, v, id, before)?.next ?? v);
       for (const [key, cid, before] of undo?.items ?? [])
         client.setQueryData<OverviewData>(key, (v) => {
           const result = v?.components?.[cid];
@@ -169,8 +235,10 @@ export function useUpdateRecord() {
           return { ...v, components: { ...v.components, [cid]: { ok: true, data: restoreItem(wd, id, before) } } };
         });
     },
-    onSettled: (_res, _e, { collectionId }) =>
-      countDown(client, collectionId) ? invalidateRecords(client, collectionId) : undefined,
+    onSettled: async (_res, _e, { collectionId, to }) => {
+      if (to) await invalidateRecords(client, to);
+      if (countDown(client, collectionId)) await invalidateRecords(client, collectionId);
+    },
   });
 }
 
