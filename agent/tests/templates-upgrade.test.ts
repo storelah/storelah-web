@@ -1,0 +1,121 @@
+/**
+ * The release's upgrade of Expenses apps (scripts/templates-upgrade.ts): an app set up from revision 1 takes revision
+ * 2's cards and frozen config, keeping its rows, its engine's state and the ids of the cards both revisions have; a
+ * second run changes nothing; an app from the old Finance template of the same slug, and an app made from another
+ * template, are left alone.
+ *
+ * Needs a real, migrated Postgres, so it is skipped unless TEST_DATABASE_URL is set (see tenant-isolation.test.ts).
+ */
+import { after, before, describe, test } from "node:test";
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import { minCatalogueOf } from "@storelah/shared/blocks/check";
+import { CALENDAR, DAILY_SPENDING, SALARY_BREAKDOWN } from "../../packages/shared/test/expenses-r1";
+import { AINA_ANSWERS, EXPENSES_V2 } from "../../packages/shared/test/expenses-v2";
+
+const url = process.env.TEST_DATABASE_URL;
+const skip = url ? false : "set TEST_DATABASE_URL to a migrated throwaway Postgres to run it";
+// The db client reads DATABASE_URL when it is loaded: point it at the test database first.
+if (url) process.env.DATABASE_URL = url;
+
+const TODAY = "2026-11-15";
+
+async function load() {
+  const [client, t, drizzle, setup, rows, upgrade] = await Promise.all([
+    import("@/lib/db/client"),
+    import("@/lib/db/schema"),
+    import("drizzle-orm"),
+    import("@/lib/templates/setup"),
+    import("./fixtures/storelah-row"),
+    import("../../scripts/templates-upgrade"),
+  ]);
+  return { ...client, t, ...drizzle, ...setup, ...rows, ...upgrade };
+}
+type Lib = Awaited<ReturnType<typeof load>>;
+
+describe("upgrading Expenses apps", { skip }, () => {
+  let lib: Lib;
+  const tenants: string[] = [];
+  const slugs: string[] = [];
+
+  before(async () => {
+    lib = await load();
+  });
+
+  after(async () => {
+    if (tenants.length) await lib.db.delete(lib.t.tenants).where(lib.inArray(lib.t.tenants.id, tenants));
+    await lib.dropStorelahRows(slugs);
+    await lib.pool.end();
+  });
+
+  /** A tenant of its own with Aina's Expenses set up from `slug`, then put back to how revision 1 left it. */
+  const revisionOne = async (slug: string) => {
+    const [{ id: tenantId }] = await lib.db.insert(lib.t.tenants).values({ name: "templates upgrade test" }).returning({ id: lib.t.tenants.id });
+    tenants.push(tenantId);
+    const made = await lib.setupTemplate(tenantId, slug, { answers: AINA_ANSWERS, clientKey: `upgrade-${randomUUID()}` }, { today: TODAY });
+    assert.ok(made.ok, JSON.stringify(made));
+    const forms = EXPENSES_V2.components.filter((c) => c.type === "form");
+    const cards = [DAILY_SPENDING, CALENDAR, SALARY_BREAKDOWN, ...forms];
+    const appId = await lib.withTenant(tenantId, async (tx) => {
+      const [app] = await tx.select().from(lib.t.apps).where(lib.and(lib.eq(lib.t.apps.tenantId, tenantId), lib.eq(lib.t.apps.slug, made.slug)));
+      await tx.delete(lib.t.components).where(lib.eq(lib.t.components.appId, app.id));
+      await tx.insert(lib.t.components).values(cards.map((c, position) => ({ tenantId, appId: app.id, type: c.type, version: c.version, title: c.title, config: c.config, position })));
+      await tx.update(lib.t.apps).set({ templateRevision: 1, config: { ...app.config, minCatalogue: 1 } }).where(lib.eq(lib.t.apps.id, app.id));
+      return app.id;
+    });
+    return { tenantId, appId };
+  };
+
+  /** Everything an app holds, as the upgrade could touch it. */
+  const snapshot = (tenantId: string, appId: string) =>
+    lib.withTenant(tenantId, async (tx) => ({
+      app: (await tx.select().from(lib.t.apps).where(lib.eq(lib.t.apps.id, appId)))[0],
+      components: await tx.select().from(lib.t.components).where(lib.eq(lib.t.components.appId, appId)).orderBy(lib.asc(lib.t.components.position)),
+      records: await tx.select().from(lib.t.records).where(lib.eq(lib.t.records.tenantId, tenantId)).orderBy(lib.asc(lib.t.records.id)),
+    }));
+
+  test("an app set up from revision 1 takes revision 2's cards and config, and keeps its rows", async () => {
+    const slug = await lib.storelahRow(`test-upgrade-${randomUUID().slice(0, 8)}`, EXPENSES_V2);
+    slugs.push(slug);
+    const { tenantId, appId } = await revisionOne(slug);
+    // The old Finance template's app of the same slug: no setup, no engine.
+    const [old] = await lib.withTenant(
+      tenantId,
+      (tx) =>
+        tx
+          .insert(lib.t.apps)
+          .values({ tenantId, slug: "old-finance", name: "Finance", prompt: "Adopted the old Finance template.", templateSlug: slug, templateRevision: 1, config: { layout: { home: {} } } })
+          .returning({ id: lib.t.apps.id }),
+      { actor: "app" },
+    );
+    // Another tenant's app, set up from another template.
+    const otherSlug = await lib.storelahRow(`test-upgrade-other-${randomUUID().slice(0, 8)}`, EXPENSES_V2);
+    slugs.push(otherSlug);
+    const other = await revisionOne(otherSlug);
+    const before = await snapshot(tenantId, appId);
+    const untouched = [await snapshot(tenantId, old.id), await snapshot(other.tenantId, other.appId)];
+
+    assert.deepEqual(await lib.upgradeTemplateApps(slug, EXPENSES_V2, { log: false }), [appId]);
+
+    const after = await snapshot(tenantId, appId);
+    assert.deepEqual(
+      after.components.map((c) => ({ type: c.type, version: c.version, title: c.title, config: c.config, position: c.position })),
+      EXPENSES_V2.components.map((c, position) => ({ type: c.type, version: c.version, title: c.title, config: c.config, position })),
+    );
+    // The cards both revisions have keep their ids; the pay month and Today are new.
+    const idOf = (s: typeof before, key: string) => s.components.find((c) => c.config.key === key || (c.type === "form" && c.config.collection === key))?.id;
+    for (const key of ["daily_spending", "calendar", "salary_breakdown", "expenses", "income"]) assert.equal(idOf(after, key), idOf(before, key), key);
+    assert.equal(after.app.templateRevision, 2);
+    assert.equal(minCatalogueOf(EXPENSES_V2), 2);
+    // Its frozen config is the same but for the catalogue its cards now need.
+    assert.deepEqual({ ...after.app.config, minCatalogue: 1 }, before.app.config);
+    assert.equal(after.app.config?.minCatalogue, 2);
+    assert.deepEqual(after.records, before.records);
+    assert.deepEqual(after.app.engineState, before.app.engineState);
+
+    // A second run finds nothing to do and changes nothing.
+    assert.deepEqual(await lib.upgradeTemplateApps(slug, EXPENSES_V2, { log: false }), []);
+    assert.deepEqual(await snapshot(tenantId, appId), after);
+    assert.deepEqual([await snapshot(tenantId, old.id), await snapshot(other.tenantId, other.appId)], untouched);
+  });
+});

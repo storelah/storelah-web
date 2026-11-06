@@ -38,6 +38,7 @@ const env = (over: Partial<ActionEnv> = {}): ActionEnv & { log: string[] } => {
     openSheet: (s, pm) => log.push(`sheet ${s} ${String(pm)}`),
     navigate: (to, t) => log.push(`go ${to} ${t}`),
     toggleDone: (r) => log.push(`done ${String(r)}`),
+    openRow: (r) => log.push(`open ${String(r)}`),
     wait: async (ms) => {
       log.push(`wait ${ms}`);
     },
@@ -46,13 +47,14 @@ const env = (over: Partial<ActionEnv> = {}): ActionEnv & { log: string[] } => {
 };
 
 describe("bind", () => {
-  test("a block reads the states it names, in references and text, and not its taps or children", () => {
+  test("a block reads the states it names, in references and text, and not its taps, nested ones too, or children", () => {
     const node = {
       b: "x",
       id: "x",
       if: { all: ["$state.a", { not: "$state.b" }] },
       text: "{state.c|rm} and {now.d}",
       tap: [{ do: "set", state: "e", to: "$state.f" }],
+      spentRows: { rows: "$read.bought", tap: [{ do: "openRow", row: "$state.h" }] },
       kids: [{ b: "y", id: "y", open: "$state.g" }],
     };
     expect([...statesRead(node)].sort()).toEqual(["a", "b", "c"]);
@@ -98,6 +100,7 @@ describe("what a build doesn't know", () => {
       openSheet: { sheet: "moveStart" },
       navigate: { to: "data" },
       toggleDone: { row: "r" },
+      openRow: { row: "r" },
     };
     for (const { name } of ACTIONS.filter((a) => a.since <= DRAWN_CATALOGUE)) {
       const e = env();
@@ -181,7 +184,7 @@ describe("a tap", () => {
     expect(e.log).toEqual(["scroll calendar"]);
   });
 
-  test("toggle flips, openSheet and navigate pass on what they name, toggleDone the row", async () => {
+  test("toggle flips, openSheet and navigate pass on what they name, toggleDone and openRow the row", async () => {
     const e = env();
     await runActions(
       [
@@ -189,11 +192,12 @@ describe("a tap", () => {
         { do: "openSheet", sheet: "moveStart", pm: "$page.key" },
         { do: "navigate", to: "data", table: "expenses" },
         { do: "toggleDone", row: "$item.id" },
+        { do: "openRow", row: "$item.id" },
       ],
       { page: { key: 7 }, item: { id: "r1" } },
       e,
     );
-    expect(e.log).toEqual(["set why=true", "sheet moveStart 7", "go data expenses", "done r1"]);
+    expect(e.log).toEqual(["set why=true", "sheet moveStart 7", "go data expenses", "done r1", "open r1"]);
   });
 });
 

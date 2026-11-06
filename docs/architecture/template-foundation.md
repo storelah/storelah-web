@@ -280,21 +280,31 @@ screen, and the screen writes through the numbers route.
 
 **Shared state.** `state` is declared per card and lives on the phone only, in one zustand store per app, read with selectors,
 so a change redraws only its readers (zustand 5.0.15 is already in `apps/mobile`). The store lasts until the process ends,
-across Home, Overview and Data, as the prototype's `S` does. A card's own state is keyed by its component, so Home and
-Overview share its reasoning. `shared: true` keys it by name, where cards using it share it.
+across Home, Overview and Data, as the prototype's `S` does. A card's own state is keyed by its component and where it
+is drawn: Home stays drawn under the app page, so a sheet opened on one doesn't open on the other. `shared: true` keys it
+by name, where cards using it share it.
 
 In revision 2 one pay month drives the page (`poc.html` pmSet): the pay month header, Daily spending, Calendar and Salary
 breakdown all page by the shared `pm`, from the first pay month to 6 ahead, so the header's ‹ › or a swipe on any pager
 moves all four. Each card a person can page by hand clears the shared `calDay` in its `onSwipe`, so any move clears the
 calendar's picked day. Salary breakdown's pager doesn't swipe and has no ‹ › of its own; it only follows. `checkPage`
-holds `pm` to one type across the cards. Setting a pager's state fetches its target page first, and a `set` on a page
-state waits for it, so the glide shows real bars. Pages between draw a same-height skeleton. The eye is shared state too
+holds `pm` to one type across the cards. Setting a pager's state fetches its target page first, for every card that
+pages by it, and a `set` on a page state waits for them, so the four cards move together and the glide shows real bars.
+Pages between draw a same-height skeleton. The eye is shared state too
 (`showIncome`), because it also covers Money in on the calendar and in the pay month's sheet. It returns to hidden only
 on a cold start.
 
 Revision 1 tied two cards with a tap instead, Calendar's `Spent ›` (`poc.html` seeDay in v28): pick the day, `scrollTo`
 Daily spending, then `set` its pager to the calendar's page. Apps set up from revision 1 keep that tap until they are
 upgraded, so `scrollTo` and its timing stay.
+
+**Upgrading an app to a new revision** (founder decision of 2026-11-06). `pnpm release` runs `pnpm templates:upgrade`
+(`scripts/templates-upgrade.ts`) after the seed: every app set up from Expenses on an older revision takes the current
+revision's cards, in its order, and its frozen config from the spec (`appConfigOf`, so `minCatalogue` becomes 2). A card
+both revisions have keeps its id, a new one is added and a dropped one deleted. Rows, tables and the engine's state never
+change, and an app adopted from the old Finance template of the same slug (no `setup`, no engine) is left alone, as is
+every other app. A second run finds nothing to do. `agent/tests/templates-upgrade.test.ts` holds it to that, from
+revision 1's cards (`packages/shared/test/expenses-r1.ts`).
 
 **Validation.** Three checks in `packages/shared/src/blocks/check.ts`.
 

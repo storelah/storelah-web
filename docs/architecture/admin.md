@@ -12,7 +12,7 @@ The admin dashboard at `/admin` is Payload CMS 3, mounted in the same Next.js ap
 
 `payload_cms` owns the `payload` schema and has no privileges on `public`: Postgres refuses it any read or write of app data (`drizzle/0000_baseline.sql`). drizzle-kit only manages `public` (`schemaFilter` in `drizzle.config.ts`); the app reads model prices from `payload.ai_models` through `src/lib/db/payload-tables.ts`.
 
-A deploy runs both in its pre-deploy step, `pnpm release` (`railway.json`): `pnpm db:migrate && pnpm payload:migrate`, then the idempotent seeds (models, positions, templates, admins) and the tenant isolation check. The demo-tenant `db:seed` is local only. See `docs/setup/railway.md`.
+A deploy runs both in its pre-deploy step, `pnpm release` (`railway.json`): `pnpm db:migrate && pnpm payload:migrate`, then the idempotent seeds (models, positions, templates, admins), the upgrade of apps set up from an older revision of Expenses, and the tenant isolation check. The demo-tenant `db:seed` is local only. See `docs/setup/railway.md`.
 
 ## Sign-in
 

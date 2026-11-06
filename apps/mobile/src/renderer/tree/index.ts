@@ -17,9 +17,11 @@ import { PayCalendarBlock } from "./payCalendar";
 import { RevealBlock } from "./reveal";
 import { RingBlock } from "./ring";
 import { RowBlock } from "./row";
+import { SheetBlock } from "./sheet";
 import { StackBlock } from "./stack";
 import { StackedBarBlock } from "./stackedBar";
 import { TextBlock } from "./text";
+import { TilesBlock } from "./tiles";
 import { TitleBlock } from "./title";
 
 export const TREE_BLOCKS: Readonly<Record<string, BlockView>> = {
@@ -29,6 +31,7 @@ export const TREE_BLOCKS: Readonly<Record<string, BlockView>> = {
   text: TextBlock,
   title: TitleBlock,
   reveal: RevealBlock,
+  sheet: SheetBlock,
   lines: LinesBlock,
   figure: FigureBlock,
   meter: MeterBlock,
@@ -43,4 +46,5 @@ export const TREE_BLOCKS: Readonly<Record<string, BlockView>> = {
   hiddenAmount: HiddenAmountBlock,
   stackedBar: StackedBarBlock,
   ring: RingBlock,
+  tiles: TilesBlock,
 };

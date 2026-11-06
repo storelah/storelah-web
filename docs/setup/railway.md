@@ -108,7 +108,9 @@ Kept in `railway.json` (config as code), so nothing has to be set in the dashboa
 - **Pre-deploy:** `pnpm release`, in this order:
   1. `pnpm db:migrate` (`scripts/migrate.ts`, see [Migrations](#migrations)).
   2. `pnpm payload:migrate` (Payload's own schema, `src/payload/migrations`).
-  3. The seeds: `models:seed`, `positions:seed`, `templates:seed` (templates and starters), `admin:ensure` (`ADMIN_EMAILS`).
+  3. The seeds: `models:seed`, `positions:seed`, `templates:seed` (templates and starters), `templates:upgrade` (apps
+     set up from Expenses take its current revision's cards; `scripts/templates-upgrade.ts`), `admin:ensure`
+     (`ADMIN_EMAILS`).
   4. The [tenant isolation check](#tenant-isolation-check).
 
   Every step skips what is already applied or present, so it is safe on every deploy, and a failure stops the deploy before traffic moves, so the previous deployment stays live. If a deploy ever leaves the database empty (an early production deploy recorded the pre-deploy command but never ran it), run `pnpm release` once against it from a local checkout (see
@@ -147,6 +149,10 @@ not break the code it replaces. Two to know:
 - `0008_captures_tenant_unsaved` is a partial index on `captures (tenant_id) WHERE status = 'needs_confirmation'` (the
   Unsaved count). Built inside the migrator: the table is small and the index holds only held captures. Planner use
   checked with `EXPLAIN` under `app_user` and RLS (a bitmap index scan on `captures_tenant_unsaved`).
+- `templates:upgrade` gives apps set up from Expenses a newer revision's cards. The previous deployment serves them until
+  the switch, so it must already know their blocks: deploy the code that adds a revision's blocks (Expenses revision 2:
+  `sheet` and `tiles`, catalogue 2) before, or in an earlier deploy than, the release whose upgrade first moves apps onto
+  it. Otherwise the old instances read the upgraded cards as not valid until traffic switches.
 
 **How Drizzle decides what to run.** It reads only the newest row of `drizzle.__drizzle_migrations` and runs every journal
 entry whose `when` is newer than that row's `created_at`. It never compares hashes or tags. So: never edit an applied
