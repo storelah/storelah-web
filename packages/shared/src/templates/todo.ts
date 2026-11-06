@@ -1,0 +1,231 @@
+/**
+ * To-do as a v2 template (docs/design/todo-template/README.md; the approved design is the To-do of
+ * docs/design/expenses-template/poc.html): Lim's two lists, Work and Personal, as open tables; the week, first on Home,
+ * and the month, each to-do on its day; Data with both tables and their forms. It has no setup and no engine, so "Use
+ * this template" makes it as it is, one To-do per account. Its layout is fixed: the cards lean on each table's date,
+ * time and type. Published from the web's src/lib/templates/defaults.ts. Here because the tests of this package and the
+ * phone read it too. Nothing that runs on the phone imports it: it reaches an app as a template, through the API.
+ */
+import type { TemplateSpec } from "./spec";
+
+/** On a day only with a date: an undated to-do's date falls back to when it was added, so every read asks for one. */
+const DATED = { field: "date", op: "not_empty" };
+/** Still to do: done is anything but yes, so one never ticked counts. */
+const OPEN = { field: "done", op: "neq", value: true };
+
+type Unit = "week" | "month";
+/** A list's to-dos by day, over the page on show: timed ones first and soonest first, as the prototype orders them (tdByWhen). */
+const dayRead = (table: string, preset: Unit) => ({ table, kind: "days", period: { by: "calendar", preset, offset: "page" }, filters: [DATED], sort: { field: "time", direction: "asc" } });
+/** How many of a list's to-dos are still to do this week or month: what the summary counts. */
+const leftRead = (table: string, preset: Unit) => ({ table, kind: "value", aggregate: "count", period: { by: "calendar", preset }, filters: [DATED, OPEN] });
+const reads = (preset: Unit) => ({ work: dayRead("work", preset), personal: dayRead("personal", preset), workLeft: leftRead("work", preset), personalLeft: leftRead("personal", preset) });
+/** Both lists' to-dos still to do: an older build's whole card, and the web's. */
+const summary = (caption: string) => ({ figure: { op: "add", a: "$read.workLeft", b: "$read.personalLeft" }, format: "number", caption });
+
+/** Work, then Personal, each by its tone; a Work to-do's type shows under its title. */
+const LISTS = [
+  { label: "Work", days: "$read.work", tone: "list1", subField: "type" },
+  { label: "Personal", days: "$read.personal", tone: "list2" },
+];
+/** A day's to-dos: a tap edits one, its tick marks it done. */
+const DAY_ROWS = {
+  titleField: "what",
+  timeField: "time",
+  tap: [{ do: "openRow", row: "$item.id" }],
+  tick: [{ do: "toggleDone", row: "$item.id" }],
+  more: "and {item.more} more in Data",
+};
+
+/**
+ * The week (`poc.html` tdWeekCard): its month and which week it is, with ‹ ›; its seven days as tiles, each with how
+ * many of each list are still to do; and the day picked, today by default, folding open under them. Two weeks back to
+ * four ahead. First on Home.
+ */
+export const WEEK_CARD = {
+  type: "blocks" as const,
+  version: 1,
+  title: "Week",
+  config: {
+    key: "week",
+    collection: "work",
+    home: { order: 1 },
+    doneField: "done",
+    summary: summary("to do this week"),
+    reads: reads("week"),
+    state: {
+      wk: { type: "period", default: "current" },
+      day: { type: "date", default: null },
+      dayOpen: { type: "bool", default: true },
+    },
+    // Another week picks nothing, and back on this one today is picked again, open.
+    pages: { by: "week", state: "wk", from: -2, to: 4, onSwipe: [{ do: "set", state: "day", to: null }, { do: "set", state: "dayOpen", to: true }] },
+    tree: {
+      b: "card",
+      id: "card",
+      kids: [
+        {
+          b: "pager",
+          id: "weeks",
+          kids: [
+            {
+              b: "stack",
+              id: "week",
+              kids: [
+                { b: "monthHeader", id: "head", text: "{page.title}", sub: "{page.range}", size: "page", arrows: true },
+                { b: "weekTiles", id: "tiles", lists: LISTS, pick: "day", show: "dayOpen", today: "Today", free: "Free", allDone: "All done" },
+                { b: "dayList", id: "day", lists: LISTS, pick: "day", show: "dayOpen", today: "Today", empty: "Nothing planned", ...DAY_ROWS },
+              ],
+            },
+          ],
+        },
+      ],
+    },
+  },
+};
+
+/**
+ * The month (`poc.html` tdMonthCard), as Expenses' calendar: each date with a badge per list of how many are still to
+ * do; a date picked opens its lists under the grid, each list into its to-dos. The month before to two ahead.
+ */
+export const MONTH_CARD = {
+  type: "blocks" as const,
+  version: 1,
+  title: "Calendar",
+  config: {
+    key: "month",
+    collection: "work",
+    doneField: "done",
+    summary: summary("to do this month"),
+    reads: reads("month"),
+    state: {
+      mo: { type: "period", default: "current" },
+      calDay: { type: "date", default: null },
+    },
+    // Leaving a month closes the day picked on it.
+    pages: { by: "month", state: "mo", from: -1, to: 2, onSwipe: [{ do: "set", state: "calDay", to: null }] },
+    tree: {
+      b: "card",
+      id: "card",
+      kids: [
+        {
+          b: "pager",
+          id: "months",
+          kids: [
+            {
+              b: "stack",
+              id: "month",
+              kids: [
+                {
+                  b: "monthHeader",
+                  id: "head",
+                  text: "{page.title}",
+                  key: [
+                    { label: "Work", tone: "list1" },
+                    { label: "Personal", tone: "list2" },
+                  ],
+                  arrows: true,
+                },
+                { b: "monthGrid", id: "grid", lists: LISTS, pick: "calDay" },
+                {
+                  b: "listCards",
+                  id: "day",
+                  lists: LISTS,
+                  pick: "calDay",
+                  head: "**{item.date|ordinalMonth}** to-dos",
+                  empty: "Nothing planned",
+                  left: "to do",
+                  allDone: "All done",
+                  ...DAY_ROWS,
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    },
+  },
+};
+
+/** What a to-do is, in both lists. */
+const WHAT = { key: "what", label: "What", type: "text" as const, description: 'The to-do, in a few words, e.g. "Standup" or "Email Aisyah the pricing deck"', options: {} };
+const DATE = { key: "date", label: "Date", type: "date" as const, description: 'The day it is due or happens, e.g. "Thursday" or "by Friday"; empty when no day is said', options: {} };
+const TIME = { key: "time", label: "Time", type: "text" as const, description: 'The time of day it happens, as 24-hour "HH:MM", e.g. "15:00" for 3pm; empty when no time is said', options: {} };
+const DONE = { key: "done", label: "Done", type: "boolean" as const, description: 'Whether it is done: true for something said as done ("called the bank, done"), false for a new to-do', options: {} };
+
+/** Data: open ones first, then by day and time, undated last, as the prototype lists them (tdDataView). */
+const SORT = [
+  { by: "done", dir: "asc" as const },
+  { by: "date", dir: "asc" as const },
+  { by: "time", dir: "asc" as const },
+  { by: "entry", dir: "asc" as const },
+];
+const WHEN = { when: { date: "date", time: "time" } };
+/** The drawer: what it is, Work's type, then when, a day and a time, neither set until said. */
+const drawer = (...fields: { field: string; default?: string }[]) => ({
+  title: "New to-do",
+  editTitle: "Edit to-do",
+  fields: [{ field: "what", placeholder: "Dentist" }, ...fields, { field: "date" }, { field: "time" }],
+});
+
+export const TO_DO_SPEC: TemplateSpec = {
+  specVersion: 2,
+  revision: 1,
+  layout: {
+    fixed: true,
+    lists: ["work", "personal"],
+    home: {
+      recent: { heading: "Recently added", title: "what", due: "date", time: "time", done: "done" },
+      entries: { table: "work", title: "what", value: [{ field: "date", prefix: "Due" }], day: "added" },
+    },
+  },
+  app: { name: "To-do", slug: "todo", description: "Your Work and Personal to-dos, on the day they're due.", icon: "check", iconColor: "blue", color: "blue", themed: true },
+  collections: [
+    {
+      key: "work",
+      label: "Work",
+      description: 'Work to-dos, such as "standup at 10", "email Aisyah the pricing deck by Friday" or "idea: swipe to snooze": what, its type, the day and time it is due when said, and whether it is done.',
+      fields: [
+        WHAT,
+        {
+          key: "type",
+          label: "Type",
+          type: "select",
+          description: "What kind of to-do it is: a meeting or a call is Meeting, writing to someone Email, something to keep for later Idea, anything else to do Task",
+          options: { choices: [{ value: "meeting", label: "Meeting" }, { value: "email", label: "Email" }, { value: "task", label: "Task" }, { value: "idea", label: "Idea" }] },
+        },
+        DATE,
+        TIME,
+        DONE,
+      ],
+      write: "open",
+      data: {
+        sort: SORT,
+        columns: [{ field: "what" }, { field: "type" }, WHEN, { field: "done" }],
+        add: drawer({ field: "type", default: "task" }),
+      },
+    },
+    {
+      key: "personal",
+      label: "Personal",
+      description: 'Personal to-dos, such as "dentist Thursday 3pm", "collect the parcel at Pos Laju" or "buy Mum\'s birthday gift": what, the day and time when said, and whether it is done.',
+      fields: [WHAT, DATE, TIME, DONE],
+      write: "open",
+      data: {
+        sort: SORT,
+        columns: [{ field: "what" }, WHEN, { field: "done" }],
+        add: drawer(),
+      },
+    },
+  ],
+  components: [
+    WEEK_CARD,
+    MONTH_CARD,
+    { type: "form", version: 1, title: "Add to Work", config: { collection: "work", submitLabel: "Add to Work" } },
+    { type: "form", version: 1, title: "Add to Personal", config: { collection: "personal", submitLabel: "Add to Personal" } },
+  ],
+};
+
+/** The template page's words (`poc.html` SCREENS.todoTpl). */
+export const LIM_STORY =
+  "Lim keeps two lists in his head. **Work**: standups, the deck due Friday, the idea he'll forget by lunch. **Personal**: the parcel at Pos Laju, the dentist on Thursday, dinner with friends. He says each one as it comes, and sees what's next.";
+export const LIM_EXAMPLES = ["Dentist Thursday 3pm", "Email Aisyah the pricing deck by Friday", "Idea: swipe to snooze"];

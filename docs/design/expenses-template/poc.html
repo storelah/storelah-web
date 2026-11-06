@@ -809,23 +809,47 @@ table.ltable { table-layout: fixed; border-collapse: separate; border-spacing: 0
 .wk-sw { display: flex; gap: 8px; flex: none; }
 .wk-sw button { width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; color: var(--ink); background: var(--bg); }
 .wk-sw button[disabled] { color: var(--ink-3i); background: transparent; opacity: .45; cursor: default; }
-.wk-pager { display: flex; margin: 0 -16px; overflow-x: auto; overflow-y: hidden; scroll-snap-type: x mandatory; scrollbar-width: none; overscroll-behavior-x: contain; }
+.wk-pager { display: flex; align-items: flex-start; margin: 0 -16px; overflow-x: auto; overflow-y: hidden; scroll-snap-type: x mandatory; scrollbar-width: none; overscroll-behavior-x: contain; }
 .wk-pager::-webkit-scrollbar { display: none; }
-.wk-page { flex: 0 0 100%; min-width: 0; padding: 12px 6px 2px; display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 0; scroll-snap-align: start; scroll-snap-stop: always; }
-.wd { display: grid; justify-items: center; gap: 6px; padding: 6px 0 8px; border-radius: 14px; color: var(--ink); font-variant-numeric: tabular-nums; }
-.wd .l { font-size: 12px; line-height: 16px; color: var(--ink-3); }
-.wd .n { width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; font-weight: 500; font-size: 16px; line-height: 20px; }
-.wd .n { position: relative; }
-.wd.now .n { background: var(--c-spent); color: #fff; font-weight: 600; }
-/* under each date, one round badge with how many are still to do that day, work and personal together */
-.wd .cnt { display: grid; justify-items: center; min-height: 22px; margin-top: -1px; }
-.wd .cb { width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; background: var(--surface-2); color: var(--ink-2); font: normal 600 12px/1 var(--font); font-variant-numeric: tabular-nums; }
-.wd.on { background: var(--bg); box-shadow: inset 0 0 0 .5px var(--line); }
-.wk-day { margin-top: 8px; padding-top: 12px; border-top: 1px solid var(--line); }
+.wk-page { flex: 0 0 100%; min-width: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; padding: 12px 16px 2px; scroll-snap-align: start; scroll-snap-stop: always; }
+/* the week as tiles: the day, then a badge and its list for each with to-dos left, or "Free" */
+/* white tiles on the card, as Expenses' day cards are; the day picked takes an ink ring */
+.wt { display: grid; align-content: start; justify-items: start; gap: 6px; min-width: 0; min-height: 88px; padding: 9px 8px; border-radius: 12px; background: var(--bg); text-align: left; color: var(--ink); }
+.wt .wn { font-weight: 600; font-size: 14px; line-height: 18px; }
+.wt.now .wn { color: var(--c-spent); }
+.wt.on { background: color-mix(in srgb, var(--c-spent) 12%, var(--bg)); }
+.wt .tl { display: flex; align-items: baseline; gap: 4px; max-width: 100%; min-width: 0; font-size: 12px; line-height: 18px; color: var(--ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.wt .tl b { font-weight: 600; font-size: 15px; font-variant-numeric: tabular-nums; }
+.wt .tl b.work { color: var(--td-work-ink); }
+.wt .tl b.personal { color: var(--td-personal-ink); }
+.wt .free { font-size: 13px; line-height: 18px; color: var(--ink-3); }
+.wt:focus-visible { outline: 2px solid var(--brand-ink); outline-offset: 2px; }
+/* the week's month and "This week" in the same type and spacing as Expenses' pay-month header ("Pay month", "This
+   November"), its arrows level with the month */
+.card.week .wk-head { align-items: flex-start; }
+.card.week .wk-head b { font-size: 26px; line-height: 32px; letter-spacing: -.5px; }
+.card.week .wk-head small { font-size: 15px; line-height: 20px; color: var(--ink-3); }
+.wk-day { margin-top: 12px; border-top: 1px solid var(--line); }
 .wk-day:empty { display: none; }
-.dayhead { display: flex; align-items: baseline; gap: 6px; padding-bottom: 2px; }
-.dayhead b { font-weight: 600; font-size: 18px; line-height: 24px; }
-.dayhead small { font-size: 14px; color: var(--ink-3); }
+.wk-day .dbody .tsec:first-child { padding-top: 0; }
+/* the week: one folded row a day; the day open shows its to-dos, Work's first */
+.dhead { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; min-height: 52px; text-align: left; color: var(--ink); }
+.dhead .dn { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
+.dhead .dn b { font-weight: 500; font-size: 17px; line-height: 22px; }
+.dhead .dn small { font-size: 14px; line-height: 18px; color: var(--ink-3); }
+.dhead .dr { display: inline-flex; align-items: center; gap: 6px; flex: none; font-size: 15px; line-height: 20px; color: var(--ink-3); }
+.dhead svg { flex: none; color: var(--ink-3); transition: transform .2s ease; }
+.dhead[aria-expanded="true"] svg { transform: rotate(180deg); }
+.dhead:focus-visible { outline: 2px solid var(--brand-ink); outline-offset: 2px; border-radius: 8px; }
+.dbody { padding-bottom: 6px; }
+.dbody .trow { padding: 8px 0; }
+.dbody .tnone { padding: 4px 0 10px; }
+/* soft badges: a to-do's list, and its time */
+.tags { display: flex; align-items: center; gap: 6px; margin-top: 3px; min-width: 0; }
+.tag { flex: none; height: 20px; padding: 0 7px; border-radius: 6px; font: normal 500 12px/20px var(--font); }
+.tag.work { background: color-mix(in srgb, var(--td-work) var(--td-tint), var(--surface)); color: var(--td-work-ink); }
+.tag.personal { background: color-mix(in srgb, var(--td-personal) var(--td-tint), var(--surface)); color: var(--td-personal-ink); }
+.tbadge { flex: none; height: 24px; padding: 0 8px; border-radius: 8px; background: color-mix(in srgb, var(--ink) 7%, var(--surface)); color: var(--ink-2); font: normal 500 13px/24px var(--font); font-variant-numeric: tabular-nums; }
 .tsec { padding: 14px 0 2px; font-weight: 500; font-size: 14px; line-height: 18px; color: var(--ink-3); }
 .tsec.late { color: var(--c-over); }
 .trow { display: flex; align-items: center; gap: 12px; min-height: 52px; cursor: pointer; }
@@ -862,6 +886,14 @@ table.ltable { table-layout: fixed; border-collapse: separate; border-spacing: 0
 .paper .useg button { color: var(--paper-ink-3); }
 .paper .useg button[aria-selected="true"] { background: #fff; color: var(--paper); box-shadow: none; }
 .paper .ulist { padding: 0 16px; }
+.paper .rlist { padding: 0 16px; }
+.rrow { padding: 9px 0; }
+.rrow .tx { gap: 2px; }
+.rdue { flex: none; display: grid; justify-items: end; gap: 2px; text-align: right; font-size: 15px; line-height: 20px; font-variant-numeric: tabular-nums; }
+.rdue small { font-size: 13px; line-height: 16px; }
+.paper .rdue { color: var(--paper-ink); }
+.paper .rdue small { color: var(--paper-ink-3); }
+.paper .trow.done .tt { color: var(--paper-ink-3); }
 .paper .tsec { color: var(--paper-ink-3); }
 .paper .tsec.late { color: #ffc9c9; }
 .paper .trow + .trow { border-top-color: var(--paper-line); }
@@ -1094,7 +1126,7 @@ table.ltable { table-layout: fixed; border-collapse: separate; border-spacing: 0
   ];
   // A moment on a day, for when a to-do was added.
   const tdAt = (day, hm) => { const [h, m] = hm.split(":").map(Number); return new Date(day.getFullYear(), day.getMonth(), day.getDate(), h, m); };
-  const tdFresh = () => ({ tab: "overview", dtab: "work", list: "work", wk: 0, day: isoOf(TODAY), mo: 0, calDay: null, calOpen: null, open: [], q: "", undo: null, restore: null, draft: null,
+  const tdFresh = () => ({ tab: "overview", dtab: "work", list: "work", wk: 0, day: isoOf(TODAY), dayOpen: true, mo: 0, calDay: null, calOpen: null, open: [], q: "", undo: null, restore: null, draft: null,
     items: TD_SEED.map(([list, what, type, n, time, done, an, at], i) => ({ id: i + 1, list, what, type, date: n == null ? null : addDays(TODAY, n), time, done, added: tdAt(addDays(TODAY, an), at) })) });
   function fresh() {
     return {
@@ -1447,46 +1479,54 @@ table.ltable { table-layout: fixed; border-collapse: separate; border-spacing: 0
     const its = tdOnDay(day), work = its.filter((x) => !x.done && x.list === "work").length, mine = its.filter((x) => !x.done && x.list === "personal").length;
     return `${WEEKDAY[day.getDay()]} ${fmtD(day)}: ${work + mine ? `${work} work, ${mine} personal to do` : its.length ? "all done" : "nothing"}`;
   };
-  function tdRow(x) {
-    const cap = x.list === "work" && x.type ? x.type : "";
+  // A to-do: its check, its title, a soft badge for its list where lists are mixed (with a Work to-do's type beside
+  // it), and its time as a soft badge on the right.
+  function tdRow(x, withList) {
+    const tags = `${withList ? `<i class="tag ${x.list}">${TD_LISTS[x.list]}</i>` : ""}${x.list === "work" && x.type ? `<span class="cap">${esc(x.type)}</span>` : ""}`;
     return `<div class="trow ${x.done ? "done" : ""}" role="button" tabindex="0" data-act="td-edit" data-id="${x.id}">
         <button type="button" class="tick" data-act="td-tick" data-id="${x.id}" aria-pressed="${x.done}" aria-label="${x.done ? "Mark not done" : "Mark done"}: ${esc(x.what)}">${I.tick}</button>
-        <span class="tx"><span class="tt">${esc(x.what)}</span>${cap ? `<span class="cap">${esc(cap)}</span>` : ""}</span>
-        ${x.time ? `<span class="tm">${tdTime(x.time)}</span>` : ""}
+        <span class="tx"><span class="tt">${esc(x.what)}</span>${tags ? `<span class="tags">${tags}</span>` : ""}</span>
+        ${x.time ? `<span class="tbadge">${tdTime(x.time)}</span>` : ""}
       </div>`;
   }
-  // Card 1: the week. Days with to-dos are tinted light blue, today is blue, a day all done keeps a light ring.
-  function tdWeekPage(w, preview) {
+  // Card 1: the week as tiles, four a row, Monday first (today reads "Today"), each with how many Work and Personal
+  // to-dos are still to do, or "Free". Under them the day picked, today by default, folding with its chevron.
+  function tdWeekTiles(w, preview) {
     const a = tdWeekStart(w);
-    return `<div class="wk-page" data-w="${w}">${Array.from({ length: 7 }, (_, k) => {
-      const day = addDays(a, k), key = isoOf(day), open = tdOnDay(day).filter((x) => !x.done).length;
-      const cls = `wd ${tdSame(day, TODAY) ? "now" : ""} ${S.td.day === key ? "on" : ""}`;
-      const inner = `<span class="l">${"MTWTFSS"[k]}</span><span class="n">${day.getDate()}</span><span class="cnt" aria-hidden="true">${open ? `<i class="cb">${open}</i>` : ""}</span>`;
-      return preview ? `<span class="${cls}">${inner}</span>` : `<button type="button" class="${cls}" data-act="td-day" data-d="${key}" aria-pressed="${S.td.day === key}" aria-label="${tdDayLabel(day)}">${inner}</button>`;
-    }).join("")}</div>`;
+    return Array.from({ length: 7 }, (_, k) => {
+      const day = addDays(a, k), key = isoOf(day), its = tdOnDay(day), on = S.td.day === key, now = tdSame(day, TODAY);
+      const counts = Object.keys(TD_LISTS).map((l) => [l, its.filter((x) => !x.done && x.list === l).length]).filter(([, n]) => n);
+      const body = counts.length ? counts.map(([l, n]) => `<span class="tl"><b class="${l}">${n}</b>${TD_LISTS[l]}</span>`).join("") : `<span class="free">${its.length ? "All done" : "Free"}</span>`;
+      const cls = `wt ${now ? "now" : ""} ${on ? "on" : ""}`, inner = `<span class="wn">${now ? "Today" : WD[day.getDay()]}</span>${body}`;
+      return preview ? `<span class="${cls}">${inner}</span>` : `<button type="button" class="${cls}" data-act="td-day" data-d="${key}" aria-pressed="${on}" aria-label="${tdDayLabel(day)}">${inner}</button>`;
+    }).join("");
   }
+  const tdWeekPage = (w, preview) => `<div class="wk-page" data-w="${w}">${tdWeekTiles(w, preview)}</div>`;
+  // The week's month (the month its Thursday is in), then which week it is.
   function tdWeekLabel(w) {
     const a = tdWeekStart(w), b = addDays(a, 6);
-    return { name: w === 0 ? "This week" : w === 1 ? "Next week" : w === -1 ? "Last week" : `Week of ${tdFull(a)}`, range: a.getMonth() === b.getMonth() ? `${a.getDate()} – ${tdFull(b)}` : `${tdFull(a)} – ${tdFull(b)}` };
+    return { month: MONTH[addDays(a, 3).getMonth()], name: w === 0 ? "This week" : w === 1 ? "Next week" : w === -1 ? "Last week" : a.getMonth() === b.getMonth() ? `${a.getDate()} – ${tdFull(b)}` : `${tdFull(a)} – ${tdFull(b)}` };
   }
+  const tdWeekTitle = (w) => { const l = tdWeekLabel(w); return `<span class="t"><b>${l.month}</b><small>${l.name}</small></span>`; };
   function tdWeekHead() {
-    const l = tdWeekLabel(S.td.wk);
-    return `<span class="t"><b>${l.name}</b><small>${l.range}</small></span>
+    return `${tdWeekTitle(S.td.wk)}
       <span class="wk-sw"><button type="button" data-act="td-wk-prev" aria-label="Earlier week" ${S.td.wk <= TD_WMIN ? "disabled" : ""}>${I.back}</button><button type="button" data-act="td-wk-next" aria-label="Later week" ${S.td.wk >= TD_WMAX ? "disabled" : ""}>${I.chevR(20)}</button></span>`;
   }
-  function tdDayList() {
+  // The day picked: its name and date, and its to-dos, Work's then Personal's, as the list has always shown them.
+  function tdDayList(preview) {
     const day = tdIso(S.td.day);
     if (!day) return "";
-    const its = tdOnDay(day), sec = (name, xs) => (xs.length ? `<div class="tsec">${name}</div>${xs.map(tdRow).join("")}` : "");
-    return `<div class="dayhead"><b>${ord(day.getDate())} ${MONTH[day.getMonth()]}</b><small>${its.length ? `${its.length} to-do${its.length > 1 ? "s" : ""}` : "nothing planned"}</small></div>
-      ${sec("Work", its.filter((x) => x.list === "work"))}${sec("Personal", its.filter((x) => x.list === "personal"))}`;
+    const its = tdOnDay(day), open = S.td.dayOpen;
+    const head = `<span class="dn"><b>${tdSame(day, TODAY) ? "Today" : WEEKDAY[day.getDay()]}</b><small>${ord(day.getDate())} ${MON[day.getMonth()]}</small></span>${I.chevD}`;
+    const sec = (l) => { const xs = its.filter((x) => x.list === l); return xs.length ? `<div class="tsec">${TD_LISTS[l]}</div>${xs.map((x) => tdRow(x, false)).join("")}` : ""; };
+    return `${preview ? `<span class="dhead" aria-expanded="${open}">${head}</span>` : `<button type="button" class="dhead" data-act="td-day-fold" aria-expanded="${open}">${head}</button>`}${open ? `<div class="dbody">${its.length ? sec("work") + sec("personal") : `<div class="tnone">Nothing planned</div>`}</div>` : ""}`;
   }
   function tdWeekCard(preview) {
     const pages = preview ? tdWeekPage(0, true) : Array.from({ length: TD_WMAX - TD_WMIN + 1 }, (_, k) => tdWeekPage(TD_WMIN + k, false)).join("");
     return `<div class="card week" data-card="1"><span class="cno">1</span>
-        <div class="wk-head" ${preview ? "" : `id="td-wk-head"`}>${preview ? `<span class="t"><b>This week</b><small>${tdWeekLabel(0).range}</small></span>` : tdWeekHead()}</div>
+        <div class="wk-head" ${preview ? "" : `id="td-wk-head"`}>${preview ? tdWeekTitle(0) : tdWeekHead()}</div>
         <div class="wk-pager" ${preview ? "" : `id="td-wk-pager"`}>${pages}</div>
-        ${preview ? "" : `<div class="wk-day" id="td-wk-day">${tdDayList()}</div>`}
+        <div class="wk-day" ${preview ? "" : `id="td-wk-day"`}>${tdDayList(preview)}</div>
       </div>`;
   }
   // Card 2: the month, as on Expenses' calendar. Under each date one badge for Work and one for Personal, each with how
@@ -1502,7 +1542,7 @@ table.ltable { table-layout: fixed; border-collapse: separate; border-spacing: 0
   // A list on the day picked: its name, how many are left, and its to-dos when opened.
   function tdCalCard(list, xs) {
     const open = S.td.calOpen === `${S.td.calDay}:${list}`, left = xs.filter((x) => !x.done).length;
-    return `<div class="cal-card"><button type="button" class="cal-head" data-act="td-cal-list" data-l="${list}" aria-expanded="${open}"><span class="nm">${TD_LISTS[list]}</span><span class="right"><span class="amt">${left ? `${tdBadge(list, left)}to do` : "All done"}</span>${I.chevD}</span></button>${open ? `<div class="cal-more trows">${xs.map(tdRow).join("")}</div>` : ""}</div>`;
+    return `<div class="cal-card"><button type="button" class="cal-head" data-act="td-cal-list" data-l="${list}" aria-expanded="${open}"><span class="nm">${TD_LISTS[list]}</span><span class="right"><span class="amt">${left ? `${tdBadge(list, left)}to do` : "All done"}</span>${I.chevD}</span></button>${open ? `<div class="cal-more trows">${xs.map((x) => tdRow(x, false)).join("")}</div>` : ""}</div>`;
   }
   // Under a month's grid: nothing until a day is tapped, then that day's lists.
   function tdCalSummary(m) {
@@ -1531,44 +1571,34 @@ table.ltable { table-layout: fixed; border-collapse: separate; border-spacing: 0
         <div class="cal-pager" id="td-cal-pager">${Array.from({ length: TD_MMAX - TD_MMIN + 1 }, (_, k) => tdMonthPage(TD_MMIN + k)).join("")}</div>
       </div>`;
   }
-  // Home's receipt: what was added most recently, newest first, for Work or Personal, each row its title and the time
-  // it was added; a to-do filed wrong is a tap away from being fixed.
-  function tdRecent(list) {
-    const xs = S.td.items.filter((x) => x.list === list).sort((a, b) => b.added - a.added || b.id - a.id), groups = [];
-    for (const x of xs) {
-      const day = new Date(x.added.getFullYear(), x.added.getMonth(), x.added.getDate());
-      const name = tdSame(day, TODAY) ? "Today" : tdSame(day, addDays(TODAY, -1)) ? "Yesterday" : `${WEEKDAY[day.getDay()]} ${tdFull(day)}`, g = groups.find((y) => y.name === name);
-      if (g) g.xs.push(x); else groups.push({ name, xs: [x] });
-    }
-    return groups;
+  // Home's receipt, "Recently added": one list of every to-do, newest first by when it was added, both lists together. Each
+  // row is its title with how long ago it was added under it, and when it's due on the right, its time under that.
+  // A to-do filed wrong is a tap away from being fixed.
+  const tdNow = () => tdAt(TODAY, CLOCK);
+  function tdAgo(d) {
+    const m = Math.floor((tdNow() - d) / 60000), h = Math.floor(m / 60);
+    if (m < 1) return "Just now";
+    if (m < 60) return `${m} min${m > 1 ? "s" : ""} ago`;
+    if (h < 24) return `${h} hour${h > 1 ? "s" : ""} ago`;
+    return `${ord(d.getDate())} ${MONTH[d.getMonth()]}`;
   }
-  const tdClock = (d) => `${d.getHours() % 12 || 12}.${String(d.getMinutes()).padStart(2, "0")} ${d.getHours() < 12 ? "am" : "pm"}`;
+  const tdDue = (d) => `Due ${tdSame(d, TODAY) ? "today" : tdSame(d, addDays(TODAY, 1)) ? "tomorrow" : `${ord(d.getDate())} ${MON[d.getMonth()]}`}`;
   function tdRecentRow(x) {
-    const due = x.date ? `${tdDayWord(x.date)}${x.time ? `, ${tdTime(x.time)}` : ""}` : "No date";
-    const cap = [x.list === "work" && x.type ? x.type : null, due].filter(Boolean).join(" · ");
-    return `<div class="trow ${x.done ? "done" : ""}" role="button" tabindex="0" data-act="td-edit" data-id="${x.id}" aria-label="${esc(`${x.what}, ${cap}, added ${tdClock(x.added)}`)}">
-        <button type="button" class="tick" data-act="td-tick" data-id="${x.id}" aria-pressed="${x.done}" aria-label="${x.done ? "Mark not done" : "Mark done"}: ${esc(x.what)}">${I.tick}</button>
-        <span class="tx"><span class="tt">${esc(x.what)}</span></span>
-        <span class="tm">${tdClock(x.added)}</span>
+    const due = x.date ? tdDue(x.date) : "";
+    return `<div class="trow rrow ${x.done ? "done" : ""}" role="button" tabindex="0" data-act="td-edit" data-id="${x.id}" aria-label="${esc([x.what, `added ${tdAgo(x.added)}`, due && `${due}${x.time ? ` at ${tdTime(x.time)}` : ""}`].filter(Boolean).join(", "))}">
+        <span class="tx"><span class="tt">${esc(x.what)}</span><span class="cap">${tdAgo(x.added)}</span></span>
+        ${due ? `<span class="rdue"><span>${due}</span>${x.time ? `<small>${tdTime(x.time)}</small>` : ""}</span>` : ""}
       </div>`;
   }
-  // Each day starts folded to one line, "Added 3 to-dos today", so the card says what it's for; a tap opens the day.
-  function tdUpcomingBody(preview) {
-    const list = S.td.list, groups = tdRecent(list);
-    const seg = `<div class="useg" role="tablist" aria-label="Which list">${Object.entries(TD_LISTS).map(([k, v]) => `<button type="button" role="tab" data-act="td-list" data-l="${k}" aria-selected="${list === k}" ${preview ? 'tabindex="-1"' : ""}>${v}</button>`).join("")}</div>`;
-    const day = (g) => {
-      const key = `${list}:${g.name}`, open = !preview && S.td.open.includes(key), n = g.xs.length;
-      const when = g.name === "Today" ? " today" : g.name === "Yesterday" ? " yesterday" : "";
-      return `<div class="tsec">${g.name}</div><button type="button" class="tsum" data-act="td-grp" data-k="${esc(key)}" aria-expanded="${open}" ${preview ? 'tabindex="-1"' : ""}><span>Added ${n} to-do${n > 1 ? "s" : ""}${when}</span>${I.chevD}</button>${open ? g.xs.map(tdRecentRow).join("") : ""}`;
-    };
-    const rows = groups.length ? groups.slice(0, preview ? 2 : 99).map(day).join("") : `<div class="tnone">Nothing added yet</div>`;
-    return `<div class="uhead"><span class="ut" role="heading" aria-level="2">Recently added</span></div>${seg}<div class="ulist">${rows}</div>`;
+  function tdRecentList(preview) {
+    const xs = S.td.items.slice().sort((a, b) => b.added - a.added || b.id - a.id).slice(0, preview ? 5 : Infinity);
+    return `${entriesHead("", "Recently added")}<div class="rlist">${xs.length ? xs.map(tdRecentRow).join("") : `<div class="tnone">Nothing added yet</div>`}</div>`;
   }
   // The template page's phone: To-do's Home, drawn still.
   function tdHomePreview() {
     return `<section class="hsheet"><div class="hhead"><div class="htop"><div class="hrow">${sphere("sph-td-preview")}<span class="site">To-do</span></div></div><div class="dt">${WEEKDAY[TODAY.getDay()]}, ${TODAY.getDate()} ${MONTH[TODAY.getMonth()]}</div></div>
         <div class="hpage">${tdWeekCard(true)}</div><div class="hdrow"><span></span><span></span><span class="open">Open ${I.chevR(16)}</span></div></section>
-      <section class="paper">${tdUpcomingBody(true)}</section>`;
+      <section class="paper">${tdRecentList(true)}</section>`;
   }
   // Data: the two tables. Every row opens to edit.
   function tdDataView() {
@@ -1612,11 +1642,17 @@ table.ltable { table-layout: fixed; border-collapse: separate; border-spacing: 0
     toast(id ? "Saved" : `Saved to ${TD_LISTS[dr.list]}`);
   }
   // The week's pager: it settles on a week; a mouse drag steps one. The page eases to fit a day opened.
+  function tdFitWeek(animate) {
+    const pg = $("td-wk-pager");
+    if (pg) fitPager(pg, S.td.wk - TD_WMIN, animate);
+  }
   function tdWeekPaint() {
-    const h = $("td-wk-head"), l = $("td-wk-day"), pg = $("td-wk-pager");
+    const h = $("td-wk-head"), pg = $("td-wk-pager");
     if (h) h.innerHTML = tdWeekHead();
-    if (l) l.innerHTML = tdDayList();
-    if (pg) pg.querySelectorAll(".wd").forEach((b) => { const on = b.dataset.d === S.td.day; b.classList.toggle("on", on); b.setAttribute("aria-pressed", String(on)); });
+    if (pg) [...pg.children].forEach((page) => { page.innerHTML = tdWeekTiles(Number(page.dataset.w), false); });
+    const l = $("td-wk-day");
+    if (l) l.innerHTML = tdDayList(false);
+    tdFitWeek(true);
     if (routeNow() === "home") fitHome(true);
   }
   function tdWeekGo(w, fromSwipe) {
@@ -1625,6 +1661,7 @@ table.ltable { table-layout: fixed; border-collapse: separate; border-spacing: 0
     S.td.wk = w;
     // Back on this week, today opens again; another week opens nothing until a day is tapped.
     S.td.day = w === 0 ? isoOf(TODAY) : null;
+    S.td.dayOpen = true;
     tdWeekPaint();
     const pg = $("td-wk-pager");
     if (pg && !fromSwipe) glide(pg, pageLeft(pg, w - TD_WMIN));
@@ -1634,6 +1671,7 @@ table.ltable { table-layout: fixed; border-collapse: separate; border-spacing: 0
     const pg = $("td-wk-pager");
     if (!pg) return;
     pg.scrollLeft = pageLeft(pg, S.td.wk - TD_WMIN);
+    tdFitWeek(false);
     let timer;
     pg.addEventListener("scroll", () => {
       clearTimeout(timer);
@@ -1658,10 +1696,7 @@ table.ltable { table-layout: fixed; border-collapse: separate; border-spacing: 0
   const tdCalPager = () => $("td-cal-pager");
   function tdFitCal(animate) {
     const pg = tdCalPager();
-    if (!pg) return;
-    const from = pg.offsetHeight, to = pg.children[S.td.mo - TD_MMIN].offsetHeight;
-    pg.style.height = `${to}px`;
-    if (animate && from !== to) play(pg, [{ height: `${from}px` }, { height: `${to}px` }], { duration: 250, easing: "cubic-bezier(.2,.8,.2,1)" });
+    if (pg) fitPager(pg, S.td.mo - TD_MMIN, animate);
   }
   function tdCalPaint() {
     const page = tdCalPager().children[S.td.mo - TD_MMIN];
@@ -1725,14 +1760,6 @@ table.ltable { table-layout: fixed; border-collapse: separate; border-spacing: 0
     else if (act === "td-open") { S.nav = "apps"; S.stack = ["home", "todo"]; td.tab = "overview"; render("fwd"); view.scrollTop = 0; }
     else if (act === "td-tab") { td.tab = a.dataset.tab; td.q = ""; render(); view.scrollTop = 0; }
     else if (act === "td-dtab") { td.dtab = a.dataset.l; td.q = ""; render(); }
-    else if (act === "td-list" || act === "td-grp") {
-      if (act === "td-list") td.list = a.dataset.l;
-      else { const k = a.dataset.k; td.open = td.open.includes(k) ? td.open.filter((x) => x !== k) : td.open.concat(k); }
-      const host = a.closest(".paper");
-      if (host) host.innerHTML = tdUpcomingBody(false);
-      if (routeNow() === "home") fitHome(true);
-      if (act === "td-grp" && e.detail === 0) { const again = host && host.querySelector(`[data-act="td-grp"][data-k="${CSS.escape(a.dataset.k)}"]`); if (again) again.focus(); }
-    }
     else if (act === "td-wk-prev" || act === "td-wk-next") tdWeekGo(td.wk + (act === "td-wk-next" ? 1 : -1));
     else if (act === "td-mo-prev" || act === "td-mo-next") tdMonthGo(td.mo + (act === "td-mo-next" ? 1 : -1));
     else if (act === "td-cal-day") { if (tdCalSwiped) return; td.calDay = td.calDay === a.dataset.d ? null : a.dataset.d; td.calOpen = null; tdCalPaint(); tdFitCal(true); if (td.calDay) tdShowCalFoot(); }
@@ -1745,7 +1772,15 @@ table.ltable { table-layout: fixed; border-collapse: separate; border-spacing: 0
       // Only a keyboard needs its place back; a tap must not leave a focus ring on the card.
       if (e.detail === 0) { const again = tdCalPager().children[td.mo - TD_MMIN].querySelector(`.cal-head[data-l="${l}"]`); if (again) again.focus({ preventScroll: true }); }
     }
-    else if (act === "td-day") { if (tdSwiped) return; td.day = td.day === a.dataset.d ? null : a.dataset.d; tdWeekPaint(); if (td.day) setTimeout(() => tdShowBelow($("td-wk-day")), routeNow() === "home" ? 260 : 0); }
+    else if (act === "td-day" || act === "td-day-fold") {
+      if (tdSwiped) return;
+      // A tap on another day picks it, open; on the day picked, or its chevron, folds or opens its list.
+      if (act === "td-day" && td.day !== a.dataset.d) { td.day = a.dataset.d; td.dayOpen = true; } else td.dayOpen = !td.dayOpen;
+      tdWeekPaint();
+      if (td.dayOpen) setTimeout(() => tdShowBelow($("td-wk-day")), routeNow() === "home" ? 260 : 0);
+      const again = act === "td-day" ? $("td-wk-pager").querySelector(`.wt[data-d="${a.dataset.d}"]`) : $("td-wk-day").querySelector(".dhead");
+      if (e.detail === 0 && again) again.focus({ preventScroll: true });
+    }
     else if (act === "td-tick") {
       const x = td.items.find((y) => y.id === Number(a.dataset.id));
       x.done = !x.done;
@@ -1788,7 +1823,7 @@ table.ltable { table-layout: fixed; border-collapse: separate; border-spacing: 0
   }
   const homeDots = (app, preview) => `<div class="hdots" role="group" aria-label="Apps">${HOME_APPS.map((a) => `<button type="button" data-act="app-dot" data-app="${a}" aria-label="${HOME_NAME[a]}" aria-current="${a === app}" ${preview ? 'tabindex="-1"' : ""}><i></i></button>`).join("")}</div><button type="button" class="open" data-act="${app === "todo" ? "td-open" : "open"}" ${preview ? 'tabindex="-1"' : ""}>Open ${I.chevR(16)}</button>`;
   function entriesHtml(app, preview) {
-    if (app === "todo") return tdUpcomingBody(preview);
+    if (app === "todo") return tdRecentList(preview);
     const v = null;
     let rows, count;
     if (v) {
@@ -1815,7 +1850,7 @@ table.ltable { table-layout: fixed; border-collapse: separate; border-spacing: 0
     return `<div class="hsw" role="group" aria-label="Apps"><button type="button" data-act="app-prev" aria-label="Previous app" ${i === 0 ? "disabled" : ""} ${ti}>${I.back}</button><button type="button" data-act="app-next" aria-label="Next app" ${i === HOME_APPS.length - 1 ? "disabled" : ""} ${ti}>${I.chevR(20)}</button></div>`;
   };
   // The receipt's title and how many there are; Expenses' count opens its first table.
-  const entriesHead = (count) => `<div class="rhead"><span class="rt" role="heading" aria-level="2">Entries</span>${count}</div>`;
+  const entriesHead = (count, title = "Entries") => `<div class="rhead"><span class="rt" role="heading" aria-level="2">${title}</span>${count}</div>`;
   function dayWord(e) {
     const d = e.date, diff = Math.round((TODAY - d) / DAY);
     return diff === 0 ? "Today" : diff === 1 ? "Yesterday" : `${WD[d.getDay()]} ${fmtD(d)}`;
@@ -2991,12 +3026,15 @@ table.ltable { table-layout: fixed; border-collapse: separate; border-spacing: 0
     render("fwd");
   }
   // The calendar steps a pay month at a time, by its arrows or a sideways swipe.
-  const fitCal = (animate) => {
-    const pg = $("cal-pager");
-    if (!pg) return;
-    const from = pg.offsetHeight, to = pg.children[S.calO - S.firstO].offsetHeight;
+  // A pager is as tall as the page on show, easing between pages.
+  function fitPager(pg, k, animate) {
+    const from = pg.offsetHeight, to = pg.children[k].offsetHeight;
     pg.style.height = `${to}px`;
     if (animate && from !== to) play(pg, [{ height: `${from}px` }, { height: `${to}px` }], { duration: 250, easing: "cubic-bezier(.2,.8,.2,1)" });
+  }
+  const fitCal = (animate) => {
+    const pg = $("cal-pager");
+    if (pg) fitPager(pg, S.calO - S.firstO, animate);
   };
   function calHead() {
     const h = $("pm-head"), sc = view.querySelector('[data-card="4"]');

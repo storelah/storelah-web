@@ -32,6 +32,7 @@ import {
   StateDecl,
   TAP_KEYS,
   type BlockEntry,
+  type PageBy,
   type ValueKind,
 } from "./catalogue";
 import { holesOf, parseRef } from "./bind";
@@ -64,7 +65,7 @@ function nodesOf(tree: unknown): Visit[] {
   return out;
 }
 
-/** Every tap list in a node, with where it sits. */
+/** Every tap list in a node, with where it sits (its key, or `pill.tap`, `spentRows.tap`). */
 function tapsOf(node: Node): { where: string; list: unknown[] }[] {
   const taps: { where: string; list: unknown[] }[] = [];
   for (const key of TAP_KEYS) if (Array.isArray(node[key])) taps.push({ where: key, list: node[key] as unknown[] });
@@ -174,8 +175,9 @@ export type BlocksContext = {
 
 const NUMERIC = ["number", "currency"];
 const DATED = ["date", "datetime"];
-/** What a page of a pager without an engine group carries. */
+/** What a page of a pager without an engine group carries; a week's or a month's also says itself in words (pageOf). */
 const PAGE_INFO: Record<string, ValueKind> = { key: "text", from: "date", to: "date", name: "text" };
+const CALENDAR_PAGE_INFO: Record<string, ValueKind> = { ...PAGE_INFO, title: "text", range: "text" };
 
 type Use = { ref: string; where: string; iterating: boolean };
 
@@ -202,7 +204,7 @@ function calcsIn(value: unknown, where: string, out: { where: string; calc: Reco
 function textsIn(node: Record<string, unknown>, where: string, out: { where: string; text: string }[]): void {
   const TEXT_KEYS = new Set([
     ...["text", "caption", "pastCaption", "futureCaption", "overCaption", "label", "detail", "note", "center", "empty", "spentLabel", "tip"],
-    ...["eyebrow", "sub", "head", "today", "later", "line", "actual", "forecast"],
+    ...["eyebrow", "sub", "head", "today", "later", "line", "actual", "forecast", "free", "allDone", "left", "more"],
   ]);
   for (const [k, v] of Object.entries(node)) {
     if (k === "kids" || k === "fallback") continue;
@@ -240,15 +242,29 @@ function stateNeeds(config: BlocksConfig): { state: string; type: string; where:
   return needs;
 }
 
-/** Every action of the card, with where it is. */
-function actionsOf(config: BlocksConfig): { where: string; action: Record<string, unknown> }[] {
-  const out: { where: string; action: Record<string, unknown> }[] = [];
-  for (const { node, where } of nodesOf(config.tree)) {
+type CardAction = { where: string; action: Record<string, unknown>; node?: Node; onEntry: boolean };
+
+/** Every action of the card, with where it is, its block, and whether its `$item` is an entry (the block's entryTaps). */
+function actionsOf(config: BlocksConfig): CardAction[] {
+  const out: CardAction[] = [];
+  for (const { node, entry, where } of nodesOf(config.tree)) {
     if (!isObject(node)) continue;
-    for (const { where: tw, list } of tapsOf(node)) list.forEach((a, i) => isObject(a) && out.push({ where: `${where}.${tw}[${i}]`, action: a }));
+    for (const { where: tw, list } of tapsOf(node)) {
+      const onEntry = Boolean(entry?.entryTaps?.includes(tw));
+      list.forEach((a, i) => isObject(a) && out.push({ where: `${where}.${tw}[${i}]`, action: a, node, onEntry }));
+    }
   }
-  (config.pages?.onSwipe ?? []).forEach((a, i) => out.push({ where: `pages.onSwipe[${i}]`, action: a as Record<string, unknown> }));
+  (config.pages?.onSwipe ?? []).forEach((a, i) => out.push({ where: `pages.onSwipe[${i}]`, action: a as Record<string, unknown>, onEntry: false }));
   return out;
+}
+
+/** The reads whose entries a block draws: a day's spent rows, each list's days, a task list's rows. */
+function entryReadsOf(node: Node): string[] {
+  const refs: unknown[] = [];
+  if (isObject(node.spentRows)) refs.push(node.spentRows.rows);
+  if (Array.isArray(node.lists)) for (const list of node.lists) if (isObject(list)) refs.push(list.days);
+  if (node.b === "taskRows") refs.push(node.rows);
+  return refs.filter((r): r is string => typeof r === "string");
 }
 
 /** What a card points at, and the money rule. Run checkTree first: this assumes the shape is sound. */
@@ -293,17 +309,27 @@ export function checkBlocks(config: BlocksConfig, ctx: BlocksContext): string[] 
 
   // Blocks and actions on this catalogue.
   for (const { node, entry, where } of nodesOf(config.tree)) if (entry && entry.since > catalogue) errors.push(`${where}: ${node.b} needs catalogue ${entry.since}`);
-  for (const { where, action } of actionsOf(config)) {
+  /** The tables whose rows an action writes: those its block draws entries from, else the card's own. */
+  const tablesWritten = (node: Node | undefined): string[] => {
+    const keys = (node ? entryReadsOf(node) : []).flatMap((ref) => {
+      const read = reads.get(parseRef(ref)?.path[0] ?? "");
+      return read ? [read.table ?? config.collection] : [];
+    });
+    return keys.length ? [...new Set(keys)] : [config.collection];
+  };
+  for (const { where, action, node, onEntry } of actionsOf(config)) {
     const a = actionEntry(String(action.do));
     if (a && a.since > catalogue) errors.push(`${where}: ${a.name} needs catalogue ${a.since}`);
     if (action.do === "navigate" && typeof action.table === "string" && !tables.has(action.table)) errors.push(`${where}: unknown table ${action.table}`);
-    // A day's spent rows are the only list whose items are entries; elsewhere $item is a day or a group.
-    if (action.do === "openRow" && (action.row !== "$item.id" || !where.includes(".spentRows.tap["))) errors.push(`${where}: openRow opens an entry of a day's spent rows, $item.id`);
+    // Only a block's entry taps draw entries; elsewhere $item is a day or a group.
+    if (action.do === "openRow" && (action.row !== "$item.id" || !onEntry)) errors.push(`${where}: openRow opens an entry a list draws, $item.id`);
     if (action.do === "toggleDone") {
-      if (own?.write === "locked" || engineTables.has(config.collection)) errors.push(`${where}: toggleDone can't write ${config.collection}, which only its engine writes`);
-      const done = own?.fields.find((f) => f.key === config.doneField);
       if (!config.doneField) errors.push(`${where}: toggleDone needs the card's doneField`);
-      else if (own && done?.type !== "boolean") errors.push(`doneField: ${config.doneField} must be a boolean field of ${config.collection}`);
+      for (const key of tablesWritten(node)) {
+        const table = tables.get(key);
+        if (table?.write === "locked" || engineTables.has(key)) errors.push(`${where}: toggleDone can't write ${key}, which only its engine writes`);
+        if (config.doneField && table && !table.fields.some((f) => f.key === config.doneField && f.type === "boolean")) errors.push(`doneField: ${config.doneField} must be a boolean field of ${key}`);
+      }
     }
   }
   if (config.doneAtField && own && !own.fields.some((f) => f.key === config.doneAtField && DATED.includes(f.type))) errors.push(`doneAtField: ${config.doneAtField} must be a date field of ${config.collection}`);
@@ -328,7 +354,7 @@ export function checkBlocks(config: BlocksConfig, ctx: BlocksContext): string[] 
   usesIn(config.summary, "summary", false, uses);
   for (const { node, where, iterating } of nodesOf(config.tree)) if (isObject(node)) usesIn(node, where, iterating || Boolean(blockEntry(node.b)?.iterates), uses);
   usesIn(config.pages?.onSwipe, "pages.onSwipe", false, uses);
-  const scopes: Scopes = { groups, reads, state, pages: Boolean(config.pages) };
+  const scopes: Scopes = { groups, reads, state, pages: config.pages?.by ?? null };
   for (const use of uses) {
     const problem = refProblem(use, scopes);
     if (problem) errors.push(`${use.where}: ${problem}`);
@@ -346,6 +372,19 @@ export function checkBlocks(config: BlocksConfig, ctx: BlocksContext): string[] 
       const kind = refKind(ref, scopes);
       if (kind && !allowed.includes(kind)) errors.push(`${where}.${attr}: ${ref} is ${KIND_WORDS[kind] ?? kind}, not ${allowed.map((k) => KIND_WORDS[k] ?? k).join(" or ")}`);
     }
+    // A list's days are a days read, and its rows show fields of that read's table.
+    if (!Array.isArray(node.lists)) continue;
+    (node.lists as ListConfig[]).forEach((list, i) => {
+      const at = `${where}.lists[${i}]`;
+      const kind = refKind(list.days, scopes);
+      if (kind && kind !== "days") return void errors.push(`${at}.days: ${list.days} is ${KIND_WORDS[kind] ?? kind}, not ${KIND_WORDS.days}`);
+      const read = reads.get(parseRef(list.days)?.path[0] ?? "");
+      const key = read?.table ?? config.collection;
+      const table = read && tables.get(key);
+      if (!table) return;
+      const shown: [string, unknown][] = [[`${where}.titleField`, node.titleField], [`${where}.timeField`, node.timeField], [`${at}.subField`, list.subField]];
+      for (const [attr, field] of shown) if (typeof field === "string" && !table.fields.some((f) => f.key === field)) errors.push(`${attr}: ${key} has no field ${field}`);
+    });
   }
 
   // The money rule.
@@ -380,6 +419,7 @@ type ReadConfig = {
 };
 
 type SpentRowsConfig = { rows: string; titleField: string; subField?: string; valueField?: string };
+type ListConfig = { label: string; days: string; tone: string; subField?: string };
 
 function readProblems(name: string, read: ReadConfig, config: BlocksConfig, ctx: BlocksContext, money: boolean): string[] {
   const errors: string[] = [];
@@ -428,8 +468,13 @@ type Scopes = {
   groups: Partial<Record<"now" | "page", { values: Record<string, ValueKind> }>>;
   reads: ReadonlyMap<string, ReadConfig>;
   state: Record<string, unknown>;
-  pages: boolean;
+  /** What the card's pager pages by, or null for a card with none. */
+  pages: PageBy | null;
 };
+
+/** What `$page` holds on the card: its engine group's values, else what pageOf gives its unit. */
+const pageValues = (s: Scopes): Record<string, ValueKind> =>
+  s.groups.page?.values ?? (s.pages === "week" || s.pages === "month" ? CALENDAR_PAGE_INFO : PAGE_INFO);
 
 /** What a reference names, by the block attributes that take one. `series`, `rows` and `days` are reads of that kind. */
 type RefKind = ValueKind | "series" | "rows" | "days" | "value" | "state" | "item";
@@ -470,7 +515,7 @@ function refKind(raw: string, s: Scopes): RefKind | null {
     case "now":
       return (first && s.groups.now?.values[first]) || null;
     case "page":
-      return (first && (s.groups.page?.values ?? PAGE_INFO)[first]) || null;
+      return (first && pageValues(s)[first]) || null;
     case "read": {
       const read = first ? s.reads.get(first) : undefined;
       if (!read) return null;
@@ -496,7 +541,7 @@ function refProblem(use: Use, s: Scopes): string | null {
     }
     case "page": {
       if (!s.pages) return `${use.ref} needs the card's pages`;
-      const values = s.groups.page?.values ?? PAGE_INFO;
+      const values = pageValues(s);
       if (!first || !(first in values)) return `${use.ref}: a page has no ${first ?? ""}`;
       return second ? `${use.ref}: ${first} has no ${second}` : null;
     }
@@ -556,12 +601,19 @@ export function blocksFieldKeys(config: BlocksConfig): string[] {
     for (const k of [read.field, read.groupBy?.field, read.period?.field, read.sort?.field, ...(read.filters ?? []).map((f) => f.field)]) if (k) keys.add(k);
   }
   for (const k of [config.doneField, config.doneAtField]) if (k) keys.add(k);
+  /** Whether a reference reads the card's own table. */
+  const readsOwn = (ref: string) => {
+    const read = (config.reads as Record<string, ReadConfig> | undefined)?.[parseRef(ref)?.path[0] ?? ""];
+    return !!read && (read.table ?? config.collection) === config.collection;
+  };
   for (const { node } of nodesOf(config.tree)) {
     if (!isObject(node)) continue;
     if (node.b === "taskRows") for (const k of [node.title, node.due]) if (typeof k === "string") keys.add(k);
     const spent = node.spentRows as SpentRowsConfig | undefined;
-    const read = isObject(spent) ? (config.reads as Record<string, ReadConfig> | undefined)?.[parseRef(spent.rows)?.path[0] ?? ""] : undefined;
-    if (spent && read && (read.table ?? config.collection) === config.collection) for (const k of [spent.titleField, spent.subField, spent.valueField]) if (k) keys.add(k);
+    if (isObject(spent) && readsOwn(spent.rows)) for (const k of [spent.titleField, spent.subField, spent.valueField]) if (k) keys.add(k);
+    for (const list of Array.isArray(node.lists) ? (node.lists as ListConfig[]) : []) {
+      if (readsOwn(list.days)) for (const k of [node.titleField, node.timeField, list.subField]) if (typeof k === "string") keys.add(k);
+    }
   }
   return [...keys];
 }

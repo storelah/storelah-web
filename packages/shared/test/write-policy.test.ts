@@ -19,8 +19,8 @@ const OPS: WriteOp[] = ["insert", "edit", "delete", "moveTable", "moveDate"];
 /** What each actor may do. Anything not listed is refused. */
 const ALLOWED: Record<WriteActor, Record<"typed" | "appRow" | "locked", WriteOp[]>> = {
   speech: { typed: ["insert", "edit", "delete", "moveTable"], appRow: [], locked: [] },
-  person: { typed: ["insert", "edit", "delete"], appRow: ["moveDate"], locked: [] },
-  claude: { typed: ["insert", "edit", "delete"], appRow: ["moveDate"], locked: [] },
+  person: { typed: ["insert", "edit", "delete", "moveTable"], appRow: ["moveDate"], locked: [] },
+  claude: { typed: ["insert", "edit", "delete", "moveTable"], appRow: ["moveDate"], locked: [] },
   app: { typed: ["insert"], appRow: ["insert", "moveDate"], locked: OPS },
 };
 

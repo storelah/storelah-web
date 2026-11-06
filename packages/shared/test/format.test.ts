@@ -4,6 +4,7 @@ import { mock, test } from "node:test";
 import {
   addLocalDays,
   ago,
+  clockTime,
   dayLabels,
   formatDate,
   formatDateTime,
@@ -186,4 +187,13 @@ test("compactRound and compactNumber: no cents, two significant figures from 1,0
   assert.equal(compactNumber(12_345, { currency: "MYR" }).replace(/\s/g, " "), "RM 12K");
   assert.equal(compactNumber(1234, { unit: "km" }), "1.2K km");
   assert.equal(compactValue(99.9), "100");
+});
+
+test("clockTime says a to-do's wall-clock time as the prototype does", () => {
+  assert.equal(clockTime("20:00"), "8 pm");
+  assert.equal(clockTime("15:30"), "3.30 pm");
+  assert.equal(clockTime("09:05"), "9.05 am");
+  assert.equal(clockTime("0:00"), "12 am");
+  assert.equal(clockTime("12:00"), "12 pm");
+  for (const odd of ["24:00", "9:60", "3pm", ""]) assert.equal(clockTime(odd), odd);
 });

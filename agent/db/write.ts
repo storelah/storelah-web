@@ -15,7 +15,7 @@
  * Every write is speech's. A locked table, or an app row, is refused in words (WriteRefusedError, which
  * record-limits.ts limitErrorMessage reads) before anything is written; records_write_guard holds the same line.
  */
-import { and, eq, inArray, sql } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { withTenant, type Tx } from "@/lib/db/client";
 import * as t from "@/lib/db/schema";
 import { WriteRefusedError } from "@/lib/record-limits";
@@ -24,6 +24,8 @@ import { writeRecords, writeRefusal } from "@/lib/record-write";
 import type { WriteOp } from "@storelah/shared/records/write-policy";
 import { isBlankRecord, validateRecord } from "@/lib/registry/validate";
 import { captureRowEntries, stripDevicePlaces } from "@storelah/shared/location";
+import { movedRow } from "@storelah/shared/records/move";
+import { tableDataOf } from "@storelah/shared/templates/data-view";
 import { agentConfig } from "../config";
 import type { PendingRecord, TableCtx, TurnSource, WriteResult } from "../contracts";
 import { localDate } from "../session/clock";
@@ -291,49 +293,13 @@ export async function updateRecord(tenantId: string, recordId: string, patch: Re
   }, SPEECH);
 }
 
-const NUMERIC = new Set<t.FieldType>(["number", "currency"]);
-const DATED = new Set<t.FieldType>(["date", "datetime"]);
-const compatible = (a: t.FieldType, b: t.FieldType) => a === b || (NUMERIC.has(a) && NUMERIC.has(b)) || (DATED.has(a) && DATED.has(b));
-
-/**
- * Re-maps values from one table's fields onto another's: same key and compatible type first, then the first unused
- * source field of a compatible type (an amount stays an amount, a date a date). Select values survive only when the
- * target offers that choice. Everything else is reported as dropped.
- */
-export function remapData(from: t.Field[], to: t.Field[], data: Record<string, unknown>): { data: Record<string, unknown>; dropped: string[] } {
-  const out: Record<string, unknown> = {};
-  const used = new Set<string>();
-  const fits = (src: t.Field, dst: t.Field) => {
-    const v = data[src.key];
-    if (v == null || v === "" || !compatible(src.type, dst.type)) return false;
-    if (dst.type === "select") return (dst.options.choices ?? []).some((c) => c.value === v);
-    return true;
-  };
-  for (const dst of to) {
-    const src = from.find((f) => f.key === dst.key);
-    if (src && fits(src, dst)) {
-      out[dst.key] = data[src.key];
-      used.add(src.key);
-    }
-  }
-  for (const dst of to) {
-    if (dst.key in out) continue;
-    const src = from.find((f) => !used.has(f.key) && f.type !== "select" && fits(f, dst));
-    if (src) {
-      out[dst.key] = data[src.key];
-      used.add(src.key);
-    }
-  }
-  const dropped = from.filter((f) => !used.has(f.key) && data[f.key] != null && data[f.key] !== "").map((f) => f.key);
-  return { data: out, dropped };
-}
-
 export type MoveResult = { recordId: string; fromCollectionId: string; data: Record<string, unknown>; dropped: string[] };
 
 /**
  * Moves a record to another table, keeping its id (so the web page's row and later corrections still find it).
  * Delete + insert in one transaction: the new collection numbers it (records_assign_seq) and recomputes occurred_at.
- * Both tables must be open to speech, and the row one somebody added.
+ * Both tables must be open to speech, and the row one somebody added. The row is what a move from the drawer makes of it
+ * (movedRow: remapped, then the new table's add-form defaults), then what speech adds: a date that defaults to now.
  */
 export async function moveRecord(tenantId: string, recordId: string, toCollectionId: string, table: TableCtx): Promise<MoveResult | null> {
   return withTenant(tenantId, async (tx) => {
@@ -343,24 +309,13 @@ export async function moveRecord(tenantId: string, recordId: string, toCollectio
     await refuseUnlessSpeechMay(tx, tenantId, row.collectionId, "moveTable", [row.source]);
     await refuseUnlessSpeechMay(tx, tenantId, toCollectionId, "moveTable", [row.source]);
     const fromFields = await tx.select().from(t.fields).where(and(eq(t.fields.tenantId, tenantId), eq(t.fields.collectionId, row.collectionId)));
-    const mapped = remapData(fromFields, table.fields, row.data);
+    const [app] = await tx.select({ config: t.apps.config }).from(t.apps).where(and(eq(t.apps.tenantId, tenantId), eq(t.apps.id, table.app.id))).limit(1);
+    const to = { fields: table.fields, data: tableDataOf(app?.config)[table.collectionKey] };
+    const mapped = movedRow(fromFields, to, row.data, localDate(agentConfig().timeZone));
     const data = lenient(table.fields, fillDefaultNow(table.fields, mapped.data));
     if (!data) return null;
+    // The one writer also points the capture that saved it at the new table, so Notifications stays truthful.
     await writeRecords(tx, { tenantId }, { op: "moveTable", row, toCollectionId, data });
-    // Keep the Notifications page truthful: the capture that saved it now points at the new table, and its copy of this
-    // row (only this one: a capture can hold several) reads as moved. Never a device place on the capture row.
-    const caps = await tx
-      .select({ id: t.captures.id, entries: t.captures.entries, recordIds: t.captures.recordIds })
-      .from(t.captures)
-      .where(and(eq(t.captures.tenantId, tenantId), sql`${recordId}::uuid = any(${t.captures.recordIds})`, inArray(t.captures.status, ["saved", "confirmed"])));
-    for (const c of caps) {
-      const at = c.recordIds.indexOf(recordId);
-      const entries = c.recordIds.length <= 1 ? [data] : (c.entries ?? []).map((e, i) => (i === at ? data : e));
-      await tx
-        .update(t.captures)
-        .set({ collectionId: toCollectionId, entries: captureRowEntries(entries) })
-        .where(and(eq(t.captures.tenantId, tenantId), eq(t.captures.id, c.id)));
-    }
     return { recordId, fromCollectionId: row.collectionId, data, dropped: mapped.dropped };
   }, SPEECH);
 }

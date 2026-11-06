@@ -11,7 +11,7 @@ import { isComponentType, migrateConfig, type TableConfig, type UpcomingConfig }
 import { lintCustom, type CustomConfig } from "@/lib/registry/custom";
 import { validateComponentConfig } from "@/lib/registry/validate";
 import { cachedSchema, invalidateTenantSchema } from "@/lib/ingest/schema-cache";
-import { countRecords, tablePage, todayEntries } from "@/lib/records";
+import { countRecords, tablePage, todayEntries, type DataOrder } from "@/lib/records";
 import { captureConfig } from "@/lib/ingest/config";
 import type { PendingEntry } from "@storelah/shared/domain/dto";
 import type { ResponseOf } from "@storelah/shared/api/contracts";
@@ -294,14 +294,14 @@ export async function tableRowsPage(tenantId: string, col: CollectionWithFields,
 }
 
 /**
- * A table's "My data" config, in its `data.sort` when its app keeps one: the web's first page and every page after it
- * (tableRowsPage) read in this one order, so a cursor from one is the other's.
+ * A table's "My data" config, in its `data.sort`, every key, when its app keeps one: the web's first page and every
+ * page after it (tableRowsPage) read in this one order, so a cursor from one is the other's, and the phone, which sorts
+ * what it has loaded by the same keys (templates/data-view.ts tableModel), never sees a later page land among them.
  */
-export function myDataConfig(appConfig: unknown, col: CollectionWithFields) {
+export function myDataConfig(appConfig: unknown, col: CollectionWithFields): TableConfig & { order?: DataOrder } {
   const config = fullTableConfig(col);
-  const first = tableDataOf(appConfig)[col.key]?.sort[0];
-  const sort = !first ? config.sort : first.by === "entry" ? undefined : { field: first.by, direction: first.dir };
-  return { ...config, sort };
+  const order = tableDataOf(appConfig)[col.key]?.sort;
+  return order ? { ...config, order } : config;
 }
 
 /**

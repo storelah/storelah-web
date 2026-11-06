@@ -22,6 +22,7 @@ import type { PageFilter } from "@/lib/page-filters";
 import { isSeq, isTimestampText, isUuid } from "@/lib/route-checks";
 import { pickAmountFieldKey } from "@/lib/registry/fields";
 import type { CalendarConfig, ChartConfig, SummaryCardConfig, TableConfig } from "@/lib/registry/components";
+import type { TableData } from "@storelah/shared/templates/spec";
 import type { CustomFilter, CustomQuery } from "@/lib/registry/custom";
 import type { Period } from "@/lib/registry/vocab";
 import {
@@ -89,6 +90,8 @@ const placeText = (key: string) => sql`coalesce(${json(key)}->>'label', case whe
  */
 const fieldText = (col: Pick<Col, "fields">, key: string) => (col.fields.find((f) => f.key === key)?.type === "location" ? placeText(key) : text(key));
 const num = (key: string) => sql`case when jsonb_typeof(${json(key)}) = 'number' then (${text(key)})::numeric end`;
+/** A yes or no field as isYes (@storelah/shared/records/filters) reads it: only true is yes, never set is no. */
+const yesSql = (key: string) => sql`(${json(key)} is not distinct from 'true'::jsonb)`;
 
 /**
  * A date field's value as a timestamp. The collection's own date field is the
@@ -135,7 +138,7 @@ export function pageWhere(col: Pick<Col, "id">, filters: PageFilter[] | undefine
         const no = f.values.includes("false");
         if (yes && no) return sql``;
         // "false" also matches an entry where the box was never ticked (no value).
-        return yes ? sql`and ${json(f.field)} = 'true'::jsonb` : sql`and ${json(f.field)} is distinct from 'true'::jsonb`;
+        return sql`and ${yesSql(f.field)} = ${yes}`;
       }
       return sql`and ${text(f.field)} in (${sql.join(
         f.values.map((v) => sql`${v}`),
@@ -382,8 +385,46 @@ function decodeCursor(raw: string | null | undefined): Cursor {
   }
 }
 
-/** A page's order: newest first by entry number, or by a field (the collection's date field pages by keyset). */
-type PageSort = { field: string; direction?: "asc" | "desc" } | undefined;
+/** A Data table's order: its `data.sort`, every key in turn, as tableModel (templates/data-view.ts) sorts what it draws. */
+export type DataOrder = TableData["sort"];
+
+/**
+ * A page's order: newest first by entry number, by a field (the collection's date field pages by keyset), or a Data
+ * table's `keys`.
+ */
+type PageSort = { field: string; direction?: "asc" | "desc" } | { keys: DataOrder } | undefined;
+
+/**
+ * A Data order as SQL, each key read as tableModel's sortValue reads it, so a page loaded later never lands among the
+ * rows the apps already drew: the entry number; a yes or no as 1 or 0 (never set is no); a number; else the stored
+ * words, byte by byte as the apps compare them. An empty value goes last whichever way, and ties newest first.
+ */
+function dataOrderSql(col: Col, keys: DataOrder): SQL {
+  const parts = keys.map(({ by, dir }) => {
+    const d = dir === "desc" ? sql`desc` : sql`asc`;
+    if (by === "entry") return sql`seq ${d}`;
+    const type = col.fields.find((f) => f.key === by)?.type;
+    if (type === "boolean") return sql`${yesSql(by)}::int ${d}`;
+    const value = type === "number" || type === "currency" ? num(by) : sql`nullif(${text(by)}, '') collate "C"`;
+    return sql`${value} ${d} nulls last`;
+  });
+  return sql.join([...parts, sql`seq desc`], sql`, `);
+}
+
+/**
+ * The keyset a Data order is, when one can page it: none of its keys (newest entry first), the newest entry first, or
+ * the collection's date field with nothing or the entry after it in the same direction (Spending, Money in). A keyset
+ * never repeats or skips a row added while someone scrolls. Null for any other order, which pages by offset
+ * (dataOrderSql). A rule about the order's shape: Expenses' tables keep their keysets.
+ */
+function keysetOf(col: Col, order: DataOrder): { sort: PageSort } | null {
+  const [first, second, ...rest] = order;
+  if (!first) return { sort: undefined };
+  if (rest.length) return null;
+  if (first.by === "entry") return first.dir === "desc" && !second ? { sort: undefined } : null;
+  if (first.by !== col.dateFieldKey || (second && (second.by !== "entry" || second.dir !== first.dir))) return null;
+  return { sort: { field: first.by, direction: first.dir } };
+}
 
 /**
  * One page of a collection's rows matching `where` (an `and ...` fragment), with its cursor. Shared by table
@@ -391,29 +432,35 @@ type PageSort = { field: string; direction?: "asc" | "desc" } | undefined;
  *  - no sort: newest first by entry number; keyset on (collection_id, seq).
  *  - sorted by the collection's date field: keyset on (collection_id, occurred_at, seq).
  *    Both read exactly one page from an index, however deep the page is.
- *  - sorted by any other field: ordered by the JSON value inside this collection's rows
- *    and paged by offset. Bounded by the collection, not by the whole records table.
+ *  - sorted by any other field, or by a Data table's keys no keyset expresses (dataOrderSql): ordered by the JSON
+ *    values inside this collection's rows and paged by offset. Bounded by the collection, not by the whole records
+ *    table.
  */
 async function pageRows(tenantId: string, col: Col, sort: PageSort, size: number, cursor: string | null | undefined, extra: SQL) {
   const c = decodeCursor(cursor);
-  const desc = (sort?.direction ?? "desc") === "desc";
-  const dir = desc ? sql`desc` : sql`asc`;
   let where = sql`${inCollection(tenantId, col.id)} ${extra}`;
   let order: SQL;
   let offset = sql``;
-  const mode = !sort ? "seq" : sort.field === col.dateFieldKey ? "date" : "field";
+  const mode = !sort ? "seq" : "keys" in sort ? "keys" : sort.field === col.dateFieldKey ? "date" : "field";
 
-  if (mode === "seq") {
+  if (!sort) {
     if (c.s != null) where = sql`${where} and seq < ${c.s}`;
     order = sql`seq desc`;
-  } else if (mode === "date") {
-    if (c.o != null && c.s != null) where = sql`${where} and (occurred_at, seq) ${desc ? sql`<` : sql`>`} (${c.o}::timestamptz, ${c.s})`;
-    order = sql`occurred_at ${dir}, seq ${dir}`;
-  } else {
-    const field = col.fields.find((f) => f.key === sort!.field);
-    const expr = field && (field.type === "number" || field.type === "currency") ? num(field.key) : fieldText(col, sort!.field);
-    order = sql`${expr} ${dir} nulls last, seq desc`;
+  } else if ("keys" in sort) {
+    order = dataOrderSql(col, sort.keys);
     if (c.n) offset = sql`offset ${c.n}`;
+  } else {
+    const desc = (sort.direction ?? "desc") === "desc";
+    const dir = desc ? sql`desc` : sql`asc`;
+    if (mode === "date") {
+      if (c.o != null && c.s != null) where = sql`${where} and (occurred_at, seq) ${desc ? sql`<` : sql`>`} (${c.o}::timestamptz, ${c.s})`;
+      order = sql`occurred_at ${dir}, seq ${dir}`;
+    } else {
+      const field = col.fields.find((f) => f.key === sort.field);
+      const expr = field && (field.type === "number" || field.type === "currency") ? num(field.key) : fieldText(col, sort.field);
+      order = sql`${expr} ${dir} nulls last, seq desc`;
+      if (c.n) offset = sql`offset ${c.n}`;
+    }
   }
 
   const { rows } = await withTenant(tenantId, (tx) =>
@@ -471,11 +518,24 @@ function searchWhere(col: Col, { q, addedBy }: RowSearch): SQL {
   return tests.length ? sql`and (${sql.join(tests, sql` or `)})` : sql`and false`;
 }
 
-/** One page of a table component (pageRows, with the page filters), or of a search, which also says how many match. */
-export async function tablePage(tenantId: string, col: Col, cfg: TableConfig, cursor?: string | null, filters?: PageFilter[], search?: RowSearch): Promise<TablePage & { matched?: number }> {
+/**
+ * One page of a table component (pageRows, with the page filters), or of a search, which also says how many match. A
+ * Data table's `order` (myDataConfig) takes the place of the component's `sort`: by its keyset when it is one
+ * (keysetOf), else by offset.
+ */
+export async function tablePage(
+  tenantId: string,
+  col: Col,
+  cfg: TableConfig & { order?: DataOrder },
+  cursor?: string | null,
+  filters?: PageFilter[],
+  search?: RowSearch,
+): Promise<TablePage & { matched?: number }> {
   const size = Math.min(cfg.limit ?? PAGE_SIZE, MAX_PAGE_SIZE);
   const where = search ? searchWhere(col, search) : pageWhere(col, filters);
-  const { rows, nextCursor } = await pageRows(tenantId, col, cfg.sort, size, cursor, where);
+  const keyset = cfg.order ? keysetOf(col, cfg.order) : null;
+  const sort = !cfg.order ? cfg.sort : keyset ? keyset.sort : { keys: cfg.order };
+  const { rows, nextCursor } = await pageRows(tenantId, col, sort, size, cursor, where);
   const matched = search && !cursor ? await boundedCount(tenantId, col.id, where) : undefined;
   return { ...(matched === undefined ? {} : { matched }), rows: rows.map(({ id, seq, data, source, created_at, updated_at }) => ({ id, seq, data, source, createdAt: new Date(created_at).toISOString(), updatedAt: new Date(updated_at).toISOString() })), nextCursor };
 }
@@ -1012,7 +1072,10 @@ function datedSql(when: SQL, op: "eq" | "neq" | "gt" | "gte" | "lt" | "lte", v: 
   }
 }
 
-/** One filter as a WHERE fragment. Numbers compare as numbers, dates as timestamps, everything else as text; values are bound. */
+/**
+ * One filter as a WHERE fragment. Numbers compare as numbers, dates as timestamps, a yes or no as isYes reads it (never
+ * set is no, so `done eq false` and `done neq true` agree), everything else as text; values are bound.
+ */
 function filterSql(col: Col, f: CustomFilter): SQL {
   const field = col.fields.find((x) => x.key === f.field);
   // A place compares by its words only, never its stored JSON (which holds the coordinates); one stored as plain text
@@ -1028,7 +1091,7 @@ function filterSql(col: Col, f: CustomFilter): SQL {
   const dated = field && (field.type === "date" || field.type === "datetime");
   if (numeric) return sql`${num(f.field)} ${cmp} ${Number(v)}::numeric`;
   if (dated) return datedSql(ts(col, f.field), f.op as "eq" | "neq" | "gt" | "gte" | "lt" | "lte", String(v));
-  if (typeof v === "boolean") return sql`(${json(f.field)} = ${String(v)}::jsonb) = ${f.op !== "neq"}`;
+  if (typeof v === "boolean") return sql`${yesSql(f.field)} = ${v === (f.op !== "neq")}`;
   return f.op === "neq" ? sql`${text(f.field)} is distinct from ${String(v)}` : sql`${text(f.field)} ${cmp} ${String(v)}`;
 }
 

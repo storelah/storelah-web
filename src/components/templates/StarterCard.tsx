@@ -1,6 +1,6 @@
 /**
  * Storelah's templates as compact cards: a line glyph, the name and one short line, each opening `hrefOf(slug)`
- * (default: its template page). The empty Apps page lists the featured one, Expenses, opening its template page.
+ * (default: its template page). The empty Apps page lists the featured ones, Expenses and To-do, opening their pages.
  * No state: renders on the server.
  */
 import Link from "next/link";
@@ -40,6 +40,7 @@ const BY_SLUG: Record<string, IconSvgElement> = {
   "event-budget": Target02Icon,
   "savings-goals": PiggyBankIcon,
   "todo-list": CheckmarkSquare02Icon,
+  todo: CheckmarkSquare02Icon,
   "habit-tracker": FireIcon,
   "workout-log": Dumbbell01Icon,
   "food-log": Restaurant01Icon,

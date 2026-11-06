@@ -15,7 +15,7 @@ export const dynamic = "force-dynamic";
 
 /**
  * The template gallery (/templates): ready-made apps to start from, under a line that says what a template is, drawn
- * as TemplateCards: Storelah's featured template, Expenses. An old category link (`?category=yours` among them) shows
+ * as TemplateCards: Storelah's featured templates, Expenses and To-do. An old category link (`?category=yours` among them) shows
  * the same list. Each card opens the template's page (/templates/[slug]). The components docs (/docs) hang off here.
  */
 export default async function TemplatesPage({ searchParams }: PageProps<"/templates">) {

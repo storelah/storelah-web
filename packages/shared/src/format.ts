@@ -100,6 +100,17 @@ export function formatDate(value: string, withYear = true): string {
   return m && month ? `${Number(m[3])} ${month}${withYear ? ` ${m[1]}` : ""}` : value;
 }
 
+/**
+ * A wall-clock time kept as 24-hour "HH:MM" text (a to-do's), as the prototype says it (`poc.html` tdTime): "8 pm",
+ * "3.30 pm", "12 am". Anything else is returned as it is.
+ */
+export function clockTime(value: string): string {
+  const m = /^([01]?\d|2[0-3]):([0-5]\d)$/.exec(value);
+  if (!m) return value;
+  const h = Number(m[1]);
+  return `${h % 12 || 12}${m[2] === "00" ? "" : `.${m[2]}`} ${h < 12 ? "am" : "pm"}`;
+}
+
 /** "3 min ago", "5 h ago", "12 d ago", then the date. Computed from `now` so server and client agree when passed one. */
 export function ago(iso: string | null, now = Date.now()) {
   if (!iso) return "Never";

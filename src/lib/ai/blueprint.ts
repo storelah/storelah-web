@@ -106,9 +106,11 @@ export type AppExtras = {
  * the app, as fields_guard (drizzle/0015_write_policy.sql) refuses anyone else.
  */
 export async function applyBlueprint(tenantId: string, prompt: string, bp: Blueprint, extras: AppExtras = {}): Promise<{ appId: string; slug: string }> {
-  const asApp = Object.values(extras.rules ?? {}).some((r) => r.schemaLocked || r.writePolicy === "locked");
-  return withTenant(tenantId, (tx) => applyBlueprintTx(tx, tenantId, prompt, bp, extras), asApp ? { actor: "app" } : {}).finally(() => invalidateTenantSchema(tenantId));
+  return withTenant(tenantId, (tx) => applyBlueprintTx(tx, tenantId, prompt, bp, extras), buildsAsApp(extras) ? { actor: "app" } : {}).finally(() => invalidateTenantSchema(tenantId));
 }
+
+/** Whether a build writes as the app: a locked table, or one whose columns are locked, takes its fields from it alone. */
+export const buildsAsApp = (extras: AppExtras): boolean => Object.values(extras.rules ?? {}).some((r) => r.schemaLocked || r.writePolicy === "locked");
 
 /** applyBlueprint in the caller's transaction, which must be actor `app` when a table is locked. The caller invalidates the schema cache after commit. */
 export async function applyBlueprintTx(tx: Tx, tenantId: string, prompt: string, bp: Blueprint, extras: AppExtras = {}): Promise<{ appId: string; slug: string }> {

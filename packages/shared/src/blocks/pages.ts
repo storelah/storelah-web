@@ -4,18 +4,18 @@
  *
  *  - pageWindow: the keys a card's pager may show, in its unit. A key is absolute: a pay-month index (0 the first),
  *    `YYYY-MM`, or the week's Monday, so a page keeps its key at midnight on payday.
- *  - pageOf: what a page is: its key, its first and last day and its name.
+ *  - pageOf: what a page is: its key, its first and last day and its name; a week or a month also its title and range.
  *  - readRange: the days a read covers, as a half-open DayRange, from its period and the page it is read for.
  *  - wireToday, wirePayMonth: an engine group's values as they go out, with money in ringgit.
  */
-import { addDays, dayMonth, monthName, type Ymd } from "../money/ymd";
+import { addDays, dayMonth, monthName, yearOf, type Ymd } from "../money/ymd";
 import { currentPm, pmInfo, shownEnd, shownStart, type EngineState } from "../money/calendar";
 import type { PayMonthValues, TodayValues } from "../money/values";
 import { periodRange, type DayRange } from "../records/shape";
 import { DAY_VALUES, ENGINE_GROUPS, type PageBy, type ValueKind } from "./catalogue";
 
 export type PageKey = number | string;
-export type PageInfo = { key: PageKey; from: Ymd; to: Ymd; name: string };
+export type PageInfo = { key: PageKey; from: Ymd; to: Ymd; name: string; title?: string; range?: string };
 export type PageWindow = { first: PageKey; current: PageKey; last: PageKey };
 export type PagesConfig = { by: PageBy; from: "first" | "current" | number; to: "first" | "current" | number };
 export type ReadPeriod = { by: "calendar" | "payMonth"; preset?: "today" | "week" | "month" | "year"; offset?: number | "page"; field?: string; toDate?: boolean; upTo?: boolean };
@@ -83,8 +83,21 @@ export function aroundCurrent(by: PageBy, w: PageWindow): PageKey[] {
   return [-1, 0, 1].map((n) => shiftKey(by, w.current, n)).filter((k, i, all) => inWindow(by, w, k) && all.indexOf(k) === i);
 }
 
-/** What a page is. */
-export function pageOf(by: PageBy, key: PageKey, state?: EngineState | null): PageInfo {
+/** "16 – 22 November", or "30 November – 6 December" across two months. */
+function dayRange(from: Ymd, to: Ymd): string {
+  const day = (d: Ymd) => Number(d.slice(8, 10));
+  return monthKey(from) === monthKey(to) ? `${day(from)} – ${day(to)} ${monthName(to)}` : `${day(from)} ${monthName(from)} – ${day(to)} ${monthName(to)}`;
+}
+
+/** A week by where it stands against today's: "Last week", "This week", "Next week", else its days. */
+const WEEK_WORDS: Record<number, string> = { [-1]: "Last week", 0: "This week", 1: "Next week" };
+
+/**
+ * What a page is. A week also says itself as the prototype's week card does (`poc.html` tdWeekLabel): its `title` is
+ * the month its Thursday is in, its `range` "This week", "Next week", "Last week" or its days. A month's `title` is
+ * "This November", "December", or "January 2027" when it isn't this year (tdMonthName), its `range` its days.
+ */
+export function pageOf(by: PageBy, key: PageKey, today: Ymd, state?: EngineState | null): PageInfo {
   if (by === "payMonth") {
     if (!state) throw new Error("Pay months need the engine's state");
     const info = pmInfo(state, Number(key));
@@ -92,9 +105,15 @@ export function pageOf(by: PageBy, key: PageKey, state?: EngineState | null): Pa
   }
   if (by === "month") {
     const from = `${key}-01`;
-    return { key, from, to: addDays(`${shiftMonth(String(key), 1)}-01`, -1), name: monthName(from) };
+    const to = addDays(`${shiftMonth(String(key), 1)}-01`, -1);
+    const name = monthName(from);
+    const title = key === monthKey(today) ? `This ${name}` : yearOf(from) === yearOf(today) ? name : `${name} ${yearOf(from)}`;
+    return { key, from, to, name, title, range: dayRange(from, to) };
   }
-  return { key, from: String(key), to: addDays(String(key), 6), name: `Week of ${dayMonth(String(key))}` };
+  const from = String(key);
+  const to = addDays(from, 6);
+  const range = WEEK_WORDS[pagesBetween("week", monday(today), from)] ?? dayRange(from, to);
+  return { key, from, to, name: `Week of ${dayMonth(from)}`, title: monthName(addDays(from, 3)), range };
 }
 
 /**

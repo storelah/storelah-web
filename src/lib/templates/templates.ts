@@ -5,14 +5,20 @@
  * made from any template keep working, as an app never reads its template again.
  *
  * Every read runs inside withTenant, so RLS (drizzle/0000_baseline.sql) applies on top: published rows are readable
- * by all, a tenant writes only its own. Adopting builds the app through applyBlueprint.
+ * by all, a tenant writes only its own. Adopting builds the app through applyBlueprintTx.
+ *
+ * One app per template (the owner's decisions of 2026-11-04 for Expenses and 2026-11-06 for To-do): a tenant that
+ * already has an app made from a template (madeFrom) is refused with its slug, by adoption and by setup alike, so a
+ * deep link or a second tap can't make "To-do 2". The check runs under a lock per tenant and template, so two at once
+ * make one. Once that app is deleted, the template can be used again.
  */
-import { and, eq, isNull, sql } from "drizzle-orm";
-import { applyBlueprint } from "@/lib/ai/blueprint";
+import { and, asc, eq, isNotNull, isNull, sql } from "drizzle-orm";
+import { applyBlueprintTx, buildsAsApp } from "@/lib/ai/blueprint";
 import { getAppBundle } from "@/lib/apps";
-import { withTenant } from "@/lib/db/client";
+import { withTenant, type Tx } from "@/lib/db/client";
 import * as t from "@/lib/db/schema";
 import { NO_WORKSPACE_TENANT_ID } from "@/lib/db/workspace";
+import { invalidateTenantSchema } from "@/lib/ingest/schema-cache";
 import { CLIENT_HEADER } from "@storelah/shared/api/contracts";
 import {
   appConfigOf,
@@ -67,7 +73,8 @@ export type TemplateSummary = {
 };
 export type TemplateDetail = TemplateSummary & { spec: TemplateSpec };
 
-export type TemplateResult<T> = { ok: true; value: T } | { ok: false; status: 400 | 404; errors: string[] };
+/** `slug` on a 409: the app the tenant already made from the template, to open instead. */
+export type TemplateResult<T> = { ok: true; value: T } | { ok: false; status: 400 | 404 | 409; errors: string[]; slug?: string };
 
 function summary(row: t.Template, tenantId: string): TemplateSummary {
   const spec = row.spec as TemplateSpec;
@@ -228,11 +235,50 @@ export function setupNeededReason(headers: Headers): string {
   return client === "ios" || client === "android" ? SETUP_NEEDED_APP_REASON : SETUP_NEEDED_WEB_REASON;
 }
 
+/** Why a template the tenant already has an app from is refused. */
+export const alreadyHave = (name: string) => `You already have ${name}. Open it from Home.`;
+
 /**
- * Makes a new app in the tenant's account from one of Storelah's published templates (getTemplate). Same insert as a generated app; the slug and name get a number when already taken. The app
- * keeps its link to the template, the spec's revision and its config, and each table's rules; the spec is the
- * migrated one the check returns. A template with setup is refused with `setupReason`: only its setup route builds
- * it. A published template's adoption count goes up by one. Returns the new app's slug.
+ * The tenant's app made from this template as it is now, or null. Every app made from a template carries its slug. One
+ * set up also has `setup` in its config and, with an engine, the engine's state, so an app adopted from an older spec
+ * of the same slug (the old Finance template, with no setup) doesn't count.
+ */
+export async function madeFrom(tx: Tx, tenantId: string, slug: string, spec: Pick<TemplateSpec, "setup" | "engine">): Promise<{ slug: string; name: string } | null> {
+  const [app] = await tx
+    .select({ slug: t.apps.slug, name: t.apps.name })
+    .from(t.apps)
+    .where(
+      and(
+        eq(t.apps.tenantId, tenantId),
+        eq(t.apps.templateSlug, slug),
+        spec.setup ? sql`${t.apps.config} ? 'setup'` : undefined,
+        spec.engine ? isNotNull(t.apps.engineState) : undefined,
+      ),
+    )
+    .orderBy(asc(t.apps.createdAt))
+    .limit(1);
+  return app ?? null;
+}
+
+/** The app the tenant made from this template, read on its own (the template page's "Open Expenses", "Open To-do"). */
+export async function templateAppOf(tenantId: string, slug: string, spec: unknown): Promise<{ slug: string; name: string } | null> {
+  const check = checkTemplateSpec(spec);
+  if (!check.ok) return null;
+  const parsed = check.spec;
+  return withTenant(tenantId, (tx) => madeFrom(tx, tenantId, slug, parsed));
+}
+
+/** Holds the tenant's use of one template for the rest of the transaction, so two at once can't both find no app. */
+export async function lockTemplateUse(tx: Tx, tenantId: string, slug: string): Promise<void> {
+  await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${`template:${tenantId}:${slug}`}, 0))`);
+}
+
+/**
+ * Makes a new app in the tenant's account from one of Storelah's published templates (getTemplate). Same insert as a
+ * generated app; the slug and name get a number when already taken. The app keeps its link to the template, the spec's
+ * revision and its config, and each table's rules; the spec is the migrated one the check returns. A template with
+ * setup is refused with `setupReason`: only its setup route builds it. One the tenant already has an app from is
+ * refused with 409 and that app's slug. A published template's adoption count goes up by one. Returns the new app's slug.
  */
 export async function adoptTemplate(tenantId: string, slug: string, setupReason = SETUP_NEEDED_WEB_REASON): Promise<TemplateResult<{ slug: string; name: string }>> {
   const template = await getTemplate(slug, tenantId);
@@ -244,9 +290,19 @@ export async function adoptTemplate(tenantId: string, slug: string, setupReason 
   const name = await freeAppName(tenantId, spec.app.name);
   const blueprint = toBlueprint({ ...spec, app: { ...spec.app, name } });
   const prompt = `Adopted from the template "${template.name}" by ${template.authorName}.${template.description ? ` ${template.description}` : ""}`;
-  const app = await applyBlueprint(tenantId, prompt, blueprint, { ...templateLink(slug, spec), color: spec.app.color ?? null, themed: spec.app.themed ?? true });
+  const extras = { ...templateLink(slug, spec), color: spec.app.color ?? null, themed: spec.app.themed ?? true };
+  const made = await withTenant(
+    tenantId,
+    async (tx): Promise<{ had: { slug: string; name: string } } | { app: { slug: string } }> => {
+      await lockTemplateUse(tx, tenantId, slug);
+      const had = await madeFrom(tx, tenantId, slug, spec);
+      return had ? { had } : { app: await applyBlueprintTx(tx, tenantId, prompt, blueprint, extras) };
+    },
+    buildsAsApp(extras) ? { actor: "app" } : {},
+  ).finally(() => invalidateTenantSchema(tenantId));
+  if ("had" in made) return { ok: false, status: 409, errors: [alreadyHave(made.had.name)], slug: made.had.slug };
   await countAdoption(tenantId, slug);
-  return { ok: true, value: { slug: app.slug, name } };
+  return { ok: true, value: { slug: made.app.slug, name } };
 }
 
 /** What every app made from a template keeps of it: the link, the revision (a spec with none is its first), the config and the table rules. */

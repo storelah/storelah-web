@@ -40,8 +40,8 @@ export default async function AppsPage({ searchParams }: { searchParams: Promise
 }
 
 /**
- * No apps yet (a new account): Storelah's featured template, Expenses, opening its template page (which says to set it
- * up in the Storelah app). The page's "New app" button is the way to the gallery.
+ * No apps yet (a new account): Storelah's featured templates, Expenses and To-do, each opening its template page
+ * (Expenses' says to set it up in the Storelah app). The page's "New app" button is the way to the gallery.
  */
 async function NoAppsYet() {
   const starters = featured((await readGallery()).published);

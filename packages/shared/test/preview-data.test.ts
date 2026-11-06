@@ -10,9 +10,12 @@ import { leaderLabel } from "../src/render/leaderboard";
 import type { MoneyFacts } from "../src/money/values";
 import type { TemplateComponent, TemplateSpec } from "../src/templates/spec";
 import * as P from "../src/templates/preview-data";
-import { previewComponentData } from "../src/templates/preview-overview";
-import { sampleRecords } from "../src/templates/sample";
-import { seededSpecs } from "./seeded";
+import { previewComponentData, previewRecords } from "../src/templates/preview-overview";
+import { sampleRecords, type SampleRow } from "../src/templates/sample";
+import { bindSummary } from "../src/blocks/bind";
+import { MONTH_CARD, TO_DO_SPEC, WEEK_CARD } from "../src/templates/todo";
+import { TO_DO_TODAY } from "../src/templates/todo-sample";
+import { defaultSpecs, seededSpecs } from "./seeded";
 
 const TODAY = "2026-10-15";
 
@@ -229,4 +232,76 @@ test("a days read covers at most its days, the last of a longer period, or the d
   assert.deepEqual(read({ by: "calendar", preset: "month" }), { from: "2026-10-01", to: "2026-11-01" });
   assert.deepEqual(read({ by: "calendar", preset: "year" }), { from: addLocalDays("2027-01-01", -MAX_READ_DAYS), to: "2027-01-01" });
   assert.deepEqual(read(), { from: addLocalDays(TODAY, 1 - MAX_READ_DAYS), to: addLocalDays(TODAY, 1) });
+});
+
+// Lim's To-do on the prototype's Sunday, 15 November: this week is 9 to 15 November. A day's to-dos are each list's dated
+// ones, done or not, timed first; an undated one is on no day and counted nowhere, though it was added this week.
+test("To-do's week: each list's dated to-dos by day, done ones in the day's list, undated never, and what's left counted", async () => {
+  const todo = (await defaultSpecs()).find((d) => d.slug === "todo")!;
+  const tables = P.previewTables(todo.spec, previewRecords(todo.spec, TO_DO_TODAY), TO_DO_TODAY);
+  const week = P.previewBlocks(tables.get("work")!, WEEK_CARD.config as unknown as BlocksConfig, TO_DO_TODAY, tables);
+  assert.deepEqual(week.window, { first: "2026-10-26", current: "2026-11-09", last: "2026-12-07" });
+  const page = week.pages!["2026-11-09"];
+  assert.deepEqual([page.page.title, page.page.range, week.pages!["2026-11-16"].page.range], ["November", "This week", "Next week"]);
+  const byDay = (read: string) => {
+    const r = page.reads[read];
+    assert.ok(r.kind === "days");
+    return Object.fromEntries(r.days.map((d) => [d.day, d.rows.map((row) => `${row.data.what}${row.data.done ? " (done)" : ""}`)]));
+  };
+  assert.deepEqual(byDay("work"), {
+    "2026-11-12": ["Investor call (done)"],
+    "2026-11-13": ["Sprint retro (done)", "Reply to Daniel about the API limits (done)", "Fix the login bug on Android"],
+    "2026-11-15": ["Review the pricing deck", "Plan the week"],
+  });
+  assert.deepEqual(byDay("personal"), {
+    "2026-11-11": ["Badminton with the gang (done)"],
+    "2026-11-13": ["Pay the TNB bill (done)"],
+    "2026-11-14": ["Return the library books (done)"],
+    "2026-11-15": ["Call Mum", "Buy groceries"],
+  });
+  // Left this week: Fix the login bug, the pricing deck and Plan the week; Call Mum and the groceries.
+  assert.deepEqual(bindSummary(WEEK_CARD.config.summary, { read: week.reads }), { figure: "5", caption: "to do this week", over: false });
+  const month = P.previewBlocks(tables.get("work")!, MONTH_CARD.config as unknown as BlocksConfig, TO_DO_TODAY, tables);
+  assert.equal(month.pages!["2026-11"].page.title, "This November");
+  assert.deepEqual(bindSummary(MONTH_CARD.config.summary, { read: month.reads }), { figure: "17", caption: "to do this month", over: false });
+});
+
+test("a to-do never ticked is still to do, as Postgres counts it", () => {
+  const spec = { collections: TO_DO_SPEC.collections };
+  const tables = P.previewTables(spec, { work: [{ what: "Standup", date: TO_DO_TODAY }, { what: "Retro", date: TO_DO_TODAY, done: true }], personal: [] }, TO_DO_TODAY);
+  const week = P.previewBlocks(tables.get("work")!, WEEK_CARD.config as unknown as BlocksConfig, TO_DO_TODAY, tables);
+  assert.deepEqual(week.reads.workLeft, { kind: "value", value: 1 });
+});
+
+test("a preview's rows were added when its spec says, and made-up times stand in for the rest", async () => {
+  const todo = (await defaultSpecs()).find((d) => d.slug === "todo")!;
+  const work = P.previewTables(todo.spec, previewRecords(todo.spec, TO_DO_TODAY), TO_DO_TODAY).get("work")!;
+  const snooze = work.entries.find((e) => e.data.what === "Swipe to snooze on Home")!;
+  assert.equal(new Date(snooze.created).toISOString(), "2026-11-15T01:31:00.000Z");
+  const plain = P.previewTables({ collections: todo.spec.collections }, previewRecords(todo.spec, TO_DO_TODAY), TO_DO_TODAY).get("work")!;
+  assert.ok(plain.entries.every((e) => e.created < Date.parse(`${TO_DO_TODAY}T12:00:00+08:00`)));
+});
+
+// One rule for a yes or no (records/filters.ts isYes): only true is yes, and one never set, or null, is no. A card's
+// filter, a page chip and Data's order all read it so; the database reads it the same (src/lib/records.ts yesSql).
+test("a yes or no never set reads as no in every filter, and a set one reads as it always did", () => {
+  const TASKS = { key: "tasks", label: "Tasks", description: "", fields: [{ key: "what", label: "What", type: "text" as const, description: "", options: {} }, { key: "done", label: "Done", type: "boolean" as const, description: "", options: {} }] };
+  const rows: SampleRow[] = [{ what: "ticked", done: true }, { what: "unticked", done: false }, { what: "never", done: null }, { what: "unsaid" }];
+  const t = P.previewTables({ collections: [TASKS] }, { tasks: rows }, TODAY).get("tasks")!;
+  const found = (op: "eq" | "neq", value: boolean) => {
+    const read = P.previewCustom(t, [{ name: "r", kind: "rows", filters: [{ field: "done", op, value }] }], TODAY).r;
+    return read.kind === "rows" ? read.rows.map((r) => String(r.what)).sort() : [];
+  };
+  assert.deepEqual(found("eq", true), ["ticked"]);
+  assert.deepEqual(found("neq", false), ["ticked"]);
+  assert.deepEqual(found("eq", false), ["never", "unsaid", "unticked"]);
+  assert.deepEqual(found("neq", true), ["never", "unsaid", "unticked"]);
+  // Before the rule a row never set matched neither; a row set to yes or no matches exactly what it did.
+  const before = (op: "eq" | "neq", value: boolean) => rows.filter((r) => r.done != null && (r.done === value) === (op !== "neq")).map((r) => r.what).sort();
+  for (const [op, value] of [["eq", true], ["neq", true], ["eq", false], ["neq", false]] as const) {
+    assert.deepEqual(found(op, value).filter((w) => w === "ticked" || w === "unticked"), before(op, value), `${op} ${value}`);
+  }
+  // A chip's "false" keeps them too, as it always has.
+  const chip = P.previewSummary(t, { collection: "tasks", label: "Open", aggregate: "count", period: "all", only: { field: "done", values: ["false"] } }, TODAY);
+  assert.equal(chip.value, 3);
 });

@@ -1,12 +1,12 @@
 # Storelah
 
 Storelah stores what a person says or types as entries in their own apps, and shows those entries back as views. This
-glossary names the things a person meets in those apps and in the templates they start from.
+glossary names the things a person meets in those apps and in the templates they start from: Expenses and To-do.
 
 ## Apps and entries
 
 **App**:
-One of the person's own trackers, such as Gym or Expenses, holding one or more tables.
+One of the person's own trackers, such as Expenses or To-do, holding one or more tables.
 _Avoid_: Project, workspace, tracker
 
 **Component**:
@@ -20,7 +20,12 @@ _Avoid_: Primitive, element
 
 **Table**:
 One kind of thing an app keeps, with the same columns for every entry, like one sheet in a spreadsheet.
-_Avoid_: Collection (in anything a person reads), list
+_Avoid_: Collection (in anything a person reads), list (unless it is one of To-do's)
+
+**List**:
+One of To-do's tables, Work or Personal: to-dos of one part of life, each on its day when it has one. A to-do moves
+between lists and keeps when it was added; a Work to-do also has a type.
+_Avoid_: Category, project, tag
 
 **Entry**:
 One row in a table: one thing said or typed, filed with its values.
@@ -41,8 +46,8 @@ _Avoid_: Change, amendment
 
 **Template**:
 A ready-made app built around one persona's routine; starting from it copies its tables and views into a new app.
-Only Storelah's verified templates are offered (today Expenses alone); people don't publish their own, and a new app
-always starts from one.
+Only Storelah's verified templates are offered (today Expenses and To-do), each once per account; people don't publish
+their own, and a new app always starts from one.
 _Avoid_: Starter (when meaning a featured template), preset, build (for making a new app)
 
 **Persona**:

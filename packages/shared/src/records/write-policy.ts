@@ -24,12 +24,13 @@ export const originOf = (source: string): RowOrigin => (source === "app" ? "app"
 
 /**
  * On an app row, "moveDate" is the calendar's moveStart: a person or Claude may ask for it, and the command writes it as
- * the app. Editing a typed row's date is an "edit".
+ * the app. Editing a typed row's date is an "edit". "moveTable" takes a typed row to another open table of its app, as
+ * a to-do moves from Work to Personal; it's asked of both tables, and the row keeps when it was added.
  */
 const ON_OPEN: Record<WriteActor, Record<RowOrigin, readonly WriteOp[]>> = {
   speech: { person: ["insert", "edit", "delete", "moveTable"], app: [] },
-  person: { person: ["insert", "edit", "delete"], app: ["moveDate"] },
-  claude: { person: ["insert", "edit", "delete"], app: ["moveDate"] },
+  person: { person: ["insert", "edit", "delete", "moveTable"], app: ["moveDate"] },
+  claude: { person: ["insert", "edit", "delete", "moveTable"], app: ["moveDate"] },
   app: { person: ["insert"], app: ["insert", "moveDate"] },
 };
 

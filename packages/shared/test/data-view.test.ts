@@ -11,9 +11,11 @@ import {
   shownCell,
   tableDataOf,
   tableModel,
+  whenCell,
   type TableField,
 } from "../src/templates/data-view";
 import { appConfigOf } from "../src/templates/spec";
+import { TO_DO_SPEC } from "../src/templates/todo";
 import { EXPENSES_V2 } from "./expenses-v2";
 import { ainaCommands, rm } from "./money-fixtures";
 
@@ -161,4 +163,33 @@ test("what she got on a row the app added counts its top-ups and one-offs", () =
 test("money from an earlier pay month says which it counts in", () => {
   assert.equal(countsIn(facts, facts.today), null);
   assert.equal(countsIn(facts, "2026-10-01"), "October");
+});
+
+test("To-do's Data: open ones first, then by day and time, undated last; When joins the day and its time", () => {
+  const todo = tableDataOf(appConfigOf(TO_DO_SPEC));
+  const work = TO_DO_SPEC.collections.find((c) => c.key === "work")!.fields as readonly TableField[];
+  const row = (seq: number, data: Record<string, unknown>) => ({ id: String(seq), seq, source: "form", data });
+  const model = tableModel(work, todo.work, [
+    row(1, { what: "Swipe to snooze", type: "idea" }),
+    row(2, { what: "Investor call", type: "meeting", date: "2026-11-12", time: "11:00", done: true }),
+    row(3, { what: "Plan the week", type: "task", date: "2026-11-15", time: "21:00", done: false }),
+    row(4, { what: "Fix the login bug", type: "task", date: "2026-11-13" }),
+    row(5, { what: "Review the pricing deck", type: "task", date: "2026-11-15", time: "20:00" }),
+    row(6, { what: "1:1 with Farid", type: "meeting", date: "2026-11-18", time: "15:30" }),
+  ], null);
+  assert.deepEqual(model.columns.map((c) => c.label), ["What", "Type", "When", "Done"]);
+  assert.deepEqual(model.rows.map((r) => r.cells[0]), ["Fix the login bug", "Review the pricing deck", "Plan the week", "1:1 with Farid", "Swipe to snooze", "Investor call"]);
+  assert.deepEqual(model.rows[1].cells, ["Review the pricing deck", "Task", "15 November, 8 pm", ""]);
+  assert.deepEqual(model.rows[3].cells.slice(2), ["18 November, 3.30 pm", ""]);
+  assert.deepEqual(model.rows[4].cells, ["Swipe to snooze", "Idea", "", ""]);
+  assert.deepEqual(model.rows[5].cells.slice(2), ["12 November, 11 am", "Yes"]);
+  assert.equal(model.rows[5].said, "Investor call, Type Meeting, When 12 November, 11 am, Done Yes");
+  assert.deepEqual(tableModel(TO_DO_SPEC.collections[1].fields as readonly TableField[], todo.personal, [], null).columns.map((c) => c.label), ["What", "When", "Done"]);
+});
+
+test("a day with no time reads alone, and a time that isn't one as it is", () => {
+  assert.equal(whenCell("2026-11-16", null), "16 November");
+  assert.equal(whenCell("2026-11-16", "noon"), "16 November, noon");
+  assert.equal(whenCell(null, "10:00"), "");
+  assert.equal(shownCell({ key: "done", type: "boolean", options: {} }, false), "");
 });

@@ -22,11 +22,11 @@ export const categoryOptions = TEMPLATE_CATEGORIES.map((value) => ({ value, labe
 export const TEMPLATES_INTRO = "Ready-made apps from Storelah.";
 
 /**
- * The one of Storelah's templates the galleries list: Expenses. Storelah lists only templates it has verified, one at a
- * time (docs/architecture/template-foundation.md, "Expenses only"); the seed takes the others off the gallery, and apps
- * made from them keep working.
+ * Storelah's templates the galleries list, in order: Expenses, then To-do. Storelah lists only templates it has
+ * verified, one at a time (docs/architecture/template-foundation.md, "Expenses only"); the seed takes the others off
+ * the gallery, and apps made from them keep working.
  */
-export const FEATURED_TEMPLATE_SLUGS = ["personal-finance"] as const;
+export const FEATURED_TEMPLATE_SLUGS = ["personal-finance", "todo"] as const;
 
 /** Storelah's featured templates out of a published list, in FEATURED_TEMPLATE_SLUGS order; nothing else. */
 export function featured<T extends { slug: string; isDefault: boolean }>(published: T[]): T[] {

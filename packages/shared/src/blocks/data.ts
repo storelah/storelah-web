@@ -81,7 +81,7 @@ export function planBlocks(config: BlocksConfig, opts: PlanOptions): BlocksPlan 
     keys = [opts.page];
   } else keys = opts.surface === "home" ? [window.current] : aroundCurrent(pages.by, window);
   for (const key of keys) {
-    const info: PageInfo = pageOf(pages.by, key, state);
+    const info: PageInfo = pageOf(pages.by, key, today, state);
     const page = config.values?.page === "money.payMonth" && facts ? { ...wirePayMonth(payMonth(facts, Number(key))), key: info.key, from: info.from, to: info.to, name: info.name } : info;
     plan.pages.push({ key, page: page as BlocksPage["page"] });
     for (const [name, read] of reads) {

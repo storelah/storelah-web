@@ -1,11 +1,15 @@
 /**
  * Changing some of an entry's values in place (PATCH /api/records/[id]): the phone's Home marks a to-do done with it,
- * and a template's widgets tick a to-do off (its done flag and when), or any other partial edit.
+ * and a template's widgets tick a to-do off (its done flag and when), or any other partial edit. It also moves an entry
+ * to another open table of its app, as a to-do moves from Work to Personal, in the same write.
  */
+import { movedRow } from "@storelah/shared/records/move";
 import type { WriteActor } from "@storelah/shared/records/write-policy";
+import { tableDataOf } from "@storelah/shared/templates/data-view";
 import { and, eq } from "drizzle-orm";
-import { withTenant } from "@/lib/db/client";
+import { type Tx, withTenant } from "@/lib/db/client";
 import * as t from "@/lib/db/schema";
+import { serverToday } from "@/lib/money/clock";
 import { editChanges, logsEdit } from "@/lib/record-edits";
 import { noteClaudeChange } from "@/lib/money/store";
 import { limitErrorMessage } from "@/lib/record-limits";
@@ -13,6 +17,21 @@ import { signedKey, writeRecords, writeRefusal } from "@/lib/record-write";
 import { isBlankRecord, validateRecord } from "@/lib/registry/validate";
 
 export type RecordChange = { ok: true; id: string } | { ok: false; errors: string[] };
+
+/** Why a move to a table that isn't another of the entry's own app's is refused. */
+export const OTHER_APP_TABLE = "An entry moves only to another table of its app.";
+
+/** The table `to` with its app's config, when it's another table of the app that holds `from`; else null. */
+async function moveTarget(tx: Tx, tenantId: string, from: string, to: string): Promise<{ id: string; key: string; config: unknown } | null> {
+  const [source] = await tx.select({ appId: t.collections.appId }).from(t.collections).where(and(eq(t.collections.tenantId, tenantId), eq(t.collections.id, from))).limit(1);
+  const [target] = await tx
+    .select({ id: t.collections.id, key: t.collections.key, appId: t.collections.appId, config: t.apps.config })
+    .from(t.collections)
+    .innerJoin(t.apps, eq(t.apps.id, t.collections.appId))
+    .where(and(eq(t.collections.tenantId, tenantId), eq(t.collections.id, to)))
+    .limit(1);
+  return source && target && target.appId === source.appId ? target : null;
+}
 
 /**
  * Merges `patch` over the entry's stored values and keeps the rest. Only the keys of the entry's own table count; the
@@ -25,6 +44,11 @@ export type RecordChange = { ok: true; id: string } | { ok: false; errors: strin
  * change, a done switch flipped in the record sheet too, is a correction. `actor` is who is changing it: a locked table or
  * an app row refuses in words, and so does the guard if it gets that far. Claude's change on a money app posts its
  * notice in the same transaction.
+ *
+ * `to` moves it to that table, which must be another of its app's, and both tables must let `actor` move a row
+ * ("moveTable"). The entry becomes what the voice agent's move makes of it too (movedRow): its values remapped onto the
+ * new table's fields, the patch, in those fields, over them, and the new table's add-form defaults for what's still
+ * empty. It keeps its id and when it was added.
  */
 export async function changeRecord(
   tenantId: string,
@@ -32,26 +56,41 @@ export async function changeRecord(
   patch: Readonly<Record<string, unknown>>,
   actor: WriteActor,
   editor?: { userId: string; intent?: "tick" },
+  to?: string,
 ): Promise<RecordChange | null> {
   const change = withTenant(tenantId, async (tx): Promise<RecordChange | null> => {
     // Locked until the change is written: two changes at once (a tick and its Undo) never lose one another's values.
     const [row] = await tx.select().from(t.records).where(and(eq(t.records.tenantId, tenantId), eq(t.records.id, id))).limit(1).for("update");
     if (!row) return null;
-    const refused = await writeRefusal(tx, tenantId, row.collectionId, actor, "edit", [row.source]);
-    if (refused) return { ok: false, errors: [refused] };
-    const fieldRows = await tx.select().from(t.fields).where(and(eq(t.fields.tenantId, tenantId), eq(t.fields.collectionId, row.collectionId)));
+    const target = to && to !== row.collectionId ? await moveTarget(tx, tenantId, row.collectionId, to) : null;
+    if (to && to !== row.collectionId && !target) return { ok: false, errors: [OTHER_APP_TABLE] };
+    for (const collectionId of target ? [row.collectionId, target.id] : [row.collectionId]) {
+      const refused = await writeRefusal(tx, tenantId, collectionId, actor, target ? "moveTable" : "edit", [row.source]);
+      if (refused) return { ok: false, errors: [refused] };
+    }
+    const collectionId = target?.id ?? row.collectionId;
+    const fieldsOf = (id: string) => tx.select().from(t.fields).where(and(eq(t.fields.tenantId, tenantId), eq(t.fields.collectionId, id)));
+    const fieldRows = await fieldsOf(collectionId);
     const known = new Set(fieldRows.map((f) => f.key));
     const given = Object.entries(patch).filter(([k]) => known.has(k));
-    if (given.length === 0) return { ok: false, errors: ["Change at least one field."] };
-    const merged: Record<string, unknown> = { ...(row.data as Record<string, unknown>), ...Object.fromEntries(given) };
-    for (const [k, v] of given) if (v == null || v === "") delete merged[k];
-    if (isBlankRecord(merged)) return { ok: false, errors: ["Fill in at least one field."] };
+    if (given.length === 0 && !target) return { ok: false, errors: ["Change at least one field."] };
+    let values: Record<string, unknown>;
+    if (target) {
+      const to = { fields: fieldRows, data: tableDataOf(target.config)[target.key] };
+      values = movedRow(await fieldsOf(row.collectionId), to, row.data as Record<string, unknown>, serverToday(), Object.fromEntries(given)).data;
+    } else {
+      values = { ...(row.data as Record<string, unknown>), ...Object.fromEntries(given) };
+      for (const [k, v] of given) if (v == null || v === "") delete values[k];
+    }
+    if (isBlankRecord(values)) return { ok: false, errors: ["Fill in at least one field."] };
     // A person or Claude may give the table's signed amount a negative, so editing another value keeps a stored one.
-    const v = validateRecord(fieldRows, merged, { signed: await signedKey(tx, tenantId, row.collectionId, actor) });
+    const v = validateRecord(fieldRows, values, { signed: await signedKey(tx, tenantId, collectionId, actor) });
     if (!v.ok) return { ok: false, errors: v.errors };
-    const wrote = await writeRecords(tx, { tenantId }, { op: "patch", id, data: v.value });
+    const wrote = target
+      ? await writeRecords(tx, { tenantId }, { op: "moveTable", row, toCollectionId: target.id, data: v.value })
+      : await writeRecords(tx, { tenantId }, { op: "patch", id, data: v.value });
     // Only a patch that changed the row says Claude changed it: the same values again write nothing.
-    if (actor === "claude" && wrote !== 0) await noteClaudeChange(tx, tenantId, row.collectionId);
+    if (actor === "claude" && wrote !== 0) await noteClaudeChange(tx, tenantId, collectionId);
     if (editor && logsEdit(row.source, row.createdAt)) {
       const changes = editChanges(fieldRows, given.map(([k]) => k), row.data as Record<string, unknown>, v.value);
       if (changes.length > 0) {
