@@ -4,7 +4,7 @@ import { DESCRIPTION, SITE_NAME, SLOGAN, siteOrigin } from "@/lib/site";
 import "./marketing.css";
 
 const manrope = Manrope({ variable: "--font-manrope", subsets: ["latin"], display: "swap" });
-/** The app's own face, for the words the hero phone draws over its capture of the app (HeroPhone.tsx). */
+/** The app's own face: the words the hero phone draws over its capture of the app (HeroPhone.tsx), the tours' figures. */
 const geist = Geist({ variable: "--font-geist-sans", subsets: ["latin"], display: "swap" });
 
 /**
@@ -27,11 +27,12 @@ export const viewport: Viewport = { themeColor: "#ffffff" };
 /** The marketing site's own root layout: no app shell, no sign-in, just the page. */
 export default function MarketingLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en" className={`${manrope.variable} ${geist.variable}`}>
+    // Smooth scrolling is for in-page jumps; Next turns it off while it moves between pages (the landing and its tours).
+    <html lang="en" data-scroll-behavior="smooth" className={`${manrope.variable} ${geist.variable}`}>
       <body className="min-h-full overflow-x-clip bg-white text-ink">
         {/* Without script the entrance never runs, so show everything. */}
         <noscript>
-          <style>{"[data-reveal],[data-chat]{opacity:1!important}"}</style>
+          <style>{"[data-reveal],.ri,.sp-said .w,.sp-new [data-cell]{opacity:1!important;transform:none!important}.sp-new{height:auto!important}.sp-old{display:none!important}"}</style>
         </noscript>
         {children}
       </body>

@@ -39,10 +39,18 @@ const ORB = { x: 194.8, y: 797.3, size: 52.7 };
 /** The listening card's waveform: 48 bars (WAVE_BARS), resting heights in a voice-like rise and fall. */
 const BARS = Array.from({ length: 48 }, (_, i) => 0.18 + 0.82 * Math.abs(Math.sin(i * 0.53) * Math.sin(i * 0.21 + 0.6)));
 
-export function HeroPhone({ className }: { className?: string }) {
+/**
+ * `onCapture`: told when the loop's capture is saved (with where its row is on screen, so something beside the phone
+ * can stand level with it) and when the loop clears it again. It changes nothing the phone shows.
+ */
+export function HeroPhone({ className, onCapture }: { className?: string; onCapture?: (state: "saved" | "reset", row?: DOMRect) => void }) {
   const level = useMotionValue(1);
   const [live, setLive] = useState(false);
   const root = useRef<HTMLDivElement>(null);
+  const capture = useRef(onCapture);
+  useEffect(() => {
+    capture.current = onCapture;
+  });
 
   // The orb's bars follow a voice-like pulse while it listens.
   useEffect(() => {
@@ -102,6 +110,7 @@ export function HeroPhone({ className }: { className?: string }) {
       .add([q("step-2"), q("ring"), q("heard")], { opacity: [1, 0], duration: 200 }, L + 4700)
       .add([q("step-3"), q("named")], { opacity: [0, 1], duration: 200 }, L + 4700)
       .add(q("tick"), { opacity: [0, 1], scale: [0.6, 1], duration: 320, ease: "outBack(2)" }, L + 4700)
+      .call(() => capture.current?.("saved", q("job").getBoundingClientRect()), L + 4700)
       // It flies into the app's name in the switcher, leaving the entry in its place.
       .add(q("job"), { x: [u(0), u(-102)], y: [u(0), u(-88)], scale: [1, 0.25], opacity: [1, 0], duration: 450, ease: "inCubic" }, L + 5500)
       .add(q("entry"), { opacity: [0, 1], duration: 300 }, L + 5850);
@@ -112,6 +121,7 @@ export function HeroPhone({ className }: { className?: string }) {
       .add(q("count"), { opacity: [0, 1], duration: 250 }, W + 120)
       // Back to how it was, for the next round.
       .add([q("entry"), q("day"), q("count")], { opacity: 0, duration: 400 }, W + 2800)
+      .call(() => capture.current?.("reset"), W + 2800)
       .add(q("rows"), { y: u(0), duration: 450, ease: "inOutCubic" }, W + 2850)
       .add([q("step-1"), q("ring"), q("heard")], { opacity: 1, duration: 1 }, W + 3300)
       .add([q("step-3"), q("named"), q("tick")], { opacity: 0, duration: 1 }, W + 3300)

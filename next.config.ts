@@ -14,6 +14,8 @@ const nextConfig: NextConfig = {
     return [
       { source: "/connect", headers: noFrames },
       { source: "/connect/:path*", headers: noFrames },
+      // The landing's demo phone runs in a sandboxed frame (an opaque origin), so its own fonts are a cross-origin fetch.
+      { source: "/landing/fonts/:path*", headers: [{ key: "Access-Control-Allow-Origin", value: "*" }] },
     ];
   },
   async redirects() {
