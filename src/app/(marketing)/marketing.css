@@ -756,8 +756,10 @@ body {
   --lead: max(var(--gutter-l), calc((100vw - 1120px) / 2));
   display: flex;
   gap: 20px;
-  margin: 40px -1rem 0;
-  padding: 0 24px 4px var(--lead);
+  /* The row scrolls sideways, so it clips: 8 px of room above and below holds a card's hover lift and focus ring, taken
+     back from the margins so nothing moves. */
+  margin: 32px -1rem -4px;
+  padding: 8px 24px 8px var(--lead);
   overflow-x: auto;
   overscroll-behavior-x: contain;
   scroll-snap-type: x proximity;
@@ -856,7 +858,7 @@ a.tcard:hover .go {
     --card-h: max(320px, calc(100svh - 250px));
     --card-w: min(76vw, calc(var(--card-h) * 0.56));
     gap: 14px;
-    margin-top: 28px;
+    margin-top: 20px;
     padding-right: var(--gutter-r);
     scroll-snap-type: x mandatory;
   }
@@ -1024,13 +1026,15 @@ a.tcard:hover .go {
   top: calc((100svh - var(--ph-h)) / 2);
   width: var(--ph-w);
 }
-/* The last line rests level with the phone, and both leave together. */
+/* Each line is about one screen and snaps as the landing's scenes do (the page's mandatory snapping; every stop kept, as
+   `snap-start snap-always` there). The last line rests level with the phone, and both leave together. */
 .step {
   display: flex;
   flex-direction: column;
   justify-content: center;
   height: 100svh;
   scroll-snap-align: start;
+  scroll-snap-stop: always;
 }
 .ch-steps > .step:last-child {
   height: var(--ph-h);

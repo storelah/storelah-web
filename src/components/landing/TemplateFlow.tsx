@@ -350,6 +350,85 @@ export function TemplateFlow({ tour }: { tour: Tour }) {
     };
   }, [tour.first]);
 
+  // A light wheel guard, as full-page scrollers do it: one gesture moves one step, and never two, however hard the flick,
+  // while a fresh swipe is taken at once. The first event of a gesture scrolls to the next (or previous) stop in a quick
+  // ease-out; events are ignored while that runs. Once it lands, a new gesture starts as soon as the wheel has been
+  // quiet for a moment, or a push rises against the decaying momentum tail; the tail itself is ignored. CSS snapping
+  // (every step a stop, as on the landing) still serves the keyboard, touch and the scrollbar.
+  useEffect(() => {
+    const root = document.documentElement;
+    const QUIET_MS = 90;
+    const MOVE_MS = 450;
+    const stops = () => {
+      const vh = window.innerHeight;
+      const max = root.scrollHeight - vh;
+      return [...document.querySelectorAll<HTMLElement>(".flow .step, .endrow")]
+        .map((el) => {
+          const align = getComputedStyle(el).scrollSnapAlign.split(" ").pop();
+          const r = el.getBoundingClientRect();
+          const top = r.top + window.scrollY;
+          const y = align === "start" ? top : align === "end" ? top + r.height - vh : top + r.height / 2 - vh / 2;
+          return Math.round(Math.max(0, Math.min(max, y)));
+        })
+        .sort((a, b) => a - b);
+    };
+    let moving = false;
+    let lastT = 0;
+    let lastAbs = 0;
+    let raf = 0;
+    const jump = (y: number) => window.scrollTo({ top: y, behavior: "instant" });
+    const land = (to: number) => {
+      jump(to);
+      root.style.scrollSnapType = "";
+      root.style.scrollBehavior = "";
+      moving = false;
+    };
+    const move = (to: number) => {
+      if (reduced()) {
+        jump(to);
+        return;
+      }
+      // Snapping would pull each frame of the glide to a stop, so it rests until the glide lands on one.
+      moving = true;
+      root.style.scrollSnapType = "none";
+      root.style.scrollBehavior = "auto";
+      const from = window.scrollY;
+      const t0 = performance.now();
+      const frame = (t: number) => {
+        const k = Math.min(1, (t - t0) / MOVE_MS);
+        if (k >= 1) {
+          raf = 0;
+          land(to);
+          return;
+        }
+        jump(from + (to - from) * (1 - Math.pow(1 - k, 3)));
+        raf = requestAnimationFrame(frame);
+      };
+      raf = requestAnimationFrame(frame);
+    };
+    const onWheel = (e: WheelEvent) => {
+      if (e.ctrlKey || Math.abs(e.deltaX) > Math.abs(e.deltaY)) return;
+      e.preventDefault();
+      const now = performance.now();
+      const abs = Math.abs(e.deltaY);
+      const fresh = !moving && (now - lastT > QUIET_MS || (abs > lastAbs * 1.5 && abs - lastAbs >= 4));
+      lastT = now;
+      lastAbs = abs;
+      if (!fresh || abs < 4) return;
+      const y = window.scrollY;
+      const ys = stops();
+      const to = e.deltaY > 0 ? ys.find((v) => v > y + 2) : ys.reverse().find((v) => v < y - 2);
+      if (to !== undefined) move(to);
+    };
+    window.addEventListener("wheel", onWheel, { passive: false });
+    return () => {
+      window.removeEventListener("wheel", onWheel);
+      cancelAnimationFrame(raf);
+      root.style.scrollSnapType = "";
+      root.style.scrollBehavior = "";
+    };
+  }, []);
+
   const onMessage = (d: DemoMessage) => {
     const f = d.figures;
     if (!f) return;
