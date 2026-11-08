@@ -11,7 +11,10 @@ import { isComponentType, migrateConfig, type TableConfig, type UpcomingConfig }
 import { lintCustom, type CustomConfig } from "@/lib/registry/custom";
 import { validateComponentConfig } from "@/lib/registry/validate";
 import { cachedSchema, invalidateTenantSchema } from "@/lib/ingest/schema-cache";
-import { countRecords, tablePage, todayEntries, type DataOrder } from "@/lib/records";
+import { countRecords, tableCount, tablePage, todayEntries, type DataOrder, type DayRange } from "@/lib/records";
+import { MAX_SEARCH, type ColumnSort, type DataPeriod, type DataQuery } from "@/lib/data-query";
+import { resolvePeriod } from "@storelah/shared/records/period-preset";
+import type { TableData } from "@storelah/shared/templates/spec";
 import { captureConfig } from "@/lib/ingest/config";
 import type { PendingEntry } from "@storelah/shared/domain/dto";
 import type { ResponseOf } from "@storelah/shared/api/contracts";
@@ -276,23 +279,69 @@ export async function getCollectionContext(tenantId: string, collectionId: strin
   });
 }
 
-/** The most of a search that counts: past this she's typing a sentence, not looking for a row. */
-const MAX_SEARCH = 100;
+/** What narrows and orders a Data table besides its search (src/lib/data-query.ts), already checked against its fields. */
+export type DataNarrowing = Pick<DataQuery, "filters" | "period" | "sort">;
+
+/**
+ * A column's order as a Data order: its field, and for a When column (To-do's) the time after the day, in the same
+ * direction. The entry number breaks ties (dataOrderSql), so pages never overlap.
+ */
+export function columnOrder(data: TableData | undefined, sort: ColumnSort): DataOrder {
+  const when = data?.columns.find((c) => "when" in c && c.when.date === sort.field);
+  const time = when && "when" in when ? when.when.time : undefined;
+  return time ? [{ by: sort.field, dir: sort.dir }, { by: time, dir: sort.dir }] : [{ by: sort.field, dir: sort.dir }];
+}
+
+/** A Data period's days, today's in the app time zone; null for all. */
+function periodDays(period: DataPeriod | null): DayRange | null {
+  if (!period) return null;
+  const resolved = resolvePeriod(period);
+  return "range" in resolved ? resolved.range : null;
+}
+
+/**
+ * What a Data table's pages read with: its config and order, the search in the words Data shows, the filters and the
+ * period on its own date. One place, so the web page's first page and the rows route's next pages agree on the cursor.
+ */
+function dataPageArgs(appConfig: unknown, col: CollectionWithFields, q: string | null, order: "added" | undefined, narrow: DataNarrowing | undefined) {
+  const data = tableDataOf(appConfig)[col.key];
+  const words = q?.trim().slice(0, MAX_SEARCH);
+  const search = words ? { q: words, columns: data?.columns } : undefined;
+  const base = order ? { ...fullTableConfig(col), order } : myDataConfig(appConfig, col);
+  // A column's order replaces the table's own; Recently added keeps its own.
+  const cfg = !order && narrow?.sort ? { ...base, order: columnOrder(data, narrow.sort) } : base;
+  const range = col.dateFieldKey ? periodDays(narrow?.period ?? null) : null;
+  return { cfg, search, filters: narrow?.filters, range };
+}
 
 /**
  * A page of GET /api/collections/[id]/rows: in the table's `data.sort` when its app keeps one, else as "My data" is, and
  * narrowed by `q` in the words Data shows, with "Added by" when the table has that column. `order: "added"` reads the
- * newest added first instead, a page at a time: To-do's Recently added reads each list's first.
+ * newest added first instead, a page at a time: To-do's Recently added reads each list's first. `narrow` (the web's
+ * Data page) adds filters, a period and a column's order; a narrowed first page says how many match (`matched`), as a
+ * search's does.
  */
-export async function tableRowsPage(tenantId: string, col: CollectionWithFields, cursor: string | null, q: string | null, order?: "added") {
+export async function tableRowsPage(tenantId: string, col: CollectionWithFields, cursor: string | null, q: string | null, order?: "added", narrow?: DataNarrowing) {
   const [app] = await withTenant(tenantId, (tx) =>
     tx.select({ config: t.apps.config }).from(t.apps).where(and(eq(t.apps.tenantId, tenantId), eq(t.apps.id, col.appId))).limit(1),
   );
-  const data = tableDataOf(app?.config)[col.key];
-  const words = q?.trim().slice(0, MAX_SEARCH);
-  const search = words ? { q: words, columns: data?.columns } : undefined;
-  const cfg = order ? { ...fullTableConfig(col), order } : myDataConfig(app?.config, col);
-  return tablePage(tenantId, col, cfg, cursor, undefined, search);
+  const { cfg, search, filters, range } = dataPageArgs(app?.config, col, q, order, narrow);
+  const page = await tablePage(tenantId, col, cfg, cursor, filters, search, range);
+  if (cursor || page.matched !== undefined || (!filters?.length && !range)) return page;
+  return { ...page, matched: await tableCount(tenantId, col, { filters, search, range }) };
+}
+
+/**
+ * The web's Data page for one table (src/app/(app)/apps/[slug]/page.tsx): its first page under `query` and how many rows
+ * it shows under the same narrowing (the count pill). Newest added first until a column is picked (the rows route's
+ * `order=added`, which its Load more asks for too, so the cursor goes on in the same order); the phone's Data keeps its
+ * table's own order.
+ */
+export async function dataTablePage(tenantId: string, appConfig: unknown, col: CollectionWithFields, query: DataQuery) {
+  const { cfg, search, filters, range } = dataPageArgs(appConfig, col, query.q, query.sort ? undefined : "added", query);
+  // A search's first page counts its matches itself.
+  const [page, count] = await Promise.all([tablePage(tenantId, col, cfg, null, filters, search, range), search ? null : tableCount(tenantId, col, { filters, range })]);
+  return { page, total: page.matched ?? count ?? 0 };
 }
 
 /**

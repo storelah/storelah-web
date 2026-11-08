@@ -569,9 +569,20 @@ function searchWhere(col: Col, { q, columns }: RowSearch): SQL {
 }
 
 /**
+ * What narrows a table's rows, all ANDed: a search, the page filters, and a range of days on the collection's own date
+ * (occurred_at). The web's Data page sends all three (src/lib/data-query.ts); a component sends its filters only.
+ */
+export type RowsNarrow = { filters?: PageFilter[]; search?: RowSearch; range?: DayRange | null };
+
+function narrowWhere(col: Col, { filters, search, range }: RowsNarrow): SQL {
+  return sql`${search ? searchWhere(col, search) : sql``} ${pageWhere(col, filters)} ${rangeSql(range ?? null)}`;
+}
+
+/**
  * One page of a table component (pageRows, with the page filters), or of a search, which also says how many match. A
- * Data table's `order` (myDataConfig) takes the place of the component's `sort`: by its keyset when it is one
- * (keysetOf), else by offset; `added` reads the newest added first.
+ * Data table's `order` (myDataConfig, or a column's order from the web's Data page) takes the place of the component's
+ * `sort`: by its keyset when it is one (keysetOf), else by offset; `added` reads the newest added first. A search, the
+ * filters and `range` narrow together.
  */
 export async function tablePage(
   tenantId: string,
@@ -580,9 +591,10 @@ export async function tablePage(
   cursor?: string | null,
   filters?: PageFilter[],
   search?: RowSearch,
+  range?: DayRange | null,
 ): Promise<TablePage & { matched?: number }> {
   const size = Math.min(cfg.limit ?? PAGE_SIZE, MAX_PAGE_SIZE);
-  const where = search ? searchWhere(col, search) : pageWhere(col, filters);
+  const where = narrowWhere(col, { filters, search, range });
   const order = cfg.order;
   const keyset = order && order !== "added" ? keysetOf(col, order) : null;
   const sort: PageSort = !order ? cfg.sort : order === "added" ? { added: true } : keyset ? keyset.sort : { keys: order };
@@ -611,6 +623,16 @@ export async function countRecords(tenantId: string, collectionId: string, filte
     return rows[0]?.n ?? 0;
   }
   return boundedCount(tenantId, collectionId, pageWhere({ id: collectionId }, filters));
+}
+
+/**
+ * How many entries a Data table shows under `narrow`: countRecords' kept record_count when nothing narrows it, else an
+ * exact count over the same WHERE its pages read (narrowWhere), bounded the same way.
+ */
+export async function tableCount(tenantId: string, col: Col, narrow: RowsNarrow): Promise<number> {
+  const active = !!narrow.search || !!narrow.range || (narrow.filters ?? []).some((f) => f.collectionId === col.id && f.values.length > 0);
+  if (!active) return countRecords(tenantId, col.id);
+  return boundedCount(tenantId, col.id, narrowWhere(col, narrow));
 }
 
 // ---- calendar and day buckets ------------------------------------------------
