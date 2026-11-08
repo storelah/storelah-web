@@ -27,7 +27,7 @@ export default async function TourPage({ params }: { params: Promise<{ slug: str
   return (
     <>
       <header className="tbar">
-        <Link href="/" aria-label="Back to storelah">
+        <Link href="/#templates" aria-label="Back to storelah">
           ← storelah
         </Link>
       </header>

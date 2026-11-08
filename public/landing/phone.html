@@ -14,7 +14,10 @@
   - the #embed style below, and its hash class in the app's script;
   - a keyboard's focus given back only when the phone is not in a frame (the three `window.parent === window` guards);
   - the window.POC hook and its "poc-ready" at the end of the app's script;
-  - the LANDING-DEMO block after it (its own comment lists the demos).
+  - the LANDING-DEMO block after it (its own comment lists the demos);
+  - Expenses' setup revision, still under review (design v66: Balance and Savings words, the saving plan in ringgit,
+    commitments added in a drawer under a glass header, a summary before Start). poc.html takes it once approved;
+    until then, a refresh from poc.html keeps this revision.
   Refresh it from the POC when the POC changes: copy poc.html again, then re-apply these additions.
   For now it stays on the POC's version 65 on purpose. The POC's version 67 round for To-do (the summary of what's
   overdue and upcoming, the week as one table, the month's new header) is a prototype the founder hasn't approved
@@ -340,30 +343,15 @@ body.anno .cno { display: block; }
 .wheel .it[aria-selected="true"] { color: var(--brand-ink); font-weight: 600; font-size: 24px; }
 .picked { text-align: center; color: var(--ink-2); padding: 0 12px; text-wrap: balance; }
 .picked b { color: var(--ink); font-weight: 600; }
-.clist { display: grid; align-content: start; background: var(--surface); border-radius: 20px; overflow-y: auto; flex: 1 1 auto; min-height: 120px; max-height: 300px; }
-.clist .ci { display: grid; grid-template-columns: minmax(0, 1fr) auto 32px; gap: 0 8px; padding: 6px 6px 6px 16px; border-bottom: 1px solid var(--line); align-items: center; }
-.clist .ci:last-child { border-bottom: 0; }
-.clist .d { font-size: 14px; line-height: 18px; color: var(--ink-3); grid-column: 1; }
-.clist .a { grid-row: 1 / span 2; grid-column: 2; }
-.clist .x { grid-row: 1 / span 2; grid-column: 3; width: 32px; height: 32px; border-radius: 50%; color: var(--ink-3i); display: grid; place-items: center; }
-.addrow { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) 70px 40px; gap: 6px; flex: none; }
-.addrow input, .addrow select, .field input { min-width: 0; width: 100%; border: 0; background: var(--surface); color: var(--ink); border-radius: 10px; padding: 9px 10px; font-size: 18px; line-height: 24px; outline: none; }
-.addrow input:focus, .addrow select:focus, .field input:focus { box-shadow: inset 0 0 0 1.5px var(--brand); }
-.addrow input.bad, .field input.bad { box-shadow: inset 0 0 0 1.5px var(--c-over); }
-.addrow button { border-radius: 10px; background: var(--brand); color: var(--on-brand); display: grid; place-items: center; }
+.field input { min-width: 0; width: 100%; border: 0; background: var(--surface); color: var(--ink); border-radius: 10px; padding: 9px 10px; font-size: 18px; line-height: 24px; outline: none; }
+.field input:focus { box-shadow: inset 0 0 0 1.5px var(--brand); }
+.field input.bad { box-shadow: inset 0 0 0 1.5px var(--c-over); }
 .tally { padding: 12px 16px; border-radius: 20px; background: var(--surface); display: grid; gap: 4px; flex: none; font-size: 16px; line-height: 22px; }
 .tally .r { display: flex; justify-content: space-between; gap: 10px; }
 .tally .r span:first-child { color: var(--ink-2); }
 .tally .r.total { border-top: 1px solid var(--line-strong); padding-top: 6px; margin-top: 2px; font-weight: 600; font-size: 18px; line-height: 24px; }
 .tally .r.total span:first-child { color: var(--ink); }
 .tally.bad .r.total, .tally.bad .r.total span:first-child { color: var(--c-over); }
-.seg4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
-.seg4 button { height: 52px; border-radius: 14px; background: var(--surface); font-weight: 600; font-size: 18px; }
-.seg4 button[aria-pressed="true"] { background: var(--brand); color: var(--on-brand); }
-.ready { display: grid; gap: 4px; justify-items: center; text-align: center; padding: 72px 8px 8px; }
-.ready .l { color: var(--ink-2); }
-.ready .big { font-weight: 600; font-size: 64px; line-height: 70px; letter-spacing: -2px; }
-.ready .u { color: var(--ink-2); }
 .was { display: flex; align-items: baseline; justify-content: center; gap: 10px; flex-wrap: wrap; min-height: 40px; }
 .was .now { font-weight: 600; font-size: 32px; line-height: 38px; letter-spacing: -.6px; }
 .was .old { font-size: 17px; color: var(--ink-3); text-decoration: line-through; }
@@ -720,7 +708,6 @@ table.ltable { table-layout: fixed; border-collapse: separate; border-spacing: 0
 .fixing .money-field.small { box-shadow: none; }
 .fixing .money-field.small:focus-within { box-shadow: inset 0 0 0 1.5px var(--brand); }
 .fixing .money-field.small.bad { box-shadow: inset 0 0 0 1.5px var(--c-over); }
-.ci[role="button"] { cursor: pointer; }
 .rows-empty { padding: 16px; border-top: 1px solid var(--paper-line); color: var(--paper-ink-3); font-size: 15px; line-height: 20px; }
 .nlist { margin-top: 16px; display: grid; }
 .nrow { display: flex; flex-direction: column; justify-content: center; min-height: 56px; border-top: 1px solid var(--band-line); }
@@ -991,6 +978,79 @@ table.ltable { table-layout: fixed; border-collapse: separate; border-spacing: 0
 .claudeb .okdot { box-shadow: 0 0 0 2px var(--glass-ring); }
 .apage.app-hd .abar { --glass-fill: rgba(255, 255, 255, .8); --glass-on: rgba(255, 255, 255, .95); --glass-hi: rgba(255, 255, 255, .95); --glass-edge: rgba(255, 255, 255, .5); --glass-drop: rgba(0, 0, 0, .16); --glass-ring: var(--paper-ring); }
 .apage.app-hd .abar .glassbtn { color: #0a0a0a; }
+/* ---- v66: setup in Balance, Savings and To spend. Commitments as Data's rows, each added or changed in a drawer; the
+   saving plan as ready amounts; a summary page before Start. ---- */
+/* Commitments: full width, 48 px rows on hairlines, under a header of glass (the glass buttons' fill, top highlight, edge
+   and soft drop, as a rounded bar 8 px in from each side, its columns over the rows' columns); the last row adds one and
+   any row opens in the same drawer. The running total and Next stay at the foot. */
+.ctab { margin: 0 -16px; flex: none; }
+.ctab .chd, .ctab .crow { display: grid; grid-template-columns: minmax(0, 1fr) 116px 76px; align-items: center; }
+.ctab .chd { grid-template-columns: minmax(0, 1fr) 116px 68px; height: 36px; margin: 0 8px 6px; border-radius: 12px; background: var(--glass-fill); -webkit-backdrop-filter: blur(16px) saturate(1.5); backdrop-filter: blur(16px) saturate(1.5); box-shadow: inset 0 1px 0 var(--glass-hi), inset 0 0 0 .5px var(--glass-edge), 0 1px 2px var(--glass-drop); font-weight: 500; font-size: 15px; line-height: 20px; color: var(--ink-3); }
+.ctab .chd span:first-child { padding-left: 8px; }
+.ctab .crow { width: 100%; height: 48px; border-bottom: 1px solid var(--line); font-size: 18px; line-height: 24px; text-align: left; color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.ctab .crow:active { background: var(--surface); }
+.ctab .crow.fresh { background: var(--new); }
+.ctab .crow:focus-visible { outline-offset: -2px; }
+.ctab .chd span, .ctab .crow span { min-width: 0; padding: 0 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ctab .crow span:first-child { padding-left: 16px; }
+.ctab .crow .w { color: var(--ink); }
+.ctab .a { text-align: right; }
+.cadd { display: flex; align-items: center; gap: 10px; width: 100%; height: 52px; padding: 0 16px; border-bottom: 1px solid var(--line); color: var(--brand-ink); font-weight: 500; font-size: 18px; line-height: 24px; }
+.cadd svg { flex: none; }
+/* The running total at the foot, read across: Salary − Commitments = Balance. */
+.ctally { display: flex; align-items: flex-end; justify-content: space-between; gap: 8px; padding: 12px 16px; border-radius: 20px; background: var(--surface); }
+.ctally div { display: grid; gap: 2px; min-width: 0; }
+.ctally span { font-size: 14px; line-height: 18px; color: var(--ink-3); white-space: nowrap; }
+.ctally b { font-weight: 500; font-size: 18px; line-height: 24px; font-variant-numeric: tabular-nums; }
+.ctally i { font-style: normal; font-size: 18px; line-height: 24px; color: var(--ink-3); }
+.ctally .t { text-align: right; }
+.ctally .t b { font-weight: 600; }
+.ctally.bad .t span, .ctally.bad .t b { color: var(--c-over); }
+.cadd:active { background: var(--surface); }
+.cadd:focus-visible { outline-offset: -2px; }
+/* The drawer's day: the day typed, then its ending and "of each month" after it. */
+.day-field { display: flex; align-items: baseline; padding: 9px 10px; border-radius: 10px; background: var(--surface); font-size: 18px; line-height: 24px; cursor: text; }
+.field .day-field input { flex: none; padding: 0; border-radius: 0; background: transparent; font: inherit; font-variant-numeric: normal; }
+.sheet-up .field .day-field input:focus { background: transparent; box-shadow: none; }
+.day-field input::placeholder { color: var(--ink-3); }
+.day-field .of { color: var(--ink-3); white-space: nowrap; }
+.day-field .of b { font-weight: 400; color: var(--ink); }
+.day-field .of[hidden] { display: none; }
+.sheet-up .day-field:focus-within { background: var(--surface-2); }
+.day-field.bad, .sheet-up .day-field.bad { box-shadow: inset 0 0 0 1.5px var(--c-over); }
+/* The saving plan: four ready amounts sized to the balance, one box for another, and a live line under them. */
+.amts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; flex: none; }
+.amts button { height: 60px; border-radius: 16px; background: var(--surface); font-weight: 600; font-size: 20px; line-height: 26px; letter-spacing: -.3px; }
+.amts button[aria-checked="true"] { background: var(--brand); color: var(--on-brand); }
+.money-field.other { align-items: center; height: 60px; padding: 0 16px; border-radius: 16px; box-shadow: none; }
+.money-field.other span { font-size: 20px; }
+.money-field.other:not(.filled) span { display: none; }
+.money-field.other input { font-size: 20px; line-height: 26px; letter-spacing: -.3px; }
+.money-field.other input::placeholder { color: var(--ink-3); font-weight: 500; }
+.money-field.other:focus-within, .money-field.other.on { box-shadow: inset 0 0 0 2px var(--brand); }
+.money-field.other.bad { box-shadow: inset 0 0 0 2px var(--c-over); }
+.save-line { min-height: 22px; color: var(--ink-2); flex: none; }
+.save-line b { font-weight: 600; color: var(--ink); }
+.save-line.bad { color: var(--c-over); font-weight: 500; }
+/* The summary: where each month's salary goes, the pay month as its days, the daily rate, then Start at the very end. */
+:root { --sum-total: var(--ink-3i); --sum-commit: var(--cal-commit); --sum-save: var(--b2); --sum-spend: var(--cal-spend); }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --sum-save: #4d82ff; --sum-spend: #b98300; } }
+:root[data-theme="dark"] { --sum-save: #4d82ff; --sum-spend: #b98300; }
+.sum .card { flex: none; padding: 16px; }
+.wf { display: grid; gap: 14px; margin-top: 14px; }
+.wf-lab { display: flex; justify-content: space-between; gap: 12px; font-size: 17px; line-height: 22px; color: var(--ink-2); }
+.wf-lab .v { color: var(--ink); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.wf-row.tot .wf-lab, .wf-row.tot .wf-lab .v { color: var(--ink); font-weight: 600; }
+.wf-bar { position: relative; height: 10px; margin-top: 8px; border-radius: 4px; background: var(--bg); }
+.wf-bar i { position: absolute; top: 0; bottom: 0; border-radius: 4px; }
+.spm .cfig { margin-top: 2px; }
+.dstrip { display: flex; gap: 2px; height: 28px; margin-top: 14px; }
+.dstrip i { flex: 1 1 0; min-width: 0; border-radius: 3px; background: var(--sum-spend); }
+.daxis { display: flex; justify-content: space-between; margin-top: 6px; font-size: 13px; line-height: 16px; color: var(--ink-3); }
+.srate { display: grid; justify-items: center; gap: 2px; padding: 28px 0 4px; text-align: center; flex: none; }
+.srate .l, .srate .u { color: var(--ink-2); }
+.srate .big { font-weight: 600; font-size: 64px; line-height: 70px; letter-spacing: -2px; font-variant-numeric: proportional-nums; }
+.sum .foot { position: static; background: none; }
 </style>
 <div class="stage">
   <div class="device">
@@ -1099,6 +1159,7 @@ table.ltable { table-layout: fixed; border-collapse: separate; border-spacing: 0
     search: svg(18, `<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>`, 1.7),
     plus: svg(16, `<path d="M12 5v14M5 12h14"/>`, 2),
     plusBig: svg(26, `<path d="M12 5v14M5 12h14"/>`, 2.2),
+    plusCircle: svg(22, `<circle cx="12" cy="12" r="9.25"/><path d="M12 8v8M8 12h8"/>`, 1.8),
     claude: (w = 16) => `<svg width="${w}" height="${w}" viewBox="0 0 24 24" aria-hidden="true"><g transform="translate(12 12)" fill="#D97757">${Array.from({ length: 12 }, (_, k) => `<rect x="-1.25" y="-11" width="2.5" height="8.5" rx="1.25" transform="rotate(${k * 30})"/>`).join("")}</g></svg>`,
     close: (c = 16) => svg(c, `<path d="M18 6 6 18M6 6l12 12"/>`, 2),
     tick: svg(14, `<path d="M5 12.5 10 17 19 7"/>`, 2.6),
@@ -1217,7 +1278,8 @@ table.ltable { table-layout: fixed; border-collapse: separate; border-spacing: 0
       payday: 25, // 1–31, or "last"; a day a month does not have falls on its last day
       nextPayday: null, // a new payday, from the next row on
       moved: {}, // pay months whose start was moved, by offset
-      plans: [{ seq: 1, keep: 20, from: new Date(2026, 5, 25) }],
+      // Aina saves RM 254 a month (a fifth of her RM 1,270 balance), so today's figures are the approved ones.
+      plans: [{ seq: 1, save: 254, from: new Date(2026, 5, 25) }],
       commits: ROWS(),
       repeats: [{ id: 1, what: "Salary", day: 25, main: true, steps: [{ from: new Date(2026, 5, 25), amount: 3300 }], until: null }],
       money: seedMoney(),
@@ -1299,7 +1361,7 @@ table.ltable { table-layout: fixed; border-collapse: separate; border-spacing: 0
     return [...out.values()];
   }
   // The Plan and monthly amounts go by the natural date of a pay month: moving its start only changes where it shows.
-  const keepOn = (date) => { const ps = S.plans.slice().sort((x, y) => x.from - y.from); return (ps.filter((p) => p.from <= date).pop() || ps[0]).keep; };
+  const saveOn = (date) => { const ps = S.plans.slice().sort((x, y) => x.from - y.from); return (ps.filter((p) => p.from <= date).pop() || ps[0]).save; };
   const planFor = (o, plans = S.plans, payday) => { const ps = plans.slice().sort((x, y) => x.from - y.from); const at = payday !== undefined ? plainStart(o, payday) : defaultStart(o); return ps.filter((p) => p.from <= at).pop() || ps[0]; };
   // Where a natural pay-month date shows now that a month may have moved.
   const shownStart = (date) => { for (let o = -8; o <= 12; o++) if (sameDay(defaultStart(o), date)) return payStart(o); return date; };
@@ -1350,10 +1412,10 @@ table.ltable { table-layout: fixed; border-collapse: separate; border-spacing: 0
     }
   }
   const stepsWith = (r, F, amount) => r.steps.filter((st) => !sameDay(st.from, F)).concat({ from: F, amount }).sort((x, y) => x.from - y.from);
-  // Kept in the months a moved start touches, by name: only months that have started.
+  // The balance in the months a moved start touches, by name: only months that have started.
   function keptNames(o) {
     const names = [o - 1, o].filter((k) => k <= 0 && k >= S.firstO).map(monthOf);
-    return names.length ? `Kept in ${andList(names)}` : "";
+    return names.length ? `The balance in ${andList(names)}` : "";
   }
 
   // ---- spending: by date ------------------------------------------------------------------------------------------
@@ -1366,7 +1428,8 @@ table.ltable { table-layout: fixed; border-collapse: separate; border-spacing: 0
   // A day can show its spending once it has come, and the first month knows nothing from before setup.
   const canSpend = (d) => d <= TODAY && !(S.firstMonth && d < TODAY);
   const spentFor = (o) => { const a = payStart(o), b = payEnd(o); return sum2(spendRows().filter((e) => e.date >= a && e.date <= b).map((e) => e.amount)); };
-  const freeFor = (o, list = S.commits, plan = planFor(o), payday, income = incomeFor(o)) => Math.max(0, income - commitsIn(o, list, payday)) * (1 - plan.keep / 100);
+  // To spend: the balance (money in, less commitments) less the savings planned.
+  const freeFor = (o, list = S.commits, plan = planFor(o), payday, income = incomeFor(o)) => Math.max(0, income - commitsIn(o, list, payday) - plan.save);
   const perDay = (o, list, plan, payday) => freeFor(o, list, plan, payday) / payLen(o, payday);
   const keptFor = (o) => incomeFor(o) - commitsIn(o) - spentFor(o);
   function current() {
@@ -1395,12 +1458,13 @@ table.ltable { table-layout: fixed; border-collapse: separate; border-spacing: 0
   function draftFor(mode) {
     if (mode === "setup") {
       const main = S.repeats.find((r) => r.main) || S.repeats[0], salary = main ? amountOn(main, TODAY) : 0;
-      return { mode, salary: salary || 3300, payday: S.payday, keep: planFor(0).keep, commits: [...inEffectOn(S.commits, TODAY).values()].map((c) => ({ ...c })), from: 1 };
+      // The saving plan starts unpicked: the person chooses an amount.
+      return { mode, salary: salary || 3300, payday: S.payday, save: null, commits: [...inEffectOn(S.commits, TODAY).values()].map((c) => ({ ...c })), from: 1 };
     }
     // A name's end is its newest row's, even when a later row hasn't started yet.
     const plan = planFor(1), commits = [...inEffectOn(S.commits, payStart(1)).values()].map((c) => ({ ...c, until: newestOf(c.what).until }));
-    return { mode, salary: incomeFor(1), payday: S.payday, keep: plan.keep, commits: commits.map((c) => ({ ...c })), from: 1,
-      base: { keep: plan.keep, commits: commits.map((c) => ({ ...c })) } };
+    return { mode, salary: incomeFor(1), payday: S.payday, save: plan.save, commits: commits.map((c) => ({ ...c })), from: 1,
+      base: { save: plan.save, commits: commits.map((c) => ({ ...c })) } };
   }
   // The commitments after a change from a date: changed or new rows count from it, removed ones end the day before.
   function applyChange(list, rows, from) {
@@ -1426,7 +1490,7 @@ table.ltable { table-layout: fixed; border-collapse: separate; border-spacing: 0
     for (const c of commits) { const b = was.get(norm(c.what)); if (!b || b.amount !== c.amount || b.day !== c.day) at.set(norm(c.what), c); }
     return [...at.values()];
   }
-  const planChanged = () => S.draft.keep !== S.draft.base.keep;
+  const planChanged = () => S.draft.save !== S.draft.base.save;
   const untilKey = (c) => (c.until ? c.until.getTime() : 0);
   // An end date set or moved: it applies as it is, with no start to ask about.
   function endRows() {
@@ -1441,7 +1505,7 @@ table.ltable { table-layout: fixed; border-collapse: separate; border-spacing: 0
   // What this change does, against what stood on the chosen date, shown above the date so the date has a subject.
   function changeRows(F, N) {
     const d = S.draft, b = d.base, rows = [];
-    if (d.keep !== b.keep) rows.push(["Keep", `${N ? keepOn(N) : b.keep}% → ${d.keep}%`]);
+    if (d.save !== b.save) rows.push(["Savings", `RM ${rm(N ? saveOn(N) : b.save)} → RM ${rm(d.save)}`]);
     const was = new Map(b.commits.map((c) => [norm(c.what), c])), now = new Set(d.commits.map((c) => norm(c.what)));
     const at = F ? inEffectOn(S.commits, F) : new Map();
     for (const c of d.commits) {
@@ -1464,11 +1528,15 @@ table.ltable { table-layout: fixed; border-collapse: separate; border-spacing: 0
     }
   }
   // The steps of a change: only the page for what changed, then when it starts.
-  const CHANGE_PATHS = { commits: ["commits", "when"], keep: ["keep", "when"] };
+  const CHANGE_PATHS = { commits: ["commits", "when"], save: ["save", "when"] };
   const stepNo = (here, n) => { const pth = S.draft && S.draft.path; return !pth ? n : pth.length === 1 ? 0 : pth.indexOf(here) + 1; };
   const nextOf = (here, normal) => { const pth = S.draft && S.draft.path; return pth ? pth[pth.indexOf(here) + 1] : normal; };
   const draftTotal = () => S.draft.commits.reduce((s, c) => s + c.amount, 0);
-  const draftPlan = () => ({ keep: S.draft.keep });
+  const draftPlan = () => ({ save: S.draft.save });
+  // The ready amounts for a balance: about a tenth, a quarter, two fifths and three fifths of it, each rounded to its
+  // leading digit (RM 1,270: 100, 300, 500, 800).
+  const roundTo = (x) => { if (x < 1) return 0; const p = 10 ** Math.floor(Math.log10(x)); return Math.round(x / p) * p; };
+  const readyAmounts = (balance) => [...new Set([0.1, 0.25, 0.4, 0.6].map((k) => roundTo(balance * k)))].filter((a) => a > 0 && a <= balance);
 
   // ---- pieces --------------------------------------------------------------------------------------------------
   const backBtn = () => `<button type="button" class="glassbtn" data-act="back" aria-label="Back">${I.back}</button>`;
@@ -1508,8 +1576,8 @@ table.ltable { table-layout: fixed; border-collapse: separate; border-spacing: 0
   }
   // Why today's figure isn't the plan's: what she set out to do, what has happened, what it takes now.
   function calcLine(n) {
-    const plan = planFor(0), keep = (Math.max(0, n.income - n.commits) * plan.keep) / 100, b = (v) => `<b>RM ${v}</b>`;
-    const lines = [`You planned to keep ${b(rm(keep))} (${plan.keep}%) after commitments.`, `So you can spend ${b(rm(n.free))} this month, or ${b(rm(n.plan))} a day.`];
+    const plan = planFor(0), b = (v) => `<b>RM ${v}</b>`;
+    const lines = [`Your balance after commitments is ${b(rm(Math.max(0, n.income - n.commits)))}. You save ${b(rm(plan.save))} of it.`, `So you can spend ${b(rm(n.free))} this month, or ${b(rm(n.plan))} a day.`];
     if (!S.firstMonth) {
       lines.push(`You've spent ${b(rmShort(n.hist))} ${n.ts ? "before today" : "so far"}.`);
       if (n.limit <= 0) lines.push("That's past it, so nothing is left until payday.");
@@ -2005,47 +2073,70 @@ table.ltable { table-layout: fixed; border-collapse: separate; border-spacing: 0
     },
     commits() {
       const salary = S.draft.salary, out = draftTotal(), left = salary - out;
+      const rows = S.draft.commits.map((c, i) => `<button type="button" class="crow ${c.fresh ? "fresh" : ""}" data-act="commit-row" data-i="${i}" aria-label="${esc(c.what)}, RM ${rm(c.amount)}, every ${paydayWord(c.day)}"><span class="w">${esc(c.what)}</span><span class="a">${rm(c.amount)}</span><span>${paydayWord(c.day)}</span></button>`).join("");
       return `<div class="scr setup">
         ${setupTop(stepNo("commits", 3))}
         <h1 class="t-title q">Your monthly commitments</h1>
         <p class="qs">Rent, loans, family, instalments.</p>
-        <div class="clist">${S.draft.commits.map((c, i) => `<div class="ci" role="button" tabindex="0" data-act="commit-row" data-i="${i}" aria-label="${esc(c.what)}, RM ${rm(c.amount)}"><span>${esc(c.what)}</span><span class="d">Every ${paydayWord(c.day)}${c.until ? ` · until ${fmtD(c.until)} ${c.until.getFullYear()}` : ""}</span><span class="a">${rm(c.amount)}</span><button type="button" class="x" data-act="rm-commit" data-i="${i}" aria-label="Remove ${esc(c.what)}">${I.close(16)}</button></div>`).join("")}</div>
-        <form class="addrow" id="addrow" novalidate>
-          <input id="add-what" placeholder="What" aria-label="What" maxlength="24">
-          <input id="add-amt" data-money="int" placeholder="RM" inputmode="numeric" aria-label="Amount in ringgit">
-          <select id="add-day" aria-label="Day of the month">${dayOptions(1)}</select>
-          <button type="submit" aria-label="Add">${I.plus}</button>
-        </form>
-        <div class="hint" id="add-hint" aria-live="polite"></div>
-        <div class="tally ${left <= 0 ? "bad" : ""}"><div class="r"><span>${S.draft.mode === "edit" ? "Money in" : "Salary"}</span><span>${rm(salary)}</span></div><div class="r"><span>Commitments</span><span>− ${rm(out)}</span></div><div class="r total"><span>${left <= 0 ? "Short by" : "Left"}</span><span>${rm(Math.abs(left))}</span></div></div>
-        <div class="foot"><button type="button" class="btn" data-act="go" data-to="${nextOf("commits", "keep")}" ${left <= 0 && S.draft.mode !== "edit" ? "disabled" : ""}>Next</button></div>
-      </div>`;
-    },
-    keep() {
-      const left = Math.max(0, S.draft.salary - draftTotal()), keep = Math.round(left * S.draft.keep / 100);
-      return `<div class="scr setup">
-        ${setupTop(stepNo("keep", 4))}
-        <h1 class="t-title q">How much of the RM ${rm(left)} do you want to keep?</h1>
-        <div class="seg4" role="group" aria-label="Keep">${[10, 20, 30, 40].map((k) => `<button type="button" data-act="keep" data-k="${k}" aria-pressed="${S.draft.keep === k}">${k}%</button>`).join("")}</div>
-        <div>
-          <div class="hbar" aria-hidden="true"><span style="flex-grow:${Math.max(S.draft.keep, 6)};background:var(--b3)"></span><span style="flex-grow:${100 - S.draft.keep};background:var(--b2)"></span></div>
-          <div class="hkey"><div><i style="background:var(--b3)"></i><span>Keep</span><span class="a">${rm(keep)}</span></div><div><i style="background:var(--b2)"></i><span>Spend</span><span class="a">${rm(left - keep)}</span></div></div>
+        <div class="ctab" id="ctab">
+          <div class="chd" aria-hidden="true"><span>What</span><span class="a">Amount (RM)</span><span>On</span></div>
+          ${rows}
+          <button type="button" class="cadd" data-act="commit-add">${I.plusCircle}<span>Add a commitment</span></button>
         </div>
         <div class="grow"></div>
-        <div class="foot">${S.draft.fix && S.draft.path.length === 1 ? `<button type="button" class="btn" data-act="save-fix-plan">Save</button>` : `<button type="button" class="btn" data-act="go" data-to="${nextOf("keep", "ready")}">Next</button>`}</div>
+        <div class="foot">
+          <div class="ctally ${left <= 0 ? "bad" : ""}" id="ctally"><div><span>${S.draft.mode === "edit" ? "Money in" : "Salary"}</span><b>${rm(salary)}</b></div><i aria-hidden="true">−</i><div><span>Commitments</span><b>${rm(out)}</b></div><i aria-hidden="true">=</i><div class="t"><span>${left <= 0 ? "Short by" : "Balance"}</span><b>${rm(Math.abs(left))}</b></div></div>
+          <button type="button" class="btn" data-act="go" data-to="${nextOf("commits", "save")}" ${left <= 0 && S.draft.mode !== "edit" ? "disabled" : ""}>Next</button>
+        </div>
       </div>`;
     },
-    ready() {
-      const p = S.draft.payday, plan = draftPlan(), list = S.draft.commits;
-      const income = S.draft.salary, out = commitsIn(0, list, p), left = Math.max(0, income - out), keep = Math.round(left * plan.keep / 100), L = payLen(0, p);
+    // The saving plan: an amount from the balance, picked from four ready ones or typed. Its share is only shown.
+    save() {
+      const balance = Math.max(0, S.draft.salary - draftTotal()), opts = readyAmounts(balance), v = S.draft.save, other = v != null && !opts.includes(v);
       return `<div class="scr setup">
+        ${setupTop(stepNo("save", 4))}
+        <h1 class="t-title q">What's your saving plan?</h1>
+        <p class="qs">From your RM ${rm(balance)} balance.</p>
+        <div class="amts" role="radiogroup" aria-label="Savings each month">${opts.map((x) => `<button type="button" role="radio" data-act="save-pick" data-v="${x}" aria-checked="${v === x}">RM ${rm(x)}</button>`).join("")}</div>
+        <label class="money-field other ${other ? "on filled" : ""}" id="save-other-wrap"><span>RM</span><input id="save-other" data-money="int" inputmode="numeric" enterkeyhint="done" autocomplete="off" placeholder="Other amount" aria-label="Other amount in ringgit" value="${other ? rm(v) : ""}"></label>
+        <p class="save-line" id="save-line" aria-live="polite"></p>
+        <div class="grow"></div>
+        <div class="foot">${S.draft.fix && S.draft.path.length === 1 ? `<button type="button" class="btn" id="save-next" data-act="save-fix-plan">Save</button>` : `<button type="button" class="btn" id="save-next" data-act="go" data-to="${nextOf("save", "summary")}">Next</button>`}</div>
+      </div>`;
+    },
+    // The summary before Start: where the salary goes each month, this pay month as its days, and the daily rate. One
+    // page, read top to bottom; Start is at its end.
+    summary() {
+      const p = S.draft.payday, list = S.draft.commits, income = S.draft.salary, out = commitsIn(0, list, p);
+      const balance = Math.max(0, income - out), save = Math.min(S.draft.save || 0, balance), spend = balance - save, L = payLen(0, p);
+      const pc = (v) => (income > 0 ? Math.max(0, Math.min(100, (v / income) * 100)) : 0);
+      const flow = [
+        ["Salary", income, 0, 100, "--sum-total"],
+        ["Commitments", -out, 0, pc(out), "--sum-commit"],
+        ["Balance", balance, pc(out), pc(balance), "--sum-total", "tot"],
+        ["Savings", -save, pc(out), pc(save), "--sum-save"],
+        ["To spend", spend, pc(out + save), pc(spend), "--sum-spend", "tot"],
+      ];
+      const row = ([name, v, from, w, c, cls]) => `<div class="wf-row ${cls || ""}"><div class="wf-lab"><span>${name}</span><span class="v">${v < 0 ? "− " : ""}RM ${rm(Math.abs(v))}</span></div><div class="wf-bar" aria-hidden="true">${w > 0 ? `<i style="left:${from}%;width:${w}%;background:var(${c})"></i>` : ""}</div></div>`;
+      const said = `Salary RM ${rm(income)}: commitments RM ${rm(out)}, leaving a RM ${rm(balance)} balance; savings RM ${rm(save)}, RM ${rm(spend)} to spend`;
+      return `<div class="scr setup sum">
         ${setupTop(0)}
-        <div class="ready">
-          <span class="l">You can spend</span>
-          <span class="big" id="ready-big">RM ${rm((left - keep) / L)}</span>
-          <span class="u"><span class="tip-t" tabindex="0" data-tip="${rangeOf(0, p)}, ${L} days">a day until your next payday</span></span>
+        <h1 class="t-title q">Your numbers</h1>
+        <section class="card" aria-label="Each month">
+          <div class="ctitle">Each month</div>
+          <div class="wf" role="img" aria-label="${said}">${flow.map(row).join("")}</div>
+        </section>
+        <section class="card spm" aria-label="This pay month">
+          <div class="ctitle">This pay month</div>
+          <div class="cfig">${L} days</div>
+          <div class="dstrip" role="img" aria-label="${rangeOf(0, p)}, ${L} days">${"<i></i>".repeat(L)}</div>
+          <div class="daxis" aria-hidden="true"><span>${fmtD(payStart(0, p))}</span><span>${fmtD(payEnd(0, p))}</span></div>
+        </section>
+        <div class="srate">
+          <span class="l">Your daily rate</span>
+          <span class="big" id="sum-rate">RM ${rm(spend / L)}</span>
+          <span class="u">a day</span>
         </div>
-        <div class="tally" id="ready-sum"><div class="r"><span>Salary</span><span>${rm(income)}</span></div><div class="r"><span>Commitments</span><span>− ${rm(out)}</span></div><div class="r"><span>Keep ${plan.keep}%</span><span>− ${rm(keep)}</span></div><div class="r total"><span>To spend</span><span>${rm(left - keep)}</span></div></div>
         <div class="grow"></div>
         <div class="foot"><button type="button" class="btn" data-act="start">Start</button></div>
       </div>`;
@@ -2060,7 +2151,7 @@ table.ltable { table-layout: fixed; border-collapse: separate; border-spacing: 0
           ${row("once", "Extra money, just once", "A side job, a bonus")}
           ${row("monthly", "Money every month", active.length ? active.map((r) => `${r.what} RM ${rm(showAmount(r))}`).join(" · ") : S.repeats.length ? `${andList(S.repeats.map((r) => r.what))} stopped` : "Nothing yet")}
           ${row("commits", "My commitments", `RM ${rm(commitsIn(0))} a month`)}
-          ${row("keep", "How much I keep", `${plan.keep}% of what's left`)}
+          ${row("save", "My savings", `RM ${rm(plan.save)} a month`)}
         </div>
       </div>`;
     },
@@ -2152,8 +2243,20 @@ table.ltable { table-layout: fixed; border-collapse: separate; border-spacing: 0
   function appBtns(gearAct, settings) {
     return `<div class="abtns"><button type="button" class="glassbtn claudeb" id="claude-btn" data-act="claude" aria-label="${S.claude ? "Claude connected" : "Connect Claude"}">${I.claude(20)}${S.claude ? `<i class="okdot"></i>` : ""}</button><button type="button" class="glassbtn ${settings ? "on" : ""}" data-act="${gearAct}" aria-label="${settings ? "Back to overview" : "Settings"}" aria-pressed="${settings}">${I.gear}</button></div>`;
   }
-  const SETUP = new Set(["change", "monthly", "stopped", "fix-commit", "salary", "payday", "commits", "keep", "ready", "when"]);
+  const SETUP = new Set(["change", "monthly", "stopped", "fix-commit", "salary", "payday", "commits", "save", "summary", "when"]);
 
+  // The day a commitment is paid, typed: its ending and "of each month" follow the digits ("25th of each month").
+  const dayEnd = (v) => { const n = Number(v); return /^\d{1,2}$/.test(v) && n >= 1 && n <= 31 ? ord(n).slice(String(n).length) : ""; };
+  const dayW = (v) => Math.ceil(textW(v || "1 to 31", '400 18px "Geist", system-ui, sans-serif'));
+  const dayInput = (v) => `<input id="f-day" inputmode="numeric" enterkeyhint="done" maxlength="2" autocomplete="off" aria-label="Day of the month it's paid" placeholder="1 to 31" style="width:${dayW(v)}px" value="${v}"><span class="of" id="f-day-of" ${dayEnd(v) ? "" : "hidden"}><b>${dayEnd(v)}</b> of each month</span>`;
+  function syncDay(input) {
+    input.value = input.value.replace(/\D/g, "").slice(0, 2);
+    const v = input.value, of = $("f-day-of"), e = dayEnd(v);
+    input.style.width = `${dayW(v)}px`;
+    of.hidden = !e;
+    of.innerHTML = `<b>${e}</b> of each month`;
+    $("f-day-wrap").classList.remove("bad");
+  }
   // A field for an end date: empty means it carries on.
   const endsField = (id, until) => `<div class="field"><span class="lbl-sm">Ends</span><input id="${id}" type="date" value="${until ? isoOf(until) : ""}"><div class="chips" role="group" aria-label="Ends"><button type="button" data-act="until-clear" data-for="${id}" aria-pressed="${!until}">Ongoing</button></div></div>`;
   // What lands and leaves in a pay month, by date: the rows in Money in, what is still to land, and the commitments.
@@ -2169,7 +2272,7 @@ table.ltable { table-layout: fixed; border-collapse: separate; border-spacing: 0
   const moneyIn = (amount) => (S.showIncome ? `RM ${rmShort(Math.abs(amount))}` : `RM <i class="skel small" role="img" aria-label="Amount hidden"></i>`);
   const COMMIT_TIP = "Leaves every month on its own date, like rent.", SPENT_TIP = "What you pay for day to day, on top of commitments.";
   const signOf = (kind, plus) => `<svg class="sign ${kind}" viewBox="0 0 16 16" role="img" aria-label="${plus ? "plus" : "minus"}"><circle cx="8" cy="8" r="8"/><path d="M4.5 8h7${plus ? "M8 4.5v7" : ""}"/></svg>`;
-  // The Daily limit as it stood that morning: what was left of free to spend, over the days still to payday.
+  // The Daily limit as it stood that morning: what was left of To spend, over the days still to payday.
   function limitOn(day, o = S.calO) {
     if (S.firstMonth) return current().limit;
     const a = payStart(o), before = sum2(spendRows().filter((e) => e.date >= a && e.date < day).map((e) => e.amount));
@@ -2291,19 +2394,19 @@ table.ltable { table-layout: fixed; border-collapse: separate; border-spacing: 0
   }
   function salaryCard() {
     const so = S.calO, plan = planFor(so);
+    // The balance: what is left of money in after commitments and spending; the savings plan is what it aims to keep.
     const income = incomeFor(so), commits = commitsIn(so), spent = so <= 0 ? spentFor(so) : 0, kept = income - commits - spent;
-    const aim = Math.max(0, income - commits) * plan.keep / 100;
     const parts = [
       ["Commitments", commits, "--cal-commit", COMMIT_TIP],
       ["Spent", spent, "--cal-spend", SPENT_TIP],
-      ["Kept", Math.max(0, kept), "--b3", `Aim: keep at least RM ${rm(aim)} (${plan.keep}%)${so === 0 ? " by payday" : ""}`],
+      ["Balance", Math.max(0, kept), "--b3", `Savings plan: RM ${rm(plan.save)}${so === 0 ? " by payday" : ""}`],
     ];
     return `<div class="card" data-card="4"><span class="cno">4</span>
         <div class="ctitle">Salary breakdown</div>
         <div class="cfig income"><span id="income-v">RM ${S.showIncome ? rm(income) : `<i class="skel" role="img" aria-label="Amount hidden"></i>`}</span><button type="button" class="eye-btn" data-act="eye" aria-pressed="${S.showIncome}" aria-label="${S.showIncome ? "Hide the amount" : "Show the amount"}">${S.showIncome ? I.eye : I.eyeOff}</button></div>
         <div class="cbody">
-          <div class="hbar" role="img" aria-label="Commitments ${rm(commits)}, spent ${rm(spent)}, kept ${rm(kept)}">${parts.filter(([, v]) => v > 0).map(([, v, c]) => `<span style="flex-grow:${v};background:var(${c})"></span>`).join("")}</div>
-          <div class="hkey" id="where-key">${parts.map(([name, v, c, t]) => `<div><i style="background:var(${c})"></i><span>${t ? `<span class="tip-t" tabindex="0" data-tip="${esc(t)}">${name}</span>` : name}</span><span class="a ${name === "Kept" && kept < 0 ? "bad" : ""}">${name === "Kept" ? rm(kept) : rmShort(v)}</span></div>`).join("")}</div>
+          <div class="hbar" role="img" aria-label="Commitments ${rm(commits)}, spent ${rm(spent)}, balance ${rm(kept)}">${parts.filter(([, v]) => v > 0).map(([, v, c]) => `<span style="flex-grow:${v};background:var(${c})"></span>`).join("")}</div>
+          <div class="hkey" id="where-key">${parts.map(([name, v, c, t]) => `<div><i style="background:var(${c})"></i><span>${t ? `<span class="tip-t" tabindex="0" data-tip="${esc(t)}">${name}</span>` : name}</span><span class="a ${name === "Balance" && kept < 0 ? "bad" : ""}">${name === "Balance" ? rm(kept) : rmShort(v)}</span></div>`).join("")}</div>
           ${spentBreakdown(so)}
         </div>
       </div>`;
@@ -2333,7 +2436,7 @@ table.ltable { table-layout: fixed; border-collapse: separate; border-spacing: 0
     if (name === "Spending") return { kind: "spend", cols: ["What", "Amount (RM)", "Category", "Date"], right: [1], rows: S.entries.map((e) => ({ seq: e.seq, date: e.date, cells: [e.what, rm2(e.amount), e.cat, fmtDY(e.date)], fresh: e.fresh })).sort(newest) };
     if (name === "Money in") return { kind: "money", cols: ["What", "Amount (RM)", "Date", "Added by"], right: [1], rows: S.money.map((x) => ({ seq: x.seq, date: x.date, app: x.by === "app", cells: [x.what, money2(x.amount), fmtDY(x.date), x.by === "app" ? "App" : "You"], fresh: x.fresh })).sort(newest) };
     if (name === "Commitments") return { kind: "locked", cols: ["What", "Amount (RM)", "On", "From", "Until"], right: [1], rows: S.commits.slice().sort((a, b) => b.seq - a.seq).map((c) => { const u = commitUntil(c); return { seq: c.seq, cells: [c.what, rm2(c.amount), paydayWord(c.day), fmtDY(c.from), u ? fmtDY(u) : "Ongoing"], fresh: c.fresh }; }) };
-    return { kind: "locked", cols: ["From", "Until", "Keep"], right: [2], rows: S.plans.slice().sort((a, b) => b.from - a.from).map((pl) => { const u = planUntil(pl); return { seq: pl.seq, cells: [fmtDY(shownStart(pl.from)), u ? fmtDY(u) : "Ongoing", `${pl.keep}%`], fresh: pl.fresh }; }) };
+    return { kind: "locked", cols: ["From", "Until", "Savings (RM)"], right: [2], rows: S.plans.slice().sort((a, b) => b.from - a.from).map((pl) => { const u = planUntil(pl); return { seq: pl.seq, cells: [fmtDY(shownStart(pl.from)), u ? fmtDY(u) : "Ongoing", rm2(pl.save)], fresh: pl.fresh }; }) };
   }
   function gridHtml() {
     const name = SHEET_NAMES[S.dtab], m = tableModel(name), q = norm(S.search.q), edit = m.kind !== "locked";
@@ -2427,12 +2530,22 @@ table.ltable { table-layout: fixed; border-collapse: separate; border-spacing: 0
         <div class="field"><span class="lbl-sm">On</span><select id="f-day" aria-label="Day of the month">${dayOptions(15)}</select></div>
         <div class="field"><span class="lbl-sm">From</span><input id="f-from" type="date" ${S.firstO === 0 ? `min="${isoOf(payStart(0))}"` : ""} value="${isoOf(TODAY)}"></div>`, false, "monthly-save");
     },
-    "commit-row"(sh) {
-      const c = S.draft.commits[sh.seq - 1];
-      return sheetFrame(esc(c.what), `
-        <div class="field"><span class="lbl-sm">Amount</span><label class="money-field small" id="f-amt-wrap"><span>RM</span><input id="f-amt" data-money="int" inputmode="numeric" autocomplete="off" aria-label="Amount in ringgit" value="${rm(c.amount)}"></label></div>
-        <div class="field"><span class="lbl-sm">On</span><select id="f-day" aria-label="Day of the month">${dayOptions(c.day)}</select></div>
-        ${endsField("f-until", c.until)}`, false, "commit-row-save");
+    // A commitment in setup: added from the list's last row, or opened from its own row to change or remove. Enter
+    // moves through the fields; on the last one it adds (or saves).
+    commit(sh) {
+      const c = sh.seq ? S.draft.commits[sh.seq - 1] : null, title = c ? esc(c.what) : "Add a commitment", day = c && c.day !== "last" ? String(c.day) : c ? "31" : "";
+      return `<div class="scrim" data-act="close"></div>
+        <div class="sheet-up" role="dialog" aria-modal="true" aria-label="${title}">
+          <span class="grab" aria-hidden="true"></span>
+          <div class="sheet-h"><span class="t-title">${title}</span><button type="button" class="x-btn" data-act="close" aria-label="Close">${I.close(16)}</button></div>
+          <div class="field"><span class="lbl-sm">What it's for</span><input id="f-what" maxlength="24" placeholder="Insurance" autocomplete="off" enterkeyhint="next" value="${c ? esc(c.what) : ""}"></div>
+          <div class="field"><span class="lbl-sm">Amount</span><label class="money-field small" id="f-amt-wrap"><span>RM</span><input id="f-amt" data-money="int" inputmode="numeric" enterkeyhint="next" autocomplete="off" aria-label="Amount in ringgit" placeholder="0" value="${c ? rm(c.amount) : ""}"></label></div>
+          <div class="field"><span class="lbl-sm">Day it's paid</span><label class="day-field" id="f-day-wrap">${dayInput(day)}</label></div>
+          ${c ? endsField("f-until", c.until) : ""}
+          <div class="hint" id="f-hint" aria-live="polite"></div>
+          <button type="button" class="btn" data-act="commit-save">${c ? "Save" : "Add"}</button>
+          ${c ? `<button type="button" class="btn-del" data-act="commit-remove">Remove</button>` : ""}
+        </div>`;
     },
     "cal-start"(sh) {
       const o = sh.seq - 100;
@@ -2448,13 +2561,13 @@ table.ltable { table-layout: fixed; border-collapse: separate; border-spacing: 0
         title = c.what;
         rows = [["Amount", `RM ${rm2(c.amount)}`], ["On", paydayWord(c.day)], ["From", fmtDY(c.from)], ["Until", u ? fmtDY(u) : "Ongoing"]];
         const names = monthsList().filter((o) => commitEvents(o).some((e) => e.c === c)).map(monthOf);
-        note = names.length ? `Deleting it recounts Kept in ${andList(names)}.` : "";
+        note = names.length ? `Deleting it recounts the balance in ${andList(names)}.` : "";
       } else {
         const ps = S.plans.slice().sort((x, y) => x.from - y.from), i = ps.findIndex((x) => x.seq === sh.seq), pl = ps[i], u = planUntil(pl);
         title = "Plan";
-        rows = [["From", fmtDY(shownStart(pl.from))], ["Until", u ? fmtDY(u) : "Ongoing"], ["Keep", `${pl.keep}%`]];
+        rows = [["From", fmtDY(shownStart(pl.from))], ["Until", u ? fmtDY(u) : "Ongoing"], ["Savings", `RM ${rm2(pl.save)}`]];
         canDelete = i > 0;
-        note = canDelete ? `Deleting it puts Keep back to ${ps[i - 1].keep}%.` : "";
+        note = canDelete ? `Deleting it puts Savings back to RM ${rm(ps[i - 1].save)}.` : "";
       }
       return `<div class="scrim" data-act="close"></div>
         <div class="sheet-up" role="dialog" aria-modal="true" aria-label="${esc(title)}">
@@ -2489,7 +2602,7 @@ table.ltable { table-layout: fixed; border-collapse: separate; border-spacing: 0
   };
   SHEETS.pm = () => {
     const o = S.calO, a = payStart(o), b = payEnd(o), plan = planFor(o), L = payLen(o);
-    const income = incomeFor(o), commits = commitsIn(o), keep = (Math.max(0, income - commits) * plan.keep) / 100, f = pmFigures(o);
+    const income = incomeFor(o), commits = commitsIn(o), balance = Math.max(0, income - commits), f = pmFigures(o);
     const n = current(), perDayPlan = freeFor(o) / L;
     const row = (k, note, v) => `<div class="mrow"><span class="k"><b>${k}</b><small>${note}</small></span><span class="v">${v}</span></div>`;
     const money = `${S.showIncome ? `RM ${rm(income)}` : `RM <i class="skel small" role="img" aria-label="Amount hidden"></i>`}<button type="button" class="eye-btn" data-act="eye" aria-pressed="${S.showIncome}" aria-label="${S.showIncome ? "Hide the amount" : "Show the amount"}">${S.showIncome ? I.eye : I.eyeOff}</button>`;
@@ -2506,7 +2619,7 @@ table.ltable { table-layout: fixed; border-collapse: separate; border-spacing: 0
             ${row("Money in", o > 0 ? "Expected on payday" : "Salary and anything extra", money)}
             ${row("Commitments", "Leave on their own dates", `RM ${rmShort(commits)}`)}
             ${row("Spent", spentNote, `RM ${rmShort(f.spent)}`)}
-            ${row("Saving planned", `${plan.keep}% of what's left after commitments`, `RM ${rmShort(keep)}`)}
+            ${row("Savings", balance > 0 ? `${Math.round((plan.save / balance) * 100)}% of the balance after commitments` : "Your plan", `RM ${rmShort(plan.save)}`)}
           </div>
           <div class="mpair"${second ? "" : ` style="grid-template-columns:1fr"`}><div class="mtile"><span>Planned a day</span><b>RM ${rm(perDayPlan)}</b><small>Spread over ${L} days</small></div>${second}</div>
         </div>
@@ -2585,11 +2698,11 @@ table.ltable { table-layout: fixed; border-collapse: separate; border-spacing: 0
         $("payday-picked").innerHTML = r ? nextPayLine(r, S.draft.payday) : paydayLine(S.draft.payday);
       });
     }
-    if (route === "commits") $("addrow").addEventListener("submit", addDraftCommit);
+    if (route === "save") paintSave();
     if (route === "when") {
       // Monthly money and commitments can start from a date already passed; a Plan only from the next payday on.
       const opts = [];
-      for (let o = S.draft.path[0] === "keep" ? 1 : Math.max(-4, S.firstO); o <= 6; o++) opts.push(o);
+      for (let o = S.draft.path[0] === "save" ? 1 : Math.max(-4, S.firstO); o <= 6; o++) opts.push(o);
       const word = (o) => (o === 0 ? `${fmtD(payStart(o))} · Last payday` : o === 1 ? `${fmtD(payStart(o))} · Next payday` : fmtDY(payStart(o)));
       if (!opts.includes(S.draft.from)) S.draft.from = 1;
       wheel($("w-when"), opts.map(word), opts.indexOf(S.draft.from), (i) => { S.draft.from = opts[i]; previewEdit(); });
@@ -2599,7 +2712,7 @@ table.ltable { table-layout: fixed; border-collapse: separate; border-spacing: 0
       wheel($("w-stop"), rows.map((x) => fmtDY(x.date)), 0, (i) => {
         S.draft.stopDate = rows[i].sched;
         const gone = [...new Set(rows.filter((x) => x.sched > rows[i].sched).map((x) => offsetOf(x.date)))].sort((a, b) => a - b).map(monthOf);
-        $("stop-line").textContent = gone.length ? `Kept in ${andList(gone)} changes too.` : "";
+        $("stop-line").textContent = gone.length ? `The balance in ${andList(gone)} changes too.` : "";
       });
     }
     if (route === "app") { onAppScroll(); if (S.tab === "overview") { mountCal(); mountDayPager(); } if (S.tab === "data") { if (S.search.q) searchChanged(); else syncTables(); } }
@@ -2622,7 +2735,7 @@ table.ltable { table-layout: fixed; border-collapse: separate; border-spacing: 0
     if (!host) return;
     const d = S.draft, o = d.from, F = payStart(o), N = defaultStart(o), shown = Math.max(o, 0);
     // Name only the months already gone that really change.
-    const goneIf = (changes) => { const gone = []; for (let k = o; k < 0; k++) if (changes(k)) gone.push(monthOf(k)); return gone.length ? `Kept in ${andList(gone)} changes too.` : ""; };
+    const goneIf = (changes) => { const gone = []; for (let k = o; k < 0; k++) if (changes(k)) gone.push(monthOf(k)); return gone.length ? `The balance in ${andList(gone)} changes too.` : ""; };
     const row = ([k, v]) => `<div class="r"><span>${esc(k)}</span> <span>${esc(v)}</span></div>`;
     let now, was, tip, past = "", until = "", same = false;
     if (d.repeat) {
@@ -2634,14 +2747,14 @@ table.ltable { table-layout: fixed; border-collapse: separate; border-spacing: 0
       const list = S.commits, plan = planFor(shown), income = incomeWith(shown, r, steps);
       now = freeFor(shown, list, plan, undefined, income) / payLen(shown);
       was = perDay(shown);
-      tip = `${rangeOf(shown)}, ${payLen(shown)} days\nMoney in RM ${rm(income)}, keep ${plan.keep}%`;
+      tip = `${rangeOf(shown)}, ${payLen(shown)} days\nMoney in RM ${rm(income)}, savings RM ${rm(plan.save)}`;
     } else {
       const rows = changeRows(F, N), list = applyChange(S.commits, draftCommitsAt(F), F), wasPlan = planFor(shown), plan = planChanged() ? draftPlan() : wasPlan;
       $("when-tally").innerHTML = rows.map(row).join("");
       $("when-tally").style.display = rows.length ? "" : "none";
       now = perDay(shown, list, plan);
       was = perDay(shown, S.commits, wasPlan);
-      tip = `${rangeOf(shown)}, ${payLen(shown)} days\nCommitments RM ${rm(commitsIn(shown, list))}, keep ${plan.keep}%`;
+      tip = `${rangeOf(shown)}, ${payLen(shown)} days\nCommitments RM ${rm(commitsIn(shown, list))}, savings RM ${rm(plan.save)}`;
       past = goneIf((k) => Math.abs(commitsIn(k, list) - commitsIn(k)) > 0.004);
       const baseRows = new Map(d.base.commits.map((c) => [norm(c.what), c])), names = new Set(d.commits.map((c) => norm(c.what)));
       const changed = d.commits.filter((c) => { const b = baseRows.get(norm(c.what)); return !b || b.amount !== c.amount || b.day !== c.day; });
@@ -2654,7 +2767,7 @@ table.ltable { table-layout: fixed; border-collapse: separate; border-spacing: 0
       }
       if (planChanged() || d.fix) {
         const later = S.plans.filter((x) => x.seq !== d.fix && x.from > N).sort((x, y) => x.from - y.from)[0];
-        if (later) untils.push(`Until ${fmtD(shownStart(later.from))}, when ${later.keep}% starts.`);
+        if (later) untils.push(`Until ${fmtD(shownStart(later.from))}, when RM ${rm(later.save)} starts.`);
       }
       until = untils.join(" ");
       if (d.fix) {
@@ -2664,9 +2777,9 @@ table.ltable { table-layout: fixed; border-collapse: separate; border-spacing: 0
       } else if (isChange && changed.every((c) => { const w = at.get(norm(c.what)); return w && w.amount === c.amount && w.day === c.day; }) && removed.every((c) => !at.has(norm(c.what)))) {
         same = true;
         past = changed.length === 1 ? `Already RM ${rm(changed[0].amount)} on this date` : "Already like this on this date";
-      } else if (!isChange && planChanged() && keepOn(N) === d.keep) {
+      } else if (!isChange && planChanged() && saveOn(N) === d.save) {
         same = true;
-        past = `Already ${d.keep}% on this date`;
+        past = `Already RM ${rm(d.save)} on this date`;
       }
     }
     host.innerHTML = `<span class="now" id="when-now">RM ${rm(now)}</span>${Math.round(now) === Math.round(was) ? "" : `<span class="old" id="when-was">RM ${rm(was)}</span>`}<span class="l"><span class="tip-t" tabindex="0" data-tip="${esc(tip)}">${o <= 0 ? "a day now" : `a day from ${fmtD(F)}`}</span></span>`;
@@ -2681,7 +2794,7 @@ table.ltable { table-layout: fixed; border-collapse: separate; border-spacing: 0
     const amt = $("f-amt");
     if (amt) amt.addEventListener("input", () => { cleanMoney(amt); $("f-amt-wrap").classList.remove("bad"); });
     const what = $("f-what");
-    if (what) setTimeout(() => { try { what.focus({ preventScroll: true }); } catch (e) { /* not focusable yet */ } }, reduce ? 0 : 280);
+    if (what && window.parent === window) setTimeout(() => { try { what.focus({ preventScroll: true }); } catch (e) { /* not focusable yet */ } }, reduce ? 0 : 280);
     if (S.sheet && S.sheet.type === "cal-start") {
       const o = S.sheet.seq - 100, was = payStart(o), names = keptNames(o);
       let lo = addDays(payStart(o - 1), 1), hi = addDays(payStart(o + 1), -1);
@@ -2709,15 +2822,34 @@ table.ltable { table-layout: fixed; border-collapse: separate; border-spacing: 0
     $("sal-next").disabled = !ok;
     if (ok) S.draft.salary = n;
   }
-  function addDraftCommit(e) {
-    e.preventDefault();
-    const what = $("add-what").value.trim(), amt = moneyValue($("add-amt")), hint = $("add-hint");
-    if (!what) { $("add-what").classList.add("bad"); hint.className = "hint bad"; hint.textContent = "Give it a name, like Insurance."; return; }
-    if (S.draft.commits.some((c) => norm(c.what) === norm(what))) { hint.className = "hint bad"; hint.textContent = `${what} is already on the list.`; return; }
-    if (!Number.isFinite(amt) || amt < 1) { $("add-amt").classList.add("bad"); hint.className = "hint bad"; hint.textContent = "Enter an amount in ringgit."; return; }
-    const dv = $("add-day").value;
-    S.draft.commits.push({ what, amount: amt, day: dv === "last" ? "last" : Number(dv) });
+  // A commitment added or changed in setup's drawer: checked, then on the list (a new one tinted as new).
+  function saveCommit() {
+    const i = S.sheet.seq ? S.sheet.seq - 1 : -1, c = i >= 0 ? S.draft.commits[i] : null;
+    const what = $("f-what").value.trim(), amt = moneyValue($("f-amt")), day = Number($("f-day").value), until = c ? dateOf($("f-until").value) : null;
+    if (!what) return fail("Give it a name, like Insurance.", "f-what");
+    if (S.draft.commits.some((x) => x !== c && norm(x.what) === norm(what))) return fail(`${what} is already on the list.`, "f-what");
+    if (!Number.isFinite(amt) || amt < 1) return fail("Enter an amount in ringgit.", "f-amt-wrap");
+    if (!Number.isInteger(day) || day < 1 || day > 31) return fail("Enter the day it's paid, 1 to 31.", "f-day-wrap");
+    if (until && c.from && until < c.from) return fail("It can't end before it starts.", "f-until");
+    if (c) Object.assign(c, { what, amount: amt, day, until: until || undefined });
+    else S.draft.commits.push({ what, amount: amt, day, fresh: true });
+    S.sheet = null;
     render();
+  }
+  function removeCommit() {
+    S.draft.commits.splice(S.sheet.seq - 1, 1);
+    S.sheet = null;
+    render();
+  }
+  // The saving plan's live line: the amount's share of the balance, and what is left to spend.
+  function paintSave() {
+    const line = $("save-line");
+    if (!line) return;
+    const balance = Math.max(0, S.draft.salary - draftTotal()), v = S.draft.save, over = v != null && v > balance;
+    line.className = over ? "save-line bad" : "save-line";
+    line.innerHTML = v == null ? "" : over ? `More than your RM ${rm(balance)} balance.` : `<b>${balance ? Math.round((v / balance) * 100) : 0}%</b> of your balance · <b>RM ${rm(balance - v)}</b> to spend`;
+    $("save-other-wrap").classList.toggle("bad", over);
+    $("save-next").disabled = v == null || over;
   }
 
   // ---- finishing the flow ---------------------------------------------------------------------------------------
@@ -2727,7 +2859,7 @@ table.ltable { table-layout: fixed; border-collapse: separate; border-spacing: 0
     S.payday = d.payday;
     S.nextPayday = null;
     S.moved = {};
-    S.plans = [{ seq: 1, keep: d.keep, from: first }];
+    S.plans = [{ seq: 1, save: d.save, from: first }];
     S.commits = d.commits.map((c, i) => ({ ...c, from: c.from || first, seq: i + 1, fresh: false }));
     S.repeats = [{ id: 1, what: "Salary", day: d.payday, main: true, steps: [{ from: first, amount: d.salary }], until: null }];
     S.money = [{ seq: 1, date: first, sched: first, lead: true, at: "09:00", what: "Salary", amount: d.salary, by: "app", kind: "repeat", src: 1 }];
@@ -2767,13 +2899,13 @@ table.ltable { table-layout: fixed; border-collapse: separate; border-spacing: 0
     if (d.fix) {
       const pl = S.plans.find((x) => x.seq === d.fix);
       if (S.plans.some((x) => x !== pl && sameDay(x.from, N))) return;
-      Object.assign(pl, { keep: d.keep, from: N, fresh: true });
+      Object.assign(pl, { save: d.save, from: N, fresh: true });
       return finishChange(3, "Fixed");
     }
     applyEnds();
     S.commits = applyChange(S.commits, draftCommitsAt(F), F);
-    // A plan row only when the share kept was changed.
-    if (planChanged()) S.plans = S.plans.filter((x) => !sameDay(x.from, N)).concat([{ seq: nextSeq(S.plans), keep: d.keep, from: N, fresh: true }]);
+    // A plan row only when the savings were changed.
+    if (planChanged()) S.plans = S.plans.filter((x) => !sameDay(x.from, N)).concat([{ seq: nextSeq(S.plans), save: d.save, from: N, fresh: true }]);
     finishChange(d.path.includes("commits") ? 2 : 3, `Saved. Counts from ${fmtD(F)}`);
   }
   // A new day applies to rows still to come: the next row lands on it, and past months stay as they were.
@@ -2810,7 +2942,7 @@ table.ltable { table-layout: fixed; border-collapse: separate; border-spacing: 0
     finishChange(2, "Fixed");
   }
   function saveFixPlan() {
-    Object.assign(S.plans.find((x) => x.seq === S.draft.fix), { keep: S.draft.keep, fresh: true });
+    Object.assign(S.plans.find((x) => x.seq === S.draft.fix), { save: S.draft.save, fresh: true });
     finishChange(3, "Fixed");
   }
   function fixRow() {
@@ -2824,8 +2956,8 @@ table.ltable { table-layout: fixed; border-collapse: separate; border-spacing: 0
     const pl = S.plans.find((x) => x.seq === seq), started = shownStart(pl.from) <= TODAY, d = draftFor("edit");
     let from = 1;
     for (let o = 1; o <= 6; o++) if (sameDay(defaultStart(o), pl.from)) from = o;
-    S.draft = { ...d, fix: seq, keep: pl.keep, from, base: { ...d.base, keep: pl.keep }, path: started ? ["keep"] : ["keep", "when"] };
-    S.stack.push("keep");
+    S.draft = { ...d, fix: seq, save: pl.save, from, base: { ...d.base, save: pl.save }, path: started ? ["save"] : ["save", "when"] };
+    S.stack.push("save");
     render("fwd");
   }
   function saveMonthly() {
@@ -2856,14 +2988,6 @@ table.ltable { table-layout: fixed; border-collapse: separate; border-spacing: 0
     if (Math.abs(diff) < 0.005) { S.sheet = null; render(); return toast("Nothing changed"); }
     S.money.push({ seq: nextSeq(S.money), date: x.date, at: CLOCK, what, amount: diff, by: "you", kind: "once", of: baseOfRow(x).seq, edited: { date: TODAY, at: CLOCK }, fresh: true });
     done("Saved");
-  }
-  function saveCommitRow() {
-    const c = S.draft.commits[S.sheet.seq - 1], amt = moneyValue($("f-amt")), dv = $("f-day").value, until = dateOf($("f-until").value);
-    if (!Number.isFinite(amt) || amt < 1) return fail("Enter an amount in ringgit.", "f-amt-wrap");
-    if (until && c.from && until < c.from) return fail("It can't end before it starts.", "f-until");
-    Object.assign(c, { amount: amt, day: dv === "last" ? "last" : Number(dv), until: until || undefined });
-    S.sheet = null;
-    render();
   }
   // Moving a pay month's start: that month only. Its salary row and top-ups move with it, the amount stays.
   function saveCalStart() {
@@ -3384,8 +3508,10 @@ table.ltable { table-layout: fixed; border-collapse: separate; border-spacing: 0
     else if (act === "monthly-save") saveMonthly();
     else if (act === "save-day") saveDay();
     else if (act === "save-stop") saveStop();
-    else if (act === "commit-row") { S.sheet = { type: "commit-row", seq: Number(a.dataset.i) + 1 }; render(); }
-    else if (act === "commit-row-save") saveCommitRow();
+    else if (act === "commit-row") { S.sheet = { type: "commit", seq: Number(a.dataset.i) + 1 }; render(); }
+    else if (act === "commit-add") { S.sheet = { type: "commit" }; render(); }
+    else if (act === "commit-save") saveCommit();
+    else if (act === "commit-remove") removeCommit();
     else if (act === "until-clear") { $(a.dataset.for).value = ""; a.setAttribute("aria-pressed", "true"); }
     else if (act === "locked-fix") fixRow();
     else if (act === "locked-del") removeItem(S.dtab === 2 ? "commit" : "plan", S.sheet.seq);
@@ -3413,8 +3539,7 @@ table.ltable { table-layout: fixed; border-collapse: separate; border-spacing: 0
       cleanMoney(input);
       updateSalary();
     }
-    else if (act === "keep") { S.draft.keep = Number(a.dataset.k); render(); }
-    else if (act === "rm-commit") { S.draft.commits.splice(Number(a.dataset.i), 1); render(); }
+    else if (act === "save-pick") { S.draft.save = Number(a.dataset.v); render(); }
     else if (act === "tab-apps") {
       // Apps: back from Notifications to where the Apps tab was; on an app's page, back to Home.
       if (S.nav === "notifications") { S.nav = "apps"; render(); }
@@ -3428,9 +3553,21 @@ table.ltable { table-layout: fixed; border-collapse: separate; border-spacing: 0
     if (e.target.id === "td-what") { e.target.classList.remove("bad"); $("td-hint").textContent = ""; return; }
     const t = e.target;
     if (t.id === "salary") { cleanMoney(t); updateSalary(); }
+    else if (t.id === "save-other") {
+      // Typing another amount takes over from the ready ones, live.
+      cleanMoney(t);
+      const n = moneyValue(t);
+      S.draft.save = Number.isFinite(n) ? n : null;
+      $("save-other-wrap").classList.toggle("filled", t.value !== "");
+      $("save-other-wrap").classList.toggle("on", t.value !== "");
+      view.querySelectorAll('[data-act="save-pick"]').forEach((b) => b.setAttribute("aria-checked", "false"));
+      paintSave();
+    }
+    // Only the commitment drawer's day field: the "Add another" sheet's day is a select with the same id.
+    else if (t.id === "f-day" && S.sheet && S.sheet.type === "commit") syncDay(t);
     else if (t.id === "grid-search") { S.search.q = t.value; searchChanged(); }
     else if (t.dataset.money && t.id !== "f-amt") { cleanMoney(t); t.classList.remove("bad"); }
-    else if (t.id === "f-what" || t.id === "add-what" || t.id === "fix-what") t.classList.remove("bad");
+    else if (t.id === "f-what" || t.id === "fix-what") t.classList.remove("bad");
     else if (t.id === "f-until" || t.id === "fix-until") { const c = t.parentElement.querySelector('[data-act="until-clear"]'); if (c) c.setAttribute("aria-pressed", String(!t.value)); }
   });
   // Searching redraws the list only, so the field keeps its focus; its clear button and count follow the words.
@@ -3445,7 +3582,16 @@ table.ltable { table-layout: fixed; border-collapse: separate; border-spacing: 0
     c.textContent = `${n} ${n === 1 ? "result" : "results"}`;
   }
   display.addEventListener("keydown", (e) => {
-    if ((e.key === "Enter" || e.key === " ") && !S.sheet && e.target.matches && e.target.matches('.ltable tbody tr, .erow[tabindex], .ci[tabindex], .trow[role="button"]')) { e.preventDefault(); e.target.click(); return; }
+    if ((e.key === "Enter" || e.key === " ") && !S.sheet && e.target.matches && e.target.matches('.ltable tbody tr, .erow[tabindex], .trow[role="button"]')) { e.preventDefault(); e.target.click(); return; }
+    // A commitment's drawer: Enter moves to the next field, and on the last one adds it.
+    if (e.key === "Enter" && S.sheet && S.sheet.type === "commit" && ["f-what", "f-amt", "f-day"].includes(e.target.id)) {
+      e.preventDefault();
+      const next = { "f-what": "f-amt", "f-amt": "f-day" }[e.target.id];
+      if (next) $(next).focus(); else saveCommit();
+      return;
+    }
+    // Another savings amount: Enter confirms it.
+    if (e.key === "Enter" && e.target.id === "save-other") { e.preventDefault(); e.target.blur(); return; }
     if (e.key === "Enter" && S.sheet && e.target.id === "td-what") { e.preventDefault(); tdSave(); return; }
     if (e.key === "Enter" && S.sheet && (e.target.id === "f-what" || e.target.id === "f-amt")) { e.preventDefault(); overlay.querySelector(".sheet-up .btn").click(); }
     if (e.key === "Escape" && S.sheet) { S.sheet = null; render(); }
@@ -3574,6 +3720,8 @@ html.demo .paper .rhead, html.demo .paper .rows, html.demo .paper .rlist { posit
 .dl-press { position: absolute; z-index: 39; width: 34px; height: 34px; margin: -17px 0 0 -17px; border-radius: 50%; border: 2px solid rgba(24, 90, 255, .55); background: rgba(24, 90, 255, .14); pointer-events: none; opacity: 0; }
 /* The visuals demo shows the app's own details (a bar's figure, a slice's share) as it does on hover. */
 html.embed.demo-tips #tip:not([hidden]) { display: block !important; }
+/* The setup demo types into the commitment drawer without taking focus from the page: the field shows as focused. */
+html.demo .sheet-up .field input.dl-focus, html.demo .sheet-up .money-field.dl-focus, html.demo .sheet-up .money-field.dl-focus input, html.demo .sheet-up .day-field.dl-focus { background: var(--surface-2); }
 /* A finger's tap. */
 .dl-tap { position: absolute; z-index: 30; width: 44px; height: 44px; margin: -22px 0 0 -22px; border-radius: 50%; background: rgba(10, 10, 10, .16); pointer-events: none; opacity: 0; }
 @media (prefers-reduced-motion: reduce) { .dl-word, .dl-wave i, .dl-ring { animation: none; } }
@@ -4002,39 +4150,53 @@ html.embed.demo-tips #tip:not([hidden]) { display: block !important; }
     };
   }
 
-  // Expenses: the app's own setup. 0 the salary field empty, 1 RM 3,300 typed in, 2 the commitments and what is left,
-  // 3 how much to keep (20%, as set), 4 40% picked, 5 what that makes a day, 6 Start, then Open on its Home card: the
-  // app's own page, Overview at the top, in its blue header. Every figure the page shows is read here.
+  // Expenses: the app's own setup. 0 the salary field empty, 1 RM 3,300 typed in, 2 the commitments, To Mum added
+  // through the drawer (the other five already listed), 3 the saving plan, asked of the RM 1,270 balance, 4 RM 500
+  // picked, 5 the summary, scrolled down to Start, 6 Start, then Open on its Home card: the app's own page, Overview at
+  // the top, in its blue header. Every figure the page shows is read here.
   function setup() {
+    const MUM = { what: "To Mum", amount: 300, day: 25 };
+    const sheets = $("overlay");
     P.reset();
     P.jump("setup");
     const BASE = structuredClone(P.S.draft);
+    BASE.commits = BASE.commits.filter((c) => c.what !== MUM.what);
     const STATE = (n) => {
       P.reset();
       const S = P.S;
       S.nav = "apps";
       S.draft = structuredClone(BASE);
-      if (n >= 4) S.draft.keep = 40;
-      S.stack = ["template", "salary"].concat(n >= 2 ? ["payday", "commits"] : [], n >= 3 ? ["keep"] : [], n >= 5 ? ["ready"] : []);
+      // Added through the drawer, as a new row is: at the end, tinted as new.
+      if (n >= 2) S.draft.commits.push(Object.assign({ fresh: true }, MUM));
+      if (n >= 4) S.draft.save = 500;
+      S.stack = ["template", "salary"].concat(n >= 2 ? ["payday", "commits"] : [], n >= 3 ? ["save"] : [], n >= 5 ? ["summary"] : []);
       P.render();
       // Start, through the app itself: it lands on Home, and Open on its card opens the app.
       if (n >= 6) { fire(view.querySelector('[data-act="start"]')); openNow("expenses"); }
-      view.scrollTop = 0;
+      // The summary rests at its foot, Start in view.
+      view.scrollTop = n === 5 ? maxScroll() : 0;
       if (n === 0) { const i = $("salary"); i.value = ""; i.dispatchEvent(new Event("input", { bubbles: true })); }
     };
     // The figures, read off the screens themselves.
+    const amount = (t) => t.replace(/^[−-]\s*/, "").replace(/^RM\s*/, "");
     const fig = {};
     STATE(2);
-    const tally = texts(view, ".tally .r span:last-child");
-    fig.salary = tally[0];
-    fig.commits = tally[1].replace(/^[−-]\s*/, "");
-    fig.left = tally[2];
-    STATE(4);
-    [fig.keep, fig.spend] = texts(view, ".hkey .a");
+    const tally = texts(view, "#ctally b").map(amount);
+    [fig.salary, fig.commits, fig.balance] = tally;
     STATE(5);
-    fig.rate = $("ready-big").textContent.replace(/^RM\s*/, "");
+    const flow = texts(view, ".wf-lab .v").map(amount);
+    [fig.savings, fig.spend] = [flow[3], flow[4]];
+    fig.rate = amount($("sum-rate").textContent);
     postFigures(fig);
     const next = () => tap(view.querySelector('.foot .btn[data-act="go"]'));
+    // Typed in a letter at a time, through the app's own input handling.
+    async function typeIn(input, text) {
+      for (let k = 1; k <= text.length; k++) {
+        input.value = text.slice(0, k);
+        input.dispatchEvent(new Event("input", { bubbles: true }));
+        await sleep(85);
+      }
+    }
     const FWD = {
       1: async () => {
         // 3,300 typed on the keypad: the last key goes through the app, which checks and formats it.
@@ -4047,10 +4209,34 @@ html.embed.demo-tips #tip:not([hidden]) { display: block !important; }
           else await tap(key);
         }
       },
-      2: async () => { await sleep(300); await next(); await sleep(1000); await next(); },
+      2: async () => {
+        await sleep(300);
+        await next();
+        await sleep(900);
+        await next();
+        await sleep(800);
+        // To Mum, in the drawer: each field in turn (the field being typed in shows as focused), then Add.
+        await tap(view.querySelector('[data-act="commit-add"]'));
+        await sleep(450);
+        for (const [id, text] of [["f-what", MUM.what], ["f-amt", String(MUM.amount)], ["f-day", String(MUM.day)]]) {
+          const i = $(id), box = i.closest(".money-field, .day-field") || i;
+          box.classList.add("dl-focus");
+          await sleep(220);
+          await typeIn(i, text);
+          await sleep(260);
+          box.classList.remove("dl-focus");
+        }
+        await tap(sheets.querySelector('[data-act="commit-save"]'));
+      },
       3: async () => { await sleep(300); await next(); },
-      4: async () => { await sleep(400); await tap(view.querySelector('[data-act="keep"][data-k="40"]')); },
-      5: async () => { await sleep(300); await next(); },
+      4: async () => { await sleep(400); await tap(view.querySelector('[data-act="save-pick"][data-v="500"]')); },
+      5: async () => {
+        await sleep(300);
+        await next();
+        // The summary, read down to Start.
+        await sleep(1100);
+        await scrollView(maxScroll(), 1800);
+      },
       6: async () => {
         await sleep(400);
         await tap(view.querySelector('[data-act="start"]'));
