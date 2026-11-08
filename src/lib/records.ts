@@ -574,8 +574,17 @@ function searchWhere(col: Col, { q, columns }: RowSearch): SQL {
  */
 export type RowsNarrow = { filters?: PageFilter[]; search?: RowSearch; range?: DayRange | null };
 
+/**
+ * A range on the collection's date, for an entry that has one: an undated row's occurred_at is when it was added, so
+ * the stored day itself must be there too, or "This month" would list every to-do with no date.
+ */
+function datedIn(col: Col, range: DayRange | null | undefined): SQL {
+  if (!range) return sql``;
+  return col.dateFieldKey ? sql`${rangeSql(range)} and nullif(${text(col.dateFieldKey)}, '') is not null` : rangeSql(range);
+}
+
 function narrowWhere(col: Col, { filters, search, range }: RowsNarrow): SQL {
-  return sql`${search ? searchWhere(col, search) : sql``} ${pageWhere(col, filters)} ${rangeSql(range ?? null)}`;
+  return sql`${search ? searchWhere(col, search) : sql``} ${pageWhere(col, filters)} ${datedIn(col, range)}`;
 }
 
 /**

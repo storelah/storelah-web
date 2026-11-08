@@ -13,7 +13,7 @@ import { glass, menuPanel, usePopover } from "./popover";
 const pill = "flex h-11 items-center gap-2 rounded-full px-4 text-[15px] font-medium leading-5";
 
 export function ClaudeButton({ connectUrl, allows }: { connectUrl: string; /** What Claude may do; null when it isn't connected. */ allows: string[] | null }) {
-  const { open, setOpen, ref } = usePopover<HTMLDivElement>();
+  const { open, setOpen, ref, trigger } = usePopover<HTMLDivElement>();
   if (!allows) {
     return (
       <a href={connectUrl} target="_blank" rel="noopener noreferrer" className={cx(pill, glass)}>
@@ -23,7 +23,7 @@ export function ClaudeButton({ connectUrl, allows }: { connectUrl: string; /** W
   }
   return (
     <div ref={ref} className="relative">
-      <button type="button" aria-haspopup="dialog" aria-expanded={open} aria-label="Claude connected" onClick={() => setOpen((o) => !o)} className={cx(pill, glass)}>
+      <button ref={trigger} type="button" aria-haspopup="dialog" aria-expanded={open} aria-label="Claude connected" onClick={() => setOpen((o) => !o)} className={cx(pill, glass)}>
         <span className="h-2 w-2 rounded-full bg-[#1baf7a]" aria-hidden />
         Claude
       </button>

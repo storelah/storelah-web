@@ -4,10 +4,11 @@
  * One table of an app, read only, on a white card: how many entries it shows (the soft blue pill), its search and
  * filters, then the rows, newest added first, under a grey header strip whose labels order them. Everything it's narrowed or ordered by is in
  * the URL (src/lib/data-query.ts): the server reads the first page and the count under it, and Load more reads on from
- * the cursor with the same query. No adding, deleting or selecting here: entries come in by the record button, Claude
- * or the phone.
+ * the cursor with the same query. Every change builds on the last one asked for, not on the one the page last drew,
+ * so two quick picks (or a pick while the search is settling) both count. No adding, deleting or selecting here:
+ * entries come in by the record button, Claude or the phone.
  */
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useOptimistic, useRef, useState, useTransition } from "react";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { ArrowDown01Icon, Cancel01Icon, Search01Icon, Tick02Icon } from "@hugeicons/core-free-icons";
 import type { CommandFacts } from "@storelah/shared/money/commands";
@@ -41,30 +42,48 @@ type Props = {
   query: DataQuery;
 };
 
+/** How the card moves: `show` asks for a query, `now` is the last one asked for (or the page's, once it has caught up). */
+type Steer = { show: (q: DataQuery) => void; now: () => DataQuery };
+
 export function DataCard(props: Props) {
   const { tableKey, query } = props;
-  const { go } = useDataNav();
+  const { go, pending } = useDataNav();
+  const [, startTransition] = useTransition();
+  // What was last asked for, drawn at once (chips, ticks, arrows) while the server renders it.
+  const [latest, setLatest] = useOptimistic(query);
+  const asked = useRef(query);
+  // Once nothing is on its way, the page's query is the truth again (also after Back or Forward).
+  useEffect(() => {
+    if (!pending) asked.current = query;
+  }, [query, pending]);
+  const steer: Steer = {
+    now: () => asked.current,
+    /** Moves to `next`, keeping the table. */
+    show(next) {
+      asked.current = next;
+      const params = new URLSearchParams({ t: tableKey });
+      for (const [k, v] of dataQueryParams(next)) params.append(k, v);
+      startTransition(() => {
+        setLatest(next);
+        go(params);
+      });
+    },
+  };
   const columns = dataColumns(props.fields, props.data);
-  /** Moves to `next`, keeping the table. */
-  function show(next: DataQuery) {
-    const params = new URLSearchParams({ t: tableKey });
-    for (const [k, v] of dataQueryParams(next)) params.append(k, v);
-    go(params);
-  }
   const queryKey = dataQueryParams(query).toString();
   return (
-    // Not clipped itself, so a filter's menu can open past its foot; the rows clip to its round corners.
+    // Not clipped itself, so a filter's popover can open past its foot; the rows clip to its round corners.
     <section className="rounded-3xl border border-line bg-bg">
-      <Toolbar {...props} show={show} />
+      <Toolbar {...props} latest={latest} columns={columns} {...steer} />
       {/* A new query starts its rows afresh: the pages loaded under the last one don't belong to it. */}
-      <Rows key={queryKey} {...props} columns={columns} show={show} />
+      <Rows key={queryKey} {...props} sorted={latest.sort} columns={columns} {...steer} />
     </section>
   );
 }
 
 // ---- the top row: count, search, filters, and the filters in force ------------------------------------------------------
 
-function Toolbar({ label, fields, dateField, total, query, show }: Props & { show: (q: DataQuery) => void }) {
+function Toolbar({ label, fields, dateField, columns, total, query, latest, show, now }: Props & Steer & { latest: DataQuery; columns: DataColumn[] }) {
   const [text, setText] = useState(query.q);
   // What this box last asked for: the URL coming back with it isn't news, but a cleared or changed one is.
   const [sent, setSent] = useState(query.q);
@@ -85,36 +104,37 @@ function Toolbar({ label, fields, dateField, total, query, show }: Props & { sho
     timer.current = setTimeout(() => {
       const words = value.trim();
       setSent(words);
-      if (words !== query.q) show({ ...query, q: words });
+      // Built on what's been asked since it was typed, so a filter picked meanwhile stays.
+      if (words !== now().q) show({ ...now(), q: words });
     }, SEARCH_WAIT_MS);
   }
 
   const selects = fields.filter((f) => f.type === "select" && (f.options.choices?.length ?? 0) > 0);
   const flags = fields.filter((f) => f.type === "boolean");
-  const dateLabel = dateField ? (fields.find((f) => f.key === dateField)?.label ?? "Date") : null;
-  const valuesOf = (field: string) => query.filters.find((f) => f.field === field)?.values ?? [];
+  // The period is named as its column is ("When" on To-do), else as its field.
+  const dateLabel = dateField ? (columns.find((c) => c.sort === dateField)?.label ?? fields.find((f) => f.key === dateField)?.label ?? "Date") : null;
+  const valuesOf = (q: DataQuery, field: string) => q.filters.find((f) => f.field === field)?.values ?? [];
 
-  /** The query with `field`'s values set to `values` (none drops the filter). */
-  function withValues(field: string, kind: PageFilter["kind"], values: string[]): DataQuery {
-    const rest = query.filters.filter((f) => f.field !== field);
-    const own = query.filters.find((f) => f.field === field);
-    return { ...query, filters: values.length ? [...rest, { collectionId: own?.collectionId ?? "", collection: own?.collection ?? "", field, kind, values }] : rest };
+  /** The last query asked for, with `field`'s values changed by `change` (none left drops the filter). */
+  function withValues(field: string, kind: PageFilter["kind"], change: (values: string[]) => string[]): DataQuery {
+    const base = now();
+    const values = change(valuesOf(base, field));
+    const rest = base.filters.filter((f) => f.field !== field);
+    return { ...base, filters: values.length ? [...rest, { collectionId: "", collection: "", field, kind, values }] : rest };
   }
-  const toggle = (field: string, kind: PageFilter["kind"], value: string) => {
-    const now = valuesOf(field);
-    show(withValues(field, kind, now.includes(value) ? now.filter((v) => v !== value) : [...now, value]));
-  };
+  const toggle = (field: string, kind: PageFilter["kind"], value: string) =>
+    show(withValues(field, kind, (values) => (values.includes(value) ? values.filter((v) => v !== value) : [...values, value])));
 
   const chips: { key: string; words: string; drop: () => void }[] = [
-    ...query.filters.flatMap((f) => {
+    ...latest.filters.flatMap((f) => {
       const field = fields.find((x) => x.key === f.field);
       return f.values.map((v) => ({
         key: `${f.field}:${v}`,
         words: f.kind === "boolean" ? flagWords(field, v) : (field?.options.choices?.find((c) => c.value === v)?.label ?? v),
-        drop: () => show(withValues(f.field, f.kind, f.values.filter((x) => x !== v))),
+        drop: () => show(withValues(f.field, f.kind, (values) => values.filter((x) => x !== v))),
       }));
     }),
-    ...(query.period ? [{ key: "period", words: PERIOD_WORDS[query.period], drop: () => show({ ...query, period: null }) }] : []),
+    ...(latest.period ? [{ key: "period", words: PERIOD_WORDS[latest.period], drop: () => show({ ...now(), period: null }) }] : []),
   ];
 
   return (
@@ -142,7 +162,7 @@ function Toolbar({ label, fields, dateField, total, query, show }: Props & { sho
               key={f.key}
               label={f.label ?? f.key}
               options={(f.options.choices ?? []).map((c) => ({ value: c.value, words: c.label }))}
-              picked={valuesOf(f.key)}
+              picked={valuesOf(latest, f.key)}
               onPick={(v) => toggle(f.key, "select", v)}
             />
           ))}
@@ -151,7 +171,7 @@ function Toolbar({ label, fields, dateField, total, query, show }: Props & { sho
               key={f.key}
               label={f.label ?? f.key}
               options={["true", "false"].map((v) => ({ value: v, words: flagWords(f, v) }))}
-              picked={valuesOf(f.key)}
+              picked={valuesOf(latest, f.key)}
               onPick={(v) => toggle(f.key, "boolean", v)}
             />
           ))}
@@ -160,8 +180,8 @@ function Toolbar({ label, fields, dateField, total, query, show }: Props & { sho
               label={dateLabel}
               single
               options={[{ value: "", words: "All" }, ...DATA_PERIODS.map((p) => ({ value: p, words: PERIOD_WORDS[p] }))]}
-              picked={[query.period ?? ""]}
-              onPick={(v) => show({ ...query, period: (v || null) as DataPeriod | null })}
+              picked={[latest.period ?? ""]}
+              onPick={(v) => show({ ...now(), period: (v || null) as DataPeriod | null })}
             />
           )}
         </div>
@@ -186,7 +206,7 @@ function Toolbar({ label, fields, dateField, total, query, show }: Props & { sho
               clearTimeout(timer.current);
               setText("");
               setSent("");
-              show({ ...query, q: "", filters: [], period: null });
+              show({ ...now(), q: "", filters: [], period: null });
             }}
             className="h-8 rounded-full px-3 text-sm font-medium text-ink-2 transition hover:bg-surface hover:text-ink"
           >
@@ -204,7 +224,11 @@ function flagWords(field: TableField | undefined, value: string): string {
   return value === "true" ? name : `Not ${name.toLowerCase()}`;
 }
 
-/** A filter's button and its menu: a select's choices (any number), a yes or no's two, or one period (`single`). */
+/**
+ * A filter's button and the list it opens: a select's choices (any number), a yes or no's two, or one period
+ * (`single`, which closes on a pick). A plain disclosure of toggle buttons, so Tab moves through them; Escape, or a
+ * single pick, puts focus back on the button.
+ */
 function FilterMenu({
   label,
   options,
@@ -218,15 +242,17 @@ function FilterMenu({
   single?: boolean;
   onPick: (value: string) => void;
 }) {
-  const { open, setOpen, ref } = usePopover<HTMLDivElement>();
-  // The menu opens rightwards from its button, or leftwards when that would run past the card's edge.
+  const { open, setOpen, ref, trigger, done } = usePopover<HTMLDivElement>();
+  const list = useId();
+  // It opens rightwards from its button, or leftwards when that would run past the card's edge.
   const [side, setSide] = useState<"left" | "right">("left");
   return (
     <div ref={ref} className="relative">
       <button
+        ref={trigger}
         type="button"
-        aria-haspopup="menu"
         aria-expanded={open}
+        aria-controls={open ? list : undefined}
         onClick={(e) => {
           const edge = e.currentTarget.closest("section")?.getBoundingClientRect().right ?? window.innerWidth;
           setSide(e.currentTarget.getBoundingClientRect().left + MENU_ROOM > edge ? "right" : "left");
@@ -242,23 +268,22 @@ function FilterMenu({
         <HugeiconsIcon icon={ArrowDown01Icon} size={16} strokeWidth={2} className={cx("transition-transform", open && "rotate-180")} aria-hidden />
       </button>
       {open && (
-        <div role="menu" aria-label={label} className={cx(menuPanel, side === "left" ? "left-0" : "right-0")}>
+        <div id={list} role="group" aria-label={label} className={cx(menuPanel, side === "left" ? "left-0" : "right-0")}>
           {options.map((o) => {
-            const checked = picked.includes(o.value);
+            const on = picked.includes(o.value);
             return (
               <button
                 key={o.value}
                 type="button"
-                role={single ? "menuitemradio" : "menuitemcheckbox"}
-                aria-checked={checked}
+                aria-pressed={on}
                 onClick={() => {
                   onPick(o.value);
-                  if (single) setOpen(false);
+                  if (single) done();
                 }}
-                className="flex h-10 w-full items-center justify-between gap-6 whitespace-nowrap rounded-[10px] px-3 text-left text-[15px] transition hover:bg-surface"
+                className="flex h-10 w-full items-center justify-between gap-6 whitespace-nowrap rounded-[10px] px-3 text-left text-[15px] outline-none transition hover:bg-surface focus-visible:bg-surface"
               >
                 {o.words}
-                <HugeiconsIcon icon={Tick02Icon} size={16} strokeWidth={2.2} className={cx("text-brand", !checked && "invisible")} aria-hidden />
+                <HugeiconsIcon icon={Tick02Icon} size={16} strokeWidth={2.2} className={cx("text-brand", !on && "invisible")} aria-hidden />
               </button>
             );
           })}
@@ -277,9 +302,11 @@ function Rows({
   facts,
   initial,
   query,
+  sorted,
   columns,
   show,
-}: Props & { columns: DataColumn[]; show: (q: DataQuery) => void }) {
+  now,
+}: Props & Steer & { columns: DataColumn[]; /** The order last asked for, drawn at once. */ sorted: ColumnSort | null }) {
   const { pending } = useDataNav();
   const [scrolled, setScrolled] = useState(false);
   const kept = useKeptPages<TableRow>(initial, async (cursor) => {
@@ -294,24 +321,25 @@ function Rows({
   });
   const cells = dataCells(fields, data, kept.rows, facts);
   // Newest added first until a column is picked, and then no column says so.
-  const active: ColumnSort | null = query.sort;
+  const active: ColumnSort | null = sorted;
 
   /** A column's label orders by it, then the other way, then back to newest added first. */
   function sortBy(column: DataColumn) {
     if (!column.sort) return;
     const first = firstDir(column.kind, fields.find((f) => f.key === column.sort));
-    if (active?.field !== column.sort) return show({ ...query, sort: { field: column.sort, dir: first } });
-    show({ ...query, sort: active.dir === first ? { field: column.sort, dir: first === "asc" ? "desc" : "asc" } : null });
+    const current = now().sort;
+    if (current?.field !== column.sort) return show({ ...now(), sort: { field: column.sort, dir: first } });
+    show({ ...now(), sort: current.dir === first ? { field: column.sort, dir: first === "asc" ? "desc" : "asc" } : null });
   }
 
   // On a phone the columns sit at their content's width and an empty last column takes what's left, so the table
   // scrolls sideways with its first column pinned. From sm up the table fills the card, as the reference does: the
-  // first column (the name) takes the flexible share, the others follow at their width with room between them, and
-  // the last one ends at the card's right padding.
+  // first column (the name) takes about a third, and the others share the rest by their widths, with room between
+  // them, the last one ending at the card's right padding.
   const last = columns.length - 1;
   const pad = (j: number) =>
     cx(
-      j === 0 ? "min-w-40 pl-4 pr-8 sm:w-full sm:min-w-52 sm:pl-6" : "pr-8 sm:pl-12",
+      j === 0 ? "min-w-40 pl-4 pr-8 sm:w-[34%] sm:min-w-52 sm:pl-6" : "pr-8 sm:pl-12",
       j === last ? "sm:pr-6" : "sm:pr-0",
     );
   const rest = <td aria-hidden className="w-full p-0 sm:hidden" />;
