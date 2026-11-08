@@ -653,21 +653,26 @@ export function previewCustom(t: PreviewTable, queries: CustomQuery[], today: st
 /** records.ts readOrder: newest added first, or by the sort field (nulls last), then the one added first. */
 function readOrder(t: PreviewTable, sort: ReadJob["read"]["sort"]): (a: PreviewEntry, b: PreviewEntry) => number {
   if (!sort) return (a, b) => b.seq - a.seq;
-  const field = fieldOf(t, sort.field);
-  const key = (e: PreviewEntry): number | string | null => {
-    if (sort.field === t.col.dateFieldKey) return e.at;
-    if (field?.type === "date" || field?.type === "datetime") return tsOf(t, e, sort.field);
-    if (field?.type === "number" || field?.type === "currency") return num(e.data[sort.field]);
-    return text(e.data[sort.field]);
-  };
   const sign = sort.direction === "asc" ? 1 : -1;
-  return (a, b) => {
-    const ka = key(a);
-    const kb = key(b);
-    if (ka === null || kb === null) return ka === kb ? a.seq - b.seq : ka === null ? 1 : -1;
-    const c = typeof ka === "number" ? ka - (kb as number) : cmp(ka, kb as string);
-    return sign * c || a.seq - b.seq;
+  /** One field's order, empty ones last (Postgres `nulls last`); 0 when the two tie. */
+  const by = (key: string) => {
+    const field = fieldOf(t, key);
+    const value = (e: PreviewEntry): number | string | null => {
+      if (key === t.col.dateFieldKey) return e.at;
+      if (field?.type === "date" || field?.type === "datetime") return tsOf(t, e, key);
+      if (field?.type === "number" || field?.type === "currency") return num(e.data[key]);
+      return text(e.data[key]);
+    };
+    return (a: PreviewEntry, b: PreviewEntry): number => {
+      const ka = value(a);
+      const kb = value(b);
+      if (ka === null || kb === null) return ka === kb ? 0 : ka === null ? 1 : -1;
+      return sign * (typeof ka === "number" ? ka - (kb as number) : cmp(ka, kb as string));
+    };
   };
+  const first = by(sort.field);
+  const then = sort.then ? by(sort.then) : () => 0;
+  return (a, b) => first(a, b) || then(a, b) || a.seq - b.seq;
 }
 
 /** records.ts blockReads over the sample entries: one job's result. */

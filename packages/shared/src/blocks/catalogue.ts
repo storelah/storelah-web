@@ -377,8 +377,11 @@ export const Read = closed({
   groupBy: opt(closed({ field: Key, bucket: literals(BUCKETS) })),
   period: opt(ReadPeriod),
   filters: opt(Type.Array(closed({ field: Key, op: literals(FILTER_OPS), value: opt(Type.Union([Type.String({ maxLength: 120 }), Type.Number(), Type.Boolean()])) }), { maxItems: 4 })),
-  sort: opt(closed({ field: Key, direction: literals(["asc", "desc"] as const) })),
+  /** `then`: a second field for rows the first ties, before the entry number (To-do's day, then its time). */
+  sort: opt(closed({ field: Key, direction: literals(["asc", "desc"] as const), then: opt(Key) })),
   limit: opt(Type.Integer({ minimum: 1, maximum: 24 })),
+  /** false: Home's batch (`?surface=home`) leaves it out, as nothing Home draws reads it (To-do's summary sets). */
+  home: opt(Type.Boolean()),
 });
 
 /** `text`: which of a few named things is chosen, or null (To-do's Overdue or Upcoming set). */

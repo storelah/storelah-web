@@ -270,6 +270,11 @@ describe("Storelah's templates only: the seed leaves Expenses and To-do on the g
     assert.deepEqual(sent({ "x-client": "ios", "x-catalogue": "3" }), ["personal-finance"]);
     assert.deepEqual(sent({ "x-client": "ios", "x-catalogue": "4" }), ["personal-finance", "todo"]);
     assert.deepEqual(sent({}), ["personal-finance", "todo"]);
+    // Its page and its adoption answer a build that can't draw it as if it were gone, as the gallery leaves it out.
+    const { tooNewFor } = await import("@/lib/templates/cache");
+    const todo = published.find((x) => x.slug === "todo")!;
+    assert.deepEqual([tooNewFor(todo.spec, 3), tooNewFor(todo.spec, 4), tooNewFor(todo.spec, Infinity)], [true, false, false]);
+    assert.deepEqual(await lib.adoptTemplate(tenantId, "todo", undefined, 3), { ok: false, status: 404, errors: [lib.TEMPLATE_GONE] });
   });
 
   test("a removed template and the tenant's own answer as gone, and adopting or setting up either is refused in words", async () => {

@@ -440,7 +440,7 @@ type ReadConfig = {
   groupBy?: { field: string; bucket: string };
   period?: { by: string; preset?: string; offset?: number | "page"; field?: string; toDate?: boolean; upTo?: boolean; onward?: boolean };
   filters?: { field: string }[];
-  sort?: { field: string };
+  sort?: { field: string; then?: string };
 };
 
 type SpentRowsConfig = { rows: string; titleField: string; subField?: string; valueField?: string };
@@ -472,6 +472,7 @@ function readProblems(name: string, read: ReadConfig, config: BlocksConfig, ctx:
   } else if (read.groupBy) errors.push(`${at}: groupBy is only for series reads`);
   if (read.sort && read.kind !== "rows" && read.kind !== "days") errors.push(`${at}: sort is only for rows and days reads`);
   field(read.sort?.field, "sort.field");
+  field(read.sort?.then, "sort.then");
   (read.filters ?? []).forEach((f, i) => field(f.field, `filters[${i}].field`));
   const p = read.period;
   if (p) {
@@ -625,7 +626,7 @@ export function blocksFieldKeys(config: BlocksConfig): string[] {
   const keys = new Set<string>();
   for (const read of Object.values((config.reads ?? {}) as Record<string, ReadConfig>)) {
     if ((read.table ?? config.collection) !== config.collection) continue;
-    for (const k of [read.field, read.groupBy?.field, read.period?.field, read.sort?.field, ...(read.filters ?? []).map((f) => f.field)]) if (k) keys.add(k);
+    for (const k of [read.field, read.groupBy?.field, read.period?.field, read.sort?.field, read.sort?.then, ...(read.filters ?? []).map((f) => f.field)]) if (k) keys.add(k);
   }
   for (const k of [config.doneField, config.doneAtField]) if (k) keys.add(k);
   /** Whether a reference reads the card's own table. */

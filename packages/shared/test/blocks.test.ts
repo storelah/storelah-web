@@ -386,6 +386,11 @@ test("overdue reads everything before today and upcoming everything from today, 
   const both = edit(WEEK_CARD);
   both.reads.upWork.period = { by: "calendar", preset: "today", onward: true, upTo: true };
   assert.match(problems(both, TO_DO_CTX).join("\n"), /onward goes with neither upTo nor toDate/);
+  // A set sorts by day, then time (tdByWhen), and Home's batch leaves it out.
+  assert.deepEqual([reads.upWork.sort, reads.overPersonal.home], [{ field: "date", direction: "asc", then: "time" }, false]);
+  const then = edit(WEEK_CARD);
+  (then.reads.upPersonal.sort as Record<string, unknown>).then = "type";
+  assert.match(problems(then, TO_DO_CTX).join("\n"), /reads\.upPersonal\.sort\.then: personal has no field type/);
 });
 
 test("the month's header shows the date picked large, and its key sits under the grid", () => {

@@ -281,8 +281,13 @@ test("To-do's summary sets: what's left before today and from today on, undated 
   assert.deepEqual(set("overPersonal"), { count: 0, rows: [] });
   assert.equal(set("upWork").count, 9);
   assert.equal(set("upPersonal").count, 7);
-  assert.deepEqual(set("upPersonal").rows.slice(0, 3), ["2026-11-15 Buy groceries", "2026-11-15 Call Mum", "2026-11-16 Collect parcel at Pos Laju"]);
+  // By day, then the timed ones first by their time, then by entry (tdByWhen): Call Mum at 8 pm before the groceries.
+  assert.deepEqual(set("upPersonal").rows.slice(0, 3), ["2026-11-15 Call Mum", "2026-11-15 Buy groceries", "2026-11-16 Collect parcel at Pos Laju"]);
+  assert.deepEqual(set("upWork").rows.slice(0, 2), ["2026-11-15 Review the pricing deck", "2026-11-15 Plan the week"]);
   assert.equal(set("upWork").rows.at(-1), "2026-11-23 Demo day prep");
+  // Home's batch leaves the sets out: nothing on Home reads them.
+  const home = P.previewBlocks(tables.get("work")!, WEEK_CARD.config as unknown as BlocksConfig, TO_DO_TODAY, tables, null, { surface: "home" });
+  assert.deepEqual(Object.keys(home.reads).sort(), ["personalLeft", "workLeft"]);
 });
 
 test("a to-do never ticked is still to do, as Postgres counts it", () => {

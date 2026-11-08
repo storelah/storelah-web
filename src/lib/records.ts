@@ -1220,15 +1220,20 @@ export async function customData(tenantId: string, col: Col, queries: CustomQuer
 function readOrder(col: Col, sort: ReadJob["read"]["sort"]): SQL {
   if (!sort) return sql`seq desc`;
   const dir = sort.direction === "asc" ? sql`asc` : sql`desc`;
-  if (sort.field === col.dateFieldKey) return sql`occurred_at ${dir}, seq asc`;
-  const field = col.fields.find((f) => f.key === sort.field);
-  const key =
-    field && (field.type === "number" || field.type === "currency")
-      ? num(sort.field)
-      : field && (field.type === "date" || field.type === "datetime")
-        ? ts(col, sort.field)
-        : fieldText(col, sort.field);
-  return sql`${key} ${dir} nulls last, seq asc`;
+  /** One field's order: the table's date by when it happened, else its value, empty ones last. */
+  const by = (key: string): SQL => {
+    if (key === col.dateFieldKey) return sql`occurred_at ${dir}`;
+    const field = col.fields.find((f) => f.key === key);
+    const value =
+      field && (field.type === "number" || field.type === "currency")
+        ? num(key)
+        : field && (field.type === "date" || field.type === "datetime")
+          ? ts(col, key)
+          : fieldText(col, key);
+    return sql`${value} ${dir} nulls last`;
+  };
+  // A second field orders the rows the first ties (To-do's day, then its time), before the entry number.
+  return sort.then ? sql`${by(sort.field)}, ${by(sort.then)}, seq asc` : sql`${by(sort.field)}, seq asc`;
 }
 
 /**

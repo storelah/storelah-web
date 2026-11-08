@@ -28,8 +28,10 @@ const setRead = (table: string, when: "overdue" | "upcoming") => ({
   kind: "rows",
   period: when === "overdue" ? { by: "calendar", preset: "today", offset: -1, upTo: true } : { by: "calendar", preset: "today", onward: true },
   filters: [DATED, OPEN],
-  sort: { field: "date", direction: "asc" },
+  sort: { field: "date", direction: "asc", then: "time" },
   limit: 24,
+  // Only the app page's summary and the week's fold read it.
+  home: false,
 });
 /** Both lists' to-dos still to do: an older build's whole card, and the web's. */
 const summary = (caption: string) => ({ figure: { op: "add", a: "$read.workLeft", b: "$read.personalLeft" }, format: "number", caption });
