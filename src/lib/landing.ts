@@ -1,9 +1,9 @@
 /**
  * The landing page's scenes and the template tours: their words, and the sample the demos show, in one place. The
  * site's own name and slogan stay in site.ts. Figures are the demo phone's sample (public/landing/phone.html, a copy of
- * the Expenses artifact's v65 design of Expenses and To-do): Sunday 15 November 2026, a RM 3,300 salary with RM 2,030
- * of commitments, and two pay months of spending. Where a demo phone reads a figure off its own
- * screen, the phone's value replaces the one here (`fig`).
+ * docs/design/expenses-template/poc.html plus the landing's demo additions): Sunday 15 November 2026, a RM 3,300 salary
+ * with RM 2,030 of commitments, and two pay months of spending. Where a demo phone reads a figure off its own screen,
+ * the phone's value replaces the one here (`fig`).
  *
  * Bold inside a sentence is written `**like this**`.
  */
@@ -44,7 +44,7 @@ export const SPEAK = {
 export const CHAT = {
   question: "How much did I spend over the last month?",
   /** The connector call, as Claude shows one, and what it read. */
-  tool: "Using Storelah: Aggregate entries",
+  tool: "Using storelah: Aggregate entries",
   detail: "Read 2 pay months of spending, 25 Aug – 24 Oct",
   lead: "You spent **RM 1,150** last month, from 25 Sep to 24 Oct.",
   chartLabel: "Spent by category, 25 Sep to 24 Oct",
@@ -57,7 +57,8 @@ export const CHAT = {
     { name: "Fun", value: 90 },
     { name: "Health", value: 50 },
   ],
-  takeaways: ["**Food was almost half**, at RM 560.", "**RM 70 less** than the month before.", "**Shopping fell the most**, from RM 300 to RM 210."],
+  /** Each says what the chart doesn't: its figures stay on its bars (one fact, once). */
+  takeaways: ["**Food was almost half**.", "**RM 70 less** than the month before.", "**Shopping fell the most**, from RM 300."],
   reply: "Reply…",
 };
 
@@ -76,8 +77,6 @@ export type FlowViz =
   /** Two parts settling at their percentages from where they were. */
   | { kind: "split"; parts: ({ label: string; pct: number; from: number; tone: "soft" | "strong" } & FlowFig)[] }
   | { kind: "pills"; items: { label: string; tone: "list-1" | "list-2" }[] }
-  /** What was said, typed in under a caret, by the orb. */
-  | { kind: "say"; text: string }
   | { kind: "chips"; items: { label: string; tone?: "list-2" }[] }
   /** The week's days with what is left on each; the phone's own tiles replace these once it reads them. */
   | { kind: "week"; highlight: string; days: WeekDay[]; label: string; words: { work: string; personal: string; free: string } }
@@ -165,7 +164,8 @@ export const TOURS: Tour[] = [
           ],
         },
       },
-      { line: "You say “Dentist Thursday 3pm”.", viz: { kind: "say", text: "Dentist Thursday 3pm" } },
+      // Only the line: it is what was said, and the phone saves it.
+      { line: "You say “Dentist Thursday 3pm”." },
       { line: "We schedule it for you.", viz: { kind: "chips", items: [{ label: "Thu 19 Nov" }, { label: "3 pm" }, { label: "Personal", tone: "list-2" }] } },
       {
         line: "We keep your week simple.",

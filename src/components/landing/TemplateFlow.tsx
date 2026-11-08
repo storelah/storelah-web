@@ -2,15 +2,15 @@
 
 /**
  * A template's tour (/tour/[slug]): its story told down the left, one short line a step, while its phone (DemoPhone,
- * the app's latest design, the Expenses artifact's v65) keeps up on the right, pinned. The step in view goes to the
- * phone; its lines come in as it arrives, figures counting up to what the phone itself shows. The tour opens and closes
- * on the mesh gradient, full bleed, its line in white; the steps between stay white. On a phone the phone pins to the
- * top, smaller, and the lines pass beneath it; while the first or last line is in view and has reached it, the phone
- * sits on the mesh too. Without script or with reduced motion every line is simply there.
+ * the app's approved design, docs/design/expenses-template/poc.html) keeps up on the right, pinned. The step in view
+ * goes to the phone; its lines come in as it arrives, figures counting up to what the phone itself shows. The tour
+ * opens and closes on the mesh gradient, full bleed, its line in white; the steps between stay white. On a phone the
+ * phone pins to the top, smaller, and the lines pass beneath it; while the first or last line is in view and has
+ * reached it, the phone sits on the mesh too. Without script or with reduced motion every line is simply there. With
+ * reduced motion nothing pins either (docs/design/ui-libraries.md): the phone stands still on the tour's last step, the
+ * lines are one column beside it (under it on a phone) that scrolls freely, and the bands hold no WebGL (MeshBackdrop).
  */
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { useMotionValue } from "motion/react";
-import { GlassOrb } from "@/components/GlassOrb";
 import { DemoPhone, type DemoMessage } from "@/components/landing/DemoPhone";
 import { MeshBackdrop } from "@/components/landing/MeshBackdrop";
 import { cx } from "@/components/ui";
@@ -70,50 +70,15 @@ function CountUp({ value, on, ms = 900, wait = 120 }: { value: string; on: boole
   );
 }
 
-/** What was said, typed in as its step comes in. */
-function TypeIn({ text, on }: { text: string; on: boolean }) {
-  const ref = useRef<HTMLSpanElement>(null);
-  useEffect(() => {
-    const el = ref.current;
-    if (!el || !on || reduced()) return;
-    let i = 0;
-    let t: ReturnType<typeof setTimeout>;
-    el.textContent = "";
-    const step = () => {
-      el.textContent = text.slice(0, ++i);
-      if (i < text.length) t = setTimeout(step, 45);
-    };
-    t = setTimeout(step, 350);
-    return () => {
-      clearTimeout(t);
-      el.textContent = text;
-    };
-  }, [text, on]);
-  return <span ref={ref}>{text}</span>;
-}
-
 function Fig({ f, figures, on, wait }: { f: FlowFig; figures: Figures; on: boolean; wait?: number }) {
   return <CountUp value={figures[f.fig] ?? f.value} on={on} ms={f.countMs} wait={wait ?? (f.countMs ? 150 : 120)} />;
-}
-
-function Say({ text, on }: { text: string; on: boolean }) {
-  const level = useMotionValue(1);
-  return (
-    <span className="say">
-      <GlassOrb level={level} className="size-10" />
-      <span>
-        <TypeIn text={text} on={on} />
-        <span className="caret" aria-hidden />
-      </span>
-    </span>
-  );
 }
 
 function isWeek(x: unknown): x is WeekDay[] {
   return Array.isArray(x) && x.length === 7 && x.every((d) => d && typeof d.day === "string" && typeof d.work === "number" && typeof d.personal === "number");
 }
 
-function Viz({ viz, figures, week, on }: { viz: FlowViz; figures: Figures; week: WeekDay[] | null; on: boolean }) {
+function Viz({ viz, figures, week }: { viz: FlowViz; figures: Figures; week: WeekDay[] | null }) {
   switch (viz.kind) {
     case "stack":
       return (
@@ -145,14 +110,15 @@ function Viz({ viz, figures, week, on }: { viz: FlowViz; figures: Figures; week:
             <i className="c" style={{ flexGrow: number(rest) }} />
             <i className="l" style={{ flexGrow: number(part) }} />
           </div>
+          {/* A key of names only: what is left is the step's own figure, the commitments the step's before. */}
           <div className="lbar-key">
             <span>
               <em className="bg-line" />
-              {viz.rest.label} <b>{rest}</b>
+              {viz.rest.label}
             </span>
             <span>
               <em className="bg-b2" />
-              {viz.part.label} <b>{part}</b>
+              {viz.part.label}
             </span>
           </div>
         </div>
@@ -161,11 +127,10 @@ function Viz({ viz, figures, week, on }: { viz: FlowViz; figures: Figures; week:
     case "split":
       return (
         <div className="viz ri" style={delay(120)}>
+          {/* The shares by width only: the step's line says them. */}
           <div className="split" aria-hidden>
             {viz.parts.map((p) => (
-              <i key={p.label} className={p.tone} style={{ "--from": p.from, "--to": p.pct } as React.CSSProperties}>
-                {p.pct}%
-              </i>
+              <i key={p.label} className={p.tone} style={{ "--from": p.from, "--to": p.pct } as React.CSSProperties} />
             ))}
           </div>
           <div className="split-key">
@@ -190,12 +155,6 @@ function Viz({ viz, figures, week, on }: { viz: FlowViz; figures: Figures; week:
               {p.label}
             </span>
           ))}
-        </div>
-      );
-    case "say":
-      return (
-        <div className="viz ri" style={delay(120)}>
-          <Say text={viz.text} on={on} />
         </div>
       );
     case "chips":
@@ -257,7 +216,7 @@ function Step({ step, figures, week, on }: { step: FlowStep; figures: Figures; w
           {big.suffix && <small>{big.suffix}</small>}
         </p>
       )}
-      {viz && <Viz viz={viz} figures={figures} week={week} on={on} />}
+      {viz && <Viz viz={viz} figures={figures} week={week} />}
     </>
   );
 }
@@ -291,6 +250,10 @@ export function TemplateFlow({ tour }: { tour: Tour }) {
         el.style.setProperty("--hh", `${phone.offsetHeight}px`);
         Object.assign(bi.style, { top: "0px", height: `${first.offsetTop + first.offsetHeight}px` });
         Object.assign(bc.style, { top: `calc(${last.offsetTop}px - var(--ext))`, height: `calc(${last.offsetHeight}px + var(--ext))` });
+      } else if (reduced()) {
+        // Nothing pins: each band is its own line's.
+        Object.assign(bi.style, { top: `${first.offsetTop}px`, height: `${first.offsetHeight}px` });
+        Object.assign(bc.style, { top: `${last.offsetTop}px`, height: `${last.offsetHeight}px` });
       } else {
         Object.assign(bi.style, { top: `${first.offsetTop}px`, height: `${first.offsetHeight}px` });
         Object.assign(bc.style, { top: `calc(${last.offsetTop + last.offsetHeight / 2}px - 50svh)`, height: "100svh" });
@@ -315,7 +278,7 @@ export function TemplateFlow({ tour }: { tour: Tour }) {
       current = n;
       setActive(n);
       const s0 = steps[n - 1];
-      setMeshy(small && !!s0 && (n === 1 || n === steps.length) && s0.getBoundingClientRect().top <= phone.getBoundingClientRect().bottom + 4);
+      setMeshy(small && !reduced() && !!s0 && (n === 1 || n === steps.length) && s0.getBoundingClientRect().top <= phone.getBoundingClientRect().bottom + 4);
     };
 
     let frame = 0;
@@ -348,7 +311,7 @@ export function TemplateFlow({ tour }: { tour: Tour }) {
       window.removeEventListener("scroll", ask);
       window.removeEventListener("resize", ask);
     };
-  }, [tour.first]);
+  }, [tour.first, still]);
 
   // A light wheel guard, as full-page scrollers do it: one gesture moves one step, and never two, however hard the flick,
   // while a fresh swipe is taken at once. The first event of a gesture scrolls to the next (or previous) stop in a quick
@@ -407,7 +370,8 @@ export function TemplateFlow({ tour }: { tour: Tour }) {
       raf = requestAnimationFrame(frame);
     };
     const onWheel = (e: WheelEvent) => {
-      if (e.ctrlKey || Math.abs(e.deltaX) > Math.abs(e.deltaY)) return;
+      // With reduced motion nothing snaps or glides: the wheel scrolls the page as it always does.
+      if (reduced() || e.ctrlKey || Math.abs(e.deltaX) > Math.abs(e.deltaY)) return;
       e.preventDefault();
       const now = performance.now();
       const abs = Math.abs(e.deltaY);
@@ -439,14 +403,16 @@ export function TemplateFlow({ tour }: { tour: Tour }) {
   };
 
   const isOn = (i: number) => still || active === i + 1;
+  // `--n`: how many lines the phone stands beside when nothing pins (reduced motion, marketing.css).
   return (
-    <section className="flow" style={tour.accent ? ({ "--tour-accent": tour.accent } as React.CSSProperties) : undefined}>
+    <section className="flow" style={{ "--n": tour.steps.length, ...(tour.accent && { "--tour-accent": tour.accent }) } as React.CSSProperties}>
       <div ref={chapter} className={cx("chapter", meshy && "meshy")}>
         <MeshBackdrop ref={intro} seed={7} className="mesh-band" />
         <MeshBackdrop ref={closing} seed={23} className="mesh-band mesh-band-closing" />
         <div className="ch-phone">
           <div className="pin">
-            <DemoPhone demo={tour.demo} title={tour.phoneTitle} step={Math.max(tour.first, active - 1)} onMessage={onMessage} />
+            {/* With reduced motion it stands still on the last step: the app as the tour leaves it. */}
+            <DemoPhone demo={tour.demo} title={tour.phoneTitle} step={still ? count - 1 : Math.max(tour.first, active - 1)} onMessage={onMessage} />
           </div>
         </div>
         <div className="ch-steps">

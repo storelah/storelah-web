@@ -3,7 +3,7 @@
 /**
  * "Then let Claude analyse it.": one exchange, straight on the page as an AI app's chat page shows it, with no window
  * around it, drawn in storelah's own look ("Claude" only as words). The question in a light bubble on the right; the
- * connector call as Claude shows one (storelah's mark, "Using Storelah: Aggregate entries ›", opening on a tap or
+ * connector call as Claude shows one (storelah's mark, "Using storelah: Aggregate entries ›", opening on a tap or
  * hover to what it read); the answer as plain text: one line, a bar chart by category (the largest in storelah blue,
  * the rest lighter, each named and valued, its share on hover), and the takeaways, each led in bold; a reply box.
  * Played once, the first time it scrolls into view: the question rises in, Claude thinks, the call shows, then the

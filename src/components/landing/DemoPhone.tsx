@@ -1,10 +1,10 @@
 "use client";
 
 /**
- * A phone running the app's design itself: public/landing/phone.html, a copy of the Expenses artifact's v65 design of
- * Expenses and To-do with its landing demos at its end, in a frame at the app's own 393 × 852 and
- * scaled to the phone's width. The frame's hash names the demo ("hero", "visuals", "setup", "todostory"); this side and
- * the frame talk with postMessage, every message stamped `storelah: 1`:
+ * A phone running the app's design itself: public/landing/phone.html, a copy of docs/design/expenses-template/poc.html
+ * (the approved design of Expenses and To-do) plus the landing's demo additions, its demos at its end, in a frame at
+ * the app's own 393 × 852 and scaled to the phone's width. The frame's hash names the demo ("hero", "visuals", "setup",
+ * "todostory"); this side and the frame talk with postMessage, every message stamped `storelah: 1`:
  *  - to the frame: `play` (the phone is on screen), `visible` (the share of the screen not cut off by the fold, so the
  *    demo keeps what matters inside it) and `step` (a story's step, from the page's scroll);
  *  - from it: `state` ("ready", and the demo's own moments such as "listening" or "saved" with `y`) and `figures` it

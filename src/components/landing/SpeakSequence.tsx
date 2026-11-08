@@ -9,7 +9,7 @@
  *     "RM 129.50"). The rest fade. What you didn't say, it works out: the category, and when.
  *  4. The row's blue tint fades; it holds, clears, and listens again.
  * The table is quiet glass on the dark: hairlines only, the amount on the right; on a phone each row is two lines, the
- * place under the item. Reduced motion: your words, and the row they made, still (marketing.css).
+ * place under the item. Without script or with reduced motion: your words and the row they made, still (marketing.css).
  */
 import { useEffect, useId, useRef } from "react";
 import { SPEAK, type SpeakCell } from "@/lib/landing";
