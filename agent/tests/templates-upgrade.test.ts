@@ -1,8 +1,9 @@
 /**
- * The release's upgrade of Expenses apps (scripts/templates-upgrade.ts): an app set up from revision 1 takes revision
- * 2's cards and frozen config, keeping its rows, its engine's state and the ids of the cards both revisions have; a
- * second run changes nothing; an app from the old Finance template of the same slug, and an app made from another
- * template, are left alone.
+ * The release's upgrade of template apps (scripts/templates-upgrade.ts): an Expenses app set up from revision 1 takes
+ * revision 2's cards and frozen config, keeping its rows, its engine's state and the ids of the cards both revisions
+ * have; a To-do adopted from revision 1 takes revision 2's week and month in place, keeping its to-dos; a second run
+ * changes nothing; an app from the old Finance template of the same slug, an app of the To-do slug with no fixed layout,
+ * and an app made from another template, are left alone.
  *
  * Needs a real, migrated Postgres, so it is skipped unless TEST_DATABASE_URL is set (see tenant-isolation.test.ts).
  */
@@ -12,6 +13,8 @@ import { randomUUID } from "node:crypto";
 import { minCatalogueOf } from "@storelah/shared/blocks/check";
 import { CALENDAR, DAILY_SPENDING, SALARY_BREAKDOWN } from "../../packages/shared/test/expenses-r1";
 import { AINA_ANSWERS, EXPENSES_V2 } from "../../packages/shared/test/expenses-v2";
+import * as TODO_R1 from "../../packages/shared/test/todo-r1";
+import { TO_DO_SPEC } from "@storelah/shared/templates/todo";
 
 const url = process.env.TEST_DATABASE_URL;
 const skip = url ? false : "set TEST_DATABASE_URL to a migrated throwaway Postgres to run it";
@@ -21,19 +24,20 @@ if (url) process.env.DATABASE_URL = url;
 const TODAY = "2026-11-15";
 
 async function load() {
-  const [client, t, drizzle, setup, rows, upgrade] = await Promise.all([
+  const [client, t, drizzle, setup, rows, upgrade, templates] = await Promise.all([
     import("@/lib/db/client"),
     import("@/lib/db/schema"),
     import("drizzle-orm"),
     import("@/lib/templates/setup"),
     import("./fixtures/storelah-row"),
     import("../../scripts/templates-upgrade"),
+    import("@/lib/templates/templates"),
   ]);
-  return { ...client, t, ...drizzle, ...setup, ...rows, ...upgrade };
+  return { ...client, t, ...drizzle, ...setup, ...rows, ...upgrade, adoptTemplate: templates.adoptTemplate };
 }
 type Lib = Awaited<ReturnType<typeof load>>;
 
-describe("upgrading Expenses apps", { skip }, () => {
+describe("upgrading template apps", { skip }, () => {
   let lib: Lib;
   const tenants: string[] = [];
   const slugs: string[] = [];
@@ -117,5 +121,68 @@ describe("upgrading Expenses apps", { skip }, () => {
     assert.deepEqual(await lib.upgradeTemplateApps(slug, EXPENSES_V2, { log: false }), []);
     assert.deepEqual(await snapshot(tenantId, appId), after);
     assert.deepEqual([await snapshot(tenantId, old.id), await snapshot(other.tenantId, other.appId)], untouched);
+  });
+
+  /** A tenant of its own with To-do adopted from `slug` and one to-do in each list, put back to how revision 1 left it. */
+  const todoRevisionOne = async (slug: string) => {
+    const [{ id: tenantId }] = await lib.db.insert(lib.t.tenants).values({ name: "templates upgrade test" }).returning({ id: lib.t.tenants.id });
+    tenants.push(tenantId);
+    const adopted = await lib.adoptTemplate(tenantId, slug);
+    assert.ok(adopted.ok, JSON.stringify(adopted));
+    const made = adopted.value;
+    const forms = TO_DO_SPEC.components.filter((c) => c.type === "form");
+    const cards = [TODO_R1.WEEK_CARD, TODO_R1.MONTH_CARD, ...forms];
+    const appId = await lib.withTenant(tenantId, async (tx) => {
+      const [app] = await tx.select().from(lib.t.apps).where(lib.and(lib.eq(lib.t.apps.tenantId, tenantId), lib.eq(lib.t.apps.slug, made.slug)));
+      await tx.delete(lib.t.components).where(lib.eq(lib.t.components.appId, app.id));
+      await tx.insert(lib.t.components).values(cards.map((c, position) => ({ tenantId, appId: app.id, type: c.type, version: c.version, title: c.title, config: c.config, position })));
+      await tx.update(lib.t.apps).set({ templateRevision: 1, config: { ...app.config, minCatalogue: 3 } }).where(lib.eq(lib.t.apps.id, app.id));
+      const lists = await tx.select().from(lib.t.collections).where(lib.eq(lib.t.collections.appId, app.id));
+      await tx.insert(lib.t.records).values(
+        lists.map((c) => ({ tenantId, collectionId: c.id, data: { what: c.key === "work" ? "Standup" : "Dentist", date: TODAY, done: false }, source: "form" as const })),
+      );
+      return app.id;
+    });
+    return { tenantId, appId };
+  };
+
+  test("a To-do adopted from revision 1 takes revision 2's week and month in place, and keeps its to-dos", async () => {
+    const slug = await lib.storelahRow(`test-upgrade-todo-${randomUUID().slice(0, 8)}`, TO_DO_SPEC);
+    slugs.push(slug);
+    const { tenantId, appId } = await todoRevisionOne(slug);
+    // An app of the same slug that wasn't adopted with To-do's fixed layout.
+    const [loose] = await lib.withTenant(
+      tenantId,
+      (tx) =>
+        tx
+          .insert(lib.t.apps)
+          .values({ tenantId, slug: "loose-todo", name: "To-do", prompt: "Not To-do's layout.", templateSlug: slug, templateRevision: 1, config: { layout: { home: {} } } })
+          .returning({ id: lib.t.apps.id }),
+      { actor: "app" },
+    );
+    const before = await snapshot(tenantId, appId);
+    const untouched = await snapshot(tenantId, loose.id);
+
+    assert.deepEqual(await lib.upgradeTemplateApps(slug, TO_DO_SPEC, { log: false }), [appId]);
+
+    const after = await snapshot(tenantId, appId);
+    assert.deepEqual(
+      after.components.map((c) => ({ type: c.type, version: c.version, title: c.title, config: c.config, position: c.position })),
+      TO_DO_SPEC.components.map((c, position) => ({ type: c.type, version: c.version, title: c.title, config: c.config, position })),
+    );
+    // Every card both revisions have keeps its id: the week, the month and both forms.
+    assert.deepEqual(
+      after.components.map((c) => c.id),
+      before.components.map((c) => c.id),
+    );
+    assert.equal(after.app.templateRevision, 2);
+    assert.deepEqual({ ...after.app.config, minCatalogue: 3 }, before.app.config);
+    assert.equal(after.app.config?.minCatalogue, 4);
+    assert.equal(after.records.length, 2);
+    assert.deepEqual(after.records, before.records);
+
+    assert.deepEqual(await lib.upgradeTemplateApps(slug, TO_DO_SPEC, { log: false }), []);
+    assert.deepEqual(await snapshot(tenantId, appId), after);
+    assert.deepEqual(await snapshot(tenantId, loose.id), untouched);
   });
 });

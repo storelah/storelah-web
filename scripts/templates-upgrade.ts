@@ -1,15 +1,16 @@
 /**
- * Brings every app set up from Expenses up to the template's current revision (founder decision of 2026-11-06,
+ * Brings every app made from Expenses or To-do up to its template's current revision (founder decision of 2026-11-06,
  * docs/architecture/template-foundation.md section 2, "Versioning and migration"): its cards become the revision's, in
  * its order, and its frozen config is refreshed from the spec (`appConfigOf`), so `minCatalogue` names the catalogue the
  * new cards need. Its rows, tables and the engine's state never change: the cards read the same figures. Usage:
  * pnpm templates:upgrade. Runs in pnpm release, after templates:seed.
  *
  * An Expenses app is one setup made (as madeFrom in src/lib/templates/templates.ts finds it: the template's slug, its
- * `setup` in the config, the engine's state, read here across tenants). An
- * app adopted from the old Finance template of the same slug has neither and is left alone, as is every other app. A
- * card the revision keeps is updated in place (its id stays, so the page keeps its place by it), a new one is added and
- * one it dropped is deleted: a fixed layout has only the template's cards. Expenses' cards take no setup answers.
+ * `setup` in the config, the engine's state, read here across tenants). A To-do app is one adopted as it is, with no
+ * setup: the template's slug and its fixed `layout` in the config. An app adopted from the old Finance template of the
+ * same slug has neither and is left alone, as is every other app. A card the revision keeps is updated in place (its id
+ * stays, so the page keeps its place by it), a new one is added and one it dropped is deleted: a fixed layout has only
+ * the template's cards. Neither template's cards take setup answers.
  *
  * Idempotent: an upgraded app holds the current revision, so a second run finds nothing. One transaction per app, which
  * locks its row and looks at its revision again, so two runs at once upgrade it once.
@@ -29,10 +30,17 @@ const sameCard = (stored: Card, card: Card): boolean =>
   stored.type === card.type &&
   (card.type === "blocks" ? stored.config.key === card.config.key : stored.config.collection === card.config.collection);
 
-/** Upgrades the apps set up from `slug` to `spec`'s revision. Returns the ids of the apps it upgraded. */
+/**
+ * Whether a template's apps can be upgraded, and what marks one as made from its current spec rather than an older
+ * spec of the same slug: the setup that made it, or the fixed layout it was adopted with.
+ */
+const upgradeable = (spec: TemplateSpec): boolean => !!spec.setup || spec.layout?.fixed === true;
+
+/** Upgrades the apps made from `slug` to `spec`'s revision. Returns the ids of the apps it upgraded. */
 export async function upgradeTemplateApps(slug: string, spec: TemplateSpec, { log = true }: { log?: boolean } = {}): Promise<string[]> {
   const revision = spec.revision ?? 1;
   const config = appConfigOf(spec);
+  if (!upgradeable(spec)) throw new Error(`template ${slug} has neither a setup nor a fixed layout, so no app of it is known as its own`);
   const behind = await db
     .select({ id: t.apps.id, tenantId: t.apps.tenantId })
     .from(t.apps)
@@ -40,7 +48,7 @@ export async function upgradeTemplateApps(slug: string, spec: TemplateSpec, { lo
       and(
         eq(t.apps.templateSlug, slug),
         lt(t.apps.templateRevision, revision),
-        sql`${t.apps.config} ? 'setup'`,
+        spec.setup ? sql`${t.apps.config} ? 'setup'` : sql`${t.apps.config} -> 'layout' ->> 'fixed' = 'true'`,
         spec.engine ? isNotNull(t.apps.engineState) : undefined,
       ),
     );
@@ -72,9 +80,9 @@ export async function upgradeTemplateApps(slug: string, spec: TemplateSpec, { lo
   return upgraded;
 }
 
-/** Upgrades the apps of every default template that setup builds: today Expenses alone. */
+/** Upgrades the apps of every default template that setup builds or that fixes its layout: Expenses and To-do. */
 export async function upgradeTemplates({ log = true }: { log?: boolean } = {}): Promise<void> {
-  for (const d of DEFAULT_TEMPLATES) if (d.spec.setup) await upgradeTemplateApps(d.slug, d.spec, { log });
+  for (const d of DEFAULT_TEMPLATES) if (upgradeable(d.spec)) await upgradeTemplateApps(d.slug, d.spec, { log });
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

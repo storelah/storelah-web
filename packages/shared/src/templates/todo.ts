@@ -19,6 +19,18 @@ const dayRead = (table: string, preset: Unit) => ({ table, kind: "days", period:
 /** How many of a list's to-dos are still to do this week or month: what the summary counts. */
 const leftRead = (table: string, preset: Unit) => ({ table, kind: "value", aggregate: "count", period: { by: "calendar", preset }, filters: [DATED, OPEN] });
 const reads = (preset: Unit) => ({ work: dayRead("work", preset), personal: dayRead("personal", preset), workLeft: leftRead("work", preset), personalLeft: leftRead("personal", preset) });
+/**
+ * A list's to-dos still to do beyond the week (`poc.html` tdInSet): dated before today (overdue) or from today on, with
+ * no end (upcoming). An undated one is in neither. The 24 soonest, and how many there are.
+ */
+const setRead = (table: string, when: "overdue" | "upcoming") => ({
+  table,
+  kind: "rows",
+  period: when === "overdue" ? { by: "calendar", preset: "today", offset: -1, upTo: true } : { by: "calendar", preset: "today", onward: true },
+  filters: [DATED, OPEN],
+  sort: { field: "date", direction: "asc" },
+  limit: 24,
+});
 /** Both lists' to-dos still to do: an older build's whole card, and the web's. */
 const summary = (caption: string) => ({ figure: { op: "add", a: "$read.workLeft", b: "$read.personalLeft" }, format: "number", caption });
 
@@ -37,10 +49,41 @@ const DAY_ROWS = {
 };
 
 /**
- * The week (`poc.html` tdWeekCard): its month and which week it is, with ‹ ›; its seven days as tiles, each with how
- * many of each list are still to do; and the day picked, today by default, folding open under them. Two weeks back to
- * four ahead, by the arrows only: its pager takes no swipe, so a swipe on it moves Home to the next app, and still
- * glides to the week the arrows step to (`poc.html` v58 tdWeekGo). First on Home.
+ * The summary's two sets (`poc.html` tdSummary, tdSetList): what's overdue, in red, and what's coming up, in the app's
+ * colour, each across both lists. The summary counts them; the week's fold shows the one picked.
+ */
+const SETS = [
+  {
+    key: "overdue",
+    label: "Overdue",
+    word: "overdue",
+    tone: "over",
+    empty: "Nothing overdue",
+    lists: [
+      { label: "Work", rows: "$read.overWork", tone: "list1", subField: "type" },
+      { label: "Personal", rows: "$read.overPersonal", tone: "list2" },
+    ],
+  },
+  {
+    key: "upcoming",
+    label: "Upcoming",
+    word: "upcoming",
+    tone: "accent",
+    empty: "Nothing upcoming",
+    lists: [
+      { label: "Work", rows: "$read.upWork", tone: "list1", subField: "type" },
+      { label: "Personal", rows: "$read.upPersonal", tone: "list2" },
+    ],
+  },
+];
+
+/**
+ * The week (`poc.html` tdSummary, tdWeekCard), first on Home and on the app page. On the app page alone, over the card:
+ * "You have 1 overdue item and 16 upcoming items", each count a button that shows its set in the week's fold. On the
+ * card: its month and which week it is, with ‹ ›; its seven days as one table, each with how many of each list are still
+ * to do; and the day picked, today by default and folded, under them, or the summary's set in its place. Two weeks back
+ * to four ahead, by the arrows only: its pager takes no swipe, so a swipe on it moves Home to the next app, and still
+ * glides to the week the arrows step to (`poc.html` v58 tdWeekGo).
  */
 export const WEEK_CARD = {
   type: "blocks" as const,
@@ -52,31 +95,75 @@ export const WEEK_CARD = {
     home: { order: 1 },
     doneField: "done",
     summary: summary("to do this week"),
-    reads: reads("week"),
+    reads: {
+      ...reads("week"),
+      overWork: setRead("work", "overdue"),
+      overPersonal: setRead("personal", "overdue"),
+      upWork: setRead("work", "upcoming"),
+      upPersonal: setRead("personal", "upcoming"),
+    },
     state: {
       wk: { type: "period", default: "current" },
       day: { type: "date", default: null },
-      dayOpen: { type: "bool", default: true },
+      dayOpen: { type: "bool", default: false },
+      set: { type: "text", default: null },
     },
-    // Another week picks nothing, and back on this one today is picked again, open.
-    pages: { by: "week", state: "wk", from: -2, to: 4, onSwipe: [{ do: "set", state: "day", to: null }, { do: "set", state: "dayOpen", to: true }] },
+    // Another week picks nothing, and back on this one today is picked again, folded. A set shown stays.
+    pages: { by: "week", state: "wk", from: -2, to: 4, onSwipe: [{ do: "set", state: "day", to: null }, { do: "set", state: "dayOpen", to: false }] },
     tree: {
-      b: "card",
-      id: "card",
+      b: "stack",
+      id: "page",
       kids: [
+        // An older build leaves it out: the card is whole without it.
         {
-          b: "pager",
-          id: "weeks",
-          swipe: false,
-          glide: true,
+          b: "dueSummary",
+          id: "summary",
+          optional: true,
+          sets: SETS,
+          set: "set",
+          lead: "You have",
+          and: "and",
+          item: "item",
+          items: "items",
+          none: "no",
+          empty: "Start by creating your first to-do",
+          clear: "Nothing coming up",
+          hint: "Speak into the app",
+        },
+        {
+          b: "card",
+          id: "card",
           kids: [
             {
-              b: "stack",
-              id: "week",
+              b: "pager",
+              id: "weeks",
+              swipe: false,
+              glide: true,
               kids: [
-                { b: "monthHeader", id: "head", text: "{page.title}", sub: "{page.range}", size: "page", arrows: true },
-                { b: "weekTiles", id: "tiles", lists: LISTS, pick: "day", show: "dayOpen", today: "Today", free: "Free", allDone: "All done" },
-                { b: "dayList", id: "day", lists: LISTS, pick: "day", show: "dayOpen", today: "Today", empty: "Nothing planned", ...DAY_ROWS },
+                {
+                  b: "stack",
+                  id: "week",
+                  kids: [
+                    { b: "monthHeader", id: "head", text: "{page.title}", sub: "{page.range}", size: "page", arrows: true },
+                    { b: "weekTiles", id: "tiles", lists: LISTS, pick: "day", show: "dayOpen", set: "set", today: "Today", free: "Free", allDone: "All done" },
+                    {
+                      b: "dayList",
+                      id: "day",
+                      lists: LISTS,
+                      pick: "day",
+                      show: "dayOpen",
+                      today: "Today",
+                      empty: "Nothing planned",
+                      ...DAY_ROWS,
+                      set: "set",
+                      sets: SETS,
+                      tomorrow: "Tomorrow",
+                      one: "to-do",
+                      many: "to-dos",
+                      allDone: "All done",
+                    },
+                  ],
+                },
               ],
             },
           ],
@@ -87,8 +174,11 @@ export const WEEK_CARD = {
 };
 
 /**
- * The month (`poc.html` tdMonthCard), as Expenses' calendar: each date with a badge per list of how many are still to
- * do; a date picked opens its lists under the grid, each list into its to-dos. The month before to two ahead.
+ * The month (`poc.html` tdMonthCard, tdMonthHead), as Expenses' calendar with its own header and weekday bar: the date
+ * picked large over its month and year (today's, or the month's name, with none); each date with a badge per list of how
+ * many are still to do, the months either side greyed; the lists' key under the grid; a date picked opens its lists
+ * under that, each list into its to-dos. The month before to two ahead. An older build draws the header's `key` beside
+ * the month's name and leaves the grid's out.
  */
 export const MONTH_CARD = {
   type: "blocks" as const,
@@ -122,13 +212,15 @@ export const MONTH_CARD = {
                   b: "monthHeader",
                   id: "head",
                   text: "{page.title}",
+                  size: "day",
+                  pick: "calDay",
                   key: [
                     { label: "Work", tone: "list1" },
                     { label: "Personal", tone: "list2" },
                   ],
                   arrows: true,
                 },
-                { b: "monthGrid", id: "grid", lists: LISTS, pick: "calDay" },
+                { b: "monthGrid", id: "grid", lists: LISTS, pick: "calDay", key: true },
                 {
                   b: "listCards",
                   id: "day",
@@ -172,7 +264,8 @@ const drawer = (...fields: { field: string; default?: string }[]) => ({
 
 export const TO_DO_SPEC: TemplateSpec = {
   specVersion: 2,
-  revision: 1,
+  // 2: prototype v68's week (the summary and its sets, today folded) and month (the date large, the key under the grid).
+  revision: 2,
   layout: {
     fixed: true,
     lists: ["work", "personal"],

@@ -113,7 +113,7 @@ describe("the To-do template", { skip }, () => {
     const to = await adopted();
     assert.equal(to.bundle.app.templateSlug, slug);
     const config = to.bundle.app.config as { minCatalogue?: number; layout?: { fixed?: boolean; lists?: string[] } };
-    assert.deepEqual([config.minCatalogue, config.layout?.fixed, config.layout?.lists], [3, true, ["work", "personal"]]);
+    assert.deepEqual([config.minCatalogue, config.layout?.fixed, config.layout?.lists], [4, true, ["work", "personal"]]);
     assert.deepEqual(to.bundle.collections.map((c) => [c.key, c.writePolicy, c.schemaLocked]), [["work", "open", true], ["personal", "open", true]]);
     assert.deepEqual(to.bundle.components.filter((c) => c.type === "blocks").map((c) => c.title), ["Week", "Calendar"]);
 
@@ -208,6 +208,13 @@ describe("the To-do template", { skip }, () => {
     assert.ok(today.kind === "days");
     assert.deepEqual(today.days.map((d) => d.day), ["2026-11-12", "2026-11-13", "2026-11-15"], "the undated ideas are on no day");
     assert.deepEqual([week.reads.workLeft, week.reads.personalLeft], [{ kind: "value", value: 3 }, { kind: "value", value: 2 }]);
+    // The summary's sets, with no end either way: 1 overdue (the login bug), 16 upcoming (9 Work, 7 Personal).
+    const count = (read: string) => {
+      const r = week.reads[read];
+      assert.ok(r.kind === "rows");
+      return r.count;
+    };
+    assert.deepEqual(["overWork", "overPersonal", "upWork", "upPersonal"].map(count), [1, 0, 9, 7]);
 
     // A to-do said with no done at all is still to do; once ticked, it's off the count but stays on its day.
     const call = await insert(to, to.personal, { what: "Call the bank", date: TO_DO_TODAY });

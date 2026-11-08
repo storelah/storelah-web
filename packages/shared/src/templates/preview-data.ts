@@ -679,7 +679,7 @@ function blockRead(t: PreviewTable, job: ReadJob): BlockReadResult {
     if (!job.range) return true;
     const ms = when(e);
     if (ms === null) return false;
-    return (job.range.from === null || ms >= dayStart(job.range.from)) && ms < dayStart(job.range.to);
+    return (job.range.from === null || ms >= dayStart(job.range.from)) && (job.range.to === null || ms < dayStart(job.range.to));
   };
   const scoped = t.entries.filter((e) => inDays(e) && (q.filters ?? []).every((f) => matches(t, e, f as CustomFilter)));
   if (q.kind === "value") return { kind: "value", value: round2(aggregate(scoped, q.aggregate ?? "count", q.field)) };
@@ -695,7 +695,7 @@ function blockRead(t: PreviewTable, job: ReadJob): BlockReadResult {
   }
   const sorted = [...scoped].sort(readOrder(t, q.sort));
   const row = (e: PreviewEntry) => ({ id: e.id, data: e.data });
-  if (q.kind === "rows") return { kind: "rows", rows: sorted.slice(0, Math.min(q.limit ?? 12, MAX_CUSTOM_ROWS)).map(row) };
+  if (q.kind === "rows") return { kind: "rows", rows: sorted.slice(0, Math.min(q.limit ?? 12, MAX_CUSTOM_ROWS)).map(row), count: sorted.length };
   // Each local day with entries, first day first: how many it has, and the first `limit` of them.
   const byDay = new Map<string, PreviewEntry[]>();
   for (const e of sorted) {

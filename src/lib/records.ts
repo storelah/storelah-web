@@ -1235,9 +1235,9 @@ function readOrder(col: Col, sort: ReadJob["read"]["sort"]): SQL {
  * A `blocks` card's reads (docs/architecture/template-foundation.md section 2, "Reads"): custom's value, series and
  * rows, and days, each of any table of the app and over an explicit day range on a date field (the table's own by
  * default), in one tenant transaction. A series also gives `.count` and `.sum` over all its groups, not over the 24 it
- * returns. A rows read gives each entry's id with its data, so a card can tick one off. A days read gives each local
- * day with entries, with its count from SQL and its first `limit` (24) entries, over the plan's bounded range. `from`
- * null reads every day up to `to`.
+ * returns. A rows read gives each entry's id with its data, so a card can tick one off, and how many match. A days read
+ * gives each local day with entries, with its count from SQL and its first `limit` (24) entries, over the plan's
+ * bounded range. `from` null reads every day up to `to`, and `to` null every day from `from`.
  */
 export async function blockReads(
   tenantId: string,
@@ -1254,11 +1254,14 @@ export async function blockReads(
       const q = job.read;
       const dateKey = q.period?.field ?? col.dateFieldKey;
       const when = dateKey ? ts(col, dateKey) : sql`occurred_at`;
-      const range = !job.range
-        ? sql``
-        : job.range.from
-          ? rangeSql({ from: job.range.from, to: job.range.to }, when)
-          : sql`and ${when} < ${dayStart(job.range.to).toISOString()}::timestamptz`;
+      const { from, to } = job.range ?? { from: null, to: null };
+      const range = sql.join(
+        [
+          from ? sql`and ${when} >= ${dayStart(from).toISOString()}::timestamptz` : sql``,
+          to ? sql`and ${when} < ${dayStart(to).toISOString()}::timestamptz` : sql``,
+        ],
+        sql` `,
+      );
       const where = sql.join([range, pageWhere(col, filters), ...(q.filters ?? []).map((f) => sql`and ${filterSql(col, f as CustomFilter)}`)], sql` `);
       if (q.kind === "value") {
         const { rows } = await tx.execute<AggregateRow>(aggregateSql(tenantId, col, q.field, where));
@@ -1274,10 +1277,11 @@ export async function blockReads(
             group by x) g`);
         out[job.id] = { kind: "series", points: seriesPoints(col, spec, rows), count: all[0]?.count ?? 0, sum: round2(all[0]?.sum) };
       } else if (q.kind === "rows") {
-        const { rows } = await tx.execute<{ id: string; data: Record<string, unknown> }>(sql`
-          select id, data from records where ${inCollection(tenantId, col.id)} ${where}
+        const { rows } = await tx.execute<{ id: string; data: Record<string, unknown>; count: number }>(sql`
+          select id, data, count(*) over ()::int as count from records where ${inCollection(tenantId, col.id)} ${where}
           order by ${readOrder(col, q.sort)} limit ${Math.min(q.limit ?? 12, MAX_CUSTOM_ROWS)}`);
-        out[job.id] = { kind: "rows", rows: rows.map((r) => ({ id: r.id, data: r.data })) };
+        // How many match: the window's count on any row, or none when no row came back.
+        out[job.id] = { kind: "rows", rows: rows.map((r) => ({ id: r.id, data: r.data })), count: rows[0]?.count ?? 0 };
       } else {
         const day = sql`to_char(${when} at time zone ${APP_TZ}, 'YYYY-MM-DD')`;
         const { rows } = await tx.execute<{ day: string; count: number; id: string; data: Record<string, unknown> }>(sql`

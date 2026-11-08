@@ -27,8 +27,11 @@ export type BlockRead = {
   limit?: number;
 };
 
-/** One read to run: its table, and the days it covers (`from` null: everything up to `to`; null: all days). */
-export type ReadJob = { id: string; name: string; table: string; read: BlockRead; range: { from: Ymd | null; to: Ymd } | null; page: PageKey | null };
+/**
+ * One read to run: its table, and the days it covers (`from` null: everything up to `to`; `to` null: everything from
+ * `from`; null: all days).
+ */
+export type ReadJob = { id: string; name: string; table: string; read: BlockRead; range: { from: Ymd | null; to: Ymd | null } | null; page: PageKey | null };
 
 export type BlocksPlan = {
   now?: Record<string, unknown>;

@@ -205,6 +205,7 @@ function textsIn(node: Record<string, unknown>, where: string, out: { where: str
   const TEXT_KEYS = new Set([
     ...["text", "caption", "pastCaption", "futureCaption", "overCaption", "label", "detail", "note", "center", "empty", "spentLabel", "tip"],
     ...["eyebrow", "sub", "head", "today", "later", "line", "actual", "forecast", "free", "allDone", "left", "more"],
+    ...["word", "lead", "and", "item", "items", "none", "clear", "hint", "tomorrow", "one", "many"],
   ]);
   for (const [k, v] of Object.entries(node)) {
     if (k === "kids" || k === "fallback") continue;
@@ -225,6 +226,7 @@ function stateNeeds(config: BlocksConfig): { state: string; type: string; where:
     if (!isObject(node)) continue;
     if (typeof node.pick === "string") needs.push({ state: node.pick, type: "date", where: `${where}.pick` });
     if (typeof node.show === "string") needs.push({ state: node.show, type: "bool", where: `${where}.show` });
+    if (typeof node.set === "string") needs.push({ state: node.set, type: "text", where: `${where}.set` });
     if (node.b === "sheet" && typeof node.state === "string") needs.push({ state: node.state, type: "bool", where: `${where}.state` });
     if (typeof node.hiddenUnless === "string") needs.push({ state: node.hiddenUnless, type: "bool", where: `${where}.hiddenUnless` });
     if (Array.isArray(node.rows)) node.rows.forEach((r, i) => isObject(r) && typeof r.hiddenUnless === "string" && needs.push({ state: r.hiddenUnless, type: "bool", where: `${where}.rows[${i}].hiddenUnless` }));
@@ -258,11 +260,20 @@ function actionsOf(config: BlocksConfig): CardAction[] {
   return out;
 }
 
-/** The reads whose entries a block draws: a day's spent rows, each list's days, a task list's rows. */
+/** Each list of each set a node names (To-do's Overdue and Upcoming), with where it is. */
+function setListsOf(node: Node, where: string): { at: string; list: SetListConfig }[] {
+  if (!Array.isArray(node.sets)) return [];
+  return (node.sets as unknown[]).flatMap((set, i) =>
+    isObject(set) && Array.isArray(set.lists) ? (set.lists as unknown[]).flatMap((list, j) => (isObject(list) ? [{ at: `${where}.sets[${i}].lists[${j}]`, list: list as SetListConfig }] : [])) : [],
+  );
+}
+
+/** The reads whose entries a block draws: a day's spent rows, each list's days, each set's rows, a task list's rows. */
 function entryReadsOf(node: Node): string[] {
   const refs: unknown[] = [];
   if (isObject(node.spentRows)) refs.push(node.spentRows.rows);
   if (Array.isArray(node.lists)) for (const list of node.lists) if (isObject(list)) refs.push(list.days);
+  for (const { list } of setListsOf(node, "")) refs.push(list.rows);
   if (node.b === "taskRows") refs.push(node.rows);
   return refs.filter((r): r is string => typeof r === "string");
 }
@@ -372,6 +383,20 @@ export function checkBlocks(config: BlocksConfig, ctx: BlocksContext): string[] 
       const kind = refKind(ref, scopes);
       if (kind && !allowed.includes(kind)) errors.push(`${where}.${attr}: ${ref} is ${KIND_WORDS[kind] ?? kind}, not ${allowed.map((k) => KIND_WORDS[k] ?? k).join(" or ")}`);
     }
+    // A set's lists are rows reads, and its rows show fields of each read's table.
+    for (const { at, list } of setListsOf(node, where)) {
+      const kind = refKind(list.rows, scopes);
+      if (kind && kind !== "rows") {
+        errors.push(`${at}.rows: ${list.rows} is ${KIND_WORDS[kind] ?? kind}, not ${KIND_WORDS.rows}`);
+        continue;
+      }
+      const read = reads.get(parseRef(list.rows)?.path[0] ?? "");
+      const key = read?.table ?? config.collection;
+      const table = read && tables.get(key);
+      if (!table) continue;
+      const shown: [string, unknown][] = [[`${where}.titleField`, node.titleField], [`${where}.timeField`, node.timeField], [`${at}.subField`, list.subField]];
+      for (const [attr, field] of shown) if (typeof field === "string" && !table.fields.some((f) => f.key === field)) errors.push(`${attr}: ${key} has no field ${field}`);
+    }
     // A list's days are a days read, and its rows show fields of that read's table.
     if (!Array.isArray(node.lists)) continue;
     (node.lists as ListConfig[]).forEach((list, i) => {
@@ -413,13 +438,14 @@ type ReadConfig = {
   aggregate?: string;
   field?: string;
   groupBy?: { field: string; bucket: string };
-  period?: { by: string; preset?: string; offset?: number | "page"; field?: string; toDate?: boolean; upTo?: boolean };
+  period?: { by: string; preset?: string; offset?: number | "page"; field?: string; toDate?: boolean; upTo?: boolean; onward?: boolean };
   filters?: { field: string }[];
   sort?: { field: string };
 };
 
 type SpentRowsConfig = { rows: string; titleField: string; subField?: string; valueField?: string };
 type ListConfig = { label: string; days: string; tone: string; subField?: string };
+type SetListConfig = { label: string; rows: string; tone: string; subField?: string };
 
 function readProblems(name: string, read: ReadConfig, config: BlocksConfig, ctx: BlocksContext, money: boolean): string[] {
   const errors: string[] = [];
@@ -454,12 +480,13 @@ function readProblems(name: string, read: ReadConfig, config: BlocksConfig, ctx:
     if (p.by === "payMonth" && ctx.engine?.kind !== "pay_month_money") errors.push(`${at}.period: pay months need the pay_month_money engine`);
     if (p.offset === "page" && !config.pages) errors.push(`${at}.period: offset page needs the card's pages`);
     if (p.upTo && p.toDate) errors.push(`${at}.period: upTo and toDate don't go together`);
+    if (p.onward && (p.upTo || p.toDate)) errors.push(`${at}.period: onward goes with neither upTo nor toDate`);
     const dateKey = p.field;
     if (dateKey) field(dateKey, "period.field", DATED, "a date field");
     else if (!table.fields.some((f) => DATED.includes(f.type))) errors.push(`${at}.period: ${key} has no date field to read the period by`);
   }
   // A days read sends every entry of every day, so its days are bounded: a page, a week or a month, never a year.
-  if (read.kind === "days" && (!p || p.upTo || p.preset === "year")) errors.push(`${at}: a days read covers a pay month, a month, a week or a day, at most ${MAX_READ_DAYS} days`);
+  if (read.kind === "days" && (!p || p.upTo || p.onward || p.preset === "year")) errors.push(`${at}: a days read covers a pay month, a month, a week or a day, at most ${MAX_READ_DAYS} days`);
   if (money && p?.by !== "payMonth") errors.push(`${at}: a money card reads by pay month only`);
   return errors;
 }
@@ -613,6 +640,9 @@ export function blocksFieldKeys(config: BlocksConfig): string[] {
     if (isObject(spent) && readsOwn(spent.rows)) for (const k of [spent.titleField, spent.subField, spent.valueField]) if (k) keys.add(k);
     for (const list of Array.isArray(node.lists) ? (node.lists as ListConfig[]) : []) {
       if (readsOwn(list.days)) for (const k of [node.titleField, node.timeField, list.subField]) if (typeof k === "string") keys.add(k);
+    }
+    for (const { list } of setListsOf(node, "")) {
+      if (readsOwn(list.rows)) for (const k of [node.titleField, node.timeField, list.subField]) if (typeof k === "string") keys.add(k);
     }
   }
   return [...keys];

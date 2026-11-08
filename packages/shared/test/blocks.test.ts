@@ -11,6 +11,7 @@ import { COST_PER_VISIT, DONE_THIS_WEEK, GYM_MONTH, LIFTS, TASKS, TODAY } from "
 import { CALENDAR, DAILY_SPENDING, EXPENSES_V2, PAY_MONTH, SALARY_BREAKDOWN, TODAY_CARD } from "./expenses-v2";
 import * as R1 from "./expenses-r1";
 import { MONTH_CARD, TO_DO_SPEC, WEEK_CARD } from "../src/templates/todo";
+import * as TODO_R1 from "./todo-r1";
 import { wireToday } from "../src/blocks/pages";
 import { today as todayValues } from "../src/money/values";
 import { aina } from "../src/templates/expenses-sample";
@@ -33,7 +34,7 @@ test("blocks is a template component type, and the catalogue is the highest sinc
   assert.ok(TEMPLATE_COMPONENT_TYPES.includes("blocks"));
   const sinces = [BLOCKS, ACTIONS, SHEETS, ENGINE_KINDS, Object.values(ENGINE_GROUPS)].flatMap((list) => list.map((x) => x.since));
   assert.equal(CATALOGUE_VERSION, Math.max(...sinces, ...Object.values(STEP_KIND_SINCE), ...Object.values(OPENS_SINCE)));
-  assert.equal(CATALOGUE_VERSION, 3);
+  assert.equal(CATALOGUE_VERSION, 4);
 });
 
 for (const card of [PAY_MONTH, TODAY_CARD, DAILY_SPENDING, CALENDAR, SALARY_BREAKDOWN]) {
@@ -257,8 +258,12 @@ test("a day's spent rows are fields of the card's own table, so a column removal
 // ---- catalogue 3: To-do's week and month, each list by day -------------------------------------------------------------
 
 const TO_DO_CTX: BlocksContext = { tables: new Map<string, CheckTable>(TO_DO_SPEC.collections.map((c) => [c.key, { fields: c.fields, write: c.write }])) };
+/** A To-do card's grey card: the week's sits under its summary, the month's is the whole tree. */
+const cardOf = (cfg: Editable): Tree => (cfg.tree.b === "stack" ? cfg.tree.kids[1] : cfg.tree);
 /** The week card's tiles and day list, the month card's header and its lists' cards. */
-const weekKids = (cfg: Editable) => cfg.tree.kids[0].kids[0].kids;
+const weekKids = (cfg: Editable) => cardOf(cfg).kids[0].kids[0].kids;
+/** The week's summary over its card. */
+const summaryOf = (cfg: Editable) => cfg.tree.kids[0];
 
 for (const card of [WEEK_CARD, MONTH_CARD]) {
   test(`To-do's ${card.title} passes its checks`, () => {
@@ -266,8 +271,16 @@ for (const card of [WEEK_CARD, MONTH_CARD]) {
   });
 }
 
-test("To-do needs catalogue 3, and a build on 2 is told so block by block", () => {
-  assert.equal(minCatalogueOf(TO_DO_SPEC), 3);
+for (const card of [TODO_R1.WEEK_CARD, TODO_R1.MONTH_CARD]) {
+  test(`revision 1's To-do ${card.title}, which apps adopted from it hold until upgraded, passes its checks on catalogue 3`, () => {
+    assert.deepEqual(problems(card.config, { ...TO_DO_CTX, catalogue: 3 }), []);
+  });
+}
+
+test("To-do needs catalogue 4 for its summary, and a build on 3 or 2 is told so block by block", () => {
+  assert.equal(minCatalogueOf(TO_DO_SPEC), 4);
+  assert.match(checkBlocks(WEEK_CARD.config as unknown as BlocksConfig, { ...TO_DO_CTX, catalogue: 3 }).join("\n"), /dueSummary needs catalogue 4/);
+  assert.deepEqual(checkBlocks(MONTH_CARD.config as unknown as BlocksConfig, { ...TO_DO_CTX, catalogue: 3 }), []);
   const old = checkBlocks(WEEK_CARD.config as unknown as BlocksConfig, { ...TO_DO_CTX, catalogue: 2 }).join("\n");
   assert.match(old, /weekTiles needs catalogue 3/);
   assert.match(old, /dayList needs catalogue 3/);
@@ -324,14 +337,66 @@ test("the week reads its own table's fields for a column removal, and each list'
 
 test("the week steps by its ‹ › alone, still gliding, so a swipe on it moves Home; the month still swipes", () => {
   // poc.html v58: a sideways swipe on the week belongs to Home's pager, which moves to the next app.
-  const pager = (card: { config: unknown }) => edit(card).tree.kids[0];
+  const pager = (card: { config: unknown }) => cardOf(edit(card)).kids[0];
   assert.deepEqual([pager(WEEK_CARD).b, pager(WEEK_CARD).swipe, pager(WEEK_CARD).glide], ["pager", false, true]);
   assert.equal(weekKids(edit(WEEK_CARD))[0].arrows, true);
   assert.deepEqual([pager(MONTH_CARD).b, pager(MONTH_CARD).swipe, pager(MONTH_CARD).glide], ["pager", undefined, undefined]);
   // Glide is a yes or no.
   const odd = edit(WEEK_CARD);
-  odd.tree.kids[0].glide = "smooth";
+  cardOf(odd).kids[0].glide = "smooth";
   assert.match(checkTree(odd as unknown as BlocksConfig).join("\n"), /glide/);
+});
+
+test("the summary and the week's fold show sets of rows reads, one text state picking the set shown", () => {
+  // poc.html v68 tdSummary, tdSetList: overdue and upcoming, each across both lists, the one shown kept in `set`.
+  const week = edit(WEEK_CARD);
+  assert.equal(summaryOf(week).b, "dueSummary");
+  assert.equal(summaryOf(week).optional, true);
+  assert.deepEqual(week.state.set, { type: "text", default: null });
+  assert.deepEqual(week.state.dayOpen, { type: "bool", default: false });
+  assert.deepEqual([weekKids(week)[1].set, weekKids(week)[2].set], ["set", "set"]);
+  const sets = summaryOf(week).sets as { key: string; lists: { rows: string }[] }[];
+  assert.deepEqual(sets.map((x) => x.key), ["overdue", "upcoming"]);
+  assert.deepEqual(weekKids(week)[2].sets, summaryOf(week).sets);
+  // A set's list is a rows read, and its rows show fields of that read's table.
+  const days = edit(WEEK_CARD);
+  (summaryOf(days).sets as { lists: Record<string, unknown>[] }[])[0].lists[0].rows = "$read.work";
+  assert.match(problems(days, TO_DO_CTX).join("\n"), /sets\[0\]\.lists\[0\]\.rows: \$read\.work is entries by day, not rows/);
+  const sub = edit(WEEK_CARD);
+  (weekKids(sub)[2].sets as { lists: Record<string, unknown>[] }[])[1].lists[1].subField = "type";
+  assert.match(problems(sub, TO_DO_CTX).join("\n"), /lists\[1\]\.subField: personal has no field type/);
+  // The set shown is a text state.
+  const bool = edit(WEEK_CARD);
+  bool.state.set = { type: "bool", default: false };
+  assert.match(problems(bool, TO_DO_CTX).join("\n"), /\.set: set must be a text state \(it is bool\)/);
+  // Its rows tick off in either list, as a day's do.
+  const locked: BlocksContext = { tables: new Map([...TO_DO_CTX.tables].map(([k, t]) => [k, k === "personal" ? { ...t, write: "locked" as const } : t])) };
+  assert.match(problems(WEEK_CARD.config, locked).join("\n"), /tick\[0\]: toggleDone can't write personal/);
+});
+
+test("overdue reads everything before today and upcoming everything from today, never by day", () => {
+  const reads = edit(WEEK_CARD).reads;
+  assert.deepEqual(reads.overWork.period, { by: "calendar", preset: "today", offset: -1, upTo: true });
+  assert.deepEqual(reads.upWork.period, { by: "calendar", preset: "today", onward: true });
+  assert.deepEqual([reads.overWork.kind, reads.upPersonal.kind, reads.upPersonal.limit], ["rows", "rows", 24]);
+  // A days read is bounded: onward has no end. Nor do onward and upTo go together.
+  const unbounded = edit(WEEK_CARD);
+  unbounded.reads.work.period = { by: "calendar", preset: "week", onward: true };
+  assert.match(problems(unbounded, TO_DO_CTX).join("\n"), /reads\.work: a days read covers a pay month, a month, a week or a day/);
+  const both = edit(WEEK_CARD);
+  both.reads.upWork.period = { by: "calendar", preset: "today", onward: true, upTo: true };
+  assert.match(problems(both, TO_DO_CTX).join("\n"), /onward goes with neither upTo nor toDate/);
+});
+
+test("the month's header shows the date picked large, and its key sits under the grid", () => {
+  const month = edit(MONTH_CARD);
+  const [head, grid] = weekKids(month);
+  assert.deepEqual([head.size, head.pick, grid.key], ["day", "calDay", true]);
+  // An older build draws the header's key beside the month's name, and leaves the grid's out.
+  assert.equal(Array.isArray(head.key), true);
+  const odd = edit(MONTH_CARD);
+  weekKids(odd)[0].pick = "mo";
+  assert.match(problems(odd, TO_DO_CTX).join("\n"), /\.pick: mo must be a date state \(it is period\)/);
 });
 
 // ---- the page ---------------------------------------------------------------------------------------------------------

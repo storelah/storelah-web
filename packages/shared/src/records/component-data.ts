@@ -95,7 +95,8 @@ export type BlockRow = { id: string; data: Record<string, unknown> };
 export type BlockReadResult =
   | { kind: "value"; value: number }
   | { kind: "series"; points: SeriesPoint[]; count: number; sum: number }
-  | { kind: "rows"; rows: BlockRow[] }
+  /** `count`: how many match, beyond the rows sent (none from a server before it was sent). */
+  | { kind: "rows"; rows: BlockRow[]; count?: number }
   | { kind: "days"; days: { day: string; count: number; rows: BlockRow[] }[] };
 
 /** One page of a `blocks` card's pager: what the page is (`key`, `from`, `to`, `name`, plus an engine's own figures) and its reads. */
