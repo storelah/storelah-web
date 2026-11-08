@@ -22,10 +22,30 @@ export function gridFields(col: Pick<Collection, "fields">): GridField[] {
 export type TypeHint = { text: string } | { icon: "tag" | "calendar" | "checkbox" | "clock" | "pin" };
 
 /** A number's unit that measures time: its column reads as a duration (the clock hint). */
-const TIME_UNITS = new Set(["s", "sec", "secs", "second", "seconds", "min", "mins", "minute", "minutes", "h", "hr", "hrs", "hour", "hours"]);
+const TIME_UNITS = new Set([
+  "s",
+  "sec",
+  "secs",
+  "second",
+  "seconds",
+  "min",
+  "mins",
+  "minute",
+  "minutes",
+  "h",
+  "hr",
+  "hrs",
+  "hour",
+  "hours",
+]);
 
 export const isDuration = (field: Pick<GridField, "type" | "options">): boolean =>
-  field.type === "number" && TIME_UNITS.has(String(field.options?.unit ?? "").trim().toLowerCase());
+  field.type === "number" &&
+  TIME_UNITS.has(
+    String(field.options?.unit ?? "")
+      .trim()
+      .toLowerCase(),
+  );
 
 /** A currency's own sign as its amounts are written, from the shared formatter (a field with none: the default's). */
 export function currencySign(currency: string | undefined): string {
@@ -69,7 +89,8 @@ export function amountText(n: number): string {
 }
 
 /** A cell is a number: right-aligned in tabular figures. */
-export const isNumeric = (field: Pick<GridField, "type">): boolean => field.type === "currency" || field.type === "number";
+export const isNumeric = (field: Pick<GridField, "type">): boolean =>
+  field.type === "currency" || field.type === "number";
 
 /**
  * What a cell shows for a stored value, by its field's type: an amount bare ("86.00"), a number with its unit
@@ -101,7 +122,12 @@ export function cellText(value: unknown, field: GridField): string {
  * "What", "Task", "Workout"), else the first field that is not a date; null for a table with no fields.
  */
 export function identifyingField<F extends GridField>(fields: readonly F[]): F | null {
-  return fields.find((f) => f.type === "text") ?? fields.find((f) => f.type !== "date" && f.type !== "datetime") ?? fields[0] ?? null;
+  return (
+    fields.find((f) => f.type === "text") ??
+    fields.find((f) => f.type !== "date" && f.type !== "datetime") ??
+    fields[0] ??
+    null
+  );
 }
 
 /** The grid's measures in pt: what a column's width is made of. */
@@ -164,6 +190,10 @@ export function matchRows<T extends { data: Record<string, unknown>; seq: number
   return rows.filter(
     (r) =>
       `#${r.seq}`.includes(q) ||
-      fields.some((f) => formatValue(r.data[f.key], { type: f.type, options: f.options ?? {} }).toLowerCase().includes(q)),
+      fields.some((f) =>
+        formatValue(r.data[f.key], { type: f.type, options: f.options ?? {} })
+          .toLowerCase()
+          .includes(q),
+      ),
   );
 }

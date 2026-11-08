@@ -5,7 +5,15 @@ import { StyleSheet } from "react-native";
 import { Text } from "@/ui/Text";
 import { TEXT, useInk, WIDGET } from "@/ui/tokens";
 
-export function SectionHeader({ label, count, countTone = "ink2" }: { label: string; count?: number; countTone?: "bad" | "ink2" }) {
+export function SectionHeader({
+  label,
+  count,
+  countTone = "ink2",
+}: {
+  label: string;
+  count?: number;
+  countTone?: "bad" | "ink2";
+}) {
   const ink = useInk();
   return (
     <Text tone="ink2" style={[TEXT.label, styles.head]} accessibilityRole="header" testID="section-header">

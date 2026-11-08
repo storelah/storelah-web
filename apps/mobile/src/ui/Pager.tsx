@@ -41,8 +41,10 @@ export type PagerProps = {
   index: number;
   /** A person's swipe landed on another page. */
   onSwipe?: (index: number) => void;
-  /** False steps by `index` only (Salary breakdown's arrows), with no glide and no height easing. */
+  /** False steps by `index` only (Salary breakdown following the pay month), with no glide and no height easing. */
   swipe?: boolean;
+  /** With swipe off, still glide to a new `index` and ease the height: To-do's week, stepped by its ‹ › alone. */
+  glide?: boolean;
   /** Pages run this far past the pager's box each side, and pad it back: a card's pages meet its edges. */
   bleed?: number;
   renderPage: (index: number, info: PageInfo) => ReactNode;
@@ -50,7 +52,17 @@ export type PagerProps = {
   testID?: string;
 };
 
-export function Pager({ count, index, onSwipe, swipe = true, bleed = 0, renderPage, controls, testID }: PagerProps) {
+export function Pager({
+  count,
+  index,
+  onSwipe,
+  swipe = true,
+  glide = false,
+  bleed = 0,
+  renderPage,
+  controls,
+  testID,
+}: PagerProps) {
   const reduced = useReducedMotion();
   const scroller = useRef<ScrollView>(null);
   const [width, setWidth] = useState(0);
@@ -66,7 +78,7 @@ export function Pager({ count, index, onSwipe, swipe = true, bleed = 0, renderPa
   const heightWanted = useRef(-1);
   const dragged = useRef(false);
   const landing = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const eases = swipe && !reduced;
+  const eases = (swipe || glide) && !reduced;
 
   const fit = useCallback(
     (to: number) => {

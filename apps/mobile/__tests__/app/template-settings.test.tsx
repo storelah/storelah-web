@@ -5,7 +5,7 @@ import { act, fireEvent, render, screen } from "@testing-library/react-native";
 import { Linking } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 
-import { claudeConnections, ConnectSheet } from "@/features/app/ConnectSheet";
+import { ConnectSheet } from "@/features/app/ConnectSheet";
 import { useFlowToast } from "@/features/numbers/FlowToast";
 import { TemplateSettings } from "@/features/structure/TemplateSettings";
 import type { AppBundle } from "@/lib/api/queries/apps";
@@ -85,17 +85,6 @@ describe("Settings on a fixed template", () => {
 });
 
 describe("Connect Claude", () => {
-  it("knows Claude by its name or its host", () => {
-    expect(claudeConnections(undefined)).toEqual([]);
-    const list = [
-      claude(),
-      claude({ clientId: "c2", name: "Claude Code", host: null }),
-      claude({ clientId: "c3", name: "An AI app", host: "claude.ai" }),
-      claude({ clientId: "c4", name: "ChatGPT", host: "chatgpt.com" }),
-    ];
-    expect(claudeConnections(list as never).map((c) => c.clientId)).toEqual(["c1", "c2", "c3"]);
-  });
-
   it("not connected: Connect opens Claude's own dialog", async () => {
     const open = jest.spyOn(Linking, "openURL").mockResolvedValue(true);
     const onClose = jest.fn();

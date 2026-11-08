@@ -191,7 +191,9 @@ export const BLOCKS: readonly BlockEntry[] = [
     }),
   },
   { name: "meter", since: 1, schema: block({ share: Value, overIf: opt(Cond) }) },
-  { name: "pager", since: 1, container: true, schema: block({ kids: Kids, swipe: opt(Type.Boolean()) }) },
+  // `swipe: false` steps it by its state alone: arrows, or another card's page. Then it jumps there, as Salary breakdown
+  // follows the pay month, unless `glide` keeps the glide and the height easing, as To-do's week does on its ‹ ›.
+  { name: "pager", since: 1, container: true, schema: block({ kids: Kids, swipe: opt(Type.Boolean()), glide: opt(Type.Boolean()) }) },
   {
     name: "dayColumns",
     since: 1,

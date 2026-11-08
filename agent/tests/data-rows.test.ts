@@ -2,7 +2,10 @@
  * Data's rows read on Postgres (GET /api/collections/[id]/rows, src/lib/apps.ts tableRowsPage): a table with a `data` config
  * comes in its order, Spending by its keyset so a spend added while someone scrolls repeats or skips nothing, and `?q=`
  * looks through every row in the words Data shows, with "Added by" only where the table has it. A command says which
- * rows it touched, for the phone's tint.
+ * rows it touched, for the phone's tint. The web's Data page (dataTablePage, and the route's `f`, `period` and `sort`)
+ * reads newest added first until a column is picked, narrows by a search, filters and a period together, counts what it
+ * shows, and pages any column's order without a row twice; a search on a table the engine computes finds the words its
+ * computed columns show.
  *
  * Needs a real, migrated Postgres, so it is skipped unless TEST_DATABASE_URL is set (see tenant-isolation.test.ts).
  */
@@ -28,8 +31,8 @@ async function load() {
     import("@/lib/apps"),
     import("@/lib/record-create"),
   ]);
-  const records = await import("@/lib/records");
-  return { ...client, t, ...drizzle, ...templates, ...setup, ...store, ...apps, ...create, tablePage: records.tablePage };
+  const [records, query] = await Promise.all([import("@/lib/records"), import("@/lib/data-query")]);
+  return { ...client, t, ...drizzle, ...templates, ...setup, ...store, ...apps, ...create, tablePage: records.tablePage, tableCount: records.tableCount, ...query };
 }
 
 describe("Data's rows", { skip }, () => {
@@ -158,6 +161,130 @@ describe("Data's rows", { skip }, () => {
     assert.equal(ids.length, 63, "every row that was there, once: the 3 from before and the 60");
     assert.ok(!ids.includes(late), "the late one is for the next look from the top");
     await lib.withTenant(tenantId, (tx) => tx.delete(lib.t.records).where(lib.and(lib.eq(lib.t.records.tenantId, tenantId), lib.inArray(lib.t.records.id, made))));
+  });
+
+  test("the web's Data page reads newest added first, Load more goes on in that order, and a column's order replaces it", async () => {
+    const spending = await collection("expenses");
+    const [app] = await lib.withTenant(tenantId, (tx) => tx.select({ config: lib.t.apps.config }).from(lib.t.apps).where(lib.and(lib.eq(lib.t.apps.tenantId, tenantId), lib.eq(lib.t.apps.slug, slug))));
+    const made: string[] = [];
+    for (let i = 0; i < 55; i++) {
+      const saved = await lib.createRecord(tenantId, spending.id, { item: `Added ${i}`, amount: 1 + i, category: "food", date: `2026-10-${String(1 + (i % 28)).padStart(2, "0")}` }, "form", "person");
+      assert.ok(saved?.ok, JSON.stringify(saved));
+      made.push(saved.id);
+    }
+    // Added last, dated the earliest of all: still the top row.
+    const old = await lib.createRecord(tenantId, spending.id, { item: "Old receipt", amount: 3, category: "food", date: "2026-01-02" }, "form", "person");
+    assert.ok(old?.ok, JSON.stringify(old));
+    made.push(old.id);
+    const none = lib.parseDataQuery({}, spending);
+    const first = await lib.dataTablePage(tenantId, app.config, spending, none);
+    assert.equal(first.page.rows[0].id, old.id);
+    assert.equal(first.page.rows[1].data.item, "Added 54");
+    assert.equal(first.total, 3 + 56);
+    assert.ok(first.page.nextCursor);
+    // What the page's Load more asks for: the same order, from the cursor.
+    const rest = [];
+    for (let cursor: string | null = first.page.nextCursor; cursor; ) {
+      const page = await lib.tableRowsPage(tenantId, spending, cursor, null, "added", none);
+      rest.push(...page.rows);
+      cursor = page.nextCursor;
+    }
+    const all = [...first.page.rows, ...rest];
+    assert.equal(new Set(all.map((r) => r.id)).size, 59, "every row once");
+    const added = all.map((r) => r.createdAt!);
+    assert.deepEqual(added, [...added].sort().reverse(), "newest added first");
+    // The phone's Data, with no order asked, keeps the table's own: by date, newest first.
+    assert.equal((await lib.tableRowsPage(tenantId, spending, null, null)).rows[0].data.item, "Grab_home");
+    // A column picked: the order is its own.
+    const byAmount = await lib.dataTablePage(tenantId, app.config, spending, lib.parseDataQuery({ sort: "amount:desc" }, spending));
+    assert.equal(byAmount.page.rows[0].data.item, "Roti 100%");
+    await lib.withTenant(tenantId, (tx) => tx.delete(lib.t.records).where(lib.and(lib.eq(lib.t.records.tenantId, tenantId), lib.inArray(lib.t.records.id, made))));
+  });
+
+  test("a search, filters and a period narrow together, and the count is what's shown", async () => {
+    const spending = await collection("expenses");
+    const [app] = await lib.withTenant(tenantId, (tx) => tx.select({ config: lib.t.apps.config }).from(lib.t.apps).where(lib.and(lib.eq(lib.t.apps.tenantId, tenantId), lib.eq(lib.t.apps.slug, slug))));
+    const food = lib.parseDataQuery({ f: "category:food" }, spending);
+    const shown = await lib.dataTablePage(tenantId, app.config, spending, food);
+    assert.deepEqual(words(shown.page.rows, "item"), ["Roti 100%", "Nasi lemak"]);
+    assert.equal(shown.total, 2);
+    // The route's first page under filters says how many match; its later pages don't.
+    assert.equal((await lib.tableRowsPage(tenantId, spending, null, null, "added", food)).matched, 2);
+    const both = await lib.dataTablePage(tenantId, app.config, spending, lib.parseDataQuery({ f: "category:food", q: "roti" }, spending));
+    assert.deepEqual(words(both.page.rows, "item"), ["Roti 100%"]);
+    assert.equal(both.total, 1);
+    // A range of days on the table's own date, with a filter: only 15 November's food, which there is none of.
+    const fifteenth = { from: "2026-11-15", to: "2026-11-16" };
+    assert.deepEqual(words((await lib.tablePage(tenantId, spending, lib.fullTableConfig(spending), null, food.filters, undefined, fifteenth)).rows, "item"), []);
+    assert.deepEqual(words((await lib.tablePage(tenantId, spending, lib.fullTableConfig(spending), null, undefined, undefined, fifteenth)).rows, "item"), ["Grab_home"]);
+    assert.equal(await lib.tableCount(tenantId, spending, { range: fifteenth }), 1);
+    assert.equal(await lib.tableCount(tenantId, spending, {}), spending.recordCount ?? 3);
+    // Nothing matches: an empty page and a count of none.
+    const nothing = await lib.dataTablePage(tenantId, app.config, spending, lib.parseDataQuery({ q: "no such thing", f: "category:food" }, spending));
+    assert.deepEqual(nothing.page.rows, []);
+    assert.equal(nothing.total, 0);
+  });
+
+  test("any column's order pages every row once, ties broken by the entry", async () => {
+    const spending = await collection("expenses");
+    const made: string[] = [];
+    // Many equal amounts and days, so only the tiebreak keeps pages apart.
+    for (let i = 0; i < 70; i++) {
+      const saved = await lib.createRecord(tenantId, spending.id, { item: `Tie ${i}`, amount: 5 + (i % 3), category: i % 2 ? "food" : "transport", date: `2026-09-${String(1 + (i % 4)).padStart(2, "0")}` }, "form", "person");
+      assert.ok(saved?.ok, JSON.stringify(saved));
+      made.push(saved.id);
+    }
+    for (const sort of ["amount:asc", "amount:desc", "date:asc", "date:desc", "category:asc", "item:desc"]) {
+      const narrow = lib.parseDataQuery({ sort }, spending);
+      const rows = [];
+      for (let cursor: string | null = null, first = true; first || cursor; first = false) {
+        const page = await lib.tableRowsPage(tenantId, spending, cursor, null, undefined, narrow);
+        rows.push(...page.rows);
+        cursor = page.nextCursor;
+      }
+      assert.equal(rows.length, 73, sort);
+      assert.equal(new Set(rows.map((r) => r.id)).size, 73, `${sort}: no row twice`);
+      const [field, dir] = sort.split(":");
+      const values = rows.map((r) => r.data[field] as string | number);
+      const sorted = [...values].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+      assert.deepEqual(values, dir === "asc" ? sorted : sorted.reverse(), sort);
+    }
+    await lib.withTenant(tenantId, (tx) => tx.delete(lib.t.records).where(lib.and(lib.eq(lib.t.records.tenantId, tenantId), lib.inArray(lib.t.records.id, made))));
+  });
+
+  test("a When column orders by its day, then its time", () => {
+    const data = { sort: [], columns: [{ field: "what" }, { when: { date: "date", time: "time" } }] } as unknown as Parameters<typeof lib.columnOrder>[0];
+    assert.deepEqual(lib.columnOrder(data, { field: "date", dir: "asc" }), [
+      { by: "date", dir: "asc" },
+      { by: "time", dir: "asc" },
+    ]);
+    assert.deepEqual(lib.columnOrder(data, { field: "what", dir: "desc" }), [{ by: "what", dir: "desc" }]);
+  });
+
+  test("a search on a table the engine computes finds the words its computed columns show", async () => {
+    const { tableDataOf, tableModel } = await import("@storelah/shared/templates/data-view");
+    const [app] = await lib.withTenant(tenantId, (tx) => tx.select({ config: lib.t.apps.config }).from(lib.t.apps).where(lib.and(lib.eq(lib.t.apps.tenantId, tenantId), lib.eq(lib.t.apps.slug, slug))));
+    const facts = await lib.loadMoney(tenantId, slug, TODAY);
+    const search = (col: Awaited<ReturnType<typeof collection>>, q: string) => lib.dataTablePage(tenantId, app.config, col, lib.parseDataQuery({ q }, col), facts);
+    // Plan's From and Until are the engine's: the database's search reads Keep alone and finds no "Ongoing".
+    const plan = await collection("plan");
+    assert.equal((await lib.tableRowsPage(tenantId, plan, null, "ongoing")).matched, 0);
+    const ongoing = await search(plan, "ongoing");
+    assert.equal(ongoing.total, 1);
+    assert.equal(ongoing.page.rows.length, 1);
+    assert.equal(ongoing.page.nextCursor, null, "read whole: one page");
+    // Commitments' On ("25th"), as the phone draws it: every row showing it, and only those.
+    const commitments = await collection("commitments");
+    const all = (await lib.tableRowsPage(tenantId, commitments, null, null)).rows;
+    const drawn = tableModel(commitments.fields, { ...tableDataOf(app.config).commitments, sort: [] }, all, facts).rows;
+    const on = drawn[0].cells[2];
+    assert.ok(on, "the first commitment shows its day");
+    const found = await search(commitments, on);
+    const showing = drawn.filter((r) => r.cells.some((c) => c.toLowerCase().includes(on.toLowerCase()))).map((r) => r.id);
+    assert.deepEqual(found.page.rows.map((r) => r.id).sort(), showing.sort());
+    assert.equal(found.total, showing.length);
+    // A word no row shows: nothing, and a count of none.
+    assert.equal((await search(plan, "no such words")).total, 0);
   });
 
   test("a command says which rows it touched", async () => {

@@ -1,83 +1,95 @@
-import { Suspense } from "react";
 import { notFound } from "next/navigation";
-import { AppHeader } from "@/components/AppHeader";
-import { AppView } from "@/components/AppView";
-import { DeleteAppSection } from "@/components/DeleteAppSection";
-import { SchemaEditor } from "@/components/SchemaEditor";
-import { DataTables } from "@/components/renderer/DataTables";
-import { Renderer } from "@/components/renderer/Renderer";
-import { OVERVIEW_TYPES } from "@/lib/registry/components";
-import { captureLog, getAppBundle } from "@/lib/apps";
-import { parsePageFilters } from "@/lib/page-filters";
+import { DockSlot } from "@/components/DockSlot";
+import { AppDataHeader } from "@/components/app-data/AppDataHeader";
+import { ClaudeButton } from "@/components/app-data/ClaudeButton";
+import { DataCard } from "@/components/app-data/DataCard";
+import { DataNavProvider } from "@/components/app-data/DataNav";
+import { headerPaper } from "@/components/app-data/colour";
+import { dataTablePage, getAppBundle } from "@/lib/apps";
+import { parseDataQuery } from "@/lib/data-query";
 import { requirePageAccess } from "@/lib/access";
 import { currentTenantId } from "@/lib/db/tenant";
-import { activeTheme, themeCss } from "@/lib/themes";
-import { APP_VIEWS, type AppViewName } from "@/lib/views";
-import { isLayoutFixed } from "@storelah/shared/templates/spec";
-import { NotificationsFeed } from "../../notifications/NotificationsFeed";
+import { env } from "@/lib/env";
+import { listConnections } from "@/lib/mcp/connections";
+import { loadMoney } from "@/lib/money/store";
+import { claudeConnections, claudeConnectUrl } from "@storelah/shared/mcp/connected-ais";
+import { mcpResourceUrl } from "@storelah/shared/mcp/scopes";
+import type { CommandFacts } from "@storelah/shared/money/commands";
+import { tableDataOf, type TableField } from "@storelah/shared/templates/data-view";
 
 export const dynamic = "force-dynamic";
 
-/**
- * What was said or typed into this app: the Notifications list for this app alone (NotificationsFeed with `appId`, as
- * the Expo app's Recordings is its Notifications feed with `app`), so a row reads and opens the same in both places.
- */
-async function Recordings({ tenantId, appId }: { tenantId: string; appId: string }) {
-  // One clock for the render, so "Today" and "Yesterday" are worked out once, on the server.
-  const now = new Date().toISOString();
-  return <NotificationsFeed initial={await captureLog(tenantId, { appId })} now={now} appId={appId} />;
-}
+type Search = { t?: string | string[]; q?: string | string[]; f?: string | string[]; period?: string | string[]; sort?: string | string[] };
 
 /**
- * Frame 3: the app's data, with the floating record button.
- * Only the structure (collections, fields, component configs) is loaded here. Record data is
- * fetched per component by the Renderer, and only for the view named in `?view=`.
+ * An app on the web is its data: the header in the app's colour (back, Connect Claude, the name, a tab per table) and
+ * the shown table, read only, newest added first, with its search, filters and a column's order. Everything else (overview, recordings, structure,
+ * adding and deleting) is the phone's. The URL holds it all, so the server reads only the table on screen:
  *
- * `?f=` (repeatable) holds the page filters, e.g. `?f=category:food&f=category:transport&f=paid:true`; the format is
- * documented in src/lib/page-filters.ts. Invalid ones are dropped. Each card applies only its own collection's.
+ *   ?t=<table key>   the tab (the app's first table without one)
+ *   ?q= ?f= ?period= ?sort=   that table's search, filters, period and order (src/lib/data-query.ts); old `?view=`
+ *                    links are ignored.
+ *
+ * The record button still files into this app (DockSlot), and a capture flies into the header (data-bin-target).
  */
-export default async function AppPage({
-  params,
-  searchParams,
-}: {
-  params: Promise<{ slug: string }>;
-  searchParams: Promise<{ view?: string | string[]; f?: string | string[] }>;
-}) {
-  const [{ slug }, { view: rawView, f: rawFilters }] = await Promise.all([params, searchParams]);
-  await requirePageAccess();
+export default async function AppPage({ params, searchParams }: { params: Promise<{ slug: string }>; searchParams: Promise<Search> }) {
+  const [{ slug }, search] = await Promise.all([params, searchParams]);
+  const member = await requirePageAccess();
   const tenantId = await currentTenantId();
   const bundle = await getAppBundle(tenantId, slug);
   if (!bundle) notFound();
-  const view: AppViewName = APP_VIEWS.find((v) => v === rawView) ?? "overview";
-  const filters = parsePageFilters(rawFilters, bundle.collections);
+  const { app } = bundle;
 
-  const theme = activeTheme(bundle.app);
-  // The app's structure is its template's: nothing to design, no columns to edit, nothing to publish.
-  const fixed = isLayoutFixed(bundle.app.config);
+  // A template's tables are the ones its Data lists (the phone's TemplateData); any other app shows all of its own.
+  const data = tableDataOf(app.config);
+  const templated = Object.keys(data).length > 0;
+  const tables = templated ? bundle.collections.filter((c) => data[c.key]) : bundle.collections;
+  const t = Array.isArray(search.t) ? search.t[0] : search.t;
+  const col = tables.find((c) => c.key === t) ?? tables[0];
+  const query = col ? parseDataQuery(search, col) : null;
+  const tableData = col ? (data[col.key] ?? null) : null;
+
+  const mcpUrl = mcpResourceUrl(env.publicBaseUrl());
+  // Only a locked table's computed columns (On, Until, From) read the money engine's facts, and only these three parts.
+  const computed = !!tableData?.columns.some((c) => "computed" in c);
+  const [connections, money] = await Promise.all([listConnections(member.userId, tenantId).catch(() => []), computed ? loadMoney(tenantId, app.slug) : null]);
+  // The facts come first: a search on a table with computed columns matches the words they show (dataTablePage).
+  const loaded = col && query ? await dataTablePage(tenantId, app.config, col, query, money) : null;
+  // Claude's connections, as the phone's Connect sheet finds them.
+  const claude = claudeConnections(connections);
+  const facts: CommandFacts | null = money ? { ...money, sources: [], moneyIn: [], spending: [], postings: [], trashed: { commitments: [], plan: [] } } : null;
 
   return (
-    <div className="space-y-6">
-      {/* The app's colour palette: re-declares the solid tokens (buttons, tabs) for the page content while this page is mounted. The header is not affected. */}
-      {theme && <style>{themeCss(theme)}</style>}
-      <AppHeader app={bundle.app} />
-      <AppView appId={bundle.app.id} view={view}>
-        {view === "overview" && <Renderer tenantId={tenantId} bundle={bundle} types={OVERVIEW_TYPES} filters={filters} />}
-        {view === "data" && <DataTables tenantId={tenantId} bundle={bundle} />}
-        {view === "recordings" && (
-          // The Notifications page's width: the rows are drawn for that measure.
-          <div className="max-w-2xl">
-            <Suspense fallback={<div className="surface h-40 animate-pulse" aria-hidden />}>
-              <Recordings tenantId={tenantId} appId={bundle.app.id} />
-            </Suspense>
-          </div>
+    <DataNavProvider>
+      <AppDataHeader
+        slug={app.slug}
+        name={app.name}
+        paper={headerPaper(app)}
+        tables={tables.map((c) => ({ key: c.key, label: c.label, locked: c.writePolicy === "locked" }))}
+        shown={col?.key ?? ""}
+        claude={<ClaudeButton connectUrl={claudeConnectUrl(mcpUrl)} allows={claude.length ? [...new Set(claude.flatMap((c) => c.allows))] : null} />}
+      />
+      <div className="pt-8 sm:pt-10">
+        {col && query && loaded ? (
+          <DataCard
+            key={col.id}
+            collectionId={col.id}
+            tableKey={col.key}
+            label={col.label}
+            fields={col.fields as unknown as TableField[]}
+            dateField={col.dateFieldKey}
+            data={tableData}
+            facts={facts}
+            initial={loaded.page}
+            total={loaded.total}
+            query={query}
+          />
+        ) : (
+          <p className="rounded-3xl border border-line px-6 py-16 text-center text-[15px] text-ink-3">Nothing here yet</p>
         )}
-        {view === "structure" && (
-          <div className="space-y-6">
-            {!fixed && <SchemaEditor bundle={bundle} />}
-            <DeleteAppSection app={bundle.app} />
-          </div>
-        )}
-      </AppView>
-    </div>
+      </div>
+      {/* The record button, filing into this app (rendered once by the layout; see DockSlot). */}
+      <DockSlot appId={app.id} />
+    </DataNavProvider>
   );
 }

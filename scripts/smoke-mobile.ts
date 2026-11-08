@@ -271,8 +271,7 @@ async function main() {
     const opened = await appsPage();
     expect(opened.includes('aria-label="Main"') && opened.includes("Your apps") && !opened.includes(CONSENT_INTRO), "after agreeing, the same web page shows the app");
 
-    // The web's way in and its Data: their own app, or the notice, in place of Use and Customise, Add only on the tables
-    // a person writes, and a row the app added can't be selected. Each row a person can delete says whether it is selected.
+    // The web's way in: their own app, or the notice, in place of Use and Customise.
     const webPage = await call(`/templates/${expensesSlug}`);
     expect(
       webPage.status === 200 &&
@@ -288,22 +287,52 @@ async function main() {
     expect(published.includes(SETUP_NEEDED_WEB_REASON) && published.includes("RM 3,300") && !published.includes("**"), "the published Expenses' page has the notice and its story, its figures in bold");
     const gallery = await call("/templates");
     expect(gallery.status === 200, `the web's gallery draws Expenses' card (got ${gallery.status})`);
-    const webData = async () => {
-      const res = await call(`/apps/${setupSlug}?view=data`);
-      const html = String(res.body);
-      return { status: res.status, adds: html.split("+ Add entry").length - 1, picks: html.split("aria-selected=").length - 1, html };
+    // The web's app page is its data (src/app/(app)/apps/[slug]/page.tsx): the header with a tab per table, and the shown
+    // table alone, read only: no Add, no row to select, no Structure (an old ?view= link draws the first table).
+    const webApp = async (query: string) => {
+      const res = await call(`/apps/${setupSlug}${query}`);
+      // What is drawn, without the scripts (their payload repeats the page's words) or React's text-node markers.
+      const html = String(res.body).replace(/<script\b[\s\S]*?<\/script>/g, "").replace(/<!-- -->/g, "");
+      const picked = html.match(/aria-selected="true"[^>]*>([\s\S]*?)<\/button>/)?.[1].replace(/<[^>]+>/g, "") ?? "";
+      return { status: res.status, html, tabs: html.split('role="tab"').length - 1, picked };
     };
-    const webBefore = await webData();
-    expect(webBefore.status === 200 && webBefore.adds === 2, `the web's Data has Add on Spending and Money in only (got ${webBefore.adds})`);
-    expect(webBefore.html.includes(">Salary<") && webBefore.picks === 0, `the web's Data can't select a row the app added or a locked row (got ${webBefore.picks})`);
+    const webFirst = await webApp("?view=data");
+    expect(
+      webFirst.status === 200 && webFirst.html.includes(`data-bin-target="${setupSlug}"`) && webFirst.tabs === 4 && webFirst.picked === "Spending",
+      `the web's app page has its header and a tab per table, Spending picked (got ${webFirst.status}, ${webFirst.tabs} tabs, "${webFirst.picked}")`,
+    );
+    expect(
+      webFirst.html.includes("<table") &&
+        webFirst.html.includes('placeholder="Search Spending"') &&
+        webFirst.html.split("aria-selected=").length - 1 === webFirst.tabs &&
+        !webFirst.html.includes("+ Add entry") &&
+        !webFirst.html.includes("Delete this app"),
+      "the web's table is read only: a search, no Add, no row to select, no Structure",
+    );
+    const webMoneyIn = await webApp("?t=income");
+    expect(webMoneyIn.picked === "Money in" && webMoneyIn.html.includes(">Salary<"), `?t=income draws Money in, the app's Salary in it (got "${webMoneyIn.picked}")`);
     const setupBundle = (await get("app", routes.app(setupSlug))) as { collections: { id: string; key: string }[] };
     const webIncome = setupBundle.collections.find((c) => c.key === "income")!;
     const typedIn = await call(routes.records(), json("POST", { collectionId: webIncome.id, data: { source: "Tutoring", amount: 300, date: "2026-10-01" } }));
     expect(typedIn.status === 200, `a typed Money in row is 200 (got ${typedIn.status})`);
-    const webAfter = await webData();
-    expect(webAfter.picks === 1, `the web's Data can select the row a person typed (got ${webAfter.picks})`);
-    const webStructure = String((await call(`/apps/${setupSlug}?view=structure`)).body);
-    expect(webStructure.includes("Delete this app") && !webStructure.includes("Add column") && !webStructure.includes("Publish as a template"), "the web's Structure has no column tools or Publish on a fixed layout");
+    const webFound = await webApp("?t=income&q=Tutoring");
+    expect(webFound.html.includes(">Tutoring<") && !webFound.html.includes(">Salary<") && webFound.html.includes(">1 entry<"), "the web's search finds the typed row, and counts it");
+    // Plan's Until is the engine's ("Ongoing"): its search matches the words the table shows.
+    const webPlan = await webApp("?t=plan&q=ongoing");
+    expect(webPlan.picked === "Plan" && webPlan.html.includes(">Ongoing<") && webPlan.html.includes(">1 entry<"), "the web's search on Plan finds the words its computed columns show");
+    expect((await webApp("?view=structure")).picked === "Spending", "an old ?view=structure link draws the first table");
+    // The rows route's filters and order (the web's Load more): food only, the biggest first, and how many match.
+    const webSpending = setupBundle.collections.find((c) => c.key === "expenses")!;
+    for (const [item, amount, category] of [["Nasi lemak", 12, "food"], ["Grab", 5, "transport"], ["Durian", 30, "food"]] as const) {
+      const spent = await call(routes.records(), json("POST", { collectionId: webSpending.id, data: { item, amount, category } }));
+      expect(spent.status === 200, `a typed spend is 200 (got ${spent.status})`);
+    }
+    const narrowedPath = `${routes.collectionRows(webSpending.id, { order: "added" })}&f=category:food&sort=amount:desc`;
+    const narrowed = (await get("collectionRows", narrowedPath)) as { rows: { data: { item?: string } }[]; matched?: number };
+    expect(
+      narrowed.rows.map((r) => r.data.item).join() === "Durian,Nasi lemak" && narrowed.matched === 2,
+      `the rows route's f and sort narrow and order the page, and say how many match (got ${narrowed.rows.map((r) => r.data.item).join()}, ${narrowed.matched})`,
+    );
 
     const comp = bundle.components.find((c) => c.type !== "form") ?? bundle.components[0];
     expect(comp, "the app has a component");
