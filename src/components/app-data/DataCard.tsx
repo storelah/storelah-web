@@ -304,10 +304,17 @@ function Rows({
     show({ ...query, sort: active.dir === first ? { field: column.sort, dir: first === "asc" ? "desc" : "asc" } : null });
   }
 
-  // Columns sit at their content's width with room between them (the reference's even spacing); an empty last column
-  // takes what's left of the card, so a few columns don't stretch apart and a figure stays by its neighbours.
-  const pad = (j: number) => cx(j === 0 && "min-w-40 pl-4 sm:min-w-52 sm:pl-6", "pr-8 sm:pr-12");
-  const rest = <td aria-hidden className="w-full p-0" />;
+  // On a phone the columns sit at their content's width and an empty last column takes what's left, so the table
+  // scrolls sideways with its first column pinned. From sm up the table fills the card, as the reference does: the
+  // first column (the name) takes the flexible share, the others follow at their width with room between them, and
+  // the last one ends at the card's right padding.
+  const last = columns.length - 1;
+  const pad = (j: number) =>
+    cx(
+      j === 0 ? "min-w-40 pl-4 pr-8 sm:w-full sm:min-w-52 sm:pl-6" : "pr-8 sm:pl-12",
+      j === last ? "sm:pr-6" : "sm:pr-0",
+    );
+  const rest = <td aria-hidden className="w-full p-0 sm:hidden" />;
   // The first column stays put when the table scrolls sideways, with a soft edge once something is under it.
   const pin = cx("sticky left-0 z-[1]", scrolled && "shadow-[4px_0_8px_rgba(0,0,0,.06)]");
 
@@ -339,7 +346,7 @@ function Rows({
                   </th>
                 );
               })}
-              <th aria-hidden className="w-full p-0" />
+              <th aria-hidden className="w-full p-0 sm:hidden" />
             </tr>
           </thead>
           <tbody>
