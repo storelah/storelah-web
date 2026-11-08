@@ -42,7 +42,12 @@ export function GroupShareKind({ cfg, data, ctx, look, title }: KindProps<"group
     ...(cfg.lastEntry && last ? { note: agoText(ctx.today, last) } : {}),
   }));
   return (
-    <StatCard title={title} empty={items.length === 0 || data.total === 0} bare={look.bare} testID={`widget-${ctx.componentId}`}>
+    <StatCard
+      title={title}
+      empty={items.length === 0 || data.total === 0}
+      bare={look.bare}
+      testID={`widget-${ctx.componentId}`}
+    >
       <CategoryBars items={items} />
     </StatCard>
   );

@@ -5,11 +5,12 @@
  * member sees it with "Open app" to come back). Settings is the gear on Notifications on a phone and the Profile tab from sm up.
  * It sits flush with the page while at the top and only gains a hairline and a frosted fill once the page scrolls
  * under it, so a fresh screen reads as one clean surface.
- * Not on the Docs page, which reads full screen on a phone with its own pinned contents (DocsNav).
+ * Not on the Docs page while it is shown (DOCS_SHOWN), which reads full screen on a phone with its own pinned contents (DocsNav).
  */
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
+import { DOCS_SHOWN } from "@/app/(app)/docs/shown";
 import { Wordmark } from "@/components/Brand";
 import { cx } from "@/components/ui";
 
@@ -24,7 +25,8 @@ export function PhoneHeader() {
     return () => window.removeEventListener("scroll", onScroll);
   }, []);
 
-  if (path === "/docs") return null;
+  // The docs page pins its own nav at the top; while it is hidden (a 404), the header stays.
+  if (DOCS_SHOWN && path === "/docs") return null;
 
   return (
     <header

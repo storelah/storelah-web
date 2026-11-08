@@ -4,10 +4,10 @@ The founder approved this flow, these components and this feel on 2026-11-03: "I
 experience, feel and components." **Build to it. Don't reinterpret it.**
 
 - **The reference is [`poc.html`](./poc.html).** It is the working prototype (published at
-  https://claude.ai/artifact/7Fcg9E5LvWVcgoMNTStmTD, version 57; its Expenses is version 55's). It holds Expenses and
-  To-do, as one Home pages through both; To-do's design is [its own README](../todo-template/README.md). Open it in a
-  browser and click through it. When this page and the prototype disagree, the prototype wins, except for the limits
-  at the end of this page.
+  https://claude.ai/artifact/7Fcg9E5LvWVcgoMNTStmTD, version 65; its Expenses is version 55's, with version 65's
+  coloured header and glass buttons). It holds Expenses and To-do, as one Home pages through both; To-do's design is
+  [its own README](../todo-template/README.md). Open it in a browser and click through it. When this page and the
+  prototype disagree, the prototype wins, except for the limits at the end of this page.
 - **Terms** are in [`CONTEXT.md`](../../../CONTEXT.md). Use those words in code, copy and docs.
 - **Implementing a screen?** Screenshot it beside the prototype and iterate until they match.
 
@@ -85,6 +85,16 @@ Sep 630, Oct 300.
   bent at the rim by a lens, lit from the top left, darker towards its edge, a soft blue glow beneath, waves in a soft
   blue-white, no ring. It's on all three apps' Home, the app page and Notifications; never on setup, the template or Data.
   The bar's fade and the home indicator follow what's under them.
+
+### The app page's header
+
+From the top of the screen down through the switch, the app's page is one block of the app's colour (`--paper`:
+Expenses' blue, To-do's orange): the status bar, the bar (back; Connect Claude and the gear for Settings), the big title
+and "Overview | Data", all white on it. Below the switch the page is the normal page. Scrolled, the bar keeps a glass of
+the same colour. One rule for every app; each brings only its colour.
+
+Every round button there (back, Claude, the gear) is one glass: a translucent fill, a blur of what is behind it, a
+hairline highlight on its top edge. On the coloured header it is a frosted white (80%) with dark icons.
 
 ### Expenses → Overview (the pay month, then four cards; badge numbers are for review only)
 
@@ -185,7 +195,8 @@ quieter text (`14 Nov 2026, 1.23 pm`); it only moves when something really chang
 
 | Token | Light | Dark |
 |---|---|---|
-| Receipt `--paper` | `#043ecd` | `#043ecd` |
+| Receipt and the app page's header `--paper` | `#043ecd` | `#043ecd` |
+| The header's bar, scrolled `--paper-glass` | `rgba(4, 62, 205, .9)` | same |
 | Chart columns, Spent's planned zone `--c-spent` (`--b2`) | `#2196f3` | `#2196f3` |
 | Kept `--b3` | `#64b5f6` | `#64b5f6` |
 | Ring, by category `--b1` to `--b5` | `#043ecd` `#2196f3` `#64b5f6` `#90caf9` `#bbdefb` | `#90caf9` `#2196f3` `#64b5f6` `#bbdefb` `#42a5f5` |

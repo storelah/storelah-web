@@ -29,13 +29,8 @@ export default function MarketingLayout({ children }: { children: React.ReactNod
   return (
     // Smooth scrolling is for in-page jumps; Next turns it off while it moves between pages (the landing and its tours).
     <html lang="en" data-scroll-behavior="smooth" className={`${manrope.variable} ${geist.variable}`}>
-      <body className="min-h-full overflow-x-clip bg-white text-ink">
-        {/* Without script the entrance never runs, so show everything. */}
-        <noscript>
-          <style>{"[data-reveal],.ri,.sp-said .w,.sp-new [data-cell]{opacity:1!important;transform:none!important}.sp-new{height:auto!important}.sp-old{display:none!important}"}</style>
-        </noscript>
-        {children}
-      </body>
+      {/* Without script nothing waits hidden: marketing.css says so next to each piece that waits (`scripting`). */}
+      <body className="min-h-full overflow-x-clip bg-white text-ink">{children}</body>
     </html>
   );
 }

@@ -7,7 +7,8 @@
 //
 // On Home it draws its current page only: Home is itself a sideways pager, and a card there keeps to this month. A pager
 // whose pages carry their own header with ‹ › (To-do's week) pages on Home too, inside Home's pager, as the prototype's
-// week does; never on a template's page, whose phone is a picture of this week.
+// week does; never on a template's page, whose phone is a picture of this week. The week steps by its ‹ › alone
+// (`swipe: false`, still gliding), so a sideways swipe on it reaches Home's pager and moves to the next app.
 import { createContext, useContext, useMemo, useRef } from "react";
 import { View } from "react-native";
 
@@ -120,6 +121,7 @@ function Paged({
         count={keys.length}
         index={index}
         swipe={node.swipe !== false}
+        glide={node.glide === true}
         bleed={CARD_BLEED}
         controls={(c) => {
           controls.current = c;

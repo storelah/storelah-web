@@ -322,6 +322,18 @@ test("the week reads its own table's fields for a column removal, and each list'
   for (const read of Object.values(reads)) assert.deepEqual(read.filters?.[0], { field: "date", op: "not_empty" });
 });
 
+test("the week steps by its ‹ › alone, still gliding, so a swipe on it moves Home; the month still swipes", () => {
+  // poc.html v58: a sideways swipe on the week belongs to Home's pager, which moves to the next app.
+  const pager = (card: { config: unknown }) => edit(card).tree.kids[0];
+  assert.deepEqual([pager(WEEK_CARD).b, pager(WEEK_CARD).swipe, pager(WEEK_CARD).glide], ["pager", false, true]);
+  assert.equal(weekKids(edit(WEEK_CARD))[0].arrows, true);
+  assert.deepEqual([pager(MONTH_CARD).b, pager(MONTH_CARD).swipe, pager(MONTH_CARD).glide], ["pager", undefined, undefined]);
+  // Glide is a yes or no.
+  const odd = edit(WEEK_CARD);
+  odd.tree.kids[0].glide = "smooth";
+  assert.match(checkTree(odd as unknown as BlocksConfig).join("\n"), /glide/);
+});
+
 // ---- the page ---------------------------------------------------------------------------------------------------------
 
 const blocks = (config: unknown, title = "x") => ({ type: "blocks", title, config });

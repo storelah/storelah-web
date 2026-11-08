@@ -20,7 +20,9 @@ export function DailyBarsKind({ cfg, data, ctx, look, title }: KindProps<"daily_
   return (
     <StatCard
       title={title}
-      status={cfg.status === "per_day_limit" && perDay != null ? <StatusNote text={`${fmt.whole(perDay)}/day`} /> : null}
+      status={
+        cfg.status === "per_day_limit" && perDay != null ? <StatusNote text={`${fmt.whole(perDay)}/day`} /> : null
+      }
       bare={look.bare}
       testID={`widget-${ctx.componentId}`}
     >

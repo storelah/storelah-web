@@ -70,9 +70,7 @@ export function RecordSheet({
       <Text variant="caption" tone="ink3" testID="record-kicker">
         {recordKicker(col.label, row.seq)}
       </Text>
-      {title ? (
-        <FieldValue field={title} row={row} col={col} canEdit={canEdit} heading />
-      ) : null}
+      {title ? <FieldValue field={title} row={row} col={col} canEdit={canEdit} heading /> : null}
       <View style={[styles.list, { borderTopColor: ink.line }]}>
         {fields
           .filter((f) => f !== title)
@@ -133,10 +131,7 @@ function FieldValue({
   const value = row.data[field.key];
   const save = (next: unknown) => {
     if (Object.is(next, value) || (next == null && (value == null || value === ""))) return;
-    mutate(
-      { id: row.id, collectionId: col.id, data: { [field.key]: next } },
-      { onError: () => haptic.error() },
-    );
+    mutate({ id: row.id, collectionId: col.id, data: { [field.key]: next } }, { onError: () => haptic.error() });
   };
   const text = formatValue(value, field);
 
@@ -163,7 +158,9 @@ function FieldValue({
 
   if (editing) {
     return (
-      <View style={[styles.stack, !heading && { borderBottomColor: ink.line, borderBottomWidth: StyleSheet.hairlineWidth }]}>
+      <View
+        style={[styles.stack, !heading && { borderBottomColor: ink.line, borderBottomWidth: StyleSheet.hairlineWidth }]}
+      >
         {heading ? null : (
           <Text variant="caption" tone="ink3" numberOfLines={1}>
             {field.label}

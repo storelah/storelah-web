@@ -56,9 +56,18 @@ body {
 /*
   Below the fold, sections wait hidden for anime.js (Reveal.tsx), and so does the chat's exchange (ClaudeChat.tsx);
   without motion or script they are simply shown.
+
+  Without script nothing waits. Whatever waits for script (hidden, or at its start) says so where it is styled: its end
+  in a `(prefers-reduced-motion: reduce), (scripting: none)` block, or its start only under `(scripting: enabled)` (a
+  tour's steps). No list elsewhere names them.
 */
 [data-reveal] {
   opacity: 0;
+}
+@media (prefers-reduced-motion: reduce), (scripting: none) {
+  [data-reveal] {
+    opacity: 1;
+  }
 }
 @media (prefers-reduced-motion: reduce) {
   html {
@@ -66,9 +75,6 @@ body {
   }
   .enter {
     animation: none;
-  }
-  [data-reveal] {
-    opacity: 1;
   }
 }
 
@@ -371,8 +377,8 @@ body {
 .sp-old {
   overflow: hidden;
 }
-/* Reduced motion: your words, and the row they made, still. */
-@media (prefers-reduced-motion: reduce) {
+/* Without script or with reduced motion: your words, and the row they made, still. */
+@media (prefers-reduced-motion: reduce), (scripting: none) {
   .sp-said .w,
   .sp-new [data-cell] {
     opacity: 1;
@@ -1137,18 +1143,16 @@ a.tcard:hover .go {
   margin-top: 28px;
   font-family: var(--font-geist-sans), system-ui, sans-serif;
 }
-/* Each step's pieces come in when it is the one in view (`--d` staggers them). */
+/*
+  Each step's pieces come in when it is the one in view (`.on`; `--d` staggers them). Each rule below draws its piece as
+  it ends; where it starts, it says once, in the `(scripting: enabled)` block after them, so without script every piece
+  is simply there.
+*/
 .ri {
-  opacity: 0;
-  transform: translateY(14px);
   transition:
     opacity 0.5s ease,
     transform 0.55s cubic-bezier(0.22, 1, 0.36, 1);
   transition-delay: calc(var(--d, 0) * 1ms);
-}
-.step.on .ri {
-  opacity: 1;
-  transform: none;
 }
 /* Commitments stacking up into their total. */
 .cbar {
@@ -1159,14 +1163,10 @@ a.tcard:hover .go {
 .cbar i {
   flex: var(--w) 1 0;
   border-radius: 4px;
-  background: var(--color-list-2);
-  transform: scaleX(0);
+  background: var(--color-cal-commit);
   transform-origin: left;
   transition: transform 0.45s cubic-bezier(0.22, 1, 0.36, 1);
   transition-delay: calc(150ms + var(--k) * 170ms);
-}
-.step.on .cbar i {
-  transform: none;
 }
 .clist2 {
   display: grid;
@@ -1180,16 +1180,10 @@ a.tcard:hover .go {
   display: flex;
   justify-content: space-between;
   gap: 10px;
-  opacity: 0;
-  transform: translateY(6px);
   transition:
     opacity 0.35s ease,
     transform 0.35s ease;
   transition-delay: calc(150ms + var(--k) * 170ms);
-}
-.step.on .clist2 li {
-  opacity: 1;
-  transform: none;
 }
 .clist2 span,
 .lbar-key span,
@@ -1197,7 +1191,6 @@ a.tcard:hover .go {
   color: var(--color-ink-2);
 }
 .clist2 b,
-.lbar-key b,
 .split-key b {
   font-weight: 500;
   font-variant-numeric: tabular-nums;
@@ -1208,7 +1201,7 @@ a.tcard:hover .go {
   height: 8px;
   margin-right: 8px;
   border-radius: 2px;
-  background: var(--color-list-2);
+  background: var(--color-cal-commit);
   vertical-align: 1px;
 }
 /* What is left of the salary. */
@@ -1226,12 +1219,8 @@ a.tcard:hover .go {
 }
 .lbar .l {
   background: var(--color-b2);
-  transform: scaleX(0);
   transform-origin: left;
   transition: transform 0.7s cubic-bezier(0.22, 1, 0.36, 1) 0.25s;
-}
-.step.on .lbar .l {
-  transform: none;
 }
 .lbar-key,
 .split-key {
@@ -1251,22 +1240,15 @@ a.tcard:hover .go {
   border-radius: 2px;
   vertical-align: 1px;
 }
-/* Keep and spend, settling at their percentages. */
+/* Keep and spend, settling at their shares (from where they were, `--from`): by width only, as what is left above. */
 .split {
   display: flex;
   gap: 3px;
-  height: 40px;
+  height: 14px;
 }
 .split i {
-  display: flex;
-  flex: var(--from) 1 0;
-  align-items: center;
-  padding: 0 12px;
-  border-radius: 8px;
-  color: #ffffff;
-  font-size: 14px;
-  font-style: normal;
-  font-weight: 600;
+  flex: var(--to) 1 0;
+  border-radius: 4px;
   transition: flex-grow 0.9s cubic-bezier(0.22, 1, 0.36, 1) 0.3s;
 }
 .split .soft {
@@ -1275,10 +1257,7 @@ a.tcard:hover .go {
 .split .strong {
   background: var(--color-b2);
 }
-.step.on .split i {
-  flex-grow: var(--to);
-}
-/* To-do: the two lists, what was said, where it went, the week, the tick. */
+/* To-do: the two lists, where it went, the week, the tick. */
 .pills,
 .chips {
   display: flex;
@@ -1306,36 +1285,6 @@ a.tcard:hover .go {
   width: 9px;
   height: 9px;
   border-radius: 50%;
-}
-.say {
-  display: inline-flex;
-  align-items: center;
-  gap: 12px;
-  height: 56px;
-  padding: 0 22px 0 8px;
-  border-radius: 999px;
-  background: #0c0f16;
-  color: #ffffff;
-  font-size: 17px;
-  font-weight: 500;
-  letter-spacing: -0.01em;
-  box-shadow: 0 16px 30px -18px rgb(5 9 20 / 0.7);
-}
-.say .caret {
-  display: inline-block;
-  width: 2px;
-  height: 1.1em;
-  margin-left: 2px;
-  border-radius: 1px;
-  background: #8fb8ff;
-  vertical-align: -0.15em;
-  box-shadow: 0 0 6px 1px rgb(120 170 255 / 0.9);
-  animation: caret 1s steps(2, start) infinite;
-}
-@keyframes caret {
-  to {
-    visibility: hidden;
-  }
 }
 .chip {
   display: inline-flex;
@@ -1409,13 +1358,15 @@ a.tcard:hover .go {
   background: #ffffff;
   font-size: 16px;
 }
+/* Ticked in the app's colour, as its phone ticks it (the tour's accent), or the page's blue; its words struck out. */
 .tickrow .c {
   position: relative;
   flex: none;
   width: 24px;
   height: 24px;
   border-radius: 50%;
-  box-shadow: inset 0 0 0 1.5px #c4c4cc;
+  background: var(--tour-accent, var(--color-b2));
+  box-shadow: inset 0 0 0 1.5px var(--tour-accent, var(--color-b2));
   transition:
     background-color 0.25s ease 0.5s,
     box-shadow 0.25s ease 0.5s;
@@ -1423,19 +1374,11 @@ a.tcard:hover .go {
 .tickrow .c svg {
   position: absolute;
   inset: 0;
-  opacity: 0;
   transition: opacity 0.2s ease 0.62s;
-}
-/* Ticked in the app's own colour, as its phone ticks it (the tour's accent), or the page's blue. */
-.step.on .tickrow .c {
-  background: var(--tour-accent, var(--color-b2));
-  box-shadow: inset 0 0 0 1.5px var(--tour-accent, var(--color-b2));
-}
-.step.on .tickrow .c svg {
-  opacity: 1;
 }
 .tickrow .t {
   position: relative;
+  color: var(--color-ink-3);
   transition: color 0.25s ease 0.6s;
 }
 .tickrow .t::after {
@@ -1446,15 +1389,37 @@ a.tcard:hover .go {
   top: 52%;
   height: 1.5px;
   background: var(--color-ink-3);
-  transform: scaleX(0);
   transform-origin: left;
   transition: transform 0.3s ease 0.65s;
 }
-.step.on .tickrow .t {
-  color: var(--color-ink-3);
-}
-.step.on .tickrow .t::after {
-  transform: none;
+/* Where each piece starts, until its step is in view: only where script is there to bring it in. */
+@media (scripting: enabled) {
+  .step:not(.on) .ri {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+  .step:not(.on) .cbar i,
+  .step:not(.on) .lbar .l,
+  .step:not(.on) .tickrow .t::after {
+    transform: scaleX(0);
+  }
+  .step:not(.on) .clist2 li {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  .step:not(.on) .split i {
+    flex-grow: var(--from);
+  }
+  .step:not(.on) .tickrow .c {
+    background-color: transparent;
+    box-shadow: inset 0 0 0 1.5px #c4c4cc;
+  }
+  .step:not(.on) .tickrow .c svg {
+    opacity: 0;
+  }
+  .step:not(.on) .tickrow .t {
+    color: inherit;
+  }
 }
 @media (prefers-reduced-motion: reduce) {
   .ri,
@@ -1467,9 +1432,6 @@ a.tcard:hover .go {
   .tickrow .t,
   .tickrow .t::after {
     transition: none;
-  }
-  .say .caret {
-    animation: none;
   }
 }
 /* A phone's width: the phone pins to the top, smaller, and the lines pass beneath it. */
@@ -1552,5 +1514,72 @@ a.tcard:hover .go {
   }
   .mweek small {
     font-size: 11px;
+  }
+}
+/*
+  Reduced motion: nothing pins and nothing glides (docs/design/ui-libraries.md). The phone stands still on the tour's
+  last step (TemplateFlow.tsx), and the lines are one plain column that scrolls freely, each its own height: on a wide
+  screen beside the phone, which starts level with the first line after the intro; on a phone's width under it, the
+  phone opening the tour on the intro's band. The intro and the closing keep a band of their own.
+*/
+@media (prefers-reduced-motion: reduce) {
+  html:has(.flow) {
+    scroll-snap-type: none;
+  }
+  .pin {
+    position: static;
+  }
+  /* In flow, but still a layer over the intro's band on a phone's width. */
+  .ch-phone {
+    position: relative;
+  }
+  .step,
+  .ch-steps > .step:last-child {
+    height: auto;
+    min-height: 0;
+    padding-top: 40px;
+    padding-bottom: 40px;
+    scroll-snap-align: none;
+  }
+  .step.intro,
+  .ch-steps > .step.closing {
+    min-height: 60svh;
+  }
+}
+@media (prefers-reduced-motion: reduce) and (min-width: 768px) {
+  .chapter {
+    padding-bottom: 0;
+  }
+  .ch-steps {
+    display: contents;
+  }
+  .ch-steps > .step {
+    grid-column: 1;
+  }
+  .ch-steps > .step.closing {
+    margin-top: 0;
+  }
+  .ch-phone {
+    grid-column: 2;
+    grid-row: 2 / span var(--n, 5);
+    align-self: start;
+    padding-top: 40px;
+  }
+}
+@media (prefers-reduced-motion: reduce) and (max-width: 767px) {
+  .ch-phone {
+    padding-top: 64px;
+    background: none;
+  }
+  .step.intro {
+    min-height: 0;
+    padding-top: 12px;
+  }
+  /* The end row still sits on the closing band, under its line. */
+  .ch-steps > .step.closing {
+    padding-bottom: calc(28px + var(--tour-end-h));
+  }
+  .chapter:not(.meshy) .mesh-band:not(.mesh-band-closing) {
+    mask-image: none;
   }
 }

@@ -5,7 +5,14 @@
 // before it runs (TaskRow); `marking` is what VoiceOver says meanwhile ("Marking Done, tap to cancel").
 import { useCallback, useMemo } from "react";
 
-import { doneAtNow, donePatch, flagItem, flagRule, markingLabel, undonePatch } from "@storelah/shared/records/mark-done";
+import {
+  doneAtNow,
+  donePatch,
+  flagItem,
+  flagRule,
+  markingLabel,
+  undonePatch,
+} from "@storelah/shared/records/mark-done";
 import type { WidgetConfig } from "@storelah/shared/registry/types/widget";
 import type { ItemRow } from "@storelah/shared/widgets/data";
 

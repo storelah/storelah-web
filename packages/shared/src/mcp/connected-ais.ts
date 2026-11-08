@@ -1,7 +1,8 @@
 /**
  * Settings → Connected AIs, the pure parts (the web's src/components/connect/ConnectedAis.tsx and
  * src/lib/mcp/connections.ts and the Expo app's src/features/profile/ConnectedAis.tsx use them): Claude's add-connector link and each MCP tool in
- * the person's words, the screen's copy, and how a connection's dates and an activity row's app read.
+ * the person's words, the screen's copy, and how a connection's dates and an activity row's app read. Also which
+ * connections are Claude's, for Connect Claude on the web's app page and the phone's Connect sheet.
  */
 
 import { formatDateTime } from "../format";
@@ -9,6 +10,14 @@ import { formatDateTime } from "../format";
 /** Claude's own "add a custom connector" dialog, filled in with storelah and this server's link. */
 export const claudeConnectUrl = (mcpUrl: string) =>
   `https://claude.ai/customize/connectors?modal=add-custom-connector&connectorName=storelah&connectorUrl=${encodeURIComponent(mcpUrl)}`;
+
+/**
+ * Claude's connections among an account's connected AIs: named Claude ("Claude", "Claude Code"), or vouched for by
+ * claude.ai. Whether any are left decides Connect Claude's state on the web's app page and the phone's Connect sheet.
+ */
+export const claudeConnections = <C extends { name: string; host: string | null }>(
+  list: readonly C[] | undefined,
+): C[] => (list ?? []).filter((c) => /claude/i.test(c.name) || /(^|\.)claude\.ai$/i.test(c.host ?? ""));
 
 /** Each tool in the person's words, for the activity list. */
 export const TOOL_WORDS: Record<string, string> = {

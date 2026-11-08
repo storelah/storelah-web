@@ -5,7 +5,7 @@ import { useRouter } from "expo-router";
 import { useState } from "react";
 import { Linking, StyleSheet } from "react-native";
 
-import { claudeConnectUrl } from "@storelah/shared/mcp/connected-ais";
+import { claudeConnections, claudeConnectUrl } from "@storelah/shared/mcp/connected-ais";
 
 import { MCP_URL } from "@/features/profile/ConnectedAis";
 import { useFlowToast } from "@/features/numbers/FlowToast";
@@ -19,10 +19,6 @@ import { Text } from "@/ui/Text";
 import { FONTS, SECONDARY_TEXT } from "@/ui/tokens";
 
 type Connection = ConnectionsData["connections"][number];
-
-/** Claude's connections: named Claude, or vouched for by claude.ai. */
-export const claudeConnections = (list: readonly Connection[] | undefined): Connection[] =>
-  (list ?? []).filter((c) => /claude/i.test(c.name) || /(^|\.)claude\.ai$/i.test(c.host ?? ""));
 
 /** Whether it may only read: none of what it's allowed says it can change anything. */
 const readsOnly = (c: Connection) => !c.allows.some((a) => /add|change|delete|write|log/i.test(a));

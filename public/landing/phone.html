@@ -6,16 +6,19 @@
 <meta name="robots" content="noindex">
 <title>Storelah Expenses</title>
 <!--
-  The landing page's demo phone (DemoPhone.tsx frames it). A COPY of the Expenses design as the founder's "Storelah
-  Expenses" artifact has it at version 66: each app's header in its own colour (Expenses blue, To-do orange), one glass
-  style for the header buttons, To-do with its own Claude and settings buttons, its Today list folded under a count
-  badge, its charts in orange; and (new in 66) the money in three words, Balance, Savings and To spend, with setup's
-  commitments as Data's rows added in a drawer, the saving plan as an amount picked from ready ones, and a summary page
-  before Start. That design is ahead of docs/design/expenses-template/poc.html (version 57), which has not been brought
-  up to it. Added here for the landing: the window.POC hook near the end of the app's script, the demo script after it
-  (its own comment lists the demos), and a few framed-only guards (no focus moved inside the frame). Refresh it from the design whenever
-  the design changes, then re-apply those additions. Geist is served from /landing/fonts (no third-party requests);
-  the design-review panel never shows here.
+  The landing page's demo phone (DemoPhone.tsx frames it). A COPY of docs/design/expenses-template/poc.html, the
+  approved design of Expenses and To-do, plus the landing's demo additions, and nothing else:
+  - this head (doctype, lang, noindex) and this comment;
+  - Geist served from /landing/fonts in place of the Google Fonts links (no third-party requests), and the design-review
+    panel hidden;
+  - the #embed style below, and its hash class in the app's script;
+  - a keyboard's focus given back only when the phone is not in a frame (the three `window.parent === window` guards);
+  - the window.POC hook and its "poc-ready" at the end of the app's script;
+  - the LANDING-DEMO block after it (its own comment lists the demos);
+  - Expenses' setup revision, still under review (design v66: Balance and Savings words, the saving plan in ringgit,
+    commitments added in a drawer under a glass header, a summary before Start). poc.html takes it once approved;
+    until then, a refresh from poc.html keeps this revision.
+  Refresh it from the POC when the POC changes: copy poc.html again, then re-apply these additions.
 -->
 <style>
 @font-face { font-family: "Geist"; font-style: normal; font-weight: 400 600; font-display: swap; src: url("/landing/fonts/geist-latin.woff2") format("woff2"); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
