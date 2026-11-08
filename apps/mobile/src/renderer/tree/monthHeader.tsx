@@ -321,7 +321,15 @@ const styles = StyleSheet.create({
   // `.tcal .wk-head`, `.tmh`: the large line 40/44, the month and year 16/22 under it; ‹ › centred on the large line.
   dayRow: { flexDirection: "row", alignItems: "flex-start", justifyContent: "space-between", gap: 12 },
   dayTitle: { flexShrink: 1, minWidth: 0 },
-  dayBig: { fontFamily: FONTS.semibold, fontSize: 40, lineHeight: 44, letterSpacing: -1.2 },
+  // On iOS Geist's figures at 40 sit 4 pt higher in a 44 line than the prototype's CSS sets them: down to its place,
+  // its line where it was.
+  dayBig: {
+    fontFamily: FONTS.semibold,
+    fontSize: 40,
+    lineHeight: 44,
+    letterSpacing: -1.2,
+    transform: [{ translateY: 4 }],
+  },
   dayUnder: { fontFamily: FONTS.medium, fontSize: 16, lineHeight: 22, color: COLORS.ink },
   dayArrows: { marginTop: 6 },
 });
