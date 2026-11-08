@@ -264,9 +264,11 @@ describe("Storelah's templates only: the seed leaves Expenses and To-do on the g
     };
     assert.deepEqual(sent({ "x-client": "ios" }), []);
     assert.deepEqual(sent({ "x-client": "android", "x-catalogue": "0" }), []);
-    // A build that draws catalogue 2 runs Expenses, and isn't sent To-do until it draws its week and month.
+    // A build that draws catalogue 2 runs Expenses, and isn't sent To-do until it draws its summary (catalogue 4), its
+    // week and its month.
     assert.deepEqual(sent({ "x-client": "ios", "x-catalogue": "2" }), ["personal-finance"]);
-    assert.deepEqual(sent({ "x-client": "ios", "x-catalogue": "3" }), ["personal-finance", "todo"]);
+    assert.deepEqual(sent({ "x-client": "ios", "x-catalogue": "3" }), ["personal-finance"]);
+    assert.deepEqual(sent({ "x-client": "ios", "x-catalogue": "4" }), ["personal-finance", "todo"]);
     assert.deepEqual(sent({}), ["personal-finance", "todo"]);
   });
 
