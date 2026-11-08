@@ -83,7 +83,7 @@ export function AppDataHeader({
         </Link>
         {claude}
       </div>
-      <h1 className="mt-4 text-[32px] font-semibold leading-[38px] tracking-[-0.6px] text-white sm:mt-5 sm:text-[40px] sm:leading-[46px]">{name}</h1>
+      <h1 className="mt-4 text-[32px] font-semibold leading-[38px] tracking-[-0.6px] text-paper-ink sm:mt-5 sm:text-[40px] sm:leading-[46px]">{name}</h1>
       {tables.length > 1 && (
         // A narrow phone scrolls the switch sideways rather than wrapping it.
         <div ref={scroller} className="scrollbar-none -mx-4 mt-4 overflow-x-auto px-4 sm:mx-0 sm:mt-5 sm:px-0">
@@ -98,8 +98,8 @@ export function AppDataHeader({
                   aria-selected={on}
                   onClick={() => pick(t.key)}
                   className={cx(
-                    "flex flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-[9px] px-4 text-[16px] leading-[22px] outline-none transition-colors focus-visible:ring-2 focus-visible:ring-white sm:flex-none sm:px-5",
-                    on ? "bg-white font-semibold text-[#0a0a0a]" : "font-medium text-white hover:bg-[var(--track-hover)]",
+                    "flex flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-[9px] px-4 text-[16px] leading-[22px] outline-none transition-colors focus-visible:ring-2 focus-visible:ring-paper-ink sm:flex-none sm:px-5",
+                    on ? "bg-bg font-semibold text-ink" : "font-medium text-paper-ink hover:bg-[var(--track-hover)]",
                   )}
                 >
                   {t.locked && <Lock />}

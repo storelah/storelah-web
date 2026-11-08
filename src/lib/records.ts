@@ -563,7 +563,8 @@ function searchWhere(col: Col, { q, columns }: RowSearch): SQL {
       if ("app".includes(words)) tests.push(sql`source = 'app'`);
       if ("you".includes(words)) tests.push(sql`source <> 'app'`);
     }
-    // A computed column is the engine's, on a locked table the apps read whole and match themselves.
+    // A computed column is the engine's, on a locked table the apps (and the web's Data page, apps.ts dataTablePage)
+    // read whole and match themselves.
   }
   return tests.length ? sql`and (${sql.join(tests, sql` or `)})` : sql`and false`;
 }

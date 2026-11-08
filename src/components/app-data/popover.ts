@@ -50,7 +50,7 @@ export function usePopover<T extends HTMLElement>() {
 }
 
 export const glass =
-  "bg-white/80 text-[#0a0a0a] backdrop-blur-[16px] backdrop-saturate-150 shadow-[inset_0_1px_0_rgba(255,255,255,.95),inset_0_0_0_.5px_rgba(255,255,255,.5),0_1px_2px_rgba(0,0,0,.16)] transition hover:bg-white/95 outline-none focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--paper)]";
+  "bg-bg/80 text-ink backdrop-blur-[16px] backdrop-saturate-150 shadow-[inset_0_1px_0_color-mix(in_srgb,var(--color-bg)_95%,transparent),inset_0_0_0_.5px_color-mix(in_srgb,var(--color-bg)_50%,transparent),0_1px_2px_color-mix(in_srgb,var(--color-ink)_16%,transparent)] transition hover:bg-bg/95 outline-none focus-visible:ring-2 focus-visible:ring-paper-ink focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--paper)]";
 
 /** A menu's panel under its button. */
 export const menuPanel = "absolute top-full z-30 mt-2 min-w-52 rounded-[var(--radius-lg)] border border-line bg-bg p-1.5 text-ink";

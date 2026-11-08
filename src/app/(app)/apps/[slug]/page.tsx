@@ -12,7 +12,7 @@ import { currentTenantId } from "@/lib/db/tenant";
 import { env } from "@/lib/env";
 import { listConnections } from "@/lib/mcp/connections";
 import { loadMoney } from "@/lib/money/store";
-import { claudeConnectUrl } from "@storelah/shared/mcp/connected-ais";
+import { claudeConnections, claudeConnectUrl } from "@storelah/shared/mcp/connected-ais";
 import { mcpResourceUrl } from "@storelah/shared/mcp/scopes";
 import type { CommandFacts } from "@storelah/shared/money/commands";
 import { tableDataOf, type TableField } from "@storelah/shared/templates/data-view";
@@ -52,13 +52,11 @@ export default async function AppPage({ params, searchParams }: { params: Promis
   const mcpUrl = mcpResourceUrl(env.publicBaseUrl());
   // Only a locked table's computed columns (On, Until, From) read the money engine's facts, and only these three parts.
   const computed = !!tableData?.columns.some((c) => "computed" in c);
-  const [loaded, connections, money] = await Promise.all([
-    col && query ? dataTablePage(tenantId, app.config, col, query) : null,
-    listConnections(member.userId, tenantId).catch(() => []),
-    computed ? loadMoney(tenantId, app.slug) : null,
-  ]);
-  // Claude's connections, as the phone's ConnectSheet finds them: named Claude, or vouched for by claude.ai.
-  const claude = connections.filter((c) => /claude/i.test(c.name) || /(^|\.)claude\.ai$/i.test(c.host ?? ""));
+  const [connections, money] = await Promise.all([listConnections(member.userId, tenantId).catch(() => []), computed ? loadMoney(tenantId, app.slug) : null]);
+  // The facts come first: a search on a table with computed columns matches the words they show (dataTablePage).
+  const loaded = col && query ? await dataTablePage(tenantId, app.config, col, query, money) : null;
+  // Claude's connections, as the phone's Connect sheet finds them.
+  const claude = claudeConnections(connections);
   const facts: CommandFacts | null = money ? { ...money, sources: [], moneyIn: [], spending: [], postings: [], trashed: { commitments: [], plan: [] } } : null;
 
   return (

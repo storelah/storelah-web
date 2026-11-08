@@ -344,14 +344,14 @@ function Rows({
     );
   const rest = <td aria-hidden className="w-full p-0 sm:hidden" />;
   // The first column stays put when the table scrolls sideways, with a soft edge once something is under it.
-  const pin = cx("sticky left-0 z-[1]", scrolled && "shadow-[4px_0_8px_rgba(0,0,0,.06)]");
+  const pin = cx("sticky left-0 z-[1]", scrolled && "shadow-[4px_0_8px_color-mix(in_srgb,var(--color-ink)_6%,transparent)]");
 
   return (
     <div className={cx("overflow-hidden rounded-b-3xl transition-opacity", pending && "opacity-60")} aria-busy={pending}>
       <div className="overflow-x-auto" onScroll={(e) => setScrolled(e.currentTarget.scrollLeft > 0)}>
         <table className="w-full border-collapse text-[15px]">
           <thead>
-            <tr className="h-11 border-y border-line bg-[#f9f9fa] sm:h-12">
+            <tr className="h-11 border-y border-line bg-surface sm:h-12">
               {columns.map((c, j) => {
                 const on = !!c.sort && active?.field === c.sort;
                 return (
@@ -359,7 +359,7 @@ function Rows({
                     key={j}
                     scope="col"
                     aria-sort={on ? (active!.dir === "asc" ? "ascending" : "descending") : undefined}
-                    className={cx(pad(j), "whitespace-nowrap font-medium text-ink-2", c.kind === "figure" ? "text-right" : "text-left", j === 0 && cx(pin, "bg-[#f9f9fa]"))}
+                    className={cx(pad(j), "whitespace-nowrap font-medium text-ink-2", c.kind === "figure" ? "text-right" : "text-left", j === 0 && cx(pin, "bg-surface"))}
                   >
                     {c.sort ? (
                       <button type="button" onClick={() => sortBy(c)} className={cx("inline-flex items-center gap-1 rounded outline-none transition hover:text-ink focus-visible:ring-2 focus-visible:ring-ink/20", on && "text-ink")}>

@@ -100,7 +100,7 @@ function ConnectionCard({ connection: c, readOnly }: { connection: Connection; r
         {readOnly ? null : <DisconnectButton clientId={c.clientId} name={c.name} />}
       </div>
       {/* From sm the two dates keep fixed columns, so they line up from card to card. */}
-      <dl className="mt-5 grid grid-cols-2 gap-x-6 gap-y-4 border-t border-[#f0f0f2] pt-5 sm:grid-cols-[minmax(0,1fr)_9rem_9rem]">
+      <dl className="mt-5 grid grid-cols-2 gap-x-6 gap-y-4 border-t border-surface-2 pt-5 sm:grid-cols-[minmax(0,1fr)_9rem_9rem]">
         {c.allows.length > 0 && (
           <div className="col-span-2 sm:col-span-1">
             <dt className={label}>Can</dt>

@@ -41,9 +41,9 @@ function AppCardRow({ app, eager }: { app: App; eager: boolean }) {
   return (
     <Link
       href={`/apps/${app.slug}`}
-      className="group grid h-[220px] grid-cols-[3fr_2fr] overflow-hidden rounded-[20px] border border-[#e9e9ec] bg-bg text-ink transition-[transform,border-color] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] hover:-translate-y-1 hover:border-line-strong focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-brand motion-reduce:transition-none motion-reduce:hover:translate-y-0 sm:h-[264px]"
+      className="group grid h-[220px] grid-cols-[3fr_2fr] overflow-hidden rounded-[20px] border border-line bg-bg text-ink transition-[transform,border-color] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] hover:-translate-y-1 hover:border-line-strong focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-brand motion-reduce:transition-none motion-reduce:hover:translate-y-0 sm:h-[264px]"
     >
-      <span className="relative overflow-hidden border-r border-[#f0f0f2]">
+      <span className="relative overflow-hidden border-r border-surface-2">
         {image ? (
           <>
             <Image src={image} alt="" fill sizes="(min-width: 1024px) 290px, 60vw" loading={eager ? "eager" : undefined} className="object-cover object-top" />
@@ -59,7 +59,7 @@ function AppCardRow({ app, eager }: { app: App; eager: boolean }) {
       <span className="flex min-w-0 flex-col justify-between gap-3 p-[18px] sm:p-[22px]">
         <span className="line-clamp-3 text-[19px] leading-tight font-semibold tracking-[-0.02em] break-words sm:text-[22px]">{app.name}</span>
         <span
-          className="grid h-[34px] w-[34px] flex-none place-items-center self-end rounded-full bg-[#f4f4f5] transition-[transform,background-color,color] duration-[250ms] ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:translate-x-[3px] group-hover:bg-ink group-hover:text-white motion-reduce:transition-none motion-reduce:group-hover:translate-x-0"
+          className="grid h-[34px] w-[34px] flex-none place-items-center self-end rounded-full bg-surface transition-[transform,background-color,color] duration-[250ms] ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:translate-x-[3px] group-hover:bg-ink group-hover:text-bg motion-reduce:transition-none motion-reduce:group-hover:translate-x-0"
           aria-hidden
         >
           <svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">

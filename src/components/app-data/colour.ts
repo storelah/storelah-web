@@ -6,11 +6,14 @@
  * dark veil that keeps them readable (To-do's orange), each with a slightly darker hover.
  */
 import { activeTheme, contrast } from "@storelah/shared/theme/palettes";
+import { COLORS } from "@storelah/shared/theme/tokens";
 import type { AppColor } from "@storelah/shared/domain/enums";
 
-const TEMPLATE_PAPER: Record<string, string> = { "personal-finance": "#043ecd", todo: "#f76707" };
-const BRAND = "#185aff";
-const WHITE = "#ffffff";
+const TEMPLATE_PAPER: Record<string, string> = { "personal-finance": COLORS.paper, todo: COLORS.paperTodo };
+/** The words on the header. */
+const WHITE = COLORS.paperInk;
+/** The dark veil's colour: a pure black, as a shadow is, so the veil only darkens the paper. */
+const BLACK = "#000000";
 /** What small white text needs (WCAG AA). */
 const READS = 4.5;
 
@@ -18,7 +21,7 @@ export function headerPaper(app: { templateSlug: string | null; color: AppColor 
   const own = app.templateSlug ? TEMPLATE_PAPER[app.templateSlug] : undefined;
   if (own) return own;
   const accent = activeTheme(app)?.accent;
-  return accent && contrast(WHITE, accent) >= READS ? accent : BRAND;
+  return accent && contrast(WHITE, accent) >= READS ? accent : COLORS.brand;
 }
 
 /** `veil` (#rrggbb) at `alpha` over `base` (#rrggbb), as the solid colour it paints. */
@@ -33,7 +36,7 @@ export function over(base: string, veil: string, alpha: number): string {
 /** The switch's track on `paper` and an unpicked tab's hover, both solid, white labels on each reading at 4.5:1. */
 export function headerTrack(paper: string): { track: string; hover: string } {
   const light = over(paper, WHITE, 0.22);
-  const track = contrast(WHITE, light) >= READS ? light : over(paper, "#000000", 0.2);
+  const track = contrast(WHITE, light) >= READS ? light : over(paper, BLACK, 0.2);
   // The hover darkens, so it reads at least as well as the track it's on.
-  return { track, hover: over(track, "#000000", 0.1) };
+  return { track, hover: over(track, BLACK, 0.1) };
 }

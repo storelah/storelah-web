@@ -4,7 +4,14 @@ import { test } from "node:test";
 import { clientIp } from "../src/http/client-ip";
 import { bearerChallenge, inBandAuthBody, isChatGptClient, rateLimitedBody } from "../src/mcp/challenge";
 import { clientView, hostOf, scopeWords, UNNAMED_CLIENT } from "../src/mcp/client-view";
-import { activityApp, claudeConnectUrl, CONNECT_COPY, connectionWhen, TOOL_WORDS } from "../src/mcp/connected-ais";
+import {
+  activityApp,
+  claudeConnections,
+  claudeConnectUrl,
+  CONNECT_COPY,
+  connectionWhen,
+  TOOL_WORDS,
+} from "../src/mcp/connected-ais";
 import { mcpResourceUrl, OAUTH_SCOPES, SCOPE_READ, SCOPE_WRITE } from "../src/mcp/scopes";
 
 test("the MCP resource is the public origin plus /mcp, and offline_access is spelled out", () => {
@@ -165,4 +172,20 @@ test("the Connected AIs copy never names the protocol, and the phone says Connec
   for (const [key, text] of Object.entries(CONNECT_COPY)) assert.doesNotMatch(text, /\bMCP\b/, key);
   assert.match(CONNECT_COPY.claudePhone, /on the web/);
   assert.match(CONNECT_COPY.activityNote, /90 days/);
+});
+
+test("Claude's connections are the ones named Claude or vouched for by claude.ai", () => {
+  assert.deepEqual(claudeConnections(undefined), []);
+  const list = [
+    { clientId: "c1", name: "Claude", host: "claude.ai" },
+    { clientId: "c2", name: "Claude Code", host: null },
+    { clientId: "c3", name: "An AI app", host: "claude.ai" },
+    { clientId: "c4", name: "An AI app", host: "eu.claude.ai" },
+    { clientId: "c5", name: "ChatGPT", host: "chatgpt.com" },
+    { clientId: "c6", name: "An AI app", host: "notclaude.ai" },
+  ];
+  assert.deepEqual(
+    claudeConnections(list).map((c) => c.clientId),
+    ["c1", "c2", "c3", "c4"],
+  );
 });

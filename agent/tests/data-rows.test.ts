@@ -4,7 +4,8 @@
  * looks through every row in the words Data shows, with "Added by" only where the table has it. A command says which
  * rows it touched, for the phone's tint. The web's Data page (dataTablePage, and the route's `f`, `period` and `sort`)
  * reads newest added first until a column is picked, narrows by a search, filters and a period together, counts what it
- * shows, and pages any column's order without a row twice.
+ * shows, and pages any column's order without a row twice; a search on a table the engine computes finds the words its
+ * computed columns show.
  *
  * Needs a real, migrated Postgres, so it is skipped unless TEST_DATABASE_URL is set (see tenant-isolation.test.ts).
  */
@@ -258,6 +259,32 @@ describe("Data's rows", { skip }, () => {
       { by: "time", dir: "asc" },
     ]);
     assert.deepEqual(lib.columnOrder(data, { field: "what", dir: "desc" }), [{ by: "what", dir: "desc" }]);
+  });
+
+  test("a search on a table the engine computes finds the words its computed columns show", async () => {
+    const { tableDataOf, tableModel } = await import("@storelah/shared/templates/data-view");
+    const [app] = await lib.withTenant(tenantId, (tx) => tx.select({ config: lib.t.apps.config }).from(lib.t.apps).where(lib.and(lib.eq(lib.t.apps.tenantId, tenantId), lib.eq(lib.t.apps.slug, slug))));
+    const facts = await lib.loadMoney(tenantId, slug, TODAY);
+    const search = (col: Awaited<ReturnType<typeof collection>>, q: string) => lib.dataTablePage(tenantId, app.config, col, lib.parseDataQuery({ q }, col), facts);
+    // Plan's From and Until are the engine's: the database's search reads Keep alone and finds no "Ongoing".
+    const plan = await collection("plan");
+    assert.equal((await lib.tableRowsPage(tenantId, plan, null, "ongoing")).matched, 0);
+    const ongoing = await search(plan, "ongoing");
+    assert.equal(ongoing.total, 1);
+    assert.equal(ongoing.page.rows.length, 1);
+    assert.equal(ongoing.page.nextCursor, null, "read whole: one page");
+    // Commitments' On ("25th"), as the phone draws it: every row showing it, and only those.
+    const commitments = await collection("commitments");
+    const all = (await lib.tableRowsPage(tenantId, commitments, null, null)).rows;
+    const drawn = tableModel(commitments.fields, { ...tableDataOf(app.config).commitments, sort: [] }, all, facts).rows;
+    const on = drawn[0].cells[2];
+    assert.ok(on, "the first commitment shows its day");
+    const found = await search(commitments, on);
+    const showing = drawn.filter((r) => r.cells.some((c) => c.toLowerCase().includes(on.toLowerCase()))).map((r) => r.id);
+    assert.deepEqual(found.page.rows.map((r) => r.id).sort(), showing.sort());
+    assert.equal(found.total, showing.length);
+    // A word no row shows: nothing, and a count of none.
+    assert.equal((await search(plan, "no such words")).total, 0);
   });
 
   test("a command says which rows it touched", async () => {

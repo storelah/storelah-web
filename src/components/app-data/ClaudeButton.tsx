@@ -26,13 +26,13 @@ export function ClaudeButton({ connectUrl, allows }: { connectUrl: string; /** W
   return (
     <div ref={ref} className="relative">
       <button ref={trigger} type="button" aria-haspopup="dialog" aria-expanded={open} aria-controls={open ? panel : undefined} aria-label="Claude connected" onClick={() => setOpen((o) => !o)} className={cx(pill, glass)}>
-        <span className="h-2 w-2 rounded-full bg-[#1baf7a]" aria-hidden />
+        <span className="h-2 w-2 rounded-full bg-ok" aria-hidden />
         Claude
       </button>
       {open && (
         <div id={panel} role="dialog" aria-label="Claude" className={cx(menuPanel, "right-0 w-64 space-y-3 p-4")}>
           <p className="flex items-center gap-2 text-[15px] font-medium">
-            <span className="h-2 w-2 rounded-full bg-[#1baf7a]" aria-hidden />
+            <span className="h-2 w-2 rounded-full bg-ok" aria-hidden />
             Connected
           </p>
           {allows.length > 0 && (

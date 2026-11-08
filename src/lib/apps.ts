@@ -11,7 +11,9 @@ import { isComponentType, migrateConfig, type TableConfig, type UpcomingConfig }
 import { lintCustom, type CustomConfig } from "@/lib/registry/custom";
 import { validateComponentConfig } from "@/lib/registry/validate";
 import { cachedSchema, invalidateTenantSchema } from "@/lib/ingest/schema-cache";
-import { countRecords, tableCount, tablePage, todayEntries, type DataOrder, type DayRange } from "@/lib/records";
+import { countRecords, tableCount, tablePage, todayEntries, type DataOrder, type DayRange, type TableRow } from "@/lib/records";
+import { MAX_PAGE_SIZE } from "@/lib/records-shape";
+import type { CommandFacts } from "@storelah/shared/money/commands";
 import { MAX_SEARCH, type ColumnSort, type DataPeriod, type DataQuery } from "@/lib/data-query";
 import { resolvePeriod } from "@storelah/shared/records/period-preset";
 import type { TableData } from "@storelah/shared/templates/spec";
@@ -20,7 +22,7 @@ import type { PendingEntry } from "@storelah/shared/domain/dto";
 import type { ResponseOf } from "@storelah/shared/api/contracts";
 import { APP_VIEWS } from "@storelah/shared/app/views";
 import { fullTableConfig } from "@storelah/shared/render/table";
-import { tableDataOf } from "@storelah/shared/templates/data-view";
+import { matchTableRows, tableDataOf, tableModel } from "@storelah/shared/templates/data-view";
 import { isLayoutFixed, LAYOUT_FIXED_REASON } from "@storelah/shared/templates/spec";
 import { captureRowEntries } from "@storelah/shared/location";
 import { isTimestampText, isUuid } from "@/lib/route-checks";
@@ -331,14 +333,36 @@ export async function tableRowsPage(tenantId: string, col: CollectionWithFields,
   return { ...page, matched: await tableCount(tenantId, col, { filters, search, range }) };
 }
 
+/** The most rows of a table with computed columns read to search it: the engine's tables (Commitments, Plan) hold tens. */
+const MAX_COMPUTED_SEARCH = 1000;
+
 /**
  * The web's Data page for one table (src/app/(app)/apps/[slug]/page.tsx): its first page under `query` and how many rows
  * it shows under the same narrowing (the count pill). Newest added first until a column is picked (the rows route's
  * `order=added`, which its Load more asks for too, so the cursor goes on in the same order); the phone's Data keeps its
  * table's own order.
+ *
+ * A table with computed columns (a locked table's On, Until, From) shows words the database doesn't hold, so its search
+ * can't be SQL: under a search it is read whole, with its filters, period and order, and matched in the words each row
+ * shows (tableModel over the engine's `facts`, matchTableRows), as the phone's Data matches it. All of it is one page.
  */
-export async function dataTablePage(tenantId: string, appConfig: unknown, col: CollectionWithFields, query: DataQuery) {
-  const { cfg, search, filters, range } = dataPageArgs(appConfig, col, query.q, query.sort ? undefined : "added", query);
+export async function dataTablePage(tenantId: string, appConfig: unknown, col: CollectionWithFields, query: DataQuery, facts: CommandFacts | null = null) {
+  const order = query.sort ? undefined : "added";
+  const data = tableDataOf(appConfig)[col.key];
+  if (query.q && data?.columns.some((c) => "computed" in c)) {
+    const { cfg, filters, range } = dataPageArgs(appConfig, col, null, order, query);
+    const rows: TableRow[] = [];
+    for (let cursor: string | null = null; rows.length < MAX_COMPUTED_SEARCH; ) {
+      const page = await tablePage(tenantId, col, { ...cfg, limit: MAX_PAGE_SIZE }, cursor, filters, undefined, range);
+      rows.push(...page.rows);
+      cursor = page.nextCursor;
+      if (!cursor) break;
+    }
+    const hits = new Set(matchTableRows(tableModel(col.fields, { ...data, sort: [] }, rows, facts).rows, query.q).map((r) => r.id));
+    const matched = rows.filter((r) => hits.has(r.id));
+    return { page: { rows: matched, nextCursor: null }, total: matched.length };
+  }
+  const { cfg, search, filters, range } = dataPageArgs(appConfig, col, query.q, order, query);
   // A search's first page counts its matches itself.
   const [page, count] = await Promise.all([tablePage(tenantId, col, cfg, null, filters, search, range), search ? null : tableCount(tenantId, col, { filters, range })]);
   return { page, total: page.matched ?? count ?? 0 };
