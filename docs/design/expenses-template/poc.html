@@ -908,6 +908,56 @@ table.ltable { table-layout: fixed; border-collapse: separate; border-spacing: 0
 .tdt td.dn svg { margin: 0 auto; }
 .when { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: 8px; }
 .jump .k.jk2 { margin-top: 10px; }
+/* ---- To-do in orange: its receipt (Home's To-do slide), its week, month and ticks, its page, its template's phone and its
+   sheet, so a swipe from Expenses (blue) to To-do reads as another app. A vivid #f76707: white on it is 3.04:1, so the
+   receipt's own text is all white and its titles and dates semibold. Text in To-do's orange on a light tile uses a deeper
+   ink (#c2410c, 5.18:1 on white). The ramp mirrors the blue --b1…--b5; Work and Personal keep their own badge colours. ---- */
+.hslide[data-app="todo"], .td-theme {
+  --b1: #9a3412; --b2: #f76707; --b3: #ff922b; --b4: #ffc078; --b5: #ffe8cc;
+  --c-spent: var(--b2); --cal-accent: var(--b2); --td-accent-ink: #c2410c;
+  --paper: #f76707; --paper-clear: rgba(247, 103, 7, 0); --paper-ink-3: #ffffff;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) :is(.hslide[data-app="todo"], .td-theme) { --b1: #ffe8cc; --b2: #ffc078; --b3: #ff922b; --b4: #f76707; --b5: #d9480f; --td-accent-ink: #ffc078; }
+}
+:root[data-theme="dark"] :is(.hslide[data-app="todo"], .td-theme) { --b1: #ffe8cc; --b2: #ffc078; --b3: #ff922b; --b4: #f76707; --b5: #d9480f; --td-accent-ink: #ffc078; }
+:is(.hslide[data-app="todo"], .td-theme) .wt.now .wn { color: var(--td-accent-ink); }
+:is(.hslide[data-app="todo"], .td-theme) .paper .tt, :is(.hslide[data-app="todo"], .td-theme) .paper .rdue > span:first-child { font-weight: 600; }
+/* An app's own page: its header in the app's receipt colour (--paper: Expenses' blue, To-do's orange). From the top of the
+   screen (status bar, the bar with Back, Claude and the gear) down through the title and the Overview/Data switch is one
+   block of that colour, white on it; below the switch the page is the normal page. Scrolled, the bar keeps a glass of the
+   same colour so the header still reads as one block. One rule set for every app; each app only brings its colour. */
+.apage.app-hd .abar { background: var(--paper); }
+.apage.app-hd .abar.titled { background: var(--paper-glass); border-bottom-color: rgba(255, 255, 255, .28); }
+.apage.app-hd .aname, .apage.app-hd .big-title { color: #ffffff; }
+.app-hero { display: flex; flex-direction: column; gap: 16px; padding: 16px 16px 18px; background: var(--paper); }
+.app-hero .seg2 { background: rgba(255, 255, 255, .22); }
+.app-hero .seg2 button { color: #ffffff; }
+.app-hero .seg2 button[aria-selected="true"] { background: #ffffff; color: #0a0a0a; box-shadow: none; }
+.app-hero .seg2 button:focus-visible { outline-color: #ffffff; }
+/* The status bar sits on the coloured bar the whole time. */
+.display.hd-on .sbar { color: #ffffff; }
+/* Each app's colour, as glass: Expenses' blue (per colour look), To-do's orange. */
+:root { --paper-glass: rgba(4, 62, 205, .9); --paper-ring: #cdd8f5; }
+:root[data-look="navy"] { --paper-glass: rgba(0, 52, 89, .9); --paper-ring: #ccd6de; }
+.td-theme { --paper-glass: rgba(247, 103, 7, .9); --paper-ring: #fde1cd; }
+/* The Today tile's count: an iOS-style badge, red with a white number (#dc2626: 4.83:1), over the tile's top-right corner,
+   cut out of the card by a ring in the card's own colour; the pink numbered component labels stay as they are. */
+.wt { position: relative; }
+.wt .nbadge { position: absolute; top: -7px; right: -7px; z-index: 2; min-width: 20px; height: 20px; padding: 0 6px; border-radius: 10px; background: #dc2626; color: #ffffff; font-family: var(--font); font-style: normal; font-weight: 600; font-size: 12px; line-height: 20px; text-align: center; box-shadow: 0 0 0 2px var(--surface); pointer-events: none; }
+/* One glass button everywhere (Back, Claude, the gear, on every app page and step): a translucent fill, a blur of what is
+   behind it, a hairline highlight on its top edge and a soft edge. Only the tint follows the ground: a light grey glass on
+   a light header, a frosted white glass (.8) on an app's coloured header (Expenses' blue, To-do's orange), same dark icons. */
+:root { --glass-fill: rgba(118, 118, 128, .12); --glass-on: rgba(118, 118, 128, .24); --glass-hi: rgba(255, 255, 255, .75); --glass-edge: rgba(0, 0, 0, .06); --glass-drop: rgba(0, 0, 0, .08); --glass-ring: #efeff0; }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) { --glass-fill: rgba(118, 118, 128, .24); --glass-on: rgba(118, 118, 128, .36); --glass-hi: rgba(255, 255, 255, .14); --glass-edge: rgba(255, 255, 255, .08); --glass-drop: rgba(0, 0, 0, .4); --glass-ring: #2a2a2e; }
+}
+:root[data-theme="dark"] { --glass-fill: rgba(118, 118, 128, .24); --glass-on: rgba(118, 118, 128, .36); --glass-hi: rgba(255, 255, 255, .14); --glass-edge: rgba(255, 255, 255, .08); --glass-drop: rgba(0, 0, 0, .4); --glass-ring: #2a2a2e; }
+.glassbtn { background: var(--glass-fill); -webkit-backdrop-filter: blur(16px) saturate(1.5); backdrop-filter: blur(16px) saturate(1.5); box-shadow: inset 0 1px 0 var(--glass-hi), inset 0 0 0 .5px var(--glass-edge), 0 1px 2px var(--glass-drop); }
+.glassbtn.on { background: var(--glass-on); }
+.claudeb .okdot { box-shadow: 0 0 0 2px var(--glass-ring); }
+.apage.app-hd .abar { --glass-fill: rgba(255, 255, 255, .8); --glass-on: rgba(255, 255, 255, .95); --glass-hi: rgba(255, 255, 255, .95); --glass-edge: rgba(255, 255, 255, .5); --glass-drop: rgba(0, 0, 0, .16); --glass-ring: var(--paper-ring); }
+.apage.app-hd .abar .glassbtn { color: #0a0a0a; }
 </style>
 <div class="stage">
   <div class="device">
@@ -1127,7 +1177,7 @@ table.ltable { table-layout: fixed; border-collapse: separate; border-spacing: 0
   ];
   // A moment on a day, for when a to-do was added.
   const tdAt = (day, hm) => { const [h, m] = hm.split(":").map(Number); return new Date(day.getFullYear(), day.getMonth(), day.getDate(), h, m); };
-  const tdFresh = () => ({ tab: "overview", dtab: "work", list: "work", wk: 0, day: isoOf(TODAY), dayOpen: true, mo: 0, calDay: null, calOpen: null, open: [], q: "", undo: null, restore: null, draft: null,
+  const tdFresh = () => ({ tab: "overview", dtab: "work", list: "work", wk: 0, day: isoOf(TODAY), dayOpen: false, mo: 0, calDay: null, calOpen: null, open: [], q: "", undo: null, restore: null, draft: null,
     items: TD_SEED.map(([list, what, type, n, time, done, an, at], i) => ({ id: i + 1, list, what, type, date: n == null ? null : addDays(TODAY, n), time, done, added: tdAt(addDays(TODAY, an), at) })) });
   function fresh() {
     return {
@@ -1498,7 +1548,8 @@ table.ltable { table-layout: fixed; border-collapse: separate; border-spacing: 0
       const day = addDays(a, k), key = isoOf(day), its = tdOnDay(day), on = S.td.day === key, now = tdSame(day, TODAY);
       const counts = Object.keys(TD_LISTS).map((l) => [l, its.filter((x) => !x.done && x.list === l).length]).filter(([, n]) => n);
       const body = counts.length ? counts.map(([l, n]) => `<span class="tl"><b class="${l}">${n}</b>${TD_LISTS[l]}</span>`).join("") : `<span class="free">${its.length ? "All done" : "Free"}</span>`;
-      const cls = `wt ${now ? "now" : ""} ${on ? "on" : ""}`, inner = `<span class="wn">${now ? "Today" : WD[day.getDay()]}</span>${body}`;
+      const left = now ? its.filter((x) => !x.done).length : 0;
+      const cls = `wt ${now ? "now" : ""} ${on ? "on" : ""}`, inner = `<span class="wn">${now ? "Today" : WD[day.getDay()]}</span>${body}${left ? `<span class="nbadge" aria-hidden="true">${left}</span>` : ""}`;
       return preview ? `<span class="${cls}">${inner}</span>` : `<button type="button" class="${cls}" data-act="td-day" data-d="${key}" aria-pressed="${on}" aria-label="${tdDayLabel(day)}">${inner}</button>`;
     }).join("");
   }
@@ -1611,13 +1662,18 @@ table.ltable { table-layout: fixed; border-collapse: separate; border-spacing: 0
     return `<div class="utabs" role="tablist">${Object.entries(TD_LISTS).map(([k, v]) => `<button type="button" role="tab" data-act="td-dtab" data-l="${k}" aria-selected="${list === k}">${v}<span class="tcount">${S.td.items.filter((x) => x.list === k).length}</span></button>`).join("")}</div>
       <div class="ltab" id="td-ltab"><div class="lwrap"><table class="ltable tdt" style="width:${widths.reduce((a, b) => a + b, 0)}px"><colgroup>${widths.map((w) => `<col style="width:${w}px">`).join("")}</colgroup><thead><tr>${cols.map((c, j) => `<th class="${j === 0 ? "pin" : ""}">${c}</th>`).join("")}</tr></thead><tbody>${xs.map((x) => `<tr data-act="td-edit" data-id="${x.id}" tabindex="0">${cells(x).map((c, j) => `<td class="${j === 0 ? "pin" : ""}">${esc(c)}</td>`).join("")}<td class="dn">${x.done ? I.tick : ""}</td></tr>`).join("")}</tbody></table>${xs.length ? "" : `<div class="xempty">${q ? "No matches" : "Nothing here yet"}</div>`}</div></div>`;
   }
+  // To-do's settings, behind its gear, in the same list as Expenses' settings: its two lists, the AI connected, its template.
+  function tdSettingsView() {
+    const n = (l) => S.td.items.filter((x) => x.list === l).length;
+    return `<div class="list">${Object.entries(TD_LISTS).map(([k, v]) => `<div class="li"><span>${v}</span><span class="x">${n(k)} to-dos</span></div>`).join("")}<div class="li"><span>Claude</span><span class="x">${S.claude ? "Connected" : "Not connected"}</span></div><div class="li"><span>Made from</span><span class="x">To-do template</span></div></div>`;
+  }
   // Adding and editing a to-do.
   function tdSheet(sh) {
     const x = sh.seq ? S.td.items.find((y) => y.id === sh.seq) : null;
     S.td.draft = { list: x ? x.list : sh.list || "work", type: x ? x.type || "Task" : "Task" };
     const dr = S.td.draft;
     return `<div class="scrim" data-act="close"></div>
-      <div class="sheet-up" role="dialog" aria-modal="true" aria-label="${x ? "Edit to-do" : "New to-do"}">
+      <div class="sheet-up td-theme" role="dialog" aria-modal="true" aria-label="${x ? "Edit to-do" : "New to-do"}">
         <span class="grab" aria-hidden="true"></span>
         <div class="sheet-h"><span class="t-title">${x ? "Edit to-do" : "New to-do"}</span><button type="button" class="x-btn" data-act="close" aria-label="Close">${I.close(16)}</button></div>
         <div class="field"><span class="lbl-sm">What</span><input id="td-what" maxlength="60" placeholder="Dentist" autocomplete="off" value="${x ? esc(x.what) : ""}"></div>
@@ -1661,9 +1717,9 @@ table.ltable { table-layout: fixed; border-collapse: separate; border-spacing: 0
     w = Math.max(TD_WMIN, Math.min(TD_WMAX, w));
     if (w === S.td.wk) return;
     S.td.wk = w;
-    // Back on this week, today opens again; another week opens nothing until a day is tapped.
+    // Back on this week, today is picked again, folded; another week picks nothing until a day is tapped.
     S.td.day = w === 0 ? isoOf(TODAY) : null;
-    S.td.dayOpen = true;
+    S.td.dayOpen = false;
     tdWeekPaint();
     const pg = $("td-wk-pager");
     if (pg && !fromSwipe) glide(pg, pageLeft(pg, w - TD_WMIN));
@@ -1741,6 +1797,7 @@ table.ltable { table-layout: fixed; border-collapse: separate; border-spacing: 0
     if (act === "td-use") { S.nav = "apps"; S.stack = ["home"]; S.homeApp = "todo"; render("fwd"); view.scrollTop = 0; }
     else if (act === "td-open") { S.nav = "apps"; S.stack = ["home", "todo"]; td.tab = "overview"; render("fwd"); view.scrollTop = 0; }
     else if (act === "td-tab") { td.tab = a.dataset.tab; td.q = ""; render(); view.scrollTop = 0; }
+    else if (act === "td-gear") { td.tab = td.tab === "settings" ? "overview" : "settings"; render(); view.scrollTop = 0; }
     else if (act === "td-dtab") { td.dtab = a.dataset.l; td.q = ""; render(); }
     else if (act === "td-wk-prev" || act === "td-wk-next") tdWeekGo(td.wk + (act === "td-wk-next" ? 1 : -1));
     else if (act === "td-mo-prev" || act === "td-mo-next") tdMonthGo(td.mo + (act === "td-mo-next" ? 1 : -1));
@@ -1851,7 +1908,7 @@ table.ltable { table-layout: fixed; border-collapse: separate; border-spacing: 0
         <div class="lead"></div>
         <h1 class="t-display">To-do</h1>
         <div class="byline">Storelah · New</div>
-        <div class="preview-phone" role="img" aria-label="To-do on Home: this week, then what was added most recently"><div class="preview-screen" inert><span class="preview-island"></span><div class="preview-inner"><div class="home">${tdHomePreview()}</div></div></div></div>
+        <div class="preview-phone" role="img" aria-label="To-do on Home: this week, then what was added most recently"><div class="preview-screen" inert><span class="preview-island"></span><div class="preview-inner"><div class="home td-theme">${tdHomePreview()}</div></div></div></div>
         <div class="about">
           <p class="story">Lim keeps two lists in his head. <b>Work</b>: standups, the deck due Friday, the idea he'll forget by lunch. <b>Personal</b>: the parcel at Pos Laju, the dentist on Thursday, dinner with friends. He says each one as it comes, and sees what's next.</p>
           <div class="sayit"><span class="eyebrow">Say it like this</span><span>“Dentist Thursday 3pm”</span><span>“Email Aisyah the pricing deck by Friday”</span><span>“Idea: swipe to snooze”</span></div>
@@ -1861,13 +1918,15 @@ table.ltable { table-layout: fixed; border-collapse: separate; border-spacing: 0
       </div>`;
     },
     todo() {
-      const data = S.td.tab === "data";
-      return `<div class="scr apage ${data ? "on-data" : ""}">
-        <header class="abar"><button type="button" class="glassbtn" data-act="back" aria-label="Back to Home">${I.back}</button><span class="aname" aria-hidden="true">To-do</span><span></span></header>
-        <div class="abody">
+      const data = S.td.tab === "data", settings = S.td.tab === "settings";
+      return `<div class="scr apage app-hd td-theme ${data ? "on-data" : ""}">
+        <header class="abar"><button type="button" class="glassbtn" data-act="back" aria-label="Back to Home">${I.back}</button><span class="aname" aria-hidden="true">To-do</span>${appBtns("td-gear", settings)}</header>
+        <div class="app-hero">
           <h1 class="t-display big-title" id="big-title">To-do</h1>
-          <div class="seg2" role="tablist">${[["overview", "Overview"], ["data", "Data"]].map(([k, l]) => `<button type="button" role="tab" data-act="td-tab" data-tab="${k}" aria-selected="${S.td.tab === k}">${l}</button>`).join("")}</div>
-          ${data ? tdDataView() : `${tdWeekCard(false)}${tdMonthCard()}`}
+          ${settings ? "" : `<div class="seg2" role="tablist">${[["overview", "Overview"], ["data", "Data"]].map(([k, l]) => `<button type="button" role="tab" data-act="td-tab" data-tab="${k}" aria-selected="${S.td.tab === k}">${l}</button>`).join("")}</div>`}
+        </div>
+        <div class="abody">
+          ${settings ? tdSettingsView() : data ? tdDataView() : `${tdWeekCard(false)}${tdMonthCard()}`}
         </div>
         ${data ? `<div class="dbot"><div class="bwrap"><label class="bsearch">${I.search}<input id="td-q" type="search" placeholder="Search ${TD_LISTS[S.td.dtab]}" aria-label="Search ${TD_LISTS[S.td.dtab]}" value="${esc(S.td.q)}" autocomplete="off"></label></div><button type="button" class="addfab" data-act="td-add" aria-label="Add to ${TD_LISTS[S.td.dtab]}">${I.plusBig}</button></div>` : ""}
       </div>`;
@@ -2037,12 +2096,14 @@ table.ltable { table-layout: fixed; border-collapse: separate; border-spacing: 0
     app() {
       const settings = S.tab === "settings";
       const body = S.tab === "overview" ? overview() : S.tab === "data" ? myData() : settingsView();
-      return `<div class="scr apage ${S.tab === "data" ? "on-data" : ""}">
+      return `<div class="scr apage app-hd ${S.tab === "data" ? "on-data" : ""}">
         <header class="abar"><button type="button" class="glassbtn" data-act="back" aria-label="Back to Home">${I.back}</button><span class="aname" aria-hidden="true">Expenses</span>
-          <div class="abtns"><button type="button" class="glassbtn claudeb" id="claude-btn" data-act="claude" aria-label="${S.claude ? "Claude connected" : "Connect Claude"}">${I.claude(20)}${S.claude ? `<i class="okdot"></i>` : ""}</button><button type="button" class="glassbtn ${settings ? "on" : ""}" data-act="gear" aria-label="${settings ? "Back to overview" : "Settings"}" aria-pressed="${settings}">${I.gear}</button></div></header>
-        <div class="abody">
+          ${appBtns("gear", settings)}</header>
+        <div class="app-hero">
           <h1 class="t-display big-title" id="big-title">Expenses</h1>
           ${settings ? "" : `<div class="seg2" role="tablist">${[["overview", "Overview"], ["data", "Data"]].map(([k, l]) => `<button type="button" role="tab" data-act="tab" data-tab="${k}" aria-selected="${S.tab === k}">${l}</button>`).join("")}</div>`}
+        </div>
+        <div class="abody">
           ${body}
         </div>
         ${S.tab === "data" ? dataBar() : ""}
@@ -2054,6 +2115,10 @@ table.ltable { table-layout: fixed; border-collapse: separate; border-spacing: 0
       return `<div class="scr notif"><h1 class="t-display">Notifications</h1>${rows.length ? `<div class="nlist">${rows.map((x) => `<div class="nrow"><span class="t">${esc(line(x))}</span><span class="c">${fmtDY(x.date)}</span></div>`).join("")}</div>` : `<p class="empty">Nothing yet.</p>`}</div>`;
     },
   };
+  // An app page's two round buttons, Claude and the gear (its settings), the same on every app's page.
+  function appBtns(gearAct, settings) {
+    return `<div class="abtns"><button type="button" class="glassbtn claudeb" id="claude-btn" data-act="claude" aria-label="${S.claude ? "Claude connected" : "Connect Claude"}">${I.claude(20)}${S.claude ? `<i class="okdot"></i>` : ""}</button><button type="button" class="glassbtn ${settings ? "on" : ""}" data-act="${gearAct}" aria-label="${settings ? "Back to overview" : "Settings"}" aria-pressed="${settings}">${I.gear}</button></div>`;
+  }
   const SETUP = new Set(["change", "monthly", "stopped", "fix-commit", "salary", "payday", "commits", "keep", "ready", "when"]);
 
   // A field for an end date: empty means it carries on.
@@ -2418,7 +2483,7 @@ table.ltable { table-layout: fixed; border-collapse: separate; border-spacing: 0
       <div class="sheet-up" role="dialog" aria-modal="true" aria-label="${S.claude ? "Claude connected" : "Connect Claude"}">
         <span class="grab" aria-hidden="true"></span>
         <span class="t-title">${S.claude ? "Claude connected" : "Connect Claude"}</span>
-        <p class="sheet-p">Claude can read your Expenses and change your numbers when you ask.</p>
+        <p class="sheet-p">${routeNow() === "todo" ? "Claude can read your To-do and change your to-dos when you ask." : "Claude can read your Expenses and change your numbers when you ask."}</p>
         ${S.claude ? `<button type="button" class="btn" data-act="close">Done</button><button type="button" class="btn2" data-act="claude-off">Disconnect</button>` : `<button type="button" class="btn" data-act="claude-yes">Connect</button><button type="button" class="btn2" data-act="close">Not now</button>`}
       </div>`;
   const baseOfRow = (x) => (x.kind === "topup" ? S.money.find((m) => m.seq === x.of) : x);
@@ -2873,6 +2938,8 @@ table.ltable { table-layout: fixed; border-collapse: separate; border-spacing: 0
     dock.hidden = !barShown;
     dock.classList.toggle("on-band", route === "notifications");
     dock.classList.toggle("on-paper", route === "home");
+    paintDock();
+    display.classList.toggle("hd-on", route === "todo" || route === "app");
     $("tab-apps").classList.toggle("on", S.nav === "apps");
     $("tab-apps").setAttribute("aria-selected", String(S.nav === "apps"));
     $("tab-notif").classList.toggle("on", S.nav === "notifications");
@@ -3151,6 +3218,16 @@ table.ltable { table-layout: fixed; border-collapse: separate; border-spacing: 0
     pg.style.height = `${to}px`;
     if (animate && from !== to) play(pg, [{ height: `${from}px` }, { height: `${to}px` }], { duration: 250, easing: "cubic-bezier(.2,.8,.2,1)" });
   }
+  function paintDock() {
+    const pg = routeNow() === "home" ? $("hpager") : null;
+    if (!pg || pg.children.length < 2) { dock.style.removeProperty("--paper"); dock.style.removeProperty("--paper-clear"); return; }
+    const p = Math.max(0, Math.min(1, pg.scrollLeft / (pageLeft(pg, 1) || 1)));
+    const rgb = (el) => getComputedStyle(el).backgroundColor.match(/[\d.]+/g).slice(0, 3).map(Number);
+    const a = rgb(pg.children[0].querySelector(".paper")), b = rgb(pg.children[1].querySelector(".paper"));
+    const c = a.map((v, i) => Math.round(v + (b[i] - v) * p)).join(", ");
+    dock.style.setProperty("--paper", `rgb(${c})`);
+    dock.style.setProperty("--paper-clear", `rgba(${c}, 0)`);
+  }
   function homeParts() {
     view.querySelector('[data-h="head"]').innerHTML = appHead(S.homeApp, false);
   }
@@ -3160,8 +3237,10 @@ table.ltable { table-layout: fixed; border-collapse: separate; border-spacing: 0
     pg.style.setProperty("--rest", `${view.clientHeight - (pg.getBoundingClientRect().top - view.getBoundingClientRect().top + view.scrollTop)}px`);
     pg.scrollLeft = pageLeft(pg, HOME_APPS.indexOf(S.homeApp));
     fitHome(false);
+    paintDock();
     let timer;
     pg.addEventListener("scroll", () => {
+      paintDock();
       clearTimeout(timer);
       timer = setTimeout(() => {
         if (!pg.isConnected) return;
@@ -3405,3 +3484,5 @@ table.ltable { table-layout: fixed; border-collapse: separate; border-spacing: 0
   else render();
 })();
 </script>
+
+</body></html>
