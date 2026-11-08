@@ -3557,7 +3557,8 @@ table.ltable { table-layout: fixed; border-collapse: separate; border-spacing: 0
       view.querySelectorAll('[data-act="save-pick"]').forEach((b) => b.setAttribute("aria-checked", "false"));
       paintSave();
     }
-    else if (t.id === "f-day") syncDay(t);
+    // Only the commitment drawer's day field: the "Add another" sheet's day is a select with the same id.
+    else if (t.id === "f-day" && S.sheet && S.sheet.type === "commit") syncDay(t);
     else if (t.id === "grid-search") { S.search.q = t.value; searchChanged(); }
     else if (t.dataset.money && t.id !== "f-amt") { cleanMoney(t); t.classList.remove("bad"); }
     else if (t.id === "f-what" || t.id === "fix-what") t.classList.remove("bad");
