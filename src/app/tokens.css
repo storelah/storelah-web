@@ -52,6 +52,9 @@
   --color-paper-edge-dark: rgba(255, 255, 255, 0.18);
   --color-paper-clear: rgba(4, 62, 205, 0);
   --color-paper-todo: #f76707;
+  --color-paper-todo-clear: rgba(247, 103, 7, 0);
+  --color-paper-todo-glass: rgba(247, 103, 7, 0.9);
+  --color-todo-ink: #c2410c;
   --color-new: #fff3cc;
   --color-new-dark: #3a3114;
   /* The calendar's marks, Salary breakdown's bar and their keys: money in, commitments and spending. */

@@ -110,7 +110,7 @@ function StorelahTemplatePage({
           {template.name}
         </Text>
         <Text style={styles.setupByline}>{bylineOf(template)}</Text>
-        <HomePreview spec={spec} today={today} memoKey={specKey(template)} />
+        <HomePreview spec={spec} today={today} memoKey={specKey(template)} templateSlug={template.slug} />
         <View style={styles.setupAbout} testID="template-story">
           {copy.story ? <BoldLine text={copy.story} style={FLOW_TEXT.body} /> : null}
           {copy.examples.length > 0 ? (

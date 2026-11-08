@@ -50,7 +50,11 @@ export function resetTreeStores() {
 }
 
 /** A state declaration, as `config.state` holds it. */
-export type StateDecl = { type: "bool" | "period" | "date"; default: boolean | string | null; shared?: boolean };
+export type StateDecl = {
+  type: "bool" | "period" | "date" | "text";
+  default: boolean | string | null;
+  shared?: boolean;
+};
 type Declares = { state?: Record<string, unknown> };
 
 /** A state's declaration on a card, if it has one. */
@@ -97,12 +101,13 @@ function keysOf(
 
 /**
  * Each of these cards' period states back to its default (the pay month it's in): the app page opens on the current
- * pay month, so a month picked before a payday doesn't outlast it. The rest of the cards' state stays.
+ * pay month, so a month picked before a payday doesn't outlast it. A set its summary showed closes too (`poc.html`
+ * td-open). The rest of the cards' state stays.
  */
 export function resetPeriods(slug: string, components: readonly Card[]) {
   clearKeys(
     slug,
-    keysOf(components, ["period"], (id) => id, false),
+    keysOf(components, ["period", "text"], (id) => id, false),
   );
 }
 
@@ -112,7 +117,7 @@ export function resetPeriods(slug: string, components: readonly Card[]) {
  * it's in. A shared state is the app page's to reset.
  */
 export function resetHome(slug: string, components: readonly Card[]) {
-  clearKeys(slug, keysOf(components, ["period", "date", "bool"], homeOwner, true));
+  clearKeys(slug, keysOf(components, ["period", "date", "bool", "text"], homeOwner, true));
 }
 
 function clearKeys(slug: string, keys: readonly string[]) {

@@ -61,20 +61,23 @@ export function drawCards(cards: Draw[], scroll?: Partial<TreeScroll>, onHome = 
     frame: { x: 0, y: 0, width: 402, height: 874 },
     insets: { top: 62, bottom: 34, left: 0, right: 0 },
   };
-  const view = render(
+  const tree = (drawn: Draw[]) => (
     <SafeAreaProvider initialMetrics={metrics}>
       <QueryClientProvider client={client}>
         <TreeScrollContext.Provider value={value}>
           <GlanceContext.Provider value={onHome}>
-            {cards.map((c) => (
+            {drawn.map((c) => (
               <Card key={c.id ?? "k1"} {...c} />
             ))}
           </GlanceContext.Provider>
         </TreeScrollContext.Provider>
       </QueryClientProvider>
-    </SafeAreaProvider>,
+    </SafeAreaProvider>
   );
-  return { ...view, client, scroll: value };
+  const view = render(tree(cards));
+  /** The same cards with new data, as a read coming back draws them: what they hold stays. */
+  const redraw = (drawn: Draw[]) => view.rerender(tree(drawn));
+  return { ...view, client, scroll: value, redraw };
 }
 
 export const drawCard = (

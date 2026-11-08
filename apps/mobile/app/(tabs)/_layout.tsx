@@ -15,6 +15,7 @@ import {
   FloatingTabBar,
   type FloatingTabBarProps,
 } from "@/features/shell/FloatingTabBar";
+import { FIRST_LOOK, HomeLooksContext, useHomeLooks } from "@/features/shell/home-looks";
 import { HomeShownContext, useHomeShown } from "@/features/shell/home-shown";
 import { SessionPending } from "@/features/shell/SessionPending";
 import { useActivityHeartbeat } from "@/lib/activity";
@@ -34,6 +35,8 @@ export default function TabsLayout() {
   const inside = state === "ready" || state === "readOnly";
   // How much of Home is on screen: Home writes it from its own transition (features/shell/home-shown.ts).
   const homeShown = useSharedValue(0);
+  // Which app's look Home's receipt is in: Home writes it as it pages (features/shell/home-looks.ts).
+  const homeLooks = useSharedValue(FIRST_LOOK);
   useActivityHeartbeat(state === "ready");
 
   // Still asking /api/me (a cold start): wait here, so a deep link such as storelah://notifications?entry=42 keeps its
@@ -45,13 +48,18 @@ export default function TabsLayout() {
   return (
     <DockProvider>
       <HomeShownContext.Provider value={homeShown}>
-        <View style={styles.root}>
-          <Tabs tabBar={(props) => <DockTabBar {...props} />} screenOptions={{ headerShown: false, animation: "none" }}>
-            <Tabs.Screen name="apps" options={{ title: "Apps" }} />
-            <Tabs.Screen name="notifications" options={{ title: "Notifications" }} />
-          </Tabs>
-          <DockOverlay />
-        </View>
+        <HomeLooksContext.Provider value={homeLooks}>
+          <View style={styles.root}>
+            <Tabs
+              tabBar={(props) => <DockTabBar {...props} />}
+              screenOptions={{ headerShown: false, animation: "none" }}
+            >
+              <Tabs.Screen name="apps" options={{ title: "Apps" }} />
+              <Tabs.Screen name="notifications" options={{ title: "Notifications" }} />
+            </Tabs>
+            <DockOverlay />
+          </View>
+        </HomeLooksContext.Provider>
       </HomeShownContext.Provider>
     </DockProvider>
   );
@@ -77,6 +85,7 @@ function DockTabBar(props: FloatingTabBarProps) {
   // The Apps stack has said which screens it holds (until it draws, it is taken to be on Home).
   const known = apps?.state != null;
   const homeShown = useHomeShown(0);
+  const looks = useHomeLooks();
   // The paper behind the dock comes and goes with Home itself (Notifications' list draws its own, TabBarEdge).
   const fade = useDerivedValue(() => (notifications ? 0 : homeShown.get()));
   // A light page pushed over Home (an app) fades the dock into its white as Home leaves.
@@ -98,6 +107,7 @@ function DockTabBar(props: FloatingTabBarProps) {
         orb={<DockOrb />}
         locked={recording}
         fade={fade}
+        looks={looks}
         pageFade={pageFade}
         unsaved={unsaved}
       />

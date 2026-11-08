@@ -29,7 +29,18 @@ export function useClaudeConnected(enabled = true) {
   return claudeConnections(data?.connections);
 }
 
-export function ConnectSheet({ name, canEdit, onClose }: { name: string; canEdit: boolean; onClose: () => void }) {
+export function ConnectSheet({
+  name,
+  changes = "your numbers",
+  canEdit,
+  onClose,
+}: {
+  name: string;
+  /** What Claude may change in it: Expenses' numbers, To-do's to-dos (`poc.html` claude sheet). */
+  changes?: string;
+  canEdit: boolean;
+  onClose: () => void;
+}) {
   const router = useRouter();
   const connected = useClaudeConnected();
   const disconnect = useDisconnect();
@@ -39,7 +50,7 @@ export function ConnectSheet({ name, canEdit, onClose }: { name: string; canEdit
   const words =
     on && connected.every(readsOnly)
       ? `Claude can read your ${name}.`
-      : `Claude can read your ${name} and change your numbers when you ask.`;
+      : `Claude can read your ${name} and change ${changes} when you ask.`;
   const off = () => {
     if (connected.length > 1) {
       onClose();

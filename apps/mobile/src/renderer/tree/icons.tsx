@@ -1,7 +1,7 @@
 // The cards' small marks and control icons, drawn from the prototype's own paths (`poc.html`, `I` and `signOf`).
 import type { ReactNode } from "react";
 import { View } from "react-native";
-import Svg, { Circle, Path } from "react-native-svg";
+import Svg, { Circle, Path, Rect } from "react-native-svg";
 
 import { COLORS } from "@/ui/tokens";
 
@@ -52,6 +52,16 @@ export const ChevronDownGlyph = ({ size = 14, color }: GlyphProps) => (
   <Glyph size={size} width={2} color={color}>
     <Path d="M6 9s4.42 6 6 6 6-6 6-6" />
   </Glyph>
+);
+
+/** The speak button's wave (`poc.html` TD_WAVE): four rounded bars, filled. */
+export const WaveGlyph = ({ size = 28, color = COLORS.ink3 }: GlyphProps) => (
+  <Svg width={size} height={size} viewBox="27 31 44 44" fill={color}>
+    <Rect x={28.5} y={41} width={8} height={18} rx={4} />
+    <Rect x={39.5} y={33} width={8} height={30} rx={4} />
+    <Rect x={50.5} y={32} width={8} height={42} rx={4} />
+    <Rect x={61.5} y={38} width={8} height={24} rx={4} />
+  </Svg>
 );
 
 export const TickGlyph = ({ size = 14, color }: GlyphProps) => (

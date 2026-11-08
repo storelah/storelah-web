@@ -206,6 +206,18 @@ export const CLAUDE_MARK = "#D97757";
 /** A bar over a scrolling page (`poc.html` --bar-glass). */
 export const BAR_GLASS = "rgba(255, 255, 255, 0.86)";
 
+/**
+ * An app page's header in its app's colour (`poc.html` `.apage.app-hd`, `.app-hero`): the Overview/Data switch's white
+ * veil, the glass buttons' frosted white (and pressed), their drop, and the scrolled bar's hairline.
+ */
+export const ON_PAPER = {
+  track: "rgba(255, 255, 255, 0.22)",
+  glass: "rgba(255, 255, 255, 0.8)",
+  glassOn: "rgba(255, 255, 255, 0.95)",
+  glassDrop: "0 1px 2px rgba(0, 0, 0, 0.16)",
+  line: "rgba(255, 255, 255, 0.28)",
+} as const;
+
 const readable = new Map<string, string>([[COLORS.ink3, SECONDARY_TEXT]]);
 
 /**
@@ -438,8 +450,71 @@ export const PAPER_INK: Ink = {
   ink3: COLORS.paperInk3,
 };
 
+/** To-do's receipt: its orange, every word on it white (`poc.html` `.td-theme --paper-ink-3`). */
+const TODO_PAPER_INK: Ink = { ...PAPER_INK, bg: COLORS.paperTodo, ink3: COLORS.paperInk };
+
+/**
+ * An app's own look on the phone (`poc.html` `.td-theme`, `.hslide[data-app]`): its receipt on Home (`paper`, with the
+ * neutrals on it), and, for To-do, its app page's header in that colour with white words on it (`header`), a glass of it
+ * once the page scrolls (`paperGlass`), the receipt's titles in semibold (`paperBold`); and the colour its cards mark
+ * today, a tick and the day picked with (`accent`, `--c-spent`), with its words on a light ground (`accentInk`).
+ * Keyed on the template an app was made from (lookOf), as the web's header is (src/components/app-data/colour.ts), so
+ * an app takes it with no data change. Expenses' is every other app's.
+ */
+export type AppLook = {
+  paper: string;
+  paperClear: string;
+  paperGlass: string;
+  paperInk: Ink;
+  paperBold: boolean;
+  accent: string;
+  accentInk: string;
+  header: boolean;
+};
+
+export const EXPENSES_LOOK: AppLook = {
+  paper: COLORS.paper,
+  paperClear: COLORS.paperClear,
+  paperGlass: BAR_GLASS,
+  paperInk: PAPER_INK,
+  paperBold: false,
+  accent: COLORS.b2,
+  accentInk: COLORS.b2,
+  header: false,
+};
+
+export const TODO_LOOK: AppLook = {
+  paper: COLORS.paperTodo,
+  paperClear: COLORS.paperTodoClear,
+  paperGlass: COLORS.paperTodoGlass,
+  paperInk: TODO_PAPER_INK,
+  paperBold: true,
+  accent: COLORS.paperTodo,
+  accentInk: COLORS.todoInk,
+  header: true,
+};
+
+/** Every look, in a fixed order: Home fades its dock into each by how much of it is on show. */
+export const APP_LOOKS: readonly AppLook[] = [EXPENSES_LOOK, TODO_LOOK];
+
+/** The look of an app made from `templateSlug`. */
+export const lookOf = (templateSlug: string | null | undefined): AppLook =>
+  templateSlug === "todo" ? TODO_LOOK : EXPENSES_LOOK;
+
+const LookContext = createContext<AppLook>(EXPENSES_LOOK);
+
+/** The look of the app being drawn: Expenses' outside any. */
+export function useLook(): AppLook {
+  return useContext(LookContext);
+}
+
+/** Gives what is below it an app's look. */
+export function LookProvider({ look, children }: { look: AppLook; children: ReactNode }) {
+  return createElement(LookContext.Provider, { value: look }, children);
+}
+
 /** Whether `ink` is the dark band's: for the few looks no ink token carries (a scroll indicator, the keyboard). */
-export const onDark = (ink: Ink): boolean => ink === DARK_INK || ink === PAPER_INK;
+export const onDark = (ink: Ink): boolean => ink === DARK_INK || ink === PAPER_INK || ink === TODO_PAPER_INK;
 
 /**
  * The neutrals a control (a button, a choice chip, an input) is drawn with where `ink` is: the band's on a dark ground
@@ -480,9 +555,9 @@ export function DarkInkProvider({ children }: { children: ReactNode }) {
   return createElement(InkContext.Provider, { value: DARK_INK }, children);
 }
 
-/** Re-declares the neutrals for Home's receipt, as DarkInkProvider does for the dark band. */
+/** Re-declares the neutrals for Home's receipt in the app's look, as DarkInkProvider does for the dark band. */
 export function PaperInkProvider({ children }: { children: ReactNode }) {
-  return createElement(InkContext.Provider, { value: PAPER_INK }, children);
+  return createElement(InkContext.Provider, { value: useLook().paperInk }, children);
 }
 
 /**

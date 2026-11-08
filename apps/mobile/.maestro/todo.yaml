@@ -1,6 +1,6 @@
 # To-do (docs/design/todo-template/README.md): Settings → Templates → To-do, whose page offers Use this template. It makes
-# the app as it is and lands on Home on To-do: the week with today picked and open ("Nothing planned"), and Recently
-# added ("Nothing added yet"). A to-do added from Data with a time and no day is today's: Saved to Work, then it is on
+# the app as it is and lands on Home on To-do: the week with today picked and folded, its chevron opening it ("Nothing
+# planned"), and Recently added ("Nothing added yet"). A to-do added from Data with a time and no day is today's: Saved to Work, then it is on
 # today's list and the top of Recently added. Its tick says Done with Undo, and Undo opens it again. Its template page now
 # says Open To-do. Run last before Sign out: Home opens on To-do from here on.
 appId: com.storelah.app
@@ -38,6 +38,8 @@ tags: [todo]
     id: "home-title"
     text: "To-do"
 - assertVisible: "This week"
+- tapOn:
+    id: "day-head"
 - assertVisible: "Nothing planned"
 - assertVisible: "Nothing added yet"
 - takeScreenshot: SIM-TODO-home
@@ -77,6 +79,9 @@ tags: [todo]
       id: "home-recent-.*"
     timeout: 30000
 - assertVisible: ".*Due today at 9 am"
+# Home reopens on this week with today folded.
+- tapOn:
+    id: "day-head"
 - tapOn: "Mark done: Book flights"
 - assertVisible: "Mark not done: Book flights"
 - assertVisible: "Done"

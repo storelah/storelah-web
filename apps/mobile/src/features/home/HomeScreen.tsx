@@ -12,9 +12,10 @@
 // progress, which also turns the tab bar's fade from the paper to the page in step (features/shell/home-shown.ts).
 import { useFocusEffect, useNavigation, useRouter } from "expo-router";
 import { useCallback, useEffect, useMemo, useRef } from "react";
-import { AppState, StyleSheet, View } from "react-native";
-import {
+import { AppState, StyleSheet, useWindowDimensions, View } from "react-native";
+import Animated, {
   useAnimatedReaction,
+  useAnimatedStyle,
   useDerivedValue,
   useSharedValue,
   withTiming,
@@ -29,6 +30,7 @@ import { Starters } from "@/features/apps/Starters";
 import { cardAppSlug } from "@/features/capture/JobCardStack";
 import { useDock } from "@/features/capture/Dock";
 import { useCaptureCards } from "@/features/capture/queue";
+import { lookIndexes, sharesAt, useHomeLooks } from "@/features/shell/home-looks";
 import { useHomeShown } from "@/features/shell/home-shown";
 import { ReadOnlyNotice } from "@/features/shell/ReadOnlyNotice";
 import { useAppBundle, useApps } from "@/lib/api/queries/apps";
@@ -42,7 +44,7 @@ import { haptic } from "@/ui/haptics";
 import { PortalScope } from "@/ui/Portal";
 import { EASE_UIKIT, SHEET_FADE_MS } from "@/ui/motion";
 import { CapTextScale } from "@/ui/Text";
-import { COLORS, PaperInkProvider, SPACE } from "@/ui/tokens";
+import { COLORS, EXPENSES_LOOK, LookProvider, lookOf, PaperInkProvider, SPACE } from "@/ui/tokens";
 
 import { BinLayer } from "./BinFlight";
 import { ListenCard, ListeningHeader } from "./Listening";
@@ -244,6 +246,25 @@ export function HomeScreen() {
   }, [router, slug, opening]);
   const leave = useDerivedValue(() => (opening.get() ? 1 - homeShown.get() : 0));
 
+  // The receipt in the shown app's look: Expenses' blue, To-do's orange (the "+" page's stays blue). Behind the list
+  // each app's paper is a page of its own that slides with the pager, as the prototype's slides each carry their paper,
+  // and the fade behind the dock goes from one colour to the other with it (`poc.html` paintDock).
+  const look = plus ? EXPENSES_LOOK : lookOf(app?.templateSlug);
+  const position = useSharedValue(index);
+  const looks = useHomeLooks();
+  const pageLooks = useMemo(
+    () => [...apps.map((a) => lookOf(a.templateSlug)), ...(apps.length ? [EXPENSES_LOOK] : [])],
+    [apps],
+  );
+  const lookAt = useMemo(() => lookIndexes(pageLooks), [pageLooks]);
+  useAnimatedReaction(
+    () => sharesAt(position.get(), lookAt),
+    (shares) => looks.set(shares),
+    [lookAt],
+  );
+  const { width } = useWindowDimensions();
+  const slide = useAnimatedStyle(() => ({ transform: [{ translateX: -position.get() * width }] }));
+
   const noApps = data != null && apps.length === 0;
   // The list draws the capture rows (while the app's bundle comes too); while it cannot (no apps, the app failed or has
   // no table), the floating cards keep showing them. Recording does not change it: the floating stack only shows while
@@ -257,67 +278,77 @@ export function HomeScreen() {
   // Home's words grow with Dynamic Type only to TEXT_SCALE_CAP, as the app page's headers do. The lists keep the full range.
   return (
     <CapTextScale>
-      <View style={styles.screen} onTouchStart={onTouch} testID="home-screen">
-        <PortalScope>
-          {tipSlug ? <TipHost slug={tipSlug} /> : null}
-          <TodayCard
-            bundle={bundle.data}
-            collection={collection}
-            pending={loadingApp}
-            cards={cards}
-            onDismiss={dismiss}
-            onOpenAll={openAll}
-            blank={plus}
-            listening={
-              recording ? (
+      <LookProvider look={look}>
+        <View style={[styles.screen, { backgroundColor: look.paper }]} onTouchStart={onTouch} testID="home-screen">
+          {pageLooks.length > 1 ? (
+            <Animated.View pointerEvents="none" style={[styles.papers, { width: width * pageLooks.length }, slide]}>
+              {pageLooks.map((l, i) => (
+                <View key={i} style={{ width, backgroundColor: l.paper }} />
+              ))}
+            </Animated.View>
+          ) : null}
+          <PortalScope>
+            {tipSlug ? <TipHost slug={tipSlug} /> : null}
+            <TodayCard
+              bundle={bundle.data}
+              collection={collection}
+              pending={loadingApp}
+              cards={cards}
+              onDismiss={dismiss}
+              onOpenAll={openAll}
+              blank={plus}
+              listening={
+                recording ? (
+                  <>
+                    <ListeningHeader />
+                    <ListenCard meter={meter} />
+                  </>
+                ) : null
+              }
+              header={
                 <>
-                  <ListeningHeader />
-                  <ListenCard meter={meter} />
+                  <View pointerEvents={recording ? "none" : "auto"}>
+                    <TopSheet
+                      apps={apps}
+                      index={index}
+                      onSelect={choose}
+                      onOpen={app ? open : null}
+                      onNew={openTemplates}
+                      today={today}
+                      leave={leave}
+                      position={position}
+                    >
+                      {/* A failed refetch over cached data keeps the data (the list does the same); only nothing at all is a failure. */}
+                      {isError && !data ? (
+                        <Banner
+                          tone="bad"
+                          title="Your apps did not load"
+                          message="Check your connection, then try again."
+                          action={{ label: "Try Again", onPress: () => void refetch() }}
+                        />
+                      ) : noApps ? (
+                        <Starters />
+                      ) : undefined}
+                    </TopSheet>
+                  </View>
+                  <TornTop cut />
+                  {session === "readOnly" ? (
+                    <PaperInkProvider>
+                      <View style={styles.notice}>
+                        <ReadOnlyNotice />
+                      </View>
+                    </PaperInkProvider>
+                  ) : null}
                 </>
-              ) : null
-            }
-            header={
-              <>
-                <View pointerEvents={recording ? "none" : "auto"}>
-                  <TopSheet
-                    apps={apps}
-                    index={index}
-                    onSelect={choose}
-                    onOpen={app ? open : null}
-                    onNew={openTemplates}
-                    today={today}
-                    leave={leave}
-                  >
-                    {/* A failed refetch over cached data keeps the data (the list does the same); only nothing at all is a failure. */}
-                    {isError && !data ? (
-                      <Banner
-                        tone="bad"
-                        title="Your apps did not load"
-                        message="Check your connection, then try again."
-                        action={{ label: "Try Again", onPress: () => void refetch() }}
-                      />
-                    ) : noApps ? (
-                      <Starters />
-                    ) : undefined}
-                  </TopSheet>
-                </View>
-                <TornTop />
-                {session === "readOnly" ? (
-                  <PaperInkProvider>
-                    <View style={styles.notice}>
-                      <ReadOnlyNotice />
-                    </View>
-                  </PaperInkProvider>
-                ) : null}
-              </>
-            }
-          />
-          {/* The status bar's strip stays white as the page scrolls under it (`poc.html` .sb-solid). */}
-          <View pointerEvents="none" style={[styles.statusBar, { height: insets.top }]} testID="home-status-bar" />
-          {/* A saved row's paper crumpling and flying into its app's name (BinFlight.tsx); takes no touches. */}
-          <BinLayer stopped={recording} />
-        </PortalScope>
-      </View>
+              }
+            />
+            {/* The status bar's strip stays white as the page scrolls under it (`poc.html` .sb-solid). */}
+            <View pointerEvents="none" style={[styles.statusBar, { height: insets.top }]} testID="home-status-bar" />
+            {/* A saved row's paper crumpling and flying into its app's name (BinFlight.tsx); takes no touches. */}
+            <BinLayer stopped={recording} />
+          </PortalScope>
+        </View>
+      </LookProvider>
     </CapTextScale>
   );
 }
@@ -325,5 +356,7 @@ export function HomeScreen() {
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: COLORS.paper },
   statusBar: { position: "absolute", left: 0, right: 0, top: 0, backgroundColor: COLORS.bg },
+  // Each page's paper, side by side, sliding with the pager.
+  papers: { position: "absolute", left: 0, top: 0, bottom: 0, flexDirection: "row" },
   notice: { paddingHorizontal: SPACE.md, paddingTop: SPACE.sm },
 });

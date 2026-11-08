@@ -34,7 +34,7 @@ import { Pager } from "@/ui/Pager";
 import { PressableScale } from "@/ui/Pressable";
 import { Skeleton } from "@/ui/Skeleton";
 import { Text } from "@/ui/Text";
-import { AppThemeProvider, COLORS, HOME_TEXT, RADII, SPACE } from "@/ui/tokens";
+import { AppThemeProvider, COLORS, HOME_TEXT, LookProvider, lookOf, RADII, SPACE } from "@/ui/tokens";
 
 import { NameShine, useBinName } from "./BinFlight";
 import { dotWindow, HOME_HEAD, MAX_DOTS, SPHERE } from "./layout";
@@ -68,9 +68,11 @@ type Props = {
    * first half, so it never sits on the page fading in over it.
    */
   leave: SharedValue<number>;
+  /** Where the cards' pager is, in pages, as it follows the finger: the receipt's colour follows it. */
+  position?: SharedValue<number>;
 };
 
-export function TopSheet({ apps, index, onSelect, onOpen, onNew, today, children, leave }: Props) {
+export function TopSheet({ apps, index, onSelect, onOpen, onNew, today, children, leave, position }: Props) {
   const { top } = useSafeAreaInsets();
   const app = apps[index];
   // The "+" page is the last one, after the apps; there is none with no apps.
@@ -108,6 +110,7 @@ export function TopSheet({ apps, index, onSelect, onOpen, onNew, today, children
             count={pages}
             index={index}
             onSwipe={onSelect}
+            position={position}
             renderPage={(at, { near, height }) => (
               <View style={styles.page}>
                 {!near ? (
@@ -370,15 +373,17 @@ function Cards({ bundle }: { bundle: AppBundle }) {
   };
   return (
     <AppThemeProvider theme={theme}>
-      <GlanceContext.Provider value>
-        <Animated.View key={bundle.app.slug} entering={FADE_IN} style={styles.stack}>
-          {shown.map((comp) => (
-            <View key={comp.id} testID={`home-glance-${comp.type}`}>
-              {cardNode(comp, env)}
-            </View>
-          ))}
-        </Animated.View>
-      </GlanceContext.Provider>
+      <LookProvider look={lookOf(bundle.app.templateSlug)}>
+        <GlanceContext.Provider value>
+          <Animated.View key={bundle.app.slug} entering={FADE_IN} style={styles.stack}>
+            {shown.map((comp) => (
+              <View key={comp.id} testID={`home-glance-${comp.type}`}>
+                {cardNode(comp, env)}
+              </View>
+            ))}
+          </Animated.View>
+        </GlanceContext.Provider>
+      </LookProvider>
     </AppThemeProvider>
   );
 }

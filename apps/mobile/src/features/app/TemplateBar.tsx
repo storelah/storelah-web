@@ -1,10 +1,16 @@
 // The app page's chrome on a fixed template (`poc.html` SCREENS.app): a glass bar over the page with a round back button,
 // the app's name once the big title has gone under it, and round Claude and Settings buttons; the big title and "Overview |
 // Data" under it. Other apps keep the native bar.
+//
+// An app whose look has a header (To-do's, `poc.html` `.apage.app-hd`) draws it in the app's colour: from the top of the
+// screen down through the big title and the switch, one block of it with white words on it; its glass buttons a frosted
+// white with dark icons; scrolled, the bar keeps a glass of the same colour, so the header still reads as one block.
 import { BlurView } from "expo-blur";
 import { useRouter } from "expo-router";
 import { StyleSheet, View } from "react-native";
 import Animated, { useAnimatedStyle, withTiming, type SharedValue } from "react-native-reanimated";
+
+import { mixHex } from "@storelah/shared/theme/chart";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Svg, { G, Rect } from "react-native-svg";
 
@@ -14,7 +20,7 @@ import { Segmented } from "@/renderer/blocks/Segmented";
 import { Icon } from "@/ui/Icon";
 import { PressableScale } from "@/ui/Pressable";
 import { Text } from "@/ui/Text";
-import { BAR_GLASS, CLAUDE_MARK, COLORS, FONTS, OK_DOT } from "@/ui/tokens";
+import { BAR_GLASS, CLAUDE_MARK, COLORS, FONTS, OK_DOT, ON_PAPER, useLook } from "@/ui/tokens";
 
 /** The bar under the status bar: its 44 pt buttons and 12 pt below them. */
 const BAR_BODY = 44 + 12;
@@ -57,25 +63,36 @@ export function TemplateBar({
 }) {
   const router = useRouter();
   const { top } = useSafeAreaInsets();
+  const look = useLook();
+  const hd = look.header;
   const titled = useAnimatedStyle(() => ({
     opacity: withTiming(scrollY.get() >= TITLE_UNDER ? 1 : 0, { duration: 120 }),
   }));
+  // The header's colour at rest, its glass once the big title has gone under the bar.
+  const ground = useAnimatedStyle(() => ({
+    backgroundColor: withTiming(scrollY.get() >= TITLE_UNDER ? look.paperGlass : look.paper, { duration: 120 }),
+  }));
+  const glass = hd ? styles.glassOnPaper : null;
   return (
-    <View style={[styles.bar, { paddingTop: top, height: top + BAR_BODY }]} testID="app-bar">
+    <View
+      style={[styles.bar, hd ? styles.barOnPaper : null, { paddingTop: top, height: top + BAR_BODY }]}
+      testID="app-bar"
+    >
       <BlurView intensity={40} tint="light" style={StyleSheet.absoluteFill} />
-      <Animated.View style={[styles.line, titled]} />
+      {hd ? <Animated.View style={[StyleSheet.absoluteFill, ground]} testID="app-bar-paper" /> : null}
+      <Animated.View style={[styles.line, hd ? styles.lineOnPaper : null, titled]} />
       <PressableScale
         onPress={() => (router.canGoBack() ? router.back() : router.navigate(LINKS.home))}
         accessibilityRole="button"
         accessibilityLabel="Back to Home"
-        style={styles.glass}
+        style={[styles.glass, glass]}
         testID="app-back"
       >
         <Icon name="back" size={20} tone="ink" strokeWidth={2} />
       </PressableScale>
       <Animated.View pointerEvents="none" style={[styles.name, { top: top + 10 }, titled]}>
         <BinTarget slug={slug}>
-          <Text style={styles.nameWords} numberOfLines={1} testID="app-bar-title">
+          <Text style={[styles.nameWords, hd ? styles.onPaper : null]} numberOfLines={1} testID="app-bar-title">
             {name}
           </Text>
         </BinTarget>
@@ -85,18 +102,23 @@ export function TemplateBar({
           onPress={onClaude}
           accessibilityRole="button"
           accessibilityLabel={claudeOn ? "Claude connected" : "Connect Claude"}
-          style={styles.glass}
+          style={[styles.glass, glass]}
           testID="app-claude"
         >
           <ClaudeMark />
-          {claudeOn ? <View style={styles.okDot} testID="app-claude-on" /> : null}
+          {claudeOn ? (
+            <View
+              style={[styles.okDot, hd ? { borderColor: mixHex(COLORS.bg, look.paper, 0.8) } : null]}
+              testID="app-claude-on"
+            />
+          ) : null}
         </PressableScale>
         <PressableScale
           onPress={onSettings}
           accessibilityRole="button"
           accessibilityLabel={settings ? "Back to overview" : "Settings"}
           accessibilityState={{ selected: settings }}
-          style={[styles.glass, settings ? styles.glassOn : null]}
+          style={[styles.glass, glass, settings ? (hd ? styles.glassOnPaperOn : styles.glassOn) : null]}
           testID="app-settings-button"
         >
           <Icon name="settings" size={22} tone="ink" strokeWidth={1.7} />
@@ -111,7 +133,11 @@ const SWITCH = [
   { value: "data", label: "Data" },
 ] as const;
 
-/** The big title and, off Settings, the switch: what heads the page under the bar. */
+/**
+ * The big title and, off Settings, the switch: what heads the page under the bar. In a look with a header, one block of
+ * the app's colour from the top of the screen (behind the bar) to 18 under the switch, reaching above it when the page is
+ * pulled down.
+ */
 export function TemplatePageHead({
   name,
   view,
@@ -121,15 +147,33 @@ export function TemplatePageHead({
   view: "overview" | "data" | "structure";
   onView: (view: "overview" | "data") => void;
 }) {
+  const look = useLook();
+  const barHeight = useTemplateBarHeight();
+  const title = (
+    <Text style={[styles.big, look.header ? styles.onPaper : null]} accessibilityRole="header" testID="app-big-title">
+      {name}
+    </Text>
+  );
+  const toggle =
+    view === "structure" ? null : (
+      <Segmented large onPaper={look.header} options={SWITCH} value={view} onChange={onView} testID="app-view-switch" />
+    );
+  if (!look.header)
+    return (
+      <>
+        {title}
+        {toggle}
+      </>
+    );
   return (
-    <>
-      <Text style={styles.big} accessibilityRole="header" testID="app-big-title">
-        {name}
-      </Text>
-      {view === "structure" ? null : (
-        <Segmented large options={SWITCH} value={view} onChange={onView} testID="app-view-switch" />
-      )}
-    </>
+    <View
+      style={[styles.hero, { marginTop: -barHeight, paddingTop: barHeight, backgroundColor: look.paper }]}
+      testID="app-hero"
+    >
+      <View pointerEvents="none" style={[styles.heroAbove, { backgroundColor: look.paper }]} />
+      {title}
+      {toggle}
+    </View>
   );
 }
 
@@ -157,6 +201,15 @@ const styles = StyleSheet.create({
     backgroundColor: COLORS.surface,
   },
   glassOn: { backgroundColor: COLORS.surface2 },
+  // On the app's colour: a frosted white with a soft drop, the icons dark.
+  barOnPaper: { backgroundColor: "transparent" },
+  glassOnPaper: { backgroundColor: ON_PAPER.glass, boxShadow: ON_PAPER.glassDrop },
+  glassOnPaperOn: { backgroundColor: ON_PAPER.glassOn },
+  lineOnPaper: { backgroundColor: ON_PAPER.line },
+  onPaper: { color: COLORS.paperInk },
+  // `.app-hero`: 16 at the sides, 18 under the switch, 16 between the title and it; bled to the page's edges.
+  hero: { marginHorizontal: -16, paddingHorizontal: 16, paddingBottom: 18, gap: 16 },
+  heroAbove: { position: "absolute", left: 0, right: 0, top: -1000, height: 1000 },
   okDot: {
     position: "absolute",
     top: 8,

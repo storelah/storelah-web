@@ -5,6 +5,7 @@ import { CardBlock } from "./card";
 import { DayCardsBlock } from "./dayCards";
 import { DayColumnsBlock } from "./dayColumns";
 import { DayListBlock } from "./dayList";
+import { DueSummaryBlock } from "./dueSummary";
 import { FigureBlock } from "./figure";
 import { HiddenAmountBlock } from "./hiddenAmount";
 import { KeyRowsBlock } from "./keyRows";
@@ -55,4 +56,5 @@ export const TREE_BLOCKS: Readonly<Record<string, BlockView>> = {
   dayList: DayListBlock,
   monthGrid: MonthGridBlock,
   listCards: ListCardsBlock,
+  dueSummary: DueSummaryBlock,
 };

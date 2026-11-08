@@ -3,8 +3,8 @@
 import { createContext } from "react";
 
 export type TreeScroll = {
-  /** Brings a card's top to just under the bar. */
-  toCard: (componentId: string) => void;
+  /** Brings a card's top to just under the bar; with `from`, the point that far down the card. */
+  toCard: (componentId: string, from?: number) => void;
   /** Brings a card's foot above the floating bar, allowing for `grow` pt it's about to gain. */
   showFoot: (componentId: string, grow: number) => void;
   /** Brings the end of the page into view. */

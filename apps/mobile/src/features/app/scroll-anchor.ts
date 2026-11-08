@@ -141,16 +141,16 @@ export function useScrollAnchor(slug: string, enabled: boolean, pad = 0) {
     [save],
   );
 
-  /** A card's tap: brings another card's top to just under the bar. */
+  /** A card's tap: brings another card's top (or the point `from` down it) to just under the bar. */
   const toCard = useCallback(
-    async (id: string) => {
+    async (id: string, from = 0) => {
       const tile = registry.get(id);
       const host = content.current;
       const outer = frame.current;
       if (!tile || !host || !outer) return;
       restoring.current = false;
       const [box, frameY] = await Promise.all([boxOf(tile, host), windowY(outer)]);
-      if (box) scroll.current?.scrollTo({ y: cardScrollY(box.y, frameY, top, fixed), animated: !reduced });
+      if (box) scroll.current?.scrollTo({ y: cardScrollY(box.y + from, frameY, top, fixed), animated: !reduced });
     },
     [registry, top, fixed, reduced],
   );

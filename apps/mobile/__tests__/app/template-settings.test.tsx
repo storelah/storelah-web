@@ -65,6 +65,29 @@ beforeEach(() => {
 });
 
 describe("Settings on a fixed template", () => {
+  // poc.html v68 tdSettingsView: Work and Personal with how many each holds, Claude, and what it was made from.
+  it("on To-do, lists Work and Personal with their counts and whether Claude is connected", async () => {
+    const todo = {
+      app: {
+        slug: "todo",
+        name: "To-do",
+        templateSlug: "todo",
+        config: { layout: { fixed: true, lists: ["work", "personal"] } },
+      },
+      collections: [
+        { key: "work", label: "Work", recordCount: 16 },
+        { key: "personal", label: "Personal", recordCount: 1 },
+      ],
+      components: [],
+    } as unknown as AppBundle;
+    draw(<TemplateSettings bundle={todo} canEdit />);
+    expect(screen.getByLabelText("Work, 16 to-dos")).toBeTruthy();
+    expect(screen.getByLabelText("Personal, 1 to-do")).toBeTruthy();
+    expect(await screen.findByLabelText("Claude, Not connected")).toBeTruthy();
+    expect(screen.queryByTestId("settings-change")).toBeNull();
+    expect(screen.getByLabelText("Name, To-do")).toBeTruthy();
+  });
+
   it("offers Change your numbers, says what it was made from, and keeps rename and delete", async () => {
     draw(<TemplateSettings bundle={bundle} canEdit />);
     expect(await screen.findByLabelText("Made from, Expenses template")).toBeTruthy();
@@ -94,6 +117,11 @@ describe("Connect Claude", () => {
     fireEvent.press(screen.getByTestId("connect-on"));
     expect(open.mock.calls[0][0]).toMatch(/^https:\/\/claude\.ai\/customize\/connectors/);
     expect(onClose).toHaveBeenCalled();
+  });
+
+  it("on To-do, says Claude can change your to-dos", async () => {
+    draw(<ConnectSheet name="To-do" changes="your to-dos" canEdit onClose={jest.fn()} />);
+    expect(await screen.findByText("Claude can read your To-do and change your to-dos when you ask.")).toBeTruthy();
   });
 
   it("connected: Disconnect ends it, by the existing route", async () => {

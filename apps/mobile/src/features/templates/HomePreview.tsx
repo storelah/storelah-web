@@ -1,7 +1,8 @@
 // The template page's phone (`poc.html` `.preview-phone`, homeInner(true), tdHomePreview): Home at half size in a small
 // dark frame, on this template's own app alone: the logo and name, the date, its first card from the preview's facts,
 // the dots and "Open", and on the paper Entries from the sample rows, or To-do's Recently added, its five newest, each
-// worded from when the sample says it was added. Nothing in it can be tapped, and it reads as one picture.
+// worded from when the sample says it was added. Nothing in it can be tapped, and it reads as one picture. It is in the
+// template's own look: To-do's week and receipt in its orange.
 import { memo, useMemo } from "react";
 import { StyleSheet, View } from "react-native";
 
@@ -21,7 +22,17 @@ import { viewFor, type Collection, type RenderCtx } from "@/renderer/views";
 import { LogoSphere } from "@/ui/BrandMarks";
 import { Icon } from "@/ui/Icon";
 import { Text } from "@/ui/Text";
-import { AppThemeProvider, COLORS, HOME_TEXT, PaperInkProvider, PREVIEW_FRAME, RADII, SPACE } from "@/ui/tokens";
+import {
+  AppThemeProvider,
+  COLORS,
+  HOME_TEXT,
+  LookProvider,
+  lookOf,
+  PaperInkProvider,
+  PREVIEW_FRAME,
+  RADII,
+  SPACE,
+} from "@/ui/tokens";
 
 const SCALE = 0.5;
 const PHONE = { width: 172, border: 5, screen: 300, inner: 324 };
@@ -41,8 +52,20 @@ function Arrow({ name, off }: { name: "back" | "chevronRight"; off?: boolean }) 
   );
 }
 
-function HomePreviewImpl({ spec, today, memoKey }: { spec: TemplateSpec; today: string; memoKey: string }) {
+function HomePreviewImpl({
+  spec,
+  today,
+  memoKey,
+  templateSlug,
+}: {
+  spec: TemplateSpec;
+  today: string;
+  memoKey: string;
+  /** The template's own slug, whose look it is drawn in. */
+  templateSlug: string;
+}) {
   const date = homeDate(today);
+  const look = lookOf(templateSlug);
   const entries = spec.layout?.home?.entries;
   const theme = activeTheme({ color: spec.app.color ?? null, themed: spec.app.themed ?? true });
   const card = useMemo(() => {
@@ -122,94 +145,96 @@ function HomePreviewImpl({ spec, today, memoKey }: { spec: TemplateSpec; today: 
   })();
 
   return (
-    <View
-      style={styles.phone}
-      accessible
-      accessibilityRole="image"
-      accessibilityLabel={`${spec.app.name} on Home`}
-      pointerEvents="none"
-      testID="template-phone"
-    >
-      <View style={styles.screen}>
-        <View style={styles.inner}>
-          <View style={styles.sheet}>
-            <View style={styles.top}>
-              <View style={styles.title}>
-                <LogoSphere size={SPHERE} />
-                <Text style={HOME_TEXT.name} numberOfLines={1}>
-                  {spec.app.name}
-                </Text>
-              </View>
-              <View style={styles.arrows}>
-                <Arrow name="back" off />
-                <Arrow name="chevronRight" />
-              </View>
-            </View>
-            <Text style={styles.date} numberOfLines={1}>{`${date.weekday}, ${date.date}`}</Text>
-            <AppThemeProvider theme={theme}>
-              <GlanceContext.Provider value>
-                <View style={styles.card}>{node}</View>
-              </GlanceContext.Provider>
-            </AppThemeProvider>
-            <View style={styles.foot}>
-              <View style={styles.footSide} />
-              <View style={styles.dots}>
-                {DOTS.map((on, i) => (
-                  <View key={i} style={[styles.dot, on ? styles.dotOn : null]} />
-                ))}
-              </View>
-              <View style={[styles.footSide, styles.open]}>
-                <Text style={HOME_TEXT.open} tone="ink2">
-                  Open
-                </Text>
-                <Icon name="chevronRight" size={16} tone="ink2" />
-              </View>
-            </View>
-          </View>
-          <TornTop />
-          {recent ? (
-            <View style={styles.paper}>
-              <View style={styles.head}>
-                <Text style={[HOME_TEXT.entries, styles.paperInk]}>{spec.layout?.home?.recent?.heading}</Text>
-              </View>
-              <PaperInkProvider>
-                {recent.map((item, i) => (
-                  <RecentRow key={item.id} item={item} line={i > 0} />
-                ))}
-              </PaperInkProvider>
-            </View>
-          ) : (
-            <View style={styles.paper}>
-              <View style={styles.head}>
-                <Text style={[HOME_TEXT.entries, styles.paperInk]}>Entries</Text>
-                <View style={styles.count}>
-                  <Text style={[HOME_TEXT.count, styles.paperInk3]} tabular>
-                    {String(rows.count)}
+    <LookProvider look={look}>
+      <View
+        style={styles.phone}
+        accessible
+        accessibilityRole="image"
+        accessibilityLabel={`${spec.app.name} on Home`}
+        pointerEvents="none"
+        testID="template-phone"
+      >
+        <View style={styles.screen}>
+          <View style={styles.inner}>
+            <View style={styles.sheet}>
+              <View style={styles.top}>
+                <View style={styles.title}>
+                  <LogoSphere size={SPHERE} />
+                  <Text style={HOME_TEXT.name} numberOfLines={1}>
+                    {spec.app.name}
                   </Text>
-                  <Icon name="chevronRight" size={18} tone="onStrong" strokeWidth={1.7} />
+                </View>
+                <View style={styles.arrows}>
+                  <Arrow name="back" off />
+                  <Arrow name="chevronRight" />
                 </View>
               </View>
-              {rows.list.map((row) => (
-                <View key={row.key} style={styles.row}>
-                  <View style={styles.rowText}>
-                    <Text style={[HOME_TEXT.row, styles.paperInk]} numberOfLines={1}>
-                      {row.title}
+              <Text style={styles.date} numberOfLines={1}>{`${date.weekday}, ${date.date}`}</Text>
+              <AppThemeProvider theme={theme}>
+                <GlanceContext.Provider value>
+                  <View style={styles.card}>{node}</View>
+                </GlanceContext.Provider>
+              </AppThemeProvider>
+              <View style={styles.foot}>
+                <View style={styles.footSide} />
+                <View style={styles.dots}>
+                  {DOTS.map((on, i) => (
+                    <View key={i} style={[styles.dot, on ? styles.dotOn : null]} />
+                  ))}
+                </View>
+                <View style={[styles.footSide, styles.open]}>
+                  <Text style={HOME_TEXT.open} tone="ink2">
+                    Open
+                  </Text>
+                  <Icon name="chevronRight" size={16} tone="ink2" />
+                </View>
+              </View>
+            </View>
+            <TornTop />
+            {recent ? (
+              <View style={[styles.paper, { backgroundColor: look.paper }]}>
+                <View style={styles.head}>
+                  <Text style={[HOME_TEXT.entries, styles.paperInk]}>{spec.layout?.home?.recent?.heading}</Text>
+                </View>
+                <PaperInkProvider>
+                  {recent.map((item, i) => (
+                    <RecentRow key={item.id} item={item} line={i > 0} />
+                  ))}
+                </PaperInkProvider>
+              </View>
+            ) : (
+              <View style={[styles.paper, { backgroundColor: look.paper }]}>
+                <View style={styles.head}>
+                  <Text style={[HOME_TEXT.entries, styles.paperInk]}>Entries</Text>
+                  <View style={styles.count}>
+                    <Text style={[HOME_TEXT.count, styles.paperInk3]} tabular>
+                      {String(rows.count)}
                     </Text>
-                    <Text style={[HOME_TEXT.day, styles.paperInk3]} numberOfLines={1}>
-                      {row.day}
+                    <Icon name="chevronRight" size={18} tone="onStrong" strokeWidth={1.7} />
+                  </View>
+                </View>
+                {rows.list.map((row) => (
+                  <View key={row.key} style={styles.row}>
+                    <View style={styles.rowText}>
+                      <Text style={[HOME_TEXT.row, styles.paperInk]} numberOfLines={1}>
+                        {row.title}
+                      </Text>
+                      <Text style={[HOME_TEXT.day, styles.paperInk3]} numberOfLines={1}>
+                        {row.day}
+                      </Text>
+                    </View>
+                    <Text style={[HOME_TEXT.row, styles.paperInk]} tabular numberOfLines={1}>
+                      {row.amount}
                     </Text>
                   </View>
-                  <Text style={[HOME_TEXT.row, styles.paperInk]} tabular numberOfLines={1}>
-                    {row.amount}
-                  </Text>
-                </View>
-              ))}
-            </View>
-          )}
+                ))}
+              </View>
+            )}
+          </View>
         </View>
+        <View style={styles.island} />
       </View>
-      <View style={styles.island} />
-    </View>
+    </LookProvider>
   );
 }
 
@@ -261,7 +286,7 @@ const styles = StyleSheet.create({
   dot: { width: 7, height: 7, borderRadius: RADII.pill, backgroundColor: COLORS.lineStrong },
   dotOn: { backgroundColor: COLORS.ink },
   open: { flexDirection: "row", justifyContent: "flex-end", alignItems: "center", gap: 2 },
-  paper: { backgroundColor: COLORS.paper, minHeight: 300, paddingBottom: SPACE.md },
+  paper: { minHeight: 300, paddingBottom: SPACE.md },
   head: {
     flexDirection: "row",
     alignItems: "center",

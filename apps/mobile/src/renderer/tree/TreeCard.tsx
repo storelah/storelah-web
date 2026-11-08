@@ -30,14 +30,17 @@ import { declOf, homeOwner, stateKey, stateValue, treeStore, type CardRef } from
 
 const wait = (ms: number) => new Promise<void>((done) => setTimeout(done, ms));
 
-/** The table of an entry a card drew: the days read whose days hold it. */
+/** The table of an entry a card drew: the days read whose days hold it, or the rows read (a summary's set) that does. */
 export function rowTable(config: BlocksConfig, read: BindScope["read"], id: string): string | null {
   const reads = (config.reads ?? {}) as Record<string, { table?: string }>;
   const results = (read ?? {}) as Record<string, BlockReadResult | undefined>;
   for (const [name, spec] of Object.entries(reads)) {
     const got = results[name];
-    if (got?.kind === "days" && got.days.some((d) => d.rows.some((r) => r.id === id)))
-      return spec.table ?? config.collection;
+    const holds =
+      got?.kind === "days"
+        ? got.days.some((d) => d.rows.some((r) => r.id === id))
+        : got?.kind === "rows" && got.rows.some((r) => r.id === id);
+    if (holds) return spec.table ?? config.collection;
   }
   return null;
 }

@@ -1,17 +1,18 @@
 // One row of To-do's Recently added on Home's paper (`poc.html` tdRecentRow, `.rrow`): the title, how long ago it was
 // added under it, and on the right when it's due with its time small under that; struck through once done. A tap
-// edits it.
+// edits it. On To-do's orange receipt the title and when it's due are semibold (`.td-theme .paper .tt`).
 import { StyleSheet, View } from "react-native";
 
 import { PressableScale } from "@/ui/Pressable";
 import { Text } from "@/ui/Text";
-import { COLORS, FONTS, SPACE } from "@/ui/tokens";
+import { COLORS, FONTS, SPACE, useLook } from "@/ui/tokens";
 
 import type { RecentItem } from "./today";
 
 /** Without `onOpen` (a template's picture of Home) it is only drawn. */
 export function RecentRow({ item, line, onOpen }: { item: RecentItem; line: boolean; onOpen?: () => void }) {
   const due = item.due ? `${item.due}${item.time ? ` at ${item.time}` : ""}` : "";
+  const bold = useLook().paperBold ? styles.bold : null;
   return (
     <PressableScale
       onPress={() => onOpen?.()}
@@ -25,7 +26,7 @@ export function RecentRow({ item, line, onOpen }: { item: RecentItem; line: bool
     >
       <View style={styles.words}>
         <Text
-          style={[styles.title, item.done ? styles.done : null]}
+          style={[styles.title, bold, item.done ? styles.done : null]}
           tone={item.done ? "ink3" : "ink"}
           numberOfLines={1}
         >
@@ -37,7 +38,7 @@ export function RecentRow({ item, line, onOpen }: { item: RecentItem; line: bool
       </View>
       {item.due ? (
         <View style={styles.due}>
-          <Text style={styles.dueWords} tabular>
+          <Text style={[styles.dueWords, bold]} tabular>
             {item.due}
           </Text>
           {item.time ? (
@@ -69,4 +70,5 @@ const styles = StyleSheet.create({
   due: { alignItems: "flex-end", gap: 2 },
   dueWords: { fontFamily: FONTS.regular, fontSize: 15, lineHeight: 20 },
   time: { fontFamily: FONTS.regular, fontSize: 13, lineHeight: 16 },
+  bold: { fontFamily: FONTS.semibold },
 });
