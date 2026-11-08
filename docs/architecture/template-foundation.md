@@ -249,6 +249,11 @@ presets. Salary breakdown's ring:
   later ones included (catalogue 4: To-do's overdue and upcoming). A `rows` read sends at most its `limit` (24) and how
   many match, `count`.
 
+A read's `sort` is `{ field, direction, then? }`: `then` is a second field for rows the first leaves level, in the same
+direction, before the entry number (To-do's sets: by day, then by time, so two to-dos on one day come in the order of
+the day). A read with `home: false` is left out of Home's batch (`?surface=home`) when Home shows none of it: To-do's
+sets, which only the app page opens. Neither carries a `since`: an older build ignores them.
+
 To-do's Done this week counts `{ "by": "calendar", "preset": "week", "field": "done_at" }` and compares with the same plus
 `"offset": -1, "toDate": true`. Other tables go through `lintRelated`, so `planFieldRemoval` sees them.
 
@@ -340,8 +345,9 @@ The last two run at seed, adoption and any edit.
 - `CATALOGUE_VERSION` in `blocks/catalogue.ts` counts every addition to the vocabularies: blocks, actions, step kinds, sheets,
   `opens` values and engine kinds, each with its `since`. A template's `minCatalogue` is worked out from all of them when
   `cachedPublished()` loads, and copied to `apps.config` at adoption.
-- Builds send `x-catalogue: n`. The server uses it for one thing: after the shared cache, hiding a template from a build below
-  its `minCatalogue`. A request with `x-client` and no `x-catalogue` is treated as version 0; web sends neither and sees
+- Builds send `x-catalogue: n`. The server uses it for one thing: hiding a template from a build below its `minCatalogue`.
+  The gallery (`GET /api/templates`, after the shared cache) doesn't list it, and its page (`GET /api/templates/[slug]`)
+  and `/adopt` answer 404, as if it were gone (`cache.ts` tooNewFor). A request with `x-client` and no `x-catalogue` is treated as version 0; web sends neither and sees
   everything. `n` is the newest catalogue the build draws (`DRAWN_CATALOGUE`, `apps/mobile/src/renderer/tree/drawn.ts`), not
   `CATALOGUE_VERSION`: it rises only once every block and action up to it has its phone view, which a test holds it to.
 
@@ -455,7 +461,8 @@ draw: "5 to do this week", "17 to do this month".
 
 Catalogue 4 added `dueSummary` (prototype v68), To-do's summary over its week, drawn on the app page alone, and the tone
 `accent`, the app's own colour. It is `optional`, so a build on catalogue 3 draws the week's card without it. Its sets
-(`sets`: each its key, name, word, tone, what it says with none, and per list a `rows` read) are also `dayList`'s, which
+(`sets`: each its key, name, word, tone, what it says with none, and per list a `rows` read, by day then time, left out
+  of Home's batch) are also `dayList`'s, which
 shows the one in the text state `set` in the day's place, and `weekTiles` picks no day while one shows. The text state
 type (a few named things, or none), a `rows` read's `count` and a read period's `onward` (from the period's start on,
 with no end, which a `days` read can't take) carry no `since`: only catalogue 4's cards use them. Nor do the new
@@ -513,7 +520,7 @@ safe. `ComponentDataByType` gains `blocks`:
 - The response carries the current page and its neighbours, so a pager follows the finger.
 - `GET /api/components/[id]/data?page=<key>` fetches further pages when a pager settles or its state is set. Calendar's future
   pages come from the engine, with no read.
-- `?surface=home` limits the batch to Home's cards and their current page.
+- `?surface=home` limits the batch to Home's cards and their current page, and leaves out their reads marked `home: false`.
 - `LoadCtx` gains a per-request `money()` memo at both its construction sites (`component-data.ts:52`, web `Renderer.tsx:51`):
   Money in, Commitments, Plan, sources, state and spending by day, read once in one REPEATABLE READ transaction, so two cards
   never disagree and a tick committing mid-read can't count a Salary twice. `withTenant` runs at READ COMMITTED today, so it
@@ -1066,8 +1073,12 @@ two lists, Work and Personal, each to-do on its day. Its spec is `packages/share
   an orange glass bar once scrolled), its receipt on Home (white words, titles semibold), its template page's phone, its
   ticks, today's circle, the picked day's fill and its drawer's Save and chips; Expenses' look is every other app's, as
   it was. Home's papers slide with its pager and the fade behind the dock goes from one app's colour to the next with it
-  (`features/shell/home-looks.ts`). A summary's count tapped brings the week's top to just under the bar; a tick in a
-  set keeps its row there, struck through, once a read leaves it out, until the set closes; opening the app page closes
+  (`features/shell/home-looks.ts`). Both follow the app picked, not where the pager's scroll sits, so each slide keeps
+  its own paper whatever its height or the keyboard does, and Home comes back standing on the app picked; the app page
+  sets the fade to its own app's colour whenever it shows. A summary's count tapped brings the week's top to just under the bar; a day opened
+  is brought into view under the bar (`TreeScroll` showBelow, the prototype's tdShowBelow), and the app page opens at
+  its top. A tick in a set keeps its row there, struck through, once a read leaves it out, until the set closes, and
+  unticking it brings it back and counts it at once (`renderer/tree/sets.ts`); opening the app page closes
   a set left open (`store.ts` resetPeriods). A tick shows
   at once wherever the to-do is drawn (`useUpdateRecord` patches the cached cards' reads, `records/row-patch.ts`
   patchBlockRows), then "Done" with Undo; opening one again says nothing. The week's pager, its header carrying ‹ ›,
@@ -1091,7 +1102,8 @@ two lists, Work and Personal, each to-do on its day. Its spec is `packages/share
   `layout` in `apps.config`) to it in place, as it does Expenses (section 2, "Upgrading an app"): the week and the month
   keep their ids, the forms stay, the rows don't change, and `minCatalogue` becomes 4. An app of the slug with no fixed
   layout is left alone. `agent/tests/templates-upgrade.test.ts` holds it to that from revision 1's cards
-  (`packages/shared/test/todo-r1.ts`). A build that draws catalogue 3 is no longer sent To-do (`x-catalogue`); one that
+  (`packages/shared/test/todo-r1.ts`). A build that draws catalogue 3 is no longer sent To-do (`x-catalogue`): the gallery doesn't list it, and its page and
+  `/adopt` answer 404. One that
   still holds an upgraded app draws its cards without the summary (`optional`), the month's key beside its name, and a
   set never shown. Any later edit its apps should get bumps `revision` again.
 
