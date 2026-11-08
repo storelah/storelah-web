@@ -1,12 +1,12 @@
 import type { Metadata } from "next";
 import { ButtonLink, PageTitle } from "@/components/ui";
-import { AppsGrid } from "@/components/AppsGrid";
+import { AppCards } from "@/components/AppCards";
 import { NewAppButton } from "@/components/NewAppButton";
 import { DockSlot } from "@/components/DockSlot";
 import { featured, readGallery } from "@/components/templates/gallery";
 import { templateHref } from "@/components/templates/links";
 import { StarterGrid } from "@/components/templates/StarterCard";
-import { listApps, listCollections } from "@/lib/apps";
+import { listApps } from "@/lib/apps";
 import { requirePageAccess } from "@/lib/access";
 import { currentTenantId } from "@/lib/db/tenant";
 
@@ -14,12 +14,11 @@ export const metadata: Metadata = { title: "Apps" };
 
 export const dynamic = "force-dynamic";
 
-export default async function AppsPage({ searchParams }: { searchParams: Promise<{ new?: string }> }) {
-  const { new: fresh } = await searchParams;
+export default async function AppsPage() {
   // The page gates itself: the layout's gate does not run again on a client-side navigation.
   await requirePageAccess();
   const tenantId = await currentTenantId();
-  const [apps, collections] = await Promise.all([listApps(tenantId), listCollections(tenantId)]);
+  const apps = await listApps(tenantId);
   return (
     <div className="space-y-10">
       <div className="flex items-center justify-between gap-4">
@@ -32,8 +31,8 @@ export default async function AppsPage({ searchParams }: { searchParams: Promise
       {apps.length === 0 ? (
         <NoAppsYet />
       ) : (
-        // A home screen of app icons on a phone, window cards from sm up. Hold an app to edit or delete apps (AppsGrid).
-        <AppsGrid apps={apps} collections={collections} fresh={fresh} />
+        // A horizontal card per app: its screen as it opens, then its name (AppCards).
+        <AppCards apps={apps} />
       )}
       {/* The record button on a computer screen (phones always have it in the tab bar). No appId: the decision model
           picks the app too, and the entry flies into its card. */}

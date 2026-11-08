@@ -4,6 +4,7 @@
  * and slim metal buttons on the sides. The screen is 390 × 844 (the app's own phone size), so a capture fits exactly.
  * `src` shows a capture; `children` draw on top of it (or alone, as a live screen). Every size is in container units of
  * the phone's width, so it is the same drawing at 240 px or 400 px.
+ * `bare`: the screen is the app itself (DemoPhone.tsx), 393 × 852, drawing its own status bar and Dynamic Island.
  */
 import Image from "next/image";
 import { cx } from "@/components/ui";
@@ -13,6 +14,7 @@ export function Phone({
   alt = "",
   sizes = "330px",
   priority,
+  bare,
   className,
   screenClassName,
   children,
@@ -21,6 +23,7 @@ export function Phone({
   alt?: string;
   sizes?: string;
   priority?: boolean;
+  bare?: boolean;
   className?: string;
   screenClassName?: string;
   children?: React.ReactNode;
@@ -38,11 +41,18 @@ export function Phone({
       <div className="phone-rim rounded-[15.5cqw] p-[1.15cqw]">
         {/* Black border around the display. */}
         <div className="rounded-[14.4cqw] bg-[#050505] p-[1.6cqw]">
-          <div className={cx("relative aspect-[390/844] overflow-hidden rounded-[12.8cqw] bg-white", screenClassName)}>
+          <div
+            className={cx(
+              "relative overflow-hidden rounded-[12.8cqw] bg-white",
+              // A live screen is clipped to the corners too, since a frame inside can ignore the radius alone.
+              bare ? "aspect-[393/852] [clip-path:inset(0_round_12.8cqw)]" : "aspect-[390/844]",
+              screenClassName,
+            )}
+          >
             {src && <Image src={src} alt={alt} fill sizes={sizes} priority={priority} className="object-cover object-top" />}
             {children}
-            <StatusBar />
-            <span aria-hidden className="absolute left-1/2 top-[1.35%] z-20 h-[4.2%] w-[31%] -translate-x-1/2 rounded-full bg-black" />
+            {!bare && <StatusBar />}
+            {!bare && <span aria-hidden className="absolute left-1/2 top-[1.35%] z-20 h-[4.2%] w-[31%] -translate-x-1/2 rounded-full bg-black" />}
           </div>
         </div>
       </div>

@@ -80,6 +80,9 @@ importers:
       '@livekit/rtc-node':
         specifier: ^1.1.0
         version: 1.1.0
+      '@mesh-gradient/core':
+        specifier: 2.0.2
+        version: 2.0.2
       '@modelcontextprotocol/server':
         specifier: ^2.3.1
         version: 2.3.1
@@ -2854,6 +2857,9 @@ packages:
 
   '@livekit/typed-emitter@3.0.0':
     resolution: {integrity: sha512-9bl0k4MgBPZu3Qu3R3xy12rmbW17e3bE9yf4YY85gJIQ3ezLEj/uzpKHWBsLaDoL5Mozz8QCgggwIBudYQWeQg==}
+
+  '@mesh-gradient/core@2.0.2':
+    resolution: {integrity: sha512-mqVu1NWiAaNBCOm7djseKXucNj3ds9mOKKXl0rS8glBg/UfSK1kle33K75HW316J/EwLim8GIx24DxYcQsNjdA==}
 
   '@modelcontextprotocol/client@2.3.1':
     resolution: {integrity: sha512-mIGZXpHsjnZ6lD+gD/WCMpR5k8yVQQ8nNFH1N0Srf7AvnwTUMYD6pvTY8ng2+He5FfV7YMZLmrjL7cLa/cc3dQ==}
@@ -12058,6 +12064,8 @@ snapshots:
       typescript: 5.9.3
 
   '@livekit/typed-emitter@3.0.0': {}
+
+  '@mesh-gradient/core@2.0.2': {}
 
   '@modelcontextprotocol/client@2.3.1':
     dependencies:

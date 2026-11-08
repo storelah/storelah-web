@@ -24,7 +24,9 @@ const stepTitle = "text-[1.25rem] font-bold tracking-[-0.03em] text-ink";
 const body = "mt-2 text-[15px] leading-6 text-ink-2";
 
 /**
- * How to add storelah to Claude, for anyone (linked from the landing's "Then let Claude analyse it." and its footer).
+ * How to add storelah to Claude: a help page for people who already have the app (linked quietly from the landing's
+ * footer; the landing's own call is the waitlist, and a member connects from Settings → Connected AIs). Public,
+ * because Claude's connector directory asks for setup documentation.
  * The steps are the ones Settings → Connected AIs gives a member (CONNECT_COPY in @storelah/shared/mcp/connected-ais,
  * web and phone): Claude's add-connector dialog filled in with storelah, or the link pasted as a custom connector, on
  * the web or the desktop app (the Claude phone app uses a connector but cannot add one); then Continue with Google on
@@ -45,7 +47,7 @@ export default function ClaudePage() {
       </header>
       <article className="w-full max-w-2xl pt-8 pb-24 sm:pt-12">
         <h1 className="text-balance text-[2rem] font-bold leading-[1.05] tracking-[-0.045em] text-ink sm:text-[2.5rem]">{title}</h1>
-        <p className="mt-3 text-[17px] leading-7 text-ink-2">Ask Claude about anything you keep in storelah.</p>
+        <p className="mt-3 text-[17px] leading-7 text-ink-2">Already have storelah? Add it to Claude, then ask Claude about anything you keep in it.</p>
 
         <ol className="mt-10 space-y-10">
           <li>

@@ -56,10 +56,18 @@ body {
 /*
   Below the fold, sections wait hidden for anime.js (Reveal.tsx), and so does the chat's exchange (ClaudeChat.tsx);
   without motion or script they are simply shown.
+
+  Without script nothing waits. Whatever waits for script (hidden, or at its start) says so where it is styled: its end
+  in a `(prefers-reduced-motion: reduce), (scripting: none)` block, or its start only under `(scripting: enabled)` (a
+  tour's steps). No list elsewhere names them.
 */
-[data-reveal],
-[data-chat] {
+[data-reveal] {
   opacity: 0;
+}
+@media (prefers-reduced-motion: reduce), (scripting: none) {
+  [data-reveal] {
+    opacity: 1;
+  }
 }
 @media (prefers-reduced-motion: reduce) {
   html {
@@ -67,10 +75,6 @@ body {
   }
   .enter {
     animation: none;
-  }
-  [data-reveal],
-  [data-chat] {
-    opacity: 1;
   }
 }
 
@@ -171,40 +175,279 @@ body {
   background: linear-gradient(90deg, #7c7e81, #c6c8cb 50%, #7c7e81);
 }
 
-/* "You just speak." (SpeakSequence.tsx): the caret and the fan of light it casts over the words. */
-.speak-caret {
-  background: #8fb8ff;
-  box-shadow:
-    0 0 6px 1px rgb(120 170 255 / 0.9),
-    0 0 18px 4px rgb(47 91 234 / 0.6);
-}
-.speak-cone {
-  width: 19rem;
-  height: 12rem;
-  margin-left: 1px;
-  filter: blur(9px);
-  mix-blend-mode: screen;
-}
-/* A fan of light, widening away from the caret. */
-.speak-cone-fan {
-  position: absolute;
-  inset: 0;
-  clip-path: polygon(0 44%, 100% 0, 100% 100%, 0 56%);
-  background: radial-gradient(ellipse 100% 70% at 0% 50%, rgb(215 230 255 / 0.95), rgb(110 155 255 / 0.55) 34%, rgb(47 91 234 / 0.12) 62%, rgb(47 91 234 / 0) 80%);
+/*
+  A demo phone's frame (DemoPhone.tsx): the app at its own 393 px, scaled to the screen. Script sets the scale (--s);
+  until then, or without script, CSS works it out: the screen is 94.5% of the phone's width (Phone.tsx's rim and border),
+  and tan(atan2(a, b)) is a / b as a plain number.
+*/
+.demo-frame {
+  transform: scale(var(--s, tan(atan2(94.5cqw, 393px))));
 }
 
-/* "Then let Claude analyse it." (ClaudeChat.tsx): the three dots that pulse, one after another, while Claude answers. */
-.chat-dot {
+/* Shared by the landing and the tours: the page's side gutters, kept clear of a phone's rounded corners. */
+:root {
+  --gutter-l: max(16px, env(safe-area-inset-left, 0px));
+  --gutter-r: max(16px, env(safe-area-inset-right, 0px));
+}
+
+/*
+  "You just speak." (SpeakSequence.tsx): a soft wave while you talk, your words in the same place once you stop, and the
+  table they drop into, quiet glass on the dark: hairlines only, the amount on the right.
+*/
+.sp {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: 100%;
+}
+.sp-voice {
+  position: relative;
+  z-index: 2;
+  display: grid;
+  place-items: center;
+  width: min(40rem, 100%);
+  height: 104px;
+}
+.sp-wave {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  opacity: 0;
+  filter: drop-shadow(0 0 10px rgb(120 170 255 / 0.5));
+}
+.sp-wave path {
+  fill: none;
+  stroke-linecap: round;
+  vector-effect: non-scaling-stroke;
+}
+.sp-wave .w1 {
+  stroke-width: 2.4;
+}
+.sp-wave .w2 {
+  stroke-width: 1.5;
+  opacity: 0.55;
+}
+.sp-wave .w3 {
+  stroke-width: 1.1;
+  opacity: 0.35;
+}
+.sp-said {
+  position: relative;
+  padding: 0 8px;
+  color: #ffffff;
+  font-size: 19px;
+  font-weight: 500;
+  line-height: 1.4;
+  letter-spacing: -0.02em;
+  text-wrap: balance;
+}
+.sp-said .seg {
+  display: inline-block;
+  transform-origin: left center;
+}
+.sp-said .w {
+  display: inline-block;
+  opacity: 0;
+}
+.sp-table {
+  position: relative;
+  z-index: 1;
+  width: min(46rem, 100%);
+  margin-top: 28px;
+  overflow: hidden;
+  border: 1px solid rgb(255 255 255 / 0.09);
+  border-radius: 20px;
+  background: rgb(255 255 255 / 0.045);
+  backdrop-filter: blur(16px);
+  text-align: left;
+}
+.sp-top {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  padding: 16px 20px 10px;
+}
+.sp-top p {
+  color: #ffffff;
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+.sp-top span {
+  color: rgb(255 255 255 / 0.4);
+  font-size: 12px;
+  font-weight: 500;
+}
+/* On a phone each row is two lines, the place under the item, the amount on the right. */
+.sp-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas: "item amt" "loc amt";
+  align-items: center;
+  column-gap: 16px;
+  row-gap: 1px;
+  padding: 11px 20px;
+  border-top: 1px solid rgb(255 255 255 / 0.07);
+  color: #ffffff;
+  font-size: 15px;
+  line-height: 20px;
+}
+.sp-row > span {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.sp-row .c-item {
+  grid-area: item;
+  font-weight: 500;
+}
+.sp-row .c-loc {
+  grid-area: loc;
+  color: rgb(255 255 255 / 0.5);
+  font-size: 13px;
+  line-height: 18px;
+}
+.sp-row .c-amt {
+  grid-area: amt;
+  text-align: right;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+.sp-row .c-cat,
+.sp-row .c-when,
+.sp-row.head {
+  display: none;
+}
+@media (min-width: 640px) {
+  .sp-voice {
+    height: 124px;
+  }
+  .sp-said {
+    font-size: 26px;
+  }
+  .sp-top {
+    padding: 18px 24px 8px;
+  }
+  .sp-row {
+    grid-template-columns: minmax(0, 1.25fr) minmax(0, 1.5fr) minmax(0, 0.95fr) minmax(0, 0.75fr) minmax(0, 0.8fr);
+    grid-template-areas: none;
+    height: 52px;
+    padding: 0 24px;
+    font-size: 14px;
+  }
+  .sp-row .c-item,
+  .sp-row .c-loc,
+  .sp-row .c-amt {
+    grid-area: auto;
+  }
+  .sp-row .c-loc,
+  .sp-row .c-cat,
+  .sp-row .c-when {
+    display: block;
+    color: rgb(255 255 255 / 0.58);
+    font-size: 14px;
+    line-height: 20px;
+  }
+  .sp-row.head {
+    display: grid;
+    height: 34px;
+    border-top: 0;
+    color: rgb(255 255 255 / 0.34);
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+  }
+  .sp-row.head > span {
+    color: inherit;
+    font-size: inherit;
+    font-weight: inherit;
+  }
+}
+/* The new row is closed until it opens for your words; the bottom row makes way, so the scene keeps its height. */
+.sp-new {
+  height: 0;
+  overflow: hidden;
+}
+.sp-new [data-cell] {
+  opacity: 0;
+}
+.sp-old {
+  overflow: hidden;
+}
+/* Without script or with reduced motion: your words, and the row they made, still. */
+@media (prefers-reduced-motion: reduce), (scripting: none) {
+  .sp-said .w,
+  .sp-new [data-cell] {
+    opacity: 1;
+  }
+  .sp-new {
+    height: auto;
+  }
+  .sp-old {
+    display: none;
+  }
+}
+
+/*
+  "Then let Claude analyse it." (ClaudeChat.tsx): the exchange straight on the page. While it plays (`.streaming`), the
+  question, the call and each word wait hidden, and the chart's bars wait at zero; without script or motion it is there.
+*/
+.chat {
+  display: flex;
+  flex-direction: column;
+  width: min(38rem, 100%);
+  margin: 0 auto;
+  color: var(--color-ink);
+  text-align: left;
+}
+.chat-body {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.msg-q {
+  align-self: flex-end;
+  max-width: 85%;
+  padding: 10px 16px;
+  border-radius: 20px;
+  background: #f0f0f2;
+  font-size: 15px;
+  line-height: 22px;
+}
+.chat.streaming .msg-q,
+.chat.streaming .tool {
+  opacity: 0;
+}
+.tool-wrap {
+  position: relative;
+  align-self: flex-start;
+  display: flex;
+  flex-direction: column;
+}
+.tool-wrap .dots {
+  position: absolute;
+  left: 2px;
+  top: 0;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  height: 32px;
+  opacity: 0;
+}
+.dots i {
   width: 6px;
   height: 6px;
-  border-radius: 999px;
-  background: #8b8b94;
+  border-radius: 50%;
+  background: var(--color-ink-3);
   animation: chat-dot 1s ease-in-out infinite;
 }
-.chat-dot:nth-child(2) {
+.dots i:nth-child(2) {
   animation-delay: 150ms;
 }
-.chat-dot:nth-child(3) {
+.dots i:nth-child(3) {
   animation-delay: 300ms;
 }
 @keyframes chat-dot {
@@ -219,28 +462,424 @@ body {
     transform: translateY(-3px);
   }
 }
+/* The connector call, as Claude shows one: the connector's mark, its words, a chevron that opens what it read. */
+.tool {
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  height: 32px;
+  padding: 0 4px 0 0;
+  border-radius: 8px;
+  color: #6b6b73;
+  font-size: 15px;
+  cursor: pointer;
+  transition: color 0.15s;
+}
+.tool:hover,
+.tool[aria-expanded="true"] {
+  color: #3f3f46;
+}
+.tool:focus-visible {
+  outline: 2px solid var(--color-brand);
+  outline-offset: 2px;
+}
+.tool .sph {
+  width: 20px;
+  height: 20px;
+  flex: none;
+  border-radius: 50%;
+  box-shadow:
+    0 0 0 2px #ffffff,
+    0 0 0 3px #ececef;
+}
+.tool .chev {
+  flex: none;
+  color: var(--color-ink-3);
+  transition: transform 0.2s ease;
+}
+.tool[aria-expanded="true"] .chev {
+  transform: rotate(90deg);
+}
+.tool-detail {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transition:
+    grid-template-rows 0.25s ease,
+    opacity 0.25s ease;
+}
+.tool-detail.open {
+  grid-template-rows: 1fr;
+  opacity: 1;
+}
+.tool-detail > div {
+  overflow: hidden;
+}
+.tool-detail p {
+  margin: 6px 0 0 9px;
+  padding-left: 20px;
+  border-left: 1.5px solid #e6e6e9;
+  color: var(--color-ink-3);
+  font-size: 14px;
+  line-height: 20px;
+}
+.answer {
+  font-size: 15px;
+  line-height: 24px;
+  text-wrap: pretty;
+}
+.answer b {
+  font-weight: 700;
+}
+.chat .w {
+  transition: opacity 0.14s ease;
+}
+.chat.streaming .w:not(.on) {
+  opacity: 0;
+}
+/* The answer's chart: one bar a category, the largest in storelah blue, the rest lighter; each named and valued. */
+.bars {
+  margin: 14px 0 16px;
+  padding: 14px 16px 10px;
+  border: 1px solid #ececef;
+  border-radius: 16px;
+  transition: opacity 0.2s ease;
+}
+.bars figcaption {
+  margin-bottom: 6px;
+  color: var(--color-ink-3);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 18px;
+}
+.bar {
+  display: grid;
+  grid-template-columns: 5.4em minmax(0, 1fr) 2.4em;
+  align-items: center;
+  column-gap: 10px;
+  height: 26px;
+  color: var(--color-ink-2);
+  font-size: 13px;
+  line-height: 18px;
+}
+.bar.hi {
+  color: var(--color-ink);
+  font-weight: 700;
+}
+.bv {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.bt {
+  position: relative;
+  height: 10px;
+}
+.bt i {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  border-radius: 0 4px 4px 0;
+  background: #a8bcf6;
+  transform-origin: left;
+  transition:
+    transform 0.6s cubic-bezier(0.22, 1, 0.36, 1) calc(var(--k) * 80ms),
+    background-color 0.15s;
+}
+.bar.hi .bt i {
+  background: var(--color-brand);
+}
+.bar:not(.hi):hover .bt i {
+  background: #8ea8f2;
+}
+.chat.streaming .bars:not(.on) {
+  opacity: 0;
+}
+.chat.streaming .bars:not(.on) .bt i {
+  transform: scaleX(0);
+}
+/* Its share of the month, on hover. */
+.bt i::after {
+  content: attr(data-tip);
+  position: absolute;
+  left: 0;
+  bottom: calc(100% + 6px);
+  padding: 3px 8px;
+  border-radius: 8px;
+  background: var(--color-ink);
+  color: #ffffff;
+  font-size: 11px;
+  font-style: normal;
+  font-weight: 600;
+  line-height: 16px;
+  white-space: nowrap;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.12s;
+}
+.bar:hover .bt i::after {
+  opacity: 1;
+}
+/* The takeaways: short, each led in bold. */
+.takes {
+  display: grid;
+  gap: 4px;
+}
+.takes li {
+  position: relative;
+  padding-left: 18px;
+}
+.takes li::before {
+  content: "";
+  position: absolute;
+  left: 4px;
+  top: calc(0.5lh - 2.5px);
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: currentColor;
+}
+.chat.streaming .takes li:not(:has(.w.on))::before {
+  opacity: 0;
+}
+.composer {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 56px;
+  margin-top: 28px;
+  padding: 0 10px;
+  border: 1px solid #e6e6e9;
+  border-radius: 999px;
+  background: #ffffff;
+  color: var(--color-ink-3);
+  font-size: 15px;
+  box-shadow: 0 6px 20px -14px rgb(10 10 10 / 0.25);
+}
+.composer .ph {
+  flex: 1;
+}
+.composer .round {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+}
+.composer .plus {
+  border: 1px solid #e6e6e9;
+  color: var(--color-ink-2);
+}
+.composer .send {
+  background: #dfe0e3;
+  color: #ffffff;
+}
+@media (min-width: 640px) {
+  .msg-q,
+  .answer {
+    font-size: 16px;
+  }
+  .msg-q {
+    line-height: 24px;
+  }
+  .answer {
+    line-height: 26px;
+  }
+}
 @media (prefers-reduced-motion: reduce) {
-  .chat-dot {
+  .dots i {
     animation: none;
+  }
+  .bt i {
+    transition: none;
   }
 }
 
-/* Magic UI Ripple's keyframes (src/components/magicui/Ripple.tsx). */
-@keyframes ripple {
-  0%,
-  100% {
-    transform: translate(-50%, -50%) scale(1);
+/*
+  The mesh gradient (MeshBackdrop.tsx), in the brand's four blues: the canvas once it draws, the same colours as a CSS
+  gradient until then (or without WebGL), and a quiet navy shade so white words on it stay readable.
+*/
+.mesh {
+  overflow: hidden;
+  pointer-events: none;
+  background:
+    radial-gradient(60% 70% at 78% 30%, #90e0ef, rgb(144 224 239 / 0) 70%),
+    radial-gradient(55% 60% at 60% 85%, #00b4d8, rgb(0 180 216 / 0) 70%),
+    linear-gradient(120deg, #03045e 0%, #0077b6 55%, #00b4d8 100%);
+}
+.mesh .mesh-canvas {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.mesh::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+/* "See it in the app.": the shade sits behind the line at the top. */
+.mesh-live::after {
+  background: radial-gradient(70% 34% at 50% 14%, rgb(3 4 94 / 0.5), rgb(3 4 94 / 0) 72%);
+}
+.live-line {
+  color: #ffffff;
+  font-size: 2.25rem;
+  font-weight: 700;
+  line-height: 1.05;
+  letter-spacing: -0.045em;
+  text-shadow: 0 2px 22px rgb(3 4 94 / 0.45);
+  text-wrap: balance;
+}
+.live-phone {
+  width: min(72vw, 330px, calc((100svh - 190px) * 0.4754));
+  margin: 28px auto 0;
+}
+@media (min-width: 640px) {
+  .live-line {
+    font-size: 3.25rem;
   }
-  50% {
-    transform: translate(-50%, -50%) scale(0.9);
+  .live-phone {
+    width: min(330px, calc((100svh - 210px) * 0.4754));
+    margin-top: 36px;
   }
 }
-.animate-ripple {
-  animation: ripple var(--duration, 2s) ease calc(var(--i, 0) * 0.2s) infinite;
+
+/*
+  "Our templates." (TemplateCards.tsx): one row of tall cards, as tall as the screen allows, starting in line with the
+  page and running off its right edge; it scrolls sideways. No shadows: a hairline edge only.
+*/
+.templates {
+  padding-top: 72px;
+  padding-bottom: 40px;
+}
+.tcards {
+  --card-h: max(340px, calc(100svh - 290px));
+  --card-w: calc(var(--card-h) * 0.56);
+  --lead: max(var(--gutter-l), calc((100vw - 1120px) / 2));
+  display: flex;
+  gap: 20px;
+  /* The row scrolls sideways, so it clips: 8 px of room above and below holds a card's hover lift and focus ring, taken
+     back from the margins so nothing moves. */
+  margin: 32px -1rem -4px;
+  padding: 8px 24px 8px var(--lead);
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scroll-snap-type: x proximity;
+  scroll-padding-left: var(--lead);
+  scrollbar-width: none;
+  list-style: none;
+}
+.tcards::-webkit-scrollbar {
+  display: none;
+}
+.tcard-slot {
+  flex: 0 0 var(--card-w);
+  scroll-snap-align: start;
+}
+.tcard {
+  position: relative;
+  display: grid;
+  grid-template-rows: 4fr 1fr;
+  height: var(--card-h);
+  overflow: hidden;
+  border: 1px solid #e9e9ec;
+  border-radius: 20px;
+  background: #ffffff;
+  color: var(--color-ink);
+  transition:
+    transform 0.3s cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 0.2s;
+}
+a.tcard:hover {
+  transform: translateY(-4px);
+  border-color: var(--color-line-strong);
+}
+a.tcard:focus-visible {
+  outline: 2px solid var(--color-brand);
+  outline-offset: 4px;
+}
+.tcard-img {
+  position: relative;
+  overflow: hidden;
+  border-bottom: 1px solid #f0f0f2;
+}
+/* The screen fades out where the card cuts it, so no chart or row ends mid-way. */
+.tcard-img::after {
+  content: "";
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  height: 22%;
+  background: linear-gradient(rgb(255 255 255 / 0), #ffffff);
+  pointer-events: none;
+}
+.tcard-name {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 0 22px;
+  font-size: 22px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+.tcard-name .go {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background: #f4f4f5;
+  transition:
+    transform 0.25s cubic-bezier(0.22, 1, 0.36, 1),
+    background-color 0.2s;
+}
+a.tcard:hover .go {
+  transform: translateX(3px);
+  background: var(--color-ink);
+  color: #ffffff;
+}
+/* Still to come: a light outline and the words. */
+.tcard.later {
+  place-items: center;
+  grid-template-rows: none;
+  border-color: #ececef;
+  background: transparent;
+  color: #a1a1aa;
+  font-size: 17px;
+  font-weight: 500;
+}
+@media (max-width: 767px) {
+  .templates {
+    padding-top: 64px;
+    padding-bottom: 28px;
+  }
+  .tcards {
+    --card-h: max(320px, calc(100svh - 250px));
+    --card-w: min(76vw, calc(var(--card-h) * 0.56));
+    gap: 14px;
+    margin-top: 20px;
+    padding-right: var(--gutter-r);
+    scroll-snap-type: x mandatory;
+  }
+  .tcard-name {
+    padding: 0 18px;
+    font-size: 19px;
+  }
 }
 @media (prefers-reduced-motion: reduce) {
-  .animate-ripple {
-    animation: none;
+  .tcard,
+  .tcard-name .go {
+    transition: none;
+  }
+  a.tcard:hover {
+    transform: none;
   }
 }
 
@@ -275,5 +914,672 @@ body {
   .hero-shiny,
   .hero-wave-bar {
     animation: none;
+  }
+}
+
+/*
+  A template's tour (/tour/[slug], TemplateFlow.tsx): its story down the left, one short line a step, its phone pinned
+  on the right. It opens and closes on the mesh gradient, full bleed, its line in white; the steps between stay white.
+*/
+.tbar {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  height: 56px;
+  padding: 0 var(--gutter-r) 0 var(--gutter-l);
+  pointer-events: none;
+}
+.tbar a {
+  display: inline-flex;
+  align-items: center;
+  height: 36px;
+  padding: 0 4px;
+  border-radius: 999px;
+  color: #ffffff;
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  text-shadow: 0 1px 12px rgb(3 4 94 / 0.45);
+  pointer-events: auto;
+}
+.tbar a:hover {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.tbar a:focus-visible,
+.endrow a:focus-visible {
+  outline: 2px solid var(--color-brand);
+  outline-offset: 3px;
+}
+@media (min-width: 640px) {
+  .tbar {
+    height: 72px;
+    padding: 0 max(32px, env(safe-area-inset-right, 0px)) 0 max(32px, env(safe-area-inset-left, 0px));
+  }
+}
+.endrow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 24px;
+  max-width: 1120px;
+  margin: 0 auto;
+  padding: 56px var(--gutter-r) 64px var(--gutter-l);
+  scroll-snap-align: end;
+}
+.endrow a {
+  display: inline-flex;
+  align-items: center;
+  height: 48px;
+  padding: 0 22px;
+  border: 1px solid #e6e6e9;
+  border-radius: 999px;
+  background: #ffffff;
+  color: var(--color-ink);
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  transition:
+    background-color 0.15s,
+    border-color 0.15s;
+}
+.endrow a:hover {
+  background: var(--color-surface);
+  border-color: #dfe0e3;
+}
+.endrow a.next {
+  margin-left: auto;
+  background: var(--color-ink);
+  border-color: var(--color-ink);
+  color: #ffffff;
+}
+.endrow a.next:hover {
+  background: #2a2a2e;
+}
+/* A phone's width: the tour ends on its closing scene. The row sits on the closing band, under the line, its two buttons
+   one above the other at full width, and the page ends there. Scrolling on to a row below the scene pushed the closing
+   line up under the pinned phone, and the two buttons, too wide for one line, wrapped apart. */
+@media (max-width: 767px) {
+  :root {
+    --tour-end-h: 134px;
+  }
+  .ch-steps > .step.closing {
+    padding-bottom: calc(28px + var(--tour-end-h));
+  }
+  .endrow {
+    position: relative;
+    z-index: 4;
+    flex-direction: column;
+    flex-wrap: nowrap;
+    align-items: stretch;
+    gap: 10px;
+    height: var(--tour-end-h);
+    margin-top: calc(-1 * var(--tour-end-h));
+    padding: 0 var(--gutter-r) 28px var(--gutter-l);
+  }
+  .endrow a {
+    justify-content: center;
+  }
+  .endrow a.next {
+    margin-left: 0;
+  }
+}
+.flow {
+  --head: 120px;
+  position: relative;
+  isolation: isolate;
+  background: #ffffff;
+  padding-left: var(--gutter-l);
+  padding-right: var(--gutter-r);
+}
+.chapter {
+  --ph-w: max(200px, min(340px, calc((100svh - var(--head) - 36px) * 0.4754)));
+  --ph-h: calc(var(--ph-w) * 2.104);
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  column-gap: clamp(28px, 6vw, 96px);
+  max-width: 1120px;
+  margin: 0 auto;
+}
+.ch-phone {
+  grid-column: 2;
+  grid-row: 1;
+}
+.ch-steps {
+  grid-column: 1;
+  grid-row: 1;
+}
+.pin {
+  position: sticky;
+  top: calc((100svh - var(--ph-h)) / 2);
+  width: var(--ph-w);
+}
+/* Each line is about one screen and snaps as the landing's scenes do (the page's mandatory snapping; every stop kept, as
+   `snap-start snap-always` there). The last line rests level with the phone, and both leave together. */
+.step {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  height: 100svh;
+  scroll-snap-align: start;
+  scroll-snap-stop: always;
+}
+.ch-steps > .step:last-child {
+  height: var(--ph-h);
+  scroll-snap-align: center;
+}
+.step-in {
+  width: 100%;
+  max-width: 31rem;
+  margin-left: auto;
+}
+.step .line {
+  color: var(--color-ink);
+  font-size: clamp(1.5rem, 2.5vw, 2.125rem);
+  font-weight: 700;
+  line-height: 1.14;
+  letter-spacing: -0.035em;
+  text-wrap: balance;
+}
+.step .big {
+  margin-top: 8px;
+  color: var(--color-ink);
+  font-size: clamp(3.25rem, 6.6vw, 5.5rem);
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: -0.05em;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.step .big small {
+  margin-left: 0.14em;
+  color: var(--color-ink-2);
+  font-size: 0.36em;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+.step.intro .line,
+.step.closing .line {
+  color: #ffffff;
+  font-size: clamp(2.25rem, 4.4vw, 3.75rem);
+  letter-spacing: -0.045em;
+  text-shadow: 0 2px 22px rgb(3 4 94 / 0.4);
+}
+.step.closing {
+  position: relative;
+}
+@media (min-width: 768px) {
+  .ch-steps > .step.closing {
+    margin-top: calc((100svh - var(--ph-h)) / 2);
+  }
+  .chapter {
+    padding-bottom: calc((100svh - var(--ph-h)) / 2);
+  }
+}
+/* The bands: placed by script, behind the intro and around the closing line, full bleed. */
+.mesh-band {
+  position: absolute;
+  z-index: -1;
+  top: 0;
+  left: 50%;
+  width: 100vw;
+  height: 100svh;
+  margin-left: -50vw;
+}
+.mesh-band-closing {
+  top: auto;
+  bottom: 0;
+}
+.mesh-band::after {
+  background: radial-gradient(48% 62% at 27% 50%, rgb(3 4 94 / 0.5), rgb(3 4 94 / 0) 72%);
+}
+.viz {
+  margin-top: 28px;
+  font-family: var(--font-geist-sans), system-ui, sans-serif;
+}
+/*
+  Each step's pieces come in when it is the one in view (`.on`; `--d` staggers them). Each rule below draws its piece as
+  it ends; where it starts, it says once, in the `(scripting: enabled)` block after them, so without script every piece
+  is simply there.
+*/
+.ri {
+  transition:
+    opacity 0.5s ease,
+    transform 0.55s cubic-bezier(0.22, 1, 0.36, 1);
+  transition-delay: calc(var(--d, 0) * 1ms);
+}
+/* Commitments stacking up into their total. */
+.cbar {
+  display: flex;
+  gap: 3px;
+  height: 14px;
+}
+.cbar i {
+  flex: var(--w) 1 0;
+  border-radius: 4px;
+  background: var(--color-cal-commit);
+  transform-origin: left;
+  transition: transform 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+  transition-delay: calc(150ms + var(--k) * 170ms);
+}
+.clist2 {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px 28px;
+  margin-top: 16px;
+  font-size: 15px;
+  line-height: 22px;
+}
+.clist2 li {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  transition:
+    opacity 0.35s ease,
+    transform 0.35s ease;
+  transition-delay: calc(150ms + var(--k) * 170ms);
+}
+.clist2 span,
+.lbar-key span,
+.split-key span {
+  color: var(--color-ink-2);
+}
+.clist2 b,
+.split-key b {
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+.clist2 i {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-right: 8px;
+  border-radius: 2px;
+  background: var(--color-cal-commit);
+  vertical-align: 1px;
+}
+/* What is left of the salary. */
+.lbar {
+  display: flex;
+  gap: 3px;
+  height: 14px;
+}
+.lbar i {
+  flex-basis: 0;
+  border-radius: 4px;
+}
+.lbar .c {
+  background: #e6e6e9;
+}
+.lbar .l {
+  background: var(--color-b2);
+  transform-origin: left;
+  transition: transform 0.7s cubic-bezier(0.22, 1, 0.36, 1) 0.25s;
+}
+.lbar-key,
+.split-key {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  margin-top: 12px;
+  font-size: 15px;
+  line-height: 22px;
+}
+.lbar-key em,
+.split-key em {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-right: 8px;
+  border-radius: 2px;
+  vertical-align: 1px;
+}
+/* Keep and spend, settling at their shares (from where they were, `--from`): by width only, as what is left above. */
+.split {
+  display: flex;
+  gap: 3px;
+  height: 14px;
+}
+.split i {
+  flex: var(--to) 1 0;
+  border-radius: 4px;
+  transition: flex-grow 0.9s cubic-bezier(0.22, 1, 0.36, 1) 0.3s;
+}
+.split .soft {
+  background: var(--color-b3);
+}
+.split .strong {
+  background: var(--color-b2);
+}
+/* To-do: the two lists, where it went, the week, the tick. */
+.pills,
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.chips {
+  gap: 8px;
+}
+.pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 40px;
+  padding: 0 16px;
+  border: 1px solid #e6e6e9;
+  border-radius: 999px;
+  background: #ffffff;
+  color: var(--color-ink);
+  font-size: 15px;
+  font-weight: 600;
+  box-shadow: 0 6px 16px -12px rgb(10 10 10 / 0.3);
+}
+.pill i {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+}
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 36px;
+  padding: 0 14px;
+  border-radius: 999px;
+  background: var(--color-surface);
+  color: var(--color-ink);
+  font-size: 15px;
+  font-weight: 500;
+}
+.chip i {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+}
+.mweek {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+  max-width: 27rem;
+}
+.mweek .tile {
+  display: grid;
+  align-content: start;
+  gap: 1px;
+  min-height: 76px;
+  padding: 9px 8px;
+  border-radius: 12px;
+  background: var(--color-surface);
+  color: var(--color-ink-2);
+  font-size: 12px;
+  line-height: 18px;
+}
+/* The day picked, tinted as the phone tints it: the app's own colour (the tour's accent) at 12% on white, or the blue. */
+.mweek .tile.on {
+  background: color-mix(in srgb, var(--tour-accent, var(--color-b2)) 12%, #ffffff);
+}
+.mweek b {
+  margin-bottom: 2px;
+  color: var(--color-ink);
+  font-size: 14px;
+  font-weight: 600;
+}
+.mweek small {
+  display: block;
+  font-size: 12px;
+  white-space: nowrap;
+}
+.mweek em {
+  font-size: 15px;
+  font-style: normal;
+  font-weight: 600;
+}
+.mweek em.w {
+  color: var(--color-list-1-ink);
+}
+.mweek em.p {
+  color: var(--color-list-2-ink);
+}
+.tickrow {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  max-width: 22rem;
+  padding: 12px 16px;
+  border: 1px solid #ececee;
+  border-radius: 16px;
+  background: #ffffff;
+  font-size: 16px;
+}
+/* Ticked in the app's colour, as its phone ticks it (the tour's accent), or the page's blue; its words struck out. */
+.tickrow .c {
+  position: relative;
+  flex: none;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: var(--tour-accent, var(--color-b2));
+  box-shadow: inset 0 0 0 1.5px var(--tour-accent, var(--color-b2));
+  transition:
+    background-color 0.25s ease 0.5s,
+    box-shadow 0.25s ease 0.5s;
+}
+.tickrow .c svg {
+  position: absolute;
+  inset: 0;
+  transition: opacity 0.2s ease 0.62s;
+}
+.tickrow .t {
+  position: relative;
+  color: var(--color-ink-3);
+  transition: color 0.25s ease 0.6s;
+}
+.tickrow .t::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 52%;
+  height: 1.5px;
+  background: var(--color-ink-3);
+  transform-origin: left;
+  transition: transform 0.3s ease 0.65s;
+}
+/* Where each piece starts, until its step is in view: only where script is there to bring it in. */
+@media (scripting: enabled) {
+  .step:not(.on) .ri {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+  .step:not(.on) .cbar i,
+  .step:not(.on) .lbar .l,
+  .step:not(.on) .tickrow .t::after {
+    transform: scaleX(0);
+  }
+  .step:not(.on) .clist2 li {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  .step:not(.on) .split i {
+    flex-grow: var(--from);
+  }
+  .step:not(.on) .tickrow .c {
+    background-color: transparent;
+    box-shadow: inset 0 0 0 1.5px #c4c4cc;
+  }
+  .step:not(.on) .tickrow .c svg {
+    opacity: 0;
+  }
+  .step:not(.on) .tickrow .t {
+    color: inherit;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ri,
+  .cbar i,
+  .clist2 li,
+  .lbar .l,
+  .split i,
+  .tickrow .c,
+  .tickrow .c svg,
+  .tickrow .t,
+  .tickrow .t::after {
+    transition: none;
+  }
+}
+/* A phone's width: the phone pins to the top, smaller, and the lines pass beneath it. */
+@media (max-width: 767px) {
+  .chapter {
+    --ph-w: max(150px, min(190px, calc(44svh * 0.4754)));
+    --ext: 0px;
+    display: block;
+  }
+  .ch-steps > .step:last-child {
+    height: auto;
+    scroll-snap-align: end;
+  }
+  .ch-phone {
+    position: sticky;
+    top: 0;
+    z-index: 3;
+    display: flex;
+    justify-content: center;
+    margin: 0 calc(-1 * var(--gutter-r)) 0 calc(-1 * var(--gutter-l));
+    padding: 10px 0 22px;
+    background: linear-gradient(#ffffff 86%, rgb(255 255 255 / 0));
+  }
+  .pin {
+    position: static;
+  }
+  .step {
+    height: auto;
+    min-height: calc(100svh - var(--ph-w) * 2.104 - 32px);
+    padding: 8px 0 28px;
+    scroll-snap-align: end;
+  }
+  .step-in {
+    margin-left: 0;
+  }
+  /* The bands sit over the lines that pass under the pinned phone (so none shows through it), below the phone and
+     their own line. The closing one reaches up behind the phone only once its line has reached it. */
+  .chapter.meshy {
+    --ext: var(--hh, 0px);
+  }
+  .mesh-band {
+    z-index: 1;
+  }
+  .mesh-band-closing {
+    height: calc(100svh - var(--ph-w) * 2.104 - 32px);
+  }
+  .step.intro,
+  .step.closing {
+    position: relative;
+    z-index: 2;
+  }
+  .chapter.meshy .ch-phone {
+    background: transparent;
+  }
+  .chapter:not(.meshy) .mesh-band:not(.mesh-band-closing) {
+    mask-image: linear-gradient(#000 calc(100% - 110px), transparent);
+  }
+  .mesh-band::after {
+    background: radial-gradient(95% 42% at 30% 76%, rgb(3 4 94 / 0.5), rgb(3 4 94 / 0) 72%);
+  }
+  .step .line {
+    font-size: 1.5rem;
+  }
+  .step .big {
+    font-size: 3.25rem;
+  }
+  .viz {
+    margin-top: 20px;
+  }
+  .clist2 {
+    gap: 4px 18px;
+    font-size: 14px;
+  }
+  .mweek {
+    gap: 5px;
+  }
+  .mweek .tile {
+    min-height: 70px;
+    padding: 7px;
+  }
+  .mweek small {
+    font-size: 11px;
+  }
+}
+/*
+  Reduced motion: nothing pins and nothing glides (docs/design/ui-libraries.md). The phone stands still on the tour's
+  last step (TemplateFlow.tsx), and the lines are one plain column that scrolls freely, each its own height: on a wide
+  screen beside the phone, which starts level with the first line after the intro; on a phone's width under it, the
+  phone opening the tour on the intro's band. The intro and the closing keep a band of their own.
+*/
+@media (prefers-reduced-motion: reduce) {
+  html:has(.flow) {
+    scroll-snap-type: none;
+  }
+  .pin {
+    position: static;
+  }
+  /* In flow, but still a layer over the intro's band on a phone's width. */
+  .ch-phone {
+    position: relative;
+  }
+  .step,
+  .ch-steps > .step:last-child {
+    height: auto;
+    min-height: 0;
+    padding-top: 40px;
+    padding-bottom: 40px;
+    scroll-snap-align: none;
+  }
+  .step.intro,
+  .ch-steps > .step.closing {
+    min-height: 60svh;
+  }
+}
+@media (prefers-reduced-motion: reduce) and (min-width: 768px) {
+  .chapter {
+    padding-bottom: 0;
+  }
+  .ch-steps {
+    display: contents;
+  }
+  .ch-steps > .step {
+    grid-column: 1;
+  }
+  .ch-steps > .step.closing {
+    margin-top: 0;
+  }
+  .ch-phone {
+    grid-column: 2;
+    grid-row: 2 / span var(--n, 5);
+    align-self: start;
+    padding-top: 40px;
+  }
+}
+@media (prefers-reduced-motion: reduce) and (max-width: 767px) {
+  .ch-phone {
+    padding-top: 64px;
+    background: none;
+  }
+  .step.intro {
+    min-height: 0;
+    padding-top: 12px;
+  }
+  /* The end row still sits on the closing band, under its line. */
+  .ch-steps > .step.closing {
+    padding-bottom: calc(28px + var(--tour-end-h));
+  }
+  .chapter:not(.meshy) .mesh-band:not(.mesh-band-closing) {
+    mask-image: none;
   }
 }

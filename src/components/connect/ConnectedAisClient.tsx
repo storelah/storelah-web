@@ -57,10 +57,16 @@ export function DisconnectButton({ clientId, name }: { clientId: string; name: s
       </span>
     );
   }
+  // Quiet until pointed at: plain words, turning red on hover. The red button comes with the question.
   return (
-    <Button variant="secondary" size="sm" className="shrink-0" onClick={() => setState("confirm")}>
+    <button
+      type="button"
+      className="-mr-3 inline-flex h-9 shrink-0 items-center rounded-[var(--radius-pill)] px-3 text-sm font-medium text-ink-2 transition hover:bg-bad/10 hover:text-bad focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-surface-2 active:scale-[0.98]"
+      aria-label={`Disconnect ${name}`}
+      onClick={() => setState("confirm")}
+    >
       Disconnect
-    </Button>
+    </button>
   );
 }
 

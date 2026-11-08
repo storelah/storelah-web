@@ -6,12 +6,7 @@
 // insert first. A row is one button (both halves): `onRowPress` opens it. Every column, its width and each cell's words
 // come from the fields as data (grid.ts), so any table draws through it.
 import { memo, useMemo } from "react";
-import {
-  ActivityIndicator,
-  ScrollView,
-  StyleSheet,
-  View,
-} from "react-native";
+import { ActivityIndicator, ScrollView, StyleSheet, View } from "react-native";
 
 import { Icon } from "@/ui/Icon";
 import { PressableScale } from "@/ui/Pressable";
@@ -62,7 +57,14 @@ export function DataGrid<R extends GridRow>({
   const pinned = useMemo(() => identifyingField(fields), [fields]);
   const rest = useMemo(() => fields.filter((f) => f !== pinned), [fields, pinned]);
   const widths = useMemo(
-    () => rest.map((f) => columnWidth(f, sorted.map((r) => r.data[f.key]), estimateWidth)),
+    () =>
+      rest.map((f) =>
+        columnWidth(
+          f,
+          sorted.map((r) => r.data[f.key]),
+          estimateWidth,
+        ),
+      ),
     [rest, sorted],
   );
   const line = { borderColor: ink.line };
@@ -80,16 +82,19 @@ export function DataGrid<R extends GridRow>({
     <View testID={testID} accessibilityRole="list">
       <View style={styles.grid}>
         {/* The pinned columns: the ID gutter and the identifying field. */}
-        <View
-          style={[styles.pinned, { boxShadow: G.pinShadow, backgroundColor: ink.bg }]}
-          testID={`${testID}-pinned`}
-        >
+        <View style={[styles.pinned, { boxShadow: G.pinShadow, backgroundColor: ink.bg }]} testID={`${testID}-pinned`}>
           <View style={styles.row}>
             {head(null, GRID.id, "id")}
             {pinned ? head(pinned, GRID.pinned, pinned.key) : null}
           </View>
           {pending.map((p) => (
-            <View key={p.key} style={styles.row} accessible accessibilityLabel={p.text} accessibilityState={{ busy: true }}>
+            <View
+              key={p.key}
+              style={styles.row}
+              accessible
+              accessibilityLabel={p.text}
+              accessibilityState={{ busy: true }}
+            >
               <View style={[styles.cell, styles.body, line, { width: GRID.id }]}>
                 <ActivityIndicator size="small" color={ink.ink3} />
               </View>
@@ -239,7 +244,11 @@ const Cell = memo(function Cell({ field, value, width }: { field: GridField; val
   if (field.type === "boolean") {
     const on = value === true;
     return (
-      <View style={[styles.cell, styles.body, line, { width }]} accessible accessibilityLabel={`${field.label}: ${on ? "Yes" : "No"}`}>
+      <View
+        style={[styles.cell, styles.body, line, { width }]}
+        accessible
+        accessibilityLabel={`${field.label}: ${on ? "Yes" : "No"}`}
+      >
         <View
           style={[
             styles.box,

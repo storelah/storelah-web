@@ -9,8 +9,10 @@ The founder approved this design on 2026-11-06: "I AM VERY HAPPY WITH THE CURREN
   (`td-empty`, To-do with no to-dos; "Start over" brings the sample back). Its code is the `td`-prefixed module:
   `TD_SEED`, `tdSummary`, `tdSetList`, `tdWeekTiles`, `tdWeekLabel`, `tdDayList`, `tdWeekCard`, `tdMonthCard`,
   `tdMonthHead`, `tdMonthPage`, `tdCalSummary`, `tdCalCard`, `tdRecentList`, `tdRecentRow`, `tdAgo`, `tdDue`,
-  `tdDataView`, `tdSheet`, `tdSave`, `tdAct` and `SCREENS.todoTpl`. When this page and the prototype disagree, the
-  prototype wins.
+  `tdDataView`, `tdSettingsView`, `tdSheet`, `tdSave`, `tdAct` and `SCREENS.todoTpl`. When this page and the prototype
+  disagree, the prototype wins.
+- **The phone app hasn't caught up yet.** It still draws version 57/58's look (blue, no coloured header, today's list
+  open, no summary) until a later app MR brings it to this page.
 - **Terms** are in [`CONTEXT.md`](../../../CONTEXT.md): a **List** is one of To-do's tables, Work or Personal.
 - **The spec** is `packages/shared/src/templates/todo.ts`; how it's built is section 11 of
   [`template-foundation.md`](../../architecture/template-foundation.md).
@@ -28,8 +30,10 @@ Expenses' rules hold here too ([its README](../expenses-template/README.md)); th
    list are still to do, or "Free", or "All done".
 5. **Details on tap.** A day in the week opens its list; a count in the summary opens its set; a row opens its drawer;
    ticking is one tap, with Undo.
-6. **One fact, once.** A count is a number in its list's colour, never a badge and a word and a ring.
-7. **Colour carries meaning.** Blue is Work; orange is Personal and the app; red is overdue. Nothing else is coloured.
+6. **One fact, once.** A list's count is a number in its list's colour, never a badge and a word and a ring. The one
+   badge is Today's: a red count of what's still to do today, so a folded Today still says it.
+7. **Colour carries meaning.** Orange is the app: its header, its receipt, the week, the month and the ticks. In the
+   counts, blue is Work and orange is Personal. Red is overdue and Today's count. Nothing else is coloured.
 
 ## The lists
 
@@ -47,9 +51,9 @@ Expenses' rules hold here too ([its README](../expenses-template/README.md)); th
 
 ### Template page → Home
 
-1. **Template page** (`SCREENS.todoTpl`): "To-do", "Storelah · New", a phone preview of To-do's Home (the week, then
-   Recently added, top five), the Story, "Say it like this" (“Dentist Thursday 3pm”, “Email Aisyah the pricing deck by
-   Friday”, “Idea: swipe to snooze”), then "Use this template".
+1. **Template page** (`SCREENS.todoTpl`): "To-do", "Storelah · New", a phone preview of To-do's Home in its orange (the
+   week, then Recently added, top five), the Story, "Say it like this" (“Dentist Thursday 3pm”, “Email Aisyah the
+   pricing deck by Friday”, “Idea: swipe to snooze”), then "Use this template".
 2. **Use this template** makes the app as it is, with no setup, and lands on Home on To-do.
 
 ### Home
@@ -61,11 +65,16 @@ Expenses' rules hold here too ([its README](../expenses-template/README.md)); th
   ticks. Each row: the title; under it how long ago it was added ("Just now", "10 mins ago", "12 hours ago", then "14th
   November" once a day has passed); on the right "Due today", "Due tomorrow" or "Due 20th Nov" with its time small under
   it, and nothing when undated. Done ones stay, struck through. A tap edits the row. "Nothing added yet" when empty.
+  The receipt is To-do's orange, all its text white.
+- **The floating bar** fades into the receipt's colour, blue to orange as Home moves from Expenses to To-do.
 
 ### To-do → Overview
 
-The bar is Expenses' (back, Connect Claude, Settings), then the big title "To-do" and "Overview | Data". Then the
-summary, the week and the month. The layout is the template's: no column editing, no card removal or reorder.
+The header is Expenses', in To-do's orange: the bar (back, Connect Claude, the gear for Settings, each a glass
+button), then the big title "To-do" and "Overview | Data", white on the orange; scrolled, the bar keeps an orange glass.
+Then the summary, the week and the month. The layout is the template's: no column editing, no card removal or reorder.
+**Settings** lists Work and Personal with how many to-dos each holds, Claude ("Connected" or "Not connected") and "Made
+from: To-do template".
 
 **The summary** (`tdSummary`), first on the app page only, plain on the page (not a card).
 
@@ -90,8 +99,8 @@ summary, the week and the month. The layout is the template's: no column editing
   number in the list's colour and its word ("2 Work", "2 Personal"); else "Free" (nothing that day) or "All done" (only
   done ones). No circles. Today also has a red badge of how many are still to do, inside its top-right corner, level
   with the day (not on the template's small phone, which has no room for it).
-- **The picked cell** takes a soft orange fill (12% of To-do's orange over white), no ring. Today is picked by default;
-  another week picks nothing; back on this week, today is picked again.
+- **The picked cell** takes a soft orange fill (12% of To-do's orange over white), no ring. Today is picked by default,
+  its list folded; another week picks nothing; back on this week, today is picked again, folded.
 - **The picked day**, under a hairline: "Today 15th Nov" or "Tuesday 10th Nov", with a chevron that folds its list. A tap
   on another day picks and opens it; on the picked one it folds or opens it. The list: a "Work" section, then
   "Personal", each row a tick, the title, a Work to-do's type under it, and its time as a soft grey badge on the right.
@@ -127,11 +136,11 @@ or "Nothing here yet" when empty.
 
 ### The drawer (`tdSheet`)
 
-"New to-do" or "Edit to-do": **What** (placeholder "Dentist"), **List** chips (Work, Personal; a change moves the
-to-do), **Type** chips for Work only (Meeting, Email, Task, Idea; Task by default), **When**: a date and a time, with a
-"No date" chip that clears both. A time with no date takes today. Save says "Saved to Work" for a new one, "Saved" for an
-edit; an empty What says "Say what it is." under it. Edit has Delete, with "Deleted" and Undo. A tick says "Done" with
-Undo.
+"New to-do" or "Edit to-do", in To-do's orange (Save and the chips picked): **What** (placeholder "Dentist"), **List**
+chips (Work, Personal; a change moves the to-do), **Type** chips for Work only (Meeting, Email, Task, Idea; Task by
+default), **When**: a date and a time, with a "No date" chip that clears both. A time with no date takes today. Save
+says "Saved to Work" for a new one, "Saved" for an edit; an empty What says "Say what it is." under it. Edit has Delete,
+with "Deleted" and Undo. A tick says "Done" with Undo.
 
 ## Visual values
 
@@ -144,20 +153,24 @@ Undo.
 | Badge tint `--td-tint`, of the list's colour over `--surface` | 16% | 28% |
 | To-do's orange `--c-spent`: today's circle, ticks, the picked day's fill (12% over `--bg`), the upcoming button's tint | `#f76707` | `#ffc078` |
 | To-do's ink `--td-accent-ink`: "Today", the month's large date and weekdays, the upcoming button's words | `#c2410c` | `#ffc078` |
+| To-do's orange: the header, the receipt `--paper` | `#f76707` | `#f76707` |
+| Header bar scrolled, glass `--paper-glass` | `rgba(247, 103, 7, .9)` | same |
 | Overdue `--c-over`: its button's words, its tint (12% over `--bg`, 24% picked), "Overdue" | `#dc2626` | `#f87171` |
 | Today's badge | `#dc2626`, white number | same |
 | Time badge | 7% `--ink` over `--surface`, `--ink-2` text | same |
 
-- **The summary**: 22/38 semibold, 16 px above the week card. A button 30 high, radius 9, padding 0 9, 4 px margins
-  above and below (8 px between buttons on two lines) and 3 px either side; the upcoming tint 26% when picked. Nothing
-  to show: 20/26 semibold, "Speak into the app" 16/22 `--ink-3` 4 px under it, the 28 px wave in `--ink-3i` 12 px under
-  that.
+- **The summary**: 22/30 semibold; its words and buttons wrap as one row, 8 px apart across and down, so a wrapped button
+  starts at the text's left edge; 4 px above and below it, 20 px above the week card. A button 30 high, radius 9,
+  padding 0 9; the upcoming tint 26% when picked. Nothing to show: 20/26 semibold, "Speak into the app" 16/22 `--ink-3`
+  4 px under it, the 28 px wave in `--ink-3i` 12 px under that.
 - **The week's table**: `--bg` cells on the grey card, radius 12 on the table's outer corners only. The lines are each
   cell's own 1 px `--line` right and bottom border (not gaps), so every line is equally crisp wherever the columns fall.
   Cells at least 88 high, padding 9/7. The day 14/18 semibold; a count's number 15 semibold in its list's ink, its word
   12/18 `--ink-2`; "Free" and "All done" 13/18 `--ink-3`. Today's badge 18 high, at least 18 wide, radius 9, 11 px
   semibold, 9 px from the cell's top (centred on the day's line) and 5 clear of its right line, no ring: at least 6 px
   clear of "Today" down to a 375 px phone. The template's small phone leaves the badge out.
+- **Glass buttons** (back, Claude, the gear): Expenses' glass; on the orange header, a frosted white (80%) with dark
+  icons.
 - **The day list** (and a set, in its place): its head at least 52 high, the weekday (or "Overdue" in `--c-over`, or
   "Upcoming") 17/22 medium and the date (or count) 14/18 `--ink-3`, 8 px apart; the chevron turns 180° open. Section
   names 14/18 medium `--ink-3`. Rows at least 52 high, hairlines between: a 24 px round tick (a 1.5 px ring, filled in
@@ -168,8 +181,8 @@ Undo.
   `--surface`, its names 13/18 medium in `--td-accent-ink`, 16 px under the header; the dates 8 px under it, 64 high.
   Spill-over dates `--ink-3i`. Badges 20 high, at least 20 wide, radius 10, 12 px semibold; 22 high in a list's card.
   The key 4 px under the grid: dots 8 px in each list's ink, words 13/18 `--ink-3`.
-- **Recently added** rows: padding 9/0, the title 17/22, how long ago 14/18 in `--paper-ink-3`; the due line 15/20 and
-  its time 13/16, right-aligned.
+- **Recently added** rows: padding 9/0, the title 17/22 semibold, how long ago 14/18 in `--paper-ink-3` (white on
+  To-do's receipt); the due line 15/20 semibold and its time 13/16, right-aligned.
 
 ## What the prototype leaves open
 

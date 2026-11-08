@@ -52,9 +52,19 @@ const expenses = collection("expenses", "date", [
   fld("item", "text"),
   fld("amount", "currency", { currency: "MYR" }),
   fld("category", "select", choices("food", "transport", "bills")),
-  fld("payment", "select", { choices: [{ value: "cash", label: "Cash" }, { value: "ewallet", label: "E-wallet" }] }),
+  fld("payment", "select", {
+    choices: [
+      { value: "cash", label: "Cash" },
+      { value: "ewallet", label: "E-wallet" },
+    ],
+  }),
 ]);
-const tasks = collection("tasks", "due", [fld("title", "text"), fld("due", "datetime"), fld("done", "boolean"), fld("done_at", "datetime")]);
+const tasks = collection("tasks", "due", [
+  fld("title", "text"),
+  fld("due", "datetime"),
+  fld("done", "boolean"),
+  fld("done_at", "datetime"),
+]);
 const workouts = collection("workouts", "date", [
   fld("date", "date"),
   fld("name", "text"),
@@ -88,7 +98,9 @@ function ctxFor(col: Collection, config: WidgetConfig, title = "Card"): RenderCt
 let client: QueryClient;
 function draw(col: Collection, config: WidgetConfig, data: WidgetData, opts: { home?: boolean; title?: string } = {}) {
   const { Render } = VIEWS.widget as unknown as { Render: (p: { data: unknown; ctx: unknown }) => ReactNode };
-  client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity }, mutations: { gcTime: Infinity } } });
+  client = new QueryClient({
+    defaultOptions: { queries: { retry: false, gcTime: Infinity }, mutations: { gcTime: Infinity } },
+  });
   const Wrapper = ({ children }: { children: ReactNode }) => (
     <QueryClientProvider client={client}>
       <GlanceContext.Provider value={!!opts.home}>{children}</GlanceContext.Provider>
@@ -147,14 +159,26 @@ describe("total", () => {
   };
 
   it("an empty period says Nothing yet beside its real zero, with or without a limit", () => {
-    const empty: WidgetData = { kind: "total", value: 0, previous: null, range: { from: "2026-10-01", to: "2026-11-01" }, count: 0 };
+    const empty: WidgetData = {
+      kind: "total",
+      value: 0,
+      previous: null,
+      range: { from: "2026-10-01", to: "2026-11-01" },
+      count: 0,
+    };
     draw(expenses, cfg, empty, { home: true, title: "Spent this month" });
     expect(screen.getByTestId("stat-value")).toHaveTextContent("RM 0");
     expect(screen.getByText("Nothing yet")).toBeOnTheScreen();
   });
 
   it("with no limit, an empty period says Nothing yet too", () => {
-    const empty: WidgetData = { kind: "total", value: 0, previous: null, range: { from: "2026-10-01", to: "2026-11-01" }, count: 0 };
+    const empty: WidgetData = {
+      kind: "total",
+      value: 0,
+      previous: null,
+      range: { from: "2026-10-01", to: "2026-11-01" },
+      count: 0,
+    };
     const { limit: _l, ...noLimit } = cfg;
     void _l;
     draw(expenses, { ...noLimit, home: { order: 1 } }, empty, { home: true, title: "Spent this month" });
@@ -208,7 +232,13 @@ describe("daily_bars", () => {
     draw(
       expenses,
       cfg,
-      { kind: "daily_bars", days: [{ day: TODAY, count: 1, value: 34 }, { day: day(-1), count: 2, value: 150 }] },
+      {
+        kind: "daily_bars",
+        days: [
+          { day: TODAY, count: 1, value: 34 },
+          { day: day(-1), count: 2, value: 150 },
+        ],
+      },
       { home: true, title: "Last 7 days" },
     );
     expect(screen.getByTestId("status-note")).toHaveTextContent("RM 97/day");
@@ -228,7 +258,14 @@ describe("daily_bars", () => {
 });
 
 describe("group_share", () => {
-  const cfg: WidgetConfig = { collection: "expenses", kind: "group_share", groupBy: "category", aggregate: "sum", field: "amount", period: "month" };
+  const cfg: WidgetConfig = {
+    collection: "expenses",
+    kind: "group_share",
+    groupBy: "category",
+    aggregate: "sum",
+    field: "amount",
+    period: "month",
+  };
 
   it("lists the top groups by their choice labels with amounts and shares", () => {
     draw(expenses, cfg, {
@@ -250,14 +287,26 @@ describe("group_share", () => {
   });
 
   it("with lastEntry, says how long ago each group's last entry was", () => {
-    draw(lifts, { collection: "lifts", kind: "group_share", groupBy: "muscle_group", aggregate: "sum", field: "sets", period: "month", lastEntry: true }, {
-      kind: "group_share",
-      groups: [
-        { label: "Chest", value: 38, count: 9, last: day(-2) },
-        { label: "Legs", value: 9, count: 2, last: day(-11) },
-      ],
-      total: 47,
-    });
+    draw(
+      lifts,
+      {
+        collection: "lifts",
+        kind: "group_share",
+        groupBy: "muscle_group",
+        aggregate: "sum",
+        field: "sets",
+        period: "month",
+        lastEntry: true,
+      },
+      {
+        kind: "group_share",
+        groups: [
+          { label: "Chest", value: 38, count: 9, last: day(-2) },
+          { label: "Legs", value: 9, count: 2, last: day(-11) },
+        ],
+        total: 47,
+      },
+    );
     expect(screen.getByTestId("category-note-1")).toHaveTextContent("11 days ago");
     expect(screen.getByLabelText("Legs, 9, 11 days ago")).toBeOnTheScreen();
   });
@@ -265,7 +314,15 @@ describe("group_share", () => {
   it("ranked by count, lists the most frequent with how often and what they came to", () => {
     draw(
       expenses,
-      { collection: "expenses", kind: "group_share", groupBy: "item", aggregate: "sum", field: "amount", period: "month", rank: "count" },
+      {
+        collection: "expenses",
+        kind: "group_share",
+        groupBy: "item",
+        aggregate: "sum",
+        field: "amount",
+        period: "month",
+        rank: "count",
+      },
       {
         kind: "group_share",
         groups: [
@@ -300,7 +357,15 @@ describe("progress", () => {
   const data: WidgetData = {
     kind: "progress",
     lines: [
-      { group: "Bench press", count: 6, points: [{ week: "2026-10-05", value: 50, detail: 8 }, { week: "2026-10-12", value: 52.5, detail: 8 }, { week: "2026-10-19", value: 55, detail: 8 }] },
+      {
+        group: "Bench press",
+        count: 6,
+        points: [
+          { week: "2026-10-05", value: 50, detail: 8 },
+          { week: "2026-10-12", value: 52.5, detail: 8 },
+          { week: "2026-10-19", value: 55, detail: 8 },
+        ],
+      },
       { group: "Squat", count: 3, points: [{ week: "2026-10-19", value: 80, detail: 6 }] },
     ],
   };
@@ -328,7 +393,14 @@ describe("progress", () => {
 });
 
 describe("cost_per_use", () => {
-  const cfg: WidgetConfig = { collection: "lifts", kind: "cost_per_use", cost: 200, currency: "MYR", period: "month", dayLabel: "visits" };
+  const cfg: WidgetConfig = {
+    collection: "lifts",
+    kind: "cost_per_use",
+    cost: 200,
+    currency: "MYR",
+    period: "month",
+    dayLabel: "visits",
+  };
 
   it("divides the cost by the days used, the visits under it", () => {
     draw(lifts, cfg, { kind: "cost_per_use", used: 16 }, { title: "Cost per visit" });
@@ -354,8 +426,18 @@ describe("entries", () => {
     page: { rows: 20, bare: true },
   };
   const rows = [
-    { id: "r1", seq: 2, source: "voice", data: { date: TODAY, item: "Nasi lemak", amount: 9.5, category: "food", payment: "cash" } },
-    { id: "r2", seq: 1, source: "voice", data: { date: day(-1), item: "Grab", amount: 14, category: "transport", payment: "ewallet" } },
+    {
+      id: "r1",
+      seq: 2,
+      source: "voice",
+      data: { date: TODAY, item: "Nasi lemak", amount: 9.5, category: "food", payment: "cash" },
+    },
+    {
+      id: "r2",
+      seq: 1,
+      source: "voice",
+      data: { date: day(-1), item: "Grab", amount: 14, category: "transport", payment: "ewallet" },
+    },
   ];
 
   it("groups the page's rows under day headings, each with its detail line and amount", () => {
@@ -383,7 +465,14 @@ describe("entries", () => {
       },
       {
         kind: "entries",
-        rows: [{ id: "w1", seq: 1, source: "voice", data: { date: TODAY, name: "Push day", muscle_group: "chest", duration: 48 } }],
+        rows: [
+          {
+            id: "w1",
+            seq: 1,
+            source: "voice",
+            data: { date: TODAY, name: "Push day", muscle_group: "chest", duration: 48 },
+          },
+        ],
         total: 1,
         related: { [TODAY]: 6 },
       },
@@ -421,7 +510,12 @@ describe("open_items", () => {
   };
 
   it("on Home: the overdue badge, what is left and the next three, overdue first", () => {
-    draw(tasks, cfg, { kind: "open_items", items: items.filter((i) => !i.done), total: 4, any: true }, { home: true, title: "Today" });
+    draw(
+      tasks,
+      cfg,
+      { kind: "open_items", items: items.filter((i) => !i.done), total: 4, any: true },
+      { home: true, title: "Today" },
+    );
     expect(screen.getByTestId("status-badge")).toHaveTextContent("1 overdue");
     expect(screen.getByTestId("stat-value")).toHaveTextContent("4 left");
     const rows = screen.getAllByTestId(/^task-t\d$/).map((r) => r.props.testID);
@@ -437,7 +531,12 @@ describe("open_items", () => {
 
   it("counts every open to-do, past the rows the server sends, less a tick not read back yet", () => {
     const open = items.filter((i) => !i.done);
-    draw(tasks, cfg, { kind: "open_items", items: [{ ...open[0], done: true }, ...open.slice(1)], total: 73, any: true }, { home: true });
+    draw(
+      tasks,
+      cfg,
+      { kind: "open_items", items: [{ ...open[0], done: true }, ...open.slice(1)], total: 73, any: true },
+      { home: true },
+    );
     expect(screen.getByTestId("stat-value")).toHaveTextContent("72 left");
   });
 
@@ -469,7 +568,12 @@ describe("open_items over today, and the longest waiting", () => {
   };
 
   it("rolls the overdue in with where it came from, in grey, and no red count", () => {
-    draw(tasks, today, { kind: "open_items", items: items.slice(0, 3), total: 3, any: true }, { home: true, title: "Today" });
+    draw(
+      tasks,
+      today,
+      { kind: "open_items", items: items.slice(0, 3), total: 3, any: true },
+      { home: true, title: "Today" },
+    );
     expect(screen.queryByTestId("status-badge")).toBeNull();
     expect(screen.getByTestId("stat-value")).toHaveTextContent("3 left");
     expect(screen.getByText("from yesterday")).toBeOnTheScreen();
@@ -529,7 +633,12 @@ describe("item_board", () => {
   it("shows Today with the overdue rolled in (no red count), This week and Later, then Done", () => {
     const later = { id: "t6", title: "Renew passport", due: day(12), time: null, done: false, doneAt: null };
     const someday = { id: "t7", title: "Fix the wardrobe door", due: null, time: null, done: false, doneAt: null };
-    draw(tasks, cfg, { kind: "item_board", items: [...items, later, someday], total: 6, any: true }, { title: "Tasks" });
+    draw(
+      tasks,
+      cfg,
+      { kind: "item_board", items: [...items, later, someday], total: 6, any: true },
+      { title: "Tasks" },
+    );
     expect(screen.queryByTestId("board-overdue")).toBeNull();
     const today = within(screen.getByTestId("board-today"));
     expect(today.getByText("Renew road tax")).toBeOnTheScreen();
@@ -562,7 +671,10 @@ describe("item_board", () => {
 
   it("completes a task from its tick: PATCH with the done flag and when, shown at once", async () => {
     fetchMock.mockResolvedValue(
-      new Response(JSON.stringify({ ok: true, id: "t2", data: {} }), { status: 200, headers: { "content-type": "application/json" } }),
+      new Response(JSON.stringify({ ok: true, id: "t2", data: {} }), {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      }),
     );
     draw(tasks, cfg, { kind: "item_board", items, total: 4, any: true });
     const row = screen.getByTestId("task-t2");
@@ -662,7 +774,12 @@ describe("week_days", () => {
   });
 
   it("keeps 0 of 4 but no circles and no streak for a table without workouts", () => {
-    draw(workouts, cfg, { kind: "week_days", days: [], streak: { current: 0, best: 0, lastDay: null } }, { home: true });
+    draw(
+      workouts,
+      cfg,
+      { kind: "week_days", days: [], streak: { current: 0, best: 0, lastDay: null } },
+      { home: true },
+    );
     expect(screen.getByTestId("stat-value")).toHaveTextContent("0 of 4 workouts");
     expect(screen.getByText("Nothing yet")).toBeOnTheScreen();
     expect(screen.queryByTestId("status-badge")).toBeNull();
@@ -683,14 +800,28 @@ describe("heatmap", () => {
   };
 
   it("draws the weeks with a scale on the page", () => {
-    draw(workouts, cfg, { kind: "heatmap", days: [{ day: TODAY, count: 1, value: 40 }, { day: day(-3), count: 1, value: 60 }] }, { title: "Last 6 months" });
+    draw(
+      workouts,
+      cfg,
+      {
+        kind: "heatmap",
+        days: [
+          { day: TODAY, count: 1, value: 40 },
+          { day: day(-3), count: 1, value: 60 },
+        ],
+      },
+      { title: "Last 6 months" },
+    );
     expect(screen.getByText("Last 12 weeks")).toBeOnTheScreen();
     expect(screen.getByTestId("heatmap")).toBeOnTheScreen();
   });
 
   it("on Home, trends over the weeks that fit the card (25 of 26 at 393 pt)", () => {
     // A workout today, and one 27 weeks back: inside the 25 weeks before the 25 shown, outside the 26 before 26.
-    const days = [{ day: TODAY, count: 1, value: 40 }, { day: day(-7 * 27), count: 1, value: 60 }];
+    const days = [
+      { day: TODAY, count: 1, value: 40 },
+      { day: day(-7 * 27), count: 1, value: 60 },
+    ];
     draw(workouts, cfg, { kind: "heatmap", days }, { home: true, title: "Last 6 months" });
     // Not measured yet: no trend for a span it may not draw.
     expect(screen.queryByTestId("trend-indicator")).toBeNull();
@@ -701,7 +832,18 @@ describe("heatmap", () => {
   });
 
   it("draws workouts logged without minutes in the lowest shade, not Nothing yet", () => {
-    draw(workouts, cfg, { kind: "heatmap", days: [{ day: TODAY, count: 1, value: 0 }, { day: day(-1), count: 1, value: 0 }] }, { title: "Last 6 months" });
+    draw(
+      workouts,
+      cfg,
+      {
+        kind: "heatmap",
+        days: [
+          { day: TODAY, count: 1, value: 0 },
+          { day: day(-1), count: 1, value: 0 },
+        ],
+      },
+      { title: "Last 6 months" },
+    );
     expect(screen.queryByText("Nothing yet")).toBeNull();
     expect(screen.getByLabelText(/2 active days$/)).toBeOnTheScreen();
     act(() => {
@@ -712,13 +854,34 @@ describe("heatmap", () => {
   });
 
   it("over the month: a calendar of weekday columns, the days outside it blank, no trend", () => {
-    const month: WidgetConfig = { collection: "lifts", kind: "heatmap", aggregate: "sum", field: "sets", period: "month", page: { gap: 3 } };
-    draw(lifts, month, { kind: "heatmap", days: [{ day: TODAY, count: 3, value: 12 }, { day: "2026-10-01", count: 3, value: 9 }, { day: "2026-09-30", count: 3, value: 9 }] }, { title: "This month" });
+    const month: WidgetConfig = {
+      collection: "lifts",
+      kind: "heatmap",
+      aggregate: "sum",
+      field: "sets",
+      period: "month",
+      page: { gap: 3 },
+    };
+    draw(
+      lifts,
+      month,
+      {
+        kind: "heatmap",
+        days: [
+          { day: TODAY, count: 3, value: 12 },
+          { day: "2026-10-01", count: 3, value: 9 },
+          { day: "2026-09-30", count: 3, value: 9 },
+        ],
+      },
+      { title: "This month" },
+    );
     expect(screen.queryByTestId("trend-indicator")).toBeNull();
     act(() => {
       fireEvent(screen.getByTestId("heatmap"), "layout", { nativeEvent: { layout: { width: 329, height: 260 } } });
     });
-    const labels = screen.UNSAFE_root.findAll((n) => n.props.testID === "heatmap-month" && n.type === SvgText).map((n) => n.props.children);
+    const labels = screen.UNSAFE_root.findAll((n) => n.props.testID === "heatmap-month" && n.type === SvgText).map(
+      (n) => n.props.children,
+    );
     expect(labels).toEqual(["M", "T", "W", "T", "F", "S", "S"]);
     // 1 to 21 October drawn (the 30 Sep beside them is outside the month): two active, the rest empty.
     expect(screen.getAllByTestId(/^heat-[123]$/)).toHaveLength(2);
@@ -733,7 +896,15 @@ describe("heatmap", () => {
 });
 
 describe("top_values", () => {
-  const cfg: WidgetConfig = { collection: "lifts", kind: "top_values", groupBy: "exercise", aggregate: "max", field: "weight", recentDays: 30, page: { rows: 3 } };
+  const cfg: WidgetConfig = {
+    collection: "lifts",
+    kind: "top_values",
+    groupBy: "exercise",
+    aggregate: "max",
+    field: "weight",
+    recentDays: 30,
+    page: { rows: 3 },
+  };
 
   it("lists the bests, heaviest first, with the day and a ↗ for a recent one", () => {
     draw(lifts, cfg, {

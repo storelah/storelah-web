@@ -1,84 +1,177 @@
 "use client";
 
 /**
- * "Then let Claude analyse it.": a plain chat window, labelled Claude, with one exchange about the week the
- * Appointments table in "You just speak." holds (SpeakSequence.tsx: car service Mon 2 Nov 9:00 AM, the call with Mei
- * Ling Tue 3 Nov 8:30 PM, the school meeting Thu 5 Nov 4:00 PM, the dentist Fri 6 Nov 3:00 PM, nothing on Wednesday).
- * Change the answer with those rows. Played once, the first time the window scrolls into view (anime.js): the question
- * rises in, three dots pulse a moment, then the answer and where it came from. Without script or with reduced motion
- * the exchange is simply there (marketing.css shows `[data-chat]`).
+ * "Then let Claude analyse it.": one exchange, straight on the page as an AI app's chat page shows it, with no window
+ * around it, drawn in storelah's own look ("Claude" only as words). The question in a light bubble on the right; the
+ * connector call as Claude shows one (storelah's mark, "Using storelah: Aggregate entries ›", opening on a tap or
+ * hover to what it read); the answer as plain text: one line, a bar chart by category (the largest in storelah blue,
+ * the rest lighter, each named and valued, its share on hover), and the takeaways, each led in bold; a reply box.
+ * Played once, the first time it scrolls into view: the question rises in, Claude thinks, the call shows, then the
+ * answer streams in word by word, pausing while the chart's bars grow. Without script or with reduced motion the
+ * exchange is simply there.
  */
-import { useEffect, useRef } from "react";
-import { createTimeline } from "animejs";
+import { useEffect, useId, useRef, useState } from "react";
+import Image from "next/image";
+import { CHAT, sharesOf, wordsOf } from "@/lib/landing";
 
-const QUESTION = "What does my next week look like?";
-const ANSWER =
-  "Busy Monday to Friday. Car service Mon 9 am, a call with Mei Ling Tue evening, school meeting Thu 4 pm, dentist Fri 3 pm. Thursday and Friday afternoons are both taken, so keep Wednesday free.";
-const SOURCE = "from storelah · Appointments";
+const values = CHAT.categories.map((c) => c.value);
+const total = values.reduce((a, b) => a + b, 0);
+const shares = sharesOf(values);
+const largest = Math.max(...values);
+const money = (n: number) => `${CHAT.currency} ${n.toLocaleString("en-MY")}`;
+
+function Words({ text }: { text: string }) {
+  return wordsOf(text).map((w, i) => (
+    <span key={i}>
+      {w.space && " "}
+      <span className="w">{w.bold ? <b>{w.word}</b> : w.word}</span>
+    </span>
+  ));
+}
+
+/** The connector call: what Claude read shows under it on a tap (kept open) or while hovered. */
+function ToolStep() {
+  const [open, setOpen] = useState(false);
+  const pinned = useRef(false);
+  const id = useId();
+  return (
+    <div className="tool-wrap" onMouseLeave={() => !pinned.current && setOpen(false)}>
+      <span className="dots" data-c="dots" aria-hidden>
+        <i />
+        <i />
+        <i />
+      </span>
+      <button
+        type="button"
+        className="tool"
+        data-c="tool"
+        aria-expanded={open}
+        aria-controls={id}
+        onClick={() => {
+          const keep = !pinned.current;
+          pinned.current = keep;
+          setOpen(keep);
+        }}
+        onMouseEnter={() => window.matchMedia("(hover: hover)").matches && setOpen(true)}
+      >
+        {/* storelah's mark: the wordmark's sphere. */}
+        <Image src="/brand/storelah-sphere.svg" alt="" width={20} height={20} className="sph" />
+        <span>{CHAT.tool}</span>
+        <svg className="chev" viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+          <path d="m6 4 4 4-4 4" />
+        </svg>
+      </button>
+      <div className={open ? "tool-detail open" : "tool-detail"} id={id}>
+        <div>
+          <p>{CHAT.detail}</p>
+        </div>
+      </div>
+    </div>
+  );
+}
 
 export function ClaudeChat() {
-  const rootRef = useRef<HTMLDivElement>(null);
+  const root = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    const root = rootRef.current;
-    if (!root || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-    const q = (s: string) => root.querySelector<HTMLElement>(`[data-chat="${s}"]`)!;
-    const dots = root.querySelector<HTMLElement>("[data-part='dots']")!;
+    const chat = root.current;
+    if (!chat || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const part = (c: string) => chat.querySelector<HTMLElement>(`[data-c="${c}"]`)!;
+    const q = part("q");
+    const tool = part("tool");
+    const dots = part("dots");
+    const chart = chat.querySelector<HTMLElement>("[data-chart]")!;
+    const words = [...chat.querySelectorAll<HTMLElement>(".answer .w")];
+    // The first word after the chart: the stream waits there while the bars grow.
+    const chartAt = words.findIndex((w) => chart.compareDocumentPosition(w) & Node.DOCUMENT_POSITION_FOLLOWING);
+    const timers: ReturnType<typeof setTimeout>[] = [];
+    const at = (ms: number, fn: () => void) => timers.push(setTimeout(fn, ms));
+    const appear = (n: HTMLElement, ms: number, from: string) =>
+      n.animate([{ opacity: 0, transform: from }, { opacity: 1, transform: "none" }], { duration: ms, easing: "cubic-bezier(.33,1,.68,1)", fill: "forwards" });
 
-    const tl = createTimeline({ autoplay: false, defaults: { ease: "outCubic" } });
-    tl.add(q("question"), { opacity: [0, 1], y: [10, 0], duration: 400 }, 450)
-      .add(dots, { opacity: [0, 1], duration: 200 }, 950)
-      .add(dots, { opacity: 0, duration: 200 }, 1750)
-      .add(q("answer"), { opacity: [0, 1], y: [8, 0], duration: 450 }, 1850)
-      .add(q("source"), { opacity: [0, 1], duration: 350 }, 2200);
-
+    chat.classList.add("streaming");
+    const play = () => {
+      at(300, () => appear(q, 270, "translateY(8px)"));
+      at(630, () => dots.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 140, fill: "forwards" }));
+      at(1130, () => {
+        dots.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 100, fill: "forwards" });
+        appear(tool, 200, "translateY(6px)");
+      });
+      let i = 0;
+      const next = () => {
+        if (i === chartAt && !chart.classList.contains("on")) {
+          chart.classList.add("on");
+          at(700, next);
+          return;
+        }
+        if (i < words.length) {
+          words[i++].classList.add("on");
+          at(23, next);
+        }
+      };
+      at(1500, next);
+    };
     const io = new IntersectionObserver(
       (entries) => {
         // In view, or already scrolled past (a fast jump): either way it should not stay hidden.
         if (entries.some((e) => e.isIntersecting || e.boundingClientRect.bottom < 0)) {
           io.disconnect();
-          tl.play();
+          play();
         }
       },
       { rootMargin: "0px 0px -15% 0px" },
     );
-    io.observe(root);
+    io.observe(chat);
     return () => {
       io.disconnect();
-      tl.pause();
+      timers.forEach(clearTimeout);
     };
   }, []);
 
   return (
-    <div
-      ref={rootRef}
-      className="mx-auto w-[min(36rem,100%)] overflow-hidden rounded-[18px] border border-[#e6e6e9] bg-white text-left shadow-[0_24px_60px_-34px_rgb(10_10_10/0.28)]"
-    >
-      <p className="border-b border-[#ececee] px-4 py-3 text-[14px] font-medium text-ink sm:px-5 sm:py-3.5 sm:text-[15px]">Claude</p>
-      <div className="px-4 pb-5 pt-4 sm:px-5 sm:pb-6 sm:pt-5">
-        <p
-          data-chat="question"
-          className="ml-auto w-fit max-w-[85%] rounded-[20px] rounded-br-md bg-[#0a0a0a] px-4 py-2.5 text-[15px] leading-[22px] text-white sm:text-[16px] sm:leading-6"
-        >
-          {QUESTION}
+    <div ref={root} className="chat" role="group" aria-label="A chat with Claude, reading from storelah">
+      <div className="chat-body">
+        <p className="msg-q" data-c="q">
+          {CHAT.question}
         </p>
-        <div className="relative mt-4">
-          {/* Claude at work, in the answer's place, while it plays. */}
-          <span data-part="dots" aria-hidden className="absolute left-0 top-0 flex h-11 items-center gap-1 rounded-[20px] rounded-bl-md bg-[#f6f6f7] px-4 opacity-0">
-            <span className="chat-dot" />
-            <span className="chat-dot" />
-            <span className="chat-dot" />
-          </span>
-          <p
-            data-chat="answer"
-            className="max-w-[92%] rounded-[20px] rounded-bl-md bg-[#f6f6f7] px-4 py-3 text-[15px] leading-[22px] text-ink sm:text-[16px] sm:leading-6"
-          >
-            {ANSWER}
+        <ToolStep />
+        <div className="answer">
+          <p>
+            <Words text={CHAT.lead} />
           </p>
-          <p data-chat="source" className="mt-2 w-fit rounded-full bg-[#eef2ff] px-2.5 py-0.5 text-[12px] font-semibold text-brand">
-            {SOURCE}
-          </p>
+          <figure className="bars" data-chart aria-label={CHAT.chartLabel}>
+            <figcaption>{CHAT.chartCaption}</figcaption>
+            {CHAT.categories.map((c, k) => (
+              <div key={c.name} className={c.value === largest ? "bar hi" : "bar"} style={{ "--k": k } as React.CSSProperties}>
+                <span>{c.name}</span>
+                <span className="bt">
+                  <i style={{ width: `${((c.value / largest) * 100).toFixed(2)}%` }} data-tip={`${shares[k]}% of ${money(total)}`} />
+                </span>
+                <span className="bv">{c.value}</span>
+              </div>
+            ))}
+          </figure>
+          <ul className="takes">
+            {CHAT.takeaways.map((t) => (
+              <li key={t}>
+                <Words text={t} />
+              </li>
+            ))}
+          </ul>
         </div>
+      </div>
+      <div className="composer" aria-hidden>
+        <span className="round plus">
+          <svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round">
+            <path d="M10 4v12M4 10h12" />
+          </svg>
+        </span>
+        <span className="ph">{CHAT.reply}</span>
+        <span className="round send">
+          <svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+            <path d="M10 16V4M5 9l5-5 5 5" />
+          </svg>
+        </span>
       </div>
     </div>
   );
