@@ -39,7 +39,8 @@ const DAY_ROWS = {
 /**
  * The week (`poc.html` tdWeekCard): its month and which week it is, with ‹ ›; its seven days as tiles, each with how
  * many of each list are still to do; and the day picked, today by default, folding open under them. Two weeks back to
- * four ahead. First on Home.
+ * four ahead, by the arrows only: its pager takes no swipe, so a swipe on it moves Home to the next app, and still
+ * glides to the week the arrows step to (`poc.html` v58 tdWeekGo). First on Home.
  */
 export const WEEK_CARD = {
   type: "blocks" as const,
@@ -66,6 +67,8 @@ export const WEEK_CARD = {
         {
           b: "pager",
           id: "weeks",
+          swipe: false,
+          glide: true,
           kids: [
             {
               b: "stack",

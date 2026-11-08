@@ -4,7 +4,7 @@ The founder approved this flow, these components and this feel on 2026-11-03: "I
 experience, feel and components." **Build to it. Don't reinterpret it.**
 
 - **The reference is [`poc.html`](./poc.html).** It is the working prototype (published at
-  https://claude.ai/artifact/7Fcg9E5LvWVcgoMNTStmTD, version 57; its Expenses is version 55's). It holds Expenses and
+  https://claude.ai/artifact/7Fcg9E5LvWVcgoMNTStmTD, version 58; its Expenses is version 55's). It holds Expenses and
   To-do, as one Home pages through both; To-do's design is [its own README](../todo-template/README.md). Open it in a
   browser and click through it. When this page and the prototype disagree, the prototype wins, except for the limits
   at the end of this page.

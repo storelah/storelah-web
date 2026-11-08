@@ -21,7 +21,9 @@ ship. Storage never supplies code.
 | New logic | One engine module. |
 
 Blocks are named for what a person sees and take only `tone` and enums, never colour, size or spacing. Motion lives inside
-them, so neither a template nor an AI can break the feel.
+them, so neither a template nor an AI can break the feel. The one motion choice in config is a `pager`'s `glide`, an
+on/off for a pager that takes no swipe: it glides between pages (To-do's week) or jumps (revision 1's Salary breakdown).
+The block can't tell those apart by their shape, and frozen cards can't be changed, so the card says which.
 
 ## 1. Template spec v2
 
@@ -427,7 +429,8 @@ Everything below is drawn on mobile, except that `taskRows` has only its schema 
 | | Money every month, When does this start? | Fixed in code, figures from the engine |
 | Other | Template page, Settings, Notifications | Fixed in code |
 
-Dotted tips belong to the blocks that have labels. Pager, height easing and tap-into-view are inside blocks.
+Dotted tips belong to the blocks that have labels. Pager, height easing and tap-into-view are inside blocks; a pager's
+`glide` only says whether one that takes no swipe still glides.
 
 Catalogue 2 added `sheet`, `tiles` and `openRow`. The `days` read and the `days` and `ordinalMonth` formats came with
 revision 2 but carry no `since`, as read kinds and formats never have: only revision 2's cards use them, and those need
@@ -439,9 +442,10 @@ revision 1 keep its blocks until they are upgraded.
 
 Catalogue 3 added To-do's `weekTiles`, `dayList`, `monthGrid` and `listCards`, which draw each list of the card's `lists`
 (its name, its `days` read, its tone and the field under a title) by day, and the tones `list1` and `list2`. Their new
-attributes elsewhere, `monthHeader`'s `sub` and `key` and a week's or month's `title` and `range`, carry no `since`. To-do
-needs catalogue 3 for its blocks, so a build that draws less isn't sent it (`x-catalogue`), and every card has a
-`summary` an older build and the web draw: "5 to do this week", "17 to do this month".
+attributes elsewhere, `monthHeader`'s `sub` and `key`, the `pager`'s `glide` and a week's or month's `title` and `range`,
+carry no `since` (a build that ignores `glide` steps the week with no glide). To-do needs catalogue 3 for its blocks,
+so a build that draws less isn't sent it (`x-catalogue`), and every card has a `summary` an older build and the web
+draw: "5 to do this week", "17 to do this month".
 
 **Fixed behaviour the config doesn't carry.**
 
@@ -460,8 +464,11 @@ stored that no column shows, so "8 pm" finds a to-do and "20:00" doesn't. Locked
 phone, computed columns included, so "Ongoing" finds rows.
 
 **One pager.** `apps/mobile/src/ui/Pager.tsx`, an `Animated.ScrollView` with `pagingEnabled` and a 250 ms `withTiming`
-height, serves Home and the cards. It replaces Home's `Gesture.Pan`. Salary breakdown sets `swipe: false` because the
-prototype steps it by arrows only.
+height, serves Home and the cards. It replaces Home's `Gesture.Pan`. Expenses' Pay month and Salary breakdown set
+`swipe: false` and jump to the pay month they follow (revision 2's Salary breakdown has no arrows of its own; it follows
+the Pay month header). To-do's week sets `swipe: false` and
+`glide: true`: its ‹ › step it, gliding and easing its height as a swipe would, and a sideways swipe on it is Home's,
+which moves to the next app (`poc.html` v58).
 
 **Web.** A `blocks` view (`src/components/renderer/views/blocks.tsx`) draws `summary` as one plain card, `WidgetFallback`
 style. No pagers, no calendar, no second renderer. Data shows the same rows, with Add hidden on locked tables and app rows
@@ -1033,9 +1040,10 @@ two lists, Work and Personal, each to-do on its day. Its spec is `packages/share
 - **On the phone** (`DRAWN_CATALOGUE` 3): `renderer/tree/{weekTiles,dayList,monthGrid,listCards,todo}.tsx`. A tick shows
   at once wherever the to-do is drawn (`useUpdateRecord` patches the cached cards' reads, `records/row-patch.ts`
   patchBlockRows), then "Done" with Undo; opening one again says nothing. The week's pager, its header carrying ‹ ›,
-  pages on Home too, inside Home's own pager; a template's phone draws this week alone. Home's own copy of a card's
-  state goes back to its defaults whenever Home comes back into view or the app comes back from the background (`store.ts`
-  resetHome), so it reopens on this week with today picked, as the app page reopens on the pay month it's in. Recently
+  pages on Home too, inside Home's own pager, by those arrows only: it takes no swipe, so a swipe on it moves Home to
+  the next app (`poc.html` v58). A template's phone draws this week alone. Home's own copy of a card's state goes back
+  to its defaults whenever Home comes back into view or the app comes back from the background (`store.ts` resetHome),
+  so it reopens on this week with today picked, as the app page reopens on the pay month it's in. Recently
   added reads each list's first `order=added` page, kept beside the table's other reads so a tick or an edit shows there
   at once, "10 mins ago" worded against the server's day at the clock's time. A to-do's drawer finds its row in the
   table's cached reads, else reads it by its id (`GET /api/records/[id]`), one read however deep it sits in Data's order.
@@ -1046,6 +1054,11 @@ two lists, Work and Personal, each to-do on its day. Its spec is `packages/share
   Data's lists say how many each holds, and a yes is a tick.
 - **Local sample.** `scripts/seed-todo-sample.ts` (behind `local-only.ts`) adopts To-do and adds Lim's to-dos around the
   server's today, each added when the prototype says; `MONEY_TODAY=2026-11-15` stands on the prototype's Sunday.
+- **Revision 1 while no deployed app has it.** While no app outside a local database has `template_slug` `todo`,
+  edits to To-do, such as the week's arrows-only pager (v58), stay in revision 1: adoption copies the cards, so there are
+  no cards to upgrade. A local To-do adopted before keeps its swiping week: delete it and run the sample again. Once any
+  deployed app has `template_slug` `todo`, an edit its apps should get bumps `revision` and needs an upgrade path, as
+  `templates:upgrade` serves Expenses alone.
 
 ## Rejected
 

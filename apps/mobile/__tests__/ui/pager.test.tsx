@@ -97,6 +97,26 @@ test("with swipe off it can't be dragged", () => {
   expect(screen.getByTestId("pager-scroll").props.scrollEnabled).toBe(false);
 });
 
+// Salary breakdown jumps to the pay month it follows; To-do's week glides to the week its ‹ › step to (poc.html v58).
+test.each([
+  [false, false],
+  [true, true],
+])("with swipe off and glide %s, a new index is a glide: %s", (glide, animated) => {
+  const scrollTo = jest
+    .spyOn(ScrollView.prototype as unknown as { scrollTo: () => void }, "scrollTo")
+    .mockImplementation(() => {});
+  const page = (at: number) => <Text>{`page ${at}`}</Text>;
+  const { rerender } = render(
+    <Pager testID="pager" count={3} index={0} swipe={false} glide={glide} renderPage={page} />,
+  );
+  lay();
+  expect(screen.getByTestId("pager-scroll").props.scrollEnabled).toBe(false);
+  scrollTo.mockClear();
+  rerender(<Pager testID="pager" count={3} index={1} swipe={false} glide={glide} renderPage={page} />);
+  expect(scrollTo).toHaveBeenCalledWith({ x: WIDTH, y: 0, animated });
+  scrollTo.mockRestore();
+});
+
 test("an index changed before the first layout opens on that page", () => {
   render(<Fixture start={0} />);
   fireEvent.press(screen.getByTestId("go-last"));

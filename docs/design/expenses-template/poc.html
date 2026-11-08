@@ -809,7 +809,8 @@ table.ltable { table-layout: fixed; border-collapse: separate; border-spacing: 0
 .wk-sw { display: flex; gap: 8px; flex: none; }
 .wk-sw button { width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; color: var(--ink); background: var(--bg); }
 .wk-sw button[disabled] { color: var(--ink-3i); background: transparent; opacity: .45; cursor: default; }
-.wk-pager { display: flex; align-items: flex-start; margin: 0 -16px; overflow-x: auto; overflow-y: hidden; scroll-snap-type: x mandatory; scrollbar-width: none; overscroll-behavior-x: contain; }
+/* the week steps by its arrows only: a sideways swipe on it belongs to Home, which moves to the next app */
+.wk-pager { display: flex; align-items: flex-start; margin: 0 -16px; overflow: hidden; }
 .wk-pager::-webkit-scrollbar { display: none; }
 .wk-page { flex: 0 0 100%; min-width: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; padding: 12px 16px 2px; scroll-snap-align: start; scroll-snap-stop: always; }
 /* the week as tiles: the day, then a badge and its list for each with to-dos left, or "Free" */
@@ -1641,7 +1642,8 @@ table.ltable { table-layout: fixed; border-collapse: separate; border-spacing: 0
     render();
     toast(id ? "Saved" : `Saved to ${TD_LISTS[dr.list]}`);
   }
-  // The week's pager: it settles on a week; a mouse drag steps one. The page eases to fit a day opened.
+  // The week's pager: its arrows step a week and the page eases to fit a day opened. It takes no swipe, so a swipe on it
+  // moves Home to the next app.
   function tdFitWeek(animate) {
     const pg = $("td-wk-pager");
     if (pg) fitPager(pg, S.td.wk - TD_WMIN, animate);
@@ -1666,31 +1668,11 @@ table.ltable { table-layout: fixed; border-collapse: separate; border-spacing: 0
     const pg = $("td-wk-pager");
     if (pg && !fromSwipe) glide(pg, pageLeft(pg, w - TD_WMIN));
   }
-  let tdSwiped = false;
   function tdMountWeek() {
     const pg = $("td-wk-pager");
     if (!pg) return;
     pg.scrollLeft = pageLeft(pg, S.td.wk - TD_WMIN);
     tdFitWeek(false);
-    let timer;
-    pg.addEventListener("scroll", () => {
-      clearTimeout(timer);
-      timer = setTimeout(() => {
-        if (!pg.isConnected) return;
-        let k = 0, best = Infinity;
-        [...pg.children].forEach((_, n) => { const dd = Math.abs(pageLeft(pg, n) - pg.scrollLeft); if (dd < best) { best = dd; k = n; } });
-        if (k + TD_WMIN !== S.td.wk) tdWeekGo(k + TD_WMIN, true);
-      }, 90);
-    }, { passive: true });
-    let x0 = null;
-    pg.addEventListener("pointerdown", (e) => { x0 = e.pointerType === "touch" ? null : e.clientX; });
-    pg.addEventListener("pointercancel", () => { x0 = null; });
-    pg.addEventListener("pointerup", (e) => {
-      if (x0 == null) return;
-      const dx = e.clientX - x0;
-      x0 = null;
-      if (Math.abs(dx) >= 30) { tdSwiped = true; setTimeout(() => { tdSwiped = false; }, 350); tdWeekGo(S.td.wk + (dx < 0 ? 1 : -1)); }
-    });
   }
   // The month's pager, as Expenses' calendar: arrows or a swipe step a month, and the page eases to fit a day opened.
   const tdCalPager = () => $("td-cal-pager");
@@ -1773,7 +1755,6 @@ table.ltable { table-layout: fixed; border-collapse: separate; border-spacing: 0
       if (e.detail === 0) { const again = tdCalPager().children[td.mo - TD_MMIN].querySelector(`.cal-head[data-l="${l}"]`); if (again) again.focus({ preventScroll: true }); }
     }
     else if (act === "td-day" || act === "td-day-fold") {
-      if (tdSwiped) return;
       // A tap on another day picks it, open; on the day picked, or its chevron, folds or opens its list.
       if (act === "td-day" && td.day !== a.dataset.d) { td.day = a.dataset.d; td.dayOpen = true; } else td.dayOpen = !td.dayOpen;
       tdWeekPaint();
@@ -3190,7 +3171,7 @@ table.ltable { table-layout: fixed; border-collapse: separate; border-spacing: 0
       }, 90);
     }, { passive: true });
     let x0 = null;
-    pg.addEventListener("pointerdown", (e) => { x0 = e.pointerType === "touch" || e.target.closest(".wk-pager") ? null : e.clientX; });
+    pg.addEventListener("pointerdown", (e) => { x0 = e.pointerType === "touch" ? null : e.clientX; });
     pg.addEventListener("pointercancel", () => { x0 = null; });
     pg.addEventListener("pointerup", (e) => {
       if (x0 == null) return;

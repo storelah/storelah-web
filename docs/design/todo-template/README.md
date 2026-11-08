@@ -4,7 +4,7 @@ The founder approved this design on 2026-11-06: "I AM VERY HAPPY WITH THE CURREN
 **Build to it. Don't reinterpret it.**
 
 - **The reference is the To-do of [`poc.html`](../expenses-template/poc.html)**, the one prototype that holds both
-  templates (published at https://claude.ai/artifact/7Fcg9E5LvWVcgoMNTStmTD, version 57). Open it in a browser and use
+  templates (published at https://claude.ai/artifact/7Fcg9E5LvWVcgoMNTStmTD, version 58). Open it in a browser and use
   the side panel's To-do jumps: Template (`td-template`), Home (`td-home`), To-do (`td-app`) and Data (`td-data`). Its
   code is the `td`-prefixed module: `TD_SEED`, `tdWeekTiles`, `tdWeekLabel`, `tdDayList`, `tdWeekCard`, `tdMonthCard`,
   `tdMonthPage`, `tdCalSummary`, `tdCalCard`, `tdRecentList`, `tdRecentRow`, `tdAgo`, `tdDue`, `tdDataView`, `tdSheet`,
@@ -67,7 +67,8 @@ the template's: no column editing, no card removal or reorder.
 
 - **Header**, in Expenses' pay-month header type: the month the week's Thursday is in ("November", 26/32 semibold),
   under it with no gap "This week", "Next week", "Last week" or "23 – 29 November" (15/20 grey); ‹ › of 32 px level
-  with the month. Two weeks back to four ahead, on a pager: a swipe or the arrows.
+  with the month. Two weeks back to four ahead, by the arrows only, gliding to the week: the week takes no swipe, so a
+  sideways swipe on it moves Home to the next app, and on the app page it does nothing.
 - **Seven white tiles**, four a row: Mon to Thu, then Fri to Sun, the eighth slot empty. Each tile: the short day ("Mon";
   "Today" in blue on today's), then for each list with to-dos still to do that day, its number in the list's colour and
   its word ("2 Work", "2 Personal"); else "Free" (nothing that day) or "All done" (only done ones). No circles.

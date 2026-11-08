@@ -142,6 +142,24 @@ describe("the week", () => {
     expect(patches()[0].body).toEqual({ data: { done: false }, intent: "tick" });
     expect(useFlowToast.getState().message).toBeNull();
   });
+
+  // poc.html v58: a sideways swipe on the week belongs to Home's pager, which moves to the next app.
+  test.each([
+    ["the app page", false],
+    ["Home", true],
+  ])("on %s it takes no swipe and its ‹ › step it", async (_, onHome) => {
+    drawCards(
+      [{ config: WEEK_CARD.config as Record<string, unknown>, data: blocks(WEEK_CARD.config), table: WORK }],
+      undefined,
+      onHome,
+    );
+    fireEvent(screen.getByTestId("pager-k1-weeks"), "layout", { nativeEvent: { layout: { width: 300, height: 400 } } });
+    expect(screen.getByTestId("pager-k1-weeks-scroll").props.scrollEnabled).toBe(false);
+    fireEvent.press(screen.getByLabelText("Later week"));
+    await waitFor(() => expect(screen.getAllByText("Next week").length).toBeGreaterThan(0));
+    fireEvent.press(screen.getByLabelText("Earlier week"));
+    await waitFor(() => expect(screen.getByLabelText("Today 15th Nov")).toBeTruthy());
+  });
 });
 
 describe("the month", () => {
@@ -176,5 +194,13 @@ describe("the month", () => {
     draw(MONTH_CARD);
     fireEvent.press(screen.getByTestId("date-2026-11-25"));
     expect(screen.getByText("Nothing planned")).toBeTruthy();
+  });
+
+  test("it still swipes", () => {
+    draw(MONTH_CARD);
+    fireEvent(screen.getByTestId("pager-k1-months"), "layout", {
+      nativeEvent: { layout: { width: 300, height: 400 } },
+    });
+    expect(screen.getByTestId("pager-k1-months-scroll").props.scrollEnabled).toBe(true);
   });
 });
