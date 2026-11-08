@@ -1,8 +1,8 @@
 /**
  * The landing page's scenes and the template tours: their words, and the sample the demos show, in one place. The
- * site's own name and slogan stay in site.ts. Figures are the Expenses and To-do prototype's sample
- * (docs/design/expenses-template/poc.html, served as public/landing/phone.html): Sunday 15 November 2026, a RM 3,300
- * salary with RM 2,030 of commitments, and two pay months of spending. Where a demo phone reads a figure off its own
+ * site's own name and slogan stay in site.ts. Figures are the demo phone's sample (public/landing/phone.html, a copy of
+ * the Expenses artifact's v65 design of Expenses and To-do): Sunday 15 November 2026, a RM 3,300 salary with RM 2,030
+ * of commitments, and two pay months of spending. Where a demo phone reads a figure off its own
  * screen, the phone's value replaces the one here (`fig`).
  *
  * Bold inside a sentence is written `**like this**`.
@@ -92,6 +92,8 @@ export type Tour = {
   demo: string;
   first: number;
   phoneTitle: string;
+  /** The app's own colour, where a picture beside the phone shows what the phone shows (To-do's ticked tick). */
+  accent?: string;
   intro: string;
   steps: FlowStep[];
   closing: string;
@@ -149,6 +151,8 @@ export const TOURS: Tour[] = [
     demo: "todostory",
     first: 1,
     phoneTitle: "To-do: the two lists, a to-do said and saved, the week, and one ticked off",
+    // To-do's orange, as its header and ticks on the phone.
+    accent: "#f76707",
     intro: "Our To-do template.",
     steps: [
       {

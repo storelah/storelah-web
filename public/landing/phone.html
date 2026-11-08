@@ -6,11 +6,14 @@
 <meta name="robots" content="noindex">
 <title>Storelah Expenses</title>
 <!--
-  The landing page's demo phone (DemoPhone.tsx frames it). A COPY of the approved prototype,
-  docs/design/expenses-template/poc.html, with the landing's demo hooks added: the window.POC hook near the end of the
-  app's script, the demo script after it (its own comment lists the demos), and a few framed-only guards. Refresh it
-  from the POC whenever the POC changes, then re-apply those additions. Geist is served from /landing/fonts (no
-  third-party requests); the design-review panel never shows here.
+  The landing page's demo phone (DemoPhone.tsx frames it). A COPY of the Expenses design as the founder's "Storelah
+  Expenses" artifact has it at version 65: each app's header in its own colour (Expenses blue, To-do orange), one glass
+  style for the header buttons, To-do with its own Claude and settings buttons, its Today list folded under a count
+  badge, its charts in orange. That design is ahead of docs/design/expenses-template/poc.html (version 57), which has
+  not been brought up to it. Added here for the landing: the window.POC hook near the end of the app's script, the demo
+  script after it (its own comment lists the demos), and a few framed-only guards. Refresh it from the design whenever
+  the design changes, then re-apply those additions. Geist is served from /landing/fonts (no third-party requests);
+  the design-review panel never shows here.
 -->
 <style>
 @font-face { font-family: "Geist"; font-style: normal; font-weight: 400 600; font-display: swap; src: url("/landing/fonts/geist-latin.woff2") format("woff2"); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
@@ -834,7 +837,8 @@ table.ltable { table-layout: fixed; border-collapse: separate; border-spacing: 0
 .wk-sw { display: flex; gap: 8px; flex: none; }
 .wk-sw button { width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; color: var(--ink); background: var(--bg); }
 .wk-sw button[disabled] { color: var(--ink-3i); background: transparent; opacity: .45; cursor: default; }
-.wk-pager { display: flex; align-items: flex-start; margin: 0 -16px; overflow-x: auto; overflow-y: hidden; scroll-snap-type: x mandatory; scrollbar-width: none; overscroll-behavior-x: contain; }
+/* the week steps by its arrows only: a sideways swipe on it belongs to Home, which moves to the next app */
+.wk-pager { display: flex; align-items: flex-start; margin: 0 -16px; overflow: hidden; }
 .wk-pager::-webkit-scrollbar { display: none; }
 .wk-page { flex: 0 0 100%; min-width: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; padding: 12px 16px 2px; scroll-snap-align: start; scroll-snap-stop: always; }
 /* the week as tiles: the day, then a badge and its list for each with to-dos left, or "Free" */
@@ -932,6 +936,56 @@ table.ltable { table-layout: fixed; border-collapse: separate; border-spacing: 0
 .tdt td.dn svg { margin: 0 auto; }
 .when { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: 8px; }
 .jump .k.jk2 { margin-top: 10px; }
+/* ---- To-do in orange: its receipt (Home's To-do slide), its week, month and ticks, its page, its template's phone and its
+   sheet, so a swipe from Expenses (blue) to To-do reads as another app. A vivid #f76707: white on it is 3.04:1, so the
+   receipt's own text is all white and its titles and dates semibold. Text in To-do's orange on a light tile uses a deeper
+   ink (#c2410c, 5.18:1 on white). The ramp mirrors the blue --b1…--b5; Work and Personal keep their own badge colours. ---- */
+.hslide[data-app="todo"], .td-theme {
+  --b1: #9a3412; --b2: #f76707; --b3: #ff922b; --b4: #ffc078; --b5: #ffe8cc;
+  --c-spent: var(--b2); --cal-accent: var(--b2); --td-accent-ink: #c2410c;
+  --paper: #f76707; --paper-clear: rgba(247, 103, 7, 0); --paper-ink-3: #ffffff;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) :is(.hslide[data-app="todo"], .td-theme) { --b1: #ffe8cc; --b2: #ffc078; --b3: #ff922b; --b4: #f76707; --b5: #d9480f; --td-accent-ink: #ffc078; }
+}
+:root[data-theme="dark"] :is(.hslide[data-app="todo"], .td-theme) { --b1: #ffe8cc; --b2: #ffc078; --b3: #ff922b; --b4: #f76707; --b5: #d9480f; --td-accent-ink: #ffc078; }
+:is(.hslide[data-app="todo"], .td-theme) .wt.now .wn { color: var(--td-accent-ink); }
+:is(.hslide[data-app="todo"], .td-theme) .paper .tt, :is(.hslide[data-app="todo"], .td-theme) .paper .rdue > span:first-child { font-weight: 600; }
+/* An app's own page: its header in the app's receipt colour (--paper: Expenses' blue, To-do's orange). From the top of the
+   screen (status bar, the bar with Back, Claude and the gear) down through the title and the Overview/Data switch is one
+   block of that colour, white on it; below the switch the page is the normal page. Scrolled, the bar keeps a glass of the
+   same colour so the header still reads as one block. One rule set for every app; each app only brings its colour. */
+.apage.app-hd .abar { background: var(--paper); }
+.apage.app-hd .abar.titled { background: var(--paper-glass); border-bottom-color: rgba(255, 255, 255, .28); }
+.apage.app-hd .aname, .apage.app-hd .big-title { color: #ffffff; }
+.app-hero { display: flex; flex-direction: column; gap: 16px; padding: 16px 16px 18px; background: var(--paper); }
+.app-hero .seg2 { background: rgba(255, 255, 255, .22); }
+.app-hero .seg2 button { color: #ffffff; }
+.app-hero .seg2 button[aria-selected="true"] { background: #ffffff; color: #0a0a0a; box-shadow: none; }
+.app-hero .seg2 button:focus-visible { outline-color: #ffffff; }
+/* The status bar sits on the coloured bar the whole time. */
+.display.hd-on .sbar { color: #ffffff; }
+/* Each app's colour, as glass: Expenses' blue (per colour look), To-do's orange. */
+:root { --paper-glass: rgba(4, 62, 205, .9); --paper-ring: #cdd8f5; }
+:root[data-look="navy"] { --paper-glass: rgba(0, 52, 89, .9); --paper-ring: #ccd6de; }
+.td-theme { --paper-glass: rgba(247, 103, 7, .9); --paper-ring: #fde1cd; }
+/* The Today tile's count: an iOS-style badge, red with a white number (#dc2626: 4.83:1), over the tile's top-right corner,
+   cut out of the card by a ring in the card's own colour; the pink numbered component labels stay as they are. */
+.wt { position: relative; }
+.wt .nbadge { position: absolute; top: -7px; right: -7px; z-index: 2; min-width: 20px; height: 20px; padding: 0 6px; border-radius: 10px; background: #dc2626; color: #ffffff; font-family: var(--font); font-style: normal; font-weight: 600; font-size: 12px; line-height: 20px; text-align: center; box-shadow: 0 0 0 2px var(--surface); pointer-events: none; }
+/* One glass button everywhere (Back, Claude, the gear, on every app page and step): a translucent fill, a blur of what is
+   behind it, a hairline highlight on its top edge and a soft edge. Only the tint follows the ground: a light grey glass on
+   a light header, a frosted white glass (.8) on an app's coloured header (Expenses' blue, To-do's orange), same dark icons. */
+:root { --glass-fill: rgba(118, 118, 128, .12); --glass-on: rgba(118, 118, 128, .24); --glass-hi: rgba(255, 255, 255, .75); --glass-edge: rgba(0, 0, 0, .06); --glass-drop: rgba(0, 0, 0, .08); --glass-ring: #efeff0; }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) { --glass-fill: rgba(118, 118, 128, .24); --glass-on: rgba(118, 118, 128, .36); --glass-hi: rgba(255, 255, 255, .14); --glass-edge: rgba(255, 255, 255, .08); --glass-drop: rgba(0, 0, 0, .4); --glass-ring: #2a2a2e; }
+}
+:root[data-theme="dark"] { --glass-fill: rgba(118, 118, 128, .24); --glass-on: rgba(118, 118, 128, .36); --glass-hi: rgba(255, 255, 255, .14); --glass-edge: rgba(255, 255, 255, .08); --glass-drop: rgba(0, 0, 0, .4); --glass-ring: #2a2a2e; }
+.glassbtn { background: var(--glass-fill); -webkit-backdrop-filter: blur(16px) saturate(1.5); backdrop-filter: blur(16px) saturate(1.5); box-shadow: inset 0 1px 0 var(--glass-hi), inset 0 0 0 .5px var(--glass-edge), 0 1px 2px var(--glass-drop); }
+.glassbtn.on { background: var(--glass-on); }
+.claudeb .okdot { box-shadow: 0 0 0 2px var(--glass-ring); }
+.apage.app-hd .abar { --glass-fill: rgba(255, 255, 255, .8); --glass-on: rgba(255, 255, 255, .95); --glass-hi: rgba(255, 255, 255, .95); --glass-edge: rgba(255, 255, 255, .5); --glass-drop: rgba(0, 0, 0, .16); --glass-ring: var(--paper-ring); }
+.apage.app-hd .abar .glassbtn { color: #0a0a0a; }
 </style>
 <div class="stage">
   <div class="device">
@@ -1151,7 +1205,7 @@ table.ltable { table-layout: fixed; border-collapse: separate; border-spacing: 0
   ];
   // A moment on a day, for when a to-do was added.
   const tdAt = (day, hm) => { const [h, m] = hm.split(":").map(Number); return new Date(day.getFullYear(), day.getMonth(), day.getDate(), h, m); };
-  const tdFresh = () => ({ tab: "overview", dtab: "work", list: "work", wk: 0, day: isoOf(TODAY), dayOpen: true, mo: 0, calDay: null, calOpen: null, open: [], q: "", undo: null, restore: null, draft: null,
+  const tdFresh = () => ({ tab: "overview", dtab: "work", list: "work", wk: 0, day: isoOf(TODAY), dayOpen: false, mo: 0, calDay: null, calOpen: null, open: [], q: "", undo: null, restore: null, draft: null,
     items: TD_SEED.map(([list, what, type, n, time, done, an, at], i) => ({ id: i + 1, list, what, type, date: n == null ? null : addDays(TODAY, n), time, done, added: tdAt(addDays(TODAY, an), at) })) });
   function fresh() {
     return {
@@ -1522,7 +1576,8 @@ table.ltable { table-layout: fixed; border-collapse: separate; border-spacing: 0
       const day = addDays(a, k), key = isoOf(day), its = tdOnDay(day), on = S.td.day === key, now = tdSame(day, TODAY);
       const counts = Object.keys(TD_LISTS).map((l) => [l, its.filter((x) => !x.done && x.list === l).length]).filter(([, n]) => n);
       const body = counts.length ? counts.map(([l, n]) => `<span class="tl"><b class="${l}">${n}</b>${TD_LISTS[l]}</span>`).join("") : `<span class="free">${its.length ? "All done" : "Free"}</span>`;
-      const cls = `wt ${now ? "now" : ""} ${on ? "on" : ""}`, inner = `<span class="wn">${now ? "Today" : WD[day.getDay()]}</span>${body}`;
+      const left = now ? its.filter((x) => !x.done).length : 0;
+      const cls = `wt ${now ? "now" : ""} ${on ? "on" : ""}`, inner = `<span class="wn">${now ? "Today" : WD[day.getDay()]}</span>${body}${left ? `<span class="nbadge" aria-hidden="true">${left}</span>` : ""}`;
       return preview ? `<span class="${cls}">${inner}</span>` : `<button type="button" class="${cls}" data-act="td-day" data-d="${key}" aria-pressed="${on}" aria-label="${tdDayLabel(day)}">${inner}</button>`;
     }).join("");
   }
@@ -1635,13 +1690,18 @@ table.ltable { table-layout: fixed; border-collapse: separate; border-spacing: 0
     return `<div class="utabs" role="tablist">${Object.entries(TD_LISTS).map(([k, v]) => `<button type="button" role="tab" data-act="td-dtab" data-l="${k}" aria-selected="${list === k}">${v}<span class="tcount">${S.td.items.filter((x) => x.list === k).length}</span></button>`).join("")}</div>
       <div class="ltab" id="td-ltab"><div class="lwrap"><table class="ltable tdt" style="width:${widths.reduce((a, b) => a + b, 0)}px"><colgroup>${widths.map((w) => `<col style="width:${w}px">`).join("")}</colgroup><thead><tr>${cols.map((c, j) => `<th class="${j === 0 ? "pin" : ""}">${c}</th>`).join("")}</tr></thead><tbody>${xs.map((x) => `<tr data-act="td-edit" data-id="${x.id}" tabindex="0">${cells(x).map((c, j) => `<td class="${j === 0 ? "pin" : ""}">${esc(c)}</td>`).join("")}<td class="dn">${x.done ? I.tick : ""}</td></tr>`).join("")}</tbody></table>${xs.length ? "" : `<div class="xempty">${q ? "No matches" : "Nothing here yet"}</div>`}</div></div>`;
   }
+  // To-do's settings, behind its gear, in the same list as Expenses' settings: its two lists, the AI connected, its template.
+  function tdSettingsView() {
+    const n = (l) => S.td.items.filter((x) => x.list === l).length;
+    return `<div class="list">${Object.entries(TD_LISTS).map(([k, v]) => `<div class="li"><span>${v}</span><span class="x">${n(k)} to-dos</span></div>`).join("")}<div class="li"><span>Claude</span><span class="x">${S.claude ? "Connected" : "Not connected"}</span></div><div class="li"><span>Made from</span><span class="x">To-do template</span></div></div>`;
+  }
   // Adding and editing a to-do.
   function tdSheet(sh) {
     const x = sh.seq ? S.td.items.find((y) => y.id === sh.seq) : null;
     S.td.draft = { list: x ? x.list : sh.list || "work", type: x ? x.type || "Task" : "Task" };
     const dr = S.td.draft;
     return `<div class="scrim" data-act="close"></div>
-      <div class="sheet-up" role="dialog" aria-modal="true" aria-label="${x ? "Edit to-do" : "New to-do"}">
+      <div class="sheet-up td-theme" role="dialog" aria-modal="true" aria-label="${x ? "Edit to-do" : "New to-do"}">
         <span class="grab" aria-hidden="true"></span>
         <div class="sheet-h"><span class="t-title">${x ? "Edit to-do" : "New to-do"}</span><button type="button" class="x-btn" data-act="close" aria-label="Close">${I.close(16)}</button></div>
         <div class="field"><span class="lbl-sm">What</span><input id="td-what" maxlength="60" placeholder="Dentist" autocomplete="off" value="${x ? esc(x.what) : ""}"></div>
@@ -1666,7 +1726,8 @@ table.ltable { table-layout: fixed; border-collapse: separate; border-spacing: 0
     render();
     toast(id ? "Saved" : `Saved to ${TD_LISTS[dr.list]}`);
   }
-  // The week's pager: it settles on a week; a mouse drag steps one. The page eases to fit a day opened.
+  // The week's pager: its arrows step a week and the page eases to fit a day opened. It takes no swipe, so a swipe on it
+  // moves Home to the next app.
   function tdFitWeek(animate) {
     const pg = $("td-wk-pager");
     if (pg) fitPager(pg, S.td.wk - TD_WMIN, animate);
@@ -1684,38 +1745,18 @@ table.ltable { table-layout: fixed; border-collapse: separate; border-spacing: 0
     w = Math.max(TD_WMIN, Math.min(TD_WMAX, w));
     if (w === S.td.wk) return;
     S.td.wk = w;
-    // Back on this week, today opens again; another week opens nothing until a day is tapped.
+    // Back on this week, today is picked again, folded; another week picks nothing until a day is tapped.
     S.td.day = w === 0 ? isoOf(TODAY) : null;
-    S.td.dayOpen = true;
+    S.td.dayOpen = false;
     tdWeekPaint();
     const pg = $("td-wk-pager");
     if (pg && !fromSwipe) glide(pg, pageLeft(pg, w - TD_WMIN));
   }
-  let tdSwiped = false;
   function tdMountWeek() {
     const pg = $("td-wk-pager");
     if (!pg) return;
     pg.scrollLeft = pageLeft(pg, S.td.wk - TD_WMIN);
     tdFitWeek(false);
-    let timer;
-    pg.addEventListener("scroll", () => {
-      clearTimeout(timer);
-      timer = setTimeout(() => {
-        if (!pg.isConnected) return;
-        let k = 0, best = Infinity;
-        [...pg.children].forEach((_, n) => { const dd = Math.abs(pageLeft(pg, n) - pg.scrollLeft); if (dd < best) { best = dd; k = n; } });
-        if (k + TD_WMIN !== S.td.wk) tdWeekGo(k + TD_WMIN, true);
-      }, 90);
-    }, { passive: true });
-    let x0 = null;
-    pg.addEventListener("pointerdown", (e) => { x0 = e.pointerType === "touch" ? null : e.clientX; });
-    pg.addEventListener("pointercancel", () => { x0 = null; });
-    pg.addEventListener("pointerup", (e) => {
-      if (x0 == null) return;
-      const dx = e.clientX - x0;
-      x0 = null;
-      if (Math.abs(dx) >= 30) { tdSwiped = true; setTimeout(() => { tdSwiped = false; }, 350); tdWeekGo(S.td.wk + (dx < 0 ? 1 : -1)); }
-    });
   }
   // The month's pager, as Expenses' calendar: arrows or a swipe step a month, and the page eases to fit a day opened.
   const tdCalPager = () => $("td-cal-pager");
@@ -1784,6 +1825,7 @@ table.ltable { table-layout: fixed; border-collapse: separate; border-spacing: 0
     if (act === "td-use") { S.nav = "apps"; S.stack = ["home"]; S.homeApp = "todo"; render("fwd"); view.scrollTop = 0; }
     else if (act === "td-open") { S.nav = "apps"; S.stack = ["home", "todo"]; td.tab = "overview"; render("fwd"); view.scrollTop = 0; }
     else if (act === "td-tab") { td.tab = a.dataset.tab; td.q = ""; render(); view.scrollTop = 0; }
+    else if (act === "td-gear") { td.tab = td.tab === "settings" ? "overview" : "settings"; render(); view.scrollTop = 0; }
     else if (act === "td-dtab") { td.dtab = a.dataset.l; td.q = ""; render(); }
     else if (act === "td-wk-prev" || act === "td-wk-next") tdWeekGo(td.wk + (act === "td-wk-next" ? 1 : -1));
     else if (act === "td-mo-prev" || act === "td-mo-next") tdMonthGo(td.mo + (act === "td-mo-next" ? 1 : -1));
@@ -1798,7 +1840,6 @@ table.ltable { table-layout: fixed; border-collapse: separate; border-spacing: 0
       if (e.detail === 0 && window.parent === window) { const again = tdCalPager().children[td.mo - TD_MMIN].querySelector(`.cal-head[data-l="${l}"]`); if (again) again.focus({ preventScroll: true }); }
     }
     else if (act === "td-day" || act === "td-day-fold") {
-      if (tdSwiped) return;
       // A tap on another day picks it, open; on the day picked, or its chevron, folds or opens its list.
       if (act === "td-day" && td.day !== a.dataset.d) { td.day = a.dataset.d; td.dayOpen = true; } else td.dayOpen = !td.dayOpen;
       tdWeekPaint();
@@ -1895,7 +1936,7 @@ table.ltable { table-layout: fixed; border-collapse: separate; border-spacing: 0
         <div class="lead"></div>
         <h1 class="t-display">To-do</h1>
         <div class="byline">Storelah · New</div>
-        <div class="preview-phone" role="img" aria-label="To-do on Home: this week, then what was added most recently"><div class="preview-screen" inert><span class="preview-island"></span><div class="preview-inner"><div class="home">${tdHomePreview()}</div></div></div></div>
+        <div class="preview-phone" role="img" aria-label="To-do on Home: this week, then what was added most recently"><div class="preview-screen" inert><span class="preview-island"></span><div class="preview-inner"><div class="home td-theme">${tdHomePreview()}</div></div></div></div>
         <div class="about">
           <p class="story">Lim keeps two lists in his head. <b>Work</b>: standups, the deck due Friday, the idea he'll forget by lunch. <b>Personal</b>: the parcel at Pos Laju, the dentist on Thursday, dinner with friends. He says each one as it comes, and sees what's next.</p>
           <div class="sayit"><span class="eyebrow">Say it like this</span><span>“Dentist Thursday 3pm”</span><span>“Email Aisyah the pricing deck by Friday”</span><span>“Idea: swipe to snooze”</span></div>
@@ -1905,13 +1946,15 @@ table.ltable { table-layout: fixed; border-collapse: separate; border-spacing: 0
       </div>`;
     },
     todo() {
-      const data = S.td.tab === "data";
-      return `<div class="scr apage ${data ? "on-data" : ""}">
-        <header class="abar"><button type="button" class="glassbtn" data-act="back" aria-label="Back to Home">${I.back}</button><span class="aname" aria-hidden="true">To-do</span><span></span></header>
-        <div class="abody">
+      const data = S.td.tab === "data", settings = S.td.tab === "settings";
+      return `<div class="scr apage app-hd td-theme ${data ? "on-data" : ""}">
+        <header class="abar"><button type="button" class="glassbtn" data-act="back" aria-label="Back to Home">${I.back}</button><span class="aname" aria-hidden="true">To-do</span>${appBtns("td-gear", settings)}</header>
+        <div class="app-hero">
           <h1 class="t-display big-title" id="big-title">To-do</h1>
-          <div class="seg2" role="tablist">${[["overview", "Overview"], ["data", "Data"]].map(([k, l]) => `<button type="button" role="tab" data-act="td-tab" data-tab="${k}" aria-selected="${S.td.tab === k}">${l}</button>`).join("")}</div>
-          ${data ? tdDataView() : `${tdWeekCard(false)}${tdMonthCard()}`}
+          ${settings ? "" : `<div class="seg2" role="tablist">${[["overview", "Overview"], ["data", "Data"]].map(([k, l]) => `<button type="button" role="tab" data-act="td-tab" data-tab="${k}" aria-selected="${S.td.tab === k}">${l}</button>`).join("")}</div>`}
+        </div>
+        <div class="abody">
+          ${settings ? tdSettingsView() : data ? tdDataView() : `${tdWeekCard(false)}${tdMonthCard()}`}
         </div>
         ${data ? `<div class="dbot"><div class="bwrap"><label class="bsearch">${I.search}<input id="td-q" type="search" placeholder="Search ${TD_LISTS[S.td.dtab]}" aria-label="Search ${TD_LISTS[S.td.dtab]}" value="${esc(S.td.q)}" autocomplete="off"></label></div><button type="button" class="addfab" data-act="td-add" aria-label="Add to ${TD_LISTS[S.td.dtab]}">${I.plusBig}</button></div>` : ""}
       </div>`;
@@ -2081,12 +2124,14 @@ table.ltable { table-layout: fixed; border-collapse: separate; border-spacing: 0
     app() {
       const settings = S.tab === "settings";
       const body = S.tab === "overview" ? overview() : S.tab === "data" ? myData() : settingsView();
-      return `<div class="scr apage ${S.tab === "data" ? "on-data" : ""}">
+      return `<div class="scr apage app-hd ${S.tab === "data" ? "on-data" : ""}">
         <header class="abar"><button type="button" class="glassbtn" data-act="back" aria-label="Back to Home">${I.back}</button><span class="aname" aria-hidden="true">Expenses</span>
-          <div class="abtns"><button type="button" class="glassbtn claudeb" id="claude-btn" data-act="claude" aria-label="${S.claude ? "Claude connected" : "Connect Claude"}">${I.claude(20)}${S.claude ? `<i class="okdot"></i>` : ""}</button><button type="button" class="glassbtn ${settings ? "on" : ""}" data-act="gear" aria-label="${settings ? "Back to overview" : "Settings"}" aria-pressed="${settings}">${I.gear}</button></div></header>
-        <div class="abody">
+          ${appBtns("gear", settings)}</header>
+        <div class="app-hero">
           <h1 class="t-display big-title" id="big-title">Expenses</h1>
           ${settings ? "" : `<div class="seg2" role="tablist">${[["overview", "Overview"], ["data", "Data"]].map(([k, l]) => `<button type="button" role="tab" data-act="tab" data-tab="${k}" aria-selected="${S.tab === k}">${l}</button>`).join("")}</div>`}
+        </div>
+        <div class="abody">
           ${body}
         </div>
         ${S.tab === "data" ? dataBar() : ""}
@@ -2098,6 +2143,10 @@ table.ltable { table-layout: fixed; border-collapse: separate; border-spacing: 0
       return `<div class="scr notif"><h1 class="t-display">Notifications</h1>${rows.length ? `<div class="nlist">${rows.map((x) => `<div class="nrow"><span class="t">${esc(line(x))}</span><span class="c">${fmtDY(x.date)}</span></div>`).join("")}</div>` : `<p class="empty">Nothing yet.</p>`}</div>`;
     },
   };
+  // An app page's two round buttons, Claude and the gear (its settings), the same on every app's page.
+  function appBtns(gearAct, settings) {
+    return `<div class="abtns"><button type="button" class="glassbtn claudeb" id="claude-btn" data-act="claude" aria-label="${S.claude ? "Claude connected" : "Connect Claude"}">${I.claude(20)}${S.claude ? `<i class="okdot"></i>` : ""}</button><button type="button" class="glassbtn ${settings ? "on" : ""}" data-act="${gearAct}" aria-label="${settings ? "Back to overview" : "Settings"}" aria-pressed="${settings}">${I.gear}</button></div>`;
+  }
   const SETUP = new Set(["change", "monthly", "stopped", "fix-commit", "salary", "payday", "commits", "keep", "ready", "when"]);
 
   // A field for an end date: empty means it carries on.
@@ -2462,7 +2511,7 @@ table.ltable { table-layout: fixed; border-collapse: separate; border-spacing: 0
       <div class="sheet-up" role="dialog" aria-modal="true" aria-label="${S.claude ? "Claude connected" : "Connect Claude"}">
         <span class="grab" aria-hidden="true"></span>
         <span class="t-title">${S.claude ? "Claude connected" : "Connect Claude"}</span>
-        <p class="sheet-p">Claude can read your Expenses and change your numbers when you ask.</p>
+        <p class="sheet-p">${routeNow() === "todo" ? "Claude can read your To-do and change your to-dos when you ask." : "Claude can read your Expenses and change your numbers when you ask."}</p>
         ${S.claude ? `<button type="button" class="btn" data-act="close">Done</button><button type="button" class="btn2" data-act="claude-off">Disconnect</button>` : `<button type="button" class="btn" data-act="claude-yes">Connect</button><button type="button" class="btn2" data-act="close">Not now</button>`}
       </div>`;
   const baseOfRow = (x) => (x.kind === "topup" ? S.money.find((m) => m.seq === x.of) : x);
@@ -2917,6 +2966,8 @@ table.ltable { table-layout: fixed; border-collapse: separate; border-spacing: 0
     dock.hidden = !barShown;
     dock.classList.toggle("on-band", route === "notifications");
     dock.classList.toggle("on-paper", route === "home");
+    paintDock();
+    display.classList.toggle("hd-on", route === "todo" || route === "app");
     $("tab-apps").classList.toggle("on", S.nav === "apps");
     $("tab-apps").setAttribute("aria-selected", String(S.nav === "apps"));
     $("tab-notif").classList.toggle("on", S.nav === "notifications");
@@ -3195,6 +3246,16 @@ table.ltable { table-layout: fixed; border-collapse: separate; border-spacing: 0
     pg.style.height = `${to}px`;
     if (animate && from !== to) play(pg, [{ height: `${from}px` }, { height: `${to}px` }], { duration: 250, easing: "cubic-bezier(.2,.8,.2,1)" });
   }
+  function paintDock() {
+    const pg = routeNow() === "home" ? $("hpager") : null;
+    if (!pg || pg.children.length < 2) { dock.style.removeProperty("--paper"); dock.style.removeProperty("--paper-clear"); return; }
+    const p = Math.max(0, Math.min(1, pg.scrollLeft / (pageLeft(pg, 1) || 1)));
+    const rgb = (el) => getComputedStyle(el).backgroundColor.match(/[\d.]+/g).slice(0, 3).map(Number);
+    const a = rgb(pg.children[0].querySelector(".paper")), b = rgb(pg.children[1].querySelector(".paper"));
+    const c = a.map((v, i) => Math.round(v + (b[i] - v) * p)).join(", ");
+    dock.style.setProperty("--paper", `rgb(${c})`);
+    dock.style.setProperty("--paper-clear", `rgba(${c}, 0)`);
+  }
   function homeParts() {
     view.querySelector('[data-h="head"]').innerHTML = appHead(S.homeApp, false);
   }
@@ -3204,8 +3265,10 @@ table.ltable { table-layout: fixed; border-collapse: separate; border-spacing: 0
     pg.style.setProperty("--rest", `${view.clientHeight - (pg.getBoundingClientRect().top - view.getBoundingClientRect().top + view.scrollTop)}px`);
     pg.scrollLeft = pageLeft(pg, HOME_APPS.indexOf(S.homeApp));
     fitHome(false);
+    paintDock();
     let timer;
     pg.addEventListener("scroll", () => {
+      paintDock();
       clearTimeout(timer);
       timer = setTimeout(() => {
         if (!pg.isConnected) return;
@@ -3215,7 +3278,7 @@ table.ltable { table-layout: fixed; border-collapse: separate; border-spacing: 0
       }, 90);
     }, { passive: true });
     let x0 = null;
-    pg.addEventListener("pointerdown", (e) => { x0 = e.pointerType === "touch" || e.target.closest(".wk-pager") ? null : e.clientX; });
+    pg.addEventListener("pointerdown", (e) => { x0 = e.pointerType === "touch" ? null : e.clientX; });
     pg.addEventListener("pointercancel", () => { x0 = null; });
     pg.addEventListener("pointerup", (e) => {
       if (x0 == null) return;
@@ -3458,17 +3521,21 @@ table.ltable { table-layout: fixed; border-collapse: separate; border-spacing: 0
   window.dispatchEvent(new Event("poc-ready"));
 })();
 </script>
-<!-- LANDING-DEMO START: the landing page's phone demos. Not part of the approved POC; the POC above is unchanged. -->
+<!-- LANDING-DEMO START: the landing page's phone demos. Not part of the design; the design above is unchanged. -->
 <style>
-/* A demo runs: the landing page shows Claude only as plain words, so the app bar's Connect Claude mark is left out. */
-html.demo #claude-btn { display: none; }
+/* A demo runs: the landing page shows Claude only as plain words, so the Claude button (its mark) is left out of every
+   app's bar, Expenses' and To-do's alike; the gear stays. */
+html.demo #claude-btn, html.demo .claudeb, html.demo [data-act="claude"] { display: none !important; }
 /* Room for what the demo draws over the receipt. */
 html.demo .paper .rhead, html.demo .paper .rows, html.demo .paper .rlist { position: relative; }
 /* Listening, as Home draws it on the receipt: "Listening" with a light sweeping through it, and the time so far. */
 .dl-head { position: absolute; inset: 0; display: flex; align-items: center; justify-content: space-between; background: var(--paper); opacity: 0; pointer-events: none; }
 .dl-word { font-weight: 600; font-size: 26px; line-height: 32px; letter-spacing: -.48px; color: transparent;
-  background: linear-gradient(90deg, var(--paper-ink-3) 0%, var(--paper-ink-3) 35%, #fff 50%, var(--paper-ink-3) 65%, var(--paper-ink-3) 100%) 0 0 / 300% 100%;
+  --dl-dim: var(--paper-ink-3);
+  background: linear-gradient(90deg, var(--dl-dim) 0%, var(--dl-dim) 35%, #fff 50%, var(--dl-dim) 65%, var(--dl-dim) 100%) 0 0 / 300% 100%;
   -webkit-background-clip: text; background-clip: text; animation: dl-shiny 2s linear infinite; }
+/* To-do's receipt has no dim ink (all its text is white on the orange), so its sweep runs over a softer white. */
+.hslide[data-app="todo"] .dl-word { --dl-dim: rgba(255, 255, 255, .6); }
 @keyframes dl-shiny { from { background-position: 100% 0; } to { background-position: 0% 0; } }
 .dl-time { padding-top: 4px; font-weight: 500; font-size: 18px; line-height: 24px; color: var(--paper-ink-3); font-variant-numeric: tabular-nums; }
 /* The listening card in the rows' place: the voice as bars, and how to finish. */
@@ -3583,9 +3650,25 @@ html.embed.demo-tips #tip:not([hidden]) { display: block !important; }
   const seen = () => Math.min(visible * H, H - 104); // what shows of the screen, above the floating bar
   const at = (node) => node.getBoundingClientRect().top - view.getBoundingClientRect().top + view.scrollTop;
   const maxScroll = () => view.scrollHeight - view.clientHeight;
+  // A stop never leaves an app page's big title under its sticky bar, neither cut by the bar's edge nor showing through
+  // its glass: it stops at the nearer of the title still whole below the bar, or the title gone off the top.
+  function clearTitle(y) {
+    const t = $("big-title"), bar = view.querySelector(".abar");
+    if (!t || !bar) return y;
+    const a = at(t) - bar.offsetHeight, b = at(t) + t.offsetHeight;
+    return y > a && y < b ? (y - a <= b - y ? a : b) : y;
+  }
+  // The least scroll at which a node shows whole: above the page's cut-off, and above the floating bar where the two
+  // overlap side to side (beside the bar, the screen shows down to its foot).
+  function fitScroll(node, air = 8) {
+    const r = node.getBoundingClientRect(), d = display.getBoundingClientRect(), b = dock.querySelector(".dbar").getBoundingClientRect();
+    const under = !dock.hidden && r.left < b.right && r.right > b.left;
+    const floor = Math.min(visible * H, under ? b.top - d.top : H) - air - (view.getBoundingClientRect().top - d.top);
+    return clamp(at(node) + node.offsetHeight - floor, 0, maxScroll());
+  }
   function scrollView(to, ms) {
     const from = view.scrollTop;
-    to = clamp(to, 0, maxScroll());
+    to = clamp(clearTitle(to), 0, maxScroll());
     if (Math.abs(to - from) < 1) return Promise.resolve();
     const dur = ms || clamp(450 + Math.abs(to - from) * 1.4, 800, 1600);
     if (curOn && cur && !reduce) {
@@ -3771,6 +3854,22 @@ html.embed.demo-tips #tip:not([hidden]) { display: block !important; }
     return extra;
   }
 
+  // Open on an app's Home card: settled straight away, or tapped as a person would (brought into view first only if it is
+  // not). Either way the app's own page, its header in the app's colour, at its top.
+  const openOf = (app) => slideOf(app).querySelector(app === "todo" ? '[data-act="td-open"]' : '[data-act="open"]');
+  function openNow(app) {
+    fire(openOf(app));
+    view.scrollTop = 0;
+  }
+  async function openFromHome(app) {
+    const open = openOf(app), y = fitScroll(open, 12);
+    if (y > view.scrollTop) await scrollView(y, 700);
+    await sleep(250);
+    await tap(openOf(app));
+    await sleep(300);
+    view.scrollTop = 0;
+  }
+
   // ---- the hero: a voice capture on Expenses' Home ---------------------------------------------------------------------
   function show(route) {
     const S = P.S;
@@ -3870,8 +3969,8 @@ html.embed.demo-tips #tip:not([hidden]) { display: block !important; }
   }
 
   // Expenses: the app's own setup. 0 the salary field empty, 1 RM 3,300 typed in, 2 the commitments and what is left,
-  // 3 how much to keep (20%, as set), 4 40% picked, 5 what that makes a day, 6 Start: the app's Home. Every figure the
-  // page shows is read here.
+  // 3 how much to keep (20%, as set), 4 40% picked, 5 what that makes a day, 6 Start, then Open on its Home card: the
+  // app's own page, Overview at the top, in its blue header. Every figure the page shows is read here.
   function setup() {
     P.reset();
     P.jump("setup");
@@ -3884,8 +3983,8 @@ html.embed.demo-tips #tip:not([hidden]) { display: block !important; }
       if (n >= 4) S.draft.keep = 40;
       S.stack = ["template", "salary"].concat(n >= 2 ? ["payday", "commits"] : [], n >= 3 ? ["keep"] : [], n >= 5 ? ["ready"] : []);
       P.render();
-      // Start, through the app itself: it lands on Home.
-      if (n >= 6) fire(view.querySelector('[data-act="start"]'));
+      // Start, through the app itself: it lands on Home, and Open on its card opens the app.
+      if (n >= 6) { fire(view.querySelector('[data-act="start"]')); openNow("expenses"); }
       view.scrollTop = 0;
       if (n === 0) { const i = $("salary"); i.value = ""; i.dispatchEvent(new Event("input", { bubbles: true })); }
     };
@@ -3918,14 +4017,22 @@ html.embed.demo-tips #tip:not([hidden]) { display: block !important; }
       3: async () => { await sleep(300); await next(); },
       4: async () => { await sleep(400); await tap(view.querySelector('[data-act="keep"][data-k="40"]')); },
       5: async () => { await sleep(300); await next(); },
-      6: async () => { await sleep(400); await tap(view.querySelector('[data-act="start"]')); await sleep(300); view.scrollTop = 0; },
+      6: async () => {
+        await sleep(400);
+        await tap(view.querySelector('[data-act="start"]'));
+        view.scrollTop = 0;
+        // A beat on its Home, then Open.
+        await sleep(1100);
+        await openFromHome("expenses");
+      },
     };
     return story(STATE, FWD, 0);
   }
 
   // To-do: 1 the two lists on Home, 2 "Dentist Thursday 3pm" said and saved, 3 Thursday picked with it under Personal,
-  // 4 the week's tiles with what is left each day, 5 one of today's ticked (its "Done" toast kept out of the way),
-  // 6 To-do's Home from the top.
+  // 4 the week's tiles with what is left each day, 5 back on this week, the Today tile tapped to open its list (the app
+  // keeps it folded until then) and one of today's ticked (its "Done" toast kept out of the way), Home kept at its top,
+  // 6 Open on its Home card: To-do's own page, Overview at the top, in its orange header.
   function todoStory() {
     const DENTIST = { what: "Dentist", list: "personal", date: "2026-11-19", time: "15:00" };
     const findDentist = (td) => td.items.find((x) => x.what === DENTIST.what && x.list === DENTIST.list);
@@ -3933,6 +4040,10 @@ html.embed.demo-tips #tip:not([hidden]) { display: block !important; }
     // Said just now (the clock stands at 9:41 on Sunday 15 November): Recently added's newest.
     const putBack = (td) => { const x = findDentist(td) || (td.items.push(dentist), dentist); x.added = new Date(2026, 10, 15, 9, 41); };
     const showBelow = (node) => { if (node) view.scrollTop = clamp(at(node) + node.offsetHeight - (seen() - 24), 0, maxScroll()); };
+    // Today's groceries, and Home scrolled only as far as that row needs, never so far that the app's name at the top of
+    // Home goes under the status bar.
+    const groceries = () => [...$("td-wk-day").querySelectorAll(".trow")].find((x) => x.querySelector(".tt").textContent === "Buy groceries");
+    const toRow = (row) => Math.min(fitScroll(row), Math.max(0, at(view.querySelector('[data-h="head"]')) - 54));
     const STATE = (n) => {
       P.reset();
       const S = P.S, td = S.td;
@@ -3942,11 +4053,13 @@ html.embed.demo-tips #tip:not([hidden]) { display: block !important; }
       dentist = findDentist(td);
       if (n <= 1) td.items.splice(td.items.indexOf(dentist), 1); else putBack(td);
       if (n === 3 || n === 4) { td.wk = 1; td.day = DENTIST.date; td.dayOpen = n === 3; }
-      if (n >= 5) td.items.find((x) => x.what === "Buy groceries").done = true;
+      if (n >= 5) { td.items.find((x) => x.what === "Buy groceries").done = true; td.dayOpen = true; }
       P.render();
       view.scrollTop = 0;
       if (n === 2) view.scrollTop = clamp(at(slideOf("todo").querySelector(".rhead")) - Math.max(62, seen() - 318), 0, maxScroll());
-      if (n === 3 || n === 5) showBelow($("td-wk-day"));
+      if (n === 3) showBelow($("td-wk-day"));
+      if (n === 5) view.scrollTop = toRow(groceries());
+      if (n >= 6) openNow("todo");
     };
     // What is left each day next week, read off the tiles (with the dentist in).
     STATE(4);
@@ -3976,19 +4089,28 @@ html.embed.demo-tips #tip:not([hidden]) { display: block !important; }
         await scrollView(0, 700);
       },
       5: async () => {
-        // Quick: back to this week, and today's groceries ticked, about a second and a quarter in.
+        // Quick: back to this week (Today comes back folded), Today tapped open, and today's groceries ticked.
         curPace = 0.55;
         try {
           await tap(view.querySelector('[data-act="td-wk-prev"]'));
-          await sleep(120);
-          const list = $("td-wk-day");
-          await scrollView(clamp(at(list) + list.offsetHeight - (seen() - 24), 0, maxScroll()), 300);
-          const row = [...list.querySelectorAll(".trow")].find((x) => x.querySelector(".tt").textContent === "Buy groceries");
+          // The week glides back before its Today tile is where the cursor aims.
+          await sleep(420);
+          if (!P.S.td.dayOpen) {
+            await tap(view.querySelector('#td-wk-pager .wk-page[data-w="0"] .wt.now'));
+            // The app eases its own list into view first.
+            await sleep(650);
+          }
+          const row = groceries();
+          await scrollView(toRow(row), 300);
           await tap(row.querySelector(".tick"));
           toast(null);
         } finally { curPace = 1; }
       },
-      6: async () => { toast(null); await sleep(300); await scrollView(0, 1000); },
+      6: async () => {
+        toast(null);
+        await sleep(300);
+        await openFromHome("todo");
+      },
     };
     return story(STATE, FWD, 1);
   }

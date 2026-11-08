@@ -440,7 +440,7 @@ export function TemplateFlow({ tour }: { tour: Tour }) {
 
   const isOn = (i: number) => still || active === i + 1;
   return (
-    <section className="flow">
+    <section className="flow" style={tour.accent ? ({ "--tour-accent": tour.accent } as React.CSSProperties) : undefined}>
       <div ref={chapter} className={cx("chapter", meshy && "meshy")}>
         <MeshBackdrop ref={intro} seed={7} className="mesh-band" />
         <MeshBackdrop ref={closing} seed={23} className="mesh-band mesh-band-closing" />
