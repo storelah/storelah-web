@@ -72,10 +72,19 @@ export function BarChart({
   const timeline = highlight === "timeline";
   const tones = barTones(
     values,
-    timeline ? { kind: "timeline", todayIndex } : { kind: "over_limit", limit: highlight === "over_limit" && limit != null ? limit : Infinity },
+    timeline
+      ? { kind: "timeline", todayIndex }
+      : { kind: "over_limit", limit: highlight === "over_limit" && limit != null ? limit : Infinity },
   );
   const bw =
-    barWidth ?? (timeline ? (layout === "inline" ? B.width.inline : B.width.timeline) : valueLabels === "all" ? B.width.all : B.width.some);
+    barWidth ??
+    (timeline
+      ? layout === "inline"
+        ? B.width.inline
+        : B.width.timeline
+      : valueLabels === "all"
+        ? B.width.all
+        : B.width.some);
   const radius = bw >= B.width.some ? B.radius : B.radiusSmall;
   const stub = timeline ? B.stubTimeline : B.stub;
   const top = valueLabels === "none" ? 0 : B.valueBand;

@@ -50,7 +50,10 @@ export function StatCard({
   testID,
 }: StatCardProps) {
   const ink = useInk();
-  const figure = value != null ? <GlanceFigure value={value} full={valueFull} unit={unit} tone={valueTone} testID="stat-value" /> : null;
+  const figure =
+    value != null ? (
+      <GlanceFigure value={value} full={valueFull} unit={unit} tone={valueTone} testID="stat-value" />
+    ) : null;
   const body = empty ? <EmptyLine text={emptyText} /> : children;
   return (
     <View style={bare ? null : [styles.card, { backgroundColor: ink.surface }]} testID={testID ?? "stat-card"}>

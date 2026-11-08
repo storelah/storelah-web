@@ -5,7 +5,14 @@
 // outside it blank, with no figure and no trend.
 import { useState } from "react";
 
-import { activeDays, heatCellLevels, heatMonth, heatWeeks, heatWeeksDrawn, windowTrendTotals } from "@storelah/shared/widgets/derive";
+import {
+  activeDays,
+  heatCellLevels,
+  heatMonth,
+  heatWeeks,
+  heatWeeksDrawn,
+  windowTrendTotals,
+} from "@storelah/shared/widgets/derive";
 
 import { Heatmap, StatCard, TrendIndicator, trendSpoken } from "../../blocks";
 import type { KindProps } from "./types";
@@ -15,7 +22,11 @@ export function HeatmapKind({ cfg, data, ctx, look, title, on }: KindProps<"heat
   const [width, setWidth] = useState(0);
   // Home's fixed cells show only the weeks that fit the card: the trend, the shades and their words span those.
   const month = cfg.period === "month";
-  const weeks = heatWeeksDrawn(look.weeks ?? (on === "home" ? 26 : 12), width, !month && look.cell ? { cell: look.cell, gap } : undefined);
+  const weeks = heatWeeksDrawn(
+    look.weeks ?? (on === "home" ? 26 : 12),
+    width,
+    !month && look.cell ? { cell: look.cell, gap } : undefined,
+  );
   const { columns, months } = month ? heatMonth(ctx.today, data.days) : heatWeeks(ctx.today, weeks, data.days);
   // Counts get one shade per count while they are small (heat-scale.ts), sums their quartiles; a day with an entry but
   // nothing summed (a workout without minutes) still shows, in the lowest shade.

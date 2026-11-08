@@ -11,7 +11,15 @@ import { ProgressBar } from "./ProgressBar";
 
 export type CategoryBar = { label: string; amount: string; ratio: number; note?: string };
 
-export function CategoryBars({ items, emptyText, testID }: { items: CategoryBar[]; emptyText?: string; testID?: string }) {
+export function CategoryBars({
+  items,
+  emptyText,
+  testID,
+}: {
+  items: CategoryBar[];
+  emptyText?: string;
+  testID?: string;
+}) {
   if (items.length === 0) return <EmptyLine text={emptyText} />;
   return (
     <View testID={testID ?? "category-bars"}>

@@ -101,7 +101,12 @@ describe("bandSource", () => {
   });
 
   it("never lists the to-dos waiting longest (a Putting off card)", () => {
-    const waiting = comp("w-waiting", "widget", { collection: "tasks", kind: "open_items", titleField: "title", waitingDays: 7 });
+    const waiting = comp("w-waiting", "widget", {
+      collection: "tasks",
+      kind: "open_items",
+      titleField: "title",
+      waitingDays: 7,
+    });
     expect(bandSource(tasks, [waiting, board])?.id).toBe("w-board");
     expect(bandSource(tasks, [waiting])).toBeNull();
   });
@@ -141,7 +146,13 @@ describe("widgetList", () => {
   });
 
   it("a Today card that rolls the overdue in says where one came from, in grey, never late", () => {
-    const today = comp("w-today", "widget", { collection: "tasks", kind: "open_items", titleField: "title", period: "today", home: { order: 1 } });
+    const today = comp("w-today", "widget", {
+      collection: "tasks",
+      kind: "open_items",
+      titleField: "title",
+      period: "today",
+      home: { order: 1 },
+    });
     const list = widgetList(
       tasks,
       today,
@@ -171,8 +182,19 @@ describe("widgetList", () => {
       { id: "y", seq: 8, source: "form", data: { title: "Due today", due: "2026-10-21T01:00:00Z", done: false } },
       { id: "x", seq: 7, source: "form", data: { title: "Done", due: "2026-10-19T01:00:00Z", done: true } },
     ];
-    const rest = openItemsFromRows(rows, { titleField: "title", dueField: "due", doneField: "done" }, "datetime", new Set(["a"]));
-    const list = widgetList(tasks, open, { kind: "open_items", items: [...own, ...rest], total: 3, any: true }, TODAY, NOW);
+    const rest = openItemsFromRows(
+      rows,
+      { titleField: "title", dueField: "due", doneField: "done" },
+      "datetime",
+      new Set(["a"]),
+    );
+    const list = widgetList(
+      tasks,
+      open,
+      { kind: "open_items", items: [...own, ...rest], total: 3, any: true },
+      TODAY,
+      NOW,
+    );
     expect(list.items.map((i) => i.title)).toEqual(["Renew road tax", "Due today", "Later one"]);
   });
 
@@ -218,7 +240,12 @@ describe("todoRule for a to-do widget on the band", () => {
 
   it("writes only the day to a date done-at field, and clears it on undo", () => {
     const withOn = col("tasks", "due", [...tasks.fields, field("done_on", "date")]);
-    const w = comp("w", "widget", { collection: "tasks", kind: "open_items", doneField: "done", doneAtField: "done_on" });
+    const w = comp("w", "widget", {
+      collection: "tasks",
+      kind: "open_items",
+      doneField: "done",
+      doneAtField: "done_on",
+    });
     const rule = todoRule(withOn, w)!;
     expect(donePatch(rule, "2026-10-22T01:00:00+08:00")).toEqual({ done: true, done_on: "2026-10-22" });
     expect(undonePatch(rule, null)).toEqual({ done: false, done_on: null });
@@ -243,13 +270,35 @@ describe("todoRule for a to-do widget on the band", () => {
 });
 
 describe("widgetHeld: what a to-do widget's band reads still hold", () => {
-  const w = comp("w", "widget", { collection: "tasks", kind: "item_board", titleField: "title", dueField: "due", doneField: "done" });
+  const w = comp("w", "widget", {
+    collection: "tasks",
+    kind: "item_board",
+    titleField: "title",
+    dueField: "due",
+    doneField: "done",
+  });
   const it_ = (id: string, done: boolean) => ({ id, title: id, due: TODAY, time: null, done, doneAt: null });
-  const board = (items: ReturnType<typeof it_>[]) => ({ kind: "item_board" as const, items, total: items.filter((i) => !i.done).length, any: true });
-  const row = (id: string, done: boolean) => ({ id, seq: 1, source: "form", data: { title: id, due: `${TODAY}T01:00:00Z`, done } });
+  const board = (items: ReturnType<typeof it_>[]) => ({
+    kind: "item_board" as const,
+    items,
+    total: items.filter((i) => !i.done).length,
+    any: true,
+  });
+  const row = (id: string, done: boolean) => ({
+    id,
+    seq: 1,
+    source: "form",
+    data: { title: id, due: `${TODAY}T01:00:00Z`, done },
+  });
 
   it("holds open rows only: the widget's own and the table's pages', never done ones", () => {
-    const held = widgetHeld(tasks, w, board([it_("a", false), it_("d", true)]), [row("p", false), row("q", true)], true);
+    const held = widgetHeld(
+      tasks,
+      w,
+      board([it_("a", false), it_("d", true)]),
+      [row("p", false), row("q", true)],
+      true,
+    );
     expect([...held].sort()).toEqual(["a", "p"]);
   });
 
@@ -277,23 +326,53 @@ describe("widgetHeld: what a to-do widget's band reads still hold", () => {
     // Opened again: it shows.
     const data = board([it_("a", false), it_("b", false)]);
     left = onlyHeld(left, widgetHeld(tasks, w, data, stale, false));
-    expect(widgetList(tasks, w, data, TODAY, NOW).items.filter((i) => !left.has(i.id)).map((i) => i.id)).toContain("a");
+    expect(
+      widgetList(tasks, w, data, TODAY, NOW)
+        .items.filter((i) => !left.has(i.id))
+        .map((i) => i.id),
+    ).toContain("a");
     // While paging, the pages' open rows count.
     expect(widgetHeld(tasks, w, board([it_("b", false)]), stale, true).has("a")).toBe(true);
   });
 
   it("holds every row an entry list read", () => {
     const entries = { kind: "entries" as const, rows: [{ id: "e1", seq: 1, source: "form", data: {} }], total: 1 };
-    expect([...widgetHeld(expenses, recent, entries, [{ id: "e2", seq: 2, source: "form", data: {} }], false)].sort()).toEqual(["e1", "e2"]);
+    expect(
+      [...widgetHeld(expenses, recent, entries, [{ id: "e2", seq: 2, source: "form", data: {} }], false)].sort(),
+    ).toEqual(["e1", "e2"]);
   });
 });
 
 describe("pagedTodoList: the raised band's pages past a to-do widget's read", () => {
-  const w = comp("w", "widget", { collection: "tasks", kind: "open_items", titleField: "title", dueField: "due", doneField: "done" });
-  const own = { kind: "open_items" as const, items: [{ id: "a", title: "Own", due: TODAY, time: null, done: false, doneAt: null }], total: 3, any: true };
-  const row = (id: string, done: boolean) => ({ id, seq: 1, source: "form", data: { title: id, due: `${TODAY}T01:00:00Z`, done } });
+  const w = comp("w", "widget", {
+    collection: "tasks",
+    kind: "open_items",
+    titleField: "title",
+    dueField: "due",
+    doneField: "done",
+  });
+  const own = {
+    kind: "open_items" as const,
+    items: [{ id: "a", title: "Own", due: TODAY, time: null, done: false, doneAt: null }],
+    total: 3,
+    any: true,
+  };
+  const row = (id: string, done: boolean) => ({
+    id,
+    seq: 1,
+    source: "form",
+    data: { title: id, due: `${TODAY}T01:00:00Z`, done },
+  });
   const cached = { pages: [{ rows: [row("X", false), row("Y", false)], nextCursor: null }], pageParams: [null] };
-  const ids = (pages: typeof cached) => pagedTodoList(tasks, w, own, pages.pages.flatMap((p) => p.rows), TODAY, NOW).items.map((i) => i.id);
+  const ids = (pages: typeof cached) =>
+    pagedTodoList(
+      tasks,
+      w,
+      own,
+      pages.pages.flatMap((p) => p.rows),
+      TODAY,
+      NOW,
+    ).items.map((i) => i.id);
 
   it("merges the cached pages' open rows in due order", () => {
     // X and Y are due at 09:00 today, "a" today with no time.
@@ -301,7 +380,14 @@ describe("pagedTodoList: the raised band's pages past a to-do widget's read", ()
   });
 
   it("a list of today's pages on through the rows due by today's end alone", () => {
-    const today = comp("w", "widget", { collection: "tasks", kind: "open_items", titleField: "title", dueField: "due", doneField: "done", period: "today" });
+    const today = comp("w", "widget", {
+      collection: "tasks",
+      kind: "open_items",
+      titleField: "title",
+      dueField: "due",
+      doneField: "done",
+      period: "today",
+    });
     const later = { id: "L", seq: 1, source: "form", data: { title: "L", due: "2026-10-28T01:00:00Z", done: false } };
     const undated = { id: "U", seq: 1, source: "form", data: { title: "U", due: null, done: false } };
     const rows = [...cached.pages[0].rows, later, undated];
@@ -317,10 +403,21 @@ describe("pagedTodoList: the raised band's pages past a to-do widget's read", ()
 });
 
 describe("a row checked off on the band, on its way out (leaving)", () => {
-  const w = comp("w", "widget", { collection: "tasks", kind: "open_items", titleField: "title", dueField: "due", doneField: "done" });
+  const w = comp("w", "widget", {
+    collection: "tasks",
+    kind: "open_items",
+    titleField: "title",
+    dueField: "due",
+    doneField: "done",
+  });
   const it_ = (id: string, due: string, done = false) => ({ id, title: id, due, time: null, done, doneAt: null });
   // The cached item already reads done (the change shows at once in every widget).
-  const data = { kind: "open_items" as const, items: [it_("a", "2026-10-20", true), it_("b", "2026-10-22")], total: 2, any: true };
+  const data = {
+    kind: "open_items" as const,
+    items: [it_("a", "2026-10-20", true), it_("b", "2026-10-22")],
+    total: 2,
+    any: true,
+  };
   /** Rows leaving, as the band drew them (snapshots) and the ids drawn above them then. */
   const going = (...rows: [string, string[]][]) =>
     new Map(rows.map(([id, above]) => [id, { item: { id, title: id, meta: "", trailing: "1d ago" }, above }]));
@@ -338,22 +435,39 @@ describe("a row checked off on the band, on its way out (leaving)", () => {
   it("a paged row leaving stays listed too", () => {
     const own = { ...data, items: [it_("b", "2026-10-22")], total: 3 };
     const pages = [{ id: "p", seq: 1, source: "form", data: { title: "p", due: "2026-10-21T01:00:00Z", done: true } }];
-    expect(pagedTodoList(tasks, w, own, pages, TODAY, NOW, going(["p", []])).items.map((i) => i.id)).toEqual(["p", "b"]);
+    expect(pagedTodoList(tasks, w, own, pages, TODAY, NOW, going(["p", []])).items.map((i) => i.id)).toEqual([
+      "p",
+      "b",
+    ]);
     expect(pagedTodoList(tasks, w, own, pages, TODAY, NOW).items.map((i) => i.id)).toEqual(["b"]);
   });
 
   it("stays in its place from its snapshot when a read no longer returns it at all (an open_items read sends no done rows)", () => {
-    const refetched = { kind: "open_items" as const, items: [it_("b", "2026-10-22"), it_("c", "2026-10-23")], total: 2, any: true };
+    const refetched = {
+      kind: "open_items" as const,
+      items: [it_("b", "2026-10-22"), it_("c", "2026-10-23")],
+      total: 2,
+      any: true,
+    };
     const list = widgetList(tasks, w, refetched, TODAY, NOW, going(["a", []]));
     expect(list.items.map((i) => i.id)).toEqual(["a", "b", "c"]);
     expect(list.items[0].trailing).toBe("1d ago");
     // Below the nearest row above it that is still drawn.
-    expect(withLeaving({ kind: "todo", items: list.items.slice(1) }, going(["a", ["b", "c"]])).items.map((i) => i.id)).toEqual(["b", "c", "a"]);
-    expect(withLeaving({ kind: "todo", items: list.items.slice(1, 2) }, going(["a", []], ["c", ["a", "b"]])).items.map((i) => i.id)).toEqual(["a", "b", "c"]);
+    expect(
+      withLeaving({ kind: "todo", items: list.items.slice(1) }, going(["a", ["b", "c"]])).items.map((i) => i.id),
+    ).toEqual(["b", "c", "a"]);
+    expect(
+      withLeaving({ kind: "todo", items: list.items.slice(1, 2) }, going(["a", []], ["c", ["a", "b"]])).items.map(
+        (i) => i.id,
+      ),
+    ).toEqual(["a", "b", "c"]);
   });
 
   const ids = (l: { items: { id: string }[] }) => l.items.map((i) => i.id);
-  const todo = (...rest: string[]) => ({ kind: "todo" as const, items: rest.map((id) => ({ id, title: id, meta: "", trailing: "" })) });
+  const todo = (...rest: string[]) => ({
+    kind: "todo" as const,
+    items: rest.map((id) => ({ id, title: id, meta: "", trailing: "" })),
+  });
 
   it("two quick ticks then a read without both: B stays above C once A has left (anchored, not indexed)", () => {
     // Drawn [A, B, C]: A checked, then B (A still drawn above it).

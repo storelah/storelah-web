@@ -74,7 +74,17 @@ function columnsOf(col: Collection): GridField[] {
   return keys.map((k) => all.find((f) => f.key === k)).filter((f): f is GridField => f !== undefined);
 }
 
-function CollectionTable({ slug, col, addForm, today }: { slug: string; col: Collection; addForm: AddForm; today: string }) {
+function CollectionTable({
+  slug,
+  col,
+  addForm,
+  today,
+}: {
+  slug: string;
+  col: Collection;
+  addForm: AddForm;
+  today: string;
+}) {
   const router = useRouter();
   const client = useQueryClient();
   const ink = useInk();

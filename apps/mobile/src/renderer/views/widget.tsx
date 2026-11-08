@@ -28,7 +28,9 @@ function WidgetView({ data, ctx }: ViewProps<WidgetConfig, WidgetData>) {
   }
   const Kind = KINDS[cfg.kind] as ComponentType<KindProps<typeof cfg.kind>>;
   const title = expandTitle(look.title ?? ctx.title, ctx.today);
-  return <Kind cfg={cfg} data={data as KindProps<typeof cfg.kind>["data"]} ctx={ctx} look={look} title={title} on={on} />;
+  return (
+    <Kind cfg={cfg} data={data as KindProps<typeof cfg.kind>["data"]} ctx={ctx} look={look} title={title} on={on} />
+  );
 }
 
 export const widgetView = defineView("widget", {
