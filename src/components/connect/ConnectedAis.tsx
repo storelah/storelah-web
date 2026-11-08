@@ -4,18 +4,19 @@ import { formatDateTime } from "@/lib/format";
 import { listConnections, recentActivity, type Connection } from "@/lib/mcp/connections";
 import { mcpResourceUrl } from "@storelah/shared/mcp/scopes";
 import { ButtonLink } from "@/components/ui";
-import { claudeConnectUrl, CONNECT_COPY, connectionMoment } from "@storelah/shared/mcp/connected-ais";
+import { claudeConnections, claudeConnectUrl, CONNECT_COPY, connectionMoment } from "@storelah/shared/mcp/connected-ais";
 import { ClearActivityButton, CopyLink, DisconnectButton } from "./ConnectedAisClient";
 
 /**
- * Settings → Connected AIs: connect Claude in one tap, the link and two lines of steps for ChatGPT and other apps, the
- * apps connected now (a card each: what it can do, when it was connected and last used, Disconnect) and the last 20
- * things they did. The person's words throughout: "Connect Claude", never the protocol's name.
+ * Settings → Connected AIs: connect Claude in one tap (offered only while Claude isn't connected; once it is, its card
+ * under "Connected now" says so), the link and two lines of steps for ChatGPT and other apps, the apps connected now (a
+ * card each: what it can do, when it was connected and last used, Disconnect) and the last 20 things they did. The person's words throughout: "Connect Claude", never the protocol's name.
  */
 export async function ConnectedAis({ userId, tenantId, readOnly }: { userId: string; tenantId: string; readOnly: boolean }) {
   const mcpUrl = mcpResourceUrl(env.publicBaseUrl());
   const [connections, activity, apps] = await Promise.all([listConnections(userId, tenantId), recentActivity(userId, tenantId), listApps(tenantId)]);
   const appName = new Map(apps.map((a) => [a.slug, a.name]));
+  const claudeOn = claudeConnections(connections).length > 0;
   return (
     <section className="space-y-3" aria-labelledby="connected-ais">
       <h2 id="connected-ais" className="text-xl font-normal tracking-tight text-ink">
@@ -24,13 +25,15 @@ export async function ConnectedAis({ userId, tenantId, readOnly }: { userId: str
       <p className="text-sm text-ink-2">{CONNECT_COPY.intro}</p>
 
       <div className="surface divide-y divide-line">
-        <div className="space-y-3 p-5">
-          <p className="text-base text-ink">Claude</p>
-          <p className="text-sm text-ink-2">{CONNECT_COPY.claude}</p>
-          <ButtonLink href={claudeConnectUrl(mcpUrl)} target="_blank" rel="noopener noreferrer" prefetch={false}>
-            Connect Claude
-          </ButtonLink>
-        </div>
+        {claudeOn ? null : (
+          <div className="space-y-3 p-5">
+            <p className="text-base text-ink">Claude</p>
+            <p className="text-sm text-ink-2">{CONNECT_COPY.claude}</p>
+            <ButtonLink href={claudeConnectUrl(mcpUrl)} target="_blank" rel="noopener noreferrer" prefetch={false}>
+              Connect Claude
+            </ButtonLink>
+          </div>
+        )}
         <div className="space-y-3 p-5">
           <p className="text-base text-ink">ChatGPT</p>
           <p className="text-sm text-ink-2">{CONNECT_COPY.chatgpt}</p>
