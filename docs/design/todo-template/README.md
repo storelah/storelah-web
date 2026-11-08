@@ -11,8 +11,12 @@ The founder approved this design on 2026-11-06: "I AM VERY HAPPY WITH THE CURREN
   `tdWeekCard`, `tdMonthCard`, `tdMonthHead`, `tdMonthPage`, `tdCalSummary`, `tdCalCard`, `tdRecentList`, `tdRecentRow`,
   `tdAgo`, `tdDue`, `tdDataView`, `tdSettingsView`, `tdSheet`, `tdSave`, `tdAct` and `SCREENS.todoTpl`. When this page
   and the prototype disagree, the prototype wins.
-- **The phone app hasn't caught up yet.** It still draws version 57/58's look (blue, no coloured header, today's list
-  open, no summary) until a later app MR brings it to this page.
+- **The phone app draws version 68**: the summary and its sets, the week as one table with Today's badge and today
+  folded, the month with its date large and its key under the grid, Settings, and To-do's orange from its header to its
+  receipt, its ticks and its drawer (block catalogue 4, To-do revision 2: section 11 of
+  [`template-foundation.md`](../../architecture/template-foundation.md)). Two things it doesn't match yet: the status bar's
+  words stay dark on the orange header (white needs a native change, a status bar set by each screen), and the phone
+  is light only, so the prototype's dark look waits for a dark theme.
 - **Terms** are in [`CONTEXT.md`](../../../CONTEXT.md): a **List** is one of To-do's tables, Work or Personal.
 - **The spec** is `packages/shared/src/templates/todo.ts`; how it's built is section 11 of
   [`template-foundation.md`](../../architecture/template-foundation.md).
