@@ -4,6 +4,8 @@
 import { useRouter } from "expo-router";
 import { StyleSheet, View } from "react-native";
 
+import { listsOf } from "@storelah/shared/templates/data-view";
+
 import { useClaudeConnected } from "@/features/app/ConnectSheet";
 import { useNumbersDraft } from "@/features/numbers/draft";
 import type { AppBundle } from "@/lib/api/queries/apps";
@@ -66,10 +68,10 @@ export function TemplateSettings({ bundle, canEdit }: { bundle: AppBundle; canEd
   const slug = app.templateSlug ?? "";
   const template = useTemplate(slug);
   const hasEngine = !!(app.config as { engine?: unknown } | null | undefined)?.engine;
-  const madeFrom = template.data ? `${template.data.template.name} template` : null;
+  // Its row is there from the start, so nothing under it moves when the template's name comes.
+  const madeFrom = app.templateSlug ? (template.data ? `${template.data.template.name} template` : "") : null;
   // To-do's lists, in their order, each with how many it holds.
-  const listKeys = (app.config as { layout?: { lists?: string[] } } | null | undefined)?.layout?.lists ?? [];
-  const lists = listKeys.flatMap((key) => bundle.collections.filter((c) => c.key === key));
+  const lists = listsOf(app.config).flatMap((key) => bundle.collections.filter((c) => c.key === key));
   const claude = useClaudeConnected(lists.length > 0);
   return (
     <View style={styles.view} testID="template-settings">
@@ -99,7 +101,9 @@ export function TemplateSettings({ bundle, canEdit }: { bundle: AppBundle; canEd
         {lists.length ? (
           <Row label="Claude" value={claude.length ? "Connected" : "Not connected"} testID="settings-claude" />
         ) : null}
-        {madeFrom ? <Row label="Made from" value={madeFrom} last={!canEdit} testID="settings-made-from" /> : null}
+        {madeFrom !== null ? (
+          <Row label="Made from" value={madeFrom} last={!canEdit} testID="settings-made-from" />
+        ) : null}
         {canEdit ? (
           <Row
             label="Name"

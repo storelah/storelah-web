@@ -611,7 +611,8 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     backgroundColor: COLORS.surface2,
   },
-  scroll: { flexGrow: 0 },
+  // It shrinks with the sheet when the keyboard is up, and scrolls, so Save stays within reach.
+  scroll: { flexGrow: 0, flexShrink: 1 },
   body: { gap: 14 },
   field: { gap: 6 },
   label: { fontFamily: FONTS.medium, fontSize: 16, lineHeight: 22, color: COLORS.ink2 },

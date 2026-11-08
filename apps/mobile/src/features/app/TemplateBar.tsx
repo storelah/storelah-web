@@ -22,6 +22,8 @@ import { PressableScale } from "@/ui/Pressable";
 import { Text } from "@/ui/Text";
 import { BAR_GLASS, CLAUDE_MARK, COLORS, FONTS, OK_DOT, ON_PAPER, useLook } from "@/ui/tokens";
 
+/** A coloured header's bar once scrolled: its colour at 90%, a glass over the blur (`poc.html` `--paper-glass`). */
+const GLASS = 0.9;
 /** The bar under the status bar: its 44 pt buttons and 12 pt below them. */
 const BAR_BODY = 44 + 12;
 /** How far the page scrolls before the big title has gone under the bar: 8 pt above it and its 38 pt line. */
@@ -68,9 +70,9 @@ export function TemplateBar({
   const titled = useAnimatedStyle(() => ({
     opacity: withTiming(scrollY.get() >= TITLE_UNDER ? 1 : 0, { duration: 120 }),
   }));
-  // The header's colour at rest, its glass once the big title has gone under the bar.
+  // The header's colour at rest, its glass (90% of it over the blur) once the big title has gone under the bar.
   const ground = useAnimatedStyle(() => ({
-    backgroundColor: withTiming(scrollY.get() >= TITLE_UNDER ? look.paperGlass : look.paper, { duration: 120 }),
+    opacity: withTiming(scrollY.get() >= TITLE_UNDER ? GLASS : 1, { duration: 120 }),
   }));
   const glass = hd ? styles.glassOnPaper : null;
   return (
@@ -79,7 +81,12 @@ export function TemplateBar({
       testID="app-bar"
     >
       <BlurView intensity={40} tint="light" style={StyleSheet.absoluteFill} />
-      {hd ? <Animated.View style={[StyleSheet.absoluteFill, ground]} testID="app-bar-paper" /> : null}
+      {hd ? (
+        <Animated.View
+          style={[StyleSheet.absoluteFill, { backgroundColor: look.paper }, ground]}
+          testID="app-bar-paper"
+        />
+      ) : null}
       <Animated.View style={[styles.line, hd ? styles.lineOnPaper : null, titled]} />
       <PressableScale
         onPress={() => (router.canGoBack() ? router.back() : router.navigate(LINKS.home))}
@@ -136,16 +143,18 @@ const SWITCH = [
 /**
  * The big title and, off Settings, the switch: what heads the page under the bar. In a look with a header, one block of
  * the app's colour from the top of the screen (behind the bar) to 18 under the switch, reaching above it when the page is
- * pulled down.
+ * pulled down. With something over it (`under`: the read-only notice), it starts under that instead, so nothing covers it.
  */
 export function TemplatePageHead({
   name,
   view,
   onView,
+  under = false,
 }: {
   name: string;
   view: "overview" | "data" | "structure";
   onView: (view: "overview" | "data") => void;
+  under?: boolean;
 }) {
   const look = useLook();
   const barHeight = useTemplateBarHeight();
@@ -167,10 +176,14 @@ export function TemplatePageHead({
     );
   return (
     <View
-      style={[styles.hero, { marginTop: -barHeight, paddingTop: barHeight, backgroundColor: look.paper }]}
+      style={[
+        styles.hero,
+        { backgroundColor: look.paper },
+        under ? null : { marginTop: -barHeight, paddingTop: barHeight },
+      ]}
       testID="app-hero"
     >
-      <View pointerEvents="none" style={[styles.heroAbove, { backgroundColor: look.paper }]} />
+      {under ? null : <View pointerEvents="none" style={[styles.heroAbove, { backgroundColor: look.paper }]} />}
       {title}
       {toggle}
     </View>

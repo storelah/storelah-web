@@ -455,8 +455,8 @@ const TODO_PAPER_INK: Ink = { ...PAPER_INK, bg: COLORS.paperTodo, ink3: COLORS.p
 
 /**
  * An app's own look on the phone (`poc.html` `.td-theme`, `.hslide[data-app]`): its receipt on Home (`paper`, with the
- * neutrals on it), and, for To-do, its app page's header in that colour with white words on it (`header`), a glass of it
- * once the page scrolls (`paperGlass`), the receipt's titles in semibold (`paperBold`); and the colour its cards mark
+ * neutrals on it), and, for To-do, its app page's header in that colour with white words on it (`header`, a glass of it
+ * once the page scrolls), the receipt's titles in semibold (`paperBold`); and the colour its cards mark
  * today, a tick and the day picked with (`accent`, `--c-spent`), with its words on a light ground (`accentInk`).
  * Keyed on the template an app was made from (lookOf), as the web's header is (src/components/app-data/colour.ts), so
  * an app takes it with no data change. Expenses' is every other app's.
@@ -464,7 +464,6 @@ const TODO_PAPER_INK: Ink = { ...PAPER_INK, bg: COLORS.paperTodo, ink3: COLORS.p
 export type AppLook = {
   paper: string;
   paperClear: string;
-  paperGlass: string;
   paperInk: Ink;
   paperBold: boolean;
   accent: string;
@@ -475,7 +474,6 @@ export type AppLook = {
 export const EXPENSES_LOOK: AppLook = {
   paper: COLORS.paper,
   paperClear: COLORS.paperClear,
-  paperGlass: BAR_GLASS,
   paperInk: PAPER_INK,
   paperBold: false,
   accent: COLORS.b2,
@@ -486,7 +484,6 @@ export const EXPENSES_LOOK: AppLook = {
 export const TODO_LOOK: AppLook = {
   paper: COLORS.paperTodo,
   paperClear: COLORS.paperTodoClear,
-  paperGlass: COLORS.paperTodoGlass,
   paperInk: TODO_PAPER_INK,
   paperBold: true,
   accent: COLORS.paperTodo,

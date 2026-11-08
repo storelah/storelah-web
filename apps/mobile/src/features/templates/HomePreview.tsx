@@ -1,8 +1,9 @@
 // The template page's phone (`poc.html` `.preview-phone`, homeInner(true), tdHomePreview): Home at half size in a small
 // dark frame, on this template's own app alone: the logo and name, the date, its first card from the preview's facts,
 // the dots and "Open", and on the paper Entries from the sample rows, or To-do's Recently added, its five newest, each
-// worded from when the sample says it was added. Nothing in it can be tapped, and it reads as one picture. It is in the
-// template's own look: To-do's week and receipt in its orange.
+// worded from when the sample says it was added. To-do's is its Home alone, with no ‹ › and no dots (tdHomePreview).
+// Nothing in it can be tapped, and it reads as one picture. It is in the template's own look: To-do's week and receipt
+// in its orange.
 import { memo, useMemo } from "react";
 import { StyleSheet, View } from "react-native";
 
@@ -41,8 +42,8 @@ const ROWS = 6;
 const RECENT_ROWS = 5;
 /** The sample's moment, the prototype's 9:41 on its day (templates/todo-sample.ts): how long ago its rows were added. */
 const SAMPLE_CLOCK = "09:41";
-/** The prototype's three apps, as dots. */
-const DOTS = [true, false, false];
+/** The prototype's two apps, Expenses' first, as dots (`poc.html` homeDots). */
+const DOTS = [true, false];
 
 function Arrow({ name, off }: { name: "back" | "chevronRight"; off?: boolean }) {
   return (
@@ -164,10 +165,13 @@ function HomePreviewImpl({
                     {spec.app.name}
                   </Text>
                 </View>
-                <View style={styles.arrows}>
-                  <Arrow name="back" off />
-                  <Arrow name="chevronRight" />
-                </View>
+                {/* To-do's phone is its Home alone (`poc.html` tdHomePreview): no ‹ › and no dots. */}
+                {recent ? null : (
+                  <View style={styles.arrows}>
+                    <Arrow name="back" off />
+                    <Arrow name="chevronRight" />
+                  </View>
+                )}
               </View>
               <Text style={styles.date} numberOfLines={1}>{`${date.weekday}, ${date.date}`}</Text>
               <AppThemeProvider theme={theme}>
@@ -177,11 +181,13 @@ function HomePreviewImpl({
               </AppThemeProvider>
               <View style={styles.foot}>
                 <View style={styles.footSide} />
-                <View style={styles.dots}>
-                  {DOTS.map((on, i) => (
-                    <View key={i} style={[styles.dot, on ? styles.dotOn : null]} />
-                  ))}
-                </View>
+                {recent ? null : (
+                  <View style={styles.dots}>
+                    {DOTS.map((on, i) => (
+                      <View key={i} style={[styles.dot, on ? styles.dotOn : null]} />
+                    ))}
+                  </View>
+                )}
                 <View style={[styles.footSide, styles.open]}>
                   <Text style={HOME_TEXT.open} tone="ink2">
                     Open

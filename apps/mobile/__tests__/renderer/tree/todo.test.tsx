@@ -147,6 +147,12 @@ describe("the summary", () => {
     redraw(card(read));
     expect(screen.getByLabelText("Mark not done: Fix the login bug on Android")).toBeTruthy();
     expect(screen.getByText("no overdue items")).toBeTruthy();
+    // Unticked there, it is open again at once, in the row, the head and the count, before any read comes back.
+    fireEvent.press(screen.getByLabelText("Mark not done: Fix the login bug on Android"));
+    expect(screen.getByLabelText("Mark done: Fix the login bug on Android")).toBeTruthy();
+    expect(screen.getByLabelText("Overdue, 1 to-do")).toBeTruthy();
+    expect(screen.getByText("1 overdue item")).toBeTruthy();
+    await waitFor(() => expect(patches()).toHaveLength(2));
     fireEvent.press(screen.getByTestId("summary-overdue"));
     expect(screen.queryByText("no overdue items")).toBeNull();
     expect(screen.getByText("16 upcoming items")).toBeTruthy();

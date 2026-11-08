@@ -10,10 +10,12 @@ import { RefreshControl, StyleSheet, View, type NativeScrollEvent, type NativeSy
 import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
 import { useSharedValue } from "react-native-reanimated";
 
+import { listsOf } from "@storelah/shared/templates/data-view";
 import { isLayoutFixed } from "@storelah/shared/templates/spec";
 import { activeTheme } from "@storelah/shared/theme/palettes";
 
 import { useFloatingTabBarInset } from "@/features/shell/FloatingTabBar";
+import { onlyLook, useHomeLooks } from "@/features/shell/home-looks";
 import { ReadOnlyNotice } from "@/features/shell/ReadOnlyNotice";
 import { ApiFailure } from "@/lib/api/client";
 import { useAppBundle } from "@/lib/api/queries/apps";
@@ -60,8 +62,7 @@ const SWITCH = [
 const noop = () => {};
 
 /** An app of lists (To-do), whose rows are to-dos. */
-const hasLists = (config: unknown): boolean =>
-  ((config as { layout?: { lists?: unknown[] } } | null)?.layout?.lists?.length ?? 0) > 0;
+const hasLists = (config: unknown): boolean => listsOf(config).length > 0;
 
 function Loading() {
   return (
@@ -132,8 +133,14 @@ export function AppPage({
     toCard,
     showFoot,
     toEnd,
-  } = useScrollAnchor(slug, view === "overview", isLayoutFixed(bundle?.app.config) ? barHeight : 0);
-  const treeScroll = useMemo(() => ({ toCard, showFoot, toEnd }), [toCard, showFoot, toEnd]);
+    showBelow,
+    // To-do's page always opens at its top (`poc.html` td-open); Expenses' on the card it was left on.
+  } = useScrollAnchor(
+    slug,
+    view === "overview" && !hasLists(bundle?.app.config),
+    isLayoutFixed(bundle?.app.config) ? barHeight : 0,
+  );
+  const treeScroll = useMemo(() => ({ toCard, showFoot, toEnd, showBelow }), [toCard, showFoot, toEnd, showBelow]);
   // The page opens on the pay month it's in, whatever month was picked when it was last open.
   const opened = useRef<string | null>(null);
   useLayoutEffect(() => {
@@ -163,12 +170,22 @@ export function AppPage({
   );
   const [connecting, setConnecting] = useState(false);
   const claude = useClaudeConnected(fixed);
-  // The app's own look (To-do's orange header and cards), by the template it was made from.
+  // The app's own look (To-do's orange header and cards), by the template it was made from. While the page is in front,
+  // the paper behind the dock is the app's own, whatever Home last showed.
   const look = lookOf(app?.templateSlug);
   const header = fixed && look.header;
+  const looks = useHomeLooks();
+  useFocusEffect(
+    useCallback(() => {
+      looks.set(onlyLook(look));
+    }, [looks, look]),
+  );
+  // The page's top holds something only now and then (a notice, the loading placeholder, a failure): without any of it
+  // the cards start right under the bar.
+  const hasTop = state === "readOnly" || isPending || (!!error && !bundle);
   const pageHead = bundle ? (
     fixed ? (
-      <TemplatePageHead name={bundle.app.name} view={view} onView={onView} />
+      <TemplatePageHead name={bundle.app.name} view={view} onView={onView} under={hasTop} />
     ) : (
       <Segmented options={SWITCH} value={view as "overview" | "data"} onChange={onView} testID="app-view-switch" />
     )
@@ -201,9 +218,6 @@ export function AppPage({
     />
   );
 
-  // The page's top holds something only now and then (a notice, the loading placeholder, a failure): without any of it
-  // the cards start right under the bar.
-  const hasTop = state === "readOnly" || isPending || (!!error && !bundle);
   const top: ReactElement = (
     <View style={styles.top}>
       <ReadOnlyNotice />

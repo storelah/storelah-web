@@ -182,6 +182,9 @@ function DataBar({
   );
 }
 
+/** The widest a list's What column grows (`poc.html` tdDataView). */
+const LIST_WHAT_MAX = 200;
+
 /** One table: its rows, its search and its bar. */
 function Table({
   bundle,
@@ -245,9 +248,11 @@ function Table({
     () => (locked ? matchTableRows(all.rows, query) : (hits ?? all.rows)),
     [locked, all.rows, hits, query],
   );
+  // To-do's What is at most 200 wide (`poc.html` tdDataView); every other table's first column 220.
+  const firstMax = listsOf(bundle.app.config).length > 0 ? LIST_WHAT_MAX : undefined;
   const widths = useMemo(
-    () => columnWidths(all.columns, [...all.rows, ...(hits ?? [])], measureCell),
-    [all.columns, all.rows, hits],
+    () => columnWidths(all.columns, [...all.rows, ...(hits ?? [])], measureCell, firstMax),
+    [all.columns, all.rows, hits, firstMax],
   );
   const reader = searching ? found : base;
   const n = locked ? shown.length : (found.data?.pages[0]?.matched ?? shown.length);

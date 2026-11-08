@@ -6,21 +6,23 @@
 // "Overdue" (in red) or "Upcoming", how many are left beside it ("1 to-do", "16 to-dos", "All done"), the chevron that
 // folds it, then its to-dos by day, soonest first, each day under its name ("Friday 13th Nov", "Today", "Tomorrow"), each
 // row's list beside its type ("Work · Task", "Personal"). One ticked while the set shows stays in it, struck through,
-// though the set's read no longer sends it, until the set is closed.
-import { useState } from "react";
+// though the set's read no longer sends it, until the set is closed: the card keeps it (useKept), as it now stands, so
+// ticking it again shows at once there and in the summary's count.
+import { useContext, useEffect, useRef, useState, type RefObject } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 
 import type { BindScope } from "@storelah/shared/blocks/bind";
 import { plainText } from "@storelah/shared/blocks/bind";
 import { addDays, dayWord, monthShort } from "@storelah/shared/money/ymd";
 import { clockTime } from "@storelah/shared/format";
-import type { BlockReadResult, BlockRow } from "@storelah/shared/records/component-data";
 
 import { Text } from "@/ui/Text";
 import { COLORS, FONTS, SECONDARY_TEXT, useLook } from "@/ui/tokens";
 
-import { useBound, useStateValue, useTree, type BlockProps, type TreeNode } from "./bind";
+import { useBound, useStateValue, useTree, type BlockProps } from "./bind";
 import { ChevronDownGlyph } from "./icons";
+import { PageShownContext, PagerStepContext } from "./pager";
+import { TreeScrollContext } from "./scroll";
 import { toneColor } from "./look";
 import {
   fieldWords,
@@ -34,7 +36,7 @@ import {
   useReadCol,
   weekday,
 } from "./todo";
-import { useSetShown } from "./weekTiles";
+import { setLeft, setRead, setsIn, useKept, useSetShown, type SetRow, type SetSpec } from "./sets";
 
 /** "15th Nov". */
 const dateWords = (day: string) => `${dayWord(Number(day.slice(8, 10)))} ${monthShort(day)}`;
@@ -46,18 +48,58 @@ export function DayListBlock({ node }: BlockProps) {
   return shown ? <SetList key={shown.key} node={node} set={shown} /> : <DayList node={node} />;
 }
 
+/** Long enough for an opened day's rows to have laid out, so its foot is measured with them. */
+const AFTER_LAYOUT_MS = 60;
+
+/**
+ * A day opened on the week, on the page on show: its foot brought above the floating bar once its rows have laid out,
+ * never its top past the bar (`poc.html` tdShowBelow). Not as the page first draws, and not on Home, which gives no
+ * page to scroll.
+ */
+function useShowWhenOpened(opened: string | null): RefObject<View | null> {
+  const ref = useRef<View>(null);
+  const scroll = useContext(TreeScrollContext);
+  const pager = useContext(PagerStepContext);
+  const shown = useContext(PageShownContext);
+  // Read when the timer fires: the pager hands a new object every draw.
+  const now = useRef({ scroll, pager, shown });
+  useEffect(() => {
+    now.current = { scroll, pager, shown };
+  });
+  const was = useRef(opened);
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => {
+    const before = was.current;
+    was.current = opened;
+    if (!opened || opened === before || !now.current.shown || !now.current.scroll) return;
+    if (timer.current) clearTimeout(timer.current);
+    timer.current = setTimeout(() => {
+      const { scroll: page, pager: step } = now.current;
+      if (ref.current && page) page.showBelow(ref.current, step?.growth() ?? 0);
+    }, AFTER_LAYOUT_MS);
+  }, [opened]);
+  useEffect(
+    () => () => {
+      if (timer.current) clearTimeout(timer.current);
+    },
+    [],
+  );
+  return ref;
+}
+
 function DayList({ node }: BlockProps) {
   const scope = useBound(node);
   const { config, today } = useTree();
   const [stored] = useStateValue(String(node.pick));
   const [open, setOpen] = useStateValue(String(node.show));
   const day = pickedDay(stored, String(node.pick), scope, config, today);
+  const shownRef = useShowWhenOpened(day && open ? day : null);
   if (!day) return null;
   const days = listsOn(listsIn(node), scope, day);
   const name = day === today ? String(node.today) : weekday(day);
   const date = dateWords(day);
   return (
-    <View style={styles.day} testID={node.id}>
+    <View style={styles.day} testID={node.id} ref={shownRef} collapsable={false}>
       <Head
         id={node.id}
         name={name}
@@ -119,40 +161,6 @@ function Head({
   );
 }
 
-/** A set as a block names it (catalogue `DaySet`). */
-export type SetSpec = {
-  key: string;
-  label: string;
-  word: string;
-  tone: string;
-  empty: string;
-  lists: { label: string; rows: string; tone: string; subField?: string }[];
-};
-
-/** The sets a block names. */
-export const setsIn = (node: TreeNode): SetSpec[] => (Array.isArray(node.sets) ? (node.sets as SetSpec[]) : []);
-
-/** A list's rows read in a set: the 24 soonest it sends and how many match. */
-export function setRead(scope: BindScope, ref: string): { rows: BlockRow[]; count: number } {
-  const read = (scope.read as Record<string, BlockReadResult | undefined> | undefined)?.[readName(ref)];
-  if (!read || read.kind !== "rows") return { rows: [], count: 0 };
-  return { rows: read.rows, count: read.count ?? read.rows.length };
-}
-
-/**
- * How many of a set are still to do: what each list's read counted, less those ticked since it was read (the cached
- * rows show a tick at once; the next read leaves them out of its count).
- */
-export function setLeft(set: SetSpec, scope: BindScope, doneField: string | undefined): number {
-  return set.lists.reduce((n, list) => {
-    const { rows, count } = setRead(scope, list.rows);
-    return n + Math.max(0, count - rows.filter((r) => isDone(r, doneField)).length);
-  }, 0);
-}
-
-/** A row of a set, with the list it is in. */
-type SetRow = { row: BlockRow; list: SetSpec["lists"][number] };
-
 /** A to-do's day and time, as the set sorts it: by day, then timed ones soonest first, untimed last (tdByWhen). */
 const whenKey = (r: SetRow, timeField: string | undefined) => {
   const date = typeof r.row.data.date === "string" ? r.row.data.date.slice(0, 10) : "";
@@ -167,18 +175,22 @@ function SetList({ node, set }: BlockProps & { set: SetSpec }) {
   const colOf = useReadCol();
   const [open, setOpen] = useState(true);
   // Rows ticked while the set shows: kept, struck through, once a read leaves them out.
-  const [kept, setKept] = useState<ReadonlyMap<string, SetRow>>(new Map());
+  const [kept, keep] = useKept(set.key);
   const timeField = typeof node.timeField === "string" ? node.timeField : undefined;
   const read = set.lists.flatMap((list) => setRead(scope, list.rows).rows.map((row) => ({ row, list })));
-  const ticked = read.filter((r) => isDone(r.row, config.doneField) && !kept.has(r.row.id));
-  if (ticked.length) setKept((was) => new Map([...was, ...ticked.map((r) => [r.row.id, r] as const)]));
   const ids = new Set(read.map((r) => r.row.id));
-  const rows = [...read, ...[...kept.values()].filter((r) => !ids.has(r.row.id))].sort((a, b) => {
+  const rows = [...read, ...Object.values(kept).filter((r) => !ids.has(r.row.id))].sort((a, b) => {
     const ka = whenKey(a, timeField);
     const kb = whenKey(b, timeField);
     return ka < kb ? -1 : ka > kb ? 1 : 0;
   });
-  const left = setLeft(set, scope, config.doneField);
+  const left = setLeft(set, scope, config.doneField, kept);
+  // A tick keeps the row as it now stands, so it shows at once even where the cached reads no longer hold it.
+  const tick = (r: SetRow) => {
+    const field = config.doneField;
+    if (field) keep({ ...r, row: { ...r.row, data: { ...r.row.data, [field]: !isDone(r.row, field) } } });
+    run(node.tick, scopeOf(r));
+  };
   const more = set.lists.reduce((n, list) => {
     const { rows: sent, count } = setRead(scope, list.rows);
     return n + Math.max(0, count - sent.length);
@@ -246,7 +258,7 @@ function SetList({ node, set }: BlockProps & { set: SetSpec }) {
                       line={i > 0}
                       padded
                       onOpen={() => run(node.tap, scopeOf(r))}
-                      onTick={() => run(node.tick, scopeOf(r))}
+                      onTick={() => tick(r)}
                       testID={`todo-${r.row.id}`}
                     />
                   );

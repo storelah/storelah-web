@@ -55,7 +55,13 @@ export function Card({ config, data, id = "k1", slug = SLUG, table = col }: Draw
 export function drawCards(cards: Draw[], scroll?: Partial<TreeScroll>, onHome = false) {
   resetTreeStores();
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } });
-  const value: TreeScroll = { toCard: jest.fn(), showFoot: jest.fn(), toEnd: jest.fn(), ...scroll };
+  const value: TreeScroll = {
+    toCard: jest.fn(),
+    showFoot: jest.fn(),
+    toEnd: jest.fn(),
+    showBelow: jest.fn(),
+    ...scroll,
+  };
   // A sheet opens over the page, clear of its insets.
   const metrics = {
     frame: { x: 0, y: 0, width: 402, height: 874 },

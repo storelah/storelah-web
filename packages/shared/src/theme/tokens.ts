@@ -47,11 +47,10 @@ export const COLORS = {
   paperEdgeDark: "rgba(255, 255, 255, 0.18)",
   paperClear: "rgba(4, 62, 205, 0)",
   // To-do's header and receipt colour (`poc.html` `.td-theme --paper`), as Expenses' is `paper`: clear for a fade into it,
-  // as glass for its header bar once scrolled (`--paper-glass`), and its words on a light ground (`--td-accent-ink`, 5.18:1
-  // on white): "Today", the month's large date and weekdays, the upcoming count.
+  // and its words on a light ground (`--td-accent-ink`, 5.18:1 on white): "Today", the month's large date and weekdays,
+  // the upcoming count.
   paperTodo: "#f76707",
   paperTodoClear: "rgba(247, 103, 7, 0)",
-  paperTodoGlass: "rgba(247, 103, 7, 0.9)",
   todoInk: "#c2410c",
   new: "#fff3cc",
   newDark: "#3a3114",

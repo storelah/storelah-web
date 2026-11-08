@@ -18,6 +18,9 @@ export function useHomeLooks(): SharedValue<number[]> {
   return useContext(HomeLooksContext) ?? own;
 }
 
+/** All in one look: what an app's own page shows behind the dock, whatever Home last showed. */
+export const onlyLook = (look: AppLook): number[] => APP_LOOKS.map((l) => (l === look ? 1 : 0));
+
 /** Each look's index in APP_LOOKS, page by page. */
 export const lookIndexes = (looks: readonly AppLook[]): number[] => looks.map((l) => Math.max(0, APP_LOOKS.indexOf(l)));
 

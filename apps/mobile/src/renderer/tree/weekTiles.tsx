@@ -11,12 +11,12 @@ import { Pressable, StyleSheet, View } from "react-native";
 
 import { addDays } from "@storelah/shared/money/ymd";
 
-import { useGlance } from "@/renderer/glance";
 import { CapTextScale, Text } from "@/ui/Text";
 import { COLORS, FONTS, SECONDARY_TEXT, useLook } from "@/ui/tokens";
 
 import { useBound, useStateValue, useTree, type BlockProps } from "./bind";
 import { useDayLook, toneColor } from "./look";
+import { useForgetKept, useSetShown } from "./sets";
 import { isDone, listsIn, listsOn, pickedDay, weekday, type ListDay } from "./todo";
 
 const SHORT = (date: string) => weekday(date).slice(0, 3);
@@ -30,18 +30,6 @@ export function tileCounts(days: readonly ListDay[], doneField: string | undefin
   return { left, rest: left.length ? null : any ? "allDone" : "free" } as const;
 }
 
-/**
- * The summary's set shown in the week's fold, on the app page only: Home and a template's phone show their day as
- * always. Null while none is.
- */
-export function useSetShown(name: unknown): [string | null, (value: string | null) => void] {
-  const { slug } = useTree();
-  const home = useGlance();
-  const [stored, set] = useStateValue(typeof name === "string" ? name : undefined);
-  const shown = !home && !!slug && typeof stored === "string" ? stored : null;
-  return [shown, set];
-}
-
 export function WeekTilesBlock({ node }: BlockProps) {
   const scope = useBound(node);
   const { config, today, slug } = useTree();
@@ -50,6 +38,7 @@ export function WeekTilesBlock({ node }: BlockProps) {
   const [stored, setPick] = useStateValue(String(node.pick));
   const [open, setOpen] = useStateValue(String(node.show));
   const [set, setSet] = useSetShown(node.set);
+  const forget = useForgetKept();
   const from = (scope.page as { from?: string } | undefined)?.from;
   if (!from) return null;
   // A template's small phone: no room for today's badge, and its counts set smaller.
@@ -58,6 +47,7 @@ export function WeekTilesBlock({ node }: BlockProps) {
   const picked = set ? null : pickedDay(stored, String(node.pick), scope, config, today);
   const tap = (date: string) => {
     if (set) {
+      forget();
       setSet(null);
       setPick(date);
       setOpen(true);

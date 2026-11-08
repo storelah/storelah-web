@@ -19,12 +19,11 @@ import { Text } from "@/ui/Text";
 import { COLORS, FONTS, SECONDARY_TEXT, useLook } from "@/ui/tokens";
 
 import { useBound, useTree, type BlockProps } from "./bind";
-import { setLeft, setsIn, type SetSpec } from "./dayList";
+import { setLeft, setsIn, useForgetKept, useKept, useSetShown, type SetSpec } from "./sets";
 import { WaveGlyph } from "./icons";
 import { toneColor } from "./look";
 import { TreeScrollContext } from "./scroll";
 import { readName } from "./todo";
-import { useSetShown } from "./weekTiles";
 
 /** The summary's own space: 4 above and below it, and the week card 20 under it (`.tdsum`, `.abody`'s gap). */
 const ABOVE = 4;
@@ -47,12 +46,18 @@ function DueSummary({ node }: BlockProps) {
   const scroll = useContext(TreeScrollContext);
   const { data: bundle } = useAppBundle(slug);
   const [shown, setShown] = useSetShown(node.set);
+  const [kept] = useKept(shown);
+  const forget = useForgetKept();
   const height = useRef(0);
-  const sets = setsIn(node).map((set) => ({ set, left: setLeft(set, scope, config.doneField) }));
+  const sets = setsIn(node).map((set) => ({
+    set,
+    left: setLeft(set, scope, config.doneField, set.key === shown ? kept : undefined),
+  }));
   const counted = sets.filter(({ set, left }) => left > 0 || set.key === shown);
 
   const pick = (set: SetSpec) => {
     const next = shown === set.key ? null : set.key;
+    forget();
     setShown(next);
     // The week's top to just under the bar: past this summary and the gap under it.
     if (next) scroll?.toCard(componentId, ABOVE + height.current + BELOW - (UNDER_BAR - CARD_UNDER_BAR));

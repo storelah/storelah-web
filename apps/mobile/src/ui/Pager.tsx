@@ -15,14 +15,7 @@ import {
   type NativeSyntheticEvent,
   type ScrollView,
 } from "react-native";
-import Animated, {
-  useAnimatedScrollHandler,
-  useAnimatedStyle,
-  useReducedMotion,
-  useSharedValue,
-  withTiming,
-  type SharedValue,
-} from "react-native-reanimated";
+import Animated, { useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from "react-native-reanimated";
 
 import { EASE_PAGER } from "./motion";
 
@@ -56,8 +49,6 @@ export type PagerProps = {
   bleed?: number;
   renderPage: (index: number, info: PageInfo) => ReactNode;
   controls?: (controls: PagerControls) => void;
-  /** Where the pager is, in pages (1.5: halfway from the second to the third), as it follows the finger or glides. */
-  position?: SharedValue<number>;
   testID?: string;
 };
 
@@ -70,7 +61,6 @@ export function Pager({
   bleed = 0,
   renderPage,
   controls,
-  position,
   testID,
 }: PagerProps) {
   const reduced = useReducedMotion();
@@ -143,23 +133,12 @@ export function Pager({
   // offset to the old, wider frame, and nothing sets it again. Once it has its own frame, it goes back to the page on
   // show. Only on a new width: the height easing lays it out on every frame, which mustn't stop a glide or a drag.
   const scrollWidth = useRef(0);
-  const onScrollLayout = useCallback(
-    (e: LayoutChangeEvent) => {
-      const w = e.nativeEvent.layout.width;
-      if (w === scrollWidth.current) return;
-      scrollWidth.current = w;
-      scroller.current?.scrollTo({ x: target.current * w, y: 0, animated: false });
-      position?.set(target.current);
-    },
-    [position],
-  );
-  const onScroll = useAnimatedScrollHandler(
-    (e) => {
-      const w = e.layoutMeasurement.width;
-      if (position && w > 0) position.set(e.contentOffset.x / w);
-    },
-    [position],
-  );
+  const onScrollLayout = useCallback((e: LayoutChangeEvent) => {
+    const w = e.nativeEvent.layout.width;
+    if (w === scrollWidth.current) return;
+    scrollWidth.current = w;
+    scroller.current?.scrollTo({ x: target.current * w, y: 0, animated: false });
+  }, []);
 
   const measure = useCallback(
     (at: number, h: number) => {
@@ -240,7 +219,6 @@ export function Pager({
           onLayout={onScrollLayout}
           contentContainerStyle={styles.pages}
           scrollEventThrottle={16}
-          onScroll={position ? onScroll : undefined}
           onScrollBeginDrag={onScrollBeginDrag}
           onScrollEndDrag={onScrollEndDrag}
           onMomentumScrollEnd={onMomentumScrollEnd}
