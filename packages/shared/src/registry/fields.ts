@@ -25,7 +25,7 @@ export const FIELD_TYPE_LABELS: Record<FieldType, string> = {
   location: "Place",
 };
 
-/** The shorter names the Structure view (web SchemaEditor, the phone's Settings view) gives the types. */
+/** The shorter names the phone's Settings view gives the types. */
 export const FIELD_TYPE_SHORT_LABELS: Record<FieldType, string> = {
   text: "Text",
   number: "Number",
@@ -86,7 +86,10 @@ export const MAX_FIELD_TEXT = 2000;
 export type RecordSchemaOptions = { signed?: string | null };
 
 /** JSON Schema for a single field value. `signed` lets a currency value go below 0, to minus a trillion. */
-export function valueSchemaFor(field: Pick<Field, "type" | "options">, { signed = false }: { signed?: boolean } = {}): TSchema {
+export function valueSchemaFor(
+  field: Pick<Field, "type" | "options">,
+  { signed = false }: { signed?: boolean } = {},
+): TSchema {
   switch (field.type) {
     case "text":
       return Type.String({ maxLength: MAX_FIELD_TEXT });
@@ -136,7 +139,10 @@ function nullable(schema: TSchema): TSchema {
  * No field is mandatory: every value may be null. Unknown keys are rejected so
  * a stale or hallucinated key can never be stored. `signed` lifts the floor of that one currency column.
  */
-export function recordSchemaFor(fields: Pick<Field, "key" | "type" | "options" | "required">[], { signed }: RecordSchemaOptions = {}) {
+export function recordSchemaFor(
+  fields: Pick<Field, "key" | "type" | "options" | "required">[],
+  { signed }: RecordSchemaOptions = {},
+) {
   const properties: Record<string, TSchema> = {};
   const required: string[] = [];
   for (const f of fields) {
@@ -189,7 +195,8 @@ export function describeFields(fields: Field[], opts: { currency?: string; local
         parts.push(`. Currency ${code}${name !== code ? ` (${name})` : ""}, a plain number without symbols`);
       }
       if (f.type === "number" && f.options.unit) parts.push(`. Unit ${f.options.unit}`);
-      if (f.type === "location") parts.push(". A place: the name as said, e.g. KLCC Park; null unless a place was said");
+      if (f.type === "location")
+        parts.push(". A place: the name as said, e.g. KLCC Park; null unless a place was said");
       return parts.join("");
     })
     .join("\n");

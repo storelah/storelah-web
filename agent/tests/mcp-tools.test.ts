@@ -286,7 +286,7 @@ describe("MCP tools through an MCP client", { skip }, () => {
   test("search and fetch: OpenAI's shapes over the caller's own entries and tables only", async () => {
     const s = data(await asA.call("search", { query: "nasi" })) as { results: { id: string; title: string; url: string }[] };
     assert.deepEqual(s.results.map((x) => [x.id, x.title]), [[`entry:${a.recordIds[0]}`, "a's spending · Expenses #1: a nasi lemak"]]);
-    assert.match(s.results[0].url, new RegExp(`^https?://[^/]+/apps/${a.slug}\\?view=data$`));
+    assert.match(s.results[0].url, new RegExp(`^https?://[^/]+/apps/${a.slug}\\?t=expenses$`));
     const f = data(await asA.call("fetch", { id: s.results[0].id })) as { id: string; text: string; url: string; metadata: Record<string, unknown> };
     // Values as the app shows them (shared formatValue; Intl puts a no-break space after the currency).
     assert.equal(f.text.replace(/\u00a0/g, " "), "a's spending · Expenses #1, 2026-10-01T00:00:00+08:00\nItem: a nasi lemak\nAmount: RM 5.00\nCategory: Food & drinks\nWhen: 1 Oct 2026");

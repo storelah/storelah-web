@@ -4,10 +4,13 @@ The founder approved this flow, these components and this feel on 2026-11-03: "I
 experience, feel and components." **Build to it. Don't reinterpret it.**
 
 - **The reference is [`poc.html`](./poc.html).** It is the working prototype (published at
-  https://claude.ai/artifact/7Fcg9E5LvWVcgoMNTStmTD, version 65; its Expenses is version 55's, with version 65's
-  coloured header and glass buttons). It holds Expenses and To-do, as one Home pages through both; To-do's design is
-  [its own README](../todo-template/README.md). Open it in a browser and click through it. When this page and the
-  prototype disagree, the prototype wins, except for the limits at the end of this page.
+  https://claude.ai/artifact/7Fcg9E5LvWVcgoMNTStmTD): its Expenses is version 55's with version 65's coloured header and
+  glass buttons, its To-do version 67's round with version 68's two fixes; the setup's redesign is pending. It holds
+  Expenses and To-do, as one Home pages through both; To-do's design is [its own README](../todo-template/README.md).
+  Open it in a browser and click through it. When this page and the prototype disagree, the prototype wins, except for
+  the limits at the end of this page.
+- **The phone app hasn't caught up yet.** It doesn't draw version 65's coloured header or glass buttons until a later
+  app MR brings it to this page.
 - **Terms** are in [`CONTEXT.md`](../../../CONTEXT.md). Use those words in code, copy and docs.
 - **Implementing a screen?** Screenshot it beside the prototype and iterate until they match.
 

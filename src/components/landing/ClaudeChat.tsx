@@ -3,15 +3,17 @@
 /**
  * "Then let Claude analyse it.": one exchange, straight on the page as an AI app's chat page shows it, with no window
  * around it, drawn in storelah's own look ("Claude" only as words). The question in a light bubble on the right; the
- * connector call as Claude shows one (storelah's mark, "Using storelah: Aggregate entries ›", opening on a tap or
+ * connector call as Claude shows one (storelah's mark, "Using storelah: Total or group entries ›", opening on a tap or
  * hover to what it read); the answer as plain text: one line, a bar chart by category (the largest in storelah blue,
- * the rest lighter, each named and valued, its share on hover), and the takeaways, each led in bold; a reply box.
+ * the rest lighter, each named and valued, its share on hover and in its words for a screen reader), and the
+ * takeaways, each led in bold; a reply box.
  * Played once, the first time it scrolls into view: the question rises in, Claude thinks, the call shows, then the
  * answer streams in word by word, pausing while the chart's bars grow. Without script or with reduced motion the
  * exchange is simply there.
  */
 import { useEffect, useId, useRef, useState } from "react";
 import Image from "next/image";
+import { reducedMotion } from "@/components/landing/reduced-motion";
 import { CHAT, sharesOf, wordsOf } from "@/lib/landing";
 
 const values = CHAT.categories.map((c) => c.value);
@@ -75,7 +77,7 @@ export function ClaudeChat() {
 
   useEffect(() => {
     const chat = root.current;
-    if (!chat || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    if (!chat || reducedMotion()) return;
     const part = (c: string) => chat.querySelector<HTMLElement>(`[data-c="${c}"]`)!;
     const q = part("q");
     const tool = part("tool");
@@ -148,6 +150,8 @@ export function ClaudeChat() {
                   <i style={{ width: `${((c.value / largest) * 100).toFixed(2)}%` }} data-tip={`${shares[k]}% of ${money(total)}`} />
                 </span>
                 <span className="bv">{c.value}</span>
+                {/* The share the bar's hover shows, for a screen reader. */}
+                <span className="sr-only">{`, ${shares[k]}% of ${money(total)}`}</span>
               </div>
             ))}
           </figure>

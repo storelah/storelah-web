@@ -11,6 +11,7 @@
 import { useEffect, useId, useOptimistic, useRef, useState, useTransition } from "react";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { ArrowDown01Icon, Cancel01Icon, Search01Icon, Tick02Icon } from "@hugeicons/core-free-icons";
+import { routes } from "@storelah/shared/api/routes";
 import type { CommandFacts } from "@storelah/shared/money/commands";
 import type { TablePage, TableRow } from "@storelah/shared/records/component-data";
 import type { TableField } from "@storelah/shared/templates/data-view";
@@ -311,10 +312,17 @@ function Rows({
   const [scrolled, setScrolled] = useState(false);
   const kept = useKeptPages<TableRow>(initial, async (cursor) => {
     const params = dataQueryParams(query);
-    // Newest added first until a column is picked, as the server's first page is (dataTablePage).
-    if (!query.sort) params.set("order", "added");
-    params.set("cursor", cursor);
-    const res = await fetch(`/api/collections/${collectionId}/rows?${params}`);
+    const res = await fetch(
+      routes.collectionRows(collectionId, {
+        cursor,
+        q: params.get("q"),
+        f: params.getAll("f"),
+        period: params.get("period"),
+        sort: params.get("sort"),
+        // Newest added first until a column is picked, as the server's first page is (dataTablePage).
+        order: query.sort ? undefined : "added",
+      }),
+    );
     const json = (await res.json()) as TablePage & { error?: string };
     if (!res.ok) throw new Error(json.error ?? "Could not load more. Try again.");
     return json;

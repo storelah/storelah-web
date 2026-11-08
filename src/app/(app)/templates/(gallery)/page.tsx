@@ -6,7 +6,7 @@ import { CategoryChips } from "@/components/templates/CategoryChips";
 import { ALL, galleryView, readGallery } from "@/components/templates/gallery";
 import { TEMPLATES_INTRO, templatesHref } from "@/components/templates/links";
 import { TemplateCard } from "@/components/templates/TemplateCard";
-import { DOCS_SHOWN } from "@/app/(app)/docs/shown";
+import { DOCS_SHOWN } from "@/lib/docs-shown";
 import { NothingYet, PageTitle } from "@/components/ui";
 import { requirePageAccess } from "@/lib/access";
 import { localToday } from "@/lib/format";

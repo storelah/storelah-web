@@ -157,7 +157,15 @@ const FIXTURES: { [K in ContractName]: { request?: RequestOf<K>; query?: QueryOf
     query: { cursor: "abc" },
     response: {
       rows: [
-        { type: "capture", ...capture, appName: "Spending", appSlug: "spending", appIcon: "wallet", appIconColor: null, collectionLabel: "Expenses" },
+        {
+          type: "capture",
+          ...capture,
+          appName: "Spending",
+          appSlug: "spending",
+          appIcon: "wallet",
+          appIconColor: null,
+          collectionLabel: "Expenses",
+        },
         {
           type: "notice",
           id: uuid,
@@ -190,7 +198,10 @@ const FIXTURES: { [K in ContractName]: { request?: RequestOf<K>; query?: QueryOf
     },
   },
   recordUpdate: { request: { data: { status: "paid" } }, response: { ok: true, id: uuid } },
-  collectionRows: { query: { cursor: "x" }, response: page },
+  collectionRows: {
+    query: { cursor: "x", f: ["category:food"], period: "this_month", sort: "amount:desc" },
+    response: { ...page, matched: 2 },
+  },
   recordsDelete: { request: { ids: [uuid] }, response: { batchId: uuid, count: 1 } },
   fieldAdd: { request: { label: "Tip", type: "currency", currency: "MYR" }, response: { ok: true, field } },
   fieldRemove: { response: { ok: true, key: "tip", removedComponents: [], clearedRecords: 3 } },
@@ -209,7 +220,10 @@ const FIXTURES: { [K in ContractName]: { request?: RequestOf<K>; query?: QueryOf
   template: { response: { template: { ...template, spec: {} }, warnings: [] } },
   templateDelete: { response: { ok: true } },
   templateAdopt: { response: { slug: "spending-2", name: "Spending" } },
-  templateSetup: { request: { answers: { salary: 3300, payday: 25, commitments: [], keep: 20 }, clientKey: "setup-3f9c1e20" }, response: { slug: "finance", name: "Expenses" } },
+  templateSetup: {
+    request: { answers: { salary: 3300, payday: 25, commitments: [], keep: 20 }, clientKey: "setup-3f9c1e20" },
+    response: { slug: "finance", name: "Expenses" },
+  },
   templatePublish: { response: { template } },
   templateUnpublish: { response: { template: { ...template, status: "draft", publishedAt: null } } },
   models: {
@@ -281,7 +295,15 @@ const FIXTURES: { [K in ContractName]: { request?: RequestOf<K>; query?: QueryOf
         },
       ],
       activity: [
-        { id: uuid, clientName: "Claude Code", tool: "list_apps", what: "Looked at your apps", appSlug: null, ok: true, at },
+        {
+          id: uuid,
+          clientName: "Claude Code",
+          tool: "list_apps",
+          what: "Looked at your apps",
+          appSlug: null,
+          ok: true,
+          at,
+        },
       ],
     },
   },
@@ -294,8 +316,23 @@ const FIXTURES: { [K in ContractName]: { request?: RequestOf<K>; query?: QueryOf
     response: {
       facts: {
         today: day,
-        state: { firstStart: "2026-09-25", setupOn: "2026-09-25", paydays: [{ from: "2026-09-25", day: 25, sourceId: uuid, anchors: [] }], moved: {} },
-        sources: [{ id: uuid, name: "Salary", day: 25, startsPayMonth: true, steps: [{ from: "2026-09-25", amount: 330_000 }], until: null, nextNatural: "2026-10-25" }],
+        state: {
+          firstStart: "2026-09-25",
+          setupOn: "2026-09-25",
+          paydays: [{ from: "2026-09-25", day: 25, sourceId: uuid, anchors: [] }],
+          moved: {},
+        },
+        sources: [
+          {
+            id: uuid,
+            name: "Salary",
+            day: 25,
+            startsPayMonth: true,
+            steps: [{ from: "2026-09-25", amount: 330_000 }],
+            until: null,
+            nextNatural: "2026-10-25",
+          },
+        ],
         moneyIn: [{ id: uuid, what: "Salary", amount: 330_000, date: "2026-09-25" }],
         spending: [{ date: day, amount: 1400 }],
         commitments: [{ id: uuid, what: "Rent", amount: 75_000, day: "last", from: "2026-09-25", until: null }],
@@ -401,6 +438,20 @@ test("route builders", () => {
   assert.equal(routes.captures({ cursor: null, app: uuid }), `/api/captures?app=${uuid}`);
   assert.equal(routes.notifications({ cursor: "abc" }), "/api/notifications?cursor=abc");
   assert.equal(routes.componentRows("c1", { cursor: "n", f: [] }), "/api/components/c1/rows?cursor=n");
+  assert.equal(
+    routes.collectionRows("c1", {
+      cursor: "n",
+      q: "nasi",
+      f: ["category:food", "paid:true"],
+      period: "this_month",
+      sort: "amount:desc",
+    }),
+    "/api/collections/c1/rows?cursor=n&q=nasi&f=category%3Afood&f=paid%3Atrue&period=this_month&sort=amount%3Adesc",
+  );
+  assert.equal(
+    routes.collectionRows("c1", { order: "added", q: null, period: null, sort: null, f: [] }),
+    "/api/collections/c1/rows?order=added",
+  );
   assert.equal(routes.templates({ detail: true }), "/api/templates?detail=1");
   assert.equal(routes.auth("/get-session"), "/api/auth/get-session");
 });

@@ -5,7 +5,8 @@
  * connections are Claude's, for Connect Claude on the web's app page and the phone's Connect sheet.
  */
 
-import { formatDateTime } from "../format";
+import { formatDate } from "../format";
+import { dayKey, dayLabel, timeOfDay } from "../logs/days";
 
 /** Claude's own "add a custom connector" dialog, filled in with storelah and this server's link. */
 export const claudeConnectUrl = (mcpUrl: string) =>
@@ -56,10 +57,26 @@ export const CONNECT_COPY = {
   activityNote: `What each app did, without what it asked or what it got back. Kept for ${ACTIVITY_DAYS} days.`,
 } as const;
 
-/** "Connected 23 Oct 2026, 2:15 pm · Last used 23 Oct 2026, 4:02 pm": a connected app's two dates, as one line. */
-export function connectionWhen(c: { connectedAt: Date | string | null; lastUsedAt: Date | string | null }): string {
-  const connected = c.connectedAt ? `Connected ${formatDateTime(c.connectedAt)}` : "Connected";
-  return `${connected} · ${c.lastUsedAt ? `Last used ${formatDateTime(c.lastUsedAt)}` : "Not used yet"}`;
+/**
+ * When a connection was made or last used, in the app time zone: "Today, 2:24 pm" and "Yesterday, 9:05 am" for the last
+ * two days, else the day alone ("23 Oct", with the year when it isn't this one). The web's card shows it as is.
+ */
+export function connectionMoment(at: Date | string, now = new Date()): string {
+  const key = dayKey(at);
+  const day = dayLabel(key, now);
+  if (day === "Today" || day === "Yesterday") return `${day}, ${timeOfDay(at)}`;
+  return formatDate(key, key.slice(0, 4) !== dayKey(now).slice(0, 4));
+}
+
+/** "Connected 23 Oct · Last used today, 4:02 pm": a connected app's two dates as one line (the phone's), in connectionMoment's words. */
+export function connectionWhen(
+  c: { connectedAt: Date | string | null; lastUsedAt: Date | string | null },
+  now = new Date(),
+): string {
+  // Mid-line, "Today" and "Yesterday" read in lower case.
+  const when = (at: Date | string) => connectionMoment(at, now).replace(/^(Today|Yesterday)/, (w) => w.toLowerCase());
+  const connected = c.connectedAt ? `Connected ${when(c.connectedAt)}` : "Connected";
+  return `${connected} · ${c.lastUsedAt ? `Last used ${when(c.lastUsedAt)}` : "Not used yet"}`;
 }
 
 /** The app an activity row names: its name from `names` (slug → name), else the slug; null for no app. */

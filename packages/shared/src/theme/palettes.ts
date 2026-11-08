@@ -8,9 +8,8 @@
  * Text on a coloured component is chosen for contrast: white when the tone is dark enough
  * to carry it (4.5:1 or better), the default dark ink otherwise. See `readableOn`.
  *
- * Applying a palette only re-declares the "solid" design tokens (see tokens.css): the web's
- * `themeCss` (src/lib/themes.ts) does it on `<main>` for an app's own pages, so `bg-accent`,
- * `text-accent-ink`, `bg-track`... pick the colour up without any component knowing about palettes.
+ * Applying a palette only re-declares the "solid" design tokens (see tokens.css; `resolveThemeTokens`),
+ * so `accent`, `accent-ink`, `track`... pick the colour up without any component knowing about palettes.
  */
 import type { AppColor } from "../domain/enums";
 import { COLORS } from "./tokens";

@@ -117,11 +117,18 @@ export const CaptureView = Type.Object({
   places: Type.Optional(Type.Array(Json)),
   transcript: Type.Optional(Nullable(Type.String())),
 });
-const TableRow = Type.Object({ id: Type.String(), seq: Type.Number(), data: Json, source: Type.String(), createdAt: Type.Optional(Type.String()), updatedAt: Type.Optional(Type.String()) });
+const TableRow = Type.Object({
+  id: Type.String(),
+  seq: Type.Number(),
+  data: Json,
+  source: Type.String(),
+  createdAt: Type.Optional(Type.String()),
+  updatedAt: Type.Optional(Type.String()),
+});
 export const TablePage = Type.Object({
   rows: Type.Array(TableRow),
   nextCursor: Nullable(Type.String()),
-  /** A search's first page: how many rows match in all. */
+  /** A first page narrowed by a search, `f` or `period`: how many rows match in all. */
   matched: Type.Optional(Type.Integer({ minimum: 0 })),
 });
 /** One row of an Upcoming card (records/component-data.ts UpcomingRow). */
@@ -290,7 +297,10 @@ export const NoticeRow = Type.Object({
   text: Type.String(),
 });
 /** One row of Notifications: a capture, as the capture log has it, or one of the money engine's lines. */
-export const NotificationRow = Type.Union([Type.Intersect([CaptureLogRow, Type.Object({ type: Type.Literal("capture") })]), NoticeRow]);
+export const NotificationRow = Type.Union([
+  Type.Intersect([CaptureLogRow, Type.Object({ type: Type.Literal("capture") })]),
+  NoticeRow,
+]);
 export const NotificationsQuery = Type.Object({ cursor: Type.Optional(Type.String()) });
 /** GET /api/notifications: captures and the money engine's lines in one list, newest first. `unsaved` as CaptureLogPage has it. */
 export const NotificationsPage = Type.Object({
@@ -344,15 +354,27 @@ export const RecordRowResponse = Type.Object({ collectionId: Type.String(), row:
  * `collectionId` moves the entry to another open table of its app, as a to-do moves from Work to Personal: the values
  * are then the new table's, with its add form's defaults for what it leaves empty (records/move.ts).
  */
-export const RecordPatchRequest = Type.Object({ data: Json, intent: Type.Optional(Type.Literal("tick")), collectionId: Type.Optional(Uuid) });
+export const RecordPatchRequest = Type.Object({
+  data: Json,
+  intent: Type.Optional(Type.Literal("tick")),
+  collectionId: Type.Optional(Uuid),
+});
 export const RestoreRequest = Type.Object({ batchId: Uuid });
 export const RestoreResponse = Type.Object({ restored: Type.Number() });
 export const CursorQuery = Type.Object({ cursor: Type.Optional(Type.String()) });
-/** `order: "added"`: newest added first, as Home's Recently added reads a list, in place of Data's order. */
+/**
+ * `order: "added"`: newest added first, as Home's Recently added reads a list, in place of Data's order; it overrides
+ * `sort`. The web's Data page also sends `f` (`<field>:<value>`, repeatable, the page filters), `period` (this_month,
+ * last_30_days or this_year, on the table's own date) and `sort` (`<field>:<asc|desc>`), in the format
+ * src/lib/data-query.ts describes; one that doesn't resolve against the table's fields is dropped, never an error.
+ */
 export const RowsQuery = Type.Object({
   cursor: Type.Optional(Type.String()),
   q: Type.Optional(Type.String()),
   order: Type.Optional(Type.Literal("added")),
+  f: Type.Optional(Type.Array(Type.String())),
+  period: Type.Optional(Type.String()),
+  sort: Type.Optional(Type.String()),
 });
 export const FilteredQuery = Type.Object({
   cursor: Type.Optional(Type.String()),
@@ -404,7 +426,10 @@ export const TemplateResponse = Type.Object({
 });
 export const AdoptResponse = Type.Object({ slug: Type.String(), name: Type.String() });
 /** A template's setup answers, by each step's `answer`, and the phone's key for this one setup (a retry sends it again). */
-export const SetupRequest = Type.Object({ answers: Json, clientKey: Type.String({ minLength: 8, maxLength: 64, pattern: "^[A-Za-z0-9_-]+$" }) });
+export const SetupRequest = Type.Object({
+  answers: Json,
+  clientKey: Type.String({ minLength: 8, maxLength: 64, pattern: "^[A-Za-z0-9_-]+$" }),
+});
 export const SetupResponse = AdoptResponse;
 export const ModelsResponse = Type.Object({
   models: Type.Array(Type.String()),
@@ -554,7 +579,14 @@ export const MoneyFacts = Type.Object({
   moneyIn: Type.Array(Type.Object({ id: Type.String(), what: Type.String(), amount: Nullable(Sen), date: Day })),
   spending: Type.Array(Type.Object({ date: Day, amount: Nullable(Sen) })),
   commitments: Type.Array(
-    Type.Object({ id: Type.String(), what: Type.String(), amount: Nullable(Sen), day: MonthDay, from: Day, until: Nullable(Day) }),
+    Type.Object({
+      id: Type.String(),
+      what: Type.String(),
+      amount: Nullable(Sen),
+      day: MonthDay,
+      from: Day,
+      until: Nullable(Day),
+    }),
   ),
   plan: Type.Array(Type.Object({ id: Type.String(), from: Day, keep: Type.Number() })),
   postings: Type.Array(
@@ -568,7 +600,14 @@ export const MoneyFacts = Type.Object({
   ),
   trashed: Type.Object({
     commitments: Type.Array(
-      Type.Object({ id: Type.String(), what: Type.String(), amount: Nullable(Sen), day: MonthDay, from: Day, until: Nullable(Day) }),
+      Type.Object({
+        id: Type.String(),
+        what: Type.String(),
+        amount: Nullable(Sen),
+        day: MonthDay,
+        from: Day,
+        until: Nullable(Day),
+      }),
     ),
     plan: Type.Array(Type.Object({ id: Type.String(), from: Day, keep: Type.Number() })),
   }),
@@ -579,38 +618,36 @@ const CommitmentEnd = Type.Object({ what: Name, until: Nullable(Day) });
 const LockedTable = Type.Union([Type.Literal("commitments"), Type.Literal("plan")]);
 const Closed = <T extends TProperties>(properties: T) => Type.Object(properties, { additionalProperties: false });
 /** One command of `MoneyCommand` (packages/shared/src/money/commands.ts), closed so a misspelt key is refused. */
-export const MoneyCommand = Type.Union(
-  [
-    Closed({ kind: Type.Literal("newAmount"), sourceId: Uuid, from: Day, amount: Sen }),
-    Closed({ kind: Type.Literal("newDay"), sourceId: Uuid, day: MonthDay }),
-    Closed({ kind: Type.Literal("stopSource"), sourceId: Uuid, last: Day }),
-    Closed({ kind: Type.Literal("removeSource"), sourceId: Uuid }),
-    Closed({ kind: Type.Literal("addSource"), id: Uuid, name: Name, amount: Sen, day: MonthDay, from: Day }),
-    Closed({
-      kind: Type.Literal("changeCommitments"),
-      from: Day,
-      rows: Type.Array(Commitment, { maxItems: 100 }),
-      removed: Type.Array(Name, { maxItems: 100 }),
-      ends: Type.Array(CommitmentEnd, { maxItems: 100 }),
-    }),
-    Closed({ kind: Type.Literal("changeEnds"), ends: Type.Array(CommitmentEnd, { maxItems: 100 }) }),
-    Closed({ kind: Type.Literal("changeKeep"), from: Day, keep: Type.Number() }),
-    Closed({
-      kind: Type.Literal("fixCommitment"),
-      id: Uuid,
-      what: Name,
-      amount: Nullable(Sen),
-      day: MonthDay,
-      from: Day,
-      until: Nullable(Day),
-    }),
-    Closed({ kind: Type.Literal("fixPlan"), id: Uuid, keep: Type.Number(), from: Type.Optional(Day) }),
-    Closed({ kind: Type.Literal("deleteRow"), table: LockedTable, id: Uuid }),
-    Closed({ kind: Type.Literal("restoreRow"), table: LockedTable, id: Uuid }),
-    Closed({ kind: Type.Literal("moveStart"), pm: Type.Integer({ minimum: 0 }), date: Day }),
-    Closed({ kind: Type.Literal("differentAmount"), rowId: Uuid, got: Sen, what: Name }),
-  ],
-);
+export const MoneyCommand = Type.Union([
+  Closed({ kind: Type.Literal("newAmount"), sourceId: Uuid, from: Day, amount: Sen }),
+  Closed({ kind: Type.Literal("newDay"), sourceId: Uuid, day: MonthDay }),
+  Closed({ kind: Type.Literal("stopSource"), sourceId: Uuid, last: Day }),
+  Closed({ kind: Type.Literal("removeSource"), sourceId: Uuid }),
+  Closed({ kind: Type.Literal("addSource"), id: Uuid, name: Name, amount: Sen, day: MonthDay, from: Day }),
+  Closed({
+    kind: Type.Literal("changeCommitments"),
+    from: Day,
+    rows: Type.Array(Commitment, { maxItems: 100 }),
+    removed: Type.Array(Name, { maxItems: 100 }),
+    ends: Type.Array(CommitmentEnd, { maxItems: 100 }),
+  }),
+  Closed({ kind: Type.Literal("changeEnds"), ends: Type.Array(CommitmentEnd, { maxItems: 100 }) }),
+  Closed({ kind: Type.Literal("changeKeep"), from: Day, keep: Type.Number() }),
+  Closed({
+    kind: Type.Literal("fixCommitment"),
+    id: Uuid,
+    what: Name,
+    amount: Nullable(Sen),
+    day: MonthDay,
+    from: Day,
+    until: Nullable(Day),
+  }),
+  Closed({ kind: Type.Literal("fixPlan"), id: Uuid, keep: Type.Number(), from: Type.Optional(Day) }),
+  Closed({ kind: Type.Literal("deleteRow"), table: LockedTable, id: Uuid }),
+  Closed({ kind: Type.Literal("restoreRow"), table: LockedTable, id: Uuid }),
+  Closed({ kind: Type.Literal("moveStart"), pm: Type.Integer({ minimum: 0 }), date: Day }),
+  Closed({ kind: Type.Literal("differentAmount"), rowId: Uuid, got: Sen, what: Name }),
+]);
 export const NumbersRequest = Type.Object({ command: MoneyCommand });
 export const NumbersResponse = Type.Object({
   ok: Type.Literal(true),

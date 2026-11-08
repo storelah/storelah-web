@@ -1,22 +1,22 @@
 import { listApps } from "@/lib/apps";
 import { env } from "@/lib/env";
-import { formatDate, formatDateTime } from "@/lib/format";
+import { formatDateTime } from "@/lib/format";
 import { listConnections, recentActivity, type Connection } from "@/lib/mcp/connections";
-import { addDays, APP_TZ, localDate } from "@storelah/shared/clock";
 import { mcpResourceUrl } from "@storelah/shared/mcp/scopes";
 import { ButtonLink } from "@/components/ui";
-import { claudeConnectUrl, CONNECT_COPY } from "@storelah/shared/mcp/connected-ais";
+import { claudeConnections, claudeConnectUrl, CONNECT_COPY, connectionMoment } from "@storelah/shared/mcp/connected-ais";
 import { ClearActivityButton, CopyLink, DisconnectButton } from "./ConnectedAisClient";
 
 /**
- * Settings → Connected AIs: connect Claude in one tap, the link and two lines of steps for ChatGPT and other apps, the
- * apps connected now (a card each: what it can do, when it was connected and last used, Disconnect) and the last 20
- * things they did. The person's words throughout: "Connect Claude", never the protocol's name.
+ * Settings → Connected AIs: connect Claude in one tap (offered only while Claude isn't connected; once it is, its card
+ * under "Connected now" says so), the link and two lines of steps for ChatGPT and other apps, the apps connected now (a
+ * card each: what it can do, when it was connected and last used, Disconnect) and the last 20 things they did. The person's words throughout: "Connect Claude", never the protocol's name.
  */
 export async function ConnectedAis({ userId, tenantId, readOnly }: { userId: string; tenantId: string; readOnly: boolean }) {
   const mcpUrl = mcpResourceUrl(env.publicBaseUrl());
   const [connections, activity, apps] = await Promise.all([listConnections(userId, tenantId), recentActivity(userId, tenantId), listApps(tenantId)]);
   const appName = new Map(apps.map((a) => [a.slug, a.name]));
+  const claudeOn = claudeConnections(connections).length > 0;
   return (
     <section className="space-y-3" aria-labelledby="connected-ais">
       <h2 id="connected-ais" className="text-xl font-normal tracking-tight text-ink">
@@ -25,13 +25,15 @@ export async function ConnectedAis({ userId, tenantId, readOnly }: { userId: str
       <p className="text-sm text-ink-2">{CONNECT_COPY.intro}</p>
 
       <div className="surface divide-y divide-line">
-        <div className="space-y-3 p-5">
-          <p className="text-base text-ink">Claude</p>
-          <p className="text-sm text-ink-2">{CONNECT_COPY.claude}</p>
-          <ButtonLink href={claudeConnectUrl(mcpUrl)} target="_blank" rel="noopener noreferrer" prefetch={false}>
-            Connect Claude
-          </ButtonLink>
-        </div>
+        {claudeOn ? null : (
+          <div className="space-y-3 p-5">
+            <p className="text-base text-ink">Claude</p>
+            <p className="text-sm text-ink-2">{CONNECT_COPY.claude}</p>
+            <ButtonLink href={claudeConnectUrl(mcpUrl)} target="_blank" rel="noopener noreferrer" prefetch={false}>
+              Connect Claude
+            </ButtonLink>
+          </div>
+        )}
         <div className="space-y-3 p-5">
           <p className="text-base text-ink">ChatGPT</p>
           <p className="text-sm text-ink-2">{CONNECT_COPY.chatgpt}</p>
@@ -85,7 +87,7 @@ export async function ConnectedAis({ userId, tenantId, readOnly }: { userId: str
 
 /**
  * One connected app as a card: its name with the host quieter under it and Disconnect beside it, then behind a soft line
- * what it can do (a line per permission) and two dates, "Connected" and "Last used", in the words of whenWords.
+ * what it can do (a line per permission) and two dates, "Connected" and "Last used", in the words of connectionMoment.
  */
 function ConnectionCard({ connection: c, readOnly }: { connection: Connection; readOnly: boolean }) {
   const label = "text-xs text-ink-3";
@@ -114,28 +116,14 @@ function ConnectionCard({ connection: c, readOnly }: { connection: Connection; r
         {c.connectedAt ? (
           <div className="sm:col-start-2">
             <dt className={label}>Connected</dt>
-            <dd className={value}>{whenWords(c.connectedAt)}</dd>
+            <dd className={value}>{connectionMoment(c.connectedAt)}</dd>
           </div>
         ) : null}
         <div className="sm:col-start-3">
           <dt className={label}>Last used</dt>
-          <dd className={value}>{c.lastUsedAt ? whenWords(c.lastUsedAt) : "Not used yet"}</dd>
+          <dd className={value}>{c.lastUsedAt ? connectionMoment(c.lastUsedAt) : "Not used yet"}</dd>
         </div>
       </dl>
     </li>
   );
-}
-
-/**
- * A moment as the connection card says it, in the app time zone: "Today, 2:24 pm" and "Yesterday, 9:05 am" for the last
- * two days, else the day alone ("23 Oct", with the year when it isn't this one).
- */
-function whenWords(at: Date | string, now = new Date()): string {
-  const d = new Date(at);
-  const day = localDate(APP_TZ, d);
-  const today = localDate(APP_TZ, now);
-  const time = formatDateTime(d).split(", ").at(-1);
-  if (day === today) return `Today, ${time}`;
-  if (day === addDays(today, -1)) return `Yesterday, ${time}`;
-  return formatDate(day, day.slice(0, 4) !== today.slice(0, 4));
 }

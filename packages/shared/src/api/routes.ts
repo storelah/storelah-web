@@ -27,7 +27,8 @@ export const routes = {
   apps: () => "/api/apps",
   app: (slug: string) => `/api/apps/${seg(slug)}`,
   appSpec: (slug: string) => `/api/apps/${seg(slug)}/spec`,
-  appData: (slug: string, o: Filtered & { surface?: "home" } = {}) => `/api/apps/${seg(slug)}/data${query({ f: o.f, surface: o.surface })}`,
+  appData: (slug: string, o: Filtered & { surface?: "home" } = {}) =>
+    `/api/apps/${seg(slug)}/data${query({ f: o.f, surface: o.surface })}`,
   money: (slug: string) => `/api/apps/${seg(slug)}/money`,
   numbers: (slug: string) => `/api/apps/${seg(slug)}/numbers`,
   componentOrder: (slug: string) => `/api/apps/${seg(slug)}/components/order`,
@@ -43,8 +44,12 @@ export const routes = {
   records: () => "/api/records",
   recordsRestore: () => "/api/records/restore",
   record: (id: string) => `/api/records/${seg(id)}`,
-  collectionRows: (id: string, o: Page & { q?: string; order?: "added" } = {}) =>
-    `/api/collections/${seg(id)}/rows${query({ cursor: o.cursor, q: o.q, order: o.order })}`,
+  // `order: "added"` overrides `sort`; f, period and sort are the web Data page's (RowsQuery).
+  collectionRows: (
+    id: string,
+    o: Page & Filtered & { q?: string | null; order?: "added"; period?: string | null; sort?: string | null } = {},
+  ) =>
+    `/api/collections/${seg(id)}/rows${query({ cursor: o.cursor, q: o.q, order: o.order, f: o.f, period: o.period, sort: o.sort })}`,
   collectionSummary: (id: string) => `/api/collections/${seg(id)}/summary`,
   recordsDelete: (id: string) => `/api/collections/${seg(id)}/records/delete`,
   fields: (id: string) => `/api/collections/${seg(id)}/fields`,
@@ -54,7 +59,8 @@ export const routes = {
     `/api/components/${seg(id)}/rows${query({ cursor: o.cursor, f: o.f })}`,
   componentUpcoming: (id: string, o: { after?: string | null } = {}) =>
     `/api/components/${seg(id)}/upcoming${query({ after: o.after })}`,
-  componentData: (id: string, o: Filtered & { page?: string | number } = {}) => `/api/components/${seg(id)}/data${query({ f: o.f, page: o.page })}`,
+  componentData: (id: string, o: Filtered & { page?: string | number } = {}) =>
+    `/api/components/${seg(id)}/data${query({ f: o.f, page: o.page })}`,
   conversations: () => "/api/conversations",
   conversation: (id: string) => `/api/conversations/${seg(id)}`,
   templates: (o: { detail?: boolean } = {}) => `/api/templates${o.detail ? "?detail=1" : ""}`,

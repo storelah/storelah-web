@@ -37,12 +37,12 @@ Last updated 2026-10-15.
 | MCP layer: OAuth plugins, /connect pages, /mcp route, tools | `src/lib/auth.ts`, `src/app/(marketing)/connect/`, `src/app/mcp/route.ts`, `src/lib/mcp/*`, pure parts in `packages/shared/src/mcp/*`; see `architecture/mcp.md` |
 | Add / remove columns, edit a column's context | `src/lib/schema-edit.ts`, impact plan in `src/lib/registry/dependents.ts`, context writer in `src/lib/ai/field-context.ts` |
 | Display formatting, app time zone | `src/lib/format.ts` |
-| App page views (`?view=overview\|data\|recordings\|structure`) and their labels | `src/lib/views.ts` |
+| The web's app page: one read-only table, its tab (`?t=`) and its search, filters, period and order (`?q`, `?f`, `?period`, `?sort`), newest added first by default | `src/app/(app)/apps/[slug]/page.tsx`, `src/lib/data-query.ts`, `src/components/app-data/*` |
 | Capture dock: record button (tap to start, tap to send), recording veil, thought cards, file-into-app flight | `src/components/CaptureDock.tsx` (flight target: `data-bin-target="<app slug>"`) |
-| Notifications (all captures, paged) and audio playback | `captureLog` in `src/lib/apps.ts`, an app's Recordings view (the same `NotificationsFeed` with `appId`, from `src/app/(app)/apps/[slug]/page.tsx`), `/notifications` (`/logs` redirects there, `next.config.ts`), `GET /api/captures`, `GET /api/captures/[id]/audio` |
-| Colour palettes (component colours only; text chosen by contrast) | `src/lib/themes.ts`; applied in `src/app/apps/[slug]/page.tsx`, `AppCard`, `Renderer` |
+| Notifications (all captures, paged) and audio playback | `captureLog` in `src/lib/apps.ts`, `/notifications` (`/logs` redirects there, `next.config.ts`), `GET /api/captures`, `GET /api/captures/[id]/audio` |
+| Colour palettes (component colours only; text chosen by contrast) | `src/lib/themes.ts`; applied in the web's app header (`src/components/app-data/colour.ts`), `AppCards`, `Renderer` |
 | Notifications page (the bar's Notifications tab; entries open in a Vaul drawer) | `src/app/(app)/notifications/` (`NotificationsFeed.tsx`, rows in `rows.tsx`); how a row reads (app name or "Unsaved", one status): `notificationOf` in `packages/shared/src/logs/notification.ts`, shared with the Expo app |
-| App header: description accordion, app settings (colour, default background) | `src/components/AppHeader.tsx`, `PATCH /api/apps/[slug]` |
+| App header: back, Connect Claude, the name and the table tabs, in the app's colour | `src/components/app-data/AppDataHeader.tsx`, `headerPaper` in `src/components/app-data/colour.ts` |
 | Settings (the Notifications gear on a phone, the Profile tab from sm up) | `src/app/(app)/profile/page.tsx` (`/profile`) |
 | Route handlers | `src/app/api/**` |
 | Pages | `src/app/page.tsx`, `src/app/apps/page.tsx`, `src/app/apps/[slug]/page.tsx` |

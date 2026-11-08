@@ -2,8 +2,8 @@
  * The landing page's scenes and the template tours: their words, and the sample the demos show, in one place. The
  * site's own name and slogan stay in site.ts. Figures are the demo phone's sample (public/landing/phone.html, a copy of
  * docs/design/expenses-template/poc.html plus the landing's demo additions): Sunday 15 November 2026, a RM 3,300 salary
- * with RM 2,030 of commitments, and two pay months of spending. Where a demo phone reads a figure off its own screen,
- * the phone's value replaces the one here (`fig`).
+ * with RM 2,030 of commitments, four past pay months of spending and the one under way. Where a demo phone reads a
+ * figure off its own screen, the phone's value replaces the one here (`fig`).
  *
  * Bold inside a sentence is written `**like this**`.
  */
@@ -44,7 +44,7 @@ export const SPEAK = {
 export const CHAT = {
   question: "How much did I spend over the last month?",
   /** The connector call, as Claude shows one, and what it read. */
-  tool: "Using storelah: Aggregate entries",
+  tool: "Using storelah: Total or group entries",
   detail: "Read 2 pay months of spending, 25 Aug – 24 Oct",
   lead: "You spent **RM 1,150** last month, from 25 Sep to 24 Oct.",
   chartLabel: "Spent by category, 25 Sep to 24 Oct",
@@ -78,7 +78,7 @@ export type FlowViz =
   | { kind: "split"; parts: ({ label: string; pct: number; from: number; tone: "soft" | "strong" } & FlowFig)[] }
   | { kind: "pills"; items: { label: string; tone: "list-1" | "list-2" }[] }
   | { kind: "chips"; items: { label: string; tone?: "list-2" }[] }
-  /** The week's days with what is left on each; the phone's own tiles replace these once it reads them. */
+  /** The week's days with what is left on each, as a table; the phone's own week replaces these once it reads it. */
   | { kind: "week"; highlight: string; days: WeekDay[]; label: string; words: { work: string; personal: string; free: string } }
   | { kind: "tick"; label: string };
 export type FlowStep = { line: string; big?: FlowFig; viz?: FlowViz };

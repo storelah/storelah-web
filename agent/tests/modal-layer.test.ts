@@ -23,7 +23,7 @@ test("the Modal is portalled to the body, so a parent's stacking context cannot 
   assert.match(modal, /document\.body/);
 });
 
-for (const file of ["src/components/CaptureDock.tsx", "src/components/AppsGrid.tsx", "src/components/TabBar.tsx"]) {
+for (const file of ["src/components/CaptureDock.tsx", "src/components/TabBar.tsx"]) {
   test(`the Modal sits above every layer in ${file}`, () => {
     const mine = zIndexes(modal);
     const theirs = zIndexes(read(file));

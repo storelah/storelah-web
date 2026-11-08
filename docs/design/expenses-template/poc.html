@@ -971,6 +971,10 @@ table.ltable { table-layout: fixed; border-collapse: separate; border-spacing: 0
 .wt { position: relative; }
 .wt .nbadge { position: absolute; top: 9px; right: 5px; z-index: 2; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: #dc2626; color: #ffffff; font-family: var(--font); font-style: normal; font-weight: 600; font-size: 11px; line-height: 18px; text-align: center; pointer-events: none; }
 .preview-inner .wt .nbadge { display: none; }
+/* There a cell is 65 px wide: a count and its list ("2 Personal") fit it in smaller type, never cut short. */
+.preview-inner .wt { padding-left: 5px; padding-right: 5px; }
+.preview-inner .wt .tl { gap: 2px; font-size: 10px; }
+.preview-inner .wt .tl b { font-size: 13px; }
 /* To-do's summary, first on its page, plain on the page: one sentence, "You have 1 overdue item and 16 upcoming items".
    Each count is a soft button in its own colour (red; To-do's orange, as the picked day's fill), a stronger tint while
    its set is shown in the week's fold. The words and buttons wrap as one row with 8 px between them across and down, so a
@@ -1645,10 +1649,12 @@ table.ltable { table-layout: fixed; border-collapse: separate; border-spacing: 0
   // set in the week's fold. With none overdue or coming up: where to start, and the speak button's wave.
   const TD_WAVE = `<svg width="28" height="28" viewBox="27 31 44 44" fill="currentColor" aria-hidden="true"><rect x="28.5" y="41" width="8" height="18" rx="4"/><rect x="39.5" y="33" width="8" height="30" rx="4"/><rect x="50.5" y="32" width="8" height="42" rx="4"/><rect x="61.5" y="38" width="8" height="24" rx="4"/></svg>`;
   function tdSummary() {
-    const over = tdLeftIn("overdue"), up = tdLeftIn("upcoming");
-    if (!over && !up) return `<div class="tdempty"><b>${S.td.items.length ? "Nothing coming up" : "Start by creating your first to-do"}</b><span>Speak into the app</span>${TD_WAVE}</div>`;
-    const pill = (s, cls, n, word) => `<button type="button" class="${cls}" data-act="td-set" data-s="${s}" aria-pressed="${S.td.set === s}">${n} ${word} item${n === 1 ? "" : "s"}</button>`;
-    return `<p class="tdsum"><span>You have</span>${[over ? pill("overdue", "over", over, "overdue") : "", up ? pill("upcoming", "up", up, "upcoming") : ""].filter(Boolean).join("<span>and</span>")}</p>`;
+    // A count whose set is shown in the week's fold keeps its button, pressed, even once the last of it is ticked ("no
+    // overdue items"), so the fold's "All done" always has its button to close it; closed, a count of none goes.
+    const over = tdLeftIn("overdue"), up = tdLeftIn("upcoming"), set = S.td.set;
+    if (!over && !up && !set) return `<div class="tdempty"><b>${S.td.items.length ? "Nothing coming up" : "Start by creating your first to-do"}</b><span>Speak into the app</span>${TD_WAVE}</div>`;
+    const pill = (s, cls, n, word) => `<button type="button" class="${cls}" data-act="td-set" data-s="${s}" aria-pressed="${set === s}">${n || "no"} ${word} item${n === 1 ? "" : "s"}</button>`;
+    return `<p class="tdsum"><span>You have</span>${[over || set === "overdue" ? pill("overdue", "over", over, "overdue") : "", up || set === "upcoming" ? pill("upcoming", "up", up, "upcoming") : ""].filter(Boolean).join("<span>and</span>")}</p>`;
   }
   function tdWeekCard(preview) {
     const pages = preview ? tdWeekPage(0, true) : Array.from({ length: TD_WMAX - TD_WMIN + 1 }, (_, k) => tdWeekPage(TD_WMIN + k, false)).join("");

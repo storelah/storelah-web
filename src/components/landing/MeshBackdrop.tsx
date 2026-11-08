@@ -7,18 +7,12 @@
  * stand in as a CSS gradient (`.mesh` in marketing.css). A quiet navy shade sits over it (`shade`), so white words on
  * it stay readable where the light cyan drifts past.
  */
-import { forwardRef, useEffect, useImperativeHandle, useRef, useSyncExternalStore } from "react";
+import { forwardRef, useEffect, useImperativeHandle, useRef } from "react";
+import { useReducedMotionLive } from "@/components/landing/reduced-motion";
 import { cx } from "@/components/ui";
 
 export const MESH_COLORS: [string, string, string, string] = ["#03045e", "#0077b6", "#00b4d8", "#90e0ef"];
 
-const REDUCE = "(prefers-reduced-motion: reduce)";
-const reduced = () => window.matchMedia(REDUCE).matches;
-function subscribeReduced(onChange: () => void) {
-  const mq = window.matchMedia(REDUCE);
-  mq.addEventListener("change", onChange);
-  return () => mq.removeEventListener("change", onChange);
-}
 
 /** The library, loaded once, or null where WebGL is missing (checked once for the page). */
 let library: Promise<typeof import("@mesh-gradient/core").MeshGradient | null> | null = null;
@@ -32,11 +26,11 @@ export const MeshBackdrop = forwardRef<HTMLDivElement, { seed: number; className
   const root = useRef<HTMLDivElement>(null);
   useImperativeHandle(ref, () => root.current!);
   // Followed live: turning reduced motion on gives the context back; off, the mesh is made again.
-  const still = useSyncExternalStore(subscribeReduced, reduced, () => true);
+  const still = useReducedMotionLive(true);
 
   useEffect(() => {
     const el = root.current;
-    if (!el || still || reduced()) return;
+    if (!el || still) return;
     let cancelled = false;
     let mesh: { destroy(): void } | null = null;
     let canvas: HTMLCanvasElement | null = null;
