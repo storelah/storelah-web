@@ -1,7 +1,7 @@
 /**
  * The landing page's scenes and the template tours: their words, and the sample the demos show, in one place. The
  * site's own name and slogan stay in site.ts. Figures are the demo phone's sample (public/landing/phone.html, a copy of
- * the Expenses artifact's v65 design of Expenses and To-do): Sunday 15 November 2026, a RM 3,300 salary with RM 2,030
+ * the Expenses artifact's v66 design of Expenses and To-do): Sunday 15 November 2026, a RM 3,300 salary with RM 2,030
  * of commitments, and two pay months of spending. Where a demo phone reads a figure off its own
  * screen, the phone's value replaces the one here (`fig`).
  *
@@ -71,7 +71,7 @@ export type FlowFig = { fig: string; value: string; prefix?: string; suffix?: st
 export type FlowViz =
   /** Parts stacking up into their total (the commitments). */
   | { kind: "stack"; items: { label: string; value: number }[] }
-  /** One total split in two, the second part growing in (what is left). */
+  /** One total split in two, the second part growing in (the balance). */
   | { kind: "share"; rest: { label: string } & FlowFig; part: { label: string } & FlowFig }
   /** Two parts settling at their percentages from where they were. */
   | { kind: "split"; parts: ({ label: string; pct: number; from: number; tone: "soft" | "strong" } & FlowFig)[] }
@@ -106,7 +106,7 @@ export const TOURS: Tour[] = [
     card: "/landing/templates/expenses.webp",
     demo: "setup",
     first: 0,
-    phoneTitle: "Setting up Expenses: salary, commitments, what to keep and the daily rate, then the app opened",
+    phoneTitle: "Setting up Expenses: salary, commitments, the saving plan and the daily rate, then the app opened",
     intro: "Let’s start with our Expenses template.",
     steps: [
       { line: "Your salary", big: { fig: "salary", value: "3,300", prefix: "RM" } },
@@ -126,17 +126,17 @@ export const TOURS: Tour[] = [
         },
       },
       {
-        line: "You have",
-        big: { fig: "left", value: "1,270", prefix: "RM", suffix: "left" },
-        viz: { kind: "share", rest: { label: "Commitments", fig: "commits", value: "2,030" }, part: { label: "Left", fig: "left", value: "1,270" } },
+        line: "Your balance",
+        big: { fig: "balance", value: "1,270", prefix: "RM" },
+        viz: { kind: "share", rest: { label: "Commitments", fig: "commits", value: "2,030" }, part: { label: "Balance", fig: "balance", value: "1,270" } },
       },
       {
-        line: "You save 40%, spend 60%",
+        line: "You save RM 500 of your balance.",
         viz: {
           kind: "split",
           parts: [
-            { label: "Keep", pct: 40, from: 20, tone: "soft", fig: "keep", value: "508", prefix: "RM" },
-            { label: "Spend", pct: 60, from: 80, tone: "strong", fig: "spend", value: "762", prefix: "RM" },
+            { label: "Savings", pct: 39, from: 20, tone: "soft", fig: "savings", value: "500", prefix: "RM" },
+            { label: "To spend", pct: 61, from: 80, tone: "strong", fig: "spend", value: "770", prefix: "RM" },
           ],
         },
       },
