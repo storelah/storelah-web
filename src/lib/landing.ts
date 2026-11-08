@@ -130,7 +130,7 @@ export const TOURS: Tour[] = [
         viz: { kind: "share", rest: { label: "Commitments", fig: "commits", value: "2,030" }, part: { label: "Balance", fig: "balance", value: "1,270" } },
       },
       {
-        line: "You save RM 500 of your balance.",
+        line: "Your saving plan",
         viz: {
           kind: "split",
           parts: [
