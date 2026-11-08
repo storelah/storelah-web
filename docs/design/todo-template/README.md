@@ -4,7 +4,7 @@ The founder approved this design on 2026-11-06: "I AM VERY HAPPY WITH THE CURREN
 **Build to it. Don't reinterpret it.**
 
 - **The reference is the To-do of [`poc.html`](../expenses-template/poc.html)**, the one prototype that holds both
-  templates (published at https://claude.ai/artifact/7Fcg9E5LvWVcgoMNTStmTD, version 59). Open it in a browser and use
+  templates (published at https://claude.ai/artifact/7Fcg9E5LvWVcgoMNTStmTD, version 67). Open it in a browser and use
   the side panel's To-do jumps: Template (`td-template`), Home (`td-home`), To-do (`td-app`), Data (`td-data`) and Empty
   (`td-empty`, To-do with no to-dos; "Start over" brings the sample back). Its code is the `td`-prefixed module:
   `TD_SEED`, `tdSummary`, `tdSetList`, `tdWeekTiles`, `tdWeekLabel`, `tdDayList`, `tdWeekCard`, `tdMonthCard`,
