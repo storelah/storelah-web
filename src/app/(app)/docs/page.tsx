@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { notFound } from "next/navigation";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { ArrowLeft01Icon } from "@hugeicons/core-free-icons";
 import type { ReactNode } from "react";
@@ -14,6 +15,7 @@ import { DOC_SECTIONS, type DocSection } from "./catalog";
 import { AppTile } from "@/components/AppIcon";
 import { APP_ICON_KEYS, APP_ICON_LABELS } from "@/lib/app-icons";
 import { DocsNav } from "./DocsNav";
+import { DOCS_SHOWN } from "./shown";
 import { burndownVariants, funnelVariants, heatmapVariants, stackedChartColorVariants, stackedChartVariants } from "./demos-charts";
 import { colored, colorSlide, type PaletteName } from "./palettes";
 import type { CalendarConfig, ChartConfig } from "@/lib/registry/components";
@@ -186,6 +188,8 @@ function demos(today: string): Record<string, DocVariant[]> {
  * the Templates page, which it sits under (the back link); not in the main navigation.
  */
 export default async function DocsPage() {
+  // Hidden for now (./shown.ts): a 404 until DOCS_SHOWN is true again.
+  if (!DOCS_SHOWN) notFound();
   // The page gates itself: the layout's gate does not run again on a client-side navigation.
   await requirePageAccess();
   const byId = demos(localToday());

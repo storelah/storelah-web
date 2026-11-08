@@ -95,7 +95,9 @@ describe("columnWidth", () => {
   it("sizes a checkbox column by its box, and measures values as the cells write them", () => {
     expect(columnWidth(field("boolean", {}, "Done"), [true, false], measure)).toBe(GRID.hint + 40 + GRID.pad);
     // 86 is written "86.00" (50).
-    expect(columnWidth(field("currency", {}, "A"), [86], measure)).toBe(Math.max(GRID.min, 50 + GRID.pad, GRID.hint + 10 + GRID.pad));
+    expect(columnWidth(field("currency", {}, "A"), [86], measure)).toBe(
+      Math.max(GRID.min, 50 + GRID.pad, GRID.hint + 10 + GRID.pad),
+    );
     expect(estimateWidth("abc", false)).toBeGreaterThan(estimateWidth("abc", true));
   });
 });

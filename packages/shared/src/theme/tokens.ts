@@ -46,6 +46,8 @@ export const COLORS = {
   paperEdge: "transparent",
   paperEdgeDark: "rgba(255, 255, 255, 0.18)",
   paperClear: "rgba(4, 62, 205, 0)",
+  // To-do's header and receipt colour (`poc.html` `.td-theme --paper`), as Expenses' is `paper`.
+  paperTodo: "#f76707",
   new: "#fff3cc",
   newDark: "#3a3114",
   // The calendar's marks, Salary breakdown's bar and their keys: money in, commitments and spending.

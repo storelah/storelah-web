@@ -197,8 +197,10 @@ describe("Connected AIs", () => {
 describe("Copy", () => {
   it("puts the link on the clipboard and says Copied for a moment", async () => {
     const setString = jest.fn();
-    const get = jest.spyOn(TurboModuleRegistry, "get").mockImplementation(((name: string) =>
-      name === "Clipboard" ? { setString } : null) as typeof TurboModuleRegistry.get);
+    const get = jest
+      .spyOn(TurboModuleRegistry, "get")
+      .mockImplementation(((name: string) =>
+        name === "Clipboard" ? { setString } : null) as typeof TurboModuleRegistry.get);
     jest.useFakeTimers();
     show();
     await waitFor(() => expect(screen.getByTestId("connect-copy")).toBeOnTheScreen());

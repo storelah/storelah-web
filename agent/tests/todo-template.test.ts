@@ -13,6 +13,7 @@
  *    and time, undated last, across pages; and its search finds a row by the words it shows, and only those;
  *  - Home's Recently added reads each list newest added first (`order=added`), a page of 50, done ones and undated
  *    ones too, a moved to-do by when it was first added;
+ *  - the web's date filter (Data page `period`) leaves an undated to-do out of its page and its count;
  *  - a drawer reads one to-do by its id (GET /api/records/[id]), however deep in its list's pages, with the list it's in
  *    now; another tenant's is not found;
  *  - Claude's count by done agrees with its count where done is false, and so does the voice agent's: a spoken "not
@@ -366,5 +367,21 @@ describe("the To-do template", { skip }, () => {
     // What the first page drew stays first: a later page never lands among it.
     assert.deepEqual(drawn.slice(0, 50), first.rows.map((r) => r.id));
     assert.ok(paged.slice(0, 47).every((r) => r.data.done !== true), "the 47 open ones, never ticked among them, come first");
+  });
+  test("the web's date filter leaves out an undated to-do, in its page and its count", async () => {
+    const to = await adopted();
+    const [{ parseDataQuery }, { localToday }] = await Promise.all([import("@/lib/data-query"), import("@/lib/format")]);
+    await insert(to, to.work, { what: "Dated today", type: "task", date: localToday() });
+    // Added now with no day: its occurred_at is this month, but it is on no day of it.
+    await insert(to, to.work, { what: "Swipe to snooze", type: "idea" });
+    await insert(to, to.work, { what: "Last year", type: "task", date: "2025-01-15" });
+    const col = (await lib.getCollectionContext(to.tenantId, to.work))!;
+    const month = parseDataQuery({ period: "this_month" }, col);
+    const shown = await lib.dataTablePage(to.tenantId, to.bundle.app.config, col, month);
+    assert.deepEqual(shown.page.rows.map((r) => r.data.what), ["Dated today"]);
+    assert.equal(shown.total, 1, "the count is the page's");
+    assert.equal((await lib.tableRowsPage(to.tenantId, col, null, null, "added", month)).matched, 1);
+    // No period: all three, the undated one too.
+    assert.equal((await lib.dataTablePage(to.tenantId, to.bundle.app.config, col, parseDataQuery({}, col))).total, 3);
   });
 });

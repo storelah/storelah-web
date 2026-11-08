@@ -31,7 +31,10 @@ jest.mock("@storelah/shared/widgets/derive", () => ({
     const pct = `${Math.round((Math.abs(current - previous) / previous) * 100)}%`;
     return { direction, pct, tone: direction === good ? "ok" : "bad" };
   },
-  barTones: (values: number[], rule: { kind: "over_limit"; limit: number } | { kind: "timeline"; todayIndex: number }) =>
+  barTones: (
+    values: number[],
+    rule: { kind: "over_limit"; limit: number } | { kind: "timeline"; todayIndex: number },
+  ) =>
     values.map((v, i) => {
       if (rule.kind === "timeline") return i > rule.todayIndex || !v ? "stub" : i === rule.todayIndex ? "ink" : "muted";
       return !v ? "stub" : v > rule.limit ? "bad" : "ink";
@@ -48,8 +51,10 @@ const layout = (testID: string, width: number) =>
   });
 
 /** The composite svg element with `testID` (its props as given, before react-native-svg processes them). */
-const svg = (testID: string) => screen.UNSAFE_root.findAll((n) => n.props.testID === testID && (n.type === Rect || n.type === SvgText))[0];
-const svgAll = (testID: string) => screen.UNSAFE_root.findAll((n) => n.props.testID === testID && (n.type === Rect || n.type === SvgText));
+const svg = (testID: string) =>
+  screen.UNSAFE_root.findAll((n) => n.props.testID === testID && (n.type === Rect || n.type === SvgText))[0];
+const svgAll = (testID: string) =>
+  screen.UNSAFE_root.findAll((n) => n.props.testID === testID && (n.type === Rect || n.type === SvgText));
 
 const flat = (style: unknown) => Object.assign({}, ...[style].flat(Infinity).filter(Boolean));
 
@@ -77,7 +82,13 @@ describe("StatCard", () => {
 
   it("puts the title, corner status, value with unit, children and subtitle", () => {
     render(
-      <StatCard title="This week" status={<StatusBadge label="4-day streak" tone="ok" />} value="3 of 4" unit=" workouts" subtitle="grey line">
+      <StatCard
+        title="This week"
+        status={<StatusBadge label="4-day streak" tone="ok" />}
+        value="3 of 4"
+        unit=" workouts"
+        subtitle="grey line"
+      >
         <EmptyLine text="child" />
       </StatCard>,
     );
@@ -146,12 +157,21 @@ describe("StatusBadge and StatusNote", () => {
 describe("ProgressBar", () => {
   it("fills value ÷ max in ink on the grey track, 6 pt tall", () => {
     render(<ProgressBar value={1284} max={3000} />);
-    expect(flat(screen.getByTestId("progress-bar").props.style)).toMatchObject({ height: 6, backgroundColor: COLORS.line });
-    expect(flat(screen.getByTestId("progress-fill").props.style)).toMatchObject({ backgroundColor: COLORS.ink, width: "42.8%" });
+    expect(flat(screen.getByTestId("progress-bar").props.style)).toMatchObject({
+      height: 6,
+      backgroundColor: COLORS.line,
+    });
+    expect(flat(screen.getByTestId("progress-fill").props.style)).toMatchObject({
+      backgroundColor: COLORS.ink,
+      width: "42.8%",
+    });
   });
   it("draws red with the bad tone and clamps", () => {
     render(<ProgressBar value={4000} max={3000} tone="bad" />);
-    expect(flat(screen.getByTestId("progress-fill").props.style)).toMatchObject({ backgroundColor: COLORS.bad, width: "100%" });
+    expect(flat(screen.getByTestId("progress-fill").props.style)).toMatchObject({
+      backgroundColor: COLORS.bad,
+      width: "100%",
+    });
   });
   it("is empty with no max", () => {
     expect(progressRatio(5, 0)).toBe(0);
@@ -164,14 +184,24 @@ describe("BarChart", () => {
   const SPEND = [45, 120, 62, 0, 88, 150, 34];
 
   it("marks bars over the limit red, others ink, a 0 a grey stub, with a dotted limit line", () => {
-    render(<BarChart values={SPEND} labels={LABELS} limit={97} highlight="over_limit" valueLabels="today" height={72} accessibilityLabel="Last 7 days" />);
+    render(
+      <BarChart
+        values={SPEND}
+        labels={LABELS}
+        limit={97}
+        highlight="over_limit"
+        valueLabels="today"
+        height={72}
+        accessibilityLabel="Last 7 days"
+      />,
+    );
     layout("bar-chart", 329);
     const fills = SPEND.map((_, i) => svg(`bar-${i}`).props.fill);
     expect(fills).toEqual([COLORS.ink, COLORS.bad, COLORS.ink, COLORS.line, COLORS.ink, COLORS.bad, COLORS.ink]);
     expect(svg("bar-3").props.height).toBe(WIDGET.bar.stub);
     const limit = screen.UNSAFE_getAllByType(Line)[0];
     expect(limit.props).toMatchObject({ strokeDasharray: "1 4", stroke: COLORS.ink3 });
-    expect((svg("bar-value-0") ?? null)).toBeNull();
+    expect(svg("bar-value-0") ?? null).toBeNull();
     expect(svg("bar-value-6")).toBeTruthy();
     expect(svg("bar-label-6").props.fill).toBe(COLORS.ink);
     expect(svg("bar-label-0").props.fill).toBe(COLORS.ink3);
@@ -180,7 +210,16 @@ describe("BarChart", () => {
 
   it("labels every bar with all, formatted, the over ones red", () => {
     render(
-      <BarChart values={SPEND} labels={LABELS} limit={97} highlight="over_limit" valueLabels="all" format={(v) => `v${v}`} height={120} accessibilityLabel="c" />,
+      <BarChart
+        values={SPEND}
+        labels={LABELS}
+        limit={97}
+        highlight="over_limit"
+        valueLabels="all"
+        format={(v) => `v${v}`}
+        height={120}
+        accessibilityLabel="c"
+      />,
     );
     layout("bar-chart", 329);
     expect(svg("bar-value-3")).toBeTruthy();
@@ -190,25 +229,37 @@ describe("BarChart", () => {
 
   it("draws a timeline: past grey, today ink, future stubs, no values on days to come", () => {
     render(
-      <BarChart values={[4, 3, 5, 0, 0, 0, 0]} labels={["M", "T", "W", "T", "F", "S", "S"]} todayIndex={2} highlight="timeline" valueLabels="all" height={72} accessibilityLabel="Done" />,
+      <BarChart
+        values={[4, 3, 5, 0, 0, 0, 0]}
+        labels={["M", "T", "W", "T", "F", "S", "S"]}
+        todayIndex={2}
+        highlight="timeline"
+        valueLabels="all"
+        height={72}
+        accessibilityLabel="Done"
+      />,
     );
     layout("bar-chart", 329);
     const fills = [0, 1, 2, 3].map((i) => svg(`bar-${i}`).props.fill);
     expect(fills).toEqual([COLORS.ink3, COLORS.ink3, COLORS.ink, COLORS.line]);
-    expect((svg("bar-value-4") ?? null)).toBeNull();
+    expect(svg("bar-value-4") ?? null).toBeNull();
     expect(screen.UNSAFE_queryAllByType(Line)).toHaveLength(0);
     // Edge to edge: the first bar starts at 0, the last ends at the width.
     expect(svg("bar-0").props.x).toBe(0);
   });
 
   it("is a fixed narrow chart inline, drawn before any layout", () => {
-    render(<BarChart values={[1, 2]} labels={[]} highlight="timeline" layout="inline" height={28} accessibilityLabel="c" />);
+    render(
+      <BarChart values={[1, 2]} labels={[]} highlight="timeline" layout="inline" height={28} accessibilityLabel="c" />,
+    );
     expect(screen.UNSAFE_getAllByType(Rect)).toHaveLength(2);
     expect(svg("bar-0").props.width).toBe(WIDGET.bar.width.inline);
   });
 
   it("is Nothing yet when every value is 0 or there are none", () => {
-    const { rerender } = render(<BarChart values={[0, 0, 0]} labels={["a", "b", "c"]} height={56} accessibilityLabel="c" />);
+    const { rerender } = render(
+      <BarChart values={[0, 0, 0]} labels={["a", "b", "c"]} height={56} accessibilityLabel="c" />,
+    );
     expect(screen.getByText("Nothing yet")).toBeOnTheScreen();
     expect(screen.UNSAFE_queryAllByType(Rect)).toHaveLength(0);
     rerender(<BarChart values={[]} labels={[]} height={56} accessibilityLabel="c" emptyText="No spending" />);
@@ -224,7 +275,9 @@ describe("DayDots", () => {
     const off = screen.getAllByTestId("day-dot-off", { includeHiddenElements: true });
     expect(off).toHaveLength(4);
     expect(flat(off[0].props.style)).toMatchObject({ borderColor: COLORS.line, width: 28 });
-    expect(flat(screen.getByTestId("day-dot-today", { includeHiddenElements: true }).props.style).color).toBe(COLORS.ink);
+    expect(flat(screen.getByTestId("day-dot-today", { includeHiddenElements: true }).props.style).color).toBe(
+      COLORS.ink,
+    );
     expect(screen.getByLabelText("W, done, today")).toBeOnTheScreen();
   });
   it("is Nothing yet without days", () => {
@@ -245,7 +298,15 @@ describe("Heatmap", () => {
   ];
 
   it("fills columns to the width, green ramp, future days left blank, months on top, with a scale", () => {
-    render(<Heatmap columns={columns} months={months} fit={{ columns: 3, gap: 3 }} scale accessibilityLabel="Last 12 weeks" />);
+    render(
+      <Heatmap
+        columns={columns}
+        months={months}
+        fit={{ columns: 3, gap: 3 }}
+        scale
+        accessibilityLabel="Last 12 weeks"
+      />,
+    );
     layout("heatmap", 300);
     expect(screen.UNSAFE_getAllByType(Rect)).toHaveLength(17);
     const level3 = svgAll("heat-3");
@@ -266,7 +327,15 @@ describe("Heatmap", () => {
   });
 
   it("is Nothing yet with no activity", () => {
-    render(<Heatmap columns={[[0, 0, -1]]} months={[]} fit={{ cell: 11, gap: 2 }} accessibilityLabel="h" emptyText="No workouts" />);
+    render(
+      <Heatmap
+        columns={[[0, 0, -1]]}
+        months={[]}
+        fit={{ cell: 11, gap: 2 }}
+        accessibilityLabel="h"
+        emptyText="No workouts"
+      />,
+    );
     expect(screen.getByText("No workouts")).toBeOnTheScreen();
   });
 });
@@ -309,7 +378,16 @@ describe("EntryRow", () => {
 describe("TaskRow", () => {
   it("is a checkbox that toggles, with a red late label", async () => {
     const onToggle = jest.fn();
-    render(<TaskRow title="Pay" due={{ label: "Yesterday", tone: "bad" }} dueStyle="text" done={false} onToggle={onToggle} size="card" />);
+    render(
+      <TaskRow
+        title="Pay"
+        due={{ label: "Yesterday", tone: "bad" }}
+        dueStyle="text"
+        done={false}
+        onToggle={onToggle}
+        size="card"
+      />,
+    );
     const box = screen.getByRole("checkbox", { name: "Pay" });
     expect(box.props.accessibilityState).toMatchObject({ checked: false });
     // Its ring closes at once under the Reanimated mock.
@@ -328,7 +406,11 @@ describe("TaskRow", () => {
   function holdRing() {
     const R = jest.requireMock<typeof import("react-native-reanimated")>("react-native-reanimated");
     const ends: ((finished: boolean) => void)[] = [];
-    const spy = jest.spyOn(R, "withTiming").mockImplementation(((to: number, _c: unknown, done?: (f: boolean) => void) => {
+    const spy = jest.spyOn(R, "withTiming").mockImplementation(((
+      to: number,
+      _c: unknown,
+      done?: (f: boolean) => void,
+    ) => {
       if (done) ends.push(done);
       return to;
     }) as typeof R.withTiming);
@@ -436,7 +518,11 @@ describe("rows on a list parted above each row (Home's band)", () => {
         meta="Couldn't save"
         metaTone="bad"
         lead={<Text testID="lead">o</Text>}
-        accessory={<Text testID="dismiss" onPress={onPress} accessibilityRole="button">x</Text>}
+        accessory={
+          <Text testID="dismiss" onPress={onPress} accessibilityRole="button">
+            x
+          </Text>
+        }
         size="band"
         topLine
         accessibilityLabel="nasi lemak, Couldn't save"

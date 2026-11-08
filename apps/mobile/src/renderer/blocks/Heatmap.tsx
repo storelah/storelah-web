@@ -34,12 +34,22 @@ const DAYS = 7;
 
 /** The columns drawn at `width` (the latest ones) and each square's size. */
 export function heatLayout(width: number, total: number, fit: HeatmapFit): { count: number; cell: number } {
-  if ("cell" in fit) return { count: Math.max(0, Math.min(total, heatColumnsFor(width, fit.cell, fit.gap))), cell: fit.cell };
+  if ("cell" in fit)
+    return { count: Math.max(0, Math.min(total, heatColumnsFor(width, fit.cell, fit.gap))), cell: fit.cell };
   const count = Math.max(0, Math.min(total, fit.columns));
   return { count, cell: count > 0 ? (width - (count - 1) * fit.gap) / count : 0 };
 }
 
-export function Heatmap({ columns, months, fit, scale = false, accessibilityLabel, emptyText, testID, onWidth }: HeatmapProps) {
+export function Heatmap({
+  columns,
+  months,
+  fit,
+  scale = false,
+  accessibilityLabel,
+  emptyText,
+  testID,
+  onWidth,
+}: HeatmapProps) {
   const ink = useInk();
   const [width, setWidth] = useState(0);
   const active = columns.some((col) => col.some((v) => v > 0));
@@ -102,7 +112,12 @@ export function Heatmap({ columns, months, fit, scale = false, accessibilityLabe
         )}
       </View>
       {scale ? (
-        <View style={styles.scale} accessible={false} importantForAccessibility="no-hide-descendants" testID="heatmap-scale">
+        <View
+          style={styles.scale}
+          accessible={false}
+          importantForAccessibility="no-hide-descendants"
+          testID="heatmap-scale"
+        >
           <Text tone="ink3" style={[TEXT.caption, styles.less]}>
             Less
           </Text>
