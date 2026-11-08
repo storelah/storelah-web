@@ -974,17 +974,19 @@ table.ltable { table-layout: fixed; border-collapse: separate; border-spacing: 0
 .apage.app-hd .abar .glassbtn { color: #0a0a0a; }
 /* ---- v66: setup in Balance, Savings and To spend. Commitments as Data's rows, each added or changed in a drawer; the
    saving plan as ready amounts; a summary page before Start. ---- */
-/* Commitments: full width, in the Data tab's look (a grey header strip, 48 px rows on hairlines); the last row adds one
-   and any row opens in the same drawer. The running total and Next stay at the foot. */
+/* Commitments: full width, 48 px rows on hairlines, under a header of glass (the glass buttons' fill, top highlight, edge
+   and soft drop, as a rounded bar 8 px in from each side, its columns over the rows' columns); the last row adds one and
+   any row opens in the same drawer. The running total and Next stay at the foot. */
 .ctab { margin: 0 -16px; flex: none; }
 .ctab .chd, .ctab .crow { display: grid; grid-template-columns: minmax(0, 1fr) 116px 76px; align-items: center; }
-.ctab .chd { height: 32px; background: var(--surface); border-bottom: 1px solid var(--line); font-weight: 500; font-size: 15px; line-height: 20px; color: var(--ink-3); }
+.ctab .chd { grid-template-columns: minmax(0, 1fr) 116px 68px; height: 36px; margin: 0 8px 6px; border-radius: 12px; background: var(--glass-fill); -webkit-backdrop-filter: blur(16px) saturate(1.5); backdrop-filter: blur(16px) saturate(1.5); box-shadow: inset 0 1px 0 var(--glass-hi), inset 0 0 0 .5px var(--glass-edge), 0 1px 2px var(--glass-drop); font-weight: 500; font-size: 15px; line-height: 20px; color: var(--ink-3); }
+.ctab .chd span:first-child { padding-left: 8px; }
 .ctab .crow { width: 100%; height: 48px; border-bottom: 1px solid var(--line); font-size: 18px; line-height: 24px; text-align: left; color: var(--ink-2); font-variant-numeric: tabular-nums; }
 .ctab .crow:active { background: var(--surface); }
 .ctab .crow.fresh { background: var(--new); }
 .ctab .crow:focus-visible { outline-offset: -2px; }
 .ctab .chd span, .ctab .crow span { min-width: 0; padding: 0 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.ctab .chd span:first-child, .ctab .crow span:first-child { padding-left: 16px; }
+.ctab .crow span:first-child { padding-left: 16px; }
 .ctab .crow .w { color: var(--ink); }
 .ctab .a { text-align: right; }
 .cadd { display: flex; align-items: center; gap: 10px; width: 100%; height: 52px; padding: 0 16px; border-bottom: 1px solid var(--line); color: var(--brand-ink); font-weight: 500; font-size: 18px; line-height: 24px; }
