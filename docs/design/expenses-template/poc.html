@@ -973,11 +973,11 @@ table.ltable { table-layout: fixed; border-collapse: separate; border-spacing: 0
 .preview-inner .wt .nbadge { display: none; }
 /* To-do's summary, first on its page, plain on the page: one sentence, "You have 1 overdue item and 16 upcoming items".
    Each count is a soft button in its own colour (red; To-do's orange, as the picked day's fill), a stronger tint while
-   its set is shown in the week's fold. A button's 4 px margins fill the 38 px line, so buttons on two lines keep 8 px
-   apart (even in a line holding only a button); 3 px either side, with the space, keeps words 8 px clear. With nothing
-   overdue or coming up: a line to start, "Speak into the app" and the dock's wave in grey, pointing at the speak button. */
-.tdsum { margin: 0; font-weight: 600; font-size: 22px; line-height: 38px; letter-spacing: -.3px; color: var(--ink); }
-.tdsum button { display: inline-block; height: 30px; margin: 4px 3px; padding: 0 9px; border-radius: 9px; font: inherit; letter-spacing: inherit; line-height: 30px; white-space: nowrap; }
+   its set is shown in the week's fold. The words and buttons wrap as one row with 8 px between them across and down, so a
+   button that wraps starts exactly at the text's left edge. With nothing overdue or coming up: a line to start, "Speak
+   into the app" and the dock's wave in grey, pointing at the speak button. */
+.tdsum { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 4px 0; font-weight: 600; font-size: 22px; line-height: 30px; letter-spacing: -.3px; color: var(--ink); }
+.tdsum button { height: 30px; padding: 0 9px; border-radius: 9px; font: inherit; letter-spacing: inherit; line-height: 30px; white-space: nowrap; }
 .tdsum .over { color: var(--c-over); background: color-mix(in srgb, var(--c-over) 12%, var(--bg)); }
 .tdsum .over[aria-pressed="true"] { background: color-mix(in srgb, var(--c-over) 24%, var(--bg)); }
 .tdsum .up { color: var(--td-accent-ink); background: color-mix(in srgb, var(--c-spent) 12%, var(--bg)); }
@@ -1648,7 +1648,7 @@ table.ltable { table-layout: fixed; border-collapse: separate; border-spacing: 0
     const over = tdLeftIn("overdue"), up = tdLeftIn("upcoming");
     if (!over && !up) return `<div class="tdempty"><b>${S.td.items.length ? "Nothing coming up" : "Start by creating your first to-do"}</b><span>Speak into the app</span>${TD_WAVE}</div>`;
     const pill = (s, cls, n, word) => `<button type="button" class="${cls}" data-act="td-set" data-s="${s}" aria-pressed="${S.td.set === s}">${n} ${word} item${n === 1 ? "" : "s"}</button>`;
-    return `<p class="tdsum">You have ${[over ? pill("overdue", "over", over, "overdue") : "", up ? pill("upcoming", "up", up, "upcoming") : ""].filter(Boolean).join(" and ")}</p>`;
+    return `<p class="tdsum"><span>You have</span>${[over ? pill("overdue", "over", over, "overdue") : "", up ? pill("upcoming", "up", up, "upcoming") : ""].filter(Boolean).join("<span>and</span>")}</p>`;
   }
   function tdWeekCard(preview) {
     const pages = preview ? tdWeekPage(0, true) : Array.from({ length: TD_WMAX - TD_WMIN + 1 }, (_, k) => tdWeekPage(TD_WMIN + k, false)).join("");
