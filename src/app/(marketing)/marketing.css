@@ -995,6 +995,34 @@ a.tcard:hover .go {
 .endrow a.next:hover {
   background: #2a2a2e;
 }
+/* A phone's width: the tour ends on its closing scene. The row sits on the closing band, under the line, its two buttons
+   one above the other at full width, and the page ends there. Scrolling on to a row below the scene pushed the closing
+   line up under the pinned phone, and the two buttons, too wide for one line, wrapped apart. */
+@media (max-width: 767px) {
+  :root {
+    --tour-end-h: 134px;
+  }
+  .ch-steps > .step.closing {
+    padding-bottom: calc(28px + var(--tour-end-h));
+  }
+  .endrow {
+    position: relative;
+    z-index: 4;
+    flex-direction: column;
+    flex-wrap: nowrap;
+    align-items: stretch;
+    gap: 10px;
+    height: var(--tour-end-h);
+    margin-top: calc(-1 * var(--tour-end-h));
+    padding: 0 var(--gutter-r) 28px var(--gutter-l);
+  }
+  .endrow a {
+    justify-content: center;
+  }
+  .endrow a.next {
+    margin-left: 0;
+  }
+}
 .flow {
   --head: 120px;
   position: relative;
