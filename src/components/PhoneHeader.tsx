@@ -10,7 +10,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
-import { DOCS_SHOWN } from "@/app/(app)/docs/shown";
+import { DOCS_SHOWN } from "@/lib/docs-shown";
 import { Wordmark } from "@/components/Brand";
 import { cx } from "@/components/ui";
 

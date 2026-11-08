@@ -10,6 +10,7 @@ import { parseDataQuery } from "@/lib/data-query";
 import { requirePageAccess } from "@/lib/access";
 import { currentTenantId } from "@/lib/db/tenant";
 import { env } from "@/lib/env";
+import { failureCode } from "@/lib/ingest/capture-log";
 import { listConnections } from "@/lib/mcp/connections";
 import { loadMoney } from "@/lib/money/store";
 import { claudeConnections, claudeConnectUrl } from "@storelah/shared/mcp/connected-ais";
@@ -52,7 +53,14 @@ export default async function AppPage({ params, searchParams }: { params: Promis
   const mcpUrl = mcpResourceUrl(env.publicBaseUrl());
   // Only a locked table's computed columns (On, Until, From) read the money engine's facts, and only these three parts.
   const computed = !!tableData?.columns.some((c) => "computed" in c);
-  const [connections, money] = await Promise.all([listConnections(member.userId, tenantId).catch(() => []), computed ? loadMoney(tenantId, app.slug) : null]);
+  const [connections, money] = await Promise.all([
+    // Without them Connect Claude reads as not connected; the table still draws.
+    listConnections(member.userId, tenantId).catch((e: unknown) => {
+      console.error(`[apps/page] could not list the connections on ${app.slug}'s page: ${failureCode(e)}`);
+      return [];
+    }),
+    computed ? loadMoney(tenantId, app.slug) : null,
+  ]);
   // The facts come first: a search on a table with computed columns matches the words they show (dataTablePage).
   const loaded = col && query ? await dataTablePage(tenantId, app.config, col, query, money) : null;
   // Claude's connections, as the phone's Connect sheet finds them.

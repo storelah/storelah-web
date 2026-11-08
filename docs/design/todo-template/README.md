@@ -4,13 +4,13 @@ The founder approved this design on 2026-11-06: "I AM VERY HAPPY WITH THE CURREN
 **Build to it. Don't reinterpret it.**
 
 - **The reference is the To-do of [`poc.html`](../expenses-template/poc.html)**, the one prototype that holds both
-  templates (published at https://claude.ai/artifact/7Fcg9E5LvWVcgoMNTStmTD, version 67). Open it in a browser and use
-  the side panel's To-do jumps: Template (`td-template`), Home (`td-home`), To-do (`td-app`), Data (`td-data`) and Empty
-  (`td-empty`, To-do with no to-dos; "Start over" brings the sample back). Its code is the `td`-prefixed module:
-  `TD_SEED`, `tdSummary`, `tdSetList`, `tdWeekTiles`, `tdWeekLabel`, `tdDayList`, `tdWeekCard`, `tdMonthCard`,
-  `tdMonthHead`, `tdMonthPage`, `tdCalSummary`, `tdCalCard`, `tdRecentList`, `tdRecentRow`, `tdAgo`, `tdDue`,
-  `tdDataView`, `tdSettingsView`, `tdSheet`, `tdSave`, `tdAct` and `SCREENS.todoTpl`. When this page and the prototype
-  disagree, the prototype wins.
+  templates (published at https://claude.ai/artifact/7Fcg9E5LvWVcgoMNTStmTD: version 67's round with version 68's two
+  fixes). Open it in a browser and use the side panel's To-do jumps: Template (`td-template`), Home (`td-home`), To-do
+  (`td-app`), Data (`td-data`) and Empty (`td-empty`, To-do with no to-dos; "Start over" brings the sample back). Its
+  code is the `td`-prefixed module: `TD_SEED`, `tdSummary`, `tdSetList`, `tdWeekTiles`, `tdWeekLabel`, `tdDayList`,
+  `tdWeekCard`, `tdMonthCard`, `tdMonthHead`, `tdMonthPage`, `tdCalSummary`, `tdCalCard`, `tdRecentList`, `tdRecentRow`,
+  `tdAgo`, `tdDue`, `tdDataView`, `tdSettingsView`, `tdSheet`, `tdSave`, `tdAct` and `SCREENS.todoTpl`. When this page
+  and the prototype disagree, the prototype wins.
 - **The phone app hasn't caught up yet.** It still draws version 57/58's look (blue, no coloured header, today's list
   open, no summary) until a later app MR brings it to this page.
 - **Terms** are in [`CONTEXT.md`](../../../CONTEXT.md): a **List** is one of To-do's tables, Work or Personal.
@@ -31,7 +31,7 @@ Expenses' rules hold here too ([its README](../expenses-template/README.md)); th
 5. **Details on tap.** A day in the week opens its list; a count in the summary opens its set; a row opens its drawer;
    ticking is one tap, with Undo.
 6. **One fact, once.** A list's count is a number in its list's colour, never a badge and a word and a ring. The one
-   badge is Today's: a red count of what's still to do today, so a folded Today still says it.
+   red badge is Today's: the day's total still to do.
 7. **Colour carries meaning.** Orange is the app: its header, its receipt, the week, the month and the ticks. In the
    counts, blue is Work and orange is Personal. Red is overdue and Today's count. Nothing else is coloured.
 
@@ -83,6 +83,7 @@ from: To-do template".
 - **Each count is a soft button** in its colour: overdue red on a light red tint, upcoming To-do's orange ink on a light
   orange tint. It never breaks across lines. A tap picks it (a stronger tint of its colour, no outline), shows its set
   open in the week's fold and scrolls the week's top to just under the bar; the picked one again goes back to the day.
+  While its set is shown a count keeps its button, pressed, even once its last to-do is ticked ("no overdue items").
   The numbers follow every tick.
 - **Nothing to show**: centred, "Start by creating your first to-do" when there are no to-dos at all, or "Nothing coming
   up" when all are done or undated; "Speak into the app" under it, and the speak button's wave in grey under that.

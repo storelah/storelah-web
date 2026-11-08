@@ -321,16 +321,18 @@ async function main() {
     const webPlan = await webApp("?t=plan&q=ongoing");
     expect(webPlan.picked === "Plan" && webPlan.html.includes(">Ongoing<") && webPlan.html.includes(">1 entry<"), "the web's search on Plan finds the words its computed columns show");
     expect((await webApp("?view=structure")).picked === "Spending", "an old ?view=structure link draws the first table");
-    // The rows route's filters and order (the web's Load more): food only, the biggest first, and how many match.
+    // The rows route's filters and order (the web's Load more once a column is picked, so no order=added, which would
+    // override sort): food only, the biggest first, and how many match. Neither newest first (the table's own order, all
+    // on one day) nor oldest first gives that order, so only a sort that works passes.
     const webSpending = setupBundle.collections.find((c) => c.key === "expenses")!;
-    for (const [item, amount, category] of [["Nasi lemak", 12, "food"], ["Grab", 5, "transport"], ["Durian", 30, "food"]] as const) {
+    for (const [item, amount, category] of [["Durian", 30, "food"], ["Grab", 5, "transport"], ["Teh tarik", 3, "food"], ["Nasi lemak", 12, "food"]] as const) {
       const spent = await call(routes.records(), json("POST", { collectionId: webSpending.id, data: { item, amount, category } }));
       expect(spent.status === 200, `a typed spend is 200 (got ${spent.status})`);
     }
-    const narrowedPath = `${routes.collectionRows(webSpending.id, { order: "added" })}&f=category:food&sort=amount:desc`;
+    const narrowedPath = routes.collectionRows(webSpending.id, { f: ["category:food"], sort: "amount:desc" });
     const narrowed = (await get("collectionRows", narrowedPath)) as { rows: { data: { item?: string } }[]; matched?: number };
     expect(
-      narrowed.rows.map((r) => r.data.item).join() === "Durian,Nasi lemak" && narrowed.matched === 2,
+      narrowed.rows.map((r) => r.data.item).join() === "Durian,Nasi lemak,Teh tarik" && narrowed.matched === 3,
       `the rows route's f and sort narrow and order the page, and say how many match (got ${narrowed.rows.map((r) => r.data.item).join()}, ${narrowed.matched})`,
     );
 

@@ -132,7 +132,8 @@ describe("Connected AIs", () => {
     expect(screen.getByText(" · claude.ai")).toBeOnTheScreen();
     expect(screen.getByText("Read your apps and entries")).toBeOnTheScreen();
     expect(screen.getByText("Add, change and delete entries")).toBeOnTheScreen();
-    expect(screen.getByText("Connected 23 Oct 2026, 2:15 pm · Last used 23 Oct 2026, 4:02 pm")).toBeOnTheScreen();
+    // connectionWhen's words (the shared test pins them on a fixed day): days before yesterday read as the day alone.
+    expect(screen.getByText(/^Connected 23 Oct( 2026)? · Last used 23 Oct( 2026)?$/)).toBeOnTheScreen();
   });
 
   it("asks once in place (no alert), then disconnects and shows the empty state", async () => {

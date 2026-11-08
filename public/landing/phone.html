@@ -6,22 +6,19 @@
 <meta name="robots" content="noindex">
 <title>Storelah Expenses</title>
 <!--
-  The landing page's demo phone (DemoPhone.tsx frames it). A COPY of docs/design/expenses-template/poc.html, the
-  approved design of Expenses and To-do, plus the landing's demo additions, and nothing else:
+  The landing page's demo phone (DemoPhone.tsx frames it). A copy of docs/design/expenses-template/poc.html plus the
+  landing's demo additions, and nothing else:
   - this head (doctype, lang, noindex) and this comment;
   - Geist served from /landing/fonts in place of the Google Fonts links (no third-party requests), and the design-review
     panel hidden;
   - the #embed style below, and its hash class in the app's script;
-  - a keyboard's focus given back only when the phone is not in a frame (the three `window.parent === window` guards);
-  - the window.POC hook and its "poc-ready" at the end of the app's script;
-  - the LANDING-DEMO block after it (its own comment lists the demos);
-  - Expenses' setup revision, still under review (design v66: Balance and Savings words, the saving plan in ringgit,
-    commitments added in a drawer under a glass header, a summary before Start). poc.html takes it once approved;
-    until then, a refresh from poc.html keeps this revision.
+  - a keyboard's focus given back only when the phone is not in a frame (the five `window.parent === window` guards);
+  - the window.POC hook at the end of the app's script, for the demo script after it;
+  - the LANDING-DEMO block after that (its own comment lists the demos);
+  - Expenses' setup in its v66 model, which poc.html doesn't have yet: Balance and Savings, the saving plan as an amount
+    in ringgit, what's left To spend as a daily rate, commitments added in a drawer under a glass header, a summary
+    before Start. The model is the one to keep; only its look is being redesigned. A refresh from poc.html keeps it.
   Refresh it from the POC when the POC changes: copy poc.html again, then re-apply these additions.
-  For now it stays on the POC's version 65 on purpose. The POC's version 67 round for To-do (the summary of what's
-  overdue and upcoming, the week as one table, the month's new header) is a prototype the founder hasn't approved
-  yet, so visitors keep seeing 65 until it is; then refresh this copy as above.
 -->
 <style>
 @font-face { font-family: "Geist"; font-style: normal; font-weight: 400 600; font-display: swap; src: url("/landing/fonts/geist-latin.woff2") format("woff2"); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
@@ -809,6 +806,20 @@ table.ltable { table-layout: fixed; border-collapse: separate; border-spacing: 0
 .tcal .cd { height: 64px; padding-top: 0; }
 .tcal .cd.now .n { background: var(--c-spent); }
 .tcal .cm { gap: 3px; height: 20px; margin-top: 4px; }
+/* To-do's month only (Expenses' calendar shares the .cal-* classes and keeps its own look). Its header: the date picked
+   large in To-do's ink, today's on this month, or the month's name on another; under it the month and year, or the year.
+   The weekdays in a soft bar of To-do's colour; the months either side greyed in the first and last weeks, not
+   tappable; the key under the grid. */
+.tcal .wk-head { align-items: flex-start; }
+.tcal .tmh { display: grid; min-width: 0; }
+.tcal .tmh b { font-weight: 600; font-size: 40px; line-height: 44px; letter-spacing: -1.2px; color: var(--td-accent-ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tcal .tmh small { font-weight: 500; font-size: 16px; line-height: 22px; color: var(--ink); }
+.tcal .wk-sw { margin-top: 6px; }
+.tcal .cal-wd { height: 30px; margin-top: 14px; align-items: center; border-radius: 10px; background: color-mix(in srgb, var(--cal-accent) 10%, var(--surface)); font-weight: 500; font-size: 13px; line-height: 18px; color: var(--td-accent-ink); }
+.tcal .cal-grid { margin-top: 8px; }
+.tcal .cd.out { display: flex; flex-direction: column; justify-content: center; cursor: default; } /* centred as the dates (buttons) are */
+.tcal .cd.out .n { color: var(--ink-3i); }
+.tcal .tkey { margin-top: 4px; }
 .lb { min-width: 20px; height: 20px; padding: 0 5px; border-radius: 10px; display: inline-grid; place-items: center; font: normal 600 12px/1 var(--font); font-variant-numeric: tabular-nums; }
 .lb.work { background: color-mix(in srgb, var(--td-work) var(--td-tint), var(--surface)); color: var(--td-work-ink); }
 .lb.personal { background: color-mix(in srgb, var(--td-personal) var(--td-tint), var(--surface)); color: var(--td-personal-ink); }
@@ -832,10 +843,19 @@ table.ltable { table-layout: fixed; border-collapse: separate; border-spacing: 0
 /* the week steps by its arrows only: a sideways swipe on it belongs to Home, which moves to the next app */
 .wk-pager { display: flex; align-items: flex-start; margin: 0 -16px; overflow: hidden; }
 .wk-pager::-webkit-scrollbar { display: none; }
-.wk-page { flex: 0 0 100%; min-width: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; padding: 12px 16px 2px; scroll-snap-align: start; scroll-snap-stop: always; }
-/* the week as tiles: the day, then a badge and its list for each with to-dos left, or "Free" */
-/* white tiles on the card, as Expenses' day cards are; the day picked takes an ink ring */
-.wt { display: grid; align-content: start; justify-items: start; gap: 6px; min-width: 0; min-height: 88px; padding: 9px 8px; border-radius: 12px; background: var(--bg); text-align: left; color: var(--ink); }
+.wk-page { flex: 0 0 100%; min-width: 0; padding: 12px 16px 2px; scroll-snap-align: start; scroll-snap-stop: always; }
+/* the week as one white table on the card, four a row: its cells touch, with 1 px hairlines between them across and
+   down, round only at the table's outer corners. The lines are the cells' own right and bottom borders, not gaps
+   showing the card through: a cell's box is snapped to whole device pixels before its border is drawn, so every line
+   is equally crisp however the four columns fall (gaps between fractional columns blur to one or two pixels). The
+   eighth cell is blank, so the table is a clean rectangle. Each cell: the day, then a number and its list for each with
+   to-dos left, or "Free"; the day picked takes a soft fill, no ring. */
+.wk-tbl { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); border-radius: 12px; overflow: hidden; background: var(--bg); }
+.wk-tbl > * { border: 0 solid var(--line); }
+.wk-tbl > :not(:nth-child(4n)) { border-right-width: 1px; }
+.wk-tbl > :nth-child(-n+4) { border-bottom-width: 1px; }
+.wk-tbl .wt-x { background: var(--bg); }
+.wt { display: grid; align-content: start; justify-items: start; gap: 6px; min-width: 0; min-height: 88px; padding: 9px 7px; border-radius: 0; background: var(--bg); text-align: left; color: var(--ink); }
 .wt .wn { font-weight: 600; font-size: 14px; line-height: 18px; }
 .wt.now .wn { color: var(--c-spent); }
 .wt.on { background: color-mix(in srgb, var(--c-spent) 12%, var(--bg)); }
@@ -844,7 +864,7 @@ table.ltable { table-layout: fixed; border-collapse: separate; border-spacing: 0
 .wt .tl b.work { color: var(--td-work-ink); }
 .wt .tl b.personal { color: var(--td-personal-ink); }
 .wt .free { font-size: 13px; line-height: 18px; color: var(--ink-3); }
-.wt:focus-visible { outline: 2px solid var(--brand-ink); outline-offset: 2px; }
+.wt:focus-visible { outline: 2px solid var(--brand-ink); outline-offset: -2px; }
 /* the week's month and "This week" in the same type and spacing as Expenses' pay-month header ("Pay month", "This
    November"), its arrows level with the month */
 .card.week .wk-head { align-items: flex-start; }
@@ -961,10 +981,34 @@ table.ltable { table-layout: fixed; border-collapse: separate; border-spacing: 0
 :root { --paper-glass: rgba(4, 62, 205, .9); --paper-ring: #cdd8f5; }
 :root[data-look="navy"] { --paper-glass: rgba(0, 52, 89, .9); --paper-ring: #ccd6de; }
 .td-theme { --paper-glass: rgba(247, 103, 7, .9); --paper-ring: #fde1cd; }
-/* The Today tile's count: an iOS-style badge, red with a white number (#dc2626: 4.83:1), over the tile's top-right corner,
-   cut out of the card by a ring in the card's own colour; the pink numbered component labels stay as they are. */
+/* The Today cell's count: an iOS-style badge, red with a white number (#dc2626: 4.83:1), inside the cell's top-right
+   corner, level with the day's name (18 high on the cell's 9 px top padding, the name's 18 px line), 5 px clear of the
+   cell's right line, so "Today" keeps at least 6 px clear of it down to a 375 px phone; the pink numbered component
+   labels stay as they are. The template's small phone (324 px) has no room for both: there the badge is left out. */
 .wt { position: relative; }
-.wt .nbadge { position: absolute; top: -7px; right: -7px; z-index: 2; min-width: 20px; height: 20px; padding: 0 6px; border-radius: 10px; background: #dc2626; color: #ffffff; font-family: var(--font); font-style: normal; font-weight: 600; font-size: 12px; line-height: 20px; text-align: center; box-shadow: 0 0 0 2px var(--surface); pointer-events: none; }
+.wt .nbadge { position: absolute; top: 9px; right: 5px; z-index: 2; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: #dc2626; color: #ffffff; font-family: var(--font); font-style: normal; font-weight: 600; font-size: 11px; line-height: 18px; text-align: center; pointer-events: none; }
+.preview-inner .wt .nbadge { display: none; }
+/* There a cell is 65 px wide: a count and its list ("2 Personal") fit it in smaller type, never cut short. */
+.preview-inner .wt { padding-left: 5px; padding-right: 5px; }
+.preview-inner .wt .tl { gap: 2px; font-size: 10px; }
+.preview-inner .wt .tl b { font-size: 13px; }
+/* To-do's summary, first on its page, plain on the page: one sentence, "You have 1 overdue item and 16 upcoming items".
+   Each count is a soft button in its own colour (red; To-do's orange, as the picked day's fill), a stronger tint while
+   its set is shown in the week's fold. The words and buttons wrap as one row with 8 px between them across and down, so a
+   button that wraps starts exactly at the text's left edge. With nothing overdue or coming up: a line to start, "Speak
+   into the app" and the dock's wave in grey, pointing at the speak button. */
+.tdsum { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 4px 0; font-weight: 600; font-size: 22px; line-height: 30px; letter-spacing: -.3px; color: var(--ink); }
+.tdsum button { height: 30px; padding: 0 9px; border-radius: 9px; font: inherit; letter-spacing: inherit; line-height: 30px; white-space: nowrap; }
+.tdsum .over { color: var(--c-over); background: color-mix(in srgb, var(--c-over) 12%, var(--bg)); }
+.tdsum .over[aria-pressed="true"] { background: color-mix(in srgb, var(--c-over) 24%, var(--bg)); }
+.tdsum .up { color: var(--td-accent-ink); background: color-mix(in srgb, var(--c-spent) 12%, var(--bg)); }
+.tdsum .up[aria-pressed="true"] { background: color-mix(in srgb, var(--c-spent) 26%, var(--bg)); }
+.tdempty { display: grid; justify-items: center; padding: 8px 16px 4px; text-align: center; }
+.tdempty b { font-weight: 600; font-size: 20px; line-height: 26px; color: var(--ink); }
+.tdempty span { margin-top: 4px; font-size: 16px; line-height: 22px; color: var(--ink-3); }
+.tdempty svg { margin-top: 12px; color: var(--ink-3i); }
+/* the week's fold showing a set: its name ("Overdue" in red), how many are left, its days as sections */
+.dhead .dn b.over { color: var(--c-over); }
 /* One glass button everywhere (Back, Claude, the gear, on every app page and step): a translucent fill, a blur of what is
    behind it, a hairline highlight on its top edge and a soft edge. Only the tint follows the ground: a light grey glass on
    a light header, a frosted white glass (.8) on an app's coloured header (Expenses' blue, To-do's orange), same dark icons. */
@@ -1087,6 +1131,7 @@ table.ltable { table-layout: fixed; border-collapse: separate; border-spacing: 0
       <button type="button" data-jump="td-home">Home</button>
       <button type="button" data-jump="td-app">To-do</button>
       <button type="button" data-jump="td-data">Data</button>
+      <button type="button" data-jump="td-empty">Empty</button>
     </div>
     <div class="looks" role="group" aria-labelledby="looks-k">
       <span class="k" id="looks-k">Colours</span>
@@ -1271,7 +1316,10 @@ table.ltable { table-layout: fixed; border-collapse: separate; border-spacing: 0
   ];
   // A moment on a day, for when a to-do was added.
   const tdAt = (day, hm) => { const [h, m] = hm.split(":").map(Number); return new Date(day.getFullYear(), day.getMonth(), day.getDate(), h, m); };
+  // set: the summary's set shown in the week's fold ("overdue", "upcoming" or none), setOpen: whether it is unfolded,
+  // setKeep: to-dos ticked while it is shown, which stay in it struck through.
   const tdFresh = () => ({ tab: "overview", dtab: "work", list: "work", wk: 0, day: isoOf(TODAY), dayOpen: false, mo: 0, calDay: null, calOpen: null, open: [], q: "", undo: null, restore: null, draft: null,
+    set: null, setOpen: true, setKeep: [],
     items: TD_SEED.map(([list, what, type, n, time, done, an, at], i) => ({ id: i + 1, list, what, type, date: n == null ? null : addDays(TODAY, n), time, done, added: tdAt(addDays(TODAY, an), at) })) });
   function fresh() {
     return {
@@ -1631,28 +1679,30 @@ table.ltable { table-layout: fixed; border-collapse: separate; border-spacing: 0
     const its = tdOnDay(day), work = its.filter((x) => !x.done && x.list === "work").length, mine = its.filter((x) => !x.done && x.list === "personal").length;
     return `${WEEKDAY[day.getDay()]} ${fmtD(day)}: ${work + mine ? `${work} work, ${mine} personal to do` : its.length ? "all done" : "nothing"}`;
   };
-  // A to-do: its check, its title, a soft badge for its list where lists are mixed (with a Work to-do's type beside
-  // it), and its time as a soft badge on the right.
-  function tdRow(x, withList) {
-    const tags = `${withList ? `<i class="tag ${x.list}">${TD_LISTS[x.list]}</i>` : ""}${x.list === "work" && x.type ? `<span class="cap">${esc(x.type)}</span>` : ""}`;
+  // A to-do: its check, its title, a Work to-do's type under it (where lists are mixed, its list and type: "Work · Task",
+  // "Personal"), and its time as a soft badge on the right. (withList, a coloured list badge, is a leftover.)
+  function tdRow(x, withList, listCap) {
+    const cap = listCap ? `${TD_LISTS[x.list]}${x.list === "work" && x.type ? ` · ${esc(x.type)}` : ""}` : x.list === "work" && x.type ? esc(x.type) : "";
+    const tags = `${withList ? `<i class="tag ${x.list}">${TD_LISTS[x.list]}</i>` : ""}${cap ? `<span class="cap">${cap}</span>` : ""}`;
     return `<div class="trow ${x.done ? "done" : ""}" role="button" tabindex="0" data-act="td-edit" data-id="${x.id}">
         <button type="button" class="tick" data-act="td-tick" data-id="${x.id}" aria-pressed="${x.done}" aria-label="${x.done ? "Mark not done" : "Mark done"}: ${esc(x.what)}">${I.tick}</button>
         <span class="tx"><span class="tt">${esc(x.what)}</span>${tags ? `<span class="tags">${tags}</span>` : ""}</span>
         ${x.time ? `<span class="tbadge">${tdTime(x.time)}</span>` : ""}
       </div>`;
   }
-  // Card 1: the week as tiles, four a row, Monday first (today reads "Today"), each with how many Work and Personal
-  // to-dos are still to do, or "Free". Under them the day picked, today by default, folding with its chevron.
+  // Card 1: the week as a table, four a row, Monday first (today reads "Today"), each day with how many Work and
+  // Personal to-dos are still to do, or "Free"; the eighth cell blank. Under it the day picked, today by default, folding
+  // with its chevron; or, on To-do's page, the summary's set. While a set is shown no day is picked.
   function tdWeekTiles(w, preview) {
-    const a = tdWeekStart(w);
-    return Array.from({ length: 7 }, (_, k) => {
-      const day = addDays(a, k), key = isoOf(day), its = tdOnDay(day), on = S.td.day === key, now = tdSame(day, TODAY);
+    const a = tdWeekStart(w), setOn = !preview && !!tdSetOn();
+    return `<div class="wk-tbl">${Array.from({ length: 7 }, (_, k) => {
+      const day = addDays(a, k), key = isoOf(day), its = tdOnDay(day), on = !setOn && S.td.day === key, now = tdSame(day, TODAY);
       const counts = Object.keys(TD_LISTS).map((l) => [l, its.filter((x) => !x.done && x.list === l).length]).filter(([, n]) => n);
       const body = counts.length ? counts.map(([l, n]) => `<span class="tl"><b class="${l}">${n}</b>${TD_LISTS[l]}</span>`).join("") : `<span class="free">${its.length ? "All done" : "Free"}</span>`;
       const left = now ? its.filter((x) => !x.done).length : 0;
       const cls = `wt ${now ? "now" : ""} ${on ? "on" : ""}`, inner = `<span class="wn">${now ? "Today" : WD[day.getDay()]}</span>${body}${left ? `<span class="nbadge" aria-hidden="true">${left}</span>` : ""}`;
       return preview ? `<span class="${cls}">${inner}</span>` : `<button type="button" class="${cls}" data-act="td-day" data-d="${key}" aria-pressed="${on}" aria-label="${tdDayLabel(day)}">${inner}</button>`;
-    }).join("");
+    }).join("")}<span class="wt-x" aria-hidden="true"></span></div>`;
   }
   const tdWeekPage = (w, preview) => `<div class="wk-page" data-w="${w}">${tdWeekTiles(w, preview)}</div>`;
   // The week's month (the month its Thursday is in), then which week it is.
@@ -1667,12 +1717,42 @@ table.ltable { table-layout: fixed; border-collapse: separate; border-spacing: 0
   }
   // The day picked: its name and date, and its to-dos, Work's then Personal's, as the list has always shown them.
   function tdDayList(preview) {
+    if (!preview && tdSetOn()) return tdSetList();
     const day = tdIso(S.td.day);
     if (!day) return "";
     const its = tdOnDay(day), open = S.td.dayOpen;
     const head = `<span class="dn"><b>${tdSame(day, TODAY) ? "Today" : WEEKDAY[day.getDay()]}</b><small>${ord(day.getDate())} ${MON[day.getMonth()]}</small></span>${I.chevD}`;
     const sec = (l) => { const xs = its.filter((x) => x.list === l); return xs.length ? `<div class="tsec">${TD_LISTS[l]}</div>${xs.map((x) => tdRow(x, false)).join("")}` : ""; };
     return `${preview ? `<span class="dhead" aria-expanded="${open}">${head}</span>` : `<button type="button" class="dhead" data-act="td-day-fold" aria-expanded="${open}">${head}</button>`}${open ? `<div class="dbody">${its.length ? sec("work") + sec("personal") : `<div class="tnone">Nothing planned</div>`}</div>` : ""}`;
+  }
+  // The summary's two sets. Overdue: not done and dated before today. Upcoming: not done and dated today or later. An
+  // undated to-do is in neither. One ticked while its set is shown stays in it, struck through, as on a day.
+  const tdInSet = (x, s) => !!x.date && (s === "overdue" ? isoOf(x.date) < isoOf(TODAY) : isoOf(x.date) >= isoOf(TODAY));
+  const tdLeftIn = (s) => S.td.items.filter((x) => !x.done && tdInSet(x, s)).length;
+  // A set is shown only on To-do's page, where its summary is; Home's week shows its day as always.
+  const tdSetOn = () => (routeNow() === "todo" ? S.td.set : null);
+  const tdToDos = (n) => `${n} to-do${n === 1 ? "" : "s"}`;
+  // The week's fold showing a set: "Overdue" (in red) or "Upcoming", how many are left, then its to-dos by day, soonest
+  // first, each under its day ("Friday 13th Nov", "Today", "Tomorrow") with its list and type under the title.
+  function tdSetList() {
+    const s = S.td.set, open = S.td.setOpen;
+    const xs = S.td.items.filter((x) => tdInSet(x, s) && (!x.done || S.td.setKeep.includes(x.id))).sort(tdByWhen), left = xs.filter((x) => !x.done).length;
+    const word = (d) => (tdSame(d, TODAY) ? "Today" : tdSame(d, addDays(TODAY, 1)) ? "Tomorrow" : `${WEEKDAY[d.getDay()]} ${ord(d.getDate())} ${MON[d.getMonth()]}`);
+    const days = [];
+    xs.forEach((x) => { const g = days[days.length - 1]; if (g && tdSame(g.day, x.date)) g.xs.push(x); else days.push({ day: x.date, xs: [x] }); });
+    const head = `<span class="dn"><b class="${s === "overdue" ? "over" : ""}">${s === "overdue" ? "Overdue" : "Upcoming"}</b><small>${left ? tdToDos(left) : "All done"}</small></span>${I.chevD}`;
+    return `<button type="button" class="dhead" data-act="td-set-fold" aria-expanded="${open}">${head}</button>${open ? `<div class="dbody">${days.length ? days.map((g) => `<div class="tsec">${word(g.day)}</div>${g.xs.map((x) => tdRow(x, false, true)).join("")}`).join("") : `<div class="tnone">Nothing ${s}</div>`}</div>` : ""}`;
+  }
+  // Above the week on To-do's page: "You have 1 overdue item and 16 upcoming items", each count a button that shows its
+  // set in the week's fold. With none overdue or coming up: where to start, and the speak button's wave.
+  const TD_WAVE = `<svg width="28" height="28" viewBox="27 31 44 44" fill="currentColor" aria-hidden="true"><rect x="28.5" y="41" width="8" height="18" rx="4"/><rect x="39.5" y="33" width="8" height="30" rx="4"/><rect x="50.5" y="32" width="8" height="42" rx="4"/><rect x="61.5" y="38" width="8" height="24" rx="4"/></svg>`;
+  function tdSummary() {
+    // A count whose set is shown in the week's fold keeps its button, pressed, even once the last of it is ticked ("no
+    // overdue items"), so the fold's "All done" always has its button to close it; closed, a count of none goes.
+    const over = tdLeftIn("overdue"), up = tdLeftIn("upcoming"), set = S.td.set;
+    if (!over && !up && !set) return `<div class="tdempty"><b>${S.td.items.length ? "Nothing coming up" : "Start by creating your first to-do"}</b><span>Speak into the app</span>${TD_WAVE}</div>`;
+    const pill = (s, cls, n, word) => `<button type="button" class="${cls}" data-act="td-set" data-s="${s}" aria-pressed="${set === s}">${n || "no"} ${word} item${n === 1 ? "" : "s"}</button>`;
+    return `<p class="tdsum"><span>You have</span>${[over || set === "overdue" ? pill("overdue", "over", over, "overdue") : "", up || set === "upcoming" ? pill("upcoming", "up", up, "upcoming") : ""].filter(Boolean).join("<span>and</span>")}</p>`;
   }
   function tdWeekCard(preview) {
     const pages = preview ? tdWeekPage(0, true) : Array.from({ length: TD_WMAX - TD_WMIN + 1 }, (_, k) => tdWeekPage(TD_WMIN + k, false)).join("");
@@ -1682,14 +1762,17 @@ table.ltable { table-layout: fixed; border-collapse: separate; border-spacing: 0
         <div class="wk-day" ${preview ? "" : `id="td-wk-day"`}>${tdDayList(preview)}</div>
       </div>`;
   }
-  // Card 2: the month, as on Expenses' calendar. Under each date one badge for Work and one for Personal, each with how
-  // many are still to do; a tap on a date opens that day below the grid, a list to a tap, and a row to edit.
+  // Card 2: the month, on Expenses' calendar with its own header and weekday bar. Under each date one badge for Work and
+  // one for Personal, each with how many are still to do; a tap on a date opens that day below the grid, a list to a
+  // tap, and a row to edit.
   const tdMonthStart = (m) => new Date(TODAY.getFullYear(), TODAY.getMonth() + m, 1);
-  const tdMonthName = (m) => { const a = tdMonthStart(m); return m === 0 ? `This ${MONTH[a.getMonth()]}` : a.getFullYear() === TODAY.getFullYear() ? MONTH[a.getMonth()] : `${MONTH[a.getMonth()]} ${a.getFullYear()}`; };
   const tdBadge = (list, n) => `<i class="lb ${list}">${n}</i>`;
+  // The month's header: the date picked, large, with its month and year under it; with none picked, today's date on this
+  // month, or the month's name with just its year on another.
   function tdMonthHead() {
-    const m = S.td.mo;
-    return `<span class="t"><b>${tdMonthName(m)}</b><span class="tkey" aria-hidden="true">${Object.entries(TD_LISTS).map(([k, v]) => `<span><i class="${k}"></i>${v}</span>`).join("")}</span></span>
+    const m = S.td.mo, a = tdMonthStart(m), picked = tdIso(S.td.calDay);
+    const day = picked && picked.getMonth() === a.getMonth() ? picked : m === 0 ? TODAY : null;
+    return `<span class="t tmh"><b>${day ? day.getDate() : MONTH[a.getMonth()]}</b><small>${day ? `${MONTH[a.getMonth()]} ` : ""}${a.getFullYear()}</small></span>
       <span class="wk-sw"><button type="button" data-act="td-mo-prev" aria-label="Earlier month" ${m <= TD_MMIN ? "disabled" : ""}>${I.back}</button><button type="button" data-act="td-mo-next" aria-label="Later month" ${m >= TD_MMAX ? "disabled" : ""}>${I.chevR(20)}</button></span>`;
   }
   // A list on the day picked: its name, how many are left, and its to-dos when opened.
@@ -1704,17 +1787,24 @@ table.ltable { table-layout: fixed; border-collapse: separate; border-spacing: 0
     const its = tdOnDay(day), cards = Object.keys(TD_LISTS).map((l) => [l, its.filter((x) => x.list === l)]).filter(([, xs]) => xs.length);
     return `<div class="cal-dayhead"><b>${ord(day.getDate())} ${MONTH[day.getMonth()]}</b><small>to-dos</small></div>${cards.length ? cards.map(([l, xs]) => tdCalCard(l, xs)).join("") : `<div class="r quiet"><span>Nothing planned</span></div>`}`;
   }
+  // A month's page: the weekdays, then its dates, the first and last weeks filled out with the months either side
+  // (greyed, not tappable, no badges); the key under the grid; the date tapped under that.
+  const tdKey = `<div class="tkey" aria-hidden="true">${Object.entries(TD_LISTS).map(([k, v]) => `<span><i class="${k}"></i>${v}</span>`).join("")}</div>`;
+  const tdOut = (d) => `<span class="cd out" aria-hidden="true"><span class="n">${d.getDate()}</span><span class="cm"></span></span>`;
   function tdMonthPage(m) {
     const a = tdMonthStart(m), cells = [];
-    for (let k = 0; k < (a.getDay() + 6) % 7; k++) cells.push(`<span class="cd pad"></span>`);
-    for (let d = a; d.getMonth() === a.getMonth(); d = addDays(d, 1)) {
+    for (let k = (a.getDay() + 6) % 7; k > 0; k--) cells.push(tdOut(addDays(a, -k)));
+    let d = a;
+    for (; d.getMonth() === a.getMonth(); d = addDays(d, 1)) {
       const key = isoOf(d), left = tdOnDay(d).filter((x) => !x.done), on = S.td.calDay === key;
       const marks = Object.keys(TD_LISTS).map((l) => { const n = left.filter((x) => x.list === l).length; return n ? tdBadge(l, n) : ""; }).join("");
       cells.push(`<button type="button" class="cd ${tdSame(d, TODAY) ? "now" : ""} ${on ? "on" : ""}" data-act="td-cal-day" data-d="${key}" aria-pressed="${on}" aria-label="${tdDayLabel(d)}"><span class="n">${d.getDate()}</span><span class="cm" aria-hidden="true">${marks}</span></button>`);
     }
+    for (; cells.length % 7; d = addDays(d, 1)) cells.push(tdOut(d));
     return `<div class="cal-page" data-m="${m}">
-        <div class="cal-wd" aria-hidden="true">${[..."MTWTFSS"].map((w) => `<span>${w}</span>`).join("")}</div>
+        <div class="cal-wd" aria-hidden="true">${[1, 2, 3, 4, 5, 6, 0].map((w) => `<span>${WD[w]}</span>`).join("")}</div>
         <div class="cal-grid">${cells.join("")}</div>
+        ${tdKey}
         <div class="cal-sum">${tdCalSummary(m)}</div>
       </div>`;
   }
@@ -1811,6 +1901,8 @@ table.ltable { table-layout: fixed; border-collapse: separate; border-spacing: 0
     if (pg) [...pg.children].forEach((page) => { page.innerHTML = tdWeekTiles(Number(page.dataset.w), false); });
     const l = $("td-wk-day");
     if (l) l.innerHTML = tdDayList(false);
+    const sum = $("td-sum");
+    if (sum) sum.innerHTML = tdSummary();
     tdFitWeek(true);
     if (routeNow() === "home") fitHome(true);
   }
@@ -1841,6 +1933,7 @@ table.ltable { table-layout: fixed; border-collapse: separate; border-spacing: 0
     const page = tdCalPager().children[S.td.mo - TD_MMIN];
     page.querySelectorAll(".cd").forEach((c) => { const on = c.dataset.d === S.td.calDay; c.classList.toggle("on", on); c.setAttribute("aria-pressed", String(on)); });
     page.querySelector(".cal-sum").innerHTML = tdCalSummary(S.td.mo);
+    $("td-cal-head").innerHTML = tdMonthHead(); // the large date follows the date picked
   }
   function tdMonthGo(m, fromSwipe) {
     m = Math.max(TD_MMIN, Math.min(TD_MMAX, m));
@@ -1896,7 +1989,7 @@ table.ltable { table-layout: fixed; border-collapse: separate; border-spacing: 0
   function tdAct(act, a, e) {
     const td = S.td;
     if (act === "td-use") { S.nav = "apps"; S.stack = ["home"]; S.homeApp = "todo"; render("fwd"); view.scrollTop = 0; }
-    else if (act === "td-open") { S.nav = "apps"; S.stack = ["home", "todo"]; td.tab = "overview"; render("fwd"); view.scrollTop = 0; }
+    else if (act === "td-open") { S.nav = "apps"; S.stack = ["home", "todo"]; td.tab = "overview"; td.set = null; render("fwd"); view.scrollTop = 0; }
     else if (act === "td-tab") { td.tab = a.dataset.tab; td.q = ""; render(); view.scrollTop = 0; }
     else if (act === "td-gear") { td.tab = td.tab === "settings" ? "overview" : "settings"; render(); view.scrollTop = 0; }
     else if (act === "td-dtab") { td.dtab = a.dataset.l; td.q = ""; render(); }
@@ -1912,9 +2005,28 @@ table.ltable { table-layout: fixed; border-collapse: separate; border-spacing: 0
       // Only a keyboard needs its place back; a tap must not leave a focus ring on the card.
       if (e.detail === 0 && window.parent === window) { const again = tdCalPager().children[td.mo - TD_MMIN].querySelector(`.cal-head[data-l="${l}"]`); if (again) again.focus({ preventScroll: true }); }
     }
+    else if (act === "td-set") {
+      // A count in the summary shows its set, open, in the week's fold, and brings the week up under the bar; the same
+      // count again goes back to the day.
+      const s = a.dataset.s;
+      td.set = td.set === s ? null : s;
+      td.setOpen = true;
+      td.setKeep = [];
+      tdWeekPaint();
+      if (td.set) {
+        const card = view.querySelector(".card.week"), bar = view.querySelector(".abar");
+        view.scrollTo({ top: view.scrollTop + card.getBoundingClientRect().top - bar.getBoundingClientRect().bottom - 12, behavior: reduce ? "auto" : "smooth" });
+      }
+      const again = $("td-sum").querySelector(`[data-s="${s}"]`);
+      if (e.detail === 0 && window.parent === window && again) again.focus({ preventScroll: true });
+    }
+    else if (act === "td-set-fold") { td.setOpen = !td.setOpen; tdWeekPaint(); if (e.detail === 0 && window.parent === window) $("td-wk-day").querySelector(".dhead").focus({ preventScroll: true }); }
     else if (act === "td-day" || act === "td-day-fold") {
-      // A tap on another day picks it, open; on the day picked, or its chevron, folds or opens its list.
-      if (act === "td-day" && td.day !== a.dataset.d) { td.day = a.dataset.d; td.dayOpen = true; } else td.dayOpen = !td.dayOpen;
+      // A tap on another day picks it, open; on the day picked, or its chevron, folds or opens its list. A tap on a day
+      // while a set is shown goes back to days, that one open.
+      const fromSet = act === "td-day" && !!tdSetOn();
+      if (fromSet) td.set = null;
+      if (act === "td-day" && (td.day !== a.dataset.d || fromSet)) { td.day = a.dataset.d; td.dayOpen = true; } else td.dayOpen = !td.dayOpen;
       tdWeekPaint();
       if (td.dayOpen) setTimeout(() => tdShowBelow($("td-wk-day")), routeNow() === "home" ? 260 : 0);
       const again = act === "td-day" ? $("td-wk-pager").querySelector(`.wt[data-d="${a.dataset.d}"]`) : $("td-wk-day").querySelector(".dhead");
@@ -1922,6 +2034,7 @@ table.ltable { table-layout: fixed; border-collapse: separate; border-spacing: 0
     }
     else if (act === "td-tick") {
       const x = td.items.find((y) => y.id === Number(a.dataset.id));
+      if (!x.done && td.set && tdInSet(x, td.set)) td.setKeep.push(x.id);
       x.done = !x.done;
       td.undo = x.done ? x.id : null;
       render();
@@ -2027,7 +2140,7 @@ table.ltable { table-layout: fixed; border-collapse: separate; border-spacing: 0
           ${settings ? "" : `<div class="seg2" role="tablist">${[["overview", "Overview"], ["data", "Data"]].map(([k, l]) => `<button type="button" role="tab" data-act="td-tab" data-tab="${k}" aria-selected="${S.td.tab === k}">${l}</button>`).join("")}</div>`}
         </div>
         <div class="abody">
-          ${settings ? tdSettingsView() : data ? tdDataView() : `${tdWeekCard(false)}${tdMonthCard()}`}
+          ${settings ? tdSettingsView() : data ? tdDataView() : `<div id="td-sum">${tdSummary()}</div>${tdWeekCard(false)}${tdMonthCard()}`}
         </div>
         ${data ? `<div class="dbot"><div class="bwrap"><label class="bsearch">${I.search}<input id="td-q" type="search" placeholder="Search ${TD_LISTS[S.td.dtab]}" aria-label="Search ${TD_LISTS[S.td.dtab]}" value="${esc(S.td.q)}" autocomplete="off"></label></div><button type="button" class="addfab" data-act="td-add" aria-label="Add to ${TD_LISTS[S.td.dtab]}">${I.plusBig}</button></div>` : ""}
       </div>`;
@@ -3615,6 +3728,8 @@ table.ltable { table-layout: fixed; border-collapse: separate; border-spacing: 0
     if (j === "td-home") { S.stack = ["home"]; S.homeApp = "todo"; }
     if (j === "td-app") { S.stack = ["home", "todo"]; S.td.tab = "overview"; }
     if (j === "td-data") { S.stack = ["home", "todo"]; S.td.tab = "data"; }
+    // To-do with no to-dos at all, on its page; "Start over" brings the sample back.
+    if (j === "td-empty") { S.stack = ["home", "todo"]; S.td = { ...tdFresh(), items: [] }; }
     render("fwd");
   }
   document.querySelector(".jump").addEventListener("click", (e) => {
@@ -3662,14 +3777,13 @@ table.ltable { table-layout: fixed; border-collapse: separate; border-spacing: 0
   if (start === "data") { S.stack = ["home", "app"]; S.tab = "data"; S.dtab = hash.includes("spending") ? 0 : hash.includes("money") ? 1 : 2; render(); }
   else if (start) jump(start);
   else render();
-  // PROTOTYPE hook for the landing page: drive this phone from the parent page (same origin).
+  // PROTOTYPE hook for the landing's demos: the LANDING-DEMO script below, in this same frame, drives the app through it.
+  // (The frame is sandboxed with an opaque origin: the page around it cannot reach in, and only talks to it by message.)
   window.POC = {
     jump, render, view,
     get S() { return S; },
     reset() { S = fresh(); lastRoute = null; lastKey = null; lastSheet = null; overlay.hidden = true; overlay.innerHTML = ""; },
-    addSpend(what, amount, cat) { const seq = nextSeq(S.entries); S.entries.push({ seq, date: TODAY, at: CLOCK, what, amount, cat, fresh: true }); return seq; },
   };
-  window.dispatchEvent(new Event("poc-ready"));
 })();
 </script>
 <!-- LANDING-DEMO START: the landing page's phone demos. Not part of the design; the design above is unchanged. -->
@@ -3729,14 +3843,11 @@ html.demo .sheet-up .field input.dl-focus, html.demo .sheet-up .money-field.dl-f
 <script>
 /*
   The landing page's phone demos (PROTOTYPE). The page names one in this frame's hash and drives it with postMessage:
-    demo-hero       Home: a voice capture lands in Entries, the cards catch up, Open, a tour of the Overview, again.
     demo-setup      Expenses' own setup, one step per line of the page's story ({step: 0..6}).
     demo-todostory  To-do, one step per line of the page's story ({step: 1..6}).
     demo-visuals    Home, Open, then a cursor looks around Expenses (a bar, a day, a slice, last month), Home again.
-    demo-tplexp     Expenses' template page, scrolled slowly; demo-tpltodo the same for To-do.
-  The page sends {play: true|false} (on screen or not), {visible: 0..1} (the share of the screen it shows, from the top)
-  and {step: n}; this frame posts {state: "ready" | "listening" | "idle" | "saved" | "reset"} and {figures: {...}}, the
-  numbers it reads off its own screens. `hold-N` (local checks only) stops the hero after step N.
+  The page sends {play: true|false} (on screen or not) and {step: n}; this frame posts {state: "ready"} and
+  {figures: {...}}, the numbers it reads off its own screens.
   Everything runs on one clock that stands still while the phone is off screen. Reduced motion: finished, still states.
 */
 (() => {
@@ -3746,7 +3857,6 @@ html.demo .sheet-up .field input.dl-focus, html.demo .sheet-up .money-field.dl-f
   const demo = (tags.find((t) => t.startsWith("demo-")) || "").slice(5);
   if (!P || !demo) return;
   document.documentElement.classList.add("demo");
-  const hold = Number((tags.find((t) => t.startsWith("hold-")) || "hold-0").slice(5)) || 0;
   const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
   const view = P.view, display = document.getElementById("display"), dock = document.getElementById("dock");
   const framed = window.parent !== window;
@@ -3805,8 +3915,7 @@ html.demo .sheet-up .field input.dl-focus, html.demo .sheet-up .money-field.dl-f
   }
 
   // ---- the screen ---------------------------------------------------------------------------------------------------
-  let visible = 1;
-  const seen = () => Math.min(visible * H, H - 104); // what shows of the screen, above the floating bar
+  const seen = () => H - 104; // what shows of the screen, above the floating bar
   const at = (node) => node.getBoundingClientRect().top - view.getBoundingClientRect().top + view.scrollTop;
   const maxScroll = () => view.scrollHeight - view.clientHeight;
   // A stop never leaves an app page's big title under its sticky bar, neither cut by the bar's edge nor showing through
@@ -3822,7 +3931,7 @@ html.demo .sheet-up .field input.dl-focus, html.demo .sheet-up .money-field.dl-f
   function fitScroll(node, air = 8) {
     const r = node.getBoundingClientRect(), d = display.getBoundingClientRect(), b = dock.querySelector(".dbar").getBoundingClientRect();
     const under = !dock.hidden && r.left < b.right && r.right > b.left;
-    const floor = Math.min(visible * H, under ? b.top - d.top : H) - air - (view.getBoundingClientRect().top - d.top);
+    const floor = (under ? b.top - d.top : H) - air - (view.getBoundingClientRect().top - d.top);
     return clamp(at(node) + node.offsetHeight - floor, 0, maxScroll());
   }
   // The app's own deferred moves (a list eased into view a beat after a tap, a pager's last nudge, a toast's end) and its
@@ -3912,30 +4021,7 @@ html.demo .sheet-up .field input.dl-focus, html.demo .sheet-up .money-field.dl-f
   const slideIn = (dir) => { if (!reduce) view.animate([{ transform: `translateX(${dir < 0 ? -28 : 28}px)`, opacity: 0 }, { transform: "none", opacity: 1 }], { duration: 220, easing: "cubic-bezier(.2,.8,.2,1)" }); };
   function toast(html) { const t = $("toast"); if (html) { t.innerHTML = html; t.hidden = false; } else t.hidden = true; }
 
-  // An app page, slowly, top to bottom: a stop at each card (and inside a tall one), a beat at each stop.
-  async function tour(stopAt) {
-    const bar = 118; // the sticky app bar, and a little air
-    const room = seen() - bar;
-    const stops = [];
-    view.querySelectorAll(".abody > .card").forEach((c, i) => {
-      const top = at(c) - bar;
-      if (i > 0 || top > room * 0.5) stops.push(top);
-      for (let y = top + room * 0.7; y + room * 0.6 < top + c.offsetHeight; y += room * 0.7) stops.push(y);
-    });
-    const plan = [];
-    stops.map((y) => clamp(y, 0, maxScroll())).forEach((y) => { if (y > (plan.length ? plan[plan.length - 1] : 0) + 70) plan.push(y); });
-    await sleep(1500);
-    for (let i = 0; i < plan.length; i++) {
-      await scrollView(plan[i]);
-      if (stopAt && i === 1) return true;
-      await sleep(1400);
-    }
-    await scrollView(0, 1500);
-    await sleep(900);
-    return false;
-  }
-
-  // ---- a voice capture on Home's receipt (the hero's Expenses, and To-do's story) --------------------------------------
+  // ---- a voice capture on Home's receipt (To-do's story) ---------------------------------------------------------------
   const slideOf = (app) => view.querySelector(`.hslide[data-app="${app}"]`);
   const rowsOf = (s) => s.querySelector(".rows") || s.querySelector(".rlist");
   const BARS = Array.from({ length: 48 }, (_, i) => 0.18 + 0.82 * Math.abs(Math.sin(i * 0.53) * Math.sin(i * 0.21 + 0.6)))
@@ -4013,15 +4099,12 @@ html.demo .sheet-up .field input.dl-focus, html.demo .sheet-up .money-field.dl-f
     const head = at(s.querySelector(".rhead"));
     await scrollView(head - Math.max(62, seen() - 318), 900);
     const L = listenOn(s);
-    post({ state: "listening" });
     await sleep(1000);
     L.time.textContent = "0:01";
-    if (o.holdAt === 1) return null;
     await sleep(1000);
     L.time.textContent = "0:02";
     await sleep(600);
     listenOff(L);
-    post({ state: "idle" });
     const job = addJob(s, o);
     await sleep(1050);
     swap(job.querySelectorAll(".dl-swap")[1], 1);
@@ -4052,7 +4135,7 @@ html.demo .sheet-up .field input.dl-focus, html.demo .sheet-up .money-field.dl-f
     view.scrollTop = 0;
   }
 
-  // ---- the hero: a voice capture on Expenses' Home ---------------------------------------------------------------------
+  // ---- a screen set straight: Home on Expenses ------------------------------------------------------------------------
   function show(route) {
     const S = P.S;
     S.sheet = null;
@@ -4061,68 +4144,6 @@ html.demo .sheet-up .field input.dl-focus, html.demo .sheet-up .money-field.dl-f
     P.render();
     view.scrollTop = 0;
   }
-  // The entry is saved for real: the POC adds it (fresh tint, 45 → 46). The cards above keep their old figures for now.
-  function commitSpend() {
-    const before = slideOf("expenses").querySelector(".hpage").innerHTML;
-    P.addSpend("Nasi lemak", 8.5, "Food");
-    P.render();
-    const page = slideOf("expenses").querySelector(".hpage");
-    const after = page.innerHTML;
-    page.innerHTML = before;
-    // Tell the page where the new row is, so its own row can stand level with it.
-    const row = rowsOf(slideOf("expenses")).querySelector(".erow.fresh");
-    if (row) { const r = row.getBoundingClientRect(), d = display.getBoundingClientRect(); post({ state: "saved", y: r.top - d.top + r.height / 2 }); }
-    return after;
-  }
-  // The cards catch up: today's figure counts down to what is left, and today's column fills.
-  async function catchUp(after) {
-    const page = slideOf("expenses").querySelector(".hpage");
-    page.innerHTML = after;
-    const fig = page.querySelector("#today-v"), col = page.querySelector(".c.today i");
-    const to = parseFloat(col.style.height) || 0;
-    const final = fig.textContent;
-    col.style.height = "0%";
-    fig.textContent = "RM 21";
-    await sleep(120);
-    also(tween(700, (k) => { col.style.height = `${to * k}%`; }, out));
-    await tween(900, (k) => { fig.textContent = k >= 1 ? final : `RM ${(21 - 8.5 * k).toFixed(2)}`; }, out);
-  }
-  async function hero() {
-    for (;;) {
-      await sleep(1200);
-      let after = null;
-      const r = await capture("expenses", { heard: "“Nasi lemak, 8.50”", named: "Nasi lemak", saved: "Saved to Spending", value: "RM 8.50", holdAt: hold }, () => (after = commitSpend()));
-      if (!r && hold === 1) return;
-      if (hold === 2) { await sleep(500); return; }
-      await sleep(1100);
-      // Back up, so today's figure and the foot of the chart both show: the cards catch up.
-      const s = slideOf("expenses");
-      const fig = at(s.querySelector("#today-v")), cols = at(s.querySelector(".cols")) + s.querySelector(".cols").offsetHeight;
-      await scrollView(clamp(cols - (seen() - 24), 0, Math.max(0, fig - 66)), 900);
-      await sleep(200);
-      await catchUp(after);
-      if (hold === 3) return;
-      await sleep(2000);
-      // Open the app.
-      const open = slideOf("expenses").querySelector('[data-act="open"]');
-      const y = at(open) + 20;
-      if (y > seen() - 30) await scrollView(y - (seen() - 30), 700);
-      await sleep(250);
-      await tap(open);
-      await sleep(400);
-      if (hold === 4) return;
-      // Through Expenses.
-      if (await tour(hold === 5)) return;
-      // Home again, as it was.
-      post({ state: "reset" });
-      await tween(300, (k) => { view.style.opacity = String(1 - k); });
-      P.reset();
-      show("home");
-      await tween(350, (k) => { view.style.opacity = String(k); });
-      view.style.opacity = "";
-    }
-  }
-
   // ---- a story told in steps: the page says which step is in view -------------------------------------------------------
   // Forward by one step plays it; anything else (back, or a jump) sets that step's finished state straight away.
   function story(STATE, FWD, first) {
@@ -4250,9 +4271,9 @@ html.demo .sheet-up .field input.dl-focus, html.demo .sheet-up .money-field.dl-f
   }
 
   // To-do: 1 the two lists on Home, 2 "Dentist Thursday 3pm" said and saved, 3 Thursday picked with it under Personal,
-  // 4 the week's tiles with what is left each day, 5 back on this week, the Today tile tapped to open its list (the app
+  // 4 the week's table with what is left each day, 5 back on this week, Today's cell tapped to open its list (the app
   // keeps it folded until then) and one of today's ticked (its "Done" toast kept out of the way), Home kept at its top,
-  // 6 Open on its Home card: To-do's own page, Overview at the top, in its orange header.
+  // 6 Open on its Home card: To-do's own page at its top, in its orange header, its summary over the week.
   function todoStory() {
     const DENTIST = { what: "Dentist", list: "personal", date: "2026-11-19", time: "15:00" };
     const findDentist = (td) => td.items.find((x) => x.what === DENTIST.what && x.list === DENTIST.list);
@@ -4281,14 +4302,14 @@ html.demo .sheet-up .field input.dl-focus, html.demo .sheet-up .money-field.dl-f
       if (n === 5) view.scrollTop = toRow(groceries());
       if (n >= 6) openNow("todo");
     };
-    // What is left each day next week, read off the tiles (with the dentist in).
+    // What is left each day next week, read off the week's cells (with the dentist in).
     STATE(4);
-    const tiles = [...view.querySelectorAll('.wk-page[data-w="1"] .wt')].map((w) => ({
+    const week = [...view.querySelectorAll('.wk-page[data-w="1"] .wt')].map((w) => ({
       day: w.querySelector(".wn").textContent,
       work: Number((w.querySelector(".tl b.work") || {}).textContent || 0),
       personal: Number((w.querySelector(".tl b.personal") || {}).textContent || 0),
     }));
-    postFigures({ tiles });
+    postFigures({ week });
     const FWD = {
       2: async () => {
         const r = await capture("todo", { todo: true, heard: "“Dentist Thursday 3pm”", named: "Dentist", saved: "Saved to Personal", value: "<span>Due 19th Nov</span><small>3 pm</small>" }, () => { putBack(P.S.td); P.render(); });
@@ -4313,7 +4334,7 @@ html.demo .sheet-up .field input.dl-focus, html.demo .sheet-up .money-field.dl-f
         curPace = 0.55;
         try {
           await tap(view.querySelector('[data-act="td-wk-prev"]'));
-          // The week glides back before its Today tile is where the cursor aims.
+          // The week glides back before Today's cell is where the cursor aims.
           await sleep(420);
           if (!P.S.td.dayOpen) {
             // The tap opens the list; the app would then ease it a few pixels into view, but Home stays at its top here
@@ -4335,23 +4356,6 @@ html.demo .sheet-up .field input.dl-focus, html.demo .sheet-up .money-field.dl-f
       },
     };
     return story(STATE, FWD, 1);
-  }
-
-  // A template page (Expenses' or To-do's), scrolled slowly down and back, again and again.
-  async function templatePage(route) {
-    const S = P.S;
-    S.sheet = null;
-    S.nav = "apps";
-    S.stack = [route];
-    P.render();
-    view.scrollTop = 0;
-    if (reduce) return;
-    for (;;) {
-      await sleep(2200);
-      await scrollView(maxScroll(), 7000);
-      await sleep(1800);
-      await scrollView(0, 2600);
-    }
   }
 
   // ---- the visuals: Home's "Open", then the cursor looks around Expenses: a day's bar, a day on the calendar, a slice of
@@ -4417,26 +4421,13 @@ html.demo .sheet-up .field input.dl-focus, html.demo .sheet-up .money-field.dl-f
   addEventListener("message", (e) => {
     const d = e.data;
     if (e.source !== parent || !d || d.storelah !== 1) return;
-    if (Number.isFinite(d.visible)) visible = clamp(d.visible, 0.2, 1);
     if (typeof d.play === "boolean") setPlaying(d.play);
     if (Number.isInteger(d.step) && d.step >= 0 && d.step <= 20 && stepTo) stepTo(d.step);
     if (d.ping === true) hello();
   });
-  if (demo === "hero") {
-    show("home");
-    if (reduce) {
-      // The still state: the entry saved, the cards caught up, at the top.
-      P.addSpend("Nasi lemak", 8.5, "Food");
-      P.render();
-      const row = rowsOf(slideOf("expenses")).querySelector(".erow.fresh");
-      view.scrollTop = 0;
-      if (row) { const r = row.getBoundingClientRect(), d = display.getBoundingClientRect(); post({ state: "saved", y: r.top - d.top + r.height / 2 }); }
-    } else run(hero);
-  } else if (demo === "setup") stepTo = setup();
+  if (demo === "setup") stepTo = setup();
   else if (demo === "todostory") stepTo = todoStory();
   else if (demo === "visuals") { document.documentElement.classList.add("demo-tips"); run(visuals); }
-  else if (demo === "tplexp") run(() => templatePage("template"));
-  else if (demo === "tpltodo") run(() => templatePage("todoTpl"));
   // In a frame it waits, still, until the page says it is on screen.
   if (framed) setPlaying(false);
   hello();

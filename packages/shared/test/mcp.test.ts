@@ -9,6 +9,7 @@ import {
   claudeConnections,
   claudeConnectUrl,
   CONNECT_COPY,
+  connectionMoment,
   connectionWhen,
   TOOL_WORDS,
 } from "../src/mcp/connected-ais";
@@ -152,13 +153,28 @@ test("Connect Claude opens Claude's dialog with the server link encoded; every t
     assert.ok(TOOL_WORDS[tool], tool);
 });
 
-test("a connection's dates read as one line, in Kuala Lumpur time, from Date or ISO; a missing one says so", () => {
-  // 06:15Z is 2:15 pm in Asia/Kuala_Lumpur.
+test("a connection's moment: today and yesterday with the time, else the day, with the year only when it isn't this one", () => {
+  // 10:00Z is 6 pm in Asia/Kuala_Lumpur; 06:15Z is 2:15 pm.
+  const now = new Date("2026-10-23T10:00:00.000Z");
+  assert.equal(connectionMoment("2026-10-23T06:15:00.000Z", now), "Today, 2:15 pm");
+  assert.equal(connectionMoment(new Date("2026-10-22T01:05:00.000Z"), now), "Yesterday, 9:05 am");
+  // 23:30Z on the 21st is already the 22nd in Kuala Lumpur.
+  assert.equal(connectionMoment("2026-10-21T23:30:00.000Z", now), "Yesterday, 7:30 am");
+  assert.equal(connectionMoment("2026-10-02T06:15:00.000Z", now), "2 Oct");
+  assert.equal(connectionMoment("2025-12-31T06:15:00.000Z", now), "31 Dec 2025");
+});
+
+test("a connection's dates read as one line in those words, from Date or ISO; a missing one says so", () => {
+  const now = new Date("2026-10-23T10:00:00.000Z");
   assert.equal(
-    connectionWhen({ connectedAt: "2026-10-23T06:15:00.000Z", lastUsedAt: new Date("2026-10-23T08:02:00.000Z") }),
-    "Connected 23 Oct 2026, 2:15 pm · Last used 23 Oct 2026, 4:02 pm",
+    connectionWhen({ connectedAt: "2026-10-02T06:15:00.000Z", lastUsedAt: new Date("2026-10-23T08:02:00.000Z") }, now),
+    "Connected 2 Oct · Last used today, 4:02 pm",
   );
-  assert.equal(connectionWhen({ connectedAt: null, lastUsedAt: null }), "Connected · Not used yet");
+  assert.equal(
+    connectionWhen({ connectedAt: "2026-10-22T06:15:00.000Z", lastUsedAt: null }, now),
+    "Connected yesterday, 2:15 pm · Not used yet",
+  );
+  assert.equal(connectionWhen({ connectedAt: null, lastUsedAt: null }, now), "Connected · Not used yet");
 });
 
 test("an activity row names its app by name, else by slug, and no app as null", () => {

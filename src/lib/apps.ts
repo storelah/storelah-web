@@ -333,7 +333,10 @@ export async function tableRowsPage(tenantId: string, col: CollectionWithFields,
   return { ...page, matched: await tableCount(tenantId, col, { filters, search, range }) };
 }
 
-/** The most rows of a table with computed columns read to search it: the engine's tables (Commitments, Plan) hold tens. */
+/**
+ * The most rows a search on a locked table with computed columns reads: past it, later rows are never matched. A known
+ * limit, and fine for the engine's tables (Commitments, Plan), which hold tens.
+ */
 const MAX_COMPUTED_SEARCH = 1000;
 
 /**

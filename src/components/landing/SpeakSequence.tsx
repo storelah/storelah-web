@@ -9,9 +9,11 @@
  *     "RM 129.50"). The rest fade. What you didn't say, it works out: the category, and when.
  *  4. The row's blue tint fades; it holds, clears, and listens again.
  * The table is quiet glass on the dark: hairlines only, the amount on the right; on a phone each row is two lines, the
- * place under the item. Without script or with reduced motion: your words and the row they made, still (marketing.css).
+ * place under the item. Without script or with reduced motion: as the loop ends, the row your words made, still
+ * (marketing.css); the words themselves have dropped into it, so they show once.
  */
 import { useEffect, useId, useRef } from "react";
+import { reducedMotion } from "@/components/landing/reduced-motion";
 import { SPEAK, type SpeakCell } from "@/lib/landing";
 
 /** The wave's lines: frequency, phase, and share of the height. */
@@ -42,7 +44,7 @@ export function SpeakSequence() {
   useEffect(() => {
     const el = root.current;
     const section = el?.closest("section");
-    if (!el || !section || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    if (!el || !section || reducedMotion()) return;
     const wave = el.querySelector<SVGSVGElement>(".sp-wave")!;
     const said = el.querySelector<HTMLElement>(".sp-said")!;
     const paths = [...wave.querySelectorAll("path")];

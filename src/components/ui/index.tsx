@@ -12,7 +12,7 @@ function cx(...parts: (string | false | null | undefined)[]) {
   return parts.filter(Boolean).join(" ");
 }
 
-type ButtonVariant = "primary" | "secondary" | "ghost" | "danger";
+type ButtonVariant = "primary" | "secondary" | "ghost" | "danger" | "quiet-danger";
 type ButtonSize = "sm" | "md" | "lg";
 
 const buttonBase =
@@ -22,6 +22,8 @@ const buttonVariant: Record<ButtonVariant, string> = {
   secondary: "bg-surface text-ink hover:bg-surface-2",
   ghost: "bg-transparent text-ink-2 hover:bg-surface hover:text-ink",
   danger: "bg-bad text-bg hover:opacity-90",
+  // Grey words that turn red on hover: a destructive action that asks before it acts (the red button comes with the question).
+  "quiet-danger": "bg-transparent text-ink-2 hover:bg-bad/10 hover:text-bad",
 };
 const buttonSize: Record<ButtonSize, string> = {
   sm: "h-9 px-4 text-sm",

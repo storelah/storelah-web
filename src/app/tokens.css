@@ -19,7 +19,7 @@
   --color-accent-hover: #52525b;
   --color-accent-ink: #ffffff;
   /* Data fills inside app components: chart series, progress bars and rings, calendar chips and heatmaps, today's date.
-     Blue by default; an app's colour replaces it (themeCss). Kept apart from accent so buttons stay black. */
+     Blue by default; an app's colour replaces it (resolveThemeTokens). Kept apart from accent so buttons stay black. */
   --color-data: #2563eb;
   --color-data-ink: #ffffff;
   /* The track of pill tabs and the labels resting on it. Grey by default; solid with white labels in a colour template. */

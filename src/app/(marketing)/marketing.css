@@ -377,9 +377,9 @@ body {
 .sp-old {
   overflow: hidden;
 }
-/* Without script or with reduced motion: your words, and the row they made, still. */
+/* Without script or with reduced motion: as the loop ends, the row your words made, still. The words have dropped into
+   its cells, so they don't show above it as well (one fact, once). */
 @media (prefers-reduced-motion: reduce), (scripting: none) {
-  .sp-said .w,
   .sp-new [data-cell] {
     opacity: 1;
   }
@@ -501,17 +501,22 @@ body {
 .tool[aria-expanded="true"] .chev {
   transform: rotate(90deg);
 }
+/* Folded, it is gone for a screen reader too: hidden once the fold has closed, shown as soon as it opens. */
 .tool-detail {
   display: grid;
   grid-template-rows: 0fr;
   opacity: 0;
+  visibility: hidden;
   transition:
     grid-template-rows 0.25s ease,
-    opacity 0.25s ease;
+    opacity 0.25s ease,
+    visibility 0s linear 0.25s;
 }
 .tool-detail.open {
   grid-template-rows: 1fr;
   opacity: 1;
+  visibility: visible;
+  transition-delay: 0s;
 }
 .tool-detail > div {
   overflow: hidden;
@@ -1303,26 +1308,37 @@ a.tcard:hover .go {
   height: 8px;
   border-radius: 50%;
 }
+/* The week as the phone draws it: one white table, four days a row, its cells touching with hairlines between them
+   (each cell's own right and bottom line), round only at its outer corners, the eighth cell blank. On the white page it
+   takes a hairline edge of its own, as the tick's row does. */
 .mweek {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 6px;
   max-width: 27rem;
+  overflow: hidden;
+  border: 1px solid #ececee;
+  border-radius: 12px;
+  background: #ffffff;
 }
-.mweek .tile {
+.mweek > span {
   display: grid;
   align-content: start;
   gap: 1px;
-  min-height: 76px;
-  padding: 9px 8px;
-  border-radius: 12px;
-  background: var(--color-surface);
+  min-height: 80px;
+  padding: 9px 7px;
+  border: 0 solid #ececee;
   color: var(--color-ink-2);
   font-size: 12px;
   line-height: 18px;
 }
+.mweek > :not(:nth-child(4n)) {
+  border-right-width: 1px;
+}
+.mweek > :nth-child(-n + 4) {
+  border-bottom-width: 1px;
+}
 /* The day picked, tinted as the phone tints it: the app's own colour (the tour's accent) at 12% on white, or the blue. */
-.mweek .tile.on {
+.mweek > .on {
   background: color-mix(in srgb, var(--tour-accent, var(--color-b2)) 12%, #ffffff);
 }
 .mweek b {
@@ -1335,6 +1351,10 @@ a.tcard:hover .go {
   display: block;
   font-size: 12px;
   white-space: nowrap;
+}
+.mweek small.free {
+  color: var(--color-ink-3);
+  font-size: 13px;
 }
 .mweek em {
   font-size: 15px;
@@ -1505,12 +1525,9 @@ a.tcard:hover .go {
     gap: 4px 18px;
     font-size: 14px;
   }
-  .mweek {
-    gap: 5px;
-  }
-  .mweek .tile {
+  .mweek > span {
     min-height: 70px;
-    padding: 7px;
+    padding: 7px 6px;
   }
   .mweek small {
     font-size: 11px;

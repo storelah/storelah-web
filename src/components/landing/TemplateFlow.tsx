@@ -1,29 +1,23 @@
 "use client";
 
 /**
- * A template's tour (/tour/[slug]): its story told down the left, one short line a step, while its phone (DemoPhone,
- * the app's approved design, docs/design/expenses-template/poc.html) keeps up on the right, pinned. The step in view
- * goes to the phone; its lines come in as it arrives, figures counting up to what the phone itself shows. The tour
+ * A template's tour (/tour/[slug]): its story told down the left, one short line a step, while its phone (DemoPhone:
+ * public/landing/phone.html, a copy of docs/design/expenses-template/poc.html plus the landing's demo additions) keeps
+ * up on the right, pinned. The step in view goes to the phone; its lines come in as it arrives, figures counting up to what the phone itself shows. The tour
  * opens and closes on the mesh gradient, full bleed, its line in white; the steps between stay white. On a phone the
  * phone pins to the top, smaller, and the lines pass beneath it; while the first or last line is in view and has
  * reached it, the phone sits on the mesh too. Without script or with reduced motion every line is simply there. With
  * reduced motion nothing pins either (docs/design/ui-libraries.md): the phone stands still on the tour's last step, the
  * lines are one column beside it (under it on a phone) that scrolls freely, and the bands hold no WebGL (MeshBackdrop).
  */
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useRef, useState } from "react";
 import { DemoPhone, type DemoMessage } from "@/components/landing/DemoPhone";
 import { MeshBackdrop } from "@/components/landing/MeshBackdrop";
+import { reducedMotion as reduced, useReducedMotionLive } from "@/components/landing/reduced-motion";
 import { cx } from "@/components/ui";
 import type { FlowFig, FlowStep, FlowViz, Tour, WeekDay } from "@/lib/landing";
 
 type Figures = Record<string, string>;
-const REDUCE = "(prefers-reduced-motion: reduce)";
-const reduced = () => window.matchMedia(REDUCE).matches;
-function subscribeReduced(onChange: () => void) {
-  const mq = window.matchMedia(REDUCE);
-  mq.addEventListener("change", onChange);
-  return () => mq.removeEventListener("change", onChange);
-}
 const narrow = () => window.matchMedia("(max-width: 767px)").matches;
 const number = (s: string) => Number(s.replace(/[^\d.]/g, "")) || 0;
 /** A step's pieces come in one after another: `--d` is each one's delay in ms. */
@@ -169,10 +163,11 @@ function Viz({ viz, figures, week }: { viz: FlowViz; figures: Figures; week: Wee
         </div>
       );
     case "week":
+      // One table, as the phone's week: four days a row, hairlines between, the eighth cell blank.
       return (
-        <div className="viz mweek" role="group" aria-label={viz.label}>
-          {(week ?? viz.days).map((d, i) => (
-            <span key={d.day} className={cx("tile ri", d.day === viz.highlight && "on")} style={delay(160 + i * 70)}>
+        <div className="viz mweek ri" role="group" aria-label={viz.label} style={delay(160)}>
+          {(week ?? viz.days).map((d) => (
+            <span key={d.day} className={cx(d.day === viz.highlight && "on")}>
               <b>{d.day}</b>
               {d.work > 0 && (
                 <small>
@@ -184,9 +179,10 @@ function Viz({ viz, figures, week }: { viz: FlowViz; figures: Figures; week: Wee
                   <em className="p">{d.personal}</em> {viz.words.personal}
                 </small>
               )}
-              {!d.work && !d.personal && <small>{viz.words.free}</small>}
+              {!d.work && !d.personal && <small className="free">{viz.words.free}</small>}
             </span>
           ))}
+          <span aria-hidden />
         </div>
       );
     case "tick":
@@ -226,7 +222,7 @@ export function TemplateFlow({ tour }: { tour: Tour }) {
   const intro = useRef<HTMLDivElement>(null);
   const closing = useRef<HTMLDivElement>(null);
   const [active, setActive] = useState(tour.first);
-  const still = useSyncExternalStore(subscribeReduced, reduced, () => false);
+  const still = useReducedMotionLive(false);
   const [meshy, setMeshy] = useState(false);
   const [figures, setFigures] = useState<Figures>({});
   const [week, setWeek] = useState<WeekDay[] | null>(null);
@@ -346,11 +342,8 @@ export function TemplateFlow({ tour }: { tour: Tour }) {
       root.style.scrollBehavior = "";
       moving = false;
     };
+    // Only the wheel calls it, and the wheel steps aside under reduced motion (onWheel), so it always glides.
     const move = (to: number) => {
-      if (reduced()) {
-        jump(to);
-        return;
-      }
       // Snapping would pull each frame of the glide to a stop, so it rests until the glide lands on one.
       moving = true;
       root.style.scrollSnapType = "none";
@@ -399,7 +392,7 @@ export function TemplateFlow({ tour }: { tour: Tour }) {
     const read: Figures = {};
     for (const [k, v] of Object.entries(f)) if (typeof v === "string") read[k] = v;
     setFigures(read);
-    if (isWeek(f.tiles)) setWeek(f.tiles);
+    if (isWeek(f.week)) setWeek(f.week);
   };
 
   const isOn = (i: number) => still || active === i + 1;

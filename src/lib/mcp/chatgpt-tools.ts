@@ -4,7 +4,7 @@
  * for deep research and company knowledge. Any client may call them; all three only read.
  *
  * search and fetch work over the person's own entries and tables. Ids are ours and opaque to ChatGPT:
- * `entry:<uuid>` and `table:<app slug>/<table key>`. Urls open the app page in Storelah (the person's own data view),
+ * `entry:<uuid>` and `table:<app slug>/<table key>`. Urls open the table on its app page in Storelah (`?t=`),
  * absolute so ChatGPT can cite them.
  */
 import { eq } from "drizzle-orm";
@@ -24,8 +24,8 @@ export const MAX_SEARCH_RESULTS = 20;
 /** Entries a table's fetch lists. */
 const TABLE_FETCH_ROWS = 20;
 
-/** Where an app's entries are in Storelah: absolute, so a citation opens it. */
-export const appDataUrl = (slug: string) => `${env.publicBaseUrl()}/apps/${encodeURIComponent(slug)}?view=data`;
+/** Where a table's entries are in Storelah, its tab on the app page: absolute, so a citation opens it. */
+export const appDataUrl = (slug: string, table: string) => `${env.publicBaseUrl()}/apps/${encodeURIComponent(slug)}?t=${encodeURIComponent(table)}`;
 
 /** A value as a person reads it, as the app shows it (the shared formatValue: "RM 5.00", "5 Oct 2026", "Food"), or null when empty. */
 function shown(f: Field, v: unknown): string | null {
@@ -79,7 +79,7 @@ const searchTool: ToolDef<z.ZodObject<{ query: z.ZodString }>> = {
     const results: { id: string; title: string; url: string }[] = [];
     for (const col of schema.cols) {
       const hay = `${col.app.name} ${col.app.slug} ${col.label} ${col.key} ${col.description}`.toLowerCase();
-      if (q.split(/\s+/).every((w) => hay.includes(w))) results.push({ id: `table:${col.app.slug}/${col.key}`, title: `${col.app.name} · ${col.label} (${col.recordCount} entries)`, url: appDataUrl(col.app.slug) });
+      if (q.split(/\s+/).every((w) => hay.includes(w))) results.push({ id: `table:${col.app.slug}/${col.key}`, title: `${col.app.name} · ${col.label} (${col.recordCount} entries)`, url: appDataUrl(col.app.slug, col.key) });
     }
     // The newest matches of every table (by its date, else when made), then the newest of all: each table reads at
     // most MAX_SEARCH_RESULTS rows from its date index, so the merge is bounded by tables x 20.
@@ -87,7 +87,7 @@ const searchTool: ToolDef<z.ZodObject<{ query: z.ZodString }>> = {
     for (const col of schema.cols) {
       const sort = col.dateFieldKey ? { field: col.dateFieldKey, direction: "desc" as const } : undefined;
       const page = await entryPage(caller.tenantId, col, { match: "all", conditions: [], range: null, search: query.trim() }, { sort, limit: MAX_SEARCH_RESULTS, count: false });
-      for (const r of page.rows) found.push({ at: r.occurredAt.getTime(), hit: { id: `entry:${r.id}`, title: `${col.app.name} · ${entryTitle(col, r)}`, url: appDataUrl(col.app.slug) } });
+      for (const r of page.rows) found.push({ at: r.occurredAt.getTime(), hit: { id: `entry:${r.id}`, title: `${col.app.name} · ${entryTitle(col, r)}`, url: appDataUrl(col.app.slug, col.key) } });
     }
     found.sort((a, b) => b.at - a.at);
     for (const f of found) results.push(f.hit);
@@ -109,7 +109,7 @@ const fetchTool: ToolDef<z.ZodObject<{ id: z.ZodString }>> = {
       const { rec, col } = await entryWithTable(caller, id.slice("entry:".length));
       const text = [`${col.app.name} · ${col.label} #${rec.seq}, ${zoned(rec.occurredAt)}`, ...entryLines(col, rec)].join("\n");
       return {
-        result: { id, title: `${col.app.name} · ${entryTitle(col, rec)}`, text, url: appDataUrl(col.app.slug), metadata: { app: col.app.slug, table: col.key, seq: rec.seq, occurred_at: zoned(rec.occurredAt), entry_id: rec.id } },
+        result: { id, title: `${col.app.name} · ${entryTitle(col, rec)}`, text, url: appDataUrl(col.app.slug, col.key), metadata: { app: col.app.slug, table: col.key, seq: rec.seq, occurred_at: zoned(rec.occurredAt), entry_id: rec.id } },
         appSlug: col.app.slug,
         userData: true,
       };
@@ -124,7 +124,7 @@ const fetchTool: ToolDef<z.ZodObject<{ id: z.ZodString }>> = {
       `Newest ${page.rows.length}:`,
       ...page.rows.map((r) => `- #${r.seq} ${zoned(r.occurredAt).slice(0, 10)}: ${entryLines(col, r).join("; ")}`),
     ].join("\n");
-    return { result: { id, title: `${col.app.name} · ${col.label}`, text, url: appDataUrl(col.app.slug), metadata: { app: col.app.slug, table: col.key, entry_count: page.total } }, appSlug: col.app.slug, userData: true };
+    return { result: { id, title: `${col.app.name} · ${col.label}`, text, url: appDataUrl(col.app.slug, col.key), metadata: { app: col.app.slug, table: col.key, entry_count: page.total } }, appSlug: col.app.slug, userData: true };
   },
 };
 
