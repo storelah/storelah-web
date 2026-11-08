@@ -2,11 +2,11 @@
 
 /**
  * A template's tour (/tour/[slug]): its story told down the left, one short line a step, while its phone (DemoPhone,
- * the approved app itself) keeps up on the right, pinned. The step in view goes to the phone; its lines come in as it
- * arrives, figures counting up to what the phone itself shows. The tour opens and closes on the mesh gradient, full
- * bleed, its line in white; the steps between stay white. On a phone the phone pins to the top, smaller, and the
- * lines pass beneath it; while the first or last line is in view and has reached it, the phone sits on the mesh too.
- * Without script or with reduced motion every line is simply there.
+ * the app's latest design, the Expenses artifact's v65) keeps up on the right, pinned. The step in view goes to the
+ * phone; its lines come in as it arrives, figures counting up to what the phone itself shows. The tour opens and closes
+ * on the mesh gradient, full bleed, its line in white; the steps between stay white. On a phone the phone pins to the
+ * top, smaller, and the lines pass beneath it; while the first or last line is in view and has reached it, the phone
+ * sits on the mesh too. Without script or with reduced motion every line is simply there.
  */
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useMotionValue } from "motion/react";

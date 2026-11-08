@@ -106,7 +106,7 @@ export const TOURS: Tour[] = [
     card: "/landing/templates/expenses.webp",
     demo: "setup",
     first: 0,
-    phoneTitle: "Setting up Expenses: salary, commitments, what to keep, and the daily rate",
+    phoneTitle: "Setting up Expenses: salary, commitments, what to keep and the daily rate, then the app opened",
     intro: "Let’s start with our Expenses template.",
     steps: [
       { line: "Your salary", big: { fig: "salary", value: "3,300", prefix: "RM" } },
@@ -150,7 +150,7 @@ export const TOURS: Tour[] = [
     card: "/landing/templates/todo.webp",
     demo: "todostory",
     first: 1,
-    phoneTitle: "To-do: the two lists, a to-do said and saved, the week, and one ticked off",
+    phoneTitle: "To-do: the two lists, a to-do said and saved, the week and one ticked off, then the app opened",
     // To-do's orange, as its header and ticks on the phone.
     accent: "#f76707",
     intro: "Our To-do template.",

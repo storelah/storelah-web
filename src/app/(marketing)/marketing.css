@@ -1344,8 +1344,9 @@ a.tcard:hover .go {
   font-size: 12px;
   line-height: 18px;
 }
+/* The day picked, tinted as the phone tints it: the app's own colour (the tour's accent) at 12% on white, or the blue. */
 .mweek .tile.on {
-  background: color-mix(in srgb, var(--color-b2) 12%, #ffffff);
+  background: color-mix(in srgb, var(--tour-accent, var(--color-b2)) 12%, #ffffff);
 }
 .mweek b {
   margin-bottom: 2px;

@@ -3526,6 +3526,11 @@ table.ltable { table-layout: fixed; border-collapse: separate; border-spacing: 0
 /* A demo runs: the landing page shows Claude only as plain words, so the Claude button (its mark) is left out of every
    app's bar, Expenses' and To-do's alike; the gear stays. */
 html.demo #claude-btn, html.demo .claudeb, html.demo [data-act="claude"] { display: none !important; }
+/* The landing scales the phone down (to under half on a phone), so an app's coloured bar (a layer of its own, for its
+   glass) and the block under it (the title and the switch) meet on a fraction of a device pixel, and the white page
+   shows through as a faint line between them. The block reaches 4px up under the bar, which covers it, so the two never
+   meet edge to edge at any scale; nothing moves. */
+html.embed .apage.app-hd .app-hero { margin-top: -4px; padding-top: 20px; }
 /* Room for what the demo draws over the receipt. */
 html.demo .paper .rhead, html.demo .paper .rows, html.demo .paper .rlist { position: relative; }
 /* Listening, as Home draws it on the receipt: "Listening" with a light sweeping through it, and the time so far. */
@@ -3598,6 +3603,7 @@ html.embed.demo-tips #tip:not([hidden]) { display: block !important; }
   const postFigures = (f) => { figures = Object.assign(figures || {}, f); post({ figures: f }); };
   const hello = () => post(figures ? { state: "ready", figures } : { state: "ready" });
   const H = 852;
+  const SBAR = 54; // the status bar, over the top of every screen
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
   const el = (html) => { const t = document.createElement("template"); t.innerHTML = html.trim(); return t.content.firstElementChild; };
   const $ = (id) => document.getElementById(id);
@@ -3666,6 +3672,27 @@ html.embed.demo-tips #tip:not([hidden]) { display: block !important; }
     const floor = Math.min(visible * H, under ? b.top - d.top : H) - air - (view.getBoundingClientRect().top - d.top);
     return clamp(at(node) + node.offsetHeight - floor, 0, maxScroll());
   }
+  // The app's own deferred moves (a list eased into view a beat after a tap, a pager's last nudge, a toast's end) and its
+  // smooth scrolls of the screen would run outside this clock and could move a screen after a step has been set straight.
+  // So its timers are kept track of, and a step set straight drops those still waiting (dropTimers); its smooth scrolls
+  // of the screen run as this clock's tweens, which stand still with it and stop with cancel().
+  const appTimers = new Map();
+  let timerSeq = 0;
+  const nativeSet = window.setTimeout.bind(window), nativeClear = window.clearTimeout.bind(window);
+  window.setTimeout = (fn, ms, ...args) => {
+    const id = nativeSet(() => { appTimers.delete(id); if (typeof fn === "function") fn(...args); }, ms);
+    appTimers.set(id, ++timerSeq);
+    return id;
+  };
+  window.clearTimeout = (id) => { appTimers.delete(id); nativeClear(id); };
+  // Drops the app's timers still waiting, or only those set after `since` (a timerSeq read before a tap).
+  function dropTimers(since = 0) { appTimers.forEach((seq, id) => { if (seq > since) { nativeClear(id); appTimers.delete(id); } }); }
+  const nativeScrollTo = view.scrollTo.bind(view);
+  view.scrollTo = (a, b) => {
+    if (reduce || !a || typeof a !== "object" || a.behavior !== "smooth") return nativeScrollTo(a, b);
+    const from = view.scrollTop, to = clamp(a.top == null ? from : a.top, 0, maxScroll());
+    if (Math.abs(to - from) >= 1) also(tween(clamp(250 + Math.abs(to - from) * 0.8, 300, 600), (k) => { view.scrollTop = from + (to - from) * k; }, out));
+  };
   function scrollView(to, ms) {
     const from = view.scrollTop;
     to = clamp(clearTitle(to), 0, maxScroll());
@@ -3707,9 +3734,11 @@ html.embed.demo-tips #tip:not([hidden]) { display: block !important; }
   }
   // A scripted tap is a click, never a key press (detail 1), so the app never moves focus for a keyboard; SVG parts too.
   const fire = (n) => n.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, view: window, detail: 1 }));
-  // `pt` (display coordinates) aims at a spot inside a big target, such as one slice of a ring.
+  // `pt` (display coordinates) aims at a spot inside a big target, such as one slice of a ring. `click`: false for a press
+  // only, or a function that does the click itself.
   async function tap(node, click = true, pt = null) {
-    if (reduce) { if (click) fire(node); return; }
+    const go = () => { if (typeof click === "function") click(); else if (click) fire(node); };
+    if (reduce) { go(); return; }
     const r = node.getBoundingClientRect(), d = display.getBoundingClientRect();
     const x = pt ? pt.x : r.left + r.width / 2 - d.left, y = pt ? pt.y : r.top + r.height / 2 - d.top;
     curGen++;
@@ -3722,7 +3751,7 @@ html.embed.demo-tips #tip:not([hidden]) { display: block !important; }
     display.append(ring);
     also(tween(360, (k) => { ring.style.opacity = String(1 - k); ring.style.transform = `scale(${0.45 + 0.75 * k})`; }, out).then(() => ring.remove()));
     await tween(100, (k) => place(1 - 0.12 * k), out);
-    if (click) fire(node);
+    go();
     await tween(150, (k) => place(0.88 + 0.12 * k), out);
     curIdle();
   }
@@ -3865,7 +3894,7 @@ html.embed.demo-tips #tip:not([hidden]) { display: block !important; }
     const open = openOf(app), y = fitScroll(open, 12);
     if (y > view.scrollTop) await scrollView(y, 700);
     await sleep(250);
-    await tap(openOf(app));
+    await tap(open);
     await sleep(300);
     view.scrollTop = 0;
   }
@@ -3945,7 +3974,7 @@ html.embed.demo-tips #tip:not([hidden]) { display: block !important; }
   // Forward by one step plays it; anything else (back, or a jump) sets that step's finished state straight away.
   function story(STATE, FWD, first) {
     let cur = null, want = first, busy = false, target = null;
-    const settle = (n) => { cancel(); quiet(); toast(null); const from = cur; STATE(n); cur = n; if (from !== null && from !== n) slideIn(n < from ? -1 : 1); };
+    const settle = (n) => { cancel(); dropTimers(); quiet(); toast(null); const from = cur; STATE(n); cur = n; if (from !== null && from !== n) slideIn(n < from ? -1 : 1); };
     async function kick() {
       if (busy) return;
       busy = true;
@@ -4043,7 +4072,7 @@ html.embed.demo-tips #tip:not([hidden]) { display: block !important; }
     // Today's groceries, and Home scrolled only as far as that row needs, never so far that the app's name at the top of
     // Home goes under the status bar.
     const groceries = () => [...$("td-wk-day").querySelectorAll(".trow")].find((x) => x.querySelector(".tt").textContent === "Buy groceries");
-    const toRow = (row) => Math.min(fitScroll(row), Math.max(0, at(view.querySelector('[data-h="head"]')) - 54));
+    const toRow = (row) => Math.min(fitScroll(row), Math.max(0, at(view.querySelector('[data-h="head"]')) - SBAR));
     const STATE = (n) => {
       P.reset();
       const S = P.S, td = S.td;
@@ -4096,9 +4125,11 @@ html.embed.demo-tips #tip:not([hidden]) { display: block !important; }
           // The week glides back before its Today tile is where the cursor aims.
           await sleep(420);
           if (!P.S.td.dayOpen) {
-            await tap(view.querySelector('#td-wk-pager .wk-page[data-w="0"] .wt.now'));
-            // The app eases its own list into view first.
-            await sleep(650);
+            // The tap opens the list; the app would then ease it a few pixels into view, but Home stays at its top here
+            // (the list already shows whole), so that deferred move is dropped.
+            const today = view.querySelector('#td-wk-pager .wk-page[data-w="0"] .wt.now');
+            await tap(today, () => { const mark = timerSeq; fire(today); dropTimers(mark); });
+            await sleep(400);
           }
           const row = groceries();
           await scrollView(toRow(row), 300);
@@ -4137,8 +4168,7 @@ html.embed.demo-tips #tip:not([hidden]) { display: block !important; }
   function openOverview() {
     P.reset();
     show("home");
-    fire(view.querySelector('.hslide[data-app="expenses"] [data-act="open"]'));
-    view.scrollTop = 0;
+    openNow("expenses");
   }
   async function visuals() {
     if (reduce) { openOverview(); return; }
@@ -4147,12 +4177,8 @@ html.embed.demo-tips #tip:not([hidden]) { display: block !important; }
       show("home");
       quiet();
       await sleep(1100);
-      const open = slideOf("expenses").querySelector('[data-act="open"]');
-      const y = at(open) + 20;
-      if (y > seen() - 30) await scrollView(y - (seen() - 30), 700);
-      await sleep(250);
-      await tap(open);
-      await sleep(1300);
+      await openFromHome("expenses");
+      await sleep(1000);
       const S = P.S;
       // 1. The biggest day so far on the daily chart: its figure comes up over the bar.
       const page = $("day-pager").querySelector(`.day-page[data-o="${S.calO}"]`);
