@@ -248,8 +248,8 @@ async function main() {
     const homeCards = (await get("appData", routes.appData(setupSlug, { surface: "home" }))) as Results;
     const homeOnly = Object.values(homeCards.components);
     expect(
-      homeOnly.length === 2 && homeOnly.filter((c) => c.data?.pages).every((c) => Object.keys(c.data!.pages!).length === 1),
-      "?surface=home sends Today, and Daily spending with its current page only",
+      homeOnly.length === 3 && homeOnly.filter((c) => c.data?.pages).every((c) => Object.keys(c.data!.pages!).length === 1),
+      "?surface=home sends the pay month's sentence, Today, and Daily spending, each pager with its current page only",
     );
     const pagerId = Object.keys(cards.components).find((id) => !(id in homeCards.components))!;
     const onePage = (await get("componentData", routes.componentData(pagerId, { page: 0 }))) as { data: { pages: Record<string, unknown> } };

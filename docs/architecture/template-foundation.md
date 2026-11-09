@@ -255,8 +255,9 @@ presets. Salary breakdown's ring:
 
 A read's `sort` is `{ field, direction, then? }`: `then` is a second field for rows the first leaves level, in the same
 direction, before the entry number (To-do's sets: by day, then by time, so two to-dos on one day come in the order of
-the day). A read with `home: false` is left out of Home's batch (`?surface=home`) when Home shows none of it: To-do's
-sets, which only the app page opens. Neither carries a `since`: an older build ignores them.
+the day). A read with `home: false` is left out of Home's batch (`?surface=home`) when Home shows none of it (since
+revision 3 To-do's sets feed Home's summary too, so none of the templates' reads has it). Neither carries a `since`: an
+older build ignores them.
 
 To-do's Done this week counts `{ "by": "calendar", "preset": "week", "field": "done_at" }` and compares with the same plus
 `"offset": -1, "toDate": true`. Other tables go through `lintRelated`, so `planFieldRemoval` sees them.
@@ -430,7 +431,7 @@ Everything below is drawn on mobile, except that `taskRows` has only its schema 
 | To-do's week | **November**, "This week" under it, ‹ › of 32 px | `monthHeader` with `size: "page"`, `sub`, over the page's `title` and `range` |
 | | Seven tiles, four a row: the day, "2 Work" and "2 Personal" in grey, or a tick; Today's badge on its corner; the picked one tinted; a dot per week of the month | `weekTiles`, with tones `list1` and `list2`, `set` and `dots` |
 | | "Today 15th Nov" folding open, then Work's to-dos and Personal's: tick, title, type, time badge | `dayList` (rows tap `openRow`, ticks `toggleDone`) |
-| | In its place, a set: "Overdue" or "Upcoming", "16 to-dos", its to-dos by day, "Work · Task" under each | `dayList` with `sets`, `set`, `tomorrow`, `one`, `many`, `allDone` |
+| | In its place, a set: "Overdue", "Today", "Tomorrow" or "This week", "4 to-dos", its to-dos by day (no day over a one-day set's), "Work · Task" under each | `dayList` with `sets`, `set`, `tomorrow`, `one`, `many`, `allDone` |
 | To-do's month | **15** large, "November 2026" under it, ‹ › level with it | `monthHeader` with `size: "day"`, `pick` (older builds: "This November" with its `key`) |
 | | Weekday bar, grid with the months either side left empty, today, a badge per list under each date, the picked date, the key under it | `monthGrid` with `key` |
 | | **15th November** to-dos, a card per list ("2 to do" or "All done") opening into its rows | `listCards` |
