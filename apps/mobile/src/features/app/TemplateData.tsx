@@ -36,7 +36,7 @@ import { Banner } from "@/ui/Banner";
 import { Icon } from "@/ui/Icon";
 import { PressableScale } from "@/ui/Pressable";
 import { Text } from "@/ui/Text";
-import { BAR_GLASS, COLORS, FONTS, PLACEHOLDER, SECONDARY_TEXT } from "@/ui/tokens";
+import { BAR_GLASS, COLORS, FONTS, PLACEHOLDER, SECONDARY_TEXT, useLook } from "@/ui/tokens";
 
 const SEARCH_WAIT_MS = 250;
 /** The bar's own height, without the phone's foot. */
@@ -182,6 +182,9 @@ function DataBar({
   );
 }
 
+/** The widest a list's What column grows (`poc.html` tdDataView). */
+const LIST_WHAT_MAX = 200;
+
 /** One table: its rows, its search and its bar. */
 function Table({
   bundle,
@@ -245,9 +248,11 @@ function Table({
     () => (locked ? matchTableRows(all.rows, query) : (hits ?? all.rows)),
     [locked, all.rows, hits, query],
   );
+  // To-do's What is at most 200 wide (`poc.html` tdDataView); every other table's first column 220.
+  const firstMax = listsOf(bundle.app.config).length > 0 ? LIST_WHAT_MAX : undefined;
   const widths = useMemo(
-    () => columnWidths(all.columns, [...all.rows, ...(hits ?? [])], measureCell),
-    [all.columns, all.rows, hits],
+    () => columnWidths(all.columns, [...all.rows, ...(hits ?? [])], measureCell, firstMax),
+    [all.columns, all.rows, hits, firstMax],
   );
   const reader = searching ? found : base;
   const n = locked ? shown.length : (found.data?.pages[0]?.matched ?? shown.length);
@@ -263,6 +268,7 @@ function Table({
   });
   const press = useCallback((row: TableRowModel) => setDrawer({ kind: "row", id: row.id }), []);
   const swipeDelete = useCallback((row: TableRowModel) => void remove(row.id), [remove]);
+  const look = useLook();
   const { bottom } = useSafeAreaInsets();
   const barHeight = BAR + Math.max(bottom, 34);
   const hasForm = !!data.add;
@@ -277,7 +283,14 @@ function Table({
         keyboardShouldPersistTaps="handled"
         scrollIndicatorInsets={{ top: topInset, bottom: barHeight }}
         contentContainerStyle={{ paddingTop: topInset, paddingBottom: barHeight + 16 }}
-        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} progressViewOffset={topInset} />}
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={onRefresh}
+            progressViewOffset={topInset}
+            tintColor={look.header && topInset ? COLORS.paperInk : undefined}
+          />
+        }
         testID="app-scroll"
       >
         <View style={styles.page}>

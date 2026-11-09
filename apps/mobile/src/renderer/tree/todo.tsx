@@ -17,7 +17,7 @@ import { COLORS, FONTS, SECONDARY_TEXT } from "@/ui/tokens";
 import type { Collection } from "../views/view";
 import { useTree, type TreeNode } from "./bind";
 import { TickGlyph } from "./icons";
-import { DAY_LOOK } from "./look";
+import { useDayLook } from "./look";
 import { stateOnPage } from "./store";
 
 /** A list as a To-do block names it: its words, its days read, its tone, and the field under a to-do's title. */
@@ -65,22 +65,25 @@ export function pickedDay(
 /** The lists a block names. */
 export const listsIn = (node: TreeNode): ListSpec[] => (Array.isArray(node.lists) ? (node.lists as ListSpec[]) : []);
 
+/** The name of the read a reference names: `$read.work` is `work`. */
+export const readName = (ref: string): string => ref.replace(/^\$read\./, "");
+
 /**
- * The table a list's read is of, so a row's field reads in its own words (Work's "meeting" is "Meeting"): the card's
- * own, else the app's other table of that key. A template's preview has only the card's.
+ * The table a read is of (by its reference, `$read.work`), so a row's field reads in its own words (Work's "meeting" is
+ * "Meeting"): the card's own, else the app's other table of that key. A template's preview has only the card's.
  */
-function useListCol(): (list: ListSpec) => Collection | undefined {
+export function useReadCol(): (ref: string) => Collection | undefined {
   const { config, col, slug } = useTree();
   const { data: bundle } = useAppBundle(slug);
   const reads = (config.reads ?? {}) as Record<string, { table?: string }>;
-  return (list) => {
-    const table = reads[list.days.replace(/^\$read\./, "")]?.table ?? config.collection;
+  return (ref) => {
+    const table = reads[readName(ref)]?.table ?? config.collection;
     return table === col.key ? col : bundle?.collections.find((c) => c.key === table);
   };
 }
 
 /** A row's field in the words its table shows it in. */
-function fieldWords(col: Collection | undefined, key: string | undefined, row: BlockRow): string {
+export function fieldWords(col: Collection | undefined, key: string | undefined, row: BlockRow): string {
   if (!key) return "";
   const field = col?.fields.find((f) => f.key === key) as TableField | undefined;
   const value = row.data[key];
@@ -100,12 +103,12 @@ type RowsProps = {
 /** The to-dos of `days`, each list's in order, a list cut at its read's rows ending with its `more` line. */
 export function TodoRows({ node, days, scope, named, padded }: RowsProps) {
   const { config, run } = useTree();
-  const colOf = useListCol();
+  const colOf = useReadCol();
   const timeField = typeof node.timeField === "string" ? node.timeField : undefined;
   return days
     .filter((d) => d.rows.length > 0)
     .map(({ list, rows, count }, k) => {
-      const col = colOf(list);
+      const col = colOf(list.days);
       const left = count - rows.length;
       return (
         <View key={list.label} testID={`list-${list.label}`}>
@@ -160,6 +163,7 @@ export function TodoRow({
   onTick: () => void;
   testID: string;
 }) {
+  const day = useDayLook();
   return (
     <View style={[styles.row, line ? styles.line : null]} testID={testID}>
       <Pressable
@@ -168,7 +172,7 @@ export function TodoRow({
         accessibilityState={{ checked: done }}
         hitSlop={10}
         onPress={onTick}
-        style={[styles.tick, done ? styles.ticked : null]}
+        style={[styles.tick, done ? { backgroundColor: day.today, borderColor: day.today } : null]}
         testID={`${testID}-tick`}
       >
         {done ? <TickGlyph color={COLORS.accentInk} /> : null}
@@ -188,7 +192,7 @@ export function TodoRow({
           {sub ? <Text style={styles.sub}>{sub}</Text> : null}
         </View>
         {time ? (
-          <View style={styles.badge}>
+          <View style={[styles.badge, { backgroundColor: day.timeBadge }]}>
             <Text style={styles.time} tabular>
               {time}
             </Text>
@@ -217,13 +221,12 @@ const styles = StyleSheet.create({
     borderWidth: 1.5,
     borderColor: COLORS.ink3,
   },
-  ticked: { backgroundColor: DAY_LOOK.today, borderColor: DAY_LOOK.today },
   words: { flex: 1, minWidth: 0 },
   title: { fontFamily: FONTS.regular, fontSize: 17, lineHeight: 22, color: COLORS.ink },
   done: { color: SECONDARY_TEXT, textDecorationLine: "line-through" },
   // `.tags`: 3 under the title.
   sub: { marginTop: 3, fontFamily: FONTS.regular, fontSize: 14, lineHeight: 18, color: SECONDARY_TEXT },
-  badge: { height: 24, paddingHorizontal: 8, borderRadius: 8, backgroundColor: DAY_LOOK.timeBadge },
+  badge: { height: 24, paddingHorizontal: 8, borderRadius: 8 },
   time: { fontFamily: FONTS.medium, fontSize: 13, lineHeight: 24, color: COLORS.ink2 },
   more: { paddingVertical: 8, fontFamily: FONTS.regular, fontSize: 14, lineHeight: 18, color: SECONDARY_TEXT },
 });

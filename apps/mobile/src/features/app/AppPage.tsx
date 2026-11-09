@@ -3,17 +3,20 @@
 // cards stacked under the bar, in a plain ScrollView padded clear of the floating dock. While the page is focused the
 // capture dock files into this app. Three views: Overview and Data, switched by the "Overview | Data" control under
 // the bar, and Settings behind the bar's gear; an old link to Recordings opens the Overview.
-import { Stack, useFocusEffect, useRouter, type Href } from "expo-router";
+import { Stack, useFocusEffect, useNavigation, useRouter, type Href } from "expo-router";
 import { useQueryClient } from "@tanstack/react-query";
-import { useCallback, useLayoutEffect, useMemo, useRef, useState, type ReactElement } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactElement } from "react";
 import { RefreshControl, StyleSheet, View, type NativeScrollEvent, type NativeSyntheticEvent } from "react-native";
 import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
-import { useSharedValue } from "react-native-reanimated";
+import { useAnimatedReaction, useSharedValue } from "react-native-reanimated";
 
+import { listsOf } from "@storelah/shared/templates/data-view";
 import { isLayoutFixed } from "@storelah/shared/templates/spec";
 import { activeTheme } from "@storelah/shared/theme/palettes";
 
 import { useFloatingTabBarInset } from "@/features/shell/FloatingTabBar";
+import { onlyLook, useHomeLooks } from "@/features/shell/home-looks";
+import { useHomeShown } from "@/features/shell/home-shown";
 import { ReadOnlyNotice } from "@/features/shell/ReadOnlyNotice";
 import { ApiFailure } from "@/lib/api/client";
 import { useAppBundle } from "@/lib/api/queries/apps";
@@ -30,7 +33,7 @@ import { useDockTarget } from "@/store/dock-target";
 import { Banner } from "@/ui/Banner";
 import { PortalScope } from "@/ui/Portal";
 import { Skeleton } from "@/ui/Skeleton";
-import { AppThemeProvider, COLORS, RADII, SPACE } from "@/ui/tokens";
+import { AppThemeProvider, COLORS, LookProvider, lookOf, RADII, SPACE } from "@/ui/tokens";
 
 import { BarTitle, SettingsButton } from "./AppHeader";
 import { ConnectSheet, useClaudeConnected } from "./ConnectSheet";
@@ -58,6 +61,9 @@ const SWITCH = [
 ] as const satisfies { value: PageView; label: string }[];
 
 const noop = () => {};
+
+/** An app of lists (To-do), whose rows are to-dos. */
+const hasLists = (config: unknown): boolean => listsOf(config).length > 0;
 
 function Loading() {
   return (
@@ -128,8 +134,14 @@ export function AppPage({
     toCard,
     showFoot,
     toEnd,
-  } = useScrollAnchor(slug, view === "overview", isLayoutFixed(bundle?.app.config) ? barHeight : 0);
-  const treeScroll = useMemo(() => ({ toCard, showFoot, toEnd }), [toCard, showFoot, toEnd]);
+    showBelow,
+    // To-do's page always opens at its top (`poc.html` td-open); Expenses' on the card it was left on.
+  } = useScrollAnchor(
+    slug,
+    view === "overview" && !hasLists(bundle?.app.config),
+    isLayoutFixed(bundle?.app.config) ? barHeight : 0,
+  );
+  const treeScroll = useMemo(() => ({ toCard, showFoot, toEnd, showBelow }), [toCard, showFoot, toEnd, showBelow]);
   // The page opens on the pay month it's in, whatever month was picked when it was last open.
   const opened = useRef<string | null>(null);
   useLayoutEffect(() => {
@@ -159,9 +171,49 @@ export function AppPage({
   );
   const [connecting, setConnecting] = useState(false);
   const claude = useClaudeConnected(fixed);
+  // The app's own look (To-do's orange header and cards), by the template it was made from. While the page is in front,
+  // the paper behind the dock is the app's own, whatever Home last showed.
+  const look = lookOf(app?.templateSlug);
+  const header = fixed && look.header;
+  const looks = useHomeLooks();
+  useFocusEffect(
+    useCallback(() => {
+      looks.set(onlyLook(look));
+    }, [looks, look]),
+  );
+  // Once the page is all the way in, Home has no share of the screen, so the dock's ground is this page's white. A Home
+  // under it may still report a transition it isn't in (a sign-in by link leaves two Homes in the stack, and the one
+  // under says it's shown as the page comes in): while the page stands, that is put back at once. Its own going (a back
+  // swipe included) starts a transition, and from then Home's own progress has the say.
+  const homeShown = useHomeShown(0);
+  const standing = useSharedValue(false);
+  const navigation = useNavigation();
+  useEffect(() => {
+    const started = navigation.addListener("transitionStart" as never, () => standing.set(false));
+    const ended = navigation.addListener("transitionEnd" as never, (e: { data?: { closing?: boolean } }) => {
+      if (e.data?.closing) return;
+      standing.set(true);
+      homeShown.set(0);
+    });
+    const left = navigation.addListener("blur", () => standing.set(false));
+    return () => {
+      started();
+      ended();
+      left();
+    };
+  }, [navigation, standing, homeShown]);
+  useAnimatedReaction(
+    () => standing.get() && homeShown.get() > 0,
+    (stray) => {
+      if (stray) homeShown.set(0);
+    },
+  );
+  // The page's top holds something only now and then (a notice, the loading placeholder, a failure): without any of it
+  // the cards start right under the bar.
+  const hasTop = state === "readOnly" || isPending || (!!error && !bundle);
   const pageHead = bundle ? (
     fixed ? (
-      <TemplatePageHead name={bundle.app.name} view={view} onView={onView} />
+      <TemplatePageHead name={bundle.app.name} view={view} onView={onView} under={hasTop} />
     ) : (
       <Segmented options={SWITCH} value={view as "overview" | "data"} onChange={onView} testID="app-view-switch" />
     )
@@ -194,9 +246,6 @@ export function AppPage({
     />
   );
 
-  // The page's top holds something only now and then (a notice, the loading placeholder, a failure): without any of it
-  // the cards start right under the bar.
-  const hasTop = state === "readOnly" || isPending || (!!error && !bundle);
   const top: ReactElement = (
     <View style={styles.top}>
       <ReadOnlyNotice />
@@ -225,94 +274,106 @@ export function AppPage({
 
   return (
     <AppThemeProvider theme={theme}>
-      {/* The Overview tiles' menus float over the page, clear of the tab bar. */}
-      <PortalScope bottomInset={tabBarInset}>
-        {screen}
-        <TipHost slug={slug} />
-        <View ref={frame} collapsable={false} style={styles.frame} onTouchStart={onPageTouch}>
-          {bundle && ownData ? (
-            <TemplateData
-              bundle={bundle}
-              table={table}
-              add={add}
-              onAdded={onAdded ?? noop}
-              head={
-                <>
+      <LookProvider look={look}>
+        {/* The Overview tiles' menus float over the page, clear of the tab bar. */}
+        <PortalScope bottomInset={tabBarInset}>
+          {screen}
+          <TipHost slug={slug} />
+          <View ref={frame} collapsable={false} style={styles.frame} onTouchStart={onPageTouch}>
+            {bundle && ownData ? (
+              <TemplateData
+                bundle={bundle}
+                table={table}
+                add={add}
+                onAdded={onAdded ?? noop}
+                head={
+                  <>
+                    {hasTop ? top : null}
+                    {pageHead}
+                  </>
+                }
+                topInset={topInset}
+                scrollY={scrollY}
+                canEdit={canEdit}
+                refreshing={refreshing}
+                onRefresh={onRefresh}
+              />
+            ) : (
+              /* Keyboard-aware: Data's entry forms scroll the focused field clear of the keyboard. */
+              <KeyboardAwareScrollView
+                ref={scroll as never}
+                testID="app-scroll"
+                bottomOffset={SPACE.lg}
+                keyboardShouldPersistTaps="handled"
+                // A form's multiline field has no return key to close the keyboard: dragging the page does.
+                keyboardDismissMode="interactive"
+                contentInsetAdjustmentBehavior={fixed ? "never" : "automatic"}
+                contentContainerStyle={{ paddingTop: topInset, paddingBottom: tabBarInset }}
+                scrollIndicatorInsets={{ top: topInset, bottom: tabBarInset }}
+                onScroll={fixed ? onPageScroll : undefined}
+                scrollEventThrottle={fixed ? 16 : undefined}
+                scrollEnabled={!dragging}
+                onLayout={onScrollLayout}
+                onContentSizeChange={onContentSizeChange}
+                onScrollBeginDrag={onScrollBeginDrag}
+                // The header moved: a filed capture's flight aims at where it rests now; and the page keeps its place.
+                onScrollEndDrag={onScrollEnd}
+                onMomentumScrollEnd={onScrollEnd}
+                refreshControl={
+                  bundle ? (
+                    <RefreshControl
+                      refreshing={refreshing}
+                      onRefresh={onRefresh}
+                      progressViewOffset={topInset}
+                      tintColor={header ? COLORS.paperInk : undefined}
+                    />
+                  ) : undefined
+                }
+              >
+                <View ref={content} collapsable={false} style={[styles.content, fixed ? styles.contentFixed : null]}>
                   {hasTop ? top : null}
-                  {pageHead}
-                </>
-              }
-              topInset={topInset}
-              scrollY={scrollY}
-              canEdit={canEdit}
-              refreshing={refreshing}
-              onRefresh={onRefresh}
-            />
-          ) : (
-            /* Keyboard-aware: Data's entry forms scroll the focused field clear of the keyboard. */
-            <KeyboardAwareScrollView
-              ref={scroll as never}
-              testID="app-scroll"
-              bottomOffset={SPACE.lg}
-              keyboardShouldPersistTaps="handled"
-              // A form's multiline field has no return key to close the keyboard: dragging the page does.
-              keyboardDismissMode="interactive"
-              contentInsetAdjustmentBehavior={fixed ? "never" : "automatic"}
-              contentContainerStyle={{ paddingTop: topInset, paddingBottom: tabBarInset }}
-              scrollIndicatorInsets={{ top: topInset, bottom: tabBarInset }}
-              onScroll={fixed ? onPageScroll : undefined}
-              scrollEventThrottle={fixed ? 16 : undefined}
-              scrollEnabled={!dragging}
-              onLayout={onScrollLayout}
-              onContentSizeChange={onContentSizeChange}
-              onScrollBeginDrag={onScrollBeginDrag}
-              // The header moved: a filed capture's flight aims at where it rests now; and the page keeps its place.
-              onScrollEndDrag={onScrollEnd}
-              onMomentumScrollEnd={onScrollEnd}
-              refreshControl={
-                bundle ? (
-                  <RefreshControl refreshing={refreshing} onRefresh={onRefresh} progressViewOffset={topInset} />
-                ) : undefined
-              }
-            >
-              <View ref={content} collapsable={false} style={[styles.content, fixed ? styles.contentFixed : null]}>
-                {hasTop ? top : null}
-                {fixed || !settings ? pageHead : null}
-                {bundle ? (
-                  <TileRegistryContext.Provider value={view === "overview" ? tiles : null}>
-                    <TreeScrollContext.Provider value={treeScroll}>
-                      <ViewBody
-                        view={view}
-                        bundle={bundle}
-                        f={f}
-                        onFilters={onFilters}
-                        table={table}
-                        canEdit={canEdit}
-                        onDragging={setDragging}
-                      />
-                    </TreeScrollContext.Provider>
-                  </TileRegistryContext.Provider>
-                ) : null}
-              </View>
-            </KeyboardAwareScrollView>
-          )}
-          {fixed && app ? (
-            <TemplateBar
-              slug={app.slug}
+                  {fixed || !settings ? pageHead : null}
+                  {bundle ? (
+                    <TileRegistryContext.Provider value={view === "overview" ? tiles : null}>
+                      <TreeScrollContext.Provider value={treeScroll}>
+                        <ViewBody
+                          view={view}
+                          bundle={bundle}
+                          f={f}
+                          onFilters={onFilters}
+                          table={table}
+                          canEdit={canEdit}
+                          onDragging={setDragging}
+                        />
+                      </TreeScrollContext.Provider>
+                    </TileRegistryContext.Provider>
+                  ) : null}
+                </View>
+              </KeyboardAwareScrollView>
+            )}
+            {fixed && app ? (
+              <TemplateBar
+                slug={app.slug}
+                name={app.name}
+                settings={settings}
+                claudeOn={claude.length > 0}
+                scrollY={scrollY}
+                onSettings={() => onView(settings ? "overview" : "structure")}
+                onClaude={() => setConnecting(true)}
+              />
+            ) : null}
+          </View>
+          {connecting && app ? (
+            <ConnectSheet
               name={app.name}
-              settings={settings}
-              claudeOn={claude.length > 0}
-              scrollY={scrollY}
-              onSettings={() => onView(settings ? "overview" : "structure")}
-              onClaude={() => setConnecting(true)}
+              changes={hasLists(app.config) ? "your to-dos" : undefined}
+              canEdit={canEdit}
+              onClose={() => setConnecting(false)}
             />
           ) : null}
-        </View>
-        {connecting && app ? (
-          <ConnectSheet name={app.name} canEdit={canEdit} onClose={() => setConnecting(false)} />
-        ) : null}
-        <FlowToast />
-      </PortalScope>
+          <FlowToast />
+        </PortalScope>
+      </LookProvider>
     </AppThemeProvider>
   );
 }

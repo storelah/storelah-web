@@ -20,6 +20,7 @@ import * as t from "@/lib/db/schema";
 import { NO_WORKSPACE_TENANT_ID } from "@/lib/db/workspace";
 import { invalidateTenantSchema } from "@/lib/ingest/schema-cache";
 import { CLIENT_HEADER } from "@storelah/shared/api/contracts";
+import { minCatalogueOf } from "@storelah/shared/blocks/check";
 import {
   appConfigOf,
   checkTemplateSpec,
@@ -279,10 +280,11 @@ export async function lockTemplateUse(tx: Tx, tenantId: string, slug: string): P
  * revision and its config, and each table's rules; the spec is the migrated one the check returns. A template with
  * setup is refused with `setupReason`: only its setup route builds it. One the tenant already has an app from is
  * refused with 409 and that app's slug. A published template's adoption count goes up by one. Returns the new app's slug.
+ * A build on a `catalogue` its cards need more than is refused as if the template were gone (the gallery doesn't list it).
  */
-export async function adoptTemplate(tenantId: string, slug: string, setupReason = SETUP_NEEDED_WEB_REASON): Promise<TemplateResult<{ slug: string; name: string }>> {
+export async function adoptTemplate(tenantId: string, slug: string, setupReason = SETUP_NEEDED_WEB_REASON, catalogue = Infinity): Promise<TemplateResult<{ slug: string; name: string }>> {
   const template = await getTemplate(slug, tenantId);
-  if (!template) return { ok: false, status: 404, errors: [TEMPLATE_GONE] };
+  if (!template || minCatalogueOf(template.spec) > catalogue) return { ok: false, status: 404, errors: [TEMPLATE_GONE] };
   const check = checkTemplateSpec(template.spec);
   if (!check.ok) return { ok: false, status: 400, errors: check.errors };
   const spec = check.spec;

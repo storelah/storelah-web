@@ -381,7 +381,9 @@ describe("Home", () => {
 
   it("draws Entries on blue paper with a torn top, its rows 56 high", () => {
     show();
-    expect(screen.getByTestId("home-paper-top")).toHaveStyle({ height: 18, backgroundColor: COLORS.bg });
+    // The tear is white down to its teeth, cut over the paper behind it: Expenses' blue (each app's look: To-do's orange).
+    expect(screen.getByTestId("home-paper-top")).toHaveStyle({ height: 18 });
+    expect(screen.getByTestId("home-screen")).toHaveStyle({ backgroundColor: COLORS.paper });
     expect(screen.getByText("Entries")).toHaveStyle({ fontSize: 26, lineHeight: 32, color: COLORS.paperInk });
     expect(screen.getByText("Teh tarik")).toHaveStyle({ fontSize: 18, lineHeight: 24 });
     expect(within(screen.getByTestId("home-today-row-r1")).getByTestId("entry-row")).toHaveStyle({ minHeight: 56 });

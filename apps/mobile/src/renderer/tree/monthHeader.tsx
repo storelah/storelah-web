@@ -5,13 +5,17 @@
 // beside it, ‹ › of 32 pt, and its dates under it as plain words with a ⌄. To-do's week sets its month the same, with
 // "This week" under it (`sub`, tdWeekLabel).
 //
-// With a `key`, the month sits over a dot and a word for each list, its ‹ › of 32 pt beside both (`poc.html`
+// With a `key`, the month sits over a dot and a word for each list, its ‹ › of 32 pt beside both (`poc.html` v58
 // tdMonthHead, `.tkey`).
+//
+// `size: "day"` is To-do's month (`poc.html` v68 tdMonthHead, `.tcal .tmh`): the date picked (`pick`) large in the app's
+// ink, with its month and year under it; with none picked, today's on the month that holds it, else the month's name,
+// with its year under it. Its ‹ › of 32 pt sit level with the large line. The lists' key is the grid's to draw.
 import { useContext, useRef, type ReactNode } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 
 import { plainText, type BindScope } from "@storelah/shared/blocks/bind";
-import { dayMonth } from "@storelah/shared/money/ymd";
+import { dayMonth, monthName, yearOf } from "@storelah/shared/money/ymd";
 
 import { Text } from "@/ui/Text";
 import { COLORS, FONTS, SECONDARY_TEXT } from "@/ui/tokens";
@@ -19,9 +23,10 @@ import { COLORS, FONTS, SECONDARY_TEXT } from "@/ui/tokens";
 import { useBound, useStateValue, useTree, type BlockProps } from "./bind";
 import { OnCardContext } from "./card";
 import { BackGlyph, ChevronDownGlyph, ChevronRightGlyph, InfoGlyph } from "./icons";
-import { DOTTED, toneColor } from "./look";
+import { DOTTED, toneColor, useDayLook } from "./look";
 import { PagerStepContext, type PagerStep } from "./pager";
 import { useTip } from "./Tip";
+import { pickedDay } from "./todo";
 
 type Pill = { text: string; tap: unknown };
 type Key = { label: string; tone: string }[];
@@ -161,6 +166,7 @@ export function MonthHeaderBlock({ node }: BlockProps) {
   const { from, to } = (scope.page ?? {}) as { from?: string; to?: string };
   const range = from && to ? `${dayMonth(from)} – ${dayMonth(to)}` : "";
   if (node.size === "page") return <PageHeader node={node} scope={scope} title={title} range={range} />;
+  if (node.size === "day") return <DayHeader node={node} scope={scope} />;
   if (Array.isArray(node.key)) return <KeyHeader node={node} title={title} />;
   return (
     <View style={styles.row}>
@@ -195,6 +201,42 @@ export function MonthHeaderBlock({ node }: BlockProps) {
         )}
       </View>
       {node.arrows && pager ? <Arrows id={node.id} pager={pager} page={false} /> : null}
+    </View>
+  );
+}
+
+/** The date picked large, over its month and year; ‹ › level with it. */
+function DayHeader({ node, scope }: BlockProps & { scope: BindScope }) {
+  const { config, today } = useTree();
+  const pager = useContext(PagerStepContext);
+  const day = useDayLook();
+  const [stored] = useStateValue(typeof node.pick === "string" ? node.pick : undefined);
+  const from = (scope.page as { from?: string } | undefined)?.from;
+  if (!from) return null;
+  const date = pickedDay(stored, String(node.pick), scope, config, today);
+  const big = date ? String(Number(date.slice(8, 10))) : monthName(from);
+  const under = date ? `${monthName(from)} ${yearOf(from)}` : String(yearOf(from));
+  return (
+    <View style={styles.dayRow}>
+      <View
+        style={styles.dayTitle}
+        accessible
+        accessibilityRole="header"
+        accessibilityLabel={`${big} ${under}`}
+        testID={`${node.id}-month`}
+      >
+        <Text style={[styles.dayBig, { color: day.todayInk }]} numberOfLines={1} tabular testID={`${node.id}-big`}>
+          {big}
+        </Text>
+        <Text style={styles.dayUnder} numberOfLines={1}>
+          {under}
+        </Text>
+      </View>
+      {node.arrows && pager ? (
+        <View style={styles.dayArrows}>
+          <Arrows id={node.id} pager={pager} page />
+        </View>
+      ) : null}
     </View>
   );
 }
@@ -276,4 +318,18 @@ const styles = StyleSheet.create({
   keyItem: { flexDirection: "row", alignItems: "center", gap: 6 },
   keyDot: { width: 8, height: 8, borderRadius: 4 },
   keyWord: { fontFamily: FONTS.regular, fontSize: 13, lineHeight: 18, color: SECONDARY_TEXT },
+  // `.tcal .wk-head`, `.tmh`: the large line 40/44, the month and year 16/22 under it; ‹ › centred on the large line.
+  dayRow: { flexDirection: "row", alignItems: "flex-start", justifyContent: "space-between", gap: 12 },
+  dayTitle: { flexShrink: 1, minWidth: 0 },
+  // On iOS Geist's figures at 40 sit 4 pt higher in a 44 line than the prototype's CSS sets them: down to its place,
+  // its line where it was.
+  dayBig: {
+    fontFamily: FONTS.semibold,
+    fontSize: 40,
+    lineHeight: 44,
+    letterSpacing: -1.2,
+    transform: [{ translateY: 4 }],
+  },
+  dayUnder: { fontFamily: FONTS.medium, fontSize: 16, lineHeight: 22, color: COLORS.ink },
+  dayArrows: { marginTop: 6 },
 });

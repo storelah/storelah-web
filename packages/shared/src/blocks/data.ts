@@ -23,12 +23,17 @@ export type BlockRead = {
   groupBy?: { field: string; bucket: "value" | "day" | "week" | "month" };
   period?: ReadPeriod;
   filters?: { field: string; op: string; value?: string | number | boolean }[];
-  sort?: { field: string; direction: "asc" | "desc" };
+  sort?: { field: string; direction: "asc" | "desc"; then?: string };
   limit?: number;
+  /** false: not read for Home's batch. */
+  home?: boolean;
 };
 
-/** One read to run: its table, and the days it covers (`from` null: everything up to `to`; null: all days). */
-export type ReadJob = { id: string; name: string; table: string; read: BlockRead; range: { from: Ymd | null; to: Ymd } | null; page: PageKey | null };
+/**
+ * One read to run: its table, and the days it covers (`from` null: everything up to `to`; `to` null: everything from
+ * `from`; null: all days).
+ */
+export type ReadJob = { id: string; name: string; table: string; read: BlockRead; range: { from: Ymd | null; to: Ymd | null } | null; page: PageKey | null };
 
 export type BlocksPlan = {
   now?: Record<string, unknown>;
@@ -67,8 +72,10 @@ export function planBlocks(config: BlocksConfig, opts: PlanOptions): BlocksPlan 
   if (config.values?.now === "money.today" && facts) plan.now = wireToday(todayValues(facts));
 
   const tableOf = (r: BlockRead) => r.table ?? config.collection;
+  // Home's batch leaves out what nothing on Home reads.
+  const skipped = (r: BlockRead) => opts.surface === "home" && r.home === false;
   for (const [name, read] of reads) {
-    if (isPageRead(read)) continue;
+    if (isPageRead(read) || skipped(read)) continue;
     jobs.push({ id: name, name, table: tableOf(read), read, range: daysOf(read, readRange(read.period, today, null, state), today), page: null });
   }
   const pages = config.pages;
@@ -85,7 +92,7 @@ export function planBlocks(config: BlocksConfig, opts: PlanOptions): BlocksPlan 
     const page = config.values?.page === "money.payMonth" && facts ? { ...wirePayMonth(payMonth(facts, Number(key))), key: info.key, from: info.from, to: info.to, name: info.name } : info;
     plan.pages.push({ key, page: page as BlocksPage["page"] });
     for (const [name, read] of reads) {
-      if (!isPageRead(read)) continue;
+      if (!isPageRead(read) || skipped(read)) continue;
       jobs.push({ id: `${key}:${name}`, name, table: tableOf(read), read, range: daysOf(read, readRange(read.period, today, info, state), today), page: key });
     }
   }

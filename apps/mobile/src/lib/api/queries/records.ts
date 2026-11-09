@@ -172,15 +172,35 @@ function countDown(client: QueryClient, collectionId: string): boolean {
  * collection still on its way has settled, so an earlier one's read can't take back a later one's tick before the
  * server has it.
  */
+/** Each entry's last PATCH: the next for the same entry waits for it, however it ends. */
+const sending = new Map<string, Promise<unknown>>();
+
+/**
+ * Sends an entry's changes in the order they were made, so the last one made is the one the server keeps: a tick and
+ * a quick Undo of it, the tick's route slow to answer, would otherwise land Undo first and the tick after it. What the
+ * phone shows doesn't wait (onMutate patches the caches at once); only the requests queue, one entry at a time.
+ */
+export function inOrder<T>(id: string, send: () => Promise<T>): Promise<T> {
+  const next = (sending.get(id) ?? Promise.resolve()).then(send, send);
+  sending.set(id, next);
+  const done = () => {
+    if (sending.get(id) === next) sending.delete(id);
+  };
+  next.then(done, done);
+  return next;
+}
+
 export function useUpdateRecord() {
   const client = useQueryClient();
   return useMutation({
     mutationKey: UPDATE_RECORD,
     mutationFn: ({ id, data, intent, to }: RecordUpdate) =>
-      apiFetch<Extract<ResponseOf<"recordUpdate">, { ok: true }>>(routes.record(id), {
-        method: "PATCH",
-        body: JSON.stringify({ data, intent, collectionId: to } satisfies RequestOf<"recordUpdate">),
-      }),
+      inOrder(id, () =>
+        apiFetch<Extract<ResponseOf<"recordUpdate">, { ok: true }>>(routes.record(id), {
+          method: "PATCH",
+          body: JSON.stringify({ data, intent, collectionId: to } satisfies RequestOf<"recordUpdate">),
+        }),
+      ),
     onMutate: async ({ id, collectionId, data, item, to }): Promise<UpdateUndo> => {
       countUp(client, collectionId);
       const undo: UpdateUndo = { rows: [], items: [], blocks: [], moved: [] };

@@ -24,7 +24,7 @@ import { useRowTinted } from "@/store/tinted";
 import { EASE_PAGER } from "@/ui/motion";
 import { PressableScale } from "@/ui/Pressable";
 import { Text } from "@/ui/Text";
-import { COLORS, FONTS, SECONDARY_TEXT } from "@/ui/tokens";
+import { COLORS, FONTS, SECONDARY_TEXT, useLook } from "@/ui/tokens";
 
 const ROW = 48;
 const HEAD = 32;
@@ -50,8 +50,12 @@ const Cell = memo(function Cell({
   column: TableColumn;
   pinned: boolean;
 }) {
+  // A yes is a tick in the app's own colour (`poc.html` `.tdt td.dn`: To-do's orange).
+  const look = useLook();
   if (column.tick)
-    return <View style={[styles.cell, styles.tick, { width }]}>{words ? <TickGlyph color={COLORS.b2} /> : null}</View>;
+    return (
+      <View style={[styles.cell, styles.tick, { width }]}>{words ? <TickGlyph color={look.accent} /> : null}</View>
+    );
   return (
     <View style={[styles.cell, { width }, pinned ? styles.pinPad : null, column.right ? styles.right : null]}>
       <Text style={[styles.words, pinned ? styles.pinWords : null]} tabular={column.right} numberOfLines={1}>

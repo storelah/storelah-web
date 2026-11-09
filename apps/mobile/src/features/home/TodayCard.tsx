@@ -90,7 +90,7 @@ import { PressableScale } from "@/ui/Pressable";
 import { Skeleton } from "@/ui/Skeleton";
 import { Text } from "@/ui/Text";
 import { QuietToast, TOAST_MS } from "@/ui/Toast";
-import { COLORS, HOME_TEXT, PaperInkProvider, RADII, SPACE, useInk, WIDGET } from "@/ui/tokens";
+import { COLORS, HOME_TEXT, PaperInkProvider, RADII, SPACE, useInk, useLook, WIDGET } from "@/ui/tokens";
 
 import { useBinHandOff } from "./BinFlight";
 import { RecentRow } from "./RecentRow";
@@ -157,18 +157,26 @@ type Props = {
   blank?: boolean;
 };
 
-/** The paper's torn top, standing on the paper below it. */
-export function TornTop() {
+/**
+ * The paper's torn top, standing on the paper below it, in the app's look. With `cut`, only the white between its teeth,
+ * over whatever paper is behind it: Home's, which slides from one app's colour to the next's with its pager.
+ */
+export function TornTop({ cut = false }: { cut?: boolean }) {
+  const look = useLook();
   const { width } = useWindowDimensions();
   const teeth = Math.ceil(width / TOOTH_W);
   const d = Array.from({ length: teeth }, (_, i) => {
     const x = i * TOOTH_W;
-    return `M${x} ${TOOTH_H} L${x + TOOTH_W / 2} 0 L${x + TOOTH_W} ${TOOTH_H} Z`;
+    const mid = x + TOOTH_W / 2;
+    return cut
+      ? `M${x} 0 L${mid} 0 L${x} ${TOOTH_H} Z M${mid} 0 L${x + TOOTH_W} 0 L${x + TOOTH_W} ${TOOTH_H} Z`
+      : `M${x} ${TOOTH_H} L${mid} 0 L${x + TOOTH_W} ${TOOTH_H} Z`;
   }).join(" ");
   return (
-    <View style={styles.tear} testID="home-paper-top">
+    <View style={[styles.tear, cut ? styles.tearCut : null]} testID="home-paper-top">
+      {cut ? <View style={styles.tearTop} /> : null}
       <Svg width={width} height={TOOTH_H} style={styles.teeth}>
-        <Path d={d} fill={COLORS.paper} />
+        <Path d={d} fill={cut ? COLORS.bg : look.paper} />
       </Svg>
     </View>
   );
@@ -1075,10 +1083,14 @@ function Ring() {
 }
 
 const styles = StyleSheet.create({
-  // The paper runs on past the rows, and under the app half's white when the page is pulled down.
-  page: { flex: 1, backgroundColor: COLORS.paper },
+  // The paper runs on past the rows, and under the app half's white when the page is pulled down: Home's own ground, in
+  // the shown app's colour.
+  page: { flex: 1 },
   content: { paddingBottom: PAPER_FOOT },
   tear: { height: TEAR, backgroundColor: COLORS.bg },
+  // Cut: clear, white down to the teeth, the paper behind showing through them.
+  tearCut: { backgroundColor: "transparent" },
+  tearTop: { position: "absolute", left: 0, right: 0, top: 0, bottom: TOOTH_H, backgroundColor: COLORS.bg },
   teeth: { position: "absolute", left: 0, bottom: 0 },
   // `poc.html` .rhead: "Entries" and the count, inset from the phone's edges.
   head: {

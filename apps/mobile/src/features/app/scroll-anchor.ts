@@ -19,6 +19,8 @@ const BAR_HEIGHT = 54;
 const UNDER_BAR = 8;
 /** A card's foot a tap brought into view sits this far above the page's bottom, clear of the floating bar (`poc.html` showCalFoot). */
 const FOOT_CLEARANCE = 100;
+/** A block brought into view keeps its top at least this far under the page's top (`poc.html` tdShowBelow). */
+const KEEP_TOP = 120;
 
 /**
  * The scroll offset that brings a card's top to just under the bar. A fixed app draws its own bar over a page padded
@@ -75,6 +77,11 @@ export function useScrollAnchor(slug: string, enabled: boolean, pad = 0) {
   const [opened] = useState(() => scrollAnchorOf(slug));
   const anchor = useRef(opened);
   const restoring = useRef(enabled && !!opened);
+  // A page that always opens at its top (To-do's) learns so once its bundle is here: the anchor isn't restored then.
+  const on = useRef(enabled);
+  useEffect(() => {
+    on.current = enabled;
+  }, [enabled]);
   const sizes = useRef({ content: 0, view: 0 });
   const setAnchor = useScrollAnchors((s) => s.setAnchor);
 
@@ -89,7 +96,7 @@ export function useScrollAnchor(slug: string, enabled: boolean, pad = 0) {
     const tile = a ? registry.get(a.id) : undefined;
     const host = content.current;
     const outer = frame.current;
-    if (!restoring.current || !a || !tile || !host || !outer) return;
+    if (!restoring.current || !on.current || !a || !tile || !host || !outer) return;
     const [box, hostY, frameY] = await Promise.all([boxOf(tile, host), windowY(host), windowY(outer)]);
     if (!box || !restoring.current) return;
     // The content's top is at hostY on screen: scrolled by `offset`. The anchor's point goes up to the line; never past
@@ -141,16 +148,16 @@ export function useScrollAnchor(slug: string, enabled: boolean, pad = 0) {
     [save],
   );
 
-  /** A card's tap: brings another card's top to just under the bar. */
+  /** A card's tap: brings another card's top (or the point `from` down it) to just under the bar. */
   const toCard = useCallback(
-    async (id: string) => {
+    async (id: string, from = 0) => {
       const tile = registry.get(id);
       const host = content.current;
       const outer = frame.current;
       if (!tile || !host || !outer) return;
       restoring.current = false;
       const [box, frameY] = await Promise.all([boxOf(tile, host), windowY(outer)]);
-      if (box) scroll.current?.scrollTo({ y: cardScrollY(box.y, frameY, top, fixed), animated: !reduced });
+      if (box) scroll.current?.scrollTo({ y: cardScrollY(box.y + from, frameY, top, fixed), animated: !reduced });
     },
     [registry, top, fixed, reduced],
   );
@@ -174,6 +181,22 @@ export function useScrollAnchor(slug: string, enabled: boolean, pad = 0) {
 
   const toEnd = useCallback(() => scroll.current?.scrollToEnd({ animated: !reduced }), [reduced]);
 
+  /** A block opened in place: its foot above the floating bar, never its top past KEEP_TOP. Nothing when it's in view. */
+  const showBelow = useCallback(
+    async (view: View, grow: number) => {
+      const host = content.current;
+      const outer = frame.current;
+      if (!host || !outer) return;
+      const [box, hostY, frameY] = await Promise.all([boxOf(view, host), windowY(host), windowY(outer)]);
+      if (!box) return;
+      const top = hostY + box.y;
+      const limit = frameY + sizes.current.view - FOOT_CLEARANCE;
+      const by = Math.min(top + box.height + grow - limit, top - (frameY + KEEP_TOP));
+      if (by > 0) scroll.current?.scrollTo({ y: pageOffset(hostY, frameY, pad) + by, animated: !reduced });
+    },
+    [reduced, pad],
+  );
+
   return {
     registry,
     frame,
@@ -186,5 +209,6 @@ export function useScrollAnchor(slug: string, enabled: boolean, pad = 0) {
     toCard,
     showFoot,
     toEnd,
+    showBelow,
   };
 }

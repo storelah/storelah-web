@@ -40,6 +40,12 @@ export function catalogueOf(headers: Pick<Headers, "get">): number {
   return headers.get(CLIENT_HEADER) ? 0 : Infinity;
 }
 
+/**
+ * Whether a build on `catalogue` can't run a template (its spec needs more of the block catalogue): it isn't listed to
+ * that build, and its page and its adoption answer as if it were gone.
+ */
+export const tooNewFor = (spec: Parameters<typeof minCatalogueOf>[0], catalogue: number): boolean => minCatalogueOf(spec) > catalogue;
+
 /** The slugs of the published templates a build on `catalogue` can't run, from the shared cache. */
 export function tooNew(published: readonly Pick<PublishedTemplate, "slug" | "minCatalogue">[], catalogue: number): Set<string> {
   return new Set(published.filter((t) => t.minCatalogue > catalogue).map((t) => t.slug));

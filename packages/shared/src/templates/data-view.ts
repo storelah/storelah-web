@@ -170,17 +170,18 @@ export function matchTableRows<T extends { cells: readonly string[] }>(rows: rea
 }
 
 /**
- * Column widths from every row, so a search never moves them. The first keeps 160 to 220, and its long words end in an
- * ellipsis (the row opens in full).
+ * Column widths from every row, so a search never moves them. The first keeps 160 to `firstMax` (220; To-do's lists
+ * 200, `poc.html` tdDataView), and its long words end in an ellipsis (the row opens in full).
  */
 export function columnWidths(
   columns: readonly Pick<TableColumn, "label">[],
   rows: readonly { cells: readonly string[] }[],
   measure: (text: string, header: boolean) => number,
+  firstMax = 220,
 ): number[] {
   return columns.map((column, j) => {
     const widest = rows.reduce((w, row) => Math.max(w, measure(row.cells[j] ?? "", false)), measure(column.label, true));
     const width = Math.ceil(widest + (j === 0 ? 28 : 30));
-    return j === 0 ? Math.min(220, Math.max(160, width)) : width;
+    return j === 0 ? Math.min(firstMax, Math.max(160, width)) : width;
   });
 }

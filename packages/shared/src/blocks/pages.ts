@@ -18,7 +18,7 @@ export type PageKey = number | string;
 export type PageInfo = { key: PageKey; from: Ymd; to: Ymd; name: string; title?: string; range?: string };
 export type PageWindow = { first: PageKey; current: PageKey; last: PageKey };
 export type PagesConfig = { by: PageBy; from: "first" | "current" | number; to: "first" | "current" | number };
-export type ReadPeriod = { by: "calendar" | "payMonth"; preset?: "today" | "week" | "month" | "year"; offset?: number | "page"; field?: string; toDate?: boolean; upTo?: boolean };
+export type ReadPeriod = { by: "calendar" | "payMonth"; preset?: "today" | "week" | "month" | "year"; offset?: number | "page"; field?: string; toDate?: boolean; upTo?: boolean; onward?: boolean };
 
 const monday = (day: Ymd): Ymd => addDays(day, -((new Date(`${day}T00:00:00Z`).getUTCDay() + 6) % 7));
 const monthKey = (day: Ymd): string => day.slice(0, 7);
@@ -118,9 +118,10 @@ export function pageOf(by: PageBy, key: PageKey, today: Ymd, state?: EngineState
 
 /**
  * The days a read covers (half-open), or null for all of them. `upTo` drops the start, so it reads everything dated by
- * the period's end. `toDate` stops at the same point in the period as today is in the current one.
+ * the period's end; `onward` drops the end, so it reads everything dated from the period's start. `toDate` stops at the
+ * same point in the period as today is in the current one.
  */
-export function readRange(period: ReadPeriod | undefined, today: Ymd, page?: PageInfo | null, state?: EngineState | null): { from: Ymd | null; to: Ymd } | null {
+export function readRange(period: ReadPeriod | undefined, today: Ymd, page?: PageInfo | null, state?: EngineState | null): { from: Ymd | null; to: Ymd | null } | null {
   if (!period) return null;
   let range: DayRange;
   let current: DayRange;
@@ -148,7 +149,7 @@ export function readRange(period: ReadPeriod | undefined, today: Ymd, page?: Pag
     const to = addDays(range.from, elapsed);
     range = { from: range.from, to: to < range.to ? to : range.to };
   }
-  return period.upTo ? { from: null, to: range.to } : range;
+  return period.upTo ? { from: null, to: range.to } : period.onward ? { from: range.from, to: null } : range;
 }
 
 // ---- engine values on the wire -------------------------------------------------------------------------------------------

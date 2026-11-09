@@ -11,16 +11,18 @@
 // "Open ›" opens the app page: it fades in over Home as the sheet's content fades out, driven by Home's own transition
 // progress, which also turns the tab bar's fade from the paper to the page in step (features/shell/home-shown.ts).
 import { useFocusEffect, useNavigation, useRouter } from "expo-router";
-import { useCallback, useEffect, useMemo, useRef } from "react";
-import { AppState, StyleSheet, View } from "react-native";
-import {
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { AppState, StyleSheet, useWindowDimensions, View } from "react-native";
+import Animated, {
   useAnimatedReaction,
+  useAnimatedStyle,
   useDerivedValue,
   useSharedValue,
   withTiming,
   type SharedValue,
 } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { scheduleOnRN } from "react-native-worklets";
 import { useReanimatedTransitionProgress } from "react-native-screens/reanimated";
 
 import { localToday } from "@storelah/shared/format";
@@ -29,6 +31,7 @@ import { Starters } from "@/features/apps/Starters";
 import { cardAppSlug } from "@/features/capture/JobCardStack";
 import { useDock } from "@/features/capture/Dock";
 import { useCaptureCards } from "@/features/capture/queue";
+import { lookIndexes, sharesAt, useHomeLooks } from "@/features/shell/home-looks";
 import { useHomeShown } from "@/features/shell/home-shown";
 import { ReadOnlyNotice } from "@/features/shell/ReadOnlyNotice";
 import { useAppBundle, useApps } from "@/lib/api/queries/apps";
@@ -42,7 +45,7 @@ import { haptic } from "@/ui/haptics";
 import { PortalScope } from "@/ui/Portal";
 import { EASE_UIKIT, SHEET_FADE_MS } from "@/ui/motion";
 import { CapTextScale } from "@/ui/Text";
-import { COLORS, PaperInkProvider, SPACE } from "@/ui/tokens";
+import { COLORS, EXPENSES_LOOK, LookProvider, lookOf, PaperInkProvider, SPACE } from "@/ui/tokens";
 
 import { BinLayer } from "./BinFlight";
 import { ListenCard, ListeningHeader } from "./Listening";
@@ -244,6 +247,72 @@ export function HomeScreen() {
   }, [router, slug, opening]);
   const leave = useDerivedValue(() => (opening.get() ? 1 - homeShown.get() : 0));
 
+  // The receipt in the shown app's look: Expenses' blue, To-do's orange (the "+" page's stays blue). Behind the list
+  // each app's paper is a page of its own, as the prototype's slides each carry their paper, and the fade behind the dock
+  // goes from one colour to the other with it (`poc.html` paintDock). They follow the pager's place (its `position`):
+  // with the finger and its glide, and on the app picked whenever it lands or lays out again, so a keyboard under a page
+  // pushed over Home can't leave them between apps; Home coming back into view puts them on the app picked too.
+  // The fade is Home's to set only while Home is in view: an app page sets its own (AppPage, onlyLook), and nothing a
+  // Home under it does (a sign-in by link can leave two in the stack) may change it.
+  const look = plus ? EXPENSES_LOOK : lookOf(app?.templateSlug);
+  const position = useSharedValue(index);
+  const moving = useSharedValue(false);
+  const picked = useRef(index);
+  // Standing still, the papers stand on the app picked: whenever it or the apps change, or Home lays out again. So no
+  // Home, however many a stack holds (a sign-in by link leaves two), keeps a place the pager no longer has. A drag or a
+  // glide (the pager's own effect has started it by now) has the say until it lands.
+  const settle = useCallback(() => {
+    if (!moving.get()) position.set(picked.current);
+  }, [moving, position]);
+  // The app picked, for the fade behind the dock while the pager is still.
+  const pickedAt = useSharedValue(index);
+  const inView = useSharedValue(false);
+  const looks = useHomeLooks();
+  const pageLooks = useMemo(
+    () => [...apps.map((a) => lookOf(a.templateSlug)), ...(apps.length ? [EXPENSES_LOOK] : [])],
+    [apps],
+  );
+  const lookAt = useMemo(() => lookIndexes(pageLooks), [pageLooks]);
+  useEffect(() => {
+    picked.current = index;
+    pickedAt.set(index);
+    settle();
+  }, [index, pageLooks, settle, pickedAt]);
+  // Each time the pager comes to rest, and each time Home comes back, the strip is drawn afresh (its key).
+  const [drawn, redraw] = useState(0);
+  const bump = useCallback(() => redraw((n) => n + 1), []);
+  useAnimatedReaction(
+    () => moving.get(),
+    (now, was) => {
+      if (was && !now) scheduleOnRN(bump);
+    },
+  );
+  useFocusEffect(bump);
+  useFocusEffect(
+    useCallback(() => {
+      position.set(picked.current);
+      looks.set(sharesAt(picked.current, lookAt));
+      inView.set(true);
+      return () => inView.set(false);
+    }, [position, looks, lookAt, inView]),
+  );
+  useAnimatedReaction(
+    () => (inView.get() ? sharesAt(moving.get() ? position.get() : pickedAt.get(), lookAt) : null),
+    (shares) => {
+      if (shares) looks.set(shares);
+    },
+    [lookAt],
+  );
+  const { width } = useWindowDimensions();
+  const slide = useAnimatedStyle(() => {
+    // The pager's place while it moves (a glide's first frame comes before it says so, so until the place reaches the
+    // app), else the app picked itself. After a sign-in by link a view's animated style can stop reaching it, standing
+    // where it was first drawn while every value says otherwise (the dock's papers did the same): the strip is drawn
+    // afresh each time the pager comes to rest and Home comes back (its key), so it starts where it should stand.
+    const at = moving.get() || Math.abs(position.get() - index) > 0.001 ? position.get() : index;
+    return { transform: [{ translateX: -at * width }] };
+  }, [index, width]);
+
   const noApps = data != null && apps.length === 0;
   // The list draws the capture rows (while the app's bundle comes too); while it cannot (no apps, the app failed or has
   // no table), the floating cards keep showing them. Recording does not change it: the floating stack only shows while
@@ -257,67 +326,87 @@ export function HomeScreen() {
   // Home's words grow with Dynamic Type only to TEXT_SCALE_CAP, as the app page's headers do. The lists keep the full range.
   return (
     <CapTextScale>
-      <View style={styles.screen} onTouchStart={onTouch} testID="home-screen">
-        <PortalScope>
-          {tipSlug ? <TipHost slug={tipSlug} /> : null}
-          <TodayCard
-            bundle={bundle.data}
-            collection={collection}
-            pending={loadingApp}
-            cards={cards}
-            onDismiss={dismiss}
-            onOpenAll={openAll}
-            blank={plus}
-            listening={
-              recording ? (
+      <LookProvider look={look}>
+        <View
+          style={[styles.screen, { backgroundColor: look.paper }]}
+          onTouchStart={onTouch}
+          onLayout={settle}
+          testID="home-screen"
+        >
+          {pageLooks.length > 1 ? (
+            <Animated.View
+              key={drawn}
+              pointerEvents="none"
+              style={[styles.papers, { width: width * pageLooks.length }, slide]}
+            >
+              {pageLooks.map((l, i) => (
+                <View key={i} style={{ width, backgroundColor: l.paper }} />
+              ))}
+            </Animated.View>
+          ) : null}
+          <PortalScope>
+            {tipSlug ? <TipHost slug={tipSlug} /> : null}
+            <TodayCard
+              bundle={bundle.data}
+              collection={collection}
+              pending={loadingApp}
+              cards={cards}
+              onDismiss={dismiss}
+              onOpenAll={openAll}
+              blank={plus}
+              listening={
+                recording ? (
+                  <>
+                    <ListeningHeader />
+                    <ListenCard meter={meter} />
+                  </>
+                ) : null
+              }
+              header={
                 <>
-                  <ListeningHeader />
-                  <ListenCard meter={meter} />
+                  <View pointerEvents={recording ? "none" : "auto"}>
+                    <TopSheet
+                      apps={apps}
+                      index={index}
+                      onSelect={choose}
+                      onOpen={app ? open : null}
+                      onNew={openTemplates}
+                      today={today}
+                      leave={leave}
+                      position={position}
+                      moving={moving}
+                    >
+                      {/* A failed refetch over cached data keeps the data (the list does the same); only nothing at all is a failure. */}
+                      {isError && !data ? (
+                        <Banner
+                          tone="bad"
+                          title="Your apps did not load"
+                          message="Check your connection, then try again."
+                          action={{ label: "Try Again", onPress: () => void refetch() }}
+                        />
+                      ) : noApps ? (
+                        <Starters />
+                      ) : undefined}
+                    </TopSheet>
+                  </View>
+                  <TornTop cut />
+                  {session === "readOnly" ? (
+                    <PaperInkProvider>
+                      <View style={styles.notice}>
+                        <ReadOnlyNotice />
+                      </View>
+                    </PaperInkProvider>
+                  ) : null}
                 </>
-              ) : null
-            }
-            header={
-              <>
-                <View pointerEvents={recording ? "none" : "auto"}>
-                  <TopSheet
-                    apps={apps}
-                    index={index}
-                    onSelect={choose}
-                    onOpen={app ? open : null}
-                    onNew={openTemplates}
-                    today={today}
-                    leave={leave}
-                  >
-                    {/* A failed refetch over cached data keeps the data (the list does the same); only nothing at all is a failure. */}
-                    {isError && !data ? (
-                      <Banner
-                        tone="bad"
-                        title="Your apps did not load"
-                        message="Check your connection, then try again."
-                        action={{ label: "Try Again", onPress: () => void refetch() }}
-                      />
-                    ) : noApps ? (
-                      <Starters />
-                    ) : undefined}
-                  </TopSheet>
-                </View>
-                <TornTop />
-                {session === "readOnly" ? (
-                  <PaperInkProvider>
-                    <View style={styles.notice}>
-                      <ReadOnlyNotice />
-                    </View>
-                  </PaperInkProvider>
-                ) : null}
-              </>
-            }
-          />
-          {/* The status bar's strip stays white as the page scrolls under it (`poc.html` .sb-solid). */}
-          <View pointerEvents="none" style={[styles.statusBar, { height: insets.top }]} testID="home-status-bar" />
-          {/* A saved row's paper crumpling and flying into its app's name (BinFlight.tsx); takes no touches. */}
-          <BinLayer stopped={recording} />
-        </PortalScope>
-      </View>
+              }
+            />
+            {/* The status bar's strip stays white as the page scrolls under it (`poc.html` .sb-solid). */}
+            <View pointerEvents="none" style={[styles.statusBar, { height: insets.top }]} testID="home-status-bar" />
+            {/* A saved row's paper crumpling and flying into its app's name (BinFlight.tsx); takes no touches. */}
+            <BinLayer stopped={recording} />
+          </PortalScope>
+        </View>
+      </LookProvider>
     </CapTextScale>
   );
 }
@@ -325,5 +414,7 @@ export function HomeScreen() {
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: COLORS.paper },
   statusBar: { position: "absolute", left: 0, right: 0, top: 0, backgroundColor: COLORS.bg },
+  // Each page's paper, side by side, sliding with the pager.
+  papers: { position: "absolute", left: 0, top: 0, bottom: 0, flexDirection: "row" },
   notice: { paddingHorizontal: SPACE.md, paddingTop: SPACE.sm },
 });

@@ -25,7 +25,7 @@ import { Icon } from "@/ui/Icon";
 import { EASE_PAGER } from "@/ui/motion";
 import { PressableScale } from "@/ui/Pressable";
 import { Text } from "@/ui/Text";
-import { COLORS, FONTS, SCRIM, SECONDARY_TEXT } from "@/ui/tokens";
+import { COLORS, FONTS, SCRIM, SECONDARY_TEXT, useLook } from "@/ui/tokens";
 
 import { amountText, DAY_CHOICES, DAY_LABELS, dayIndex, withCommas, yearChoices } from "./flow";
 import { FLOW_TEXT, ON_BRAND } from "./parts";
@@ -38,6 +38,7 @@ export function Drawer({
   children,
   closes = true,
   read = false,
+  foot,
   testID,
 }: {
   title: string;
@@ -49,6 +50,11 @@ export function Drawer({
   closes?: boolean;
   /** Only explains, with nothing to fill in: the reasoning behind a figure, a pay month's figures. */
   read?: boolean;
+  /**
+   * Under the form, outside its scroll: a form's Save (and Delete). With the keyboard up the sheet is cut to the room
+   * above it, and the form scrolls while these stay in sight. At rest they sit where the form's last children would.
+   */
+  foot?: ReactNode;
   testID: string;
 }) {
   const { bottom } = useSafeAreaInsets();
@@ -102,6 +108,7 @@ export function Drawer({
           >
             {children}
           </ScrollView>
+          {foot ? <View style={styles.body}>{foot}</View> : null}
         </Animated.View>
       </KeyboardAvoidingView>
     </Modal>
@@ -186,6 +193,7 @@ export function ChipField({
   onChange: (value: string) => void;
   testID: string;
 }) {
+  const look = useLook();
   return (
     <Field label={label}>
       <View style={styles.chipRows} accessibilityRole="radiogroup" accessibilityLabel={label}>
@@ -198,7 +206,7 @@ export function ChipField({
               accessibilityRole="radio"
               accessibilityLabel={word}
               accessibilityState={{ selected: on }}
-              style={[styles.chip, on ? styles.chipOn : null]}
+              style={[styles.chip, on ? [styles.chipOn, { backgroundColor: look.paper }] : null]}
               testID={`${testID}-${key}`}
             >
               <Text style={[styles.chipWords, on ? styles.chipWordsOn : null]}>{word}</Text>
@@ -478,6 +486,7 @@ export function WhenField({
   onChange: (next: { date: Ymd | null; time: string | null }) => void;
   testID: string;
 }) {
+  const look = useLook();
   const [open, setOpen] = useState<"date" | "time" | null>(null);
   const none = !date && !time;
   const box = (which: "date" | "time", shown: string, placeholder: string, icon: "calendar" | "clock") => (
@@ -521,7 +530,7 @@ export function WhenField({
           accessibilityRole="radio"
           accessibilityLabel="No date"
           accessibilityState={{ selected: none }}
-          style={[styles.chip, none ? styles.chipOn : null]}
+          style={[styles.chip, none ? [styles.chipOn, { backgroundColor: look.paper }] : null]}
           testID={`${testID}-none`}
         >
           <Text style={[styles.chipWords, none ? styles.chipWordsOn : null]}>No date</Text>
@@ -549,6 +558,7 @@ export function DateField({
   bad?: boolean;
   testID: string;
 }) {
+  const look = useLook();
   const shown = value ? `${dayMonth(value)} ${yearOf(value)}` : "";
   return (
     <WheelField
@@ -565,7 +575,7 @@ export function DateField({
               accessibilityRole="radio"
               accessibilityLabel="Ongoing"
               accessibilityState={{ selected: !value }}
-              style={[styles.chip, !value ? styles.chipOn : null]}
+              style={[styles.chip, !value ? [styles.chipOn, { backgroundColor: look.paper }] : null]}
               testID={`${testID}-ongoing`}
             >
               <Text style={[styles.chipWords, !value ? styles.chipWordsOn : null]}>Ongoing</Text>
@@ -608,7 +618,8 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     backgroundColor: COLORS.surface2,
   },
-  scroll: { flexGrow: 0 },
+  // It shrinks with the sheet when the keyboard is up, and scrolls, while the foot (Save) stays in sight under it.
+  scroll: { flexGrow: 0, flexShrink: 1 },
   body: { gap: 14 },
   field: { gap: 6 },
   label: { fontFamily: FONTS.medium, fontSize: 16, lineHeight: 22, color: COLORS.ink2 },
@@ -666,6 +677,7 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     backgroundColor: COLORS.surface,
   },
+  // The app's own colour: Expenses' blue paper, To-do's orange (`poc.html` tdSheet, `.td-theme`).
   chipOn: { backgroundColor: COLORS.paper },
   chipWords: { fontFamily: FONTS.medium, fontSize: 16, lineHeight: 22, color: COLORS.ink },
   chipWordsOn: { color: ON_BRAND },

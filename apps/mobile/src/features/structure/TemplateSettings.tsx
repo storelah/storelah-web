@@ -1,8 +1,12 @@
-// Settings on a fixed template (`poc.html` settingsView): "Change your numbers" and what it was made from. The app's
+// Settings on a fixed template (`poc.html` settingsView, tdSettingsView): "Change your numbers" and what it was made from.
+// An app of lists (To-do) also lists each with how many to-dos it holds, and whether Claude is connected. The app's
 // structure is the template's, so there are no column tools; rename and delete stay.
 import { useRouter } from "expo-router";
 import { StyleSheet, View } from "react-native";
 
+import { listsOf } from "@storelah/shared/templates/data-view";
+
+import { useClaudeConnected } from "@/features/app/ConnectSheet";
 import { useNumbersDraft } from "@/features/numbers/draft";
 import type { AppBundle } from "@/lib/api/queries/apps";
 import { useTemplate } from "@/lib/api/queries/templates";
@@ -64,7 +68,11 @@ export function TemplateSettings({ bundle, canEdit }: { bundle: AppBundle; canEd
   const slug = app.templateSlug ?? "";
   const template = useTemplate(slug);
   const hasEngine = !!(app.config as { engine?: unknown } | null | undefined)?.engine;
-  const madeFrom = template.data ? `${template.data.template.name} template` : null;
+  // Its row is there from the start, so nothing under it moves when the template's name comes.
+  const madeFrom = app.templateSlug ? (template.data ? `${template.data.template.name} template` : "") : null;
+  // To-do's lists, in their order, each with how many it holds.
+  const lists = listsOf(app.config).flatMap((key) => bundle.collections.filter((c) => c.key === key));
+  const claude = useClaudeConnected(lists.length > 0);
   return (
     <View style={styles.view} testID="template-settings">
       {canEdit && hasEngine ? (
@@ -82,7 +90,20 @@ export function TemplateSettings({ bundle, canEdit }: { bundle: AppBundle; canEd
         </PressableScale>
       ) : null}
       <View style={styles.list}>
-        {madeFrom ? <Row label="Made from" value={madeFrom} last={!canEdit} testID="settings-made-from" /> : null}
+        {lists.map((c) => (
+          <Row
+            key={c.key}
+            label={c.label}
+            value={`${c.recordCount ?? 0} ${c.recordCount === 1 ? "to-do" : "to-dos"}`}
+            testID={`settings-list-${c.key}`}
+          />
+        ))}
+        {lists.length ? (
+          <Row label="Claude" value={claude.length ? "Connected" : "Not connected"} testID="settings-claude" />
+        ) : null}
+        {madeFrom !== null ? (
+          <Row label="Made from" value={madeFrom} last={!canEdit} testID="settings-made-from" />
+        ) : null}
         {canEdit ? (
           <Row
             label="Name"

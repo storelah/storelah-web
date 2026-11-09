@@ -15,7 +15,7 @@ import { FILTER_OPS } from "../registry/custom";
 import { AGGREGATES, BUCKETS } from "../registry/vocab";
 
 /** The newest catalogue version: the highest `since` below. */
-export const CATALOGUE_VERSION = 3;
+export const CATALOGUE_VERSION = 4;
 
 /** The header a build sends with the catalogue version it knows. A request with `x-client` and none is version 0. */
 export const CATALOGUE_HEADER = "x-catalogue";
@@ -69,9 +69,9 @@ export const Cond = Type.Union([
 
 /**
  * Tones by meaning. The apps map each one to their own colours. `list1` and `list2` are an app's first and second list,
- * such as To-do's Work and Personal.
+ * such as To-do's Work and Personal; `accent` is the app's own colour (To-do's orange, Expenses' blue).
  */
-export const TONES = ["plain", "quiet", "in", "commit", "spend", "kept", "over", "list1", "list2"] as const;
+export const TONES = ["plain", "quiet", "in", "commit", "spend", "kept", "over", "list1", "list2", "accent"] as const;
 const Tone = literals(TONES);
 
 // ---- actions -----------------------------------------------------------------------------------------------------------
@@ -149,6 +149,15 @@ const Lists = Type.Array(List, { minItems: 1, maxItems: 4 });
  * where `{item.more}` is how many are left out.
  */
 const DAY_ROWS = { titleField: Key, timeField: opt(Key), tap: Tap, tick: Tap, more: opt(Text(60)) };
+/**
+ * A set of to-dos across the lists, beyond a page (To-do's Overdue and Upcoming): its `key` (what its text state holds
+ * while it is shown), its name (`label`, "Overdue"), its word in a sentence (`word`, "overdue"), its tone, what it says
+ * with none (`empty`), and per list a `rows` read of that list's to-dos still to do, its name, tone and the field under a
+ * to-do's title. A rows read sends at most 24 and how many match (`count`).
+ */
+const SetList = closed({ label: Text(40), rows: Ref, tone: Tone, subField: opt(Key) });
+const DaySet = closed({ key: Name, label: Text(40), word: Text(40), tone: Tone, empty: Text(60), lists: Type.Array(SetList, { minItems: 1, maxItems: 4 }) });
+const Sets = Type.Array(DaySet, { minItems: 1, maxItems: 4 });
 
 export type BlockEntry = {
   name: string;
@@ -226,8 +235,13 @@ export const BLOCKS: readonly BlockEntry[] = [
       eyebrow: opt(Text(40)),
       /** The info icon beside the month. */
       info: Tap,
-      /** `page`: the header above a whole page of cards, set larger. */
-      size: opt(Type.Literal("page")),
+      /**
+       * `page`: the header above a whole page of cards, set larger. `day`: the date picked (`pick`) large, with its month
+       * and year under it; with none, today's on the month that holds it, else the month's name over its year.
+       */
+      size: opt(literals(["page", "day"] as const)),
+      /** The date state `size: "day"` shows. */
+      pick: opt(Name),
       /** A quiet line under the month, with no gap: "This week". */
       sub: opt(Text(60)),
       /** A colour key beside the month: a dot in each tone and its word. */
@@ -272,19 +286,52 @@ export const BLOCKS: readonly BlockEntry[] = [
    * do that day, how many and its word, else `free` (nothing that day) or `allDone`. A tap picks a day and opens its
    * list (`show`); on the day picked it folds or opens it. Nothing picked is today, on the week that holds it.
    */
-  { name: "weekTiles", since: 3, schema: block({ lists: Lists, pick: Name, show: Name, today: Text(20), free: Text(40), allDone: Text(40) }) },
+  { name: "weekTiles", since: 3, schema: block({ lists: Lists, pick: Name, show: Name, today: Text(20), free: Text(40), allDone: Text(40), set: opt(Name) }) },
   /**
    * The day the week's tiles picked (`pick`, today when none): its weekday (`today` on today) and date, folding the
-   * list below open while `show` is, then each list's to-dos that day under its name, or `empty`.
+   * list below open while `show` is, then each list's to-dos that day under its name, or `empty`. While its text state
+   * `set` holds one of `sets`, that set in the day's place: its name, how many are left (`one`, `many`, `allDone`), and
+   * its to-dos by day, each under the day's name, with its list beside its `subField`.
    */
-  { name: "dayList", since: 3, iterates: true, entryTaps: ["tap", "tick"], schema: block({ lists: Lists, pick: Name, show: Name, today: Text(20), empty: Text(60), ...DAY_ROWS }) },
-  /** The page's month as a grid, Monday first, each date with a badge per list of how many are still to do. A tap picks a date, again unpicks it. */
-  { name: "monthGrid", since: 3, schema: block({ lists: Lists, pick: Name }) },
+  {
+    name: "dayList",
+    since: 3,
+    iterates: true,
+    entryTaps: ["tap", "tick"],
+    schema: block({ lists: Lists, pick: Name, show: Name, today: Text(20), empty: Text(60), ...DAY_ROWS, set: opt(Name), sets: opt(Sets), tomorrow: opt(Text(20)), one: opt(Text(20)), many: opt(Text(20)), allDone: opt(Text(40)) }),
+  },
+  /**
+   * The page's month as a grid, Monday first, each date with a badge per list of how many are still to do. A tap picks a
+   * date, again unpicks it. With `key`, a dot and the name of each list under the grid.
+   */
+  { name: "monthGrid", since: 3, schema: block({ lists: Lists, pick: Name, key: opt(Type.Boolean()) }) },
   /**
    * The picked date's lists: `head`, then a card per list with to-dos that day, its name and how many are `left`, or
    * `allDone`, opening in place, one at a time, into its rows. `empty` when the date has none.
    */
   { name: "listCards", since: 3, iterates: true, entryTaps: ["tap", "tick"], schema: block({ lists: Lists, pick: Name, head: Text(60), empty: Text(60), left: Text(40), allDone: Text(40), ...DAY_ROWS }) },
+  /**
+   * One sentence of what's left in each of `sets`: `lead`, then each set's count as a button ("1 overdue item": its
+   * number, or `none`, its `word`, then `item` or `items`), joined by `and`. A tap shows that set (its text state `set`),
+   * again goes back. A set with none left is left out, unless it is shown. With none left in any: `empty` when the
+   * lists hold no to-dos at all, else `clear`, then `hint`. Drawn on the app page only, never on Home.
+   */
+  {
+    name: "dueSummary",
+    since: 4,
+    schema: block({
+      sets: Sets,
+      set: Name,
+      lead: Text(40),
+      and: Text(20),
+      item: Text(20),
+      items: Text(20),
+      none: Text(20),
+      empty: Text(80),
+      clear: Text(80),
+      hint: Text(80),
+    }),
+  },
 ];
 
 const BY_NAME = new Map(BLOCKS.map((b) => [b.name, b]));
@@ -309,14 +356,17 @@ export const ReadPeriod = closed({
   toDate: opt(Type.Boolean()),
   /** Everything dated up to the period's end, earlier periods included: today's to-dos with the overdue ones rolled in. */
   upTo: opt(Type.Boolean()),
+  /** Everything dated from the period's start on, later periods included: every to-do from today. */
+  onward: opt(Type.Boolean()),
 });
 
 /** Most days a `days` read covers: the longest page, a pay month a new payday has stretched. */
 export const MAX_READ_DAYS = 62;
 
 /**
- * One read: custom's value, series or rows, of any table of the app, over a period. `days` is rows grouped by their
- * day, at most `limit` a day (24) with how many each day has, over at most MAX_READ_DAYS days.
+ * One read: custom's value, series or rows, of any table of the app, over a period. A rows read sends at most `limit`
+ * (24) and how many match (`count`). `days` is rows grouped by their day, at most `limit` a day (24) with how many each
+ * day has, over at most MAX_READ_DAYS days.
  */
 export const READ_KINDS = ["value", "series", "rows", "days"] as const;
 export const Read = closed({
@@ -327,11 +377,15 @@ export const Read = closed({
   groupBy: opt(closed({ field: Key, bucket: literals(BUCKETS) })),
   period: opt(ReadPeriod),
   filters: opt(Type.Array(closed({ field: Key, op: literals(FILTER_OPS), value: opt(Type.Union([Type.String({ maxLength: 120 }), Type.Number(), Type.Boolean()])) }), { maxItems: 4 })),
-  sort: opt(closed({ field: Key, direction: literals(["asc", "desc"] as const) })),
+  /** `then`: a second field for rows the first ties, before the entry number (To-do's day, then its time). */
+  sort: opt(closed({ field: Key, direction: literals(["asc", "desc"] as const), then: opt(Key) })),
   limit: opt(Type.Integer({ minimum: 1, maximum: 24 })),
+  /** false: Home's batch (`?surface=home`) leaves it out, as nothing Home draws reads it (To-do's summary sets). */
+  home: opt(Type.Boolean()),
 });
 
-export const STATE_TYPES = ["bool", "period", "date"] as const;
+/** `text`: which of a few named things is chosen, or null (To-do's Overdue or Upcoming set). */
+export const STATE_TYPES = ["bool", "period", "date", "text"] as const;
 export const StateDecl = closed({
   type: literals(STATE_TYPES),
   default: Type.Union([Type.Boolean(), Type.String({ maxLength: 20 }), Type.Null()]),

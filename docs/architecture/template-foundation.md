@@ -239,12 +239,20 @@ presets. Salary breakdown's ring:
   "groupBy": { "field": "category", "bucket": "value" }, "period": { "by": "payMonth", "offset": "page" } } }
 ```
 
-`period` is `{ by, preset?, offset?, field?, toDate? }`.
+`period` is `{ by, preset?, offset?, field?, toDate?, upTo?, onward? }`.
 
 - `by` is `"calendar"` with a `preset`, or `"payMonth"`.
 - `offset` is an integer from the current period, or `"page"` for the page the card's pager is on, whatever its `pages.by`.
 - `field` is the date field to filter by, default the table's. Checked by `lintRelated`.
 - `toDate` stops at the same point in the period, as `previousPeriodToDate` does.
+- `upTo` reads everything dated up to the period's end, earlier periods included; `onward` everything from its start on,
+  later ones included (catalogue 4: To-do's overdue and upcoming). A `rows` read sends at most its `limit` (24) and how
+  many match, `count`.
+
+A read's `sort` is `{ field, direction, then? }`: `then` is a second field for rows the first leaves level, in the same
+direction, before the entry number (To-do's sets: by day, then by time, so two to-dos on one day come in the order of
+the day). A read with `home: false` is left out of Home's batch (`?surface=home`) when Home shows none of it: To-do's
+sets, which only the app page opens. Neither carries a `since`: an older build ignores them.
 
 To-do's Done this week counts `{ "by": "calendar", "preset": "week", "field": "done_at" }` and compares with the same plus
 `"offset": -1, "toDate": true`. Other tables go through `lintRelated`, so `planFieldRemoval` sees them.
@@ -307,12 +315,13 @@ Daily spending, then `set` its pager to the calendar's page. Apps set up from re
 upgraded, so `scrollTo` and its timing stay.
 
 **Upgrading an app to a new revision** (founder decision of 2026-11-06). `pnpm release` runs `pnpm templates:upgrade`
-(`scripts/templates-upgrade.ts`) after the seed: every app set up from Expenses on an older revision takes the current
-revision's cards, in its order, and its frozen config from the spec (`appConfigOf`, so `minCatalogue` becomes 2). A card
-both revisions have keeps its id, a new one is added and a dropped one deleted. Rows, tables and the engine's state never
-change, and an app adopted from the old Finance template of the same slug (no `setup`, no engine) is left alone, as is
-every other app. A second run finds nothing to do. `agent/tests/templates-upgrade.test.ts` holds it to that, from
-revision 1's cards (`packages/shared/test/expenses-r1.ts`).
+(`scripts/templates-upgrade.ts`) after the seed: every app made from a template on an older revision takes the current
+revision's cards, in its order, and its frozen config from the spec (`appConfigOf`, so `minCatalogue` rises with them).
+That is an app set up from Expenses (its `setup` and the engine's state) and one adopted from To-do (its fixed `layout`,
+section 11). A card both revisions have keeps its id, a new one is added and a dropped one deleted. Rows, tables and the
+engine's state never change, and an app adopted from the old Finance template of the same slug (no `setup`, no engine)
+is left alone, as is every other app. A second run finds nothing to do. `agent/tests/templates-upgrade.test.ts` holds it
+to that, from revision 1's cards (`packages/shared/test/expenses-r1.ts`, `todo-r1.ts`).
 
 **Validation.** Three checks in `packages/shared/src/blocks/check.ts`.
 
@@ -336,8 +345,9 @@ The last two run at seed, adoption and any edit.
 - `CATALOGUE_VERSION` in `blocks/catalogue.ts` counts every addition to the vocabularies: blocks, actions, step kinds, sheets,
   `opens` values and engine kinds, each with its `since`. A template's `minCatalogue` is worked out from all of them when
   `cachedPublished()` loads, and copied to `apps.config` at adoption.
-- Builds send `x-catalogue: n`. The server uses it for one thing: after the shared cache, hiding a template from a build below
-  its `minCatalogue`. A request with `x-client` and no `x-catalogue` is treated as version 0; web sends neither and sees
+- Builds send `x-catalogue: n`. The server uses it for one thing: hiding a template from a build below its `minCatalogue`.
+  The gallery (`GET /api/templates`, after the shared cache) doesn't list it, and its page (`GET /api/templates/[slug]`)
+  and `/adopt` answer 404, as if it were gone (`cache.ts` tooNewFor). A request with `x-client` and no `x-catalogue` is treated as version 0; web sends neither and sees
   everything. `n` is the newest catalogue the build draws (`DRAWN_CATALOGUE`, `apps/mobile/src/renderer/tree/drawn.ts`), not
   `CATALOGUE_VERSION`: it rises only once every block and action up to it has its phone view, which a test holds it to.
 
@@ -407,11 +417,13 @@ Everything below is drawn on mobile, except that `taskRows` has only its schema 
 | | Calendar's `November 2026` with ‹ › and the pill; its Money in, Commitments and Spent rows | `monthHeader`, `keyRows` |
 | | `Spent ›` to Daily spending, its darker pick and `Sun 8 Nov · RM 38 ✕`, the dotted line | `dayCards` `spentTap`, `dayColumns` `pick`, `line` |
 | | "Daily limit", `RM 42 / RM 32.77`, bar and notch | `limitBar` |
+| To-do's summary | "You have **1 overdue item** and **16 upcoming items**", each count a button; or "Start by creating your first to-do" / "Nothing coming up", "Speak into the app" and the wave | `dueSummary` with `sets` and the text state `set`, over the week's card (app page only) |
 | To-do's week | **November**, "This week" under it, ‹ › of 32 px | `monthHeader` with `size: "page"`, `sub`, over the page's `title` and `range` |
-| | Seven tiles: the day, "2 Work" and "2 Personal" in their colours, or "Free" or "All done"; the picked one tinted | `weekTiles`, with tones `list1` and `list2` |
+| | One table of seven days, four a row: the day, "2 Work" and "2 Personal" in their colours, or "Free" or "All done"; Today's red badge; the picked one tinted | `weekTiles`, with tones `list1` and `list2`, and `set` |
 | | "Today 15th Nov" folding open, then Work's to-dos and Personal's: tick, title, type, time badge | `dayList` (rows tap `openRow`, ticks `toggleDone`) |
-| To-do's month | "This November" with the Work and Personal key, ‹ › | `monthHeader` with `key` |
-| | Grid, today, a badge per list under each date, the picked date | `monthGrid` |
+| | In its place, a set: "Overdue" or "Upcoming", "16 to-dos", its to-dos by day, "Work · Task" under each | `dayList` with `sets`, `set`, `tomorrow`, `one`, `many`, `allDone` |
+| To-do's month | **15** large, "November 2026" under it, ‹ › level with it | `monthHeader` with `size: "day"`, `pick` (older builds: "This November" with its `key`) |
+| | Weekday bar, grid with the months either side greyed, today, a badge per list under each date, the picked date, the key under it | `monthGrid` with `key` |
 | | **15th November** to-dos, a card per list ("2 to do" or "All done") opening into its rows | `listCards` |
 | To-do's Home | "Recently added": every to-do, newest added first, how long ago, when it's due | Fixed, fed by `layout.home.recent` over `layout.lists` |
 | Any card | Layout | `card`, `stack`, `row`, `text` |
@@ -446,6 +458,16 @@ attributes elsewhere, `monthHeader`'s `sub` and `key`, the `pager`'s `glide` and
 carry no `since` (a build that ignores `glide` steps the week with no glide). To-do needs catalogue 3 for its blocks,
 so a build that draws less isn't sent it (`x-catalogue`), and every card has a `summary` an older build and the web
 draw: "5 to do this week", "17 to do this month".
+
+Catalogue 4 added `dueSummary` (prototype v68), To-do's summary over its week, drawn on the app page alone, and the tone
+`accent`, the app's own colour. It is `optional`, so a build on catalogue 3 draws the week's card without it. Its sets
+(`sets`: each its key, name, word, tone, what it says with none, and per list a `rows` read, by day then time, left out
+  of Home's batch) are also `dayList`'s, which
+shows the one in the text state `set` in the day's place, and `weekTiles` picks no day while one shows. The text state
+type (a few named things, or none), a `rows` read's `count` and a read period's `onward` (from the period's start on,
+with no end, which a `days` read can't take) carry no `since`: only catalogue 4's cards use them. Nor do the new
+attributes of older blocks: `monthHeader`'s `size: "day"` and `pick` (an older build draws its `text` and `key`, as
+revision 1 had them) and `monthGrid`'s `key`.
 
 **Fixed behaviour the config doesn't carry.**
 
@@ -498,7 +520,7 @@ safe. `ComponentDataByType` gains `blocks`:
 - The response carries the current page and its neighbours, so a pager follows the finger.
 - `GET /api/components/[id]/data?page=<key>` fetches further pages when a pager settles or its state is set. Calendar's future
   pages come from the engine, with no read.
-- `?surface=home` limits the batch to Home's cards and their current page.
+- `?surface=home` limits the batch to Home's cards and their current page, and leaves out their reads marked `home: false`.
 - `LoadCtx` gains a per-request `money()` memo at both its construction sites (`component-data.ts:52`, web `Renderer.tsx:51`):
   Money in, Commitments, Plan, sources, state and spending by day, read once in one REPEATABLE READ transaction, so two cards
   never disagree and a tick committing mid-read can't count a Salary twice. `withTenant` runs at READ COMMITTED today, so it
@@ -1023,8 +1045,15 @@ two lists, Work and Personal, each to-do on its day. Its spec is `packages/share
   done). `date` has no default, so a to-do said with no day has none; `time` is wall-clock "HH:MM" text. Type is a select
   of Meeting, Email, Task and Idea, Task by the add form's default.
 - **The week** (`week`, first on Home): weeks two back to four ahead; `weekTiles` and `dayList` over a `days` read of each
-  list for the page, timed first. **The month** (`month`, the app page only): the month before to two ahead; `monthGrid`
-  and `listCards` over the same reads for the month. Every read asks `date` `not_empty`, because an undated row's
+  list for the page, timed first, today picked and folded (`dayOpen` false). Over its card, on the app page only, the
+  summary (`dueSummary`, catalogue 4, `optional`): "You have 1 overdue item and 16 upcoming items", each count a button
+  that shows its set in the week's fold (the text state `set`, read by `weekTiles` and `dayList` too). A set is one
+  `rows` read of each list: overdue is still to do and dated before today (`preset: "today"`, `offset: -1`, `upTo`),
+  upcoming from today on with no end (`onward`); each sends its 24 soonest and how many match (`count`), so the summary
+  counts them all and the fold lists them by day, a list cut short ending "and N more in Data". That makes the week's
+  eight reads, the most a card has. **The month** (`month`, the app page only): the month before to two ahead; its header
+  shows the date picked large (`monthHeader` `size: "day"`, `pick`), `monthGrid` draws the lists' key under the grid
+  (`key`), and `listCards` the date's lists, over the same reads for the month. Every read asks `date` `not_empty`, because an undated row's
   `occurred_at` falls back to when it was added. The blocks count what's still to do: `done` anything but yes, so one
   never ticked counts. That is the one rule for a yes or no everywhere it's read (`records/filters.ts` isYes): only
   true is yes, and one never set is no, in a card's or Claude's filter (`done eq false` and `done neq true` agree), a
@@ -1037,13 +1066,28 @@ two lists, Work and Personal, each to-do on its day. Its spec is `packages/share
   Work's rows, "Due …", by when they were added.
 - **Data**: Work's What, Type, When, Done and Personal's What, When, Done, open ones first, then by day and time, undated
   last; the drawer's List chips move a to-do between the lists (section 5).
-- **On the phone** (`DRAWN_CATALOGUE` 3): `renderer/tree/{weekTiles,dayList,monthGrid,listCards,todo}.tsx`. A tick shows
+- **On the phone** (`DRAWN_CATALOGUE` 4, prototype v68): `renderer/tree/{dueSummary,weekTiles,dayList,monthGrid,
+  listCards,monthHeader,todo}.tsx`. The app's look comes from the template it was made from (`ui/tokens.ts` lookOf, as
+  the web's header does in `app-data/colour.ts`), so an app whose `apps.color` says blue is orange with no data change:
+  To-do's app page header (`TemplateBar`, the big title and the switch white on orange, glass buttons a frosted white,
+  an orange glass bar once scrolled), its receipt on Home (white words, titles semibold), its template page's phone, its
+  ticks, today's circle, the picked day's fill and its drawer's Save and chips; Expenses' look is every other app's, as
+  it was. Home's papers slide with its pager and the fade behind the dock goes from one app's colour to the next with it
+  (`features/shell/home-looks.ts`). Both follow the pager's place with the finger and its glide, so each slide carries its
+  own paper across, and stand on the page in place once it lands, lays out again (a keyboard, a new size) or Home comes
+  back, and on the app picked whenever it or the apps change or Home lays out, while nothing moves them; the app page sets the fade to its own app's colour whenever it shows. A summary's count tapped brings the week's top to just under the bar; a day opened
+  is brought into view under the bar (`TreeScroll` showBelow, the prototype's tdShowBelow), and the app page opens at
+  its top. A tick in a set keeps its row there, struck through, once a read leaves it out, until the set closes, and
+  unticking it there or with the toast's Undo brings it back and counts it at once (`renderer/tree/sets.ts`
+  keptDone, on every write of its done); opening the app page closes
+  a set left open (`store.ts` resetPeriods). A tick shows
   at once wherever the to-do is drawn (`useUpdateRecord` patches the cached cards' reads, `records/row-patch.ts`
-  patchBlockRows), then "Done" with Undo; opening one again says nothing. The week's pager, its header carrying ‹ ›,
+  patchBlockRows), then "Done" with Undo; opening one again says nothing. A to-do's writes reach the server in the
+  order made (`useUpdateRecord` inOrder), so a quick Undo is the one kept even when the tick's request is slower. The week's pager, its header carrying ‹ ›,
   pages on Home too, inside Home's own pager, by those arrows only: it takes no swipe, so a swipe on it moves Home to
   the next app (`poc.html` v58). A template's phone draws this week alone. Home's own copy of a card's state goes back
   to its defaults whenever Home comes back into view or the app comes back from the background (`store.ts` resetHome),
-  so it reopens on this week with today picked, as the app page reopens on the pay month it's in. Recently
+  so it reopens on this week with today picked and folded, as the app page reopens on the pay month it's in. Recently
   added reads each list's first `order=added` page, kept beside the table's other reads so a tick or an edit shows there
   at once, "10 mins ago" worded against the server's day at the clock's time. A to-do's drawer finds its row in the
   table's cached reads, else reads it by its id (`GET /api/records/[id]`), one read however deep it sits in Data's order.
@@ -1051,14 +1095,19 @@ two lists, Work and Personal, each to-do on its day. Its spec is `packages/share
   its table, while the drawer keeps the row it opened, looking for nothing more, until the server answers, and keeps what
   was typed when it refuses; When is a day and a time side by side with
   "No date", a time with no day is today's, and an empty What says the add form's `empty` words ("Say what it is.").
-  Data's lists say how many each holds, and a yes is a tick.
+  Data's lists say how many each holds, and a yes is a tick in To-do's orange. Settings lists Work and Personal with
+  how many to-dos each holds, Claude ("Connected" or "Not connected") and "Made from", then Name and Delete as before.
 - **Local sample.** `scripts/seed-todo-sample.ts` (behind `local-only.ts`) adopts To-do and adds Lim's to-dos around the
   server's today, each added when the prototype says; `MONEY_TODAY=2026-11-15` stands on the prototype's Sunday.
-- **Revision 1 while no deployed app has it.** While no app outside a local database has `template_slug` `todo`,
-  edits to To-do, such as the week's arrows-only pager (v58), stay in revision 1: adoption copies the cards, so there are
-  no cards to upgrade. A local To-do adopted before keeps its swiping week: delete it and run the sample again. Once any
-  deployed app has `template_slug` `todo`, an edit its apps should get bumps `revision` and needs an upgrade path, as
-  `templates:upgrade` serves Expenses alone.
+- **Revision 2, and its upgrade.** Production has run since 6 November, so To-do apps may be deployed: v68's cards are
+  revision 2, and `pnpm templates:upgrade` (in `pnpm release`) brings every app adopted from To-do (its slug and its fixed
+  `layout` in `apps.config`) to it in place, as it does Expenses (section 2, "Upgrading an app"): the week and the month
+  keep their ids, the forms stay, the rows don't change, and `minCatalogue` becomes 4. An app of the slug with no fixed
+  layout is left alone. `agent/tests/templates-upgrade.test.ts` holds it to that from revision 1's cards
+  (`packages/shared/test/todo-r1.ts`). A build that draws catalogue 3 is no longer sent To-do (`x-catalogue`): the gallery doesn't list it, and its page and
+  `/adopt` answer 404. One that
+  still holds an upgraded app draws its cards without the summary (`optional`), the month's key beside its name, and a
+  set never shown. Any later edit its apps should get bumps `revision` again.
 
 ## Rejected
 

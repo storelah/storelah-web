@@ -1,6 +1,6 @@
-// To-do's week and month (`poc.html` tdWeekCard, tdMonthCard), drawn from Lim's sample on the prototype's Sunday, 15
-// November: the tiles and the day picked, folding; the month's badges and a date's lists, one open at a time; a tick
-// and its Undo.
+// To-do's week and month (`poc.html` v68 tdSummary, tdWeekCard, tdMonthCard), drawn from Lim's sample on the prototype's
+// Sunday, 15 November: the summary and its sets in the week's fold; the week's table and the day picked, folding; the
+// month's date, badges and key and a date's lists, one open at a time; a tick and its Undo.
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react-native";
 
 import type { BlocksConfig } from "@storelah/shared/registry/types/blocks";
@@ -16,8 +16,17 @@ import type { Collection } from "@/renderer/views";
 import { drawCards, SLUG } from "../../../test-utils/tree-fixture";
 
 jest.mock("@/lib/auth/client", () => ({ authClient: { getCookie: jest.fn(async () => "storelah.session=abc") } }));
+/** How many rows each list holds, as the app's bundle says (Data's counts). */
+let mockCounts = { work: 16, personal: 11 };
 const mockApiFetch = jest.fn(async (path: string, _init?: RequestInit): Promise<unknown> =>
-  path === `/api/apps/${SLUG}` ? { collections: [WORK, wire("personal")] } : { ok: true },
+  path === `/api/apps/${SLUG}`
+    ? {
+        collections: [
+          { ...WORK, recordCount: mockCounts.work },
+          { ...wire("personal"), recordCount: mockCounts.personal },
+        ],
+      }
+    : { ok: true },
 );
 jest.mock("@/lib/api/client", () => ({
   ...jest.requireActual("@/lib/api/client"),
@@ -54,7 +63,139 @@ const patches = () =>
 
 beforeEach(() => {
   mockApiFetch.mockClear();
+  mockCounts = { work: 16, personal: 11 };
   useFlowToast.getState().clear();
+});
+
+describe("the summary", () => {
+  test("says what's overdue and what's coming up, each count a button", () => {
+    draw(WEEK_CARD);
+    const sentence = within(screen.getByTestId("summary"));
+    expect(sentence.getByText("You have")).toBeTruthy();
+    expect(sentence.getByText("and")).toBeTruthy();
+    expect(screen.getByTestId("summary-overdue").props.accessibilityState).toEqual({ selected: false });
+    expect(sentence.getByText("1 overdue item")).toBeTruthy();
+    expect(sentence.getByText("16 upcoming items")).toBeTruthy();
+  });
+
+  test("a count shows its set in the week's fold, by day, and brings the week under the bar", () => {
+    const { scroll } = draw(WEEK_CARD);
+    fireEvent.press(screen.getByTestId("summary-upcoming"));
+    expect(screen.getByTestId("summary-upcoming").props.accessibilityState).toEqual({ selected: true });
+    expect(scroll.toCard).toHaveBeenCalledWith("k1", expect.any(Number));
+    expect(screen.getByLabelText("Upcoming, 16 to-dos")).toBeTruthy();
+    const set = within(screen.getByTestId("day-set-list"));
+    expect(set.getAllByText(/^(Today|Tomorrow|\w+day \d+\w\w \w{3})$/).map((t) => t.props.children)).toEqual([
+      "Today",
+      "Tomorrow",
+      "Tuesday 17th Nov",
+      "Wednesday 18th Nov",
+      "Thursday 19th Nov",
+      "Friday 20th Nov",
+      "Saturday 21st Nov",
+      "Sunday 22nd Nov",
+      "Monday 23rd Nov",
+      "Tuesday 24th Nov",
+    ]);
+    // Today's, timed first and soonest first across the lists, each with its list and type.
+    const today = set.getAllByText(/^(Review the pricing deck|Call Mum|Plan the week|Buy groceries)$/);
+    expect(today.map((t) => t.props.children)).toEqual([
+      "Review the pricing deck",
+      "Call Mum",
+      "Plan the week",
+      "Buy groceries",
+    ]);
+    expect(set.getAllByText("Work · Task").length).toBeGreaterThan(0);
+    expect(set.getAllByText("Personal").length).toBeGreaterThan(0);
+    // No day is picked while it shows.
+    expect(screen.getByTestId("tile-2026-11-15").props.accessibilityState).toEqual({ selected: false });
+    // The same count again goes back to the day.
+    fireEvent.press(screen.getByTestId("summary-upcoming"));
+    expect(screen.getByLabelText("Today 15th Nov")).toBeTruthy();
+  });
+
+  test("a tap on a day goes back to it, open, and unpicks the count", () => {
+    draw(WEEK_CARD);
+    fireEvent.press(screen.getByTestId("summary-overdue"));
+    expect(screen.getByLabelText("Overdue, 1 to-do")).toBeTruthy();
+    expect(within(screen.getByTestId("day-set-list")).getByText("Friday 13th Nov")).toBeTruthy();
+    fireEvent.press(screen.getByTestId("tile-2026-11-12"));
+    expect(screen.getByLabelText("Thursday 12th Nov")).toBeTruthy();
+    expect(screen.getByText("Investor call")).toBeTruthy();
+    expect(screen.getByTestId("summary-overdue").props.accessibilityState).toEqual({ selected: false });
+  });
+
+  test("a tick in a set keeps its row, struck through, and its count follows to none, still pressed", async () => {
+    const { redraw } = draw(WEEK_CARD);
+    fireEvent.press(screen.getByTestId("summary-overdue"));
+    fireEvent.press(screen.getByLabelText("Mark done: Fix the login bug on Android"));
+    await waitFor(() => expect(patches()).toHaveLength(1));
+    expect(patches()[0].path).toBe(`/api/records/${idOf("Fix the login bug on Android")}`);
+    expect(useFlowToast.getState().message).toBe("Done");
+    // The cached read shows it done at once (patchBlockRows)...
+    const ticked = blocks(WEEK_CARD.config) as { reads: Record<string, { rows: { data: object }[] }> };
+    const late = ticked.reads.overWork.rows[0];
+    late.data = { ...late.data, done: true };
+    const card = (data: unknown) => [{ config: WEEK_CARD.config as Record<string, unknown>, data, table: WORK }];
+    redraw(card(ticked));
+    expect(screen.getByText("no overdue items")).toBeTruthy();
+    expect(screen.getByTestId("summary-overdue").props.accessibilityState).toEqual({ selected: true });
+    expect(screen.getByLabelText("Overdue, All done")).toBeTruthy();
+    // ...and the next read leaves it out: the set keeps it, ticked, until it closes.
+    const read = blocks(WEEK_CARD.config) as { reads: Record<string, unknown> };
+    read.reads.overWork = { kind: "rows", rows: [], count: 0 };
+    redraw(card(read));
+    expect(screen.getByLabelText("Mark not done: Fix the login bug on Android")).toBeTruthy();
+    expect(screen.getByText("no overdue items")).toBeTruthy();
+    // Unticked there, it is open again at once, in the row, the head and the count, before any read comes back.
+    fireEvent.press(screen.getByLabelText("Mark not done: Fix the login bug on Android"));
+    expect(screen.getByLabelText("Mark done: Fix the login bug on Android")).toBeTruthy();
+    expect(screen.getByLabelText("Overdue, 1 to-do")).toBeTruthy();
+    expect(screen.getByText("1 overdue item")).toBeTruthy();
+    await waitFor(() => expect(patches()).toHaveLength(2));
+    fireEvent.press(screen.getByTestId("summary-overdue"));
+    expect(screen.queryByText("no overdue items")).toBeNull();
+    expect(screen.getByText("16 upcoming items")).toBeTruthy();
+  });
+
+  test("the toast's Undo opens a row the set keeps at once, as a tick there does", async () => {
+    const { redraw } = draw(WEEK_CARD);
+    fireEvent.press(screen.getByTestId("summary-overdue"));
+    fireEvent.press(screen.getByLabelText("Mark done: Fix the login bug on Android"));
+    await waitFor(() => expect(patches()).toHaveLength(1));
+    // The next read leaves it out: only the set's kept row holds it.
+    const read = blocks(WEEK_CARD.config) as { reads: Record<string, unknown> };
+    read.reads.overWork = { kind: "rows", rows: [], count: 0 };
+    redraw([{ config: WEEK_CARD.config as Record<string, unknown>, data: read, table: WORK }]);
+    expect(screen.getByLabelText("Mark not done: Fix the login bug on Android")).toBeTruthy();
+    const undo = useFlowToast.getState().undo;
+    expect(undo).not.toBeNull();
+    act(() => undo?.());
+    expect(screen.getByLabelText("Mark done: Fix the login bug on Android")).toBeTruthy();
+    expect(screen.getByText("1 overdue item")).toBeTruthy();
+    await waitFor(() => expect(patches()).toHaveLength(2));
+    expect(patches()[1].path).toBe(`/api/records/${idOf("Fix the login bug on Android")}`);
+  });
+
+  test("with nothing left anywhere: where to start, or nothing coming up", async () => {
+    const empty = previewTables(spec, { work: [], personal: [] }, TO_DO_TODAY);
+    const none = previewBlocks(empty.get("work")!, WEEK_CARD.config as unknown as BlocksConfig, TO_DO_TODAY, empty);
+    mockCounts = { work: 0, personal: 0 };
+    draw(WEEK_CARD, none as unknown as Record<string, unknown>);
+    await waitFor(() => expect(screen.getByText("Start by creating your first to-do")).toBeTruthy());
+    expect(screen.getByText("Speak into the app")).toBeTruthy();
+    expect(screen.queryByText("You have")).toBeNull();
+  });
+
+  test("is drawn on the app page only", () => {
+    drawCards(
+      [{ config: WEEK_CARD.config as Record<string, unknown>, data: blocks(WEEK_CARD.config), table: WORK }],
+      undefined,
+      true,
+    );
+    expect(screen.queryByText("You have")).toBeNull();
+    expect(screen.getByTestId("tile-2026-11-15")).toBeTruthy();
+  });
 });
 
 describe("the week", () => {
@@ -73,9 +214,22 @@ describe("the week", () => {
     expect(screen.getByLabelText("Today 15: 2 Work, 2 Personal to do")).toBeTruthy();
   });
 
-  test("nothing picked is today, open: Work then Personal, each to-do with its type and its time", () => {
+  test("today has a red badge of what's still to do in both lists", () => {
+    draw(WEEK_CARD);
+    // VoiceOver reads the day's counts; the badge is for the eye.
+    const hidden = { includeHiddenElements: true };
+    expect(within(screen.getByTestId("tile-2026-11-15")).getByTestId("tile-today-badge", hidden).props.children).toBe(
+      4,
+    );
+    expect(within(screen.getByTestId("tile-2026-11-13")).queryByTestId("tile-today-badge", hidden)).toBeNull();
+  });
+
+  test("nothing picked is today, folded; its chevron opens Work then Personal, each to-do with its type and time", () => {
     draw(WEEK_CARD);
     expect(screen.getByLabelText("Today 15th Nov")).toBeTruthy();
+    expect(screen.getByTestId("tile-2026-11-15").props.accessibilityState).toEqual({ selected: true });
+    expect(screen.queryByTestId("day-list")).toBeNull();
+    fireEvent.press(screen.getByTestId("day-head"));
     const list = within(screen.getByTestId("day-list"));
     expect(list.getAllByText(/^(Work|Personal)$/).map((t) => t.props.children)).toEqual(["Work", "Personal"]);
     expect(list.getByText("Review the pricing deck")).toBeTruthy();
@@ -99,7 +253,7 @@ describe("the week", () => {
     expect(screen.getByText("Nothing planned")).toBeTruthy();
   });
 
-  test("another week picks nothing; back on this one, today is picked again, open", async () => {
+  test("another week picks nothing; back on this one, today is picked again, folded", async () => {
     draw(WEEK_CARD);
     fireEvent.press(screen.getByTestId("tile-2026-11-12"));
     fireEvent.press(screen.getByLabelText("Later week"));
@@ -110,7 +264,7 @@ describe("the week", () => {
     fireEvent.press(screen.getByLabelText("Earlier week"));
     await waitFor(() => expect(screen.getByLabelText("Today 15th Nov")).toBeTruthy());
     expect(screen.queryByLabelText("Thursday 12th Nov")).toBeNull();
-    expect(screen.getByText("Review the pricing deck")).toBeTruthy();
+    expect(screen.queryByText("Review the pricing deck")).toBeNull();
   });
 
   test("a list cut at the rows its read sends a day says how many more are in Data", () => {
@@ -119,11 +273,13 @@ describe("the week", () => {
     const read = page.reads.work as { days: { day: string; count: number }[] };
     page.reads.work = { ...read, days: read.days.map((d) => (d.day === TO_DO_TODAY ? { ...d, count: 30 } : d)) };
     draw(WEEK_CARD, data);
+    fireEvent.press(screen.getByTestId("day-head"));
     expect(screen.getByText("and 28 more in Data")).toBeTruthy();
   });
 
   test("a tick marks it done, says Done with Undo, and Undo opens it again", async () => {
     draw(WEEK_CARD);
+    fireEvent.press(screen.getByTestId("day-head"));
     const id = idOf("Plan the week");
     fireEvent.press(screen.getByLabelText("Mark done: Plan the week"));
     await waitFor(() => expect(patches()).toHaveLength(1));
@@ -163,14 +319,36 @@ describe("the week", () => {
 });
 
 describe("the month", () => {
-  test("its key, and a badge per list of what's still to do on each date", () => {
+  test("today's date large over its month, the key under the grid, and a badge per list on each date", () => {
     draw(MONTH_CARD);
-    expect(screen.getAllByText("This November").length).toBeGreaterThan(0);
+    expect(screen.getAllByLabelText("15 November 2026").length).toBeGreaterThan(0);
+    // The weekday bar and the key are for the eye; each date's label says it all.
+    const hidden = { includeHiddenElements: true };
+    expect(screen.getAllByText("Mon", hidden).length).toBeGreaterThan(0);
+    expect(screen.getAllByText("Personal", hidden).length).toBeGreaterThan(0);
     const date = (d: string) => within(screen.getByTestId(`date-${d}`));
     expect(date("2026-11-15").getAllByText("2")).toHaveLength(2);
     expect(date("2026-11-12").queryByText("1")).toBeNull();
     expect(screen.getByLabelText("Monday 16 November: 2 Work, 1 Personal to do")).toBeTruthy();
     expect(screen.getByLabelText("Thursday 12 November: all done")).toBeTruthy();
+  });
+
+  test("the months either side fill the first and last weeks, greyed and not tappable", () => {
+    draw(MONTH_CARD);
+    // November 2026 starts on a Sunday: 26 to 31 October before it, 1 to 6 December after it.
+    expect(screen.queryByTestId("date-2026-10-31")).toBeNull();
+    const grid = within(screen.getAllByTestId("grid")[0]);
+    const hidden = { includeHiddenElements: true };
+    expect(grid.getAllByText("31", hidden).length).toBe(1);
+    expect(grid.getAllByText("6", hidden).length).toBe(2);
+  });
+
+  test("the date picked takes the header; another month shows its name over its year", async () => {
+    draw(MONTH_CARD);
+    fireEvent.press(screen.getByTestId("date-2026-11-16"));
+    expect(screen.getAllByLabelText("16 November 2026").length).toBeGreaterThan(0);
+    fireEvent.press(screen.getByLabelText("Later month"));
+    await waitFor(() => expect(screen.getAllByLabelText("December 2026").length).toBeGreaterThan(0));
   });
 
   test("a date picked shows its lists, opening one at a time; a tap on it again unpicks it", () => {

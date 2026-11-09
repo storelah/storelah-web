@@ -20,7 +20,7 @@ import { readableOn } from "@storelah/shared/theme/palettes";
 import { Icon } from "@/ui/Icon";
 import { PressableScale } from "@/ui/Pressable";
 import { Text } from "@/ui/Text";
-import { COLORS, FONTS, SECONDARY_TEXT, TIP_SHADOW } from "@/ui/tokens";
+import { COLORS, FONTS, SECONDARY_TEXT, TIP_SHADOW, useLook } from "@/ui/tokens";
 
 import { boldRuns } from "./flow";
 
@@ -130,7 +130,7 @@ export function Foot({ children }: { children: ReactNode }) {
   );
 }
 
-/** The flow's big pill (`poc.html` `.btn`): brand blue here, the paper's blue in a sheet. */
+/** The flow's big pill (`poc.html` `.btn`): brand blue here, the paper's colour in a sheet (To-do's orange in its own). */
 export function Cta({
   label,
   onPress,
@@ -146,6 +146,7 @@ export function Cta({
   testID: string;
   paper?: boolean;
 }) {
+  const look = useLook();
   return (
     <PressableScale
       onPress={onPress}
@@ -153,7 +154,7 @@ export function Cta({
       accessibilityRole="button"
       accessibilityLabel={label}
       accessibilityState={{ disabled: disabled || loading, busy: loading }}
-      style={[styles.cta, paper ? styles.ctaPaper : null, disabled ? styles.ctaOff : null]}
+      style={[styles.cta, paper ? { backgroundColor: look.paper } : null, disabled ? styles.ctaOff : null]}
       testID={testID}
     >
       {loading ? <ActivityIndicator color={ON_BRAND} /> : <Text style={styles.ctaWords}>{label}</Text>}
@@ -360,7 +361,6 @@ const styles = StyleSheet.create({
   foot: { paddingTop: 12, paddingHorizontal: 16, gap: 12, backgroundColor: COLORS.bg },
   fade: { position: "absolute", left: 0, right: 0, top: -12 },
   cta: { height: 52, borderRadius: 999, alignItems: "center", justifyContent: "center", backgroundColor: COLORS.brand },
-  ctaPaper: { backgroundColor: COLORS.paper },
   ctaOff: { opacity: 0.35 },
   ctaWords: { fontFamily: FONTS.medium, fontSize: 18, lineHeight: 24, color: ON_BRAND },
   q: { paddingTop: 8 },

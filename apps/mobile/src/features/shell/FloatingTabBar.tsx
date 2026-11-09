@@ -18,14 +18,15 @@
 // (`fade`), a light page's white (`pageFade`).
 import { BlurView } from "expo-blur";
 import type { Tabs } from "expo-router";
-import type { ComponentProps, ReactNode } from "react";
+import { useState, type ComponentProps, type ReactNode } from "react";
 import { Platform, StyleSheet, View } from "react-native";
-import Animated, { useAnimatedStyle, type SharedValue } from "react-native-reanimated";
+import Animated, { useAnimatedReaction, useAnimatedStyle, type SharedValue } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { scheduleOnRN } from "react-native-worklets";
 
 import { Icon, type IconName } from "@/ui/Icon";
 import { MIN_TARGET, PressableScale } from "@/ui/Pressable";
-import { DARK_INK, DarkInkProvider, HOME, PAGE_DOCK_FADE, RADII, SPACE } from "@/ui/tokens";
+import { APP_LOOKS, DARK_INK, DarkInkProvider, HOME, PAGE_DOCK_FADE, RADII, SPACE, type AppLook } from "@/ui/tokens";
 
 import { StaticOrb } from "./StaticOrb";
 import { useReduceTransparency } from "./useReduceTransparency";
@@ -43,6 +44,11 @@ export type FloatingTabBarProps = TabBarProps & {
   unsaved?: number;
   /** How strongly the paper's blue fades in behind the dock, 0..1 (Home's share of the screen); left out, none. */
   fade?: SharedValue<number>;
+  /**
+   * Which app's paper that is, a share of each look of APP_LOOKS (features/shell/home-looks.ts): Expenses' blue going
+   * to To-do's orange as Home moves between them. Left out, Expenses' blue.
+   */
+  looks?: SharedValue<number[]>;
   /** How strongly a light page's white fades in behind the dock, 0..1 (a page pushed over Home); left out, none. */
   pageFade?: SharedValue<number>;
 };
@@ -152,16 +158,61 @@ export function TabBarEdge() {
 }
 
 /** The page's ground behind the dock, as strong as `shown`: the rows run under it without a hard edge. */
-function DockFade({ shown, light = false }: { shown: SharedValue<number>; light?: boolean }) {
-  const style = useAnimatedStyle(() => ({ opacity: shown.get() }));
+function DockFade({
+  shown,
+  light = false,
+  look,
+  share,
+}: {
+  shown: SharedValue<number>;
+  light?: boolean;
+  /** The paper this fade is in, as `share` of it shows (one of the looks Home's receipt passes through). */
+  look?: AppLook;
+  share?: SharedValue<number[]>;
+}) {
+  const at = look ? APP_LOOKS.indexOf(look) : -1;
+  const style = useAnimatedStyle(() => ({ opacity: shown.get() * (share && at >= 0 ? (share.get()[at] ?? 0) : 1) }));
   return (
     <Animated.View
       pointerEvents="none"
-      testID={light ? "tab-bar-page-fade" : "tab-bar-fade"}
-      style={[styles.fade, light && styles.lightFade, style]}
+      testID={light ? "tab-bar-page-fade" : at > 0 ? `tab-bar-fade-${at}` : "tab-bar-fade"}
+      style={[
+        styles.fade,
+        light && styles.lightFade,
+        look && at > 0 ? { experimental_backgroundImage: paperFade(look) } : null,
+        style,
+      ]}
     />
   );
 }
+
+/**
+ * Home's papers behind the dock, there only while Home has some of the screen. Under a page in front they're gone, not
+ * just see-through: after a sign-in by link, a paper's view could keep an opacity its style no longer gave it (the
+ * page's dock showed Expenses' blue while every value behind it said none), and a view that isn't there can't.
+ */
+function PaperFades({ fade, looks }: { fade: SharedValue<number>; looks?: SharedValue<number[]> }) {
+  const [shown, setShown] = useState(() => fade.get() > 0);
+  useAnimatedReaction(
+    () => fade.get() > 0,
+    (now, was) => {
+      if (now !== was) scheduleOnRN(setShown, now);
+    },
+  );
+  if (!shown) return null;
+  return looks ? (
+    <>
+      {APP_LOOKS.map((look) => (
+        <DockFade key={look.paper} shown={fade} look={look} share={looks} />
+      ))}
+    </>
+  ) : (
+    <DockFade shown={fade} />
+  );
+}
+
+/** A look's paper faded in behind the dock: clear at its top, the paper at its foot. */
+const paperFade = (look: AppLook) => `linear-gradient(to bottom, ${look.paperClear} 0%, ${look.paper} 100%)`;
 
 export function FloatingTabBar({
   state,
@@ -172,6 +223,7 @@ export function FloatingTabBar({
   locked = false,
   unsaved = 0,
   fade,
+  looks,
   pageFade,
 }: FloatingTabBarProps) {
   const reduceTransparency = useReduceTransparency();
@@ -224,7 +276,7 @@ export function FloatingTabBar({
   return (
     <>
       {pageFade ? <DockFade shown={pageFade} light /> : null}
-      {fade ? <DockFade shown={fade} /> : null}
+      {fade ? <PaperFades fade={fade} looks={looks} /> : null}
       <View pointerEvents="box-none" testID="tab-bar-dock" style={[styles.dock, { bottom: dockBottom(insets.bottom) }]}>
         {/* The dock's whole height, so the raised orb and its badge are inside it and take their touches. */}
         <View pointerEvents="box-none" accessibilityRole="tablist" testID="tab-bar" style={styles.bar}>

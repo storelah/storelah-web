@@ -2,12 +2,14 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react-native";
 import { useEffect, type ReactElement, type ReactNode } from "react";
 import { RefreshControl, Switch } from "react-native";
+import type { SharedValue } from "react-native-reanimated";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 
 import AppScreen from "../../app/(tabs)/apps/[slug]";
 import { parseView } from "@/features/app/AppPage";
 import { qk } from "@/lib/api/queries/keys";
 import { useSession } from "@/lib/auth/session";
+import { HomeShownContext } from "@/features/shell/home-shown";
 import { useDockTargetStore } from "@/store/dock-target";
 
 /**
@@ -33,9 +35,21 @@ let mockOptions: {
 const mockBlurs = new Set<() => void>();
 const mockBlur = () => [...mockBlurs].forEach((blur) => blur());
 const mockUseEffect = (...args: Parameters<typeof useEffect>) => useEffect(...args);
+/** The stack's transition events, by name: mockEmit plays one to the page. */
+const mockListeners = new Map<string, Set<(e: { data?: unknown }) => void>>();
+const mockNavigation = {
+  addListener: (name: string, fn: (e: { data?: unknown }) => void) => {
+    const set = mockListeners.get(name) ?? new Set();
+    set.add(fn);
+    mockListeners.set(name, set);
+    return () => set.delete(fn);
+  },
+};
+const mockEmit = (name: string, data?: unknown) => mockListeners.get(name)?.forEach((fn) => fn({ data }));
 jest.mock("expo-router", () => ({
   useRouter: () => ({ setParams: mockSetParams, navigate: mockNavigate, push: jest.fn() }),
   useLocalSearchParams: () => mockParams,
+  useNavigation: () => mockNavigation,
   // Focus is an effect that runs once the screen is shown; its cleanup is the blur.
   useFocusEffect: (effect: () => void | (() => void)) => {
     mockUseEffect(() => {
@@ -317,6 +331,25 @@ describe("app page frame", () => {
     act(() => useDockTargetStore.getState().claim("app-1"));
     unmount();
     expect(useDockTargetStore.getState().appId).toBeNull();
+  });
+
+  it("once it has come in, Home has no share of the screen, whatever said otherwise", async () => {
+    respond(200, bundle());
+    client = new QueryClient({
+      defaultOptions: { queries: { retry: false, gcTime: Infinity }, mutations: { gcTime: Infinity } },
+    });
+    // A Home under the page that still says it's shown.
+    const shown = { at: 1, get: () => shown.at, set: (to: number) => void (shown.at = to) };
+    render(
+      <HomeShownContext.Provider value={shown as unknown as SharedValue<number>}>
+        <Page />
+      </HomeShownContext.Provider>,
+    );
+    await screen.findByText("This week", {}, OVERVIEW_WAIT);
+    act(() => mockEmit("transitionEnd", { closing: true }));
+    expect(shown.at).toBe(1);
+    act(() => mockEmit("transitionEnd", { closing: false }));
+    expect(shown.at).toBe(0);
   });
 
   it("PATCHes {color} at once from the palette, and rolls back when the save fails", async () => {

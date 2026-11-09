@@ -392,7 +392,7 @@ describe("Delete App with the keyboard up", () => {
     }) as never);
     const view = render(
       <QueryClientProvider client={new QueryClient()}>
-        <TreeScrollContext.Provider value={{ toCard: jest.fn(), showFoot: jest.fn(), toEnd }}>
+        <TreeScrollContext.Provider value={{ toCard: jest.fn(), showFoot: jest.fn(), toEnd, showBelow: jest.fn() }}>
           <DeleteApp app={app} />
         </TreeScrollContext.Provider>
       </QueryClientProvider>,

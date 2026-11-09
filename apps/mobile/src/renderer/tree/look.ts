@@ -2,7 +2,7 @@
 // like. The prototype sizes these by hand, so they're listed here rather than in the app's type scale.
 import { mixHex } from "@storelah/shared/theme/chart";
 
-import { COLORS, FONTS, SECONDARY_TEXT } from "@/ui/tokens";
+import { COLORS, EXPENSES_LOOK, FONTS, SECONDARY_TEXT, useLook, type AppLook } from "@/ui/tokens";
 
 export const CARD_TEXT = {
   /** `.ctitle`. */
@@ -23,9 +23,9 @@ export const DOTTED = {
 /**
  * A tone's colour, as text and as a fill: money in green, commitments orange and spending yellow on the calendar's
  * marks, Salary breakdown's bar and their keys; Kept in the charts' blue (README rule 10); a list's ink for its numbers
- * and its key's dot (To-do's Work blue, Personal orange).
+ * and its key's dot (To-do's Work blue, Personal orange); the app's own colour as words on a light ground (`look`).
  */
-export function toneColor(tone: unknown): string {
+export function toneColor(tone: unknown, look: AppLook = EXPENSES_LOOK): string {
   switch (tone) {
     case "quiet":
       return SECONDARY_TEXT;
@@ -43,6 +43,8 @@ export function toneColor(tone: unknown): string {
       return COLORS.list1Ink;
     case "list2":
       return COLORS.list2Ink;
+    case "accent":
+      return look.accentInk;
     default:
       return COLORS.ink;
   }
@@ -57,12 +59,38 @@ export function listBadge(tone: unknown, ground: string = COLORS.surface): { col
   return { color: toneColor(tone), backgroundColor: mixHex(fill, ground, LIST_TINT) };
 }
 
-/**
- * What the week and the month mark a day with: today's blue, and the picked tile's soft fill of it (`poc.html` `.wt.on`,
- * 12% over white); a to-do's time on a soft grey badge (`.tbadge`, 7% ink over the card's grey).
- */
-export const DAY_LOOK = {
-  today: COLORS.b2,
-  picked: mixHex(COLORS.b2, COLORS.bg, 0.12),
-  timeBadge: mixHex(COLORS.ink, COLORS.surface, 0.07),
-} as const;
+/** A to-do's time on a soft grey badge (`poc.html` `.tbadge`, 7% ink over the card's grey). */
+const TIME_BADGE = mixHex(COLORS.ink, COLORS.surface, 0.07);
+
+export type DayLook = {
+  /** Today's circle, a tick's fill (`--c-spent`). */
+  today: string;
+  /** "Today", the month's large date and its weekdays (`--td-accent-ink`). */
+  todayInk: string;
+  /** The day picked: a soft fill of the app's colour (`.wt.on`, 12% over white). */
+  picked: string;
+  /** The month's weekday bar: 10% of it over the card's grey (`.tcal .cal-wd`). */
+  weekdays: string;
+  timeBadge: string;
+};
+
+const dayLooks = new Map<AppLook, DayLook>();
+
+/** What the week and the month mark a day with, in the app's own colour (To-do's orange, else Expenses' blue). */
+export function dayLook(look: AppLook): DayLook {
+  let found = dayLooks.get(look);
+  if (!found) {
+    found = {
+      today: look.accent,
+      todayInk: look.accentInk,
+      picked: mixHex(look.accent, COLORS.bg, 0.12),
+      weekdays: mixHex(look.accent, COLORS.surface, 0.1),
+      timeBadge: TIME_BADGE,
+    };
+    dayLooks.set(look, found);
+  }
+  return found;
+}
+
+/** The day look of the app being drawn. */
+export const useDayLook = (): DayLook => dayLook(useLook());

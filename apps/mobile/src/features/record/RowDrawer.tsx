@@ -490,20 +490,10 @@ function EntrySheet({
   };
 
   const [first, ...rest] = add.fields;
-  return (
-    <Drawer title={row ? add.editTitle : add.title} onClose={onClose} testID="row-drawer">
-      {fieldView(first)}
-      {lists ? (
-        <ChipField
-          label="List"
-          options={lists.cols.map((c) => ({ value: c.key, label: c.label }))}
-          value={listKey}
-          onChange={pickList}
-          testID="row-list"
-        />
-      ) : null}
-      {rest.map(fieldView)}
-      {row && !lists ? <ReadOnlyField label="Last edited" value={lastEdited(row)} testID="row-edited" /> : null}
+  // The hint, Save and Delete sit under the form, so the keyboard never hides Save, nor what Save says when it can't
+  // (Drawer `foot`): the prototype's hint is right above Save, after When.
+  const foot = (
+    <>
       <Hint text={problem?.text ?? ""} bad testID="row-hint" />
       <Cta
         label="Save"
@@ -522,6 +512,22 @@ function EntrySheet({
           testID="row-delete"
         />
       ) : null}
+    </>
+  );
+  return (
+    <Drawer title={row ? add.editTitle : add.title} onClose={onClose} foot={foot} testID="row-drawer">
+      {fieldView(first)}
+      {lists ? (
+        <ChipField
+          label="List"
+          options={lists.cols.map((c) => ({ value: c.key, label: c.label }))}
+          value={listKey}
+          onChange={pickList}
+          testID="row-list"
+        />
+      ) : null}
+      {rest.map(fieldView)}
+      {row && !lists ? <ReadOnlyField label="Last edited" value={lastEdited(row)} testID="row-edited" /> : null}
     </Drawer>
   );
 }

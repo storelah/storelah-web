@@ -126,6 +126,8 @@ test("the first column keeps 160 to 220, and a search never moves the widths", (
   assert.equal(widths[0], 220);
   assert.equal(widths[1], 140);
   assert.equal(columnWidths([{ label: "What" }], [{ cells: ["Roti"] }], measure)[0], 160);
+  // To-do's What stops at 200 (poc.html tdDataView).
+  assert.equal(columnWidths([{ label: "What" }], [{ cells: ["Email Aisyah the pricing deck by Friday"] }], measure, 200)[0], 200);
 });
 
 test("a commitment's sheet says what deleting it recounts", () => {
