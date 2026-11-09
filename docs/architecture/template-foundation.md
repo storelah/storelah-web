@@ -1073,12 +1073,13 @@ two lists, Work and Personal, each to-do on its day. Its spec is `packages/share
   an orange glass bar once scrolled), its receipt on Home (white words, titles semibold), its template page's phone, its
   ticks, today's circle, the picked day's fill and its drawer's Save and chips; Expenses' look is every other app's, as
   it was. Home's papers slide with its pager and the fade behind the dock goes from one app's colour to the next with it
-  (`features/shell/home-looks.ts`). Both follow the app picked, not where the pager's scroll sits, so each slide keeps
-  its own paper whatever its height or the keyboard does, and Home comes back standing on the app picked; the app page
-  sets the fade to its own app's colour whenever it shows. A summary's count tapped brings the week's top to just under the bar; a day opened
+  (`features/shell/home-looks.ts`). Both follow the pager's place with the finger and its glide, so each slide carries its
+  own paper across, and stand on the page in place once it lands, lays out again (a keyboard, a new size) or Home comes
+  back; the app page sets the fade to its own app's colour whenever it shows. A summary's count tapped brings the week's top to just under the bar; a day opened
   is brought into view under the bar (`TreeScroll` showBelow, the prototype's tdShowBelow), and the app page opens at
   its top. A tick in a set keeps its row there, struck through, once a read leaves it out, until the set closes, and
-  unticking it brings it back and counts it at once (`renderer/tree/sets.ts`); opening the app page closes
+  unticking it there or with the toast's Undo brings it back and counts it at once (`renderer/tree/sets.ts`
+  keptDone, on every write of its done); opening the app page closes
   a set left open (`store.ts` resetPeriods). A tick shows
   at once wherever the to-do is drawn (`useUpdateRecord` patches the cached cards' reads, `records/row-patch.ts`
   patchBlockRows), then "Done" with Undo; opening one again says nothing. The week's pager, its header carrying ‹ ›,
