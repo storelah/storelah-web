@@ -2,7 +2,7 @@
 // like. The prototype sizes these by hand, so they're listed here rather than in the app's type scale.
 import { mixHex } from "@storelah/shared/theme/chart";
 
-import { COLORS, EXPENSES_LOOK, FONTS, SECONDARY_TEXT, useLook, type AppLook } from "@/ui/tokens";
+import { COLORS, EXPENSES_LOOK, FONTS, OK_DOT, SECONDARY_TEXT, useLook, type AppLook } from "@/ui/tokens";
 
 export const CARD_TEXT = {
   /** `.ctitle`. */
@@ -22,8 +22,9 @@ export const DOTTED = {
 
 /**
  * A tone's colour, as text and as a fill: money in green, commitments orange and spending yellow on the calendar's
- * marks, Salary breakdown's bar and their keys; Kept in the charts' blue (README rule 10); a list's ink for its numbers
- * and its key's dot (To-do's Work blue, Personal orange); the app's own colour as words on a light ground (`look`).
+ * marks, Salary breakdown's bar and their keys; Kept in the charts' scale (README rule 10); a list's ink for its numbers
+ * and its key's dot (To-do's Work blue, Personal orange); the app's own colour as words on a light ground (`look`); and
+ * all being well in green (`--c-left`).
  */
 export function toneColor(tone: unknown, look: AppLook = EXPENSES_LOOK): string {
   switch (tone) {
@@ -36,7 +37,9 @@ export function toneColor(tone: unknown, look: AppLook = EXPENSES_LOOK): string 
     case "spend":
       return COLORS.calSpend;
     case "kept":
-      return COLORS.b3;
+      return look.scale[2];
+    case "good":
+      return OK_DOT;
     case "over":
       return COLORS.over;
     case "list1":
@@ -76,7 +79,7 @@ export type DayLook = {
 
 const dayLooks = new Map<AppLook, DayLook>();
 
-/** What the week and the month mark a day with, in the app's own colour (To-do's orange, else Expenses' blue). */
+/** What the week and the month mark a day with, in the app's own colour (To-do's orange, Expenses' cyan, else blue). */
 export function dayLook(look: AppLook): DayLook {
   let found = dayLooks.get(look);
   if (!found) {

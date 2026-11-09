@@ -18,7 +18,16 @@ export type PageKey = number | string;
 export type PageInfo = { key: PageKey; from: Ymd; to: Ymd; name: string; title?: string; range?: string };
 export type PageWindow = { first: PageKey; current: PageKey; last: PageKey };
 export type PagesConfig = { by: PageBy; from: "first" | "current" | number; to: "first" | "current" | number };
-export type ReadPeriod = { by: "calendar" | "payMonth"; preset?: "today" | "week" | "month" | "year"; offset?: number | "page"; field?: string; toDate?: boolean; upTo?: boolean; onward?: boolean };
+export type ReadPeriod = {
+  by: "calendar" | "payMonth";
+  preset?: "today" | "week" | "month" | "year";
+  offset?: number | "page";
+  field?: string;
+  toDate?: boolean;
+  upTo?: boolean;
+  onward?: boolean;
+  fromToday?: number;
+};
 
 const monday = (day: Ymd): Ymd => addDays(day, -((new Date(`${day}T00:00:00Z`).getUTCDay() + 6) % 7));
 const monthKey = (day: Ymd): string => day.slice(0, 7);
@@ -119,7 +128,8 @@ export function pageOf(by: PageBy, key: PageKey, today: Ymd, state?: EngineState
 /**
  * The days a read covers (half-open), or null for all of them. `upTo` drops the start, so it reads everything dated by
  * the period's end; `onward` drops the end, so it reads everything dated from the period's start. `toDate` stops at the
- * same point in the period as today is in the current one.
+ * same point in the period as today is in the current one. `fromToday` starts it no earlier than that many days after
+ * today, so this week's read with 2 is the rest of the week after tomorrow, and none of it from Saturday on.
  */
 export function readRange(period: ReadPeriod | undefined, today: Ymd, page?: PageInfo | null, state?: EngineState | null): { from: Ymd | null; to: Ymd | null } | null {
   if (!period) return null;
@@ -149,7 +159,25 @@ export function readRange(period: ReadPeriod | undefined, today: Ymd, page?: Pag
     const to = addDays(range.from, elapsed);
     range = { from: range.from, to: to < range.to ? to : range.to };
   }
+  if (period.fromToday !== undefined) {
+    const start = addDays(today, period.fromToday);
+    if (start > range.from) range = { from: start < range.to ? start : range.to, to: range.to };
+  }
   return period.upTo ? { from: null, to: range.to } : period.onward ? { from: range.from, to: null } : range;
+}
+
+/**
+ * Where the week starting `monday` stands in its month, a week being its Thursday's month's as the week's title is: its
+ * place (0 the first) among that month's weeks, how many it has, and the month's name (`poc.html` tdWeekDots).
+ */
+export function weekOfMonth(monday: Ymd): { index: number; count: number; month: string } {
+  const thursday = addDays(monday, 3);
+  const month = thursday.slice(0, 7);
+  // The month's first Thursday, then every week after it whose Thursday is still in the month.
+  const firstThursday = addDays(`${month}-01`, (11 - new Date(`${month}-01T00:00:00Z`).getUTCDay()) % 7);
+  let count = 0;
+  for (let t = firstThursday; t.slice(0, 7) === month; t = addDays(t, 7)) count += 1;
+  return { index: Math.round((Date.parse(`${thursday}T00:00:00Z`) - Date.parse(`${firstThursday}T00:00:00Z`)) / (7 * 86_400_000)), count, month: monthName(thursday) };
 }
 
 // ---- engine values on the wire -------------------------------------------------------------------------------------------

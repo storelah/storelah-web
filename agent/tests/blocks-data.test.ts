@@ -198,12 +198,12 @@ describe("blocks cards on Postgres", { skip }, () => {
       { slug: "finance", minCatalogue: lib.minCatalogueOf(EXPENSES_V2) },
       { slug: "exercise", minCatalogue: lib.minCatalogueOf(lib.ALL_TEMPLATES.find((x) => x.slug === "exercise")!.spec) },
     ];
-    assert.deepEqual(listed.map((x) => x.minCatalogue), [2, 0]);
+    assert.deepEqual(listed.map((x) => x.minCatalogue), [5, 0]);
     const hidden = (h: Record<string, string>) => [...lib.tooNew(listed, lib.catalogueOf(new Headers(h)))];
     assert.deepEqual(hidden({}), [], "the web");
     assert.deepEqual(hidden({ "x-client": "ios" }), ["finance"], "a build that predates the catalogue");
-    assert.deepEqual(hidden({ "x-client": "ios", "x-catalogue": "1" }), ["finance"], "a build that can't draw its sheets");
-    assert.deepEqual(hidden({ "x-client": "ios", "x-catalogue": "2" }), []);
+    assert.deepEqual(hidden({ "x-client": "ios", "x-catalogue": "4" }), ["finance"], "a build that can't draw its pay month's sentence");
+    assert.deepEqual(hidden({ "x-client": "ios", "x-catalogue": "5" }), []);
     assert.deepEqual(hidden({ "x-client": "android", "x-catalogue": "zero" }), ["finance"]);
   });
 
@@ -305,7 +305,7 @@ describe("blocks cards on Postgres", { skip }, () => {
       assert.deepEqual(december, { kind: "days", days: [] });
     });
 
-    test("componentData answers 404 for a page outside the window, and Home's batch has Home's cards only", async () => {
+    test("componentData answers 404 for a page outside the window, and Home's batch has Home's cards only: the pay month's sentence, Today and Daily spending", async () => {
       const id = comps().find((c) => (c.config as BlocksConfig).key === "calendar")!.id;
       const out = await lib.componentData(tenantId, id, [], { page: "99" });
       assert.deepEqual(out, { ok: false, status: 404, error: "No page 99" });
@@ -313,7 +313,7 @@ describe("blocks cards on Postgres", { skip }, () => {
       assert.ok(home);
       const homeIds = Object.keys(home.components);
       const idOf = (key: string) => comps().find((c) => (c.config as BlocksConfig).key === key)!.id;
-      assert.deepEqual(homeIds, [idOf("today"), idOf("daily_spending")]);
+      assert.deepEqual(homeIds, [idOf("pay_month"), idOf("today"), idOf("daily_spending")]);
     });
 
     test("a payday posted between two cards' reads changes neither: the request reads its facts once", async () => {

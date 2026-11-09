@@ -68,11 +68,11 @@ test("the eye also covers Money in on a calendar date", () => {
   jest.useRealTimers();
 });
 
-test("the bar draws Commitments in orange, Spent in yellow and Kept in blue, by size, leaving out a part with nothing", () => {
+test("the bar draws Commitments in orange, Spent in yellow and Kept in the app's chart colour, by size, leaving out a part with nothing", () => {
   draw();
   expect(screen.getByTestId("bar-Commitments")).toHaveStyle({ flexGrow: 2030, backgroundColor: COLORS.calCommit });
   expect(screen.getByTestId("bar-Spent")).toHaveStyle({ backgroundColor: COLORS.calSpend });
-  expect(screen.getByTestId("bar-Kept")).toHaveStyle({ backgroundColor: COLORS.b3 });
+  expect(screen.getByTestId("bar-Kept")).toHaveStyle({ backgroundColor: COLORS.exp3 });
   draw({ ...DATA, pages: { ...DATA.pages, "7": withCats(TODAY_DATA.pages["7"], { keptShown: 0 }) } });
   expect(screen.queryByTestId("bar-Kept")).toBeNull();
 });
@@ -110,7 +110,7 @@ test("it has no month header nor a swipe of its own: it follows the one pay mont
   expect(screen.getByText("1,850")).toBeTruthy();
 });
 
-test("one swipe moves all four cards, and the header names the pay month they're on", () => {
+test("one swipe moves all four cards, and the pay month's sentence names the one they're on", () => {
   drawCards([
     { id: "pm", config: PAY_MONTH.config, data: DATA },
     { id: "day", config: DAILY_SPENDING.config, data: DATA },
@@ -122,7 +122,7 @@ test("one swipe moves all four cards, and the header names the pay month they're
   fireEvent(scroll, "scrollBeginDrag");
   fireEvent(scroll, "momentumScrollEnd", { nativeEvent: { contentOffset: { x: 0, y: 0 } } });
   expect(stateOf("shared:pm")).toBe(6);
-  expect(screen.getByTestId("head-month")).toHaveTextContent("October");
+  expect(screen.getByTestId("say")).toHaveTextContent(/^October's cycle/);
   expect(screen.getByText("Spent each day in October")).toBeTruthy();
   expect(screen.getByText("1,850")).toBeTruthy();
 });

@@ -71,9 +71,11 @@ function HomePreviewImpl({
   const theme = activeTheme({ color: spec.app.color ?? null, themed: spec.app.themed ?? true });
   const card = useMemo(() => {
     const cards = previewOverview(spec, today, { memoKey });
-    return (
-      cards.find((c) => (c.comp.config as { home?: { order?: number } }).home?.order !== undefined) ?? cards[0] ?? null
-    );
+    // Home's first card: a card, not the sentence above it, which a template's phone leaves out (`poc.html` homeCards).
+    const onHome = cards
+      .filter((c) => homeOrderOf(c.comp.config) !== null && isCard(c.comp))
+      .sort((a, b) => homeOrderOf(a.comp.config)! - homeOrderOf(b.comp.config)!);
+    return onHome[0] ?? cards[0] ?? null;
   }, [spec, today, memoKey]);
   const recent = useMemo((): RecentItem[] | null => {
     const shape = spec.layout?.home?.recent;
@@ -245,6 +247,22 @@ function HomePreviewImpl({
 }
 
 export const HomePreview = memo(HomePreviewImpl);
+
+/** Where a card's template puts it on Home (`config.home.order`), else null. */
+const homeOrderOf = (config: unknown): number | null => {
+  const order = (config as { home?: { order?: unknown } } | null)?.home?.order;
+  return typeof order === "number" ? order : null;
+};
+
+/** Whether a component draws a card: any type but a `blocks` tree with no `card` block in it (the pay month's sentence). */
+function isCard(comp: { type: string; config: unknown }): boolean {
+  if (comp.type !== "blocks") return true;
+  const has = (node: unknown): boolean => {
+    const n = node as { b?: unknown; kids?: unknown[] } | null;
+    return !!n && (n.b === "card" || (Array.isArray(n.kids) && n.kids.some(has)));
+  };
+  return has((comp.config as { tree?: unknown } | null)?.tree);
+}
 
 const styles = StyleSheet.create({
   phone: {

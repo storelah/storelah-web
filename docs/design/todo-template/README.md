@@ -1,19 +1,20 @@
 # The To-do template: exact design and feel
 
 The founder approved this design on 2026-11-06: "I AM VERY HAPPY WITH THE CURRENT STATE OF THE NEW TODO APP template."
-**Build to it. Don't reinterpret it.**
+and revised it over five comment rounds on 9 Nov 2026 (prototype v69). **Build to it. Don't reinterpret it.**
 
 - **The reference is the To-do of [`poc.html`](../expenses-template/poc.html)**, the one prototype that holds both
-  templates (published at https://claude.ai/artifact/7Fcg9E5LvWVcgoMNTStmTD: version 67's round with version 68's two
-  fixes). Open it in a browser and use the side panel's To-do jumps: Template (`td-template`), Home (`td-home`), To-do
-  (`td-app`), Data (`td-data`) and Empty (`td-empty`, To-do with no to-dos; "Start over" brings the sample back). Its
-  code is the `td`-prefixed module: `TD_SEED`, `tdSummary`, `tdSetList`, `tdWeekTiles`, `tdWeekLabel`, `tdDayList`,
+  templates (the "Templates" artifact, version 69: v68 with the founder's rounds of 9 Nov). Open it in a browser and use
+  the side panel's To-do jumps: Template (`td-template`), Home (`td-home`), To-do (`td-app`), Data (`td-data`) and Empty
+  (`td-empty`, To-do with no to-dos; "Start over" brings the sample back). Its code is the `td`-prefixed module:
+  `TD_SEED`, `TD_SETS`, `tdInSet`, `tdSummary`, `tdSetList`, `tdWeekTiles`, `tdWeekDots`, `tdWeekLabel`, `tdDayList`,
   `tdWeekCard`, `tdMonthCard`, `tdMonthHead`, `tdMonthPage`, `tdCalSummary`, `tdCalCard`, `tdRecentList`, `tdRecentRow`,
   `tdAgo`, `tdDue`, `tdDataView`, `tdSettingsView`, `tdSheet`, `tdSave`, `tdAct` and `SCREENS.todoTpl`. When this page
   and the prototype disagree, the prototype wins.
-- **The phone app draws version 68**: the summary and its sets, the week as one table with Today's badge and today
-  folded, the month with its date large and its key under the grid, Settings, and To-do's orange from its header to its
-  receipt, its ticks and its drawer (block catalogue 4, To-do revision 2: section 11 of
+- **The phone app draws version 69**: the summary and its sets on the app page and Home, the week as seven tiles with
+  Today's badge on its corner, its dots and today folded, the month with its date large, its key under the grid and the
+  months either side left out, Settings, and To-do's orange from its header to its receipt, its ticks and its drawer
+  (block catalogue 5, To-do revision 3: section 11 of
   [`template-foundation.md`](../../architecture/template-foundation.md)). Two things it doesn't match yet. The status bar's
   words are dark on the orange header, at rest and scrolled: on iOS 27 the system picks their colour from what is under
   them, and it reads To-do's bright orange as a light ground. It draws them white over darker ground (the drawer's
@@ -35,24 +36,28 @@ Expenses' rules hold here too ([its README](../expenses-template/README.md)); th
 1. **Screens, not explanations.** The week is a table of seven days and a list; nobody reads how it works.
 2. **Say it as it comes.** "Dentist Thursday 3pm" lands on Thursday at 3 pm, in Personal. Nothing asks for a list, a
    type or a time first.
-3. **Forgiving.** A to-do with no day is fine: it waits in Data and in Recently added. A late one stays on its day.
-4. **What's next, at a glance.** One sentence says what's overdue and what's coming up. Each day says how many of each
-   list are still to do, or "Free", or "All done".
+3. **Forgiving.** A to-do said with no day is today's; a day or a time said is followed. One left with no day by hand
+   (the drawer's "No date") is fine: it waits in Data and in Recently added. A late one stays on its day.
+4. **What's next, at a glance.** One sentence says what's overdue and what's due next: today, else tomorrow, else the
+   rest of this week. Each day says how many of each list are still to do, or a tick: grey when it's free, orange when
+   all are done.
 5. **Details on tap.** A day in the week opens its list; a count in the summary opens its set; a row opens its drawer;
    ticking is one tap, with Undo.
-6. **One fact, once.** A list's count is a number in its list's colour, never a badge and a word and a ring. The one
-   red badge is Today's: the day's total still to do.
-7. **Colour carries meaning.** Orange is the app: its header, its receipt, the week, the month and the ticks. In the
-   counts, blue is Work and orange is Personal. Red is overdue and Today's count. Nothing else is coloured.
+6. **One fact, once.** A day's count is a number and its list's word, quiet in grey, in To-do's ink on the day picked;
+   never a badge and a word and a ring. The one badge is Today's: the day's total still to do.
+7. **Colour carries meaning.** Orange is the app: its header, its receipt, the week, the month, the ticks and Today's
+   badge. On the month's badges, blue is Work and orange is Personal. Red is overdue. Green says the week is caught up.
 
 ## The lists
 
 - **Two lists, Work and Personal**, each its own open table, in that order (`layout.lists`).
-- **A to-do** is what (text), its day (`date`, none until said), its time (`time`, "HH:MM" wall-clock text, none until
-  said) and whether it's done. A Work to-do also has a type: Meeting, Email, Task (the default) or Idea.
+- **A to-do** is what (text), its day (`date`: today when none is said, and the server dates it today when the model
+  leaves it out; none only when the drawer's "No date" leaves it so), its time (`time`, "HH:MM" wall-clock text, none
+  until said) and whether it's done. A Work to-do also has a type: Meeting, Email, Task (the default) or Idea.
 - **Moving a to-do between lists** keeps it and when it was added. Going to Personal drops its type; going to Work it's a
   Task unless one was said.
-- **Only dated to-dos are on a day.** An undated one is on no tile, in no count and on no calendar date.
+- **Only dated to-dos are on a day.** Said ones always are (today unless another day is said); one left undated in the
+  drawer is on no tile, in no count and on no calendar date.
 - **Counts are what's still to do**: not done, dated that day. Done ones stay in the day's list, ticked and struck
   through. A late one stays on its own date.
 - **One To-do per account.** Once added, the template page's button says "Open To-do".
@@ -68,7 +73,8 @@ Expenses' rules hold here too ([its README](../expenses-template/README.md)); th
 
 ### Home
 
-- One slide per app, as Expenses: To-do's slide is the week card, the dots and "Open ›", then the receipt.
+- One slide per app, as Expenses: To-do's slide is the summary, the week card, the dots and "Open ›", then the receipt.
+- **The summary**, below, as on the app page: a count tapped opens To-do's page with its set shown in the week's fold.
 - **The week card**, below.
 - **Recently added** (`tdRecentList`), on the receipt: "Recently added" in Expenses' "Entries" type, with no count.
   One continuous list of every to-do, newest added first, Work and Personal together: no toggle, no day groups, no
@@ -86,15 +92,21 @@ Then the summary, the week and the month. The layout is the template's: no colum
 **Settings** lists Work and Personal with how many to-dos each holds, Claude ("Connected" or "Not connected") and "Made
 from: To-do template".
 
-**The summary** (`tdSummary`), first on the app page only, plain on the page (not a card).
+**The summary** (`tdSummary`), first on the app page and on To-do's Home slide, plain on the page (not a card).
 
-- **One sentence**: "You have **1 overdue item** and **16 upcoming items**", or either alone; "item" for one. Overdue is
-  not done and dated before today; upcoming is not done and dated today or later. An undated to-do is in neither.
-- **Each count is a soft button** in its colour: overdue red on a light red tint, upcoming To-do's orange ink on a light
-  orange tint. It never breaks across lines. A tap picks it (a stronger tint of its colour, no outline), shows its set
-  open in the week's fold and scrolls the week's top to just under the bar; the picked one again goes back to the day.
-  While its set is shown a count keeps its button, pressed, even once its last to-do is ticked ("no overdue items").
-  The numbers follow every tick.
+- **One sentence**: "You have **1 overdue item** and **4 due today**." With none due today, the second count is "**2
+  due tomorrow**"; none tomorrow either, "**3 more this week**", the rest of this week after tomorrow. With nothing left
+  this week, the sentence's second part is "You're all caught up this week." in green (`--c-left`): "You have **1
+  overdue item**. You're all caught up this week.", or the green line alone with nothing overdue either. "item" for one
+  overdue. Overdue is not done and dated before today. An undated to-do is in none of them. There is no line under it
+  ("16 upcoming in all" is gone).
+- **Each count is a soft button** in its colour: overdue red on a light red tint, the others To-do's orange ink on a
+  light orange tint; the last keeps the full stop after it. It never breaks across lines. A tap picks it (a stronger
+  tint of its colour, no outline), shows its set open in the week's fold ("Overdue", "Today", "Tomorrow" or "This
+  week") and scrolls the week's top to just under the bar; the picked one again goes back to the day. While its set is
+  shown a count keeps its button, pressed, even once its last to-do is ticked ("no overdue items", "none due today",
+  "none due tomorrow", "no more this week"). The numbers follow every tick. On Home a tap opens To-do's page with that
+  set shown.
 - **Nothing to show**: centred, "Start by creating your first to-do" when there are no to-dos at all, or "Nothing coming
   up" when all are done or undated; "Speak into the app" under it, and the speak button's wave in grey under that.
 
@@ -104,21 +116,25 @@ from: To-do template".
   under it with no gap "This week", "Next week", "Last week" or "23 – 29 November" (15/20 grey); ‹ › of 32 px level
   with the month. Two weeks back to four ahead, by the arrows only, gliding to the week: the week takes no swipe, so a
   sideways swipe on it moves Home to the next app, and on the app page it does nothing.
-- **One white table**, four a row: Mon to Thu, then Fri to Sun, the eighth cell blank so the table is a rectangle. The
-  cells touch, with hairlines between them across and down; only the table's outer corners are round. Each day: the
-  short day ("Mon"; "Today" in To-do's orange ink on today's), then for each list with to-dos still to do that day, its
-  number in the list's colour and its word ("2 Work", "2 Personal"); else "Free" (nothing that day) or "All done" (only
-  done ones). No circles. Today also has a red badge of how many are still to do, inside its top-right corner, level
-  with the day (not on the template's small phone, which has no room for it).
-- **The picked cell** takes a soft orange fill (12% of To-do's orange over white), no ring. Today is picked by default,
+- **Seven white tiles**, four a row: Mon to Thu, then Fri to Sun, with no eighth. 6 px between them across and down,
+  radius 12, no borders or hairlines, on the card's grey. Each day: the short day ("Mon", regular, `--ink-3`; "Today" in
+  To-do's orange ink at weight 500), then for each list with to-dos still to do that day, its number and its word ("2
+  Work", "2 Personal") in light grey (`--ink-3i`), in To-do's orange ink on the day picked; else a plain tick centred
+  under the day: grey with nothing that day, To-do's orange when all are done, read out as "Free" or "All done". Today
+  also has an orange badge (white number, 20 px, a 2 px ring of the card's grey) of how many are still to do, sitting on
+  the tile's top-right corner, 6 px out (not on the template's small phone, which has no room for it).
+- **The picked tile** takes a soft orange fill (12% of To-do's orange over white), no ring. Today is picked by default,
   its list folded; another week picks nothing; back on this week, today is picked again, folded.
+- **The week's dots**, under the tiles: one per week of the shown week's month (a week is its Thursday's month's), the
+  shown week a 16 px orange dash, the others 6 px grey dots. They follow the arrows.
 - **The picked day**, under a hairline: "Today 15th Nov" or "Tuesday 10th Nov", with a chevron that folds its list. A tap
   on another day picks and opens it; on the picked one it folds or opens it. The list: a "Work" section, then
   "Personal", each row a tick, the title, a Work to-do's type under it, and its time as a soft grey badge on the right.
   Timed ones first, soonest first. A tap edits the row. "Nothing planned" when the day has none.
-- **A set from the summary** (app page only) takes the day's place, open: "Overdue" (in red) or "Upcoming", how many are
-  left small beside it ("1 to-do", "16 to-dos", "All done"), and the chevron that folds it. Its to-dos by day, soonest
-  first, each day under a section name ("Friday 13th Nov", "Today", "Tomorrow", "Tuesday 17th Nov"); rows as the day's,
+- **A set from the summary** (app page only) takes the day's place, open: "Overdue" (in red), "Today", "Tomorrow" or
+  "This week", how many are left small beside it ("1 to-do", "4 to-dos", "All done"), and the chevron that folds it. Its
+  to-dos by day, soonest first, each day under a section name ("Friday 13th Nov", "Tuesday 17th Nov"; Today's and
+  Tomorrow's don't repeat their day); rows as the day's,
   the caption the list and type ("Work · Task", "Personal"). While a set shows, no day is picked; a tap on a day goes
   back to that day, open, and unpicks the summary's button. A tick strikes the row through and keeps it in the set, with
   Undo. The week's arrows leave the set as it is.
@@ -131,7 +147,7 @@ bar (Expenses' calendar keeps its own).
   32 px, level with the large line. The month before to two ahead, on a pager.
 - **Weekdays**: "Mon" to "Sun", Monday first, in a soft rounded bar of To-do's orange.
 - **Grid**: each date with a badge per list of how many are still to do; today a filled orange circle. No leading zeros.
-  The months either side fill the first and last weeks, greyed, with no badges and no tap.
+  The dates of the months either side aren't shown: their cells in the first and last weeks stay empty.
 - **The key**, under the grid: a dot and a word for Work and Personal.
 - **A tapped date** (again to unpick it): the header's large date follows it; under the key, "**15th November** to-dos",
   then a card per list with to-dos that day, its name and "2 to do" with the badge, or "All done", opening in place
@@ -162,24 +178,25 @@ with "Deleted" and Undo. A tick says "Done" with Undo.
 | Personal `--td-personal` | `#e8590c` | `#e8590c` |
 | Personal ink `--td-personal-ink` | `#a94107` | `#ffbe94` |
 | Badge tint `--td-tint`, of the list's colour over `--surface` | 16% | 28% |
-| To-do's orange `--c-spent`: today's circle, ticks, the picked day's fill (12% over `--bg`), the upcoming button's tint | `#f76707` | `#ffc078` |
-| To-do's ink `--td-accent-ink`: "Today", the month's large date and weekdays, the upcoming button's words | `#c2410c` | `#ffc078` |
+| To-do's orange `--c-spent`: today's circle, ticks, Today's badge, the picked day's fill (12% over `--bg`), a set's button tint, the shown week's dash | `#f76707` | `#ffc078` |
+| To-do's ink `--td-accent-ink`: "Today", the picked day's counts, the month's large date and weekdays, a set's button words | `#c2410c` | `#ffc078` |
 | To-do's orange: the header, the receipt `--paper` | `#f76707` | `#f76707` |
 | Header bar scrolled, glass `--paper-glass` | `rgba(247, 103, 7, .9)` | same |
 | Overdue `--c-over`: its button's words, its tint (12% over `--bg`, 24% picked), "Overdue" | `#dc2626` | `#f87171` |
-| Today's badge | `#dc2626`, white number | same |
+| Today's badge | To-do's orange, white number, a 2 px ring of `--surface` | same |
+| A day's counts, a free day's tick | `--ink-3i` | same |
+| "You're all caught up this week." `--c-left` | `#1baf7a` | `#22b582` |
 | Time badge | 7% `--ink` over `--surface`, `--ink-2` text | same |
 
 - **The summary**: 22/30 semibold; its words and buttons wrap as one row, 8 px apart across and down, so a wrapped button
   starts at the text's left edge; 4 px above and below it, 20 px above the week card. A button 30 high, radius 9,
   padding 0 9; the upcoming tint 26% when picked. Nothing to show: 20/26 semibold, "Speak into the app" 16/22 `--ink-3`
   4 px under it, the 28 px wave in `--ink-3i` 12 px under that.
-- **The week's table**: `--bg` cells on the grey card, radius 12 on the table's outer corners only. The lines are each
-  cell's own 1 px `--line` right and bottom border (not gaps), so every line is equally crisp wherever the columns fall.
-  Cells at least 88 high, padding 9/7. The day 14/18 semibold; a count's number 15 semibold in its list's ink, its word
-  12/18 `--ink-2`; "Free" and "All done" 13/18 `--ink-3`. Today's badge 18 high, at least 18 wide, radius 9, 11 px
-  semibold, 9 px from the cell's top (centred on the day's line) and 5 clear of its right line, no ring: at least 6 px
-  clear of "Today" down to a 375 px phone. The template's small phone leaves the badge out.
+- **The week's tiles**: `--bg` tiles on the grey card, radius 12, 6 px apart, no lines. Tiles at least 88 high, padding
+  9/7. The day 16/20 regular `--ink-3` ("Today" weight 500 in To-do's ink); a count's number 15 semibold, its word 12/18,
+  both `--ink-3i`, both To-do's ink on the day picked; a tick 14 px in a 24 px box, centred under the day. Today's badge
+  20 high, at least 20 wide, radius 10, 11 px semibold, at top −6 and right −6 of the tile, ringed 2 px in `--surface`.
+  The template's small phone leaves the badge out. The dots 10 px under the tiles, 6 px apart; the day 12 px under them.
 - **Glass buttons** (back, Claude, the gear): Expenses' glass; on the orange header, a frosted white (80%) with dark
   icons.
 - **The day list** (and a set, in its place): its head at least 52 high, the weekday (or "Overdue" in `--c-over`, or
@@ -202,8 +219,9 @@ Each is one rule to change.
 | Question | Default |
 |---|---|
 | Time zone | Malaysia's (APP_TZ) for today, Monday-first weeks, "added", overdue and upcoming; a time is wall-clock text |
-| How far Upcoming reaches | Every dated to-do from today on, with no end |
-| Undated to-dos in reads | A row's stored date falls back to when it was added, so every read asks for a date |
+| What "This week" holds | The rest of this week after tomorrow, Monday-first; none of it from Saturday on |
+| A to-do said with no day | Today (APP_TZ): the date field's description tells the model, and the server fills today when it's left out |
+| Undated to-dos in reads | Only the drawer's "No date" makes one. A row's stored date falls back to when it was added, so every read asks for a date |
 | More than 24 to-dos of a list on one day | Show 24, then "and N more in Data" |
 | Recently added depth | The newest 50 of each list; older ones in Data |
 | A to-do said with no "done" | Still to do |

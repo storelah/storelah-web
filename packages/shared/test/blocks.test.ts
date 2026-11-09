@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { bindSummary, fillText, formatValue, holds, resolve, valueOf } from "../src/blocks/bind";
+import { bindSummary, fillText, formatValue, holds, plainText, resolve, valueOf } from "../src/blocks/bind";
 import { ACTIONS, BLOCKS, CATALOGUE_VERSION, ENGINE_GROUPS, ENGINE_KINDS, MAX_READ_DAYS, OPENS_SINCE, SHEETS, STEP_KIND_SINCE } from "../src/blocks/catalogue";
 import { blocksFieldKeys, checkBlocks, checkPage, checkTree, minCatalogueOf, type BlocksContext, type CheckTable } from "../src/blocks/check";
 import type { BlocksConfig } from "../src/registry/types/blocks";
@@ -12,6 +12,8 @@ import { CALENDAR, DAILY_SPENDING, EXPENSES_V2, PAY_MONTH, SALARY_BREAKDOWN, TOD
 import * as R1 from "./expenses-r1";
 import { MONTH_CARD, TO_DO_SPEC, WEEK_CARD } from "../src/templates/todo";
 import * as TODO_R1 from "./todo-r1";
+import * as R2 from "./expenses-r2";
+import * as TODO_R2 from "./todo-r2";
 import { wireToday } from "../src/blocks/pages";
 import { today as todayValues } from "../src/money/values";
 import { aina } from "../src/templates/expenses-sample";
@@ -34,7 +36,7 @@ test("blocks is a template component type, and the catalogue is the highest sinc
   assert.ok(TEMPLATE_COMPONENT_TYPES.includes("blocks"));
   const sinces = [BLOCKS, ACTIONS, SHEETS, ENGINE_KINDS, Object.values(ENGINE_GROUPS)].flatMap((list) => list.map((x) => x.since));
   assert.equal(CATALOGUE_VERSION, Math.max(...sinces, ...Object.values(STEP_KIND_SINCE), ...Object.values(OPENS_SINCE)));
-  assert.equal(CATALOGUE_VERSION, 4);
+  assert.equal(CATALOGUE_VERSION, 5);
 });
 
 for (const card of [PAY_MONTH, TODAY_CARD, DAILY_SPENDING, CALENDAR, SALARY_BREAKDOWN]) {
@@ -49,10 +51,16 @@ for (const card of [R1.DAILY_SPENDING, R1.CALENDAR, R1.SALARY_BREAKDOWN]) {
   });
 }
 
+for (const card of [R2.PAY_MONTH, R2.TODAY_CARD, R2.DAILY_SPENDING, R2.CALENDAR]) {
+  test(`revision 2's ${card.title}, which apps set up from it hold until upgraded, passes its checks on catalogue 2`, () => {
+    assert.deepEqual(problems(card.config, { ...EXPENSES_CTX, catalogue: 2 }), []);
+  });
+}
+
 test("the Expenses fixture has the pay month and its four cards, and still passes the seed path", () => {
   const titles = EXPENSES_V2.components.filter((c) => c.type === "blocks").map((c) => c.title);
   assert.deepEqual(titles, ["Pay month", "Today", "Daily spending", "Calendar", "Salary breakdown"]);
-  assert.equal(EXPENSES_V2.revision, 2);
+  assert.equal(EXPENSES_V2.revision, 3);
   const check = checkTemplateSpec(EXPENSES_V2);
   assert.ok(check.ok, check.ok ? "" : check.errors.join("\n"));
   assert.deepEqual(check.warnings, []);
@@ -120,14 +128,14 @@ test("checkTree refuses unknown blocks and actions, a twice-used id, and a style
   assert.match(checkTree(style as unknown as BlocksConfig).join("\n"), /must NOT have additional properties/);
 });
 
-test("checkTree holds the budgets: 80 blocks, 8 deep, 8 reads", () => {
+test("checkTree holds the budgets: 80 blocks, 8 deep, 16 reads", () => {
   const many = { ...COST_PER_VISIT, tree: { b: "card", id: "c", kids: Array.from({ length: 4 }, (_, i) => ({ b: "stack", id: `s${i}`, kids: Array.from({ length: 24 }, (_, j) => ({ b: "text", id: `t${i}_${j}`, text: "x" })) })) } };
   assert.match(checkTree(many as unknown as BlocksConfig).join("\n"), /at most 80 blocks/);
   let deep: Record<string, unknown> = { b: "text", id: "leaf", text: "x" };
   for (let i = 0; i < 9; i++) deep = { b: "stack", id: `d${i}`, kids: [deep] };
   assert.match(checkTree({ ...COST_PER_VISIT, tree: deep } as unknown as BlocksConfig).join("\n"), /nest at most 8 deep/);
-  const reads = Object.fromEntries(Array.from({ length: 9 }, (_, i) => [`r${i}`, { kind: "value", aggregate: "count" }]));
-  assert.match(checkTree({ ...COST_PER_VISIT, reads } as unknown as BlocksConfig).join("\n"), /at most 8 reads/);
+  const reads = Object.fromEntries(Array.from({ length: 17 }, (_, i) => [`r${i}`, { kind: "value", aggregate: "count" }]));
+  assert.match(checkTree({ ...COST_PER_VISIT, reads } as unknown as BlocksConfig).join("\n"), /at most 16 reads/);
 });
 
 test("summary is required, and the registry refuses a card without one", () => {
@@ -179,7 +187,7 @@ const edit = (card: { config: unknown }) => copy(card.config) as Editable;
 const sheetOf = (cfg: Editable) => cfg.tree.kids[0].kids[1];
 const rowsOf = (cfg: Editable) => sheetOf(cfg).kids[0].rows as Record<string, unknown>[];
 const tilesOf = (cfg: Editable) => sheetOf(cfg).kids[1].tiles as Record<string, unknown>[];
-const dayCardsOf = (cfg: Editable) => cfg.tree.kids[1].kids[0].kids[3];
+const dayCardsOf = (cfg: Editable) => cfg.tree.kids[0].kids[0].kids[4];
 const spentRowsOf = (cfg: Editable) => dayCardsOf(cfg).spentRows as Record<string, unknown>;
 
 test("the new blocks' schemas are closed: a style key is refused on a sheet, a tile, spent rows and a legend", () => {
@@ -246,8 +254,11 @@ test("openRow opens an entry of a day's spent rows, from catalogue 2", () => {
   assert.match(checkBlocks(DAILY_SPENDING.config as unknown as BlocksConfig, { ...EXPENSES_CTX, catalogue: 1 }).join("\n"), /sheet needs catalogue 2/);
 });
 
-test("Expenses needs catalogue 2, and revision 1's cards catalogue 1", () => {
-  assert.equal(minCatalogueOf(EXPENSES_V2), 2);
+test("Expenses needs catalogue 5, revision 2's cards catalogue 2, and revision 1's catalogue 1", () => {
+  assert.equal(minCatalogueOf(EXPENSES_V2), 5);
+  assert.equal(minCatalogueOf({ ...EXPENSES_V2, components: [R2.PAY_MONTH, R2.TODAY_CARD, R2.DAILY_SPENDING, R2.CALENDAR, SALARY_BREAKDOWN] }), 2);
+  // A build on catalogue 4 is told which: the pay month's sentence. Its fallback, revision 2's header, is one it draws.
+  assert.match(checkBlocks(PAY_MONTH.config as unknown as BlocksConfig, { ...EXPENSES_CTX, catalogue: 4 }).join("\n"), /sentence needs catalogue 5/);
   assert.equal(minCatalogueOf({ ...EXPENSES_V2, components: [R1.DAILY_SPENDING, R1.CALENDAR, R1.SALARY_BREAKDOWN] }), 1);
 });
 
@@ -277,9 +288,13 @@ for (const card of [TODO_R1.WEEK_CARD, TODO_R1.MONTH_CARD]) {
   });
 }
 
-test("To-do needs catalogue 4 for its summary, and a build on 3 or 2 is told so block by block", () => {
-  assert.equal(minCatalogueOf(TO_DO_SPEC), 4);
-  assert.match(checkBlocks(WEEK_CARD.config as unknown as BlocksConfig, { ...TO_DO_CTX, catalogue: 3 }).join("\n"), /dueSummary needs catalogue 4/);
+test("revision 2's To-do Week, which apps adopted from it hold until upgraded, passes its checks on catalogue 4", () => {
+  assert.deepEqual(problems(TODO_R2.WEEK_CARD.config, { ...TO_DO_CTX, catalogue: 4 }), []);
+});
+
+test("To-do needs catalogue 5 for its summary, and a build on 4, 3 or 2 is told so block by block", () => {
+  assert.equal(minCatalogueOf(TO_DO_SPEC), 5);
+  assert.match(checkBlocks(WEEK_CARD.config as unknown as BlocksConfig, { ...TO_DO_CTX, catalogue: 4 }).join("\n"), /dueSentence needs catalogue 5/);
   assert.deepEqual(checkBlocks(MONTH_CARD.config as unknown as BlocksConfig, { ...TO_DO_CTX, catalogue: 3 }), []);
   const old = checkBlocks(WEEK_CARD.config as unknown as BlocksConfig, { ...TO_DO_CTX, catalogue: 2 }).join("\n");
   assert.match(old, /weekTiles needs catalogue 3/);
@@ -350,14 +365,18 @@ test("the week steps by its ‹ › alone, still gliding, so a swipe on it moves
 test("the summary and the week's fold show sets of rows reads, one text state picking the set shown", () => {
   // poc.html v68 tdSummary, tdSetList: overdue and upcoming, each across both lists, the one shown kept in `set`.
   const week = edit(WEEK_CARD);
-  assert.equal(summaryOf(week).b, "dueSummary");
+  assert.equal(summaryOf(week).b, "dueSentence");
   assert.equal(summaryOf(week).optional, true);
   assert.deepEqual(week.state.set, { type: "text", default: null });
   assert.deepEqual(week.state.dayOpen, { type: "bool", default: false });
   assert.deepEqual([weekKids(week)[1].set, weekKids(week)[2].set], ["set", "set"]);
   const sets = summaryOf(week).sets as { key: string; lists: { rows: string }[] }[];
-  assert.deepEqual(sets.map((x) => x.key), ["overdue", "upcoming"]);
+  assert.deepEqual(sets.map((x) => x.key), ["overdue", "today", "tomorrow", "week"]);
   assert.deepEqual(weekKids(week)[2].sets, summaryOf(week).sets);
+  // What's ahead is counted by value reads, never by rows.
+  const ahead = edit(WEEK_CARD);
+  (summaryOf(ahead).ahead as string[])[0] = "$read.todayWork";
+  assert.match(problems(ahead, TO_DO_CTX).join("\n"), /ahead\[0\]: \$read\.todayWork is rows, not a value/);
   // A set's list is a rows read, and its rows show fields of that read's table.
   const days = edit(WEEK_CARD);
   (summaryOf(days).sets as { lists: Record<string, unknown>[] }[])[0].lists[0].rows = "$read.work";
@@ -374,23 +393,31 @@ test("the summary and the week's fold show sets of rows reads, one text state pi
   assert.match(problems(WEEK_CARD.config, locked).join("\n"), /tick\[0\]: toggleDone can't write personal/);
 });
 
-test("overdue reads everything before today and upcoming everything from today, never by day", () => {
+test("the sets read what's overdue, today's, tomorrow's and the rest of this week's, and what's ahead counts from today", () => {
   const reads = edit(WEEK_CARD).reads;
+  assert.equal(Object.keys(reads).length, 14);
   assert.deepEqual(reads.overWork.period, { by: "calendar", preset: "today", offset: -1, upTo: true });
-  assert.deepEqual(reads.upWork.period, { by: "calendar", preset: "today", onward: true });
-  assert.deepEqual([reads.overWork.kind, reads.upPersonal.kind, reads.upPersonal.limit], ["rows", "rows", 24]);
+  assert.deepEqual(reads.todayWork.period, { by: "calendar", preset: "today" });
+  assert.deepEqual(reads.tomorrowPersonal.period, { by: "calendar", preset: "today", offset: 1 });
+  assert.deepEqual(reads.weekWork.period, { by: "calendar", preset: "week", fromToday: 2 });
+  assert.deepEqual(reads.aheadWork.period, { by: "calendar", preset: "today", onward: true });
+  assert.deepEqual([reads.overWork.kind, reads.weekPersonal.kind, reads.weekPersonal.limit, reads.aheadPersonal.kind], ["rows", "rows", 24, "value"]);
+  // fromToday counts from today, so never by the page.
+  const paged = edit(WEEK_CARD);
+  paged.reads.weekWork.period = { by: "calendar", preset: "week", offset: "page", fromToday: 2 };
+  assert.match(problems(paged, TO_DO_CTX).join("\n"), /reads\.weekWork\.period: fromToday counts from today/);
   // A days read is bounded: onward has no end. Nor do onward and upTo go together.
   const unbounded = edit(WEEK_CARD);
   unbounded.reads.work.period = { by: "calendar", preset: "week", onward: true };
   assert.match(problems(unbounded, TO_DO_CTX).join("\n"), /reads\.work: a days read covers a pay month, a month, a week or a day/);
   const both = edit(WEEK_CARD);
-  both.reads.upWork.period = { by: "calendar", preset: "today", onward: true, upTo: true };
+  both.reads.aheadWork.period = { by: "calendar", preset: "today", onward: true, upTo: true };
   assert.match(problems(both, TO_DO_CTX).join("\n"), /onward goes with neither upTo nor toDate/);
-  // A set sorts by day, then time (tdByWhen), and Home's batch leaves it out.
-  assert.deepEqual([reads.upWork.sort, reads.overPersonal.home], [{ field: "date", direction: "asc", then: "time" }, false]);
+  // A set sorts by day, then time (tdByWhen), and Home's batch reads it too, for its summary.
+  assert.deepEqual([reads.todayWork.sort, reads.overPersonal.home], [{ field: "date", direction: "asc", then: "time" }, undefined]);
   const then = edit(WEEK_CARD);
-  (then.reads.upPersonal.sort as Record<string, unknown>).then = "type";
-  assert.match(problems(then, TO_DO_CTX).join("\n"), /reads\.upPersonal\.sort\.then: personal has no field type/);
+  (then.reads.todayPersonal.sort as Record<string, unknown>).then = "type";
+  assert.match(problems(then, TO_DO_CTX).join("\n"), /reads\.todayPersonal\.sort\.then: personal has no field type/);
 });
 
 test("the month's header shows the date picked large, and its key sits under the grid", () => {
@@ -425,18 +452,43 @@ test("checkPage refuses a key used twice and a shared state with two types", () 
 
 /** Aina's day in ringgit, as the server sends it (README: keep RM 254, spend RM 1,016, RM 33 a day, RM 806 so far). */
 const AINA = {
-  now: { keepAmount: 254, keepPct: 20, free: 1016, perDay: 33, spentBefore: 806, limit: 21, left: 21, over: false, firstMonth: false, hasSpentToday: false, cutDown: true, onTrack: false, pastIt: false },
+  now: { keepAmount: 254, keepPct: 20, afterCommitments: 1270, free: 1016, perDay: 33, spentBefore: 806, limit: 21, left: 21, over: false, overBy: 0, spentToday: 0, firstMonth: false, hasSpentToday: false, cutDown: true, onTrack: false, pastIt: false },
 };
 
-test("Daily spending's reasoning reads her numbers", () => {
-  const lines = (DAILY_SPENDING.config.tree.kids[1] as { kids: { lines: { if?: unknown; text: string }[] }[] }).kids[0].lines;
-  const shown = lines.filter((l) => l.if === undefined || holds(l.if, AINA)).map((l) => fillText(l.text, AINA).map((s) => (s.bold ? `**${s.text}**` : s.text)).join(""));
-  assert.deepEqual(shown, [
-    "You planned to keep **RM 254** (20%) after commitments.",
-    "So you can spend **RM 1,016** this month, or **RM 33** a day.",
-    "You've spent **RM 806** so far.",
-    "Cut down to **RM 21** a day to stay on track.",
+/** The lines a `lines` block shows in a scope, bold runs in `**`. */
+const linesShown = (lines: { if?: unknown; text: string }[], scope: Parameters<typeof holds>[1]) =>
+  lines.filter((l) => l.if === undefined || holds(l.if, scope)).map((l) => fillText(l.text, scope).map((s) => (s.bold ? `**${s.text}**` : s.text)).join(""));
+
+test("Daily spending's reasoning reads her numbers in two sentences", () => {
+  const node = (DAILY_SPENDING.config.tree.kids[1] as { kids: { lines: { if?: unknown; text: string }[]; style?: string }[] }).kids[0];
+  assert.equal(node.style, "sentence");
+  assert.deepEqual(linesShown(node.lines, AINA), [
+    "Your balance after commitments is **RM 1,270** and you save **RM 254** of it, so you can spend **RM 1,016** this month, or **RM 33** a day.",
+    "You've spent **RM 806** so far, so cut down to **RM 21** a day to stay on track.",
   ]);
+  const leaves = { now: { ...AINA.now, hasSpentToday: true, spentToday: 5, left: 16 } };
+  assert.deepEqual(linesShown(node.lines, leaves)[1], "You've spent **RM 806** before today, so cut down to **RM 21** a day to stay on track, and today's **RM 5** leaves **RM 16**.");
+  const past = { now: { ...AINA.now, limit: 0, cutDown: false, pastIt: true, hasSpentToday: true, spentToday: 45, over: true, overBy: 45 } };
+  assert.deepEqual(linesShown(node.lines, past)[1], "You've spent **RM 806** before today, past it, so nothing is left until payday, and today's **RM 45** puts you **RM 45** over.");
+  // A first month says the first sentence alone, with today's after it.
+  const first = { now: { ...AINA.now, firstMonth: true, hasSpentToday: true, spentToday: 5, left: 28 } };
+  assert.deepEqual(linesShown(node.lines, first), [
+    "Your balance after commitments is **RM 1,270** and you save **RM 254** of it, so you can spend **RM 1,016** this month, or **RM 33** a day.",
+    "Today's **RM 5** leaves **RM 28**.",
+  ]);
+});
+
+test("the pay month says itself in one sentence, and this cycle whether it's on track", () => {
+  const parts = (PAY_MONTH.config.tree.kids[0].kids[0] as unknown as { parts: { if?: unknown; text: string; chip?: string; stop?: string; line?: boolean }[] }).parts;
+  const say = (scope: Parameters<typeof holds>[1]) =>
+    parts.filter((p) => p.if === undefined || holds(p.if, scope)).map((p) => `${p.line ? "/ " : ""}${p.chip ? `[${plainText(p.text, scope)}]` : plainText(p.text, scope)}${p.stop ?? ""}`);
+  const page = { key: 4, name: "November", from: "2026-10-25", to: "2026-11-24", spent: 806 };
+  assert.deepEqual(say({ now: { key: 4, onTrack: false, overPlan: 118 }, page }), ["This cycle", "[25th Oct – 24th Nov]", "you've spent", "[RM 806].", "/ RM 118 over plan so far."]);
+  assert.deepEqual(say({ now: { key: 4, onTrack: true, overPlan: 0 }, page }), ["This cycle", "[25th Oct – 24th Nov]", "you've spent", "[RM 806].", "/ You're on track."]);
+  const october = { key: 3, name: "October", from: "2026-09-25", to: "2026-10-24", spent: 1150 };
+  assert.deepEqual(say({ now: { key: 4, onTrack: false }, page: october }), ["October's cycle", "[25th Sep – 24th Oct]", "you spent", "[RM 1,150]."]);
+  const december = { key: 5, name: "December", from: "2026-11-25", to: "2026-12-24", spent: 0 };
+  assert.deepEqual(say({ now: { key: 4, onTrack: false }, page: december }), ["December's cycle is", "[25th Nov – 24th Dec]."]);
 });
 
 test("Calendar's summary is the pay month's Spent, not today's", () => {
@@ -467,6 +519,7 @@ test("formats, series picks and arithmetic", () => {
   assert.equal(formatValue("2026-10-25", "dayMonth"), "25 Oct");
   assert.equal(formatValue("2026-11-15", "ordinalMonth"), "15th November");
   assert.equal(formatValue("2026-12-01", "ordinalMonth"), "1st December");
+  assert.equal(formatValue("2026-10-25", "ordinalShort"), "25th Oct");
   assert.equal(formatValue(10, "days"), "10 days");
   assert.equal(formatValue(1, "days"), "1 day");
   assert.equal(formatValue(2026), "2026");

@@ -3,7 +3,7 @@
  *
  *  - checkTree(config): the card's own shape. Every node against its block's closed schema, walked by code because the
  *    shared validator has no recursive keyword; every action, condition, read and state; the budgets (80 nodes, depth
- *    8, 8 reads, 24 rows). Runs on read too, through validateComponentConfig, which gets no tables.
+ *    8, 16 reads, 24 rows). Runs on read too, through validateComponentConfig, which gets no tables.
  *  - checkBlocks(config, ctx): what it points at. Every table, field, engine value, read, state, node id and sheet
  *    resolves, and the money rule holds: a card whose `values` name an engine group does no arithmetic over money
  *    values, writes no figures of its own in its words, and reads pay months only.
@@ -22,6 +22,7 @@ import {
   ENGINE_GROUPS,
   ENGINE_KINDS,
   MAX_READ_DAYS,
+  LIST_TAP_KEYS,
   NESTED_TAP_KEYS,
   OPENS_SINCE,
   READ_KINDS,
@@ -39,7 +40,8 @@ import { holesOf, parseRef } from "./bind";
 
 export const MAX_NODES = 80;
 export const MAX_DEPTH = 8;
-export const MAX_READS = 8;
+/** To-do's week reads 14: its two lists' days, what's left, and two reads a set for its summary's four sets and what's ahead. */
+export const MAX_READS = 16;
 
 type Node = { b: string; id: string; kids?: unknown[]; fallback?: unknown; [k: string]: unknown };
 type Visit = { node: Node; entry: BlockEntry | undefined; where: string; depth: number; iterating: boolean };
@@ -65,7 +67,7 @@ function nodesOf(tree: unknown): Visit[] {
   return out;
 }
 
-/** Every tap list in a node, with where it sits (its key, or `pill.tap`, `spentRows.tap`). */
+/** Every tap list in a node, with where it sits (its key, or `pill.tap`, `spentRows.tap`, `parts[1].tap`). */
 function tapsOf(node: Node): { where: string; list: unknown[] }[] {
   const taps: { where: string; list: unknown[] }[] = [];
   for (const key of TAP_KEYS) if (Array.isArray(node[key])) taps.push({ where: key, list: node[key] as unknown[] });
@@ -73,14 +75,18 @@ function tapsOf(node: Node): { where: string; list: unknown[] }[] {
     const holder = node[key];
     if (isObject(holder) && Array.isArray(holder.tap)) taps.push({ where: `${key}.tap`, list: holder.tap });
   }
+  for (const key of LIST_TAP_KEYS) {
+    const items = node[key];
+    if (Array.isArray(items)) items.forEach((item, i) => isObject(item) && Array.isArray(item.tap) && taps.push({ where: `${key}[${i}].tap`, list: item.tap }));
+  }
   return taps;
 }
 
-/** Every condition in a node (`if`, `open`, `overIf`, and each line's, key row's and tile's `if` and `overIf`). */
+/** Every condition in a node (`if`, `open`, `overIf`, and each line's, key row's, tile's and part's `if` and `overIf`). */
 function condsOf(node: Node): { where: string; cond: unknown }[] {
   const conds: { where: string; cond: unknown }[] = [];
   for (const key of ["if", "open", "overIf"]) if (node[key] !== undefined) conds.push({ where: key, cond: node[key] });
-  for (const list of ["lines", "rows", "tiles"]) {
+  for (const list of ["lines", "rows", "tiles", "parts"]) {
     const items = node[list];
     if (!Array.isArray(items)) continue;
     items.forEach((item, i) => {
@@ -205,7 +211,7 @@ function textsIn(node: Record<string, unknown>, where: string, out: { where: str
   const TEXT_KEYS = new Set([
     ...["text", "caption", "pastCaption", "futureCaption", "overCaption", "label", "detail", "note", "center", "empty", "spentLabel", "tip"],
     ...["eyebrow", "sub", "head", "today", "later", "line", "actual", "forecast", "free", "allDone", "left", "more"],
-    ...["word", "lead", "and", "item", "items", "none", "clear", "hint", "tomorrow", "one", "many"],
+    ...["word", "lead", "and", "item", "items", "none", "clear", "hint", "tomorrow", "one", "many", "caughtUp", "stop", "total"],
   ]);
   for (const [k, v] of Object.entries(node)) {
     if (k === "kids" || k === "fallback") continue;
@@ -397,6 +403,12 @@ export function checkBlocks(config: BlocksConfig, ctx: BlocksContext): string[] 
       const shown: [string, unknown][] = [[`${where}.titleField`, node.titleField], [`${where}.timeField`, node.timeField], [`${at}.subField`, list.subField]];
       for (const [attr, field] of shown) if (typeof field === "string" && !table.fields.some((f) => f.key === field)) errors.push(`${attr}: ${key} has no field ${field}`);
     }
+    // What's ahead, beside the sets, is counted by value reads.
+    if (Array.isArray(node.ahead))
+      (node.ahead as unknown[]).forEach((ref, i) => {
+        const kind = typeof ref === "string" ? refKind(ref, scopes) : null;
+        if (kind && kind !== "value") errors.push(`${where}.ahead[${i}]: ${String(ref)} is ${KIND_WORDS[kind] ?? kind}, not ${KIND_WORDS.value}`);
+      });
     // A list's days are a days read, and its rows show fields of that read's table.
     if (!Array.isArray(node.lists)) continue;
     (node.lists as ListConfig[]).forEach((list, i) => {
@@ -438,7 +450,7 @@ type ReadConfig = {
   aggregate?: string;
   field?: string;
   groupBy?: { field: string; bucket: string };
-  period?: { by: string; preset?: string; offset?: number | "page"; field?: string; toDate?: boolean; upTo?: boolean; onward?: boolean };
+  period?: { by: string; preset?: string; offset?: number | "page"; field?: string; toDate?: boolean; upTo?: boolean; onward?: boolean; fromToday?: number };
   filters?: { field: string }[];
   sort?: { field: string; then?: string };
 };
@@ -482,6 +494,7 @@ function readProblems(name: string, read: ReadConfig, config: BlocksConfig, ctx:
     if (p.offset === "page" && !config.pages) errors.push(`${at}.period: offset page needs the card's pages`);
     if (p.upTo && p.toDate) errors.push(`${at}.period: upTo and toDate don't go together`);
     if (p.onward && (p.upTo || p.toDate)) errors.push(`${at}.period: onward goes with neither upTo nor toDate`);
+    if (p.fromToday !== undefined && (p.by !== "calendar" || p.offset === "page" || p.upTo)) errors.push(`${at}.period: fromToday counts from today, in a calendar period read for itself, not by page or up to`);
     const dateKey = p.field;
     if (dateKey) field(dateKey, "period.field", DATED, "a date field");
     else if (!table.fields.some((f) => DATED.includes(f.type))) errors.push(`${at}.period: ${key} has no date field to read the period by`);

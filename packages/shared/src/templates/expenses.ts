@@ -2,7 +2,8 @@
  * Expenses as a v2 template (docs/architecture/template-foundation.md section 1): its four tables, setup, engine, the
  * pay month above its four cards (Today, Daily spending, Calendar, Salary breakdown) and a form per open table.
  * Revision 2 is the approved design's v55 (docs/design/expenses-template/poc.html): one pay month, `pm`, moves the
- * header and every card's pager together, from the first pay month to six ahead. Published from the web's
+ * header and every card's pager together, from the first pay month to six ahead. Revision 3 is v69: the pay month as a
+ * sentence, on Home too; the reasoning in two sentences; the calendar in To-do's design. Published from the web's
  * src/lib/templates/defaults.ts. Here because the tests of this package and the phone read it too. Nothing that runs on
  * the phone imports it: it reaches an app as a template, through the API.
  */
@@ -17,9 +18,18 @@ const PAST = { value: "$page.key", op: "lt", than: "$now.key" };
 const THIS = { value: "$page.key", op: "eq", than: "$now.key" };
 const LATER = { value: "$page.key", op: "gt", than: "$now.key" };
 
+/** A pay month's dates, short in its chip ("25th Oct – 24th Nov"), in full when read out. */
+const PM_DATES = "{page.from|ordinalShort} – {page.to|ordinalShort}";
+const PM_DATES_SAID = "{page.from|ordinalMonth} to {page.to|ordinalMonth}, change the start";
+/** The dates' chip moves the pay month's start. */
+const MOVE_START = [{ do: "openSheet", sheet: "moveStart", pm: "$page.key" }];
+
 /**
- * The pay month above the cards, with no card of its own: its name and dates, ‹ › that move every card with it, and
- * ⓘ for its figures in a sheet (`poc.html` pmHead, SHEETS.pm). Older builds leave the sheet out.
+ * The pay month above the cards, with no card of its own, as one sentence in To-do's summary type (`poc.html` v69
+ * pmSum): "This cycle [25th Oct – 24th Nov] you've spent [RM 806].", then, this cycle only, "You're on track." or "RM
+ * 118 over plan so far." The dates' chip moves its start; the amount's opens its figures in a sheet (SHEETS.pm). Months
+ * move by the chart's or the calendar's swipe and the calendar's ‹ ›. First on Home, where either chip opens the page.
+ * Older builds draw revision 2's header in its place, and leave the sheet out.
  */
 export const PAY_MONTH = {
   type: "blocks" as const,
@@ -28,6 +38,7 @@ export const PAY_MONTH = {
   config: {
     key: "pay_month",
     collection: "expenses",
+    home: { order: 1 },
     summary: { figure: "$now.daysLeft", format: "days", caption: "to payday" },
     values: { now: "money.today", page: "money.payMonth" },
     state: {
@@ -47,14 +58,30 @@ export const PAY_MONTH = {
           id: "month",
           kids: [
             {
-              b: "monthHeader",
-              id: "head",
-              eyebrow: "Pay month",
-              text: "{page.title}",
-              size: "page",
-              info: [{ do: "toggle", state: "info" }],
-              arrows: true,
-              pill: { text: "{page.from|dayMonth} – {page.to|dayMonth}", tap: [{ do: "openSheet", sheet: "moveStart", pm: "$page.key" }] },
+              b: "sentence",
+              id: "say",
+              parts: [
+                { text: "This cycle", if: THIS },
+                { text: "{page.name}'s cycle", if: PAST },
+                { text: "{page.name}'s cycle is", if: LATER },
+                { text: PM_DATES, chip: "plain", label: PM_DATES_SAID, tap: MOVE_START, if: { not: LATER } },
+                { text: PM_DATES, chip: "plain", label: PM_DATES_SAID, tap: MOVE_START, stop: ".", if: LATER },
+                { text: "you've spent", if: THIS },
+                { text: "you spent", if: PAST },
+                { text: "{page.spent|rmShort}", chip: "accent", tap: [{ do: "toggle", state: "info" }], stop: ".", if: { not: LATER } },
+                { text: "You're on track.", line: true, if: { all: [THIS, "$now.onTrack"] } },
+                { text: "{now.overPlan|rm} over plan so far.", line: true, if: { all: [THIS, { not: "$now.onTrack" }] } },
+              ],
+              fallback: {
+                b: "monthHeader",
+                id: "head",
+                eyebrow: "Pay month",
+                text: "{page.title}",
+                size: "page",
+                info: [{ do: "toggle", state: "info" }],
+                arrows: true,
+                pill: { text: "{page.from|dayMonth} – {page.to|dayMonth}", tap: MOVE_START },
+              },
             },
             {
               b: "sheet",
@@ -96,7 +123,7 @@ export const PAY_MONTH = {
   },
 };
 
-/** Today: what is left to spend today, or how far over it is (`poc.html` todayCard). First on Home. */
+/** Today: what is left to spend today, or how far over it is (`poc.html` todayCard). Second on Home. */
 export const TODAY_CARD = {
   type: "blocks" as const,
   version: 1,
@@ -104,7 +131,7 @@ export const TODAY_CARD = {
   config: {
     key: "today",
     collection: "expenses",
-    home: { order: 1 },
+    home: { order: 2 },
     summary: { figure: "$now.left", format: "rmShort", caption: "left today", overIf: "$now.over", overCaption: "over today" },
     values: { now: "money.today" },
     tree: {
@@ -118,23 +145,36 @@ export const TODAY_CARD = {
   },
 };
 
-/** Why today's figure isn't the plan's, in her numbers (`poc.html` calcLine). */
+/** Each condition of the reasoning's second sentence: what was spent, then what it takes now, then today's. */
+const AFTER_FIRST = { not: "$now.firstMonth" };
+const SO_FAR = { not: "$now.hasSpentToday" };
+const SPENT = "You've spent **{now.spentBefore|rmShort}**";
+const NOW = [
+  { if: "$now.pastIt", text: "past it, so nothing is left until payday" },
+  { if: "$now.cutDown", text: "so cut down to **{now.limit|rm}** a day to stay on track" },
+  { if: "$now.onTrack", text: "so you can spend **{now.limit|rm}** a day and stay on track" },
+];
+const TODAYS = [
+  { if: "$now.over", text: "today's **{now.spentToday|rmShort}** puts you **{now.overBy|rmShort}** over" },
+  { if: { not: "$now.over" }, text: "today's **{now.spentToday|rmShort}** leaves **{now.left|rmShort}**" },
+];
+
+/**
+ * Why today's figure isn't the plan's, in her numbers (`poc.html` v69 calcLine), as two sentences in the summary's type,
+ * each figure a soft chip: what she set out to do, then what has happened and what it takes now. A first month says
+ * only the first, with today's after it.
+ */
 const WHY_LINES = [
-  { text: "You planned to keep **{now.keepAmount|rm}** ({now.keepPct}%) after commitments." },
-  { text: "So you can spend **{now.free|rm}** this month, or **{now.perDay|rm}** a day." },
-  { if: { all: [{ not: "$now.firstMonth" }, "$now.hasSpentToday"] }, text: "You've spent **{now.spentBefore|rmShort}** before today." },
-  { if: { all: [{ not: "$now.firstMonth" }, { not: "$now.hasSpentToday" }] }, text: "You've spent **{now.spentBefore|rmShort}** so far." },
-  { if: { all: [{ not: "$now.firstMonth" }, "$now.pastIt"] }, text: "That's past it, so nothing is left until payday." },
-  { if: { all: [{ not: "$now.firstMonth" }, "$now.cutDown"] }, text: "Cut down to **{now.limit|rm}** a day to stay on track." },
-  { if: { all: [{ not: "$now.firstMonth" }, "$now.onTrack"] }, text: "You can spend **{now.limit|rm}** a day and stay on track." },
-  { if: { all: ["$now.hasSpentToday", "$now.over"] }, text: "Today's **{now.spentToday|rmShort}** puts you **{now.overBy|rmShort}** over." },
-  { if: { all: ["$now.hasSpentToday", { not: "$now.over" }] }, text: "Today's **{now.spentToday|rmShort}** leaves **{now.left|rmShort}**." },
+  { text: "Your balance after commitments is **{now.afterCommitments|rm}** and you save **{now.keepAmount|rm}** of it, so you can spend **{now.free|rm}** this month, or **{now.perDay|rm}** a day." },
+  ...TODAYS.map((t) => ({ if: { all: ["$now.firstMonth", "$now.hasSpentToday", t.if] }, text: `${t.text.replace("today's", "Today's")}.` })),
+  ...NOW.map((n) => ({ if: { all: [AFTER_FIRST, SO_FAR, n.if] }, text: `${SPENT} so far, ${n.text}.` })),
+  ...NOW.flatMap((n) => TODAYS.map((t) => ({ if: { all: [AFTER_FIRST, "$now.hasSpentToday", n.if, t.if] }, text: `${SPENT} before today, ${n.text}, and ${t.text}.` }))),
 ];
 
 /**
  * Daily spending: today's limit beside what was planned a day, its reasoning in a sheet (`poc.html` SHEETS.why, inline
  * on older builds), and each day of the pay month on show, spent so far and forecast ahead (`poc.html` dailyCard,
- * dayChart). Second on Home.
+ * dayChart). Third on Home.
  */
 export const DAILY_SPENDING = {
   type: "blocks" as const,
@@ -143,7 +183,7 @@ export const DAILY_SPENDING = {
   config: {
     key: "daily_spending",
     collection: "expenses",
-    home: { order: 2 },
+    home: { order: 3 },
     summary: { figure: "$now.limit", format: "rm", caption: "a day", overIf: "$now.pastIt" },
     values: { now: "money.today", page: "money.payMonth" },
     state: {
@@ -162,7 +202,7 @@ export const DAILY_SPENDING = {
           id: "why",
           state: "why",
           text: "Why {now.limit|rm} a day",
-          kids: [{ b: "lines", id: "whyLines", lines: WHY_LINES }],
+          kids: [{ b: "lines", id: "whyLines", lines: WHY_LINES, style: "sentence" }],
           fallback: { b: "reveal", id: "reveal", open: "$state.why", kids: [{ b: "lines", id: "whyInline", lines: WHY_LINES }] },
         },
         { b: "figure", id: "rate", value: "$now.limit", format: "rm", was: "$now.perDay", overIf: "$now.pastIt", caption: "a day" },
@@ -190,8 +230,10 @@ export const DAILY_SPENDING = {
 };
 
 /**
- * Calendar: the pay month's dates with their marks; a picked day's date, its cards and what was spent, opening in place
- * into the entries bought, each opening its own (`poc.html` calPage, calSummary, calItemCard, spentCard).
+ * Calendar, in To-do's calendar design (`poc.html` v69 calHeadInner, calPage, calSummary, calItemCard, spentCard): the
+ * date picked large (else today, on the pay month under way; another pay month by its name) with ‹ › that step the pay
+ * months; the pay month's dates under a tinted weekday bar, with their marks, and the key under them; a picked day's
+ * date, its cards, and every entry bought that day over what they came to, each opening its own.
  */
 export const CALENDAR = {
   type: "blocks" as const,
@@ -213,7 +255,6 @@ export const CALENDAR = {
       b: "card",
       id: "card",
       kids: [
-        { b: "title", id: "title", text: "Calendar" },
         {
           b: "pager",
           id: "months",
@@ -222,18 +263,32 @@ export const CALENDAR = {
               b: "stack",
               id: "month",
               kids: [
+                { b: "monthHeader", id: "head", text: "{page.name}", size: "day", pick: "calDay", arrows: true },
                 { b: "note", id: "moved", text: "{page.movedNote}", if: "$page.movedFrom" },
-                { b: "payCalendar", id: "grid", days: "$page.days", pick: "calDay", marks: true },
+                {
+                  b: "payCalendar",
+                  id: "grid",
+                  days: "$page.days",
+                  pick: "calDay",
+                  marks: true,
+                  weekdays: "bar",
+                  key: [
+                    { label: "Money in", tone: "in", sign: "plus" },
+                    { label: "Commitments", tone: "commit", sign: "minus" },
+                    { label: "Spent", tone: "spend", sign: "minus" },
+                  ],
+                },
                 { b: "note", id: "ended", lines: "$page.ended", if: { not: "$state.calDay" } },
                 {
                   b: "dayCards",
                   id: "day",
                   days: "$page.days",
                   pick: "calDay",
-                  head: "**{item.date|ordinalMonth}** expenses",
+                  head: "**{item.date|ordinalMonth}**",
                   empty: "Nothing spent",
                   spentLabel: "Spent",
                   spentRows: { rows: "$read.bought", titleField: "item", subField: "category", valueField: "amount", tap: [{ do: "openRow", row: "$item.id" }] },
+                  total: "Total spent",
                   hiddenUnless: "showIncome",
                 },
               ],
@@ -315,7 +370,8 @@ const now = { defaultNow: true };
 
 export const EXPENSES_V2: TemplateSpec = {
   specVersion: 2,
-  revision: 2,
+  // 2: prototype v55's pay month over four cards. 3: v69's sentence, two-sentence reasoning, To-do's calendar design and "Your numbers".
+  revision: 3,
   layout: {
     fixed: true,
     home: { entries: { table: "expenses", title: "item", value: [{ field: "amount" }], day: "date" } },
@@ -420,19 +476,22 @@ export const EXPENSES_V2: TemplateSpec = {
         change: { tallyFrom: "$money.next.in", firstLabel: "Money in", allowShort: true },
       },
       { id: "keep", kind: "percent", answer: "keep", title: "How much of the {values.left|rm} do you want to keep?", options: [10, 20, 30, 40], default: 20, labels: ["Keep", "Spend"] },
+      // "Your numbers" (`poc.html` v69 SCREENS.summary): each month's salary as one bar, this pay month in words, the rate.
       {
         id: "ready",
         kind: "summary",
-        lead: "You can spend",
+        title: "Your numbers",
+        lead: "Your daily rate",
         figure: "$money.perDay",
-        unit: "a day until your next payday",
+        unit: "a day",
         cta: "Start",
+        bar: { title: "Each month", over: "Salary {answers.salary|rm}" },
         rows: [
-          { label: "Salary", value: "$answers.salary" },
-          { label: "Commitments", value: "$money.commitments", minus: true },
-          { label: "Keep {answers.keep}%", value: "$money.keepAmount", minus: true },
-          { label: "To spend", value: "$money.free", total: true },
+          { label: "Commitments", value: "$money.commitments", tone: "commit" },
+          { label: "Savings", value: "$money.keepAmount", tone: "save" },
+          { label: "Spending", value: "$money.free", tone: "spend" },
         ],
+        month: { say: "This {money.month} has **{money.days|days}**.", sub: "{money.from|ordinalShort} – {money.to|ordinalShort}", calc: "{money.free|rm} to spend ÷ {money.days|days}" },
       },
     ],
   },

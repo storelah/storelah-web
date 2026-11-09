@@ -677,7 +677,7 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     backgroundColor: COLORS.surface,
   },
-  // The app's own colour: Expenses' blue paper, To-do's orange (`poc.html` tdSheet, `.td-theme`).
+  // The app's own colour: Expenses' cyan paper, To-do's orange (`poc.html` tdSheet, `.td-theme`).
   chipOn: { backgroundColor: COLORS.paper },
   chipWords: { fontFamily: FONTS.medium, fontSize: 16, lineHeight: 22, color: COLORS.ink },
   chipWordsOn: { color: ON_BRAND },

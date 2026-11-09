@@ -8,7 +8,7 @@ import { formatValue, resolve } from "@storelah/shared/blocks/bind";
 import { NONE_BUCKET } from "@storelah/shared/records/shape";
 
 import { Text } from "@/ui/Text";
-import { COLORS, FONTS, SECONDARY_TEXT } from "@/ui/tokens";
+import { COLORS, FONTS, SECONDARY_TEXT, useLook } from "@/ui/tokens";
 
 import { useBound, useTree, type BlockProps } from "./bind";
 import { keyFigure, SwatchRow } from "./keyRows";
@@ -48,6 +48,7 @@ export function slices(points: readonly Point[]): { label: string; amount: numbe
 
 export function RingBlock({ node }: BlockProps) {
   const scope = useBound(node);
+  const look = useLook();
   const { col, config } = useTree();
   const showTip = useTip();
   const box = useRef<View>(null);
@@ -75,7 +76,7 @@ export function RingBlock({ node }: BlockProps) {
                 cy={60}
                 r={RADIUS}
                 fill="none"
-                stroke={shadeFor(p.label, labels)}
+                stroke={shadeFor(p.label, labels, look.scale)}
                 strokeWidth={18}
                 strokeDasharray={`${p.dash} ${CIRCUMFERENCE}`}
                 strokeDashoffset={-p.at}
@@ -92,7 +93,7 @@ export function RingBlock({ node }: BlockProps) {
         {parts.map(({ label, amount }) => (
           <SwatchRow
             key={label}
-            color={shadeFor(label, labels)}
+            color={shadeFor(label, labels, look.scale)}
             label={<Text style={styles.words}>{label}</Text>}
             figure={keyFigure(amount, "rmShort")}
           />

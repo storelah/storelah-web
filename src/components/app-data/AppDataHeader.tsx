@@ -1,7 +1,7 @@
 "use client";
 
 /**
- * The top of an app's page on the web, in the app's colour (`poc.html` `.apage.app-hd`: Expenses' blue, To-do's orange,
+ * The top of an app's page on the web, in the app's colour (`poc.html` `.apage.app-hd`: Expenses' cyan, To-do's orange,
  * else the app's own): a round glass back button and Connect Claude, the big name in white, and the app's tables as the
  * white switch, one tab per table in the app's order, a lock on the ones only the app writes. The colour runs the full
  * width of the window; what's on it lines up with the page's column. A tab is the URL's `t`, so the server renders that

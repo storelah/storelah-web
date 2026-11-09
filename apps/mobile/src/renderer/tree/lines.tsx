@@ -1,6 +1,7 @@
 // `lines`: the short reasoning, in her numbers (`poc.html` `.calc`), or in a sheet its paragraphs (`.why-lines`). Each
 // line shows when its condition holds, and the engine's named values decide that, so a card can't say something its
-// figures don't.
+// figures don't. With `style: "sentence"` (v69), the lines shown in a sheet run on as one paragraph in the summary's
+// type, each figure a soft chip of the app's colour (sentence.tsx SentenceWords).
 import { useContext } from "react";
 import { StyleSheet, View } from "react-native";
 
@@ -10,6 +11,7 @@ import { Text } from "@/ui/Text";
 import { COLORS, FONTS } from "@/ui/tokens";
 
 import { useBound, type BlockProps } from "./bind";
+import { SentenceWords } from "./sentence";
 import { InSheetContext } from "./sheet";
 
 type Line = { if?: unknown; text: string };
@@ -22,6 +24,8 @@ export function LinesBlock({ node }: BlockProps) {
   const inSheet = useContext(InSheetContext);
   const shown = ((node.lines ?? []) as Line[]).filter((l) => l.if === undefined || holds(l.if, scope));
   if (shown.length === 0) return null;
+  if (inSheet && node.style === "sentence")
+    return <SentenceWords lines={shown.map((l) => l.text)} scope={scope} testID={node.id} />;
   const look = inSheet ? sheet : styles;
   return (
     <View style={look.box} testID={node.id}>

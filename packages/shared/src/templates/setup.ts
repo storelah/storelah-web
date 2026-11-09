@@ -10,7 +10,7 @@ import { formatValue } from "../blocks/bind";
 import type { EngineState } from "../money/calendar";
 import type { RepeatSource } from "../money/schedule";
 import { payMonth, type MoneyFacts } from "../money/values";
-import { onOrAfter, onOrBefore, type MonthDay, type Ymd } from "../money/ymd";
+import { monthName, onOrAfter, onOrBefore, type MonthDay, type Ymd } from "../money/ymd";
 import { mapAnswerRefs, type SetupStep, type TemplateComponent, type TemplateEngine, type TemplateSetup, type TemplateSpec } from "./spec";
 
 /** One list row, by its step's columns. */
@@ -222,6 +222,8 @@ export type SetupMoney = {
   from: Ymd;
   to: Ymd;
   days: number;
+  /** The month the pay month ends in, which names it ("November"). */
+  month: string;
 };
 
 /**
@@ -261,6 +263,7 @@ export function setupMoney(spec: TemplateSpec, checked: CheckedAnswers, today: Y
     from: month.from,
     to: month.to,
     days: month.length,
+    month: monthName(month.to),
   };
 }
 

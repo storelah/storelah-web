@@ -38,6 +38,7 @@ test("free to spend, the sample's figures", () => {
   assert.equal(n.commitments, rm(2030));
   assert.equal(n.keepPct, 20);
   assert.equal(n.keepAmount, rm(254));
+  assert.equal(n.afterCommitments, rm(1270));
   assert.equal(n.free, rm(1016));
   assert.equal(n.perDay, rm(32.77));
   assert.equal(n.length, 31);
@@ -699,4 +700,45 @@ test("a row's own details reach its card", () => {
   assert.deepEqual(month.days.find((d) => d.date === "2026-08-30")?.items, [
     { type: "in", what: "Freelance logo job", amount: rm(400), expected: false, id: "logo" },
   ]);
+});
+
+test("the pay month's status: on track, or how far over the plan's pace so far, in whole ringgit", () => {
+  const spentSoFar = (ringgit: number, onToday = 0): TodayValues =>
+    today(
+      aina({
+        spending: [
+          { date: "2026-11-01", amount: rm(ringgit) },
+          { date: TODAY, amount: rm(onToday) },
+        ],
+      }),
+    );
+  // The sample: RM 806 before today, where the plan's pace after 21 days is RM 688.26: "RM 118 over plan so far".
+  const sample = today(aina());
+  assert.equal(sample.onTrack, false);
+  assert.equal(sample.overPlan, rm(118));
+  // Today's own spending doesn't move it: the pace counts the days before today, as the daily limit does.
+  assert.equal(spentSoFar(806, 45).overPlan, rm(118));
+  // Ahead of the plan, or spending to it: on track, nothing over.
+  assert.equal(spentSoFar(406).overPlan, 0);
+  assert.equal(spentSoFar(1016 - 32.77 * 10).onTrack, true);
+  assert.equal(spentSoFar(1016 - 32.77 * 10).overPlan, 0);
+  // Past it: all that's over the pace, not the limit's floor of nothing.
+  const past = spentSoFar(1200);
+  assert.equal(past.pastIt, true);
+  assert.equal(past.overPlan, rm(512));
+  // Off track by sen alone still says at least RM 1.
+  const just = spentSoFar(1016 - 32.49 * 10);
+  assert.equal(just.onTrack, false);
+  assert.equal(just.overPlan, rm(3));
+});
+
+test("first month: the plan's pace starts on the day of setup", () => {
+  // Set up on 15 Nov, RM 100 spent on the 15th and 16th: two days of RM 32.77 planned, RM 34 over by the 17th.
+  const n = today(firstMonth("2026-11-15", { today: "2026-11-17", spending: [{ date: "2026-11-15", amount: rm(50) }, { date: "2026-11-16", amount: rm(50) }] }));
+  assert.equal(n.onTrack, false);
+  assert.equal(n.overPlan, rm(34));
+  // Spending before setup counts in Spent, never in the pace.
+  const before = today(firstMonth("2026-11-15", { today: "2026-11-17", spending: [{ date: "2026-11-01", amount: rm(500) }] }));
+  assert.equal(before.onTrack, true);
+  assert.equal(before.overPlan, 0);
 });

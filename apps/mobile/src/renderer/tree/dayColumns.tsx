@@ -1,9 +1,10 @@
-// `dayColumns`: a pay month's spending, a column a day, and today marked (`poc.html` dayChart). What was planned a day
-// is a soft line over a light area behind the days that have passed (`zone`); days ahead have grey forecast bars at what
+// `dayColumns`: a pay month's spending, a column a day, and today marked (`poc.html` dayChart), in the app's chart colour
+// (AppLook `scale`). What was planned a day is a soft line over a light area behind the days up to today, ending square
+// on the right edge of today's bar (`poc.html` v69, `.zone`'s width); days ahead have grey forecast bars at what
 // they may take, today's behind what it spent (`forecast`), with Actual and Forecast under the chart (`legend`). A tap
 // on a column shows its day and figures. Revision 1 drew a dotted recommended line (`line`), and a day picked from the
 // calendar darker, its heading in the caption's place with a ✕ (`pick`).
-import { useEffect, useRef, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Pressable, StyleSheet, View, type GestureResponderEvent } from "react-native";
 import Animated, {
   Easing,
@@ -20,7 +21,7 @@ import { formatValue, plainText, resolve, valueOf } from "@storelah/shared/block
 import { dayMonth } from "@storelah/shared/money/ymd";
 
 import { Text } from "@/ui/Text";
-import { COLORS, FONTS, SECONDARY_TEXT } from "@/ui/tokens";
+import { COLORS, FONTS, SECONDARY_TEXT, useLook } from "@/ui/tokens";
 
 import { SCROLL_SETTLE_MS } from "./actions";
 import { useGlance } from "../glance";
@@ -31,6 +32,18 @@ import { DOTTED } from "./look";
 import { useTip } from "./Tip";
 
 const CHART_HEIGHT = 110;
+/** Between two columns (`.cols`' gap). */
+const COLUMN_GAP = 2;
+
+/**
+ * How far the planned zone reaches across `width`: to the right edge of today's column, `todayAt` of `count` columns
+ * with their gaps between them; across the whole chart on a page with no today.
+ */
+export function zoneWidth(width: number, count: number, todayAt: number): number {
+  if (todayAt < 0 || count === 0) return width;
+  const column = (width - (count - 1) * COLUMN_GAP) / count;
+  return column * (todayAt + 1) + COLUMN_GAP * todayAt;
+}
 const EASE_POP = Easing.bezier(0.2, 0.8, 0.2, 1);
 
 type Tips = { today?: string; empty?: string; later?: string; line?: string; actual?: string; forecast?: string };
@@ -58,7 +71,7 @@ export function columnTip(day: Day, tips: Tips, forecast: number | null = null):
 }
 
 /** A picked bar comes up from a little lower, as the chart arrives. */
-function PickedBar({ height }: { height: `${number}%` }) {
+function PickedBar({ height, color }: { height: `${number}%`; color: string }) {
   const reduced = useReducedMotion();
   const scale = useSharedValue(1);
   useEffect(() => {
@@ -71,12 +84,29 @@ function PickedBar({ height }: { height: `${number}%` }) {
     );
   }, [reduced, scale]);
   const pop = useAnimatedStyle(() => ({ transform: [{ scaleY: scale.get() }] }));
-  return <Animated.View style={[styles.bar, styles.picked, { height }, pop]} testID="day-picked-bar" />;
+  return (
+    <Animated.View
+      style={[styles.bar, styles.picked, { height, backgroundColor: color }, pop]}
+      testID="day-picked-bar"
+    />
+  );
 }
 
 const share = (value: number, max: number): `${number}%` => `${(value / max) * 100}%`;
 
-function Column({ day, max, picked, forecast }: { day: Day; max: number; picked: boolean; forecast: number | null }) {
+function Column({
+  day,
+  max,
+  picked,
+  forecast,
+  scale,
+}: {
+  day: Day;
+  max: number;
+  picked: boolean;
+  forecast: number | null;
+  scale: readonly string[];
+}) {
   if (day.when === "later") {
     return (
       <View style={styles.column}>
@@ -96,20 +126,22 @@ function Column({ day, max, picked, forecast }: { day: Day; max: number; picked:
         <View style={[styles.bar, styles.ahead, styles.behind, { height: share(forecast, max) }]} />
       ) : null}
       {picked ? (
-        <PickedBar height={height} />
+        <PickedBar height={height} color={scale[0]} />
       ) : (
-        <View style={[styles.bar, today && forecast === null ? styles.today : null, { height }]} />
+        <View
+          style={[styles.bar, today && forecast === null ? styles.today : null, { height, backgroundColor: scale[1] }]}
+        />
       )}
     </View>
   );
 }
 
-/** What was planned a day, behind the days that have passed: a soft line over a light area. */
-function Zone({ height, width }: { height: `${number}%`; width: `${number}%` }) {
+/** What was planned a day, behind the days up to today: a soft line over a light area, square at its end. */
+function Zone({ height, width, color }: { height: `${number}%`; width: number; color: string }) {
   return (
     <View pointerEvents="none" style={[styles.zone, { height, width }]} testID="day-zone">
-      <View style={[StyleSheet.absoluteFill, styles.zoneArea]} />
-      <View style={styles.zoneLine} />
+      <View style={[StyleSheet.absoluteFill, styles.zoneArea, { backgroundColor: color }]} />
+      <View style={[styles.zoneLine, { backgroundColor: color }]} />
     </View>
   );
 }
@@ -119,16 +151,18 @@ function Legend({
   legend,
   current,
   past,
+  color,
 }: {
   legend: { actual: string; forecast: string };
   current: boolean;
   past: boolean;
+  color: string;
 }) {
   return (
     <View style={styles.legend} testID="day-legend">
       {current ? (
         <View style={styles.legendItem}>
-          <View style={[styles.swatch, styles.swatchActual]} />
+          <View style={[styles.swatch, { backgroundColor: color }]} />
           <Text style={styles.legendWords}>{legend.actual}</Text>
         </View>
       ) : null}
@@ -148,9 +182,11 @@ export function DayColumnsBlock({ node }: BlockProps) {
   // A pick belongs to the app page's chart: Home's keeps to its one month (`poc.html` dayChart's `paged`).
   const pick = useGlance() ? null : stored;
   const showTip = useTip();
+  const { scale } = useLook();
   const chart = useRef<View>(null);
   const label = useRef<View>(null);
   const width = useRef(0);
+  const [chartWidth, setChartWidth] = useState(0);
   const days = (resolve(String(node.days), scope) as Day[] | undefined) ?? [];
   const amount = (ref: unknown): number | null => {
     const value = valueOf(ref, scope);
@@ -214,8 +250,10 @@ export function DayColumnsBlock({ node }: BlockProps) {
         ref={chart}
         collapsable={false}
         style={styles.chart}
+        testID={`${node.id}-chart`}
         onLayout={(e) => {
           width.current = e.nativeEvent.layout.width;
+          setChartWidth(e.nativeEvent.layout.width);
         }}
         accessible
         accessibilityRole="image"
@@ -223,12 +261,12 @@ export function DayColumnsBlock({ node }: BlockProps) {
           first && last ? `Spending each day, ${dayMonth(first)} to ${dayMonth(last)}${planned}${now}` : undefined
         }
       >
-        {zone !== null && !future && days.length ? (
-          <Zone height={share(zone, max)} width={`${((current ? todayAt : days.length) / days.length) * 100}%`} />
+        {zone !== null && !future && days.length && chartWidth > 0 ? (
+          <Zone height={share(zone, max)} width={zoneWidth(chartWidth, days.length, todayAt)} color={scale[1]} />
         ) : null}
         <Pressable style={styles.columns} onPress={onColumns} testID={`${node.id}-columns`}>
           {days.map((day) => (
-            <Column key={day.date} day={day} max={max} picked={day.date === pick} forecast={forecast} />
+            <Column key={day.date} day={day} max={max} picked={day.date === pick} forecast={forecast} scale={scale} />
           ))}
         </Pressable>
         {line > 0 ? (
@@ -271,7 +309,7 @@ export function DayColumnsBlock({ node }: BlockProps) {
         ) : null}
         <Text style={styles.axisWords}>{current ? "Payday" : last ? dayMonth(last) : ""}</Text>
       </View>
-      {legend ? <Legend legend={legend} current={current} past={past} /> : null}
+      {legend ? <Legend legend={legend} current={current} past={past} color={scale[1]} /> : null}
     </View>
   );
 }
@@ -290,7 +328,7 @@ const styles = StyleSheet.create({
     backgroundColor: COLORS.bg,
   },
   chart: { height: CHART_HEIGHT },
-  columns: { flex: 1, flexDirection: "row", alignItems: "flex-end", gap: 2 },
+  columns: { flex: 1, flexDirection: "row", alignItems: "flex-end", gap: COLUMN_GAP },
   column: { flex: 1, height: "100%", justifyContent: "flex-end", minWidth: 0 },
   bar: {
     minHeight: 2,
@@ -298,22 +336,20 @@ const styles = StyleSheet.create({
     borderTopRightRadius: 3,
     borderBottomLeftRadius: 1,
     borderBottomRightRadius: 1,
-    backgroundColor: COLORS.b2,
   },
   today: { opacity: 0.7 },
   later: { height: 2, backgroundColor: COLORS.lineStrong },
   ahead: { backgroundColor: COLORS.fc },
   behind: { position: "absolute", left: 0, right: 0, bottom: 0 },
-  // `.zone`: the charts' blue at 10 % under a line of it at 60 %, whatever the ground.
+  // `.zone`: the chart colour at 10 % under a line of it at 60 %, whatever the ground.
   zone: { position: "absolute", left: 0, bottom: 0 },
-  zoneArea: { backgroundColor: COLORS.b2, opacity: 0.1 },
-  zoneLine: { height: 1.5, backgroundColor: COLORS.b2, opacity: 0.6 },
+  zoneArea: { opacity: 0.1 },
+  zoneLine: { height: 1.5, opacity: 0.6 },
   legend: { flexDirection: "row", gap: 14, minHeight: 16, marginTop: 8 },
   legendItem: { flexDirection: "row", alignItems: "center", gap: 6 },
   legendWords: { fontFamily: FONTS.regular, fontSize: 13, lineHeight: 16, color: SECONDARY_TEXT },
   swatch: { width: 9, height: 9, borderRadius: 2 },
-  swatchActual: { backgroundColor: COLORS.b2 },
-  picked: { backgroundColor: COLORS.b1, transformOrigin: "50% 100%" },
+  picked: { transformOrigin: "50% 100%" },
   line: { position: "absolute", left: 0, right: 0, height: 0 },
   dots: { position: "absolute", left: 0, right: 0, top: -1, height: 2 },
   lineLabel: {

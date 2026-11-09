@@ -1,6 +1,7 @@
-// Calendar, drawn from revision 2's card: its grid and marks, nothing under it until a date is picked, then the date,
-// its cards and what was spent, which opens in place into the things bought, each opening its own entry.
-import { act, fireEvent, screen } from "@testing-library/react-native";
+// Calendar, drawn from revision 3's card (`poc.html` v69, To-do's calendar design): the date picked large over its month,
+// ‹ › stepping the pay months, the weekday bar, the grid and its marks with their key under it, nothing more until a
+// date is picked, then the date alone, its cards and every thing bought, each opening its own entry, over their total.
+import { act, fireEvent, screen, within } from "@testing-library/react-native";
 
 import { CALENDAR } from "@storelah/shared/templates/expenses";
 
@@ -66,6 +67,30 @@ const pick = (date: string) => fireEvent.press(screen.getByTestId(`date-${date}`
 beforeEach(() => jest.useFakeTimers());
 afterEach(() => jest.useRealTimers());
 
+test("its head: today large over its month, and ‹ › step the pay months; another shows its month's name", () => {
+  draw();
+  expect(screen.getByTestId("head-big")).toHaveTextContent("15");
+  expect(screen.getByLabelText("15 November 2026")).toBeTruthy();
+  expect(screen.queryByText("Calendar")).toBeNull();
+  pick("2026-11-05");
+  expect(screen.getByTestId("head-big")).toHaveTextContent("5");
+  fireEvent.press(screen.getByTestId("head-next"));
+  expect(stateOf("shared:pm")).toBe(8);
+  expect(screen.getByLabelText("December 2026")).toBeTruthy();
+});
+
+test("Mon to Sun over the grid, its dates only, and each mark's sign and word under it", () => {
+  draw();
+  for (const day of ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"])
+    expect(screen.getAllByText(day, { includeHiddenElements: true }).length).toBeGreaterThan(0);
+  const grid = within(screen.getAllByTestId("grid")[0]);
+  // 25 October to 24 November: no 26 October or 25 November, only the pay month's own dates.
+  expect(grid.queryByTestId("date-2026-10-24")).toBeNull();
+  expect(grid.queryAllByText("26", { includeHiddenElements: true })).toHaveLength(1);
+  for (const word of ["Money in", "Commitments", "Spent"])
+    expect(screen.getAllByText(word, { includeHiddenElements: true }).length).toBeGreaterThan(0);
+});
+
 test("with no date picked nothing sits under the grid but an ended commitment's line", () => {
   draw();
   expect(screen.queryByTestId("key-Commitments")).toBeNull();
@@ -76,52 +101,47 @@ test("with no date picked nothing sits under the grid but an ended commitment's 
 test("a date: its heading, then its cards and what was spent, in place of the ended line", () => {
   draw();
   pick("2026-11-05");
-  expect(screen.getByTestId("day-head")).toHaveTextContent("5th Novemberexpenses");
+  expect(screen.getByTestId("day-head")).toHaveTextContent(/^5th November$/);
   expect(screen.getByTestId("day-item-To Mum")).toHaveTextContent(/To Mum/);
   expect(screen.getByTestId("day-item-To Mum")).toHaveTextContent(/Commitment/);
-  expect(screen.getByTestId("day-spent")).toHaveTextContent(/SpentRM 42/);
+  expect(screen.getByTestId("day-spent")).toHaveTextContent(/Total spentRM 42$/);
   expect(screen.queryByText("SPayLater ended 31 Jan")).toBeNull();
   pick("2026-11-05");
   expect(screen.queryByTestId("day")).toBeNull();
 });
 
-test("Spent opens in place into a row per thing bought, its category and amount", () => {
+test("every thing bought is listed, with no fold, each with its category and amount, over their total", () => {
   draw();
   pick("2026-11-05");
-  expect(screen.queryByTestId("day-spent-rows")).toBeNull();
-  fireEvent.press(screen.getByTestId("day-spent"));
-  expect(screen.getByTestId("day-spent")).toBeExpanded();
+  expect(screen.getByTestId("day-spent-rows")).toBeTruthy();
   expect(screen.getByTestId("day-spent-row-e1")).toHaveTextContent("GrabFood McD  FoodRM 32.00");
   expect(screen.getByLabelText("Grab to the office, Transport, RM 10.00")).toBeTruthy();
-  fireEvent.press(screen.getByTestId("day-spent"));
-  expect(screen.queryByTestId("day-spent-rows")).toBeNull();
+  expect(screen.getByLabelText("Total spent, RM 42")).toBeTruthy();
+  expect(screen.getByTestId("day-spent-total")).toHaveTextContent("RM 42");
 });
 
 test("a thing bought opens its own entry, in its table's drawer", () => {
   draw();
   pick("2026-11-05");
-  fireEvent.press(screen.getByTestId("day-spent"));
   fireEvent.press(screen.getByTestId("day-spent-row-e2"));
   expect(screen.getByTestId("entry-drawer-stub")).toHaveTextContent("expenses e2");
 });
 
-test("one card opens at a time, what was spent among them", () => {
+test("one card opens at a time, and a date picked again opens with its cards closed", () => {
   draw();
   pick("2026-11-05");
   fireEvent.press(screen.getByTestId("day-item-To Mum"));
   expect(screen.getByTestId("day-item-To Mum-more")).toHaveTextContent(/Every 5th/);
-  fireEvent.press(screen.getByTestId("day-spent"));
-  expect(screen.queryByTestId("day-item-To Mum-more")).toBeNull();
-  expect(screen.getByTestId("day-spent-rows")).toBeTruthy();
   pick("2026-10-25");
-  expect(screen.queryByTestId("day-spent-rows")).toBeNull();
+  fireEvent.press(screen.getByTestId("day-item-Salary"));
+  expect(screen.queryByTestId("day-item-To Mum-more")).toBeNull();
   // Back on a date, and picked again after leaving it: its cards are closed.
   pick("2026-11-05");
-  expect(screen.queryByTestId("day-spent-rows")).toBeNull();
-  fireEvent.press(screen.getByTestId("day-spent"));
+  expect(screen.queryByTestId("day-item-To Mum-more")).toBeNull();
+  fireEvent.press(screen.getByTestId("day-item-To Mum"));
   pick("2026-11-05");
   pick("2026-11-05");
-  expect(screen.queryByTestId("day-spent-rows")).toBeNull();
+  expect(screen.queryByTestId("day-item-To Mum-more")).toBeNull();
 });
 
 test("a date that has come with nothing spent says so, today says yet, and a date to come only has its items", () => {

@@ -8,7 +8,7 @@ import { Pressable, StyleSheet, View } from "react-native";
 import { formatValue, holds, plainText, resolve, valueOf, type BindScope } from "@storelah/shared/blocks/bind";
 
 import { Text } from "@/ui/Text";
-import { COLORS, FONTS, SECONDARY_TEXT } from "@/ui/tokens";
+import { COLORS, FONTS, SECONDARY_TEXT, useLook } from "@/ui/tokens";
 
 import { useBound, useStateValue, useTree, type BlockProps } from "./bind";
 import { EyeButton } from "./hiddenAmount";
@@ -137,9 +137,10 @@ export function SwatchRow({
 function SwatchKeyRow({ row, scope }: { row: Row; scope: BindScope }) {
   const { value: written } = row;
   const raw = valueOf(written, scope);
+  const look = useLook();
   return (
     <SwatchRow
-      color={toneColor(row.tone)}
+      color={toneColor(row.tone, look)}
       label={<Label row={row} scope={scope} />}
       figure={keyFigure(raw, row.format)}
       bad={typeof raw === "number" && raw < 0}
@@ -149,6 +150,7 @@ function SwatchKeyRow({ row, scope }: { row: Row; scope: BindScope }) {
 
 function SeriesKey({ node, scope }: BlockProps & { scope: BindScope }) {
   const { col, config } = useTree();
+  const look = useLook();
   const points = resolve(String(node.items), scope);
   if (!Array.isArray(points) || points.length === 0) return null;
   const labels = choiceLabels(col, config, String(node.items));
@@ -157,7 +159,7 @@ function SeriesKey({ node, scope }: BlockProps & { scope: BindScope }) {
       {(points as { label: string; value: number }[]).map(({ label, value: amount }) => (
         <SwatchRow
           key={label}
-          color={shadeFor(label, labels)}
+          color={shadeFor(label, labels, look.scale)}
           label={<Text style={styles.words}>{label}</Text>}
           figure={keyFigure(amount, (node.format as string) ?? "rmShort")}
         />

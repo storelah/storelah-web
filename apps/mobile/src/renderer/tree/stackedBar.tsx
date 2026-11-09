@@ -3,6 +3,8 @@ import { StyleSheet, View } from "react-native";
 
 import { formatValue, valueOf, type BindScope } from "@storelah/shared/blocks/bind";
 
+import { useLook } from "@/ui/tokens";
+
 import { useBound, type BlockProps } from "./bind";
 import { toneColor } from "./look";
 
@@ -18,6 +20,7 @@ export function barParts(parts: readonly Part[], scope: BindScope): { label: str
 
 export function StackedBarBlock({ node }: BlockProps) {
   const scope = useBound(node);
+  const look = useLook();
   const parts = barParts((node.parts ?? []) as Part[], scope);
   const label = parts.map((p) => `${p.label} ${formatValue(p.amount, "rm")}`).join(", ");
   return (
@@ -25,7 +28,7 @@ export function StackedBarBlock({ node }: BlockProps) {
       {parts.map((p) => (
         <View
           key={p.label}
-          style={[styles.part, { flexGrow: p.amount, backgroundColor: toneColor(p.tone) }]}
+          style={[styles.part, { flexGrow: p.amount, backgroundColor: toneColor(p.tone, look) }]}
           testID={`${node.id}-${p.label}`}
         />
       ))}

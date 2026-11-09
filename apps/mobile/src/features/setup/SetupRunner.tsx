@@ -31,7 +31,7 @@ import { COLORS } from "@/ui/tokens";
 import { useSetupDraft } from "./draft";
 import { onlyDigits, paydayLine } from "./flow";
 import { GlassBack, NotHere } from "./parts";
-import { DayScreen, ListScreen, MoneyScreen, PercentScreen, rangeWords, SummaryScreen } from "./steps";
+import { DayScreen, ListScreen, MoneyScreen, NumbersScreen, PercentScreen, rangeWords, SummaryScreen } from "./steps";
 
 export function SetupRunner({ slug, stepId }: { slug: string; stepId: string }) {
   const router = useRouter();
@@ -178,6 +178,57 @@ export function SetupRunner({ slug, stepId }: { slug: string; stepId: string }) 
         value: `${minus ? "− " : ""}${formatValue(Number(setupValue(value, moneyScope) ?? 0), "number")}`,
         total,
       }));
+      const startApp = () => {
+        if (!checked.ok) return;
+        setError("");
+        draft.markSent();
+        start.mutate(
+          { answers, clientKey: draft.clientKey },
+          {
+            onSuccess: (made) => {
+              haptic.success();
+              select(made.slug);
+              router.dismissTo(LINKS.home);
+            },
+            onError: async (e) => {
+              // Already set up (a second Start, a deep link): theirs opens instead of a second one.
+              const yours = e instanceof ApiFailure && e.status === 409 ? await yoursNow(client, slug) : null;
+              if (yours) {
+                select(yours.slug);
+                router.dismissTo(LINKS.home);
+                return;
+              }
+              haptic.error();
+              setError(failureText(e));
+            },
+          },
+        );
+      };
+      // "Your numbers" (revision 3): the month's bar, the pay month in words, the rate.
+      if (step.bar && step.month)
+        return (
+          <NumbersScreen
+            chrome={chrome}
+            title={step.title ?? ""}
+            barTitle={step.bar.title}
+            over={setupText(step.bar.over, moneyScope)}
+            parts={step.rows.flatMap(({ label, value, tone }) =>
+              tone
+                ? [{ label: setupText(label, moneyScope), amount: Number(setupValue(value, moneyScope) ?? 0), tone }]
+                : [],
+            )}
+            say={setupText(step.month.say, moneyScope)}
+            sub={setupText(step.month.sub, moneyScope)}
+            calc={setupText(step.month.calc, moneyScope)}
+            lead={step.lead}
+            figure={formatValue(setupValue(step.figure, moneyScope), "rm")}
+            unit={step.unit}
+            cta={step.cta}
+            loading={start.isPending}
+            error={error || (checked.ok ? "" : checked.error)}
+            onStart={startApp}
+          />
+        );
       return (
         <SummaryScreen
           chrome={chrome}
@@ -189,32 +240,7 @@ export function SetupRunner({ slug, stepId }: { slug: string; stepId: string }) 
           cta={step.cta}
           loading={start.isPending}
           error={error || (checked.ok ? "" : checked.error)}
-          onStart={() => {
-            if (!checked.ok) return;
-            setError("");
-            draft.markSent();
-            start.mutate(
-              { answers, clientKey: draft.clientKey },
-              {
-                onSuccess: (made) => {
-                  haptic.success();
-                  select(made.slug);
-                  router.dismissTo(LINKS.home);
-                },
-                onError: async (e) => {
-                  // Already set up (a second Start, a deep link): theirs opens instead of a second one.
-                  const yours = e instanceof ApiFailure && e.status === 409 ? await yoursNow(client, slug) : null;
-                  if (yours) {
-                    select(yours.slug);
-                    router.dismissTo(LINKS.home);
-                    return;
-                  }
-                  haptic.error();
-                  setError(failureText(e));
-                },
-              },
-            );
-          }}
+          onStart={startApp}
         />
       );
     }

@@ -45,8 +45,8 @@ export type FloatingTabBarProps = TabBarProps & {
   /** How strongly the paper's blue fades in behind the dock, 0..1 (Home's share of the screen); left out, none. */
   fade?: SharedValue<number>;
   /**
-   * Which app's paper that is, a share of each look of APP_LOOKS (features/shell/home-looks.ts): Expenses' blue going
-   * to To-do's orange as Home moves between them. Left out, Expenses' blue.
+   * Which app's paper that is, a share of each look of APP_LOOKS (features/shell/home-looks.ts): Expenses' cyan going
+   * to To-do's orange as Home moves between them. Left out, the default blue.
    */
   looks?: SharedValue<number[]>;
   /** How strongly a light page's white fades in behind the dock, 0..1 (a page pushed over Home); left out, none. */
@@ -176,10 +176,10 @@ function DockFade({
     <Animated.View
       pointerEvents="none"
       testID={light ? "tab-bar-page-fade" : at > 0 ? `tab-bar-fade-${at}` : "tab-bar-fade"}
+      // Its one image: the look's paper, else the page's white, else the default paper.
       style={[
         styles.fade,
-        light && styles.lightFade,
-        look && at > 0 ? { experimental_backgroundImage: paperFade(look) } : null,
+        { experimental_backgroundImage: light ? PAGE_DOCK_FADE : look ? paperFade(look) : HOME.dockFade },
         style,
       ]}
     />
@@ -357,9 +357,7 @@ const styles = StyleSheet.create({
     right: 0,
     bottom: 0,
     height: DOCK_FADE,
-    experimental_backgroundImage: HOME.dockFade,
   },
-  lightFade: { experimental_backgroundImage: PAGE_DOCK_FADE },
   // Its top ORB_RISE over the pill's, its centre 16 pt under it: the triangle's peak, higher than the two tabs.
   orb: {
     position: "absolute",

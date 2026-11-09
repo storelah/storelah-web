@@ -21,6 +21,7 @@ import { PayCalendarBlock } from "./payCalendar";
 import { RevealBlock } from "./reveal";
 import { RingBlock } from "./ring";
 import { RowBlock } from "./row";
+import { SentenceBlock } from "./sentence";
 import { SheetBlock } from "./sheet";
 import { StackBlock } from "./stack";
 import { StackedBarBlock } from "./stackedBar";
@@ -57,4 +58,6 @@ export const TREE_BLOCKS: Readonly<Record<string, BlockView>> = {
   monthGrid: MonthGridBlock,
   listCards: ListCardsBlock,
   dueSummary: DueSummaryBlock,
+  dueSentence: DueSummaryBlock,
+  sentence: SentenceBlock,
 };

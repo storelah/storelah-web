@@ -1,8 +1,9 @@
-// The pay month above the cards, drawn from revision 2's component: its header with ‹ › and its dates, and ⓘ's sheet
-// of its figures, with the eye on Money in and the tiles of what a day may take.
+// The pay month above the cards, drawn from revision 3's component (`poc.html` v69 pmSum): one sentence with its dates
+// and what was spent in chips, whether this cycle is on track, and the amount's sheet of its figures, with the eye on
+// Money in and the tiles of what a day may take.
 import { act, fireEvent, screen } from "@testing-library/react-native";
 
-import { PAY_MONTH, SALARY_BREAKDOWN } from "@storelah/shared/templates/expenses";
+import { CALENDAR, PAY_MONTH, SALARY_BREAKDOWN } from "@storelah/shared/templates/expenses";
 
 import { treeStore } from "@/renderer/tree/store";
 import { COLORS } from "@/ui/tokens";
@@ -26,36 +27,52 @@ jest.mock("@/features/numbers/StartSheet", () => ({
 const draw = (now: object = NOW) => drawCard(PAY_MONTH.config, { ...TODAY_DATA, now });
 const setShared = (name: string, value: unknown) =>
   act(() => treeStore(SLUG).getState().setValue(`shared:${name}`, value));
-const open = () => fireEvent.press(screen.getByTestId("head-info"));
+const open = () => fireEvent.press(screen.getByTestId("say-accent"));
 
-test("the header: Pay month, its name, ⓘ, ‹ › and its dates", () => {
+test("one sentence: this cycle's dates and what was spent in chips, then how it stands against the plan", () => {
   draw();
-  expect(screen.getByText("Pay month")).toBeTruthy();
-  expect(screen.getByTestId("head-month")).toHaveTextContent("This November");
-  expect(screen.getByLabelText("This November's summary")).toBeTruthy();
-  expect(screen.getByTestId("head-pill")).toHaveTextContent("25 Oct – 24 Nov");
-  expect(screen.getByLabelText("Earlier pay month")).toBeTruthy();
+  const sentence = screen.getByTestId("say");
+  expect(sentence).toHaveTextContent("This cycle25th Oct – 24th Novyou've spentRM 806.RM 118 over plan so far.");
+  expect(screen.getByLabelText("25th October to 24th November, change the start")).toBeTruthy();
+  // The status in the sentence's own ink, on a line of its own.
+  expect(screen.getByTestId("say-line")).toHaveStyle({ color: COLORS.ink, width: "100%" });
+  // No title, ⓘ or ‹ › of its own: the months move by the chart's and the calendar's.
+  expect(screen.queryByText("Pay month")).toBeNull();
+  expect(screen.queryByLabelText("Earlier pay month")).toBeNull();
   expect(screen.queryByTestId("figures")).toBeNull();
 });
 
-test("‹ › move the one pay month every card follows, clear a picked day and stop at the ends", () => {
-  draw();
-  setShared("calDay", "2026-11-08");
-  fireEvent.press(screen.getByTestId("head-next"));
-  expect(stateOf("shared:pm")).toBe(8);
-  expect(stateOf("shared:calDay")).toBeNull();
-  expect(screen.getByTestId("head-month")).toHaveTextContent("December");
-  expect(screen.getByTestId("head-next")).toBeDisabled();
-  expect(screen.getByTestId("head-back")).toBeEnabled();
+test("on track says so; another cycle says what it spent, or is, with no status", () => {
+  draw({ ...NOW, onTrack: true, cutDown: false, overPlan: 0, limit: 33 });
+  expect(screen.getByTestId("say-line")).toHaveTextContent("You're on track.");
+  setShared("pm", 6);
+  expect(screen.getByTestId("say")).toHaveTextContent("October's cycle25th Sep – 24th Octyou spentRM 806.");
+  expect(screen.queryByTestId("say-line")).toBeNull();
+  setShared("pm", 8);
+  expect(screen.getByTestId("say")).toHaveTextContent("December's cycle is25th Nov – 24th Dec.");
+  expect(screen.queryByTestId("say-accent")).toBeNull();
 });
 
 test("its dates open the start wheel on its pay month", () => {
   draw();
-  fireEvent.press(screen.getByTestId("head-pill"));
+  fireEvent.press(screen.getByTestId("say-plain"));
   expect(screen.getByTestId("start-sheet-stub")).toHaveTextContent("pay month 7");
 });
 
-test("ⓘ opens its figures in a sheet: each with its note, Money in behind the eye, and what a day may take", () => {
+test("on Home it says this cycle, and either chip opens the app page", () => {
+  const openApp = jest.fn();
+  drawCards([{ config: PAY_MONTH.config, data: { ...TODAY_DATA, now: NOW } }], undefined, true, openApp);
+  expect(screen.getByTestId("say")).toHaveTextContent(
+    "This cycle25th Oct – 24th Novyou've spentRM 806.RM 118 over plan so far.",
+  );
+  fireEvent.press(screen.getByTestId("say-plain"));
+  fireEvent.press(screen.getByTestId("say-accent"));
+  expect(openApp).toHaveBeenCalledTimes(2);
+  expect(screen.queryByTestId("start-sheet-stub")).toBeNull();
+  expect(screen.queryByTestId("figures")).toBeNull();
+});
+
+test("the amount opens its figures in a sheet: each with its note, Money in behind the eye, and what a day may take", () => {
   draw();
   open();
   expect(screen.getByTestId("figures")).toHaveTextContent(/This November/);
@@ -93,7 +110,8 @@ test("a pay month passed says what was spent in it, and on average a day", () =>
 test("a pay month ahead: Money in expected, nothing spent yet, and only what was planned a day", () => {
   draw();
   setShared("pm", 8);
-  open();
+  // A month ahead has spent nothing, so no amount opens it: its sheet, opened, still says so.
+  act(() => treeStore(SLUG).getState().setValue("k1:info", true));
   expect(screen.getByTestId("key-Money in")).toHaveTextContent(/Expected on payday/);
   expect(screen.getByTestId("key-Spent")).toHaveTextContent(/Nothing yet/);
   expect(screen.getByTestId("tile-Planned a day")).toBeTruthy();
@@ -111,6 +129,7 @@ test("Now a day turns red once nothing is left", () => {
 test("the sheet closes with its ✕, and opens on the page on show alone, though the pages beside it are drawn", () => {
   draw();
   fireEvent(screen.getByTestId("pager-k1-months"), "layout", { nativeEvent: { layout: { width: 300, height: 0 } } });
+  // The sentence stays above the pager, the page on show's alone, as a month's header does.
   open();
   expect(screen.getAllByTestId("figures")).toHaveLength(1);
   fireEvent.press(screen.getByTestId("figures-close"));
@@ -118,13 +137,13 @@ test("the sheet closes with its ✕, and opens on the page on show alone, though
   expect(stateOf("k1:info")).toBe(false);
 });
 
-test("‹ waits until every card on the one pay month has that page, so they all move together", async () => {
+test("the calendar's ‹ waits until every card on the one pay month has that page, so they all move together", async () => {
   jest.useFakeTimers();
   const release: ((v: unknown) => void)[] = [];
   mockApiFetch.mockReset().mockImplementation(() => new Promise((done) => release.push(done)));
   const data = { ...TODAY_DATA, now: NOW, window: { first: 5, current: 7, last: 8 } };
   drawCards([
-    { id: "pm", config: PAY_MONTH.config, data },
+    { id: "c", config: CALENDAR.config, data },
     { id: "s", config: SALARY_BREAKDOWN.config, data },
   ]);
   setShared("pm", 6);

@@ -1,10 +1,12 @@
-// Today and Daily spending, drawn from revision 2's cards: what's left today, today's limit beside what was planned,
-// its reasoning in a sheet, and its chart with what was planned behind the days passed and the forecast ahead.
-import { act, fireEvent, screen } from "@testing-library/react-native";
+// Today and Daily spending, drawn from revision 3's cards: what's left today, today's limit beside what was planned,
+// its reasoning in a sheet in two sentences, and its chart with what was planned behind the days up to today and the
+// forecast ahead.
+import { act, fireEvent, screen, within } from "@testing-library/react-native";
+import { StyleSheet } from "react-native";
 
 import { DAILY_SPENDING, TODAY_CARD } from "@storelah/shared/templates/expenses";
 
-import { chartMax, columnTip } from "@/renderer/tree/dayColumns";
+import { chartMax, columnTip, zoneWidth } from "@/renderer/tree/dayColumns";
 import { treeStore } from "@/renderer/tree/store";
 import { COLORS } from "@/ui/tokens";
 
@@ -48,28 +50,34 @@ describe("Daily spending", () => {
     expect(screen.getByTestId("rate-figure")).toHaveStyle({ color: COLORS.over });
   });
 
-  test("the icon opens the reasoning in a sheet, in her numbers, and its ✕ closes it", () => {
+  test("the icon opens the reasoning in a sheet, in her numbers, two sentences with each figure a chip", () => {
     draw();
     expect(screen.queryByTestId("why")).toBeNull();
     fireEvent.press(screen.getByTestId("title-info"));
     expect(screen.getByText("Why RM 21 a day")).toBeTruthy();
-    const lines = screen.getByTestId("whyLines");
-    expect(lines).toHaveTextContent(/You planned to keep RM 254 \(20%\) after commitments\./);
-    expect(lines).toHaveTextContent(/So you can spend RM 1,016 this month, or RM 33 a day\./);
-    expect(lines).toHaveTextContent(/You've spent RM 806 so far\./);
-    expect(lines).toHaveTextContent(/Cut down to RM 21 a day to stay on track\./);
+    expect(screen.getByTestId("whyLines").props.accessibilityLabel).toBe(
+      "Your balance after commitments is RM 1,270 and you save RM 254 of it, so you can spend RM 1,016 this month, or RM 33 a day. " +
+        "You've spent RM 806 so far, so cut down to RM 21 a day to stay on track.",
+    );
+    // Each figure in its own chip, the full stop kept right after the last.
+    const lines = within(screen.getByTestId("whyLines"));
+    for (const figure of ["RM 1,270", "RM 254", "RM 1,016", "RM 33", "RM 806"])
+      expect(lines.getByText(figure)).toBeTruthy();
+    expect(lines.getByText("RM 21")).toBeTruthy();
     fireEvent.press(screen.getByTestId("why-close"));
     expect(screen.queryByTestId("why")).toBeNull();
     expect(stateOf("k1:why")).toBe(false);
   });
 
-  test("a first month's reasoning stops after two lines; the last line follows her situation", () => {
+  test("a first month's reasoning says its first sentence alone; the second follows her situation", () => {
     draw({ ...NOW, firstMonth: true, cutDown: false });
     fireEvent.press(screen.getByTestId("title-info"));
-    expect(screen.getByTestId("whyLines")).not.toHaveTextContent(/You've spent/);
+    expect(screen.getByTestId("whyLines").props.accessibilityLabel).not.toMatch(/You've spent/);
     draw({ ...NOW, cutDown: false, pastIt: true, limit: 0, left: 0 });
     fireEvent.press(screen.getByTestId("title-info"));
-    expect(screen.getByTestId("whyLines")).toHaveTextContent(/That's past it, so nothing is left until payday\./);
+    expect(screen.getByTestId("whyLines").props.accessibilityLabel).toMatch(
+      /You've spent RM 806 so far, past it, so nothing is left until payday\.$/,
+    );
   });
 
   test("this pay month: planned behind the days passed, the forecast ahead, Actual and Forecast", () => {
@@ -80,8 +88,10 @@ describe("Daily spending", () => {
     expect(
       screen.getByLabelText("Spending each day, 25 Oct to 24 Nov, planned RM 33 a day, now RM 21 a day"),
     ).toBeTruthy();
-    // 21 of 31 days have passed before today.
-    expect(screen.getByTestId("day-zone")).toHaveStyle({ width: `${(21 / 31) * 100}%` });
+    // Up to the right edge of today's bar, the 22nd of 31 columns 2 apart, square at its end.
+    fireEvent(screen.getByTestId("chart-chart"), "layout", { nativeEvent: { layout: { width: 310, height: 110 } } });
+    expect(screen.getByTestId("day-zone")).toHaveStyle({ width: ((310 - 30 * 2) / 31) * 22 + 21 * 2 });
+    expect(zoneWidth(310, 31, 21)).toBeCloseTo(219.42, 2);
     expect(screen.getByText("Actual")).toBeTruthy();
     expect(screen.getByText("Forecast")).toBeTruthy();
   });
@@ -90,7 +100,9 @@ describe("Daily spending", () => {
     draw();
     setShared("pm", 6);
     expect(screen.getByText("Spent each day in October")).toBeTruthy();
-    expect(screen.getByTestId("day-zone")).toHaveStyle({ width: "100%" });
+    for (const chart of screen.getAllByTestId("chart-chart"))
+      fireEvent(chart, "layout", { nativeEvent: { layout: { width: 310, height: 110 } } });
+    expect(screen.getAllByTestId("day-zone").some((z) => StyleSheet.flatten(z.props.style).width === 310)).toBe(true);
     expect(screen.getByTestId("day-legend")).toBeTruthy();
     expect(screen.queryByText("Actual")).toBeNull();
     expect(screen.queryByText("Forecast")).toBeNull();

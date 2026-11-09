@@ -99,16 +99,35 @@ function keysOf(
   });
 }
 
+/** Where a tap on Home leaves what the app page is to open with (handOff). */
+const HANDED = "~handed";
+
+/**
+ * Leaves the app page states to open with, by their keys (stateKey): Home's summary opening To-do's page with a set
+ * shown (`poc.html` v69 td-set on Home). The page takes them as it opens (resetPeriods), after its own reset.
+ */
+export function handOff(slug: string, values: Readonly<Record<string, unknown>>) {
+  treeStore(slug).getState().setValue(HANDED, values);
+}
+
 /**
  * Each of these cards' period states back to its default (the pay month it's in): the app page opens on the current
  * pay month, so a month picked before a payday doesn't outlast it. A set its summary showed closes too (`poc.html`
- * td-open). The rest of the cards' state stays.
+ * td-open), unless Home handed one over to open with (handOff). The rest of the cards' state stays.
  */
 export function resetPeriods(slug: string, components: readonly Card[]) {
   clearKeys(
     slug,
     keysOf(components, ["period", "text"], (id) => id, false),
   );
+  const store = treeStore(slug);
+  const handed = store.getState().values[HANDED] as Record<string, unknown> | undefined;
+  if (!handed) return;
+  store.setState((s) => {
+    const values = { ...s.values, ...handed };
+    delete values[HANDED];
+    return { values };
+  });
 }
 
 /**

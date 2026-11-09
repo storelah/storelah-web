@@ -1,6 +1,6 @@
 // Which app's look Home's receipt is in, shared by Home and the floating bar (`poc.html` paintDock): one share per look
 // of APP_LOOKS, 0..1, adding to 1. Home writes it on the UI thread from its pager's place, so as it moves from Expenses to
-// To-do the fade behind the dock goes from Expenses' blue to To-do's orange with the finger, as each app's paper slides
+// To-do the fade behind the dock goes from Expenses' cyan to To-do's orange with the finger, as each app's paper slides
 // in under it. The signed-in shell (app/(tabs)/_layout.tsx) holds the value; it starts in the first look, Expenses'.
 import { createContext, useContext } from "react";
 import { interpolate, useSharedValue, type SharedValue } from "react-native-reanimated";

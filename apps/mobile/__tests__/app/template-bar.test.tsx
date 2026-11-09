@@ -1,5 +1,5 @@
-// The app page's header on a fixed template (`poc.html` v68 `.apage.app-hd`): To-do's in its orange, the big title and
-// the switch white on it, its glass buttons a frosted white; Expenses' as it was, plain on the page.
+// The app page's header on a fixed template (`poc.html` v69 `.apage.app-hd`): To-do's in its orange and Expenses' in its
+// cyan, the big title and the switch white on it, its glass buttons a frosted white; any other app's plain on the page.
 import { render, screen } from "@testing-library/react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 
@@ -48,8 +48,15 @@ test("To-do's header is its orange from the top of the screen, white words and f
   expect(screen.getByTestId("app-view-switch")).toHaveStyle({ backgroundColor: ON_PAPER.track });
 });
 
-test("Expenses' header stays plain on the page", () => {
+test("Expenses' header is its cyan, as To-do's is its orange", () => {
   draw("personal-finance");
+  expect(screen.getByTestId("app-hero")).toHaveStyle({ backgroundColor: COLORS.paperExpenses });
+  expect(screen.getByTestId("app-big-title")).toHaveStyle({ color: COLORS.paperInk });
+  expect(screen.getByTestId("app-back")).toHaveStyle({ backgroundColor: ON_PAPER.glass });
+});
+
+test("another app's header stays plain on the page", () => {
+  draw("gym");
   expect(screen.queryByTestId("app-hero")).toBeNull();
   expect(screen.queryByTestId("app-bar-paper")).toBeNull();
   expect(screen.getByTestId("app-big-title")).toHaveStyle({ color: COLORS.ink });

@@ -19,6 +19,7 @@ import { sameEntry } from "@/lib/ingest/values";
 import { describeFields, fieldOptionsSummary } from "@storelah/shared/registry/fields";
 import { currencyForRegion, localeHeaders, localeInZone, monthFirst, normalizeLocale, normalizeTimeZone, profileFromDevice, regionOfTimeZone } from "@storelah/shared/capture/locale";
 import { extractSystemPrompt } from "@/prompts/PROMPTS-INGEST-DATA/EXTRACT/system";
+import { TO_DO_SPEC } from "@storelah/shared/templates/todo";
 
 const url = process.env.TEST_DATABASE_URL;
 const skip = url ? false : "set TEST_DATABASE_URL to a migrated throwaway Postgres to run it";
@@ -46,6 +47,25 @@ const textOf = (t: RecordTable, text: string, c: ParseContext = ctx) => {
   const built = buildRecord(t, text, parseValues(text, c), null, cfg, clock);
   return built.data[t.fields.find((f) => f.type === "text")!.key];
 };
+
+// ---------- To-do: a to-do said with no day is today's ----------
+
+test("a to-do said with no day is dated today, and one said with a day or time keeps what was said", () => {
+  // To-do's own Work table, as the template makes it: its date defaults to today, and the model is told so.
+  const WORK = table(
+    TO_DO_SPEC.collections[0].fields.map((f) => field(f.key, f.label, f.type as FieldType, f.options as FieldOptions)),
+  );
+  const date = TO_DO_SPEC.collections[0].fields.find((f) => f.key === "date")!;
+  assert.match(date.description, /today when no day is said/);
+  // Sunday 15 November in Kuala Lumpur (APP_TZ), late at night: still the 15th there.
+  const at: Clock = { today: "2026-11-15", now: "2026-11-15T23:30:00+08:00" };
+  const save = (text: string) => buildRecord(WORK, text, parseValues(text, { ...at, timeZone: "Asia/Kuala_Lumpur" }), null, cfg, at).data;
+  assert.equal(save("email Aisyah the pricing deck").date, "2026-11-15");
+  assert.equal(save("standup at 10am").date, "2026-11-15");
+  // A day said is the day kept, a time with it or not.
+  assert.equal(save("dentist on 19 November at 3pm").date, "2026-11-19");
+  assert.equal(save("demo prep on 23 November").date, "2026-11-23");
+});
 
 // ---------- a past night's small hours ----------
 

@@ -120,8 +120,9 @@ export function previewTables(spec: Pick<TemplateSpec, "collections" | "preview"
       const added = spec.preview?.added?.[c.key];
       const entries = (records[c.key] ?? []).map((data, i) => {
         const at = (col.dateFieldKey ? recordTs(text(data[col.dateFieldKey])) : null) ?? now;
-        // Saved as it happened; a planned one 1 to 30 days before its date (or before now, when that is earlier).
-        const created = added?.[i] ? Date.parse(added[i]) : logged ? at : Math.min(at, now) - (1 + ((i * 11) % 30)) * DAY - ((i * 7) % 10) * HOUR;
+        // Saved as it happened, never after now (a to-do's day defaults to today, and one may be due later); a planned one
+        // 1 to 30 days before its date (or before now, when that is earlier).
+        const created = added?.[i] ? Date.parse(added[i]) : logged ? Math.min(at, now) : Math.min(at, now) - (1 + ((i * 11) % 30)) * DAY - ((i * 7) % 10) * HOUR;
         return { id: `${c.key}-${i + 1}`, seq: i + 1, data, at, created };
       });
       return [c.key, { col, entries }];

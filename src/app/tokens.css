@@ -54,6 +54,16 @@
   --color-paper-todo: #f76707;
   --color-paper-todo-clear: rgba(247, 103, 7, 0);
   --color-todo-ink: #c2410c;
+  /* Expenses' cyan (docs/design/expenses-template, poc.html v69): its header and receipt, clear for a fade into it, its
+     words on a light tint, and its charts' scale from the deepest. */
+  --color-paper-expenses: #00b4d8;
+  --color-paper-expenses-clear: rgba(0, 180, 216, 0);
+  --color-expenses-ink: #0077b6;
+  --color-exp-1: #03045e;
+  --color-exp-2: #00b4d8;
+  --color-exp-3: #48cae4;
+  --color-exp-4: #90e0ef;
+  --color-exp-5: #caf0f8;
   --color-new: #fff3cc;
   --color-new-dark: #3a3114;
   /* The calendar's marks, Salary breakdown's bar and their keys: money in, commitments and spending. */

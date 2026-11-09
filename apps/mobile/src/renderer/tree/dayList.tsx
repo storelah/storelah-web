@@ -3,9 +3,10 @@
 // planned". Nothing picked is today, on the week that holds it; another week shows no day until a tile is tapped.
 //
 // While the summary shows a set (`set`, one of `sets`), the set takes the day's place, open (`poc.html` tdSetList):
-// "Overdue" (in red) or "Upcoming", how many are left beside it ("1 to-do", "16 to-dos", "All done"), the chevron that
-// folds it, then its to-dos by day, soonest first, each day under its name ("Friday 13th Nov", "Today", "Tomorrow"), each
-// row's list beside its type ("Work · Task", "Personal"). One ticked while the set shows stays in it, struck through,
+// "Overdue" (in red), "Today", "Tomorrow", "This week" (or revision 2's "Upcoming"), how many are left beside it ("1
+// to-do", "4 to-dos", "All done"), the chevron that folds it, then its to-dos by day, soonest first, each day under its
+// name ("Friday 13th Nov", "Today", "Tomorrow"; a one-day set, `oneDay`, names none), each row's list beside its type
+// ("Work · Task", "Personal"). One ticked while the set shows stays in it, struck through,
 // though the set's read no longer sends it, until the set is closed: the card keeps it (useKept), as it now stands, so
 // ticking it again shows at once there and in the summary's count.
 import { useContext, useEffect, useRef, useState, type RefObject } from "react";
@@ -240,7 +241,10 @@ function SetList({ node, set }: BlockProps & { set: SetSpec }) {
           {days.length ? (
             days.map((d, k) => (
               <View key={d.day}>
-                <Text style={[styles.section, k > 0 ? styles.later : null]}>{dayName(d.day)}</Text>
+                {/* A one-day set (Today, Tomorrow) doesn't repeat its day over its rows. */}
+                {set.oneDay ? null : (
+                  <Text style={[styles.section, k > 0 ? styles.later : null]}>{dayName(d.day)}</Text>
+                )}
                 {d.rows.map((r, i) => {
                   const col = colOf(r.list.rows);
                   const sub = fieldWords(col, r.list.subField, r.row);

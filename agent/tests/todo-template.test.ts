@@ -17,7 +17,9 @@
  *  - a drawer reads one to-do by its id (GET /api/records/[id]), however deep in its list's pages, with the list it's in
  *    now; another tenant's is not found;
  *  - Claude's count by done agrees with its count where done is false, and so does the voice agent's: a spoken "not
- *    done" and a count by done both take a to-do never ticked as not done.
+ *    done" and a count by done both take a to-do never ticked as not done;
+ *  - a to-do added with no day is dated today in the app's time zone, Claude's and a typed one alike, while a day given
+ *    is kept and the drawer's "No date" (sent as none) leaves it undated.
  *
  * Needs a real, migrated Postgres, so it is skipped unless TEST_DATABASE_URL is set (see tenant-isolation.test.ts).
  */
@@ -113,12 +115,30 @@ describe("the To-do template", { skip }, () => {
     const to = await adopted();
     assert.equal(to.bundle.app.templateSlug, slug);
     const config = to.bundle.app.config as { minCatalogue?: number; layout?: { fixed?: boolean; lists?: string[] } };
-    assert.deepEqual([config.minCatalogue, config.layout?.fixed, config.layout?.lists], [4, true, ["work", "personal"]]);
+    assert.deepEqual([config.minCatalogue, config.layout?.fixed, config.layout?.lists], [5, true, ["work", "personal"]]);
     assert.deepEqual(to.bundle.collections.map((c) => [c.key, c.writePolicy, c.schemaLocked]), [["work", "open", true], ["personal", "open", true]]);
     assert.deepEqual(to.bundle.components.filter((c) => c.type === "blocks").map((c) => c.title), ["Week", "Calendar"]);
 
     assert.deepEqual(await lib.templateAppOf(to.tenantId, slug, PUBLISHED), { slug: to.slug, name: "To-do" });
     assert.deepEqual(await lib.adoptTemplate(to.tenantId, slug), { ok: false, status: 409, errors: ["You already have To-do. Open it from Home."], slug: to.slug });
+  });
+
+  test("a to-do added with no day is today's; a day given is kept, and the drawer's No date leaves it undated", async () => {
+    const to = await adopted();
+    const { createRecord } = await import("@/lib/record-create");
+    const { localToday } = await import("@/lib/format");
+    const add = async (data: Record<string, unknown>, source = "form", actor: "person" | "claude" = "person") => {
+      const made = await createRecord(to.tenantId, to.work, data, source, actor);
+      assert.ok(made?.ok, JSON.stringify(made));
+      return (await stored(to, made.id)).data as Record<string, unknown>;
+    };
+    // Today by the app's time zone (APP_TZ), as Claude adds it with no day and as a form leaves the day out.
+    assert.equal((await add({ what: "Standup" }, "mcp", "claude")).date, localToday());
+    assert.equal((await add({ what: "Standup", date: "" })).date, localToday());
+    // A day given is kept.
+    assert.equal((await add({ what: "Dentist", date: "2026-11-19", time: "15:00" })).date, "2026-11-19");
+    // "No date" in the drawer sends none: the person's own choice stays undated.
+    assert.equal((await add({ what: "Someday", date: null, time: null })).date, null);
   });
 
   test("a to-do moves between Work and Personal, keeping its id and when it was added", async () => {
@@ -208,13 +228,18 @@ describe("the To-do template", { skip }, () => {
     assert.ok(today.kind === "days");
     assert.deepEqual(today.days.map((d) => d.day), ["2026-11-12", "2026-11-13", "2026-11-15"], "the undated ideas are on no day");
     assert.deepEqual([week.reads.workLeft, week.reads.personalLeft], [{ kind: "value", value: 3 }, { kind: "value", value: 2 }]);
-    // The summary's sets, with no end either way: 1 overdue (the login bug), 16 upcoming (9 Work, 7 Personal).
+    // The summary's sets: 1 overdue (the login bug), 2 and 2 due today, 2 and 1 tomorrow (next week's Monday, as
+    // Sunday's tomorrow is), none left of this week after it; and 16 still to do from today on (9 Work, 7 Personal).
     const count = (read: string) => {
       const r = week.reads[read];
       assert.ok(r.kind === "rows");
       return r.count;
     };
-    assert.deepEqual(["overWork", "overPersonal", "upWork", "upPersonal"].map(count), [1, 0, 9, 7]);
+    assert.deepEqual(
+      ["overWork", "overPersonal", "todayWork", "todayPersonal", "tomorrowWork", "tomorrowPersonal", "weekWork", "weekPersonal"].map(count),
+      [1, 0, 2, 2, 2, 1, 0, 0],
+    );
+    assert.deepEqual([week.reads.aheadWork, week.reads.aheadPersonal], [{ kind: "value", value: 9 }, { kind: "value", value: 7 }]);
 
     // A to-do said with no done at all is still to do; once ticked, it's off the count but stays on its day.
     const call = await insert(to, to.personal, { what: "Call the bank", date: TO_DO_TODAY });

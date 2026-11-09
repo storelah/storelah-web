@@ -13,6 +13,13 @@ export function useGlance(): boolean {
   return useContext(GlanceContext);
 }
 
+/** Opens the app Home's sheet is showing, as its "Open ›" does; null outside Home. A glance's chip opens it so. */
+export const GlanceOpenContext = createContext<(() => void) | null>(null);
+
+export function useGlanceOpen(): (() => void) | null {
+  return useContext(GlanceOpenContext);
+}
+
 /**
  * Upcoming rows a glance shows (the app page shows them all): two, so the card stays whole inside the fixed sheet
  * beside the figure card above it.

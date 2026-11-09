@@ -29,6 +29,14 @@ export type SetSpec = {
   tone: string;
   empty: string;
   lists: { label: string; rows: string; tone: string; subField?: string }[];
+  /** One of the sets of which a summary says only the first with any left (Today, Tomorrow, This week). */
+  soon?: boolean;
+  /** Its to-dos are all on one day, so its fold names no day over them. */
+  oneDay?: boolean;
+  /** false: its count is said with no "item" after its word ("4 due today"). */
+  noun?: boolean;
+  /** What its count says at none, in place of the summary's ("none due today"). */
+  none?: string;
 };
 
 /** The sets a block names. */

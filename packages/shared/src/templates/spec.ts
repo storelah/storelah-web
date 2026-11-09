@@ -149,7 +149,20 @@ const StepSchema = Type.Union([
     figure: Ref,
     unit: opt(Text(60)),
     cta: Text(24),
-    rows: Type.Array(closed({ label: Text(40), value: Operand, minus: opt(Type.Boolean()), total: opt(Type.Boolean()) }), { maxItems: 8 }),
+    /**
+     * The tally's rows. A row with a `tone` is a part of the month's bar (`poc.html` v69 "Your numbers": Commitments,
+     * Savings, Spending), drawn with its key under it.
+     */
+    rows: Type.Array(
+      closed({ label: Text(40), value: Operand, minus: opt(Type.Boolean()), total: opt(Type.Boolean()), tone: opt(literals(["commit", "save", "spend"] as const)) }),
+      { maxItems: 8 },
+    ),
+    /** The screen's heading ("Your numbers"); with none, the figure leads it. */
+    title: opt(Text(60)),
+    /** The toned rows' card: its title ("Each month") and the bracket over the whole bar ("Salary {answers.salary|rm}"). */
+    bar: opt(closed({ title: Text(40), over: Text(60) })),
+    /** The pay month in words: what it has ("This **{money.month}** has **{money.days|days}**."), its dates, the sum. */
+    month: opt(closed({ say: Text(120), sub: Text(60), calc: Text(120) })),
     change: opt(StepChange),
   }),
 ]);

@@ -12,7 +12,7 @@ import type { ListRow } from "@storelah/shared/templates/setup";
 import { Icon } from "@/ui/Icon";
 import { PressableScale } from "@/ui/Pressable";
 import { Text } from "@/ui/Text";
-import { COLORS, FONTS, SECONDARY_TEXT } from "@/ui/tokens";
+import { COLORS, FONTS, SECONDARY_TEXT, useLook } from "@/ui/tokens";
 
 import { AmountField, DateField, DayField, Drawer, Field } from "./Drawer";
 import {
@@ -499,6 +499,129 @@ export function SummaryScreen({
   );
 }
 
+/** A part of the month's bar and its key row: commitments, savings or spending, by its tone. */
+export type NumbersPart = { label: string; amount: number; tone: "commit" | "save" | "spend" };
+
+/** Words with `**` runs in bold. */
+function Bolded({ text, style, bold }: { text: string; style: object; bold: object }) {
+  return (
+    <Text style={style} tabular>
+      {text.split("**").map((part, i) => (
+        // Each run carries the line's style: a nested house Text would otherwise take the body size.
+        <Text key={i} style={i % 2 === 1 ? [style, bold] : style}>
+          {part}
+        </Text>
+      ))}
+    </Text>
+  );
+}
+
+/**
+ * "Your numbers" (`poc.html` v69 SCREENS.summary): each month's salary as one bar of commitments, savings and spending
+ * under a bracket naming the salary, with a key row for each; this pay month in words, its dates and the sum; then the
+ * daily rate, and Start at the foot. One page, read top to bottom.
+ */
+export function NumbersScreen({
+  chrome,
+  title,
+  barTitle,
+  over,
+  parts,
+  say,
+  sub,
+  calc,
+  lead,
+  figure,
+  unit,
+  cta,
+  onStart,
+  loading,
+  error,
+}: {
+  chrome: Chrome;
+  title: string;
+  barTitle: string;
+  over: string;
+  parts: readonly NumbersPart[];
+  say: string;
+  sub: string;
+  calc: string;
+  lead: string;
+  figure: string;
+  unit?: string;
+  cta: string;
+  onStart: () => void;
+  loading: boolean;
+  error: string;
+}) {
+  const look = useLook();
+  const color = (tone: NumbersPart["tone"]) =>
+    tone === "commit" ? COLORS.calCommit : tone === "save" ? look.accent : COLORS.calSpend;
+  const shown = parts.filter((p) => p.amount > 0);
+  return (
+    <FlowScreen
+      {...chrome}
+      scroll
+      testID="flow-summary-screen"
+      foot={<Cta label={cta} onPress={onStart} loading={loading} testID="flow-start" />}
+    >
+      <Question title={title} />
+      <View style={styles.numbersCard} testID="flow-numbers-month">
+        <Text style={styles.numbersTitle}>{barTitle}</Text>
+        <View
+          accessible
+          accessibilityRole="image"
+          accessibilityLabel={`${over}: ${parts.map((p) => `${p.label} ${formatValue(p.amount, "rm")}`).join(", ")}`}
+          style={styles.salary}
+        >
+          <View style={styles.span}>
+            <View style={[styles.spanLine, styles.spanLeft]} />
+            <Text style={styles.spanWords} numberOfLines={1}>
+              {over}
+            </Text>
+            <View style={[styles.spanLine, styles.spanRight]} />
+          </View>
+          <View style={styles.salaryBar}>
+            {shown.map((p) => (
+              <View key={p.label} style={[styles.salaryPart, { flexGrow: p.amount, backgroundColor: color(p.tone) }]} />
+            ))}
+          </View>
+        </View>
+        <View style={styles.salaryKey} testID="flow-summary">
+          {parts.map((p) => (
+            <View key={p.label} style={styles.salaryRow}>
+              <View style={styles.salaryName}>
+                <View style={[styles.salarySwatch, { backgroundColor: color(p.tone) }]} />
+                <Text style={styles.salaryLabel}>{p.label}</Text>
+              </View>
+              <Text style={styles.salaryValue} tabular>
+                {formatValue(p.amount, "rm")}
+              </Text>
+            </View>
+          ))}
+        </View>
+      </View>
+      <View style={styles.numbersCard} testID="flow-numbers-pay-month">
+        <Bolded text={say} style={styles.say} bold={styles.sayBold} />
+        <Text style={styles.when} tabular>
+          {sub}
+        </Text>
+        <Text style={styles.calc} tabular>
+          {calc}
+        </Text>
+      </View>
+      <View style={styles.rate}>
+        <Text style={FLOW_TEXT.sub}>{lead}</Text>
+        <Text style={styles.big} tabular numberOfLines={1} adjustsFontSizeToFit testID="flow-figure">
+          {figure}
+        </Text>
+        {unit ? <Text style={FLOW_TEXT.sub}>{unit}</Text> : null}
+      </View>
+      {error ? <Hint text={error} bad center testID="flow-error" /> : null}
+    </FlowScreen>
+  );
+}
+
 /** A pay month's dates and length, for a figure's tap detail. */
 export const rangeWords = (from: Ymd, to: Ymd, days: number) => `${dayMonth(from)} – ${dayMonth(to)}, ${days} days`;
 
@@ -559,5 +682,40 @@ const styles = StyleSheet.create({
   keyLabel: { flex: 1, fontFamily: FONTS.regular, fontSize: 16, lineHeight: 22, color: COLORS.ink },
   keyValue: { fontFamily: FONTS.regular, fontSize: 16, lineHeight: 22, color: COLORS.ink },
   ready: { gap: 4, alignItems: "center", paddingTop: 72, paddingHorizontal: 8, paddingBottom: 8 },
+  // "Your numbers": cards on the card grey, 16 in (`.sum .card`).
+  numbersCard: { padding: 16, borderRadius: 20, borderCurve: "continuous", backgroundColor: COLORS.surface },
+  numbersTitle: { fontFamily: FONTS.regular, fontSize: 16, lineHeight: 22, color: COLORS.ink2 },
+  // `.sal`: 12 under the title; its bracket a light line over the whole bar, the salary on it, ticks down at its ends.
+  salary: { marginTop: 12 },
+  span: { flexDirection: "row", alignItems: "flex-start", gap: 8 },
+  spanLine: { flex: 1, height: 10, marginTop: 9, borderTopWidth: 1, borderColor: COLORS.lineStrong },
+  spanLeft: { borderLeftWidth: 1, borderTopLeftRadius: 4 },
+  spanRight: { borderRightWidth: 1, borderTopRightRadius: 4 },
+  spanWords: { fontFamily: FONTS.regular, fontSize: 14, lineHeight: 18, color: SECONDARY_TEXT },
+  salaryBar: { flexDirection: "row", gap: 2, height: 14, marginTop: 2, borderRadius: 7, overflow: "hidden" },
+  salaryPart: { flexBasis: 0, minWidth: 4, height: "100%" },
+  // `.sal-key`: 14 under the bar, rows 8 apart, a 10 pt rounded square, the name and the amount.
+  salaryKey: { gap: 8, marginTop: 14 },
+  salaryRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 12 },
+  salaryName: { flexDirection: "row", alignItems: "center", gap: 8 },
+  salarySwatch: { width: 10, height: 10, borderRadius: 3 },
+  salaryLabel: { fontFamily: FONTS.regular, fontSize: 16, lineHeight: 22, color: COLORS.ink2 },
+  salaryValue: { fontFamily: FONTS.regular, fontSize: 16, lineHeight: 22, color: COLORS.ink },
+  // `.spm`: what the pay month has, its dates 2 under it, then the sum under a hairline 12 below.
+  say: { fontFamily: FONTS.regular, fontSize: 20, lineHeight: 26, color: COLORS.ink },
+  sayBold: { fontFamily: FONTS.semibold },
+  when: { marginTop: 2, fontFamily: FONTS.regular, fontSize: 14, lineHeight: 18, color: SECONDARY_TEXT },
+  calc: {
+    marginTop: 12,
+    paddingTop: 12,
+    borderTopWidth: 1,
+    borderTopColor: COLORS.line,
+    fontFamily: FONTS.regular,
+    fontSize: 16,
+    lineHeight: 22,
+    color: COLORS.ink2,
+  },
+  // `.srate`: 28 under the cards (inside the screen's gap of 16), centred: the label, the rate, "a day".
+  rate: { alignItems: "center", gap: 2, paddingTop: 28, paddingBottom: 4 },
   big: { fontFamily: FONTS.semibold, fontSize: 64, lineHeight: 70, letterSpacing: -2, color: COLORS.ink },
 });

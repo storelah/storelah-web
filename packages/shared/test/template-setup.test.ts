@@ -113,8 +113,14 @@ test("Ready's rows add up on the engine's first month, with a commitment that en
   const ready = setup.steps.find((s) => s.kind === "summary")!;
   assert.ok(ready.kind === "summary");
   const scope = { answers: checked.answers, values: checked.values, money };
-  const [salary, commitments, keep, free] = ready.rows.map((r) => Number(setupValue(r.value, scope)));
-  assert.equal(salary - commitments - keep, free);
+  // "Your numbers": the salary's bar is its commitments, its savings and its spending, adding up to it.
+  const [commitments, savings, spending] = ready.rows.map((r) => Number(setupValue(r.value, scope)));
+  assert.deepEqual(ready.rows.map((r) => r.tone), ["commit", "save", "spend"]);
+  assert.equal(commitments + savings + spending, AINA_ANSWERS.salary);
+  assert.equal(setupText(ready.bar!.over, scope), "Salary RM 3,300");
+  assert.equal(setupText(ready.month!.say, scope), "This November has **31 days**.");
+  assert.equal(setupText(ready.month!.sub, scope), "25th Oct – 24th Nov");
+  assert.equal(setupText(ready.month!.calc, scope), "RM 1,016 to spend ÷ 31 days");
 });
 
 test("a template with no engine has no money figures", () => {

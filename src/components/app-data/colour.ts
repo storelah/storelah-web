@@ -1,15 +1,15 @@
 /**
  * The colours of an app's header on the web. Storelah's templates bring their own (`poc.html` `--paper`: Expenses'
- * blue, To-do's vivid orange, whose white text the design takes at 3.04:1 for its large title); any other app its
+ * cyan, whose white text the founder chose at 2.46:1, and To-do's vivid orange, at 3.04:1, for its large title); any other app its
  * colour's strong tone, and storelah blue when it has none or white wouldn't read on it (under 4.5:1). The tab switch's
- * track is chosen the same way: the design's white veil where its white labels read at 4.5:1 (Expenses' blue), else a
- * dark veil that keeps them readable (To-do's orange), each with a slightly darker hover.
+ * track is chosen the same way: the design's white veil where its white labels read at 4.5:1, else a dark veil that
+ * keeps them readable (Expenses' cyan, To-do's orange), each with a slightly darker hover.
  */
 import { activeTheme, contrast } from "@storelah/shared/theme/palettes";
 import { COLORS } from "@storelah/shared/theme/tokens";
 import type { AppColor } from "@storelah/shared/domain/enums";
 
-const TEMPLATE_PAPER: Record<string, string> = { "personal-finance": COLORS.paper, todo: COLORS.paperTodo };
+const TEMPLATE_PAPER: Record<string, string> = { "personal-finance": COLORS.paperExpenses, todo: COLORS.paperTodo };
 /** The words on the header. */
 const WHITE = COLORS.paperInk;
 /** The dark veil's colour: a pure black, as a shadow is, so the veil only darkens the paper. */
