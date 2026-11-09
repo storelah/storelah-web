@@ -17,7 +17,6 @@ import Animated, {
   useAnimatedReaction,
   useAnimatedStyle,
   useDerivedValue,
-  useReducedMotion,
   useSharedValue,
   withTiming,
   type SharedValue,
@@ -43,8 +42,7 @@ import { useHomeRows, useHomeStore } from "@/store/home";
 import { Banner } from "@/ui/Banner";
 import { haptic } from "@/ui/haptics";
 import { PortalScope } from "@/ui/Portal";
-import { EASE_PAGER, EASE_UIKIT, SHEET_FADE_MS } from "@/ui/motion";
-import { PAGER_EASE_MS } from "@/ui/Pager";
+import { EASE_UIKIT, SHEET_FADE_MS } from "@/ui/motion";
 import { CapTextScale } from "@/ui/Text";
 import { COLORS, EXPENSES_LOOK, LookProvider, lookOf, PaperInkProvider, SPACE } from "@/ui/tokens";
 
@@ -250,17 +248,18 @@ export function HomeScreen() {
 
   // The receipt in the shown app's look: Expenses' blue, To-do's orange (the "+" page's stays blue). Behind the list
   // each app's paper is a page of its own, as the prototype's slides each carry their paper, and the fade behind the dock
-  // goes from one colour to the other with it (`poc.html` paintDock). Where they stand follows the app picked alone,
-  // never the pager's own scroll, so no layout (a keyboard under a page pushed over Home) can move them: a pick slides
-  // them to it, and Home coming back into view puts them on it.
+  // goes from one colour to the other with it (`poc.html` paintDock). They follow the pager's place (its `position`):
+  // with the finger and its glide, and on the app picked whenever it lands or lays out again, so a keyboard under a page
+  // pushed over Home can't leave them between apps; Home coming back into view puts them on the app picked too.
+  // The fade is Home's to set only while Home is in view: an app page sets its own (AppPage, onlyLook), and nothing a
+  // Home under it does (a sign-in by link can leave two in the stack) may change it.
   const look = plus ? EXPENSES_LOOK : lookOf(app?.templateSlug);
-  const reduced = useReducedMotion();
   const position = useSharedValue(index);
   const picked = useRef(index);
   useEffect(() => {
     picked.current = index;
-    position.set(reduced ? index : withTiming(index, { duration: PAGER_EASE_MS, easing: EASE_PAGER }));
-  }, [index, position, reduced]);
+  }, [index]);
+  const inView = useSharedValue(false);
   const looks = useHomeLooks();
   const pageLooks = useMemo(
     () => [...apps.map((a) => lookOf(a.templateSlug)), ...(apps.length ? [EXPENSES_LOOK] : [])],
@@ -271,11 +270,15 @@ export function HomeScreen() {
     useCallback(() => {
       position.set(picked.current);
       looks.set(sharesAt(picked.current, lookAt));
-    }, [position, looks, lookAt]),
+      inView.set(true);
+      return () => inView.set(false);
+    }, [position, looks, lookAt, inView]),
   );
   useAnimatedReaction(
-    () => sharesAt(position.get(), lookAt),
-    (shares) => looks.set(shares),
+    () => (inView.get() ? sharesAt(position.get(), lookAt) : null),
+    (shares) => {
+      if (shares) looks.set(shares);
+    },
     [lookAt],
   );
   const { width } = useWindowDimensions();
@@ -332,6 +335,7 @@ export function HomeScreen() {
                       onNew={openTemplates}
                       today={today}
                       leave={leave}
+                      position={position}
                     >
                       {/* A failed refetch over cached data keeps the data (the list does the same); only nothing at all is a failure. */}
                       {isError && !data ? (

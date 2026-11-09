@@ -6,6 +6,11 @@
 // `index` is controlled. A new `index` glides there; a person's swipe lands and calls `onSwipe`, so what a caller sets
 // is never mistaken for a swipe. Only the pages by the one on show are drawn. A glide across many draws the others at
 // the current page's height.
+//
+// `position`, when given, says where it is in pages: with the finger while a person drags it and while it glides, and
+// on the page in place once it lands, lays out again (a keyboard, a new size) or is asked for another page with no
+// glide. A scroll that is neither a drag nor a glide (UIKit clamping the offset as the content's size changes) never
+// moves it, so whatever follows it can't be left between pages.
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import {
   StyleSheet,
@@ -15,7 +20,14 @@ import {
   type NativeSyntheticEvent,
   type ScrollView,
 } from "react-native";
-import Animated, { useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from "react-native-reanimated";
+import Animated, {
+  useAnimatedScrollHandler,
+  useAnimatedStyle,
+  useReducedMotion,
+  useSharedValue,
+  withTiming,
+  type SharedValue,
+} from "react-native-reanimated";
 
 import { EASE_PAGER } from "./motion";
 
@@ -49,6 +61,8 @@ export type PagerProps = {
   bleed?: number;
   renderPage: (index: number, info: PageInfo) => ReactNode;
   controls?: (controls: PagerControls) => void;
+  /** Where it is, in pages (1.5: halfway from the second to the third): see the top of this file. */
+  position?: SharedValue<number>;
   testID?: string;
 };
 
@@ -61,6 +75,7 @@ export function Pager({
   bleed = 0,
   renderPage,
   controls,
+  position,
   testID,
 }: PagerProps) {
   const reduced = useReducedMotion();
@@ -79,6 +94,15 @@ export function Pager({
   const dragged = useRef(false);
   const landing = useRef<ReturnType<typeof setTimeout> | null>(null);
   const eases = (swipe || glide) && !reduced;
+  // A drag or a glide is under way: only then does `position` follow the scroll.
+  const moving = useSharedValue(false);
+  const standOn = useCallback(
+    (at: number) => {
+      moving.set(false);
+      position?.set(at);
+    },
+    [moving, position],
+  );
 
   const fit = useCallback(
     (to: number) => {
@@ -94,11 +118,15 @@ export function Pager({
     controls?.({ growth: () => Math.max(0, heightWanted.current - Math.max(0, height.get())) });
   }, [controls, height]);
 
-  const land = useCallback((at: number) => {
-    if (landing.current) clearTimeout(landing.current);
-    landing.current = null;
-    setSettled(at);
-  }, []);
+  const land = useCallback(
+    (at: number) => {
+      if (landing.current) clearTimeout(landing.current);
+      landing.current = null;
+      setSettled(at);
+      standOn(at);
+    },
+    [standOn],
+  );
 
   useEffect(
     () => () => {
@@ -113,7 +141,9 @@ export function Pager({
     target.current = index;
     const known = heights.current.get(index);
     if (known !== undefined) fit(known);
+    if (width === 0 || !eases) standOn(index);
     if (width === 0) return;
+    if (eases) moving.set(true);
     scroller.current?.scrollTo({ x: index * width, y: 0, animated: eases });
     if (!eases) return;
     if (landing.current) clearTimeout(landing.current);
@@ -121,7 +151,7 @@ export function Pager({
       scroller.current?.scrollTo({ x: index * width, y: 0, animated: false });
       land(index);
     }, GLIDE_LANDS_MS);
-  }, [index, width, eases, fit, land]);
+  }, [index, width, eases, fit, land, standOn, moving]);
 
   const onLayout = useCallback((e: LayoutChangeEvent) => {
     setWidth(e.nativeEvent.layout.width);
@@ -132,13 +162,26 @@ export function Pager({
   // grid). It takes `contentOffset` and its content size before its new frame, so on the last page UIKit clamps the
   // offset to the old, wider frame, and nothing sets it again. Once it has its own frame, it goes back to the page on
   // show. Only on a new width: the height easing lays it out on every frame, which mustn't stop a glide or a drag.
+  // Laid out again with nothing moving it (a keyboard, a new size): `position` goes back to the page in place.
   const scrollWidth = useRef(0);
-  const onScrollLayout = useCallback((e: LayoutChangeEvent) => {
-    const w = e.nativeEvent.layout.width;
-    if (w === scrollWidth.current) return;
-    scrollWidth.current = w;
-    scroller.current?.scrollTo({ x: target.current * w, y: 0, animated: false });
-  }, []);
+  const onScrollLayout = useCallback(
+    (e: LayoutChangeEvent) => {
+      if (!moving.get()) position?.set(target.current);
+      const w = e.nativeEvent.layout.width;
+      if (w === scrollWidth.current) return;
+      scrollWidth.current = w;
+      scroller.current?.scrollTo({ x: target.current * w, y: 0, animated: false });
+      standOn(target.current);
+    },
+    [moving, position, standOn],
+  );
+  const onScroll = useAnimatedScrollHandler(
+    (e) => {
+      const w = e.layoutMeasurement.width;
+      if (position && moving.get() && w > 0) position.set(e.contentOffset.x / w);
+    },
+    [position],
+  );
 
   const measure = useCallback(
     (at: number, h: number) => {
@@ -173,9 +216,10 @@ export function Pager({
   // A finger on it ends any glide: its safety landing mustn't jump the page under the drag.
   const onScrollBeginDrag = useCallback(() => {
     dragged.current = true;
+    moving.set(true);
     if (landing.current) clearTimeout(landing.current);
     landing.current = null;
-  }, []);
+  }, [moving]);
   // A lift with no speed, right on a page, ends with no momentum to report it.
   const onScrollEndDrag = useCallback(
     (e: NativeSyntheticEvent<NativeScrollEvent>) => {
@@ -219,6 +263,7 @@ export function Pager({
           onLayout={onScrollLayout}
           contentContainerStyle={styles.pages}
           scrollEventThrottle={16}
+          onScroll={position ? onScroll : undefined}
           onScrollBeginDrag={onScrollBeginDrag}
           onScrollEndDrag={onScrollEndDrag}
           onMomentumScrollEnd={onMomentumScrollEnd}

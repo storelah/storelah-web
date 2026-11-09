@@ -68,9 +68,11 @@ type Props = {
    * first half, so it never sits on the page fading in over it.
    */
   leave: SharedValue<number>;
+  /** Where the pager is, in pages, with the finger (Pager `position`): Home's papers and the dock's fade follow it. */
+  position?: SharedValue<number>;
 };
 
-export function TopSheet({ apps, index, onSelect, onOpen, onNew, today, children, leave }: Props) {
+export function TopSheet({ apps, index, onSelect, onOpen, onNew, today, children, leave, position }: Props) {
   const { top } = useSafeAreaInsets();
   const app = apps[index];
   // The "+" page is the last one, after the apps; there is none with no apps.
@@ -108,6 +110,7 @@ export function TopSheet({ apps, index, onSelect, onOpen, onNew, today, children
             count={pages}
             index={index}
             onSwipe={onSelect}
+            position={position}
             renderPage={(at, { near, height }) => (
               <View style={styles.page}>
                 {!near ? (

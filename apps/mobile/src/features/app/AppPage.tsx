@@ -3,12 +3,12 @@
 // cards stacked under the bar, in a plain ScrollView padded clear of the floating dock. While the page is focused the
 // capture dock files into this app. Three views: Overview and Data, switched by the "Overview | Data" control under
 // the bar, and Settings behind the bar's gear; an old link to Recordings opens the Overview.
-import { Stack, useFocusEffect, useRouter, type Href } from "expo-router";
+import { Stack, useFocusEffect, useNavigation, useRouter, type Href } from "expo-router";
 import { useQueryClient } from "@tanstack/react-query";
-import { useCallback, useLayoutEffect, useMemo, useRef, useState, type ReactElement } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactElement } from "react";
 import { RefreshControl, StyleSheet, View, type NativeScrollEvent, type NativeSyntheticEvent } from "react-native";
 import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
-import { useSharedValue } from "react-native-reanimated";
+import { useAnimatedReaction, useSharedValue } from "react-native-reanimated";
 
 import { listsOf } from "@storelah/shared/templates/data-view";
 import { isLayoutFixed } from "@storelah/shared/templates/spec";
@@ -16,6 +16,7 @@ import { activeTheme } from "@storelah/shared/theme/palettes";
 
 import { useFloatingTabBarInset } from "@/features/shell/FloatingTabBar";
 import { onlyLook, useHomeLooks } from "@/features/shell/home-looks";
+import { useHomeShown } from "@/features/shell/home-shown";
 import { ReadOnlyNotice } from "@/features/shell/ReadOnlyNotice";
 import { ApiFailure } from "@/lib/api/client";
 import { useAppBundle } from "@/lib/api/queries/apps";
@@ -179,6 +180,33 @@ export function AppPage({
     useCallback(() => {
       looks.set(onlyLook(look));
     }, [looks, look]),
+  );
+  // Once the page is all the way in, Home has no share of the screen, so the dock's ground is this page's white. A Home
+  // under it may still report a transition it isn't in (a sign-in by link leaves two Homes in the stack, and the one
+  // under says it's shown as the page comes in): while the page stands, that is put back at once. Its own going (a back
+  // swipe included) starts a transition, and from then Home's own progress has the say.
+  const homeShown = useHomeShown(0);
+  const standing = useSharedValue(false);
+  const navigation = useNavigation();
+  useEffect(() => {
+    const started = navigation.addListener("transitionStart" as never, () => standing.set(false));
+    const ended = navigation.addListener("transitionEnd" as never, (e: { data?: { closing?: boolean } }) => {
+      if (e.data?.closing) return;
+      standing.set(true);
+      homeShown.set(0);
+    });
+    const left = navigation.addListener("blur", () => standing.set(false));
+    return () => {
+      started();
+      ended();
+      left();
+    };
+  }, [navigation, standing, homeShown]);
+  useAnimatedReaction(
+    () => standing.get() && homeShown.get() > 0,
+    (stray) => {
+      if (stray) homeShown.set(0);
+    },
   );
   // The page's top holds something only now and then (a notice, the loading placeholder, a failure): without any of it
   // the cards start right under the bar.

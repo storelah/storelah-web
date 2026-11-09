@@ -158,6 +158,25 @@ describe("the summary", () => {
     expect(screen.getByText("16 upcoming items")).toBeTruthy();
   });
 
+  test("the toast's Undo opens a row the set keeps at once, as a tick there does", async () => {
+    const { redraw } = draw(WEEK_CARD);
+    fireEvent.press(screen.getByTestId("summary-overdue"));
+    fireEvent.press(screen.getByLabelText("Mark done: Fix the login bug on Android"));
+    await waitFor(() => expect(patches()).toHaveLength(1));
+    // The next read leaves it out: only the set's kept row holds it.
+    const read = blocks(WEEK_CARD.config) as { reads: Record<string, unknown> };
+    read.reads.overWork = { kind: "rows", rows: [], count: 0 };
+    redraw([{ config: WEEK_CARD.config as Record<string, unknown>, data: read, table: WORK }]);
+    expect(screen.getByLabelText("Mark not done: Fix the login bug on Android")).toBeTruthy();
+    const undo = useFlowToast.getState().undo;
+    expect(undo).not.toBeNull();
+    act(() => undo?.());
+    expect(screen.getByLabelText("Mark done: Fix the login bug on Android")).toBeTruthy();
+    expect(screen.getByText("1 overdue item")).toBeTruthy();
+    await waitFor(() => expect(patches()).toHaveLength(2));
+    expect(patches()[1].path).toBe(`/api/records/${idOf("Fix the login bug on Android")}`);
+  });
+
   test("with nothing left anywhere: where to start, or nothing coming up", async () => {
     const empty = previewTables(spec, { work: [], personal: [] }, TO_DO_TODAY);
     const none = previewBlocks(empty.get("work")!, WEEK_CARD.config as unknown as BlocksConfig, TO_DO_TODAY, empty);

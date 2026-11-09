@@ -26,6 +26,7 @@ import type { RenderCtx } from "../views/view";
 import { runActions, type ActionEnv } from "./actions";
 import { Node, ScopeContext, TreeContext, type BlockView, type Tree, type TreeNode } from "./bind";
 import { TreeScrollContext } from "./scroll";
+import { keptDone } from "./sets";
 import { declOf, homeOwner, stateKey, stateValue, treeStore, type CardRef } from "./store";
 
 const wait = (ms: number) => new Promise<void>((done) => setTimeout(done, ms));
@@ -117,8 +118,10 @@ export function TreeCard({
         const collectionId = (collections ?? [col]).find((c) => c.key === table)?.id;
         if (typeof row !== "string" || !field || !collectionId) return;
         const done = !isYes((scope.item as BlockRow | undefined)?.data[field]);
-        const write = (to: boolean) =>
-          change({
+        // A row a set keeps shows each write at once too, the toast's Undo among them.
+        const write = (to: boolean) => {
+          keptDone(store, owner, row, field, to);
+          return change({
             id: row,
             collectionId,
             intent: "tick",
@@ -126,7 +129,11 @@ export function TreeCard({
               [field]: to,
               ...(config.doneAtField ? { [config.doneAtField]: to ? doneAtNow() : null } : null),
             },
+          }).catch((e: unknown) => {
+            keptDone(store, owner, row, field, !to);
+            throw e;
           });
+        };
         const refused = (e: unknown) => {
           haptic.error();
           say(failureText(e));

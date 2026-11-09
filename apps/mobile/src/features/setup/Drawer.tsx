@@ -38,6 +38,7 @@ export function Drawer({
   children,
   closes = true,
   read = false,
+  foot,
   testID,
 }: {
   title: string;
@@ -49,6 +50,11 @@ export function Drawer({
   closes?: boolean;
   /** Only explains, with nothing to fill in: the reasoning behind a figure, a pay month's figures. */
   read?: boolean;
+  /**
+   * Under the form, outside its scroll: a form's Save (and Delete). With the keyboard up the sheet is cut to the room
+   * above it, and the form scrolls while these stay in sight. At rest they sit where the form's last children would.
+   */
+  foot?: ReactNode;
   testID: string;
 }) {
   const { bottom } = useSafeAreaInsets();
@@ -102,6 +108,7 @@ export function Drawer({
           >
             {children}
           </ScrollView>
+          {foot ? <View style={styles.body}>{foot}</View> : null}
         </Animated.View>
       </KeyboardAvoidingView>
     </Modal>
@@ -611,7 +618,7 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     backgroundColor: COLORS.surface2,
   },
-  // It shrinks with the sheet when the keyboard is up, and scrolls, so Save stays within reach.
+  // It shrinks with the sheet when the keyboard is up, and scrolls, while the foot (Save) stays in sight under it.
   scroll: { flexGrow: 0, flexShrink: 1 },
   body: { gap: 14 },
   field: { gap: 6 },

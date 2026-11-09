@@ -6,7 +6,7 @@ import type { BlockReadResult, BlockRow } from "@storelah/shared/records/compone
 import { useGlance } from "@/renderer/glance";
 
 import { useStateValue, useTree, type TreeNode } from "./bind";
-import { treeStore } from "./store";
+import { treeStore, type TreeStore } from "./store";
 import { isDone, readName } from "./todo";
 
 /**
@@ -86,6 +86,18 @@ export function useKept(key: string | null): [KeptRows, (r: SetRow) => void] {
     store.setValue(keptKey(owner), { set: key, rows: { ...(was?.set === key ? was.rows : null), [r.row.id]: r } });
   };
   return [rows, keep];
+}
+
+/**
+ * A write of a row's done, wherever it comes from (a tick, the toast's Undo, a write refused and put back): a row kept
+ * in the set shown takes it at once, as the cached reads do (patchBlockRows), since the set's read may no longer send it.
+ */
+export function keptDone(store: TreeStore, owner: string, id: string, field: string, done: boolean): void {
+  const was = store.getState().values[keptKey(owner)] as Kept | undefined;
+  const kept = was?.rows[id];
+  if (!was || !kept || isDone(kept.row, field) === done) return;
+  const row = { ...kept.row, data: { ...kept.row.data, [field]: done } };
+  store.getState().setValue(keptKey(owner), { set: was.set, rows: { ...was.rows, [id]: { ...kept, row } } });
 }
 
 /** Forgets the rows kept: a set shown afresh, or a day picked in its place, starts with none. */
