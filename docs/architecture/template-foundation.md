@@ -1082,7 +1082,8 @@ two lists, Work and Personal, each to-do on its day. Its spec is `packages/share
   keptDone, on every write of its done); opening the app page closes
   a set left open (`store.ts` resetPeriods). A tick shows
   at once wherever the to-do is drawn (`useUpdateRecord` patches the cached cards' reads, `records/row-patch.ts`
-  patchBlockRows), then "Done" with Undo; opening one again says nothing. The week's pager, its header carrying ‹ ›,
+  patchBlockRows), then "Done" with Undo; opening one again says nothing. A to-do's writes reach the server in the
+  order made (`useUpdateRecord` inOrder), so a quick Undo is the one kept even when the tick's request is slower. The week's pager, its header carrying ‹ ›,
   pages on Home too, inside Home's own pager, by those arrows only: it takes no swipe, so a swipe on it moves Home to
   the next app (`poc.html` v58). A template's phone draws this week alone. Home's own copy of a card's state goes back
   to its defaults whenever Home comes back into view or the app comes back from the background (`store.ts` resetHome),
