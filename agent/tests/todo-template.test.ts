@@ -134,6 +134,8 @@ describe("the To-do template", { skip }, () => {
     };
     // Today by the app's time zone (APP_TZ), as Claude adds it with no day and as a form leaves the day out.
     assert.equal((await add({ what: "Standup" }, "mcp", "claude")).date, localToday());
+    // Claude's null is a blank, not a "No date": add_entry drops it and fills today, as it says it does.
+    assert.equal((await add({ what: "Standup", date: null }, "mcp", "claude")).date, localToday());
     assert.equal((await add({ what: "Standup", date: "" })).date, localToday());
     // A day given is kept.
     assert.equal((await add({ what: "Dentist", date: "2026-11-19", time: "15:00" })).date, "2026-11-19");
