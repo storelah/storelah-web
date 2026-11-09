@@ -122,7 +122,7 @@ kind and `opens` value has the catalogue version it arrived in (`packages/shared
 template's `minCatalogue` is the highest it names.
 
 - **Checks** (`blocks/check.ts`): `checkTree` walks the tree, its actions, conditions, reads and state against the
-  closed schemas, within 80 blocks, 8 deep and 8 reads; it runs wherever the schema does, through the module's `check`.
+  closed schemas, within 80 blocks, 8 deep and 16 reads; it runs wherever the schema does, through the module's `check`.
   `checkBlocks` resolves every table, field, engine value, read, state and sheet, and holds the money rule: a card whose
   `values` name an engine group does no arithmetic over money values, writes no figure in its words and reads by pay
   month only. `checkPage` keeps card keys unique, scroll targets real and a shared state one type. `checkTemplateSpec`
