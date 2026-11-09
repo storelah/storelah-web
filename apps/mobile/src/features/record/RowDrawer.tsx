@@ -490,9 +490,11 @@ function EntrySheet({
   };
 
   const [first, ...rest] = add.fields;
-  // Save and Delete sit under the form, so the keyboard never hides Save (Drawer `foot`).
+  // The hint, Save and Delete sit under the form, so the keyboard never hides Save, nor what Save says when it can't
+  // (Drawer `foot`): the prototype's hint is right above Save, after When.
   const foot = (
     <>
+      <Hint text={problem?.text ?? ""} bad testID="row-hint" />
       <Cta
         label="Save"
         paper
@@ -526,7 +528,6 @@ function EntrySheet({
       ) : null}
       {rest.map(fieldView)}
       {row && !lists ? <ReadOnlyField label="Last edited" value={lastEdited(row)} testID="row-edited" /> : null}
-      <Hint text={problem?.text ?? ""} bad testID="row-hint" />
     </Drawer>
   );
 }

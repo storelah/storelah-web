@@ -171,6 +171,39 @@ describe("useUpdateRecord: a change shown at once in the collection's cached pag
     return { client, hook, rows };
   }
 
+  it("sends an entry's changes in the order made: a quick Undo waits for the tick's slow request", async () => {
+    const { hook, rows } = setup();
+    const ok = () =>
+      new Response(JSON.stringify({ ok: true, id: "x" }), {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      });
+    let answerTick!: (r: Response) => void;
+    fetchMock.mockReturnValueOnce(new Promise<Response>((r) => (answerTick = r)));
+    fetchMock.mockImplementation(async () => ok());
+    let tick!: Promise<unknown>;
+    let undo!: Promise<unknown>;
+    act(() => {
+      tick = hook.result.current.mutateAsync({ id: "x", collectionId: "col1", data: { done: true } });
+    });
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+    act(() => {
+      undo = hook.result.current.mutateAsync({ id: "x", collectionId: "col1", data: { done: false } });
+    });
+    // Shown open at once, but its request waits for the tick's.
+    await waitFor(() => expect(rows().find((r) => r.id === "x")?.data.done).toBe(false));
+    await new Promise((r) => setTimeout(r, 20));
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    await act(async () => {
+      answerTick(ok());
+      await tick;
+      await undo;
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    const body = (i: number) => JSON.parse(String((fetchMock.mock.calls[i] as [string, RequestInit])[1].body));
+    expect([body(0).data.done, body(1).data.done]).toEqual([true, false]);
+  });
+
   it("patches the row in the pages before the server answers; the other rows stay, and Undo opens it again", async () => {
     const { hook, rows } = setup();
     let answer!: (r: Response) => void;

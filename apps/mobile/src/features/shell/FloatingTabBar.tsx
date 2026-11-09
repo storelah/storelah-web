@@ -18,10 +18,11 @@
 // (`fade`), a light page's white (`pageFade`).
 import { BlurView } from "expo-blur";
 import type { Tabs } from "expo-router";
-import type { ComponentProps, ReactNode } from "react";
+import { useState, type ComponentProps, type ReactNode } from "react";
 import { Platform, StyleSheet, View } from "react-native";
-import Animated, { useAnimatedStyle, type SharedValue } from "react-native-reanimated";
+import Animated, { useAnimatedReaction, useAnimatedStyle, type SharedValue } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { scheduleOnRN } from "react-native-worklets";
 
 import { Icon, type IconName } from "@/ui/Icon";
 import { MIN_TARGET, PressableScale } from "@/ui/Pressable";
@@ -185,6 +186,31 @@ function DockFade({
   );
 }
 
+/**
+ * Home's papers behind the dock, there only while Home has some of the screen. Under a page in front they're gone, not
+ * just see-through: after a sign-in by link, a paper's view could keep an opacity its style no longer gave it (the
+ * page's dock showed Expenses' blue while every value behind it said none), and a view that isn't there can't.
+ */
+function PaperFades({ fade, looks }: { fade: SharedValue<number>; looks?: SharedValue<number[]> }) {
+  const [shown, setShown] = useState(() => fade.get() > 0);
+  useAnimatedReaction(
+    () => fade.get() > 0,
+    (now, was) => {
+      if (now !== was) scheduleOnRN(setShown, now);
+    },
+  );
+  if (!shown) return null;
+  return looks ? (
+    <>
+      {APP_LOOKS.map((look) => (
+        <DockFade key={look.paper} shown={fade} look={look} share={looks} />
+      ))}
+    </>
+  ) : (
+    <DockFade shown={fade} />
+  );
+}
+
 /** A look's paper faded in behind the dock: clear at its top, the paper at its foot. */
 const paperFade = (look: AppLook) => `linear-gradient(to bottom, ${look.paperClear} 0%, ${look.paper} 100%)`;
 
@@ -250,13 +276,7 @@ export function FloatingTabBar({
   return (
     <>
       {pageFade ? <DockFade shown={pageFade} light /> : null}
-      {fade ? (
-        looks ? (
-          APP_LOOKS.map((look) => <DockFade key={look.paper} shown={fade} look={look} share={looks} />)
-        ) : (
-          <DockFade shown={fade} />
-        )
-      ) : null}
+      {fade ? <PaperFades fade={fade} looks={looks} /> : null}
       <View pointerEvents="box-none" testID="tab-bar-dock" style={[styles.dock, { bottom: dockBottom(insets.bottom) }]}>
         {/* The dock's whole height, so the raised orb and its badge are inside it and take their touches. */}
         <View pointerEvents="box-none" accessibilityRole="tablist" testID="tab-bar" style={styles.bar}>
