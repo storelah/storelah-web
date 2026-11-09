@@ -1,8 +1,9 @@
 /**
  * The body of GET /api/notifications (src/app/api/notifications/route.ts): the capture log (apps.ts captureLogRows) and
- * the money engine's lines (`notices`) in one list, newest first, by keyset on (shown_at, id). A capture and a Claude or
- * held line show when they happened. A row's or a top-up's line shows at the live row's date, through `record_id`, so a
- * moved row's line follows the move, and its amount and name are the row's own. A line whose row has gone is left out.
+ * the lines in `notices` (the money engine's, and the notification rules', src/lib/notify/tick.ts) in one list, newest
+ * first, by keyset on (shown_at, id). A capture, a Claude or held line and a rule's line show when they happened. A
+ * row's or a top-up's line shows at the live row's date, through `record_id`, so a moved row's line follows the move,
+ * and its amount and name are the row's own. A line whose row has gone is left out.
  * `unsaved` comes on the first page, as GET /api/captures sends it. /api/captures stays as it is for older builds.
  */
 import { APP_TZ } from "@storelah/shared/clock";
@@ -65,6 +66,8 @@ async function noticeRows(tenantId: string, after: LogCursor | null, limit: numb
       amount: typeof value === "number" && Number.isFinite(value) ? Math.round(value * 100) : null,
       reason: text(payload.reason),
       table: text(payload.table),
+      // A notification rule's line, as its template worded it when it was stored.
+      text: text(payload.text),
     };
     return {
       type: "notice",

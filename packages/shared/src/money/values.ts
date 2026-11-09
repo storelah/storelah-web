@@ -127,6 +127,8 @@ export type TodayValues = {
   perDay: Sen;
   length: number;
   daysLeft: number;
+  /** The pay month's days after today: Home's apps page says them as "9 days to payday" (`poc.html` appsGrid). */
+  daysAfterToday: number;
   /** What the limit shares out. It's `free`, except in a first month. */
   pool: number;
   limit: Sen;
@@ -148,6 +150,11 @@ export type TodayValues = {
    * so far had to spend at the plan's rate, in whole ringgit as she reads it, at least RM 1; 0 while on track.
    */
   overPlan: Sen;
+  /**
+   * The same as a share of what the plan's pace allowed before today (0.17 is 17% past it), unrounded; 0 while on track
+   * or before a day has gone. What a notification rule's "more than 10% over plan" reads (notify/rules.ts).
+   */
+  overPlanShare: number;
 };
 
 const sen = (amount: Sen | null | undefined): Sen => amount ?? 0;
@@ -429,7 +436,8 @@ export function today(facts: MoneyFacts): TodayValues {
   const cutDown = !pastIt && ringgit(exact) < ringgit(exactPerDay);
   const onTrack = !pastIt && !cutDown;
   // The plan's pace: what the days before today had to spend at its rate, the pool less what the days left still have.
-  const pastPace = counted - (pool - exactPerDay * daysLeft);
+  const allowed = pool - exactPerDay * daysLeft;
+  const pastPace = counted - allowed;
   return {
     key: pm,
     firstMonth: pm === 0,
@@ -442,6 +450,7 @@ export function today(facts: MoneyFacts): TodayValues {
     perDay: Math.round(exactPerDay),
     length: info.length,
     daysLeft,
+    daysAfterToday: Math.max(0, daysBetween(facts.today, info.to)),
     pool,
     limit,
     left,
@@ -456,6 +465,7 @@ export function today(facts: MoneyFacts): TodayValues {
     cutDown,
     onTrack,
     overPlan: onTrack ? 0 : Math.max(1, ringgit(pastPace)) * 100,
+    overPlanShare: onTrack || allowed <= 0 ? 0 : Math.max(0, pastPace) / allowed,
   };
 }
 

@@ -133,6 +133,37 @@ body.anno .cno { display: block; }
 .hhead .site { font-weight: 600; font-size: 29px; line-height: 34px; letter-spacing: -.6px; color: var(--ink); }
 .hrow { display: flex; align-items: center; gap: 10px; min-width: 0; }
 .hrow .sphere { width: 30px; height: 30px; flex: none; overflow: visible; }
+/* Home's first page. Notifications as iOS draws them: the app's icon in its colour, its name and when, then what. */
+.apps-h { margin: 8px 0 0; font-weight: 600; font-size: 17px; line-height: 22px; color: var(--ink); }
+.notes { display: grid; gap: 8px; padding: 4px 0 0; }
+.notes.more { max-height: calc(3 * 72px + 2 * 8px + 4px); overflow-y: auto; overscroll-behavior: contain; scroll-snap-type: y mandatory; scrollbar-width: none; -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 28px), transparent); mask-image: linear-gradient(to bottom, #000 calc(100% - 28px), transparent); }
+.notes.more::-webkit-scrollbar { display: none; }
+.notes.more .note { scroll-snap-align: start; }
+.notes.more:focus-visible { outline: none; }
+.notes-none { margin: 4px 0 0; font-size: 15px; line-height: 20px; color: var(--ink-3); }
+.note { display: grid; grid-template-columns: 38px minmax(0, 1fr); gap: 12px; align-items: center; height: 72px; box-sizing: border-box; padding: 0 14px; border: 0; border-radius: 20px; background: var(--surface); font: inherit; color: var(--ink); text-align: left; cursor: pointer; }
+.nic { display: grid; place-items: center; width: 38px; height: 38px; border-radius: 10px; background: #ffffff; box-shadow: 0 1px 2px rgba(0, 0, 0, .08), 0 0 0 .5px rgba(0, 0, 0, .05); font-size: 21px; line-height: 1; }
+.appcard.expenses { background-color: var(--paper); }
+.appcard.todo { background-color: #f76707; }
+.nb { display: grid; min-width: 0; }
+.nh { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.nh b { font-weight: 600; font-size: 13px; line-height: 16px; color: var(--ink-3); }
+.nh small { flex: none; font-size: 13px; line-height: 18px; color: var(--ink-3); }
+.nh small.bad { color: var(--c-over); }
+.ns { font-weight: 600; font-size: 15px; line-height: 20px; }
+.nt { font-size: 15px; line-height: 20px; color: var(--ink-2); display: -webkit-box; -webkit-line-clamp: 1; -webkit-box-orient: vertical; overflow: hidden; }
+/* Each app as a card, half the width: its colour, a soft pattern and shine, its name, one figure, and a white pill. */
+.appcards { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; padding: 4px 0 12px; }
+.appcard { position: relative; overflow: hidden; isolation: isolate; display: flex; flex-direction: column; gap: 6px; min-width: 0; height: 172px; padding: 14px; border: 0; border-radius: 24px; font: inherit; color: #ffffff; text-align: left; cursor: pointer;
+  background-image: linear-gradient(150deg, rgba(255, 255, 255, .32) 0%, rgba(255, 255, 255, .08) 32%, rgba(255, 255, 255, 0) 55%), radial-gradient(circle at 100% 0, rgba(255, 255, 255, .14) 0 58px, transparent 59px), radial-gradient(circle at 0 100%, rgba(255, 255, 255, .1) 0 76px, transparent 77px), radial-gradient(circle at 100% 100%, rgba(0, 0, 0, .06) 0 46px, transparent 47px);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .45); }
+.ac-top { display: flex; align-items: center; gap: 6px; font-weight: 600; font-size: 17px; line-height: 22px; }
+.ac-top svg { width: 20px; height: 20px; flex: none; }
+.ac-fig { display: grid; font-weight: 600; font-size: 34px; line-height: 38px; letter-spacing: -.8px; }
+.ac-fig small { font-weight: 500; font-size: 14px; line-height: 18px; letter-spacing: 0; opacity: .9; }
+.ac-pill { margin-top: auto; padding: 9px 10px; border-radius: 14px; background: #ffffff; color: var(--ink); font-weight: 500; font-size: 13px; line-height: 18px; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.note:focus-visible, .appcard:focus-visible { outline: 2px solid var(--brand-ink); outline-offset: 2px; }
+.note:active, .appcard:active { transform: scale(.98); }
 .htop { justify-self: stretch; display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .hsw { display: flex; gap: 8px; flex: none; }
 .hsw button { width: 38px; height: 38px; border-radius: 50%; background: var(--surface); color: var(--ink); display: grid; place-items: center; }
@@ -1131,6 +1162,8 @@ table.ltable { table-layout: fixed; border-collapse: separate; border-spacing: 0
   <aside class="panel" aria-label="Controls">
     <h1>Storelah templates</h1>
     <div class="jump">
+      <span class="k">Home</span>
+      <button type="button" data-jump="apps">Apps</button>
       <span class="k">Expenses</span>
       <button type="button" data-jump="template">Template</button>
       <button type="button" data-jump="setup">Setup</button>
@@ -1674,8 +1707,34 @@ table.ltable { table-layout: fixed; border-collapse: separate; border-spacing: 0
   // Storelah's logo: the sphere, the wordmark's "o", with its own gradient (and a faint edge on a dark ground).
   const sphere = (id) => `<svg class="sphere" viewBox="1916 -1356 1482 1482" aria-hidden="true"><defs><linearGradient id="${id}" gradientUnits="userSpaceOnUse" x1="2300" y1="-1400" x2="2950" y2="160"><stop offset="0" stop-color="#010314"/><stop offset=".44" stop-color="#000c3e"/><stop offset=".5" stop-color="#185aff"/><stop offset=".62" stop-color="#043ecd"/><stop offset="1" stop-color="#0432aa"/></linearGradient></defs><circle cx="2657" cy="-615" r="706" fill="url(#${id})" style="stroke: var(--wm-edge, none); stroke-width: 60"/></svg>`;
   // Gym and To-do are names only here: their cards and rows are the ones the variants below draw.
-  const HOME_APPS = ["expenses", "todo"];
-  const HOME_NAME = { expenses: "Expenses", todo: "To-do" };
+  const HOME_APPS = ["apps", "expenses", "todo"];
+  const HOME_NAME = { apps: "storelah", expenses: "Expenses", todo: "To-do" };
+  const APP_ICON = {
+    expenses: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7.5A2.5 2.5 0 0 1 6.5 5H17a1 1 0 0 1 1 1v2"/><path d="M4 7.5V17a2 2 0 0 0 2 2h13a1 1 0 0 0 1-1v-3"/><path d="M20.5 10H17a2 2 0 0 0 0 4h3.5a.5.5 0 0 0 .5-.5v-3a.5.5 0 0 0-.5-.5Z"/></svg>`,
+    todo: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="4"/><path d="m8.5 12.3 2.4 2.4 4.6-5"/></svg>`,
+  };
+  // Home's first page: what needs doing and what's coming, as notifications with each app's icon; then each app as a card.
+  function appsNotes(preview) {
+    // One notification a thing: what's overdue and what's due today; once today's are all done, tomorrow's instead.
+    const ti = preview ? 'tabindex="-1"' : "", of = (st) => S.td.items.filter((x) => !x.done && tdInSet(x, st)).sort(tdByWhen);
+    const short = (d) => `${d.getDate()} ${MONTH[d.getMonth()].slice(0, 3)}`;
+    const note = (app, when, subject, body, bad) => `<button type="button" class="note" data-act="${app === "todo" ? "td-open" : "open"}" ${ti}><span class="nic ${app}" aria-hidden="true">${app === "todo" ? "📝" : "💸"}</span><span class="nb"><span class="nh"><b>${HOME_NAME[app]}</b><small class="${bad ? "bad" : ""}">${when}</small></span><span class="ns">${subject}</span><span class="nt">${body}</span></span></button>`;
+    const kind = (x) => esc(TD_LISTS[x.list]);
+    const today = of("today"), bills = (calItems(0).get(isoOf(TODAY)) || []).filter((i) => i.type === "out");
+    const notes = of("overdue").map((x) => note("todo", short(x.date), esc(x.what), kind(x), true));
+    if (today.length || bills.length) {
+      notes.push(...today.map((x) => note("todo", x.time ? tdTime(x.time) : "Today", esc(x.what), kind(x))));
+      notes.push(...bills.map((i) => note("expenses", "Today", `${esc(i.what)} RM ${rmShort(Math.abs(i.amount))}`, "Leaves today")));
+    } else notes.push(...of("tomorrow").map((x) => note("todo", x.time ? `Tomorrow, ${tdTime(x.time)}` : "Tomorrow", esc(x.what), kind(x))));
+    const head = `<h2 class="apps-h">Notifications</h2>`;
+    if (!notes.length) return `${head}<p class="notes-none">Nothing due today.</p>`;
+    return `${head}<div class="notes ${notes.length > 3 ? "more" : ""}" ${notes.length > 3 ? 'tabindex="0" aria-label="Due now"' : ""}>${notes.join("")}</div>`;
+  }
+  function appsGrid(preview) {
+    const ti = preview ? 'tabindex="-1"' : "", n = current(), left = Math.max(0, n.limit - n.ts), days = Math.round((payEnd(0) - TODAY) / DAY), over = tdLeftIn("overdue");
+    const card = (app, fig, sub, pill) => `<button type="button" class="appcard ${app}" data-act="${app === "todo" ? "td-open" : "open"}" ${ti}><span class="ac-top">${APP_ICON[app]}<b>${HOME_NAME[app]}</b></span><span class="ac-fig">${fig}<small>${sub}</small></span><span class="ac-pill">${pill}</span></button>`;
+    return `${appsNotes(preview)}<h2 class="apps-h">Apps</h2><div class="appcards">${card("expenses", `RM ${rmShort(left)}`, "left today", `${days} days to payday`)}${card("todo", `${tdLeftIn("today")}`, "due today", over ? `${over} overdue` : "Nothing overdue")}</div>`;
+  }
   const others = () => null;
   // ==== To-do: Lim's two lists, Work and Personal. A week on a pager, then what's coming up ====================
   const TD_LISTS = { work: "Work", personal: "Personal" }, TD_TYPES = ["Meeting", "Email", "Task", "Idea"];
@@ -2106,6 +2165,7 @@ table.ltable { table-layout: fixed; border-collapse: separate; border-spacing: 0
   // "Open ›"), then the Entries on a receipt with a torn top. Each app's summary sentence comes first, above its cards. The
   // preview phone draws the same, on Expenses alone, without the sentence.
   const pageCards = (app, preview) => {
+    if (app === "apps") return appsGrid(preview);
     const sum = (h) => (preview ? "" : `<div class="hsum">${h}</div>`);
     return app === "todo" ? sum(tdSummary(true)) + tdWeekCard(preview) : (() => { const n = current(); return sum(pmSum(0, true)) + todayCard(n, preview) + dailyCard(n, preview); })();
   };
@@ -2113,7 +2173,7 @@ table.ltable { table-layout: fixed; border-collapse: separate; border-spacing: 0
     const t = today();
     return `<div class="hhead"><div class="htop"><div class="hrow">${sphere(preview ? "sph-preview" : "sph-home")}<span class="site" id="${preview ? "" : "home-title"}" aria-live="polite">${HOME_NAME[app]}</span></div>${appArrows(app, preview)}</div><div class="dt">${WEEKDAY[t.getDay()]}, ${t.getDate()} ${MONTH[t.getMonth()]}</div></div>`;
   }
-  const homeDots = (app, preview) => `<div class="hdots" role="group" aria-label="Apps">${HOME_APPS.map((a) => `<button type="button" data-act="app-dot" data-app="${a}" aria-label="${HOME_NAME[a]}" aria-current="${a === app}" ${preview ? 'tabindex="-1"' : ""}><i></i></button>`).join("")}</div><button type="button" class="open" data-act="${app === "todo" ? "td-open" : "open"}" ${preview ? 'tabindex="-1"' : ""}>Open ${I.chevR(16)}</button>`;
+  const homeDots = (app, preview) => `<div class="hdots" role="group" aria-label="Apps">${HOME_APPS.map((a) => `<button type="button" data-act="app-dot" data-app="${a}" aria-label="${HOME_NAME[a]}" aria-current="${a === app}" ${preview ? 'tabindex="-1"' : ""}><i></i></button>`).join("")}</div>${app === "apps" ? "" : `<button type="button" class="open" data-act="${app === "todo" ? "td-open" : "open"}" ${preview ? 'tabindex="-1"' : ""}>Open ${I.chevR(16)}</button>`}`;
   function entriesHtml(app, preview) {
     if (app === "todo") return tdRecentList(preview);
     const v = null;
@@ -2134,7 +2194,7 @@ table.ltable { table-layout: fixed; border-collapse: separate; border-spacing: 0
   function homeInner(preview) {
     const app = preview ? "expenses" : S.homeApp, pages = preview ? ["expenses"] : HOME_APPS;
     return `<section class="hsheet" id="${preview ? "" : "hsheet"}"><div data-h="head">${appHead(app, preview)}</div></section>
-      <div class="hpager hfull" id="${preview ? "" : "hpager"}">${pages.map((a) => `<div class="hslide" data-app="${a}"><div class="hpage">${pageCards(a, preview)}</div><div class="hdrow">${homeDots(a, preview)}</div><section class="paper" data-h="entries">${entriesHtml(a, preview)}</section></div>`).join("")}</div>`;
+      <div class="hpager hfull" id="${preview ? "" : "hpager"}">${pages.map((a) => `<div class="hslide" data-app="${a}"><div class="hpage">${pageCards(a, preview)}</div><div class="hdrow">${homeDots(a, preview)}</div>${a === "apps" ? "" : `<section class="paper" data-h="entries">${entriesHtml(a, preview)}</section>`}</div>`).join("")}</div>`;
   }
   // Switching apps from Home's header: the one before and after a tap on ‹ ›, a dot or a sideways swipe on the pager.
   const appArrows = (app, preview) => {
@@ -3562,9 +3622,10 @@ table.ltable { table-layout: fixed; border-collapse: separate; border-spacing: 0
   function paintDock() {
     const pg = routeNow() === "home" ? $("hpager") : null;
     if (!pg || pg.children.length < 2) { dock.style.removeProperty("--paper"); dock.style.removeProperty("--paper-clear"); return; }
-    const p = Math.max(0, Math.min(1, pg.scrollLeft / (pageLeft(pg, 1) || 1)));
+    const f = Math.max(0, Math.min(pg.children.length - 1, pg.scrollLeft / (pageLeft(pg, 1) || 1))), i = Math.min(pg.children.length - 2, Math.floor(f)), p = f - i;
     const rgb = (el) => getComputedStyle(el).backgroundColor.match(/[\d.]+/g).slice(0, 3).map(Number);
-    const a = rgb(pg.children[0].querySelector(".paper")), b = rgb(pg.children[1].querySelector(".paper"));
+    const ground = (k) => rgb(pg.children[k].querySelector(".paper") || view.closest(".display"));
+    const a = ground(i), b = ground(i + 1);
     const c = a.map((v, i) => Math.round(v + (b[i] - v) * p)).join(", ");
     dock.style.setProperty("--paper", `rgb(${c})`);
     dock.style.setProperty("--paper-clear", `rgba(${c}, 0)`);
@@ -3794,6 +3855,7 @@ table.ltable { table-layout: fixed; border-collapse: separate; border-spacing: 0
     if (j === "data") { S.stack = ["home", "app"]; S.tab = "data"; S.dtab = 2; }
     if (j === "change") { S.stack = ["home", "app"]; S.tab = "data"; S.dtab = 3; openFlow("edit"); return; }
     if (j === "home") S.homeApp = "expenses";
+    if (j === "apps") { S.stack = ["home"]; S.homeApp = "apps"; }
     if (j === "td-template") S.stack = ["todoTpl"];
     if (j === "td-home") { S.stack = ["home"]; S.homeApp = "todo"; }
     if (j === "td-app") { S.stack = ["home", "todo"]; S.td.tab = "overview"; }

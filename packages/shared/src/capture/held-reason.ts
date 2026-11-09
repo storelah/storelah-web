@@ -30,6 +30,24 @@ export const UNFILLED_PREFIX = "Couldn't fill in the details.";
  */
 export const ONLY_PLACE_ERROR = "That only named the app. Say what to add.";
 /**
+ * The mic only adds (the founder's decision of 10 Nov 2026): a capture whose decision says it means to change, tick off
+ * or delete something already saved ("change the rent to 1,500", "delete yesterday's coffee", "mark the dentist done")
+ * writes nothing and is not held. It ends `failed` with `decision.editRefused` and these words, and the phone gives a
+ * warning haptic. A person changes an entry by opening it and editing it.
+ */
+export const EDIT_REFUSED = "The mic only adds. To change something, open it and edit it.";
+
+/** How a capture ended, past its status, when that says more: `edit_refused` (the mic only adds). */
+export const CAPTURE_OUTCOMES = ["edit_refused"] as const;
+export type CaptureOutcome = (typeof CAPTURE_OUTCOMES)[number];
+
+/** A capture's outcome (GET /api/captures/:id `outcome`), from its status and its decision; null for every other ending. */
+export function captureOutcome(capture: { status: string; decision: unknown }): CaptureOutcome | null {
+  const d = (capture.decision ?? {}) as Decision;
+  return capture.status === "failed" && !!d.editRefused ? "edit_refused" : null;
+}
+
+/**
  * What a routed entry says when its details could not be read at all (`unfilled: "extract_failed"`: the LLM failed on
  * every attempt, so every field is empty), over "What should be saved?" and its empty fields.
  */
@@ -87,6 +105,8 @@ export function repeatsQuestion(r: Pick<RepeatsAlready, "name" | "payday">): str
 
 type Decision = {
   agent?: boolean;
+  /** The decision said it means to change something already saved, with this probability: nothing was written. */
+  editRefused?: { p: number };
   repeatsAlready?: RepeatsAlready;
   unfilled?: Unfilled;
   decimalsRecovered?: AmountReading[];

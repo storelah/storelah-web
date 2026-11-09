@@ -116,3 +116,13 @@ test("a line the money engine posts reads as the prototype words it", () => {
   // A kind this build doesn't know yet still reads as something.
   assert.equal(noticeText({ kind: "later_kind", what: "Salary" }), "Salary changed");
 });
+
+test("a change the mic refused reads quietly, as nothing changed: never a failure", () => {
+  assert.deepEqual(notificationOf(row("failed", { decision: { editRefused: { p: 0.9 } } })), {
+    app: "Unsaved",
+    state: "discarded",
+    status: "Nothing changed",
+    label: "Unsaved, Nothing changed",
+  });
+  assert.equal(notificationOf(row("failed", { decision: {} })).status, "Couldn't save");
+});

@@ -14,6 +14,7 @@ import { runCapture } from "@/lib/ai/pipeline";
 import { listApps, listCollections } from "@/lib/apps";
 import { formEntryData } from "@/lib/form-entry";
 import { MAX_TEXT_CHARS } from "@/lib/ingest/upload";
+import { captureOutcome } from "@storelah/shared/capture/held-reason";
 import { SCOPE_WRITE } from "@storelah/shared/mcp/scopes";
 import { entryDetail, entryWithTable, findTable, resolveChoice, ToolError, type Col, type McpCaller, type ToolAnnotations, type ToolDef } from "@/lib/mcp/tools";
 import { rateLimit } from "@/lib/rate-limit";
@@ -172,6 +173,9 @@ const deleteEntryTool: ToolDef<typeof deleteInput> = {
 
 const logInput = z.object({ text: z.string().min(1).max(MAX_TEXT_CHARS).describe("What happened, in the person's words, as they would type it into storelah (\"ran 5 km this morning\").") });
 
+/** Why log_entry refused a sentence meant to change an entry: it only adds, as the mic does (held-reason.ts EDIT_REFUSED). */
+export const LOG_ONLY_ADDS = "log_entry only adds. To change an entry, find it and call update_entry or delete_entry.";
+
 /** A capture's status as the tool reports it. */
 const OUTCOME: Record<string, "saved" | "held" | "refused"> = { saved: "saved", confirmed: "saved", needs_confirmation: "held", failed: "refused", discarded: "refused" };
 
@@ -209,7 +213,7 @@ const logEntryTool: ToolDef<typeof logInput> = {
         entry_ids: capture.recordIds,
         values: capture.entries,
         confidence: capture.confidence,
-        ...(capture.error ? { reason: capture.error } : {}),
+        ...(capture.error ? { reason: captureOutcome(capture) === "edit_refused" ? LOG_ONLY_ADDS : capture.error } : {}),
       },
       appSlug: collection?.appSlug ?? null,
       userData: true,

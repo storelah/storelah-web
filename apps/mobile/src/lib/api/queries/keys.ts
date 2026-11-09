@@ -45,4 +45,6 @@ export const qk = {
   template: (slug: string) => ["templates", "one", slug] as const,
   /** Settings → Connected AIs: the server's link, the connected AI apps and their recent activity. */
   connections: ["connections"] as const,
+  /** Home's apps page: what the notification rules hold now and each app's card (GET /api/home/now). */
+  homeNow: ["home", "now"] as const,
 };

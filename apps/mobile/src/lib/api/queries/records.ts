@@ -16,19 +16,21 @@ import type { ItemRow, WidgetData } from "@storelah/shared/widgets/data";
 import { itemState, restoreItem, withItem } from "@storelah/shared/widgets/derive";
 
 import { apiFetch, apiPost } from "../client";
+import { hideDueLines, restoreDueLines, type HomeNowResponse } from "./home";
 import { qk } from "./keys";
 import { hideRows, restoreRows } from "./rows";
 
 type Deleted = ResponseOf<"recordsDelete">;
 
 /** After entries change in a collection (or in one not known here, without `collectionId`: every collection): its
- *  table and summary, the apps (record counts, overview cards) and every component (charts and tables read the same
- *  entries). Only mounted queries refetch; the rest go stale. */
+ *  table and summary, the apps (record counts, overview cards), every component (charts and tables read the same
+ *  entries) and Home's apps page (what's due). Only mounted queries refetch; the rest go stale. */
 export function invalidateRecords(client: QueryClient, collectionId?: string): Promise<void> {
   return Promise.all([
     client.invalidateQueries({ queryKey: collectionId ? qk.collection(collectionId) : qk.collections }),
     client.invalidateQueries({ queryKey: qk.apps }),
     client.invalidateQueries({ queryKey: qk.components }),
+    client.invalidateQueries({ queryKey: qk.homeNow }),
   ]).then(() => undefined);
 }
 
@@ -51,10 +53,11 @@ export function useDeleteRecords(collectionId: string) {
     mutationFn: (ids: readonly string[]) => apiPost<Deleted>(routes.recordsDelete(collectionId), { ids }),
     onMutate: async (ids) => {
       await client.cancelQueries({ predicate: (q) => q.queryKey[2] === "rows" });
-      return { snapshot: hideRows(client, ids) };
+      return { snapshot: hideRows(client, ids), due: hideDueLines(client, ids) };
     },
     onError: (_e, _ids, ctx) => {
       if (ctx) restoreRows(client, ctx.snapshot);
+      restoreDueLines(client, ctx?.due);
     },
     onSettled: () => invalidateRecords(client, collectionId),
   });
@@ -98,6 +101,8 @@ type UpdateUndo = {
   moved: ReturnType<typeof hideRows>;
   /** The entry as its by-id read held it (a drawer's), before the change. */
   record?: RecordRow;
+  /** Home's apps page before a tick took the entry's line off. */
+  due?: HomeNowResponse;
 };
 
 type RecordRow = ResponseOf<"recordGet">;
@@ -226,6 +231,8 @@ export function useUpdateRecord() {
           });
         }
       }
+      // Ticked: its line on Home's apps page goes at once, in this same step (a read on its way is dropped).
+      undo.due = hideDueLines(client, [id], data);
       const listing = client
         .getQueriesData<unknown>({ predicate: isAppData })
         .some(([key, value]) => patchBlocksCache(key, value, id, data));
@@ -259,6 +266,7 @@ export function useUpdateRecord() {
       return undo;
     },
     onError: (_e, { id, collectionId }, undo) => {
+      restoreDueLines(client, undo?.due);
       if (undo?.moved.length) restoreRows(client, undo.moved);
       if (undo?.record) client.setQueryData(qk.collectionRecord(collectionId, id), undo.record);
       for (const [key, before] of undo?.rows ?? [])

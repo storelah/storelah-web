@@ -158,8 +158,8 @@ async function main() {
       } catch {}
       return { status: res.status, body };
     };
-    const get = async (name: ContractName, path: string) => {
-      const res = await call(path);
+    const get = async (name: ContractName, path: string, init: RequestInit = {}) => {
+      const res = await call(path, init);
       expect(res.status === 200, `GET ${path} is 200${res.status === 200 ? "" : ` (got ${res.status})`}`);
       expectShape(name, res.body, `GET ${path}`);
       return res.body as never;
@@ -202,6 +202,8 @@ async function main() {
     const fixed = await applyBlueprint(tid, "smoke:mobile fixed", toBlueprint(fixedSpec), templateLink("exercise", fixedSpec));
     const fixedBundle = (await get("app", routes.app(fixed.slug))) as { app: { templateSlug?: string | null }; components: { id: string }[]; collections: { id: string; fields: { id: string }[] }[] };
     expect(fixedBundle.app.templateSlug === "exercise", "/api/apps/[slug] has the app's template link");
+    // As this build calls a template, with the catalogue it draws: one that sends none is shown no Expenses at all (below).
+    const asThisBuild = (init: RequestInit = {}): RequestInit => ({ ...init, headers: { ...(init.headers as Record<string, string>), [CATALOGUE_HEADER]: String(CATALOGUE_VERSION) } });
     const json = (method: string, body?: unknown): RequestInit => ({ method, headers: { "content-type": "application/json" }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
     const [fixedCol] = fixedBundle.collections;
     const refusals: [string, RequestInit, string][] = [
@@ -221,11 +223,11 @@ async function main() {
     const expensesSlug = `smoke-expenses-${randomUUID().slice(0, 8)}`;
     await db.insert(t.templates).values({ slug: expensesSlug, tenantId: null, publishedAt: new Date(), name: "Expenses", description: "", goodFor: "", category: "money", spec: EXPENSES_V2, status: "published", authorName: STORELAH_AUTHOR });
     extraTemplates.push(expensesSlug);
-    const adoptSetup = await call(routes.templateAdopt(expensesSlug), json("POST"));
+    const adoptSetup = await call(routes.templateAdopt(expensesSlug), asThisBuild(json("POST")));
     expect(adoptSetup.status === 400 && (adoptSetup.body as { error?: string }).error === SETUP_NEEDED_APP_REASON, `POST ${routes.templateAdopt(expensesSlug)} is 400 "${SETUP_NEEDED_APP_REASON}"`);
     // Its setup route instead: a new app from the answers, the same one for a replayed key, and a refusal with its step.
     const clientKey = `smoke-${randomUUID()}`;
-    const setup = (answers: unknown, key = clientKey) => call(routes.templateSetup(expensesSlug), json("POST", { answers, clientKey: key }));
+    const setup = (answers: unknown, key = clientKey) => call(routes.templateSetup(expensesSlug), asThisBuild(json("POST", { answers, clientKey: key })));
     const madeSetup = await setup(AINA_ANSWERS);
     expect(madeSetup.status === 201, `POST ${routes.templateSetup(expensesSlug)} is 201${madeSetup.status === 201 ? "" : ` (got ${madeSetup.status})`}`);
     expectShape("templateSetup", madeSetup.body, `POST ${routes.templateSetup(expensesSlug)}`);
@@ -236,7 +238,7 @@ async function main() {
     expect(short.status === 400 && (short.body as { step?: string }).step === "commits", "answers that leave nothing are 400 with the step to go back to");
     const twice = await setup(AINA_ANSWERS, `smoke-${randomUUID()}`);
     expect(twice.status === 409 && (twice.body as { slug?: string }).slug === setupSlug, "a template already set up is 409 with the app's slug");
-    const page = (await get("template", routes.template(expensesSlug))) as { yours?: { slug: string } | null };
+    const page = (await get("template", routes.template(expensesSlug), asThisBuild())) as { yours?: { slug: string } | null };
     expect(page.yours?.slug === setupSlug, "the template's page names the app set up from it");
     const setupMoney = (await get("money", routes.money(setupSlug))) as { facts: { moneyIn: { what: string }[]; sources: { name: string }[] } };
     expect(setupMoney.facts.moneyIn.length === 1 && setupMoney.facts.moneyIn[0].what === "Salary", "the set-up app has her last payday's Salary row");
@@ -248,8 +250,8 @@ async function main() {
     const homeCards = (await get("appData", routes.appData(setupSlug, { surface: "home" }))) as Results;
     const homeOnly = Object.values(homeCards.components);
     expect(
-      homeOnly.length === 2 && homeOnly.filter((c) => c.data?.pages).every((c) => Object.keys(c.data!.pages!).length === 1),
-      "?surface=home sends Today, and Daily spending with its current page only",
+      homeOnly.length === 3 && homeOnly.filter((c) => c.data?.pages).every((c) => Object.keys(c.data!.pages!).length === 1),
+      "?surface=home sends the pay month's sentence, Today, and Daily spending, each pager with its current page only",
     );
     const pagerId = Object.keys(cards.components).find((id) => !(id in homeCards.components))!;
     const onePage = (await get("componentData", routes.componentData(pagerId, { page: 0 }))) as { data: { pages: Record<string, unknown> } };
@@ -389,7 +391,7 @@ async function main() {
     expect(plain === "personal-finance,todo", `/api/templates lists Expenses and To-do (got ${plain})`);
     const olderBuild = await listedFor(4);
     expect(olderBuild === "", `x-catalogue: 4 lists neither Expenses nor To-do (got ${olderBuild})`);
-    await get("template", routes.template("personal-finance"));
+    await get("template", routes.template("personal-finance"), asThisBuild());
     const gone = await call(routes.template(templateSlug));
     expect(gone.status === 404 && (gone.body as { error?: string }).error === TEMPLATE_GONE, `GET ${routes.template(templateSlug)}, taken off the gallery, is 404 "${TEMPLATE_GONE}"`);
     const log1 = (await get("captures", routes.captures())) as { rows: { transcript: string }[]; now?: string };
@@ -403,6 +405,9 @@ async function main() {
       feed.rows.some((r) => r.type === "notice" && r.text === "RM 3,300 Salary added" && r.date === salaryRow.natural) && typeof feed.unsaved === "number",
       "/api/notifications has the Salary line at its row's date, and the unsaved count",
     );
+    // Home's apps page: what the apps' notification rules hold now, and a card per app (docs/architecture/notifications.md).
+    const now = (await get("homeNow", routes.homeNow())) as { day: string; entries: unknown[]; cards: { appSlug: string }[] };
+    expect(now.cards.some((c) => c.appSlug === money.slug), "/api/home/now has a card for each app");
 
     // PATCH /api/records/[id]: a partial edit is merged and checked; unknown keys alone change nothing; another id is 404.
     // GET reads it back by its id.

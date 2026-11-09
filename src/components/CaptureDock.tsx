@@ -54,6 +54,8 @@ const UNSAVED_COLOR: Record<Unsaved["state"], string> = {
   needs: "var(--color-warn)",
   discarded: "var(--color-ink-3)",
   failed: "var(--color-bad)",
+  // The mic only adds: it meant to change something, so nothing was; a warning, never a failure.
+  refused: "var(--color-warn)",
 };
 
 /**
@@ -728,7 +730,7 @@ function JobCard({ job, reduce, onBinned, onDismiss, settling }: { job: Job; red
             errorColor={UNSAVED_COLOR[unsaved.state]}
           />
         </div>
-        {failed && job.error && <p className="text-xs leading-relaxed text-ink-2">{job.error}</p>}
+        {failed && job.error && job.error !== unsaved.text && <p className="text-xs leading-relaxed text-ink-2">{job.error}</p>}
         {job.late && (filed || failed) && <p className="text-xs text-ink-3">While you were away</p>}
         {/* Over the rate limit: the server's own words say how long (src/lib/rate-limit-core.ts). */}
         {job.waiting === "limited" && job.error && <p className="text-xs leading-relaxed text-ink-2">{job.error}</p>}

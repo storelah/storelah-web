@@ -6,7 +6,7 @@
 
 import type { CaptureStep, StageDetail } from "../domain/dto";
 import { NOTIFICATION_STATUS, type NotificationState } from "../logs/notification";
-import { repeatsHold } from "./held-reason";
+import { captureOutcome, EDIT_REFUSED, repeatsHold } from "./held-reason";
 import type { CaptureCard } from "./queue-core";
 
 /**
@@ -49,14 +49,18 @@ export function stepLabel(stage: CaptureStep | null | undefined, detail?: StageD
   }
 }
 
-/** A card that ended without a save, as its Notifications row has it: the row's state, and its words. */
-export type Unsaved = { state: Extract<NotificationState, "needs" | "discarded" | "failed">; text: string };
+/**
+ * A card that ended without a save, as its Notifications row has it: the row's state, and its words. `refused`: it meant
+ * to change something already saved, and the mic only adds; the card says so in full (EDIT_REFUSED), with a warning.
+ */
+export type Unsaved = { state: Extract<NotificationState, "needs" | "discarded" | "failed"> | "refused"; text: string };
 
 /**
  * How a card that ended without a save (state "failed") reads, in its Notifications row's state and words
  * (NOTIFICATION_STATUS), so the card and the row never differ: what it waits on the person for ("needs": "Choose where
- * to save", "Add details", "Check this"; the queue's `needs`), that they "discarded" it ("Discarded"), else that it "failed"
- * ("Couldn't save"). Only a failure says it failed, and only a failure is drawn as one (red, an error haptic).
+ * to save", "Add details", "Check this"; the queue's `needs`), that they "discarded" it ("Discarded"), that the mic
+ * refused a change ("refused": EDIT_REFUSED, a warning haptic), else that it "failed" ("Couldn't save"). Only a failure
+ * says it failed, and only a failure is drawn as one (red, an error haptic).
  */
 export function unsavedOf(card: Pick<CaptureCard, "needs" | "discarded" | "result">): Unsaved {
   if (card.needs === "details") {
@@ -64,5 +68,6 @@ export function unsavedOf(card: Pick<CaptureCard, "needs" | "discarded" | "resul
   }
   if (card.needs) return { state: "needs", text: NOTIFICATION_STATUS.choose };
   if (card.discarded) return { state: "discarded", text: NOTIFICATION_STATUS.discarded };
+  if (card.result && captureOutcome(card.result.capture) === "edit_refused") return { state: "refused", text: EDIT_REFUSED };
   return { state: "failed", text: NOTIFICATION_STATUS.failed };
 }

@@ -99,6 +99,8 @@ export const ENDING_LOOK: Record<CardEnding, { icon: IconName; tone: Tone; words
   needs: { icon: "help", tone: "warn", words: "ink" },
   discarded: { icon: "minus", tone: "ink3", words: "ink3" },
   failed: { icon: "error", tone: "bad", words: "bad" },
+  // The mic only adds: it meant to change something, so nothing changed. A warning, in ink, never a failure.
+  refused: { icon: "info", tone: "warn", words: "ink" },
 };
 
 type Props = {
@@ -137,7 +139,7 @@ const dismiss = dismissCard;
 
 /**
  * A capture's outcome, felt once when it lands, and only for a capture made here and now: success once saved, a
- * warning when it waits on the person, an error only when it failed, and nothing for a discard (the person's own act,
+ * warning when it waits on the person or meant a change the mic refused (it only adds), an error only when it failed, and nothing for a discard (the person's own act,
  * felt on the Discard button). A card mounts again whenever the stack comes back (after typing or recording), scrolls
  * into the visible few or moves between the floating stack and Home's Today card, so what was felt is remembered by
  * key, not by this mount. iOS has no live regions, so VoiceOver hears the outcome as the haptic plays (Android's polite
@@ -156,7 +158,7 @@ export function useCardOutcome(card: CaptureCard, outcome: string, onDismiss: (k
     if (card.late || !ending || felt.has(card.key)) return;
     felt.add(card.key);
     if (ending === "filed") haptic.success();
-    else if (ending === "needs") haptic.warning();
+    else if (ending === "needs" || ending === "refused") haptic.warning();
     else if (ending === "failed") haptic.error();
     if (Platform.OS === "ios") AccessibilityInfo.announceForAccessibility(outcome);
   }, [ending, card.late, card.key, outcome]);
@@ -174,13 +176,17 @@ export function useCardOutcome(card: CaptureCard, outcome: string, onDismiss: (k
 export const WAITING_NOTE = "Kept on this phone; it is sent as soon as it can be.";
 export const LATE_NOTE = "While you were away";
 
+/** The server's reason under an ended card's status, when it says more than the status (a refused change says it all). */
+export const cardReason = (card: Pick<CaptureCard, "state" | "error">, status: string): string | null =>
+  card.state === "failed" && card.error && card.error !== status ? card.error : null;
+
 /** Everything the card body shows, in order, as VoiceOver reads it (Dismiss stays its own element beside it). */
 export function cardLabel(card: CaptureCard, title: string | null, status: string): string {
   const ended = card.state === "filed" || card.state === "failed";
   return [
     title,
     status,
-    card.state === "failed" ? card.error : null,
+    cardReason(card, status),
     card.late && ended ? LATE_NOTE : null,
     card.waiting === "limited" ? card.error : null,
     card.waiting ? WAITING_NOTE : null,
@@ -219,7 +225,8 @@ const JobCard = memo(function JobCard({ card, onDismiss, reduced }: JobCardProps
 
   // Felt once when it lands (the landing in the app plays none); an ending without a save stays long enough to read,
   // then clears.
-  const outcome = failed && card.error ? `${status}. ${card.error}` : status;
+  const reason = cardReason(card, status);
+  const outcome = reason ? `${status}. ${reason}` : status;
   const latest = useCardOutcome(card, outcome, onDismiss);
 
   // Filed: rest so the tick can be read, then fly into the app (or lift away when it is not on screen) and leave. Both
@@ -265,11 +272,16 @@ const JobCard = memo(function JobCard({ card, onDismiss, reduced }: JobCardProps
           ) : (
             <ActivityIndicator size="small" color={COLORS.ink3} style={styles.spinner} />
           )}
-          <Text variant="caption" tone={look?.words ?? "ink2"} numberOfLines={1} style={styles.flex}>
+          <Text
+            variant="caption"
+            tone={look?.words ?? "ink2"}
+            numberOfLines={ending === "refused" ? 2 : 1}
+            style={styles.flex}
+          >
             {status}
           </Text>
         </View>
-        {failed && card.error ? <Text variant="caption">{card.error}</Text> : null}
+        {reason ? <Text variant="caption">{reason}</Text> : null}
         {late ? (
           <Text variant="caption" tone="ink3">
             {late}

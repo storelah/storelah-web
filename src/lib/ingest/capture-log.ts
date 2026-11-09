@@ -137,6 +137,7 @@ const FAILED_CODES: [RegExp, string][] = [
   [/^No app to save into/, "no_apps"],
   [/did not match any of your apps/, "no_match"],
   [/^That only named the app/, "only_place"],
+  [/^The mic only adds/, "edit_refused"],
   [/^This table (is full|only has room)|^A table can have at most|^An app can have at most/, "limit"],
 ];
 export function failedCode(error: string | null | undefined): string {

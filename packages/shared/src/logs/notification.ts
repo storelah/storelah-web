@@ -12,9 +12,10 @@
  *    when nothing is missing and it asks a yes or no, before it counts twice (repeatsHold);
  *  - failed: nothing in it became an entry, a muted mark and "Couldn't save". It was never saved, so it is "Unsaved"
  *    even with an app on the row (a table it was headed for before it failed): naming that app would say it went there;
- *  - discarded: the person chose not to save it, a muted mark and "Discarded", under "Unsaved" for the same reason.
+ *  - discarded: the person chose not to save it, a muted mark and "Discarded", under "Unsaved" for the same reason. A
+ *    capture that meant to change something already saved reads the same way, "Nothing changed": the mic only adds.
  */
-import { heldReason, repeatsHold, type CaptureLike } from "../capture/held-reason";
+import { captureOutcome, heldReason, repeatsHold, type CaptureLike } from "../capture/held-reason";
 
 export type NotificationState = "filed" | "working" | "needs" | "failed" | "discarded";
 
@@ -55,6 +56,8 @@ export const NOTIFICATION_STATUS = {
   failed: "Couldn't save",
   discarded: "Discarded",
   saved: "Saved",
+  /** A capture that meant to change something already saved: the mic only adds, so nothing was (EDIT_REFUSED). */
+  unchanged: "Nothing changed",
 } as const;
 
 /**
@@ -91,6 +94,10 @@ export function notificationOf(c: NotificationSubject): NotificationLine {
     }
     case "discarded":
       return line(null, "discarded", NOTIFICATION_STATUS.discarded);
+    case "failed":
+      // The mic only adds: it meant to change something, and nothing failed. Quiet, as a discard is.
+      if (captureOutcome({ status: c.status, decision: c.decision }) === "edit_refused") return line(null, "discarded", NOTIFICATION_STATUS.unchanged);
+      return line(null, "failed", NOTIFICATION_STATUS.failed);
     default:
       // "failed", or a status this client does not know yet: nothing was saved, so no app is named.
       return line(null, "failed", NOTIFICATION_STATUS.failed);
@@ -116,6 +123,8 @@ export type NoticeSubject = {
   reason?: string | null;
   /** `source_held` for `table_full`: the table that's full. */
   table?: string | null;
+  /** `reminder` and `threshold`: the line as the app's rule worded it when it was stored ("4 due today"). */
+  text?: string | null;
 };
 
 /** RM in whole ringgit when it is whole, else to the sen: "3,300", "3,300.50". */
@@ -136,7 +145,20 @@ export function noticeText(n: NoticeSubject): string {
       return `Claude changed ${what}`;
     case "source_held":
       return n.reason === "table_full" ? `${n.table || "The table"} is full. ${what} wasn't added.` : `${what} wasn't added. We'll try again.`;
+    case "reminder":
+    case "threshold":
+      // A notification rule's line (docs/architecture/notifications.md): its words are the template's.
+      return n.text || `${what} changed`;
     default:
       return `${what} changed`;
   }
 }
+
+/**
+ * When something is due, as Home's list says it beside a notification rule's line (notify/evaluate.ts dueWhen): its time
+ * ("8 pm") or "Today", "Tomorrow, 8 pm" or "Tomorrow"; an overdue one says its day ("13 Nov").
+ */
+export const DUE_WHEN_WORDS = { today: "Today", tomorrow: "Tomorrow" } as const;
+
+/** What Home's list says when no rule holds anything (`poc.html` appsNotes). */
+export const NOTHING_DUE = "Nothing due today.";

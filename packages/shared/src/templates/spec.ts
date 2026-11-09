@@ -14,7 +14,8 @@
  *
  * Spec v2 (docs/architecture/template-foundation.md section 1) adds optional closed keys: `specVersion: 2` and
  * `revision`, each table's `write`, `signedField` and `data`, and `engine`, `setup`, `change`, `layout` (with To-do's
- * `lists` and Home's `recent`) and `preview`.
+ * `lists`, Home's `recent` and its apps page's `card`), `notify` (the notification rules, ../notify/rules.ts) and
+ * `preview`.
  * No `specVersion` means today's one-click path, unchanged. A spec with `setup` or `engine` is only built by its setup
  * route, so toBlueprint throws on one.
  */
@@ -27,6 +28,7 @@ import { lintCustom, type CustomConfig } from "../registry/custom";
 import type { BlocksConfig } from "../registry/types/blocks";
 import { checkBlocks, checkPage, minCatalogueOf, type CheckTable } from "../blocks/check";
 import { validateAgainst, validateComponentConfig, validators, type Validator } from "../registry/validate";
+import { checkNotify, HomeCardSchema, NotifySchema } from "../notify/rules";
 
 const bp = BlueprintSchema.properties;
 
@@ -206,6 +208,8 @@ const LayoutSchema = closed({
        * `entries` instead.
        */
       recent: opt(closed({ heading: Text(40), title: Key, due: Key, time: opt(Key), done: opt(Key) })),
+      /** The app on Home's apps page: one figure, its caption and a pill (../notify/rules.ts HomeCardSchema). */
+      card: opt(HomeCardSchema),
       entries: opt(
         closed({
           table: Key,
@@ -259,6 +263,8 @@ export const TemplateSpecSchema = Type.Object(
     setup: opt(SetupSchema),
     change: opt(ChangeSchema),
     layout: opt(LayoutSchema),
+    /** The notification rules: what Home's list holds and what Notifications stores (docs/architecture/notifications.md). */
+    notify: opt(NotifySchema),
     preview: opt(PreviewSchema),
     components: Type.Array(
       Type.Object(
@@ -405,7 +411,7 @@ function leastAnswer(step: AnswerStep | undefined): number | undefined {
   return undefined;
 }
 
-const V2_KEYS = ["revision", "engine", "setup", "change", "layout", "preview"] as const;
+const V2_KEYS = ["revision", "engine", "setup", "change", "layout", "notify", "preview"] as const;
 
 /** What the schema can't say about the v2 keys: every name points at something, and a locked table has its engine. */
 function checkV2(spec: TemplateSpec): string[] {
@@ -541,6 +547,7 @@ function checkV2(spec: TemplateSpec): string[] {
   for (const [i, row] of (spec.change?.rows ?? []).entries()) {
     for (const id of row.path ?? []) if (id !== "when" && !spec.setup?.steps.some((s) => s.id === id)) errors.push(`change.rows[${i}]: unknown step ${id}`);
   }
+  errors.push(...checkNotify(spec.notify, spec.layout?.home?.card, { tables: new Map(spec.collections.map((c) => [c.key, c])), engine: !!spec.engine }));
   return errors;
 }
 
@@ -550,8 +557,8 @@ const columnsOf = (step: AnswerStep | undefined): string[] => (step?.kind === "l
 // ---- what an app keeps of its template -----------------------------------------------------------------------------
 
 /**
- * What an app made from the spec keeps of it in `apps.config`, frozen then: `engine`, `setup`, `change`, `layout`, each
- * table's `data` and the catalogue its flows need (`minCatalogue`, when above 0). Null when it has none.
+ * What an app made from the spec keeps of it in `apps.config`, frozen then: `engine`, `setup`, `change`, `layout`,
+ * `notify`, each table's `data` and the catalogue its flows need (`minCatalogue`, when above 0). Null when it has none.
  */
 export function appConfigOf(spec: TemplateSpec): Record<string, unknown> | null {
   const data = Object.fromEntries(spec.collections.flatMap((c) => (c.data ? [[c.key, c.data] as const] : [])));
@@ -562,6 +569,7 @@ export function appConfigOf(spec: TemplateSpec): Record<string, unknown> | null 
     ...(spec.setup ? { setup: spec.setup } : {}),
     ...(spec.change ? { change: spec.change } : {}),
     ...(spec.layout ? { layout: spec.layout } : {}),
+    ...(spec.notify ? { notify: spec.notify } : {}),
     ...(Object.keys(data).length ? { data } : {}),
   };
   return Object.keys(config).length ? config : null;

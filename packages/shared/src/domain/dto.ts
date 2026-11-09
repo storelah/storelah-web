@@ -11,6 +11,7 @@ import type {
   UserRole,
   WritePolicy,
 } from "./enums";
+import type { CaptureOutcome } from "../capture/held-reason";
 
 /** An ISO 8601 timestamp, as JSON carries a Date. */
 export type IsoString = string;
@@ -168,6 +169,8 @@ export type CaptureResponse = {
   places?: HeldPlaceOption[];
   /** What was heard, as soon as speech-to-text returned it (the typed text for a typed entry); null before. */
   transcript?: string | null;
+  /** How it ended past its status, when that says more: `edit_refused` when the mic refused a change (the mic only adds). */
+  outcome?: CaptureOutcome | null;
 };
 
 /** One quota's use this week (src/lib/rate-limit-core.ts QuotaUsage). `limit` 0 means no quota. */

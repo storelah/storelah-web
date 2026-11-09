@@ -730,6 +730,12 @@ test("the pay month's status: on track, or how far over the plan's pace so far, 
   const just = spentSoFar(1016 - 32.49 * 10);
   assert.equal(just.onTrack, false);
   assert.equal(just.overPlan, rm(3));
+  // Home's apps page: the days after today, "9 days to payday" on the 15th of a pay month ending on the 24th.
+  assert.deepEqual([sample.daysLeft, sample.daysAfterToday], [10, 9]);
+  // As a share of the pace allowed before today (RM 688.26): 17% over, what a notification rule's 10% margin reads.
+  assert.equal(Math.round(sample.overPlanShare * 1000) / 1000, 0.171);
+  assert.equal(spentSoFar(406).overPlanShare, 0);
+  assert.ok(just.overPlanShare > 0 && just.overPlanShare < 0.01);
 });
 
 test("first month: the plan's pace starts on the day of setup", () => {

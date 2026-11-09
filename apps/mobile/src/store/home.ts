@@ -14,6 +14,11 @@ type HomeState = {
    */
   plus: boolean;
   /**
+   * The pager is on its first page, Home's apps page before the apps (what's due across them, and each app as a card).
+   * Only while there is an app; Home opens on the first app, not here, and selecting any app or the "+" page leaves it.
+   */
+  appsPage: boolean;
+  /**
    * Home is drawing the dock's capture rows in its Today card. Only then does the floating card stack step aside: with
    * no Today card (no apps, an app still loading or failed), captures keep their floating cards on Home too.
    */
@@ -22,6 +27,8 @@ type HomeState = {
   select: (slug: string) => void;
   /** Onto the "+" page. */
   selectPlus: () => void;
+  /** Onto the apps page. */
+  selectAppsPage: () => void;
   setInline: (inline: boolean) => void;
   /** Sign-out: the next account starts on its own first app. */
   reset: () => void;
@@ -31,14 +38,17 @@ export const useHomeStore = create<HomeState>()((set) => ({
   focused: false,
   slug: null,
   plus: false,
+  appsPage: false,
   inline: false,
   setFocused: (focused) => set((s) => (s.focused === focused ? s : { focused })),
-  select: (slug) => set((s) => (s.slug === slug && !s.plus ? s : { slug, plus: false })),
-  selectPlus: () => set((s) => (s.plus ? s : { plus: true })),
+  select: (slug) =>
+    set((s) => (s.slug === slug && !s.plus && !s.appsPage ? s : { slug, plus: false, appsPage: false })),
+  selectPlus: () => set((s) => (s.plus ? s : { plus: true, appsPage: false })),
+  selectAppsPage: () => set((s) => (s.appsPage ? s : { appsPage: true, plus: false })),
   setInline: (inline) => set((s) => (s.inline === inline ? s : { inline })),
   reset: () => {
     useScrollAnchors.setState({ anchors: {} });
-    set({ slug: null, plus: false });
+    set({ slug: null, plus: false, appsPage: false });
   },
 }));
 

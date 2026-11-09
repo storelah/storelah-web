@@ -1,7 +1,11 @@
 // Home's app half (`poc.html` homeInner, `.hsheet`): the logo sphere and the app's name with ‹ › beside it, the date, the
 // apps' cards on the one sideways Pager with each page its own height, then the dots and "Open ›".
 //
-// With an app, the pager ends on one more page, the "+" page (the owner's addition, in Home's own style): "New app" where
+// With an app, the pager starts on one more page, Home's apps page (`poc.html` appsGrid, ./AppsPage.tsx): "storelah"
+// where the name goes, what's due across the apps under "Notifications", each app as a card under "Apps"; a dot of its
+// own first in the dots, and no "Open ›". Home opens on the first app, one page to its right.
+//
+// It ends on one more page, the "+" page (the owner's addition, in Home's own style): "New app" where
 // the name goes, one card where an app's cards sit, a large "+" over "Templates", the whole card one button to the
 // templates gallery, and a small "+" mark after the dots, lit on it. No "Open ›" there. It is how a new app starts.
 //
@@ -36,6 +40,7 @@ import { Skeleton } from "@/ui/Skeleton";
 import { Text } from "@/ui/Text";
 import { AppThemeProvider, COLORS, HOME_TEXT, LookProvider, lookOf, RADII, SPACE } from "@/ui/tokens";
 
+import { AppsPage } from "./AppsPage";
 import { NameShine, useBinName } from "./BinFlight";
 import { dotWindow, HOME_HEAD, MAX_DOTS, SPHERE } from "./layout";
 import { glanceComponents, homeDate, homeSurface } from "./today";
@@ -43,17 +48,29 @@ import { glanceComponents, homeDate, homeSurface } from "./today";
 const NO_FILTERS: readonly string[] = [];
 /** The "+" page's name, where an app's goes, and its mark's in the dots. */
 const NEW_APP = "New app";
+/** The apps page's name, where an app's goes, and its dot's (`poc.html` HOME_NAME.apps). */
+export const APPS_PAGE_NAME = "storelah";
 /** The name's slide on ‹ › or a dot (`poc.html` homeGo). */
 const SLIDE = { from: 28, duration: 200, easing: EASE_PAGER };
 
 type SheetApp = { slug: string; name: string };
 
+/**
+ * Where a page is, in the pager's pages: the apps page (0), an app (1 … n, `app` its index in the apps) or the "+"
+ * page (n + 1). With no apps there are no pages.
+ */
+export function pageOf(index: number, appCount: number): { kind: "apps" | "app" | "plus"; app: number } {
+  if (index <= 0) return { kind: "apps", app: -1 };
+  if (index > appCount) return { kind: "plus", app: -1 };
+  return { kind: "app", app: index - 1 };
+}
+
 type Props = {
   /** The person's apps: the cards page through them. */
   apps: readonly SheetApp[];
-  /** The selected app in `apps`. */
+  /** The page in view: 0 the apps page, then each app of `apps` from 1, then the "+" page (pageOf). */
   index: number;
-  /** Selects an app, from the pager, ‹ › or a dot. */
+  /** Selects a page, from the pager, ‹ › or a dot. */
   onSelect: (index: number) => void;
   /** Opens the app page. */
   onOpen: (() => void) | null;
@@ -76,10 +93,12 @@ type Props = {
 
 export function TopSheet({ apps, index, onSelect, onOpen, onNew, today, children, leave, position, moving }: Props) {
   const { top } = useSafeAreaInsets();
-  const app = apps[index];
-  // The "+" page is the last one, after the apps; there is none with no apps.
-  const pages = apps.length > 0 ? apps.length + 1 : 0;
-  const plus = pages > 0 && index === apps.length;
+  // The apps page first, then the apps, then the "+" page; none with no apps.
+  const pages = apps.length > 0 ? apps.length + 2 : 0;
+  const at = pageOf(index, apps.length);
+  const app = at.kind === "app" ? apps[at.app] : undefined;
+  const plus = pages > 0 && at.kind === "plus";
+  const appsPage = pages > 0 && at.kind === "apps";
   const contentStyle = useAnimatedStyle(() => ({ opacity: Math.max(0, 1 - leave.get() * 2) }));
   /** The last step by ‹ › or a dot, and which way: the name slides in from there. */
   const [slide, setSlide] = useState({ dir: 0, n: 0 });
@@ -96,6 +115,7 @@ export function TopSheet({ apps, index, onSelect, onOpen, onNew, today, children
         <Header
           app={app}
           plus={plus}
+          appsPage={appsPage}
           today={today}
           slide={slide}
           arrows={apps.length > 0}
@@ -115,17 +135,22 @@ export function TopSheet({ apps, index, onSelect, onOpen, onNew, today, children
               onSwipe={onSelect}
               position={position}
               moving={moving}
-              renderPage={(at, { near, height }) => (
-                <View style={styles.page}>
-                  {!near ? (
-                    <View style={{ height }} />
-                  ) : at === apps.length ? (
-                    <NewAppCard onPress={onNew} />
-                  ) : (
-                    <AppCards app={apps[at]} />
-                  )}
-                </View>
-              )}
+              renderPage={(page, { near, height }) => {
+                const which = pageOf(page, apps.length);
+                return (
+                  <View style={styles.page}>
+                    {!near ? (
+                      <View style={{ height }} />
+                    ) : which.kind === "apps" ? (
+                      <AppsPage appCount={apps.length} />
+                    ) : which.kind === "plus" ? (
+                      <NewAppCard onPress={onNew} />
+                    ) : (
+                      <AppCards app={apps[which.app]} />
+                    )}
+                  </View>
+                );
+              }}
             />
           </GlanceOpenContext.Provider>
         ) : (
@@ -134,7 +159,7 @@ export function TopSheet({ apps, index, onSelect, onOpen, onNew, today, children
           </View>
         )}
         {!children && pages > 0 ? (
-          <Foot apps={apps} index={index} onDot={step} onOpen={plus ? null : onOpen} name={app?.name ?? ""} />
+          <Foot apps={apps} index={index} onDot={step} onOpen={app ? onOpen : null} name={app?.name ?? ""} />
         ) : null}
       </Animated.View>
     </View>
@@ -144,6 +169,7 @@ export function TopSheet({ apps, index, onSelect, onOpen, onNew, today, children
 function Header({
   app,
   plus,
+  appsPage,
   today,
   slide,
   arrows,
@@ -155,6 +181,8 @@ function Header({
   app: SheetApp | undefined;
   /** On the "+" page: "New app" where the name goes. */
   plus: boolean;
+  /** On the apps page: "storelah" where the name goes. */
+  appsPage: boolean;
   today: string;
   slide: { dir: number; n: number };
   arrows: boolean;
@@ -178,7 +206,7 @@ function Header({
   // A saved entry's paper ball lands in this name, which lights up as it does (BinFlight.tsx).
   const self = useRef<View>(null);
   useBinName(app?.slug ?? "", self);
-  const name = plus ? NEW_APP : (app?.name ?? "Storelah");
+  const name = plus ? NEW_APP : appsPage ? APPS_PAGE_NAME : (app?.name ?? "Storelah");
   return (
     <View style={styles.head}>
       <View style={styles.top}>
@@ -233,7 +261,7 @@ function Arrow({
   );
 }
 
-/** The dots, a page's way of saying where it is, and "Open ›". */
+/** The dots, a page's way of saying where it is (the apps page's first, then one per app, then the "+" mark), and "Open ›". */
 function Foot({
   apps,
   index,
@@ -247,31 +275,43 @@ function Foot({
   onOpen: (() => void) | null;
   name: string;
 }) {
-  // One dot per app, then the "+" mark for the last page (it takes a dot's room).
-  const plus = index === apps.length;
-  const { from, to } = dotWindow(apps.length, Math.min(index, apps.length - 1), MAX_DOTS - 1);
+  // The apps page's dot, one dot per app, then the "+" mark for the last page (it takes a dot's room).
+  const at = pageOf(index, apps.length);
+  const plus = at.kind === "plus";
+  // The window of app dots stays by the page in view: the first app's on the apps page, the last's on the "+" page.
+  const { from, to } = dotWindow(apps.length, plus ? apps.length - 1 : Math.max(0, at.app), MAX_DOTS - 2);
   return (
     <View style={styles.foot}>
       <View style={styles.footSide} />
       <View style={styles.dots} accessibilityRole="tablist" testID="home-dots">
+        <PressableScale
+          onPress={() => onDot(0)}
+          accessibilityRole="tab"
+          accessibilityLabel={APPS_PAGE_NAME}
+          accessibilityState={{ selected: at.kind === "apps" }}
+          style={styles.dotHit}
+          testID="home-apps-dot"
+        >
+          <View style={[styles.dot, at.kind === "apps" && styles.dotOn]} />
+        </PressableScale>
         {apps.slice(from, to).map((a, i) => {
-          const at = from + i;
+          const page = from + i + 1;
           return (
             <PressableScale
               key={a.slug}
-              onPress={() => onDot(at)}
+              onPress={() => onDot(page)}
               accessibilityRole="tab"
               accessibilityLabel={a.name}
-              accessibilityState={{ selected: at === index }}
+              accessibilityState={{ selected: page === index }}
               style={styles.dotHit}
               testID={`home-app-${a.slug}`}
             >
-              <View style={[styles.dot, at === index && styles.dotOn]} />
+              <View style={[styles.dot, page === index && styles.dotOn]} />
             </PressableScale>
           );
         })}
         <PressableScale
-          onPress={() => onDot(apps.length)}
+          onPress={() => onDot(apps.length + 1)}
           accessibilityRole="tab"
           accessibilityLabel={NEW_APP}
           accessibilityState={{ selected: plus }}

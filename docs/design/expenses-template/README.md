@@ -5,7 +5,8 @@ experience, feel and components." **Build to it. Don't reinterpret it.**
 
 - **The reference is [`poc.html`](./poc.html).** It is the working prototype (the "Templates" artifact): version 69,
   the founder's five comment rounds of 9 Nov 2026 on top of Expenses' v55 with v65's coloured header and glass buttons,
-  and To-do's v68. It holds Expenses and To-do, as one Home pages through both; To-do's design is
+  and To-do's v68, then Home's apps page (rounds 6 and 7, and the founder's comments of 10 Nov). It holds Expenses and
+  To-do, as one Home pages through both after its apps page; To-do's design is
   [its own README](../todo-template/README.md). Open it in a browser and click through it. When this page and the
   prototype disagree, the prototype wins, except for the limits at the end of this page.
 - **Its setup is version 66's model**, savings as an amount ("What's your saving plan?", RM 100 to RM 800 or your own),
@@ -15,6 +16,8 @@ experience, feel and components." **Build to it. Don't reinterpret it.**
   [`template-foundation.md`](../../architecture/template-foundation.md)): its cyan from the header to the receipt, the
   pay month as a sentence on the app page and Home, the reasoning in two sentences, the chart's planned band to today's
   bar and the calendar in To-do's design. The status bar's words stay dark on the cyan header, as on To-do's orange.
+- **Home's apps page and the notification rules** are revision 4 of both templates (no new cards): each template
+  declares what's due and what to store as data, `notify` in its spec ([`notifications.md`](../../architecture/notifications.md)).
 - **Terms** are in [`CONTEXT.md`](../../../CONTEXT.md). Use those words in code, copy and docs.
 - **Implementing a screen?** Screenshot it beside the prototype and iterate until they match.
 
@@ -87,6 +90,22 @@ Sep 630, Oct 300.
 
 - **Header:** logo sphere (the wordmark's "o", never the "s" avatar), app name 29/34, ‹ › on the right. Date below in
   lighter grey, 17/22.
+- **The apps page** (`appsGrid`), a first page left of the first app; a swipe right from the first app or ‹ reaches
+  it, and Home still opens on the first app. The dots count it. "storelah" where an app's name goes, ‹ greyed, no "Open"
+  and no receipt: the page and the dock's fade are its own white, and the fade glides to the next app's paper as the
+  pager moves.
+  - **"Notifications"** (17/22 semibold, ink), then what's due across the apps, as iOS draws a notification: a rounded
+    20 px card on `--surface`, no border, 72 high, 8 apart; a 38 px white tile (radius 10, faint shadow) with the app's
+    emoji (📝 To-do, 💸 Expenses); the app's name small and grey; when on the right ("13 Nov" in red for overdue, "8 pm",
+    "Today", "Tomorrow, 8 pm"); the subject bold; one line of detail, ellipsed. A to-do's detail is just its list,
+    "Work" or "Personal". Three show; the rest scroll, snapping to whole rows, fading at the foot. "Nothing due today."
+    with none. A tap opens the app. What the list holds is the templates' notification rules: each overdue to-do, oldest
+    first, then each due today by its time (tomorrow's once today's are done), each commitment leaving today, a limit
+    passed today.
+  - **"Apps"**, then one card per app, two a row: its colour (Expenses' cyan, To-do's orange) with a soft circle
+    pattern and a shine, 172 high, radius 24; its line icon and name in white; one big figure 34/38 with its caption
+    ("RM 21" left today, "4" due today); a white pill at its foot ("9 days to payday", "1 overdue" or "Nothing overdue").
+    A tap opens the app.
 - **One slide per app**, on a finger-following pager: its cards, its dots and "Open ›", and its receipt move together,
   so a swipe anywhere moves to the next app. Each slide is its own height, easing 250 ms. Expenses shows the pay month's
   sentence first (as on the app page, this cycle's; either chip opens the app page), then two cards: Today, then Daily

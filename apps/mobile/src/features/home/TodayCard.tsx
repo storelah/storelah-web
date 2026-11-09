@@ -58,6 +58,7 @@ import {
   cardAppSlug,
   cardEnding,
   cardLabel,
+  cardReason,
   cardTitle,
   dismissCard,
   ENDING_LOOK,
@@ -966,7 +967,8 @@ const JobRow = memo(function JobRow({ card, onDismiss, listAt }: JobRowProps) {
   /** How it ended, drawn as the floating card draws it. */
   const ending = cardEnding(card);
   const status = homeStage(card);
-  const outcome = failed && card.error ? `${status}. ${card.error}` : status;
+  const reason = cardReason(card, status);
+  const outcome = reason ? `${status}. ${reason}` : status;
   // Felt and announced when the row draws its tick.
   const latest = useCardOutcome(card, outcome, onDismiss);
   // Filed: the tick rests long enough to be read, then the row gives way to the entry itself, once the list has been
@@ -996,7 +998,7 @@ const JobRow = memo(function JobRow({ card, onDismiss, listAt }: JobRowProps) {
       <Row
         lead={lead}
         title={cardTitle(card) ?? (card.kind === "voice" ? "Recording" : "Entry")}
-        meta={failed && card.error ? `${status}. ${card.error}` : status}
+        meta={outcome}
         metaTone={ending === "failed" ? "bad" : "ink3"}
         // Everything the floating card would say (its waiting and late notes too), read as one element.
         label={cardLabel(card, cardTitle(card), status)}

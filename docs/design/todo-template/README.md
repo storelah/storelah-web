@@ -26,7 +26,8 @@ and revised it over five comment rounds on 9 Nov 2026 (prototype v69). **Build t
   theme.
 - **Terms** are in [`CONTEXT.md`](../../../CONTEXT.md): a **List** is one of To-do's tables, Work or Personal.
 - **The spec** is `packages/shared/src/templates/todo.ts`; how it's built is section 11 of
-  [`template-foundation.md`](../../architecture/template-foundation.md).
+  [`template-foundation.md`](../../architecture/template-foundation.md). Revision 4 adds its notification rules and
+  its card on Home's apps page, as data (`TODO_NOTIFY`, `TODO_CARD`; [`notifications.md`](../../architecture/notifications.md)).
 - **Implementing a screen?** Screenshot it beside the prototype and iterate until they match.
 
 ## How it should feel
@@ -73,6 +74,12 @@ Expenses' rules hold here too ([its README](../expenses-template/README.md)); th
 
 ### Home
 
+- **Home's apps page** (`appsGrid`, the side panel's "Home › Apps" jump), first, before Expenses and To-do: as
+  [Expenses' README](../expenses-template/README.md) says it. To-do's lines there are each overdue to-do (its day in
+  red), then each due today by its time ("8 pm", or "Today" with none), and, once today's are all done, tomorrow's
+  ("Tomorrow, 10 am"); each with 📝, To-do, its title, and its list alone ("Work", "Personal"), never its type. To-do's
+  card is orange: "4" due today, and "1 overdue" or "Nothing overdue" in its pill. At 08:00 one line is stored in
+  Notifications, "4 due today", while something is.
 - One slide per app, as Expenses: To-do's slide is the summary, the week card, the dots and "Open ›", then the receipt.
 - **The summary**, below, as on the app page: a count tapped opens To-do's page with its set shown in the week's fold.
 - **The week card**, below.

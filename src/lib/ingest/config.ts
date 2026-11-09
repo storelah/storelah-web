@@ -62,6 +62,11 @@ export type CaptureConfig = {
    * decision model gave its table at least this much itself (CAPTURE_THIN_SURE; 0 = never hold for it).
    */
   thinSure: number;
+  /**
+   * The mic only adds: an entry the decision says means to change, tick off or delete something already saved with at
+   * least this probability writes nothing and fails as EDIT_REFUSED (CAPTURE_EDIT_REFUSE_AT; above 1 = off).
+   */
+  editRefuseAt: number;
   /** How long a tenant's habits (past captures' shapes, their records' words) are reused in process (CAPTURE_HABITS_CACHE_MS). */
   habitsCacheMs: number;
   /** The longest the memory lookup may hold up DECIDE; slower lookups are dropped for this capture (CAPTURE_MEMORY_BUDGET_MS). */
@@ -99,6 +104,7 @@ export function captureConfig(): CaptureConfig {
     memoryBudgetMs: envNum("CAPTURE_MEMORY_BUDGET_MS", 150),
     habitsCacheMs: envNum("CAPTURE_HABITS_CACHE_MS", 300_000),
     thinSure: envNum("CAPTURE_THIN_SURE", 0.85),
+    editRefuseAt: envNum("CAPTURE_EDIT_REFUSE_AT", 0.6),
     calibration: process.env.CAPTURE_CALIBRATION !== "false",
     calibrationMin: envNum("CAPTURE_CALIBRATION_MIN", 20),
     calibrationPrior: envNum("CAPTURE_CALIBRATION_PRIOR", 8),
