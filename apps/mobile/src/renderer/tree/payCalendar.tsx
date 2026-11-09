@@ -21,10 +21,10 @@ import { useBound, useStateValue, useTree, type BlockProps } from "./bind";
 import type { Day, DayItem } from "./days";
 import { Sign } from "./icons";
 import { useDayLook } from "./look";
+import { WeekdayBar } from "./monthGrid";
 import { PagerStepContext } from "./pager";
 
 const WEEKDAYS = ["M", "T", "W", "T", "F", "S", "S"];
-const WEEKDAY_NAMES = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 type KeyItem = { label: string; tone: string; sign: "plus" | "minus" };
 /** Long enough for the pick's rows to have laid out, so the foot is measured with them. */
 const AFTER_LAYOUT_MS = 60;
@@ -134,17 +134,8 @@ export function PayCalendarBlock({ node }: BlockProps) {
   return (
     <CapTextScale max={1.3}>
       {bar ? (
-        <View
-          style={[styles.bar, { backgroundColor: look.weekdays }]}
-          accessibilityElementsHidden
-          importantForAccessibility="no-hide-descendants"
-        >
-          {WEEKDAY_NAMES.map((w) => (
-            <Text key={w} style={styles.barDay}>
-              {w}
-            </Text>
-          ))}
-        </View>
+        // Expenses' words in the page's ink: `--td-accent-ink` is To-do's alone.
+        <WeekdayBar fill={look.weekdays} ink={COLORS.ink} />
       ) : (
         <View style={styles.weekdays} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
           {WEEKDAYS.map((w, i) => (
@@ -201,23 +192,7 @@ const styles = StyleSheet.create({
   },
   grid: { flexDirection: "row", flexWrap: "wrap", rowGap: 2, marginTop: 2 },
   pad: { width: SEVENTH, height: 52 },
-  // `.tcal .cal-wd`: 30 high, round, 16 under the header, the names in medium; the dates 8 under it, 64 high.
-  bar: {
-    flexDirection: "row",
-    alignItems: "center",
-    height: 30,
-    marginTop: 16,
-    borderRadius: 10,
-    borderCurve: "continuous",
-  },
-  barDay: {
-    width: SEVENTH,
-    textAlign: "center",
-    fontFamily: FONTS.medium,
-    fontSize: 13,
-    lineHeight: 18,
-    color: COLORS.ink,
-  },
+  // To-do's design: the dates 8 under the weekday bar (`.tcal .cal-wd`), 64 high.
   gridUnderBar: { marginTop: 8 },
   tall: { height: 64, paddingTop: 6 },
   // `.tcal .tkey`: 4 under the grid, wrapping, each sign 11 with its word.

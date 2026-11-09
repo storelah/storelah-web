@@ -6,7 +6,7 @@ import type { BlockReadResult, BlockRow } from "@storelah/shared/records/compone
 import { useGlance } from "@/renderer/glance";
 
 import { useStateValue, useTree, type TreeNode } from "./bind";
-import { treeStore, type TreeStore } from "./store";
+import { keptKey, treeStore, type TreeStore } from "./store";
 import { isDone, readName } from "./todo";
 
 /**
@@ -75,8 +75,6 @@ export function setLeft(
   return read + Object.values(kept).filter((r) => !sent.has(r.row.id) && !isDone(r.row, doneField)).length;
 }
 
-/** Where a card keeps the rows ticked while a set shows: the phone's alone, apart on Home and on the app page. */
-const keptKey = (owner: string) => `${owner}:~kept`;
 type Kept = { set: string; rows: KeptRows };
 
 /**

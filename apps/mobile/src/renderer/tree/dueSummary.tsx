@@ -14,7 +14,7 @@
 // else "Nothing coming up"), "Speak into the app", and the speak button's wave in grey (`.tdempty`). Never on a
 // template's phone.
 import { useContext, useRef } from "react";
-import { Pressable, StyleSheet, View } from "react-native";
+import { StyleSheet, View } from "react-native";
 
 import { valueOf } from "@storelah/shared/blocks/bind";
 import { dueSaid } from "@storelah/shared/render/due-sentence";
@@ -31,6 +31,7 @@ import { WaveGlyph } from "./icons";
 import { toneColor } from "./look";
 import { TreeScrollContext } from "./scroll";
 import { handOff, stateKey } from "./store";
+import { Chip, SENTENCE_WORDS } from "./sentence";
 import { readName } from "./todo";
 
 /** The summary's own space: 4 above and below it, and the week card 20 under it (`.tdsum`, `.abody`'s gap). */
@@ -123,42 +124,26 @@ function DueSummary({ node, home }: BlockProps & { home: boolean }) {
     const tint = set.tone === "accent" ? look.accent : ink;
     const none = set.none ?? String(node.none);
     const words = `${left || none} ${set.word}${set.noun === false ? "" : ` ${left === 1 ? String(node.item) : String(node.items)}`}`;
-    const button = (
-      <Pressable
+    // The last count keeps its full stop, so it never wraps alone (`.tdend`).
+    const ended = (
+      <Chip
         key={set.key}
-        accessibilityRole="button"
-        accessibilityLabel={words}
-        accessibilityHint={
+        words={words}
+        fill={mixHex(tint, COLORS.bg, on ? (set.tone === "accent" ? 0.26 : 0.24) : 0.12)}
+        ink={ink}
+        stop={stop && i === counted.length - 1 ? stop : undefined}
+        hint={
           home
             ? `Opens them in ${bundle?.app.name ?? "the app"}`
             : on
               ? "Shows the day again"
               : "Shows them in the week"
         }
-        accessibilityState={{ selected: on }}
+        selected={on}
         onPress={() => pick(set)}
-        style={({ pressed }) => [
-          styles.count,
-          { backgroundColor: mixHex(tint, COLORS.bg, on ? (set.tone === "accent" ? 0.26 : 0.24) : 0.12) },
-          pressed ? styles.pressed : null,
-        ]}
         testID={`${node.id}-${set.key}`}
-      >
-        <Text style={[styles.words, { color: ink }]} numberOfLines={1}>
-          {words}
-        </Text>
-      </Pressable>
+      />
     );
-    // The last count keeps its full stop, so it never wraps alone (`.tdend`).
-    const ended =
-      stop && i === counted.length - 1 ? (
-        <View key={set.key} style={styles.ended}>
-          {button}
-          <Text style={styles.words}>{stop}</Text>
-        </View>
-      ) : (
-        button
-      );
     return i === 0
       ? [ended]
       : [
@@ -188,8 +173,6 @@ function DueSummary({ node, home }: BlockProps & { home: boolean }) {
   );
 }
 
-const WORDS = { fontFamily: FONTS.semibold, fontSize: 22, lineHeight: 30, letterSpacing: -0.3 } as const;
-
 const styles = StyleSheet.create({
   sentence: {
     flexDirection: "row",
@@ -199,10 +182,7 @@ const styles = StyleSheet.create({
     marginTop: ABOVE,
     marginBottom: BELOW,
   },
-  words: { ...WORDS, color: COLORS.ink },
-  ended: { flexDirection: "row", alignItems: "center" },
-  count: { height: 30, paddingHorizontal: 9, borderRadius: 9, borderCurve: "continuous", justifyContent: "center" },
-  pressed: { opacity: 0.7 },
+  words: { ...SENTENCE_WORDS, color: COLORS.ink },
   // `.tdempty`: 8 above, 16 at the sides, 4 under, centred; then the week 20 under it.
   empty: { alignItems: "center", paddingTop: 8, paddingHorizontal: 16, paddingBottom: 4, marginBottom: BELOW - 4 },
   emptyLine: { fontFamily: FONTS.semibold, fontSize: 20, lineHeight: 26, color: COLORS.ink, textAlign: "center" },

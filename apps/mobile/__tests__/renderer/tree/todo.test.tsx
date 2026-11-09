@@ -221,10 +221,19 @@ describe("the summary", () => {
     expect(screen.getByText("You have")).toBeTruthy();
     fireEvent.press(screen.getByTestId("summary-today"));
     expect(open).toHaveBeenCalledTimes(1);
-    // Home shows its day as always; the page opens with the set, after its own reset (resetPeriods).
+    // Home shows its day as always; the page opens with the set, after its own reset (resetPeriods), afresh: the rows
+    // the page kept for a set on an earlier visit don't come back with it.
     expect(screen.queryByTestId("day-set-list")).toBeNull();
+    const row = { id: "r9", seq: 9, data: { what: "Ticked before", date: TO_DO_TODAY, done: true } };
+    treeStore(SLUG)
+      .getState()
+      .setValue("k1:~kept", {
+        set: "today",
+        rows: { r9: { row, list: { label: "Work", rows: "$read.todayWork", tone: "list1" } } },
+      });
     resetPeriods(SLUG, [{ id: "k1", config: WEEK_CARD.config }]);
     expect(treeStore(SLUG).getState().values["k1:set"]).toBe("today");
+    expect(treeStore(SLUG).getState().values["k1:~kept"]).toBeUndefined();
   });
 });
 
