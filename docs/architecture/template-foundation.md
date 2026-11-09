@@ -1126,7 +1126,8 @@ two lists, Work and Personal, each to-do on its day. Its spec is `packages/share
 - **A to-do said with no day is today's.** The `date` field's description tells the model ("today when no day is said")
   and its `defaultNow` has the server fill today (APP_TZ) when the model leaves it out, in a capture, the voice agent's
   record and Claude's `add_entry` alike; a day or a time said is followed. The drawer's "No date" sends the day as none,
-  which `createRecord` keeps empty, so a person can still leave one undated by hand. `templates:upgrade` gives existing
+  which `createRecord` keeps empty for a person only (Claude's none is a blank, filled), so a person can still leave one
+  undated by hand. `templates:upgrade` gives existing
   To-do apps the field's new words and default (revision 3).
 - **Local sample.** `scripts/seed-todo-sample.ts` (behind `local-only.ts`) adopts To-do and adds Lim's to-dos around the
   server's today, each added when the prototype says; `MONEY_TODAY=2026-11-15` stands on the prototype's Sunday.

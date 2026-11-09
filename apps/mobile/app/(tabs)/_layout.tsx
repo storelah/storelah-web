@@ -15,7 +15,7 @@ import {
   FloatingTabBar,
   type FloatingTabBarProps,
 } from "@/features/shell/FloatingTabBar";
-import { FIRST_LOOK, HomeLooksContext, useHomeLooks } from "@/features/shell/home-looks";
+import { BLUE_SHARES, HomeLooksContext, useHomeLooks } from "@/features/shell/home-looks";
 import { HomeShownContext, useHomeShown } from "@/features/shell/home-shown";
 import { SessionPending } from "@/features/shell/SessionPending";
 import { useActivityHeartbeat } from "@/lib/activity";
@@ -36,7 +36,7 @@ export default function TabsLayout() {
   // How much of Home is on screen: Home writes it from its own transition (features/shell/home-shown.ts).
   const homeShown = useSharedValue(0);
   // Which app's look Home's receipt is in: Home writes it as it pages (features/shell/home-looks.ts).
-  const homeLooks = useSharedValue(FIRST_LOOK);
+  const homeLooks = useSharedValue(BLUE_SHARES);
   useActivityHeartbeat(state === "ready");
 
   // Still asking /api/me (a cold start): wait here, so a deep link such as storelah://notifications?entry=42 keeps its
