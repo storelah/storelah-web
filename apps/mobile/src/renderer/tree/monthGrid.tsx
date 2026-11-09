@@ -23,6 +23,26 @@ const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 /** Long enough for the picked date's lists to have laid out, so the foot is measured with them. */
 const AFTER_LAYOUT_MS = 60;
 
+/**
+ * "Mon" to "Sun" in a soft rounded bar of the app's colour (`poc.html` `.tcal .cal-wd`): over To-do's month and over
+ * Expenses' calendar in its design (payCalendar, `weekdays: "bar"`), each with its own fill and ink.
+ */
+export function WeekdayBar({ fill, ink }: { fill: string; ink: string }) {
+  return (
+    <View
+      style={[styles.weekdays, { backgroundColor: fill }]}
+      accessibilityElementsHidden
+      importantForAccessibility="no-hide-descendants"
+    >
+      {WEEKDAYS.map((w) => (
+        <Text key={w} style={[styles.weekday, { color: ink }]}>
+          {w}
+        </Text>
+      ))}
+    </View>
+  );
+}
+
 /** A list's badge: how many are still to do (`poc.html` `.lb`). */
 export function ListBadge({
   tone,
@@ -67,17 +87,7 @@ export function MonthGridBlock({ node }: BlockProps) {
   const out = (k: number) => <View key={`out-${k}`} style={[styles.cell, styles.out]} />;
   return (
     <CapTextScale max={1.3}>
-      <View
-        style={[styles.weekdays, { backgroundColor: day.weekdays }]}
-        accessibilityElementsHidden
-        importantForAccessibility="no-hide-descendants"
-      >
-        {WEEKDAYS.map((w) => (
-          <Text key={w} style={[styles.weekday, { color: day.todayInk }]}>
-            {w}
-          </Text>
-        ))}
-      </View>
+      <WeekdayBar fill={day.weekdays} ink={day.todayInk} />
       <View style={styles.grid} testID={node.id}>
         {monthCells(from, to).map((date, k) => {
           if (!date) return out(k);

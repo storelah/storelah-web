@@ -502,20 +502,6 @@ export function SummaryScreen({
 /** A part of the month's bar and its key row: commitments, savings or spending, by its tone. */
 export type NumbersPart = { label: string; amount: number; tone: "commit" | "save" | "spend" };
 
-/** Words with `**` runs in bold. */
-function Bolded({ text, style, bold }: { text: string; style: object; bold: object }) {
-  return (
-    <Text style={style} tabular>
-      {text.split("**").map((part, i) => (
-        // Each run carries the line's style: a nested house Text would otherwise take the body size.
-        <Text key={i} style={i % 2 === 1 ? [style, bold] : style}>
-          {part}
-        </Text>
-      ))}
-    </Text>
-  );
-}
-
 /**
  * "Your numbers" (`poc.html` v69 SCREENS.summary): each month's salary as one bar of commitments, savings and spending
  * under a bracket naming the salary, with a key row for each; this pay month in words, its dates and the sum; then the
@@ -602,7 +588,7 @@ export function NumbersScreen({
         </View>
       </View>
       <View style={styles.numbersCard} testID="flow-numbers-pay-month">
-        <Bolded text={say} style={styles.say} bold={styles.sayBold} />
+        <BoldLine text={say} style={styles.say} />
         <Text style={styles.when} tabular>
           {sub}
         </Text>
@@ -702,8 +688,7 @@ const styles = StyleSheet.create({
   salaryLabel: { fontFamily: FONTS.regular, fontSize: 16, lineHeight: 22, color: COLORS.ink2 },
   salaryValue: { fontFamily: FONTS.regular, fontSize: 16, lineHeight: 22, color: COLORS.ink },
   // `.spm`: what the pay month has, its dates 2 under it, then the sum under a hairline 12 below.
-  say: { fontFamily: FONTS.regular, fontSize: 20, lineHeight: 26, color: COLORS.ink },
-  sayBold: { fontFamily: FONTS.semibold },
+  say: { fontFamily: FONTS.regular, fontSize: 20, lineHeight: 26, color: COLORS.ink, fontVariant: ["tabular-nums"] },
   when: { marginTop: 2, fontFamily: FONTS.regular, fontSize: 14, lineHeight: 18, color: SECONDARY_TEXT },
   calc: {
     marginTop: 12,

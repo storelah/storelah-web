@@ -14,7 +14,7 @@ import type { TemplateSpec } from "@storelah/shared/templates/spec";
 import { activeTheme } from "@storelah/shared/theme/palettes";
 
 import { RecentRow } from "@/features/home/RecentRow";
-import { dayWord, homeDate, recentList, type RecentItem } from "@/features/home/today";
+import { dayWord, homeDate, homeOrder, recentList, type RecentItem } from "@/features/home/today";
 import { HOME_HEAD, SPHERE } from "@/features/home/layout";
 import { TornTop } from "@/features/home/TodayCard";
 import { GlanceContext } from "@/renderer/glance";
@@ -73,8 +73,8 @@ function HomePreviewImpl({
     const cards = previewOverview(spec, today, { memoKey });
     // Home's first card: a card, not the sentence above it, which a template's phone leaves out (`poc.html` homeCards).
     const onHome = cards
-      .filter((c) => homeOrderOf(c.comp.config) !== null && isCard(c.comp))
-      .sort((a, b) => homeOrderOf(a.comp.config)! - homeOrderOf(b.comp.config)!);
+      .filter((c) => homeOrder(c.comp) !== null && isCard(c.comp))
+      .sort((a, b) => homeOrder(a.comp)! - homeOrder(b.comp)!);
     return onHome[0] ?? cards[0] ?? null;
   }, [spec, today, memoKey]);
   const recent = useMemo((): RecentItem[] | null => {
@@ -247,12 +247,6 @@ function HomePreviewImpl({
 }
 
 export const HomePreview = memo(HomePreviewImpl);
-
-/** Where a card's template puts it on Home (`config.home.order`), else null. */
-const homeOrderOf = (config: unknown): number | null => {
-  const order = (config as { home?: { order?: unknown } } | null)?.home?.order;
-  return typeof order === "number" ? order : null;
-};
 
 /** Whether a component draws a card: any type but a `blocks` tree with no `card` block in it (the pay month's sentence). */
 function isCard(comp: { type: string; config: unknown }): boolean {

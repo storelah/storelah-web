@@ -46,13 +46,18 @@ function chipLook(chip: Part["chip"], look: AppLook): { fill: string; ink: strin
     : { fill: COLORS.surface2, ink: COLORS.ink };
 }
 
-/** A soft button round its words, with what stays right after it. */
-function Chip({
+/**
+ * A soft button round its words, with what stays right after it (`poc.html` `.tdsum button`, `.tdend`): the pay month's
+ * chips here, and To-do's counts (dueSummary), which also say what a tap does (`hint`) and whether theirs is shown.
+ */
+export function Chip({
   words,
   fill,
   ink,
   stop,
   label,
+  hint,
+  selected,
   onPress,
   testID,
 }: {
@@ -61,6 +66,8 @@ function Chip({
   ink: string;
   stop?: string;
   label?: string;
+  hint?: string;
+  selected?: boolean;
   onPress?: () => void;
   testID?: string;
 }) {
@@ -73,6 +80,8 @@ function Chip({
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={label ?? words}
+      accessibilityHint={hint}
+      accessibilityState={selected === undefined ? undefined : { selected }}
       onPress={onPress}
       style={({ pressed }) => [styles.chip, { backgroundColor: fill }, pressed ? styles.pressed : null]}
       testID={testID}
