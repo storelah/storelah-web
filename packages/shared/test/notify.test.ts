@@ -243,6 +243,8 @@ describe("threshold: a figure past a limit, once a period", () => {
       notices.filter((n) => n.rule === "over_today"),
       [{ appId: "exp", rule: "over_today", kind: "threshold", text: "You're RM 24 over today's limit.", dedupeKey: "notify:over_today:all:2026-11-15" }],
     );
+    // A few sen past it are said in sen, as the Today card says them: never "RM 0 over".
+    assert.deepEqual(expenses({ money: spentToday(21.33) }).notices.filter((n) => n.rule === "over_today").map((n) => n.text), ["You're RM 0.33 over today's limit."]);
   });
 
   test("once a pay month, past its margin: the period is the pay month under way", () => {
@@ -352,6 +354,9 @@ describe("Home's list and cards", () => {
     // Over today's limit: never a negative left.
     const over = aina({ spending: [...aina().spending, { date: TODAY, amount: rm(45) }] });
     assert.equal(expenses({ money: over }).card?.figure, "RM 0");
+    // With sen left, the sen, as the Expenses slide beside it shows them.
+    const someSpent = aina({ spending: [...aina().spending, { date: TODAY, amount: rm(0.5) }] });
+    assert.equal(expenses({ money: someSpent }).card?.figure, "RM 20.50");
     assert.deepEqual(cardOf({ figure: "$due.x", caption: "c", pill: [{ if: "$due.x", text: "{due.x} left" }, { text: "None" }] }, { due: { x: 0 } }), { figure: "0", caption: "c", pill: "None" });
   });
 

@@ -62,7 +62,8 @@ async function storedDays(tenantId: string, appIds: string[]): Promise<Map<strin
 /**
  * Every app of the tenant at a moment, in Home's order (newest first, as GET /api/apps): what its rules hold, the
  * notices they'd store and its card. `only: "notices"` (the scheduled job) works out just the rules that store a notice,
- * skips apps with none, and leaves cards out. An app whose reads fail is left out, and said in the log.
+ * skips apps with none, and leaves cards out. An app whose reads fail holds nothing and its card only its name (never
+ * figures it didn't read), and is said in the log.
  */
 export async function appsNow(tenantId: string, at: NotifyMoment, opts: { only?: "notices" } = {}): Promise<AppNowResult[]> {
   const forJob = opts.only === "notices";
@@ -73,7 +74,8 @@ export async function appsNow(tenantId: string, at: NotifyMoment, opts: { only?:
   const stored = forJob ? new Map<string, Record<string, string>>() : await storedDays(tenantId, wanted.filter((a) => a.notify).map((a) => a.app.id));
   return Promise.all(
     wanted.map(async ({ app, notify, card }): Promise<AppNowResult> => {
-      const empty: AppNowResult = { app, notify, now: evaluateApp({ appId: app.id, notify: null, card, at, tables: {}, reads: {} }) };
+      // Nothing due and no card figures: an app with neither rules nor a card, or one whose reads failed.
+      const empty: AppNowResult = { app, notify, now: evaluateApp({ appId: app.id, notify: null, card: null, at, tables: {}, reads: {} }) };
       if (!notify && !card) return empty;
       try {
         const own = cols.filter((c) => c.appId === app.id);

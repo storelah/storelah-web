@@ -130,6 +130,15 @@ describe("notification rules", { skip }, () => {
     assert.deepEqual(body.cards, [{ appSlug: to.slug, appName: "To-do", templateSlug: slug, figure: "4", caption: "due today", pill: "1 overdue" }]);
   });
 
+  test("an app whose reads fail holds nothing, and its card shows only its name, never figures it didn't read", async () => {
+    const to = await todo();
+    const work = to.ids.get("Fix the login bug on Android")!.table;
+    await lib.withTenant(to.tenantId, (tx) => tx.update(lib.t.collections).set({ key: "gone" }).where(lib.eq(lib.t.collections.id, work)));
+    const body = await lib.homeNow(to.tenantId, MORNING);
+    assert.deepEqual(body.entries, []);
+    assert.deepEqual(body.cards, [{ appSlug: to.slug, appName: "To-do", templateSlug: slug, figure: null, caption: null, pill: null }]);
+  });
+
   test("a tick or a delete anywhere takes its line off; once today's are done, tomorrow's show", async () => {
     const to = await todo();
     const bug = to.ids.get("Fix the login bug on Android")!;
@@ -165,7 +174,7 @@ describe("notification rules", { skip }, () => {
     const m = await money();
     const calm = await lib.homeNow(m.tenantId, MORNING);
     assert.equal(calm.entries.some((e) => e.rule === "over_today"), false);
-    assert.match(calm.cards[0].figure ?? "", /^RM \d+$/);
+    assert.match(calm.cards[0].figure ?? "", /^RM [\d,]+(\.\d{2})?$/);
     await spend(m.tenantId, m.app.tables.spending, 500);
     const over = await lib.homeNow(m.tenantId, MORNING);
     const line = over.entries.find((e) => e.rule === "over_today")!;
@@ -204,7 +213,7 @@ describe("notification rules", { skip }, () => {
     assert.equal(await lib.runNotifyTick(MORNING, { tenantId: m.tenantId }), 1);
     const [line] = await stored(m.tenantId);
     assert.equal(line.kind, "threshold");
-    assert.match(String(line.payload.text), /^You're RM \d+ over today's limit\.$/);
+    assert.match(String(line.payload.text), /^You're RM [\d,]+(\.\d{2})? over today's limit\.$/);
     assert.equal(await lib.runNotifyTick({ date: TODAY, time: "18:00" }, { tenantId: m.tenantId }), 0);
     assert.deepEqual((await stored(m.tenantId)).map((n) => n.key), ["notify:over_today:all:2026-11-15"]);
   });

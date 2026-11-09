@@ -386,7 +386,7 @@ export const EXPENSES_NOTIFY: NotifyConfig = {
       per: "day",
       subject: "Over today's limit",
       detail: ["{now.spentToday|rmShort} spent of {now.limit|rm}"],
-      notice: { text: "You're {now.overBy|rm} over today's limit." },
+      notice: { text: "You're {now.overBy|rmShort} over today's limit." },
     },
     {
       id: "over_plan",
@@ -401,10 +401,10 @@ export const EXPENSES_NOTIFY: NotifyConfig = {
   ],
 };
 
-/** Expenses on Home's apps page (`poc.html` appsGrid): what's left today, never under RM 0, and the days to payday. */
+/** Expenses on Home's apps page (`poc.html` appsGrid): what's left today with its sen, never under RM 0, and the days to payday. */
 export const EXPENSES_CARD: HomeCardConfig = {
   figure: "$now.left",
-  format: "rm",
+  format: "rmShort",
   min: 0,
   caption: "left today",
   pill: [{ text: "{now.daysAfterToday|days} to payday" }],

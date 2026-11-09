@@ -90,7 +90,8 @@ short still says how many. Home shows a day's threshold while it holds, and a pa
   order: overdue first, oldest first, then by day and time, timed ones first, apps and rules as given otherwise.
 - **The server**, `src/lib/notify/now.ts` `appsNow`: each app's frozen `notify` and `layout.home.card` from
   `apps.config` (runtime never reads the template), the planned reads run by `blockReads` on Postgres, and the money
-  engine's facts (`loadMoney`) for an app that runs it. One app's failure leaves that app out, logged by code.
+  engine's facts (`loadMoney`) for an app that runs it. One app's failure leaves its lines out and its card with only
+  its name, never figures it didn't read, logged by code.
 - **Home's route**, `GET /api/home/now` (`homeNow` in the shared contracts, `src/app/api/home/now/route.ts`):
   `{ day, entries, cards }`, every app's lines in one list and each app's card in Home's order (GET /api/apps').
 - **The scheduled job**, `src/lib/notify/tick.ts`, beside the payday job in the same web service, started from
@@ -130,7 +131,7 @@ A new kind or a new engine list is code: its schema in `rules.ts`, its checks in
 
 A to-do's detail is just its list, "Work" or "Personal": an overdue one says so only in its red date. Home's cards:
 To-do's figure is `{due.today}` "due today" with "1 overdue" or "Nothing overdue"; Expenses' is what's left today
-(never under RM 0) with how many days to payday.
+(`rmShort`: its sen when there are any, never under RM 0) with how many days to payday.
 
 ## Push
 

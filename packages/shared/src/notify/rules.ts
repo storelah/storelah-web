@@ -92,8 +92,8 @@ export const NotifySchema = closed({
   rules: Type.Array(NotifyRuleSchema, { minItems: 1, maxItems: 8 }),
 });
 
-/** The formats a card's figure takes. */
-const CARD_FORMATS = ["rm", "number"] as const;
+/** The formats a card's figure takes: `rmShort` shows sen when there are any, as the app's own figures do. */
+const CARD_FORMATS = ["rm", "rmShort", "number"] as const;
 
 /** An app on Home's apps page: one figure and its caption, then the first pill whose `if` holds, or that has none. */
 export const HomeCardSchema = closed({
