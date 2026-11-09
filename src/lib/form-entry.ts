@@ -43,3 +43,20 @@ export function editedRows(fields: readonly Pick<Field, "key">[], entries: reado
   const rows = entries.map((e) => givenValues(fields, e)).filter((r) => Object.keys(r).length > 0);
   return entries.length > 0 && rows.length === 0 ? null : rows;
 }
+
+/**
+ * The phone builds whose drawer sent To-do's "No date" as "" (catalogue 3, To-do's first, and 4); from catalogue 5 it
+ * sends null, which createRecord keeps empty for a person where a day left out is dated today (To-do's `defaultNow`).
+ */
+const BLANK_NO_DATE = { from: 3, below: 5 } as const;
+
+/**
+ * An entry as such a build sends it, in a newer build's words: its blanks as nulls, so the "No date" it sent still
+ * leaves the to-do undated. To every other field "" and null alike mean "not given" (givenValues), and those builds'
+ * other dates are never blank (Expenses' forms ask for one, and a form with none files for today). The web's entries,
+ * and every other build's, pass as they are. `catalogue` is the request's (templates/cache.ts catalogueOf).
+ */
+export function olderBuildBlanks(data: Readonly<Record<string, unknown>>, catalogue: number): Record<string, unknown> {
+  if (catalogue < BLANK_NO_DATE.from || catalogue >= BLANK_NO_DATE.below) return { ...data };
+  return Object.fromEntries(Object.entries(data).map(([k, v]) => [k, v === "" ? null : v]));
+}

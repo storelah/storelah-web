@@ -415,7 +415,7 @@ Everything below is drawn on mobile, except that `taskRows` has only its schema 
 | | "Why RM 21 a day" and its reasoning, two sentences with each figure a chip | `sheet`, `lines` with `style: "sentence"` (older builds: `reveal`) |
 | | Chart pager | `pager` |
 | | Columns, the planned zone, grey forecast bars, today's forecast behind it, Actual and Forecast, tips | `dayColumns` with `zone`, `forecast`, `futureCaption`, `legend` |
-| Calendar | **15** large over "November 2026", ‹ › stepping the pay months (revision 3) | `monthHeader` with `size: "day"`, `pick` |
+| Calendar | **15** large over "November 2026", ‹ › stepping the pay months (revision 3) | `monthHeader` with `size: "cycle"` (`day` over a pay month; older builds: its name), `pick` |
 | | Moved note, ended lines | `note` |
 | | Weekday bar, grid, month names, today, marks, selected date, the key under it | `payCalendar` with `weekdays: "bar"`, `key` |
 | | **14th November**, white cards opening in place, every thing bought over "Total spent", "Nothing spent" | `dayCards` with `head`, `spentRows` (a `days` read, rows tap `openRow`), `total` |
@@ -487,7 +487,9 @@ stop after the last (`stop`), and `caughtUp` when none of them is; `ahead`, valu
 on, tells that from `clear`. `dueSentence` is a new name so that a build on catalogue 4, whose `dueSummary` would say
 the new sets in revision 2's words, leaves it out (`optional`). The phone draws both names with one view. With no
 `since` (an older build ignores them): a set's `soon`, `oneDay`, `noun` and `none`; `weekTiles`' `dots`; `lines`'
-`style: "sentence"`; `payCalendar`'s `weekdays: "bar"` and `key`; `dayCards`' `total`; the tone `good`; the format
+`style: "sentence"`; `payCalendar`'s `weekdays: "bar"` and `key`; `monthHeader`'s `size: "cycle"`, which a build on
+catalogue 4 draws as the page's name, not as its `day` that named a pay month by the month it starts in; `dayCards`'
+`total`; the tone `good`; the format
 `ordinalShort` ("25th Oct"); a read period's `fromToday` and positive `offset`; and `money.today`'s `overPlan`, how far
 the spending before today is past the plan's pace, in whole ringgit (`poc.html` pmSum). Setup's `summary` step gained,
 with no `since`, a `title`, a `bar` (Commitments | Savings | Spending under "Salary RM 3,300", from rows with a `tone`)
@@ -1128,7 +1130,8 @@ two lists, Work and Personal, each to-do on its day. Its spec is `packages/share
   and its `defaultNow` has the server fill today (APP_TZ) when the model leaves it out, in a capture, the voice agent's
   record and Claude's `add_entry` alike; a day or a time said is followed. The drawer's "No date" sends the day as none,
   which `createRecord` keeps empty for a person only (Claude's none is a blank, filled), so a person can still leave one
-  undated by hand. `templates:upgrade` gives existing
+  undated by hand. A build on catalogue 3 or 4 sends it as "", which `POST /api/records` reads as none
+  (`form-entry.ts` olderBuildBlanks), so an older phone holding an upgraded To-do keeps it too. `templates:upgrade` gives existing
   To-do apps the field's new words and default (revision 3).
 - **Local sample.** `scripts/seed-todo-sample.ts` (behind `local-only.ts`) adopts To-do and adds Lim's to-dos around the
   server's today, each added when the prototype says; `MONEY_TODAY=2026-11-15` stands on the prototype's Sunday.
