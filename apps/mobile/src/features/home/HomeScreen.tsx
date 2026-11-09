@@ -11,7 +11,7 @@
 // "Open ›" opens the app page: it fades in over Home as the sheet's content fades out, driven by Home's own transition
 // progress, which also turns the tab bar's fade from the paper to the page in step (features/shell/home-shown.ts).
 import { useFocusEffect, useNavigation, useRouter } from "expo-router";
-import { useCallback, useEffect, useMemo, useRef } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AppState, StyleSheet, useWindowDimensions, View } from "react-native";
 import Animated, {
   useAnimatedReaction,
@@ -22,6 +22,7 @@ import Animated, {
   type SharedValue,
 } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { scheduleOnRN } from "react-native-worklets";
 import { useReanimatedTransitionProgress } from "react-native-screens/reanimated";
 
 import { localToday } from "@storelah/shared/format";
@@ -255,10 +256,16 @@ export function HomeScreen() {
   // Home under it does (a sign-in by link can leave two in the stack) may change it.
   const look = plus ? EXPENSES_LOOK : lookOf(app?.templateSlug);
   const position = useSharedValue(index);
+  const moving = useSharedValue(false);
   const picked = useRef(index);
-  useEffect(() => {
-    picked.current = index;
-  }, [index]);
+  // Standing still, the papers stand on the app picked: whenever it or the apps change, or Home lays out again. So no
+  // Home, however many a stack holds (a sign-in by link leaves two), keeps a place the pager no longer has. A drag or a
+  // glide (the pager's own effect has started it by now) has the say until it lands.
+  const settle = useCallback(() => {
+    if (!moving.get()) position.set(picked.current);
+  }, [moving, position]);
+  // The app picked, for the fade behind the dock while the pager is still.
+  const pickedAt = useSharedValue(index);
   const inView = useSharedValue(false);
   const looks = useHomeLooks();
   const pageLooks = useMemo(
@@ -266,6 +273,21 @@ export function HomeScreen() {
     [apps],
   );
   const lookAt = useMemo(() => lookIndexes(pageLooks), [pageLooks]);
+  useEffect(() => {
+    picked.current = index;
+    pickedAt.set(index);
+    settle();
+  }, [index, pageLooks, settle, pickedAt]);
+  // Each time the pager comes to rest, and each time Home comes back, the strip is drawn afresh (its key).
+  const [drawn, redraw] = useState(0);
+  const bump = useCallback(() => redraw((n) => n + 1), []);
+  useAnimatedReaction(
+    () => moving.get(),
+    (now, was) => {
+      if (was && !now) scheduleOnRN(bump);
+    },
+  );
+  useFocusEffect(bump);
   useFocusEffect(
     useCallback(() => {
       position.set(picked.current);
@@ -275,14 +297,21 @@ export function HomeScreen() {
     }, [position, looks, lookAt, inView]),
   );
   useAnimatedReaction(
-    () => (inView.get() ? sharesAt(position.get(), lookAt) : null),
+    () => (inView.get() ? sharesAt(moving.get() ? position.get() : pickedAt.get(), lookAt) : null),
     (shares) => {
       if (shares) looks.set(shares);
     },
     [lookAt],
   );
   const { width } = useWindowDimensions();
-  const slide = useAnimatedStyle(() => ({ transform: [{ translateX: -position.get() * width }] }));
+  const slide = useAnimatedStyle(() => {
+    // The pager's place while it moves (a glide's first frame comes before it says so, so until the place reaches the
+    // app), else the app picked itself. After a sign-in by link a view's animated style can stop reaching it, standing
+    // where it was first drawn while every value says otherwise (the dock's papers did the same): the strip is drawn
+    // afresh each time the pager comes to rest and Home comes back (its key), so it starts where it should stand.
+    const at = moving.get() || Math.abs(position.get() - index) > 0.001 ? position.get() : index;
+    return { transform: [{ translateX: -at * width }] };
+  }, [index, width]);
 
   const noApps = data != null && apps.length === 0;
   // The list draws the capture rows (while the app's bundle comes too); while it cannot (no apps, the app failed or has
@@ -298,9 +327,18 @@ export function HomeScreen() {
   return (
     <CapTextScale>
       <LookProvider look={look}>
-        <View style={[styles.screen, { backgroundColor: look.paper }]} onTouchStart={onTouch} testID="home-screen">
+        <View
+          style={[styles.screen, { backgroundColor: look.paper }]}
+          onTouchStart={onTouch}
+          onLayout={settle}
+          testID="home-screen"
+        >
           {pageLooks.length > 1 ? (
-            <Animated.View pointerEvents="none" style={[styles.papers, { width: width * pageLooks.length }, slide]}>
+            <Animated.View
+              key={drawn}
+              pointerEvents="none"
+              style={[styles.papers, { width: width * pageLooks.length }, slide]}
+            >
               {pageLooks.map((l, i) => (
                 <View key={i} style={{ width, backgroundColor: l.paper }} />
               ))}
@@ -336,6 +374,7 @@ export function HomeScreen() {
                       today={today}
                       leave={leave}
                       position={position}
+                      moving={moving}
                     >
                       {/* A failed refetch over cached data keeps the data (the list does the same); only nothing at all is a failure. */}
                       {isError && !data ? (

@@ -63,6 +63,8 @@ export type PagerProps = {
   controls?: (controls: PagerControls) => void;
   /** Where it is, in pages (1.5: halfway from the second to the third): see the top of this file. */
   position?: SharedValue<number>;
+  /** True while a drag or a glide moves it, for a caller that settles `position` itself when it isn't. */
+  moving?: SharedValue<boolean>;
   testID?: string;
 };
 
@@ -76,6 +78,7 @@ export function Pager({
   renderPage,
   controls,
   position,
+  moving: movingOut,
   testID,
 }: PagerProps) {
   const reduced = useReducedMotion();
@@ -95,7 +98,10 @@ export function Pager({
   const landing = useRef<ReturnType<typeof setTimeout> | null>(null);
   const eases = (swipe || glide) && !reduced;
   // A drag or a glide is under way: only then does `position` follow the scroll.
-  const moving = useSharedValue(false);
+  const ownMoving = useSharedValue(false);
+  const moving = movingOut ?? ownMoving;
+  // Gone mid-glide (its landing never comes), it leaves nothing moving.
+  useEffect(() => () => moving.set(false), [moving]);
   const standOn = useCallback(
     (at: number) => {
       moving.set(false);
