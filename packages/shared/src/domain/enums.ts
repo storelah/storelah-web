@@ -35,8 +35,12 @@ export type WritePolicy = (typeof WRITE_POLICIES)[number];
 export const POSTING_KINDS = ["repeat", "topup", "beside"] as const;
 export type PostingKind = (typeof POSTING_KINDS)[number];
 
-/** A line the money engine posts to Notifications (`notices.kind`), written in the writer's transaction. */
-export const NOTICE_KINDS = ["row_added", "top_up_added", "claude_changed", "source_held"] as const;
+/**
+ * A line posted to Notifications (`notices.kind`), written in the writer's transaction: the money engine's lines, and a
+ * notification rule's (docs/architecture/notifications.md), a `reminder` (a due rule's, once a day) or a `threshold`
+ * (once a period, when crossed).
+ */
+export const NOTICE_KINDS = ["row_added", "top_up_added", "claude_changed", "source_held", "reminder", "threshold"] as const;
 export type NoticeKind = (typeof NOTICE_KINDS)[number];
 
 /**

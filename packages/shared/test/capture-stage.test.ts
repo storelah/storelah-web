@@ -5,6 +5,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { routedApp, stepLabel, unsavedOf } from "../src/capture/capture-stage";
+import { captureOutcome } from "../src/capture/held-reason";
 
 const at = { table: "Expenses", app: "Money" };
 const routedAt = { table: "Expenses", app: "Money", appSlug: "money", collectionId: "col-1" };
@@ -45,4 +46,16 @@ test("a card that only asks a yes or no reads as its Notifications row: Check th
   const card = { needs: "details", result } as unknown as Parameters<typeof unsavedOf>[0];
   assert.deepEqual(unsavedOf(card), { state: "needs", text: "Check this" });
   assert.deepEqual(unsavedOf({ needs: "details" }), { state: "needs", text: "Add details" });
+});
+
+test("the mic only adds: a refused change says so in full, as a warning, never a failure", () => {
+  const refused = { capture: { status: "failed", decision: { editRefused: { p: 0.9 } }, collectionId: null } };
+  const card = { result: refused } as unknown as Parameters<typeof unsavedOf>[0];
+  assert.deepEqual(unsavedOf(card), { state: "refused", text: "The mic only adds. To change something, open it and edit it." });
+  assert.equal(captureOutcome(refused.capture), "edit_refused");
+  // A plain failure, a held entry or a saved one has no outcome past its status.
+  assert.equal(captureOutcome({ status: "failed", decision: {} }), null);
+  assert.equal(captureOutcome({ status: "needs_confirmation", decision: { editRefused: { p: 0.9 } } }), null);
+  const plain = { result: { capture: { status: "failed", decision: {}, collectionId: null } } } as unknown as Parameters<typeof unsavedOf>[0];
+  assert.deepEqual(unsavedOf(plain), { state: "failed", text: "Couldn't save" });
 });

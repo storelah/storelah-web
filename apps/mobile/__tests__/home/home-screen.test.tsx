@@ -314,7 +314,7 @@ beforeEach(() => {
   tableRows = null;
   moneyTotal = 19;
   mockPush.mockClear();
-  useHomeStore.setState({ focused: false, slug: null, plus: false });
+  useHomeStore.setState({ focused: false, slug: null, plus: false, appsPage: false });
 });
 
 type ReactTestInstance = ReturnType<typeof screen.getByTestId>;
@@ -422,11 +422,26 @@ describe("Home", () => {
       });
     });
 
-  it("steps through the apps by ‹ ›, then on to the + page, greyed at each end", () => {
+  const prev = () =>
+    act(() => {
+      fireEvent(screen.getByRole("button", { name: "Previous app" }), "accessibilityAction", {
+        nativeEvent: { actionName: "activate" },
+      });
+    });
+
+  it("steps through the apps by ‹ ›, from the apps page to the + page, greyed at each end", () => {
     show();
     expect(screen.getByTestId("home-sphere")).toBeOnTheScreen();
+    // Home opens on the first app; the apps page is one ‹ to its left, and ‹ is greyed there.
     expect(screen.getByTestId("home-title")).toHaveTextContent("Money");
+    expect(screen.getByRole("button", { name: "Previous app" })).not.toBeDisabled();
+    prev();
+    expect(useHomeStore.getState().appsPage).toBe(true);
+    expect(screen.getByTestId("home-title")).toHaveTextContent("storelah");
     expect(screen.getByRole("button", { name: "Previous app" })).toBeDisabled();
+    expect(screen.getByRole("tab", { name: "storelah", selected: true })).toBeOnTheScreen();
+    next();
+    expect(screen.getByTestId("home-title")).toHaveTextContent("Money");
     next();
     expect(useHomeStore.getState().slug).toBe("todos");
     expect(screen.getByTestId("home-title")).toHaveTextContent("To-dos");
@@ -454,7 +469,12 @@ describe("Home", () => {
     expect(screen.getByTestId("home-paper-top")).toBeOnTheScreen();
     // The dots, then the + mark lit, in the same row; only one + on Home, the card's.
     const dots = within(screen.getByTestId("home-dots"));
-    expect(dots.getAllByRole("tab").map((t) => t.props.accessibilityLabel)).toEqual(["Money", "To-dos", "New app"]);
+    expect(dots.getAllByRole("tab").map((t) => t.props.accessibilityLabel)).toEqual([
+      "storelah",
+      "Money",
+      "To-dos",
+      "New app",
+    ]);
     const card = screen.getByRole("button", { name: "Templates" });
     expect(within(card).getByText("Templates")).toBeOnTheScreen();
     expect(screen.getAllByTestId("home-new-card")).toHaveLength(1);
@@ -518,9 +538,9 @@ describe("Home", () => {
     act(() => client?.setQueryData(qk.apps, { apps: apps.filter((a) => a.slug !== "todos") }));
     await waitFor(() => expect(screen.getByTestId("home-title")).toHaveTextContent("Money"));
     const dots = within(screen.getByTestId("home-dots"));
-    expect(dots.getAllByRole("tab").map((t) => t.props.accessibilityLabel)).toEqual(["Money", "New app"]);
-    // One app: ‹ greyed, › to the + page.
-    expect(screen.getByRole("button", { name: "Previous app" })).toBeDisabled();
+    expect(dots.getAllByRole("tab").map((t) => t.props.accessibilityLabel)).toEqual(["storelah", "Money", "New app"]);
+    // One app: ‹ to the apps page, › to the + page.
+    expect(screen.getByRole("button", { name: "Previous app" })).not.toBeDisabled();
     next();
     expect(screen.getByTestId("home-title")).toHaveTextContent("New app");
   });

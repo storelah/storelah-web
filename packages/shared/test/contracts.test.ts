@@ -346,6 +346,31 @@ const FIXTURES: { [K in ContractName]: { request?: RequestOf<K>; query?: QueryOf
     request: { command: { kind: "newAmount", sourceId: uuid, from: "2026-10-25", amount: 350_000 } },
     response: { ok: true, changed: true },
   },
+  homeNow: {
+    response: {
+      day: "2026-11-15",
+      entries: [
+        {
+          id: `${uuid}:overdue:${uuid}`,
+          appSlug: "todo",
+          appName: "To-do",
+          emoji: "📝",
+          rule: "overdue",
+          kind: "overdue",
+          when: "13 Nov",
+          late: true,
+          subject: "Fix the login bug on Android",
+          detail: "Work",
+          recordId: uuid,
+          doneField: "done",
+        },
+      ],
+      cards: [
+        { appSlug: "todo", appName: "To-do", templateSlug: "todo", figure: "4", caption: "due today", pill: "1 overdue" },
+        { appSlug: "gym", appName: "Gym", templateSlug: null, figure: null, caption: null, pill: null },
+      ],
+    },
+  },
 };
 
 const errorsOf = (schema: TSchema, v: unknown) =>

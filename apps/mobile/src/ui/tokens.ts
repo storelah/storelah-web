@@ -409,6 +409,14 @@ export const HOME = {
   dockFade: `linear-gradient(to bottom, ${COLORS.paperClear} 0%, ${COLORS.paper} 100%)`,
   /** The dot under the tab in front (`poc.html` .tb.on .cur). */
   dockDot: "#6b97ff",
+  /** The apps page's rows' white tile and its faint shadow (`poc.html` .nic). */
+  noteTileShadow: "0 1px 2px rgba(0, 0, 0, 0.08), 0 0 0 0.5px rgba(0, 0, 0, 0.05)",
+  /** The foot of the apps page's list fading into the page while more is under it (`poc.html` .notes.more's mask). */
+  notesFade: "linear-gradient(to bottom, rgba(255, 255, 255, 0) 0%, #ffffff 100%)",
+  /** An app's card on the apps page: its soft circles and shine over its colour, and its top edge's light (`.appcard`). */
+  appCardPattern:
+    "linear-gradient(150deg, rgba(255, 255, 255, 0.32) 0%, rgba(255, 255, 255, 0.08) 32%, rgba(255, 255, 255, 0) 55%), radial-gradient(circle at 100% 0%, rgba(255, 255, 255, 0.14) 58px, transparent 59px), radial-gradient(circle at 0% 100%, rgba(255, 255, 255, 0.1) 76px, transparent 77px), radial-gradient(circle at 100% 100%, rgba(0, 0, 0, 0.06) 46px, transparent 47px)",
+  appCardShine: "inset 0 1px 0 rgba(255, 255, 255, 0.45)",
 } as const;
 
 /** The logo sphere's gradient (`poc.html` sphere). */
@@ -512,8 +520,23 @@ export const BLUE_LOOK: AppLook = {
   scale: BLUE_SCALE,
 };
 
+/**
+ * Home's apps page, its first page (`poc.html` appsGrid): no receipt, only the page's own white, so the dock fades into
+ * white over it, and anything drawn "on paper" there (the listening card) takes the page's own neutrals.
+ */
+export const APPS_PAGE_LOOK: AppLook = {
+  paper: COLORS.bg,
+  paperClear: "rgba(255, 255, 255, 0)",
+  paperInk: BASE_INK,
+  paperBold: false,
+  accent: COLORS.b2,
+  accentInk: COLORS.b2,
+  header: false,
+  scale: BLUE_SCALE,
+};
+
 /** Every look, in a fixed order: Home fades its dock into each by how much of it is on show. */
-export const APP_LOOKS: readonly AppLook[] = [EXPENSES_LOOK, TODO_LOOK, BLUE_LOOK];
+export const APP_LOOKS: readonly AppLook[] = [EXPENSES_LOOK, TODO_LOOK, BLUE_LOOK, APPS_PAGE_LOOK];
 
 /** The template slugs with a look of their own: Expenses (`personal-finance`) and To-do. */
 const TEMPLATE_LOOKS: Readonly<Record<string, AppLook>> = { "personal-finance": EXPENSES_LOOK, todo: TODO_LOOK };

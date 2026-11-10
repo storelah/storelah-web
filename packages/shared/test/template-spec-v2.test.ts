@@ -155,7 +155,7 @@ test("the published To-do passes the seed path with its preview: no errors, no w
     work: { writePolicy: "open", schemaLocked: true, signedFieldKey: null },
     personal: { writePolicy: "open", schemaLocked: true, signedFieldKey: null },
   });
-  assert.deepEqual(Object.keys(appConfigOf(TO_DO_SPEC) ?? {}).sort(), ["data", "layout", "minCatalogue"]);
+  assert.deepEqual(Object.keys(appConfigOf(TO_DO_SPEC) ?? {}).sort(), ["data", "layout", "minCatalogue", "notify"]);
 });
 
 test("a template's lists are open tables of its own, each once, and Recently added reads them", () => {

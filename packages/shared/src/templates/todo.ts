@@ -6,6 +6,7 @@
  * time and type. Published from the web's src/lib/templates/defaults.ts. Here because the tests of this package and the
  * phone read it too. Nothing that runs on the phone imports it: it reaches an app as a template, through the API.
  */
+import type { HomeCardConfig, NotifyConfig } from "../notify/rules";
 import type { TemplateSpec } from "./spec";
 
 /**
@@ -262,19 +263,47 @@ const drawer = (...fields: { field: string; default?: string }[]) => ({
   fields: [{ field: "what", placeholder: "Dentist", max: 60, empty: "Say what it is." }, ...fields, { field: "date" }, { field: "time" }],
 });
 
+/** Both lists: each to-do on its day and time, until it's ticked. */
+const LISTS_DUE = { tables: ["work", "personal"], date: "date", time: "time", done: "done" };
+/** Just its list, "Work" or "Personal" (the founder, 10 Nov): an overdue one says so only in its red date. */
+const LIST_ONLY = ["{item.list}"];
+
+/**
+ * To-do's notification rules (docs/architecture/notifications.md): what's overdue, what's due today, and tomorrow's
+ * once today's are all done, each a line on Home's apps page; and one stored line at 08:00, "4 due today".
+ */
+export const TODO_NOTIFY: NotifyConfig = {
+  emoji: "📝",
+  rules: [
+    { id: "overdue", kind: "due", from: LISTS_DUE, when: "overdue", subject: "{item.what}", detail: LIST_ONLY },
+    { id: "today", kind: "due", from: LISTS_DUE, when: "today", subject: "{item.what}", detail: LIST_ONLY, notice: { at: "08:00", text: "{due.today} due today" } },
+    { id: "tomorrow", kind: "due", from: LISTS_DUE, when: "tomorrow", unless: ["today"], subject: "{item.what}", detail: LIST_ONLY },
+  ],
+};
+
+/** To-do on Home's apps page (`poc.html` appsGrid): how many are due today, and how many are overdue. */
+export const TODO_CARD: HomeCardConfig = {
+  figure: "$due.today",
+  caption: "due today",
+  pill: [{ if: "$due.overdue", text: "{due.overdue} overdue" }, { text: "Nothing overdue" }],
+};
+
 export const TO_DO_SPEC: TemplateSpec = {
   specVersion: 2,
   // 2: prototype v68's week (the summary and its sets, today folded) and month (the date large, the key under the grid).
   // 3: v69's summary on Home too, with today's, tomorrow's and the rest of the week's sets, and the week's dots.
-  revision: 3,
+  // 4: the notification rules and Home's apps page's card (docs/architecture/notifications.md); the cards are 3's.
+  revision: 4,
   layout: {
     fixed: true,
     lists: ["work", "personal"],
     home: {
       recent: { heading: "Recently added", title: "what", due: "date", time: "time", done: "done" },
       entries: { table: "work", title: "what", value: [{ field: "date", prefix: "Due" }], day: "added" },
+      card: TODO_CARD,
     },
   },
+  notify: TODO_NOTIFY,
   app: { name: "To-do", slug: "todo", description: "Your Work and Personal to-dos, on the day they're due.", icon: "check", iconColor: "blue", color: "blue", themed: true },
   collections: [
     {

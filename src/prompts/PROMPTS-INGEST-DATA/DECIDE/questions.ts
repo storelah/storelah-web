@@ -50,6 +50,28 @@ const NONE_CRITERION = {
   not: "Never just because the entry is short, informal, has no verb, is partly misheard, or states a fact or a value instead of asking to save it.",
 };
 
+/** Option keys of the intent question: a new entry, or a change to one already saved (the mic only adds). */
+export const ADDS = "add";
+export const CHANGES = "change";
+
+/**
+ * Whether the entry adds something or means to change what is already saved. The mic only adds (the founder's decision
+ * of 10 Nov 2026): the pipeline writes nothing for a change (held-reason.ts EDIT_REFUSED). Narrow on purpose, as "none
+ * of these" is: a new entry that says it is done, or that something in the world changed, is still an entry.
+ */
+const INTENT_CRITERIA: ChoiceQuestion["criteria"] = {
+  [ADDS]: {
+    what: "Adds something new to keep: something bought or paid, money received, a to-do, a plan, a note, a value or a fact, in any form.",
+    not: "Not a request to alter, tick off or remove an entry that was saved before.",
+    examples: ["lunch twelve ringgit", "dentist Thursday 3pm", "called the bank, done", "petrol went up to 2.05 today"],
+  },
+  [CHANGES]: {
+    what: "Asks to change something already saved: a new value for an existing entry, a correction, marking an existing entry done or not done, moving it, or deleting or undoing it.",
+    not: "Never for a new entry, even one that says it is already done or that something changed in the world.",
+    examples: ["change the rent to 1,500", "delete yesterday's coffee", "mark the dentist done", "the lunch was 15 not 12", "remove the last one"],
+  },
+};
+
 /** A table as a routing option: its card, then what its newest entries look like (their real wording and values). */
 function tableOption(x: { col: CollectionCtx }, recent?: RecentRows): string {
   const rows = (recent?.get(x.col.id) ?? []).map((r) => summarizeRow(x.col.fields, r)).filter(Boolean);
@@ -59,6 +81,7 @@ function tableOption(x: { col: CollectionCtx }, recent?: RecentRows): string {
 /**
  * The questions, all answered in ONE request (Jev evaluates them in parallel):
  *   route            which table, over every table of every app plus "none of these", in ONE distribution
+ *   intent           add (a new entry) or change (something already saved: the mic only adds, so nothing is written)
  *   label:<t>:<f>    the value of every choice field of every table, or "not mentioned"
  *   pick:<role>      which parsed amount / date is THE one, only with `picks` and when the parsers found several
  *                    (see `parsed`). For a caller that builds the row from the parsed values (record.ts buildRecord
@@ -87,6 +110,11 @@ export function buildQuestions(apps: AppCtx[], parsed?: ParsedValues, ctx: Decid
         ? `Which of the person's tables should this spoken or typed entry be saved into? Each option says what an entry of that table holds. Choose the table whose entries the person is adding: values that match what a table holds (the kinds of numbers, units, dates and words it takes) point to that table, and a new item goes to the table that records such items, not to a table of details about existing ones. When the person's past entries like this one are listed, they show where such entries belong. ${LOOSE}`
         : `Is this spoken or typed entry something to keep in the "${tables[0]?.col.label ?? ""}" table? The option says what an entry of it holds. When the person's past entries like this one are listed, they show where such entries belong. ${LOOSE}`,
     criteria,
+  };
+  q.intent = {
+    type: "choice",
+    instructions: `Does this spoken or typed entry add something new to keep, or ask to change something the person already saved? ${LOOSE}`,
+    criteria: INTENT_CRITERIA,
   };
   for (const x of tables) {
     for (const f of x.col.fields) {

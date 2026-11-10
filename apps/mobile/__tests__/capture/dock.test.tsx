@@ -8,6 +8,7 @@ import * as Audio from "expo-audio";
 import { AccessibilityInfo, AppState, BackHandler } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 
+import { EDIT_REFUSED } from "@storelah/shared/capture/held-reason";
 import { NEEDS_NOTICE, type CaptureCard } from "@storelah/shared/capture/queue-core";
 
 import { DockOrb, DockOverlay, DockProvider, type DockRecorder } from "@/features/capture/Dock";
@@ -431,6 +432,41 @@ describe("JobCardStack", () => {
     expect(warning).toHaveBeenCalledTimes(1);
     warning.mockRestore();
     error.mockRestore();
+  });
+
+  it("the mic only adds: a capture meant to change something says so in full, felt as a warning", () => {
+    const warning = jest.spyOn(haptic, "warning");
+    const error = jest.spyOn(haptic, "error");
+    const announce = jest.spyOn(AccessibilityInfo, "announceForAccessibility");
+    const capture = {
+      id: "cap-1",
+      status: "failed",
+      decision: { editRefused: { p: 0.92 } },
+      entries: [],
+      collectionId: null,
+      error: EDIT_REFUSED,
+    };
+    const refused = card({
+      key: "r",
+      heard: "delete yesterday's coffee",
+      state: "failed",
+      error: EDIT_REFUSED,
+      result: { capture, outcome: "edit_refused" } as unknown as CaptureCard["result"],
+    });
+    expect(cardStatus(refused)).toBe("The mic only adds. To change something, open it and edit it.");
+    render(<JobCardStack cards={[refused]} onDismiss={() => {}} />);
+    const body = screen.getByTestId("job-card-body-r");
+    // Said once, in its own words: no "Couldn't save", and the reason isn't repeated under it.
+    expect(body).toHaveAccessibleName(`“delete yesterday's coffee”. ${EDIT_REFUSED}`);
+    expect(within(body).getAllByText(EDIT_REFUSED)).toHaveLength(1);
+    expect(screen.queryByText(/Couldn't save/)).toBeNull();
+    // Felt as a warning, never an error, and announced once.
+    expect(warning).toHaveBeenCalledTimes(1);
+    expect(error).not.toHaveBeenCalled();
+    expect(announce).toHaveBeenCalledWith(EDIT_REFUSED);
+    warning.mockRestore();
+    error.mockRestore();
+    announce.mockRestore();
   });
 
   it("titles a saved card by its entry", () => {

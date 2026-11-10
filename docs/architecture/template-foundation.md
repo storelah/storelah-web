@@ -442,6 +442,7 @@ Everything below is drawn on mobile, except that `taskRows` has only its schema 
 | | A to-do list with its check | `taskRows`, on today's `TaskRow` |
 | Home | Cards | Components, chosen by `config.home.order`, else `homeWidgets` and `glanceComponents` for old types |
 | | Header, card pager, dots, "Open ›" | Fixed |
+| | The apps page, first: "Notifications" over what's due across the apps, "Apps" over a card per app | Fixed, fed by each app's `notify` and `layout.home.card` through `GET /api/home/now` ([notifications.md](notifications.md)) |
 | | Entries half | Fixed, fed by `layout.home.entries`. Old apps derive it from the first table as `today.ts` does, and keep a row's check where `doneRule` or `flagRule` gives a rule. |
 | | Capture rows, following a filed capture, its flight | Fixed, as today, on every app |
 | | Floating bar and mic | Fixed |
@@ -891,7 +892,10 @@ two catch-up transactions.
 - **Other errors.** Back off through `attempts` and `retry_at`.
 
 **Notifications.** `notices(id, tenant_id, app_id, kind, payload jsonb, record_id, actor, dedupe_key, created_at)`, RLS, kinds
-`row_added`, `top_up_added`, `claude_changed`, `source_held`, written in the writer's transaction. Words go in
+`row_added`, `top_up_added`, `claude_changed`, `source_held`, written in the writer's transaction, and since the
+notification rules (2026-11-10, [notifications.md](notifications.md)) `reminder` and `threshold`, written once each by
+their dedupe key by the rules' own scheduled job (`src/lib/notify/tick.ts`, `NOTIFY_TICK_DISABLED`), capped and never in
+quiet hours. Words go in
 `packages/shared/src/logs/notification.ts`; app-row lines follow `poc.html` SCREENS.notifications. New `GET /api/notifications` merges notices
 with `captureLog` by keyset on `(shown_at, id)`. For `row_added` and `top_up_added`, `shown_at` and the date shown come from the
 live row through `record_id`, so a moved row's line follows the move. Everything else uses `created_at`. `/api/captures` stays
@@ -1153,6 +1157,12 @@ two lists, Work and Personal, each to-do on its day. Its spec is `packages/share
   catalogue 4 is no longer sent To-do, and one still holding an upgraded app draws the week without its summary.
   Expenses' revision 3 goes the same way (catalogue 5: its pay month's `sentence`). Revision 2's cards stay drawable
   (`packages/shared/test/expenses-r2.ts`, `todo-r2.ts`).
+- **Revision 4** (2026-11-10, Home's apps page): both templates gain their notification rules (`notify`) and their card
+  on Home's apps page (`layout.home.card`), as data ([notifications.md](notifications.md)); their cards are revision
+  3's. `appConfigOf` copies both into `apps.config`, so `templates:upgrade` brings every To-do and Expenses app them in
+  place with no change to its cards, rows or catalogue (`minCatalogue` stays 5: nothing a card draws is new, and an
+  older build ignores what it doesn't read). Expenses' over-plan rule reads the engine's `overPlanShare`, and its card's
+  pill `daysAfterToday`, two named figures of `money.today` beside `overPlan`.
 
 ## Rejected
 

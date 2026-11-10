@@ -73,7 +73,7 @@ import {
 import { lastTable, rememberLastTable } from "@/lib/ingest/schema-cache";
 import type { ParsedValues } from "@/lib/ingest/types";
 import { putObject } from "@/lib/storage/s3";
-import { CHECK_AMOUNTS, ONLY_PLACE_ERROR, repeatsQuestion, UNFILLED_PREFIX, type Unfilled } from "@/lib/held-reason";
+import { CHECK_AMOUNTS, EDIT_REFUSED, ONLY_PLACE_ERROR, repeatsQuestion, UNFILLED_PREFIX, type Unfilled } from "@/lib/held-reason";
 import { repeatsAlready } from "@/lib/money/repeats";
 import { STT_FAILED_MESSAGE, SttFailedError, sttUsesVocabulary, transcribe, type Transcription } from "./asr";
 import { stripVocabularyEcho } from "@/lib/ingest/vocab-echo";
@@ -87,7 +87,7 @@ import { extractModel, generateValidatedJson } from "./qwen";
 import { ensureFieldContexts } from "./field-context";
 import { askSameIncome } from "./same-income";
 import { fallbackUserPrompt, FALLBACK_SYSTEM_PROMPT } from "@/prompts/PROMPTS-INGEST-DATA/DECIDE/fallback";
-import { buildQuestions, decideState, NONE, pastEntriesBlock, UNKNOWN, type AppCtx, type DecideContext } from "@/prompts/PROMPTS-INGEST-DATA/DECIDE/questions";
+import { buildQuestions, CHANGES, decideState, NONE, pastEntriesBlock, UNKNOWN, type AppCtx, type DecideContext } from "@/prompts/PROMPTS-INGEST-DATA/DECIDE/questions";
 
 type CollectionCtx = Awaited<ReturnType<typeof listCollectionsCached>>["collections"][number];
 
@@ -140,6 +140,8 @@ export type Decision = {
   labels: Record<string, LabelDecision>;
   /** Every question answered, keyed as asked, with its full distribution: the audit trail. */
   answers: Answers;
+  /** How likely the entry means to change something already saved (the intent question's "change"): the mic only adds. */
+  editIntent: number;
   ms: number;
 };
 
@@ -343,6 +345,7 @@ function resolve(answers: Answers, apps: AppCtx[], model: string, ms: number, ev
     target,
     labels,
     answers,
+    editIntent: answers.intent?.probabilities[CHANGES] ?? (answers.intent?.choice === CHANGES ? answers.intent.confidence : 0),
     ms,
   };
 }
@@ -834,6 +837,13 @@ async function runCaptureInner(input: CaptureInput): Promise<CaptureResult> {
       timings.extractRecheckMs = out.reading.recheckMs;
     }
   };
+
+  // The mic only adds: an entry that means to change, tick off or delete something already saved writes nothing and is
+  // not held, whatever table won (held-reason.ts EDIT_REFUSED). A person changes an entry by opening it.
+  if (decision.editIntent >= cfg.editRefuseAt) {
+    decisionJson.editRefused = { p: Math.round(decision.editIntent * 100) / 100 };
+    return { capture: await finish(draft, { ...base(), status: "failed", decision: decisionJson, confidence: decision.targetConfidence, error: EDIT_REFUSED }) };
+  }
 
   // Held for confirmation (the record button opens a drawer to settle it by voice): "none of these" won but it is
   // probably an entry anyway, or a table won without enough calibrated confidence (under CAPTURE_AUTOSAVE_THRESHOLD).

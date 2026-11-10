@@ -116,6 +116,8 @@ export const CaptureView = Type.Object({
   suggestionFields: Type.Optional(Type.Record(Type.String(), Type.Array(Field))),
   places: Type.Optional(Type.Array(Json)),
   transcript: Type.Optional(Nullable(Type.String())),
+  /** How it ended past its status (capture/held-reason.ts captureOutcome): `edit_refused` when the mic refused a change. */
+  outcome: Type.Optional(Nullable(Type.String())),
 });
 const TableRow = Type.Object({
   id: Type.String(),
@@ -308,6 +310,44 @@ export const NotificationsPage = Type.Object({
   nextCursor: Nullable(Type.String()),
   now: Type.Optional(Iso),
   unsaved: Type.Optional(Type.Integer({ minimum: 0 })),
+});
+/**
+ * One line of Home's list (GET /api/home/now): what a notification rule holds now (notify/evaluate.ts, DueEntry).
+ * `kind` is the rule's `when` (overdue, today, tomorrow) or "crossed" for a threshold, and `late` draws `when` in red.
+ * `recordId` is the row it's about, none for a threshold; ticking `doneField` on that row takes the line off.
+ */
+export const DueNowEntry = Type.Object({
+  id: Type.String(),
+  appSlug: Type.String(),
+  appName: Type.String(),
+  /** What stands for the app on the row's white tile (its rules' `emoji`). */
+  emoji: Type.String(),
+  rule: Type.String(),
+  kind: Type.String(),
+  when: Type.String(),
+  late: Type.Boolean(),
+  subject: Type.String(),
+  detail: Type.String(),
+  recordId: Nullable(Type.String()),
+  doneField: Nullable(Type.String()),
+});
+/**
+ * An app on Home's apps page, in the order GET /api/apps keeps them: its figure, caption and pill as its template's
+ * `layout.home.card` words them, or null for an app whose template gives it none.
+ */
+export const HomeAppCard = Type.Object({
+  appSlug: Type.String(),
+  appName: Type.String(),
+  templateSlug: Nullable(Type.String()),
+  figure: Nullable(Type.String()),
+  caption: Nullable(Type.String()),
+  pill: Nullable(Type.String()),
+});
+/** GET /api/home/now: Home's apps page, what's due now across the apps (overdue first) and each app's card. `day` is the server's. */
+export const HomeNowResponse = Type.Object({
+  day: Day,
+  entries: Type.Array(DueNowEntry),
+  cards: Type.Array(HomeAppCard),
 });
 /** §4.2 #10: `action` checked by this schema, message "Unknown action.". */
 /** Where the device is, as POST /api/captures/:id { action: "locate" } sends it; `label` is the phone's own reverse geocode. */
@@ -689,6 +729,9 @@ export type NoticeRow = Static<typeof NoticeRow>;
 export type NotificationRow = Static<typeof NotificationRow>;
 export type NotificationsQuery = Static<typeof NotificationsQuery>;
 export type NotificationsPage = Static<typeof NotificationsPage>;
+export type DueNowEntry = Static<typeof DueNowEntry>;
+export type HomeAppCard = Static<typeof HomeAppCard>;
+export type HomeNowResponse = Static<typeof HomeNowResponse>;
 export type CaptureActionRequest = Static<typeof CaptureActionRequest>;
 export type CaptureActionResponse = Static<typeof CaptureActionResponse>;
 export type RecordRequest = Static<typeof RecordRequest>;
@@ -820,6 +863,8 @@ export const CONTRACTS = {
   // The money engine
   money: c("GET", "/api/apps/[slug]/money", null, MoneyResponse),
   numbers: c("POST", "/api/apps/[slug]/numbers", NumbersRequest, NumbersResponse),
+  // Home's apps page: the notification rules' "due now", and each app's card
+  homeNow: c("GET", "/api/home/now", null, HomeNowResponse),
 } satisfies Record<string, Contract>;
 
 export type ContractName = keyof typeof CONTRACTS;

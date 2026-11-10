@@ -1,6 +1,7 @@
 // Home, the first screen after sign-in (app/(tabs)/apps/index.tsx), built to `poc.html` homeInner: one app at a time,
-// paged through the person's apps in the order the apps list keeps, then one last "+" page whose card opens the
-// templates gallery, where a new app starts (the owner's addition; none with no apps). The app half (TopSheet): the header, the cards on the one
+// paged through the person's apps in the order the apps list keeps, after a first page, Home's apps page (what's due
+// across the apps and each app as a card, ./AppsPage.tsx; Home opens on the first app, one page to its right), then one
+// last "+" page whose card opens the templates gallery, where a new app starts (the owner's addition; none with no apps). The app half (TopSheet): the header, the cards on the one
 // Pager (ui/Pager.tsx), the dots and "Open ›". The Entries half (TodayCard): blue paper with a torn top, the page's one
 // list, which the app half scrolls with. The floating bar sits over it with the capture orb.
 //
@@ -35,6 +36,7 @@ import { lookIndexes, sharesAt, useHomeLooks } from "@/features/shell/home-looks
 import { useHomeShown } from "@/features/shell/home-shown";
 import { ReadOnlyNotice } from "@/features/shell/ReadOnlyNotice";
 import { useAppBundle, useApps } from "@/lib/api/queries/apps";
+import { useHomeNow } from "@/lib/api/queries/home";
 import { useSession } from "@/lib/auth/session";
 import { LINKS } from "@/lib/links";
 import { resetHome } from "@/renderer/tree/store";
@@ -45,7 +47,7 @@ import { haptic } from "@/ui/haptics";
 import { PortalScope } from "@/ui/Portal";
 import { EASE_UIKIT, SHEET_FADE_MS } from "@/ui/motion";
 import { CapTextScale } from "@/ui/Text";
-import { BLUE_LOOK, COLORS, LookProvider, lookOf, PaperInkProvider, SPACE } from "@/ui/tokens";
+import { APPS_PAGE_LOOK, BLUE_LOOK, COLORS, LookProvider, lookOf, PaperInkProvider, SPACE } from "@/ui/tokens";
 
 import { BinLayer } from "./BinFlight";
 import { ListenCard, ListeningHeader } from "./Listening";
@@ -151,16 +153,24 @@ export function HomeScreen() {
   const chosen = useHomeStore((s) => s.slug);
   const select = useHomeStore((s) => s.select);
   const selectPlus = useHomeStore((s) => s.selectPlus);
-  // The "+" page, after the apps: only once they are read and there is one, so it never flashes while they load. An
-  // app no longer there (deleted) falls back to the first.
+  const selectAppsPage = useHomeStore((s) => s.selectAppsPage);
+  // The apps page, before the apps, and the "+" page, after them: only once they are read and there is one, so neither
+  // flashes while they load. The pager's pages are the apps page (0), each app (1 … n) and the "+" page (n + 1). An app
+  // no longer there (deleted) falls back to the first.
   const plus = useHomeStore((s) => s.plus) && apps.length > 0;
-  const index = plus
-    ? apps.length
-    : Math.max(
-        0,
-        apps.findIndex((a) => a.slug === chosen),
-      );
-  const app = apps[index] ?? null;
+  const appsPage = useHomeStore((s) => s.appsPage) && apps.length > 0;
+  const index = appsPage
+    ? 0
+    : plus
+      ? apps.length + 1
+      : 1 +
+        Math.max(
+          0,
+          apps.findIndex((a) => a.slug === chosen),
+        );
+  const app = appsPage || plus ? null : (apps[index - 1] ?? null);
+  // The apps page's read, started with Home so it's there by the time a swipe reaches it.
+  const now = useHomeNow({ enabled: apps.length > 0 });
   const bundle = useAppBundle(app?.slug ?? "");
   useResetOnReturn(app?.slug ?? "", bundle.data?.components);
   const tipSlug = app?.slug ?? "";
@@ -187,29 +197,36 @@ export function HomeScreen() {
 
   const choose = useCallback(
     (i: number, silent = false) => {
-      if (i === apps.length && apps.length > 0) {
+      if (apps.length === 0) return;
+      if (i === 0) {
+        if (appsPage) return;
+        if (!silent) haptic.selection();
+        selectAppsPage();
+        return;
+      }
+      if (i === apps.length + 1) {
         if (plus) return;
         if (!silent) haptic.selection();
         selectPlus();
         return;
       }
-      const next = apps[i];
+      const next = apps[i - 1];
       if (!next || next.slug === app?.slug) return;
       // The person picked it; Home following a capture plays only that capture's own outcome.
       if (!silent) haptic.selection();
       select(next.slug);
     },
-    [apps, app?.slug, plus, select, selectPlus],
+    [apps, app?.slug, plus, appsPage, select, selectPlus, selectAppsPage],
   );
   const openTemplates = useCallback(() => router.push(LINKS.templates), [router]);
 
   // A capture filed into another app than the one in view, made while Home was in front: Home moves to it, so the
-  // entry is seen landing. One that landed while Home was hidden does not move it on the way back. The "+" page draws
-  // no rows and has no app of its own, so it follows the floating card's capture off the page.
+  // entry is seen landing. One that landed while Home was hidden does not move it on the way back. The "+" page and
+  // the apps page draw no rows and have no app of their own, so they follow the floating card's capture off the page.
   const followed = useRef(new Set<string>());
   const since = useRef(0);
   const focused = useHomeStore((st) => st.focused);
-  const following = plus && focused ? all : cards;
+  const following = (plus || appsPage) && focused ? all : cards;
   useEffect(() => {
     if (focused) since.current = Date.now();
   }, [focused]);
@@ -220,14 +237,15 @@ export function HomeScreen() {
       followed.current.add(card.key);
       const slug = cardAppSlug(card);
       const at = slug ? apps.findIndex((a) => a.slug === slug) : -1;
-      if (at >= 0 && slug !== app?.slug) choose(at, true);
+      if (at >= 0 && slug !== app?.slug) choose(at + 1, true);
     }
   }, [following, apps, app?.slug, choose]);
 
   const collection = bundle.data ? homeCollection(bundle.data, shown) : undefined;
-  // The "+" page has no app of its own: its date is the server's day, as the app before it read it.
+  // The "+" page has no app of its own: its date is the server's day, as the app before it read it. The apps page's is
+  // its own read's.
   const before = useAppBundle(plus ? (apps.at(-1)?.slug ?? "") : "");
-  const today = bundle.data?.today ?? before.data?.today ?? localToday();
+  const today = bundle.data?.today ?? before.data?.today ?? now.data?.day ?? localToday();
   const slug = app?.slug;
   // My data on the table the card names (it otherwise opens on the one picked there last).
   const tableKey = collection?.key;
@@ -254,7 +272,8 @@ export function HomeScreen() {
   // pushed over Home can't leave them between apps; Home coming back into view puts them on the app picked too.
   // The fade is Home's to set only while Home is in view: an app page sets its own (AppPage, onlyLook), and nothing a
   // Home under it does (a sign-in by link can leave two in the stack) may change it.
-  const look = plus ? BLUE_LOOK : lookOf(app?.templateSlug);
+  // The apps page has no receipt: the page's own white, behind it and behind the dock.
+  const look = appsPage ? APPS_PAGE_LOOK : plus ? BLUE_LOOK : lookOf(app?.templateSlug);
   const position = useSharedValue(index);
   const moving = useSharedValue(false);
   const picked = useRef(index);
@@ -269,7 +288,7 @@ export function HomeScreen() {
   const inView = useSharedValue(false);
   const looks = useHomeLooks();
   const pageLooks = useMemo(
-    () => [...apps.map((a) => lookOf(a.templateSlug)), ...(apps.length ? [BLUE_LOOK] : [])],
+    () => (apps.length ? [APPS_PAGE_LOOK, ...apps.map((a) => lookOf(a.templateSlug)), BLUE_LOOK] : []),
     [apps],
   );
   const lookAt = useMemo(() => lookIndexes(pageLooks), [pageLooks]);
@@ -353,7 +372,7 @@ export function HomeScreen() {
               cards={cards}
               onDismiss={dismiss}
               onOpenAll={openAll}
-              blank={plus}
+              blank={plus || appsPage}
               listening={
                 recording ? (
                   <>

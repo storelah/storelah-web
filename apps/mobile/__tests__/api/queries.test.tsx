@@ -13,7 +13,8 @@ import { useComponentData, useOverviewData } from "@/lib/api/queries/data";
 import { useAddColumn, useRemoveColumn } from "@/lib/api/queries/fields";
 import { qk } from "@/lib/api/queries/keys";
 import { useMe } from "@/lib/api/queries/me";
-import { useUpdateRecord } from "@/lib/api/queries/records";
+import { useHomeNow } from "@/lib/api/queries/home";
+import { useDeleteRecords, useUpdateRecord } from "@/lib/api/queries/records";
 
 jest.mock("@/lib/auth/client", () => ({ authClient: { getCookie: jest.fn(async () => "storelah.session=abc") } }));
 
@@ -246,6 +247,97 @@ describe("useUpdateRecord: a change shown at once in the collection's cached pag
         .catch(() => undefined);
     });
     expect(rows().find((r) => r.id === "x")?.data.done).toBe(false);
+  });
+});
+
+describe("Home's apps page: GET /api/home/now", () => {
+  const line = (id: string, recordId: string | null, doneField: string | null = "done") => ({
+    id,
+    appSlug: "todo",
+    appName: "To-do",
+    emoji: "📝",
+    rule: "today",
+    kind: "today",
+    when: "8 pm",
+    late: false,
+    subject: id,
+    detail: "Work",
+    recordId,
+    doneField,
+  });
+  const body = () => ({
+    day: "2026-11-15",
+    entries: [line("deck", "r1"), line("mum", "r2"), line("over", null, null)],
+    cards: [],
+  });
+  function setup() {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } });
+    client.setQueryData(qk.homeNow, body());
+    const wrap = ({ children }: { children: ReactNode }) => (
+      <QueryClientProvider client={client}>{children}</QueryClientProvider>
+    );
+    const lines = () => client.getQueryData<ReturnType<typeof body>>(qk.homeNow)!.entries.map((e) => e.id);
+    return { client, wrap, lines };
+  }
+
+  it("useHomeNow reads GET /api/home/now", async () => {
+    respond(200, body());
+    const { result } = renderHook(() => useHomeNow(), { wrapper: wrapper() });
+    await waitFor(() => expect(result.current.isSuccess).toBe(true));
+    expect(call().path).toBe("/api/home/now");
+    expect(result.current.data?.entries).toHaveLength(3);
+  });
+
+  it("a tick takes its line off at once, and a refusal puts it back", async () => {
+    const { wrap, lines } = setup();
+    const hook = renderHook(() => useUpdateRecord(), { wrapper: wrap });
+    let answer!: (r: Response) => void;
+    fetchMock.mockReturnValueOnce(new Promise<Response>((r) => (answer = r)));
+    let pending!: Promise<unknown>;
+    act(() => {
+      pending = hook.result.current
+        .mutateAsync({ id: "r1", collectionId: "work", data: { done: true } })
+        .catch(() => undefined);
+    });
+    await waitFor(() => expect(lines()).toEqual(["mum", "over"]));
+    await act(async () => {
+      answer(
+        new Response(JSON.stringify({ ok: false, error: "No" }), {
+          status: 422,
+          headers: { "content-type": "application/json" },
+        }),
+      );
+      await pending;
+    });
+    expect(lines()).toEqual(["deck", "mum", "over"]);
+  });
+
+  it("an edit that isn't a tick leaves the lines, and a delete takes its line off", async () => {
+    const { client, wrap, lines } = setup();
+    const update = renderHook(() => useUpdateRecord(), { wrapper: wrap });
+    respond(200, { ok: true, id: "r1" });
+    await act(async () => {
+      await update.result.current.mutateAsync({ id: "r1", collectionId: "work", data: { what: "Deck v2" } });
+    });
+    expect(lines()).toEqual(["deck", "mum", "over"]);
+    client.setQueryData(qk.homeNow, body());
+    const del = renderHook(() => useDeleteRecords("personal"), { wrapper: wrap });
+    let answer!: (r: Response) => void;
+    fetchMock.mockReturnValueOnce(new Promise<Response>((r) => (answer = r)));
+    let pending!: Promise<unknown>;
+    act(() => {
+      pending = del.result.current.mutateAsync(["r2"]);
+    });
+    await waitFor(() => expect(lines()).toEqual(["deck", "over"]));
+    await act(async () => {
+      answer(
+        new Response(JSON.stringify({ batchId: "b", count: 1 }), {
+          status: 200,
+          headers: { "content-type": "application/json" },
+        }),
+      );
+      await pending;
+    });
   });
 });
 

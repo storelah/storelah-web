@@ -7,6 +7,7 @@
  * src/lib/templates/defaults.ts. Here because the tests of this package and the phone read it too. Nothing that runs on
  * the phone imports it: it reaches an app as a template, through the API.
  */
+import type { HomeCardConfig, NotifyConfig } from "../notify/rules";
 import type { TemplateSpec } from "./spec";
 
 /** The prototype's tap details on Salary breakdown (`poc.html` COMMIT_TIP, SPENT_TIP). */
@@ -368,14 +369,57 @@ export const SALARY_BREAKDOWN = {
 const myr = { currency: "MYR" };
 const now = { defaultNow: true };
 
+/**
+ * Expenses' notification rules (docs/architecture/notifications.md): a commitment leaving today, a line on Home's apps
+ * page; today's spending past today's limit, stored once a day; and the pay month's spending before today more than 10%
+ * past the plan's pace (the engine's `overPlanShare`), stored once a pay month.
+ */
+export const EXPENSES_NOTIFY: NotifyConfig = {
+  emoji: "💸",
+  rules: [
+    { id: "leaving", kind: "due", from: { engine: "commitments" }, when: "today", subject: "{item.what} {item.amount|rmShort}", detail: ["Leaves today"] },
+    {
+      id: "over_today",
+      kind: "threshold",
+      value: "$now.spentToday",
+      over: "$now.limit",
+      per: "day",
+      subject: "Over today's limit",
+      detail: ["{now.spentToday|rmShort} spent of {now.limit|rm}"],
+      notice: { text: "You're {now.overBy|rmShort} over today's limit." },
+    },
+    {
+      id: "over_plan",
+      kind: "threshold",
+      value: "$now.overPlanShare",
+      over: 0.1,
+      per: "payMonth",
+      subject: "Over plan so far",
+      detail: ["{now.overPlan|rm} more than planned by now"],
+      notice: { text: "You're {now.overPlan|rm} over plan so far." },
+    },
+  ],
+};
+
+/** Expenses on Home's apps page (`poc.html` appsGrid): what's left today with its sen, never under RM 0, and the days to payday. */
+export const EXPENSES_CARD: HomeCardConfig = {
+  figure: "$now.left",
+  format: "rmShort",
+  min: 0,
+  caption: "left today",
+  pill: [{ text: "{now.daysAfterToday|days} to payday" }],
+};
+
 export const EXPENSES_V2: TemplateSpec = {
   specVersion: 2,
   // 2: prototype v55's pay month over four cards. 3: v69's sentence, two-sentence reasoning, To-do's calendar design and "Your numbers".
-  revision: 3,
+  // 4: the notification rules and Home's apps page's card (docs/architecture/notifications.md); the cards are 3's.
+  revision: 4,
   layout: {
     fixed: true,
-    home: { entries: { table: "expenses", title: "item", value: [{ field: "amount" }], day: "date" } },
+    home: { entries: { table: "expenses", title: "item", value: [{ field: "amount" }], day: "date" }, card: EXPENSES_CARD },
   },
+  notify: EXPENSES_NOTIFY,
   app: { name: "Expenses", slug: "finance", description: "What you can spend each day until your next payday.", icon: "wallet", iconColor: "green", color: "green", themed: true },
   collections: [
     {

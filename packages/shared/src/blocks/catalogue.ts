@@ -520,6 +520,7 @@ const TODAY_VALUES: Record<string, ValueKind> = {
   perDay: "money",
   length: "number",
   daysLeft: "number",
+  daysAfterToday: "number",
   pool: "money",
   limit: "money",
   left: "money",
@@ -534,6 +535,7 @@ const TODAY_VALUES: Record<string, ValueKind> = {
   cutDown: "bool",
   onTrack: "bool",
   overPlan: "money",
+  overPlanShare: "number",
 };
 
 const PAY_MONTH_VALUES: Record<string, ValueKind> = {
