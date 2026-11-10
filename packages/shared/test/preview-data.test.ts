@@ -268,7 +268,7 @@ test("To-do's week: each list's dated to-dos by day, done ones in the day's list
 
 // poc.html v68 tdSummary: "You have 1 overdue item and 16 upcoming items". Overdue is still to do and dated before today,
 // with no start; upcoming still to do and dated today or later, with no end. A rows read sends the soonest and how many.
-test("To-do's summary sets: what's left before today and from today on, undated and done ones in neither", async () => {
+test("To-do's summary sets: what's overdue, today's, tomorrow's and the rest of the week's; undated and done ones in none", async () => {
   const todo = (await defaultSpecs()).find((d) => d.slug === "todo")!;
   const tables = P.previewTables(todo.spec, previewRecords(todo.spec, TO_DO_TODAY), TO_DO_TODAY);
   const week = P.previewBlocks(tables.get("work")!, WEEK_CARD.config as unknown as BlocksConfig, TO_DO_TODAY, tables);
@@ -279,15 +279,19 @@ test("To-do's summary sets: what's left before today and from today on, undated 
   };
   assert.deepEqual(set("overWork"), { count: 1, rows: ["2026-11-13 Fix the login bug on Android"] });
   assert.deepEqual(set("overPersonal"), { count: 0, rows: [] });
-  assert.equal(set("upWork").count, 9);
-  assert.equal(set("upPersonal").count, 7);
+  // Sunday 15 November: two of each due today, tomorrow on next week's Monday, and nothing left of this week after it.
+  assert.equal(set("todayWork").count, 2);
+  assert.equal(set("todayPersonal").count, 2);
   // By day, then the timed ones first by their time, then by entry (tdByWhen): Call Mum at 8 pm before the groceries.
-  assert.deepEqual(set("upPersonal").rows.slice(0, 3), ["2026-11-15 Call Mum", "2026-11-15 Buy groceries", "2026-11-16 Collect parcel at Pos Laju"]);
-  assert.deepEqual(set("upWork").rows.slice(0, 2), ["2026-11-15 Review the pricing deck", "2026-11-15 Plan the week"]);
-  assert.equal(set("upWork").rows.at(-1), "2026-11-23 Demo day prep");
-  // Home's batch leaves the sets out: nothing on Home reads them.
+  assert.deepEqual(set("todayPersonal").rows, ["2026-11-15 Call Mum", "2026-11-15 Buy groceries"]);
+  assert.deepEqual(set("todayWork").rows, ["2026-11-15 Review the pricing deck", "2026-11-15 Plan the week"]);
+  assert.deepEqual(set("tomorrowPersonal").rows, ["2026-11-16 Collect parcel at Pos Laju"]);
+  assert.deepEqual([set("weekWork").count, set("weekPersonal").count], [0, 0]);
+  // What's ahead from today on, with no end.
+  assert.deepEqual([week.reads.aheadWork, week.reads.aheadPersonal], [{ kind: "value", value: 9 }, { kind: "value", value: 7 }]);
+  // Home's batch reads them too: its summary counts them.
   const home = P.previewBlocks(tables.get("work")!, WEEK_CARD.config as unknown as BlocksConfig, TO_DO_TODAY, tables, null, { surface: "home" });
-  assert.deepEqual(Object.keys(home.reads).sort(), ["personalLeft", "workLeft"]);
+  assert.deepEqual(Object.keys(home.reads).sort(), Object.keys(week.reads).sort());
 });
 
 test("a to-do never ticked is still to do, as Postgres counts it", () => {
@@ -302,8 +306,9 @@ test("a preview's rows were added when its spec says, and made-up times stand in
   const work = P.previewTables(todo.spec, previewRecords(todo.spec, TO_DO_TODAY), TO_DO_TODAY).get("work")!;
   const snooze = work.entries.find((e) => e.data.what === "Swipe to snooze on Home")!;
   assert.equal(new Date(snooze.created).toISOString(), "2026-11-15T01:31:00.000Z");
+  // With none given, nothing was added after the preview's now, a to-do due later included.
   const plain = P.previewTables({ collections: todo.spec.collections }, previewRecords(todo.spec, TO_DO_TODAY), TO_DO_TODAY).get("work")!;
-  assert.ok(plain.entries.every((e) => e.created < Date.parse(`${TO_DO_TODAY}T12:00:00+08:00`)));
+  assert.ok(plain.entries.every((e) => e.created <= Date.parse(`${TO_DO_TODAY}T12:00:00+08:00`)));
 });
 
 // One rule for a yes or no (records/filters.ts isYes): only true is yes, and one never set, or null, is no. A card's

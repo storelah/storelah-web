@@ -1,6 +1,6 @@
-// To-do's week and month (`poc.html` v68 tdSummary, tdWeekCard, tdMonthCard), drawn from Lim's sample on the prototype's
-// Sunday, 15 November: the summary and its sets in the week's fold; the week's table and the day picked, folding; the
-// month's date, badges and key and a date's lists, one open at a time; a tick and its Undo.
+// To-do's week and month (`poc.html` v69 tdSummary, tdWeekCard, tdMonthCard), drawn from Lim's sample on the prototype's
+// Sunday, 15 November: the summary and its sets in the week's fold, on Home too; the week's tiles, its dots and the day
+// picked, folding; the month's date, badges and key and a date's lists, one open at a time; a tick and its Undo.
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react-native";
 
 import type { BlocksConfig } from "@storelah/shared/registry/types/blocks";
@@ -11,6 +11,7 @@ import { MONTH_CARD, TO_DO_SPEC, WEEK_CARD } from "@storelah/shared/templates/to
 import { limSample, TO_DO_TODAY } from "@storelah/shared/templates/todo-sample";
 
 import { useFlowToast } from "@/features/numbers/FlowToast";
+import { resetPeriods, treeStore } from "@/renderer/tree/store";
 import type { Collection } from "@/renderer/views";
 
 import { drawCards, SLUG } from "../../../test-utils/tree-fixture";
@@ -68,35 +69,57 @@ beforeEach(() => {
 });
 
 describe("the summary", () => {
-  test("says what's overdue and what's coming up, each count a button", () => {
+  test("says what's overdue and what's due today, each count a button, the last with its full stop", () => {
     draw(WEEK_CARD);
     const sentence = within(screen.getByTestId("summary"));
     expect(sentence.getByText("You have")).toBeTruthy();
     expect(sentence.getByText("and")).toBeTruthy();
     expect(screen.getByTestId("summary-overdue").props.accessibilityState).toEqual({ selected: false });
     expect(sentence.getByText("1 overdue item")).toBeTruthy();
-    expect(sentence.getByText("16 upcoming items")).toBeTruthy();
+    expect(sentence.getByText("4 due today")).toBeTruthy();
+    expect(sentence.getByText(".")).toBeTruthy();
+    expect(sentence.queryByText(/upcoming/)).toBeNull();
+    expect(sentence.queryByText(/caught up/)).toBeNull();
   });
 
-  test("a count shows its set in the week's fold, by day, and brings the week under the bar", () => {
+  test("none due today says tomorrow's; none this week says it's all caught up, in green after what's overdue", () => {
+    type Rows = typeof lim.work.rows;
+    const later = (date: string) => (rows: Rows) => rows.map((r) => (r.date === "2026-11-15" ? { ...r, date } : r));
+    const sample = (move: (rows: Rows) => Rows) => {
+      const moved = previewTables(spec, { work: move(lim.work.rows), personal: move(lim.personal.rows) }, TO_DO_TODAY);
+      return previewBlocks(
+        moved.get("work")!,
+        WEEK_CARD.config as unknown as BlocksConfig,
+        TO_DO_TODAY,
+        moved,
+      ) as unknown as Record<string, unknown>;
+    };
+    // Today's moved to a later week: tomorrow's (the standup, the design review and Pos Laju) is said.
+    draw(WEEK_CARD, sample(later("2026-11-30")));
+    expect(screen.getByText("3 due tomorrow")).toBeTruthy();
+    // Nothing left this week (on a Sunday, after tomorrow there's none of it): caught up, after the overdue one.
+    const caught = blocks(WEEK_CARD.config) as { reads: Record<string, unknown> };
+    for (const read of ["todayWork", "todayPersonal", "tomorrowWork", "tomorrowPersonal"])
+      caught.reads[read] = { kind: "rows", rows: [], count: 0 };
+    draw(WEEK_CARD, caught as unknown as Record<string, unknown>);
+    expect(screen.getByText("1 overdue item")).toBeTruthy();
+    expect(screen.getByTestId("summary-caught-up").props.children).toBe("You're all caught up this week.");
+    expect(screen.queryByText("and")).toBeNull();
+    // With nothing overdue either, the green line alone, while there's still something later on.
+    caught.reads.overWork = { kind: "rows", rows: [], count: 0 };
+    draw(WEEK_CARD, caught as unknown as Record<string, unknown>);
+    expect(screen.queryByText("You have")).toBeNull();
+    expect(screen.getByTestId("summary-caught-up")).toBeTruthy();
+  });
+
+  test("a count shows its set in the week's fold, a day's with no day over it, and brings the week under the bar", () => {
     const { scroll } = draw(WEEK_CARD);
-    fireEvent.press(screen.getByTestId("summary-upcoming"));
-    expect(screen.getByTestId("summary-upcoming").props.accessibilityState).toEqual({ selected: true });
+    fireEvent.press(screen.getByTestId("summary-today"));
+    expect(screen.getByTestId("summary-today").props.accessibilityState).toEqual({ selected: true });
     expect(scroll.toCard).toHaveBeenCalledWith("k1", expect.any(Number));
-    expect(screen.getByLabelText("Upcoming, 16 to-dos")).toBeTruthy();
+    expect(screen.getByLabelText("Today, 4 to-dos")).toBeTruthy();
     const set = within(screen.getByTestId("day-set-list"));
-    expect(set.getAllByText(/^(Today|Tomorrow|\w+day \d+\w\w \w{3})$/).map((t) => t.props.children)).toEqual([
-      "Today",
-      "Tomorrow",
-      "Tuesday 17th Nov",
-      "Wednesday 18th Nov",
-      "Thursday 19th Nov",
-      "Friday 20th Nov",
-      "Saturday 21st Nov",
-      "Sunday 22nd Nov",
-      "Monday 23rd Nov",
-      "Tuesday 24th Nov",
-    ]);
+    expect(set.queryAllByText(/^(Today|Tomorrow|\w+day \d+\w\w \w{3})$/)).toHaveLength(0);
     // Today's, timed first and soonest first across the lists, each with its list and type.
     const today = set.getAllByText(/^(Review the pricing deck|Call Mum|Plan the week|Buy groceries)$/);
     expect(today.map((t) => t.props.children)).toEqual([
@@ -110,7 +133,7 @@ describe("the summary", () => {
     // No day is picked while it shows.
     expect(screen.getByTestId("tile-2026-11-15").props.accessibilityState).toEqual({ selected: false });
     // The same count again goes back to the day.
-    fireEvent.press(screen.getByTestId("summary-upcoming"));
+    fireEvent.press(screen.getByTestId("summary-today"));
     expect(screen.getByLabelText("Today 15th Nov")).toBeTruthy();
   });
 
@@ -155,7 +178,7 @@ describe("the summary", () => {
     await waitFor(() => expect(patches()).toHaveLength(2));
     fireEvent.press(screen.getByTestId("summary-overdue"));
     expect(screen.queryByText("no overdue items")).toBeNull();
-    expect(screen.getByText("16 upcoming items")).toBeTruthy();
+    expect(screen.getByText("4 due today")).toBeTruthy();
   });
 
   test("the toast's Undo opens a row the set keeps at once, as a tick there does", async () => {
@@ -187,25 +210,44 @@ describe("the summary", () => {
     expect(screen.queryByText("You have")).toBeNull();
   });
 
-  test("is drawn on the app page only", () => {
+  test("is drawn on Home too, where a count opens the app page with its set shown", () => {
+    const open = jest.fn();
     drawCards(
       [{ config: WEEK_CARD.config as Record<string, unknown>, data: blocks(WEEK_CARD.config), table: WORK }],
       undefined,
       true,
+      open,
     );
-    expect(screen.queryByText("You have")).toBeNull();
-    expect(screen.getByTestId("tile-2026-11-15")).toBeTruthy();
+    expect(screen.getByText("You have")).toBeTruthy();
+    fireEvent.press(screen.getByTestId("summary-today"));
+    expect(open).toHaveBeenCalledTimes(1);
+    // Home shows its day as always; the page opens with the set, after its own reset (resetPeriods), afresh: the rows
+    // the page kept for a set on an earlier visit don't come back with it.
+    expect(screen.queryByTestId("day-set-list")).toBeNull();
+    const row = { id: "r9", seq: 9, data: { what: "Ticked before", date: TO_DO_TODAY, done: true } };
+    treeStore(SLUG)
+      .getState()
+      .setValue("k1:~kept", {
+        set: "today",
+        rows: { r9: { row, list: { label: "Work", rows: "$read.todayWork", tone: "list1" } } },
+      });
+    resetPeriods(SLUG, [{ id: "k1", config: WEEK_CARD.config }]);
+    expect(treeStore(SLUG).getState().values["k1:set"]).toBe("today");
+    expect(treeStore(SLUG).getState().values["k1:~kept"]).toBeUndefined();
   });
 });
 
 describe("the week", () => {
-  test("its month and which week it is; each tile says what's still to do in each list, or Free, or All done", () => {
+  test("its month and which week it is; each tile says what's still to do in each list, or a tick, Free or All done", () => {
     draw(WEEK_CARD);
     expect(screen.getAllByText("November").length).toBeGreaterThan(0);
     expect(screen.getAllByText("This week").length).toBeGreaterThan(0);
     const tile = (date: string) => within(screen.getByTestId(`tile-${date}`));
-    expect(tile("2026-11-09").getByText("Free")).toBeTruthy();
-    expect(tile("2026-11-12").getByText("All done")).toBeTruthy();
+    // A tick with no words: grey with nothing that day, in the app's colour when all are done, each read out.
+    expect(tile("2026-11-09").getByLabelText("Free")).toBeTruthy();
+    expect(tile("2026-11-09").queryByText("Free")).toBeNull();
+    expect(tile("2026-11-12").getByLabelText("All done")).toBeTruthy();
+    expect(tile("2026-11-12").queryByText("All done")).toBeNull();
     expect(tile("2026-11-13").getByText("Work")).toBeTruthy();
     expect(tile("2026-11-13").getByText("1")).toBeTruthy();
     expect(tile("2026-11-15").getByText("Today")).toBeTruthy();
@@ -214,7 +256,12 @@ describe("the week", () => {
     expect(screen.getByLabelText("Today 15: 2 Work, 2 Personal to do")).toBeTruthy();
   });
 
-  test("today has a red badge of what's still to do in both lists", () => {
+  test("a dot for each week of the month, the week on show a dash, following the arrows", async () => {
+    draw(WEEK_CARD);
+    expect(screen.getAllByLabelText("Week 2 of 4 in November").length).toBeGreaterThan(0);
+  });
+
+  test("today has a badge in the app's colour of what's still to do in both lists", () => {
     draw(WEEK_CARD);
     // VoiceOver reads the day's counts; the badge is for the eye.
     const hidden = { includeHiddenElements: true };
@@ -333,14 +380,14 @@ describe("the month", () => {
     expect(screen.getByLabelText("Thursday 12 November: all done")).toBeTruthy();
   });
 
-  test("the months either side fill the first and last weeks, greyed and not tappable", () => {
+  test("the months either side aren't shown: their cells in the first and last weeks stay empty", () => {
     draw(MONTH_CARD);
-    // November 2026 starts on a Sunday: 26 to 31 October before it, 1 to 6 December after it.
+    // November 2026 starts on a Sunday: 26 to 31 October before it, 1 to 6 December after it, none of them drawn.
     expect(screen.queryByTestId("date-2026-10-31")).toBeNull();
     const grid = within(screen.getAllByTestId("grid")[0]);
     const hidden = { includeHiddenElements: true };
-    expect(grid.getAllByText("31", hidden).length).toBe(1);
-    expect(grid.getAllByText("6", hidden).length).toBe(2);
+    expect(grid.queryAllByText("31", hidden)).toHaveLength(0);
+    expect(grid.getAllByText("6", hidden)).toHaveLength(1);
   });
 
   test("the date picked takes the header; another month shows its name over its year", async () => {

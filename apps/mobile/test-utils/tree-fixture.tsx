@@ -1,5 +1,5 @@
 // A card's tree drawn the way the app page draws it: through the blocks view, with a fresh app store.
-import { GlanceContext } from "@/renderer/glance";
+import { GlanceContext, GlanceOpenContext } from "@/renderer/glance";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render } from "@testing-library/react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
@@ -52,7 +52,7 @@ export function Card({ config, data, id = "k1", slug = SLUG, table = col }: Draw
   return <Blocks data={data} ctx={ctx} />;
 }
 
-export function drawCards(cards: Draw[], scroll?: Partial<TreeScroll>, onHome = false) {
+export function drawCards(cards: Draw[], scroll?: Partial<TreeScroll>, onHome = false, openApp?: () => void) {
   resetTreeStores();
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } });
   const value: TreeScroll = {
@@ -72,9 +72,11 @@ export function drawCards(cards: Draw[], scroll?: Partial<TreeScroll>, onHome = 
       <QueryClientProvider client={client}>
         <TreeScrollContext.Provider value={value}>
           <GlanceContext.Provider value={onHome}>
-            {drawn.map((c) => (
-              <Card key={c.id ?? "k1"} {...c} />
-            ))}
+            <GlanceOpenContext.Provider value={openApp ?? null}>
+              {drawn.map((c) => (
+                <Card key={c.id ?? "k1"} {...c} />
+              ))}
+            </GlanceOpenContext.Provider>
           </GlanceContext.Provider>
         </TreeScrollContext.Provider>
       </QueryClientProvider>
@@ -126,6 +128,7 @@ export const NOW = {
   firstMonth: false,
   keepPct: 20,
   keepAmount: 254,
+  afterCommitments: 1270,
   free: 1016,
   perDay: 33,
   limit: 21,
@@ -139,6 +142,7 @@ export const NOW = {
   pastIt: false,
   cutDown: true,
   onTrack: false,
+  overPlan: 118,
 };
 
 const pageOf = (key: number, from: string, to: string, name: string, days: unknown[], extra: object = {}) => ({

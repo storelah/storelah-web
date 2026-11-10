@@ -78,6 +78,8 @@ export function stateOnPage(value: unknown, config: Declares, name: string, page
 
 /** Whose a card's own state is on Home: apart from the app page's, which stays drawn above it. */
 export const homeOwner = (componentId: string): string => `home:${componentId}`;
+/** Where a card keeps the rows ticked while a set shows (sets.ts useKept): the phone's alone, apart on Home and on the app page. */
+export const keptKey = (owner: string): string => `${owner}:~kept`;
 
 type Card = { id: string; config: unknown };
 
@@ -99,16 +101,36 @@ function keysOf(
   });
 }
 
+/** Where a tap on Home leaves what the app page is to open with (handOff). */
+const HANDED = "~handed";
+
+/**
+ * Leaves the app page states to open with, by their keys (stateKey): Home's summary opening To-do's page with a set
+ * shown (`poc.html` v69 td-set on Home). The page takes them as it opens (resetPeriods), after its own reset.
+ */
+export function handOff(slug: string, values: Readonly<Record<string, unknown>>) {
+  treeStore(slug).getState().setValue(HANDED, values);
+}
+
 /**
  * Each of these cards' period states back to its default (the pay month it's in): the app page opens on the current
  * pay month, so a month picked before a payday doesn't outlast it. A set its summary showed closes too (`poc.html`
- * td-open). The rest of the cards' state stays.
+ * td-open), and the rows it kept go with it, unless Home handed one over to open with (handOff), which opens afresh,
+ * with none kept, as a set shown on the page does. The rest of the cards' state stays.
  */
 export function resetPeriods(slug: string, components: readonly Card[]) {
-  clearKeys(
-    slug,
-    keysOf(components, ["period", "text"], (id) => id, false),
-  );
+  clearKeys(slug, [
+    ...keysOf(components, ["period", "text"], (id) => id, false),
+    ...components.map((c) => keptKey(c.id)),
+  ]);
+  const store = treeStore(slug);
+  const handed = store.getState().values[HANDED] as Record<string, unknown> | undefined;
+  if (!handed) return;
+  store.setState((s) => {
+    const values = { ...s.values, ...handed };
+    delete values[HANDED];
+    return { values };
+  });
 }
 
 /**

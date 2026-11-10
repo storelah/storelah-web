@@ -248,8 +248,8 @@ async function main() {
     const homeCards = (await get("appData", routes.appData(setupSlug, { surface: "home" }))) as Results;
     const homeOnly = Object.values(homeCards.components);
     expect(
-      homeOnly.length === 2 && homeOnly.filter((c) => c.data?.pages).every((c) => Object.keys(c.data!.pages!).length === 1),
-      "?surface=home sends Today, and Daily spending with its current page only",
+      homeOnly.length === 3 && homeOnly.filter((c) => c.data?.pages).every((c) => Object.keys(c.data!.pages!).length === 1),
+      "?surface=home sends the pay month's sentence, Today, and Daily spending, each pager with its current page only",
     );
     const pagerId = Object.keys(cards.components).find((id) => !(id in homeCards.components))!;
     const onePage = (await get("componentData", routes.componentData(pagerId, { page: 0 }))) as { data: { pages: Record<string, unknown> } };
@@ -377,8 +377,8 @@ async function main() {
     expect(knowing.status === 200 && knowingList.length >= sent.length && knowingList.every((x) => (x.minCatalogue ?? 0) <= CATALOGUE_VERSION), `x-catalogue: ${CATALOGUE_VERSION} lists what that catalogue can run`);
     // The detail list comes from Next's data cache (src/lib/templates/cache.ts), which can outlive a run: the plain list
     // is read per request. After the seed it is Expenses and To-do: the test template is off the gallery, and gone.
-    // An old build (no x-catalogue) can't run either: an empty list, not an error. One that draws catalogue 2 runs
-    // Expenses alone; one that knows the whole catalogue, both.
+    // An old build (no x-catalogue) can't run either: an empty list, not an error. One that draws catalogue 4 runs
+    // neither (both need 5); one that knows the whole catalogue, both.
     const plainOld = (await get("templates", routes.templates())) as { templates: { slug: string }[] };
     expect(plainOld.templates.length === 0, `/api/templates without x-catalogue is an empty list (got ${plainOld.templates.map((x) => x.slug).join()})`);
     const listedFor = async (catalogue: number) => {
@@ -387,8 +387,8 @@ async function main() {
     };
     const plain = await listedFor(CATALOGUE_VERSION);
     expect(plain === "personal-finance,todo", `/api/templates lists Expenses and To-do (got ${plain})`);
-    const olderBuild = await listedFor(2);
-    expect(olderBuild === "personal-finance", `x-catalogue: 2 lists Expenses alone, not To-do (got ${olderBuild})`);
+    const olderBuild = await listedFor(4);
+    expect(olderBuild === "", `x-catalogue: 4 lists neither Expenses nor To-do (got ${olderBuild})`);
     await get("template", routes.template("personal-finance"));
     const gone = await call(routes.template(templateSlug));
     expect(gone.status === 404 && (gone.body as { error?: string }).error === TEMPLATE_GONE, `GET ${routes.template(templateSlug)}, taken off the gallery, is 404 "${TEMPLATE_GONE}"`);

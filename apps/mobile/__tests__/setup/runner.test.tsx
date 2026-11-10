@@ -187,7 +187,7 @@ describe("setup", () => {
     expect(useSetupDraft.getState().answers.keep).toBe(40);
   });
 
-  it("Ready's figure comes from the engine, and Start sends once then opens Home on the app", async () => {
+  it("Your numbers comes from the engine, and Start sends once then opens Home on the app", async () => {
     jest.useFakeTimers({
       now: new Date("2026-11-15T01:41:00Z"),
       doNotFake: ["nextTick", "setImmediate", "queueMicrotask"],
@@ -202,12 +202,19 @@ describe("setup", () => {
         answer("commitments", AINA_ANSWERS.commitments);
         answer("keep", AINA_ANSWERS.keep);
       });
+      expect(screen.getByText("Your numbers")).toBeTruthy();
       expect(screen.getByTestId("flow-figure")).toHaveTextContent("RM 33");
-      expect(screen.getByText("Keep 20%")).toBeTruthy();
-      expect(screen.getByText("− 254")).toBeTruthy();
-      expect(screen.getByText("1,016")).toBeTruthy();
-      fireEvent.press(screen.getByTestId("flow-tip"));
-      expect(screen.getByTestId("flow-tip-bubble")).toHaveTextContent("25 Oct – 24 Nov, 31 days");
+      // Each month: the salary's bar under its bracket, then a row each, with no Balance row.
+      expect(
+        screen.getByLabelText("Salary RM 3,300: Commitments RM 2,030, Savings RM 254, Spending RM 1,016"),
+      ).toBeTruthy();
+      expect(screen.getByTestId("flow-summary")).toHaveTextContent("CommitmentsRM 2,030SavingsRM 254SpendingRM 1,016");
+      expect(screen.queryByText("Balance")).toBeNull();
+      // This pay month in words: the month it ends in, its dates, the sum.
+      const month = screen.getByTestId("flow-numbers-pay-month");
+      expect(month).toHaveTextContent("This November has 31 days.25th Oct – 24th NovRM 1,016 to spend ÷ 31 days");
+      expect(screen.getByText("Your daily rate")).toBeTruthy();
+      expect(screen.getByText("a day")).toBeTruthy();
 
       const key = useSetupDraft.getState().clientKey;
       mockApiFetch.mockResolvedValueOnce({ slug: "expenses", name: "Expenses" });

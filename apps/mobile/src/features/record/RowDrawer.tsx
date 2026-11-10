@@ -380,8 +380,10 @@ function EntrySheet({
       if (field?.type === "currency") body[f.field] = (negative && f.field === signed ? -1 : 1) * Number(value);
       else body[f.field] = field?.type === "text" ? value.trim() : value;
     }
-    // A time with no day is today's.
+    // A time with no day is today's. No day at all is the person's own choice ("No date"): sent as none, so the server
+    // doesn't date it today as it does a to-do said with no day.
     if (when?.time && body[when.time] && !body[when.date]) body[when.date] = today;
+    if (when?.date && !body[when.date]) body[when.date] = null;
     // A form with no date of its own files for today, by the server's clock.
     const dated = target.dateFieldKey && add.fields.some((f) => f.field === target.dateFieldKey);
     if (!row && target.dateFieldKey && !dated) body[target.dateFieldKey] = today;

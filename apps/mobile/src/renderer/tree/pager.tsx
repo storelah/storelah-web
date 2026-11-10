@@ -2,8 +2,8 @@
 // batch sends the current page and its neighbours, and the rest come when they're next to the page on show or a tap asks.
 // `onSwipe` fires on a person's move only, so a glide set by another card doesn't undo what it set.
 //
-// A `monthHeader` at the head of a page stays above the pager and follows the page on show, as in the prototype: the
-// month's name and its arrows don't slide (`poc.html` `.msw`, above `.cal-pager`).
+// A `monthHeader` (or the pay month's `sentence`) at the head of a page stays above the pager and follows the page on
+// show, as in the prototype: the month's name and its arrows don't slide (`poc.html` `.msw`, above `.cal-pager`).
 //
 // On Home it draws its current page only: Home is itself a sideways pager, and a card there keeps to this month. A pager
 // whose pages carry their own header with ‹ › (To-do's week) pages on Home too, inside Home's pager, as the prototype's
@@ -40,12 +40,15 @@ export function keysOf(by: PageBy, window: PageWindow): PageKey[] {
   return Array.from({ length: Math.max(1, count) }, (_, i) => shiftKey(by, window.first, i));
 }
 
+/** Blocks that head a page and stay above the pager, following the page on show: a month's header, the pay month's sentence. */
+const HEADS = new Set(["monthHeader", "sentence"]);
+
 /** The header that stays above the pager, and the page's children without it. */
 export function liftHeader(kids: unknown): { header: TreeNode | null; kids: unknown } {
   if (!Array.isArray(kids) || kids.length !== 1) return { header: null, kids };
   const only = kids[0] as TreeNode;
   const head = Array.isArray(only.kids) ? (only.kids[0] as TreeNode | undefined) : undefined;
-  if (only.b !== "stack" || head?.b !== "monthHeader") return { header: null, kids };
+  if (only.b !== "stack" || !head || !HEADS.has(head.b)) return { header: null, kids };
   return { header: head, kids: [{ ...only, kids: (only.kids as unknown[]).slice(1) }] };
 }
 

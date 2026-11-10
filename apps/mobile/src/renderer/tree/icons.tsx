@@ -91,12 +91,15 @@ export const EyeGlyph = ({ size = 20, color, off }: GlyphProps & { off?: boolean
   </Glyph>
 );
 
-/** A filled circle with a white plus or minus: how the calendar marks money in, a commitment and spending. */
+/**
+ * A filled rounded square (rx 4 on 16) with a white plus or minus: how the calendar marks money in, a commitment and
+ * spending (`poc.html` v69 signOf).
+ */
 export function Sign({ tone, plus, size = 13 }: { tone: unknown; plus: boolean; size?: number }) {
   return (
     <View accessible accessibilityRole="image" accessibilityLabel={plus ? "plus" : "minus"}>
       <Svg width={size} height={size} viewBox="0 0 16 16">
-        <Circle cx={8} cy={8} r={8} fill={toneColor(tone)} />
+        <Rect width={16} height={16} rx={4} fill={toneColor(tone)} />
         <Path
           d={`M4.5 8h7${plus ? "M8 4.5v7" : ""}`}
           fill="none"

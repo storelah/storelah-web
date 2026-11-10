@@ -14,7 +14,7 @@ import type { TemplateSpec } from "@storelah/shared/templates/spec";
 import { activeTheme } from "@storelah/shared/theme/palettes";
 
 import { RecentRow } from "@/features/home/RecentRow";
-import { dayWord, homeDate, recentList, type RecentItem } from "@/features/home/today";
+import { dayWord, homeDate, homeOrder, recentList, type RecentItem } from "@/features/home/today";
 import { HOME_HEAD, SPHERE } from "@/features/home/layout";
 import { TornTop } from "@/features/home/TodayCard";
 import { GlanceContext } from "@/renderer/glance";
@@ -71,9 +71,11 @@ function HomePreviewImpl({
   const theme = activeTheme({ color: spec.app.color ?? null, themed: spec.app.themed ?? true });
   const card = useMemo(() => {
     const cards = previewOverview(spec, today, { memoKey });
-    return (
-      cards.find((c) => (c.comp.config as { home?: { order?: number } }).home?.order !== undefined) ?? cards[0] ?? null
-    );
+    // Home's first card: a card, not the sentence above it, which a template's phone leaves out (`poc.html` homeCards).
+    const onHome = cards
+      .filter((c) => homeOrder(c.comp) !== null && isCard(c.comp))
+      .sort((a, b) => homeOrder(a.comp)! - homeOrder(b.comp)!);
+    return onHome[0] ?? cards[0] ?? null;
   }, [spec, today, memoKey]);
   const recent = useMemo((): RecentItem[] | null => {
     const shape = spec.layout?.home?.recent;
@@ -245,6 +247,16 @@ function HomePreviewImpl({
 }
 
 export const HomePreview = memo(HomePreviewImpl);
+
+/** Whether a component draws a card: any type but a `blocks` tree with no `card` block in it (the pay month's sentence). */
+function isCard(comp: { type: string; config: unknown }): boolean {
+  if (comp.type !== "blocks") return true;
+  const has = (node: unknown): boolean => {
+    const n = node as { b?: unknown; kids?: unknown[] } | null;
+    return !!n && (n.b === "card" || (Array.isArray(n.kids) && n.kids.some(has)));
+  };
+  return has((comp.config as { tree?: unknown } | null)?.tree);
+}
 
 const styles = StyleSheet.create({
   phone: {

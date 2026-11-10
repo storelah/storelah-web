@@ -242,17 +242,22 @@ presets. Salary breakdown's ring:
 `period` is `{ by, preset?, offset?, field?, toDate?, upTo?, onward? }`.
 
 - `by` is `"calendar"` with a `preset`, or `"payMonth"`.
-- `offset` is an integer from the current period, or `"page"` for the page the card's pager is on, whatever its `pages.by`.
+- `offset` is an integer from the current period, back or ahead (catalogue 5: To-do's tomorrow), or `"page"` for the
+  page the card's pager is on, whatever its `pages.by`.
 - `field` is the date field to filter by, default the table's. Checked by `lintRelated`.
 - `toDate` stops at the same point in the period, as `previousPeriodToDate` does.
 - `upTo` reads everything dated up to the period's end, earlier periods included; `onward` everything from its start on,
   later ones included (catalogue 4: To-do's overdue and upcoming). A `rows` read sends at most its `limit` (24) and how
   many match, `count`.
+- `fromToday` (catalogue 5) starts a calendar period no earlier than that many days after today: this week's with 2 is
+  the rest of the week after tomorrow, and none of it from Saturday on (To-do's "This week" set). Not by page, not with
+  `upTo`.
 
 A read's `sort` is `{ field, direction, then? }`: `then` is a second field for rows the first leaves level, in the same
 direction, before the entry number (To-do's sets: by day, then by time, so two to-dos on one day come in the order of
-the day). A read with `home: false` is left out of Home's batch (`?surface=home`) when Home shows none of it: To-do's
-sets, which only the app page opens. Neither carries a `since`: an older build ignores them.
+the day). A read with `home: false` is left out of Home's batch (`?surface=home`) when Home shows none of it (since
+revision 3 To-do's sets feed Home's summary too, so none of the templates' reads has it). Neither carries a `since`: an
+older build ignores them.
 
 To-do's Done this week counts `{ "by": "calendar", "preset": "week", "field": "done_at" }` and compares with the same plus
 `"offset": -1, "toDate": true`. Other tables go through `lintRelated`, so `planFieldRemoval` sees them.
@@ -316,17 +321,20 @@ upgraded, so `scrollTo` and its timing stay.
 
 **Upgrading an app to a new revision** (founder decision of 2026-11-06). `pnpm release` runs `pnpm templates:upgrade`
 (`scripts/templates-upgrade.ts`) after the seed: every app made from a template on an older revision takes the current
-revision's cards, in its order, and its frozen config from the spec (`appConfigOf`, so `minCatalogue` rises with them).
+revision's cards, in its order, its frozen config from the spec (`appConfigOf`, so `minCatalogue` rises with them), and
+each field its tables share with the spec (the same key and type) the spec's description and options, as the app
+(`actor: "app"`, which a locked table's columns need).
 That is an app set up from Expenses (its `setup` and the engine's state) and one adopted from To-do (its fixed `layout`,
 section 11). A card both revisions have keeps its id, a new one is added and a dropped one deleted. Rows, tables and the
-engine's state never change, and an app adopted from the old Finance template of the same slug (no `setup`, no engine)
+engine's state never change (nor do the tables' columns), and an app adopted from the old Finance template of the same slug (no `setup`, no engine)
 is left alone, as is every other app. A second run finds nothing to do. `agent/tests/templates-upgrade.test.ts` holds it
 to that, from revision 1's cards (`packages/shared/test/expenses-r1.ts`, `todo-r1.ts`).
 
 **Validation.** Three checks in `packages/shared/src/blocks/check.ts`.
 
 - `checkTree(config)`: one TypeBox schema per block, closed, walked by code, because the shared walker has no recursive
-  keyword (`registry/validate-typebox.ts`). Budgets: 80 nodes, depth 8, 8 reads, 24 rows. `summary` is required. It also runs
+  keyword (`registry/validate-typebox.ts`). Budgets: 80 nodes, depth 8, 16 reads (To-do's week reads 14), 24 rows.
+  `summary` is required. It also runs
   on read through `validateComponentConfig`, which gets no tables: `defineComponent` gains an optional `check`, because a
   flat schema can't reach the tree.
 - `checkBlocks(config, { tables, engine, catalogue })`: every table, field, value, state, node id and sheet resolves, plus the
@@ -345,9 +353,11 @@ The last two run at seed, adoption and any edit.
 - `CATALOGUE_VERSION` in `blocks/catalogue.ts` counts every addition to the vocabularies: blocks, actions, step kinds, sheets,
   `opens` values and engine kinds, each with its `since`. A template's `minCatalogue` is worked out from all of them when
   `cachedPublished()` loads, and copied to `apps.config` at adoption.
-- Builds send `x-catalogue: n`. The server uses it for one thing: hiding a template from a build below its `minCatalogue`.
-  The gallery (`GET /api/templates`, after the shared cache) doesn't list it, and its page (`GET /api/templates/[slug]`)
-  and `/adopt` answer 404, as if it were gone (`cache.ts` tooNewFor). A request with `x-client` and no `x-catalogue` is treated as version 0; web sends neither and sees
+- Builds send `x-catalogue: n`. The server uses it for two things. First, hiding a template from a build below its
+  `minCatalogue`: the gallery (`GET /api/templates`, after the shared cache) doesn't list it, and its page (`GET /api/templates/[slug]`)
+  and `/adopt` answer 404, as if it were gone (`cache.ts` tooNewFor). Second, `POST /api/records` reads the blanks of a
+  build on catalogue 3 or 4, whose drawer sent To-do's "No date" as "", as the null a newer build sends (`form-entry.ts`
+  olderBuildBlanks), so that to-do stays undated. A request with `x-client` and no `x-catalogue` is treated as version 0; web sends neither and sees
   everything. `n` is the newest catalogue the build draws (`DRAWN_CATALOGUE`, `apps/mobile/src/renderer/tree/drawn.ts`), not
   `CATALOGUE_VERSION`: it rises only once every block and action up to it has its phone view, which a test holds it to.
 
@@ -396,19 +406,21 @@ Everything below is drawn on mobile, except that `taskRows` has only its schema 
 
 | Where | Element | Block or fixed |
 | --- | --- | --- |
-| Pay month | "Pay month", **This November**, ⓘ, ‹ › of 32 px, the pill `25 Oct – 24 Nov ⌄` | `monthHeader` with `eyebrow`, `info`, `size: "page"` |
+| Pay month | "This cycle [25th Oct – 24th Nov] you've spent [RM 806]." over "RM 118 over plan so far." (revision 3) | `sentence`: parts with `chip`, `label`, `tap`, `stop` and `line`, revision 2's header as its `fallback` |
+| | Revision 2: "Pay month", **This November**, ⓘ, ‹ › of 32 px, the pill `25 Oct – 24 Nov ⌄` | `monthHeader` with `eyebrow`, `info`, `size: "page"` |
 | | Its drawer: name and dates, then its figures | `sheet` |
 | | Money in with the eye, Commitments, Spent, Saving planned, each with its note | `keyRows` with `note`, `eye` |
 | | "Planned a day", "Now a day" or "Spent a day" | `tiles` |
 | Today | "RM 21" and "left today" | `title`, `figure` |
 | Daily spending | Title and info icon | `title` |
 | | `RM 21 ~~RM 33~~ a day` | `figure` with `was` |
-| | "Why RM 21 a day" and its reasoning | `sheet`, `lines` (older builds: `reveal`) |
+| | "Why RM 21 a day" and its reasoning, two sentences with each figure a chip | `sheet`, `lines` with `style: "sentence"` (older builds: `reveal`) |
 | | Chart pager | `pager` |
 | | Columns, the planned zone, grey forecast bars, today's forecast behind it, Actual and Forecast, tips | `dayColumns` with `zone`, `forecast`, `futureCaption`, `legend` |
-| Calendar | Moved note, ended lines | `note` |
-| | Grid, month names, today, marks, selected date | `payCalendar` |
-| | **15th November** expenses, white cards opening in place, Spent opening into what was bought, "Nothing spent" | `dayCards` with `head`, `spentRows` (a `days` read, rows tap `openRow`) |
+| Calendar | **15** large over "November 2026", ‹ › stepping the pay months (revision 3) | `monthHeader` with `size: "cycle"` (`day` over a pay month; older builds: its name), `pick` |
+| | Moved note, ended lines | `note` |
+| | Weekday bar, grid, month names, today, marks, selected date, the key under it | `payCalendar` with `weekdays: "bar"`, `key` |
+| | **14th November**, white cards opening in place, every thing bought over "Total spent", "Nothing spent" | `dayCards` with `head`, `spentRows` (a `days` read, rows tap `openRow`), `total` |
 | Salary breakdown | `RM ▒▒▒▒` and eye | `hiddenAmount` |
 | | Commitments, Spent, Kept bar | `stackedBar` |
 | | Its key and tap details | `keyRows` |
@@ -417,13 +429,13 @@ Everything below is drawn on mobile, except that `taskRows` has only its schema 
 | | Calendar's `November 2026` with ‹ › and the pill; its Money in, Commitments and Spent rows | `monthHeader`, `keyRows` |
 | | `Spent ›` to Daily spending, its darker pick and `Sun 8 Nov · RM 38 ✕`, the dotted line | `dayCards` `spentTap`, `dayColumns` `pick`, `line` |
 | | "Daily limit", `RM 42 / RM 32.77`, bar and notch | `limitBar` |
-| To-do's summary | "You have **1 overdue item** and **16 upcoming items**", each count a button; or "Start by creating your first to-do" / "Nothing coming up", "Speak into the app" and the wave | `dueSummary` with `sets` and the text state `set`, over the week's card (app page only) |
+| To-do's summary | "You have **1 overdue item** and **4 due today**.", each count a button; "You're all caught up this week."; or "Start by creating your first to-do" / "Nothing coming up", "Speak into the app" and the wave | `dueSentence` (revision 3, on Home too; revision 2: `dueSummary`, the app page only) with `sets`, `ahead` and the text state `set`, over the week's card |
 | To-do's week | **November**, "This week" under it, ‹ › of 32 px | `monthHeader` with `size: "page"`, `sub`, over the page's `title` and `range` |
-| | One table of seven days, four a row: the day, "2 Work" and "2 Personal" in their colours, or "Free" or "All done"; Today's red badge; the picked one tinted | `weekTiles`, with tones `list1` and `list2`, and `set` |
+| | Seven tiles, four a row: the day, "2 Work" and "2 Personal" in grey, or a tick; Today's badge on its corner; the picked one tinted; a dot per week of the month | `weekTiles`, with tones `list1` and `list2`, `set` and `dots` |
 | | "Today 15th Nov" folding open, then Work's to-dos and Personal's: tick, title, type, time badge | `dayList` (rows tap `openRow`, ticks `toggleDone`) |
-| | In its place, a set: "Overdue" or "Upcoming", "16 to-dos", its to-dos by day, "Work · Task" under each | `dayList` with `sets`, `set`, `tomorrow`, `one`, `many`, `allDone` |
+| | In its place, a set: "Overdue", "Today", "Tomorrow" or "This week", "4 to-dos", its to-dos by day (no day over a one-day set's), "Work · Task" under each | `dayList` with `sets`, `set`, `tomorrow`, `one`, `many`, `allDone` |
 | To-do's month | **15** large, "November 2026" under it, ‹ › level with it | `monthHeader` with `size: "day"`, `pick` (older builds: "This November" with its `key`) |
-| | Weekday bar, grid with the months either side greyed, today, a badge per list under each date, the picked date, the key under it | `monthGrid` with `key` |
+| | Weekday bar, grid with the months either side left empty, today, a badge per list under each date, the picked date, the key under it | `monthGrid` with `key` |
 | | **15th November** to-dos, a card per list ("2 to do" or "All done") opening into its rows | `listCards` |
 | To-do's Home | "Recently added": every to-do, newest added first, how long ago, when it's due | Fixed, fed by `layout.home.recent` over `layout.lists` |
 | Any card | Layout | `card`, `stack`, `row`, `text` |
@@ -468,6 +480,22 @@ type (a few named things, or none), a `rows` read's `count` and a read period's 
 with no end, which a `days` read can't take) carry no `since`: only catalogue 4's cards use them. Nor do the new
 attributes of older blocks: `monthHeader`'s `size: "day"` and `pick` (an older build draws its `text` and `key`, as
 revision 1 had them) and `monthGrid`'s `key`.
+
+Catalogue 5 (prototype v69, the founder's rounds of 9 Nov) added `sentence`, Expenses' pay month as one sentence of
+words and chips, drawn on the app page and on Home (where a chip opens the app page), with revision 2's header as its
+`fallback`; and `dueSentence`, To-do's summary of revision 3, on Home too (a count there opens the app page with its set
+shown: `store.ts` handOff), saying what's overdue and the first of its `soon` sets with any left ("4 due today"), a full
+stop after the last (`stop`), and `caughtUp` when none of them is; `ahead`, value reads of what's still to do from today
+on, tells that from `clear`. `dueSentence` is a new name so that a build on catalogue 4, whose `dueSummary` would say
+the new sets in revision 2's words, leaves it out (`optional`). The phone draws both names with one view. With no
+`since` (an older build ignores them): a set's `soon`, `oneDay`, `noun` and `none`; `weekTiles`' `dots`; `lines`'
+`style: "sentence"`; `payCalendar`'s `weekdays: "bar"` and `key`; `monthHeader`'s `size: "cycle"`, which a build on
+catalogue 4 draws as the page's name, not as its `day` that named a pay month by the month it starts in; `dayCards`'
+`total`; the tone `good`; the format
+`ordinalShort` ("25th Oct"); a read period's `fromToday` and positive `offset`; and `money.today`'s `overPlan`, how far
+the spending before today is past the plan's pace, in whole ringgit (`poc.html` pmSum). Setup's `summary` step gained,
+with no `since`, a `title`, a `bar` (Commitments | Savings | Spending under "Salary RM 3,300", from rows with a `tone`)
+and a `month` in words ("This November has **31 days**."): "Your numbers".
 
 **Fixed behaviour the config doesn't carry.**
 
@@ -1042,16 +1070,20 @@ two lists, Work and Personal, each to-do on its day. Its spec is `packages/share
   second adoption answers 409 with the app's slug (section 7). Its layout is fixed: Settings and Connect Claude on its app
   page, as Expenses has, and no column editing, as the cards lean on each list's date, time and type.
 - **Two open tables** (`layout.lists`, in order): Work (what, type, date, time, done) and Personal (what, date, time,
-  done). `date` has no default, so a to-do said with no day has none; `time` is wall-clock "HH:MM" text. Type is a select
+  done). `date` defaults to today (`defaultNow`), so a to-do said with no day is today's and only the drawer's "No date"
+  leaves one undated; `time` is wall-clock "HH:MM" text. Type is a select
   of Meeting, Email, Task and Idea, Task by the add form's default.
 - **The week** (`week`, first on Home): weeks two back to four ahead; `weekTiles` and `dayList` over a `days` read of each
-  list for the page, timed first, today picked and folded (`dayOpen` false). Over its card, on the app page only, the
-  summary (`dueSummary`, catalogue 4, `optional`): "You have 1 overdue item and 16 upcoming items", each count a button
-  that shows its set in the week's fold (the text state `set`, read by `weekTiles` and `dayList` too). A set is one
-  `rows` read of each list: overdue is still to do and dated before today (`preset: "today"`, `offset: -1`, `upTo`),
-  upcoming from today on with no end (`onward`); each sends its 24 soonest and how many match (`count`), so the summary
-  counts them all and the fold lists them by day, a list cut short ending "and N more in Data". That makes the week's
-  eight reads, the most a card has. **The month** (`month`, the app page only): the month before to two ahead; its header
+  list for the page, timed first, today picked and folded (`dayOpen` false). Over its card, on the app page and on Home,
+  the summary (`dueSentence`, catalogue 5, `optional`): "You have 1 overdue item and 4 due today.", each count
+  a button that shows its set in the week's fold (the text state `set`, read by `weekTiles` and `dayList` too); on Home it
+  opens the app page with that set shown. A set is one `rows` read of each list: overdue is still to do and dated before
+  today (`preset: "today"`, `offset: -1`, `upTo`); today (`preset: "today"`), tomorrow (`offset: 1`) and the rest of this
+  week after tomorrow (`preset: "week"`, `fromToday: 2`) are the `soon` sets, of which the summary says the first with
+  any left, else "You're all caught up this week." in green. Each sends its 24 soonest and how many match (`count`), so
+  the summary counts them all and the fold lists them by day (a one-day set with no day over it), a list cut short
+  ending "and N more in Data". A `value` count of each list from today on with no end (`ahead`) tells "caught up" from
+  "Nothing coming up". Home's batch reads them all. That makes the week's fourteen reads, the most a card has. **The month** (`month`, the app page only): the month before to two ahead; its header
   shows the date picked large (`monthHeader` `size: "day"`, `pick`), `monthGrid` draws the lists' key under the grid
   (`key`), and `listCards` the date's lists, over the same reads for the month. Every read asks `date` `not_empty`, because an undated row's
   `occurred_at` falls back to when it was added. The blocks count what's still to do: `done` anything but yes, so one
@@ -1066,7 +1098,7 @@ two lists, Work and Personal, each to-do on its day. Its spec is `packages/share
   Work's rows, "Due …", by when they were added.
 - **Data**: Work's What, Type, When, Done and Personal's What, When, Done, open ones first, then by day and time, undated
   last; the drawer's List chips move a to-do between the lists (section 5).
-- **On the phone** (`DRAWN_CATALOGUE` 4, prototype v68): `renderer/tree/{dueSummary,weekTiles,dayList,monthGrid,
+- **On the phone** (`DRAWN_CATALOGUE` 5, prototype v69): `renderer/tree/{dueSummary,weekTiles,dayList,monthGrid,
   listCards,monthHeader,todo}.tsx`. The app's look comes from the template it was made from (`ui/tokens.ts` lookOf, as
   the web's header does in `app-data/colour.ts`), so an app whose `apps.color` says blue is orange with no data change:
   To-do's app page header (`TemplateBar`, the big title and the switch white on orange, glass buttons a frosted white,
@@ -1097,6 +1129,13 @@ two lists, Work and Personal, each to-do on its day. Its spec is `packages/share
   "No date", a time with no day is today's, and an empty What says the add form's `empty` words ("Say what it is.").
   Data's lists say how many each holds, and a yes is a tick in To-do's orange. Settings lists Work and Personal with
   how many to-dos each holds, Claude ("Connected" or "Not connected") and "Made from", then Name and Delete as before.
+- **A to-do said with no day is today's.** The `date` field's description tells the model ("today when no day is said")
+  and its `defaultNow` has the server fill today (APP_TZ) when the model leaves it out, in a capture, the voice agent's
+  record and Claude's `add_entry` alike; a day or a time said is followed. The drawer's "No date" sends the day as none,
+  which `createRecord` keeps empty for a person only (Claude's none is a blank, filled), so a person can still leave one
+  undated by hand. A build on catalogue 3 or 4 sends it as "", which `POST /api/records` reads as none
+  (`form-entry.ts` olderBuildBlanks), so an older phone holding an upgraded To-do keeps it too. `templates:upgrade` gives existing
+  To-do apps the field's new words and default (revision 3).
 - **Local sample.** `scripts/seed-todo-sample.ts` (behind `local-only.ts`) adopts To-do and adds Lim's to-dos around the
   server's today, each added when the prototype says; `MONEY_TODAY=2026-11-15` stands on the prototype's Sunday.
 - **Revision 2, and its upgrade.** Production has run since 6 November, so To-do apps may be deployed: v68's cards are
@@ -1108,6 +1147,12 @@ two lists, Work and Personal, each to-do on its day. Its spec is `packages/share
   `/adopt` answer 404. One that
   still holds an upgraded app draws its cards without the summary (`optional`), the month's key beside its name, and a
   set never shown. Any later edit its apps should get bumps `revision` again.
+- **Revision 3** (prototype v69): the summary on Home and its sets of today, tomorrow and the week (`dueSentence`), the
+  week's tiles and dots, and the date dated today when none is said. `templates:upgrade` takes To-do apps to it, and
+  each list's fields to the spec's words and options (the rows don't change); `minCatalogue` becomes 5, so a build on
+  catalogue 4 is no longer sent To-do, and one still holding an upgraded app draws the week without its summary.
+  Expenses' revision 3 goes the same way (catalogue 5: its pay month's `sentence`). Revision 2's cards stay drawable
+  (`packages/shared/test/expenses-r2.ts`, `todo-r2.ts`).
 
 ## Rejected
 

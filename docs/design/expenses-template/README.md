@@ -3,14 +3,18 @@
 The founder approved this flow, these components and this feel on 2026-11-03: "I like the EXACT FLOW design, user
 experience, feel and components." **Build to it. Don't reinterpret it.**
 
-- **The reference is [`poc.html`](./poc.html).** It is the working prototype (published at
-  https://claude.ai/artifact/7Fcg9E5LvWVcgoMNTStmTD): its Expenses is version 55's with version 65's coloured header and
-  glass buttons, its To-do version 67's round with version 68's two fixes; the setup's redesign is pending. It holds
-  Expenses and To-do, as one Home pages through both; To-do's design is [its own README](../todo-template/README.md).
-  Open it in a browser and click through it. When this page and the prototype disagree, the prototype wins, except for
-  the limits at the end of this page.
-- **The phone app hasn't caught up yet.** It doesn't draw version 65's coloured header or glass buttons until a later
-  app MR brings it to this page.
+- **The reference is [`poc.html`](./poc.html).** It is the working prototype (the "Templates" artifact): version 69,
+  the founder's five comment rounds of 9 Nov 2026 on top of Expenses' v55 with v65's coloured header and glass buttons,
+  and To-do's v68. It holds Expenses and To-do, as one Home pages through both; To-do's design is
+  [its own README](../todo-template/README.md). Open it in a browser and click through it. When this page and the
+  prototype disagree, the prototype wins, except for the limits at the end of this page.
+- **Its setup is version 66's model**, savings as an amount ("What's your saving plan?", RM 100 to RM 800 or your own),
+  with its last screen, "Your numbers", redesigned and approved on 9 Nov. The phone draws "Your numbers" but still asks
+  the savings as a share (10% to 40%) and works the amount from it, as the money engine's Plan keeps a share.
+- **The phone draws v69** (Expenses revision 3, block catalogue 5: section 2 and 3 of
+  [`template-foundation.md`](../../architecture/template-foundation.md)): its cyan from the header to the receipt, the
+  pay month as a sentence on the app page and Home, the reasoning in two sentences, the chart's planned band to today's
+  bar and the calendar in To-do's design. The status bar's words stay dark on the cyan header, as on To-do's orange.
 - **Terms** are in [`CONTEXT.md`](../../../CONTEXT.md). Use those words in code, copy and docs.
 - **Implementing a screen?** Screenshot it beside the prototype and iterate until they match.
 
@@ -31,7 +35,7 @@ These are the founder's rules, reached by rejecting what broke them.
    Numbers are real and relatable: a salary, a Myvi loan, money to Mum.
 9. **Smooth, native motion.** Things slide and ease; nothing jumps. Finger-following pagers, not re-rendered pages. A tap
    brings what it opened into view.
-10. **Colour carries meaning.** Blue is the app and its charts. On the calendar, the Salary breakdown bar and its key,
+10. **Colour carries meaning.** Cyan is the app and its charts. On the calendar, the Salary breakdown bar and its key,
     green is money in, orange is commitments and yellow is spending. Grey is what hasn't happened yet: the forecast.
     Red appears only when she goes over a limit.
 
@@ -71,17 +75,24 @@ Sep 630, Oct 300.
 2. **What's your salary?** Money field with a number pad, checked: at least RM 500, at most RM 100,000.
 3. **When does it come in?** Day wheel, 1st to 31st plus "Last day"; a missing day falls on the month's last day.
 4. **Your monthly commitments:** list, add row (What, RM, day), tally down to Left. Tapping a row sets Amount, On, Ends.
-5. **How much of the RM 1,270 do you want to keep?** 10/20/30/40%, with a Keep and Spend bar.
-6. **You can spend RM 33 a day until your next payday**, with a small tally. "Start".
+5. **How much of the RM 1,270 do you want to keep?** 10/20/30/40%, with a Keep and Spend bar. (The prototype asks
+   "What's your saving plan?" in ringgit instead, v66's model.)
+6. **Your numbers:** "Each month", one bar of Commitments | Savings | Spending under a light bracket line across the whole
+   bar labelled "Salary RM 3,300", and under the bar a row each: a 10 px rounded square, the name, the amount (no
+   Balance row). Then this pay month in words: "This November has **31 days**." (the month it ends in), small and grey
+   "25th Oct – 24th Nov", and under a hairline "RM 1,016 to spend ÷ 31 days". Then "Your daily rate", **RM 33**, "a
+   day", and "Start" at the foot.
 
 ### Home
 
 - **Header:** logo sphere (the wordmark's "o", never the "s" avatar), app name 29/34, ‹ › on the right. Date below in
   lighter grey, 17/22.
 - **One slide per app**, on a finger-following pager: its cards, its dots and "Open ›", and its receipt move together,
-  so a swipe anywhere moves to the next app. Each slide is its own height, easing 250 ms. Expenses shows two cards:
-  Today, then Daily spending.
-- **Entries half** (`--paper`, `#043ecd`): a torn receipt top of 28 by 10 px teeth drawn by a mask, full phone width.
+  so a swipe anywhere moves to the next app. Each slide is its own height, easing 250 ms. Expenses shows the pay month's
+  sentence first (as on the app page, this cycle's; either chip opens the app page), then two cards: Today, then Daily
+  spending.
+- **Entries half** (`--paper`, `#00b4d8`): a torn receipt top of 28 by 10 px teeth drawn by a mask, full phone width.
+  Its words are all white, as the founder chose, though white on cyan reads at 2.46:1.
   "Entries" 26/32 in white, count 18/24 with › going to Data. Rows 56 high, 16 inset: title 18/24, day only 15/20
   ("Yesterday", "Today", "Fri 13 Nov"), value on the right, no category and no time. A tap opens the row's drawer.
 - **Floating bar:** dark pill with Apps and Notifications, and the mic. The mic is the logo sphere under liquid glass:
@@ -92,7 +103,7 @@ Sep 630, Oct 300.
 ### The app page's header
 
 From the top of the screen down through the switch, the app's page is one block of the app's colour (`--paper`:
-Expenses' blue, To-do's orange): the status bar, the bar (back; Connect Claude and the gear for Settings), the big title
+Expenses' cyan, To-do's orange): the status bar, the bar (back; Connect Claude and the gear for Settings), the big title
 and "Overview | Data", all white on it. Below the switch the page is the normal page. Scrolled, the bar keeps a glass of
 the same colour. One rule for every app; each brings only its colour.
 
@@ -101,13 +112,18 @@ hairline highlight on its top edge. On the coloured header it is a frosted white
 
 ### Expenses → Overview (the pay month, then four cards; badge numbers are for review only)
 
-**The pay month** sits above the cards, with no card of its own. "Pay month" in small grey, then **This November**
-(other months by name, the year only when it isn't this one's) with ⓘ, and ‹ › of 32 px on the right. Under it the
-pill `25 Oct – 24 Nov ⌄`, the field that moves this month's start. It is one pay month for the whole page: ‹ ›, or a
-swipe on Daily spending's chart or the calendar, moves the header and all four cards together, from the first pay month
-to 6 ahead, and clears a picked day.
+**The pay month** sits above the cards, with no card of its own, as one sentence in To-do's summary type (`pmSum`):
+"This cycle [25th Oct – 24th Nov] you've spent [RM 806]." The dates are a grey chip (`--surface-2`, `--ink`), short,
+read out in full ("25th October to 24th November"), and open the start wheel, the field that moves this month's
+start. The amount is a soft cyan chip with `--exp-ink` words. It fits one line on a 393 px phone. Other months:
+"October's cycle [..] you spent [RM 1,150]." and "December's cycle is [..]." This cycle only, a line of its own under
+it in the sentence's ink: "You're on track." while today's limit isn't below the plan's rate, else "RM 118 over plan so
+far.", what was spent before today less what the days so far had at the plan's rate, in whole ringgit. There is no
+title, ⓘ or ‹ › of its own. It is one pay month for the whole page: a swipe on Daily spending's chart or the calendar,
+or the calendar's ‹ ›, moves the sentence and all four cards together, from the first pay month to 6 ahead, and clears
+a picked day. On Home the sentence is this cycle's, and either chip opens the app page.
 
-ⓘ opens the month's drawer: its name and dates, then rows with a small note each: **Money in** ("Salary and anything
+The amount opens the month's drawer: its name and dates, then rows with a small note each: **Money in** ("Salary and anything
 extra", or "Expected on payday" ahead) behind the eye, **Commitments** ("Leave on their own dates"), **Spent** ("So far
 this pay month", "In October", "Nothing yet") and **Saving planned** ("20% of what's left after commitments"). Under
 them two tiles: "Planned a day" (RM 33, "Spread over 31 days") and "Now a day" (RM 21, "To stay on track"). A past
@@ -117,38 +133,46 @@ month's second tile is "Spent a day" ("On average"); a month ahead shows only "P
 
 **2. Daily spending.** Title with an info icon. `RM 21 ~~RM 33~~ a day`: today's Daily limit, with what was planned
 struck through beside it only when the two round differently. The figure turns red once nothing is left. The icon
-opens a drawer, "Why RM 21 a day", with the short reasoning in her numbers:
+opens a drawer, "Why RM 21 a day", with the short reasoning in her numbers as two sentences in the summary's type, each
+figure a soft cyan chip:
 
-> You planned to keep **RM 254** (20%) after commitments.
-> So you can spend **RM 1,016** this month, or **RM 33** a day.
-> You've spent **RM 806** so far.
-> Cut down to **RM 21** a day to stay on track.
+> Your balance after commitments is **RM 1,270** and you save **RM 254** of it, so you can spend **RM 1,016** this month,
+> or **RM 33** a day.
+> You've spent **RM 806** so far, so cut down to **RM 21** a day to stay on track.
 
-The last line follows her situation: "You can spend RM 61 a day and stay on track"; "That's past it, so nothing is left
-until payday"; plus "Today's RM 5 leaves RM 16" or "Today's RM 45 puts you RM 24 over". The first month stops after two
-lines. No formula.
+The second follows her situation: "so you can spend RM 61 a day and stay on track"; "past it, so nothing is left until
+payday"; with ", and today's RM 5 leaves RM 16" or ", and today's RM 45 puts you RM 24 over" after it, "before today"
+in place of "so far". The first month says the first sentence alone, then "Today's RM 5 leaves RM 33." No formula.
 
 Below, one column a day: "Spent each day since payday", "Spent each day in September", or "Forecast for December". A
-soft line over a light area marks what was planned a day, behind the days that have passed. Days ahead have grey
+soft line over a light area marks what was planned a day, behind the days up to today, ending square on the right edge
+of today's bar (across the whole of a month passed). Days ahead have grey
 forecast bars at what they may take (today's limit this month, the plan in a later one), and today's column draws its
 forecast bar behind what was spent. "Actual" and "Forecast" sit under this month's chart, "Forecast" alone under a later
 month's. Tips: `8 Nov / RM 38`; `15 Nov, today / Actual RM 0 / Forecast RM 21`; `20 Nov / Forecast RM 21 / To stay on
 track`.
 
-**3. Calendar.** Title, then the months on a pager, easing height. Grid Monday first, only this pay month's dates, 7
-even columns, a small month name above a pay month's first date and the 1st. Today is a 28 px circle in the chart blue.
+**3. Calendar**, in To-do's calendar design (`calHeadInner`, `calPage`). No title: its head is the date picked large
+in `--exp-ink` (40/44 semibold), else today on the pay month under way, with "November 2026" under it; another pay
+month shows its month's name, with the year under it. ‹ › of 32 px step the pay months, level with the large line. Then
+the months on a pager, easing height. "Mon" to "Sun" in a soft bar of cyan (10% over the card's grey), then the grid,
+Monday first, only this pay month's dates (the cells outside it stay empty), 7 even columns, 64 high, a small month name
+above a pay month's first date and the 1st. Today is a 28 px circle in the app's cyan. Under the grid, the key: each
+mark's sign with "Money in", "Commitments", "Spent".
 
-Marks are filled circles with a white stroke: green `+` Money in, orange `−` commitment, yellow `−` spending. With no
-date picked nothing sits under the grid but an ended commitment's quiet line in the first pay month after it
-("SPayLater ended 31 Jan"), absent from then on. A moved month says "Moved from 25 Oct. Kept in Oct and Nov changed."
+Marks are filled rounded squares (rx 4 on 16) with a white stroke: green `+` Money in, orange `−` commitment, yellow `−`
+spending, in the grid, the key and the amounts alike. With no date picked nothing sits under the key but an ended
+commitment's quiet line in the first pay month after it ("SPayLater ended 31 Jan"), absent from then on. A moved month
+says "Moved from 25 Oct. Kept in Oct and Nov changed."
 
 Tapping a date that has come, or one with something on it:
 - brings the foot of the calendar into view above the floating bar, smoothly;
-- marks the date like a selected tab (white fill, hairline);
-- shows its heading, **15th November** expenses, then white cards, 44 high, radius 12: `Salary ⊕ RM ▒▒▒ ⌄`,
+- marks the date like a selected tab (white fill, hairline), and the head's large date follows it;
+- shows its date alone, **14th November**, then white cards, 44 high, radius 12: `Salary ⊕ RM ▒▒▒ ⌄`,
   `To Mum Commitment ⊖ RM 300 ⌄`. A card opens in place to its full details, one at a time;
-- adds `Spent ⊖ RM 42 ⌄`, which opens in place into one row per thing bought (its name, its category, its amount);
-  each row opens its own entry. A date with nothing spent says "Nothing spent", or "Nothing spent yet" today.
+- lists every thing bought, one row each (its name, its category, its amount), with no fold; each row opens its own
+  entry. Under them one line, "Total spent" with the sign and the amount. A date with nothing spent says "Nothing
+  spent", or "Nothing spent yet" today.
 
 **4. Salary breakdown.** It follows the pay month above, with no month header of its own. `RM ▒▒▒▒` with an eye
 toggle: salary is hidden by default as a shimmering skeleton, and the eye also covers Money in on the calendar and in
@@ -198,11 +222,13 @@ quieter text (`14 Nov 2026, 1.23 pm`); it only moves when something really chang
 
 | Token | Light | Dark |
 |---|---|---|
-| Receipt and the app page's header `--paper` | `#043ecd` | `#043ecd` |
-| The header's bar, scrolled `--paper-glass` | `rgba(4, 62, 205, .9)` | same |
-| Chart columns, Spent's planned zone `--c-spent` (`--b2`) | `#2196f3` | `#2196f3` |
-| Kept `--b3` | `#64b5f6` | `#64b5f6` |
-| Ring, by category `--b1` to `--b5` | `#043ecd` `#2196f3` `#64b5f6` `#90caf9` `#bbdefb` | `#90caf9` `#2196f3` `#64b5f6` `#bbdefb` `#42a5f5` |
+| Receipt, the app page's header, the dock's fade `--paper` | `#00b4d8` | `#00b4d8` |
+| The header's bar, scrolled `--paper-glass` | `rgba(0, 180, 216, .9)` | same |
+| Chart columns, Spent's planned zone, today's circle `--c-spent`, `--cal-accent` (`--b2`) | `#00b4d8` | `#00b4d8` |
+| Kept `--b3` | `#48cae4` | `#48cae4` |
+| Ring, by category `--b1` to `--b5` | `#03045e` `#00b4d8` `#48cae4` `#90e0ef` `#caf0f8` | `#caf0f8` `#00b4d8` `#48cae4` `#90e0ef` `#0077b6` |
+| Cyan's words on a light tint (the amount's chip, the reasoning's chips, the calendar's large date) `--exp-ink` | `#0077b6` | `--b1` |
+| "You're on track." and "RM 118 over plan so far." | `--ink` | `--ink` |
 | Money in mark `--cal-in` | `#22a55a` | `#22a55a` |
 | Commitments: mark, key and bar `--cal-commit` | `#e8590c` | `#e8590c` |
 | Spending: mark, key and bar `--cal-spend` | `#e0a100` | `#e0a100` |
@@ -210,8 +236,9 @@ quieter text (`14 Nov 2026, 1.23 pm`); it only moves when something really chang
 | Over `--c-over` | `#dc2626` | `#f87171` |
 | Brand (setup CTA, wheel) | `#185aff` | `#185aff` |
 
-The app's look is "Bright blue, lighter charts". The prototype's Colours switch and its other two looks exist for testing;
-`poc.html` holds their values. Type is Geist. Selected states on the app page use ink or a white fill, not brand blue.
+The app's look is "Cyan" (#03045e, #0077b6, #00b4d8, #48cae4, #90e0ef, #caf0f8). The prototype's Colours switch and its
+other three looks exist for testing; `poc.html` holds their values. Type is Geist. Selected states on the app page use
+ink or a white fill, not brand blue.
 Cards are `--surface`, radius 20, padding 14/16. Pagers are native scroll snap; a mouse drag steps one page.
 
 ## What the prototype can't show

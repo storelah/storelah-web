@@ -59,8 +59,8 @@ export function glanceComponents(components: readonly Comp[]): Comp[] {
   return [...figures, detail ?? rest].filter((c): c is Comp => c != null).slice(0, GLANCE_MAX);
 }
 
-/** Where a card's template puts it on Home (`config.home.order`), else null. */
-const homeOrder = (c: Comp): number | null => {
+/** Where a card's template puts it on Home (`config.home.order`), else null: Home's order, and a template's phone's. */
+export const homeOrder = (c: Pick<Comp, "config">): number | null => {
   const order = (c.config as { home?: { order?: unknown } } | null)?.home?.order;
   return typeof order === "number" ? order : null;
 };

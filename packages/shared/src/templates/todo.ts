@@ -8,7 +8,11 @@
  */
 import type { TemplateSpec } from "./spec";
 
-/** On a day only with a date: an undated to-do's date falls back to when it was added, so every read asks for one. */
+/**
+ * On a day only with a date: an undated to-do's date falls back to when it was added, so every read asks for one. A
+ * to-do said with no day is today's (the date field's `defaultNow`); one is undated only when the drawer's "No date"
+ * leaves it so.
+ */
 const DATED = { field: "date", op: "not_empty" };
 /** Still to do: done is anything but yes, so one never ticked counts. */
 const OPEN = { field: "done", op: "neq", value: true };
@@ -20,19 +24,20 @@ const dayRead = (table: string, preset: Unit) => ({ table, kind: "days", period:
 const leftRead = (table: string, preset: Unit) => ({ table, kind: "value", aggregate: "count", period: { by: "calendar", preset }, filters: [DATED, OPEN] });
 const reads = (preset: Unit) => ({ work: dayRead("work", preset), personal: dayRead("personal", preset), workLeft: leftRead("work", preset), personalLeft: leftRead("personal", preset) });
 /**
- * A list's to-dos still to do beyond the week (`poc.html` tdInSet): dated before today (overdue) or from today on, with
- * no end (upcoming). An undated one is in neither. The 24 soonest, and how many there are.
+ * The summary's sets (`poc.html` v69 tdInSet), each over its days: dated before today (overdue), today, tomorrow, and
+ * the rest of this week after tomorrow (none of it from Saturday on). An undated to-do is in none.
  */
-const setRead = (table: string, when: "overdue" | "upcoming") => ({
-  table,
-  kind: "rows",
-  period: when === "overdue" ? { by: "calendar", preset: "today", offset: -1, upTo: true } : { by: "calendar", preset: "today", onward: true },
-  filters: [DATED, OPEN],
-  sort: { field: "date", direction: "asc", then: "time" },
-  limit: 24,
-  // Only the app page's summary and the week's fold read it.
-  home: false,
-});
+const SET_DAYS = {
+  over: { by: "calendar", preset: "today", offset: -1, upTo: true },
+  today: { by: "calendar", preset: "today" },
+  tomorrow: { by: "calendar", preset: "today", offset: 1 },
+  week: { by: "calendar", preset: "week", fromToday: 2 },
+} as const;
+type When = keyof typeof SET_DAYS;
+/** A list's to-dos still to do in a set: the 24 soonest, by day then time, and how many there are. Home's summary reads them too. */
+const setRead = (table: string, when: When) => ({ table, kind: "rows", period: SET_DAYS[when], filters: [DATED, OPEN], sort: { field: "date", direction: "asc", then: "time" }, limit: 24 });
+/** How many of a list's to-dos are still to do from today on, with no end: what tells "caught up this week" from "nothing coming up". */
+const aheadRead = (table: string) => ({ table, kind: "value", aggregate: "count", period: { by: "calendar", preset: "today", onward: true }, filters: [DATED, OPEN] });
 /** Both lists' to-dos still to do: an older build's whole card, and the web's. */
 const summary = (caption: string) => ({ figure: { op: "add", a: "$read.workLeft", b: "$read.personalLeft" }, format: "number", caption });
 
@@ -50,42 +55,32 @@ const DAY_ROWS = {
   more: "and {item.more} more in Data",
 };
 
-/**
- * The summary's two sets (`poc.html` tdSummary, tdSetList): what's overdue, in red, and what's coming up, in the app's
- * colour, each across both lists. The summary counts them; the week's fold shows the one picked.
- */
-const SETS = [
-  {
-    key: "overdue",
-    label: "Overdue",
-    word: "overdue",
-    tone: "over",
-    empty: "Nothing overdue",
-    lists: [
-      { label: "Work", rows: "$read.overWork", tone: "list1", subField: "type" },
-      { label: "Personal", rows: "$read.overPersonal", tone: "list2" },
-    ],
-  },
-  {
-    key: "upcoming",
-    label: "Upcoming",
-    word: "upcoming",
-    tone: "accent",
-    empty: "Nothing upcoming",
-    lists: [
-      { label: "Work", rows: "$read.upWork", tone: "list1", subField: "type" },
-      { label: "Personal", rows: "$read.upPersonal", tone: "list2" },
-    ],
-  },
+/** A set's lists: Work's and Personal's rows read for it (`$read.todayWork`), a Work to-do's type under its title. */
+const setLists = (when: When) => [
+  { label: "Work", rows: `$read.${when}Work`, tone: "list1", subField: "type" },
+  { label: "Personal", rows: `$read.${when}Personal`, tone: "list2" },
 ];
 
 /**
- * The week (`poc.html` tdSummary, tdWeekCard), first on Home and on the app page. On the app page alone, over the card:
- * "You have 1 overdue item and 16 upcoming items", each count a button that shows its set in the week's fold. On the
- * card: its month and which week it is, with ‹ ›; its seven days as one table, each with how many of each list are still
- * to do; and the day picked, today by default and folded, under them, or the summary's set in its place. Two weeks back
- * to four ahead, by the arrows only: its pager takes no swipe, so a swipe on it moves Home to the next app, and still
- * glides to the week the arrows step to (`poc.html` v58 tdWeekGo).
+ * The summary's sets (`poc.html` v69 tdSummary, tdSetList): what's overdue, in red, then today's, tomorrow's and the
+ * rest of this week's, in the app's colour, each across both lists. The summary says what's overdue and the first of
+ * the others with any left ("4 due today"); the week's fold shows the one picked, a single day's with no day over it.
+ */
+const SETS = [
+  { key: "overdue", label: "Overdue", word: "overdue", tone: "over", empty: "Nothing overdue", lists: setLists("over") },
+  { key: "today", label: "Today", word: "due today", tone: "accent", empty: "Nothing today", soon: true, oneDay: true, noun: false, none: "none", lists: setLists("today") },
+  { key: "tomorrow", label: "Tomorrow", word: "due tomorrow", tone: "accent", empty: "Nothing tomorrow", soon: true, oneDay: true, noun: false, none: "none", lists: setLists("tomorrow") },
+  { key: "week", label: "This week", word: "more this week", tone: "accent", empty: "Nothing this week", soon: true, noun: false, lists: setLists("week") },
+];
+
+/**
+ * The week (`poc.html` v69 tdSummary, tdWeekCard), first on Home and on the app page. Over the card, on both: "You have 1
+ * overdue item and 4 due today.", each count a button that shows its set in the week's fold (on Home, on the app page).
+ * On the card: its month and which week it is, with ‹ ›; its seven days as tiles, each with how many of each list are
+ * still to do, or a tick; a dot for each week of the month; and the day picked, today by default and folded, under
+ * them, or the summary's set in its place. Two weeks back to four ahead, by the arrows only: its pager takes no swipe,
+ * so a swipe on it moves Home to the next app, and still glides to the week the arrows step to (`poc.html` v58
+ * tdWeekGo).
  */
 export const WEEK_CARD = {
   type: "blocks" as const,
@@ -99,10 +94,9 @@ export const WEEK_CARD = {
     summary: summary("to do this week"),
     reads: {
       ...reads("week"),
-      overWork: setRead("work", "overdue"),
-      overPersonal: setRead("personal", "overdue"),
-      upWork: setRead("work", "upcoming"),
-      upPersonal: setRead("personal", "upcoming"),
+      ...Object.fromEntries((Object.keys(SET_DAYS) as When[]).flatMap((when) => [[`${when}Work`, setRead("work", when)], [`${when}Personal`, setRead("personal", when)]])),
+      aheadWork: aheadRead("work"),
+      aheadPersonal: aheadRead("personal"),
     },
     state: {
       wk: { type: "period", default: "current" },
@@ -118,7 +112,7 @@ export const WEEK_CARD = {
       kids: [
         // An older build leaves it out: the card is whole without it.
         {
-          b: "dueSummary",
+          b: "dueSentence",
           id: "summary",
           optional: true,
           sets: SETS,
@@ -128,9 +122,12 @@ export const WEEK_CARD = {
           item: "item",
           items: "items",
           none: "no",
+          stop: ".",
           empty: "Start by creating your first to-do",
           clear: "Nothing coming up",
           hint: "Speak into the app",
+          caughtUp: "You're all caught up this week.",
+          ahead: ["$read.aheadWork", "$read.aheadPersonal"],
         },
         {
           b: "card",
@@ -147,7 +144,7 @@ export const WEEK_CARD = {
                   id: "week",
                   kids: [
                     { b: "monthHeader", id: "head", text: "{page.title}", sub: "{page.range}", size: "page", arrows: true },
-                    { b: "weekTiles", id: "tiles", lists: LISTS, pick: "day", show: "dayOpen", set: "set", today: "Today", free: "Free", allDone: "All done" },
+                    { b: "weekTiles", id: "tiles", lists: LISTS, pick: "day", show: "dayOpen", set: "set", today: "Today", free: "Free", allDone: "All done", dots: true },
                     {
                       b: "dayList",
                       id: "day",
@@ -245,7 +242,8 @@ export const MONTH_CARD = {
 
 /** What a to-do is, in both lists. */
 const WHAT = { key: "what", label: "What", type: "text" as const, description: 'The to-do, in a few words, e.g. "Standup" or "Email Aisyah the pricing deck"', options: {} };
-const DATE = { key: "date", label: "Date", type: "date" as const, description: 'The day it is due or happens, e.g. "Thursday" or "by Friday"; empty when no day is said', options: {} };
+/** Said with no day, a to-do is today's: the model is told so, and the server fills today when it leaves it out. */
+const DATE = { key: "date", label: "Date", type: "date" as const, description: 'The day it is due or happens, e.g. "Thursday" or "by Friday"; today when no day is said', options: { defaultNow: true } };
 const TIME = { key: "time", label: "Time", type: "text" as const, description: 'The time of day it happens, as 24-hour "HH:MM", e.g. "15:00" for 3pm; empty when no time is said', options: {} };
 const DONE = { key: "done", label: "Done", type: "boolean" as const, description: 'Whether it is done: true for something said as done ("called the bank, done"), false for a new to-do', options: {} };
 
@@ -267,7 +265,8 @@ const drawer = (...fields: { field: string; default?: string }[]) => ({
 export const TO_DO_SPEC: TemplateSpec = {
   specVersion: 2,
   // 2: prototype v68's week (the summary and its sets, today folded) and month (the date large, the key under the grid).
-  revision: 2,
+  // 3: v69's summary on Home too, with today's, tomorrow's and the rest of the week's sets, and the week's dots.
+  revision: 3,
   layout: {
     fixed: true,
     lists: ["work", "personal"],

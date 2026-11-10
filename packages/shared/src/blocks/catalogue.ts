@@ -15,7 +15,7 @@ import { FILTER_OPS } from "../registry/custom";
 import { AGGREGATES, BUCKETS } from "../registry/vocab";
 
 /** The newest catalogue version: the highest `since` below. */
-export const CATALOGUE_VERSION = 4;
+export const CATALOGUE_VERSION = 5;
 
 /** The header a build sends with the catalogue version it knows. A request with `x-client` and none is version 0. */
 export const CATALOGUE_HEADER = "x-catalogue";
@@ -40,8 +40,11 @@ export const Ref = Type.String({ maxLength: 80, pattern: REF_PATTERN });
 /** Text with holes, `{now.limit|rmShort}`, and `**` for bold. */
 export const Text = (maxLength = 160) => Type.String({ minLength: 1, maxLength });
 
-/** Money formats read ringgit; `days` counts "1 day", "10 days"; `dayMonth` shows a day as "25 Oct", `ordinalMonth` as "15th November". */
-export const FORMATS = ["rm", "rmShort", "rm2", "number", "percent", "days", "dayMonth", "ordinalMonth"] as const;
+/**
+ * Money formats read ringgit; `days` counts "1 day", "10 days"; `dayMonth` shows a day as "25 Oct", `ordinalMonth` as
+ * "15th November" and `ordinalShort` as "25th Oct".
+ */
+export const FORMATS = ["rm", "rmShort", "rm2", "number", "percent", "days", "dayMonth", "ordinalMonth", "ordinalShort"] as const;
 export type Format = (typeof FORMATS)[number];
 const FormatSchema = literals(FORMATS);
 
@@ -69,9 +72,10 @@ export const Cond = Type.Union([
 
 /**
  * Tones by meaning. The apps map each one to their own colours. `list1` and `list2` are an app's first and second list,
- * such as To-do's Work and Personal; `accent` is the app's own colour (To-do's orange, Expenses' blue).
+ * such as To-do's Work and Personal; `accent` is the app's own colour (To-do's orange, Expenses' cyan); `good` says all
+ * is well (To-do's "You're all caught up this week.").
  */
-export const TONES = ["plain", "quiet", "in", "commit", "spend", "kept", "over", "list1", "list2", "accent"] as const;
+export const TONES = ["plain", "quiet", "in", "commit", "spend", "kept", "over", "list1", "list2", "accent", "good"] as const;
 const Tone = literals(TONES);
 
 // ---- actions -----------------------------------------------------------------------------------------------------------
@@ -114,8 +118,8 @@ const NODE = {
 const Kids = Type.Array(Type.Unknown(), { minItems: 1, maxItems: 24 });
 const block = <T extends Record<string, TSchema>>(props: T) => closed({ ...NODE, ...props });
 
-/** A line of words, shown when its condition holds. */
-const Line = closed({ if: opt(Cond), text: Text() });
+/** A line of words, shown when its condition holds: a sentence of the reasoning runs to 240. */
+const Line = closed({ if: opt(Cond), text: Text(240) });
 /** A key row: a label, its figure, and one line of detail on tap. */
 const KeyRow = closed({
   label: Text(60),
@@ -150,14 +154,46 @@ const Lists = Type.Array(List, { minItems: 1, maxItems: 4 });
  */
 const DAY_ROWS = { titleField: Key, timeField: opt(Key), tap: Tap, tick: Tap, more: opt(Text(60)) };
 /**
- * A set of to-dos across the lists, beyond a page (To-do's Overdue and Upcoming): its `key` (what its text state holds
- * while it is shown), its name (`label`, "Overdue"), its word in a sentence (`word`, "overdue"), its tone, what it says
- * with none (`empty`), and per list a `rows` read of that list's to-dos still to do, its name, tone and the field under a
- * to-do's title. A rows read sends at most 24 and how many match (`count`).
+ * A set of to-dos across the lists, beyond a page (To-do's Overdue, Today, Tomorrow and This week): its `key` (what its
+ * text state holds while it is shown), its name (`label`, "Overdue"), its word in a sentence (`word`, "overdue"), its
+ * tone, what it says with none (`empty`), and per list a `rows` read of that list's to-dos still to do, its name, tone
+ * and the field under a to-do's title. A rows read sends at most 24 and how many match (`count`).
+ *
+ * Catalogue 5 added, with no `since` (an older build ignores them): `soon`, one of the sets of which a summary says only
+ * the first with any left; `oneDay`, a set whose to-dos are all on one day, so its fold doesn't name the day over them;
+ * `noun: false`, a count said with no "item" after its word ("4 due today"); and `none`, what its count says at none in
+ * place of the summary's ("none due today").
  */
 const SetList = closed({ label: Text(40), rows: Ref, tone: Tone, subField: opt(Key) });
-const DaySet = closed({ key: Name, label: Text(40), word: Text(40), tone: Tone, empty: Text(60), lists: Type.Array(SetList, { minItems: 1, maxItems: 4 }) });
+const DaySet = closed({
+  key: Name,
+  label: Text(40),
+  word: Text(40),
+  tone: Tone,
+  empty: Text(60),
+  lists: Type.Array(SetList, { minItems: 1, maxItems: 4 }),
+  soon: opt(Type.Boolean()),
+  oneDay: opt(Type.Boolean()),
+  noun: opt(Type.Boolean()),
+  none: opt(Text(20)),
+});
 const Sets = Type.Array(DaySet, { minItems: 1, maxItems: 4 });
+/**
+ * A piece of a `sentence`: its words, shown when its condition holds. A `chip` is a soft button round them (`plain` in
+ * grey, `accent` a tint of the app's colour with its words in the app's ink), read out as its `label` when one is given,
+ * and doing its `tap`; `stop` is kept right after it (a full stop that never wraps alone). A `line` goes on a line of
+ * its own under the sentence, in its tone.
+ */
+const SentencePart = closed({
+  text: Text(120),
+  chip: opt(literals(["plain", "accent"] as const)),
+  label: opt(Text(120)),
+  tap: Tap,
+  stop: opt(Text(4)),
+  line: opt(Type.Boolean()),
+  tone: opt(Tone),
+  if: opt(Cond),
+});
 
 export type BlockEntry = {
   name: string;
@@ -182,7 +218,9 @@ export const BLOCKS: readonly BlockEntry[] = [
   { name: "reveal", since: 1, container: true, schema: block({ open: Cond, kids: Kids }) },
   // Its children in a bottom sheet, open while its bool state is. Older builds draw its `fallback`, a `reveal`.
   { name: "sheet", since: 2, container: true, schema: block({ state: Name, text: Text(60), sub: opt(Text(60)), kids: Kids }) },
-  { name: "lines", since: 1, schema: block({ lines: Type.Array(Line, { minItems: 1, maxItems: 24 }) }) },
+  // `style: "sentence"` (catalogue 5, no `since`: an older build draws a line each): the lines shown run on as one
+  // paragraph in the summary's type, each bold run a soft chip of the app's colour (`poc.html` `.why-lines`).
+  { name: "lines", since: 1, schema: block({ lines: Type.Array(Line, { minItems: 1, maxItems: 24 }), style: opt(literals(["sentence"] as const)) }) },
   {
     name: "figure",
     since: 1,
@@ -237,10 +275,13 @@ export const BLOCKS: readonly BlockEntry[] = [
       info: Tap,
       /**
        * `page`: the header above a whole page of cards, set larger. `day`: the date picked (`pick`) large, with its month
-       * and year under it; with none, today's on the month that holds it, else the month's name over its year.
+       * and year under it; with none, today's on the month that holds it, else the month's name over its year. `cycle`
+       * (catalogue 5, no `since`): `day` over a pay month, which goes by the month it ends in. A build on catalogue 4
+       * named a `day` page by the month it starts in, so a pay month isn't sent to it as `day`: it doesn't know `cycle`,
+       * and draws the plain name (`text`) with its ‹ ›.
        */
-      size: opt(literals(["page", "day"] as const)),
-      /** The date state `size: "day"` shows. */
+      size: opt(literals(["page", "day", "cycle"] as const)),
+      /** The date state `size: "day"` or `"cycle"` shows. */
       pick: opt(Name),
       /** A quiet line under the month, with no gap: "This week". */
       sub: opt(Text(60)),
@@ -251,7 +292,23 @@ export const BLOCKS: readonly BlockEntry[] = [
     }),
   },
   { name: "note", since: 1, iterates: true, schema: block({ text: opt(Text()), lines: opt(Ref), if: opt(Cond) }) },
-  { name: "payCalendar", since: 1, iterates: true, schema: block({ days: Ref, pick: Name, marks: opt(Type.Boolean()) }) },
+  /**
+   * Catalogue 5's look, To-do's calendar (`poc.html` v69 `#cal-card.tcal`), with no `since`: `weekdays: "bar"`, "Mon" to
+   * "Sun" in a tinted bar over taller dates, and `key`, each mark's sign and word under the grid. An older build draws
+   * the letters and no key.
+   */
+  {
+    name: "payCalendar",
+    since: 1,
+    iterates: true,
+    schema: block({
+      days: Ref,
+      pick: Name,
+      marks: opt(Type.Boolean()),
+      weekdays: opt(literals(["bar"] as const)),
+      key: opt(Type.Array(closed({ label: Text(40), tone: Tone, sign: literals(["plus", "minus"] as const) }), { minItems: 1, maxItems: 4 })),
+    }),
+  },
   { name: "keyRows", since: 1, iterates: true, schema: block({ rows: opt(Type.Array(KeyRow, { minItems: 1, maxItems: 24 })), items: opt(Ref), format: opt(FormatSchema), shades: opt(Tone), if: opt(Cond) }) },
   {
     name: "dayCards",
@@ -268,6 +325,8 @@ export const BLOCKS: readonly BlockEntry[] = [
       spentTap: Tap,
       /** What was spent opens in place into these rows, the picked day's. */
       spentRows: opt(SpentRows),
+      /** The spent rows all listed, with no fold, over one line of this name with what they came to (catalogue 5). */
+      total: opt(Text(40)),
       hiddenUnless: opt(Name),
     }),
   },
@@ -286,7 +345,12 @@ export const BLOCKS: readonly BlockEntry[] = [
    * do that day, how many and its word, else `free` (nothing that day) or `allDone`. A tap picks a day and opens its
    * list (`show`); on the day picked it folds or opens it. Nothing picked is today, on the week that holds it.
    */
-  { name: "weekTiles", since: 3, schema: block({ lists: Lists, pick: Name, show: Name, today: Text(20), free: Text(40), allDone: Text(40), set: opt(Name) }) },
+  // `dots` (catalogue 5, no `since`): a dot under the tiles for each week of the week's month, the week on show a dash.
+  {
+    name: "weekTiles",
+    since: 3,
+    schema: block({ lists: Lists, pick: Name, show: Name, today: Text(20), free: Text(40), allDone: Text(40), set: opt(Name), dots: opt(Type.Boolean()) }),
+  },
   /**
    * The day the week's tiles picked (`pick`, today when none): its weekday (`today` on today) and date, folding the
    * list below open while `show` is, then each list's to-dos that day under its name, or `empty`. While its text state
@@ -332,6 +396,39 @@ export const BLOCKS: readonly BlockEntry[] = [
       hint: Text(80),
     }),
   },
+  /**
+   * To-do's summary from prototype v69, on the app page and on Home: "You have 1 overdue item and 4 due today." As
+   * `dueSummary`, but of the `soon` sets only the first with any left is said, a count reads as its set says it (`noun`,
+   * `none`), the last count keeps `stop` after it, and with none of the soon sets said, `caughtUp` follows in green.
+   * `ahead`, value reads of how many are still to do from today on, tell "caught up" from `clear`. On Home a count opens
+   * the app page with its set shown. A new name, so an older build, which would say the new sets in revision 2's words,
+   * leaves it out (`optional`).
+   */
+  {
+    name: "dueSentence",
+    since: 5,
+    schema: block({
+      sets: Sets,
+      set: Name,
+      lead: Text(40),
+      and: Text(20),
+      item: Text(20),
+      items: Text(20),
+      none: Text(20),
+      stop: opt(Text(4)),
+      empty: Text(80),
+      clear: Text(80),
+      hint: Text(80),
+      caughtUp: opt(Text(80)),
+      ahead: opt(Type.Array(Ref, { minItems: 1, maxItems: 4 })),
+    }),
+  },
+  /**
+   * Words and soft buttons as one sentence, wrapping as one row, then lines of their own under it (`poc.html` v69
+   * pmSum: "This cycle [25th Oct – 24th Nov] you've spent [RM 806]." over "RM 118 over plan so far."). On Home a chip
+   * opens the app page.
+   */
+  { name: "sentence", since: 5, schema: block({ parts: Type.Array(SentencePart, { minItems: 1, maxItems: 12 }) }) },
 ];
 
 const BY_NAME = new Map(BLOCKS.map((b) => [b.name, b]));
@@ -339,9 +436,13 @@ export const blockEntry = (name: string): BlockEntry | undefined => BY_NAME.get(
 const ACTION_BY_NAME = new Map<string, (typeof ACTIONS)[number]>(ACTIONS.map((a) => [a.name, a]));
 export const actionEntry = (name: string) => ACTION_BY_NAME.get(name);
 
-/** Where a tap list sits on each block that has one. A pill's and a day's spent rows' sit one level down. */
+/**
+ * Where a tap list sits on each block that has one. A pill's and a day's spent rows' sit one level down, and each part
+ * of a sentence has its own.
+ */
 export const TAP_KEYS = ["info", "tap", "spentTap", "tick"] as const;
 export const NESTED_TAP_KEYS = ["pill", "spentRows"] as const;
+export const LIST_TAP_KEYS = ["parts"] as const;
 
 // ---- the card's own config ---------------------------------------------------------------------------------------------
 
@@ -351,13 +452,15 @@ export const CALENDAR_PRESETS = ["today", "week", "month", "year"] as const;
 export const ReadPeriod = closed({
   by: literals(PERIOD_BYS),
   preset: opt(literals(CALENDAR_PRESETS)),
-  offset: opt(Type.Union([Type.Integer({ minimum: -24, maximum: 0 }), Type.Literal("page")])),
+  offset: opt(Type.Union([Type.Integer({ minimum: -24, maximum: 24 }), Type.Literal("page")])),
   field: opt(Key),
   toDate: opt(Type.Boolean()),
   /** Everything dated up to the period's end, earlier periods included: today's to-dos with the overdue ones rolled in. */
   upTo: opt(Type.Boolean()),
   /** Everything dated from the period's start on, later periods included: every to-do from today. */
   onward: opt(Type.Boolean()),
+  /** No earlier than this many days after today: this week's with 2 is the rest of the week after tomorrow. */
+  fromToday: opt(Type.Integer({ minimum: 0, maximum: 7 })),
 });
 
 /** Most days a `days` read covers: the longest page, a pay month a new payday has stretched. */
@@ -412,6 +515,7 @@ const TODAY_VALUES: Record<string, ValueKind> = {
   commitments: "money",
   keepPct: "number",
   keepAmount: "money",
+  afterCommitments: "money",
   free: "money",
   perDay: "money",
   length: "number",
@@ -429,6 +533,7 @@ const TODAY_VALUES: Record<string, ValueKind> = {
   pastIt: "bool",
   cutDown: "bool",
   onTrack: "bool",
+  overPlan: "money",
 };
 
 const PAY_MONTH_VALUES: Record<string, ValueKind> = {

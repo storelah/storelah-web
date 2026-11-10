@@ -105,7 +105,8 @@ test("an empty What says what to do, and a new one is saved to the list picked",
     {
       path: "/api/records",
       method: "POST",
-      body: { collectionId: "col-work", data: { what: "Book flights to Penang", type: "task", date: "", time: "" } },
+      // No day, by the person's own choice: sent as none, so the server leaves it undated rather than dating it today.
+      body: { collectionId: "col-work", data: { what: "Book flights to Penang", type: "task", date: null, time: "" } },
     },
   ]);
   expect(useFlowToast.getState().message).toBe("Saved to Work");
@@ -138,7 +139,7 @@ test("No date clears the day and the time", async () => {
   expect(screen.getByText("Time")).toBeTruthy();
   fireEvent.press(screen.getByTestId("row-save"));
   await waitFor(() => expect(onClose).toHaveBeenCalled());
-  expect(sent()[0].body).toEqual({ data: { what: "Call Mum", date: "", time: "" } });
+  expect(sent()[0].body).toEqual({ data: { what: "Call Mum", date: null, time: "" } });
 });
 
 test("a time with no day is saved on today", async () => {

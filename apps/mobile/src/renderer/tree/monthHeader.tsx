@@ -8,9 +8,11 @@
 // With a `key`, the month sits over a dot and a word for each list, its ‹ › of 32 pt beside both (`poc.html` v58
 // tdMonthHead, `.tkey`).
 //
-// `size: "day"` is To-do's month (`poc.html` v68 tdMonthHead, `.tcal .tmh`): the date picked (`pick`) large in the app's
-// ink, with its month and year under it; with none picked, today's on the month that holds it, else the month's name,
-// with its year under it. Its ‹ › of 32 pt sit level with the large line. The lists' key is the grid's to draw.
+// `size: "day"` is To-do's month and `size: "cycle"`, from v69, Expenses' calendar over a pay month (`poc.html`
+// tdMonthHead, calHeadInner, `.tcal .tmh`): the date picked (`pick`) large in the app's ink, with its month and year
+// under it; with none picked, today's on the page that holds it, else the name of the month the page ends in, with its
+// year under it. Its ‹ › of 32 pt sit level with the large line. The key is the grid's to draw. A build on catalogue 4
+// named a `day` page by the month it starts in, so Expenses' calendar is `cycle`, which that build draws as its name.
 import { useContext, useRef, type ReactNode } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 
@@ -166,7 +168,7 @@ export function MonthHeaderBlock({ node }: BlockProps) {
   const { from, to } = (scope.page ?? {}) as { from?: string; to?: string };
   const range = from && to ? `${dayMonth(from)} – ${dayMonth(to)}` : "";
   if (node.size === "page") return <PageHeader node={node} scope={scope} title={title} range={range} />;
-  if (node.size === "day") return <DayHeader node={node} scope={scope} />;
+  if (node.size === "day" || node.size === "cycle") return <DayHeader node={node} scope={scope} />;
   if (Array.isArray(node.key)) return <KeyHeader node={node} title={title} />;
   return (
     <View style={styles.row}>
@@ -211,11 +213,12 @@ function DayHeader({ node, scope }: BlockProps & { scope: BindScope }) {
   const pager = useContext(PagerStepContext);
   const day = useDayLook();
   const [stored] = useStateValue(typeof node.pick === "string" ? node.pick : undefined);
-  const from = (scope.page as { from?: string } | undefined)?.from;
-  if (!from) return null;
+  const { from, to } = (scope.page ?? {}) as { from?: string; to?: string };
+  if (!from || !to) return null;
   const date = pickedDay(stored, String(node.pick), scope, config, today);
-  const big = date ? String(Number(date.slice(8, 10))) : monthName(from);
-  const under = date ? `${monthName(from)} ${yearOf(from)}` : String(yearOf(from));
+  // A pay month goes by the month it ends in, as its name does.
+  const big = date ? String(Number(date.slice(8, 10))) : monthName(to);
+  const under = date ? `${monthName(date)} ${yearOf(date)}` : String(yearOf(to));
   return (
     <View style={styles.dayRow}>
       <View

@@ -76,7 +76,8 @@ tags: [setup]
           visible:
             id: "flow-figure"
           timeout: 5000
-      - assertVisible: "a day until your next payday"
+      - assertVisible: "Your numbers"
+      - assertVisible: "Your daily rate"
       - takeScreenshot: SIM-SETUP-ready
       - tapOn:
           id: "flow-start"

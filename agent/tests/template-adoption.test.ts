@@ -264,17 +264,17 @@ describe("Storelah's templates only: the seed leaves Expenses and To-do on the g
     };
     assert.deepEqual(sent({ "x-client": "ios" }), []);
     assert.deepEqual(sent({ "x-client": "android", "x-catalogue": "0" }), []);
-    // A build that draws catalogue 2 runs Expenses, and isn't sent To-do until it draws its summary (catalogue 4), its
-    // week and its month.
-    assert.deepEqual(sent({ "x-client": "ios", "x-catalogue": "2" }), ["personal-finance"]);
-    assert.deepEqual(sent({ "x-client": "ios", "x-catalogue": "3" }), ["personal-finance"]);
-    assert.deepEqual(sent({ "x-client": "ios", "x-catalogue": "4" }), ["personal-finance", "todo"]);
+    // Neither is sent to a build until it draws catalogue 5: Expenses' pay month as a sentence and To-do's summary with
+    // its sets, on Home too.
+    assert.deepEqual(sent({ "x-client": "ios", "x-catalogue": "2" }), []);
+    assert.deepEqual(sent({ "x-client": "ios", "x-catalogue": "4" }), []);
+    assert.deepEqual(sent({ "x-client": "ios", "x-catalogue": "5" }), ["personal-finance", "todo"]);
     assert.deepEqual(sent({}), ["personal-finance", "todo"]);
     // Its page and its adoption answer a build that can't draw it as if it were gone, as the gallery leaves it out.
     const { tooNewFor } = await import("@/lib/templates/cache");
     const todo = published.find((x) => x.slug === "todo")!;
-    assert.deepEqual([tooNewFor(todo.spec, 3), tooNewFor(todo.spec, 4), tooNewFor(todo.spec, Infinity)], [true, false, false]);
-    assert.deepEqual(await lib.adoptTemplate(tenantId, "todo", undefined, 3), { ok: false, status: 404, errors: [lib.TEMPLATE_GONE] });
+    assert.deepEqual([tooNewFor(todo.spec, 4), tooNewFor(todo.spec, 5), tooNewFor(todo.spec, Infinity)], [true, false, false]);
+    assert.deepEqual(await lib.adoptTemplate(tenantId, "todo", undefined, 4), { ok: false, status: 404, errors: [lib.TEMPLATE_GONE] });
   });
 
   test("a removed template and the tenant's own answer as gone, and adopting or setting up either is refused in words", async () => {

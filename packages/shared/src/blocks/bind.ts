@@ -10,7 +10,7 @@
  *
  * Money arrives in ringgit (the server converts the engine's sen), so every format reads ringgit.
  */
-import { dayMonth, dayWord, monthName } from "../money/ymd";
+import { dayMonth, dayWord, monthName, monthShort } from "../money/ymd";
 import type { Format, Scope } from "./catalogue";
 import { SCOPES } from "./catalogue";
 
@@ -116,11 +116,12 @@ const cents = (n: number) => n.toLocaleString("en", { minimumFractionDigits: 2, 
 
 /**
  * A figure as the prototype shows it (`poc.html` rm, rm2, rmShort), each money format with its "RM ". A day reads "25 Oct"
- * (`dayMonth`) or "15th November" (`ordinalMonth`).
+ * (`dayMonth`), "15th November" (`ordinalMonth`) or "25th Oct" (`ordinalShort`).
  */
 export function formatValue(value: unknown, format?: Format | string): string {
   if (format === "dayMonth" && isYmd(value)) return dayMonth(value);
   if (format === "ordinalMonth" && isYmd(value)) return `${dayWord(Number(value.slice(8, 10)))} ${monthName(value)}`;
+  if (format === "ordinalShort" && isYmd(value)) return `${dayWord(Number(value.slice(8, 10)))} ${monthShort(value)}`;
   if (typeof value !== "number" || !Number.isFinite(value)) return value == null ? "" : String(value);
   switch (format) {
     case "rm":

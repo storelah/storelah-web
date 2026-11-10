@@ -31,3 +31,17 @@ export function calendarThresholds(given: number[] | undefined, max: number, who
   const steps = raw.map((t) => (whole ? Math.max(1, Math.ceil(t)) : Math.round(t * 100) / 100));
   return steps.filter((t, i) => i === 0 || t > steps[i - 1]);
 }
+
+/**
+ * A pay month's or a month's days, `from` to `to` (YYYY-MM-DD), as a Monday-first grid of whole weeks: each cell its
+ * day, or null outside them, so the days of the months either side leave their cells empty (`poc.html` `.cd.out`).
+ */
+export function monthCells(from: string, to: string): (string | null)[] {
+  const dayOf = (d: string) => Date.parse(`${d}T00:00:00Z`);
+  const lead = (new Date(dayOf(from)).getUTCDay() + 6) % 7;
+  const days: string[] = [];
+  for (let at = dayOf(from); at <= dayOf(to); at += 86_400_000) days.push(new Date(at).toISOString().slice(0, 10));
+  const cells: (string | null)[] = [...Array<null>(lead).fill(null), ...days];
+  while (cells.length % 7) cells.push(null);
+  return cells;
+}

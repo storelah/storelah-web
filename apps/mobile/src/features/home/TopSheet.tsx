@@ -25,7 +25,7 @@ import { activeTheme } from "@storelah/shared/theme/palettes";
 import { useAppBundle, type AppBundle } from "@/lib/api/queries/apps";
 import { useOverviewData } from "@/lib/api/queries/data";
 import { cardNode } from "@/renderer/Renderer";
-import { GlanceContext } from "@/renderer/glance";
+import { GlanceContext, GlanceOpenContext } from "@/renderer/glance";
 import { Banner } from "@/ui/Banner";
 import { LogoSphere } from "@/ui/BrandMarks";
 import { Icon } from "@/ui/Icon";
@@ -107,25 +107,27 @@ export function TopSheet({ apps, index, onSelect, onOpen, onNew, today, children
         {children ? (
           <View style={styles.inPlace}>{children}</View>
         ) : apps.length > 0 ? (
-          <Pager
-            testID="home-pager"
-            count={pages}
-            index={index}
-            onSwipe={onSelect}
-            position={position}
-            moving={moving}
-            renderPage={(at, { near, height }) => (
-              <View style={styles.page}>
-                {!near ? (
-                  <View style={{ height }} />
-                ) : at === apps.length ? (
-                  <NewAppCard onPress={onNew} />
-                ) : (
-                  <AppCards app={apps[at]} />
-                )}
-              </View>
-            )}
-          />
+          <GlanceOpenContext.Provider value={onOpen}>
+            <Pager
+              testID="home-pager"
+              count={pages}
+              index={index}
+              onSwipe={onSelect}
+              position={position}
+              moving={moving}
+              renderPage={(at, { near, height }) => (
+                <View style={styles.page}>
+                  {!near ? (
+                    <View style={{ height }} />
+                  ) : at === apps.length ? (
+                    <NewAppCard onPress={onNew} />
+                  ) : (
+                    <AppCards app={apps[at]} />
+                  )}
+                </View>
+              )}
+            />
+          </GlanceOpenContext.Provider>
         ) : (
           <View style={styles.page}>
             <CardsLoading />

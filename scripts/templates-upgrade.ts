@@ -2,7 +2,9 @@
  * Brings every app made from Expenses or To-do up to its template's current revision (founder decision of 2026-11-06,
  * docs/architecture/template-foundation.md section 2, "Versioning and migration"): its cards become the revision's, in
  * its order, and its frozen config is refreshed from the spec (`appConfigOf`), so `minCatalogue` names the catalogue the
- * new cards need. Its rows, tables and the engine's state never change: the cards read the same figures. Usage:
+ * new cards need. Each field of its tables that the spec has (the same key and type) takes the spec's description and
+ * options, which the model and the server read when an entry is said: revision 3 of To-do dates a to-do said with no day
+ * today. Its rows, its tables' shape and the engine's state never change: the cards read the same figures. Usage:
  * pnpm templates:upgrade. Runs in pnpm release, after templates:seed.
  *
  * An Expenses app is one setup made (as madeFrom in src/lib/templates/templates.ts finds it: the template's slug, its
@@ -54,6 +56,7 @@ export async function upgradeTemplateApps(slug: string, spec: TemplateSpec, { lo
     );
   const upgraded: string[] = [];
   for (const { id, tenantId } of behind) {
+    // As the app: its tables' columns are its template's, which only the app may change (fields_schema_locked).
     const done = await withTenant(tenantId, async (tx) => {
       const [app] = await tx.select({ revision: t.apps.templateRevision, config: t.apps.config }).from(t.apps).where(eq(t.apps.id, id)).for("update");
       if (!app || (app.revision ?? 1) >= revision) return false;
@@ -71,9 +74,20 @@ export async function upgradeTemplateApps(slug: string, spec: TemplateSpec, { lo
       }
       const dropped = stored.filter((c) => !kept.has(c.id)).map((c) => c.id);
       if (dropped.length) await tx.delete(t.components).where(inArray(t.components.id, dropped));
+      // The spec's words and options for the fields it has, as the model and the server read them on a new entry.
+      const tables = await tx.select({ id: t.collections.id, key: t.collections.key }).from(t.collections).where(eq(t.collections.appId, id));
+      for (const table of spec.collections) {
+        const own = tables.find((c) => c.key === table.key);
+        if (!own) continue;
+        for (const f of table.fields)
+          await tx
+            .update(t.fields)
+            .set({ description: f.description, options: f.options })
+            .where(and(eq(t.fields.collectionId, own.id), eq(t.fields.key, f.key), eq(t.fields.type, f.type)));
+      }
       await tx.update(t.apps).set({ templateRevision: revision, config: { ...app.config, ...config } }).where(eq(t.apps.id, id));
       return true;
-    });
+    }, { actor: "app" });
     if (done) upgraded.push(id);
   }
   if (log) console.log(`template ${slug}: ${upgraded.length} app${upgraded.length === 1 ? "" : "s"} upgraded to revision ${revision}`);

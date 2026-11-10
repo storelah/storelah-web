@@ -1,7 +1,8 @@
 // `dayCards`: what's on the date picked (`poc.html` calSummary, calItemCard, spentCard): its date over the cards, then a
 // white card per item, opening in place to its details, one at a time. Then what was spent, opening in place the same
-// way into a row per thing bought, each opening its own entry; or "Nothing spent". Revision 1's Spent went to the day on
-// Daily spending instead (`spentTap`).
+// way into a row per thing bought, each opening its own entry; or "Nothing spent". With `total` (v69), every thing
+// bought is listed with no fold, over one line of what they came to: "Total spent" with its sign and amount. Revision
+// 1's Spent went to the day on Daily spending instead (`spentTap`).
 import { useContext, useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 
@@ -65,10 +66,20 @@ export function rowsOn(read: unknown, date: string): BlockRow[] {
 }
 
 /** What was spent on a day, one row a thing bought, each opening its entry (`poc.html` `.spent-rows`). */
-function BoughtRows({ spent, rows, scope }: { spent: SpentRows; rows: BlockRow[]; scope: BindScope }) {
+function BoughtRows({
+  spent,
+  rows,
+  scope,
+  all = false,
+}: {
+  spent: SpentRows;
+  rows: BlockRow[];
+  scope: BindScope;
+  all?: boolean;
+}) {
   const { col, run } = useTree();
   return (
-    <View style={styles.bought} testID="day-spent-rows">
+    <View style={[styles.bought, all ? styles.boughtAll : null]} testID="day-spent-rows">
       {rows.map((row, i) => {
         const title = cellWords(col, spent.titleField, row);
         const sub = cellWords(col, spent.subField, row);
@@ -220,7 +231,24 @@ function DayList({ node, day, scope }: BlockProps & { day: Day; scope: BindScope
           />
         );
       })}
-      {hasCome && day.spent > 0 ? (
+      {hasCome && day.spent > 0 && spent && node.total ? (
+        <View style={styles.card} testID="day-spent">
+          <BoughtRows spent={spent} rows={bought} scope={scope} all />
+          <View
+            style={styles.total}
+            accessible
+            accessibilityLabel={`${String(node.total)}, ${formatValue(day.spent, "rmShort")}`}
+          >
+            <Text style={styles.totalWords}>{String(node.total)}</Text>
+            <View style={styles.amount}>
+              <Sign tone="spend" plus={false} size={18} />
+              <Text style={styles.totalWords} tabular testID="day-spent-total">
+                {formatValue(day.spent, "rmShort")}
+              </Text>
+            </View>
+          </View>
+        </View>
+      ) : hasCome && day.spent > 0 ? (
         <View style={styles.card}>
           <Pressable
             accessibilityRole="button"
@@ -305,7 +333,21 @@ const styles = StyleSheet.create({
     borderTopWidth: 1,
     borderTopColor: COLORS.line,
   },
+  // `.spent-all`: listed whole, 4 under the card's top, no rule over them; the total's rule under them.
+  boughtAll: { paddingTop: 4, paddingBottom: 0, borderTopWidth: 0 },
   boughtRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 12, minHeight: 40 },
+  // `.cal-total`: 12 above and below, a rule over it, 15/20 semibold.
+  total: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 12,
+    marginHorizontal: 14,
+    paddingVertical: 12,
+    borderTopWidth: 1,
+    borderTopColor: COLORS.line,
+  },
+  totalWords: { fontFamily: FONTS.semibold, fontSize: 15, lineHeight: 20, color: COLORS.ink },
   boughtLine: { borderBottomWidth: 1, borderBottomColor: COLORS.line },
   pressed: { backgroundColor: COLORS.surface },
   boughtTitle: { flexShrink: 1, fontFamily: FONTS.regular, fontSize: 15, lineHeight: 20, color: COLORS.ink },

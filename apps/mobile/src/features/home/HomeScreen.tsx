@@ -45,7 +45,7 @@ import { haptic } from "@/ui/haptics";
 import { PortalScope } from "@/ui/Portal";
 import { EASE_UIKIT, SHEET_FADE_MS } from "@/ui/motion";
 import { CapTextScale } from "@/ui/Text";
-import { COLORS, EXPENSES_LOOK, LookProvider, lookOf, PaperInkProvider, SPACE } from "@/ui/tokens";
+import { BLUE_LOOK, COLORS, LookProvider, lookOf, PaperInkProvider, SPACE } from "@/ui/tokens";
 
 import { BinLayer } from "./BinFlight";
 import { ListenCard, ListeningHeader } from "./Listening";
@@ -247,14 +247,14 @@ export function HomeScreen() {
   }, [router, slug, opening]);
   const leave = useDerivedValue(() => (opening.get() ? 1 - homeShown.get() : 0));
 
-  // The receipt in the shown app's look: Expenses' blue, To-do's orange (the "+" page's stays blue). Behind the list
+  // The receipt in the shown app's look: Expenses' cyan, To-do's orange (the "+" page's stays blue). Behind the list
   // each app's paper is a page of its own, as the prototype's slides each carry their paper, and the fade behind the dock
   // goes from one colour to the other with it (`poc.html` paintDock). They follow the pager's place (its `position`):
   // with the finger and its glide, and on the app picked whenever it lands or lays out again, so a keyboard under a page
   // pushed over Home can't leave them between apps; Home coming back into view puts them on the app picked too.
   // The fade is Home's to set only while Home is in view: an app page sets its own (AppPage, onlyLook), and nothing a
   // Home under it does (a sign-in by link can leave two in the stack) may change it.
-  const look = plus ? EXPENSES_LOOK : lookOf(app?.templateSlug);
+  const look = plus ? BLUE_LOOK : lookOf(app?.templateSlug);
   const position = useSharedValue(index);
   const moving = useSharedValue(false);
   const picked = useRef(index);
@@ -269,7 +269,7 @@ export function HomeScreen() {
   const inView = useSharedValue(false);
   const looks = useHomeLooks();
   const pageLooks = useMemo(
-    () => [...apps.map((a) => lookOf(a.templateSlug)), ...(apps.length ? [EXPENSES_LOOK] : [])],
+    () => [...apps.map((a) => lookOf(a.templateSlug)), ...(apps.length ? [BLUE_LOOK] : [])],
     [apps],
   );
   const lookAt = useMemo(() => lookIndexes(pageLooks), [pageLooks]);

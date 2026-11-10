@@ -1,9 +1,10 @@
 /**
  * The release's upgrade of template apps (scripts/templates-upgrade.ts): an Expenses app set up from revision 1 takes
- * revision 2's cards and frozen config, keeping its rows, its engine's state and the ids of the cards both revisions
- * have; a To-do adopted from revision 1 takes revision 2's week and month in place, keeping its to-dos; a second run
- * changes nothing; an app from the old Finance template of the same slug, an app of the To-do slug with no fixed layout,
- * and an app made from another template, are left alone.
+ * the current revision's cards and frozen config, keeping its rows, its engine's state and the ids of the cards both
+ * revisions have; a To-do adopted from revision 1 takes the current week and month in place, keeping its to-dos, and its
+ * date fields the words and default that date a to-do said with no day today; a second run changes nothing; an app from
+ * the old Finance template of the same slug, an app of the To-do slug with no fixed layout, and an app made from another
+ * template, are left alone.
  *
  * Needs a real, migrated Postgres, so it is skipped unless TEST_DATABASE_URL is set (see tenant-isolation.test.ts).
  */
@@ -78,7 +79,7 @@ describe("upgrading template apps", { skip }, () => {
       records: await tx.select().from(lib.t.records).where(lib.eq(lib.t.records.tenantId, tenantId)).orderBy(lib.asc(lib.t.records.id)),
     }));
 
-  test("an app set up from revision 1 takes revision 2's cards and config, and keeps its rows", async () => {
+  test("an app set up from revision 1 takes the current revision's cards and config, and keeps its rows", async () => {
     const slug = await lib.storelahRow(`test-upgrade-${randomUUID().slice(0, 8)}`, EXPENSES_V2);
     slugs.push(slug);
     const { tenantId, appId } = await revisionOne(slug);
@@ -109,11 +110,11 @@ describe("upgrading template apps", { skip }, () => {
     // The cards both revisions have keep their ids; the pay month and Today are new.
     const idOf = (s: typeof before, key: string) => s.components.find((c) => c.config.key === key || (c.type === "form" && c.config.collection === key))?.id;
     for (const key of ["daily_spending", "calendar", "salary_breakdown", "expenses", "income"]) assert.equal(idOf(after, key), idOf(before, key), key);
-    assert.equal(after.app.templateRevision, 2);
-    assert.equal(minCatalogueOf(EXPENSES_V2), 2);
+    assert.equal(after.app.templateRevision, 3);
+    assert.equal(minCatalogueOf(EXPENSES_V2), 5);
     // Its frozen config is the same but for the catalogue its cards now need.
     assert.deepEqual({ ...after.app.config, minCatalogue: 1 }, before.app.config);
-    assert.equal(after.app.config?.minCatalogue, 2);
+    assert.equal(after.app.config?.minCatalogue, 5);
     assert.deepEqual(after.records, before.records);
     assert.deepEqual(after.app.engineState, before.app.engineState);
 
@@ -143,10 +144,23 @@ describe("upgrading template apps", { skip }, () => {
       );
       return app.id;
     });
+    // Revision 1's and 2's date: no default, so a to-do said with no day was undated. Its columns are the app's to set.
+    await lib.withTenant(
+      tenantId,
+      async (tx) => {
+        const lists = await tx.select().from(lib.t.collections).where(lib.eq(lib.t.collections.appId, appId));
+        for (const c of lists)
+          await tx
+            .update(lib.t.fields)
+            .set({ description: 'The day it is due or happens, e.g. "Thursday" or "by Friday"; empty when no day is said', options: {} })
+            .where(lib.and(lib.eq(lib.t.fields.collectionId, c.id), lib.eq(lib.t.fields.key, "date")));
+      },
+      { actor: "app" },
+    );
     return { tenantId, appId };
   };
 
-  test("a To-do adopted from revision 1 takes revision 2's week and month in place, and keeps its to-dos", async () => {
+  test("a To-do adopted from revision 1 takes the current week and month in place, keeps its to-dos, and dates one said with no day today", async () => {
     const slug = await lib.storelahRow(`test-upgrade-todo-${randomUUID().slice(0, 8)}`, TO_DO_SPEC);
     slugs.push(slug);
     const { tenantId, appId } = await todoRevisionOne(slug);
@@ -175,11 +189,24 @@ describe("upgrading template apps", { skip }, () => {
       after.components.map((c) => c.id),
       before.components.map((c) => c.id),
     );
-    assert.equal(after.app.templateRevision, 2);
+    assert.equal(after.app.templateRevision, 3);
     assert.deepEqual({ ...after.app.config, minCatalogue: 3 }, before.app.config);
-    assert.equal(after.app.config?.minCatalogue, 4);
+    assert.equal(after.app.config?.minCatalogue, 5);
     assert.equal(after.records.length, 2);
     assert.deepEqual(after.records, before.records);
+    // Each list's date now says what the model is to do with a to-do said with no day, and defaults to today.
+    const dates = await lib.withTenant(tenantId, (tx) =>
+      tx
+        .select({ description: lib.t.fields.description, options: lib.t.fields.options })
+        .from(lib.t.fields)
+        .innerJoin(lib.t.collections, lib.eq(lib.t.collections.id, lib.t.fields.collectionId))
+        .where(lib.and(lib.eq(lib.t.collections.appId, appId), lib.eq(lib.t.fields.key, "date"))),
+    );
+    assert.equal(dates.length, 2);
+    for (const d of dates) {
+      assert.match(d.description, /today when no day is said/);
+      assert.deepEqual(d.options, { defaultNow: true });
+    }
 
     assert.deepEqual(await lib.upgradeTemplateApps(slug, TO_DO_SPEC, { log: false }), []);
     assert.deepEqual(await snapshot(tenantId, appId), after);

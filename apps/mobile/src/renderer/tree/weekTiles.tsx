@@ -1,21 +1,24 @@
-// `weekTiles`: the page's week as one white table on the card, four a row, Monday first, the eighth cell blank so the
-// table is a rectangle (`poc.html` tdWeekTiles, `.wk-tbl`, `.wt`). Its cells touch, each drawing its own 1 pt hairline
-// on its right and bottom, and only the table's outer corners are round. Each day: its short name ("Today" in the app's
-// ink on today's), then each list with to-dos still to do that day, how many in the list's ink and its word, else
-// "Free" (nothing that day) or "All done". Today also has a red badge of how many are still to do in its top-right
-// corner, level with its name (not on a template's small phone, which has no room for it). The day picked takes a soft
-// fill of the app's colour. Nothing picked is today, on the week that holds it; a tap on another day picks it and opens
-// its list (`show`), on the picked one folds or opens it. While the summary shows a set in the fold (`set`), no day is
-// picked, and a tap on a day goes back to it, open.
+// `weekTiles`: the page's week as seven white tiles on the card's grey, four a row with 6 pt between them, Monday first,
+// round, with no eighth (`poc.html` v69 tdWeekTiles, `.wk-tbl`, `.wt`). Each day: its short name ("Today" in the app's
+// ink on today's), then each list with to-dos still to do that day, how many and its word, quiet in grey, in the app's
+// ink on the day picked; else a tick, grey with nothing that day, in the app's colour when all are done, read out as
+// "Free" or "All done". Today also has a badge of how many are still to do in the app's colour, on the tile's top-right
+// corner, ringed in the card's grey (not on a template's small phone, which has no room for it). The day picked takes a
+// soft fill of the app's colour. Under the tiles (`dots`), a dot for each week of the week's month, its own a dash.
+// Nothing picked is today, on the week that holds it; a tap on another day picks it and opens its list (`show`), on the
+// picked one folds or opens it. While the summary shows a set in the fold (`set`), no day is picked, and a tap on a day
+// goes back to it, open.
 import { Pressable, StyleSheet, View } from "react-native";
 
+import { weekOfMonth } from "@storelah/shared/blocks/pages";
 import { addDays } from "@storelah/shared/money/ymd";
 
 import { CapTextScale, Text } from "@/ui/Text";
-import { COLORS, FONTS, SECONDARY_TEXT, useLook } from "@/ui/tokens";
+import { COLORS, FONTS, SECONDARY_TEXT } from "@/ui/tokens";
 
 import { useBound, useStateValue, useTree, type BlockProps } from "./bind";
-import { useDayLook, toneColor } from "./look";
+import { TickGlyph } from "./icons";
+import { useDayLook } from "./look";
 import { useForgetKept, useSetShown } from "./sets";
 import { isDone, listsIn, listsOn, pickedDay, weekday, type ListDay } from "./todo";
 
@@ -33,7 +36,6 @@ export function tileCounts(days: readonly ListDay[], doneField: string | undefin
 export function WeekTilesBlock({ node }: BlockProps) {
   const scope = useBound(node);
   const { config, today, slug } = useTree();
-  const look = useLook();
   const day = useDayLook();
   const [stored, setPick] = useStateValue(String(node.pick));
   const [open, setOpen] = useStateValue(String(node.show));
@@ -76,29 +78,42 @@ export function WeekTilesBlock({ node }: BlockProps) {
         accessibilityLabel={`${now ? String(node.today) : weekday(date)} ${Number(date.slice(8, 10))}: ${said}`}
         accessibilityState={{ selected: on }}
         onPress={() => tap(date)}
-        style={[
-          styles.cell,
-          small ? styles.cellSmall : null,
-          k % 4 === 3 ? null : styles.right,
-          k < 4 ? styles.bottom : null,
-          on ? { backgroundColor: day.picked } : null,
-        ]}
+        style={[styles.cell, small ? styles.cellSmall : null, on ? { backgroundColor: day.picked } : null]}
         testID={`tile-${date}`}
       >
-        <Text style={[styles.day, now ? { color: day.todayInk } : null]}>{now ? String(node.today) : SHORT(date)}</Text>
+        <Text style={[styles.day, now ? [styles.now, { color: day.todayInk }] : null]}>
+          {now ? String(node.today) : SHORT(date)}
+        </Text>
         {left.map((l) => (
           <View key={l.label} style={[styles.count, small ? styles.countSmall : null]}>
-            <Text style={[styles.n, small ? styles.nSmall : null, { color: toneColor(l.tone, look) }]} tabular>
+            <Text style={[styles.n, small ? styles.nSmall : null, on ? { color: day.todayInk } : null]} tabular>
               {l.n}
             </Text>
-            <Text style={[styles.word, small ? styles.wordSmall : null]} numberOfLines={1}>
+            <Text
+              style={[styles.word, small ? styles.wordSmall : null, on ? { color: day.todayInk } : null]}
+              numberOfLines={1}
+            >
               {l.label}
             </Text>
           </View>
         ))}
-        {words ? <Text style={styles.rest}>{words}</Text> : null}
+        {words ? (
+          <View
+            style={styles.tick}
+            accessible
+            accessibilityRole="image"
+            accessibilityLabel={words}
+            testID={`tile-${rest}`}
+          >
+            <TickGlyph color={rest === "allDone" ? day.today : COLORS.ink3} />
+          </View>
+        ) : null}
         {now && total > 0 && !small ? (
-          <View style={styles.badge} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+          <View
+            style={[styles.badge, { backgroundColor: day.today }]}
+            accessibilityElementsHidden
+            importantForAccessibility="no-hide-descendants"
+          >
             <Text style={styles.badgeN} tabular testID="tile-today-badge">
               {total}
             </Text>
@@ -113,60 +128,81 @@ export function WeekTilesBlock({ node }: BlockProps) {
         <View style={styles.row}>{cells.slice(0, 4)}</View>
         <View style={styles.row}>
           {cells.slice(4)}
-          <View style={styles.blank} />
+          <View style={styles.spacer} />
         </View>
       </View>
+      {node.dots ? <WeekDots monday={from} color={day.today} /> : null}
     </CapTextScale>
   );
 }
 
+/** A dot for each week of the week's month, a week being its Thursday's month's; the week on show a longer dash. */
+function WeekDots({ monday, color }: { monday: string; color: string }) {
+  const { index, count, month } = weekOfMonth(monday);
+  return (
+    <View
+      style={styles.dots}
+      accessible
+      accessibilityRole="image"
+      accessibilityLabel={`Week ${index + 1} of ${count} in ${month}`}
+      testID="week-dots"
+    >
+      {Array.from({ length: count }, (_, k) => (
+        <View key={k} style={[styles.dot, k === index ? [styles.dotOn, { backgroundColor: color }] : null]} />
+      ))}
+    </View>
+  );
+}
+
+/** Between the tiles, across and down (`.wk-tbl`'s gap). */
+const GAP = 6;
+
 const styles = StyleSheet.create({
-  // `.wk-page`: 12 under the header, 2 above what follows. `.wk-tbl`: white, round at its outer corners only.
-  table: {
-    marginTop: 12,
-    marginBottom: 2,
-    borderRadius: 12,
-    borderCurve: "continuous",
-    overflow: "hidden",
-    backgroundColor: COLORS.bg,
-  },
-  row: { flexDirection: "row" },
-  // A quarter of the table each, its border inside it, so every column is the same width whatever it draws.
+  // `.wk-page`: 12 under the header, 2 above what follows.
+  table: { gap: GAP, marginTop: 12, marginBottom: 2 },
+  row: { flexDirection: "row", gap: GAP },
+  // A quarter of the row less its gaps each, so every column is the same width whatever it draws.
   cell: {
-    width: "25%",
+    flex: 1,
+    minWidth: 0,
     minHeight: 88,
     gap: 6,
     paddingVertical: 9,
     paddingHorizontal: 7,
-    borderColor: COLORS.line,
+    borderRadius: 12,
+    borderCurve: "continuous",
     backgroundColor: COLORS.bg,
   },
+  // Under Thursday, nothing: room only, so Friday to Sunday keep the columns above them.
+  spacer: { flex: 1 },
   // The template's phone: a cell is 65 wide there, so its sides come in.
   cellSmall: { paddingHorizontal: 5 },
-  right: { borderRightWidth: 1 },
-  bottom: { borderBottomWidth: 1 },
-  // The eighth cell: as wide as a day, blank.
-  blank: { width: "25%", backgroundColor: COLORS.bg },
-  day: { fontFamily: FONTS.semibold, fontSize: 14, lineHeight: 18, color: COLORS.ink },
+  day: { fontFamily: FONTS.regular, fontSize: 16, lineHeight: 20, color: SECONDARY_TEXT },
+  now: { fontFamily: FONTS.medium },
   count: { flexDirection: "row", alignItems: "baseline", gap: 4, minWidth: 0 },
   countSmall: { gap: 2 },
-  n: { fontFamily: FONTS.semibold, fontSize: 15, lineHeight: 18 },
+  n: { fontFamily: FONTS.semibold, fontSize: 15, lineHeight: 18, color: COLORS.ink3 },
   nSmall: { fontSize: 13 },
-  word: { flexShrink: 1, fontFamily: FONTS.regular, fontSize: 12, lineHeight: 18, color: COLORS.ink2 },
+  word: { flexShrink: 1, fontFamily: FONTS.regular, fontSize: 12, lineHeight: 18, color: COLORS.ink3 },
   wordSmall: { fontSize: 10 },
-  rest: { fontFamily: FONTS.regular, fontSize: 13, lineHeight: 18, color: SECONDARY_TEXT },
-  // `.nbadge`: 18 high on the cell's 9 pt top, level with the day's line, 5 clear of its right line; white on red.
+  // `.alldone`: a 24 pt box, centred in what's left of the tile under the day's name, with no gap over it.
+  tick: { flex: 1, marginTop: -6, alignSelf: "center", alignItems: "center", justifyContent: "center", minHeight: 24 },
+  // `.nbadge`: 20 high on the tile's top-right corner, 6 out, ringed 2 pt in the card's grey; white on the app's colour.
   badge: {
     position: "absolute",
-    top: 9,
-    right: 5,
-    minWidth: 18,
-    height: 18,
-    paddingHorizontal: 5,
-    borderRadius: 9,
+    top: -6,
+    right: -6,
+    minWidth: 20,
+    height: 20,
+    paddingHorizontal: 6,
+    borderRadius: 10,
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: COLORS.over,
+    boxShadow: `0 0 0 2px ${COLORS.surface}`,
   },
-  badgeN: { fontFamily: FONTS.semibold, fontSize: 11, lineHeight: 18, color: COLORS.accentInk },
+  badgeN: { fontFamily: FONTS.semibold, fontSize: 11, lineHeight: 20, color: COLORS.accentInk },
+  // `.wk-dots`: 10 under the tiles, 6 apart; a dot 6 round in the strong line's grey, the week on show 16 long.
+  dots: { flexDirection: "row", justifyContent: "center", gap: 6, marginTop: 10 },
+  dot: { width: 6, height: 6, borderRadius: 3, backgroundColor: COLORS.lineStrong },
+  dotOn: { width: 16 },
 });

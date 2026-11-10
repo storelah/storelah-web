@@ -142,13 +142,13 @@ test("components are migrated before their version is checked", () => {
 
 // ---- To-do ------------------------------------------------------------------------------------------------------------
 
-test("the published To-do passes the seed path with its preview: no errors, no warnings, catalogue 4", async () => {
+test("the published To-do passes the seed path with its preview: no errors, no warnings, catalogue 5", async () => {
   const todo = (await defaultSpecs()).find((d) => d.slug === "todo");
   assert.ok(todo);
   const check = checkTemplateSpec(todo.spec);
   assert.ok(check.ok, check.ok ? "" : check.errors.join("\n"));
   assert.deepEqual(check.warnings, []);
-  assert.equal(minCatalogueOf(todo.spec), 4);
+  assert.equal(minCatalogueOf(todo.spec), 5);
   // No setup: "Use this template" makes it as it is, with its layout fixed and both lists open.
   assert.equal(needsSetup(TO_DO_SPEC), false);
   assert.deepEqual(tableRulesOf(TO_DO_SPEC), {

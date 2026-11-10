@@ -17,7 +17,8 @@ export type RecordCreate = { ok: true; id: string; seq: number } | { ok: false; 
 
 /**
  * Inserts an entry into the tenant's collection: only the collection's own fields count, blanks ("" or null) mean "not
- * given", a date field with defaultNow left blank becomes today (a date-time one, now), the values go through the same
+ * given", a date field with defaultNow left blank becomes today (a date-time one, now) unless a person sent it as null,
+ * their own "No date" (To-do's drawer; Claude's null is a blank, as add_entry says), the values go through the same
  * validator as every other write (a person or Claude may give the table's signed amount a negative), and a full table says so. `source` is how it came in ("form", "mcp"), and `actor` who
  * is adding it, which a locked table refuses in words. Claude's entry on a money app posts its notice in the same
  * transaction. Null when the collection is not the tenant's. A table filling up
@@ -32,10 +33,13 @@ export async function createRecord(tenantId: string, collectionId: string, data:
     if (refused) return { ok: false, errors: [refused] };
     // Only this table's fields count; blank strings from an HTML form mean "not provided".
     const cleaned = givenValues(fieldRows, data);
+    // A date a person sent as null was cleared on purpose (To-do's "No date"), so it isn't dated today. Only a person picks
+    // that: Claude's add_entry drops a null as a blank and fills the day (docs/architecture/mcp.md).
+    const cleared = new Set(actor === "person" ? Object.entries(data ?? {}).flatMap(([k, v]) => (v === null ? [k] : [])) : []);
     // No field is mandatory, but an entry with nothing in it is not an entry.
     if (isBlankRecord(cleaned)) return { ok: false, errors: ["Fill in at least one field."] };
     for (const f of fieldRows) {
-      if ((f.type === "date" || f.type === "datetime") && cleaned[f.key] == null && f.options.defaultNow) {
+      if ((f.type === "date" || f.type === "datetime") && cleaned[f.key] == null && f.options.defaultNow && !cleared.has(f.key)) {
         cleaned[f.key] = f.type === "date" ? localToday() : new Date().toISOString();
       }
     }

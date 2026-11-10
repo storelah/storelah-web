@@ -121,6 +121,8 @@ export type TodayValues = {
   commitments: Sen;
   keepPct: number;
   keepAmount: Sen;
+  /** Money in less the pay month's commitments, never below 0: what Keep takes its share of. */
+  afterCommitments: Sen;
   free: Sen;
   perDay: Sen;
   length: number;
@@ -141,6 +143,11 @@ export type TodayValues = {
   pastIt: boolean;
   cutDown: boolean;
   onTrack: boolean;
+  /**
+   * How far the spending before today is past the plan's pace (`poc.html` pmSum): what was spent less what the days
+   * so far had to spend at the plan's rate, in whole ringgit as she reads it, at least RM 1; 0 while on track.
+   */
+  overPlan: Sen;
 };
 
 const sen = (amount: Sen | null | undefined): Sen => amount ?? 0;
@@ -292,10 +299,11 @@ function morningLimit(info: PayMonthInfo, pool: number, spentBefore: Sen, day: Y
   return { daysLeft, exact, limit: info.key === 0 ? ringgit(exact) * 100 : Math.round(exact) };
 }
 
-/** This morning's Daily limit in the pay month under way, counted from the first day it stood. */
+/** This morning's Daily limit in the pay month under way, counted from the first day it stood, and what it counted. */
 function todayLimit(facts: MoneyFacts, info: PayMonthInfo, countsFrom: Ymd, pool: number) {
   const morning = later(facts.today, countsFrom);
-  return morningLimit(info, pool, spentBetween(facts.spending, countsFrom, addDays(morning, -1)), morning);
+  const counted = spentBetween(facts.spending, countsFrom, addDays(morning, -1));
+  return { ...morningLimit(info, pool, counted, morning), counted };
 }
 
 /** "This November", "December", "January 2027": the year only when it isn't the pay month under way's. */
@@ -411,7 +419,7 @@ export function today(facts: MoneyFacts): TodayValues {
   const info = pmInfo(facts.state, pm);
   const figures = monthFigures(facts, info);
   const { from: countsFrom, pool } = limitBasis(facts, info, figures.free);
-  const { daysLeft, exact, limit } = todayLimit(facts, info, countsFrom, pool);
+  const { daysLeft, exact, limit, counted } = todayLimit(facts, info, countsFrom, pool);
   const spentToday = spentBetween(facts.spending, facts.today, facts.today);
   const left = limit - spentToday;
   const over = left < 0;
@@ -419,6 +427,9 @@ export function today(facts: MoneyFacts): TodayValues {
   const pastIt = limit <= 0;
   // In whole ringgit, as she reads them: RM 33 against RM 33 is on track, whatever the sen.
   const cutDown = !pastIt && ringgit(exact) < ringgit(exactPerDay);
+  const onTrack = !pastIt && !cutDown;
+  // The plan's pace: what the days before today had to spend at its rate, the pool less what the days left still have.
+  const pastPace = counted - (pool - exactPerDay * daysLeft);
   return {
     key: pm,
     firstMonth: pm === 0,
@@ -426,6 +437,7 @@ export function today(facts: MoneyFacts): TodayValues {
     commitments: figures.commitments,
     keepPct: figures.keepPct,
     keepAmount: figures.keepAmount,
+    afterCommitments: Math.max(0, figures.moneyIn - figures.commitments),
     free: figures.free,
     perDay: Math.round(exactPerDay),
     length: info.length,
@@ -442,7 +454,8 @@ export function today(facts: MoneyFacts): TodayValues {
     hasSpentToday: spentToday > 0,
     pastIt,
     cutDown,
-    onTrack: !pastIt && !cutDown,
+    onTrack,
+    overPlan: onTrack ? 0 : Math.max(1, ringgit(pastPace)) * 100,
   };
 }
 

@@ -122,7 +122,7 @@ kind and `opens` value has the catalogue version it arrived in (`packages/shared
 template's `minCatalogue` is the highest it names.
 
 - **Checks** (`blocks/check.ts`): `checkTree` walks the tree, its actions, conditions, reads and state against the
-  closed schemas, within 80 blocks, 8 deep and 8 reads; it runs wherever the schema does, through the module's `check`.
+  closed schemas, within 80 blocks, 8 deep and 16 reads; it runs wherever the schema does, through the module's `check`.
   `checkBlocks` resolves every table, field, engine value, read, state and sheet, and holds the money rule: a card whose
   `values` name an engine group does no arithmetic over money values, writes no figure in its words and reads by pay
   month only. `checkPage` keeps card keys unique, scroll targets real and a shared state one type. `checkTemplateSpec`
@@ -144,6 +144,6 @@ template's `minCatalogue` is the highest it names.
 - **Builds**: a build sends the catalogue it knows as `x-catalogue` (the phone starts sending it with the flows that run these templates); `GET /api/templates` leaves out a template above it, after the shared
   cache. A request with `x-client` and no `x-catalogue` is version 0; the web sends neither and sees every template.
 
-The phone draws catalogue 4's blocks (`apps/mobile/src/renderer/tree`); an older build draws a card's `summary`. `agent/tests/blocks-data.test.ts` holds the reads to
+The phone draws catalogue 5's blocks (`apps/mobile/src/renderer/tree`, `DRAWN_CATALOGUE`); an older build draws a card's `summary`. `agent/tests/blocks-data.test.ts` holds the reads to
 the widgets they replace (Cost per visit, Done this week, Today) and to the preview, and `agent/tests/todo-template.test.ts`
 To-do's week and month to theirs.

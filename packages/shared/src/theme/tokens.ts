@@ -52,6 +52,16 @@ export const COLORS = {
   paperTodo: "#f76707",
   paperTodoClear: "rgba(247, 103, 7, 0)",
   todoInk: "#c2410c",
+  // Expenses' cyan (`poc.html` v69 `data-look="cyan"`): its header and receipt (`--paper`), clear for a fade into it, its
+  // words on a light tint (`--exp-ink`), and its charts' scale from the deepest (`--b1` to `--b5`).
+  paperExpenses: "#00b4d8",
+  paperExpensesClear: "rgba(0, 180, 216, 0)",
+  expensesInk: "#0077b6",
+  exp1: "#03045e",
+  exp2: "#00b4d8",
+  exp3: "#48cae4",
+  exp4: "#90e0ef",
+  exp5: "#caf0f8",
   new: "#fff3cc",
   newDark: "#3a3114",
   // The calendar's marks, Salary breakdown's bar and their keys: money in, commitments and spending.

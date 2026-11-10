@@ -1,12 +1,14 @@
 // `monthGrid`: the page's month, Monday first, as Expenses' calendar draws it (`poc.html` tdMonthPage, `.tcal .cd`),
 // under its own weekday bar ("Mon" to "Sun" in a soft rounded bar of the app's colour): each date with a badge per list
-// of how many are still to do, today in a filled circle of the app's colour, no leading zeros. The months either side
-// fill the first and last weeks, greyed, with no badges and no tap. With `key`, a dot and the name of each list under the
+// of how many are still to do, today in a filled circle of the app's colour, no leading zeros. The days of the months
+// either side aren't shown: their cells in the first and last weeks stay empty (`poc.html` v69 `.cd.out`, hidden; the
+// shared monthCells). With `key`, a dot and the name of each list under the
 // grid (`.tkey`). A tap picks a date and brings the foot of the card into view; a tap on the date picked unpicks it.
 import { useContext } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 
-import { addDays, monthName } from "@storelah/shared/money/ymd";
+import { monthName } from "@storelah/shared/money/ymd";
+import { monthCells } from "@storelah/shared/render/calendar";
 
 import { CapTextScale, Text } from "@/ui/Text";
 import { COLORS, FONTS, SECONDARY_TEXT } from "@/ui/tokens";
@@ -14,13 +16,32 @@ import { COLORS, FONTS, SECONDARY_TEXT } from "@/ui/tokens";
 import { useBound, useStateValue, useTree, type BlockProps } from "./bind";
 import { listBadge, toneColor, useDayLook } from "./look";
 import { PagerStepContext } from "./pager";
-import { padsBefore } from "./payCalendar";
 import { listsIn, listsOn, pickedDay, weekday } from "./todo";
 import { tileCounts } from "./weekTiles";
 
 const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 /** Long enough for the picked date's lists to have laid out, so the foot is measured with them. */
 const AFTER_LAYOUT_MS = 60;
+
+/**
+ * "Mon" to "Sun" in a soft rounded bar of the app's colour (`poc.html` `.tcal .cal-wd`): over To-do's month and over
+ * Expenses' calendar in its design (payCalendar, `weekdays: "bar"`), each with its own fill and ink.
+ */
+export function WeekdayBar({ fill, ink }: { fill: string; ink: string }) {
+  return (
+    <View
+      style={[styles.weekdays, { backgroundColor: fill }]}
+      accessibilityElementsHidden
+      importantForAccessibility="no-hide-descendants"
+    >
+      {WEEKDAYS.map((w) => (
+        <Text key={w} style={[styles.weekday, { color: ink }]}>
+          {w}
+        </Text>
+      ))}
+    </View>
+  );
+}
 
 /** A list's badge: how many are still to do (`poc.html` `.lb`). */
 export function ListBadge({
@@ -62,42 +83,14 @@ export function MonthGridBlock({ node }: BlockProps) {
     setPick(date);
     setTimeout(() => showFoot(pager?.growth() ?? 0), AFTER_LAYOUT_MS);
   };
-  const dates: string[] = [];
-  for (let d = from; d <= to; d = addDays(d, 1)) dates.push(d);
-  // The months either side, filling the first and last weeks.
-  const before = Array.from({ length: padsBefore(from) }, (_, i) => addDays(from, i - padsBefore(from)));
-  const after = Array.from({ length: (7 - ((before.length + dates.length) % 7)) % 7 }, (_, i) => addDays(to, i + 1));
-  const out = (date: string) => (
-    <View
-      key={date}
-      style={[styles.cell, styles.out]}
-      accessibilityElementsHidden
-      importantForAccessibility="no-hide-descendants"
-    >
-      <View style={styles.number}>
-        <Text style={[styles.date, styles.dateOut]} tabular>
-          {Number(date.slice(8, 10))}
-        </Text>
-      </View>
-      <View style={styles.marks} />
-    </View>
-  );
+  // The days of the months either side: empty cells, so the grid is whole weeks.
+  const out = (k: number) => <View key={`out-${k}`} style={[styles.cell, styles.out]} />;
   return (
     <CapTextScale max={1.3}>
-      <View
-        style={[styles.weekdays, { backgroundColor: day.weekdays }]}
-        accessibilityElementsHidden
-        importantForAccessibility="no-hide-descendants"
-      >
-        {WEEKDAYS.map((w) => (
-          <Text key={w} style={[styles.weekday, { color: day.todayInk }]}>
-            {w}
-          </Text>
-        ))}
-      </View>
+      <WeekdayBar fill={day.weekdays} ink={day.todayInk} />
       <View style={styles.grid} testID={node.id}>
-        {before.map(out)}
-        {dates.map((date) => {
+        {monthCells(from, to).map((date, k) => {
+          if (!date) return out(k);
           const { left, rest } = tileCounts(listsOn(lists, scope, date), config.doneField);
           const now = date === today;
           const on = date === picked;
@@ -129,7 +122,6 @@ export function MonthGridBlock({ node }: BlockProps) {
             </Pressable>
           );
         })}
-        {after.map(out)}
       </View>
       {node.key ? (
         <View style={styles.key} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
@@ -185,7 +177,6 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   date: { fontFamily: FONTS.regular, fontSize: 15, lineHeight: 28, color: COLORS.ink },
-  dateOut: { color: COLORS.ink3 },
   dateNow: { fontFamily: FONTS.semibold, color: COLORS.accentInk },
   marks: { flexDirection: "row", justifyContent: "center", gap: 3, height: 20, marginTop: 4 },
   badge: {

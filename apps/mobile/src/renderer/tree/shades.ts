@@ -1,15 +1,13 @@
 // Each category keeps its shade whichever month is on show (`poc.html` CAT_SHADE): by its place among the field's
-// choices, and "Other" quiet.
+// choices in the app's chart scale (AppLook `scale`), and "Other" quiet.
 import { COLORS } from "@/ui/tokens";
 
 import type { Collection } from "../views/view";
 
-const SHADES = [COLORS.b1, COLORS.b2, COLORS.b3, COLORS.b4, COLORS.b5];
-
-export function shadeFor(label: string, labels: readonly string[]): string {
+export function shadeFor(label: string, labels: readonly string[], scale: readonly string[]): string {
   if (label === "Other") return COLORS.ink3;
   const at = labels.indexOf(label);
-  return at < 0 ? COLORS.ink3 : SHADES[at % SHADES.length];
+  return at < 0 ? COLORS.ink3 : scale[at % scale.length];
 }
 
 /** The choice labels of a read's group-by field, in the field's order. */

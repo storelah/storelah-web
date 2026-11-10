@@ -199,7 +199,7 @@ export const PREVIEW_FRAME = "#1c1c1f";
 export const SCRIM = "rgba(10, 10, 12, 0.34)";
 /** The toast's Undo (`poc.html` --toast-accent). */
 export const TOAST_ACCENT = "#8fb0ff";
-/** Claude's connected dot (`poc.html` --c-left). */
+/** All is well: Claude's connected dot, To-do's "You're all caught up this week." (`poc.html` --c-left). */
 export const OK_DOT = "#1baf7a";
 /** Claude's own mark (`poc.html` I.claude). */
 export const CLAUDE_MARK = "#D97757";
@@ -452,14 +452,17 @@ export const PAPER_INK: Ink = {
 
 /** To-do's receipt: its orange, every word on it white (`poc.html` `.td-theme --paper-ink-3`). */
 const TODO_PAPER_INK: Ink = { ...PAPER_INK, bg: COLORS.paperTodo, ink3: COLORS.paperInk };
+/** Expenses' receipt: its cyan, every word on it white, as the founder chose (`poc.html` v69 `data-look="cyan"`). */
+const EXPENSES_PAPER_INK: Ink = { ...PAPER_INK, bg: COLORS.paperExpenses, ink3: COLORS.paperInk };
 
 /**
- * An app's own look on the phone (`poc.html` `.td-theme`, `.hslide[data-app]`): its receipt on Home (`paper`, with the
- * neutrals on it), and, for To-do, its app page's header in that colour with white words on it (`header`, a glass of it
- * once the page scrolls), the receipt's titles in semibold (`paperBold`); and the colour its cards mark
- * today, a tick and the day picked with (`accent`, `--c-spent`), with its words on a light ground (`accentInk`).
- * Keyed on the template an app was made from (lookOf), as the web's header is (src/components/app-data/colour.ts), so
- * an app takes it with no data change. Expenses' is every other app's.
+ * An app's own look on the phone (`poc.html` `.td-theme`, `.hslide[data-app]`, v69's cyan): its receipt on Home
+ * (`paper`, with the neutrals on it), and, for To-do and Expenses, its app page's header in that colour with white words
+ * on it (`header`, a glass of it once the page scrolls), the receipt's titles in semibold (`paperBold`); the colour its
+ * cards mark today, a tick and the day picked with (`accent`, `--c-spent`), with its words on a light ground
+ * (`accentInk`); and its charts' scale from the deepest (`scale`, `--b1` to `--b5`). Keyed on the template an app was
+ * made from (lookOf), as the web's header is (src/components/app-data/colour.ts), so an app takes it with no data
+ * change. Every other app keeps the blue Expenses had before v69 (`BLUE_LOOK`).
  */
 export type AppLook = {
   paper: string;
@@ -469,16 +472,21 @@ export type AppLook = {
   accent: string;
   accentInk: string;
   header: boolean;
+  scale: readonly [string, string, string, string, string];
 };
 
+const BLUE_SCALE = [COLORS.b1, COLORS.b2, COLORS.b3, COLORS.b4, COLORS.b5] as const;
+
+/** Expenses' cyan (`poc.html` v69): its header, receipt and dock fade, its charts' scale, and `--exp-ink` on tints. */
 export const EXPENSES_LOOK: AppLook = {
-  paper: COLORS.paper,
-  paperClear: COLORS.paperClear,
-  paperInk: PAPER_INK,
+  paper: COLORS.paperExpenses,
+  paperClear: COLORS.paperExpensesClear,
+  paperInk: EXPENSES_PAPER_INK,
   paperBold: false,
-  accent: COLORS.b2,
-  accentInk: COLORS.b2,
-  header: false,
+  accent: COLORS.exp2,
+  accentInk: COLORS.expensesInk,
+  header: true,
+  scale: [COLORS.exp1, COLORS.exp2, COLORS.exp3, COLORS.exp4, COLORS.exp5],
 };
 
 export const TODO_LOOK: AppLook = {
@@ -489,18 +497,34 @@ export const TODO_LOOK: AppLook = {
   accent: COLORS.paperTodo,
   accentInk: COLORS.todoInk,
   header: true,
+  scale: BLUE_SCALE,
+};
+
+/** Every other app's, and Home's "+" page: the bright blue Expenses had before v69, with no coloured header. */
+export const BLUE_LOOK: AppLook = {
+  paper: COLORS.paper,
+  paperClear: COLORS.paperClear,
+  paperInk: PAPER_INK,
+  paperBold: false,
+  accent: COLORS.b2,
+  accentInk: COLORS.b2,
+  header: false,
+  scale: BLUE_SCALE,
 };
 
 /** Every look, in a fixed order: Home fades its dock into each by how much of it is on show. */
-export const APP_LOOKS: readonly AppLook[] = [EXPENSES_LOOK, TODO_LOOK];
+export const APP_LOOKS: readonly AppLook[] = [EXPENSES_LOOK, TODO_LOOK, BLUE_LOOK];
+
+/** The template slugs with a look of their own: Expenses (`personal-finance`) and To-do. */
+const TEMPLATE_LOOKS: Readonly<Record<string, AppLook>> = { "personal-finance": EXPENSES_LOOK, todo: TODO_LOOK };
 
 /** The look of an app made from `templateSlug`. */
 export const lookOf = (templateSlug: string | null | undefined): AppLook =>
-  templateSlug === "todo" ? TODO_LOOK : EXPENSES_LOOK;
+  (templateSlug && TEMPLATE_LOOKS[templateSlug]) || BLUE_LOOK;
 
 const LookContext = createContext<AppLook>(EXPENSES_LOOK);
 
-/** The look of the app being drawn: Expenses' outside any. */
+/** The look of the app being drawn: Expenses' outside any (setup and its drawers are Expenses'). */
 export function useLook(): AppLook {
   return useContext(LookContext);
 }
@@ -511,7 +535,8 @@ export function LookProvider({ look, children }: { look: AppLook; children: Reac
 }
 
 /** Whether `ink` is the dark band's: for the few looks no ink token carries (a scroll indicator, the keyboard). */
-export const onDark = (ink: Ink): boolean => ink === DARK_INK || ink === PAPER_INK || ink === TODO_PAPER_INK;
+export const onDark = (ink: Ink): boolean =>
+  ink === DARK_INK || ink === PAPER_INK || ink === TODO_PAPER_INK || ink === EXPENSES_PAPER_INK;
 
 /**
  * The neutrals a control (a button, a choice chip, an input) is drawn with where `ink` is: the band's on a dark ground
