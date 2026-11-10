@@ -275,10 +275,13 @@ export const BLOCKS: readonly BlockEntry[] = [
       info: Tap,
       /**
        * `page`: the header above a whole page of cards, set larger. `day`: the date picked (`pick`) large, with its month
-       * and year under it; with none, today's on the month that holds it, else the month's name over its year.
+       * and year under it; with none, today's on the month that holds it, else the month's name over its year. `cycle`
+       * (catalogue 5, no `since`): `day` over a pay month, which goes by the month it ends in. A build on catalogue 4
+       * named a `day` page by the month it starts in, so a pay month isn't sent to it as `day`: it doesn't know `cycle`,
+       * and draws the plain name (`text`) with its ‹ ›.
        */
-      size: opt(literals(["page", "day"] as const)),
-      /** The date state `size: "day"` shows. */
+      size: opt(literals(["page", "day", "cycle"] as const)),
+      /** The date state `size: "day"` or `"cycle"` shows. */
       pick: opt(Name),
       /** A quiet line under the month, with no gap: "This week". */
       sub: opt(Text(60)),

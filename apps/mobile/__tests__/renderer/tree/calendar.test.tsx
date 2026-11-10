@@ -79,6 +79,25 @@ test("its head: today large over its month, and ‹ › step the pay months; ano
   expect(screen.getByLabelText("December 2026")).toBeTruthy();
 });
 
+test("its head is `cycle`, which a build on catalogue 4 doesn't know: it draws the pay month's name, not its start's", () => {
+  const card = CALENDAR.config as unknown as { tree: unknown };
+  const heads: Record<string, unknown>[] = [];
+  const walk = (n: unknown) => {
+    const node = n as { b?: string; kids?: unknown[] } | null;
+    if (!node) return;
+    if (node.b === "monthHeader") heads.push(node as Record<string, unknown>);
+    node.kids?.forEach(walk);
+  };
+  walk(card.tree);
+  expect(heads.map((h) => h.size)).toEqual(["cycle"]);
+  // A size this build doesn't know either draws the plain name with its ‹ ›, as catalogue 4 draws `cycle`.
+  const older = JSON.parse(JSON.stringify(CALENDAR.config).replace('"size":"cycle"', '"size":"unknown"'));
+  drawCard(older, DATA);
+  expect(screen.queryByTestId("head-big")).toBeNull();
+  expect(screen.getByTestId("head-month")).toHaveTextContent("November");
+  expect(screen.getByTestId("head-next")).toBeTruthy();
+});
+
 test("Mon to Sun over the grid, its dates only, and each mark's sign and word under it", () => {
   draw();
   for (const day of ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"])

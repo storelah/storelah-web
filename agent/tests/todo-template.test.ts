@@ -141,6 +141,12 @@ describe("the To-do template", { skip }, () => {
     assert.equal((await add({ what: "Dentist", date: "2026-11-19", time: "15:00" })).date, "2026-11-19");
     // "No date" in the drawer sends none: the person's own choice stays undated.
     assert.equal((await add({ what: "Someday", date: null, time: null })).date, null);
+    // A build on catalogue 3 or 4 sent its "No date" as "": POST /api/records reads it as a newer build's none. The web's
+    // blank, an older build's before To-do and a newer build's stay a day left out.
+    const { olderBuildBlanks } = await import("@/lib/form-entry");
+    assert.equal((await add(olderBuildBlanks({ what: "Someday", date: "", time: "" }, 4))).date, null);
+    assert.deepEqual(olderBuildBlanks({ what: "Someday", date: "" }, 3), { what: "Someday", date: null });
+    for (const catalogue of [Infinity, 5, 2, 0]) assert.deepEqual(olderBuildBlanks({ what: "Standup", date: "" }, catalogue), { what: "Standup", date: "" });
   });
 
   test("a to-do moves between Work and Personal, keeping its id and when it was added", async () => {

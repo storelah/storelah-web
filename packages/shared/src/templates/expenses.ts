@@ -264,7 +264,7 @@ export const CALENDAR = {
               b: "stack",
               id: "month",
               kids: [
-                { b: "monthHeader", id: "head", text: "{page.name}", size: "day", pick: "calDay", arrows: true },
+                { b: "monthHeader", id: "head", text: "{page.name}", size: "cycle", pick: "calDay", arrows: true },
                 { b: "note", id: "moved", text: "{page.movedNote}", if: "$page.movedFrom" },
                 {
                   b: "payCalendar",
