@@ -353,9 +353,11 @@ The last two run at seed, adoption and any edit.
 - `CATALOGUE_VERSION` in `blocks/catalogue.ts` counts every addition to the vocabularies: blocks, actions, step kinds, sheets,
   `opens` values and engine kinds, each with its `since`. A template's `minCatalogue` is worked out from all of them when
   `cachedPublished()` loads, and copied to `apps.config` at adoption.
-- Builds send `x-catalogue: n`. The server uses it for one thing: hiding a template from a build below its `minCatalogue`.
-  The gallery (`GET /api/templates`, after the shared cache) doesn't list it, and its page (`GET /api/templates/[slug]`)
-  and `/adopt` answer 404, as if it were gone (`cache.ts` tooNewFor). A request with `x-client` and no `x-catalogue` is treated as version 0; web sends neither and sees
+- Builds send `x-catalogue: n`. The server uses it for two things. First, hiding a template from a build below its
+  `minCatalogue`: the gallery (`GET /api/templates`, after the shared cache) doesn't list it, and its page (`GET /api/templates/[slug]`)
+  and `/adopt` answer 404, as if it were gone (`cache.ts` tooNewFor). Second, `POST /api/records` reads the blanks of a
+  build on catalogue 3 or 4, whose drawer sent To-do's "No date" as "", as the null a newer build sends (`form-entry.ts`
+  olderBuildBlanks), so that to-do stays undated. A request with `x-client` and no `x-catalogue` is treated as version 0; web sends neither and sees
   everything. `n` is the newest catalogue the build draws (`DRAWN_CATALOGUE`, `apps/mobile/src/renderer/tree/drawn.ts`), not
   `CATALOGUE_VERSION`: it rises only once every block and action up to it has its phone view, which a test holds it to.
 
@@ -1068,11 +1070,12 @@ two lists, Work and Personal, each to-do on its day. Its spec is `packages/share
   second adoption answers 409 with the app's slug (section 7). Its layout is fixed: Settings and Connect Claude on its app
   page, as Expenses has, and no column editing, as the cards lean on each list's date, time and type.
 - **Two open tables** (`layout.lists`, in order): Work (what, type, date, time, done) and Personal (what, date, time,
-  done). `date` has no default, so a to-do said with no day has none; `time` is wall-clock "HH:MM" text. Type is a select
+  done). `date` defaults to today (`defaultNow`), so a to-do said with no day is today's and only the drawer's "No date"
+  leaves one undated; `time` is wall-clock "HH:MM" text. Type is a select
   of Meeting, Email, Task and Idea, Task by the add form's default.
 - **The week** (`week`, first on Home): weeks two back to four ahead; `weekTiles` and `dayList` over a `days` read of each
-  list for the page, timed first, today picked and folded (`dayOpen` false). Over its card, on the app page only, the
-  summary (`dueSentence`, catalogue 5, `optional`), on Home too: "You have 1 overdue item and 4 due today.", each count
+  list for the page, timed first, today picked and folded (`dayOpen` false). Over its card, on the app page and on Home,
+  the summary (`dueSentence`, catalogue 5, `optional`): "You have 1 overdue item and 4 due today.", each count
   a button that shows its set in the week's fold (the text state `set`, read by `weekTiles` and `dayList` too); on Home it
   opens the app page with that set shown. A set is one `rows` read of each list: overdue is still to do and dated before
   today (`preset: "today"`, `offset: -1`, `upTo`); today (`preset: "today"`), tomorrow (`offset: 1`) and the rest of this
