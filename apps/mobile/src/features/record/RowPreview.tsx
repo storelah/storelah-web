@@ -4,7 +4,7 @@
 // matters (rowView's `rows`); the rest folds under "Show more", which the sheet remembers while it's open. It's drawn
 // inside the row's DrawerShell, so Edit swaps the form in place. While the row is on its way, PreviewSkeleton holds its
 // shape. Ticking pops the tick (0.7 → 1.15 → 1 over 260 ms, none under Reduce Motion); "Show more" turns its chevron and
-// eases the rest in from 6 pt above over 200 ms (opacity alone under Reduce Motion).
+// eases the rest in from 6 pt above over 200 ms (Reanimated skips it under Reduce Motion, so the rest just appears).
 import { useEffect, useRef, type ReactNode } from "react";
 import { Pressable, ScrollView, StyleSheet, View } from "react-native";
 import Animated, {
