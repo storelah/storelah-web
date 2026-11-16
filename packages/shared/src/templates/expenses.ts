@@ -290,6 +290,7 @@ export const CALENDAR = {
                   spentLabel: "Spent",
                   spentRows: { rows: "$read.bought", titleField: "item", subField: "category", valueField: "amount", tap: [{ do: "openRow", row: "$item.id" }] },
                   total: "Total spent",
+                  commitTotal: "Total commitments",
                   hiddenUnless: "showIncome",
                 },
               ],
@@ -414,7 +415,9 @@ export const EXPENSES_V2: TemplateSpec = {
   specVersion: 2,
   // 2: prototype v55's pay month over four cards. 3: v69's sentence, two-sentence reasoning, To-do's calendar design and "Your numbers".
   // 4: the notification rules and Home's apps page's card (docs/architecture/notifications.md); the cards are 3's.
-  revision: 4,
+  // 5: v70's calendar day, its commitments one card over "Total commitments", and a row's preview before its form
+  // (`data.view`).
+  revision: 5,
   layout: {
     fixed: true,
     home: { entries: { table: "expenses", title: "item", value: [{ field: "amount" }], day: "date" }, card: EXPENSES_CARD },
@@ -443,6 +446,8 @@ export const EXPENSES_V2: TemplateSpec = {
         sort: [{ by: "date", dir: "desc" }, { by: "entry", dir: "desc" }],
         columns: [{ field: "item", label: "What" }, { field: "amount", label: "Amount (RM)" }, { field: "category" }, { field: "date" }],
         add: { title: "Add a spend", editTitle: "Edit spend", fields: [{ field: "item", label: "What", placeholder: "Nasi lemak" }, { field: "amount", max: 10000, placeholder: "0.00" }, { field: "category", default: "food" }] },
+        // `poc.html` v70 entry-view: what and how much on Expenses' band, then when and its category.
+        view: { title: "item", amount: "amount", rows: [{ logged: "date", label: "When" }, { field: "category" }], more: [{ meta: "saved_in", label: "Saved in" }, { meta: "edited", label: "Last edited" }] },
       },
     },
     {
@@ -460,6 +465,7 @@ export const EXPENSES_V2: TemplateSpec = {
         sort: [{ by: "date", dir: "desc" }, { by: "entry", dir: "desc" }],
         columns: [{ field: "source", label: "What" }, { field: "amount", label: "Amount (RM)" }, { field: "date" }, { meta: "added_by", label: "Added by" }],
         add: { title: "Add money in", editTitle: "Edit money in", fields: [{ field: "source", label: "What", placeholder: "Bonus" }, { field: "amount", int: true, min: 1, max: 100000 }, { field: "date", default: "today", max: "today" }] },
+        view: { title: "source", amount: "amount", rows: [{ field: "date" }], more: [{ meta: "added_by", label: "Added by" }, { meta: "saved_in", label: "Saved in" }, { meta: "edited", label: "Last edited" }] },
       },
     },
     {

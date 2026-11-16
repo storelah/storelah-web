@@ -661,6 +661,23 @@ export function useUpNextInk(): UpNextInk {
 /** "Done"'s tick once ticked: To-do's own orange, as its rows' ticks fill (`poc.html` .df-done.on .df-ck). */
 export const TICK_FILL = COLORS.paperTodo;
 
+/** A to-do's tick before it's ticked: a lighter ring than the words' grey (`poc.html` v70 `--tick-ring`), as Up next's. */
+export const TICK_RING = UP_NEXT_LIGHT.tickRing;
+
+/**
+ * On a row's preview band, its app's palette (`poc.html` v70 `.sv-band`): the grabber, the ✕'s glass, a to-do's tick
+ * ring and a done title, all white at some strength; and the skeleton's bars while the row loads.
+ */
+export const ON_BAND = {
+  white: "#ffffff",
+  grab: "rgba(255, 255, 255, 0.5)",
+  glass: "rgba(255, 255, 255, 0.2)",
+  tick: "rgba(255, 255, 255, 0.9)",
+  done: "rgba(255, 255, 255, 0.72)",
+  sk: "rgba(255, 255, 255, 0.22)",
+  skHi: "rgba(255, 255, 255, 0.4)",
+} as const;
+
 /**
  * The small pictures in empty spaces (ui/EmptyArt.tsx, `poc.html` v70 ART): a soft blob, a card, its lines and the accent
  * (sparkles, ticks, the dashed "+"), light and dark; and the fixed colours the pictures' apps and sun are drawn in.

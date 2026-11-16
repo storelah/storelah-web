@@ -20,7 +20,7 @@ export function RecentRow({ item, line, onOpen }: { item: RecentItem; line: bool
       feedback="opacity"
       accessibilityRole="button"
       accessibilityLabel={[item.title, item.done ? "done" : "", `added ${item.ago}`, due].filter(Boolean).join(", ")}
-      accessibilityHint="Edits it"
+      accessibilityHint="Opens it"
       style={[styles.row, line ? styles.line : null]}
       testID={`home-recent-${item.id}`}
     >

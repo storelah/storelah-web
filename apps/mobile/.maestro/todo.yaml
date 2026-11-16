@@ -1,8 +1,10 @@
 # To-do (docs/design/todo-template/README.md): Settings → Templates → To-do, whose page offers Use this template. It makes
 # the app as it is and lands on Home on To-do: the week with today picked and folded, its chevron opening it ("Nothing
-# planned"), and Recently added ("Nothing added yet"). A to-do added from Data with a time and no day is today's: Saved to Work, then it is on
-# today's list and the top of Recently added. Its tick says Done with Undo, and Undo opens it again. Its template page now
-# says Open To-do. Run last before Sign out: Home opens on To-do from here on.
+# planned" under its picture), and Recently added ("Nothing added yet"). A to-do added from Data with a time and no day
+# is today's: Saved to Work, then it is on today's checklist and the top of Recently added. Its tick says Done with Undo,
+# and Undo opens it again. A tap on it opens its preview (poc.html v70 tdView): When, then Edit swaps in its form and
+# the form's ✕ comes back. Its template page now says Open To-do. Run last before Sign out: Home opens on To-do from
+# here on.
 appId: com.storelah.app
 name: To-do
 tags: [todo]
@@ -41,6 +43,8 @@ tags: [todo]
 - tapOn:
     id: "day-head"
 - assertVisible: "Nothing planned"
+- assertVisible:
+    id: "todo-nothing"
 - assertVisible: "Nothing added yet"
 - takeScreenshot: SIM-TODO-home
 - tapOn:
@@ -91,3 +95,25 @@ tags: [todo]
     visible: "Mark done: Book flights"
     timeout: 10000
 - takeScreenshot: SIM-TODO-home-added
+# Its preview: To-do's band, the to-do's tick and title, When; Edit swaps in the form, whose ✕ comes back.
+- tapOn: "Book flights, 9 am"
+- extendedWaitUntil:
+    visible:
+      id: "row-preview"
+    timeout: 5000
+- assertVisible: "When, Today, 9 am"
+- waitForAnimationToEnd
+- takeScreenshot: SIM-TODO-preview
+- tapOn:
+    id: "row-preview-edit"
+- extendedWaitUntil:
+    visible: "Edit to-do"
+    timeout: 5000
+- tapOn:
+    id: "row-drawer-close"
+- extendedWaitUntil:
+    visible:
+      id: "row-preview"
+    timeout: 5000
+- tapOn:
+    id: "row-preview-close"

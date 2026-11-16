@@ -248,14 +248,17 @@ function HomePreviewImpl({
 
 export const HomePreview = memo(HomePreviewImpl);
 
-/** Whether a component draws a card: any type but a `blocks` tree with no `card` block in it (the pay month's sentence). */
+/**
+ * Whether a component draws a card: anything but the pay month's sentence (a `blocks` tree with a `sentence` in it). To-do's
+ * week has no `card` block of its own since revision 5, and is still Home's first.
+ */
 function isCard(comp: { type: string; config: unknown }): boolean {
   if (comp.type !== "blocks") return true;
   const has = (node: unknown): boolean => {
     const n = node as { b?: unknown; kids?: unknown[] } | null;
-    return !!n && (n.b === "card" || (Array.isArray(n.kids) && n.kids.some(has)));
+    return !!n && (n.b === "sentence" || (Array.isArray(n.kids) && n.kids.some(has)));
   };
-  return has((comp.config as { tree?: unknown } | null)?.tree);
+  return !has((comp.config as { tree?: unknown } | null)?.tree);
 }
 
 const styles = StyleSheet.create({

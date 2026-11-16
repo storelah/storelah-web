@@ -25,16 +25,20 @@ export const useFlowToast = create<{
   clear: () => set({ message: null, undo: null }),
 }));
 
-export function FlowToast() {
+/**
+ * The toast. `announce: false` for a second one drawn over a sheet (a row's preview), so VoiceOver hears it once, from
+ * the page's.
+ */
+export function FlowToast({ announce = true }: { announce?: boolean } = {}) {
   const message = useFlowToast((s) => s.message);
   const undo = useFlowToast((s) => s.undo);
   const clear = useFlowToast((s) => s.clear);
   useEffect(() => {
     if (!message) return;
-    AccessibilityInfo.announceForAccessibility(message);
+    if (announce) AccessibilityInfo.announceForAccessibility(message);
     const timer = setTimeout(clear, undo ? UNDO_MS : TOAST_MS);
     return () => clearTimeout(timer);
-  }, [message, undo, clear]);
+  }, [message, undo, clear, announce]);
   if (!message) return null;
   return (
     <Animated.View

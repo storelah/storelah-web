@@ -28,8 +28,18 @@ import { Kids, Node, ScopeContext, useStateValue, useTree, type BlockProps, type
 /** A card's padding: its pages meet its edges, and pad back in. */
 const CARD_BLEED = 16;
 
-/** What a block inside a pager can do with it: the month header's arrows, a date's "bring the foot into view". */
-export type PagerStep = { canBack: boolean; canNext: boolean; step: (by: number) => void; growth: () => number };
+/**
+ * What a block inside a pager can do with it: the month header's arrows and its Today (`home`, back to the page that
+ * holds today, which `atHome` says is on show), a date's "bring the foot into view".
+ */
+export type PagerStep = {
+  canBack: boolean;
+  canNext: boolean;
+  step: (by: number) => void;
+  atHome: boolean;
+  home: () => void;
+  growth: () => number;
+};
 export const PagerStepContext = createContext<PagerStep | null>(null);
 /** Whether the page a block is on is the one on show: the pages beside it are drawn too, ready for a swipe. */
 export const PageShownContext = createContext(true);
@@ -104,16 +114,19 @@ function Paged({
   const { header, kids } = useMemo(() => liftHeader(node.kids), [node.kids]);
   const controls = useRef<PagerControls | null>(null);
 
+  // A step by the arrows or Today is a person's move, as a swipe is: it does what the card's `onSwipe` says.
+  const go = (to: PageKey | undefined) => {
+    if (to === undefined || to === keys[index]) return;
+    const swiped = Array.isArray(pages.onSwipe) ? pages.onSwipe : [];
+    run([{ do: "set", state: pages.state, to }, ...swiped], outer);
+  };
   const step: PagerStep = {
     canBack: index > 0,
     canNext: index < keys.length - 1,
     growth: () => controls.current?.growth() ?? 0,
-    step: (by) => {
-      const to = keys[index + by];
-      if (to === undefined) return;
-      const swiped = Array.isArray(pages.onSwipe) ? pages.onSwipe : [];
-      run([{ do: "set", state: pages.state, to }, ...swiped], outer);
-    },
+    step: (by) => go(keys[index + by]),
+    atHome: keys[index] === window.current,
+    home: () => go(window.current),
   };
 
   return (

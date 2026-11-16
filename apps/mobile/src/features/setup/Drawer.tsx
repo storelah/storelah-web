@@ -2,7 +2,10 @@
 // and goes at once, as the prototype's does. A sheet that only explains (`.sheet-up.read`) sits wider, its title smaller,
 // with a line under it. Fields are filled, with no ring, darkening while typed in; a red ring only on error. The day,
 // date and time fields open a wheel in place.
-import { useEffect, useRef, useState, type ReactNode } from "react";
+//
+// A sheet whose content changes in place (a row's preview turning into its edit form and back, `poc.html` v70) is one
+// DrawerShell, which slides up once: a Drawer drawn inside it is only its content, so nothing slides again or flashes.
+import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import {
   KeyboardAvoidingView,
   Modal,
@@ -31,30 +34,21 @@ import { amountText, DAY_CHOICES, DAY_LABELS, dayIndex, withCommas, yearChoices 
 import { FLOW_TEXT, ON_BRAND } from "./parts";
 import { Wheel } from "./Wheel";
 
-export function Drawer({
-  title,
-  sub,
+/** Whether a Drawer is drawn inside a DrawerShell that is already up. */
+const InShell = createContext(false);
+
+/**
+ * The sheet itself, over its scrim: it slides up once, and its content (a Drawer's, or a row's preview) can change in
+ * place. The scrim closes it; whatever is drawn in it brings its own padding.
+ */
+export function DrawerShell({
   onClose,
   children,
-  closes = true,
-  read = false,
-  foot,
   testID,
 }: {
-  title: string;
-  /** A line under the title: a pay month's dates. */
-  sub?: string;
+  /** The scrim's: the dimmed background always closes the whole sheet. */
   onClose: () => void;
   children: ReactNode;
-  /** Its ✕. Connect Claude has its own way out, so it has none. */
-  closes?: boolean;
-  /** Only explains, with nothing to fill in: the reasoning behind a figure, a pay month's figures. */
-  read?: boolean;
-  /**
-   * Under the form, outside its scroll: a form's Save (and Delete). With the keyboard up the sheet is cut to the room
-   * above it, and the form scrolls while these stay in sight. At rest they sit where the form's last children would.
-   */
-  foot?: ReactNode;
   testID: string;
 }) {
   const { bottom } = useSafeAreaInsets();
@@ -72,46 +66,90 @@ export function Drawer({
         </Animated.View>
         <Animated.View
           entering={SlideInDown.duration(260).easing(EASE_PAGER)}
-          style={[styles.sheet, read ? styles.reading : null, { paddingBottom: Math.max(bottom, 34) }]}
+          style={[styles.sheet, { paddingBottom: Math.max(bottom, 34) }]}
           accessibilityViewIsModal
           testID={testID}
         >
-          <View style={styles.grab} />
-          <View style={styles.head}>
-            <View style={styles.heading}>
-              <Text
-                style={[FLOW_TEXT.question, read ? styles.readTitle : null]}
-                numberOfLines={2}
-                accessibilityRole="header"
-              >
-                {title}
-              </Text>
-              {sub ? <Text style={styles.sub}>{sub}</Text> : null}
-            </View>
-            {closes ? (
-              <PressableScale
-                onPress={onClose}
-                accessibilityRole="button"
-                accessibilityLabel="Close"
-                style={styles.close}
-                testID={`${testID}-close`}
-              >
-                <Icon name="close" size={16} tone="ink2" />
-              </PressableScale>
-            ) : null}
-          </View>
-          <ScrollView
-            style={styles.scroll}
-            contentContainerStyle={styles.body}
-            bounces={false}
-            keyboardShouldPersistTaps="handled"
-          >
-            {children}
-          </ScrollView>
-          {foot ? <View style={styles.body}>{foot}</View> : null}
+          <InShell.Provider value>{children}</InShell.Provider>
         </Animated.View>
       </KeyboardAvoidingView>
     </Modal>
+  );
+}
+
+export function Drawer({
+  title,
+  sub,
+  onClose,
+  children,
+  closes = true,
+  closeLabel,
+  read = false,
+  foot,
+  testID,
+}: {
+  title: string;
+  /** A line under the title: a pay month's dates. */
+  sub?: string;
+  onClose: () => void;
+  children: ReactNode;
+  /** Its ✕. Connect Claude has its own way out, so it has none. */
+  closes?: boolean;
+  /** What its ✕ says when it goes back rather than closing: an edit form opened from a row's preview. */
+  closeLabel?: string;
+  /** Only explains, with nothing to fill in: the reasoning behind a figure, a pay month's figures. */
+  read?: boolean;
+  /**
+   * Under the form, outside its scroll: a form's Save (and Delete). With the keyboard up the sheet is cut to the room
+   * above it, and the form scrolls while these stay in sight. At rest they sit where the form's last children would.
+   */
+  foot?: ReactNode;
+  testID: string;
+}) {
+  const inShell = useContext(InShell);
+  const content = (
+    <View style={[styles.content, read ? styles.reading : null]} testID={inShell ? testID : undefined}>
+      <View style={styles.grab} />
+      <View style={styles.head}>
+        <View style={styles.heading}>
+          <Text
+            style={[FLOW_TEXT.question, read ? styles.readTitle : null]}
+            numberOfLines={2}
+            accessibilityRole="header"
+          >
+            {title}
+          </Text>
+          {sub ? <Text style={styles.sub}>{sub}</Text> : null}
+        </View>
+        {closes ? (
+          <PressableScale
+            onPress={onClose}
+            accessibilityRole="button"
+            accessibilityLabel={closeLabel ?? "Close"}
+            style={styles.close}
+            testID={`${testID}-close`}
+          >
+            <Icon name="close" size={16} tone="ink2" />
+          </PressableScale>
+        ) : null}
+      </View>
+      <ScrollView
+        style={styles.scroll}
+        contentContainerStyle={styles.body}
+        bounces={false}
+        keyboardShouldPersistTaps="handled"
+      >
+        {children}
+      </ScrollView>
+      {foot ? <View style={styles.body}>{foot}</View> : null}
+    </View>
+  );
+  // Inside a shell already up, the content alone: the sheet stays where it is.
+  if (inShell) return content;
+  return (
+    <DrawerShell onClose={onClose} testID={testID}>
+      {content}
+    </DrawerShell>
   );
 }
 
@@ -594,14 +632,13 @@ const styles = StyleSheet.create({
   scrim: { flex: 1, backgroundColor: SCRIM },
   sheet: {
     maxHeight: "92%",
-    paddingTop: 8,
-    paddingHorizontal: 16,
-    gap: 14,
     borderTopLeftRadius: 28,
     borderTopRightRadius: 28,
     borderCurve: "continuous",
     backgroundColor: COLORS.bg,
   },
+  // What's in it: `.sheet-up`'s padding and gap, its scroll shrinking with the sheet.
+  content: { flexShrink: 1, minHeight: 0, paddingTop: 8, paddingHorizontal: 16, gap: 14 },
   // `.sheet-up.read`.
   reading: { gap: 18, paddingHorizontal: 20 },
   grab: { alignSelf: "center", width: 36, height: 5, borderRadius: 3, backgroundColor: COLORS.lineStrong },

@@ -8,7 +8,7 @@
  *  - readRange: the days a read covers, as a half-open DayRange, from its period and the page it is read for.
  *  - wireToday, wirePayMonth: an engine group's values as they go out, with money in ringgit.
  */
-import { addDays, dayMonth, monthName, yearOf, type Ymd } from "../money/ymd";
+import { addDays, dayMonth, monthName, monthShort, yearOf, type Ymd } from "../money/ymd";
 import { currentPm, pmInfo, shownEnd, shownStart, type EngineState } from "../money/calendar";
 import type { PayMonthValues, TodayValues } from "../money/values";
 import { periodRange, type DayRange } from "../records/shape";
@@ -98,13 +98,19 @@ function dayRange(from: Ymd, to: Ymd): string {
   return monthKey(from) === monthKey(to) ? `${day(from)} – ${day(to)} ${monthName(to)}` : `${day(from)} ${monthName(from)} – ${day(to)} ${monthName(to)}`;
 }
 
-/** A week by where it stands against today's: "Last week", "This week", "Next week", else its days. */
-const WEEK_WORDS: Record<number, string> = { [-1]: "Last week", 0: "This week", 1: "Next week" };
+/**
+ * A week's days in short, as Calendar and Health name a week (`poc.html` v70 tdWeekLabel): "16 – 22 Nov", or
+ * "26 Oct – 1 Nov" across two months.
+ */
+function weekRange(from: Ymd, to: Ymd): string {
+  const day = (d: Ymd) => Number(d.slice(8, 10));
+  return monthKey(from) === monthKey(to) ? `${day(from)} – ${day(to)} ${monthShort(to)}` : `${dayMonth(from)} – ${dayMonth(to)}`;
+}
 
 /**
- * What a page is. A week also says itself as the prototype's week card does (`poc.html` tdWeekLabel): its `title` is
- * the month its Thursday is in, its `range` "This week", "Next week", "Last week" or its days. A month's `title` is
- * "This November", "December", or "January 2027" when it isn't this year (tdMonthName), its `range` its days.
+ * What a page is. A week also says itself as the prototype's week does (`poc.html` v70 tdWeekLabel): its `title` is
+ * the month its Thursday is in, its `range` "This week" for today's, else its days ("16 – 22 Nov"). A month's `title`
+ * is "This November", "December", or "January 2027" when it isn't this year (tdMonthName), its `range` its days.
  */
 export function pageOf(by: PageBy, key: PageKey, today: Ymd, state?: EngineState | null): PageInfo {
   if (by === "payMonth") {
@@ -121,7 +127,7 @@ export function pageOf(by: PageBy, key: PageKey, today: Ymd, state?: EngineState
   }
   const from = String(key);
   const to = addDays(from, 6);
-  const range = WEEK_WORDS[pagesBetween("week", monday(today), from)] ?? dayRange(from, to);
+  const range = from === monday(today) ? "This week" : weekRange(from, to);
   return { key, from, to, name: `Week of ${dayMonth(from)}`, title: monthName(addDays(from, 3)), range };
 }
 

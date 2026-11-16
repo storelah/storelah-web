@@ -1,6 +1,7 @@
-// Calendar, drawn from revision 3's card (`poc.html` v69, To-do's calendar design): the date picked large over its month,
+// Calendar, drawn from revision 5's card (`poc.html` v70, To-do's calendar design): the date picked large over its month,
 // ‹ › stepping the pay months, the weekday bar, the grid and its marks with their key under it, nothing more until a
-// date is picked, then the date alone, its cards and every thing bought, each opening its own entry, over their total.
+// date is picked, then the date alone, money in's cards, its commitments as one card over their total, and every thing
+// bought, each opening its own entry, over theirs.
 import { act, fireEvent, screen, within } from "@testing-library/react-native";
 
 import { CALENDAR } from "@storelah/shared/templates/expenses";
@@ -122,12 +123,50 @@ test("a date: its heading, then its cards and what was spent, in place of the en
   draw();
   pick("2026-11-05");
   expect(screen.getByTestId("day-head")).toHaveTextContent(/^5th November$/);
-  expect(screen.getByTestId("day-item-To Mum")).toHaveTextContent(/To Mum/);
-  expect(screen.getByTestId("day-item-To Mum")).toHaveTextContent(/Commitment/);
+  expect(screen.getByTestId("day-item-To Mum")).toHaveTextContent(/^To MumRM 300$/);
+  expect(screen.getByTestId("day-commitments")).toHaveTextContent(/Total commitmentsRM 300$/);
   expect(screen.getByTestId("day-spent")).toHaveTextContent(/Total spentRM 42$/);
   expect(screen.queryByText("SPayLater ended 31 Jan")).toBeNull();
   pick("2026-11-05");
   expect(screen.queryByTestId("day")).toBeNull();
+});
+
+test("a day's commitments are one card, a row each over their total; money in keeps a card of its own", () => {
+  const twice = monthDays(
+    "2026-10-25",
+    31,
+    "2026-11-15",
+    {},
+    {
+      "2026-11-05": [SALARY, TO_MUM, { ...TO_MUM, id: "c2", what: "Myvi loan", amount: 580 }],
+      "2026-11-20": [{ ...TO_MUM, expected: true, what: "Myvi" }],
+    },
+  );
+  const data = { ...DATA, pages: { ...DATA.pages, "7": { ...novPage, page: { ...novPage.page, days: twice } } } };
+  drawCard(CALENDAR.config, data);
+  pick("2026-11-05");
+  const card = within(screen.getByTestId("day-commitments"));
+  expect(card.getByLabelText("To Mum, RM 300")).toBeTruthy();
+  expect(card.getByLabelText("Myvi loan, RM 580")).toBeTruthy();
+  expect(screen.getByLabelText("Total commitments, RM 880")).toBeTruthy();
+  expect(card.queryByTestId("day-item-Salary")).toBeNull();
+  expect(screen.getByTestId("day-item-Salary")).toBeTruthy();
+  // A tap opens its On, From and Until under it, one at a time across the day.
+  fireEvent.press(screen.getByTestId("day-item-Myvi loan"));
+  expect(screen.getByTestId("day-item-Myvi loan-more")).toHaveTextContent(/OnEvery 5th/);
+  expect(screen.getByTestId("day-item-Myvi loan-more")).toHaveTextContent(/UntilOngoing/);
+  fireEvent.press(screen.getByTestId("day-item-To Mum"));
+  expect(screen.queryByTestId("day-item-Myvi loan-more")).toBeNull();
+  // One still to come says so.
+  pick("2026-11-20");
+  expect(screen.getByLabelText("Myvi, Expected, RM 300")).toBeTruthy();
+});
+
+test("revision 4's day, with no commitTotal, keeps a card for each commitment", () => {
+  drawCard(JSON.parse(JSON.stringify(CALENDAR.config).replace(',"commitTotal":"Total commitments"', "")), DATA);
+  pick("2026-11-05");
+  expect(screen.queryByTestId("day-commitments")).toBeNull();
+  expect(screen.getByTestId("day-item-To Mum")).toHaveTextContent(/Commitment/);
 });
 
 test("every thing bought is listed, with no fold, each with its category and amount, over their total", () => {

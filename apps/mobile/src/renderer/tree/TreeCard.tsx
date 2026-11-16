@@ -1,6 +1,7 @@
 // A whole `blocks` card: its tree, with what its blocks need around them. A tap runs here, because it can reach other
 // cards: their page state, their place on the page. A tick shows at once wherever the entry is drawn, then "Done" with
-// Undo (`poc.html` td-tick); opening it again says nothing.
+// Undo (`poc.html` td-tick); opening it again says nothing. An entry a list draws opens in its drawer, as its preview
+// first where its table has one (`poc.html` v70 td-edit, row-open).
 import { useQueryClient } from "@tanstack/react-query";
 import { router, type Href } from "expo-router";
 import { useContext, useEffect, useMemo, useRef, useState } from "react";
@@ -191,6 +192,8 @@ export function TreeCard({
             table={entry.table}
             target={{ kind: "row", id: entry.id }}
             onClose={() => setEntry(null)}
+            // A tick on its preview reaches a row the set shown keeps, as a tick on the card does.
+            onDone={(id, done) => config.doneField && keptDone(store, owner, id, config.doneField, done)}
           />
         ) : null}
       </ScopeContext.Provider>

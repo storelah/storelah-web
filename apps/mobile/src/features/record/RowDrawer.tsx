@@ -2,19 +2,26 @@
 // `data.add`; a row the app added, read only with "It was a different amount"; and a locked table's row, read only with
 // "Fix this row" and "Delete". A card opens an entry by its id, and Home's "Add a spend" the add form, by the table's key
 // (EntryDrawer). Other apps keep RecordSheet.
+//
+// A typed row of a table with a `data.view` opens as its preview first (`poc.html` v70 viewSheet, RowPreview), the same
+// in every template; Edit swaps in its edit form in place, in the same sheet (DrawerShell), and the form's ✕ and Save
+// come back to the preview; the dimmed background closes the sheet. A to-do's tick on the preview ticks it.
 import { useRouter } from "expo-router";
 import { useState, type ComponentProps } from "react";
-import { View } from "react-native";
+import { StyleSheet, View } from "react-native";
 
 import { pmOf, shownOf, shownStart } from "@storelah/shared/money/calendar";
 import type { CommandFacts, LockedTable } from "@storelah/shared/money/commands";
 import { countsIn, lockedRowSheet, openChange, rowGot } from "@storelah/shared/money/draft";
 import { rm as rmSen } from "@storelah/shared/money/values";
 import { dayMonth, type Ymd } from "@storelah/shared/money/ymd";
+import { APP_TZ, zonedInstant } from "@storelah/shared/clock";
+import { isYes } from "@storelah/shared/records/filters";
+import { donePatch, flagItem, flagRule, undonePatch } from "@storelah/shared/records/mark-done";
 import { listsOf, shownValue, tableDataOf, type TableField } from "@storelah/shared/templates/data-view";
 import type { TableData, TemplateEngine, TemplateSetup } from "@storelah/shared/templates/spec";
 
-import { useFlowToast } from "@/features/numbers/FlowToast";
+import { FlowToast, useFlowToast } from "@/features/numbers/FlowToast";
 import { useNumbersDraft } from "@/features/numbers/draft";
 import {
   AmountField,
@@ -22,6 +29,7 @@ import {
   DateField,
   DeleteWord,
   Drawer,
+  DrawerShell,
   Field,
   FilledInput,
   ReadOnlyField,
@@ -35,11 +43,17 @@ import { useAddRecord, useDeleteRecords, useRestoreRecords, useUpdateRecord } fr
 import { useRecordRow, type TableRow } from "@/lib/api/queries/rows";
 import { useSession } from "@/lib/auth/session";
 import { LINKS } from "@/lib/links";
+import { useNow } from "@/lib/now";
 import { editedWord, isoInAppZone } from "@/renderer/tree/days";
 import type { Collection } from "@/renderer/views";
 import { tintRows } from "@/store/tinted";
 import { Banner } from "@/ui/Banner";
 import { haptic } from "@/ui/haptics";
+import { ShimmerBar, useShimmer } from "@/ui/SkeletonCard";
+import { useUpNextInk } from "@/ui/tokens";
+
+import { rowView } from "./preview";
+import { PreviewSkeleton, RowPreview } from "./RowPreview";
 
 export type DrawerTarget = { kind: "add" } | { kind: "row"; id: string };
 
@@ -78,6 +92,12 @@ export function useRemoveRow(col: Collection) {
   };
 }
 
+/** Hears each write of a to-do's done from its preview, the tick and a refusal putting it back (a set keeps its rows). */
+export type OnDone = (id: string, done: boolean) => void;
+
+/** A row moved to another of the app's lists by its edit form: the list, and what was saved. */
+type Moved = { to: Collection; data: Record<string, unknown> };
+
 /**
  * The drawer for `target`, on `col`. It reads the row from its table's cached reads, so an edit anywhere shows at once,
  * else by its id (useRecordRow).
@@ -88,21 +108,24 @@ export function RowDrawer({
   target,
   canEdit,
   onClose,
+  onDone,
 }: {
   bundle: AppBundle;
   col: Collection;
   target: DrawerTarget;
   canEdit: boolean;
   onClose: () => void;
+  onDone?: OnDone;
 }) {
   const config = bundle.app.config as Frozen | null | undefined;
-  const data = tableDataOf(bundle.app.config)[col.key];
+  const tables = tableDataOf(bundle.app.config);
+  const data = tables[col.key];
   const slug = bundle.app.slug;
   const money = useMoneyFacts(slug, { enabled: !!config?.engine });
   const facts = money.data ?? null;
   if (!data) return null;
   const cols = listCols(bundle, col);
-  const lists = cols ? { cols, data: tableDataOf(bundle.app.config) } : null;
+  const lists = cols ? { cols, data: tables } : null;
   if (target.kind === "add") {
     return (
       <EntrySheet
@@ -120,8 +143,9 @@ export function RowDrawer({
     <RowSheet
       key={target.id}
       slug={slug}
+      app={bundle.app.name}
       col={col}
-      data={data}
+      tables={tables}
       id={target.id}
       today={bundle.today}
       facts={facts}
@@ -131,6 +155,7 @@ export function RowDrawer({
       factsFailed={money.isError}
       onRetry={() => void money.refetch()}
       onClose={onClose}
+      onDone={onDone}
     />
   );
 }
@@ -145,23 +170,81 @@ export function EntryDrawer({
   table,
   target,
   onClose,
+  onDone,
 }: {
   bundle: AppBundle;
   /** Its table's key. */
   table: string;
   target: DrawerTarget;
   onClose: () => void;
+  onDone?: OnDone;
 }) {
   const { state } = useSession();
   const col = bundle.collections.find((c) => c.key === table);
   if (!col) return null;
-  return <RowDrawer bundle={bundle} col={col} target={target} canEdit={state === "ready"} onClose={onClose} />;
+  return (
+    <RowDrawer
+      bundle={bundle}
+      col={col}
+      target={target}
+      canEdit={state === "ready"}
+      onClose={onClose}
+      onDone={onDone}
+    />
+  );
+}
+
+/**
+ * A to-do's tick on its preview, written as the app's other ticks are (flagRule, donePatch, intent "tick"), so it shows
+ * at once wherever the to-do is drawn; `onDone` hears it, and a refusal putting it back.
+ */
+function useToggleDone(col: Collection, field: string | undefined, onDone?: OnDone) {
+  const { mutateAsync } = useUpdateRecord();
+  const say = useFlowToast((s) => s.say);
+  return (row: TableRow) => {
+    const rule = field ? flagRule({ doneField: field }) : null;
+    if (!rule || !field) return;
+    const done = !isYes(row.data[field]);
+    const data = done ? donePatch(rule) : undonePatch(rule);
+    haptic.selection();
+    onDone?.(row.id, done);
+    mutateAsync({ id: row.id, collectionId: col.id, data, item: flagItem(rule, data), intent: "tick" }).catch(
+      (e: unknown) => {
+        onDone?.(row.id, !done);
+        haptic.error();
+        say(failureText(e));
+      },
+    );
+  };
+}
+
+/** A form's shape while its row is on its way: its fields as soft bars. */
+function FormSkeleton() {
+  const sweep = useShimmer();
+  const ink = useUpNextInk();
+  return (
+    <View
+      style={styles.waiting}
+      accessible
+      accessibilityLabel="Loading this row"
+      accessibilityState={{ busy: true }}
+      testID="row-drawer-loading"
+    >
+      {[0, 1, 2].map((k) => (
+        <View key={k} style={styles.waitingField}>
+          <ShimmerBar width={84} height={16} radius={6} sweep={sweep} ink={ink} />
+          <ShimmerBar height={42} radius={10} sweep={sweep} ink={ink} />
+        </View>
+      ))}
+    </View>
+  );
 }
 
 function RowSheet({
   slug,
-  col,
-  data,
+  app,
+  col: first,
+  tables,
   id,
   today,
   facts,
@@ -171,10 +254,13 @@ function RowSheet({
   factsFailed,
   onRetry,
   onClose,
+  onDone,
 }: {
   slug: string;
+  /** The app's name, over a preview's title. */
+  app: string;
   col: Collection;
-  data: TableData;
+  tables: Record<string, TableData>;
   id: string;
   today: Ymd;
   facts: CommandFacts | null;
@@ -185,7 +271,11 @@ function RowSheet({
   factsFailed: boolean;
   onRetry: () => void;
   onClose: () => void;
+  onDone?: OnDone;
 }) {
+  // The table the row is in: a to-do moved to the other list from its edit form takes its preview with it.
+  const [col, setCol] = useState(first);
+  const data = tables[col.key] ?? tables[first.key];
   // Once found, the drawer keeps the row it opened and looks no further: a move takes it out of this table's pages before
   // the server answers, and the form being saved, with what was typed in it, stays where it is (and stays to say why, if
   // it's refused).
@@ -194,24 +284,46 @@ function RowSheet({
   if (found && found !== opened) setOpened(found);
   const row = found ?? opened;
   const [different, setDifferent] = useState(false);
+  // The preview swaps in its form in place, and remembers "Show more" while the sheet is open.
+  const [editing, setEditing] = useState(false);
+  const [more, setMore] = useState(false);
   const locked = lockedTableOf(col, config?.engine);
+  const view = locked ? undefined : data.view;
+  const tick = useToggleDone(col, view?.tick, onDone);
+  // "10 mins ago" against the server's day at the clock's time, as Recently added says it.
+  const clock = useNow().slice(11, 16);
   // Until the row is found it says why it can't open yet: a card opens an entry its table's pages may not hold yet. A
   // locked row also waits for the app's numbers.
   if (!row || (locked && !facts)) {
+    const failed = !!error || (locked && factsFailed);
+    const why = failed ? (
+      <Banner
+        tone="bad"
+        title="This did not load"
+        message="Check your connection, then try again."
+        action={{ label: "Try Again", onPress: error ? retry : onRetry }}
+      />
+    ) : missing ? (
+      <Hint text="This row is not here any more." center testID="row-drawer-missing" />
+    ) : null;
+    // A preview's table waits in the preview's shape, in the sheet the preview will fill.
+    if (view && !why)
+      return (
+        <DrawerShell onClose={onClose} testID="row-sheet">
+          <PreviewSkeleton app={app} onClose={onClose} testID="row-drawer-loading" />
+        </DrawerShell>
+      );
+    if (view)
+      return (
+        <DrawerShell onClose={onClose} testID="row-sheet">
+          <Drawer title={col.label} onClose={onClose} testID="row-drawer">
+            {why}
+          </Drawer>
+        </DrawerShell>
+      );
     return (
       <Drawer title={col.label} onClose={onClose} testID="row-drawer">
-        {error || (locked && factsFailed) ? (
-          <Banner
-            tone="bad"
-            title="This did not load"
-            message="Check your connection, then try again."
-            action={{ label: "Try Again", onPress: error ? retry : onRetry }}
-          />
-        ) : missing ? (
-          <Hint text="This row is not here any more." center testID="row-drawer-missing" />
-        ) : (
-          <Hint text="Loading this row…" center testID="row-drawer-loading" />
-        )}
+        {why ?? <FormSkeleton />}
       </Drawer>
     );
   }
@@ -228,7 +340,9 @@ function RowSheet({
       />
     );
   }
-  if (row.source === "app" || !canEdit) {
+  // A row the app added stays read only, with "It was a different amount"; so does any row of a read-only session,
+  // unless its table previews it (with no Edit).
+  if (row.source === "app" || (!canEdit && !view)) {
     if (different && facts) return <DifferentAmount slug={slug} id={id} facts={facts} onClose={onClose} />;
     return (
       <ReadOnlyRow
@@ -240,17 +354,58 @@ function RowSheet({
       />
     );
   }
+  if (!view)
+    return (
+      <EntrySheet
+        slug={slug}
+        col={col}
+        data={data}
+        row={row}
+        today={today}
+        facts={facts}
+        lists={lists}
+        onClose={onClose}
+      />
+    );
+  // Back from the form: to the preview. A to-do moved to the other list is shown there as saved, with nothing more to
+  // read: that list's pages hold it once they're read again.
+  const back = (moved?: Moved) => {
+    if (moved) {
+      setCol(moved.to);
+      setOpened({ ...row, data: { ...row.data, ...moved.data } });
+    }
+    setEditing(false);
+  };
+  const now = Date.parse(zonedInstant(APP_TZ, `${today}T${clock}`) ?? "");
+  const model = rowView(view, row, { fields: col.fields as TableField[], app, table: col.label, today, now });
   return (
-    <EntrySheet
-      slug={slug}
-      col={col}
-      data={data}
-      row={row}
-      today={today}
-      facts={facts}
-      lists={lists}
-      onClose={onClose}
-    />
+    <DrawerShell onClose={onClose} testID="row-sheet">
+      {editing ? (
+        <EntrySheet
+          slug={slug}
+          col={col}
+          data={data}
+          row={row}
+          today={today}
+          facts={facts}
+          lists={lists}
+          onClose={onClose}
+          onBack={back}
+        />
+      ) : (
+        <RowPreview
+          model={model}
+          app={app}
+          more={more}
+          onMore={() => setMore(!more)}
+          onClose={onClose}
+          onEdit={canEdit ? () => setEditing(true) : undefined}
+          onTick={canEdit && view.tick ? () => tick(row) : undefined}
+        />
+      )}
+      {/* What a save says shows over the sheet it lands back on; the page's own toast reads it out. */}
+      <FlowToast announce={false} />
+    </DrawerShell>
   );
 }
 
@@ -298,6 +453,7 @@ function EntrySheet({
   facts,
   lists,
   onClose,
+  onBack,
 }: {
   slug: string;
   col: Collection;
@@ -308,6 +464,8 @@ function EntrySheet({
   /** The app's lists, when `col` is one: its row may move between them. */
   lists: { cols: Collection[]; data: Record<string, TableData> } | null;
   onClose: () => void;
+  /** Opened from the row's preview: its ✕ and Save go back to it, with where a move took the row and what it holds. */
+  onBack?: (moved?: Moved) => void;
 }) {
   const [listKey, setListKey] = useState(col.key);
   const target = lists?.cols.find((c) => c.key === listKey) ?? col;
@@ -400,7 +558,8 @@ function EntrySheet({
         tintRows([made.id]);
       }
       haptic.success();
-      onClose();
+      if (onBack) onBack(row && target.id !== col.id ? { to: target, data: body } : undefined);
+      else onClose();
       say(earlier ? `Saved. Counts in ${earlier}` : row && (lists || !dated) ? "Saved" : `Saved to ${target.label}`);
     } catch (e) {
       haptic.error();
@@ -518,7 +677,13 @@ function EntrySheet({
     </>
   );
   return (
-    <Drawer title={row ? add.editTitle : add.title} onClose={onClose} foot={foot} testID="row-drawer">
+    <Drawer
+      title={row ? add.editTitle : add.title}
+      onClose={onBack ? () => onBack() : onClose}
+      closeLabel={onBack ? "Back" : undefined}
+      foot={foot}
+      testID="row-drawer"
+    >
       {fieldView(first)}
       {lists ? (
         <ChipField
@@ -716,3 +881,9 @@ function LockedSheet({
     </Drawer>
   );
 }
+
+const styles = StyleSheet.create({
+  // A form's fields as they'll stand: a label over a filled field, 14 apart.
+  waiting: { gap: 14 },
+  waitingField: { gap: 6 },
+});

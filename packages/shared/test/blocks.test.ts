@@ -14,6 +14,7 @@ import { MONTH_CARD, TO_DO_SPEC, WEEK_CARD } from "../src/templates/todo";
 import * as TODO_R1 from "./todo-r1";
 import * as R2 from "./expenses-r2";
 import * as TODO_R2 from "./todo-r2";
+import * as TODO_R4 from "./todo-r4";
 import { wireToday } from "../src/blocks/pages";
 import { today as todayValues } from "../src/money/values";
 import { aina } from "../src/templates/expenses-sample";
@@ -60,7 +61,7 @@ for (const card of [R2.PAY_MONTH, R2.TODAY_CARD, R2.DAILY_SPENDING, R2.CALENDAR]
 test("the Expenses fixture has the pay month and its four cards, and still passes the seed path", () => {
   const titles = EXPENSES_V2.components.filter((c) => c.type === "blocks").map((c) => c.title);
   assert.deepEqual(titles, ["Pay month", "Today", "Daily spending", "Calendar", "Salary breakdown"]);
-  assert.equal(EXPENSES_V2.revision, 4);
+  assert.equal(EXPENSES_V2.revision, 5);
   const check = checkTemplateSpec(EXPENSES_V2);
   assert.ok(check.ok, check.ok ? "" : check.errors.join("\n"));
   assert.deepEqual(check.warnings, []);
@@ -269,10 +270,10 @@ test("a day's spent rows are fields of the card's own table, so a column removal
 // ---- catalogue 3: To-do's week and month, each list by day -------------------------------------------------------------
 
 const TO_DO_CTX: BlocksContext = { tables: new Map<string, CheckTable>(TO_DO_SPEC.collections.map((c) => [c.key, { fields: c.fields, write: c.write }])) };
-/** A To-do card's grey card: the week's sits under its summary, the month's is the whole tree. */
-const cardOf = (cfg: Editable): Tree => (cfg.tree.b === "stack" ? cfg.tree.kids[1] : cfg.tree);
-/** The week card's tiles and day list, the month card's header and its lists' cards. */
-const weekKids = (cfg: Editable) => cardOf(cfg).kids[0].kids[0].kids;
+/** A To-do card's pager: the week's sits on the page under its summary (v70: no card), the month's in its grey card. */
+const pagerOf = (cfg: Editable): Tree => (cfg.tree.b === "stack" ? cfg.tree.kids[1] : cfg.tree.kids[0]);
+/** The week's header, tiles and day list, the month card's header, grid and its lists' cards. */
+const weekKids = (cfg: Editable) => pagerOf(cfg).kids[0].kids;
 /** The week's summary over its card. */
 const summaryOf = (cfg: Editable) => cfg.tree.kids[0];
 
@@ -290,6 +291,10 @@ for (const card of [TODO_R1.WEEK_CARD, TODO_R1.MONTH_CARD]) {
 
 test("revision 2's To-do Week, which apps adopted from it hold until upgraded, passes its checks on catalogue 4", () => {
   assert.deepEqual(problems(TODO_R2.WEEK_CARD.config, { ...TO_DO_CTX, catalogue: 4 }), []);
+});
+
+test("revision 4's To-do Week, its card and dots, which apps hold until upgraded, passes its checks on catalogue 5", () => {
+  assert.deepEqual(problems(TODO_R4.WEEK_CARD.config, { ...TO_DO_CTX, catalogue: 5 }), []);
 });
 
 test("To-do needs catalogue 5 for its summary, and a build on 4, 3 or 2 is told so block by block", () => {
@@ -352,13 +357,13 @@ test("the week reads its own table's fields for a column removal, and each list'
 
 test("the week steps by its ‹ › alone, still gliding, so a swipe on it moves Home; the month still swipes", () => {
   // poc.html v58: a sideways swipe on the week belongs to Home's pager, which moves to the next app.
-  const pager = (card: { config: unknown }) => cardOf(edit(card)).kids[0];
+  const pager = (card: { config: unknown }) => pagerOf(edit(card));
   assert.deepEqual([pager(WEEK_CARD).b, pager(WEEK_CARD).swipe, pager(WEEK_CARD).glide], ["pager", false, true]);
   assert.equal(weekKids(edit(WEEK_CARD))[0].arrows, true);
   assert.deepEqual([pager(MONTH_CARD).b, pager(MONTH_CARD).swipe, pager(MONTH_CARD).glide], ["pager", undefined, undefined]);
   // Glide is a yes or no.
   const odd = edit(WEEK_CARD);
-  cardOf(odd).kids[0].glide = "smooth";
+  pagerOf(odd).glide = "smooth";
   assert.match(checkTree(odd as unknown as BlocksConfig).join("\n"), /glide/);
 });
 
@@ -418,6 +423,30 @@ test("the sets read what's overdue, today's, tomorrow's and the rest of this wee
   const then = edit(WEEK_CARD);
   (then.reads.todayPersonal.sort as Record<string, unknown>).then = "type";
   assert.match(problems(then, TO_DO_CTX).join("\n"), /reads\.todayPersonal\.sort\.then: personal has no field type/);
+});
+
+test("v70's week: on the page with no card, a Today button, no dots, and its checklist grouped by a bool state", () => {
+  // poc.html v70 tdWeekCard, tdWeekTitle, tdDayList, tdTree (the founder, 15 and 16 Nov).
+  const week = edit(WEEK_CARD);
+  assert.deepEqual([week.tree.b, week.tree.kids.map((k) => k.b)], ["stack", ["dueSentence", "pager"]]);
+  const [head, tiles, day] = weekKids(week);
+  assert.deepEqual([head.today, tiles.dots, day.group], ["Today", undefined, { state: "group", label: "Group by list", other: "Other" }]);
+  assert.deepEqual(week.state.group, { type: "bool", default: false });
+  assert.deepEqual(problems(week, TO_DO_CTX), []);
+  // The grouping is a yes or no, its words closed.
+  const odd = edit(WEEK_CARD);
+  odd.state.group = { type: "date", default: null };
+  assert.match(problems(odd, TO_DO_CTX).join("\n"), /group\.state: group must be a bool state \(it is date\)/);
+  const styled = edit(WEEK_CARD);
+  (weekKids(styled)[2].group as Record<string, unknown>).color = "#ff0000";
+  assert.match(checkTree(styled as unknown as BlocksConfig).join("\n"), /must NOT have additional properties/);
+});
+
+test("the calendar's day lists its commitments as one card over their total, as its spending", () => {
+  // poc.html v70 commitCard: "Total commitments", as spending ends "Total spent".
+  const day = (CALENDAR.config.tree as unknown as Tree).kids[0].kids[0].kids.find((k) => k.b === "dayCards")!;
+  assert.deepEqual([day.total, day.commitTotal], ["Total spent", "Total commitments"]);
+  assert.deepEqual(problems(CALENDAR.config, EXPENSES_CTX), []);
 });
 
 test("the month's header shows the date picked large, and its key sits under the grid", () => {

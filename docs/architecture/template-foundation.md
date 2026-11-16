@@ -498,6 +498,12 @@ the spending before today is past the plan's pace, in whole ringgit (`poc.html` 
 with no `since`, a `title`, a `bar` (Commitments | Savings | Spending under "Salary RM 3,300", from rows with a `tone`)
 and a `month` in words ("This November has **31 days**."): "Your numbers".
 
+Revision 5 (prototype v70, the board's rounds 29 to 35) added, with no `since` (an older build ignores them, and
+`DRAWN_CATALOGUE` stays 5): `monthHeader`'s `today`, a small button beside `sub`, away from the page that holds today,
+that brings it back; `dayList`'s `group` (a bool `state`, the button's `label`, `other`), a tree button grouping the
+day's checklist by list and its `subField`; and `dayCards`' `commitTotal`, the day's commitments as one card over
+"Total commitments". Each table's `data` gained `view`, a row's preview before its form (section 11).
+
 **Fixed behaviour the config doesn't carry.**
 
 - A negative typed row opens with "Taken off", shows its absolute value and keeps its sign on save.
@@ -540,8 +546,9 @@ safe. `ComponentDataByType` gains `blocks`:
 
 - **Pages are generic.** `pages.by` is `payMonth`, `month` or `week`; `from` and `to` are `"first"` (pay months only),
   `"current"` or an integer offset. The server supplies `page.key`, `from`, `to` and `name` for any `by`, and a week's or
-  a month's `title` and `range` (`blocks/pages.ts` pageOf): a week's month, its Thursday's, over "This week", "Next week",
-  "Last week" or "23 – 29 November"; a month's "This November", "December" or "January 2027" over "1 – 30 November".
+  a month's `title` and `range` (`blocks/pages.ts` pageOf): a week's month, its Thursday's, over "This week", else its
+  dates in short, "16 – 22 Nov" or "26 Oct – 1 Nov" (prototype v70; it said "Next week" and "Last week" before); a
+  month's "This November", "December" or "January 2027" over "1 – 30 November".
   `window` counts
   in that unit. The money engine adds its fields (`days`, `perDay`, `free`) only for `payMonth`.
 - **`key`** is absolute: a pay-month index with 0 the first, `YYYY-MM`, or the week's Monday. An offset would shift every page
@@ -1157,6 +1164,16 @@ two lists, Work and Personal, each to-do on its day. Its spec is `packages/share
   catalogue 4 is no longer sent To-do, and one still holding an upgraded app draws the week without its summary.
   Expenses' revision 3 goes the same way (catalogue 5: its pay month's `sentence`). Revision 2's cards stay drawable
   (`packages/shared/test/expenses-r2.ts`, `todo-r2.ts`).
+- **Revision 5** (2026-11-16, prototype v70's lists and previews): To-do's week on the page with no `card` (its tree is
+  the summary and the pager), its header's `today`, no `dots`, and its day list's `group` with the card's bool state
+  `group`; Expenses' calendar day's `commitTotal`; and both templates' open tables a `data.view` (spec.ts `RowView`: a
+  `title`, an `amount` or a `tick`, the `rows` that matter and the `more` under "Show more", each a field, a `when`, a
+  `logged` day at the time it was added, or a `meta`: `saved_in`, `added`, `edited`, `added_by`), which the phone draws
+  as a preview in front of the edit form ([mobile.md](mobile.md) "Lists and previews"). `checkTemplateSpec` holds a
+  view to its table's fields. `templates:upgrade` brings both templates' apps to it in place: the week and the calendar
+  keep their ids, `apps.config.data` takes the views, the rows don't change, and `minCatalogue` stays 5. Revision 4's
+  week stays drawable (`packages/shared/test/todo-r4.ts`: white tiles on its card, its dots, and the day as a
+  checklist with no tree button), and a table with no `view` opens straight to its form, as before.
 - **Revision 4** (2026-11-10, Home's apps page): both templates gain their notification rules (`notify`) and their card
   on Home's apps page (`layout.home.card`), as data ([notifications.md](notifications.md)); their cards are revision
   3's. `appConfigOf` copies both into `apps.config`, so `templates:upgrade` brings every To-do and Expenses app them in

@@ -1,46 +1,55 @@
-// `dayList`: the day the week's tiles picked, under a hairline (`poc.html` tdDayList, `.wk-day`): "Today 15th Nov" or
-// "Tuesday 10th Nov" with a chevron that folds its list, then each list's to-dos that day under its name, or "Nothing
-// planned". Nothing picked is today, on the week that holds it; another week shows no day until a tile is tapped.
+// `dayList`: the day the week's tiles picked (`poc.html` v70 tdDayList, `.wk-day`): "Today 15th Nov" or "Tuesday 10th
+// Nov" with a chevron that folds its list, then its to-dos as a checklist, one list in time order with Work's and
+// Personal's together (the founder, 15 Nov), or "Nothing planned" under a picture of an empty calendar with a sun.
+// Nothing picked is today, on the week that holds it; another week shows no day until a tile is tapped.
 //
 // While the summary shows a set (`set`, one of `sets`), the set takes the day's place, open (`poc.html` tdSetList):
 // "Overdue" (in red), "Today", "Tomorrow", "This week" (or revision 2's "Upcoming"), how many are left beside it ("1
 // to-do", "4 to-dos", "All done"), the chevron that folds it, then its to-dos by day, soonest first, each day under its
-// name ("Friday 13th Nov", "Today", "Tomorrow"; a one-day set, `oneDay`, names none), each row's list beside its type
-// ("Work · Task", "Personal"). One ticked while the set shows stays in it, struck through,
-// though the set's read no longer sends it, until the set is closed: the card keeps it (useKept), as it now stands, so
-// ticking it again shows at once there and in the summary's count.
+// name ("Friday 13th Nov", "Today", "Tomorrow"; a one-day set, `oneDay`, names none). One ticked while the set shows
+// stays in it, struck through, though the set's read no longer sends it, until the set is closed: the card keeps it
+// (useKept), as it now stands, so ticking it again shows at once there and in the summary's count.
+//
+// With `group` (v70 tdTree), a tree button beside the head groups the list by list while its bool state is on, for the
+// day and the set alike: "0/2 · Work" (how many of it are done), then Work's types as small headings lined up with the
+// titles ("Task", "Meeting", in its field's order; `other` for none), then Personal's to-dos. A day shows on a row only
+// there, in a set that spans days.
 import { useContext, useEffect, useRef, useState, type RefObject } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 
 import type { BindScope } from "@storelah/shared/blocks/bind";
 import { plainText } from "@storelah/shared/blocks/bind";
-import { addDays, dayWord, monthShort } from "@storelah/shared/money/ymd";
 import { clockTime } from "@storelah/shared/format";
+import { addDays, dayWord, monthShort } from "@storelah/shared/money/ymd";
+import type { BlockRow } from "@storelah/shared/records/component-data";
+import type { TableField } from "@storelah/shared/templates/data-view";
 
+import { EmptyArt } from "@/ui/EmptyArt";
 import { Text } from "@/ui/Text";
 import { COLORS, FONTS, SECONDARY_TEXT, useLook } from "@/ui/tokens";
 
-import { useBound, useStateValue, useTree, type BlockProps } from "./bind";
-import { ChevronDownGlyph } from "./icons";
+import type { Collection } from "../views/view";
+import { useBound, useStateValue, useTree, type BlockProps, type TreeNode } from "./bind";
+import { weekdayDate } from "./days";
+import { ChevronDownGlyph, TreeGlyph } from "./icons";
+import { toneColor, useDayLook } from "./look";
 import { PageShownContext, PagerStepContext } from "./pager";
 import { TreeScrollContext } from "./scroll";
-import { toneColor } from "./look";
-import {
-  fieldWords,
-  isDone,
-  listsIn,
-  listsOn,
-  pickedDay,
-  readName,
-  TodoRow,
-  TodoRows,
-  useReadCol,
-  weekday,
-} from "./todo";
+import { fieldWords, isDone, listsIn, listsOn, pickedDay, readName, TodoRow, useReadCol, weekday } from "./todo";
 import { setLeft, setRead, setsIn, useKept, useSetShown, type SetRow, type SetSpec } from "./sets";
 
 /** "15th Nov". */
 const dateWords = (day: string) => `${dayWord(Number(day.slice(8, 10)))} ${monthShort(day)}`;
+
+/** The tree's words: its bool state, the button's name, and the heading of a to-do with no `subField`. */
+type Group = { state: string; label: string; other: string };
+const groupOf = (node: TreeNode): Group | null => {
+  const g = node.group as Partial<Group> | undefined;
+  return g && typeof g.state === "string" ? { state: g.state, label: g.label ?? "", other: g.other ?? "" } : null;
+};
+
+/** A list as a day or a set names it: its words, the read its rows come from, and the field under a to-do's title. */
+type RowList = { label: string; rows: string; subField?: string };
 
 export function DayListBlock({ node }: BlockProps) {
   const [set] = useSetShown(node.set);
@@ -88,42 +97,230 @@ function useShowWhenOpened(opened: string | null): RefObject<View | null> {
   return ref;
 }
 
+/** A to-do's time as a set and a day sort it: timed ones soonest first, untimed after them (tdByWhen). */
+const timeKey = (row: BlockRow, timeField: string | undefined) =>
+  timeField && typeof row.data[timeField] === "string" && row.data[timeField] ? (row.data[timeField] as string) : "~";
+/** Its day and time: by day, then as `timeKey`. */
+const whenKey = (r: SetRow, timeField: string | undefined) => {
+  const date = typeof r.row.data.date === "string" ? r.row.data.date.slice(0, 10) : "";
+  return `${date} ${timeKey(r.row, timeField)}`;
+};
+/** In order by `key`, keeping the lists' order where two are level (Array sort is stable). */
+const byKey = (rows: SetRow[], key: (r: SetRow) => string) =>
+  [...rows].sort((a, b) => {
+    const [ka, kb] = [key(a), key(b)];
+    return ka < kb ? -1 : ka > kb ? 1 : 0;
+  });
+
 function DayList({ node }: BlockProps) {
   const scope = useBound(node);
-  const { config, today } = useTree();
+  const { config, today, run, slug } = useTree();
   const [stored] = useStateValue(String(node.pick));
   const [open, setOpen] = useStateValue(String(node.show));
+  const group = groupOf(node);
+  const [grouped, setGrouped] = useStateValue(group?.state);
   const day = pickedDay(stored, String(node.pick), scope, config, today);
   const shownRef = useShowWhenOpened(day && open ? day : null);
   if (!day) return null;
   const days = listsOn(listsIn(node), scope, day);
+  const timeField = typeof node.timeField === "string" ? node.timeField : undefined;
+  // One list in time order, Work's and Personal's together (`poc.html` v70 tdDayList).
+  const rows = byKey(
+    days.flatMap((d) => d.rows.map((row) => ({ row, list: { ...d.list, rows: d.list.days } }))),
+    (r) => timeKey(r.row, timeField),
+  );
+  const more = days.reduce((n, d) => n + Math.max(0, d.count - d.rows.length), 0);
   const name = day === today ? String(node.today) : weekday(day);
   const date = dateWords(day);
+  const act = (r: SetRow) => ({ ...scope, item: r.row });
   return (
     <View style={styles.day} testID={node.id} ref={shownRef} collapsable={false}>
-      <Head
+      <HeadRow
         id={node.id}
         name={name}
         sub={date}
         open={!!open}
         onPress={() => setOpen(!open)}
         label={`${name} ${date}`}
+        // Not on a template's small phone, which is a picture of the week (`poc.html` tdDayList's preview).
+        group={open && rows.length && slug ? group : null}
+        grouped={!!grouped}
+        onGroup={() => setGrouped(!grouped)}
       />
       {open ? (
         <View style={styles.body} testID={`${node.id}-list`}>
-          {days.some((d) => d.rows.length > 0) ? (
-            <TodoRows node={node} days={days} scope={scope} named padded />
+          {!rows.length ? (
+            <Nothing text={String(node.empty)} />
+          ) : grouped && group ? (
+            <ListTree
+              node={node}
+              rows={rows}
+              lists={listsIn(node).map((l) => ({ label: l.label, rows: l.days, subField: l.subField }))}
+              other={group.other}
+              withDay={false}
+              onOpen={(r) => run(node.tap, act(r))}
+              onTick={(r) => run(node.tick, act(r))}
+            />
           ) : (
-            <Text style={styles.none}>{String(node.empty)}</Text>
+            rows.map((r) => (
+              <Row
+                key={r.row.id}
+                node={node}
+                r={r}
+                sub=""
+                onOpen={() => run(node.tap, act(r))}
+                onTick={() => run(node.tick, act(r))}
+              />
+            ))
           )}
+          {more > 0 && typeof node.more === "string" ? (
+            <Text style={styles.more}>{plainText(node.more, { ...scope, item: { more } })}</Text>
+          ) : null}
         </View>
       ) : null}
     </View>
   );
 }
 
-/** The fold's head: a name, a quieter word beside it, and the chevron, turned up while open. */
-function Head({
+/** "Nothing planned", under a picture of a free day (`poc.html` v70 `.tnone.art-none`, ART.calendar). */
+function Nothing({ text }: { text: string }) {
+  return (
+    <View style={styles.none} testID="todo-nothing">
+      <EmptyArt kind="calendar" width={112} />
+      <Text style={styles.noneWords}>{text}</Text>
+    </View>
+  );
+}
+
+/** One to-do of the checklist: its title in its table's words, its time, and its tick. */
+function Row({
+  node,
+  r,
+  sub,
+  onOpen,
+  onTick,
+}: {
+  node: TreeNode;
+  r: SetRow;
+  sub: string;
+  onOpen: () => void;
+  onTick: () => void;
+}) {
+  const { config } = useTree();
+  const colOf = useReadCol();
+  const timeField = typeof node.timeField === "string" ? node.timeField : undefined;
+  const time = timeField && typeof r.row.data[timeField] === "string" ? clockTime(r.row.data[timeField] as string) : "";
+  return (
+    <TodoRow
+      title={fieldWords(colOf(r.list.rows), String(node.titleField), r.row)}
+      sub={sub}
+      time={time}
+      done={isDone(r.row, config.doneField)}
+      line={false}
+      padded
+      checklist
+      onOpen={onOpen}
+      onTick={onTick}
+      testID={`todo-${r.row.id}`}
+    />
+  );
+}
+
+/** A field's choices in their order, for a list's `subField`: the order its headings go in. */
+const choicesOf = (col: Collection | undefined, key: string | undefined): string[] => {
+  const field = key ? (col?.fields.find((f) => f.key === key) as TableField | undefined) : undefined;
+  return (field?.options.choices ?? []).map(({ value }) => value);
+};
+
+/**
+ * The list grouped (`poc.html` v70 tdTree): each list with how many of its to-dos are done ("1/2 · Work"); under a list
+ * with a `subField`, its values as smaller headings in the field's order, `other` last for none; another list's to-dos
+ * straight under it. `withDay` puts each to-do's day under its title: a set that spans days.
+ */
+function ListTree({
+  node,
+  rows,
+  lists,
+  other,
+  withDay,
+  onOpen,
+  onTick,
+}: {
+  node: TreeNode;
+  rows: SetRow[];
+  lists: RowList[];
+  other: string;
+  withDay: boolean;
+  onOpen: (r: SetRow) => void;
+  onTick: (r: SetRow) => void;
+}) {
+  const { config, today } = useTree();
+  const colOf = useReadCol();
+  const dayOf = (r: SetRow) => {
+    const date = typeof r.row.data.date === "string" ? r.row.data.date.slice(0, 10) : "";
+    if (!withDay || !date) return "";
+    if (date === today) return String(node.today);
+    if (date === addDays(today, 1) && node.tomorrow) return String(node.tomorrow);
+    return weekdayDate(date);
+  };
+  const draw = (g: SetRow[]) =>
+    g.map((r) => (
+      <Row key={r.row.id} node={node} r={r} sub={dayOf(r)} onOpen={() => onOpen(r)} onTick={() => onTick(r)} />
+    ));
+  // Each list with to-dos in this list, in the lists' order; the first one's head sits right under the day's.
+  const shown = lists.filter((list) => rows.some((r) => r.list.label === list.label));
+  return shown.map((list, k) => {
+    const g = rows.filter((r) => r.list.label === list.label);
+    const done = g.filter((r) => isDone(r.row, config.doneField)).length;
+    const head = (
+      <View style={[styles.group, k > 0 ? styles.groupLater : null]} accessibilityRole="header" accessible>
+        <Text style={styles.groupCount} tabular>{`${done}/${g.length}`}</Text>
+        <Text style={styles.groupCount}>·</Text>
+        <Text style={styles.groupName}>{list.label}</Text>
+      </View>
+    );
+    if (!list.subField) {
+      return (
+        <View key={list.label} style={styles.rows} testID={`tree-${list.label}`}>
+          {head}
+          {draw(g)}
+        </View>
+      );
+    }
+    const col = colOf(list.rows);
+    const order = choicesOf(col, list.subField);
+    const valueOf = (r: SetRow) => {
+      const v = r.row.data[list.subField!];
+      return typeof v === "string" && v ? v : null;
+    };
+    const found = [...new Set(g.map(valueOf))];
+    const kinds = [
+      ...order.filter((v) => found.includes(v)),
+      ...found.filter((v): v is string => v !== null && !order.includes(v)),
+      ...(found.includes(null) ? [null] : []),
+    ];
+    return (
+      <View key={list.label} style={styles.rows} testID={`tree-${list.label}`}>
+        {head}
+        {kinds.map((kind) => {
+          const sample = g.find((r) => valueOf(r) === kind)!;
+          const word = kind === null ? other : fieldWords(col, list.subField, sample.row) || kind;
+          return (
+            <View key={kind ?? "~"} style={styles.rows}>
+              <Text style={styles.kind} accessibilityRole="header">
+                {word}
+              </Text>
+              {draw(g.filter((r) => valueOf(r) === kind))}
+            </View>
+          );
+        })}
+      </View>
+    );
+  });
+}
+
+/** The fold's head: a name, a quieter word beside it, and the chevron, turned up while open; the tree button beside it. */
+function HeadRow({
   id,
   name,
   sub,
@@ -131,6 +328,9 @@ function Head({
   onPress,
   label,
   color,
+  group,
+  grouped,
+  onGroup,
 }: {
   id: string;
   name: string;
@@ -139,52 +339,62 @@ function Head({
   onPress: () => void;
   label: string;
   color?: string;
+  /** The tree button's words, when it shows: the list is open and has to-dos. */
+  group: Group | null;
+  grouped: boolean;
+  onGroup: () => void;
 }) {
+  const day = useDayLook();
   return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={label}
-      accessibilityState={{ expanded: open }}
-      onPress={onPress}
-      style={styles.head}
-      testID={`${id}-head`}
-    >
-      <View style={styles.name}>
-        <Text style={[styles.weekday, color ? { color } : null]} accessibilityRole="header">
-          {name}
-        </Text>
-        <Text style={styles.date}>{sub}</Text>
-      </View>
-      <View style={open ? styles.flipped : null}>
-        <ChevronDownGlyph color={COLORS.ink3} />
-      </View>
-    </Pressable>
+    <View style={styles.headRow}>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={label}
+        accessibilityState={{ expanded: open }}
+        onPress={onPress}
+        style={styles.head}
+        testID={`${id}-head`}
+      >
+        <View style={styles.name}>
+          <Text style={[styles.weekday, color ? { color } : null]} accessibilityRole="header">
+            {name}
+          </Text>
+          <Text style={styles.date}>{sub}</Text>
+        </View>
+        <View style={open ? styles.flipped : null}>
+          <ChevronDownGlyph color={COLORS.ink3} />
+        </View>
+      </Pressable>
+      {group ? (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={group.label}
+          accessibilityState={{ selected: grouped }}
+          hitSlop={4}
+          onPress={onGroup}
+          style={[styles.treeButton, grouped ? { backgroundColor: day.grouped } : null]}
+          testID={`${id}-group`}
+        >
+          <TreeGlyph color={grouped ? day.todayInk : COLORS.ink2} />
+        </Pressable>
+      ) : null}
+    </View>
   );
 }
-
-/** A to-do's day and time, as the set sorts it: by day, then timed ones soonest first, untimed last (tdByWhen). */
-const whenKey = (r: SetRow, timeField: string | undefined) => {
-  const date = typeof r.row.data.date === "string" ? r.row.data.date.slice(0, 10) : "";
-  const time = timeField && typeof r.row.data[timeField] === "string" ? (r.row.data[timeField] as string) : "~";
-  return `${date} ${time}`;
-};
 
 function SetList({ node, set }: BlockProps & { set: SetSpec }) {
   const scope = useBound(node);
   const { config, today, run } = useTree();
   const look = useLook();
-  const colOf = useReadCol();
   const [open, setOpen] = useState(true);
+  const group = groupOf(node);
+  const [grouped, setGrouped] = useStateValue(group?.state);
   // Rows ticked while the set shows: kept, struck through, once a read leaves them out.
   const [kept, keep] = useKept(set.key);
   const timeField = typeof node.timeField === "string" ? node.timeField : undefined;
   const read = set.lists.flatMap((list) => setRead(scope, list.rows).rows.map((row) => ({ row, list })));
   const ids = new Set(read.map((r) => r.row.id));
-  const rows = [...read, ...Object.values(kept).filter((r) => !ids.has(r.row.id))].sort((a, b) => {
-    const ka = whenKey(a, timeField);
-    const kb = whenKey(b, timeField);
-    return ka < kb ? -1 : ka > kb ? 1 : 0;
-  });
+  const rows = byKey([...read, ...Object.values(kept).filter((r) => !ids.has(r.row.id))], (r) => whenKey(r, timeField));
   const left = setLeft(set, scope, config.doneField, kept);
   // A tick keeps the row as it now stands, so it shows at once even where the cached reads no longer hold it.
   const tick = (r: SetRow) => {
@@ -224,9 +434,10 @@ function SetList({ node, set }: BlockProps & { set: SetSpec }) {
       item: r.row,
     };
   };
+  const openRow = (r: SetRow) => run(node.tap, scopeOf(r));
   return (
     <View style={styles.day} testID={`${node.id}-set`}>
-      <Head
+      <HeadRow
         id={`${node.id}-set`}
         name={set.label}
         sub={count}
@@ -235,42 +446,36 @@ function SetList({ node, set }: BlockProps & { set: SetSpec }) {
         label={`${set.label}, ${count}`}
         // Overdue's name in its red; Upcoming's in the page's ink (`poc.html` `.dhead .dn b.over`).
         color={set.tone === "over" ? toneColor(set.tone, look) : undefined}
+        group={open && rows.length ? group : null}
+        grouped={!!grouped}
+        onGroup={() => setGrouped(!grouped)}
       />
       {open ? (
         <View style={styles.body} testID={`${node.id}-set-list`}>
-          {days.length ? (
+          {!days.length ? (
+            <Nothing text={set.empty} />
+          ) : grouped && group ? (
+            <ListTree
+              node={node}
+              rows={rows}
+              lists={set.lists}
+              other={group.other}
+              withDay={!set.oneDay}
+              onOpen={openRow}
+              onTick={tick}
+            />
+          ) : (
             days.map((d, k) => (
-              <View key={d.day}>
+              <View key={d.day} style={styles.rows}>
                 {/* A one-day set (Today, Tomorrow) doesn't repeat its day over its rows. */}
                 {set.oneDay ? null : (
                   <Text style={[styles.section, k > 0 ? styles.later : null]}>{dayName(d.day)}</Text>
                 )}
-                {d.rows.map((r, i) => {
-                  const col = colOf(r.list.rows);
-                  const sub = fieldWords(col, r.list.subField, r.row);
-                  return (
-                    <TodoRow
-                      key={r.row.id}
-                      title={fieldWords(col, String(node.titleField), r.row)}
-                      sub={sub ? `${r.list.label} · ${sub}` : r.list.label}
-                      time={
-                        timeField && typeof r.row.data[timeField] === "string"
-                          ? clockTime(r.row.data[timeField] as string)
-                          : ""
-                      }
-                      done={isDone(r.row, config.doneField)}
-                      line={i > 0}
-                      padded
-                      onOpen={() => run(node.tap, scopeOf(r))}
-                      onTick={() => tick(r)}
-                      testID={`todo-${r.row.id}`}
-                    />
-                  );
-                })}
+                {d.rows.map((r) => (
+                  <Row key={r.row.id} node={node} r={r} sub="" onOpen={() => openRow(r)} onTick={() => tick(r)} />
+                ))}
               </View>
             ))
-          ) : (
-            <Text style={styles.none}>{set.empty}</Text>
           )}
           {more > 0 && typeof node.more === "string" ? (
             <Text style={styles.more}>{plainText(node.more, { ...scope, item: { more } })}</Text>
@@ -282,23 +487,54 @@ function SetList({ node, set }: BlockProps & { set: SetSpec }) {
 }
 
 const styles = StyleSheet.create({
-  day: { marginTop: 12, borderTopWidth: 1, borderTopColor: COLORS.line },
-  head: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 12, minHeight: 52 },
+  // `.wk-day`: 12 under the tiles, with no line over it (v70).
+  day: { marginTop: 12 },
+  // `.dhrow`: the head, and the tree button 8 beside it.
+  headRow: { flexDirection: "row", alignItems: "center", gap: 8 },
+  head: {
+    flex: 1,
+    minWidth: 0,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 12,
+    minHeight: 52,
+  },
   name: { flexShrink: 1, flexDirection: "row", alignItems: "baseline", gap: 8 },
   weekday: { fontFamily: FONTS.medium, fontSize: 17, lineHeight: 22, color: COLORS.ink },
   date: { fontFamily: FONTS.regular, fontSize: 14, lineHeight: 18, color: SECONDARY_TEXT },
   flipped: { transform: [{ rotate: "180deg" }] },
-  body: { paddingBottom: 6 },
-  // `.tsec`: a day's name right under the head, the next one 14 below the rows above it.
-  section: { paddingBottom: 2, fontFamily: FONTS.medium, fontSize: 14, lineHeight: 18, color: SECONDARY_TEXT },
-  later: { paddingTop: 14 },
-  none: {
-    paddingTop: 4,
-    paddingBottom: 10,
+  // `.tsort`: 36 round on the grey, the app's tint while grouped.
+  treeButton: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: COLORS.surface,
+  },
+  // `.wk-day .dbody`: its rows 2 apart, 6 under the last.
+  body: { gap: 2, paddingBottom: 6 },
+  rows: { gap: 2 },
+  // `.wk-day .dbody .tsec`: a day's name right under the head, the next one 8 below the rows above it.
+  section: { paddingHorizontal: 2, fontFamily: FONTS.medium, fontSize: 14, lineHeight: 18, color: SECONDARY_TEXT },
+  later: { paddingTop: 8 },
+  // `.tgrp`: "0/2 · Work", 16/22, 10 below the rows above it.
+  group: { flexDirection: "row", alignItems: "baseline", gap: 6, paddingHorizontal: 2 },
+  groupLater: { paddingTop: 10 },
+  groupCount: { fontFamily: FONTS.regular, fontSize: 16, lineHeight: 22, color: SECONDARY_TEXT },
+  groupName: { fontFamily: FONTS.semibold, fontSize: 16, lineHeight: 22, color: COLORS.ink },
+  // `.tsub`: a type under Work, lined up with the titles beside the 28 pt circles (28 + 14).
+  kind: {
+    paddingTop: 6,
+    paddingLeft: 42,
     fontFamily: FONTS.regular,
-    fontSize: 18,
-    lineHeight: 24,
+    fontSize: 13,
+    lineHeight: 18,
     color: SECONDARY_TEXT,
   },
+  // `.dbody .tnone.art-none`: the picture over its words, centred.
+  none: { alignItems: "center", gap: 4, paddingTop: 4, paddingBottom: 10 },
+  noneWords: { fontFamily: FONTS.regular, fontSize: 18, lineHeight: 24, color: SECONDARY_TEXT, textAlign: "center" },
   more: { paddingVertical: 8, fontFamily: FONTS.regular, fontSize: 14, lineHeight: 18, color: SECONDARY_TEXT },
 });

@@ -285,6 +285,11 @@ export const BLOCKS: readonly BlockEntry[] = [
       pick: opt(Name),
       /** A quiet line under the month, with no gap: "This week". */
       sub: opt(Text(60)),
+      /**
+       * Away from the page that holds today, a small button of these words beside `sub` that brings it back (`poc.html`
+       * v70 `.wk-today`, To-do's week). Catalogue 5, no `since`: an older build has its arrows alone.
+       */
+      today: opt(Text(20)),
       /** A colour key beside the month: a dot in each tone and its word. */
       key: opt(Type.Array(closed({ label: Text(40), tone: Tone }), { minItems: 1, maxItems: 4 })),
       arrows: opt(Type.Boolean()),
@@ -327,6 +332,12 @@ export const BLOCKS: readonly BlockEntry[] = [
       spentRows: opt(SpentRows),
       /** The spent rows all listed, with no fold, over one line of this name with what they came to (catalogue 5). */
       total: opt(Text(40)),
+      /**
+       * The day's commitments as one card, as its spending is (`poc.html` v70 commitCard): a row each, opening in place to
+       * its details, over one line of this name with what they come to ("Total commitments"). Catalogue 5, no `since`:
+       * an older build draws a card each.
+       */
+      commitTotal: opt(Text(40)),
       hiddenUnless: opt(Name),
     }),
   },
@@ -353,16 +364,35 @@ export const BLOCKS: readonly BlockEntry[] = [
   },
   /**
    * The day the week's tiles picked (`pick`, today when none): its weekday (`today` on today) and date, folding the
-   * list below open while `show` is, then each list's to-dos that day under its name, or `empty`. While its text state
-   * `set` holds one of `sets`, that set in the day's place: its name, how many are left (`one`, `many`, `allDone`), and
-   * its to-dos by day, each under the day's name, with its list beside its `subField`.
+   * list below open while `show` is, then its to-dos, or `empty`. While its text state `set` holds one of `sets`, that
+   * set in the day's place: its name, how many are left (`one`, `many`, `allDone`), and its to-dos by day, each under
+   * the day's name.
+   *
+   * From catalogue 5 on (prototype v70, no `since`) the to-dos are a checklist, one list in time order across the lists.
+   * `group` (its bool `state`, the button's `label`, and `other` for a to-do with no `subField`) puts a button beside
+   * the head that groups them by list, "0/2 · Work", and a list's `subField` as headings under it ("Task", "Meeting").
+   * An older build lists each list under its name.
    */
   {
     name: "dayList",
     since: 3,
     iterates: true,
     entryTaps: ["tap", "tick"],
-    schema: block({ lists: Lists, pick: Name, show: Name, today: Text(20), empty: Text(60), ...DAY_ROWS, set: opt(Name), sets: opt(Sets), tomorrow: opt(Text(20)), one: opt(Text(20)), many: opt(Text(20)), allDone: opt(Text(40)) }),
+    schema: block({
+      lists: Lists,
+      pick: Name,
+      show: Name,
+      today: Text(20),
+      empty: Text(60),
+      ...DAY_ROWS,
+      set: opt(Name),
+      sets: opt(Sets),
+      tomorrow: opt(Text(20)),
+      one: opt(Text(20)),
+      many: opt(Text(20)),
+      allDone: opt(Text(40)),
+      group: opt(closed({ state: Name, label: Text(40), other: Text(20) })),
+    }),
   },
   /**
    * The page's month as a grid, Monday first, each date with a badge per list of how many are still to do. A tap picks a

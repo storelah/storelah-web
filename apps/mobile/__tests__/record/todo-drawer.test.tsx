@@ -1,5 +1,7 @@
 // To-do's drawer (`poc.html` tdSheet): "New to-do" and "Edit to-do", its List chips moving a row between Work and
-// Personal, Type for Work only, When as a day and a time with "No date", and "Say what it is." for an empty What.
+// Personal, Type for Work only, When as a day and a time with "No date", and "Say what it is." for an empty What. A
+// to-do opens as its preview first (v70 tdView): To-do's band with its tick and title, When, and "Show more"; Edit
+// swaps in the form in place, and its ✕ and Save come back to the preview.
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
@@ -14,6 +16,8 @@ import { qk } from "@/lib/api/queries/keys";
 
 jest.mock("@/lib/auth/client", () => ({ authClient: { getCookie: jest.fn(async () => "storelah.session=abc") } }));
 jest.mock("expo-router", () => ({ useRouter: () => ({ push: jest.fn(), back: jest.fn() }) }));
+// The prototype's clock: Sunday 15 November, 9.41 am.
+jest.mock("@/lib/now", () => ({ useNow: () => "2026-11-15T09:41" }));
 
 const fetchMock = jest.fn();
 globalThis.fetch = fetchMock;
@@ -40,15 +44,18 @@ const callMum = {
   seq: 1,
   source: "voice",
   data: { what: "Call Mum", date: "2026-11-15", time: "20:00", done: false },
-  createdAt: "2026-11-14T00:40:00.000Z",
+  // 9.31 am in Kuala Lumpur: ten minutes before the clock.
+  createdAt: "2026-11-15T01:31:00.000Z",
 };
+/** From its preview to its form. */
+const edit = async () => fireEvent.press(await screen.findByTestId("row-preview-edit"));
 const sent = () =>
   fetchMock.mock.calls
     .map(([url, init]) => [String(url).replace(/^https?:\/\/[^/]+/, ""), init as RequestInit | undefined] as const)
     .filter(([, init]) => init?.method === "POST" || init?.method === "PATCH")
     .map(([path, init]) => ({ path, method: init!.method, body: JSON.parse(String(init!.body)) as unknown }));
 
-function draw(table: string, target: DrawerTarget) {
+function draw(table: string, target: DrawerTarget, seed?: (client: QueryClient) => void) {
   fetchMock.mockImplementation(
     async () =>
       new Response(JSON.stringify({ ok: true, id: "new" }), { headers: { "content-type": "application/json" } }),
@@ -60,6 +67,7 @@ function draw(table: string, target: DrawerTarget) {
     pages: [{ rows: [callMum], nextCursor: null }],
     pageParams: [null],
   });
+  seed?.(client);
   const onClose = jest.fn();
   render(
     <SafeAreaProvider
@@ -112,15 +120,95 @@ test("an empty What says what to do, and a new one is saved to the list picked",
   expect(useFlowToast.getState().message).toBe("Saved to Work");
 });
 
+test("a to-do opens as its preview: To-do's band, its tick and title, When, and the rest under Show more", async () => {
+  const onClose = draw("personal", { kind: "row", id: "p1" });
+  expect(await screen.findByTestId("row-preview")).toBeTruthy();
+  expect(screen.getByText("To-do")).toBeTruthy();
+  expect(screen.getByTestId("row-preview-title")).toHaveTextContent("Call Mum");
+  expect(screen.getByLabelText("Mark done").props.accessibilityState).toMatchObject({ checked: false });
+  expect(screen.getByLabelText("When, Today, 8 pm")).toBeTruthy();
+  expect(screen.queryByTestId("row-preview-extra")).toBeNull();
+  expect(screen.queryByText("Edit to-do")).toBeNull();
+  fireEvent.press(screen.getByText("Show more"));
+  expect(screen.getByLabelText("Saved in, To-do › Personal")).toBeTruthy();
+  expect(screen.getByLabelText("Added, 10 mins ago")).toBeTruthy();
+  // A Personal to-do has no type.
+  expect(screen.queryByLabelText(/^Type/)).toBeNull();
+  expect(screen.getByText("Show less")).toBeTruthy();
+  // Its ✕ closes the sheet.
+  fireEvent.press(screen.getByTestId("row-preview-close"));
+  expect(onClose).toHaveBeenCalled();
+});
+
+test("Edit swaps in the form in place; its ✕ and Save come back to the preview, which still shows more; the scrim closes", async () => {
+  const onClose = draw("personal", { kind: "row", id: "p1" });
+  await screen.findByTestId("row-preview");
+  fireEvent.press(screen.getByText("Show more"));
+  await edit();
+  // One sheet throughout: the form is drawn in the preview's place.
+  expect(screen.getAllByTestId("row-sheet")).toHaveLength(1);
+  expect(screen.getByText("Edit to-do")).toBeTruthy();
+  expect(screen.queryByTestId("row-preview")).toBeNull();
+  fireEvent.press(screen.getByLabelText("Back"));
+  expect(screen.getByTestId("row-preview")).toBeTruthy();
+  expect(screen.getByTestId("row-preview-extra")).toBeTruthy();
+  expect(onClose).not.toHaveBeenCalled();
+  await edit();
+  fireEvent.changeText(screen.getByTestId("row-what"), "Call Mum and Dad");
+  fireEvent.press(screen.getByTestId("row-save"));
+  await waitFor(() => expect(screen.getByTestId("row-preview")).toBeTruthy());
+  expect(useFlowToast.getState().message).toBe("Saved");
+  expect(onClose).not.toHaveBeenCalled();
+  // The scrim sits outside the sheet VoiceOver is kept in.
+  fireEvent.press(screen.getByTestId("row-sheet-scrim", { includeHiddenElements: true }));
+  expect(onClose).toHaveBeenCalled();
+});
+
+test("a Work to-do shows its type under Show more; one undated shows no When; one late says Overdue", async () => {
+  callMum.data = { what: "Call Mum", date: "2026-11-15", time: "20:00", done: false };
+  const rows = (row: object) => ({ pages: [{ rows: [row], nextCursor: null }], pageParams: [null] });
+  const investor = {
+    ...callMum,
+    id: "w1",
+    data: { what: "Investor call", type: "meeting", date: "2026-11-13", done: false },
+  };
+  draw("work", { kind: "row", id: "w1" }, (c) => c.setQueryData(qk.collectionRows("col-work"), rows(investor)));
+  await screen.findByTestId("row-preview");
+  expect(screen.getByLabelText("When, Overdue · Fri 13 November")).toBeTruthy();
+  fireEvent.press(screen.getByText("Show more"));
+  expect(screen.getByLabelText("Type, Meeting")).toBeTruthy();
+  expect(screen.getByLabelText("Saved in, To-do › Work")).toBeTruthy();
+  screen.unmount();
+  const someday = { ...callMum, id: "p2", data: { what: "Learn to swim", date: null, done: false } };
+  draw("personal", { kind: "row", id: "p2" }, (c) => c.setQueryData(qk.collectionRows("col-personal"), rows(someday)));
+  await screen.findByTestId("row-preview");
+  expect(screen.queryByLabelText(/^When/)).toBeNull();
+});
+
+test("the preview's tick ticks it, as every tick does, and shows it done at once", async () => {
+  draw("personal", { kind: "row", id: "p1" });
+  await screen.findByTestId("row-preview");
+  fireEvent.press(screen.getByLabelText("Mark done"));
+  await waitFor(() => expect(sent()).toHaveLength(1));
+  expect(sent()[0]).toEqual({
+    path: "/api/records/p1",
+    method: "PATCH",
+    body: { data: { done: true }, intent: "tick" },
+  });
+  expect(screen.getByLabelText("Mark not done").props.accessibilityState).toMatchObject({ checked: true });
+});
+
 test("Edit to-do moves it to the list picked, a Personal one to Work as a Task, and says Saved", async () => {
   const onClose = draw("personal", { kind: "row", id: "p1" });
+  await edit();
   expect(await screen.findByText("Edit to-do")).toBeTruthy();
   expect(screen.getByDisplayValue("Call Mum")).toBeTruthy();
   expect(screen.getByText("15 Nov 2026")).toBeTruthy();
   expect(screen.getByText("8 pm")).toBeTruthy();
   fireEvent.press(screen.getByTestId("row-list-work"));
   fireEvent.press(screen.getByTestId("row-save"));
-  await waitFor(() => expect(onClose).toHaveBeenCalled());
+  // Back on its preview, in the list it's in now.
+  await waitFor(() => expect(screen.getByTestId("row-preview")).toBeTruthy());
   expect(sent()).toEqual([
     {
       path: "/api/records/p1",
@@ -129,25 +217,29 @@ test("Edit to-do moves it to the list picked, a Personal one to Work as a Task, 
     },
   ]);
   expect(useFlowToast.getState().message).toBe("Saved");
+  fireEvent.press(screen.getByText("Show more"));
+  expect(screen.getByLabelText("Type, Task")).toBeTruthy();
+  expect(screen.getByLabelText("Saved in, To-do › Work")).toBeTruthy();
+  expect(onClose).not.toHaveBeenCalled();
 });
 
 test("No date clears the day and the time", async () => {
-  const onClose = draw("personal", { kind: "row", id: "p1" });
-  await screen.findByText("Edit to-do");
+  draw("personal", { kind: "row", id: "p1" });
+  await edit();
   fireEvent.press(screen.getByTestId("row-when-none"));
   expect(screen.getByText("Date")).toBeTruthy();
   expect(screen.getByText("Time")).toBeTruthy();
   fireEvent.press(screen.getByTestId("row-save"));
-  await waitFor(() => expect(onClose).toHaveBeenCalled());
+  await waitFor(() => expect(sent()).toHaveLength(1));
   expect(sent()[0].body).toEqual({ data: { what: "Call Mum", date: null, time: "" } });
 });
 
 test("a time with no day is saved on today", async () => {
   callMum.data = { what: "Call Mum", time: "20:00", done: false } as typeof callMum.data;
-  const onClose = draw("personal", { kind: "row", id: "p1" });
-  await screen.findByText("Edit to-do");
+  draw("personal", { kind: "row", id: "p1" });
+  await edit();
   fireEvent.press(screen.getByTestId("row-save"));
-  await waitFor(() => expect(onClose).toHaveBeenCalled());
+  await waitFor(() => expect(sent()).toHaveLength(1));
   expect(sent()[0].body).toEqual({ data: { what: "Call Mum", date: "2026-11-15", time: "20:00" } });
 });
 
@@ -185,8 +277,9 @@ test("a done to-do no page read holds opens with one read, by its id, however lo
         headers: { "content-type": "application/json" },
       }),
   );
-  expect(await screen.findByText("Edit to-do")).toBeTruthy();
-  expect(screen.getByDisplayValue("Investor call")).toBeTruthy();
+  expect(await screen.findByTestId("row-preview")).toBeTruthy();
+  expect(screen.getByTestId("row-preview-title")).toHaveTextContent("Investor call");
+  expect(screen.getByLabelText("Mark not done")).toBeTruthy();
   expect(got()).toEqual(["/api/records/w-done"]);
 });
 
@@ -205,6 +298,7 @@ test("a to-do the server has none of says it's gone", async () => {
 test("a move keeps its drawer on the to-do while it's saved: it never says it's loading or gone", async () => {
   callMum.data = { what: "Call Mum", date: "2026-11-15", time: "20:00", done: false };
   const onClose = draw("personal", { kind: "row", id: "p1" });
+  await edit();
   await screen.findByText("Edit to-do");
   const answer = holdPatch();
   fireEvent.press(screen.getByTestId("row-list-work"));
@@ -215,13 +309,18 @@ test("a move keeps its drawer on the to-do while it's saved: it never says it's 
   expect(screen.queryByTestId("row-drawer-missing")).toBeNull();
   expect(screen.queryByTestId("row-drawer-loading")).toBeNull();
   await act(async () => answer(200, { ok: true, id: "p1" }));
-  await waitFor(() => expect(onClose).toHaveBeenCalled());
+  // Back on its preview, in Work, as saved, with nothing read to find it there.
+  await waitFor(() => expect(screen.getByTestId("row-preview")).toBeTruthy());
+  expect(screen.queryByTestId("row-drawer-missing")).toBeNull();
+  expect(screen.queryByTestId("row-drawer-loading")).toBeNull();
+  expect(onClose).not.toHaveBeenCalled();
   expect(got()).toEqual([]);
 });
 
 test("a move the server refuses keeps what was typed, and says why", async () => {
   callMum.data = { what: "Call Mum", date: "2026-11-15", time: "20:00", done: false };
   const onClose = draw("personal", { kind: "row", id: "p1" });
+  await edit();
   await screen.findByText("Edit to-do");
   const answer = holdPatch();
   fireEvent.changeText(screen.getByTestId("row-what"), "Call Mum and Dad");

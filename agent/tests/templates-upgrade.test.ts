@@ -15,7 +15,8 @@ import { minCatalogueOf } from "@storelah/shared/blocks/check";
 import { CALENDAR, DAILY_SPENDING, SALARY_BREAKDOWN } from "../../packages/shared/test/expenses-r1";
 import { AINA_ANSWERS, EXPENSES_V2 } from "../../packages/shared/test/expenses-v2";
 import * as TODO_R1 from "../../packages/shared/test/todo-r1";
-import { TO_DO_SPEC } from "@storelah/shared/templates/todo";
+import * as TODO_R4 from "../../packages/shared/test/todo-r4";
+import { TO_DO_SPEC, WEEK_CARD } from "@storelah/shared/templates/todo";
 
 const url = process.env.TEST_DATABASE_URL;
 const skip = url ? false : "set TEST_DATABASE_URL to a migrated throwaway Postgres to run it";
@@ -110,7 +111,7 @@ describe("upgrading template apps", { skip }, () => {
     // The cards both revisions have keep their ids; the pay month and Today are new.
     const idOf = (s: typeof before, key: string) => s.components.find((c) => c.config.key === key || (c.type === "form" && c.config.collection === key))?.id;
     for (const key of ["daily_spending", "calendar", "salary_breakdown", "expenses", "income"]) assert.equal(idOf(after, key), idOf(before, key), key);
-    assert.equal(after.app.templateRevision, 4);
+    assert.equal(after.app.templateRevision, EXPENSES_V2.revision);
     assert.equal(minCatalogueOf(EXPENSES_V2), 5);
     // Its frozen config is the same but for the catalogue its cards now need.
     assert.deepEqual({ ...after.app.config, minCatalogue: 1 }, before.app.config);
@@ -189,7 +190,7 @@ describe("upgrading template apps", { skip }, () => {
       after.components.map((c) => c.id),
       before.components.map((c) => c.id),
     );
-    assert.equal(after.app.templateRevision, 4);
+    assert.equal(after.app.templateRevision, TO_DO_SPEC.revision);
     assert.deepEqual({ ...after.app.config, minCatalogue: 3 }, before.app.config);
     assert.equal(after.app.config?.minCatalogue, 5);
     assert.equal(after.records.length, 2);
@@ -213,7 +214,7 @@ describe("upgrading template apps", { skip }, () => {
     assert.deepEqual(await snapshot(tenantId, loose.id), untouched);
   });
 
-  test("revision 3 to 4 brings an app its notification rules and Home's card, and nothing else changes", async () => {
+  test("revision 3 to 4 (and on) brings an app its notification rules and Home's card, and nothing else changes", async () => {
     for (const [spec, made] of [
       [TO_DO_SPEC, async (slug: string) => todoRevisionOne(slug)],
       [EXPENSES_V2, async (slug: string) => revisionOne(slug)],
@@ -221,11 +222,11 @@ describe("upgrading template apps", { skip }, () => {
       const slug = await lib.storelahRow(`test-upgrade-r4-${randomUUID().slice(0, 8)}`, spec);
       slugs.push(slug);
       const { tenantId, appId } = await made(slug);
-      // Up to revision 4, then put back to how revision 3 left it: the same cards, no rules and no card for Home.
+      // Up to the current revision, then put back to how revision 3 left it: the same cards, no rules and no card for Home.
       await lib.upgradeTemplateApps(slug, spec, { log: false });
       const current = await snapshot(tenantId, appId);
       const { notify, layout, ...rest } = current.app.config as { notify?: unknown; layout: { home: Record<string, unknown> } };
-      assert.ok(notify && layout.home.card, "revision 4 keeps both");
+      assert.ok(notify && layout.home.card, "revision 4 on keeps both");
       const { card, ...home } = layout.home;
       void card;
       await lib.withTenant(
@@ -236,7 +237,7 @@ describe("upgrading template apps", { skip }, () => {
       const before = await snapshot(tenantId, appId);
       assert.deepEqual(await lib.upgradeTemplateApps(slug, spec, { log: false }), [appId]);
       const after = await snapshot(tenantId, appId);
-      assert.equal(after.app.templateRevision, 4);
+      assert.equal(after.app.templateRevision, spec.revision);
       assert.deepEqual((after.app.config as { notify?: unknown }).notify, spec.notify);
       assert.deepEqual((after.app.config as { layout: { home: { card?: unknown } } }).layout.home.card, spec.layout?.home?.card);
       // Its cards keep their ids and configs, its rows stay, and its catalogue is the same.
@@ -245,5 +246,35 @@ describe("upgrading template apps", { skip }, () => {
       assert.equal(after.app.config?.minCatalogue, before.app.config?.minCatalogue);
       assert.deepEqual(after.app.config, current.app.config);
     }
+  });
+
+  test("revision 4 to 5 brings To-do's v70 week and every list's preview, in place, and keeps its to-dos", async () => {
+    const slug = await lib.storelahRow(`test-upgrade-r5-${randomUUID().slice(0, 8)}`, TO_DO_SPEC);
+    slugs.push(slug);
+    const { tenantId, appId } = await todoRevisionOne(slug);
+    await lib.upgradeTemplateApps(slug, TO_DO_SPEC, { log: false });
+    // Put back to how revision 4 left it: the week in its card, and no preview on either list.
+    const data = ((await snapshot(tenantId, appId)).app.config as { data: Record<string, Record<string, unknown>> }).data;
+    const noViews = Object.fromEntries(Object.entries(data).map(([k, { view, ...rest }]) => (void view, [k, rest])));
+    await lib.withTenant(
+      tenantId,
+      async (tx) => {
+        const [app] = await tx.select().from(lib.t.apps).where(lib.eq(lib.t.apps.id, appId));
+        await tx.update(lib.t.apps).set({ templateRevision: 4, config: { ...app.config, data: noViews } }).where(lib.eq(lib.t.apps.id, appId));
+        await tx.update(lib.t.components).set({ config: TODO_R4.WEEK_CARD.config }).where(lib.and(lib.eq(lib.t.components.appId, appId), lib.eq(lib.t.components.title, "Week")));
+      },
+      { actor: "app" },
+    );
+    const before = await snapshot(tenantId, appId);
+    assert.deepEqual(await lib.upgradeTemplateApps(slug, TO_DO_SPEC, { log: false }), [appId]);
+    const after = await snapshot(tenantId, appId);
+    assert.equal(after.app.templateRevision, 5);
+    const week = after.components.find((c) => c.title === "Week")!;
+    assert.deepEqual(week.config, WEEK_CARD.config);
+    assert.equal(week.id, before.components.find((c) => c.title === "Week")!.id);
+    const views = (after.app.config as { data: Record<string, { view?: unknown }> }).data;
+    assert.deepEqual([views.work.view, views.personal.view], TO_DO_SPEC.collections.map((c) => c.data?.view));
+    assert.deepEqual(after.records, before.records);
+    assert.equal(after.app.config?.minCatalogue, 5);
   });
 });

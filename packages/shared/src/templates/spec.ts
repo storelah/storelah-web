@@ -46,8 +46,36 @@ const Operand = Type.Union([Type.Number(), Ref]);
 const Value = Type.Union([Type.String({ maxLength: 200 }), Type.Number(), Type.Boolean(), Type.Null()]);
 
 /**
+ * One line of a row's preview: a label and what it reads. A field as Data shows it ("Category", "Type", a date as "25
+ * Oct 2026"); a day with its time (`when`: a to-do's "Today, 8 pm", "Overdue · Fri 13 November" while it is still to
+ * do); a day at the time the row was added (`logged`: a spend's "Today, 1.23 pm"); or something about the row
+ * (`meta`: `saved_in` "To-do › Work", `added` "10 mins ago", `edited` when it last changed, `added_by` "You" or "The
+ * app").
+ */
+const ViewRow = Type.Union([
+  closed({ field: Key, label: opt(Text(40)) }),
+  closed({ when: closed({ date: Key, time: opt(Key) }), label: Text(40) }),
+  closed({ logged: Key, label: Text(40) }),
+  closed({ meta: literals(["saved_in", "added", "edited", "added_by"] as const), label: Text(40) }),
+]);
+
+/**
+ * A row's preview, read before its edit form (`poc.html` v70 viewSheet, the same in every template): a band in the
+ * app's palette with its `title`, a to-do's `tick` (its done field) or an entry's `amount`; under it only what matters
+ * (`rows`); the rest folds under "Show more" (`more`). Edit swaps it for the form in place. A table with none opens
+ * straight to its form, as an older build does.
+ */
+const RowView = closed({
+  title: Key,
+  amount: opt(Key),
+  tick: opt(Key),
+  rows: Type.Array(ViewRow, { maxItems: 4 }),
+  more: Type.Array(ViewRow, { maxItems: 6 }),
+});
+
+/**
  * How Data lists a table, and its add sheet: words beside what they label. A `when` column is a date with its time, as
- * one cell ("15 November, 8 pm").
+ * one cell ("15 November, 8 pm"). `view` is a row's preview (v70).
  */
 const CollectionData = closed({
   sort: Type.Array(closed({ by: Key, dir: literals(["asc", "desc"] as const) }), { maxItems: 4 }),
@@ -82,10 +110,15 @@ const CollectionData = closed({
     }),
   ),
   lockedAction: opt(Type.Literal("change")),
+  view: opt(RowView),
 });
 
 /** How Data lists one table, as `apps.config.data` keeps it. */
 export type TableData = Static<typeof CollectionData>;
+/** A row's preview, as a table's `data.view` says it. */
+export type TableView = Static<typeof RowView>;
+/** One line of a row's preview. */
+export type TableViewRow = TableView["rows"][number];
 
 /** A table in a spec: the Blueprint's, plus the rules only a template sets. BlueprintSchema itself stays closed. */
 const SpecCollection = closed({
@@ -432,6 +465,24 @@ function checkV2(spec: TemplateSpec): string[] {
     }
     for (const s of c.data?.sort ?? []) if (s.by !== "entry" && !fieldOf(c.key, s.by)) errors.push(`collection ${c.key}: data sorts by ${s.by}, not a field`);
     for (const f of c.data?.add?.fields ?? []) if (!fieldOf(c.key, f.field)) errors.push(`collection ${c.key}: data add field ${f.field} is not a field`);
+    const view = c.data?.view;
+    if (view) {
+      const want = (key: string, types: readonly string[] | null, what: string) => {
+        const type = fieldOf(c.key, key)?.type;
+        if (!type || (types && !types.includes(type))) errors.push(`collection ${c.key}: data view ${what} ${key} is not a ${types ? `${types.join(" or ")} ` : ""}field`);
+      };
+      want(view.title, null, "title");
+      if (view.amount) want(view.amount, ["currency", "number"], "amount");
+      if (view.tick) want(view.tick, ["boolean"], "tick");
+      for (const r of [...view.rows, ...view.more]) {
+        if ("field" in r) want(r.field, null, "row");
+        if ("logged" in r) want(r.logged, ["date"], "row");
+        if ("when" in r) {
+          want(r.when.date, ["date"], "row when.date");
+          if (r.when.time) want(r.when.time, null, "row when.time");
+        }
+      }
+    }
   }
 
   const answers = answerSteps(spec.setup);

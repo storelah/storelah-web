@@ -70,6 +70,13 @@ export const TickGlyph = ({ size = 14, color }: GlyphProps) => (
   </Glyph>
 );
 
+/** The week's tree button: a list and its branches, grouping it by list (`poc.html` v70 `I.tree`). */
+export const TreeGlyph = ({ size = 18, color }: GlyphProps) => (
+  <Glyph size={size} width={1.8} color={color}>
+    <Path d="M4 5h16M10 12h10M10 19h10M6 5v14M6 12h2M6 19h2" />
+  </Glyph>
+);
+
 export const InfoGlyph = ({ size = 18, color }: GlyphProps) => (
   <Glyph size={size} width={1.8} color={color}>
     <Circle cx={12} cy={12} r={9} />

@@ -3,7 +3,8 @@
 //
 // `size: "page"` is the pay month above a page of cards (`poc.html` pmHead): its eyebrow, the month set large with ⓘ
 // beside it, ‹ › of 32 pt, and its dates under it as plain words with a ⌄. To-do's week sets its month the same, with
-// "This week" under it (`sub`, tdWeekLabel).
+// "This week" or its dates under it (`sub`, v70 tdWeekLabel), and away from this week a small Today button beside
+// them that brings it back (`today`, `.wk-today`).
 //
 // With a `key`, the month sits over a dot and a word for each list, its ‹ › of 32 pt beside both (`poc.html` v58
 // tdMonthHead, `.tkey`).
@@ -135,9 +136,14 @@ function PageHeader({ node, scope, title, range }: BlockProps & { scope: BindSco
         {node.arrows && pager ? <Arrows id={node.id} pager={pager} page /> : null}
       </View>
       {node.sub ? (
-        <Text style={styles.sub} testID={`${node.id}-sub`}>
-          {plainText(String(node.sub), scope)}
-        </Text>
+        <View style={styles.subRow}>
+          <Text style={styles.sub} testID={`${node.id}-sub`}>
+            {plainText(String(node.sub), scope)}
+          </Text>
+          {typeof node.today === "string" && pager && !pager.atHome ? (
+            <TodayButton label={node.today} onPress={pager.home} testID={`${node.id}-today`} />
+          ) : null}
+        </View>
       ) : null}
       {pill ? (
         <Pressable
@@ -154,6 +160,23 @@ function PageHeader({ node, scope, title, range }: BlockProps & { scope: BindSco
         </Pressable>
       ) : null}
     </View>
+  );
+}
+
+/** Back to the page that holds today: a soft chip of the app's colour (`poc.html` v70 `.wk-today`). */
+function TodayButton({ label, onPress, testID }: { label: string; onPress: () => void; testID: string }) {
+  const day = useDayLook();
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      hitSlop={10}
+      onPress={onPress}
+      style={({ pressed }) => [styles.today, { backgroundColor: day.chip }, pressed ? styles.todayDown : null]}
+      testID={testID}
+    >
+      <Text style={[styles.todayWords, { color: day.todayInk }]}>{label}</Text>
+    </Pressable>
   );
 }
 
@@ -312,8 +335,13 @@ const styles = StyleSheet.create({
   cardArrow: { backgroundColor: COLORS.bg },
   dates: { flexDirection: "row", alignItems: "center", gap: 4, height: 24, marginTop: 10 },
   datesWords: { fontFamily: FONTS.regular, fontSize: 16, lineHeight: 22, color: COLORS.ink2 },
-  // `.card.week .wk-head small`.
+  // `.card.week .wk-head small`: the week's name, then Today 10 beside it.
+  subRow: { flexDirection: "row", alignItems: "center", gap: 10 },
   sub: { fontFamily: FONTS.regular, fontSize: 15, lineHeight: 20, color: SECONDARY_TEXT },
+  // `.wk-today`: 24 high, 10 in at the sides, round, 600 13/24 in the app's ink on 14% of its colour.
+  today: { height: 24, paddingHorizontal: 10, borderRadius: 12, justifyContent: "center" },
+  todayDown: { opacity: 0.6 },
+  todayWords: { fontFamily: FONTS.semibold, fontSize: 13, lineHeight: 24 },
   // `.wk-head`, `.tkey`.
   keyed: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 12 },
   keyTitle: { flexShrink: 1 },

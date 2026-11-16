@@ -242,7 +242,7 @@ test("To-do's week: each list's dated to-dos by day, done ones in the day's list
   const week = P.previewBlocks(tables.get("work")!, WEEK_CARD.config as unknown as BlocksConfig, TO_DO_TODAY, tables);
   assert.deepEqual(week.window, { first: "2026-10-26", current: "2026-11-09", last: "2026-12-07" });
   const page = week.pages!["2026-11-09"];
-  assert.deepEqual([page.page.title, page.page.range, week.pages!["2026-11-16"].page.range], ["November", "This week", "Next week"]);
+  assert.deepEqual([page.page.title, page.page.range, week.pages!["2026-11-16"].page.range], ["November", "This week", "16 – 22 Nov"]);
   const byDay = (read: string) => {
     const r = page.reads[read];
     assert.ok(r.kind === "days");

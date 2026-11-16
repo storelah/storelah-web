@@ -182,6 +182,23 @@ test("a When column joins a date field with a field for its time", () => {
   assert.ok(lines.includes("collection personal: data column when.time hour is not a field"), lines.join("\n"));
 });
 
+test("a row's preview reads fields of its own table: a title, an amount or a tick, and its lines", () => {
+  // poc.html v70 viewSheet: every template previews a row before its form.
+  assert.deepEqual(TO_DO_SPEC.collections.map((c) => [c.key, c.data?.view?.tick, c.data?.view?.rows.length]), [["work", "done", 1], ["personal", "done", 1]]);
+  assert.deepEqual(EXPENSES_V2.collections.filter((c) => c.data?.view).map((c) => [c.key, c.data!.view!.amount]), [["expenses", "amount"], ["income", "amount"]]);
+  const spec = copy(TO_DO_SPEC);
+  spec.collections[1].data!.view = { title: "how", tick: "what", rows: [{ when: { date: "time" }, label: "When" }, { logged: "done", label: "When" }], more: [{ field: "type" }] };
+  const lines = errorsOf(spec);
+  for (const line of [
+    "collection personal: data view title how is not a field",
+    "collection personal: data view tick what is not a boolean field",
+    "collection personal: data view row when.date time is not a date field",
+    "collection personal: data view row done is not a date field",
+    "collection personal: data view row type is not a field",
+  ])
+    assert.ok(lines.includes(line), lines.join("\n"));
+});
+
 test("a preview's added times are one for each of its rows", () => {
   const spec = { ...copy(TO_DO_SPEC), preview: { today: "2026-11-15", records: { work: [{ what: "Standup" }] }, added: { work: ["2026-11-15T09:00:00+08:00", "2026-11-15T09:30:00+08:00"] } } };
   assert.ok(errorsOf(spec).includes("preview.added.work: one time for each of preview.records.work"));
