@@ -128,42 +128,159 @@ body.anno .cno { display: block; }
 /* Home: the app half (header, the apps' cards on a sideways pager, dots, Open), then Entries on a receipt */
 .home { display: flex; flex-direction: column; background: var(--bg); }
 .hsheet { padding-top: 58px; touch-action: pan-y; }
-.hhead { display: grid; justify-items: start; gap: 8px; padding: 6px 16px; }
-.hhead .dt { font-size: 17px; line-height: 22px; color: var(--ink-3i); }
+.hhead { display: grid; justify-items: start; gap: 2px; padding: 6px 16px; }
+/* The date sits under the name with a little air: about 14 px from the name's baseline to the date's capitals (founder, 10 Nov: "a bit more spacing"). */
+.hhead .dt { margin-top: -2px; font-size: 17px; line-height: 22px; color: var(--ink-3i); }
 .hhead .site { font-weight: 600; font-size: 29px; line-height: 34px; letter-spacing: -.6px; color: var(--ink); }
-.hrow { display: flex; align-items: center; gap: 10px; min-width: 0; }
-.hrow .sphere { width: 30px; height: 30px; flex: none; overflow: visible; }
+.hrow { display: flex; align-items: baseline; gap: 10px; min-width: 0; }
+/* The logo as tall as the title's capitals (20.6 of 29 px), so its floor and its top are level with the word's. */
+.hrow .sphere { width: 21px; height: 21px; flex: none; overflow: visible; }
 /* Home's first page. Notifications as iOS draws them: the app's icon in its colour, its name and when, then what. */
-.apps-h { margin: 8px 0 0; font-weight: 600; font-size: 17px; line-height: 22px; color: var(--ink); }
-.notes { display: grid; gap: 8px; padding: 4px 0 0; }
-.notes.more { max-height: calc(3 * 72px + 2 * 8px + 4px); overflow-y: auto; overscroll-behavior: contain; scroll-snap-type: y mandatory; scrollbar-width: none; -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 28px), transparent); mask-image: linear-gradient(to bottom, #000 calc(100% - 28px), transparent); }
-.notes.more::-webkit-scrollbar { display: none; }
-.notes.more .note { scroll-snap-align: start; }
-.notes.more:focus-visible { outline: none; }
-.notes-none { margin: 4px 0 0; font-size: 15px; line-height: 20px; color: var(--ink-3); }
-.note { display: grid; grid-template-columns: 38px minmax(0, 1fr); gap: 12px; align-items: center; height: 72px; box-sizing: border-box; padding: 0 14px; border: 0; border-radius: 20px; background: var(--surface); font: inherit; color: var(--ink); text-align: left; cursor: pointer; }
-.nic { display: grid; place-items: center; width: 38px; height: 38px; border-radius: 10px; background: #ffffff; box-shadow: 0 1px 2px rgba(0, 0, 0, .08), 0 0 0 .5px rgba(0, 0, 0, .05); font-size: 21px; line-height: 1; }
-.appcard.expenses { background-color: var(--paper); }
-.appcard.todo { background-color: #f76707; }
-.nb { display: grid; min-width: 0; }
-.nh { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
-.nh b { font-weight: 600; font-size: 13px; line-height: 16px; color: var(--ink-3); }
-.nh small { flex: none; font-size: 13px; line-height: 18px; color: var(--ink-3); }
-.nh small.bad { color: var(--c-over); }
-.ns { font-weight: 600; font-size: 15px; line-height: 20px; }
-.nt { font-size: 15px; line-height: 20px; color: var(--ink-2); display: -webkit-box; -webkit-line-clamp: 1; -webkit-box-orient: vertical; overflow: hidden; }
-/* Each app as a card, half the width: its colour, a soft pattern and shine, its name, one figure, and a white pill. */
+.apps-h { margin: 8px 0 0; font-weight: 600; font-size: 20px; line-height: 25px; letter-spacing: -.2px; color: var(--ink); }
+.appcard.expenses, .tcard.expenses { --p1: #03045e; --p2: #0077b6; --p3: #00b4d8; --p4: #90e0ef; --p5: #caf0f8; --shade: transparent; --strip: rgba(255, 255, 255, .14); }
+.appcard.todo, .tcard.todo { --p1: #cc5803; --p2: #e2711d; --p3: #ff9505; --p4: #ffb627; --p5: #ffc971; --shade: rgba(0, 0, 0, .12); --strip: rgba(0, 0, 0, .16); }
+/* Each app as a card, half the width, in its palette (founder, 10 Nov: Expenses "Ocean Breeze" #03045e…#caf0f8, To-do
+   #cc5803…#ffc971): the darkest step is the card, the other four ripple in from the top-right corner as the swatch steps,
+   lightest at the corner. White text sits on the dark step only (Expenses 17.8:1; To-do 4.2:1, so a soft shade on the
+   text side takes it past 4.5). Then its name, one figure and one action. */
 .appcards { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; padding: 4px 0 12px; }
-.appcard { position: relative; overflow: hidden; isolation: isolate; display: flex; flex-direction: column; gap: 6px; min-width: 0; height: 172px; padding: 14px; border: 0; border-radius: 24px; font: inherit; color: #ffffff; text-align: left; cursor: pointer;
-  background-image: linear-gradient(150deg, rgba(255, 255, 255, .32) 0%, rgba(255, 255, 255, .08) 32%, rgba(255, 255, 255, 0) 55%), radial-gradient(circle at 100% 0, rgba(255, 255, 255, .14) 0 58px, transparent 59px), radial-gradient(circle at 0 100%, rgba(255, 255, 255, .1) 0 76px, transparent 77px), radial-gradient(circle at 100% 100%, rgba(0, 0, 0, .06) 0 46px, transparent 47px);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .45); }
-.ac-top { display: flex; align-items: center; gap: 6px; font-weight: 600; font-size: 17px; line-height: 22px; }
-.ac-top svg { width: 20px; height: 20px; flex: none; }
-.ac-fig { display: grid; font-weight: 600; font-size: 34px; line-height: 38px; letter-spacing: -.8px; }
-.ac-fig small { font-weight: 500; font-size: 14px; line-height: 18px; letter-spacing: 0; opacity: .9; }
-.ac-pill { margin-top: auto; padding: 9px 10px; border-radius: 14px; background: #ffffff; color: var(--ink); font-weight: 500; font-size: 13px; line-height: 18px; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.note:focus-visible, .appcard:focus-visible { outline: 2px solid var(--brand-ink); outline-offset: 2px; }
-.note:active, .appcard:active { transform: scale(.98); }
+.appcard { position: relative; overflow: hidden; isolation: isolate; display: flex; flex-direction: column; gap: 6px; min-width: 0; height: 196px; box-sizing: border-box; padding: 16px; border: 0; border-radius: 24px; font: inherit; color: #ffffff; text-align: left; cursor: pointer;
+  background-color: var(--p1); background-image: radial-gradient(circle at 100% 0, var(--p5) 0 19.5px, var(--p4) 20px 35.5px, var(--p3) 36px 51.5px, var(--p2) 52px 67.5px, transparent 68px), linear-gradient(100deg, var(--shade), transparent 75%); background-repeat: no-repeat;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .25); }
+.ac-top, .ac-fig { position: relative; pointer-events: none; }
+.ac-top { display: flex; align-items: center; gap: 7px; font-weight: 600; font-size: 20px; line-height: 25px; letter-spacing: -.2px; }
+.ac-top svg { width: 22px; height: 22px; flex: none; }
+.ac-fig { display: grid; margin-top: auto; font-weight: 600; font-size: 40px; line-height: 44px; letter-spacing: -1px; }
+.ac-fig small { font-weight: 500; font-size: 14px; line-height: 18px; letter-spacing: 0; opacity: .9; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ac-open:focus-visible, .ac-act:focus-visible, .appcard.add:focus-visible { outline: 2px solid var(--brand-ink); outline-offset: 2px; }
+.appcard:has(.ac-open:active), .appcard.add:active { transform: scale(.98); }
+/* Up next: one glass widget, what most needs doing now, one at a time. White frosted glass with a 1 px outline and no
+   shadow (founder, 11 Nov), over a
+   glow of its app's colour (To-do's orange, Expenses' cyan); dark glass in dark mode. */
+:root { --df-card: #ffffff; --df-badge: #f0f0f2; --hp-bg: #f2f2f4; --hp-pill: #ffffff; --df-glass: rgba(255, 255, 255, .6); --df-rim: #e5e5e8; --df-hair: rgba(0, 0, 0, .08); --df-sheen: rgba(255, 255, 255, .55); --df-glow-o: .42;
+  --df-ink: #0a0a0a; --df-ink-2: #52525b; --df-ink-3: #6b6b73; --df-btn: #f6f6f7; --df-dot: #d4d4d8;
+  --rm-bg: rgba(255, 255, 255, .86); }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --df-card: #26262b; --df-badge: #34343a; --hp-bg: #1b1b1e; --hp-pill: #26262b; --df-glass: rgba(38, 38, 42, .7); --df-rim: rgba(255, 255, 255, .14); --df-hair: rgba(255, 255, 255, .06); --df-sheen: rgba(255, 255, 255, .06); --df-glow-o: .5;
+  --df-ink: #f4f4f5; --df-ink-2: #b6b6bd; --df-ink-3: #93939c; --df-btn: #2c2c30; --df-dot: #4a4a52;
+  --rm-bg: rgba(44, 44, 48, .9); } }
+:root[data-theme="dark"] { --df-card: #26262b; --df-badge: #34343a; --hp-bg: #1b1b1e; --hp-pill: #26262b; --df-glass: rgba(38, 38, 42, .7); --df-rim: rgba(255, 255, 255, .14); --df-hair: rgba(255, 255, 255, .06); --df-sheen: rgba(255, 255, 255, .06); --df-glow-o: .5;
+  --df-ink: #f4f4f5; --df-ink-2: #b6b6bd; --df-ink-3: #93939c; --df-btn: #2c2c30; --df-dot: #4a4a52;
+  --rm-bg: rgba(44, 44, 48, .9); }
+.dofirst { position: relative; overflow: hidden; isolation: isolate; touch-action: pan-y; display: grid; gap: 4px; padding: 18px 16px 16px; border: 1px solid var(--df-rim); border-radius: 26px; color: var(--df-ink);
+  background-color: var(--df-card); background-image: radial-gradient(circle at 100% 0, var(--p5) 0 10.5px, var(--p4) 11px 21.5px, var(--p3) 22px 32.5px, var(--p2) 33px 43.5px, var(--p1) 44px 54.5px, transparent 55px); background-repeat: no-repeat; }
+/* The corner in the item's app's palette, rippling in as on its Home card (founder, 15 Nov). */
+.dofirst.todo { --p1: #cc5803; --p2: #e2711d; --p3: #ff9505; --p4: #ffb627; --p5: #ffc971; } .dofirst.expenses { --p1: #03045e; --p2: #0077b6; --p3: #00b4d8; --p4: #90e0ef; --p5: #caf0f8; } .dofirst.none { --p1: transparent; --p2: transparent; --p3: transparent; --p4: transparent; --p5: transparent; }
+/* What's left, as a stack: one or two cards peek out under the one shown, and its app's name says how many more. */
+.df-stack { position: relative; isolation: isolate; }
+/* the same room under the card in every state (one card, more, or all clear), so the panel and "Apps" hold still */
+.df-stack { padding-bottom: 18px; }
+.df-under, .df-stack.s2::after { position: absolute; z-index: -1; border: 1px solid var(--df-rim); border-radius: 24px; background: var(--df-card); }
+/* The card waiting underneath, seen when the one shown is dragged away: a skeleton of a card (its app's name, a title, a
+   badge, the buttons) with a soft shimmer, never a blank card (founder, 16 Nov). */
+.df-under { left: 12px; right: 12px; top: 10px; bottom: 8px; display: grid; align-content: start; gap: 12px; padding: 18px 16px 16px; overflow: hidden; }
+.df-stack.s2::after { content: ""; z-index: -2; left: 26px; right: 26px; top: 20px; bottom: 0; }
+:root { --sk: #ececef; --sk-hi: #f7f7f9; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --sk: #34343a; --sk-hi: #414148; } }
+:root[data-theme="dark"] { --sk: #34343a; --sk-hi: #414148; }
+.sk { display: block; height: 12px; border-radius: 6px; background: linear-gradient(90deg, var(--sk) 0 40%, var(--sk-hi) 50%, var(--sk) 60% 100%) 0 0 / 300% 100%; animation: sksweep 1.4s linear infinite; }
+.sk.w30 { width: 30%; } .sk.w80 { width: 80%; height: 22px; border-radius: 8px; } .sk.w40 { width: 40%; height: 22px; border-radius: 8px; }
+.sk-row { display: flex; gap: 8px; margin-top: 4px; }
+.sk-row .sk { flex: 1; height: 48px; border-radius: 16px; } .sk-row .sk.sq { flex: none; width: 84px; }
+@keyframes sksweep { from { background-position: 100% 0; } to { background-position: 0 0; } }
+@media (prefers-reduced-motion: reduce) { .sk { animation: none; background: var(--sk); } }
+/* Which one of how many: a small pill in the card's top-right corner, sitting on its rings (founder, 16 Nov). */
+.df-count { position: absolute; top: 14px; right: 14px; z-index: 1; height: 24px; padding: 0 9px; border-radius: 12px; background: var(--df-card); box-shadow: 0 0 0 1px var(--df-rim); color: var(--df-ink-2); font: normal 500 13px/24px var(--font); font-variant-numeric: tabular-nums; white-space: nowrap; }
+/* Home's top on the apps page (founder, 15 Nov): the header and Up next on a light grey panel with a rounded foot; the
+   panel's grey fades out as Home slides to the next page. */
+.hslide[data-app="apps"] .hpage { padding-top: 0; }
+.hp-panel { margin: 0 -16px; padding: 12px 16px 24px; background: var(--hp-bg); border-radius: 0 0 32px 32px; }
+.hsheet { background: color-mix(in srgb, var(--hp-bg) calc(var(--hpf, 0) * 100%), var(--bg)); }
+.display.sb-solid.on-home .sbar { background: color-mix(in srgb, var(--hp-bg) calc(var(--hpf, 0) * 100%), var(--bg)); }
+.df-top { display: flex; justify-content: space-between; align-items: center; gap: 12px; font-size: 16px; line-height: 22px; color: var(--df-ink-2); }
+.df-app { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.df-body { display: grid; gap: 8px; margin-top: 8px; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.df-t { padding-right: 8px; font-weight: 600; font-size: 22px; line-height: 28px; letter-spacing: -.3px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.df-m { font-size: 15px; line-height: 20px; color: var(--df-ink-2); }
+.df-badge { justify-self: start; display: inline-flex; align-items: center; height: 24px; padding: 0 8px; border-radius: 8px; background: var(--df-badge); color: var(--ink-2); font: normal 500 13px/24px var(--font); font-variant-numeric: tabular-nums; }
+/* Late: the same light grey, only the words in red (founder, 15 Nov). */
+.df-badge.over { color: color-mix(in srgb, var(--c-over) 80%, var(--ink)); }
+.df-acts { display: flex; gap: 8px; margin-top: 14px; }
+.df-b { flex: 1; height: 48px; border-radius: 16px; background: var(--df-btn); color: var(--df-ink); font-weight: 500; font-size: 18px; line-height: 24px; transition: transform .12s ease; }
+/* Done ticks it off (founder, 10 Nov: "Done", not a blue button): a grey button holding To-do's own tick circle. Pressed,
+   the circle fills in To-do's orange as its rows' do and the tick pops, the title is struck through, then the next slides in. */
+.df-done { display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
+.df-ck { flex: none; width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; color: transparent; box-shadow: inset 0 0 0 1.5px var(--tick-ring); transition: background-color .18s ease, box-shadow .18s ease, color .18s ease; }
+.df-ck svg { width: 13px; height: 13px; }
+.df-done.on .df-ck { background: #f76707; color: #ffffff; box-shadow: none; animation: dfpop .34s cubic-bezier(.2, .8, .2, 1); }
+@keyframes dfpop { 0% { transform: scale(.7); } 60% { transform: scale(1.18); } 100% { transform: none; } }
+.dofirst.ticking .df-t { text-decoration: line-through; text-decoration-thickness: 2px; color: var(--df-ink-3); transition: color .2s ease; }
+@media (prefers-reduced-motion: reduce) { .df-ck, .dofirst.ticking .df-t { transition: none; } .df-done.on .df-ck { animation: none; } }
+/* ‹ › as one grey control, like the header's pill, so the two buttons beside it keep room for their words */
+.df-pg { flex: none; display: flex; height: 48px; border-radius: 16px; background: var(--df-btn); color: var(--df-ink); overflow: hidden; }
+.df-pg button { width: 42px; height: 48px; display: grid; place-items: center; }
+.df-pg button:active { background: color-mix(in srgb, var(--df-ink) 8%, transparent); }
+.df-pg button:focus-visible { outline: 2px solid var(--df-ink); outline-offset: -2px; border-radius: 16px; }
+.df-b:active { transform: scale(.97); }
+.df-b:focus-visible, .df-body:focus-visible { outline: 2px solid var(--df-ink); outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) { .df-b { transition: none; } .df-b:active { transform: none; } }
+/* Remind me: a pull-down menu of three times under its button (pull-down-buttons.md: three items or more, no title). */
+.rm-catch { position: absolute; inset: 0; z-index: 26; }
+.rm-menu { position: absolute; z-index: 27; display: grid; width: 200px; padding: 6px; border-radius: 18px; background: var(--rm-bg); -webkit-backdrop-filter: blur(30px) saturate(1.8); backdrop-filter: blur(30px) saturate(1.8); box-shadow: 0 16px 40px rgba(0, 0, 0, .18), 0 0 0 .5px var(--df-hair); transform-origin: 24px 0; }
+.rm-menu button { display: flex; align-items: center; height: 44px; padding: 0 12px; border-radius: 12px; font-size: 17px; line-height: 22px; color: var(--df-ink); text-align: left; }
+.rm-menu button:hover, .rm-menu button:focus-visible { background: var(--df-btn); outline: none; }
+/* The apps' heading, with how many need the person on its right. */
+.apps-hrow { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-top: 14px; }
+.apps-hrow .apps-h { margin: 0; }
+/* A card opens its app; its one action sits on a darker strip at its foot. */
+.ac-open { position: absolute; inset: 0; z-index: 0; border: 0; padding: 0; border-radius: inherit; background: none; cursor: pointer; }
+.ac-act { position: relative; z-index: 1; display: flex; align-items: center; justify-content: space-between; gap: 8px; height: 44px; margin-top: 12px; padding: 0 12px 0 14px; border-radius: 14px; background: var(--strip); color: #ffffff; font-weight: 600; font-size: 15px; line-height: 20px; text-align: left; }
+.ac-act.first { justify-content: flex-start; padding-left: 12px; }
+.ac-act span { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ac-act svg { flex: none; width: 18px; height: 18px; }
+.ac-ring { flex: none; width: 16px; height: 16px; box-sizing: border-box; border-radius: 50%; border: 2px solid rgba(255, 255, 255, .9); }
+.appcard.add { display: grid; place-content: center; justify-items: center; gap: 6px; border: 0; background: var(--surface); color: var(--ink); box-shadow: none; text-align: center; }
+.appcard.add b { font-weight: 600; font-size: 17px; line-height: 22px; }
+/* Empty spaces get a small moving picture (founder, 16 Nov, after an empty-state reference): a soft blob behind simple
+   flat shapes, bobbing and twinkling gently; still under Reduce Motion. */
+:root { --art-blob: #e8efff; --art-card: #ffffff; --art-line: #c6d6ff; --art-a: #185aff; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --art-blob: #1a2346; --art-card: #26262b; --art-line: #3a4a7a; --art-a: #6b97ff; } }
+:root[data-theme="dark"] { --art-blob: #1a2346; --art-card: #26262b; --art-line: #3a4a7a; --art-a: #6b97ff; }
+.art { display: block; overflow: visible; }
+.art .bob { animation: artbob 2.8s ease-in-out infinite; transform-box: fill-box; transform-origin: center; }
+.art .tw { animation: arttw 2.2s ease-in-out infinite; transform-box: fill-box; transform-origin: center; }
+.art .d2 { animation-delay: .7s; } .art .d3 { animation-delay: 1.4s; }
+.art .blob { animation: artblob 9s ease-in-out infinite; transform-box: fill-box; transform-origin: center; }
+.art .draw { stroke-dasharray: 20; stroke-dashoffset: 20; animation: artdraw .45s ease-out .2s forwards; }
+.art .draw.d2 { animation-delay: .55s; } .art .draw.d3 { animation-delay: .9s; }
+@keyframes artbob { 50% { transform: translateY(-5px) rotate(2deg); } }
+@keyframes arttw { 0%, 100% { opacity: .25; transform: scale(.6); } 50% { opacity: 1; transform: none; } }
+@keyframes artblob { 50% { transform: rotate(6deg) scale(1.04); } }
+@keyframes artdraw { to { stroke-dashoffset: 0; } }
+@media (prefers-reduced-motion: reduce) { .art .bob, .art .tw, .art .blob { animation: none; } .art .tw { opacity: 1; } .art .draw { animation: none; stroke-dashoffset: 0; } }
+.appcard.add .art { width: 128px; height: 96px; }
+.df-art { position: absolute; top: 50%; right: 14px; transform: translateY(-50%); pointer-events: none; }
+.df-art .art { width: 136px; height: 102px; }
+/* All clear keeps a full card's height and spacing, so the panel holds still (founder, 16 Nov): its name, the line, the
+   picture beside them; nothing more. */
+.dofirst.none { min-height: 196px; align-content: start; }
+.dofirst.none .df-t { padding-right: 140px; }
+.art-none { display: grid; justify-items: center; gap: 4px; padding: 6px 0 14px; text-align: center; color: var(--ink-3); }
+.art-none .art { width: 112px; height: 84px; }
+/* The header's arrows, on the apps page, in one pill around "Home". */
+.hsw.pill { align-items: center; gap: 0; height: 38px; padding: 0 2px; border-radius: 19px; background: var(--hp-pill); }
+.hsw.pill button { width: 36px; height: 38px; background: none; }
+.hsw.pill span { padding: 0 4px; font-weight: 600; font-size: 15px; line-height: 20px; color: var(--ink); }
+/* Templates, from Home's Add card: a page of Storelah's templates, each a card in its app's palette (as on Home), its
+   name, one line and "Added"; a tap opens its template page, and back comes through here to Home. */
+.tpls-sub { margin: -12px 0 0; font-size: 16px; line-height: 22px; color: var(--ink-3); }
+.tcard { position: relative; display: grid; align-content: start; justify-items: start; gap: 4px; min-height: 140px; padding: 18px; border-radius: 24px; color: #ffffff; text-align: left; overflow: hidden;
+  background-color: var(--p1); background-image: radial-gradient(circle at 100% 0, var(--p5) 0 23.5px, var(--p4) 24px 43.5px, var(--p3) 44px 63.5px, var(--p2) 64px 83.5px, transparent 84px), linear-gradient(100deg, var(--shade), transparent 75%); background-repeat: no-repeat; box-shadow: inset 0 1px 0 rgba(255, 255, 255, .25); }
+.tcard .tc-name { font-weight: 600; font-size: 22px; line-height: 28px; letter-spacing: -.3px; }
+.tcard .tc-say { max-width: 68%; font-size: 15px; line-height: 20px; }
+.tcard .tc-on { margin-top: 10px; height: 24px; padding: 0 10px; border-radius: 12px; background: var(--strip); font-weight: 500; font-size: 13px; line-height: 24px; }
+.tcard:active { transform: scale(.98); }
+.tcard:focus-visible { outline: 2px solid var(--brand-ink); outline-offset: 2px; }
+.tpl-more { margin: 12px 0 0; text-align: center; font-size: 13px; line-height: 18px; color: var(--ink-3); }
 .htop { justify-self: stretch; display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .hsw { display: flex; gap: 8px; flex: none; }
 .hsw button { width: 38px; height: 38px; border-radius: 50%; background: var(--surface); color: var(--ink); display: grid; place-items: center; }
@@ -178,10 +295,12 @@ body.anno .cno { display: block; }
 .hslide .paper { flex: 1 0 auto; }
 .hpage { flex: 0 0 100%; scroll-snap-align: start; scroll-snap-stop: always; display: grid; gap: 8px; padding: 12px 16px 2px; }
 .hdrow { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; min-height: 36px; padding: 4px 16px 0; }
-.hdots { grid-column: 2; display: flex; }
-.hdots button { width: 22px; height: 28px; display: grid; place-items: center; }
-.hdots i { width: 7px; height: 7px; border-radius: 50%; background: var(--line-strong); }
-.hdots button[aria-current="true"] i { background: var(--ink); }
+.hdots { grid-column: 2; display: flex; align-items: center; }
+.hdots button { height: 28px; padding: 0 3px; display: grid; place-items: center; }
+.hdots i { width: 6px; height: 6px; border-radius: 3px; background: var(--line-strong); transition: width .2s ease, background-color .2s ease; }
+.hdots button[aria-current="true"] i { width: 16px; background: var(--c-spent); }
+.hslide[data-app="apps"] .hdots button[aria-current="true"] i { background: var(--brand-ink); }
+@media (prefers-reduced-motion: reduce) { .hdots i { transition: none; } }
 .open { grid-column: 3; justify-self: end; display: inline-flex; align-items: center; gap: 2px; height: 36px; padding: 0 2px 0 8px; font-weight: 500; font-size: 17px; line-height: 22px; color: var(--ink-2); }
 /* The receipt: blue paper with a torn top of wide teeth (28 by 10 px triangles drawn by a mask); on a dark page the same
    teeth 1.5 px higher show as a faint edge. */
@@ -215,34 +334,113 @@ body.anno .cno { display: block; }
 .dfade { position: absolute; left: 0; right: 0; bottom: 0; height: 80px; background: linear-gradient(to bottom, transparent, var(--bg)); }
 .dock.on-band .dfade { background: linear-gradient(to bottom, rgba(0, 0, 0, 0), var(--band)); }
 .dock.on-paper .dfade { background: linear-gradient(to bottom, var(--paper-clear), var(--paper)); }
-.dbar { position: absolute; left: 50%; bottom: 16px; width: 216px; height: 69px; margin-left: -108px; pointer-events: auto; }
-.dpill { position: absolute; left: 0; right: 0; bottom: 0; height: 52px; border-radius: 999px; background: rgba(28, 28, 30, .8); box-shadow: inset 0 0 0 .5px rgba(255, 255, 255, .12); -webkit-backdrop-filter: blur(30px); backdrop-filter: blur(30px); }
-.dock.on-band .dpill { background: rgba(20, 20, 20, .65); }
-.tb { position: absolute; bottom: 4px; width: 44px; height: 44px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; color: #fff; }
-.tb svg { opacity: .6; }
-.tb .cur { display: block; width: 4px; height: 4px; border-radius: 50%; background: transparent; }
-.tb.on svg { opacity: 1; }
-.tb.on .cur { background: #6b97ff; }
-.tb.left { left: 18px; } .tb.right { right: 18px; }
-.orb { position: absolute; top: 5px; left: 80px; width: 56px; height: 56px; border-radius: 50%; overflow: hidden;
-  box-shadow: 0 2px 3px rgba(0, 0, 0, .45), 0 10px 18px -6px rgba(0, 0, 0, .7), 0 14px 24px -8px rgba(24, 90, 255, .6); }
-/* the logo's sphere under the glass, bent at the rim by the lens */
-.orb .lens { position: absolute; inset: 0; display: grid; place-items: center; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='1951 -1321 1412 1412'%3E%3Cdefs%3E%3ClinearGradient id='g' gradientUnits='userSpaceOnUse' x1='2300' y1='-1400' x2='2950' y2='160'%3E%3Cstop offset='0' stop-color='%23010314'/%3E%3Cstop offset='.44' stop-color='%23000c3e'/%3E%3Cstop offset='.5' stop-color='%23185aff'/%3E%3Cstop offset='.62' stop-color='%23043ecd'/%3E%3Cstop offset='1' stop-color='%230432aa'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect x='1951' y='-1321' width='1412' height='1412' fill='url(%23g)'/%3E%3C/svg%3E") center / cover; filter: url(#liquid); }
-/* the glass, a dome lit from the top left: it falls off towards its edge, light gathers inside its bottom, the rim catches a soft line */
-.orb::before { content: ""; position: absolute; inset: 0; border-radius: 50%; pointer-events: none;
-  background: radial-gradient(40% 24% at 36% 17%, rgba(225, 235, 255, .2), rgba(225, 235, 255, 0) 100%),
-    radial-gradient(58% 26% at 54% 95%, rgba(130, 175, 255, .32), rgba(130, 175, 255, 0) 85%),
-    radial-gradient(100% 100% at 40% 26%, rgba(255, 255, 255, .1) 0%, rgba(255, 255, 255, 0) 40%, rgba(0, 3, 25, .36) 90%, rgba(0, 3, 25, .5) 100%);
-  box-shadow: inset 1.5px 2.5px 3px -1.5px rgba(215, 228, 255, .32), inset -1px -2px 3px -1.5px rgba(215, 228, 255, .16); }
-.orb::after { content: ""; position: absolute; inset: 0; border-radius: 50%; pointer-events: none;
-  background: conic-gradient(from 0deg, rgba(215, 228, 255, .2), rgba(215, 228, 255, .04) 80deg, rgba(215, 228, 255, .26) 140deg, rgba(215, 228, 255, .04) 205deg,
-    rgba(215, 228, 255, .46) 310deg, rgba(215, 228, 255, .2));
-  -webkit-mask: radial-gradient(closest-side, transparent calc(100% - 1.4px), #000 calc(100% - .7px));
-  mask: radial-gradient(closest-side, transparent calc(100% - 1.4px), #000 calc(100% - .7px)); }
-/* the waves: a softer white, sitting a hair above the glass */
-.orb .lens svg rect { fill: rgba(222, 232, 255, .86); }
-.orb .lens svg { filter: drop-shadow(0 1px 1.2px rgba(0, 4, 30, .45)); }
-.aa { position: absolute; left: 114.8px; top: 0; width: 26px; height: 26px; border-radius: 50%; background: #2c2c2e; box-shadow: inset 0 0 0 .5px rgba(255, 255, 255, .1); display: grid; place-items: center; color: #fff; }
+:root { --dock-pill: rgba(236, 236, 240, .86); --dock-edge: rgba(0, 0, 0, .05); --dock-btn: rgba(255, 255, 255, .6); --dock-icon: #a1a1aa; --dock-on: #0a0a0a;
+  --dock-mic: #ffffff; --dock-mic-ink: #0a0a0a; --dock-ring: #ececf0; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --dock-pill: rgba(44, 44, 48, .86); --dock-edge: rgba(255, 255, 255, .08); --dock-btn: rgba(255, 255, 255, .07); --dock-icon: #7d7d87; --dock-on: #f4f4f5; --dock-ring: #2c2c30; } }
+:root[data-theme="dark"] { --dock-pill: rgba(44, 44, 48, .86); --dock-edge: rgba(255, 255, 255, .08); --dock-btn: rgba(255, 255, 255, .07); --dock-icon: #7d7d87; --dock-on: #f4f4f5; --dock-ring: #2c2c30; }
+.dbar { position: absolute; left: 50%; bottom: 16px; width: 188px; height: 64px; margin-left: -94px; pointer-events: auto; }
+.dpill { position: absolute; inset: 0; border-radius: 999px; background: var(--dock-pill); box-shadow: 0 8px 24px rgba(0, 0, 0, .08), inset 0 0 0 .5px var(--dock-edge); -webkit-backdrop-filter: blur(24px) saturate(1.4); backdrop-filter: blur(24px) saturate(1.4); }
+.tb { position: absolute; top: 6px; width: 52px; height: 52px; border-radius: 50%; display: grid; place-items: center; background: var(--dock-btn); color: var(--dock-icon); }
+.tb .cur { display: none; }
+.tb.on { color: var(--dock-on); }
+.tb.left { left: 6px; } .tb.right { right: 6px; }
+.orb { position: absolute; top: 6px; left: 68px; width: 52px; height: 52px; border-radius: 50%; display: grid; place-items: center; background: var(--dock-mic); color: var(--dock-mic-ink); box-shadow: 0 2px 8px rgba(0, 0, 0, .1); }
+.orb .lens { display: grid; place-items: center; }
+.orb .lens svg { width: 44px; height: 44px; }
+.orb .lens svg rect { fill: currentColor; }
+.orb .stopsq { display: none; width: 16px; height: 16px; border-radius: 4px; background: currentColor; }
+.tb:focus-visible, .orb:focus-visible { outline: 2px solid var(--brand-ink); outline-offset: 2px; }
+/* Recording: the mic is the stop button, a square on the same white disc, breathing while it listens. */
+.dock.rec .orb .lens { display: none; }
+.dock.rec .orb .stopsq { display: block; }
+.dock.rec .orb { animation: micpulse 1.6s ease-in-out infinite; }
+@keyframes micpulse { 0%, 100% { box-shadow: 0 0 0 0 rgba(10, 10, 10, .1), 0 2px 8px rgba(0, 0, 0, .1); } 50% { box-shadow: 0 0 0 7px rgba(10, 10, 10, .06), 0 2px 8px rgba(0, 0, 0, .1); } }
+/* Home's band while listening (Listening.tsx): the word with a light passing through it, the time, the voice as heard. */
+.mic-head .mic-word { background: linear-gradient(100deg, rgba(255, 255, 255, .55) 0 38%, #ffffff 50%, rgba(255, 255, 255, .55) 62% 100%) 0 0 / 300% 100%; -webkit-background-clip: text; background-clip: text; color: transparent; animation: micsweep 2s linear infinite; }
+@keyframes micsweep { from { background-position: 100% 0; } to { background-position: 0 0; } }
+.mic-head .mic-time { font-variant-numeric: tabular-nums; }
+.mic-card { display: grid; gap: 12px; margin: 0 16px; min-height: 194px; box-sizing: border-box; padding: 18px 16px 16px; border-radius: 20px; background: var(--paper-new); }
+.mic-card .mic-live { min-height: 56px; font-size: 22px; line-height: 28px; letter-spacing: -.2px; color: var(--paper-ink); }
+.mic-card .mic-live:empty::before { color: rgba(255, 255, 255, .7); }
+.mic-wave { display: flex; align-items: center; justify-content: space-between; height: 48px; }
+.mic-wave i { width: 2px; height: 6.4px; border-radius: 1px; background: rgba(255, 255, 255, .92); transition: height .09s linear; }
+.mic-card .mic-tip { margin: 0; text-align: center; font-size: 17px; line-height: 22px; color: var(--paper-ink); }
+/* A capture on its way, then saved: on a band, a row at the top of its list (TodayCard's JobRow); elsewhere a card
+   floating above the mic (JobCardStack). A ring while it works, a tick once saved. */
+.mic-row { display: flex; align-items: center; gap: 12px; min-height: 56px; padding: 9px 0; box-sizing: border-box; color: var(--paper-ink); }
+.rows > .mic-row { padding: 9px 16px; }
+.mic-row + * { border-top: 1px solid var(--paper-line); }
+.mic-tx { display: grid; gap: 2px; min-width: 0; flex: 1; }
+.mic-tx .tt { font-size: 17px; line-height: 22px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mic-tx .cap { font-size: 14px; line-height: 18px; }
+.mic-row .cap { color: var(--paper-ink-3); }
+.mic-lead { flex: none; width: 22px; height: 22px; display: grid; place-items: center; }
+.mic-veil { position: absolute; inset: 0; z-index: 9; background: color-mix(in srgb, var(--bg) 55%, transparent); -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px); animation: micfade .12s ease-out; }
+@keyframes micfade { from { opacity: 0; } }
+.mic-float { position: absolute; left: 0; right: 0; bottom: 104px; z-index: 11; display: grid; justify-items: center; gap: 12px; pointer-events: none; animation: micfade .2s ease-out .12s both; }
+.mic-float .mic-wave { width: 260px; height: 48px; }
+.mic-wave.ink i { background: var(--ink); }
+.mic-float .mic-tip { margin: 0; font-size: 17px; line-height: 22px; color: var(--ink-2); }
+.mic-float .mic-live { box-sizing: border-box; width: 100%; min-height: 56px; padding: 0 28px; text-align: center; font-size: 22px; line-height: 28px; letter-spacing: -.2px; color: var(--ink); }
+/* The capture card (founder, 11 Nov: a real loader, thick and game-like, its stages felt; a redesign, not the old row
+   made wider). What was said leads (17/22 semibold) and the percentage counts up at its right in blue. Under them the
+   bar: 10 px thick, riding a gentle wave like a voice, with a checkpoint for each stage that pops with a tick as it is
+   reached; under each checkpoint its word, "Sending" while it works, "Sent" once done. Each stage rushes, creeps, then
+   snaps to its checkpoint, so the steps are felt, and the bar never stands still. It stays in one place until saved,
+   then turns green (progress-indicators.md: determinate, keep it moving, a consistent location). */
+:root { --cj-bg: #ffffff; --cj-trk: #ececf0; --cj-a: #185aff; --cj-b: #6b97ff; --cj-ok: #1baf7a; --cj-ok-ink: #0f7a52; --cj-edge: rgba(0, 0, 0, .06); }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --cj-bg: #1f1f22; --cj-trk: #34343b; --cj-a: #6b97ff; --cj-b: #9db9ff; --cj-ok: #22b582; --cj-ok-ink: #4fd19e; --cj-edge: rgba(255, 255, 255, .08); } }
+:root[data-theme="dark"] { --cj-bg: #1f1f22; --cj-trk: #34343b; --cj-a: #6b97ff; --cj-b: #9db9ff; --cj-ok: #22b582; --cj-ok-ink: #4fd19e; --cj-edge: rgba(255, 255, 255, .08); }
+.mic-job { position: absolute; left: max(12px, calc(50% - 180px)); right: max(12px, calc(50% - 180px)); bottom: 96px; z-index: 11; display: grid; gap: 4px; padding: 16px 18px 14px; border-radius: 26px; background: var(--cj-bg); box-shadow: 0 16px 40px rgba(0, 0, 0, .14), 0 0 0 .5px var(--cj-edge); color: var(--ink); box-sizing: border-box; }
+.cj-top { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+.cj-said { min-width: 0; font-weight: 600; font-size: 17px; line-height: 22px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cj-pct { flex: none; min-width: 44px; text-align: right; font-weight: 600; font-size: 17px; line-height: 22px; color: var(--cj-a); font-variant-numeric: tabular-nums; }
+.cj-svg { display: block; width: 100%; height: 40px; overflow: visible; }
+.cj-g0 { stop-color: var(--cj-a); } .cj-g1 { stop-color: var(--cj-b); }
+.cj-trk, .cj-fill { fill: none; stroke-width: 10px; stroke-linecap: round; stroke-linejoin: round; }
+.cj-trk { stroke: var(--cj-trk); }
+.cj-fill { stroke: url(#cj-g); stroke-dasharray: 100 100; stroke-dashoffset: 100; }
+.cj-node { transform-box: fill-box; transform-origin: center; }
+.cj-node circle { fill: var(--cj-bg); stroke: var(--cj-trk); stroke-width: 3px; transition: fill .15s, stroke .15s; }
+.cj-node path { fill: none; stroke: #ffffff; stroke-width: 2.2px; stroke-linecap: round; stroke-linejoin: round; opacity: 0; }
+.cj-node.on circle { fill: var(--cj-a); stroke: var(--cj-a); }
+.cj-node.on path { opacity: 1; }
+.cj-head { fill: #ffffff; stroke: var(--cj-a); stroke-width: 3px; }
+.cj-halo { fill: var(--cj-a); opacity: .2; transform-box: fill-box; transform-origin: center; animation: cjhalo 1.1s ease-in-out infinite; }
+@keyframes cjhalo { 50% { transform: scale(1.6); opacity: .05; } }
+.cj-labels { position: relative; height: 16px; margin-top: 2px; font-size: 12px; line-height: 16px; color: var(--ink-3); }
+.cj-labels span { position: absolute; top: 0; transform: translateX(-50%); white-space: nowrap; }
+.cj-labels span.end { transform: translateX(-100%); }
+.cj-labels span.now { color: var(--cj-a); font-weight: 600; }
+.cj-labels span.on { color: var(--ink); font-weight: 500; }
+.mic-job.done .cj-fill { stroke: var(--cj-ok); }
+.mic-job.done .cj-node circle { fill: var(--cj-ok); stroke: var(--cj-ok); }
+.mic-job.done .cj-pct, .mic-job.done .cj-labels span.on.end { color: var(--cj-ok-ink); }
+.mic-job.done .cj-head, .mic-job.done .cj-halo { display: none; }
+.cj-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+@media (prefers-reduced-motion: reduce) { .cj-halo { animation: none; } }
+@keyframes micspin { to { transform: rotate(360deg); } }
+/* The saved row's paper, crumpled into a ball that flies into the app's name (BinFlight.tsx), and the name's shine. */
+.mic-ball { position: absolute; z-index: 30; pointer-events: none; border-radius: 12px; background: radial-gradient(circle at 34% 30%, #ffffff, #f1f1f1 55%, #d4d4d4); box-shadow: 0 4px 10px rgba(0, 0, 0, .18); }
+.hhead .site.mic-shine { background: linear-gradient(100deg, var(--brand) 0 40%, #bcd2ff 50%, var(--brand) 60% 100%) 0 0 / 300% 100%; -webkit-background-clip: text; background-clip: text; color: transparent; animation: micsweep 1.2s ease-in-out 1 forwards; }
+.hhead .site.mic-glow { color: var(--brand); transition: color .35s ease; }
+/* Touch and hold: a drawer over a dimmed page, rising from the mic; the words as they are said, in Title 1 (28/34). */
+.dock.hold .orb { transform: scale(1.08); transition: transform .2s ease; }
+.orb { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; touch-action: none; }
+.mic-dim { position: absolute; inset: 0; z-index: 9; background: rgba(0, 0, 0, .2); animation: micfade .2s ease-out; }
+.mic-drawer { position: absolute; left: 10px; right: 10px; bottom: 92px; z-index: 11; pointer-events: none; display: grid; gap: 12px; padding: 8px 20px 16px; border-radius: 28px; background: var(--bg); box-shadow: 0 18px 48px rgba(0, 0, 0, .2), 0 2px 6px rgba(0, 0, 0, .06); transform-origin: 50% 100%; }
+.mic-drawer .grab { justify-self: center; width: 36px; height: 5px; border-radius: 3px; background: var(--line-strong); }
+.mic-dh { display: flex; justify-content: space-between; align-items: baseline; }
+.mic-dword { font-weight: 600; font-size: 17px; line-height: 22px; background: linear-gradient(100deg, var(--ink-3i) 0 38%, var(--ink) 50%, var(--ink-3i) 62% 100%) 0 0 / 300% 100%; -webkit-background-clip: text; background-clip: text; color: transparent; animation: micsweep 2s linear infinite; }
+.mic-dtime { font-size: 15px; line-height: 20px; color: var(--ink-3); font-variant-numeric: tabular-nums; }
+.mic-live { margin: 0; min-height: 102px; font-size: 28px; line-height: 34px; letter-spacing: -.4px; color: var(--ink); text-wrap: pretty; }
+.mic-live:empty::before { content: "Start talking"; color: var(--ink-3i); }
+.mic-live .w { display: inline-block; animation: micword .3s ease-out; }
+@keyframes micword { from { opacity: 0; filter: blur(4px); transform: translateY(4px); } }
+.mic-drawer .mic-wave { height: 36px; }
+.mic-hint { margin: 0; text-align: center; font-size: 15px; line-height: 20px; color: var(--ink-3); }
+@media (prefers-reduced-motion: reduce) { .mic-live .w, .mic-dim { animation: none; } .mic-dword { animation: none; background: none; color: var(--ink); } .dock.hold .orb { transform: none; } }
+@media (prefers-reduced-motion: reduce) { .mic-head .mic-word { animation: none; background: none; color: var(--paper-ink); } .dock.rec .orb { animation: none; } }
 
 /* ---- app page ---- */
 .apage { background: var(--bg); padding-bottom: 130px; }
@@ -466,6 +664,8 @@ body.anno .cno { display: block; }
 .spent-rows .sr small { margin-left: 6px; font-size: 13px; color: var(--ink-3); }
 .spent-rows .sr[role="button"] { cursor: pointer; }
 .spent-rows .sr[role="button"]:active { background: var(--surface); }
+.spent-rows .sr-more { display: grid; justify-content: normal; gap: 4px; padding: 2px 0 10px; border-bottom: 1px solid var(--line); font-size: 14px; line-height: 18px; }
+.spent-rows .sr-more:last-child { border-bottom: 0; }
 .cal-limit { margin-top: 6px; }
 .cal-limit .top { display: flex; justify-content: space-between; gap: 12px; font-size: 15px; line-height: 20px; color: var(--ink-2); font-variant-numeric: tabular-nums; }
 .cal-limit .of { display: inline-flex; align-items: baseline; gap: 4px; }
@@ -776,6 +976,42 @@ table.ltable { table-layout: fixed; border-collapse: separate; border-spacing: 0
 /* Sheets that explain: the reasons behind today's figure, and every figure of a pay month */
 .sheet-up.read { gap: 18px; padding: 8px 20px 34px; }
 .sheet-up.read .t-title { font-size: 22px; line-height: 28px; letter-spacing: -.3px; }
+/* A to-do's preview (founder, 15 Nov: show it neatly first, edit from a corner button): Close and Edit on top, its tick
+   and title, then what it holds as quiet labels and plain values. */
+.tv-bar { display: flex; justify-content: space-between; align-items: center; margin-top: -4px; }
+.tv-edit { height: 34px; padding: 0 16px; border-radius: 17px; background: color-mix(in srgb, var(--c-spent) 14%, var(--bg)); color: var(--td-accent-ink); font-weight: 600; font-size: 16px; line-height: 22px; }
+.sv .mrow .k b { font-weight: 400; color: var(--ink-3); }
+.sv .mrow .v { font-weight: 500; font-size: 17px; line-height: 22px; text-align: right; }
+.sv .mrow .v.over { color: color-mix(in srgb, var(--c-over) 80%, var(--ink)); }
+.sv .mrow:last-child { border-bottom: 0; }
+/* A preview, the same in every template (founder, 16 Nov): a band in the app's palette with its rings, as on Home, so it
+   reads as that app and never looks empty; Close and Edit on it, the app's name, then the title (a to-do's tick beside
+   it, an entry's amount after it). Under the band only what matters; the rest, where it's saved included, folds under
+   "Show more". */
+.sheet-up.sv { gap: 14px; padding-top: 0; }
+.sv-band { display: grid; gap: 4px; margin: 0 -20px; padding: 8px 20px 20px; border-radius: 28px 28px 0 0; color: #ffffff;
+  background-color: var(--sv1); background-image: radial-gradient(circle at 100% 0, var(--sv5) 0 23.5px, var(--sv4) 24px 43.5px, var(--sv3) 44px 63.5px, var(--sv2) 64px 83.5px, transparent 84px), linear-gradient(100deg, var(--svshade), transparent 75%); background-repeat: no-repeat; }
+.sv-band.todo { --sv1: #cc5803; --sv2: #e2711d; --sv3: #ff9505; --sv4: #ffb627; --sv5: #ffc971; --svshade: rgba(0, 0, 0, .14); }
+.sv-band.expenses { --sv1: #03045e; --sv2: #0077b6; --sv3: #00b4d8; --sv4: #90e0ef; --sv5: #caf0f8; --svshade: transparent; }
+.sv-band .grab { background: rgba(255, 255, 255, .5); }
+.sv-band .tv-bar { margin-top: 6px; }
+.sv-band .sv-x { background: rgba(255, 255, 255, .2); color: #ffffff; }
+.sv-band .sv-edit { background: #ffffff; color: var(--sv1); }
+.sv-app { margin-top: 8px; font-weight: 500; font-size: 14px; line-height: 18px; color: #ffffff; }
+.sv-title { display: flex; align-items: flex-start; gap: 12px; }
+.sv-title .t-title { flex: 1 1 auto; min-width: 0; color: #ffffff; }
+.sv-title .t-title.done { color: rgba(255, 255, 255, .72); text-decoration: line-through; }
+.sv-title .ev-amt { color: #ffffff; }
+.sv-band .tick { margin-top: 2px; box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, .9); }
+.sv-band .tick[aria-pressed="true"] { background: #ffffff; color: var(--sv1); box-shadow: none; }
+.sv-more { justify-self: start; display: inline-flex; align-items: center; gap: 6px; height: 32px; margin-top: -4px; font-weight: 500; font-size: 15px; line-height: 20px; color: var(--ink-3); }
+.sv-more svg { transition: transform .2s ease; }
+.sv-more[aria-expanded="true"] svg { transform: rotate(180deg); }
+.sv-extra { margin-top: -8px; }
+.sv-extra[hidden] { display: none; }
+/* An entry's preview, as a to-do's (founder, 16 Nov: every template previews first, then edits): what it was and how
+   much on one line, then its details. Edit takes the app's own colour. */
+.ev-amt { flex: none; font-weight: 600; font-size: 22px; line-height: 28px; letter-spacing: -.3px; font-variant-numeric: tabular-nums; }
 .sheet-sub { display: block; margin-top: 2px; font-size: 15px; line-height: 20px; color: var(--ink-3); }
 /* "Why RM 21 a day" in To-do's summary type: 30 px chips on a 38 px line, so chips on lines that follow keep 8 px apart */
 .why-lines { padding-bottom: 6px; font-weight: 600; font-size: 22px; line-height: 38px; letter-spacing: -.3px; color: var(--ink); font-variant-numeric: tabular-nums; }
@@ -890,8 +1126,16 @@ table.ltable { table-layout: fixed; border-collapse: separate; border-spacing: 0
    November"), its arrows level with the month */
 .card.week .wk-head { align-items: flex-start; }
 .card.week .wk-head b { font-size: 26px; line-height: 32px; letter-spacing: -.5px; }
-.card.week .wk-head small { font-size: 15px; line-height: 20px; color: var(--ink-3); }
-.wk-day { margin-top: 12px; border-top: 1px solid var(--line); }
+.card.week .wk-head small { display: flex; align-items: center; gap: 10px; font-size: 15px; line-height: 20px; color: var(--ink-3); }
+.wk-today { height: 24px; padding: 0 10px; border-radius: 12px; background: color-mix(in srgb, var(--c-spent) 14%, var(--bg)); color: var(--td-accent-ink); font-weight: 600; font-size: 13px; line-height: 24px; }
+.wk-day { margin-top: 12px; }
+/* The week's card is white and borderless (founder, 10 Nov): the page's own white lifted by a soft shadow, its days and
+   arrows on the light grey the card used to be. In dark mode the card is the page's dark and the days its surface. */
+/* The week sits on the page with no card of its own (founder, 15 Nov): its rows are cards now. */
+.card.week { padding: 0; background: none; box-shadow: none; }
+.card.week .wt, .card.week .wk-sw button:not([disabled]) { background: var(--surface); }
+/* on the grey, a day's counts take the darker grey so they still read at 4.5:1 (4.9 light, 5.4 dark) */
+.card.week .wt:not(.on) .tl, .card.week .wt:not(.on) .tl b { color: var(--ink-3); }
 .wk-day:empty { display: none; }
 .wk-day .dbody .tsec:first-child { padding-top: 0; }
 /* the week: one folded row a day; the day open shows its to-dos, Work's first */
@@ -905,6 +1149,30 @@ table.ltable { table-layout: fixed; border-collapse: separate; border-spacing: 0
 .dhead:focus-visible { outline: 2px solid var(--brand-ink); outline-offset: 2px; border-radius: 8px; }
 .dbody { padding-bottom: 6px; }
 .dbody .trow { padding: 8px 0; }
+/* The week's list as a checklist (founder, 16 Nov, after a "Getting started" reference): no fills and no lines, a
+   larger circle to tick, the title (struck through once done) with its list and type under it, its time, and a chevron
+   to its preview; a row lights up softly while pressed. One list in time order, or with the tree button grouped under
+   "1/2 · Work". */
+.wk-day .dbody { display: grid; gap: 2px; }
+.wk-day .dbody .trow { min-height: 58px; margin: 0 -10px; padding: 8px 10px; gap: 14px; border-radius: 14px; transition: background-color .15s ease; }
+.wk-day .dbody .trow + .trow { border-top: 0; }
+.wk-day .dbody .trow:hover, .wk-day .dbody .trow:active { background: var(--surface); }
+.wk-day .dbody .tick { width: 28px; height: 28px; }
+.wk-day .dbody .tick svg { width: 16px; height: 16px; }
+.wk-day .dbody .tbadge { height: auto; padding: 0; background: none; color: var(--ink-3); font: normal 400 15px/20px var(--font); }
+.trow .tchev { display: none; }
+.wk-day .dbody .trow .tchev { display: grid; flex: none; margin-left: -6px; color: var(--ink-3i); }
+.wk-day .dbody .tsec { padding: 8px 2px 0; }
+.wk-day .dbody .tsec:first-child, .wk-day .dbody .tgrp:first-child { padding-top: 0; }
+.tgrp { display: flex; align-items: baseline; gap: 6px; padding: 10px 2px 0; font-size: 16px; line-height: 22px; }
+.tgrp .n { color: var(--ink-3); font-variant-numeric: tabular-nums; }
+.tgrp b { font-weight: 600; color: var(--ink); }
+/* a type under Work, lined up with the titles beside the circles */
+.tsub { padding: 6px 0 0 42px; font-size: 13px; line-height: 18px; color: var(--ink-3); }
+.dhrow { display: flex; align-items: center; gap: 8px; }
+.dhrow .dhead { flex: 1 1 auto; min-width: 0; }
+.tsort { flex: none; width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; background: var(--surface); color: var(--ink-2); }
+.tsort[aria-pressed="true"] { background: color-mix(in srgb, var(--c-spent) 16%, var(--bg)); color: var(--td-accent-ink); }
 .dbody .tnone { padding: 4px 0 10px; }
 /* soft badges: a to-do's list, and its time */
 .tags { display: flex; align-items: center; gap: 6px; margin-top: 3px; min-width: 0; }
@@ -916,7 +1184,10 @@ table.ltable { table-layout: fixed; border-collapse: separate; border-spacing: 0
 .tsec.late { color: var(--c-over); }
 .trow { display: flex; align-items: center; gap: 12px; min-height: 52px; cursor: pointer; }
 .trow + .trow { border-top: 1px solid var(--line); }
-.tick { flex: none; width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; color: transparent; box-shadow: inset 0 0 0 1.5px var(--ink-3i); }
+:root { --tick-ring: #c4c4cc; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --tick-ring: #5a5a63; } }
+:root[data-theme="dark"] { --tick-ring: #5a5a63; }
+.tick { flex: none; width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; color: transparent; box-shadow: inset 0 0 0 1.5px var(--tick-ring); }
 .tick[aria-pressed="true"] { background: var(--c-spent); color: #fff; box-shadow: none; }
 .tx { flex: 1 1 auto; min-width: 0; display: grid; }
 .trow .tt { font-size: 17px; line-height: 22px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -988,11 +1259,14 @@ table.ltable { table-layout: fixed; border-collapse: separate; border-spacing: 0
    screen (status bar, the bar with Back, Claude and the gear) down through the title and the Overview/Data switch is one
    block of that colour, white on it; below the switch the page is the normal page. Scrolled, the bar keeps a glass of the
    same colour so the header still reads as one block. One rule set for every app; each app only brings its colour. */
-.apage.app-hd .abar { background: var(--paper); }
-.apage.app-hd .abar.titled { background: var(--paper-glass); border-bottom-color: rgba(255, 255, 255, .28); }
+.apage.app-hd { --hd: #03045e; --hd-glass: rgba(3, 4, 94, .92); --hd-track: rgba(255, 255, 255, .16); --hp2: #0077b6; --hp3: #00b4d8; --hp4: #90e0ef; --hp5: #caf0f8; }
+.apage.app-hd.td-theme { --hd: #cc5803; --hd-glass: rgba(204, 88, 3, .94); --hd-track: rgba(0, 0, 0, .18); --hp2: #e2711d; --hp3: #ff9505; --hp4: #ffb627; --hp5: #ffc971; }
+/* The header in the app's Home-card palette (founder, 15 Nov): its darkest step, the other four rippling in from the top-right. */
+.apage.app-hd .abar { background-color: var(--hd); background-image: radial-gradient(circle at 100% 0, var(--hp5) 0 27.5px, var(--hp4) 28px 51.5px, var(--hp3) 52px 75.5px, var(--hp2) 76px 99.5px, transparent 100px); background-repeat: no-repeat; }
+.apage.app-hd .abar.titled { background-color: var(--hd-glass); border-bottom-color: rgba(255, 255, 255, .28); }
 .apage.app-hd .aname, .apage.app-hd .big-title { color: #ffffff; }
-.app-hero { display: flex; flex-direction: column; gap: 16px; padding: 16px 16px 18px; background: var(--paper); }
-.app-hero .seg2 { background: rgba(255, 255, 255, .22); }
+.app-hero { display: flex; flex-direction: column; gap: 16px; padding: 16px 16px 18px; background: var(--hd); }
+.app-hero .seg2 { background: var(--hd-track); }
 .app-hero .seg2 button { color: #ffffff; }
 .app-hero .seg2 button[aria-selected="true"] { background: #ffffff; color: #0a0a0a; box-shadow: none; }
 .app-hero .seg2 button:focus-visible { outline-color: #ffffff; }
@@ -1149,8 +1423,7 @@ table.ltable { table-layout: fixed; border-collapse: separate; border-spacing: 0
         <div class="dbar" role="tablist">
           <div class="dpill"></div>
           <button type="button" class="tb left" role="tab" id="tab-apps" data-act="tab-apps" aria-label="Apps"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7.5" height="7.5" rx="2.4"/><rect x="13.5" y="3" width="7.5" height="7.5" rx="2.4"/><rect x="3" y="13.5" width="7.5" height="7.5" rx="2.4"/><rect x="13.5" y="13.5" width="7.5" height="7.5" rx="2.4"/></svg><i class="cur"></i></button>
-          <span class="orb" aria-hidden="true"><span class="lens"><svg width="56" height="56" viewBox="0 0 100 100" aria-hidden="true"><rect x="28.5" y="41" width="8" height="18" rx="4" fill="#fff"/><rect x="39.5" y="33" width="8" height="30" rx="4" fill="#fff"/><rect x="50.5" y="32" width="8" height="42" rx="4" fill="#fff"/><rect x="61.5" y="38" width="8" height="24" rx="4" fill="#fff"/></svg></span></span>
-          <span class="aa" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 19 11.1 10.75C9.76 6.92 9.09 5 8 5S6.24 6.92 4.89 10.75L2 19M4.5 12h7"/><path d="M21.97 13.94v4.5m0-4.5c.05-.82.05-1.45-.05-1.96-.23-1.2-1.5-1.93-2.71-2.08-1.17-.14-2.1.16-3.05 1.54m5.81 2.5h-2.84c-.44 0-.88.02-1.3.14-2.57.71-2.39 4.32.2 4.77.28.05.58.07.87.06.68-.03 1.3-.36 1.84-.77.63-.49 1.24-1.17 1.24-2.2v-2Z"/></svg></span>
+          <button type="button" class="orb" data-act="mic" aria-label="Record"><span class="lens"><svg width="56" height="56" viewBox="0 0 100 100" aria-hidden="true"><rect x="28.5" y="41" width="8" height="18" rx="4" fill="#fff"/><rect x="39.5" y="33" width="8" height="30" rx="4" fill="#fff"/><rect x="50.5" y="32" width="8" height="42" rx="4" fill="#fff"/><rect x="61.5" y="38" width="8" height="24" rx="4" fill="#fff"/></svg></span><span class="stopsq" aria-hidden="true"></span></button>
           <button type="button" class="tb right" role="tab" id="tab-notif" data-act="tab-notif" aria-label="Notifications"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15.5 18a3.5 3.5 0 0 1-7 0"/><path d="M19.23 18H4.77A1.77 1.77 0 0 1 3.52 14.98l.6-.6A3.35 3.35 0 0 0 5 12.26V9.5a7 7 0 0 1 14 0v2.76c0 .8.32 1.56.88 2.12l.6.6A1.77 1.77 0 0 1 19.23 18Z"/></svg><i class="cur"></i></button>
         </div>
       </div>
@@ -1242,6 +1515,7 @@ table.ltable { table-layout: fixed; border-collapse: separate; border-spacing: 0
   const I = {
     back: svg(20, `<path d="M15 6s-6 4.42-6 6 6 6 6 6"/>`, 2),
     chevR: (c = 18) => svg(c, `<path d="M9 6s6 4.42 6 6-6 6-6 6"/>`, 1.7),
+    tree: svg(18, `<path d="M4 5h16M10 12h10M10 19h10M6 5v14M6 12h2M6 19h2"/>`, 1.8),
     info: svg(18, `<circle cx="12" cy="12" r="9"/><path d="M12 11v5.2M12 7.6v.2"/>`, 1.8),
     eye: svg(20, `<path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12Z"/><circle cx="12" cy="12" r="3"/>`, 1.7),
     eyeOff: svg(20, `<path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12Z"/><circle cx="12" cy="12" r="3"/><path d="M4 4l16 16"/>`, 1.7),
@@ -1365,7 +1639,7 @@ table.ltable { table-layout: fixed; border-collapse: separate; border-spacing: 0
   // set: the summary's set shown in the week's fold ("overdue", "upcoming" or none), setOpen: whether it is unfolded,
   // setKeep: to-dos ticked while it is shown, which stay in it struck through.
   const tdFresh = () => ({ tab: "overview", dtab: "work", list: "work", wk: 0, day: isoOf(TODAY), dayOpen: false, mo: 0, calDay: null, calOpen: null, open: [], q: "", undo: null, restore: null, draft: null,
-    set: null, setOpen: true, setKeep: [],
+    set: null, setOpen: true, setKeep: [], group: false,
     items: TD_SEED.map(([list, what, type, n, time, done, an, at], i) => ({ id: i + 1, list, what, type, date: n == null ? null : addDays(TODAY, n), time, done, added: tdAt(addDays(TODAY, an), at) })) });
   function fresh() {
     return {
@@ -1382,7 +1656,7 @@ table.ltable { table-layout: fixed; border-collapse: separate; border-spacing: 0
       firstO: -4, firstMonth: false, calO: 0, calDay: null,
       stack: ["template"], nav: "apps", tab: "overview", dtab: 0, sheet: null, draft: null,
       search: { open: false, q: "" },
-      homeApp: "expenses", td: tdFresh(), todoDone: new Set(), salMonth: 4, claude: false, dayO: 0, dayPick: null, showIncome: false, calItem: null,
+      homeApp: "apps", dfAt: 0, dfSnooze: new Set(), dfLast: null, td: tdFresh(), todoDone: new Set(), salMonth: 4, claude: false, dayO: 0, dayPick: null, showIncome: false, calItem: null,
     };
   }
   let S = fresh();
@@ -1713,27 +1987,91 @@ table.ltable { table-layout: fixed; border-collapse: separate; border-spacing: 0
     expenses: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7.5A2.5 2.5 0 0 1 6.5 5H17a1 1 0 0 1 1 1v2"/><path d="M4 7.5V17a2 2 0 0 0 2 2h13a1 1 0 0 0 1-1v-3"/><path d="M20.5 10H17a2 2 0 0 0 0 4h3.5a.5.5 0 0 0 .5-.5v-3a.5.5 0 0 0-.5-.5Z"/></svg>`,
     todo: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="4"/><path d="m8.5 12.3 2.4 2.4 4.6-5"/></svg>`,
   };
-  // Home's first page: what needs doing and what's coming, as notifications with each app's icon; then each app as a card.
-  function appsNotes(preview) {
-    // One notification a thing: what's overdue and what's due today; once today's are all done, tomorrow's instead.
-    const ti = preview ? 'tabindex="-1"' : "", of = (st) => S.td.items.filter((x) => !x.done && tdInSet(x, st)).sort(tdByWhen);
+  // Home's first page (founder, 10 Nov), where Home always opens: one "Up next" widget holding what most needs doing
+  // now, one thing at a time; then the apps as cards, each with its figure and one action; then a card to add an app
+  // from the templates.
+  // Up next: what's overdue, then what's due today (tomorrow's once today is clear) and commitments leaving today.
+  function dfItems() {
+    const of = (st) => S.td.items.filter((x) => !x.done && tdInSet(x, st)).sort(tdByWhen);
     const short = (d) => `${d.getDate()} ${MONTH[d.getMonth()].slice(0, 3)}`;
-    const note = (app, when, subject, body, bad) => `<button type="button" class="note" data-act="${app === "todo" ? "td-open" : "open"}" ${ti}><span class="nic ${app}" aria-hidden="true">${app === "todo" ? "📝" : "💸"}</span><span class="nb"><span class="nh"><b>${HOME_NAME[app]}</b><small class="${bad ? "bad" : ""}">${when}</small></span><span class="ns">${subject}</span><span class="nt">${body}</span></span></button>`;
-    const kind = (x) => esc(TD_LISTS[x.list]);
     const today = of("today"), bills = (calItems(0).get(isoOf(TODAY)) || []).filter((i) => i.type === "out");
-    const notes = of("overdue").map((x) => note("todo", short(x.date), esc(x.what), kind(x), true));
+    const xs = of("overdue").map((x) => ({ key: `td${x.id}`, app: "todo", id: x.id, title: x.what, when: `Overdue since ${short(x.date)}`, late: true }));
+    // Expenses: today's spending at or past its limit (or three quarters of the way), then a pay month running over plan.
+    const n = current();
+    if (n.ts > 0 && n.ts >= n.limit - 0.005) xs.push(n.ts > n.limit + 0.5 ? { key: "exp-limit", app: "expenses", title: "You're over today's limit", when: `RM ${rmShort(n.ts - n.limit)} over today`, late: true } : { key: "exp-limit", app: "expenses", title: "You've hit today's limit", when: "RM 0 left today", late: true });
+    else if (n.ts > 0 && n.ts >= n.limit * 0.75) xs.push({ key: "exp-near", app: "expenses", title: "Close to today's limit", when: `RM ${rmShort(n.limit - n.ts)} left today` });
+    if (Math.round(n.limit) < Math.round(n.plan)) {
+      const over = n.hist - (n.pool - n.plan * (n.L - todayI()));
+      xs.push({ key: "exp-plan", app: "expenses", title: `RM ${Math.max(1, Math.round(over)).toLocaleString("en")} over plan so far`, when: `Now RM ${rmShort(n.limit)} a day` });
+    }
     if (today.length || bills.length) {
-      notes.push(...today.map((x) => note("todo", x.time ? tdTime(x.time) : "Today", esc(x.what), kind(x))));
-      notes.push(...bills.map((i) => note("expenses", "Today", `${esc(i.what)} RM ${rmShort(Math.abs(i.amount))}`, "Leaves today")));
-    } else notes.push(...of("tomorrow").map((x) => note("todo", x.time ? `Tomorrow, ${tdTime(x.time)}` : "Tomorrow", esc(x.what), kind(x))));
-    const head = `<h2 class="apps-h">Notifications</h2>`;
-    if (!notes.length) return `${head}<p class="notes-none">Nothing due today.</p>`;
-    return `${head}<div class="notes ${notes.length > 3 ? "more" : ""}" ${notes.length > 3 ? 'tabindex="0" aria-label="Due now"' : ""}>${notes.join("")}</div>`;
+      xs.push(...today.map((x) => ({ key: `td${x.id}`, app: "todo", id: x.id, title: x.what, when: x.time ? `Today, ${tdTime(x.time)}` : "Due today" })));
+      xs.push(...bills.map((i, k) => ({ key: `bill${k}`, app: "expenses", title: `${i.what} RM ${rmShort(Math.abs(i.amount))}`, when: "Leaves today" })));
+    } else xs.push(...of("tomorrow").map((x) => ({ key: `td${x.id}`, app: "todo", id: x.id, title: x.what, when: x.time ? `Tomorrow, ${tdTime(x.time)}` : "Due tomorrow" })));
+    return xs.filter((x) => !S.dfSnooze.has(x.key));
+  }
+  // Pictures for empty spaces: a blob, simple flat shapes, sparkles that twinkle.
+  const SPARK = (x, y, r, cls) => `<path class="tw ${cls}" fill="var(--art-a)" d="M${x} ${y - r}Q${x + r * 0.2} ${y - r * 0.2} ${x + r} ${y}Q${x + r * 0.2} ${y + r * 0.2} ${x} ${y + r}Q${x - r * 0.2} ${y + r * 0.2} ${x - r} ${y}Q${x - r * 0.2} ${y - r * 0.2} ${x} ${y - r}Z"/>`;
+  const BLOB = `<path class="blob" fill="var(--art-blob)" d="M62 8c17 0 36 7 44 22s3 33-10 44-36 13-54 7S9 63 8 46 19 14 35 9c9-2 18-1 27-1z"/>`;
+  const ART = {
+    // Two apps, and a dashed one floating in with a plus: add another.
+    add: `<svg class="art" viewBox="0 0 120 90" aria-hidden="true">${BLOB}
+      <g transform="rotate(-12 37 52)"><rect x="20" y="30" width="34" height="44" rx="8" fill="#03045e"/><circle cx="46" cy="38" r="4" fill="#00b4d8"/><rect x="26" y="58" width="16" height="4" rx="2" fill="#ffffff" opacity=".7"/></g>
+      <g transform="rotate(-2 57 44)"><rect x="40" y="22" width="34" height="44" rx="8" fill="#cc5803"/><circle cx="50" cy="35" r="4" fill="none" stroke="#ffffff" stroke-width="1.8"/><rect x="46" y="47" width="20" height="4" rx="2" fill="#ffffff" opacity=".75"/><rect x="46" y="55" width="13" height="4" rx="2" fill="#ffffff" opacity=".5"/></g>
+      <g class="bob"><g transform="rotate(9 85 52)"><rect x="68" y="30" width="34" height="44" rx="8" fill="var(--art-card)" stroke="var(--art-a)" stroke-width="2" stroke-dasharray="5 4"/><path d="M85 45v14M78 52h14" stroke="var(--art-a)" stroke-width="3" stroke-linecap="round"/></g></g>
+      ${SPARK(106, 16, 5, "")}${SPARK(13, 24, 4, "d2")}${SPARK(104, 80, 3, "d3")}</svg>`,
+    // A list, every line ticked in turn: all clear.
+    done: `<svg class="art" viewBox="0 0 120 90" aria-hidden="true">${BLOB}
+      <g class="bob"><rect x="28" y="14" width="64" height="62" rx="11" fill="var(--art-card)" stroke="var(--art-line)" stroke-width="1.5"/>
+      ${[30, 45, 60].map((y, i) => `<circle cx="42" cy="${y}" r="5.5" fill="var(--art-a)"/><path class="draw ${i ? `d${i + 1}` : ""}" pathLength="20" d="M39.3 ${y + 0.2}l1.9 1.9 3.6-3.8" fill="none" stroke="#ffffff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/><rect x="52" y="${y - 2}" width="${[30, 24, 27][i]}" height="4" rx="2" fill="var(--art-line)"/>`).join("")}</g>
+      ${SPARK(100, 14, 5, "")}${SPARK(17, 30, 4, "d2")}${SPARK(102, 72, 3, "d3")}</svg>`,
+    // A calendar page with nothing on it, and a sun: a free day.
+    calendar: `<svg class="art" viewBox="0 0 120 90" aria-hidden="true">${BLOB}
+      <g class="bob"><rect x="32" y="18" width="56" height="54" rx="9" fill="var(--art-card)" stroke="var(--art-line)" stroke-width="1.5"/><path d="M32 27a9 9 0 0 1 9-9h38a9 9 0 0 1 9 9v5H32z" fill="#f76707"/><rect x="45" y="12" width="4" height="10" rx="2" fill="var(--art-line)"/><rect x="71" y="12" width="4" height="10" rx="2" fill="var(--art-line)"/>
+      ${[0, 1, 2].map((r) => [0, 1, 2, 3].map((c) => `<circle cx="${44 + c * 11}" cy="${44 + r * 9}" r="2.2" fill="var(--art-line)"/>`).join("")).join("")}</g>
+      <circle class="tw d2" cx="97" cy="22" r="7" fill="#ffb627"/>${SPARK(16, 26, 4, "")}${SPARK(102, 72, 3, "d3")}</svg>`,
+  };
+  function doFirst(preview) {
+    const ti = preview ? 'tabindex="-1"' : "", xs = dfItems();
+    if (!xs.length) return `<div class="df-stack"><section class="dofirst none" aria-label="Up next"><span class="df-art">${ART.done}</span><div class="df-top"><span class="df-app">Today</span></div><div class="df-body"><span class="df-t">You're clear for today.</span></div></section></div>`;
+    const i = Math.min(S.dfAt, xs.length - 1), x = xs[i];
+    const main = x.app === "todo" ? `<button type="button" class="df-b df-done" data-act="df-done" data-id="${x.id}" aria-label="Done: ${esc(x.title)}" ${ti}><span class="df-ck" aria-hidden="true">${I.tick}</span>Done</button>` : "";
+    const arrows = xs.length > 1 ? `<span class="df-pg" role="group" aria-label="Step through"><button type="button" data-act="df-prev" aria-label="Previous" ${ti}>${svg(20, `<path d="M15 6s-6 4.42-6 6 6 6 6 6"/>`, 1.7)}</button><button type="button" data-act="df-next" aria-label="Next" ${ti}>${I.chevR(20)}</button></span>` : "";
+    const under = xs.length > 1 ? `<div class="df-under" aria-hidden="true"><i class="sk w30"></i><i class="sk w80"></i><i class="sk w40"></i><div class="sk-row"><i class="sk"></i><i class="sk"></i><i class="sk sq"></i></div></div>` : "";
+    return `<div class="df-stack ${xs.length > 2 ? "s2" : xs.length > 1 ? "s1" : ""}">${under}<section class="dofirst ${x.app}" aria-label="Up next, ${i + 1} of ${xs.length}">
+      <div class="df-top"><span class="df-app">${HOME_NAME[x.app]}</span>${xs.length > 1 ? `<span class="df-count">${i + 1} of ${xs.length}</span>` : ""}</div>
+      <button type="button" class="df-body" data-act="${x.app === "todo" ? "td-open" : "open"}" ${ti}><span class="df-t">${esc(x.title)}</span><span class="df-badge ${x.late ? "over" : ""}">${x.when}</span></button>
+      <div class="df-acts">${main}<button type="button" class="df-b" data-act="df-remind" data-key="${x.key}" aria-haspopup="menu" aria-expanded="false" ${ti}>Remind me</button>${arrows}</div>
+    </section></div>`;
   }
   function appsGrid(preview) {
-    const ti = preview ? 'tabindex="-1"' : "", n = current(), left = Math.max(0, n.limit - n.ts), days = Math.round((payEnd(0) - TODAY) / DAY), over = tdLeftIn("overdue");
-    const card = (app, fig, sub, pill) => `<button type="button" class="appcard ${app}" data-act="${app === "todo" ? "td-open" : "open"}" ${ti}><span class="ac-top">${APP_ICON[app]}<b>${HOME_NAME[app]}</b></span><span class="ac-fig">${fig}<small>${sub}</small></span><span class="ac-pill">${pill}</span></button>`;
-    return `${appsNotes(preview)}<h2 class="apps-h">Apps</h2><div class="appcards">${card("expenses", `RM ${rmShort(left)}`, "left today", `${days} days to payday`)}${card("todo", `${tdLeftIn("today")}`, "due today", over ? `${over} overdue` : "Nothing overdue")}</div>`;
+    const ti = preview ? 'tabindex="-1"' : "", n = current(), left = Math.max(0, n.limit - n.ts);
+    const ahead = S.td.items.filter((x) => !x.done && tdInSet(x, "ahead")).sort(tdByWhen), first = ahead[0];
+    const day = first ? ahead.filter((x) => tdSame(x.date, first.date)) : [];
+    const dayWord = !first || tdSame(first.date, TODAY) ? "today" : tdSame(first.date, addDays(TODAY, 1)) ? "tomorrow" : `${WD[first.date.getDay()]} ${first.date.getDate()}`;
+    const card = (app, fig, sub, act) => `<div class="appcard ${app}"><button type="button" class="ac-open" data-act="${app === "todo" ? "td-open" : "open"}" aria-label="Open ${HOME_NAME[app]}" ${ti}></button><span class="ac-top">${APP_ICON[app]}<b>${HOME_NAME[app]}</b></span><span class="ac-fig">${fig}<small>${sub}</small></span>${act}</div>`;
+    const expAct = `<button type="button" class="ac-act" data-act="df-log" ${ti}><span>Add a spend</span>${I.plus}</button>`;
+    const tdAct = first ? `<button type="button" class="ac-act first" data-act="td-tick" data-id="${first.id}" aria-label="Mark done: ${esc(first.what)}" ${ti}><i class="ac-ring" aria-hidden="true"></i><span>${esc(first.what)}</span></button>` : `<button type="button" class="ac-act" data-act="td-open" ${ti}><span>Open list</span>${I.chevR(18)}</button>`;
+    const add = `<button type="button" class="appcard add" data-act="tpl-browse" ${ti}>${ART.add}<b>Add an app</b></button>`;
+    return `<div class="hp-panel">${doFirst(preview)}</div><div class="apps-hrow"><h2 class="apps-h">Apps</h2></div>
+      <div class="appcards">${card("expenses", `RM ${rmShort(left)}`, "left today", expAct)}${card("todo", `${day.length}`, `due ${dayWord}`, tdAct)}${add}</div>`;
+  }
+  // Remind me: the item leaves the widget for that long (here, until Undo), as a pull-down menu under the button.
+  function rmOpen(btn) {
+    rmClose();
+    const d = display.getBoundingClientRect(), r = btn.getBoundingClientRect(), k = d.width / display.offsetWidth || 1;
+    const times = ["10 minutes", "30 minutes", "1 hour"];
+    display.insertAdjacentHTML("beforeend", `<div class="rm-catch" data-act="rm-close" aria-hidden="true"></div><div class="rm-menu" role="menu" aria-label="Remind me in" style="left: ${Math.round((r.left - d.left) / k)}px; top: ${Math.round((r.bottom - d.top) / k) + 8}px">${times.map((t) => `<button type="button" role="menuitem" data-act="df-remind-pick" data-key="${btn.dataset.key}">${t}</button>`).join("")}</div>`);
+    btn.setAttribute("aria-expanded", "true");
+    const m = display.querySelector(".rm-menu");
+    play(m, [{ opacity: 0, transform: "scale(.92)" }, { opacity: 1, transform: "none" }], { duration: 180, easing: "cubic-bezier(.2,.8,.2,1)" });
+    m.querySelector("button").focus({ preventScroll: true });
+  }
+  function rmClose(refocus) {
+    if (!display.querySelector(".rm-menu")) return;
+    display.querySelectorAll(".rm-catch, .rm-menu").forEach((el) => el.remove());
+    const b = display.querySelector('[data-act="df-remind"][aria-expanded="true"]');
+    if (b) { b.setAttribute("aria-expanded", "false"); if (refocus) b.focus({ preventScroll: true }); }
   }
   const others = () => null;
   // ==== To-do: Lim's two lists, Work and Personal. A week on a pager, then what's coming up ====================
@@ -1754,13 +2092,16 @@ table.ltable { table-layout: fixed; border-collapse: separate; border-spacing: 0
   };
   // A to-do: its check, its title, a Work to-do's type under it (where lists are mixed, its list and type: "Work · Task",
   // "Personal"), and its time as a soft badge on the right. (withList, a coloured list badge, is a leftover.)
-  function tdRow(x, withList, listCap) {
-    const cap = listCap ? `${TD_LISTS[x.list]}${x.list === "work" && x.type ? ` · ${esc(x.type)}` : ""}` : x.list === "work" && x.type ? esc(x.type) : "";
+  // bare: the week's list, which shows only what to do (founder, 16 Nov: no "Work · Task" under each); its tree shows
+  // the lists and types as headings instead, and a day only where a set spans days.
+  function tdRow(x, withList, listCap, dayCap, bare) {
+    const type = !bare && x.list === "work" && x.type ? esc(x.type) : "", dayW = dayCap && x.date ? (tdSame(x.date, TODAY) ? "Today" : tdSame(x.date, addDays(TODAY, 1)) ? "Tomorrow" : `${WD[x.date.getDay()]} ${x.date.getDate()} ${MON[x.date.getMonth()]}`) : "";
+    const cap = listCap && !bare ? `${TD_LISTS[x.list]}${type ? ` · ${type}` : ""}` : [dayW, type].filter(Boolean).join(" · ");
     const tags = `${withList ? `<i class="tag ${x.list}">${TD_LISTS[x.list]}</i>` : ""}${cap ? `<span class="cap">${cap}</span>` : ""}`;
     return `<div class="trow ${x.done ? "done" : ""}" role="button" tabindex="0" data-act="td-edit" data-id="${x.id}">
         <button type="button" class="tick" data-act="td-tick" data-id="${x.id}" aria-pressed="${x.done}" aria-label="${x.done ? "Mark not done" : "Mark done"}: ${esc(x.what)}">${I.tick}</button>
         <span class="tx"><span class="tt">${esc(x.what)}</span>${tags ? `<span class="tags">${tags}</span>` : ""}</span>
-        ${x.time ? `<span class="tbadge">${tdTime(x.time)}</span>` : ""}
+        ${x.time ? `<span class="tbadge">${tdTime(x.time)}</span>` : ""}<span class="tchev" aria-hidden="true">${I.chevR(18)}</span>
       </div>`;
   }
   // Card 1: the week as a table, four a row, Monday first (today reads "Today"), each day with how many Work and
@@ -1781,15 +2122,11 @@ table.ltable { table-layout: fixed; border-collapse: separate; border-spacing: 0
   // The week's month (the month its Thursday is in), then which week it is.
   function tdWeekLabel(w) {
     const a = tdWeekStart(w), b = addDays(a, 6);
-    return { month: MONTH[addDays(a, 3).getMonth()], name: w === 0 ? "This week" : w === 1 ? "Next week" : w === -1 ? "Last week" : a.getMonth() === b.getMonth() ? `${a.getDate()} – ${tdFull(b)}` : `${tdFull(a)} – ${tdFull(b)}` };
+    // This week by name; any other by its dates, "16 – 22 Nov" (founder, 16 Nov: name the week, as Calendar and Health do).
+    return { month: MONTH[addDays(a, 3).getMonth()], name: w === 0 ? "This week" : a.getMonth() === b.getMonth() ? `${a.getDate()} – ${b.getDate()} ${MON[b.getMonth()]}` : `${a.getDate()} ${MON[a.getMonth()]} – ${b.getDate()} ${MON[b.getMonth()]}` };
   }
-  const tdWeekTitle = (w) => { const l = tdWeekLabel(w); return `<span class="t"><b>${l.month}</b><small>${l.name}</small></span>`; };
-  // A dot for each week of the shown week's month (a week is its Thursday's month's), the shown one a longer orange dash.
-  function tdWeekDots(w) {
-    const mOf = (k) => addDays(tdWeekStart(k), 3), m = mOf(w), ks = [];
-    for (let k = w - 6; k <= w + 6; k++) { const t = mOf(k); if (t.getMonth() === m.getMonth() && t.getFullYear() === m.getFullYear()) ks.push(k); }
-    return `<div class="wk-dots" role="img" aria-label="Week ${ks.indexOf(w) + 1} of ${ks.length} in ${MONTH[m.getMonth()]}">${ks.map((k) => `<i class="${k === w ? "on" : ""}"></i>`).join("")}</div>`;
-  }
+  // Away from this week, a small Today button brings it back.
+  const tdWeekTitle = (w) => { const l = tdWeekLabel(w); return `<span class="t"><b>${l.month}</b><small>${l.name}${w ? `<button type="button" class="wk-today" data-act="td-wk-today">Today</button>` : ""}</small></span>`; };
   function tdWeekHead() {
     return `${tdWeekTitle(S.td.wk)}
       <span class="wk-sw"><button type="button" data-act="td-wk-prev" aria-label="Earlier week" ${S.td.wk <= TD_WMIN ? "disabled" : ""}>${I.back}</button><button type="button" data-act="td-wk-next" aria-label="Later week" ${S.td.wk >= TD_WMAX ? "disabled" : ""}>${I.chevR(20)}</button></span>`;
@@ -1799,10 +2136,25 @@ table.ltable { table-layout: fixed; border-collapse: separate; border-spacing: 0
     if (!preview && tdSetOn()) return tdSetList();
     const day = tdIso(S.td.day);
     if (!day) return "";
-    const its = tdOnDay(day), open = S.td.dayOpen;
+    const its = tdOnDay(day).slice().sort(tdByWhen), open = S.td.dayOpen;
     const head = `<span class="dn"><b>${tdSame(day, TODAY) ? "Today" : WEEKDAY[day.getDay()]}</b><small>${ord(day.getDate())} ${MON[day.getMonth()]}</small></span>${I.chevD}`;
-    const sec = (l) => { const xs = its.filter((x) => x.list === l); return xs.length ? `<div class="tsec">${TD_LISTS[l]}</div>${xs.map((x) => tdRow(x, false)).join("")}` : ""; };
-    return `${preview ? `<span class="dhead" aria-expanded="${open}">${head}</span>` : `<button type="button" class="dhead" data-act="td-day-fold" aria-expanded="${open}">${head}</button>`}${open ? `<div class="dbody">${its.length ? sec("work") + sec("personal") : `<div class="tnone">Nothing planned</div>`}</div>` : ""}`;
+    // One list in time order, Work and Personal together (founder, 15 Nov); the tree button groups it by list.
+    const body = !its.length ? `<div class="tnone art-none">${ART.calendar}<span>Nothing planned</span></div>` : !preview && S.td.group ? tdTree(its, false) : its.map((x) => tdRow(x, false, false, false, true)).join("");
+    return `${preview ? `<span class="dhead" aria-expanded="${open}">${head}</span>` : `<div class="dhrow"><button type="button" class="dhead" data-act="td-day-fold" aria-expanded="${open}">${head}</button>${open && its.length ? tdSortBtn() : ""}</div>`}${open ? `<div class="dbody">${body}</div>` : ""}`;
+  }
+  const tdSortBtn = () => `<button type="button" class="tsort" data-act="td-group" aria-pressed="${!!S.td.group}" aria-label="Group by list">${I.tree}</button>`;
+  // The tree: each list with how many of its to-dos are done ("1/2 · Work"); under Work, its types as smaller headings
+  // ("Meeting", "Task"…), each with its to-dos; Personal's to-dos straight under it.
+  function tdTree(xs, withDay) {
+    const rows = (g) => g.map((x) => tdRow(x, false, false, withDay, true)).join("");
+    return Object.keys(TD_LISTS).map((l) => {
+      const g = xs.filter((x) => x.list === l);
+      if (!g.length) return "";
+      const head = `<div class="tgrp"><span class="n">${g.filter((x) => x.done).length}/${g.length}</span><span class="n">·</span><b>${TD_LISTS[l]}</b></div>`;
+      if (l !== "work") return head + rows(g);
+      const types = [...TD_TYPES, null].map((t) => [t, g.filter((x) => (x.type || null) === t)]).filter(([, h]) => h.length);
+      return head + types.map(([t, h]) => `<div class="tsub">${t || "Other"}</div>${rows(h)}`).join("");
+    }).join("");
   }
   // The summary's sets. Overdue: not done and dated before today. Today and Tomorrow: dated that day. This week: the rest
   // of this week after tomorrow. Upcoming: today or later. An undated to-do is in none. One ticked while its set is
@@ -1828,7 +2180,7 @@ table.ltable { table-layout: fixed; border-collapse: separate; border-spacing: 0
     xs.forEach((x) => { const g = days[days.length - 1]; if (g && tdSame(g.day, x.date)) g.xs.push(x); else days.push({ day: x.date, xs: [x] }); });
     const head = `<span class="dn"><b class="${s === "overdue" ? "over" : ""}">${TD_SETS[s]}</b><small>${left ? tdToDos(left) : "All done"}</small></span>${I.chevD}`;
     const oneDay = s === "today" || s === "tomorrow";
-    return `<button type="button" class="dhead" data-act="td-set-fold" aria-expanded="${open}">${head}</button>${open ? `<div class="dbody">${days.length ? days.map((g) => `${oneDay ? "" : `<div class="tsec">${word(g.day)}</div>`}${g.xs.map((x) => tdRow(x, false, true)).join("")}`).join("") : `<div class="tnone">Nothing ${s === "week" ? "this week" : s}</div>`}</div>` : ""}`;
+    return `<div class="dhrow"><button type="button" class="dhead" data-act="td-set-fold" aria-expanded="${open}">${head}</button>${open && days.length ? tdSortBtn() : ""}</div>${open ? `<div class="dbody">${days.length ? S.td.group ? tdTree(xs, !oneDay) : days.map((g) => `${oneDay ? "" : `<div class="tsec">${word(g.day)}</div>`}${g.xs.map((x) => tdRow(x, false, false, false, true)).join("")}`).join("") : `<div class="tnone art-none">${ART.calendar}<span>Nothing ${s === "week" ? "this week" : s}</span></div>`}</div>` : ""}`;
   }
   // Above the week on To-do's page and Home: "You have 1 overdue item and 4 due today.", each count a button that shows
   // its set in the week's fold (on Home, on To-do's page). None today: tomorrow's; none tomorrow: the rest of this week's;
@@ -1852,7 +2204,6 @@ table.ltable { table-layout: fixed; border-collapse: separate; border-spacing: 0
     return `<div class="card week" data-card="1"><span class="cno">1</span>
         <div class="wk-head" ${preview ? "" : `id="td-wk-head"`}>${preview ? tdWeekTitle(0) : tdWeekHead()}</div>
         <div class="wk-pager" ${preview ? "" : `id="td-wk-pager"`}>${pages}</div>
-        <div ${preview ? "" : `id="td-wk-dots"`}>${tdWeekDots(preview ? 0 : S.td.wk)}</div>
         <div class="wk-day" ${preview ? "" : `id="td-wk-day"`}>${tdDayList(preview)}</div>
       </div>`;
   }
@@ -1953,6 +2304,34 @@ table.ltable { table-layout: fixed; border-collapse: separate; border-spacing: 0
     return `<div class="list">${Object.entries(TD_LISTS).map(([k, v]) => `<div class="li"><span>${v}</span><span class="x">${n(k)} to-dos</span></div>`).join("")}<div class="li"><span>Claude</span><span class="x">${S.claude ? "Connected" : "Not connected"}</span></div><div class="li"><span>Made from</span><span class="x">To-do template</span></div></div>`;
   }
   // Adding and editing a to-do.
+  // A row's preview, shared by every template: the app's band, then what matters, then the rest under "Show more".
+  function viewSheet(o) {
+    const row = ([k, v, bad]) => `<div class="mrow"><span class="k"><b>${k}</b></span><span class="v ${bad ? "over" : ""}">${esc(v)}</span></div>`, open = !!(S.sheet && S.sheet.more);
+    return `<div class="scrim" data-act="close"></div>
+      <div class="sheet-up read sv ${o.theme || ""}" role="dialog" aria-modal="true" aria-label="${o.label}">
+        <div class="sv-band ${o.app}">
+          <span class="grab" aria-hidden="true"></span>
+          <div class="tv-bar"><button type="button" class="x-btn sv-x" data-act="close" aria-label="Close">${I.close(16)}</button><button type="button" class="tv-edit sv-edit" ${o.edit}>Edit</button></div>
+          <span class="sv-app">${o.appName}</span>
+          <div class="sv-title">${o.tick || ""}<span class="t-title ${o.done ? "done" : ""}">${esc(o.title)}</span>${o.amount ? `<span class="ev-amt">${o.amount}</span>` : ""}</div>
+        </div>
+        ${o.rows.length ? `<div class="mlist">${o.rows.map(row).join("")}</div>` : ""}
+        ${o.more.length ? `<button type="button" class="sv-more" data-act="sv-more" aria-expanded="${open}">${open ? "Show less" : "Show more"}${I.chevD}</button><div class="mlist sv-extra" ${open ? "" : "hidden"}>${o.more.map(row).join("")}</div>` : ""}
+      </div>`;
+  }
+  function tdView(sh) {
+    const x = S.td.items.find((y) => y.id === sh.seq);
+    if (!x) return "";
+    const late = !x.done && x.date && isoOf(x.date) < isoOf(TODAY);
+    const when = x.date ? `${late ? "Overdue · " : ""}${tdDayWord(x.date)}${x.time ? `, ${tdTime(x.time)}` : ""}` : "";
+    return viewSheet({
+      theme: "td-theme", app: "todo", appName: "To-do", label: `To-do: ${esc(x.what)}`, title: x.what, done: x.done,
+      tick: `<button type="button" class="tick" data-act="td-view-tick" data-id="${x.id}" aria-pressed="${x.done}" aria-label="${x.done ? "Mark not done" : "Mark done"}">${I.tick}</button>`,
+      edit: `data-act="td-edit-open" data-id="${x.id}"`,
+      rows: when ? [["When", when, late]] : [],
+      more: [...(x.list === "work" && x.type ? [["Type", x.type]] : []), ["Saved in", `To-do › ${TD_LISTS[x.list]}`], ["Added", tdAgo(x.added)]],
+    });
+  }
   function tdSheet(sh) {
     const x = sh.seq ? S.td.items.find((y) => y.id === sh.seq) : null;
     S.td.draft = { list: x ? x.list : sh.list || "work", type: x ? x.type || "Task" : "Task" };
@@ -1960,7 +2339,7 @@ table.ltable { table-layout: fixed; border-collapse: separate; border-spacing: 0
     return `<div class="scrim" data-act="close"></div>
       <div class="sheet-up td-theme" role="dialog" aria-modal="true" aria-label="${x ? "Edit to-do" : "New to-do"}">
         <span class="grab" aria-hidden="true"></span>
-        <div class="sheet-h"><span class="t-title">${x ? "Edit to-do" : "New to-do"}</span><button type="button" class="x-btn" data-act="close" aria-label="Close">${I.close(16)}</button></div>
+        <div class="sheet-h"><span class="t-title">${x ? "Edit to-do" : "New to-do"}</span><button type="button" class="x-btn" data-act="${sh.from === "view" ? "td-edit-back" : "close"}" aria-label="${sh.from === "view" ? "Back to the to-do" : "Close"}">${I.close(16)}</button></div>
         <div class="field"><span class="lbl-sm">What</span><input id="td-what" maxlength="60" placeholder="Dentist" autocomplete="off" value="${x ? esc(x.what) : ""}"></div>
         <div class="field"><span class="lbl-sm">List</span><div class="chips" role="group" aria-label="List">${Object.entries(TD_LISTS).map(([k, v]) => `<button type="button" data-act="td-pick-list" data-l="${k}" aria-pressed="${dr.list === k}">${v}</button>`).join("")}</div></div>
         <div class="field" id="td-type-wrap" ${dr.list === "work" ? "" : "hidden"}><span class="lbl-sm">Type</span><div class="chips" role="group" aria-label="Type">${TD_TYPES.map((t) => `<button type="button" data-act="td-pick-type" data-t="${t}" aria-pressed="${dr.type === t}">${t}</button>`).join("")}</div></div>
@@ -1979,7 +2358,8 @@ table.ltable { table-layout: fixed; border-collapse: separate; border-spacing: 0
     const id = S.sheet.seq, dr = S.td.draft, fields = { list: dr.list, what, type: dr.list === "work" ? dr.type : null, date, time };
     if (id) Object.assign(S.td.items.find((y) => y.id === id), fields);
     else S.td.items.push({ id: S.td.items.reduce((m, y) => Math.max(m, y.id), 0) + 1, done: false, added: tdAt(TODAY, CLOCK), ...fields });
-    S.sheet = null;
+    // Edited from its preview: back to the preview, showing the change.
+    S.sheet = id && S.sheet.from === "view" ? { type: "td-view", seq: id } : null;
     render();
     toast(id ? "Saved" : `Saved to ${TD_LISTS[dr.list]}`);
   }
@@ -1992,8 +2372,6 @@ table.ltable { table-layout: fixed; border-collapse: separate; border-spacing: 0
   function tdWeekPaint() {
     const h = $("td-wk-head"), pg = $("td-wk-pager");
     if (h) h.innerHTML = tdWeekHead();
-    const dots = $("td-wk-dots");
-    if (dots) dots.innerHTML = tdWeekDots(S.td.wk);
     if (pg) [...pg.children].forEach((page) => { page.innerHTML = tdWeekTiles(Number(page.dataset.w), false); });
     const l = $("td-wk-day");
     if (l) l.innerHTML = tdDayList(false);
@@ -2090,6 +2468,7 @@ table.ltable { table-layout: fixed; border-collapse: separate; border-spacing: 0
     else if (act === "td-gear") { td.tab = td.tab === "settings" ? "overview" : "settings"; render(); view.scrollTop = 0; }
     else if (act === "td-dtab") { td.dtab = a.dataset.l; td.q = ""; render(); }
     else if (act === "td-wk-prev" || act === "td-wk-next") tdWeekGo(td.wk + (act === "td-wk-next" ? 1 : -1));
+    else if (act === "td-wk-today") tdWeekGo(0);
     else if (act === "td-mo-prev" || act === "td-mo-next") tdMonthGo(td.mo + (act === "td-mo-next" ? 1 : -1));
     else if (act === "td-cal-day") { if (tdCalSwiped) return; td.calDay = td.calDay === a.dataset.d ? null : a.dataset.d; td.calOpen = null; tdCalPaint(); tdFitCal(true); if (td.calDay) tdShowCalFoot(); }
     else if (act === "td-cal-list") {
@@ -2138,7 +2517,17 @@ table.ltable { table-layout: fixed; border-collapse: separate; border-spacing: 0
       if (x.done) { const t = $("toast"); t.innerHTML = `Done<button type="button" class="undo" data-act="td-undo">Undo</button>`; t.hidden = false; clearTimeout(toastTimer); toastTimer = setTimeout(() => { t.hidden = true; }, 4000); }
     }
     else if (act === "td-undo") { const x = td.items.find((y) => y.id === td.undo); if (x) x.done = false; td.undo = null; $("toast").hidden = true; render(); }
-    else if (act === "td-edit") { S.sheet = { type: "td-item", seq: Number(a.dataset.id) }; render(); }
+    else if (act === "td-edit") { S.sheet = { type: "td-view", seq: Number(a.dataset.id) }; render(); }
+    else if (act === "td-edit-open") { S.sheet = { type: "td-item", seq: Number(a.dataset.id), from: "view" }; render(); }
+    else if (act === "td-edit-back") { S.sheet = { type: "td-view", seq: S.sheet.seq }; render(); }
+    else if (act === "td-view-tick") {
+      const x = td.items.find((y) => y.id === Number(a.dataset.id));
+      x.done = !x.done; td.undo = x.done ? x.id : null;
+      render();
+      overlay.innerHTML = tdView(S.sheet);
+      if (x.done) play(overlay.querySelector(".sv-title .tick"), [{ transform: "scale(.7)" }, { transform: "scale(1.15)" }, { transform: "none" }], { duration: 260, easing: "ease-out" });
+    }
+    else if (act === "td-group") { td.group = !td.group; tdWeekPaint(); }
     else if (act === "td-add") { S.sheet = { type: "td-item", list: td.dtab }; render(); setTimeout(() => { const w = $("td-what"); if (w) w.focus({ preventScroll: true }); }, reduce ? 0 : 280); }
     else if (act === "td-pick-list") {
       td.draft.list = a.dataset.l;
@@ -2199,6 +2588,7 @@ table.ltable { table-layout: fixed; border-collapse: separate; border-spacing: 0
   // Switching apps from Home's header: the one before and after a tap on ‹ ›, a dot or a sideways swipe on the pager.
   const appArrows = (app, preview) => {
     const i = HOME_APPS.indexOf(app), ti = preview ? 'tabindex="-1"' : "";
+    if (app === "apps") return `<div class="hsw pill" role="group" aria-label="Pages"><button type="button" data-act="app-prev" aria-label="Previous page" disabled ${ti}>${I.back}</button><span>Home</span><button type="button" data-act="app-next" aria-label="Next page" ${ti}>${I.chevR(20)}</button></div>`;
     return `<div class="hsw" role="group" aria-label="Apps"><button type="button" data-act="app-prev" aria-label="Previous app" ${i === 0 ? "disabled" : ""} ${ti}>${I.back}</button><button type="button" data-act="app-next" aria-label="Next app" ${i === HOME_APPS.length - 1 ? "disabled" : ""} ${ti}>${I.chevR(20)}</button></div>`;
   };
   // The receipt's title and how many there are; Expenses' count opens its first table.
@@ -2217,9 +2607,19 @@ table.ltable { table-layout: fixed; border-collapse: separate; border-spacing: 0
 
   // ---- screens -------------------------------------------------------------------------------------------------
   const SCREENS = {
+    templates() {
+      const card = (k, name, say, to) => `<button type="button" class="tcard ${k}" data-act="tpl-open" data-to="${to}"><span class="tc-name">${name}</span><span class="tc-say">${say}</span><span class="tc-on">Added</span></button>`;
+      return `<div class="scr tpl tpls">
+        <div class="topbar">${backBtn()}</div>
+        <h1 class="t-display">Templates</h1>
+        <p class="tpls-sub">Ready-made apps. Pick one and start adding.</p>
+        ${card("expenses", "Expenses", "Your pay month, what's left today and every spend.", "template")}${card("todo", "To-do", "Work and personal to-dos, a week at a time.", "todoTpl")}
+        <p class="tpl-more">More templates soon.</p>
+      </div>`;
+    },
     todoTpl() {
       return `<div class="scr tpl">
-        <div class="lead"></div>
+        ${S.stack.length > 1 ? `<div class="topbar">${backBtn()}</div>` : `<div class="lead"></div>`}
         <h1 class="t-display">To-do</h1>
         <div class="byline">Storelah · New</div>
         <div class="preview-phone" role="img" aria-label="To-do on Home: this week, then what was added most recently"><div class="preview-screen" inert><span class="preview-island"></span><div class="preview-inner"><div class="home td-theme">${tdHomePreview()}</div></div></div></div>
@@ -2516,6 +2916,16 @@ table.ltable { table-layout: fixed; border-collapse: separate; border-spacing: 0
     const open = S.calItem === `${S.calDay}:${k}`;
     return `<div class="cal-card"><button type="button" class="cal-head" data-act="cal-item" data-k="${k}" aria-expanded="${open}"><span class="nm">${esc(it.what)}${it.type === "out" ? `<small>Commitment</small>` : ""}</span><span class="right"><span class="amt">${signOf(it.type === "out" ? "commit" : "in", it.amount > 0)}${it.type === "out" ? `RM ${rmShort(Math.abs(it.amount))}` : moneyIn(it.amount)}</span>${I.chevD}</span></button>${open ? `<div class="cal-more">${calDetails(it, day).map(([a, b]) => `<div><span>${a}</span><span>${esc(b)}</span></div>`).join("")}</div>` : ""}</div>`;
   }
+  // A day's commitments as one list, as its spending is (founder, 16 Nov): each one with its amount (a tap opens its
+  // details under it), then "Total commitments".
+  function commitCard(outs, day) {
+    const total = outs.reduce((t, [it]) => t + Math.abs(it.amount), 0);
+    const list = outs.map(([it, k]) => {
+      const open = S.calItem === `${S.calDay}:${k}`;
+      return `<div class="sr" role="button" tabindex="0" data-act="cal-item" data-k="${k}" aria-expanded="${open}"><span>${esc(it.what)}${it.expected ? "<small>Expected</small>" : ""}</span><span>RM ${rmShort(Math.abs(it.amount))}</span></div>${open ? `<div class="sr-more">${calDetails(it, day).map(([a, b]) => `<div><span>${a}</span><span>${esc(b)}</span></div>`).join("")}</div>` : ""}`;
+    }).join("");
+    return `<div class="cal-card"><div class="cal-more spent-rows spent-all">${list}</div><div class="cal-total"><span>Total commitments</span><span class="amt">${signOf("commit", false)}RM ${rmShort(total)}</span></div></div>`;
+  }
   // A day's spending, opened in place: one row per thing bought, each opening its own entry.
   function spentCard(day, v) {
     const open = S.calItem === `${S.calDay}:spent`;
@@ -2531,7 +2941,8 @@ table.ltable { table-layout: fixed; border-collapse: separate; border-spacing: 0
     const row = (name, amount, kind, note) => `<div class="r"><span>${name}${note ? `<small>${note}</small>` : ""}</span><span class="amt">${amount ? signOf(kind, amount > 0) : ""}${kind === "in" ? moneyIn(amount) : `RM ${rmShort(Math.abs(amount))}`}</span></div>`;
     if (day && day >= payStart(o) && day <= payEnd(o)) {
       const head = `<div class="cal-dayhead"><b>${ord(day.getDate())} ${MONTH[day.getMonth()]}</b></div>`;
-      const items = head + (map.get(S.calDay) || []).map((it, k) => calItemCard(it, k, day)).join("");
+      const its = (map.get(S.calDay) || []).map((it, k) => [it, k]), outs = its.filter(([it]) => it.type === "out");
+      const items = head + its.filter(([it]) => it.type !== "out").map(([it, k]) => calItemCard(it, k, day)).join("") + (outs.length ? commitCard(outs, day) : "");
       if (!canSpend(day)) return items;
       const v = spentOn(day);
       return `${items}${v > 0
@@ -2736,6 +3147,19 @@ table.ltable { table-layout: fixed; border-collapse: separate; border-spacing: 0
         <div class="field"><span class="lbl-sm">${x && x.amount < 0 ? "Taken off" : "Amount"}</span><label class="money-field small" id="f-amt-wrap"><span>RM</span><input id="f-amt" data-money="int" inputmode="numeric" autocomplete="off" aria-label="Amount in ringgit" value="${x ? rm(Math.abs(x.amount)) : ""}"></label></div>
         <div class="field"><span class="lbl-sm">Date</span><input id="f-date" type="date" ${S.firstO === 0 ? `min="${isoOf(payStart(0))}"` : ""} max="${isoOf(today())}" value="${isoOf(x ? x.date : today())}"></div>${x ? editedField(editedWord(x, x.date)) : ""}`, !!x);
     },
+    // A spend or a money-in row, read first: Close and Edit on top, what and how much, then its details.
+    "entry-view"(sh) {
+      const money = sh.kind === "money", x = (money ? S.money : S.entries).find((y) => y.seq === sh.seq);
+      if (!x) return "";
+      const amt = `${x.amount < 0 ? "−" : ""}RM ${rm2(Math.abs(x.amount))}`;
+      return viewSheet({
+        app: "expenses", appName: "Expenses", label: `${money ? "Money in" : "Spend"}: ${esc(x.what)}`, title: x.what, amount: amt, edit: `data-act="ev-edit"`,
+        rows: money ? [["Date", fmtDY(x.date)]] : [["When", `${dayWord(x)}, ${timeWord(x.at)}`], ["Category", x.cat]],
+        more: money
+          ? [["Added by", x.by === "you" ? "You" : "The app"], ["Saved in", "Expenses › Money in"], ["Last edited", editedWord(x, x.date)]]
+          : [["Saved in", "Expenses › Spending"], ["Last edited", editedWord(x, entryDate(x))]],
+      });
+    },
     // A row the app added: it can only be read, and added to.
     "money-app"(sh) {
       const x = S.money.find((m) => m.seq === sh.seq);
@@ -2820,6 +3244,7 @@ table.ltable { table-layout: fixed; border-collapse: separate; border-spacing: 0
     },
   };
   SHEETS["td-item"] = tdSheet;
+  SHEETS["td-view"] = tdView;
   SHEETS["other-entry"] = (sh) => {
     const [title, , value, edited] = others().RECENT[sh.app].rows[sh.seq - 1];
     const rows = value ? [sh.app === "todo" ? ["Due", value.replace("Due ", "")] : [value.endsWith("kg") ? "Weight" : "Time", value]] : [];
@@ -3288,7 +3713,8 @@ table.ltable { table-layout: fixed; border-collapse: separate; border-spacing: 0
     S.money.push({ seq: nextSeq(S.money), date, at: CLOCK, what, amount: amt, by: "you", kind: "once", edited: { date: TODAY, at: CLOCK }, fresh: true });
     return done(said);
   }
-  function done(msg) { S.sheet = null; render(); toast(msg); }
+  // Saved: back to its preview when it was edited from one.
+  function done(msg) { const v = S.sheet && S.sheet.from === "view" && S.sheet.seq ? S.sheet : null; S.sheet = v ? { type: "entry-view", kind: v.type === "add-money" ? "money" : "spend", seq: v.seq } : null; render(); toast(msg); }
   let toastTimer;
   function toast(msg, undo = false) {
     const t = $("toast");
@@ -3321,6 +3747,8 @@ table.ltable { table-layout: fixed; border-collapse: separate; border-spacing: 0
   let lastRoute = null, lastSheet = null, lastKey = null;
   const routeNow = () => (S.nav === "notifications" ? "notifications" : S.stack[S.stack.length - 1]);
   function render(dir) {
+    if (MIC.phase !== "idle" && !MIC.nav) micCancel();
+    rmClose();
     const route = routeNow();
     const key = route === "app" ? `app:${S.tab}` : route === "todo" ? `todo:${S.td.tab}` : route;
     const same = key === lastKey;
@@ -3342,7 +3770,8 @@ table.ltable { table-layout: fixed; border-collapse: separate; border-spacing: 0
     $("tab-notif").classList.toggle("on", S.nav === "notifications");
     $("tab-notif").setAttribute("aria-selected", String(S.nav === "notifications"));
     display.classList.toggle("sb-dark", route === "notifications");
-    display.classList.toggle("sb-solid", route === "template" || route === "todoTpl" || route === "home" || SETUP.has(route));
+    display.classList.toggle("on-home", route === "home");
+    display.classList.toggle("sb-solid", route === "template" || route === "todoTpl" || route === "templates" || route === "home" || SETUP.has(route));
     display.classList.toggle("ground-dark", route === "notifications" || route === "home");
     const sheetKey = S.sheet ? `${S.sheet.type}:${S.sheet.seq || ""}:${S.claude}` : null;
     openRow = null;
@@ -3351,7 +3780,10 @@ table.ltable { table-layout: fixed; border-collapse: separate; border-spacing: 0
       overlay.innerHTML = S.sheet ? SHEETS[S.sheet.type](S.sheet) : "";
       if (S.sheet) {
         mountSheet();
-        play(overlay.querySelector(".sheet-up"), [{ transform: "translateY(100%)" }, { transform: "none" }], { duration: 260, easing: "cubic-bezier(.2,.8,.2,1)" });
+        // A to-do's preview and its edit swap in place; any other sheet rises.
+        const pair = /^(td-view|td-item|entry-view|add-spend|add-money):/;
+        const swap = lastSheet && pair.test(lastSheet) && pair.test(sheetKey) && lastSheet.split(":")[1] === sheetKey.split(":")[1];
+        if (!swap) play(overlay.querySelector(".sheet-up"), [{ transform: "translateY(100%)" }, { transform: "none" }], { duration: 260, easing: "cubic-bezier(.2,.8,.2,1)" });
       }
     }
     lastRoute = route;
@@ -3621,6 +4053,8 @@ table.ltable { table-layout: fixed; border-collapse: separate; border-spacing: 0
   }
   function paintDock() {
     const pg = routeNow() === "home" ? $("hpager") : null;
+    // Home's grey panel: full on the apps page, fading as the pager slides to the next.
+    display.style.setProperty("--hpf", pg && S.homeApp !== undefined ? String(Math.max(0, 1 - pg.scrollLeft / (pageLeft(pg, 1) || 1))) : "0");
     if (!pg || pg.children.length < 2) { dock.style.removeProperty("--paper"); dock.style.removeProperty("--paper-clear"); return; }
     const f = Math.max(0, Math.min(pg.children.length - 1, pg.scrollLeft / (pageLeft(pg, 1) || 1))), i = Math.min(pg.children.length - 2, Math.floor(f)), p = f - i;
     const rgb = (el) => getComputedStyle(el).backgroundColor.match(/[\d.]+/g).slice(0, 3).map(Number);
@@ -3652,7 +4086,7 @@ table.ltable { table-layout: fixed; border-collapse: separate; border-spacing: 0
       }, 90);
     }, { passive: true });
     let x0 = null;
-    pg.addEventListener("pointerdown", (e) => { x0 = e.pointerType === "touch" ? null : e.clientX; });
+    pg.addEventListener("pointerdown", (e) => { x0 = e.pointerType === "touch" || e.target.closest(".dofirst") ? null : e.clientX; });
     pg.addEventListener("pointercancel", () => { x0 = null; });
     pg.addEventListener("pointerup", (e) => {
       if (x0 == null) return;
@@ -3696,7 +4130,408 @@ table.ltable { table-layout: fixed; border-collapse: separate; border-spacing: 0
     view.scrollTop = 0;
   }
 
+  // ---- The mic, as the app has it, with one example ---------------------------------------------------------------
+  // A tap on the dock's mic, on any screen, plays one capture in the app's own steps and words, starting where it was
+  // tapped. On Home's app pages the band turns into the listening card: "Listening" with a light passing through it,
+  // the time so far, the words as they are said and the voice as it is heard (Listening.tsx). Anywhere else the page
+  // blurs behind a veil and the words and the voice are drawn above the mic with "Tap to send" (Veil.tsx,
+  // Waveform.tsx). The words come from live speech-to-text (planned: Soniox stt-rt-v5, English, Malay, Mandarin and
+  // Cantonese, in its own MR; this board shows English). The mic is the stop button meanwhile
+  // (StopFace.tsx). Sent, the capture says the step the server is on (capture-stage.ts): as a row at the top of the band
+  // on an app page, else as a card floating above the mic (JobCardStack.tsx); the ring turns only while the app is not
+  // yet decided. Once it is ("Saving to To-do", capture-stage.ts's routed step), Home goes to To-do at once and the
+  // row is set down at the top of its list, where it saves, ticks "Saved to To-do", rests, and its paper crumples into
+  // a ball that flies into the app's name, which lights up blue (bin.ts, BinFlight.tsx). Then the to-do is in the list.
+  //
+  // Proposed (founder, 10 Nov): touch and hold the mic for MIC_HOLD_MS (UIKit's own long-press time) and a drawer rises
+  // from it, writing the words as they are said; letting go collapses it back into the mic and the capture goes on as
+  // above, already knowing what was said. A tap still records as it does today (gestures.md: hold reveals more; give
+  // people more than one way).
+  const MIC = { phase: "idle", run: 0, timers: [], wave: null, clock: null, t0: 0, mode: "band", app: null, nav: false, holdTimer: null, swallow: false };
+  const MIC_HOLD_MS = 500;
+  // Said live, nothing is left to work out once sent.
+  // Each stage: its word while it works, how long it takes here, its word once done.
+  const MIC_LIVE_STEPS = [["Sending", 600, "Sent"], ["Understanding", 1200, "Understood"], ["Saving", 900, "Saved"]];
+  const MIC_SAY = { heard: "Call the dentist tomorrow at 10am", what: "Call the dentist", list: "personal", day: 1, time: "10:00" };
+  const MIC_BARS = 36;
+  const MIC_TICK = `<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9.5"/><path d="m8 12.4 2.7 2.7L16.2 9.5"/></svg>`;
+  const micRowHtml = (title, words, lead) => `${lead ? `<span class="mic-lead">${lead}</span>` : ""}<span class="mic-tx"><span class="tt">${esc(title)}</span><span class="cap">${esc(words)}</span></span>`;
+  function micLater(fn, ms) { const run = MIC.run; MIC.timers.push(setTimeout(() => { if (MIC.run === run) fn(); }, ms)); }
+  function micClear() { MIC.timers.forEach(clearTimeout); MIC.timers = []; clearInterval(MIC.wave); clearInterval(MIC.clock); MIC.wave = MIC.clock = null; cancelAnimationFrame(MIC.raf); }
+  const micGone = () => display.querySelectorAll(".mic-ball, .mic-veil, .mic-float, .mic-job, .mic-dim, .mic-drawer").forEach((el) => el.remove());
+  function micCancel() {
+    MIC.run++; micClear(); MIC.phase = "idle"; clearTimeout(MIC.holdTimer);
+    dock.classList.remove("rec", "hold"); dock.querySelector(".orb").setAttribute("aria-label", "Record");
+    micGone();
+  }
+  const micBand = (app) => view.querySelector(`.hslide[data-app="${app}"] .paper`);
+  // Draws a screen of the app's own (going Home, say) without that ending the run under way.
+  function micRender(dir) { MIC.nav = true; try { render(dir); } finally { MIC.nav = false; } }
+  function micTap() {
+    if (MIC.swallow) { MIC.swallow = false; return; }
+    if (MIC.phase === "rec") return micStop();
+    if (MIC.phase !== "idle") return;
+    micWhere();
+    micStart();
+  }
+  // Where the capture is drawn: in the band on Home's app pages, else floating over the page.
+  function micWhere() {
+    MIC.run++;
+    const home = routeNow() === "home" && !S.sheet;
+    MIC.mode = home && S.homeApp !== "apps" ? "band" : "float";
+    MIC.app = MIC.mode === "band" ? S.homeApp : null;
+  }
+  // The voice, newest at the right: words come in bursts with short pauses between them. Louder is taller (and, over
+  // the veil, darker).
+  function micListen(bars, tall, ink) {
+    const lv = new Array(MIC_BARS).fill(0);
+    let k = 0;
+    MIC.wave = setInterval(() => {
+      k++;
+      const talking = Math.sin(k / 3.1) + Math.sin(k / 1.7) > -0.4;
+      lv.shift(); lv.push(talking ? 0.25 + Math.random() * 0.75 : Math.random() * 0.08);
+      bars.forEach((b, i) => { b.style.height = `${Math.max(tall / 10, lv[i] * tall)}px`; if (ink) b.style.opacity = String(0.35 + 0.65 * lv[i]); });
+    }, 90);
+  }
+  function micStart() {
+    MIC.phase = "rec"; MIC.t0 = Date.now();
+    dock.classList.add("rec"); dock.querySelector(".orb").setAttribute("aria-label", "Stop and send");
+    if (MIC.mode === "band") {
+      const band = micBand(MIC.app);
+      if (!band) return micCancel();
+      band.innerHTML = `<div class="rhead mic-head"><span class="rt mic-word" role="heading" aria-level="2">Listening</span><span class="rc mic-time" aria-label="Recording for 0:00">0:00</span></div>
+        <div class="mic-card"><p class="mic-live" aria-live="polite"></p><div class="mic-wave" role="img" aria-label="Microphone level">${"<i></i>".repeat(MIC_BARS)}</div><p class="mic-tip">Tap the button to send</p></div>`;
+      fitHome(false);
+      // The card stands clear of the dock, as the app's band shows it.
+      const over = band.querySelector(".mic-card").getBoundingClientRect().bottom - (display.getBoundingClientRect().bottom - 96);
+      if (over > 0) view.scrollBy({ top: over, behavior: reduce ? "auto" : "smooth" });
+      micListen([...band.querySelectorAll(".mic-wave i")], 48, false);
+      micWords(band.querySelector(".mic-live"));
+      const time = band.querySelector(".mic-time");
+      MIC.clock = setInterval(() => {
+        const t = `0:${String(Math.floor((Date.now() - MIC.t0) / 1000)).padStart(2, "0")}`;
+        time.textContent = t; time.setAttribute("aria-label", `Recording for ${t}`);
+      }, 250);
+    } else {
+      // The page steps back behind a veil; the voice is drawn just above the mic.
+      display.insertAdjacentHTML("beforeend", `<div class="mic-veil" aria-hidden="true"></div><div class="mic-float"><p class="mic-live" aria-live="polite"></p><div class="mic-wave ink" role="img" aria-label="Microphone level">${"<i></i>".repeat(MIC_BARS)}</div><p class="mic-tip">Tap to send</p></div>`);
+      micListen([...display.querySelectorAll(".mic-float .mic-wave i")], 44, true);
+      micWords(display.querySelector(".mic-float .mic-live"));
+    }
+    // Left alone, the demo sends itself.
+    micLater(micStop, 7000);
+  }
+  function micStop() {
+    if (MIC.phase !== "rec") return;
+    clearInterval(MIC.wave); clearInterval(MIC.clock); MIC.wave = MIC.clock = null;
+    MIC.phase = "send";
+    dock.classList.remove("rec"); dock.querySelector(".orb").setAttribute("aria-label", "Record");
+    // What was said is already known, written live as it was said.
+    micSend(MIC_SAY.heard, MIC_LIVE_STEPS, -1);
+  }
+  // Sent: the capture names the step the server is on. `heardAt`: the step at which what was said is known (-1: known
+  // already, said live).
+  // The capture card: what was said, the percentage, the wave bar with a checkpoint per stage, the stage words.
+  function cjCreate(title, steps) {
+    display.insertAdjacentHTML("beforeend", `<div class="mic-job" role="status"><div class="cj-top"><span class="cj-said">${esc(title)}</span><span class="cj-pct">0%</span></div><svg class="cj-svg" aria-hidden="true"></svg><div class="cj-labels" aria-hidden="true"></div><span class="cj-sr" aria-live="polite">${esc(steps[0][0])}</span></div>`);
+    const el = display.querySelector(".mic-job"), svg = el.querySelector(".cj-svg"), W = svg.getBoundingClientRect().width || 320, n = steps.length;
+    // The path: a gentle wave, two swells across, as a voice rises and falls.
+    const pts = [];
+    for (let k = 0; k <= 72; k++) pts.push(`${k ? "L" : "M"}${(8 + ((W - 16) * k) / 72).toFixed(1)} ${(20 + 6 * Math.sin((k / 72) * Math.PI * 4)).toFixed(1)}`);
+    const d = pts.join(" ");
+    svg.setAttribute("viewBox", `0 0 ${W} 40`);
+    svg.innerHTML = `<defs><linearGradient id="cj-g" x1="0" x2="1" y1="0" y2="0"><stop class="cj-g0" offset="0"/><stop class="cj-g1" offset="1"/></linearGradient></defs><path class="cj-trk" d="${d}"/><path class="cj-fill" d="${d}" pathLength="100"/>`;
+    const trk = svg.querySelector(".cj-trk"), L = trk.getTotalLength(), labels = el.querySelector(".cj-labels");
+    steps.forEach(([now, , done], i) => {
+      const pt = trk.getPointAtLength((L * (i + 1)) / n);
+      svg.insertAdjacentHTML("beforeend", `<g class="cj-node"><circle cx="${pt.x}" cy="${pt.y}" r="8"/><path d="M${pt.x - 3.4} ${pt.y + 0.2}l2.3 2.3 4.6-4.8"/></g>`);
+      labels.insertAdjacentHTML("beforeend", `<span class="${i === n - 1 ? "end" : ""}" style="left:${i === n - 1 ? W : pt.x}px">${i ? esc(done) : esc(now)}</span>`);
+    });
+    svg.insertAdjacentHTML("beforeend", `<circle class="cj-halo" r="11" cx="8" cy="20"/><circle class="cj-head" r="6" cx="8" cy="20"/>`);
+    Object.assign(el, { cj: { trk, L, n, steps, nodes: [...svg.querySelectorAll(".cj-node")], labels: [...labels.children], fill: svg.querySelector(".cj-fill"), head: svg.querySelector(".cj-head"), halo: svg.querySelector(".cj-halo"), pct: el.querySelector(".cj-pct"), sr: el.querySelector(".cj-sr"), stage: -1, p: 0 } });
+    return el;
+  }
+  function cjDraw(el, p, stage) {
+    const c = el.cj;
+    c.p = p;
+    c.fill.style.strokeDashoffset = String(100 - p * 100);
+    const pt = c.trk.getPointAtLength(c.L * p);
+    for (const k of [c.head, c.halo]) { k.setAttribute("cx", pt.x); k.setAttribute("cy", pt.y); }
+    c.pct.textContent = `${Math.round(p * 100)}%`;
+    if (stage !== c.stage) {
+      c.stage = stage;
+      c.labels.forEach((lab, k) => {
+        lab.className = (k === c.n - 1 ? "end " : "") + (k < stage ? "on" : k === stage ? "now" : "");
+        lab.textContent = k < stage ? c.steps[k][2] : c.steps[k][0];
+      });
+      c.sr.textContent = c.steps[Math.min(stage, c.n - 1)][0];
+    }
+  }
+  // A checkpoint reached: it fills, its tick shows and it pops.
+  function cjPop(el, k) {
+    const node = el.cj.nodes[k];
+    if (!node || node.classList.contains("on")) return;
+    node.classList.add("on");
+    if (!reduce) node.animate([{ transform: "scale(.6)" }, { transform: "scale(1.35)", offset: 0.55 }, { transform: "none" }], { duration: 320, easing: "cubic-bezier(.2,.8,.2,1)" });
+  }
+  // Each stage rushes, then creeps up to 86% of its share; the next stage opens with a quick snap to the checkpoint.
+  function cjRun(el, sched) {
+    const run = MIC.run, n = el.cj.n, seg = 1 / n;
+    const tick = (now) => {
+      if (MIC.run !== run || !el.isConnected || el.cj.finishing) return;
+      let i = sched.findIndex((s) => now < s.S + s.d);
+      if (i < 0) i = n - 1;
+      const s = sched[i], u = Math.min(1, Math.max(0, (now - s.S) / s.d)), since = now - s.S;
+      let p = i * seg + seg * 0.86 * (1 - Math.pow(1 - u, 2.4));
+      if (i > 0) p -= seg * 0.14 * Math.pow(1 - Math.min(1, since / 220), 3);
+      if (i > 0 && since > 120) cjPop(el, i - 1);
+      cjDraw(el, Math.max(el.cj.p, p), i);
+      MIC.raf = requestAnimationFrame(tick);
+    };
+    MIC.raf = requestAnimationFrame(tick);
+  }
+  // Saved: the bar runs to the end, the last checkpoint pops and it all turns green.
+  function cjFinish(el, then) {
+    const c = el.cj, from = c.p, t0 = performance.now(), run = MIC.run;
+    c.finishing = true;
+    cancelAnimationFrame(MIC.raf);
+    const step = (now) => {
+      if (MIC.run !== run || !el.isConnected) return;
+      const u = reduce ? 1 : Math.min(1, (now - t0) / 280);
+      cjDraw(el, from + (1 - from) * (1 - Math.pow(1 - u, 3)), c.n - 1);
+      if (u < 1) { MIC.raf = requestAnimationFrame(step); return; }
+      for (let k = 0; k < c.n; k++) cjPop(el, k);
+      el.classList.add("done");
+      cjDraw(el, 1, c.n);
+      then();
+    };
+    MIC.raf = requestAnimationFrame(step);
+  }
+  function micSend(title, steps, heardAt) {
+    MIC.phase = "send";
+    // On an app's page its list gets its own rows back; elsewhere the veil clears at once.
+    if (MIC.mode === "band") { const band = micBand(MIC.app); if (!band) return micCancel(); band.innerHTML = entriesHtml(MIC.app, false); fitHome(false); }
+    const veil = display.querySelector(".mic-veil");
+    if (veil) { veil.style.transition = "opacity .15s ease"; veil.style.opacity = "0"; setTimeout(() => veil.remove(), 160); }
+    display.querySelectorAll(".mic-float").forEach((el) => el.remove());
+    const card = cjCreate(title, steps);
+    play(card, [{ opacity: 0, transform: "translateY(8px) scale(.98)" }, { opacity: 1, transform: "none" }], { duration: 220, easing: "cubic-bezier(.2,.8,.2,1)" });
+    MIC.row = card;
+    // The last stage names the app: it is decided, and Home glides there under the card, which stays where it is.
+    const decided = steps.length - 1, moving = !(MIC.mode === "band" && MIC.app === "todo"), t0 = performance.now(), sched = [];
+    let at = 0;
+    steps.forEach(([, ms], i) => {
+      const d = i === decided && moving ? ms + 1100 : ms;
+      sched.push({ S: t0 + at, d });
+      if (i === heardAt) micLater(() => { card.querySelector(".cj-said").textContent = MIC_SAY.heard; }, at);
+      if (i === decided && moving) micLater(micGlide, at);
+      at += d;
+    });
+    cjRun(card, sched);
+    micLater(micFiled, at);
+  }
+  function micFiled() {
+    const card = MIC.row;
+    MIC.phase = "filed";
+    cjFinish(card, () => micLater(() => micSetDown(card), 700));
+  }
+  function micGlide() {
+    MIC.phase = "move";
+    let wait = 0;
+    if (routeNow() !== "home" || S.sheet) { S.sheet = null; S.nav = "apps"; S.stack = ["home"]; micRender("back"); wait = 120; }
+    if (S.homeApp !== "todo") micLater(() => homeGo(HOME_APPS.indexOf("todo")), wait);
+  }
+  // Saved, the card travels down into the top of To-do's list and becomes its row, ticked; then it goes into the name.
+  function micSetDown(from) {
+    const band = micBand("todo");
+    if (!band) return micCancel();
+    MIC.phase = "set";
+    view.scrollTo({ top: 0, behavior: "auto" });
+    band.innerHTML = entriesHtml("todo", false);
+    band.querySelector(".rlist").insertAdjacentHTML("afterbegin", `<div class="mic-row ok" role="status">${micRowHtml(MIC_SAY.what, "Saved to To-do", MIC_TICK)}</div>`);
+    fitHome(false);
+    const row = band.querySelector(".mic-row");
+    MIC.row = row;
+    // The page left behind gets its own list back.
+    if (MIC.mode === "band" && MIC.app !== "todo") { const was = micBand(MIC.app); if (was) was.innerHTML = entriesHtml(MIC.app, false); }
+    if (from && from.isConnected && !reduce) {
+      const box = display.getBoundingClientRect(), a = from.getBoundingClientRect(), b = row.getBoundingClientRect();
+      row.style.opacity = "0";
+      from.animate([
+        { left: `${a.left - box.left}px`, top: `${a.top - box.top}px`, width: `${a.width}px`, height: `${a.height}px`, opacity: 1 },
+        { left: `${b.left - box.left - 12}px`, top: `${b.top - box.top}px`, width: `${b.width + 24}px`, height: `${b.height}px`, opacity: 1, offset: 0.7 },
+        { left: `${b.left - box.left - 12}px`, top: `${b.top - box.top}px`, width: `${b.width + 24}px`, height: `${b.height}px`, opacity: 0 },
+      ], { duration: 420, easing: "cubic-bezier(.2,.8,.2,1)", fill: "forwards" });
+      from.style.bottom = "auto";
+      from.style.overflow = "hidden";
+      micLater(() => { row.style.transition = "opacity .14s ease"; row.style.opacity = "1"; play(row.querySelector(".mic-lead"), [{ transform: "scale(.6)" }, { transform: "scale(1.12)" }, { transform: "none" }], { duration: 260, easing: "ease-out" }); }, 300);
+      micLater(() => from.remove(), 440);
+    } else {
+      if (from && from.isConnected) from.remove();
+      play(row, [{ opacity: 0, transform: "translateY(-14px)" }, { opacity: 1, transform: "none" }], { duration: 260, easing: "cubic-bezier(.2,.8,.2,1)" });
+    }
+    micLater(() => micBin(row), 1500);
+  }
+  function micBin(row) {
+    MIC.phase = "bin";
+    const name = $("home-title"), box = display.getBoundingClientRect(), r = row.getBoundingClientRect();
+    const done = () => {
+      micClear(); MIC.phase = "idle";
+      micGone();
+      S.td.items.push({ id: S.td.items.reduce((m, y) => Math.max(m, y.id), 0) + 1, list: MIC_SAY.list, what: MIC_SAY.what, type: null, date: addDays(TODAY, MIC_SAY.day), time: MIC_SAY.time, done: false, added: tdNow() });
+      render();
+    };
+    // Reduce Motion: the row fades in place, then the name glows blue and back.
+    if (reduce || !name) {
+      row.style.transition = "opacity .2s"; row.style.opacity = "0";
+      if (name) micLater(() => { name.classList.add("mic-glow"); micLater(() => name.classList.remove("mic-glow"), 450); }, 200);
+      return micLater(done, 950);
+    }
+    const to = name.getBoundingClientRect(), shown = to.bottom > box.top + 50 && to.top < box.bottom;
+    const x0 = r.left - box.left, y0 = r.top - box.top, cx = x0 + r.width / 2, cy = y0 + r.height / 2;
+    const tx = to.left - box.left + Math.min(to.width, 96) / 2, ty = to.top - box.top + to.height / 2;
+    const ball = document.createElement("div");
+    ball.className = "mic-ball";
+    ball.style.cssText = `left:${x0}px;top:${y0}px;width:${r.width}px;height:${r.height}px`;
+    display.appendChild(ball);
+    row.style.visibility = "hidden";
+    // Crumple (300 ms): the paper squashes and folds into a 28 pt ball where the row was.
+    ball.animate([
+      { left: `${x0}px`, top: `${y0}px`, width: `${r.width}px`, height: `${r.height}px`, borderRadius: "12px", transform: "rotate(0deg)" },
+      { left: `${cx - 40}px`, top: `${cy - 22}px`, width: "80px", height: "44px", borderRadius: "18px", transform: "rotate(-8deg)", offset: 0.55 },
+      { left: `${cx - 14}px`, top: `${cy - 14}px`, width: "28px", height: "28px", borderRadius: "50%", transform: "rotate(14deg)" },
+    ], { duration: 300, easing: "cubic-bezier(.4,0,.2,1)", fill: "forwards" });
+    // No name on screen: the ball drops a little and fades (260 ms).
+    if (!shown) {
+      micLater(() => { ball.animate([{ transform: "rotate(14deg)", opacity: 1 }, { transform: "translateY(24px) rotate(40deg)", opacity: 0 }], { duration: 260, easing: "ease-in", fill: "forwards" }); micLater(done, 280); }, 300);
+      return;
+    }
+    // Fly (520 ms): an arc rising 72 pt above the straight line, landing at 0.45 of its size in the name.
+    micLater(() => {
+      const frames = [];
+      for (let i = 0; i <= 12; i++) {
+        const t = i / 12, x = (tx - cx) * t, y = (ty - cy) * t - 4 * 72 * t * (1 - t), sc = 1 - 0.55 * t;
+        frames.push({ transform: `translate(${x}px, ${y}px) rotate(${14 + 300 * t}deg) scale(${sc})`, opacity: t > 0.9 ? 1 - (t - 0.9) * 10 : 1 });
+      }
+      const fly = ball.animate(frames, { duration: 520, easing: "cubic-bezier(.45,0,.55,1)", fill: "forwards" });
+      fly.onfinish = () => {
+        ball.remove();
+        if (MIC.phase !== "bin") return;
+        // Landed: the name turns blue with a light passing through it, then its own colour again.
+        name.classList.add("mic-shine");
+        micLater(() => { name.classList.remove("mic-shine"); done(); }, 1200);
+      };
+    }, 300);
+  }
+  // The words as they are said (live speech-to-text), each settling in as it comes.
+  function micWords(el) {
+    MIC_SAY.heard.split(" ").forEach((w, i) => micLater(() => { if (el.isConnected) el.insertAdjacentHTML("beforeend", `${i ? " " : ""}<span class="w">${esc(w)}</span>`); }, 650 + i * 380));
+  }
+  // ---- Touch and hold: the live drawer ----
+  function micHoldOpen() {
+    if (MIC.phase !== "idle") return;
+    micWhere();
+    MIC.phase = "hold"; MIC.t0 = Date.now();
+    dock.classList.add("hold"); dock.querySelector(".orb").setAttribute("aria-label", "Release to send");
+    display.insertAdjacentHTML("beforeend", `<div class="mic-dim" aria-hidden="true"></div><div class="mic-drawer" role="dialog" aria-label="Listening">
+      <div class="grab" aria-hidden="true"></div>
+      <div class="mic-dh"><span class="mic-dword">Listening</span><span class="mic-dtime" aria-hidden="true">0:00</span></div>
+      <p class="mic-live" aria-live="polite"></p>
+      <div class="mic-wave ink" role="img" aria-label="Microphone level">${"<i></i>".repeat(MIC_BARS)}</div>
+      <p class="mic-hint">Release to send</p></div>`);
+    const dr = display.querySelector(".mic-drawer");
+    play(dr, [{ opacity: 0, transform: "translateY(56px) scale(.6)" }, { opacity: 1, transform: "none" }], { duration: 280, easing: "cubic-bezier(.2,.9,.25,1.05)" });
+    micListen([...dr.querySelectorAll(".mic-wave i")], 36, true);
+    const time = dr.querySelector(".mic-dtime");
+    MIC.clock = setInterval(() => { time.textContent = `0:${String(Math.floor((Date.now() - MIC.t0) / 1000)).padStart(2, "0")}`; }, 250);
+    // The words as they are said, each settling in as it comes.
+    micWords(dr.querySelector(".mic-live"));
+    // Held on and on, the demo lets go by itself.
+    micLater(micHoldRelease, 10000);
+  }
+  function micHoldRelease() {
+    if (MIC.phase !== "hold") return;
+    clearInterval(MIC.wave); clearInterval(MIC.clock); MIC.wave = MIC.clock = null;
+    MIC.phase = "send";
+    dock.classList.remove("hold"); dock.querySelector(".orb").setAttribute("aria-label", "Record");
+    const dr = display.querySelector(".mic-drawer"), dim = display.querySelector(".mic-dim");
+    if (dr) dr.querySelector(".mic-live").textContent = MIC_SAY.heard;
+    // The drawer folds back down into the mic; the capture goes on from where it was.
+    if (dim) { dim.style.transition = "opacity .2s ease"; dim.style.opacity = "0"; }
+    if (dr && !reduce) dr.animate([{ opacity: 1, transform: "none" }, { opacity: 0, transform: "translateY(64px) scale(.18)" }], { duration: 260, easing: "cubic-bezier(.4,0,.6,1)", fill: "forwards" });
+    micLater(() => { if (dr) dr.remove(); if (dim) dim.remove(); micSend(MIC_SAY.heard, MIC_LIVE_STEPS, -1); }, reduce ? 0 : 240);
+  }
+  {
+    const orb = dock.querySelector(".orb");
+    orb.addEventListener("pointerdown", (e) => {
+      if (e.button || MIC.phase !== "idle") return;
+      // The press stays with the mic while held, so the drawer rising over it can't end the hold.
+      try { orb.setPointerCapture(e.pointerId); } catch (err) { /* a synthetic pointer */ }
+      clearTimeout(MIC.holdTimer);
+      MIC.holdTimer = setTimeout(micHoldOpen, MIC_HOLD_MS);
+    });
+    const up = () => {
+      clearTimeout(MIC.holdTimer);
+      if (MIC.phase === "hold") { MIC.swallow = true; micHoldRelease(); setTimeout(() => { MIC.swallow = false; }, 400); }
+    };
+    orb.addEventListener("pointerup", up);
+    orb.addEventListener("pointercancel", up);
+    orb.addEventListener("pointerleave", up);
+    orb.addEventListener("contextmenu", (e) => e.preventDefault());
+  }
+
+
+  // Up next steps by a sideways swipe on it (founder, 10 Nov); anywhere else on Home a swipe still moves between pages.
+  // The text follows the finger a little; past 40 px it moves on, else it settles back. The click a swipe ends with is
+  // swallowed, so a swipe that starts on Done never ticks.
+  let dfBusy = false;
+  const dfRise = () => play(view.querySelector(".dofirst"), [{ transform: "translateY(14px) scale(.94)", opacity: 0.5 }, { transform: "none", opacity: 1 }], { duration: 300, easing: "cubic-bezier(.2,.8,.2,1)" });
+  function dfStep(fwd, x0 = 0) {
+    if (dfBusy) return;
+    const card = view.querySelector(".dofirst");
+    const go = () => {
+      dfBusy = false;
+      const n = Math.max(1, dfItems().length), i = Math.min(S.dfAt, n - 1);
+      S.dfAt = (i + (fwd ? 1 : n - 1)) % n; render();
+      if (fwd) dfRise();
+      else play(view.querySelector(".dofirst"), [{ transform: "translateX(-420px) rotate(-12deg)", opacity: 0.6 }, { transform: "none", opacity: 1 }], { duration: 320, easing: "cubic-bezier(.2,.8,.2,1)" });
+    };
+    if (!card || reduce) return go();
+    dfBusy = true;
+    card.style.transition = "none";
+    const from = { transform: `translateX(${x0}px) rotate(${x0 / 28}deg)`, opacity: 1 };
+    card.animate(fwd ? [from, { transform: "translateX(-440px) rotate(-14deg)", opacity: 0.4 }] : [from, { transform: "translateY(14px) scale(.94)", opacity: 0 }], { duration: fwd ? 220 : 200, easing: "cubic-bezier(.4,0,1,1)", fill: "forwards" });
+    setTimeout(go, fwd ? 200 : 180);
+  }
+  let dfDrag = null, dfSwiped = false;
+  view.addEventListener("pointerdown", (e) => {
+    const w = e.target.closest(".dofirst");
+    dfDrag = w && w.querySelector('[data-act="df-next"]') && !w.classList.contains("ticking") && !e.target.closest(".rm-menu") ? { w, x0: e.clientX, y0: e.clientY, on: false, dx: 0, id: e.pointerId } : null;
+  });
+  view.addEventListener("pointermove", (e) => {
+    if (!dfDrag) return;
+    const dx = e.clientX - dfDrag.x0, dy = e.clientY - dfDrag.y0;
+    if (!dfDrag.on) {
+      if (Math.abs(dy) > 10 && Math.abs(dy) > Math.abs(dx)) { dfDrag = null; return; }
+      if (Math.abs(dx) <= 8) return;
+      dfDrag.on = true;
+      try { dfDrag.w.setPointerCapture(dfDrag.id); } catch (err) { /* a synthetic pointer */ }
+    }
+    dfDrag.dx = dx;
+    if (!reduce) { dfDrag.w.style.transition = "none"; dfDrag.w.style.transform = `translateX(${dx}px) rotate(${dx / 28}deg)`; }
+  });
+  const dfEnd = () => {
+    const d = dfDrag; dfDrag = null;
+    if (!d || !d.on) return;
+    dfSwiped = true; setTimeout(() => { dfSwiped = false; }, 0);
+    if (Math.abs(d.dx) >= 60) { dfStep(d.dx < 0, d.dx); return; }
+    d.w.style.transition = "transform .28s cubic-bezier(.2,.8,.2,1)"; d.w.style.transform = "";
+    setTimeout(() => { d.w.style.transition = ""; }, 300);
+  };
+  view.addEventListener("pointerup", dfEnd);
+  view.addEventListener("pointercancel", dfEnd);
   display.addEventListener("click", (e) => {
+    if (dfSwiped) { dfSwiped = false; e.stopPropagation(); return; }
     // A to-do from the variants, ticked on Home's sheet.
     const tk = e.target.closest('[data-a="tick"]');
     if (tk) { const t = Number(tk.dataset.t); if (S.todoDone.has(t)) S.todoDone.delete(t); else S.todoDone.add(t); render(); return; }
@@ -3707,6 +4542,34 @@ table.ltable { table-layout: fixed; border-collapse: separate; border-spacing: 0
     const detail = e.target.closest("[data-tip]");
     if (detail && detail !== a && a.contains(detail)) return;
     const act = a.dataset.act;
+    if (act === "mic") { micTap(); return; }
+    if (act === "df-next" || act === "df-prev") { dfStep(act === "df-next"); return; }
+    if (act === "df-done") {
+      const card = a.closest(".dofirst");
+      if (!card || card.classList.contains("ticking")) return;
+      card.classList.add("ticking"); a.classList.add("on");
+      setTimeout(() => {
+        const x = S.td.items.find((y) => y.id === Number(a.dataset.id));
+        if (!x || x.done) return;
+        if (S.td.set && tdInSet(x, S.td.set)) S.td.setKeep.push(x.id);
+        x.done = true; S.td.undo = x.id; render();
+        dfRise();
+        const t = $("toast"); t.innerHTML = `Done<button type="button" class="undo" data-act="td-undo">Undo</button>`; t.hidden = false; clearTimeout(toastTimer); toastTimer = setTimeout(() => { t.hidden = true; }, 4000);
+      }, reduce ? 0 : 560);
+      return;
+    }
+    if (act === "df-remind") { rmOpen(a); return; }
+    if (act === "rm-close") { rmClose(true); return; }
+    if (act === "df-remind-pick") {
+      const key = a.dataset.key, say = a.textContent; rmClose();
+      S.dfSnooze.add(key); S.dfLast = key; render(); dfRise();
+      const t = $("toast"); t.innerHTML = `Reminder in ${say}<button type="button" class="undo" data-act="df-unsnooze">Undo</button>`; t.hidden = false; clearTimeout(toastTimer); toastTimer = setTimeout(() => { t.hidden = true; }, 4000);
+      return;
+    }
+    if (act === "df-unsnooze") { S.dfSnooze.delete(S.dfLast); $("toast").hidden = true; render(); return; }
+    if (act === "df-log") { S.sheet = { type: "add-spend" }; render(); return; }
+    if (act === "tpl-browse") { S.nav = "apps"; S.stack = ["home", "templates"]; render("fwd"); return; }
+    if (act === "tpl-open") { S.stack.push(a.dataset.to); render("fwd"); return; }
     if (act.startsWith("td-")) { tdAct(act, a, e); return; }
     if (act === "go") go(a.dataset.to);
     else if (act === "back") goBack();
@@ -3766,7 +4629,14 @@ table.ltable { table-layout: fixed; border-collapse: separate; border-spacing: 0
     else if (act === "app-dot") homeGo(HOME_APPS.indexOf(a.dataset.app));
     else if (act === "claude") { S.sheet = { type: "connect" }; render(); }
     else if (act === "claude-off") { S.claude = false; S.sheet = null; render(); toast("Claude disconnected"); }
-    else if (act === "row-open") { if (!dragged) { S.sheet = { type: a.dataset.kind === "money" ? "add-money" : "add-spend", seq: Number(a.dataset.seq) }; render(); } }
+    else if (act === "row-open") { if (!dragged) { S.sheet = { type: "entry-view", kind: a.dataset.kind === "money" ? "money" : "spend", seq: Number(a.dataset.seq) }; render(); } }
+    else if (act === "sv-more") {
+      S.sheet.more = !S.sheet.more;
+      const ex = a.nextElementSibling; ex.hidden = !S.sheet.more;
+      a.setAttribute("aria-expanded", String(S.sheet.more)); a.firstChild.textContent = S.sheet.more ? "Show less" : "Show more";
+      if (S.sheet.more) play(ex, [{ opacity: 0, transform: "translateY(-6px)" }, { opacity: 1, transform: "none" }], { duration: 200, easing: "ease-out" });
+    }
+    else if (act === "ev-edit") { const v = S.sheet; S.sheet = { type: v.kind === "money" ? "add-money" : "add-spend", seq: v.seq, from: "view" }; render(); }
     else if (act === "row-del") removeItem(a.dataset.kind, Number(a.dataset.seq));
     else if (act === "sheet-del") removeItem(S.sheet.type === "add-money" ? "money" : "spend", S.sheet.seq);
     else if (act === "undo") undoRemove();
@@ -3775,7 +4645,11 @@ table.ltable { table-layout: fixed; border-collapse: separate; border-spacing: 0
     else if (act === "search-clear") { S.search.q = ""; $("grid-search").value = ""; searchChanged(); $("grid-search").focus(); }
     else if (act === "claude-yes") { S.claude = true; S.sheet = null; render(); toast("Claude connected"); }
     else if (act === "sheet") { S.sheet = { type: a.dataset.sheet }; render(); }
-    else if (act === "close") { S.sheet = null; render(); }
+    else if (act === "close") {
+      const back = S.sheet && S.sheet.from === "view" && a.classList.contains("x-btn") && (S.sheet.type === "add-spend" || S.sheet.type === "add-money");
+      S.sheet = back ? { type: "entry-view", kind: S.sheet.type === "add-money" ? "money" : "spend", seq: S.sheet.seq } : null;
+      render();
+    }
     else if (act === "save") save();
     else if (act === "cat") { sheetState.cat = a.dataset.c; a.parentElement.querySelectorAll("button").forEach((b) => b.setAttribute("aria-pressed", String(b === a))); }
     else if (act === "key") {
@@ -3786,9 +4660,10 @@ table.ltable { table-layout: fixed; border-collapse: separate; border-spacing: 0
     }
     else if (act === "save-pick") { S.draft.save = Number(a.dataset.v); render(); }
     else if (act === "tab-apps") {
-      // Apps: back from Notifications to where the Apps tab was; on an app's page, back to Home.
-      if (S.nav === "notifications") { S.nav = "apps"; render(); }
-      else if (routeNow() === "app") { S.stack = ["home"]; render("back"); }
+      // Apps: Home's apps page, from anywhere (founder, 10 Nov).
+      S.sheet = null;
+      if (S.nav === "notifications" || routeNow() !== "home") { S.nav = "apps"; S.stack = ["home"]; S.homeApp = "apps"; render("back"); }
+      else if (S.homeApp !== "apps") homeGo(0);
     }
     else if (act === "tab-notif") { if (S.nav !== "notifications") { S.nav = "notifications"; S.sheet = null; render(); view.scrollTop = 0; } }
   });
@@ -3826,6 +4701,14 @@ table.ltable { table-layout: fixed; border-collapse: separate; border-spacing: 0
     c.textContent = `${n} ${n === 1 ? "result" : "results"}`;
   }
   display.addEventListener("keydown", (e) => {
+    // The Remind me menu: Escape closes it, the arrows move between its times.
+    if (display.querySelector(".rm-menu")) {
+      if (e.key === "Escape") { e.preventDefault(); rmClose(true); return; }
+      if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+        const bs = [...display.querySelectorAll(".rm-menu button")], i = bs.indexOf(document.activeElement);
+        e.preventDefault(); bs[(i + (e.key === "ArrowDown" ? 1 : bs.length - 1)) % bs.length].focus(); return;
+      }
+    }
     if ((e.key === "Enter" || e.key === " ") && !S.sheet && e.target.matches && e.target.matches('.ltable tbody tr, .erow[tabindex], .trow[role="button"]')) { e.preventDefault(); e.target.click(); return; }
     // A commitment's drawer: Enter moves to the next field, and on the last one adds it.
     if (e.key === "Enter" && S.sheet && S.sheet.type === "commit" && ["f-what", "f-amt", "f-day"].includes(e.target.id)) {

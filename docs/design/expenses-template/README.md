@@ -3,15 +3,20 @@
 The founder approved this flow, these components and this feel on 2026-11-03: "I like the EXACT FLOW design, user
 experience, feel and components." **Build to it. Don't reinterpret it.**
 
-- **The reference is [`poc.html`](./poc.html).** It is the working prototype (the "Templates" artifact): version 69,
+- **The reference is [`poc.html`](./poc.html).** It is the working prototype (the "Templates" artifact): version 70,
   the founder's five comment rounds of 9 Nov 2026 on top of Expenses' v55 with v65's coloured header and glass buttons,
-  and To-do's v68, then Home's apps page (rounds 6 and 7, and the founder's comments of 10 Nov). It holds Expenses and
+  and To-do's v68, then Home's apps page (rounds 6 and 7, and the founder's comments of 10 Nov), then the board's
+  rounds 11 to 35 (10 to 16 Nov): Home's apps page with Up next and the app cards in their palettes, the Templates
+  page, the capture card, To-do's checklist and the previews every template opens a row in, Expenses' calendar day and
+  each app's header in its palette. It holds Expenses and
   To-do, as one Home pages through both after its apps page; To-do's design is
   [its own README](../todo-template/README.md). Open it in a browser and click through it. When this page and the
   prototype disagree, the prototype wins, except for the limits at the end of this page.
 - **Its setup is version 66's model**, savings as an amount ("What's your saving plan?", RM 100 to RM 800 or your own),
   with its last screen, "Your numbers", redesigned and approved on 9 Nov. The phone draws "Your numbers" but still asks
   the savings as a share (10% to 40%) and works the amount from it, as the money engine's Plan keeps a share.
+- **v70 is being built**: until its PRs merge, the phone draws v69 below, and where this page describes v69 and the
+  prototype shows v70, v70 is the target.
 - **The phone draws v69** (Expenses revision 3, block catalogue 5: section 2 and 3 of
   [`template-foundation.md`](../../architecture/template-foundation.md)): its cyan from the header to the receipt, the
   pay month as a sentence on the app page and Home, the reasoning in two sentences, the chart's planned band to today's
