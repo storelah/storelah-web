@@ -16,7 +16,9 @@ experience, feel and components." **Build to it. Don't reinterpret it.**
   with its last screen, "Your numbers", redesigned and approved on 9 Nov. The phone draws "Your numbers" but still asks
   the savings as a share (10% to 40%) and works the amount from it, as the money engine's Plan keeps a share.
 - **v70 is being built**: until its PRs merge, the phone draws v69 below, and where this page describes v69 and the
-  prototype shows v70, v70 is the target.
+  prototype shows v70, v70 is the target. Its lists and previews (Expenses and To-do revision 5: the calendar day's
+  commitments as one card, a preview before every typed row's form) are in
+  [`mobile.md`](../../architecture/mobile.md) "Lists and previews" and below.
 - **The phone draws v69** (Expenses revision 3, block catalogue 5: section 2 and 3 of
   [`template-foundation.md`](../../architecture/template-foundation.md)): its cyan from the header to the receipt, the
   pay month as a sentence on the app page and Home, the reasoning in two sentences, the chart's planned band to today's
@@ -142,7 +144,8 @@ Sep 630, Oct 300.
 - **Entries half** (`--paper`, `#00b4d8`): a torn receipt top of 28 by 10 px teeth drawn by a mask, full phone width.
   Its words are all white, as the founder chose, though white on cyan reads at 2.46:1.
   "Entries" 26/32 in white, count 18/24 with › going to Data. Rows 56 high, 16 inset: title 18/24, day only 15/20
-  ("Yesterday", "Today", "Fri 13 Nov"), value on the right, no category and no time. A tap opens the row's drawer.
+  ("Yesterday", "Today", "Fri 13 Nov"), value on the right, no category and no time. A tap opens the row's preview
+  (Drawers, below).
 - **Floating bar:** dark pill with Apps and Notifications, and the mic. The mic is the logo sphere under liquid glass:
   bent at the rim by a lens, lit from the top left, darker towards its edge, a soft blue glow beneath, waves in a soft
   blue-white, no ring. It's on all three apps' Home, the app page and Notifications; never on setup, the template or Data.
@@ -218,8 +221,11 @@ says "Moved from 25 Oct. Kept in Oct and Nov changed."
 Tapping a date that has come, or one with something on it:
 - brings the foot of the calendar into view above the floating bar, smoothly;
 - marks the date like a selected tab (white fill, hairline), and the head's large date follows it;
-- shows its date alone, **14th November**, then white cards, 44 high, radius 12: `Salary ⊕ RM ▒▒▒ ⌄`,
-  `To Mum Commitment ⊖ RM 300 ⌄`. A card opens in place to its full details, one at a time;
+- shows its date alone, **14th November**, then white cards, 44 high, radius 12, for money in: `Salary ⊕ RM ▒▒▒ ⌄`,
+  opening in place to its full details. Its commitments are **one card** after them (v70, the founder's of 16 Nov), as
+  its spending is: a row each, its name and amount (`To Mum … RM 300`, "Expected" small beside one still to come), a
+  tap opening its On, From and Until under it, then one line, "Total commitments" with the sign and the amount. One
+  thing opens at a time across the day;
 - lists every thing bought, one row each (its name, its category, its amount), with no fold; each row opens its own
   entry. Under them one line, "Total spent" with the sign and the amount. A date with nothing spent says "Nothing
   spent", or "Nothing spent yet" today.
@@ -245,8 +251,8 @@ locked tables.
 | Commitments | What, Amount (RM), On, From, Until ("Ongoing") |
 | Plan | From, Until, Keep |
 
-Spending and Money in rows swipe left to delete, and tapping opens the drawer. Rows the app added open read-only with "It
-was a different amount". Commitments and Plan rows open read-only with "Fix this row" and "Delete"; the first Plan row
+Spending and Money in rows swipe left to delete, and tapping opens the row's preview, then its drawer (Drawers, below).
+Rows the app added open read-only with "It was a different amount". Commitments and Plan rows open read-only with "Fix this row" and "Delete"; the first Plan row
 can't be deleted. Deleting says which months recount and offers Undo. Ending a commitment isn't deleting it.
 
 ### Change your numbers → What's changed?
@@ -263,6 +269,16 @@ commitments** ("RM 2,030 a month"), **How much I keep** ("20% of what's left").
   payday. An end-date-only change applies at once.
 
 ### Drawers
+
+**A row's preview comes first** (v70 `viewSheet`, the same in every template; the founder's of 15 and 16 Nov): a typed
+spend or money-in row, opened from Home's receipt, the calendar day's spending or Data, shows read only. A band in
+Expenses' palette (#03045e, the four lighter steps as rings from its top-right corner) holds a glass ✕, a white Edit pill
+in the navy, "Expenses", and what it was with how much after it (22/28 semibold, white: `Nasi lemak RM 8.50`). Under it
+only what matters: a spend's **When** (its day at the time it was added, "Today, 1.23 pm") and **Category**; money in's
+**Date**. "Show more" folds the rest (money in's **Added by**, **Saved in** "Expenses › Spending" or "Expenses › Money
+in", **Last edited**), and stays open while the sheet is. **Edit** swaps the drawer in, in place; its ✕ and Save come
+back to the preview, Delete closes it, and the dimmed background always closes it. While the row is on its way the sheet
+holds the preview's shape, shimmering. Rows the app added and locked rows open as below, with no preview.
 
 Sheet over a scrim, radius 28 at the top. Save and selected chips in `--paper`. Text fields have **no rings**: a filled
 field that darkens while typing, a red ring only on error. A read-only "Last edited" field looks like the other fields in

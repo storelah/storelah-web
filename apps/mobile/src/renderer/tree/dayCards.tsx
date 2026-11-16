@@ -1,8 +1,10 @@
 // `dayCards`: what's on the date picked (`poc.html` calSummary, calItemCard, spentCard): its date over the cards, then a
 // white card per item, opening in place to its details, one at a time. Then what was spent, opening in place the same
 // way into a row per thing bought, each opening its own entry; or "Nothing spent". With `total` (v69), every thing
-// bought is listed with no fold, over one line of what they came to: "Total spent" with its sign and amount. Revision
-// 1's Spent went to the day on Daily spending instead (`spentTap`).
+// bought is listed with no fold, over one line of what they came to: "Total spent" with its sign and amount. With
+// `commitTotal` (v70 commitCard), the day's commitments are one card the same way, after money in's: a row each ("To
+// Mum … RM 300"), opening in place to its On, From and Until, over "Total commitments". Revision 1's Spent went to the
+// day on Daily spending instead (`spentTap`).
 import { useContext, useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 
@@ -124,6 +126,79 @@ export function DayHead({ text, scope }: { text: string; scope: BindScope }) {
   );
 }
 
+/** The day's commitments as one card (`poc.html` v70 commitCard): a row each, its details under it once tapped, then their total. */
+function CommitCard({
+  items,
+  date,
+  open,
+  onToggle,
+  total,
+}: {
+  items: { item: DayItem; key: string }[];
+  date: string;
+  open: string | null;
+  onToggle: (key: string) => void;
+  total: string;
+}) {
+  const sum = items.reduce((n, { item }) => n + Math.abs(item.amount), 0);
+  return (
+    <View style={styles.card} testID="day-commitments">
+      <View style={[styles.bought, styles.boughtAll]}>
+        {items.map(({ item, key }, i) => {
+          const shown = open === key;
+          const amount = formatValue(Math.abs(item.amount), "rmShort");
+          const last = i === items.length - 1;
+          return (
+            <View key={key}>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={[item.what, item.expected ? "Expected" : "", amount].filter(Boolean).join(", ")}
+                accessibilityState={{ expanded: shown }}
+                onPress={() => onToggle(key)}
+                style={({ pressed }) => [
+                  styles.boughtRow,
+                  last && !shown ? null : styles.boughtLine,
+                  pressed ? styles.pressed : null,
+                ]}
+                testID={`day-item-${item.what}`}
+              >
+                <Text style={styles.boughtTitle} numberOfLines={1}>
+                  {item.what}
+                  {item.expected ? <Text style={styles.boughtSub}>{"  "}Expected</Text> : null}
+                </Text>
+                <Text style={styles.boughtWords} tabular>
+                  {amount}
+                </Text>
+              </Pressable>
+              {shown ? (
+                <View style={[styles.rowMore, last ? null : styles.boughtLine]} testID={`day-item-${item.what}-more`}>
+                  {itemDetails(item, date).map(([a, b]) => (
+                    <View key={a} style={styles.detail}>
+                      <Text style={styles.rowMoreName}>{a}</Text>
+                      <Text style={styles.rowMoreValue} tabular>
+                        {b}
+                      </Text>
+                    </View>
+                  ))}
+                </View>
+              ) : null}
+            </View>
+          );
+        })}
+      </View>
+      <View style={styles.total} accessible accessibilityLabel={`${total}, ${formatValue(sum, "rmShort")}`}>
+        <Text style={styles.totalWords}>{total}</Text>
+        <View style={styles.amount}>
+          <Sign tone="commit" plus={false} size={18} />
+          <Text style={styles.totalWords} tabular testID="day-commitments-total">
+            {formatValue(sum, "rmShort")}
+          </Text>
+        </View>
+      </View>
+    </View>
+  );
+}
+
 function ItemCard({
   item,
   date,
@@ -215,12 +290,16 @@ function DayList({ node, day, scope }: BlockProps & { day: Day; scope: BindScope
     setTimeout(() => showFoot(pager?.growth() ?? 0), AFTER_LAYOUT_MS);
   };
   const empty = String(node.empty ?? "");
+  // With `commitTotal`, money in keeps a card each and the commitments come after them in one card of their own.
+  const commitTotal = typeof node.commitTotal === "string" ? node.commitTotal : "";
+  const keyed = items.map((item, k) => ({ item, key: `${day.date}:${k}` }));
+  const outs = commitTotal ? keyed.filter(({ item }) => item.type === "out") : [];
   return (
     <View style={styles.list} testID={node.id}>
       {node.head ? <DayHead text={String(node.head)} scope={{ ...scope, item: day }} /> : null}
-      {items.map((item, k) => {
-        const key = `${day.date}:${k}`;
-        return (
+      {keyed
+        .filter(({ item }) => !commitTotal || item.type !== "out")
+        .map(({ item, key }) => (
           <ItemCard
             key={key}
             item={item}
@@ -229,8 +308,10 @@ function DayList({ node, day, scope }: BlockProps & { day: Day; scope: BindScope
             onToggle={() => toggle(key)}
             shown={!!shown || !node.hiddenUnless}
           />
-        );
-      })}
+        ))}
+      {outs.length ? (
+        <CommitCard items={outs} date={day.date} open={open} onToggle={toggle} total={commitTotal} />
+      ) : null}
       {hasCome && day.spent > 0 && spent && node.total ? (
         <View style={styles.card} testID="day-spent">
           <BoughtRows spent={spent} rows={bought} scope={scope} all />
@@ -349,6 +430,10 @@ const styles = StyleSheet.create({
   },
   totalWords: { fontFamily: FONTS.semibold, fontSize: 15, lineHeight: 20, color: COLORS.ink },
   boughtLine: { borderBottomWidth: 1, borderBottomColor: COLORS.line },
+  // `.spent-rows .sr-more`: a commitment's details under its row, 14/18, the next row's rule under them.
+  rowMore: { gap: 4, paddingTop: 2, paddingBottom: 10 },
+  rowMoreName: { fontFamily: FONTS.regular, fontSize: 14, lineHeight: 18, color: SECONDARY_TEXT },
+  rowMoreValue: { fontFamily: FONTS.regular, fontSize: 14, lineHeight: 18, color: COLORS.ink },
   pressed: { backgroundColor: COLORS.surface },
   boughtTitle: { flexShrink: 1, fontFamily: FONTS.regular, fontSize: 15, lineHeight: 20, color: COLORS.ink },
   boughtSub: { fontFamily: FONTS.regular, fontSize: 13, color: SECONDARY_TEXT },

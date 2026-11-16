@@ -2,6 +2,11 @@
 // `days` read, the day the week or the month has picked, and a to-do's row: its tick, its title with its list's
 // `subField` under it, and its time as a soft badge. A tap on the row opens it; the tick marks it done or open again. A
 // to-do is open unless it's done (isYes: never set is open).
+//
+// The week's rows are a checklist (`checklist`, `poc.html` v70 `.wk-day .dbody .trow`): no lines, a larger circle in a
+// lighter ring, the title alone (struck through once done), its time as plain grey words, and a chevron to its
+// preview; the row lights up softly while pressed.
+import { useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 
 import { plainText, resolve, type BindScope } from "@storelah/shared/blocks/bind";
@@ -12,11 +17,11 @@ import { shownValue, type TableField } from "@storelah/shared/templates/data-vie
 
 import { useAppBundle } from "@/lib/api/queries/apps";
 import { Text } from "@/ui/Text";
-import { COLORS, FONTS, SECONDARY_TEXT } from "@/ui/tokens";
+import { COLORS, FONTS, SECONDARY_TEXT, TICK_RING } from "@/ui/tokens";
 
 import type { Collection } from "../views/view";
 import { useTree, type TreeNode } from "./bind";
-import { TickGlyph } from "./icons";
+import { ChevronRightGlyph, TickGlyph } from "./icons";
 import { useDayLook } from "./look";
 import { stateOnPage } from "./store";
 
@@ -148,6 +153,7 @@ export function TodoRow({
   done,
   line,
   padded,
+  checklist = false,
   onOpen,
   onTick,
   testID,
@@ -159,30 +165,50 @@ export function TodoRow({
   /** A hairline above it: it follows another row. */
   line: boolean;
   padded: boolean;
+  /** The week's checklist row (v70): no lines, a 28 pt circle, its time in plain words, a chevron, a soft press. */
+  checklist?: boolean;
   onOpen: () => void;
   onTick: () => void;
   testID: string;
 }) {
   const day = useDayLook();
+  const [down, setDown] = useState(false);
   return (
-    <View style={[styles.row, line ? styles.line : null]} testID={testID}>
+    <View
+      style={[
+        styles.row,
+        checklist ? styles.checkRow : line ? styles.line : null,
+        checklist && down ? styles.checkDown : null,
+      ]}
+      testID={testID}
+    >
       <Pressable
         accessibilityRole="checkbox"
         accessibilityLabel={`${done ? "Mark not done" : "Mark done"}: ${title}`}
         accessibilityState={{ checked: done }}
         hitSlop={10}
         onPress={onTick}
-        style={[styles.tick, done ? { backgroundColor: day.today, borderColor: day.today } : null]}
+        style={[
+          styles.tick,
+          checklist ? styles.bigTick : null,
+          done ? { backgroundColor: day.today, borderColor: day.today } : null,
+        ]}
         testID={`${testID}-tick`}
       >
-        {done ? <TickGlyph color={COLORS.accentInk} /> : null}
+        {done ? <TickGlyph size={checklist ? 16 : 14} color={COLORS.accentInk} /> : null}
       </Pressable>
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={[title, sub, time].filter(Boolean).join(", ")}
-        accessibilityHint="Edits it"
+        accessibilityHint="Opens it"
         onPress={onOpen}
-        style={({ pressed }) => [styles.open, padded ? styles.padded : null, pressed ? styles.pressed : null]}
+        onPressIn={() => setDown(true)}
+        onPressOut={() => setDown(false)}
+        style={({ pressed }) => [
+          styles.open,
+          checklist ? styles.checkOpen : padded ? styles.padded : null,
+          pressed && !checklist ? styles.pressed : null,
+        ]}
         testID={`${testID}-open`}
       >
         <View style={styles.words}>
@@ -191,11 +217,20 @@ export function TodoRow({
           </Text>
           {sub ? <Text style={styles.sub}>{sub}</Text> : null}
         </View>
-        {time ? (
+        {time && checklist ? (
+          <Text style={styles.plainTime} tabular>
+            {time}
+          </Text>
+        ) : time ? (
           <View style={[styles.badge, { backgroundColor: day.timeBadge }]}>
             <Text style={styles.time} tabular>
               {time}
             </Text>
+          </View>
+        ) : null}
+        {checklist ? (
+          <View style={styles.chevron}>
+            <ChevronRightGlyph size={18} color={COLORS.ink3} />
           </View>
         ) : null}
       </Pressable>
@@ -219,8 +254,17 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     borderWidth: 1.5,
-    borderColor: COLORS.ink3,
+    borderColor: TICK_RING,
   },
+  // `.wk-day .dbody .trow`: at least 58 high, 10 in, its fill bleeding 10 past the list's edges, round 14.
+  checkRow: { minHeight: 58, marginHorizontal: -10, paddingHorizontal: 10, gap: 14, borderRadius: 14 },
+  checkDown: { backgroundColor: COLORS.surface },
+  checkOpen: { gap: 14, paddingVertical: 8 },
+  bigTick: { width: 28, height: 28, borderRadius: 14 },
+  // `.wk-day .dbody .tbadge`: plain, 15/20, quiet.
+  plainTime: { fontFamily: FONTS.regular, fontSize: 15, lineHeight: 20, color: SECONDARY_TEXT },
+  // `.tchev`: 8 from the time (the row's 14 less 6), in the lighter grey.
+  chevron: { marginLeft: -6 },
   words: { flex: 1, minWidth: 0 },
   title: { fontFamily: FONTS.regular, fontSize: 17, lineHeight: 22, color: COLORS.ink },
   done: { color: SECONDARY_TEXT, textDecorationLine: "line-through" },

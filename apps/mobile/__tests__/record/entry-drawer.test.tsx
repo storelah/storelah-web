@@ -1,7 +1,10 @@
 // An entry a card opens by its id (a calendar day's spent rows): its table's drawer, which finds it in the table's cached
-// reads, else reads it by its id, saying it's loading meanwhile, and that it's gone when the server has no such entry.
+// reads, else reads it by its id, in the shape of its preview meanwhile, and says it's gone when the server has no such
+// entry. A spend and a money-in row open as their preview first (`poc.html` v70 entry-view): Expenses' band with what
+// and how much, When and Category or Date under it, the rest under "Show more", and Edit for the form; a row the app
+// added keeps its read-only sheet with "It was a different amount".
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen } from "@testing-library/react-native";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 
 import type { CommandFacts } from "@storelah/shared/money/commands";
@@ -17,6 +20,7 @@ import { EXPENSES_V2 } from "../../../../packages/shared/test/expenses-v2";
 jest.mock("@/lib/auth/client", () => ({ authClient: { getCookie: jest.fn(async () => "storelah.session=abc") } }));
 jest.mock("@/lib/auth/session", () => ({ useSession: () => ({ state: "ready" }) }));
 jest.mock("expo-router", () => ({ useRouter: () => ({ push: jest.fn(), back: jest.fn() }) }));
+jest.mock("@/lib/now", () => ({ useNow: () => "2026-11-15T09:41" }));
 const mockApiFetch = jest.fn();
 jest.mock("@/lib/api/client", () => ({
   ...jest.requireActual("@/lib/api/client"),
@@ -48,12 +52,21 @@ const spend = (id: string, item: string) => ({
   seq: 1,
   source: "voice",
   data: { item, amount: 32, category: "food", date: "2026-11-05" },
+  // 12 pm in Kuala Lumpur.
   createdAt: "2026-11-05T04:00:00.000Z",
   updatedAt: "2026-11-05T04:00:00.000Z",
 });
+const moneyIn = (id: string, source: "voice" | "app") => ({
+  id,
+  seq: 2,
+  source,
+  data: { source: source === "app" ? "Salary" : "Tutoring", amount: 300, date: "2026-11-10" },
+  createdAt: "2026-11-10T02:00:00.000Z",
+  updatedAt: "2026-11-10T02:00:00.000Z",
+});
 
 /** Spending with one page read (Roti); any other entry is read by its id: GrabFood McD, or none. */
-function draw(id: string) {
+function draw(id: string, table = "expenses") {
   mockApiFetch.mockImplementation(async (path: string) => {
     if (path.endsWith(`/apps/${SLUG}`)) return bundle;
     if (path.endsWith("/money")) return { facts: ainaCommands() };
@@ -66,6 +79,10 @@ function draw(id: string) {
     pages: [{ rows: [spend("e1", "Roti")], nextCursor: "next" }],
     pageParams: [null],
   });
+  client.setQueryData(qk.collectionRows("col-income"), {
+    pages: [{ rows: [moneyIn("m1", "voice"), moneyIn("m2", "app")], nextCursor: null }],
+    pageParams: [null],
+  });
   return render(
     <SafeAreaProvider
       initialMetrics={{
@@ -74,7 +91,7 @@ function draw(id: string) {
       }}
     >
       <QueryClientProvider client={client}>
-        <EntryDrawer bundle={bundle} table="expenses" target={{ kind: "row", id }} onClose={() => {}} />
+        <EntryDrawer bundle={bundle} table={table} target={{ kind: "row", id }} onClose={() => {}} />
       </QueryClientProvider>
     </SafeAreaProvider>,
   );
@@ -86,19 +103,54 @@ const reads = () =>
     .map(([path]) => String(path))
     .filter((p) => p.includes("/rows") || p.startsWith("/api/records/"));
 
-test("an entry a page read already holds opens at once, with nothing more read", async () => {
+test("an entry a page read already holds opens at once as its preview, with nothing more read", async () => {
   draw("e1");
+  expect(screen.getByTestId("row-preview")).toBeTruthy();
+  expect(screen.getByText("Expenses")).toBeTruthy();
+  expect(screen.getByTestId("row-preview-title")).toHaveTextContent("Roti");
+  expect(screen.getByTestId("row-preview-amount")).toHaveTextContent("RM 32.00");
+  // What matters: when it was spent, at the time it was added, and its category; no tick on a spend.
+  expect(screen.getByLabelText("When, Thu 5 Nov, 12.00 pm")).toBeTruthy();
+  expect(screen.getByLabelText("Category, Food")).toBeTruthy();
+  expect(screen.queryByLabelText("Mark done")).toBeNull();
+  fireEvent.press(screen.getByText("Show more"));
+  expect(screen.getByLabelText("Saved in, Expenses › Spending")).toBeTruthy();
+  expect(screen.getByLabelText("Last edited, 5 Nov 2026, 12.00 pm")).toBeTruthy();
+  // Edit swaps the form in.
+  fireEvent.press(screen.getByTestId("row-preview-edit"));
   expect(screen.getByText("Edit spend")).toBeTruthy();
   expect(screen.getByDisplayValue("Roti")).toBeTruthy();
   expect(reads()).toEqual([]);
 });
 
-test("one no page holds says it's loading, then opens after one read by its id, however deep in the table", async () => {
+test("one no page holds waits in the preview's shape, then opens after one read by its id, however deep in the table", async () => {
   draw("e9");
   expect(screen.getByTestId("row-drawer-loading")).toBeTruthy();
-  expect(await screen.findByText("Edit spend")).toBeTruthy();
-  expect(screen.getByDisplayValue("GrabFood McD")).toBeTruthy();
+  // The band is there at once, with its ✕; only the row is a skeleton.
+  expect(screen.getByText("Expenses")).toBeTruthy();
+  expect(screen.getByTestId("row-drawer-loading-close")).toBeTruthy();
+  expect(await screen.findByTestId("row-preview")).toBeTruthy();
+  expect(screen.getByTestId("row-preview-title")).toHaveTextContent("GrabFood McD");
+  expect(screen.queryByTestId("row-drawer-loading")).toBeNull();
   expect(reads()).toEqual(["/api/records/e9"]);
+});
+
+test("money in previews its date, then who added it, where and when it last changed", async () => {
+  draw("m1", "income");
+  expect(screen.getByTestId("row-preview-title")).toHaveTextContent("Tutoring");
+  expect(screen.getByTestId("row-preview-amount")).toHaveTextContent("RM 300.00");
+  expect(screen.getByLabelText("Date, 10 Nov 2026")).toBeTruthy();
+  fireEvent.press(screen.getByText("Show more"));
+  expect(screen.getByLabelText("Added by, You")).toBeTruthy();
+  expect(screen.getByLabelText("Saved in, Expenses › Money in")).toBeTruthy();
+  fireEvent.press(screen.getByTestId("row-preview-edit"));
+  expect(screen.getByText("Edit money in")).toBeTruthy();
+});
+
+test("a row the app added keeps its read-only sheet, with It was a different amount", async () => {
+  draw("m2", "income");
+  await waitFor(() => expect(screen.getByTestId("row-different")).toBeTruthy());
+  expect(screen.queryByTestId("row-preview")).toBeNull();
 });
 
 test("an entry the server has none of says it's gone", async () => {

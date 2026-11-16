@@ -75,13 +75,14 @@ const SETS = [
 ];
 
 /**
- * The week (`poc.html` v69 tdSummary, tdWeekCard), first on Home and on the app page. Over the card, on both: "You have 1
- * overdue item and 4 due today.", each count a button that shows its set in the week's fold (on Home, on the app page).
- * On the card: its month and which week it is, with ‹ ›; its seven days as tiles, each with how many of each list are
- * still to do, or a tick; a dot for each week of the month; and the day picked, today by default and folded, under
- * them, or the summary's set in its place. Two weeks back to four ahead, by the arrows only: its pager takes no swipe,
- * so a swipe on it moves Home to the next app, and still glides to the week the arrows step to (`poc.html` v58
- * tdWeekGo).
+ * The week (`poc.html` v70 tdSummary, tdWeekCard), first on Home and on the app page, on the page with no card of its
+ * own (the founder, 15 Nov). Over it, on both: "You have 1 overdue item and 4 due today.", each count a button that
+ * shows its set in the week's fold (on Home, on the app page). Then its month and which week it is ("This week", else
+ * its dates, with a Today button away from it), with ‹ ›; its seven days as tiles, each with how many of each list are
+ * still to do, or a tick; and the day picked, today by default and folded, under them, or the summary's set in its
+ * place: one checklist in time order, which a button groups by list. Two weeks back to four ahead, by the arrows only:
+ * its pager takes no swipe, so a swipe on it moves Home to the next app, and still glides to the week the arrows step
+ * to (`poc.html` v58 tdWeekGo).
  */
 export const WEEK_CARD = {
   type: "blocks" as const,
@@ -104,6 +105,8 @@ export const WEEK_CARD = {
       day: { type: "date", default: null },
       dayOpen: { type: "bool", default: false },
       set: { type: "text", default: null },
+      // The day's and the set's to-dos grouped by list, for both, until the tree button is tapped again.
+      group: { type: "bool", default: false },
     },
     // Another week picks nothing, and back on this one today is picked again, folded. A set shown stays.
     pages: { by: "week", state: "wk", from: -2, to: 4, onSwipe: [{ do: "set", state: "day", to: null }, { do: "set", state: "dayOpen", to: false }] },
@@ -131,38 +134,33 @@ export const WEEK_CARD = {
           ahead: ["$read.aheadWork", "$read.aheadPersonal"],
         },
         {
-          b: "card",
-          id: "card",
+          b: "pager",
+          id: "weeks",
+          swipe: false,
+          glide: true,
           kids: [
             {
-              b: "pager",
-              id: "weeks",
-              swipe: false,
-              glide: true,
+              b: "stack",
+              id: "week",
               kids: [
+                { b: "monthHeader", id: "head", text: "{page.title}", sub: "{page.range}", size: "page", arrows: true, today: "Today" },
+                { b: "weekTiles", id: "tiles", lists: LISTS, pick: "day", show: "dayOpen", set: "set", today: "Today", free: "Free", allDone: "All done" },
                 {
-                  b: "stack",
-                  id: "week",
-                  kids: [
-                    { b: "monthHeader", id: "head", text: "{page.title}", sub: "{page.range}", size: "page", arrows: true },
-                    { b: "weekTiles", id: "tiles", lists: LISTS, pick: "day", show: "dayOpen", set: "set", today: "Today", free: "Free", allDone: "All done", dots: true },
-                    {
-                      b: "dayList",
-                      id: "day",
-                      lists: LISTS,
-                      pick: "day",
-                      show: "dayOpen",
-                      today: "Today",
-                      empty: "Nothing planned",
-                      ...DAY_ROWS,
-                      set: "set",
-                      sets: SETS,
-                      tomorrow: "Tomorrow",
-                      one: "to-do",
-                      many: "to-dos",
-                      allDone: "All done",
-                    },
-                  ],
+                  b: "dayList",
+                  id: "day",
+                  lists: LISTS,
+                  pick: "day",
+                  show: "dayOpen",
+                  today: "Today",
+                  empty: "Nothing planned",
+                  ...DAY_ROWS,
+                  set: "set",
+                  sets: SETS,
+                  tomorrow: "Tomorrow",
+                  one: "to-do",
+                  many: "to-dos",
+                  allDone: "All done",
+                  group: { state: "group", label: "Group by list", other: "Other" },
                 },
               ],
             },
@@ -262,6 +260,16 @@ const drawer = (...fields: { field: string; default?: string }[]) => ({
   editTitle: "Edit to-do",
   fields: [{ field: "what", placeholder: "Dentist", max: 60, empty: "Say what it is." }, ...fields, { field: "date" }, { field: "time" }],
 });
+/**
+ * A to-do's preview (`poc.html` v70 tdView): its tick and title on To-do's band, When under it (nothing when undated),
+ * then under "Show more" a Work to-do's type, where it's saved and when it was added.
+ */
+const view = (...more: { field: string }[]) => ({
+  title: "what",
+  tick: "done",
+  rows: [{ when: { date: "date", time: "time" }, label: "When" }],
+  more: [...more, { meta: "saved_in" as const, label: "Saved in" }, { meta: "added" as const, label: "Added" }],
+});
 
 /** Both lists: each to-do on its day and time, until it's ticked. */
 const LISTS_DUE = { tables: ["work", "personal"], date: "date", time: "time", done: "done" };
@@ -293,7 +301,9 @@ export const TO_DO_SPEC: TemplateSpec = {
   // 2: prototype v68's week (the summary and its sets, today folded) and month (the date large, the key under the grid).
   // 3: v69's summary on Home too, with today's, tomorrow's and the rest of the week's sets, and the week's dots.
   // 4: the notification rules and Home's apps page's card (docs/architecture/notifications.md); the cards are 3's.
-  revision: 4,
+  // 5: v70's week, on the page with no card, named "This week" or by its dates, a Today button, no dots, its list a
+  // checklist with a tree; and a row's preview before its form (`data.view`).
+  revision: 5,
   layout: {
     fixed: true,
     lists: ["work", "personal"],
@@ -328,6 +338,7 @@ export const TO_DO_SPEC: TemplateSpec = {
         sort: SORT,
         columns: [{ field: "what" }, { field: "type" }, WHEN, { field: "done" }],
         add: drawer({ field: "type", default: "task" }),
+        view: view({ field: "type" }),
       },
     },
     {
@@ -340,6 +351,7 @@ export const TO_DO_SPEC: TemplateSpec = {
         sort: SORT,
         columns: [{ field: "what" }, WHEN, { field: "done" }],
         add: drawer(),
+        view: view(),
       },
     },
   ],

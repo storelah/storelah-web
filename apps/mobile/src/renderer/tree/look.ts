@@ -75,6 +75,10 @@ export type DayLook = {
   /** The month's weekday bar: 10% of it over the card's grey (`.tcal .cal-wd`). */
   weekdays: string;
   timeBadge: string;
+  /** The week's Today button: 14% of it over white (`poc.html` v70 `.wk-today`). */
+  chip: string;
+  /** The tree button while its list is grouped: 16% of it over white (`.tsort[aria-pressed="true"]`). */
+  grouped: string;
 };
 
 const dayLooks = new Map<AppLook, DayLook>();
@@ -89,6 +93,8 @@ export function dayLook(look: AppLook): DayLook {
       picked: mixHex(look.accent, COLORS.bg, 0.12),
       weekdays: mixHex(look.accent, COLORS.surface, 0.1),
       timeBadge: TIME_BADGE,
+      chip: mixHex(look.accent, COLORS.bg, 0.14),
+      grouped: mixHex(look.accent, COLORS.bg, 0.16),
     };
     dayLooks.set(look, found);
   }

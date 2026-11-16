@@ -1,13 +1,16 @@
-// `weekTiles`: the page's week as seven white tiles on the card's grey, four a row with 6 pt between them, Monday first,
-// round, with no eighth (`poc.html` v69 tdWeekTiles, `.wk-tbl`, `.wt`). Each day: its short name ("Today" in the app's
-// ink on today's), then each list with to-dos still to do that day, how many and its word, quiet in grey, in the app's
-// ink on the day picked; else a tick, grey with nothing that day, in the app's colour when all are done, read out as
-// "Free" or "All done". Today also has a badge of how many are still to do in the app's colour, on the tile's top-right
-// corner, ringed in the card's grey (not on a template's small phone, which has no room for it). The day picked takes a
-// soft fill of the app's colour. Under the tiles (`dots`), a dot for each week of the week's month, its own a dash.
+// `weekTiles`: the page's week as seven tiles, four a row with 6 pt between them, Monday first, round, with no eighth
+// (`poc.html` v70 tdWeekTiles, `.wk-tbl`, `.wt`): grey tiles on the page, as v70's week has no card of its own, or white
+// ones on a card's grey (revision 4's week). Each day: its short name ("Today" in the app's ink on today's), then each
+// list with to-dos still to do that day, how many and its word, quiet in grey (the darker grey on grey tiles, so it
+// reads at 4.5:1), in the app's ink on the day picked; else a tick, grey with nothing that day, in the app's colour when
+// all are done, read out as "Free" or "All done". Today also has a badge of how many are still to do in the app's colour,
+// on the tile's top-right corner, ringed in grey (not on a template's small phone, which has no room for it). The day
+// picked takes a soft fill of the app's colour. Under the tiles (`dots`, revision 4 only), a dot for each week of the
+// week's month, its own a dash.
 // Nothing picked is today, on the week that holds it; a tap on another day picks it and opens its list (`show`), on the
 // picked one folds or opens it. While the summary shows a set in the fold (`set`), no day is picked, and a tap on a day
 // goes back to it, open.
+import { useContext } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 
 import { weekOfMonth } from "@storelah/shared/blocks/pages";
@@ -17,6 +20,7 @@ import { CapTextScale, Text } from "@/ui/Text";
 import { COLORS, FONTS, SECONDARY_TEXT } from "@/ui/tokens";
 
 import { useBound, useStateValue, useTree, type BlockProps } from "./bind";
+import { OnCardContext } from "./card";
 import { TickGlyph } from "./icons";
 import { useDayLook } from "./look";
 import { useForgetKept, useSetShown } from "./sets";
@@ -41,6 +45,9 @@ export function WeekTilesBlock({ node }: BlockProps) {
   const [open, setOpen] = useStateValue(String(node.show));
   const [set, setSet] = useSetShown(node.set);
   const forget = useForgetKept();
+  // On the page (v70) the tiles are grey and their counts the darker grey; on a card's grey, white.
+  const onCard = useContext(OnCardContext);
+  const quiet = onCard ? null : styles.quietOnGrey;
   const from = (scope.page as { from?: string } | undefined)?.from;
   if (!from) return null;
   // A template's small phone: no room for today's badge, and its counts set smaller.
@@ -78,7 +85,12 @@ export function WeekTilesBlock({ node }: BlockProps) {
         accessibilityLabel={`${now ? String(node.today) : weekday(date)} ${Number(date.slice(8, 10))}: ${said}`}
         accessibilityState={{ selected: on }}
         onPress={() => tap(date)}
-        style={[styles.cell, small ? styles.cellSmall : null, on ? { backgroundColor: day.picked } : null]}
+        style={[
+          styles.cell,
+          onCard ? null : styles.cellOnPage,
+          small ? styles.cellSmall : null,
+          on ? { backgroundColor: day.picked } : null,
+        ]}
         testID={`tile-${date}`}
       >
         <Text style={[styles.day, now ? [styles.now, { color: day.todayInk }] : null]}>
@@ -86,11 +98,11 @@ export function WeekTilesBlock({ node }: BlockProps) {
         </Text>
         {left.map((l) => (
           <View key={l.label} style={[styles.count, small ? styles.countSmall : null]}>
-            <Text style={[styles.n, small ? styles.nSmall : null, on ? { color: day.todayInk } : null]} tabular>
+            <Text style={[styles.n, quiet, small ? styles.nSmall : null, on ? { color: day.todayInk } : null]} tabular>
               {l.n}
             </Text>
             <Text
-              style={[styles.word, small ? styles.wordSmall : null, on ? { color: day.todayInk } : null]}
+              style={[styles.word, quiet, small ? styles.wordSmall : null, on ? { color: day.todayInk } : null]}
               numberOfLines={1}
             >
               {l.label}
@@ -173,6 +185,10 @@ const styles = StyleSheet.create({
     borderCurve: "continuous",
     backgroundColor: COLORS.bg,
   },
+  // `.card.week .wt`: on the page, the tiles take the grey a card had.
+  cellOnPage: { backgroundColor: COLORS.surface },
+  // `.card.week .wt:not(.on) .tl`: a day's counts on a grey tile, 4.9:1.
+  quietOnGrey: { color: SECONDARY_TEXT },
   // Under Thursday, nothing: room only, so Friday to Sunday keep the columns above them.
   spacer: { flex: 1 },
   // The template's phone: a cell is 65 wide there, so its sides come in.

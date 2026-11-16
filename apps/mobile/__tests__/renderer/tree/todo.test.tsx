@@ -1,6 +1,8 @@
-// To-do's week and month (`poc.html` v69 tdSummary, tdWeekCard, tdMonthCard), drawn from Lim's sample on the prototype's
-// Sunday, 15 November: the summary and its sets in the week's fold, on Home too; the week's tiles, its dots and the day
-// picked, folding; the month's date, badges and key and a date's lists, one open at a time; a tick and its Undo.
+// To-do's week and month (`poc.html` v70 tdSummary, tdWeekCard, tdMonthCard), drawn from Lim's sample on the prototype's
+// Sunday, 15 November: the summary and its sets in the week's fold, on Home too; the week on the page with no card,
+// named "This week" or by its dates with Today away from it, its tiles and the day picked, folding, as a checklist in
+// time order that a tree button groups by list, an empty day under its picture; the month's date, badges and key and a
+// date's lists, one open at a time; a tick and its Undo. Revision 4's week, its card and dots, still draws.
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react-native";
 
 import type { BlocksConfig } from "@storelah/shared/registry/types/blocks";
@@ -15,6 +17,8 @@ import { resetPeriods, treeStore } from "@/renderer/tree/store";
 import type { Collection } from "@/renderer/views";
 
 import { drawCards, SLUG } from "../../../test-utils/tree-fixture";
+
+import * as TODO_R4 from "../../../../../packages/shared/test/todo-r4";
 
 jest.mock("@/lib/auth/client", () => ({ authClient: { getCookie: jest.fn(async () => "storelah.session=abc") } }));
 /** How many rows each list holds, as the app's bundle says (Data's counts). */
@@ -128,8 +132,9 @@ describe("the summary", () => {
       "Plan the week",
       "Buy groceries",
     ]);
-    expect(set.getAllByText("Work · Task").length).toBeGreaterThan(0);
-    expect(set.getAllByText("Personal").length).toBeGreaterThan(0);
+    // A checklist: no "Work · Task" under each (the founder, 16 Nov).
+    expect(set.queryAllByText(/·/)).toHaveLength(0);
+    expect(set.queryAllByText(/^(Work|Personal|Task)$/)).toHaveLength(0);
     // No day is picked while it shows.
     expect(screen.getByTestId("tile-2026-11-15").props.accessibilityState).toEqual({ selected: false });
     // The same count again goes back to the day.
@@ -256,9 +261,31 @@ describe("the week", () => {
     expect(screen.getByLabelText("Today 15: 2 Work, 2 Personal to do")).toBeTruthy();
   });
 
-  test("a dot for each week of the month, the week on show a dash, following the arrows", async () => {
+  test("sits on the page with no card and no dots; revision 4's week keeps its card and dots until upgraded", () => {
     draw(WEEK_CARD);
+    expect(screen.queryByTestId("card-k1")).toBeNull();
+    expect(screen.queryAllByLabelText("Week 2 of 4 in November")).toHaveLength(0);
+    draw(TODO_R4.WEEK_CARD);
+    expect(screen.getByTestId("card-k1")).toBeTruthy();
     expect(screen.getAllByLabelText("Week 2 of 4 in November").length).toBeGreaterThan(0);
+    // Its day still opens, as a checklist.
+    fireEvent.press(screen.getByTestId("day-head"));
+    expect(within(screen.getByTestId("day-list")).getByText("Buy groceries")).toBeTruthy();
+  });
+
+  test("away from this week it's named by its dates, and a Today button brings this week back", async () => {
+    draw(WEEK_CARD);
+    expect(screen.queryByTestId("head-today")).toBeNull();
+    fireEvent.press(screen.getByLabelText("Earlier week"));
+    await waitFor(() => expect(screen.getAllByText("2 – 8 Nov").length).toBeGreaterThan(0));
+    fireEvent.press(screen.getByLabelText("Later week"));
+    await waitFor(() => expect(screen.queryByTestId("head-today")).toBeNull());
+    fireEvent.press(screen.getByLabelText("Later week"));
+    await waitFor(() => expect(screen.getAllByText("16 – 22 Nov").length).toBeGreaterThan(0));
+    fireEvent.press(screen.getByTestId("head-today"));
+    await waitFor(() => expect(screen.getByLabelText("Today 15th Nov")).toBeTruthy());
+    expect(screen.queryByTestId("head-today")).toBeNull();
+    expect(screen.getAllByText("This week").length).toBeGreaterThan(0);
   });
 
   test("today has a badge in the app's colour of what's still to do in both lists", () => {
@@ -271,19 +298,66 @@ describe("the week", () => {
     expect(within(screen.getByTestId("tile-2026-11-13")).queryByTestId("tile-today-badge", hidden)).toBeNull();
   });
 
-  test("nothing picked is today, folded; its chevron opens Work then Personal, each to-do with its type and time", () => {
+  test("nothing picked is today, folded; its chevron opens one checklist in time order, both lists together", () => {
     draw(WEEK_CARD);
     expect(screen.getByLabelText("Today 15th Nov")).toBeTruthy();
     expect(screen.getByTestId("tile-2026-11-15").props.accessibilityState).toEqual({ selected: true });
     expect(screen.queryByTestId("day-list")).toBeNull();
     fireEvent.press(screen.getByTestId("day-head"));
     const list = within(screen.getByTestId("day-list"));
-    expect(list.getAllByText(/^(Work|Personal)$/).map((t) => t.props.children)).toEqual(["Work", "Personal"]);
-    expect(list.getByText("Review the pricing deck")).toBeTruthy();
-    expect(list.getAllByText("Task")).toHaveLength(2);
+    const titles = list.getAllByText(/^(Review the pricing deck|Call Mum|Plan the week|Buy groceries)$/);
+    expect(titles.map((t) => t.props.children)).toEqual([
+      "Review the pricing deck",
+      "Call Mum",
+      "Plan the week",
+      "Buy groceries",
+    ]);
+    // No list names or types over or under them; each time in plain words.
+    expect(list.queryAllByText(/^(Work|Personal|Task)$/)).toHaveLength(0);
     expect(list.getAllByText("8 pm")).toHaveLength(2);
     expect(list.getByText("9 pm")).toBeTruthy();
-    expect(list.getByText("Buy groceries")).toBeTruthy();
+    expect(screen.getByLabelText("Review the pricing deck, 8 pm").props.accessibilityHint).toBe("Opens it");
+  });
+
+  test("the tree button groups it by list, 0/2 · Work, Work's types as headings, then Personal's; again it's flat", () => {
+    draw(WEEK_CARD);
+    // Only on a day open with to-dos.
+    expect(screen.queryByTestId("day-group")).toBeNull();
+    fireEvent.press(screen.getByTestId("day-head"));
+    fireEvent.press(screen.getByTestId("day-group"));
+    expect(screen.getByTestId("day-group").props.accessibilityState).toEqual({ selected: true });
+    const work = within(screen.getByTestId("tree-Work"));
+    expect(work.getByText("0/2")).toBeTruthy();
+    expect(work.getByText("Work")).toBeTruthy();
+    expect(work.getByText("Task")).toBeTruthy();
+    expect(work.getByText("Review the pricing deck")).toBeTruthy();
+    const personal = within(screen.getByTestId("tree-Personal"));
+    expect(personal.getByText("0/2")).toBeTruthy();
+    expect(personal.getByText("Call Mum")).toBeTruthy();
+    expect(personal.queryByText("Task")).toBeNull();
+    // A done one counts: Thursday's investor call, a Meeting.
+    fireEvent.press(screen.getByTestId("tile-2026-11-12"));
+    expect(within(screen.getByTestId("tree-Work")).getByText("1/1")).toBeTruthy();
+    expect(within(screen.getByTestId("tree-Work")).getByText("Meeting")).toBeTruthy();
+    fireEvent.press(screen.getByTestId("day-group"));
+    expect(screen.queryByTestId("tree-Work")).toBeNull();
+    expect(screen.getByText("Investor call")).toBeTruthy();
+  });
+
+  test("a set across days, grouped, says each to-do's day under its title; a one-day set never does", () => {
+    draw(WEEK_CARD);
+    fireEvent.press(screen.getByTestId("summary-overdue"));
+    // Flat, its day is a heading over its rows.
+    expect(within(screen.getByTestId("day-set-list")).getByText("Friday 13th Nov")).toBeTruthy();
+    fireEvent.press(screen.getByTestId("day-set-group"));
+    const tree = within(screen.getByTestId("tree-Work"));
+    expect(tree.getByText("Fri 13 Nov")).toBeTruthy();
+    expect(tree.getByText("Task")).toBeTruthy();
+    expect(screen.queryByText("Friday 13th Nov")).toBeNull();
+    // The grouping holds for today's set, which names no day on its rows.
+    fireEvent.press(screen.getByTestId("summary-today"));
+    expect(within(screen.getByTestId("tree-Personal")).getByText("Call Mum")).toBeTruthy();
+    expect(within(screen.getByTestId("tree-Work")).queryByText("Today")).toBeNull();
   });
 
   test("a tap on another tile picks it and opens it; on the picked one it folds and opens; so does its chevron", () => {
@@ -298,13 +372,18 @@ describe("the week", () => {
     expect(screen.getByText("Investor call")).toBeTruthy();
     fireEvent.press(screen.getByTestId("tile-2026-11-10"));
     expect(screen.getByText("Nothing planned")).toBeTruthy();
+    // Under a picture of a free day: an empty calendar with a sun.
+    expect(
+      within(screen.getByTestId("todo-nothing")).getByTestId("empty-art-calendar", { includeHiddenElements: true }),
+    ).toBeTruthy();
+    expect(screen.queryByTestId("day-group")).toBeNull();
   });
 
   test("another week picks nothing; back on this one, today is picked again, folded", async () => {
     draw(WEEK_CARD);
     fireEvent.press(screen.getByTestId("tile-2026-11-12"));
     fireEvent.press(screen.getByLabelText("Later week"));
-    await waitFor(() => expect(screen.getAllByText("Next week").length).toBeGreaterThan(0));
+    await waitFor(() => expect(screen.getAllByText("16 – 22 Nov").length).toBeGreaterThan(0));
     for (let d = 16; d <= 22; d++)
       expect(screen.getByTestId(`tile-2026-11-${d}`).props.accessibilityState).toEqual({ selected: false });
     expect(screen.queryByLabelText(/Nov$/)).toBeNull();
@@ -359,7 +438,7 @@ describe("the week", () => {
     fireEvent(screen.getByTestId("pager-k1-weeks"), "layout", { nativeEvent: { layout: { width: 300, height: 400 } } });
     expect(screen.getByTestId("pager-k1-weeks-scroll").props.scrollEnabled).toBe(false);
     fireEvent.press(screen.getByLabelText("Later week"));
-    await waitFor(() => expect(screen.getAllByText("Next week").length).toBeGreaterThan(0));
+    await waitFor(() => expect(screen.getAllByText("16 – 22 Nov").length).toBeGreaterThan(0));
     fireEvent.press(screen.getByLabelText("Earlier week"));
     await waitFor(() => expect(screen.getByLabelText("Today 15th Nov")).toBeTruthy());
   });

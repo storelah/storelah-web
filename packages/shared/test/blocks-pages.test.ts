@@ -28,15 +28,16 @@ test("a read's days: offsets, the page, to date and up to", () => {
   assert.equal(readRange(undefined, "2026-10-31"), null);
 });
 
-// To-do's week card heads each week with its month and which week it is (`poc.html` tdWeekLabel), and its month card each
-// month as Expenses heads a pay month (tdMonthName). Sunday 15 November: this week is 9 to 15 November.
+// To-do's week heads each week with its month and which week it is (`poc.html` v70 tdWeekLabel: this one by name, any
+// other by its dates, as Calendar and Health do), and its month card each month as Expenses heads a pay month
+// (tdMonthName). Sunday 15 November: this week is 9 to 15 November.
 test("a week says its month and which week it is, and a month its name", () => {
   const week = (monday: string) => pageOf("week", monday, "2026-11-15");
-  assert.deepEqual([week("2026-11-02"), week("2026-11-09"), week("2026-11-16")].map((p) => p.range), ["Last week", "This week", "Next week"]);
-  assert.deepEqual(week("2026-11-23"), { key: "2026-11-23", from: "2026-11-23", to: "2026-11-29", name: "Week of 23 Nov", title: "November", range: "23 – 29 November" });
+  assert.deepEqual([week("2026-11-02"), week("2026-11-09"), week("2026-11-16")].map((p) => p.range), ["2 – 8 Nov", "This week", "16 – 22 Nov"]);
+  assert.deepEqual(week("2026-11-23"), { key: "2026-11-23", from: "2026-11-23", to: "2026-11-29", name: "Week of 23 Nov", title: "November", range: "23 – 29 Nov" });
   // A week across two months is its Thursday's, and its range names both.
-  assert.deepEqual([week("2026-11-30").title, week("2026-11-30").range], ["December", "30 November – 6 December"]);
-  assert.deepEqual([week("2026-10-26").title, week("2026-10-26").range], ["October", "26 October – 1 November"]);
+  assert.deepEqual([week("2026-11-30").title, week("2026-11-30").range], ["December", "30 Nov – 6 Dec"]);
+  assert.deepEqual([week("2026-10-26").title, week("2026-10-26").range], ["October", "26 Oct – 1 Nov"]);
   const month = (key: string) => pageOf("month", key, "2026-11-15");
   assert.deepEqual([month("2026-10"), month("2026-11"), month("2026-12"), month("2027-01")].map((p) => p.title), ["October", "This November", "December", "January 2027"]);
   assert.equal(month("2026-11").range, "1 – 30 November");

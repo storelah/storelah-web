@@ -214,12 +214,26 @@ tags: [data]
           visible: ".*Salary added.*"
           timeout: 15000
       - takeScreenshot: SIM-NOTIFICATIONS
-      # Home's rows open the same drawers.
+      # Home's rows open the same drawers: a spend's preview first (poc.html v70 entry-view), then Edit swaps in its
+      # form in the same sheet, and the form's ✕ comes back to the preview.
       - openLink: storelah://apps
       - extendedWaitUntil:
           visible: "Chicken rice.*"
           timeout: 15000
       - tapOn: "Chicken rice.*"
+      - extendedWaitUntil:
+          visible:
+            id: "row-preview"
+          timeout: 5000
+      - assertVisible: "Expenses"
+      - assertVisible: "Category.*"
+      - tapOn:
+          id: "row-preview-more"
+      - assertVisible: "Saved in, Expenses › Spending"
+      - waitForAnimationToEnd
+      - takeScreenshot: SIM-HOME-preview
+      - tapOn:
+          id: "row-preview-edit"
       - extendedWaitUntil:
           visible: "Edit spend"
           timeout: 5000
@@ -227,6 +241,12 @@ tags: [data]
       - takeScreenshot: SIM-HOME-drawer
       - tapOn:
           id: "row-drawer-close"
+      - extendedWaitUntil:
+          visible:
+            id: "row-preview"
+          timeout: 5000
+      - tapOn:
+          id: "row-preview-close"
       # An app with no data config keeps today's grid and its bar, and the floating bar with the mic and both tabs.
       - openLink: storelah://apps/exercise?view=data
       - extendedWaitUntil:
