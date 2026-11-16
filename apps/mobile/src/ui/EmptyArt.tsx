@@ -71,7 +71,16 @@ const BLOB_AT = { x: 58, y: 46 };
 const LIST_ROWS = [30, 45, 60];
 const LIST_WIDTHS = [30, 24, 27];
 
-const origin = (x: number, y: number) => `${(x / BOX.w) * 100}% ${(y / BOX.h) * 100}%`;
+/**
+ * A layer's turning point, a spot in the view box, as `[x%, y%, 0]`. An array, never "x% y%": React Native reads that
+ * string with whole numbers only, so "70.83…% 57.77…%" came out as three values, a red screen in a dev build and the
+ * centre in a release one.
+ */
+const origin = (x: number, y: number): [string, string, number] => [
+  `${(x / BOX.w) * 100}%`,
+  `${(y / BOX.h) * 100}%`,
+  0,
+];
 
 /** A loop from 0 to 1 and back, started after `delay`; still at `rest` under Reduce Motion. */
 function useLoop(ms: number, still: boolean, rest: number, delay = 0): SharedValue<number> {
