@@ -1,4 +1,4 @@
-import { useMutation, useQueryClient, type QueryClient } from "@tanstack/react-query";
+import { useMutation, useMutationState, useQueryClient, type QueryClient } from "@tanstack/react-query";
 
 import type { RequestOf, ResponseOf } from "@storelah/shared/api/contracts";
 import { routes } from "@storelah/shared/api/routes";
@@ -284,6 +284,20 @@ export function useUpdateRecord() {
     onSettled: async (_res, _e, { collectionId, to }) => {
       if (to) await invalidateRecords(client, to);
       if (countDown(client, collectionId)) await invalidateRecords(client, collectionId);
+    },
+  });
+}
+
+/**
+ * The entries a tick is on its way for (a change through useUpdateRecord whose `item` reads done), each by its id, or
+ * null for any other change on its way: a read that started before the server has the tick can't show them open.
+ */
+export function usePendingTicks(): (string | null)[] {
+  return useMutationState({
+    filters: { mutationKey: UPDATE_RECORD, status: "pending" },
+    select: (m) => {
+      const change = m.state.variables as RecordUpdate | undefined;
+      return change?.item?.done === true ? change.id : null;
     },
   });
 }

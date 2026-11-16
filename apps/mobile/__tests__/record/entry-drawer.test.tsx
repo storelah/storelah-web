@@ -74,7 +74,7 @@ function draw(id: string) {
       }}
     >
       <QueryClientProvider client={client}>
-        <EntryDrawer slug={SLUG} table="expenses" id={id} onClose={() => {}} />
+        <EntryDrawer bundle={bundle} table="expenses" target={{ kind: "row", id }} onClose={() => {}} />
       </QueryClientProvider>
     </SafeAreaProvider>,
   );

@@ -20,6 +20,7 @@ import {
   type NativeSyntheticEvent,
   type ScrollView,
 } from "react-native";
+import { GestureDetector, type NativeGesture } from "react-native-gesture-handler";
 import Animated, {
   useAnimatedScrollHandler,
   useAnimatedStyle,
@@ -65,6 +66,11 @@ export type PagerProps = {
   position?: SharedValue<number>;
   /** True while a drag or a glide moves it, for a caller that settles `position` itself when it isn't. */
   moving?: SharedValue<boolean>;
+  /**
+   * The scroll's own gesture, for something on a page whose drag must win over it: Home's Up next card blocks it
+   * (`blocksExternalGesture`), so a sideways drag on the card never pages Home while a drag elsewhere still does.
+   */
+  gesture?: NativeGesture;
   testID?: string;
 };
 
@@ -79,6 +85,7 @@ export function Pager({
   controls,
   position,
   moving: movingOut,
+  gesture,
   testID,
 }: PagerProps) {
   const reduced = useReducedMotion();
@@ -255,30 +262,37 @@ export function Pager({
       {width === 0 ? (
         page(index, undefined)
       ) : (
-        <Animated.ScrollView
-          ref={scroller as never}
-          testID={testID ? `${testID}-scroll` : undefined}
-          horizontal
-          pagingEnabled
-          scrollEnabled={swipe}
-          showsHorizontalScrollIndicator={false}
-          overScrollMode="never"
-          nestedScrollEnabled
-          directionalLockEnabled
-          contentOffset={{ x: (opensAt ?? index) * width, y: 0 }}
-          onLayout={onScrollLayout}
-          contentContainerStyle={styles.pages}
-          scrollEventThrottle={16}
-          onScroll={position ? onScroll : undefined}
-          onScrollBeginDrag={onScrollBeginDrag}
-          onScrollEndDrag={onScrollEndDrag}
-          onMomentumScrollEnd={onMomentumScrollEnd}
-        >
-          {Array.from({ length: count }, (_, at) => page(at, width))}
-        </Animated.ScrollView>
+        <Scroll gesture={gesture}>
+          <Animated.ScrollView
+            ref={scroller as never}
+            testID={testID ? `${testID}-scroll` : undefined}
+            horizontal
+            pagingEnabled
+            scrollEnabled={swipe}
+            showsHorizontalScrollIndicator={false}
+            overScrollMode="never"
+            nestedScrollEnabled
+            directionalLockEnabled
+            contentOffset={{ x: (opensAt ?? index) * width, y: 0 }}
+            onLayout={onScrollLayout}
+            contentContainerStyle={styles.pages}
+            scrollEventThrottle={16}
+            onScroll={position ? onScroll : undefined}
+            onScrollBeginDrag={onScrollBeginDrag}
+            onScrollEndDrag={onScrollEndDrag}
+            onMomentumScrollEnd={onMomentumScrollEnd}
+          >
+            {Array.from({ length: count }, (_, at) => page(at, width))}
+          </Animated.ScrollView>
+        </Scroll>
       )}
     </Animated.View>
   );
+}
+
+/** The pager's scroll view, inside its own gesture's detector when it has one. */
+function Scroll({ gesture, children }: { gesture: NativeGesture | undefined; children: ReactNode }) {
+  return gesture ? <GestureDetector gesture={gesture}>{children}</GestureDetector> : <>{children}</>;
 }
 
 function PageBox({

@@ -1,6 +1,7 @@
 // A row of a template's table, in its drawer (README "Drawers", `poc.html` SHEETS): the add and edit forms, fields from
 // `data.add`; a row the app added, read only with "It was a different amount"; and a locked table's row, read only with
-// "Fix this row" and "Delete". A card opens an entry by its id (EntryDrawer). Other apps keep RecordSheet.
+// "Fix this row" and "Delete". A card opens an entry by its id, and Home's "Add a spend" the add form, by the table's key
+// (EntryDrawer). Other apps keep RecordSheet.
 import { useRouter } from "expo-router";
 import { useState, type ComponentProps } from "react";
 import { View } from "react-native";
@@ -29,7 +30,6 @@ import {
 import { Cta, Hint } from "@/features/setup/parts";
 import { failureText } from "@/lib/api/client";
 import type { AppBundle } from "@/lib/api/queries/apps";
-import { useAppBundle } from "@/lib/api/queries/apps";
 import { useMoneyFacts, useNumbers } from "@/lib/api/queries/money";
 import { useAddRecord, useDeleteRecords, useRestoreRecords, useUpdateRecord } from "@/lib/api/queries/records";
 import { useRecordRow, type TableRow } from "@/lib/api/queries/rows";
@@ -135,26 +135,27 @@ export function RowDrawer({
   );
 }
 
-/** An entry a card opened by its id (`openRow`: a calendar day's spent rows), in its table's drawer. */
+/**
+ * A table's drawer, by its app's bundle and the table's key, opened from outside the app page: an entry a card opened by
+ * its id (`openRow`: a calendar day's spent rows), or the add form (Home's "Add a spend"). Its opener has the bundle in
+ * hand, so it opens once, as the form it is.
+ */
 export function EntryDrawer({
-  slug,
+  bundle,
   table,
-  id,
+  target,
   onClose,
 }: {
-  slug: string;
+  bundle: AppBundle;
   /** Its table's key. */
   table: string;
-  id: string;
+  target: DrawerTarget;
   onClose: () => void;
 }) {
-  const { data: bundle } = useAppBundle(slug);
   const { state } = useSession();
-  const col = bundle?.collections.find((c) => c.key === table);
-  if (!bundle || !col) return null;
-  return (
-    <RowDrawer bundle={bundle} col={col} target={{ kind: "row", id }} canEdit={state === "ready"} onClose={onClose} />
-  );
+  const col = bundle.collections.find((c) => c.key === table);
+  if (!col) return null;
+  return <RowDrawer bundle={bundle} col={col} target={target} canEdit={state === "ready"} onClose={onClose} />;
 }
 
 function RowSheet({

@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import type { AppPatchRequest, ResponseOf } from "@storelah/shared/api/contracts";
 import { routes } from "@storelah/shared/api/routes";
@@ -14,12 +14,18 @@ export function useApps() {
 }
 
 /** GET /api/apps/:slug: one app's bundle (collections, components, theme, views, today). */
+const appBundleQuery = (slug: string) => ({
+  queryKey: qk.app(slug),
+  queryFn: () => apiFetch<AppBundle>(routes.app(slug)),
+});
+
 export function useAppBundle(slug: string) {
-  return useQuery({
-    queryKey: qk.app(slug),
-    queryFn: () => apiFetch<AppBundle>(routes.app(slug)),
-    enabled: slug !== "",
-  });
+  return useQuery({ ...appBundleQuery(slug), enabled: slug !== "" });
+}
+
+/** Several apps' bundles, in the order of `slugs`: Home's money apps, whose "Add a spend" draws from their tables. */
+export function useAppBundles(slugs: readonly string[]) {
+  return useQueries({ queries: slugs.map(appBundleQuery) });
 }
 
 /** What the app page's palette changes: the app's colour, and whether its own page uses it. */

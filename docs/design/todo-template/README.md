@@ -76,12 +76,14 @@ Expenses' rules hold here too ([its README](../expenses-template/README.md)); th
 
 ### Home
 
-- **Home's apps page** (`appsGrid`, the side panel's "Home › Apps" jump), first, before Expenses and To-do: as
-  [Expenses' README](../expenses-template/README.md) says it. To-do's lines there are each overdue to-do (its day in
-  red), then each due today by its time ("8 pm", or "Today" with none), and, once today's are all done, tomorrow's
-  ("Tomorrow, 10 am"); each with 📝, To-do, its title, and its list alone ("Work", "Personal"), never its type. To-do's
-  card is orange: "4" due today, and "1 overdue" or "Nothing overdue" in its pill. At 08:00 one line is stored in
-  Notifications, "4 due today", while something is.
+- **Home's apps page** (`appsGrid`, the side panel's "Home › Apps" jump), first, before Expenses and To-do, where
+  Home opens: as [Expenses' README](../expenses-template/README.md) says it (v70). In Up next, To-do's items are each
+  overdue to-do ("Overdue since 13 Nov", its words red), then each due today ("Today, 8 pm", or "Due today" with no
+  time), and tomorrow's ("Due tomorrow") once today holds nothing, no to-do and no commitment leaving; each a card with
+  To-do, its title, and Done, which ticks it. To-do's card is its orange palette: how many are due on the nearest day
+  with any ("4 due today", "1 due tomorrow", "1 due Tue 17", never an overdue one) and that day's first to-do behind a
+  ring that ticks it, else "Open list". At 08:00 one line is stored in Notifications, "4 due today", while something
+  is.
 - One slide per app, as Expenses: To-do's slide is the summary, the week card, the dots and "Open ›", then the receipt.
 - **The summary**, below, as on the app page: a count tapped opens To-do's page with its set shown in the week's fold.
 - **The week card**, below.

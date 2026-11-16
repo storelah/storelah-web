@@ -2,9 +2,11 @@
 // the app's name once the big title has gone under it, and round Claude and Settings buttons; the big title and "Overview |
 // Data" under it. Other apps keep the native bar.
 //
-// An app whose look has a header (To-do's, `poc.html` `.apage.app-hd`) draws it in the app's colour: from the top of the
-// screen down through the big title and the switch, one block of it with white words on it; its glass buttons a frosted
-// white with dark icons; scrolled, the bar keeps a glass of the same colour, so the header still reads as one block.
+// An app whose look has a header (To-do's and Expenses', `poc.html` v70 `.apage.app-hd`) draws it in its Home card's
+// palette: from the top of the screen down through the big title and the switch, one block of the palette's darkest
+// step with white words on it, the other four steps rippling in from the bar's top-right corner; its glass buttons a
+// frosted white with dark icons; scrolled, the bar keeps a glass of the same colour with its rings, so the header still
+// reads as one block. The "Overview | Data" track is the palette's own, so its white words read 4.5:1 on it.
 import { BlurView } from "expo-blur";
 import { useRouter } from "expo-router";
 import { StyleSheet, View } from "react-native";
@@ -18,12 +20,10 @@ import { BinTarget } from "@/features/capture/BinTarget";
 import { LINKS } from "@/lib/links";
 import { Segmented } from "@/renderer/blocks/Segmented";
 import { Icon } from "@/ui/Icon";
+import { PaletteRings } from "@/ui/PaletteRings";
 import { PressableScale } from "@/ui/Pressable";
 import { Text } from "@/ui/Text";
-import { BAR_GLASS, CLAUDE_MARK, COLORS, FONTS, OK_DOT, ON_PAPER, useLook } from "@/ui/tokens";
-
-/** A coloured header's bar once scrolled: its colour at 90%, a glass over the blur (`poc.html` `--paper-glass`). */
-const GLASS = 0.9;
+import { BAR_GLASS, CLAUDE_MARK, COLORS, FONTS, OK_DOT, ON_PAPER, RINGS, useLook } from "@/ui/tokens";
 /** The bar under the status bar: its 44 pt buttons and 12 pt below them. */
 const BAR_BODY = 44 + 12;
 /** How far the page scrolls before the big title has gone under the bar: 8 pt above it and its 38 pt line. */
@@ -67,13 +67,18 @@ export function TemplateBar({
   const { top } = useSafeAreaInsets();
   const look = useLook();
   const hd = look.header;
+  const { steps, glass: glassShare } = look.palette;
   const titled = useAnimatedStyle(() => ({
     opacity: withTiming(scrollY.get() >= TITLE_UNDER ? 1 : 0, { duration: 120 }),
   }));
-  // The header's colour at rest, its glass (90% of it over the blur) once the big title has gone under the bar.
-  const ground = useAnimatedStyle(() => ({
-    opacity: withTiming(scrollY.get() >= TITLE_UNDER ? GLASS : 1, { duration: 120 }),
-  }));
+  // The header's colour at rest, its glass (`poc.html` --hd-glass: 92 or 94% of it over the blur) once the big title
+  // has gone under the bar.
+  const ground = useAnimatedStyle(
+    () => ({
+      opacity: withTiming(scrollY.get() >= TITLE_UNDER ? glassShare : 1, { duration: 120 }),
+    }),
+    [glassShare],
+  );
   const glass = hd ? styles.glassOnPaper : null;
   return (
     <View
@@ -83,10 +88,11 @@ export function TemplateBar({
       <BlurView intensity={40} tint="light" style={StyleSheet.absoluteFill} />
       {hd ? (
         <Animated.View
-          style={[StyleSheet.absoluteFill, { backgroundColor: look.paper }, ground]}
+          style={[StyleSheet.absoluteFill, { backgroundColor: steps[0] }, ground]}
           testID="app-bar-paper"
         />
       ) : null}
+      {hd ? <PaletteRings colors={steps.slice(1)} radii={RINGS.header} testID="app-bar-rings" /> : null}
       <Animated.View style={[styles.line, hd ? styles.lineOnPaper : null, titled]} />
       <PressableScale
         onPress={() => (router.canGoBack() ? router.back() : router.navigate(LINKS.home))}
@@ -115,7 +121,7 @@ export function TemplateBar({
           <ClaudeMark />
           {claudeOn ? (
             <View
-              style={[styles.okDot, hd ? { borderColor: mixHex(COLORS.bg, look.paper, 0.8) } : null]}
+              style={[styles.okDot, hd ? { borderColor: mixHex(COLORS.bg, steps[0], 0.8) } : null]}
               testID="app-claude-on"
             />
           ) : null}
@@ -142,8 +148,9 @@ const SWITCH = [
 
 /**
  * The big title and, off Settings, the switch: what heads the page under the bar. In a look with a header, one block of
- * the app's colour from the top of the screen (behind the bar) to 18 under the switch, reaching above it when the page is
- * pulled down. With something over it (`under`: the read-only notice), it starts under that instead, so nothing covers it.
+ * its palette's darkest step from the top of the screen (behind the bar) to 18 under the switch, reaching above it when
+ * the page is pulled down. With something over it (`under`: the read-only notice), it starts under that instead, so
+ * nothing covers it.
  */
 export function TemplatePageHead({
   name,
@@ -165,7 +172,15 @@ export function TemplatePageHead({
   );
   const toggle =
     view === "structure" ? null : (
-      <Segmented large onPaper={look.header} options={SWITCH} value={view} onChange={onView} testID="app-view-switch" />
+      <Segmented
+        large
+        onPaper={look.header}
+        track={look.header ? look.palette.track : undefined}
+        options={SWITCH}
+        value={view}
+        onChange={onView}
+        testID="app-view-switch"
+      />
     );
   if (!look.header)
     return (
@@ -178,12 +193,14 @@ export function TemplatePageHead({
     <View
       style={[
         styles.hero,
-        { backgroundColor: look.paper },
+        { backgroundColor: look.palette.steps[0] },
         under ? null : { marginTop: -barHeight, paddingTop: barHeight },
       ]}
       testID="app-hero"
     >
-      {under ? null : <View pointerEvents="none" style={[styles.heroAbove, { backgroundColor: look.paper }]} />}
+      {under ? null : (
+        <View pointerEvents="none" style={[styles.heroAbove, { backgroundColor: look.palette.steps[0] }]} />
+      )}
       {title}
       {toggle}
     </View>

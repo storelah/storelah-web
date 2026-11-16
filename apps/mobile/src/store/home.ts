@@ -1,4 +1,4 @@
-// Home (app/(tabs)/apps/index.tsx): which app its pager shows, and whether Home is the screen in front. The capture dock
+// Home (app/(tabs)/apps/index.tsx): which page its pager shows, and whether Home is the screen in front. The capture dock
 // reads `focused` to draw its states inside Home (the listening card, the capture rows in Today) instead of floating
 // them over the page; `useScrollAnchors` keeps where each app was scrolled to, so its sheet and its page open there.
 import { create } from "zustand";
@@ -6,16 +6,12 @@ import { create } from "zustand";
 type HomeState = {
   /** Home is the focused screen. */
   focused: boolean;
-  /** The app the pager shows, by slug; null until the person picks one (the first app shows). */
+  /** The app the pager shows, by slug, once off the apps page; null until the person picks one (the first app shows). */
   slug: string | null;
   /**
-   * The pager is on its last page, the "+" page after the apps (a new app starts there). Only while there is an app;
-   * selecting any app leaves it, so a new app set up from it is the page Home lands on.
-   */
-  plus: boolean;
-  /**
-   * The pager is on its first page, Home's apps page before the apps (what's due across them, and each app as a card).
-   * Only while there is an app; Home opens on the first app, not here, and selecting any app or the "+" page leaves it.
+   * The pager is on its first page, Home's apps page before the apps (Up next, each app as a card, and Add), where Home
+   * opens (`poc.html` v70). Only while there is an app; selecting any app leaves it, so a new app set up from the
+   * Templates page is the page Home lands on.
    */
   appsPage: boolean;
   /**
@@ -25,30 +21,25 @@ type HomeState = {
   inline: boolean;
   setFocused: (focused: boolean) => void;
   select: (slug: string) => void;
-  /** Onto the "+" page. */
-  selectPlus: () => void;
   /** Onto the apps page. */
   selectAppsPage: () => void;
   setInline: (inline: boolean) => void;
-  /** Sign-out: the next account starts on its own first app. */
+  /** Sign-out: the next account starts on its own apps page. */
   reset: () => void;
 };
 
 export const useHomeStore = create<HomeState>()((set) => ({
   focused: false,
   slug: null,
-  plus: false,
-  appsPage: false,
+  appsPage: true,
   inline: false,
   setFocused: (focused) => set((s) => (s.focused === focused ? s : { focused })),
-  select: (slug) =>
-    set((s) => (s.slug === slug && !s.plus && !s.appsPage ? s : { slug, plus: false, appsPage: false })),
-  selectPlus: () => set((s) => (s.plus ? s : { plus: true, appsPage: false })),
-  selectAppsPage: () => set((s) => (s.appsPage ? s : { appsPage: true, plus: false })),
+  select: (slug) => set((s) => (s.slug === slug && !s.appsPage ? s : { slug, appsPage: false })),
+  selectAppsPage: () => set((s) => (s.appsPage ? s : { appsPage: true })),
   setInline: (inline) => set((s) => (s.inline === inline ? s : { inline })),
   reset: () => {
     useScrollAnchors.setState({ anchors: {} });
-    set({ slug: null, plus: false, appsPage: false });
+    set({ slug: null, appsPage: true });
   },
 }));
 

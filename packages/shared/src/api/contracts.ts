@@ -314,7 +314,8 @@ export const NotificationsPage = Type.Object({
 /**
  * One line of Home's list (GET /api/home/now): what a notification rule holds now (notify/evaluate.ts, DueEntry).
  * `kind` is the rule's `when` (overdue, today, tomorrow) or "crossed" for a threshold, and `late` draws `when` in red.
- * `recordId` is the row it's about, none for a threshold; ticking `doneField` on that row takes the line off.
+ * `recordId` is the row it's about, none for a threshold, and `collectionId` the table it's in (none for a commitment
+ * or a threshold); ticking `doneField` on that row takes the line off.
  */
 export const DueNowEntry = Type.Object({
   id: Type.String(),
@@ -329,6 +330,7 @@ export const DueNowEntry = Type.Object({
   subject: Type.String(),
   detail: Type.String(),
   recordId: Nullable(Type.String()),
+  collectionId: Nullable(Type.String()),
   doneField: Nullable(Type.String()),
 });
 /**

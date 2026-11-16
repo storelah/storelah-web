@@ -111,6 +111,17 @@ export type DueRule = Extract<NotifyRule, { kind: "due" }>;
 export type ThresholdRule = Extract<NotifyRule, { kind: "threshold" }>;
 export type HomeCardConfig = Static<typeof HomeCardSchema>;
 
+const isObject = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
+
+/**
+ * An app's rules, as its config keeps them (`apps.config.notify`, frozen at adoption, its spec checked then); null when
+ * it has none. The server's evaluator and the phone's Home read them through this.
+ */
+export function notifyOf(config: unknown): NotifyConfig | null {
+  const notify = isObject(config) ? config.notify : undefined;
+  return isObject(notify) && Array.isArray(notify.rules) && notify.rules.length > 0 ? (notify as NotifyConfig) : null;
+}
+
 /** A field as the checks see it. */
 type CheckField = { key: string; type: string };
 

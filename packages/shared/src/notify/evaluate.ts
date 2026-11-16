@@ -26,8 +26,16 @@ import type { DueRule, DueWhen, HomeCardConfig, NotifyConfig, NotifyRule, Thresh
 /** A moment on the app's clock: its day and its time, "HH:MM". */
 export type NotifyMoment = { date: Ymd; time: string };
 
-/** A table a rule reads: its name ("Work") and its fields, so a select reads by its label. */
-export type NotifyTable = { label: string; fields: readonly { key: string; type: string; options?: { choices?: readonly { value: string; label: string }[] } }[] };
+/**
+ * A table a rule reads: its name ("Work") and its fields, so a select reads by its label; and its id when the caller has
+ * it (the server does), which each of its lines names.
+ */
+export type NotifyTable = { id?: string; label: string; fields: readonly { key: string; type: string; options?: { choices?: readonly { value: string; label: string }[] } }[] };
+
+/** A table as a rule reads it, from a table as the server and the phone have it (its fields' options as stored). */
+export function notifyTable(table: { id: string; label: string; fields: readonly { key: string; type: string; options?: unknown }[] }): NotifyTable {
+  return { id: table.id, label: table.label, fields: table.fields.map((f) => ({ key: f.key, type: f.type, options: f.options as NotifyTable["fields"][number]["options"] })) };
+}
 export type NotifyRow = { id: string; data: Record<string, unknown> };
 /** What one read found: its rows, and how many match in all when it was cut short. */
 export type NotifyRead = { rows: readonly NotifyRow[]; count?: number };
@@ -37,7 +45,8 @@ export const MAX_DUE_ROWS = 24;
 
 /**
  * One line of Home's list. `kind` is the rule's `when`, or "crossed" for a threshold; `late` draws its when in red.
- * `recordId` is the row it's about (none for a threshold), and `doneField` the yes or no that, ticked, takes it off.
+ * `recordId` is the row it's about (none for a threshold), `collectionId` the table it's in when the caller gave the
+ * tables' ids (none for a commitment or a threshold), and `doneField` the yes or no that, ticked, takes it off.
  */
 export type DueEntry = {
   id: string;
@@ -49,6 +58,7 @@ export type DueEntry = {
   subject: string;
   detail: string;
   recordId: string | null;
+  collectionId: string | null;
   doneField: string | null;
   /** Its day and time of day, for the order: overdue first, oldest first, then by time. */
   date: Ymd;
@@ -177,7 +187,7 @@ const isDay = (v: unknown): v is Ymd => typeof v === "string" && /^\d{4}-\d{2}-\
 const isTime = (v: unknown): v is string => typeof v === "string" && /^\d{2}:\d{2}$/.test(v);
 
 /** A row as its words read it: its values, a select by its label, and `list`, the table's name. */
-function itemOf(row: NotifyRow, table: NotifyTable): Record<string, unknown> {
+export function itemOf(row: NotifyRow, table: NotifyTable): Record<string, unknown> {
   const item: Record<string, unknown> = { ...row.data, id: row.id, list: table.label };
   for (const f of table.fields) {
     if (f.type !== "select") continue;
@@ -191,7 +201,7 @@ function itemOf(row: NotifyRow, table: NotifyTable): Record<string, unknown> {
 const byWhen = (a: { date: Ymd; time: string | null }, b: { date: Ymd; time: string | null }) =>
   a.date !== b.date ? (a.date < b.date ? -1 : 1) : a.time && b.time ? a.time.localeCompare(b.time) : a.time ? -1 : b.time ? 1 : 0;
 
-type Subject = { id: string; date: Ymd; time: string | null; item: Record<string, unknown> };
+type Subject = { id: string; collectionId: string | null; date: Ymd; time: string | null; item: Record<string, unknown> };
 
 /** What a `due` rule holds, soonest first, and how many in all. */
 function dueSubjects(rule: DueRule, input: EvaluateInput): { subjects: Subject[]; count: number } {
@@ -204,7 +214,7 @@ function dueSubjects(rule: DueRule, input: EvaluateInput): { subjects: Subject[]
     const events = commitmentEvents(facts.commitments, start ?? to, addDays(to, -1));
     const subjects = events
       .filter((e) => inDays(e.date))
-      .map((e) => ({ id: e.row.id, date: e.date, time: null, item: { id: e.row.id, what: e.row.what, amount: (e.row.amount ?? 0) / 100, date: e.date } }));
+      .map((e) => ({ id: e.row.id, collectionId: null, date: e.date, time: null, item: { id: e.row.id, what: e.row.what, amount: (e.row.amount ?? 0) / 100, date: e.date } }));
     return { subjects, count: subjects.length };
   }
   const subjects: Subject[] = [];
@@ -217,7 +227,7 @@ function dueSubjects(rule: DueRule, input: EvaluateInput): { subjects: Subject[]
     count += read.count ?? rows.length;
     for (const r of rows) {
       const time = from.time && isTime(r.data[from.time]) ? (r.data[from.time] as string) : null;
-      subjects.push({ id: r.id, date: String(r.data[from.date]).slice(0, 10), time, item: itemOf(r, table) });
+      subjects.push({ id: r.id, collectionId: table.id ?? null, date: String(r.data[from.date]).slice(0, 10), time, item: itemOf(r, table) });
     }
   }
   return { subjects: subjects.sort(byWhen).slice(0, MAX_DUE_ROWS), count };
@@ -264,6 +274,7 @@ export function evaluateApp(input: EvaluateInput): AppNow {
           subject: fillWords(rule.subject, scope),
           detail: detailOf(rule.detail, scope),
           recordId: s.id,
+          collectionId: s.collectionId,
           doneField,
           date: s.date,
           time: s.time,
@@ -294,6 +305,7 @@ export function evaluateApp(input: EvaluateInput): AppNow {
         subject: fillWords(rule.subject, scope),
         detail: detailOf(rule.detail, scope),
         recordId: null,
+        collectionId: null,
         doneField: null,
         date: at.date,
         time: null,

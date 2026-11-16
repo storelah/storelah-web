@@ -15,6 +15,7 @@ export function Segmented<T extends string>({
   onChange,
   large = false,
   onPaper = false,
+  track,
   testID,
 }: {
   options: readonly SegmentedOption<T>[];
@@ -22,6 +23,8 @@ export function Segmented<T extends string>({
   onChange: (value: T) => void;
   large?: boolean;
   onPaper?: boolean;
+  /** On the header: its palette's track, so the white words read 4.5:1 on it (ON_PAPER.track when not given). */
+  track?: string;
   testID?: string;
 }) {
   const ink = useInk();
@@ -30,7 +33,7 @@ export function Segmented<T extends string>({
       style={[
         styles.well,
         large ? styles.wellLarge : null,
-        { backgroundColor: onPaper ? ON_PAPER.track : ink.surface },
+        { backgroundColor: onPaper ? (track ?? ON_PAPER.track) : ink.surface },
       ]}
       accessibilityRole="tablist"
       testID={testID ?? "segmented"}

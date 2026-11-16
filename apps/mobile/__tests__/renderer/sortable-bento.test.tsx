@@ -208,6 +208,9 @@ describe("ordering helpers", () => {
     expect(placeMenu({ anchor: finger(200, 700), frame, size, gap: SPACE.md }).top).toBe(700 - SPACE.md - 190);
     // Under the status bar it never goes.
     expect(placeMenu({ anchor: finger(200, 0), frame, size, gap: SPACE.md, top: 59 }).top).toBe(59 + SPACE.md);
+    // A pull-down button's menu (Up next's Remind me) opens under the button from its left edge.
+    const button = { x: 120, y: 400, width: 150, height: 48 };
+    expect(placeMenu({ anchor: button, frame, size, gap: SPACE.sm, align: "start" })).toEqual({ left: 120, top: 456 });
   });
 
   it("offers VoiceOver only the moves a tile can make", () => {

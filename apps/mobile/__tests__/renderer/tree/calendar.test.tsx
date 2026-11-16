@@ -5,6 +5,7 @@ import { act, fireEvent, screen, within } from "@testing-library/react-native";
 
 import { CALENDAR } from "@storelah/shared/templates/expenses";
 
+import { qk } from "@/lib/api/queries/keys";
 import { itemDetails, rowsOn } from "@/renderer/tree/dayCards";
 import { limitFill } from "@/renderer/tree/limitBar";
 import { keysOf, liftHeader } from "@/renderer/tree/pager";
@@ -16,9 +17,9 @@ import { drawCard, monthDays, NOW, SLUG, stateOf, TODAY_DATA } from "../../../te
 jest.mock("@/lib/auth/client", () => ({ authClient: { getCookie: jest.fn(async () => "storelah.session=abc") } }));
 
 jest.mock("@/features/record/RowDrawer", () => ({
-  EntryDrawer: ({ table, id }: { table: string; id: string }) => {
+  EntryDrawer: ({ table, target }: { bundle: unknown; table: string; target: { kind: "row"; id: string } }) => {
     const { Text } = jest.requireActual("react-native");
-    return <Text testID="entry-drawer-stub">{`${table} ${id}`}</Text>;
+    return <Text testID="entry-drawer-stub">{`${table} ${target.id}`}</Text>;
   },
 }));
 
@@ -140,7 +141,9 @@ test("every thing bought is listed, with no fold, each with its category and amo
 });
 
 test("a thing bought opens its own entry, in its table's drawer", () => {
-  draw();
+  const { client } = draw();
+  // On the app page its bundle is in hand, and the drawer opens with it.
+  act(() => client.setQueryData(qk.app(SLUG), { collections: [] }));
   pick("2026-11-05");
   fireEvent.press(screen.getByTestId("day-spent-row-e2"));
   expect(screen.getByTestId("entry-drawer-stub")).toHaveTextContent("expenses e2");

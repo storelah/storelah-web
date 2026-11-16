@@ -18,6 +18,7 @@ import { consentGivenAt, giveConsent } from "@/lib/consent";
 import { kv } from "@/lib/kv";
 import { COLORS, DARK_INK, DarkInkProvider, HOME } from "@/ui/tokens";
 import { useLogsVisit } from "@/store/logs-visit";
+import { useUpNextHidden } from "@/store/up-next";
 
 jest.mock("@/lib/auth/client", () => ({
   authClient: { getCookie: jest.fn(async () => ""), signOut: jest.fn(async () => ({})) },
@@ -435,6 +436,7 @@ describe("Sign out", () => {
     kv.set("storelah:onboarded", true);
     useLogsVisit.setState({ lastVisit: "2026-10-01T00:00:00.000Z" });
     kv.set("storelah:buildModel", "qwen3.8-flash");
+    useUpNextHidden.getState().hide("todo:call", 30);
 
     await act(async () => {
       await expect(signOut(client)).resolves.toBe(true);
@@ -447,6 +449,8 @@ describe("Sign out", () => {
     expect(useLogsVisit.getState().lastVisit).toBeNull();
     expect(kv.get("storelah:buildModel")).toBeNull();
     expect(kv.get("storelah:onboarded")).toBeNull();
+    expect(kv.get("storelah:upNextHidden")).toBeNull();
+    expect(useUpNextHidden.getState().hidden).toEqual({});
     expect(mockReplace).toHaveBeenCalledWith("/sign-in");
     alert.mockRestore();
     unregister();

@@ -6,8 +6,8 @@
  */
 import { APP_TZ, wallTime } from "@storelah/shared/clock";
 import type { HomeNowResponse } from "@storelah/shared/api/contracts";
-import { evaluateApp, noticeRules, notifyReads, orderEntries, type AppNow, type NotifyMoment, type NotifyTable } from "@storelah/shared/notify/evaluate";
-import type { HomeCardConfig, NotifyConfig } from "@storelah/shared/notify/rules";
+import { evaluateApp, noticeRules, notifyReads, notifyTable, orderEntries, type AppNow, type NotifyMoment, type NotifyTable } from "@storelah/shared/notify/evaluate";
+import { notifyOf, type HomeCardConfig, type NotifyConfig } from "@storelah/shared/notify/rules";
 import { and, eq, gt, inArray, sql } from "drizzle-orm";
 import { listApps, listCollections } from "@/lib/apps";
 import { withTenant } from "@/lib/db/client";
@@ -24,12 +24,6 @@ export function notifyMoment(at: Date = new Date()): NotifyMoment {
 }
 
 const isObject = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
-
-/** An app's rules, as its config keeps them; null when it has none. Its spec was checked when it was adopted. */
-export function notifyOf(config: unknown): NotifyConfig | null {
-  const notify = isObject(config) ? config.notify : undefined;
-  return isObject(notify) && Array.isArray(notify.rules) && notify.rules.length > 0 ? (notify as NotifyConfig) : null;
-}
 
 /** An app's card on Home's apps page, as its config keeps it; null when it has none. */
 export function cardConfigOf(config: unknown): HomeCardConfig | null {
@@ -82,7 +76,7 @@ export async function appsNow(tenantId: string, at: NotifyMoment, opts: { only?:
         const jobs = notifyReads(notify, at);
         const byKey = new Map(own.map((c) => [c.key, c]));
         const reads = jobs.length ? await blockReads(tenantId, jobs, byKey) : {};
-        const tables: Record<string, NotifyTable> = Object.fromEntries(own.map((c) => [c.key, { label: c.label, fields: c.fields.map((f) => ({ key: f.key, type: f.type, options: f.options as NotifyTable["fields"][number]["options"] })) }]));
+        const tables: Record<string, NotifyTable> = Object.fromEntries(own.map((c) => [c.key, notifyTable(c)]));
         const rows = Object.fromEntries(Object.entries(reads).flatMap(([id, r]) => (r.kind === "rows" ? [[id, { rows: r.rows, count: r.count }]] : [])));
         const money = engineOf(app.config) ? await loadMoney(tenantId, app.slug, at.date) : null;
         return { app, notify, now: evaluateApp({ appId: app.id, notify, card, at, tables, reads: rows, money, stored: stored.get(app.id) }) };
@@ -115,6 +109,7 @@ export async function homeNow(tenantId: string, at: NotifyMoment = notifyMoment(
       subject: e.subject,
       detail: e.detail,
       recordId: e.recordId,
+      collectionId: e.collectionId,
       doneField: e.doneField,
     };
   });
