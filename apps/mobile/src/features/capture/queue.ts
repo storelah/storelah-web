@@ -18,14 +18,12 @@ import {
   type CaptureLook,
   type CaptureQueue,
   type CaptureQueueDeps,
-  type PendingRow,
   type UploadReply,
 } from "@storelah/shared/capture/queue-core";
 
 import { isOnline } from "@/lib/api/lifecycle";
 import { registerOutbox } from "@/lib/auth/sign-out";
 import { savedRecords, useFreshStore } from "@/store/fresh";
-import { usePendingStore } from "@/store/pending";
 
 import { followCapture } from "./follow";
 import { locateCapture } from "./location";
@@ -141,19 +139,6 @@ export function createMobileQueue(userId: string, o: MobileQueueOptions = {}) {
 type Bound = ReturnType<typeof createMobileQueue> & { dispose: () => void };
 let bound: Bound | null = null;
 
-/** Mirrors the queue's routed rows into the pending store ("Saving…" rows in My data). */
-function bridgePending(queue: CaptureQueue): () => void {
-  let last: PendingRow[] = queue.pending();
-  return queue.subscribe(() => {
-    const next = queue.pending();
-    if (next === last) return;
-    const { add, settle } = usePendingStore.getState();
-    for (const p of next) if (!last.some((l) => l.captureId === p.captureId)) add(p);
-    for (const p of last) if (!next.some((n) => n.captureId === p.captureId)) settle(p.captureId);
-    last = next;
-  });
-}
-
 /** Marks the entries a capture just saved as new, so their rows offer an × for a moment (store/fresh.ts). */
 function bridgeFresh(queue: CaptureQueue): () => void {
   // Each entry once: one removed (or long since saved) is not marked again while its card stays.
@@ -176,7 +161,6 @@ export function bindCaptureQueue(userId: string, o?: MobileQueueOptions): Captur
     AppState.addEventListener("change", (s) => s === "active" && resume()),
     Network.addNetworkStateListener((s) => isOnline(s) && resume()),
   ];
-  const unbridge = bridgePending(made.queue);
   const unfresh = bridgeFresh(made.queue);
   const unregister = registerOutbox({
     pendingCount: () => made.store.pendingCount(),
@@ -190,7 +174,6 @@ export function bindCaptureQueue(userId: string, o?: MobileQueueOptions): Captur
     dispose: () => {
       made.close();
       subs.forEach((s) => s.remove());
-      unbridge();
       unfresh();
       unregister();
     },

@@ -7,15 +7,16 @@ import { SafeAreaProvider } from "react-native-safe-area-context";
 
 import { router } from "expo-router";
 
-import { DARK_INK, HOME, PAGE_DOCK_FADE } from "@/ui/tokens";
+import { useHomeStore } from "@/store/home";
+import { DARK_INK, DOCK, DOCK_SHADOW, HOME, PAGE_DOCK_FADE } from "@/ui/tokens";
 
 import {
   atHome,
   dockShows,
+  DOCK_BUTTON,
   DOCK_FADE,
   DOCK_HEIGHT,
   FloatingTabBar,
-  ORB_RISE,
   ORB_SIZE,
   TAB_BAR_HEIGHT,
   TAB_BAR_WIDTH,
@@ -41,12 +42,12 @@ function mockReduceTransparency(on: boolean) {
 }
 
 function props(index = 0, apps?: { index: number; routes: { name: string }[] }) {
-  const navigation = { emit: jest.fn(() => ({ defaultPrevented: false })), navigate: jest.fn() };
+  const navigation = { emit: jest.fn(() => ({ defaultPrevented: false })), navigate: jest.fn(), dispatch: jest.fn() };
   const p = {
     state: {
       index,
       routes: [
-        { key: "apps-1", name: "apps", params: undefined, state: apps },
+        { key: "apps-1", name: "apps", params: undefined, state: apps && { key: "apps-stack", ...apps } },
         { key: "notifications-1", name: "notifications", params: undefined },
       ],
     },
@@ -98,13 +99,17 @@ describe("dockShows", () => {
 });
 
 describe("FloatingTabBar", () => {
-  it("is blurred glass on iOS (snapshot)", async () => {
+  afterEach(() => useHomeStore.setState({ appsPage: false, slug: null }));
+
+  it("is light blurred glass on iOS (snapshot)", async () => {
     mockReduceTransparency(false);
     const { toJSON } = render(<FloatingTabBar {...props().p} />);
     await waitFor(() => expect(AccessibilityInfo.isReduceTransparencyEnabled).toHaveBeenCalled());
     expect(screen.getByTestId("tab-bar-blur")).toBeOnTheScreen();
-    // A dark wash over the glass, so the pill stays dark over a white app page.
-    expect(screen.getByTestId("tab-bar-tint")).toHaveStyle({ backgroundColor: HOME.dockTint });
+    expect(screen.UNSAFE_queryAllByProps({ tint: "systemChromeMaterialLight" }).length).toBeGreaterThan(0);
+    expect(screen.UNSAFE_queryAllByProps({ tint: "systemChromeMaterialDark" })).toHaveLength(0);
+    // The pill's light grey over the glass (`poc.html` --dock-pill).
+    expect(screen.getByTestId("tab-bar-tint")).toHaveStyle({ backgroundColor: DOCK.light.pill });
     expect(toJSON()).toMatchSnapshot();
   });
 
@@ -121,16 +126,7 @@ describe("FloatingTabBar", () => {
     expect(remove).toHaveBeenCalled();
   });
 
-  it("draws nothing at all while hidden: no pill, no orb, no fade", async () => {
-    mockReduceTransparency(false);
-    render(<FloatingTabBar {...props().p} hidden />);
-    await act(async () => {});
-    expect(screen.queryByTestId("tab-bar-dock")).toBeNull();
-    expect(screen.queryByRole("button", { name: "Capture" })).toBeNull();
-    expect(screen.queryByTestId("tab-bar-fade")).toBeNull();
-  });
-
-  it("names its tabs and the orb, marks the current tab, and switches tabs", async () => {
+  it("names its tabs and the mic, marks the current tab, and switches tabs", async () => {
     mockReduceTransparency(false);
     const { p, navigation } = props(0);
     render(<FloatingTabBar {...p} />);
@@ -143,37 +139,38 @@ describe("FloatingTabBar", () => {
       nativeEvent: { actionName: "activate" },
     });
     expect(navigation.navigate).toHaveBeenCalledWith("notifications", undefined);
+  });
+
+  // Apps always goes to Home's apps page (`poc.html` tab-apps, the founder's of 10 Nov).
+  it("goes to Home's apps page from Home: the pager glides there, nothing is navigated", async () => {
+    mockReduceTransparency(false);
+    const home = props(0, { index: 0, routes: [{ name: "index" }] });
+    render(<FloatingTabBar {...home.p} />);
+    await waitFor(() => expect(AccessibilityInfo.isReduceTransparencyEnabled).toHaveBeenCalled());
     fireEvent(screen.getByRole("tab", { name: "Apps" }), "accessibilityAction", {
       nativeEvent: { actionName: "activate" },
     });
-    expect(navigation.navigate).toHaveBeenCalledTimes(1);
-  });
-
-  it("does nothing from Apps on Home, and pops back to Home from an app's page", async () => {
-    mockReduceTransparency(false);
-    const home = props(0, { index: 0, routes: [{ name: "index" }] });
-    const { unmount } = render(<FloatingTabBar {...home.p} />);
-    await waitFor(() => expect(AccessibilityInfo.isReduceTransparencyEnabled).toHaveBeenCalled());
-    const apps = screen.getByRole("tab", { name: "Apps" });
-    expect(apps.props.accessibilityHint).toBeUndefined();
-    fireEvent(apps, "accessibilityAction", { nativeEvent: { actionName: "activate" } });
+    expect(useHomeStore.getState().appsPage).toBe(true);
     expect(router.push).not.toHaveBeenCalled();
     expect(home.navigation.emit).not.toHaveBeenCalled();
     expect(home.navigation.navigate).not.toHaveBeenCalled();
-    unmount();
+  });
 
+  it("goes to Home's apps page from an app's page: the stack pops back to Home", async () => {
+    mockReduceTransparency(false);
     const app = props(0, { index: 1, routes: [{ name: "index" }, { name: "[slug]" }] });
     render(<FloatingTabBar {...app.p} />);
+    await waitFor(() => expect(AccessibilityInfo.isReduceTransparencyEnabled).toHaveBeenCalled());
     fireEvent(screen.getByRole("tab", { name: "Apps" }), "accessibilityAction", {
       nativeEvent: { actionName: "activate" },
     });
     // The tab press the native stack answers by popping to its first screen.
     expect(app.navigation.emit).toHaveBeenCalledWith(expect.objectContaining({ type: "tabPress" }));
     expect(app.navigation.navigate).not.toHaveBeenCalled();
-    expect(router.push).not.toHaveBeenCalled();
+    expect(useHomeStore.getState().appsPage).toBe(true);
   });
 
-  it("goes back to the Apps tab from Notifications, where it was", async () => {
+  it("goes to Home's apps page from Notifications, not back to the app's page it left", async () => {
     mockReduceTransparency(false);
     const notif = props(1, { index: 1, routes: [{ name: "index" }, { name: "[slug]" }] });
     render(<FloatingTabBar {...notif.p} />);
@@ -182,7 +179,120 @@ describe("FloatingTabBar", () => {
       nativeEvent: { actionName: "activate" },
     });
     expect(notif.navigation.navigate).toHaveBeenCalledWith("apps", undefined);
+    expect(notif.navigation.dispatch).toHaveBeenCalledWith({ type: "POP_TO_TOP", target: "apps-stack" });
+    expect(useHomeStore.getState().appsPage).toBe(true);
     expect(router.push).not.toHaveBeenCalled();
+  });
+
+  it("comes back from Notifications on Home with nothing to pop", async () => {
+    mockReduceTransparency(false);
+    const notif = props(1, { index: 0, routes: [{ name: "index" }] });
+    render(<FloatingTabBar {...notif.p} />);
+    await waitFor(() => expect(AccessibilityInfo.isReduceTransparencyEnabled).toHaveBeenCalled());
+    fireEvent(screen.getByRole("tab", { name: "Apps" }), "accessibilityAction", {
+      nativeEvent: { actionName: "activate" },
+    });
+    expect(notif.navigation.navigate).toHaveBeenCalledWith("apps", undefined);
+    expect(notif.navigation.dispatch).not.toHaveBeenCalled();
+  });
+
+  // One look on every page, so switching tabs or pushing a page never changes the bar.
+  it.each([
+    ["Notifications", 1, "notifications", "apps"],
+    ["Home and the Apps pages", 0, "apps", "notifications"],
+  ] as const)("is a light pill of round buttons, the current tab's glyph in ink, on %s", async (_, index, on, off) => {
+    mockReduceTransparency(false);
+    render(<FloatingTabBar {...props(index).p} />);
+    await waitFor(() => expect(AccessibilityInfo.isReduceTransparencyEnabled).toHaveBeenCalled());
+    const glass = StyleSheet.flatten(screen.getByTestId("tab-bar-glass").props.style);
+    expect(glass.borderWidth).toBe(StyleSheet.hairlineWidth);
+    expect(glass.borderColor).toBe(DOCK.light.edge);
+    expect(glass.boxShadow).toBe(DOCK_SHADOW);
+    // Each tab a faint white disc; no dot under the current one.
+    for (const name of [on, off]) {
+      expect(StyleSheet.flatten(screen.getByTestId(`tab-${name}-face`).props.style)).toMatchObject({
+        backgroundColor: DOCK.light.button,
+        borderRadius: DOCK_BUTTON / 2,
+      });
+      expect(screen.queryByTestId(`tab-${name}-dot`)).toBeNull();
+    }
+    const stroke = (id: string) => screen.getByTestId(id).findAll((n) => n.props.stroke !== undefined)[0]?.props.stroke;
+    expect(stroke(`tab-${on}-glyph`)).toBe(DOCK.light.on);
+    expect(stroke(`tab-${off}-glyph`)).toBe(DOCK.light.icon);
+  });
+
+  it("is the dock of `poc.html` v70: a 188 × 64 pill holding three round 52 pt buttons, the mic in the middle", async () => {
+    mockReduceTransparency(false);
+    render(<FloatingTabBar {...props().p} />);
+    await waitFor(() => expect(AccessibilityInfo.isReduceTransparencyEnabled).toHaveBeenCalled());
+    expect(TAB_BAR_WIDTH).toBe(188);
+    expect(TAB_BAR_HEIGHT).toBe(64);
+    expect(DOCK_BUTTON).toBe(52);
+    const bar = StyleSheet.flatten(screen.getByTestId("tab-bar").props.style);
+    const pill = StyleSheet.flatten(screen.getByTestId("tab-bar-glass").props.style);
+    const orb = StyleSheet.flatten(screen.getByTestId("tab-bar-orb").props.style);
+    expect(bar).toMatchObject({ width: TAB_BAR_WIDTH, height: DOCK_HEIGHT });
+    expect(pill).toMatchObject({ height: TAB_BAR_HEIGHT, left: 0, right: 0, top: 0 });
+    expect(pill.borderRadius).toBeGreaterThanOrEqual(TAB_BAR_HEIGHT / 2);
+    // The mic: 52 pt, 6 down, centred (`.orb`: top 6, left 68).
+    expect(orb).toMatchObject({ top: 6, left: 68, width: ORB_SIZE, height: ORB_SIZE });
+    // Apps 6 in from the left, the bell 6 in from the right, both 52 pt and 6 down.
+    const apps = StyleSheet.flatten(screen.getByTestId("tab-apps").props.style);
+    const bell = StyleSheet.flatten(screen.getByTestId("tab-notifications").props.style);
+    expect(apps).toMatchObject({ top: 6, left: 6, width: 52, height: 52 });
+    expect(bell).toMatchObject({ top: 6, right: 6, width: 52, height: 52 });
+  });
+
+  it("is its own solid grey under Reduce Transparency, edge kept", async () => {
+    mockReduceTransparency(true);
+    render(<FloatingTabBar {...props(0).p} />);
+    await act(async () => {});
+    expect(screen.queryByTestId("tab-bar-blur")).toBeNull();
+    const glass = StyleSheet.flatten(screen.getByTestId("tab-bar-glass").props.style);
+    expect(glass.backgroundColor).toBe(DOCK.light.solid);
+    expect(glass.borderColor).toBe(DOCK.light.edge);
+    expect(glass.borderWidth).toBe(StyleSheet.hairlineWidth);
+  });
+
+  it("holds its tabs still while locked (recording), but not the mic", async () => {
+    mockReduceTransparency(false);
+    const { p, navigation } = props(0);
+    render(<FloatingTabBar {...p} locked />);
+    await waitFor(() => expect(AccessibilityInfo.isReduceTransparencyEnabled).toHaveBeenCalled());
+    for (const name of ["Apps", "Notifications"]) {
+      const tab = screen.getByRole("tab", { name, disabled: true });
+      fireEvent(tab, "accessibilityAction", { nativeEvent: { actionName: "activate" } });
+    }
+    expect(navigation.emit).not.toHaveBeenCalled();
+    expect(navigation.navigate).not.toHaveBeenCalled();
+    expect(useHomeStore.getState().appsPage).toBe(false);
+    expect(screen.getByRole("button", { name: "Capture" })).toBeOnTheScreen();
+  });
+
+  it("shows a red dot on the bell while captures are Unsaved, and says how many", async () => {
+    mockReduceTransparency(false);
+    const { p } = props(0);
+    const { rerender } = render(<FloatingTabBar {...p} unsaved={2} />);
+    await waitFor(() => expect(AccessibilityInfo.isReduceTransparencyEnabled).toHaveBeenCalled());
+    expect(screen.getByRole("tab", { name: "Notifications, 2 unsaved" })).toBeOnTheScreen();
+    const dot = StyleSheet.flatten(screen.getByTestId("tab-notifications-unsaved").props.style);
+    expect(dot).toMatchObject({ backgroundColor: DARK_INK.bad, borderColor: DOCK.light.ring });
+    // 8 pt with a 2 pt ring, at the glyph's top right, in the glyph's own box.
+    expect(dot).toMatchObject({ width: UNSAVED_DOT + 4, height: UNSAVED_DOT + 4, top: -1, right: -1 });
+    const glyph = screen.getByTestId("tab-notifications-glyph");
+    expect(screen.getByTestId("tab-notifications-unsaved").parent?.parent).toBe(glyph);
+    rerender(<FloatingTabBar {...p} unsaved={0} />);
+    expect(screen.queryByTestId("tab-notifications-unsaved")).toBeNull();
+    expect(screen.getByRole("tab", { name: "Notifications" })).toBeOnTheScreen();
+  });
+
+  it("draws nothing at all while hidden: no pill, no orb, no fade", async () => {
+    mockReduceTransparency(false);
+    render(<FloatingTabBar {...props().p} hidden />);
+    await act(async () => {});
+    expect(screen.queryByTestId("tab-bar-dock")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Capture" })).toBeNull();
+    expect(screen.queryByTestId("tab-bar-fade")).toBeNull();
   });
 
   it("knows when the Apps tab is on Home", () => {
@@ -204,59 +314,6 @@ describe("FloatingTabBar", () => {
       .findAll((n) => StyleSheet.flatten(n.props.style)?.opacity !== undefined)
       .map((n) => StyleSheet.flatten(n.props.style).opacity)[0];
 
-  // One look on every page, Notifications' own, so switching tabs or pushing a page never changes the bar.
-  it.each([
-    ["Notifications", 1, "notifications", "apps"],
-    ["Home and the Apps pages", 0, "apps", "notifications"],
-  ] as const)("is dark glass with a hairline edge and a dot under the current tab on %s", async (_, index, on, off) => {
-    mockReduceTransparency(false);
-    render(<FloatingTabBar {...props(index).p} />);
-    await waitFor(() => expect(AccessibilityInfo.isReduceTransparencyEnabled).toHaveBeenCalled());
-    expect(screen.getByTestId("tab-bar-blur")).toBeOnTheScreen();
-    expect(screen.UNSAFE_queryAllByProps({ tint: "systemChromeMaterialDark" }).length).toBeGreaterThan(0);
-    expect(screen.UNSAFE_queryAllByProps({ tint: "systemChromeMaterialLight" })).toHaveLength(0);
-    const glass = StyleSheet.flatten(screen.getByTestId("tab-bar-glass").props.style);
-    expect(glass.backgroundColor).toBeUndefined();
-    expect(glass.borderWidth).toBe(StyleSheet.hairlineWidth);
-    expect(glass.borderColor).toBe(DARK_INK.line);
-    expect(screen.queryByTestId("tab-bar-band")).toBeNull();
-    // No capsule: bare white glyphs, the current one with a white dot under it, the other at 60 %.
-    expect(screen.queryByTestId(`tab-${on}-capsule`)).toBeNull();
-    const dot = StyleSheet.flatten(screen.getByTestId(`tab-${on}-dot`).props.style);
-    expect(dot).toMatchObject({ width: 4, height: 4, backgroundColor: HOME.dockDot });
-    expect(screen.queryByTestId(`tab-${off}-dot`)).toBeNull();
-    const color = (id: string) => screen.getByTestId(id).findAll((n) => n.props.color !== undefined)[0]?.props.color;
-    expect(color(`tab-${on}-glyph`)).toBe(DARK_INK.ink);
-    expect(color(`tab-${off}-glyph`)).toBe(DARK_INK.ink);
-    expect(opacity(`tab-${on}-glyph`)).toBeUndefined();
-    expect(opacity(`tab-${off}-glyph`)).toBe(0.6);
-  });
-
-  it("is a compact dock: a 216 × 52 pill with the orb raised over its top edge, a tab either side of it", async () => {
-    mockReduceTransparency(false);
-    render(<FloatingTabBar {...props().p} />);
-    await waitFor(() => expect(AccessibilityInfo.isReduceTransparencyEnabled).toHaveBeenCalled());
-    const bar = StyleSheet.flatten(screen.getByTestId("tab-bar").props.style);
-    const pill = StyleSheet.flatten(screen.getByTestId("tab-bar-glass").props.style);
-    const orb = StyleSheet.flatten(screen.getByTestId("tab-bar-orb").props.style);
-    expect(bar).toMatchObject({ width: TAB_BAR_WIDTH, height: DOCK_HEIGHT });
-    expect(pill).toMatchObject({ height: TAB_BAR_HEIGHT, left: 0, right: 0, top: DOCK_HEIGHT - TAB_BAR_HEIGHT });
-    expect(pill.borderRadius).toBeGreaterThanOrEqual(TAB_BAR_HEIGHT / 2);
-    // The orb's top 12 pt over the pill's, its centre 16 pt under it, centred across.
-    expect(pill.top - orb.top).toBe(ORB_RISE);
-    expect(orb.top + ORB_SIZE / 2 - pill.top).toBe(16);
-    expect(orb.left + ORB_SIZE / 2).toBe(TAB_BAR_WIDTH / 2);
-    // Two 44 pt targets centred in the pill, their glyph centres 40 pt from the orb's edge.
-    const apps = StyleSheet.flatten(screen.getByTestId("tab-apps").props.style);
-    const bell = StyleSheet.flatten(screen.getByTestId("tab-notifications").props.style);
-    for (const t of [apps, bell]) {
-      expect(t).toMatchObject({ width: 44, height: 44 });
-      expect(t.top + 22).toBe(pill.top + TAB_BAR_HEIGHT / 2);
-    }
-    expect(orb.left - (apps.left + 22)).toBe(40);
-    expect(TAB_BAR_WIDTH - bell.right - 22 - (orb.left + ORB_SIZE)).toBe(40);
-  });
-
   it("fades the paper in behind the dock as strongly as it is told, letting touches through", async () => {
     mockReduceTransparency(false);
     const { unmount } = render(<FloatingTabBar {...props().p} />);
@@ -270,18 +327,6 @@ describe("FloatingTabBar", () => {
     expect(fade.props.pointerEvents).toBe("none");
     expect(style).toMatchObject({ position: "absolute", left: 0, right: 0, bottom: 0, height: DOCK_FADE });
     expect(style.experimental_backgroundImage).toBe("linear-gradient(to bottom, rgba(4, 62, 205, 0) 0%, #043ecd 100%)");
-  });
-
-  it("is the dark ground's raised surface under Reduce Transparency, edge kept", async () => {
-    mockReduceTransparency(true);
-    render(<FloatingTabBar {...props(0).p} />);
-    await act(async () => {});
-    expect(screen.queryByTestId("tab-bar-blur")).toBeNull();
-    const glass = StyleSheet.flatten(screen.getByTestId("tab-bar-glass").props.style);
-    expect(glass.backgroundColor).toBe(DARK_INK.surface);
-    expect(glass.backgroundColor).not.toBe(HOME.band);
-    expect(glass.borderColor).toBe(DARK_INK.line);
-    expect(glass.borderWidth).toBe(StyleSheet.hairlineWidth);
   });
 
   it("fades a dark list into its black from a little above the bar, letting touches through", () => {
@@ -305,43 +350,6 @@ describe("FloatingTabBar", () => {
     expect(bar).toBe(DOCK_HEIGHT + 16 + 8);
     expect(style.height).toBe(bar + 24);
     expect(list).toBe(style.height);
-  });
-
-  it("holds its tabs still while locked (recording), but not the orb", async () => {
-    mockReduceTransparency(false);
-    const { p, navigation } = props(0);
-    render(<FloatingTabBar {...p} locked />);
-    await waitFor(() => expect(AccessibilityInfo.isReduceTransparencyEnabled).toHaveBeenCalled());
-    for (const name of ["Apps", "Notifications"]) {
-      const tab = screen.getByRole("tab", { name, disabled: true });
-      fireEvent(tab, "accessibilityAction", { nativeEvent: { actionName: "activate" } });
-    }
-    expect(navigation.emit).not.toHaveBeenCalled();
-    expect(navigation.navigate).not.toHaveBeenCalled();
-    expect(screen.getByRole("button", { name: "Capture" })).toBeOnTheScreen();
-  });
-
-  it("shows a red dot on the bell while captures are Unsaved, and says how many", async () => {
-    mockReduceTransparency(false);
-    const { p } = props(0);
-    const { rerender } = render(<FloatingTabBar {...p} unsaved={2} />);
-    await waitFor(() => expect(AccessibilityInfo.isReduceTransparencyEnabled).toHaveBeenCalled());
-    expect(screen.getByRole("tab", { name: "Notifications, 2 unsaved" })).toBeOnTheScreen();
-    const dot = StyleSheet.flatten(screen.getByTestId("tab-notifications-unsaved").props.style);
-    expect(dot).toMatchObject({ backgroundColor: DARK_INK.bad, borderColor: DARK_INK.surface });
-    // 8 pt with a 2 pt ring, at the glyph's top right, in the glyph's own box: never dimmed with an idle glyph.
-    expect(dot).toMatchObject({ width: UNSAVED_DOT + 4, height: UNSAVED_DOT + 4, top: -1, right: -1 });
-    const glyph = screen.getByTestId("tab-notifications-glyph");
-    expect(screen.getByTestId("tab-notifications-unsaved").parent?.parent).toBe(glyph);
-    expect(StyleSheet.flatten(glyph.props.style)?.opacity).toBeUndefined();
-    // In front (no dot under an idle glyph's dim either way), the ring stays the bar's dark.
-    rerender(<FloatingTabBar {...props(1).p} unsaved={1} />);
-    expect(StyleSheet.flatten(screen.getByTestId("tab-notifications-unsaved").props.style).borderColor).toBe(
-      DARK_INK.surface,
-    );
-    rerender(<FloatingTabBar {...p} unsaved={0} />);
-    expect(screen.queryByTestId("tab-notifications-unsaved")).toBeNull();
-    expect(screen.getByRole("tab", { name: "Notifications" })).toBeOnTheScreen();
   });
 
   it("fades a light page's white in behind the dock, as strong as it is given, and has no button beside the pill", () => {

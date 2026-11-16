@@ -1,57 +1,83 @@
-// The capture dock (web CaptureDock.tsx): the orb in the middle of the floating tab bar, the "Aa" badge on its
-// shoulder, the capture cards stacked above it and the text field. DockProvider owns the state machine
-// (src/store/dock.ts) and runs its effects: the recording's timers and warm pings, the interruption rule, Android back,
-// and query invalidation when a capture lands. Captures file into the open app (useDockTarget), else the decision model
-// picks the app. Voice: the phone's capture recorder (voice.ts) unless a `recorder` is given (tests); where there is
-// none (a build without the recorder's native module, as Expo Go on Android) the orb opens the text field. While
-// recording the orb's bars follow the voice (GlassOrb), a waveform with "Tap to send" floats
-// above it (Waveform), and the page steps back behind the veil (Veil.tsx, rendered by the tab layout under the bar,
-// whose tabs hold still until the recording ends).
+// The capture dock (web CaptureDock.tsx; `poc.html` v70 "The mic, as the app has it"): the mic in the middle of the
+// floating tab bar, the capture cards stacked above it, the held mic's drawer and the text field. DockProvider owns the
+// state machine (src/store/dock.ts) and runs its effects: the recording's timers and warm pings, the interruption rule,
+// Android back, and query invalidation when a capture lands. Captures file into the open app (useDockTarget), else the
+// decision model picks the app. Voice: the phone's capture recorder (voice.ts) unless a `recorder` is given (tests);
+// where there is none (a build without the recorder's native module, as Expo Go on Android) the mic opens the text field.
+//
+// The mic records where it is touched, never moving first. The microphone opens as the finger lands; lifted, it was a
+// tap: on Home's app pages the band turns into the listening card (Listening.tsx), anywhere else the page steps back
+// behind the veil (Veil.tsx, rendered by the tab layout under the bar, whose tabs hold still until the recording ends)
+// and the words, the waveform and "Tap to send" float above the mic (Waveform). Tap again to send; recording, the mic is
+// a stop square, breathing. Held MIC_HOLD_MS (UIKit's long press), a drawer rises out of the mic over a dimmed page
+// (ListenDrawer.tsx) and letting go sends. The press stays with the mic until the finger lifts, wherever it goes and
+// whatever rises over it.
+//
+// Typing (TextCapture) no longer has an entry on the dock (the founder removed the "Aa"): it opens only where there is
+// no recorder, from the mic itself. Where it lives on the phone is the founder's to decide; until then an E2E build
+// (lib/e2e.ts) draws a plain "Type" button above the mic (`dock-type`), so Maestro's typed captures still run.
 import { useQueryClient } from "@tanstack/react-query";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, type ReactNode } from "react";
-import { AppState, BackHandler, StyleSheet, View } from "react-native";
+import { AppState, BackHandler, StyleSheet, View, type AccessibilityActionEvent } from "react-native";
+import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import Animated, {
   FadeIn,
   Keyframe,
+  cancelAnimation,
+  interpolate,
   useAnimatedStyle,
   useReducedMotion,
   useSharedValue,
-  withSpring,
+  withRepeat,
+  withTiming,
 } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { scheduleOnRN } from "react-native-worklets";
 
 import type { CaptureQueue } from "@storelah/shared/capture/queue-core";
 
-import { BADGE_INSET, DOCK_HEIGHT, dockBottom, ORB_BADGE, ORB_SIZE } from "@/features/shell/FloatingTabBar";
+import { DOCK_HEIGHT, dockBottom, ORB_SIZE } from "@/features/shell/FloatingTabBar";
 import { qk } from "@/lib/api/queries/keys";
 import { invalidateRecords } from "@/lib/api/queries/records";
 import { useSession } from "@/lib/auth/session";
+import { E2E_BUILD } from "@/lib/e2e";
 import { haptic } from "@/ui/haptics";
-import { Icon } from "@/ui/Icon";
-import { EASE_OUT, KEEP_UNDER_REDUCE_MOTION, QUICK_FADE_IN, QUICK_FADE_OUT, SPRING_SETTLE } from "@/ui/motion";
-import { PressableScale } from "@/ui/Pressable";
-import { Text } from "@/ui/Text";
-import { COLORS, DARK_INK, DarkInkProvider, RADII, SPACE } from "@/ui/tokens";
 import {
-  ARMED_SCALE,
+  EASE_IN_OUT,
+  EASE_OUT,
+  KEEP_UNDER_REDUCE_MOTION,
+  PRESS_DIM,
+  PRESS_IN,
+  PRESS_OUT,
+  PRESS_SCALE,
+  QUICK_FADE_IN,
+  QUICK_FADE_OUT,
+} from "@/ui/motion";
+import { ACTIVATE, PressableScale } from "@/ui/Pressable";
+import { Text } from "@/ui/Text";
+import { COLORS, MIC, RADII, SPACE } from "@/ui/tokens";
+import {
   MAX_RECORDING_MS,
+  MIC_HOLD_MS,
   NOTE_MS,
   WARM_EVERY_MS,
+  useDockListening,
   useDockStore,
   type DockEffect,
   type DockEvent,
   type DockPhase,
 } from "@/store/dock";
 import { useDockTargetAppId } from "@/store/dock-target";
-import { useHomeFocused, useHomeRows } from "@/store/home";
+import { useHomeBand } from "@/store/home";
+import { useLanding } from "@/store/landing";
 
-import { GlassOrb } from "./GlassOrb";
 import { useHeldAutoOpen } from "./held/auto-open";
 import { JobCardStack } from "./JobCardStack";
-import { ORB_PULSE, useVoiceMeter, type VoiceMeter } from "./meter";
+import { DRAWER_GAP, ListenDrawer } from "./ListenDrawer";
+import { useVoiceMeter, type VoiceMeter } from "./meter";
 import { askingForMicrophone } from "./microphone";
 import { onCaptureChanged, useCaptureCards, useCaptureQueue } from "./queue";
-import { StopFace } from "./StopFace";
+import { MicDisc, MicGlyph, StopFace } from "./StopFace";
 import { TextCapture } from "./TextCapture";
 import { warmCapture } from "./transport";
 import { VEIL_IN_MS } from "./Veil";
@@ -64,7 +90,7 @@ export type DockRecorder = {
   start(): Promise<void>;
   /** Closes the microphone; `send` hands the recording to the capture queue, filed into `appId`. */
   finish(send: boolean, appId: string | null): Promise<void>;
-  /** The input level (0..1) every few tens of ms while recording, for the orb and the waveform; returns the off. */
+  /** The input level (0..1) every few tens of ms while recording, for the waveforms; returns the off. */
   onLevel?(cb: (level: number) => void): () => void;
 };
 
@@ -216,86 +242,155 @@ export function DockProvider({ recorder: given, children }: { recorder?: DockRec
   return <DockContext.Provider value={value}>{children}</DockContext.Provider>;
 }
 
-/** The orb in the tab bar's middle slot, and the "Aa" badge on its shoulder. */
+/** Held, the mic grows a little (`poc.html` .dock.hold .orb). */
+export const HOLD_SCALE = 1.08;
+/**
+ * How far the finger may go and keep the press: farther than it can go. RNGH's long press fails a press that travels
+ * past its maxDistance, and cancels one already held (Android and iOS both test it on every move), which would send the
+ * recording while the person is still talking, or turn a hold into a tap; the board keeps the press with pointer
+ * capture, so only the finger lifting, or the system taking the touch, ends it.
+ */
+export const HOLD_REACH = 100_000;
+/** The mic breathing while it listens (`@keyframes micpulse`): a ring of ink widening 0 → 7 pt and back in 1.6 s. */
+const BREATH_MS = 800;
+const BREATH_RING = 7;
+
+/**
+ * The mic in the tab bar's middle slot (`poc.html` v70 .orb and its pointer handlers): one touch, the microphone
+ * opening as it lands, a tap or a hold by the time it lifts (store/dock.ts). VoiceOver's activate is a whole tap.
+ */
 export function DockOrb() {
-  const { phase, voice, disabled, meter, run } = useDock();
+  const { phase, voice, disabled, run } = useDock();
+  const how = useDockStore((s) => s.how);
   const reduced = useReducedMotion();
   const recording = phase === "recording";
-  // On Home the recording orb is a stop button (its listening card shows the voice), and the badge stays, dimmed.
-  const home = useHomeFocused();
-  const scale = useSharedValue(1);
-  const level = meter.level;
+  const held = recording && how === "hold";
+  const pressed = useSharedValue(0);
+  const grown = useSharedValue(0);
+  const breath = useSharedValue(0);
+  const breathing = useSharedValue(0);
 
-  // Recording: the orb swells at once and settles back when it ends (state, ×ARMED_SCALE), and breathes a little
-  // with the voice (feedback, up to ×(1 + ORB_PULSE)). Neither under Reduce Motion: the bars still follow the voice.
+  // Held: it grows a little while the drawer is up. Recording after a tap: a ring breathes round it. Neither under
+  // Reduce Motion (the stop square still says it is recording).
   useEffect(() => {
-    scale.set(withSpring(recording && !reduced ? ARMED_SCALE : 1, SPRING_SETTLE));
-  }, [recording, reduced, scale]);
-  const armed = useAnimatedStyle(() => ({
-    transform: [{ scale: scale.get() * (reduced ? 1 : 1 + level.get() * ORB_PULSE) }],
-  }));
+    grown.set(withTiming(held && !reduced ? 1 : 0, { duration: 200, easing: EASE_OUT }));
+  }, [held, reduced, grown]);
+  const listening = recording && how === "tap";
+  useEffect(() => {
+    if (!listening || reduced) {
+      cancelAnimation(breath);
+      breath.set(0);
+      breathing.set(0);
+      return;
+    }
+    breathing.set(1);
+    breath.set(withRepeat(withTiming(1, { duration: BREATH_MS, easing: EASE_IN_OUT }), -1, true));
+    return () => cancelAnimation(breath);
+  }, [listening, reduced, breath, breathing]);
 
-  const label = recording ? "Stop and send" : voice ? "Record" : "Capture";
+  const down = useCallback(() => run({ type: "down", now: Date.now(), voice }), [run, voice]);
+  const up = useCallback(() => run({ type: "up", now: Date.now(), voice }), [run, voice]);
+  const hold = useCallback(() => {
+    if (useDockStore.getState().phase !== "recording" || useDockStore.getState().how !== "press") return;
+    haptic.light();
+    run({ type: "hold", now: Date.now() });
+  }, [run]);
+
+  // One long press: it begins as the finger lands (down), is recognised at MIC_HOLD_MS (hold), and ends however it
+  // ends (up): lifted early it fails, which is a tap. The finger may go anywhere, before the hold and after it
+  // (HOLD_REACH, and not cancelled outside the mic): the touch stays the mic's, so the drawer rising over it never ends
+  // the hold, and only lifting it does.
+  const gesture = useMemo(
+    () =>
+      Gesture.LongPress()
+        .enabled(!disabled)
+        .minDuration(MIC_HOLD_MS)
+        .maxDistance(HOLD_REACH)
+        .shouldCancelWhenOutside(false)
+        .withTestId("tab-orb")
+        .onBegin(() => {
+          pressed.set(withTiming(1, PRESS_IN));
+          scheduleOnRN(down);
+        })
+        .onStart(() => {
+          scheduleOnRN(hold);
+        })
+        .onFinalize(() => {
+          pressed.set(withTiming(0, PRESS_OUT));
+          scheduleOnRN(up);
+        }),
+    [disabled, pressed, down, hold, up],
+  );
+
+  const face = useAnimatedStyle(() => {
+    const p = pressed.get();
+    if (reduced) return { opacity: 1 - (1 - PRESS_DIM) * p * (1 - grown.get()) };
+    const press = 1 - (1 - PRESS_SCALE) * p;
+    return { transform: [{ scale: interpolate(grown.get(), [0, 1], [press, HOLD_SCALE]) }] };
+  });
+  const ring = useAnimatedStyle(() => {
+    const t = breath.get();
+    return {
+      opacity: breathing.get() * (0.1 - 0.04 * t),
+      transform: [{ scale: (ORB_SIZE + 2 * BREATH_RING * t) / ORB_SIZE }],
+    };
+  });
+
+  const label = recording ? (how === "hold" ? "Release to send" : "Stop and send") : voice ? "Record" : "Capture";
   const hint = disabled
     ? "Capturing is off for this account"
     : recording
       ? "Sends what you said"
       : voice
-        ? "Starts recording"
+        ? "Starts recording. Touch and hold to see it as you speak"
         : "Type an entry to save";
+  const onAccessibilityAction = useCallback(
+    (e: AccessibilityActionEvent) => {
+      if (e.nativeEvent.actionName === "activate" && !disabled) run({ type: "tap", now: Date.now(), voice });
+    },
+    [disabled, run, voice],
+  );
 
   return (
-    <View style={styles.orbSlot}>
-      <Animated.View style={armed}>
-        <PressableScale
-          onPress={() => run({ type: "tap", now: Date.now(), voice })}
-          // On touch-down, so the veil, the swell and the waveform are up before the finger lifts (web onPointerDown).
-          commitOnPressIn={voice}
-          disabled={disabled}
-          accessibilityRole="button"
-          accessibilityLabel={label}
-          accessibilityHint={hint}
-          accessibilityState={{ selected: recording }}
-          testID="tab-orb"
-        >
-          {home && recording ? (
-            <StopFace size={ORB_SIZE} />
-          ) : (
-            // The same glass orb on every page, as the bar is (FloatingTabBar).
-            <GlassOrb size={ORB_SIZE} level={level} />
-          )}
-        </PressableScale>
+    <GestureDetector gesture={gesture}>
+      <Animated.View
+        accessible
+        accessibilityRole="button"
+        accessibilityLabel={label}
+        accessibilityHint={hint}
+        accessibilityState={{ selected: recording, disabled }}
+        accessibilityActions={ACTIVATE}
+        onAccessibilityAction={onAccessibilityAction}
+        testID="tab-orb"
+        style={styles.orbSlot}
+      >
+        <Animated.View pointerEvents="none" style={[styles.breath, ring]} testID="dock-mic-breath" />
+        <Animated.View style={face}>
+          <MicDisc size={ORB_SIZE}>{listening ? <StopFace size={ORB_SIZE} /> : <MicGlyph size={ORB_SIZE} />}</MicDisc>
+        </Animated.View>
       </Animated.View>
-      {(!recording || home) && !disabled ? (
-        <PressableScale
-          onPress={() => run({ type: "toggleTyping" })}
-          disabled={recording}
-          accessibilityRole="button"
-          accessibilityLabel={phase === "typing" ? "Back to voice" : "Type instead"}
-          testID="dock-type"
-          style={[styles.badge, recording && styles.dim]}
-        >
-          <View pointerEvents="none" style={styles.badgeFill} />
-          <DarkInkProvider>
-            <Icon name="text" size={14} tone="ink" strokeWidth={1.8} />
-          </DarkInkProvider>
-        </PressableScale>
-      ) : null}
-    </View>
+    </GestureDetector>
   );
 }
 
-/** What floats over the tab screens: the capture cards and the hint above the orb, and the text field. */
+/**
+ * What floats over the tab screens: the capture cards above the mic, the words and the voice over the veil, the held
+ * mic's drawer, the hint, and the text field (with, in an E2E build only, its "Type" button).
+ */
 export function DockOverlay() {
   const { phase, queue, meter, run, sendText } = useDock();
   const reduced = useReducedMotion();
-  const cards = useCaptureCards(queue);
+  const all = useCaptureCards(queue);
+  // A card set down in Home's list is its row now (TodayCard), not a floating card.
+  const landed = useLanding((s) => s.rows);
+  const cards = useMemo(() => all.filter((c) => landed[c.key] !== "shown"), [all, landed]);
   const note = useDockStore((s) => s.note);
+  const listening = useDockListening();
   const insets = useSafeAreaInsets();
-  const above = DOCK_HEIGHT + dockBottom(insets.bottom) + SPACE.sm;
-  // Home draws the listening state in its band, and the capture rows in its Today card while that card is there.
-  const home = useHomeFocused();
-  const rows = useHomeRows();
+  const foot = DOCK_HEIGHT + dockBottom(insets.bottom);
+  const above = foot + SPACE.md;
+  // Home's app pages draw the listening state in their band.
+  const band = useHomeBand();
 
   // Hints clear themselves.
   useEffect(() => {
@@ -307,14 +402,14 @@ export function DockOverlay() {
   const dismiss = useCallback((key: string) => queue?.dismiss(key), [queue]);
   // A capture held because its app was unclear opens the held sheet once the dock is idle, and only for a session that
   // can settle it (useHeldAutoOpen reads the session).
-  useHeldAutoOpen(cards, phase === "idle");
+  useHeldAutoOpen(all, phase === "idle");
 
   return (
     <View pointerEvents="box-none" style={StyleSheet.absoluteFill} testID="dock-overlay">
       <View pointerEvents="box-none" style={[styles.above, { bottom: above }]}>
         {/* Out of the way while recording or typing (the keyboard would cover them anyway). */}
-        {phase === "idle" && !rows ? <JobCardStack cards={cards} onDismiss={dismiss} /> : null}
-        {phase === "recording" && !home ? (
+        {phase === "idle" ? <JobCardStack cards={cards} onDismiss={dismiss} /> : null}
+        {listening === "listening" && !band ? (
           <Animated.View entering={reduced ? WAVE_IN_REDUCED : WAVE_IN} exiting={WAVE_OUT}>
             <Waveform meter={meter} />
           </Animated.View>
@@ -326,13 +421,27 @@ export function DockOverlay() {
             </Text>
           </Animated.View>
         ) : null}
+        {/* An E2E build's way to type, for Maestro's typed captures, until typing has its place on the phone. */}
+        {E2E_BUILD && phase === "idle" ? (
+          <PressableScale
+            onPress={() => run({ type: "toggleTyping" })}
+            accessibilityRole="button"
+            accessibilityLabel="Type instead"
+            testID="dock-type"
+            style={styles.note}
+          >
+            <Text variant="label">Type</Text>
+          </PressableScale>
+        ) : null}
       </View>
+      {listening === "drawer" ? <ListenDrawer meter={meter} bottom={foot + DRAWER_GAP} /> : null}
       {phase === "typing" ? <TextCapture onSend={sendText} onClose={() => run({ type: "toggleTyping" })} /> : null}
     </View>
   );
 }
 
-// The waveform follows the veil in, so its words never sit on the unblurred page; it leaves faster than it came.
+// The words and the waveform follow the veil in, so they never sit on the unblurred page; they leave faster than they
+// came.
 const WAVE_IN = new Keyframe({
   0: { opacity: 0, transform: [{ translateY: 12 }] },
   100: { opacity: 1, transform: [{ translateY: 0 }], easing: EASE_OUT },
@@ -348,36 +457,21 @@ const WAVE_OUT = new Keyframe({
 }).duration(100);
 
 const styles = StyleSheet.create({
-  orbSlot: { alignItems: "center", justifyContent: "center" },
-  // On the orb's top-right edge (FloatingTabBar BADGE_INSET); PressableScale grows its touch to MIN_TARGET.
-  badge: {
+  orbSlot: { width: ORB_SIZE, height: ORB_SIZE, alignItems: "center", justifyContent: "center" },
+  // The breathing ring, under the disc: as large as the disc at rest, so only what it grows past it shows.
+  breath: {
     position: "absolute",
-    top: BADGE_INSET,
-    right: BADGE_INSET,
-    width: ORB_BADGE,
-    height: ORB_BADGE,
-    borderRadius: RADII.pill,
-    borderCurve: "continuous",
-    alignItems: "center",
-    justifyContent: "center",
+    width: ORB_SIZE,
+    height: ORB_SIZE,
+    borderRadius: ORB_SIZE / 2,
+    backgroundColor: MIC.breath,
+    opacity: 0,
   },
-  badgeFill: {
-    position: "absolute",
-    top: 0,
-    right: 0,
-    bottom: 0,
-    left: 0,
-    borderRadius: RADII.pill,
-    borderCurve: "continuous",
-    borderWidth: StyleSheet.hairlineWidth,
-    backgroundColor: DARK_INK.surface2,
-    borderColor: DARK_INK.line,
-  },
-  dim: { opacity: 0.4 },
+  // `.mic-job`: 12 in from the screen's sides at least (the cards' stack keeps itself to 360 wide).
   above: {
     position: "absolute",
-    left: SPACE.md,
-    right: SPACE.md,
+    left: 12,
+    right: 12,
     gap: SPACE.sm,
     alignItems: "stretch",
   },

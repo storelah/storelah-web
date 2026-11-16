@@ -2,8 +2,8 @@
 # on a grey panel, each app as a card and the Add card), then one page per app (the logo and name, the date, the cards
 # on one sideways pager, the dots and "Open") over Entries on a torn receipt. Sideways swipes on an app's cards page
 # between apps, ‹ › and the dots step, "Open" opens the app full screen, the count goes to Data, and the Apps button goes
-# back to Home from an app (and on Home does nothing). The pager ends at the last app. Back on the apps page, the Add
-# card opens the Templates page, whose back comes to Home.
+# back to Home's apps page from anywhere (`poc.html` tab-apps: from an app, and on Home too). The pager ends at the last
+# app. Back on the apps page, the Add card opens the Templates page, whose back comes to Home.
 appId: com.storelah.app
 name: Home pages through apps
 tags: [home]
@@ -29,7 +29,7 @@ tags: [home]
     id: "home-date"
 - assertVisible:
     id: "home-sphere"
-# The apps page, where Home opens: its own dot, first in the dots.
+# Apps lands on Home's apps page, where Home opens: its own dot, first in the dots, keeps it there.
 - tapOn:
     id: "home-apps-dot"
 - waitForAnimationToEnd
@@ -89,19 +89,27 @@ tags: [home]
     visible:
       id: "app-bar"
     timeout: 30000
+# Apps from the app: back to Home, on its apps page.
 - tapOn:
     id: "tab-apps"
 - extendedWaitUntil:
     visible:
-      id: "home-dots"
+      id: "home-apps-page"
     timeout: 10000
-# Again on Home: nothing moves, Home stays.
+- assertNotVisible:
+    id: "home-open"
+# Apps on Home, from an app's page of the pager: the pager goes back to the apps page.
+- tapOn:
+    id: "home-next"
+- waitForAnimationToEnd
+- assertVisible:
+    id: "home-open"
 - tapOn:
     id: "tab-apps"
 - waitForAnimationToEnd
 - assertVisible:
-    id: "home-dots"
-- assertVisible:
+    id: "home-apps-page"
+- assertNotVisible:
     id: "home-open"
 # On to the last app: › greys there, with no page after it.
 - repeat:

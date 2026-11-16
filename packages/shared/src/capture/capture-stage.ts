@@ -50,6 +50,39 @@ export function stepLabel(stage: CaptureStep | null | undefined, detail?: StageD
 }
 
 /**
+ * The capture card's checkpoints (`poc.html` v70 MIC_LIVE_STEPS, the Expo app's JobCardStack.tsx): each stage's word
+ * while it works and once it is done, under the checkpoint that closes it on the card's bar.
+ */
+export const CARD_STAGES = [
+  { now: "Sending", done: "Sent" },
+  { now: "Understanding", done: "Understood" },
+  { now: "Saving", done: "Saved" },
+] as const;
+
+/** The checkpoint a card is working toward (an index of CARD_STAGES), or CARD_STAGES.length once it is saved. */
+export type CardStage = 0 | 1 | 2 | 3;
+
+/**
+ * Which of CARD_STAGES a card is on, from the capture's real steps: "Sending" while it is on its way to the server (or
+ * kept in the outbox), "Understanding" while it is heard and worked out and no app is decided yet (transcribing,
+ * understanding, and a held entry's closest table, `filing`), "Saving" once the app is decided (`routed`, then
+ * `extracting` and `saving`, "Saving to To-do"), and past the last checkpoint only once it is saved. A card that ended
+ * without a save stays where it stopped.
+ */
+export function cardStage(card: Pick<CaptureCard, "state" | "stage">): CardStage {
+  if (card.state === "filed") return 3;
+  if (card.state === "sending") return 0;
+  switch (card.stage) {
+    case "routed":
+    case "extracting":
+    case "saving":
+      return 2;
+    default:
+      return 1;
+  }
+}
+
+/**
  * A card that ended without a save, as its Notifications row has it: the row's state, and its words. `refused`: it meant
  * to change something already saved, and the mic only adds; the card says so in full (EDIT_REFUSED), with a warning.
  */

@@ -2,8 +2,8 @@
 appId: com.storelah.app
 ---
 - runFlow: home-top.yaml
-# Home's pager, stepped to the app: its dot is the selected one. From wherever Home was left (its apps page first, then
-# the apps), on with › and, if the app came before it, back with ‹. The pager ends at the last app: › stops there.
+# Home's pager, stepped to the app: its dot is the selected one. From the apps page home-top leaves it on, on with ›
+# (and back with ‹ should it ever pass the app). The pager ends at the last app: › stops there.
 - repeat:
     while:
       notVisible:

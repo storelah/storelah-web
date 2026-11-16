@@ -5,7 +5,8 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, screen, within } from "@testing-library/react-native";
 import type { ReactNode } from "react";
 import * as Audio from "expo-audio";
-import { AccessibilityInfo, AppState, BackHandler } from "react-native";
+import { AccessibilityInfo, AppState, BackHandler, Dimensions } from "react-native";
+import { getByGestureTestId } from "react-native-gesture-handler/jest-utils";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 
 import { EDIT_REFUSED } from "@storelah/shared/capture/held-reason";
@@ -23,7 +24,16 @@ import {
 import { DockVeil } from "@/features/capture/Veil";
 import { askingForMicrophone, ensureMicrophone } from "@/features/capture/microphone";
 import { warmCapture } from "@/features/capture/transport";
-import { FAILED_STAY_MS, FILED_REST_MS, MAX_RECORDING_MS, WARM_EVERY_MS, useDockStore } from "@/store/dock";
+import { FINISH_MS } from "@/features/capture/progress";
+import {
+  FAILED_STAY_MS,
+  FILED_REST_MS,
+  MAX_RECORDING_MS,
+  MIC_HOLD_MS,
+  WARM_EVERY_MS,
+  useDockStore,
+} from "@/store/dock";
+import { useHomeStore } from "@/store/home";
 import { useDockTargetStore } from "@/store/dock-target";
 import { haptic } from "@/ui/haptics";
 
@@ -108,6 +118,7 @@ afterEach(() => {
   mockCards = [];
   mockReduceTransparency = false;
   useDockStore.getState().reset();
+  useHomeStore.setState({ focused: false, shown: null });
 });
 
 const pressBack = () => backHandlers.map((h) => h()).some(Boolean);
@@ -127,7 +138,7 @@ describe("Dock without voice", () => {
 
   it("leaves appId out when no app is open, and sends on the return key", () => {
     renderDock();
-    activate(screen.getByRole("button", { name: "Type instead" }));
+    activate(screen.getByRole("button", { name: "Capture" }));
     const input = screen.getByTestId("text-capture-input");
     fireEvent.changeText(input, "coffee 4");
     fireEvent(input, "submitEditing");
@@ -136,7 +147,7 @@ describe("Dock without voice", () => {
 
   it("never sends an empty entry", () => {
     renderDock();
-    activate(screen.getByRole("button", { name: "Type instead" }));
+    activate(screen.getByRole("button", { name: "Capture" }));
     fireEvent.changeText(screen.getByTestId("text-capture-input"), "   ");
     fireEvent(screen.getByTestId("text-capture-input"), "submitEditing");
     expect(mockQueue.submit).not.toHaveBeenCalled();
@@ -144,7 +155,7 @@ describe("Dock without voice", () => {
 
   it("closes the text field on Android back, then lets back through", () => {
     renderDock();
-    activate(screen.getByRole("button", { name: "Type instead" }));
+    activate(screen.getByRole("button", { name: "Capture" }));
     expect(screen.getByTestId("text-capture")).toBeOnTheScreen();
     let handled = false;
     act(() => {
@@ -292,18 +303,26 @@ describe("Recording surface", () => {
     return { rec, off, emit: (l: number) => emit?.(l) };
   }
 
-  it("draws the live glass orb, and while recording veils the page and shows the waveform over it", () => {
+  it("draws the white mic with its wave glyph, and while recording veils the page, the mic a stop square", () => {
     jest.useFakeTimers({ now: 10_000 });
     const { rec, off } = levelRecorder();
     renderDock(rec);
-    expect(screen.getByTestId("glass-orb", hidden)).toBeOnTheScreen();
+    expect(screen.getByTestId("dock-mic-disc", hidden)).toBeOnTheScreen();
+    expect(screen.getByTestId("dock-mic-glyph", hidden)).toBeOnTheScreen();
+    expect(screen.queryByTestId("dock-stop-face", hidden)).toBeNull();
     expect(screen.queryByTestId("dock-veil", hidden)).toBeNull();
     expect(screen.queryByTestId("dock-waveform")).toBeNull();
+    // No "Aa" on its shoulder any more.
+    expect(screen.queryByTestId("dock-type")).toBeNull();
 
     activate(screen.getByRole("button", { name: "Record" }));
     expect(screen.getByTestId("dock-veil", hidden)).toBeOnTheScreen();
     expect(screen.getByTestId("dock-veil-blur", hidden)).toBeOnTheScreen();
+    expect(screen.getByTestId("dock-stop-face", hidden)).toBeOnTheScreen();
+    expect(screen.queryByTestId("dock-mic-glyph", hidden)).toBeNull();
     expect(screen.getByRole("image", { name: "Microphone level" })).toBeOnTheScreen();
+    // The words as they are said: none yet on the phone, so its placeholder.
+    expect(screen.getByText("Start talking")).toBeOnTheScreen();
     expect(screen.getByText("Tap to send")).toBeOnTheScreen();
     expect(rec.onLevel).toHaveBeenCalledTimes(1);
 
@@ -313,6 +332,128 @@ describe("Recording surface", () => {
     expect(screen.queryByTestId("dock-veil", hidden)).toBeNull();
     expect(screen.queryByTestId("dock-waveform")).toBeNull();
   });
+
+  it("keeps Home's app pages for their band: no veil there, the veil on the apps page", () => {
+    const { rec } = levelRecorder();
+    act(() => useHomeStore.setState({ focused: true, shown: "todo" }));
+    renderDock(rec);
+    activate(screen.getByRole("button", { name: "Record" }));
+    expect(screen.queryByTestId("dock-veil", hidden)).toBeNull();
+    expect(screen.queryByText("Tap to send")).toBeNull();
+    expect(screen.getByTestId("dock-stop-face", hidden)).toBeOnTheScreen();
+    act(() => useDockStore.getState().reset());
+    act(() => useHomeStore.setState({ shown: null }));
+    activate(screen.getByRole("button", { name: "Record" }));
+    expect(screen.getByTestId("dock-veil", hidden)).toBeOnTheScreen();
+    expect(screen.getByText("Tap to send")).toBeOnTheScreen();
+  });
+});
+
+// The mic's own touch (`poc.html` v70 pointer handlers): the microphone opens as the finger lands; lifted before
+// 0.5 s it was a tap (record on the page, tap again to send); held, the drawer rises over a dimmed page and letting go
+// sends. One long press: it begins as the finger lands, starts once held MIC_HOLD_MS, and finalizes as it lifts (a
+// lift before the hold fails it).
+describe("Touch and hold", () => {
+  function recorder() {
+    return { start: jest.fn(async () => {}), finish: jest.fn(async () => {}) } satisfies DockRecorder;
+  }
+  type Handlers = {
+    onBegin?: (e: never) => void;
+    onStart?: (e: never) => void;
+    onFinalize?: (e: never, ok: boolean) => void;
+  };
+  const mic = () => (getByGestureTestId("tab-orb") as unknown as { handlers: Handlers }).handlers;
+  // Each callback hands its work back to the RN runtime (scheduleOnRN), a tick later.
+  const down = () => act(() => void (mic().onBegin?.({} as never), jest.advanceTimersByTime(1)));
+  const held = () => act(() => void (mic().onStart?.({} as never), jest.advanceTimersByTime(1)));
+  const up = (ok = false) => act(() => void (mic().onFinalize?.({} as never, ok), jest.advanceTimersByTime(1)));
+
+  it("is the mic's one long press, held at 0.5 s, the touch kept however far the finger goes, before the hold or after", () => {
+    renderDock(recorder());
+    const gesture = getByGestureTestId("tab-orb") as unknown as { config: Record<string, unknown> };
+    expect(gesture.config).toMatchObject({ minDurationMs: MIC_HOLD_MS, shouldCancelWhenOutside: false });
+    // RNGH ends a long press (held or not) once the finger travels past maxDist: past any distance on the screen, so
+    // only lifting the finger ends it.
+    const { width, height } = Dimensions.get("window");
+    expect(gesture.config.maxDist).toBeGreaterThan(Math.hypot(width, height));
+  });
+
+  it("opens the microphone as the finger lands, draws nothing until it lifts, then records as a tap", () => {
+    jest.useFakeTimers({ now: 10_000 });
+    const rec = recorder();
+    renderDock(rec);
+    down();
+    expect(rec.start).toHaveBeenCalledTimes(1);
+    // Not yet a tap or a hold: no veil, no drawer.
+    expect(screen.queryByTestId("dock-veil", hidden)).toBeNull();
+    expect(screen.queryByTestId("mic-drawer")).toBeNull();
+    act(() => jest.advanceTimersByTime(120));
+    up();
+    expect(screen.getByTestId("dock-veil", hidden)).toBeOnTheScreen();
+    expect(screen.getByText("Tap to send")).toBeOnTheScreen();
+    expect(screen.getByRole("button", { name: "Stop and send" })).toBeOnTheScreen();
+    expect(rec.finish).not.toHaveBeenCalled();
+
+    // Tap again to send.
+    act(() => jest.advanceTimersByTime(2_000));
+    down();
+    expect(rec.finish).not.toHaveBeenCalled();
+    up();
+    expect(rec.finish).toHaveBeenCalledWith(true, null);
+    expect(rec.start).toHaveBeenCalledTimes(1);
+  });
+
+  it("raises the drawer at the hold over a dimmed page, and sends as the finger lets go", () => {
+    jest.useFakeTimers({ now: 10_000 });
+    const light = jest.spyOn(haptic, "light");
+    const rec = recorder();
+    renderDock(rec);
+    down();
+    act(() => jest.advanceTimersByTime(MIC_HOLD_MS));
+    held();
+    const drawer = screen.getByTestId("mic-drawer");
+    // It takes no touches: the finger on the mic keeps its press.
+    expect(drawer.props.pointerEvents).toBe("none");
+    expect(screen.getByTestId("dock-dim", hidden)).toBeOnTheScreen();
+    expect(screen.queryByTestId("dock-veil", hidden)).toBeNull();
+    expect(screen.queryByText("Tap to send")).toBeNull();
+    expect(within(drawer).getByText("Release to send")).toBeOnTheScreen();
+    expect(within(drawer).getByText("Start talking")).toBeOnTheScreen();
+    expect(within(drawer).getByText("0:00")).toBeOnTheScreen();
+    expect(screen.getByRole("button", { name: "Release to send" })).toBeOnTheScreen();
+    // Held, the mic keeps its glyph (the stop square is a tap's).
+    expect(screen.getByTestId("dock-mic-glyph", hidden)).toBeOnTheScreen();
+    // Felt as the finger lands (the microphone) and as the drawer rises.
+    expect(light).toHaveBeenCalledTimes(2);
+    expect(rec.finish).not.toHaveBeenCalled();
+
+    act(() => jest.advanceTimersByTime(3_000));
+    up(true);
+    expect(rec.finish).toHaveBeenCalledWith(true, null);
+    expect(screen.queryByTestId("mic-drawer")).toBeNull();
+    expect(screen.queryByTestId("dock-dim", hidden)).toBeNull();
+    expect(screen.getByRole("button", { name: "Record" })).toBeOnTheScreen();
+  });
+
+  it("without voice, opens the text field as the finger lifts", () => {
+    jest.useFakeTimers();
+    renderDock(null);
+    down();
+    expect(screen.queryByTestId("text-capture")).toBeNull();
+    up();
+    expect(screen.getByTestId("text-capture")).toBeOnTheScreen();
+  });
+});
+
+describe("Recording surface, continued", () => {
+  function levelRecorder() {
+    const rec = {
+      start: jest.fn(async () => {}),
+      finish: jest.fn(async () => {}),
+      onLevel: jest.fn(() => () => {}),
+    } satisfies DockRecorder;
+    return { rec };
+  }
 
   it("veils with an opaque wash, no blur, under Reduce Transparency", () => {
     mockReduceTransparency = true;
@@ -502,10 +643,12 @@ describe("JobCardStack", () => {
     expect(screen.queryByTestId("job-card-old")).toBeNull();
     expect(screen.getByText("Nothing was heard.")).toBeOnTheScreen();
     expect(screen.getByText("Waiting for a connection")).toBeOnTheScreen();
+    // Saved: the bar runs to the end and turns green, rests, then the card goes.
+    act(() => jest.advanceTimersByTime(FINISH_MS));
     act(() => jest.advanceTimersByTime(FILED_REST_MS));
     expect(onDismiss).toHaveBeenCalledWith("a");
     expect(onDismiss).not.toHaveBeenCalledWith("b");
-    act(() => jest.advanceTimersByTime(FAILED_STAY_MS - FILED_REST_MS));
+    act(() => jest.advanceTimersByTime(FAILED_STAY_MS - FILED_REST_MS - FINISH_MS));
     expect(onDismiss).toHaveBeenCalledWith("b");
     activate(screen.getByTestId("job-card-dismiss-d"));
     expect(onDismiss).toHaveBeenCalledWith("d");
@@ -549,11 +692,48 @@ describe("JobCardStack", () => {
     announce.mockRestore();
   });
 
+  it("leads with what was said and a percentage over the wave bar, its stage words under the checkpoints", () => {
+    const working = card({ key: "p", heard: "Call the dentist tomorrow at 10am", stage: "understanding" });
+    render(<JobCardStack cards={[working]} onDismiss={() => {}} />);
+    expect(screen.getByText("Call the dentist tomorrow at 10am")).toBeOnTheScreen();
+    expect(screen.getByTestId("capture-card-pct")).toHaveTextContent(/^\d+%$/);
+    fireEvent(screen.getByTestId("capture-card-wave", hidden), "layout", { nativeEvent: { layout: { width: 324 } } });
+    expect(screen.getByTestId("capture-card-bar", hidden)).toBeOnTheScreen();
+    // Sending is done; Understanding works; Saving is to come.
+    expect(within(screen.getByTestId("capture-card-stage-0", hidden)).getByText("Sent", hidden)).toBeOnTheScreen();
+    expect(
+      within(screen.getByTestId("capture-card-stage-1", hidden)).getByText("Understanding", hidden),
+    ).toBeOnTheScreen();
+    expect(within(screen.getByTestId("capture-card-stage-2", hidden)).getByText("Saving", hidden)).toBeOnTheScreen();
+    // VoiceOver hears the real step in full.
+    expect(screen.getByTestId("job-card-body-p")).toHaveAccessibleName(
+      "“Call the dentist tomorrow at 10am”. Understanding what you want",
+    );
+  });
+
+  it("before the words are heard, says what it is; once saved, every stage is done at 100%", () => {
+    jest.useFakeTimers();
+    const view = render(
+      <JobCardStack cards={[card({ key: "v", kind: "voice", heard: "", state: "sending" })]} onDismiss={() => {}} />,
+    );
+    expect(screen.getByText("Recording")).toBeOnTheScreen();
+    expect(within(screen.getByTestId("capture-card-stage-0", hidden)).getByText("Sending", hidden)).toBeOnTheScreen();
+    view.rerender(
+      <JobCardStack cards={[card({ key: "v", kind: "voice", heard: "kopi", state: "filed" })]} onDismiss={() => {}} />,
+    );
+    act(() => jest.advanceTimersByTime(FINISH_MS));
+    expect(screen.getByTestId("capture-card-pct")).toHaveTextContent("100%");
+    expect(within(screen.getByTestId("capture-card-stage-2", hidden)).getByText("Saved", hidden)).toBeOnTheScreen();
+    expect(
+      within(screen.getByTestId("capture-card-stage-1", hidden)).getByText("Understood", hidden),
+    ).toBeOnTheScreen();
+  });
+
   it("hides the cards while typing", () => {
     mockCards = [card({ key: "x" })];
     renderDock();
     expect(screen.getByTestId("job-card-x")).toBeOnTheScreen();
-    activate(screen.getByRole("button", { name: "Type instead" }));
+    activate(screen.getByRole("button", { name: "Capture" }));
     expect(screen.queryByTestId("job-card-x")).toBeNull();
   });
 });

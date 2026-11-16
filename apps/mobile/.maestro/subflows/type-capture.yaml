@@ -1,5 +1,6 @@
-# Types ${TEXT} into the capture dock ("Type instead" beside the orb) and sends it, from the screen it is on (Home,
-# Notifications, or an open app, which the capture is then made in). Leaves the dock idle; the caller waits for the card or for
+# Types ${TEXT} into the capture dock and sends it, from the screen it is on (Home, Notifications, or an open app, which
+# the capture is then made in). The dock has no "Aa" any more and where typing lives on the phone is still to be
+# decided, so this taps the E2E build's own "Type" button above the mic (`dock-type`, src/lib/e2e.ts). Leaves the dock idle; the caller waits for the card or for
 # the held sheet (a held answer can come back so fast that the sheet covers the card before its body is ever seen).
 appId: com.storelah.app
 ---

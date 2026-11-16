@@ -1,18 +1,22 @@
-// The app's navigation: a compact floating dock, Apps · orb · Notifications (04-DESIGN-SYSTEM.md, the one deviation
-// from NativeTabs: the orb is an action, not a tab). A short pill centred over the home indicator leaves the lists more
-// height; the mic orb is its peak, larger than the tabs and raised past the pill's top edge, so it stays the thumb's
-// first reach. The two tabs are bare glyphs either side of it, the current one white with a dot under it. One look on
-// every page, Notifications' own: blurred glass in the dark chrome material on iOS, the dark ground's raised surface on
-// Android and under Reduce Transparency, edged with the dark hairline. So switching tabs or pushing a page never
-// changes the bar; only the dot moves. On Home the paper's blue fades in behind the dock (`fade`).
+// The app's navigation: a compact floating dock, Apps · mic · Notifications (04-DESIGN-SYSTEM.md, the one deviation
+// from NativeTabs: the mic is an action, not a tab), as `poc.html` v70 draws it (.dbar): a light glass pill 188 × 64
+// centred over the home indicator, holding three round 52 pt buttons, Apps on the left, the bell on the right, and the
+// white mic disc between them (features/capture/Dock.tsx draws it; StaticOrb before the dock is there). The two tabs are
+// a faint white disc each with a grey glyph, the one in front in ink; no dot under it. Blurred glass on iOS, its own
+// solid grey on Android and under Reduce Transparency, edged with a hairline and lifted by a soft shadow. One look on
+// every page, so switching tabs or pushing a page never changes the bar; it takes the dark look with the system's
+// (useSchemed, DOCK). On Home the paper's colour fades in behind the dock (`fade`).
 //
 // Where it shows (`poc.html` render): Home, an app's page and Notifications, never a fixed app's Data (dockShows). The
 // template and setup are pushed over the tabs, so they cover it.
 //
+// Apps always goes to Home's apps page (`poc.html` tab-apps, the founder's of 10 Nov): on Home the pager glides there;
+// from an app's page the stack pops back to Home; from Notifications the Apps tab comes back on Home, not where it was.
+//
 // While any of the person's captures is Unsaved (held, waiting on them, for any reason), the bell carries a small red
-// dot at its top right, ringed in the bar's own dark so it reads on the glass, and its label says how many ("Notifications,
-// 2 unsaved"). The dot is never dimmed with an idle glyph. It goes by the count alone (useUnsavedCount): opening
-// Notifications does not clear it, only settling the last one does.
+// dot at its top right, ringed in the pill's grey so it reads on the button, and its label says how many
+// ("Notifications, 2 unsaved"). It goes by the count alone (useUnsavedCount): opening Notifications does not clear it,
+// only settling the last one does.
 //
 // Behind the dock the page's ground fades in, so the last rows run under it without a hard edge: Home's paper
 // (`fade`), a light page's white (`pageFade`).
@@ -22,11 +26,23 @@ import { useState, type ComponentProps, type ReactNode } from "react";
 import { Platform, StyleSheet, View } from "react-native";
 import Animated, { useAnimatedReaction, useAnimatedStyle, type SharedValue } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import Svg, { Path, Rect } from "react-native-svg";
 import { scheduleOnRN } from "react-native-worklets";
 
-import { Icon, type IconName } from "@/ui/Icon";
-import { MIN_TARGET, PressableScale } from "@/ui/Pressable";
-import { APP_LOOKS, DARK_INK, DarkInkProvider, HOME, PAGE_DOCK_FADE, RADII, SPACE, type AppLook } from "@/ui/tokens";
+import { useHomeStore } from "@/store/home";
+import { PressableScale } from "@/ui/Pressable";
+import {
+  APP_LOOKS,
+  DARK_INK,
+  DOCK,
+  DOCK_SHADOW,
+  HOME,
+  PAGE_DOCK_FADE,
+  RADII,
+  SPACE,
+  useSchemed,
+  type AppLook,
+} from "@/ui/tokens";
 
 import { StaticOrb } from "./StaticOrb";
 import { useReduceTransparency } from "./useReduceTransparency";
@@ -53,28 +69,24 @@ export type FloatingTabBarProps = TabBarProps & {
   pageFade?: SharedValue<number>;
 };
 
-const TABS: Record<string, { label: string; icon: IconName }> = {
-  apps: { label: "Apps", icon: "apps" },
-  notifications: { label: "Notifications", icon: "notifications" },
+const TABS: Record<string, { label: string }> = {
+  apps: { label: "Apps" },
+  notifications: { label: "Notifications" },
 };
 
-/** The pill: short and narrow, centred. */
-export const TAB_BAR_HEIGHT = 52;
-export const TAB_BAR_WIDTH = 216;
-/** The mic orb, centred on the pill and raised so its top is ORB_RISE over the pill's top edge. */
-export const ORB_SIZE = 56;
-export const ORB_RISE = 12;
-/** The "Aa" badge on the orb's top-right edge: its centre on the orb's rim at 45°, so it stands BADGE_RISE over it. */
-export const ORB_BADGE = 26;
-export const BADGE_INSET = (ORB_SIZE / 2) * (1 - Math.SQRT1_2) - ORB_BADGE / 2;
-const BADGE_RISE = -BADGE_INSET;
-/** The dock from the pill's foot to the badge's top: what it covers of the screen above its gap to the edge. */
-export const DOCK_HEIGHT = Math.ceil(TAB_BAR_HEIGHT + ORB_RISE + BADGE_RISE);
-/** Each tab's glyph centre stands this far from the orb's edge. */
-const TAB_GAP = 40;
+/** The pill (`poc.html` .dbar): 188 × 64, centred. */
+export const TAB_BAR_HEIGHT = 64;
+export const TAB_BAR_WIDTH = 188;
+/** Its three round buttons, Apps, the mic and the bell, each this wide, DOCK_PAD in from the pill's edge and apart. */
+export const DOCK_BUTTON = 52;
+export const DOCK_PAD = 6;
+/** The mic: the middle button. */
+export const ORB_SIZE = DOCK_BUTTON;
+/** The dock's whole height: nothing stands over the pill any more. */
+export const DOCK_HEIGHT = TAB_BAR_HEIGHT;
 /** The ground behind the dock: over this much of the screen's foot. */
 export const DOCK_FADE = 80;
-/** The bell's red dot, and the ring of the bar's dark around it that keeps it apart from the glyph and the glass. */
+/** The bell's red dot, and the ring of the pill's grey around it that keeps it apart from the glyph and the button. */
 export const UNSAVED_DOT = 8;
 const UNSAVED_RING = 2;
 
@@ -122,13 +134,13 @@ export const dockBottom = (insetBottom: number) => (insetBottom > 0 ? SPACE.sm *
 
 /**
  * The bar floats over the tab screens, so nothing reserves its space. Every tab screen pads its scroll content and
- * scroll indicator by this much so the last row clears the orb and its badge (HIG: content is never obscured by bars).
+ * scroll indicator by this much so the last row clears the dock (HIG: content is never obscured by bars).
  */
 export function useFloatingTabBarInset() {
   return useFloatingTabBarHeight() + SPACE.sm;
 }
 
-/** From the screen's foot to the dock's top: its gap to the edge, the pill, and the orb and badge over it. */
+/** From the screen's foot to the dock's top: its gap to the edge and the pill. */
 export function useFloatingTabBarHeight() {
   const { bottom } = useSafeAreaInsets();
   return DOCK_HEIGHT + dockBottom(bottom);
@@ -214,6 +226,39 @@ function PaperFades({ fade, looks }: { fade: SharedValue<number>; looks?: Shared
 /** A look's paper faded in behind the dock: clear at its top, the paper at its foot. */
 const paperFade = (look: AppLook) => `linear-gradient(to bottom, ${look.paperClear} 0%, ${look.paper} 100%)`;
 
+/** A route's nested stack has no screen over its first (Home), or has not said yet. */
+const stackKey = (route: TabBarProps["state"]["routes"][number]): string | undefined =>
+  (route.state as { key?: string } | undefined)?.key;
+
+/** The tabs' glyphs, the prototype's own (`poc.html` #tab-apps, #tab-notif): four rounded squares, and the bell. */
+function DockGlyph({ name, color }: { name: string; color: string }) {
+  if (name === "apps") {
+    return (
+      <Svg width={22} height={22} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={2} strokeLinejoin="round">
+        <Rect x={3} y={3} width={7.5} height={7.5} rx={2.4} />
+        <Rect x={13.5} y={3} width={7.5} height={7.5} rx={2.4} />
+        <Rect x={3} y={13.5} width={7.5} height={7.5} rx={2.4} />
+        <Rect x={13.5} y={13.5} width={7.5} height={7.5} rx={2.4} />
+      </Svg>
+    );
+  }
+  return (
+    <Svg
+      width={22}
+      height={22}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke={color}
+      strokeWidth={1.7}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <Path d="M15.5 18a3.5 3.5 0 0 1-7 0" />
+      <Path d="M19.23 18H4.77A1.77 1.77 0 0 1 3.52 14.98l.6-.6A3.35 3.35 0 0 0 5 12.26V9.5a7 7 0 0 1 14 0v2.76c0 .8.32 1.56.88 2.12l.6.6A1.77 1.77 0 0 1 19.23 18Z" />
+    </Svg>
+  );
+}
+
 export function FloatingTabBar({
   state,
   navigation,
@@ -227,6 +272,7 @@ export function FloatingTabBar({
   pageFade,
 }: FloatingTabBarProps) {
   const reduceTransparency = useReduceTransparency();
+  const look = useSchemed(DOCK);
   const glass = Platform.OS === "ios" && !reduceTransparency;
   if (hidden) return null;
 
@@ -235,15 +281,25 @@ export function FloatingTabBar({
     const route = state.routes[index];
     if (!route) return null;
     const focused = state.index === index;
-    const { label, icon } = TABS[name];
+    const { label } = TABS[name];
     const onPress = () => {
-      // Apps (poc.html tab-apps): on Home, nothing; on an app's page, the stack pops back to Home, as any tab's does;
-      // from Notifications, back to the Apps tab where it was.
-      if (focused && name === "apps" && atHome(route)) return;
-      const event = navigation.emit({ type: "tabPress", target: route.key, canPreventDefault: true });
-      if (!focused && !event.defaultPrevented) navigation.navigate(route.name, route.params);
+      if (name !== "apps") {
+        const event = navigation.emit({ type: "tabPress", target: route.key, canPreventDefault: true });
+        if (!focused && !event.defaultPrevented) navigation.navigate(route.name, route.params);
+        return;
+      }
+      // Apps (`poc.html` tab-apps): Home's apps page, from anywhere. Home's pager goes to it (and glides there when Home
+      // is in front); an app's page pops back to Home, as any tab's does when pressed again; from Notifications the
+      // Apps tab comes back with its stack popped to Home.
+      useHomeStore.getState().selectAppsPage();
+      if (focused) {
+        if (!atHome(route)) navigation.emit({ type: "tabPress", target: route.key, canPreventDefault: true });
+        return;
+      }
+      navigation.navigate(route.name, route.params);
+      const stack = stackKey(route);
+      if (stack && !atHome(route)) navigation.dispatch({ type: "POP_TO_TOP", target: stack });
     };
-    const weight = focused ? 2 : 1.7;
     const dot = name === "notifications" && unsaved > 0;
     return (
       <PressableScale
@@ -256,18 +312,21 @@ export function FloatingTabBar({
         testID={`tab-${name}`}
         style={[styles.tab, name === "apps" ? styles.left : styles.right]}
       >
-        <View style={[styles.tabFace, locked && styles.locked]}>
+        <View
+          testID={`tab-${name}-face`}
+          style={[styles.tabFace, { backgroundColor: look.button }, locked && styles.locked]}
+        >
           {/* The glyph's own box, so a mark on its corner can sit on it (the bell's). */}
           <View testID={`tab-${name}-glyph`}>
-            <View style={!focused && styles.idle}>
-              <DarkInkProvider>
-                <Icon name={icon} size={22} tone="ink" strokeWidth={weight} />
-              </DarkInkProvider>
-            </View>
-            {/* Outside the idle dim: the dot keeps its full red on a tab that is not in front. */}
-            {dot ? <View pointerEvents="none" testID="tab-notifications-unsaved" style={styles.unsaved} /> : null}
+            <DockGlyph name={name} color={focused ? look.on : look.icon} />
+            {dot ? (
+              <View
+                pointerEvents="none"
+                testID="tab-notifications-unsaved"
+                style={[styles.unsaved, { borderColor: look.ring }]}
+              />
+            ) : null}
           </View>
-          {focused ? <View pointerEvents="none" testID={`tab-${name}-dot`} style={styles.dot} /> : null}
         </View>
       </PressableScale>
     );
@@ -278,20 +337,19 @@ export function FloatingTabBar({
       {pageFade ? <DockFade shown={pageFade} light /> : null}
       {fade ? <PaperFades fade={fade} looks={looks} /> : null}
       <View pointerEvents="box-none" testID="tab-bar-dock" style={[styles.dock, { bottom: dockBottom(insets.bottom) }]}>
-        {/* The dock's whole height, so the raised orb and its badge are inside it and take their touches. */}
         <View pointerEvents="box-none" accessibilityRole="tablist" testID="tab-bar" style={styles.bar}>
-          {/* The glass (or, without it, the opaque pill) with its hairline edge, clipped to the pill on its own so the
-              orb can stand over its edge and swell past it (×1.25 recording). */}
-          <View pointerEvents="none" testID="tab-bar-glass" style={[styles.pill, styles.edge, !glass && styles.opaque]}>
+          {/* The pill: its lift and hairline edge outside, the glass (or, without it, its solid grey) clipped inside. */}
+          <View
+            pointerEvents="none"
+            testID="tab-bar-glass"
+            style={[styles.pill, { borderColor: look.edge }, !glass && { backgroundColor: look.solid }]}
+          >
             {glass ? (
-              <BlurView
-                testID="tab-bar-blur"
-                intensity={60}
-                tint="systemChromeMaterialDark"
-                style={StyleSheet.absoluteFill}
-              />
+              <View style={styles.clip}>
+                <BlurView testID="tab-bar-blur" intensity={40} tint={look.blur} style={StyleSheet.absoluteFill} />
+                <View testID="tab-bar-tint" style={[StyleSheet.absoluteFill, { backgroundColor: look.pill }]} />
+              </View>
             ) : null}
-            {glass ? <View testID="tab-bar-tint" style={[StyleSheet.absoluteFill, styles.tint]} /> : null}
           </View>
           {tab("apps")}
           <View pointerEvents="box-none" testID="tab-bar-orb" style={styles.orb}>
@@ -314,32 +372,32 @@ export function FloatingTabBar({
   );
 }
 
-/** Where the pill's top edge sits in the dock. */
-const PILL_TOP = DOCK_HEIGHT - TAB_BAR_HEIGHT;
-/** A tab's target from the pill's side: its glyph centre TAB_GAP from the orb's edge. */
-const TAB_SIDE = (TAB_BAR_WIDTH - ORB_SIZE) / 2 - TAB_GAP - MIN_TARGET / 2;
-
 const styles = StyleSheet.create({
   dock: { position: "absolute", left: 0, right: 0, alignItems: "center" },
   bar: { width: TAB_BAR_WIDTH, height: DOCK_HEIGHT },
   pill: {
     position: "absolute",
-    top: PILL_TOP,
+    top: 0,
     left: 0,
     right: 0,
     height: TAB_BAR_HEIGHT,
     borderRadius: RADII.pill,
     borderCurve: "continuous",
+    borderWidth: StyleSheet.hairlineWidth,
+    boxShadow: DOCK_SHADOW,
+  },
+  clip: {
+    position: "absolute",
+    top: 0,
+    right: 0,
+    bottom: 0,
+    left: 0,
+    borderRadius: RADII.pill,
+    borderCurve: "continuous",
     overflow: "hidden",
   },
-  // The dark ground's hairline edge. Opaque, the pill takes the dark ground's raised surface: lighter than the ground,
-  // as a dark interface's elevated layer is (HIG Dark Mode), so over a black list it never reads as a black strip.
-  edge: { borderWidth: StyleSheet.hairlineWidth, borderColor: DARK_INK.line },
-  opaque: { backgroundColor: DARK_INK.surface },
-  tint: { backgroundColor: HOME.dockTint },
   edgeFade: { position: "absolute", left: 0, right: 0, bottom: 0, experimental_backgroundImage: HOME.edge },
-  // At the bell's top right, over its edge: the dark band's red (the late badge's), ringed in the bar's dark (the
-  // opaque pill's surface, close to the glass's tone).
+  // At the bell's top right, over its edge: the red of a late badge, ringed in the pill's grey.
   unsaved: {
     position: "absolute",
     top: -UNSAVED_RING / 2,
@@ -348,7 +406,6 @@ const styles = StyleSheet.create({
     height: UNSAVED_DOT + UNSAVED_RING * 2,
     borderRadius: RADII.pill,
     borderWidth: UNSAVED_RING,
-    borderColor: DARK_INK.surface,
     backgroundColor: DARK_INK.bad,
   },
   fade: {
@@ -358,26 +415,25 @@ const styles = StyleSheet.create({
     bottom: 0,
     height: DOCK_FADE,
   },
-  // Its top ORB_RISE over the pill's, its centre 16 pt under it: the triangle's peak, higher than the two tabs.
+  // The middle button (`poc.html` .orb: top 6, left 68).
   orb: {
     position: "absolute",
-    top: PILL_TOP - ORB_RISE,
+    top: DOCK_PAD,
     left: (TAB_BAR_WIDTH - ORB_SIZE) / 2,
     width: ORB_SIZE,
     height: ORB_SIZE,
     alignItems: "center",
     justifyContent: "center",
   },
+  // Apps and the bell (`poc.html` .tb: 52 pt round, 6 in from the pill's edges).
   tab: {
     position: "absolute",
-    top: PILL_TOP + (TAB_BAR_HEIGHT - MIN_TARGET) / 2,
-    width: MIN_TARGET,
-    height: MIN_TARGET,
+    top: DOCK_PAD,
+    width: DOCK_BUTTON,
+    height: DOCK_BUTTON,
   },
-  left: { left: TAB_SIDE },
-  right: { right: TAB_SIDE },
-  tabFace: { flex: 1, alignItems: "center", justifyContent: "center", gap: 3 },
-  idle: { opacity: 0.6 },
-  dot: { width: 4, height: 4, borderRadius: 2, backgroundColor: HOME.dockDot },
+  left: { left: DOCK_PAD },
+  right: { right: DOCK_PAD },
+  tabFace: { flex: 1, borderRadius: DOCK_BUTTON / 2, alignItems: "center", justifyContent: "center" },
   locked: { opacity: 0.4 },
 });

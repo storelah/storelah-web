@@ -54,9 +54,12 @@ export const ChevronDownGlyph = ({ size = 14, color }: GlyphProps) => (
   </Glyph>
 );
 
-/** The speak button's wave (`poc.html` TD_WAVE): four rounded bars, filled. */
-export const WaveGlyph = ({ size = 28, color = COLORS.ink3 }: GlyphProps) => (
-  <Svg width={size} height={size} viewBox="27 31 44 44" fill={color}>
+/**
+ * The speak button's wave (`poc.html` TD_WAVE): four rounded bars, filled, in a box tight round them. `drawing`: in the
+ * whole 100-unit drawing they come from instead, as the dock's mic draws them (`.orb .lens svg`), a hair low of centre.
+ */
+export const WaveGlyph = ({ size = 28, color = COLORS.ink3, drawing = false }: GlyphProps & { drawing?: boolean }) => (
+  <Svg width={size} height={size} viewBox={drawing ? "0 0 100 100" : "27 31 44 44"} fill={color}>
     <Rect x={28.5} y={41} width={8} height={18} rx={4} />
     <Rect x={39.5} y={33} width={8} height={30} rx={4} />
     <Rect x={50.5} y={32} width={8} height={42} rx={4} />
