@@ -153,7 +153,7 @@ type Props = {
   header: ReactNode;
   /** While recording, in place of the head and the rows, and the page holds still. */
   listening: ReactNode;
-  /** Home's "+" page: the blue paper stays, empty, with no Entries head and no rows. */
+  /** Home's apps page: the paper stays, empty, with no Entries head and no rows. */
   blank?: boolean;
 };
 
