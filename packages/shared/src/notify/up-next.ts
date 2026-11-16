@@ -6,13 +6,15 @@
  *  - Each money app's figures for today (the money engine's `today`, ../money/values.ts), worked out from its facts.
  *
  * The order: overdue first; then each money app's day (today's spending at or past its limit, or three quarters of the
- * way) and its pay month running over plan; then what's due today, or tomorrow's once today is clear (the rules'
- * `unless`), each something to tick; then the rest of today's lines, such as a commitment leaving today. A threshold's
- * line is left out: the money app's own figures say it in Up next's words.
+ * way) and its pay month running over plan; then what's due today, each something to tick, and the rest of today's
+ * lines, such as a commitment leaving today; tomorrow's only once today holds none of them (To-do's own rules hold its
+ * tomorrow back for its today, `unless`; a commitment leaving today holds it back here). A threshold's line is left
+ * out: the money app's own figures say it in Up next's words.
  *
  * Each item has a `key` that stays the same from read to read, which a reminder hides it by (`hiddenUntil`).
  */
 import { formatValue } from "../blocks/bind";
+import { WEEKDAYS } from "../format";
 import { DUE_WHEN_WORDS } from "../logs/notification";
 import type { TodayValues } from "../money/values";
 import { addDays, type Ymd } from "../money/ymd";
@@ -29,8 +31,13 @@ export type UpNextLine = {
   subject: string;
   detail: string;
   recordId: string | null;
+  /** The table the row is in. */
+  collectionId: string | null;
   doneField: string | null;
 };
+
+/** What ticks an item off: its entry, the table it's in, and its yes or no. */
+export type UpNextTick = { recordId: string; collectionId: string; field: string };
 
 /** A money app and its figures for today, in sen, as the engine gives them. */
 export type UpNextMoney = { appSlug: string; appName: string; now: TodayValues };
@@ -47,7 +54,7 @@ export type UpNextItem = {
   /** Overdue, or past today's limit: the badge's words in red. */
   late: boolean;
   /** The entry and its yes or no that, ticked, takes it off: the card's "Done". Null when there's nothing to tick. */
-  tick: { recordId: string; field: string } | null;
+  tick: UpNextTick | null;
 };
 
 /** At this share of today's limit, spending is close to it. */
@@ -106,15 +113,22 @@ function lineItem(line: UpNextLine): UpNextItem {
     title: line.subject,
     badge: lineBadge(line),
     late: line.late,
-    tick: line.recordId && line.doneField ? { recordId: line.recordId, field: line.doneField } : null,
+    tick: tickOf(line),
   };
+}
+
+/** What ticks a line off, when it has a row in a table and a yes or no. */
+export function tickOf(line: Pick<UpNextLine, "recordId" | "collectionId" | "doneField">): UpNextTick | null {
+  const { recordId, collectionId, doneField } = line;
+  return recordId && collectionId && doneField ? { recordId, collectionId, field: doneField } : null;
 }
 
 /** Up next, in its order (the top of this file), every item once. */
 export function upNextItems(lines: readonly UpNextLine[], money: readonly UpNextMoney[] = []): UpNextItem[] {
   const shown = lines.filter((l) => l.kind !== "crossed");
   const overdue = shown.filter((l) => l.late);
-  const rest = shown.filter((l) => !l.late);
+  const today = shown.some((l) => !l.late && l.kind === "today");
+  const rest = shown.filter((l) => !l.late && !(today && l.kind === "tomorrow"));
   const items = [
     ...overdue.map(lineItem),
     ...money.flatMap(moneyItems),
@@ -158,8 +172,6 @@ export const remindWords = (label: string) => `Reminder in ${label}`;
 
 /** A to-do as a list's rows give it. */
 export type DayRow = { id: string; date: Ymd | null; time: string | null; done: boolean };
-
-const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
 /** "today", "tomorrow", or "Tue 17": how To-do's card says the day its figure counts. */
 export function dayWords(day: Ymd, today: Ymd): string {

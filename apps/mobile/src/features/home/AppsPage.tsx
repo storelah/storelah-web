@@ -1,27 +1,29 @@
 // Home's apps page, the first page of its pager and where Home opens (`poc.html` v70 appsGrid): Up next on a light grey
 // panel with a rounded foot, which carries on from the header's grey above it (TopSheet fades that grey out as the
-// pager slides on); then "Apps" over each app as a card in its palette, two a row, and an Add card.
+// pager slides on); then "Apps" on the page's white over each app as a card in its palette, two a row, and an Add card.
 //
 // An app's card: its palette's darkest step, the other four rippling in from its top-right corner; its line icon and
 // name, one figure over its caption, and one action on a darker strip at its foot. Expenses: what's left today, and
 // "Add a spend" opening the add form on its spending. To-do: how many are due on the nearest day with any (today, else
-// tomorrow, else the next date; never overdue), and that day's first to-do with a ring that ticks it, else "Open list".
-// The card opens its app. The Add card: a small moving picture over "Add an app", opening the Templates page.
+// tomorrow, else the next date; never overdue), and that day's first to-do with a ring that ticks it (one at a time),
+// else "Open list". The card opens its app; the strip sits over its foot beside it, not in it (`poc.html` .ac-open,
+// .ac-act), so a tap on the strip never opens the app too and VoiceOver reaches each. The Add card: a small moving
+// picture over "Add an app", opening the Templates page.
 //
 // Up next's items are ./up-next.ts's (GET /api/home/now and each money app's figures); each card's figure is its
-// template's words from the same read, To-do's day worked out on the phone.
+// template's words from the same read, To-do's day worked out on the phone. When that read fails the panel says so,
+// once, with Try Again.
 import { useRouter } from "expo-router";
 import { memo, useCallback, useState } from "react";
-import { Pressable, StyleSheet, useWindowDimensions, View } from "react-native";
+import { StyleSheet, useWindowDimensions, View } from "react-native";
 import Svg, { Path, Rect } from "react-native-svg";
 
 import type { ResponseOf } from "@storelah/shared/api/contracts";
 import { dayWords } from "@storelah/shared/notify/up-next";
 
-import { RowDrawer } from "@/features/record/RowDrawer";
-import { useAppBundle, useApps } from "@/lib/api/queries/apps";
+import { EntryDrawer, type DrawerTarget } from "@/features/record/RowDrawer";
+import { useApps } from "@/lib/api/queries/apps";
 import { useHomeNow, type HomeNowResponse } from "@/lib/api/queries/home";
-import { useSession } from "@/lib/auth/session";
 import { LINKS } from "@/lib/links";
 import { Banner } from "@/ui/Banner";
 import { EmptyArt } from "@/ui/EmptyArt";
@@ -32,11 +34,14 @@ import { Skeleton } from "@/ui/Skeleton";
 import { Text } from "@/ui/Text";
 import { COLORS, FONTS, HOME, lookOf, RINGS, SPACE, useUpNextInk, type Palette } from "@/ui/tokens";
 
+import { homeEntries } from "./today";
 import { UpNext } from "./UpNext";
 import { runsEngine, useNearestDay, useTickDue, useUpNext, type NearestDay, type Tickable } from "./up-next";
 
 /** An app's card (`poc.html` .appcard): 196 tall, radius 24, 12 apart, two a row. */
 export const APP_CARD = { height: 196, radius: 24, gap: 12, padding: 16 };
+/** Its action's strip (`poc.html` .ac-act): 44 high, 12 under the figure, at the card's foot inside its padding. */
+const STRIP = { height: 44, top: 12 };
 export const APPS_TITLE = "Apps";
 export const ADD_AN_APP = "Add an app";
 /** The panel's foot (`poc.html` .hp-panel): 32 round, 24 under Up next's stack, 12 over it. */
@@ -46,14 +51,7 @@ type App = ResponseOf<"apps">["apps"][number];
 type Card = HomeNowResponse["cards"][number];
 
 const NO_APPS: App[] = [];
-const isObject = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
-/** The table an app's Home lists its entries from (`layout.home.entries.table`): where "Add a spend" adds. */
-const entriesTable = (app: App | undefined): string | null => {
-  const layout = isObject(app?.config) ? app.config.layout : undefined;
-  const home = isObject(layout) ? layout.home : undefined;
-  const entries = isObject(home) ? home.entries : undefined;
-  return isObject(entries) && typeof entries.table === "string" ? entries.table : null;
-};
+const ADD: DrawerTarget = { kind: "add" };
 const paletteOf = (apps: readonly App[]) => (slug: string) =>
   lookOf(apps.find((a) => a.slug === slug)?.templateSlug).palette;
 
@@ -100,7 +98,10 @@ type Action =
   | { kind: "open"; onPress: () => void }
   | { kind: "wait" };
 
-/** One app as a card in its palette: its icon and name, its figure over its caption, and its one action. */
+/**
+ * One app as a card in its palette: its icon and name, its figure over its caption, and its one action. The card is the
+ * button that opens the app; the action's strip lies over its foot as a sibling, a button of its own.
+ */
 const AppCard = memo(function AppCard({
   card,
   palette,
@@ -119,55 +120,59 @@ const AppCard = memo(function AppCard({
   onOpen: (slug: string) => void;
 }) {
   return (
-    <PressableScale
-      onPress={() => onOpen(card.appSlug)}
-      accessibilityRole="button"
-      accessibilityLabel={[card.appName, figure && `${figure} ${caption ?? ""}`.trim()].filter(Boolean).join(", ")}
-      accessibilityHint={`Opens ${card.appName}`}
-      style={[
-        styles.card,
-        { width, backgroundColor: palette.steps[0] },
-        palette.shade ? { experimental_backgroundImage: palette.shade } : null,
-      ]}
-      testID={`home-app-card-${card.appSlug}`}
-    >
-      <PaletteRings colors={palette.steps.slice(1)} radii={RINGS.appCard} />
-      <View style={styles.cardTop}>
-        <AppLineIcon templateSlug={card.templateSlug} />
-        <Text style={styles.cardName} numberOfLines={1}>
-          {card.appName}
-        </Text>
-      </View>
-      {figure ? (
-        <View style={styles.cardFig}>
-          <Text style={styles.cardFigure} numberOfLines={1} tabular testID={`home-app-figure-${card.appSlug}`}>
-            {figure}
+    <View style={{ width }}>
+      <PressableScale
+        onPress={() => onOpen(card.appSlug)}
+        accessibilityRole="button"
+        accessibilityLabel={[card.appName, figure && `${figure} ${caption ?? ""}`.trim()].filter(Boolean).join(", ")}
+        accessibilityHint={`Opens ${card.appName}`}
+        style={[
+          styles.card,
+          action ? styles.overStrip : null,
+          { backgroundColor: palette.steps[0] },
+          palette.shade ? { experimental_backgroundImage: palette.shade } : null,
+        ]}
+        testID={`home-app-card-${card.appSlug}`}
+      >
+        <PaletteRings colors={palette.steps.slice(1)} radii={RINGS.appCard} />
+        <View style={styles.cardTop}>
+          <AppLineIcon templateSlug={card.templateSlug} />
+          <Text style={styles.cardName} numberOfLines={1}>
+            {card.appName}
           </Text>
-          {caption ? (
-            <Text style={styles.cardCaption} numberOfLines={1}>
-              {caption}
-            </Text>
-          ) : null}
         </View>
-      ) : null}
+        {figure ? (
+          <View style={styles.cardFig}>
+            <Text style={styles.cardFigure} numberOfLines={1} tabular testID={`home-app-figure-${card.appSlug}`}>
+              {figure}
+            </Text>
+            {caption ? (
+              <Text style={styles.cardCaption} numberOfLines={1}>
+                {caption}
+              </Text>
+            ) : null}
+          </View>
+        ) : null}
+      </PressableScale>
       {action ? <Strip action={action} palette={palette} slug={card.appSlug} /> : null}
-    </PressableScale>
+    </View>
   );
 });
 
+/** A card's action on its strip; while the card's figure is worked out, the strip alone, taking no touches. */
 function Strip({ action, palette, slug }: { action: Action; palette: Palette; slug: string }) {
-  if (action.kind === "wait") return <View style={[styles.strip, { backgroundColor: palette.strip }]} />;
+  if (action.kind === "wait") {
+    return <View pointerEvents="none" style={[styles.strip, { backgroundColor: palette.strip }]} />;
+  }
   const label = action.kind === "add" ? "Add a spend" : action.kind === "tick" ? action.title : "Open list";
   return (
-    <Pressable
+    <PressableScale
       onPress={action.onPress}
+      feedback="opacity"
+      haptic={action.kind === "tick" ? "selection" : undefined}
       accessibilityRole="button"
       accessibilityLabel={action.kind === "tick" ? `Mark done: ${action.title}` : label}
-      style={({ pressed }) => [
-        styles.strip,
-        action.kind === "tick" ? styles.stripFirst : null,
-        { backgroundColor: palette.strip, opacity: pressed ? 0.8 : 1 },
-      ]}
+      style={[styles.strip, action.kind === "tick" ? styles.stripFirst : null, { backgroundColor: palette.strip }]}
       testID={`home-app-action-${slug}`}
     >
       {action.kind === "tick" ? <View style={styles.ring} /> : null}
@@ -176,7 +181,7 @@ function Strip({ action, palette, slug }: { action: Action; palette: Palette; sl
       </Text>
       {action.kind === "add" ? <Icon name="add" size={18} tone="onStrong" strokeWidth={2} /> : null}
       {action.kind === "open" ? <Icon name="chevronRight" size={18} tone="onStrong" strokeWidth={2} /> : null}
-    </Pressable>
+    </PressableScale>
   );
 }
 
@@ -217,15 +222,6 @@ function AddCard({ width, onPress }: { width: number; onPress: () => void }) {
   );
 }
 
-/** "Add a spend": the add form on the app's spending, over Home. */
-function AddSpend({ slug, table, onClose }: { slug: string; table: string; onClose: () => void }) {
-  const { data: bundle } = useAppBundle(slug);
-  const { state } = useSession();
-  const col = bundle?.collections.find((c) => c.key === table);
-  if (!bundle || !col) return null;
-  return <RowDrawer bundle={bundle} col={col} target={{ kind: "add" }} canEdit={state === "ready"} onClose={onClose} />;
-}
-
 /** Home's first page. `appCount`: how many cards to hold room for while the page's read is on its way. */
 export function AppsPage({ appCount }: { appCount: number }) {
   const router = useRouter();
@@ -233,8 +229,22 @@ export function AppsPage({ appCount }: { appCount: number }) {
   const { width } = useWindowDimensions();
   const apps = useApps().data?.apps ?? NO_APPS;
   const { data, isError, refetch } = useHomeNow();
-  const up = useUpNext();
+  // One read feeds Up next and the cards: failed, the panel says so once, and only the Add card is under "Apps".
+  const failed = isError && !data;
+  const items = useUpNext();
   const tick = useTickDue();
+  // To-do's strip ticks one to-do at a time: its first leaves at once and the next takes its place, so a tap while one
+  // is on its way does nothing rather than tick the next.
+  const [ticking, setTicking] = useState(false);
+  const tickFirst = useCallback(
+    (t: Tickable) => {
+      if (ticking) return;
+      setTicking(true);
+      void tick(t).finally(() => setTicking(false));
+    },
+    [tick, ticking],
+  );
+  // "Add a spend": the add form on the app's spending, over Home.
   const [adding, setAdding] = useState<{ slug: string; table: string } | null>(null);
   const open = useCallback((slug: string) => router.push(LINKS.app(slug)), [router]);
   const cardWidth = (width - 2 * SPACE.md - APP_CARD.gap) / 2;
@@ -247,12 +257,7 @@ export function AppsPage({ appCount }: { appCount: number }) {
     const app = apps.find((a) => a.slug === card.appSlug);
     const palette = lookOf(card.templateSlug).palette;
     if (app && app === lister) {
-      const day = dayCard(
-        nearest,
-        today,
-        (t) => void tick(t),
-        () => open(card.appSlug),
-      );
+      const day = dayCard(nearest, today, tickFirst, () => open(card.appSlug));
       return {
         palette,
         figure: day?.figure ?? null,
@@ -260,7 +265,8 @@ export function AppsPage({ appCount }: { appCount: number }) {
         action: day?.action ?? { kind: "wait" as const },
       };
     }
-    const table = app && runsEngine(app) ? entriesTable(app) : null;
+    // Where "Add a spend" adds: the table its Home lists its entries from (`layout.home.entries`).
+    const table = app && runsEngine(app) ? homeEntries({ app })?.table : undefined;
     const action: Action | null = table
       ? { kind: "add", onPress: () => setAdding({ slug: card.appSlug, table }) }
       : null;
@@ -270,16 +276,16 @@ export function AppsPage({ appCount }: { appCount: number }) {
   return (
     <View testID="home-apps-page">
       <View style={[styles.panel, { backgroundColor: ink.panel }]} testID="home-apps-panel">
-        {up.isError ? (
+        {failed ? (
           <Banner
             tone="bad"
-            title="Up next did not load"
+            title="Home did not load"
             message="Check your connection, then try again."
-            action={{ label: "Try Again", onPress: up.refetch }}
+            action={{ label: "Try Again", onPress: () => void refetch() }}
             testID="home-apps-error"
           />
         ) : (
-          <UpNext items={up.items} paletteOf={paletteOf(apps)} onOpen={open} onTick={tick} />
+          <UpNext items={items} paletteOf={paletteOf(apps)} onOpen={open} onTick={tick} />
         )}
       </View>
       <Text style={styles.title} accessibilityRole="header" testID="home-apps-title">
@@ -290,22 +296,16 @@ export function AppsPage({ appCount }: { appCount: number }) {
           ? (data.cards ?? []).map((card) => (
               <AppCard key={card.appSlug} card={card} width={cardWidth} onOpen={open} {...cardOf(card)} />
             ))
-          : isError
+          : failed
             ? null
             : Array.from({ length: Math.max(1, appCount) }, (_, i) => (
                 <Skeleton key={i} width={cardWidth} height={APP_CARD.height} radius={APP_CARD.radius} />
               ))}
         <AddCard width={cardWidth} onPress={() => router.push(LINKS.templates)} />
       </View>
-      {isError && !data ? (
-        <Banner
-          tone="bad"
-          title="Your apps' cards did not load"
-          message="Check your connection, then try again."
-          action={{ label: "Try Again", onPress: () => void refetch() }}
-        />
+      {adding ? (
+        <EntryDrawer slug={adding.slug} table={adding.table} target={ADD} onClose={() => setAdding(null)} />
       ) : null}
-      {adding ? <AddSpend slug={adding.slug} table={adding.table} onClose={() => setAdding(null)} /> : null}
     </View>
   );
 }
@@ -340,6 +340,8 @@ const styles = StyleSheet.create({
     overflow: "hidden",
     boxShadow: HOME.appCardShine,
   },
+  // Room at the foot for the strip that lies over it, 12 under the figure.
+  overStrip: { paddingBottom: APP_CARD.padding + STRIP.height + STRIP.top },
   cardTop: { flexDirection: "row", alignItems: "center", gap: 7, paddingRight: 24 },
   cardName: {
     flexShrink: 1,
@@ -353,8 +355,11 @@ const styles = StyleSheet.create({
   cardFigure: { fontFamily: FONTS.semibold, fontSize: 40, lineHeight: 44, letterSpacing: -1, color: COLORS.paperInk },
   cardCaption: { fontFamily: FONTS.medium, fontSize: 14, lineHeight: 18, color: COLORS.paperInk, opacity: 0.9 },
   strip: {
-    height: 44,
-    marginTop: 12,
+    position: "absolute",
+    left: APP_CARD.padding,
+    right: APP_CARD.padding,
+    bottom: APP_CARD.padding,
+    height: STRIP.height,
     paddingLeft: 14,
     paddingRight: 12,
     borderRadius: 14,

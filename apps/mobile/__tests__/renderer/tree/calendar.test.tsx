@@ -16,9 +16,9 @@ import { drawCard, monthDays, NOW, SLUG, stateOf, TODAY_DATA } from "../../../te
 jest.mock("@/lib/auth/client", () => ({ authClient: { getCookie: jest.fn(async () => "storelah.session=abc") } }));
 
 jest.mock("@/features/record/RowDrawer", () => ({
-  EntryDrawer: ({ table, id }: { table: string; id: string }) => {
+  EntryDrawer: ({ table, target }: { table: string; target: { kind: "row"; id: string } }) => {
     const { Text } = jest.requireActual("react-native");
-    return <Text testID="entry-drawer-stub">{`${table} ${id}`}</Text>;
+    return <Text testID="entry-drawer-stub">{`${table} ${target.id}`}</Text>;
   },
 }));
 

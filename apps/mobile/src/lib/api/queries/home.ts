@@ -37,8 +37,8 @@ export function hideDueLines(
   const entries = before.entries.filter((line) => !ends(line));
   if (entries.length === before.entries.length) return undefined;
   // A read on its way would put the line back: dropped, in the same step, so this stays synchronous. The change's own
-  // settling reads it again (invalidateRecords).
-  void client.cancelQueries({ queryKey: qk.homeNow });
+  // settling reads it again (invalidateRecords). Only Home's lines: the reads under them (To-do's far days) keep theirs.
+  void client.cancelQueries({ queryKey: qk.homeNow, exact: true });
   client.setQueryData<HomeNowResponse>(qk.homeNow, { ...before, entries });
   return before;
 }

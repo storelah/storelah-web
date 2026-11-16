@@ -31,6 +31,7 @@ const line = (id: string, over: Partial<UpNextLine> = {}): UpNextLine => ({
   subject: id,
   detail: "Work",
   recordId: id,
+  collectionId: "c-work",
   doneField: "done",
   ...over,
 });
@@ -43,6 +44,7 @@ const leaving = line("rent", {
   subject: "Rent RM 750",
   detail: "Leaves today",
   when: "Today",
+  collectionId: null,
   doneField: null,
 });
 const crossed = line("over", {
@@ -53,6 +55,7 @@ const crossed = line("over", {
   when: "Today",
   subject: "Over today's limit",
   recordId: null,
+  collectionId: null,
   doneField: null,
 });
 const money = (now: TodayValues) => ({ appSlug: "finance", appName: "Expenses", now });
@@ -75,14 +78,29 @@ describe("Up next's order", () => {
     );
   });
 
+  test("tomorrow's to-dos only once today holds nothing: no to-do due today and no commitment leaving today", () => {
+    const tomorrow = line("Plan the week", { id: "app-todo:tomorrow:plan", kind: "tomorrow", when: "Tomorrow" });
+    assert.deepEqual(
+      upNextItems([tomorrow, leaving]).map((x) => x.title),
+      ["Rent RM 750"],
+    );
+    assert.deepEqual(
+      upNextItems([overdue("Fix the login bug on Android"), tomorrow]).map((x) => [x.title, x.badge]),
+      [
+        ["Fix the login bug on Android", "Overdue since 13 Nov"],
+        ["Plan the week", "Due tomorrow"],
+      ],
+    );
+  });
+
   test("a threshold's line is left out: the money app's figures say it", () => {
     const items = upNextItems([crossed], []);
     assert.deepEqual(items, []);
   });
 
-  test("only a line with its row and its yes or no is something to tick", () => {
+  test("only a line with its row, its table and its yes or no is something to tick", () => {
     const [todo, rent] = upNextItems([line("Call Mum"), leaving]);
-    assert.deepEqual(todo.tick, { recordId: "Call Mum", field: "done" });
+    assert.deepEqual(todo.tick, { recordId: "Call Mum", collectionId: "c-work", field: "done" });
     assert.equal(rent.tick, null);
   });
 

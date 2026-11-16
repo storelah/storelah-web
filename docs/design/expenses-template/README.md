@@ -114,7 +114,8 @@ Sep 630, Oct 300.
   - **What it holds, in order:** overdue to-dos ("Overdue since 13 Nov", late); then Expenses: today's spending at
     or past its limit ("You're over today's limit" / "RM 4 over today", late, or "You've hit today's limit"), at 75% or
     more ("Close to today's limit" / "RM 5 left today"), and a pay month running over plan ("RM 118 over plan so far"
-    / "Now RM 21 a day"); then today's to-dos (tomorrow's when today has none) and commitments leaving today.
+    / "Now RM 21 a day"); then today's to-dos and commitments leaving today, or tomorrow's to-dos when today has
+    neither.
   - **The stack:** one or two cards under the one shown (12/26 in, 10/20 lower); the one directly under is a skeleton
     of a card with a soft shimmer, never a blank card. 18 under the stack always, so the panel never changes height.
     Dragging the card sideways moves it 1:1 with a slight tilt and shows the card beneath; past 60 px it flies off to

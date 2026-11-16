@@ -9,10 +9,11 @@
 // words opens its app.
 //
 // The stack: one or two cards sit under it, the one directly under a skeleton of a card; 18 pt under the stack always,
-// so the panel never changes height. A sideways drag moves the card 1:1 with a slight tilt; past 60 pt it flies off and
-// the next rises out of the stack (back: it sinks into the stack and the one before flies in from the left); a short
-// drag springs back. ‹ ›, Done and Remind me move it the same way. The card's pan wins over Home's pager, so dragging it
-// never pages Home. Under Reduce Motion: no fly or tilt, a plain cross-fade.
+// so the panel never changes height. With more than one, a sideways drag moves the card 1:1 with a slight tilt; past
+// 60 pt it flies off and the next rises out of the stack (back: it sinks into the stack and the one before flies in from
+// the left); a short drag springs back. A lone card holds still. ‹ ›, Done and Remind me move it the same way, and a
+// step asked for while one is under way is let go. The card's pan wins over Home's pager, so dragging it never pages
+// Home. Under Reduce Motion: no fly or tilt, a plain cross-fade.
 //
 // All clear: "Today" over "You're clear for today." and a small picture of a list ticking itself, a full card's height.
 import { BlurView } from "expo-blur";
@@ -27,7 +28,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { Pressable, StyleSheet, View, type LayoutChangeEvent } from "react-native";
+import { Pressable, StyleSheet, View } from "react-native";
 import { Gesture, GestureDetector, type NativeGesture } from "react-native-gesture-handler";
 import Animated, {
   useAnimatedStyle,
@@ -47,9 +48,9 @@ import { TickGlyph } from "@/renderer/tree/icons";
 import { useUpNextHidden } from "@/store/up-next";
 import { EmptyArt } from "@/ui/EmptyArt";
 import { haptic } from "@/ui/haptics";
+import { FloatingLayer, type WindowRect } from "@/ui/Menu";
 import { EASE_OUT, EASE_PAGER, QUICK_FADE_IN, SPRING_SNAP } from "@/ui/motion";
 import { PaletteRings } from "@/ui/PaletteRings";
-import { Portal, usePortalFrame } from "@/ui/Portal";
 import { SkeletonCard } from "@/ui/SkeletonCard";
 import { Text } from "@/ui/Text";
 import { COLORS, FONTS, RINGS, TICK_FILL, UP_NEXT_DARK, useUpNextInk, type Palette, type UpNextInk } from "@/ui/tokens";
@@ -169,8 +170,8 @@ function Stack({
   const item = items[i];
   // The card ticking its to-do: Done's tick filled and the title struck through until it's gone.
   const [ticking, setTicking] = useState<string | null>(null);
-  // The reminder menu: open, and under what (null until its button is measured; it shows once placed).
-  const [menu, setMenu] = useState<{ anchor: Rect | null } | null>(null);
+  // The reminder menu: open for which item, and under what (null until its button is measured; it shows once placed).
+  const [menu, setMenu] = useState<{ key: string; anchor: WindowRect | null } | null>(null);
 
   const tx = useSharedValue(0);
   const ty = useSharedValue(0);
@@ -245,7 +246,9 @@ function Stack({
   const step = useCallback(
     (fwd: boolean, from = 0) => {
       const M = UP_NEXT_MOTION;
-      if (busy.get() || count.get() < 2) {
+      // One under way finishes as it began: a second spring would cancel its fly before it brings the next card.
+      if (busy.get()) return;
+      if (count.get() < 2) {
         springBack();
         return;
       }
@@ -306,13 +309,15 @@ function Stack({
         if (Math.abs(mx) > 8) state.activate();
       })
       .onUpdate((e) => {
-        if (!busy.get() && !reduced) tx.set(e.translationX);
+        // A lone card holds still (`poc.html` dfDrag only takes a card with a next).
+        if (!busy.get() && !reduced && count.get() > 1) tx.set(e.translationX);
       })
       .onEnd((e) => {
         if (busy.get()) return;
         if (Math.abs(e.translationX) >= UP_NEXT_MOTION.flyAt && count.get() > 1) {
           scheduleOnRN(step, e.translationX < 0, reduced ? 0 : e.translationX);
-        } else {
+        } else if (tx.get() !== 0) {
+          // Back from wherever the drag left it, a lone card's too if its next went meanwhile.
           tx.set(withSpring(0, { ...SPRING_SNAP, velocity: e.velocityX }));
         }
       });
@@ -346,20 +351,22 @@ function Stack({
 
   const remindAt = useRef<View>(null);
   const openMenu = useCallback(() => {
-    setMenu({ anchor: null });
+    setMenu({ key: item.key, anchor: null });
     remindAt.current?.measureInWindow((x, y, width, height) =>
-      setMenu((m) => (m ? { anchor: { x, y, width, height } } : m)),
+      setMenu((m) => (m ? { ...m, anchor: { x, y, width, height } } : m)),
     );
-  }, []);
+  }, [item.key]);
+  // The item the menu was opened for, even if another card has taken its place since.
   const pick = useCallback(
     (label: string, minutes: number) => {
-      const key = item.key;
+      const key = menu?.key;
       setMenu(null);
+      if (!key) return;
       haptic.selection();
       hide(key, minutes);
       say(remindWords(label), () => unhide(key));
     },
-    [item.key, hide, unhide, say],
+    [menu?.key, hide, unhide, say],
   );
 
   const palette = paletteOf(item.appSlug);
@@ -529,74 +536,27 @@ function DoneTick({ on, ink, reduced }: { on: boolean; ink: UpNextInk; reduced: 
   );
 }
 
-type Rect = { x: number; y: number; width: number; height: number };
-
-/** "Remind me"'s pull-down menu under its button (HIG pull-down buttons: three choices, no title). */
+/** "Remind me"'s pull-down menu under its button (HIG pull-down buttons: three choices, no title), from its left edge. */
 function RemindMenu({
   anchor,
   ink,
   onPick,
   onClose,
 }: {
-  anchor: Rect | null;
+  anchor: WindowRect | null;
   ink: UpNextInk;
   onPick: (label: string, minutes: number) => void;
   onClose: () => void;
 }) {
   return (
-    <Portal>
-      <RemindLayer anchor={anchor} ink={ink} onPick={onPick} onClose={onClose} />
-    </Portal>
-  );
-}
-
-const MENU = { width: 200, gap: 8, edge: 16 };
-
-function RemindLayer({
-  anchor,
-  ink,
-  onPick,
-  onClose,
-}: {
-  anchor: Rect | null;
-  ink: UpNextInk;
-  onPick: (label: string, minutes: number) => void;
-  onClose: () => void;
-}) {
-  const frame = usePortalFrame();
-  const [height, setHeight] = useState(0);
-  const onLayout = (e: LayoutChangeEvent) => setHeight(e.nativeEvent.layout.height);
-  const place =
-    frame && anchor
-      ? {
-          left: Math.max(MENU.edge, Math.min(anchor.x - frame.x, frame.width - MENU.width - MENU.edge)),
-          top: Math.min(
-            anchor.y - frame.y + anchor.height + MENU.gap,
-            frame.height - frame.bottomInset - height - MENU.edge,
-          ),
-        }
-      : null;
-  return (
-    <>
-      <Pressable
-        accessible={false}
-        importantForAccessibility="no"
-        onPressIn={onClose}
-        style={StyleSheet.absoluteFill}
-        testID="up-next-menu-backdrop"
-      />
+    <FloatingLayer anchor={anchor} align="start" onClose={onClose} backdropTestID="up-next-menu-backdrop">
       <Animated.View
         entering={QUICK_FADE_IN}
-        onLayout={onLayout}
         accessibilityRole="menu"
         accessibilityLabel="Remind me in"
         accessibilityViewIsModal
         onAccessibilityEscape={onClose}
-        style={[
-          styles.menu,
-          { boxShadow: `0 16px 40px rgba(0, 0, 0, 0.18), 0 0 0 0.5px ${ink.hair}` },
-          place ?? styles.unplaced,
-        ]}
+        style={[styles.menu, { boxShadow: ink.menuShadow }]}
         testID="up-next-menu"
       >
         <BlurView intensity={30} tint={ink === UP_NEXT_DARK ? "dark" : "light"} style={StyleSheet.absoluteFill} />
@@ -614,7 +574,7 @@ function RemindLayer({
           </Pressable>
         ))}
       </Animated.View>
-    </>
+    </FloatingLayer>
   );
 }
 
@@ -678,14 +638,12 @@ const styles = StyleSheet.create({
   art: { position: "absolute", right: 14, top: 0, bottom: 0, justifyContent: "center" },
   // The pull-down menu (`.rm-menu`): 200 wide, a glass of the card's colour, 18 round, rows of 44.
   menu: {
-    position: "absolute",
-    width: MENU.width,
+    width: 200,
     padding: 6,
     borderRadius: 18,
     borderCurve: "continuous",
     overflow: "hidden",
   },
-  unplaced: { left: 0, top: 0, opacity: 0 },
   menuRow: { height: 44, paddingHorizontal: 12, borderRadius: 12, justifyContent: "center" },
   menuWords: { fontFamily: FONTS.regular, fontSize: 17, lineHeight: 22 },
 });

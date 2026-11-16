@@ -25,3 +25,10 @@ test("Undo shows it again", () => {
   expect(useUpNextHidden.getState().hidden).toEqual({});
   expect(kv.get("storelah:upNextHidden")).toEqual({});
 });
+
+test("sign-out's clear hides nothing, here or in kv", () => {
+  useUpNextHidden.getState().hide("todo:call", 30);
+  useUpNextHidden.getState().clear();
+  expect(useUpNextHidden.getState().hidden).toEqual({});
+  expect(kv.get("storelah:upNextHidden")).toBeNull();
+});

@@ -7,6 +7,7 @@ import { router } from "expo-router";
 import { withdrawConsent } from "../consent";
 import { kv } from "../kv";
 import { useLogsVisit } from "../../store/logs-visit";
+import { useUpNextHidden } from "../../store/up-next";
 import { resetTreeStores } from "@/renderer/tree/store";
 import { useHomeStore } from "../../store/home";
 import { useFreshStore } from "../../store/fresh";
@@ -67,6 +68,7 @@ export async function endSession(queryClient: QueryClient): Promise<void> {
   usePendingStore.getState().clear();
   useFreshStore.getState().clear();
   useHomeStore.getState().reset();
+  useUpNextHidden.getState().clear();
   resetTreeStores();
   if (!wiped) {
     await inform(

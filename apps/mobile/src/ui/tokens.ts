@@ -593,7 +593,8 @@ export const APPS_PAGE_LOOK: AppLook = {
  * panel behind the header and Up next (`panel`, its foot rounded), the header's white "‹ Home ›" pill (`pill`), Up next's
  * solid card with a 1 pt outline (`card`, `rim`), its words (`ink`, `ink2`, `ink3`), its badge's fill (`badge`; a late one
  * keeps it, its words in `late`, 4.5:1 on it), its grey buttons (`button`), the ring of "Done"'s tick before it's ticked
- * (`tickRing`), the skeleton's shimmer (`sk`, its light `skHi`) and the reminder menu's glass (`menu`, its hairline `hair`).
+ * (`tickRing`), the skeleton's shimmer (`sk`, its light `skHi`) and the reminder menu's glass (`menu`) and its shadow with
+ * its hairline (`menuShadow`, `poc.html` .rm-menu).
  */
 export type UpNextInk = {
   panel: string;
@@ -611,7 +612,7 @@ export type UpNextInk = {
   sk: string;
   skHi: string;
   menu: string;
-  hair: string;
+  menuShadow: string;
 };
 
 export const UP_NEXT_LIGHT: UpNextInk = {
@@ -630,7 +631,7 @@ export const UP_NEXT_LIGHT: UpNextInk = {
   sk: "#ececef",
   skHi: "#f7f7f9",
   menu: "rgba(255, 255, 255, 0.86)",
-  hair: "rgba(0, 0, 0, 0.08)",
+  menuShadow: "0 16px 40px rgba(0, 0, 0, 0.18), 0 0 0 0.5px rgba(0, 0, 0, 0.08)",
 };
 
 export const UP_NEXT_DARK: UpNextInk = {
@@ -649,7 +650,7 @@ export const UP_NEXT_DARK: UpNextInk = {
   sk: "#34343a",
   skHi: "#414148",
   menu: "rgba(44, 44, 48, 0.9)",
-  hair: "rgba(255, 255, 255, 0.06)",
+  menuShadow: "0 16px 40px rgba(0, 0, 0, 0.18), 0 0 0 0.5px rgba(255, 255, 255, 0.06)",
 };
 
 /** Home's apps page's neutrals in the system's scheme (the app is light-only today: `app.config.ts` userInterfaceStyle). */

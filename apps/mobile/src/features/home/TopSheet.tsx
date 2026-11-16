@@ -3,9 +3,11 @@
 //
 // With an app, the pager starts on Home's apps page (`poc.html` v70 appsGrid, ./AppsPage.tsx), where Home opens:
 // "storelah" where the name goes and ‹ Home › in one white pill; Up next on a light grey panel, then each app as a card
-// and an Add card that opens the Templates page; a dot of its own first in the dots, and no "Open ›". The header sits on
-// the panel's grey there, fading to the page's white as the pager slides to the first app and back as it returns
-// (`poc.html` paintDock's --hpf). The pager ends at the last app. The header is as tall on every page.
+// and an Add card that opens the Templates page; a dot of its own first in the dots, and no "Open ›". The header (and
+// the status bar's strip above it) sits on the panel's grey there, fading to the page's white as the pager slides to the
+// first app and back as it returns (`poc.html` .hsheet, paintDock's --hpf); the pager and the dots stay on the white,
+// so the apps page's own panel carries the grey on under the header to its rounded foot. The pager ends at the last
+// app. The header is as tall on every page.
 //
 // A page is one app's cards, drawn by the app page's own views from the same data. features/home/today.ts picks them,
 // and renderer/glance.ts draws them flatter. Only the pages by the one on show are drawn. A swipe on the pager moves one
@@ -116,7 +118,7 @@ export function TopSheet({ apps, index, onSelect, onOpen, today, children, leave
   const app = at.kind === "app" ? apps[at.app] : undefined;
   const appsPage = pages > 0 && at.kind === "apps";
   const contentStyle = useAnimatedStyle(() => ({ opacity: Math.max(0, 1 - leave.get() * 2) }));
-  // The apps page's grey under the header, fading out as the pager slides on and back as it returns.
+  // The apps page's grey behind the header, fading out as the pager slides on and back as it returns.
   const still = useSharedValue(index);
   useEffect(() => still.set(index), [still, index]);
   const ground = useAnimatedStyle(() => {
@@ -133,22 +135,26 @@ export function TopSheet({ apps, index, onSelect, onOpen, today, children, leave
     onSelect(to);
   };
   return (
-    <Animated.View style={[styles.sheet, { paddingTop: top + HOME_HEAD.belowStatusBar }, ground]} testID="home-sheet">
-      {/* The sheet's ground continues above it when the page is pulled down. */}
-      <Animated.View pointerEvents="none" style={[styles.overscroll, ground]} />
+    <View style={styles.sheet} testID="home-sheet">
+      <Animated.View style={[{ paddingTop: top + HOME_HEAD.belowStatusBar }, ground]} testID="home-head-ground">
+        {/* The header's ground continues above it when the page is pulled down. */}
+        <Animated.View pointerEvents="none" style={[styles.overscroll, ground]} />
+        <Animated.View style={contentStyle}>
+          <Header
+            app={app}
+            appsPage={appsPage}
+            ink={ink}
+            today={today}
+            slide={slide}
+            arrows={apps.length > 0}
+            canBack={index > 0}
+            canNext={index < pages - 1}
+            onBack={() => step(index - 1)}
+            onNext={() => step(index + 1)}
+          />
+        </Animated.View>
+      </Animated.View>
       <Animated.View style={contentStyle}>
-        <Header
-          app={app}
-          appsPage={appsPage}
-          ink={ink}
-          today={today}
-          slide={slide}
-          arrows={apps.length > 0}
-          canBack={index > 0}
-          canNext={index < pages - 1}
-          onBack={() => step(index - 1)}
-          onNext={() => step(index + 1)}
-        />
         {children ? (
           <View style={styles.inPlace}>{children}</View>
         ) : apps.length > 0 ? (
@@ -188,7 +194,7 @@ export function TopSheet({ apps, index, onSelect, onOpen, today, children, leave
           <Foot apps={apps} index={index} onDot={step} onOpen={app ? onOpen : null} name={app?.name ?? ""} />
         ) : null}
       </Animated.View>
-    </Animated.View>
+    </View>
   );
 }
 

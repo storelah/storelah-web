@@ -1,6 +1,7 @@
 // A row of a template's table, in its drawer (README "Drawers", `poc.html` SHEETS): the add and edit forms, fields from
 // `data.add`; a row the app added, read only with "It was a different amount"; and a locked table's row, read only with
-// "Fix this row" and "Delete". A card opens an entry by its id (EntryDrawer). Other apps keep RecordSheet.
+// "Fix this row" and "Delete". A card opens an entry by its id, and Home's "Add a spend" the add form, by the table's key
+// (EntryDrawer). Other apps keep RecordSheet.
 import { useRouter } from "expo-router";
 import { useState, type ComponentProps } from "react";
 import { View } from "react-native";
@@ -135,26 +136,27 @@ export function RowDrawer({
   );
 }
 
-/** An entry a card opened by its id (`openRow`: a calendar day's spent rows), in its table's drawer. */
+/**
+ * A table's drawer, by the app's slug and the table's key, opened from outside the app page: an entry a card opened by
+ * its id (`openRow`: a calendar day's spent rows), or the add form (Home's "Add a spend").
+ */
 export function EntryDrawer({
   slug,
   table,
-  id,
+  target,
   onClose,
 }: {
   slug: string;
   /** Its table's key. */
   table: string;
-  id: string;
+  target: DrawerTarget;
   onClose: () => void;
 }) {
   const { data: bundle } = useAppBundle(slug);
   const { state } = useSession();
   const col = bundle?.collections.find((c) => c.key === table);
   if (!bundle || !col) return null;
-  return (
-    <RowDrawer bundle={bundle} col={col} target={{ kind: "row", id }} canEdit={state === "ready"} onClose={onClose} />
-  );
+  return <RowDrawer bundle={bundle} col={col} target={target} canEdit={state === "ready"} onClose={onClose} />;
 }
 
 function RowSheet({

@@ -1,6 +1,7 @@
-# Templates (Settings → Templates): the gallery lists Storelah's templates, Expenses and To-do (no category chips); a card
-# opens the template's page. The seeded account already set Expenses up (mobile-e2e-seed.ts), so its foot reads Open Expenses
-# instead of Use this template; Back returns to the gallery, then Settings and Notifications.
+# Templates (Settings → Templates, as Home's Add card opens it): the Templates page (`poc.html` v70 SCREENS.templates)
+# lists Storelah's templates, Expenses and To-do, each in its palette, "Added" on one the account has; a card opens the
+# template's page. The seeded account already set Expenses up (mobile-e2e-seed.ts), so its foot reads Open Expenses
+# instead of Use this template; Back returns to the Templates page, its own back to Settings, then Notifications.
 appId: com.storelah.app
 name: Templates gallery
 tags: [templates]
@@ -16,31 +17,33 @@ tags: [templates]
     id: "settings-templates"
 - extendedWaitUntil:
     visible:
-      id: "template-card-.*"
+      id: "templates-card-.*"
     timeout: 30000
-- assertNotVisible:
-    id: "templates-loading"
 - assertNotVisible: "Templates did not load"
-# Expenses and To-do: the templates Storelah no longer lists are not there.
+- assertVisible: "Ready-made apps. Pick one and start adding."
+# Expenses and To-do: the templates Storelah no longer lists are not there. Expenses is set up: "Added".
 - assertVisible:
-    id: "template-card-personal-finance"
+    id: "templates-card-personal-finance"
+- assertVisible:
+    id: "templates-added-personal-finance"
 - scrollUntilVisible:
     element:
-      id: "template-card-todo"
+      id: "templates-card-todo"
     direction: DOWN
+- assertVisible: "More templates soon."
 - scrollUntilVisible:
     element:
-      id: "template-card-personal-finance"
+      id: "templates-card-personal-finance"
     direction: UP
 - assertNotVisible:
-    id: "template-card-todo-list"
+    id: "templates-card-todo-list"
 - assertNotVisible:
-    id: "template-card-exercise"
+    id: "templates-card-exercise"
 - waitForAnimationToEnd
 - takeScreenshot: SIM-M6-templates
 # Expenses already set up: Open Expenses, not Use this template, and no Customise.
 - tapOn:
-    id: "template-card-personal-finance"
+    id: "templates-card-personal-finance"
 - extendedWaitUntil:
     visible:
       id: "template-open"
@@ -58,16 +61,21 @@ tags: [templates]
     id: "BackButton"
 - extendedWaitUntil:
     visible:
-      id: "template-card-.*"
+      id: "templates-card-.*"
     timeout: 10000
-# Scrolled: the large title folds into a bar that blurs the cards under it.
+# Scrolled: the page has no bar of its own, its round back button scrolls with it.
 - swipe:
     start: 50%, 75%
     end: 50%, 35%
     duration: 600
 - waitForAnimationToEnd
 - takeScreenshot: SIM-M6-templates-scrolled
-- tapOn: "Back"
+- scrollUntilVisible:
+    element:
+      id: "templates-back"
+    direction: UP
+- tapOn:
+    id: "templates-back"
 - extendedWaitUntil:
     visible:
       id: "settings-templates"

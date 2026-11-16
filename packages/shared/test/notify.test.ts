@@ -158,6 +158,13 @@ describe("due: a timely trigger on a dated row", () => {
     assert.equal(counts.overdue, 1);
   });
 
+  test("each line names the table its row is in, when the tables come with their ids", () => {
+    const tables = Object.fromEntries(Object.entries(TABLES).map(([key, t]) => [key, { ...t, id: `col-${key}` }]));
+    const named = new Set(todo({ tables }).entries.map((e) => `${e.recordId?.[0]} ${e.collectionId}`));
+    assert.deepEqual([...named].sort(), ["p col-personal", "w col-work"]);
+    assert.ok(todo().entries.every((e) => e.collectionId === null));
+  });
+
   test("today: timed ones first by their time, then the rest, Work's before Personal's at the same time", () => {
     const { entries, counts } = todo();
     assert.deepEqual(lines(entries.filter((e) => e.rule === "today")), [
@@ -210,7 +217,7 @@ describe("due: a timely trigger on a dated row", () => {
     assert.deepEqual(expenses().entries.filter((e) => e.rule === "leaving"), []);
     const { entries, counts } = expenses({ at: { date: "2026-11-25", time: "09:00" }, money: aina({ today: "2026-11-25" }) });
     assert.deepEqual(lines(entries.filter((e) => e.rule === "leaving")), [["Today", "To Mum RM 300", "Leaves today"]]);
-    assert.equal(entries[0].doneField, null);
+    assert.deepEqual([entries[0].doneField, entries[0].collectionId], [null, null]);
     assert.equal(counts.leaving, 1);
   });
 

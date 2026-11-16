@@ -2,7 +2,8 @@
 // its items in order from Home's lines and the money engine's figures (overdue, Expenses' day and plan, today's to-dos,
 // a commitment leaving today), one card at a time with the stack under it; Done ticking a to-do after its tick shows,
 // with Undo; Remind me hiding one for a while, with Undo; all clear; then "Apps" over each app in its palette with its
-// one action, and the Add card opening the Templates page.
+// one action beside the card's own tap, To-do's ticking one at a time, and the Add card opening the Templates page. A
+// failed read says so once.
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react-native";
 import type { ReactNode } from "react";
@@ -39,6 +40,7 @@ const todo = (id: string, over: Partial<Line> = {}): Line => ({
   subject: id,
   detail: "Work",
   recordId: id,
+  collectionId: "c-work",
   doneField: "done",
   ...over,
 });
@@ -58,6 +60,7 @@ const RENT: Line = todo("rent", {
   subject: "Rent RM 750",
   detail: "Leaves today",
   when: "Today",
+  collectionId: null,
   doneField: null,
 });
 const CARDS: HomeNowResponse["cards"] = [
@@ -123,10 +126,10 @@ const APPS = [
 ];
 
 let client: QueryClient;
-function renderPage(entries: Line[], { money = true }: { money?: boolean } = {}) {
+function renderPage(entries: Line[], { money = true, now = true }: { money?: boolean; now?: boolean } = {}) {
   client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity, gcTime: Infinity } } });
   client.setQueryData(qk.apps, { apps: APPS });
-  client.setQueryData(qk.homeNow, { day: TODAY, entries, cards: CARDS });
+  if (now) client.setQueryData(qk.homeNow, { day: TODAY, entries, cards: CARDS });
   if (money) client.setQueryData(qk.money("finance"), { facts: aina() });
   const wrapper = ({ children }: { children: ReactNode }) => (
     <SafeAreaProvider
@@ -262,6 +265,8 @@ describe("Up next", () => {
 
   it("Done fills its tick and strikes the title, ticks the to-do after its moment, and says Done with Undo", async () => {
     renderPage([OVERDUE, todo("Review the pricing deck")], { money: false });
+    // Up next waits for the money app's facts on their way (here, none to read).
+    await screen.findByTestId("up-next-done");
     act(() => press("up-next-done"));
     expect(screen.getByTestId("up-next-ticked")).toBeOnTheScreen();
     expect(StyleSheet.flatten(screen.getByTestId("up-next-title").props.style).textDecorationLine).toBe("line-through");
@@ -271,8 +276,9 @@ describe("Up next", () => {
     await waitFor(() => expect(calls.filter((c) => c.method === "PATCH")).toHaveLength(1));
     const patch = calls.find((c) => c.method === "PATCH");
     expect(decodeURIComponent(patch?.url ?? "")).toMatch(/\/api\/records\/Fix the login bug on Android$/);
-    // The app's one tick path: the to-do's done, as a tick.
+    // The app's one tick path: the to-do's done, as a tick, to the table its line names (nothing read first).
     expect(patch?.body).toEqual({ data: { done: true }, intent: "tick" });
+    expect(calls.some((c) => c.method === "GET" && c.url.includes("/api/records/"))).toBe(false);
     // Its line is off Home at once: the next card is the one shown.
     await waitFor(() => expect(screen.getByTestId("up-next-title")).toHaveTextContent("Review the pricing deck"));
     await waitFor(() => expect(screen.getByTestId("flow-toast")).toHaveTextContent(/^Done/));
@@ -283,6 +289,7 @@ describe("Up next", () => {
 
   it("Remind me opens 10 minutes, 30 minutes and 1 hour, hides the item that long, and Undo brings it back", async () => {
     renderPage([OVERDUE, todo("Review the pricing deck")], { money: false });
+    await screen.findByTestId("up-next-remind");
     act(() => press("up-next-remind"));
     const menu = await screen.findByTestId("up-next-menu");
     expect(menu.props.accessibilityLabel).toBe("Remind me in");
@@ -303,9 +310,9 @@ describe("Up next", () => {
     await waitFor(() => expect(screen.getByTestId("up-next-count")).toHaveTextContent(/ of 2$/));
   });
 
-  it("says all clear with its picture, a full card's height, when nothing is up next", () => {
+  it("says all clear with its picture, a full card's height, when nothing is up next", async () => {
     renderPage([], { money: false });
-    const clear = screen.getByTestId("up-next-clear");
+    const clear = await screen.findByTestId("up-next-clear");
     expect(within(clear).getByText("Today")).toBeOnTheScreen();
     expect(within(clear).getByText("You're clear for today.")).toBeOnTheScreen();
     expect(StyleSheet.flatten(clear.props.style).minHeight).toBe(CARD_MIN);
@@ -331,7 +338,14 @@ describe("Apps", () => {
     });
     expect(within(expenses).getByText("RM 21")).toBeOnTheScreen();
     expect(within(expenses).getByText("left today")).toBeOnTheScreen();
-    expect(within(expenses).getByText("Add a spend")).toBeOnTheScreen();
+    // Its action lies over the card's foot beside its tap, not in it: a button of its own.
+    expect(screen.getByTestId("home-app-action-finance")).toHaveTextContent("Add a spend");
+    expect(within(expenses).queryByTestId("home-app-action-finance")).toBeNull();
+    expect(StyleSheet.flatten(screen.getByTestId("home-app-action-finance").props.style)).toMatchObject({
+      position: "absolute",
+      bottom: APP_CARD.padding,
+      height: 44,
+    });
     // To-do counts today's and ticks the first.
     expect(screen.getByTestId("home-app-figure-todo")).toHaveTextContent("2");
     expect(within(todos).getByText("due today")).toBeOnTheScreen();
@@ -373,12 +387,67 @@ describe("Apps", () => {
     expect(screen.getByTestId("home-app-action-todo").props.accessibilityLabel).toBe("Mark done: Dentist");
   });
 
+  it("ticks the nearest day's first to-do from its strip at once, one at a time", async () => {
+    const done = new Set<string>();
+    let release: (() => void) | undefined;
+    const row = (id: string, what: string, time?: string) => ({
+      id,
+      seq: 1,
+      source: "form",
+      data: { what, date: "2026-11-17", ...(time ? { time } : {}), done: false },
+    });
+    globalThis.fetch = jest.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      const method = init?.method ?? "GET";
+      calls.push({ url, method, body: init?.body ? JSON.parse(String(init.body)) : undefined });
+      if (method === "PATCH") {
+        await new Promise<void>((r) => (release = r));
+        done.add("dentist");
+        return json({ ok: true, id: "dentist" });
+      }
+      if (url.includes("/api/collections/c-work/rows")) {
+        const rows = [row("dentist", "Dentist", "15:00"), row("bill", "Pay the bill")];
+        return json({ rows: rows.filter((r) => !done.has(r.id)), nextCursor: null });
+      }
+      if (url.includes("/rows")) return json({ rows: [], nextCursor: null });
+      if (url.includes("/api/home/now")) return json(client.getQueryData(qk.homeNow));
+      if (/\/api\/apps$/.test(url)) return json({ apps: APPS });
+      return json({});
+    }) as unknown as typeof fetch;
+    renderPage([], { money: false });
+    const strip = () => screen.getByTestId("home-app-action-todo");
+    await waitFor(() => expect(strip().props.accessibilityLabel).toBe("Mark done: Dentist"));
+    await act(async () => press("home-app-action-todo"));
+    // Its first leaves at once and the next takes its place; a tap while the first is on its way does nothing.
+    await waitFor(() => expect(strip().props.accessibilityLabel).toBe("Mark done: Pay the bill"));
+    await act(async () => press("home-app-action-todo"));
+    const patches = () => calls.filter((c) => c.method === "PATCH");
+    expect(patches()).toHaveLength(1);
+    expect(patches()[0].url).toMatch(/\/api\/records\/dentist$/);
+    await act(async () => release?.());
+    await waitFor(() => expect(screen.getByTestId("flow-toast")).toHaveTextContent(/^Done/));
+    expect(strip().props.accessibilityLabel).toBe("Mark done: Pay the bill");
+  });
+
   it("offers Open list when nothing is ahead", async () => {
     renderPage([], { money: false });
-    await waitFor(() =>
-      expect(within(screen.getByTestId("home-app-card-todo")).getByText("Open list")).toBeOnTheScreen(),
-    );
+    await waitFor(() => expect(screen.getByTestId("home-app-action-todo")).toHaveTextContent("Open list"));
     expect(screen.getByTestId("home-app-figure-todo")).toHaveTextContent("0");
+  });
+
+  it("says once that the page did not load, with Try Again, and keeps the Add card", async () => {
+    globalThis.fetch = jest.fn(async (input: RequestInfo | URL) =>
+      String(input).includes("/api/home/now")
+        ? json({ error: "Could not load what's due. Try again." }, 500)
+        : json({}),
+    ) as unknown as typeof fetch;
+    renderPage([], { money: false, now: false });
+    await waitFor(() => expect(screen.getByTestId("home-apps-error")).toBeOnTheScreen());
+    expect(screen.getAllByText("Home did not load")).toHaveLength(1);
+    expect(within(screen.getByTestId("home-apps-panel")).getByTestId("home-apps-error")).toBeOnTheScreen();
+    expect(screen.queryByTestId("up-next-loading")).toBeNull();
+    expect(screen.queryByTestId("home-app-card-finance")).toBeNull();
+    expect(screen.getByTestId("home-add-app")).toBeOnTheScreen();
   });
 
   it("ends with the Add card, its picture and words, opening the Templates page", () => {
