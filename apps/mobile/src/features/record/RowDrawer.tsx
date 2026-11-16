@@ -4,7 +4,7 @@
 // (EntryDrawer). Other apps keep RecordSheet.
 import { useRouter } from "expo-router";
 import { useState, type ComponentProps } from "react";
-import { View } from "react-native";
+import { StyleSheet, View } from "react-native";
 
 import { pmOf, shownOf, shownStart } from "@storelah/shared/money/calendar";
 import type { CommandFacts, LockedTable } from "@storelah/shared/money/commands";
@@ -41,6 +41,7 @@ import type { Collection } from "@/renderer/views";
 import { tintRows } from "@/store/tinted";
 import { Banner } from "@/ui/Banner";
 import { haptic } from "@/ui/haptics";
+import { Skeleton } from "@/ui/Skeleton";
 
 export type DrawerTarget = { kind: "add" } | { kind: "row"; id: string };
 
@@ -144,19 +145,56 @@ export function EntryDrawer({
   slug,
   table,
   target,
+  title,
   onClose,
 }: {
   slug: string;
   /** Its table's key. */
   table: string;
   target: DrawerTarget;
+  /** What it's called until the app has loaded: the words that opened it ("Add a spend"). */
+  title?: string;
   onClose: () => void;
 }) {
-  const { data: bundle } = useAppBundle(slug);
+  const bundle = useAppBundle(slug);
   const { state } = useSession();
-  const col = bundle?.collections.find((c) => c.key === table);
-  if (!bundle || !col) return null;
-  return <RowDrawer bundle={bundle} col={col} target={target} canEdit={state === "ready"} onClose={onClose} />;
+  const col = bundle.data?.collections.find((c) => c.key === table);
+  if (bundle.data && col) {
+    return <RowDrawer bundle={bundle.data} col={col} target={target} canEdit={state === "ready"} onClose={onClose} />;
+  }
+  // Opened before the app has loaded (Home's cards read no app), it opens at once: its form's shape while the app is on
+  // its way, Try Again if it failed.
+  return (
+    <Drawer title={title ?? ""} onClose={onClose} testID="row-drawer">
+      {bundle.isError ? (
+        <Banner
+          tone="bad"
+          title="This did not load"
+          message="Check your connection, then try again."
+          action={{ label: "Try Again", onPress: () => void bundle.refetch() }}
+          testID="row-drawer-error"
+        />
+      ) : bundle.data ? (
+        <Hint text="This list is not here any more." center testID="row-drawer-missing" />
+      ) : (
+        <FormSkeleton />
+      )}
+    </Drawer>
+  );
+}
+
+/** The add form's shape while its app loads: three fields, each a label over its box. */
+function FormSkeleton() {
+  return (
+    <View style={styles.skeleton} testID="row-drawer-loading">
+      {[0.3, 0.45, 0.25].map((w) => (
+        <View key={w} style={styles.skeletonField}>
+          <Skeleton width={`${w * 100}%`} height={14} />
+          <Skeleton height={42} radius={10} />
+        </View>
+      ))}
+    </View>
+  );
 }
 
 function RowSheet({
@@ -717,3 +755,9 @@ function LockedSheet({
     </Drawer>
   );
 }
+
+// As the form's own body and fields (`setup/Drawer`): 14 between fields, 6 under a label.
+const styles = StyleSheet.create({
+  skeleton: { gap: 14 },
+  skeletonField: { gap: 6 },
+});

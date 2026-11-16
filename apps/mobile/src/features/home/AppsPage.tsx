@@ -44,6 +44,8 @@ export const APP_CARD = { height: 196, radius: 24, gap: 12, padding: 16 };
 const STRIP = { height: 44, top: 12 };
 export const APPS_TITLE = "Apps";
 export const ADD_AN_APP = "Add an app";
+/** A money app's strip, and its drawer's name until the app has loaded. */
+const ADD_A_SPEND = "Add a spend";
 /** The panel's foot (`poc.html` .hp-panel): 32 round, 24 under Up next's stack, 12 over it. */
 export const PANEL = { top: 12, bottom: 24, radius: 32 };
 
@@ -164,7 +166,7 @@ function Strip({ action, palette, slug }: { action: Action; palette: Palette; sl
   if (action.kind === "wait") {
     return <View pointerEvents="none" style={[styles.strip, { backgroundColor: palette.strip }]} />;
   }
-  const label = action.kind === "add" ? "Add a spend" : action.kind === "tick" ? action.title : "Open list";
+  const label = action.kind === "add" ? ADD_A_SPEND : action.kind === "tick" ? action.title : "Open list";
   return (
     <PressableScale
       onPress={action.onPress}
@@ -304,7 +306,13 @@ export function AppsPage({ appCount }: { appCount: number }) {
         <AddCard width={cardWidth} onPress={() => router.push(LINKS.templates)} />
       </View>
       {adding ? (
-        <EntryDrawer slug={adding.slug} table={adding.table} target={ADD} onClose={() => setAdding(null)} />
+        <EntryDrawer
+          slug={adding.slug}
+          table={adding.table}
+          target={ADD}
+          title={ADD_A_SPEND}
+          onClose={() => setAdding(null)}
+        />
       ) : null}
     </View>
   );
