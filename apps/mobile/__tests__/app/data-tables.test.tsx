@@ -189,7 +189,7 @@ describe("Data", () => {
     expect(screen.getByText("Squat")).toBeTruthy();
   });
 
-  it("lists entries still being saved first: the server's and this phone's own", async () => {
+  it("draws no row for an entry still being saved, the server's or this phone's own (no loading row in any list)", async () => {
     usePendingStore.getState().add({ captureId: "cap-mine", collectionId: C1, heard: "deadlift 140" });
     routes.push((p) =>
       p === `/api/collections/${C1}/summary`
@@ -197,8 +197,9 @@ describe("Data", () => {
         : undefined,
     );
     show();
-    expect(await screen.findByText("Saving… “bench 85”")).toBeTruthy();
-    expect(screen.getByText("Saving… “deadlift 140”")).toBeTruthy();
+    await screen.findByText("Squat");
+    expect(screen.queryByText(/Saving…/)).toBeNull();
+    expect(screen.queryByText(/bench 85|deadlift 140/)).toBeNull();
   });
 
   it("adds an entry: empty is refused inline, a wrong number says how to fix it, a good one is posted", async () => {

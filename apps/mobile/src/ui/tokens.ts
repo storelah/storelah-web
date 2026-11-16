@@ -1,6 +1,7 @@
 // The native binding of the design tokens (04-DESIGN-SYSTEM.md). Values come from @storelah/shared (the web's
 // tokens.css mirror); this is the only file in the app allowed to hold colour literals.
 import { createContext, createElement, useContext, useMemo, type ReactNode } from "react";
+import { useColorScheme } from "react-native";
 
 import { ON_COLOR_SHADE_ALPHA, SHADE_MIX, onColorTokens } from "@storelah/shared/render/color-card";
 import { heatMix } from "@storelah/shared/render/heat-scale";
@@ -216,6 +217,8 @@ export const ON_PAPER = {
   glassOn: "rgba(255, 255, 255, 0.95)",
   glassDrop: "0 1px 2px rgba(0, 0, 0, 0.16)",
   line: "rgba(255, 255, 255, 0.28)",
+  /** The listening card's words placeholder ("Start talking", `poc.html` .mic-card .mic-live:empty). */
+  soft: "rgba(255, 255, 255, 0.7)",
 } as const;
 
 const readable = new Map<string, string>([[COLORS.ink3, SECONDARY_TEXT]]);
@@ -346,6 +349,118 @@ export const VEIL = {
   wash: "rgba(255, 255, 255, 0.7)",
   solid: "rgba(255, 255, 255, 0.94)",
 } as const;
+
+/** One look for the light appearance and one for the dark, picked by the system's (useSchemed). */
+export type Schemed<T> = { light: T; dark: T };
+
+/**
+ * The look for the system's appearance. The app is drawn light today (app.config.ts `userInterfaceStyle: "light"`), so
+ * this gives the light look until that changes; what has a dark look (the dock, the capture card, the mic's drawer)
+ * follows on its own then.
+ */
+export function useSchemed<T>(look: Schemed<T>): T {
+  return useColorScheme() === "dark" ? look.dark : look.light;
+}
+
+/**
+ * The dock (`poc.html` v70 `--dock-*`, .dpill, .tb, .orb): a light glass pill of three round buttons, Apps and the bell
+ * in a faint white, a white mic disc between them (white in the dark too, its glyph in ink). `ring` keeps the bell's red
+ * dot apart from the button under it.
+ */
+export const DOCK: Schemed<{
+  pill: string;
+  solid: string;
+  edge: string;
+  button: string;
+  icon: string;
+  on: string;
+  ring: string;
+}> = {
+  light: {
+    pill: "rgba(236, 236, 240, 0.86)",
+    solid: "#ececf0",
+    edge: "rgba(0, 0, 0, 0.05)",
+    button: "rgba(255, 255, 255, 0.6)",
+    icon: "#a1a1aa",
+    on: "#0a0a0a",
+    ring: "#ececf0",
+  },
+  dark: {
+    pill: "rgba(44, 44, 48, 0.86)",
+    solid: "#2c2c30",
+    edge: "rgba(255, 255, 255, 0.08)",
+    button: "rgba(255, 255, 255, 0.07)",
+    icon: "#7d7d87",
+    on: "#f4f4f5",
+    ring: "#2c2c30",
+  },
+};
+/** The pill's lift, the mic's, and the mic's own white and ink. */
+export const DOCK_SHADOW = "0 8px 24px rgba(0, 0, 0, 0.08)";
+export const MIC = {
+  disc: "#ffffff",
+  ink: "#0a0a0a",
+  shadow: "0 2px 8px rgba(0, 0, 0, 0.1)",
+  /** The ring the mic breathes while it listens (`@keyframes micpulse`): ink, 0.1 at rest to 0.06 at its widest. */
+  breath: "#0a0a0a",
+} as const;
+
+/**
+ * The capture card (`poc.html` v70 `--cj-*`, .mic-job): white (a raised dark grey in the dark), the bar's track, its
+ * blue running to a lighter blue, and the green it turns once saved, with the darker green its percentage reads in.
+ */
+export const CAPTURE_CARD: Schemed<{
+  bg: string;
+  edge: string;
+  track: string;
+  a: string;
+  b: string;
+  ok: string;
+  okInk: string;
+  ink: string;
+  ink3: string;
+  /** The bar's head and a checkpoint's tick. */
+  tick: string;
+}> = {
+  light: {
+    bg: "#ffffff",
+    edge: "rgba(0, 0, 0, 0.06)",
+    track: "#ececf0",
+    a: "#185aff",
+    b: "#6b97ff",
+    ok: "#1baf7a",
+    okInk: "#0f7a52",
+    ink: "#0a0a0a",
+    ink3: "#6b6b73",
+    tick: "#ffffff",
+  },
+  dark: {
+    bg: "#1f1f22",
+    edge: "rgba(255, 255, 255, 0.08)",
+    track: "#34343b",
+    a: "#6b97ff",
+    b: "#9db9ff",
+    ok: "#22b582",
+    okInk: "#4fd19e",
+    ink: "#f4f4f5",
+    ink3: "#93939c",
+    tick: "#ffffff",
+  },
+};
+/** The card's lift, and its hairline edge as a spread of its own (`.mic-job` box-shadow). */
+export const CAPTURE_CARD_SHADOW = "0 16px 40px rgba(0, 0, 0, 0.14)";
+
+/**
+ * The drawer that rises from the mic while it is held (`poc.html` v70 .mic-drawer, .mic-dim): the page's own ground over
+ * a dimmed page, its handle, "Listening" with a light passing through it, the words in ink (their placeholder in the
+ * lighter grey), the voice in ink, and the hint.
+ */
+export const MIC_DRAWER: Schemed<{ bg: string; grab: string; ink: string; ink3: string; faint: string }> = {
+  light: { bg: "#ffffff", grab: "#d4d4d8", ink: "#0a0a0a", ink3: "#6b6b73", faint: "#8b8b94" },
+  dark: { bg: "#121214", grab: "#3d3d43", ink: "#f4f4f5", ink3: "#93939c", faint: "#7d7d87" },
+};
+export const MIC_DRAWER_SHADOW = "0 18px 48px rgba(0, 0, 0, 0.2), 0 2px 6px rgba(0, 0, 0, 0.06)";
+export const MIC_DIM = "rgba(0, 0, 0, 0.2)";
 
 /** The sweep across a hidden amount (`poc.html` `--skel-hi`). */
 export const SKELETON_SHINE = "#ffffff";

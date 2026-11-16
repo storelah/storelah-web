@@ -134,7 +134,8 @@ describe("table view", () => {
     expect(screen.getByText("Paid")).toBeOnTheScreen();
     // Only the configured columns.
     expect(screen.queryByText("Amount")).toBeNull();
-    expect(screen.getByText("Saving… “water bill 40”")).toBeOnTheScreen();
+    // An entry still being saved draws no row (no loading row in any list).
+    expect(screen.queryByText("Saving… “water bill 40”")).toBeNull();
     expect(screen.getByTestId("card-k1-count")).toHaveTextContent("Showing 1 of 2 entries");
     // The seeded page is not fetched again.
     expect(fetchMock).not.toHaveBeenCalled();
@@ -146,7 +147,7 @@ describe("table view", () => {
     expect(screen.queryByTestId("row-r1")).toBeNull();
   });
 
-  it("shows no pending rows under page filters (the server leaves them out)", () => {
+  it("shows no pending rows, this phone's own included", () => {
     usePendingStore.getState().add({ captureId: "mine", collectionId: "col-1", heard: "gas 30" });
     draw("table", { initial: page, total: 1 }, ctxFor({ collection: "bills", columns: ["payee"] }));
     expect(screen.queryByText(/^Saving…/)).toBeNull();

@@ -1,50 +1,71 @@
-// The capture orb as a stop button (Home, while recording): a dark glass disc with a white rounded square, keeping the
-// orb's blue rim and halo so it still reads as the same control. It fades in where the orb was; the dock swells it by
-// ARMED_SCALE as it does the orb. Decorative: the button around it carries the label ("Stop and send").
-import { Canvas, Circle, RadialGradient, RoundedRect, vec } from "@shopify/react-native-skia";
+// The mic's faces (`poc.html` v70 .orb): a white disc in the middle of the dock, the same on every page and in the dark,
+// with the wave glyph in ink (its four bars, the orb's own: meter.ts ORB_BARS); recording after a tap it is the stop
+// button, a rounded ink square on the same disc. Decorative: the button around it carries the label ("Record", "Stop
+// and send").
+import type { ReactNode } from "react";
 import { StyleSheet, View } from "react-native";
 import Animated from "react-native-reanimated";
+import Svg, { Rect } from "react-native-svg";
 
 import { QUICK_FADE_IN } from "@/ui/motion";
-import { HOME, ON_STRONG, ORB } from "@/ui/tokens";
+import { MIC } from "@/ui/tokens";
 
-/** The square's side and corner, as parts of the disc (20 and 5 of the design's 70). */
-const SQUARE = 20 / 70;
-const CORNER = 5 / 70;
+import { ORB_BARS, ORB_BAR_W, orbBar } from "./meter";
 
+/** The glyph's box on a 52 pt disc (`.orb .lens svg`: 44 of its 100-unit drawing). */
+const GLYPH = 44 / 52;
+/** The stop square's side and corner on a 52 pt disc (`.orb .stopsq`: 16, 4). */
+const SQUARE = 16 / 52;
+const CORNER = 4 / 52;
+
+/** The white disc the mic is drawn on, with its faint lift. */
+export function MicDisc({ size, children }: { size: number; children: ReactNode }) {
+  return (
+    <View
+      style={[styles.disc, { width: size, height: size, borderRadius: size / 2 }]}
+      pointerEvents="none"
+      accessible={false}
+      importantForAccessibility="no-hide-descendants"
+      testID="dock-mic-disc"
+    >
+      {children}
+    </View>
+  );
+}
+
+/** The wave glyph: the orb's four rounded bars, at rest. */
+export function MicGlyph({ size }: { size: number }) {
+  const side = size * GLYPH;
+  return (
+    <Svg width={side} height={side} viewBox="0 0 100 100" testID="dock-mic-glyph">
+      {ORB_BARS.map((_, i) => {
+        const bar = orbBar(i, 0);
+        return (
+          <Rect key={i} x={bar.x} y={bar.y} width={bar.width} height={bar.height} rx={ORB_BAR_W / 2} fill={MIC.ink} />
+        );
+      })}
+    </Svg>
+  );
+}
+
+/** The stop button's face: a rounded ink square, fading in where the glyph was. */
 export function StopFace({ size }: { size: number }) {
-  const r = size / 2;
   const side = size * SQUARE;
   return (
-    <Animated.View entering={QUICK_FADE_IN} style={[styles.halo, { width: size, height: size, borderRadius: r }]}>
-      <View
-        pointerEvents="none"
-        accessible={false}
-        importantForAccessibility="no-hide-descendants"
-        testID="dock-stop-face"
-      >
-        <Canvas style={{ width: size, height: size }} pointerEvents="none">
-          <Circle cx={r} cy={r} r={r}>
-            <RadialGradient c={vec(r, r)} r={r} colors={[HOME.raised, HOME.card]} />
-          </Circle>
-          <Circle cx={r} cy={r * 0.36} r={r * 0.8}>
-            <RadialGradient c={vec(r, r * 0.36)} r={r * 0.8} colors={[HOME.stopShine, ORB.shineClear]} />
-          </Circle>
-          <Circle cx={r} cy={r} r={r - 0.75} style="stroke" strokeWidth={1.5} color={HOME.stopRim} />
-          <RoundedRect
-            x={r - side / 2}
-            y={r - side / 2}
-            width={side}
-            height={side}
-            r={size * CORNER}
-            color={ON_STRONG}
-          />
-        </Canvas>
-      </View>
-    </Animated.View>
+    <Animated.View
+      entering={QUICK_FADE_IN}
+      style={[styles.square, { width: side, height: side, borderRadius: size * CORNER }]}
+      testID="dock-stop-face"
+    />
   );
 }
 
 const styles = StyleSheet.create({
-  halo: { boxShadow: ORB.halo },
+  disc: {
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: MIC.disc,
+    boxShadow: MIC.shadow,
+  },
+  square: { backgroundColor: MIC.ink, borderCurve: "continuous" },
 });

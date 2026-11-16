@@ -4,7 +4,7 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { routedApp, stepLabel, unsavedOf } from "../src/capture/capture-stage";
+import { CARD_STAGES, cardStage, routedApp, stepLabel, unsavedOf } from "../src/capture/capture-stage";
 import { captureOutcome } from "../src/capture/held-reason";
 
 const at = { table: "Expenses", app: "Money" };
@@ -58,4 +58,36 @@ test("the mic only adds: a refused change says so in full, as a warning, never a
   assert.equal(captureOutcome({ status: "needs_confirmation", decision: { editRefused: { p: 0.9 } } }), null);
   const plain = { result: { capture: { status: "failed", decision: {}, collectionId: null } } } as unknown as Parameters<typeof unsavedOf>[0];
   assert.deepEqual(unsavedOf(plain), { state: "failed", text: "Couldn't save" });
+});
+
+test("the capture card's three checkpoints, each with its word while it works and once done", () => {
+  assert.deepEqual(
+    CARD_STAGES.map((s) => [s.now, s.done]),
+    [
+      ["Sending", "Sent"],
+      ["Understanding", "Understood"],
+      ["Saving", "Saved"],
+    ],
+  );
+});
+
+test("the card works toward a checkpoint from the capture's real steps, and is past the last only once saved", () => {
+  // On its way to the server (or waiting in the outbox): sending.
+  assert.equal(cardStage({ state: "sending" }), 0);
+  assert.equal(cardStage({ state: "sending", stage: "routed" }), 0);
+  // Heard and worked out, the app not decided yet (a held entry's closest table is no decision): understanding.
+  assert.equal(cardStage({ state: "thinking", stage: null }), 1);
+  assert.equal(cardStage({ state: "thinking" }), 1);
+  for (const stage of ["transcribing", "understanding", "deciding", "filing"] as const) {
+    assert.equal(cardStage({ state: "thinking", stage }), 1, stage);
+  }
+  // The app is decided ("Saving to To-do"): saving, until the save lands.
+  for (const stage of ["routed", "extracting", "saving"] as const) {
+    assert.equal(cardStage({ state: "thinking", stage }), 2, stage);
+  }
+  assert.equal(cardStage({ state: "filed", stage: "saving" }), 3);
+  assert.equal(cardStage({ state: "filed" }), 3);
+  // Ended without a save: where it stopped.
+  assert.equal(cardStage({ state: "failed", stage: "understanding" }), 1);
+  assert.equal(cardStage({ state: "failed", stage: "routed" }), 2);
 });

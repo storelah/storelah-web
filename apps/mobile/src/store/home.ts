@@ -1,6 +1,7 @@
 // Home (app/(tabs)/apps/index.tsx): which app its pager shows, and whether Home is the screen in front. The capture dock
-// reads `focused` to draw its states inside Home (the listening card, the capture rows in Today) instead of floating
-// them over the page; `useScrollAnchors` keeps where each app was scrolled to, so its sheet and its page open there.
+// reads `focused` and `shown` to draw its states inside Home (the listening card in an app page's band, a saved
+// capture's row in Today) instead of over the page; `useScrollAnchors` keeps where each app was scrolled to, so its
+// sheet and its page open there.
 import { create } from "zustand";
 
 type HomeState = {
@@ -19,10 +20,15 @@ type HomeState = {
    */
   appsPage: boolean;
   /**
-   * Home is drawing the dock's capture rows in its Today card. Only then does the floating card stack step aside: with
-   * no Today card (no apps, an app still loading or failed), captures keep their floating cards on Home too.
+   * Home is drawing its Today card's list: a saved capture of the app shown is set down in it as its saved row. With
+   * no list (no apps, an app still loading or failed) the capture card flies into its app instead.
    */
   inline: boolean;
+  /**
+   * The app whose page Home's pager shows, by slug; null on the apps page, the "+" page, or with no apps. A recording
+   * started on it listens in its band (Listening.tsx); a saved capture of it is set down in its list (JobCardStack).
+   */
+  shown: string | null;
   setFocused: (focused: boolean) => void;
   select: (slug: string) => void;
   /** Onto the "+" page. */
@@ -30,6 +36,7 @@ type HomeState = {
   /** Onto the apps page. */
   selectAppsPage: () => void;
   setInline: (inline: boolean) => void;
+  setShown: (slug: string | null) => void;
   /** Sign-out: the next account starts on its own first app. */
   reset: () => void;
 };
@@ -40,12 +47,14 @@ export const useHomeStore = create<HomeState>()((set) => ({
   plus: false,
   appsPage: false,
   inline: false,
+  shown: null,
   setFocused: (focused) => set((s) => (s.focused === focused ? s : { focused })),
   select: (slug) =>
     set((s) => (s.slug === slug && !s.plus && !s.appsPage ? s : { slug, plus: false, appsPage: false })),
   selectPlus: () => set((s) => (s.plus ? s : { plus: true, appsPage: false })),
   selectAppsPage: () => set((s) => (s.appsPage ? s : { appsPage: true, plus: false })),
   setInline: (inline) => set((s) => (s.inline === inline ? s : { inline })),
+  setShown: (shown) => set((s) => (s.shown === shown ? s : { shown })),
   reset: () => {
     useScrollAnchors.setState({ anchors: {} });
     set({ slug: null, plus: false, appsPage: false });
@@ -57,9 +66,23 @@ export function useHomeFocused(): boolean {
   return useHomeStore((s) => s.focused);
 }
 
-/** Home is in front and its Today card draws the capture rows (the floating stack steps aside). */
+/** Home is in front and its Today card draws its list (a saved capture of the app shown is set down in it). */
 export function useHomeRows(): boolean {
   return useHomeStore((s) => s.focused && s.inline);
+}
+
+/**
+ * Home is in front on an app's page: a recording started here listens in the page's band rather than behind the veil
+ * (the apps page and the "+" page have no band of their own, so they veil as every other page does).
+ */
+export function useHomeBand(): boolean {
+  return useHomeStore((s) => s.focused && s.shown != null);
+}
+
+/** Home is in front on the page of `slug` with its list drawn: a saved capture of that app is set down in the list. */
+export function homeListsApp(slug: string | null): boolean {
+  const s = useHomeStore.getState();
+  return !!slug && s.focused && s.inline && s.shown === slug;
 }
 
 /**

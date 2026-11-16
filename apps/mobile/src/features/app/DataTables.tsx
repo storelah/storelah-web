@@ -3,10 +3,10 @@
 // each with its count ("Expenses 24 · Income 3"), the shown one in ink; a toolbar on the right with a round search
 // button (it opens a search field that narrows the rows read so far) and the black "+ Add row" pill (the app's own
 // form for the table, or a plain one, opened in place); then the grid itself, full-bleed (DataGrid: the ID gutter and
-// the identifying column pinned, the rest scrolling sideways), newest insert first, with "Saving…" rows on top for the
-// captures still being filled in (the collection's summary, GET /api/collections/[id]/summary, with the ones this
-// phone has just routed here). A row opens its entry in a sheet (app/record/[id].tsx), where it is edited and deleted.
-// The last table picked is kept per app until the app is closed. A table once shown stays mounted, hidden, while
+// the identifying column pinned, the rest scrolling sideways), newest insert first. A capture still being filled in
+// has no row here (the capture card says how far it has got); once it lands the rows are read again (the collection's
+// summary, GET /api/collections/[id]/summary). A row opens its entry in a sheet (app/record/[id].tsx), where it is
+// edited and deleted. The last table picked is kept per app until the app is closed. A table once shown stays mounted, hidden, while
 // another is picked, so it keeps its place and its search.
 import { useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "expo-router";
@@ -14,7 +14,6 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { StyleSheet, TextInput, View } from "react-native";
 import Animated from "react-native-reanimated";
 
-import { NOTIFICATION_STATUS } from "@storelah/shared/logs/notification";
 import { fullTableConfig } from "@storelah/shared/render/table";
 import type { FormConfig } from "@storelah/shared/registry/components";
 
@@ -24,12 +23,11 @@ import { flattenRows, useCollectionRows } from "@/lib/api/queries/rows";
 import { useCollectionSummary } from "@/lib/api/queries/summary";
 import { LINKS } from "@/lib/links";
 import { optionsOf } from "@/lib/validate";
-import { DataGrid, type GridPending } from "@/renderer/blocks/DataGrid";
+import { DataGrid } from "@/renderer/blocks/DataGrid";
 import { UnderlineTabs } from "@/renderer/blocks/UnderlineTabs";
 import { gridFields, matchRows, type GridField } from "@/renderer/grid";
 import { EntryForm } from "@/renderer/views/form";
 import type { Collection } from "@/renderer/views";
-import { mergePending, useRoutedEntries } from "@/store/pending";
 import { Banner } from "@/ui/Banner";
 import { Button } from "@/ui/Button";
 import { label } from "@/ui/copy";
@@ -90,7 +88,6 @@ function CollectionTable({
   const ink = useInk();
   const rowsQuery = useCollectionRows(col.id);
   const summary = useCollectionSummary(col.id);
-  const routed = useRoutedEntries();
   const [adding, setAdding] = useState(false);
   const [searching, setSearching] = useState(false);
   const [query, setQuery] = useState("");
@@ -98,15 +95,9 @@ function CollectionTable({
   const rows = flattenRows(rowsQuery.data);
   const fields = useMemo(() => columnsOf(col), [col]);
   const shown = useMemo(() => matchRows(rows, fields, query), [rows, fields, query]);
+  // Captures still being filled in draw no row (`poc.html` v70: no loading row in any list; the capture card says how
+  // far it has got), but their landing still brings the rows in again.
   const serverPending = summary.data?.pending;
-  const pending = useMemo<GridPending[]>(
-    () =>
-      mergePending(col.id, routed, serverPending).map((p) => ({
-        key: p.captureId,
-        text: `${NOTIFICATION_STATUS.working}${p.transcript ? ` “${p.transcript}”` : ""}`,
-      })),
-    [col.id, routed, serverPending],
-  );
 
   // A capture the server listed as being filled in that it no longer lists has landed: its row is in the table now.
   const seen = useRef<string[]>([]);
@@ -191,7 +182,6 @@ function CollectionTable({
         <DataGrid
           fields={fields}
           rows={shown}
-          pending={query ? [] : pending}
           loading={rowsQuery.isPending}
           emptyText={query ? "Nothing matches." : "No entries yet."}
           onRowPress={(r) => router.push(LINKS.record(slug, col.key, r.id))}

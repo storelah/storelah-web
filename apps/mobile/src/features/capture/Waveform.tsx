@@ -1,48 +1,69 @@
-// The voice as it is heard, above the orb while recording (web CaptureDock `Waveform`): WAVE_BARS ink bars from the
-// recorder's metering, newest at the right, scrolling a bar's width between readings. Taller and darker when louder.
-// No words are shown here: the only transcript that counts is the one speech-to-text returns once it is sent.
+// The voice as it is heard, above the mic while recording behind the veil (`poc.html` v70 .mic-float): the words as
+// they are said (their placeholder until there are any: the phone has no live speech-to-text yet), WAVE_BARS ink bars
+// from the recorder's metering, newest at the right, scrolling a bar's width between readings, taller and darker when
+// louder, and "Tap to send". The held mic's drawer draws the same bars (ListenDrawer.tsx).
 //
 // One Skia picture redrawn on the UI thread from the meter's shared values (meter.ts); React never re-renders for it.
 import { Canvas, Picture, Skia, createPicture } from "@shopify/react-native-skia";
 import { StyleSheet, View, useWindowDimensions } from "react-native";
 import { useDerivedValue } from "react-native-reanimated";
 
+import { LiveWords } from "@/features/home/Listening";
 import { Text } from "@/ui/Text";
-import { COLORS, SPACE } from "@/ui/tokens";
+import { COLORS, FONTS, SPACE } from "@/ui/tokens";
 
-import { WAVE_HEIGHT, WAVE_WIDTH, waveBars, type VoiceMeter } from "./meter";
+import { waveBars, type VoiceMeter } from "./meter";
 
-export function Waveform({ meter }: { meter: Pick<VoiceMeter, "levels" | "shift"> }) {
-  const { width: screen } = useWindowDimensions();
-  // The web's 320 pt, narrower only on a phone that cannot fit it beside the dock's margins.
-  const width = Math.min(WAVE_WIDTH, screen - SPACE.md * 4);
-  const height = WAVE_HEIGHT;
+/** The waveform over the veil (`.mic-float .mic-wave`: 260 × 48). */
+const FLOAT_WIDTH = 260;
+const FLOAT_HEIGHT = 48;
+
+/** The bars alone, `width` × `height`, in `color`. */
+export function WaveBars({
+  meter,
+  width,
+  height,
+  color,
+}: {
+  meter: Pick<VoiceMeter, "levels" | "shift">;
+  width: number;
+  height: number;
+  color: string;
+}) {
   const { levels, shift } = meter;
-
   const picture = useDerivedValue(() =>
     createPicture(
       (canvas) => {
         const paint = Skia.Paint();
         paint.setAntiAlias(true);
-        paint.setColor(Skia.Color(COLORS.ink));
+        paint.setColor(Skia.Color(color));
         for (const bar of waveBars(levels.get(), shift.get(), width, height)) {
           paint.setAlphaf(bar.alpha);
           const radius = bar.width / 2;
           canvas.drawRRect(Skia.RRectXY(Skia.XYWHRect(bar.x, bar.y, bar.width, bar.height), radius, radius), paint);
         }
       },
-      { width, height },
+      { width: Math.max(1, width), height },
     ),
   );
-
   return (
-    <View style={styles.box} testID="dock-waveform">
-      <View accessible accessibilityRole="image" accessibilityLabel="Microphone level">
-        <Canvas style={{ width, height }} pointerEvents="none">
-          <Picture picture={picture} />
-        </Canvas>
-      </View>
-      <Text variant="body" tone="ink2">
+    <View accessible accessibilityRole="image" accessibilityLabel="Microphone level" testID="dock-waveform">
+      <Canvas style={{ width: Math.max(1, width), height }} pointerEvents="none">
+        <Picture picture={picture} />
+      </Canvas>
+    </View>
+  );
+}
+
+export function Waveform({ meter }: { meter: Pick<VoiceMeter, "levels" | "shift"> }) {
+  const { width: screen } = useWindowDimensions();
+  // The board's 260 pt, narrower only on a phone that cannot fit it beside the dock's margins.
+  const width = Math.min(FLOAT_WIDTH, screen - SPACE.md * 4);
+  return (
+    <View style={styles.box} testID="dock-listening">
+      <LiveWords style={styles.live} placeholder={COLORS.ink3} />
+      <WaveBars meter={meter} width={width} height={FLOAT_HEIGHT} color={COLORS.ink} />
+      <Text variant="body" tone="ink2" style={styles.tip}>
         Tap to send
       </Text>
     </View>
@@ -50,5 +71,18 @@ export function Waveform({ meter }: { meter: Pick<VoiceMeter, "levels" | "shift"
 }
 
 const styles = StyleSheet.create({
-  box: { alignItems: "center", gap: SPACE.md, paddingBottom: SPACE.sm },
+  box: { alignItems: "center", gap: 12, paddingBottom: SPACE.sm },
+  // `.mic-float .mic-live`: 22/28, centred, 28 in from the sides.
+  live: {
+    alignSelf: "stretch",
+    minHeight: 56,
+    paddingHorizontal: 28,
+    textAlign: "center",
+    fontFamily: FONTS.regular,
+    fontSize: 22,
+    lineHeight: 28,
+    letterSpacing: -0.2,
+    color: COLORS.ink,
+  },
+  tip: { fontSize: 17, lineHeight: 22 },
 });
