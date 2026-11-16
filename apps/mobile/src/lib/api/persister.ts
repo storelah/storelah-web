@@ -36,7 +36,8 @@ export const RESTORE_TIMEOUT_MS = 1500;
  * (eas.json `appVersionSource: "remote"`, `autoIncrement`) and the marketing version stays put, so a new build alone
  * does not empty the cache; reading the build number would need a native module outside the dependency set.
  */
-const CACHE_FORMAT = 1;
+// 2: Home's lines (GET /api/home/now) carry each one's `collectionId`, which Up next ticks by.
+const CACHE_FORMAT = 2;
 
 /** Pure: the buster for one app version and cache format. */
 export function cacheBuster(version: string | undefined, format: number = CACHE_FORMAT): string {

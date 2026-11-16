@@ -362,6 +362,7 @@ const FIXTURES: { [K in ContractName]: { request?: RequestOf<K>; query?: QueryOf
           subject: "Fix the login bug on Android",
           detail: "Work",
           recordId: uuid,
+          collectionId: uuid,
           doneField: "done",
         },
       ],

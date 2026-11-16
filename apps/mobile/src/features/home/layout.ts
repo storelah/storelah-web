@@ -8,12 +8,14 @@ export const SPHERE = 30;
 
 /**
  * Home's header and the first page's top (`poc.html` .hsheet, .hhead, .hpage): the head starts `belowStatusBar` under
- * the status bar, its first row as tall as the ‹ › buttons, the date `gap` under it on a 22 pt line.
+ * the status bar, its first row as tall as the ‹ › buttons (and the apps page's pill), the date right under it on a
+ * 22 pt line, so its capitals sit about 14 pt under the name's baseline (`poc.html` v70 .hhead .dt, the founder's of
+ * 10 Nov). The same on every page, so nothing jumps as the pager moves.
  */
 export const HOME_HEAD = {
   belowStatusBar: 4,
   padY: 6,
-  gap: 8,
+  gap: 0,
   arrow: 38,
   date: HOME_TEXT.date.lineHeight,
   pageTop: 12,

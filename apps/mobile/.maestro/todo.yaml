@@ -18,11 +18,11 @@ tags: [todo]
     id: "settings-templates"
 - scrollUntilVisible:
     element:
-      id: "template-card-todo"
+      id: "templates-card-todo"
     direction: DOWN
     timeout: 30000
 - tapOn:
-    id: "template-card-todo"
+    id: "templates-card-todo"
 - extendedWaitUntil:
     visible:
       id: "template-use"

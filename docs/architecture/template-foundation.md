@@ -442,7 +442,7 @@ Everything below is drawn on mobile, except that `taskRows` has only its schema 
 | | A to-do list with its check | `taskRows`, on today's `TaskRow` |
 | Home | Cards | Components, chosen by `config.home.order`, else `homeWidgets` and `glanceComponents` for old types |
 | | Header, card pager, dots, "Open ›" | Fixed |
-| | The apps page, first: "Notifications" over what's due across the apps, "Apps" over a card per app | Fixed, fed by each app's `notify` and `layout.home.card` through `GET /api/home/now` ([notifications.md](notifications.md)) |
+| | The apps page, first: Up next over what most needs doing across the apps, "Apps" over a card per app, the Add card | Fixed, fed by each app's `notify` and `layout.home.card` through `GET /api/home/now` ([notifications.md](notifications.md)) and each money app's facts; To-do's card counts its nearest day on the phone ([mobile.md](mobile.md) "Home's apps page") |
 | | Entries half | Fixed, fed by `layout.home.entries`. Old apps derive it from the first table as `today.ts` does, and keep a row's check where `doneRule` or `flagRule` gives a rule. |
 | | Capture rows, following a filed capture, its flight | Fixed, as today, on every app |
 | | Floating bar and mic | Fixed |

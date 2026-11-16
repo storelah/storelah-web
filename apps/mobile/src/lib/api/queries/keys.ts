@@ -47,4 +47,11 @@ export const qk = {
   connections: ["connections"] as const,
   /** Home's apps page: what the notification rules hold now and each app's card (GET /api/home/now). */
   homeNow: ["home", "now"] as const,
+  /** Prefix of To-do's far days' reads (homeNearest), which a tick from Home marks at once. */
+  homeNearestAll: ["home", "now", "nearest"] as const,
+  /**
+   * To-do's card on Home's apps page past tomorrow: each list's open to-dos soonest first. Under `homeNow`, so whatever
+   * reads Home's lines again (invalidateRecords) reads it again too.
+   */
+  homeNearest: (slug: string, day: string) => ["home", "now", "nearest", slug, day] as const,
 };

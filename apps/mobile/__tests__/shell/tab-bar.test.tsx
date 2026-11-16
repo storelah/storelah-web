@@ -99,7 +99,7 @@ describe("dockShows", () => {
 });
 
 describe("FloatingTabBar", () => {
-  afterEach(() => useHomeStore.setState({ appsPage: false, plus: false, slug: null }));
+  afterEach(() => useHomeStore.setState({ appsPage: false, slug: null }));
 
   it("is light blurred glass on iOS (snapshot)", async () => {
     mockReduceTransparency(false);

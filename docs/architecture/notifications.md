@@ -93,7 +93,8 @@ short still says how many. Home shows a day's threshold while it holds, and a pa
   engine's facts (`loadMoney`) for an app that runs it. One app's failure leaves its lines out and its card with only
   its name, never figures it didn't read, logged by code.
 - **Home's route**, `GET /api/home/now` (`homeNow` in the shared contracts, `src/app/api/home/now/route.ts`):
-  `{ day, entries, cards }`, every app's lines in one list and each app's card in Home's order (GET /api/apps').
+  `{ day, entries, cards }`, every app's lines in one list and each app's card in Home's order (GET /api/apps'). A
+  line about a row names it and its table (`recordId`, `collectionId`), so Home ticks it without asking which.
 - **The scheduled job**, `src/lib/notify/tick.ts`, beside the payday job in the same web service, started from
   `src/instrumentation.ts` with its own switch, `NOTIFY_TICK_DISABLED`; 15 s after boot, then every 5 minutes
   (`NOTIFY_TICK_FIRST_MS`, `NOTIFY_TICK_MS`), on unref'd timers. In quiet hours a run reads nothing. Otherwise it finds

@@ -13,6 +13,8 @@ type KvSchema = {
   "storelah:buildModel": string;
   /** The voice session's speech settings: a voice per language and the echo guard (shared BrowserSpeechSettings). */
   "storelah:voiceSpeech": BrowserSpeechSettings;
+  /** Up next's items a reminder hides, each key until when (ms since the epoch). */
+  "storelah:upNextHidden": Record<string, number>;
 };
 
 export type KvKey = keyof KvSchema;

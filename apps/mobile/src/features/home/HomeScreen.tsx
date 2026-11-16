@@ -1,7 +1,7 @@
 // Home, the first screen after sign-in (app/(tabs)/apps/index.tsx), built to `poc.html` homeInner: one app at a time,
-// paged through the person's apps in the order the apps list keeps, after a first page, Home's apps page (what's due
-// across the apps and each app as a card, ./AppsPage.tsx; Home opens on the first app, one page to its right), then one
-// last "+" page whose card opens the templates gallery, where a new app starts (the owner's addition; none with no apps). The app half (TopSheet): the header, the cards on the one
+// paged through the person's apps in the order the apps list keeps, after a first page, Home's apps page, where Home
+// opens (Up next on a grey panel, each app as a card and an Add card that opens the Templates page, ./AppsPage.tsx).
+// The pager ends at the last app. The app half (TopSheet): the header, the cards on the one
 // Pager (ui/Pager.tsx), the dots and "Open ›". The Entries half (TodayCard): blue paper with a torn top, the page's one
 // list, which the app half scrolls with. The floating bar sits over it with the capture orb.
 //
@@ -18,6 +18,7 @@ import { useFocusEffect, useNavigation, useRouter } from "expo-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AppState, StyleSheet, useWindowDimensions, View } from "react-native";
 import Animated, {
+  interpolateColor,
   useAnimatedReaction,
   useAnimatedStyle,
   useDerivedValue,
@@ -50,14 +51,14 @@ import { haptic } from "@/ui/haptics";
 import { PortalScope } from "@/ui/Portal";
 import { EASE_UIKIT, SHEET_FADE_MS } from "@/ui/motion";
 import { CapTextScale } from "@/ui/Text";
-import { APPS_PAGE_LOOK, BLUE_LOOK, COLORS, LookProvider, lookOf, PaperInkProvider, SPACE } from "@/ui/tokens";
+import { APPS_PAGE_LOOK, COLORS, LookProvider, lookOf, PaperInkProvider, SPACE, useUpNextInk } from "@/ui/tokens";
 
 import { BinLayer } from "./BinFlight";
 import { bringHomeForward, followSlug } from "./follow";
 import { ListenCard, ListeningHeader } from "./Listening";
 import { TodayCard, TornTop } from "./TodayCard";
 import { glanceComponents, homeCollection } from "./today";
-import { TopSheet } from "./TopSheet";
+import { panelShare, TopSheet } from "./TopSheet";
 
 const NO_APPS: never[] = [];
 const NO_CARDS: never[] = [];
@@ -156,23 +157,19 @@ export function HomeScreen() {
   const apps = data?.apps ?? NO_APPS;
   const chosen = useHomeStore((s) => s.slug);
   const select = useHomeStore((s) => s.select);
-  const selectPlus = useHomeStore((s) => s.selectPlus);
   const selectAppsPage = useHomeStore((s) => s.selectAppsPage);
-  // The apps page, before the apps, and the "+" page, after them: only once they are read and there is one, so neither
-  // flashes while they load. The pager's pages are the apps page (0), each app (1 … n) and the "+" page (n + 1). An app
-  // no longer there (deleted) falls back to the first.
-  const plus = useHomeStore((s) => s.plus) && apps.length > 0;
+  // The apps page, before the apps: only once they are read and there is one, so it doesn't flash while they load.
+  // The pager's pages are the apps page (0), where Home opens, then each app (1 … n). An app no longer there (deleted)
+  // falls back to the first.
   const appsPage = useHomeStore((s) => s.appsPage) && apps.length > 0;
   const index = appsPage
     ? 0
-    : plus
-      ? apps.length + 1
-      : 1 +
-        Math.max(
-          0,
-          apps.findIndex((a) => a.slug === chosen),
-        );
-  const app = appsPage || plus ? null : (apps[index - 1] ?? null);
+    : 1 +
+      Math.max(
+        0,
+        apps.findIndex((a) => a.slug === chosen),
+      );
+  const app = appsPage ? null : (apps[index - 1] ?? null);
   // The apps page's read, started with Home so it's there by the time a swipe reaches it.
   const now = useHomeNow({ enabled: apps.length > 0 });
   const bundle = useAppBundle(app?.slug ?? "");
@@ -210,21 +207,14 @@ export function HomeScreen() {
         selectAppsPage();
         return;
       }
-      if (i === apps.length + 1) {
-        if (plus) return;
-        if (!silent) haptic.selection();
-        selectPlus();
-        return;
-      }
       const next = apps[i - 1];
       if (!next || next.slug === app?.slug) return;
       // The person picked it; Home following a capture plays only that capture's own outcome.
       if (!silent) haptic.selection();
       select(next.slug);
     },
-    [apps, app?.slug, plus, appsPage, select, selectPlus, selectAppsPage],
+    [apps, app?.slug, appsPage, select, selectAppsPage],
   );
-  const openTemplates = useCallback(() => router.push(LINKS.templates), [router]);
 
   // Home follows a capture made here and now (`poc.html` v70 micGlide): once its app is decided (the card's last stage,
   // "Saving to To-do"), Home glides to that app under the floating card, which stays where it is. From a page pushed
@@ -250,10 +240,8 @@ export function HomeScreen() {
   }, [all, phase, apps, choose, navigation]);
 
   const collection = bundle.data ? homeCollection(bundle.data, shown) : undefined;
-  // The "+" page has no app of its own: its date is the server's day, as the app before it read it. The apps page's is
-  // its own read's.
-  const before = useAppBundle(plus ? (apps.at(-1)?.slug ?? "") : "");
-  const today = bundle.data?.today ?? before.data?.today ?? now.data?.day ?? localToday();
+  // The apps page has no app of its own: its date is its own read's.
+  const today = bundle.data?.today ?? now.data?.day ?? localToday();
   const slug = app?.slug;
   // My data on the table the card names (it otherwise opens on the one picked there last).
   const tableKey = collection?.key;
@@ -273,7 +261,7 @@ export function HomeScreen() {
   }, [router, slug, opening]);
   const leave = useDerivedValue(() => (opening.get() ? 1 - homeShown.get() : 0));
 
-  // The receipt in the shown app's look: Expenses' cyan, To-do's orange (the "+" page's stays blue). Behind the list
+  // The receipt in the shown app's look: Expenses' cyan, To-do's orange. Behind the list
   // each app's paper is a page of its own, as the prototype's slides each carry their paper, and the fade behind the dock
   // goes from one colour to the other with it (`poc.html` paintDock). They follow the pager's place (its `position`):
   // with the finger and its glide, and on the app picked whenever it lands or lays out again, so a keyboard under a page
@@ -281,7 +269,7 @@ export function HomeScreen() {
   // The fade is Home's to set only while Home is in view: an app page sets its own (AppPage, onlyLook), and nothing a
   // Home under it does (a sign-in by link can leave two in the stack) may change it.
   // The apps page has no receipt: the page's own white, behind it and behind the dock.
-  const look = appsPage ? APPS_PAGE_LOOK : plus ? BLUE_LOOK : lookOf(app?.templateSlug);
+  const look = appsPage ? APPS_PAGE_LOOK : lookOf(app?.templateSlug);
   const position = useSharedValue(index);
   const moving = useSharedValue(false);
   const picked = useRef(index);
@@ -296,7 +284,7 @@ export function HomeScreen() {
   const inView = useSharedValue(false);
   const looks = useHomeLooks();
   const pageLooks = useMemo(
-    () => (apps.length ? [APPS_PAGE_LOOK, ...apps.map((a) => lookOf(a.templateSlug)), BLUE_LOOK] : []),
+    () => (apps.length ? [APPS_PAGE_LOOK, ...apps.map((a) => lookOf(a.templateSlug))] : []),
     [apps],
   );
   const lookAt = useMemo(() => lookIndexes(pageLooks), [pageLooks]);
@@ -339,6 +327,13 @@ export function HomeScreen() {
     const at = moving.get() || Math.abs(position.get() - index) > 0.001 ? position.get() : index;
     return { transform: [{ translateX: -at * width }] };
   }, [index, width]);
+  // The status bar's strip takes the apps page's grey with the header (TopSheet), fading as the pager slides on.
+  const ink = useUpNextInk();
+  const hasPages = apps.length > 0;
+  const statusGround = useAnimatedStyle(() => {
+    const share = hasPages ? panelShare(position.get()) : 0;
+    return { backgroundColor: interpolateColor(share, [0, 1], [COLORS.bg, ink.panel]) };
+  }, [hasPages, ink.panel]);
 
   const noApps = data != null && apps.length === 0;
   // The list takes a saved capture's row (while the app's bundle comes too); while it cannot (no apps, the app failed or
@@ -385,7 +380,7 @@ export function HomeScreen() {
               cards={cards}
               onDismiss={dismiss}
               onOpenAll={openAll}
-              blank={plus || appsPage}
+              blank={appsPage}
               listening={
                 listening ? (
                   <>
@@ -402,7 +397,6 @@ export function HomeScreen() {
                       index={index}
                       onSelect={choose}
                       onOpen={app ? open : null}
-                      onNew={openTemplates}
                       today={today}
                       leave={leave}
                       position={position}
@@ -432,8 +426,13 @@ export function HomeScreen() {
                 </>
               }
             />
-            {/* The status bar's strip stays white as the page scrolls under it (`poc.html` .sb-solid). */}
-            <View pointerEvents="none" style={[styles.statusBar, { height: insets.top }]} testID="home-status-bar" />
+            {/* The status bar's strip stays solid as the page scrolls under it (`poc.html` .sb-solid): white, or the apps
+                page's grey. */}
+            <Animated.View
+              pointerEvents="none"
+              style={[styles.statusBar, { height: insets.top }, statusGround]}
+              testID="home-status-bar"
+            />
             {/* A saved row's paper crumpling and flying into its app's name (BinFlight.tsx); takes no touches. */}
             <BinLayer stopped={recording} />
           </PortalScope>

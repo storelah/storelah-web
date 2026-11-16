@@ -1,9 +1,9 @@
-# Home, the screen sign-in lands on (`poc.html` homeInner): the app half (the logo and name, the date, the cards on one
-# sideways pager, the dots and "Open") over Entries on a torn receipt. Sideways swipes on the cards page between apps,
-# ‹ › and the dots step, "Open" opens the app full screen, the count goes to Data, and the Apps button goes back to
-# Home's apps page from anywhere (`poc.html` tab-apps: from an app, and on Home too). After the apps, › reaches the "+"
-# page: "New app", one Templates card that opens the templates gallery, a lit "+" mark after the dots, no Open, and the
-# paper below empty.
+# Home, the screen sign-in lands on (`poc.html` v70 homeInner): its apps page first ("storelah" and "‹ Home ›", Up next
+# on a grey panel, each app as a card and the Add card), then one page per app (the logo and name, the date, the cards
+# on one sideways pager, the dots and "Open") over Entries on a torn receipt. Sideways swipes on an app's cards page
+# between apps, ‹ › and the dots step, "Open" opens the app full screen, the count goes to Data, and the Apps button goes
+# back to Home's apps page from anywhere (`poc.html` tab-apps: from an app, and on Home too). The pager ends at the last
+# app. Back on the apps page, the Add card opens the Templates page, whose back comes to Home.
 appId: com.storelah.app
 name: Home pages through apps
 tags: [home]
@@ -29,11 +29,29 @@ tags: [home]
     id: "home-date"
 - assertVisible:
     id: "home-sphere"
-# Apps lands on Home's apps page: no Open there. › steps on to the first app.
+# Apps lands on Home's apps page, where Home opens: its own dot, first in the dots, keeps it there.
+- tapOn:
+    id: "home-apps-dot"
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: "home-apps-page"
+    timeout: 30000
 - assertVisible:
-    id: "home-apps-page"
+    id: "home-title"
+    text: "storelah"
+- assertVisible:
+    id: "home-pill"
+- assertVisible:
+    id: "home-apps-panel"
+- assertVisible:
+    id: "home-app-card-.*"
 - assertNotVisible:
     id: "home-open"
+- assertNotVisible:
+    id: "home-apps-error"
+- takeScreenshot: SIM-HOME-apps
+# › to the first app.
 - tapOn:
     id: "home-next"
 - waitForAnimationToEnd
@@ -93,7 +111,7 @@ tags: [home]
     id: "home-apps-page"
 - assertNotVisible:
     id: "home-open"
-# On to the last page, the "+" page: New app, the Templates card, no Open and no Entries.
+# On to the last app: › greys there, with no page after it.
 - repeat:
     while:
       visible:
@@ -105,30 +123,40 @@ tags: [home]
           id: "home-next"
       - waitForAnimationToEnd
 - assertVisible:
-    id: "home-new-card"
-- assertVisible: "New app"
-- assertVisible:
-    id: "home-new-mark"
-    selected: true
-- assertNotVisible:
     id: "home-open"
+- assertNotVisible: "New app"
+# Back to the apps page by its dot; its Add card, under the apps' cards, opens the Templates page.
+- tapOn:
+    id: "home-apps-dot"
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: "home-apps-page"
+    timeout: 10000
 - assertNotVisible:
     id: "home-today"
-- takeScreenshot: SIM-HOME-new
+- scrollUntilVisible:
+    element:
+      id: "home-add-app"
+    direction: DOWN
+    centerElement: true
+    timeout: 20000
 - tapOn:
-    id: "home-new-card"
+    id: "home-add-app"
 - extendedWaitUntil:
     visible:
-      id: "template-card-.*"
+      id: "templates-card-.*"
     timeout: 30000
-- tapOn: "Back"
+- takeScreenshot: SIM-HOME-templates
+- tapOn:
+    id: "templates-back"
 - extendedWaitUntil:
     visible:
-      id: "home-new-card"
+      id: "home-add-app"
     timeout: 10000
-# ‹ steps back from it to the last app.
-- tapOn:
-    id: "home-prev"
-- waitForAnimationToEnd
-- assertVisible:
-    id: "home-open"
+# Back up to the header, where the next flows step from.
+- scrollUntilVisible:
+    element:
+      id: "home-pill"
+    direction: UP
+    timeout: 20000
