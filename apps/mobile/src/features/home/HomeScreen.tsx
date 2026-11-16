@@ -6,7 +6,7 @@
 // list, which the app half scrolls with. The floating bar sits over it with the capture orb.
 //
 // A recording started with a tap on one of Home's app pages is drawn inside Home rather than over it: the Entries head
-// turns into "Listening" and the rows into the listening card (the apps page and the "+" page veil, as every other page
+// turns into "Listening" and the rows into the listening card (the apps page veils, as every other page
 // does). A capture on its way is the floating card over the page (JobCardStack); once its app is decided Home glides to
 // that app under the card, coming forward first from a page pushed over it or from Notifications (follow.ts), and
 // once saved the card is set down at the top of the app's list. The dock's state machine, recorder and queue are the
@@ -187,7 +187,7 @@ export function HomeScreen() {
 
   const { phase, queue, meter } = useDock();
   const recording = phase === "recording";
-  // A tap on the mic on an app's page listens in its band (a hold has its drawer; the apps and "+" pages veil).
+  // A tap on the mic on an app's page listens in its band (a hold has its drawer; the apps page veils).
   const listening = useDockListening() === "listening" && !!app;
   // A saved capture's row is Home's only while it draws its list: under a pushed screen (or on Notifications) the
   // floating card flies into its app instead, and a row already set down goes, taking its card (TodayCard's JobRow).

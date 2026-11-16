@@ -740,9 +740,12 @@ export const UP_NEXT_DARK: UpNextInk = {
   menuShadow: "0 16px 40px rgba(0, 0, 0, 0.18), 0 0 0 0.5px rgba(255, 255, 255, 0.06)",
 };
 
-/** Home's apps page's neutrals in the system's scheme (the app is light-only today: `app.config.ts` userInterfaceStyle). */
+/** Home's apps page's neutrals, light and dark. */
+export const UP_NEXT: Schemed<UpNextInk> = { light: UP_NEXT_LIGHT, dark: UP_NEXT_DARK };
+
+/** Home's apps page's neutrals in the system's scheme (useSchemed: the app is light-only today). */
 export function useUpNextInk(): UpNextInk {
-  return useColorScheme() === "dark" ? UP_NEXT_DARK : UP_NEXT_LIGHT;
+  return useSchemed(UP_NEXT);
 }
 
 /** "Done"'s tick once ticked: To-do's own orange, as its rows' ticks fill (`poc.html` .df-done.on .df-ck). */
@@ -781,9 +784,12 @@ export const ART_FIXED = {
   sun: TODO_PALETTE.steps[3],
 } as const;
 
-/** The pictures' ink in the system's scheme. */
+/** The pictures' ink, light and dark. */
+export const ART: Schemed<ArtInk> = { light: ART_LIGHT, dark: ART_DARK };
+
+/** The pictures' ink in the system's scheme (useSchemed). */
 export function useArtInk(): ArtInk {
-  return useColorScheme() === "dark" ? ART_DARK : ART_LIGHT;
+  return useSchemed(ART);
 }
 
 /** Every look, in a fixed order: Home fades its dock into each by how much of it is on show. */

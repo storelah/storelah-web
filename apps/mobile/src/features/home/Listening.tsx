@@ -1,7 +1,7 @@
 // Home while recording after a tap on one of its app pages (`poc.html` v70 micStart, mode "band"): the Entries head
 // says "Listening" with a light sweeping through the word and the time so far, and the rows become the listening card:
 // the words as they are said, the voice drawn as it is heard, and how to finish. The mic below has become the stop
-// button (Dock.tsx). Home's apps page and "+" page have no band: a recording there veils the page (Veil.tsx).
+// button (Dock.tsx). Home's apps page has no band: a recording there veils the page (Veil.tsx).
 //
 // The words: the phone has no live speech-to-text yet (the recording is sent when it stops and heard on the server; live
 // words are a backend of their own, still to come), so the words line holds its placeholder, "Start talking", as the
