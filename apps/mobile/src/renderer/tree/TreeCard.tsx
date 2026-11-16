@@ -185,9 +185,9 @@ export function TreeCard({
       <ScopeContext.Provider value={scope}>
         <Node node={config.tree as unknown as TreeNode} />
         {startSheet !== null ? <StartSheet slug={slug} pm={startSheet} onClose={() => setStartSheet(null)} /> : null}
-        {entry ? (
+        {entry && bundle ? (
           <EntryDrawer
-            slug={slug}
+            bundle={bundle}
             table={entry.table}
             target={{ kind: "row", id: entry.id }}
             onClose={() => setEntry(null)}

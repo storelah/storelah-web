@@ -4,7 +4,7 @@
 // (EntryDrawer). Other apps keep RecordSheet.
 import { useRouter } from "expo-router";
 import { useState, type ComponentProps } from "react";
-import { StyleSheet, View } from "react-native";
+import { View } from "react-native";
 
 import { pmOf, shownOf, shownStart } from "@storelah/shared/money/calendar";
 import type { CommandFacts, LockedTable } from "@storelah/shared/money/commands";
@@ -30,7 +30,6 @@ import {
 import { Cta, Hint } from "@/features/setup/parts";
 import { failureText } from "@/lib/api/client";
 import type { AppBundle } from "@/lib/api/queries/apps";
-import { useAppBundle } from "@/lib/api/queries/apps";
 import { useMoneyFacts, useNumbers } from "@/lib/api/queries/money";
 import { useAddRecord, useDeleteRecords, useRestoreRecords, useUpdateRecord } from "@/lib/api/queries/records";
 import { useRecordRow, type TableRow } from "@/lib/api/queries/rows";
@@ -41,7 +40,6 @@ import type { Collection } from "@/renderer/views";
 import { tintRows } from "@/store/tinted";
 import { Banner } from "@/ui/Banner";
 import { haptic } from "@/ui/haptics";
-import { Skeleton } from "@/ui/Skeleton";
 
 export type DrawerTarget = { kind: "add" } | { kind: "row"; id: string };
 
@@ -138,63 +136,26 @@ export function RowDrawer({
 }
 
 /**
- * A table's drawer, by the app's slug and the table's key, opened from outside the app page: an entry a card opened by
- * its id (`openRow`: a calendar day's spent rows), or the add form (Home's "Add a spend").
+ * A table's drawer, by its app's bundle and the table's key, opened from outside the app page: an entry a card opened by
+ * its id (`openRow`: a calendar day's spent rows), or the add form (Home's "Add a spend"). Its opener has the bundle in
+ * hand, so it opens once, as the form it is.
  */
 export function EntryDrawer({
-  slug,
+  bundle,
   table,
   target,
-  title,
   onClose,
 }: {
-  slug: string;
+  bundle: AppBundle;
   /** Its table's key. */
   table: string;
   target: DrawerTarget;
-  /** What it's called until the app has loaded: the words that opened it ("Add a spend"). */
-  title?: string;
   onClose: () => void;
 }) {
-  const bundle = useAppBundle(slug);
   const { state } = useSession();
-  const col = bundle.data?.collections.find((c) => c.key === table);
-  if (bundle.data && col) {
-    return <RowDrawer bundle={bundle.data} col={col} target={target} canEdit={state === "ready"} onClose={onClose} />;
-  }
-  // Opened before the app has loaded (Home's cards read no app), it opens at once: its form's shape while the app is on
-  // its way, Try Again if it failed.
-  return (
-    <Drawer title={title ?? ""} onClose={onClose} testID="row-drawer">
-      {bundle.isError ? (
-        <Banner
-          tone="bad"
-          title="This did not load"
-          message="Check your connection, then try again."
-          action={{ label: "Try Again", onPress: () => void bundle.refetch() }}
-          testID="row-drawer-error"
-        />
-      ) : bundle.data ? (
-        <Hint text="This list is not here any more." center testID="row-drawer-missing" />
-      ) : (
-        <FormSkeleton />
-      )}
-    </Drawer>
-  );
-}
-
-/** The add form's shape while its app loads: three fields, each a label over its box. */
-function FormSkeleton() {
-  return (
-    <View style={styles.skeleton} testID="row-drawer-loading">
-      {[0.3, 0.45, 0.25].map((w) => (
-        <View key={w} style={styles.skeletonField}>
-          <Skeleton width={`${w * 100}%`} height={14} />
-          <Skeleton height={42} radius={10} />
-        </View>
-      ))}
-    </View>
-  );
+  const col = bundle.collections.find((c) => c.key === table);
+  if (!col) return null;
+  return <RowDrawer bundle={bundle} col={col} target={target} canEdit={state === "ready"} onClose={onClose} />;
 }
 
 function RowSheet({
@@ -755,9 +716,3 @@ function LockedSheet({
     </Drawer>
   );
 }
-
-// As the form's own body and fields (`setup/Drawer`): 14 between fields, 6 under a label.
-const styles = StyleSheet.create({
-  skeleton: { gap: 14 },
-  skeletonField: { gap: 6 },
-});

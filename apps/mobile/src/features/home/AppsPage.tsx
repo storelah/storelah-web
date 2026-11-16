@@ -14,7 +14,7 @@
 // template's words from the same read, To-do's day worked out on the phone. When that read fails the panel says so,
 // once, with Try Again.
 import { useRouter } from "expo-router";
-import { memo, useCallback, useState } from "react";
+import { memo, useCallback, useMemo, useState } from "react";
 import { StyleSheet, useWindowDimensions, View } from "react-native";
 import Svg, { Path, Rect } from "react-native-svg";
 
@@ -22,7 +22,9 @@ import type { ResponseOf } from "@storelah/shared/api/contracts";
 import { dayWords } from "@storelah/shared/notify/up-next";
 
 import { EntryDrawer, type DrawerTarget } from "@/features/record/RowDrawer";
-import { useApps } from "@/lib/api/queries/apps";
+import { useFlowToast } from "@/features/numbers/FlowToast";
+import { failureText } from "@/lib/api/client";
+import { useAppBundles, useApps } from "@/lib/api/queries/apps";
 import { useHomeNow, type HomeNowResponse } from "@/lib/api/queries/home";
 import { LINKS } from "@/lib/links";
 import { Banner } from "@/ui/Banner";
@@ -32,7 +34,7 @@ import { PaletteRings } from "@/ui/PaletteRings";
 import { PressableScale } from "@/ui/Pressable";
 import { Skeleton } from "@/ui/Skeleton";
 import { Text } from "@/ui/Text";
-import { COLORS, FONTS, HOME, lookOf, RINGS, SPACE, useUpNextInk, type Palette } from "@/ui/tokens";
+import { COLORS, FONTS, HOME, LookProvider, lookOf, RINGS, SPACE, useUpNextInk, type Palette } from "@/ui/tokens";
 
 import { homeEntries } from "./today";
 import { UpNext } from "./UpNext";
@@ -44,7 +46,7 @@ export const APP_CARD = { height: 196, radius: 24, gap: 12, padding: 16 };
 const STRIP = { height: 44, top: 12 };
 export const APPS_TITLE = "Apps";
 export const ADD_AN_APP = "Add an app";
-/** A money app's strip, and its drawer's name until the app has loaded. */
+/** A money app's strip. */
 const ADD_A_SPEND = "Add a spend";
 /** The panel's foot (`poc.html` .hp-panel): 32 round, 24 under Up next's stack, 12 over it. */
 export const PANEL = { top: 12, bottom: 24, radius: 32 };
@@ -246,8 +248,13 @@ export function AppsPage({ appCount }: { appCount: number }) {
     },
     [tick, ticking],
   );
-  // "Add a spend": the add form on the app's spending, over Home.
+  // "Add a spend": the add form on the app's spending, over Home. The form draws from the app's tables, so the page reads
+  // each money app's bundle and the strip waits for it; the drawer opens once, as the form, in the app's own look.
   const [adding, setAdding] = useState<{ slug: string; table: string } | null>(null);
+  const moneySlugs = useMemo(() => apps.filter(runsEngine).map((a) => a.slug), [apps]);
+  const bundles = useAppBundles(moneySlugs);
+  const bundleOf = (slug: string) => bundles[moneySlugs.indexOf(slug)];
+  const say = useFlowToast((s) => s.say);
   const open = useCallback((slug: string) => router.push(LINKS.app(slug)), [router]);
   const cardWidth = (width - 2 * SPACE.md - APP_CARD.gap) / 2;
   const today = data?.day ?? "";
@@ -269,11 +276,20 @@ export function AppsPage({ appCount }: { appCount: number }) {
     }
     // Where "Add a spend" adds: the table its Home lists its entries from (`layout.home.entries`).
     const table = app && runsEngine(app) ? homeEntries({ app })?.table : undefined;
-    const action: Action | null = table
-      ? { kind: "add", onPress: () => setAdding({ slug: card.appSlug, table }) }
-      : null;
+    const read = table ? bundleOf(card.appSlug) : undefined;
+    if (!table || !read) return { palette, figure: card.figure, caption: card.caption, action: null };
+    const add = () => setAdding({ slug: card.appSlug, table });
+    // A failed read: the tap reads it again and opens the form once it's here, else says why.
+    const retry = () => void read.refetch().then((r) => (r.data ? add() : say(failureText(r.error))));
+    const action: Action = read.data
+      ? { kind: "add", onPress: add }
+      : read.isError && !read.isFetching
+        ? { kind: "add", onPress: retry }
+        : { kind: "wait" };
     return { palette, figure: card.figure, caption: card.caption, action };
   };
+
+  const addingBundle = adding ? bundleOf(adding.slug)?.data : undefined;
 
   return (
     <View testID="home-apps-page">
@@ -305,14 +321,10 @@ export function AppsPage({ appCount }: { appCount: number }) {
               ))}
         <AddCard width={cardWidth} onPress={() => router.push(LINKS.templates)} />
       </View>
-      {adding ? (
-        <EntryDrawer
-          slug={adding.slug}
-          table={adding.table}
-          target={ADD}
-          title={ADD_A_SPEND}
-          onClose={() => setAdding(null)}
-        />
+      {adding && addingBundle ? (
+        <LookProvider look={lookOf(addingBundle.app.templateSlug)}>
+          <EntryDrawer bundle={addingBundle} table={adding.table} target={ADD} onClose={() => setAdding(null)} />
+        </LookProvider>
       ) : null}
     </View>
   );

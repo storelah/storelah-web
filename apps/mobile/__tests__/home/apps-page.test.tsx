@@ -2,8 +2,8 @@
 // its items in order from Home's lines and the money engine's figures (overdue, Expenses' day and plan, today's to-dos,
 // a commitment leaving today), one card at a time with the stack under it; Done ticking a to-do after its tick shows,
 // with Undo; Remind me hiding one for a while, with Undo; all clear; then "Apps" over each app in its palette with its
-// one action beside the card's own tap, To-do's ticking one at a time, and the Add card opening the Templates page. A
-// failed read says so once.
+// one action beside the card's own tap, To-do's ticking one at a time, Expenses' opening its add form once its bundle is
+// here, in its own look, and the Add card opening the Templates page. A failed read says so once.
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react-native";
 import type { ReactNode } from "react";
@@ -12,6 +12,7 @@ import { SafeAreaProvider } from "react-native-safe-area-context";
 
 import type { HomeNowResponse } from "@storelah/shared/api/contracts";
 import { aina } from "@storelah/shared/templates/expenses-sample";
+import { appConfigOf } from "@storelah/shared/templates/spec";
 import { TODO_NOTIFY } from "@storelah/shared/templates/todo";
 
 import { AppsPage, APP_CARD, PANEL } from "@/features/home/AppsPage";
@@ -20,11 +21,14 @@ import { FlowToast, useFlowToast } from "@/features/numbers/FlowToast";
 import { qk } from "@/lib/api/queries/keys";
 import { useUpNextHidden } from "@/store/up-next";
 import { PortalScope } from "@/ui/Portal";
-import { EXPENSES_PALETTE, TODO_PALETTE, UP_NEXT_LIGHT } from "@/ui/tokens";
+import { APPS_PAGE_LOOK, EXPENSES_PALETTE, LookProvider, lookOf, TODO_PALETTE, UP_NEXT_LIGHT } from "@/ui/tokens";
+
+import { EXPENSES_V2 } from "../../../../packages/shared/test/expenses-v2";
 
 const mockPush = jest.fn();
 jest.mock("expo-router", () => ({ useRouter: () => ({ push: mockPush }) }));
 jest.mock("@/lib/auth/client", () => ({ authClient: { getCookie: jest.fn(async () => "storelah.session=abc") } }));
+jest.mock("@/lib/auth/session", () => ({ useSession: () => ({ state: "ready" }) }));
 
 const TODAY = "2026-11-15";
 type Line = HomeNowResponse["entries"][number];
@@ -125,12 +129,32 @@ const APPS = [
   },
 ];
 
+/** Expenses' bundle: GET /api/apps/finance, whose tables "Add a spend" draws its form from. */
+const BUNDLE = {
+  app: { slug: "finance", name: "Expenses", config: appConfigOf(EXPENSES_V2), templateSlug: "personal-finance" },
+  today: TODAY,
+  components: [],
+  collections: EXPENSES_V2.collections.map((c) => ({
+    id: `col-${c.key}`,
+    key: c.key,
+    label: c.label,
+    writePolicy: c.write ?? "open",
+    signedFieldKey: c.signedField ?? null,
+    dateFieldKey: "date",
+    fields: c.fields,
+  })),
+};
+
 let client: QueryClient;
-function renderPage(entries: Line[], { money = true, now = true }: { money?: boolean; now?: boolean } = {}) {
+function renderPage(
+  entries: Line[],
+  { money = true, now = true, bundle = true }: { money?: boolean; now?: boolean; bundle?: boolean } = {},
+) {
   client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity, gcTime: Infinity } } });
   client.setQueryData(qk.apps, { apps: APPS });
   if (now) client.setQueryData(qk.homeNow, { day: TODAY, entries, cards: CARDS });
   if (money) client.setQueryData(qk.money("finance"), { facts: aina() });
+  if (bundle) client.setQueryData(qk.app("finance"), BUNDLE);
   const wrapper = ({ children }: { children: ReactNode }) => (
     <SafeAreaProvider
       initialMetrics={{
@@ -139,10 +163,13 @@ function renderPage(entries: Line[], { money = true, now = true }: { money?: boo
       }}
     >
       <QueryClientProvider client={client}>
-        <PortalScope>
-          {children}
-          <FlowToast />
-        </PortalScope>
+        {/* Home's own look on its apps page (HomeScreen). */}
+        <LookProvider look={APPS_PAGE_LOOK}>
+          <PortalScope>
+            {children}
+            <FlowToast />
+          </PortalScope>
+        </LookProvider>
       </QueryClientProvider>
     </SafeAreaProvider>
   );
@@ -448,6 +475,52 @@ describe("Apps", () => {
     expect(screen.queryByTestId("up-next-loading")).toBeNull();
     expect(screen.queryByTestId("home-app-card-finance")).toBeNull();
     expect(screen.getByTestId("home-add-app")).toBeOnTheScreen();
+  });
+
+  it("Add a spend waits for Expenses' bundle, then opens the add form once, in Expenses' look", async () => {
+    let land: (() => void) | undefined;
+    globalThis.fetch = jest.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.endsWith("/api/apps/finance")) {
+        await new Promise<void>((r) => (land = r));
+        return json(BUNDLE);
+      }
+      return json({ rows: [], nextCursor: null });
+    }) as unknown as typeof fetch;
+    renderPage([], { money: false, bundle: false });
+    // The strip alone, taking no touches, while the bundle is on its way.
+    expect(screen.queryByTestId("home-app-action-finance")).toBeNull();
+    await waitFor(() => expect(land).toBeDefined());
+    await act(async () => land?.());
+    await waitFor(() => expect(screen.getByTestId("home-app-action-finance")).toHaveTextContent("Add a spend"));
+    await act(async () => press("home-app-action-finance"));
+    expect(screen.getAllByTestId("row-drawer")).toHaveLength(1);
+    expect(within(screen.getByTestId("row-drawer")).getByText("Add a spend")).toBeOnTheScreen();
+    // Save in Expenses' own colour, not the apps page's white.
+    expect(StyleSheet.flatten(screen.getByTestId("row-save").props.style)).toMatchObject({
+      backgroundColor: lookOf("personal-finance").paper,
+    });
+    expect(lookOf("personal-finance").paper).not.toBe(APPS_PAGE_LOOK.paper);
+  });
+
+  it("Add a spend whose bundle did not load reads it again on a tap, says why it can't, then opens the form", async () => {
+    let up = false;
+    globalThis.fetch = jest.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.endsWith("/api/apps/finance")) {
+        if (!up) throw new TypeError("Network request failed");
+        return json(BUNDLE);
+      }
+      return json({ rows: [], nextCursor: null });
+    }) as unknown as typeof fetch;
+    renderPage([], { money: false, bundle: false });
+    await waitFor(() => expect(screen.getByTestId("home-app-action-finance")).toHaveTextContent("Add a spend"));
+    await act(async () => press("home-app-action-finance"));
+    await waitFor(() => expect(screen.getByText("Check your connection, then try again.")).toBeOnTheScreen());
+    expect(screen.queryByTestId("row-drawer")).toBeNull();
+    up = true;
+    await act(async () => press("home-app-action-finance"));
+    await waitFor(() => expect(screen.getByTestId("row-save")).toBeOnTheScreen());
   });
 
   it("ends with the Add card, its picture and words, opening the Templates page", () => {
