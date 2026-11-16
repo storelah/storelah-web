@@ -1,15 +1,15 @@
 import { Redirect, Stack } from "expo-router";
 
-import { BackToTabs, HEADER_MATERIAL } from "@/features/shell/headers";
+import { HEADER_MATERIAL } from "@/features/shell/headers";
 import { SessionPending } from "@/features/shell/SessionPending";
 import { useSession } from "@/lib/auth/session";
 import { useStackMotion } from "@/ui/motion";
 import { COLORS } from "@/ui/tokens";
 
-// The gallery is pushed over the tabs (from Settings' Templates row).
-// Its first screen has nothing below it in this stack, so it draws its own back button (BackToTabs).
+// The Templates page is pushed over the tabs (from Home's Add card and Settings' Templates row). It has nothing below
+// it in this stack, so it draws its own round back button, and no native header (`poc.html` v70 SCREENS.templates).
 // A screen past the first, opened cold (a deep link) or pushed from outside the stack with `withAnchor`, keeps the
-// first screen below it, so its back button leads somewhere.
+// first screen below it, so its back button leads somewhere: a template's page goes back to the list, the list to Home.
 export const unstable_settings = { anchor: "index" };
 
 export default function TemplatesLayout() {
@@ -29,10 +29,7 @@ export default function TemplatesLayout() {
         headerBackButtonDisplayMode: "minimal",
       }}
     >
-      <Stack.Screen
-        name="index"
-        options={{ title: "Templates", headerLargeTitleEnabled: true, headerLeft: () => <BackToTabs /> }}
-      />
+      <Stack.Screen name="index" options={{ title: "Templates", headerShown: false }} />
       <Stack.Screen name="[slug]" options={{ title: "", headerLargeTitleEnabled: true }} />
     </Stack>
   );

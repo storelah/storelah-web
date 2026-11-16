@@ -11,15 +11,18 @@ import { apiFetch, apiPost } from "../client";
 import { qk } from "./keys";
 import { invalidateRecords } from "./records";
 
+/** The facts' read, for `useQuery` or `useQueries` (Home's Up next reads every money app's). */
+export const moneyFactsQuery = (slug: string, enabled = true) => ({
+  queryKey: qk.money(slug),
+  queryFn: () => apiFetch<ResponseOf<"money">>(routes.money(slug)),
+  select: (res: ResponseOf<"money">) => res.facts as CommandFacts,
+  enabled: enabled && slug !== "",
+  staleTime: 0,
+});
+
 /** GET /api/apps/:slug/money: the facts, read from one snapshot. They change with every command, so they're read afresh. */
 export function useMoneyFacts(slug: string, { enabled = true }: { enabled?: boolean } = {}) {
-  return useQuery({
-    queryKey: qk.money(slug),
-    queryFn: () => apiFetch<ResponseOf<"money">>(routes.money(slug)),
-    select: (res) => res.facts as CommandFacts,
-    enabled: enabled && slug !== "",
-    staleTime: 0,
-  });
+  return useQuery(moneyFactsQuery(slug, enabled));
 }
 
 export type MoneyCommand = RequestOf<"numbers">["command"];

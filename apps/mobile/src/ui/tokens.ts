@@ -1,6 +1,7 @@
 // The native binding of the design tokens (04-DESIGN-SYSTEM.md). Values come from @storelah/shared (the web's
 // tokens.css mirror); this is the only file in the app allowed to hold colour literals.
 import { createContext, createElement, useContext, useMemo, type ReactNode } from "react";
+import { useColorScheme } from "react-native";
 
 import { ON_COLOR_SHADE_ALPHA, SHADE_MIX, onColorTokens } from "@storelah/shared/render/color-card";
 import { heatMix } from "@storelah/shared/render/heat-scale";
@@ -409,14 +410,8 @@ export const HOME = {
   dockFade: `linear-gradient(to bottom, ${COLORS.paperClear} 0%, ${COLORS.paper} 100%)`,
   /** The dot under the tab in front (`poc.html` .tb.on .cur). */
   dockDot: "#6b97ff",
-  /** The apps page's rows' white tile and its faint shadow (`poc.html` .nic). */
-  noteTileShadow: "0 1px 2px rgba(0, 0, 0, 0.08), 0 0 0 0.5px rgba(0, 0, 0, 0.05)",
-  /** The foot of the apps page's list fading into the page while more is under it (`poc.html` .notes.more's mask). */
-  notesFade: "linear-gradient(to bottom, rgba(255, 255, 255, 0) 0%, #ffffff 100%)",
-  /** An app's card on the apps page: its soft circles and shine over its colour, and its top edge's light (`.appcard`). */
-  appCardPattern:
-    "linear-gradient(150deg, rgba(255, 255, 255, 0.32) 0%, rgba(255, 255, 255, 0.08) 32%, rgba(255, 255, 255, 0) 55%), radial-gradient(circle at 100% 0%, rgba(255, 255, 255, 0.14) 58px, transparent 59px), radial-gradient(circle at 0% 100%, rgba(255, 255, 255, 0.1) 76px, transparent 77px), radial-gradient(circle at 100% 100%, rgba(0, 0, 0, 0.06) 46px, transparent 47px)",
-  appCardShine: "inset 0 1px 0 rgba(255, 255, 255, 0.45)",
+  /** An app's card on the apps page: its top edge's light (`poc.html` v70 .appcard). */
+  appCardShine: "inset 0 1px 0 rgba(255, 255, 255, 0.25)",
 } as const;
 
 /** The logo sphere's gradient (`poc.html` sphere). */
@@ -481,7 +476,61 @@ export type AppLook = {
   accentInk: string;
   header: boolean;
   scale: readonly [string, string, string, string, string];
+  /** Its Home card's palette, which its app page's header takes too (`poc.html` v70 `.appcard`, `.apage.app-hd`). */
+  palette: Palette;
 };
+
+/**
+ * An app's palette (`poc.html` v70 `.appcard`, the founder's of 10 Nov: Expenses' "Ocean Breeze", To-do's oranges): five
+ * steps, darkest first. The darkest is the ground (Home's card, Up next's corner, the app page's header); the other four
+ * ripple in from the top-right corner as quarter rings, lightest at the corner (PaletteRings). White words sit on the
+ * darkest step only: 17.8:1 on Expenses' navy; 4.2:1 on To-do's orange, so a soft `shade` on the text side takes it past
+ * 4.5. `strip` is the darker strip an app card's action sits on, `track` the header's "Overview | Data" track (its white
+ * words 4.5:1 on it), `glass` how much of the ground the header's bar keeps over its blur once scrolled.
+ */
+export type Palette = {
+  steps: readonly [string, string, string, string, string];
+  shade: string | null;
+  strip: string;
+  track: string;
+  glass: number;
+};
+
+export const EXPENSES_PALETTE: Palette = {
+  steps: ["#03045e", "#0077b6", "#00b4d8", "#90e0ef", "#caf0f8"],
+  shade: null,
+  strip: "rgba(255, 255, 255, 0.14)",
+  track: "rgba(255, 255, 255, 0.16)",
+  glass: 0.92,
+};
+
+export const TODO_PALETTE: Palette = {
+  steps: ["#cc5803", "#e2711d", "#ff9505", "#ffb627", "#ffc971"],
+  shade: "linear-gradient(100deg, rgba(0, 0, 0, 0.12) 0%, rgba(0, 0, 0, 0) 75%)",
+  strip: "rgba(0, 0, 0, 0.16)",
+  track: "rgba(0, 0, 0, 0.18)",
+  glass: 0.94,
+};
+
+/** Every other app's: the blue scale, white words on its deepest step (7:1). */
+export const BLUE_PALETTE: Palette = {
+  steps: [COLORS.b1, COLORS.b2, COLORS.b3, COLORS.b4, COLORS.b5],
+  shade: null,
+  strip: "rgba(255, 255, 255, 0.14)",
+  track: "rgba(255, 255, 255, 0.16)",
+  glass: 0.92,
+};
+
+/**
+ * The rings' radii, largest first (PaletteRings), as `poc.html` v70 draws each: Up next's corner (all five steps,
+ * the darkest outermost), an app card's and a template card's (the four lighter steps), and the app page's header bar.
+ */
+export const RINGS = {
+  upNext: [55, 44, 33, 22, 11],
+  appCard: [68, 52, 36, 20],
+  templateCard: [84, 64, 44, 24],
+  header: [100, 76, 52, 28],
+} as const;
 
 const BLUE_SCALE = [COLORS.b1, COLORS.b2, COLORS.b3, COLORS.b4, COLORS.b5] as const;
 
@@ -495,6 +544,7 @@ export const EXPENSES_LOOK: AppLook = {
   accentInk: COLORS.expensesInk,
   header: true,
   scale: [COLORS.exp1, COLORS.exp2, COLORS.exp3, COLORS.exp4, COLORS.exp5],
+  palette: EXPENSES_PALETTE,
 };
 
 export const TODO_LOOK: AppLook = {
@@ -506,9 +556,10 @@ export const TODO_LOOK: AppLook = {
   accentInk: COLORS.todoInk,
   header: true,
   scale: BLUE_SCALE,
+  palette: TODO_PALETTE,
 };
 
-/** Every other app's, and Home's "+" page: the bright blue Expenses had before v69, with no coloured header. */
+/** Every other app's: the bright blue Expenses had before v69, with no coloured header. */
 export const BLUE_LOOK: AppLook = {
   paper: COLORS.paper,
   paperClear: COLORS.paperClear,
@@ -518,6 +569,7 @@ export const BLUE_LOOK: AppLook = {
   accentInk: COLORS.b2,
   header: false,
   scale: BLUE_SCALE,
+  palette: BLUE_PALETTE,
 };
 
 /**
@@ -533,7 +585,101 @@ export const APPS_PAGE_LOOK: AppLook = {
   accentInk: COLORS.b2,
   header: false,
   scale: BLUE_SCALE,
+  palette: BLUE_PALETTE,
 };
+
+/**
+ * Home's apps page (`poc.html` v70 `.hp-panel`, `.dofirst`, the founder's of 11 to 16 Nov), light and dark: the grey
+ * panel behind the header and Up next (`panel`, its foot rounded), the header's white "‹ Home ›" pill (`pill`), Up next's
+ * solid card with a 1 pt outline (`card`, `rim`), its words (`ink`, `ink2`, `ink3`), its badge's fill (`badge`; a late one
+ * keeps it, its words in `late`, 4.5:1 on it), its grey buttons (`button`), the ring of "Done"'s tick before it's ticked
+ * (`tickRing`), the skeleton's shimmer (`sk`, its light `skHi`) and the reminder menu's glass (`menu`, its hairline `hair`).
+ */
+export type UpNextInk = {
+  panel: string;
+  pill: string;
+  card: string;
+  rim: string;
+  ink: string;
+  ink2: string;
+  ink3: string;
+  badge: string;
+  late: string;
+  button: string;
+  buttonDown: string;
+  tickRing: string;
+  sk: string;
+  skHi: string;
+  menu: string;
+  hair: string;
+};
+
+export const UP_NEXT_LIGHT: UpNextInk = {
+  panel: "#f2f2f4",
+  pill: "#ffffff",
+  card: "#ffffff",
+  rim: "#e5e5e8",
+  ink: "#0a0a0a",
+  ink2: "#52525b",
+  ink3: "#6b6b73",
+  badge: "#f0f0f2",
+  late: "#b22020",
+  button: "#f6f6f7",
+  buttonDown: "rgba(10, 10, 10, 0.08)",
+  tickRing: "#c4c4cc",
+  sk: "#ececef",
+  skHi: "#f7f7f9",
+  menu: "rgba(255, 255, 255, 0.86)",
+  hair: "rgba(0, 0, 0, 0.08)",
+};
+
+export const UP_NEXT_DARK: UpNextInk = {
+  panel: "#1b1b1e",
+  pill: "#26262b",
+  card: "#26262b",
+  rim: "rgba(255, 255, 255, 0.14)",
+  ink: "#f4f4f5",
+  ink2: "#b6b6bd",
+  ink3: "#93939c",
+  badge: "#34343a",
+  late: "#f78b8b",
+  button: "#2c2c30",
+  buttonDown: "rgba(244, 244, 245, 0.08)",
+  tickRing: "#5a5a63",
+  sk: "#34343a",
+  skHi: "#414148",
+  menu: "rgba(44, 44, 48, 0.9)",
+  hair: "rgba(255, 255, 255, 0.06)",
+};
+
+/** Home's apps page's neutrals in the system's scheme (the app is light-only today: `app.config.ts` userInterfaceStyle). */
+export function useUpNextInk(): UpNextInk {
+  return useColorScheme() === "dark" ? UP_NEXT_DARK : UP_NEXT_LIGHT;
+}
+
+/** "Done"'s tick once ticked: To-do's own orange, as its rows' ticks fill (`poc.html` .df-done.on .df-ck). */
+export const TICK_FILL = COLORS.paperTodo;
+
+/**
+ * The small pictures in empty spaces (ui/EmptyArt.tsx, `poc.html` v70 ART): a soft blob, a card, its lines and the accent
+ * (sparkles, ticks, the dashed "+"), light and dark; and the fixed colours the pictures' apps and sun are drawn in.
+ */
+export type ArtInk = { blob: string; card: string; line: string; accent: string };
+export const ART_LIGHT: ArtInk = { blob: "#e8efff", card: "#ffffff", line: "#c6d6ff", accent: "#185aff" };
+export const ART_DARK: ArtInk = { blob: "#1a2346", card: "#26262b", line: "#3a4a7a", accent: "#6b97ff" };
+export const ART_FIXED = {
+  white: "#ffffff",
+  expenses: EXPENSES_PALETTE.steps[0],
+  expensesDot: EXPENSES_PALETTE.steps[2],
+  todo: TODO_PALETTE.steps[0],
+  calendarTop: COLORS.paperTodo,
+  sun: TODO_PALETTE.steps[3],
+} as const;
+
+/** The pictures' ink in the system's scheme. */
+export function useArtInk(): ArtInk {
+  return useColorScheme() === "dark" ? ART_DARK : ART_LIGHT;
+}
 
 /** Every look, in a fixed order: Home fades its dock into each by how much of it is on show. */
 export const APP_LOOKS: readonly AppLook[] = [EXPENSES_LOOK, TODO_LOOK, BLUE_LOOK, APPS_PAGE_LOOK];

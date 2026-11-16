@@ -95,22 +95,45 @@ Sep 630, Oct 300.
 
 - **Header:** logo sphere (the wordmark's "o", never the "s" avatar), app name 29/34, ‹ › on the right. Date below in
   lighter grey, 17/22.
-- **The apps page** (`appsGrid`), a first page left of the first app; a swipe right from the first app or ‹ reaches
-  it, and Home still opens on the first app. The dots count it. "storelah" where an app's name goes, ‹ greyed, no "Open"
-  and no receipt: the page and the dock's fade are its own white, and the fade glides to the next app's paper as the
-  pager moves.
-  - **"Notifications"** (17/22 semibold, ink), then what's due across the apps, as iOS draws a notification: a rounded
-    20 px card on `--surface`, no border, 72 high, 8 apart; a 38 px white tile (radius 10, faint shadow) with the app's
-    emoji (📝 To-do, 💸 Expenses); the app's name small and grey; when on the right ("13 Nov" in red for overdue, "8 pm",
-    "Today", "Tomorrow, 8 pm"); the subject bold; one line of detail, ellipsed. A to-do's detail is just its list,
-    "Work" or "Personal". Three show; the rest scroll, snapping to whole rows, fading at the foot. "Nothing due today."
-    with none. A tap opens the app. What the list holds is the templates' notification rules: each overdue to-do, oldest
-    first, then each due today by its time (tomorrow's once today's are done), each commitment leaving today, a limit
-    passed today.
-  - **"Apps"**, then one card per app, two a row: its colour (Expenses' cyan, To-do's orange) with a soft circle
-    pattern and a shine, 172 high, radius 24; its line icon and name in white; one big figure 34/38 with its caption
-    ("RM 21" left today, "4" due today); a white pill at its foot ("9 days to payday", "1 overdue" or "Nothing overdue").
-    A tap opens the app.
+- **The apps page** (`appsGrid`), Home's first page and where it opens; a swipe right from the first app or ‹ reaches
+  it, and the pager ends at the last app (no "+" page). The dots count it. "storelah" where an app's name goes, and
+  "‹ Home ›" in one white pill 38 high, ‹ greyed; no "Open" and no receipt. The date sits about 14 px under the name's
+  baseline, and the header is the same height on every page.
+  - **The panel:** the header and Up next sit on a light grey (`#f2f2f4`, dark `#1b1b1e`) with a 32 px rounded foot;
+    the header's grey fades to the page's white as the pager slides to the first app and comes back as it returns.
+  - **Up next:** what most needs doing now, one card at a time. A solid white card (dark `#26262b`), 1 px outline
+    (`#e5e5e8`; white 14% dark), radius 26, no shadow. Top left the app's name (16/22, ink-2); top right the app's
+    palette as five quarter rings (radii 55/44/33/22/11, darkest outermost) under an "i of n" pill (13/24 medium).
+    The title 22/28 semibold, two lines at most; a badge under it when it's due (24 high, radius 8, `#f0f0f2`, 13/24
+    medium; a late one keeps the grey, its words red at 4.5:1). Then grey buttons 48 high, radius 16, 18/24 medium: a
+    to-do has "Done" (To-do's tick circle), "Remind me" and one ‹ › control (two 42 wide halves); an Expenses item has
+    "Remind me" and ‹ ›. Done fills the circle in `#f76707` with a popping tick and strikes the title; 0.56 s later the
+    to-do is ticked, the next card rises, and "Done · Undo" shows. Remind me opens a pull-down menu under it, "10
+    minutes", "30 minutes", "1 hour" (no title), hiding the item that long with "Reminder in 30 minutes · Undo".
+    Tapping the card's words opens its app.
+  - **What it holds, in order:** overdue to-dos ("Overdue since 13 Nov", late); then Expenses: today's spending at
+    or past its limit ("You're over today's limit" / "RM 4 over today", late, or "You've hit today's limit"), at 75% or
+    more ("Close to today's limit" / "RM 5 left today"), and a pay month running over plan ("RM 118 over plan so far"
+    / "Now RM 21 a day"); then today's to-dos (tomorrow's when today has none) and commitments leaving today.
+  - **The stack:** one or two cards under the one shown (12/26 in, 10/20 lower); the one directly under is a skeleton
+    of a card with a soft shimmer, never a blank card. 18 under the stack always, so the panel never changes height.
+    Dragging the card sideways moves it 1:1 with a slight tilt and shows the card beneath; past 60 px it flies off to
+    the left and the next rises out of the stack; going back, it sinks in and the one before flies in from the left;
+    short drags spring back. ‹ ›, Done and Remind me move it the same way. A drag on the card never pages Home.
+  - **All clear:** "Today" / "You're clear for today." with a small picture of a list ticking itself on a soft blob,
+    sparkles twinkling, on the right; a full card's height (196).
+  - **"Apps"** (20/25 semibold), then one card per app, two a row, 196 high, radius 24, in its palette: the darkest
+    step the card and four quarter rings rippling in from the top-right (68/52/36/20, lightest at the corner).
+    Expenses `#03045e #0077b6 #00b4d8 #90e0ef #caf0f8`; To-do `#cc5803 #e2711d #ff9505 #ffb627 #ffc971` (with a 12%
+    dark shade on the text side so its white words reach 4.5:1). Its line icon (22) and name (20/25), one figure
+    (40/44) over its caption, and one action on a darker strip: Expenses "Add a spend +" opens the add-spend drawer;
+    To-do a ring and the nearest day's first to-do, which ticks it, the figure counting that day ("4 due today", "1 due
+    tomorrow", "1 due Tue 17"), else "Open list". A tap elsewhere opens the app.
+  - **Add an app:** a soft grey card with a small moving picture (two app cards and a dashed "+" card on a blob,
+    sparkles), opening the **Templates** page: a back button, "Templates" (32/38), "Ready-made apps. Pick one and start
+    adding." (16/22, ink-3), one card per template in its palette (name 22/28, one line, "Added" when she has it),
+    "More templates soon." A card opens its template page; back goes through the list to Home.
+  - Pictures, the shimmer and the bobbing stop under Reduce Motion; the card's fly and tilt become a cross-fade.
 - **One slide per app**, on a finger-following pager: its cards, its dots and "Open ›", and its receipt move together,
   so a swipe anywhere moves to the next app. Each slide is its own height, easing 250 ms. Expenses shows the pay month's
   sentence first (as on the app page, this cycle's; either chip opens the app page), then two cards: Today, then Daily
@@ -126,10 +149,12 @@ Sep 630, Oct 300.
 
 ### The app page's header
 
-From the top of the screen down through the switch, the app's page is one block of the app's colour (`--paper`:
-Expenses' cyan, To-do's orange): the status bar, the bar (back; Connect Claude and the gear for Settings), the big title
-and "Overview | Data", all white on it. Below the switch the page is the normal page. Scrolled, the bar keeps a glass of
-the same colour. One rule for every app; each brings only its colour.
+From the top of the screen down through the switch, the app's page is one block of its Home card's palette (v70):
+its darkest step (Expenses `#03045e`, To-do `#cc5803`) with the other four rippling in from the bar's top-right corner
+as quarter rings (100/76/52/28, lightest at the corner): the status bar, the bar (back; Connect Claude and the gear for
+Settings), the big title and "Overview | Data", all white on it, the switch's track white 16% on the navy and black 18%
+on the orange so its words read 4.5:1. Below the switch the page is the normal page. Scrolled, the bar keeps a glass of
+the same colour with its rings. One rule for every app; each brings only its palette. The receipts keep their colours.
 
 Every round button there (back, Claude, the gear) is one glass: a translucent fill, a blur of what is behind it, a
 hairline highlight on its top edge. On the coloured header it is a frosted white (80%) with dark icons.
