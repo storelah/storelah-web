@@ -49,7 +49,7 @@ let mockPhase: "idle" | "recording" = "idle";
 let mockCards: CaptureCard[] = [];
 jest.mock("@/features/capture/Dock", () => {
   const { makeMutable } = jest.requireActual<typeof import("react-native-reanimated")>("react-native-reanimated");
-  const meter = { level: makeMutable(0), levels: makeMutable([]), shift: makeMutable(1) };
+  const meter = { levels: makeMutable([]), shift: makeMutable(1) };
   return { useDock: () => ({ phase: mockPhase, queue: null, meter }) };
 });
 jest.mock("@/features/capture/queue", () => ({ useCaptureCards: () => mockCards }));
@@ -681,6 +681,36 @@ describe("Home", () => {
     expect(within(shown).getByText("Saved to Expenses")).toBeOnTheScreen();
     expect(within(shown).getByTestId("home-saved-tick")).toBeOnTheScreen();
     act(() => useLanding.getState().clear("s1"));
+  });
+
+  it("sets a saved row down only in its own app's list, and lets its card go when the row goes before it bins", () => {
+    const saved = (key: string, appSlug: string) =>
+      ({
+        key,
+        kind: "text",
+        heard: "teh tarik ringgit two",
+        state: "filed",
+        createdAt: 0,
+        result: {
+          capture: { entries: [{ item: "Teh tarik", amount: 2 }] },
+          collection: { label: "Expenses", appSlug, fields: [{ key: "item", type: "text" }] },
+        },
+      }) as unknown as CaptureCard;
+    mockCards = [saved("s2", "money"), saved("s3", "todos")];
+    show();
+    act(() => {
+      for (const key of ["s2", "s3"]) {
+        useLanding.getState().set(key);
+        useLanding.getState().show(key);
+      }
+    });
+    expect(screen.getByTestId("job-card-s2")).toBeOnTheScreen();
+    // To-dos' saved capture is never a row in Money's list.
+    expect(screen.queryByTestId("job-card-s3", { includeHiddenElements: true })).toBeNull();
+    // Home stops drawing the list before the row has binned: its card (hidden while the row stood in for it) goes too.
+    screen.unmount();
+    expect(useLanding.getState().rows).toEqual({ s3: "shown" });
+    act(() => useLanding.getState().clear("s3"));
   });
 
   it("turns into the listening card after a tap on the mic on an app's page", () => {

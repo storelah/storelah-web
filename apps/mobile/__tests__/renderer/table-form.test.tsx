@@ -5,7 +5,6 @@ import type { ReactNode } from "react";
 import type { ComponentType, ConfigOf } from "@storelah/shared/registry/components";
 
 import { VIEWS, type Collection, type RenderCtx } from "@/renderer/views";
-import { usePendingStore } from "@/store/pending";
 
 jest.mock("@/lib/auth/client", () => ({ authClient: { getCookie: jest.fn(async () => "storelah.session=abc") } }));
 
@@ -111,7 +110,6 @@ function draw<K extends ComponentType>(type: K, data: unknown, ctx: RenderCtx<Co
 
 beforeEach(() => {
   fetchMock.mockReset();
-  usePendingStore.getState().clear();
 });
 afterEach(() => client?.clear());
 
@@ -145,12 +143,6 @@ describe("table view", () => {
     expect(screen.getByTestId("card-k1-count")).toHaveTextContent("2 entries");
     // No selection on a table component: rows are not buttons.
     expect(screen.queryByTestId("row-r1")).toBeNull();
-  });
-
-  it("shows no pending rows, this phone's own included", () => {
-    usePendingStore.getState().add({ captureId: "mine", collectionId: "col-1", heard: "gas 30" });
-    draw("table", { initial: page, total: 1 }, ctxFor({ collection: "bills", columns: ["payee"] }));
-    expect(screen.queryByText(/^Saving…/)).toBeNull();
   });
 });
 

@@ -1,20 +1,20 @@
 // The voice level as the dock draws it (src/features/capture/meter.ts): the waveform's rolling window and bar
-// geometry, the orb's four bars, and the hook that subscribes to the recorder only while recording.
+// geometry, and the hook that subscribes to the recorder only while recording.
 import { act, renderHook } from "@testing-library/react-native";
 
 import {
-  ORB_BARS,
   SILENCE,
   WAVE_BARS,
   WAVE_GAP,
-  WAVE_HEIGHT,
-  WAVE_WIDTH,
-  orbBar,
   pushLevel,
   useVoiceMeter,
   waveBars,
   type LevelSource,
 } from "@/features/capture/meter";
+
+/** A box as large as the web's waveform (320 × 72): wide enough for the newest bar to show half scrolled in. */
+const WAVE_WIDTH = 320;
+const WAVE_HEIGHT = 72;
 
 describe("pushLevel", () => {
   it("keeps the last WAVE_BARS readings, newest at the right, clamped to 0..1", () => {
@@ -50,10 +50,6 @@ describe("on the UI thread", () => {
     );
     expect(onUiThread(waveBars)(levels, 0.5, 300, WAVE_HEIGHT, 4)).toEqual(waveBars(levels, 0.5, 300, WAVE_HEIGHT, 4));
   });
-
-  it("draws the orb's bars", () => {
-    expect(onUiThread(orbBar)(2, 0.6)).toEqual(orbBar(2, 0.6));
-  });
 });
 
 describe("waveBars", () => {
@@ -83,18 +79,6 @@ describe("waveBars", () => {
   });
 });
 
-describe("orbBar", () => {
-  it("rests at the web's sizes and stretches about its centre by its reach at full voice", () => {
-    ORB_BARS.forEach((b, i) => {
-      const rest = orbBar(i, 0);
-      expect(rest).toEqual({ x: b.x, y: b.cy - b.h / 2, width: 8, height: b.h });
-      const loud = orbBar(i, 5);
-      expect(loud.height).toBeCloseTo(b.h * (1 + b.reach));
-      expect(loud.y + loud.height / 2).toBeCloseTo(b.cy);
-    });
-  });
-});
-
 describe("useVoiceMeter", () => {
   function source() {
     let cb: ((l: number) => void) | null = null;
@@ -119,14 +103,12 @@ describe("useVoiceMeter", () => {
       s.emit(0.4);
       s.emit(0.9);
     });
-    expect(result.current.level.get()).toBe(0.9);
     expect(result.current.levels.get().slice(-2)).toEqual([0.4, 0.9]);
     // The scroll has run to its resting place (the mock jumps animations to their end).
     expect(result.current.shift.get()).toBe(1);
 
     rerender({ active: false });
     expect(s.off).toHaveBeenCalledTimes(1);
-    expect(result.current.level.get()).toBe(0);
     expect(result.current.levels.get()).toEqual(SILENCE);
   });
 

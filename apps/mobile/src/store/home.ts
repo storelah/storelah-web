@@ -61,11 +61,6 @@ export const useHomeStore = create<HomeState>()((set) => ({
   },
 }));
 
-/** Home is in front (the dock draws its states inside it). */
-export function useHomeFocused(): boolean {
-  return useHomeStore((s) => s.focused);
-}
-
 /** Home is in front and its Today card draws its list (a saved capture of the app shown is set down in it). */
 export function useHomeRows(): boolean {
   return useHomeStore((s) => s.focused && s.inline);

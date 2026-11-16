@@ -193,7 +193,7 @@ export function HomeScreen() {
   // A tap on the mic on an app's page listens in its band (a hold has its drawer; the apps and "+" pages veil).
   const listening = useDockListening() === "listening" && !!app;
   // A saved capture's row is Home's only while it draws its list: under a pushed screen (or on Notifications) the
-  // floating card flies into its app instead, and a hidden row must not dismiss a card that is still on its way.
+  // floating card flies into its app instead, and a row already set down goes, taking its card (TodayCard's JobRow).
   const here = useHomeRows();
   const all = useCaptureCards(queue);
   const cards = here ? all : NO_CARDS;
@@ -245,7 +245,7 @@ export function HomeScreen() {
       followed.current.add(card.key);
       const at = apps.findIndex((a) => a.slug === slug);
       if (at < 0) continue;
-      if (bringHomeForward(navigation as never, useHomeStore.getState().focused)) choose(at + 1, true);
+      if (bringHomeForward(navigation, useHomeStore.getState().focused)) choose(at + 1, true);
     }
   }, [all, phase, apps, choose, navigation]);
 

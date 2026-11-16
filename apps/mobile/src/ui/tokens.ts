@@ -321,26 +321,6 @@ export function AppThemeProvider({ theme, children }: { theme: AppTheme | null; 
   return createElement(AppThemeContext.Provider, { value: tokens }, children);
 }
 
-/** The capture orb's glass (web GlassOrb.tsx): a fixed brand blue on every app colour. */
-export const ORB = {
-  /** The bars: a softer white, and the shadow that sits them a hair above the glass. */
-  bar: "rgba(222, 232, 255, 0.86)",
-  barShadow: "rgba(0, 4, 30, 0.45)",
-  /** The soft line round the rim, brightest at the top left (`.orb::after`, clockwise from twelve). */
-  rimLight: [
-    "rgba(215, 228, 255, 0.2)",
-    "rgba(215, 228, 255, 0.04)",
-    "rgba(215, 228, 255, 0.26)",
-    "rgba(215, 228, 255, 0.04)",
-    "rgba(215, 228, 255, 0.46)",
-    "rgba(215, 228, 255, 0.2)",
-  ],
-  rimPositions: [0, 80 / 360, 140 / 360, 205 / 360, 310 / 360, 1],
-  shineClear: "#ffffff00",
-  /** Under the mic and its stop button: a lift, and a soft blue glow beneath. No ring. */
-  halo: "0 2px 3px rgba(0, 0, 0, 0.45), 0 10px 18px -6px rgba(0, 0, 0, 0.7), 0 14px 24px -8px rgba(24, 90, 255, 0.6)",
-} as const;
-
 /**
  * The recording veil (web CaptureDock: `bg-bg/70 backdrop-blur-xl`): the page steps back behind the orb. `wash` sits on
  * the blur; `solid` stands in for it where there is no blur (Android, Reduce Transparency).
@@ -364,10 +344,11 @@ export function useSchemed<T>(look: Schemed<T>): T {
 
 /**
  * The dock (`poc.html` v70 `--dock-*`, .dpill, .tb, .orb): a light glass pill of three round buttons, Apps and the bell
- * in a faint white, a white mic disc between them (white in the dark too, its glyph in ink). `ring` keeps the bell's red
- * dot apart from the button under it.
+ * in a faint white, a white mic disc between them (white in the dark too, its glyph in ink). `blur`: the iOS material
+ * under the pill's tint; `ring` keeps the bell's red dot apart from the button under it.
  */
 export const DOCK: Schemed<{
+  blur: "systemChromeMaterialLight" | "systemChromeMaterialDark";
   pill: string;
   solid: string;
   edge: string;
@@ -377,6 +358,7 @@ export const DOCK: Schemed<{
   ring: string;
 }> = {
   light: {
+    blur: "systemChromeMaterialLight",
     pill: "rgba(236, 236, 240, 0.86)",
     solid: "#ececf0",
     edge: "rgba(0, 0, 0, 0.05)",
@@ -386,6 +368,7 @@ export const DOCK: Schemed<{
     ring: "#ececf0",
   },
   dark: {
+    blur: "systemChromeMaterialDark",
     pill: "rgba(44, 44, 48, 0.86)",
     solid: "#2c2c30",
     edge: "rgba(255, 255, 255, 0.08)",
@@ -495,7 +478,7 @@ export function heatShade(
  * (DarkInkProvider), so Text, Icon and Chip read correctly inside it without knowing where they sit.
  */
 export const HOME = {
-  /** The band under the sheet, the Today card on it, and the raised fills inside (the "Aa" badge, a stop button). */
+  /** The band under the sheet, the Today card on it, and the raised fills inside (a dark pill, the save moment's paper). */
   band: "#0a0a0a",
   card: "#1c1c1e",
   raised: "#2c2c2e",
@@ -504,16 +487,8 @@ export const HOME = {
   /** The "Listening" word's sweep: a soft grey with a white highlight passing through it. */
   shinyBase: "#b5b5b5",
   shinyLight: "#ffffff",
-  /** The stop button's top highlight and its rim (the orb's halo stays around it). */
-  stopShine: "rgba(255, 255, 255, 0.10)",
-  stopRim: "#8fdcffb3",
-  /** A hairline on the dark ground (the "Aa" badge's edge). */
+  /** A hairline on the dark ground (a dark glass pill's edge). */
   hairline: "rgba(255, 255, 255, 0.10)",
-  /**
-   * A dark wash over the dock's glass: the dark material alone turns a mid grey over a white page; with it the pill is
-   * the same near-black over Home's band (rgb 20) and a dark smoke over a white app page (about rgb 67), as the mock has.
-   */
-  dockTint: "rgba(20, 20, 20, 0.65)",
   /**
    * The bottom scroll edge where a list on the band runs under the floating bar (Notifications, TabBarEdge): the band's
    * black (rgb 10, 10, 10), clear a little above the bar, at about half strength by the bar's top edge, and solid by
@@ -522,8 +497,6 @@ export const HOME = {
   edge: "linear-gradient(to bottom, rgba(10, 10, 10, 0) 0%, rgba(10, 10, 10, 0.14) 12%, rgba(10, 10, 10, 0.45) 25%, rgba(10, 10, 10, 0.8) 45%, rgba(10, 10, 10, 0.96) 70%, #0a0a0a 100%)",
   /** The paper faded in behind the dock on Home (FloatingTabBar's DockFade): clear at its top, the paper's blue at the foot. */
   dockFade: `linear-gradient(to bottom, ${COLORS.paperClear} 0%, ${COLORS.paper} 100%)`,
-  /** The dot under the tab in front (`poc.html` .tb.on .cur). */
-  dockDot: "#6b97ff",
   /** The apps page's rows' white tile and its faint shadow (`poc.html` .nic). */
   noteTileShadow: "0 1px 2px rgba(0, 0, 0, 0.08), 0 0 0 0.5px rgba(0, 0, 0, 0.05)",
   /** The foot of the apps page's list fading into the page while more is under it (`poc.html` .notes.more's mask). */

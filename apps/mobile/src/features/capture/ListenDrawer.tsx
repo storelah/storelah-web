@@ -9,10 +9,10 @@
 // It takes no touches (pointerEvents none): the finger that holds the mic keeps its press however the drawer rises
 // over it, and nothing under it can end the hold.
 import { StyleSheet, View, useWindowDimensions } from "react-native";
-import Animated, { Easing, FadeIn, FadeOut, Keyframe, useReducedMotion } from "react-native-reanimated";
+import Animated, { Easing, Keyframe, useReducedMotion } from "react-native-reanimated";
 
 import { ShinyWord, LiveWords, useElapsed } from "@/features/home/Listening";
-import { KEEP_UNDER_REDUCE_MOTION } from "@/ui/motion";
+import { FADE_IN, FADE_OUT } from "@/ui/motion";
 import { Text } from "@/ui/Text";
 import { FONTS, MIC_DRAWER, MIC_DRAWER_SHADOW, useSchemed } from "@/ui/tokens";
 
@@ -36,9 +36,6 @@ const DRAWER_OUT = new Keyframe({
   0: { opacity: 1, transform: [{ translateY: 0 }, { scale: 1 }] },
   100: { opacity: 0, transform: [{ translateY: 64 }, { scale: 0.18 }], easing: Easing.bezier(0.4, 0, 0.6, 1) },
 }).duration(DRAWER_OUT_MS);
-// Under Reduce Motion it only fades in and out where it stands.
-const DRAWER_FADE_IN = FadeIn.duration(200).reduceMotion(KEEP_UNDER_REDUCE_MOTION);
-const DRAWER_FADE_OUT = FadeOut.duration(150).reduceMotion(KEEP_UNDER_REDUCE_MOTION);
 
 /** "Listening" in the drawer: the headline role (17/22 semibold). */
 const DRAWER_WORD = { fontSize: 17, lineHeight: 22 };
@@ -52,8 +49,9 @@ export function ListenDrawer({ meter, bottom }: { meter: Pick<VoiceMeter, "level
   return (
     <Animated.View
       pointerEvents="none"
-      entering={reduced ? DRAWER_FADE_IN : DRAWER_IN}
-      exiting={reduced ? DRAWER_FADE_OUT : DRAWER_OUT}
+      // Under Reduce Motion it only fades in and out where it stands.
+      entering={reduced ? FADE_IN : DRAWER_IN}
+      exiting={reduced ? FADE_OUT : DRAWER_OUT}
       accessibilityLabel="Listening"
       testID="mic-drawer"
       style={[styles.drawer, { bottom, backgroundColor: look.bg }]}

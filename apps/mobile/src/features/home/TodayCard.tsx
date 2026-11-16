@@ -300,9 +300,10 @@ export function TodayCard({
   const kept = list.items.filter((i) => !fresh.gone.has(i.id) && !left.has(i.id));
   // Until the list is read it is built from nothing: no empty line before it lands.
   const read = recent ? recent.read : !!collection && !loading && !failedRead;
-  // Only a saved capture being set down here is a row (newest first); one on its way is the floating card.
+  const slug = bundle?.app.slug ?? "";
+  // Only a saved capture of this app being set down here is a row (newest first); one on its way is the floating card.
   const landing = useLanding((s) => s.rows);
-  const jobs = cards.filter((c) => c.state === "filed" && landing[c.key]).reverse();
+  const jobs = cards.filter((c) => c.state === "filed" && landing[c.key] && cardAppSlug(c) === slug).reverse();
   // A card being set down lands at the top of the list: the list comes back to its top for it, as the board's does.
   const landingCount = jobs.length;
   const landedBefore = useRef(0);
@@ -311,7 +312,6 @@ export function TodayCard({
     landedBefore.current = landingCount;
   }, [landingCount]);
   const total = summary.data?.total;
-  const slug = bundle?.app.slug ?? "";
   const tableKey = collection?.key ?? "";
   // A template's table opens its row in its drawer, over Home. Others open the entry's sheet. The row is kept with its
   // app, so another app shown (by its dot, or a capture landing there) closes the drawer and it doesn't come back. A
@@ -983,8 +983,16 @@ const JobRow = memo(function JobRow({ card, onDismiss, listAt }: JobRowProps) {
   const slug = cardAppSlug(card);
   const ending = cardEnding(card) ?? "filed";
 
-  // Where the card finds it: registered once laid out, gone with it.
-  useEffect(() => () => setLandingRow(card.key, null), [card.key]);
+  // Where the card finds it: registered once laid out, gone with it. A row that goes before it has binned (Home showed
+  // another app or page, or went behind one; a recording began over the list) takes its card with it: the entry is
+  // saved, and the card, hidden while its row stands in for it, would otherwise never be seen or let go of.
+  useEffect(
+    () => () => {
+      setLandingRow(card.key, null);
+      if (useLanding.getState().rows[card.key]) dismissCard(card.key, latest.current);
+    },
+    [card.key, latest],
+  );
   const onLayout = useCallback(() => setLandingRow(card.key, self.current), [card.key, self]);
 
   const opacity = useSharedValue(0);

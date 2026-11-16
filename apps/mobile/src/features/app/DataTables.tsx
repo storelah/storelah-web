@@ -6,8 +6,8 @@
 // the identifying column pinned, the rest scrolling sideways), newest insert first. A capture still being filled in
 // has no row here (the capture card says how far it has got); once it lands the rows are read again (the collection's
 // summary, GET /api/collections/[id]/summary). A row opens its entry in a sheet (app/record/[id].tsx), where it is
-// edited and deleted. The last table picked is kept per app until the app is closed. A table once shown stays mounted, hidden, while
-// another is picked, so it keeps its place and its search.
+// edited and deleted. The last table picked is kept per app until the app is closed. A table once shown stays mounted,
+// hidden, while another is picked, so it keeps its place and its search.
 import { useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "expo-router";
 import { useEffect, useMemo, useRef, useState } from "react";

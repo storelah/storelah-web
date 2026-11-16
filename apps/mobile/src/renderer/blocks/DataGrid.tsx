@@ -6,7 +6,7 @@
 // insert first. A row is one button (both halves): `onRowPress` opens it. Every column, its width and each cell's words
 // come from the fields as data (grid.ts), so any table draws through it.
 import { memo, useMemo } from "react";
-import { ActivityIndicator, ScrollView, StyleSheet, View } from "react-native";
+import { ScrollView, StyleSheet, View } from "react-native";
 
 import { Icon } from "@/ui/Icon";
 import { PressableScale } from "@/ui/Pressable";
@@ -27,15 +27,12 @@ import {
 } from "../grid";
 
 export type GridRow = { id: string; seq: number; data: Record<string, unknown> };
-/** A row on its way in (a capture still being saved): a spinner in the ID gutter and its words in the pinned column. */
-export type GridPending = { key: string; text: string };
 
 const G = WIDGET.grid;
 
 export type DataGridProps<R extends GridRow> = {
   fields: readonly GridField[];
   rows: readonly R[];
-  pending?: readonly GridPending[];
   loading?: boolean;
   /** Shown in place of rows when there are none. */
   emptyText?: string;
@@ -46,7 +43,6 @@ export type DataGridProps<R extends GridRow> = {
 export function DataGrid<R extends GridRow>({
   fields,
   rows,
-  pending = [],
   loading = false,
   emptyText = "No entries yet.",
   onRowPress,
@@ -87,24 +83,6 @@ export function DataGrid<R extends GridRow>({
             {head(null, GRID.id, "id")}
             {pinned ? head(pinned, GRID.pinned, pinned.key) : null}
           </View>
-          {pending.map((p) => (
-            <View
-              key={p.key}
-              style={styles.row}
-              accessible
-              accessibilityLabel={p.text}
-              accessibilityState={{ busy: true }}
-            >
-              <View style={[styles.cell, styles.body, line, { width: GRID.id }]}>
-                <ActivityIndicator size="small" color={ink.ink3} />
-              </View>
-              <View style={[styles.cell, styles.body, line, { width: GRID.pinned }]}>
-                <Text tone="ink3" style={G.cellText} numberOfLines={1}>
-                  {p.text}
-                </Text>
-              </View>
-            </View>
-          ))}
           {sorted.map((r) => (
             <RowHalf
               key={r.id}
@@ -130,13 +108,6 @@ export function DataGrid<R extends GridRow>({
         >
           <View>
             <View style={styles.row}>{rest.map((f, i) => head(f, widths[i], f.key))}</View>
-            {pending.map((p) => (
-              <View key={p.key} style={styles.row}>
-                {rest.map((f, i) => (
-                  <View key={f.key} style={[styles.cell, styles.body, line, { width: widths[i] }]} />
-                ))}
-              </View>
-            ))}
             {sorted.map((r) => (
               <RowHalf key={r.id} row={r} onPress={onRowPress} hidden>
                 {rest.map((f, i) => (
@@ -153,7 +124,7 @@ export function DataGrid<R extends GridRow>({
             <Skeleton key={w} width={`${w}%`} height={12} />
           ))}
         </View>
-      ) : sorted.length === 0 && pending.length === 0 ? (
+      ) : sorted.length === 0 ? (
         <Text tone="ink3" style={styles.empty} testID={`${testID}-empty`}>
           {emptyText}
         </Text>

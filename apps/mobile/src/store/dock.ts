@@ -18,7 +18,7 @@
 //     │                     └─ microphone failed: idle + note
 //     ├──tap (VoiceOver's activate: a whole tap): idle → recording·tap + start, recording → idle + send
 //     ├──up (no voice) or tap (no voice)──▶ typing ──send / close / Android back / tap / up──▶ idle
-//     └──toggleTyping (TextCapture, no entry on the dock any more)──▶ typing
+//     └──toggleTyping (TextCapture's close, an E2E build's "Type"; no "Aa" on the dock)──▶ typing
 import { create } from "zustand";
 
 /** A stop tap this soon after the start tap is ignored: a double tap or a bounce, not a finished entry. */
@@ -71,7 +71,7 @@ export type DockEvent =
   | { type: "hold"; now: number }
   /** That finger lifted (or its touch was cancelled). */
   | { type: "up"; now: number; voice: boolean }
-  /** Type instead (or back from typing): TextCapture's close; the dock has no "Aa" any more. */
+  /** Type instead (or back from typing): TextCapture's close, an E2E build's "Type"; the dock has no "Aa" any more. */
   | { type: "toggleTyping" }
   /** A typed entry was sent. */
   | { type: "textSent" }

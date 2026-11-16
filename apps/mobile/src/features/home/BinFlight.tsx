@@ -23,6 +23,7 @@ import { create } from "zustand";
 import { useDisplayPrefs } from "@/ui/display-prefs";
 import { haptic } from "@/ui/haptics";
 import type { WindowRect } from "@/ui/Menu";
+import { measureInWindow } from "@/ui/measure";
 import { EASE_IN_OUT, EASE_OUT, KEEP_UNDER_REDUCE_MOTION } from "@/ui/motion";
 import { TEXT_SCALE_CAP } from "@/ui/Text";
 import { COLORS, HOME, HOME_TEXT, RADII, SPACE, TEXT } from "@/ui/tokens";
@@ -55,21 +56,6 @@ export const useBin = create<BinStore>()((set, get) => ({
 
 const send = (event: BinEvent) => useBin.getState().send(event);
 
-/** The longest a measurement is waited for: past it the view counts as not on screen, so a row is never kept. */
-const MEASURE_WAIT_MS = 120;
-
-/** Measures a view in window coordinates; null when it is not laid out (or gone), or gives no answer in time. */
-function measure(view: View | null): Promise<WindowRect | null> {
-  return new Promise((resolve) => {
-    if (!view) return resolve(null);
-    const timer = setTimeout(() => resolve(null), MEASURE_WAIT_MS);
-    view.measureInWindow((x, y, width, height) => {
-      clearTimeout(timer);
-      resolve(width > 0 && height > 0 ? { x, y, width, height } : null);
-    });
-  });
-}
-
 /** The layer the paper is drawn in, and each app name it can land in (by slug); the latest registration wins. */
 let layer: View | null = null;
 const names = new Map<string, View>();
@@ -84,7 +70,7 @@ const relative = (rect: WindowRect, to: WindowRect): WindowRect => ({ ...rect, x
 export function useBinHandOff(): { ref: RefObject<View | null>; bin: (run: BinRun) => Promise<void> } {
   const ref = useRef<View>(null);
   const bin = useCallback(async ({ key, slug, title, reduced }: BinRun) => {
-    const [row, host] = await Promise.all([measure(ref.current), measure(layer)]);
+    const [row, host] = await Promise.all([measureInWindow(ref.current), measureInWindow(layer)]);
     if (!row || !host) return;
     send({ type: "start", run: { key, slug, title, reduced, from: relative(row, host) } });
   }, []);
@@ -129,7 +115,7 @@ const hasPaper = (state: BinState): state is Run =>
 /** Measures the name the ball is going into and aims it (the header's name, once the crumple is done). */
 async function aim(key: string, slug: string | null) {
   const target = slug ? (names.get(slug) ?? null) : null;
-  const [to, host] = await Promise.all([measure(target), measure(layer)]);
+  const [to, host] = await Promise.all([measureInWindow(target), measureInWindow(layer)]);
   send({
     type: "crumpled",
     key,

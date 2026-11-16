@@ -42,6 +42,7 @@ import { FAILED_STAY_MS, FILED_REST_MS } from "@/store/dock";
 import { homeListsApp } from "@/store/home";
 import { landingRow, useLanding } from "@/store/landing";
 import type { WindowRect } from "@/ui/Menu";
+import { measureInWindow } from "@/ui/measure";
 
 import { Percent, ProgressWave, usePacedProgress } from "./CaptureProgress";
 import { planFly, useFlight } from "./fly";
@@ -224,21 +225,6 @@ export function cardAppSlug(card: CaptureCard): string | null {
 
 type JobCardProps = { card: CaptureCard; onDismiss: (key: string) => void; reduced: boolean };
 
-/** The longest a measurement is waited for: past it the view counts as not on screen. */
-const MEASURE_WAIT_MS = 120;
-
-/** A view's box in window coordinates; null when it is not laid out (or gone), or gives no answer in time. */
-function measure(view: View | null): Promise<WindowRect | null> {
-  return new Promise((resolve) => {
-    if (!view) return resolve(null);
-    const timer = setTimeout(() => resolve(null), MEASURE_WAIT_MS);
-    view.measureInWindow((x, y, width, height) => {
-      clearTimeout(timer);
-      resolve(width > 0 && height > 0 ? { x, y, width, height } : null);
-    });
-  });
-}
-
 /** Setting down (`poc.html` micSetDown): the card becomes its row in SET_DOWN_MS, the row showing from ROW_SHOWS_MS. */
 export const SET_DOWN_MS = 420;
 export const ROW_SHOWS_MS = 300;
@@ -340,8 +326,8 @@ const JobCard = memo(function JobCard({ card, onDismiss, reduced }: JobCardProps
   // are measured as it turns green, so it starts on time from where the card and its app really are.
   useEffect(() => {
     if (!filed || !finished) return;
-    self.current?.measureInWindow((x, y, width, height) => {
-      from.current = width > 0 && height > 0 ? { x, y, width, height } : null;
+    void measureInWindow(self.current).then((rect) => {
+      from.current = rect;
     });
     if (slug) remeasureBinTarget(slug);
     let gone = false;
@@ -355,7 +341,7 @@ const JobCard = memo(function JobCard({ card, onDismiss, reduced }: JobCardProps
       const landing = useLanding.getState();
       landing.set(card.key);
       const row = await landingRow(card.key);
-      const [to, at] = await Promise.all([measure(row), measure(self.current)]);
+      const [to, at] = await Promise.all([measureInWindow(row), measureInWindow(self.current)]);
       if (gone) return;
       const { height } = Dimensions.get("window");
       // The row is drawn and in sight (not under the dock), and Home still lists the app: set down there.

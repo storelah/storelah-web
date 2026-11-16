@@ -23,7 +23,7 @@
 import { BlurView } from "expo-blur";
 import type { Tabs } from "expo-router";
 import { useState, type ComponentProps, type ReactNode } from "react";
-import { Platform, StyleSheet, View, useColorScheme } from "react-native";
+import { Platform, StyleSheet, View } from "react-native";
 import Animated, { useAnimatedReaction, useAnimatedStyle, type SharedValue } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Svg, { Path, Rect } from "react-native-svg";
@@ -86,7 +86,7 @@ export const ORB_SIZE = DOCK_BUTTON;
 export const DOCK_HEIGHT = TAB_BAR_HEIGHT;
 /** The ground behind the dock: over this much of the screen's foot. */
 export const DOCK_FADE = 80;
-/** The bell's red dot, and the ring of the bar's dark around it that keeps it apart from the glyph and the glass. */
+/** The bell's red dot, and the ring of the pill's grey around it that keeps it apart from the glyph and the button. */
 export const UNSAVED_DOT = 8;
 const UNSAVED_RING = 2;
 
@@ -273,7 +273,6 @@ export function FloatingTabBar({
 }: FloatingTabBarProps) {
   const reduceTransparency = useReduceTransparency();
   const look = useSchemed(DOCK);
-  const dark = useColorScheme() === "dark";
   const glass = Platform.OS === "ios" && !reduceTransparency;
   if (hidden) return null;
 
@@ -347,12 +346,7 @@ export function FloatingTabBar({
           >
             {glass ? (
               <View style={styles.clip}>
-                <BlurView
-                  testID="tab-bar-blur"
-                  intensity={40}
-                  tint={dark ? "systemChromeMaterialDark" : "systemChromeMaterialLight"}
-                  style={StyleSheet.absoluteFill}
-                />
+                <BlurView testID="tab-bar-blur" intensity={40} tint={look.blur} style={StyleSheet.absoluteFill} />
                 <View testID="tab-bar-tint" style={[StyleSheet.absoluteFill, { backgroundColor: look.pill }]} />
               </View>
             ) : null}

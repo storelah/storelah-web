@@ -359,115 +359,104 @@ exports[`FloatingTabBar is light blurred glass on iOS (snapshot) 1`] = `
           }
           testID="dock-mic-disc"
         >
-          <RNSVGSvgView
-            align="xMidYMid"
-            bbHeight={44}
-            bbWidth={44}
-            focusable={false}
-            height={44}
-            meetOrSlice={0}
-            minX={0}
-            minY={0}
-            style={
-              [
-                {
-                  "backgroundColor": "transparent",
-                  "borderWidth": 0,
-                },
-                {
-                  "flex": 0,
-                  "height": 44,
-                  "width": 44,
-                },
-              ]
-            }
+          <View
             testID="dock-mic-glyph"
-            vbHeight={100}
-            vbWidth={100}
-            width={44}
           >
-            <RNSVGGroup
-              fill={
-                {
-                  "payload": 4278190080,
-                  "type": 0,
-                }
+            <RNSVGSvgView
+              align="xMidYMid"
+              bbHeight={44}
+              bbWidth={44}
+              fill="#0a0a0a"
+              focusable={false}
+              height={44}
+              meetOrSlice={0}
+              minX={0}
+              minY={0}
+              style={
+                [
+                  {
+                    "backgroundColor": "transparent",
+                    "borderWidth": 0,
+                  },
+                  {
+                    "flex": 0,
+                    "height": 44,
+                    "width": 44,
+                  },
+                ]
               }
+              vbHeight={100}
+              vbWidth={100}
+              width={44}
             >
-              <RNSVGRect
+              <RNSVGGroup
                 fill={
                   {
                     "payload": 4278848010,
                     "type": 0,
                   }
                 }
-                height={18}
                 propList={
                   [
                     "fill",
                   ]
                 }
-                rx={4}
-                width={8}
-                x={28.5}
-                y={41}
-              />
-              <RNSVGRect
-                fill={
-                  {
-                    "payload": 4278848010,
-                    "type": 0,
+              >
+                <RNSVGRect
+                  fill={
+                    {
+                      "payload": 4278190080,
+                      "type": 0,
+                    }
                   }
-                }
-                height={30}
-                propList={
-                  [
-                    "fill",
-                  ]
-                }
-                rx={4}
-                width={8}
-                x={39.5}
-                y={33}
-              />
-              <RNSVGRect
-                fill={
-                  {
-                    "payload": 4278848010,
-                    "type": 0,
+                  height={18}
+                  rx={4}
+                  width={8}
+                  x={28.5}
+                  y={41}
+                />
+                <RNSVGRect
+                  fill={
+                    {
+                      "payload": 4278190080,
+                      "type": 0,
+                    }
                   }
-                }
-                height={42}
-                propList={
-                  [
-                    "fill",
-                  ]
-                }
-                rx={4}
-                width={8}
-                x={50.5}
-                y={32}
-              />
-              <RNSVGRect
-                fill={
-                  {
-                    "payload": 4278848010,
-                    "type": 0,
+                  height={30}
+                  rx={4}
+                  width={8}
+                  x={39.5}
+                  y={33}
+                />
+                <RNSVGRect
+                  fill={
+                    {
+                      "payload": 4278190080,
+                      "type": 0,
+                    }
                   }
-                }
-                height={24}
-                propList={
-                  [
-                    "fill",
-                  ]
-                }
-                rx={4}
-                width={8}
-                x={61.5}
-                y={38}
-              />
-            </RNSVGGroup>
-          </RNSVGSvgView>
+                  height={42}
+                  rx={4}
+                  width={8}
+                  x={50.5}
+                  y={32}
+                />
+                <RNSVGRect
+                  fill={
+                    {
+                      "payload": 4278190080,
+                      "type": 0,
+                    }
+                  }
+                  height={24}
+                  rx={4}
+                  width={8}
+                  x={61.5}
+                  y={38}
+                />
+              </RNSVGGroup>
+            </RNSVGSvgView>
+          </View>
         </View>
       </View>
     </View>
@@ -910,115 +899,104 @@ exports[`FloatingTabBar is opaque under Reduce Transparency, and follows the set
           }
           testID="dock-mic-disc"
         >
-          <RNSVGSvgView
-            align="xMidYMid"
-            bbHeight={44}
-            bbWidth={44}
-            focusable={false}
-            height={44}
-            meetOrSlice={0}
-            minX={0}
-            minY={0}
-            style={
-              [
-                {
-                  "backgroundColor": "transparent",
-                  "borderWidth": 0,
-                },
-                {
-                  "flex": 0,
-                  "height": 44,
-                  "width": 44,
-                },
-              ]
-            }
+          <View
             testID="dock-mic-glyph"
-            vbHeight={100}
-            vbWidth={100}
-            width={44}
           >
-            <RNSVGGroup
-              fill={
-                {
-                  "payload": 4278190080,
-                  "type": 0,
-                }
+            <RNSVGSvgView
+              align="xMidYMid"
+              bbHeight={44}
+              bbWidth={44}
+              fill="#0a0a0a"
+              focusable={false}
+              height={44}
+              meetOrSlice={0}
+              minX={0}
+              minY={0}
+              style={
+                [
+                  {
+                    "backgroundColor": "transparent",
+                    "borderWidth": 0,
+                  },
+                  {
+                    "flex": 0,
+                    "height": 44,
+                    "width": 44,
+                  },
+                ]
               }
+              vbHeight={100}
+              vbWidth={100}
+              width={44}
             >
-              <RNSVGRect
+              <RNSVGGroup
                 fill={
                   {
                     "payload": 4278848010,
                     "type": 0,
                   }
                 }
-                height={18}
                 propList={
                   [
                     "fill",
                   ]
                 }
-                rx={4}
-                width={8}
-                x={28.5}
-                y={41}
-              />
-              <RNSVGRect
-                fill={
-                  {
-                    "payload": 4278848010,
-                    "type": 0,
+              >
+                <RNSVGRect
+                  fill={
+                    {
+                      "payload": 4278190080,
+                      "type": 0,
+                    }
                   }
-                }
-                height={30}
-                propList={
-                  [
-                    "fill",
-                  ]
-                }
-                rx={4}
-                width={8}
-                x={39.5}
-                y={33}
-              />
-              <RNSVGRect
-                fill={
-                  {
-                    "payload": 4278848010,
-                    "type": 0,
+                  height={18}
+                  rx={4}
+                  width={8}
+                  x={28.5}
+                  y={41}
+                />
+                <RNSVGRect
+                  fill={
+                    {
+                      "payload": 4278190080,
+                      "type": 0,
+                    }
                   }
-                }
-                height={42}
-                propList={
-                  [
-                    "fill",
-                  ]
-                }
-                rx={4}
-                width={8}
-                x={50.5}
-                y={32}
-              />
-              <RNSVGRect
-                fill={
-                  {
-                    "payload": 4278848010,
-                    "type": 0,
+                  height={30}
+                  rx={4}
+                  width={8}
+                  x={39.5}
+                  y={33}
+                />
+                <RNSVGRect
+                  fill={
+                    {
+                      "payload": 4278190080,
+                      "type": 0,
+                    }
                   }
-                }
-                height={24}
-                propList={
-                  [
-                    "fill",
-                  ]
-                }
-                rx={4}
-                width={8}
-                x={61.5}
-                y={38}
-              />
-            </RNSVGGroup>
-          </RNSVGSvgView>
+                  height={42}
+                  rx={4}
+                  width={8}
+                  x={50.5}
+                  y={32}
+                />
+                <RNSVGRect
+                  fill={
+                    {
+                      "payload": 4278190080,
+                      "type": 0,
+                    }
+                  }
+                  height={24}
+                  rx={4}
+                  width={8}
+                  x={61.5}
+                  y={38}
+                />
+              </RNSVGGroup>
+            </RNSVGSvgView>
+          </View>
         </View>
       </View>
     </View>

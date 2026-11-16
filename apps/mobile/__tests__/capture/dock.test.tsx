@@ -5,7 +5,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, screen, within } from "@testing-library/react-native";
 import type { ReactNode } from "react";
 import * as Audio from "expo-audio";
-import { AccessibilityInfo, AppState, BackHandler } from "react-native";
+import { AccessibilityInfo, AppState, BackHandler, Dimensions } from "react-native";
 import { getByGestureTestId } from "react-native-gesture-handler/jest-utils";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 
@@ -368,10 +368,14 @@ describe("Touch and hold", () => {
   const held = () => act(() => void (mic().onStart?.({} as never), jest.advanceTimersByTime(1)));
   const up = (ok = false) => act(() => void (mic().onFinalize?.({} as never, ok), jest.advanceTimersByTime(1)));
 
-  it("is the mic's one long press, held at 0.5 s, the touch kept however far the finger goes once held", () => {
+  it("is the mic's one long press, held at 0.5 s, the touch kept however far the finger goes, before the hold or after", () => {
     renderDock(recorder());
     const gesture = getByGestureTestId("tab-orb") as unknown as { config: Record<string, unknown> };
     expect(gesture.config).toMatchObject({ minDurationMs: MIC_HOLD_MS, shouldCancelWhenOutside: false });
+    // RNGH ends a long press (held or not) once the finger travels past maxDist: past any distance on the screen, so
+    // only lifting the finger ends it.
+    const { width, height } = Dimensions.get("window");
+    expect(gesture.config.maxDist).toBeGreaterThan(Math.hypot(width, height));
   });
 
   it("opens the microphone as the finger lands, draws nothing until it lifts, then records as a tap", () => {

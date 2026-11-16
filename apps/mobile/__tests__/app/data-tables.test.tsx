@@ -5,7 +5,6 @@ import { addFormsFor, DataTables, forgetPickedTables, landed } from "@/features/
 import type { AppBundle } from "@/lib/api/queries/apps";
 import { countLine } from "@/renderer/DataTable";
 import { formFields } from "@/renderer/views/form";
-import { usePendingStore } from "@/store/pending";
 
 jest.mock("@/lib/auth/client", () => ({ authClient: { getCookie: jest.fn(async () => "storelah.session=abc") } }));
 const mockPush = jest.fn();
@@ -91,7 +90,6 @@ beforeEach(() => {
   forgetPickedTables();
   routes = [];
   sent.length = 0;
-  usePendingStore.getState().clear();
   fetchMock.mockReset();
   fetchMock.mockImplementation(async (url: string, init: RequestInit = {}) => {
     const path = url.replace(/^https?:\/\/[^/]+/, "");
@@ -189,8 +187,7 @@ describe("Data", () => {
     expect(screen.getByText("Squat")).toBeTruthy();
   });
 
-  it("draws no row for an entry still being saved, the server's or this phone's own (no loading row in any list)", async () => {
-    usePendingStore.getState().add({ captureId: "cap-mine", collectionId: C1, heard: "deadlift 140" });
+  it("draws no row for an entry still being saved (no loading row in any list)", async () => {
     routes.push((p) =>
       p === `/api/collections/${C1}/summary`
         ? json(200, { total: 2, pending: [{ captureId: "cap-srv", transcript: "bench 85" }] })
@@ -199,7 +196,7 @@ describe("Data", () => {
     show();
     await screen.findByText("Squat");
     expect(screen.queryByText(/Saving…/)).toBeNull();
-    expect(screen.queryByText(/bench 85|deadlift 140/)).toBeNull();
+    expect(screen.queryByText(/bench 85/)).toBeNull();
   });
 
   it("adds an entry: empty is refused inline, a wrong number says how to fix it, a good one is posted", async () => {

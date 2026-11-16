@@ -10,10 +10,12 @@
 // behind the veil (Veil.tsx, rendered by the tab layout under the bar, whose tabs hold still until the recording ends)
 // and the words, the waveform and "Tap to send" float above the mic (Waveform). Tap again to send; recording, the mic is
 // a stop square, breathing. Held MIC_HOLD_MS (UIKit's long press), a drawer rises out of the mic over a dimmed page
-// (ListenDrawer.tsx) and letting go sends. The press stays with the mic while held, whatever rises over it.
+// (ListenDrawer.tsx) and letting go sends. The press stays with the mic until the finger lifts, wherever it goes and
+// whatever rises over it.
 //
 // Typing (TextCapture) no longer has an entry on the dock (the founder removed the "Aa"): it opens only where there is
-// no recorder, from the mic itself.
+// no recorder, from the mic itself. Where it lives on the phone is the founder's to decide; until then an E2E build
+// (lib/e2e.ts) draws a plain "Type" button above the mic (`dock-type`), so Maestro's typed captures still run.
 import { useQueryClient } from "@tanstack/react-query";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, type ReactNode } from "react";
 import { AppState, BackHandler, StyleSheet, View, type AccessibilityActionEvent } from "react-native";
@@ -38,18 +40,20 @@ import { DOCK_HEIGHT, dockBottom, ORB_SIZE } from "@/features/shell/FloatingTabB
 import { qk } from "@/lib/api/queries/keys";
 import { invalidateRecords } from "@/lib/api/queries/records";
 import { useSession } from "@/lib/auth/session";
+import { E2E_BUILD } from "@/lib/e2e";
 import { haptic } from "@/ui/haptics";
 import {
   EASE_IN_OUT,
   EASE_OUT,
   KEEP_UNDER_REDUCE_MOTION,
   PRESS_DIM,
-  PRESS_IN_MS,
-  PRESS_OUT_MS,
+  PRESS_IN,
+  PRESS_OUT,
   PRESS_SCALE,
   QUICK_FADE_IN,
   QUICK_FADE_OUT,
 } from "@/ui/motion";
+import { ACTIVATE, PressableScale } from "@/ui/Pressable";
 import { Text } from "@/ui/Text";
 import { COLORS, MIC, RADII, SPACE } from "@/ui/tokens";
 import {
@@ -86,7 +90,7 @@ export type DockRecorder = {
   start(): Promise<void>;
   /** Closes the microphone; `send` hands the recording to the capture queue, filed into `appId`. */
   finish(send: boolean, appId: string | null): Promise<void>;
-  /** The input level (0..1) every few tens of ms while recording, for the orb and the waveform; returns the off. */
+  /** The input level (0..1) every few tens of ms while recording, for the waveforms; returns the off. */
   onLevel?(cb: (level: number) => void): () => void;
 };
 
@@ -240,14 +244,16 @@ export function DockProvider({ recorder: given, children }: { recorder?: DockRec
 
 /** Held, the mic grows a little (`poc.html` .dock.hold .orb). */
 export const HOLD_SCALE = 1.08;
-/** How far the finger may wander on the mic before 0.5 s and still make a hold (later, it may go anywhere). */
-const HOLD_SLOP = 32;
+/**
+ * How far the finger may go and keep the press: farther than it can go. RNGH's long press fails a press that travels
+ * past its maxDistance, and cancels one already held (Android and iOS both test it on every move), which would send the
+ * recording while the person is still talking, or turn a hold into a tap; the board keeps the press with pointer
+ * capture, so only the finger lifting, or the system taking the touch, ends it.
+ */
+export const HOLD_REACH = 100_000;
 /** The mic breathing while it listens (`@keyframes micpulse`): a ring of ink widening 0 → 7 pt and back in 1.6 s. */
 const BREATH_MS = 800;
 const BREATH_RING = 7;
-
-const PRESS_IN = { duration: PRESS_IN_MS, easing: EASE_OUT, reduceMotion: KEEP_UNDER_REDUCE_MOTION };
-const PRESS_OUT = { duration: PRESS_OUT_MS, easing: EASE_OUT, reduceMotion: KEEP_UNDER_REDUCE_MOTION };
 
 /**
  * The mic in the tab bar's middle slot (`poc.html` v70 .orb and its pointer handlers): one touch, the microphone
@@ -291,14 +297,15 @@ export function DockOrb() {
   }, [run]);
 
   // One long press: it begins as the finger lands (down), is recognised at MIC_HOLD_MS (hold), and ends however it
-  // ends (up): lifted early it fails, which is a tap. Once it is held the finger may go anywhere; the touch stays the
-  // mic's, so the drawer rising over it never ends the hold.
+  // ends (up): lifted early it fails, which is a tap. The finger may go anywhere, before the hold and after it
+  // (HOLD_REACH, and not cancelled outside the mic): the touch stays the mic's, so the drawer rising over it never ends
+  // the hold, and only lifting it does.
   const gesture = useMemo(
     () =>
       Gesture.LongPress()
         .enabled(!disabled)
         .minDuration(MIC_HOLD_MS)
-        .maxDistance(HOLD_SLOP)
+        .maxDistance(HOLD_REACH)
         .shouldCancelWhenOutside(false)
         .withTestId("tab-orb")
         .onBegin(() => {
@@ -366,11 +373,9 @@ export function DockOrb() {
   );
 }
 
-const ACTIVATE = [{ name: "activate" as const }];
-
 /**
  * What floats over the tab screens: the capture cards above the mic, the words and the voice over the veil, the held
- * mic's drawer, the hint, and the text field.
+ * mic's drawer, the hint, and the text field (with, in an E2E build only, its "Type" button).
  */
 export function DockOverlay() {
   const { phase, queue, meter, run, sendText } = useDock();
@@ -415,6 +420,18 @@ export function DockOverlay() {
               {note}
             </Text>
           </Animated.View>
+        ) : null}
+        {/* An E2E build's way to type, for Maestro's typed captures, until typing has its place on the phone. */}
+        {E2E_BUILD && phase === "idle" ? (
+          <PressableScale
+            onPress={() => run({ type: "toggleTyping" })}
+            accessibilityRole="button"
+            accessibilityLabel="Type instead"
+            testID="dock-type"
+            style={styles.note}
+          >
+            <Text variant="label">Type</Text>
+          </PressableScale>
         ) : null}
       </View>
       {listening === "drawer" ? <ListenDrawer meter={meter} bottom={foot + DRAWER_GAP} /> : null}

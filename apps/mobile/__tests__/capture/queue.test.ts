@@ -9,7 +9,6 @@ import { createOutboxStore, OUTBOX_DB_NAME, outboxDir, resetOutboxDatabase } fro
 import { createMobileQueue, onCaptureChanged } from "@/features/capture/queue";
 import { getCapture, MISSING_RECORDING, uploadCapture } from "@/features/capture/transport";
 import { onAuthLost } from "@/lib/api/client";
-import { usePendingStore } from "@/store/pending";
 
 import * as fsMock from "../../test-utils/file-system";
 import * as sqliteMock from "../../test-utils/sqlite-node";
@@ -183,8 +182,6 @@ describe("outbox store (sqlite)", () => {
 });
 
 describe("mobile capture queue", () => {
-  afterEach(() => usePendingStore.getState().clear());
-
   function setup() {
     const uploads: OutboxItem[] = [];
     let push: ((data: string) => void) | null = null;

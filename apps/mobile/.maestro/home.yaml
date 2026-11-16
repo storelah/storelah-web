@@ -1,8 +1,9 @@
 # Home, the screen sign-in lands on (`poc.html` homeInner): the app half (the logo and name, the date, the cards on one
 # sideways pager, the dots and "Open") over Entries on a torn receipt. Sideways swipes on the cards page between apps,
-# ‹ › and the dots step, "Open" opens the app full screen, the count goes to Data, and the Apps button goes back to Home
-# from an app (and on Home does nothing). After the apps, › reaches the "+" page: "New app", one Templates card that
-# opens the templates gallery, a lit "+" mark after the dots, no Open, and the paper below empty.
+# ‹ › and the dots step, "Open" opens the app full screen, the count goes to Data, and the Apps button goes back to
+# Home's apps page from anywhere (`poc.html` tab-apps: from an app, and on Home too). After the apps, › reaches the "+"
+# page: "New app", one Templates card that opens the templates gallery, a lit "+" mark after the dots, no Open, and the
+# paper below empty.
 appId: com.storelah.app
 name: Home pages through apps
 tags: [home]
@@ -28,15 +29,14 @@ tags: [home]
     id: "home-date"
 - assertVisible:
     id: "home-sphere"
-# To the first app.
-- repeat:
-    times: 4
-    commands:
-      - swipe:
-          start: 15%, 30%
-          end: 85%, 30%
-          duration: 400
-      - waitForAnimationToEnd
+# Apps lands on Home's apps page: no Open there. › steps on to the first app.
+- assertVisible:
+    id: "home-apps-page"
+- assertNotVisible:
+    id: "home-open"
+- tapOn:
+    id: "home-next"
+- waitForAnimationToEnd
 - extendedWaitUntil:
     visible:
       id: "home-today"
@@ -71,19 +71,27 @@ tags: [home]
     visible:
       id: "app-bar"
     timeout: 30000
+# Apps from the app: back to Home, on its apps page.
 - tapOn:
     id: "tab-apps"
 - extendedWaitUntil:
     visible:
-      id: "home-dots"
+      id: "home-apps-page"
     timeout: 10000
-# Again on Home: nothing moves, Home stays.
+- assertNotVisible:
+    id: "home-open"
+# Apps on Home, from an app's page of the pager: the pager goes back to the apps page.
+- tapOn:
+    id: "home-next"
+- waitForAnimationToEnd
+- assertVisible:
+    id: "home-open"
 - tapOn:
     id: "tab-apps"
 - waitForAnimationToEnd
 - assertVisible:
-    id: "home-dots"
-- assertVisible:
+    id: "home-apps-page"
+- assertNotVisible:
     id: "home-open"
 # On to the last page, the "+" page: New app, the Templates card, no Open and no Entries.
 - repeat:

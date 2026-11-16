@@ -1,16 +1,14 @@
 // The mic's faces (`poc.html` v70 .orb): a white disc in the middle of the dock, the same on every page and in the dark,
-// with the wave glyph in ink (its four bars, the orb's own: meter.ts ORB_BARS); recording after a tap it is the stop
-// button, a rounded ink square on the same disc. Decorative: the button around it carries the label ("Record", "Stop
+// with the wave glyph in ink (the speak button's four bars, renderer/tree/icons.tsx WaveGlyph); recording after a tap it
+// is the stop button, a rounded ink square on the same disc. Decorative: the button around it carries the label ("Record", "Stop
 // and send").
 import type { ReactNode } from "react";
 import { StyleSheet, View } from "react-native";
 import Animated from "react-native-reanimated";
-import Svg, { Rect } from "react-native-svg";
 
+import { WaveGlyph } from "@/renderer/tree/icons";
 import { QUICK_FADE_IN } from "@/ui/motion";
 import { MIC } from "@/ui/tokens";
-
-import { ORB_BARS, ORB_BAR_W, orbBar } from "./meter";
 
 /** The glyph's box on a 52 pt disc (`.orb .lens svg`: 44 of its 100-unit drawing). */
 const GLYPH = 44 / 52;
@@ -33,18 +31,12 @@ export function MicDisc({ size, children }: { size: number; children: ReactNode 
   );
 }
 
-/** The wave glyph: the orb's four rounded bars, at rest. */
+/** The wave glyph in ink, in its whole drawing as the board's mic has it. */
 export function MicGlyph({ size }: { size: number }) {
-  const side = size * GLYPH;
   return (
-    <Svg width={side} height={side} viewBox="0 0 100 100" testID="dock-mic-glyph">
-      {ORB_BARS.map((_, i) => {
-        const bar = orbBar(i, 0);
-        return (
-          <Rect key={i} x={bar.x} y={bar.y} width={bar.width} height={bar.height} rx={ORB_BAR_W / 2} fill={MIC.ink} />
-        );
-      })}
-    </Svg>
+    <View testID="dock-mic-glyph">
+      <WaveGlyph size={size * GLYPH} color={MIC.ink} drawing />
+    </View>
   );
 }
 
