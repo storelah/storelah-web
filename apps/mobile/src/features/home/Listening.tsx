@@ -1,10 +1,14 @@
-// Home while recording (the capture dock's "recording" phase): the Entries head says "Listening" with a light
-// sweeping through the word and the time so far, and the rows become the listening card, the voice drawn as it
-// is heard. The orb below has become the stop button (Dock.tsx). No words are shown as they are said: the phone sends
-// the recording when it stops, and speech-to-text runs on the server, so the card's line says how to finish instead.
+// Home while recording after a tap on one of its app pages (`poc.html` v70 micStart, mode "band"): the Entries head
+// says "Listening" with a light sweeping through the word and the time so far, and the rows become the listening card:
+// the words as they are said, the voice drawn as it is heard, and how to finish. The mic below has become the stop
+// button (Dock.tsx). Home's apps page has no band: a recording there veils the page (Veil.tsx).
+//
+// The words: the phone has no live speech-to-text yet (the recording is sent when it stops and heard on the server; live
+// words are a backend of their own, still to come), so the words line holds its placeholder, "Start talking", as the
+// board's does before the first word (LiveWords).
 import { Canvas, Glyphs, LinearGradient, Picture, Skia, createPicture } from "@shopify/react-native-skia";
 import { useEffect, useState } from "react";
-import { StyleSheet, View, type LayoutChangeEvent } from "react-native";
+import { StyleSheet, View, type LayoutChangeEvent, type TextStyle } from "react-native";
 import {
   Easing,
   cancelAnimation,
@@ -21,28 +25,36 @@ import { clock } from "@/features/logs/MiniPlayer";
 import { useDockStore } from "@/store/dock";
 import { useDisplayPrefs } from "@/ui/display-prefs";
 import { Text } from "@/ui/Text";
-import { COLORS, HOME, HOME_TEXT, RADII, SPACE, TEXT } from "@/ui/tokens";
+import { COLORS, FONTS, HOME, HOME_TEXT, ON_PAPER, RADII, SPACE, TEXT } from "@/ui/tokens";
 
-import { SWEEP_STOPS, WORD_LINE, useSweep, useWordGlyphs } from "./shiny";
+import { SWEEP_STOPS, WORD_LINE, useSweep, useWordGlyphs, type WordRole } from "./shiny";
 
 /** One pass of the light across the word. */
 const SWEEP_MS = 2000;
 
+/** What the words line says until there are words: the board's `.mic-live:empty` placeholder. */
+export const LIVE_PLACEHOLDER = "Start talking";
+
 /** "0:04": minutes and seconds since `startedAt`, as the player writes a length. */
 export const elapsed = (startedAt: number, now: number): string => clock(Math.floor((now - startedAt) / 1000));
 
-/** The Entries head while recording: "Listening" and the time so far. */
-export function ListeningHeader() {
+/** The time since the recording started, as the clock writes it, ticking four times a second. */
+export function useElapsed(): string {
   const startedAt = useDockStore((s) => s.startedAt);
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
     const timer = setInterval(() => setNow(Date.now()), 250);
     return () => clearInterval(timer);
   }, []);
-  const time = elapsed(startedAt, now);
+  return elapsed(startedAt, now);
+}
+
+/** The Entries head while recording: "Listening" and the time so far. */
+export function ListeningHeader() {
+  const time = useElapsed();
   return (
     <View style={styles.header} testID="home-listening">
-      <ShinyWord text="Listening" />
+      <ShinyWord text="Listening" base={HOME.shinyBase} light={HOME.shinyLight} style={styles.word} />
       <Text tabular tone="ink3" accessibilityLabel={`Recording for ${time}`} style={styles.timer}>
         {time}
       </Text>
@@ -51,14 +63,27 @@ export function ListeningHeader() {
 }
 
 /**
- * A word with a band of light sweeping through it, left to right, every SWEEP_MS (state: the dock is listening).
- * Drawn in Skia so the light is clipped to the glyphs. Under Reduce Motion or Bold Text (the house Text steps the
- * weight up), or until the face has loaded, plain white.
+ * A word with a band of light sweeping through it, left to right, every SWEEP_MS (state: the dock is listening): from
+ * `base` to `light` and back. Drawn in Skia so the light is clipped to the glyphs, on the title role or `role`. Under
+ * Reduce Motion or Bold Text (the house Text steps the weight up), or until the face has loaded, plain `light` in
+ * `style`.
  */
-function ShinyWord({ text }: { text: string }) {
+export function ShinyWord({
+  text,
+  base,
+  light,
+  role,
+  style,
+}: {
+  text: string;
+  base: string;
+  light: string;
+  role?: WordRole;
+  style: TextStyle;
+}) {
   const reduced = useReducedMotion();
   const { boldText } = useDisplayPrefs();
-  const word = useWordGlyphs(text);
+  const word = useWordGlyphs(text, role);
   const t = useSharedValue(0);
   useEffect(() => {
     if (reduced) return;
@@ -69,7 +94,7 @@ function ShinyWord({ text }: { text: string }) {
 
   if (reduced || boldText || !word) {
     return (
-      <Text accessibilityRole="header" style={styles.word}>
+      <Text accessibilityRole="header" style={[style, { color: light }]}>
         {text}
       </Text>
     );
@@ -78,25 +103,38 @@ function ShinyWord({ text }: { text: string }) {
     <View accessible accessibilityRole="header" accessibilityLabel={text}>
       <Canvas style={{ width: word.width, height: word.height }} pointerEvents="none">
         <Glyphs glyphs={word.glyphs} font={word.font}>
-          <LinearGradient
-            start={start}
-            end={end}
-            colors={[HOME.shinyBase, HOME.shinyBase, HOME.shinyLight, HOME.shinyBase, HOME.shinyBase]}
-            positions={SWEEP_STOPS}
-          />
+          <LinearGradient start={start} end={end} colors={[base, base, light, base, base]} positions={SWEEP_STOPS} />
         </Glyphs>
       </Canvas>
     </View>
   );
 }
 
-/** The listening card's waveform: WAVE_BARS thin white bars, newest at the right, at one ink; silence is a low row of bars. */
-const WAVE_HEIGHT = 64;
+/**
+ * The words as they are said, or LIVE_PLACEHOLDER until there are any (there are none yet: no live speech-to-text on
+ * the phone). Read out as they change.
+ */
+export function LiveWords({ words, style, placeholder }: { words?: string; style: TextStyle; placeholder: string }) {
+  const said = words?.trim();
+  return (
+    <Text
+      accessibilityLiveRegion="polite"
+      style={[style, said ? null : { color: placeholder }]}
+      numberOfLines={3}
+      testID="mic-live"
+    >
+      {said || LIVE_PLACEHOLDER}
+    </Text>
+  );
+}
+
+/** The listening card's waveform (`poc.html` .mic-wave): WAVE_BARS thin white bars, newest at the right, at one ink. */
+const WAVE_HEIGHT = 48;
 const BAR_WIDTH = 2;
 const BAR_ALPHA = 0.92;
 const BAR_MIN = 6.4;
 
-/** The Today card's place while recording: the voice as it is heard, and how to finish. */
+/** The Today card's place while recording: the words as they are said, the voice as it is heard, and how to finish. */
 export function ListenCard({ meter }: { meter: Pick<VoiceMeter, "levels" | "shift"> }) {
   const [width, setWidth] = useState(0);
   const onLayout = (e: LayoutChangeEvent) => setWidth(Math.round(e.nativeEvent.layout.width));
@@ -121,6 +159,7 @@ export function ListenCard({ meter }: { meter: Pick<VoiceMeter, "levels" | "shif
   );
   return (
     <View style={styles.card} testID="home-listen-card">
+      <LiveWords style={styles.live} placeholder={ON_PAPER.soft} />
       <View
         onLayout={onLayout}
         style={styles.wave}
@@ -153,19 +192,23 @@ const styles = StyleSheet.create({
     // As tall as the head it stands in for, so nothing moves as recording starts.
     minHeight: Math.max(WORD_LINE, HOME_TEXT.entries.lineHeight),
   },
-  word: { ...TEXT.title, color: HOME.shinyLight },
+  word: TEXT.title,
   // On the word's baseline: the word's line is 30 pt, the timer's 22.
   timer: { paddingTop: 6 },
+  // `poc.html` .mic-card: 18 16 16, 12 apart, at least 194 tall.
   card: {
     marginHorizontal: SPACE.md,
     minHeight: 194,
-    paddingTop: SPACE.xl + SPACE.md,
+    gap: 12,
+    paddingTop: 18,
     paddingHorizontal: SPACE.md,
     paddingBottom: SPACE.md,
     borderRadius: RADII.lg,
     borderCurve: "continuous",
     backgroundColor: COLORS.paperNew,
   },
+  // `.mic-card .mic-live`: 22/28, in the paper's ink.
+  live: { minHeight: 56, fontFamily: FONTS.regular, fontSize: 22, lineHeight: 28, letterSpacing: -0.2 },
   wave: { height: WAVE_HEIGHT },
-  line: { marginTop: SPACE.sm + SPACE.xs, textAlign: "center" },
+  line: { textAlign: "center", fontSize: 17, lineHeight: 22 },
 });

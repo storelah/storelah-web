@@ -1,6 +1,7 @@
-// "Aa": typing an entry instead of saying it (web CaptureDock's text form). The field takes the tab bar's place and
-// rides on top of the keyboard; Send (or the return key) puts `{text, appId?, key}` in the outbox and closes it, so the
-// card that appears above the orb is in view. Uncontrolled input: the text lives in the field, only "is it empty"
+// Typing an entry instead of saying it (web CaptureDock's text form; the phone opens it from the mic where there is no
+// recorder, and an E2E build from its "Type" button: features/capture/Dock.tsx). The field takes the tab bar's place
+// and rides on top of the keyboard; Send (or the return key) puts `{text, appId?, key}` in the outbox and closes it, so
+// the card that appears above the mic is in view. Uncontrolled input: the text lives in the field, only "is it empty"
 // is state (it enables Send).
 import { useCallback, useRef, useState } from "react";
 import { StyleSheet, TextInput, View } from "react-native";

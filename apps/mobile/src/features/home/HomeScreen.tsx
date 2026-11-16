@@ -5,9 +5,12 @@
 // Pager (ui/Pager.tsx), the dots and "Open ›". The Entries half (TodayCard): blue paper with a torn top, the page's one
 // list, which the app half scrolls with. The floating bar sits over it with the capture orb.
 //
-// Captures made here are drawn inside Home rather than over it: recording turns the Entries head into "Listening" and
-// the rows into the listening card, and each capture on its way is a row at the top. The dock's state machine, recorder
-// and queue are the same everywhere (features/capture/Dock.tsx); Home only draws them, flagged by useHomeStore.focused.
+// A recording started with a tap on one of Home's app pages is drawn inside Home rather than over it: the Entries head
+// turns into "Listening" and the rows into the listening card (the apps page veils, as every other page
+// does). A capture on its way is the floating card over the page (JobCardStack); once its app is decided Home glides to
+// that app under the card, coming forward first from a page pushed over it or from Notifications (follow.ts), and
+// once saved the card is set down at the top of the app's list. The dock's state machine, recorder and queue are the
+// same everywhere (features/capture/Dock.tsx); Home tells it which app page is in view (useHomeStore.shown).
 //
 // "Open ›" opens the app page: it fades in over Home as the sheet's content fades out, driven by Home's own transition
 // progress, which also turns the tab bar's fade from the paper to the page in step (features/shell/home-shown.ts).
@@ -30,7 +33,6 @@ import { useReanimatedTransitionProgress } from "react-native-screens/reanimated
 import { localToday } from "@storelah/shared/format";
 
 import { Starters } from "@/features/apps/Starters";
-import { cardAppSlug } from "@/features/capture/JobCardStack";
 import { useDock } from "@/features/capture/Dock";
 import { useCaptureCards } from "@/features/capture/queue";
 import { lookIndexes, sharesAt, useHomeLooks } from "@/features/shell/home-looks";
@@ -42,6 +44,7 @@ import { useSession } from "@/lib/auth/session";
 import { LINKS } from "@/lib/links";
 import { resetHome } from "@/renderer/tree/store";
 import { hideTip, TipHost } from "@/renderer/tree/Tip";
+import { useDockListening } from "@/store/dock";
 import { useHomeRows, useHomeStore } from "@/store/home";
 import { Banner } from "@/ui/Banner";
 import { haptic } from "@/ui/haptics";
@@ -51,6 +54,7 @@ import { CapTextScale } from "@/ui/Text";
 import { APPS_PAGE_LOOK, COLORS, LookProvider, lookOf, PaperInkProvider, SPACE, useUpNextInk } from "@/ui/tokens";
 
 import { BinLayer } from "./BinFlight";
+import { bringHomeForward, followSlug } from "./follow";
 import { ListenCard, ListeningHeader } from "./Listening";
 import { TodayCard, TornTop } from "./TodayCard";
 import { glanceComponents, homeCollection } from "./today";
@@ -183,8 +187,10 @@ export function HomeScreen() {
 
   const { phase, queue, meter } = useDock();
   const recording = phase === "recording";
-  // The capture rows are Home's only while it draws them: under a pushed screen (or on Notifications) the floating cards have
-  // them, and a hidden row must not dismiss a card that is still flying to its tile.
+  // A tap on the mic on an app's page listens in its band (a hold has its drawer; the apps page veils).
+  const listening = useDockListening() === "listening" && !!app;
+  // A saved capture's row is Home's only while it draws its list: under a pushed screen (or on Notifications) the
+  // floating card flies into its app instead, and a row already set down goes, taking its card (TodayCard's JobRow).
   const here = useHomeRows();
   const all = useCaptureCards(queue);
   const cards = here ? all : NO_CARDS;
@@ -210,26 +216,28 @@ export function HomeScreen() {
     [apps, app?.slug, appsPage, select, selectAppsPage],
   );
 
-  // A capture filed into another app than the one in view, made while Home was in front: Home moves to it, so the
-  // entry is seen landing. One that landed while Home was hidden does not move it on the way back. The apps page draws
-  // no rows and has no app of its own, so it follows the floating card's capture off the page.
+  // Home follows a capture made here and now (`poc.html` v70 micGlide): once its app is decided (the card's last stage,
+  // "Saving to To-do"), Home glides to that app under the floating card, which stays where it is. From a page pushed
+  // over Home (an app's page) or from Notifications, Home comes forward first; under a screen over the tabs (Settings, a
+  // sheet) it stays where it is. Only once saved is the card set down in the app's list (JobCardStack). Not while a new
+  // recording or typed entry is under way: it follows once that is done.
+  const navigation = useNavigation();
   const followed = useRef(new Set<string>());
-  const since = useRef(0);
-  const focused = useHomeStore((st) => st.focused);
-  const following = appsPage && focused ? all : cards;
+  // Captures made from Home's first showing on; none before (one reported later, or sent late from the outbox).
+  const since = useRef<number | null>(null);
   useEffect(() => {
-    if (focused) since.current = Date.now();
-  }, [focused]);
-  useEffect(() => {
-    for (const card of following) {
-      if (card.state !== "filed" || card.late || card.createdAt < since.current || followed.current.has(card.key))
-        continue;
+    since.current ??= Date.now();
+    if (phase !== "idle") return;
+    for (const card of all) {
+      if (followed.current.has(card.key)) continue;
+      const slug = followSlug(card, since.current, Date.now());
+      if (!slug) continue;
       followed.current.add(card.key);
-      const slug = cardAppSlug(card);
-      const at = slug ? apps.findIndex((a) => a.slug === slug) : -1;
-      if (at >= 0 && slug !== app?.slug) choose(at + 1, true);
+      const at = apps.findIndex((a) => a.slug === slug);
+      if (at < 0) continue;
+      if (bringHomeForward(navigation, useHomeStore.getState().focused)) choose(at + 1, true);
     }
-  }, [following, apps, app?.slug, choose]);
+  }, [all, phase, apps, choose, navigation]);
 
   const collection = bundle.data ? homeCollection(bundle.data, shown) : undefined;
   // The apps page has no app of its own: its date is its own read's.
@@ -328,15 +336,20 @@ export function HomeScreen() {
   }, [hasPages, ink.panel]);
 
   const noApps = data != null && apps.length === 0;
-  // The list draws the capture rows (while the app's bundle comes too); while it cannot (no apps, the app failed or has
-  // no table), the floating cards keep showing them. Recording does not change it: the floating stack only shows while
-  // idle anyway, and flipping it would flash the stack over Home as a recording ends.
+  // The list takes a saved capture's row (while the app's bundle comes too); while it cannot (no apps, the app failed or
+  // has no table), the floating card flies into its app instead. Recording does not change it.
   const loadingApp = !!app && bundle.isPending;
   const inline = (!!bundle.data && !!collection) || loadingApp;
   const setInline = useHomeStore((s) => s.setInline);
   useEffect(() => {
     setInline(inline);
   }, [inline, setInline]);
+  // Which app's page is in view: a tap on the mic listens in its band, and its saved captures are set down in its list.
+  const setShown = useHomeStore((s) => s.setShown);
+  const shownSlug = app?.slug ?? null;
+  useEffect(() => {
+    setShown(shownSlug);
+  }, [shownSlug, setShown]);
   // Home's words grow with Dynamic Type only to TEXT_SCALE_CAP, as the app page's headers do. The lists keep the full range.
   return (
     <CapTextScale>
@@ -369,7 +382,7 @@ export function HomeScreen() {
               onOpenAll={openAll}
               blank={appsPage}
               listening={
-                recording ? (
+                listening ? (
                   <>
                     <ListeningHeader />
                     <ListenCard meter={meter} />

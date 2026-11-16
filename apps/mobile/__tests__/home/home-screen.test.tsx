@@ -13,7 +13,9 @@ import { NEEDS_NOTICE, type CaptureCard } from "@storelah/shared/capture/queue-c
 import { HomeScreen } from "@/features/home/HomeScreen";
 import { treeStore } from "@/renderer/tree/store";
 import { qk } from "@/lib/api/queries/keys";
+import { useDockStore } from "@/store/dock";
 import { useHomeStore } from "@/store/home";
+import { useLanding } from "@/store/landing";
 import { TEXT_SCALE_CAP } from "@/ui/Text";
 import { COLORS } from "@/ui/tokens";
 
@@ -47,7 +49,7 @@ let mockPhase: "idle" | "recording" = "idle";
 let mockCards: CaptureCard[] = [];
 jest.mock("@/features/capture/Dock", () => {
   const { makeMutable } = jest.requireActual<typeof import("react-native-reanimated")>("react-native-reanimated");
-  const meter = { level: makeMutable(0), levels: makeMutable([]), shift: makeMutable(1) };
+  const meter = { levels: makeMutable([]), shift: makeMutable(1) };
   return { useDock: () => ({ phase: mockPhase, queue: null, meter }) };
 });
 jest.mock("@/features/capture/queue", () => ({ useCaptureCards: () => mockCards }));
@@ -314,7 +316,8 @@ beforeEach(() => {
   tableRows = null;
   moneyTotal = 19;
   mockPush.mockClear();
-  useHomeStore.setState({ focused: false, slug: null, appsPage: false });
+  useHomeStore.setState({ focused: false, slug: null, appsPage: false, shown: null });
+  useDockStore.getState().reset();
 });
 
 type ReactTestInstance = ReturnType<typeof screen.getByTestId>;
@@ -584,7 +587,8 @@ describe("Home", () => {
     expect(today.queryByText(/logs?/i)).toBeNull();
   });
 
-  it("draws a capture on its way as a row at the top of Today, with its step in the floating card's words", () => {
+  // `poc.html` v70: no loading row in any list. A capture on its way is the floating card over Home, never a row.
+  it("draws no row for a capture on its way: it is the floating card's", () => {
     mockCards = [
       {
         key: "k1",
@@ -596,51 +600,24 @@ describe("Home", () => {
       },
     ];
     show();
-    expect(screen.getByText("“teh tarik ringgit two”")).toBeOnTheScreen();
-    expect(screen.getByText("Understanding what you want")).toBeOnTheScreen();
+    expect(screen.queryByTestId("job-card-k1")).toBeNull();
+    expect(screen.queryByText("“teh tarik ringgit two”")).toBeNull();
+    expect(screen.queryByText("Understanding what you want")).toBeNull();
+    expect(screen.queryByTestId("home-ring")).toBeNull();
   });
 
-  it("marks how a capture on Today ended as the floating card does, and only a failure as one", () => {
-    const ended = (key: string, heard: string, over: Partial<CaptureCard>): CaptureCard => ({
-      key,
-      kind: "text",
-      heard,
-      state: "failed",
-      createdAt: 0,
-      ...over,
-    });
-    const marks = (key: string) =>
-      within(screen.getByTestId(`job-card-${key}`))
-        .UNSAFE_getAllByType(HugeiconsIcon)
-        .map((i) => i.props.icon);
-    // Two at a time: the band under the fixed sheet has room for two rows on this screen.
-    mockCards = [ended("x", "teh o", { discarded: true })];
-    show();
-    expect(marks("x")).toContain(MinusSignIcon);
-    expect(marks("x")).not.toContain(CancelCircleIcon);
-    expect(within(screen.getByTestId("job-card-x")).getByText("Discarded")).toBeOnTheScreen();
-    screen.unmount();
+  it("leaves a capture that ended without a save to its floating card: no row on Today", () => {
     mockCards = [
-      ended("n", "twenty", { held: true, needs: "choose", error: NEEDS_NOTICE }),
-      ended("f", "zxq", { error: "Nothing was heard." }),
+      { key: "n", kind: "text", heard: "twenty", state: "failed", held: true, needs: "choose", createdAt: 0 },
+      { key: "f", kind: "text", heard: "zxq", state: "failed", error: "Nothing was heard.", createdAt: 0 },
     ];
     show();
-    expect(marks("n")).toContain(HelpCircleIcon);
-    expect(marks("f")).toContain(CancelCircleIcon);
-    expect(marks("n")).not.toContain(CancelCircleIcon);
-    expect(screen.getByText(`Choose where to save. ${NEEDS_NOTICE}`)).toBeOnTheScreen();
-    expect(screen.getByText("Couldn't save. Nothing was heard.")).toBeOnTheScreen();
+    expect(screen.queryByTestId("job-card-n")).toBeNull();
+    expect(screen.queryByTestId("job-card-f")).toBeNull();
+    expect(screen.queryByText(/Couldn't save/)).toBeNull();
   });
 
-  it("turns into the listening card while recording", () => {
-    mockPhase = "recording";
-    show();
-    expect(screen.getByTestId("home-listening")).toBeOnTheScreen();
-    expect(screen.getByTestId("home-listen-card")).toBeOnTheScreen();
-    expect(screen.queryByTestId("home-today")).toBeNull();
-  });
-
-  it("keeps a routed capture as one row until its save lands, not also as a pending row", () => {
+  it("draws no row for an entry being saved, its own or one from elsewhere", () => {
     mockCards = [
       {
         key: "k1",
@@ -653,19 +630,117 @@ describe("Home", () => {
         createdAt: 0,
       },
     ];
-    mockPending = [{ captureId: "cap-1", transcript: "teh tarik ringgit two" }];
+    mockPending = [
+      { captureId: "cap-1", transcript: "teh tarik ringgit two" },
+      { captureId: "cap-2", transcript: "kopi o one fifty" },
+    ];
     show();
-    expect(screen.getAllByText("“teh tarik ringgit two”")).toHaveLength(1);
-    // Still being saved, in the step's words, on its one row (no "Saved" yet: it has not landed).
-    expect(screen.getAllByText("Saving to Money")).toHaveLength(1);
-    expect(screen.queryByText(/^Saved to /)).toBeNull();
+    expect(screen.queryByText("“teh tarik ringgit two”")).toBeNull();
+    expect(screen.queryByText("“kopi o one fifty”")).toBeNull();
+    expect(screen.queryByText("Saving to Money")).toBeNull();
+    expect(screen.queryByText("Saving…")).toBeNull();
   });
 
-  it("words an entry still being saved from elsewhere as its own capture's row would", () => {
-    mockPending = [{ captureId: "cap-2", transcript: "kopi o one fifty" }];
+  it("sets down a saved capture at the top of the list as its saved row, hidden until its card reaches it", () => {
+    const saved = {
+      key: "s1",
+      kind: "text",
+      heard: "teh tarik ringgit two",
+      state: "filed",
+      captureId: "cap-1",
+      createdAt: 0,
+      result: {
+        capture: { entries: [{ item: "Teh tarik", amount: 2 }] },
+        collection: { label: "Expenses", appSlug: "money", fields: [{ key: "item", type: "text" }] },
+      },
+    } as unknown as CaptureCard;
+    mockCards = [saved];
     show();
-    expect(screen.getByText("“kopi o one fifty”")).toBeOnTheScreen();
-    expect(screen.getByText("Saving…")).toBeOnTheScreen();
+    // Saved but its card has not come down yet: no row.
+    expect(screen.queryByTestId("job-card-s1")).toBeNull();
+    // Home tells the card the list is there to set it down in.
+    expect(useHomeStore.getState()).toMatchObject({ focused: true, inline: true, shown: "money" });
+    act(() => useLanding.getState().set("s1"));
+    const row = screen.getByTestId("job-card-s1", { includeHiddenElements: true });
+    expect(row.props.accessibilityElementsHidden).toBe(true);
+    act(() => useLanding.getState().show("s1"));
+    const shown = screen.getByTestId("job-card-s1");
+    expect(within(shown).getByText("Saved to Expenses")).toBeOnTheScreen();
+    expect(within(shown).getByTestId("home-saved-tick")).toBeOnTheScreen();
+    act(() => useLanding.getState().clear("s1"));
+  });
+
+  it("sets a saved row down only in its own app's list, and lets its card go when the row goes before it bins", () => {
+    const saved = (key: string, appSlug: string) =>
+      ({
+        key,
+        kind: "text",
+        heard: "teh tarik ringgit two",
+        state: "filed",
+        createdAt: 0,
+        result: {
+          capture: { entries: [{ item: "Teh tarik", amount: 2 }] },
+          collection: { label: "Expenses", appSlug, fields: [{ key: "item", type: "text" }] },
+        },
+      }) as unknown as CaptureCard;
+    mockCards = [saved("s2", "money"), saved("s3", "todos")];
+    show();
+    act(() => {
+      for (const key of ["s2", "s3"]) {
+        useLanding.getState().set(key);
+        useLanding.getState().show(key);
+      }
+    });
+    expect(screen.getByTestId("job-card-s2")).toBeOnTheScreen();
+    // To-dos' saved capture is never a row in Money's list.
+    expect(screen.queryByTestId("job-card-s3", { includeHiddenElements: true })).toBeNull();
+    // Home stops drawing the list before the row has binned: its card (hidden while the row stood in for it) goes too.
+    screen.unmount();
+    expect(useLanding.getState().rows).toEqual({ s3: "shown" });
+    act(() => useLanding.getState().clear("s3"));
+  });
+
+  it("turns into the listening card after a tap on the mic on an app's page", () => {
+    mockPhase = "recording";
+    act(() => useDockStore.setState({ phase: "recording", how: "tap", startedAt: Date.now() }));
+    show();
+    expect(screen.getByTestId("home-listening")).toBeOnTheScreen();
+    expect(screen.getByTestId("home-listen-card")).toBeOnTheScreen();
+    // The words as they are said: none on the phone yet, so its placeholder.
+    expect(within(screen.getByTestId("home-listen-card")).getByText("Start talking")).toBeOnTheScreen();
+    expect(screen.queryByTestId("home-today")).toBeNull();
+  });
+
+  it("keeps its list while the mic is held (the drawer has it) or the press is not yet a tap", () => {
+    mockPhase = "recording";
+    act(() => useDockStore.setState({ phase: "recording", how: "hold", startedAt: Date.now() }));
+    show();
+    expect(screen.queryByTestId("home-listening")).toBeNull();
+    expect(screen.getByTestId("home-today")).toBeOnTheScreen();
+    act(() => useDockStore.setState({ how: "press" }));
+    expect(screen.queryByTestId("home-listening")).toBeNull();
+  });
+
+  it("glides to the app a capture is decided for, before it is saved, and not before it is decided", () => {
+    const capture: CaptureCard = {
+      key: "g1",
+      kind: "voice",
+      heard: "buy milk",
+      state: "thinking",
+      stage: "understanding",
+      createdAt: Date.now() + 1000,
+    };
+    // Still understanding: Home stays.
+    mockCards = [capture];
+    show();
+    expect(screen.getByTestId("home-title")).toHaveTextContent("Money");
+    expect(useHomeStore.getState().slug).toBeNull();
+    screen.unmount();
+    // Decided ("Saving to To-dos"): Home goes there under the card, the entry not yet saved.
+    mockCards = [{ ...capture, key: "g2", stage: "routed", stageDetail: { app: "To-dos", appSlug: "todos" } }];
+    show();
+    expect(useHomeStore.getState().slug).toBe("todos");
+    expect(screen.getByTestId("home-title")).toHaveTextContent("To-dos");
   });
 
   it("lets the floating cards show captures while the Today card is not drawn", async () => {

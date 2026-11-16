@@ -11,7 +11,6 @@ import { useUpNextHidden } from "../../store/up-next";
 import { resetTreeStores } from "@/renderer/tree/store";
 import { useHomeStore } from "../../store/home";
 import { useFreshStore } from "../../store/fresh";
-import { usePendingStore } from "../../store/pending";
 import { confirmDestructive, inform } from "../../ui/alerts";
 import { signOutAndReset } from "./session";
 
@@ -65,7 +64,6 @@ export async function endSession(queryClient: QueryClient): Promise<void> {
   useLogsVisit.setState({ lastVisit: null });
   kv.remove("storelah:buildModel");
   kv.remove("storelah:onboarded");
-  usePendingStore.getState().clear();
   useFreshStore.getState().clear();
   useHomeStore.getState().reset();
   useUpNextHidden.getState().clear();

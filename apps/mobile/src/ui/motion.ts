@@ -45,6 +45,10 @@ export const PRESS_DIM = 0.6;
  */
 export const KEEP_UNDER_REDUCE_MOTION = ReduceMotion.Never;
 
+/** A press's feedback going in and coming back (PressableScale, the dock's mic): kept under Reduce Motion, as a dim. */
+export const PRESS_IN = { duration: PRESS_IN_MS, easing: EASE_OUT, reduceMotion: KEEP_UNDER_REDUCE_MOTION };
+export const PRESS_OUT = { duration: PRESS_OUT_MS, easing: EASE_OUT, reduceMotion: KEEP_UNDER_REDUCE_MOTION };
+
 /** Content that mounts or unmounts in place (a panel, a form, a step, a chat turn): opacity only, `EASE_OUT`. */
 export const FADE_IN = FadeIn.duration(200).easing(EASE_OUT).reduceMotion(KEEP_UNDER_REDUCE_MOTION);
 export const FADE_OUT = FadeOut.duration(150).easing(EASE_OUT).reduceMotion(KEEP_UNDER_REDUCE_MOTION);

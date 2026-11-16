@@ -91,7 +91,7 @@ JAVA_HOME=/opt/homebrew/opt/openjdk@17 ~/.maestro/bin/maestro test -e SESSION_UR
 | `notifications.yaml`  | Notifications by day                                                            |
 | `settings.yaml`       | usage bars, Delete Account (opened, not done)                                   |
 | `templates.yaml`      | Settings → Templates gallery → a template's page                                |
-| `capture-text.yaml`   | in Expenses: "Type instead" → send → card "Saved to …" → Data, Notifications    |
+| `capture-text.yaml`   | in Expenses: E2E "Type" → send → card "Saved to …" → Data, Notifications        |
 | `capture-held.yaml`   | "twenty" → the held sheet opens → pick a place → saved → in Notifications       |
 | `capture-detail.yaml` | a Notifications row's detail sheet (stored data), a held row's picker           |
 | `offline-outbox.yaml` | airplane mode → card "Waiting for a connection" → online → saved (Android only) |
@@ -158,7 +158,7 @@ until they are sent.
 - [ ] Review access: a review build with `PRERELEASE_GATE=off` on its server, or the invite code in the Review Notes
       (or the reviewer login, once it ships).
 - [ ] In-app account deletion: Settings → Delete Account (types DELETE, re-authenticates, deletes on the server).
-- [ ] Microphone purpose string reads right in the permission prompt; the app works with the microphone denied
-      ("Type instead").
+- [ ] Microphone purpose string reads right in the permission prompt; the app works with the microphone denied (the
+      mic says why under it; with no "Aa" any more, where typing lives on the phone is the founder's call, still open).
 - [ ] Production build: `eas build --profile production --platform ios`, then `eas submit --profile production`.
 - [ ] Android: the Play Data safety form (same data as the App Privacy labels).

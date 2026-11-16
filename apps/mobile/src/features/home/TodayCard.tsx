@@ -11,10 +11,11 @@
 // the check like a short timer (TaskRow), a second tap takes it back, and when the ring closes the entry's status is
 // written and the row fades and slides out. A save the server refuses puts the row back and says so in the quiet toast.
 //
-// The capture rows are the dock's cards (features/capture/queue.ts), drawn inline instead of floating over the page, in
-// the floating card's own words (homeStage): a ring, what was heard and the step the server is on, a tick once saved,
-// then gone, leaving the entry in the list. Their look, haptics and VoiceOver announcements are the floating cards' own
-// (ENDING_LOOK, useCardOutcome); one that ended without a save stays FAILED_STAY_MS and can be dismissed.
+// A capture on its way is never a row here (`poc.html` v70: no loading row in any list): it is the floating capture
+// card over the page (features/capture/JobCardStack.tsx), which stays in one place until the entry is saved. Saved, the
+// card travels down into the top of this list and becomes its saved row (store/landing.ts): a plain tick, the entry's
+// name and where it was saved, which rests ROW_REST_MS and then crumples into the app's name (BinFlight.tsx), leaving the
+// entry itself in the list. Its haptic and VoiceOver announcement are the card's, already played (useCardOutcome).
 import { FlashList, type FlashListRef, type ListRenderItemInfo } from "@shopify/flash-list";
 import { useRouter } from "expo-router";
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
@@ -27,21 +28,18 @@ import {
   View,
 } from "react-native";
 import Animated, {
-  Easing,
-  cancelAnimation,
   useAnimatedStyle,
   useReducedMotion,
   useSharedValue,
   withDelay,
-  withRepeat,
+  withSequence,
   withTiming,
 } from "react-native-reanimated";
-import Svg, { Circle, Path } from "react-native-svg";
+import Svg, { Path } from "react-native-svg";
 import { scheduleOnRN } from "react-native-worklets";
 
 import type { CaptureCard } from "@storelah/shared/capture/queue-core";
 import { APP_TZ, zonedInstant } from "@storelah/shared/clock";
-import { NOTIFICATION_STATUS } from "@storelah/shared/logs/notification";
 import type { ComponentDataByType, UpcomingRow } from "@storelah/shared/records/component-data";
 import {
   doneAtNow,
@@ -64,6 +62,7 @@ import {
   ENDING_LOOK,
   useCardOutcome,
 } from "@/features/capture/JobCardStack";
+import { savedAt as savedAtOf } from "@/features/capture/progress";
 import type { AppBundle } from "@/lib/api/queries/apps";
 import { useOverviewData } from "@/lib/api/queries/data";
 import { useUpdateRecord } from "@/lib/api/queries/records";
@@ -74,7 +73,8 @@ import { useNow } from "@/lib/now";
 import { FreshRemoveButton, useRemoveFresh } from "@/renderer/FreshRemove";
 import { EntryRow, type RowTone } from "@/renderer/blocks/EntryRow";
 import { TaskRow } from "@/renderer/blocks/TaskRow";
-import { FILED_REST_MS } from "@/store/dock";
+import { ROW_REST_MS } from "@/store/dock";
+import { setLandingRow, useLanding } from "@/store/landing";
 import { tableDataOf } from "@storelah/shared/templates/data-view";
 
 import { FlowToast } from "@/features/numbers/FlowToast";
@@ -82,7 +82,6 @@ import { RowDrawer } from "@/features/record/RowDrawer";
 import { useSession } from "@/lib/auth/session";
 import { useFreshRow } from "@/store/fresh";
 import { useRowTinted } from "@/store/tinted";
-import { mergePending, useRoutedEntries } from "@/store/pending";
 import { label as platformLabel } from "@/ui/copy";
 import { haptic } from "@/ui/haptics";
 import { Icon } from "@/ui/Icon";
@@ -154,7 +153,7 @@ type Props = {
   header: ReactNode;
   /** While recording, in place of the head and the rows, and the page holds still. */
   listening: ReactNode;
-  /** Home's "+" page: the blue paper stays, empty, with no Entries head and no rows. */
+  /** Home's apps page: the paper stays, empty, with no Entries head and no rows. */
   blank?: boolean;
 };
 
@@ -186,7 +185,6 @@ export function TornTop({ cut = false }: { cut?: boolean }) {
 /** One row of the list, by what it draws. `first` marks the row that reports its height (useRowRoom). */
 type Entry =
   | { key: string; kind: "job"; card: CaptureCard }
-  | { key: string; kind: "ghost"; transcript: string }
   | { key: string; kind: "loading" }
   | { key: string; kind: "error" }
   | { key: string; kind: "item"; item: TodayItem }
@@ -222,7 +220,6 @@ export function TodayCard({
     count,
   } = useTodayRead(bundle, collection, summary, appPending, leaving);
   const recent = useRecentRead(bundle);
-  const routed = useRoutedEntries();
   const fresh = useRemoveFresh(collectionId);
   const listRef = useRef<FlashListRef<Entry>>(null);
 
@@ -299,16 +296,22 @@ export function TodayCard({
     }, 0);
   }, []);
 
-  // A capture with its own row is not also a pending row.
-  const busy = new Set(cards.map((c) => c.captureId).filter(Boolean));
-  const pending = mergePending(collectionId, routed, summary.data?.pending).filter((p) => !busy.has(p.captureId));
   // An entry just removed with its ×, or checked off, leaves at once, before the list is read again.
   const kept = list.items.filter((i) => !fresh.gone.has(i.id) && !left.has(i.id));
   // Until the list is read it is built from nothing: no empty line before it lands.
   const read = recent ? recent.read : !!collection && !loading && !failedRead;
-  const jobs = [...cards].reverse();
-  const total = summary.data?.total;
   const slug = bundle?.app.slug ?? "";
+  // Only a saved capture of this app being set down here is a row (newest first); one on its way is the floating card.
+  const landing = useLanding((s) => s.rows);
+  const jobs = cards.filter((c) => c.state === "filed" && landing[c.key] && cardAppSlug(c) === slug).reverse();
+  // A card being set down lands at the top of the list: the list comes back to its top for it, as the board's does.
+  const landingCount = jobs.length;
+  const landedBefore = useRef(0);
+  useEffect(() => {
+    if (landingCount > landedBefore.current) listRef.current?.scrollToOffset({ offset: 0, animated: false });
+    landedBefore.current = landingCount;
+  }, [landingCount]);
+  const total = summary.data?.total;
   const tableKey = collection?.key ?? "";
   // A template's table opens its row in its drawer, over Home. Others open the entry's sheet. The row is kept with its
   // app, so another app shown (by its dot, or a capture landing there) closes the drawer and it doesn't come back. A
@@ -337,15 +340,14 @@ export function TodayCard({
   }, [slug, reduced]);
   // Nothing to show and nothing left out: the table (or its open list) is truly empty.
   const shown = recent ? recent.items.length : kept.length;
-  const empty = read && jobs.length === 0 && pending.length === 0 && shown === 0 && (!!recent || !count);
-  const above = jobs.length + pending.length;
+  const empty = read && jobs.length === 0 && shown === 0 && (!!recent || !count);
+  const above = jobs.length;
 
   const entries: Entry[] =
     listening || blank
       ? []
       : [
           ...jobs.map((card): Entry => ({ key: `job:${card.key}`, kind: "job", card })),
-          ...pending.map((p): Entry => ({ key: `ghost:${p.captureId}`, kind: "ghost", transcript: p.transcript })),
           ...((recent ? recent.loading : loading)
             ? Array.from({ length: 2 }, (_, i): Entry => ({ key: `loading:${i}`, kind: "loading" }))
             : []),
@@ -367,8 +369,6 @@ export function TodayCard({
       switch (entry.kind) {
         case "job":
           return <JobRow key={entry.card.key} card={entry.card} onDismiss={onDismiss} listAt={listAt} />;
-        case "ghost":
-          return <Row lead={<Ring />} title={`“${entry.transcript}”`} meta={NOTIFICATION_STATUS.working} />;
         case "loading":
           return (
             <View style={[styles.row, styles.topLine]} testID="home-today-loading">
@@ -952,7 +952,11 @@ const ItemRow = memo(function ItemRow({
   );
 });
 
-/** One capture on its way, inline: the ring while it works, then how it ended; filed ones leave after a moment. */
+/**
+ * A saved capture set down at the top of the list (`poc.html` v70 micSetDown, .mic-row): drawn hidden for the floating
+ * card to measure, shown as the card reaches it (its tick popping), then, once the list has the entry, it rests and
+ * crumples into the app's name.
+ */
 type JobRowProps = {
   card: CaptureCard;
   onDismiss: (key: string) => void;
@@ -960,129 +964,98 @@ type JobRowProps = {
   listAt: number;
 };
 
+/** The row fades in as the card reaches it (`.mic-row`: opacity .14 s), its tick popping 0.6 → 1.12 → 1 (260 ms). */
+const ROW_IN_MS = 140;
+const TICK_POP = 1.12;
+const TICK_POP_MS = 130;
+
 const JobRow = memo(function JobRow({ card, onDismiss, listAt }: JobRowProps) {
-  // It ticks only once the entry is saved; until then the ring and the step the server is on.
-  const filed = card.state === "filed";
-  const failed = card.state === "failed";
-  /** How it ended, drawn as the floating card draws it. */
-  const ending = cardEnding(card);
+  const reduced = useReducedMotion();
+  const step = useLanding((s) => s.rows[card.key]);
+  const shown = step === "shown";
   const status = homeStage(card);
   const reason = cardReason(card, status);
   const outcome = reason ? `${status}. ${reason}` : status;
-  // Felt and announced when the row draws its tick.
+  // Its outcome was felt and announced as the card turned green; the same key, so it is not played again here.
   const latest = useCardOutcome(card, outcome, onDismiss);
-  // Filed: the tick rests long enough to be read, then the row gives way to the entry itself, once the list has been
-  // read again since the save (so the entry is there to take its place), or after LIST_WAIT_MS whatever happens.
-  // As it goes, its paper crumples and flies into the app's name in the header (BinFlight.tsx).
-  const filedAt = useRef<number | null>(null);
-  const reduced = useReducedMotion();
   const { ref: self, bin } = useBinHandOff();
   const title = cardTitle(card) ?? (card.kind === "voice" ? "Recording" : "Entry");
   const slug = cardAppSlug(card);
+  const ending = cardEnding(card) ?? "filed";
+
+  // Where the card finds it: registered once laid out, gone with it. A row that goes before it has binned (Home showed
+  // another app or page, or went behind one; a recording began over the list) takes its card with it: the entry is
+  // saved, and the card, hidden while its row stands in for it, would otherwise never be seen or let go of.
+  useEffect(
+    () => () => {
+      setLandingRow(card.key, null);
+      if (useLanding.getState().rows[card.key]) dismissCard(card.key, latest.current);
+    },
+    [card.key, latest],
+  );
+  const onLayout = useCallback(() => setLandingRow(card.key, self.current), [card.key, self]);
+
+  const opacity = useSharedValue(0);
+  const tick = useSharedValue(1);
   useEffect(() => {
-    if (!filed) return;
-    filedAt.current ??= Date.now();
-    const listed = listAt >= filedAt.current;
+    if (!shown) return;
+    opacity.set(withTiming(1, { duration: ROW_IN_MS, easing: EASE_OUT, reduceMotion: KEEP_UNDER_REDUCE_MOTION }));
+    if (reduced) return;
+    tick.set(
+      withSequence(
+        withTiming(0.6, { duration: 0 }),
+        withTiming(TICK_POP, { duration: TICK_POP_MS, easing: EASE_OUT }),
+        withTiming(1, { duration: TICK_POP_MS, easing: EASE_OUT }),
+      ),
+    );
+  }, [shown, reduced, opacity, tick]);
+  const rowStyle = useAnimatedStyle(() => ({ opacity: opacity.get() }));
+  const tickStyle = useAnimatedStyle(() => ({ transform: [{ scale: tick.get() }] }));
+
+  // Shown: the tick rests ROW_REST_MS, then the row gives way to the entry itself, once the list has been read again
+  // since the save (so the entry is there to take its place), or after LIST_WAIT_MS whatever happens. As it goes, its
+  // paper crumples and flies into the app's name in the header (BinFlight.tsx).
+  // When it was saved: when its card first showed it saved (the start of its bar's run to the end, progress.ts).
+  const savedAt = useRef<number | null>(null);
+  useEffect(() => {
+    if (!shown) return;
+    savedAt.current ??= savedAtOf(card.key) ?? Date.now();
+    const listed = listAt >= savedAt.current;
     const leave = () =>
       void bin({ key: card.key, slug, title, reduced }).finally(() => dismissCard(card.key, latest.current));
-    const timer = setTimeout(leave, listed ? FILED_REST_MS : LIST_WAIT_MS);
+    const timer = setTimeout(leave, listed ? ROW_REST_MS : LIST_WAIT_MS);
     return () => clearTimeout(timer);
-  }, [filed, listAt, card.key, latest, bin, slug, title, reduced]);
-  const lead = ending ? (
-    <Icon name={ENDING_LOOK[ending].icon} size={20} tone={ENDING_LOOK[ending].tone} strokeWidth={2} />
-  ) : (
-    <Ring />
-  );
+  }, [shown, listAt, card.key, latest, bin, slug, title, reduced]);
+
   return (
-    <Animated.View ref={self} collapsable={false} entering={FADE_IN} testID={`job-card-${card.key}`}>
-      <Row
-        lead={lead}
-        title={cardTitle(card) ?? (card.kind === "voice" ? "Recording" : "Entry")}
-        meta={outcome}
-        metaTone={ending === "failed" ? "bad" : "ink3"}
-        // Everything the floating card would say (its waiting and late notes too), read as one element.
-        label={cardLabel(card, cardTitle(card), status)}
-        testID={`job-card-body-${card.key}`}
-        trailing={
-          failed || card.waiting ? (
-            <PressableScale
-              onPress={() => dismissCard(card.key, onDismiss)}
-              accessibilityRole="button"
-              accessibilityLabel="Dismiss"
-              testID={`job-card-dismiss-${card.key}`}
-              style={styles.dismiss}
-            >
-              <Icon name="close" size={14} tone="ink3" strokeWidth={2} />
-            </PressableScale>
-          ) : null
+    <Animated.View
+      ref={self}
+      collapsable={false}
+      onLayout={onLayout}
+      style={rowStyle}
+      importantForAccessibility={shown ? "auto" : "no-hide-descendants"}
+      accessibilityElementsHidden={!shown}
+      testID={`job-card-${card.key}`}
+    >
+      <EntryRow
+        lead={
+          <Animated.View style={tickStyle} testID="home-saved-tick">
+            <Icon name={ENDING_LOOK[ending].icon} size={22} tone="ink" strokeWidth={1.8} />
+          </Animated.View>
         }
+        title={title}
+        meta={outcome}
+        metaTone="ink3"
+        size="paper"
+        topLine
+        // Everything the floating card said (its late note too), read as one element.
+        accessibilityLabel={cardLabel(card, title, status)}
+        live
+        bodyTestID={`job-card-body-${card.key}`}
       />
     </Animated.View>
   );
 });
-
-type RowProps = {
-  lead: React.ReactNode;
-  title: string;
-  meta?: string;
-  metaTone?: "ink3" | "bad";
-  /** Its own button after the row (dismiss). */
-  trailing?: React.ReactNode;
-  /** What VoiceOver reads for the row; its words by default. */
-  label?: string;
-  /** On the row's words: what VoiceOver reads, announced as it changes. */
-  testID?: string;
-};
-
-/** A capture's row on the paper: the entry row every list draws (EntryRow at the paper's size), its ring or tick first. */
-function Row({ lead, title, meta, metaTone = "ink3", trailing, label, testID }: RowProps) {
-  return (
-    <EntryRow
-      lead={lead}
-      title={title}
-      meta={meta}
-      metaTone={metaTone}
-      accessory={trailing}
-      size="paper"
-      topLine
-      accessibilityLabel={label ?? [title, meta].filter(Boolean).join(", ")}
-      live={!!testID}
-      bodyTestID={testID}
-    />
-  );
-}
-
-/** Work in progress: a quiet ring with a white arc going round (standing still under Reduce Motion). */
-function Ring() {
-  const ink = useInk();
-  const reduced = useReducedMotion();
-  const turn = useSharedValue(0);
-  useEffect(() => {
-    if (reduced) return;
-    turn.set(withRepeat(withTiming(1, { duration: 900, easing: Easing.linear }), -1, false));
-    return () => cancelAnimation(turn);
-  }, [reduced, turn]);
-  const spin = useAnimatedStyle(() => ({ transform: [{ rotate: `${turn.get() * 360}deg` }] }));
-  return (
-    <Animated.View style={spin} testID="home-ring">
-      <Svg width={20} height={20} viewBox="0 0 20 20">
-        <Circle cx={10} cy={10} r={9} fill="none" stroke={ink.ink3} strokeWidth={2} />
-        <Circle
-          cx={10}
-          cy={10}
-          r={9}
-          fill="none"
-          stroke={ink.ink}
-          strokeWidth={2}
-          strokeLinecap="round"
-          strokeDasharray="12.44 56.55"
-          rotation={-90}
-          origin="10, 10"
-        />
-      </Svg>
-    </Animated.View>
-  );
-}
 
 const styles = StyleSheet.create({
   // The paper runs on past the rows, and under the app half's white when the page is pulled down: Home's own ground, in

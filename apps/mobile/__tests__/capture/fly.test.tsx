@@ -10,6 +10,7 @@ import { BinTarget } from "@/features/capture/BinTarget";
 import { FLY_EDGE, FLY_LIFT, planFly, useFlight } from "@/features/capture/fly";
 import { JobCardStack, cardAppSlug } from "@/features/capture/JobCardStack";
 import { binTarget, nextBinTargetId, remeasureBinTargets, useBinTargets } from "@/store/bin-targets";
+import { FINISH_MS } from "@/features/capture/progress";
 import { FILED_REST_MS } from "@/store/dock";
 import { haptic } from "@/ui/haptics";
 
@@ -123,6 +124,12 @@ describe("bin targets", () => {
 });
 
 describe("the flight", () => {
+  /** A saved card's bar runs to the end and turns green (FINISH_MS), rests FILED_REST_MS, then flies. */
+  const restThenFly = () => {
+    act(() => jest.advanceTimersByTime(FINISH_MS));
+    act(() => jest.advanceTimersByTime(FILED_REST_MS));
+  };
+
   /** withTiming as the device runs it: the end callbacks wait until the test ends the animation. */
   function holdAnimations() {
     const ends: ((finished: boolean) => void)[] = [];
@@ -143,7 +150,9 @@ describe("the flight", () => {
     const filed = card({ key: "fly-1", stageDetail: { appSlug: "money" } });
     render(<JobCardStack cards={[filed]} onDismiss={onDismiss} />);
     expect(success).toHaveBeenCalledTimes(1);
-    // As the tick shows, the app's view is measured again.
+    // As the bar turns green at the end of its run, the app's view is measured again.
+    expect(target.measure).not.toHaveBeenCalled();
+    act(() => jest.advanceTimersByTime(FINISH_MS));
     expect(target.measure).toHaveBeenCalledTimes(1);
 
     act(() => jest.advanceTimersByTime(FILED_REST_MS));
@@ -162,7 +171,7 @@ describe("the flight", () => {
     const ends = holdAnimations();
     const onDismiss = jest.fn();
     render(<JobCardStack cards={[card({ key: "fly-2" })]} onDismiss={onDismiss} />);
-    act(() => jest.advanceTimersByTime(FILED_REST_MS));
+    restThenFly();
     act(() => ends[0](false));
     act(() => jest.advanceTimersByTime(1));
     expect(onDismiss).not.toHaveBeenCalled();
@@ -174,6 +183,7 @@ describe("the flight", () => {
     const timing = jest.spyOn(Reanimated, "withTiming");
     const onDismiss = jest.fn();
     render(<JobCardStack cards={[card({ key: "fly-3" })]} onDismiss={onDismiss} />);
+    act(() => jest.advanceTimersByTime(0));
     act(() => jest.advanceTimersByTime(FILED_REST_MS + 1));
     // One animation, on opacity: to 0 over 200 ms, kept under the system setting.
     expect(timing).toHaveBeenCalledTimes(1);

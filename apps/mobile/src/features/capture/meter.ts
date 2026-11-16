@@ -1,10 +1,10 @@
-// The voice level while recording, as the dock draws it (04-DESIGN-SYSTEM.md "Signature: GlassOrb"): the recorder's
-// metering, `clamp((dB + 60) / 60)` (recorder-config.ts `meterLevel`), read every METER_MS. Three shared values carry it
-// to the UI thread, so nothing re-renders while someone speaks:
+// The voice level while recording, as the dock draws it: the recorder's metering, `clamp((dB + 60) / 60)`
+// (recorder-config.ts `meterLevel`), read every METER_MS. Two shared values carry it to the UI thread, so nothing
+// re-renders while someone speaks:
 //
-//  - `level`: the latest reading, eased over one METER_MS so the orb's bars and its swell glide between readings;
-//  - `levels`: the last WAVE_BARS readings, oldest first (the waveform above the orb, newest at the right);
-//  - `shift`: 0 → 1 over one METER_MS after each reading, so the waveform scrolls by a bar's width between readings
+//  - `levels`: the last WAVE_BARS readings, oldest first (the waveforms: over the veil, in Home's listening card and in
+//    the held mic's drawer, newest at the right);
+//  - `shift`: 0 → 1 over one METER_MS after each reading, so a waveform scrolls by a bar's width between readings
 //    instead of stepping (held at 1, its resting place, under Reduce Motion).
 //
 // The geometry the Skia layers draw is here too, as plain worklets, so it is tested without a canvas.
@@ -15,19 +15,14 @@ import { METER_MS } from "./recorder-config";
 
 /** Bars in the waveform: at METER_MS a reading, about 2.4 s of voice. */
 export const WAVE_BARS = 48;
-/** The waveform's box (web CaptureDock `Waveform`: 320 × 72) and the space between its bars. */
-export const WAVE_WIDTH = 320;
-export const WAVE_HEIGHT = 72;
+/** The space between a waveform's bars (each draws its own box). */
 export const WAVE_GAP = 3;
 /** The shortest bar, so silence still reads as a row of dots. */
 const WAVE_MIN_H = 3;
-/** How much the orb swells at full voice (web `pulse`: 1 + level × 0.07). */
-export const ORB_PULSE = 0.07;
 
 export type LevelSource = { onLevel?: (cb: (level: number) => void) => () => void };
 
 export type VoiceMeter = {
-  level: SharedValue<number>;
   levels: SharedValue<number[]>;
   shift: SharedValue<number>;
 };
@@ -78,37 +73,17 @@ export function waveBars(
   return out;
 }
 
-/** The orb's four voice bars (web GlassOrb `BARS`, in its 100-unit box): left edge, rest height, centre, reach. */
-export const ORB_BARS = [
-  { x: 28.5, h: 18, cy: 50, reach: 0.55 },
-  { x: 39.5, h: 30, cy: 48, reach: 0.4 },
-  { x: 50.5, h: 42, cy: 53, reach: 0.25 },
-  { x: 61.5, h: 24, cy: 50, reach: 0.5 },
-] as const;
-export const ORB_BAR_W = 8;
-
-/** One orb bar at `voice` (0..1): it stretches about its centre, by its reach at full voice. */
-export function orbBar(index: number, voice: number): { x: number; y: number; width: number; height: number } {
-  "worklet";
-  const b = ORB_BARS[index];
-  const v = Math.min(1, Math.max(0, voice));
-  const h = b.h * (1 + v * b.reach);
-  return { x: b.x, y: b.cy - h / 2, width: ORB_BAR_W, height: h };
-}
-
 /**
  * The live level from `source` while `active`: subscribed on start, and back to silence the moment it ends (the
- * orb settles, the waveform empties for the next recording). `reduced`: the waveform steps instead of scrolling.
+ * waveform empties for the next recording). `reduced`: the waveform steps instead of scrolling.
  */
 export function useVoiceMeter(source: LevelSource | null, active: boolean, reduced: boolean): VoiceMeter {
-  const level = useSharedValue(0);
   const levels = useSharedValue<number[]>(SILENCE as number[]);
   const shift = useSharedValue(1);
 
   useEffect(() => {
     if (!active || !source?.onLevel) return;
     const off = source.onLevel((l) => {
-      level.set(withTiming(l, { duration: METER_MS, easing: Easing.linear }));
       levels.set(pushLevel(levels.get(), l));
       if (reduced) return;
       shift.set(0);
@@ -116,11 +91,10 @@ export function useVoiceMeter(source: LevelSource | null, active: boolean, reduc
     });
     return () => {
       off();
-      level.set(withTiming(0, { duration: METER_MS, easing: Easing.linear }));
       levels.set(SILENCE as number[]);
       shift.set(1);
     };
-  }, [active, source, reduced, level, levels, shift]);
+  }, [active, source, reduced, levels, shift]);
 
-  return { level, levels, shift };
+  return { levels, shift };
 }

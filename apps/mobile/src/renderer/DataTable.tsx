@@ -1,15 +1,14 @@
 // A table of entries (web TableComponent.tsx), shared by the table view and "My data": a card with the title, the
 // "Add Entry" toggle that opens the collection's form in place, a grid of the columns that scrolls sideways on its own,
-// "Saving…" rows for captures still on their way in, and the count with "Load More" under it. With `selection`,
-// tapping rows selects them and a Delete button appears; Undo for a delete is a banner that stays until dismissed
-// (04-DESIGN-SYSTEM.md: no timed UI carrying actions). The data and the delete live with the caller.
+// and the count with "Load More" under it (a capture still on its way in has no row: its capture card says how far it
+// has got). With `selection`, tapping rows selects them and a Delete button appears; Undo for a delete is a banner that
+// stays until dismissed (04-DESIGN-SYSTEM.md: no timed UI carrying actions). The data and the delete live with the
+// caller.
 import { memo, useCallback, useEffect, useRef, useState } from "react";
-import { ActivityIndicator, ScrollView, StyleSheet, View, type LayoutChangeEvent } from "react-native";
+import { ScrollView, StyleSheet, View, type LayoutChangeEvent } from "react-native";
 import Animated from "react-native-reanimated";
 
-import type { PendingEntry } from "@storelah/shared/domain/dto";
 import { formatValue } from "@storelah/shared/format";
-import { NOTIFICATION_STATUS } from "@storelah/shared/logs/notification";
 import type { FormConfig } from "@storelah/shared/registry/components";
 
 import type { TableRow } from "@/lib/api/queries/rows";
@@ -156,29 +155,6 @@ const GridRow = memo(function GridRow({
   );
 });
 
-/** A capture still on its way into this table, worded as its Notifications row ("Saving…"), with what was said. */
-function PendingRow({ entry }: { entry: PendingEntry }) {
-  const text = `${NOTIFICATION_STATUS.working}${entry.transcript ? ` “${entry.transcript}”` : ""}`;
-  return (
-    <View
-      style={styles.row}
-      accessible
-      accessibilityLabel={text}
-      accessibilityState={{ busy: true }}
-      testID={`pending-${entry.captureId}`}
-    >
-      <View style={[styles.cell, styles.id]}>
-        <ActivityIndicator size="small" color={COLORS.ink3} />
-      </View>
-      <View style={[styles.cell, styles.pending]}>
-        <Text tone="ink3" numberOfLines={3}>
-          {text}
-        </Text>
-      </View>
-    </View>
-  );
-}
-
 export type TableSelection = {
   selected: ReadonlySet<string>;
   onToggle: (id: string) => void;
@@ -193,7 +169,6 @@ export function DataTable({
   col,
   fields,
   rows,
-  pending = [],
   total,
   loading = false,
   addForm,
@@ -211,7 +186,6 @@ export function DataTable({
   /** The columns, in order. */
   fields: readonly Field[];
   rows: readonly TableRow[];
-  pending?: readonly PendingEntry[];
   /** Every entry the table holds (the shown rows may be fewer: "Load More"). */
   total: number;
   /** The first page is on its way. */
@@ -310,9 +284,6 @@ export function DataTable({
                 </Text>
               </View>
             </View>
-            {pending.map((p) => (
-              <PendingRow key={`pending-${p.captureId}`} entry={p} />
-            ))}
             {rows.map((r) => (
               <GridRow
                 key={r.id}
@@ -340,7 +311,7 @@ export function DataTable({
               <Skeleton key={w} width={`${w}%`} height={12} />
             ))}
           </View>
-        ) : rows.length === 0 && pending.length === 0 ? (
+        ) : rows.length === 0 ? (
           <Text tone="ink3" style={styles.empty} testID={`${testID}-empty`}>
             No entries yet.
           </Text>
@@ -394,7 +365,6 @@ const styles = StyleSheet.create({
   id: { width: ID_W },
   col: { width: COL_W },
   source: { width: SOURCE_W },
-  pending: { flex: 1 },
   selected: { backgroundColor: COLORS.surface },
   small: { fontSize: 12 },
   cellText: { fontSize: 14, lineHeight: 20 },

@@ -12,7 +12,7 @@ import Animated, { useAnimatedStyle, useReducedMotion, useSharedValue, withTimin
 import { scheduleOnRN } from "react-native-worklets";
 
 import { haptic, type HapticKind } from "./haptics";
-import { EASE_OUT, KEEP_UNDER_REDUCE_MOTION, PRESS_DIM, PRESS_IN_MS, PRESS_OUT_MS, PRESS_SCALE } from "./motion";
+import { PRESS_DIM, PRESS_IN, PRESS_OUT, PRESS_SCALE } from "./motion";
 
 /**
  * The smallest touch target, in pt. A smaller visual gets the difference as hit slop on both the view (so UIKit and
@@ -21,11 +21,8 @@ import { EASE_OUT, KEEP_UNDER_REDUCE_MOTION, PRESS_DIM, PRESS_IN_MS, PRESS_OUT_M
  */
 export const MIN_TARGET = 44;
 
-const ACTIVATE = [{ name: "activate" as const }];
-
-// Under Reduce Motion the press is a dim (opacity), which keeps its fade.
-const PRESS_IN = { duration: PRESS_IN_MS, easing: EASE_OUT, reduceMotion: KEEP_UNDER_REDUCE_MOTION };
-const PRESS_OUT = { duration: PRESS_OUT_MS, easing: EASE_OUT, reduceMotion: KEEP_UNDER_REDUCE_MOTION };
+/** The one accessibility action every control answers: VoiceOver's and TalkBack's activate (a whole tap). */
+export const ACTIVATE = [{ name: "activate" as const }];
 
 export type PressableScaleProps = {
   onPress: () => void;
@@ -37,11 +34,6 @@ export type PressableScaleProps = {
   disabled?: boolean;
   /** Fired once, in the same frame as the press commits. */
   haptic?: HapticKind;
-  /**
-   * Commit on touch-down instead of on lift: for a control whose whole response must already be on screen while the
-   * finger is still down (the capture orb). A touch that then slides away still counts.
-   */
-  commitOnPressIn?: boolean;
   /**
    * `scale` for buttons and cards; `opacity` for full-width rows, where a scale reads as a wobble; `none` for a view that
    * answers the press itself (interactive glass), so the two never stack.
@@ -70,7 +62,6 @@ export function PressableScale({
   accessibilityState,
   disabled = false,
   haptic: hapticKind,
-  commitOnPressIn = false,
   feedback = "scale",
   style,
   testID,
@@ -97,15 +88,14 @@ export function PressableScale({
         .withTestId(testID ?? accessibilityLabel)
         .onBegin(() => {
           pressed.set(withTiming(1, PRESS_IN));
-          if (commitOnPressIn) scheduleOnRN(commit);
         })
         .onEnd((_e, success) => {
-          if (success && !commitOnPressIn) scheduleOnRN(commit);
+          if (success) scheduleOnRN(commit);
         })
         .onFinalize(() => {
           pressed.set(withTiming(0, PRESS_OUT));
         }),
-    [disabled, slop, testID, accessibilityLabel, pressed, commit, commitOnPressIn],
+    [disabled, slop, testID, accessibilityLabel, pressed, commit],
   );
 
   const dim = reduced || feedback === "opacity";

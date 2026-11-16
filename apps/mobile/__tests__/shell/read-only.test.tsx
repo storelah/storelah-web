@@ -19,7 +19,7 @@ jest.mock("expo-router", () => ({
 }));
 jest.mock("@/features/capture/Dock", () => {
   const { makeMutable } = jest.requireActual<typeof import("react-native-reanimated")>("react-native-reanimated");
-  const meter = { level: makeMutable(0), levels: makeMutable([]), shift: makeMutable(1) };
+  const meter = { levels: makeMutable([]), shift: makeMutable(1) };
   return { useDock: () => ({ phase: "idle", queue: null, meter }) };
 });
 jest.mock("@/features/capture/queue", () => ({ useCaptureCards: () => [] }));
