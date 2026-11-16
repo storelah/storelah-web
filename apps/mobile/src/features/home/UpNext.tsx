@@ -49,7 +49,7 @@ import { useUpNextHidden } from "@/store/up-next";
 import { EmptyArt } from "@/ui/EmptyArt";
 import { haptic } from "@/ui/haptics";
 import { FloatingLayer, type WindowRect } from "@/ui/Menu";
-import { EASE_OUT, EASE_PAGER, QUICK_FADE_IN, SPRING_SNAP } from "@/ui/motion";
+import { EASE_OUT, EASE_PAGER, KEEP_UNDER_REDUCE_MOTION, QUICK_FADE_IN, SPRING_SNAP } from "@/ui/motion";
 import { PaletteRings } from "@/ui/PaletteRings";
 import { SkeletonCard } from "@/ui/SkeletonCard";
 import { Text } from "@/ui/Text";
@@ -203,7 +203,9 @@ function Stack({
         ty.set(0);
         scale.set(1);
         opacity.set(0);
-        opacity.set(withTiming(1, { duration: M.fadeMs, easing: EASE_OUT }, done));
+        opacity.set(
+          withTiming(1, { duration: M.fadeMs, easing: EASE_OUT, reduceMotion: KEEP_UNDER_REDUCE_MOTION }, done),
+        );
       } else if (how === "rise") {
         tx.set(0);
         ty.set(M.riseY);
@@ -273,7 +275,9 @@ function Stack({
         if (finished) scheduleOnRN(go);
       };
       if (reduced) {
-        opacity.set(withTiming(0, { duration: M.fadeMs, easing: EASE_OUT }, then));
+        opacity.set(
+          withTiming(0, { duration: M.fadeMs, easing: EASE_OUT, reduceMotion: KEEP_UNDER_REDUCE_MOTION }, then),
+        );
         return;
       }
       if (fwd) {
