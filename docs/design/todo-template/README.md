@@ -4,7 +4,9 @@ The founder approved this design on 2026-11-06: "I AM VERY HAPPY WITH THE CURREN
 and revised it over five comment rounds on 9 Nov 2026 (prototype v69). **Build to it. Don't reinterpret it.**
 
 - **The reference is the To-do of [`poc.html`](../expenses-template/poc.html)**, the one prototype that holds both
-  templates (the "Templates" artifact, version 69: v68 with the founder's rounds of 9 Nov). Open it in a browser and use
+  templates (the "Templates" artifact, version 70: v68 with the founder's rounds of 9 Nov, then the board's rounds 11 to
+  35 of 10 to 16 Nov, which give To-do's week its name and Today button, its list as a checklist with a tree, and a
+  preview before edit). Open it in a browser and use
   the side panel's To-do jumps: Template (`td-template`), Home (`td-home`), To-do (`td-app`), Data (`td-data`) and Empty
   (`td-empty`, To-do with no to-dos; "Start over" brings the sample back). Its code is the `td`-prefixed module:
   `TD_SEED`, `TD_SETS`, `tdInSet`, `tdSummary`, `tdSetList`, `tdWeekTiles`, `tdWeekDots`, `tdWeekLabel`, `tdDayList`,
