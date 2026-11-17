@@ -65,12 +65,12 @@ pnpm dev                      # http://localhost:3000
 | Variable | Used for | Where to get it |
 | --- | --- | --- |
 | `DASHSCOPE_API_KEY` | Qwen chat models (app generation, field extraction) and the voice agent's realtime speech | Alibaba Cloud Model Studio console. Singapore-region keys use the default `DASHSCOPE_BASE_URL`; China-region keys set it to `https://dashscope.aliyuncs.com` and pick China-region model names. |
-| `OPENROUTER_API_KEY` | Voice-capture speech-to-text (`x-ai/grok-stt-1.0`). Required for voice captures: there is no fallback, so without it every voice entry fails after its job's retries | openrouter.ai/keys |
+| `OPENROUTER_API_KEY` | Voice-capture speech-to-text (`x-ai/grok-stt-2.0`). Required for voice captures: there is no fallback, so without it every voice entry fails after its job's retries | openrouter.ai/keys |
 | `TYPESAFE_AI_API_KEY` | Jev, the decision model that routes an entry to a table and assigns label values with calibrated probabilities | console.typesafe.ai (early access). Optional: without it the same questions are answered by Qwen with self-reported confidence. |
 | `S3_*` | Audio storage (MinIO locally, a Railway Bucket in production) | docker compose / the Railway Bucket's variables |
 | `DATABASE_URL`, `DATABASE_DIRECT_URL` | Postgres through PgBouncer, and Postgres directly (migrations, Payload) | docker compose / Railway Postgres and PgBouncer services |
 
-Models default to `qwen3.8-max` (generation), `qwen3.8-flash` (extraction) and `x-ai/grok-stt-1.0` on OpenRouter (capture speech-to-text, no fallback; `docs/ai/providers-and-keys.md`). Model Studio's strict `json_schema` mode is not offered in the Singapore region, so the app uses JSON mode and validates every response with Ajv, retrying once with the errors.
+Models default to `qwen3.8-max` (generation), `qwen3.8-flash` (extraction) and `x-ai/grok-stt-2.0` on OpenRouter (capture speech-to-text, no fallback; `docs/ai/providers-and-keys.md`). Model Studio's strict `json_schema` mode is not offered in the Singapore region, so the app uses JSON mode and validates every response with Ajv, retrying once with the errors.
 
 ## Deploying on Railway
 
@@ -87,7 +87,7 @@ src/lib/db/            schema (tables + RLS), client (withTenant), tenant resolu
 src/lib/registry/      component schemas + versions, field types, Ajv validation, column add/remove impact
 src/lib/records.ts     record reads: one small SQL query per component (aggregate, GROUP BY, keyset page, month)
 src/lib/schema-edit.ts add / remove a column (row operations, no DDL)
-src/lib/ai/            qwen (validated JSON), asr (grok-stt-1.0 via OpenRouter, hedged), jev (decision model), blueprint (prompt -> app), pipeline (capture)
+src/lib/ai/            qwen (validated JSON), asr (grok-stt-2.0 via OpenRouter, hedged), jev (decision model), blueprint (prompt -> app), pipeline (capture)
 src/lib/storage/       S3 / MinIO
 src/app/               pages and route handlers
 src/components/        prompt form, capture bar, config-driven renderer

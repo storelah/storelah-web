@@ -1,7 +1,12 @@
 /**
  * Capture speech-to-text: OpenRouter's POST /api/v1/audio/transcriptions with OPENROUTER_STT_MODEL (default and
- * documented value x-ai/grok-stt-1.0), base64 WAV/MP3 in a JSON body. There is no second vendor: Qwen3-ASR is never
+ * documented value x-ai/grok-stt-2.0), base64 WAV/MP3 in a JSON body. There is no second vendor: Qwen3-ASR is never
  * used for captures (it fails on broken English and Malay), and Microsoft MAI is no longer used either.
+ *
+ * Grok STT 2.0 since 2026-11-18: OpenRouter retired grok-stt-1.0 on 2026-11-15 ("No endpoints found", a 404 on every
+ * request, so every voice capture failed), and its successor takes the same request at the same price. Checked
+ * 2026-11-18 on four clips: Malay and English right, an empty answer for a silent clip as before, the key-term hint
+ * accepted, 0.6 to 2.2 s per request. The measurements and tuning below were made on 1.0.
  *
  * Streaming is not available on this route: OpenRouter's transcription endpoint answers one JSON body, with no stream
  * mode (checked 2026-10-14). Grok STT does stream over xAI's own wss://api.x.ai/v1/stt or Vercel AI Gateway, but both
@@ -358,7 +363,7 @@ class SttHttpError extends SttAttemptError {
 /**
  * Speech-to-text bypasses the AI SDK, so each paid request is logged here (the losing hedge included, as an error, since
  * it may still be billed). OpenRouter reports seconds of audio; the log counts them at 25 tokens per second, the rate
- * ai_models prices x-ai/grok-stt-1.0 at. The audio itself never reaches the log, only its size.
+ * ai_models prices x-ai/grok-stt-2.0 (and 1.0 before it) at. The audio itself never reaches the log, only its size.
  */
 const AUDIO_TOKENS_PER_SECOND = 25;
 type AsrUsage = { input_tokens?: number; output_tokens?: number; prompt_tokens?: number; completion_tokens?: number; seconds?: number };

@@ -31,7 +31,7 @@ shows its pools.
 | `DASHSCOPE_API_KEY` | Qwen chat (and the voice agent's realtime ASR) | required |
 | `DASHSCOPE_BASE_URL` | region | `https://dashscope-intl.aliyuncs.com` |
 | `QWEN_MODEL_GENERATE`, `QWEN_MODEL_EXTRACT` | model ids | qwen3.8-max, qwen3.8-flash |
-| `OPENROUTER_API_KEY`, `OPENROUTER_STT_MODEL` | voice-capture speech-to-text | required for voice captures, x-ai/grok-stt-1.0 |
+| `OPENROUTER_API_KEY`, `OPENROUTER_STT_MODEL` | voice-capture speech-to-text | required for voice captures, x-ai/grok-stt-2.0 |
 | `TYPESAFE_AI_API_KEY` (older `TYPESAFE_API_KEY` still read), `JEV_MODEL` | Jev | optional, jev-latest |
 | `CAPTURE_AUTOSAVE_THRESHOLD` | auto-save gate: a capture whose calibrated routing confidence is under it is held for confirmation (`CAPTURE_HOLD_BELOW` is its old name, still read) | 0.6 |
 | `RATE_LIMIT_MCP_PER_MINUTE` | requests per user per minute to `/mcp` (every request, not only tool calls) | 120 |

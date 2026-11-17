@@ -26,15 +26,21 @@ function generateModelName() {
   return optional("QWEN_MODEL_GENERATE", "qwen3.8-max");
 }
 
-/** Capture speech-to-text is permanently xAI grok on OpenRouter (decision 2026-10-14). */
-const STT_DEFAULT_MODEL = "x-ai/grok-stt-1.0";
+/**
+ * Capture speech-to-text is xAI grok on OpenRouter (decision 2026-10-14). OpenRouter retired grok-stt-1.0 on
+ * 2026-11-15 ("No endpoints found", every request a 404) for its successor grok-stt-2.0, same price and request.
+ */
+const STT_DEFAULT_MODEL = "x-ai/grok-stt-2.0";
+/** xAI models OpenRouter no longer serves: a deploy that still names one gets the default, not a dead model. */
+const STT_RETIRED = new Set(["x-ai/grok-stt-1.0"]);
 let sttModelWarned = false;
 function sttModel(): string {
   const model = optional("OPENROUTER_STT_MODEL", STT_DEFAULT_MODEL);
-  if (model.startsWith("x-ai/")) return model;
+  if (model.startsWith("x-ai/") && !STT_RETIRED.has(model)) return model;
   if (!sttModelWarned) {
     sttModelWarned = true;
-    console.warn(`[env] OPENROUTER_STT_MODEL is not an xAI model; using ${STT_DEFAULT_MODEL}. Unset OPENROUTER_STT_MODEL (and STT_ROUTE, QWEN_ASR_MODEL).`);
+    const why = STT_RETIRED.has(model) ? "is retired on OpenRouter" : "is not an xAI model";
+    console.warn(`[env] OPENROUTER_STT_MODEL ${model} ${why}; using ${STT_DEFAULT_MODEL}. Unset OPENROUTER_STT_MODEL (and STT_ROUTE, QWEN_ASR_MODEL).`);
   }
   return STT_DEFAULT_MODEL;
 }
@@ -92,12 +98,12 @@ export const env = {
 
   /**
    * Capture speech-to-text: OpenRouter's POST /api/v1/audio/transcriptions with OPENROUTER_STT_MODEL (default
-   * x-ai/grok-stt-1.0). There is no other route (Qwen3-ASR is never used for captures): without OPENROUTER_API_KEY
+   * x-ai/grok-stt-2.0). There is no other route (Qwen3-ASR is never used for captures): without OPENROUTER_API_KEY
    * a voice capture cannot be transcribed, and its job fails after its retries with the missing-variable error.
    * The tenant's key terms go as xAI key terms unless OPENROUTER_STT_KEYTERMS=false (sttKeyterms below).
    * Only an xAI model (x-ai/...) is honoured: anything else, such as a leftover microsoft/mai-transcribe-2 from the old
    * .env.production.example, is replaced by the default with a warning (MAI's ~5 s answers would time out every
-   * attempt under the capture's hedging policy).
+   * attempt under the capture's hedging policy). A retired xAI model (x-ai/grok-stt-1.0) is replaced the same way.
    */
   stt: (): { apiKey: string; model: string; keyterms: boolean } => ({
     apiKey: required("OPENROUTER_API_KEY"),
