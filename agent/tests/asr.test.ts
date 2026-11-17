@@ -236,13 +236,13 @@ function mockFetch(reply: (body: Body, n: number) => { status: number; json: unk
   return bodies;
 }
 
-test("transcribe: grok-stt-1.0 by default; no hint and no prompt field with OPENROUTER_STT_KEYTERMS=false", async () => {
+test("transcribe: grok-stt-2.0 by default; no hint and no prompt field with OPENROUTER_STT_KEYTERMS=false", async () => {
   process.env.OPENROUTER_STT_KEYTERMS = "false";
   const bodies = mockFetch(() => ({ status: 200, json: { text: " Nasi lemak five ringgit. ", language: "en", usage: { seconds: 2.4 } } }));
   const r = await transcribe(Buffer.from("RIFF"), "audio/wav", ["Expenses", "Groceries"], policy);
   assert.equal(r.text, "Nasi lemak five ringgit.");
-  assert.deepEqual([r.model, r.route, r.attempts, r.hedged, r.keyterms, r.language], ["x-ai/grok-stt-1.0", "openrouter", 1, false, 0, "en"]);
-  assert.equal(bodies[0].model, "x-ai/grok-stt-1.0");
+  assert.deepEqual([r.model, r.route, r.attempts, r.hedged, r.keyterms, r.language], ["x-ai/grok-stt-2.0", "openrouter", 1, false, 0, "en"]);
+  assert.equal(bodies[0].model, "x-ai/grok-stt-2.0");
   assert.equal(bodies[0].input_audio.format, "wav");
   assert.equal(bodies[0].response_format, "verbose_json");
   assert.equal(bodies[0].prompt, undefined);
@@ -320,7 +320,7 @@ test("transcribe: a non-xAI OPENROUTER_STT_MODEL (a leftover MAI) is replaced by
   assert.ok(err instanceof SttFailedError);
   assert.deepEqual([err.failures, err.unheard], [["empty", "empty"], true]);
   assert.equal(bodies.length, 2);
-  assert.ok(bodies.every((b) => b.model === "x-ai/grok-stt-1.0"));
+  assert.ok(bodies.every((b) => b.model === "x-ai/grok-stt-2.0"));
 });
 
 test("transcribe: no second vendor; when grok hears nothing the capture fails as unheard, and a provider failure is thrown for the job to retry", async () => {
@@ -328,11 +328,19 @@ test("transcribe: no second vendor; when grok hears nothing the capture fails as
   const err = await transcribe(Buffer.from("RIFF"), "audio/wav", [], { ...policy, maxEmpty: 2 }).catch((e: unknown) => e);
   assert.ok(err instanceof SttFailedError);
   assert.deepEqual([err.failures, err.unheard], [["empty", "empty"], true]);
-  assert.ok(silent.every((b) => b.model === "x-ai/grok-stt-1.0"));
+  assert.ok(silent.every((b) => b.model === "x-ai/grok-stt-2.0"));
   const down = mockFetch(() => ({ status: 503, json: { error: "down" } }));
   const err2 = await transcribe(Buffer.from("RIFF"), "audio/wav", [], policy).catch((e: unknown) => e);
   assert.ok(err2 instanceof SttFailedError && !err2.unheard);
-  assert.ok(down.every((b) => b.model === "x-ai/grok-stt-1.0"));
+  assert.ok(down.every((b) => b.model === "x-ai/grok-stt-2.0"));
+});
+
+test("transcribe: a deploy that still names the retired grok-stt-1.0 sends grok-stt-2.0", async () => {
+  process.env.OPENROUTER_STT_MODEL = "x-ai/grok-stt-1.0";
+  const bodies = mockFetch(() => ({ status: 200, json: { text: "Teh tarik two ringgit.", language: "en" } }));
+  const r = await transcribe(Buffer.from("RIFF"), "audio/wav", [], policy);
+  assert.equal(r.model, "x-ai/grok-stt-2.0");
+  assert.ok(bodies.length > 0 && bodies.every((b) => b.model === "x-ai/grok-stt-2.0"));
 });
 
 test("hedgedAttempts: a held plain answer does not fire a hedge while it waits", async () => {

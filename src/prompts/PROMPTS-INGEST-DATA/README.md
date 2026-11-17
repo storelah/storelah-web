@@ -4,7 +4,7 @@ Flow: audio or text becomes a saved row (or a confirmation card). LangSmith proj
 
 | Step | Folder | Model | What is sent |
 | --- | --- | --- | --- |
-| 1 TRANSCRIBE | (code: `src/lib/ai/asr.ts`) | `x-ai/grok-stt-1.0` on OpenRouter, hedged, no fallback vendor (an empty result from every request fails as unheard) | the WAV; the tenant's derived key terms (`src/lib/ingest/keyterms.ts`) on the first of the two parallel requests only |
+| 1 TRANSCRIBE | (code: `src/lib/ai/asr.ts`) | `x-ai/grok-stt-2.0` on OpenRouter, hedged, no fallback vendor (an empty result from every request fails as unheard) | the WAV; the tenant's derived key terms (`src/lib/ingest/keyterms.ts`) on the first of the two parallel requests only |
 | 1b ECHO | (code: `src/lib/ingest/vocab-echo.ts`) | none | a list the speech-to-text model echoed back is cut: app and table names, those names and the select labels in any order (≥ 4 as a list, or ≥ 3 that is the whole transcript), or the key terms in the order sent; nothing else in the transcript is rewritten |
 | 1c PARSE | (code: `src/lib/ingest/parse.ts`) | none | read-only, for routing scores and gates and the number check (no `pick:` question is asked: EXTRACT reads every value): numbers and money in the tenant's currency, dates in their date order (`src/lib/ingest/locale.ts`) and the app zone (`ENTRY_TZ`); no value it reads is saved |
 | 2 DECIDE | `DECIDE/questions.ts`, `DECIDE/cards.ts` | Jev (TypeSafe or Vercel AI Gateway) | one request: which table (one joint question over every app's tables plus none, each table as a card written from its schema, with its newest rows), each label value; the state carries the person's most similar past entries |

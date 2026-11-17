@@ -45,6 +45,9 @@ const PRICES: Record<string, Price> = {
   // Capture speech-to-text on OpenRouter: USD 0.10 per hour of audio, logged at the same 25 tokens per second
   // (src/lib/ai/asr.ts), so 0.10 / 3600 / 25 * 1e6 = USD 1.11 per million input tokens.
   "x-ai/grok-stt-1.0": { input: 1.11, output: 0 },
+  // Its successor since 2026-11-15 (1.0 is retired on OpenRouter; its row stays for the calls already logged), the same
+  // USD 0.10 per hour of audio.
+  "x-ai/grok-stt-2.0": { input: 1.11, output: 0 },
   // The voice agent's realtime speech: USD 0.00009 per second of audio sent = 90 per 1M seconds; USD 0.10 per 10K
   // characters = 10 per 1M characters.
   "qwen3-asr-flash-realtime": { input: 90, output: 0, unit: "seconds" },
@@ -85,6 +88,8 @@ function catalogue(): Seed[] {
   add("browser-tts", "browser", "Browser speech (Web Speech API)");
   add(process.env.AGENT_JEV_MODEL || "jev-1.13.0", "typesafe", "Jev (voice agent)");
   add(env.sttModel(), "openrouter", "Speech-to-text (OpenRouter)");
+  // Historical: OpenRouter retired grok-stt-1.0 on 2026-11-15; kept so older usage rows stay priced.
+  add("x-ai/grok-stt-1.0", "openrouter", "Grok STT 1.0 (historical)");
   return [...seeds.values()];
 }
 
