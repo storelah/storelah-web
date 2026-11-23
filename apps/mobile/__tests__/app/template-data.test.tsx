@@ -234,9 +234,9 @@ describe("Drawers", () => {
     expect(screen.getByText("new-row tinted")).toBeTruthy();
   });
 
-  it("Add money in can't be for tomorrow, and an earlier pay month says which it counts in", async () => {
+  it("Additional income can't be for tomorrow, and an earlier pay month says which it counts in", async () => {
     draw(<Page table="income" add />);
-    expect(await screen.findByText("Add money in")).toBeTruthy();
+    expect(await screen.findByText("Additional income")).toBeTruthy();
     fireEvent.changeText(screen.getByTestId("row-source"), "Bonus");
     fireEvent.changeText(screen.getByTestId("row-amount"), "0");
     fireEvent.press(screen.getByTestId("row-save"));
@@ -249,7 +249,7 @@ describe("Drawers", () => {
     // Its preview first (`poc.html` v70 entry-view), its amount with its sign; Edit swaps in the form.
     expect(await screen.findByTestId("row-preview-amount")).toHaveTextContent("−RM 200.00");
     fireEvent.press(screen.getByTestId("row-preview-edit"));
-    expect(await screen.findByText("Edit money in")).toBeTruthy();
+    expect(await screen.findByText("Edit additional income")).toBeTruthy();
     expect(screen.getByText("Taken off")).toBeTruthy();
     expect(screen.getByTestId("row-amount").props.value).toBe("200");
     expect(screen.getByLabelText("Last edited, 14 Nov 2026, 1.23 pm")).toBeTruthy();

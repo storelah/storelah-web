@@ -78,6 +78,8 @@ export const TEXT = {
   /** A chart's axis labels. */
   axis: { fontFamily: FONTS.regular, fontSize: TYPE.xs, lineHeight: 12 },
   mono: { fontFamily: FONTS.mono, fontSize: TYPE.md, lineHeight: 20 },
+  /** A Home section's title ("Messages", "Apps"; round 43 `.un-h`, `.apps-h`): 26/32 Medium, quieter in ink2. */
+  sectionTitle: { fontFamily: FONTS.medium, fontSize: 26, lineHeight: 32, letterSpacing: -0.3 },
 } as const;
 
 /** Home's words, in the prototype's sizes (`poc.html` .hhead, .open, .rhead, .erow). */
@@ -142,6 +144,7 @@ export const TEXT_TONE: Record<TextRole, Tone> = {
   eyebrow: "ink3",
   axis: "ink3",
   mono: "ink",
+  sectionTitle: "ink2",
 };
 
 /** The neutral and status tokens a colour card re-declares for its own box (web `onColorTokens`). */
@@ -500,6 +503,26 @@ export const HOME = {
   /** An app's card on the apps page: its top edge's light (`poc.html` v70 .appcard). */
   appCardShine: "inset 0 1px 0 rgba(255, 255, 255, 0.25)",
 } as const;
+
+/**
+ * The saved green (round 44, Apple's system green; board `--cj-ok`, `--cj-ok-ink`): the capture card's Saved tick and a
+ * save's confirmation. `ink` is its words on white (#248A3D, 4.5:1); in dark mode the green itself is light enough.
+ */
+export const SAVED_GREEN: Schemed<{ fill: string; ink: string }> = {
+  light: { fill: "#34C759", ink: "#248A3D" },
+  dark: { fill: "#30D158", ink: "#30D158" },
+};
+
+/**
+ * The logo's colours (`public/brand/storelah-sphere.svg`, board `--logo-deep`, `--logo-mid`, the brand blue): the deep
+ * navy, the mid blue and the bright blue. In dark mode the board lifts each a step (deep takes mid, mid takes bright),
+ * as LOGO_TONES does.
+ */
+export const LOGO_COLORS = { deep: "#000c3e", mid: "#0432aa", bright: "#185aff" } as const;
+export const LOGO_TONES: Schemed<{ deep: string; mid: string }> = {
+  light: { deep: LOGO_COLORS.deep, mid: LOGO_COLORS.mid },
+  dark: { deep: LOGO_COLORS.mid, mid: LOGO_COLORS.bright },
+};
 
 /** The logo sphere's gradient (`poc.html` sphere). */
 export const LOGO_STOPS = [

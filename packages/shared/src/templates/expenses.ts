@@ -464,7 +464,7 @@ export const EXPENSES_V2: TemplateSpec = {
       data: {
         sort: [{ by: "date", dir: "desc" }, { by: "entry", dir: "desc" }],
         columns: [{ field: "source", label: "What" }, { field: "amount", label: "Amount (RM)" }, { field: "date" }, { meta: "added_by", label: "Added by" }],
-        add: { title: "Add money in", editTitle: "Edit money in", fields: [{ field: "source", label: "What", placeholder: "Bonus" }, { field: "amount", int: true, min: 1, max: 100000 }, { field: "date", default: "today", max: "today" }] },
+        add: { title: "Additional income", editTitle: "Edit additional income", fields: [{ field: "source", label: "What", placeholder: "Bonus" }, { field: "amount", int: true, min: 1, max: 100000 }, { field: "date", default: "today", max: "today" }] },
         view: { title: "source", amount: "amount", rows: [{ field: "date" }], more: [{ meta: "added_by", label: "Added by" }, { meta: "saved_in", label: "Saved in" }, { meta: "edited", label: "Last edited" }] },
       },
     },
@@ -560,7 +560,7 @@ export const EXPENSES_V2: TemplateSpec = {
     CALENDAR,
     SALARY_BREAKDOWN,
     { type: "form", version: 1, title: "Add a spend", config: { collection: "expenses", submitLabel: "Add spend" } },
-    { type: "form", version: 1, title: "Add money in", config: { collection: "income", submitLabel: "Add money in" } },
+    { type: "form", version: 1, title: "Add additional income", config: { collection: "income", submitLabel: "Add additional income" } },
   ],
 };
 

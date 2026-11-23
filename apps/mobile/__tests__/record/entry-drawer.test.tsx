@@ -144,7 +144,7 @@ test("money in previews its date, then who added it, where and when it last chan
   expect(screen.getByLabelText("Added by, You")).toBeTruthy();
   expect(screen.getByLabelText("Saved in, Expenses › Money in")).toBeTruthy();
   fireEvent.press(screen.getByTestId("row-preview-edit"));
-  expect(screen.getByText("Edit money in")).toBeTruthy();
+  expect(screen.getByText("Edit additional income")).toBeTruthy();
 });
 
 test("a row the app added keeps its read-only sheet, with It was a different amount", async () => {

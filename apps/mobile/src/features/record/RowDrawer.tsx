@@ -441,7 +441,7 @@ function whenOf(data: TableData): { date: string; time?: string; label: string }
 }
 
 /**
- * Add a spend, Edit spend, Add money in, Edit money in, New to-do: what `data.add` lists. A list's row also picks its
+ * Add a spend, Edit spend, Additional income, Edit additional income, New to-do: what `data.add` lists. A list's row also picks its
  * list (List chips, after its first field): the form becomes that list's, and saving moves the row there.
  */
 function EntrySheet({
