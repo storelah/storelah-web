@@ -9,6 +9,7 @@
 // The shell is a floating layer of its own (PortalScope), so a pull-down opened in it floats over the sheet.
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import {
+  Keyboard,
   KeyboardAvoidingView,
   Modal,
   Pressable,
@@ -249,9 +250,14 @@ type SelectProps = {
   | { multiple: true; value: readonly string[]; onChange: (value: string[]) => void }
 );
 
+/** How long a pull-down waits for the keyboard to go before it measures its row anyway. */
+const KEYBOARD_GONE_MS = 400;
+
 /**
  * A choice of a few, or of several (`multiple`), as one row (R44 §2): its label, then the chosen value and an up-down
- * chevron. A tap opens its pull-down under it (PickMenu), a tick on each chosen option.
+ * chevron. A tap opens its pull-down under it (PickMenu), a tick on each chosen option. With the keyboard up (What
+ * starts typing), the tap puts it away first and measures the row once it has gone and the sheet has settled, so the
+ * menu never opens behind the keyboard or where the row was.
  */
 export function SelectField(props: SelectProps) {
   const { label, options, testID, value } = props;
@@ -273,7 +279,20 @@ export function SelectField(props: SelectProps) {
         collapsable={false}
         onPress={() => {
           setOpen(true);
-          row.current?.measureInWindow((x, y, width, height) => setAnchor({ x, y, width, height }));
+          const measure = () =>
+            row.current?.measureInWindow((x, y, width, height) => setAnchor({ x, y, width, height }));
+          if (!Keyboard.isVisible()) return measure();
+          let done = false;
+          const once = () => {
+            if (done) return;
+            done = true;
+            hidden.remove();
+            clearTimeout(late);
+            measure();
+          };
+          const hidden = Keyboard.addListener("keyboardDidHide", once);
+          const late = setTimeout(once, KEYBOARD_GONE_MS);
+          Keyboard.dismiss();
         }}
         accessibilityRole="button"
         accessibilityLabel={`${label}, ${shown}`}
