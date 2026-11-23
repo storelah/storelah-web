@@ -80,6 +80,11 @@ export const TEXT = {
   mono: { fontFamily: FONTS.mono, fontSize: TYPE.md, lineHeight: 20 },
   /** A Home section's title ("Messages", "Apps"; round 43 `.un-h`, `.apps-h`): 26/32 Medium, quieter in ink2. */
   sectionTitle: { fontFamily: FONTS.medium, fontSize: 26, lineHeight: 32, letterSpacing: -0.3 },
+  /**
+   * A top-level screen's title (Home, Notifications, an app's page, Templates; round 39 `.t-display`): iOS's Large Title,
+   * 34/41. "Bold" in Geist's heaviest embedded weight: the board loads Geist up to 600 too.
+   */
+  largeTitle: { fontFamily: FONTS.semibold, fontSize: 34, lineHeight: 41, letterSpacing: -0.6 },
 } as const;
 
 /** Home's words, in the prototype's sizes (`poc.html` .hhead, .open, .rhead, .erow). */
@@ -145,6 +150,7 @@ export const TEXT_TONE: Record<TextRole, Tone> = {
   axis: "ink3",
   mono: "ink",
   sectionTitle: "ink2",
+  largeTitle: "ink",
 };
 
 /** The neutral and status tokens a colour card re-declares for its own box (web `onColorTokens`). */
@@ -391,14 +397,13 @@ export const MIC = {
   breath: "#0a0a0a",
 } as const;
 
-/** A sticker's tones, by its placeholder names (features/capture/stage-stickers.ts). */
-export type StickerTones = {
-  brand: string;
-  brandTint: string;
-  ink3i: string;
-  logoMid: string;
-  surface2: string;
-  lineStrong: string;
+/**
+ * The saved green (round 44, Apple's system green; board `--cj-ok`, `--cj-ok-ink`): the capture card's Saved tick and a
+ * save's confirmation. `ink` is its words on white (#248A3D, 4.5:1); in dark mode the green itself is light enough.
+ */
+export const SAVED_GREEN: Schemed<{ fill: string; ink: string }> = {
+  light: { fill: "#34C759", ink: "#248A3D" },
+  dark: { fill: "#30D158", ink: "#30D158" },
 };
 
 /**
@@ -417,8 +422,6 @@ export const CAPTURE_CARD: Schemed<{
   ink3: string;
   /** The bar's head and a checkpoint's tick. */
   tick: string;
-  /** The stage stickers' tones (features/capture/stage-stickers.ts). */
-  sticker: StickerTones;
 }> = {
   light: {
     bg: "#ffffff",
@@ -427,19 +430,11 @@ export const CAPTURE_CARD: Schemed<{
     a: "#185aff",
     b: "#6b97ff",
     // Apple's system green once saved (round 44), its words in the darker green that reads 4.5:1 on white.
-    ok: "#34c759",
-    okInk: "#248a3d",
+    ok: SAVED_GREEN.light.fill,
+    okInk: SAVED_GREEN.light.ink,
     ink: "#0a0a0a",
     ink3: "#6b6b73",
     tick: "#ffffff",
-    sticker: {
-      brand: "#185aff",
-      brandTint: "#e8efff",
-      ink3i: "#8b8b94",
-      logoMid: "#0432aa",
-      surface2: "#ededef",
-      lineStrong: "#d4d4d8",
-    },
   },
   dark: {
     bg: "#1f1f22",
@@ -447,19 +442,11 @@ export const CAPTURE_CARD: Schemed<{
     track: "#34343b",
     a: "#6b97ff",
     b: "#9db9ff",
-    ok: "#30d158",
-    okInk: "#30d158",
+    ok: SAVED_GREEN.dark.fill,
+    okInk: SAVED_GREEN.dark.ink,
     ink: "#f4f4f5",
     ink3: "#93939c",
     tick: "#ffffff",
-    sticker: {
-      brand: "#185aff",
-      brandTint: "#16234a",
-      ink3i: "#7d7d87",
-      logoMid: "#185aff",
-      surface2: "#2c2c30",
-      lineStrong: "#3d3d43",
-    },
   },
 };
 /** The card's lift, and its hairline edge as a spread of its own (`.mic-job` box-shadow). */
@@ -532,15 +519,6 @@ export const HOME = {
   /** An app's card on the apps page: its top edge's light (`poc.html` v70 .appcard). */
   appCardShine: "inset 0 1px 0 rgba(255, 255, 255, 0.25)",
 } as const;
-
-/**
- * The saved green (round 44, Apple's system green; board `--cj-ok`, `--cj-ok-ink`): the capture card's Saved tick and a
- * save's confirmation. `ink` is its words on white (#248A3D, 4.5:1); in dark mode the green itself is light enough.
- */
-export const SAVED_GREEN: Schemed<{ fill: string; ink: string }> = {
-  light: { fill: "#34C759", ink: "#248A3D" },
-  dark: { fill: "#30D158", ink: "#30D158" },
-};
 
 /**
  * The logo's colours (`public/brand/storelah-sphere.svg`, board `--logo-deep`, `--logo-mid`, the brand blue): the deep

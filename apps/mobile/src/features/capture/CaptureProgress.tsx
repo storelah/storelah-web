@@ -28,12 +28,13 @@ import Animated, {
   withTiming,
   type SharedValue,
 } from "react-native-reanimated";
-import Svg, { Path as SvgPath, SvgXml } from "react-native-svg";
+import Svg, { Path as SvgPath } from "react-native-svg";
 import { scheduleOnRN } from "react-native-worklets";
 
 import { CARD_STAGES, cardStage } from "@storelah/shared/capture/capture-stage";
 
 import { EASE_IN_OUT } from "@/ui/motion";
+import { Sticker, type StickerId } from "@/ui/Sticker";
 import { Text } from "@/ui/Text";
 import { CAPTURE_CARD, FONTS } from "@/ui/tokens";
 
@@ -50,7 +51,6 @@ import {
   paceOf,
   type Pace,
 } from "./progress";
-import { stageMarkOf, stickerXml, type StageMarkKind } from "./stage-stickers";
 
 type CardLook = (typeof CAPTURE_CARD)["light"];
 /** What the bar is paced from: the card's key, what it is and the step it is on. */
@@ -84,12 +84,21 @@ export const MARK_FADE_MS = 150;
 const MARK_IN = FadeIn.duration(MARK_FADE_MS);
 const MARK_OUT = FadeOut.duration(MARK_FADE_MS);
 
-/** The saved tick: a check in the card's green, no box, centred in the mark's slot. */
+/** A stage's mark: its sticker, or "saved", the plain tick. */
+export type StageMarkKind = Extract<StickerId, "outbox" | "bulb" | "inbox"> | "saved";
+
+/** Which mark a card on `stage` (an index of CARD_STAGES; STAGES once saved) shows. */
+export function stageMarkOf(stage: number): StageMarkKind {
+  if (stage >= STAGES) return "saved";
+  return (["outbox", "bulb", "inbox"] as const)[Math.max(0, Math.min(stage, 2))];
+}
+
+/** The saved tick (`.cj-tick`): a check in the card's green, no box, centred in the mark's slot. */
 function SavedTick({ color }: { color: string }) {
   return (
     <Svg width={TICK_SIZE} height={TICK_SIZE} viewBox="0 0 24 24" testID="capture-card-tick">
       <SvgPath
-        d="M5 12.5l4.5 4.5L19 7.5"
+        d="M5 12.5 10 17 19 7"
         fill="none"
         stroke={color}
         strokeWidth={TICK_STROKE}
@@ -101,9 +110,9 @@ function SavedTick({ color }: { color: string }) {
 }
 
 /**
- * The stage's mark at the left of the title row: the sticker of `stage` (an index of CARD_STAGES), or the plain green
- * tick once `done`. Marks cross-fade as the stage moves on; under Reduce Motion they swap at once. Decorative: the
- * card's label says the stage.
+ * The stage's mark at the left of the title row: the Fluent sticker of `stage` (an index of CARD_STAGES: an outbox
+ * tray, a light bulb, an inbox tray), or the plain green tick once `done`. Marks cross-fade as the stage moves on; under
+ * Reduce Motion they swap at once. Decorative: the card's label says the stage.
  */
 export function StageMark({
   stage,
@@ -116,8 +125,7 @@ export function StageMark({
   look: CardLook;
   reduced: boolean;
 }) {
-  const kind: StageMarkKind = done ? "saved" : stageMarkOf(stage, STAGES);
-  const xml = useMemo(() => (kind === "saved" ? null : stickerXml(kind, look.sticker)), [kind, look.sticker]);
+  const kind: StageMarkKind = done ? "saved" : stageMarkOf(stage);
   return (
     <View
       style={styles.mark}
@@ -132,11 +140,7 @@ export function StageMark({
         style={styles.markFace}
         testID={`capture-card-mark-${kind}`}
       >
-        {xml ? (
-          <SvgXml xml={xml} width={MARK_SIZE} height={MARK_SIZE} />
-        ) : (
-          <SavedTick color={look.ok} />
-        )}
+        {kind === "saved" ? <SavedTick color={look.ok} /> : <Sticker id={kind} size={MARK_SIZE} />}
       </Animated.View>
     </View>
   );

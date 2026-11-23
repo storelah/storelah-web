@@ -735,13 +735,13 @@ describe("JobCardStack", () => {
     jest.useFakeTimers();
     const view = render(<JobCardStack cards={[card({ key: "m", state: "sending" })]} onDismiss={() => {}} />);
     // Sending: the outbox tray, in the 32 pt slot beside the words.
-    expect(screen.getByTestId("capture-card-mark-send", hidden)).toBeOnTheScreen();
+    expect(screen.getByTestId("capture-card-mark-outbox", hidden)).toBeOnTheScreen();
     expect(screen.getByTestId("capture-card-mark", hidden)).toHaveStyle({ width: MARK_SIZE, height: MARK_SIZE });
     view.rerender(<JobCardStack cards={[card({ key: "m", stage: "understanding" })]} onDismiss={() => {}} />);
-    expect(screen.getByTestId("capture-card-mark-think", hidden)).toBeOnTheScreen();
-    expect(screen.queryByTestId("capture-card-mark-send", hidden)).toBeNull();
+    expect(screen.getByTestId("capture-card-mark-bulb", hidden)).toBeOnTheScreen();
+    expect(screen.queryByTestId("capture-card-mark-outbox", hidden)).toBeNull();
     view.rerender(<JobCardStack cards={[card({ key: "m", stage: "saving" })]} onDismiss={() => {}} />);
-    expect(screen.getByTestId("capture-card-mark-save", hidden)).toBeOnTheScreen();
+    expect(screen.getByTestId("capture-card-mark-inbox", hidden)).toBeOnTheScreen();
     view.rerender(<JobCardStack cards={[card({ key: "m", state: "filed" })]} onDismiss={() => {}} />);
     act(() => jest.advanceTimersByTime(FINISH_MS));
     // Saved: no sticker and no box, a 22 pt tick in Apple's green, stroke 2.5.
@@ -755,7 +755,11 @@ describe("JobCardStack", () => {
 
   it("is padded 14 at the top and foot and 16 at the sides, the bar's caps on those edges", () => {
     render(<JobCardStack cards={[card({ key: "pad" })]} onDismiss={() => {}} />);
-    expect(screen.getByTestId("job-card-pad")).toHaveStyle({ paddingTop: 14, paddingBottom: 14, paddingHorizontal: 16 });
+    expect(screen.getByTestId("job-card-pad")).toHaveStyle({
+      paddingTop: 14,
+      paddingBottom: 14,
+      paddingHorizontal: 16,
+    });
     // The wave starts half its 10 pt stroke in, so its round cap meets the 16 pt edge.
     expect(wavePoints(320)[0].x).toBe(5);
     expect(wavePoints(320).at(-1)?.x).toBeCloseTo(315, 6);
