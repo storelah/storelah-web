@@ -5,6 +5,9 @@ import { STICKER_IDS, stickerXml } from "@storelah/shared/brand/stickers";
 
 import { Sticker } from "../../src/ui/Sticker";
 
+/** The sticker is hidden from screen readers, so queries have to be told to look at hidden elements too. */
+const HIDDEN = { includeHiddenElements: true };
+
 describe("Sticker", () => {
   it.each(STICKER_IDS)("draws the %s sticker's markup at its size, every tone filled", (id) => {
     const { UNSAFE_getByType, getByTestId } = render(<Sticker id={id} size={40} testID="stk" />);
@@ -13,12 +16,12 @@ describe("Sticker", () => {
     expect(svg.props.height).toBe(40);
     expect(svg.props.xml).toBe(stickerXml(id));
     expect(svg.props.xml).not.toMatch(/\{\d+\}/);
-    expect(getByTestId("stk").props.style).toEqual(expect.arrayContaining([{ width: 40, height: 40 }]));
+    expect(getByTestId("stk", HIDDEN).props.style).toEqual(expect.arrayContaining([{ width: 40, height: 40 }]));
   });
 
   it("is hidden from screen readers", () => {
     const { getByTestId } = render(<Sticker id="puzzle" testID="stk" />);
-    const box = getByTestId("stk");
+    const box = getByTestId("stk", HIDDEN);
     expect(box.props.accessible).toBe(false);
     expect(box.props.importantForAccessibility).toBe("no-hide-descendants");
     expect(box.props.accessibilityElementsHidden).toBe(true);

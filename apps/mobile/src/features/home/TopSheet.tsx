@@ -1,9 +1,9 @@
-// Home's app half (`poc.html` homeInner, `.hsheet`): the logo sphere and the app's name with ‹ › beside it, the date, the
-// apps' cards on the one sideways Pager with each page its own height, then the dots and "Open ›".
+// Home's app half (the Templates board's homeInner, `.hsheet`): the app's name as a Large Title with ‹ › beside it, the
+// apps' cards on the one sideways Pager with each page its own height, then the dots and the "Open" pill. No date line.
 //
-// With an app, the pager starts on Home's apps page (`poc.html` v70 appsGrid, ./AppsPage.tsx), where Home opens:
-// "storelah" where the name goes and ‹ Home › in one white pill; Up next on a light grey panel, then each app as a card
-// and an Add card that opens the Templates page; a dot of its own first in the dots, and no "Open ›". The header (and
+// With an app, the pager starts on Home's apps page (the board's appsGrid, ./AppsPage.tsx), where Home opens: the
+// storelah wordmark where the name goes, on the title's baseline, and one round button to the next page; Messages on a
+// light grey panel, then each app as a card and the Add tile; a dot of its own first in the dots, and no "Open". The header (and
 // the status bar's strip above it) sits on the panel's grey there, fading to the page's white as the pager slides to the
 // first app and back as it returns (`poc.html` .hsheet, paintDock's --hpf); the pager and the dots stay on the white,
 // so the apps page's own panel carries the grey on under the header to its rounded foot. The pager ends at the last
@@ -12,9 +12,8 @@
 // A page is one app's cards, drawn by the app page's own views from the same data. features/home/today.ts picks them,
 // and renderer/glance.ts draws them flatter. Only the pages by the one on show are drawn. A swipe on the pager moves one
 // app; ‹ ›, a dot or a capture landing elsewhere glides there, and only ‹ › and the dots slide the name in.
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { StyleSheet, View } from "react-native";
-import { Gesture } from "react-native-gesture-handler";
 import Animated, {
   interpolateColor,
   useAnimatedStyle,
@@ -33,10 +32,10 @@ import { useOverviewData } from "@/lib/api/queries/data";
 import { cardNode } from "@/renderer/Renderer";
 import { GlanceContext, GlanceOpenContext } from "@/renderer/glance";
 import { Banner } from "@/ui/Banner";
-import { LogoSphere } from "@/ui/BrandMarks";
+import { Wordmark } from "@/ui/BrandMarks";
 import { Icon } from "@/ui/Icon";
 import { EASE_PAGER, FADE_IN } from "@/ui/motion";
-import { Pager } from "@/ui/Pager";
+import { Pager, type PageInfo } from "@/ui/Pager";
 import { PressableScale } from "@/ui/Pressable";
 import { Skeleton } from "@/ui/Skeleton";
 import { Text } from "@/ui/Text";
@@ -44,7 +43,6 @@ import {
   AppThemeProvider,
   COLORS,
   FONTS,
-  HOME_TEXT,
   LookProvider,
   lookOf,
   RADII,
@@ -54,10 +52,9 @@ import {
 } from "@/ui/tokens";
 
 import { AppsPage } from "./AppsPage";
-import { HomePagerGesture } from "./UpNext";
 import { NameShine, useBinName } from "./BinFlight";
-import { dotWindow, HOME_HEAD, MAX_DOTS, SPHERE } from "./layout";
-import { glanceComponents, homeDate, homeSurface } from "./today";
+import { dotWindow, HOME_HEAD, MAX_DOTS, WORDMARK } from "./layout";
+import { glanceComponents, homeSurface } from "./today";
 
 const NO_FILTERS: readonly string[] = [];
 /** The apps page's name, where an app's goes, and its dot's (`poc.html` HOME_NAME.apps). */
@@ -94,8 +91,6 @@ type Props = {
   onSelect: (index: number) => void;
   /** Opens the app page. */
   onOpen: (() => void) | null;
-  /** The day to show (the server's), YYYY-MM-DD. */
-  today: string;
   /** In place of the cards: no apps yet (the starters), or a failure. */
   children?: ReactNode;
   /**
@@ -109,7 +104,7 @@ type Props = {
   moving?: SharedValue<boolean>;
 };
 
-export function TopSheet({ apps, index, onSelect, onOpen, today, children, leave, position, moving }: Props) {
+export function TopSheet({ apps, index, onSelect, onOpen, children, leave, position, moving }: Props) {
   const { top } = useSafeAreaInsets();
   const ink = useUpNextInk();
   // The apps page first, then the apps; none with no apps.
@@ -125,8 +120,6 @@ export function TopSheet({ apps, index, onSelect, onOpen, today, children, leave
     const share = pages > 0 ? panelShare(position ? position.get() : still.get()) : 0;
     return { backgroundColor: interpolateColor(share, [0, 1], [COLORS.bg, ink.panel]) };
   }, [pages, ink.panel]);
-  // Home's pager's own gesture: Up next's card drag wins over it, so dragging the card never pages Home.
-  const pagerGesture = useMemo(() => Gesture.Native(), []);
   /** The last step by ‹ › or a dot, and which way: the name slides in from there. */
   const [slide, setSlide] = useState({ dir: 0, n: 0 });
   const step = (to: number) => {
@@ -134,6 +127,25 @@ export function TopSheet({ apps, index, onSelect, onOpen, today, children, leave
     setSlide((s) => ({ dir: to > index ? 1 : -1, n: s.n + 1 }));
     onSelect(to);
   };
+  // One function for every render, so a page is drawn again only when what it shows changes, never by the pager's own
+  // updates as it settles.
+  const renderPage = useCallback(
+    (page: number, { near, height }: PageInfo) => {
+      const which = pageOf(page, apps.length);
+      return (
+        <View style={which.kind === "apps" ? styles.appsPage : styles.page}>
+          {!near ? (
+            <View style={{ height }} />
+          ) : which.kind === "apps" ? (
+            <AppsPage appCount={apps.length} />
+          ) : (
+            <AppCards app={apps[which.app]} />
+          )}
+        </View>
+      );
+    },
+    [apps],
+  );
   return (
     <View style={styles.sheet} testID="home-sheet">
       <Animated.View style={[{ paddingTop: top + HOME_HEAD.belowStatusBar }, ground]} testID="home-head-ground">
@@ -144,7 +156,6 @@ export function TopSheet({ apps, index, onSelect, onOpen, today, children, leave
             app={app}
             appsPage={appsPage}
             ink={ink}
-            today={today}
             slide={slide}
             arrows={apps.length > 0}
             canBack={index > 0}
@@ -159,31 +170,15 @@ export function TopSheet({ apps, index, onSelect, onOpen, today, children, leave
           <View style={styles.inPlace}>{children}</View>
         ) : apps.length > 0 ? (
           <GlanceOpenContext.Provider value={onOpen}>
-            <HomePagerGesture.Provider value={pagerGesture}>
-              <Pager
-                testID="home-pager"
-                count={pages}
-                index={index}
-                onSwipe={onSelect}
-                position={position}
-                moving={moving}
-                gesture={pagerGesture}
-                renderPage={(page, { near, height }) => {
-                  const which = pageOf(page, apps.length);
-                  return (
-                    <View style={which.kind === "apps" ? styles.appsPage : styles.page}>
-                      {!near ? (
-                        <View style={{ height }} />
-                      ) : which.kind === "apps" ? (
-                        <AppsPage appCount={apps.length} />
-                      ) : (
-                        <AppCards app={apps[which.app]} />
-                      )}
-                    </View>
-                  );
-                }}
-              />
-            </HomePagerGesture.Provider>
+            <Pager
+              testID="home-pager"
+              count={pages}
+              index={index}
+              onSwipe={onSelect}
+              position={position}
+              moving={moving}
+              renderPage={renderPage}
+            />
           </GlanceOpenContext.Provider>
         ) : (
           <View style={styles.page}>
@@ -202,7 +197,6 @@ function Header({
   app,
   appsPage,
   ink,
-  today,
   slide,
   arrows,
   canBack,
@@ -211,10 +205,9 @@ function Header({
   onNext,
 }: {
   app: SheetApp | undefined;
-  /** On the apps page: "storelah" where the name goes, and ‹ Home › in one pill. */
+  /** On the apps page: the wordmark where the name goes, and one round button to the next page. */
   appsPage: boolean;
   ink: UpNextInk;
-  today: string;
   slide: { dir: number; n: number };
   arrows: boolean;
   canBack: boolean;
@@ -222,7 +215,6 @@ function Header({
   onBack: () => void;
   onNext: () => void;
 }) {
-  const date = homeDate(today);
   const reduced = useReducedMotion();
   const x = useSharedValue(0);
   const shown = useSharedValue(1);
@@ -237,37 +229,32 @@ function Header({
   // A saved entry's paper ball lands in this name, which lights up as it does (BinFlight.tsx).
   const self = useRef<View>(null);
   useBinName(app?.slug ?? "", self);
-  const name = appsPage ? APPS_PAGE_NAME : (app?.name ?? "Storelah");
   return (
     <View style={styles.head}>
       <View style={styles.top}>
-        <View style={styles.title}>
-          <LogoSphere size={SPHERE} testID="home-sphere" />
-          <Animated.View ref={self} collapsable={false} style={[styles.nameBox, nameStyle]}>
-            <Text style={HOME_TEXT.name} accessibilityRole="header" numberOfLines={1} testID="home-title">
-              {name}
+        <Animated.View ref={self} collapsable={false} style={[styles.nameBox, nameStyle]}>
+          {appsPage ? (
+            <View style={styles.wordmark} testID="home-title">
+              <Wordmark height={WORDMARK.height} testID="home-wordmark" />
+            </View>
+          ) : (
+            <Text style={LARGE_TITLE} accessibilityRole="header" numberOfLines={1} testID="home-title">
+              {app?.name ?? APPS_PAGE_NAME}
             </Text>
-            {app ? <NameShine slug={app.slug} name={app.name} /> : null}
-          </Animated.View>
-        </View>
+          )}
+          {app ? <NameShine slug={app.slug} name={app.name} /> : null}
+        </Animated.View>
         {arrows && appsPage ? (
-          <View style={[styles.pill, { backgroundColor: ink.pill }]} accessibilityRole="toolbar" testID="home-pill">
-            <Arrow icon="back" label="Previous page" on={canBack} onPress={onBack} testID="home-prev" inPill />
-            <Text style={[styles.pillWords, { color: ink.ink }]} numberOfLines={1}>
-              Home
-            </Text>
-            <Arrow icon="chevronRight" label="Next page" on={canNext} onPress={onNext} testID="home-next" inPill />
-          </View>
+          canNext ? (
+            <Arrow icon="chevronRight" label="Next page" on onPress={onNext} testID="home-next" fill={ink.pill} />
+          ) : null
         ) : arrows ? (
           <View style={styles.arrows} accessibilityRole="toolbar">
-            <Arrow icon="back" label="Previous app" on={canBack} onPress={onBack} testID="home-prev" />
-            <Arrow icon="chevronRight" label="Next app" on={canNext} onPress={onNext} testID="home-next" />
+            <Arrow icon="back" label="Previous page" on={canBack} onPress={onBack} testID="home-prev" />
+            <Arrow icon="chevronRight" label="Next page" on={canNext} onPress={onNext} testID="home-next" />
           </View>
         ) : null}
       </View>
-      <Text style={styles.date} numberOfLines={1} testID="home-date">
-        {`${date.weekday}, ${date.date}`}
-      </Text>
     </View>
   );
 }
@@ -278,15 +265,15 @@ function Arrow({
   on,
   onPress,
   testID,
-  inPill = false,
+  fill,
 }: {
   icon: "back" | "chevronRight";
   label: string;
   on: boolean;
   onPress: () => void;
   testID: string;
-  /** One of the apps page's pill's two halves: no circle of its own. */
-  inPill?: boolean;
+  /** The apps page's one button: white on the panel's grey. */
+  fill?: string;
 }) {
   return (
     <PressableScale
@@ -295,7 +282,7 @@ function Arrow({
       accessibilityRole="button"
       accessibilityLabel={label}
       accessibilityState={{ disabled: !on }}
-      style={[inPill ? styles.pillArrow : styles.arrow, !on && styles.arrowOff]}
+      style={[styles.arrow, fill ? { backgroundColor: fill } : null, !on && styles.arrowOff]}
       testID={testID}
     >
       <Icon name={icon} size={20} tone="ink" />
@@ -362,7 +349,7 @@ function Foot({
             style={styles.open}
             testID="home-open"
           >
-            <Text style={HOME_TEXT.open} tone="ink2" accessibilityRole="none" numberOfLines={1}>
+            <Text style={styles.openWords} accessibilityRole="none" numberOfLines={1}>
               Open
             </Text>
             <Icon name="chevronRight" size={16} tone="ink2" />
@@ -453,18 +440,38 @@ function CardsLoading() {
   );
 }
 
+/** Home's title: iOS's Large Title, 34/41 (the board's `.hhead .site`). */
+// TODO(token): agent S's title role; the app loads no bold Geist, so its semibold stands in.
+const LARGE_TITLE = {
+  fontFamily: FONTS.semibold,
+  fontSize: 34,
+  lineHeight: 41,
+  letterSpacing: -0.6,
+  color: COLORS.ink,
+};
+
 const styles = StyleSheet.create({
   sheet: { backgroundColor: COLORS.bg },
   overscroll: { position: "absolute", left: 0, right: 0, top: -1000, height: 1000 },
+  // `.hhead`: 4 in at the top, 6 at the foot.
   head: {
-    paddingVertical: HOME_HEAD.padY,
+    paddingTop: HOME_HEAD.padTop,
+    paddingBottom: HOME_HEAD.padBottom,
     paddingHorizontal: SPACE.md,
-    gap: HOME_HEAD.gap,
   },
-  top: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 12 },
-  title: { flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", gap: 10 },
-  nameBox: { flexShrink: 1 },
+  // `.htop`: one 44 pt row; the title 2 under the buttons' top (`.htop > .hrow`).
+  top: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 12,
+    minHeight: HOME_HEAD.arrow,
+  },
+  nameBox: { flexShrink: 1, alignSelf: "flex-start", marginTop: HOME_HEAD.titleTop },
+  // `.site.wm`: the Large Title's 41 pt line, the wordmark 4.26 under its top.
+  wordmark: { height: WORDMARK.line, paddingTop: WORDMARK.top },
   arrows: { flexDirection: "row", gap: SPACE.sm },
+  // `.hsw button`: 44 round, the page's grey.
   arrow: {
     width: HOME_HEAD.arrow,
     height: HOME_HEAD.arrow,
@@ -474,18 +481,6 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   arrowOff: { opacity: 0.35 },
-  // The apps page's ‹ Home › (`poc.html` .hsw.pill): one pill 38 high, two 36 wide halves round "Home".
-  pill: {
-    flexDirection: "row",
-    alignItems: "center",
-    height: HOME_HEAD.arrow,
-    paddingHorizontal: 2,
-    borderRadius: HOME_HEAD.arrow / 2,
-    borderCurve: "continuous",
-  },
-  pillArrow: { width: 36, height: HOME_HEAD.arrow, alignItems: "center", justifyContent: "center" },
-  pillWords: { paddingHorizontal: 4, fontFamily: FONTS.semibold, fontSize: 15, lineHeight: 20 },
-  date: { ...HOME_TEXT.date, color: COLORS.ink3 },
   // Each page its own height (`poc.html` .hpage).
   page: {
     paddingTop: HOME_HEAD.pageTop,
@@ -497,12 +492,12 @@ const styles = StyleSheet.create({
   inPlace: { paddingTop: HOME_HEAD.pageTop, paddingHorizontal: SPACE.md },
   stack: { gap: SPACE.sm },
   nothing: { paddingVertical: SPACE.lg, textAlign: "center" },
-  // As tall with "Open ›" as without it (it is 36 high, under the padding), so the dots sit the same on the apps page.
+  // `.hdrow`: as tall with "Open" as without it (44 high), 8 under the page, so the dots sit the same on the apps page.
   foot: {
     flexDirection: "row",
     alignItems: "center",
-    minHeight: 36 + SPACE.xs,
-    paddingTop: SPACE.xs,
+    minHeight: 44 + SPACE.sm,
+    paddingTop: SPACE.sm,
     paddingHorizontal: SPACE.md,
   },
   footSide: { flex: 1, alignItems: "flex-end" },
@@ -510,5 +505,19 @@ const styles = StyleSheet.create({
   dotHit: { width: 22, height: 28, alignItems: "center", justifyContent: "center" },
   dot: { width: 7, height: 7, borderRadius: RADII.pill, backgroundColor: COLORS.lineStrong },
   dotOn: { backgroundColor: COLORS.ink },
-  open: { flexDirection: "row", alignItems: "center", gap: 2, height: 36, paddingLeft: SPACE.sm, paddingRight: 2 },
+  // `.open`: a secondary pill, 44 tall, the page's grey with a hairline so its edge reads on white.
+  open: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    height: 44,
+    paddingLeft: 18,
+    paddingRight: 14,
+    borderRadius: RADII.pill,
+    borderCurve: "continuous",
+    borderWidth: 1,
+    borderColor: COLORS.lineStrong,
+    backgroundColor: COLORS.surface,
+  },
+  openWords: { fontFamily: FONTS.semibold, fontSize: 15, lineHeight: 20, color: COLORS.ink },
 });

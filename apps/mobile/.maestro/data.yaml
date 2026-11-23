@@ -218,6 +218,7 @@ tags: [data]
           visible:
             id: "row-save"
           timeout: 10000
+      - assertVisible: "Additional income"
       - waitForAnimationToEnd
       - takeScreenshot: SIM-DATA-extra-money
       - tapOn:

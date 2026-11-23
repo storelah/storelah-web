@@ -4,6 +4,7 @@
 // time order that a tree button groups by list, an empty day under its picture; the month's date, badges and key and a
 // date's lists, one open at a time; a tick and its Undo. Revision 4's week, its card and dots, still draws.
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react-native";
+import { StyleSheet } from "react-native";
 
 import type { BlocksConfig } from "@storelah/shared/registry/types/blocks";
 import { previewRecords } from "@storelah/shared/templates/preview-overview";
@@ -259,6 +260,11 @@ describe("the week", () => {
     expect(tile("2026-11-15").getAllByText("2")).toHaveLength(2);
     expect(tile("2026-11-15").getByText("Personal")).toBeTruthy();
     expect(screen.getByLabelText("Today 15: 2 Work, 2 Personal to do")).toBeTruthy();
+    // Each box leads with its date, 22/26 semibold at the top left, the weekday under it (round 41).
+    const date = screen.getByTestId("tile-date-2026-11-13");
+    expect(date).toHaveTextContent("13");
+    expect(StyleSheet.flatten(date.props.style)).toMatchObject({ fontSize: 22, lineHeight: 26 });
+    expect(tile("2026-11-13").getByText("Fri")).toBeTruthy();
   });
 
   test("sits on the page with no card and no dots; revision 4's week keeps its card and dots until upgraded", () => {
