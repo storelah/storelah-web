@@ -1,32 +1,37 @@
 // Home's layout numbers (features/home/TopSheet.tsx), which dots show, and which card is at the top of a scrolled page.
 // Pure numbers in pt, no React, so they are tested alone.
 import type { ScrollAnchor } from "@/store/home";
-import { HOME_TEXT } from "@/ui/tokens";
 
-/** The logo sphere beside the app's name (`poc.html` .hrow .sphere). */
+/** The logo sphere beside the name on a template's small phone (features/templates/HomePreview.tsx). */
 export const SPHERE = 30;
 
 /**
- * Home's header and the first page's top (`poc.html` .hsheet, .hhead, .hpage): the head starts `belowStatusBar` under
- * the status bar, its first row as tall as the ‹ › buttons (and the apps page's pill), the date right under it on a
- * 22 pt line, so its capitals sit about 14 pt under the name's baseline (`poc.html` v70 .hhead .dt, the founder's of
- * 10 Nov). The same on every page, so nothing jumps as the pager moves.
+ * Home's header and the first page's top (the Templates board's .hsheet, .hhead, .htop, .hpage): the head starts
+ * `belowStatusBar` under the status bar, 4 in at its top and 6 at its foot; its one row is as tall as the 44 pt round
+ * buttons, the title's 41 pt line 2 under their top (Notifications' row). No date under it. The same on every page, so
+ * nothing jumps as the pager moves.
  */
 export const HOME_HEAD = {
   belowStatusBar: 4,
-  padY: 6,
-  gap: 0,
-  arrow: 38,
-  date: HOME_TEXT.date.lineHeight,
+  padTop: 4,
+  padBottom: 6,
+  arrow: 44,
+  titleTop: 2,
   pageTop: 12,
 };
+
+/**
+ * The wordmark on the apps page, where the name goes (`.site.wm`, round 43: 12% larger on the Large Title's baseline):
+ * 29.39 pt tall, 4.26 under the top of the title's 41 pt line.
+ */
+export const WORDMARK = { height: 29.39, top: 4.26, line: 41 };
 
 /**
  * The first card's top on Home, under the status bar. An app page opened from Home puts its card at this height
  * (features/app/scroll-anchor.ts), where Home showed it.
  */
 export const SHEET_GLANCE_TOP =
-  HOME_HEAD.belowStatusBar + HOME_HEAD.padY * 2 + HOME_HEAD.arrow + HOME_HEAD.gap + HOME_HEAD.date + HOME_HEAD.pageTop;
+  HOME_HEAD.belowStatusBar + HOME_HEAD.padTop + HOME_HEAD.arrow + HOME_HEAD.padBottom + HOME_HEAD.pageTop;
 
 /** The most dots in the row: more than this and they run into "Open ›". The prototype has three apps. */
 export const MAX_DOTS = 9;

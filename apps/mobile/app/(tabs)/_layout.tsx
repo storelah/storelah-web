@@ -8,6 +8,7 @@ import { isLayoutFixed } from "@storelah/shared/templates/spec";
 
 import { DockOrb, DockOverlay, DockProvider } from "@/features/capture/Dock";
 import { DockVeil } from "@/features/capture/Veil";
+import { useNotificationsOnBand } from "@/features/logs/ground";
 import {
   atHome,
   dataInFront,
@@ -123,7 +124,9 @@ function DockTabBar(props: FloatingTabBarProps) {
  */
 function NotificationsStatusBar({ shown }: { shown: boolean }) {
   const top = useSegments()[0];
-  const light = shown && (top === "(tabs)" || top === "capture" || top === "held");
+  // Only on the band's black (dark mode): the light page keeps the root's dark text.
+  const band = useNotificationsOnBand();
+  const light = shown && band && (top === "(tabs)" || top === "capture" || top === "held");
   return light ? <StatusBar style="light" /> : null;
 }
 

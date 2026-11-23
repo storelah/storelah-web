@@ -3,11 +3,10 @@ import { anchorAt, dotWindow, HOME_HEAD, MAX_DOTS, offsetOf, SHEET_GLANCE_TOP } 
 
 describe("SHEET_GLANCE_TOP", () => {
   it("is where the first card starts under the status bar: the header and the page's top", () => {
-    // 4 under the bar, 6 + 38 + 22 + 6 for the header (the date right under the name's row, `poc.html` v70 .hhead .dt),
-    // 12 for the page's top (`poc.html` .hsheet, .hhead, .hpage).
-    expect(SHEET_GLANCE_TOP).toBe(88);
-    expect(HOME_HEAD.gap).toBe(0);
-    expect(HOME_HEAD.arrow).toBe(38);
+    // 4 under the bar, 4 + 44 + 6 for the header (no date line under it, round 44), 12 for the page's top (the board's
+    // .hsheet, .hhead, .htop, .hpage).
+    expect(SHEET_GLANCE_TOP).toBe(70);
+    expect(HOME_HEAD.arrow).toBe(44);
   });
 });
 
