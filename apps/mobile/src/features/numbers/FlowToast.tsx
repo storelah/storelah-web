@@ -11,7 +11,7 @@ import { Text } from "@/ui/Text";
 import { COLORS, FONTS, TOAST_ACCENT } from "@/ui/tokens";
 
 const TOAST_MS = 2200;
-const UNDO_MS = 4000;
+export const UNDO_MS = 4000;
 
 export const useFlowToast = create<{
   message: string | null;
