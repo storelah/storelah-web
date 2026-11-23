@@ -493,13 +493,14 @@ describe("To-do's Recently added", () => {
   });
   const recent = { heading: "Recently added", title: "what", due: "date", time: "time", done: "done" };
 
-  it("says how long ago a row was added, then its day once a day has passed", () => {
+  it("says when a row was added relative to now, as every read-only time does (relativeTime)", () => {
     expect(addedAgo("2026-11-15T09:41:00+08:00", now)).toBe("Just now");
     expect(addedAgo("2026-11-15T09:40:00+08:00", now)).toBe("1 min ago");
-    expect(addedAgo("2026-11-15T09:31:00+08:00", now)).toBe("10 mins ago");
+    expect(addedAgo("2026-11-15T09:31:00+08:00", now)).toBe("10 min ago");
     expect(addedAgo("2026-11-15T08:40:00+08:00", now)).toBe("1 hour ago");
-    expect(addedAgo("2026-11-14T21:15:00+08:00", now)).toBe("12 hours ago");
-    expect(addedAgo("2026-11-14T09:30:00+08:00", now)).toBe("14th November");
+    expect(addedAgo("2026-11-14T21:15:00+08:00", now)).toBe("Yesterday, 9:15 pm");
+    expect(addedAgo("2026-11-13T20:17:00+08:00", now)).toBe("Fri, 8:17 pm");
+    expect(addedAgo("2026-11-05T09:30:00+08:00", now)).toBe("5 Nov, 9:30 am");
   });
 
   it("says when it's due against today", () => {
@@ -529,9 +530,9 @@ describe("To-do's Recently added", () => {
       now,
     );
     expect(items.map((i) => [i.title, i.table, i.ago, i.due, i.time, i.done])).toEqual([
-      ["Swipe to snooze", "work", "10 mins ago", "", "", false],
-      ["Call Mum", "personal", "41 mins ago", "Due tomorrow", "", true],
-      ["Plan the week", "work", "46 mins ago", "Due today", "9 pm", false],
+      ["Swipe to snooze", "work", "10 min ago", "", "", false],
+      ["Call Mum", "personal", "41 min ago", "Due tomorrow", "", true],
+      ["Plan the week", "work", "46 min ago", "Due today", "9 pm", false],
     ]);
   });
 
