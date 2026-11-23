@@ -1,8 +1,8 @@
 // Home, the first screen after sign-in (app/(tabs)/apps/index.tsx), built to `poc.html` homeInner: one app at a time,
 // paged through the person's apps in the order the apps list keeps, after a first page, Home's apps page, where Home
-// opens (Up next on a grey panel, each app as a card and an Add card that opens the Templates page, ./AppsPage.tsx).
+// opens (Messages on a grey panel, each app as a card and the Add tile that opens the Templates page, ./AppsPage.tsx).
 // The pager ends at the last app. The app half (TopSheet): the header, the cards on the one
-// Pager (ui/Pager.tsx), the dots and "Open ›". The Entries half (TodayCard): blue paper with a torn top, the page's one
+// Pager (ui/Pager.tsx), the dots and "Open". The Entries half (TodayCard): blue paper with a torn top, the page's one
 // list, which the app half scrolls with. The floating bar sits over it with the capture orb.
 //
 // A recording started with a tap on one of Home's app pages is drawn inside Home rather than over it: the Entries head
@@ -29,8 +29,6 @@ import Animated, {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { scheduleOnRN } from "react-native-worklets";
 import { useReanimatedTransitionProgress } from "react-native-screens/reanimated";
-
-import { localToday } from "@storelah/shared/format";
 
 import { Starters } from "@/features/apps/Starters";
 import { useDock } from "@/features/capture/Dock";
@@ -171,7 +169,7 @@ export function HomeScreen() {
       );
   const app = appsPage ? null : (apps[index - 1] ?? null);
   // The apps page's read, started with Home so it's there by the time a swipe reaches it.
-  const now = useHomeNow({ enabled: apps.length > 0 });
+  useHomeNow({ enabled: apps.length > 0 });
   const bundle = useAppBundle(app?.slug ?? "");
   useResetOnReturn(app?.slug ?? "", bundle.data?.components);
   const tipSlug = app?.slug ?? "";
@@ -240,8 +238,6 @@ export function HomeScreen() {
   }, [all, phase, apps, choose, navigation]);
 
   const collection = bundle.data ? homeCollection(bundle.data, shown) : undefined;
-  // The apps page has no app of its own: its date is its own read's.
-  const today = bundle.data?.today ?? now.data?.day ?? localToday();
   const slug = app?.slug;
   // My data on the table the card names (it otherwise opens on the one picked there last).
   const tableKey = collection?.key;
@@ -397,7 +393,6 @@ export function HomeScreen() {
                       index={index}
                       onSelect={choose}
                       onOpen={app ? open : null}
-                      today={today}
                       leave={leave}
                       position={position}
                       moving={moving}
