@@ -3,23 +3,21 @@
 The founder approved this flow, these components and this feel on 2026-11-03: "I like the EXACT FLOW design, user
 experience, feel and components." **Build to it. Don't reinterpret it.**
 
-- **The reference is [`poc.html`](./poc.html).** It is the working prototype (the "Templates" artifact): version 70,
-  the founder's five comment rounds of 9 Nov 2026 on top of Expenses' v55 with v65's coloured header and glass buttons,
-  and To-do's v68, then Home's apps page (rounds 6 and 7, and the founder's comments of 10 Nov), then the board's
-  rounds 11 to 35 (10 to 16 Nov): Home's apps page with Up next and the app cards in their palettes, the Templates
-  page, the capture card, To-do's checklist and the previews every template opens a row in, Expenses' calendar day and
-  each app's header in its palette. It holds Expenses and
-  To-do, as one Home pages through both after its apps page; To-do's design is
-  [its own README](../todo-template/README.md). Open it in a browser and click through it. When this page and the
-  prototype disagree, the prototype wins, except for the limits at the end of this page.
+- **The reference is [`poc.html`](./poc.html).** It is the working prototype (the "Templates" board), as approved on
+  24 Nov 2026 (board v60): v70 of 16 Nov, then the board's rounds 36 to 44 (18 to 24 Nov). Those rounds gave Home its
+  wordmark, the Messages widget and the Add an app tile; made each app's Settings the one place to add and change
+  things, with stickers; and gave the capture card its stickers, Notifications its plain list, and the drawers their
+  dropdowns, relative times and a Note field. It holds Expenses and To-do, as one Home pages through both after its
+  apps page; To-do's design is [its own README](../todo-template/README.md). Open it in a browser and click through it.
+  When this page and the prototype disagree, the prototype wins, except for the limits at the end of this page.
 - **Its setup is version 66's model**, savings as an amount ("What's your saving plan?", RM 100 to RM 800 or your own),
   with its last screen, "Your numbers", redesigned and approved on 9 Nov. The phone draws "Your numbers" but still asks
   the savings as a share (10% to 40%) and works the amount from it, as the money engine's Plan keeps a share.
-- **v70 is being built**: until its PRs merge, the phone draws v69 below, and where this page describes v69 and the
-  prototype shows v70, v70 is the target. Its lists and previews (Expenses and To-do revision 5: the calendar day's
+- **v60 is being built**: until its PRs merge, the phone draws v70, and where this page and the prototype disagree
+  with the phone, v60 is the target. v70's lists and previews (Expenses and To-do revision 5: the calendar day's
   commitments as one card, a preview before every typed row's form) are in
   [`mobile.md`](../../architecture/mobile.md) "Lists and previews" and below.
-- **The phone draws v69** (Expenses revision 3, block catalogue 5: section 2 and 3 of
+- **Before v70 the phone drew v69** (Expenses revision 3, block catalogue 5: section 2 and 3 of
   [`template-foundation.md`](../../architecture/template-foundation.md)): its cyan from the header to the receipt, the
   pay month as a sentence on the app page and Home, the reasoning in two sentences, the chart's planned band to today's
   bar and the calendar in To-do's design. The status bar's words stay dark on the cyan header, as on To-do's orange.
@@ -41,8 +39,8 @@ These are the founder's rules, reached by rejecting what broke them.
 6. **One fact, once.** See `docs/design/design-system.md`. One exception: the calendar's rows repeat Salary breakdown's
    figures, because they are also the key to the calendar's marks.
 7. **Details on tap.** A dotted underline means there's more. Keep labels short.
-8. **Plain, consumer words.** "Change your numbers", "What's changed?", "Cut down to RM 21 a day to stay on track".
-   Numbers are real and relatable: a salary, a Myvi loan, money to Mum.
+8. **Plain, consumer words, in sentence case.** "Add a spend", "Additional income", "Cut down to RM 21 a day to stay on
+   track". Numbers are real and relatable: a salary, a Myvi loan, money to Mum.
 9. **Smooth, native motion.** Things slide and ease; nothing jumps. Finger-following pagers, not re-rendered pages. A tap
    brings what it opened into view.
 10. **Colour carries meaning.** Cyan is the app and its charts. On the calendar, the Salary breakdown bar and its key,
@@ -95,68 +93,85 @@ Sep 630, Oct 300.
 
 ### Home
 
-- **Header:** logo sphere (the wordmark's "o", never the "s" avatar), app name 29/34, ‹ › on the right. Date below in
-  lighter grey, 17/22.
+- **Header:** the screen's title in Large Title (34/41 bold), its round buttons level with it, the same height on every
+  page; no date line. On the apps page the title is the real wordmark (`public/brand/storelah-wordmark.svg`,
+  lowercase, its "o" the logo sphere; never the "s" avatar), its lowercase letters at the Large Title's x-height on its
+  baseline, scaled up 12% on that baseline (round 43); a light sphere takes a 1 px rim in the dark. An app's page shows
+  its name ("Expenses") with ‹ › on the right.
+- **Section titles** on Home ("Messages", "Apps") are 26/32, weight 500, in the second ink (`--ink-2`).
 - **The apps page** (`appsGrid`), Home's first page and where it opens; a swipe right from the first app or ‹ reaches
-  it, and the pager ends at the last app (no "+" page). The dots count it. "storelah" where an app's name goes, and
-  "‹ Home ›" in one white pill 38 high, ‹ greyed; no "Open" and no receipt. The date sits about 14 px under the name's
-  baseline, and the header is the same height on every page.
-  - **The panel:** the header and Up next sit on a light grey (`#f2f2f4`, dark `#1b1b1e`) with a 32 px rounded foot;
+  it, and the pager ends at the last app (no "+" page). The dots count it. One round "next" button beside the
+  wordmark; no receipt.
+  - **The panel:** the header and Messages sit on a light grey (`#f2f2f4`, dark `#1b1b1e`) with a 32 px rounded foot;
     the header's grey fades to the page's white as the pager slides to the first app and comes back as it returns.
-  - **Up next:** what most needs doing now, one card at a time. A solid white card (dark `#26262b`), 1 px outline
-    (`#e5e5e8`; white 14% dark), radius 26, no shadow. Top left the app's name (16/22, ink-2); top right the app's
-    palette as five quarter rings (radii 55/44/33/22/11, darkest outermost) under an "i of n" pill (13/24 medium).
-    The title 22/28 semibold, two lines at most; a badge under it when it's due (24 high, radius 8, `#f0f0f2`, 13/24
-    medium; a late one keeps the grey, its words red at 4.5:1). Then grey buttons 48 high, radius 16, 18/24 medium: a
-    to-do has "Done" (To-do's tick circle), "Remind me" and one ‹ › control (two 42 wide halves); an Expenses item has
-    "Remind me" and ‹ ›. Done fills the circle in `#f76707` with a popping tick and strikes the title; 0.56 s later the
-    to-do is ticked, the next card rises, and "Done · Undo" shows. Remind me opens a pull-down menu under it, "10
-    minutes", "30 minutes", "1 hour" (no title), hiding the item that long with "Reminder in 30 minutes · Undo".
-    Tapping the card's words opens its app.
+  - **Messages** (the widget: `wBand`, `wFeed`, the sheet `SHEETS["w-list"]`): one feed from every template's items
+    (below), the most urgent first. "Messages" with a "…" button on its right, which opens a sheet, "Show items from",
+    a switch per app. Under it one white tile: a stacked-cards glyph in brand blue, "6 new messages" (17/22 semibold) and under it the
+    newest item's title (15/20, ink-2, one line), a chevron. With nothing left it reads "All caught up".
+  - **The Messages sheet** (a tap on the tile): "Messages", ✕, and Undo while there is something to undo. The items
+    grouped by app, the app's name as the group's small title, each group one light grey card (`--surface-2`, radius
+    16, rows split by a hairline; nothing paints a second grey). A row: a 24 px ring (1.5 px, `--ink-3i`) as Done,
+    then only its status and time ("Overdue since 13 Nov" in red, "Due today, 8 pm", "Plan"), never the app's name
+    again, then the title (17/22 semibold). A tap on the title opens the item in its app.
+    - **Done** fills the ring in brand blue with the tick, then clears the row: "Done · Undo". On a to-do it also ticks
+      it off in To-do: "Done, and ticked off in To-do · Undo", and Undo puts both back. Expenses' alerts only clear.
+    - **Later**, with no button on the row: a left swipe shows a blue Later action under the row's end, and a long
+      press does the same; each row also has an accessibility action "Later". It opens the Remind me menu ("10
+      minutes", "30 minutes", "1 hour"), hiding the item that long: "Reminder in 1 hour · Undo".
+    - When the last row clears, the sheet shows a bell and "You're all caught up.", and the tile reads "All caught up".
   - **What it holds, in order:** overdue to-dos ("Overdue since 13 Nov", late); then Expenses: today's spending at
     or past its limit ("You're over today's limit" / "RM 4 over today", late, or "You've hit today's limit"), at 75% or
     more ("Close to today's limit" / "RM 5 left today"), and a pay month running over plan ("RM 118 over plan so far"
     / "Now RM 21 a day"); then today's to-dos and commitments leaving today, or tomorrow's to-dos when today has
-    neither.
-  - **The stack:** one or two cards under the one shown (12/26 in, 10/20 lower); the one directly under is a skeleton
-    of a card with a soft shimmer, never a blank card. 18 under the stack always, so the panel never changes height.
-    Dragging the card sideways moves it 1:1 with a slight tilt and shows the card beneath; past 60 px it flies off to
-    the left and the next rises out of the stack; going back, it sinks in and the one before flies in from the left;
-    short drags spring back. ‹ ›, Done and Remind me move it the same way. A drag on the card never pages Home.
-  - **All clear:** "Today" / "You're clear for today." with a small picture of a list ticking itself on a soft blob,
-    sparkles twinkling, on the right; a full card's height (196).
-  - **"Apps"** (20/25 semibold), then one card per app, two a row, 196 high, radius 24, in its palette: the darkest
-    step the card and four quarter rings rippling in from the top-right (68/52/36/20, lightest at the corner).
-    Expenses `#03045e #0077b6 #00b4d8 #90e0ef #caf0f8`; To-do `#cc5803 #e2711d #ff9505 #ffb627 #ffc971` (with a 12%
-    dark shade on the text side so its white words reach 4.5:1). Its line icon (22) and name (20/25), one figure
-    (40/44) over its caption, and one action on a darker strip: Expenses "Add a spend +" opens the add-spend drawer;
-    To-do a ring and the nearest day's first to-do, which ticks it, the figure counting that day ("4 due today", "1 due
-    tomorrow", "1 due Tue 17"), else "Open list". A tap elsewhere opens the app.
-  - **Add an app:** a soft grey card with a small moving picture (two app cards and a dashed "+" card on a blob,
-    sparkles), opening the **Templates** page: a back button, "Templates" (32/38), "Ready-made apps. Pick one and start
-    adding." (16/22, ink-3), one card per template in its palette (name 22/28, one line, "Added" when she has it),
-    "More templates soon." A card opens its template page; back goes through the list to Home.
-  - Pictures, the shimmer and the bobbing stop under Reduce Motion; the card's fly and tilt become a cross-fade.
-- **One slide per app**, on a finger-following pager: its cards, its dots and "Open ›", and its receipt move together,
-  so a swipe anywhere moves to the next app. Each slide is its own height, easing 250 ms. Expenses shows the pay month's
-  sentence first (as on the app page, this cycle's; either chip opens the app page), then two cards: Today, then Daily
-  spending.
+    neither. The count is the true number of items left.
+  - **"Apps"**, then one card per app, two a row, 196 high, radius 24, in its palette: the darkest step the card and
+    four quarter rings rippling in from the top-right (68/52/36/20, lightest at the corner). Expenses `#03045e #0077b6
+    #00b4d8 #90e0ef #caf0f8`; To-do `#cc5803 #e2711d #ff9505 #ffb627 #ffc971` (with a 12% dark shade on the text side so
+    its white words reach 4.5:1). Its line icon (22) and name (20/25), one figure (40/44) over its caption, and one
+    button on a darker strip, one tap to its drawer: Expenses "RM 12" / "left today" (whole ringgit) and "Add a spend
+    +"; To-do "5" / "this week" and "Add a to-do +". On a narrow phone the buttons drop their "+". A tap elsewhere
+    opens the app.
+  - **Add an app:** a wide grey tile, 88 high: the Fluent puzzle-piece sticker in the logo's blues, "Add an app" and
+    "Pick a template", a chevron; with an odd number of apps it is the square beside the last card. It opens the
+    **Templates** page: a back button, "Templates" (Large Title), "Ready-made apps. Pick one and start adding." (16/22,
+    ink-3), one card per template in its palette (name 22/28, one line, "Added" when she has it), "More templates
+    soon." A card opens its template page; back goes through the list to Home.
+  - Motion stops under Reduce Motion; swipes become cross-fades.
+- **One slide per app**, on a finger-following pager that snaps one page at a time and never redraws mid-swipe: its
+  cards, its dots and an "Open ›" pill, and its receipt move together, so a swipe anywhere moves to the next app. Each
+  slide is its own height, easing 250 ms. Expenses shows the pay month's sentence first ("This pay month [25 Oct – 24
+  Nov] you've spent [RM 806]."; either chip opens the app page), then two cards: Today, then Daily spending.
 - **Entries half** (`--paper`, `#00b4d8`): a torn receipt top of 28 by 10 px teeth drawn by a mask, full phone width.
   Its words are all white, as the founder chose, though white on cyan reads at 2.46:1.
   "Entries" 26/32 in white, count 18/24 with › going to Data. Rows 56 high, 16 inset: title 18/24, day only 15/20
   ("Yesterday", "Today", "Fri 13 Nov"), value on the right, no category and no time. A tap opens the row's preview
   (Drawers, below).
-- **Floating bar:** dark pill with Apps and Notifications, and the mic. The mic is the logo sphere under liquid glass:
-  bent at the rim by a lens, lit from the top left, darker towards its edge, a soft blue glow beneath, waves in a soft
-  blue-white, no ring. It's on all three apps' Home, the app page and Notifications; never on setup, the template or Data.
-  The bar's fade and the home indicator follow what's under them.
+- **Floating bar:** a light glass pill holding Apps, the mic (a white disc with the wave glyph) and Notifications'
+  bell. It's on Home, the app page and Notifications; never on setup, the template or Data. The bar's fade and the home
+  indicator follow what's under them.
+- **The capture card** floats above the mic while a capture is on its way (`.mic-job`): white, radius 26, padding 14
+  top and bottom and 16 at the sides. A Fluent sticker leads for the stage it's on (an outbox while sending, a light
+  bulb while understanding, an inbox while saving), then what was said and the percentage, the wave bar and its
+  stages. Saved is a plain 22 px tick in the saved green (`#34C759`, stroke 2.5; `#30D158` dark) on the card's white,
+  with no box; its words are `#248A3D`.
+
+### Notifications
+
+A light page (`nItems`): "Notifications" in Large Title with a round calendar button level with it, "Pick a day",
+which opens a calendar sheet and scrolls to that day. Under it a Today | Coming up | Past pill switch, held under the
+status bar. Then each day's heading (20/25 semibold) over one plain list, rows split by hairlines, no icon tiles or
+dots: the app's name as text with when on the right (13/18, `--ink-3`; a relative time for what was sent, the item's
+own time for what's coming), the title on one line (semibold), then what it means (red when late). A tap opens the
+item in its app, its row washed for a moment in the app's colour. Every template adds its rows here through the
+registry.
 
 ### The app page's header
 
 From the top of the screen down through the switch, the app's page is one block of its Home card's palette (v70):
 its darkest step (Expenses `#03045e`, To-do `#cc5803`) with the other four rippling in from the bar's top-right corner
 as quarter rings (100/76/52/28, lightest at the corner): the status bar, the bar (back; Connect Claude and the gear for
-Settings), the big title and "Overview | Data", all white on it, the switch's track white 16% on the navy and black 18%
+Settings), the title in Large Title (34/41 bold, the buttons level with it) and "Overview | Data" as pills, all
+white on it, the switch's track white 16% on the navy and black 18%
 on the orange so its words read 4.5:1. Below the switch the page is the normal page. Scrolled, the bar keeps a glass of
 the same colour with its rings. One rule for every app; each brings only its palette. The receipts keep their colours.
 
@@ -241,8 +256,9 @@ There is no "Kept each month" card.
 ### Expenses → Data
 
 Tabs Spending, Money in, 🔒 Commitments, 🔒 Plan, all four visible at 16/22. Tables are newest first, first column pinned,
-rows 48, header row in a grey strip. Bottom bar: seamless search and a round add button, or "Change your numbers" on
-locked tables.
+rows 48, header row in a grey strip. Bottom bar: seamless search and one round button: "+" on Spending and Money in, a
+pencil on the locked tables. Both go to the app's Settings (below); a save made from there comes back to Data, on that
+table, with the new row highlighted.
 
 | Table | Columns |
 |---|---|
@@ -252,17 +268,32 @@ locked tables.
 | Plan | From, Until, Keep |
 
 Spending and Money in rows swipe left to delete, and tapping opens the row's preview, then its drawer (Drawers, below).
-Rows the app added open read-only with "It was a different amount". Commitments and Plan rows open read-only with "Fix this row" and "Delete"; the first Plan row
-can't be deleted. Deleting says which months recount and offers Undo. Ending a commitment isn't deleting it.
+Rows the app added open read-only with "It was a different amount". Commitments and Plan rows open read-only with
+"Change in Settings" and "Delete"; the first Plan row can't be deleted. Deleting says which months recount and offers
+Undo. Ending a commitment isn't deleting it.
 
-### Change your numbers → What's changed?
+### Settings, the hub
 
-Four rows: **Extra money, just once** ("A side job, a bonus"), **Money every month** ("Salary RM 3,300"), **My
-commitments** ("RM 2,030 a month"), **How much I keep** ("20% of what's left").
+The gear opens the app's Settings, the one place where things are added and numbers changed (the rule for every
+template). "What's changed?" and "Change your numbers" are retired. Groups under small titles, iOS's grouped rows:
 
-- **Extra money** opens the Add money in drawer on Money in: What, Amount, Date (today or earlier).
-- **Money every month** lists each source and "Add another". A source offers New amount, New day, This stopped. A name
-  that's already active is refused.
+- **Add:** two tiles, each with its Fluent sticker in the app's tones and a chevron: **Spending** ("Food and
+  transport", shopping bags) opens the add-spend drawer; **Additional income** ("A bonus or side job", a wrapped gift)
+  opens its drawer on Money in: What, Amount, Date (today or earlier).
+- **Your numbers:** **Monthly salary** as one wide tile (a briefcase, "RM 3,300"), then **Commitments** ("RM 2,030 a
+  month", a house) and **Planned savings** ("RM 254 a month", a jar). Each opens its own step.
+- **Connections:** Claude, "Connected" or "Not connected", opening the same sheet as the header's Claude button.
+- **About:** Template version (1.0.0), Author (Storelah), Created, Storage used.
+- **Delete app**, in red on a row of its own: an iOS alert, "Delete “Expenses”?", "This also deletes everything in it.",
+  Cancel and Delete. The app leaves Home, its cards and its lines, with Undo for a moment.
+
+A save returns to where it began: to Data with the row highlighted when it came from Data's "+" or pencil, else to the
+tile it changed, with "Saved. Counts from 25 Nov".
+
+Each step keeps its checks:
+
+- **Monthly salary** lists each source and "Add other monthly pay". A source offers New amount, New payday (New day
+  for other pay) and It stopped. A name that's already active is refused.
 - **When does this start?** A tally compares against the value on the chosen date and moves with the wheel. The wheel
   reads "25 Oct · Last payday", "25 Nov · Next payday", other dates in full. It shows "Until 25 Sep, when RM 3,800 starts",
   "Kept in Sep and Oct changes too", and "Already RM 3,800 on this date" with Save disabled. Plan's wheel starts at next
@@ -272,17 +303,28 @@ commitments** ("RM 2,030 a month"), **How much I keep** ("20% of what's left").
 
 **A row's preview comes first** (v70 `viewSheet`, the same in every template; the founder's of 15 and 16 Nov): a typed
 spend or money-in row, opened from Home's receipt, the calendar day's spending or Data, shows read only. A band in
-Expenses' palette (#03045e, the four lighter steps as rings from its top-right corner) holds a glass ✕, a white Edit pill
-in the navy, "Expenses", and what it was with how much after it (22/28 semibold, white: `Nasi lemak RM 8.50`). Under it
-only what matters: a spend's **When** (its day at the time it was added, "Today, 1.23 pm") and **Category**; money in's
+Expenses' palette (#03045e, the four lighter steps as rings from its top-right corner) holds a glass ✕, a white Edit
+pill in the navy, "Expenses", and what it was with how much after it (22/28 semibold, white: `Nasi lemak RM 8.50`).
+Under it only what matters: a spend's **Date** ("Sun 25 Oct"), **Category** and **Note** when it has one; money in's
 **Date**. "Show more" folds the rest (money in's **Added by**, **Saved in** "Expenses › Spending" or "Expenses › Money
-in", **Last edited**), and stays open while the sheet is. **Edit** swaps the drawer in, in place; its ✕ and Save come
-back to the preview, Delete closes it, and the dimmed background always closes it. While the row is on its way the sheet
-holds the preview's shape, shimmering. Rows the app added and locked rows open as below, with no preview.
+in", **Last edited** as a relative time), and stays open while the sheet is. **Edit** swaps the drawer in, in place; its
+✕ and Save come back to the preview, Delete closes it, and the dimmed background always closes it. While the row is on
+its way the sheet holds the preview's shape, shimmering. Rows the app added and locked rows open as below, with no
+preview.
 
-Sheet over a scrim, radius 28 at the top. Save and selected chips in `--paper`. Text fields have **no rings**: a filled
-field that darkens while typing, a red ring only on error. A read-only "Last edited" field looks like the other fields in
-quieter text (`14 Nov 2026, 1.23 pm`); it only moves when something really changes.
+Sheet over a scrim, radius 28 at the top. Save in `--paper`, its words by `readableOn`. Text fields have **no rings**: a
+filled field that darkens while typing, a red ring only on error.
+
+- **A choice is a dropdown row**, never a chip group: Category is one 44 tall row in the field's style, its label left
+  and the chosen value with an up-down chevron right. A tap opens an iOS pull-down menu anchored to the row (the Remind
+  me menu's style), the chosen one ticked. A field that takes several values keeps a tick on each and reads "Food,
+  Transport" (or "3 chosen").
+- **Note:** a multi-line field, "Note", "What was it for?", 1 to 4 lines, growing. The preview shows it under the main
+  fields, its label over the words, only when it isn't empty.
+- **Times nobody can edit read relative to now** (Added, Last edited, Saved): "Just now", "5 min ago", "2 hours ago",
+  "Yesterday, 8:17 pm", "Fri, 8:17 pm" within 6 days, then "13 Nov, 8:17 pm", the year only when it isn't this one.
+  Dates she can edit keep their plain form. A read-only "Last edited" field looks like the other fields in quieter text;
+  it only moves when something really changes.
 
 ## Visual values
 
