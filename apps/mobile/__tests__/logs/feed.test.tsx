@@ -275,7 +275,8 @@ describe("Notifications feed", () => {
     show(<LogsFeed bottomInset={0} app="app-gym" />);
     await screen.findByText("“entry r”");
     expect(screen.queryByText("Gym")).toBeNull();
-    expect(screen.getByText("1:00 pm")).toBeOnTheScreen();
+    // Its time reads relative to the server's now (R44 section 3).
+    expect(screen.getByText("1 hour ago")).toBeOnTheScreen();
     expect(screen.queryByTestId("log-r-unread")).toBeNull();
   });
 

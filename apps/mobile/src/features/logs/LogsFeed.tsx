@@ -2,7 +2,8 @@
 // one plain text row per entry named for the app it went into ("Unsaved" when none) with one quiet status, no tile and
 // no dot (`board-v59`, round 37). A pill switch under the title picks Today (one list), Coming up or Past (each under
 // its days' headings), and the header's "Pick a day" sheet goes to a day's view and to that day (tabs.ts). Days are
-// labelled against the server's clock (`now` on the first /api/captures page). A row opens its detail sheet (app/capture/[id].tsx). `entry`
+// labelled against the server's clock (`now` on the first /api/captures page), and a row's time, which nobody edits,
+// reads relative to it (relativeTime, R44 section 3: "41 min ago", "Yesterday, 8:17 pm"). A row opens its detail sheet (app/capture/[id].tsx). `entry`
 // (storelah://notifications?entry=<id>) scrolls to that row, highlights it and opens it, once per link. With `app` (an
 // app id) it is that app's Recordings view: only its entries, so no app name on each, and no unread dots, since a visit
 // to one app is not a visit to Notifications. Its colours follow the ink it is drawn in (dark on Notifications).
@@ -18,7 +19,8 @@ import {
   type NativeSyntheticEvent,
 } from "react-native";
 
-import { dayKey, timeOfDay } from "@storelah/shared/logs/days";
+import { relativeTime } from "@storelah/shared/format";
+import { dayKey } from "@storelah/shared/logs/days";
 import { NOTIFICATION_LOAD_FAILED } from "@storelah/shared/logs/notification";
 
 import { heldSaveLine, useHeldSaves } from "@/features/capture/held/saves";
@@ -35,13 +37,26 @@ import { SPACE, useInk } from "@/ui/tokens";
 
 import { DayHeader, LogRow, dayItems } from "./LogRow";
 import { notificationOf, titleOf } from "./marks";
-import { DAY_NONE, NOTIFICATION_TABS, TAB_EMPTY, dayIndex, tabItems, tabOfDay, type NotificationTab, type TabItem } from "./tabs";
+import {
+  DAY_NONE,
+  NOTIFICATION_TABS,
+  TAB_EMPTY,
+  dayIndex,
+  tabItems,
+  tabOfDay,
+  type NotificationTab,
+  type TabItem,
+} from "./tabs";
 import { useWatchCaptures } from "./watch";
 
 export type CaptureRow = Exclude<FeedRow, NoticeFeedRow>;
 /** A list item: a day's heading, a row, a picked day with nothing on it, and on Notifications the switch, held at the
  * top as the list scrolls under it, and what a view says when it is empty or loading. */
-type Item = TabItem<FeedRow> | { type: "switch"; key: string } | { type: "empty"; key: string; text: string } | { type: "loading"; key: string };
+type Item =
+  | TabItem<FeedRow>
+  | { type: "switch"; key: string }
+  | { type: "empty"; key: string; text: string }
+  | { type: "loading"; key: string };
 
 /** Where a row sits in the list: a capture by when it happened, an app row by its live date. */
 const rowAt = (row: FeedRow) => (isNotice(row) ? row.shownAt : row.createdAt);
@@ -94,6 +109,26 @@ export function LogsFeed({
   const picked = useNotificationsDay((s) => s.picked);
   const pickSeq = useNotificationsDay((s) => s.seq);
   const offer = useNotificationsDay((s) => s.offer);
+  // The view moves on its own twice: to the day picked in the sheet, and, for a link to an entry, to the view its day
+  // falls in once its row is loaded. Both are adjusted as the render sees them change (not in an effect), from the
+  // pick the screen mounted with, so an earlier visit's pick moves nothing.
+  const [mountSeq] = useState(() => useNotificationsDay.getState().seq);
+  const entryRow = entry ? rows.find((r) => r.id === entry) : undefined;
+  const entryTab = !scoped && entryRow ? tabOfDay(dayKey(rowAt(entryRow)), today) : null;
+  const [seen, setSeen] = useState<{ entryTab: NotificationTab | null; seq: number }>({
+    entryTab: null,
+    seq: mountSeq,
+  });
+  if (!scoped && (entryTab !== seen.entryTab || pickSeq !== seen.seq)) {
+    const next =
+      pickSeq !== seen.seq && picked
+        ? tabOfDay(picked, today)
+        : entryTab && entryTab !== seen.entryTab
+          ? entryTab
+          : tab;
+    setSeen({ entryTab, seq: pickSeq });
+    if (next !== tab) setTab(next);
+  }
   const items = useMemo((): Item[] => {
     if (scoped) return dayItems(rows, rowAt, new Date(now));
     const list = tabItems(rows, rowAt, new Date(now), tab, picked);
@@ -154,6 +189,9 @@ export function LogsFeed({
       return () => {
         sub.remove();
         record();
+        // A day picked is this visit's: next time Notifications opens on Today, with no empty day left in its list.
+        // (The day sheet opening blurs it before the pick, so the pick it brings back stays.)
+        if (!scoped) useNotificationsDay.getState().clear();
       };
     }, [markVisited, refetch, scoped]),
   );
@@ -176,19 +214,13 @@ export function LogsFeed({
   }, [entry, open]);
 
   const listRef = useRef<FlashListRef<Item>>(null);
-  // A link to an entry shows the view its day falls in, once its row is loaded.
-  const entryRow = entry ? rows.find((r) => r.id === entry) : undefined;
-  const entryTab = !scoped && entryRow ? tabOfDay(dayKey(rowAt(entryRow)), today) : null;
-  useEffect(() => {
-    if (entryTab) setTab(entryTab);
-  }, [entryTab]);
-  // A day picked in the sheet: its view, then that day at the top (Today's view from its top).
-  const jumped = useRef(0);
-  useEffect(() => {
-    if (scoped || !picked || pickSeq === jumped.current) return;
-    setTab(tabOfDay(picked, today));
-  }, [scoped, picked, pickSeq, today]);
-  const pickedIndex = picked ? (tabOfDay(picked, today) === "today" ? 0 : dayIndex(items as TabItem<FeedRow>[], picked)) : -1;
+  // A day picked in the sheet, once its view shows: that day at the top (Today's view from its top).
+  const jumped = useRef(mountSeq);
+  const pickedIndex = picked
+    ? tabOfDay(picked, today) === "today"
+      ? 0
+      : dayIndex(items as TabItem<FeedRow>[], picked)
+    : -1;
   useEffect(() => {
     if (scoped || !picked || pickSeq === jumped.current || pickedIndex < 0 || tabOfDay(picked, today) !== tab) return;
     jumped.current = pickSeq;
@@ -211,13 +243,7 @@ export function LogsFeed({
       if (item.type === "switch")
         return (
           <View style={[styles.switch, { backgroundColor: ink.bg }]}>
-            <Segmented
-              large
-              options={NOTIFICATION_TABS}
-              value={tab}
-              onChange={setTab}
-              testID="notifications-switch"
-            />
+            <Segmented large options={NOTIFICATION_TABS} value={tab} onChange={setTab} testID="notifications-switch" />
           </View>
         );
       if (item.type === "loading")
@@ -250,7 +276,7 @@ export function LogsFeed({
             testID={`notice-${c.id}`}
             label={scoped ? undefined : c.appName}
             title={c.text}
-            meta={c.date ? fullDate(c.date) : timeOfDay(c.shownAt)}
+            meta={c.date ? fullDate(c.date) : relativeTime(c.shownAt, now)}
             divider={!item.last}
             line={scoped}
           />
@@ -265,7 +291,7 @@ export function LogsFeed({
           testID={`log-${c.id}`}
           label={scoped ? undefined : save && save.state !== "failed" ? save.appName : n.app}
           title={titleOf(c)}
-          meta={timeOfDay(c.createdAt)}
+          meta={relativeTime(c.createdAt, now)}
           status={saving ?? (n.status ? { state: n.state, text: n.status } : undefined)}
           action={save?.state === "failed" ? { label: "Try again", onPress: save.retry } : undefined}
           unread={!scoped && isUnread(c.createdAt, visitStart)}
@@ -275,7 +301,7 @@ export function LogsFeed({
         />
       );
     },
-    [visitStart, entry, scoped, open, saves, tab, ink.bg],
+    [visitStart, entry, scoped, open, saves, tab, ink.bg, now, setTab],
   );
 
   // The spinner answers a pull only: a background refetch (an invalidation, a remount, Try Again) refreshes quietly.
@@ -308,7 +334,8 @@ export function LogsFeed({
   const oldest = rows.at(-1);
   const wantsMore = scoped || tab === "past" || !oldest || dayKey(rowAt(oldest)) >= today;
   const onEndReached = useCallback(() => {
-    if (wantsMore && hasNextPage && !isFetchNextPageError && failedOn.current !== data) loadMore({ cancelRefetch: false });
+    if (wantsMore && hasNextPage && !isFetchNextPageError && failedOn.current !== data)
+      loadMore({ cancelRefetch: false });
   }, [wantsMore, hasNextPage, isFetchNextPageError, data, loadMore]);
 
   return (

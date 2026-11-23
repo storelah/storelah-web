@@ -5,6 +5,7 @@
 import { useMemo, useState } from "react";
 import { StyleSheet, View } from "react-native";
 
+import { dayKey } from "@storelah/shared/logs/days";
 import { monthCells } from "@storelah/shared/render/calendar";
 
 import { Icon } from "@/ui/Icon";
@@ -64,10 +65,13 @@ export function DayPicker({
   const ink = useInk();
   const has = useMemo(() => new Set(days), [days]);
   const [lo, hi] = useMemo(() => {
-    const ks = [...days, today].filter(Boolean).map(monthOf);
+    // Opened cold (nothing handed to it yet): this month, by the phone's clock.
+    const ks = [...days, today || dayKey(new Date())].filter(Boolean).map(monthOf);
     return [Math.min(...ks), Math.max(...ks)];
   }, [days, today]);
-  const [month, setMonth] = useState(() => Math.max(lo, Math.min(hi, monthOf(picked ?? today))));
+  const [month, setMonth] = useState(() =>
+    Math.max(lo, Math.min(hi, monthOf(picked ?? (today || dayKey(new Date()))))),
+  );
   const [from, to] = monthSpan(month);
   const cells = useMemo(() => monthCells(from, to), [from, to]);
   const title = `${MONTH_LONG[month % 12]} ${Math.floor(month / 12)}`;
@@ -131,6 +135,7 @@ export function DayPicker({
               style={styles.cell}
             >
               <View
+                testID={now ? "pick-day-today" : undefined}
                 style={[
                   styles.num,
                   now ? { backgroundColor: COLORS.brand } : null,
@@ -141,7 +146,10 @@ export function DayPicker({
                   {String(Number(day.slice(8)))}
                 </Text>
               </View>
-              <View style={[styles.dot, dot ? { backgroundColor: ink.ink3 } : null]} testID={dot ? `pick-day-dot-${day}` : undefined} />
+              <View
+                style={[styles.dot, dot ? { backgroundColor: ink.ink3 } : null]}
+                testID={dot ? `pick-day-dot-${day}` : undefined}
+              />
             </PressableScale>
           );
         })}

@@ -16,7 +16,6 @@ import { PressableScale } from "@/ui/Pressable";
 import { Text } from "@/ui/Text";
 import { FONTS, SPACE, useInk, type Tone } from "@/ui/tokens";
 
-
 /** A row item's `last`: the last row of its day, drawn without the hairline under it. */
 export type DayItem<T> =
   { type: "header"; key: string; day: string; label: string } | { type: "row"; key: string; row: T; last: boolean };
