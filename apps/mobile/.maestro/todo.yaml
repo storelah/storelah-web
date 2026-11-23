@@ -52,8 +52,15 @@ tags: [todo]
 - tapOn: "Data"
 - assertVisible:
     id: "data-tab-work"
+# Data's "+" opens Settings; its Work tile, the add drawer. Saved, it comes back to Work.
 - tapOn:
     id: "data-add"
+- extendedWaitUntil:
+    visible:
+      id: "settings-add-work"
+    timeout: 10000
+- tapOn:
+    id: "settings-add-work"
 - extendedWaitUntil:
     visible: "New to-do"
     timeout: 10000

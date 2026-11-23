@@ -50,8 +50,11 @@ import type { Tickable, Ticked } from "./up-next";
 export const MESSAGES_TITLE = "Messages";
 export const SHOW_ITEMS_FROM = "Show items from";
 export { SHEET_DONE };
-/** What Done says: a to-do is ticked off in To-do as well. */
-export const DONE_WORDS = { todo: "Done, and ticked off in To-do", alert: "Done" } as const;
+/** What Done says: a to-do is ticked off in its app as well ("Done, and ticked off in To-do"), an alert only cleared. */
+export const DONE_WORDS = {
+  ticked: (appName: string) => `Done, and ticked off in ${appName}`,
+  alert: "Done",
+} as const;
 
 /** Done's circle shows its tick this long before the row clears (the board's wClear). */
 export const DONE_MS = 220;
@@ -227,7 +230,7 @@ function MessagesSheet({
         });
         const { key, tick } = doneAction(x);
         if (tick) {
-          const { undo } = onTick(tick, DONE_WORDS.todo);
+          const { undo } = onTick(tick, DONE_WORDS.ticked(x.appName));
           push({ key, undo });
         } else {
           clearToday(key);

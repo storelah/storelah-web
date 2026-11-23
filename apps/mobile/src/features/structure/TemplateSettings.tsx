@@ -11,8 +11,6 @@ import { currentPm } from "@storelah/shared/money/calendar";
 import type { CommandFacts } from "@storelah/shared/money/commands";
 import { sourceAmount } from "@storelah/shared/money/draft";
 import { andList, payMonth, rm } from "@storelah/shared/money/values";
-import { STICKER_TONES } from "@storelah/shared/brand/stickers";
-import { listsOf } from "@storelah/shared/templates/data-view";
 import type { TemplateEngine, TemplateSetup, TemplateSpec } from "@storelah/shared/templates/spec";
 
 import { useClaudeConnected } from "@/features/app/ConnectSheet";
@@ -33,6 +31,7 @@ import { Text } from "@/ui/Text";
 import { COLORS, FONTS, SECONDARY_TEXT, useSchemed } from "@/ui/tokens";
 
 import { identityHref } from "./IdentityEditor";
+import { addTilesOf } from "./settings-tiles";
 
 type Frozen = {
   engine?: TemplateEngine;
@@ -42,8 +41,6 @@ type Frozen = {
 
 /** Settings' tiles' names (`poc.html` CHANGE_NAMES). */
 const NAMES = {
-  spend: "Spending",
-  once: "Additional income",
   monthly: "Monthly salary",
   commits: "Commitments",
   save: "Planned savings",
@@ -54,8 +51,8 @@ const noop = () => {};
 /** Who makes the templates (`poc.html` aboutGroup). */
 const AUTHOR = "Storelah";
 
-/** To-do's tiles take To-do's own ramp (`poc.html` .chg.todo); in the dark its lightest and darkest swap. */
-const TODO_TONES: { light: StickerTones; dark: StickerTones } = STICKER_TONES.todo;
+/** A template with no tones of its own: its stickers take the scheme's. */
+const NO_TONES: { light: StickerTones; dark: StickerTones } = { light: {}, dark: {} };
 
 /** One sticker tile (`poc.html` .chg): its sticker, name and value, with a chevron; `wide` lays it out in a row. */
 function Tile({
@@ -232,12 +229,11 @@ export function TemplateSettings({
   const openChange = useOpenChange(app.slug);
   const remove = useDeleteWithUndo(app);
   const storage = useStorageUsed(bundle);
-  // To-do's lists, in their order.
-  const lists = listsOf(app.config).flatMap((key) => bundle.collections.filter((c) => c.key === key));
+  // Its template's Add tiles (settings-tiles.ts), each on its table, in the template's tones.
+  const addTiles = addTilesOf(app.templateSlug, app.config, bundle.collections);
   const claude = useClaudeConnected(true);
   const [adding, setAdding] = useState<Collection | null>(null);
-  const todoTones = useSchemed(TODO_TONES);
-  const colOf = (key: string | undefined) => bundle.collections.find((c) => c.key === key);
+  const tones = useSchemed(addTiles.tones ?? NO_TONES);
   const add = (col: Collection | undefined) => (canEdit && col ? () => setAdding(col) : undefined);
   const change = (pick: ChangePick) => (canEdit && facts ? () => openChange(pick, config, facts) : undefined);
   const now = facts ? payMonth(facts, currentPm(facts.state, facts.today)) : null;
@@ -249,40 +245,23 @@ export function TemplateSettings({
   return (
     <View style={styles.view} testID="template-settings">
       {storage.readers}
-      <Group title="Add">
-        <View style={styles.grid}>
-          {engine ? (
-            <>
+      {addTiles.tiles.length ? (
+        <Group title="Add">
+          <View style={styles.grid}>
+            {addTiles.tiles.map((t) => (
               <Tile
-                art="bags"
-                title={NAMES.spend}
-                sub="Food and transport"
-                onPress={add(colOf(engine.tables.spending))}
-                testID="settings-add-spend"
+                key={t.id}
+                art={t.art}
+                title={t.title ?? t.col.label}
+                sub={t.sub}
+                tones={tones}
+                onPress={add(t.col)}
+                testID={`settings-add-${t.id}`}
               />
-              <Tile
-                art="gift"
-                title={NAMES.once}
-                sub="A bonus or side job"
-                onPress={add(colOf(engine.tables.moneyIn))}
-                testID="settings-add-once"
-              />
-            </>
-          ) : (
-            lists.map((c, i) => (
-              <Tile
-                key={c.key}
-                art={i === 0 ? "laptop" : "plant"}
-                title={c.label}
-                sub={i === 0 ? "Meetings and tasks" : "Errands and plans"}
-                tones={todoTones}
-                onPress={add(c)}
-                testID={`settings-add-${c.key}`}
-              />
-            ))
-          )}
-        </View>
-      </Group>
+            ))}
+          </View>
+        </Group>
+      ) : null}
       {engine ? (
         <Group title="Your numbers">
           <View style={styles.grid}>

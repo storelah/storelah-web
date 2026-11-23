@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { relativeTime } from "../src/format";
+import { JUST_NOW_AHEAD_MS, relativeTime } from "../src/format";
 
 // Tuesday 24 November 2026, 9:00 pm in Kuala Lumpur (UTC+8)
 const NOW = "2026-11-24T21:00:00+08:00";
@@ -36,6 +36,20 @@ test("a moment counts in the app's zone, or the one asked for", () => {
   // 23 Nov 22:00 UTC is 24 Nov 6 am in Kuala Lumpur: today there, yesterday in UTC
   assert.equal(relativeTime("2026-11-23T22:00:00Z", NOW), "15 hours ago");
   assert.equal(relativeTime("2026-11-23T22:00:00Z", NOW, { timeZone: "UTC" }), "Yesterday, 10:00 pm");
+});
+
+test("a time a little ahead of now, as a server's right after a save, is just now", () => {
+  const nowMs = new Date(NOW).getTime();
+  assert.equal(relativeTime(nowMs + 1, nowMs), "Just now");
+  assert.equal(relativeTime(nowMs + 1_000, nowMs), "Just now");
+  assert.equal(relativeTime(at("2026-11-24T21:00:01"), NOW), "Just now");
+  assert.equal(relativeTime(at("2026-11-24T21:03:00"), NOW), "Just now");
+  assert.equal(relativeTime(nowMs + JUST_NOW_AHEAD_MS, nowMs), "Just now");
+  // further ahead it says when, today
+  assert.equal(relativeTime(nowMs + JUST_NOW_AHEAD_MS + 60_000, nowMs), "Today, 9:06 pm");
+  // 59 s behind is still just now; a minute behind is a minute ago
+  assert.equal(relativeTime(nowMs - 59_999, nowMs), "Just now");
+  assert.equal(relativeTime(nowMs - 60_000, nowMs), "1 min ago");
 });
 
 test("dates, numbers and anything else", () => {
