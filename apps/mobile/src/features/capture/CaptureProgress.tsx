@@ -7,11 +7,17 @@
 // The bar moves every frame on the UI thread (a frame callback reading the clock against the card's pace; Skia draws
 // from shared values), so React renders only when a stage changes and when the percentage's figure does. Under Reduce
 // Motion the halo does not pulse and the checkpoints do not pop; the bar still advances.
+//
+// The stage's mark leads the title row (round 44, StageMark): a 32 pt sticker for the stage under way (an outbox tray
+// Sending, a light bulb Understanding, an inbox tray Saving), and once saved a plain 22 pt green tick on the card's
+// white, no box. One mark gives way to the next in a 150 ms cross-fade; under Reduce Motion it swaps at once.
 import { Canvas, Circle, Group, LinearGradient, Path, Skia, vec } from "@shopify/react-native-skia";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { StyleSheet, View, type LayoutChangeEvent } from "react-native";
-import {
+import Animated, {
   Easing,
+  FadeIn,
+  FadeOut,
   cancelAnimation,
   useAnimatedReaction,
   useDerivedValue,
@@ -22,6 +28,7 @@ import {
   withTiming,
   type SharedValue,
 } from "react-native-reanimated";
+import Svg, { Path as SvgPath, SvgXml } from "react-native-svg";
 import { scheduleOnRN } from "react-native-worklets";
 
 import { CARD_STAGES, cardStage } from "@storelah/shared/capture/capture-stage";
@@ -43,6 +50,7 @@ import {
   paceOf,
   type Pace,
 } from "./progress";
+import { stageMarkOf, stickerXml, type StageMarkKind } from "./stage-stickers";
 
 type CardLook = (typeof CAPTURE_CARD)["light"];
 /** What the bar is paced from: the card's key, what it is and the step it is on. */
@@ -66,6 +74,73 @@ const POP_DOWN_MS = 144;
 const POP_EASE = Easing.bezier(0.2, 0.8, 0.2, 1);
 /** A label's box, centred on its checkpoint. */
 const LABEL_BOX = 120;
+
+/** The stage mark's slot and sticker (`.cj-stk`: 32 pt), the saved tick's glyph and its stroke (R44 section 6). */
+export const MARK_SIZE = 32;
+export const TICK_SIZE = 22;
+export const TICK_STROKE = 2.5;
+/** One mark gives way to the next in this long (`cjDraw`: 150 ms, linear). */
+export const MARK_FADE_MS = 150;
+const MARK_IN = FadeIn.duration(MARK_FADE_MS);
+const MARK_OUT = FadeOut.duration(MARK_FADE_MS);
+
+/** The saved tick: a check in the card's green, no box, centred in the mark's slot. */
+function SavedTick({ color }: { color: string }) {
+  return (
+    <Svg width={TICK_SIZE} height={TICK_SIZE} viewBox="0 0 24 24" testID="capture-card-tick">
+      <SvgPath
+        d="M5 12.5l4.5 4.5L19 7.5"
+        fill="none"
+        stroke={color}
+        strokeWidth={TICK_STROKE}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </Svg>
+  );
+}
+
+/**
+ * The stage's mark at the left of the title row: the sticker of `stage` (an index of CARD_STAGES), or the plain green
+ * tick once `done`. Marks cross-fade as the stage moves on; under Reduce Motion they swap at once. Decorative: the
+ * card's label says the stage.
+ */
+export function StageMark({
+  stage,
+  done,
+  look,
+  reduced,
+}: {
+  stage: number;
+  done: boolean;
+  look: CardLook;
+  reduced: boolean;
+}) {
+  const kind: StageMarkKind = done ? "saved" : stageMarkOf(stage, STAGES);
+  const xml = useMemo(() => (kind === "saved" ? null : stickerXml(kind, look.sticker)), [kind, look.sticker]);
+  return (
+    <View
+      style={styles.mark}
+      accessibilityElementsHidden
+      importantForAccessibility="no-hide-descendants"
+      testID="capture-card-mark"
+    >
+      <Animated.View
+        key={kind}
+        entering={reduced ? undefined : MARK_IN}
+        exiting={reduced ? undefined : MARK_OUT}
+        style={styles.markFace}
+        testID={`capture-card-mark-${kind}`}
+      >
+        {xml ? (
+          <SvgXml xml={xml} width={MARK_SIZE} height={MARK_SIZE} />
+        ) : (
+          <SavedTick color={look.ok} />
+        )}
+      </Animated.View>
+    </View>
+  );
+}
 
 /**
  * The bar's place (0..1) for `card`, moved every frame against the clock from its pace (kept by its key: a card drawn
@@ -294,6 +369,9 @@ export function ProgressWave({
 }
 
 const styles = StyleSheet.create({
+  // `.cj-stk`: 32 square, 2 nearer the title than the row's gap.
+  mark: { width: MARK_SIZE, height: MARK_SIZE, marginRight: -2 },
+  markFace: { ...StyleSheet.absoluteFill, alignItems: "center", justifyContent: "center" },
   pct: {
     minWidth: 44,
     textAlign: "right",

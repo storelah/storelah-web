@@ -391,6 +391,16 @@ export const MIC = {
   breath: "#0a0a0a",
 } as const;
 
+/** A sticker's tones, by its placeholder names (features/capture/stage-stickers.ts). */
+export type StickerTones = {
+  brand: string;
+  brandTint: string;
+  ink3i: string;
+  logoMid: string;
+  surface2: string;
+  lineStrong: string;
+};
+
 /**
  * The capture card (`poc.html` v70 `--cj-*`, .mic-job): white (a raised dark grey in the dark), the bar's track, its
  * blue running to a lighter blue, and the green it turns once saved, with the darker green its percentage reads in.
@@ -407,6 +417,8 @@ export const CAPTURE_CARD: Schemed<{
   ink3: string;
   /** The bar's head and a checkpoint's tick. */
   tick: string;
+  /** The stage stickers' tones (features/capture/stage-stickers.ts). */
+  sticker: StickerTones;
 }> = {
   light: {
     bg: "#ffffff",
@@ -414,11 +426,20 @@ export const CAPTURE_CARD: Schemed<{
     track: "#ececf0",
     a: "#185aff",
     b: "#6b97ff",
-    ok: "#1baf7a",
-    okInk: "#0f7a52",
+    // Apple's system green once saved (round 44), its words in the darker green that reads 4.5:1 on white.
+    ok: "#34c759",
+    okInk: "#248a3d",
     ink: "#0a0a0a",
     ink3: "#6b6b73",
     tick: "#ffffff",
+    sticker: {
+      brand: "#185aff",
+      brandTint: "#e8efff",
+      ink3i: "#8b8b94",
+      logoMid: "#0432aa",
+      surface2: "#ededef",
+      lineStrong: "#d4d4d8",
+    },
   },
   dark: {
     bg: "#1f1f22",
@@ -426,11 +447,19 @@ export const CAPTURE_CARD: Schemed<{
     track: "#34343b",
     a: "#6b97ff",
     b: "#9db9ff",
-    ok: "#22b582",
-    okInk: "#4fd19e",
+    ok: "#30d158",
+    okInk: "#30d158",
     ink: "#f4f4f5",
     ink3: "#93939c",
     tick: "#ffffff",
+    sticker: {
+      brand: "#185aff",
+      brandTint: "#16234a",
+      ink3i: "#7d7d87",
+      logoMid: "#185aff",
+      surface2: "#2c2c30",
+      lineStrong: "#3d3d43",
+    },
   },
 };
 /** The card's lift, and its hairline edge as a spread of its own (`.mic-job` box-shadow). */
