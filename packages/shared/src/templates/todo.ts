@@ -7,7 +7,7 @@
  * phone read it too. Nothing that runs on the phone imports it: it reaches an app as a template, through the API.
  */
 import type { HomeCardConfig, NotifyConfig } from "../notify/rules";
-import type { TemplateSpec } from "./spec";
+import { NOTE_MAX, type TemplateSpec } from "./spec";
 
 /**
  * On a day only with a date: an undated to-do's date falls back to when it was added, so every read asks for one. A
@@ -245,6 +245,8 @@ const WHAT = { key: "what", label: "What", type: "text" as const, description: '
 const DATE = { key: "date", label: "Date", type: "date" as const, description: 'The day it is due or happens, e.g. "Thursday" or "by Friday"; today when no day is said', options: { defaultNow: true } };
 const TIME = { key: "time", label: "Time", type: "text" as const, description: 'The time of day it happens, as 24-hour "HH:MM", e.g. "15:00" for 3pm; empty when no time is said', options: {} };
 const DONE = { key: "done", label: "Done", type: "boolean" as const, description: 'Whether it is done: true for something said as done ("called the bank, done"), false for a new to-do', options: {} };
+/** A to-do's Notes (round 44): its details, in the person's words; empty unless said. Never needed to save. */
+const NOTES = { key: "notes", label: "Notes", type: "text" as const, description: 'Any details about the to-do beyond what it is, e.g. "Use the November prices, and copy Farid"; empty when none are said', options: {} };
 
 /** Data: open ones first, then by day and time, undated last, as the prototype lists them (tdDataView). */
 const SORT = [
@@ -254,20 +256,26 @@ const SORT = [
   { by: "entry", dir: "asc" as const },
 ];
 const WHEN = { when: { date: "date", time: "time" } };
-/** The drawer: what it is, Work's type, then when, a day and a time, neither set until said. */
+/** The drawer: what it is, Work's type, then when, a day and a time, neither set until said, then its notes. */
 const drawer = (...fields: { field: string; default?: string }[]) => ({
   title: "New to-do",
   editTitle: "Edit to-do",
-  fields: [{ field: "what", placeholder: "Dentist", max: 60, empty: "Say what it is." }, ...fields, { field: "date" }, { field: "time" }],
+  fields: [
+    { field: "what", placeholder: "Dentist", max: 60, empty: "Say what it is." },
+    ...fields,
+    { field: "date" },
+    { field: "time" },
+    { field: "notes", label: "Notes", placeholder: "Add details", max: NOTE_MAX, lines: 4 },
+  ],
 });
 /**
- * A to-do's preview (`poc.html` v70 tdView): its tick and title on To-do's band, When under it (nothing when undated),
- * then under "Show more" a Work to-do's type, where it's saved and when it was added.
+ * A to-do's preview (`poc.html` v70 tdView): its tick and title on To-do's band, When under it (nothing when undated)
+ * and its Notes (nothing when empty), then under "Show more" a Work to-do's type, where it's saved and when it was added.
  */
 const view = (...more: { field: string }[]) => ({
   title: "what",
   tick: "done",
-  rows: [{ when: { date: "date", time: "time" }, label: "When" }],
+  rows: [{ when: { date: "date", time: "time" }, label: "When" }, { field: "notes", label: "Notes" }],
   more: [...more, { meta: "saved_in" as const, label: "Saved in" }, { meta: "added" as const, label: "Added" }],
 });
 
@@ -303,7 +311,8 @@ export const TO_DO_SPEC: TemplateSpec = {
   // 4: the notification rules and Home's apps page's card (docs/architecture/notifications.md); the cards are 3's.
   // 5: v70's week, on the page with no card, named "This week" or by its dates, a Today button, no dots, its list a
   // checklist with a tree; and a row's preview before its form (`data.view`).
-  revision: 5,
+  // 6: round 44's Notes on a to-do (`notes`): a few lines in its form, under When in its preview.
+  revision: 6,
   layout: {
     fixed: true,
     lists: ["work", "personal"],
@@ -332,6 +341,7 @@ export const TO_DO_SPEC: TemplateSpec = {
         DATE,
         TIME,
         DONE,
+        NOTES,
       ],
       write: "open",
       data: {
@@ -345,7 +355,7 @@ export const TO_DO_SPEC: TemplateSpec = {
       key: "personal",
       label: "Personal",
       description: 'Personal to-dos, such as "dentist Thursday 3pm", "collect the parcel at Pos Laju" or "buy Mum\'s birthday gift": what, the day and time when said, and whether it is done.',
-      fields: [WHAT, DATE, TIME, DONE],
+      fields: [WHAT, DATE, TIME, DONE, NOTES],
       write: "open",
       data: {
         sort: SORT,

@@ -20,7 +20,7 @@ import { relativeTime } from "@storelah/shared/format";
 import { isYes } from "@storelah/shared/records/filters";
 import { donePatch, flagItem, flagRule, undonePatch } from "@storelah/shared/records/mark-done";
 import { listsOf, shownValue, tableDataOf, type TableField } from "@storelah/shared/templates/data-view";
-import type { TableData, TemplateEngine, TemplateSetup } from "@storelah/shared/templates/spec";
+import { NOTE_MAX, type TableData, type TemplateEngine, type TemplateSetup } from "@storelah/shared/templates/spec";
 
 import { FlowToast, useFlowToast } from "@/features/numbers/FlowToast";
 import { useNumbersDraft } from "@/features/numbers/draft";
@@ -32,6 +32,7 @@ import {
   DrawerShell,
   Field,
   FilledInput,
+  NoteField,
   ReadOnlyField,
   SelectField,
   WhenField,
@@ -526,7 +527,7 @@ function EntrySheet({
         if (!value) return { field: f.field, text: "Pick the day it came in." };
         if (f.max === "today" && value > today) return { field: f.field, text: "Pick today or an earlier day." };
         if (floor && value < floor) return { field: f.field, text: `Pick ${dayMonth(floor)} or later.` };
-      } else if (field?.type === "text" && f.field !== when?.time && !value.trim()) {
+      } else if (field?.type === "text" && f.field !== when?.time && !f.lines && !value.trim()) {
         return { field: f.field, text: f.empty ?? "Say what it was." };
       }
     }
@@ -544,6 +545,8 @@ function EntrySheet({
     for (const f of add.fields) {
       const field = fieldOf(target, f.field);
       const value = values[f.field] ?? "";
+      // An empty note on a row that had none stays out: there's nothing to save or clear.
+      if (f.lines && !value.trim() && !row?.data[f.field]) continue;
       if (field?.type === "currency") body[f.field] = (negative && f.field === signed ? -1 : 1) * Number(value);
       else body[f.field] = field?.type === "text" ? value.trim() : value;
     }
@@ -641,6 +644,22 @@ function EntrySheet({
         />
       );
     }
+    // A note: a few lines, growing as it's typed in, and never needed to save (R44 §4).
+    if (f.lines)
+      return (
+        <Field key={f.field} label={label}>
+          <NoteField
+            value={value}
+            onChangeText={(next) => set(f.field, next)}
+            lines={f.lines}
+            maxLength={typeof f.max === "number" ? f.max : NOTE_MAX}
+            placeholder={f.placeholder}
+            autoComplete="off"
+            accessibilityLabel={label}
+            testID={`row-${f.field}`}
+          />
+        </Field>
+      );
     return (
       <Field key={f.field} label={label}>
         <FilledInput
@@ -724,11 +743,13 @@ function ReadOnlyRow({
   onDifferent?: () => void;
   onClose: () => void;
 }) {
-  const rows = (data.add?.fields ?? []).map((f) => {
-    const field = fieldOf(col, f.field);
-    const label = f.label ?? field?.label ?? f.field;
-    return [label, field ? shownValue(field, row.data[f.field]) : ""] as const;
-  });
+  const rows = (data.add?.fields ?? [])
+    .map((f) => {
+      const field = fieldOf(col, f.field);
+      const label = f.label ?? field?.label ?? f.field;
+      return [label, field ? shownValue(field, row.data[f.field]) : "", !!f.lines] as const;
+    })
+    .filter(([, value, note]) => !note || value !== "");
   const showsWho = data.columns.some((c) => "meta" in c);
   return (
     <Drawer title={col.label} onClose={onClose} testID="row-drawer">

@@ -10,8 +10,14 @@ import type { TableView, TableViewRow } from "@storelah/shared/templates/spec";
 import { dayWord } from "@/features/home/today";
 import type { TableRow } from "@/lib/api/queries/rows";
 
-/** One line of the preview: its label and what it reads (`text`); `late` for a to-do still to do on a day passed. */
-export type ViewLine = { label: string; text: string; late: boolean };
+/**
+ * One line of the preview: its label and what it reads (`text`); `late` for a to-do still to do on a day passed;
+ * `stacked` for a long note, its label over its words, which wrap (`board-v60` `.mrow.note`).
+ */
+export type ViewLine = { label: string; text: string; late: boolean; stacked?: boolean };
+
+/** A text value longer than this, or of more than one line, reads under its label rather than beside it. */
+const BESIDE_MAX = 28;
 
 export type RowViewModel = {
   title: string;
@@ -83,7 +89,12 @@ function lineOf(spec: TableViewRow, row: TableRow, view: TableView, ctx: ViewCon
     }
   }
   const field = fieldOf(spec.field);
-  return field ? line(spec.label ?? field.label ?? field.key, shownValue(field, row.data[spec.field])) : null;
+  if (!field) return null;
+  const text = shownValue(field, row.data[spec.field]);
+  const shown = line(spec.label ?? field.label ?? field.key, text);
+  return shown && field.type === "text" && (text.length > BESIDE_MAX || text.includes("\n"))
+    ? { ...shown, stacked: true }
+    : shown;
 }
 
 /** The preview of `row`, as its table's `view` says it. */

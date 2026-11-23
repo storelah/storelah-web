@@ -65,8 +65,8 @@ const moneyIn = (id: string, source: "voice" | "app") => ({
   updatedAt: "2026-11-10T02:00:00.000Z",
 });
 
-/** Spending with one page read (Roti); any other entry is read by its id: GrabFood McD, or none. */
-function draw(id: string, table = "expenses") {
+/** Spending with one page read (Roti, unless `first`); any other entry is read by its id: GrabFood McD, or none. */
+function draw(id: string, table = "expenses", first: object = spend("e1", "Roti")) {
   mockApiFetch.mockImplementation(async (path: string) => {
     if (path.endsWith(`/apps/${SLUG}`)) return bundle;
     if (path.endsWith("/money")) return { facts: ainaCommands() };
@@ -76,7 +76,7 @@ function draw(id: string, table = "expenses") {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } });
   client.setQueryData(qk.app(SLUG), bundle);
   client.setQueryData(qk.collectionRows("col-expenses"), {
-    pages: [{ rows: [spend("e1", "Roti")], nextCursor: "next" }],
+    pages: [{ rows: [first], nextCursor: "next" }],
     pageParams: [null],
   });
   client.setQueryData(qk.collectionRows("col-income"), {
@@ -122,6 +122,22 @@ test("an entry a page read already holds opens at once as its preview, with noth
   expect(screen.getByText("Edit spend")).toBeTruthy();
   expect(screen.getByDisplayValue("Roti")).toBeTruthy();
   expect(reads()).toEqual([]);
+});
+
+test("a spend's Note shows under its category when it has one, a long one under its label", async () => {
+  const lunch = spend("e1", "Chicken rice");
+  draw("e1", "expenses", { ...lunch, data: { ...lunch.data, notes: "Lunch with Wei at the office canteen" } });
+  const note = screen.getByLabelText("Note, Lunch with Wei at the office canteen");
+  expect(note.props.style).toEqual(expect.arrayContaining([expect.objectContaining({ flexDirection: "column" })]));
+  // Its form has the field, holding it.
+  fireEvent.press(screen.getByTestId("row-preview-edit"));
+  expect(screen.getByText("Note")).toBeTruthy();
+  expect(screen.getByTestId("row-notes").props.value).toBe("Lunch with Wei at the office canteen");
+  expect(screen.getByTestId("row-notes").props.placeholder).toBe("What was it for?");
+  screen.unmount();
+  // Roti has none: no Note line.
+  draw("e1");
+  expect(screen.queryByLabelText(/^Note/)).toBeNull();
 });
 
 test("one no page holds waits in the preview's shape, then opens after one read by its id, however deep in the table", async () => {

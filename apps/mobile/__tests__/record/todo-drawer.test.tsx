@@ -176,6 +176,56 @@ test("When's Today and Tomorrow pick the day; Time off keeps it; Date off clears
   expect(screen.queryByTestId("row-when-time")).toBeNull();
 });
 
+test("Notes is a few lines after When, never needed, and saved when typed", async () => {
+  const onClose = draw("personal", { kind: "add" });
+  expect(screen.getByText("Notes")).toBeTruthy();
+  expect(screen.getByPlaceholderText("Add details").props.multiline).toBe(true);
+  fireEvent.changeText(screen.getByTestId("row-what"), "Email Aisyah the pricing deck");
+  fireEvent.changeText(screen.getByTestId("row-notes"), "  Use the November prices, and copy Farid.  ");
+  fireEvent.press(screen.getByTestId("row-save"));
+  await waitFor(() => expect(onClose).toHaveBeenCalled());
+  expect(sent()[0].body).toEqual({
+    collectionId: "col-personal",
+    data: {
+      what: "Email Aisyah the pricing deck",
+      date: null,
+      time: "",
+      notes: "Use the November prices, and copy Farid.",
+    },
+  });
+});
+
+test("a to-do's preview shows its Notes under When, a long one under its label; none when it has none", async () => {
+  const rows = (row: object) => ({ pages: [{ rows: [row], nextCursor: null }], pageParams: [null] });
+  const bug = {
+    ...callMum,
+    id: "w2",
+    data: {
+      what: "Fix the login bug on Android",
+      type: "task",
+      date: "2026-11-13",
+      done: false,
+      notes: "Crashes on Android 14 when signing in with Google. Repro on the Pixel 7.",
+    },
+  };
+  draw("work", { kind: "row", id: "w2" }, (c) => c.setQueryData(qk.collectionRows("col-work"), rows(bug)));
+  await screen.findByTestId("row-preview");
+  const notes = screen.getByLabelText(
+    "Notes, Crashes on Android 14 when signing in with Google. Repro on the Pixel 7.",
+  );
+  expect(notes.props.style).toEqual(expect.arrayContaining([expect.objectContaining({ flexDirection: "column" })]));
+  // Its form opens on it, and an edit that clears it sends it cleared.
+  fireEvent.press(screen.getByTestId("row-preview-edit"));
+  fireEvent.changeText(screen.getByTestId("row-notes"), "");
+  fireEvent.press(screen.getByTestId("row-save"));
+  await waitFor(() => expect(sent()).toHaveLength(1));
+  expect((sent()[0].body as { data: { notes: string } }).data.notes).toBe("");
+  screen.unmount();
+  draw("personal", { kind: "row", id: "p1" });
+  await screen.findByTestId("row-preview");
+  expect(screen.queryByLabelText(/^Notes/)).toBeNull();
+});
+
 test("an empty What says what to do, and a new one is saved to the list picked", async () => {
   const onClose = draw("personal", { kind: "add" });
   pick("row-list", "work");
