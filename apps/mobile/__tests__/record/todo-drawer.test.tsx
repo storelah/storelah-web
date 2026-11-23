@@ -195,7 +195,7 @@ test("Notes is a few lines after When, never needed, and saved when typed", asyn
   });
 });
 
-test("a to-do's preview shows its Notes under When, a long one under its label; none when it has none", async () => {
+test("a to-do's preview shows its Notes under When, under its label; none when it has none", async () => {
   const rows = (row: object) => ({ pages: [{ rows: [row], nextCursor: null }], pageParams: [null] });
   const bug = {
     ...callMum,

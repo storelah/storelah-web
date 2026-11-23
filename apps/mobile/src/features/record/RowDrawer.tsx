@@ -393,7 +393,8 @@ function RowSheet({
     }
     setEditing(false);
   };
-  const model = rowView(view, row, { fields: col.fields as TableField[], app, table: col.label, today, now });
+  const notes = data.add?.fields.filter((f) => f.lines).map((f) => f.field);
+  const model = rowView(view, row, { fields: col.fields as TableField[], app, table: col.label, today, now, notes });
   return (
     <DrawerShell onClose={onClose} testID="row-sheet">
       {editing ? (

@@ -12,12 +12,9 @@ import type { TableRow } from "@/lib/api/queries/rows";
 
 /**
  * One line of the preview: its label and what it reads (`text`); `late` for a to-do still to do on a day passed;
- * `stacked` for a long note, its label over its words, which wrap (`board-v60` `.mrow.note`).
+ * `stacked` for a note, its label over its words, which wrap (`board-v60` `.mrow.note`), however short.
  */
 export type ViewLine = { label: string; text: string; late: boolean; stacked?: boolean };
-
-/** A text value longer than this, or of more than one line, reads under its label rather than beside it. */
-const BESIDE_MAX = 28;
 
 export type RowViewModel = {
   title: string;
@@ -37,6 +34,8 @@ export type ViewContext = {
   /** The server's day, and now (ms), for "Today", "Overdue" and "10 min ago". */
   today: string;
   now: number;
+  /** The table's notes: the fields its form asks for in several lines (`lines`), each read under its label. */
+  notes?: readonly string[];
 };
 
 const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
@@ -92,9 +91,7 @@ function lineOf(spec: TableViewRow, row: TableRow, view: TableView, ctx: ViewCon
   if (!field) return null;
   const text = shownValue(field, row.data[spec.field]);
   const shown = line(spec.label ?? field.label ?? field.key, text);
-  return shown && field.type === "text" && (text.length > BESIDE_MAX || text.includes("\n"))
-    ? { ...shown, stacked: true }
-    : shown;
+  return shown && ctx.notes?.includes(spec.field) ? { ...shown, stacked: true } : shown;
 }
 
 /** The preview of `row`, as its table's `view` says it. */

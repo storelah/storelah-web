@@ -124,15 +124,15 @@ test("an entry a page read already holds opens at once as its preview, with noth
   expect(reads()).toEqual([]);
 });
 
-test("a spend's Note shows under its category when it has one, a long one under its label", async () => {
+test("a spend's Note shows under its category when it has one, under its label however short", async () => {
   const lunch = spend("e1", "Chicken rice");
-  draw("e1", "expenses", { ...lunch, data: { ...lunch.data, notes: "Lunch with Wei at the office canteen" } });
-  const note = screen.getByLabelText("Note, Lunch with Wei at the office canteen");
+  draw("e1", "expenses", { ...lunch, data: { ...lunch.data, notes: "With Wei" } });
+  const note = screen.getByLabelText("Note, With Wei");
   expect(note.props.style).toEqual(expect.arrayContaining([expect.objectContaining({ flexDirection: "column" })]));
   // Its form has the field, holding it.
   fireEvent.press(screen.getByTestId("row-preview-edit"));
   expect(screen.getByText("Note")).toBeTruthy();
-  expect(screen.getByTestId("row-notes").props.value).toBe("Lunch with Wei at the office canteen");
+  expect(screen.getByTestId("row-notes").props.value).toBe("With Wei");
   expect(screen.getByTestId("row-notes").props.placeholder).toBe("What was it for?");
   screen.unmount();
   // Roti has none: no Note line.
