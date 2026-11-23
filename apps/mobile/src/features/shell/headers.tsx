@@ -7,7 +7,13 @@ import { LINKS } from "@/lib/links";
 import { label } from "@/ui/copy";
 import { Icon, type IconName } from "@/ui/Icon";
 import { PressableScale } from "@/ui/Pressable";
-import { DARK_INK, HOME } from "@/ui/tokens";
+import { DARK_INK, HOME, TEXT } from "@/ui/tokens";
+
+/**
+ * A large title in the app's type (Notifications, Settings, Voice): the Large Title role, 34 pt (the system sets its
+ * 41 pt line), as Home's, an app page's and Templates' titles are drawn.
+ */
+export const LARGE_TITLE = { fontFamily: TEXT.largeTitle.fontFamily, fontSize: TEXT.largeTitle.fontSize };
 
 /**
  * The header material every tab and pushed native Stack spreads into its `screenOptions` (04-DESIGN-SYSTEM.md: native
@@ -23,6 +29,7 @@ export const HEADER_MATERIAL: NativeStackNavigationOptions =
     ? {
         headerBlurEffect: "systemChromeMaterial",
         headerLargeStyle: { backgroundColor: "transparent" },
+        headerLargeTitleStyle: LARGE_TITLE,
         scrollEdgeEffects: { top: "hidden" },
       }
     : {};
@@ -43,7 +50,7 @@ export const HEADER_MATERIAL_DARK: NativeStackNavigationOptions = {
   ...HEADER_MATERIAL,
   headerTintColor: DARK_INK.ink,
   headerTitleStyle: { color: DARK_INK.ink },
-  headerLargeTitleStyle: { color: DARK_INK.ink },
+  headerLargeTitleStyle: { ...LARGE_TITLE, color: DARK_INK.ink },
   ...(Platform.OS === "ios"
     ? {
         headerBlurEffect: "systemChromeMaterialDark",
