@@ -31,6 +31,24 @@ _Avoid_: Category, project, tag
 One row in a table: one thing said or typed, filed with its values.
 _Avoid_: Record, item, transaction
 
+**Notes**:
+A free-text field on an entry for what the other fields don't hold, such as what a spend was for or a to-do's details;
+labelled "Note" in Expenses and "Notes" in To-do, and shown on the entry's preview only when it isn't empty.
+_Avoid_: Description, comment, memo
+
+## Home
+
+**Messages**:
+The widget on Home's apps page that gathers what needs the person now from every app, such as an overdue to-do or a
+day over its limit: one tile ("6 new messages") that opens a sheet of every item, grouped by app. Done clears an item,
+and on a to-do also ticks it off in To-do; "Show items from" chooses which apps put items in it.
+_Avoid_: Up next, Catch up, inbox, notifications (those are the Notifications page)
+
+**Later**:
+Hiding a Messages item for a set time (10 minutes, 30 minutes, 1 hour), after which it comes back; reached by swiping
+the item left or holding it.
+_Avoid_: Snooze, skip, remind me (for this)
+
 **Change**:
 A new value for something an app already keeps, such as rent being 800 from January, added as a new entry that counts
 from its date; days before that date keep the old value. Money in and commitments are what happened, so they can change
@@ -101,7 +119,13 @@ _Avoid_: Settings, config, threshold, goal (in anything a person reads)
 **Money in**:
 Money that reaches a person, either every month or just once, kept as rows in its own table, one for each source. What
 repeats, such as a Salary or tutoring, gets a new row from the app on its own day; only a Salary starts a new pay month.
-_Avoid_: Income (in anything a person reads), deposit, credit
+_Avoid_: Income (in anything a person reads, except the one-off's name, Additional income), deposit, credit
+
+**Additional income**:
+Money in that comes just once, such as a bonus or a side job, added by the person as a row in Money in on its date. It
+never repeats and never starts a pay month; "Additional income" names the Settings tile and the step that add it,
+while the table keeps its name, Money in.
+_Avoid_: Extra money, one-off income, top-up (that is the app's own row)
 
 **Salary**:
 Pay that repeats every month on its payday: when the day comes, the app adds a row to Money in by itself, for what the
