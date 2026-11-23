@@ -1,9 +1,9 @@
-# Home, the screen sign-in lands on (`poc.html` v70 homeInner): its apps page first ("storelah" and "‹ Home ›", Up next
-# on a grey panel, each app as a card and the Add card), then one page per app (the logo and name, the date, the cards
-# on one sideways pager, the dots and "Open") over Entries on a torn receipt. Sideways swipes on an app's cards page
+# Home, the screen sign-in lands on (the Templates board, round 44): its apps page first (the wordmark and one round ›,
+# Messages on a grey panel, each app as a card and the Add tile), then one page per app (its name, the cards on one
+# sideways pager, the dots and "Open") over Entries on a torn receipt. Sideways swipes on an app's cards page
 # between apps, ‹ › and the dots step, "Open" opens the app full screen, the count goes to Data, and the Apps button goes
 # back to Home's apps page from anywhere (`poc.html` tab-apps: from an app, and on Home too). The pager ends at the last
-# app. Back on the apps page, the Add card opens the Templates page, whose back comes to Home.
+# app. Back on the apps page, the Add tile opens the Templates page, whose back comes to Home.
 appId: com.storelah.app
 name: Home pages through apps
 tags: [home]
@@ -26,9 +26,7 @@ tags: [home]
 - assertVisible:
     id: "home-sheet"
 - assertVisible:
-    id: "home-date"
-- assertVisible:
-    id: "home-sphere"
+    id: "home-title"
 # Apps lands on Home's apps page, where Home opens: its own dot, first in the dots, keeps it there.
 - tapOn:
     id: "home-apps-dot"
@@ -38,12 +36,11 @@ tags: [home]
       id: "home-apps-page"
     timeout: 30000
 - assertVisible:
-    id: "home-title"
-    text: "storelah"
-- assertVisible:
-    id: "home-pill"
+    id: "home-wordmark"
 - assertVisible:
     id: "home-apps-panel"
+- assertVisible:
+    id: "messages-tile"
 - assertVisible:
     id: "home-app-card-.*"
 - assertNotVisible:
@@ -157,6 +154,6 @@ tags: [home]
 # Back up to the header, where the next flows step from.
 - scrollUntilVisible:
     element:
-      id: "home-pill"
+      id: "home-wordmark"
     direction: UP
     timeout: 20000

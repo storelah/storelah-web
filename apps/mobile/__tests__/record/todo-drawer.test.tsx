@@ -131,7 +131,7 @@ test("a to-do opens as its preview: To-do's band, its tick and title, When, and 
   expect(screen.queryByText("Edit to-do")).toBeNull();
   fireEvent.press(screen.getByText("Show more"));
   expect(screen.getByLabelText("Saved in, To-do › Personal")).toBeTruthy();
-  expect(screen.getByLabelText("Added, 10 mins ago")).toBeTruthy();
+  expect(screen.getByLabelText("Added, 10 min ago")).toBeTruthy();
   // A Personal to-do has no type.
   expect(screen.queryByLabelText(/^Type/)).toBeNull();
   expect(screen.getByText("Show less")).toBeTruthy();
