@@ -255,6 +255,27 @@ exports[`Text renders every variant 1`] = `
     style={
       [
         {
+          "fontFamily": "Geist-Medium",
+          "fontSize": 26,
+          "letterSpacing": -0.3,
+          "lineHeight": 32,
+        },
+        undefined,
+        {
+          "color": "#52525b",
+        },
+        undefined,
+        undefined,
+      ]
+    }
+  >
+    sectionTitle
+  </Text>,
+  <Text
+    allowFontScaling={true}
+    style={
+      [
+        {
           "fontFamily": "Geist-Regular",
           "fontSize": 16,
           "lineHeight": 22,
