@@ -1,10 +1,12 @@
 // A sheet over a scrim (`poc.html` `.sheet-up`): radius 28 at the top, a grabber, its title and ✕. It slides up over 260 ms
 // and goes at once, as the prototype's does. A sheet that only explains (`.sheet-up.read`) sits wider, its title smaller,
-// with a line under it. Fields are filled, with no ring, darkening while typed in; a red ring only on error. The day,
-// date and time fields open a wheel in place.
+// with a line under it. Fields are filled, with no ring, darkening while typed in; a red ring only on error. The day
+// and date fields open a wheel in place. A choice of a few is one row opening a pull-down (R44 §2, SelectField), and a
+// to-do's When one row opening a panel of Date and Time switches (R44 §5, WhenField).
 //
 // A sheet whose content changes in place (a row's preview turning into its edit form and back, `poc.html` v70) is one
 // DrawerShell, which slides up once: a Drawer drawn inside it is only its content, so nothing slides again or flashes.
+// The shell is a floating layer of its own (PortalScope), so a pull-down opened in it floats over the sheet.
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import {
   KeyboardAvoidingView,
@@ -12,6 +14,7 @@ import {
   Pressable,
   ScrollView,
   StyleSheet,
+  Switch,
   TextInput,
   View,
   type StyleProp,
@@ -20,18 +23,21 @@ import {
 } from "react-native";
 import Animated, { FadeIn, SlideInDown } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import Svg, { Path } from "react-native-svg";
 
-import { clockTime } from "@storelah/shared/format";
-import { dayMonth, dayWord, monthName, yearOf, type MonthDay, type Ymd } from "@storelah/shared/money/ymd";
+import { addDays, dayMonth, dayWord, monthName, yearOf, type MonthDay, type Ymd } from "@storelah/shared/money/ymd";
 
 import { Icon } from "@/ui/Icon";
+import { PickMenu, type PickOption, type WindowRect } from "@/ui/Menu";
 import { EASE_PAGER } from "@/ui/motion";
+import { PortalScope } from "@/ui/Portal";
 import { PressableScale } from "@/ui/Pressable";
 import { Text } from "@/ui/Text";
 import { COLORS, FONTS, SCRIM, SECONDARY_TEXT, useLook } from "@/ui/tokens";
 
 import { amountText, DAY_CHOICES, DAY_LABELS, dayIndex, withCommas, yearChoices } from "./flow";
 import { FLOW_TEXT, ON_BRAND } from "./parts";
+import { monthOf, monthWeeks, shiftMonth, whenDay, whenTime, whenWords } from "./when";
 import { Wheel } from "./Wheel";
 
 /** Whether a Drawer is drawn inside a DrawerShell that is already up. */
@@ -54,25 +60,27 @@ export function DrawerShell({
   const { bottom } = useSafeAreaInsets();
   return (
     <Modal transparent visible animationType="none" onRequestClose={onClose} statusBarTranslucent>
-      <KeyboardAvoidingView behavior="padding" style={styles.root}>
-        <Animated.View entering={FadeIn.duration(260)} style={StyleSheet.absoluteFill}>
-          <Pressable
-            style={styles.scrim}
-            onPress={onClose}
-            accessibilityRole="button"
-            accessibilityLabel="Close"
-            testID={`${testID}-scrim`}
-          />
-        </Animated.View>
-        <Animated.View
-          entering={SlideInDown.duration(260).easing(EASE_PAGER)}
-          style={[styles.sheet, { paddingBottom: Math.max(bottom, 34) }]}
-          accessibilityViewIsModal
-          testID={testID}
-        >
-          <InShell.Provider value>{children}</InShell.Provider>
-        </Animated.View>
-      </KeyboardAvoidingView>
+      <PortalScope>
+        <KeyboardAvoidingView behavior="padding" style={styles.root}>
+          <Animated.View entering={FadeIn.duration(260)} style={StyleSheet.absoluteFill}>
+            <Pressable
+              style={styles.scrim}
+              onPress={onClose}
+              accessibilityRole="button"
+              accessibilityLabel="Close"
+              testID={`${testID}-scrim`}
+            />
+          </Animated.View>
+          <Animated.View
+            entering={SlideInDown.duration(260).easing(EASE_PAGER)}
+            style={[styles.sheet, { paddingBottom: Math.max(bottom, 34) }]}
+            accessibilityViewIsModal
+            testID={testID}
+          >
+            <InShell.Provider value>{children}</InShell.Provider>
+          </Animated.View>
+        </KeyboardAvoidingView>
+      </PortalScope>
     </Modal>
   );
 }
@@ -217,42 +225,88 @@ export function ReadOnlyField({ label, value, testID }: { label: string; value: 
   );
 }
 
-/** One choice of a few, on chips. */
-export function ChipField({
-  label,
-  options,
-  value,
-  onChange,
-  testID,
-}: {
-  label: string;
-  options: readonly { value: string; label: string }[];
-  value: string;
-  onChange: (value: string) => void;
-  testID: string;
-}) {
-  const look = useLook();
+/** An up-down chevron: the row opens a pull-down (SF Symbols' chevron.up.chevron.down). */
+function UpDownGlyph({ color }: { color: string }) {
   return (
-    <Field label={label}>
-      <View style={styles.chipRows} accessibilityRole="radiogroup" accessibilityLabel={label}>
-        {options.map(({ value: key, label: word }) => {
-          const on = key === value;
-          return (
-            <PressableScale
-              key={key}
-              onPress={() => onChange(key)}
-              accessibilityRole="radio"
-              accessibilityLabel={word}
-              accessibilityState={{ selected: on }}
-              style={[styles.chip, on ? [styles.chipOn, { backgroundColor: look.paper }] : null]}
-              testID={`${testID}-${key}`}
-            >
-              <Text style={[styles.chipWords, on ? styles.chipWordsOn : null]}>{word}</Text>
-            </PressableScale>
-          );
-        })}
-      </View>
-    </Field>
+    <Svg width={14} height={14} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={2.2} strokeLinecap="round">
+      <Path d="M7.5 9.5 12 5l4.5 4.5M7.5 14.5 12 19l4.5-4.5" strokeLinejoin="round" />
+    </Svg>
+  );
+}
+
+/** What a row of several choices reads: "Food, Transport", or "3 chosen" past two. */
+export function chosenWords(options: readonly PickOption[], chosen: readonly string[]): string {
+  const words = options.filter(({ value }) => chosen.includes(value)).map(({ label }) => label);
+  return words.length > 2 ? `${words.length} chosen` : words.join(", ");
+}
+
+type SelectProps = {
+  label: string;
+  options: readonly PickOption[];
+  testID: string;
+} & (
+  | { multiple?: false; value: string; onChange: (value: string) => void }
+  | { multiple: true; value: readonly string[]; onChange: (value: string[]) => void }
+);
+
+/**
+ * A choice of a few, or of several (`multiple`), as one row (R44 §2): its label, then the chosen value and an up-down
+ * chevron. A tap opens its pull-down under it (PickMenu), a tick on each chosen option.
+ */
+export function SelectField(props: SelectProps) {
+  const { label, options, testID, value } = props;
+  const row = useRef<View>(null);
+  const [open, setOpen] = useState(false);
+  const [anchor, setAnchor] = useState<WindowRect | null>(null);
+  const chosen: readonly string[] = typeof value === "string" ? [value] : value;
+  const shown = props.multiple
+    ? chosenWords(options, chosen)
+    : (options.find(({ value }) => value === chosen[0])?.label ?? "");
+  const pick = (picked: string) => {
+    if (!props.multiple) return props.onChange(picked);
+    props.onChange(chosen.includes(picked) ? chosen.filter((v) => v !== picked) : [...chosen, picked]);
+  };
+  return (
+    <>
+      <Pressable
+        ref={row}
+        collapsable={false}
+        onPress={() => {
+          setOpen(true);
+          row.current?.measureInWindow((x, y, width, height) => setAnchor({ x, y, width, height }));
+        }}
+        accessibilityRole="button"
+        accessibilityLabel={`${label}, ${shown}`}
+        accessibilityState={{ expanded: open }}
+        style={({ pressed }) => [styles.input, styles.row, pressed ? styles.typing : null]}
+        testID={testID}
+      >
+        <Text style={FLOW_TEXT.body} numberOfLines={1}>
+          {label}
+        </Text>
+        <View style={styles.rowValue}>
+          <Text style={styles.rowWords} numberOfLines={1}>
+            {shown}
+          </Text>
+          <UpDownGlyph color={SECONDARY_TEXT} />
+        </View>
+      </Pressable>
+      {open ? (
+        <PickMenu
+          anchor={anchor}
+          label={label}
+          options={options}
+          chosen={chosen}
+          multiple={props.multiple}
+          onPick={pick}
+          onClose={() => {
+            setOpen(false);
+            setAnchor(null);
+          }}
+          testID={`${testID}-menu`}
+        />
+      ) : null}
+    </>
   );
 }
 
@@ -505,9 +559,133 @@ function TimeWheels({
   );
 }
 
+const WEEK_LETTERS = ["M", "T", "W", "T", "F", "S", "S"];
+
 /**
- * When: a day and a time side by side, each opening its wheels under them, and a "No date" chip that clears both
- * (`poc.html` tdSheet `.when`). Either may stay empty.
+ * A compact month (Reminders' inline calendar) on white: its name with back and on arrows, weeks from Monday, today in
+ * Storelah's blue and the chosen day filled with it.
+ */
+function MonthCalendar({
+  value,
+  today,
+  onPick,
+  testID,
+}: {
+  value: Ymd;
+  today: Ymd;
+  onPick: (date: Ymd) => void;
+  testID: string;
+}) {
+  const [month, setMonth] = useState(() => monthOf(value));
+  const arrow = (by: number, name: "back" | "chevronRight", word: string) => (
+    <PressableScale
+      onPress={() => setMonth(shiftMonth(month, by))}
+      feedback="opacity"
+      accessibilityRole="button"
+      accessibilityLabel={word}
+      style={styles.calArrow}
+      testID={`${testID}-${by < 0 ? "back" : "on"}`}
+    >
+      <Icon name={name} size={18} tone="ink2" />
+    </PressableScale>
+  );
+  return (
+    <View style={styles.cal} testID={testID}>
+      <View style={styles.calHead}>
+        <Text style={styles.calTitle} accessibilityRole="header" testID={`${testID}-month`}>
+          {`${monthName(month)} ${yearOf(month)}`}
+        </Text>
+        <View style={styles.calArrows}>
+          {arrow(-1, "back", "Previous month")}
+          {arrow(1, "chevronRight", "Next month")}
+        </View>
+      </View>
+      <View style={styles.calWeek}>
+        {WEEK_LETTERS.map((w, i) => (
+          <Text key={i} style={styles.calLetter} importantForAccessibility="no">
+            {w}
+          </Text>
+        ))}
+      </View>
+      {monthWeeks(month).map((week, i) => (
+        <View key={i} style={styles.calWeek}>
+          {week.map((day, k) => {
+            if (!day) return <View key={k} style={styles.calDay} />;
+            const on = day === value;
+            const now = day === today;
+            return (
+              <Pressable
+                key={day}
+                onPress={() => onPick(day)}
+                accessibilityRole="button"
+                accessibilityLabel={whenDay(day, today)}
+                accessibilityState={{ selected: on }}
+                style={styles.calDay}
+                testID={`${testID}-${day}`}
+              >
+                <View style={[styles.calDot, on ? styles.calDotOn : null]}>
+                  <Text
+                    style={[styles.calNumber, now ? styles.calToday : null, on ? styles.calNumberOn : null]}
+                    tabular
+                  >
+                    {Number(day.slice(8, 10))}
+                  </Text>
+                </View>
+              </Pressable>
+            );
+          })}
+        </View>
+      ))}
+    </View>
+  );
+}
+
+/** One of the panel's switches: its word, what it holds under it in the app's colour, and the switch. */
+function SwitchRow({
+  label,
+  value,
+  on,
+  onToggle,
+  onOpen,
+  testID,
+}: {
+  label: string;
+  value: string;
+  on: boolean;
+  onToggle: (on: boolean) => void;
+  /** Its words, when on: open what it holds (the calendar, the wheel). */
+  onOpen: () => void;
+  testID: string;
+}) {
+  return (
+    <View style={styles.switchRow}>
+      <Pressable
+        onPress={on ? onOpen : () => onToggle(true)}
+        accessible={false}
+        style={styles.switchWords}
+        testID={`${testID}-words`}
+      >
+        <Text style={FLOW_TEXT.body}>{label}</Text>
+        {on && value ? <Text style={styles.switchValue}>{value}</Text> : null}
+      </Pressable>
+      <Switch
+        value={on}
+        onValueChange={onToggle}
+        trackColor={{ true: COLORS.brand, false: undefined }}
+        accessibilityLabel={label}
+        accessibilityValue={on && value ? { text: value } : undefined}
+        testID={testID}
+      />
+    </View>
+  );
+}
+
+/**
+ * When (R44 §5, Apple Reminders, `board-v60` `.when-panel`): one row, "No date", "Tue, 24 Nov" or "Tue, 24 Nov,
+ * 8:00 pm". A tap opens its panel under it: a Date switch, with Today and Tomorrow and a compact calendar when on, then a
+ * Time switch, with a time wheel when on, and Clear and Done. A day turned on is `around` (today); a time, 9:00 am. The
+ * app has no native date picker (adding one is a native build), so the calendar is drawn here and the time is the
+ * forms' own wheel.
  */
 export function WhenField({
   label,
@@ -524,57 +702,120 @@ export function WhenField({
   onChange: (next: { date: Ymd | null; time: string | null }) => void;
   testID: string;
 }) {
-  const look = useLook();
-  const [open, setOpen] = useState<"date" | "time" | null>(null);
-  const none = !date && !time;
-  const box = (which: "date" | "time", shown: string, placeholder: string, icon: "calendar" | "clock") => (
-    <Pressable
-      onPress={() => setOpen(open === which ? null : which)}
-      accessibilityRole="button"
-      accessibilityLabel={`${placeholder}, ${shown || "not set"}`}
-      accessibilityState={{ expanded: open === which }}
-      style={[styles.input, styles.pickField, which === "date" ? styles.whenDate : styles.whenTime]}
-      testID={`${testID}-${which}`}
-    >
-      <Text style={shown ? FLOW_TEXT.body : styles.placeholder} numberOfLines={1}>
-        {shown || placeholder}
-      </Text>
-      <Icon name={icon} size={18} tone="ink" />
-    </Pressable>
-  );
+  const [open, setOpen] = useState(false);
+  // What the panel shows of the day and the time it holds: the calendar or the wheel.
+  const [part, setPart] = useState<"date" | "time">(time ? "time" : "date");
+  const shown = whenWords(date, time, around);
+  const day = date ?? (time ? around : null);
   return (
-    <Field label={label}>
-      <View style={styles.when}>
-        {box("date", date ? `${dayMonth(date)} ${yearOf(date)}` : "", "Date", "calendar")}
-        {box("time", time ? clockTime(time) : "", "Time", "clock")}
-      </View>
-      {open === "date" ? (
-        <DateWheels
-          value={date}
-          around={around}
-          onChange={(next) => onChange({ date: next, time })}
-          testID={`${testID}-date`}
-        />
+    <View style={styles.field}>
+      <Pressable
+        onPress={() => setOpen(!open)}
+        accessibilityRole="button"
+        accessibilityLabel={`${label}, ${shown}`}
+        accessibilityState={{ expanded: open }}
+        style={({ pressed }) => [styles.input, styles.row, pressed ? styles.typing : null]}
+        testID={testID}
+      >
+        <Text style={FLOW_TEXT.body}>{label}</Text>
+        <View style={styles.rowValue}>
+          <Text style={styles.rowWords} numberOfLines={1} testID={`${testID}-value`}>
+            {shown}
+          </Text>
+          <UpDownGlyph color={SECONDARY_TEXT} />
+        </View>
+      </Pressable>
+      {open ? (
+        <View style={styles.panel} testID={`${testID}-panel`}>
+          <SwitchRow
+            label="Date"
+            value={day ? whenDay(day, around) : ""}
+            on={!!day}
+            onToggle={(on) => {
+              setPart("date");
+              onChange(on ? { date: around, time: null } : { date: null, time: null });
+            }}
+            onOpen={() => setPart("date")}
+            testID={`${testID}-date`}
+          />
+          {day && part === "date" ? (
+            <>
+              <View style={styles.quick}>
+                {[
+                  { word: "Today", on: around },
+                  { word: "Tomorrow", on: addDays(around, 1) },
+                ].map((q) => (
+                  <PressableScale
+                    key={q.word}
+                    onPress={() => onChange({ date: q.on, time })}
+                    accessibilityRole="button"
+                    accessibilityLabel={q.word}
+                    accessibilityState={{ selected: day === q.on }}
+                    style={[styles.quickPill, day === q.on ? styles.quickOn : null]}
+                    testID={`${testID}-${q.word.toLowerCase()}`}
+                  >
+                    <Text style={[styles.quickWords, day === q.on ? styles.quickWordsOn : null]}>{q.word}</Text>
+                  </PressableScale>
+                ))}
+              </View>
+              <MonthCalendar
+                key={day}
+                value={day}
+                today={around}
+                onPick={(next) => onChange({ date: next, time })}
+                testID={`${testID}-calendar`}
+              />
+            </>
+          ) : null}
+          {day ? (
+            <SwitchRow
+              label="Time"
+              value={time ? whenTime(time) : ""}
+              on={!!time}
+              onToggle={(on) => {
+                setPart(on ? "time" : "date");
+                onChange({ date: day, time: on ? OPENING_TIME : null });
+              }}
+              onOpen={() => setPart("time")}
+              testID={`${testID}-time`}
+            />
+          ) : null}
+          {day && time && part === "time" ? (
+            <TimeWheels
+              value={time}
+              onChange={(next) => onChange({ date: day, time: next })}
+              testID={`${testID}-time`}
+            />
+          ) : null}
+          <View style={styles.panelFoot}>
+            <PressableScale
+              onPress={() => {
+                setOpen(false);
+                setPart("date");
+                onChange({ date: null, time: null });
+              }}
+              feedback="opacity"
+              accessibilityRole="button"
+              accessibilityLabel="Clear"
+              style={styles.panelButton}
+              testID={`${testID}-clear`}
+            >
+              <Text style={styles.panelClear}>Clear</Text>
+            </PressableScale>
+            <PressableScale
+              onPress={() => setOpen(false)}
+              feedback="opacity"
+              accessibilityRole="button"
+              accessibilityLabel="Done"
+              style={styles.panelButton}
+              testID={`${testID}-done`}
+            >
+              <Text style={styles.panelDone}>Done</Text>
+            </PressableScale>
+          </View>
+        </View>
       ) : null}
-      {open === "time" ? (
-        <TimeWheels value={time} onChange={(next) => onChange({ date, time: next })} testID={`${testID}-time`} />
-      ) : null}
-      <View style={styles.chips} accessibilityRole="radiogroup" accessibilityLabel={label}>
-        <PressableScale
-          onPress={() => {
-            setOpen(null);
-            onChange({ date: null, time: null });
-          }}
-          accessibilityRole="radio"
-          accessibilityLabel="No date"
-          accessibilityState={{ selected: none }}
-          style={[styles.chip, none ? [styles.chipOn, { backgroundColor: look.paper }] : null]}
-          testID={`${testID}-none`}
-        >
-          <Text style={[styles.chipWords, none ? styles.chipWordsOn : null]}>No date</Text>
-        </PressableScale>
-      </View>
-    </Field>
+    </View>
   );
 }
 
@@ -697,12 +938,67 @@ const styles = StyleSheet.create({
     color: COLORS.ink,
   },
   dateWheels: { flexDirection: "row", gap: 8 },
-  // `.when`: the day a little wider than the time.
-  when: { flexDirection: "row", gap: 8 },
-  whenDate: { flex: 1.4, minWidth: 0 },
-  whenTime: { flex: 1, minWidth: 0 },
+  // A row that opens a pull-down or a panel: 44 high, its label, then its value and a chevron (R44 §2).
+  row: { minHeight: 44, paddingVertical: 10, flexDirection: "row", alignItems: "center", gap: 12 },
+  rowValue: { flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", justifyContent: "flex-end", gap: 6 },
+  rowWords: { flexShrink: 1, fontFamily: FONTS.regular, fontSize: 18, lineHeight: 24, color: COLORS.ink2 },
+  // When's panel (`.when-panel`): the field's fill, 12 round, 12 by 14 in, 10 between its switches and what they hold.
+  panel: {
+    gap: 10,
+    paddingVertical: 12,
+    paddingHorizontal: 14,
+    borderRadius: 12,
+    borderCurve: "continuous",
+    backgroundColor: COLORS.surface,
+  },
+  switchRow: { minHeight: 44, flexDirection: "row", alignItems: "center", gap: 12 },
+  switchWords: { flex: 1, minWidth: 0, justifyContent: "center" },
+  switchValue: { fontFamily: FONTS.regular, fontSize: 15, lineHeight: 20, color: COLORS.brand },
+  // Today and Tomorrow: white pills, 32 high.
+  quick: { flexDirection: "row", gap: 8 },
+  quickPill: {
+    height: 32,
+    paddingHorizontal: 12,
+    borderRadius: 999,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: COLORS.bg,
+  },
+  quickOn: { backgroundColor: COLORS.brandTint },
+  quickWords: { fontFamily: FONTS.medium, fontSize: 16, lineHeight: 22, color: COLORS.ink },
+  quickWordsOn: { color: COLORS.brand },
+  panelFoot: { flexDirection: "row", justifyContent: "space-between" },
+  panelButton: { height: 44, minWidth: 64, justifyContent: "center" },
+  panelClear: { fontFamily: FONTS.medium, fontSize: 17, lineHeight: 22, color: COLORS.brand },
+  panelDone: { fontFamily: FONTS.semibold, fontSize: 17, lineHeight: 22, color: COLORS.brand, textAlign: "right" },
+  // The compact month on white: its name and arrows, then seven columns of 40 high days.
+  cal: {
+    paddingHorizontal: 8,
+    paddingBottom: 8,
+    borderRadius: 10,
+    borderCurve: "continuous",
+    backgroundColor: COLORS.bg,
+  },
+  calHead: { height: 44, flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingLeft: 6 },
+  calTitle: { fontFamily: FONTS.semibold, fontSize: 17, lineHeight: 22, color: COLORS.ink },
+  calArrows: { flexDirection: "row" },
+  calArrow: { width: 44, height: 40, alignItems: "center", justifyContent: "center" },
+  calWeek: { flexDirection: "row" },
+  calLetter: {
+    flex: 1,
+    textAlign: "center",
+    fontFamily: FONTS.medium,
+    fontSize: 13,
+    lineHeight: 24,
+    color: SECONDARY_TEXT,
+  },
+  calDay: { flex: 1, height: 40, alignItems: "center", justifyContent: "center" },
+  calDot: { width: 36, height: 36, borderRadius: 18, alignItems: "center", justifyContent: "center" },
+  calDotOn: { backgroundColor: COLORS.brand },
+  calNumber: { fontFamily: FONTS.regular, fontSize: 17, lineHeight: 22, color: COLORS.ink },
+  calToday: { fontFamily: FONTS.semibold, color: COLORS.brand },
+  calNumberOn: { fontFamily: FONTS.semibold, color: COLORS.bg },
   chips: { flexDirection: "row", gap: 6, marginTop: 2 },
-  chipRows: { flexDirection: "row", flexWrap: "wrap", gap: 6 },
   readOnly: { fontFamily: FONTS.regular, fontSize: 18, lineHeight: 24, color: COLORS.ink3 },
   deleteWord: { height: 44, alignItems: "center", justifyContent: "center" },
   deleteWords: { fontFamily: FONTS.medium, fontSize: 18, lineHeight: 24, color: COLORS.over },

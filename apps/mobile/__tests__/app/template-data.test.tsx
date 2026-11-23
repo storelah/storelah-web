@@ -252,7 +252,8 @@ describe("Drawers", () => {
     expect(await screen.findByText("Edit additional income")).toBeTruthy();
     expect(screen.getByText("Taken off")).toBeTruthy();
     expect(screen.getByTestId("row-amount").props.value).toBe("200");
-    expect(screen.getByLabelText("Last edited, 14 Nov 2026, 1.23 pm")).toBeTruthy();
+    // Said relative to now (R44 §3): the day before the server's.
+    expect(screen.getByLabelText("Last edited, Yesterday, 1:23 pm")).toBeTruthy();
     fireEvent.changeText(screen.getByTestId("row-amount"), "250");
     await act(async () => fireEvent.press(screen.getByTestId("row-save")));
     expect(post("/api/records/i2").data.amount).toBe(-250);

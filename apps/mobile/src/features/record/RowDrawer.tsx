@@ -16,6 +16,7 @@ import { countsIn, lockedRowSheet, openChange, rowGot } from "@storelah/shared/m
 import { rm as rmSen } from "@storelah/shared/money/values";
 import { dayMonth, type Ymd } from "@storelah/shared/money/ymd";
 import { APP_TZ, zonedInstant } from "@storelah/shared/clock";
+import { relativeTime } from "@storelah/shared/format";
 import { isYes } from "@storelah/shared/records/filters";
 import { donePatch, flagItem, flagRule, undonePatch } from "@storelah/shared/records/mark-done";
 import { listsOf, shownValue, tableDataOf, type TableField } from "@storelah/shared/templates/data-view";
@@ -25,7 +26,6 @@ import { FlowToast, useFlowToast } from "@/features/numbers/FlowToast";
 import { useNumbersDraft } from "@/features/numbers/draft";
 import {
   AmountField,
-  ChipField,
   DateField,
   DeleteWord,
   Drawer,
@@ -33,6 +33,7 @@ import {
   Field,
   FilledInput,
   ReadOnlyField,
+  SelectField,
   WhenField,
 } from "@/features/setup/Drawer";
 import { Cta, Hint } from "@/features/setup/parts";
@@ -44,7 +45,6 @@ import { useRecordRow, type TableRow } from "@/lib/api/queries/rows";
 import { useSession } from "@/lib/auth/session";
 import { LINKS } from "@/lib/links";
 import { useNow } from "@/lib/now";
-import { editedWord, isoInAppZone } from "@/renderer/tree/days";
 import type { Collection } from "@/renderer/views";
 import { tintRows } from "@/store/tinted";
 import { Banner } from "@/ui/Banner";
@@ -68,7 +68,14 @@ function lockedTableOf(col: Collection, engine: TemplateEngine | undefined): Loc
 const fieldOf = (col: Collection, key: string) => col.fields.find((f) => f.key === key) as TableField | undefined;
 /** The most letters a text field takes, unless its form says otherwise. */
 const TEXT_MAX = 32;
-const lastEdited = (row: TableRow) => (row.updatedAt ? editedWord(isoInAppZone(row.updatedAt)) : "");
+/** When a row last changed, said relative to `now` (R44 §3): "5 min ago", "Yesterday, 8:17 pm". */
+const lastEdited = (row: TableRow, now: number) => (row.updatedAt ? relativeTime(row.updatedAt, now) : "");
+
+/** Now (ms): the server's day at the clock's time, as Recently added says "10 min ago". */
+function useNowAt(today: Ymd): number {
+  const clock = useNow().slice(11, 16);
+  return Date.parse(zonedInstant(APP_TZ, `${today}T${clock}`) ?? "");
+}
 
 /** Takes a typed row out, saying so with an Undo. */
 export function useRemoveRow(col: Collection) {
@@ -290,8 +297,7 @@ function RowSheet({
   const locked = lockedTableOf(col, config?.engine);
   const view = locked ? undefined : data.view;
   const tick = useToggleDone(col, view?.tick, onDone);
-  // "10 mins ago" against the server's day at the clock's time, as Recently added says it.
-  const clock = useNow().slice(11, 16);
+  const now = useNowAt(today);
   // Until the row is found it says why it can't open yet: a card opens an entry its table's pages may not hold yet. A
   // locked row also waits for the app's numbers.
   if (!row || (locked && !facts)) {
@@ -349,6 +355,7 @@ function RowSheet({
         col={col}
         data={data}
         row={row}
+        now={now}
         onDifferent={row.source === "app" && canEdit ? () => setDifferent(true) : undefined}
         onClose={onClose}
       />
@@ -376,7 +383,6 @@ function RowSheet({
     }
     setEditing(false);
   };
-  const now = Date.parse(zonedInstant(APP_TZ, `${today}T${clock}`) ?? "");
   const model = rowView(view, row, { fields: col.fields as TableField[], app, table: col.label, today, now });
   return (
     <DrawerShell onClose={onClose} testID="row-sheet">
@@ -441,8 +447,9 @@ function whenOf(data: TableData): { date: string; time?: string; label: string }
 }
 
 /**
- * Add a spend, Edit spend, Additional income, Edit additional income, New to-do: what `data.add` lists. A list's row also picks its
- * list (List chips, after its first field): the form becomes that list's, and saving moves the row there.
+ * Add a spend, Edit spend, Additional income, Edit additional income, New to-do: what `data.add` lists, a choice of a
+ * few as one row with its pull-down (Category, Type). A list's row also picks its list (List, after its first field):
+ * the form becomes that list's, and saving moves the row there.
  */
 function EntrySheet({
   slug,
@@ -476,6 +483,7 @@ function EntrySheet({
   const create = useAddRecord();
   const update = useUpdateRecord();
   const { remove, pending } = useRemoveRow(col);
+  const now = useNowAt(today);
   const [values, setValues] = useState<Record<string, string>>(() =>
     Object.fromEntries(add.fields.map((f) => [f.field, opening(fieldOf(col, f.field), f, row, today)])),
   );
@@ -610,7 +618,7 @@ function EntrySheet({
     }
     if (field?.type === "select") {
       return (
-        <ChipField
+        <SelectField
           key={f.field}
           label={label}
           options={field.options.choices ?? []}
@@ -686,7 +694,7 @@ function EntrySheet({
     >
       {fieldView(first)}
       {lists ? (
-        <ChipField
+        <SelectField
           label="List"
           options={lists.cols.map((c) => ({ value: c.key, label: c.label }))}
           value={listKey}
@@ -695,7 +703,7 @@ function EntrySheet({
         />
       ) : null}
       {rest.map(fieldView)}
-      {row && !lists ? <ReadOnlyField label="Last edited" value={lastEdited(row)} testID="row-edited" /> : null}
+      {row && !lists ? <ReadOnlyField label="Last edited" value={lastEdited(row, now)} testID="row-edited" /> : null}
     </Drawer>
   );
 }
@@ -705,12 +713,14 @@ function ReadOnlyRow({
   col,
   data,
   row,
+  now,
   onDifferent,
   onClose,
 }: {
   col: Collection;
   data: TableData;
   row: TableRow;
+  now: number;
   onDifferent?: () => void;
   onClose: () => void;
 }) {
@@ -726,7 +736,7 @@ function ReadOnlyRow({
         <ReadOnlyField key={label} label={label} value={value} />
       ))}
       {showsWho ? <ReadOnlyField label="Added by" value={row.source === "app" ? "The app" : "You"} /> : null}
-      <ReadOnlyField label="Last edited" value={lastEdited(row)} testID="row-edited" />
+      <ReadOnlyField label="Last edited" value={lastEdited(row, now)} testID="row-edited" />
       {onDifferent ? (
         <Cta label="It was a different amount" paper onPress={onDifferent} testID="row-different" />
       ) : null}
