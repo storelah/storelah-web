@@ -1,7 +1,7 @@
 // Header buttons: Settings is the gear on Notifications (03-ARCHITECTURE.md), and the stacks pushed over the tabs
 // (Settings, Templates) lead with BackToTabs.
 import { type NativeStackNavigationOptions, router, useRouter } from "expo-router";
-import { Platform, StyleSheet } from "react-native";
+import { Platform, StyleSheet, View } from "react-native";
 
 import { LINKS } from "@/lib/links";
 import { label } from "@/ui/copy";
@@ -110,6 +110,35 @@ export const SETTINGS_HEADER: NativeStackNavigationOptions = {
     : {}),
 };
 
+const openDayPicker = () => router.push("/pick-day");
+
+/** Android's two buttons on Notifications: Pick a day, then the gear (iOS draws the system's own, NOTIFICATIONS_HEADER). */
+export function NotificationsButtons() {
+  return (
+    <View style={styles.row}>
+      <HeaderButton icon="calendar" label="Pick a day" onPress={openDayPicker} testID="pick-day-button" />
+      <SettingsButton />
+    </View>
+  );
+}
+
+/**
+ * Notifications' header buttons (`board-v59` .n-top): "Pick a day" (the calendar, which opens the day picker sheet,
+ * app/pick-day.tsx) beside the gear. On iOS both are system bar buttons, the same 44pt glass at the same height as the
+ * back button on an app's page and Home's buttons; elsewhere NotificationsButtons.
+ */
+export const NOTIFICATIONS_HEADER: NativeStackNavigationOptions = {
+  headerRight: () => <NotificationsButtons />,
+  ...(Platform.OS === "ios"
+    ? {
+        unstable_headerRightItems: () => [
+          { type: "button", label: "Settings", icon: { type: "sfSymbol", name: "gearshape" }, onPress: openSettings },
+          { type: "button", label: "Pick a day", icon: { type: "sfSymbol", name: "calendar" }, onPress: openDayPicker },
+        ],
+      }
+    : {}),
+};
+
 /**
  * The back button of a stack pushed over the tabs: its first screen has nothing below it in its own stack, so it draws
  * this to return to the tabs. Opened cold (a deep link) there is nothing to go back to: it goes to Apps instead, so the
@@ -124,4 +153,5 @@ export function BackToTabs() {
 
 const styles = StyleSheet.create({
   button: { width: 44, height: 44, alignItems: "center", justifyContent: "center" },
+  row: { flexDirection: "row", alignItems: "center" },
 });
