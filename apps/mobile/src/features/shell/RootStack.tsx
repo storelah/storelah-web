@@ -2,10 +2,11 @@
 // sheets over an app. Its own module so a routing test can mount the real stack without the fonts, splash and providers.
 import { Stack } from "expo-router";
 
+import { useNotificationsOnBand } from "@/features/logs/ground";
 import { HEADER_MATERIAL } from "@/features/shell/headers";
 import { useStackMotion } from "@/ui/motion";
 import { sheet, sheetDetentHaptics } from "@/ui/sheet";
-import { HOME } from "@/ui/tokens";
+import { COLORS, HOME } from "@/ui/tokens";
 
 /** Every entry's sheet shares one id, so whichever entry is pushed, the open sheet is the one that shows it. */
 const oneEntrySheet = () => "capture";
@@ -13,6 +14,7 @@ const oneRecordSheet = () => "record";
 
 export function RootStack() {
   const motion = useStackMotion();
+  const band = useNotificationsOnBand();
   return (
     // HEADER_MATERIAL for the screens that turn their header on here (Voice, not-found); no visible effect without one.
     <Stack screenOptions={{ ...HEADER_MATERIAL, ...motion, headerShown: false }} screenListeners={sheetDetentHaptics}>
@@ -40,10 +42,15 @@ export function RootStack() {
           contentStyle: { backgroundColor: HOME.card },
         }}
       />
-      {/* Notifications' "Pick a day": its month fits its contents, on Notifications' dark ground. */}
+      {/* Notifications' "Pick a day": its month fits its contents, on Notifications' ground (white, or the band's
+          dark in dark mode). */}
       <Stack.Screen
         name="pick-day"
-        options={{ ...sheet([1]), sheetAllowedDetents: "fitToContents", contentStyle: { backgroundColor: HOME.card } }}
+        options={{
+          ...sheet([1]),
+          sheetAllowedDetents: "fitToContents",
+          contentStyle: { backgroundColor: band ? HOME.card : COLORS.bg },
+        }}
       />
       {/* One entry of a table (the Data grid's row, Home's band row): about 85% tall over the dimmed page, on the
           page's white, or on the band's dark ground when opened from Home (`dark=1`). One at a time, as an entry's

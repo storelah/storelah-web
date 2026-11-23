@@ -542,6 +542,9 @@ export const LOGO_STOPS = [
 
 /** A light page's white faded in behind the dock (FloatingTabBar): clear at its top, the page's white at the foot. */
 export const PAGE_DOCK_FADE = "linear-gradient(to bottom, rgba(255, 255, 255, 0) 0%, #ffffff 100%)";
+/** HOME.edge on a light page (Notifications in light mode, TabBarEdge `light`): the same curve into the page's white. */
+export const PAGE_EDGE =
+  "linear-gradient(to bottom, rgba(255, 255, 255, 0) 0%, rgba(255, 255, 255, 0.14) 12%, rgba(255, 255, 255, 0.45) 25%, rgba(255, 255, 255, 0.8) 45%, rgba(255, 255, 255, 0.96) 70%, #ffffff 100%)";
 
 /** The neutrals on the dark band: white ink, the band's own surfaces, status colours lifted to read on black. */
 export const DARK_INK: Ink = {
