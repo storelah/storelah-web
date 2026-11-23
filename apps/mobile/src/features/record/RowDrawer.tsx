@@ -1,6 +1,6 @@
 // A row of a template's table, in its drawer (README "Drawers", `poc.html` SHEETS): the add and edit forms, fields from
 // `data.add`; a row the app added, read only with "It was a different amount"; and a locked table's row, read only with
-// "Fix this row" and "Delete". A card opens an entry by its id, and Home's "Add a spend" the add form, by the table's key
+// "Change in Settings" and "Delete". A card opens an entry by its id, and Home's "Add a spend" the add form, by the table's key
 // (EntryDrawer). Other apps keep RecordSheet.
 //
 // A typed row of a table with a `data.view` opens as its preview first (`poc.html` v70 viewSheet, RowPreview), the same
@@ -10,9 +10,9 @@ import { useRouter } from "expo-router";
 import { useState, type ComponentProps } from "react";
 import { StyleSheet, View } from "react-native";
 
-import { pmOf, shownOf, shownStart } from "@storelah/shared/money/calendar";
+import { shownStart } from "@storelah/shared/money/calendar";
 import type { CommandFacts, LockedTable } from "@storelah/shared/money/commands";
-import { countsIn, lockedRowSheet, openChange, rowGot } from "@storelah/shared/money/draft";
+import { countsIn, lockedRowSheet, rowGot } from "@storelah/shared/money/draft";
 import { rm as rmSen } from "@storelah/shared/money/values";
 import { dayMonth, type Ymd } from "@storelah/shared/money/ymd";
 import { APP_TZ, zonedInstant } from "@storelah/shared/clock";
@@ -23,7 +23,6 @@ import { listsOf, shownValue, tableDataOf, type TableField } from "@storelah/sha
 import type { TableData, TemplateEngine, TemplateSetup } from "@storelah/shared/templates/spec";
 
 import { FlowToast, useFlowToast } from "@/features/numbers/FlowToast";
-import { useNumbersDraft } from "@/features/numbers/draft";
 import {
   AmountField,
   DateField,
@@ -116,6 +115,8 @@ export function RowDrawer({
   canEdit,
   onClose,
   onDone,
+  onAdded,
+  onSettings,
 }: {
   bundle: AppBundle;
   col: Collection;
@@ -123,6 +124,10 @@ export function RowDrawer({
   canEdit: boolean;
   onClose: () => void;
   onDone?: OnDone;
+  /** The add form saved a row, to the table of this key. */
+  onAdded?: (table: string) => void;
+  /** A locked row's "Change in Settings", on the app page: its Settings, from this table. Else the app opens there. */
+  onSettings?: () => void;
 }) {
   const config = bundle.app.config as Frozen | null | undefined;
   const tables = tableDataOf(bundle.app.config);
@@ -143,6 +148,7 @@ export function RowDrawer({
         facts={facts}
         lists={lists}
         onClose={onClose}
+        onAdded={onAdded}
       />
     );
   }
@@ -163,6 +169,7 @@ export function RowDrawer({
       onRetry={() => void money.refetch()}
       onClose={onClose}
       onDone={onDone}
+      onSettings={onSettings}
     />
   );
 }
@@ -262,6 +269,7 @@ function RowSheet({
   onRetry,
   onClose,
   onDone,
+  onSettings,
 }: {
   slug: string;
   /** The app's name, over a preview's title. */
@@ -279,6 +287,7 @@ function RowSheet({
   onRetry: () => void;
   onClose: () => void;
   onDone?: OnDone;
+  onSettings?: () => void;
 }) {
   // The table the row is in: a to-do moved to the other list from its edit form takes its preview with it.
   const [col, setCol] = useState(first);
@@ -341,8 +350,8 @@ function RowSheet({
         id={id}
         facts={facts}
         canEdit={canEdit}
-        config={config}
         onClose={onClose}
+        onSettings={onSettings}
       />
     );
   }
@@ -461,6 +470,7 @@ function EntrySheet({
   lists,
   onClose,
   onBack,
+  onAdded,
 }: {
   slug: string;
   col: Collection;
@@ -473,6 +483,8 @@ function EntrySheet({
   onClose: () => void;
   /** Opened from the row's preview: its ✕ and Save go back to it, with where a move took the row and what it holds. */
   onBack?: (moved?: Moved) => void;
+  /** A new row was saved, to the table of this key. */
+  onAdded?: (table: string) => void;
 }) {
   const [listKey, setListKey] = useState(col.key);
   const target = lists?.cols.find((c) => c.key === listKey) ?? col;
@@ -568,6 +580,7 @@ function EntrySheet({
       haptic.success();
       if (onBack) onBack(row && target.id !== col.id ? { to: target, data: body } : undefined);
       else onClose();
+      if (!row) onAdded?.(target.key);
       say(earlier ? `Saved. Counts in ${earlier}` : row && (lists || !dated) ? "Saved" : `Saved to ${target.label}`);
     } catch (e) {
       haptic.error();
@@ -814,45 +827,38 @@ function DifferentAmount({
   );
 }
 
-/** A locked table's row: read only, with "Fix this row" and "Delete", and what deleting it does. */
+/**
+ * A locked table's row: read only, with "Change in Settings" (`poc.html` SHEETS.locked: Settings is where the numbers
+ * change) and "Delete", and what deleting it does.
+ */
 function LockedSheet({
   slug,
   table,
   id,
   facts,
   canEdit,
-  config,
   onClose,
+  onSettings,
 }: {
   slug: string;
   table: LockedTable;
   id: string;
   facts: CommandFacts;
   canEdit: boolean;
-  config: Frozen | null | undefined;
   onClose: () => void;
+  onSettings?: () => void;
 }) {
   const router = useRouter();
   const numbers = useNumbers(slug);
   const say = useFlowToast((s) => s.say);
-  const open = useNumbersDraft((s) => s.open);
   const [error, setError] = useState("");
   const sheet = lockedRowSheet(facts, table, id);
   if (!sheet) return null;
 
-  const fix = () => {
+  const toSettings = () => {
     onClose();
-    const base = openChange(facts);
-    if (table === "commitments") {
-      open(slug, base, ["fix"], id);
-      router.push(LINKS.numbers(slug, "fix"));
-      return;
-    }
-    const row = facts.plan.find((p) => p.id === id)!;
-    const step = config?.setup?.steps.find((s) => s.kind === "percent")?.id ?? "keep";
-    const started = shownOf(facts.state, row.from) <= facts.today || pmOf(facts.state, row.from) === null;
-    open(slug, { ...base, keep: row.keep }, started ? [step] : [step, "when"], id);
-    router.push(LINKS.numbers(slug, step));
+    if (onSettings) onSettings();
+    else router.push(LINKS.app(slug, "structure"));
   };
   const remove = () => {
     numbers.mutate(
@@ -879,7 +885,7 @@ function LockedSheet({
       ))}
       {canEdit ? (
         <>
-          <Cta label="Fix this row" paper onPress={fix} testID="row-fix" />
+          <Cta label="Change in Settings" paper onPress={toSettings} testID="row-settings" />
           {sheet.canDelete ? (
             <View>
               <DeleteWord disabled={numbers.isPending} onPress={remove} testID="row-delete" />

@@ -360,7 +360,7 @@ describe("Home", () => {
       screen.getByText("Teh tarik"),
       screen.getByText("Cash"),
       screen.getByText("Entries"),
-      screen.getByTestId("home-date"),
+      screen.getByTestId("home-title"),
     ])
       expect(text.props.maxFontSizeMultiplier).toBe(TEXT_SCALE_CAP);
   });
@@ -420,14 +420,14 @@ describe("Home", () => {
 
   const next = () =>
     act(() => {
-      fireEvent(screen.getByRole("button", { name: "Next app" }), "accessibilityAction", {
+      fireEvent(screen.getByRole("button", { name: "Next page" }), "accessibilityAction", {
         nativeEvent: { actionName: "activate" },
       });
     });
 
   const prev = () =>
     act(() => {
-      fireEvent(screen.getByRole("button", { name: "Previous app" }), "accessibilityAction", {
+      fireEvent(screen.getByRole("button", { name: "Previous page" }), "accessibilityAction", {
         nativeEvent: { actionName: "activate" },
       });
     });
@@ -441,15 +441,20 @@ describe("Home", () => {
 
   it("steps through the pages by ‹ ›, from the apps page to the last app, greyed at each end", () => {
     show();
-    expect(screen.getByTestId("home-sphere")).toBeOnTheScreen();
+    // An app's name as the Large Title, no logo beside it and no date under it.
+    expect(screen.queryByTestId("home-sphere")).toBeNull();
+    expect(screen.queryByTestId("home-date")).toBeNull();
     expect(screen.getByTestId("home-title")).toHaveTextContent("Money");
-    expect(screen.getByRole("button", { name: "Previous app" })).not.toBeDisabled();
+    expect(StyleSheet.flatten(screen.getByTestId("home-title").props.style)).toMatchObject({
+      fontSize: 34,
+      lineHeight: 41,
+    });
+    expect(screen.getByRole("button", { name: "Previous page" })).not.toBeDisabled();
     prev();
     expect(useHomeStore.getState().appsPage).toBe(true);
-    expect(screen.getByTestId("home-title")).toHaveTextContent("storelah");
-    // The apps page's ‹ Home ›: one pill, ‹ greyed.
-    expect(screen.getByTestId("home-pill")).toHaveTextContent("Home");
-    expect(screen.getByRole("button", { name: "Previous page" })).toBeDisabled();
+    expect(screen.getByTestId("home-wordmark")).toBeOnTheScreen();
+    // The apps page's one round button, to the next page; nothing to go back to.
+    expect(screen.queryByRole("button", { name: "Previous page" })).toBeNull();
     expect(screen.getByRole("tab", { name: "storelah", selected: true })).toBeOnTheScreen();
     nextPage();
     expect(screen.getByTestId("home-title")).toHaveTextContent("Money");
@@ -458,16 +463,20 @@ describe("Home", () => {
     expect(screen.getByTestId("home-title")).toHaveTextContent("To-dos");
     expect(screen.getByRole("tab", { name: "To-dos", selected: true })).toBeOnTheScreen();
     // The pager ends at the last app: no + page after it.
-    expect(screen.getByRole("button", { name: "Next app" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Next page" })).toBeDisabled();
     expect(screen.queryByText("New app")).toBeNull();
   });
 
-  it("opens on the apps page: its pill, its grey panel, the dots without a + mark, and no Open", () => {
+  it("opens on the apps page: the wordmark 12% larger on the title's line, its grey panel, the dots, and no Open", () => {
     useHomeStore.setState({ appsPage: true });
     show();
-    expect(screen.getByTestId("home-title")).toHaveTextContent("storelah");
-    const pill = screen.getByTestId("home-pill");
-    expect(StyleSheet.flatten(pill.props.style)).toMatchObject({ height: 38, borderRadius: 19 });
+    expect(screen.getByTestId("home-wordmark")).toBeOnTheScreen();
+    expect(StyleSheet.flatten(screen.getByTestId("home-title").props.style)).toMatchObject({
+      height: 41,
+      paddingTop: 4.26,
+    });
+    const next = screen.getByRole("button", { name: "Next page" });
+    expect(StyleSheet.flatten(next.props.style)).toMatchObject({ width: 44, height: 44 });
     expect(screen.getByTestId("home-apps-page")).toBeOnTheScreen();
     expect(screen.queryByTestId("home-open")).toBeNull();
     expect(screen.queryByText("Entries")).toBeNull();
@@ -489,7 +498,7 @@ describe("Home", () => {
     act(() => useHomeStore.getState().reset());
     expect(useHomeStore.getState()).toMatchObject({ slug: null, appsPage: true });
     show();
-    expect(screen.getByTestId("home-title")).toHaveTextContent("storelah");
+    expect(screen.getByTestId("home-wordmark")).toBeOnTheScreen();
     // Setup's landing (SetupRunner) selects the new app: Home is on it, not on the apps page.
     act(() => useHomeStore.getState().select("todos"));
     expect(useHomeStore.getState().appsPage).toBe(false);
@@ -500,7 +509,7 @@ describe("Home", () => {
     useHomeStore.setState({ appsPage: true });
     mockCards = [{ key: "k1", kind: "text", heard: "kopi", state: "thinking", stage: "understanding", createdAt: 0 }];
     show();
-    expect(screen.getByTestId("home-title")).toHaveTextContent("storelah");
+    expect(screen.getByTestId("home-wordmark")).toBeOnTheScreen();
     expect(useHomeStore.getState().inline).toBe(false);
     expect(screen.queryByText("“kopi”")).toBeNull();
   });
@@ -532,8 +541,8 @@ describe("Home", () => {
     const dots = within(screen.getByTestId("home-dots"));
     expect(dots.getAllByRole("tab").map((t) => t.props.accessibilityLabel)).toEqual(["storelah", "Money"]);
     // One app: ‹ to the apps page, › greyed.
-    expect(screen.getByRole("button", { name: "Previous app" })).not.toBeDisabled();
-    expect(screen.getByRole("button", { name: "Next app" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Previous page" })).not.toBeDisabled();
+    expect(screen.getByRole("button", { name: "Next page" })).toBeDisabled();
   });
 
   it("has no apps page while the apps load, and none with no apps", async () => {
@@ -565,10 +574,13 @@ describe("Home", () => {
     expect(client?.getQueryState(qk.collectionRows("c-tasks"))?.fetchStatus ?? "idle").toBe("idle");
   });
 
-  it("heads the sheet with the day in words and ends it with Open, the app named only for VoiceOver", () => {
+  it("ends the sheet with the Open pill, the app named only for VoiceOver, and no date line", () => {
     show();
-    expect(screen.getByTestId("home-date")).toHaveTextContent("Friday, 16 October");
-    expect(screen.getByTestId("home-open")).toBeOnTheScreen();
+    expect(screen.queryByTestId("home-date")).toBeNull();
+    expect(StyleSheet.flatten(screen.getByTestId("home-open").props.style)).toMatchObject({
+      height: 44,
+      borderRadius: 999,
+    });
     expect(within(screen.getByTestId("home-open")).getByText("Open")).toBeOnTheScreen();
     expect(screen.getByRole("button", { name: "Open Money" })).toBeOnTheScreen();
     expect(screen.queryByText("Open Money")).toBeNull();

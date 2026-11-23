@@ -1,11 +1,13 @@
-// Home's apps page (features/home/AppsPage.tsx, UpNext.tsx, `poc.html` v70 appsGrid, doFirst): Up next on a grey panel,
-// its items in order from Home's lines and the money engine's figures (overdue, Expenses' day and plan, today's to-dos,
-// a commitment leaving today), one card at a time with the stack under it; Done ticking a to-do after its tick shows,
-// with Undo; Remind me hiding one for a while, with Undo; all clear; then "Apps" over each app in its palette with its
-// one action beside the card's own tap, To-do's ticking one at a time, Expenses' opening its add form once its bundle is
-// here, in its own look, and the Add card opening the Templates page. A failed read says so once.
+// Home's apps page (features/home/AppsPage.tsx, Messages.tsx, the Templates board's round 44 appsGrid, wBand, w-list):
+// Messages on a grey panel, its tile ("6 new messages" over the newest title) opening a sheet grouped by app; Done
+// ticking a to-do in To-do or clearing an alert, with Undo; Later hiding one for a while, with Undo; the done state;
+// "Show items from"; then "Apps" over each app in its palette with its add beside the card's own tap (Expenses' figure
+// in whole ringgit, To-do's this week), each add opening its form in its own look, and the Add tile, wide or square by
+// the cards' count, opening the Templates page. A failed read says so once.
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react-native";
+import { State } from "react-native-gesture-handler";
+import { fireGestureHandler, getByGestureTestId } from "react-native-gesture-handler/jest-utils";
 import type { ReactNode } from "react";
 import { StyleSheet } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
@@ -13,15 +15,23 @@ import { SafeAreaProvider } from "react-native-safe-area-context";
 import type { HomeNowResponse } from "@storelah/shared/api/contracts";
 import { aina } from "@storelah/shared/templates/expenses-sample";
 import { appConfigOf } from "@storelah/shared/templates/spec";
-import { TODO_NOTIFY } from "@storelah/shared/templates/todo";
+import { TO_DO_SPEC, TODO_NOTIFY } from "@storelah/shared/templates/todo";
 
-import { AppsPage, APP_CARD, PANEL } from "@/features/home/AppsPage";
-import { CARD_MIN, STACK_FOOT, UP_NEXT_MOTION } from "@/features/home/UpNext";
+import { addIsSquare, AppsPage, ADD_TILE, APP_CARD, PANEL, wholeRinggit } from "@/features/home/AppsPage";
+import { DONE_MS } from "@/features/home/Messages";
 import { FlowToast, useFlowToast } from "@/features/numbers/FlowToast";
 import { qk } from "@/lib/api/queries/keys";
 import { useUpNextHidden } from "@/store/up-next";
 import { PortalScope } from "@/ui/Portal";
-import { APPS_PAGE_LOOK, EXPENSES_PALETTE, LookProvider, lookOf, TODO_PALETTE, UP_NEXT_LIGHT } from "@/ui/tokens";
+import {
+  APPS_PAGE_LOOK,
+  COLORS,
+  EXPENSES_PALETTE,
+  LookProvider,
+  lookOf,
+  TODO_PALETTE,
+  UP_NEXT_LIGHT,
+} from "@/ui/tokens";
 
 import { EXPENSES_V2 } from "../../../../packages/shared/test/expenses-v2";
 
@@ -72,7 +82,7 @@ const CARDS: HomeNowResponse["cards"] = [
     appSlug: "finance",
     appName: "Expenses",
     templateSlug: "personal-finance",
-    figure: "RM 21",
+    figure: "RM 12.40",
     caption: "left today",
     pill: "9 days to payday",
   },
@@ -145,6 +155,22 @@ const BUNDLE = {
   })),
 };
 
+/** To-do's bundle: GET /api/apps/todo, whose lists "Add a to-do" draws its form from. */
+const TODO_BUNDLE = {
+  app: { slug: "todo", name: "To-do", config: appConfigOf(TO_DO_SPEC), templateSlug: "todo" },
+  today: TODAY,
+  components: [],
+  collections: TO_DO_SPEC.collections.map((c) => ({
+    id: `col-${c.key}`,
+    key: c.key,
+    label: c.label,
+    writePolicy: "open",
+    signedFieldKey: null,
+    dateFieldKey: "date",
+    fields: c.fields,
+  })),
+};
+
 let client: QueryClient;
 function renderPage(
   entries: Line[],
@@ -154,7 +180,10 @@ function renderPage(
   client.setQueryData(qk.apps, { apps: APPS });
   if (now) client.setQueryData(qk.homeNow, { day: TODAY, entries, cards: CARDS });
   if (money) client.setQueryData(qk.money("finance"), { facts: aina() });
-  if (bundle) client.setQueryData(qk.app("finance"), BUNDLE);
+  if (bundle) {
+    client.setQueryData(qk.app("finance"), BUNDLE);
+    client.setQueryData(qk.app("todo"), TODO_BUNDLE);
+  }
   const wrapper = ({ children }: { children: ReactNode }) => (
     <SafeAreaProvider
       initialMetrics={{
@@ -198,7 +227,7 @@ beforeEach(() => {
       return client.getQueryData(qk.money("finance")) ? json({ facts: aina() }) : json({}, 404);
     return json({});
   }) as unknown as typeof fetch;
-  useUpNextHidden.setState({ hidden: {} });
+  useUpNextHidden.setState({ hidden: {}, off: {} });
   useFlowToast.getState().clear();
 });
 afterEach(() => {
@@ -207,75 +236,40 @@ afterEach(() => {
   jest.useRealTimers();
 });
 
-const card = () => screen.getByTestId("up-next-card");
 const press = (id: string) => fireEvent.press(screen.getByTestId(id));
+const toast = () => screen.getAllByTestId("flow-toast")[0];
+const later = (key: string) =>
+  fireEvent(screen.getByTestId(`messages-row-${key}`), "accessibilityAction", { nativeEvent: { actionName: "later" } });
+const OVERDUE_KEY = "todo:Fix the login bug on Android";
+const PLAN_KEY = "finance:plan";
 
-describe("Up next", () => {
-  it("shows what most needs doing first: overdue, Expenses' plan, today's to-dos, then a commitment leaving today", async () => {
-    renderPage([OVERDUE, todo("Review the pricing deck"), RENT]);
-    const seen: string[][] = [];
-    for (let k = 0; k < 4; k++) {
-      seen.push([
-        card().props.accessibilityLabel,
-        screen.getByTestId("up-next-app").props.children,
-        screen.getByTestId("up-next-title").props.children,
-        screen.getByTestId("up-next-badge").props.children,
-      ]);
-      await act(async () => press("up-next-next"));
-    }
-    expect(seen).toEqual([
-      ["Up next, 1 of 4", "To-do", "Fix the login bug on Android", "Overdue since 13 Nov"],
-      ["Up next, 2 of 4", "Expenses", "RM 118 over plan so far", "Now RM 21 a day"],
-      ["Up next, 3 of 4", "To-do", "Review the pricing deck", "Today, 8 pm"],
-      ["Up next, 4 of 4", "Expenses", "Rent RM 750", "Leaves today"],
-    ]);
-    // Round again to the first; ‹ goes back to the last.
-    expect(screen.getByTestId("up-next-title")).toHaveTextContent("Fix the login bug on Android");
-    await act(async () => press("up-next-prev"));
-    expect(screen.getByTestId("up-next-title")).toHaveTextContent("Rent RM 750");
-  });
+/** The tile opened: the sheet. */
+async function openSheet() {
+  await act(async () => press("messages-tile"));
+  return screen.getByTestId("messages-sheet");
+}
 
-  it("draws the card as the board has it: outline, radius 26, rings, the count over them, its words and late badge", async () => {
+describe("Messages", () => {
+  it("heads the panel with Messages and its … button, then the tile: the count over the newest title", async () => {
     renderPage([OVERDUE, todo("Review the pricing deck"), RENT]);
-    expect(StyleSheet.flatten(card().props.style)).toMatchObject({
-      minHeight: CARD_MIN,
-      borderWidth: 1,
-      borderRadius: 26,
-      borderColor: UP_NEXT_LIGHT.rim,
-      backgroundColor: UP_NEXT_LIGHT.card,
+    const title = screen.getByTestId("messages-title");
+    expect(title).toHaveTextContent("Messages");
+    expect(StyleSheet.flatten(title.props.style)).toMatchObject({
+      fontSize: 26,
+      lineHeight: 32,
+      color: COLORS.ink2,
     });
-    expect(StyleSheet.flatten(card().props.style).boxShadow).toBeUndefined();
-    expect(screen.getByTestId("up-next-count")).toHaveTextContent("1 of 4");
-    expect(StyleSheet.flatten(screen.getByTestId("up-next-title").props.style)).toMatchObject({
-      fontSize: 22,
-      lineHeight: 28,
+    expect(screen.getByRole("button", { name: "Show items from" })).toBeOnTheScreen();
+    // Overdue, Expenses' plan, today's to-do, the commitment leaving today: 4.
+    expect(screen.getByTestId("messages-count")).toHaveTextContent("4 new messages");
+    expect(screen.getByTestId("messages-newest")).toHaveTextContent("Fix the login bug on Android");
+    expect(screen.getByTestId("messages-glyph")).toBeOnTheScreen();
+    const tile = screen.getByTestId("messages-tile");
+    expect(tile.props.accessibilityLabel).toBe("4 new messages. Newest: Fix the login bug on Android");
+    expect(StyleSheet.flatten(tile.props.style)).toMatchObject({
+      borderRadius: 20,
+      backgroundColor: UP_NEXT_LIGHT.pill,
     });
-    expect(screen.getByTestId("up-next-title").props.numberOfLines).toBe(2);
-    // Late: the badge keeps its grey, the words in red.
-    expect(StyleSheet.flatten(screen.getByTestId("up-next-badge").props.style).color).toBe(UP_NEXT_LIGHT.late);
-    // A to-do: Done, Remind me and ‹ ›, each 48 high.
-    for (const id of ["up-next-done", "up-next-remind"]) {
-      expect(StyleSheet.flatten(screen.getByTestId(id).props.style)).toMatchObject({ height: 48, borderRadius: 16 });
-    }
-    expect(screen.getByTestId("up-next-prev")).toBeOnTheScreen();
-    // Expenses' items have no Done.
-    await act(async () => press("up-next-next"));
-    expect(screen.queryByTestId("up-next-done")).toBeNull();
-    expect(screen.getByTestId("up-next-remind")).toBeOnTheScreen();
-  });
-
-  it("stacks a skeleton card under the one shown, one more under that from three, and keeps 18 under the stack", () => {
-    renderPage([OVERDUE, todo("Review the pricing deck"), RENT]);
-    expect(StyleSheet.flatten(screen.getByTestId("up-next").props.style).paddingBottom).toBe(STACK_FOOT);
-    expect(
-      StyleSheet.flatten(screen.getByTestId("up-next-under", { includeHiddenElements: true }).props.style),
-    ).toMatchObject({
-      left: 12,
-      right: 12,
-      top: 10,
-      bottom: 8,
-    });
-    expect(screen.getByTestId("up-next-third")).toBeOnTheScreen();
     // The panel: grey, its foot 32 round.
     expect(StyleSheet.flatten(screen.getByTestId("home-apps-panel").props.style)).toMatchObject({
       backgroundColor: UP_NEXT_LIGHT.panel,
@@ -284,74 +278,185 @@ describe("Up next", () => {
     });
   });
 
-  it("opens the item's app from its words", () => {
-    renderPage([OVERDUE]);
-    press("up-next-open");
-    expect(mockPush).toHaveBeenLastCalledWith("/apps/todo");
+  it("says one new message in the singular, and All caught up with a tick at none", async () => {
+    renderPage([OVERDUE], { money: false });
+    await waitFor(() => expect(screen.getByTestId("messages-count")).toHaveTextContent("1 new message"));
+    useUpNextHidden.getState().hide(OVERDUE_KEY, 60);
+    await waitFor(() => expect(screen.getByTestId("messages-count")).toHaveTextContent("All caught up"));
+    expect(screen.getByTestId("messages-ok")).toBeOnTheScreen();
+    expect(screen.queryByTestId("messages-newest")).toBeNull();
   });
 
-  it("Done fills its tick and strikes the title, ticks the to-do after its moment, and says Done with Undo", async () => {
+  it("opens the sheet grouped by app in the apps' order, each row its status without the app's name, then its title", async () => {
+    renderPage([OVERDUE, todo("Review the pricing deck"), RENT]);
+    const sheet = await openSheet();
+    expect(within(sheet).getByRole("header", { name: "Messages" })).toBeOnTheScreen();
+    expect(
+      within(sheet)
+        .getAllByRole("header")
+        .map((h) => h.props.children),
+    ).toEqual(["Messages", "Expenses", "To-do"]);
+    const meta = (key: string) => screen.getByTestId(`messages-meta-${key}`).props.children;
+    expect(meta(PLAN_KEY)).toBe("Plan");
+    expect(meta(OVERDUE_KEY)).toBe("Overdue since 13 Nov");
+    expect(meta("todo:Review the pricing deck")).toBe("Due today, 8 pm");
+    expect(within(screen.getByTestId("messages-group-finance")).getByText("Rent RM 750")).toBeOnTheScreen();
+    // Late words in red; the app's name only as the group's title.
+    expect(StyleSheet.flatten(screen.getByTestId(`messages-meta-${OVERDUE_KEY}`).props.style).color).toBe("#b22020");
+    expect(within(screen.getByTestId("messages-group-todo")).getAllByText("To-do")).toHaveLength(1);
+    expect(StyleSheet.flatten(screen.getByTestId(`messages-done-${OVERDUE_KEY}`).props.style)).toMatchObject({
+      width: 44,
+      height: 44,
+    });
+    // The circle: 24, a 1.5 ring.
+    const ring = screen.getByTestId(`messages-done-${OVERDUE_KEY}`).children[0] as unknown as {
+      props: { style: unknown };
+    };
+    expect(StyleSheet.flatten(ring.props.style as never)).toMatchObject({ width: 24, height: 24, borderWidth: 1.5 });
+    // A title opens its app and closes the sheet.
+    press(`messages-open-${OVERDUE_KEY}`);
+    expect(mockPush).toHaveBeenLastCalledWith("/apps/todo");
+    expect(screen.queryByTestId("messages-sheet")).toBeNull();
+  });
+
+  it("Done on a to-do ticks its circle, ticks it off in To-do, and Undo puts it back", async () => {
     renderPage([OVERDUE, todo("Review the pricing deck")], { money: false });
-    // Up next waits for the money app's facts on their way (here, none to read).
-    await screen.findByTestId("up-next-done");
-    act(() => press("up-next-done"));
-    expect(screen.getByTestId("up-next-ticked")).toBeOnTheScreen();
-    expect(StyleSheet.flatten(screen.getByTestId("up-next-title").props.style).textDecorationLine).toBe("line-through");
+    await waitFor(() => expect(screen.getByTestId("messages-count")).toHaveTextContent("2 new messages"));
+    await openSheet();
+    act(() => press(`messages-done-${OVERDUE_KEY}`));
+    expect(screen.getByTestId("messages-ticked")).toBeOnTheScreen();
     // A second tap meanwhile does nothing, and nothing is sent until the tick has shown.
-    act(() => press("up-next-done"));
+    act(() => press(`messages-done-${OVERDUE_KEY}`));
     expect(calls.some((c) => c.method === "PATCH")).toBe(false);
+    await act(async () => new Promise((r) => setTimeout(r, DONE_MS)));
     await waitFor(() => expect(calls.filter((c) => c.method === "PATCH")).toHaveLength(1));
     const patch = calls.find((c) => c.method === "PATCH");
     expect(decodeURIComponent(patch?.url ?? "")).toMatch(/\/api\/records\/Fix the login bug on Android$/);
-    // The app's one tick path: the to-do's done, as a tick, to the table its line names (nothing read first).
     expect(patch?.body).toEqual({ data: { done: true }, intent: "tick" });
-    expect(calls.some((c) => c.method === "GET" && c.url.includes("/api/records/"))).toBe(false);
-    // Its line is off Home at once: the next card is the one shown.
-    await waitFor(() => expect(screen.getByTestId("up-next-title")).toHaveTextContent("Review the pricing deck"));
-    await waitFor(() => expect(screen.getByTestId("flow-toast")).toHaveTextContent(/^Done/));
-    fireEvent.press(screen.getByTestId("flow-toast-undo"));
+    // Its row is gone at once; the toast says so, and the sheet offers Undo.
+    await waitFor(() => expect(screen.queryByTestId(`messages-row-${OVERDUE_KEY}`)).toBeNull());
+    expect(toast()).toHaveTextContent(/^Done, and ticked off in To-do/);
+    expect(screen.getByTestId("messages-count")).toHaveTextContent("1 new message");
+    await act(async () => press("messages-undo"));
     await waitFor(() => expect(calls.filter((c) => c.method === "PATCH")).toHaveLength(2));
     expect(calls.filter((c) => c.method === "PATCH")[1].body).toEqual({ data: { done: false }, intent: "tick" });
+    expect(screen.queryByTestId("messages-undo")).toBeNull();
   });
 
-  it("Remind me opens 10 minutes, 30 minutes and 1 hour, hides the item that long, and Undo brings it back", async () => {
+  it("Done on an alert only clears it, for the rest of the day, and Undo brings it back", async () => {
+    renderPage([OVERDUE]);
+    await openSheet();
+    await act(async () => press(`messages-done-${PLAN_KEY}`));
+    await waitFor(() => expect(screen.queryByTestId(`messages-row-${PLAN_KEY}`)).toBeNull());
+    expect(calls.some((c) => c.method === "PATCH")).toBe(false);
+    const until = useUpNextHidden.getState().hidden[PLAN_KEY];
+    const midnight = new Date();
+    midnight.setHours(24, 0, 0, 0);
+    expect(until).toBe(midnight.getTime());
+    expect(toast()).toHaveTextContent(/^Done/);
+    await act(async () => press("messages-undo"));
+    await waitFor(() => expect(screen.getByTestId(`messages-row-${PLAN_KEY}`)).toBeOnTheScreen());
+    expect(useUpNextHidden.getState().hidden).toEqual({});
+  });
+
+  it("Later hides a row for an hour from its action, or for the time picked once a swipe shows it, with Undo", async () => {
     renderPage([OVERDUE, todo("Review the pricing deck")], { money: false });
-    await screen.findByTestId("up-next-remind");
-    act(() => press("up-next-remind"));
-    const menu = await screen.findByTestId("up-next-menu");
-    expect(menu.props.accessibilityLabel).toBe("Remind me in");
+    await waitFor(() => expect(screen.getByTestId("messages-count")).toHaveTextContent("2 new messages"));
+    await openSheet();
+    const before = Date.now();
+    await act(async () => later(OVERDUE_KEY));
+    expect(useUpNextHidden.getState().hidden[OVERDUE_KEY]).toBeGreaterThanOrEqual(before + 60 * 60_000);
+    expect(toast()).toHaveTextContent(/^Reminder in 1 hour/);
+    expect(screen.queryByTestId(`messages-row-${OVERDUE_KEY}`)).toBeNull();
+    await act(async () => press("messages-undo"));
+    await waitFor(() => expect(screen.getByTestId(`messages-row-${OVERDUE_KEY}`)).toBeOnTheScreen());
+    // A swipe left shows Later under the row's end; it opens the reminder times.
+    const key = "todo:Review the pricing deck";
+    await act(async () =>
+      fireGestureHandler(getByGestureTestId(`messages-swipe-${key}`), [
+        { state: State.BEGAN, translationX: 0 },
+        { state: State.ACTIVE, translationX: -40 },
+        { state: State.END, translationX: -80 },
+      ]),
+    );
+    await act(async () => press(`messages-later-${key}`));
+    const menu = await screen.findByTestId("messages-menu");
     expect(
       within(menu)
         .getAllByRole("menuitem")
         .map((m) => m.props.accessibilityLabel),
     ).toEqual(["10 minutes", "30 minutes", "1 hour"]);
-    const before = Date.now();
-    act(() => press("up-next-remind-30"));
-    expect(screen.queryByTestId("up-next-menu")).toBeNull();
-    const until = useUpNextHidden.getState().hidden["todo:Fix the login bug on Android"];
-    expect(until).toBeGreaterThanOrEqual(before + 30 * 60_000);
-    expect(screen.getByTestId("up-next-title")).toHaveTextContent("Review the pricing deck");
-    expect(screen.getByTestId("flow-toast")).toHaveTextContent(/^Reminder in 30 minutes/);
-    act(() => fireEvent.press(screen.getByTestId("flow-toast-undo")));
-    expect(useUpNextHidden.getState().hidden).toEqual({});
-    await waitFor(() => expect(screen.getByTestId("up-next-count")).toHaveTextContent(/ of 2$/));
+    await act(async () => press("messages-remind-30"));
+    expect(useUpNextHidden.getState().hidden[key]).toBeGreaterThanOrEqual(before + 30 * 60_000);
+    expect(toast()).toHaveTextContent(/^Reminder in 30 minutes/);
   });
 
-  it("says all clear with its picture, a full card's height, when nothing is up next", async () => {
-    renderPage([], { money: false });
-    const clear = await screen.findByTestId("up-next-clear");
-    expect(within(clear).getByText("Today")).toBeOnTheScreen();
-    expect(within(clear).getByText("You're clear for today.")).toBeOnTheScreen();
-    expect(StyleSheet.flatten(clear.props.style).minHeight).toBe(CARD_MIN);
-    expect(screen.getByTestId("empty-art-done", { includeHiddenElements: true })).toBeOnTheScreen();
-    expect(screen.queryByTestId("up-next-under")).toBeNull();
+  it("says You're all caught up under the bell once the last row clears, and the tile All caught up", async () => {
+    renderPage([OVERDUE], { money: false });
+    await waitFor(() => expect(screen.getByTestId("messages-count")).toHaveTextContent("1 new message"));
+    await openSheet();
+    await act(async () => later(OVERDUE_KEY));
+    const zero = screen.getByTestId("messages-zero");
+    expect(within(zero).getByText("You're all caught up.")).toBeOnTheScreen();
+    expect(screen.getByTestId("messages-bell", { includeHiddenElements: true })).toBeOnTheScreen();
+    expect(screen.getByTestId("messages-undo")).toBeOnTheScreen();
+    expect(screen.getByTestId("messages-count")).toHaveTextContent("All caught up");
+  });
+
+  it("Show items from leaves an app's items out once Done keeps the switch, and the scrim keeps them as they were", async () => {
+    renderPage([OVERDUE, todo("Review the pricing deck")]);
+    expect(screen.getByTestId("messages-count")).toHaveTextContent("3 new messages");
+    await act(async () => press("messages-more"));
+    const sheet = screen.getByTestId("messages-show-from");
+    expect(within(sheet).getByText("Show items from")).toBeOnTheScreen();
+    await act(async () => fireEvent(screen.getByTestId("messages-show-todo"), "valueChange", false));
+    // Not yet kept.
+    expect(screen.getByTestId("messages-count")).toHaveTextContent("3 new messages");
+    await act(async () => press("messages-show-done"));
+    expect(screen.queryByTestId("messages-show-from")).toBeNull();
+    expect(useUpNextHidden.getState().off).toEqual({ todo: true });
+    expect(screen.getByTestId("messages-count")).toHaveTextContent("1 new message");
+    expect(screen.getByTestId("messages-newest")).toHaveTextContent("RM 118 over plan so far");
+    // Back on, from the switch.
+    await act(async () => press("messages-more"));
+    expect(screen.getByTestId("messages-show-todo").props.value).toBe(false);
+    await act(async () => fireEvent(screen.getByTestId("messages-show-todo"), "valueChange", true));
+    await act(async () =>
+      fireEvent.press(screen.getByTestId("messages-show-from-scrim", { includeHiddenElements: true })),
+    );
+    expect(useUpNextHidden.getState().off).toEqual({ todo: true });
   });
 });
 
 describe("Apps", () => {
-  it("draws each app in its palette, 196 high, with its figure and one action", () => {
-    renderPage([todo("Review the pricing deck"), todo("Call Mum", { when: "Today" })], { money: false });
-    expect(screen.getByRole("header")).toHaveTextContent("Apps");
+  const weekRows = (url: string) =>
+    url.includes("/api/collections/c-work/rows")
+      ? json({
+          rows: [
+            { id: "mon", seq: 1, source: "form", data: { what: "Earlier this week", date: "2026-11-10", done: false } },
+            { id: "sun", seq: 2, source: "form", data: { what: "Today's", date: "2026-11-15", done: false } },
+            { id: "next", seq: 3, source: "form", data: { what: "Next week", date: "2026-11-17", done: false } },
+          ],
+          nextCursor: null,
+        })
+      : url.includes("/api/collections/c-personal/rows")
+        ? json({
+            rows: [{ id: "p", seq: 1, source: "form", data: { what: "Call Mum", date: "2026-11-14", done: false } }],
+            nextCursor: null,
+          })
+        : null;
+
+  it("draws each app in its palette, 196 high: Expenses in whole ringgit, To-do this week, each with its add", async () => {
+    const before = globalThis.fetch;
+    globalThis.fetch = jest.fn(
+      async (input: RequestInfo | URL, init?: RequestInit) => weekRows(String(input)) ?? before(input, init),
+    ) as unknown as typeof fetch;
+    renderPage([], { money: false });
+    expect(screen.getByTestId("home-apps-title")).toHaveTextContent("Apps");
+    expect(StyleSheet.flatten(screen.getByTestId("home-apps-title").props.style)).toMatchObject({
+      fontSize: 26,
+      color: COLORS.ink2,
+    });
     const expenses = screen.getByTestId("home-app-card-finance");
     const todos = screen.getByTestId("home-app-card-todo");
     expect(StyleSheet.flatten(expenses.props.style)).toMatchObject({
@@ -363,9 +468,9 @@ describe("Apps", () => {
       backgroundColor: TODO_PALETTE.steps[0],
       experimental_backgroundImage: TODO_PALETTE.shade,
     });
-    expect(within(expenses).getByText("RM 21")).toBeOnTheScreen();
+    expect(within(expenses).getByText("RM 12")).toBeOnTheScreen();
     expect(within(expenses).getByText("left today")).toBeOnTheScreen();
-    // Its action lies over the card's foot beside its tap, not in it: a button of its own.
+    // Its add lies over the card's foot beside its tap, not in it: a button of its own.
     expect(screen.getByTestId("home-app-action-finance")).toHaveTextContent("Add a spend");
     expect(within(expenses).queryByTestId("home-app-action-finance")).toBeNull();
     expect(StyleSheet.flatten(screen.getByTestId("home-app-action-finance").props.style)).toMatchObject({
@@ -373,96 +478,25 @@ describe("Apps", () => {
       bottom: APP_CARD.padding,
       height: 44,
     });
-    // To-do counts today's and ticks the first.
-    expect(screen.getByTestId("home-app-figure-todo")).toHaveTextContent("2");
-    expect(within(todos).getByText("due today")).toBeOnTheScreen();
-    expect(screen.getByTestId("home-app-action-todo").props.accessibilityLabel).toBe(
-      "Mark done: Review the pricing deck",
-    );
+    // To-do: Monday 9 to Sunday 15 Nov, both lists, the ones from earlier this week too; never next week's.
+    await waitFor(() => expect(screen.getByTestId("home-app-figure-todo")).toHaveTextContent("3"));
+    expect(within(todos).getByText("this week")).toBeOnTheScreen();
+    expect(screen.getByTestId("home-app-action-todo")).toHaveTextContent("Add a to-do");
     fireEvent.press(expenses);
     expect(mockPush).toHaveBeenLastCalledWith("/apps/finance");
   });
 
-  it("counts tomorrow's when today has none, and the next date past that", async () => {
-    renderPage([todo("Plan the week", { kind: "tomorrow", rule: "tomorrow", when: "Tomorrow" })], { money: false });
-    expect(screen.getByTestId("home-app-figure-todo")).toHaveTextContent("1");
-    expect(within(screen.getByTestId("home-app-card-todo")).getByText("due tomorrow")).toBeOnTheScreen();
-  });
-
-  it("reads each list for the nearest day past tomorrow, never an overdue one", async () => {
-    globalThis.fetch = jest.fn(async (input: RequestInfo | URL) => {
-      const url = String(input);
-      if (url.includes("/api/collections/c-work/rows"))
-        return json({
-          rows: [
-            { id: "old", seq: 1, source: "form", data: { what: "Old one", date: "2026-11-10", done: false } },
-            {
-              id: "dentist",
-              seq: 2,
-              source: "form",
-              data: { what: "Dentist", date: "2026-11-17", time: "15:00", done: false },
-            },
-          ],
-          nextCursor: null,
-        });
-      return json({ rows: [], nextCursor: null });
-    }) as unknown as typeof fetch;
+  it("Add a to-do opens To-do's add form straight over Home, in To-do's look", async () => {
     renderPage([], { money: false });
-    await waitFor(() => expect(screen.getByTestId("home-app-figure-todo")).toHaveTextContent("1"));
-    const todos = screen.getByTestId("home-app-card-todo");
-    expect(within(todos).getByText("due Tue 17")).toBeOnTheScreen();
-    expect(screen.getByTestId("home-app-action-todo").props.accessibilityLabel).toBe("Mark done: Dentist");
-  });
-
-  it("ticks the nearest day's first to-do from its strip at once, one at a time", async () => {
-    const done = new Set<string>();
-    let release: (() => void) | undefined;
-    const row = (id: string, what: string, time?: string) => ({
-      id,
-      seq: 1,
-      source: "form",
-      data: { what, date: "2026-11-17", ...(time ? { time } : {}), done: false },
+    await waitFor(() => expect(screen.getByTestId("home-app-action-todo")).toHaveTextContent("Add a to-do"));
+    await act(async () => press("home-app-action-todo"));
+    expect(screen.getAllByTestId("row-drawer")).toHaveLength(1);
+    expect(StyleSheet.flatten(screen.getByTestId("row-save").props.style)).toMatchObject({
+      backgroundColor: lookOf("todo").paper,
     });
-    globalThis.fetch = jest.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
-      const url = String(input);
-      const method = init?.method ?? "GET";
-      calls.push({ url, method, body: init?.body ? JSON.parse(String(init.body)) : undefined });
-      if (method === "PATCH") {
-        await new Promise<void>((r) => (release = r));
-        done.add("dentist");
-        return json({ ok: true, id: "dentist" });
-      }
-      if (url.includes("/api/collections/c-work/rows")) {
-        const rows = [row("dentist", "Dentist", "15:00"), row("bill", "Pay the bill")];
-        return json({ rows: rows.filter((r) => !done.has(r.id)), nextCursor: null });
-      }
-      if (url.includes("/rows")) return json({ rows: [], nextCursor: null });
-      if (url.includes("/api/home/now")) return json(client.getQueryData(qk.homeNow));
-      if (/\/api\/apps$/.test(url)) return json({ apps: APPS });
-      return json({});
-    }) as unknown as typeof fetch;
-    renderPage([], { money: false });
-    const strip = () => screen.getByTestId("home-app-action-todo");
-    await waitFor(() => expect(strip().props.accessibilityLabel).toBe("Mark done: Dentist"));
-    await act(async () => press("home-app-action-todo"));
-    // Its first leaves at once and the next takes its place; a tap while the first is on its way does nothing.
-    await waitFor(() => expect(strip().props.accessibilityLabel).toBe("Mark done: Pay the bill"));
-    await act(async () => press("home-app-action-todo"));
-    const patches = () => calls.filter((c) => c.method === "PATCH");
-    expect(patches()).toHaveLength(1);
-    expect(patches()[0].url).toMatch(/\/api\/records\/dentist$/);
-    await act(async () => release?.());
-    await waitFor(() => expect(screen.getByTestId("flow-toast")).toHaveTextContent(/^Done/));
-    expect(strip().props.accessibilityLabel).toBe("Mark done: Pay the bill");
   });
 
-  it("offers Open list when nothing is ahead", async () => {
-    renderPage([], { money: false });
-    await waitFor(() => expect(screen.getByTestId("home-app-action-todo")).toHaveTextContent("Open list"));
-    expect(screen.getByTestId("home-app-figure-todo")).toHaveTextContent("0");
-  });
-
-  it("says once that the page did not load, with Try Again, and keeps the Add card", async () => {
+  it("says once that the page did not load, with Try Again, and keeps the Add tile", async () => {
     globalThis.fetch = jest.fn(async (input: RequestInfo | URL) =>
       String(input).includes("/api/home/now")
         ? json({ error: "Could not load what's due. Try again." }, 500)
@@ -472,7 +506,7 @@ describe("Apps", () => {
     await waitFor(() => expect(screen.getByTestId("home-apps-error")).toBeOnTheScreen());
     expect(screen.getAllByText("Home did not load")).toHaveLength(1);
     expect(within(screen.getByTestId("home-apps-panel")).getByTestId("home-apps-error")).toBeOnTheScreen();
-    expect(screen.queryByTestId("up-next-loading")).toBeNull();
+    expect(screen.queryByTestId("messages-loading")).toBeNull();
     expect(screen.queryByTestId("home-app-card-finance")).toBeNull();
     expect(screen.getByTestId("home-add-app")).toBeOnTheScreen();
   });
@@ -523,11 +557,39 @@ describe("Apps", () => {
     await waitFor(() => expect(screen.getByTestId("row-save")).toBeOnTheScreen());
   });
 
-  it("ends with the Add card, its picture and words, opening the Templates page", () => {
+  it("ends with the Add tile: the puzzle, Add an app over Pick a template, across both columns, opening Templates", () => {
     renderPage([], { money: false });
     const add = screen.getByRole("button", { name: "Add an app" });
-    expect(within(add).getByTestId("empty-art-add", { includeHiddenElements: true })).toBeOnTheScreen();
+    expect(within(add).getByText("Pick a template")).toBeOnTheScreen();
+    expect(within(add).getByTestId("home-add-sticker", { includeHiddenElements: true })).toBeOnTheScreen();
+    // Two cards: the wide tile under them.
+    expect(StyleSheet.flatten(add.props.style)).toMatchObject({ width: "100%", height: ADD_TILE.wide });
     fireEvent.press(add);
     expect(mockPush).toHaveBeenLastCalledWith("/templates");
+  });
+
+  it("makes the Add tile the square beside the last card when the cards are odd", async () => {
+    renderPage([], { money: false });
+    act(() =>
+      client.setQueryData(qk.homeNow, { day: TODAY, entries: [], cards: CARDS.slice(0, 1) } as HomeNowResponse),
+    );
+    await waitFor(() => expect(screen.queryByTestId("home-app-card-todo")).toBeNull());
+    const add = screen.getByTestId("home-add-app");
+    expect(StyleSheet.flatten(add.props.style)).toMatchObject({ height: APP_CARD.height });
+    expect(StyleSheet.flatten(add.props.style).width).not.toBe("100%");
+  });
+});
+
+describe("the cards' words", () => {
+  it("drops the sen from a money figure", () => {
+    expect(wholeRinggit("RM 12.40")).toBe("RM 12");
+    expect(wholeRinggit("RM 1,204.99")).toBe("RM 1,204");
+    expect(wholeRinggit("RM 21")).toBe("RM 21");
+    expect(wholeRinggit("5")).toBe("5");
+    expect(wholeRinggit(null)).toBeNull();
+  });
+
+  it("squares the Add tile beside an odd number of cards", () => {
+    expect([0, 1, 2, 3, 4].map(addIsSquare)).toEqual([false, true, false, true, false]);
   });
 });

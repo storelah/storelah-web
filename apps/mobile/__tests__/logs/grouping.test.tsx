@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen } from "@testing-library/react-native";
+import { fireEvent, render, screen } from "@testing-library/react-native";
 
 import { dayItems } from "@/features/logs/LogRow";
 import { LogsFeed } from "@/features/logs/LogsFeed";
@@ -72,8 +72,13 @@ describe("logs day grouping", () => {
         <LogsFeed bottomInset={0} />
       </QueryClientProvider>,
     );
-    expect(await screen.findByText("Today")).toBeOnTheScreen();
-    expect(screen.getByText("Yesterday")).toBeOnTheScreen();
-    expect(screen.getByText("“entry b”")).toBeOnTheScreen();
+    // Today (by the server's clock, not the phone's): a and b, one list with no heading.
+    expect(await screen.findByText("“entry b”")).toBeOnTheScreen();
+    expect(screen.getByText("“entry a”")).toBeOnTheScreen();
+    expect(screen.queryByText("“entry c”")).toBeNull();
+    // Past: c under Yesterday.
+    fireEvent.press(screen.getByTestId("segment-past"));
+    expect(await screen.findByText("Yesterday")).toBeOnTheScreen();
+    expect(screen.getByText("“entry c”")).toBeOnTheScreen();
   });
 });

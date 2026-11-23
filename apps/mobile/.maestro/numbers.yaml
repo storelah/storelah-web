@@ -1,6 +1,6 @@
-# "Change your numbers" (`poc.html` change, monthly, when): What's changed? and its rows, a share from next payday on with
-# the wheel's tally, and a source's sheet. Its way in is Settings, and Fix this row on a Plan row comes after. It runs only
-# when told, on the Expenses mobile-e2e-seed.ts sets up:
+# "Change your numbers" (`poc.html` settingsView, pickChange, monthly, when): Settings' Your numbers tiles, a source's sheet
+# from Monthly salary, and a share from next payday on with the wheel's tally, saved back to Settings. It runs only when
+# told, on the Expenses mobile-e2e-seed.ts sets up:
 #   maestro test -e EXPENSES=1 -e APP=finance apps/mobile/.maestro/numbers.yaml
 appId: com.storelah.app
 name: Change your numbers
@@ -13,18 +13,15 @@ tags: [numbers]
       - openLink: storelah://apps/${APP}?view=structure
       - extendedWaitUntil:
           visible:
-            id: "settings-change"
+            id: "settings-monthly"
           timeout: 30000
+      - assertVisible: "Spending.*"
+      - assertVisible: "Additional income.*"
+      - assertVisible: "Monthly salary.*"
+      - assertVisible: "Commitments.*"
+      - assertVisible: "Planned savings.*"
       - tapOn:
-          id: "settings-change"
-      - extendedWaitUntil:
-          visible: "What's changed?"
-          timeout: 10000
-      - assertVisible: "Extra money, just once.*"
-      - assertVisible: "Money every month.*"
-      - assertVisible: "My commitments.*"
-      - assertVisible: "How much I keep.*"
-      - tapOn: { id: "numbers-row-1" }
+          id: "settings-monthly"
       - extendedWaitUntil:
           visible:
             id: "source-0"
@@ -40,9 +37,11 @@ tags: [numbers]
       - tapOn:
           id: "flow-back"
       - extendedWaitUntil:
-          visible: "What's changed?"
+          visible:
+            id: "settings-save"
           timeout: 5000
-      - tapOn: { id: "numbers-row-3" }
+      - tapOn:
+          id: "settings-save"
       - extendedWaitUntil:
           visible:
             id: "flow-keep-40"
@@ -60,8 +59,8 @@ tags: [numbers]
       - takeScreenshot: SIM-NUMBERS-when
       - tapOn:
           id: "when-save"
-      # Back on the app, on the table it changed. The toast's 2.2 s is too short for Maestro to catch.
+      # Begun in Settings, so back on Settings, where its tile is. The toast's 2.2 s is too short for Maestro to catch.
       - extendedWaitUntil:
           visible:
-            id: "table-plan.*"
+            id: "settings-save"
           timeout: 15000

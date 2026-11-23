@@ -1,13 +1,17 @@
-// "Change your numbers", on Aina's facts: What's changed? reads the engine, the wheel moves the tally with no network, and
-// each change sends one command.
+// "Change your numbers", on Aina's facts: each change opens from its Settings tile, the wheel moves the tally with no
+// network, each change sends one command, and its save goes back to Settings, or to the Data table that began it.
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, screen } from "@testing-library/react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 
 import type { CommandFacts } from "@storelah/shared/money/commands";
 
+import { openChange } from "@storelah/shared/money/draft";
+
+import { useSettingsHub } from "@/features/app/settings-hub";
 import { useNumbersDraft } from "@/features/numbers/draft";
-import { ChangeScreen, WhatsChanged } from "@/features/numbers/ChangeFlow";
+import { ChangeScreen } from "@/features/numbers/ChangeFlow";
+import { changePath } from "@/features/numbers/open-change";
 import { useFlowToast } from "@/features/numbers/FlowToast";
 import { StartSheet } from "@/features/numbers/StartSheet";
 import { qk } from "@/lib/api/queries/keys";
@@ -76,18 +80,35 @@ beforeEach(() => {
   act(() => {
     useNumbersDraft.getState().reset();
     useFlowToast.getState().clear();
+    useSettingsHub.getState().clear();
   });
 });
 
 describe("Nothing changed", () => {
-  it("goes back where she came from", () => {
-    useNumbersDraft.getState().comeFrom("data", "commitments");
+  it("goes back to the Data table Data's pencil began on, and ends that errand", () => {
+    useSettingsHub.getState().enter(SLUG, "commitments");
     useNumbersDraft.getState().open(SLUG, { moneyIn: 0, keep: 20, commits: [] }, ["keep", "when"]);
     draw(<ChangeScreen slug={SLUG} screen="keep" />);
     fireEvent.press(screen.getByTestId("flow-next"));
     expect(useFlowToast.getState().message).toBe("Nothing changed");
     expect(mockDismissTo).toHaveBeenCalledWith(`/apps/${SLUG}?view=data&table=commitments`);
-    useNumbersDraft.setState({ origin: null });
+    expect(useSettingsHub.getState().from).toBeNull();
+  });
+
+  it("begun in Settings, goes back to Settings", () => {
+    useNumbersDraft.getState().open(SLUG, { moneyIn: 0, keep: 20, commits: [] }, ["keep", "when"]);
+    draw(<ChangeScreen slug={SLUG} screen="keep" />);
+    fireEvent.press(screen.getByTestId("flow-next"));
+    expect(mockDismissTo).toHaveBeenCalledWith(`/apps/${SLUG}?view=structure`);
+  });
+
+  it("Back from a step ends the errand, so a later save stays in Settings", () => {
+    useSettingsHub.getState().enter(SLUG, "plan");
+    useNumbersDraft.getState().open(SLUG, { moneyIn: 0, keep: 20, commits: [] }, ["keep", "when"]);
+    draw(<ChangeScreen slug={SLUG} screen="keep" />);
+    fireEvent.press(screen.getByTestId("flow-back"));
+    expect(mockBack).toHaveBeenCalled();
+    expect(useSettingsHub.getState().from).toBeNull();
   });
 });
 
@@ -173,34 +194,20 @@ describe("a screen or row that isn't there", () => {
   });
 });
 
-describe("What's changed?", () => {
-  it("has its four rows, with today's figures in their words", async () => {
-    draw(<WhatsChanged slug={SLUG} />);
-    expect(await screen.findByText("What's changed?")).toBeTruthy();
-    expect(screen.getByText("Extra money, just once")).toBeTruthy();
-    expect(screen.getByText("A side job, a bonus")).toBeTruthy();
-    expect(screen.getByText("Salary RM 3,300")).toBeTruthy();
-    expect(screen.getByText("RM 2,030 a month")).toBeTruthy();
-    expect(screen.getByText("20% of what's left")).toBeTruthy();
-  });
-
-  it("Extra money goes to Money in, and the rows with a path start there", async () => {
-    draw(<WhatsChanged slug={SLUG} />);
-    await screen.findByText("What's changed?");
-    fireEvent.press(screen.getByTestId("numbers-row-0"));
-    expect(mockDismissTo).toHaveBeenCalledWith("/apps/expenses?view=data&table=income&add=1");
-    fireEvent.press(screen.getByTestId("numbers-row-3"));
-    expect(mockPush).toHaveBeenCalledWith("/numbers/expenses/keep");
-    expect(useNumbersDraft.getState().path).toEqual(["keep", "when"]);
-    expect(useNumbersDraft.getState().keep).toBe(20);
+describe("the Your numbers tiles' changes", () => {
+  it("Commitments and Planned savings start on their own step, then When, from the app's config", () => {
+    expect(changePath(config, "commits")).toEqual(["commits", "when"]);
+    expect(changePath(config, "save")).toEqual(["keep", "when"]);
+    expect(changePath({ setup: config.setup }, "save")).toEqual(["keep", "when"]);
+    expect(changePath({}, "save")).toBeNull();
   });
 });
 
 describe("How much I keep", () => {
+  // Planned savings' tile (open-change.ts).
   const open = async () => {
-    draw(<WhatsChanged slug={SLUG} />);
-    await screen.findByText("What's changed?");
-    fireEvent.press(screen.getByTestId("numbers-row-3"));
+    draw(<></>);
+    useNumbersDraft.getState().open(SLUG, openChange(facts), changePath(config, "save")!);
   };
 
   it("nothing changed says so and goes back", async () => {
@@ -235,16 +242,31 @@ describe("How much I keep", () => {
     });
     expect(sent()).toEqual({ kind: "changeKeep", from: "2026-11-25", keep: 40 });
     expect(useFlowToast.getState().message).toBe("Saved. Counts from 25 Nov");
+    expect(mockDismissTo).toHaveBeenCalledWith("/apps/expenses?view=structure");
+  });
+
+  it("a save Data's pencil began goes back to Data on the table it changed", async () => {
+    useSettingsHub.getState().enter(SLUG, "commitments");
+    await open();
+    screen.unmount();
+    draw(<ChangeScreen slug={SLUG} screen="keep" />);
+    fireEvent.press(await screen.findByTestId("flow-keep-40"));
+    fireEvent.press(screen.getByTestId("flow-next"));
+    screen.unmount();
+    draw(<ChangeScreen slug={SLUG} screen="when" />);
+    await screen.findByText("When does this start?");
+    await act(async () => {
+      fireEvent.press(screen.getByTestId("when-save"));
+    });
     expect(mockDismissTo).toHaveBeenCalledWith("/apps/expenses?view=data&table=plan");
+    expect(useSettingsHub.getState().from).toBeNull();
   });
 });
 
 describe("My commitments", () => {
+  // Commitments' tile (open-change.ts).
   const list = async () => {
-    draw(<WhatsChanged slug={SLUG} />);
-    await screen.findByText("What's changed?");
-    fireEvent.press(screen.getByTestId("numbers-row-2"));
-    screen.unmount();
+    useNumbersDraft.getState().open(SLUG, openChange(facts), changePath(config, "commits")!);
     draw(<ChangeScreen slug={SLUG} screen="commits" />);
     await screen.findByText("Your monthly commitments");
   };
