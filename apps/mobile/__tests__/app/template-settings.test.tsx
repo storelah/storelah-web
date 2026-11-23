@@ -95,7 +95,7 @@ const expenses = {
   app: {
     slug: "expenses",
     name: "Expenses",
-    templateSlug: "finance",
+    templateSlug: "personal-finance",
     templateRevision: 5,
     createdAt: "2026-11-02T04:00:00.000Z",
     config: appConfigOf(EXPENSES_V2),
@@ -278,6 +278,19 @@ describe("To-do's Settings", () => {
     expect(screen.getByLabelText("Delete app")).toBeTruthy();
     fireEvent.press(screen.getByTestId("settings-add-personal"));
     expect(await screen.findByText("New to-do")).toBeTruthy();
+  });
+});
+
+describe("Add tiles from each template", () => {
+  it("a template that isn't listed gets a tile for each table it can add to, under the table's name", () => {
+    const other = {
+      ...expenses,
+      app: { ...expenses.app, templateSlug: "reading-log" },
+    } as unknown as AppBundle;
+    draw(<TemplateSettings bundle={other} canEdit />);
+    expect(screen.getByLabelText("Spending, Add a spend")).toBeTruthy();
+    expect(screen.getByTestId("settings-add-income")).toBeTruthy();
+    expect(screen.queryByTestId("settings-add-commitments")).toBeNull();
   });
 });
 
