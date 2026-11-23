@@ -194,7 +194,7 @@ tags: [data]
       - takeScreenshot: SIM-CONNECT
       - tapOn:
           id: "connect-later"
-      # Extra money opens the Add money in drawer on Money in.
+      # Extra money opens the Additional income drawer on Money in.
       - tapOn:
           id: "settings-change"
       - extendedWaitUntil:
@@ -202,7 +202,7 @@ tags: [data]
           timeout: 10000
       - tapOn: { id: "numbers-row-0" }
       - extendedWaitUntil:
-          visible: "Add money in"
+          visible: "Additional income"
           timeout: 10000
       - waitForAnimationToEnd
       - takeScreenshot: SIM-DATA-extra-money
