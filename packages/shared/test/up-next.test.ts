@@ -8,8 +8,16 @@ import assert from "node:assert/strict";
 import { aina, rm, TODAY } from "../src/templates/expenses-sample";
 import { today, type TodayValues } from "../src/money/values";
 import {
+  ALL_CAUGHT_UP,
   dayWords,
+  doneAction,
+  groupByApp,
   lineBadge,
+  lineCounts,
+  lineMeta,
+  messagesTitle,
+  unclearedItems,
+  upNextCounts,
   liveHidden,
   moneyItems,
   nearestDay,
@@ -236,5 +244,110 @@ describe("To-do's nearest day", () => {
     assert.equal(dayWords(TODAY, TODAY), "today");
     assert.equal(dayWords("2026-11-16", TODAY), "tomorrow");
     assert.equal(dayWords("2026-11-17", TODAY), "Tue 17");
+  });
+});
+
+describe("Home's messages (round 44)", () => {
+  test("each item's meta is its status and time, never its app's name", () => {
+    const items = upNextItems(
+      [
+        overdue("Fix the login bug on Android"),
+        line("Review the pricing deck"),
+        line("Buy milk", { when: "Today" }),
+        leaving,
+      ],
+      [money(values())],
+    );
+    assert.deepEqual(
+      items.map((x) => [x.appSlug, x.title, x.meta]),
+      [
+        ["todo", "Fix the login bug on Android", "Overdue since 13 Nov"],
+        ["finance", "RM 118 over plan so far", "Plan"],
+        ["todo", "Review the pricing deck", "Due today, 8 pm"],
+        ["todo", "Buy milk", "Due today"],
+        ["finance", "Rent RM 750", "Leaves today"],
+      ],
+    );
+    for (const x of items) assert.ok(!x.meta.includes(x.appName), x.meta);
+  });
+
+  test("lineMeta says tomorrow's as the board does", () => {
+    assert.equal(
+      lineMeta({ kind: "tomorrow", when: "Tomorrow, 8 pm", detail: "Work", doneField: "done" }),
+      "Tomorrow, 8 pm",
+    );
+    assert.equal(lineMeta({ kind: "tomorrow", when: "Tomorrow", detail: "Work", doneField: "done" }), "Due tomorrow");
+  });
+
+  test("the money app's over-limit row says by how much", () => {
+    const [over] = moneyItems(money(values({ spentToday: 3_000, limit: 1_800 })));
+    assert.equal(over.meta, "By RM 12");
+  });
+
+  test("grouped by app, the most urgent app first, each app's rows in order", () => {
+    const items = upNextItems(
+      [overdue("Fix the login bug on Android"), line("Review the pricing deck"), leaving],
+      [money(values())],
+    );
+    const groups = groupByApp(items);
+    assert.deepEqual(
+      groups.map((g) => [g.appName, g.items.map((x) => x.title)]),
+      [
+        ["To-do", ["Fix the login bug on Android", "Review the pricing deck"]],
+        ["Expenses", ["RM 118 over plan so far", "Rent RM 750"]],
+      ],
+    );
+  });
+
+  test("the tile's words", () => {
+    assert.equal(messagesTitle(6), "6 new messages");
+    assert.equal(messagesTitle(1), "1 new message");
+    assert.equal(messagesTitle(0), "All caught up");
+    assert.equal(ALL_CAUGHT_UP, "You're all caught up.");
+  });
+
+  test("Done ticks a to-do off as well as clearing it; an alert only clears", () => {
+    const [todo, plan] = upNextItems([line("Review the pricing deck")], [money(values())]).sort((a) =>
+      a.tick ? -1 : 1,
+    );
+    assert.deepEqual(doneAction(todo), {
+      key: "todo:Review the pricing deck",
+      tick: { recordId: "Review the pricing deck", collectionId: "c-work", field: "done" },
+    });
+    assert.deepEqual(doneAction(plan), { key: "finance:plan", tick: null });
+    const items = [todo, plan];
+    assert.deepEqual(
+      unclearedItems(items, new Set([todo.key])).map((x) => x.key),
+      [plan.key],
+    );
+    assert.deepEqual(unclearedItems(items, []).length, 2);
+  });
+
+  test("the figures count the data: overdue, due today with commitments leaving today, done today", () => {
+    const todos = [
+      { date: "2026-11-13", done: false },
+      { date: "2026-11-14", done: false },
+      { date: "2026-11-15", done: false },
+      { date: "2026-11-15T20:00", done: false },
+      { date: "2026-11-16", done: false },
+      { date: null, done: false },
+      { date: "2026-11-15", done: true, doneAt: "2026-11-15T09:30:00+08:00" },
+      { date: "2026-11-12", done: true, doneAt: "2026-11-15T01:00:00+08:00" },
+      { date: "2026-11-14", done: true, doneAt: "2026-11-14T22:00:00+08:00" },
+      { date: "2026-11-15", done: true },
+    ];
+    assert.deepEqual(upNextCounts({ todos, commitmentsToday: 1, today: TODAY }), {
+      overdue: 2,
+      dueToday: 3,
+      doneToday: 2,
+    });
+  });
+
+  test("a reminder hides a row but not its count", () => {
+    const lines = [overdue("Fix the login bug on Android"), line("Review the pricing deck"), leaving, crossed];
+    const items = upNextItems(lines);
+    const hidden = { [items[0].key]: Date.now() + 60_000 };
+    assert.equal(shownItems(items, hidden, Date.now()).length, items.length - 1);
+    assert.deepEqual(lineCounts(lines, 2), { overdue: 1, dueToday: 2, doneToday: 2 });
   });
 });

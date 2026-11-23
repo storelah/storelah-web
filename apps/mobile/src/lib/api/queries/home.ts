@@ -71,8 +71,8 @@ export type FarRow = {
 /** At most this many pages of a list are read past its overdue to-dos, which come first, to reach today. */
 const FAR_PAGES = 5;
 
-/** A list's open to-dos soonest first, page after page until one is due today or later (or undated). */
-async function farRows(c: List, rule: ListRule, done: string, today: string): Promise<FarRow[]> {
+/** A list's open to-dos soonest first, page after page until one is due `today` or later (or undated). */
+export async function farRows(c: List, rule: ListRule, done: string, today: string): Promise<FarRow[]> {
   const { date, time } = rule.from;
   const table = notifyTable(c);
   const text = (v: unknown) => (typeof v === "string" ? v : null);

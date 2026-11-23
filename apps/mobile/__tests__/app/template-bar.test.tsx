@@ -42,8 +42,9 @@ test("To-do's header is its palette's orange from the top of the screen, its rin
   draw("todo");
   expect(screen.getByTestId("app-hero")).toHaveStyle({
     backgroundColor: TODO_PALETTE.steps[0],
-    marginTop: -118,
-    paddingTop: 118,
+    // The status bar's 62 and the bar's 52 (round 40: its buttons 4 under the status bar).
+    marginTop: -114,
+    paddingTop: 114,
   });
   expect(screen.getByTestId("app-big-title")).toHaveStyle({ color: COLORS.paperInk });
   expect(screen.getByTestId("app-bar-paper")).toHaveStyle({ backgroundColor: TODO_PALETTE.steps[0] });

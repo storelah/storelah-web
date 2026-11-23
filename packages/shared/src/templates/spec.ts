@@ -73,6 +73,9 @@ const RowView = closed({
   more: Type.Array(ViewRow, { maxItems: 6 }),
 });
 
+/** The most letters a template's note takes (round 44, `board-v60` `.note-field`). */
+export const NOTE_MAX = 400;
+
 /**
  * How Data lists a table, and its add sheet: words beside what they label. A `when` column is a date with its time, as
  * one cell ("15 November, 8 pm"). `view` is a row's preview (v70).
@@ -104,6 +107,11 @@ const CollectionData = closed({
           int: opt(Type.Boolean()),
           /** What the form says under a text field left empty: "Say what it is." An older build says its own words. */
           empty: opt(Text(60)),
+          /**
+           * A text field of several lines (a note), growing to this many as it's typed in; it may be left empty. An older
+           * build draws it as one line it asks to be filled.
+           */
+          lines: opt(Type.Integer({ minimum: 2, maximum: 8 })),
         }),
         { minItems: 1, maxItems: 8 },
       ),

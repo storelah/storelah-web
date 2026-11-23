@@ -65,8 +65,8 @@ const moneyIn = (id: string, source: "voice" | "app") => ({
   updatedAt: "2026-11-10T02:00:00.000Z",
 });
 
-/** Spending with one page read (Roti); any other entry is read by its id: GrabFood McD, or none. */
-function draw(id: string, table = "expenses") {
+/** Spending with one page read (Roti, unless `first`); any other entry is read by its id: GrabFood McD, or none. */
+function draw(id: string, table = "expenses", first: object = spend("e1", "Roti")) {
   mockApiFetch.mockImplementation(async (path: string) => {
     if (path.endsWith(`/apps/${SLUG}`)) return bundle;
     if (path.endsWith("/money")) return { facts: ainaCommands() };
@@ -76,7 +76,7 @@ function draw(id: string, table = "expenses") {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } });
   client.setQueryData(qk.app(SLUG), bundle);
   client.setQueryData(qk.collectionRows("col-expenses"), {
-    pages: [{ rows: [spend("e1", "Roti")], nextCursor: "next" }],
+    pages: [{ rows: [first], nextCursor: "next" }],
     pageParams: [null],
   });
   client.setQueryData(qk.collectionRows("col-income"), {
@@ -115,12 +115,29 @@ test("an entry a page read already holds opens at once as its preview, with noth
   expect(screen.queryByLabelText("Mark done")).toBeNull();
   fireEvent.press(screen.getByText("Show more"));
   expect(screen.getByLabelText("Saved in, Expenses › Spending")).toBeTruthy();
-  expect(screen.getByLabelText("Last edited, 5 Nov 2026, 12.00 pm")).toBeTruthy();
+  // A time she can't change, relative to now (R44 §3): more than six days ago, its date and time.
+  expect(screen.getByLabelText("Last edited, 5 Nov, 12:00 pm")).toBeTruthy();
   // Edit swaps the form in.
   fireEvent.press(screen.getByTestId("row-preview-edit"));
   expect(screen.getByText("Edit spend")).toBeTruthy();
   expect(screen.getByDisplayValue("Roti")).toBeTruthy();
   expect(reads()).toEqual([]);
+});
+
+test("a spend's Note shows under its category when it has one, a long one under its label", async () => {
+  const lunch = spend("e1", "Chicken rice");
+  draw("e1", "expenses", { ...lunch, data: { ...lunch.data, notes: "Lunch with Wei at the office canteen" } });
+  const note = screen.getByLabelText("Note, Lunch with Wei at the office canteen");
+  expect(note.props.style).toEqual(expect.arrayContaining([expect.objectContaining({ flexDirection: "column" })]));
+  // Its form has the field, holding it.
+  fireEvent.press(screen.getByTestId("row-preview-edit"));
+  expect(screen.getByText("Note")).toBeTruthy();
+  expect(screen.getByTestId("row-notes").props.value).toBe("Lunch with Wei at the office canteen");
+  expect(screen.getByTestId("row-notes").props.placeholder).toBe("What was it for?");
+  screen.unmount();
+  // Roti has none: no Note line.
+  draw("e1");
+  expect(screen.queryByLabelText(/^Note/)).toBeNull();
 });
 
 test("one no page holds waits in the preview's shape, then opens after one read by its id, however deep in the table", async () => {
@@ -144,7 +161,7 @@ test("money in previews its date, then who added it, where and when it last chan
   expect(screen.getByLabelText("Added by, You")).toBeTruthy();
   expect(screen.getByLabelText("Saved in, Expenses › Money in")).toBeTruthy();
   fireEvent.press(screen.getByTestId("row-preview-edit"));
-  expect(screen.getByText("Edit money in")).toBeTruthy();
+  expect(screen.getByText("Edit additional income")).toBeTruthy();
 });
 
 test("a row the app added keeps its read-only sheet, with It was a different amount", async () => {
@@ -156,4 +173,27 @@ test("a row the app added keeps its read-only sheet, with It was a different amo
 test("an entry the server has none of says it's gone", async () => {
   draw("gone");
   expect(await screen.findByTestId("row-drawer-missing")).toHaveTextContent("This row is not here any more.");
+});
+
+test("Edit spend's Category is one row: its pull-down ticks Food, and the pick is what's saved", async () => {
+  draw("e1");
+  fireEvent.press(screen.getByTestId("row-preview-edit"));
+  expect(screen.getByLabelText("Category, Food")).toBeTruthy();
+  // No chips: the choices are in the pull-down only.
+  expect(screen.queryByText("Transport")).toBeNull();
+  fireEvent.press(screen.getByTestId("row-category"));
+  expect(screen.getByTestId("row-category-menu-food").props.accessibilityState).toMatchObject({ checked: true });
+  fireEvent.press(screen.getByTestId("row-category-menu-transport"));
+  expect(screen.queryByTestId("row-category-menu")).toBeNull();
+  expect(screen.getByLabelText("Category, Transport")).toBeTruthy();
+  const patch = jest.fn(async (_path: string, _body: unknown) => ({ ok: true, id: "e1" }));
+  const read = mockApiFetch.getMockImplementation()!;
+  mockApiFetch.mockImplementation(async (path: string, init?: RequestInit) =>
+    init?.method === "PATCH" ? patch(path, JSON.parse(String(init.body))) : read(path),
+  );
+  fireEvent.press(screen.getByTestId("row-save"));
+  await waitFor(() => expect(patch).toHaveBeenCalled());
+  expect(patch).toHaveBeenCalledWith("/api/records/e1", {
+    data: { item: "Roti", amount: 32, category: "transport" },
+  });
 });

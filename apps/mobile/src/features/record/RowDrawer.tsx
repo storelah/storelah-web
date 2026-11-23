@@ -1,6 +1,6 @@
 // A row of a template's table, in its drawer (README "Drawers", `poc.html` SHEETS): the add and edit forms, fields from
 // `data.add`; a row the app added, read only with "It was a different amount"; and a locked table's row, read only with
-// "Fix this row" and "Delete". A card opens an entry by its id, and Home's "Add a spend" the add form, by the table's key
+// "Change in Settings" and "Delete". A card opens an entry by its id, and Home's "Add a spend" the add form, by the table's key
 // (EntryDrawer). Other apps keep RecordSheet.
 //
 // A typed row of a table with a `data.view` opens as its preview first (`poc.html` v70 viewSheet, RowPreview), the same
@@ -10,29 +10,30 @@ import { useRouter } from "expo-router";
 import { useState, type ComponentProps } from "react";
 import { StyleSheet, View } from "react-native";
 
-import { pmOf, shownOf, shownStart } from "@storelah/shared/money/calendar";
+import { shownStart } from "@storelah/shared/money/calendar";
 import type { CommandFacts, LockedTable } from "@storelah/shared/money/commands";
-import { countsIn, lockedRowSheet, openChange, rowGot } from "@storelah/shared/money/draft";
+import { countsIn, lockedRowSheet, rowGot } from "@storelah/shared/money/draft";
 import { rm as rmSen } from "@storelah/shared/money/values";
 import { dayMonth, type Ymd } from "@storelah/shared/money/ymd";
 import { APP_TZ, zonedInstant } from "@storelah/shared/clock";
+import { relativeTime } from "@storelah/shared/format";
 import { isYes } from "@storelah/shared/records/filters";
 import { donePatch, flagItem, flagRule, undonePatch } from "@storelah/shared/records/mark-done";
 import { listsOf, shownValue, tableDataOf, type TableField } from "@storelah/shared/templates/data-view";
-import type { TableData, TemplateEngine, TemplateSetup } from "@storelah/shared/templates/spec";
+import { NOTE_MAX, type TableData, type TemplateEngine, type TemplateSetup } from "@storelah/shared/templates/spec";
 
 import { FlowToast, useFlowToast } from "@/features/numbers/FlowToast";
-import { useNumbersDraft } from "@/features/numbers/draft";
 import {
   AmountField,
-  ChipField,
   DateField,
   DeleteWord,
   Drawer,
   DrawerShell,
   Field,
   FilledInput,
+  NoteField,
   ReadOnlyField,
+  SelectField,
   WhenField,
 } from "@/features/setup/Drawer";
 import { Cta, Hint } from "@/features/setup/parts";
@@ -44,7 +45,6 @@ import { useRecordRow, type TableRow } from "@/lib/api/queries/rows";
 import { useSession } from "@/lib/auth/session";
 import { LINKS } from "@/lib/links";
 import { useNow } from "@/lib/now";
-import { editedWord, isoInAppZone } from "@/renderer/tree/days";
 import type { Collection } from "@/renderer/views";
 import { tintRows } from "@/store/tinted";
 import { Banner } from "@/ui/Banner";
@@ -68,7 +68,14 @@ function lockedTableOf(col: Collection, engine: TemplateEngine | undefined): Loc
 const fieldOf = (col: Collection, key: string) => col.fields.find((f) => f.key === key) as TableField | undefined;
 /** The most letters a text field takes, unless its form says otherwise. */
 const TEXT_MAX = 32;
-const lastEdited = (row: TableRow) => (row.updatedAt ? editedWord(isoInAppZone(row.updatedAt)) : "");
+/** When a row last changed, said relative to `now` (R44 §3): "5 min ago", "Yesterday, 8:17 pm". */
+const lastEdited = (row: TableRow, now: number) => (row.updatedAt ? relativeTime(row.updatedAt, now) : "");
+
+/** Now (ms): the server's day at the clock's time, as Recently added says "10 min ago". */
+function useNowAt(today: Ymd): number {
+  const clock = useNow().slice(11, 16);
+  return Date.parse(zonedInstant(APP_TZ, `${today}T${clock}`) ?? "");
+}
 
 /** Takes a typed row out, saying so with an Undo. */
 export function useRemoveRow(col: Collection) {
@@ -109,6 +116,8 @@ export function RowDrawer({
   canEdit,
   onClose,
   onDone,
+  onAdded,
+  onSettings,
 }: {
   bundle: AppBundle;
   col: Collection;
@@ -116,6 +125,10 @@ export function RowDrawer({
   canEdit: boolean;
   onClose: () => void;
   onDone?: OnDone;
+  /** The add form saved a row, to the table of this key. */
+  onAdded?: (table: string) => void;
+  /** A locked row's "Change in Settings", on the app page: its Settings, from this table. Else the app opens there. */
+  onSettings?: () => void;
 }) {
   const config = bundle.app.config as Frozen | null | undefined;
   const tables = tableDataOf(bundle.app.config);
@@ -136,6 +149,7 @@ export function RowDrawer({
         facts={facts}
         lists={lists}
         onClose={onClose}
+        onAdded={onAdded}
       />
     );
   }
@@ -156,6 +170,7 @@ export function RowDrawer({
       onRetry={() => void money.refetch()}
       onClose={onClose}
       onDone={onDone}
+      onSettings={onSettings}
     />
   );
 }
@@ -255,6 +270,7 @@ function RowSheet({
   onRetry,
   onClose,
   onDone,
+  onSettings,
 }: {
   slug: string;
   /** The app's name, over a preview's title. */
@@ -272,6 +288,7 @@ function RowSheet({
   onRetry: () => void;
   onClose: () => void;
   onDone?: OnDone;
+  onSettings?: () => void;
 }) {
   // The table the row is in: a to-do moved to the other list from its edit form takes its preview with it.
   const [col, setCol] = useState(first);
@@ -290,8 +307,7 @@ function RowSheet({
   const locked = lockedTableOf(col, config?.engine);
   const view = locked ? undefined : data.view;
   const tick = useToggleDone(col, view?.tick, onDone);
-  // "10 mins ago" against the server's day at the clock's time, as Recently added says it.
-  const clock = useNow().slice(11, 16);
+  const now = useNowAt(today);
   // Until the row is found it says why it can't open yet: a card opens an entry its table's pages may not hold yet. A
   // locked row also waits for the app's numbers.
   if (!row || (locked && !facts)) {
@@ -335,8 +351,8 @@ function RowSheet({
         id={id}
         facts={facts}
         canEdit={canEdit}
-        config={config}
         onClose={onClose}
+        onSettings={onSettings}
       />
     );
   }
@@ -349,6 +365,7 @@ function RowSheet({
         col={col}
         data={data}
         row={row}
+        now={now}
         onDifferent={row.source === "app" && canEdit ? () => setDifferent(true) : undefined}
         onClose={onClose}
       />
@@ -376,7 +393,6 @@ function RowSheet({
     }
     setEditing(false);
   };
-  const now = Date.parse(zonedInstant(APP_TZ, `${today}T${clock}`) ?? "");
   const model = rowView(view, row, { fields: col.fields as TableField[], app, table: col.label, today, now });
   return (
     <DrawerShell onClose={onClose} testID="row-sheet">
@@ -441,8 +457,9 @@ function whenOf(data: TableData): { date: string; time?: string; label: string }
 }
 
 /**
- * Add a spend, Edit spend, Add money in, Edit money in, New to-do: what `data.add` lists. A list's row also picks its
- * list (List chips, after its first field): the form becomes that list's, and saving moves the row there.
+ * Add a spend, Edit spend, Additional income, Edit additional income, New to-do: what `data.add` lists, a choice of a
+ * few as one row with its pull-down (Category, Type). A list's row also picks its list (List, after its first field):
+ * the form becomes that list's, and saving moves the row there.
  */
 function EntrySheet({
   slug,
@@ -454,6 +471,7 @@ function EntrySheet({
   lists,
   onClose,
   onBack,
+  onAdded,
 }: {
   slug: string;
   col: Collection;
@@ -466,6 +484,8 @@ function EntrySheet({
   onClose: () => void;
   /** Opened from the row's preview: its ✕ and Save go back to it, with where a move took the row and what it holds. */
   onBack?: (moved?: Moved) => void;
+  /** A new row was saved, to the table of this key. */
+  onAdded?: (table: string) => void;
 }) {
   const [listKey, setListKey] = useState(col.key);
   const target = lists?.cols.find((c) => c.key === listKey) ?? col;
@@ -476,6 +496,7 @@ function EntrySheet({
   const create = useAddRecord();
   const update = useUpdateRecord();
   const { remove, pending } = useRemoveRow(col);
+  const now = useNowAt(today);
   const [values, setValues] = useState<Record<string, string>>(() =>
     Object.fromEntries(add.fields.map((f) => [f.field, opening(fieldOf(col, f.field), f, row, today)])),
   );
@@ -518,7 +539,7 @@ function EntrySheet({
         if (!value) return { field: f.field, text: "Pick the day it came in." };
         if (f.max === "today" && value > today) return { field: f.field, text: "Pick today or an earlier day." };
         if (floor && value < floor) return { field: f.field, text: `Pick ${dayMonth(floor)} or later.` };
-      } else if (field?.type === "text" && f.field !== when?.time && !value.trim()) {
+      } else if (field?.type === "text" && f.field !== when?.time && !f.lines && !value.trim()) {
         return { field: f.field, text: f.empty ?? "Say what it was." };
       }
     }
@@ -536,6 +557,8 @@ function EntrySheet({
     for (const f of add.fields) {
       const field = fieldOf(target, f.field);
       const value = values[f.field] ?? "";
+      // An empty note on a row that had none stays out: there's nothing to save or clear.
+      if (f.lines && !value.trim() && !row?.data[f.field]) continue;
       if (field?.type === "currency") body[f.field] = (negative && f.field === signed ? -1 : 1) * Number(value);
       else body[f.field] = field?.type === "text" ? value.trim() : value;
     }
@@ -560,6 +583,7 @@ function EntrySheet({
       haptic.success();
       if (onBack) onBack(row && target.id !== col.id ? { to: target, data: body } : undefined);
       else onClose();
+      if (!row) onAdded?.(target.key);
       say(earlier ? `Saved. Counts in ${earlier}` : row && (lists || !dated) ? "Saved" : `Saved to ${target.label}`);
     } catch (e) {
       haptic.error();
@@ -610,7 +634,7 @@ function EntrySheet({
     }
     if (field?.type === "select") {
       return (
-        <ChipField
+        <SelectField
           key={f.field}
           label={label}
           options={field.options.choices ?? []}
@@ -633,6 +657,22 @@ function EntrySheet({
         />
       );
     }
+    // A note: a few lines, growing as it's typed in, and never needed to save (R44 §4).
+    if (f.lines)
+      return (
+        <Field key={f.field} label={label}>
+          <NoteField
+            value={value}
+            onChangeText={(next) => set(f.field, next)}
+            lines={f.lines}
+            maxLength={typeof f.max === "number" ? f.max : NOTE_MAX}
+            placeholder={f.placeholder}
+            autoComplete="off"
+            accessibilityLabel={label}
+            testID={`row-${f.field}`}
+          />
+        </Field>
+      );
     return (
       <Field key={f.field} label={label}>
         <FilledInput
@@ -686,7 +726,7 @@ function EntrySheet({
     >
       {fieldView(first)}
       {lists ? (
-        <ChipField
+        <SelectField
           label="List"
           options={lists.cols.map((c) => ({ value: c.key, label: c.label }))}
           value={listKey}
@@ -695,7 +735,7 @@ function EntrySheet({
         />
       ) : null}
       {rest.map(fieldView)}
-      {row && !lists ? <ReadOnlyField label="Last edited" value={lastEdited(row)} testID="row-edited" /> : null}
+      {row && !lists ? <ReadOnlyField label="Last edited" value={lastEdited(row, now)} testID="row-edited" /> : null}
     </Drawer>
   );
 }
@@ -705,20 +745,24 @@ function ReadOnlyRow({
   col,
   data,
   row,
+  now,
   onDifferent,
   onClose,
 }: {
   col: Collection;
   data: TableData;
   row: TableRow;
+  now: number;
   onDifferent?: () => void;
   onClose: () => void;
 }) {
-  const rows = (data.add?.fields ?? []).map((f) => {
-    const field = fieldOf(col, f.field);
-    const label = f.label ?? field?.label ?? f.field;
-    return [label, field ? shownValue(field, row.data[f.field]) : ""] as const;
-  });
+  const rows = (data.add?.fields ?? [])
+    .map((f) => {
+      const field = fieldOf(col, f.field);
+      const label = f.label ?? field?.label ?? f.field;
+      return [label, field ? shownValue(field, row.data[f.field]) : "", !!f.lines] as const;
+    })
+    .filter(([, value, note]) => !note || value !== "");
   const showsWho = data.columns.some((c) => "meta" in c);
   return (
     <Drawer title={col.label} onClose={onClose} testID="row-drawer">
@@ -726,7 +770,7 @@ function ReadOnlyRow({
         <ReadOnlyField key={label} label={label} value={value} />
       ))}
       {showsWho ? <ReadOnlyField label="Added by" value={row.source === "app" ? "The app" : "You"} /> : null}
-      <ReadOnlyField label="Last edited" value={lastEdited(row)} testID="row-edited" />
+      <ReadOnlyField label="Last edited" value={lastEdited(row, now)} testID="row-edited" />
       {onDifferent ? (
         <Cta label="It was a different amount" paper onPress={onDifferent} testID="row-different" />
       ) : null}
@@ -804,45 +848,38 @@ function DifferentAmount({
   );
 }
 
-/** A locked table's row: read only, with "Fix this row" and "Delete", and what deleting it does. */
+/**
+ * A locked table's row: read only, with "Change in Settings" (`poc.html` SHEETS.locked: Settings is where the numbers
+ * change) and "Delete", and what deleting it does.
+ */
 function LockedSheet({
   slug,
   table,
   id,
   facts,
   canEdit,
-  config,
   onClose,
+  onSettings,
 }: {
   slug: string;
   table: LockedTable;
   id: string;
   facts: CommandFacts;
   canEdit: boolean;
-  config: Frozen | null | undefined;
   onClose: () => void;
+  onSettings?: () => void;
 }) {
   const router = useRouter();
   const numbers = useNumbers(slug);
   const say = useFlowToast((s) => s.say);
-  const open = useNumbersDraft((s) => s.open);
   const [error, setError] = useState("");
   const sheet = lockedRowSheet(facts, table, id);
   if (!sheet) return null;
 
-  const fix = () => {
+  const toSettings = () => {
     onClose();
-    const base = openChange(facts);
-    if (table === "commitments") {
-      open(slug, base, ["fix"], id);
-      router.push(LINKS.numbers(slug, "fix"));
-      return;
-    }
-    const row = facts.plan.find((p) => p.id === id)!;
-    const step = config?.setup?.steps.find((s) => s.kind === "percent")?.id ?? "keep";
-    const started = shownOf(facts.state, row.from) <= facts.today || pmOf(facts.state, row.from) === null;
-    open(slug, { ...base, keep: row.keep }, started ? [step] : [step, "when"], id);
-    router.push(LINKS.numbers(slug, step));
+    if (onSettings) onSettings();
+    else router.push(LINKS.app(slug, "structure"));
   };
   const remove = () => {
     numbers.mutate(
@@ -869,7 +906,7 @@ function LockedSheet({
       ))}
       {canEdit ? (
         <>
-          <Cta label="Fix this row" paper onPress={fix} testID="row-fix" />
+          <Cta label="Change in Settings" paper onPress={toSettings} testID="row-settings" />
           {sheet.canDelete ? (
             <View>
               <DeleteWord disabled={numbers.isPending} onPress={remove} testID="row-delete" />

@@ -83,7 +83,7 @@ export function useAppIdentity(slug: string) {
 }
 
 /** DELETE /api/apps/:slug {name}: the server deletes only when `name` is the app's name exactly. */
-const deleteAppRequest = (slug: string, name: string) =>
+export const deleteAppRequest = (slug: string, name: string) =>
   apiFetch<ResponseOf<"appDelete">>(routes.app(slug), { method: "DELETE", body: JSON.stringify({ name }) });
 
 /**

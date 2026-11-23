@@ -19,7 +19,7 @@ import { PaletteRings } from "@/ui/PaletteRings";
 import { PressableScale } from "@/ui/Pressable";
 import { Skeleton } from "@/ui/Skeleton";
 import { Text } from "@/ui/Text";
-import { COLORS, FONTS, HOME, lookOf, RINGS, SECONDARY_TEXT, SPACE } from "@/ui/tokens";
+import { COLORS, FONTS, HOME, lookOf, RINGS, SECONDARY_TEXT, SPACE, TEXT } from "@/ui/tokens";
 
 export const TEMPLATES_TITLE = "Templates";
 export const TEMPLATES_LINE = "Ready-made apps. Pick one and start adding.";
@@ -120,15 +120,8 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     backgroundColor: COLORS.surface,
   },
-  // `.t-display`: 32/38 semibold.
-  title: {
-    marginTop: SPACE.sm,
-    fontFamily: FONTS.semibold,
-    fontSize: 32,
-    lineHeight: 38,
-    letterSpacing: -0.6,
-    color: COLORS.ink,
-  },
+  // `.t-display`: the Large Title, 34/41.
+  title: { marginTop: SPACE.sm, ...TEXT.largeTitle, color: COLORS.ink },
   // `.tpls-sub`: 16/22 ink-3, close under the title.
   line: { marginTop: -12, fontFamily: FONTS.regular, fontSize: 16, lineHeight: 22, color: SECONDARY_TEXT },
   cards: { gap: CARD.gap, marginTop: 4 },

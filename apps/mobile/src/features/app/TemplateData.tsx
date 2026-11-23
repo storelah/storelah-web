@@ -1,9 +1,8 @@
 // Data on an app whose template gives its tables a `data` config (README "Expenses → Data", `poc.html` myData, dataBar),
 // built beside DataTables: every table on underline tabs, a lock on the ones only the engine writes, one table at a time,
-// and a bottom bar in place of the floating one, with a seamless search and a round add button, or "Change your numbers"
-// on a locked table. A locked table is read whole and matched here, so "Ongoing" finds rows; the others search every row
+// and a bottom bar in place of the floating one, with a seamless search and a round "+", or a round pencil on a locked
+// table. Both open the app's Settings, the hub where everything is added and changed (settings-hub.ts). A locked table is read whole and matched here, so "Ongoing" finds rows; the others search every row
 // on the server. All of it is fed by `collections[].data`.
-import { useRouter } from "expo-router";
 import { BlurView } from "expo-blur";
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { RefreshControl, ScrollView, StyleSheet, TextInput, View } from "react-native";
@@ -24,12 +23,10 @@ import {
 } from "@storelah/shared/templates/data-view";
 import type { TableData } from "@storelah/shared/templates/spec";
 
-import { useNumbersDraft } from "@/features/numbers/draft";
 import { RowDrawer, useRemoveRow, type DrawerTarget } from "@/features/record/RowDrawer";
 import type { AppBundle } from "@/lib/api/queries/apps";
 import { useMoneyFacts } from "@/lib/api/queries/money";
 import { flattenRows, useCollectionRows } from "@/lib/api/queries/rows";
-import { LINKS } from "@/lib/links";
 import { measureCell, TemplateGrid } from "@/renderer/blocks/TemplateGrid";
 import type { Collection } from "@/renderer/views";
 import { Banner } from "@/ui/Banner";
@@ -199,6 +196,7 @@ function Table({
   onRefresh,
   add,
   onAdded,
+  onSettings,
 }: {
   bundle: AppBundle;
   col: Collection;
@@ -212,8 +210,8 @@ function Table({
   onRefresh: () => void;
   add: boolean;
   onAdded: () => void;
+  onSettings?: (table: string) => void;
 }) {
-  const router = useRouter();
   const slug = bundle.app.slug;
   const locked = col.writePolicy === "locked";
   const [query, setQuery] = useState("");
@@ -341,28 +339,21 @@ function Table({
         onQuery={setQuery}
         count={count}
         action={
-          !canEdit ? null : locked ? (
+          !canEdit || !onSettings ? null : locked || hasForm ? (
+            // `poc.html` dataBar: the same round button, a pencil on a locked table, both to Settings.
             <PressableScale
-              onPress={() => {
-                useNumbersDraft.getState().comeFrom("data", col.key);
-                router.push(LINKS.numbers(slug));
-              }}
+              onPress={() => onSettings(col.key)}
               accessibilityRole="button"
-              accessibilityLabel="Change your numbers"
-              style={styles.change}
-              testID="data-change"
-            >
-              <Text style={styles.changeWords}>Change your numbers</Text>
-            </PressableScale>
-          ) : hasForm ? (
-            <PressableScale
-              onPress={() => setDrawer({ kind: "add" })}
-              accessibilityRole="button"
-              accessibilityLabel={data.add!.title}
+              accessibilityLabel={locked ? "Change in Settings" : "Add in Settings"}
               style={styles.add}
-              testID="data-add"
+              testID={locked ? "data-change" : "data-add"}
             >
-              <Icon name="add" size={26} tone="onStrong" strokeWidth={2.2} />
+              <Icon
+                name={locked ? "edit" : "add"}
+                size={locked ? 24 : 26}
+                tone="onStrong"
+                strokeWidth={locked ? 2 : 2.2}
+              />
             </PressableScale>
           ) : null
         }
@@ -377,6 +368,7 @@ function Table({
             setDrawer(null);
             if (add) onAdded();
           }}
+          onSettings={onSettings ? () => onSettings(col.key) : undefined}
         />
       ) : null}
     </>
@@ -395,11 +387,14 @@ export function TemplateData({
   canEdit,
   refreshing,
   onRefresh,
+  onSettings,
 }: {
   bundle: AppBundle;
   table?: string;
   add?: boolean;
   onAdded: () => void;
+  /** Data's "+" or pencil, on the table of this key: the app's Settings. */
+  onSettings?: (table: string) => void;
   /** What heads the page, over the tabs. */
   head: ReactNode;
   topInset: number;
@@ -436,6 +431,7 @@ export function TemplateData({
       onRefresh={onRefresh}
       add={add}
       onAdded={onAdded}
+      onSettings={onSettings}
     />
   );
 }
@@ -514,13 +510,4 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     backgroundColor: COLORS.brand,
   },
-  change: {
-    height: 52,
-    paddingHorizontal: 20,
-    borderRadius: 999,
-    alignItems: "center",
-    justifyContent: "center",
-    backgroundColor: COLORS.ink,
-  },
-  changeWords: { fontFamily: FONTS.medium, fontSize: 18, lineHeight: 24, color: COLORS.bg },
 });

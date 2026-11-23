@@ -12,8 +12,15 @@
  * out: the money app's own figures say it in Up next's words.
  *
  * Each item has a `key` that stays the same from read to read, which a reminder hides it by (`hiddenUntil`).
+ *
+ * Round 44 (board v59, R44-SPEC §1) reads the same items as Home's messages: a tile ("6 new messages") that opens a
+ * sheet grouped by app (`groupByApp`), each row its title over its `meta` (the status and time, never the app's name,
+ * which is the group's title). Done (`doneAction`) clears a row with Undo, and for a to-do ticks it off in To-do as
+ * well; Later is the reminder above. Home's figures (`upNextCounts`) are counted from the data, not from what shows, so
+ * a Later or a cleared alert never changes them.
  */
 import { formatValue } from "../blocks/bind";
+import { localDayOf } from "../clock";
 import { WEEKDAYS } from "../format";
 import { DUE_WHEN_WORDS } from "../logs/notification";
 import type { TodayValues } from "../money/values";
@@ -53,6 +60,11 @@ export type UpNextItem = {
   badge: string;
   /** Overdue, or past today's limit: the badge's words in red. */
   late: boolean;
+  /**
+   * The row's small line inside its app's group, without the app's name (R44 §1): "Overdue since 13 Nov", "Due today,
+   * 8 pm", "Due today", "Tomorrow, 8 pm", "Leaves today", "By RM 12", "Plan"; "" when the title says it all.
+   */
+  meta: string;
   /** The entry and its yes or no that, ticked, takes it off: the card's "Done". Null when there's nothing to tick. */
   tick: UpNextTick | null;
 };
@@ -67,13 +79,14 @@ const rmWhole = (sen: number) => formatValue(sen / 100, "rm");
 
 /** What a money app adds to Up next today: its day against today's limit, and its pay month against the plan. */
 export function moneyItems({ appSlug, appName, now }: UpNextMoney): UpNextItem[] {
-  const item = (key: string, title: string, badge: string, late = false): UpNextItem => ({
+  const item = (key: string, title: string, badge: string, late = false, meta = ""): UpNextItem => ({
     key: `${appSlug}:${key}`,
     appSlug,
     appName,
     title,
     badge,
     late,
+    meta,
     tick: null,
   });
   const out: UpNextItem[] = [];
@@ -81,7 +94,13 @@ export function moneyItems({ appSlug, appName, now }: UpNextMoney): UpNextItem[]
   if (spent > 0 && spent >= now.limit) {
     out.push(
       spent - now.limit > OVER_BY
-        ? item("limit", "You're over today's limit", `${rmShort(spent - now.limit)} over today`, true)
+        ? item(
+            "limit",
+            "You're over today's limit",
+            `${rmShort(spent - now.limit)} over today`,
+            true,
+            `By ${rmShort(spent - now.limit)}`,
+          )
         : item("limit", "You've hit today's limit", `${rmShort(0)} left today`, true),
     );
   } else if (spent > 0 && spent >= now.limit * NEAR_LIMIT) {
@@ -89,7 +108,15 @@ export function moneyItems({ appSlug, appName, now }: UpNextMoney): UpNextItem[]
   }
   // Today's limit under the plan's rate, in whole ringgit as she reads them: the pay month is running over plan.
   if (!now.onTrack) {
-    out.push(item("plan", `${rmWhole(now.overPlan)} over plan so far`, `Now ${rmShort(Math.max(0, now.limit))} a day`));
+    out.push(
+      item(
+        "plan",
+        `${rmWhole(now.overPlan)} over plan so far`,
+        `Now ${rmShort(Math.max(0, now.limit))} a day`,
+        false,
+        "Plan",
+      ),
+    );
   }
   return out;
 }
@@ -104,6 +131,18 @@ export function lineBadge(line: Pick<UpNextLine, "kind" | "when" | "detail" | "d
   return line.when;
 }
 
+/**
+ * A line's meta in the messages sheet's words (board v59 items): "Overdue since 13 Nov", "Due today, 8 pm", "Due today",
+ * "Tomorrow, 8 pm", "Due tomorrow"; a commitment leaving today its own detail ("Leaves today"). Never the app's name.
+ */
+export function lineMeta(line: Pick<UpNextLine, "kind" | "when" | "detail" | "doneField">): string {
+  if (line.kind === "overdue") return `Overdue since ${line.when}`;
+  if (!line.doneField) return line.detail || line.when;
+  if (line.kind === "today") return line.when === DUE_WHEN_WORDS.today ? "Due today" : `Due today, ${line.when}`;
+  if (line.kind === "tomorrow") return line.when === DUE_WHEN_WORDS.tomorrow ? "Due tomorrow" : line.when;
+  return line.when;
+}
+
 /** A line as an Up next item. */
 function lineItem(line: UpNextLine): UpNextItem {
   return {
@@ -113,6 +152,7 @@ function lineItem(line: UpNextLine): UpNextItem {
     title: line.subject,
     badge: lineBadge(line),
     late: line.late,
+    meta: lineMeta(line),
     tick: tickOf(line),
   };
 }
@@ -137,6 +177,99 @@ export function upNextItems(lines: readonly UpNextLine[], money: readonly UpNext
   ];
   const seen = new Set<string>();
   return items.filter((x) => (seen.has(x.key) ? false : (seen.add(x.key), true)));
+}
+
+// ---- Home's messages (round 44): grouped by app, Done, and the figures -------------------------------------------------
+
+/** One app's rows in the messages sheet: the group's title is the app's name, its rows in Up next's order. */
+export type UpNextGroup = { appSlug: string; appName: string; items: UpNextItem[] };
+
+/** The items grouped by app, each group where its app's first item stands (the most urgent app first). */
+export function groupByApp(items: readonly UpNextItem[]): UpNextGroup[] {
+  const groups = new Map<string, UpNextGroup>();
+  for (const x of items) {
+    const g = groups.get(x.appSlug);
+    if (g) g.items.push(x);
+    else groups.set(x.appSlug, { appSlug: x.appSlug, appName: x.appName, items: [x] });
+  }
+  return [...groups.values()];
+}
+
+/** The collapsed tile's first line (founder, 24 Nov): "6 new messages", "1 new message", "All caught up" at none. */
+export function messagesTitle(count: number): string {
+  if (count <= 0) return "All caught up";
+  return `${count} new ${count === 1 ? "message" : "messages"}`;
+}
+
+/** The sheet's done state, once its last row has cleared (V1's, under the bell). */
+export const ALL_CAUGHT_UP = "You're all caught up.";
+
+/**
+ * What Done does to a row (founder, 24 Nov): a to-do is ticked off in its app (`tick`, the app's one tick path) as well
+ * as cleared from the sheet; an alert (Expenses') is only cleared. Either way the toast offers Undo.
+ */
+export type UpNextDone = { key: string; tick: UpNextTick | null };
+
+export function doneAction(item: Pick<UpNextItem, "key" | "tick">): UpNextDone {
+  return { key: item.key, tick: item.tick };
+}
+
+/** The items not yet cleared by Done; `cleared` holds their keys (Undo takes a key back out). */
+export function unclearedItems(
+  items: readonly UpNextItem[],
+  cleared: ReadonlySet<string> | readonly string[],
+): UpNextItem[] {
+  const gone = cleared instanceof Set ? cleared : new Set(cleared as readonly string[]);
+  return items.filter((x) => !gone.has(x.key));
+}
+
+/** Home's three figures (board v59's tiles: Overdue to-dos, To-dos due today, Done today). */
+export type UpNextCounts = { overdue: number; dueToday: number; doneToday: number };
+
+/** A to-do as the figures read it: its day, whether it's done, and when it was ticked. */
+export type CountRow = { date: Ymd | string | null; done: boolean; doneAt?: string | null };
+
+/**
+ * Home's figures, counted from the data, never from what the sheet shows: a Later, a reminder or a cleared alert hides
+ * a row but leaves its count. Overdue: to-dos still to do from before today. Due today: to-dos still to do today, and
+ * the commitments leaving today. Done today: to-dos ticked today (their `doneAt` in the app's zone).
+ */
+export function upNextCounts({
+  todos,
+  commitmentsToday = 0,
+  today,
+}: {
+  todos: readonly CountRow[];
+  commitmentsToday?: number;
+  today: Ymd;
+}): UpNextCounts {
+  let overdue = 0;
+  let dueToday = commitmentsToday;
+  let doneToday = 0;
+  for (const t of todos) {
+    const day = t.date ? t.date.slice(0, 10) : null;
+    if (t.done) {
+      if (t.doneAt && localDayOf(t.doneAt) === today) doneToday++;
+    } else if (day && day < today) overdue++;
+    else if (day === today) dueToday++;
+  }
+  return { overdue, dueToday, doneToday };
+}
+
+/**
+ * The same figures from Home's lines alone (GET /api/home/now), before any reminder or Done hides one: overdue to-dos
+ * (late lines with a yes or no), what's due today (today's to-dos and the commitments leaving today), and `doneToday`
+ * as the caller counted it (the lines hold only what's still to do).
+ */
+export function lineCounts(lines: readonly UpNextLine[], doneToday = 0): UpNextCounts {
+  const shown = lines.filter((l) => l.kind !== "crossed");
+  const keyOf = (l: UpNextLine) => (l.recordId ? `${l.appSlug}:${l.recordId}` : l.id);
+  const once = (ls: UpNextLine[]) => new Set(ls.map(keyOf)).size;
+  return {
+    overdue: once(shown.filter((l) => l.late && l.doneField)),
+    dueToday: once(shown.filter((l) => !l.late && l.kind === "today")),
+    doneToday,
+  };
 }
 
 /** A reminder's hidden items: each key until when (ms since the epoch). */
