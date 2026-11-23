@@ -3,6 +3,7 @@
 // "3 chosen" past two.
 import { act, fireEvent, render, screen } from "@testing-library/react-native";
 import { useState } from "react";
+import { Keyboard, type EmitterSubscription } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 
 import { chosenWords, SelectField } from "@/features/setup/Drawer";
@@ -11,6 +12,16 @@ import { PortalScope } from "@/ui/Portal";
 import { SPACE } from "@/ui/tokens";
 
 const METRICS = { frame: { x: 0, y: 0, width: 390, height: 844 }, insets: { top: 47, bottom: 34, left: 0, right: 0 } };
+type Native = { measureInWindow: jest.Mock };
+type TestNode = { instance?: unknown; parent: TestNode | null };
+/** The mocked native view behind a test ID (as ui/menu.test.tsx finds it). */
+function nativeView(testID: string): Native {
+  let el: TestNode | null = screen.getByTestId(testID, { includeHiddenElements: true }) as unknown as TestNode;
+  while (el && typeof (el.instance as Partial<Native> | null)?.measureInWindow !== "function") el = el.parent;
+  if (!el) throw new Error(`no native view for ${testID}`);
+  return el.instance as Native;
+}
+
 const CATEGORIES = [
   { value: "food", label: "Food" },
   { value: "transport", label: "Transport" },
@@ -92,4 +103,40 @@ test("a row's pull-down opens under it, to its right edge, inside the screen", (
     align: "end",
   });
   expect(low.top).toBe(760 - SPACE.sm - 144);
+});
+
+describe("with the keyboard up", () => {
+  afterEach(() => jest.restoreAllMocks());
+
+  test("a tap puts the keyboard away first, and measures the row only once it has gone", () => {
+    jest.spyOn(Keyboard, "isVisible").mockReturnValue(true);
+    const dismiss = jest.spyOn(Keyboard, "dismiss").mockImplementation(() => {});
+    let gone: (() => void) | undefined;
+    const remove = jest.fn();
+    jest.spyOn(Keyboard, "addListener").mockImplementation(((event: string, cb: () => void) => {
+      if (event === "keyboardDidHide") gone = cb;
+      return { remove } as unknown as EmitterSubscription;
+    }) as unknown as typeof Keyboard.addListener);
+    draw(<One />);
+    const measure = nativeView("cat").measureInWindow;
+    measure.mockClear();
+    fireEvent.press(screen.getByTestId("cat"));
+    expect(dismiss).toHaveBeenCalledTimes(1);
+    // The menu waits, unplaced, while the keyboard goes.
+    expect(measure).not.toHaveBeenCalled();
+    act(() => gone!());
+    expect(measure).toHaveBeenCalledTimes(1);
+    expect(remove).toHaveBeenCalled();
+  });
+
+  test("with no keyboard, it measures the row at once and leaves the keyboard alone", () => {
+    jest.spyOn(Keyboard, "isVisible").mockReturnValue(false);
+    const dismiss = jest.spyOn(Keyboard, "dismiss").mockImplementation(() => {});
+    draw(<One />);
+    const measure = nativeView("cat").measureInWindow;
+    measure.mockClear();
+    fireEvent.press(screen.getByTestId("cat"));
+    expect(dismiss).not.toHaveBeenCalled();
+    expect(measure).toHaveBeenCalledTimes(1);
+  });
 });

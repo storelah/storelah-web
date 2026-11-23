@@ -1340,9 +1340,9 @@ describe("To-do's Recently added", () => {
     expect(screen.queryByText("Entries")).toBeNull();
     const rows = screen.getAllByTestId(/^home-recent-/);
     expect(rows.map((r) => r.props.accessibilityLabel)).toEqual([
-      "Plan the week, added 10 mins ago, Due today at 9 pm",
-      "Call Mum, added 30 mins ago",
-      "Standup, done, added 15th October, Due tomorrow",
+      "Plan the week, added 10 min ago, Due today at 9 pm",
+      "Call Mum, added 30 min ago",
+      "Standup, done, added Yesterday, 9:00 am, Due tomorrow",
     ]);
   });
 

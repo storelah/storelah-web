@@ -125,15 +125,19 @@ export function ago(iso: string | null, now = Date.now()) {
 /** Short weekday names, Sunday first (the order of `Date.getUTCDay`). */
 export const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
+/** How far ahead of `now` a time can be and still read "Just now" (`relativeTime`): five minutes of clock drift. */
+export const JUST_NOW_AHEAD_MS = 5 * 60_000;
+
 /** `relativeTime`'s options: the zone whose calendar "Yesterday" and the weekday are read in (APP_TZ when left out). */
 export type RelativeTimeOptions = { timeZone?: string };
 
 /**
  * A time the person can't change (Added, Last edited, Saved, a notification's), said relative to `now` (R44 §3):
  * "Just now", "5 min ago", "2 hours ago" while it's still the same day, "Yesterday, 8:17 pm", "Fri, 8:17 pm" within 6
- * days, then "13 Nov, 8:17 pm", with the year only when it isn't this year ("13 Nov 2025, 8:17 pm"). A time a little
- * ahead of `now` (a clock running fast) is "Just now"; one later today "Today, 8:17 pm". Editable dates keep their
- * plain form (`formatDate`, `formatDateTime`). Anything that isn't a time is returned as it is.
+ * days, then "13 Nov, 8:17 pm", with the year only when it isn't this year ("13 Nov 2025, 8:17 pm"). A time up to
+ * `JUST_NOW_AHEAD_MS` ahead of `now` is "Just now" too: a server's timestamp read right after a save, or a phone clock
+ * running a little slow. One further ahead, later today, is "Today, 8:17 pm". Editable dates keep their plain form
+ * (`formatDate`, `formatDateTime`). Anything that isn't a time is returned as it is.
  */
 export function relativeTime(
   at: Date | string | number,
@@ -149,9 +153,10 @@ export function relativeTime(
   const wn = zoneWallTime(n, zone);
   const dayNo = (w: WallTime) => Math.round(Date.UTC(w.year, w.month - 1, w.day) / 86_400_000);
   const days = dayNo(wn) - dayNo(wa);
-  const mins = Math.floor((n.getTime() - a.getTime()) / 60_000);
+  const behind = n.getTime() - a.getTime();
+  const mins = Math.floor(behind / 60_000);
   const time = `${wa.hour % 12 || 12}:${pad2(wa.minute)} ${wa.hour < 12 ? "am" : "pm"}`;
-  if (mins < 1 && mins > -1) return "Just now";
+  if (behind < 60_000 && behind >= -JUST_NOW_AHEAD_MS) return "Just now";
   if (days === 0 && mins > 0) {
     if (mins < 60) return `${mins} min ago`;
     const hours = Math.floor(mins / 60);
@@ -163,6 +168,7 @@ export function relativeTime(
     return `${WEEKDAYS[new Date(Date.UTC(wa.year, wa.month - 1, wa.day)).getUTCDay()]}, ${time}`;
   return `${wa.day} ${MONTHS[wa.month - 1]}${wa.year === wn.year ? "" : ` ${wa.year}`}, ${time}`;
 }
+
 const ISO_DAY = /^(\d{4})-(\d{2})-(\d{2})$/;
 
 /**
