@@ -19,7 +19,10 @@ export const LINKS = {
   template: (slug: string) => unbuilt(`/templates/${encodeURIComponent(slug)}`),
   /** One screen of a template's setup, by its step's id. */
   setup: (slug: string, step: string) => unbuilt(`/setup/${encodeURIComponent(slug)}/${encodeURIComponent(step)}`),
-  /** "Change your numbers": What's changed?, or one of its screens. */
+  /**
+   * One screen of a change to an app's numbers, opened from a tile on its Settings. Without a screen, an old link to
+   * What's changed? (retired), which opens Settings.
+   */
   numbers: (slug: string, screen?: string) =>
     unbuilt(`/numbers/${encodeURIComponent(slug)}${screen ? `/${encodeURIComponent(screen)}` : ""}`),
   /** A live voice session with the ingest agent (a build with LiveKit only). */

@@ -1,6 +1,7 @@
 // `weekTiles`: the page's week as seven tiles, four a row with 6 pt between them, Monday first, round, with no eighth
-// (`poc.html` v70 tdWeekTiles, `.wk-tbl`, `.wt`): grey tiles on the page, as v70's week has no card of its own, or white
-// ones on a card's grey (revision 4's week). Each day: its short name ("Today" in the app's ink on today's), then each
+// (the Templates board's tdWeekTiles, `.wk-tbl`, `.wt`): grey tiles on the page, as v70's week has no card of its own, or
+// white ones on a card's grey (revision 4's week). Each day leads with its date, large at the top left (round 41: "the
+// date number above the day … bigger"), its short name under it ("Today" in the app's ink on today's), then each
 // list with to-dos still to do that day, how many and its word, quiet in grey (the darker grey on grey tiles, so it
 // reads at 4.5:1), in the app's ink on the day picked; else a tick, grey with nothing that day, in the app's colour when
 // all are done, read out as "Free" or "All done". Today also has a badge of how many are still to do in the app's colour,
@@ -93,9 +94,20 @@ export function WeekTilesBlock({ node }: BlockProps) {
         ]}
         testID={`tile-${date}`}
       >
-        <Text style={[styles.day, now ? [styles.now, { color: day.todayInk }] : null]}>
-          {now ? String(node.today) : SHORT(date)}
-        </Text>
+        <View>
+          <Text
+            style={[styles.date, small ? styles.dateSmall : null, now ? { color: day.todayInk } : null]}
+            tabular
+            testID={`tile-date-${date}`}
+          >
+            {Number(date.slice(8, 10))}
+          </Text>
+          <Text
+            style={[styles.day, small ? styles.daySmall : null, now ? [styles.now, { color: day.todayInk }] : null]}
+          >
+            {now ? String(node.today) : SHORT(date)}
+          </Text>
+        </View>
         {left.map((l) => (
           <View key={l.label} style={[styles.count, small ? styles.countSmall : null]}>
             <Text style={[styles.n, quiet, small ? styles.nSmall : null, on ? { color: day.todayInk } : null]} tabular>
@@ -193,7 +205,11 @@ const styles = StyleSheet.create({
   spacer: { flex: 1 },
   // The template's phone: a cell is 65 wide there, so its sides come in.
   cellSmall: { paddingHorizontal: 5 },
-  day: { fontFamily: FONTS.regular, fontSize: 16, lineHeight: 20, color: SECONDARY_TEXT },
+  // `.wt .wdn`: the date at 22/26 semibold; `.wt .wn`: the weekday at 13/16 under it. The small phone's are smaller.
+  date: { fontFamily: FONTS.semibold, fontSize: 22, lineHeight: 26, color: COLORS.ink },
+  dateSmall: { fontSize: 15, lineHeight: 18 },
+  day: { fontFamily: FONTS.regular, fontSize: 13, lineHeight: 16, color: COLORS.ink2 },
+  daySmall: { fontSize: 10, lineHeight: 12 },
   now: { fontFamily: FONTS.medium },
   count: { flexDirection: "row", alignItems: "baseline", gap: 4, minWidth: 0 },
   countSmall: { gap: 2 },

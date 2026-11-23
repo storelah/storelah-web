@@ -15,6 +15,8 @@ type KvSchema = {
   "storelah:voiceSpeech": BrowserSpeechSettings;
   /** Up next's items a reminder hides, each key until when (ms since the epoch). */
   "storelah:upNextHidden": Record<string, number>;
+  /** The apps Home's messages leave out ("Show items from"), by slug. */
+  "storelah:upNextOff": Record<string, true>;
 };
 
 export type KvKey = keyof KvSchema;

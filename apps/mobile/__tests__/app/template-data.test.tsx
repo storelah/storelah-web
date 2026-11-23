@@ -12,7 +12,6 @@ import { TO_DO_SPEC } from "@storelah/shared/templates/todo";
 
 import { hasTemplateData, TemplateData } from "@/features/app/TemplateData";
 import { FlowToast, useFlowToast } from "@/features/numbers/FlowToast";
-import { useNumbersDraft } from "@/features/numbers/draft";
 import type { AppBundle } from "@/lib/api/queries/apps";
 import { TickGlyph } from "@/renderer/tree/icons";
 import { useRowTinted } from "@/store/tinted";
@@ -32,6 +31,8 @@ jest.mock("@/lib/api/client", () => {
 });
 const mockPush = jest.fn();
 jest.mock("expo-router", () => ({ useRouter: () => ({ push: mockPush, back: jest.fn() }) }));
+/** Data's "+" and pencil, and a locked row's "Change in Settings": the app's Settings, from a table. */
+const mockSettings = jest.fn();
 
 const { ainaCommands } = require("../../../../packages/shared/test/money-fixtures") as {
   ainaCommands: () => CommandFacts;
@@ -105,6 +106,7 @@ function Page({ table, add }: { table?: string; add?: boolean }) {
         canEdit
         refreshing={false}
         onRefresh={() => {}}
+        onSettings={mockSettings}
       />
       <FlowToast />
     </>
@@ -156,7 +158,6 @@ beforeEach(() => {
   jest.clearAllMocks();
   money = async () => ({ facts });
   useFlowToast.getState().clear();
-  useNumbersDraft.getState().reset();
 });
 
 describe("Data", () => {
@@ -173,7 +174,9 @@ describe("Data", () => {
     expect(screen.getByLabelText("Commitments, locked")).toBeTruthy();
     expect(screen.getByLabelText("Plan, locked")).toBeTruthy();
     expect(screen.getByPlaceholderText("Search Spending")).toBeTruthy();
-    expect(screen.getByLabelText("Add a spend")).toBeTruthy();
+    // "+" opens Settings, where everything is added (`poc.html` dataBar).
+    fireEvent.press(screen.getByLabelText("Add in Settings"));
+    expect(mockSettings).toHaveBeenCalledWith("expenses");
     // By date, then entry, newest first, in the words the prototype shows.
     expect(await screen.findByText("Grab to the office")).toBeTruthy();
     expect(screen.getByText("14.00", HIDDEN)).toBeTruthy();
@@ -191,13 +194,15 @@ describe("Data", () => {
     expect(screen.queryByTestId("data-count")).toBeNull();
   });
 
-  it("a locked table offers Change your numbers, and search finds its computed columns here", async () => {
+  it("a locked table's pencil opens Settings, and search finds its computed columns here", async () => {
     draw(<Page table="commitments" />);
     expect(await screen.findByText("Rent")).toBeTruthy();
     expect(screen.queryByTestId("data-add")).toBeNull();
+    expect(screen.queryByText("Change your numbers")).toBeNull();
     expect(screen.getByPlaceholderText("Search")).toBeTruthy();
-    fireEvent.press(screen.getByTestId("data-change"));
-    expect(mockPush).toHaveBeenCalledWith(`/numbers/${SLUG}`);
+    fireEvent.press(screen.getByLabelText("Change in Settings"));
+    expect(mockSettings).toHaveBeenCalledWith("commitments");
+    expect(mockPush).not.toHaveBeenCalled();
     fireEvent.changeText(screen.getByTestId("data-search"), "no such word");
     expect(await screen.findByText("Nothing matches.")).toBeTruthy();
     fireEvent.changeText(screen.getByTestId("data-search"), "ongoing");
@@ -320,22 +325,22 @@ describe("Drawers", () => {
     expect(screen.getByTestId("row-drawer-loading")).toBeTruthy();
   });
 
-  it("Fix this row goes to the fix screen for a commitment", async () => {
+  it("a commitment's Change in Settings opens Settings from that table", async () => {
     draw(<Page table="commitments" />);
     fireEvent.press(await screen.findByTestId("table-commitments-row-1"));
-    fireEvent.press(await screen.findByTestId("row-fix"));
-    expect(mockPush).toHaveBeenCalledWith(`/numbers/${SLUG}/fix`);
-    expect(useNumbersDraft.getState().fixId).toBe(facts.commitments[0].id);
+    expect(screen.queryByText("Fix this row")).toBeNull();
+    fireEvent.press(await screen.findByTestId("row-settings"));
+    expect(mockSettings).toHaveBeenCalledWith("commitments");
+    expect(screen.queryByTestId("row-drawer")).toBeNull();
   });
 
   it("the first Plan row can't be deleted", async () => {
     draw(<Page table="plan" />);
     fireEvent.press(await screen.findByTestId("table-plan-row-1"));
-    expect(await screen.findByTestId("row-fix")).toBeTruthy();
+    expect(await screen.findByTestId("row-settings")).toBeTruthy();
     expect(screen.queryByTestId("row-delete")).toBeNull();
-    fireEvent.press(screen.getByTestId("row-fix"));
-    expect(mockPush).toHaveBeenCalledWith(`/numbers/${SLUG}/keep`);
-    expect(useNumbersDraft.getState().path).toEqual(["keep"]);
+    fireEvent.press(screen.getByTestId("row-settings"));
+    expect(mockSettings).toHaveBeenCalledWith("plan");
   });
 
   it("deleting a typed row says so, with an Undo", async () => {
