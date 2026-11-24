@@ -4,8 +4,9 @@
  * its order, and its frozen config is refreshed from the spec (`appConfigOf`), so `minCatalogue` names the catalogue the
  * new cards need. Each field of its tables that the spec has (the same key and type) takes the spec's description and
  * options, which the model and the server read when an entry is said: revision 3 of To-do dates a to-do said with no day
- * today. Its rows, its tables' shape and the engine's state never change: the cards read the same figures. Usage:
- * pnpm templates:upgrade. Runs in pnpm release, after templates:seed.
+ * today. A field the spec has and its table doesn't is added, at the spec's position: revision 6 of both templates adds
+ * `notes`, which its rows simply don't hold yet. Its rows, the fields it has and the engine's state never change: the
+ * cards read the same figures. Usage: pnpm templates:upgrade. Runs in pnpm release, after templates:seed.
  *
  * An Expenses app is one setup made (as madeFrom in src/lib/templates/templates.ts finds it: the template's slug, its
  * `setup` in the config, the engine's state, read here across tenants). A To-do app is one adopted as it is, with no
@@ -74,16 +75,28 @@ export async function upgradeTemplateApps(slug: string, spec: TemplateSpec, { lo
       }
       const dropped = stored.filter((c) => !kept.has(c.id)).map((c) => c.id);
       if (dropped.length) await tx.delete(t.components).where(inArray(t.components.id, dropped));
-      // The spec's words and options for the fields it has, as the model and the server read them on a new entry.
+      // The spec's words and options for the fields it has, as the model and the server read them on a new entry; a
+      // field it lacks (a later revision's column, as 6's notes) is added where the spec puts it.
       const tables = await tx.select({ id: t.collections.id, key: t.collections.key }).from(t.collections).where(eq(t.collections.appId, id));
       for (const table of spec.collections) {
         const own = tables.find((c) => c.key === table.key);
         if (!own) continue;
-        for (const f of table.fields)
+        const has = new Set(
+          (await tx.select({ key: t.fields.key }).from(t.fields).where(eq(t.fields.collectionId, own.id))).map((f) => f.key),
+        );
+        for (const [position, f] of table.fields.entries()) {
+          if (!has.has(f.key)) {
+            await tx
+              .insert(t.fields)
+              .values({ tenantId, collectionId: own.id, key: f.key, label: f.label, type: f.type, options: f.options, description: f.description, position })
+              .onConflictDoNothing();
+            continue;
+          }
           await tx
             .update(t.fields)
             .set({ description: f.description, options: f.options })
             .where(and(eq(t.fields.collectionId, own.id), eq(t.fields.key, f.key), eq(t.fields.type, f.type)));
+        }
       }
       await tx.update(t.apps).set({ templateRevision: revision, config: { ...app.config, ...config } }).where(eq(t.apps.id, id));
       return true;
