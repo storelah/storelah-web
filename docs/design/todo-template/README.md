@@ -4,15 +4,16 @@ The founder approved this design on 2026-11-06: "I AM VERY HAPPY WITH THE CURREN
 and revised it over five comment rounds on 9 Nov 2026 (prototype v69). **Build to it. Don't reinterpret it.**
 
 - **The reference is the To-do of [`poc.html`](../expenses-template/poc.html)**, the one prototype that holds both
-  templates (the "Templates" artifact, version 70: v68 with the founder's rounds of 9 Nov, then the board's rounds 11 to
-  35 of 10 to 16 Nov, which give To-do's week its name and Today button, its list as a checklist with a tree, and a
-  preview before edit). Open it in a browser and use
+  templates (the "Templates" board, v60 of 24 Nov: v70, then the board's rounds 36 to 44 of 18 to 24 Nov, which give
+  To-do Settings as its hub, week boxes that lead with the date, dropdowns for List and Type, a Reminders-style When,
+  a Notes field, relative times, and Done in Home's Messages ticking a to-do off). Open it in a browser and use
   the side panel's To-do jumps: Template (`td-template`), Home (`td-home`), To-do (`td-app`), Data (`td-data`) and Empty
   (`td-empty`, To-do with no to-dos; "Start over" brings the sample back). Its code is the `td`-prefixed module:
   `TD_SEED`, `TD_SETS`, `tdInSet`, `tdSummary`, `tdSetList`, `tdWeekTiles`, `tdWeekDots`, `tdWeekLabel`, `tdDayList`,
   `tdWeekCard`, `tdMonthCard`, `tdMonthHead`, `tdMonthPage`, `tdCalSummary`, `tdCalCard`, `tdRecentList`, `tdRecentRow`,
   `tdAgo`, `tdDue`, `tdDataView`, `tdSettingsView`, `tdSheet`, `tdSave`, `tdAct` and `SCREENS.todoTpl`. When this page
   and the prototype disagree, the prototype wins.
+- **v60 is being built**: until its PRs merge, the phone draws v70, and where they differ v60 is the target.
 - **The phone app draws version 70's week and previews** (To-do revision 5, the "Lists and previews" PR: section 11 of
   [`template-foundation.md`](../../architecture/template-foundation.md), [`mobile.md`](../../architecture/mobile.md)
   "Lists and previews"): the week on the page with no card, named "This week" or by its dates with a Today button away
@@ -81,32 +82,36 @@ Expenses' rules hold here too ([its README](../expenses-template/README.md)); th
 ### Home
 
 - **Home's apps page** (`appsGrid`, the side panel's "Home › Apps" jump), first, before Expenses and To-do, where
-  Home opens: as [Expenses' README](../expenses-template/README.md) says it (v70). In Up next, To-do's items are each
-  overdue to-do ("Overdue since 13 Nov", its words red), then each due today ("Today, 8 pm", or "Due today" with no
-  time), and tomorrow's ("Due tomorrow") once today holds nothing, no to-do and no commitment leaving; each a card with
-  To-do, its title, and Done, which ticks it. To-do's card is its orange palette: how many are due on the nearest day
-  with any ("4 due today", "1 due tomorrow", "1 due Tue 17", never an overdue one) and that day's first to-do behind a
-  ring that ticks it, else "Open list". At 08:00 one line is stored in Notifications, "4 due today", while something
-  is.
+  Home opens: as [Expenses' README](../expenses-template/README.md) says it (v60). In Messages, To-do's items are each
+  overdue to-do ("Overdue since 13 Nov", its words red), then each due today ("Due today, 8 pm", or "Due today" with no
+  time), and tomorrow's ("Due tomorrow") once today holds nothing, no to-do and no commitment leaving. In the sheet
+  they sit under "To-do", each row its status and time and its title, never "To-do" again. **Done** ticks the row's
+  ring and also ticks the to-do off in To-do: "Done, and ticked off in To-do · Undo", and Undo puts both back. Later
+  hides it for a while. To-do's card is its orange palette: "5" / "this week", how many are still to do this week, and
+  "Add a to-do +", which opens the New to-do drawer in one tap. At 08:00 one line is stored in Notifications, "4 due
+  today", while something is.
 - One slide per app, as Expenses: To-do's slide is the summary, the week, the dots and "Open ›", then the receipt.
 - **The summary**, below, as on the app page: a count tapped opens To-do's page with its set shown in the week's fold.
 - **The week**, below, with no card of its own.
-- **Recently added** (`tdRecentList`), on the receipt: "Recently added" in Expenses' "Entries" type, with no count.
-  One continuous list of every to-do, newest added first, Work and Personal together: no toggle, no day groups, no
-  ticks. Each row: the title; under it how long ago it was added ("Just now", "10 mins ago", "12 hours ago", then "14th
-  November" once a day has passed); on the right "Due today", "Due tomorrow" or "Due 20th Nov" with its time small under
-  it, and nothing when undated. Done ones stay, struck through. A tap opens the row's preview. "Nothing added yet" when
-  empty.
-  The receipt is To-do's orange, all its text white.
+- **Recently added** (`tdRecentList`), on the receipt: "Recently added" in Expenses' "Entries" type, with no count. One
+  continuous list of every to-do, newest added first, Work and Personal together: no toggle, no day groups, no ticks.
+  Each row: the title; under it when it was added, as a relative time ("Just now", "10 min ago", "2 hours ago",
+  "Yesterday, 8:17 pm", "Fri, 8:17 pm", then "13 Nov, 8:17 pm"); on the right "Due today", "Due tomorrow" or "Due 20th
+  Nov" with its time small under it, and nothing when undated. Done ones stay, struck through. A tap opens the row's
+  preview. "Nothing added yet" when empty. The receipt is To-do's orange, all its text white.
 - **The floating bar** fades into the receipt's colour, blue to orange as Home moves from Expenses to To-do.
 
 ### To-do → Overview
 
 The header is Expenses', in To-do's orange: the bar (back, Connect Claude, the gear for Settings, each a glass
-button), then the big title "To-do" and "Overview | Data", white on the orange; scrolled, the bar keeps an orange glass.
-Then the summary, the week and the month. The layout is the template's: no column editing, no card removal or reorder.
-**Settings** lists Work and Personal with how many to-dos each holds, Claude ("Connected" or "Not connected") and "Made
-from: To-do template".
+button), then the title "To-do" in Large Title (34/41 bold, the buttons level) and "Overview | Data", white on the
+orange; scrolled, the bar keeps an orange glass. Then the summary, the week and the month. The layout is the
+template's: no column editing, no card removal or reorder.
+
+**Settings** is To-do's hub, as Expenses' is: **Add**, two sticker tiles in To-do's oranges, **Work** ("Meetings and
+tasks", a laptop) and **Personal** ("Errands and plans", a potted plant), each opening the New to-do drawer on that
+list; **Connections** (Claude, "Connected" or "Not connected"); **About** (Template version, Author, Created, Storage
+used); and a red **Delete app** with its alert and Undo.
 
 **The summary** (`tdSummary`), first on the app page and on To-do's Home slide, plain on the page (not a card).
 
@@ -132,17 +137,19 @@ from: To-do template".
 - **Header**, in Expenses' pay-month header type: the month the week's Thursday is in ("November", 26/32 semibold),
   under it with no gap "This week" for this one, else its dates, "16 – 22 Nov" or "26 Oct – 1 Nov" (15/20 grey), as
   Calendar and Health name a week; away from this week a small **Today** button 10 px beside them (24 high, radius 12,
-  600 13/24 in To-do's ink on 14% of its orange) brings it back, today picked and folded. ‹ › of 32 px (grey) level
-  with the month. Two weeks back to four ahead, by the arrows and Today only, gliding to the week: the week takes no
-  swipe, so a sideways swipe on it moves Home to the next app, and on the app page it does nothing.
-- **Seven grey tiles**, four a row: Mon to Thu, then Fri to Sun, with no eighth. 6 px between them across and down,
-  radius 12, no borders or hairlines, `--surface` on the page's white. Each day: the short day ("Mon", regular, `--ink-3`; "Today" in
-  To-do's orange ink at weight 500), then for each list with to-dos still to do that day, its number and its word ("2
-  Work", "2 Personal") in light grey (`--ink-3i`), in To-do's orange ink on the day picked; else a plain tick centred
-  under the day: grey with nothing that day, To-do's orange when all are done, read out as "Free" or "All done". On the
-  grey tiles a day's counts take the darker grey (`--ink-3`, 4.9:1) until it's picked. Today
-  also has an orange badge (white number, 20 px, a 2 px ring of the card's grey) of how many are still to do, sitting on
-  the tile's top-right corner, 6 px out (not on the template's small phone, which has no room for it).
+  600 13/24 in To-do's ink on 14% of its orange) brings it back, today picked and folded. ‹ › sit in the grid's eighth
+  place, under Sunday's row's end: two halves of one grey tile, held still while the weeks glide. Two weeks back to four
+  ahead, by the arrows and Today only, gliding to the week: the week takes no swipe, so a sideways swipe on it moves
+  Home to the next app, and on the app page it does nothing.
+- **Seven grey tiles**, four a row: Mon to Thu, then Fri to Sun, and the arrows' tile eighth. 6 px between them across
+  and down, radius 12, no borders or hairlines, `--surface` on the page's white. Each day leads with its date at its top
+  left (22/26 semibold), the short day under it (13/16, `--ink-3`; "Today" in To-do's orange ink), then for each list
+  with to-dos still to do that day, its number and its word ("2 Work", "2 Personal") in light grey (`--ink-3i`), in
+  To-do's orange ink on the day picked; else a plain tick centred under the day: grey with nothing that day, To-do's
+  orange when all are done, read out as "Free" or "All done". On the grey tiles a day's counts take the darker grey
+  (`--ink-3`, 4.9:1) until it's picked. Today also has an orange badge (white number, 20 px, a 2 px ring of the card's
+  grey) of how many are still to do, sitting on the tile's top-right corner, 6 px out (not on the template's small
+  phone, which has no room for it).
 - **The picked tile** takes a soft orange fill (12% of To-do's orange over white), no ring. Today is picked by default,
   its list folded; another week picks nothing; back on this week, today is picked again, folded.
 - **No dots or segment line** under the tiles (v70; revision 4's week, until upgraded, keeps its dots and its card).
@@ -186,7 +193,8 @@ bar (Expenses' calendar keeps its own).
 
 Tabs Work and Personal, each with its count. Columns: Work's What, Type, When, Done; Personal's What, When, Done. When is
 the day with its time ("15 November, 8 pm"); Done is a tick. Open ones first, then by day and time, undated last. The
-bottom bar: "Search Work" (or Personal) and a round add button for the tab's list. A row opens its drawer. "No matches"
+bottom bar: "Search Work" (or Personal) and a round "+" that goes to Settings; a to-do saved from there comes back to
+Data, on the list it went to, the new row highlighted ("Saved to Work"). A row opens its preview. "No matches"
 or "Nothing here yet" when empty.
 
 ### The preview (`tdView`, `viewSheet`)
@@ -195,18 +203,26 @@ A tap on a to-do, wherever it is (the week, a set, the month, Recently added, Da
 same design as every template's rows (the founder, 15 and 16 Nov): a band in To-do's palette (#cc5803 with a shade on
 its text side, the four lighter oranges as rings from its top-right corner) holding a glass ✕, a white Edit pill in the
 band's orange, "To-do", and the title (22/28 semibold, white) with the to-do's white tick before it, which ticks it (the
-title struck through, the tick popping). Under the band only **When** ("Today, 8 pm", "Overdue · Fri 13 November" in
-red; nothing when undated). "Show more" folds the rest: **Type** (Work only), **Saved in** "To-do › Work" and **Added**
-"10 mins ago"; it stays open while the sheet is. **Edit** swaps the drawer below in, in place; its ✕ and Save come back
-to the preview ("Saved"), and the dimmed background closes the sheet.
+title struck through, the tick popping). Under the band only **When** ("Today, 8 pm", "Overdue since 13 Nov" in red;
+nothing when undated) and **Notes** when it has any, its label over the words. "Show more" folds the rest: **Type**
+(Work only), **Saved in** "To-do › Work" and **Added** as a relative time ("2 hours ago"); it stays open while the sheet
+is. **Edit** swaps the drawer below in, in place; its ✕ and Save come back to the preview ("Saved"), and the dimmed
+background closes the sheet.
 
 ### The drawer (`tdSheet`)
 
-"New to-do" or "Edit to-do", in To-do's orange (Save and the chips picked): **What** (placeholder "Dentist"), **List**
-chips (Work, Personal; a change moves the to-do), **Type** chips for Work only (Meeting, Email, Task, Idea; Task by
-default), **When**: a date and a time, with a "No date" chip that clears both. A time with no date takes today. Save
-says "Saved to Work" for a new one, "Saved" for an edit; an empty What says "Say what it is." under it. Edit has Delete,
-with "Deleted" and Undo. A tick says "Done" with Undo.
+"New to-do" or "Edit to-do", in To-do's orange (Save): **What** (placeholder "Dentist"), then dropdown rows (44 tall,
+the label left, the value and an up-down chevron right, a pull-down menu with the chosen one ticked): **List** (Work,
+Personal; a change moves the to-do) and **Type** for Work only (Meeting, Email, Task, Idea; Task by default).
+
+- **When**, after Apple Reminders: one row, "When" on the left and "No date", "Tue, 24 Nov" or "Tue, 24 Nov, 8:00 pm"
+  on the right. A tap opens a small panel under it: a **Date** switch (off is no date) with "Today" and "Tomorrow"
+  pills over the date when on; then a **Time** switch (off is date only) with the time when on; Clear and Done. A time
+  with no date takes today.
+- **Notes:** "Notes", "Add details", a multi-line field of 1 to 4 lines, growing.
+
+Save says "Saved to Work" for a new one, "Saved" for an edit; an empty What says "Say what it is." under it. Edit has
+Delete, with "Deleted" and Undo. A tick says "Done" with Undo.
 
 ## Visual values
 
@@ -232,10 +248,11 @@ with "Deleted" and Undo. A tick says "Done" with Undo.
   padding 0 9; the upcoming tint 26% when picked. Nothing to show: 20/26 semibold, "Speak into the app" 16/22 `--ink-3`
   4 px under it, the 28 px wave in `--ink-3i` 12 px under that.
 - **The week's tiles**: `--surface` tiles on the page (v70: no card), radius 12, 6 px apart, no lines. Tiles at least 88
-  high, padding 9/7. The day 16/20 regular `--ink-3` ("Today" weight 500 in To-do's ink); a count's number 15 semibold,
-  its word 12/18, both `--ink-3` on the grey, both To-do's ink on the day picked; a tick 14 px in a 24 px box, centred
-  under the day. Today's badge 20 high, at least 20 wide, radius 10, 11 px semibold, at top −6 and right −6 of the tile,
-  ringed 2 px in `--surface`. The template's small phone leaves the badge out. The day 12 px under the tiles.
+  high, padding 9/7. The date 22/26 semibold in ink, the day under it 13/16 `--ink-3` ("Today" in To-do's ink); a
+  count's number 15 semibold, its word 12/18, both `--ink-3` on the grey, both To-do's ink on the day picked; a tick 14
+  px in a 24 px box, centred under the day. Today's badge 20 high, at least 20 wide, radius 10, 11 px semibold, at top
+  −6 and right −6 of the tile, ringed 2 px in `--surface`. The template's small phone leaves the badge out. The day 12
+  px under the tiles.
 - **Glass buttons** (back, Claude, the gear): Expenses' glass; on the orange header, a frosted white (80%) with dark
   icons.
 - **The day list** (and a set, in its place): its head at least 52 high, the weekday (or "Overdue" in `--c-over`, or
