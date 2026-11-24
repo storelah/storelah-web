@@ -626,7 +626,7 @@ body.anno .cno { display: block; }
 .w-more { display: grid; place-items: center; width: 44px; height: 44px; margin: -8px -10px -8px 0; border: 0; border-radius: 22px; background: none; color: var(--df-ink-2); cursor: pointer; }
 .w-more svg { width: 22px; height: 22px; fill: currentColor; }
 .w-more:focus-visible, .w-tick:focus-visible, .w-tile:focus-visible, .w-row-later:focus-visible { outline: 2px solid var(--df-ink); outline-offset: 2px; }
-/* the tile: the stacked-cards glyph, "6 new messages" in the label's bold, the newest title under it */
+/* the tile: the stacked-cards glyph and "6 new messages" in the label's bold, nothing under it (round 45: "Just 6 new messages") */
 .w-tile { display: grid; grid-template-columns: 40px minmax(0, 1fr) auto; align-items: center; gap: 12px; width: 100%; border: 0; text-align: left; cursor: pointer; color: var(--df-ink); font: inherit; }
 .w-glyph { width: 32px; height: 32px; fill: var(--brand-ink); }
 .w-tile-tx { display: grid; min-width: 0; }
@@ -4172,7 +4172,7 @@ table.ltable { table-layout: fixed; border-collapse: separate; border-spacing: 0
   }
   let sheetState = {};
   // ---- Home's Messages widget (round 44: the one chosen design) ----
-  // Collapsed: a tile, "6 new messages" over the newest item's title. A tap opens the Messages sheet: every item,
+  // Collapsed: a tile reading just "6 new messages" (round 45). A tap opens the Messages sheet: every item,
   // grouped by app. Done ticks the circle and clears the row, with Undo; on a to-do it also ticks it off in To-do.
   // Later (the Remind me times) is a left swipe or a long press on a row, and each row's accessibility action.
   // One feed, from the TEMPLATES registry, the most urgent first, filtered by "Show items from".

@@ -329,6 +329,53 @@ test("a Work to-do shows its list and type as badges; one undated shows no due d
   expect(screen.getByTestId("preview-badge-List")).toHaveTextContent("Personal");
 });
 
+test("VoiceOver hears a badge's label before its words, unless the words already say it", async () => {
+  const rows = (row: object) => ({ pages: [{ rows: [row], nextCursor: null }], pageParams: [null] });
+  const deck = { ...callMum, id: "w2", data: { what: "Pricing deck", type: "task", date: "2026-11-15", done: false } };
+  draw("work", { kind: "row", id: "w2" }, (c) => c.setQueryData(qk.collectionRows("col-work"), rows(deck)));
+  await screen.findByTestId("row-preview");
+  expect(screen.getByTestId("preview-badge-Due").props.accessibilityLabel).toBe("Due today");
+  expect(screen.getByTestId("preview-badge-List").props.accessibilityLabel).toBe("List, Work");
+  expect(screen.getByTestId("preview-badge-Type").props.accessibilityLabel).toBe("Type, Task");
+});
+
+test("an app still on revision 6's preview (labelled rows, Saved in) draws it, a late When in red, until it upgrades", async () => {
+  const config = bundle.app.config as { data: Record<string, { view?: unknown }> };
+  const current = config.data.personal.view;
+  // Revision 6's To-do preview, as an app's stored config held it before templates-upgrade.
+  config.data.personal.view = {
+    title: "what",
+    tick: "done",
+    rows: [
+      { when: { date: "date", time: "time" }, label: "When" },
+      { field: "notes", label: "Notes" },
+    ],
+    more: [
+      { meta: "saved_in", label: "Saved in" },
+      { meta: "added", label: "Added" },
+    ],
+  };
+  try {
+    const rows = (row: object) => ({ pages: [{ rows: [row], nextCursor: null }], pageParams: [null] });
+    const late = {
+      ...callMum,
+      id: "p3",
+      data: { what: "Renew road tax", date: "2026-11-13", done: false, notes: "At Pos" },
+    };
+    draw("personal", { kind: "row", id: "p3" }, (c) => c.setQueryData(qk.collectionRows("col-personal"), rows(late)));
+    await screen.findByTestId("row-preview");
+    expect(screen.getByTestId("row-preview-title")).toHaveTextContent("Renew road tax");
+    expect(screen.queryByTestId("row-preview-badges")).toBeNull();
+    expect(screen.getByTestId("preview-When")).toHaveTextContent("Overdue since 13 Nov");
+    expect(StyleSheet.flatten(screen.getByTestId("preview-When").props.style).color).not.toBe(COLORS.ink2);
+    expect(screen.getByTestId("preview-Notes")).toHaveTextContent("At Pos");
+    fireEvent.press(screen.getByText("Show more"));
+    expect(screen.getByText("Saved in: To-do › Personal")).toBeTruthy();
+  } finally {
+    config.data.personal.view = current;
+  }
+});
+
 test("the preview's tick ticks it, as every tick does, and shows it done at once", async () => {
   draw("personal", { kind: "row", id: "p1" });
   await screen.findByTestId("row-preview");

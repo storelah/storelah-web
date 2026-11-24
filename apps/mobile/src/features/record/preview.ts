@@ -1,7 +1,6 @@
 // What a row's preview says (`poc.html` viewSheet, tdView, entry-view, round 45), from its table's `data.view`: its
 // title, a to-do's done or an entry's amount, its plain lines (a note), its badges ("Food", "Due today, 8 pm"), and the
 // rest under "Show more" ("Last edited: 5 hr ago"). Pure, so it is tested alone.
-import { APP_TZ, localIso } from "@storelah/shared/clock";
 import { clockTime, relativeTime } from "@storelah/shared/format";
 import { addDays, dayMonth } from "@storelah/shared/money/ymd";
 import { isYes } from "@storelah/shared/records/filters";
@@ -49,12 +48,6 @@ function todoDay(date: string, today: string): string {
   return `${WEEKDAYS[new Date(`${date}T00:00:00Z`).getUTCDay()]} ${dayMonth(date)}`;
 }
 
-/** The time of day a stored moment was, on the app zone's clock: "1.23 pm" (`poc.html` timeWord). */
-function timeOfDay(iso: string): string {
-  const [h, m] = localIso(APP_TZ, new Date(iso)).slice(11, 16).split(":").map(Number);
-  return `${h % 12 || 12}.${String(m).padStart(2, "0")} ${h < 12 ? "am" : "pm"}`;
-}
-
 const dateOf = (value: unknown): string | null =>
   typeof value === "string" && /^\d{4}-\d{2}-\d{2}/.test(value) ? value.slice(0, 10) : null;
 
@@ -77,8 +70,13 @@ function lineOf(spec: TableViewRow, row: TableRow, view: TableView, ctx: ViewCon
     return line(spec.label, `${lead}${at}`);
   }
   if ("logged" in spec) {
-    const day = dayWord(dateOf(row.data[spec.logged]), ctx.today);
-    return line(spec.label, row.createdAt && day ? `${day}, ${timeOfDay(row.createdAt)}` : day);
+    // The day only, as the board's dayWordY: "Today", "Yesterday", "Thu 5 Nov", with its year when not this one.
+    const date = dateOf(row.data[spec.logged]);
+    const day = dayWord(date, ctx.today);
+    return line(
+      spec.label,
+      date && day && date.slice(0, 4) !== ctx.today.slice(0, 4) ? `${day} ${date.slice(0, 4)}` : day,
+    );
   }
   if ("meta" in spec) {
     switch (spec.meta) {

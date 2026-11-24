@@ -29,9 +29,9 @@ import { COLORS, FONTS, ON_BAND, RINGS, SECONDARY_TEXT, useLook, useUpNextInk } 
 
 import type { RowViewModel, ViewLine } from "./preview";
 
-/** A late to-do's due badge: the red mixed a fifth toward the ink, on a tenth of the red (`poc.html` `.tbadge.over`). */
+/** A late to-do's due badge: the red mixed a fifth toward the ink, on 12% of the red (`poc.html` `.tbadge.late`). */
 const LATE = mixHex(COLORS.over, COLORS.ink, 0.8);
-const LATE_FILL = mixHex(COLORS.over, COLORS.bg, 0.1);
+const LATE_FILL = mixHex(COLORS.over, COLORS.bg, 0.12);
 /** A badge's fill: the ink at 7% over the page's grey (`poc.html` `.tbadge`). */
 const BADGE_FILL = mixHex(COLORS.ink, COLORS.surface, 0.07);
 /** The tick's pop and the fold's turn. */
@@ -151,13 +151,14 @@ function Tick({ done, onTick, testID }: { done: boolean; onTick?: () => void; te
   );
 }
 
-/** A badge: only its words; a late to-do's in red. */
+/** A badge: only its words, a late to-do's in red; VoiceOver hears its label first ("List, Work") unless they say it. */
 function Badge({ line }: { line: ViewLine }) {
+  const said = line.text.toLowerCase().includes(line.label.toLowerCase());
   return (
     <View
       style={[styles.badge, line.late ? styles.badgeLate : null]}
       accessible
-      accessibilityLabel={line.text}
+      accessibilityLabel={said ? line.text : `${line.label}, ${line.text}`}
       testID={`preview-badge-${line.label}`}
     >
       <Text style={[styles.badgeWords, line.late ? styles.badgeWordsLate : null]} numberOfLines={1} tabular>
@@ -232,7 +233,11 @@ export function RowPreview({
           ) : null}
         </View>
         {model.rows.map((line) => (
-          <Text key={line.label} style={styles.words} testID={`preview-${line.label}`}>
+          <Text
+            key={line.label}
+            style={[styles.words, line.late ? styles.badgeWordsLate : null]}
+            testID={`preview-${line.label}`}
+          >
             {line.text}
           </Text>
         ))}

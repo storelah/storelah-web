@@ -111,9 +111,9 @@ test("an entry a page read already holds opens at once as its preview, with noth
   expect(screen.getByTestId("row-preview-app")).toHaveTextContent("Expenses");
   expect(screen.getByTestId("row-preview-title")).toHaveTextContent("Roti");
   expect(screen.getByTestId("row-preview-amount")).toHaveTextContent("RM 32.00");
-  // Its badges, only their words: its category, then when it was spent, at the time it was added; no tick on a spend.
+  // Its badges, only their words: its category, then the day it was spent (the board's dayWordY, no time); no tick on a spend.
   const badges = within(screen.getByTestId("row-preview-badges"));
-  expect(badges.getAllByText(/./).map((t) => t.props.children)).toEqual(["Food", "Thu 5 Nov, 12.00 pm"]);
+  expect(badges.getAllByText(/./).map((t) => t.props.children)).toEqual(["Food", "Thu 5 Nov"]);
   expect(screen.queryByText("Category")).toBeNull();
   expect(screen.queryByText("When")).toBeNull();
   expect(screen.queryByLabelText("Mark done")).toBeNull();

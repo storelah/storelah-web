@@ -291,7 +291,8 @@ const KEYBOARD_GONE_MS = 400;
 
 /**
  * A choice of a few, or of several (`multiple`), as one row (R44 §2): its label over it, as every field's (round 45:
- * "How come category doesnt have label field?"), then the row with the chosen value and an up-down chevron. A tap opens its pull-down under it (PickMenu), a tick on each chosen option. With the keyboard up (What
+ * "How come category doesnt have label field?"), then the row with the chosen value and an up-down chevron. A tap
+ * opens its pull-down under it (PickMenu), a tick on each chosen option. With the keyboard up (What
  * starts typing), the tap puts it away first and measures the row once it has gone and the sheet has settled, so the
  * menu never opens behind the keyboard or where the row was.
  */

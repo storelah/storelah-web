@@ -17,6 +17,7 @@ import { AINA_ANSWERS, EXPENSES_V2 } from "../../packages/shared/test/expenses-v
 import * as TODO_R1 from "../../packages/shared/test/todo-r1";
 import * as TODO_R4 from "../../packages/shared/test/todo-r4";
 import { TO_DO_SPEC, WEEK_CARD } from "@storelah/shared/templates/todo";
+import { appConfigOf } from "@storelah/shared/templates/spec";
 
 const url = process.env.TEST_DATABASE_URL;
 const skip = url ? false : "set TEST_DATABASE_URL to a migrated throwaway Postgres to run it";
@@ -337,5 +338,48 @@ describe("upgrading template apps", { skip }, () => {
       assert.deepEqual(await fieldsOf(), fieldsAfter);
       assert.deepEqual(await snapshot(tenantId, appId), after);
     }
+  });
+
+  test("revision 6 to 7 brings To-do round 45's previews and forms in place, and keeps its to-dos", async () => {
+    const slug = await lib.storelahRow(`test-upgrade-r7-${randomUUID().slice(0, 8)}`, TO_DO_SPEC);
+    slugs.push(slug);
+    const { tenantId, appId } = await todoRevisionOne(slug);
+    await lib.upgradeTemplateApps(slug, TO_DO_SPEC, { log: false });
+    // Put back to how revision 6 left each list: its preview's labelled rows (When, Notes) and Saved in under Show
+    // more, notes last in its form, and Data's When column with no label of its own.
+    type Table = { columns: Record<string, unknown>[]; add: { fields: { field: string }[] }; view?: unknown };
+    const data = ((await snapshot(tenantId, appId)).app.config as { data: Record<string, Table> }).data;
+    const r6 = Object.fromEntries(
+      Object.entries(data).map(([k, table]) => [
+        k,
+        {
+          ...table,
+          columns: table.columns.map((c) => ("when" in c ? { when: c.when } : c)),
+          add: { ...table.add, fields: [...table.add.fields.filter((f) => f.field !== "notes"), ...table.add.fields.filter((f) => f.field === "notes")] },
+          view: {
+            title: "what",
+            tick: "done",
+            rows: [{ when: { date: "date", time: "time" }, label: "When" }, { field: "notes", label: "Notes" }],
+            more: [...(k === "work" ? [{ field: "type" }] : []), { meta: "saved_in", label: "Saved in" }, { meta: "added", label: "Added" }],
+          },
+        },
+      ]),
+    );
+    await lib.withTenant(
+      tenantId,
+      async (tx) => {
+        const [app] = await tx.select().from(lib.t.apps).where(lib.eq(lib.t.apps.id, appId));
+        await tx.update(lib.t.apps).set({ templateRevision: 6, config: { ...app.config, data: r6 } }).where(lib.eq(lib.t.apps.id, appId));
+      },
+      { actor: "app" },
+    );
+    const before = await snapshot(tenantId, appId);
+    assert.deepEqual(await lib.upgradeTemplateApps(slug, TO_DO_SPEC, { log: false }), [appId]);
+    const after = await snapshot(tenantId, appId);
+    assert.equal(after.app.templateRevision, TO_DO_SPEC.revision);
+    assert.deepEqual((after.app.config as { data: unknown }).data, (appConfigOf(TO_DO_SPEC) as { data: unknown }).data);
+    // Its cards and to-dos stay as they were.
+    assert.deepEqual(after.components, before.components);
+    assert.deepEqual(after.records, before.records);
   });
 });
