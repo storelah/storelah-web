@@ -276,6 +276,27 @@ exports[`Text renders every variant 1`] = `
     style={
       [
         {
+          "fontFamily": "Geist-SemiBold",
+          "fontSize": 34,
+          "letterSpacing": -0.6,
+          "lineHeight": 41,
+        },
+        undefined,
+        {
+          "color": "#0a0a0a",
+        },
+        undefined,
+        undefined,
+      ]
+    }
+  >
+    largeTitle
+  </Text>,
+  <Text
+    allowFontScaling={true}
+    style={
+      [
+        {
           "fontFamily": "Geist-Regular",
           "fontSize": 16,
           "lineHeight": 22,

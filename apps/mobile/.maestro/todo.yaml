@@ -52,8 +52,15 @@ tags: [todo]
 - tapOn: "Data"
 - assertVisible:
     id: "data-tab-work"
+# Data's "+" opens Settings; its Work tile, the add drawer. Saved, it comes back to Work.
 - tapOn:
     id: "data-add"
+- extendedWaitUntil:
+    visible:
+      id: "settings-add-work"
+    timeout: 10000
+- tapOn:
+    id: "settings-add-work"
 - extendedWaitUntil:
     visible: "New to-do"
     timeout: 10000
@@ -66,9 +73,15 @@ tags: [todo]
     id: "row-what"
 - inputText: "Book flights"
 - hideKeyboard
-# A time with no day: the wheel opens on 9 am, and the to-do is today's.
+# When opens its panel: Date on is today, Time on is 9 am on its wheel, and Done closes it.
+- tapOn:
+    id: "row-when"
+- tapOn:
+    id: "row-when-date"
 - tapOn:
     id: "row-when-time"
+- tapOn:
+    id: "row-when-done"
 - scrollUntilVisible:
     element:
       id: "row-save"

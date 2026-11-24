@@ -1,6 +1,7 @@
-// "Change your numbers" (docs/design/expenses-template/README.md, `poc.html` SCREENS.change and its neighbours): What's
-// changed? with its rows from config, Money every month and its sheets, and the step kinds setup runs, with what a step's
-// `change` key says differently. Each ends in one command to the engine, which works it out again on save.
+// "Change your numbers" (docs/design/expenses-template/README.md, `poc.html` pickChange and its screens): Money every
+// month and its sheets, and the step kinds setup runs, with what a step's `change` key says differently, each opened from
+// a tile on the app's Settings (open-change.ts). Each ends in one command to the engine, which works it out again on save,
+// and goes back to Settings, or to the Data table Data's "+" or pencil came from (settings-hub.ts). Back ends that errand.
 import { useRouter } from "expo-router";
 import { randomUUID } from "expo-crypto";
 import { useMemo, useRef, useState, type ReactNode } from "react";
@@ -11,16 +12,14 @@ import { applyCommand, previewChange, type ChangeDraft, type CommandFacts } from
 import {
   commitmentDraft,
   nextLandingLine,
-  openChange,
   sourceAmount,
-  sourcesLine,
   stopWheel,
   whenWheel,
   type DraftCommitment,
   type WheelFor,
 } from "@storelah/shared/money/draft";
 import { nameKey, type RepeatSource } from "@storelah/shared/money/schedule";
-import { payMonth, rm as rmSen, rmExact } from "@storelah/shared/money/values";
+import { rm as rmSen, rmExact } from "@storelah/shared/money/values";
 import { dayMonth, dayWord, type MonthDay, type Ymd } from "@storelah/shared/money/ymd";
 import { setupText, setupValue, setupValues, type ListRow, type SetupScope } from "@storelah/shared/templates/setup";
 import type {
@@ -39,6 +38,7 @@ import { Wheel } from "@/features/setup/Wheel";
 import { failureText } from "@/lib/api/client";
 import { useAppBundle } from "@/lib/api/queries/apps";
 import { useMoneyFacts, useNumbers, type MoneyCommand } from "@/lib/api/queries/money";
+import { leaveHub, takeHubReturn } from "@/features/app/settings-hub";
 import { LINKS } from "@/lib/links";
 import { Banner } from "@/ui/Banner";
 import { haptic } from "@/ui/haptics";
@@ -100,15 +100,27 @@ function Loaded({ slug, children }: { slug: string; children: (config: Frozen, f
   );
 }
 
-/** Saving ends a change: back to the app on the table it changed, saying so. With nothing changed, back where she was. */
+/**
+ * Saving ends a change, saying so: back to Settings, where its tile is (`poc.html` finishChange); or, when Data's "+" or
+ * pencil began it, to Data on the table it changed (with nothing changed, the one it began on), its rows tinted.
+ */
 function useFinish(slug: string, config: Frozen) {
   const router = useRouter();
   const say = useFlowToast((s) => s.say);
-  const origin = useNumbersDraft((s) => s.origin);
   return (message: string, table?: keyof TemplateEngine["tables"]) => {
     say(message);
+    const from = takeHubReturn(slug);
     const key = table ? config.engine?.tables[table] : undefined;
-    router.dismissTo(key ? LINKS.app(slug, "data", key) : LINKS.app(slug, origin?.view, origin?.table));
+    router.dismissTo(from ? LINKS.app(slug, "data", key ?? from) : LINKS.app(slug, "structure"));
+  };
+}
+
+/** Back, from a step or a sheet: ends the errand Data's "+" began (`poc.html` act "back"). */
+function useBack() {
+  const router = useRouter();
+  return () => {
+    leaveHub();
+    router.back();
   };
 }
 
@@ -172,55 +184,6 @@ function PickRow({
   );
 }
 
-/** What's changed? */
-export function WhatsChanged({ slug }: { slug: string }) {
-  return (
-    <Loaded slug={slug}>{(config, facts) => <WhatsChangedBody slug={slug} config={config} facts={facts} />}</Loaded>
-  );
-}
-
-function WhatsChangedBody({ slug, config, facts }: { slug: string; config: Frozen; facts: CommandFacts }) {
-  const router = useRouter();
-  const open = useNumbersDraft((s) => s.open);
-  const rows = config.change?.rows ?? [];
-  const now = payMonth(facts, currentPm(facts.state, facts.today));
-  const scope: SetupScope = {
-    money: { sourcesLine: sourcesLine(facts) },
-    now: { commitments: ringgit(now.commitments), keepPct: now.keepPct },
-  };
-  const tap = (row: (typeof rows)[number]) => {
-    if (row.opens === "addMoney") {
-      router.dismissTo(LINKS.app(slug, "data", config.engine?.tables.moneyIn, true));
-      return;
-    }
-    if (row.opens === "sources") {
-      router.push(LINKS.numbers(slug, "monthly"));
-      return;
-    }
-    if (row.path?.length) {
-      open(slug, openChange(facts), row.path);
-      router.push(LINKS.numbers(slug, row.path[0]));
-    }
-  };
-  return (
-    <FlowScreen onBack={() => router.back()} testID="numbers-changed">
-      <Question title="What's changed?" />
-      <View style={styles.picks}>
-        {rows.map((row, i) => (
-          <PickRow
-            key={row.title}
-            title={row.title}
-            sub={row.sub ? setupText(row.sub, scope) : undefined}
-            onPress={() => tap(row)}
-            last={i === rows.length - 1}
-            testID={`numbers-row-${i}`}
-          />
-        ))}
-      </View>
-    </FlowScreen>
-  );
-}
-
 /** One screen of a change, by its name. */
 export function ChangeScreen({ slug, screen }: { slug: string; screen: string }) {
   return (
@@ -245,21 +208,22 @@ type Body = { slug: string; config: Frozen; facts: CommandFacts };
 
 /** A screen, source or row that isn't there any more, with a way back. */
 function Gone() {
-  const router = useRouter();
-  return <NotHere onBack={() => router.back()} />;
+  const back = useBack();
+  return <NotHere onBack={back} />;
 }
 
 /** Back through a change. Its steps count the screens it has. */
 function useChrome(here: string) {
-  const router = useRouter();
+  const back = useBack();
   const path = useNumbersDraft((s) => s.path);
   const at = path.indexOf(here);
-  return { onBack: () => router.back(), step: path.length > 1 && at >= 0 ? at + 1 : 0, total: path.length };
+  return { onBack: back, step: path.length > 1 && at >= 0 ? at + 1 : 0, total: path.length };
 }
 
 /** Money every month: each source, and "Add another". */
 function Monthly({ slug, config, facts }: Body) {
   const router = useRouter();
+  const back = useBack();
   const forSource = useNumbersDraft((s) => s.forSource);
   const [sheet, setSheet] = useState<RepeatSource | null>(null);
   const [adding, setAdding] = useState(false);
@@ -271,7 +235,7 @@ function Monthly({ slug, config, facts }: Body) {
     router.push(LINKS.numbers(slug, screen));
   };
   return (
-    <FlowScreen onBack={() => router.back()} testID="numbers-monthly">
+    <FlowScreen onBack={back} testID="numbers-monthly">
       <Question title="Money every month" />
       <View style={styles.picks}>
         {facts.sources.map((s, i) =>
@@ -604,7 +568,7 @@ function Keep({ slug, config, step }: Body & { step: PercentStep }) {
 
 /** "Fix this row" on a commitment: every value of the row, corrected where it stands. */
 function FixCommitment({ slug, config, facts }: Body) {
-  const router = useRouter();
+  const back = useBack();
   const finish = useFinish(slug, config);
   const fixId = useNumbersDraft((s) => s.fixId);
   const { send, error, sending } = useSend(slug);
@@ -633,7 +597,7 @@ function FixCommitment({ slug, config, facts }: Body) {
   };
   return (
     <FlowScreen
-      onBack={() => router.back()}
+      onBack={back}
       scroll
       testID="numbers-fix"
       foot={<Cta label="Save" loading={sending} onPress={save} testID="fix-save" />}

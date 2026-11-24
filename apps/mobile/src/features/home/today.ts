@@ -2,9 +2,9 @@
 // its Today card reads, what that card lists, and the words a capture row shows. No React, so it is tested alone.
 import type { ResponseOf } from "@storelah/shared/api/contracts";
 import { MONTH_NAMES } from "@storelah/shared/clock";
-import { clockTime, formatDate, formatValue } from "@storelah/shared/format";
+import { clockTime, formatDate, formatValue, relativeTime } from "@storelah/shared/format";
 import { dayKey, dayLabel, timeOfDay } from "@storelah/shared/logs/days";
-import { addDays, dayWord as ordinal, monthName, monthShort } from "@storelah/shared/money/ymd";
+import { addDays, dayWord as ordinal, monthShort } from "@storelah/shared/money/ymd";
 import { isYes } from "@storelah/shared/records/filters";
 import { listsOf } from "@storelah/shared/templates/data-view";
 import type { TableRow, UpcomingRow } from "@storelah/shared/records/component-data";
@@ -97,20 +97,12 @@ export function homeRecent(
   return recent && lists.length ? { recent, lists } : null;
 }
 
-const MINUTE = 60_000;
-
 /**
- * How long ago a row was added, at `now` (ms): "Just now", "10 mins ago", "12 hours ago", then its day ("14th
- * November") once a day has passed (`poc.html` tdAgo).
+ * When a row was added, relative to `now` (ms), as every read-only time reads (R44 section 3, the shared
+ * `relativeTime`): "Just now", "10 min ago", "2 hours ago", "Yesterday, 8:17 pm", "Fri, 8:17 pm", then "13 Nov, 8:17 pm".
  */
 export function addedAgo(addedAt: string, now: number): string {
-  const m = Math.floor((now - Date.parse(addedAt)) / MINUTE);
-  const h = Math.floor(m / 60);
-  if (m < 1) return "Just now";
-  if (m < 60) return `${m} min${m > 1 ? "s" : ""} ago`;
-  if (h < 24) return `${h} hour${h > 1 ? "s" : ""} ago`;
-  const day = dayKey(addedAt);
-  return `${ordinal(Number(day.slice(8, 10)))} ${monthName(day)}`;
+  return relativeTime(addedAt, now);
 }
 
 /** When a to-do is due against `today`: "Due today", "Due tomorrow", else "Due 20th Nov" (`poc.html` tdDue). */

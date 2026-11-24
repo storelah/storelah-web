@@ -74,7 +74,7 @@ test("is the route the Add card opens", () => {
 test("heads the page with Templates and its line, then Storelah's templates in their palettes, Expenses first", () => {
   show();
   expect(screen.getByRole("header")).toHaveTextContent("Templates");
-  expect(StyleSheet.flatten(screen.getByRole("header").props.style)).toMatchObject({ fontSize: 32, lineHeight: 38 });
+  expect(StyleSheet.flatten(screen.getByRole("header").props.style)).toMatchObject({ fontSize: 34, lineHeight: 41 });
   expect(screen.getByText("Ready-made apps. Pick one and start adding.")).toBeOnTheScreen();
   const expenses = screen.getByTestId("templates-card-personal-finance");
   const todo = screen.getByTestId("templates-card-todo");

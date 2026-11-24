@@ -17,9 +17,6 @@ type NumbersDraft = {
   day: MonthDay;
   /** The row "Fix this row" corrects. */
   fixId: string | null;
-  /** Where on the app's page she came from, for "Nothing changed" to take her back. */
-  origin: { view: string; table?: string } | null;
-  comeFrom: (view: string, table?: string) => void;
   /** The screens of this change, for its steps. */
   path: readonly string[];
   open: (slug: string, base: ChangeOpening, path: readonly string[], fixId?: string) => void;
@@ -37,8 +34,6 @@ export const useNumbersDraft = create<NumbersDraft>()((set) => ({
   amount: 0,
   day: 1,
   fixId: null,
-  origin: null,
-  comeFrom: (view, table) => set({ origin: { view, table } }),
   path: [],
   open: (slug, base, path, fixId) =>
     set({ slug, base, commits: base.commits, keep: base.keep, path, sourceId: null, amount: 0, fixId: fixId ?? null }),

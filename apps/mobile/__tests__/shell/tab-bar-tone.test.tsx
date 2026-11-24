@@ -36,6 +36,8 @@ jest.mock("expo-status-bar", () => {
   return { StatusBar: ({ style }: { style?: string }) => <RNText>{`status:${style}`}</RNText> };
 });
 jest.mock("@/features/capture/Veil", () => ({ DockVeil: () => null }));
+let mockBand = true;
+jest.mock("@/features/logs/ground", () => ({ useNotificationsOnBand: () => mockBand }));
 jest.mock("@/lib/activity", () => ({ useActivityHeartbeat: () => {} }));
 // The bar's Unsaved count reads the capture log; these tests draw no bar of their own.
 jest.mock("@/lib/api/queries/captures", () => ({ useUnsavedCount: () => 0 }));
@@ -138,6 +140,7 @@ describe("the floating bar", () => {
 
 describe("the status bar over Notifications", () => {
   it("is light on its black, and gives way to the root's dark text over the recording veil and off the tab", () => {
+    mockBand = true;
     renderRouter(routes, { initialUrl: "/notifications" });
     expect(screen.getByText("status:light")).toBeOnTheScreen();
 
@@ -150,5 +153,12 @@ describe("the status bar over Notifications", () => {
     act(() => router.push("/apps"));
     expect(screen.getByText("home")).toBeOnTheScreen();
     expect(screen.queryByText("status:light")).toBeNull();
+  });
+
+  it("keeps the root's dark text on the light page (light mode)", () => {
+    mockBand = false;
+    renderRouter(routes, { initialUrl: "/notifications" });
+    expect(screen.queryByText("status:light")).toBeNull();
+    mockBand = true;
   });
 });

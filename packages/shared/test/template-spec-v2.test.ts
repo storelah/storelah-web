@@ -6,6 +6,8 @@ import type { BlocksConfig } from "../src/registry/types/blocks";
 import { minCatalogueOf } from "../src/blocks/check";
 import { appConfigOf, checkTemplateSpec, migrateSpecComponents, needsSetup, tableRulesOf, toBlueprint, type TemplateSpec } from "../src/templates/spec";
 import { TO_DO_SPEC } from "../src/templates/todo";
+import { AINA_SPENDING } from "../src/templates/expenses-sample";
+import { limSample } from "../src/templates/todo-sample";
 import { EXPENSES_V2 } from "./expenses-v2";
 import { defaultSpecs } from "./seeded";
 
@@ -184,7 +186,7 @@ test("a When column joins a date field with a field for its time", () => {
 
 test("a row's preview reads fields of its own table: a title, an amount or a tick, and its lines", () => {
   // poc.html v70 viewSheet: every template previews a row before its form.
-  assert.deepEqual(TO_DO_SPEC.collections.map((c) => [c.key, c.data?.view?.tick, c.data?.view?.rows.length]), [["work", "done", 1], ["personal", "done", 1]]);
+  assert.deepEqual(TO_DO_SPEC.collections.map((c) => [c.key, c.data?.view?.tick, c.data?.view?.rows.length]), [["work", "done", 2], ["personal", "done", 2]]);
   assert.deepEqual(EXPENSES_V2.collections.filter((c) => c.data?.view).map((c) => [c.key, c.data!.view!.amount]), [["expenses", "amount"], ["income", "amount"]]);
   const spec = copy(TO_DO_SPEC);
   spec.collections[1].data!.view = { title: "how", tick: "what", rows: [{ when: { date: "time" }, label: "When" }, { logged: "done", label: "When" }], more: [{ field: "type" }] };
@@ -203,4 +205,41 @@ test("a preview's added times are one for each of its rows", () => {
   const spec = { ...copy(TO_DO_SPEC), preview: { today: "2026-11-15", records: { work: [{ what: "Standup" }] }, added: { work: ["2026-11-15T09:00:00+08:00", "2026-11-15T09:30:00+08:00"] } } };
   assert.ok(errorsOf(spec).includes("preview.added.work: one time for each of preview.records.work"));
   assert.ok(errorsOf({ ...spec, preview: { ...spec.preview, added: { work: ["yesterday"] } } }).includes("preview.added.work[0]: yesterday is not a time"));
+});
+
+test("revision 6: both templates' rows take a note, a few lines that may stay empty, shown in the preview when it has one", () => {
+  const notes = (spec: TemplateSpec, table: string) => {
+    const col = spec.collections.find((c) => c.key === table)!;
+    return {
+      field: col.fields.find((f) => f.key === "notes"),
+      add: col.data?.add?.fields.find((f) => f.field === "notes"),
+      view: col.data?.view?.rows.find((r) => "field" in r && r.field === "notes"),
+    };
+  };
+  assert.equal(EXPENSES_V2.revision, 6);
+  assert.equal(TO_DO_SPEC.revision, 6);
+  const spend = notes(EXPENSES_V2, "expenses");
+  assert.equal(spend.field?.type, "text");
+  assert.deepEqual(spend.add, { field: "notes", label: "Note", placeholder: "What was it for?", max: 400, lines: 4 });
+  assert.deepEqual(spend.view, { field: "notes", label: "Note" });
+  for (const list of ["work", "personal"]) {
+    const todo = notes(TO_DO_SPEC, list);
+    assert.equal(todo.field?.type, "text");
+    assert.deepEqual(todo.add, { field: "notes", label: "Notes", placeholder: "Add details", max: 400, lines: 4 });
+    assert.deepEqual(todo.view, { field: "notes", label: "Notes" });
+  }
+  // Two sample spends and two sample to-dos carry one, so the field shows.
+  assert.deepEqual(
+    AINA_SPENDING.filter((r) => r.notes).map((r) => r.item),
+    ["Teh tarik", "Chicken rice"],
+  );
+  const lim = limSample();
+  assert.deepEqual(
+    [...lim.work.rows, ...lim.personal.rows].filter((r) => r.notes).map((r) => r.what),
+    ["Fix the login bug on Android", "Email Aisyah the pricing deck"],
+  );
+  // A text field's `lines` is a few, never one.
+  const one = copy(TO_DO_SPEC);
+  one.collections[0].data!.add!.fields.find((f) => f.field === "notes")!.lines = 1;
+  assert.ok(errorsOf(one).length > 0);
 });
