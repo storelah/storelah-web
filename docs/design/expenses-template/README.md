@@ -301,22 +301,26 @@ Each step keeps its checks:
 
 ### Drawers
 
-**A row's preview comes first** (v70 `viewSheet`, the same in every template; the founder's of 15 and 16 Nov): a typed
-spend or money-in row, opened from Home's receipt, the calendar day's spending or Data, shows read only. A band in
-Expenses' palette (#03045e, the four lighter steps as rings from its top-right corner) holds a glass ✕, a white Edit
-pill in the navy, "Expenses", and what it was with how much after it (22/28 semibold, white: `Nasi lemak RM 8.50`).
-Under it only what matters: a spend's **Date** ("Sun 25 Oct"), **Category** and **Note** when it has one; money in's
-**Date**. "Show more" folds the rest (money in's **Added by**, **Saved in** "Expenses › Spending" or "Expenses › Money
-in", **Last edited** as a relative time), and stays open while the sheet is. **Edit** swaps the drawer in, in place; its
-✕ and Save come back to the preview, Delete closes it, and the dimmed background always closes it. While the row is on
-its way the sheet holds the preview's shape, shimmering. Rows the app added and locked rows open as below, with no
+**A row's preview comes first** (v70 `viewSheet`, the same in every template; the founder's of 15 and 16 Nov, and of
+25 Nov, round 45: "just show the values"): a typed spend or money-in row, opened from Home's receipt, the calendar
+day's spending or Data, shows read only. A band in Expenses' palette (#03045e, the four lighter steps as rings from its
+top-right corner) is the header only: a glass ✕, "Expenses" (17/22 semibold, white, centred) and a white Edit pill in
+the navy. Under it the values with no labels: what it was on the left and how much on the right (22/28 bold:
+`Chicken rice  RM 6.70`), then a spend's **Note** as plain words when it has one, then badges (`.tbadge`): a spend's
+category and day ("Food", "Today"), money in's day ("Sun 30 Aug"), a commitment's "Day 1 each month", "From Mar 2026"
+and "Ongoing". "Show more", on the right, opens "Last edited: 5 hr ago" (and money in's "Added by: You"), and stays
+open while the sheet is. No "Saved in", and no labelled rows. **Edit** swaps the drawer in, in place; its ✕ and Save
+come back to the preview, Delete closes it, and the dimmed background always closes it. While the row is on its way
+the sheet holds the preview's shape, shimmering. Rows the app added and locked rows open as below, with no
 preview.
 
 Sheet over a scrim, radius 28 at the top. Save in `--paper`, its words by `readableOn`. Text fields have **no rings**: a
 filled field that darkens while typing, a red ring only on error.
 
-- **A choice is a dropdown row**, never a chip group: Category is one 44 tall row in the field's style, its label left
-  and the chosen value with an up-down chevron right. A tap opens an iOS pull-down menu anchored to the row (the Remind
+- **A choice is a dropdown row**, never a chip group: Category is one 44 tall row in the field's style, its label above
+  it as every field's (round 45, founder: "How come category doesnt have label field?"), the row holding only the
+  chosen value and an up-down chevron. A spend's form reads What, Amount, Note, Category: Note comes right after the
+  name and amount, in forms and previews. A tap opens an iOS pull-down menu anchored to the row (the Remind
   me menu's style), the chosen one ticked. A field that takes several values keeps a tick on each and reads "Food,
   Transport" (or "3 chosen").
 - **Note:** a multi-line field, "Note", "What was it for?", 1 to 4 lines, growing. The preview shows it under the main

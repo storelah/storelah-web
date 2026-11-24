@@ -200,26 +200,27 @@ or "Nothing here yet" when empty.
 ### The preview (`tdView`, `viewSheet`)
 
 A tap on a to-do, wherever it is (the week, a set, the month, Recently added, Data), opens it read only first, in the
-same design as every template's rows (the founder, 15 and 16 Nov): a band in To-do's palette (#cc5803 with a shade on
-its text side, the four lighter oranges as rings from its top-right corner) holding a glass ✕, a white Edit pill in the
-band's orange, "To-do", and the title (22/28 semibold, white) with the to-do's white tick before it, which ticks it (the
-title struck through, the tick popping). Under the band only **When** ("Today, 8 pm", "Overdue since 13 Nov" in red;
-nothing when undated) and **Notes** when it has any, its label over the words. "Show more" folds the rest: **Type**
-(Work only), **Saved in** "To-do › Work" and **Added** as a relative time ("2 hours ago"); it stays open while the sheet
-is. **Edit** swaps the drawer below in, in place; its ✕ and Save come back to the preview ("Saved"), and the dimmed
-background closes the sheet.
+same design as every template's rows (the founder, 15 and 16 Nov; round 45, 25 Nov: "just show the values"). A band in
+To-do's palette (#cc5803 with a shade on its text side, the four lighter oranges as rings from its top-right corner) is
+the header only: a glass ✕, "To-do" (17/22 semibold, white, centred) and a white Edit pill. Under it the values with
+no labels: the tick and the title (22/28 bold; the tick ticks it, the title struck through, the tick popping), then
+the **Notes** as plain words when it has any, then badges (`.tbadge`): the due date ("Due today, 8 pm"; "Overdue
+since 13 Nov" in red words), the list ("Work") and a Work to-do's type ("Task"). "Show more", on the right, opens
+"Added: 2 hours ago" and "Last edited: …"; it stays open while the sheet is. **Edit** swaps the drawer below in, in
+place; its ✕ and Save come back to the preview ("Saved"), and the dimmed background closes the sheet.
 
 ### The drawer (`tdSheet`)
 
-"New to-do" or "Edit to-do", in To-do's orange (Save): **What** (placeholder "Dentist"), then dropdown rows (44 tall,
-the label left, the value and an up-down chevron right, a pull-down menu with the chosen one ticked): **List** (Work,
-Personal; a change moves the to-do) and **Type** for Work only (Meeting, Email, Task, Idea; Task by default).
+"New to-do" or "Edit to-do", in To-do's orange (Save): **What** (placeholder "Dentist"), then **Notes** (round 45: notes
+come right after the title), then dropdown rows (44 tall, every label above its field as What's, the row holding the
+value and an up-down chevron, a pull-down menu with the chosen one ticked): **List** (Work, Personal; a change moves
+the to-do) and **Type** for Work only (Meeting, Email, Task, Idea; Task by default).
 
-- **When**, after Apple Reminders: one row, "When" on the left and "No date", "Tue, 24 Nov" or "Tue, 24 Nov, 8:00 pm"
-  on the right. A tap opens a small panel under it: a **Date** switch (off is no date) with "Today" and "Tomorrow"
+- **Due date** (round 45: a to-do's date is its "Due date" everywhere), after Apple Reminders: "Due date" above one row
+  reading "No date", "Tue, 24 Nov" or "Tue, 24 Nov, 8:00 pm". A tap opens a small panel under it: a **Date** switch (off is no date) with "Today" and "Tomorrow"
   pills over the date when on; then a **Time** switch (off is date only) with the time when on; Clear and Done. A time
   with no date takes today.
-- **Notes:** "Notes", "Add details", a multi-line field of 1 to 4 lines, growing.
+- **Notes:** "Notes", "Add details", a multi-line field of 1 to 4 lines, growing, right under What.
 
 Save says "Saved to Work" for a new one, "Saved" for an edit; an empty What says "Say what it is." under it. Edit has
 Delete, with "Deleted" and Undo. A tick says "Done" with Undo.
