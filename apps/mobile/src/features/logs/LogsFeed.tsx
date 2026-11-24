@@ -1,7 +1,9 @@
 // The Notifications feed (web notifications/NotificationsFeed.tsx): what was said or typed and the money engine's lines,
-// grouped by day like a phone's notifications, one text row per entry named for the app it went into ("Unsaved" when none)
-// with one quiet status, and an unread dot for what arrived since the last visit. Days are labelled against the server's clock (`now`
-// on the first /api/captures page). A row opens its detail sheet (app/capture/[id].tsx). `entry`
+// one plain text row per entry named for the app it went into ("Unsaved" when none) with one quiet status, no tile and
+// no dot (`board-v59`, round 37). A pill switch under the title picks Today (one list), Coming up or Past (each under
+// its days' headings), and the header's "Pick a day" sheet goes to a day's view and to that day (tabs.ts). Days are
+// labelled against the server's clock (`now` on the first /api/captures page), and a row's time, which nobody edits,
+// reads relative to it (relativeTime, R44 section 3: "41 min ago", "Yesterday, 8:17 pm"). A row opens its detail sheet (app/capture/[id].tsx). `entry`
 // (storelah://notifications?entry=<id>) scrolls to that row, highlights it and opens it, once per link. With `app` (an
 // app id) it is that app's Recordings view: only its entries, so no app name on each, and no unread dots, since a visit
 // to one app is not a visit to Notifications. Its colours follow the ink it is drawn in (dark on Notifications).
@@ -17,7 +19,8 @@ import {
   type NativeSyntheticEvent,
 } from "react-native";
 
-import { timeOfDay } from "@storelah/shared/logs/days";
+import { relativeTime } from "@storelah/shared/format";
+import { dayKey } from "@storelah/shared/logs/days";
 import { NOTIFICATION_LOAD_FAILED } from "@storelah/shared/logs/notification";
 
 import { heldSaveLine, useHeldSaves } from "@/features/capture/held/saves";
@@ -25,17 +28,35 @@ import { fullDate } from "@/renderer/tree/days";
 import { LINKS } from "@/lib/links";
 import { isNotice, serverNow, useFeed, type FeedRow, type NoticeFeedRow } from "@/lib/api/queries/captures";
 import { isUnread, useLogsVisit } from "@/store/logs-visit";
+import { Segmented } from "@/renderer/blocks/Segmented";
+import { useNotificationsDay } from "@/store/notifications-day";
 import { Banner } from "@/ui/Banner";
 import { Skeleton } from "@/ui/Skeleton";
 import { Text } from "@/ui/Text";
 import { SPACE, useInk } from "@/ui/tokens";
 
-import { DayHeader, LogRow, dayItems, type DayItem } from "./LogRow";
+import { DayHeader, LogRow, dayItems } from "./LogRow";
 import { notificationOf, titleOf } from "./marks";
+import {
+  DAY_NONE,
+  NOTIFICATION_TABS,
+  TAB_EMPTY,
+  dayIndex,
+  tabItems,
+  tabOfDay,
+  type NotificationTab,
+  type TabItem,
+} from "./tabs";
 import { useWatchCaptures } from "./watch";
 
 export type CaptureRow = Exclude<FeedRow, NoticeFeedRow>;
-type Item = DayItem<FeedRow>;
+/** A list item: a day's heading, a row, a picked day with nothing on it, and on Notifications the switch, held at the
+ * top as the list scrolls under it, and what a view says when it is empty or loading. */
+type Item =
+  | TabItem<FeedRow>
+  | { type: "switch"; key: string }
+  | { type: "empty"; key: string; text: string }
+  | { type: "loading"; key: string };
 
 /** Where a row sits in the list: a capture by when it happened, an app row by its live date. */
 const rowAt = (row: FeedRow) => (isNotice(row) ? row.shownAt : row.createdAt);
@@ -82,7 +103,47 @@ export function LogsFeed({
 
   const rows = useMemo(() => data?.pages.flatMap((p) => p.rows) ?? [], [data]);
   const now = serverNow(data) ?? new Date(dataUpdatedAt).toISOString();
-  const items = useMemo(() => dayItems(rows, rowAt, new Date(now)), [rows, now]);
+  const today = dayKey(now);
+  // Notifications' view and the day picked from its sheet (an app's Recordings has neither: one list by day).
+  const [tab, setTab] = useState<NotificationTab>("today");
+  const picked = useNotificationsDay((s) => s.picked);
+  const pickSeq = useNotificationsDay((s) => s.seq);
+  const offer = useNotificationsDay((s) => s.offer);
+  // The view moves on its own twice: to the day picked in the sheet, and, for a link to an entry, to the view its day
+  // falls in once its row is loaded. Both are adjusted as the render sees them change (not in an effect), from the
+  // pick the screen mounted with, so an earlier visit's pick moves nothing.
+  const [mountSeq] = useState(() => useNotificationsDay.getState().seq);
+  const entryRow = entry ? rows.find((r) => r.id === entry) : undefined;
+  const entryTab = !scoped && entryRow ? tabOfDay(dayKey(rowAt(entryRow)), today) : null;
+  const [seen, setSeen] = useState<{ entryTab: NotificationTab | null; seq: number }>({
+    entryTab: null,
+    seq: mountSeq,
+  });
+  if (!scoped && (entryTab !== seen.entryTab || pickSeq !== seen.seq)) {
+    const next =
+      pickSeq !== seen.seq && picked
+        ? tabOfDay(picked, today)
+        : entryTab && entryTab !== seen.entryTab
+          ? entryTab
+          : tab;
+    setSeen({ entryTab, seq: pickSeq });
+    if (next !== tab) setTab(next);
+  }
+  const items = useMemo((): Item[] => {
+    if (scoped) return dayItems(rows, rowAt, new Date(now));
+    const list = tabItems(rows, rowAt, new Date(now), tab, picked);
+    const body: Item[] = isPending
+      ? [{ type: "loading", key: "loading" }]
+      : data && !list.length
+        ? [{ type: "empty", key: `empty-${tab}`, text: TAB_EMPTY[tab] }]
+        : list;
+    return [{ type: "switch", key: "switch" }, ...body];
+  }, [scoped, rows, now, tab, picked, isPending, data]);
+  // The sheet shows a dot under each day with something on it, from what is loaded.
+  const days = useMemo(() => [...new Set(rows.map((r) => dayKey(rowAt(r))))], [rows]);
+  useEffect(() => {
+    if (!scoped) offer(days, today);
+  }, [scoped, days, today, offer]);
   // Entries still being worked on (here, on the web or another device) flip to their outcome while the screen is open.
   const processing = useMemo(
     () => rows.flatMap((c) => (!isNotice(c) && c.status === "processing" ? [c.id] : [])),
@@ -128,6 +189,9 @@ export function LogsFeed({
       return () => {
         sub.remove();
         record();
+        // A day picked is this visit's: next time Notifications opens on Today, with no empty day left in its list.
+        // (The day sheet opening blurs it before the pick, so the pick it brings back stays.)
+        if (!scoped) useNotificationsDay.getState().clear();
       };
     }, [markVisited, refetch, scoped]),
   );
@@ -150,6 +214,18 @@ export function LogsFeed({
   }, [entry, open]);
 
   const listRef = useRef<FlashListRef<Item>>(null);
+  // A day picked in the sheet, once its view shows: that day at the top (Today's view from its top).
+  const jumped = useRef(mountSeq);
+  const pickedIndex = picked
+    ? tabOfDay(picked, today) === "today"
+      ? 0
+      : dayIndex(items as TabItem<FeedRow>[], picked)
+    : -1;
+  useEffect(() => {
+    if (scoped || !picked || pickSeq === jumped.current || pickedIndex < 0 || tabOfDay(picked, today) !== tab) return;
+    jumped.current = pickSeq;
+    void listRef.current?.scrollToIndex({ index: pickedIndex, animated: true, viewPosition: 0 });
+  }, [scoped, picked, pickSeq, pickedIndex, tab, today]);
   const scrolledTo = useRef<string | null>(null);
   const entryIndex = entry ? items.findIndex((i) => i.type === "row" && i.row.id === entry) : -1;
   useEffect(() => {
@@ -164,17 +240,45 @@ export function LogsFeed({
   const extraData = useMemo(() => ({ visitStart, saves }), [visitStart, saves]);
   const renderItem = useCallback(
     ({ item }: { item: Item }) => {
+      if (item.type === "switch")
+        return (
+          <View style={[styles.switch, { backgroundColor: ink.bg }]}>
+            <Segmented large options={NOTIFICATION_TABS} value={tab} onChange={setTab} testID="notifications-switch" />
+          </View>
+        );
+      if (item.type === "loading")
+        return (
+          <View testID="logs-loading" style={styles.pad}>
+            {[0, 1, 2].map((i) => (
+              <Skeleton key={i} height={56} />
+            ))}
+          </View>
+        );
+      if (item.type === "empty")
+        return (
+          <Text tone="ink3" style={styles.empty} testID="notifications-empty">
+            {item.text}
+          </Text>
+        );
       if (item.type === "header") return <DayHeader label={item.label} />;
+      if (item.type === "none")
+        return (
+          <Text tone="ink3" style={styles.none} testID={`notifications-none-${item.day}`}>
+            {DAY_NONE}
+          </Text>
+        );
       const c = item.row;
       if (isNotice(c)) {
-        // `poc.html` notifications: its line, and under it the date of the row it's about. Nothing opens.
+        // A row as any other (`board-v59` .nrow): its app and when, then its line. Nothing opens. In an app's own
+        // Recordings it keeps its larger words, the date of the row it's about under them.
         return (
           <LogRow
             testID={`notice-${c.id}`}
+            label={scoped ? undefined : c.appName}
             title={c.text}
-            meta={c.date ? fullDate(c.date) : timeOfDay(c.shownAt)}
+            meta={c.date ? fullDate(c.date) : relativeTime(c.shownAt, now)}
             divider={!item.last}
-            line
+            line={scoped}
           />
         );
       }
@@ -187,7 +291,7 @@ export function LogsFeed({
           testID={`log-${c.id}`}
           label={scoped ? undefined : save && save.state !== "failed" ? save.appName : n.app}
           title={titleOf(c)}
-          meta={timeOfDay(c.createdAt)}
+          meta={relativeTime(c.createdAt, now)}
           status={saving ?? (n.status ? { state: n.state, text: n.status } : undefined)}
           action={save?.state === "failed" ? { label: "Try again", onPress: save.retry } : undefined}
           unread={!scoped && isUnread(c.createdAt, visitStart)}
@@ -197,7 +301,7 @@ export function LogsFeed({
         />
       );
     },
-    [visitStart, entry, scoped, open, saves],
+    [visitStart, entry, scoped, open, saves, tab, ink.bg, now, setTab],
   );
 
   // The spinner answers a pull only: a background refetch (an invalidation, a remount, Try Again) refreshes quietly.
@@ -226,9 +330,13 @@ export function LogsFeed({
       }),
     [fetchNextPage],
   );
+  // Today and Coming up need no older pages once the loaded ones reach back before today; Past and Recordings page on.
+  const oldest = rows.at(-1);
+  const wantsMore = scoped || tab === "past" || !oldest || dayKey(rowAt(oldest)) >= today;
   const onEndReached = useCallback(() => {
-    if (hasNextPage && !isFetchNextPageError && failedOn.current !== data) loadMore({ cancelRefetch: false });
-  }, [hasNextPage, isFetchNextPageError, data, loadMore]);
+    if (wantsMore && hasNextPage && !isFetchNextPageError && failedOn.current !== data)
+      loadMore({ cancelRefetch: false });
+  }, [wantsMore, hasNextPage, isFetchNextPageError, data, loadMore]);
 
   return (
     <FlashList
@@ -289,8 +397,9 @@ export function LogsFeed({
             ))}
           </View>
         ) : data ? (
+          // Only an app's Recordings comes here empty: Notifications' list always holds its switch.
           <Text tone="ink2" style={styles.pad}>
-            {scoped ? "Nothing said yet. Tap the orb and talk; it saves into this app." : "Nothing yet."}
+            Nothing said yet. Tap the orb and talk; it saves into this app.
           </Text>
         ) : null
       }
@@ -300,6 +409,12 @@ export function LogsFeed({
 
 const styles = StyleSheet.create({
   top: { paddingHorizontal: SPACE.md, gap: SPACE.md },
+  // `.n-seg`: 14 above the switch, 9 under it, on the page's own ground so rows pass under it.
+  switch: { paddingHorizontal: SPACE.md, paddingTop: 14, paddingBottom: 9 },
+  // `.n-empty`: 40 above and below, centred, 17/22 in the quiet ink.
+  empty: { paddingVertical: 40, textAlign: "center", fontSize: 17, lineHeight: 22 },
+  // `.n-none`: 15/20, under its day's heading.
+  none: { paddingHorizontal: SPACE.md, fontSize: 15, lineHeight: 20 },
   pad: { padding: SPACE.md, gap: SPACE.md },
   footer: { paddingHorizontal: SPACE.md, paddingVertical: SPACE.sm },
 });

@@ -126,12 +126,15 @@ export function savedAt(key: string): number | null {
 
 // ---- The wave the bar rides (`poc.html` cjCreate): two swells across the card, about 6 pt either way ----
 
-/** The bar's box: its height, the line it swings about, how far it swings, and its ends' inset (the round caps). */
+/**
+ * The bar's box: its height, the line it swings about, how far it swings, and its ends' inset: half the 10 pt stroke, so
+ * its round caps reach the card's 16 pt edges (`cjCreate`: 5 to W - 5), where the percentage and the last word end.
+ */
 export const WAVE_BOX = 40;
 export const WAVE_MID = 20;
 export const WAVE_SWING = 6;
 export const WAVE_SWELLS = 2;
-export const WAVE_INSET = 8;
+export const WAVE_INSET = 5;
 /** Straight pieces the wave is drawn with. */
 export const WAVE_STEPS = 72;
 

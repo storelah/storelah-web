@@ -1,5 +1,6 @@
-// To-do's drawer (`poc.html` tdSheet): "New to-do" and "Edit to-do", its List chips moving a row between Work and
-// Personal, Type for Work only, When as a day and a time with "No date", and "Say what it is." for an empty What. A
+// To-do's drawer (`poc.html` tdSheet, R44 §2 and §5): "New to-do" and "Edit to-do", its List row's pull-down moving a row
+// between Work and Personal, Type for Work only, When as one row opening Date and Time switches, and "Say what it is."
+// for an empty What. A
 // to-do opens as its preview first (v70 tdView): To-do's band with its tick and title, When, and "Show more"; Edit
 // swaps in the form in place, and its ✕ and Save come back to the preview.
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -49,6 +50,11 @@ const callMum = {
 };
 /** From its preview to its form. */
 const edit = async () => fireEvent.press(await screen.findByTestId("row-preview-edit"));
+/** Picks `value` from the pull-down of the row `testID`. */
+const pick = (testID: string, value: string) => {
+  fireEvent.press(screen.getByTestId(testID));
+  fireEvent.press(screen.getByTestId(`${testID}-menu-${value}`));
+};
 const sent = () =>
   fetchMock.mock.calls
     .map(([url, init]) => [String(url).replace(/^https?:\/\/[^/]+/, ""), init as RequestInit | undefined] as const)
@@ -93,17 +99,136 @@ test("a new to-do starts in its list: What, List, Type for Work only, then When 
   draw("personal", { kind: "add" });
   expect(screen.getByText("New to-do")).toBeTruthy();
   expect(screen.getByPlaceholderText("Dentist")).toBeTruthy();
-  expect(screen.getByTestId("row-list-personal").props.accessibilityState).toMatchObject({ selected: true });
+  expect(screen.getByLabelText("List, Personal")).toBeTruthy();
   expect(screen.queryByText("Type")).toBeNull();
-  expect(screen.getByTestId("row-when-none").props.accessibilityState).toMatchObject({ selected: true });
-  fireEvent.press(screen.getByTestId("row-list-work"));
-  expect(screen.getByText("Type")).toBeTruthy();
-  expect(screen.getByTestId("row-type-task").props.accessibilityState).toMatchObject({ selected: true });
+  expect(screen.getByLabelText("When, No date")).toBeTruthy();
+  pick("row-list", "work");
+  expect(screen.getByLabelText("List, Work")).toBeTruthy();
+  expect(screen.getByLabelText("Type, Task")).toBeTruthy();
+});
+
+test("List is one row: its pull-down ticks the list it's in, and a pick closes it", () => {
+  draw("personal", { kind: "add" });
+  expect(screen.queryByTestId("row-list-menu")).toBeNull();
+  fireEvent.press(screen.getByTestId("row-list"));
+  expect(screen.getByTestId("row-list-menu")).toBeTruthy();
+  expect(screen.getByTestId("row-list-menu-personal").props.accessibilityState).toMatchObject({ checked: true });
+  expect(screen.getByTestId("row-list-menu-work").props.accessibilityState).toMatchObject({ checked: false });
+  fireEvent.press(screen.getByTestId("row-list-menu-work"));
+  expect(screen.queryByTestId("row-list-menu")).toBeNull();
+  // The Type row's pull-down, the same way.
+  pick("row-type", "meeting");
+  expect(screen.getByLabelText("Type, Meeting")).toBeTruthy();
+  // Touching anywhere else closes a pull-down with nothing picked.
+  fireEvent.press(screen.getByTestId("row-type"));
+  fireEvent(screen.getByTestId("row-type-menu-backdrop"), "pressIn");
+  expect(screen.queryByTestId("row-type-menu")).toBeNull();
+  expect(screen.getByLabelText("Type, Meeting")).toBeTruthy();
+});
+
+test("When opens its panel: Date on is today with a calendar, Time on is 9:00 am on a wheel, Done closes it", async () => {
+  const onClose = draw("personal", { kind: "add" });
+  fireEvent.press(screen.getByTestId("row-when"));
+  expect(screen.getByTestId("row-when-panel")).toBeTruthy();
+  // No date: the Date switch off, and no Time switch yet.
+  expect(screen.getByTestId("row-when-date").props.value).toBe(false);
+  expect(screen.queryByTestId("row-when-time")).toBeNull();
+  fireEvent(screen.getByTestId("row-when-date"), "valueChange", true);
+  expect(screen.getByLabelText("When, Sun, 15 Nov")).toBeTruthy();
+  expect(screen.getByTestId("row-when-calendar-month")).toHaveTextContent("November 2026");
+  expect(screen.getByTestId("row-when-calendar-2026-11-15").props.accessibilityState).toMatchObject({ selected: true });
+  fireEvent.press(screen.getByTestId("row-when-calendar-2026-11-24"));
+  expect(screen.getByLabelText("When, Tue, 24 Nov")).toBeTruthy();
+  // The calendar turns to the next month and back.
+  fireEvent.press(screen.getByTestId("row-when-calendar-on"));
+  expect(screen.getByTestId("row-when-calendar-month")).toHaveTextContent("December 2026");
+  fireEvent.press(screen.getByTestId("row-when-calendar-back"));
+  expect(screen.getByTestId("row-when-time").props.value).toBe(false);
+  fireEvent(screen.getByTestId("row-when-time"), "valueChange", true);
+  expect(screen.getByLabelText("When, Tue, 24 Nov, 9:00 am")).toBeTruthy();
+  // The wheel in the calendar's place.
+  expect(screen.queryByTestId("row-when-calendar")).toBeNull();
+  expect(screen.getByTestId("row-when-time-hour")).toBeTruthy();
+  fireEvent.press(screen.getByTestId("row-when-done"));
+  expect(screen.queryByTestId("row-when-panel")).toBeNull();
+  fireEvent.changeText(screen.getByTestId("row-what"), "Dentist");
+  fireEvent.press(screen.getByTestId("row-save"));
+  await waitFor(() => expect(onClose).toHaveBeenCalled());
+  expect(sent()[0].body).toEqual({
+    collectionId: "col-personal",
+    data: { what: "Dentist", date: "2026-11-24", time: "09:00" },
+  });
+});
+
+test("When's Today and Tomorrow pick the day; Time off keeps it; Date off clears both", () => {
+  draw("personal", { kind: "add" });
+  fireEvent.press(screen.getByTestId("row-when"));
+  fireEvent(screen.getByTestId("row-when-date"), "valueChange", true);
+  // Today and Tomorrow are the quick picks over the calendar.
+  expect(screen.getByTestId("row-when-today").props.accessibilityState).toMatchObject({ selected: true });
+  fireEvent.press(screen.getByTestId("row-when-tomorrow"));
+  expect(screen.getByLabelText("When, Mon, 16 Nov")).toBeTruthy();
+  fireEvent(screen.getByTestId("row-when-time"), "valueChange", true);
+  fireEvent(screen.getByTestId("row-when-time"), "valueChange", false);
+  expect(screen.getByLabelText("When, Mon, 16 Nov")).toBeTruthy();
+  fireEvent(screen.getByTestId("row-when-date"), "valueChange", false);
+  expect(screen.getByLabelText("When, No date")).toBeTruthy();
+  expect(screen.queryByTestId("row-when-time")).toBeNull();
+});
+
+test("Notes is a few lines after When, never needed, and saved when typed", async () => {
+  const onClose = draw("personal", { kind: "add" });
+  expect(screen.getByText("Notes")).toBeTruthy();
+  expect(screen.getByPlaceholderText("Add details").props.multiline).toBe(true);
+  fireEvent.changeText(screen.getByTestId("row-what"), "Email Aisyah the pricing deck");
+  fireEvent.changeText(screen.getByTestId("row-notes"), "  Use the November prices, and copy Farid.  ");
+  fireEvent.press(screen.getByTestId("row-save"));
+  await waitFor(() => expect(onClose).toHaveBeenCalled());
+  expect(sent()[0].body).toEqual({
+    collectionId: "col-personal",
+    data: {
+      what: "Email Aisyah the pricing deck",
+      date: null,
+      time: "",
+      notes: "Use the November prices, and copy Farid.",
+    },
+  });
+});
+
+test("a to-do's preview shows its Notes under When, under its label; none when it has none", async () => {
+  const rows = (row: object) => ({ pages: [{ rows: [row], nextCursor: null }], pageParams: [null] });
+  const bug = {
+    ...callMum,
+    id: "w2",
+    data: {
+      what: "Fix the login bug on Android",
+      type: "task",
+      date: "2026-11-13",
+      done: false,
+      notes: "Crashes on Android 14 when signing in with Google. Repro on the Pixel 7.",
+    },
+  };
+  draw("work", { kind: "row", id: "w2" }, (c) => c.setQueryData(qk.collectionRows("col-work"), rows(bug)));
+  await screen.findByTestId("row-preview");
+  const notes = screen.getByLabelText(
+    "Notes, Crashes on Android 14 when signing in with Google. Repro on the Pixel 7.",
+  );
+  expect(notes.props.style).toEqual(expect.arrayContaining([expect.objectContaining({ flexDirection: "column" })]));
+  // Its form opens on it, and an edit that clears it sends it cleared.
+  fireEvent.press(screen.getByTestId("row-preview-edit"));
+  fireEvent.changeText(screen.getByTestId("row-notes"), "");
+  fireEvent.press(screen.getByTestId("row-save"));
+  await waitFor(() => expect(sent()).toHaveLength(1));
+  expect((sent()[0].body as { data: { notes: string } }).data.notes).toBe("");
+  screen.unmount();
+  draw("personal", { kind: "row", id: "p1" });
+  await screen.findByTestId("row-preview");
+  expect(screen.queryByLabelText(/^Notes/)).toBeNull();
 });
 
 test("an empty What says what to do, and a new one is saved to the list picked", async () => {
   const onClose = draw("personal", { kind: "add" });
-  fireEvent.press(screen.getByTestId("row-list-work"));
+  pick("row-list", "work");
   fireEvent.press(screen.getByTestId("row-save"));
   expect(screen.getByText("Say what it is.")).toBeTruthy();
   fireEvent.changeText(screen.getByTestId("row-what"), "Book flights to Penang");
@@ -203,9 +328,8 @@ test("Edit to-do moves it to the list picked, a Personal one to Work as a Task, 
   await edit();
   expect(await screen.findByText("Edit to-do")).toBeTruthy();
   expect(screen.getByDisplayValue("Call Mum")).toBeTruthy();
-  expect(screen.getByText("15 Nov 2026")).toBeTruthy();
-  expect(screen.getByText("8 pm")).toBeTruthy();
-  fireEvent.press(screen.getByTestId("row-list-work"));
+  expect(screen.getByLabelText("When, Sun, 15 Nov, 8:00 pm")).toBeTruthy();
+  pick("row-list", "work");
   fireEvent.press(screen.getByTestId("row-save"));
   // Back on its preview, in the list it's in now.
   await waitFor(() => expect(screen.getByTestId("row-preview")).toBeTruthy());
@@ -223,12 +347,17 @@ test("Edit to-do moves it to the list picked, a Personal one to Work as a Task, 
   expect(onClose).not.toHaveBeenCalled();
 });
 
-test("No date clears the day and the time", async () => {
+test("When's Clear clears the day and the time, and closes its panel", async () => {
   draw("personal", { kind: "row", id: "p1" });
   await edit();
-  fireEvent.press(screen.getByTestId("row-when-none"));
-  expect(screen.getByText("Date")).toBeTruthy();
-  expect(screen.getByText("Time")).toBeTruthy();
+  fireEvent.press(screen.getByTestId("row-when"));
+  // It opens on what it holds: the day and the time, on the time's wheel.
+  expect(screen.getByTestId("row-when-date").props.value).toBe(true);
+  expect(screen.getByTestId("row-when-time").props.value).toBe(true);
+  expect(screen.getByTestId("row-when-time-hour")).toBeTruthy();
+  fireEvent.press(screen.getByTestId("row-when-clear"));
+  expect(screen.queryByTestId("row-when-panel")).toBeNull();
+  expect(screen.getByLabelText("When, No date")).toBeTruthy();
   fireEvent.press(screen.getByTestId("row-save"));
   await waitFor(() => expect(sent()).toHaveLength(1));
   expect(sent()[0].body).toEqual({ data: { what: "Call Mum", date: null, time: "" } });
@@ -301,7 +430,7 @@ test("a move keeps its drawer on the to-do while it's saved: it never says it's 
   await edit();
   await screen.findByText("Edit to-do");
   const answer = holdPatch();
-  fireEvent.press(screen.getByTestId("row-list-work"));
+  pick("row-list", "work");
   fireEvent.press(screen.getByTestId("row-save"));
   await waitFor(() => expect(sent()).toHaveLength(1));
   // The row has left Personal's pages, and the drawer is still the form being saved, looking for nothing.
@@ -324,13 +453,13 @@ test("a move the server refuses keeps what was typed, and says why", async () =>
   await screen.findByText("Edit to-do");
   const answer = holdPatch();
   fireEvent.changeText(screen.getByTestId("row-what"), "Call Mum and Dad");
-  fireEvent.press(screen.getByTestId("row-list-work"));
+  pick("row-list", "work");
   fireEvent.press(screen.getByTestId("row-save"));
   await waitFor(() => expect(sent()).toHaveLength(1));
   await act(async () => answer(409, { error: "An entry moves only to another table of its app." }));
   expect(await screen.findByText("An entry moves only to another table of its app.")).toBeTruthy();
   expect(screen.getByDisplayValue("Call Mum and Dad")).toBeTruthy();
-  expect(screen.getByTestId("row-list-work").props.accessibilityState).toMatchObject({ selected: true });
+  expect(screen.getByLabelText("List, Work")).toBeTruthy();
   expect(screen.queryByTestId("row-drawer-missing")).toBeNull();
   expect(onClose).not.toHaveBeenCalled();
 });

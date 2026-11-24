@@ -23,9 +23,12 @@ import { Icon } from "@/ui/Icon";
 import { PaletteRings } from "@/ui/PaletteRings";
 import { PressableScale } from "@/ui/Pressable";
 import { Text } from "@/ui/Text";
-import { BAR_GLASS, CLAUDE_MARK, COLORS, FONTS, OK_DOT, ON_PAPER, RINGS, useLook } from "@/ui/tokens";
-/** The bar under the status bar: its 44 pt buttons and 12 pt below them. */
-const BAR_BODY = 44 + 12;
+import { BAR_GLASS, CLAUDE_MARK, COLORS, FONTS, OK_DOT, ON_PAPER, RINGS, TEXT, useLook } from "@/ui/tokens";
+/**
+ * The bar under the status bar (`.abar`, 52 under it): its 44 pt buttons 4 under the status bar, level with Home's and
+ * Notifications' first button (round 40: every header's button at y 62), and 4 below them.
+ */
+const BAR_BODY = 44 + 8;
 /** How far the page scrolls before the big title has gone under the bar: 8 pt above it and its 38 pt line. */
 const TITLE_UNDER = 46;
 
@@ -254,12 +257,6 @@ const styles = StyleSheet.create({
   name: { position: "absolute", left: 0, right: 0, alignItems: "center" },
   nameWords: { fontFamily: FONTS.semibold, fontSize: 18, lineHeight: 24, color: COLORS.ink },
   right: { flexDirection: "row", gap: 8 },
-  big: {
-    marginTop: 8,
-    fontFamily: FONTS.semibold,
-    fontSize: 32,
-    lineHeight: 38,
-    letterSpacing: -0.6,
-    color: COLORS.ink,
-  },
+  // `.t-display`: the Large Title, 34/41, 8 under the bar.
+  big: { marginTop: 8, ...TEXT.largeTitle, color: COLORS.ink },
 });

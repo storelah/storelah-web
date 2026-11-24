@@ -122,7 +122,12 @@ describe("Notifications feed", () => {
     };
     respond({ rows: [{ ...row("1", "2026-10-26T05:00:00Z"), type: "capture" }, notice], nextCursor: null, now: NOW });
     show(<LogsFeed bottomInset={0} />);
+    // Both are after the server's today: Coming up.
+    expect(await screen.findByText("Nothing today")).toBeOnTheScreen();
+    fireEvent.press(screen.getByTestId("segment-up"));
     expect(await screen.findByText("RM 3,300 Salary added")).toBeTruthy();
+    // Named for its app, as every row is.
+    expect(within(screen.getByTestId("notice-n1")).getByText("Expenses")).toBeOnTheScreen();
     expect(screen.getByText("25 Oct 2026")).toBeTruthy();
     expect(await screen.findByText("“entry 1”")).toBeTruthy();
     expect(String(fetchMock.mock.calls[0][0])).toContain("/api/notifications");
@@ -138,7 +143,7 @@ describe("Notifications feed", () => {
         new Promise((resolve) => {
           release = () =>
             resolve(
-              new Response(JSON.stringify({ rows: [row("2", "2026-10-14T05:00:00Z")], nextCursor: null, now: NOW }), {
+              new Response(JSON.stringify({ rows: [row("2", "2026-10-15T01:00:00Z")], nextCursor: null, now: NOW }), {
                 status: 200,
                 headers: { "content-type": "application/json" },
               }),
@@ -183,7 +188,7 @@ describe("Notifications feed", () => {
     expect(screen.getByText("“entry 1”")).toBeOnTheScreen();
     expect(screen.queryByText("Couldn't load notifications")).toBeNull();
 
-    respond({ rows: [row("2", "2026-10-14T05:00:00Z")], nextCursor: null, now: NOW });
+    respond({ rows: [row("2", "2026-10-15T01:00:00Z")], nextCursor: null, now: NOW });
     fireEvent.press(within(footer).getByRole("button", { name: /Try Again/ }));
     expect(await screen.findByText("“entry 2”")).toBeOnTheScreen();
     expect(screen.queryByTestId("logs-more-error")).toBeNull();
@@ -228,7 +233,7 @@ describe("Notifications feed", () => {
     expect(within(screen.getByTestId("log-s")).getByText("Money")).toBeOnTheScreen();
     expect(screen.queryByTestId(/^log-s-status/, { includeHiddenElements: true })).toBeNull();
     expect(within(screen.getByTestId("log-s")).UNSAFE_queryAllByType(HugeiconsIcon)).toHaveLength(0);
-    // The rest: "Unsaved", one mark of its own shape, and a word.
+    // The rest: "Unsaved" and its status in words (no mark: a plain text row).
     const says = (id: string, state: string, words: string) => {
       const r = screen.getByTestId(`log-${id}`);
       expect(within(r).getByText("Unsaved")).toBeOnTheScreen();
@@ -270,11 +275,12 @@ describe("Notifications feed", () => {
     show(<LogsFeed bottomInset={0} app="app-gym" />);
     await screen.findByText("“entry r”");
     expect(screen.queryByText("Gym")).toBeNull();
-    expect(screen.getByText("1:00 pm")).toBeOnTheScreen();
+    // Its time reads relative to the server's now (R44 section 3).
+    expect(screen.getByText("1 hour ago")).toBeOnTheScreen();
     expect(screen.queryByTestId("log-r-unread")).toBeNull();
   });
 
-  it("dots only the entries newer than the last visit, and marks the visit on blur", async () => {
+  it("says Unread only for entries newer than the last visit, draws no dot, and marks the visit on blur", async () => {
     useLogsVisit.setState({ lastVisit: "2026-10-15T04:00:00Z" });
     respond({
       rows: [
@@ -286,16 +292,16 @@ describe("Notifications feed", () => {
     });
     show(<LogsFeed bottomInset={0} />);
     await screen.findByText("“entry new”");
-    expect(screen.getByTestId("log-new-unread")).toBeOnTheScreen();
-    expect(screen.queryByTestId("log-old-unread")).toBeNull();
-    // Status is in words as well as its mark.
+    // A plain list (round 37): no dot drawn, the row says it.
+    expect(screen.queryByTestId("log-new-unread")).toBeNull();
+    // Status is in words.
     expect(screen.getByLabelText(/^Unread, Unsaved, “entry new”, .*, Choose where to save$/)).toBeOnTheScreen();
     expect(screen.getByLabelText(/^Gym, “entry old”, [^,]+$/)).toBeOnTheScreen();
 
     // The visit is recorded as soon as the screen is shown, but this visit keeps its dots.
     expect(kv.get("storelah:logsVisit")).toBe(useLogsVisit.getState().lastVisit);
     expect(useLogsVisit.getState().lastVisit! > "2026-10-15T04:00:00Z").toBe(true);
-    expect(screen.getByTestId("log-new-unread")).toBeOnTheScreen();
+    expect(screen.getByLabelText(/^Unread, Unsaved, “entry new”/)).toBeOnTheScreen();
 
     act(() => mockBlur?.());
     const seen = useLogsVisit.getState().lastVisit!;
@@ -308,6 +314,7 @@ describe("Notifications feed", () => {
     // An entry from the future of a phone clock running behind the server's: recorded, so it is not new next time.
     respond({ rows: [row("late", "2099-01-01T00:00:00Z")], nextCursor: null, now: NOW });
     show(<LogsFeed bottomInset={0} />);
+    fireEvent.press(screen.getByTestId("segment-up"));
     await screen.findByText("“entry late”");
     kv.set("storelah:logsVisit", "2000-01-01T00:00:00Z");
     respond({ rows: [row("late", "2099-01-01T00:00:00Z")], nextCursor: null, now: NOW });
@@ -321,11 +328,14 @@ describe("Notifications feed", () => {
   it("refetches on coming back to the tab or the app, so day labels follow the server's new now", async () => {
     respond({ rows: [row("a", "2026-10-15T05:00:00Z")], nextCursor: null, now: NOW });
     show(<LogsFeed bottomInset={0} />);
-    await screen.findByText("Today");
+    await screen.findByText("“entry a”");
     expect(fetchMock).toHaveBeenCalledTimes(1);
 
+    // The server's next day: the entry is Yesterday's, under Past.
     respond({ rows: [row("a", "2026-10-15T05:00:00Z")], nextCursor: null, now: "2026-10-16T06:00:00Z" });
     act(() => mockRefocus?.());
+    expect(await screen.findByText("Nothing today")).toBeOnTheScreen();
+    fireEvent.press(screen.getByTestId("segment-past"));
     expect(await screen.findByText("Yesterday")).toBeOnTheScreen();
     expect(fetchMock).toHaveBeenCalledTimes(2);
     expect(path(1)).toBe("/api/notifications");
@@ -333,11 +343,13 @@ describe("Notifications feed", () => {
     respond({ rows: [row("a", "2026-10-15T05:00:00Z")], nextCursor: null, now: "2026-10-15T07:00:00Z" });
     act(() => appStateChange?.("background"));
     act(() => appStateChange?.("active"));
-    expect(await screen.findByText("Today")).toBeOnTheScreen();
+    expect(await screen.findByText("Nothing before today")).toBeOnTheScreen();
+    fireEvent.press(screen.getByTestId("segment-today"));
+    expect(await screen.findByText("“entry a”")).toBeOnTheScreen();
     expect(fetchMock).toHaveBeenCalledTimes(3);
   });
 
-  it("keeps the dots and does not refetch when iOS only goes inactive (Control Center, a call banner)", async () => {
+  it("keeps this visit's unread and does not refetch when iOS only goes inactive (Control Center, a call banner)", async () => {
     useLogsVisit.setState({ lastVisit: "2026-10-15T04:00:00Z" });
     respond({ rows: [row("new", "2026-10-15T05:00:00Z")], nextCursor: null, now: NOW });
     show(<LogsFeed bottomInset={0} />);
@@ -347,7 +359,7 @@ describe("Notifications feed", () => {
 
     act(() => appStateChange?.("inactive"));
     act(() => appStateChange?.("active"));
-    expect(screen.getByTestId("log-new-unread")).toBeOnTheScreen();
+    expect(screen.getByLabelText(/^Unread, /)).toBeOnTheScreen();
     expect(useLogsVisit.getState().lastVisit).toBe(recorded);
     await act(async () => {});
     expect(fetchMock).toHaveBeenCalledTimes(1);

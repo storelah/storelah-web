@@ -44,7 +44,7 @@ import { landingRow, useLanding } from "@/store/landing";
 import type { WindowRect } from "@/ui/Menu";
 import { measureInWindow } from "@/ui/measure";
 
-import { Percent, ProgressWave, usePacedProgress } from "./CaptureProgress";
+import { Percent, ProgressWave, StageMark, usePacedProgress } from "./CaptureProgress";
 import { planFly, useFlight } from "./fly";
 import { FINISH_MS, forgetPace, savedAt, showsBar } from "./progress";
 import type { CaptureCard } from "./queue";
@@ -386,6 +386,7 @@ const JobCard = memo(function JobCard({ card, onDismiss, reduced }: JobCardProps
         testID={`job-card-body-${card.key}`}
       >
         <View style={styles.top}>
+          {bar ? <StageMark stage={stage} done={finished} look={look} reduced={reduced} /> : null}
           <Text numberOfLines={1} style={[styles.said, { color: heard ? look.ink : look.ink3 }]}>
             {said}
           </Text>
@@ -446,20 +447,21 @@ const cardShadow = (edge: string) => `${CAPTURE_CARD_SHADOW}, 0 0 0 0.5px ${edge
 const styles = StyleSheet.create({
   // `.mic-job`: at most 360 wide, 12 in from the screen's sides at least.
   stack: { width: "100%", maxWidth: 360, alignSelf: "center", gap: SPACE.sm },
-  // `.mic-job`: 16 18 14, radius 26.
+  // `.mic-job` (round 44): 14 at the top and foot, 16 at the sides, so the bar, the percentage and the stage words sit
+  // on the 16 pt edges; radius 26.
   card: {
     flexDirection: "row",
     alignItems: "flex-start",
     gap: SPACE.sm,
-    paddingTop: 16,
-    paddingHorizontal: 18,
+    paddingTop: 14,
+    paddingHorizontal: 16,
     paddingBottom: 14,
     borderRadius: 26,
     borderCurve: "continuous",
   },
   body: { flex: 1, minWidth: 0, gap: SPACE.xs },
-  // `.cj-top`: what was said, and the percentage on its right.
-  top: { flexDirection: "row", alignItems: "baseline", justifyContent: "space-between", gap: 12 },
+  // `.cj-top`: the stage's mark, what was said, and the percentage on its right, centred on one line.
+  top: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 12 },
   said: { flex: 1, minWidth: 0, fontFamily: FONTS.semibold, fontSize: 17, lineHeight: 22 },
   status: { flexDirection: "row", alignItems: "center", gap: SPACE.sm },
   spinner: { width: 16, height: 16, transform: [{ scale: 0.75 }] },
