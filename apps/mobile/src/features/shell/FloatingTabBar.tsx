@@ -38,6 +38,7 @@ import {
   DOCK_SHADOW,
   HOME,
   PAGE_DOCK_FADE,
+  PAGE_EDGE,
   RADII,
   SPACE,
   useSchemed,
@@ -164,9 +165,15 @@ export function useTabBarEdgeInset() {
  * by useTabBarEdgeInset. The screen draws the edge over its list, so the recording veil covers it with the page;
  * touches pass through to the rows.
  */
-export function TabBarEdge() {
+export function TabBarEdge({ light = false }: { light?: boolean }) {
   const height = useTabBarEdgeInset();
-  return <View pointerEvents="none" testID="tab-bar-edge" style={[styles.edgeFade, { height }]} />;
+  return (
+    <View
+      pointerEvents="none"
+      testID="tab-bar-edge"
+      style={[styles.edgeFade, { height }, light ? { experimental_backgroundImage: PAGE_EDGE } : null]}
+    />
+  );
 }
 
 /** The page's ground behind the dock, as strong as `shown`: the rows run under it without a hard edge. */

@@ -1,6 +1,7 @@
 // The notification-style pieces shared by Notifications and Chats (web notifications/rows.tsx): a day header, the icon
-// tile (Chats) and a row. A Notifications row is text only: the app it went into and the time on top, what was said
-// under it, and, when there is one, its status as one quiet mark and a word. Its colours come from the ink it is drawn
+// tile (Chats) and a row. A Notifications row is plain text (`board-v59` .nrow, round 37: no tile, no dot): the app it
+// went into and the time on top (Footnote 13/18), what was said on one line (Subhead semibold 15/20), and, when there is
+// one, its status in words under it (Subhead 15/20). Unread is said, not drawn. Its colours come from the ink it is drawn
 // in (the dark Notifications screen, an app's light Recordings view). Rows in a day are parted by a hairline in the
 // ink's faintest line, inset to the text as iOS lists inset theirs, and none under a day's last row (its next day's
 // header parts them). Rows are recycled by FlashList, so nothing here animates on mount.
@@ -13,25 +14,24 @@ import type { NotificationState } from "@storelah/shared/logs/notification";
 import { Icon, type IconName } from "@/ui/Icon";
 import { PressableScale } from "@/ui/Pressable";
 import { Text } from "@/ui/Text";
-import { HOME, SPACE, useInk, type Tone } from "@/ui/tokens";
-
-import { StatusMark } from "./marks";
+import { FONTS, SPACE, useInk, type Tone } from "@/ui/tokens";
 
 /** A row item's `last`: the last row of its day, drawn without the hairline under it. */
 export type DayItem<T> =
-  { type: "header"; key: string; label: string } | { type: "row"; key: string; row: T; last: boolean };
+  { type: "header"; key: string; day: string; label: string } | { type: "row"; key: string; row: T; last: boolean };
 
 /** Rows flattened under their day headers, for one FlashList. `now` is the server's clock, never the phone's. */
 export function dayItems<T extends { id: string }>(rows: T[], at: (r: T) => string, now: Date): DayItem<T>[] {
   return groupByDay(rows, at).flatMap((g) => [
-    { type: "header" as const, key: `day-${g.key}`, label: dayLabel(g.key, now) },
+    { type: "header" as const, key: `day-${g.key}`, day: g.key, label: dayLabel(g.key, now) },
     ...g.items.map((row, n) => ({ type: "row" as const, key: row.id, row, last: n === g.items.length - 1 })),
   ]);
 }
 
+/** A day's heading (`.n-dh`): 20/25 SemiBold in ink, 20 above it and 4 under it. */
 export function DayHeader({ label }: { label: string }) {
   return (
-    <Text variant="label" tone="ink3" accessibilityRole="header" style={styles.header}>
+    <Text accessibilityRole="header" style={styles.header}>
       {label}
     </Text>
   );
@@ -89,25 +89,19 @@ export const LogRow = memo(function LogRow({
   const named = label != null;
   const body = (
     <>
-      {unread ? <View testID={testID ? `${testID}-unread` : undefined} style={styles.unread} /> : null}
       {lead}
       <View style={styles.text}>
         {named ? (
           <View style={styles.top}>
-            <Text variant="label" numberOfLines={1} style={styles.name}>
+            <Text tone="ink3" numberOfLines={1} style={[styles.foot, styles.name]}>
               {label}
             </Text>
-            <Text variant="caption" tone="ink3" tabular>
+            <Text tone="ink3" tabular style={styles.foot}>
               {meta}
             </Text>
           </View>
         ) : null}
-        <Text
-          variant="body"
-          tone={named && !unread ? "ink2" : "ink"}
-          numberOfLines={2}
-          style={line ? styles.lineTitle : null}
-        >
+        <Text tone="ink" numberOfLines={named ? 1 : 2} style={named ? styles.title : line ? styles.lineTitle : null}>
           {title}
         </Text>
         {!named || status ? (
@@ -118,12 +112,14 @@ export const LogRow = memo(function LogRow({
               </Text>
             )}
             {status ? (
-              <>
-                <StatusMark state={status.state} testID={testID ? `${testID}-status` : undefined} />
-                <Text variant="caption" tone={status.state === "needs" ? "ink" : "ink3"}>
-                  {status.text}
-                </Text>
-              </>
+              <Text
+                tone={status.state === "needs" ? "ink" : "ink2"}
+                numberOfLines={1}
+                style={[styles.subhead, styles.flex]}
+                testID={testID ? `${testID}-status-${status.state}` : undefined}
+              >
+                {status.text}
+              </Text>
             ) : null}
             {action ? (
               <PressableScale
@@ -181,33 +177,39 @@ export const LogRow = memo(function LogRow({
 });
 
 const ROW_PAD_RIGHT = SPACE.md;
-const ROW_PAD_V = SPACE.sm + SPACE.xs;
+const ROW_PAD_V = 12;
 
 const styles = StyleSheet.create({
   lineTitle: { fontSize: 18, lineHeight: 24 },
   lineDate: { fontSize: 15, lineHeight: 20 },
-  header: { paddingHorizontal: SPACE.md + SPACE.xs, paddingTop: SPACE.lg, paddingBottom: SPACE.xs },
-  // The left inset leaves room for the unread dot in the gutter, as Mail draws it.
+  header: {
+    paddingHorizontal: SPACE.md,
+    paddingTop: 20,
+    paddingBottom: SPACE.xs,
+    fontFamily: FONTS.semibold,
+    fontSize: 20,
+    lineHeight: 25,
+    letterSpacing: -0.2,
+  },
+  // `.nrow`: 12 above and below, on the page's 16 pt edges.
   row: {
     minHeight: 64,
     flexDirection: "row",
     alignItems: "center",
     gap: SPACE.md,
-    paddingLeft: SPACE.md + SPACE.xs,
+    paddingLeft: SPACE.md,
     paddingRight: ROW_PAD_RIGHT,
     paddingVertical: ROW_PAD_V,
   },
-  unread: {
-    position: "absolute",
-    left: 6,
-    top: ROW_PAD_V + 6,
-    width: 8,
-    height: 8,
-    borderRadius: 4,
-    backgroundColor: HOME.active,
-  },
+  // `.n-app`, `.n-when`: Footnote 13/18.
+  foot: { fontFamily: FONTS.regular, fontSize: 13, lineHeight: 18 },
+  // `.n-t`: Subhead SemiBold 15/20, one line.
+  title: { marginTop: 1, fontFamily: FONTS.semibold, fontSize: 15, lineHeight: 20 },
+  // `.n-l`: Subhead 15/20.
+  subhead: { fontFamily: FONTS.regular, fontSize: 15, lineHeight: 20 },
+  flex: { flex: 1 },
   // Stretched to the row's height, so the divider at its foot sits on the row's bottom edge whatever the text's height.
-  text: { flex: 1, alignSelf: "stretch", justifyContent: "center", gap: 2 },
+  text: { flex: 1, alignSelf: "stretch", justifyContent: "center" },
   // From the text's left edge to the trailing edge of the screen, in the row's bottom padding.
   divider: {
     position: "absolute",
@@ -216,9 +218,9 @@ const styles = StyleSheet.create({
     bottom: -ROW_PAD_V,
     height: StyleSheet.hairlineWidth,
   },
-  top: { flexDirection: "row", alignItems: "baseline", gap: SPACE.sm },
+  top: { flexDirection: "row", alignItems: "center", gap: SPACE.sm },
   name: { flex: 1 },
-  status: { flexDirection: "row", alignItems: "center", gap: SPACE.xs + 2, paddingTop: 2 },
+  status: { flexDirection: "row", alignItems: "center", gap: SPACE.xs + 2 },
   action: { minHeight: 32, justifyContent: "center", paddingHorizontal: SPACE.xs },
   tile: {
     width: 40,

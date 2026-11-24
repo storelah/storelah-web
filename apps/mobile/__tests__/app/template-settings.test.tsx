@@ -1,14 +1,24 @@
-// Settings and Connect Claude on a fixed template (`poc.html` settingsView, SHEETS.connect): no column tools, and the
-// connection's state comes from the account's connections.
+// Settings on a fixed template, the hub (`poc.html` settingsView, tdSettingsView, SHEETS.connect): its sticker tiles and
+// where each goes, a save that began on Data's "+" going back to that table, Connections, About, and Delete app with its
+// alert and Undo. Connect Claude's state comes from the account's connections.
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { act, fireEvent, render, screen } from "@testing-library/react-native";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import { Linking } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 
+import type { CommandFacts } from "@storelah/shared/money/commands";
+import { EXPENSES_V2 } from "@storelah/shared/templates/expenses";
+import { appConfigOf } from "@storelah/shared/templates/spec";
+import { TO_DO_SPEC } from "@storelah/shared/templates/todo";
+
 import { ConnectSheet } from "@/features/app/ConnectSheet";
-import { useFlowToast } from "@/features/numbers/FlowToast";
-import { TemplateSettings } from "@/features/structure/TemplateSettings";
+import { useSettingsHub } from "@/features/app/settings-hub";
+import { useNumbersDraft } from "@/features/numbers/draft";
+import { UNDO_MS, useFlowToast } from "@/features/numbers/FlowToast";
+import { salaryLine, TemplateSettings } from "@/features/structure/TemplateSettings";
 import type { AppBundle } from "@/lib/api/queries/apps";
+import { qk } from "@/lib/api/queries/keys";
+import { confirmDestructive } from "@/ui/alerts";
 
 jest.mock("@/lib/auth/client", () => ({ authClient: { getCookie: jest.fn(async () => "storelah.session=abc") } }));
 const mockApiFetch = jest.fn();
@@ -21,7 +31,16 @@ jest.mock("@/lib/api/client", () => {
   };
 });
 const mockPush = jest.fn();
-jest.mock("expo-router", () => ({ useRouter: () => ({ push: mockPush, back: jest.fn() }) }));
+const mockNavigate = jest.fn();
+jest.mock("expo-router", () => ({
+  useRouter: () => ({ push: mockPush, navigate: mockNavigate, back: jest.fn() }),
+}));
+jest.mock("@/ui/alerts", () => ({ confirmDestructive: jest.fn(async () => true) }));
+
+const { ainaCommands } = require("../../../../packages/shared/test/money-fixtures") as {
+  ainaCommands: () => CommandFacts;
+};
+const facts = ainaCommands();
 
 const claude = (over: Record<string, unknown> = {}) => ({
   clientId: "c1",
@@ -33,15 +52,21 @@ const claude = (over: Record<string, unknown> = {}) => ({
   ...over,
 });
 
+const OTHER = { slug: "other", name: "Other" };
+
 function draw(node: React.ReactElement, connections: unknown[] = []) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  mockApiFetch.mockImplementation(async (path: string) => {
+  client.setQueryData(qk.apps, { apps: [{ slug: "expenses", name: "Expenses" }, OTHER] });
+  mockApiFetch.mockImplementation(async (path: string, init?: { method?: string }) => {
     if (path.includes("/api/connections/disconnect")) return { disconnected: true };
     if (path.includes("/api/connections")) return { connections, activity: [] };
-    if (path.includes("/api/templates/")) return { template: { name: "Expenses" } };
+    if (path.endsWith("/money")) return { facts };
+    if (/collections\/[^/]+\/rows/.test(path)) return { rows: [], nextCursor: null };
+    if (path.includes("/api/records") && init?.method === "POST") return { ok: true, id: "new-row" };
+    if (init?.method === "DELETE") return { ok: true };
     return {};
   });
-  return render(
+  const view = render(
     <SafeAreaProvider
       initialMetrics={{
         frame: { x: 0, y: 0, width: 402, height: 874 },
@@ -51,59 +76,221 @@ function draw(node: React.ReactElement, connections: unknown[] = []) {
       <QueryClientProvider client={client}>{node}</QueryClientProvider>
     </SafeAreaProvider>,
   );
+  return { ...view, client };
 }
 
-const bundle = {
-  app: { slug: "expenses", name: "Duit", templateSlug: "finance", config: { engine: {}, layout: { fixed: true } } },
-  collections: [],
+const cols = (spec: typeof EXPENSES_V2) =>
+  spec.collections.map((c) => ({
+    id: `col-${c.key}`,
+    key: c.key,
+    label: c.label,
+    writePolicy: c.write ?? "open",
+    signedFieldKey: c.signedField ?? null,
+    dateFieldKey: c.key === "commitments" || c.key === "plan" ? "from" : "date",
+    recordCount: 0,
+    fields: c.fields,
+  }));
+
+const expenses = {
+  app: {
+    slug: "expenses",
+    name: "Expenses",
+    templateSlug: "personal-finance",
+    templateRevision: 5,
+    createdAt: "2026-11-02T04:00:00.000Z",
+    config: appConfigOf(EXPENSES_V2),
+  },
+  today: "2026-11-15",
+  collections: cols(EXPENSES_V2),
   components: [],
 } as unknown as AppBundle;
 
+const todo = {
+  app: {
+    slug: "todo",
+    name: "To-do",
+    templateSlug: "todo",
+    templateRevision: 5,
+    createdAt: "2026-11-10T04:00:00.000Z",
+    config: appConfigOf(TO_DO_SPEC),
+  },
+  today: "2026-11-15",
+  collections: cols(TO_DO_SPEC),
+  components: [],
+} as unknown as AppBundle;
+
+const deletes = () => mockApiFetch.mock.calls.filter(([, init]) => init?.method === "DELETE");
+
 beforeEach(() => {
   jest.clearAllMocks();
-  useFlowToast.getState().clear();
+  act(() => {
+    useFlowToast.getState().clear();
+    useSettingsHub.getState().clear();
+    useNumbersDraft.getState().reset();
+  });
 });
 
-describe("Settings on a fixed template", () => {
-  // poc.html v68 tdSettingsView: Work and Personal with how many each holds, Claude, and what it was made from.
-  it("on To-do, lists Work and Personal with their counts and whether Claude is connected", async () => {
-    const todo = {
-      app: {
-        slug: "todo",
-        name: "To-do",
-        templateSlug: "todo",
-        config: { layout: { fixed: true, lists: ["work", "personal"] } },
-      },
-      collections: [
-        { key: "work", label: "Work", recordCount: 16 },
-        { key: "personal", label: "Personal", recordCount: 1 },
-      ],
-      components: [],
-    } as unknown as AppBundle;
-    draw(<TemplateSettings bundle={todo} canEdit />);
-    expect(screen.getByLabelText("Work, 16 to-dos")).toBeTruthy();
-    expect(screen.getByLabelText("Personal, 1 to-do")).toBeTruthy();
+describe("Expenses' Settings", () => {
+  it("has Add, Your numbers with today's figures, Connections and About, in the board's words", async () => {
+    draw(<TemplateSettings bundle={expenses} canEdit />);
+    expect(screen.getByText("Add")).toBeTruthy();
+    expect(screen.getByLabelText("Spending, Food and transport")).toBeTruthy();
+    expect(screen.getByLabelText("Additional income, A bonus or side job")).toBeTruthy();
+    expect(screen.getByText("Your numbers")).toBeTruthy();
+    expect(await screen.findByLabelText("Monthly salary, RM 3,300")).toBeTruthy();
+    expect(screen.getByLabelText("Commitments, RM 2,030 a month")).toBeTruthy();
+    expect(screen.getByTestId("settings-save")).toBeTruthy();
+    expect(screen.getByLabelText(/^Planned savings, RM [\d,]+ a month$/)).toBeTruthy();
     expect(await screen.findByLabelText("Claude, Not connected")).toBeTruthy();
-    expect(screen.queryByTestId("settings-change")).toBeNull();
-    expect(screen.getByLabelText("Name, To-do")).toBeTruthy();
+    expect(screen.getByLabelText("Template version, 5")).toBeTruthy();
+    expect(screen.getByLabelText("Author, Storelah")).toBeTruthy();
+    expect(screen.getByLabelText("Created, 2 Nov 2026")).toBeTruthy();
+    expect(await screen.findByLabelText(/^Storage used, \d+ KB$/)).toBeTruthy();
+    expect(screen.getByLabelText("Delete app")).toBeTruthy();
+    // What's changed? is retired: each change has its tile.
+    expect(screen.queryByText("Change your numbers")).toBeNull();
   });
 
-  it("offers Change your numbers, says what it was made from, and keeps rename and delete", async () => {
-    draw(<TemplateSettings bundle={bundle} canEdit />);
-    expect(await screen.findByLabelText("Made from, Expenses template")).toBeTruthy();
-    fireEvent.press(screen.getByTestId("settings-change"));
-    expect(mockPush).toHaveBeenCalledWith("/numbers/expenses");
-    expect(screen.getByLabelText("Name, Duit")).toBeTruthy();
-    expect(screen.getAllByText(/Delete/).length).toBeGreaterThan(0);
-    expect(screen.queryByText("Components")).toBeNull();
-    expect(screen.queryByTestId("structure-view")).toBeNull();
+  it("Monthly salary opens its sources; Commitments and Planned savings start their own step", async () => {
+    draw(<TemplateSettings bundle={expenses} canEdit />);
+    // They open once her numbers are in.
+    fireEvent.press(await screen.findByLabelText("Monthly salary, RM 3,300"));
+    expect(mockPush).toHaveBeenLastCalledWith("/numbers/expenses/monthly");
+    fireEvent.press(screen.getByTestId("settings-commits"));
+    expect(mockPush).toHaveBeenLastCalledWith("/numbers/expenses/commits");
+    expect(useNumbersDraft.getState().path).toEqual(["commits", "when"]);
+    expect(useNumbersDraft.getState().slug).toBe("expenses");
+    fireEvent.press(screen.getByTestId("settings-save"));
+    expect(mockPush).toHaveBeenLastCalledWith("/numbers/expenses/keep");
+    expect(useNumbersDraft.getState().path).toEqual(["keep", "when"]);
   });
 
-  it("a read-only session can't change anything", async () => {
-    draw(<TemplateSettings bundle={bundle} canEdit={false} />);
-    expect(await screen.findByLabelText("Made from, Expenses template")).toBeTruthy();
-    expect(screen.queryByTestId("settings-change")).toBeNull();
+  it("Spending and Additional income open their add drawers over Settings, and closing stays there", async () => {
+    draw(<TemplateSettings bundle={expenses} canEdit />);
+    fireEvent.press(screen.getByTestId("settings-add-spend"));
+    expect(await screen.findByText("Add a spend")).toBeTruthy();
+    fireEvent.press(screen.getByTestId("row-drawer-close"));
+    await waitFor(() => expect(screen.queryByText("Add a spend")).toBeNull());
+    fireEvent.press(screen.getByTestId("settings-add-once"));
+    // Its tile and the drawer over it.
+    await waitFor(() => expect(screen.getAllByText("Additional income")).toHaveLength(2));
+    expect(mockPush).not.toHaveBeenCalled();
+  });
+
+  it("an add begun on Data's + goes back to that table; one begun here stays here", async () => {
+    const onData = jest.fn();
+    draw(<TemplateSettings bundle={expenses} canEdit onData={onData} />);
+    const addSpend = async () => {
+      fireEvent.press(screen.getByTestId("settings-add-spend"));
+      fireEvent.changeText(await screen.findByTestId("row-item"), "Nasi lemak");
+      fireEvent.changeText(screen.getByTestId("row-amount"), "8.5");
+      await act(async () => fireEvent.press(screen.getByTestId("row-save")));
+    };
+    await addSpend();
+    expect(onData).not.toHaveBeenCalled();
+    expect(useFlowToast.getState().message).toBe("Saved to Spending");
+
+    act(() => useSettingsHub.getState().enter("expenses", "expenses"));
+    await addSpend();
+    expect(onData).toHaveBeenCalledWith("expenses");
+    expect(useSettingsHub.getState().from).toBeNull();
+  });
+
+  it("the salary tile says Not set before any, and which have stopped once all have", () => {
+    expect(salaryLine({ ...facts, sources: [] })).toBe("Not set");
+    const stopped = facts.sources.map((s) => ({ ...s, until: "2026-10-31" }));
+    expect(salaryLine({ ...facts, sources: stopped })).toBe("Salary stopped");
+  });
+
+  it("Connections' Claude opens the Connect sheet", async () => {
+    const onClaude = jest.fn();
+    draw(<TemplateSettings bundle={expenses} canEdit onClaude={onClaude} />, [claude()]);
+    fireEvent.press(await screen.findByLabelText("Claude, Connected"));
+    expect(onClaude).toHaveBeenCalled();
+  });
+
+  it("a read-only session can look but not add, change or delete", async () => {
+    draw(<TemplateSettings bundle={expenses} canEdit={false} />);
+    expect(await screen.findByLabelText("Monthly salary, RM 3,300")).toBeTruthy();
+    fireEvent.press(screen.getByTestId("settings-commits"));
+    fireEvent.press(screen.getByTestId("settings-add-spend"));
+    expect(mockPush).not.toHaveBeenCalled();
+    expect(screen.queryByText("Add a spend")).toBeNull();
+    expect(screen.queryByTestId("settings-delete")).toBeNull();
     expect(screen.queryByTestId("structure-identity")).toBeNull();
+  });
+});
+
+describe("Delete app", () => {
+  beforeEach(() => jest.useFakeTimers());
+  afterEach(() => jest.useRealTimers());
+
+  it("asks first, goes Home without it, and deletes only once Undo's moment has passed", async () => {
+    const { client } = draw(<TemplateSettings bundle={expenses} canEdit />);
+    await act(async () => fireEvent.press(screen.getByTestId("settings-delete")));
+    expect(confirmDestructive).toHaveBeenCalledWith(
+      "Delete “Expenses”?",
+      "This also deletes everything in it.",
+      "Delete",
+      { verbatim: true },
+    );
+    expect(mockNavigate).toHaveBeenCalledWith("/apps");
+    expect(useFlowToast.getState().message).toBe("Expenses deleted");
+    expect(client.getQueryData<{ apps: unknown[] }>(qk.apps)?.apps).toEqual([OTHER]);
+    expect(deletes()).toHaveLength(0);
+    await act(async () => jest.advanceTimersByTime(UNDO_MS));
+    expect(deletes()).toHaveLength(1);
+    expect(deletes()[0][0]).toContain("/api/apps/expenses");
+    expect(JSON.parse(deletes()[0][1].body)).toEqual({ name: "Expenses" });
+  });
+
+  it("Undo puts it back on Home and sends nothing", async () => {
+    const { client } = draw(<TemplateSettings bundle={expenses} canEdit />);
+    await act(async () => fireEvent.press(screen.getByTestId("settings-delete")));
+    act(() => useFlowToast.getState().undo!());
+    expect(client.getQueryData<{ apps: { slug: string }[] }>(qk.apps)?.apps.map((a) => a.slug)).toEqual([
+      "expenses",
+      "other",
+    ]);
+    await act(async () => jest.advanceTimersByTime(UNDO_MS * 2));
+    expect(deletes()).toHaveLength(0);
+  });
+
+  it("Cancel in the alert keeps it, where it was", async () => {
+    jest.mocked(confirmDestructive).mockResolvedValueOnce(false);
+    draw(<TemplateSettings bundle={expenses} canEdit />);
+    await act(async () => fireEvent.press(screen.getByTestId("settings-delete")));
+    expect(mockNavigate).not.toHaveBeenCalled();
+    expect(useFlowToast.getState().message).toBeNull();
+    await act(async () => jest.advanceTimersByTime(UNDO_MS));
+    expect(deletes()).toHaveLength(0);
+  });
+});
+
+describe("To-do's Settings", () => {
+  it("adds to Work and Personal from their tiles, then Connections, About and Delete app", async () => {
+    draw(<TemplateSettings bundle={todo} canEdit />);
+    expect(screen.getByLabelText("Work, Meetings and tasks")).toBeTruthy();
+    expect(screen.getByLabelText("Personal, Errands and plans")).toBeTruthy();
+    expect(screen.queryByText("Your numbers")).toBeNull();
+    expect(await screen.findByLabelText("Claude, Not connected")).toBeTruthy();
+    expect(screen.getByLabelText("Created, 10 Nov 2026")).toBeTruthy();
+    expect(screen.getByLabelText("Delete app")).toBeTruthy();
+    fireEvent.press(screen.getByTestId("settings-add-personal"));
+    expect(await screen.findByText("New to-do")).toBeTruthy();
+  });
+});
+
+describe("Add tiles from each template", () => {
+  it("a template that isn't listed gets a tile for each table it can add to, under the table's name", () => {
+    const other = {
+      ...expenses,
+      app: { ...expenses.app, templateSlug: "reading-log" },
+    } as unknown as AppBundle;
+    draw(<TemplateSettings bundle={other} canEdit />);
+    expect(screen.getByLabelText("Spending, Add a spend")).toBeTruthy();
+    expect(screen.getByTestId("settings-add-income")).toBeTruthy();
+    expect(screen.queryByTestId("settings-add-commitments")).toBeNull();
   });
 });
 

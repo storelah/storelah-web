@@ -38,6 +38,7 @@ import { AppThemeProvider, COLORS, LookProvider, lookOf, RADII, SPACE } from "@/
 import { BarTitle, SettingsButton } from "./AppHeader";
 import { ConnectSheet, useClaudeConnected } from "./ConnectSheet";
 import { useScrollAnchor } from "./scroll-anchor";
+import { leaveHub, useSettingsHub } from "./settings-hub";
 import { TemplateBar, TemplatePageHead, useTemplateBarHeight } from "./TemplateBar";
 import { hasTemplateData, TemplateData } from "./TemplateData";
 import { ViewBody } from "./ViewBody";
@@ -171,6 +172,22 @@ export function AppPage({
   );
   const [connecting, setConnecting] = useState(false);
   const claude = useClaudeConnected(fixed);
+  // Settings is the hub: Data's "+" and pencil open it, and a save begun there comes back to that table. Leaving the page
+  // ends that errand.
+  const enterHub = useSettingsHub((s) => s.enter);
+  const toSettings = useCallback(
+    (from: string) => {
+      enterHub(slug, from);
+      onView("structure");
+    },
+    [enterHub, slug, onView],
+  );
+  const toData = useCallback((to: string) => router.setParams({ view: "data", table: to, add: undefined }), [router]);
+  const onGear = useCallback(() => {
+    leaveHub();
+    onView(settings ? "overview" : "structure");
+  }, [settings, onView]);
+  useEffect(() => leaveHub, []);
   // The app's own look (To-do's orange header and cards), by the template it was made from. While the page is in front,
   // the paper behind the dock is the app's own, whatever Home last showed.
   const look = lookOf(app?.templateSlug);
@@ -297,6 +314,7 @@ export function AppPage({
                 canEdit={canEdit}
                 refreshing={refreshing}
                 onRefresh={onRefresh}
+                onSettings={toSettings}
               />
             ) : (
               /* Keyboard-aware: Data's entry forms scroll the focused field clear of the keyboard. */
@@ -344,6 +362,8 @@ export function AppPage({
                           table={table}
                           canEdit={canEdit}
                           onDragging={setDragging}
+                          onClaude={() => setConnecting(true)}
+                          onData={toData}
                         />
                       </TreeScrollContext.Provider>
                     </TileRegistryContext.Provider>
@@ -358,7 +378,7 @@ export function AppPage({
                 settings={settings}
                 claudeOn={claude.length > 0}
                 scrollY={scrollY}
-                onSettings={() => onView(settings ? "overview" : "structure")}
+                onSettings={onGear}
                 onClaude={() => setConnecting(true)}
               />
             ) : null}

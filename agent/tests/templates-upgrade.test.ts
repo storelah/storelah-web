@@ -4,7 +4,7 @@
  * revisions have; a To-do adopted from revision 1 takes the current week and month in place, keeping its to-dos, and its
  * date fields the words and default that date a to-do said with no day today; a second run changes nothing; an app from
  * the old Finance template of the same slug, an app of the To-do slug with no fixed layout, and an app made from another
- * template, are left alone.
+ * template, are left alone. A revision that adds a column (6's notes) adds it to each table where the spec has it.
  *
  * Needs a real, migrated Postgres, so it is skipped unless TEST_DATABASE_URL is set (see tenant-isolation.test.ts).
  */
@@ -268,7 +268,7 @@ describe("upgrading template apps", { skip }, () => {
     const before = await snapshot(tenantId, appId);
     assert.deepEqual(await lib.upgradeTemplateApps(slug, TO_DO_SPEC, { log: false }), [appId]);
     const after = await snapshot(tenantId, appId);
-    assert.equal(after.app.templateRevision, 5);
+    assert.equal(after.app.templateRevision, TO_DO_SPEC.revision);
     const week = after.components.find((c) => c.title === "Week")!;
     assert.deepEqual(week.config, WEEK_CARD.config);
     assert.equal(week.id, before.components.find((c) => c.title === "Week")!.id);
@@ -276,5 +276,66 @@ describe("upgrading template apps", { skip }, () => {
     assert.deepEqual([views.work.view, views.personal.view], TO_DO_SPEC.collections.map((c) => c.data?.view));
     assert.deepEqual(after.records, before.records);
     assert.equal(after.app.config?.minCatalogue, 5);
+  });
+
+  test("revision 5 to 6 adds notes to each table where the spec has it, at its position, and keeps its rows and other fields", async () => {
+    for (const [spec, made] of [
+      [TO_DO_SPEC, async (slug: string) => todoRevisionOne(slug)],
+      [EXPENSES_V2, async (slug: string) => revisionOne(slug)],
+    ] as const) {
+      const slug = await lib.storelahRow(`test-upgrade-r6-${randomUUID().slice(0, 8)}`, spec);
+      slugs.push(slug);
+      const { tenantId, appId } = await made(slug);
+      await lib.upgradeTemplateApps(slug, spec, { log: false });
+      // Put back to how revision 5 left it: no notes on any table. Its columns are the app's to change.
+      await lib.withTenant(
+        tenantId,
+        async (tx) => {
+          const tables = await tx.select({ id: lib.t.collections.id }).from(lib.t.collections).where(lib.eq(lib.t.collections.appId, appId));
+          await tx.delete(lib.t.fields).where(lib.and(lib.inArray(lib.t.fields.collectionId, tables.map((c) => c.id)), lib.eq(lib.t.fields.key, "notes")));
+          await tx.update(lib.t.apps).set({ templateRevision: 5 }).where(lib.eq(lib.t.apps.id, appId));
+        },
+        { actor: "app" },
+      );
+      /** Every field of the app's tables, by its id. */
+      const fieldsOf = () =>
+        lib.withTenant(tenantId, (tx) =>
+          tx
+            .select({ table: lib.t.collections.key, id: lib.t.fields.id, key: lib.t.fields.key, label: lib.t.fields.label, type: lib.t.fields.type, position: lib.t.fields.position })
+            .from(lib.t.fields)
+            .innerJoin(lib.t.collections, lib.eq(lib.t.collections.id, lib.t.fields.collectionId))
+            .where(lib.eq(lib.t.collections.appId, appId))
+            .orderBy(lib.asc(lib.t.fields.id)),
+        );
+      const before = await snapshot(tenantId, appId);
+      const fieldsBefore = await fieldsOf();
+      assert.ok(!fieldsBefore.some((f) => f.key === "notes"));
+
+      assert.deepEqual(await lib.upgradeTemplateApps(slug, spec, { log: false }), [appId]);
+
+      const after = await snapshot(tenantId, appId);
+      const fieldsAfter = await fieldsOf();
+      assert.equal(after.app.templateRevision, spec.revision);
+      const withNotes = spec.collections.filter((c) => c.fields.some((f) => f.key === "notes"));
+      assert.ok(withNotes.length > 0, "revision 6 has notes");
+      for (const table of withNotes) {
+        const position = table.fields.findIndex((f) => f.key === "notes");
+        assert.deepEqual(
+          fieldsAfter.filter((f) => f.table === table.key && f.key === "notes").map(({ label, type, position }) => ({ label, type, position })),
+          [{ label: table.fields[position].label, type: "text", position }],
+          table.key,
+        );
+      }
+      // The fields it had keep their ids, words and places; its rows, cards and engine's state are as they were.
+      assert.deepEqual(fieldsAfter.filter((f) => f.key !== "notes"), fieldsBefore);
+      assert.deepEqual(after.records, before.records);
+      assert.deepEqual(after.components, before.components);
+      assert.deepEqual(after.app.engineState, before.app.engineState);
+
+      // A second run finds nothing to do and changes nothing.
+      assert.deepEqual(await lib.upgradeTemplateApps(slug, spec, { log: false }), []);
+      assert.deepEqual(await fieldsOf(), fieldsAfter);
+      assert.deepEqual(await snapshot(tenantId, appId), after);
+    }
   });
 });

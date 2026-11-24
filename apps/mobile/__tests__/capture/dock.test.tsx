@@ -24,7 +24,8 @@ import {
 import { DockVeil } from "@/features/capture/Veil";
 import { askingForMicrophone, ensureMicrophone } from "@/features/capture/microphone";
 import { warmCapture } from "@/features/capture/transport";
-import { FINISH_MS } from "@/features/capture/progress";
+import { MARK_SIZE, TICK_SIZE, TICK_STROKE } from "@/features/capture/CaptureProgress";
+import { FINISH_MS, wavePoints } from "@/features/capture/progress";
 import {
   FAILED_STAY_MS,
   FILED_REST_MS,
@@ -36,6 +37,7 @@ import {
 import { useHomeStore } from "@/store/home";
 import { useDockTargetStore } from "@/store/dock-target";
 import { haptic } from "@/ui/haptics";
+import { CAPTURE_CARD } from "@/ui/tokens";
 
 // The dock reaches the API client through the records invalidation; the session cookie is stubbed.
 jest.mock("@/lib/auth/client", () => ({ authClient: { getCookie: jest.fn(async () => "storelah.session=abc") } }));
@@ -727,6 +729,40 @@ describe("JobCardStack", () => {
     expect(
       within(screen.getByTestId("capture-card-stage-1", hidden)).getByText("Understood", hidden),
     ).toBeOnTheScreen();
+  });
+
+  it("leads its title row with the stage's sticker, then a plain green tick once saved", () => {
+    jest.useFakeTimers();
+    const view = render(<JobCardStack cards={[card({ key: "m", state: "sending" })]} onDismiss={() => {}} />);
+    // Sending: the outbox tray, in the 32 pt slot beside the words.
+    expect(screen.getByTestId("capture-card-mark-outbox", hidden)).toBeOnTheScreen();
+    expect(screen.getByTestId("capture-card-mark", hidden)).toHaveStyle({ width: MARK_SIZE, height: MARK_SIZE });
+    view.rerender(<JobCardStack cards={[card({ key: "m", stage: "understanding" })]} onDismiss={() => {}} />);
+    expect(screen.getByTestId("capture-card-mark-bulb", hidden)).toBeOnTheScreen();
+    expect(screen.queryByTestId("capture-card-mark-outbox", hidden)).toBeNull();
+    view.rerender(<JobCardStack cards={[card({ key: "m", stage: "saving" })]} onDismiss={() => {}} />);
+    expect(screen.getByTestId("capture-card-mark-inbox", hidden)).toBeOnTheScreen();
+    view.rerender(<JobCardStack cards={[card({ key: "m", state: "filed" })]} onDismiss={() => {}} />);
+    act(() => jest.advanceTimersByTime(FINISH_MS));
+    // Saved: no sticker and no box, a 22 pt tick in Apple's green, stroke 2.5.
+    expect(screen.getByTestId("capture-card-mark-saved", hidden)).toBeOnTheScreen();
+    const tick = screen.getByTestId("capture-card-tick", hidden);
+    expect(tick.props.width).toBe(TICK_SIZE);
+    expect(tick.props.height).toBe(TICK_SIZE);
+    expect(TICK_STROKE).toBe(2.5);
+    expect(screen.getByTestId("capture-card-pct")).toHaveStyle({ color: CAPTURE_CARD.light.okInk });
+  });
+
+  it("is padded 14 at the top and foot and 16 at the sides, the bar's caps on those edges", () => {
+    render(<JobCardStack cards={[card({ key: "pad" })]} onDismiss={() => {}} />);
+    expect(screen.getByTestId("job-card-pad")).toHaveStyle({
+      paddingTop: 14,
+      paddingBottom: 14,
+      paddingHorizontal: 16,
+    });
+    // The wave starts half its 10 pt stroke in, so its round cap meets the 16 pt edge.
+    expect(wavePoints(320)[0].x).toBe(5);
+    expect(wavePoints(320).at(-1)?.x).toBeCloseTo(315, 6);
   });
 
   it("hides the cards while typing", () => {
