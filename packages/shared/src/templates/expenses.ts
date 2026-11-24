@@ -8,7 +8,7 @@
  * the phone imports it: it reaches an app as a template, through the API.
  */
 import type { HomeCardConfig, NotifyConfig } from "../notify/rules";
-import type { TemplateSpec } from "./spec";
+import { NOTE_MAX, type TemplateSpec } from "./spec";
 
 /** The prototype's tap details on Salary breakdown (`poc.html` COMMIT_TIP, SPENT_TIP). */
 const COMMIT_TIP = "Leaves every month on its own date, like rent.";
@@ -411,13 +411,23 @@ export const EXPENSES_CARD: HomeCardConfig = {
   pill: [{ text: "{now.daysAfterToday|days} to payday" }],
 };
 
+/** A spend's Note (round 44): what it was for, in the person's words; empty unless said. Never needed to save. */
+const NOTE = {
+  key: "notes",
+  label: "Note",
+  type: "text" as const,
+  description: 'What the spend was for, beyond what it was, e.g. "Lunch with Wei at the office canteen"; empty when nothing more is said',
+  options: {},
+};
+
 export const EXPENSES_V2: TemplateSpec = {
   specVersion: 2,
   // 2: prototype v55's pay month over four cards. 3: v69's sentence, two-sentence reasoning, To-do's calendar design and "Your numbers".
   // 4: the notification rules and Home's apps page's card (docs/architecture/notifications.md); the cards are 3's.
   // 5: v70's calendar day, its commitments one card over "Total commitments", and a row's preview before its form
   // (`data.view`).
-  revision: 5,
+  // 6: round 44's Note on a spend (`notes`): a few lines in its form, under its category in its preview.
+  revision: 6,
   layout: {
     fixed: true,
     home: { entries: { table: "expenses", title: "item", value: [{ field: "amount" }], day: "date" }, card: EXPENSES_CARD },
@@ -440,14 +450,24 @@ export const EXPENSES_V2: TemplateSpec = {
           options: { choices: [{ value: "food", label: "Food" }, { value: "transport", label: "Transport" }, { value: "shopping", label: "Shopping" }, { value: "fun", label: "Fun" }, { value: "health", label: "Health" }, { value: "other", label: "Other" }] },
         },
         { key: "date", label: "Date", type: "date", description: "The day it was spent", options: now },
+        NOTE,
       ],
       write: "open",
       data: {
         sort: [{ by: "date", dir: "desc" }, { by: "entry", dir: "desc" }],
         columns: [{ field: "item", label: "What" }, { field: "amount", label: "Amount (RM)" }, { field: "category" }, { field: "date" }],
-        add: { title: "Add a spend", editTitle: "Edit spend", fields: [{ field: "item", label: "What", placeholder: "Nasi lemak" }, { field: "amount", max: 10000, placeholder: "0.00" }, { field: "category", default: "food" }] },
-        // `poc.html` v70 entry-view: what and how much on Expenses' band, then when and its category.
-        view: { title: "item", amount: "amount", rows: [{ logged: "date", label: "When" }, { field: "category" }], more: [{ meta: "saved_in", label: "Saved in" }, { meta: "edited", label: "Last edited" }] },
+        add: {
+          title: "Add a spend",
+          editTitle: "Edit spend",
+          fields: [
+            { field: "item", label: "What", placeholder: "Nasi lemak" },
+            { field: "amount", max: 10000, placeholder: "0.00" },
+            { field: "category", default: "food" },
+            { field: "notes", label: "Note", placeholder: "What was it for?", max: NOTE_MAX, lines: 4 },
+          ],
+        },
+        // `poc.html` v70 entry-view: what and how much on Expenses' band, then when, its category and its note (round 44).
+        view: { title: "item", amount: "amount", rows: [{ logged: "date", label: "When" }, { field: "category" }, { field: "notes", label: "Note" }], more: [{ meta: "saved_in", label: "Saved in" }, { meta: "edited", label: "Last edited" }] },
       },
     },
     {

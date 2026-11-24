@@ -215,6 +215,26 @@ export function FilledInput({ bad = false, style, autoFocus = false, ...rest }: 
   );
 }
 
+/** One line of a note field: its text's line height, and what its padding adds. */
+const NOTE_LINE = 24;
+const NOTE_PAD = 18;
+
+/**
+ * A note (R44 §4, `board-v60` `.note-field`): a filled field of several lines that grows from one to `lines` as it's
+ * typed in, then scrolls. It may be left empty.
+ */
+export function NoteField({ lines, style, ...rest }: TextInputProps & { lines: number }) {
+  return (
+    <FilledInput
+      {...rest}
+      multiline
+      scrollEnabled
+      textAlignVertical="top"
+      style={[{ maxHeight: lines * NOTE_LINE + NOTE_PAD }, style]}
+    />
+  );
+}
+
 /** A read-only value in a sheet: like a field, in quieter text (`poc.html` `.ro`). */
 export function ReadOnlyField({ label, value, testID }: { label: string; value: string; testID?: string }) {
   return (
