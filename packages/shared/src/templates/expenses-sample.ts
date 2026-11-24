@@ -68,8 +68,14 @@ const PAST: Record<string, number>[] = [
 /** What a past row was, by its category. */
 const PAST_ITEM: Record<string, string> = { food: "Meals", transport: "Grab", shopping: "Shopping", fun: "Going out", health: "Pharmacy" };
 
-/** One Spending row as the table keeps it: in ringgit, with its category's value. */
-export type SpendingSample = { item: string; amount: number; category: string; date: string };
+/** One Spending row as the table keeps it: in ringgit, with its category's value, and its note when it has one. */
+export type SpendingSample = { item: string; amount: number; category: string; date: string; notes?: string };
+
+/** Two spends carry a note, so the field shows (`board-v60` SPEND_NOTES, round 44): by their day and what. */
+const SPEND_NOTES: Record<string, string> = {
+  "20|Chicken rice": "Lunch with Wei at the office canteen",
+  "20|Teh tarik": "Morning stop on the way in",
+};
 
 /**
  * The four months before it: each month's total spread over its days, as poc.html's pastDaily does, and each day's
@@ -104,7 +110,10 @@ function pastSpending(): SpendingSample[] {
 /** Aina's Spending rows, oldest first: the four past months and this one. The template page lists these. */
 export const AINA_SPENDING: SpendingSample[] = [
   ...pastSpending(),
-  ...THIS_MONTH.map(([d, item, amount, category]) => ({ item, amount, category, date: addDays("2026-10-25", d) })),
+  ...THIS_MONTH.map(([d, item, amount, category]) => {
+    const notes = SPEND_NOTES[`${d}|${item}`];
+    return { item, amount, category, date: addDays("2026-10-25", d), ...(notes ? { notes } : {}) };
+  }),
 ];
 
 const salaryRow = (date: string, i: number): MoneyRow => ({

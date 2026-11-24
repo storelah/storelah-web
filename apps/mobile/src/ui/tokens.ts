@@ -78,6 +78,13 @@ export const TEXT = {
   /** A chart's axis labels. */
   axis: { fontFamily: FONTS.regular, fontSize: TYPE.xs, lineHeight: 12 },
   mono: { fontFamily: FONTS.mono, fontSize: TYPE.md, lineHeight: 20 },
+  /** A Home section's title ("Messages", "Apps"; round 43 `.un-h`, `.apps-h`): 26/32 Medium, quieter in ink2. */
+  sectionTitle: { fontFamily: FONTS.medium, fontSize: 26, lineHeight: 32, letterSpacing: -0.3 },
+  /**
+   * A top-level screen's title (Home, Notifications, an app's page, Templates; round 39 `.t-display`): iOS's Large Title,
+   * 34/41. "Bold" in Geist's heaviest embedded weight: the board loads Geist up to 600 too.
+   */
+  largeTitle: { fontFamily: FONTS.semibold, fontSize: 34, lineHeight: 41, letterSpacing: -0.6 },
 } as const;
 
 /** Home's words, in the prototype's sizes (`poc.html` .hhead, .open, .rhead, .erow). */
@@ -142,6 +149,8 @@ export const TEXT_TONE: Record<TextRole, Tone> = {
   eyebrow: "ink3",
   axis: "ink3",
   mono: "ink",
+  sectionTitle: "ink2",
+  largeTitle: "ink",
 };
 
 /** The neutral and status tokens a colour card re-declares for its own box (web `onColorTokens`). */
@@ -389,6 +398,15 @@ export const MIC = {
 } as const;
 
 /**
+ * The saved green (round 44, Apple's system green; board `--cj-ok`, `--cj-ok-ink`): the capture card's Saved tick and a
+ * save's confirmation. `ink` is its words on white (#248A3D, 4.5:1); in dark mode the green itself is light enough.
+ */
+export const SAVED_GREEN: Schemed<{ fill: string; ink: string }> = {
+  light: { fill: "#34C759", ink: "#248A3D" },
+  dark: { fill: "#30D158", ink: "#30D158" },
+};
+
+/**
  * The capture card (`poc.html` v70 `--cj-*`, .mic-job): white (a raised dark grey in the dark), the bar's track, its
  * blue running to a lighter blue, and the green it turns once saved, with the darker green its percentage reads in.
  */
@@ -411,8 +429,9 @@ export const CAPTURE_CARD: Schemed<{
     track: "#ececf0",
     a: "#185aff",
     b: "#6b97ff",
-    ok: "#1baf7a",
-    okInk: "#0f7a52",
+    // Apple's system green once saved (round 44), its words in the darker green that reads 4.5:1 on white.
+    ok: SAVED_GREEN.light.fill,
+    okInk: SAVED_GREEN.light.ink,
     ink: "#0a0a0a",
     ink3: "#6b6b73",
     tick: "#ffffff",
@@ -423,8 +442,8 @@ export const CAPTURE_CARD: Schemed<{
     track: "#34343b",
     a: "#6b97ff",
     b: "#9db9ff",
-    ok: "#22b582",
-    okInk: "#4fd19e",
+    ok: SAVED_GREEN.dark.fill,
+    okInk: SAVED_GREEN.dark.ink,
     ink: "#f4f4f5",
     ink3: "#93939c",
     tick: "#ffffff",
@@ -501,6 +520,17 @@ export const HOME = {
   appCardShine: "inset 0 1px 0 rgba(255, 255, 255, 0.25)",
 } as const;
 
+/**
+ * The logo's colours (`public/brand/storelah-sphere.svg`, board `--logo-deep`, `--logo-mid`, the brand blue): the deep
+ * navy, the mid blue and the bright blue. In dark mode the board lifts each a step (deep takes mid, mid takes bright),
+ * as LOGO_TONES does.
+ */
+export const LOGO_COLORS = { deep: "#000c3e", mid: "#0432aa", bright: "#185aff" } as const;
+export const LOGO_TONES: Schemed<{ deep: string; mid: string }> = {
+  light: { deep: LOGO_COLORS.deep, mid: LOGO_COLORS.mid },
+  dark: { deep: LOGO_COLORS.mid, mid: LOGO_COLORS.bright },
+};
+
 /** The logo sphere's gradient (`poc.html` sphere). */
 export const LOGO_STOPS = [
   ["0", "#010314"],
@@ -512,6 +542,9 @@ export const LOGO_STOPS = [
 
 /** A light page's white faded in behind the dock (FloatingTabBar): clear at its top, the page's white at the foot. */
 export const PAGE_DOCK_FADE = "linear-gradient(to bottom, rgba(255, 255, 255, 0) 0%, #ffffff 100%)";
+/** HOME.edge on a light page (Notifications in light mode, TabBarEdge `light`): the same curve into the page's white. */
+export const PAGE_EDGE =
+  "linear-gradient(to bottom, rgba(255, 255, 255, 0) 0%, rgba(255, 255, 255, 0.14) 12%, rgba(255, 255, 255, 0.45) 25%, rgba(255, 255, 255, 0.8) 45%, rgba(255, 255, 255, 0.96) 70%, #ffffff 100%)";
 
 /** The neutrals on the dark band: white ink, the band's own surfaces, status colours lifted to read on black. */
 export const DARK_INK: Ink = {

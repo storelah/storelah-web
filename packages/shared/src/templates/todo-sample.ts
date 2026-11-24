@@ -6,8 +6,8 @@ import { addDays, type Ymd } from "../money/ymd";
 
 export const TO_DO_TODAY = "2026-11-15";
 
-/** A to-do as a table keeps it: what, Work's type, its day and time when it has them, and whether it's done. */
-export type TodoRow = { what: string; type?: string; date?: string; time?: string; done: boolean };
+/** A to-do as a table keeps it: what, Work's type, its day and time when it has them, whether it's done, and its notes. */
+export type TodoRow = { what: string; type?: string; date?: string; time?: string; done: boolean; notes?: string };
 
 type Seed = [list: "work" | "personal", what: string, type: string | null, day: number | null, time: string | null, done: boolean, addedDay: number, addedAt: string];
 
@@ -42,6 +42,12 @@ const TD_SEED: Seed[] = [
   ["personal", "Buy Mum's birthday gift", null, null, null, false, -2, "23:05"],
 ];
 
+/** Two to-dos carry notes, so the field shows (`board-v60` TD_NOTES, round 44). */
+const TD_NOTES: Record<string, string> = {
+  "Fix the login bug on Android": "Crashes on Android 14 when signing in with Google. Repro on the Pixel 7.",
+  "Email Aisyah the pricing deck": "Use the November prices, and copy Farid.",
+};
+
 /** Each list's to-dos in the prototype's order, with when each was added (an instant in Malaysia's time). */
 export type TodoSample = Record<"work" | "personal", { rows: TodoRow[]; added: string[] }>;
 
@@ -49,7 +55,8 @@ export type TodoSample = Record<"work" | "personal", { rows: TodoRow[]; added: s
 export function limSample(today: Ymd = TO_DO_TODAY): TodoSample {
   const sample: TodoSample = { work: { rows: [], added: [] }, personal: { rows: [], added: [] } };
   for (const [list, what, type, day, time, done, addedDay, addedAt] of TD_SEED) {
-    const row: TodoRow = { what, ...(type ? { type } : {}), ...(day !== null ? { date: addDays(today, day) } : {}), ...(time ? { time } : {}), done };
+    const notes = TD_NOTES[what];
+    const row: TodoRow = { what, ...(type ? { type } : {}), ...(day !== null ? { date: addDays(today, day) } : {}), ...(time ? { time } : {}), done, ...(notes ? { notes } : {}) };
     sample[list].rows.push(row);
     sample[list].added.push(`${addDays(today, addedDay)}T${addedAt}:00+08:00`);
   }

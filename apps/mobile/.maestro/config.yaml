@@ -25,7 +25,7 @@ executionOrder:
     - "Notifications"
     - "Settings"
     - "Templates gallery"
-    # In this order: Data fixes the Plan row Change your numbers reads, and setup makes a newer app for Home to open on,
+    # In this order: Data changes the Plan after Change your numbers has, and setup makes a newer app for Home to open on,
     # where Data looks for its rows.
     - "Change your numbers"
     - "Data and drawers"

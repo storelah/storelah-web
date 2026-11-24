@@ -126,13 +126,16 @@ function BandTick({ done, onTick, testID }: { done: boolean; onTick?: () => void
 function Line({ line, last }: { line: ViewLine; last: boolean }) {
   return (
     <View
-      style={[styles.line, last ? null : styles.rule]}
+      style={[styles.line, line.stacked ? styles.stacked : null, last ? null : styles.rule]}
       accessible
       accessibilityLabel={`${line.label}, ${line.text}`}
       testID={`preview-${line.label}`}
     >
       <Text style={styles.label}>{line.label}</Text>
-      <Text style={[styles.words, line.late ? { color: LATE } : null]} tabular>
+      <Text
+        style={[styles.words, line.late ? { color: LATE } : null, line.stacked ? styles.wordsStacked : null]}
+        tabular
+      >
         {line.text}
       </Text>
     </View>
@@ -344,6 +347,9 @@ const styles = StyleSheet.create({
     paddingVertical: 12,
   },
   rule: { borderBottomWidth: 1, borderBottomColor: COLORS.line },
+  // A long note (`.mrow.note`): its label over its words, 2 apart, the words wrapping from the left.
+  stacked: { flexDirection: "column", alignItems: "stretch", justifyContent: "flex-start", gap: 2 },
+  wordsStacked: { textAlign: "left", fontFamily: FONTS.regular },
   label: { fontFamily: FONTS.regular, fontSize: 17, lineHeight: 22, color: SECONDARY_TEXT },
   words: {
     flexShrink: 1,

@@ -1,5 +1,5 @@
-# Data and its drawers (`poc.html` myData, SHEETS): the tabs, a search, adding a spend, a row the app added, Fix this row and
-# Notifications. It runs only when told, on the Expenses mobile-e2e-seed.ts sets up, which it writes to:
+# Data and its drawers (`poc.html` myData, SHEETS): the tabs, a search, adding a spend through Settings, a row the app
+# added, a locked row's Change in Settings, the pencil's save back to Data, and Notifications. It runs only when told, on the Expenses mobile-e2e-seed.ts sets up, which it writes to:
 #   maestro test -e EXPENSES=1 -e APP=finance apps/mobile/.maestro/data.yaml
 appId: com.storelah.app
 name: Data and drawers
@@ -21,9 +21,15 @@ tags: [data]
       - assertVisible:
           id: "data-tab-plan"
       - takeScreenshot: SIM-DATA-spending
-      # Add a spend: its checks, and the row tinted at the top.
+      # Add a spend: "+" opens Settings, its Spending tile the drawer; its checks, and back on Data the row tinted at the top.
       - tapOn:
           id: "data-add"
+      - extendedWaitUntil:
+          visible:
+            id: "settings-add-spend"
+          timeout: 10000
+      - tapOn:
+          id: "settings-add-spend"
       - extendedWaitUntil:
           visible: "Add a spend"
           timeout: 5000
@@ -118,7 +124,7 @@ tags: [data]
       - takeScreenshot: SIM-DATA-app-row
       - tapOn:
           id: "row-drawer-close"
-      # Commitments: read only, with Fix this row, and the bar changes.
+      # Commitments: read only, with Change in Settings, and the bar's pencil.
       - tapOn:
           id: "data-tab-commitments"
       - extendedWaitUntil:
@@ -129,40 +135,45 @@ tags: [data]
       - tapOn: "Rent.*"
       - extendedWaitUntil:
           visible:
-            id: "row-fix"
+            id: "row-settings"
           timeout: 5000
       - takeScreenshot: SIM-DATA-locked
       - tapOn:
-          id: "row-fix"
-      - extendedWaitUntil:
-          visible: "Fix Rent"
-          timeout: 5000
-      - waitForAnimationToEnd
-      - takeScreenshot: SIM-DATA-fix
-      - tapOn:
-          id: "flow-back"
-      # Plan.
+          id: "row-settings"
       - extendedWaitUntil:
           visible:
-            id: "data-tab-plan"
-          timeout: 5000
+            id: "settings-commits"
+          timeout: 10000
+      - takeScreenshot: SIM-DATA-to-settings
       - tapOn:
-          id: "data-tab-plan"
+          id: "settings-commits"
+      - extendedWaitUntil:
+          visible: "Your monthly commitments"
+          timeout: 10000
+      - waitForAnimationToEnd
+      - takeScreenshot: SIM-DATA-commits-step
+      # Back ends the errand: Settings again.
+      - tapOn:
+          id: "flow-back"
+      - extendedWaitUntil:
+          visible:
+            id: "settings-commits"
+          timeout: 5000
+      # Plan: the pencil opens Settings, Planned savings its share, and the save goes back to Plan.
+      - openLink: storelah://apps/${APP}?view=data&table=plan
       - extendedWaitUntil:
           visible:
             id: "table-plan-row-1"
           timeout: 10000
       - takeScreenshot: SIM-DATA-plan
-      # Fix this row on a Plan row that has started asks only its share.
       - tapOn:
-          id: "table-plan-row-1"
+          id: "data-change"
       - extendedWaitUntil:
           visible:
-            id: "row-fix"
-          timeout: 5000
-      - takeScreenshot: SIM-DATA-plan-row
+            id: "settings-save"
+          timeout: 10000
       - tapOn:
-          id: "row-fix"
+          id: "settings-save"
       - extendedWaitUntil:
           visible:
             id: "flow-keep-30"
@@ -170,21 +181,27 @@ tags: [data]
       - waitForAnimationToEnd
       - tapOn:
           id: "flow-keep-30"
-      - takeScreenshot: SIM-DATA-fix-keep
+      - takeScreenshot: SIM-DATA-change-keep
       - tapOn:
           id: "flow-next"
+      - extendedWaitUntil:
+          visible: "When does this start?"
+          timeout: 5000
+      - tapOn:
+          id: "when-save"
       - extendedWaitUntil:
           visible:
             id: "table-plan-row-1"
           timeout: 15000
-      - takeScreenshot: SIM-DATA-fixed
+      - takeScreenshot: SIM-DATA-changed
       # Settings and Connect Claude.
       - openLink: storelah://apps/${APP}?view=structure
       - extendedWaitUntil:
           visible:
-            id: "settings-change"
+            id: "settings-monthly"
           timeout: 10000
-      - assertVisible: "Made from.*"
+      - assertVisible: "Your numbers"
+      - assertVisible: "Template version.*"
       - takeScreenshot: SIM-SETTINGS
       - tapOn:
           id: "app-claude"
@@ -194,20 +211,22 @@ tags: [data]
       - takeScreenshot: SIM-CONNECT
       - tapOn:
           id: "connect-later"
-      # Extra money opens the Add money in drawer on Money in.
+      # Additional income opens its drawer over Settings, and closing it stays there.
       - tapOn:
-          id: "settings-change"
+          id: "settings-add-once"
       - extendedWaitUntil:
-          visible: "What's changed?"
+          visible:
+            id: "row-save"
           timeout: 10000
-      - tapOn: { id: "numbers-row-0" }
-      - extendedWaitUntil:
-          visible: "Add money in"
-          timeout: 10000
+      - assertVisible: "Additional income"
       - waitForAnimationToEnd
       - takeScreenshot: SIM-DATA-extra-money
       - tapOn:
           id: "row-drawer-close"
+      - extendedWaitUntil:
+          visible:
+            id: "settings-add-once"
+          timeout: 5000
       # Notifications lists the app's rows.
       - openLink: storelah://notifications
       - extendedWaitUntil:
