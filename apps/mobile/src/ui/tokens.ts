@@ -788,17 +788,13 @@ export const TICK_FILL = COLORS.paperTodo;
 export const TICK_RING = UP_NEXT_LIGHT.tickRing;
 
 /**
- * On a row's preview band, its app's palette (`poc.html` v70 `.sv-band`): the grabber, the ✕'s glass, a to-do's tick
- * ring and a done title, all white at some strength; and the skeleton's bars while the row loads.
+ * On a row's preview band, its app's palette (`poc.html` `.sv-band`, round 45: only the app's name, ✕ and Edit): the
+ * words and the Edit pill, the grabber and the ✕'s glass, all white at some strength.
  */
 export const ON_BAND = {
   white: "#ffffff",
   grab: "rgba(255, 255, 255, 0.5)",
   glass: "rgba(255, 255, 255, 0.2)",
-  tick: "rgba(255, 255, 255, 0.9)",
-  done: "rgba(255, 255, 255, 0.72)",
-  sk: "rgba(255, 255, 255, 0.22)",
-  skHi: "rgba(255, 255, 255, 0.4)",
 } as const;
 
 /**

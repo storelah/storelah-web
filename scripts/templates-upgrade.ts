@@ -5,8 +5,10 @@
  * new cards need. Each field of its tables that the spec has (the same key and type) takes the spec's description and
  * options, which the model and the server read when an entry is said: revision 3 of To-do dates a to-do said with no day
  * today. A field the spec has and its table doesn't is added, at the spec's position: revision 6 of both templates adds
- * `notes`, which its rows simply don't hold yet. Its rows, the fields it has and the engine's state never change: the
- * cards read the same figures. Usage: pnpm templates:upgrade. Runs in pnpm release, after templates:seed.
+ * `notes`, which its rows simply don't hold yet. The refreshed config carries each table's `data` too, its form and its
+ * row's preview: revision 7 of both (round 45) reorders the forms and draws the preview's badges, from the config alone.
+ * Its rows, the fields it has and the engine's state never change: the cards read the same figures. Usage: pnpm
+ * templates:upgrade. Runs in pnpm release, after templates:seed.
  *
  * An Expenses app is one setup made (as madeFrom in src/lib/templates/templates.ts finds it: the template's slug, its
  * `setup` in the config, the engine's state, read here across tenants). A To-do app is one adopted as it is, with no

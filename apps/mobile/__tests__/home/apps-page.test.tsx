@@ -1,5 +1,5 @@
 // Home's apps page (features/home/AppsPage.tsx, Messages.tsx, the Templates board's round 44 appsGrid, wBand, w-list):
-// Messages on a grey panel, its tile ("6 new messages" over the newest title) opening a sheet grouped by app; Done
+// Messages on a grey panel, its tile (just "6 new messages", round 45) opening a sheet grouped by app; Done
 // ticking a to-do in To-do or clearing an alert, with Undo; Later hiding one for a while, with Undo; the done state;
 // "Show items from"; then "Apps" over each app in its palette with its add beside the card's own tap (Expenses' figure
 // in whole ringgit, To-do's this week), each add opening its form in its own look, and the Add tile, wide or square by
@@ -10,12 +10,15 @@ import { State } from "react-native-gesture-handler";
 import { fireGestureHandler, getByGestureTestId } from "react-native-gesture-handler/jest-utils";
 import type { ReactNode } from "react";
 import { StyleSheet } from "react-native";
+import { SvgXml } from "react-native-svg";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 
 import type { HomeNowResponse } from "@storelah/shared/api/contracts";
+import { stickerXml } from "@storelah/shared/brand/stickers";
 import { aina } from "@storelah/shared/templates/expenses-sample";
 import { appConfigOf } from "@storelah/shared/templates/spec";
 import { TO_DO_SPEC, TODO_NOTIFY } from "@storelah/shared/templates/todo";
+import { contrast } from "@storelah/shared/theme/palettes";
 
 import { addIsSquare, AppsPage, ADD_TILE, APP_CARD, PANEL, wholeRinggit } from "@/features/home/AppsPage";
 import { DONE_MS } from "@/features/home/Messages";
@@ -250,7 +253,7 @@ async function openSheet() {
 }
 
 describe("Messages", () => {
-  it("heads the panel with Messages and its … button, then the tile: the count over the newest title", async () => {
+  it("heads the panel with Messages and its … button, then the tile: just the count", async () => {
     renderPage([OVERDUE, todo("Review the pricing deck"), RENT]);
     const title = screen.getByTestId("messages-title");
     expect(title).toHaveTextContent("Messages");
@@ -262,10 +265,11 @@ describe("Messages", () => {
     expect(screen.getByRole("button", { name: "Show items from" })).toBeOnTheScreen();
     // Overdue, Expenses' plan, today's to-do, the commitment leaving today: 4.
     expect(screen.getByTestId("messages-count")).toHaveTextContent("4 new messages");
-    expect(screen.getByTestId("messages-newest")).toHaveTextContent("Fix the login bug on Android");
+    expect(screen.queryByTestId("messages-newest")).toBeNull();
+    expect(screen.queryByText("Fix the login bug on Android")).toBeNull();
     expect(screen.getByTestId("messages-glyph")).toBeOnTheScreen();
     const tile = screen.getByTestId("messages-tile");
-    expect(tile.props.accessibilityLabel).toBe("4 new messages. Newest: Fix the login bug on Android");
+    expect(tile.props.accessibilityLabel).toBe("4 new messages");
     expect(StyleSheet.flatten(tile.props.style)).toMatchObject({
       borderRadius: 20,
       backgroundColor: UP_NEXT_LIGHT.pill,
@@ -301,8 +305,15 @@ describe("Messages", () => {
     expect(meta(OVERDUE_KEY)).toBe("Overdue since 13 Nov");
     expect(meta("todo:Review the pricing deck")).toBe("Due today, 8 pm");
     expect(within(screen.getByTestId("messages-group-finance")).getByText("Rent RM 750")).toBeOnTheScreen();
-    // Late words in red; the app's name only as the group's title.
-    expect(StyleSheet.flatten(screen.getByTestId(`messages-meta-${OVERDUE_KEY}`).props.style).color).toBe("#b22020");
+    // Every status in one lighter grey, late ones too (round 45), on the lighter card; the app's name only as the
+    // group's title.
+    for (const key of [PLAN_KEY, OVERDUE_KEY, "todo:Review the pricing deck"]) {
+      expect(StyleSheet.flatten(screen.getByTestId(`messages-meta-${key}`).props.style).color).toBe(UP_NEXT_LIGHT.ink3);
+    }
+    expect(StyleSheet.flatten(screen.getByTestId("messages-card-todo").props.style).backgroundColor).toBe(
+      COLORS.surface,
+    );
+    expect(contrast(UP_NEXT_LIGHT.ink3, COLORS.surface)).toBeGreaterThanOrEqual(4.5);
     expect(within(screen.getByTestId("messages-group-todo")).getAllByText("To-do")).toHaveLength(1);
     expect(StyleSheet.flatten(screen.getByTestId(`messages-done-${OVERDUE_KEY}`).props.style)).toMatchObject({
       width: 44,
@@ -416,7 +427,7 @@ describe("Messages", () => {
     expect(screen.queryByTestId("messages-show-from")).toBeNull();
     expect(useUpNextHidden.getState().off).toEqual({ todo: true });
     expect(screen.getByTestId("messages-count")).toHaveTextContent("1 new message");
-    expect(screen.getByTestId("messages-newest")).toHaveTextContent("RM 118 over plan so far");
+    expect(screen.getByTestId("messages-tile").props.accessibilityLabel).toBe("1 new message");
     // Back on, from the switch.
     await act(async () => press("messages-more"));
     expect(screen.getByTestId("messages-show-todo").props.value).toBe(false);
@@ -557,11 +568,13 @@ describe("Apps", () => {
     await waitFor(() => expect(screen.getByTestId("row-save")).toBeOnTheScreen());
   });
 
-  it("ends with the Add tile: the puzzle, Add an app over Pick a template, across both columns, opening Templates", () => {
+  it("ends with the Add tile: the plus, Add an app over Pick a template, across both columns, opening Templates", () => {
     renderPage([], { money: false });
     const add = screen.getByRole("button", { name: "Add an app" });
     expect(within(add).getByText("Pick a template")).toBeOnTheScreen();
     expect(within(add).getByTestId("home-add-sticker", { includeHiddenElements: true })).toBeOnTheScreen();
+    // The colourless plus (round 45), not the puzzle.
+    expect(within(add).UNSAFE_getByType(SvgXml).props.xml).toBe(stickerXml("plus"));
     // Two cards: the wide tile under them.
     expect(StyleSheet.flatten(add.props.style)).toMatchObject({ width: "100%", height: ADD_TILE.wide });
     fireEvent.press(add);

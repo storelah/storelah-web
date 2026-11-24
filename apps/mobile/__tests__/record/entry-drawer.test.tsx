@@ -1,10 +1,11 @@
 // An entry a card opens by its id (a calendar day's spent rows): its table's drawer, which finds it in the table's cached
 // reads, else reads it by its id, in the shape of its preview meanwhile, and says it's gone when the server has no such
-// entry. A spend and a money-in row open as their preview first (`poc.html` v70 entry-view): Expenses' band with what
-// and how much, When and Category or Date under it, the rest under "Show more", and Edit for the form; a row the app
-// added keeps its read-only sheet with "It was a different amount".
+// entry. A spend and a money-in row open as their preview first (`poc.html` entry-view, round 45): Expenses' band with
+// only its name, ✕ and Edit; under it what and how much, its note, then its category and when as badges, the rest under
+// "Show more" on the right; a row the app added keeps its read-only sheet with "It was a different amount".
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react-native";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react-native";
+import { StyleSheet } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 
 import type { CommandFacts } from "@storelah/shared/money/commands";
@@ -106,17 +107,24 @@ const reads = () =>
 test("an entry a page read already holds opens at once as its preview, with nothing more read", async () => {
   draw("e1");
   expect(screen.getByTestId("row-preview")).toBeTruthy();
-  expect(screen.getByText("Expenses")).toBeTruthy();
+  // The band holds only the app's name, ✕ and Edit; the values are under it.
+  expect(screen.getByTestId("row-preview-app")).toHaveTextContent("Expenses");
   expect(screen.getByTestId("row-preview-title")).toHaveTextContent("Roti");
   expect(screen.getByTestId("row-preview-amount")).toHaveTextContent("RM 32.00");
-  // What matters: when it was spent, at the time it was added, and its category; no tick on a spend.
-  expect(screen.getByLabelText("When, Thu 5 Nov, 12.00 pm")).toBeTruthy();
-  expect(screen.getByLabelText("Category, Food")).toBeTruthy();
+  // Its badges, only their words: its category, then when it was spent, at the time it was added; no tick on a spend.
+  const badges = within(screen.getByTestId("row-preview-badges"));
+  expect(badges.getAllByText(/./).map((t) => t.props.children)).toEqual(["Food", "Thu 5 Nov, 12.00 pm"]);
+  expect(screen.queryByText("Category")).toBeNull();
+  expect(screen.queryByText("When")).toBeNull();
   expect(screen.queryByLabelText("Mark done")).toBeNull();
+  // Show more is on the right, and folds when it was last edited, as "Label: words"; nothing says where it's saved.
+  expect(StyleSheet.flatten(screen.getByTestId("row-preview-more").props.style)).toMatchObject({
+    alignSelf: "flex-end",
+  });
   fireEvent.press(screen.getByText("Show more"));
-  expect(screen.getByLabelText("Saved in, Expenses › Spending")).toBeTruthy();
+  expect(screen.queryByText(/Saved in/)).toBeNull();
   // A time she can't change, relative to now (R44 §3): more than six days ago, its date and time.
-  expect(screen.getByLabelText("Last edited, 5 Nov, 12:00 pm")).toBeTruthy();
+  expect(screen.getByText("Last edited: 5 Nov, 12:00 pm")).toBeTruthy();
   // Edit swaps the form in.
   fireEvent.press(screen.getByTestId("row-preview-edit"));
   expect(screen.getByText("Edit spend")).toBeTruthy();
@@ -124,20 +132,22 @@ test("an entry a page read already holds opens at once as its preview, with noth
   expect(reads()).toEqual([]);
 });
 
-test("a spend's Note shows under its category when it has one, under its label however short", async () => {
+test("a spend's Note reads as plain words under its name, with no label, and comes before Category in its form", async () => {
   const lunch = spend("e1", "Chicken rice");
   draw("e1", "expenses", { ...lunch, data: { ...lunch.data, notes: "With Wei" } });
-  const note = screen.getByLabelText("Note, With Wei");
-  expect(note.props.style).toEqual(expect.arrayContaining([expect.objectContaining({ flexDirection: "column" })]));
-  // Its form has the field, holding it.
+  expect(screen.getByTestId("preview-Note")).toHaveTextContent("With Wei");
+  expect(screen.queryByText("Note")).toBeNull();
+  // Its form has the field, holding it, right after what and how much (round 45).
   fireEvent.press(screen.getByTestId("row-preview-edit"));
   expect(screen.getByText("Note")).toBeTruthy();
   expect(screen.getByTestId("row-notes").props.value).toBe("With Wei");
   expect(screen.getByTestId("row-notes").props.placeholder).toBe("What was it for?");
+  const labels = screen.getAllByText(/^(What|Amount|Note|Category)$/, { includeHiddenElements: true });
+  expect(labels.map((t) => t.props.children)).toEqual(["What", "Amount", "Note", "Category"]);
   screen.unmount();
-  // Roti has none: no Note line.
+  // Roti has none: no note line.
   draw("e1");
-  expect(screen.queryByLabelText(/^Note/)).toBeNull();
+  expect(screen.queryByTestId("preview-Note")).toBeNull();
 });
 
 test("one no page holds waits in the preview's shape, then opens after one read by its id, however deep in the table", async () => {
@@ -152,14 +162,14 @@ test("one no page holds waits in the preview's shape, then opens after one read 
   expect(reads()).toEqual(["/api/records/e9"]);
 });
 
-test("money in previews its date, then who added it, where and when it last changed", async () => {
+test("money in previews its date as a badge, then who added it and when it last changed", async () => {
   draw("m1", "income");
   expect(screen.getByTestId("row-preview-title")).toHaveTextContent("Tutoring");
   expect(screen.getByTestId("row-preview-amount")).toHaveTextContent("RM 300.00");
-  expect(screen.getByLabelText("Date, 10 Nov 2026")).toBeTruthy();
+  expect(screen.getByTestId("preview-badge-Date")).toHaveTextContent("10 Nov 2026");
   fireEvent.press(screen.getByText("Show more"));
-  expect(screen.getByLabelText("Added by, You")).toBeTruthy();
-  expect(screen.getByLabelText("Saved in, Expenses › Money in")).toBeTruthy();
+  expect(screen.getByText("Added by: You")).toBeTruthy();
+  expect(screen.queryByText(/Saved in/)).toBeNull();
   fireEvent.press(screen.getByTestId("row-preview-edit"));
   expect(screen.getByText("Edit additional income")).toBeTruthy();
 });
@@ -175,10 +185,14 @@ test("an entry the server has none of says it's gone", async () => {
   expect(await screen.findByTestId("row-drawer-missing")).toHaveTextContent("This row is not here any more.");
 });
 
-test("Edit spend's Category is one row: its pull-down ticks Food, and the pick is what's saved", async () => {
+test("Edit spend's Category is one row under its label: its pull-down ticks Food, and the pick is what's saved", async () => {
   draw("e1");
   fireEvent.press(screen.getByTestId("row-preview-edit"));
   expect(screen.getByLabelText("Category, Food")).toBeTruthy();
+  // Its label over the row, as What's and Amount's (round 45); the row holds only the value.
+  expect(screen.getByText("Category", { includeHiddenElements: true })).toBeTruthy();
+  expect(within(screen.getByTestId("row-category")).queryByText("Category")).toBeNull();
+  expect(within(screen.getByTestId("row-category")).getByText("Food")).toBeTruthy();
   // No chips: the choices are in the pull-down only.
   expect(screen.queryByText("Transport")).toBeNull();
   fireEvent.press(screen.getByTestId("row-category"));

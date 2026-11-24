@@ -1,10 +1,12 @@
-// To-do's drawer (`poc.html` tdSheet, R44 §2 and §5): "New to-do" and "Edit to-do", its List row's pull-down moving a row
-// between Work and Personal, Type for Work only, When as one row opening Date and Time switches, and "Say what it is."
-// for an empty What. A
-// to-do opens as its preview first (v70 tdView): To-do's band with its tick and title, When, and "Show more"; Edit
-// swaps in the form in place, and its ✕ and Save come back to the preview.
+// To-do's drawer (`poc.html` tdSheet, R44 §2 and §5, round 45): "New to-do" and "Edit to-do", What then Notes, its List
+// row's pull-down moving a row between Work and Personal, Type for Work only, "Due date" as one row opening Date and
+// Time switches, every field under its label, and "Say what it is." for an empty What. A to-do opens as its preview
+// first (tdView, round 45): To-do's band with only its name, ✕ and Edit; under it the tick and title, its notes, then
+// badges (when it's due, its list, a Work to-do's type), and "Show more"; Edit swaps in the form in place, and its ✕
+// and Save come back to the preview.
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react-native";
+import { StyleSheet } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 
 import { appConfigOf } from "@storelah/shared/templates/spec";
@@ -14,6 +16,7 @@ import { useFlowToast } from "@/features/numbers/FlowToast";
 import { RowDrawer, type DrawerTarget } from "@/features/record/RowDrawer";
 import type { AppBundle } from "@/lib/api/queries/apps";
 import { qk } from "@/lib/api/queries/keys";
+import { COLORS } from "@/ui/tokens";
 
 jest.mock("@/lib/auth/client", () => ({ authClient: { getCookie: jest.fn(async () => "storelah.session=abc") } }));
 jest.mock("expo-router", () => ({ useRouter: () => ({ push: jest.fn(), back: jest.fn() }) }));
@@ -95,16 +98,27 @@ beforeEach(() => {
   useFlowToast.getState().clear();
 });
 
-test("a new to-do starts in its list: What, List, Type for Work only, then When with No date", () => {
+test("a new to-do starts in its list: What, Notes, List, Type for Work only, then Due date with No date", () => {
   draw("personal", { kind: "add" });
   expect(screen.getByText("New to-do")).toBeTruthy();
   expect(screen.getByPlaceholderText("Dentist")).toBeTruthy();
   expect(screen.getByLabelText("List, Personal")).toBeTruthy();
-  expect(screen.queryByText("Type")).toBeNull();
-  expect(screen.getByLabelText("When, No date")).toBeTruthy();
+  expect(screen.queryByText("Type", { includeHiddenElements: true })).toBeNull();
+  expect(screen.getByLabelText("Due date, No date")).toBeTruthy();
+  expect(screen.queryByText("When", { includeHiddenElements: true })).toBeNull();
+  // Every field under its label, in this order (round 45: "notes is supposed to be above when").
+  const labels = () =>
+    screen
+      .getAllByText(/^(What|Notes|List|Type|Due date)$/, { includeHiddenElements: true })
+      .map((t) => t.props.children);
+  expect(labels()).toEqual(["What", "Notes", "List", "Due date"]);
   pick("row-list", "work");
   expect(screen.getByLabelText("List, Work")).toBeTruthy();
   expect(screen.getByLabelText("Type, Task")).toBeTruthy();
+  expect(labels()).toEqual(["What", "Notes", "List", "Type", "Due date"]);
+  // A pull-down row holds only its value; its label is over it.
+  expect(within(screen.getByTestId("row-list")).queryByText("List")).toBeNull();
+  expect(within(screen.getByTestId("row-when")).queryByText("Due date")).toBeNull();
 });
 
 test("List is one row: its pull-down ticks the list it's in, and a pick closes it", () => {
@@ -126,7 +140,7 @@ test("List is one row: its pull-down ticks the list it's in, and a pick closes i
   expect(screen.getByLabelText("Type, Meeting")).toBeTruthy();
 });
 
-test("When opens its panel: Date on is today with a calendar, Time on is 9:00 am on a wheel, Done closes it", async () => {
+test("Due date opens its panel: Date on is today with a calendar, Time on is 9:00 am on a wheel, Done closes it", async () => {
   const onClose = draw("personal", { kind: "add" });
   fireEvent.press(screen.getByTestId("row-when"));
   expect(screen.getByTestId("row-when-panel")).toBeTruthy();
@@ -134,18 +148,18 @@ test("When opens its panel: Date on is today with a calendar, Time on is 9:00 am
   expect(screen.getByTestId("row-when-date").props.value).toBe(false);
   expect(screen.queryByTestId("row-when-time")).toBeNull();
   fireEvent(screen.getByTestId("row-when-date"), "valueChange", true);
-  expect(screen.getByLabelText("When, Sun, 15 Nov")).toBeTruthy();
+  expect(screen.getByLabelText("Due date, Sun, 15 Nov")).toBeTruthy();
   expect(screen.getByTestId("row-when-calendar-month")).toHaveTextContent("November 2026");
   expect(screen.getByTestId("row-when-calendar-2026-11-15").props.accessibilityState).toMatchObject({ selected: true });
   fireEvent.press(screen.getByTestId("row-when-calendar-2026-11-24"));
-  expect(screen.getByLabelText("When, Tue, 24 Nov")).toBeTruthy();
+  expect(screen.getByLabelText("Due date, Tue, 24 Nov")).toBeTruthy();
   // The calendar turns to the next month and back.
   fireEvent.press(screen.getByTestId("row-when-calendar-on"));
   expect(screen.getByTestId("row-when-calendar-month")).toHaveTextContent("December 2026");
   fireEvent.press(screen.getByTestId("row-when-calendar-back"));
   expect(screen.getByTestId("row-when-time").props.value).toBe(false);
   fireEvent(screen.getByTestId("row-when-time"), "valueChange", true);
-  expect(screen.getByLabelText("When, Tue, 24 Nov, 9:00 am")).toBeTruthy();
+  expect(screen.getByLabelText("Due date, Tue, 24 Nov, 9:00 am")).toBeTruthy();
   // The wheel in the calendar's place.
   expect(screen.queryByTestId("row-when-calendar")).toBeNull();
   expect(screen.getByTestId("row-when-time-hour")).toBeTruthy();
@@ -160,23 +174,23 @@ test("When opens its panel: Date on is today with a calendar, Time on is 9:00 am
   });
 });
 
-test("When's Today and Tomorrow pick the day; Time off keeps it; Date off clears both", () => {
+test("Due date's Today and Tomorrow pick the day; Time off keeps it; Date off clears both", () => {
   draw("personal", { kind: "add" });
   fireEvent.press(screen.getByTestId("row-when"));
   fireEvent(screen.getByTestId("row-when-date"), "valueChange", true);
   // Today and Tomorrow are the quick picks over the calendar.
   expect(screen.getByTestId("row-when-today").props.accessibilityState).toMatchObject({ selected: true });
   fireEvent.press(screen.getByTestId("row-when-tomorrow"));
-  expect(screen.getByLabelText("When, Mon, 16 Nov")).toBeTruthy();
+  expect(screen.getByLabelText("Due date, Mon, 16 Nov")).toBeTruthy();
   fireEvent(screen.getByTestId("row-when-time"), "valueChange", true);
   fireEvent(screen.getByTestId("row-when-time"), "valueChange", false);
-  expect(screen.getByLabelText("When, Mon, 16 Nov")).toBeTruthy();
+  expect(screen.getByLabelText("Due date, Mon, 16 Nov")).toBeTruthy();
   fireEvent(screen.getByTestId("row-when-date"), "valueChange", false);
-  expect(screen.getByLabelText("When, No date")).toBeTruthy();
+  expect(screen.getByLabelText("Due date, No date")).toBeTruthy();
   expect(screen.queryByTestId("row-when-time")).toBeNull();
 });
 
-test("Notes is a few lines after When, never needed, and saved when typed", async () => {
+test("Notes is a few lines right after What, never needed, and saved when typed", async () => {
   const onClose = draw("personal", { kind: "add" });
   expect(screen.getByText("Notes")).toBeTruthy();
   expect(screen.getByPlaceholderText("Add details").props.multiline).toBe(true);
@@ -195,7 +209,7 @@ test("Notes is a few lines after When, never needed, and saved when typed", asyn
   });
 });
 
-test("a to-do's preview shows its Notes under When, under its label; none when it has none", async () => {
+test("a to-do's preview shows its notes as plain words under its title, before the badges; none when it has none", async () => {
   const rows = (row: object) => ({ pages: [{ rows: [row], nextCursor: null }], pageParams: [null] });
   const bug = {
     ...callMum,
@@ -210,10 +224,10 @@ test("a to-do's preview shows its Notes under When, under its label; none when i
   };
   draw("work", { kind: "row", id: "w2" }, (c) => c.setQueryData(qk.collectionRows("col-work"), rows(bug)));
   await screen.findByTestId("row-preview");
-  const notes = screen.getByLabelText(
-    "Notes, Crashes on Android 14 when signing in with Google. Repro on the Pixel 7.",
+  expect(screen.getByTestId("preview-Notes")).toHaveTextContent(
+    "Crashes on Android 14 when signing in with Google. Repro on the Pixel 7.",
   );
-  expect(notes.props.style).toEqual(expect.arrayContaining([expect.objectContaining({ flexDirection: "column" })]));
+  expect(screen.queryByText("Notes")).toBeNull();
   // Its form opens on it, and an edit that clears it sends it cleared.
   fireEvent.press(screen.getByTestId("row-preview-edit"));
   fireEvent.changeText(screen.getByTestId("row-notes"), "");
@@ -223,7 +237,7 @@ test("a to-do's preview shows its Notes under When, under its label; none when i
   screen.unmount();
   draw("personal", { kind: "row", id: "p1" });
   await screen.findByTestId("row-preview");
-  expect(screen.queryByLabelText(/^Notes/)).toBeNull();
+  expect(screen.queryByTestId("preview-Notes")).toBeNull();
 });
 
 test("an empty What says what to do, and a new one is saved to the list picked", async () => {
@@ -245,20 +259,21 @@ test("an empty What says what to do, and a new one is saved to the list picked",
   expect(useFlowToast.getState().message).toBe("Saved to Work");
 });
 
-test("a to-do opens as its preview: To-do's band, its tick and title, When, and the rest under Show more", async () => {
+test("a to-do opens as its preview: To-do's band, its tick and title, its badges, and the rest under Show more", async () => {
   const onClose = draw("personal", { kind: "row", id: "p1" });
   expect(await screen.findByTestId("row-preview")).toBeTruthy();
-  expect(screen.getByText("To-do")).toBeTruthy();
+  expect(screen.getByTestId("row-preview-app")).toHaveTextContent("To-do");
   expect(screen.getByTestId("row-preview-title")).toHaveTextContent("Call Mum");
   expect(screen.getByLabelText("Mark done").props.accessibilityState).toMatchObject({ checked: false });
-  expect(screen.getByLabelText("When, Today, 8 pm")).toBeTruthy();
+  // Its badges: when it's due, then its list; a Personal to-do has no type.
+  const badges = within(screen.getByTestId("row-preview-badges"));
+  expect(badges.getAllByText(/./).map((t) => t.props.children)).toEqual(["Due today, 8 pm", "Personal"]);
   expect(screen.queryByTestId("row-preview-extra")).toBeNull();
   expect(screen.queryByText("Edit to-do")).toBeNull();
   fireEvent.press(screen.getByText("Show more"));
-  expect(screen.getByLabelText("Saved in, To-do › Personal")).toBeTruthy();
-  expect(screen.getByLabelText("Added, 10 min ago")).toBeTruthy();
-  // A Personal to-do has no type.
-  expect(screen.queryByLabelText(/^Type/)).toBeNull();
+  expect(screen.queryByText(/Saved in/)).toBeNull();
+  expect(screen.getByText("Added: 10 min ago")).toBeTruthy();
+  expect(screen.getByText(/^Last edited: /)).toBeTruthy();
   expect(screen.getByText("Show less")).toBeTruthy();
   // Its ✕ closes the sheet.
   fireEvent.press(screen.getByTestId("row-preview-close"));
@@ -289,7 +304,7 @@ test("Edit swaps in the form in place; its ✕ and Save come back to the preview
   expect(onClose).toHaveBeenCalled();
 });
 
-test("a Work to-do shows its type under Show more; one undated shows no When; one late says Overdue", async () => {
+test("a Work to-do shows its list and type as badges; one undated shows no due date; one late says Overdue in red", async () => {
   callMum.data = { what: "Call Mum", date: "2026-11-15", time: "20:00", done: false };
   const rows = (row: object) => ({ pages: [{ rows: [row], nextCursor: null }], pageParams: [null] });
   const investor = {
@@ -299,15 +314,19 @@ test("a Work to-do shows its type under Show more; one undated shows no When; on
   };
   draw("work", { kind: "row", id: "w1" }, (c) => c.setQueryData(qk.collectionRows("col-work"), rows(investor)));
   await screen.findByTestId("row-preview");
-  expect(screen.getByLabelText("When, Overdue · Fri 13 November")).toBeTruthy();
-  fireEvent.press(screen.getByText("Show more"));
-  expect(screen.getByLabelText("Type, Meeting")).toBeTruthy();
-  expect(screen.getByLabelText("Saved in, To-do › Work")).toBeTruthy();
+  const badges = within(screen.getByTestId("row-preview-badges"));
+  expect(badges.getAllByText(/./).map((t) => t.props.children)).toEqual(["Overdue since 13 Nov", "Work", "Meeting"]);
+  const late = StyleSheet.flatten(screen.getByTestId("preview-badge-Due").props.style);
+  expect(StyleSheet.flatten(badges.getByText("Overdue since 13 Nov").props.style).color).not.toBe(COLORS.ink2);
+  expect(late.backgroundColor).not.toBe(
+    StyleSheet.flatten(screen.getByTestId("preview-badge-List").props.style).backgroundColor,
+  );
   screen.unmount();
   const someday = { ...callMum, id: "p2", data: { what: "Learn to swim", date: null, done: false } };
   draw("personal", { kind: "row", id: "p2" }, (c) => c.setQueryData(qk.collectionRows("col-personal"), rows(someday)));
   await screen.findByTestId("row-preview");
-  expect(screen.queryByLabelText(/^When/)).toBeNull();
+  expect(screen.queryByTestId("preview-badge-Due")).toBeNull();
+  expect(screen.getByTestId("preview-badge-List")).toHaveTextContent("Personal");
 });
 
 test("the preview's tick ticks it, as every tick does, and shows it done at once", async () => {
@@ -328,7 +347,7 @@ test("Edit to-do moves it to the list picked, a Personal one to Work as a Task, 
   await edit();
   expect(await screen.findByText("Edit to-do")).toBeTruthy();
   expect(screen.getByDisplayValue("Call Mum")).toBeTruthy();
-  expect(screen.getByLabelText("When, Sun, 15 Nov, 8:00 pm")).toBeTruthy();
+  expect(screen.getByLabelText("Due date, Sun, 15 Nov, 8:00 pm")).toBeTruthy();
   pick("row-list", "work");
   fireEvent.press(screen.getByTestId("row-save"));
   // Back on its preview, in the list it's in now.
@@ -341,13 +360,12 @@ test("Edit to-do moves it to the list picked, a Personal one to Work as a Task, 
     },
   ]);
   expect(useFlowToast.getState().message).toBe("Saved");
-  fireEvent.press(screen.getByText("Show more"));
-  expect(screen.getByLabelText("Type, Task")).toBeTruthy();
-  expect(screen.getByLabelText("Saved in, To-do › Work")).toBeTruthy();
+  expect(screen.getByTestId("preview-badge-List")).toHaveTextContent("Work");
+  expect(screen.getByTestId("preview-badge-Type")).toHaveTextContent("Task");
   expect(onClose).not.toHaveBeenCalled();
 });
 
-test("When's Clear clears the day and the time, and closes its panel", async () => {
+test("Due date's Clear clears the day and the time, and closes its panel", async () => {
   draw("personal", { kind: "row", id: "p1" });
   await edit();
   fireEvent.press(screen.getByTestId("row-when"));
@@ -357,7 +375,7 @@ test("When's Clear clears the day and the time, and closes its panel", async () 
   expect(screen.getByTestId("row-when-time-hour")).toBeTruthy();
   fireEvent.press(screen.getByTestId("row-when-clear"));
   expect(screen.queryByTestId("row-when-panel")).toBeNull();
-  expect(screen.getByLabelText("When, No date")).toBeTruthy();
+  expect(screen.getByLabelText("Due date, No date")).toBeTruthy();
   fireEvent.press(screen.getByTestId("row-save"));
   await waitFor(() => expect(sent()).toHaveLength(1));
   expect(sent()[0].body).toEqual({ data: { what: "Call Mum", date: null, time: "" } });

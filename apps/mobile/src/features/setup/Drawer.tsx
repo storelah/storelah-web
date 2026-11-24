@@ -162,6 +162,22 @@ export function Drawer({
   );
 }
 
+/**
+ * A field's label over it, the same for every field (round 45). A row that says its label itself (a pull-down, When)
+ * keeps it from screen readers, so it isn't read twice.
+ */
+function FieldLabel({ label, spoken = false }: { label: string; spoken?: boolean }) {
+  return (
+    <Text
+      style={styles.label}
+      accessibilityElementsHidden={!spoken}
+      importantForAccessibility={spoken ? "auto" : "no-hide-descendants"}
+    >
+      {label}
+    </Text>
+  );
+}
+
 /** A labelled field in a sheet. */
 export function Field({
   label,
@@ -174,7 +190,7 @@ export function Field({
 }) {
   return (
     <View style={[styles.field, style]}>
-      <Text style={styles.label}>{label}</Text>
+      <FieldLabel label={label} spoken />
       {children}
     </View>
   );
@@ -274,8 +290,8 @@ type SelectProps = {
 const KEYBOARD_GONE_MS = 400;
 
 /**
- * A choice of a few, or of several (`multiple`), as one row (R44 §2): its label, then the chosen value and an up-down
- * chevron. A tap opens its pull-down under it (PickMenu), a tick on each chosen option. With the keyboard up (What
+ * A choice of a few, or of several (`multiple`), as one row (R44 §2): its label over it, as every field's (round 45:
+ * "How come category doesnt have label field?"), then the row with the chosen value and an up-down chevron. A tap opens its pull-down under it (PickMenu), a tick on each chosen option. With the keyboard up (What
  * starts typing), the tap puts it away first and measures the row once it has gone and the sheet has settled, so the
  * menu never opens behind the keyboard or where the row was.
  */
@@ -293,7 +309,8 @@ export function SelectField(props: SelectProps) {
     props.onChange(chosen.includes(picked) ? chosen.filter((v) => v !== picked) : [...chosen, picked]);
   };
   return (
-    <>
+    <View style={styles.field}>
+      <FieldLabel label={label} />
       <Pressable
         ref={row}
         collapsable={false}
@@ -320,9 +337,6 @@ export function SelectField(props: SelectProps) {
         style={({ pressed }) => [styles.input, styles.row, pressed ? styles.typing : null]}
         testID={testID}
       >
-        <Text style={FLOW_TEXT.body} numberOfLines={1}>
-          {label}
-        </Text>
         <View style={styles.rowValue}>
           <Text style={styles.rowWords} numberOfLines={1}>
             {shown}
@@ -345,7 +359,7 @@ export function SelectField(props: SelectProps) {
           testID={`${testID}-menu`}
         />
       ) : null}
-    </>
+    </View>
   );
 }
 
@@ -748,6 +762,7 @@ export function WhenField({
   const day = date ?? (time ? around : null);
   return (
     <View style={styles.field}>
+      <FieldLabel label={label} />
       <Pressable
         onPress={() => setOpen(!open)}
         accessibilityRole="button"
@@ -756,7 +771,6 @@ export function WhenField({
         style={({ pressed }) => [styles.input, styles.row, pressed ? styles.typing : null]}
         testID={testID}
       >
-        <Text style={FLOW_TEXT.body}>{label}</Text>
         <View style={styles.rowValue}>
           <Text style={styles.rowWords} numberOfLines={1} testID={`${testID}-value`}>
             {shown}
@@ -977,10 +991,18 @@ const styles = StyleSheet.create({
     color: COLORS.ink,
   },
   dateWheels: { flexDirection: "row", gap: 8 },
-  // A row that opens a pull-down or a panel: 44 high, its label, then its value and a chevron (R44 §2).
+  // A row that opens a pull-down or a panel: 44 high, under its label as every field is (round 45), its value as an
+  // input's, then the chevron at its end.
   row: { minHeight: 44, paddingVertical: 10, flexDirection: "row", alignItems: "center", gap: 12 },
-  rowValue: { flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", justifyContent: "flex-end", gap: 6 },
-  rowWords: { flexShrink: 1, fontFamily: FONTS.regular, fontSize: 18, lineHeight: 24, color: COLORS.ink2 },
+  rowValue: {
+    flex: 1,
+    minWidth: 0,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 6,
+  },
+  rowWords: { flexShrink: 1, fontFamily: FONTS.regular, fontSize: 18, lineHeight: 24, color: COLORS.ink },
   // When's panel (`.when-panel`): the field's fill, 12 round, 12 by 14 in, 10 between its switches and what they hold.
   panel: {
     gap: 10,

@@ -393,8 +393,7 @@ function RowSheet({
     }
     setEditing(false);
   };
-  const notes = data.add?.fields.filter((f) => f.lines).map((f) => f.field);
-  const model = rowView(view, row, { fields: col.fields as TableField[], app, table: col.label, today, now, notes });
+  const model = rowView(view, row, { fields: col.fields as TableField[], app, table: col.label, today, now });
   return (
     <DrawerShell onClose={onClose} testID="row-sheet">
       {editing ? (
@@ -458,9 +457,10 @@ function whenOf(data: TableData): { date: string; time?: string; label: string }
 }
 
 /**
- * Add a spend, Edit spend, Additional income, Edit additional income, New to-do: what `data.add` lists, a choice of a
- * few as one row with its pull-down (Category, Type). A list's row also picks its list (List, after its first field):
- * the form becomes that list's, and saving moves the row there.
+ * Add a spend, Edit spend, Additional income, Edit additional income, New to-do: what `data.add` lists, each under its
+ * label, a choice of a few as one row with its pull-down (Category, Type). A list's row also picks its list (List,
+ * after its first field and the note that follows it, round 45): the form becomes that list's, and saving moves the row
+ * there.
  */
 function EntrySheet({
   slug,
@@ -692,7 +692,10 @@ function EntrySheet({
     );
   };
 
-  const [first, ...rest] = add.fields;
+  // What it is, then its note right after it (round 45: "Notes comes right after the title"), then the rest.
+  const lead = 1 + add.fields.slice(1).findIndex((f) => !f.lines);
+  const first = lead > 0 ? add.fields.slice(0, lead) : add.fields;
+  const rest = lead > 0 ? add.fields.slice(lead) : [];
   // The hint, Save and Delete sit under the form, so the keyboard never hides Save, nor what Save says when it can't
   // (Drawer `foot`): the prototype's hint is right above Save, after When.
   const foot = (
@@ -725,7 +728,7 @@ function EntrySheet({
       foot={foot}
       testID="row-drawer"
     >
-      {fieldView(first)}
+      {first.map(fieldView)}
       {lists ? (
         <SelectField
           label="List"

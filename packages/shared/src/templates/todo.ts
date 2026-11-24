@@ -255,28 +255,34 @@ const SORT = [
   { by: "time", dir: "asc" as const },
   { by: "entry", dir: "asc" as const },
 ];
-const WHEN = { when: { date: "date", time: "time" } };
-/** The drawer: what it is, Work's type, then when, a day and a time, neither set until said, then its notes. */
+/** A to-do's day and time, one "Due date" in Data and in its form (round 45: "When -> Due date"). */
+const WHEN = { when: { date: "date", time: "time" }, label: "Due date" };
+/**
+ * The drawer: what it is, then its notes (round 45: "notes is supposed to be above when"), Work's type, then its due
+ * date, a day and a time, neither set until said.
+ */
 const drawer = (...fields: { field: string; default?: string }[]) => ({
   title: "New to-do",
   editTitle: "Edit to-do",
   fields: [
     { field: "what", placeholder: "Dentist", max: 60, empty: "Say what it is." },
+    { field: "notes", label: "Notes", placeholder: "Add details", max: NOTE_MAX, lines: 4 },
     ...fields,
     { field: "date" },
     { field: "time" },
-    { field: "notes", label: "Notes", placeholder: "Add details", max: NOTE_MAX, lines: 4 },
   ],
 });
 /**
- * A to-do's preview (`poc.html` v70 tdView): its tick and title on To-do's band, When under it (nothing when undated)
- * and its Notes (nothing when empty), then under "Show more" a Work to-do's type, where it's saved and when it was added.
+ * A to-do's preview (`poc.html` tdView, round 45): its tick and title under To-do's band, then its notes (nothing when
+ * empty), then badges: when it's due ("Due today, 8 pm", nothing when undated), its list ("Work") and a Work to-do's
+ * type; "Show more" folds when it was added and last edited.
  */
-const view = (...more: { field: string }[]) => ({
+const view = (...badges: { field: string }[]) => ({
   title: "what",
   tick: "done",
-  rows: [{ when: { date: "date", time: "time" }, label: "When" }, { field: "notes", label: "Notes" }],
-  more: [...more, { meta: "saved_in" as const, label: "Saved in" }, { meta: "added" as const, label: "Added" }],
+  rows: [{ field: "notes", label: "Notes" }],
+  badges: [{ when: { date: "date", time: "time" }, label: "Due" }, { meta: "table" as const, label: "List" }, ...badges],
+  more: [{ meta: "added" as const, label: "Added" }, { meta: "edited" as const, label: "Last edited" }],
 });
 
 /** Both lists: each to-do on its day and time, until it's ticked. */
@@ -312,7 +318,8 @@ export const TO_DO_SPEC: TemplateSpec = {
   // 5: v70's week, on the page with no card, named "This week" or by its dates, a Today button, no dots, its list a
   // checklist with a tree; and a row's preview before its form (`data.view`).
   // 6: round 44's Notes on a to-do (`notes`): a few lines in its form, under When in its preview.
-  revision: 6,
+  // 7: round 45's preview (title, notes, then badges: due date, list, type) and form (Notes after What, "Due date").
+  revision: 7,
   layout: {
     fixed: true,
     lists: ["work", "personal"],
