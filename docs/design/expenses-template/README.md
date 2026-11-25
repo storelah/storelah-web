@@ -4,11 +4,12 @@ The founder approved this flow, these components and this feel on 2026-11-03: "I
 experience, feel and components." **Build to it. Don't reinterpret it.**
 
 - **The reference is [`poc.html`](./poc.html).** It is the working prototype (the "Templates" board), as approved on
-  24 Nov 2026 (board v60): v70 of 16 Nov, then the board's rounds 36 to 44 (18 to 24 Nov). Those rounds gave Home its
-  wordmark, the Messages widget and the Add an app tile; made each app's Settings the one place to add and change
-  things, with stickers; and gave the capture card its stickers, Notifications its plain list, and the drawers their
-  dropdowns, relative times and a Note field. It holds Expenses and To-do, as one Home pages through both after its
-  apps page; To-do's design is [its own README](../todo-template/README.md). Open it in a browser and click through it.
+  26 Nov 2026 (board v64): v70 of 16 Nov, then the board's rounds 36 to 46 (18 to 26 Nov). Those rounds made each app's
+  Settings the one place to add and change things, with stickers; gave the capture card its stickers, Notifications its
+  plain list, and the drawers their dropdowns, relative times and a Note field; and, in round 46, made Home the
+  **Shelf**: the wordmark, a messages pill, a poster per app, and Recently added across the apps, with each app's own
+  Home page pushed from its poster and every row's preview a floating card. It holds Expenses and To-do; To-do's
+  design is [its own README](../todo-template/README.md). Open it in a browser and click through it.
   When this page and the prototype disagree, the prototype wins, except for the limits at the end of this page.
 - **Its setup is version 66's model**, savings as an amount ("What's your saving plan?", RM 100 to RM 800 or your own),
   with its last screen, "Your numbers", redesigned and approved on 9 Nov. The phone draws "Your numbers" but still asks
@@ -93,54 +94,74 @@ Sep 630, Oct 300.
 
 ### Home
 
-- **Header:** the screen's title in Large Title (34/41 bold), its round buttons level with it, the same height on every
-  page; no date line. On the apps page the title is the real wordmark (`public/brand/storelah-wordmark.svg`,
-  lowercase, its "o" the logo sphere; never the "s" avatar), its lowercase letters at the Large Title's x-height on its
-  baseline, scaled up 12% on that baseline (round 43); a light sphere takes a 1 px rim in the dark. An app's page shows
-  its name ("Expenses") with ‹ › on the right.
-- **Section titles** on Home ("Messages", "Apps") are 26/32, weight 500, in the second ink (`--ink-2`).
-- **The apps page** (`appsGrid`), Home's first page and where it opens; a swipe right from the first app or ‹ reaches
-  it, and the pager ends at the last app (no "+" page). The dots count it. One round "next" button beside the
-  wordmark; no receipt.
-  - **The panel:** the header and Messages sit on a light grey (`#f2f2f4`, dark `#1b1b1e`) with a 32 px rounded foot;
-    the header's grey fades to the page's white as the pager slides to the first app and comes back as it returns.
-  - **Messages** (the widget: `wBand`, `wFeed`, the sheet `SHEETS["w-list"]`): one feed from every template's items
-    (below), the most urgent first. "Messages" with a "…" button on its right, which opens a sheet, "Show items from",
-    a switch per app. Under it one white tile: a stacked-cards glyph in brand blue, "6 new messages" (17/22 semibold) and under it the
-    newest item's title (15/20, ink-2, one line), a chevron. With nothing left it reads "All caught up".
-  - **The Messages sheet** (a tap on the tile): "Messages", ✕, and Undo while there is something to undo. The items
-    grouped by app, the app's name as the group's small title, each group one light grey card (`--surface-2`, radius
-    16, rows split by a hairline; nothing paints a second grey). A row: a 24 px ring (1.5 px, `--ink-3i`) as Done,
-    then only its status and time ("Overdue since 13 Nov" in red, "Due today, 8 pm", "Plan"), never the app's name
-    again, then the title (17/22 semibold). A tap on the title opens the item in its app.
-    - **Done** fills the ring in brand blue with the tick, then clears the row: "Done · Undo". On a to-do it also ticks
-      it off in To-do: "Done, and ticked off in To-do · Undo", and Undo puts both back. Expenses' alerts only clear.
-    - **Later**, with no button on the row: a left swipe shows a blue Later action under the row's end, and a long
-      press does the same; each row also has an accessibility action "Later". It opens the Remind me menu ("10
-      minutes", "30 minutes", "1 hour"), hiding the item that long: "Reminder in 1 hour · Undo".
-    - When the last row clears, the sheet shows a bell and "You're all caught up.", and the tile reads "All caught up".
-  - **What it holds, in order:** overdue to-dos ("Overdue since 13 Nov", late); then Expenses: today's spending at
-    or past its limit ("You're over today's limit" / "RM 4 over today", late, or "You've hit today's limit"), at 75% or
-    more ("Close to today's limit" / "RM 5 left today"), and a pay month running over plan ("RM 118 over plan so far"
-    / "Now RM 21 a day"); then today's to-dos and commitments leaving today, or tomorrow's to-dos when today has
+Home opens on **the Shelf** (`appsGrid`, round 46: "I like shelf design"): one vertical white page (`#fff`, dark
+`#121214`) in a 20 px gutter. Top to bottom: the wordmark, the messages pill, the shelf of posters, its dots, Recently
+added. The dock stays over its foot. There is no sideways pager between apps any more: a shelf inside a pager would
+fight the finger.
+
+- **Header:** the real wordmark (`public/brand/storelah-wordmark.svg`, lowercase, its "o" the logo sphere; never the
+  "s" avatar), its lowercase letters at the Large Title's x-height on its baseline, scaled up 12% on that baseline
+  (round 43); a light sphere takes a 1 px rim in the dark. No date line, no buttons beside it.
+- **The messages pill** (`wBand`, `.shf-msg`), 6 px under the header: "6 new messages" at 32/38, weight 600,
+  letter-spacing −0.035em, with a 30 px chevron, 60 px tall and fully round, as wide as its words. Light `#eaf0ff` with
+  `#0b3fc4` words; dark `#16224a` with `#b9ccff`. The whole pill is the button, and its accessible name is "6 new
+  messages". With nothing left it reads "All caught up" in a quiet grey pill (`#f1f1f4`, the second ink) with no
+  chevron; it still opens the sheet, where Undo and "Show items from" live. While it's read, a pill-shaped skeleton.
+  With no apps there is no pill.
+- **The Messages sheet** (`SHEETS["w-list"]`), on the page's white: "Messages", then Undo while there is something to
+  undo, "…" (which opens "Show items from", a switch per app) and ✕. Each app's rows sit under that app's **badge**
+  (the same 24 px badge as Recently added, in its poster's colours): 18 px above a group, 6 px under its badge, no
+  cards, fills or other words, and no hairline between a badge and its first row. Apps in the person's order, each
+  app's rows by urgency.
+  - **A row is one 52 px line** with a hairline over it: Done's tick (a 20 px circle with a 1 px ring, `#d4d4d8` light,
+    `#47474e` dark, in a 44 px target), its title (17/22, weight 500; it opens the item's app) and, on the right in
+    the third ink (15/20), its when or how much.
+  - **Words:** "Over plan so far … RM 108"; "Over today's limit … RM 12"; "Today's limit reached … Today"; "Close to
+    today's limit … RM 5 left"; "Netflix leaves today … RM 55"; a to-do's title with "Overdue, 13th Nov", "Due today,
+    8 pm", "Due today", "Due tomorrow, 8 pm".
+  - **Done** fills the ring in brand blue with the tick, then clears the row: "Done · Undo". On a to-do it also ticks
+    it off in To-do: "Done, and ticked off in To-do · Undo", and Undo puts both back. Expenses' alerts only clear.
+  - **Later**, with no button on the row: a left swipe shows a blue Later action under the row's end, and a long
+    press does the same; each row also has an accessibility action "Later". It opens the Remind me menu ("10
+    minutes", "30 minutes", "1 hour"), hiding the item that long: "Reminder in 1 hour · Undo".
+  - When the last row clears, the sheet shows a bell and "You're all caught up.", and the pill reads "All caught up".
+  - **What it holds:** overdue to-dos; Expenses' day (today's spending at or past its limit, or at 75% or more) and a
+    pay month running over plan; today's to-dos and commitments leaving today, or tomorrow's to-dos when today has
     neither. The count is the true number of items left.
-  - **"Apps"**, then one card per app, two a row, 196 high, radius 24, in its palette: the darkest step the card and
-    four quarter rings rippling in from the top-right (68/52/36/20, lightest at the corner). Expenses `#03045e #0077b6
-    #00b4d8 #90e0ef #caf0f8`; To-do `#cc5803 #e2711d #ff9505 #ffb627 #ffc971` (with a 12% dark shade on the text side so
-    its white words reach 4.5:1). Its line icon (22) and name (20/25), one figure (40/44) over its caption, and one
-    button on a darker strip, one tap to its drawer: Expenses "RM 12" / "left today" (whole ringgit) and "Add a spend
-    +"; To-do "5" / "this week" and "Add a to-do +". On a narrow phone the buttons drop their "+". A tap elsewhere
-    opens the app.
-  - **Add an app:** a wide grey tile, 88 high: the Fluent puzzle-piece sticker in the logo's blues, "Add an app" and
-    "Pick a template", a chevron; with an odd number of apps it is the square beside the last card. It opens the
-    **Templates** page: a back button, "Templates" (Large Title), "Ready-made apps. Pick one and start adding." (16/22,
-    ink-3), one card per template in its palette (name 22/28, one line, "Added" when she has it), "More templates
-    soon." A card opens its template page; back goes through the list to Home.
-  - Motion stops under Reduce Motion; swipes become cross-fades.
-- **One slide per app**, on a finger-following pager that snaps one page at a time and never redraws mid-swipe: its
-  cards, its dots and an "Open ›" pill, and its receipt move together, so a swipe anywhere moves to the next app. Each
-  slide is its own height, easing 250 ms. Expenses shows the pay month's sentence first ("This pay month [25 Oct – 24
-  Nov] you've spent [RM 806]."; either chip opens the app page), then two cards: Today, then Daily spending.
+- **The shelf** (`.shelf`, `.poster`): one poster per app in a sideways snap row, 16 px under the pill, 12 px apart,
+  the next always peeking in (77 px on a 393 px screen). A poster is 284 × 404, radius 38, 22 px in, in its template's
+  **poster palette** (`poster` in `TEMPLATES`: fill, ink, chip, button and four rings from a centre 55 px in from its
+  top-right corner). Expenses `#0077b6` with white words, chip and button `#03045e`, rings `#caf0f8 #90e0ef #00b4d8
+  #0a86c4`; To-do `#ffb627` with `#3d1a00` words, chip and button `#3d1a00`, rings `#cc5803 #e2711d #ff9505 #ffa716`. A
+  template without one takes storelah's blue (`POSTER0`, `#185aff`).
+  - **On it:** its name on a chip (20/24 bold), its figure (68 px, weight 800, −0.04em; 46 px past six characters) over
+    its label (20/24): "RM 12" / "left today" (whole ringgit), "5" / "this week". Then its one-tap add on a white
+    button, 52 px tall ("Add a spend +", "Add a to-do +", 15/20 bold in the button colour), which opens its drawer
+    over Home, and **Open** (the button colour, white words).
+  - **The last poster is "Add an app":** 220 wide, grey (`#f3f3f6`) with a 2 px dashed edge and round 45's grey plus
+    sticker (72 px) over its words. It opens the **Templates** page: a back button, "Templates" (Large Title),
+    "Ready-made apps. Pick one and start adding." (16/22, ink-3), one card per template in its palette, "More
+    templates soon."
+  - **Dots:** one per poster, 6 px, the one in view 16 px wide in brand blue. They follow the shelf (the poster
+    nearest the middle; the first and last at the ends), and a tap on one moves the shelf. None with no apps.
+- **Recently added** (`recentHome`, `.rr`): one list across every template, newest first, six rows. Its header is one
+  button, "Recently added · 72 ›" (15/20 bold), which opens a white sheet of up to 60 rows.
+  - **Line 1:** the app's badge (24 px tall, 13 px bold, in its poster's fill and ink: Expenses `#0077b6` with white,
+    4.9:1; To-do `#ffb627` with `#3d1a00`, 9.6:1; the same in the dark), the title (16/22 semibold) and the value on
+    the right (15/22 semibold): "RM 9.50", "Due today, 8 pm". A to-do with no day shows none; a done one "Done".
+  - **Line 2,** from the row's left edge under the badge, in the third ink (13/18): when it was added.
+  - **The words are day first, from one helper** (`dayFirst`; in code `packages/shared/src/day-first.ts`), here, in
+    the sheet and in Messages: "Added today, 12:40 pm", "Added yesterday, 9:15 pm", "Added last Friday, 8:15 am",
+    "Added 7th Jan, 8:15 am"; "Due today, 8 pm", "Due tomorrow, 8 pm", "Due 20th Nov, 5 pm"; "Overdue, 13th Nov". A
+    colon in the time and an ordinal on the day, as the founder wrote them; other times in the app keep their style.
+  - A tap opens the entry's preview (Drawers, below).
+- **An app's Home page** is pushed from its poster's **Open**: a 44 px round back button ("Back to Home") and the
+  app's name in Large Title (34/41 bold), its cards, an "Open ›" pill at the right, then its own receipt. The back
+  button and the dock's Home return to the Shelf. Expenses shows the pay month's sentence ("This pay month [25 Oct –
+  24 Nov] you've spent [RM 806]."; either chip opens the app page), then Daily spending. Its **Today card is not
+  here** (round 46b): the poster already says "RM 12 left today"; the card stays in the app's Overview. A to-do
+  spoken on the Shelf lands on To-do's page.
+- Motion stops under Reduce Motion.
 - **Entries half** (`--paper`, `#00b4d8`): a torn receipt top of 28 by 10 px teeth drawn by a mask, full phone width.
   Its words are all white, as the founder chose, though white on cyan reads at 2.46:1.
   "Entries" 26/32 in white, count 18/24 with › going to Data. Rows 56 high, 16 inset: title 18/24, day only 15/20
@@ -309,10 +330,17 @@ the navy. Under it the values with no labels: what it was on the left and how mu
 `Chicken rice  RM 6.70`), then a spend's **Note** as plain words when it has one, then badges (`.tbadge`): a spend's
 category and day ("Food", "Today"), money in's day ("Sun 30 Aug"), a commitment's "Day 1 each month", "From Mar 2026"
 and "Ongoing". "Show more", on the right, opens "Last edited: 5 hr ago" (and money in's "Added by: You"), and stays
-open while the sheet is. No "Saved in", and no labelled rows. **Edit** swaps the drawer in, in place; its ✕ and Save
-come back to the preview, Delete closes it, and the dimmed background always closes it. While the row is on its way
-the sheet holds the preview's shape, shimmering. Rows the app added and locked rows open as below, with no
-preview.
+open while the sheet is. No "Saved in", and no labelled rows.
+
+**The preview floats** (round 46b, `.sv-card`, `svGrow`): from wherever it opens, it is a card that grows out of the
+row that was tapped and settles at reading height, not a bottom drawer. Its centre sits about 43 px above the screen's
+middle (64 px clear above it, 150 under), 16 px in from the sides, radius 28, with a soft shadow and a hairline edge.
+It is never taller than that room: long content scrolls inside, under the band, which stays. It has no grab handle.
+It grows over 260 ms, ease-out with a slight overshoot, from the row's rect; under Reduce Motion it fades in over 160
+ms. It closes by ✕, a tap on the dimmed page, or a swipe down past 70 px. **Edit** brings the edit drawer up from the
+bottom as before; its ✕ and Save come back to the preview, and Delete closes it. While the row is on its way the card
+holds the preview's shape, shimmering. Rows the app added (the read-only money sheet) and locked rows stay drawers, as
+below.
 
 Sheet over a scrim, radius 28 at the top. Save in `--paper`, its words by `readableOn`. Text fields have **no rings**: a
 filled field that darkens while typing, a red ring only on error.

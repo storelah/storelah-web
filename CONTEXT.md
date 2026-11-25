@@ -39,15 +39,35 @@ _Avoid_: Description, comment, memo
 ## Home
 
 **Messages**:
-The widget on Home's apps page that gathers what needs the person now from every app, such as an overdue to-do or a
-day over its limit: one tile ("6 new messages") that opens a sheet of every item, grouped by app. Done clears an item,
-and on a to-do also ticks it off in To-do; "Show items from" chooses which apps put items in it.
+What needs the person now from every app, such as an overdue to-do or a day over its limit: one pill at the top of
+the Shelf ("6 new messages") that opens a sheet of every item, each app's under its badge, one line a row. Done clears
+an item, and on a to-do also ticks it off in To-do; "Show items from" chooses which apps put items in it.
 _Avoid_: Up next, Catch up, inbox, notifications (those are the Notifications page)
 
 **Later**:
 Hiding a Messages item for a set time (10 minutes, 30 minutes, 1 hour), after which it comes back; reached by swiping
 the item left or holding it.
 _Avoid_: Snooze, skip, remind me (for this)
+
+**Shelf**:
+Home's first page and where it opens: the wordmark, the Messages pill, a poster per app in a sideways row, and
+Recently added. "Open" on a poster pushes that app's own Home page; its back button and the dock's Home return here.
+_Avoid_: Apps grid, apps page (for this), dashboard
+
+**Poster**:
+An app's tall card on the Shelf, in its template's poster colours: its name, its one figure ("RM 12 left today"), its
+one-tap add and "Open". The last poster is "Add an app".
+_Avoid_: App card, tile, widget
+
+**Recently added**:
+The one list on the Shelf of every app's newest entries, newest first, each row under its app's badge with when it was
+added. Each app's own Home page keeps its own list too (Expenses' Entries, To-do's Recently added).
+_Avoid_: Feed, activity, history
+
+**Preview**:
+A row read before it is changed: a card that floats over the page, grown out of the row that was tapped. Edit opens
+its form as a drawer from the bottom.
+_Avoid_: Detail sheet, popup, modal
 
 **Change**:
 A new value for something an app already keeps, such as rent being 800 from January, added as a new entry that counts
