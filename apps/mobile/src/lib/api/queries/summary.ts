@@ -1,4 +1,4 @@
-import { useQuery } from "@tanstack/react-query";
+import { useQueries, useQuery } from "@tanstack/react-query";
 
 import type { ResponseOf } from "@storelah/shared/api/contracts";
 import { routes } from "@storelah/shared/api/routes";
@@ -20,5 +20,19 @@ export function useCollectionSummary(collectionId: string) {
     queryFn: () => apiFetch<CollectionSummary>(routes.collectionSummary(collectionId)),
     enabled: collectionId !== "",
     refetchInterval: (q) => (q.state.data?.pending.length ? PENDING_POLL_MS : false),
+  });
+}
+
+/**
+ * How many entries the tables `collectionIds` hold in all (Home's "Recently added · 72"): each table's summary, under
+ * the key its own page reads it by. Null until every one is read.
+ */
+export function useCollectionTotals(collectionIds: readonly string[]): number | null {
+  return useQueries({
+    queries: collectionIds.map((id) => ({
+      queryKey: qk.collectionSummary(id),
+      queryFn: () => apiFetch<CollectionSummary>(routes.collectionSummary(id)),
+    })),
+    combine: (reads) => (reads.every((r) => r.data) ? reads.reduce((sum, r) => sum + (r.data?.total ?? 0), 0) : null),
   });
 }

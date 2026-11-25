@@ -7,7 +7,7 @@
 //    they land. A hidden item comes back on its own once its time is up.
 //  - Ticking a to-do from Home (useTickDue): the app's one tick path (useUpdateRecord with intent "tick", the to-do's
 //    done flag as records/mark-done.ts writes it), its line off Home at once, a "Done" toast with Undo.
-//  - To-do's card (useWeekLeft): how many to-dos are still to do this week, each list read for its open to-dos.
+//  - To-do's poster (useWeekLeft): how many to-dos are still to do this week, each list read for its open to-dos.
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useState } from "react";
 
@@ -128,6 +128,9 @@ const listRule = (app: App): ListRule | null => {
   const rule = notifyOf(app.config)?.rules.find((r) => r.kind === "due" && "tables" in r.from);
   return rule && rule.kind === "due" && "tables" in rule.from ? (rule as ListRule) : null;
 };
+
+/** Whether an app keeps lists of to-dos: its rules read tables for what's due (To-do's, and any template's like it). */
+export const listsTodos = (app: App): boolean => listRule(app) !== null;
 
 /** The Monday of the week `day` is in. */
 export const mondayOf = (day: string) => addDays(day, -((new Date(`${day}T00:00:00Z`).getUTCDay() + 6) % 7));

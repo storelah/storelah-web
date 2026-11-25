@@ -64,3 +64,66 @@ export function offsetOf(boxes: readonly CardBox[], anchor: ScrollAnchor | undef
   const box = boxes.find((b) => b.id === anchor.id);
   return box ? box.y + anchor.frac * box.height : null;
 }
+
+/**
+ * Home's shelf (the Templates board's round 46, `.shelf`, `.poster`): posters 284 by 404 with a 38 radius and 22 in, 12
+ * apart in a sideways row with the page's 20 gutter (16 over it, 6 under), so the next always peeks in (77 on a 393 pt
+ * screen); the Add poster is 220 wide.
+ */
+export const SHELF = {
+  poster: 284,
+  add: 220,
+  height: 404,
+  radius: 38,
+  pad: 22,
+  gap: 12,
+  gutter: 20,
+  top: 16,
+  bottom: 6,
+};
+
+/** Where each poster of `widths` starts in the shelf's row. */
+export function shelfStarts(widths: readonly number[]): number[] {
+  let x = SHELF.gutter;
+  return widths.map((w) => {
+    const at = x;
+    x += w + SHELF.gap;
+    return at;
+  });
+}
+
+/** How far the shelf scrolls at most: its row, with both gutters, less the screen. */
+export function shelfEnd(widths: readonly number[], viewport: number): number {
+  const row = 2 * SHELF.gutter + widths.reduce((sum, w) => sum + w, 0) + SHELF.gap * Math.max(0, widths.length - 1);
+  return Math.max(0, row - viewport);
+}
+
+/**
+ * Where the shelf rests for each poster (`poc.html` shelfTo, `scroll-snap-align: center`): the poster in the middle of
+ * the screen, held to the row's two ends, so the first rests at the gutter with the next peeking in.
+ */
+export function shelfOffsets(widths: readonly number[], viewport: number): number[] {
+  const end = shelfEnd(widths, viewport);
+  return shelfStarts(widths).map((x, i) => Math.max(0, Math.min(end, x + widths[i] / 2 - viewport / 2)));
+}
+
+/**
+ * The poster the shelf's dots mark at scroll `offset` (`poc.html` shelfAt): the first at the row's start, the last at
+ * its end, else the one nearest the middle of the screen.
+ */
+export function shelfAt(offset: number, widths: readonly number[], viewport: number): number {
+  if (widths.length === 0 || offset <= 2) return 0;
+  if (offset >= shelfEnd(widths, viewport) - 2) return widths.length - 1;
+  const middle = offset + viewport / 2;
+  const starts = shelfStarts(widths);
+  let at = 0;
+  let best = Infinity;
+  starts.forEach((x, i) => {
+    const d = Math.abs(x + widths[i] / 2 - middle);
+    if (d < best) {
+      best = d;
+      at = i;
+    }
+  });
+  return at;
+}

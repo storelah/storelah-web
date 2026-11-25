@@ -598,6 +598,54 @@ export type AppLook = {
   scale: readonly [string, string, string, string, string];
   /** Its Home card's palette, which its app page's header takes too (`poc.html` v70 `.appcard`, `.apage.app-hd`). */
   palette: Palette;
+  /** Its poster on Home's shelf, whose colours its badge in Recently added shares (`poc.html` round 46 `poster`). */
+  poster: Poster;
+};
+
+/**
+ * A template's poster on Home's shelf (`poc.html` round 46, TEMPLATES' `poster`): the poster's fill and the words on it,
+ * its name chip, its "Open" button (the add button is white with its words in `button`), and four rings from the one at
+ * the centre outwards. Its badge in Recently added is `bg` with `ink`: 4.9:1 for Expenses' white on `#0077b6`, 9.6:1
+ * for To-do's `#3d1a00` on `#ffb627`; the same in the dark. A template without one takes storelah's blue (BLUE_POSTER).
+ */
+export type Poster = {
+  bg: string;
+  ink: string;
+  chip: string;
+  chipInk: string;
+  button: string;
+  rings: readonly [string, string, string, string];
+};
+
+export const EXPENSES_POSTER: Poster = {
+  bg: "#0077b6",
+  ink: "#ffffff",
+  chip: "#03045e",
+  chipInk: "#ffffff",
+  button: "#03045e",
+  rings: ["#caf0f8", "#90e0ef", "#00b4d8", "#0a86c4"],
+};
+
+export const TODO_POSTER: Poster = {
+  bg: "#ffb627",
+  ink: "#3d1a00",
+  chip: "#3d1a00",
+  chipInk: "#ffffff",
+  button: "#3d1a00",
+  rings: ["#cc5803", "#e2711d", "#ff9505", "#ffa716"],
+};
+
+/** On any poster: its add button's white fill, and the white words on its "Open" (`.poster .ac-act`, `.po-open`). */
+export const ON_POSTER = { button: "#ffffff", openInk: "#ffffff" } as const;
+
+/** Every other template's (`poc.html` POSTER0): storelah's blue. */
+export const BLUE_POSTER: Poster = {
+  bg: "#185aff",
+  ink: "#ffffff",
+  chip: "#000c3e",
+  chipInk: "#ffffff",
+  button: "#000c3e",
+  rings: ["#dbe6ff", "#a9c2ff", "#6f97ff", "#3b72ff"],
 };
 
 /**
@@ -648,9 +696,14 @@ export const BLUE_PALETTE: Palette = {
 export const RINGS = {
   upNext: [55, 44, 33, 22, 11],
   appCard: [68, 52, 36, 20],
+  /** A poster's (`.poster::before`: a 330 circle, 82%, 64%, 46% and 30% of its 165 radius), centred `posterAt` in. */
+  poster: [135.3, 105.6, 75.9, 49.5],
   templateCard: [84, 64, 44, 24],
   header: [100, 76, 52, 28],
 } as const;
+
+/** The centre of a poster's rings, in from its top-right corner (`.poster::before`: right and top -110, 330 across). */
+export const POSTER_RINGS_AT = { right: 55, top: 55 } as const;
 
 const BLUE_SCALE = [COLORS.b1, COLORS.b2, COLORS.b3, COLORS.b4, COLORS.b5] as const;
 
@@ -665,6 +718,7 @@ export const EXPENSES_LOOK: AppLook = {
   header: true,
   scale: [COLORS.exp1, COLORS.exp2, COLORS.exp3, COLORS.exp4, COLORS.exp5],
   palette: EXPENSES_PALETTE,
+  poster: EXPENSES_POSTER,
 };
 
 export const TODO_LOOK: AppLook = {
@@ -677,6 +731,7 @@ export const TODO_LOOK: AppLook = {
   header: true,
   scale: BLUE_SCALE,
   palette: TODO_PALETTE,
+  poster: TODO_POSTER,
 };
 
 /** Every other app's: the bright blue Expenses had before v69, with no coloured header. */
@@ -690,6 +745,7 @@ export const BLUE_LOOK: AppLook = {
   header: false,
   scale: BLUE_SCALE,
   palette: BLUE_PALETTE,
+  poster: BLUE_POSTER,
 };
 
 /**
@@ -706,6 +762,7 @@ export const APPS_PAGE_LOOK: AppLook = {
   header: false,
   scale: BLUE_SCALE,
   palette: BLUE_PALETTE,
+  poster: BLUE_POSTER,
 };
 
 /**
@@ -779,6 +836,73 @@ export const UP_NEXT: Schemed<UpNextInk> = { light: UP_NEXT_LIGHT, dark: UP_NEXT
 /** Home's apps page's neutrals in the system's scheme (useSchemed: the app is light-only today). */
 export function useUpNextInk(): UpNextInk {
   return useSchemed(UP_NEXT);
+}
+
+/**
+ * Home's Shelf (`poc.html` round 46, `--shf-*` over the page's neutrals), light and dark: the page and its words, the
+ * messages pill (`msg` with `msgInk`, 8.1:1 light and 9.5:1 dark; all caught up, `calm` with `ink2`), the Add poster's
+ * grey and its dashed edge, the shelf's dots, the hairline between rows, the ring of a message's tick, and the round
+ * buttons' grey (`surface`).
+ */
+export type ShelfInk = {
+  page: string;
+  ink: string;
+  ink2: string;
+  ink3: string;
+  line: string;
+  surface: string;
+  surface2: string;
+  msg: string;
+  msgInk: string;
+  calm: string;
+  add: string;
+  addLine: string;
+  dot: string;
+  dotOn: string;
+  tick: string;
+};
+
+export const SHELF_LIGHT: ShelfInk = {
+  page: "#ffffff",
+  ink: "#0a0a0a",
+  ink2: "#52525b",
+  ink3: "#6b6b73",
+  line: "#e5e5e8",
+  surface: "#f6f6f7",
+  surface2: "#ededef",
+  msg: "#eaf0ff",
+  msgInk: "#0b3fc4",
+  calm: "#f1f1f4",
+  add: "#f3f3f6",
+  addLine: "#c4c6cf",
+  dot: "#c4c6cf",
+  dotOn: "#185aff",
+  tick: "#d4d4d8",
+};
+
+export const SHELF_DARK: ShelfInk = {
+  page: "#121214",
+  ink: "#f4f4f5",
+  ink2: "#b6b6bd",
+  ink3: "#93939c",
+  line: "#2c2c31",
+  surface: "#1f1f22",
+  surface2: "#2c2c30",
+  msg: "#16224a",
+  msgInk: "#b9ccff",
+  calm: "#1f1f22",
+  add: "#1b1b1e",
+  addLine: "#3d3d43",
+  dot: "#3d3d43",
+  dotOn: "#7ea2ff",
+  tick: "#47474e",
+};
+
+export const SHELF: Schemed<ShelfInk> = { light: SHELF_LIGHT, dark: SHELF_DARK };
+
+/** The Shelf's colours in the system's scheme (useSchemed: the app is light-only today). */
+export function useShelfInk(): ShelfInk {
+  return useSchemed(SHELF);
 }
 
 /** "Done"'s tick once ticked: To-do's own orange, as its rows' ticks fill (`poc.html` .df-done.on .df-ck). */

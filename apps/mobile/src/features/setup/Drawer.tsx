@@ -28,6 +28,7 @@ import Svg, { Path } from "react-native-svg";
 
 import { addDays, dayMonth, dayWord, monthName, yearOf, type MonthDay, type Ymd } from "@storelah/shared/money/ymd";
 
+import { FloatCard } from "@/ui/FloatCard";
 import { Icon } from "@/ui/Icon";
 import { PickMenu, type PickOption, type WindowRect } from "@/ui/Menu";
 import { EASE_PAGER } from "@/ui/motion";
@@ -45,17 +46,23 @@ import { Wheel } from "./Wheel";
 const InShell = createContext(false);
 
 /**
- * The sheet itself, over its scrim: it slides up once, and its content (a Drawer's, or a row's preview) can change in
- * place. The scrim closes it; whatever is drawn in it brings its own padding.
+ * The sheet itself, over its scrim: it slides up once, and its content (a Drawer's) can change in place. The scrim
+ * closes it; whatever is drawn in it brings its own padding. With `card` (a row's preview, round 46b) what's in it
+ * floats instead: a card that grows out of the row that was tapped and settles at reading height (ui/FloatCard.tsx).
+ * Turning `card` off (the preview's Edit) brings the drawer up from the bottom in its place, over the same scrim, and
+ * turning it back on brings the card back.
  */
 export function DrawerShell({
   onClose,
   children,
+  card = false,
   testID,
 }: {
   /** The scrim's: the dimmed background always closes the whole sheet. */
   onClose: () => void;
   children: ReactNode;
+  /** A floating card rather than a drawer from the bottom. */
+  card?: boolean;
   testID: string;
 }) {
   const { bottom } = useSafeAreaInsets();
@@ -72,14 +79,21 @@ export function DrawerShell({
               testID={`${testID}-scrim`}
             />
           </Animated.View>
-          <Animated.View
-            entering={SlideInDown.duration(260).easing(EASE_PAGER)}
-            style={[styles.sheet, { paddingBottom: Math.max(bottom, 34) }]}
-            accessibilityViewIsModal
-            testID={testID}
-          >
-            <InShell.Provider value>{children}</InShell.Provider>
-          </Animated.View>
+          {card ? (
+            <FloatCard key="card" onClose={onClose} testID={testID}>
+              <InShell.Provider value>{children}</InShell.Provider>
+            </FloatCard>
+          ) : (
+            <Animated.View
+              key="sheet"
+              entering={SlideInDown.duration(260).easing(EASE_PAGER)}
+              style={[styles.sheet, { paddingBottom: Math.max(bottom, 34) }]}
+              accessibilityViewIsModal
+              testID={testID}
+            >
+              <InShell.Provider value>{children}</InShell.Provider>
+            </Animated.View>
+          )}
         </KeyboardAvoidingView>
       </PortalScope>
     </Modal>

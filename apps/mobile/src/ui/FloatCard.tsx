@@ -1,0 +1,202 @@
+// A floating card over the page (the Templates board's round 46b `.sheet-up.sv.sv-card`, svGrow): a row's preview. It
+// grows out of the row that was tapped and settles at reading height, its centre 43 pt above the screen's middle (64
+// clear above it, 150 under), 16 in from the sides, radius 28, with a soft shadow and a hairline edge. It is never taller
+// than the room between those margins: what's in it scrolls inside, under its own sticky band.
+//
+// Motion: 260 ms ease-out from the tapped row's rect (ui/last-press.ts) to its place, passing its size by a hair at
+// 72% and settling; with no row to grow from, from a little smaller and lower. Under Reduce Motion, a 160 ms fade.
+// It closes on a swipe down past 70 pt (it follows the finger, fading a little, and comes back when let go sooner);
+// its ✕ and the dimmed page are its holder's (features/setup/Drawer.tsx DrawerShell).
+import { createContext, useCallback, useContext, useMemo, useRef, type ReactNode } from "react";
+import { StyleSheet, View, type LayoutChangeEvent } from "react-native";
+import { Gesture, GestureDetector } from "react-native-gesture-handler";
+import Animated, {
+  interpolate,
+  useAnimatedStyle,
+  useReducedMotion,
+  useSharedValue,
+  withTiming,
+  type SharedValue,
+} from "react-native-reanimated";
+import { scheduleOnRN } from "react-native-worklets";
+
+import { takePress } from "./last-press";
+import { EASE_OUT, EASE_PAGER } from "./motion";
+import { useShelfInk } from "./tokens";
+
+/** The card's place, shape and motion. */
+export const FLOAT_CARD = {
+  side: 16,
+  top: 64,
+  bottom: 150,
+  radius: 28,
+  foot: 20,
+  growMs: 260,
+  fadeMs: 160,
+  /** Where in the grow it passes its size (`poc.html`: offset .72, scale 1.01). */
+  over: 0.72,
+  overScale: 1.01,
+  /** A swipe down past this closes it. */
+  close: 70,
+  /** The least a row's height is taken for, as a share of the card's (`poc.html`: .08). */
+  minScaleY: 0.08,
+};
+
+/** Where the card starts: moved and scaled to the tapped row, or a little smaller and lower with none. */
+export type GrowFrom = { dx: number; dy: number; sx: number; sy: number; opacity: number };
+
+/** The card's first frame, for a card at `card` and a press at `press` (both in the window). */
+export function growFrom(
+  card: { x: number; y: number; width: number; height: number },
+  press: { x: number; y: number; width: number; height: number } | null,
+): GrowFrom {
+  if (!press || card.width <= 0 || card.height <= 0) {
+    return { dx: card.width * 0.04, dy: card.height * 0.06, sx: 0.92, sy: 0.92, opacity: 0 };
+  }
+  return {
+    dx: press.x - card.x,
+    dy: press.y - card.y,
+    sx: press.width / card.width,
+    sy: Math.max(FLOAT_CARD.minScaleY, press.height / card.height),
+    opacity: 0.55,
+  };
+}
+
+type FloatCardValue = {
+  /** How far what scrolls inside the card is scrolled: a swipe down closes it only from the top. */
+  scrollY: SharedValue<number>;
+};
+const FloatCardContext = createContext<FloatCardValue | null>(null);
+
+/** Inside a floating card, its value; null in a drawer. What's drawn in it drops its grab handle and reports its scroll. */
+export function useFloatCard(): FloatCardValue | null {
+  return useContext(FloatCardContext);
+}
+
+export function FloatCard({ onClose, children, testID }: { onClose: () => void; children: ReactNode; testID: string }) {
+  const reduced = useReducedMotion();
+  const ink = useShelfInk();
+  const progress = useSharedValue(0);
+  const from = useSharedValue<GrowFrom | null>(null);
+  const size = useSharedValue({ width: 0, height: 0 });
+  const drag = useSharedValue(0);
+  const scrollY = useSharedValue(0);
+  const started = useRef(false);
+  // The card's first layout is where it rests: it grows to there from the row just pressed.
+  const onLayout = useCallback(
+    (e: LayoutChangeEvent) => {
+      const { x, y, width, height } = e.nativeEvent.layout;
+      size.set({ width, height });
+      if (started.current) return;
+      started.current = true;
+      from.set(growFrom({ x, y, width, height }, reduced ? null : takePress()));
+      progress.set(
+        withTiming(
+          1,
+          reduced
+            ? { duration: FLOAT_CARD.fadeMs, easing: EASE_OUT }
+            : { duration: FLOAT_CARD.growMs, easing: EASE_PAGER },
+        ),
+      );
+    },
+    [reduced, from, progress, size],
+  );
+  // Whether the swipe began with what's inside scrolled to its top: only then does it move the card.
+  const fromTop = useSharedValue(false);
+  const pan = useMemo(
+    () =>
+      Gesture.Pan()
+        .withTestId(`${testID}-swipe`)
+        .activeOffsetY(8)
+        .failOffsetY(-8)
+        .failOffsetX([-16, 16])
+        .onBegin(() => {
+          fromTop.set(scrollY.get() <= 0);
+        })
+        .onUpdate((e) => {
+          if (fromTop.get()) drag.set(Math.max(0, e.translationY));
+        })
+        .onEnd(() => {
+          if (drag.get() > FLOAT_CARD.close) scheduleOnRN(onClose);
+          else drag.set(withTiming(0, { duration: 180, easing: EASE_OUT }));
+        }),
+    [testID, scrollY, fromTop, drag, onClose],
+  );
+  const style = useAnimatedStyle(() => {
+    const f = from.get();
+    // Not laid out yet: in place, unseen.
+    if (!f) return { opacity: 0 };
+    const t = progress.get();
+    const pulled = drag.get();
+    const fade = Math.max(0.4, 1 - pulled / 400);
+    if (reduced) return { opacity: t * fade, transform: [{ translateY: pulled }] };
+    const at = [0, FLOAT_CARD.over, 1];
+    const { width, height } = size.get();
+    return {
+      opacity: interpolate(t, at, [f.opacity, 1, 1]) * fade,
+      transform: [
+        { translateX: interpolate(t, at, [f.dx, -0.005 * width, 0]) },
+        { translateY: interpolate(t, at, [f.dy, -0.004 * height, 0]) + pulled },
+        { scaleX: interpolate(t, at, [f.sx, FLOAT_CARD.overScale, 1]) },
+        { scaleY: interpolate(t, at, [f.sy, FLOAT_CARD.overScale, 1]) },
+      ],
+    };
+  }, [reduced]);
+  const value = useMemo(() => ({ scrollY }), [scrollY]);
+  return (
+    <View style={styles.frame} pointerEvents="box-none" testID={`${testID}-frame`}>
+      <GestureDetector gesture={pan}>
+        <Animated.View
+          onLayout={onLayout}
+          style={[
+            styles.card,
+            {
+              backgroundColor: ink.page,
+              boxShadow: `0 24px 60px rgba(0, 0, 0, 0.28), 0 2px 8px rgba(0, 0, 0, 0.12), 0 0 0 1px ${ink.line}`,
+            },
+            style,
+          ]}
+          accessibilityViewIsModal
+          onAccessibilityEscape={onClose}
+          testID={testID}
+        >
+          <View style={styles.clip}>
+            <FloatCardContext.Provider value={value}>{children}</FloatCardContext.Provider>
+          </View>
+        </Animated.View>
+      </GestureDetector>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  // The room the card is centred in: 64 clear above it and 150 under, so its centre sits 43 above the screen's middle.
+  frame: {
+    position: "absolute",
+    left: 0,
+    right: 0,
+    top: 0,
+    bottom: 0,
+    justifyContent: "center",
+    paddingTop: FLOAT_CARD.top,
+    paddingBottom: FLOAT_CARD.bottom,
+    paddingHorizontal: FLOAT_CARD.side,
+  },
+  // It grows from its top-left corner, as the row's rect is measured.
+  card: {
+    flexShrink: 1,
+    maxHeight: "100%",
+    borderRadius: FLOAT_CARD.radius,
+    borderCurve: "continuous",
+    transformOrigin: "left top",
+  },
+  // What's in it is cut to the card's corners; 20 under it.
+  clip: {
+    flexShrink: 1,
+    minHeight: 0,
+    paddingBottom: FLOAT_CARD.foot,
+    borderRadius: FLOAT_CARD.radius,
+    borderCurve: "continuous",
+    overflow: "hidden",
+  },
+});

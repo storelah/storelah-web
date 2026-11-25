@@ -18,13 +18,18 @@
  * which is the group's title). Done (`doneAction`) clears a row with Undo, and for a to-do ticks it off in To-do as
  * well; Later is the reminder above. Home's figures (`upNextCounts`) are counted from the data, not from what shows, so
  * a Later or a cleared alert never changes them.
+ *
+ * Round 46 (board v63) draws the sheet as one flat list, by app then by urgency (`inAppOrder`), each row one line
+ * (`row`): a short title on the left and the when or how much on the right ("Over plan so far … RM 108", "Call Mum …
+ * Due today, 8 pm").
  */
 import { formatValue } from "../blocks/bind";
 import { localDayOf } from "../clock";
 import { WEEKDAYS } from "../format";
 import { DUE_WHEN_WORDS } from "../logs/notification";
 import type { TodayValues } from "../money/values";
-import { addDays, type Ymd } from "../money/ymd";
+import { leadDayTime } from "../day-first";
+import { addDays, dayWord, type Ymd } from "../money/ymd";
 
 /** One of Home's lines, as GET /api/home/now sends it (`DueNowEntry`). */
 export type UpNextLine = {
@@ -65,9 +70,17 @@ export type UpNextItem = {
    * 8 pm", "Due today", "Tomorrow, 8 pm", "Leaves today", "By RM 12", "Plan"; "" when the title says it all.
    */
   meta: string;
+  /**
+   * The row as the messages sheet draws it, one line (round 46): a short title on the left, the when or how much on the
+   * right ("Over plan so far" … "RM 108"; "Call Mum" … "Due today, 8 pm"; "Netflix leaves today" … "RM 55").
+   */
+  row: UpNextRow;
   /** The entry and its yes or no that, ticked, takes it off: the card's "Done". Null when there's nothing to tick. */
   tick: UpNextTick | null;
 };
+
+/** A row of the messages sheet: its title, and what stands at its right end ("" for nothing). */
+export type UpNextRow = { title: string; right: string };
 
 /** At this share of today's limit, spending is close to it. */
 export const NEAR_LIMIT = 0.75;
@@ -79,7 +92,7 @@ const rmWhole = (sen: number) => formatValue(sen / 100, "rm");
 
 /** What a money app adds to Up next today: its day against today's limit, and its pay month against the plan. */
 export function moneyItems({ appSlug, appName, now }: UpNextMoney): UpNextItem[] {
-  const item = (key: string, title: string, badge: string, late = false, meta = ""): UpNextItem => ({
+  const item = (key: string, title: string, badge: string, row: UpNextRow, late = false, meta = ""): UpNextItem => ({
     key: `${appSlug}:${key}`,
     appSlug,
     appName,
@@ -87,6 +100,7 @@ export function moneyItems({ appSlug, appName, now }: UpNextMoney): UpNextItem[]
     badge,
     late,
     meta,
+    row,
     tick: null,
   });
   const out: UpNextItem[] = [];
@@ -98,13 +112,21 @@ export function moneyItems({ appSlug, appName, now }: UpNextMoney): UpNextItem[]
             "limit",
             "You're over today's limit",
             `${rmShort(spent - now.limit)} over today`,
+            { title: "Over today's limit", right: rmShort(spent - now.limit) },
             true,
             `By ${rmShort(spent - now.limit)}`,
           )
-        : item("limit", "You've hit today's limit", `${rmShort(0)} left today`, true),
+        : item(
+            "limit",
+            "You've hit today's limit",
+            `${rmShort(0)} left today`,
+            { title: "Today's limit reached", right: "Today" },
+            true,
+          ),
     );
   } else if (spent > 0 && spent >= now.limit * NEAR_LIMIT) {
-    out.push(item("near", "Close to today's limit", `${rmShort(now.limit - spent)} left today`));
+    const left = `${rmShort(now.limit - spent)} left`;
+    out.push(item("near", "Close to today's limit", `${left} today`, { title: "Close to today's limit", right: left }));
   }
   // Today's limit under the plan's rate, in whole ringgit as she reads them: the pay month is running over plan.
   if (!now.onTrack) {
@@ -113,6 +135,7 @@ export function moneyItems({ appSlug, appName, now }: UpNextMoney): UpNextItem[]
         "plan",
         `${rmWhole(now.overPlan)} over plan so far`,
         `Now ${rmShort(Math.max(0, now.limit))} a day`,
+        { title: "Over plan so far", right: rmWhole(now.overPlan) },
         false,
         "Plan",
       ),
@@ -143,6 +166,39 @@ export function lineMeta(line: Pick<UpNextLine, "kind" | "when" | "detail" | "do
   return line.when;
 }
 
+/** A time as the sheet writes it, with the founder's colon: "3.30 pm" reads "3:30 pm". */
+const colonTime = (words: string) => words.replace(/(\d)\.(\d\d) (am|pm)/g, "$1:$2 $3");
+/** A day of the month as the sheet writes it: "13 Nov" reads "13th Nov". */
+const ordinalDay = (words: string) => words.replace(/^(\d{1,2}) /, (_, d: string) => `${dayWord(Number(d))} `);
+const lowerFirst = (words: string) => words.charAt(0).toLowerCase() + words.slice(1);
+/** A subject that ends in its amount ("Netflix RM 55"): the name, then the amount. */
+const AMOUNT_LAST = /^(.*\S) (-?RM [\d,.]+)$/;
+
+/**
+ * A line as the messages sheet's row (board v63): a to-do's title with "Overdue, 13th Nov", "Due today, 8 pm", "Due
+ * today", "Due tomorrow, 8 pm" or "Due tomorrow" on the right. Anything with nothing to tick whose subject ends in its
+ * amount (a commitment leaving today, "Netflix RM 55" with "Leaves today") reads "Netflix leaves today" with "RM 55" on
+ * the right; any other keeps its subject, with its detail on the right.
+ */
+export function lineRow(line: Pick<UpNextLine, "kind" | "when" | "subject" | "detail" | "doneField">): UpNextRow {
+  const title = line.subject;
+  if (line.kind === "overdue") return { title, right: `Overdue, ${ordinalDay(line.when)}` };
+  if (!line.doneField) {
+    const m = AMOUNT_LAST.exec(line.subject);
+    if (m && line.detail) return { title: `${m[1]} ${lowerFirst(line.detail)}`, right: m[2] };
+    return { title, right: line.detail || line.when };
+  }
+  const when = colonTime(line.when);
+  // The day first, then the time, as Home says every moment (../day-first.ts).
+  if (line.kind === "today")
+    return { title, right: leadDayTime("Due", "today", when === DUE_WHEN_WORDS.today ? "" : when) };
+  if (line.kind === "tomorrow") {
+    const at = when === DUE_WHEN_WORDS.tomorrow ? "" : when.replace(`${DUE_WHEN_WORDS.tomorrow}, `, "");
+    return { title, right: leadDayTime("Due", "tomorrow", at) };
+  }
+  return { title, right: when };
+}
+
 /** A line as an Up next item. */
 function lineItem(line: UpNextLine): UpNextItem {
   return {
@@ -153,6 +209,7 @@ function lineItem(line: UpNextLine): UpNextItem {
     badge: lineBadge(line),
     late: line.late,
     meta: lineMeta(line),
+    row: lineRow(line),
     tick: tickOf(line),
   };
 }
@@ -193,6 +250,21 @@ export function groupByApp(items: readonly UpNextItem[]): UpNextGroup[] {
     else groups.set(x.appSlug, { appSlug: x.appSlug, appName: x.appName, items: [x] });
   }
   return [...groups.values()];
+}
+
+/**
+ * The items as the messages sheet lists them (round 46): one flat list, by app in `slugs`' order (the person's apps; one
+ * not among them last), each app's in Up next's own order, most urgent first.
+ */
+export function inAppOrder(items: readonly UpNextItem[], slugs: readonly string[]): UpNextItem[] {
+  const at = (slug: string) => {
+    const i = slugs.indexOf(slug);
+    return i < 0 ? slugs.length : i;
+  };
+  return items
+    .map((x, i) => ({ x, i }))
+    .sort((a, b) => at(a.x.appSlug) - at(b.x.appSlug) || a.i - b.i)
+    .map(({ x }) => x);
 }
 
 /** The collapsed tile's first line (founder, 24 Nov): "6 new messages", "1 new message", "All caught up" at none. */

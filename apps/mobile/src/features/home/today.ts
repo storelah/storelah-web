@@ -59,6 +59,21 @@ export function glanceComponents(components: readonly Comp[]): Comp[] {
   return [...figures, detail ?? rest].filter((c): c is Comp => c != null).slice(0, GLANCE_MAX);
 }
 
+/**
+ * The cards an app's Home page shows (round 46b): its glance, less the card that says what its poster on the Shelf
+ * already does. The poster's figure is the app's `layout.home.card.figure` ("$now.left", Expenses' "RM 12 left
+ * today"); a card whose own summary is that same figure (Expenses' Today card) is left to the app's Overview. Read from
+ * the app's config as it is, so no app's stored cards change, and a template whose poster and card say different
+ * things keeps both.
+ */
+export function homeCards(bundle: Pick<AppBundle, "components"> & Partial<Pick<AppBundle, "app">>): Comp[] {
+  const config = bundle.app?.config as { layout?: { home?: { card?: { figure?: unknown } } } } | null | undefined;
+  const said = config?.layout?.home?.card?.figure;
+  const shown = glanceComponents(bundle.components);
+  if (typeof said !== "string") return shown;
+  return shown.filter((c) => (c.config as { summary?: { figure?: unknown } } | null)?.summary?.figure !== said);
+}
+
 /** Where a card's template puts it on Home (`config.home.order`), else null: Home's order, and a template's phone's. */
 export const homeOrder = (c: Pick<Comp, "config">): number | null => {
   const order = (c.config as { home?: { order?: unknown } } | null)?.home?.order;
@@ -542,20 +557,33 @@ export function entriesList(
   return {
     kind: "log",
     items: rows.map((r) => {
-      const value = values.find((v) => filled(r.data[v.field]));
-      const field = value ? byKey.get(value.field) : undefined;
-      const raw = value ? r.data[value.field] : null;
-      const shown = field?.type === "date" ? formatDate(String(raw), false) : formatValue(raw, field);
       const added = r.createdAt ? dayKey(r.createdAt) : null;
       const day = dayField ? entryDay(dayField, r.data, datetimeOf(dayField, r.data)) : added;
       return {
         id: r.id,
         title: formatValue(r.data[titleKey], title) || "Untitled",
         meta: dayWord(day, today),
-        trailing: value && shown ? [value.prefix, shown].filter(Boolean).join(" ") : "",
+        trailing: entryValue(col.fields, values, r.data),
       };
     }),
   };
+}
+
+/**
+ * A row's value as `layout.home.entries` says it: the first of `values` that isn't empty, in its field's unit (a date
+ * without its year), with its words in front ("RM 9.50"); "" when all are empty.
+ */
+export function entryValue(
+  fields: readonly Pick<Collection["fields"][number], "key" | "type" | "options">[],
+  values: readonly EntryValue[],
+  data: Record<string, unknown>,
+): string {
+  const value = values.find((v) => filled(data[v.field]));
+  if (!value) return "";
+  const field = fields.find((f) => f.key === value.field);
+  const raw = data[value.field];
+  const shown = field?.type === "date" ? formatDate(String(raw), false) : formatValue(raw, field);
+  return shown ? [value.prefix, shown].filter(Boolean).join(" ") : "";
 }
 
 /** A datetime field's value, when it holds a real moment. */

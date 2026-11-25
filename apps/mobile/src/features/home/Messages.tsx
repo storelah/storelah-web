@@ -1,29 +1,32 @@
-// Home's Messages (the Templates board, round 44: wBand, SHEETS["w-list"], "today-edit"): what needs her across her
-// apps, on the apps page's grey panel. The items are ./up-next.ts's.
+// Home's Messages (the Templates board, round 46: wBand's `.shf-msg`, SHEETS["w-list"], "today-edit"): what needs her
+// across her apps, as one pill at the top of the Shelf. The items are ./up-next.ts's.
 //
-// The section: "Messages" (Home's section title) with a "…" button that opens "Show items from", a switch per app.
-// Under it one tile: the stacked-cards glyph, just "6 new messages" in bold (round 45: "Just 6 new messages"), and a
-// chevron; with none left, a tick and "All caught up". A tap on the tile opens the Messages sheet.
+// The pill: "6 new messages" at 32 pt with a 30 pt chevron, 60 tall, in the brand's light blue; the whole pill is the
+// button and opens the Messages sheet. With none left it reads "All caught up" in a quiet grey with no chevron, and
+// still opens the sheet (Undo and "Show items from" live there). While the items are read, a pill-shaped block.
 //
-// The sheet: every item, grouped by app, one light grey card per app with a hairline between rows. A row: Done's circle
-// (24 pt, a 1.5 pt ring), then its status and time ("Overdue since 13 Nov"; the app's name is the group's title) in one
-// lighter grey, never red (round 45: "I told you lighter gray"), then
-// its title, which opens its app. Done fills the circle and clears the row a moment later, with Undo (in the sheet's
-// header and the toast); a to-do is also ticked off in To-do. Later sits under the row's right end and shows only once
-// the row is swiped left or held; it opens the reminder times. Each row also has Later and Done as accessibility
-// actions. When the last row clears, the sheet says "You're all caught up." under the bell.
+// The sheet, on the page's white: "Messages", then Undo (once there is something to undo), "…" (which opens "Show items
+// from", a switch per app) and ✕. Under it each app's rows under that app's badge (ui/AppBadge, its poster's colours,
+// as in Recently added), the apps in the person's order and each app's rows by urgency; 18 above a group, 6 under its
+// badge, a hairline between rows but none under the badge, and no cards, fills or status lines. A row is one 52 pt line: Done's circle (20 pt,
+// a 1 pt ring just visible on the white, in a 44 pt target), its title, which opens its app, and at the right its when
+// or how much in the lighter grey ("Over plan so far … RM 108", "Call Mum … Due today, 8 pm"). Done fills the circle and
+// clears the row a moment later, with Undo (in the sheet's header and the toast); a to-do is also ticked off in To-do.
+// Later sits under the row's right end and shows only once the row is swiped left or held; it opens the reminder
+// times. Each row also has Later and Done as accessibility actions. When the last row clears, the sheet says "You're
+// all caught up." under the bell.
 import { BlurView } from "expo-blur";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, Switch, View } from "react-native";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import Animated, { useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from "react-native-reanimated";
 import { scheduleOnRN } from "react-native-worklets";
-import Svg, { Rect } from "react-native-svg";
 
 import {
   ALL_CAUGHT_UP as SHEET_DONE,
   doneAction,
   groupByApp,
+  inAppOrder,
   messagesTitle,
   REMIND_CHOICES,
   remindWords,
@@ -34,6 +37,7 @@ import { FlowToast, useFlowToast } from "@/features/numbers/FlowToast";
 import { DrawerShell } from "@/features/setup/Drawer";
 import { TickGlyph } from "@/renderer/tree/icons";
 import { useUpNextHidden } from "@/store/up-next";
+import { AppBadge } from "@/ui/AppBadge";
 import { haptic } from "@/ui/haptics";
 import { Icon } from "@/ui/Icon";
 import { FloatingLayer, type WindowRect } from "@/ui/Menu";
@@ -43,8 +47,18 @@ import { PressableScale } from "@/ui/Pressable";
 import { Skeleton } from "@/ui/Skeleton";
 import { Sticker } from "@/ui/Sticker";
 import { Text } from "@/ui/Text";
-import { COLORS, FONTS, SECONDARY_TEXT, UP_NEXT_DARK, useUpNextInk, type UpNextInk } from "@/ui/tokens";
+import {
+  COLORS,
+  FONTS,
+  SECONDARY_TEXT,
+  UP_NEXT_DARK,
+  useShelfInk,
+  useUpNextInk,
+  type ShelfInk,
+  type UpNextInk,
+} from "@/ui/tokens";
 
+import { Glyph } from "./Shelf";
 import type { Tickable, Ticked } from "./up-next";
 
 /** The section's title, the sheet's and "Show items from"'s. */
@@ -64,17 +78,25 @@ export const LATER = { width: 88, reveal: 50, hide: 30, holdMs: 500 };
 /** A swipe's Later: an hour, as the board's. */
 const LATER_SWIPE = REMIND_CHOICES[REMIND_CHOICES.length - 1];
 
-// The brand's ink and tint (`--brand-ink`, `--brand-tint`) and the light ink (`--ink-3i`), light only as the phone is
-// today.
+/** The pill (`.shf-msg`): 60 tall, fully round, 24 in before its words and 12 after its 30 pt chevron. */
+export const PILL = { height: 60, chevron: 30, skeleton: 286 };
+/** A row's tick (`.wlist .w-tick`): a 20 pt circle with a 1 pt ring, in a 44 pt target; the row 52 high. */
+export const TICK = { size: 20, ring: 1, hit: 44, row: 52 };
+
+// The brand's ink (`--brand-ink`), light only as the phone is today.
 const BRAND_INK = COLORS.brand;
-const BRAND_TINT = COLORS.brandTint;
-const INK_3I = COLORS.ink3;
+
+/** An app as the sheet needs it: its name, and the template whose poster colours its badge. */
+export type SheetApp = { slug: string; name: string; templateSlug?: string | null };
+
+/** A group (`.wlist .w-gh`): 18 over its badge (2 for the first), 6 under it. */
+export const GROUP = { top: 18, first: 2, under: 6 };
 
 export type MessagesProps = {
   /** The items, most urgent first; null while they're read. */
   items: UpNextItem[] | null;
-  /** The apps, in the person's order: the sheet's groups and "Show items from"'s switches. */
-  apps: readonly { slug: string; name: string }[];
+  /** The apps, in the person's order: the sheet's groups, each under its badge, and "Show items from"'s switches. */
+  apps: readonly SheetApp[];
   /** Opens an item's app. */
   onOpen: (appSlug: string) => void;
   /** Ticks a to-do (./up-next.ts useTickDue). */
@@ -83,47 +105,32 @@ export type MessagesProps = {
 
 export function Messages({ items, apps, onOpen, onTick }: MessagesProps) {
   const ink = useUpNextInk();
+  const shelf = useShelfInk();
   const [open, setOpen] = useState(false);
-  const [choosing, setChoosing] = useState(false);
   const n = items?.length ?? 0;
   return (
     <View style={styles.section} testID="messages">
-      <View style={styles.headRow}>
-        <Text variant="sectionTitle" accessibilityRole="header" testID="messages-title">
-          {MESSAGES_TITLE}
-        </Text>
-        <PressableScale
-          onPress={() => setChoosing(true)}
-          accessibilityRole="button"
-          accessibilityLabel={SHOW_ITEMS_FROM}
-          style={styles.more}
-          testID="messages-more"
-        >
-          <Icon name="more" size={22} tone="ink2" />
-        </PressableScale>
-      </View>
       {items === null ? (
-        <View style={[styles.tile, { backgroundColor: ink.pill }]} testID="messages-loading">
-          <Skeleton width={32} height={32} radius={10} />
-          <View style={styles.tileWords}>
-            <Skeleton width="56%" height={16} />
-          </View>
-        </View>
+        <Skeleton width={PILL.skeleton} height={PILL.height} radius={PILL.height / 2} style={styles.waiting} />
       ) : (
         <PressableScale
           onPress={() => setOpen(true)}
           accessibilityRole="button"
           accessibilityLabel={messagesTitle(n)}
-          style={[styles.tile, { backgroundColor: ink.pill }]}
+          style={[styles.pill, { backgroundColor: n ? shelf.msg : shelf.calm }, n ? null : styles.pillCalm]}
           testID="messages-tile"
         >
-          {n ? <StackGlyph /> : <OkTick />}
-          <View style={styles.tileWords}>
-            <Text style={[styles.tileCount, { color: ink.ink }]} numberOfLines={1} testID="messages-count">
-              {messagesTitle(n)}
-            </Text>
-          </View>
-          {n ? <Icon name="chevronRight" size={18} tone="ink3" /> : null}
+          <Text
+            style={[styles.pillWords, { color: n ? shelf.msgInk : shelf.ink2 }]}
+            numberOfLines={1}
+            adjustsFontSizeToFit
+            minimumFontScale={0.7}
+            tabular
+            testID="messages-count"
+          >
+            {messagesTitle(n)}
+          </Text>
+          {n ? <Glyph name="chevron" size={PILL.chevron} color={shelf.msgInk} /> : null}
         </PressableScale>
       )}
       {open ? (
@@ -131,6 +138,7 @@ export function Messages({ items, apps, onOpen, onTick }: MessagesProps) {
           items={items ?? []}
           apps={apps}
           ink={ink}
+          shelf={shelf}
           onOpen={(slug) => {
             setOpen(false);
             onOpen(slug);
@@ -139,31 +147,6 @@ export function Messages({ items, apps, onOpen, onTick }: MessagesProps) {
           onClose={() => setOpen(false)}
         />
       ) : null}
-      {choosing ? <ShowFromSheet apps={apps} onClose={() => setChoosing(false)} /> : null}
-    </View>
-  );
-}
-
-/** The tile's glyph: three stacked cards in the brand's ink. */
-function StackGlyph() {
-  return (
-    <View style={styles.glyphBox} testID="messages-glyph">
-      <Svg width={32} height={32} viewBox="0 0 24 24">
-        <Rect x={5} y={3} width={14} height={4} rx={2} fill={BRAND_INK} opacity={0.35} />
-        <Rect x={3.5} y={7} width={17} height={5} rx={2.5} fill={BRAND_INK} opacity={0.6} />
-        <Rect x={2} y={12} width={20} height={9} rx={3} fill={BRAND_INK} />
-      </Svg>
-    </View>
-  );
-}
-
-/** All caught up: a tick on the brand's tint. */
-function OkTick() {
-  return (
-    <View style={styles.glyphBox}>
-      <View style={styles.ok} testID="messages-ok">
-        <TickGlyph size={16} color={BRAND_INK} />
-      </View>
     </View>
   );
 }
@@ -175,13 +158,15 @@ function MessagesSheet({
   items,
   apps,
   ink,
+  shelf,
   onOpen,
   onTick,
   onClose,
 }: {
   items: UpNextItem[];
-  apps: readonly { slug: string; name: string }[];
+  apps: readonly SheetApp[];
   ink: UpNextInk;
+  shelf: ShelfInk;
   onOpen: (appSlug: string) => void;
   onTick: (tick: Tickable, words?: string) => Ticked;
   onClose: () => void;
@@ -199,15 +184,23 @@ function MessagesSheet({
   const [revealed, setRevealed] = useState<string | null>(null);
   // The reminder times, open for which row, under what.
   const [menu, setMenu] = useState<{ key: string; anchor: WindowRect | null } | null>(null);
+  // "…": "Show items from", drawn over this sheet from inside it.
+  const [choosing, setChoosing] = useState(false);
   const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
   useEffect(() => () => timers.current.forEach(clearTimeout), []);
 
-  // Each app with anything to say, in the apps' order (the board's TEMPLATES order).
-  const groups = useMemo(() => {
-    const order = new Map(apps.map((a, i) => [a.slug, i]));
-    const at = (slug: string) => order.get(slug) ?? order.size;
-    return groupByApp(items).sort((a, b) => at(a.appSlug) - at(b.appSlug));
-  }, [items, apps]);
+  // Each app with anything to say, in the apps' order (the board's TEMPLATES order), its rows by urgency.
+  const groups = useMemo(
+    () =>
+      groupByApp(
+        inAppOrder(
+          items,
+          apps.map((a) => a.slug),
+        ),
+      ),
+    [items, apps],
+  );
+  const templateOf = (slug: string) => apps.find((a) => a.slug === slug)?.templateSlug;
 
   const push = useCallback((step: Step) => setSteps((s) => [...s, step]), []);
 
@@ -281,6 +274,15 @@ function MessagesSheet({
               </Pressable>
             ) : null}
             <PressableScale
+              onPress={() => setChoosing(true)}
+              accessibilityRole="button"
+              accessibilityLabel={SHOW_ITEMS_FROM}
+              style={styles.more}
+              testID="messages-more"
+            >
+              <Icon name="more" size={22} tone="ink2" />
+            </PressableScale>
+            <PressableScale
               onPress={onClose}
               accessibilityRole="button"
               accessibilityLabel="Close"
@@ -292,33 +294,36 @@ function MessagesSheet({
           </View>
           <ScrollView style={styles.scroll} contentContainerStyle={styles.body} bounces={false}>
             {groups.length ? (
-              groups.map((g) => (
+              groups.map((g, k) => (
                 <View key={g.appSlug} testID={`messages-group-${g.appSlug}`}>
-                  <Text
-                    style={styles.groupTitle}
+                  <View
+                    style={[styles.groupHead, k === 0 ? styles.groupFirst : null]}
                     accessibilityRole="header"
+                    accessibilityLabel={g.appName}
                     testID={`messages-group-title-${g.appSlug}`}
                   >
-                    {g.appName}
-                  </Text>
-                  <View style={styles.group} testID={`messages-card-${g.appSlug}`}>
-                    {g.items.map((x, i) => (
-                      <Row
-                        key={x.key}
-                        item={x}
-                        first={i === 0}
-                        ticked={ticking.has(x.key)}
-                        revealed={revealed === x.key}
-                        reduced={reduced}
-                        ink={ink}
-                        onDone={() => done(x)}
-                        onLater={(at) => openMenu(x.key, at)}
-                        onLaterNow={() => later(x.key, LATER_SWIPE.label, LATER_SWIPE.minutes)}
-                        onReveal={(on) => setRevealed(on ? x.key : null)}
-                        onOpen={() => onOpen(x.appSlug)}
-                      />
-                    ))}
+                    <AppBadge
+                      name={g.appName}
+                      templateSlug={templateOf(g.appSlug)}
+                      testID={`messages-badge-${g.appSlug}`}
+                    />
                   </View>
+                  {g.items.map((x, i) => (
+                    <Row
+                      key={x.key}
+                      item={x}
+                      first={i === 0}
+                      ticked={ticking.has(x.key)}
+                      revealed={revealed === x.key}
+                      reduced={reduced}
+                      shelf={shelf}
+                      onDone={() => done(x)}
+                      onLater={(at) => openMenu(x.key, at)}
+                      onLaterNow={() => later(x.key, LATER_SWIPE.label, LATER_SWIPE.minutes)}
+                      onReveal={(on) => setRevealed(on ? x.key : null)}
+                      onOpen={() => onOpen(x.appSlug)}
+                    />
+                  ))}
                 </View>
               ))
             ) : (
@@ -338,6 +343,7 @@ function MessagesSheet({
           />
         ) : null}
         <FlowToast announce={false} />
+        {choosing ? <ShowFromSheet apps={apps} onClose={() => setChoosing(false)} /> : null}
       </PortalScope>
     </DrawerShell>
   );
@@ -349,7 +355,7 @@ function Row({
   ticked,
   revealed,
   reduced,
-  ink,
+  shelf,
   onDone,
   onLater,
   onLaterNow,
@@ -361,7 +367,7 @@ function Row({
   ticked: boolean;
   revealed: boolean;
   reduced: boolean;
-  ink: UpNextInk;
+  shelf: ShelfInk;
   onDone: () => void;
   onLater: (at: View | null) => void;
   onLaterNow: () => void;
@@ -402,9 +408,9 @@ function Row({
   const laterAt = useRef<View>(null);
   return (
     <View
-      style={[styles.row, first ? null : styles.rowLine]}
+      style={[styles.row, first ? null : { borderTopWidth: 1, borderTopColor: shelf.line }]}
       accessible
-      accessibilityLabel={[item.meta, item.title].filter(Boolean).join(", ")}
+      accessibilityLabel={[item.row.title, item.row.right].filter(Boolean).join(", ")}
       accessibilityActions={[
         { name: "activate", label: `Open ${item.appName}` },
         { name: "done", label: "Done" },
@@ -434,7 +440,7 @@ function Row({
         </Pressable>
       </Animated.View>
       <GestureDetector gesture={gesture}>
-        <Animated.View style={[styles.front, front]}>
+        <Animated.View style={[styles.front, { backgroundColor: shelf.page }, front]}>
           <Pressable
             onPress={onDone}
             accessibilityRole="button"
@@ -442,8 +448,11 @@ function Row({
             style={styles.tick}
             testID={`messages-done-${item.key}`}
           >
-            <View style={[styles.ring, ticked ? styles.ringOn : null]} testID={ticked ? "messages-ticked" : undefined}>
-              {ticked ? <TickGlyph size={13} color={COLORS.accentInk} /> : null}
+            <View
+              style={[styles.ring, { borderColor: shelf.tick }, ticked ? styles.ringOn : null]}
+              testID={ticked ? "messages-ticked" : `messages-ring-${item.key}`}
+            >
+              {ticked ? <TickGlyph size={11} color={COLORS.accentInk} /> : null}
             </View>
           </Pressable>
           <Pressable
@@ -453,20 +462,20 @@ function Row({
             style={styles.rowWords}
             testID={`messages-open-${item.key}`}
           >
-            {item.meta ? (
-              <Text
-                style={[styles.meta, { color: ink.ink3 }]}
-                numberOfLines={1}
-                tabular
-                testID={`messages-meta-${item.key}`}
-              >
-                {item.meta}
-              </Text>
-            ) : null}
-            <Text style={[styles.rowTitle, { color: ink.ink }]} numberOfLines={2}>
-              {item.title}
+            <Text style={[styles.rowTitle, { color: shelf.ink }]} numberOfLines={1}>
+              {item.row.title}
             </Text>
           </Pressable>
+          {item.row.right ? (
+            <Text
+              style={[styles.right, { color: shelf.ink3 }]}
+              numberOfLines={1}
+              tabular
+              testID={`messages-right-${item.key}`}
+            >
+              {item.row.right}
+            </Text>
+          ) : null}
         </Animated.View>
       </GestureDetector>
     </View>
@@ -516,7 +525,7 @@ function RemindMenu({
 }
 
 /** "Show items from": a switch per app; Done keeps them, the scrim leaves them as they were. */
-function ShowFromSheet({ apps, onClose }: { apps: readonly { slug: string; name: string }[]; onClose: () => void }) {
+function ShowFromSheet({ apps, onClose }: { apps: readonly SheetApp[]; onClose: () => void }) {
   const off = useUpNextHidden((s) => s.off);
   const setOff = useUpNextHidden((s) => s.setOff);
   const [draft, setDraft] = useState<Record<string, true>>(off);
@@ -568,32 +577,25 @@ function ShowFromSheet({ apps, onClose }: { apps: readonly { slug: string; name:
 }
 
 const styles = StyleSheet.create({
-  // `.dofirst`: 16 under the header.
-  section: { marginTop: 16 },
-  headRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 12, minHeight: 44 },
-  // `.w-more`: 44 round, its dots 22, pulled 10 into the panel's margin.
-  more: { width: 44, height: 44, marginRight: -10, borderRadius: 22, alignItems: "center", justifyContent: "center" },
-  // `.un-card.w-tile`: 12 under the title, 16 in, radius 20, on the panel's white.
-  tile: {
-    marginTop: 12,
-    padding: 16,
-    borderRadius: 20,
+  // The pill starts at the gutter and is as wide as its words (`.shf-msg`: inline-flex, never wider than the page).
+  section: { alignItems: "flex-start" },
+  waiting: { maxWidth: "100%" },
+  // `.shf-msg`: 60 tall, fully round, 24 in before the words, 12 after the chevron, 4 between.
+  pill: {
+    maxWidth: "100%",
+    minHeight: PILL.height,
+    paddingLeft: 24,
+    paddingRight: 12,
+    borderRadius: PILL.height / 2,
     borderCurve: "continuous",
     flexDirection: "row",
     alignItems: "center",
-    gap: 12,
+    gap: 4,
   },
-  glyphBox: { width: 40, alignItems: "center", justifyContent: "center" },
-  ok: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
-    backgroundColor: BRAND_TINT,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  tileWords: { flex: 1, minWidth: 0, gap: 2 },
-  tileCount: { fontFamily: FONTS.semibold, fontSize: 17, lineHeight: 22 },
+  // All caught up has no chevron: its words sit 24 in at both ends.
+  pillCalm: { paddingRight: 24 },
+  // 32 on a 38 line, semibold, -0.035em.
+  pillWords: { flexShrink: 1, fontFamily: FONTS.semibold, fontSize: 32, lineHeight: 38, letterSpacing: -1.12 },
   // `.sheet-up.wlist`.
   sheet: { flexShrink: 1, minHeight: 0, paddingTop: 8, paddingHorizontal: 16, gap: 14 },
   grab: { alignSelf: "center", width: 36, height: 5, borderRadius: 3, backgroundColor: COLORS.lineStrong },
@@ -609,6 +611,8 @@ const styles = StyleSheet.create({
   undo: { height: 44, paddingHorizontal: 8, justifyContent: "center" },
   undoWords: { fontFamily: FONTS.medium, fontSize: 17, lineHeight: 22, color: BRAND_INK },
   doneWords: { fontFamily: FONTS.semibold },
+  // `.wlist .w-more`: 32 round beside the close, its dots 22.
+  more: { width: 32, height: 32, borderRadius: 16, alignItems: "center", justifyContent: "center" },
   close: {
     width: 32,
     height: 32,
@@ -618,49 +622,38 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   scroll: { flexGrow: 0, flexShrink: 1 },
-  body: { paddingBottom: 24 },
-  // `.wlist .set-h`: 16 above, 6 under, 4 in.
-  groupTitle: {
-    marginTop: 16,
-    marginBottom: 6,
-    marginHorizontal: 4,
-    paddingHorizontal: 16,
-    fontFamily: FONTS.regular,
-    fontSize: 14,
-    lineHeight: 18,
-    color: SECONDARY_TEXT,
-  },
-  // `.w-group`: one light grey card, radius 16, the lighter `surface` (round 45), where the status words' ink3 reads at
-  // 4.8:1; nothing else paints a second colour.
-  group: { overflow: "hidden", borderRadius: 16, borderCurve: "continuous", backgroundColor: COLORS.surface },
+  // `.wlist .wlist-body`: 4 in at its sides, 24 at its foot.
+  body: { paddingHorizontal: 4, paddingBottom: 24 },
+  // `.wlist .w-gh`: the app's badge, 18 over it (2 for the first group) and 6 under; no hairline under it.
+  groupHead: { flexDirection: "row", marginTop: GROUP.top, paddingBottom: GROUP.under },
+  groupFirst: { marginTop: GROUP.first },
   row: { overflow: "hidden" },
-  rowLine: { borderTopWidth: 1, borderTopColor: COLORS.line },
-  // `.w-row-front`: the circle's 44, then the words; 12 / 16 / 12 / 8 in.
-  front: {
-    flexDirection: "row",
-    alignItems: "flex-start",
-    gap: 6,
-    paddingTop: 12,
-    paddingRight: 16,
-    paddingBottom: 12,
-    paddingLeft: 8,
-    backgroundColor: COLORS.surface,
+  // `.wlist .w-row-front`: one 52 pt line on the page's white: the tick's column (38: its 44 pt target pulled 12 left,
+  // so the circle sits at the row's left edge), the title, then the right side 12 after it.
+  front: { flexDirection: "row", alignItems: "center", minHeight: TICK.row },
+  tick: {
+    width: TICK.hit,
+    height: TICK.hit,
+    marginLeft: -12,
+    marginRight: 6,
+    alignItems: "center",
+    justifyContent: "center",
   },
-  tick: { width: 44, height: 44, marginTop: -2, alignItems: "center", justifyContent: "center" },
-  // A 24 pt ring, 1.5 pt in the light ink; ticked, the brand's blue with the tick.
+  // A 20 pt circle with a 1 pt ring, just visible on the white; ticked, the brand's blue with the tick.
   ring: {
-    width: 24,
-    height: 24,
-    borderRadius: 12,
-    borderWidth: 1.5,
-    borderColor: INK_3I,
+    width: TICK.size,
+    height: TICK.size,
+    borderRadius: TICK.size / 2,
+    borderWidth: TICK.ring,
     alignItems: "center",
     justifyContent: "center",
   },
   ringOn: { backgroundColor: COLORS.brand, borderColor: COLORS.brand },
-  rowWords: { flex: 1, minWidth: 0 },
-  meta: { marginBottom: 2, fontFamily: FONTS.regular, fontSize: 15, lineHeight: 20 },
-  rowTitle: { fontFamily: FONTS.semibold, fontSize: 17, lineHeight: 22 },
+  // `.w-title`: its own 44 pt target, one line.
+  rowWords: { flex: 1, minWidth: 0, minHeight: TICK.hit, justifyContent: "center" },
+  rowTitle: { fontFamily: FONTS.medium, fontSize: 17, lineHeight: 22 },
+  // `.w-r`: 12 after the title, in the lighter grey.
+  right: { flexShrink: 0, paddingLeft: 12, fontFamily: FONTS.regular, fontSize: 15, lineHeight: 20 },
   // `.w-row-later`: 88 under the row's right end, the brand's blue.
   later: { position: "absolute", top: 0, right: 0, bottom: 0, width: LATER.width, backgroundColor: COLORS.brand },
   laterButton: { flex: 1, alignItems: "center", justifyContent: "center" },

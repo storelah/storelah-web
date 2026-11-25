@@ -3,7 +3,8 @@
 // white Edit pill. Under it the values, never as label and value: the title (a to-do's tick before it, an entry's
 // amount on its right), the plain lines (a note), then the badges ("Food", "Today, 1.23 pm"; "Due today, 8 pm", a late
 // one red). "Show more", on the right, folds the rest, each "Label: words" ("Last edited: 5 hr ago"); the sheet
-// remembers it while it's open. It's drawn inside the row's DrawerShell, so Edit swaps the form in place. While the row
+// remembers it while it's open. It's drawn in a floating card (round 46b, ui/FloatCard.tsx: no grab handle, long
+// content scrolling under the band), inside the row's DrawerShell, so Edit brings the form up in its place. While the row
 // is on its way, PreviewSkeleton holds its shape. Ticking pops the tick (0.7 → 1.15 → 1 over 260 ms, none under Reduce
 // Motion); "Show more" turns its chevron and eases the rest in from 6 pt above over 200 ms (Reanimated skips it under
 // Reduce Motion, so the rest just appears).
@@ -21,6 +22,7 @@ import Animated, {
 import { mixHex } from "@storelah/shared/theme/chart";
 
 import { CloseGlyph, ChevronDownGlyph, TickGlyph } from "@/renderer/tree/icons";
+import { useFloatCard } from "@/ui/FloatCard";
 import { EASE_OUT } from "@/ui/motion";
 import { PaletteRings } from "@/ui/PaletteRings";
 import { ShimmerBar, useShimmer } from "@/ui/SkeletonCard";
@@ -47,6 +49,8 @@ const MORE_IN = new Keyframe({
 function Band({ children }: { children: ReactNode }) {
   const { palette } = useLook();
   const [ground, ...rings] = palette.steps;
+  // A floating card has no grab handle: it closes by its ✕, the dimmed page or a swipe down.
+  const floating = useFloatCard() !== null;
   return (
     <View
       style={[
@@ -56,7 +60,7 @@ function Band({ children }: { children: ReactNode }) {
       ]}
     >
       <PaletteRings colors={rings} radii={RINGS.templateCard} />
-      <View style={styles.grab} />
+      {floating ? null : <View style={styles.grab} />}
       {children}
     </View>
   );
@@ -215,12 +219,20 @@ export function RowPreview({
   onTick?: () => void;
   testID?: string;
 }) {
+  const card = useFloatCard();
   return (
     <View style={styles.sheet} testID={testID}>
       <Band>
         <BandBar app={app} onClose={onClose} onEdit={onEdit} testID={testID} />
       </Band>
-      <ScrollView style={styles.scroll} contentContainerStyle={styles.body} bounces={false}>
+      <ScrollView
+        style={styles.scroll}
+        contentContainerStyle={styles.body}
+        bounces={false}
+        // In a floating card, long content scrolls under the band, and a swipe down closes the card only from its top.
+        onScroll={card ? (e) => card.scrollY.set(e.nativeEvent.contentOffset.y) : undefined}
+        scrollEventThrottle={16}
+      >
         <View style={styles.titleRow}>
           {model.done !== null ? <Tick done={model.done} onTick={onTick} testID={testID} /> : null}
           <Text style={[styles.title, model.done ? styles.titleDone : null]} testID={`${testID}-title`}>

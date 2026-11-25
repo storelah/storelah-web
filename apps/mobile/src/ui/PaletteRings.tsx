@@ -7,12 +7,15 @@ import { StyleSheet, View } from "react-native";
 export function PaletteRings({
   colors,
   radii,
+  at,
   testID,
 }: {
   /** The rings' colours, outermost first (the largest radius first). */
   colors: readonly string[];
   /** Their radii in pt, largest first: `RINGS` in ui/tokens.ts. */
   radii: readonly number[];
+  /** The rings' centre, in from the holder's top-right corner (a poster's: `POSTER_RINGS_AT`); the corner itself when left out. */
+  at?: { right: number; top: number };
   testID?: string;
 }) {
   return (
@@ -20,7 +23,7 @@ export function PaletteRings({
       pointerEvents="none"
       accessibilityElementsHidden
       importantForAccessibility="no-hide-descendants"
-      style={styles.corner}
+      style={at ? [styles.corner, at] : styles.corner}
       testID={testID}
     >
       {radii.map((r, i) => (

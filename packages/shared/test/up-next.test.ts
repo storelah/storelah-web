@@ -18,6 +18,8 @@ import {
   messagesTitle,
   unclearedItems,
   upNextCounts,
+  inAppOrder,
+  lineRow,
   liveHidden,
   moneyItems,
   nearestDay,
@@ -173,6 +175,66 @@ describe("Up next's words", () => {
       ["finance:plan", "RM 118 over plan so far", "Now RM 21 a day", false],
     );
     assert.deepEqual(moneyItems(money(values({ onTrack: true, spentToday: 0 }))), []);
+  });
+});
+
+describe("the messages sheet's rows, one line each (round 46)", () => {
+  test("a to-do: its title, and when it's due on the right, with the founder's colon and ordinal", () => {
+    assert.deepEqual(lineRow(overdue("Fix the login bug")), { title: "Fix the login bug", right: "Overdue, 13th Nov" });
+    assert.deepEqual(lineRow(overdue("Fix", "1 Dec")), { title: "Fix", right: "Overdue, 1st Dec" });
+    assert.deepEqual(lineRow(line("Call Mum")), { title: "Call Mum", right: "Due today, 8 pm" });
+    assert.deepEqual(lineRow(line("Stand-up", { when: "3.30 pm" })), {
+      title: "Stand-up",
+      right: "Due today, 3:30 pm",
+    });
+    assert.deepEqual(lineRow(line("Buy groceries", { when: "Today" })), { title: "Buy groceries", right: "Due today" });
+    assert.deepEqual(lineRow(line("Plan", { kind: "tomorrow", when: "Tomorrow, 8 pm" })), {
+      title: "Plan",
+      right: "Due tomorrow, 8 pm",
+    });
+    assert.deepEqual(lineRow(line("Plan", { kind: "tomorrow", when: "Tomorrow" })), {
+      title: "Plan",
+      right: "Due tomorrow",
+    });
+  });
+
+  test("a commitment leaving today: its name and what happens, its amount on the right", () => {
+    assert.deepEqual(lineRow(leaving), { title: "Rent leaves today", right: "RM 750" });
+    // A line with no amount at its end keeps its subject, its detail on the right.
+    assert.deepEqual(lineRow({ ...leaving, subject: "Road tax" }), { title: "Road tax", right: "Leaves today" });
+  });
+
+  test("Expenses' day and plan: a short title, and how much or the day on the right", () => {
+    const row = (now: TodayValues) => moneyItems(money(now)).map((x) => [x.key, x.row.title, x.row.right]);
+    assert.deepEqual(row(values({ limit: rm(21), spentToday: rm(33), onTrack: true })), [
+      ["finance:limit", "Over today's limit", "RM 12"],
+    ]);
+    assert.deepEqual(row(values({ limit: rm(21), spentToday: rm(21), onTrack: true })), [
+      ["finance:limit", "Today's limit reached", "Today"],
+    ]);
+    assert.deepEqual(row(values({ limit: rm(21), spentToday: rm(16), onTrack: true })), [
+      ["finance:near", "Close to today's limit", "RM 5 left"],
+    ]);
+    assert.deepEqual(row(values({ spentToday: 0, onTrack: false, overPlan: rm(108) })), [
+      ["finance:plan", "Over plan so far", "RM 108"],
+    ]);
+  });
+
+  test("one flat list: by app in the person's order, each app's in Up next's own order", () => {
+    const items = upNextItems([overdue("Fix"), line("Call Mum"), leaving]);
+    assert.deepEqual(
+      items.map((x) => x.key),
+      ["todo:Fix", "todo:Call Mum", "finance:rent"],
+    );
+    assert.deepEqual(
+      inAppOrder(items, ["finance", "todo"]).map((x) => x.key),
+      ["finance:rent", "todo:Fix", "todo:Call Mum"],
+    );
+    // An app not among them goes last.
+    assert.deepEqual(
+      inAppOrder(items, ["finance"]).map((x) => x.key),
+      ["finance:rent", "todo:Fix", "todo:Call Mum"],
+    );
   });
 });
 
