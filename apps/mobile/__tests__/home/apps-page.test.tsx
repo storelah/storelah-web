@@ -208,10 +208,17 @@ function renderPage(
     bundle = true,
     apps = APPS,
     cards = CARDS,
-  }: { money?: boolean; now?: boolean; bundle?: boolean; apps?: unknown[]; cards?: HomeNowResponse["cards"] } = {},
+  }: {
+    money?: boolean;
+    now?: boolean;
+    bundle?: boolean;
+    apps?: unknown[] | null;
+    cards?: HomeNowResponse["cards"];
+  } = {},
 ) {
   client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity, gcTime: Infinity } } });
-  client.setQueryData(qk.apps, { apps });
+  // `apps: null`: none kept on the phone, so the page reads them.
+  if (apps) client.setQueryData(qk.apps, { apps });
   if (now) client.setQueryData(qk.homeNow, { day: TODAY, entries, cards });
   if (money) client.setQueryData(qk.money("finance"), { facts: aina() });
   if (bundle) {
@@ -629,6 +636,46 @@ describe("the shelf", () => {
     expect(screen.getByTestId("home-templates-tile")).toBeOnTheScreen();
   });
 
+  it("says the apps did not load where the reminders line goes, with Try Again, and no block waits on the shelf", async () => {
+    let up = false;
+    globalThis.fetch = jest.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (/\/api\/apps$/.test(url))
+        return up ? json({ apps: APPS }) : json({ error: "Could not load your apps. Try again." }, 500);
+      if (url.includes("/api/home/now")) return json({ day: TODAY, entries: [], cards: CARDS });
+      if (url.endsWith("/api/apps/finance")) return json(BUNDLE);
+      if (url.endsWith("/api/apps/todo")) return json(TODO_BUNDLE);
+      if (url.includes("/money")) return json({}, 404);
+      return json({ rows: [], nextCursor: null });
+    }) as unknown as typeof fetch;
+    // First launch offline, or after a sign-out: no apps kept from before.
+    renderPage([], { money: false, now: false, bundle: false, apps: null });
+    const error = await screen.findByTestId("home-apps-list-error");
+    expect(within(screen.getByTestId("home-apps-panel")).getByText("Your apps did not load")).toBeOnTheScreen();
+    expect(screen.getAllByText("Check your connection, then try again.")).toHaveLength(1);
+    // Nothing stands in for what is not coming: no reminders line, no poster's block; only the Templates tile, with no
+    // dots.
+    expect(screen.queryByTestId("home-reminders-line")).toBeNull();
+    expect(screen.queryByTestId("home-reminders-loading")).toBeNull();
+    expect(screen.queryByTestId("home-shelf-loading", { includeHiddenElements: true })).toBeNull();
+    expect(screen.getByTestId("home-templates-tile")).toBeOnTheScreen();
+    expect(screen.queryByTestId("home-shelf-dots")).toBeNull();
+    expect(screen.queryByText("Home did not load")).toBeNull();
+    // Try Again reads them again, and the page fills in.
+    up = true;
+    await act(async () => fireEvent.press(within(error).getByText("Try Again")));
+    await waitFor(() => expect(screen.getByTestId("home-poster-finance")).toBeOnTheScreen());
+    expect(screen.queryByTestId("home-apps-list-error")).toBeNull();
+    await waitFor(() => expect(screen.getByTestId("home-reminders-line")).toBeOnTheScreen());
+  });
+
+  it("while the apps are read the shelf holds one poster's block", () => {
+    globalThis.fetch = jest.fn(() => new Promise<Response>(() => {})) as unknown as typeof fetch;
+    renderPage([], { money: false, now: false, bundle: false, apps: null });
+    expect(screen.getByTestId("home-shelf-loading", { includeHiddenElements: true })).toBeOnTheScreen();
+    expect(screen.queryByTestId("home-apps-list-error")).toBeNull();
+  });
+
   it("Add a spend waits for Expenses' bundle (the + at half, taking no touch), then opens the add form once", async () => {
     let land: (() => void) | undefined;
     globalThis.fetch = jest.fn(async (input: RequestInfo | URL) => {
@@ -809,6 +856,35 @@ describe("Recently added", () => {
     view.rerender(<AppsPage endSeq={1} />);
     await waitFor(() => expect(screen.getByTestId("home-recent-e3")).toBeOnTheScreen());
     expect(screen.getByTestId("home-recent-e3-meta")).toHaveTextContent("Expenses · 1 Nov");
+  });
+
+  it("a row whose app did not load opens its entry's sheet, and the app landing later brings no preview up", async () => {
+    withRows();
+    const rows = globalThis.fetch;
+    globalThis.fetch = jest.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (url.endsWith("/api/apps/finance")) throw new TypeError("Network request failed");
+      if (url.endsWith("/api/apps/todo")) return json(TODO_BUNDLE);
+      return rows(input, init);
+    }) as unknown as typeof fetch;
+    // Expenses keeps a drawer for its table, so its rows open their preview, drawn from its bundle.
+    const expenses = { ...APPS[0], config: { ...APPS[0].config, data: { expenses: {} } } };
+    renderPage([], { money: false, bundle: false, apps: [expenses, APPS[1]] });
+    await waitFor(() => expect(screen.getByTestId("home-recent-e1")).toBeOnTheScreen());
+    await act(async () => press("home-recent-e1"));
+    await waitFor(() => expect(mockPush).toHaveBeenLastCalledWith("/record/e1?app=finance&table=expenses"));
+    const preview = () => screen.queryByTestId("row-sheet", { includeHiddenElements: true });
+    expect(preview()).toBeNull();
+    // The entry's sheet reads the same app; once that read lands, nothing comes up over it.
+    await act(async () => {
+      client.setQueryData(qk.app("finance"), BUNDLE);
+      await new Promise((r) => setTimeout(r, 100));
+    });
+    expect(preview()).toBeNull();
+    expect(mockPush).toHaveBeenCalledTimes(1);
+    // The same row with its app read opens its preview, as before.
+    await act(async () => press("home-recent-e1"));
+    await waitFor(() => expect(preview()).not.toBeNull());
   });
 
   it("says Nothing yet with no rows at all", async () => {

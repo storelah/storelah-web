@@ -11,12 +11,18 @@
  * the app's zone.
  */
 import { dayKey } from "./logs/days";
-import { dayMonth } from "./money/ymd";
+import { dayMonth, dayWord } from "./money/ymd";
 
 const WEEKDAY_NAMES = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 const utc = (day: string) => Date.UTC(Number(day.slice(0, 4)), Number(day.slice(5, 7)) - 1, Number(day.slice(8, 10)));
 /** How many days `to` is after `from`. */
 const daysBetween = (from: string, to: string) => Math.round((utc(to) - utc(from)) / 86_400_000);
+
+/**
+ * A day of the month and its month's short name with its ordinal: 7 and "Jan" read "7th Jan". Only the Messages sheet's
+ * rows still write ordinals (`restyleWhen`); Home's own dates have none (`dayMonth`).
+ */
+const ordinalOf = (date: number, month: string): string => `${dayWord(date)} ${month}`;
 
 /** A lead, a day and a time as one phrase: "Due today, 8 pm"; "Due today" with no time. */
 export const leadDayTime = (lead: string, day: string, time = ""): string => `${lead} ${day}${time ? `, ${time}` : ""}`;
@@ -40,12 +46,27 @@ export function dayFirst(lead: string, day: string, today: string, time = ""): s
   return leadDayTime(lead, word, time);
 }
 
+/** An hour of the day (0 to 23) and its minutes, as this file writes them: "8 pm", "3:30 pm", "12 am". */
+const clockOf = (hour: number, minutes: string): string =>
+  `${hour % 12 || 12}${minutes === "00" ? "" : `:${minutes}`} ${hour < 12 ? "am" : "pm"}`;
+
 /** A wall-clock "HH:MM" with a colon: "8 pm", "3:30 pm", "12 am". Anything else as it is. */
 export function colonClock(time: string): string {
   const m = /^([01]?\d|2[0-3]):([0-5]\d)/.exec(time);
-  if (!m) return time;
-  const h = Number(m[1]);
-  return `${h % 12 || 12}${m[2] === "00" ? "" : `:${m[2]}`} ${h < 12 ? "am" : "pm"}`;
+  return m ? clockOf(Number(m[1]), m[2]) : time;
+}
+
+/**
+ * Words already written for a moment elsewhere (the server's due words, `dueWhen`: "13 Nov", "3.30 pm", "Tomorrow,
+ * 3.30 pm") in this file's style: a leading day of the month takes its ordinal and a time its colon ("13th Nov",
+ * "3:30 pm", "Tomorrow, 3:30 pm"). Anything else as it is.
+ */
+export function restyleWhen(words: string): string {
+  return words
+    .replace(/^(\d{1,2}) ([A-Z][a-z]{2})\b/, (_, date: string, month: string) => ordinalOf(Number(date), month))
+    .replace(/\b(1[0-2]|[1-9])[.:]([0-5]\d) (am|pm)\b/g, (_, h: string, minutes: string, half: string) =>
+      clockOf((Number(h) % 12) + (half === "pm" ? 12 : 0), minutes),
+    );
 }
 
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;

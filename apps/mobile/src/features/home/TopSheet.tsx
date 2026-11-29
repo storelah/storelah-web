@@ -5,7 +5,7 @@
 //
 // The cards are drawn by the app page's own views from the same data. features/home/today.ts picks them, and
 // renderer/glance.ts draws them flatter.
-import { useMemo, useRef, type ReactNode } from "react";
+import { useMemo, useRef } from "react";
 import { StyleSheet, View } from "react-native";
 import Animated, { useAnimatedStyle, type SharedValue } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -41,8 +41,6 @@ type Props = {
   onBack: () => void;
   /** Opens the app page. */
   onOpen: (() => void) | null;
-  /** In place of the cards: a failure. */
-  children?: ReactNode;
   /**
    * How far Home is through leaving for the app page, 0..1 (0 when it is not): the sheet's own content fades out in the
    * first half, so it never sits on the page fading in over it.
@@ -50,7 +48,7 @@ type Props = {
   leave: SharedValue<number>;
 };
 
-export function TopSheet({ app, onBack, onOpen, children, leave }: Props) {
+export function TopSheet({ app, onBack, onOpen, leave }: Props) {
   const { top } = useSafeAreaInsets();
   const contentStyle = useAnimatedStyle(() => ({ opacity: Math.max(0, 1 - leave.get() * 2) }));
   return (
@@ -63,14 +61,10 @@ export function TopSheet({ app, onBack, onOpen, children, leave }: Props) {
         </Animated.View>
       </View>
       <Animated.View style={contentStyle}>
-        {children ? (
-          <View style={styles.inPlace}>{children}</View>
-        ) : (
-          <GlanceOpenContext.Provider value={onOpen}>
-            <View style={styles.page}>{app ? <AppCards app={app} /> : <CardsLoading />}</View>
-          </GlanceOpenContext.Provider>
-        )}
-        {!children && app ? <Foot onOpen={onOpen} name={app.name} /> : null}
+        <GlanceOpenContext.Provider value={onOpen}>
+          <View style={styles.page}>{app ? <AppCards app={app} /> : <CardsLoading />}</View>
+        </GlanceOpenContext.Provider>
+        {app ? <Foot onOpen={onOpen} name={app.name} /> : null}
       </Animated.View>
     </View>
   );
@@ -244,7 +238,6 @@ const styles = StyleSheet.create({
     paddingBottom: 2,
     paddingHorizontal: SPACE.md,
   },
-  inPlace: { paddingTop: HOME_HEAD.pageTop, paddingHorizontal: SPACE.md },
   stack: { gap: SPACE.sm },
   nothing: { paddingVertical: SPACE.lg, textAlign: "center" },
   // `.hdrow`: 44 high, 8 under the page, "Open" at its right.
