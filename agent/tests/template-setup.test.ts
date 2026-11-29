@@ -25,7 +25,7 @@ const TODAY = "2026-11-15";
 const STAGES = ["app", "rows", "engine", "posting"] as const;
 
 async function load() {
-  const [client, t, drizzle, templates, setup, store, defaults, rows, apps] = await Promise.all([
+  const [client, t, drizzle, templates, setup, store, defaults, rows, apps, feed] = await Promise.all([
     import("@/lib/db/client"),
     import("@/lib/db/schema"),
     import("drizzle-orm"),
@@ -35,8 +35,9 @@ async function load() {
     import("./fixtures/templates"),
     import("./fixtures/storelah-row"),
     import("@/lib/apps"),
+    import("@/lib/notifications-page"),
   ]);
-  return { ...client, t, ...drizzle, ...templates, ...setup, ...store, ...defaults, ...rows, apps };
+  return { ...client, t, ...drizzle, ...templates, ...setup, ...store, ...defaults, ...rows, apps, ...feed };
 }
 type Lib = Awaited<ReturnType<typeof load>>;
 
@@ -103,7 +104,7 @@ describe("setting up a template", { skip }, () => {
     assert.equal(app.templateSlug, slug);
     assert.equal(app.templateRevision, 5);
     assert.deepEqual(Object.keys(app.config ?? {}).sort(), ["change", "data", "engine", "layout", "minCatalogue", "notify", "setup"]);
-    assert.deepEqual(app.engineState, { firstStart: "2026-10-25", setupOn: TODAY, paydays: [{ from: "2026-10-25", day: 25, sourceId: app.engineState!.paydays[0].sourceId, anchors: [] }], moved: {} });
+    assert.deepEqual(app.engineState, { firstStart: "2026-10-25", setupOn: TODAY, paydays: [{ from: "2026-10-25", day: 25, sourceId: app.engineState!.paydays[0].sourceId, anchors: [] }], moved: {}, currency: "MYR" });
 
     const bundle = await lib.withTenant(tenantId, (tx) => tx.select().from(lib.t.collections).where(lib.eq(lib.t.collections.appId, app.id)));
     const rules = Object.fromEntries(bundle.map((c) => [c.key, [c.writePolicy, c.schemaLocked, c.signedFieldKey]]));
@@ -211,6 +212,29 @@ describe("setting up a template", { skip }, () => {
     assert.deepEqual(await counts(tenantId), NONE);
     // A template with no setup is /adopt's.
     assert.deepEqual(await setUp(tenantId, "exercise-none"), { ok: false, status: 404, error: lib.TEMPLATE_GONE });
+  });
+
+  test("a currency picked on setup is kept in the engine's state and its amount fields, and another is refused (round 64)", async () => {
+    const { tenantId, slug } = await fresh();
+    assert.deepEqual(await setUp(tenantId, slug, { ...AINA_ANSWERS, currency: "EUR" }), { ok: false, status: 400, error: "Pick one of the currencies.", step: "salary" });
+    assert.deepEqual(await setUp(tenantId, slug, { ...AINA_ANSWERS, currency: "SGD", salary: 100 }), { ok: false, status: 400, error: "At least S$500 a month.", step: "salary" });
+    assert.deepEqual(await counts(tenantId), NONE);
+    const made = await setUp(tenantId, slug, { ...AINA_ANSWERS, currency: "SGD" });
+    assert.ok(made.ok, JSON.stringify(made));
+    const [app] = await lib.withTenant(tenantId, (tx) => tx.select().from(lib.t.apps).where(lib.and(lib.eq(lib.t.apps.tenantId, tenantId), lib.eq(lib.t.apps.slug, made.slug))));
+    assert.equal(app.engineState?.currency, "SGD");
+    const amounts = await lib.withTenant(tenantId, (tx) =>
+      tx.select({ options: lib.t.fields.options, description: lib.t.fields.description }).from(lib.t.fields).where(lib.and(lib.eq(lib.t.fields.tenantId, tenantId), lib.eq(lib.t.fields.type, "currency"))),
+    );
+    assert.ok(amounts.length >= 3);
+    for (const f of amounts) {
+      assert.equal((f.options as { currency?: string }).currency, "SGD");
+      assert.ok(!f.description.includes("ringgit"), f.description);
+    }
+    assert.ok(amounts.some((f) => f.description.endsWith("in Singapore dollars")));
+    // Its first Salary line in Notifications is in Singapore dollars.
+    const lines = (await lib.notificationsPage(tenantId)).rows.flatMap((r) => (r.type === "notice" ? [r.text] : []));
+    assert.deepEqual(lines, ["S$3,300 Salary added"]);
   });
 
   test("a setup with no engine sets Gym's Cost per visit from an answer", async () => {
