@@ -54,7 +54,8 @@ export type Reminders = {
 };
 
 export function useReminders(): Reminders {
-  const apps = useApps().data?.apps ?? NO_APPS;
+  const appsRead = useApps();
+  const apps = appsRead.data?.apps ?? NO_APPS;
   const home = useHomeNow({ enabled: apps.length > 0 });
   const items = useUpNext();
   const today = home.data?.day ?? "";
@@ -115,8 +116,9 @@ export function useReminders(): Reminders {
     today: todayList,
     up,
     days,
-    failed: (home.isError && !home.data) || (rows.isError && !rows.data),
+    failed: (appsRead.isError && !appsRead.data) || (home.isError && !home.data) || (rows.isError && !rows.data),
     retry: () => {
+      if (appsRead.isError) void appsRead.refetch();
       void home.refetch();
       void rows.refetch();
     },

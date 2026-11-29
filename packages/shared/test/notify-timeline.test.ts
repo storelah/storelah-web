@@ -189,6 +189,14 @@ describe("Today", () => {
     );
   });
 
+  test("tomorrow's to-do, which Home shows when today holds none, stands under its own date", () => {
+    const tomorrow = line("standup", { kind: "tomorrow", when: "Tomorrow, 10 am" });
+    const [c] = todayCards(upNextItems([tomorrow]), ROWS, TODAY, APPS);
+    assert.deepEqual([c.day, c.right], ["2026-11-16", "10 am"]);
+    const [g] = timelineGroups([c], { today: TODAY, tab: "today" }).filter((x) => x.kind === "date");
+    assert.deepEqual([g.kind === "date" && g.label, g.kind === "date" && g.focus], ["Tomorrow", false]);
+  });
+
   test("a to-do with no row read stands under today", () => {
     const [c] = todayCards(upNextItems([line("lost")]), [], TODAY, APPS);
     assert.equal(c.day, TODAY);

@@ -4,7 +4,8 @@
  *
  *  - Today is Home's reminders (./up-next.ts `upNextItems`, less what Later and Done hid) item for item, so its count is
  *    always Home's line's. A to-do found among its list's open rows takes that row's own date, time and note: an
- *    overdue one stands under its own date, before today's. Anything else (a money app's figures, a commitment leaving
+ *    overdue one stands under its own date, before today's (and tomorrow's, which Home shows when today holds none,
+ *    after it). Anything else (a money app's figures, a commitment leaving
  *    today, another template's line) stands under today.
  *  - Coming up is every open to-do dated after today up to two weeks on, and each money app's commitments leaving in
  *    those days.
@@ -150,8 +151,9 @@ export function todayCards(
     const time = row?.time ?? null;
     return {
       ...base,
-      // An overdue to-do keeps its own date; one with no row, or a row dated later (a read behind), stands under today.
-      day: day && day <= today ? day : today,
+      // A to-do stands under its own date: an overdue one before today's, tomorrow's (Home shows it when today holds
+      // none) after it; one with no row read stands under today.
+      day: day ?? today,
       time,
       title: x.title,
       right: todoRight({ late: x.late, time }),
