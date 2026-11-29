@@ -202,7 +202,7 @@ const styles = StyleSheet.create({
     borderRadius: ASK_AI_BUTTON.dot / 2,
     backgroundColor: OK_DOT,
   },
-  buttonWords: { fontFamily: FONTS.semibold, fontSize: 15, lineHeight: 20 },
+  buttonWords: { fontFamily: FONTS.semibold, fontSize: 16, lineHeight: 22 },
   // `.sheet-up.ask-ai`: the sheet's frame on the page's white.
   sheet: { paddingTop: 8, paddingHorizontal: 20, gap: 14 },
   grab: { alignSelf: "center", width: 36, height: 5, borderRadius: 3 },
