@@ -7,6 +7,7 @@
  * shown start is where it draws, which only differs when a person moved that one month. Both come from the engine's
  * state alone: which source's rows have landed doesn't change them.
  */
+import type { CurrencyCode } from "./currency";
 import { addDays, daysBetween, monthName, nextMonth, onOrBefore, yearOf, type MonthDay, type Ymd } from "./ymd";
 
 /** One change of payday. Removing the source that added it drops it, and gives the old starts back. */
@@ -36,6 +37,8 @@ export type EngineState = {
   paydays: readonly Payday[];
   /** Pay months whose start was moved, natural start to shown start. A move stays between its neighbours' starts. */
   moved: Readonly<Record<Ymd, Ymd>>;
+  /** The currency setup picked (`money/currency.ts`): only how amounts are written. Absent, as before it, is ringgit. */
+  currency?: CurrencyCode;
 };
 
 /** What a page and a card need to know about a pay month's dates. */

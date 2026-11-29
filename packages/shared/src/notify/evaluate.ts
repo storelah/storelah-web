@@ -156,13 +156,14 @@ export function noticeRules(notify: NotifyConfig | null): NotifyConfig | null {
 
 // ---- words -------------------------------------------------------------------------------------------------------------
 
-type Scope = { item?: Record<string, unknown>; now?: Record<string, unknown>; due?: Record<string, number> };
+/** What words bind with, and the app's currency (money/currency.ts), which its money formats write: ringgit when left out. */
+type Scope = { item?: Record<string, unknown>; now?: Record<string, unknown>; due?: Record<string, number>; currency?: string | null };
 
 /** Text with its holes filled: `{item.what}`, `{now.limit|rm}`, `{due.today}`. A hole that reads nothing is empty. */
 export function fillWords(text: string, scope: Scope): string {
   return text.replace(/\{([a-z]+)\.([A-Za-z][A-Za-z0-9_]*)(?:\|([A-Za-z0-9]+))?\}/g, (_, at: string, name: string, format?: string) => {
-    const from = (scope as Record<string, Record<string, unknown> | undefined>)[at];
-    return formatValue(from?.[name], format);
+    const from = at === "currency" ? undefined : (scope as Record<string, Record<string, unknown> | undefined>)[at];
+    return formatValue(from?.[name], format, scope.currency);
   });
 }
 
@@ -252,6 +253,8 @@ export function evaluateApp(input: EvaluateInput): AppNow {
   const { appId, at } = input;
   const rules: readonly NotifyRule[] = input.notify?.rules ?? [];
   const now = input.money ? wireToday(todayValues({ ...input.money, today: at.date })) : undefined;
+  // Words and the card in the app's currency: Home's figure, a line's "Netflix S$55", a stored notice.
+  const currency = input.money?.state.currency;
   const counts: Record<string, number> = {};
   const entries: DueEntry[] = [];
   const notices: NoticeDraft[] = [];
@@ -263,7 +266,7 @@ export function evaluateApp(input: EvaluateInput): AppNow {
       counts[rule.id] = count;
       const doneField = "tables" in rule.from ? (rule.from.done ?? null) : null;
       for (const s of subjects) {
-        const scope = { item: s.item, now, due: counts };
+        const scope = { item: s.item, now, due: counts, currency };
         entries.push({
           id: `${appId}:${rule.id}:${s.id}`,
           appId,
@@ -281,7 +284,7 @@ export function evaluateApp(input: EvaluateInput): AppNow {
         });
       }
       if (rule.notice && count > 0 && at.time >= rule.notice.at) {
-        notices.push({ appId, rule: rule.id, kind: "reminder", text: fillWords(rule.notice.text, { now, due: counts }), dedupeKey: noticeKey(rule.id, at.date) });
+        notices.push({ appId, rule: rule.id, kind: "reminder", text: fillWords(rule.notice.text, { now, due: counts, currency }), dedupeKey: noticeKey(rule.id, at.date) });
       }
       continue;
     }
@@ -294,7 +297,7 @@ export function evaluateApp(input: EvaluateInput): AppNow {
     const storedOn = input.stored?.[key];
     // Home shows a day's threshold while it holds; a pay month's only on the day it's crossed, when its notice is written.
     if (rule.per === "day" || !storedOn || storedOn === at.date) {
-      const scope = { now, due: counts };
+      const scope = { now, due: counts, currency };
       entries.push({
         id: `${appId}:${rule.id}`,
         appId,
@@ -311,20 +314,20 @@ export function evaluateApp(input: EvaluateInput): AppNow {
         time: null,
       });
     }
-    if (rule.notice) notices.push({ appId, rule: rule.id, kind: "threshold", text: fillWords(rule.notice.text, { now, due: counts }), dedupeKey: key });
+    if (rule.notice) notices.push({ appId, rule: rule.id, kind: "threshold", text: fillWords(rule.notice.text, { now, due: counts, currency }), dedupeKey: key });
   }
-  return { entries, notices, counts, card: input.card ? cardOf(input.card, { now, due: counts }) : null };
+  return { entries, notices, counts, card: input.card ? cardOf(input.card, { now, due: counts, currency }) : null };
 }
 
 /** An app's card: its figure (never under `min`), caption, and the first pill whose `if` holds or that has none. */
-export function cardOf(card: HomeCardConfig, scope: { now?: Record<string, unknown>; due: Record<string, number> }): HomeCard {
+export function cardOf(card: HomeCardConfig, scope: { now?: Record<string, unknown>; due: Record<string, number>; currency?: string | null }): HomeCard {
   const read = (ref: string) => {
     const [, at, name] = /^\$(now|due)\.(\w+)$/.exec(ref) ?? [];
     return at === "now" ? scope.now?.[name] : at === "due" ? scope.due[name] : undefined;
   };
   const raw = read(card.figure);
   const value = typeof raw === "number" && card.min !== undefined ? Math.max(card.min, raw) : raw;
-  const figure = formatValue(typeof value === "number" ? value : 0, card.format ?? "number");
+  const figure = formatValue(typeof value === "number" ? value : 0, card.format ?? "number", scope.currency);
   const holds = (ref: string | undefined) => {
     if (ref === undefined) return true;
     const v = read(ref);

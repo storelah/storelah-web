@@ -16,6 +16,7 @@
  *    capture that meant to change something already saved reads the same way, "Nothing changed": the mic only adds.
  */
 import { captureOutcome, heldReason, repeatsHold, type CaptureLike } from "../capture/held-reason";
+import { senText } from "../money/currency";
 
 export type NotificationState = "filed" | "working" | "needs" | "failed" | "discarded";
 
@@ -125,22 +126,21 @@ export type NoticeSubject = {
   table?: string | null;
   /** `reminder` and `threshold`: the line as the app's rule worded it when it was stored ("4 due today"). */
   text?: string | null;
+  /** The app's currency (its engine state's), which a row's amount is written in: ringgit when left out. */
+  currency?: string | null;
 };
 
-/** RM in whole ringgit when it is whole, else to the sen: "3,300", "3,300.50". */
-function ringgit(sen: number): string {
-  const whole = sen % 100 === 0;
-  return (sen / 100).toLocaleString("en", whole ? { maximumFractionDigits: 0 } : { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-}
+/** An amount with its currency, whole when it is whole, else to the cent: "RM 3,300", "RM 3,300.50", "S$3,300". */
+const amountText = (sen: number, currency?: string | null): string => senText(sen, { currency, style: "short" });
 
 export function noticeText(n: NoticeSubject): string {
   const what = n.what || "A row";
   const amount = n.amount ?? 0;
   switch (n.kind) {
     case "row_added":
-      return `RM ${ringgit(Math.abs(amount))} ${what} added`;
+      return `${amountText(Math.abs(amount), n.currency)} ${what} added`;
     case "top_up_added":
-      return `${amount < 0 ? "−" : ""}RM ${ringgit(Math.abs(amount))} top-up added`;
+      return `${amount < 0 ? "−" : ""}${amountText(Math.abs(amount), n.currency)} top-up added`;
     case "claude_changed":
       return `Claude changed ${what}`;
     case "source_held":

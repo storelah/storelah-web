@@ -61,7 +61,7 @@ test("the first month starts on her last payday", () => {
   const ids = ["s1"];
   const start = engineStart(EXPENSES_V2.engine!, checkOk(), "2026-11-15", () => ids.shift()!);
   assert.equal(start.firstStart, "2026-10-25");
-  assert.deepEqual(start.state, { firstStart: "2026-10-25", setupOn: "2026-11-15", paydays: [{ from: "2026-10-25", day: 25, sourceId: "s1", anchors: [] }], moved: {} });
+  assert.deepEqual(start.state, { firstStart: "2026-10-25", setupOn: "2026-11-15", paydays: [{ from: "2026-10-25", day: 25, sourceId: "s1", anchors: [] }], moved: {}, currency: "MYR" });
   assert.deepEqual(start.sources, [{ id: "s1", name: "Salary", day: 25, startsPayMonth: true, steps: [{ from: "2026-10-25", amount: 330_000 }], until: null, nextNatural: "2026-10-25" }]);
   // Set up on payday itself: today is the first start.
   assert.equal(engineStart(EXPENSES_V2.engine!, checkOk(), "2026-11-25", () => "s").firstStart, "2026-11-25");

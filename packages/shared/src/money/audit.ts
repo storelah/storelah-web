@@ -6,9 +6,10 @@
  * a row is outside that sum. A deleted one-off waits in the trash with its posting, so only its row can be missing.
  */
 import { MAX_PM, naturalStarts, shownOf, type EngineState } from "./calendar";
+import { senWriters } from "./currency";
 import type { CommandFacts, Posting } from "./commands";
 import { amountOn, landsOn, nameKey, type RepeatSource, type Sen } from "./schedule";
-import { rm, today } from "./values";
+import { today } from "./values";
 
 const notWhole = (amount: Sen | null) => amount !== null && !Number.isSafeInteger(amount);
 
@@ -68,7 +69,8 @@ function repeatProblems(facts: CommandFacts, source: RepeatSource, posting: Post
     .filter((other) => other.kind === "topup" && other.of === recordId)
     .reduce((sum, other) => sum + amountOf(other.recordId), row.amount ?? 0);
   const step = amountOn(source, natural);
-  if (net !== step) problems.push(`${name} on ${natural} comes to RM ${rm(net)}, not RM ${rm(step)}.`);
+  const say = senWriters(facts.state.currency);
+  if (net !== step) problems.push(`${name} on ${natural} comes to ${say.whole(net)}, not ${say.whole(step)}.`);
   return problems;
 }
 
@@ -120,7 +122,8 @@ function planProblems({ plan }: CommandFacts): string[] {
 function figureProblems(facts: CommandFacts): string[] {
   const { free, pool, limit } = today(facts);
   if (![free, pool, limit].every(Number.isFinite)) return ["Today's figures aren't a figure."];
-  return pool > free ? [`The pool of RM ${rm(pool)} is above free to spend, RM ${rm(free)}.`] : [];
+  const say = senWriters(facts.state.currency);
+  return pool > free ? [`The pool of ${say.whole(pool)} is above free to spend, ${say.whole(free)}.`] : [];
 }
 
 /** Everything wrong with these facts. */
