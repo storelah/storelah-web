@@ -54,7 +54,7 @@ function useReturnClock(hidden: Record<string, number>): number {
   return now;
 }
 
-/** Home's messages, in order and in their words; null until Home's lines, and each money app's facts on their way, are read. */
+/** Home's reminders, in order and in their words; null until Home's lines, and each money app's facts on their way, are read. */
 export function useUpNext(): UpNextItem[] | null {
   const apps = useApps().data?.apps ?? NO_APPS;
   const home = useHomeNow({ enabled: apps.length > 0 });
