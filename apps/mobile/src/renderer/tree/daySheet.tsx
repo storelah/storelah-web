@@ -215,7 +215,8 @@ const styles = StyleSheet.create({
     backgroundColor: COLORS.surface,
   },
   scroll: { flexGrow: 0, flexShrink: 1 },
-  body: { gap: 8 },
+  // `.eday .tday-body`: 4 more in, the cards 8 apart.
+  body: { gap: 8, paddingHorizontal: 4 },
   card: { backgroundColor: COLORS.surface, borderRadius: 12, borderCurve: "continuous", paddingHorizontal: 14 },
   row: {
     flexDirection: "row",
@@ -243,5 +244,14 @@ const styles = StyleSheet.create({
   totalWords: { flexDirection: "row", alignItems: "center", gap: 8, flexShrink: 1 },
   dot: { width: 6, height: 6, borderRadius: 3 },
   totalText: { fontFamily: FONTS.semibold, fontSize: 16, lineHeight: 22, color: COLORS.ink },
-  quiet: { paddingVertical: 4, fontFamily: FONTS.regular, fontSize: 15, lineHeight: 20, color: SECONDARY_TEXT },
+  // `.eday .cal-sum .quiet`.
+  quiet: {
+    paddingTop: 4,
+    paddingBottom: 8,
+    paddingHorizontal: 2,
+    fontFamily: FONTS.regular,
+    fontSize: 15,
+    lineHeight: 20,
+    color: SECONDARY_TEXT,
+  },
 });

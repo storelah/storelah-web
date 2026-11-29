@@ -304,7 +304,8 @@ const styles = StyleSheet.create({
   // `.tl-row`: 52 high, a hairline between; the ring 20 with a 1 pt edge in a 44 target; the time 400 14/20, grey.
   todo: { flexDirection: "row", alignItems: "center", minHeight: 52 },
   todoLine: { borderBottomWidth: 1, borderBottomColor: COLORS.line },
-  tickHit: { width: 44, height: 44, marginLeft: -12, alignItems: "center", justifyContent: "center" },
+  // `.tl-row`'s first column is 38: the 44 target reaches 12 past the row's edge, the title 38 in.
+  tickHit: { width: 44, height: 44, marginLeft: -12, marginRight: 6, alignItems: "center", justifyContent: "center" },
   tick: {
     width: 20,
     height: 20,
@@ -324,14 +325,17 @@ const styles = StyleSheet.create({
   // `.tnone.art-none`, `.tfree-add`.
   free: { alignItems: "center", gap: 10, paddingTop: 8, paddingBottom: 8 },
   freeWords: { fontFamily: FONTS.regular, fontSize: 15, lineHeight: 20, color: SECONDARY_TEXT },
+  // `.tfree-add`: 40 high, 10 in before the + and 14 after the words, round 10, 600 15/20.
   add: {
     flexDirection: "row",
     alignItems: "center",
     gap: 6,
-    height: 36,
-    paddingHorizontal: 14,
-    borderRadius: 18,
+    height: 40,
+    paddingLeft: 10,
+    paddingRight: 14,
+    borderRadius: 10,
+    borderCurve: "continuous",
     backgroundColor: COLORS.surface,
   },
-  addWords: { fontFamily: FONTS.medium, fontSize: 15, lineHeight: 20, color: COLORS.ink },
+  addWords: { fontFamily: FONTS.semibold, fontSize: 15, lineHeight: 20, color: COLORS.ink },
 });
