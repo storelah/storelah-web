@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { bindSummary, fillText, formatValue, plainText } from "../src/blocks/bind";
-import { compactNumber, formatValue as formatField, shortValue } from "../src/format";
+import { compactNumber as compactRaw, formatValue as formatFieldRaw, shortValue as shortRaw } from "../src/format";
 import { noticeText } from "../src/logs/notification";
 import { previewChange } from "../src/money/commands";
 import { AMOUNT_PATTERN, CURRENCIES, CURRENCY_CODES, currencyLine, currencyOf, DEFAULT_CURRENCY, moneyText, senText } from "../src/money/currency";
@@ -84,6 +84,14 @@ test("bind's money formats take the scope's currency, ringgit without one", () =
 
 test("a currency field writes setup's currencies by their prefix, any other through Intl", () => {
   const field = (currency: string) => ({ type: "currency" as const, options: { currency } });
+  // A field's prefix keeps Intl's no-break space ("RM\u00a05.00"); compare on plain spaces.
+  const formatField = (v: number, f: ReturnType<typeof field>) => formatFieldRaw(v, f).replace(/\u00a0/g, " ");
+  const compactNumber = (v: number, o: { currency: string }) => compactRaw(v, o).replace(/\u00a0/g, " ");
+  const shortValue = (v: number, f: ReturnType<typeof field>) => {
+    const s = shortRaw(v, f);
+    return { short: s.short.replace(/\u00a0/g, " "), full: s.full.replace(/\u00a0/g, " ") };
+  };
+  assert.equal(formatFieldRaw(5, field("MYR")), "RM\u00a05.00");
   assert.equal(formatField(1234.5, field("MYR")), "RM 1,234.50");
   assert.equal(formatField(1234.5, field("SGD")), "S$1,234.50");
   assert.equal(formatField(-5, field("PHP")), "-₱5.00");

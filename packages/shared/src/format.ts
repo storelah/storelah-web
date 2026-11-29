@@ -8,7 +8,7 @@
 import { addDays, APP_TZ, makeClock, wallTime as zoneWallTime, type WallTime } from "./clock";
 import type { FieldLike } from "./domain/dto";
 import { locationText } from "./location";
-import { currencyOf, isCurrencyCode, moneyText } from "./money/currency";
+import { currencyOf, isCurrencyCode, moneyNumber } from "./money/currency";
 
 /** The one time zone the product runs in for now (kept with the clock that reads it). */
 export { APP_TZ };
@@ -69,12 +69,14 @@ const pad2 = (n: number) => String(n).padStart(2, "0");
 /**
  * Number text, with an amount in one of setup's currencies (`money/currency.ts`) written by its prefix, as every other
  * amount on the phone: "RM 1,234.50", "S$1.2K", its "-" first as Intl writes it. Any other currency keeps Intl's words.
+ * A prefix's space is a no-break one, as Intl's was, so a field's amount never breaks after "RM".
  */
 const number = (value: number, o: NumberOpts): string => {
   if (!o.currency || !isCurrencyCode(o.currency)) return intlNumber(value, o);
   const sign = value < 0 ? "-" : "";
-  if (o.compact) return `${sign}${currencyOf(o.currency).prefix}${intlNumber(Math.abs(value), { compact: true })}`;
-  return `${sign}${moneyText(Math.abs(value), { currency: o.currency, style: "cents" })}`;
+  const prefix = currencyOf(o.currency).prefix.replace(" ", "\u00a0");
+  const amount = o.compact ? intlNumber(Math.abs(value), { compact: true }) : moneyNumber(Math.abs(value), "cents");
+  return `${sign}${prefix}${amount}`;
 };
 
 /** Today's date in the app time zone, as YYYY-MM-DD. */
