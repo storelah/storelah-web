@@ -316,8 +316,8 @@ describe("Home's head: the wordmark, Ask AI and the reminders line", () => {
     });
     expect(StyleSheet.flatten(within(ask).getByText("Ask AI").props.style)).toMatchObject({
       fontFamily: "Geist-SemiBold",
-      fontSize: 15,
-      lineHeight: 20,
+      fontSize: 16,
+      lineHeight: 22,
       color: SHELF_LIGHT.ink,
     });
     expect(screen.queryByTestId("home-ask-ai-dot")).toBeNull();
