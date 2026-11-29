@@ -1,4 +1,4 @@
-// A segmented control (Today / Upcoming / Done): a grey well with the chosen segment raised in white. On an app's coloured
+// A segmented control (Today / Upcoming / Done; Notifications' "Today | Coming up"): a grey well with the chosen segment raised in white. On an app's coloured
 // header (`onPaper`, `poc.html` `.app-hero .seg2`), a white veil over the colour with white words, the chosen one white
 // with dark words and no edge.
 import { StyleSheet, View } from "react-native";
@@ -53,7 +53,11 @@ export function Segmented<T extends string>({
             haptic={on ? undefined : "selection"}
             style={[
               styles.segment,
-              on ? (onPaper ? styles.onPaper : [styles.on, { backgroundColor: ink.bg, borderColor: ink.line }]) : null,
+              on
+                ? onPaper
+                  ? styles.onPaper
+                  : [styles.on, large ? styles.onLarge : null, { backgroundColor: ink.bg, borderColor: ink.line }]
+                : null,
             ]}
             testID={`segment-${option}`}
           >
@@ -84,6 +88,8 @@ const styles = StyleSheet.create({
   },
   segment: { flex: 1, alignItems: "center", justifyContent: "center", borderRadius: WIDGET.segmented.innerRadius },
   on: { borderWidth: StyleSheet.hairlineWidth },
+  // `.seg2 [aria-selected="true"]` (board v88, Notifications' switch): a 1 pt inset ring.
+  onLarge: { borderWidth: 1 },
   onPaper: { backgroundColor: COLORS.bg },
   // A template's page (`poc.html` `.seg2`).
   wellLarge: { height: 40, padding: 3, borderRadius: 12 },

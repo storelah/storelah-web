@@ -65,6 +65,8 @@ export type FarRow = {
   time: string | null;
   done: boolean;
   title: string;
+  /** The row's notes, when its table keeps a text field keyed "notes"; else null. */
+  note: string | null;
   tick: UpNextTick;
 };
 
@@ -76,6 +78,7 @@ export async function farRows(c: List, rule: ListRule, done: string, today: stri
   const { date, time } = rule.from;
   const table = notifyTable(c);
   const text = (v: unknown) => (typeof v === "string" ? v : null);
+  const notes = c.fields.some((f) => f.key === "notes" && f.type === "text") ? "notes" : null;
   const out: FarRow[] = [];
   let cursor: string | null = null;
   for (let n = 0; n < FAR_PAGES; n++) {
@@ -89,6 +92,7 @@ export async function farRows(c: List, rule: ListRule, done: string, today: stri
         time: time ? text(r.data[time]) : null,
         done: r.data[done] === true,
         title: fillWords(rule.subject, { item: itemOf(r, table) }),
+        note: notes ? text(r.data[notes]) || null : null,
         tick: { recordId: r.id, collectionId: c.id, field: done },
       });
     }
