@@ -626,10 +626,10 @@ export type AppLook = {
 };
 
 /**
- * A template's poster on Home's shelf (`poc.html` round 46, TEMPLATES' `poster`): the poster's fill and the words on it,
- * its name chip, its "Open" button (the add button is white with its words in `button`), and four rings from the one at
- * the centre outwards. Its badge in Recently added is `bg` with `ink`: 4.9:1 for Expenses' white on `#0077b6`, 9.6:1
- * for To-do's `#3d1a00` on `#ffb627`; the same in the dark. A template without one takes storelah's blue (BLUE_POSTER).
+ * A template's poster on Home's shelf (`poc.html` v88, TEMPLATES' `poster`): the poster's fill and the words on it, its
+ * name pill (`chip` with `chipInk`; the "+" disc takes `chip` too), and four rings from the one at the centre outwards.
+ * `button` is the old "Open" button's colour (round 46); v88's Home draws no Open, and nothing reads it now. A template
+ * without one takes storelah's blue (BLUE_POSTER).
  */
 export type Poster = {
   bg: string;
@@ -667,9 +667,9 @@ export const TODO_POSTER: Poster = {
 
 /**
  * On any poster (round 60): the white "+" on its chip-coloured disc, and the disc pressed, its chip mixed 82% with 18%
- * white (Expenses #30317b, To-do #60432e, the blue #2e3861).
+ * white (Expenses #30317b, To-do #60432e, the blue #2e3861); `waiting`, the block where its figure goes while it's read.
  */
-export const ON_POSTER = { white: "#ffffff", pressedWhite: 0.18 } as const;
+export const ON_POSTER = { white: "#ffffff", pressedWhite: 0.18, waiting: "rgba(255, 255, 255, 0.2)" } as const;
 
 /** Every other template's (`poc.html` POSTER0): storelah's blue. */
 export const BLUE_POSTER: Poster = {

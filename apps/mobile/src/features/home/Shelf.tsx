@@ -321,7 +321,7 @@ const styles = StyleSheet.create({
   // `.po-big` and `.po-lbl` at the foot, on its 16 padding.
   figureBox: { marginTop: "auto" },
   // While the figure is read: a block where it goes, white at 20% on the poster.
-  figureWait: { width: 120, height: 46, borderRadius: 10, backgroundColor: "rgba(255, 255, 255, 0.2)" },
+  figureWait: { width: 120, height: 46, borderRadius: 10, backgroundColor: ON_POSTER.waiting },
   // `.po-lbl`: 16/22 SemiBold, 4 under the figure.
   label: { fontFamily: FONTS.semibold, fontSize: 16, lineHeight: 22, marginTop: 4 },
   // Round 60's "+": 36 round on the chip's colour, 16 in from the top and the right.
