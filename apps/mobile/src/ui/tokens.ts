@@ -1028,6 +1028,79 @@ export function useArtInk(): ArtInk {
   return useSchemed(ART);
 }
 
+/**
+ * A calendar's fills in an app's look (`poc.html` v88 `.cd.sp1` to `.sp3`, `.ld1` to `.ld5`, `.cm i`; rounds 59 to 66):
+ * the Heatmap's three steps of spending over the daily plan, each a fill with its number's ink; Activity's dots for
+ * money in, commitments and spending; To-do's five steps of what's left. Expenses' cyans, To-do's oranges, the bright
+ * blue for any other app. Keyed on the look itself (calendarInkOf), so no look gains a field.
+ */
+export type CalendarStep = { fill: string; ink: string };
+export type CalendarInk = {
+  heat: readonly [CalendarStep, CalendarStep, CalendarStep];
+  dots: { in: string; commit: string; spend: string };
+  shade: readonly [CalendarStep, CalendarStep, CalendarStep, CalendarStep, CalendarStep];
+  /** A key swatch's 1 pt inset ring. */
+  swatchRing: string;
+};
+
+const step = (fill: string, ink: string): CalendarStep => ({ fill, ink });
+
+const TODO_SHADE_LIGHT = [
+  step("#ffefd6", "#0a0a0a"),
+  step("#ffd19a", "#0a0a0a"),
+  step("#f5ae73", "#0a0a0a"),
+  step("#f76b15", "#0a0a0a"),
+  step("#cc4e00", "#ffffff"),
+] as const;
+const TODO_SHADE_DARK = [
+  step("#562800", "#ffffff"),
+  step("#7e451d", "#ffffff"),
+  step("#a35829", "#ffffff"),
+  step("#f76b15", "#121214"),
+  step("#ffa057", "#121214"),
+] as const;
+const BLUE_HEAT_LIGHT = [step("#8fb0ff", "#0a0a0a"), step("#4d82ff", "#0a0a0a"), step("#185aff", "#ffffff")] as const;
+const BLUE_HEAT_DARK = [step("#1d3f8f", "#ffffff"), step("#185aff", "#ffffff"), step("#4d82ff", "#121214")] as const;
+const DOTS_LIGHT = { in: "#1a9150", commit: "#5b6472", spend: "#0891b2" } as const;
+const DOTS_DARK = { in: "#22a55a", commit: "#a1a1aa", spend: "#00b4d8" } as const;
+const RING_LIGHT = "rgba(0, 0, 0, 0.08)";
+const RING_DARK = "rgba(255, 255, 255, 0.08)";
+
+export const EXPENSES_CALENDAR: Schemed<CalendarInk> = {
+  light: {
+    heat: [step("#90e0ef", "#0a0a0a"), step("#00b4d8", "#0a0a0a"), step("#0077b6", "#ffffff")],
+    dots: DOTS_LIGHT,
+    shade: TODO_SHADE_LIGHT,
+    swatchRing: RING_LIGHT,
+  },
+  dark: {
+    heat: [step("#003459", "#ffffff"), step("#00587a", "#ffffff"), step("#0077b6", "#ffffff")],
+    dots: DOTS_DARK,
+    shade: TODO_SHADE_DARK,
+    swatchRing: RING_DARK,
+  },
+};
+
+export const TODO_CALENDAR: Schemed<CalendarInk> = {
+  light: { heat: BLUE_HEAT_LIGHT, dots: DOTS_LIGHT, shade: TODO_SHADE_LIGHT, swatchRing: RING_LIGHT },
+  dark: { heat: BLUE_HEAT_DARK, dots: DOTS_DARK, shade: TODO_SHADE_DARK, swatchRing: RING_DARK },
+};
+
+/** Every other app's: the board's "Bright blue" heat. */
+export const BLUE_CALENDAR: Schemed<CalendarInk> = {
+  light: { heat: BLUE_HEAT_LIGHT, dots: DOTS_LIGHT, shade: TODO_SHADE_LIGHT, swatchRing: RING_LIGHT },
+  dark: { heat: BLUE_HEAT_DARK, dots: DOTS_DARK, shade: TODO_SHADE_DARK, swatchRing: RING_DARK },
+};
+
+/** An app's calendar fills, by its look. */
+export const calendarInkOf = (look: AppLook): Schemed<CalendarInk> =>
+  look === EXPENSES_LOOK ? EXPENSES_CALENDAR : look === TODO_LOOK ? TODO_CALENDAR : BLUE_CALENDAR;
+
+/** The calendar fills of the app being drawn, in the system's scheme. */
+export function useCalendarInk(): CalendarInk {
+  return useSchemed(calendarInkOf(useLook()));
+}
+
 /** Every look, in a fixed order: Home fades its dock into each by how much of it is on show. */
 export const APP_LOOKS: readonly AppLook[] = [EXPENSES_LOOK, TODO_LOOK, BLUE_LOOK, APPS_PAGE_LOOK];
 

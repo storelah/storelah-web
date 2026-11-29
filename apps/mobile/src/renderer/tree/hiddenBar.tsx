@@ -15,7 +15,12 @@ import { EASE_UIKIT } from "@/ui/motion";
 import { COLORS, SKELETON_SHINE, SKELETON_SHINE_OPACITY } from "@/ui/tokens";
 
 const SWEEP_MS = 1600;
-const SIZES = { big: { width: 112, height: 28, radius: 8 }, small: { width: 64, height: 16, radius: 6 } } as const;
+const SIZES = {
+  big: { width: 112, height: 28, radius: 8 },
+  small: { width: 64, height: 16, radius: 6 },
+  /** A calendar day sheet's money in (`poc.html` v88 `.skel.small` in `.tday`). */
+  pill: { width: 64, height: 16, radius: 8 },
+} as const;
 
 export function HiddenBar({ size }: { size: keyof typeof SIZES }) {
   const { width, height, radius } = SIZES[size];

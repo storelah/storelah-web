@@ -14,12 +14,19 @@
 // under it; with none picked, today's on the page that holds it, else the name of the month the page ends in, with its
 // year under it. Its ‹ › of 32 pt sit level with the large line. The key is the grid's to draw. A build on catalogue 4
 // named a `day` page by the month it starts in, so Expenses' calendar is `cycle`, which that build draws as its name.
+//
+// `size: "title"` (revision 8, `poc.html` v88 calHeadInner, tdMonthHead, `.wk-head`): one row, `text` (500 14/20) on the
+// middle of ‹ › (32 pt, 8 apart, round 10 on the grey, 20 pt chevrons at 1.25), with the year of the page's end when it
+// isn't today's (`year`) and the week's Today beside it away from this week. With `views`, a switch under it, full width
+// ("Heatmap | Activity", `.cv-seg`), setting its text state. A build that doesn't know `title` draws the plain row.
 import { useContext, useRef, type ReactNode } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 
 import { plainText, type BindScope } from "@storelah/shared/blocks/bind";
 import { dayMonth, monthName, yearOf } from "@storelah/shared/money/ymd";
+import { withYear } from "@storelah/shared/render/calendar";
 
+import { Segmented } from "@/renderer/blocks/Segmented";
 import { Text } from "@/ui/Text";
 import { COLORS, FONTS, SECONDARY_TEXT } from "@/ui/tokens";
 
@@ -75,11 +82,16 @@ function Arrow({
 /** What ‹ › step through, as VoiceOver says it: "Earlier pay month", "Later week". */
 const UNITS = { payMonth: "pay month", month: "month", week: "week" } as const;
 
-function Arrows({ id, pager, page }: { id: string; pager: PagerStep; page: boolean }) {
+/** What the card's pages step by, as its arrows name it. */
+function useUnit(): string {
   const { config } = useTree();
+  return UNITS[(config.pages as { by?: keyof typeof UNITS } | undefined)?.by ?? "month"] ?? UNITS.month;
+}
+
+function Arrows({ id, pager, page }: { id: string; pager: PagerStep; page: boolean }) {
   // White on a card's grey (`poc.html` `.wk-sw`), grey on the page (`.pm`).
   const onCard = useContext(OnCardContext);
-  const unit = UNITS[(config.pages as { by?: keyof typeof UNITS } | undefined)?.by ?? "month"] ?? UNITS.month;
+  const unit = useUnit();
   return (
     <View style={[styles.arrows, page ? styles.pageArrows : null]}>
       <Arrow
@@ -190,6 +202,7 @@ export function MonthHeaderBlock({ node }: BlockProps) {
   const pill = node.pill as Pill | undefined;
   const { from, to } = (scope.page ?? {}) as { from?: string; to?: string };
   const range = from && to ? `${dayMonth(from)} – ${dayMonth(to)}` : "";
+  if (node.size === "title") return <TitleHeader node={node} scope={scope} title={title} />;
   if (node.size === "page") return <PageHeader node={node} scope={scope} title={title} range={range} />;
   if (node.size === "day" || node.size === "cycle") return <DayHeader node={node} scope={scope} />;
   if (Array.isArray(node.key)) return <KeyHeader node={node} title={title} />;
@@ -261,6 +274,99 @@ function DayHeader({ node, scope }: BlockProps & { scope: BindScope }) {
       {node.arrows && pager ? (
         <View style={styles.dayArrows}>
           <Arrows id={node.id} pager={pager} page />
+        </View>
+      ) : null}
+    </View>
+  );
+}
+
+type Views = { state: string; options: { key: string; label: string }[] };
+
+/** One of the title row's ‹ ›: 32 pt, round 10, on the grey; with nowhere to go, no fill and its chevron faint. */
+function TitleArrow({
+  label,
+  on,
+  onPress,
+  testID,
+  back,
+}: {
+  label: string;
+  on: boolean;
+  onPress: () => void;
+  testID: string;
+  back: boolean;
+}) {
+  const color = on ? COLORS.ink : COLORS.ink3;
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      accessibilityState={{ disabled: !on }}
+      disabled={!on}
+      onPress={onPress}
+      style={({ pressed }) => [
+        styles.titleArrow,
+        on ? null : styles.titleArrowOff,
+        pressed ? styles.titleArrowDown : null,
+      ]}
+      testID={testID}
+    >
+      {back ? <BackGlyph color={color} stroke={1.25} /> : <ChevronRightGlyph color={color} stroke={1.25} />}
+    </Pressable>
+  );
+}
+
+/** The calendars' one row (v88): the title on the middle of ‹ ›, then the views' switch under it. */
+function TitleHeader({ node, scope, title }: BlockProps & { scope: BindScope; title: string }) {
+  const { today } = useTree();
+  const pager = useContext(PagerStepContext);
+  const unit = useUnit();
+  const views = node.views as Views | undefined;
+  const [view, setView] = useStateValue(views?.state);
+  const { to } = (scope.page ?? {}) as { to?: string };
+  const words = node.year && to ? withYear(title, to, today) : title;
+  const options = views?.options.map((o) => ({ value: o.key, label: o.label })) ?? [];
+  const keys = views?.options.map((o) => o.key) ?? [];
+  const shown = typeof view === "string" && keys.includes(view) ? view : (keys[0] ?? "");
+  return (
+    <View style={styles.titleHead}>
+      <View style={styles.titleRow}>
+        <View style={styles.titleWords}>
+          <Text
+            style={styles.titleText}
+            numberOfLines={1}
+            accessibilityRole="header"
+            tabular
+            testID={`${node.id}-month`}
+          >
+            {words}
+          </Text>
+          {typeof node.today === "string" && pager && !pager.atHome ? (
+            <TodayButton label={node.today} onPress={pager.home} testID={`${node.id}-today`} />
+          ) : null}
+        </View>
+        {node.arrows && pager ? (
+          <View style={styles.titleArrows}>
+            <TitleArrow
+              label={`Earlier ${unit}`}
+              on={pager.canBack}
+              onPress={() => pager.step(-1)}
+              testID={`${node.id}-back`}
+              back
+            />
+            <TitleArrow
+              label={`Later ${unit}`}
+              on={pager.canNext}
+              onPress={() => pager.step(1)}
+              testID={`${node.id}-next`}
+              back={false}
+            />
+          </View>
+        ) : null}
+      </View>
+      {views && options.length ? (
+        <View style={styles.views}>
+          <Segmented compact options={options} value={shown} onChange={(v) => setView(v)} testID="cal-view-switch" />
         </View>
       ) : null}
     </View>
@@ -363,4 +469,22 @@ const styles = StyleSheet.create({
   },
   dayUnder: { fontFamily: FONTS.medium, fontSize: 16, lineHeight: 22, color: COLORS.ink },
   dayArrows: { marginTop: 6 },
+  // v88 `.wk-head`: the title 500 14/20 on the middle of ‹ › (32, 8 apart, round 10, `--surface`); the switch 8 under.
+  titleHead: { alignSelf: "stretch" },
+  titleRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 12, minHeight: 32 },
+  titleWords: { flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", gap: 10 },
+  titleText: { flexShrink: 1, fontFamily: FONTS.medium, fontSize: 14, lineHeight: 20, color: COLORS.ink },
+  titleArrows: { flexDirection: "row", gap: 8 },
+  titleArrow: {
+    width: 32,
+    height: 32,
+    borderRadius: 10,
+    borderCurve: "continuous",
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: COLORS.surface,
+  },
+  titleArrowOff: { backgroundColor: "transparent", opacity: 0.45 },
+  titleArrowDown: { backgroundColor: COLORS.surface2 },
+  views: { marginTop: 8 },
 });

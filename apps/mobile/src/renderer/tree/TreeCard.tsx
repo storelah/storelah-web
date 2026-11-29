@@ -69,6 +69,7 @@ export function TreeCard({
   const store = treeStore(slug);
   const [startSheet, setStartSheet] = useState<number | null>(null);
   const [entry, setEntry] = useState<{ table: string; id: string } | null>(null);
+  const [adding, setAdding] = useState<{ table: string; preset: Readonly<Record<string, string>> } | null>(null);
 
   const pages = useRef(data.pages);
   useEffect(() => {
@@ -160,6 +161,10 @@ export function TreeCard({
       blocks,
       run: (tap, scope) => void runActions(tap, scope, env),
       showFoot: (grow) => scroll?.showFoot(componentId, grow),
+      rowOpen: entry !== null || adding !== null,
+      addRow: (table, preset) => {
+        if (slug) setAdding({ table, preset });
+      },
     };
   }, [
     slug,
@@ -177,6 +182,8 @@ export function TreeCard({
     change,
     say,
     collections,
+    entry,
+    adding,
   ]);
 
   const scope = useMemo<BindScope>(() => ({ now: data.now, read: data.reads }), [data.now, data.reads]);
@@ -194,6 +201,14 @@ export function TreeCard({
             onClose={() => setEntry(null)}
             // A tick on its preview reaches a row the set shown keeps, as a tick on the card does.
             onDone={(id, done) => config.doneField && keptDone(store, owner, id, config.doneField, done)}
+          />
+        ) : null}
+        {adding && bundle ? (
+          <EntryDrawer
+            bundle={bundle}
+            table={adding.table}
+            target={{ kind: "add", preset: adding.preset }}
+            onClose={() => setAdding(null)}
           />
         ) : null}
       </ScopeContext.Provider>
