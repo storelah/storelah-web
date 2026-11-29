@@ -1,7 +1,8 @@
 // Home's Recently added (the Templates board's rounds 46, 53 and 61: recentHome, recentRow, recentMore): one list across
 // every app, newest added first. Its heading is words only ("Recently added", 22/28). It shows six rows, and six more
 // each time the list's end comes into view (Home's page tells it, `endSeq`); two skeleton rows stand at the end while
-// there are more, and the tables' next pages are read once the loaded rows run out.
+// there are more, and the tables' next pages are read once the loaded rows run out. A next page that does not come is
+// asked for once: "More did not load" with Try Again stands where the bones were.
 //
 // A row is two lines, with no badge (round 61: a badge means a reminder, on Notifications). Line 1: the title, and the
 // value at the right in grey ("RM 9.50", "Due 20 Nov, 5 pm"; "Overdue" in the late red, Medium). Line 2, 4 under it:
@@ -55,7 +56,8 @@ export const RECENT_ROW = { pad: 12, under: 4, gap: 8 };
  * Every app's newest rows in one list, newest added first: each table's newest added (one page at a time from the
  * server, `order: "added"`, under the table's own key so a save, a tick or an edit shows here at once). `rows` is null
  * until every table is read; `listed` is whether any app lists anything; `more` whether a table has pages still unread,
- * which `loadMore` reads.
+ * which `loadMore` reads; `moreFailed` whether a table's next page did not come (it stays so until one does), and
+ * `fetching` whether a next page is on its way.
  */
 export function useRecentlyAdded() {
   const apps = useApps().data?.apps ?? NO_APPS;
@@ -90,6 +92,7 @@ export function useRecentlyAdded() {
   const mores = [m0, m1, m2, m3, m4, m5, m6, m7];
   const more = mores.some(Boolean);
   const fetching = queries.some((q) => q.isFetchingNextPage);
+  const moreFailed = reads.some((r) => r.isFetchNextPageError);
   const loadMore = useCallback(() => {
     if (fetching) return;
     [n0, n1, n2, n3, n4, n5, n6, n7].forEach((next, i) => {
@@ -109,7 +112,7 @@ export function useRecentlyAdded() {
       now,
     );
   }, [read, sources, today, minute, d0, d1, d2, d3, d4, d5, d6, d7, m0, m1, m2, m3, m4, m5, m6, m7]);
-  return { rows, listed: listed > 0, failed, retry, more, loadMore };
+  return { rows, listed: listed > 0, failed, retry, more, loadMore, moreFailed, fetching };
 }
 
 /** One row: a hairline over it, its title and value, then its app and how long ago. */
@@ -183,7 +186,7 @@ export type RecentlyAddedProps = {
 export function RecentlyAdded({ endSeq = 0 }: RecentlyAddedProps) {
   const router = useRouter();
   const ink = useShelfInk();
-  const { rows, listed, failed, retry, more, loadMore } = useRecentlyAdded();
+  const { rows, listed, failed, retry, more, loadMore, moreFailed, fetching } = useRecentlyAdded();
   const apps = useApps().data?.apps ?? NO_APPS;
   const [shown, setShown] = useState(RECENT_PAGE);
   // The end came into view: six more, and the tables' next pages once the loaded rows run out.
@@ -194,9 +197,13 @@ export function RecentlyAdded({ endSeq = 0 }: RecentlyAddedProps) {
     setShown((n) => n + RECENT_PAGE);
   }, [endSeq]);
   const loaded = rows?.length ?? 0;
+  // Not after a next page failed: each try that ends makes `loadMore` anew, so this would ask again and again (every
+  // few seconds offline, back to back on a refusal). Try Again asks once more.
   useEffect(() => {
-    if (rows && more && shown >= loaded) loadMore();
-  }, [rows, more, shown, loaded, loadMore]);
+    if (rows && more && shown >= loaded && !moreFailed) loadMore();
+  }, [rows, more, shown, loaded, loadMore, moreFailed]);
+  // The next page did not come and every loaded row shows: Try Again where the bones stood, bones again while it asks.
+  const moreStuck = moreFailed && !fetching && !!rows && shown >= rows.length;
   // The row whose preview is open in its table's drawer, which draws from its app's bundle.
   const [preview, setPreview] = useState<RecentRow | null>(null);
   const bundle = useAppBundle(preview?.appSlug ?? "");
@@ -251,7 +258,17 @@ export function RecentlyAdded({ endSeq = 0 }: RecentlyAddedProps) {
           {rows.slice(0, shown).map((row) => (
             <RecentLine key={row.id} row={row} ink={ink} onOpen={open} testID={`home-recent-${row.id}`} />
           ))}
-          {shown < rows.length || more ? <RecentBones ink={ink} testID="home-recent-more" /> : null}
+          {moreStuck ? (
+            <Banner
+              tone="bad"
+              title="More did not load"
+              message="Check your connection, then try again."
+              action={{ label: "Try Again", onPress: loadMore }}
+              testID="home-recent-more-error"
+            />
+          ) : shown < rows.length || more ? (
+            <RecentBones ink={ink} testID="home-recent-more" />
+          ) : null}
         </>
       ) : (
         <Text

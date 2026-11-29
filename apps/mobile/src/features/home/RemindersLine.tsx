@@ -14,10 +14,13 @@ import { useNotificationsDay } from "@/store/notifications-day";
 import { haptic } from "@/ui/haptics";
 import { PressableScale } from "@/ui/Pressable";
 import { Skeleton } from "@/ui/Skeleton";
-import { Text } from "@/ui/Text";
+import { Text, useTextScale } from "@/ui/Text";
 import { FONTS, useShelfInk } from "@/ui/tokens";
 
-/** The line's words (`.shf-have`, `.shf-msg`): 22/28, 8 apart; the count's underline 2 thick, 4 under the baseline. */
+/**
+ * The line's words (`.shf-have`, `.shf-msg`): 22/28, 8 apart; the count's underline 2 thick, 4 under the baseline. The
+ * underline's top is at the default text size: it moves down as Dynamic Type grows the words (`useTextScale`).
+ */
 export const REMINDERS_LINE = { size: 22, line: 28, gap: 8, underline: 2, underlineTop: 24.5 };
 
 /** What VoiceOver reads for the line. */
@@ -28,6 +31,8 @@ export const remindersLabel = (n: number): string =>
 export function RemindersLine({ count }: { count: number | null }) {
   const router = useRouter();
   const ink = useShelfInk();
+  // The words grow with Dynamic Type (to Home's CapTextScale), their line height with them: so does the baseline.
+  const scale = useTextScale();
   if (count === null)
     return (
       <View style={styles.line} testID="home-reminders-loading">
@@ -57,7 +62,10 @@ export function RemindersLine({ count }: { count: number | null }) {
               {remindersWords(count)}
             </Text>
             {/* RN can't set an underline's thickness or offset: a 2 pt line 4 under the baseline. */}
-            <View style={[styles.underline, { backgroundColor: ink.linkInk }]} />
+            <View
+              style={[styles.underline, { top: REMINDERS_LINE.underlineTop * scale, backgroundColor: ink.linkInk }]}
+              testID="home-reminders-underline"
+            />
           </View>
           <Text style={[styles.words, { color: ink.ink }]}>today</Text>
         </>
@@ -91,7 +99,6 @@ const styles = StyleSheet.create({
     position: "absolute",
     left: 0,
     right: 0,
-    top: REMINDERS_LINE.underlineTop,
     height: REMINDERS_LINE.underline,
   },
 });
