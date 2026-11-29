@@ -55,7 +55,12 @@ export function Text({ variant = "body", tone, tabular, system, style, ...rest }
   const ink = useInk();
   const { increaseContrast, boldText } = useDisplayPrefs();
   const cap = useContext(ScaleCap);
-  const isHeader = variant === "display" || variant === "title" || variant === "heading";
+  const isHeader =
+    variant === "display" ||
+    variant === "title" ||
+    variant === "heading" ||
+    variant === "title2" ||
+    variant === "sectionHeading";
   const composed = [
     TEXT[variant],
     system && (TEXT[variant].fontFamily === FONTS.regular ? styles.systemRegular : styles.systemStrong),

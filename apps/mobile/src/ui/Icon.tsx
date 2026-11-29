@@ -107,16 +107,25 @@ export type IconName = keyof typeof ICONS;
 
 export const ICON_SIZE = 20;
 
+/**
+ * An icon's stroke when its caller gives none (round 60, Phosphor Regular's weight): 1.25 at 20 pt and under, 1.5 above
+ * (24 pt).
+ */
+export function iconStroke(size: number): number {
+  return size <= 20 ? 1.25 : 1.5;
+}
+
 export type IconProps = {
   name: IconName;
   size?: number;
   tone?: Tone;
+  /** Its stroke; by default `iconStroke(size)`. */
   strokeWidth?: number;
   /** Only for an icon that carries meaning on its own; icons beside a label stay hidden from assistive tech. */
   accessibilityLabel?: string;
 };
 
-export function Icon({ name, size = ICON_SIZE, tone = "ink", strokeWidth = 1.5, accessibilityLabel }: IconProps) {
+export function Icon({ name, size = ICON_SIZE, tone = "ink", strokeWidth, accessibilityLabel }: IconProps) {
   const theme = useAppTheme();
   const ink = useInk();
   const labelled = accessibilityLabel != null;
@@ -124,7 +133,7 @@ export function Icon({ name, size = ICON_SIZE, tone = "ink", strokeWidth = 1.5, 
     <HugeiconsIcon
       icon={ICONS[name]}
       size={size}
-      strokeWidth={strokeWidth}
+      strokeWidth={strokeWidth ?? iconStroke(size)}
       color={toneColor(tone, theme, ink)}
       accessible={labelled}
       accessibilityRole={labelled ? "image" : undefined}

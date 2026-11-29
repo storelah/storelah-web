@@ -85,6 +85,22 @@ export const TEXT = {
    * 34/41. "Bold" in Geist's heaviest embedded weight: the board loads Geist up to 600 too.
    */
   largeTitle: { fontFamily: FONTS.semibold, fontSize: 34, lineHeight: 41, letterSpacing: -0.6 },
+  // The board's design system (rounds 60 to 67). Added beside the roles above, which keep their values so screens not
+  // yet ported don't move. A row's title is `body` (16/22 Regular).
+  /** A badge's words (the app badge, a poster's name pill): 12/16 Medium. */
+  badge: { fontFamily: FONTS.medium, fontSize: TYPE.sm, lineHeight: 16 },
+  /** Meta: a row's second line, a value at its right, a tile's sub line: 14/20 Regular, in ink3. */
+  meta: { fontFamily: FONTS.regular, fontSize: TYPE.md, lineHeight: 20 },
+  /** A short heading in a list or a sheet: 17/22 SemiBold. */
+  headline: { fontFamily: FONTS.semibold, fontSize: 17, lineHeight: 22 },
+  /** A sheet's title ("Ask AI"): 22/28 SemiBold. */
+  title2: { fontFamily: FONTS.semibold, fontSize: 22, lineHeight: 28, letterSpacing: -0.48 },
+  /** A page section's heading ("Recently added"): 22/28 SemiBold, a little looser than `title2`. */
+  sectionHeading: { fontFamily: FONTS.semibold, fontSize: 22, lineHeight: 28, letterSpacing: -0.2 },
+  /** A poster's figure ("RM 12"): 51 SemiBold on a 0.9 line. */
+  hero: { fontFamily: FONTS.semibold, fontSize: 51, lineHeight: 46, letterSpacing: -2.04 },
+  /** A poster's figure longer than six characters: 34 on the same 0.9 line. */
+  heroLong: { fontFamily: FONTS.semibold, fontSize: 34, lineHeight: 31, letterSpacing: -1.36 },
 } as const;
 
 /** Home's words, in the prototype's sizes (`poc.html` .hhead, .open, .rhead, .erow). */
@@ -151,6 +167,13 @@ export const TEXT_TONE: Record<TextRole, Tone> = {
   mono: "ink",
   sectionTitle: "ink2",
   largeTitle: "ink",
+  badge: "ink",
+  meta: "ink3",
+  headline: "ink",
+  title2: "ink",
+  sectionHeading: "ink",
+  hero: "ink",
+  heroLong: "ink",
 };
 
 /** The neutral and status tokens a colour card re-declares for its own box (web `onColorTokens`). */
@@ -615,6 +638,11 @@ export type Poster = {
   chipInk: string;
   button: string;
   rings: readonly [string, string, string, string];
+  /**
+   * Its app's badge (round 63, "App colour"; ui/AppBadge): the app's own colour with its words, the same in the light
+   * and the dark. Expenses' white on #0077b6 is 4.87:1, To-do's #3d1a00 on #ffb627 8.89:1.
+   */
+  badge: { fill: string; ink: string };
 };
 
 export const EXPENSES_POSTER: Poster = {
@@ -624,6 +652,7 @@ export const EXPENSES_POSTER: Poster = {
   chipInk: "#ffffff",
   button: "#03045e",
   rings: ["#caf0f8", "#90e0ef", "#00b4d8", "#0a86c4"],
+  badge: { fill: "#0077b6", ink: "#ffffff" },
 };
 
 export const TODO_POSTER: Poster = {
@@ -633,10 +662,14 @@ export const TODO_POSTER: Poster = {
   chipInk: "#ffffff",
   button: "#3d1a00",
   rings: ["#cc5803", "#e2711d", "#ff9505", "#ffa716"],
+  badge: { fill: "#ffb627", ink: "#3d1a00" },
 };
 
-/** On any poster: its add button's white fill, and the white words on its "Open" (`.poster .ac-act`, `.po-open`). */
-export const ON_POSTER = { button: "#ffffff", openInk: "#ffffff" } as const;
+/**
+ * On any poster (round 60): the white "+" on its chip-coloured disc, and the disc pressed, its chip mixed 82% with 18%
+ * white (Expenses #30317b, To-do #60432e, the blue #2e3861).
+ */
+export const ON_POSTER = { plus: "#ffffff", pressedWhite: 0.18 } as const;
 
 /** Every other template's (`poc.html` POSTER0): storelah's blue. */
 export const BLUE_POSTER: Poster = {
@@ -646,6 +679,7 @@ export const BLUE_POSTER: Poster = {
   chipInk: "#ffffff",
   button: "#000c3e",
   rings: ["#dbe6ff", "#a9c2ff", "#6f97ff", "#3b72ff"],
+  badge: { fill: "#185aff", ink: "#ffffff" },
 };
 
 /**
@@ -696,14 +730,17 @@ export const BLUE_PALETTE: Palette = {
 export const RINGS = {
   upNext: [55, 44, 33, 22, 11],
   appCard: [68, 52, 36, 20],
-  /** A poster's (`.poster::before`: a 330 circle, 82%, 64%, 46% and 30% of its 165 radius), centred `posterAt` in. */
-  poster: [135.3, 105.6, 75.9, 49.5],
+  /**
+   * A poster's (v88 `.poster::before`: a radial gradient in a 242 square, 30, 46, 64 and 82% of its 171 reach), centred
+   * `POSTER_RINGS_AT` in.
+   */
+  poster: [140, 110, 79, 51],
   templateCard: [84, 64, 44, 24],
   header: [100, 76, 52, 28],
 } as const;
 
-/** The centre of a poster's rings, in from its top-right corner (`.poster::before`: right and top -110, 330 across). */
-export const POSTER_RINGS_AT = { right: 55, top: 55 } as const;
+/** The centre of a poster's rings, in from its top-right corner (`.poster::before`: right and top -81, 242 across). */
+export const POSTER_RINGS_AT = { right: 40, top: 40 } as const;
 
 const BLUE_SCALE = [COLORS.b1, COLORS.b2, COLORS.b3, COLORS.b4, COLORS.b5] as const;
 
@@ -860,6 +897,10 @@ export type ShelfInk = {
   dot: string;
   dotOn: string;
   tick: string;
+  /** A link in words (round 64: Home's "6 new reminders"): 8.1:1 on the white, and on the dark page. */
+  linkInk: string;
+  /** A late value's words (Recently added's "Overdue"). */
+  lateInk: string;
 };
 
 export const SHELF_LIGHT: ShelfInk = {
@@ -878,6 +919,8 @@ export const SHELF_LIGHT: ShelfInk = {
   dot: "#c4c6cf",
   dotOn: "#185aff",
   tick: "#d4d4d8",
+  linkInk: "#0b3fc4",
+  lateInk: "#b22020",
 };
 
 export const SHELF_DARK: ShelfInk = {
@@ -896,6 +939,8 @@ export const SHELF_DARK: ShelfInk = {
   dot: "#3d3d43",
   dotOn: "#7ea2ff",
   tick: "#47474e",
+  linkInk: "#b9ccff",
+  lateInk: "#f87171",
 };
 
 export const SHELF: Schemed<ShelfInk> = { light: SHELF_LIGHT, dark: SHELF_DARK };
@@ -903,6 +948,37 @@ export const SHELF: Schemed<ShelfInk> = { light: SHELF_LIGHT, dark: SHELF_DARK }
 /** The Shelf's colours in the system's scheme (useSchemed: the app is light-only today). */
 export function useShelfInk(): ShelfInk {
   return useSchemed(SHELF);
+}
+
+/**
+ * How a calendar marks a day (rounds 62 and 66; the notifications and calendar ports draw them, Home draws none): the day
+ * in focus on a soft brand disc with its number in the brand's ink, SemiBold; a day set aside on the grey, or on the
+ * page's own colour where it sits on a tint, its number in the page's ink.
+ */
+export type DateMark = { focusBg: string; focusInk: string; focusFont: string; asideBg: string; asideOnTint: string; asideInk: string };
+
+export const DATE_MARK: Schemed<DateMark> = {
+  light: {
+    focusBg: "#e8efff",
+    focusInk: "#185aff",
+    focusFont: FONTS.semibold,
+    asideBg: "#ededef",
+    asideOnTint: "#ffffff",
+    asideInk: "#0a0a0a",
+  },
+  dark: {
+    focusBg: "#16234a",
+    focusInk: "#6b97ff",
+    focusFont: FONTS.semibold,
+    asideBg: "#2c2c30",
+    asideOnTint: "#121214",
+    asideInk: "#f4f4f5",
+  },
+};
+
+/** The date marks in the system's scheme. */
+export function useDateMark(): DateMark {
+  return useSchemed(DATE_MARK);
 }
 
 /** "Done"'s tick once ticked: To-do's own orange, as its rows' ticks fill (`poc.html` .df-done.on .df-ck). */

@@ -297,6 +297,152 @@ exports[`Text renders every variant 1`] = `
     style={
       [
         {
+          "fontFamily": "Geist-Medium",
+          "fontSize": 12,
+          "lineHeight": 16,
+        },
+        undefined,
+        {
+          "color": "#0a0a0a",
+        },
+        undefined,
+        undefined,
+      ]
+    }
+  >
+    badge
+  </Text>,
+  <Text
+    allowFontScaling={true}
+    style={
+      [
+        {
+          "fontFamily": "Geist-Regular",
+          "fontSize": 14,
+          "lineHeight": 20,
+        },
+        undefined,
+        {
+          "color": "#6b6b73",
+        },
+        undefined,
+        undefined,
+      ]
+    }
+  >
+    meta
+  </Text>,
+  <Text
+    allowFontScaling={true}
+    style={
+      [
+        {
+          "fontFamily": "Geist-SemiBold",
+          "fontSize": 17,
+          "lineHeight": 22,
+        },
+        undefined,
+        {
+          "color": "#0a0a0a",
+        },
+        undefined,
+        undefined,
+      ]
+    }
+  >
+    headline
+  </Text>,
+  <Text
+    accessibilityRole="header"
+    allowFontScaling={true}
+    style={
+      [
+        {
+          "fontFamily": "Geist-SemiBold",
+          "fontSize": 22,
+          "letterSpacing": -0.48,
+          "lineHeight": 28,
+        },
+        undefined,
+        {
+          "color": "#0a0a0a",
+        },
+        undefined,
+        undefined,
+      ]
+    }
+  >
+    title2
+  </Text>,
+  <Text
+    accessibilityRole="header"
+    allowFontScaling={true}
+    style={
+      [
+        {
+          "fontFamily": "Geist-SemiBold",
+          "fontSize": 22,
+          "letterSpacing": -0.2,
+          "lineHeight": 28,
+        },
+        undefined,
+        {
+          "color": "#0a0a0a",
+        },
+        undefined,
+        undefined,
+      ]
+    }
+  >
+    sectionHeading
+  </Text>,
+  <Text
+    allowFontScaling={true}
+    style={
+      [
+        {
+          "fontFamily": "Geist-SemiBold",
+          "fontSize": 51,
+          "letterSpacing": -2.04,
+          "lineHeight": 46,
+        },
+        undefined,
+        {
+          "color": "#0a0a0a",
+        },
+        undefined,
+        undefined,
+      ]
+    }
+  >
+    hero
+  </Text>,
+  <Text
+    allowFontScaling={true}
+    style={
+      [
+        {
+          "fontFamily": "Geist-SemiBold",
+          "fontSize": 34,
+          "letterSpacing": -1.36,
+          "lineHeight": 31,
+        },
+        undefined,
+        {
+          "color": "#0a0a0a",
+        },
+        undefined,
+        undefined,
+      ]
+    }
+  >
+    heroLong
+  </Text>,
+  <Text
+    allowFontScaling={true}
+    style={
+      [
+        {
           "fontFamily": "Geist-Regular",
           "fontSize": 16,
           "lineHeight": 22,

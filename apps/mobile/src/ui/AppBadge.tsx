@@ -1,14 +1,14 @@
-// An app's badge (the Templates board's round 46 appBadge, `.rr-b`): its name on a small pill in its template's poster
-// colours, so a row or a group reads as that app's poster on Home's shelf. One component for Home's Recently added, its
-// full list and the Messages sheet's groups. The colours are read from the template (lookOf(templateSlug).poster), the
-// same in the light and the dark; a template without a poster takes storelah's blue.
+// An app's badge (the Templates board's round 63, "App colour"): its name on a small pill in the app's own colour, from
+// its template (lookOf(templateSlug).poster.badge): Expenses #0077b6 with white words, To-do #ffb627 with #3d1a00, and
+// storelah's blue for a template without its own; the same in the light and the dark. A badge means a reminder: the
+// Notifications cards and the Messages sheet's groups carry it; Home's Recently added names the app in words instead.
 import { StyleSheet, View } from "react-native";
 
 import { Text } from "./Text";
-import { FONTS, lookOf } from "./tokens";
+import { lookOf } from "./tokens";
 
-/** `.rr-b`: 24 high, 10 in at its sides, fully round, 13 pt semibold. */
-export const APP_BADGE = { height: 24, pad: 10 };
+/** The badge (round 63): 20 high, 2 by 8 in, fully round, 12/16 Medium on one line. */
+export const APP_BADGE = { height: 20, padV: 2, padH: 8 };
 
 export function AppBadge({
   name,
@@ -16,14 +16,14 @@ export function AppBadge({
   testID,
 }: {
   name: string;
-  /** The template the app was made from: whose poster colours the badge. */
+  /** The template the app was made from: whose colour the badge is. */
   templateSlug: string | null | undefined;
   testID?: string;
 }) {
-  const poster = lookOf(templateSlug).poster;
+  const { fill, ink } = lookOf(templateSlug).poster.badge;
   return (
-    <View style={[styles.badge, { backgroundColor: poster.bg }]} testID={testID}>
-      <Text style={[styles.words, { color: poster.ink }]} numberOfLines={1}>
+    <View style={[styles.badge, { backgroundColor: fill }]} testID={testID}>
+      <Text variant="badge" style={{ color: ink }} numberOfLines={1}>
         {name}
       </Text>
     </View>
@@ -35,10 +35,9 @@ const styles = StyleSheet.create({
     flexShrink: 0,
     alignSelf: "flex-start",
     height: APP_BADGE.height,
-    paddingHorizontal: APP_BADGE.pad,
+    paddingVertical: APP_BADGE.padV,
+    paddingHorizontal: APP_BADGE.padH,
     borderRadius: APP_BADGE.height / 2,
-    borderCurve: "continuous",
     justifyContent: "center",
   },
-  words: { fontFamily: FONTS.semibold, fontSize: 13, lineHeight: 18 },
 });
