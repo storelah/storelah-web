@@ -104,7 +104,8 @@ export function todoRight({ late, time }: { late: boolean; time: string | null }
   return time ? colonClock(time) : "";
 }
 
-const rmShort = (sen: number) => formatValue(sen / 100, "rmShort");
+/** An amount in sen as a card writes it, in the app's currency (ringgit when left out): "RM 55", "S$55". */
+const rmShort = (sen: number, currency?: string | null) => formatValue(sen / 100, "rmShort", currency);
 
 /**
  * Today's cards: `items` (Home's reminders, in their order) as cards. A to-do whose row is among `rows` takes the row's
@@ -167,7 +168,13 @@ export function todayCards(
 }
 
 /** A money app's commitments, as its facts hold them. */
-export type TimelineMoney = { appSlug: string; appName: string; commitments: readonly CommitmentRow[] };
+export type TimelineMoney = {
+  appSlug: string;
+  appName: string;
+  commitments: readonly CommitmentRow[];
+  /** The app's currency, its engine state's (money/currency.ts); ringgit when left out. */
+  currency?: string | null;
+};
 
 /**
  * Coming up's cards: each open to-do dated after `today` up to `COMING_UP_DAYS` on (`rows` of `appSlug`), and each money
@@ -205,7 +212,7 @@ export function upCards(
         kind: "todo",
       });
     }
-  for (const { appSlug, appName, commitments } of money)
+  for (const { appSlug, appName, commitments, currency } of money)
     for (const { date, row } of commitmentEvents(commitments, addDays(today, 1), end))
       out.push({
         key: `${appSlug}:commitment:${row.id}:${date}`,
@@ -215,7 +222,7 @@ export function upCards(
         day: date,
         time: null,
         title: row.what,
-        right: row.amount === null ? "" : rmShort(row.amount),
+        right: row.amount === null ? "" : rmShort(row.amount, currency),
         late: false,
         status: false,
         note: null,

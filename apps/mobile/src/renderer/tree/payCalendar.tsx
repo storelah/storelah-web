@@ -121,10 +121,10 @@ function Cell({
 type Heat = { per: string; steps: number[]; label: string; words: string[] };
 
 /** "Sunday 15 November, today: plus RM 3,300 Salary, spent RM 22, 73% of the daily plan" (`poc.html` v88 calPage). */
-export function dayWords(day: Day, showIncome: boolean, perDay: number): string {
-  const items = (day.items ?? []).map((i) => itemWords(i, showIncome));
+export function dayWords(day: Day, showIncome: boolean, perDay: number, currency?: string | null): string {
+  const items = (day.items ?? []).map((i) => itemWords(i, showIncome, currency));
   if (day.limit !== null && day.spent > 0)
-    items.push(`spent ${formatValue(day.spent, "rmShort")}, ${heatWords(day.spent, perDay)}`);
+    items.push(`spent ${formatValue(day.spent, "rmShort", currency)}, ${heatWords(day.spent, perDay)}`);
   const name = `${weekday(day.date)} ${Number(day.date.slice(8, 10))} ${monthName(day.date)}`;
   return `${name}${day.when === "today" ? ", today" : ""}${items.length ? `: ${items.join(", ")}` : ""}`;
 }
@@ -169,7 +169,7 @@ function PlainCalendar({ node }: BlockProps) {
             openSheet(date);
           }
         : undefined,
-      label: dayWords(day, !!showIncome, perDay),
+      label: dayWords(day, !!showIncome, perDay, scope.currency),
       selected: picked === date,
       testID: `cal-day-${date}`,
     };

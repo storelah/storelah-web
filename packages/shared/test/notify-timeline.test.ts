@@ -238,6 +238,16 @@ describe("Coming up", () => {
     );
   });
 
+  test("a commitment's amount is written in its app's currency, ringgit when the app has none", () => {
+    const right = (currency?: string) =>
+      upCards([], [{ appSlug: "finance", appName: "Expenses", commitments: COMMITMENTS, currency }], TODAY, APPS).find(
+        (c) => c.title === "Netflix",
+      )?.right;
+    assert.equal(right("SGD"), "S$55");
+    assert.equal(right("MYR"), "RM 55");
+    assert.equal(right(), "RM 55");
+  });
+
   test("dates ascending; in a date, timed first by time, then untimed", () => {
     const groups = dates(timelineGroups(up(), { today: TODAY, tab: "up" }));
     assert.deepEqual(

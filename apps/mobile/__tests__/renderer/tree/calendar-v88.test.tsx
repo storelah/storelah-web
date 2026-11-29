@@ -255,6 +255,28 @@ describe("Expenses' calendar", () => {
     expect(screen.getByTestId("day-item-Salary")).toHaveTextContent("SalaryRM 3,300");
   });
 
+  test("an app in Singapore dollars: each day's words, the sheet's totals and its covered money in (round 64)", () => {
+    const { client } = draw();
+    act(() => {
+      client.setQueryData(qk.money(SLUG), { facts: { state: { currency: "SGD" } } });
+      jest.runOnlyPendingTimers();
+    });
+    expect(
+      screen.getByLabelText("Thursday 5 November: minus S$300 To Mum, spent S$42, 105% of the daily plan"),
+    ).toBeTruthy();
+    fireEvent.press(day("2026-11-05"));
+    expect(screen.getByTestId("day-commitments-total")).toHaveTextContent("Total commitmentsS$300");
+    expect(screen.getByTestId("day-spent-total")).toHaveTextContent("Total spentS$42");
+    fireEvent.press(screen.getByTestId("exp-day-sheet-close"));
+    fireEvent.press(day("2026-10-25"));
+    // Covered, the prefix is the app's too.
+    expect(screen.getByTestId("day-money-in-total")).toHaveTextContent(/^Total salaryS\$/);
+    expect(screen.getByTestId("day-money-in")).not.toHaveTextContent(/RM/);
+    act(() => treeStore(SLUG).getState().setValue("shared:showIncome", true));
+    expect(screen.getByTestId("day-money-in-total")).toHaveTextContent("Total salaryS$3,300");
+    expect(screen.getByTestId("day-item-Salary")).toHaveTextContent("SalaryS$3,300");
+  });
+
   test("nothing spent says so, today says yet; a day to come has only what's on it", () => {
     draw();
     fireEvent.press(day("2026-11-02"));

@@ -310,13 +310,15 @@ function DayInSheet({ node }: BlockProps) {
   );
 }
 
-/** A money row's amount: shown with its sign, or "RM" and the bar behind the eye. */
+/** A money row's amount: shown with its sign, or the currency's symbol ("RM", "S$") and the bar behind the eye. */
 function MoneyIn({ amount, shown, total = false }: { amount: number; shown: boolean; total?: boolean }) {
+  const currency = useContext(CurrencyContext);
   const minus = amount < 0 ? "−" : "";
-  if (shown) return <SheetAmount total={total}>{`${minus}${formatValue(Math.abs(amount), "rmShort")}`}</SheetAmount>;
+  if (shown)
+    return <SheetAmount total={total}>{`${minus}${formatValue(Math.abs(amount), "rmShort", currency)}`}</SheetAmount>;
   return (
     <>
-      <SheetAmount total={total}>{`${minus}RM`}</SheetAmount>
+      <SheetAmount total={total}>{`${minus}${currencyOf(currency).symbol}`}</SheetAmount>
       <HiddenBar size="pill" />
     </>
   );
@@ -372,7 +374,7 @@ function SheetDay({ node, day, scope, leave }: BlockProps & { day: Day; scope: B
     ));
   const inTotal = ins.reduce((n, { item }) => n + item.amount, 0);
   const outTotal = outs.reduce((n, { item }) => n + Math.abs(item.amount), 0);
-  const hidden = (amount: number) => (shown ? formatValue(amount, "rmShort") : "amount hidden");
+  const hidden = (amount: number) => (shown ? formatValue(amount, "rmShort", scope.currency) : "amount hidden");
   const moneyWords = moneyTotalWords(
     ins.map(({ item }) => ({ salary: item.salary === true || item.about?.salary === true })),
     String(node.salaryTotal ?? node.moneyTotal ?? ""),
@@ -404,15 +406,15 @@ function SheetDay({ node, day, scope, leave }: BlockProps & { day: Day; scope: B
           {itemRows(
             outs,
             (item) => (
-              <SheetAmount>{formatValue(Math.abs(item.amount), "rmShort")}</SheetAmount>
+              <SheetAmount>{formatValue(Math.abs(item.amount), "rmShort", scope.currency)}</SheetAmount>
             ),
-            (item) => formatValue(Math.abs(item.amount), "rmShort"),
+            (item) => formatValue(Math.abs(item.amount), "rmShort", scope.currency),
           )}
           <SheetTotal
             dot={ink.dots.commit}
             words={String(node.commitTotal ?? "")}
-            amount={<SheetAmount total>{formatValue(outTotal, "rmShort")}</SheetAmount>}
-            label={`${String(node.commitTotal ?? "")}, ${formatValue(outTotal, "rmShort")}`}
+            amount={<SheetAmount total>{formatValue(outTotal, "rmShort", scope.currency)}</SheetAmount>}
+            label={`${String(node.commitTotal ?? "")}, ${formatValue(outTotal, "rmShort", scope.currency)}`}
             testID="day-commitments-total"
           />
         </SheetCard>
@@ -443,8 +445,8 @@ function SheetDay({ node, day, scope, leave }: BlockProps & { day: Day; scope: B
           <SheetTotal
             dot={ink.dots.spend}
             words={String(node.total ?? "")}
-            amount={<SheetAmount total>{formatValue(day.spent, "rmShort")}</SheetAmount>}
-            label={`${String(node.total ?? "")}, ${formatValue(day.spent, "rmShort")}`}
+            amount={<SheetAmount total>{formatValue(day.spent, "rmShort", scope.currency)}</SheetAmount>}
+            label={`${String(node.total ?? "")}, ${formatValue(day.spent, "rmShort", scope.currency)}`}
             testID="day-spent-total"
           />
         </SheetCard>
