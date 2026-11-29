@@ -4,6 +4,7 @@ import { act, fireEvent, screen } from "@testing-library/react-native";
 
 import { CALENDAR, DAILY_SPENDING, PAY_MONTH, SALARY_BREAKDOWN } from "@storelah/shared/templates/expenses";
 
+import { qk } from "@/lib/api/queries/keys";
 import { slices } from "@/renderer/tree/ring";
 import { treeStore } from "@/renderer/tree/store";
 import { COLORS } from "@/ui/tokens";
@@ -48,6 +49,21 @@ test("the salary starts hidden, and the eye shows and hides it", () => {
   expect(stateOf("shared:showIncome")).toBe(true);
   fireEvent.press(screen.getByLabelText("Hide the amount"));
   expect(screen.queryByTestId("income-shown")).toBeNull();
+});
+
+test("an app set up in Singapore dollars writes its card's amounts in them (round 64)", async () => {
+  const { client } = draw();
+  await act(async () => {
+    client.setQueryData(qk.money(SLUG), { facts: { state: { currency: "SGD" } } });
+    await new Promise((done) => setTimeout(done, 10));
+  });
+  fireEvent.press(screen.getByLabelText("Show the amount"));
+  expect(screen.getByTestId("income-shown")).toHaveTextContent("S$3,300");
+  expect(screen.getByTestId("income-shown")).not.toHaveTextContent("RM");
+  fireEvent.press(screen.getByLabelText("Hide the amount"));
+  // Covered, the prefix is the app's too.
+  expect(screen.queryAllByText("RM")).toHaveLength(0);
+  expect(screen.getAllByText("S$").length).toBeGreaterThan(0);
 });
 
 test("the eye also covers Money in on a calendar date", () => {
