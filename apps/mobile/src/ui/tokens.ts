@@ -998,6 +998,21 @@ export const TICK_FILL = COLORS.paperTodo;
 export const TICK_RING = UP_NEXT_LIGHT.tickRing;
 
 /**
+ * A grey badge (`poc.html` `.tbadge`), one look wherever it shows (a to-do's time on its row, a preview's badges): 24
+ * high, 8 in, 8 round, on the ink at 7% over the card's grey.
+ */
+export const TBADGE = {
+  height: 24,
+  paddingHorizontal: 8,
+  borderRadius: 8,
+  justifyContent: "center",
+  backgroundColor: mixHex(COLORS.ink, COLORS.surface, 0.07),
+} as const;
+
+/** A grey badge's words (`poc.html` `.tbadge`): Medium 13 in ink-2, on the badge's whole 24. */
+export const TBADGE_WORDS = { fontFamily: FONTS.medium, fontSize: 13, lineHeight: 24, color: COLORS.ink2 } as const;
+
+/**
  * On a row's preview band, its app's palette (`poc.html` `.sv-band`, round 45: only the app's name, ✕ and Edit): the
  * words and the Edit pill, the grabber and the ✕'s glass, all white at some strength.
  */

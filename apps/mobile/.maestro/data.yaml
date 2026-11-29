@@ -233,8 +233,9 @@ tags: [data]
           visible: ".*Salary added.*"
           timeout: 15000
       - takeScreenshot: SIM-NOTIFICATIONS
-      # Home's rows open the same drawers: a spend's preview first (poc.html v70 entry-view), then Edit swaps in its
-      # form in the same sheet, and the form's ✕ comes back to the preview.
+      # Home's rows open the same drawers: a spend's preview first (poc.html entry-view, round 45: its Category badge,
+      # and Show more folds Last edited), then Edit swaps in its form in the same sheet, and the form's ✕ comes back to
+      # the preview.
       - openLink: storelah://apps
       - extendedWaitUntil:
           visible: "Chicken rice.*"
@@ -245,10 +246,11 @@ tags: [data]
             id: "row-preview"
           timeout: 5000
       - assertVisible: "Expenses"
-      - assertVisible: "Category.*"
+      - assertVisible:
+          id: "preview-badge-Category"
       - tapOn:
           id: "row-preview-more"
-      - assertVisible: "Saved in, Expenses › Spending"
+      - assertVisible: "Last edited: .*"
       - waitForAnimationToEnd
       - takeScreenshot: SIM-HOME-preview
       - tapOn:

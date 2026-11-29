@@ -17,7 +17,7 @@ import { shownValue, type TableField } from "@storelah/shared/templates/data-vie
 
 import { useAppBundle } from "@/lib/api/queries/apps";
 import { Text } from "@/ui/Text";
-import { COLORS, FONTS, SECONDARY_TEXT, TICK_RING } from "@/ui/tokens";
+import { COLORS, FONTS, SECONDARY_TEXT, TBADGE, TBADGE_WORDS, TICK_RING } from "@/ui/tokens";
 
 import type { Collection } from "../views/view";
 import { useTree, type TreeNode } from "./bind";
@@ -222,7 +222,7 @@ export function TodoRow({
             {time}
           </Text>
         ) : time ? (
-          <View style={[styles.badge, { backgroundColor: day.timeBadge }]}>
+          <View style={styles.badge} testID={`${testID}-time`}>
             <Text style={styles.time} tabular>
               {time}
             </Text>
@@ -270,7 +270,8 @@ const styles = StyleSheet.create({
   done: { color: SECONDARY_TEXT, textDecorationLine: "line-through" },
   // `.tags`: 3 under the title.
   sub: { marginTop: 3, fontFamily: FONTS.regular, fontSize: 14, lineHeight: 18, color: SECONDARY_TEXT },
-  badge: { height: 24, paddingHorizontal: 8, borderRadius: 8 },
-  time: { fontFamily: FONTS.medium, fontSize: 13, lineHeight: 24, color: COLORS.ink2 },
+  // `.tbadge`: the time on a soft grey badge, as a preview's badges.
+  badge: TBADGE,
+  time: TBADGE_WORDS,
   more: { paddingVertical: 8, fontFamily: FONTS.regular, fontSize: 14, lineHeight: 18, color: SECONDARY_TEXT },
 });
