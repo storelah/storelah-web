@@ -8,6 +8,7 @@
  */
 import { isComponentType, KIND } from "../registry/components";
 import type { TemplateField, TemplateSpec } from "./spec";
+import { CURRENCIES } from "../money/currency";
 
 /** Components that are about entering or listing entries, not something to look at on the Overview. */
 const INPUTS = new Set(["form", "table", "filter_chips"]);
@@ -15,7 +16,8 @@ const INPUTS = new Set(["form", "table", "filter_chips"]);
 /** Choices named in a hint before "…". */
 const CHOICES_SHOWN = 3;
 
-const CURRENCY_SIGN: Record<string, string> = { MYR: "RM", USD: "$", SGD: "S$", EUR: "€", GBP: "£" };
+/** Each currency setup offers by its symbol (money/currency.ts), and two more the templates may name. */
+const CURRENCY_SIGN: Record<string, string> = { ...Object.fromEntries(CURRENCIES.map((c) => [c.code, c.symbol])), EUR: "€", GBP: "£" };
 
 /** "choice: chest, back, legs…", "amount in RM", "number, kg", "date": what goes in the column. `choices`: how many to name. */
 export function fieldHint(f: TemplateField, choices = CHOICES_SHOWN): string {
