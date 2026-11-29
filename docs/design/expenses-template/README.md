@@ -130,7 +130,7 @@ a hairline, the reminders line, the shelf of posters and its dots, then Recently
 
 - **The wordmark row** (rounds 48 and 49): the real wordmark (`public/brand/storelah-wordmark.svg`, lowercase, its "o"
   the logo sphere; never the "s" avatar) on the left, sized as before (round 43). On the right, the **Ask AI** pill:
-  44 tall, radius 12, `--surface` fill, words only (600 15/20; no spark, per the brand rules). A green dot shows in it
+  44 tall, radius 12, `--surface` fill, words only (600 16/22; no spark, per the brand rules). A green dot shows in it
   once Claude is connected.
   - **Its sheet** (`SHEETS.connect`): "Ask AI", then "Pick the AI you want to ask.", then a row each with its own
     small action: **Claude** (Connect, or Open once connected), **ChatGPT** (Copy link), **Other AI apps** (Copy
