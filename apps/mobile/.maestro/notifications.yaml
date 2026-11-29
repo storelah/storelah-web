@@ -1,4 +1,8 @@
-# Notifications: the feed grouped by day shows the seeded capture. (An app page has no Recordings view any more.)
+# Notifications is reminders (the Templates board's v88): "Today | Coming up" on one timeline, no Past. Today holds Home's
+# reminders, each card swiping left to Later and Done; Later's 30 minutes hides it with Undo. Coming up holds the next
+# two weeks. Pick a day (the header's calendar) goes to a later day on Coming up. Home's reminders line always lands on
+# Today. The seed has no To-do app, so the card steps run only when Today has a card (Expenses' figures, when the
+# sample's day puts it over plan or near its limit); otherwise Today says it has none.
 appId: com.storelah.app
 name: Notifications
 tags: [notifications]
@@ -7,11 +11,81 @@ tags: [notifications]
     id: "tab-notifications"
 - extendedWaitUntil:
     visible:
-      id: "log-.*"
+      id: "notifications-screen"
     timeout: 20000
-- assertNotVisible: "Couldn't load notifications"
-- assertVisible: ".*bench press.*"
-- takeScreenshot: SIM-M4-notifications
-# No switch to Data here: it shows only on an app page.
-- assertNotVisible:
-    id: "app-view-switch"
+- assertVisible: "Today"
+- assertVisible: "Coming up"
+- assertNotVisible: "Past"
+- runFlow:
+    when:
+      visible:
+        id: "reminder-card-.*"
+    commands:
+      - takeScreenshot: SIM-NOTIF-today
+      - swipe:
+          from:
+            id: "reminder-card-.*"
+          direction: LEFT
+      - assertVisible: "Later"
+      - assertVisible: "Done"
+      - tapOn: "Later"
+      - tapOn: "30 minutes"
+      - assertVisible: "Reminder in 30 minutes"
+      - tapOn: "Undo"
+- runFlow:
+    when:
+      notVisible:
+        id: "reminder-card-.*"
+    commands:
+      - assertVisible: "No reminders yet today"
+- tapOn: "Coming up"
+- takeScreenshot: SIM-NOTIF-up
+# Pick a day: the header's calendar (iOS draws it as a system bar item named "Pick a day"; Android's is pick-day-button).
+- tapOn: "Pick a day"
+- extendedWaitUntil:
+    visible:
+      id: "pick-day-month"
+    timeout: 10000
+# The first day after today in the month shown (none on a month's last day, when the sheet just closes).
+- runFlow:
+    when:
+      visible:
+        id: "pick-day-ahead"
+    commands:
+      - tapOn:
+          id: "pick-day-ahead"
+          index: 0
+      - assertVisible:
+          text: "Coming up"
+          selected: true
+- runFlow:
+    when:
+      visible:
+        id: "pick-day-month"
+    commands:
+      - tapOn:
+          id: "pick-day-close"
+# Home's line always lands on Today.
+- tapOn:
+    id: "tab-apps"
+- waitForAnimationToEnd
+- runFlow:
+    when:
+      notVisible:
+        id: "home-apps-page"
+    commands:
+      - tapOn:
+          id: "tab-apps"
+- extendedWaitUntil:
+    visible:
+      id: "home-reminders-line"
+    timeout: 30000
+- tapOn:
+    id: "home-reminders-line"
+- extendedWaitUntil:
+    visible:
+      id: "notifications-screen"
+    timeout: 10000
+- assertVisible:
+    text: "Today"
+    selected: true

@@ -12,8 +12,10 @@ export type DayItem = {
   from?: string;
   until?: string | null;
   natural?: string;
-  /** Who added a row in Money in and when it last changed. */
-  about?: { by: "app" | "you"; repeats?: number | "last"; addedTo?: string; edited?: string };
+  /** Who added a row in Money in and when it last changed; `salary` when the source that starts the pay month posted it. */
+  about?: { by: "app" | "you"; repeats?: number | "last"; addedTo?: string; edited?: string; salary?: boolean };
+  /** Money in from the source that starts the pay month (revision 8's "Total salary"). */
+  salary?: boolean;
 };
 
 export type Day = {

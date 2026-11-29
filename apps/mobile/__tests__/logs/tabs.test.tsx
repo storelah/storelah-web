@@ -8,7 +8,7 @@ import { DAY_NONE, dayHeading, tabItems, tabOfDay } from "@/features/logs/tabs";
 import { NOTIFICATIONS_HEADER } from "@/features/shell/headers";
 import { LINKS } from "@/lib/links";
 import { useNotificationsDay } from "@/store/notifications-day";
-import { COLORS } from "@/ui/tokens";
+import { DATE_MARK } from "@/ui/tokens";
 
 const mockPush = jest.fn();
 jest.mock("@/lib/auth/client", () => ({ authClient: { getCookie: jest.fn(async () => "storelah.session=abc") } }));
@@ -161,31 +161,47 @@ describe("the Notifications list", () => {
 });
 
 describe("Pick a day", () => {
-  it("is a month with a dot under each day that has something, today in the blue circle", () => {
+  it("is a month with a dot under each day that has reminders, the day in focus on the soft blue disc", () => {
     const onPick = jest.fn();
     render(
       <DayPicker
-        days={["2026-11-23", "2026-11-24"]}
+        days={["2026-11-24", "2026-11-26"]}
         today="2026-11-24"
         picked={null}
         onPick={onPick}
         onClose={() => {}}
       />,
     );
-    expect(screen.getByText("November 2026")).toBeOnTheScreen();
-    expect(screen.getByTestId("pick-day-dot-2026-11-23")).toBeOnTheScreen();
-    expect(screen.queryByTestId("pick-day-dot-2026-11-22")).toBeNull();
-    expect(screen.getByLabelText(dayCellLabel("2026-11-23", true))).toBeOnTheScreen();
-    expect(dayCellLabel("2026-11-23", true)).toBe("Monday 23 November, has notifications");
+    // The board's v88 n-date: the month and year as the title, SemiBold 22/28.
+    expect(screen.getByText("November 2026")).toHaveStyle({ fontSize: 22, lineHeight: 28 });
+    expect(screen.getByTestId("pick-day-dot-2026-11-26")).toBeOnTheScreen();
+    expect(screen.queryByTestId("pick-day-dot-2026-11-25")).toBeNull();
+    expect(dayCellLabel("2026-11-24", true, true)).toBe("Tuesday 24 November, today, has notifications");
+    expect(screen.getByLabelText("Tuesday 24 November, today, has notifications")).toBeOnTheScreen();
+    expect(dayCellLabel("2026-11-26", true)).toBe("Thursday 26 November, has notifications");
     // Only one month has anything: there is no earlier or later one to go to.
     expect(screen.getByRole("button", { name: "Earlier month" })).toBeDisabled();
     expect(screen.getByRole("button", { name: "Later month" })).toBeDisabled();
-    expect(screen.getByTestId("pick-day-today")).toHaveStyle({ backgroundColor: COLORS.brand });
+    // No day picked: today is the one in focus.
+    expect(screen.getByTestId("pick-day-focus")).toHaveStyle({ backgroundColor: DATE_MARK.light.focusBg });
+    // Days before today are spent: no tap.
+    expect(screen.getByTestId("pick-day-2026-11-20")).toBeDisabled();
     fireEvent.press(screen.getByTestId("pick-day-2026-11-20"));
-    expect(onPick).toHaveBeenCalledWith("2026-11-20");
+    expect(onPick).not.toHaveBeenCalled();
+    fireEvent.press(screen.getByTestId("pick-day-2026-11-26"));
+    expect(onPick).toHaveBeenCalledWith("2026-11-26");
   });
 
-  it("steps through the months that have something on them", () => {
+  it("puts the picked day on the soft blue disc and today on the grey, and marks the pick selected", () => {
+    render(
+      <DayPicker days={["2026-11-26"]} today="2026-11-24" picked="2026-11-26" onPick={() => {}} onClose={() => {}} />,
+    );
+    expect(screen.getByTestId("pick-day-focus")).toHaveStyle({ backgroundColor: DATE_MARK.light.focusBg });
+    expect(screen.getByTestId("pick-day-today")).toHaveStyle({ backgroundColor: DATE_MARK.light.asideBg });
+    expect(screen.getByTestId("pick-day-2026-11-26")).toBeSelected();
+  });
+
+  it("steps through the months that have reminders", () => {
     render(<DayPicker days={["2026-10-02"]} today="2026-11-24" picked={null} onPick={() => {}} onClose={() => {}} />);
     fireEvent.press(screen.getByRole("button", { name: "Earlier month" }));
     expect(screen.getByText("October 2026")).toBeOnTheScreen();

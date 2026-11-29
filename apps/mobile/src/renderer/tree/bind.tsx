@@ -33,6 +33,10 @@ export type Tree = {
   run: (tap: unknown, scope: BindScope) => void;
   /** Brings this card's foot into view, allowing for `grow` pt it's about to gain. */
   showFoot: (grow: number) => void;
+  /** An entry's drawer is open over the card (`openRow`, `addRow`): a day sheet steps aside until it closes. */
+  rowOpen?: boolean;
+  /** Opens the add form of `table` with these values set (To-do's day sheet, "Add a to-do" on its date). */
+  addRow?: (table: string, preset: Readonly<Record<string, string>>) => void;
 };
 
 export const TreeContext = createContext<Tree | null>(null);

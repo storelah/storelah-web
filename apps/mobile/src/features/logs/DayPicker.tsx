@@ -1,7 +1,9 @@
-// Notifications' day picker (`board-v59` SHEETS["n-date"], round 37): a month as the app's calendars draw it, Monday
-// first, a dot under each day that has something on it, today in a blue circle, the day picked ringed. The month is the
-// sheet's one heading, with earlier and later months beside it (from the first month with something on it to the last,
-// today's included) and Close. A tap on a day picks it: the list goes to the view it falls in and to that day.
+// Notifications' day picker (the board's v88 SHEETS["n-date"], rounds 37 and 62): a month as the app's calendars draw it,
+// Monday first. The month and year are the sheet's one heading, with earlier and later months beside it (from the first
+// month with a reminder to the last, today's included) and Close. The day in focus (the day picked, else today) sits on
+// the soft brand disc; today, while another day is picked, on the grey; days before today are spent, in the faint grey,
+// and take no tap. A 5 pt dot under a day says it has reminders. A tap picks the day: Notifications goes to Today for
+// today, else to Coming up and that day.
 import { useMemo, useState } from "react";
 import { StyleSheet, View } from "react-native";
 
@@ -11,7 +13,7 @@ import { monthCells } from "@storelah/shared/render/calendar";
 import { Icon } from "@/ui/Icon";
 import { PressableScale } from "@/ui/Pressable";
 import { Text } from "@/ui/Text";
-import { COLORS, FONTS, SPACE, TEXT, useInk } from "@/ui/tokens";
+import { DAY_FAINT, FONTS, SPACE, TEXT, useDateMark, useInk, useSchemed, useShelfInk } from "@/ui/tokens";
 
 const WEEKDAY_HEAD = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 const WEEKDAY_LONG = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
@@ -42,11 +44,15 @@ function monthSpan(k: number): [string, string] {
 }
 
 /** A day's spoken name: "Tuesday 24 November", ", has notifications" when something is on it. */
-export function dayCellLabel(day: string, has: boolean): string {
+/** A day's spoken name: "Tuesday 17 November, today, has notifications". */
+export function dayCellLabel(day: string, has: boolean, today = false): string {
   const [y, m, d] = day.split("-").map(Number);
   const weekday = WEEKDAY_LONG[new Date(Date.UTC(y, m - 1, d)).getUTCDay()];
-  return `${weekday} ${d} ${MONTH_LONG[m - 1]}${has ? ", has notifications" : ""}`;
+  return `${weekday} ${d} ${MONTH_LONG[m - 1]}${today ? ", today" : ""}${has ? ", has notifications" : ""}`;
 }
+
+/** The sheet's measures (`.n-cal`): 32 pt month buttons, radius 10; 48 pt cells, the number in a 28 pt circle 4 down. */
+export const PICK_DAY = { step: 32, stepRadius: 10, cell: 48, circle: 28, dot: 5 };
 
 export function DayPicker({
   days,
@@ -55,7 +61,7 @@ export function DayPicker({
   onPick,
   onClose,
 }: {
-  /** The days with something on them. */
+  /** The days with reminders. */
   days: readonly string[];
   today: string;
   picked: string | null;
@@ -63,18 +69,21 @@ export function DayPicker({
   onClose: () => void;
 }) {
   const ink = useInk();
+  const shelf = useShelfInk();
+  const mark = useDateMark();
+  const faint = useSchemed(DAY_FAINT);
   const has = useMemo(() => new Set(days), [days]);
+  const now = today || dayKey(new Date());
   const [lo, hi] = useMemo(() => {
     // Opened cold (nothing handed to it yet): this month, by the phone's clock.
-    const ks = [...days, today || dayKey(new Date())].filter(Boolean).map(monthOf);
+    const ks = [...days, now].filter(Boolean).map(monthOf);
     return [Math.min(...ks), Math.max(...ks)];
-  }, [days, today]);
-  const [month, setMonth] = useState(() =>
-    Math.max(lo, Math.min(hi, monthOf(picked ?? (today || dayKey(new Date()))))),
-  );
+  }, [days, now]);
+  const [month, setMonth] = useState(() => Math.max(lo, Math.min(hi, monthOf(picked ?? now))));
   const [from, to] = monthSpan(month);
   const cells = useMemo(() => monthCells(from, to), [from, to]);
   const title = `${MONTH_LONG[month % 12]} ${Math.floor(month / 12)}`;
+  const focus = picked && picked >= now ? picked : now;
 
   const step = (by: number, label: string, icon: "back" | "chevronRight", off: boolean) => (
     <PressableScale
@@ -84,35 +93,43 @@ export function DayPicker({
       accessibilityLabel={label}
       accessibilityState={{ disabled: off }}
       testID={by < 0 ? "pick-day-earlier" : "pick-day-later"}
-      style={[styles.step, off ? styles.off : null]}
+      style={[styles.step, { backgroundColor: off ? "transparent" : shelf.surface }]}
     >
-      <Icon name={icon} size={20} tone="ink2" strokeWidth={2} />
+      <Icon name={icon} size={20} tone={off ? "ink3" : "ink"} strokeWidth={1.5} />
     </PressableScale>
   );
 
   return (
     <View style={styles.sheet} testID="pick-day">
       <View style={styles.head}>
-        <Text style={styles.month} accessibilityRole="header" accessibilityLiveRegion="polite" testID="pick-day-month">
+        <Text
+          variant="title2"
+          style={{ color: ink.ink }}
+          accessibilityRole="header"
+          accessibilityLiveRegion="polite"
+          testID="pick-day-month"
+        >
           {title}
         </Text>
         <View style={styles.buttons}>
-          {step(-1, "Earlier month", "back", month <= lo)}
-          {step(1, "Later month", "chevronRight", month >= hi)}
+          <View style={styles.steps}>
+            {step(-1, "Earlier month", "back", month <= lo)}
+            {step(1, "Later month", "chevronRight", month >= hi)}
+          </View>
           <PressableScale
             onPress={onClose}
             accessibilityRole="button"
             accessibilityLabel="Close"
             testID="pick-day-close"
-            style={[styles.close, { backgroundColor: ink.surface2 }]}
+            style={[styles.step, { backgroundColor: shelf.surface }]}
           >
-            <Icon name="close" size={16} tone="ink2" strokeWidth={2} />
+            <Icon name="close" size={16} tone="ink2" strokeWidth={1.5} />
           </PressableScale>
         </View>
       </View>
       <View style={styles.week} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
         {WEEKDAY_HEAD.map((w) => (
-          <Text key={w} variant="caption" tone="ink3" style={styles.weekday}>
+          <Text key={w} variant="caption" style={[styles.weekday, { color: shelf.ink3 }]}>
             {w}
           </Text>
         ))}
@@ -120,34 +137,48 @@ export function DayPicker({
       <View style={styles.grid}>
         {cells.map((day, i) => {
           if (!day) return <View key={`out-${i}`} style={styles.cell} />;
-          const now = day === today;
-          const on = day === picked;
+          const isToday = day === now;
+          const on = day === focus;
+          const aside = isToday && !on;
+          const gone = day < now;
           const dot = has.has(day);
           return (
             <PressableScale
               key={day}
-              onPress={() => onPick(day)}
+              onPress={() => {
+                if (!gone) onPick(day);
+              }}
+              disabled={gone}
               feedback="opacity"
               accessibilityRole="button"
-              accessibilityLabel={dayCellLabel(day, dot)}
-              accessibilityState={{ selected: on }}
+              accessibilityLabel={dayCellLabel(day, dot, isToday)}
+              accessibilityState={{ selected: day === picked, disabled: gone }}
               testID={`pick-day-${day}`}
               style={styles.cell}
             >
               <View
-                testID={now ? "pick-day-today" : undefined}
+                testID={on ? "pick-day-focus" : isToday ? "pick-day-today" : gone ? undefined : "pick-day-ahead"}
                 style={[
                   styles.num,
-                  now ? { backgroundColor: COLORS.brand } : null,
-                  on && !now ? { borderWidth: 1.5, borderColor: ink.ink } : null,
+                  on ? { backgroundColor: mark.focusBg } : aside ? { backgroundColor: mark.asideBg } : null,
                 ]}
               >
-                <Text tabular style={[styles.n, { color: now ? COLORS.accentInk : ink.ink }]}>
+                <Text
+                  tabular
+                  style={[
+                    styles.n,
+                    on
+                      ? { color: mark.focusInk, fontFamily: mark.focusFont }
+                      : aside
+                        ? { color: mark.asideInk, fontFamily: FONTS.semibold }
+                        : { color: gone ? faint : shelf.ink },
+                  ]}
+                >
                   {String(Number(day.slice(8)))}
                 </Text>
               </View>
               <View
-                style={[styles.dot, dot ? { backgroundColor: ink.ink3 } : null]}
+                style={[styles.dot, dot ? { backgroundColor: faint } : null]}
                 testID={dot ? `pick-day-dot-${day}` : undefined}
               />
             </PressableScale>
@@ -159,19 +190,33 @@ export function DayPicker({
 }
 
 const styles = StyleSheet.create({
-  sheet: { paddingHorizontal: SPACE.md, paddingTop: SPACE.md, paddingBottom: SPACE.lg },
+  // `.sheet-up.read.n-pick`: 16 in.
+  sheet: { paddingHorizontal: 16, paddingTop: SPACE.md, paddingBottom: SPACE.lg },
   head: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", minHeight: 44, gap: 12 },
-  // `.t-title`: 26/32 SemiBold.
-  month: { fontFamily: FONTS.semibold, fontSize: 26, lineHeight: 32, letterSpacing: -0.48 },
-  buttons: { flexDirection: "row", alignItems: "center", gap: SPACE.md },
-  step: { width: 32, height: 44, alignItems: "center", justifyContent: "center" },
-  off: { opacity: 0.3 },
-  close: { width: 30, height: 30, borderRadius: 15, alignItems: "center", justifyContent: "center" },
-  week: { flexDirection: "row", marginTop: SPACE.sm },
+  buttons: { flexDirection: "row", alignItems: "center", gap: 16 },
+  steps: { flexDirection: "row", alignItems: "center", gap: 8 },
+  // `.wk-sw button`: 32 pt, radius 10, the soft grey; disabled, no fill.
+  step: {
+    width: PICK_DAY.step,
+    height: PICK_DAY.step,
+    borderRadius: PICK_DAY.stepRadius,
+    borderCurve: "continuous",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  // The weekdays 12 under the head's 44 pt row, the cells 2 under them.
+  week: { flexDirection: "row", marginTop: 12 },
   weekday: { flex: 1, textAlign: "center", ...TEXT.caption },
-  grid: { flexDirection: "row", flexWrap: "wrap", marginTop: SPACE.xs },
-  cell: { width: `${100 / 7}%`, height: 48, alignItems: "center", justifyContent: "center", gap: 2 },
-  num: { width: 34, height: 34, borderRadius: 17, alignItems: "center", justifyContent: "center" },
-  n: { fontFamily: FONTS.regular, fontSize: 17, lineHeight: 22 },
-  dot: { width: 5, height: 5, borderRadius: 2.5 },
+  grid: { flexDirection: "row", flexWrap: "wrap", marginTop: 2 },
+  // `.n-cal .cd`: 48 high, the number 4 down, the dot's 8 pt row 2 under it.
+  cell: { width: `${100 / 7}%`, height: PICK_DAY.cell, paddingTop: 4, alignItems: "center", gap: 2 },
+  num: {
+    width: PICK_DAY.circle,
+    height: PICK_DAY.circle,
+    borderRadius: PICK_DAY.circle / 2,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  n: { fontFamily: FONTS.regular, fontSize: 16, lineHeight: 20 },
+  dot: { width: PICK_DAY.dot, height: PICK_DAY.dot, borderRadius: PICK_DAY.dot / 2, marginTop: 1.5 },
 });

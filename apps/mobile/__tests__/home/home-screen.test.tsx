@@ -140,6 +140,8 @@ let moneyGlance = false;
 let widgetTodos = false;
 /** Money has `layout.home.entries`: its rows read as the prototype's. */
 let entriesLayout = false;
+/** The apps are kept on the phone from before; left unseeded, Home reads them. */
+let appsKept = true;
 const flagTasks = {
   ...tasks,
   fields: [
@@ -170,12 +172,13 @@ const openTask = (id: string, title: string, due: string) => ({
 });
 function seed() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
-  client.setQueryData(qk.apps, {
-    apps: [
-      { ...app("money", "Money", "wallet"), collections: [expenses] },
-      { ...app("todos", "To-dos", "check"), collections: [tasks] },
-    ],
-  });
+  if (appsKept)
+    client.setQueryData(qk.apps, {
+      apps: [
+        { ...app("money", "Money", "wallet"), collections: [expenses] },
+        { ...app("todos", "To-dos", "check"), collections: [tasks] },
+      ],
+    });
   const bundle = (a: ReturnType<typeof app> & { config?: unknown }, cols: unknown[], components: unknown[]) => ({
     app: a,
     collections: cols,
@@ -311,6 +314,7 @@ beforeEach(() => {
   seedTodos = true;
   moneyGlance = false;
   entriesLayout = false;
+  appsKept = true;
   widgetTodos = false;
   todayRows = null;
   tableRows = null;
@@ -550,6 +554,33 @@ describe("Home", () => {
     expect(screen.queryByTestId("home-shelf-dots")).toBeNull();
     expect(screen.queryByTestId(/^home-poster-/)).toBeNull();
     expect(screen.queryByText("Recently added")).toBeNull();
+  });
+
+  it("with the apps unread and failing, Home is the Shelf saying so with Try Again, never a block waiting forever", async () => {
+    appsKept = false;
+    const before = globalThis.fetch;
+    const fetchMock = jest.fn(async (input: RequestInfo | URL) =>
+      /\/api\/apps$/.test(String(input))
+        ? new Response(JSON.stringify({ error: "Could not load your apps. Try again." }), { status: 503 })
+        : new Promise<Response>(() => {}),
+    );
+    globalThis.fetch = fetchMock as unknown as typeof fetch;
+    try {
+      useHomeStore.setState({ slug: "money", appsPage: false });
+      show();
+      const error = await screen.findByTestId("home-apps-list-error");
+      expect(screen.getByTestId("home-shelf-page")).toBeOnTheScreen();
+      expect(within(error).getByText("Your apps did not load")).toBeOnTheScreen();
+      expect(screen.queryByTestId("home-shelf-loading", { includeHiddenElements: true })).toBeNull();
+      expect(screen.queryByTestId("messages")).toBeNull();
+      expect(screen.queryByTestId("home-sheet")).toBeNull();
+      const reads = fetchMock.mock.calls.length;
+      await act(async () => fireEvent.press(within(error).getByText("Try Again")));
+      await waitFor(() => expect(fetchMock.mock.calls.length).toBeGreaterThan(reads));
+      expect(String(fetchMock.mock.calls.at(-1)?.[0])).toMatch(/\/api\/apps$/);
+    } finally {
+      globalThis.fetch = before;
+    }
   });
 
   it("opens another app's page and lists its open tasks", () => {

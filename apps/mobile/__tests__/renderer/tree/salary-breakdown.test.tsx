@@ -77,7 +77,9 @@ test("the eye also covers Money in on a calendar date", () => {
     { id: "s", config: SALARY_BREAKDOWN.config, data: withSalary },
     { id: "c", config: CALENDAR.config, data: withSalary },
   ]);
-  fireEvent.press(screen.getByTestId("date-2026-10-25"));
+  // Revision 8: the day opens in its sheet.
+  fireEvent.press(screen.getByTestId("cal-day-2026-10-25"));
+  expect(screen.getByTestId("exp-day-sheet")).toBeTruthy();
   expect(screen.getByTestId("day-item-Salary")).not.toHaveTextContent(/3,300/);
   fireEvent.press(screen.getByLabelText("Show the amount"));
   expect(screen.getByTestId("day-item-Salary")).toHaveTextContent(/RM 3,300/);
