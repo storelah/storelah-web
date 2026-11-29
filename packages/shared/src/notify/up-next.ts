@@ -77,6 +77,8 @@ export type UpNextItem = {
   row: UpNextRow;
   /** The entry and its yes or no that, ticked, takes it off: the card's "Done". Null when there's nothing to tick. */
   tick: UpNextTick | null;
+  /** A money app's own figure (over or near today's limit, over plan), not one of Home's lines: a status (./timeline.ts). */
+  money?: true;
 };
 
 /** A row of the messages sheet: its title, and what stands at its right end ("" for nothing). */
@@ -102,6 +104,7 @@ export function moneyItems({ appSlug, appName, now }: UpNextMoney): UpNextItem[]
     meta,
     row,
     tick: null,
+    money: true,
   });
   const out: UpNextItem[] = [];
   const spent = now.spentToday;
