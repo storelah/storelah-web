@@ -5,7 +5,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
-import { addedWords, colonClock, dayFirst, dueWords, leadDayTime, ordinalDay } from "../src/day-first";
+import { addedWords, colonClock, dayFirst, dueWords, leadDayTime, ordinalDay, restyleWhen } from "../src/day-first";
 
 const TODAY = "2026-11-15";
 /** A moment on `day` at `hm`, Kuala Lumpur time. */
@@ -50,6 +50,22 @@ describe("the day first, then the time", () => {
     assert.equal(colonClock("00:05"), "12:05 am");
     assert.equal(colonClock("12:00"), "12 pm");
     assert.equal(colonClock("soon"), "soon");
+  });
+
+  test("words written elsewhere take the same ordinal and colon, as the helpers above write them", () => {
+    // The server's due words (notify/evaluate.ts dueWhen, format.ts clockTime).
+    assert.equal(restyleWhen("13 Nov"), ordinalDay("2026-11-13"));
+    assert.equal(restyleWhen("1 Dec"), "1st Dec");
+    assert.equal(restyleWhen("22 Jan"), "22nd Jan");
+    assert.equal(restyleWhen("3.30 pm"), colonClock("15:30"));
+    assert.equal(restyleWhen("8 pm"), "8 pm");
+    assert.equal(restyleWhen("12.05 am"), colonClock("00:05"));
+    assert.equal(restyleWhen("12.30 pm"), colonClock("12:30"));
+    assert.equal(restyleWhen("Tomorrow, 10.15 am"), "Tomorrow, 10:15 am");
+    // Anything else as it is: no ordinal on an hour, nothing on words with no moment.
+    assert.equal(restyleWhen("Today"), "Today");
+    assert.equal(restyleWhen("Leaves today"), "Leaves today");
+    assert.equal(restyleWhen("3:30 pm"), "3:30 pm");
   });
 });
 
