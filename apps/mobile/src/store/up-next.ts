@@ -1,10 +1,14 @@
-// Home's messages (features/home/Messages.tsx): what Later and Done hide, and which apps "Show items from" leaves out.
+// Home's reminders (features/home/up-next.ts useUpNext, which Home's line counts and Notifications' Today lists): what
+// Later and Done hide, and which apps "Show items from" leaves out.
 //
-//  - Hidden: each item's key until when. Later hides one for its time (an hour from a swipe; 10 minutes, 30 minutes or
-//    1 hour from a pick); Done on an alert, which has nothing to tick, hides it until the day is over. Kept in kv as
+//  - Hidden: each item's key until when. Later hides one for its time (10 minutes, 30 minutes or 1 hour from the menu
+//    by a Notifications card's Later; an hour from its accessibility action); Done on an alert, which has nothing to
+//    tick, hides it until the day is over. Kept in kv as
 //    `storelah:upNextHidden`, so a hidden item stays hidden across a restart and comes back on time; what has run out is
 //    dropped as it's read. It only hides it on this phone: no reminder is sent yet.
-//  - Off: the apps switched off under "Show items from", kept in kv as `storelah:upNextOff`.
+//  - Off: the apps switched off under "Show items from", kept in kv as `storelah:upNextOff`. Still applied, so counts
+//    stay as they were, but nothing opens "Show items from" since the Messages sheet went (v88): the founder decides
+//    whether it comes back on Notifications (a "…") or goes.
 //
 // Sign-out clears both (lib/auth/sign-out.ts), so the next account starts with nothing hidden.
 import { create } from "zustand";
