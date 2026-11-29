@@ -370,11 +370,17 @@ describe("Messages", () => {
       `messages-row-${OVERDUE_KEY}`,
       "messages-row-todo:Review the pricing deck",
     ]);
-    // A hairline between rows, none between a badge and its first row.
-    const line = (key: string) => StyleSheet.flatten(screen.getByTestId(`messages-row-${key}`).props.style);
-    expect(line(PLAN_KEY).borderTopWidth).toBeUndefined();
-    expect(line("finance:rent")).toMatchObject({ borderTopWidth: 1, borderTopColor: SHELF_LIGHT.line });
-    expect(line(OVERDUE_KEY).borderTopWidth).toBeUndefined();
+    // A hairline between rows, none between a badge and its first row; the row itself draws no border (it reaches into
+    // the gutter, and its line starts at the row's edge).
+    expect(screen.queryByTestId(`messages-line-${PLAN_KEY}`)).toBeNull();
+    expect(StyleSheet.flatten(screen.getByTestId("messages-line-finance:rent").props.style)).toEqual({
+      height: 1,
+      backgroundColor: SHELF_LIGHT.line,
+    });
+    expect(screen.queryByTestId(`messages-line-${OVERDUE_KEY}`)).toBeNull();
+    for (const key of [PLAN_KEY, "finance:rent", OVERDUE_KEY]) {
+      expect(StyleSheet.flatten(screen.getByTestId(`messages-row-${key}`).props.style).borderTopWidth).toBeUndefined();
+    }
     // The right side in the lighter grey, late ones too, on the page's white.
     for (const key of [PLAN_KEY, OVERDUE_KEY, "todo:Review the pricing deck"]) {
       expect(StyleSheet.flatten(screen.getByTestId(`messages-right-${key}`).props.style).color).toBe(SHELF_LIGHT.ink3);
@@ -392,7 +398,23 @@ describe("Messages", () => {
       borderWidth: 1,
       borderColor: SHELF_LIGHT.tick,
     });
-    expect(TICK).toEqual({ size: 20, ring: 1, hit: 44, row: 52 });
+    expect(TICK).toEqual({ size: 20, ring: 1, hit: 44, row: 52, reach: 12 });
+    // The whole 44 pt target is inside every view that clips it (React Native drops touches outside a clipping view):
+    // the row (it clips for the swipe) and the list (a scroll always clips). The circle still lines up with the badge.
+    const list = screen.getByTestId("messages-list");
+    const scroll = StyleSheet.flatten(list.props.style);
+    const body = StyleSheet.flatten(list.props.contentContainerStyle);
+    const row = StyleSheet.flatten(screen.getByTestId(`messages-row-${OVERDUE_KEY}`).props.style);
+    const tick = StyleSheet.flatten(screen.getByTestId(`messages-done-${OVERDUE_KEY}`).props.style);
+    expect(row.overflow).toBe("hidden");
+    const rowInList = Number(body.paddingLeft) + Number(row.marginLeft ?? 0);
+    const tickInRow = Number(row.paddingLeft ?? 0) + Number(tick.marginLeft ?? 0);
+    expect(rowInList).toBeGreaterThanOrEqual(0);
+    expect(tickInRow).toBeGreaterThanOrEqual(0);
+    const badgeInSheet = Number(scroll.marginLeft ?? 0) + Number(body.paddingLeft);
+    const circleInSheet = Number(scroll.marginLeft ?? 0) + rowInList + tickInRow + (TICK.hit - TICK.size) / 2;
+    expect(badgeInSheet).toBe(4);
+    expect(circleInSheet).toBe(badgeInSheet);
     // "…" sits in the sheet's header beside the close.
     expect(within(sheet).getByRole("button", { name: "Show items from" })).toBeOnTheScreen();
     // A title opens its app and closes the sheet.
