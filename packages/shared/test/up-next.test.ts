@@ -16,6 +16,8 @@ import {
   lineCounts,
   lineMeta,
   messagesTitle,
+  REMINDERS_NONE,
+  remindersWords,
   unclearedItems,
   upNextCounts,
   inAppOrder,
@@ -362,6 +364,9 @@ describe("Home's messages (round 44)", () => {
   });
 
   test("the tile's words", () => {
+    assert.equal(remindersWords(6), "6 new reminders");
+    assert.equal(remindersWords(1), "1 new reminder");
+    assert.equal(REMINDERS_NONE, "All caught up");
     assert.equal(messagesTitle(6), "6 new messages");
     assert.equal(messagesTitle(1), "1 new message");
     assert.equal(messagesTitle(0), "All caught up");

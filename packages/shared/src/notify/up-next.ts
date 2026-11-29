@@ -267,7 +267,18 @@ export function inAppOrder(items: readonly UpNextItem[], slugs: readonly string[
     .map(({ x }) => x);
 }
 
-/** The collapsed tile's first line (founder, 24 Nov): "6 new messages", "1 new message", "All caught up" at none. */
+/** Home's reminders line (round 64): "6 new reminders", "1 new reminder", between "You have" and "today". */
+export function remindersWords(count: number): string {
+  return `${count} new ${count === 1 ? "reminder" : "reminders"}`;
+}
+
+/** What Home's reminders line says with none left (round 64), in the quieter grey. */
+export const REMINDERS_NONE = "All caught up";
+
+/**
+ * The Messages sheet's old tile (founder, 24 Nov): "6 new messages", "1 new message", "All caught up" at none. Home says
+ * `remindersWords` now; this goes once the sheet moves to Notifications.
+ */
 export function messagesTitle(count: number): string {
   if (count <= 0) return "All caught up";
   return `${count} new ${count === 1 ? "message" : "messages"}`;

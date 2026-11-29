@@ -1,31 +1,29 @@
 /**
- * Home's words for a moment, the day first and then the time (the Templates board's round 46b: dayFirst, addedWord,
- * dueWord). One helper for Home's Recently added, its full list and the Messages sheet:
+ * Home's words for a moment (the Templates board: dayFirst, agoWord, dueWord; rounds 46b, 53 and 61):
  *
- *  - added: "Added today, 12:40 pm", "Added yesterday, 9:15 pm", "Added last Friday, 8:15 am", "Added 7th Jan, 8:15 am";
- *  - due: "Due today, 8 pm", "Due tomorrow, 8 pm", "Due 20th Nov, 5 pm", or the day alone with no time;
- *  - overdue: "Overdue, 13th Nov"; done: "Done".
+ *  - ago: how long ago a row was added, "Just now", "10 minutes ago", "3 hours ago", "Yesterday", "4 days ago", then its
+ *    date, "7 Nov" ("7 Nov 2025" in another year);
+ *  - due: "Due today, 8 pm", "Due tomorrow", "Due 20 Nov, 5 pm", or the day alone with no time; "Overdue" alone before
+ *    today; "Done" once done.
  *
- * Times take a colon and days an ordinal here, as the founder wrote them; other times in the app keep their own style
- * (`relativeTime`, `clockTime`). Pure: days are calendar days (YYYY-MM-DD), an instant's read in the app's zone.
+ * Dates are the day and the month with no ordinal ("20 Nov"), and times take a colon ("3:30 pm"); other times in the app
+ * keep their own style (`relativeTime`, `clockTime`). Pure: days are calendar days (YYYY-MM-DD), an instant's read in
+ * the app's zone.
  */
-import { dayKey, timeOfDay } from "./logs/days";
-import { dayWord, monthShort } from "./money/ymd";
+import { dayKey } from "./logs/days";
+import { dayMonth } from "./money/ymd";
 
 const WEEKDAY_NAMES = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 const utc = (day: string) => Date.UTC(Number(day.slice(0, 4)), Number(day.slice(5, 7)) - 1, Number(day.slice(8, 10)));
 /** How many days `to` is after `from`. */
 const daysBetween = (from: string, to: string) => Math.round((utc(to) - utc(from)) / 86_400_000);
 
-/** "7th Jan" */
-export const ordinalDay = (day: string): string => `${dayWord(Number(day.slice(8, 10)))} ${monthShort(day)}`;
-
 /** A lead, a day and a time as one phrase: "Due today, 8 pm"; "Due today" with no time. */
 export const leadDayTime = (lead: string, day: string, time = ""): string => `${lead} ${day}${time ? `, ${time}` : ""}`;
 
 /**
  * `day` against `today`, the day first: "today", "tomorrow", "yesterday", "last Friday" for two to seven days back,
- * else "7th Jan"; after `lead`, with `time` after a comma when there is one.
+ * else "7 Jan"; after `lead`, with `time` after a comma when there is one.
  */
 export function dayFirst(lead: string, day: string, today: string, time = ""): string {
   const days = daysBetween(today, day);
@@ -38,7 +36,7 @@ export function dayFirst(lead: string, day: string, today: string, time = ""): s
           ? "yesterday"
           : days < 0 && days >= -7
             ? `last ${WEEKDAY_NAMES[new Date(utc(day)).getUTCDay()]}`
-            : ordinalDay(day);
+            : dayMonth(day);
   return leadDayTime(lead, word, time);
 }
 
@@ -50,17 +48,32 @@ export function colonClock(time: string): string {
   return `${h % 12 || 12}${m[2] === "00" ? "" : `:${m[2]}`} ${h < 12 ? "am" : "pm"}`;
 }
 
-/** When a row was added (an instant), against `now`: "Added today, 12:40 pm". "" for what isn't a time. */
-export function addedWords(addedAt: Date | string | number, now: Date | string | number): string {
+const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
+
+/**
+ * How long ago a row was added (an instant), against `now` (round 53): "Just now" under a minute, "N minutes ago" under
+ * an hour, "N hours ago" the same day, "Yesterday" the day before, "N days ago" up to seven days back, else its date
+ * ("7 Nov", with the year when it isn't this year's). Days are calendar days in the app's zone. "" for what isn't a time.
+ */
+export function agoWords(addedAt: Date | string | number, now: Date | string | number): string {
   const at = new Date(addedAt);
   const n = new Date(now);
   if (Number.isNaN(at.getTime()) || Number.isNaN(n.getTime())) return "";
-  return dayFirst("Added", dayKey(at), dayKey(n), timeOfDay(at));
+  const minutes = Math.floor((n.getTime() - at.getTime()) / 60_000);
+  if (minutes < 1) return "Just now";
+  if (minutes < 60) return `${plural(minutes, "minute")} ago`;
+  const day = dayKey(at);
+  const today = dayKey(n);
+  const days = daysBetween(day, today);
+  if (days <= 0) return `${plural(Math.floor(minutes / 60), "hour")} ago`;
+  if (days === 1) return "Yesterday";
+  if (days <= 7) return `${days} days ago`;
+  return day.slice(0, 4) === today.slice(0, 4) ? dayMonth(day) : `${dayMonth(day)} ${day.slice(0, 4)}`;
 }
 
 /**
- * When a to-do is due against `today`: "Done" once done; nothing with no day; "Overdue, 13th Nov" before today; else
- * "Due today, 8 pm", "Due tomorrow", "Due 20th Nov, 5 pm".
+ * When a to-do is due against `today`: "Done" once done; nothing with no day; "Overdue" before today; else "Due today,
+ * 8 pm", "Due tomorrow", "Due 20 Nov, 5 pm".
  */
 export function dueWords(
   { date, time, done = false }: { date: string | null; time?: string | null; done?: boolean },
@@ -69,6 +82,9 @@ export function dueWords(
   if (done) return "Done";
   if (!date || !/^\d{4}-\d{2}-\d{2}/.test(date) || !/^\d{4}-\d{2}-\d{2}/.test(today)) return "";
   const day = date.slice(0, 10);
-  if (day < today) return `Overdue, ${ordinalDay(day)}`;
+  if (day < today) return OVERDUE;
   return dayFirst("Due", day, today, time ? colonClock(time) : "");
 }
+
+/** What a to-do past its day says, alone (round 61): Recently added draws it in the late ink. */
+export const OVERDUE = "Overdue";

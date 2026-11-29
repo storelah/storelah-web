@@ -12,6 +12,9 @@ import { dayKey, dayLabel, timeOfDay } from "../logs/days";
 export const claudeConnectUrl = (mcpUrl: string) =>
   `https://claude.ai/customize/connectors?modal=add-custom-connector&connectorName=storelah&connectorUrl=${encodeURIComponent(mcpUrl)}`;
 
+/** Claude itself, to ask it something once it's connected (Home's Ask AI, "Open"). */
+export const CLAUDE_URL = "https://claude.ai/new";
+
 /**
  * Claude's connections among an account's connected AIs: named Claude ("Claude", "Claude Code"), or vouched for by
  * claude.ai. Whether any are left decides Connect Claude's state on the web's app page and the phone's Connect sheet.
