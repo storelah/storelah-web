@@ -22,7 +22,7 @@ export function StackedBarBlock({ node }: BlockProps) {
   const scope = useBound(node);
   const look = useLook();
   const parts = barParts((node.parts ?? []) as Part[], scope);
-  const label = parts.map((p) => `${p.label} ${formatValue(p.amount, "rm")}`).join(", ");
+  const label = parts.map((p) => `${p.label} ${formatValue(p.amount, "rm", scope.currency)}`).join(", ");
   return (
     <View style={styles.bar} accessible accessibilityRole="image" accessibilityLabel={label} testID={node.id}>
       {parts.map((p) => (

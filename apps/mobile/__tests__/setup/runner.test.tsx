@@ -2,6 +2,7 @@
 // sending the answers once with its client key.
 import { act, fireEvent, render, screen } from "@testing-library/react-native";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { StyleSheet } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 
 import { openSetup, useSetupDraft } from "@/features/setup/draft";
@@ -109,6 +110,73 @@ describe("setup", () => {
     fireEvent.press(screen.getByTestId("flow-next"));
     expect(useSetupDraft.getState().answers.salary).toBe(3300);
     expect(mockPush).toHaveBeenCalledWith("/setup/finance/payday");
+  });
+
+  it("names the currency under the salary, ringgit first; a pick changes the prefix, the field's name and its words", async () => {
+    draw("salary");
+    expect(await screen.findByText("What's your salary?")).toBeTruthy();
+    const row = screen.getByTestId("setup-currency-row");
+    expect(row).toHaveTextContent("CurrencyRM · Malaysian ringgit");
+    expect(row.props.accessibilityLabel).toBe("Currency, RM, Malaysian ringgit");
+    expect(screen.getByTestId("flow-money-symbol")).toHaveTextContent("RM");
+    expect(screen.getByTestId("flow-money").props.accessibilityLabel).toMatch(/^Salary in ringgit, /);
+    expect(StyleSheet.flatten(row.props.style)).toMatchObject({
+      minHeight: 44,
+      marginTop: 4,
+      paddingHorizontal: 4,
+      gap: 8,
+    });
+
+    fireEvent.press(row);
+    expect(screen.getByTestId("currency-sheet")).toBeOnTheScreen();
+    // Its title, at the sheet size, and its Close.
+    const title = screen.getAllByText("Currency").find((t) => t.props.accessibilityRole === "header")!;
+    expect(StyleSheet.flatten(title.props.style)).toMatchObject({ fontSize: 22, lineHeight: 28 });
+    expect(screen.getByTestId("currency-sheet-close")).toBeOnTheScreen();
+    const ringgit = screen.getByTestId("currency-MYR");
+    expect(ringgit.props.accessibilityRole).toBe("radio");
+    expect(ringgit.props.accessibilityState).toMatchObject({ checked: true });
+    expect(screen.getByTestId("currency-SGD").props.accessibilityState).toMatchObject({ checked: false });
+    for (const code of ["MYR", "SGD", "USD", "IDR", "THB", "PHP"])
+      expect(screen.getByTestId(`currency-${code}`)).toBeOnTheScreen();
+
+    fireEvent.press(screen.getByTestId("currency-SGD"));
+    expect(screen.queryByTestId("currency-sheet")).toBeNull();
+    expect(useSetupDraft.getState().currency).toBe("SGD");
+    expect(screen.getByTestId("setup-currency-row")).toHaveTextContent("CurrencyS$ · Singapore dollar");
+    expect(screen.getByTestId("flow-money-symbol")).toHaveTextContent("S$");
+    expect(screen.getByTestId("flow-money").props.accessibilityLabel).toMatch(/^Salary in Singapore dollars, /);
+    for (const key of ["4", "9", "9"]) fireEvent.press(screen.getByTestId(`key-${key}`));
+    expect(screen.getByText("At least S$500 a month.")).toBeTruthy();
+  });
+
+  it("sends the currency picked, and Ready writes its figures in it", async () => {
+    jest.useFakeTimers({
+      now: new Date("2026-11-15T01:41:00Z"),
+      doNotFake: ["nextTick", "setImmediate", "queueMicrotask"],
+    });
+    try {
+      draw("ready");
+      await screen.findByTestId("flow-start");
+      act(() => {
+        const { answer, pickCurrency } = useSetupDraft.getState();
+        answer("salary", AINA_ANSWERS.salary);
+        answer("payday", AINA_ANSWERS.payday);
+        answer("commitments", AINA_ANSWERS.commitments);
+        answer("keep", AINA_ANSWERS.keep);
+        pickCurrency("SGD");
+      });
+      expect(screen.getByTestId("flow-figure")).toHaveTextContent("S$33");
+      expect(screen.getByTestId("flow-summary")).toHaveTextContent("CommitmentsS$2,030SavingsS$254SpendingS$1,016");
+      mockApiFetch.mockResolvedValueOnce({ slug: "expenses", name: "Expenses" });
+      await act(async () => {
+        fireEvent.press(screen.getByTestId("flow-start"));
+      });
+      const [, init] = mockApiFetch.mock.calls.find(([p]) => p === "/api/templates/finance/setup")!;
+      expect(JSON.parse(init.body).answers.currency).toBe("SGD");
+    } finally {
+      jest.useRealTimers();
+    }
   });
 
   it("an unknown step says so, with a way back", async () => {
@@ -223,7 +291,8 @@ describe("setup", () => {
       });
       const [path, init] = mockApiFetch.mock.calls.find(([p]) => p === "/api/templates/finance/setup")!;
       expect(path).toBe("/api/templates/finance/setup");
-      expect(JSON.parse(init.body)).toEqual({ answers: AINA_ANSWERS, clientKey: key });
+      // The currency goes beside the answers: ringgit, as none was picked (round 64).
+      expect(JSON.parse(init.body)).toEqual({ answers: { ...AINA_ANSWERS, currency: "MYR" }, clientKey: key });
       expect(useHomeStore.getState().slug).toBe("expenses");
       expect(mockDismissTo).toHaveBeenCalledWith("/apps");
     } finally {

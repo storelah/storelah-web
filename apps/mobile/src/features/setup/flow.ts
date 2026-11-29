@@ -1,6 +1,7 @@
 // The setup runner's pure half (`poc.html` cleanMoney, updateSalary, addDraftCommit, paydayLine): the number pad's digits,
 // what a money step says about them, a list row's checks and words. The phone asks with the shared checks; the server
 // checks it all again (packages/shared/src/templates/setup.ts).
+import { DEFAULT_CURRENCY, type CurrencyCode } from "@storelah/shared/money/currency";
 import { dayMonth, dayWord, yearOf, type MonthDay, type Ymd } from "@storelah/shared/money/ymd";
 import { checkAnswers, type ListRow } from "@storelah/shared/templates/setup";
 import type { SetupStep } from "@storelah/shared/templates/spec";
@@ -26,13 +27,18 @@ export const withCommas = (digits: string): string => (digits ? Number(digits).t
 /** A typed amount as digits only, for a text field that shows commas. */
 export const onlyDigits = (text: string): string => pressKey(text.replace(/\D/g, ""), "");
 
-/** What a money step says about its digits: nothing typed isn't wrong yet, and the idle line is the step's hint. */
+/**
+ * What a money step says about its digits: nothing typed isn't wrong yet, and the idle line is the step's hint. Its words
+ * name the currency picked ("At least S$500 a month."), ringgit unless `currency` says another.
+ */
 export function moneyState(
   step: Pick<MoneyStep, "id" | "answer" | "min" | "max" | "hint" | "title" | "kind">,
   digits: string,
+  currency: CurrencyCode = DEFAULT_CURRENCY,
 ) {
   const amount = digits === "" ? Number.NaN : Number(digits);
-  const checked = checkAnswers({ steps: [step] }, { [step.answer]: amount });
+  const asked: MoneyStep = { ...step, currency: { answer: "currency", choices: [currency], default: currency } };
+  const checked = checkAnswers({ steps: [asked] }, { [step.answer]: amount });
   if (checked.ok) return { ok: true, bad: false, hint: step.hint ?? "", amount };
   return digits === ""
     ? { ok: false, bad: false, hint: step.hint ?? "", amount }
@@ -45,12 +51,13 @@ export function addRowProblem(
   what: string,
   digits: string,
   noName: string,
+  unit = "ringgit",
 ): { field: "what" | "amount"; text: string } | null {
   const name = what.trim();
   if (!name) return { field: "what", text: noName };
   if (rows.some((row) => String(row.what).trim().toLowerCase() === name.toLowerCase()))
     return { field: "what", text: `${name} is already on the list.` };
-  if (digits === "" || Number(digits) < 1) return { field: "amount", text: "Enter an amount in ringgit." };
+  if (digits === "" || Number(digits) < 1) return { field: "amount", text: `Enter an amount in ${unit}.` };
   return null;
 }
 

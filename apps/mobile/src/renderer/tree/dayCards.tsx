@@ -10,9 +10,11 @@ import { Pressable, StyleSheet, View } from "react-native";
 
 import { fillText, formatValue, resolve, type BindScope } from "@storelah/shared/blocks/bind";
 import type { BlockRow } from "@storelah/shared/records/component-data";
+import { currencyOf } from "@storelah/shared/money/currency";
 import { dayWord, type MonthDay } from "@storelah/shared/money/ymd";
 import { shownValue, type TableField } from "@storelah/shared/templates/data-view";
 
+import { CurrencyContext } from "@/lib/currency";
 import { Text } from "@/ui/Text";
 import { COLORS, FONTS, SECONDARY_TEXT } from "@/ui/tokens";
 
@@ -141,12 +143,13 @@ function CommitCard({
   total: string;
 }) {
   const sum = items.reduce((n, { item }) => n + Math.abs(item.amount), 0);
+  const currency = useContext(CurrencyContext);
   return (
     <View style={styles.card} testID="day-commitments">
       <View style={[styles.bought, styles.boughtAll]}>
         {items.map(({ item, key }, i) => {
           const shown = open === key;
-          const amount = formatValue(Math.abs(item.amount), "rmShort");
+          const amount = formatValue(Math.abs(item.amount), "rmShort", currency);
           const last = i === items.length - 1;
           return (
             <View key={key}>
@@ -186,12 +189,12 @@ function CommitCard({
           );
         })}
       </View>
-      <View style={styles.total} accessible accessibilityLabel={`${total}, ${formatValue(sum, "rmShort")}`}>
+      <View style={styles.total} accessible accessibilityLabel={`${total}, ${formatValue(sum, "rmShort", currency)}`}>
         <Text style={styles.totalWords}>{total}</Text>
         <View style={styles.amount}>
           <Sign tone="commit" plus={false} size={18} />
           <Text style={styles.totalWords} tabular testID="day-commitments-total">
-            {formatValue(sum, "rmShort")}
+            {formatValue(sum, "rmShort", currency)}
           </Text>
         </View>
       </View>
@@ -213,6 +216,7 @@ function ItemCard({
   shown: boolean;
 }) {
   const out = item.type === "out";
+  const currency = useContext(CurrencyContext);
   return (
     <View style={styles.card}>
       <Pressable
@@ -231,11 +235,11 @@ function ItemCard({
             <Sign tone={out ? "commit" : "in"} plus={!out && item.amount > 0} size={18} />
             {out || shown ? (
               <Text style={styles.words} tabular>
-                {formatValue(Math.abs(item.amount), "rmShort")}
+                {formatValue(Math.abs(item.amount), "rmShort", currency)}
               </Text>
             ) : (
               <>
-                <Text style={styles.words}>RM</Text>
+                <Text style={styles.words}>{currencyOf(currency).symbol}</Text>
                 <HiddenBar size="small" />
               </>
             )}
@@ -318,13 +322,13 @@ function DayList({ node, day, scope }: BlockProps & { day: Day; scope: BindScope
           <View
             style={styles.total}
             accessible
-            accessibilityLabel={`${String(node.total)}, ${formatValue(day.spent, "rmShort")}`}
+            accessibilityLabel={`${String(node.total)}, ${formatValue(day.spent, "rmShort", scope.currency)}`}
           >
             <Text style={styles.totalWords}>{String(node.total)}</Text>
             <View style={styles.amount}>
               <Sign tone="spend" plus={false} size={18} />
               <Text style={styles.totalWords} tabular testID="day-spent-total">
-                {formatValue(day.spent, "rmShort")}
+                {formatValue(day.spent, "rmShort", scope.currency)}
               </Text>
             </View>
           </View>
@@ -343,7 +347,7 @@ function DayList({ node, day, scope }: BlockProps & { day: Day; scope: BindScope
               <View style={styles.amount}>
                 <Sign tone="spend" plus={false} size={18} />
                 <Text style={styles.words} tabular>
-                  {formatValue(day.spent, "rmShort")}
+                  {formatValue(day.spent, "rmShort", scope.currency)}
                 </Text>
               </View>
               {spent ? (

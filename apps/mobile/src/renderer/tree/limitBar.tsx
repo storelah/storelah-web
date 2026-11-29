@@ -30,8 +30,8 @@ export function LimitBarBlock({ node }: BlockProps) {
   const day = days.find((d) => d.date === pick);
   if (!day || day.limit === null) return null;
   const { over, fill, notch } = limitFill(day.spent, day.limit);
-  const spent = formatValue(day.spent, "rmShort");
-  const limit = formatValue(day.limit, "rmShort");
+  const spent = formatValue(day.spent, "rmShort", scope.currency);
+  const limit = formatValue(day.limit, "rmShort", scope.currency);
   const tip = node.tip as string | undefined;
   return (
     <View style={styles.box} testID={node.id}>

@@ -65,7 +65,7 @@ export function useUpNext(): UpNextItem[] | null {
     () =>
       engines.flatMap((app, i) => {
         const f = facts[i];
-        return f ? [{ appSlug: app.slug, appName: app.name, now: todayValues(f) }] : [];
+        return f ? [{ appSlug: app.slug, appName: app.name, now: todayValues(f), currency: f.state.currency }] : [];
       }),
     [engines, facts],
   );

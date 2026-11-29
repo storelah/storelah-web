@@ -8,6 +8,7 @@ import { bindSummary } from "@storelah/shared/blocks/bind";
 import type { ComponentDataByType } from "@storelah/shared/records/component-data";
 import type { ConfigOf } from "@storelah/shared/registry/components";
 
+import { useAppCurrency } from "@/lib/api/queries/currency";
 import { Text } from "@/ui/Text";
 import { SPACE } from "@/ui/tokens";
 
@@ -26,7 +27,8 @@ function BlocksView({ data, ctx }: ViewProps<ConfigOf<"blocks">, ComponentDataBy
 }
 
 function SummaryCard({ data, ctx }: ViewProps<ConfigOf<"blocks">, ComponentDataByType["blocks"]>) {
-  const { figure, caption, over } = bindSummary(ctx.config.summary, { now: data?.now, read: data?.reads });
+  const currency = useAppCurrency(ctx.slug);
+  const { figure, caption, over } = bindSummary(ctx.config.summary, { now: data?.now, read: data?.reads, currency });
   return (
     <ColorCard testID={`card-${ctx.componentId}`}>
       <Text variant="eyebrow" numberOfLines={2}>

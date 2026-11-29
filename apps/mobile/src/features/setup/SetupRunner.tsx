@@ -7,6 +7,7 @@ import { StyleSheet, View } from "react-native";
 
 import { formatValue } from "@storelah/shared/blocks/bind";
 import { localToday } from "@storelah/shared/format";
+import { currencyOf } from "@storelah/shared/money/currency";
 import { onOrBefore, type MonthDay } from "@storelah/shared/money/ymd";
 import {
   checkAnswers,
@@ -20,6 +21,7 @@ import {
 
 import { specOf } from "@/features/templates/preview";
 import { ApiFailure, failureText } from "@/lib/api/client";
+import { CurrencyContext } from "@/lib/currency";
 import { useTemplate, useTemplateSetup, yoursNow } from "@/lib/api/queries/templates";
 import { LINKS } from "@/lib/links";
 import { useHomeStore } from "@/store/home";
@@ -33,7 +35,17 @@ import { onlyDigits, paydayLine } from "./flow";
 import { GlassBack, NotHere } from "./parts";
 import { DayScreen, ListScreen, MoneyScreen, NumbersScreen, PercentScreen, rangeWords, SummaryScreen } from "./steps";
 
+/** Setup, with every amount in the currency picked so far (round 64). */
 export function SetupRunner({ slug, stepId }: { slug: string; stepId: string }) {
+  const currency = useSetupDraft((s) => s.currency);
+  return (
+    <CurrencyContext.Provider value={currency}>
+      <SetupSteps slug={slug} stepId={stepId} />
+    </CurrencyContext.Provider>
+  );
+}
+
+function SetupSteps({ slug, stepId }: { slug: string; stepId: string }) {
   const router = useRouter();
   const query = useTemplate(slug);
   const spec = query.data ? specOf(query.data.template) : null;
@@ -80,7 +92,12 @@ export function SetupRunner({ slug, stepId }: { slug: string; stepId: string }) 
   const asked = steps.filter((s) => s.kind !== "summary").length;
   const { answers, answer } = draft;
   const values = setupValues(setup, answers);
-  const scope: SetupScope = { answers, values };
+  const { currency } = draft;
+  const scope: SetupScope = { answers, values, currency };
+  // The currency travels beside the answers, under the money step's own name for it.
+  const currencyAsk = steps.find((s) => s.kind === "money" && s.currency);
+  const currencyAnswer = currencyAsk?.kind === "money" ? currencyAsk.currency?.answer : undefined;
+  const sent = currencyAnswer ? { ...answers, [currencyAnswer]: currency } : answers;
   const chrome = {
     onBack: () => router.back(),
     step: step.kind === "summary" ? 0 : at + 1,
@@ -102,7 +119,8 @@ export function SetupRunner({ slug, stepId }: { slug: string; stepId: string }) 
               step={step}
               digits={digits}
               onDigits={onDigits}
-              label="Salary in ringgit"
+              label={`Salary in ${currencyOf(currency).unit}`}
+              onCurrency={step.currency ? draft.pickCurrency : undefined}
               onNext={(amount) => {
                 answer(step.answer, amount);
                 next();
@@ -165,7 +183,7 @@ export function SetupRunner({ slug, stepId }: { slug: string; stepId: string }) 
         />
       );
     case "summary": {
-      const checked = checkAnswers(setup, answers, today);
+      const checked = checkAnswers(setup, sent, today);
       const money = checked.ok ? setupMoney(spec, checked, today) : null;
       // Ready reads the engine's first pay month, so what's left is what's left of it.
       const moneyScope = {
@@ -183,7 +201,7 @@ export function SetupRunner({ slug, stepId }: { slug: string; stepId: string }) 
         setError("");
         draft.markSent();
         start.mutate(
-          { answers, clientKey: draft.clientKey },
+          { answers: sent, clientKey: draft.clientKey },
           {
             onSuccess: (made) => {
               haptic.success();
@@ -221,7 +239,7 @@ export function SetupRunner({ slug, stepId }: { slug: string; stepId: string }) 
             sub={setupText(step.month.sub, moneyScope)}
             calc={setupText(step.month.calc, moneyScope)}
             lead={step.lead}
-            figure={formatValue(setupValue(step.figure, moneyScope), "rm")}
+            figure={formatValue(setupValue(step.figure, moneyScope), "rm", currency)}
             unit={step.unit}
             cta={step.cta}
             loading={start.isPending}
@@ -233,7 +251,7 @@ export function SetupRunner({ slug, stepId }: { slug: string; stepId: string }) 
         <SummaryScreen
           chrome={chrome}
           lead={step.lead}
-          figure={formatValue(setupValue(step.figure, moneyScope), "rm")}
+          figure={formatValue(setupValue(step.figure, moneyScope), "rm", currency)}
           unit={step.unit}
           tip={money ? rangeWords(money.from, money.to, money.days) : ""}
           rows={rows}

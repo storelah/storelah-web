@@ -3,6 +3,7 @@
 import { Pressable, StyleSheet, View, type StyleProp, type ViewStyle } from "react-native";
 
 import { formatValue, valueOf } from "@storelah/shared/blocks/bind";
+import { currencyOf } from "@storelah/shared/money/currency";
 
 import { Text } from "@/ui/Text";
 import { COLORS, FONTS } from "@/ui/tokens";
@@ -45,11 +46,11 @@ export function HiddenAmountBlock({ node }: BlockProps) {
     <View style={styles.row}>
       {shown ? (
         <Text style={styles.big} numberOfLines={1} tabular testID={`${node.id}-shown`}>
-          {formatValue(valueOf(written, scope), node.format as string)}
+          {formatValue(valueOf(written, scope), node.format as string, scope.currency)}
         </Text>
       ) : (
         <View style={styles.covered}>
-          <Text style={styles.big}>RM</Text>
+          <Text style={styles.big}>{currencyOf(scope.currency).symbol}</Text>
           <HiddenBar size="big" />
         </View>
       )}

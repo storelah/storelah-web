@@ -14,6 +14,7 @@ import { formatValue, resolve } from "@storelah/shared/blocks/bind";
 import { dayMonth, monthShort } from "@storelah/shared/money/ymd";
 import { monthCells } from "@storelah/shared/render/calendar";
 
+import { CurrencyContext } from "@/lib/currency";
 import { CapTextScale, Text } from "@/ui/Text";
 import { COLORS, FONTS, SECONDARY_TEXT } from "@/ui/tokens";
 
@@ -46,14 +47,14 @@ export function marksOf(day: Day): { tone: string; plus: boolean }[] {
 /** Whether a date can be tapped: it has come, or has something on it. */
 export const canPick = (day: Day): boolean => day.limit !== null || (day.items ?? []).length > 0;
 
-function itemWords(item: DayItem, showIncome: boolean): string {
+function itemWords(item: DayItem, showIncome: boolean, currency?: string | null): string {
   if (item.type === "in" && !showIncome) return `${item.what}, amount hidden`;
-  return `${item.amount < 0 ? "minus" : item.type === "out" ? "minus" : "plus"} ${formatValue(Math.abs(item.amount), "rmShort")} ${item.what}`;
+  return `${item.amount < 0 ? "minus" : item.type === "out" ? "minus" : "plus"} ${formatValue(Math.abs(item.amount), "rmShort", currency)} ${item.what}`;
 }
 
-function dayLabel(day: Day, showIncome: boolean): string {
-  const items = (day.items ?? []).map((i) => itemWords(i, showIncome));
-  if (day.limit !== null && day.spent > 0) items.push(`spent ${formatValue(day.spent, "rmShort")}`);
+function dayLabel(day: Day, showIncome: boolean, currency?: string | null): string {
+  const items = (day.items ?? []).map((i) => itemWords(i, showIncome, currency));
+  if (day.limit !== null && day.spent > 0) items.push(`spent ${formatValue(day.spent, "rmShort", currency)}`);
   return `${dayMonth(day.date)}${items.length ? `: ${items.join(", ")}` : ""}`;
 }
 
@@ -74,6 +75,7 @@ function Cell({
   bar: boolean;
   today: string;
 }) {
+  const currency = useContext(CurrencyContext);
   const now = day.when === "today";
   const named = first || Number(day.date.slice(8, 10)) === 1;
   const inner = (
@@ -96,7 +98,7 @@ function Cell({
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={dayLabel(day, showIncome)}
+      accessibilityLabel={dayLabel(day, showIncome, currency)}
       accessibilityState={{ selected: on }}
       onPress={onPick}
       style={box}

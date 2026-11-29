@@ -28,6 +28,7 @@ import Svg, { Path } from "react-native-svg";
 
 import { addDays, dayMonth, dayWord, monthName, yearOf, type MonthDay, type Ymd } from "@storelah/shared/money/ymd";
 
+import { useCurrency } from "@/lib/currency";
 import { FloatCard } from "@/ui/FloatCard";
 import { Icon } from "@/ui/Icon";
 import { PickMenu, type PickOption, type WindowRect } from "@/ui/Menu";
@@ -108,6 +109,7 @@ export function Drawer({
   closes = true,
   closeLabel,
   read = false,
+  small = false,
   foot,
   testID,
 }: {
@@ -122,6 +124,8 @@ export function Drawer({
   closeLabel?: string;
   /** Only explains, with nothing to fill in: the reasoning behind a figure, a pay month's figures. */
   read?: boolean;
+  /** Its title at a sheet's smaller size (22/28, the board's `#display .sheet-h .t-title`), as a pick list's. */
+  small?: boolean;
   /**
    * Under the form, outside its scroll: a form's Save (and Delete). With the keyboard up the sheet is cut to the room
    * above it, and the form scrolls while these stay in sight. At rest they sit where the form's last children would.
@@ -136,7 +140,7 @@ export function Drawer({
       <View style={styles.head}>
         <View style={styles.heading}>
           <Text
-            style={[FLOW_TEXT.question, read ? styles.readTitle : null]}
+            style={[FLOW_TEXT.question, read || small ? styles.readTitle : null]}
             numberOfLines={2}
             accessibilityRole="header"
           >
@@ -421,15 +425,16 @@ export function AmountField({
 }) {
   const [focused, setFocused] = useState(false);
   const [whole, cents] = digits.split(".");
+  const { symbol, unit } = useCurrency();
   return (
     <View style={[styles.amount, focused ? styles.typing : null, bad ? styles.bad : null]}>
-      <Text style={styles.amountRm}>RM</Text>
+      <Text style={styles.amountRm}>{symbol}</Text>
       <TextInput
         value={`${withCommas(whole)}${cents === undefined ? "" : `.${cents}`}`}
         onChangeText={(t) => onChange(amountText(t, decimal))}
         keyboardType={decimal ? "decimal-pad" : "number-pad"}
         autoComplete="off"
-        accessibilityLabel="Amount in ringgit"
+        accessibilityLabel={`Amount in ${unit}`}
         placeholder={placeholder}
         placeholderTextColor={COLORS.ink3}
         onFocus={() => setFocused(true)}

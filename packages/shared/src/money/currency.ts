@@ -85,5 +85,13 @@ export const senWriters = (currency?: string | null) => ({
   whole: (sen: number) => senText(sen, { currency, style: "whole" }),
 });
 
+/** Any currency's prefix, as a regular expression's source: "RM ", "S$", "$", "Rp ", "฿", "₱". */
+export const PREFIX_PATTERN = `(?:${CURRENCIES.map((c) => c.prefix.replace(/[$.*+?^()|[\]\\{}]/g, "\\$&")).join("|")})`;
+
 /** Any written amount, as a regular expression's source: one of the prefixes, then the number, a "-" or "−" before either. */
-export const AMOUNT_PATTERN = `[-−]?(?:${CURRENCIES.map((c) => c.prefix.replace(/[$.*+?^()|[\]\\{}]/g, "\\$&")).join("|")})-?[\\d,.]+`;
+export const AMOUNT_PATTERN = `[-−]?${PREFIX_PATTERN}-?[\\d,.]+`;
+
+const WITH_CENTS = new RegExp(`^([-−]?${PREFIX_PATTERN}-?[\\d,]+)\\.\\d+$`);
+
+/** A written amount without its cents, as a poster shows it (the board's Math.floor): "RM 12.40" reads "RM 12", "S$12.99" "S$12". */
+export const wholeAmount = (written: string): string => written.replace(WITH_CENTS, "$1");

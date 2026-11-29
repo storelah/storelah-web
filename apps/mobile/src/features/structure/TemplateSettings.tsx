@@ -9,8 +9,9 @@ import { StyleSheet, View } from "react-native";
 
 import { currentPm } from "@storelah/shared/money/calendar";
 import type { CommandFacts } from "@storelah/shared/money/commands";
+import { currencyLine, senWriters } from "@storelah/shared/money/currency";
 import { sourceAmount } from "@storelah/shared/money/draft";
-import { andList, payMonth, rm } from "@storelah/shared/money/values";
+import { andList, payMonth } from "@storelah/shared/money/values";
 import type { TemplateEngine, TemplateSetup, TemplateSpec } from "@storelah/shared/templates/spec";
 
 import { useClaudeConnected } from "@/features/app/ConnectSheet";
@@ -21,6 +22,7 @@ import { RowDrawer } from "@/features/record/RowDrawer";
 import type { AppBundle } from "@/lib/api/queries/apps";
 import { useMoneyFacts } from "@/lib/api/queries/money";
 import { flattenRows, useCollectionRows } from "@/lib/api/queries/rows";
+import { currencyOfApp } from "@/lib/currency";
 import { fullDate, isoInAppZone } from "@/renderer/tree/days";
 import type { Collection } from "@/renderer/views";
 import { Icon } from "@/ui/Icon";
@@ -176,7 +178,7 @@ export function salaryLine(facts: CommandFacts): string {
   const active = facts.sources.filter((s) => !s.until);
   if (!active.length) return facts.sources.length ? `${andList(facts.sources.map((s) => s.name))} stopped` : "Not set";
   const main = active.find((s) => s.startsPayMonth) ?? active[0];
-  return `RM ${rm(sourceAmount(facts, main))}`;
+  return senWriters(facts.state.currency).whole(sourceAmount(facts, main));
 }
 
 /** One table's rows as the phone holds them, in bytes, scaled to all it holds when only its first pages are read. */
@@ -237,6 +239,9 @@ export function TemplateSettings({
   const add = (col: Collection | undefined) => (canEdit && col ? () => setAdding(col) : undefined);
   const change = (pick: ChangePick) => (canEdit && facts ? () => openChange(pick, config, facts) : undefined);
   const now = facts ? payMonth(facts, currentPm(facts.state, facts.today)) : null;
+  // The app's currency, as setup picked it (round 64): read-only here, as the board has no way to change it.
+  const currency = currencyOfApp(facts?.state, bundle.collections);
+  const say = senWriters(currency);
   const added = (table: string) => {
     const back = takeHubReturn(app.slug);
     if (back) onData?.(table);
@@ -276,14 +281,14 @@ export function TemplateSettings({
             <Tile
               art="house"
               title={NAMES.commits}
-              sub={now ? `RM ${rm(now.commitments)} a month` : null}
+              sub={now ? `${say.whole(now.commitments)} a month` : null}
               onPress={change("commits")}
               testID="settings-commits"
             />
             <Tile
               art="jar"
               title={NAMES.save}
-              sub={now ? `RM ${rm(now.keepAmount)} a month` : null}
+              sub={now ? `${say.whole(now.keepAmount)} a month` : null}
               onPress={change("save")}
               testID="settings-save"
             />
@@ -311,6 +316,7 @@ export function TemplateSettings({
               testID="structure-identity"
             />
           ) : null}
+          {engine ? <Row label="Currency" value={currencyLine(currency)} testID="settings-currency" /> : null}
           <Row label="Template version" value={String(app.templateRevision ?? 1)} testID="settings-version" />
           <Row label="Author" value={AUTHOR} testID="settings-author" />
           <Row label="Created" value={fullDate(isoInAppZone(app.createdAt).slice(0, 10))} testID="settings-created" />

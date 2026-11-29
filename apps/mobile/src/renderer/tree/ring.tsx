@@ -57,7 +57,7 @@ export function RingBlock({ node }: BlockProps) {
   const parts = slices(Array.isArray(points) ? (points as Point[]) : []);
   if (parts.length === 0) return null;
   const labels = choiceLabels(col, config, series);
-  const words = parts.map((p) => `${p.label} ${formatValue(p.amount, "rmShort")}`).join(", ");
+  const words = parts.map((p) => `${p.label} ${formatValue(p.amount, "rmShort", scope.currency)}`).join(", ");
   return (
     <View style={styles.row} testID={node.id}>
       <View
@@ -80,7 +80,7 @@ export function RingBlock({ node }: BlockProps) {
                 strokeWidth={18}
                 strokeDasharray={`${p.dash} ${CIRCUMFERENCE}`}
                 strokeDashoffset={-p.at}
-                onPress={() => showTip(`${p.label}\n${formatValue(p.amount, "rmShort")}`, box.current)}
+                onPress={() => showTip(`${p.label}\n${formatValue(p.amount, "rmShort", scope.currency)}`, box.current)}
               />
             ))}
           </G>
@@ -95,7 +95,7 @@ export function RingBlock({ node }: BlockProps) {
             key={label}
             color={shadeFor(label, labels, look.scale)}
             label={<Text style={styles.words}>{label}</Text>}
-            figure={keyFigure(amount, "rmShort")}
+            figure={keyFigure(amount, "rmShort", scope.currency)}
           />
         ))}
       </View>

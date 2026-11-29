@@ -8,12 +8,15 @@ import { formatValue } from "@storelah/shared/blocks/bind";
 import { rmExact } from "@storelah/shared/money/values";
 import { dayMonth, dayWord, type MonthDay, type Ymd } from "@storelah/shared/money/ymd";
 import type { ListRow } from "@storelah/shared/templates/setup";
+import type { CurrencyCode } from "@storelah/shared/money/currency";
 
+import { useCurrency, useMoney } from "@/lib/currency";
 import { Icon } from "@/ui/Icon";
 import { PressableScale } from "@/ui/Pressable";
 import { Text } from "@/ui/Text";
 import { COLORS, FONTS, SECONDARY_TEXT, useLook } from "@/ui/tokens";
 
+import { CurrencyPicker } from "./currency";
 import { AmountField, DateField, DayField, Drawer, Field } from "./Drawer";
 import {
   addRowProblem,
@@ -61,6 +64,7 @@ export function MoneyScreen({
   digits,
   onDigits,
   label,
+  onCurrency,
   onNext,
 }: {
   chrome: Chrome;
@@ -70,9 +74,12 @@ export function MoneyScreen({
   digits: string;
   onDigits: (digits: string) => void;
   label: string;
+  /** Setup's first salary: the currency row under the hint. A change of numbers has none, as the board's repeat and edit. */
+  onCurrency?: (code: CurrencyCode) => void;
   onNext: (amount: number) => void;
 }) {
-  const state = moneyState(step, digits);
+  const { code } = useCurrency();
+  const state = moneyState(step, digits, code);
   return (
     <FlowScreen
       {...chrome}
@@ -82,6 +89,7 @@ export function MoneyScreen({
       <Question title={title} sub={sub} />
       <MoneyField shown={withCommas(digits)} bad={state.bad} label={label} />
       <Hint text={state.hint} bad={state.bad} testID="flow-hint" />
+      {onCurrency ? <CurrencyPicker onPick={onCurrency} /> : null}
       <View style={styles.grow} />
       <Keypad onKey={(key) => onDigits(pressKey(digits, key))} />
     </FlowScreen>
@@ -155,9 +163,10 @@ function RowSheet({
   const [day, setDay] = useState<MonthDay>(row.day as MonthDay);
   const [until, setUntil] = useState<Ymd | null>(typeof row.until === "string" ? row.until : null);
   const [problem, setProblem] = useState<{ field: string; text: string } | null>(null);
+  const { unit } = useCurrency();
   const save = () => {
     if (digits === "" || Number(digits) < 1)
-      return setProblem({ field: "amount", text: "Enter an amount in ringgit." });
+      return setProblem({ field: "amount", text: `Enter an amount in ${unit}.` });
     if (until && floor && until < floor) return setProblem({ field: "until", text: "It can't end before it starts." });
     const { until: _gone, ...rest } = row;
     onSave({ ...rest, amount: editedAmount(stored, digits), day, ...(until ? { until } : {}) });
@@ -234,9 +243,10 @@ export function ListScreen({
   const out = rowsTotal(rows);
   const left = tally.from - out;
   const short = left <= 0;
+  const currency = useCurrency();
 
   const add = () => {
-    const found = addRowProblem(rows, what, digits, noName);
+    const found = addRowProblem(rows, what, digits, noName, currency.unit);
     if (found) return setProblem(found);
     onRows([...rows, { what: what.trim(), amount: Number(digits), day }]);
     setWhat("");
@@ -263,7 +273,7 @@ export function ListScreen({
             key={String(row.what)}
             onPress={() => setEditing(i)}
             accessibilityRole="button"
-            accessibilityLabel={`${row.what}, RM ${exact(Number(row.amount))}`}
+            accessibilityLabel={`${row.what}, ${currency.prefix}${exact(Number(row.amount))}`}
             style={[styles.row, i === rows.length - 1 ? null : styles.rowLine]}
             testID={`flow-row-${i}`}
           >
@@ -310,10 +320,10 @@ export function ListScreen({
             setDigits(onlyDigits(t));
             if (problem) setProblem(null);
           }}
-          placeholder="RM"
+          placeholder={currency.symbol}
           placeholderTextColor={SECONDARY_TEXT}
           keyboardType="number-pad"
-          accessibilityLabel="Amount in ringgit"
+          accessibilityLabel={`Amount in ${currency.unit}`}
           style={[styles.addInput, styles.addAmount, problem?.field === "amount" ? styles.addBad : null]}
           testID="flow-add-amount"
         />
@@ -541,6 +551,7 @@ export function NumbersScreen({
   error: string;
 }) {
   const look = useLook();
+  const money = useMoney();
   const color = (tone: NumbersPart["tone"]) =>
     tone === "commit" ? COLORS.calCommit : tone === "save" ? look.accent : COLORS.calSpend;
   const shown = parts.filter((p) => p.amount > 0);
@@ -557,7 +568,7 @@ export function NumbersScreen({
         <View
           accessible
           accessibilityRole="image"
-          accessibilityLabel={`${over}: ${parts.map((p) => `${p.label} ${formatValue(p.amount, "rm")}`).join(", ")}`}
+          accessibilityLabel={`${over}: ${parts.map((p) => `${p.label} ${money.format(p.amount, "rm")}`).join(", ")}`}
           style={styles.salary}
         >
           <View style={styles.span}>
@@ -581,7 +592,7 @@ export function NumbersScreen({
                 <Text style={styles.salaryLabel}>{p.label}</Text>
               </View>
               <Text style={styles.salaryValue} tabular>
-                {formatValue(p.amount, "rm")}
+                {money.format(p.amount, "rm")}
               </Text>
             </View>
           ))}

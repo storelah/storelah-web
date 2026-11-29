@@ -6,6 +6,7 @@ import { useRef } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 
 import { formatValue, holds, plainText, resolve, valueOf, type BindScope } from "@storelah/shared/blocks/bind";
+import { currencyOf } from "@storelah/shared/money/currency";
 
 import { Text } from "@/ui/Text";
 import { COLORS, FONTS, SECONDARY_TEXT, useLook } from "@/ui/tokens";
@@ -32,8 +33,12 @@ type Row = {
   if?: unknown;
 };
 
-/** The figure in a swatch key: its number alone, because the swatch has said what it is. */
-export const keyFigure = (value: unknown, format?: string): string => formatValue(value, format).replace(/^RM /, "");
+/** The figure in a swatch key: its number alone, without its currency, because the swatch has said what it is. */
+export function keyFigure(value: unknown, format?: string, currency?: string | null): string {
+  const written = formatValue(value, format, currency);
+  const { prefix } = currencyOf(currency);
+  return written.startsWith(prefix) ? written.slice(prefix.length) : written;
+}
 
 function Label({ row, scope }: { row: Row; scope: BindScope }) {
   const showTip = useTip();
@@ -69,12 +74,12 @@ function ListRow({ row, scope }: { row: Row; scope: BindScope }) {
       <View style={styles.listValue}>
         {hidden ? (
           <>
-            <Text style={styles.listFigure}>RM</Text>
+            <Text style={styles.listFigure}>{currencyOf(scope.currency).symbol}</Text>
             <HiddenBar size="small" />
           </>
         ) : (
           <Text style={styles.listFigure} tabular>
-            {formatValue(valueOf(written, scope), row.format)}
+            {formatValue(valueOf(written, scope), row.format, scope.currency)}
           </Text>
         )}
         {row.eye && row.hiddenUnless ? (
@@ -98,12 +103,12 @@ function SignedRow({ row, scope }: { row: Row; scope: BindScope }) {
         {amount ? <Sign tone={row.tone} plus={row.sign === "plus"} size={18} /> : null}
         {hidden ? (
           <>
-            <Text style={styles.words}>RM</Text>
+            <Text style={styles.words}>{currencyOf(scope.currency).symbol}</Text>
             <HiddenBar size="small" />
           </>
         ) : (
           <Text style={styles.words} tabular>
-            {formatValue(Math.abs(amount), row.format)}
+            {formatValue(Math.abs(amount), row.format, scope.currency)}
           </Text>
         )}
       </View>
@@ -142,7 +147,7 @@ function SwatchKeyRow({ row, scope }: { row: Row; scope: BindScope }) {
     <SwatchRow
       color={toneColor(row.tone, look)}
       label={<Label row={row} scope={scope} />}
-      figure={keyFigure(raw, row.format)}
+      figure={keyFigure(raw, row.format, scope.currency)}
       bad={typeof raw === "number" && raw < 0}
     />
   );
@@ -161,7 +166,7 @@ function SeriesKey({ node, scope }: BlockProps & { scope: BindScope }) {
           key={label}
           color={shadeFor(label, labels, look.scale)}
           label={<Text style={styles.words}>{label}</Text>}
-          figure={keyFigure(amount, (node.format as string) ?? "rmShort")}
+          figure={keyFigure(amount, (node.format as string) ?? "rmShort", scope.currency)}
         />
       ))}
     </View>
