@@ -1,6 +1,6 @@
 // The setup runner, on the Expenses fixture: empty to start, checked as she goes, the engine's figure on Ready, and Start
 // sending the answers once with its client key.
-import { act, fireEvent, render, screen } from "@testing-library/react-native";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { StyleSheet } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
@@ -255,7 +255,7 @@ describe("setup", () => {
     expect(useSetupDraft.getState().answers.keep).toBe(40);
   });
 
-  it("Your numbers comes from the engine, and Start sends once then opens Home on the app", async () => {
+  it("Your numbers comes from the engine, and Start sends once then lands on the Shelf", async () => {
     jest.useFakeTimers({
       now: new Date("2026-11-15T01:41:00Z"),
       doNotFake: ["nextTick", "setImmediate", "queueMicrotask"],
@@ -285,6 +285,8 @@ describe("setup", () => {
       expect(screen.getByText("a day")).toBeTruthy();
 
       const key = useSetupDraft.getState().clientKey;
+      // Home was left on an app's Home page (a capture decided for To-do): Start still lands on the Shelf.
+      act(() => useHomeStore.getState().select("todo"));
       mockApiFetch.mockResolvedValueOnce({ slug: "expenses", name: "Expenses" });
       await act(async () => {
         fireEvent.press(screen.getByTestId("flow-start"));
@@ -293,11 +295,36 @@ describe("setup", () => {
       expect(path).toBe("/api/templates/finance/setup");
       // The currency goes beside the answers: ringgit, as none was picked (round 64).
       expect(JSON.parse(init.body)).toEqual({ answers: { ...AINA_ANSWERS, currency: "MYR" }, clientKey: key });
-      expect(useHomeStore.getState().slug).toBe("expenses");
+      // The Shelf, the new app's poster on it: no app Home page (Expenses' README, "Template page → setup → Home").
+      expect(useHomeStore.getState().appsPage).toBe(true);
       expect(mockDismissTo).toHaveBeenCalledWith("/apps");
+      expect(mockPush).not.toHaveBeenCalledWith(expect.stringMatching(/^\/apps\//));
     } finally {
       jest.useRealTimers();
     }
+  });
+
+  it("a Start refused as already set up (409) lands on the Shelf, where theirs is", async () => {
+    draw("ready");
+    await screen.findByTestId("flow-start");
+    act(() => {
+      const { answer } = useSetupDraft.getState();
+      answer("salary", AINA_ANSWERS.salary);
+      answer("payday", AINA_ANSWERS.payday);
+      answer("commitments", AINA_ANSWERS.commitments);
+      answer("keep", AINA_ANSWERS.keep);
+      useHomeStore.getState().select("todo");
+    });
+    mockApiFetch.mockImplementation(async (path: string) => {
+      if (path === "/api/templates/finance/setup") throw new ApiFailure(409, "error", "You already have Expenses.");
+      return { template, warnings: [], yours: { slug: "expenses", name: "Expenses" } };
+    });
+    await act(async () => {
+      fireEvent.press(screen.getByTestId("flow-start"));
+    });
+    await waitFor(() => expect(mockDismissTo).toHaveBeenCalledWith("/apps"));
+    expect(useHomeStore.getState().appsPage).toBe(true);
+    expect(screen.queryByTestId("flow-error")).toBeNull();
   });
 
   it("a refusal from the server stays on Ready, in its words", async () => {

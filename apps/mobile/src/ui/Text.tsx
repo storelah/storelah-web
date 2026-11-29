@@ -1,5 +1,11 @@
 import { createContext, useContext, type ReactNode } from "react";
-import { StyleSheet, Text as RNText, type TextProps as RNTextProps, type TextStyle } from "react-native";
+import {
+  StyleSheet,
+  Text as RNText,
+  useWindowDimensions,
+  type TextProps as RNTextProps,
+  type TextStyle,
+} from "react-native";
 
 import { useDisplayPrefs } from "./display-prefs";
 import { FONTS, TEXT, TEXT_TONE, textColor, useAppTheme, useInk, type TextRole, type Tone } from "./tokens";
@@ -43,6 +49,17 @@ const ScaleCap = createContext<number | undefined>(undefined);
 /** Holds every house Text inside to `max` times its size under Dynamic Type (a Text's own maxFontSizeMultiplier wins). */
 export function CapTextScale({ max = TEXT_SCALE_CAP, children }: { max?: number; children: ReactNode }) {
   return <ScaleCap.Provider value={max}>{children}</ScaleCap.Provider>;
+}
+
+/**
+ * How many times its size a house Text here is drawn under Dynamic Type: the system's font scale, held to the
+ * CapTextScale around it. React Native scales a Text's fontSize and lineHeight by it, so a view placed against the words
+ * (a drawn underline) scales its offsets by it too.
+ */
+export function useTextScale(): number {
+  const { fontScale } = useWindowDimensions();
+  const cap = useContext(ScaleCap);
+  return cap ? Math.min(fontScale, cap) : fontScale;
 }
 
 /**
