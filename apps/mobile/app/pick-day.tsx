@@ -6,7 +6,7 @@ import { useNotificationsOnBand } from "@/features/logs/ground";
 import { useNotificationsDay } from "@/store/notifications-day";
 import { DarkInkProvider } from "@/ui/tokens";
 
-// Notifications' "Pick a day" sheet (formSheet, registered in features/shell/RootStack.tsx), on Notifications' own
+// Notifications' "Pick a day" sheet (formSheet, registered in features/shell/RootStack.tsx; the board's v88 n-date), on Notifications' own
 // ground: the page's white in light mode, the band's dark in dark mode. It shows the days the list handed it (store/notifications-day.ts) and hands back the day picked, then closes;
 // opened cold there is nothing behind it, so it replaces itself with Notifications.
 export default function PickDayScreen() {

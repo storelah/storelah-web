@@ -157,7 +157,7 @@ export function DayPicker({
               style={styles.cell}
             >
               <View
-                testID={on ? "pick-day-focus" : isToday ? "pick-day-today" : undefined}
+                testID={on ? "pick-day-focus" : isToday ? "pick-day-today" : gone ? undefined : "pick-day-ahead"}
                 style={[
                   styles.num,
                   on ? { backgroundColor: mark.focusBg } : aside ? { backgroundColor: mark.asideBg } : null,
