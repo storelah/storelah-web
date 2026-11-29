@@ -62,9 +62,6 @@ export function listBadge(tone: unknown, ground: string = COLORS.surface): { col
   return { color: toneColor(tone), backgroundColor: mixHex(fill, ground, LIST_TINT) };
 }
 
-/** A to-do's time on a soft grey badge (`poc.html` `.tbadge`, 7% ink over the card's grey). */
-const TIME_BADGE = mixHex(COLORS.ink, COLORS.surface, 0.07);
-
 export type DayLook = {
   /** Today's circle, a tick's fill (`--c-spent`). */
   today: string;
@@ -74,7 +71,6 @@ export type DayLook = {
   picked: string;
   /** The month's weekday bar: 10% of it over the card's grey (`.tcal .cal-wd`). */
   weekdays: string;
-  timeBadge: string;
   /** The week's Today button: 14% of it over white (`poc.html` v70 `.wk-today`). */
   chip: string;
   /** The tree button while its list is grouped: 16% of it over white (`.tsort[aria-pressed="true"]`). */
@@ -92,7 +88,6 @@ export function dayLook(look: AppLook): DayLook {
       todayInk: look.accentInk,
       picked: mixHex(look.accent, COLORS.bg, 0.12),
       weekdays: mixHex(look.accent, COLORS.surface, 0.1),
-      timeBadge: TIME_BADGE,
       chip: mixHex(look.accent, COLORS.bg, 0.14),
       grouped: mixHex(look.accent, COLORS.bg, 0.16),
     };
