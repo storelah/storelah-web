@@ -192,7 +192,7 @@ function MoreButton({ open, onPress, testID }: { open: boolean; onPress: () => v
     >
       <Text style={styles.moreWords}>{open ? "Show less" : "Show more"}</Text>
       <Animated.View style={turned}>
-        <ChevronDownGlyph color={SECONDARY_TEXT} />
+        <ChevronDownGlyph color={COLORS.ink2} />
       </Animated.View>
     </Pressable>
   );
@@ -302,9 +302,9 @@ export function PreviewSkeleton({ app, onClose, testID }: { app: string; onClose
 const styles = StyleSheet.create({
   // `.sheet-up.read.sv`: 16 in at the sides, nothing above the band, 20 under it.
   sheet: { flexShrink: 1, minHeight: 0, paddingHorizontal: 16, gap: 20 },
-  // `.sv-band`: the sheet's full width and its round top, 8 above the grabber, 12 under the bar.
+  // `.sv-band`: the sheet's full width and its round top, 8 above the grabber, 4 under the grabber, 12 under the bar.
   band: {
-    gap: 6,
+    gap: 4,
     marginHorizontal: -16,
     paddingTop: 8,
     paddingHorizontal: 16,
