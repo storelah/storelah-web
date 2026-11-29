@@ -26,7 +26,10 @@ export function Segmented<T extends string>({
   large?: boolean;
   compact?: boolean;
   onPaper?: boolean;
-  /** On the header: its palette's track, so the white words read 4.5:1 on it (ON_PAPER.track when not given). */
+  /**
+   * On the header: its palette's track, so the white words read 4.5:1 on it (ON_PAPER.track when not given). Off it, a
+   * well other than the grey (a calendar's switch on a card's grey).
+   */
   track?: string;
   testID?: string;
 }) {
@@ -37,7 +40,7 @@ export function Segmented<T extends string>({
         styles.well,
         large ? styles.wellLarge : null,
         compact ? styles.wellCompact : null,
-        { backgroundColor: onPaper ? (track ?? ON_PAPER.track) : ink.surface },
+        { backgroundColor: onPaper ? (track ?? ON_PAPER.track) : (track ?? ink.surface) },
       ]}
       accessibilityRole="tablist"
       testID={testID ?? "segmented"}

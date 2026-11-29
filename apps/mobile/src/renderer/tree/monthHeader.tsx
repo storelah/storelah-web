@@ -297,6 +297,8 @@ function TitleArrow({
   back: boolean;
 }) {
   const color = on ? COLORS.ink : COLORS.ink3;
+  // On a card's grey the board's grey would vanish: white there, as `.wk-sw` on a card.
+  const onCard = useContext(OnCardContext);
   return (
     <Pressable
       accessibilityRole="button"
@@ -306,6 +308,7 @@ function TitleArrow({
       onPress={onPress}
       style={({ pressed }) => [
         styles.titleArrow,
+        onCard ? styles.cardArrow : null,
         on ? null : styles.titleArrowOff,
         pressed ? styles.titleArrowDown : null,
       ]}
@@ -323,6 +326,7 @@ function TitleHeader({ node, scope, title }: BlockProps & { scope: BindScope; ti
   const unit = useUnit();
   const views = node.views as Views | undefined;
   const [view, setView] = useStateValue(views?.state);
+  const onCard = useContext(OnCardContext);
   const { to } = (scope.page ?? {}) as { to?: string };
   const words = node.year && to ? withYear(title, to, today) : title;
   const options = views?.options.map((o) => ({ value: o.key, label: o.label })) ?? [];
@@ -366,7 +370,14 @@ function TitleHeader({ node, scope, title }: BlockProps & { scope: BindScope; ti
       </View>
       {views && options.length ? (
         <View style={styles.views}>
-          <Segmented compact options={options} value={shown} onChange={(v) => setView(v)} testID="cal-view-switch" />
+          <Segmented
+            compact
+            options={options}
+            value={shown}
+            onChange={(v) => setView(v)}
+            track={onCard ? COLORS.surface2 : undefined}
+            testID="cal-view-switch"
+          />
         </View>
       ) : null}
     </View>

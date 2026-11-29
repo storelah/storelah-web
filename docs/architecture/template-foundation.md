@@ -417,10 +417,13 @@ Everything below is drawn on mobile, except that `taskRows` has only its schema 
 | | "Why RM 21 a day" and its reasoning, two sentences with each figure a chip | `sheet`, `lines` with `style: "sentence"` (older builds: `reveal`) |
 | | Chart pager | `pager` |
 | | Columns, the planned zone, grey forecast bars, today's forecast behind it, Actual and Forecast, tips | `dayColumns` with `zone`, `forecast`, `futureCaption`, `legend` |
-| Calendar | **15** large over "November 2026", ‹ › stepping the pay months (revision 3) | `monthHeader` with `size: "cycle"` (`day` over a pay month; older builds: its name), `pick` |
+| Calendar | "25 Oct – 24 Nov" (the year when it ends in another) on one row with ‹ › of 32 pt, then "Heatmap \| Activity" (revision 8) | `monthHeader` with `size: "title"`, `year`, `views` (a text state, `calView`; older builds: the plain row of `text`) |
+| | Revision 3 to 7: **15** large over "November 2026", ‹ › stepping the pay months | `monthHeader` with `size: "cycle"` (`day` over a pay month; older builds: its name), `pick` |
 | | Moved note, ended lines | `note` |
-| | Weekday bar, grid, month names, today, marks, selected date, the key under it | `payCalendar` with `weekdays: "bar"`, `key` |
-| | **14th November**, white cards opening in place, every thing bought over "Total spent", "Nothing spent" | `dayCards` with `head`, `spentRows` (a `days` read, rows tap `openRow`), `total` |
+| | "Mon" to "Sun", 48 pt cells, the day in focus on a soft blue disc, today aside; Heatmap: a fill by spend over the daily plan, its key "Spent of daily plan:"; Activity: a dot each for money in, commitments and spending, their key (revision 8) | `payCalendar` with `weekdays: "plain"`, `view`, `heat` (`per`, `steps`, `label`, `words`), `key` |
+| | Revision 3 to 7: weekday bar, grid, month names, today, marks, selected date, the key under it | `payCalendar` with `weekdays: "bar"`, `key` |
+| | A tapped day in a sheet: "Today" or "Sunday" over "25 October", money in over "● Total salary" (or "Total money in"), commitments over "● Total commitments", every thing bought over "● Total spent", "Nothing spent", "Nothing on this day" (revision 8) | `dayCards` with `in: "sheet"`, `today`, `salaryTotal`, `moneyTotal`, `nothing`, `spentRows`, `total`, `commitTotal` (older builds: inline) |
+| | Revision 3 to 7: **14th November**, white cards opening in place, every thing bought over "Total spent", "Nothing spent" | `dayCards` with `head`, `spentRows` (a `days` read, rows tap `openRow`), `total` |
 | Salary breakdown | `RM ▒▒▒▒` and eye | `hiddenAmount` |
 | | Commitments, Spent, Kept bar | `stackedBar` |
 | | Its key and tap details | `keyRows` |
@@ -430,13 +433,17 @@ Everything below is drawn on mobile, except that `taskRows` has only its schema 
 | | `Spent ›` to Daily spending, its darker pick and `Sun 8 Nov · RM 38 ✕`, the dotted line | `dayCards` `spentTap`, `dayColumns` `pick`, `line` |
 | | "Daily limit", `RM 42 / RM 32.77`, bar and notch | `limitBar` |
 | To-do's summary | "You have **1 overdue item** and **4 due today**.", each count a button; "You're all caught up this week."; or "Start by creating your first to-do" / "Nothing coming up", "Speak into the app" and the wave | `dueSentence` (revision 3, on Home too; revision 2: `dueSummary`, the app page only) with `sets`, `ahead` and the text state `set`, over the week's card |
-| To-do's week | **November**, "This week" under it, ‹ › of 32 px | `monthHeader` with `size: "page"`, `sub`, over the page's `title` and `range` |
+| To-do's week | "This week" or "16 – 22 Nov" alone on the row of ‹ ›, Today away from this week (revision 8) | `monthHeader` with `size: "title"`, `today`, over the page's `range` |
+| | Revision 2 to 7: **November**, "This week" under it, ‹ › of 32 px | `monthHeader` with `size: "page"`, `sub`, over the page's `title` and `range` |
 | | Seven tiles, four a row: the day, "2 Work" and "2 Personal" in grey, or a tick; Today's badge on its corner; the picked one tinted; a dot per week of the month | `weekTiles`, with tones `list1` and `list2`, `set` and `dots` |
 | | "Today 15th Nov" folding open, then Work's to-dos and Personal's: tick, title, type, time badge | `dayList` (rows tap `openRow`, ticks `toggleDone`) |
 | | In its place, a set: "Overdue", "Today", "Tomorrow" or "This week", "4 to-dos", its to-dos by day (no day over a one-day set's), "Work · Task" under each | `dayList` with `sets`, `set`, `tomorrow`, `one`, `many`, `allDone` |
-| To-do's month | **15** large, "November 2026" under it, ‹ › level with it | `monthHeader` with `size: "day"`, `pick` (older builds: "This November" with its `key`) |
-| | Weekday bar, grid with the months either side left empty, today, a badge per list under each date, the picked date, the key under it | `monthGrid` with `key` |
-| | **15th November** to-dos, a card per list ("2 to do" or "All done") opening into its rows | `listCards` |
+| To-do's month | "November" (" 2027" when it isn't this year) on one row with ‹ › (revision 8) | `monthHeader` with `size: "title"`, `year` |
+| | Revision 2 to 7: **15** large, "November 2026" under it, ‹ › level with it | `monthHeader` with `size: "day"`, `pick` (older builds: "This November" with its `key`) |
+| | Each date shaded by how many of its to-dos are left (1 to 5+), the date marks, the key "To-dos 1 2 3 4 5+" (revision 8) | `monthGrid` with `shade` (`label`, `steps`) |
+| | Revision 2 to 7: weekday bar, grid with the months either side left empty, today, a badge per list under each date, the picked date, the key under it | `monthGrid` with `key` |
+| | A tapped date in a sheet: one list in time order with its ticks, or "You're free today", "You're free tomorrow", "You're free", "Nothing was due", and from today on "Add a to-do" on that date (revision 8) | `listCards` with `in: "sheet"`, `today`, `free`, `add` (older builds: inline) |
+| | Revision 2 to 7: **15th November** to-dos, a card per list ("2 to do" or "All done") opening into its rows | `listCards` |
 | To-do's Home | "Recently added": every to-do, newest added first, how long ago, when it's due | Fixed, fed by `layout.home.recent` over `layout.lists` |
 | Any card | Layout | `card`, `stack`, `row`, `text` |
 | | A to-do list with its check | `taskRows`, on today's `TaskRow` |
@@ -503,6 +510,21 @@ Revision 5 (prototype v70, the board's rounds 29 to 35) added, with no `since` (
 that brings it back; `dayList`'s `group` (a bool `state`, the button's `label`, `other`), a tree button grouping the
 day's checklist by list and its `subField`; and `dayCards`' `commitTotal`, the day's commitments as one card over
 "Total commitments". Each table's `data` gained `view`, a row's preview before its form (section 11).
+
+Revision 8 (the board's v88, rounds 59 to 66: one calendar spec for Expenses' calendar and To-do's month) added, with no
+`since` (an older build ignores each, `CATALOGUE_VERSION` and `DRAWN_CATALOGUE` stay 5): `monthHeader`'s `size:
+"title"`, one row of `text` on the middle of ‹ › with no large day and no key, which a build that doesn't know it draws as
+its plain row of `text` and ‹ ›, its `year` (the page's end year when it isn't today's) and `views` (a switch under the
+row setting a text state: Expenses' "Heatmap | Activity", `calView`, which `resetPeriods` puts back to the Heatmap each
+time the page opens); `payCalendar`'s `weekdays: "plain"`, `view` and `heat` (a day's fill by what it spent over
+`$page.perDay`: below `steps[0]` step 1, up to and including `steps[1]` step 2, past it step 3, the ratio rounded to 3
+decimals, a plan of nothing counting as step 3; `render/calendar.ts` heatStep), which an older build draws as revision 1's
+letters with the signs and their key; `monthGrid`'s `shade` (how many to-dos are left on a date, 1 to 5 or more); and
+`in: "sheet"` on `dayCards` and `listCards`, the day tapped in a sheet rather than under the grid (an older build draws it
+inline), with their words: `today`, `salaryTotal`, `moneyTotal` and `nothing` on Expenses' day, `today`, `free` and `add`
+on To-do's. The money engine marks an item of money in that the source starting the pay month posted or will post
+(`salary`), for "Total salary". The headers lose their ordinals: To-do's inline head reads `dayMonth`, and Expenses' sheet
+has none. The board's one-row week strip is not part of revision 8.
 
 **Fixed behaviour the config doesn't carry.**
 

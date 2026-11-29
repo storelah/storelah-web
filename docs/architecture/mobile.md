@@ -247,6 +247,55 @@ Home (`features/home/HomeScreen.tsx`) shows one of two things, by the Home store
 
 **Previews float** (`ui/FloatCard.tsx`, `features/setup/Drawer.tsx` `DrawerShell card`). `RowDrawer`'s preview is drawn in a floating card; Edit turns `card` off in the same Modal, so the form rises as a drawer over the same scrim. The card grows from the row that was pressed: `PressableScale` notes its own window rect as a press commits (`ui/last-press.ts`): its laid-out size placed by the tap's own event, the finger's place on the screen less its place in the view, on the UI thread, so the rect is there before the press is heard and no measuring call is made per press and the card takes it once on its first layout; with none (a row that isn't a `PressableScale`, or coming back from the form) it grows from a little smaller and lower. A `Gesture.Pan` on the card closes it past 70 pt down, only from the top of what scrolls inside. The loading shape floats too; the read-only "row the app added" sheet and locked rows stay drawers.
 
+## The calendars (2026-11-30, `poc.html` v88, rounds 59 to 66)
+
+Revision 8 of both templates (`template-foundation.md` section 3): Expenses' calendar and To-do's month drawn to one
+calendar spec, each change an attribute an older build ignores (a revision 7 tree still draws: `packages/shared/test/
+expenses-r7.ts` and `todo-r7.ts` keep it, and its tests run on them). Apps take it in place at release
+(`templates:upgrade`).
+
+- **The head** (`monthHeader` `size: "title"`): one row, the title 500 14/20 on the middle of ‹ › (32 pt, 8 apart, round
+  10, on `surface`; with nowhere to go, no fill and the chevron faint; 20 pt chevrons at 1.25, `icons.tsx`'s `stroke`).
+  Expenses says the pay month's dates ("25 Oct – 24 Nov", with the year when it ends in another than today's), To-do's
+  month its name ("November", "January 2027"), To-do's week its name alone ("This week", "16 – 22 Nov") with Today
+  away from it. Expenses' second row is "Heatmap | Activity" (`views`, `renderer/blocks/Segmented.tsx` `compact`:
+  32 high, testID `cal-view-switch`) on the text state `calView`, which `resetPeriods` puts back to the Heatmap each
+  time the page opens fresh, and leaves as it was coming back from a preview or a pushed screen.
+- **The grid** (`renderer/tree/calendarGrid.tsx`, used by `payCalendar` `weekdays: "plain"` and `monthGrid` `shade`):
+  "Mon" to "Sun" with no fill, whole weeks of 48 pt cells 4 apart, round 8, the date 500 13/16 tabular 16 from the top,
+  a day still to come in the quiet grey, the days of the months either side empty. The day in focus (the one picked,
+  else today on its page) sits on `DATE_MARK`'s soft blue disc of 24 pt; while another day is picked, today sits on the
+  grey, or on the page's own colour on a filled cell or on a card's grey. Today's number is SemiBold in every state, a
+  picked day's Medium. No rings or outlines: the board's keyboard focus rings have no touch counterpart on iOS.
+- **Fills** (`ui/tokens.ts` `CalendarInk`, `calendarInkOf(look)`, `useCalendarInk`): Expenses' Heatmap in its cyans,
+  To-do's five oranges, the bright blue for any other app; Activity's dots (money in, commitments, spending); a key
+  swatch's ring. Light and dark, by `useSchemed`; keyed on the look, so no look gains a field.
+- **Expenses' Heatmap** (the default): a day's step by what it spent over the pay month's `perDay`
+  (`@storelah/shared/render/calendar` `heatStep`, the board's HEAT_STEPS 0.5 and 1.0), its number in the step's ink;
+  the key "Spent of daily plan:" with "Under half", "Half to full", "Over plan". **Activity**: no fills, a 6 pt dot each
+  for money in (up, then down), commitments and spending, 3 under the date's disc; the key "Money in", "Commitments",
+  "Spent". The key reads to VoiceOver as one line. Each date that has come, or has something on it, is a button named
+  "Sunday 15 November, today: plus RM 3,300 Salary, spent RM 22, 73% of the daily plan" ("Salary, amount hidden"
+  behind the eye), `cal-day-YYYY-MM-DD`. Under the grid only the `ended` lines.
+- **To-do's month**: each date shaded by how many of its to-dos are left (`shadeStep`, 1 to 5 or more), no badges, the
+  key "To-dos" over five swatches; every date is a button ("Friday 13 November: 2 to-dos left").
+- **The day sheet** (`renderer/tree/daySheet.tsx`, on `DrawerShell`): a tap picks the date and opens it; the pick stays
+  on the grid after the sheet closes, until the page changes (the pager's `onSwipe`). "Today" or the weekday, 600
+  22/28, over the date ("25 October"), Close on the right. Which date's sheet is open is the phone's own store key
+  (`sheetKey`), cleared with the page's reset. Expenses' (`dayCards` `in: "sheet"`, `exp-day-sheet`): money in as one
+  card, each amount behind the eye ("RM" and a 64 by 16 bar) unless shown, over "● Total salary" when every row is the
+  salary (`DayItem.salary`, marked by the engine for the source that starts the pay month), else "● Total money in";
+  the commitments' card over "● Total commitments"; every entry bought over "● Total spent"; "Nothing spent" ("yet"
+  today); "Nothing on this day". Money in's and commitments' rows open their details in place. To-do's (`listCards`
+  `in: "sheet"`, `todo-day-sheet`): one list in time order, 52 pt rows with a 20 pt ring that fills To-do's orange once
+  ticked; with none, `EmptyArt` `calendar` and "You're free today", "You're free tomorrow", "You're free" or "Nothing
+  was due", and from today on "Add a to-do", the add form with that date set (`DrawerTarget` `add`'s `preset`, Tree
+  `addRow`). An entry opened from a sheet steps the sheet aside a frame first (no two Modals at once) and closing it
+  shows the sheet again (`Tree.rowOpen`).
+- **Not in revision 8**: the board's one-row week strip (the week keeps its tiles), and the white template page with
+  hairlines between cards (board pass 5): the calendars still sit on their grey card, and the arrows, the switch and
+  today's aside mark take the card's white where they would vanish on its grey.
+
 ## Home's apps page (2026-11-16, `poc.html` v70)
 
 Home opens on its apps page, the first page of its pager (`features/home/AppsPage.tsx`, `poc.html` appsGrid); its pages are the apps page (0) and each app (1 … n), and the pager ends at the last app. `TopSheet` pageOf says which, and the Home store's `appsPage` starts true (and again after a sign-out); selecting any app leaves it, so a new app set up from the Templates page is where Home lands. Its header reads "storelah" where the name goes, with the logo, the date (the route's `day`) and "‹ Home ›" in one white pill 38 high, ‹ greyed; the dots start with its own; it has no "Open" and no receipt, and the dock's fade is the page's own white (`APPS_PAGE_LOOK`). The date sits right under the name's row on every page (`HOME_HEAD.gap` 0, about 14 pt under the name's baseline), so the header is as tall on each and nothing jumps as the pager moves. A recording there veils the page, and Home follows a capture to its app once the app is decided.

@@ -7,6 +7,7 @@
  * today. A field the spec has and its table doesn't is added, at the spec's position: revision 6 of both templates adds
  * `notes`, which its rows simply don't hold yet. The refreshed config carries each table's `data` too, its form and its
  * row's preview: revision 7 of both (round 45) reorders the forms and draws the preview's badges, from the config alone.
+ * Revision 8 of both (v88's calendars) changes the calendar cards and To-do's week head alone.
  * Its rows, the fields it has and the engine's state never change: the cards read the same figures. Usage: pnpm
  * templates:upgrade. Runs in pnpm release, after templates:seed.
  *
