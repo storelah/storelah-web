@@ -162,11 +162,12 @@ test("one no page holds waits in the preview's shape, then opens after one read 
   expect(reads()).toEqual(["/api/records/e9"]);
 });
 
-test("money in previews its date as a badge, then who added it and when it last changed", async () => {
+test("money in previews its day as a badge, as a spend's, then who added it and when it last changed", async () => {
   draw("m1", "income");
   expect(screen.getByTestId("row-preview-title")).toHaveTextContent("Tutoring");
   expect(screen.getByTestId("row-preview-amount")).toHaveTextContent("RM 300.00");
-  expect(screen.getByTestId("preview-badge-Date")).toHaveTextContent("10 Nov 2026");
+  // The day only, as the board's dayWordY, not Data's "10 Nov 2026".
+  expect(screen.getByTestId("preview-badge-Date")).toHaveTextContent("Tue 10 Nov");
   fireEvent.press(screen.getByText("Show more"));
   expect(screen.getByText("Added by: You")).toBeTruthy();
   expect(screen.queryByText(/Saved in/)).toBeNull();

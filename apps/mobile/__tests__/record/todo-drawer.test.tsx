@@ -16,7 +16,7 @@ import { useFlowToast } from "@/features/numbers/FlowToast";
 import { RowDrawer, type DrawerTarget } from "@/features/record/RowDrawer";
 import type { AppBundle } from "@/lib/api/queries/apps";
 import { qk } from "@/lib/api/queries/keys";
-import { COLORS } from "@/ui/tokens";
+import { COLORS, TICK_FILL, TICK_RING } from "@/ui/tokens";
 
 jest.mock("@/lib/auth/client", () => ({ authClient: { getCookie: jest.fn(async () => "storelah.session=abc") } }));
 jest.mock("expo-router", () => ({ useRouter: () => ({ push: jest.fn(), back: jest.fn() }) }));
@@ -379,6 +379,10 @@ test("an app still on revision 6's preview (labelled rows, Saved in) draws it, a
 test("the preview's tick ticks it, as every tick does, and shows it done at once", async () => {
   draw("personal", { kind: "row", id: "p1" });
   await screen.findByTestId("row-preview");
+  // As its rows' ticks (`poc.html` base `.tick`): a light grey ring, filled in To-do's orange once done.
+  const ring = () => StyleSheet.flatten(screen.getByTestId("row-preview-tick-ring").props.style);
+  expect(ring()).toMatchObject({ borderColor: TICK_RING });
+  expect(ring().backgroundColor).toBeUndefined();
   fireEvent.press(screen.getByLabelText("Mark done"));
   await waitFor(() => expect(sent()).toHaveLength(1));
   expect(sent()[0]).toEqual({
@@ -387,6 +391,7 @@ test("the preview's tick ticks it, as every tick does, and shows it done at once
     body: { data: { done: true }, intent: "tick" },
   });
   expect(screen.getByLabelText("Mark not done").props.accessibilityState).toMatchObject({ checked: true });
+  expect(ring()).toMatchObject({ backgroundColor: TICK_FILL, borderColor: TICK_FILL });
 });
 
 test("Edit to-do moves it to the list picked, a Personal one to Work as a Task, and says Saved", async () => {

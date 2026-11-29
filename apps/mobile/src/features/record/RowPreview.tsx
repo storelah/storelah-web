@@ -25,7 +25,17 @@ import { EASE_OUT } from "@/ui/motion";
 import { PaletteRings } from "@/ui/PaletteRings";
 import { ShimmerBar, useShimmer } from "@/ui/SkeletonCard";
 import { Text } from "@/ui/Text";
-import { COLORS, FONTS, ON_BAND, RINGS, SECONDARY_TEXT, useLook, useUpNextInk } from "@/ui/tokens";
+import {
+  COLORS,
+  FONTS,
+  ON_BAND,
+  RINGS,
+  SECONDARY_TEXT,
+  TICK_FILL,
+  TICK_RING,
+  useLook,
+  useUpNextInk,
+} from "@/ui/tokens";
 
 import type { RowViewModel, ViewLine } from "./preview";
 
@@ -108,9 +118,11 @@ function BandBar({
   );
 }
 
-/** A to-do's tick before its title, a ring in the app's colour, filled once done; it pops as it's ticked. */
+/**
+ * A to-do's tick before its title, as its rows' ticks: a light grey ring, filled in To-do's orange with a white tick
+ * once done (`poc.html` base `.tick`, `--c-spent` under `.td-theme`); it pops as it's ticked.
+ */
 function Tick({ done, onTick, testID }: { done: boolean; onTick?: () => void; testID: string }) {
-  const { palette } = useLook();
   const still = useReducedMotion();
   const scale = useSharedValue(1);
   const was = useRef(done);
@@ -137,14 +149,7 @@ function Tick({ done, onTick, testID }: { done: boolean; onTick?: () => void; te
       onPress={onTick}
       testID={`${testID}-tick`}
     >
-      <Animated.View
-        style={[
-          styles.tick,
-          { borderColor: palette.steps[0] },
-          done ? { backgroundColor: palette.steps[0] } : null,
-          popped,
-        ]}
-      >
+      <Animated.View style={[styles.tick, done ? styles.tickDone : null, popped]} testID={`${testID}-tick-ring`}>
         {done ? <TickGlyph color={ON_BAND.white} /> : null}
       </Animated.View>
     </Pressable>
@@ -362,16 +367,19 @@ const styles = StyleSheet.create({
     letterSpacing: -0.3,
     color: COLORS.ink,
   },
-  // `.sv-head .tick`: 24 round, a 1.5 ring in the app's colour; done, filled with a white tick. 2 down, on the title's line.
+  // `.sv-head .tick`, the base `.tick`: 24 round, a 1.5 ring in `--tick-ring`; 2 down, on the title's line.
   tick: {
     width: 24,
     height: 24,
     marginTop: 2,
     borderRadius: 12,
     borderWidth: 1.5,
+    borderColor: TICK_RING,
     alignItems: "center",
     justifyContent: "center",
   },
+  // `.tick[aria-pressed="true"]`: filled in `--c-spent`, To-do's orange under `.td-theme`, with a white tick.
+  tickDone: { backgroundColor: TICK_FILL, borderColor: TICK_FILL },
   // `.sv-note`: plain words under the title.
   words: { fontFamily: FONTS.regular, fontSize: 17, lineHeight: 24, color: COLORS.ink2 },
   // `.sv-badges`: 12 under what's above, 6 apart, wrapping.
