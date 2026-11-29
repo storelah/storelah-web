@@ -2,9 +2,9 @@
 # the app as it is and lands on Home on To-do: the week with today picked and folded, its chevron opening it ("Nothing
 # planned" under its picture), and Recently added ("Nothing added yet"). A to-do added from Data with a time and no day
 # is today's: Saved to Work, then it is on today's checklist and the top of Recently added. Its tick says Done with Undo,
-# and Undo opens it again. A tap on it opens its preview (poc.html v70 tdView): When, then Edit swaps in its form and
-# the form's ✕ comes back. Its template page now says Open To-do. Run last before Sign out: Home opens on To-do from
-# here on.
+# and Undo opens it again. A tap on it opens its preview (poc.html tdView, round 45): its due badge, "Due today, 9 am",
+# then Edit swaps in its form and the form's ✕ comes back. Its template page now says Open To-do. Run last before Sign
+# out: Home opens on To-do from here on.
 appId: com.storelah.app
 name: To-do
 tags: [todo]
@@ -73,7 +73,8 @@ tags: [todo]
     id: "row-what"
 - inputText: "Book flights"
 - hideKeyboard
-# When opens its panel: Date on is today, Time on is 9 am on its wheel, and Done closes it.
+# Due date (round 45: "When -> Due date") opens its panel: Date on is today, Time on is 9 am on its wheel, and Done
+# closes it.
 - tapOn:
     id: "row-when"
 - tapOn:
@@ -108,13 +109,13 @@ tags: [todo]
     visible: "Mark done: Book flights"
     timeout: 10000
 - takeScreenshot: SIM-TODO-home-added
-# Its preview: To-do's band, the to-do's tick and title, When; Edit swaps in the form, whose ✕ comes back.
+# Its preview: To-do's band, the to-do's tick and title, then its due badge; Edit swaps in the form, whose ✕ comes back.
 - tapOn: "Book flights, 9 am"
 - extendedWaitUntil:
     visible:
       id: "row-preview"
     timeout: 5000
-- assertVisible: "When, Today, 9 am"
+- assertVisible: "Due today, 9 am"
 - waitForAnimationToEnd
 - takeScreenshot: SIM-TODO-preview
 - tapOn:
