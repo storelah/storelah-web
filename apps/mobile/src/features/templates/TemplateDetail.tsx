@@ -58,8 +58,9 @@ function TemplateStory({ story, examples }: { story: string; examples: readonly 
 /**
  * Storelah's own template (`poc.html` SCREENS.template, SCREENS.todoTpl): its name, "Storelah · New", a phone with Home on
  * it, the Story with its figures in bold, "Say it like this", then "Use this template" held at the foot: its setup, or
- * for one with none (To-do) the app made as it is, landing on Home on it. Someone who already has its app (`yours`: one
- * each) gets "Open Expenses" there instead, which opens their app on Home: another would only be refused.
+ * for one with none (To-do) the app made as it is, landing on its app page over the Shelf (docs/design/todo-template
+ * README: "lands on To-do's app page"). Someone who already has its app (`yours`: one each) gets "Open Expenses" there
+ * instead, which opens their app's page the same way: another would only be refused.
  */
 function StorelahTemplatePage({
   template,
@@ -74,16 +75,20 @@ function StorelahTemplatePage({
 }) {
   const router = useRouter();
   const client = useQueryClient();
-  const select = useHomeStore((s) => s.select);
+  const selectAppsPage = useHomeStore((s) => s.selectAppsPage);
   const adopt = useAdoptTemplate();
   const [problem, setProblem] = useState("");
   const { top } = useSafeAreaInsets();
   const copy = templateCopy(template);
   const today = spec.preview?.today ?? previewToday();
   const first = spec.setup?.steps[0]?.id;
-  const openOnHome = (slug: string) => {
-    select(slug);
-    router.dismissTo(LINKS.home);
+  // The template screens close onto Home's Shelf and the app's page opens over it (`poc.html` td-use: stack home, todo),
+  // so its back comes to the Shelf, never to the retired app Home page. One routing action: POP_TO the Apps tab's app
+  // route, which pushes it over Home there. A dismiss to Home then a push in the same tick would have the push worked
+  // out before the dismiss's nested params reach the tabs (React Navigation reads them as the navigators render).
+  const openApp = (slug: string) => {
+    selectAppsPage();
+    router.dismissTo(LINKS.app(slug));
   };
   // No setup: the app as it is. One made meanwhile (409, one each) is opened instead.
   const use = async () => {
@@ -91,10 +96,10 @@ function StorelahTemplatePage({
     try {
       const made = await adopt.mutateAsync(template.slug);
       haptic.success();
-      openOnHome(made.slug);
+      openApp(made.slug);
     } catch (e) {
       const had = e instanceof ApiFailure && e.status === 409 ? await yoursNow(client, template.slug) : null;
-      if (had) return openOnHome(had.slug);
+      if (had) return openApp(had.slug);
       haptic.error();
       setProblem(failureText(e));
     }
@@ -127,7 +132,7 @@ function StorelahTemplatePage({
       </ScrollView>
       {yours ? (
         <Foot>
-          <Cta label={`Open ${yours.name}`} onPress={() => openOnHome(yours.slug)} testID="template-open" />
+          <Cta label={`Open ${yours.name}`} onPress={() => openApp(yours.slug)} testID="template-open" />
         </Foot>
       ) : canWrite ? (
         <Foot>
