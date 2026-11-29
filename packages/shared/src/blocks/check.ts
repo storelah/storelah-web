@@ -212,7 +212,7 @@ function textsIn(node: Record<string, unknown>, where: string, out: { where: str
     ...["text", "caption", "pastCaption", "futureCaption", "overCaption", "label", "detail", "note", "center", "empty", "spentLabel", "tip"],
     ...["eyebrow", "sub", "head", "today", "later", "line", "actual", "forecast", "free", "allDone", "left", "more"],
     ...["word", "lead", "and", "item", "items", "none", "clear", "hint", "tomorrow", "one", "many", "caughtUp", "stop", "total"],
-    ...["commitTotal", "other"],
+    ...["commitTotal", "other", "moneyTotal", "salaryTotal", "nothing", "add", "past"],
   ]);
   for (const [k, v] of Object.entries(node)) {
     if (k === "kids" || k === "fallback") continue;
@@ -234,6 +234,8 @@ function stateNeeds(config: BlocksConfig): { state: string; type: string; where:
     if (typeof node.pick === "string") needs.push({ state: node.pick, type: "date", where: `${where}.pick` });
     if (typeof node.show === "string") needs.push({ state: node.show, type: "bool", where: `${where}.show` });
     if (typeof node.set === "string") needs.push({ state: node.set, type: "text", where: `${where}.set` });
+    if (typeof node.view === "string") needs.push({ state: node.view, type: "text", where: `${where}.view` });
+    if (isObject(node.views) && typeof node.views.state === "string") needs.push({ state: node.views.state, type: "text", where: `${where}.views.state` });
     if (isObject(node.group) && typeof node.group.state === "string") needs.push({ state: node.group.state, type: "bool", where: `${where}.group.state` });
     if (node.b === "sheet" && typeof node.state === "string") needs.push({ state: node.state, type: "bool", where: `${where}.state` });
     if (typeof node.hiddenUnless === "string") needs.push({ state: node.hiddenUnless, type: "bool", where: `${where}.hiddenUnless` });

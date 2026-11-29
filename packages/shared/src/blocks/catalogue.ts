@@ -280,7 +280,18 @@ export const BLOCKS: readonly BlockEntry[] = [
        * named a `day` page by the month it starts in, so a pay month isn't sent to it as `day`: it doesn't know `cycle`,
        * and draws the plain name (`text`) with its ‹ ›.
        */
-      size: opt(literals(["page", "day", "cycle"] as const)),
+      size: opt(literals(["page", "day", "cycle", "title"] as const)),
+      /**
+       * `size: "title"` (revision 8, `poc.html` v88 calHeadInner, tdMonthHead): one row, `text` as the title, 500 14/20, on
+       * the middle of ‹ ›, no large day and no key. With `year`, the year of the page's end follows it when that isn't
+       * today's ("November 2027"). No `since`: a build that doesn't know `title` draws its plain row of `text` and ‹ ›.
+       */
+      year: opt(Type.Boolean()),
+      /**
+       * A switch under the title row between the calendar's views (`poc.html` v88 `.cv-seg`, "Heatmap | Activity"): its
+       * text state and each view's key and words, the first the default. No `since`: an older build has no switch.
+       */
+      views: opt(closed({ state: Name, options: Type.Array(closed({ key: Name, label: Text(20) }), { minItems: 2, maxItems: 3 }) })),
       /** The date state `size: "day"` or `"cycle"` shows. */
       pick: opt(Name),
       /** A quiet line under the month, with no gap: "This week". */
@@ -310,8 +321,17 @@ export const BLOCKS: readonly BlockEntry[] = [
       days: Ref,
       pick: Name,
       marks: opt(Type.Boolean()),
-      weekdays: opt(literals(["bar"] as const)),
+      weekdays: opt(literals(["bar", "plain"] as const)),
       key: opt(Type.Array(closed({ label: Text(40), tone: Tone, sign: literals(["plus", "minus"] as const) }), { minItems: 1, maxItems: 4 })),
+      /**
+       * Revision 8 (`poc.html` v88 calPage), no `since`: with `weekdays: "plain"`, "Mon" to "Sun" with no fill over 48 pt
+       * cells and the date marks; `view`, the text state the header's switch sets, picks the Heatmap (`heat`, the
+       * default) or Activity (the `key`'s dots). `heat` fills a day by what it spent over `per` (`$page.perDay`): below
+       * `steps[0]` step 1, up to and including `steps[1]` step 2, past it step 3; its key `label` and three `words`. An
+       * older build draws the letters, the signs and their key.
+       */
+      view: opt(Name),
+      heat: opt(closed({ per: Ref, steps: Type.Array(Type.Number({ minimum: 0 }), { minItems: 2, maxItems: 2 }), label: Text(40), words: Type.Array(Text(20), { minItems: 3, maxItems: 3 }) })),
     }),
   },
   { name: "keyRows", since: 1, iterates: true, schema: block({ rows: opt(Type.Array(KeyRow, { minItems: 1, maxItems: 24 })), items: opt(Ref), format: opt(FormatSchema), shades: opt(Tone), if: opt(Cond) }) },
@@ -339,6 +359,17 @@ export const BLOCKS: readonly BlockEntry[] = [
        */
       commitTotal: opt(Text(40)),
       hiddenUnless: opt(Name),
+      /**
+       * Revision 8 (`poc.html` v88 SHEETS["exp-day"], calDayBody), no `since`: `in: "sheet"` opens the day picked in a
+       * sheet ("Today", or its weekday, over its date): money in as one card over `salaryTotal` when every row is the
+       * salary, else `moneyTotal`; the commitments' card; what was spent; `nothing` on a day that can't have spending
+       * with nothing on it. An older build draws the cards inline under the grid.
+       */
+      in: opt(literals(["sheet"] as const)),
+      today: opt(Text(20)),
+      moneyTotal: opt(Text(40)),
+      salaryTotal: opt(Text(40)),
+      nothing: opt(Text(60)),
     }),
   },
   { name: "limitBar", since: 1, iterates: true, schema: block({ days: Ref, pick: Name, label: Text(40), tip: opt(Text(120)) }) },
@@ -398,12 +429,50 @@ export const BLOCKS: readonly BlockEntry[] = [
    * The page's month as a grid, Monday first, each date with a badge per list of how many are still to do. A tap picks a
    * date, again unpicks it. With `key`, a dot and the name of each list under the grid.
    */
-  { name: "monthGrid", since: 3, schema: block({ lists: Lists, pick: Name, key: opt(Type.Boolean()) }) },
+  {
+    name: "monthGrid",
+    since: 3,
+    schema: block({
+      lists: Lists,
+      pick: Name,
+      key: opt(Type.Boolean()),
+      /**
+       * Revision 8 (`poc.html` v88 tdMonthPage, `ld1` to `ld5`), no `since`: each date shaded by how many of its to-dos
+       * are left, 1 to 5 or more, with no badges, "Mon" to "Sun" with no fill, and its key under the grid (`label`, then
+       * a swatch and word per step). An older build draws its badges and the lists' key.
+       */
+      shade: opt(closed({ label: Text(20), steps: Type.Array(Text(4), { minItems: 5, maxItems: 5 }) })),
+    }),
+  },
   /**
    * The picked date's lists: `head`, then a card per list with to-dos that day, its name and how many are `left`, or
    * `allDone`, opening in place, one at a time, into its rows. `empty` when the date has none.
    */
-  { name: "listCards", since: 3, iterates: true, entryTaps: ["tap", "tick"], schema: block({ lists: Lists, pick: Name, head: Text(60), empty: Text(60), left: Text(40), allDone: Text(40), ...DAY_ROWS }) },
+  {
+    name: "listCards",
+    since: 3,
+    iterates: true,
+    entryTaps: ["tap", "tick"],
+    schema: block({
+      lists: Lists,
+      pick: Name,
+      head: Text(60),
+      empty: Text(60),
+      left: Text(40),
+      allDone: Text(40),
+      ...DAY_ROWS,
+      /**
+       * Revision 8 (`poc.html` v88 SHEETS["td-day"], tdLines, tdFree), no `since`: `in: "sheet"` opens the date picked in
+       * a sheet ("Today", or its weekday, over its date), one list in time order; with none, `free`'s words for today,
+       * tomorrow, a later day or a past one, and from today on a button of `add`'s words that adds a to-do on that date.
+       * An older build draws a card per list under the grid.
+       */
+      in: opt(literals(["sheet"] as const)),
+      today: opt(Text(20)),
+      free: opt(closed({ today: Text(40), tomorrow: Text(40), later: Text(40), past: Text(40) })),
+      add: opt(Text(40)),
+    }),
+  },
   /**
    * One sentence of what's left in each of `sets`: `lead`, then each set's count as a button ("1 overdue item": its
    * number, or `none`, its `word`, then `item` or `items`), joined by `and`. A tap shows that set (its text state `set`),

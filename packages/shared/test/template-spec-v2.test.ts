@@ -246,8 +246,8 @@ test("revision 6: both templates' rows take a note, a few lines that may stay em
 });
 
 test("revision 7 (round 45): previews are values, not label and value, with badges; notes come right after the title", () => {
-  assert.equal(EXPENSES_V2.revision, 7);
-  assert.equal(TO_DO_SPEC.revision, 7);
+  assert.ok(EXPENSES_V2.revision! >= 7);
+  assert.ok(TO_DO_SPEC.revision! >= 7);
   const tableOf = (spec: TemplateSpec, key: string) => spec.collections.find((c) => c.key === key)!.data!;
   const spend = tableOf(EXPENSES_V2, "expenses");
   assert.deepEqual(spend.view, {

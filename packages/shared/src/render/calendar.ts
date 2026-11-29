@@ -45,3 +45,35 @@ export function monthCells(from: string, to: string): (string | null)[] {
   while (cells.length % 7) cells.push(null);
   return cells;
 }
+
+/**
+ * A day's step on Expenses' Heatmap (`poc.html` v88 calPage, HEAT_STEPS; the founder, 29 Nov: "Half / Full / Over
+ * plan"): what was spent over the pay month's daily plan, rounded to 3 decimals, below `steps[0]` step 1, from it up to
+ * and including `steps[1]` step 2, past it step 3. A plan of nothing or less makes any spending step 3. No spending, or
+ * a day still to come, has no step (0).
+ */
+export function heatStep(spent: number, perDay: number, steps: readonly number[] = [0.5, 1], later = false): 0 | 1 | 2 | 3 {
+  if (later || !(spent > 0)) return 0;
+  if (!(perDay > 0)) return 3;
+  const ratio = Math.round((spent / perDay) * 1000) / 1000;
+  return ratio < (steps[0] ?? 0.5) ? 1 : ratio <= (steps[1] ?? 1) ? 2 : 3;
+}
+
+/** "73% of the daily plan", or "over the daily plan" with no plan to measure by (`poc.html` v88 calPage's label). */
+export function heatWords(spent: number, perDay: number): string {
+  return perDay > 0 ? `${Math.round((spent / perDay) * 100)}% of the daily plan` : "over the daily plan";
+}
+
+/** To-do's month shading (`poc.html` v88 tdMonthPage, `ld1` to `ld5`): how many to-dos are left on a date, 1 to 5 or more; 0 for none. */
+export const shadeStep = (left: number): 0 | 1 | 2 | 3 | 4 | 5 => (left > 0 ? (Math.min(5, Math.floor(left)) as 1 | 2 | 3 | 4 | 5) : 0);
+
+/** A calendar's title with the year of the page's end beside it when that isn't today's year: "November 2027". */
+export const withYear = (title: string, to: string, today: string): string =>
+  to.slice(0, 4) === today.slice(0, 4) ? title : `${title} ${to.slice(0, 4)}`;
+
+/**
+ * A day's money in total's words (`poc.html` v88 moneyCard): `salary` ("Total salary") when every row is the salary
+ * that starts the pay month, else `other` ("Total money in").
+ */
+export const moneyTotalWords = (items: readonly { salary?: boolean }[], salary: string, other: string): string =>
+  items.length > 0 && items.every((i) => i.salary === true) ? salary : other;

@@ -231,10 +231,12 @@ export const DAILY_SPENDING = {
 };
 
 /**
- * Calendar, in To-do's calendar design (`poc.html` v69 calHeadInner, calPage, calSummary, calItemCard, spentCard): the
- * date picked large (else today, on the pay month under way; another pay month by its name) with ‹ › that step the pay
- * months; the pay month's dates under a tinted weekday bar, with their marks, and the key under them; a picked day's
- * date, its cards, and every entry bought that day over what they came to, each opening its own.
+ * Calendar (`poc.html` v88 calendarCard, calHeadInner, calPage, SHEETS["exp-day"]; rounds 59 to 66): one row of the pay
+ * month's dates ("25 Oct – 24 Nov") with ‹ › that step the pay months, and under it "Heatmap | Activity" (Heatmap each
+ * time the page opens). Heatmap fills each day by what it spent over the month's daily plan; Activity marks money in,
+ * commitments and spending with a dot each. The day in focus sits on a soft blue disc. A tap on a day opens it in a sheet:
+ * money in over "Total salary", the commitments, and every entry bought that day over "Total spent", each opening its
+ * own. Under the grid only what has ended. An older build draws revision 7's grid with its signs, the cards inline.
  */
 export const CALENDAR = {
   type: "blocks" as const,
@@ -250,6 +252,8 @@ export const CALENDAR = {
       pm: { type: "period", default: "current", shared: true },
       calDay: { type: "date", default: null, shared: true },
       showIncome: { type: "bool", default: false, shared: true },
+      // The calendar's view: back to the Heatmap each time the page opens (a text state, as resetPeriods clears them).
+      calView: { type: "text", default: "heat" },
     },
     pages: { by: "payMonth", state: "pm", from: "first", to: 6, onSwipe: [{ do: "set", state: "calDay", to: null }] },
     tree: {
@@ -264,33 +268,56 @@ export const CALENDAR = {
               b: "stack",
               id: "month",
               kids: [
-                { b: "monthHeader", id: "head", text: "{page.name}", size: "cycle", pick: "calDay", arrows: true },
+                // `.wk-head`: the pay month's dates, ‹ ›, then the switch (`.cv-seg`). An older build draws `text` and ‹ ›.
+                {
+                  b: "monthHeader",
+                  id: "head",
+                  text: "{page.from|dayMonth} – {page.to|dayMonth}",
+                  size: "title",
+                  year: true,
+                  arrows: true,
+                  views: {
+                    state: "calView",
+                    options: [
+                      { key: "heat", label: "Heatmap" },
+                      { key: "act", label: "Activity" },
+                    ],
+                  },
+                },
                 { b: "note", id: "moved", text: "{page.movedNote}", if: "$page.movedFrom" },
+                // `.cal-wd`, `.cal-grid`, `.cd.sp1` to `.sp3`, `.cm`, `.ck-heat`, `.ck-act`.
                 {
                   b: "payCalendar",
                   id: "grid",
                   days: "$page.days",
                   pick: "calDay",
                   marks: true,
-                  weekdays: "bar",
+                  weekdays: "plain",
+                  view: "calView",
+                  heat: { per: "$page.perDay", steps: [0.5, 1], label: "Spent of daily plan:", words: ["Under half", "Half to full", "Over plan"] },
                   key: [
                     { label: "Money in", tone: "in", sign: "plus" },
                     { label: "Commitments", tone: "commit", sign: "minus" },
                     { label: "Spent", tone: "spend", sign: "minus" },
                   ],
                 },
-                { b: "note", id: "ended", lines: "$page.ended", if: { not: "$state.calDay" } },
+                { b: "note", id: "ended", lines: "$page.ended" },
+                // SHEETS["exp-day"]: moneyCard, commitCard, spentCard. An older build draws them inline.
                 {
                   b: "dayCards",
                   id: "day",
                   days: "$page.days",
                   pick: "calDay",
-                  head: "**{item.date|ordinalMonth}**",
+                  in: "sheet",
+                  today: "Today",
                   empty: "Nothing spent",
+                  nothing: "Nothing on this day",
                   spentLabel: "Spent",
                   spentRows: { rows: "$read.bought", titleField: "item", subField: "category", valueField: "amount", tap: [{ do: "openRow", row: "$item.id" }] },
                   total: "Total spent",
                   commitTotal: "Total commitments",
+                  moneyTotal: "Total money in",
+                  salaryTotal: "Total salary",
                   hiddenUnless: "showIncome",
                 },
               ],
@@ -428,7 +455,9 @@ export const EXPENSES_V2: TemplateSpec = {
   // (`data.view`).
   // 6: round 44's Note on a spend (`notes`): a few lines in its form, under its category in its preview.
   // 7: round 45's preview (name and price, the note, then category and date as badges) and Note before Category.
-  revision: 7,
+  // 8: v88's calendar (rounds 59 to 66): one title row with ‹ ›, "Heatmap | Activity", the plain grid with its date
+  // marks, and the day picked in a sheet.
+  revision: 8,
   layout: {
     fixed: true,
     home: { entries: { table: "expenses", title: "item", value: [{ field: "amount" }], day: "date" }, card: EXPENSES_CARD },
