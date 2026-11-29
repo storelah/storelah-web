@@ -1,7 +1,8 @@
-// A segmented control (Today / Upcoming / Done): a grey well with the chosen segment raised in white. On an app's coloured
-// header (`onPaper`, `poc.html` `.app-hero .seg2`), a white veil over the colour with white words, the chosen one white
-// with dark words and no edge. `compact` is a calendar's switch (`poc.html` v88 `.cv-seg`): 32 high, 2 in, the chosen
-// one white with a 1 pt ring, its words 600 14/18, the other's 500 in ink2.
+// A segmented control (Today / Upcoming / Done; Notifications' "Today | Coming up"): a grey well with the chosen
+// segment raised in white. On an app's coloured header (`onPaper`, `poc.html` `.app-hero .seg2`), a white veil over the
+// colour with white words, the chosen one white with dark words and no edge. `compact` is a calendar's switch
+// (`poc.html` v88 `.cv-seg`): 32 high, 2 in, the chosen one white with a 1 pt ring, its words 600 14/18, the other's
+// 500 in ink2.
 import { StyleSheet, View } from "react-native";
 
 import { PressableScale } from "@/ui/Pressable";
@@ -61,7 +62,11 @@ export function Segmented<T extends string>({
             style={[
               styles.segment,
               compact ? styles.segmentCompact : null,
-              on ? (onPaper ? styles.onPaper : [styles.on, { backgroundColor: ink.bg, borderColor: ink.line }]) : null,
+              on
+                ? onPaper
+                  ? styles.onPaper
+                  : [styles.on, large ? styles.onLarge : null, { backgroundColor: ink.bg, borderColor: ink.line }]
+                : null,
               on && compact ? styles.onCompact : null,
             ]}
             testID={`segment-${option}`}
@@ -101,6 +106,8 @@ const styles = StyleSheet.create({
   },
   segment: { flex: 1, alignItems: "center", justifyContent: "center", borderRadius: WIDGET.segmented.innerRadius },
   on: { borderWidth: StyleSheet.hairlineWidth },
+  // `.seg2 [aria-selected="true"]` (board v88, Notifications' switch): a 1 pt inset ring.
+  onLarge: { borderWidth: 1 },
   onPaper: { backgroundColor: COLORS.bg },
   // A template's page (`poc.html` `.seg2`).
   wellLarge: { height: 40, padding: 3, borderRadius: 12 },

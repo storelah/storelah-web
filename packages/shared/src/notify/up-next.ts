@@ -28,8 +28,8 @@ import { localDayOf } from "../clock";
 import { WEEKDAYS } from "../format";
 import { DUE_WHEN_WORDS } from "../logs/notification";
 import type { TodayValues } from "../money/values";
-import { leadDayTime } from "../day-first";
-import { addDays, dayWord, type Ymd } from "../money/ymd";
+import { leadDayTime, restyleWhen } from "../day-first";
+import { addDays, type Ymd } from "../money/ymd";
 
 /** One of Home's lines, as GET /api/home/now sends it (`DueNowEntry`). */
 export type UpNextLine = {
@@ -77,6 +77,8 @@ export type UpNextItem = {
   row: UpNextRow;
   /** The entry and its yes or no that, ticked, takes it off: the card's "Done". Null when there's nothing to tick. */
   tick: UpNextTick | null;
+  /** A money app's own figure (over or near today's limit, over plan), not one of Home's lines: a status (./timeline.ts). */
+  money?: true;
 };
 
 /** A row of the messages sheet: its title, and what stands at its right end ("" for nothing). */
@@ -102,6 +104,7 @@ export function moneyItems({ appSlug, appName, now }: UpNextMoney): UpNextItem[]
     meta,
     row,
     tick: null,
+    money: true,
   });
   const out: UpNextItem[] = [];
   const spent = now.spentToday;
@@ -166,10 +169,6 @@ export function lineMeta(line: Pick<UpNextLine, "kind" | "when" | "detail" | "do
   return line.when;
 }
 
-/** A time as the sheet writes it, with the founder's colon: "3.30 pm" reads "3:30 pm". */
-const colonTime = (words: string) => words.replace(/(\d)\.(\d\d) (am|pm)/g, "$1:$2 $3");
-/** A day of the month as the sheet writes it: "13 Nov" reads "13th Nov". */
-const ordinalDay = (words: string) => words.replace(/^(\d{1,2}) /, (_, d: string) => `${dayWord(Number(d))} `);
 const lowerFirst = (words: string) => words.charAt(0).toLowerCase() + words.slice(1);
 /** A subject that ends in its amount ("Netflix RM 55"): the name, then the amount. */
 const AMOUNT_LAST = /^(.*\S) (-?RM [\d,.]+)$/;
@@ -182,13 +181,14 @@ const AMOUNT_LAST = /^(.*\S) (-?RM [\d,.]+)$/;
  */
 export function lineRow(line: Pick<UpNextLine, "kind" | "when" | "subject" | "detail" | "doneField">): UpNextRow {
   const title = line.subject;
-  if (line.kind === "overdue") return { title, right: `Overdue, ${ordinalDay(line.when)}` };
+  // The server's words for the moment in Home's own (../day-first.ts): "13 Nov" reads "13th Nov", "3.30 pm" "3:30 pm".
+  if (line.kind === "overdue") return { title, right: `Overdue, ${restyleWhen(line.when)}` };
   if (!line.doneField) {
     const m = AMOUNT_LAST.exec(line.subject);
     if (m && line.detail) return { title: `${m[1]} ${lowerFirst(line.detail)}`, right: m[2] };
     return { title, right: line.detail || line.when };
   }
-  const when = colonTime(line.when);
+  const when = restyleWhen(line.when);
   // The day first, then the time, as Home says every moment (../day-first.ts).
   if (line.kind === "today")
     return { title, right: leadDayTime("Due", "today", when === DUE_WHEN_WORDS.today ? "" : when) };

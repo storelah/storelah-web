@@ -256,7 +256,7 @@ export function Shelf({ apps, waiting, onOpen, onTemplates }: ShelfProps) {
         {apps ? (
           apps.map((app) => <PosterCard key={app.slug} app={app} waiting={waiting} onOpen={onOpen} />)
         ) : (
-          <Skeleton width={SHELF.poster} height={SHELF.height} radius={SHELF.radius} />
+          <Skeleton width={SHELF.poster} height={SHELF.height} radius={SHELF.radius} testID="home-shelf-loading" />
         )}
         <TemplatesTile ink={ink} onPress={onTemplates} />
       </ScrollView>

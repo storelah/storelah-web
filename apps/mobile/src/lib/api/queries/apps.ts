@@ -14,7 +14,7 @@ export function useApps() {
 }
 
 /** GET /api/apps/:slug: one app's bundle (collections, components, theme, views, today). */
-const appBundleQuery = (slug: string) => ({
+export const appBundleQuery = (slug: string) => ({
   queryKey: qk.app(slug),
   queryFn: () => apiFetch<AppBundle>(routes.app(slug)),
 });

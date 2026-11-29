@@ -259,7 +259,7 @@ test("revision 7 (round 45): previews are values, not label and value, with badg
   });
   assert.deepEqual(spend.add!.fields.map((f) => f.field), ["item", "amount", "notes", "category"]);
   const income = tableOf(EXPENSES_V2, "income");
-  assert.deepEqual([income.view!.rows, income.view!.badges, income.view!.more.map((m) => ("meta" in m ? m.meta : ""))], [[], [{ field: "date" }], ["added_by", "edited"]]);
+  assert.deepEqual([income.view!.rows, income.view!.badges, income.view!.more.map((m) => ("meta" in m ? m.meta : ""))], [[], [{ logged: "date", label: "Date" }], ["added_by", "edited"]]);
   for (const list of ["work", "personal"]) {
     const todo = tableOf(TO_DO_SPEC, list);
     assert.deepEqual(todo.view!.rows, [{ field: "notes", label: "Notes" }]);

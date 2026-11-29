@@ -10,8 +10,9 @@
 // 12" over "left today"), or, for an app that keeps lists of to-dos, how many are still to do this week ("5" over "this
 // week"), counted on the phone. A tap on the poster opens the app's page; its "+" opens the app's add form straight over
 // Home, in the app's own look: "Add a to-do" on its first list, "Add a spend" on the table its Home lists its entries
-// from. When Home's read fails the page says so, once, with Try Again, where the reminders line goes. A read-only
-// account's notice sits under the wordmark.
+// from. When Home's read fails the page says so, once, with Try Again, where the reminders line goes; when the apps
+// themselves did not load (none kept from before), it says that there instead, and the shelf holds only the Templates
+// tile. A read-only account's notice sits under the wordmark.
 import { useRouter } from "expo-router";
 import { useCallback, useMemo, useState } from "react";
 import { StyleSheet, View } from "react-native";
@@ -47,6 +48,7 @@ export const THIS_WEEK = "this week";
 type App = ResponseOf<"apps">["apps"][number];
 
 const NO_APPS: App[] = [];
+const NO_POSTERS: ShelfApp[] = [];
 const ADD: DrawerTarget = { kind: "add" };
 
 /** A money figure in whole ringgit, as a poster shows it: "RM 12.40" reads "RM 12" (the board's Math.floor). */
@@ -65,8 +67,11 @@ export function AppsPage({ endSeq = 0 }: AppsPageProps) {
   const { state: session } = useSession();
   const list = useApps();
   const apps = list.data?.apps ?? NO_APPS;
+  // The apps did not load and none are kept from before (a first launch offline, a failing server): nothing below can
+  // be read without them, so the page says so where the reminders line goes and no block waits for posters that are not coming.
+  const appsFailed = list.isError && !list.data;
   const { data, isError, isPending, refetch } = useHomeNow({ enabled: apps.length > 0 });
-  // One read feeds the pill and the posters' figures: failed, the page says so once, and the posters keep their names.
+  // One read feeds the reminders line's failure and the posters' figures: failed, the page says so once, and the posters keep their names.
   const failed = isError && !data;
   const items = useUpNext();
   const ink = useShelfInk();
@@ -146,7 +151,15 @@ export function AppsPage({ endSeq = 0 }: AppsPageProps) {
       {/* With no app the line has nothing to count: the Templates tile is the one way in. */}
       {none ? null : (
         <View style={styles.reminders} testID="home-apps-panel">
-          {failed ? (
+          {appsFailed ? (
+            <Banner
+              tone="bad"
+              title="Your apps did not load"
+              message="Check your connection, then try again."
+              action={{ label: "Try Again", onPress: () => void list.refetch() }}
+              testID="home-apps-list-error"
+            />
+          ) : failed ? (
             <Banner
               tone="bad"
               title="Home did not load"
@@ -160,7 +173,7 @@ export function AppsPage({ endSeq = 0 }: AppsPageProps) {
         </View>
       )}
       <Shelf
-        apps={list.data ? apps.map(posterOf) : null}
+        apps={list.data ? apps.map(posterOf) : appsFailed ? NO_POSTERS : null}
         waiting={apps.length > 0 && isPending}
         onOpen={openApp}
         onTemplates={() => router.push(LINKS.templates)}

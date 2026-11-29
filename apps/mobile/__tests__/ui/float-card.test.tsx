@@ -2,9 +2,10 @@
 // card that grows out of the row that was pressed, sits 43 pt above the screen's middle with 16 pt side margins and a
 // 28 pt radius, and closes on a swipe down past 70 pt.
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
-import { State } from "react-native-gesture-handler";
+import { GestureDetector, State } from "react-native-gesture-handler";
 import { fireGestureHandler, getByGestureTestId } from "react-native-gesture-handler/jest-utils";
-import { StyleSheet, Text } from "react-native";
+import { useEffect } from "react";
+import { ScrollView, StyleSheet, Text } from "react-native";
 
 import { FLOAT_CARD, FloatCard, growFrom, useFloatCard } from "@/ui/FloatCard";
 import { notePress, PRESS_FRESH_MS, takePress } from "@/ui/last-press";
@@ -103,5 +104,55 @@ describe("the card", () => {
     expect(onClose).not.toHaveBeenCalled();
     await swipe(90);
     await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
+  });
+
+  it("lets what scrolls inside keep its own drags: the swipe is recognised alongside the scroll, not instead of it", () => {
+    function Scrolling() {
+      const card = useFloatCard();
+      return card ? (
+        <GestureDetector gesture={card.scroll}>
+          <ScrollView>
+            <Text>Call Mum</Text>
+          </ScrollView>
+        </GestureDetector>
+      ) : null;
+    }
+    render(
+      <FloatCard onClose={jest.fn()} testID="card">
+        <Scrolling />
+      </FloatCard>,
+    );
+    const scroll = getByGestureTestId("card-scroll");
+    expect(scroll.handlerName).toBe("NativeViewGestureHandler");
+    expect(getByGestureTestId("card-swipe").config.simultaneousWith).toContain(scroll);
+  });
+
+  it("moves only when the swipe began with what's inside at its top", async () => {
+    const onClose = jest.fn();
+    // What's inside has been scrolled 120 down.
+    function Scrolled() {
+      const card = useFloatCard();
+      useEffect(() => card?.scrollY.set(120), [card]);
+      return <Text>Call Mum</Text>;
+    }
+    render(
+      <FloatCard onClose={onClose} testID="card">
+        <Scrolled />
+      </FloatCard>,
+    );
+    act(() =>
+      fireEvent(screen.getByTestId("card"), "layout", {
+        nativeEvent: { layout: { x: 16, y: 280, width: 361, height: 210 } },
+      }),
+    );
+    await act(async () =>
+      fireGestureHandler(getByGestureTestId("card-swipe"), [
+        { state: State.BEGAN, translationY: 0 },
+        { state: State.ACTIVE, translationY: 60 },
+        { state: State.ACTIVE, translationY: 120 },
+        { state: State.END, translationY: 120 },
+      ]),
+    );
+    expect(onClose).not.toHaveBeenCalled();
   });
 });

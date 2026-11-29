@@ -1,7 +1,7 @@
 // An app's badge (the Templates board's round 63, "App colour"): its name on a small pill in the app's own colour, from
 // its template (lookOf(templateSlug).poster.badge): Expenses #0077b6 with white words, To-do #ffb627 with #3d1a00, and
 // storelah's blue for a template without its own; the same in the light and the dark. A badge means a reminder: the
-// Notifications cards and the Messages sheet's groups carry it; Home's Recently added names the app in words instead.
+// Notifications' cards carry it; Home's Recently added names the app in words instead.
 import { StyleSheet, View } from "react-native";
 
 import { Text } from "./Text";
