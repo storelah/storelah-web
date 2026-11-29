@@ -23,6 +23,7 @@
 import "dotenv/config";
 import { pathToFileURL } from "node:url";
 import { and, asc, eq, inArray, isNotNull, lt, sql } from "drizzle-orm";
+import { inCurrency } from "@storelah/shared/templates/setup";
 import { db, pool, withTenant } from "@/lib/db/client";
 import * as t from "@/lib/db/schema";
 import { DEFAULT_TEMPLATES } from "@/lib/templates/defaults";
@@ -61,7 +62,11 @@ export async function upgradeTemplateApps(slug: string, spec: TemplateSpec, { lo
   for (const { id, tenantId } of behind) {
     // As the app: its tables' columns are its template's, which only the app may change (fields_schema_locked).
     const done = await withTenant(tenantId, async (tx) => {
-      const [app] = await tx.select({ revision: t.apps.templateRevision, config: t.apps.config }).from(t.apps).where(eq(t.apps.id, id)).for("update");
+      const [app] = await tx
+        .select({ revision: t.apps.templateRevision, config: t.apps.config, engineState: t.apps.engineState })
+        .from(t.apps)
+        .where(eq(t.apps.id, id))
+        .for("update");
       if (!app || (app.revision ?? 1) >= revision) return false;
       const stored = await tx.select().from(t.components).where(eq(t.components.appId, id)).orderBy(asc(t.components.position));
       const kept = new Set<string>();
@@ -79,8 +84,10 @@ export async function upgradeTemplateApps(slug: string, spec: TemplateSpec, { lo
       if (dropped.length) await tx.delete(t.components).where(inArray(t.components.id, dropped));
       // The spec's words and options for the fields it has, as the model and the server read them on a new entry; a
       // field it lacks (a later revision's column, as 6's notes) is added where the spec puts it.
+      // In the app's own currency, as setup wrote them: an app set up in Singapore dollars keeps them.
+      const currency = app.engineState?.currency;
       const tables = await tx.select({ id: t.collections.id, key: t.collections.key }).from(t.collections).where(eq(t.collections.appId, id));
-      for (const table of spec.collections) {
+      for (const table of inCurrency(spec.collections, currency)) {
         const own = tables.find((c) => c.key === table.key);
         if (!own) continue;
         const has = new Set(

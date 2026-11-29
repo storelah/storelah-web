@@ -18,7 +18,7 @@ import { audit } from "@storelah/shared/money/audit";
 import { applyEffects, postDue, type MoneyEffects } from "@storelah/shared/money/commands";
 import type { Ymd } from "@storelah/shared/money/ymd";
 import { serverToday } from "@/lib/money/clock";
-import { checkAnswers, engineStart, fillComponents, setupRows } from "@storelah/shared/templates/setup";
+import { checkAnswers, engineStart, fillComponents, inCurrency, setupRows } from "@storelah/shared/templates/setup";
 import { and, eq } from "drizzle-orm";
 import { applyBlueprintTx } from "@/lib/ai/blueprint";
 import { withTenant, type Tx } from "@/lib/db/client";
@@ -89,7 +89,9 @@ export async function setupTemplate(
   if (!answers.ok) return { ok: false, status: 400, error: answers.error, step: answers.step };
 
   const name = await freeAppName(tenantId, spec.app.name);
-  const blueprint = { ...blueprintOf({ ...spec, app: { ...spec.app, name } }), components: fillComponents(spec.components, answers.answers) };
+  const base = blueprintOf({ ...spec, app: { ...spec.app, name } });
+  // The amount fields carry the picked currency, so the capture model and an AI client read the amounts in it.
+  const blueprint = { ...base, collections: inCurrency(base.collections, answers.currency), components: fillComponents(spec.components, answers.answers) };
   const prompt = `Set up from the template "${template.name}" by ${template.authorName}.`;
   try {
     const made = await withTenant(
