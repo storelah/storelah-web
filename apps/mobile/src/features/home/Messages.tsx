@@ -1,5 +1,7 @@
-// Home's Messages (the Templates board, round 46: wBand's `.shf-msg`, SHEETS["w-list"], "today-edit"): what needs her
-// across her apps, as one pill at the top of the Shelf. The items are ./up-next.ts's.
+// Messages (the Templates board, round 46: wBand's `.shf-msg`, SHEETS["w-list"], "today-edit"): what needs her across
+// her apps, as one pill and its sheet. The items are ./up-next.ts's. Home no longer shows the pill (v88: its reminders
+// line, ./RemindersLine.tsx, opens Notifications instead); the sheet, its rows, Remind me and "Show items from" stay
+// here, exported, until Notifications' cards take them over.
 //
 // The pill: "6 new messages" at 32 pt with a 30 pt chevron, 60 tall, in the brand's light blue; the whole pill is the
 // button and opens the Messages sheet. With none left it reads "All caught up" in a quiet grey with no chevron, and
@@ -154,7 +156,7 @@ export function Messages({ items, apps, onOpen, onTick }: MessagesProps) {
 /** What Undo puts back: a to-do ticked off, an alert cleared, or an item put off. */
 type Step = { key: string; undo: () => void };
 
-function MessagesSheet({
+export function MessagesSheet({
   items,
   apps,
   ink,
@@ -349,7 +351,7 @@ function MessagesSheet({
   );
 }
 
-function Row({
+export function Row({
   item,
   first,
   ticked,
@@ -483,7 +485,7 @@ function Row({
 }
 
 /** Later's reminder times, a pull-down menu by its button (HIG pull-down buttons: three choices, no title). */
-function RemindMenu({
+export function RemindMenu({
   anchor,
   ink,
   onPick,
@@ -525,7 +527,7 @@ function RemindMenu({
 }
 
 /** "Show items from": a switch per app; Done keeps them, the scrim leaves them as they were. */
-function ShowFromSheet({ apps, onClose }: { apps: readonly SheetApp[]; onClose: () => void }) {
+export function ShowFromSheet({ apps, onClose }: { apps: readonly SheetApp[]; onClose: () => void }) {
   const off = useUpNextHidden((s) => s.off);
   const setOff = useUpNextHidden((s) => s.setOff);
   const [draft, setDraft] = useState<Record<string, true>>(off);

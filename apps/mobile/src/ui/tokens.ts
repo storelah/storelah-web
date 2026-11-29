@@ -669,7 +669,7 @@ export const TODO_POSTER: Poster = {
  * On any poster (round 60): the white "+" on its chip-coloured disc, and the disc pressed, its chip mixed 82% with 18%
  * white (Expenses #30317b, To-do #60432e, the blue #2e3861).
  */
-export const ON_POSTER = { plus: "#ffffff", pressedWhite: 0.18 } as const;
+export const ON_POSTER = { white: "#ffffff", pressedWhite: 0.18 } as const;
 
 /** Every other template's (`poc.html` POSTER0): storelah's blue. */
 export const BLUE_POSTER: Poster = {
@@ -955,7 +955,14 @@ export function useShelfInk(): ShelfInk {
  * in focus on a soft brand disc with its number in the brand's ink, SemiBold; a day set aside on the grey, or on the
  * page's own colour where it sits on a tint, its number in the page's ink.
  */
-export type DateMark = { focusBg: string; focusInk: string; focusFont: string; asideBg: string; asideOnTint: string; asideInk: string };
+export type DateMark = {
+  focusBg: string;
+  focusInk: string;
+  focusFont: string;
+  asideBg: string;
+  asideOnTint: string;
+  asideInk: string;
+};
 
 export const DATE_MARK: Schemed<DateMark> = {
   light: {

@@ -58,32 +58,32 @@ describe("scroll anchors", () => {
 });
 
 describe("Home's shelf", () => {
-  // Two posters and the Add poster on an iPhone's 393 pt screen, as the board draws it.
-  const widths = [SHELF.poster, SHELF.poster, SHELF.add];
+  // Two posters and the Templates tile on an iPhone's 393 pt screen, as the board draws it.
+  const widths = [SHELF.poster, SHELF.poster, SHELF.tile];
   const screen = 393;
 
-  it("is the board's: 284 by 404 posters, radius 38, 12 apart, in the page's 20 gutter", () => {
-    expect(SHELF).toMatchObject({ poster: 284, add: 220, height: 404, radius: 38, pad: 22, gap: 12, gutter: 20 });
-    expect(shelfStarts(widths)).toEqual([20, 316, 612]);
-    // The next poster peeks 77 in at rest.
-    expect(screen - shelfStarts(widths)[1]).toBe(77);
+  it("is the board's v88: 209 by 297 posters, radius 20, 12 apart, in the page's 20 gutter", () => {
+    expect(SHELF).toMatchObject({ poster: 209, tile: 163, height: 297, radius: 20, pad: 16, gap: 12, gutter: 20 });
+    expect(shelfStarts(widths)).toEqual([20, 241, 462]);
+    // The next poster peeks 152 in at rest.
+    expect(screen - shelfStarts(widths)[1]).toBe(152);
   });
 
   it("rests each poster in the middle of the screen, held to the row's two ends", () => {
-    expect(shelfEnd(widths, screen)).toBe(459);
-    expect(shelfOffsets(widths, screen)).toEqual([0, 261.5, 459]);
-    // Only the Add poster: nothing to scroll.
-    expect(shelfOffsets([SHELF.add], screen)).toEqual([0]);
+    expect(shelfEnd(widths, screen)).toBe(252);
+    expect(shelfOffsets(widths, screen)).toEqual([0, 149, 252]);
+    // Only the Templates tile: nothing to scroll.
+    expect(shelfOffsets([SHELF.tile], screen)).toEqual([0]);
   });
 
   it("marks the poster nearest the middle, the first and last at the ends", () => {
     expect(shelfAt(0, widths, screen)).toBe(0);
-    expect(shelfAt(100, widths, screen)).toBe(0);
-    expect(shelfAt(180, widths, screen)).toBe(1);
-    expect(shelfAt(261.5, widths, screen)).toBe(1);
-    expect(shelfAt(340, widths, screen)).toBe(1);
-    expect(shelfAt(420, widths, screen)).toBe(2);
-    expect(shelfAt(458, widths, screen)).toBe(2);
+    expect(shelfAt(30, widths, screen)).toBe(0);
+    expect(shelfAt(60, widths, screen)).toBe(1);
+    expect(shelfAt(149, widths, screen)).toBe(1);
+    expect(shelfAt(200, widths, screen)).toBe(1);
+    expect(shelfAt(251, widths, screen)).toBe(2);
+    expect(shelfAt(252, widths, screen)).toBe(2);
     expect(shelfAt(0, [], screen)).toBe(0);
   });
 });

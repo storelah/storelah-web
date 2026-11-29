@@ -1,17 +1,17 @@
-// Home's first page, the Shelf, where Home opens (the Templates board's round 46, appsGrid): one white page, top to
-// bottom the storelah wordmark, the messages pill, the shelf of posters with its dots, and Recently added. The dock
-// stays over its foot.
+// Home's first page, the Shelf, where Home opens (the Templates board's v88: appsGrid, rounds 47 to 67): one white page,
+// top to bottom the storelah wordmark with Ask AI on its row, a hairline, the reminders line, the shelf of posters with
+// its dots, and Recently added. The dock stays over its foot.
 //
-// The pill is ./Messages.tsx's ("6 new messages ›", opening the Messages sheet); the shelf is ./Shelf.tsx's, one poster
-// per app in the person's order and "Add an app" last; Recently added is ./RecentlyAdded.tsx's. With no app there is no
-// pill, only the Add poster, and no list.
+// The reminders line is ./RemindersLine.tsx's ("You have 6 new reminders today", opening Notifications on Today); Ask
+// AI is ./AskAi.tsx's; the shelf is ./Shelf.tsx's, one poster per app in the person's order and the Templates tile
+// last; Recently added is ./RecentlyAdded.tsx's. With no app there is no reminders line, only the tile, and no list.
 //
 // A poster's figure is its template's words from GET /api/home/now (Expenses: what's left today in whole ringgit, "RM
 // 12" over "left today"), or, for an app that keeps lists of to-dos, how many are still to do this week ("5" over "this
-// week"), counted on the phone. Its add opens the app's add form straight over Home, in the app's own look: "Add a
-// to-do" on its first list, "Add a spend" on the table its Home lists its entries from. "Open" opens the app's Home
-// page (useHomeStore.select), with a back button to here. When Home's read fails the page says so, once, with Try
-// Again, where the pill goes. A read-only account's notice sits under the wordmark.
+// week"), counted on the phone. A tap on the poster opens the app's page; its "+" opens the app's add form straight over
+// Home, in the app's own look: "Add a to-do" on its first list, "Add a spend" on the table its Home lists its entries
+// from. When Home's read fails the page says so, once, with Try Again, where the reminders line goes. A read-only
+// account's notice sits under the wordmark.
 import { useRouter } from "expo-router";
 import { useCallback, useMemo, useState } from "react";
 import { StyleSheet, View } from "react-native";
@@ -19,6 +19,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import type { ResponseOf } from "@storelah/shared/api/contracts";
 
+import { useClaudeConnected } from "@/features/app/ConnectSheet";
 import { EntryDrawer, type DrawerTarget } from "@/features/record/RowDrawer";
 import { useFlowToast } from "@/features/numbers/FlowToast";
 import { ReadOnlyNotice } from "@/features/shell/ReadOnlyNotice";
@@ -27,18 +28,17 @@ import { useAppBundles, useApps } from "@/lib/api/queries/apps";
 import { useHomeNow } from "@/lib/api/queries/home";
 import { useSession } from "@/lib/auth/session";
 import { LINKS } from "@/lib/links";
-import { useHomeStore } from "@/store/home";
 import { Banner } from "@/ui/Banner";
 import { Wordmark } from "@/ui/BrandMarks";
-import { haptic } from "@/ui/haptics";
-import { LookProvider, lookOf } from "@/ui/tokens";
+import { LookProvider, lookOf, useShelfInk } from "@/ui/tokens";
 
+import { AskAiButton, AskAiSheet } from "./AskAi";
 import { HOME_HEAD, SHELF, WORDMARK } from "./layout";
-import { Messages } from "./Messages";
 import { RecentlyAdded } from "./RecentlyAdded";
+import { RemindersLine } from "./RemindersLine";
 import { Shelf, type PosterAction, type ShelfApp } from "./Shelf";
 import { homeEntries } from "./today";
-import { listsTodos, runsEngine, useTickDue, useUpNext, useWeekLeft } from "./up-next";
+import { listsTodos, runsEngine, useUpNext, useWeekLeft } from "./up-next";
 
 /** A poster's add, by what it adds to. */
 export const ADD_WORDS = { money: "Add a spend", todo: "Add a to-do" } as const;
@@ -54,7 +54,12 @@ export function wholeRinggit(figure: string | null): string | null {
   return figure?.replace(/^(-?RM [\d,]+)\.\d+$/, "$1") ?? null;
 }
 
-export function AppsPage() {
+export type AppsPageProps = {
+  /** Goes up each time Home's page is scrolled to its end: Recently added shows six more. */
+  endSeq?: number;
+};
+
+export function AppsPage({ endSeq = 0 }: AppsPageProps) {
   const router = useRouter();
   const { top } = useSafeAreaInsets();
   const { state: session } = useSession();
@@ -64,8 +69,9 @@ export function AppsPage() {
   // One read feeds the pill and the posters' figures: failed, the page says so once, and the posters keep their names.
   const failed = isError && !data;
   const items = useUpNext();
-  const tick = useTickDue();
-  const select = useHomeStore((s) => s.select);
+  const ink = useShelfInk();
+  const [asking, setAsking] = useState(false);
+  const claude = useClaudeConnected().length > 0;
   // A poster's add: the add form on the app's table, over Home. The form draws from the app's tables, so the page reads
   // each app's bundle that has an add and the button waits for it; the drawer opens once, as the form, in the app's look.
   const [adding, setAdding] = useState<{ slug: string; table: string } | null>(null);
@@ -75,20 +81,10 @@ export function AppsPage() {
   const bundles = useAppBundles(addSlugs);
   const bundleOf = (slug: string) => bundles[addSlugs.indexOf(slug)];
   const say = useFlowToast((s) => s.say);
+  // A poster opens the app's page (round 47), as every way into an app does.
   const openApp = useCallback((slug: string) => router.push(LINKS.app(slug)), [router]);
-  const openHome = useCallback(
-    (slug: string) => {
-      haptic.selection();
-      select(slug);
-    },
-    [select],
-  );
   const today = data?.day ?? "";
   const weekLeft = useWeekLeft(lister, today);
-  const sheetApps = useMemo(
-    () => apps.map((a) => ({ slug: a.slug, name: a.name, templateSlug: a.templateSlug })),
-    [apps],
-  );
 
   /** The add on a poster: the form on `table`, once the app's bundle is here. */
   const addAction = (slug: string, table: string, label: string): PosterAction => {
@@ -133,18 +129,23 @@ export function AppsPage() {
   return (
     <View testID="home-apps-page">
       <View style={[styles.head, { paddingTop: top + HOME_HEAD.belowStatusBar + HOME_HEAD.padTop }]}>
-        <View style={styles.wordmark} testID="home-title">
-          <Wordmark height={WORDMARK.height} testID="home-wordmark" />
+        <View style={styles.headRow}>
+          <View style={styles.wordmark} testID="home-title">
+            <Wordmark height={WORDMARK.height} testID="home-wordmark" />
+          </View>
+          <AskAiButton connected={claude} onPress={() => setAsking(true)} />
         </View>
+        {/* `.hhead::after`: a hairline across the gutters, 14 under the row. */}
+        <View style={[styles.hairline, { backgroundColor: ink.line }]} testID="home-head-line" />
       </View>
       {session === "readOnly" ? (
         <View style={styles.notice}>
           <ReadOnlyNotice />
         </View>
       ) : null}
-      {/* With no app the pill has nothing to count: the Add poster is the one way in. */}
+      {/* With no app the line has nothing to count: the Templates tile is the one way in. */}
       {none ? null : (
-        <View style={styles.pill} testID="home-apps-panel">
+        <View style={styles.reminders} testID="home-apps-panel">
           {failed ? (
             <Banner
               tone="bad"
@@ -154,17 +155,18 @@ export function AppsPage() {
               testID="home-apps-error"
             />
           ) : (
-            <Messages items={items} apps={sheetApps} onOpen={openApp} onTick={tick} />
+            <RemindersLine count={items ? items.length : null} />
           )}
         </View>
       )}
       <Shelf
         apps={list.data ? apps.map(posterOf) : null}
         waiting={apps.length > 0 && isPending}
-        onOpen={openHome}
-        onAdd={() => router.push(LINKS.templates)}
+        onOpen={openApp}
+        onTemplates={() => router.push(LINKS.templates)}
       />
-      <RecentlyAdded />
+      <RecentlyAdded endSeq={endSeq} />
+      {asking ? <AskAiSheet onClose={() => setAsking(false)} /> : null}
       {adding && addingBundle ? (
         <LookProvider look={lookOf(addingBundle.app.templateSlug)}>
           <EntryDrawer bundle={addingBundle} table={adding.table} target={ADD} onClose={() => setAdding(null)} />
@@ -175,8 +177,11 @@ export function AppsPage() {
 }
 
 const styles = StyleSheet.create({
-  // `.hhead`: 4 in at the top, 6 at the foot, the page's 20 gutter; its one row as tall as a 44 pt button.
-  head: { paddingBottom: HOME_HEAD.padBottom, paddingHorizontal: SHELF.gutter },
+  // `.hhead`: 4 in at the top, the page's 20 gutter; its one row as tall as the 44 pt Ask AI, the wordmark at the left.
+  head: { paddingHorizontal: SHELF.gutter },
+  headRow: { flexDirection: "row", alignItems: "flex-start", justifyContent: "space-between", gap: 12 },
+  // 14 under the row (the head's 2 gap and the line's 12), 1 high.
+  hairline: { height: 1, marginTop: 14 },
   // `.site.wm`: the Large Title's 41 pt line 2 under the row's top, the wordmark 4.26 under the line's top.
   wordmark: {
     alignSelf: "flex-start",
@@ -186,6 +191,6 @@ const styles = StyleSheet.create({
     marginBottom: HOME_HEAD.arrow - HOME_HEAD.titleTop - WORDMARK.line,
   },
   notice: { paddingHorizontal: SHELF.gutter, paddingBottom: 6 },
-  // `.hslide[data-app="apps"] .dofirst`: 6 under the header, in the page's 20 gutter.
-  pill: { marginTop: 6, paddingHorizontal: SHELF.gutter },
+  // `.dofirst.wv`: 18 under the hairline (the head's 16 foot and its 2 gap), in the page's 20 gutter.
+  reminders: { marginTop: 18, paddingHorizontal: SHELF.gutter },
 });

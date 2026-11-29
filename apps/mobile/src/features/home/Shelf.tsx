@@ -1,14 +1,17 @@
-// Home's shelf (the Templates board's round 46: appsGrid's `.shelf`, `.poster`, `.shf-dots`): one tall poster per app in
-// a sideways snap row, the next always peeking in, then "Add an app" as the last poster, and a dot per poster under it.
+// Home's shelf (the Templates board's v88, rounds 47 and 60 to 67: appsGrid's `.shelf`, `.poster`, `.tpl-tile`,
+// `.shf-dots`): one poster per app in a sideways snap row, the next always peeking in, then the Templates tile, and a
+// dot per poster under it.
 //
-// A poster is its template's (lookOf(templateSlug).poster: its fill, its words, its name chip, its button and four
-// rings; a template without one takes storelah's blue), so a new template brings its own with no change here. On it:
-// the app's name on a chip, its figure over its label ("RM 12" over "left today"), its one-tap add on a white button
-// ("Add a spend +") and "Open", which opens the app's Home page. The Add poster is grey with a dashed edge and the grey
-// plus sticker; it opens the Templates page.
+// A poster is its template's (lookOf(templateSlug).poster: its fill, its words, its name pill and four rings; a template
+// without one takes storelah's blue), so a new template brings its own with no change here. The whole poster is one
+// button that opens the app's page (round 47: "Tapping the card should open it"), named "Open Expenses, RM 12 left
+// today". On it: the app's name on a dark pill (round 67), its one-tap add as a round "+" on the chip's colour at the
+// top right (its own button, over the poster's), and its figure over its label at the foot ("RM 12" over "left today").
+// The Templates tile is the soft grey with "Templates" over "Ready-made apps" and a quiet chevron disc; it opens the
+// Templates page.
 //
 // The dots follow the shelf (the poster nearest the middle, the first and last at the ends) and a tap on one moves the
-// shelf to its poster. With no app there is only the Add poster, and no dots.
+// shelf to its poster. With no app there is only the tile, and no dots.
 import { memo, useCallback, useMemo, useRef, useState } from "react";
 import {
   ScrollView,
@@ -21,22 +24,28 @@ import {
 import { useReducedMotion } from "react-native-reanimated";
 import Svg, { Path } from "react-native-svg";
 
+import { mixHex } from "@storelah/shared/theme/chart";
+
+import { iconStroke } from "@/ui/Icon";
 import { PaletteRings } from "@/ui/PaletteRings";
 import { PressableScale } from "@/ui/Pressable";
 import { Skeleton } from "@/ui/Skeleton";
-import { Sticker } from "@/ui/Sticker";
 import { Text } from "@/ui/Text";
 import { FONTS, lookOf, ON_POSTER, POSTER_RINGS_AT, RINGS, useShelfInk, type Poster, type ShelfInk } from "@/ui/tokens";
 
 import { SHELF, shelfAt, shelfOffsets } from "./layout";
 
-export const ADD_AN_APP = "Add an app";
-/** A figure longer than this is set smaller (`.po-big.long`: 46 for 68). */
+export const TEMPLATES_TILE = { title: "Templates", sub: "Ready-made apps" };
+/** A figure longer than this is set smaller (`.po-big.long`: 34 for 51). */
 export const LONG_FIGURE = 6;
-/** The Add poster's sticker (`.poster.add .add-stk`). */
-export const ADD_STICKER = 72;
+/** The "+" disc (round 60): 36 across, 16 in from the top and the right; the glyph 20. */
+export const PLUS_DISC = { size: 36, inset: 16, glyph: 20 };
+/** The Templates tile's chevron disc (round 63): 36 across, 16 in from the foot and the right. */
+export const TILE_DISC = { size: 36, inset: 16, glyph: 20 };
+/** A poster pressed shrinks to 0.98 (a big card's lighter press). */
+export const POSTER_PRESS = 0.98;
 
-/** A poster's one-tap add: its button, or the button's place while its form's tables are read. */
+/** A poster's one-tap add: its "+", or the "+" dimmed while its form's tables are read. */
 export type PosterAction = { kind: "add"; label: string; onPress: () => void } | { kind: "wait" };
 
 /** One app as the shelf draws it. `figure` is null while it's read, and when the app has none. */
@@ -50,7 +59,17 @@ export type ShelfApp = {
 };
 
 /** A plus or a chevron in a colour of the poster's own (ui/Icon draws only the page's tones). */
-export function Glyph({ name, size, color }: { name: "plus" | "chevron"; size: number; color: string }) {
+export function Glyph({
+  name,
+  size,
+  color,
+  strokeWidth = iconStroke(size),
+}: {
+  name: "plus" | "chevron";
+  size: number;
+  color: string;
+  strokeWidth?: number;
+}) {
   return (
     <Svg
       width={size}
@@ -61,8 +80,9 @@ export function Glyph({ name, size, color }: { name: "plus" | "chevron"; size: n
     >
       <Path
         d={name === "plus" ? "M12 5v14M5 12h14" : "m9 6 6 6-6 6"}
+        // The stroke in pt at `size`: the path is drawn on a 24 grid.
         stroke={color}
-        strokeWidth={2}
+        strokeWidth={(strokeWidth * 24) / size}
         strokeLinecap="round"
         strokeLinejoin="round"
         fill="none"
@@ -71,7 +91,11 @@ export function Glyph({ name, size, color }: { name: "plus" | "chevron"; size: n
   );
 }
 
-/** One app's poster. The poster itself is not a button: its add and "Open" are, each its own. */
+/** What VoiceOver reads for a poster: "Open Expenses, RM 12 left today". */
+export const posterLabel = (app: ShelfApp): string =>
+  [`Open ${app.name}`, [app.figure, app.caption].filter(Boolean).join(" ")].filter(Boolean).join(", ");
+
+/** One app's poster: the poster one button, its "+" its own over it. */
 const PosterCard = memo(function PosterCard({
   app,
   waiting,
@@ -84,88 +108,97 @@ const PosterCard = memo(function PosterCard({
 }) {
   const poster: Poster = lookOf(app.templateSlug).poster;
   const long = (app.figure?.length ?? 0) > LONG_FIGURE;
+  const action = app.action;
   return (
-    <View
-      style={[styles.poster, { backgroundColor: poster.bg }]}
-      accessibilityLabel={app.name}
-      testID={`home-poster-${app.slug}`}
-    >
-      {/* Outermost first: the rings are kept from the centre outwards. */}
-      <PaletteRings colors={[...poster.rings].reverse()} radii={RINGS.poster} at={POSTER_RINGS_AT} />
-      <View style={[styles.chip, { backgroundColor: poster.chip }]}>
-        <Text style={[styles.chipWords, { color: poster.chipInk }]} accessibilityRole="header" numberOfLines={1}>
-          {app.name}
-        </Text>
-      </View>
-      <View style={styles.figureBox}>
-        {app.figure ? (
-          <Text
-            style={[styles.figure, long ? styles.figureLong : null, { color: poster.ink }]}
-            numberOfLines={1}
-            tabular
-            testID={`home-poster-figure-${app.slug}`}
-          >
-            {app.figure}
-          </Text>
-        ) : waiting ? (
-          <Skeleton width={150} height={56} radius={14} />
-        ) : null}
-        {app.caption ? (
-          <Text style={[styles.label, { color: poster.ink }]} numberOfLines={1}>
-            {app.caption}
-          </Text>
-        ) : null}
-      </View>
-      <View style={styles.acts}>
-        {app.action?.kind === "add" ? (
-          <PressableScale
-            onPress={app.action.onPress}
-            accessibilityRole="button"
-            accessibilityLabel={app.action.label}
-            style={styles.add}
-            testID={`home-poster-add-${app.slug}`}
-          >
-            <Text style={[styles.actWords, styles.addWords, { color: poster.button }]} numberOfLines={1}>
-              {app.action.label}
-            </Text>
-            <Glyph name="plus" size={18} color={poster.button} />
-          </PressableScale>
-        ) : app.action ? (
-          <View pointerEvents="none" style={[styles.add, styles.addWaiting]} />
-        ) : (
-          <View style={styles.noAdd} />
-        )}
-        <PressableScale
-          onPress={() => onOpen(app.slug)}
-          accessibilityRole="button"
-          accessibilityLabel={`Open ${app.name}`}
-          style={[styles.open, { backgroundColor: poster.button }]}
-          testID={`home-poster-open-${app.slug}`}
+    <View style={styles.slot}>
+      <PressableScale
+        onPress={() => onOpen(app.slug)}
+        scale={POSTER_PRESS}
+        accessibilityRole="button"
+        accessibilityLabel={posterLabel(app)}
+        style={[styles.poster, { backgroundColor: poster.bg }]}
+        testID={`home-poster-${app.slug}`}
+      >
+        {/* Outermost first: the rings are kept from the centre outwards. */}
+        <PaletteRings colors={[...poster.rings].reverse()} radii={RINGS.poster} at={POSTER_RINGS_AT} />
+        {/* The poster's button names the app: the pill isn't read twice. */}
+        <View
+          style={[styles.pill, { backgroundColor: poster.chip }]}
+          accessibilityElementsHidden
+          importantForAccessibility="no-hide-descendants"
         >
-          <Text style={[styles.actWords, styles.openWords]} numberOfLines={1}>
-            Open
+          <Text variant="badge" style={{ color: poster.chipInk }} numberOfLines={1}>
+            {app.name}
           </Text>
+        </View>
+        <View style={styles.figureBox}>
+          {app.figure ? (
+            <Text
+              variant={long ? "heroLong" : "hero"}
+              style={{ color: poster.ink }}
+              numberOfLines={1}
+              tabular
+              testID={`home-poster-figure-${app.slug}`}
+            >
+              {app.figure}
+            </Text>
+          ) : waiting ? (
+            <View style={styles.figureWait} testID={`home-poster-figure-wait-${app.slug}`} />
+          ) : null}
+          {app.caption ? (
+            <Text style={[styles.label, { color: poster.ink }]} numberOfLines={1}>
+              {app.caption}
+            </Text>
+          ) : null}
+        </View>
+      </PressableScale>
+      {action?.kind === "add" ? (
+        <PressableScale
+          onPress={action.onPress}
+          accessibilityRole="button"
+          accessibilityLabel={action.label}
+          fill={{ rest: poster.chip, pressed: mixHex(poster.chip, ON_POSTER.white, 1 - ON_POSTER.pressedWhite) }}
+          style={styles.plus}
+          testID={`home-poster-add-${app.slug}`}
+        >
+          <Glyph name="plus" size={PLUS_DISC.glyph} color={ON_POSTER.white} />
         </PressableScale>
-      </View>
+      ) : action ? (
+        // Its form's tables are still being read: the "+" at half, taking no touch.
+        <View
+          pointerEvents="none"
+          style={[styles.plus, styles.plusWaiting, { backgroundColor: poster.chip }]}
+          accessibilityElementsHidden
+          importantForAccessibility="no-hide-descendants"
+          testID={`home-poster-add-wait-${app.slug}`}
+        >
+          <Glyph name="plus" size={PLUS_DISC.glyph} color={ON_POSTER.white} />
+        </View>
+      ) : null}
     </View>
   );
 });
 
-/** The last poster: grey with a dashed edge, the grey plus sticker over "Add an app". */
-function AddPoster({ ink, onPress }: { ink: ShelfInk; onPress: () => void }) {
+/** The last tile: the soft grey, "Templates" over "Ready-made apps", a chevron disc at its foot. */
+function TemplatesTile({ ink, onPress }: { ink: ShelfInk; onPress: () => void }) {
   return (
     <PressableScale
       onPress={onPress}
-      haptic="light"
+      scale={POSTER_PRESS}
       accessibilityRole="button"
-      accessibilityLabel={ADD_AN_APP}
-      style={[styles.poster, styles.addPoster, { backgroundColor: ink.add, borderColor: ink.addLine }]}
-      testID="home-add-app"
+      accessibilityLabel="Templates, ready-made apps"
+      style={[styles.poster, styles.tile, { backgroundColor: ink.surface }]}
+      testID="home-templates-tile"
     >
-      <Sticker id="plus" size={ADD_STICKER} testID="home-add-sticker" />
-      <Text style={[styles.addTitle, { color: ink.ink }]} numberOfLines={1}>
-        {ADD_AN_APP}
+      <Text style={[styles.tileTitle, { color: ink.ink }]} numberOfLines={1}>
+        {TEMPLATES_TILE.title}
       </Text>
+      <Text variant="meta" style={[styles.tileSub, { color: ink.ink3 }]} numberOfLines={1}>
+        {TEMPLATES_TILE.sub}
+      </Text>
+      <View style={[styles.tileGo, { backgroundColor: ink.surface2 }]}>
+        <Glyph name="chevron" size={TILE_DISC.glyph} color={ink.ink} />
+      </View>
     </PressableScale>
   );
 }
@@ -175,23 +208,23 @@ export type ShelfProps = {
   apps: readonly ShelfApp[] | null;
   /** The apps' figures are still being read. */
   waiting: boolean;
-  /** "Open" on a poster: the app's Home page. */
+  /** A poster: the app's page. */
   onOpen: (slug: string) => void;
-  /** The Add poster: the Templates page. */
-  onAdd: () => void;
+  /** The Templates tile: the Templates page. */
+  onTemplates: () => void;
 };
 
-export function Shelf({ apps, waiting, onOpen, onAdd }: ShelfProps) {
+export function Shelf({ apps, waiting, onOpen, onTemplates }: ShelfProps) {
   const ink = useShelfInk();
   const { width } = useWindowDimensions();
   const reduced = useReducedMotion();
   const scroll = useRef<ScrollView>(null);
   const [at, setAt] = useState(0);
-  // One poster per app (one block while the apps are read), then the Add poster.
+  // One poster per app (one block while the apps are read), then the Templates tile.
   const posters = apps?.length ?? (apps ? 0 : 1);
-  const widths = useMemo(() => [...Array.from({ length: posters }, () => SHELF.poster), SHELF.add], [posters]);
+  const widths = useMemo(() => [...Array.from({ length: posters }, () => SHELF.poster), SHELF.tile], [posters]);
   const offsets = useMemo(() => shelfOffsets(widths, width), [widths, width]);
-  const names = useMemo(() => [...(apps ?? []).map((a) => a.name), ADD_AN_APP], [apps]);
+  const names = useMemo(() => [...(apps ?? []).map((a) => a.name), TEMPLATES_TILE.title], [apps]);
   const onScroll = useCallback(
     (e: NativeSyntheticEvent<NativeScrollEvent>) => {
       const next = shelfAt(e.nativeEvent.contentOffset.x, widths, width);
@@ -225,9 +258,9 @@ export function Shelf({ apps, waiting, onOpen, onAdd }: ShelfProps) {
         ) : (
           <Skeleton width={SHELF.poster} height={SHELF.height} radius={SHELF.radius} />
         )}
-        <AddPoster ink={ink} onPress={onAdd} />
+        <TemplatesTile ink={ink} onPress={onTemplates} />
       </ScrollView>
-      {/* One dot a poster; with only the Add poster there is nothing to move between. */}
+      {/* One dot a poster and the tile's; with only the tile there is nothing to move between. */}
       {apps?.length ? (
         <View style={styles.dots} accessibilityRole="tablist" accessibilityLabel="Apps" testID="home-shelf-dots">
           {names.map((name, i) => (
@@ -256,10 +289,15 @@ export function Shelf({ apps, waiting, onOpen, onAdd }: ShelfProps) {
   );
 }
 
+// The pill's centre sits 34 under the poster's top, level with the "+" disc's (16 + 36 / 2).
+const PILL_TOP = SHELF.pad + 8;
+
 const styles = StyleSheet.create({
   // `.shelf`: 16 over the posters, 6 under, the page's 20 gutter, 12 between.
   row: { gap: SHELF.gap, paddingTop: SHELF.top, paddingBottom: SHELF.bottom, paddingHorizontal: SHELF.gutter },
-  // `.poster`: 284 by 404, radius 38, 22 in; its rings are cut to it.
+  // A poster and its "+" over it.
+  slot: { width: SHELF.poster, height: SHELF.height },
+  // `.poster`: 209 by 297, radius 20, 16 in; its rings are cut to it.
   poster: {
     width: SHELF.poster,
     height: SHELF.height,
@@ -268,58 +306,50 @@ const styles = StyleSheet.create({
     borderCurve: "continuous",
     overflow: "hidden",
   },
-  // `.po-nm`: pulled 4 up and 6 left into the poster's padding; 8 by 14 in, radius 18.
-  chip: {
-    alignSelf: "flex-start",
-    maxWidth: "100%",
-    marginTop: -4,
-    marginLeft: -6,
-    paddingVertical: 8,
-    paddingHorizontal: 14,
-    borderRadius: 18,
-    borderCurve: "continuous",
+  // `.po-nm` (round 67, Dark): 20 high, 2 by 8 in, fully round, 24 under the top.
+  pill: {
+    position: "absolute",
+    top: PILL_TOP,
+    left: SHELF.pad,
+    maxWidth: SHELF.poster - 2 * SHELF.pad - PLUS_DISC.size - 8,
+    height: 20,
+    paddingVertical: 2,
+    paddingHorizontal: 8,
+    borderRadius: 10,
+    justifyContent: "center",
   },
-  chipWords: { fontFamily: FONTS.semibold, fontSize: 20, lineHeight: 24 },
+  // `.po-big` and `.po-lbl` at the foot, on its 16 padding.
   figureBox: { marginTop: "auto" },
-  // `.po-big`: 68 on a 0.9 line, -0.04em; `.long` 46.
-  figure: { fontFamily: FONTS.semibold, fontSize: 68, lineHeight: 62, letterSpacing: -2.72 },
-  figureLong: { fontSize: 46, lineHeight: 42, letterSpacing: -1.84 },
-  // `.po-lbl`: 6 under the figure.
-  label: { marginTop: 6, fontFamily: FONTS.semibold, fontSize: 20, lineHeight: 24 },
-  // `.po-acts`: 20 under the label, 8 between.
-  acts: { flexDirection: "row", gap: 8, marginTop: 20 },
-  // `.poster .ac-act`: white, 52 high, fully round, 18 in before its words and 14 after its plus.
-  add: {
-    flex: 1,
-    minWidth: 0,
-    height: 52,
-    paddingLeft: 18,
-    paddingRight: 14,
-    borderRadius: 26,
-    borderCurve: "continuous",
-    backgroundColor: ON_POSTER.button,
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    gap: 4,
-  },
-  addWaiting: { opacity: 0.5 },
-  noAdd: { flex: 1 },
-  actWords: { fontFamily: FONTS.semibold, fontSize: 15, lineHeight: 20 },
-  addWords: { flexShrink: 1 },
-  // `.po-open`: 52 high, 17 in, the poster's button colour with white words.
-  open: { height: 52, paddingHorizontal: 17, borderRadius: 26, borderCurve: "continuous", justifyContent: "center" },
-  openWords: { color: ON_POSTER.openInk },
-  // `.poster.add`: 220 wide, a 2 pt dashed edge, the sticker 16 over its words.
-  addPoster: {
-    width: SHELF.add,
+  // While the figure is read: a block where it goes, white at 20% on the poster.
+  figureWait: { width: 120, height: 46, borderRadius: 10, backgroundColor: "rgba(255, 255, 255, 0.2)" },
+  // `.po-lbl`: 16/22 SemiBold, 4 under the figure.
+  label: { fontFamily: FONTS.semibold, fontSize: 16, lineHeight: 22, marginTop: 4 },
+  // Round 60's "+": 36 round on the chip's colour, 16 in from the top and the right.
+  plus: {
+    position: "absolute",
+    top: PLUS_DISC.inset,
+    right: PLUS_DISC.inset,
+    width: PLUS_DISC.size,
+    height: PLUS_DISC.size,
+    borderRadius: PLUS_DISC.size / 2,
     alignItems: "center",
     justifyContent: "center",
-    gap: 16,
-    borderWidth: 2,
-    borderStyle: "dashed",
   },
-  addTitle: { fontFamily: FONTS.semibold, fontSize: 20, lineHeight: 24 },
+  plusWaiting: { opacity: 0.5 },
+  // `.tpl-tile`: 163 wide, the soft grey, 23 over its words, 16 at its sides and foot.
+  tile: { width: SHELF.tile, paddingTop: 23 },
+  tileTitle: { fontFamily: FONTS.semibold, fontSize: 16, lineHeight: 22 },
+  tileSub: { marginTop: 2 },
+  tileGo: {
+    position: "absolute",
+    right: TILE_DISC.inset,
+    bottom: TILE_DISC.inset,
+    width: TILE_DISC.size,
+    height: TILE_DISC.size,
+    borderRadius: TILE_DISC.size / 2,
+    alignItems: "center",
+    justifyContent: "center",
+  },
   // `.shf-dots`: 6 under the shelf; each dot's button 28 high, 3 in at its sides.
   dots: { flexDirection: "row", justifyContent: "center", paddingTop: 6 },
   dotHit: { height: 28, paddingHorizontal: 3, alignItems: "center", justifyContent: "center" },

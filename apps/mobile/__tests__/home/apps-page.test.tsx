@@ -1,21 +1,19 @@
-// Home's first page, the Shelf (features/home/AppsPage.tsx, Messages.tsx, Shelf.tsx, RecentlyAdded.tsx; the Templates
-// board's round 46 and 46b: appsGrid, wBand, w-list, recentHome): the wordmark, then the messages pill ("6 new messages"
-// at 32 pt) opening a white sheet, each app's rows under its badge, one line a row; Done ticking a to-do in To-do or
-// clearing an alert, with Undo; Later hiding one for a while, with Undo; the done state; "Show items from" in the
-// sheet's header; then one poster per app in its template's colours (Expenses' figure in whole ringgit, To-do's this
-// week), each with its add opening its form in its own look and "Open" pushing its Home page, and "Add an app" last,
-// with a dot a poster; then Recently added across the apps. A failed read says so once.
+// Home's first page, the Shelf (features/home/AppsPage.tsx, AskAi.tsx, RemindersLine.tsx, Shelf.tsx, RecentlyAdded.tsx;
+// the Templates board's v88): the wordmark with Ask AI on its row and its sheet; the reminders line ("You have 6 new
+// reminders today") opening Notifications on Today; one poster per app in its template's colours (Expenses' figure in
+// whole ringgit, To-do's this week), the whole poster opening the app's page and its "+" opening its add form in its
+// own look; the Templates tile last, with a dot a poster; then Recently added across the apps, six rows and six more.
+// A failed read says so once. The Messages sheet (Messages.tsx), no longer opened from Home, is tested on its own until
+// Notifications' cards take it over.
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react-native";
 import { State } from "react-native-gesture-handler";
 import { fireGestureHandler, getByGestureTestId } from "react-native-gesture-handler/jest-utils";
 import type { ReactNode } from "react";
-import { StyleSheet } from "react-native";
-import { SvgXml } from "react-native-svg";
+import { Linking, StyleSheet } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 
 import type { HomeNowResponse } from "@storelah/shared/api/contracts";
-import { stickerXml } from "@storelah/shared/brand/stickers";
 import { aina } from "@storelah/shared/templates/expenses-sample";
 import { appConfigOf } from "@storelah/shared/templates/spec";
 import { TO_DO_SPEC, TODO_NOTIFY } from "@storelah/shared/templates/todo";
@@ -23,7 +21,10 @@ import { contrast } from "@storelah/shared/theme/palettes";
 
 import { AppsPage, wholeRinggit } from "@/features/home/AppsPage";
 import { SHELF } from "@/features/home/layout";
-import { DONE_MS, PILL, TICK } from "@/features/home/Messages";
+import { DONE_MS, Messages, PILL, TICK } from "@/features/home/Messages";
+import { useTickDue, useUpNext } from "@/features/home/up-next";
+import { useApps } from "@/lib/api/queries/apps";
+import { useNotificationsDay } from "@/store/notifications-day";
 import { FlowToast, useFlowToast } from "@/features/numbers/FlowToast";
 import { qk } from "@/lib/api/queries/keys";
 import { useUpNextHidden } from "@/store/up-next";
@@ -43,7 +44,9 @@ import {
 import { EXPENSES_V2 } from "../../../../packages/shared/test/expenses-v2";
 
 const mockPush = jest.fn();
-jest.mock("expo-router", () => ({ useRouter: () => ({ push: mockPush }) }));
+const mockNavigate = jest.fn();
+jest.mock("expo-router", () => ({ useRouter: () => ({ push: mockPush, navigate: mockNavigate }) }));
+
 // An iPhone's 393 pt wide screen: the shelf's rests are measured against it.
 jest.mock("react-native/Libraries/Utilities/useWindowDimensions", () => ({
   __esModule: true,
@@ -51,6 +54,8 @@ jest.mock("react-native/Libraries/Utilities/useWindowDimensions", () => ({
 }));
 jest.mock("@/lib/auth/client", () => ({ authClient: { getCookie: jest.fn(async () => "storelah.session=abc") } }));
 jest.mock("@/lib/auth/session", () => ({ useSession: () => ({ state: "ready" }) }));
+// Home's clock: 1 pm on Sunday 15 Nov (Recently added says how long ago against it).
+jest.mock("@/lib/now", () => ({ useNow: () => "2026-11-15T13:00" }));
 
 const TODAY = "2026-11-15";
 type Line = HomeNowResponse["entries"][number];
@@ -198,6 +203,24 @@ const TODO_BUNDLE = {
   })),
 };
 
+/** The Messages pill and its sheet on their own, fed as Home fed them before v88. */
+function MessagesOnly() {
+  const apps = useApps().data?.apps ?? [];
+  const items = useUpNext();
+  const tick = useTickDue();
+  return (
+    <Messages
+      items={items}
+      apps={apps.map((a) => ({ slug: a.slug, name: a.name, templateSlug: a.templateSlug }))}
+      onOpen={(slug) => mockPush(`/apps/${slug}`)}
+      onTick={tick}
+    />
+  );
+}
+
+/** What renderPage draws: Home's page, or the Messages sheet alone. */
+let Page: (props: { endSeq?: number }) => ReactNode = AppsPage;
+
 let client: QueryClient;
 function renderPage(
   entries: Line[],
@@ -206,11 +229,12 @@ function renderPage(
     now = true,
     bundle = true,
     apps = APPS,
-  }: { money?: boolean; now?: boolean; bundle?: boolean; apps?: unknown[] } = {},
+    cards = CARDS,
+  }: { money?: boolean; now?: boolean; bundle?: boolean; apps?: unknown[]; cards?: HomeNowResponse["cards"] } = {},
 ) {
   client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity, gcTime: Infinity } } });
   client.setQueryData(qk.apps, { apps });
-  if (now) client.setQueryData(qk.homeNow, { day: TODAY, entries, cards: CARDS });
+  if (now) client.setQueryData(qk.homeNow, { day: TODAY, entries, cards });
   if (money) client.setQueryData(qk.money("finance"), { facts: aina() });
   if (bundle) {
     client.setQueryData(qk.app("finance"), BUNDLE);
@@ -234,15 +258,18 @@ function renderPage(
       </QueryClientProvider>
     </SafeAreaProvider>
   );
-  return render(<AppsPage />, { wrapper });
+  return render(<Page />, { wrapper });
 }
 
 let calls: { url: string; method: string; body: unknown }[] = [];
+let mockOpenURL: jest.SpyInstance;
 let before: typeof fetch;
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
 beforeEach(() => {
   mockPush.mockClear();
+  mockNavigate.mockClear();
+  mockOpenURL = jest.spyOn(Linking, "openURL").mockResolvedValue(true);
   calls = [];
   before = globalThis.fetch;
   globalThis.fetch = jest.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -265,6 +292,7 @@ beforeEach(() => {
   useFlowToast.getState().clear();
 });
 afterEach(() => {
+  mockOpenURL.mockRestore();
   globalThis.fetch = before;
   client.clear();
   jest.useRealTimers();
@@ -283,11 +311,17 @@ async function openSheet() {
   return screen.getByTestId("messages-sheet");
 }
 
-describe("Messages", () => {
-  it("is one pill under the wordmark: the count at 32 pt with a 30 pt chevron, 60 tall, the whole pill the button", async () => {
+describe("Messages (no longer on Home; the sheet waits for Notifications' cards)", () => {
+  beforeEach(() => {
+    Page = MessagesOnly;
+  });
+  afterEach(() => {
+    Page = AppsPage;
+  });
+
+  it("is one pill: the count at 32 pt with a 30 pt chevron, 60 tall, the whole pill the button", async () => {
     renderPage([OVERDUE, todo("Review the pricing deck"), RENT]);
-    expect(screen.getByTestId("home-wordmark")).toBeOnTheScreen();
-    // No section title and no "…" on Home: just the pill.
+    // No section title and no "…": just the pill.
     expect(screen.queryByTestId("messages-title")).toBeNull();
     expect(screen.queryByRole("button", { name: "Show items from" })).toBeNull();
     // Overdue, Expenses' plan, today's to-do, the commitment leaving today: 4.
@@ -316,11 +350,6 @@ describe("Messages", () => {
     expect(contrast(SHELF_DARK.msgInk, SHELF_DARK.msg)).toBeGreaterThanOrEqual(4.5);
     expect(contrast(SHELF_LIGHT.ink2, SHELF_LIGHT.calm)).toBeGreaterThanOrEqual(4.5);
     expect(contrast(SHELF_DARK.ink2, SHELF_DARK.calm)).toBeGreaterThanOrEqual(4.5);
-    // The page's 20 gutter, 6 under the header.
-    expect(StyleSheet.flatten(screen.getByTestId("home-apps-panel").props.style)).toMatchObject({
-      marginTop: 6,
-      paddingHorizontal: SHELF.gutter,
-    });
   });
 
   it("says one new message in the singular, and All caught up in a quiet grey pill that still opens the sheet", async () => {
@@ -347,8 +376,8 @@ describe("Messages", () => {
         .map((h) => h.props.accessibilityLabel),
     ).toEqual(["Expenses", "To-do"]);
     const badge = (slug: string) => StyleSheet.flatten(screen.getByTestId(`messages-badge-${slug}`).props.style);
-    expect(badge("finance")).toMatchObject({ height: 24, backgroundColor: EXPENSES_POSTER.bg });
-    expect(badge("todo")).toMatchObject({ height: 24, backgroundColor: TODO_POSTER.bg });
+    expect(badge("finance")).toMatchObject({ height: 20, backgroundColor: EXPENSES_POSTER.badge.fill });
+    expect(badge("todo")).toMatchObject({ height: 20, backgroundColor: TODO_POSTER.badge.fill });
     const head = (slug: string) => StyleSheet.flatten(screen.getByTestId(`messages-group-title-${slug}`).props.style);
     expect(head("finance")).toMatchObject({ marginTop: 2, paddingBottom: 6 });
     expect(head("todo")).toMatchObject({ marginTop: 18, paddingBottom: 6 });
@@ -511,6 +540,145 @@ describe("Messages", () => {
   });
 });
 
+describe("Home's head: the wordmark, Ask AI and the reminders line", () => {
+  const connectedTo = (connections: unknown[]) => {
+    const before = globalThis.fetch;
+    globalThis.fetch = jest.fn(async (input: RequestInfo | URL, init?: RequestInit) =>
+      String(input).includes("/api/connections") ? json({ connections, activity: [] }) : before(input, init),
+    ) as unknown as typeof fetch;
+  };
+  const CLAUDE = {
+    clientId: "c1",
+    name: "Claude",
+    host: "claude.ai",
+    allows: ["Read your apps", "Add entries"],
+    connectedAt: "2026-11-01T00:00:00Z",
+    lastUsedAt: null,
+  };
+
+  it("puts Ask AI on the wordmark's row: 44 high, radius 12, the soft grey, with a hairline under the row", async () => {
+    connectedTo([]);
+    renderPage([OVERDUE], { money: false });
+    expect(screen.getByTestId("home-wordmark")).toBeOnTheScreen();
+    const ask = screen.getByTestId("home-ask-ai");
+    expect(ask.props.accessibilityLabel).toBe("Ask AI");
+    expect(StyleSheet.flatten(ask.props.style)).toMatchObject({
+      height: 44,
+      paddingHorizontal: 16,
+      borderRadius: 12,
+      backgroundColor: SHELF_LIGHT.surface,
+    });
+    expect(StyleSheet.flatten(within(ask).getByText("Ask AI").props.style)).toMatchObject({
+      fontFamily: "Geist-SemiBold",
+      fontSize: 15,
+      lineHeight: 20,
+      color: SHELF_LIGHT.ink,
+    });
+    expect(screen.queryByTestId("home-ask-ai-dot")).toBeNull();
+    expect(StyleSheet.flatten(screen.getByTestId("home-head-line").props.style)).toMatchObject({
+      height: 1,
+      marginTop: 14,
+      backgroundColor: SHELF_LIGHT.line,
+    });
+  });
+
+  it("Ask AI opens the sheet: Claude to connect in one tap, ChatGPT and other AI apps by link", async () => {
+    connectedTo([]);
+    renderPage([OVERDUE], { money: false });
+    await act(async () => press("home-ask-ai"));
+    const sheet = screen.getByTestId("ask-ai-sheet");
+    expect(within(sheet).getByRole("header", { name: "Ask AI" })).toBeOnTheScreen();
+    expect(within(sheet).getByText("Pick the AI you want to ask.")).toBeOnTheScreen();
+    expect(within(screen.getByTestId("ask-ai-claude")).getByText("Connect in one tap")).toBeOnTheScreen();
+    expect(within(screen.getByTestId("ask-ai-chatgpt")).getByText("Paste the link in ChatGPT")).toBeOnTheScreen();
+    expect(within(screen.getByTestId("ask-ai-other")).getByText("Cursor, VS Code and others")).toBeOnTheScreen();
+    const go = screen.getByTestId("ask-ai-claude-go");
+    expect(go).toHaveTextContent("Connect");
+    expect(StyleSheet.flatten(go.props.style)).toMatchObject({
+      height: 36,
+      borderRadius: 10,
+      backgroundColor: SHELF_LIGHT.surface,
+    });
+    expect(screen.getByTestId("ask-ai-chatgpt-go")).toHaveTextContent("Copy link");
+    expect(screen.queryByTestId("ask-ai-disconnect")).toBeNull();
+    // Connect: the same add-connector link Settings opens.
+    await act(async () => press("ask-ai-claude-go"));
+    expect(mockOpenURL).toHaveBeenCalledWith(expect.stringContaining("https://claude.ai/customize/connectors"));
+    expect(screen.queryByTestId("ask-ai-sheet")).toBeNull();
+  });
+
+  it("with Claude connected: a green dot before Ask AI, Open in the sheet, and Disconnect Claude", async () => {
+    connectedTo([CLAUDE]);
+    renderPage([OVERDUE], { money: false });
+    await waitFor(() => expect(screen.getByTestId("home-ask-ai-dot")).toBeOnTheScreen());
+    expect(screen.getByTestId("home-ask-ai").props.accessibilityLabel).toBe("Ask AI, Claude connected");
+    await act(async () => press("home-ask-ai"));
+    expect(within(screen.getByTestId("ask-ai-claude")).getByText(/Connected/)).toBeOnTheScreen();
+    expect(screen.getByTestId("ask-ai-claude-go")).toHaveTextContent("Open");
+    expect(screen.getByTestId("ask-ai-disconnect")).toHaveTextContent("Disconnect Claude");
+    await act(async () => press("ask-ai-claude-go"));
+    expect(mockOpenURL).toHaveBeenLastCalledWith("https://claude.ai/new");
+  });
+
+  it("says You have 6 new reminders today, the count underlined in the link's blue, 22/28", async () => {
+    renderPage([OVERDUE, todo("Review the pricing deck"), todo("Book the dentist"), todo("Pay the gym"), RENT]);
+    // Overdue, Expenses' plan, three to-dos today and the commitment leaving today: 6.
+    const count = await screen.findByTestId("home-reminders-count");
+    expect(count).toHaveTextContent("6 new reminders");
+    const line = screen.getByTestId("home-reminders-line");
+    expect(line).toHaveTextContent("You have6 new reminderstoday");
+    expect(line.props.accessibilityLabel).toBe("6 new reminders today, open Notifications");
+    expect(StyleSheet.flatten(count.props.style)).toMatchObject({
+      fontFamily: "Geist-SemiBold",
+      fontSize: 22,
+      lineHeight: 28,
+      letterSpacing: -0.44,
+      color: SHELF_LIGHT.linkInk,
+    });
+    expect(StyleSheet.flatten(within(line).getByText("You have").props.style)).toMatchObject({
+      fontFamily: "Geist-Regular",
+      fontSize: 22,
+      color: SHELF_LIGHT.ink,
+    });
+    expect(StyleSheet.flatten(line.props.style)).toMatchObject({ columnGap: 8, flexWrap: "wrap" });
+    // 18 under the hairline, in the page's 20 gutter.
+    expect(StyleSheet.flatten(screen.getByTestId("home-apps-panel").props.style)).toMatchObject({
+      marginTop: 18,
+      paddingHorizontal: SHELF.gutter,
+    });
+    expect(screen.queryByTestId("messages-tile")).toBeNull();
+  });
+
+  it("says 1 new reminder in the singular, and All caught up in the quieter grey with none", async () => {
+    renderPage([OVERDUE], { money: false });
+    await waitFor(() => expect(screen.getByTestId("home-reminders-count")).toHaveTextContent("1 new reminder"));
+    expect(screen.getByTestId("home-reminders-count")).not.toHaveTextContent("reminders");
+    useUpNextHidden.getState().hide(OVERDUE_KEY, 60);
+    await waitFor(() => expect(screen.getByTestId("home-reminders-count")).toHaveTextContent("All caught up"));
+    const line = screen.getByTestId("home-reminders-line");
+    expect(line).toHaveTextContent(/^All caught up$/);
+    expect(line.props.accessibilityLabel).toBe("All caught up, open Notifications");
+    expect(StyleSheet.flatten(screen.getByTestId("home-reminders-count").props.style).color).toBe(SHELF_LIGHT.ink2);
+  });
+
+  it("opens Notifications on Today, from its top, with no day picked", async () => {
+    renderPage([OVERDUE], { money: false });
+    await screen.findByTestId("home-reminders-line");
+    useNotificationsDay.getState().pick("2026-11-20");
+    const before = useNotificationsDay.getState().todaySeq;
+    await act(async () => press("home-reminders-line"));
+    expect(mockNavigate).toHaveBeenCalledWith("/notifications");
+    expect(useNotificationsDay.getState()).toMatchObject({ picked: null, todaySeq: before + 1 });
+  });
+
+  it("stands two bars on the line while the items are read", () => {
+    renderPage([], { money: false, now: false });
+    const loading = screen.getByTestId("home-reminders-loading");
+    expect(loading).toBeOnTheScreen();
+    expect(screen.queryByTestId("home-reminders-line")).toBeNull();
+  });
+});
+
 describe("the shelf", () => {
   const weekRows = (url: string) =>
     url.includes("/api/collections/c-work/rows")
@@ -529,59 +697,90 @@ describe("the shelf", () => {
           })
         : null;
 
-  it("draws a poster per app in its template's colours: Expenses in whole ringgit, To-do this week, each with its add and Open", async () => {
+  it("draws a poster per app in its template's colours: its name pill, its +, its figure; no Open", async () => {
     const before = globalThis.fetch;
     globalThis.fetch = jest.fn(
       async (input: RequestInfo | URL, init?: RequestInit) => weekRows(String(input)) ?? before(input, init),
     ) as unknown as typeof fetch;
     renderPage([], { money: false });
-    expect(screen.queryByTestId("home-apps-title")).toBeNull();
     const expenses = screen.getByTestId("home-poster-finance");
     const todos = screen.getByTestId("home-poster-todo");
     expect(StyleSheet.flatten(expenses.props.style)).toMatchObject({
-      width: 284,
-      height: 404,
-      borderRadius: 38,
-      padding: 22,
+      width: 209,
+      height: 297,
+      borderRadius: 20,
+      padding: 16,
       backgroundColor: EXPENSES_POSTER.bg,
     });
     expect(StyleSheet.flatten(todos.props.style)).toMatchObject({ backgroundColor: TODO_POSTER.bg });
-    expect(within(expenses).getByRole("header", { name: "Expenses" })).toBeOnTheScreen();
+    // The whole poster is one button, named for the app and its figure; there is no Open.
+    expect(expenses.props.accessibilityRole).toBe("button");
+    expect(expenses.props.accessibilityLabel).toBe("Open Expenses, RM 12 left today");
+    expect(screen.queryByTestId(/^home-poster-open-/)).toBeNull();
+    expect(screen.queryByText("Open")).toBeNull();
+    // The name on a dark pill, hidden from VoiceOver (the poster names the app).
+    const name = within(expenses).getByText("Expenses", { includeHiddenElements: true });
+    expect(StyleSheet.flatten(name.props.style)).toMatchObject({
+      fontFamily: "Geist-Medium",
+      fontSize: 12,
+      lineHeight: 16,
+      color: EXPENSES_POSTER.chipInk,
+    });
     const figure = screen.getByTestId("home-poster-figure-finance");
     expect(figure).toHaveTextContent("RM 12");
-    expect(StyleSheet.flatten(figure.props.style)).toMatchObject({ fontSize: 68, color: EXPENSES_POSTER.ink });
+    expect(StyleSheet.flatten(figure.props.style)).toMatchObject({
+      fontSize: 51,
+      lineHeight: 46,
+      letterSpacing: -2.04,
+      color: EXPENSES_POSTER.ink,
+    });
     expect(within(expenses).getByText("left today")).toBeOnTheScreen();
-    // The add: a white button, its words in the poster's button colour; Open in that colour, white words.
+    // Its add: a 36 pt disc on the chip's colour at the top right, named for what it adds.
     const add = screen.getByTestId("home-poster-add-finance");
-    expect(add).toHaveTextContent("Add a spend");
+    expect(add.props.accessibilityLabel).toBe("Add a spend");
     expect(StyleSheet.flatten(add.props.style)).toMatchObject({
-      height: 52,
-      borderRadius: 26,
-      backgroundColor: "#ffffff",
-    });
-    expect(StyleSheet.flatten(within(add).getByText("Add a spend").props.style)).toMatchObject({
-      fontSize: 15,
-      color: EXPENSES_POSTER.button,
-    });
-    expect(StyleSheet.flatten(screen.getByTestId("home-poster-open-finance").props.style)).toMatchObject({
-      height: 52,
-      backgroundColor: EXPENSES_POSTER.button,
+      position: "absolute",
+      top: 16,
+      right: 16,
+      width: 36,
+      height: 36,
+      borderRadius: 18,
     });
     // To-do: Monday 9 to Sunday 15 Nov, both lists, the ones from earlier this week too; never next week's.
     await waitFor(() => expect(screen.getByTestId("home-poster-figure-todo")).toHaveTextContent("3"));
     expect(StyleSheet.flatten(screen.getByTestId("home-poster-figure-todo").props.style).color).toBe(TODO_POSTER.ink);
     expect(within(todos).getByText("this week")).toBeOnTheScreen();
-    expect(screen.getByTestId("home-poster-add-todo")).toHaveTextContent("Add a to-do");
-    // Each poster's words on its fill, and each badge's.
+    expect(screen.getByTestId("home-poster-add-todo").props.accessibilityLabel).toBe("Add a to-do");
+    // Each poster's words on its fill, and its name pill's.
     for (const p of [EXPENSES_POSTER, TODO_POSTER, BLUE_POSTER]) {
       expect(contrast(p.ink, p.bg)).toBeGreaterThanOrEqual(4.5);
       expect(contrast(p.chipInk, p.chip)).toBeGreaterThanOrEqual(4.5);
-      expect(contrast("#ffffff", p.button)).toBeGreaterThanOrEqual(4.5);
+      expect(contrast("#ffffff", p.chip)).toBeGreaterThanOrEqual(4.5);
     }
-    // "Open" pushes that app's Home page: Home's store goes to it.
-    fireEvent.press(screen.getByRole("button", { name: "Open Expenses" }));
-    expect(useHomeStore.getState()).toMatchObject({ slug: "finance", appsPage: false });
-    expect(mockPush).not.toHaveBeenCalled();
+  });
+
+  it("a poster press pushes its app's page; Home's own app page is not opened", () => {
+    renderPage([], { money: false });
+    fireEvent.press(screen.getByTestId("home-poster-finance"));
+    expect(mockPush).toHaveBeenLastCalledWith("/apps/finance");
+    expect(useHomeStore.getState()).toMatchObject({ slug: null, appsPage: true });
+  });
+
+  it("a long figure is set smaller, and a figure still read is a block on the poster", () => {
+    const view = renderPage([], { money: false, now: false });
+    expect(screen.getByTestId("home-poster-figure-wait-finance")).toBeOnTheScreen();
+    expect(StyleSheet.flatten(screen.getByTestId("home-poster-figure-wait-finance").props.style)).toMatchObject({
+      width: 120,
+      height: 46,
+      borderRadius: 10,
+    });
+    view.unmount();
+    renderPage([], { money: false, cards: [{ ...CARDS[0], figure: "RM 1,204.50" }] });
+    expect(screen.getByTestId("home-poster-figure-finance")).toHaveTextContent("RM 1,204");
+    expect(StyleSheet.flatten(screen.getByTestId("home-poster-figure-finance").props.style)).toMatchObject({
+      fontSize: 34,
+      lineHeight: 31,
+    });
   });
 
   it("a template with no poster of its own takes storelah's blue, with no add it cannot make", () => {
@@ -599,13 +798,13 @@ describe("the shelf", () => {
     expect(StyleSheet.flatten(poster.props.style).backgroundColor).toBe(BLUE_POSTER.bg);
     expect(lookOf("gym").poster).toBe(BLUE_POSTER);
     expect(screen.queryByTestId("home-poster-add-gym")).toBeNull();
-    expect(screen.getByRole("button", { name: "Open Gym" })).toBeOnTheScreen();
+    expect(poster.props.accessibilityLabel).toBe("Open Gym");
     const dots = within(screen.getByTestId("home-shelf-dots"));
     expect(dots.getAllByRole("tab").map((t) => t.props.accessibilityLabel)).toEqual([
       "Expenses",
       "To-do",
       "Gym",
-      "Add an app",
+      "Templates",
     ]);
   });
 
@@ -615,60 +814,67 @@ describe("the shelf", () => {
     expect(dot(0).props.accessibilityState).toMatchObject({ selected: true });
     // Scrolled until To-do's poster is in the middle of the 393 pt screen.
     act(() =>
-      fireEvent.scroll(screen.getByTestId("home-shelf-row"), { nativeEvent: { contentOffset: { x: 261.5, y: 0 } } }),
+      fireEvent.scroll(screen.getByTestId("home-shelf-row"), { nativeEvent: { contentOffset: { x: 149, y: 0 } } }),
     );
     expect(dot(1).props.accessibilityState).toMatchObject({ selected: true });
     expect(dot(0).props.accessibilityState).toMatchObject({ selected: false });
     // The row rests on each poster's middle, held to its ends: the first at the gutter, the next peeking in.
-    expect(screen.getByTestId("home-shelf-row").props.snapToOffsets).toEqual([0, 261.5, 459]);
+    expect(screen.getByTestId("home-shelf-row").props.snapToOffsets).toEqual([0, 149, 252]);
     act(() => fireEvent.press(dot(2)));
     expect(dot(2).props.accessibilityState).toMatchObject({ selected: true });
-    expect(dot(2).props.accessibilityLabel).toBe("Add an app");
+    expect(dot(2).props.accessibilityLabel).toBe("Templates");
   });
 
-  it("ends with the Add poster: grey with a dashed edge, the colourless plus over Add an app, opening Templates", () => {
+  it("ends with the Templates tile: the soft grey, Templates over Ready-made apps, a chevron disc, opening Templates", () => {
     renderPage([], { money: false });
-    const add = screen.getByRole("button", { name: "Add an app" });
-    expect(within(add).getByTestId("home-add-sticker", { includeHiddenElements: true })).toBeOnTheScreen();
-    expect(within(add).UNSAFE_getByType(SvgXml).props.xml).toBe(stickerXml("plus"));
-    expect(within(add).queryByText("Pick a template")).toBeNull();
-    expect(StyleSheet.flatten(add.props.style)).toMatchObject({
-      width: 220,
-      height: 404,
-      borderStyle: "dashed",
-      borderWidth: 2,
-      backgroundColor: SHELF_LIGHT.add,
-      borderColor: SHELF_LIGHT.addLine,
+    const tile = screen.getByTestId("home-templates-tile");
+    expect(tile.props.accessibilityLabel).toBe("Templates, ready-made apps");
+    expect(StyleSheet.flatten(tile.props.style)).toMatchObject({
+      width: 163,
+      height: 297,
+      borderRadius: 20,
+      paddingTop: 23,
+      backgroundColor: SHELF_LIGHT.surface,
     });
-    fireEvent.press(add);
+    expect(StyleSheet.flatten(tile.props.style).borderWidth).toBeUndefined();
+    expect(within(tile).getByText("Templates")).toBeOnTheScreen();
+    expect(StyleSheet.flatten(within(tile).getByText("Ready-made apps").props.style)).toMatchObject({
+      fontSize: 14,
+      lineHeight: 20,
+      color: SHELF_LIGHT.ink3,
+    });
+    expect(screen.queryByTestId("home-add-app")).toBeNull();
+    expect(screen.queryByText("Add an app")).toBeNull();
+    fireEvent.press(tile);
     expect(mockPush).toHaveBeenLastCalledWith("/templates");
   });
 
-  it("with one app deleted, and with none: the posters left, then only the Add poster with no pill and no dots", () => {
+  it("with one app deleted, and with none: the posters left, then only the Templates tile with no line and no dots", () => {
     const view = renderPage([], { money: false, apps: [APPS[0]] });
     expect(screen.getByTestId("home-poster-finance")).toBeOnTheScreen();
     expect(screen.queryByTestId("home-poster-todo")).toBeNull();
-    expect(screen.getAllByRole("tab").map((t) => t.props.accessibilityLabel)).toEqual(["Expenses", "Add an app"]);
+    expect(screen.getAllByRole("tab").map((t) => t.props.accessibilityLabel)).toEqual(["Expenses", "Templates"]);
     view.unmount();
     renderPage([], { money: false, now: false, apps: [] });
-    expect(screen.getByRole("button", { name: "Add an app" })).toBeOnTheScreen();
+    expect(screen.getByTestId("home-templates-tile")).toBeOnTheScreen();
     expect(screen.queryByTestId(/^home-poster-/)).toBeNull();
-    expect(screen.queryByTestId("messages")).toBeNull();
+    expect(screen.queryByTestId("home-reminders-line")).toBeNull();
     expect(screen.queryByTestId("home-shelf-dots")).toBeNull();
     expect(screen.queryByText("Recently added")).toBeNull();
   });
 
-  it("Add a to-do opens To-do's add form straight over Home, in To-do's look", async () => {
+  it("Add a to-do (+) opens To-do's add form straight over Home, in To-do's look", async () => {
     renderPage([], { money: false });
-    await waitFor(() => expect(screen.getByTestId("home-poster-add-todo")).toHaveTextContent("Add a to-do"));
+    await waitFor(() => expect(screen.getByTestId("home-poster-add-todo")).toBeOnTheScreen());
     await act(async () => press("home-poster-add-todo"));
     expect(screen.getAllByTestId("row-drawer")).toHaveLength(1);
+    expect(mockPush).not.toHaveBeenCalled();
     expect(StyleSheet.flatten(screen.getByTestId("row-save").props.style)).toMatchObject({
       backgroundColor: lookOf("todo").paper,
     });
   });
 
-  it("says once that Home did not load, with Try Again, and keeps the posters by name and the Add poster", async () => {
+  it("says once that Home did not load, with Try Again, and keeps the posters by name and the tile", async () => {
     globalThis.fetch = jest.fn(async (input: RequestInfo | URL) =>
       String(input).includes("/api/home/now")
         ? json({ error: "Could not load what's due. Try again." }, 500)
@@ -678,13 +884,13 @@ describe("the shelf", () => {
     await waitFor(() => expect(screen.getByTestId("home-apps-error")).toBeOnTheScreen());
     expect(screen.getAllByText("Home did not load")).toHaveLength(1);
     expect(within(screen.getByTestId("home-apps-panel")).getByTestId("home-apps-error")).toBeOnTheScreen();
-    expect(screen.queryByTestId("messages-tile")).toBeNull();
+    expect(screen.queryByTestId("home-reminders-line")).toBeNull();
     expect(screen.getByTestId("home-poster-finance")).toBeOnTheScreen();
     expect(screen.queryByTestId("home-poster-figure-finance")).toBeNull();
-    expect(screen.getByTestId("home-add-app")).toBeOnTheScreen();
+    expect(screen.getByTestId("home-templates-tile")).toBeOnTheScreen();
   });
 
-  it("Add a spend waits for Expenses' bundle, then opens the add form once, in Expenses' look", async () => {
+  it("Add a spend waits for Expenses' bundle (the + at half, taking no touch), then opens the add form once", async () => {
     let land: (() => void) | undefined;
     globalThis.fetch = jest.fn(async (input: RequestInfo | URL) => {
       const url = String(input);
@@ -695,11 +901,14 @@ describe("the shelf", () => {
       return json({ rows: [], nextCursor: null });
     }) as unknown as typeof fetch;
     renderPage([], { money: false, bundle: false });
-    // The button's place alone, taking no touches, while the bundle is on its way.
+    // The + at half, taking no touches, while the bundle is on its way.
     expect(screen.queryByTestId("home-poster-add-finance")).toBeNull();
+    const waiting = screen.getByTestId("home-poster-add-wait-finance", { includeHiddenElements: true });
+    expect(waiting.props.pointerEvents).toBe("none");
+    expect(StyleSheet.flatten(waiting.props.style).opacity).toBe(0.5);
     await waitFor(() => expect(land).toBeDefined());
     await act(async () => land?.());
-    await waitFor(() => expect(screen.getByTestId("home-poster-add-finance")).toHaveTextContent("Add a spend"));
+    await waitFor(() => expect(screen.getByTestId("home-poster-add-finance")).toBeOnTheScreen());
     await act(async () => press("home-poster-add-finance"));
     expect(screen.getAllByTestId("row-drawer")).toHaveLength(1);
     expect(within(screen.getByTestId("row-drawer")).getByText("Add a spend")).toBeOnTheScreen();
@@ -721,7 +930,7 @@ describe("the shelf", () => {
       return json({ rows: [], nextCursor: null });
     }) as unknown as typeof fetch;
     renderPage([], { money: false, bundle: false });
-    await waitFor(() => expect(screen.getByTestId("home-poster-add-finance")).toHaveTextContent("Add a spend"));
+    await waitFor(() => expect(screen.getByTestId("home-poster-add-finance")).toBeOnTheScreen());
     await act(async () => press("home-poster-add-finance"));
     await waitFor(() => expect(screen.getByText("Check your connection, then try again.")).toBeOnTheScreen());
     expect(screen.queryByTestId("row-drawer")).toBeNull();
@@ -745,7 +954,7 @@ describe("Recently added", () => {
     row("e2", 2, at("08:10"), { what: "Teh tarik", amount: 2.8, date: TODAY }),
   ];
   const WORK = [
-    row("w1", 1, at("09:31"), { what: "Plan the team offsite", date: null, done: false }),
+    row("w1", 1, at("12:50"), { what: "Plan the team offsite", date: null, done: false }),
     row("w2", 2, at("09:20"), {
       what: "Email Aisyah the pricing deck",
       date: "2026-11-20",
@@ -759,84 +968,114 @@ describe("Recently added", () => {
     row("p2", 2, at("08:55"), { what: "Plan the week", date: TODAY, time: "21:00", done: false }),
     row("p3", 3, at("08:15", "2026-11-13"), { what: "Call Mum", date: TODAY, done: true }),
   ];
-  const withRows = (totals: Record<string, number> = { "c-exp": 45, "c-work": 15, "c-personal": 12 }) => {
+  const withRows = (more: Record<string, ReturnType<typeof row>[]> = {}) => {
     const before = globalThis.fetch;
     globalThis.fetch = jest.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = String(input);
-      const table = /\/api\/collections\/([^/]+)\/(rows|summary)/.exec(url);
-      if (table?.[2] === "summary")
-        return json({ total: totals[table[1]] ?? 0, pending: [], today: { rows: [], sum: null } });
+      const table = /\/api\/collections\/([^/]+)\/rows/.exec(url);
       if (table && url.includes("order=added")) {
+        // A second page where the test gives one: the first says there's more.
+        const next = more[table[1]];
+        if (next && url.includes("cursor=")) return json({ rows: next, nextCursor: null });
         const rows = { "c-exp": SPENDS, "c-work": WORK, "c-personal": PERSONAL }[table[1]] ?? [];
-        return json({ rows, nextCursor: null });
+        return json({ rows, nextCursor: next ? "page-2" : null });
       }
       return before(input, init);
     }) as unknown as typeof fetch;
   };
 
-  it("is one list across the apps, newest added first, six rows under a header that counts them all", async () => {
+  it("is one list across the apps, newest added first, six rows under its heading: no badge, the app in words", async () => {
     withRows();
     renderPage([], { money: false });
-    const all = await screen.findByTestId("home-recent-all");
-    await waitFor(() => expect(all).toHaveTextContent("Recently added · 72"));
-    expect(all.props.accessibilityLabel).toBe("Recently added, all 72");
+    const heading = await screen.findByTestId("home-recent-heading");
+    expect(heading).toHaveTextContent(/^Recently added$/);
+    expect(StyleSheet.flatten(heading.props.style)).toMatchObject({
+      fontFamily: "Geist-SemiBold",
+      fontSize: 22,
+      lineHeight: 28,
+      letterSpacing: -0.2,
+    });
+    expect(heading.props.accessibilityRole).toBe("header");
+    // Words only: no count, no button.
+    expect(screen.queryByTestId("home-recent-all")).toBeNull();
+    await waitFor(() => expect(screen.getAllByTestId(/^home-recent-[a-z]\d$/)).toHaveLength(6));
     const rows = screen.getAllByTestId(/^home-recent-[a-z]\d$/);
     expect(rows.map((r) => r.props.testID)).toEqual([
-      "home-recent-e1",
       "home-recent-w1",
+      "home-recent-e1",
       "home-recent-w2",
       "home-recent-p1",
       "home-recent-p2",
       "home-recent-e2",
     ]);
-    // Line 1: the app's badge in its poster's colours, the title, the value; line 2: when it was added, day first.
-    const badge = (id: string) => screen.getByTestId(`home-recent-${id}-badge`);
-    expect(badge("e1")).toHaveTextContent("Expenses");
-    expect(StyleSheet.flatten(badge("e1").props.style)).toMatchObject({
-      height: 24,
-      borderRadius: 12,
-      backgroundColor: EXPENSES_POSTER.bg,
-    });
-    expect(StyleSheet.flatten(badge("w1").props.style).backgroundColor).toBe(TODO_POSTER.bg);
-    expect(StyleSheet.flatten(within(badge("w1")).getByText("To-do").props.style).color).toBe(TODO_POSTER.ink);
+    expect(screen.queryByTestId(/-badge$/)).toBeNull();
+    // Line 1: the title and the value in grey; line 2: the app and how long ago.
+    expect(screen.getByTestId("home-recent-w1-meta")).toHaveTextContent("To-do · 10 minutes ago");
+    expect(screen.getByTestId("home-recent-e1-meta")).toHaveTextContent("Expenses · 20 minutes ago");
+    expect(screen.getByTestId("home-recent-e2-meta")).toHaveTextContent("Expenses · 4 hours ago");
     expect(screen.getByTestId("home-recent-e1-value")).toHaveTextContent("RM 6.70");
-    expect(screen.getByTestId("home-recent-e1-added")).toHaveTextContent("Added today, 12:40 pm");
-    // A to-do with no day shows no value; the others when they're due.
+    expect(StyleSheet.flatten(screen.getByTestId("home-recent-e1-value").props.style)).toMatchObject({
+      fontFamily: "Geist-Regular",
+      fontSize: 14,
+      lineHeight: 20,
+      color: SHELF_LIGHT.ink2,
+    });
+    expect(StyleSheet.flatten(screen.getByTestId("home-recent-e1-meta").props.style)).toMatchObject({
+      fontSize: 14,
+      color: SHELF_LIGHT.ink3,
+    });
+    // A to-do with no day shows no value; the others when they're due, with no ordinal.
     expect(screen.queryByTestId("home-recent-w1-value")).toBeNull();
-    expect(screen.getByTestId("home-recent-w2-value")).toHaveTextContent("Due 20th Nov, 5 pm");
+    expect(screen.getByTestId("home-recent-w2-value")).toHaveTextContent("Due 20 Nov, 5 pm");
     expect(screen.getByTestId("home-recent-p1-value")).toHaveTextContent("Due today");
     expect(screen.getByTestId("home-recent-p2-value")).toHaveTextContent("Due today, 9 pm");
-    expect(StyleSheet.flatten(screen.getByTestId("home-recent-e1-added").props.style).color).toBe(SHELF_LIGHT.ink3);
     expect(screen.getByTestId("home-recent-e1").props.accessibilityLabel).toMatch(
-      /^Expenses, Chicken rice, RM\s6\.70, Added today, 12:40 pm$/,
+      /^Chicken rice, RM\s6\.70, Expenses, 20 minutes ago$/,
     );
+    expect(StyleSheet.flatten(screen.getByTestId("home-recent-e1").props.style)).toMatchObject({
+      paddingVertical: 12,
+      borderTopWidth: 1,
+      borderTopColor: SHELF_LIGHT.line,
+    });
+    // More to come: two skeleton rows at the list's end.
+    expect(screen.getByTestId("home-recent-more")).toBeOnTheScreen();
   });
 
-  it("opens the full list in a sheet, with the older rows' days, and a row opens its entry", async () => {
+  it("shows six more once the list's end comes into view: Overdue alone in the late red, Yesterday, a done to-do", async () => {
     withRows();
-    renderPage([], { money: false });
-    await waitFor(() => expect(screen.getByTestId("home-recent-all")).toHaveTextContent("Recently added · 72"));
-    await act(async () => press("home-recent-all"));
-    const sheet = screen.getByTestId("home-recent-sheet");
-    expect(within(sheet).getByRole("header", { name: "Recently added" })).toBeOnTheScreen();
-    expect(within(sheet).getAllByTestId(/^home-recent-sheet-[a-z]\d$/)).toHaveLength(8);
-    expect(screen.getByTestId("home-recent-sheet-w3-added")).toHaveTextContent("Added yesterday, 9:15 pm");
-    expect(screen.getByTestId("home-recent-sheet-w3-value")).toHaveTextContent("Overdue, 13th Nov");
-    expect(screen.getByTestId("home-recent-sheet-p3-added")).toHaveTextContent("Added last Friday, 8:15 am");
-    expect(screen.getByTestId("home-recent-sheet-p3-value")).toHaveTextContent("Done");
-    // No hairline over the sheet's first row; one over every row on Home.
-    expect(StyleSheet.flatten(screen.getByTestId("home-recent-sheet-e1").props.style).borderTopWidth).toBeUndefined();
-    expect(StyleSheet.flatten(screen.getByTestId("home-recent-e1").props.style).borderTopWidth).toBe(1);
+    const view = renderPage([], { money: false });
+    await waitFor(() => expect(screen.getAllByTestId(/^home-recent-[a-z]\d$/)).toHaveLength(6));
+    view.rerender(<AppsPage endSeq={1} />);
+    await waitFor(() => expect(screen.getAllByTestId(/^home-recent-[a-z]\d$/)).toHaveLength(8));
+    expect(screen.getByTestId("home-recent-w3-meta")).toHaveTextContent("To-do · Yesterday");
+    expect(screen.getByTestId("home-recent-w3-value")).toHaveTextContent(/^Overdue$/);
+    expect(StyleSheet.flatten(screen.getByTestId("home-recent-w3-value").props.style)).toMatchObject({
+      fontFamily: "Geist-Medium",
+      color: SHELF_LIGHT.lateInk,
+    });
+    expect(screen.getByTestId("home-recent-p3-meta")).toHaveTextContent("To-do · 2 days ago");
+    expect(screen.getByTestId("home-recent-p3-value")).toHaveTextContent("Done");
+    // All shown and nothing left to read: no bones at the end.
+    expect(screen.queryByTestId("home-recent-more")).toBeNull();
     // These test apps keep no drawer for the table: the entry's own sheet.
-    await act(async () => press("home-recent-sheet-w3"));
+    await act(async () => press("home-recent-w3"));
     expect(mockPush).toHaveBeenLastCalledWith("/record/w3?app=todo&table=work");
-    expect(screen.queryByTestId("home-recent-sheet")).toBeNull();
   });
 
-  it("says Nothing yet under a header that opens nothing, with no rows at all", async () => {
+  it("reads a table's next page once the loaded rows run out", async () => {
+    const older = [row("e3", 3, at("07:00", "2026-11-01"), { what: "Nasi lemak", amount: 4.5, date: "2026-11-01" })];
+    withRows({ "c-exp": older });
+    const view = renderPage([], { money: false });
+    await waitFor(() => expect(screen.getAllByTestId(/^home-recent-[a-z]\d$/).length).toBeGreaterThan(0));
+    view.rerender(<AppsPage endSeq={1} />);
+    await waitFor(() => expect(screen.getByTestId("home-recent-e3")).toBeOnTheScreen());
+    expect(screen.getByTestId("home-recent-e3-meta")).toHaveTextContent("Expenses · 1 Nov");
+  });
+
+  it("says Nothing yet with no rows at all", async () => {
     renderPage([], { money: false });
     expect(await screen.findByTestId("home-recent-none")).toHaveTextContent("Nothing yet");
-    expect(screen.getByTestId("home-recent-all")).toBeDisabled();
+    expect(screen.queryByTestId("home-recent-more")).toBeNull();
   });
 });
 

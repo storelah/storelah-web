@@ -1,9 +1,10 @@
 // Home, the first screen after sign-in (app/(tabs)/apps/index.tsx), built to `poc.html` homeInner (round 46). Home opens
-// on the Shelf (./AppsPage.tsx): one white page with the wordmark, the messages pill, a poster per app, the shelf's dots
-// and Recently added. "Open" on a poster pushes that app's Home page over it, one app at a time: its app half
-// (TopSheet: a back button and the app's name, its cards and "Open") over its Entries half (TodayCard: its paper with a
-// torn top, the page's one list, which the app half scrolls with). The back button, the dock's Home and Android's back
-// return to the Shelf. There is no sideways pager between apps: a shelf inside a pager would fight the finger. The
+// on the Shelf (./AppsPage.tsx): one white page with the wordmark and Ask AI, the reminders line, a poster per app, the
+// shelf's dots and Recently added. A poster opens its app's page (a route). One app's Home page can still be shown in
+// Home's place, one app at a time, though no tap reaches it now (v88): a capture decided for an app selects it. Its app
+// half (TopSheet: a back button and the app's name, its cards and "Open") sits over its Entries half (TodayCard: its
+// paper with a torn top, the page's one list, which the app half scrolls with). The back button, the dock's Home and
+// Android's back return to the Shelf. There is no sideways pager between apps: a shelf inside a pager would fight the finger. The
 // floating bar sits over either with the capture orb.
 //
 // A recording started with a tap on an app's Home page is drawn inside it rather than over it: the Entries head turns
@@ -18,8 +19,16 @@
 // Home's own transition progress, which also turns the tab bar's fade from the paper to the page in step
 // (features/shell/home-shown.ts).
 import { useFocusEffect, useNavigation, useRouter } from "expo-router";
-import { useCallback, useEffect, useMemo, useRef } from "react";
-import { AppState, BackHandler, ScrollView, StyleSheet, View } from "react-native";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  AppState,
+  BackHandler,
+  ScrollView,
+  StyleSheet,
+  View,
+  type NativeScrollEvent,
+  type NativeSyntheticEvent,
+} from "react-native";
 import Animated, {
   FadeIn,
   SlideInRight,
@@ -64,6 +73,8 @@ const NO_APPS: never[] = [];
 const NO_CARDS: never[] = [];
 /** The Shelf's foot (`.shf-rc`): the last row clears the dock. */
 export const SHELF_FOOT = 112;
+/** How near the Shelf's end counts as its end in view (`poc.html` recentMore's 80 px root margin). */
+export const SHELF_END_SLACK = 80;
 /** An app's Home page comes in from the right over the Shelf, as a pushed page does; the Shelf fades back in. */
 const PAGE_IN = SlideInRight.duration(320).easing(EASE_PAGER);
 const SHELF_IN = FadeIn.duration(200);
@@ -166,6 +177,15 @@ export function HomeScreen() {
   // Home is on the Shelf, where it opens, or on one app's Home page, pushed from its poster. An app no longer there
   // (deleted) falls back to the first; with no apps (none yet, or still being read) there is only the Shelf.
   const onShelf = useHomeStore((s) => s.appsPage);
+  // The Shelf scrolled to its end: Recently added shows six more, once each time the end comes into view.
+  const [shelfEnd, setShelfEnd] = useState(0);
+  const atEnd = useRef(false);
+  const onShelfScroll = useCallback((e: NativeSyntheticEvent<NativeScrollEvent>) => {
+    const { contentOffset, contentSize, layoutMeasurement } = e.nativeEvent;
+    const end = contentOffset.y + layoutMeasurement.height >= contentSize.height - SHELF_END_SLACK;
+    if (end && !atEnd.current) setShelfEnd((n) => n + 1);
+    atEnd.current = end;
+  }, []);
   const at = onShelf
     ? -1
     : Math.max(
@@ -308,9 +328,11 @@ export function HomeScreen() {
                   showsVerticalScrollIndicator={false}
                   contentInsetAdjustmentBehavior="never"
                   contentContainerStyle={styles.shelf}
+                  onScroll={onShelfScroll}
+                  scrollEventThrottle={64}
                   testID="home-shelf-page"
                 >
-                  <AppsPage />
+                  <AppsPage endSeq={shelfEnd} />
                 </ScrollView>
               </Animated.View>
             ) : (

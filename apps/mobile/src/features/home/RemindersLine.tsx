@@ -1,0 +1,97 @@
+// Home's reminders line (the Templates board's round 64, doFirst `.dofirst.wv`): one sentence under the wordmark's row,
+// "You have 6 new reminders today", the count underlined in the link's blue. The whole line is one button: it opens
+// Notifications on Today, from its top, with no day picked. With none left it says "All caught up" in the quieter grey.
+// While the items are read, two bars stand on its line.
+//
+// The count is ./up-next.ts useUpNext's: what Later and Done hid, and the apps "Show items from" leaves out, aren't in it.
+import { useRouter } from "expo-router";
+import { StyleSheet, View } from "react-native";
+
+import { REMINDERS_NONE, remindersWords } from "@storelah/shared/notify/up-next";
+
+import { LINKS } from "@/lib/links";
+import { useNotificationsDay } from "@/store/notifications-day";
+import { haptic } from "@/ui/haptics";
+import { PressableScale } from "@/ui/Pressable";
+import { Skeleton } from "@/ui/Skeleton";
+import { Text } from "@/ui/Text";
+import { FONTS, useShelfInk } from "@/ui/tokens";
+
+/** The line's words (`.shf-have`, `.shf-msg`): 22/28, 8 apart; the count's underline 2 thick, 4 under the baseline. */
+export const REMINDERS_LINE = { size: 22, line: 28, gap: 8, underline: 2, underlineTop: 24.5 };
+
+/** What VoiceOver reads for the line. */
+export const remindersLabel = (n: number): string =>
+  n > 0 ? `${remindersWords(n)} today, open Notifications` : `${REMINDERS_NONE}, open Notifications`;
+
+/** The line. `count` is null while the items are read. */
+export function RemindersLine({ count }: { count: number | null }) {
+  const router = useRouter();
+  const ink = useShelfInk();
+  if (count === null)
+    return (
+      <View style={styles.line} testID="home-reminders-loading">
+        <Skeleton width={90} height={22} radius={6} />
+        <Skeleton width={230} height={22} radius={6} />
+      </View>
+    );
+  const open = () => {
+    haptic.selection();
+    useNotificationsDay.getState().showToday();
+    router.navigate(LINKS.notifications);
+  };
+  return (
+    <PressableScale
+      onPress={open}
+      feedback="opacity"
+      accessibilityRole="button"
+      accessibilityLabel={remindersLabel(count)}
+      style={styles.line}
+      testID="home-reminders-line"
+    >
+      {count > 0 ? (
+        <>
+          <Text style={[styles.words, { color: ink.ink }]}>You have</Text>
+          <View>
+            <Text style={[styles.words, styles.count, { color: ink.linkInk }]} tabular testID="home-reminders-count">
+              {remindersWords(count)}
+            </Text>
+            {/* RN can't set an underline's thickness or offset: a 2 pt line 4 under the baseline. */}
+            <View style={[styles.underline, { backgroundColor: ink.linkInk }]} />
+          </View>
+          <Text style={[styles.words, { color: ink.ink }]}>today</Text>
+        </>
+      ) : (
+        <Text style={[styles.words, { color: ink.ink2 }]} testID="home-reminders-count">
+          {REMINDERS_NONE}
+        </Text>
+      )}
+    </PressableScale>
+  );
+}
+
+const styles = StyleSheet.create({
+  // One baseline, wrapping as it needs; 28 high, its 44 pt target made up above and below (PressableScale).
+  line: {
+    alignSelf: "flex-start",
+    flexDirection: "row",
+    flexWrap: "wrap",
+    alignItems: "center",
+    columnGap: REMINDERS_LINE.gap,
+    minHeight: REMINDERS_LINE.line,
+  },
+  words: {
+    fontFamily: FONTS.regular,
+    fontSize: REMINDERS_LINE.size,
+    lineHeight: REMINDERS_LINE.line,
+    letterSpacing: -0.44,
+  },
+  count: { fontFamily: FONTS.semibold },
+  underline: {
+    position: "absolute",
+    left: 0,
+    right: 0,
+    top: REMINDERS_LINE.underlineTop,
+    height: REMINDERS_LINE.underline,
+  },
+});

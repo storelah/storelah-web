@@ -473,20 +473,20 @@ describe("Home", () => {
     expect(screen.queryByTestId("home-open")).toBeNull();
     expect(screen.queryByTestId("home-back")).toBeNull();
     expect(screen.queryByText("Entries")).toBeNull();
-    // One poster an app, then Add an app; a dot each.
+    // One poster an app, then the Templates tile; a dot each.
     expect(screen.getByTestId("home-poster-money")).toBeOnTheScreen();
     expect(screen.getByTestId("home-poster-todos")).toBeOnTheScreen();
     const dots = within(screen.getByTestId("home-shelf-dots"));
-    expect(dots.getAllByRole("tab").map((t) => t.props.accessibilityLabel)).toEqual(["Money", "To-dos", "Add an app"]);
-    // "Open" on a poster pushes that app's Home page.
+    expect(dots.getAllByRole("tab").map((t) => t.props.accessibilityLabel)).toEqual(["Money", "To-dos", "Templates"]);
+    // A poster opens the app's page (v88): Home stays on the Shelf, and no tap reaches the app's Home page.
     act(() => {
-      fireEvent(screen.getByRole("button", { name: "Open Money" }), "accessibilityAction", {
+      fireEvent(screen.getByTestId("home-poster-money"), "accessibilityAction", {
         nativeEvent: { actionName: "activate" },
       });
     });
-    expect(useHomeStore.getState()).toMatchObject({ slug: "money", appsPage: false });
-    expect(screen.getByTestId("home-title")).toHaveTextContent("Money");
-    expect(screen.getByTestId("home-back")).toBeOnTheScreen();
+    expect(mockPush).toHaveBeenLastCalledWith("/apps/money");
+    expect(useHomeStore.getState()).toMatchObject({ appsPage: true });
+    expect(screen.queryByTestId("home-back")).toBeNull();
   });
 
   it("starts each account on its apps page, and a new app selected lands on that app", () => {
@@ -533,20 +533,20 @@ describe("Home", () => {
     const apps = client?.getQueryData<{ apps: { slug: string }[] }>(qk.apps)?.apps ?? [];
     act(() => client?.setQueryData(qk.apps, { apps: apps.filter((a) => a.slug !== "todos") }));
     await waitFor(() => expect(screen.getByTestId("home-title")).toHaveTextContent("Money"));
-    // Back on the Shelf, one poster and the Add poster.
+    // Back on the Shelf, one poster and the Templates tile.
     back();
     expect(screen.queryByTestId("home-poster-todos")).toBeNull();
     const dots = within(screen.getByTestId("home-shelf-dots"));
-    expect(dots.getAllByRole("tab").map((t) => t.props.accessibilityLabel)).toEqual(["Money", "Add an app"]);
+    expect(dots.getAllByRole("tab").map((t) => t.props.accessibilityLabel)).toEqual(["Money", "Templates"]);
   });
 
-  it("with no apps Home is the Shelf alone: the Add poster, no pill, no dots and no list", async () => {
+  it("with no apps Home is the Shelf alone: the Templates tile, no reminders line, no dots and no list", async () => {
     show();
     act(() => client?.setQueryData(qk.apps, { apps: [] }));
     await waitFor(() => expect(screen.getByTestId("home-apps-page")).toBeOnTheScreen());
     expect(screen.queryByTestId("home-pager")).toBeNull();
-    expect(screen.getByRole("button", { name: "Add an app" })).toBeOnTheScreen();
-    expect(screen.queryByTestId("messages")).toBeNull();
+    expect(screen.getByRole("button", { name: "Templates, ready-made apps" })).toBeOnTheScreen();
+    expect(screen.queryByTestId("home-reminders-line")).toBeNull();
     expect(screen.queryByTestId("home-shelf-dots")).toBeNull();
     expect(screen.queryByTestId(/^home-poster-/)).toBeNull();
     expect(screen.queryByText("Recently added")).toBeNull();

@@ -113,6 +113,14 @@ export function LogsFeed({
   // falls in once its row is loaded. Both are adjusted as the render sees them change (not in an effect), from the
   // pick the screen mounted with, so an earlier visit's pick moves nothing.
   const [mountSeq] = useState(() => useNotificationsDay.getState().seq);
+  // Home's reminders line asks for Today from its top: the view goes to Today as the render sees it, the list to its
+  // top once it shows (below).
+  const todaySeq = useNotificationsDay((s) => s.todaySeq);
+  const [seenToday, setSeenToday] = useState(() => useNotificationsDay.getState().todaySeq);
+  if (!scoped && todaySeq !== seenToday) {
+    setSeenToday(todaySeq);
+    if (tab !== "today") setTab("today");
+  }
   const entryRow = entry ? rows.find((r) => r.id === entry) : undefined;
   const entryTab = !scoped && entryRow ? tabOfDay(dayKey(rowAt(entryRow)), today) : null;
   const [seen, setSeen] = useState<{ entryTab: NotificationTab | null; seq: number }>({
@@ -226,6 +234,12 @@ export function LogsFeed({
     jumped.current = pickSeq;
     void listRef.current?.scrollToIndex({ index: pickedIndex, animated: true, viewPosition: 0 });
   }, [scoped, picked, pickSeq, pickedIndex, tab, today]);
+  const toppedSeq = useRef(seenToday);
+  useEffect(() => {
+    if (scoped || toppedSeq.current === todaySeq || tab !== "today") return;
+    toppedSeq.current = todaySeq;
+    void listRef.current?.scrollToOffset({ offset: 0, animated: false });
+  }, [scoped, todaySeq, tab]);
   const scrolledTo = useRef<string | null>(null);
   const entryIndex = entry ? items.findIndex((i) => i.type === "row" && i.row.id === entry) : -1;
   useEffect(() => {

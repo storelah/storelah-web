@@ -66,16 +66,16 @@ export function offsetOf(boxes: readonly CardBox[], anchor: ScrollAnchor | undef
 }
 
 /**
- * Home's shelf (the Templates board's round 46, `.shelf`, `.poster`): posters 284 by 404 with a 38 radius and 22 in, 12
- * apart in a sideways row with the page's 20 gutter (16 over it, 6 under), so the next always peeks in (77 on a 393 pt
- * screen); the Add poster is 220 wide.
+ * Home's shelf (the Templates board's v88, rounds 60 to 63: `.shelf`, `.poster`, `.tpl-tile`): posters 209 by 297 with a
+ * 20 radius and 16 in, 12 apart in a sideways row with the page's 20 gutter (16 over it, 6 under), so the next always
+ * peeks in (152 on a 393 pt screen); the Templates tile last, 163 wide.
  */
 export const SHELF = {
-  poster: 284,
-  add: 220,
-  height: 404,
-  radius: 38,
-  pad: 22,
+  poster: 209,
+  tile: 163,
+  height: 297,
+  radius: 20,
+  pad: 16,
   gap: 12,
   gutter: 20,
   top: 16,
