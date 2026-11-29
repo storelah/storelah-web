@@ -1,0 +1,412 @@
+// Notifications as reminders (app/(tabs)/notifications/index.tsx, features/notifications/Timeline.tsx; the board's v88):
+// Today holds Home's reminders card for card, each to-do under its own date; Coming up the next two weeks' open to-dos
+// and commitments; cards swipe left to Later and Done with Undo; Pick a day goes to Coming up and that day; Home's line
+// lands on Today; a link to an entry opens its capture over the screen; the list fades into the page at the bar.
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react-native";
+import { State } from "react-native-gesture-handler";
+import { fireGestureHandler, getByGestureTestId } from "react-native-gesture-handler/jest-utils";
+import type { ReactNode } from "react";
+import { ScrollView, StyleSheet } from "react-native";
+import { SafeAreaProvider } from "react-native-safe-area-context";
+
+import { aina } from "@storelah/shared/templates/expenses-sample";
+import type { TodayValues } from "@storelah/shared/money/values";
+import { TODO_NOTIFY } from "@storelah/shared/templates/todo";
+import { moneyItems, upNextItems, type UpNextItem, type UpNextLine } from "@storelah/shared/notify/up-next";
+
+import NotificationsScreen from "../../app/(tabs)/notifications/index";
+import { DOCK_HEIGHT } from "@/features/shell/FloatingTabBar";
+import { useFlowToast } from "@/features/numbers/FlowToast";
+import { qk } from "@/lib/api/queries/keys";
+import { LINKS } from "@/lib/links";
+import { useNotificationsDay } from "@/store/notifications-day";
+import { useUpNextHidden } from "@/store/up-next";
+import { DATE_MARK, HOME, PAGE_EDGE, SHELF_LIGHT } from "@/ui/tokens";
+
+const mockPush = jest.fn();
+let mockParams: { entry?: string } = {};
+jest.mock("expo-router", () => ({
+  useRouter: () => ({ push: mockPush, navigate: jest.fn() }),
+  useFocusEffect: jest.fn(),
+  useLocalSearchParams: () => mockParams,
+}));
+jest.mock("@/lib/auth/client", () => ({ authClient: { getCookie: jest.fn(async () => "storelah.session=abc") } }));
+jest.mock("@/lib/auth/session", () => ({
+  useSession: () => ({ state: "ready", error: undefined, me: undefined, refetch: jest.fn() }),
+}));
+let mockBand = false;
+jest.mock("@/features/logs/ground", () => ({ useNotificationsOnBand: () => mockBand }));
+// Home's reminders, as Home's line counts them: the test sets them (useUpNext's own read is Home's tests').
+let mockItems: UpNextItem[] | null = [];
+jest.mock("@/features/home/up-next", () => ({
+  ...jest.requireActual("@/features/home/up-next"),
+  useUpNext: () => mockItems,
+}));
+
+// Sunday 15 November 2026, as the board has it.
+const TODAY = "2026-11-15";
+const line = (id: string, over: Partial<UpNextLine> = {}): UpNextLine => ({
+  id: `app-todo:today:${id}`,
+  appSlug: "todo",
+  appName: "To-do",
+  kind: "today",
+  when: "8 pm",
+  late: false,
+  subject: id,
+  detail: "Work",
+  recordId: id,
+  collectionId: "c-work",
+  doneField: "done",
+  ...over,
+});
+const OVERDUE = line("fix-login", { id: "app-todo:overdue:fix-login", kind: "overdue", when: "13 Nov", late: true });
+const PLAN = moneyItems({
+  appSlug: "finance",
+  appName: "Expenses",
+  now: { limit: 1_500, spentToday: 0, onTrack: false, overPlan: 10_800 } as TodayValues,
+});
+const ITEMS = () => upNextItems([OVERDUE, line("pricing-deck"), line("groceries", { when: "Today" })]).concat(PLAN);
+
+type Row = { id: string; data: Record<string, unknown> };
+const todoRow = (id: string, date: string, time: string | null = null, notes = ""): Row => ({
+  id,
+  data: { what: id, date, time, done: false, notes },
+});
+let workRows: Row[] = [];
+
+const field = (key: string, type: string) => ({
+  id: key,
+  key,
+  label: key,
+  type,
+  options: {},
+  required: false,
+  position: 0,
+});
+const col = (id: string, key: string, label: string, notes = true) => ({
+  id,
+  appId: "a",
+  key,
+  label,
+  description: "",
+  dateFieldKey: "date",
+  position: 0,
+  createdAt: "2026-11-01T00:00:00Z",
+  fields: [
+    field("what", "text"),
+    field("date", "date"),
+    field("time", "text"),
+    field("done", "boolean"),
+    ...(notes ? [field("notes", "text")] : []),
+  ],
+});
+const APPS = [
+  {
+    id: "a-exp",
+    slug: "finance",
+    name: "Expenses",
+    description: "",
+    color: null,
+    themed: true,
+    icon: null,
+    iconColor: null,
+    templateSlug: "personal-finance",
+    config: { engine: { kind: "pay_month_money" } },
+    createdAt: "2026-11-01T00:00:00Z",
+    collections: [col("c-exp", "expenses", "Spending", false)],
+  },
+  {
+    id: "a-todo",
+    slug: "todo",
+    name: "To-do",
+    description: "",
+    color: null,
+    themed: true,
+    icon: null,
+    iconColor: null,
+    templateSlug: "todo",
+    config: { notify: TODO_NOTIFY },
+    createdAt: "2026-11-01T00:00:00Z",
+    collections: [col("c-work", "work", "Work"), col("c-personal", "personal", "Personal")],
+  },
+];
+const FACTS = {
+  ...aina(),
+  commitments: [{ id: "netflix", what: "Netflix", amount: 5_500, day: 20, from: "2026-01-01", until: null }],
+};
+
+let mockFacts = FACTS;
+let client: QueryClient;
+let calls: { url: string; method: string; body: unknown }[] = [];
+const json = (body: unknown, status = 200) =>
+  new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
+const METRICS = { frame: { x: 0, y: 0, width: 393, height: 852 }, insets: { top: 59, bottom: 34, left: 0, right: 0 } };
+
+function show({ home = true }: { home?: boolean } = {}) {
+  client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity, gcTime: Infinity } } });
+  client.setQueryData(qk.apps, { apps: APPS });
+  if (home) client.setQueryData(qk.homeNow, { day: TODAY, entries: [], cards: [] });
+  client.setQueryData(qk.money("finance"), { facts: mockFacts });
+  const wrapper = ({ children }: { children: ReactNode }) => (
+    <SafeAreaProvider initialMetrics={METRICS}>
+      <QueryClientProvider client={client}>{children}</QueryClientProvider>
+    </SafeAreaProvider>
+  );
+  return render(<NotificationsScreen />, { wrapper });
+}
+
+beforeEach(() => {
+  mockPush.mockClear();
+  mockParams = {};
+  mockBand = false;
+  mockItems = ITEMS();
+  mockFacts = FACTS;
+  workRows = [
+    todoRow("fix-login", "2026-11-13", null, "Crashes on Android 14 when signing in with Google"),
+    todoRow("groceries", TODAY),
+    todoRow("pricing-deck", TODAY, "20:00"),
+    todoRow("standup", "2026-11-16", "10:00"),
+    todoRow("parcel", "2026-11-16"),
+    todoRow("dentist", "2026-11-19", "15:00", "Bring the referral"),
+  ];
+  calls = [];
+  globalThis.fetch = jest.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = decodeURIComponent(String(input));
+    const method = init?.method ?? "GET";
+    calls.push({ url, method, body: init?.body ? JSON.parse(String(init.body)) : undefined });
+    if (method === "PATCH") return json({ ok: true });
+    if (url.includes("/c-work/rows")) return json({ rows: workRows, nextCursor: null });
+    if (url.includes("/rows")) return json({ rows: [], nextCursor: null });
+    if (url.includes("/api/home/now")) return json(client.getQueryData(qk.homeNow) ?? {}, 500);
+    if (url.includes("/money")) return json({ facts: mockFacts });
+    if (/\/api\/apps$/.test(url)) return json({ apps: APPS });
+    return json({});
+  }) as unknown as typeof fetch;
+  useUpNextHidden.setState({ hidden: {}, off: {} });
+  useFlowToast.getState().clear();
+  useNotificationsDay.setState({ picked: null, seq: 0, todaySeq: 0, days: [], today: "" });
+});
+afterEach(() => client?.clear());
+
+const card = (key: string) => screen.getByTestId(`reminder-card-${key}`);
+const cards = () => screen.queryAllByTestId(/^reminder-card-/);
+const toast = () => screen.getByTestId("flow-toast");
+const tab = (value: "today" | "up") => screen.getByTestId(`segment-${value}`);
+
+describe("Today", () => {
+  it("holds Home's reminders card for card, each to-do under its own date, the rest under today in the focus", async () => {
+    show();
+    await waitFor(() => expect(cards()).toHaveLength(mockItems?.length ?? -1));
+    expect(screen.getByTestId("notifications-screen")).toBeOnTheScreen();
+    expect(within(screen.getByTestId("notifications-tabs")).queryByText("Past")).toBeNull();
+    expect(tab("today")).toBeSelected();
+    // The overdue to-do under Friday 13, before today's date.
+    const fri = screen.getByTestId("notifications-day-2026-11-13");
+    expect(within(fri).getByText("FRI", { includeHiddenElements: true })).toBeOnTheScreen();
+    expect(within(fri).getByTestId("reminder-card-todo:fix-login")).toBeOnTheScreen();
+    expect(within(fri).getByText("Crashes on Android 14 when signing in with Google")).toBeOnTheScreen();
+    expect(screen.getByTestId("reminder-right-todo:fix-login")).toHaveTextContent("Overdue");
+    expect(screen.getByTestId("reminder-right-todo:fix-login")).toHaveStyle({ color: SHELF_LIGHT.lateInk });
+    // Today's date: Over plan first (a status), then 8 pm, then the untimed one; its circle on the soft blue disc.
+    const sun = screen.getByTestId("notifications-day-2026-11-15");
+    expect(
+      within(sun)
+        .getAllByTestId(/^reminder-card-/)
+        .map((c) => c.props.testID),
+    ).toEqual(["reminder-card-finance:plan", "reminder-card-todo:pricing-deck", "reminder-card-todo:groceries"]);
+    expect(screen.getByTestId("reminder-right-finance:plan")).toHaveTextContent("RM 108");
+    expect(screen.getByTestId("reminder-right-todo:pricing-deck")).toHaveTextContent("8 pm");
+    expect(within(sun).getByTestId("notifications-focus", { includeHiddenElements: true })).toHaveStyle({
+      backgroundColor: DATE_MARK.light.focusBg,
+    });
+    // Never the word Today in the list, and each card says its app, day, right end, title and note.
+    expect(card("todo:fix-login").props.accessibilityLabel).toBe(
+      "To-do, Fri 13 Nov, Overdue, fix-login, Crashes on Android 14 when signing in with Google",
+    );
+    expect(card("finance:plan").props.accessibilityLabel).toBe("Expenses, Sun 15 Nov, RM 108, Over plan so far");
+  });
+
+  it("says No reminders yet today with none, and skeletons while they're read", async () => {
+    mockItems = [];
+    show();
+    expect(await screen.findByText("No reminders yet today")).toBeOnTheScreen();
+    mockItems = null;
+    show();
+    expect(screen.getByTestId("notifications-loading")).toBeOnTheScreen();
+  });
+
+  it("says Notifications did not load when Home's lines fail, with Try Again", async () => {
+    mockItems = null;
+    show({ home: false });
+    expect(await screen.findByText("Notifications did not load")).toBeOnTheScreen();
+    expect(screen.getByRole("button", { name: "Try Again" })).toBeOnTheScreen();
+  });
+
+  it("opens a to-do's preview over the list, and Expenses' figure its app's page", async () => {
+    show();
+    await waitFor(() => expect(cards().length).toBeGreaterThan(0));
+    await act(async () => fireEvent.press(card("finance:plan")));
+    expect(mockPush).toHaveBeenCalledWith(LINKS.app("finance"));
+    // To-do keeps no data config here: its record sheet.
+    await act(async () => fireEvent.press(card("todo:fix-login")));
+    expect(mockPush).toHaveBeenCalledWith(LINKS.record("todo", "work", "fix-login"));
+  });
+});
+
+describe("Coming up", () => {
+  it("lists the next two weeks' open to-dos and commitments by date, timed first", async () => {
+    show();
+    await waitFor(() => expect(cards().length).toBeGreaterThan(0));
+    await act(async () => fireEvent.press(tab("up")));
+    expect(tab("up")).toBeSelected();
+    const mon = await screen.findByTestId("notifications-day-2026-11-16");
+    expect(
+      within(mon)
+        .getAllByTestId(/^reminder-card-/)
+        .map((c) => c.props.testID),
+    ).toEqual(["reminder-card-todo:standup", "reminder-card-todo:parcel"]);
+    expect(screen.getByTestId("reminder-right-todo:standup")).toHaveTextContent("10 am");
+    expect(
+      within(screen.getByTestId("notifications-day-2026-11-19")).getByText("Bring the referral"),
+    ).toBeOnTheScreen();
+    const fri = screen.getByTestId("notifications-day-2026-11-20");
+    expect(within(fri).getByText("Netflix")).toBeOnTheScreen();
+    expect(within(fri).getByText("RM 55")).toBeOnTheScreen();
+    // Nothing from today or before, and no date in the focus with nothing picked.
+    expect(screen.queryByTestId("notifications-day-2026-11-15")).toBeNull();
+    expect(screen.queryByTestId("notifications-focus", { includeHiddenElements: true })).toBeNull();
+  });
+
+  it("says Nothing coming up with nothing ahead", async () => {
+    workRows = [];
+    mockFacts = { ...FACTS, commitments: [] };
+    show();
+    await act(async () => fireEvent.press(tab("up")));
+    expect(await screen.findByText("Nothing coming up")).toBeOnTheScreen();
+  });
+});
+
+describe("Later and Done", () => {
+  it("a swipe left shows Later and Done; Later's 30 minutes hides the card with Undo", async () => {
+    show();
+    await waitFor(() => expect(cards().length).toBeGreaterThan(0));
+    const key = "todo:pricing-deck";
+    await act(async () =>
+      fireGestureHandler(getByGestureTestId(`reminder-swipe-${key}-pan`), [
+        { state: State.BEGAN, translationX: 0 },
+        { state: State.ACTIVE, translationX: -40 },
+        { state: State.END, translationX: -80 },
+      ]),
+    );
+    expect(screen.getByTestId(`reminder-swipe-${key}-later`)).toHaveTextContent("Later");
+    expect(screen.getByTestId(`reminder-swipe-${key}-done`)).toHaveTextContent("Done");
+    const before = Date.now();
+    await act(async () => fireEvent.press(screen.getByTestId(`reminder-swipe-${key}-later`)));
+    const menu = await screen.findByTestId("remind-menu");
+    expect(
+      within(menu)
+        .getAllByRole("menuitem")
+        .map((m) => m.props.accessibilityLabel),
+    ).toEqual(["10 minutes", "30 minutes", "1 hour"]);
+    await act(async () => fireEvent.press(screen.getByTestId("remind-30")));
+    expect(useUpNextHidden.getState().hidden[key]).toBeGreaterThanOrEqual(before + 30 * 60_000);
+    expect(toast()).toHaveTextContent(/^Reminder in 30 minutes/);
+    await act(async () => fireEvent.press(screen.getByTestId("flow-toast-undo")));
+    expect(useUpNextHidden.getState().hidden).toEqual({});
+  });
+
+  it("Done on a to-do ticks it off with Undo; Done on Expenses' figure clears it for the day", async () => {
+    show();
+    await waitFor(() => expect(cards().length).toBeGreaterThan(0));
+    await act(async () =>
+      fireEvent(card("todo:fix-login"), "accessibilityAction", { nativeEvent: { actionName: "done" } }),
+    );
+    await waitFor(() => expect(calls.filter((c) => c.method === "PATCH")).toHaveLength(1));
+    const patch = calls.find((c) => c.method === "PATCH");
+    expect(patch?.url).toMatch(/\/api\/records\/fix-login$/);
+    expect(patch?.body).toEqual({ data: { done: true }, intent: "tick" });
+    expect(toast()).toHaveTextContent(/^Done/);
+    await act(async () => fireEvent.press(screen.getByTestId("flow-toast-undo")));
+    await waitFor(() => expect(calls.filter((c) => c.method === "PATCH")).toHaveLength(2));
+    expect(calls.filter((c) => c.method === "PATCH")[1].body).toEqual({ data: { done: false }, intent: "tick" });
+
+    await act(async () =>
+      fireEvent(card("finance:plan"), "accessibilityAction", { nativeEvent: { actionName: "done" } }),
+    );
+    const midnight = new Date();
+    midnight.setHours(24, 0, 0, 0);
+    expect(useUpNextHidden.getState().hidden["finance:plan"]).toBe(midnight.getTime());
+    expect(calls.filter((c) => c.method === "PATCH")).toHaveLength(2);
+    expect(toast()).toHaveTextContent(/^Done/);
+  });
+
+  it("offers Later and Done on Today, Done only on a coming to-do, and nothing on a commitment", async () => {
+    show();
+    await waitFor(() => expect(cards().length).toBeGreaterThan(0));
+    const names = (key: string) => (card(key).props.accessibilityActions ?? []).map((a: { name: string }) => a.name);
+    expect(names("finance:plan")).toEqual(expect.arrayContaining(["later", "done"]));
+    await act(async () => fireEvent.press(tab("up")));
+    await screen.findByTestId("notifications-day-2026-11-16");
+    expect(names("todo:standup")).toContain("done");
+    expect(names("todo:standup")).not.toContain("later");
+    const netflix = screen.getAllByTestId(/^reminder-card-finance:commitment:/)[0];
+    expect((netflix.props.accessibilityActions ?? []).map((a: { name: string }) => a.name)).not.toContain("done");
+  });
+});
+
+describe("Pick a day and Home's line", () => {
+  it("a later day goes to Coming up with that day in the focus; an empty one says Nothing planned", async () => {
+    show();
+    await waitFor(() => expect(cards().length).toBeGreaterThan(0));
+    // The sheet is handed the days with reminders: today (Today's cards) and Coming up's.
+    await waitFor(() =>
+      expect(useNotificationsDay.getState().days).toEqual([TODAY, "2026-11-16", "2026-11-19", "2026-11-20"]),
+    );
+    await act(async () => useNotificationsDay.getState().pick("2026-11-19"));
+    expect(tab("up")).toBeSelected();
+    const thu = await screen.findByTestId("notifications-day-2026-11-19");
+    expect(within(thu).getByTestId("notifications-focus", { includeHiddenElements: true })).toBeOnTheScreen();
+    await act(async () => useNotificationsDay.getState().pick("2026-11-22"));
+    const sun = await screen.findByTestId("notifications-day-2026-11-22");
+    expect(within(sun).getByText("Nothing planned")).toBeOnTheScreen();
+    // Today goes back to Today.
+    await act(async () => useNotificationsDay.getState().pick(TODAY));
+    expect(tab("today")).toBeSelected();
+  });
+
+  it("Home's line always lands on Today", async () => {
+    show();
+    await waitFor(() => expect(cards().length).toBeGreaterThan(0));
+    await act(async () => fireEvent.press(tab("up")));
+    await act(async () => useNotificationsDay.getState().showToday());
+    expect(tab("today")).toBeSelected();
+  });
+});
+
+describe("the screen", () => {
+  it("opens a linked entry's capture over Notifications, once", async () => {
+    mockParams = { entry: "cap-1" };
+    const { rerender } = show();
+    expect(mockPush).toHaveBeenCalledWith(LINKS.capture("cap-1"));
+    rerender(<NotificationsScreen />);
+    expect(mockPush).toHaveBeenCalledTimes(1);
+  });
+
+  it("fades its cards into the page at the bar and pads the list's end past the fade", () => {
+    show();
+    const fade = StyleSheet.flatten(screen.getByTestId("tab-bar-edge").props.style);
+    expect(fade.experimental_backgroundImage).toBe(PAGE_EDGE);
+    expect(fade.height).toBe(DOCK_HEIGHT + 16 + 8 + 24);
+    const list = screen.UNSAFE_getByType(ScrollView);
+    expect(StyleSheet.flatten(list.props.contentContainerStyle).paddingBottom).toBe(fade.height);
+    expect(list.props.scrollIndicatorInsets).toEqual({ bottom: fade.height });
+  });
+
+  it("fades into the band's black in dark mode", () => {
+    mockBand = true;
+    show();
+    const fade = StyleSheet.flatten(screen.getByTestId("tab-bar-edge").props.style);
+    expect(fade.experimental_backgroundImage).toBe(HOME.edge);
+  });
+});
