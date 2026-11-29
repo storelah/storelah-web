@@ -20,6 +20,7 @@ import { TO_DO_SPEC, TODO_NOTIFY } from "@storelah/shared/templates/todo";
 import { contrast } from "@storelah/shared/theme/palettes";
 
 import { AppsPage, wholeRinggit } from "@/features/home/AppsPage";
+import { REMINDERS_LINE, RemindersLine } from "@/features/home/RemindersLine";
 import { SHELF } from "@/features/home/layout";
 import { DONE_MS, Messages, PILL, TICK } from "@/features/home/Messages";
 import { useTickDue, useUpNext } from "@/features/home/up-next";
@@ -29,6 +30,7 @@ import { FlowToast, useFlowToast } from "@/features/numbers/FlowToast";
 import { qk } from "@/lib/api/queries/keys";
 import { useUpNextHidden } from "@/store/up-next";
 import { PortalScope } from "@/ui/Portal";
+import { CapTextScale, TEXT_SCALE_CAP } from "@/ui/Text";
 import { useHomeStore } from "@/store/home";
 import {
   APPS_PAGE_LOOK,
@@ -47,10 +49,12 @@ const mockPush = jest.fn();
 const mockNavigate = jest.fn();
 jest.mock("expo-router", () => ({ useRouter: () => ({ push: mockPush, navigate: mockNavigate }) }));
 
-// An iPhone's 393 pt wide screen: the shelf's rests are measured against it.
+// An iPhone's 393 pt wide screen: the shelf's rests are measured against it. Text at the default size unless a test
+// sets Dynamic Type's scale.
+let mockFontScale = 1;
 jest.mock("react-native/Libraries/Utilities/useWindowDimensions", () => ({
   __esModule: true,
-  default: () => ({ width: 393, height: 852, scale: 3, fontScale: 1 }),
+  default: () => ({ width: 393, height: 852, scale: 3, fontScale: mockFontScale }),
 }));
 jest.mock("@/lib/auth/client", () => ({ authClient: { getCookie: jest.fn(async () => "storelah.session=abc") } }));
 jest.mock("@/lib/auth/session", () => ({ useSession: () => ({ state: "ready" }) }));
@@ -299,9 +303,11 @@ beforeEach(() => {
   useFlowToast.getState().clear();
 });
 afterEach(() => {
+  mockFontScale = 1;
   mockOpenURL.mockRestore();
   globalThis.fetch = before;
-  client.clear();
+  // A test that draws one part alone makes no client.
+  client?.clear();
   jest.useRealTimers();
 });
 
@@ -676,6 +682,37 @@ describe("Home's head: the wordmark, Ask AI and the reminders line", () => {
       paddingHorizontal: SHELF.gutter,
     });
     expect(screen.queryByTestId("messages-tile")).toBeNull();
+  });
+
+  it("keeps the count's underline under its baseline as Dynamic Type grows the words, to Home's cap", () => {
+    const underline = () => StyleSheet.flatten(screen.getByTestId("home-reminders-underline").props.style);
+    const count = () => screen.getByTestId("home-reminders-count");
+    // Home holds its words to CapTextScale (HomeScreen), as here.
+    const { rerender } = render(
+      <CapTextScale>
+        <RemindersLine count={6} />
+      </CapTextScale>,
+    );
+    const again = () =>
+      rerender(
+        <CapTextScale>
+          <RemindersLine count={6} />
+        </CapTextScale>,
+      );
+    expect(underline()).toMatchObject({ top: REMINDERS_LINE.underlineTop, height: REMINDERS_LINE.underline });
+    // xxxLarge: the words and their line are 1.5 times as big, so the baseline is 1.5 times as far down.
+    mockFontScale = 1.5;
+    again();
+    expect(underline().top).toBeCloseTo(REMINDERS_LINE.underlineTop * 1.5);
+    // The largest accessibility size: the words stop at twice their size, and so does the underline's place.
+    mockFontScale = 3.1;
+    again();
+    expect(count().props.maxFontSizeMultiplier).toBe(TEXT_SCALE_CAP);
+    expect(underline().top).toBeCloseTo(REMINDERS_LINE.underlineTop * TEXT_SCALE_CAP);
+    // Smaller text (xSmall) brings it up with the words.
+    mockFontScale = 0.82;
+    again();
+    expect(underline().top).toBeCloseTo(REMINDERS_LINE.underlineTop * 0.82);
   });
 
   it("says 1 new reminder in the singular, and All caught up in the quieter grey with none", async () => {
