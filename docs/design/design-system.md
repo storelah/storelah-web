@@ -109,6 +109,61 @@ Rules the Templates board settled for every template in the Expo app. The approv
 - **A date with an optional time is one When row**, as Apple Reminders does it: "When" on the left and the value on the right ("No date", "Tue, 24 Nov", "Tue, 24 Nov, 8:00 pm"). A tap opens a small panel: a Date switch (off is no date) with the date, and "Today" and "Tomorrow" as small pills at most; then a Time switch (off is date only) with the time; Clear and Done.
 - **Saved is Apple's system green**, `#34C759` (`#30D158` in the dark), with its words in `#248A3D` on white (4.5:1). It marks a save that landed, such as the capture card's Saved tick (a plain 22 px tick, stroke 2.5, no box), and nothing else.
 
+## Templates on the phone (board rounds 47 to 67)
+
+One calm system, settled in rounds 60 to 67 (29 and 30 Nov) from open references (Primer, Mantine, Radix, shadcn,
+Lucide, Phosphor, M3, Bluesky, HIG). The approved design is board v88, `docs/design/expenses-template/poc.html`;
+its CSS comments under "Round 60" to "Round 67" cite each source and give the contrast figures. Where this section
+and the one above disagree, this one holds: Home is the Shelf alone, the messages pill became the reminders line, a
+poster opens its app, and the Messages sheet is gone.
+
+- **Nine type sizes**, and no others:
+
+  | Size | Use |
+  |---|---|
+  | 12 | Badge |
+  | 13 | Label |
+  | 14 | Meta: times, notes, "To-do · 10 minutes ago" |
+  | 16 | Body and row titles |
+  | 17 | Heading |
+  | 22 | Title: Home's reminders line, "Recently added" |
+  | 28 | An app page's header (its name) |
+  | 34 | Large title and summary numbers |
+  | 51 | Home's poster figure |
+
+- **Four weights:** 400 for words, 500 for badges and labels, 600 for headings and values, and 700 only for page
+  titles. (The phone embeds Geist up to 600, so its page titles are open: see the Expenses README.)
+- **Icon strokes:** 1.25 px for icons of 20 px and under, 1.5 px at 24 px (Phosphor Regular). Never under 1.
+- **Greys:** every grey fill is `--surface`, `#f6f6f7` (dark `#1f1f22`). `--surface-2`, `#ededef`, is only for
+  pressed states and the Templates tile's chevron disc.
+- **Shapes:**
+  - Small buttons radius 10, buttons 12.
+  - Posters 20, timeline cards 16, day-sheet cards 12.
+  - Sheets 28 at the top.
+  - Badges are pills: 20 px tall, padding 2/8, 500 12/16.
+- **One app badge**, in the app's colour from the template registry (`TEMPLATES[].badge`, else the poster's fill and
+  ink): Expenses `#0077b6` with `#fff` (4.87:1), To-do `#ffb627` with `#3d1a00` (8.89:1), the same in the dark. It
+  appears where a reminder has to say whose it is (Notifications' cards). Recently added says the app as text.
+- **The poster's name pill is Dark** (round 67): the poster's own `chip` with `chipInk` words (Expenses `#03045e` /
+  `#fff`, To-do `#3d1a00` / `#fff`). Round 63's comments give the reason: a grey pill reads 1.43:1 on To-do's amber.
+- **Date marks**, the same in every calendar, the week strip and the Notifications timeline: the day in focus is the
+  soft Storelah blue disc, `--brand-tint` `#e8efff` with a `--brand-ink` `#185aff` number (dark `#16234a` with
+  `#6b97ff`; round 66, Radix Themes' soft variant). Today, while another day is picked, is a soft grey disc with a 600
+  number. Never borders or rings.
+- **The calendar spec** (Expenses' calendar and To-do's month): cells 48 tall, 4 px gaps, radius 8; weekdays 500 12/16
+  in `--ink-3` with no fill; dates 500 13/16; days still to come in `--ink-3`. The head is a plain title (500 14/20:
+  "25 Oct – 24 Nov", "November", "This week") with 32 px ‹ ›; no big date.
+- **The timeline spec** (Notifications): per date, its weekday in caps (500 12/16, +0.5 tracking, `--ink-3`) over a 32
+  px day circle (`--surface`, 600 14/20); a 2 px `--line` segment from 4 px under the circle to level with the date's
+  last card; a month row where the month changes. Cards `--surface`, radius 16, padding 16, 8 px apart, 24 px between
+  dates.
+- **Totals:** a total row starts with its 6 px coloured dot, 8 px before the words ("● Total spent").
+- **Charts and heatmaps use the app's own colours** (round 64: Expenses' Heatmap `#90e0ef` / `#00b4d8` / `#0077b6`,
+  dark `#003459` / `#00587a` / `#0077b6`; each step's date 4.5:1 or more), never Storelah blue.
+- **Every amount shows its currency** (round 64), the one picked in setup ("RM" by default). No conversion.
+- **Swipe rows:** a reminder card swipes left for Later and Done, with Undo (decided 30 Nov; the app's existing swipe
+  row, not drawn on the board).
+
 ## Small screens
 
 - A table inside an app drops its card frame below the `sm` breakpoint: the table spans the width and scrolls sideways by itself. Cells never wrap. The empty message sits outside the scrolling area so it stays centred.
