@@ -301,21 +301,27 @@ describe("template page and actions", () => {
     await screen.findByTestId("template-open");
     expect(screen.getByText("Open Expenses")).toBeOnTheScreen();
     expect(screen.queryByTestId("template-use")).toBeNull();
+    // Home left on an app's Home page (a capture decided for it): the app's page opens over the Shelf all the same.
+    act(() => useHomeStore.getState().select("todo"));
     fireEvent.press(screen.getByTestId("template-open"));
-    expect(useHomeStore.getState().slug).toBe("expenses");
-    expect(mockDismissTo).toHaveBeenCalledWith("/apps");
+    expect(mockDismissTo).toHaveBeenCalledTimes(1);
+    expect(mockDismissTo).toHaveBeenCalledWith("/apps/expenses");
+    expect(useHomeStore.getState().appsPage).toBe(true);
   });
 
-  it("offers Use this template on To-do, which makes it as it is and opens it on Home, or the one made meanwhile", async () => {
+  it("offers Use this template on To-do, which makes it as it is and opens its app page, or the one made meanwhile", async () => {
     const todo = template({ slug: "todo", name: "To-do", spec: TO_DO_SPEC });
     open(todo);
     await screen.findByTestId("template-use");
     expect(screen.getByText("Storelah · New")).toBeOnTheScreen();
     expect(screen.getByTestId("template-phone")).toBeOnTheScreen();
+    act(() => useHomeStore.getState().select("expenses"));
     fireEvent.press(screen.getByTestId("template-use"));
-    await waitFor(() => expect(mockDismissTo).toHaveBeenCalledWith("/apps"));
+    // To-do's app page over the Shelf (its README: "lands on To-do's app page"; `poc.html` td-use), not its Home page.
+    await waitFor(() => expect(mockDismissTo).toHaveBeenCalledWith("/apps/gym-2"));
+    expect(mockDismissTo).toHaveBeenCalledTimes(1);
     expect(calls()).toContain("POST /api/templates/todo/adopt");
-    expect(useHomeStore.getState().slug).toBe("gym-2");
+    expect(useHomeStore.getState().appsPage).toBe(true);
     client.clear();
     mockDismissTo.mockClear();
 
@@ -329,10 +335,11 @@ describe("template page and actions", () => {
       return json(200, { templates: [], mine: [] });
     });
     fetchMock.mockClear();
+    act(() => useHomeStore.getState().select("expenses"));
     show(<TemplateDetail slug="todo" onMissing={jest.fn()} />);
     fireEvent.press(await screen.findByTestId("template-use"));
-    await waitFor(() => expect(mockDismissTo).toHaveBeenCalledWith("/apps"));
-    expect(useHomeStore.getState().slug).toBe("todo");
+    await waitFor(() => expect(mockDismissTo).toHaveBeenCalledWith("/apps/todo"));
+    expect(useHomeStore.getState().appsPage).toBe(true);
   });
 
   it("tells anyone's template by its good-for line, with nothing to say", async () => {
