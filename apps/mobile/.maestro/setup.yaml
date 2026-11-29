@@ -24,6 +24,24 @@ tags: [setup]
       - extendedWaitUntil:
           visible: "What's your salary?"
           timeout: 10000
+      # The currency, under the salary (round 64): ringgit first. Picking Singapore dollars changes the row, then back to
+      # ringgit, so the seeded account stays in RM.
+      - assertVisible: "Currency.*"
+      - assertVisible: ".*RM · Malaysian ringgit.*"
+      - tapOn:
+          id: "setup-currency-row"
+      - assertVisible:
+          id: "currency-sheet"
+      - tapOn:
+          id: "currency-SGD"
+      - assertVisible: ".*S\\$ · Singapore dollar.*"
+      - tapOn:
+          id: "setup-currency-row"
+      - assertVisible:
+          id: "currency-sheet"
+      - tapOn:
+          id: "currency-MYR"
+      - assertVisible: ".*RM · Malaysian ringgit.*"
       # Too little is refused in words, and Next stays off.
       - tapOn:
           id: "key-4"

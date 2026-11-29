@@ -44,3 +44,21 @@ tags: [settings]
     visible:
       id: "tab-notifications"
     timeout: 10000
+# Expenses' own Settings names its currency in About, read-only (round 64). Only on the Expenses mobile-e2e-seed.ts sets
+# up: maestro test -e EXPENSES=1 -e APP=finance apps/mobile/.maestro/settings.yaml
+- runFlow:
+    when:
+      true: ${EXPENSES == '1'}
+    commands:
+      - openLink: storelah://apps/${APP}?view=structure
+      - extendedWaitUntil:
+          visible:
+            id: "settings-monthly"
+          timeout: 30000
+      - scrollUntilVisible:
+          element:
+            id: "settings-currency"
+          direction: DOWN
+          timeout: 20000
+      - assertVisible: "Currency.*"
+      - assertVisible: ".*RM · Malaysian ringgit.*"
