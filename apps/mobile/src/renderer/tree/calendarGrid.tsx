@@ -135,7 +135,10 @@ export function CalendarGrid({ cells, testID }: { cells: readonly (CellSpec | nu
 /** One item of a key: a 10 pt swatch (round 3, a 1 pt ring inside) or a 6 pt dot, and its word. */
 export type KeyItem = { label: string; swatch?: string; dot?: string };
 
-/** The key, one line 12 under the grid, 400 12/16 in the quiet grey: its lead ("Spent of daily plan:"), then each item. */
+/**
+ * The key, one line 12 under the grid, 400 12/16 in the quiet grey: its lead ("Spent of daily plan:"), then each item.
+ * VoiceOver reads it as one line, "Spent of daily plan: Under half, Half to full, Over plan".
+ */
 export function CalendarKey({
   lead,
   items,
@@ -150,8 +153,8 @@ export function CalendarKey({
   return (
     <View
       style={styles.key}
-      accessibilityElementsHidden
-      importantForAccessibility="no-hide-descendants"
+      accessible
+      accessibilityLabel={`${lead ? `${lead} ` : ""}${items.map((k) => k.label).join(", ")}`}
       testID={testID}
     >
       {lead ? <Text style={styles.keyWord}>{lead}</Text> : null}
