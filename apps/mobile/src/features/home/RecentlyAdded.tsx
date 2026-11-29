@@ -10,8 +10,9 @@
 //
 // What an app lists comes from its own `layout.home` (./recent.ts recentSources), so a new template is listed with no
 // change here. With no app that lists anything, the section draws nothing.
+import { useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "expo-router";
-import { memo, useCallback, useEffect, useMemo, useState } from "react";
+import { memo, useCallback, useMemo, useRef, useState } from "react";
 import { ScrollView, StyleSheet, View } from "react-native";
 
 import type { ResponseOf } from "@storelah/shared/api/contracts";
@@ -20,7 +21,7 @@ import { tableDataOf } from "@storelah/shared/templates/data-view";
 
 import { EntryDrawer } from "@/features/record/RowDrawer";
 import { DrawerShell } from "@/features/setup/Drawer";
-import { useAppBundle, useApps } from "@/lib/api/queries/apps";
+import { appBundleQuery, useAppBundle, useApps } from "@/lib/api/queries/apps";
 import { useHomeNow } from "@/lib/api/queries/home";
 import { flattenRows, useCollectionRows } from "@/lib/api/queries/rows";
 import { useCollectionTotals } from "@/lib/api/queries/summary";
@@ -157,6 +158,9 @@ export function RecentlyAdded() {
   // The row whose preview is open in its table's drawer, which draws from its app's bundle.
   const [preview, setPreview] = useState<RecentRow | null>(null);
   const bundle = useAppBundle(preview?.appSlug ?? "");
+  const client = useQueryClient();
+  // The row last tapped, while its app's bundle is read: a later tap takes over from it.
+  const asked = useRef<RecentRow | null>(null);
   const openSheet = useCallback(
     (row: RecentRow) => router.push(LINKS.record(row.appSlug, row.table, row.id)),
     [router],
@@ -165,17 +169,23 @@ export function RecentlyAdded() {
     (row: RecentRow) => {
       setAll(false);
       const app = apps.find((a) => a.slug === row.appSlug);
-      if (app && tableDataOf(app.config)[row.table]) setPreview(row);
-      else openSheet(row);
+      asked.current = app && tableDataOf(app.config)[row.table] ? row : null;
+      if (!asked.current) return openSheet(row);
+      // The preview opens once the app's bundle is here (the phone's own, else read now). The app not loading opens the
+      // entry's own sheet instead, which reads the entry alone, and no preview is left to come up when the app does.
+      void client.ensureQueryData(appBundleQuery(row.appSlug)).then(
+        () => {
+          if (asked.current === row) setPreview(row);
+        },
+        () => {
+          if (asked.current !== row) return;
+          asked.current = null;
+          openSheet(row);
+        },
+      );
     },
-    [apps, openSheet],
+    [apps, client, openSheet],
   );
-  // The app did not load: the entry's own sheet, which reads the entry alone. (The drawer draws only with the bundle,
-  // so nothing of the preview is left on screen.)
-  const unread = !!preview && bundle.isError && !bundle.data;
-  useEffect(() => {
-    if (unread && preview) openSheet(preview);
-  }, [unread, preview, openSheet]);
   // No app lists anything (none yet, or none that names what it lists): the section draws nothing.
   if (!listed) return <View style={styles.section} testID="home-recent" />;
   // How many there are in all; the rows read stand in until the tables' totals are.

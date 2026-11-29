@@ -45,7 +45,6 @@ import { resetHome } from "@/renderer/tree/store";
 import { hideTip, TipHost } from "@/renderer/tree/Tip";
 import { useDockListening } from "@/store/dock";
 import { useHomeRows, useHomeStore } from "@/store/home";
-import { Banner } from "@/ui/Banner";
 import { haptic } from "@/ui/haptics";
 import { PortalScope } from "@/ui/Portal";
 import { EASE_PAGER, EASE_UIKIT, SHEET_FADE_MS } from "@/ui/motion";
@@ -158,8 +157,8 @@ export function HomeScreen() {
     }, [setFocused]),
   );
 
-  const { data, isError, refetch } = useApps();
-  const apps = data?.apps ?? NO_APPS;
+  // The apps' read failing with none kept is the Shelf's to say (AppsPage): an app's page is drawn only from apps read.
+  const apps = useApps().data?.apps ?? NO_APPS;
   const chosen = useHomeStore((s) => s.slug);
   const select = useHomeStore((s) => s.select);
   const selectAppsPage = useHomeStore((s) => s.selectAppsPage);
@@ -333,17 +332,7 @@ export function HomeScreen() {
                   header={
                     <>
                       <View pointerEvents={recording ? "none" : "auto"}>
-                        <TopSheet app={app} onBack={back} onOpen={open} leave={leave}>
-                          {/* A failed refetch over cached data keeps the data (the list does the same); only nothing at all is a failure. */}
-                          {isError && !data ? (
-                            <Banner
-                              tone="bad"
-                              title="Your apps did not load"
-                              message="Check your connection, then try again."
-                              action={{ label: "Try Again", onPress: () => void refetch() }}
-                            />
-                          ) : undefined}
-                        </TopSheet>
+                        <TopSheet app={app} onBack={back} onOpen={open} leave={leave} />
                       </View>
                       <TornTop cut />
                       {session === "readOnly" ? (
