@@ -146,6 +146,18 @@ describe("the Notifications list", () => {
     expect(screen.getByRole("tab", { name: "Past" })).toBeSelected();
     expect(screen.getByText("Fri 20 Nov")).toBeOnTheScreen();
   });
+
+  it("goes back to Today, with no day picked, when Home's reminders line asks for it", async () => {
+    respond([capture("t1", "2026-11-24T05:19:00Z"), capture("y", "2026-11-23T12:17:00Z")]);
+    renderFeed();
+    await screen.findByText("“entry t1”");
+    fireEvent.press(screen.getByRole("tab", { name: "Past" }));
+    expect(screen.getByRole("tab", { name: "Past" })).toBeSelected();
+    act(() => useNotificationsDay.getState().showToday());
+    expect(screen.getByRole("tab", { name: "Today" })).toBeSelected();
+    expect(useNotificationsDay.getState().picked).toBeNull();
+    expect(await screen.findByText("“entry t1”")).toBeOnTheScreen();
+  });
 });
 
 describe("Pick a day", () => {
