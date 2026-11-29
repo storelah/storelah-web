@@ -1,8 +1,8 @@
 // A row's preview, read before its edit form, the same in every template (`poc.html` viewSheet, round 45: "Just show
 // the values"): a band in the app's palette with its rings, as on Home, holding only a glass ✕, the app's name and a
 // white Edit pill. Under it the values, never as label and value: the title (a to-do's tick before it, an entry's
-// amount on its right), the plain lines (a note), then the badges ("Food", "Today, 1.23 pm"; "Due today, 8 pm", a late
-// one red). "Show more", on the right, folds the rest, each "Label: words" ("Last edited: 5 hr ago"); the sheet
+// amount on its right), the plain lines (a note), then the badges ("Food", a spend's day "Today"; "Due today, 8 pm", a
+// late one red). "Show more", on the right, folds the rest, each "Label: words" ("Last edited: 5 hr ago"); the sheet
 // remembers it while it's open. It's drawn in a floating card (round 46b, ui/FloatCard.tsx: no grab handle, long
 // content scrolling under the band), inside the row's DrawerShell, so Edit brings the form up in its place. While the row
 // is on its way, PreviewSkeleton holds its shape. Ticking pops the tick (0.7 → 1.15 → 1 over 260 ms, none under Reduce
@@ -28,7 +28,17 @@ import { EASE_OUT } from "@/ui/motion";
 import { PaletteRings } from "@/ui/PaletteRings";
 import { ShimmerBar, useShimmer } from "@/ui/SkeletonCard";
 import { Text } from "@/ui/Text";
-import { COLORS, FONTS, ON_BAND, RINGS, SECONDARY_TEXT, useLook, useUpNextInk } from "@/ui/tokens";
+import {
+  COLORS,
+  FONTS,
+  ON_BAND,
+  RINGS,
+  SECONDARY_TEXT,
+  TICK_FILL,
+  TICK_RING,
+  useLook,
+  useUpNextInk,
+} from "@/ui/tokens";
 
 import type { RowViewModel, ViewLine } from "./preview";
 
@@ -113,9 +123,11 @@ function BandBar({
   );
 }
 
-/** A to-do's tick before its title, a ring in the app's colour, filled once done; it pops as it's ticked. */
+/**
+ * A to-do's tick before its title, as its rows' ticks: a light grey ring, filled in To-do's orange with a white tick
+ * once done (`poc.html` base `.tick`, `--c-spent` under `.td-theme`); it pops as it's ticked.
+ */
 function Tick({ done, onTick, testID }: { done: boolean; onTick?: () => void; testID: string }) {
-  const { palette } = useLook();
   const still = useReducedMotion();
   const scale = useSharedValue(1);
   const was = useRef(done);
@@ -142,14 +154,7 @@ function Tick({ done, onTick, testID }: { done: boolean; onTick?: () => void; te
       onPress={onTick}
       testID={`${testID}-tick`}
     >
-      <Animated.View
-        style={[
-          styles.tick,
-          { borderColor: palette.steps[0] },
-          done ? { backgroundColor: palette.steps[0] } : null,
-          popped,
-        ]}
-      >
+      <Animated.View style={[styles.tick, done ? styles.tickDone : null, popped]} testID={`${testID}-tick-ring`}>
         {done ? <TickGlyph color={ON_BAND.white} /> : null}
       </Animated.View>
     </Pressable>
@@ -192,7 +197,7 @@ function MoreButton({ open, onPress, testID }: { open: boolean; onPress: () => v
     >
       <Text style={styles.moreWords}>{open ? "Show less" : "Show more"}</Text>
       <Animated.View style={turned}>
-        <ChevronDownGlyph color={SECONDARY_TEXT} />
+        <ChevronDownGlyph color={COLORS.ink2} />
       </Animated.View>
     </Pressable>
   );
@@ -314,9 +319,9 @@ export function PreviewSkeleton({ app, onClose, testID }: { app: string; onClose
 const styles = StyleSheet.create({
   // `.sheet-up.read.sv`: 16 in at the sides, nothing above the band, 20 under it.
   sheet: { flexShrink: 1, minHeight: 0, paddingHorizontal: 16, gap: 20 },
-  // `.sv-band`: the sheet's full width and its round top, 8 above the grabber, 12 under the bar.
+  // `.sv-band`: the sheet's full width and its round top, 8 above the grabber, 4 under the grabber, 12 under the bar.
   band: {
-    gap: 6,
+    gap: 4,
     marginHorizontal: -16,
     paddingTop: 8,
     paddingHorizontal: 16,
@@ -358,7 +363,8 @@ const styles = StyleSheet.create({
   editWords: { fontFamily: FONTS.semibold, fontSize: 16, lineHeight: 22 },
   down: { opacity: 0.7 },
   scroll: { flexGrow: 0, flexShrink: 1 },
-  body: { gap: 6, paddingBottom: 8 },
+  // `.sheet-up.sv`'s grid: 14 between its parts, each part's own margin pulling it in from there.
+  body: { gap: 14, paddingBottom: 8 },
   // `.sv-head`: the tick, the title and the amount, 12 apart, at the top of the line.
   titleRow: { flexDirection: "row", alignItems: "flex-start", gap: 12 },
   title: {
@@ -379,29 +385,42 @@ const styles = StyleSheet.create({
     letterSpacing: -0.3,
     color: COLORS.ink,
   },
-  // `.sv-head .tick`: 24 round, a 1.5 ring in the app's colour; done, filled with a white tick. 2 down, on the title's line.
+  // `.sv-head .tick`, the base `.tick`: 24 round, a 1.5 ring in `--tick-ring`; 2 down, on the title's line.
   tick: {
     width: 24,
     height: 24,
     marginTop: 2,
     borderRadius: 12,
     borderWidth: 1.5,
+    borderColor: TICK_RING,
     alignItems: "center",
     justifyContent: "center",
   },
-  // `.sv-note`: plain words under the title.
-  words: { fontFamily: FONTS.regular, fontSize: 17, lineHeight: 24, color: COLORS.ink2 },
-  // `.sv-badges`: 12 under what's above, 6 apart, wrapping.
-  badges: { flexDirection: "row", flexWrap: "wrap", gap: 6, marginTop: 6 },
+  // `.tick[aria-pressed="true"]`: filled in `--c-spent`, To-do's orange under `.td-theme`, with a white tick.
+  tickDone: { backgroundColor: TICK_FILL, borderColor: TICK_FILL },
+  // `.sv-note`: plain words, 10 under the title (the grid's 14, 4 back).
+  words: { marginTop: -4, fontFamily: FONTS.regular, fontSize: 17, lineHeight: 24, color: COLORS.ink2 },
+  // `.sv-badges`: 14 under what's above, 6 apart, wrapping.
+  badges: { flexDirection: "row", flexWrap: "wrap", gap: 6 },
   // `.tbadge`: 24 high, 8 in, 8 round.
   badge: { height: 24, paddingHorizontal: 8, borderRadius: 8, justifyContent: "center", backgroundColor: BADGE_FILL },
   badgeLate: { backgroundColor: LATE_FILL },
   badgeWords: { fontFamily: FONTS.medium, fontSize: 13, lineHeight: 24, color: COLORS.ink2 },
   badgeWordsLate: { color: LATE },
-  // `.sv-more`: on the right, 44 high.
-  more: { alignSelf: "flex-end", flexDirection: "row", alignItems: "center", gap: 6, minHeight: 44 },
+  // `.sv-more`: on the right, 44 high, 8 under the badges and the rest right under it (6 and 10 back from the grid's
+  // 14). When it's last, its 10 below reaches 2 past the body's 8, which the scroll clips; the 6 of slop above keeps
+  // the tap 48 high.
+  more: {
+    alignSelf: "flex-end",
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    minHeight: 44,
+    marginTop: -6,
+    marginBottom: -10,
+  },
   moreWords: { fontFamily: FONTS.medium, fontSize: 15, lineHeight: 20, color: COLORS.ink2 },
-  // `.sv-extra`: "Label: words", quiet, from the left.
-  extra: { gap: 4 },
+  // `.sv-extra`: "Label: words", quiet, from the left, right under "Show more" (4 more back).
+  extra: { gap: 4, marginTop: -4 },
   extraWords: { fontFamily: FONTS.regular, fontSize: 15, lineHeight: 20, color: SECONDARY_TEXT },
 });
