@@ -1178,6 +1178,40 @@ describe("Recently added", () => {
     expect(screen.getByTestId("home-recent-e3-meta")).toHaveTextContent("Expenses · 1 Nov");
   });
 
+  it("a next page that does not come is asked for once, then Try Again stands where the bones were", async () => {
+    const older = [row("e3", 3, at("07:00", "2026-11-01"), { what: "Nasi lemak", amount: 4.5, date: "2026-11-01" })];
+    withRows({ "c-exp": older });
+    const rows = globalThis.fetch;
+    let asked = 0;
+    let down = true;
+    globalThis.fetch = jest.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (url.includes("/api/collections/c-exp/rows") && url.includes("cursor=")) {
+        asked += 1;
+        if (down) throw new TypeError("Network request failed");
+      }
+      return rows(input, init);
+    }) as unknown as typeof fetch;
+    const view = renderPage([], { money: false });
+    await waitFor(() => expect(screen.getAllByTestId(/^home-recent-[a-z]\d$/)).toHaveLength(6));
+    // Every loaded row shown: the next page is asked for, and does not come.
+    view.rerender(<AppsPage endSeq={1} />);
+    await waitFor(() => expect(screen.getByTestId("home-recent-more-error")).toBeOnTheScreen());
+    expect(screen.getByTestId("home-recent-more-error")).toHaveTextContent(/More did not load/);
+    expect(screen.queryByTestId("home-recent-more")).toBeNull();
+    // Asked once, not again and again as each try ends.
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 150));
+    });
+    expect(asked).toBe(1);
+    // Try Again asks once more; this time it comes, and the older row shows.
+    down = false;
+    await act(async () => fireEvent.press(within(screen.getByTestId("home-recent-more-error")).getByText("Try Again")));
+    await waitFor(() => expect(screen.getByTestId("home-recent-e3")).toBeOnTheScreen());
+    expect(asked).toBe(2);
+    expect(screen.queryByTestId("home-recent-more-error")).toBeNull();
+  });
+
   it("a row whose app did not load opens its entry's sheet, and the app landing later brings no preview up", async () => {
     withRows();
     const rows = globalThis.fetch;
