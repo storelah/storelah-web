@@ -230,10 +230,17 @@ function renderPage(
     bundle = true,
     apps = APPS,
     cards = CARDS,
-  }: { money?: boolean; now?: boolean; bundle?: boolean; apps?: unknown[]; cards?: HomeNowResponse["cards"] } = {},
+  }: {
+    money?: boolean;
+    now?: boolean;
+    bundle?: boolean;
+    apps?: unknown[] | null;
+    cards?: HomeNowResponse["cards"];
+  } = {},
 ) {
   client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity, gcTime: Infinity } } });
-  client.setQueryData(qk.apps, { apps });
+  // `apps: null`: none kept on the phone, so the page reads them.
+  if (apps) client.setQueryData(qk.apps, { apps });
   if (now) client.setQueryData(qk.homeNow, { day: TODAY, entries, cards });
   if (money) client.setQueryData(qk.money("finance"), { facts: aina() });
   if (bundle) {
@@ -398,11 +405,17 @@ describe("Messages (no longer on Home; the sheet waits for Notifications' cards)
       `messages-row-${OVERDUE_KEY}`,
       "messages-row-todo:Review the pricing deck",
     ]);
-    // A hairline between rows, none between a badge and its first row.
-    const line = (key: string) => StyleSheet.flatten(screen.getByTestId(`messages-row-${key}`).props.style);
-    expect(line(PLAN_KEY).borderTopWidth).toBeUndefined();
-    expect(line("finance:rent")).toMatchObject({ borderTopWidth: 1, borderTopColor: SHELF_LIGHT.line });
-    expect(line(OVERDUE_KEY).borderTopWidth).toBeUndefined();
+    // A hairline between rows, none between a badge and its first row; the row itself draws no border (it reaches into
+    // the gutter, and its line starts at the row's edge).
+    expect(screen.queryByTestId(`messages-line-${PLAN_KEY}`)).toBeNull();
+    expect(StyleSheet.flatten(screen.getByTestId("messages-line-finance:rent").props.style)).toEqual({
+      height: 1,
+      backgroundColor: SHELF_LIGHT.line,
+    });
+    expect(screen.queryByTestId(`messages-line-${OVERDUE_KEY}`)).toBeNull();
+    for (const key of [PLAN_KEY, "finance:rent", OVERDUE_KEY]) {
+      expect(StyleSheet.flatten(screen.getByTestId(`messages-row-${key}`).props.style).borderTopWidth).toBeUndefined();
+    }
     // The right side in the lighter grey, late ones too, on the page's white.
     for (const key of [PLAN_KEY, OVERDUE_KEY, "todo:Review the pricing deck"]) {
       expect(StyleSheet.flatten(screen.getByTestId(`messages-right-${key}`).props.style).color).toBe(SHELF_LIGHT.ink3);
@@ -420,7 +433,23 @@ describe("Messages (no longer on Home; the sheet waits for Notifications' cards)
       borderWidth: 1,
       borderColor: SHELF_LIGHT.tick,
     });
-    expect(TICK).toEqual({ size: 20, ring: 1, hit: 44, row: 52 });
+    expect(TICK).toEqual({ size: 20, ring: 1, hit: 44, row: 52, reach: 12 });
+    // The whole 44 pt target is inside every view that clips it (React Native drops touches outside a clipping view):
+    // the row (it clips for the swipe) and the list (a scroll always clips). The circle still lines up with the badge.
+    const list = screen.getByTestId("messages-list");
+    const scroll = StyleSheet.flatten(list.props.style);
+    const body = StyleSheet.flatten(list.props.contentContainerStyle);
+    const row = StyleSheet.flatten(screen.getByTestId(`messages-row-${OVERDUE_KEY}`).props.style);
+    const tick = StyleSheet.flatten(screen.getByTestId(`messages-done-${OVERDUE_KEY}`).props.style);
+    expect(row.overflow).toBe("hidden");
+    const rowInList = Number(body.paddingLeft) + Number(row.marginLeft ?? 0);
+    const tickInRow = Number(row.paddingLeft ?? 0) + Number(tick.marginLeft ?? 0);
+    expect(rowInList).toBeGreaterThanOrEqual(0);
+    expect(tickInRow).toBeGreaterThanOrEqual(0);
+    const badgeInSheet = Number(scroll.marginLeft ?? 0) + Number(body.paddingLeft);
+    const circleInSheet = Number(scroll.marginLeft ?? 0) + rowInList + tickInRow + (TICK.hit - TICK.size) / 2;
+    expect(badgeInSheet).toBe(4);
+    expect(circleInSheet).toBe(badgeInSheet);
     // "…" sits in the sheet's header beside the close.
     expect(within(sheet).getByRole("button", { name: "Show items from" })).toBeOnTheScreen();
     // A title opens its app and closes the sheet.
@@ -890,6 +919,46 @@ describe("the shelf", () => {
     expect(screen.getByTestId("home-templates-tile")).toBeOnTheScreen();
   });
 
+  it("says the apps did not load where the reminders line goes, with Try Again, and no block waits on the shelf", async () => {
+    let up = false;
+    globalThis.fetch = jest.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (/\/api\/apps$/.test(url))
+        return up ? json({ apps: APPS }) : json({ error: "Could not load your apps. Try again." }, 500);
+      if (url.includes("/api/home/now")) return json({ day: TODAY, entries: [], cards: CARDS });
+      if (url.endsWith("/api/apps/finance")) return json(BUNDLE);
+      if (url.endsWith("/api/apps/todo")) return json(TODO_BUNDLE);
+      if (url.includes("/money")) return json({}, 404);
+      return json({ rows: [], nextCursor: null });
+    }) as unknown as typeof fetch;
+    // First launch offline, or after a sign-out: no apps kept from before.
+    renderPage([], { money: false, now: false, bundle: false, apps: null });
+    const error = await screen.findByTestId("home-apps-list-error");
+    expect(within(screen.getByTestId("home-apps-panel")).getByText("Your apps did not load")).toBeOnTheScreen();
+    expect(screen.getAllByText("Check your connection, then try again.")).toHaveLength(1);
+    // Nothing stands in for what is not coming: no reminders line, no poster's block; only the Templates tile, with no
+    // dots.
+    expect(screen.queryByTestId("home-reminders-line")).toBeNull();
+    expect(screen.queryByTestId("home-reminders-loading")).toBeNull();
+    expect(screen.queryByTestId("home-shelf-loading", { includeHiddenElements: true })).toBeNull();
+    expect(screen.getByTestId("home-templates-tile")).toBeOnTheScreen();
+    expect(screen.queryByTestId("home-shelf-dots")).toBeNull();
+    expect(screen.queryByText("Home did not load")).toBeNull();
+    // Try Again reads them again, and the page fills in.
+    up = true;
+    await act(async () => fireEvent.press(within(error).getByText("Try Again")));
+    await waitFor(() => expect(screen.getByTestId("home-poster-finance")).toBeOnTheScreen());
+    expect(screen.queryByTestId("home-apps-list-error")).toBeNull();
+    await waitFor(() => expect(screen.getByTestId("home-reminders-line")).toBeOnTheScreen());
+  });
+
+  it("while the apps are read the shelf holds one poster's block", () => {
+    globalThis.fetch = jest.fn(() => new Promise<Response>(() => {})) as unknown as typeof fetch;
+    renderPage([], { money: false, now: false, bundle: false, apps: null });
+    expect(screen.getByTestId("home-shelf-loading", { includeHiddenElements: true })).toBeOnTheScreen();
+    expect(screen.queryByTestId("home-apps-list-error")).toBeNull();
+  });
+
   it("Add a spend waits for Expenses' bundle (the + at half, taking no touch), then opens the add form once", async () => {
     let land: (() => void) | undefined;
     globalThis.fetch = jest.fn(async (input: RequestInfo | URL) => {
@@ -1070,6 +1139,35 @@ describe("Recently added", () => {
     view.rerender(<AppsPage endSeq={1} />);
     await waitFor(() => expect(screen.getByTestId("home-recent-e3")).toBeOnTheScreen());
     expect(screen.getByTestId("home-recent-e3-meta")).toHaveTextContent("Expenses · 1 Nov");
+  });
+
+  it("a row whose app did not load opens its entry's sheet, and the app landing later brings no preview up", async () => {
+    withRows();
+    const rows = globalThis.fetch;
+    globalThis.fetch = jest.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (url.endsWith("/api/apps/finance")) throw new TypeError("Network request failed");
+      if (url.endsWith("/api/apps/todo")) return json(TODO_BUNDLE);
+      return rows(input, init);
+    }) as unknown as typeof fetch;
+    // Expenses keeps a drawer for its table, so its rows open their preview, drawn from its bundle.
+    const expenses = { ...APPS[0], config: { ...APPS[0].config, data: { expenses: {} } } };
+    renderPage([], { money: false, bundle: false, apps: [expenses, APPS[1]] });
+    await waitFor(() => expect(screen.getByTestId("home-recent-e1")).toBeOnTheScreen());
+    await act(async () => press("home-recent-e1"));
+    await waitFor(() => expect(mockPush).toHaveBeenLastCalledWith("/record/e1?app=finance&table=expenses"));
+    const preview = () => screen.queryByTestId("row-sheet", { includeHiddenElements: true });
+    expect(preview()).toBeNull();
+    // The entry's sheet reads the same app; once that read lands, nothing comes up over it.
+    await act(async () => {
+      client.setQueryData(qk.app("finance"), BUNDLE);
+      await new Promise((r) => setTimeout(r, 100));
+    });
+    expect(preview()).toBeNull();
+    expect(mockPush).toHaveBeenCalledTimes(1);
+    // The same row with its app read opens its preview, as before.
+    await act(async () => press("home-recent-e1"));
+    await waitFor(() => expect(preview()).not.toBeNull());
   });
 
   it("says Nothing yet with no rows at all", async () => {

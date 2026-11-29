@@ -17,6 +17,7 @@ export type SkeletonProps = {
   height?: DimensionValue;
   radius?: number;
   style?: StyleProp<ViewStyle>;
+  testID?: string;
 };
 
 const PULSE_MS = 900;
@@ -26,7 +27,7 @@ const PULSE_LOW = 0.5;
  * A placeholder block that pulses its opacity while content loads; static under Reduce Motion. Filled with the ink's
  * `surface2`, so it reads on the page, a colour card or the dark band alike.
  */
-export function Skeleton({ width = "100%", height = 16, radius = RADII.sm, style }: SkeletonProps) {
+export function Skeleton({ width = "100%", height = 16, radius = RADII.sm, style, testID }: SkeletonProps) {
   const ink = useInk();
   const reduced = useReducedMotion();
   const opacity = useSharedValue(1);
@@ -47,6 +48,7 @@ export function Skeleton({ width = "100%", height = 16, radius = RADII.sm, style
       accessibilityElementsHidden
       importantForAccessibility="no-hide-descendants"
       style={[styles.block, { width, height, borderRadius: radius, backgroundColor: ink.surface2 }, style, animated]}
+      testID={testID}
     />
   );
 }

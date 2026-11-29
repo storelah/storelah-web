@@ -24,7 +24,7 @@ export type RowViewModel = {
   done: boolean | null;
   /** Plain lines under the title, no label (a note). */
   rows: ViewLine[];
-  /** Badges under them: "Food", "Today, 1.23 pm", "Due today, 8 pm", "Work". */
+  /** Badges under them: "Food", a spend's day ("Today", "Thu 5 Nov"), "Due today, 8 pm", "Work". */
   badges: ViewLine[];
   more: ViewLine[];
 };

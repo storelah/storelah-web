@@ -488,7 +488,8 @@ export const EXPENSES_V2: TemplateSpec = {
         sort: [{ by: "date", dir: "desc" }, { by: "entry", dir: "desc" }],
         columns: [{ field: "source", label: "What" }, { field: "amount", label: "Amount (RM)" }, { field: "date" }, { meta: "added_by", label: "Added by" }],
         add: { title: "Additional income", editTitle: "Edit additional income", fields: [{ field: "source", label: "What", placeholder: "Bonus" }, { field: "amount", int: true, min: 1, max: 100000 }, { field: "date", default: "today", max: "today" }] },
-        view: { title: "source", amount: "amount", rows: [], badges: [{ field: "date" }], more: [{ meta: "added_by", label: "Added by" }, { meta: "edited", label: "Last edited" }] },
+        // Its day as a badge, as a spend's (`poc.html` entry-view dayWordY: "Tue 10 Nov"), then who added it and when.
+        view: { title: "source", amount: "amount", rows: [], badges: [{ logged: "date", label: "Date" }], more: [{ meta: "added_by", label: "Added by" }, { meta: "edited", label: "Last edited" }] },
       },
     },
     {

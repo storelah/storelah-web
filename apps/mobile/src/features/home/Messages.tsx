@@ -82,8 +82,13 @@ const LATER_SWIPE = REMIND_CHOICES[REMIND_CHOICES.length - 1];
 
 /** The pill (`.shf-msg`): 60 tall, fully round, 24 in before its words and 12 after its 30 pt chevron. */
 export const PILL = { height: 60, chevron: 30, skeleton: 286 };
-/** A row's tick (`.wlist .w-tick`): a 20 pt circle with a 1 pt ring, in a 44 pt target; the row 52 high. */
-export const TICK = { size: 20, ring: 1, hit: 44, row: 52 };
+/**
+ * A row's tick (`.wlist .w-tick`): a 20 pt circle with a 1 pt ring, in a 44 pt target; the row 52 high. The target is
+ * pulled `reach` into the sheet's left gutter (the board's -12 px) so the circle lines up with the badge, and the list
+ * and each row reach as far into the gutter: React Native drops a touch outside a view that clips (a row clips for its
+ * swipe, a scroll always does), so the whole 44 pt must sit inside both.
+ */
+export const TICK = { size: 20, ring: 1, hit: 44, row: 52, reach: 12 };
 
 // The brand's ink (`--brand-ink`), light only as the phone is today.
 const BRAND_INK = COLORS.brand;
@@ -294,7 +299,7 @@ export function MessagesSheet({
               <Icon name="close" size={16} tone="ink2" />
             </PressableScale>
           </View>
-          <ScrollView style={styles.scroll} contentContainerStyle={styles.body} bounces={false}>
+          <ScrollView style={styles.scroll} contentContainerStyle={styles.body} bounces={false} testID="messages-list">
             {groups.length ? (
               groups.map((g, k) => (
                 <View key={g.appSlug} testID={`messages-group-${g.appSlug}`}>
@@ -410,7 +415,7 @@ export function Row({
   const laterAt = useRef<View>(null);
   return (
     <View
-      style={[styles.row, first ? null : { borderTopWidth: 1, borderTopColor: shelf.line }]}
+      style={styles.row}
       accessible
       accessibilityLabel={[item.row.title, item.row.right].filter(Boolean).join(", ")}
       accessibilityActions={[
@@ -425,10 +430,13 @@ export function Row({
       }}
       testID={`messages-row-${item.key}`}
     >
+      {first ? null : (
+        <View style={[styles.line, { backgroundColor: shelf.line }]} testID={`messages-line-${item.key}`} />
+      )}
       <Animated.View
         ref={laterAt}
         collapsable={false}
-        style={[styles.later, laterStyle]}
+        style={[styles.later, first ? null : styles.laterLined, laterStyle]}
         pointerEvents={revealed ? "auto" : "none"}
       >
         <Pressable
@@ -623,20 +631,26 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-  scroll: { flexGrow: 0, flexShrink: 1 },
-  // `.wlist .wlist-body`: 4 in at its sides, 24 at its foot.
-  body: { paddingHorizontal: 4, paddingBottom: 24 },
+  // The list reaches TICK.reach into the sheet's left gutter, so a tick's target is inside the scroll's clip.
+  scroll: { flexGrow: 0, flexShrink: 1, marginLeft: -TICK.reach },
+  // `.wlist .wlist-body`: 4 in at its sides (on the left, past the list's reach into the gutter), 24 at its foot.
+  body: { paddingLeft: 4 + TICK.reach, paddingRight: 4, paddingBottom: 24 },
   // `.wlist .w-gh`: the app's badge, 18 over it (2 for the first group) and 6 under; no hairline under it.
   groupHead: { flexDirection: "row", marginTop: GROUP.top, paddingBottom: GROUP.under },
   groupFirst: { marginTop: GROUP.first },
-  row: { overflow: "hidden" },
+  // `.w-row`: clips the swipe. It reaches TICK.reach into the gutter and pads back by as much, so its line, Later and
+  // words sit where the board has them while the tick's whole target is inside the clip.
+  row: { overflow: "hidden", marginLeft: -TICK.reach, paddingLeft: TICK.reach },
+  // `.w-row + .w-row`'s 1 pt hairline, from the row's edge (not the gutter); Later starts under it.
+  line: { height: 1 },
+  laterLined: { top: 1 },
   // `.wlist .w-row-front`: one 52 pt line on the page's white: the tick's column (38: its 44 pt target pulled 12 left,
-  // so the circle sits at the row's left edge), the title, then the right side 12 after it.
+  // into the row's reach, so the circle sits at the row's edge), the title, then the right side 12 after it.
   front: { flexDirection: "row", alignItems: "center", minHeight: TICK.row },
   tick: {
     width: TICK.hit,
     height: TICK.hit,
-    marginLeft: -12,
+    marginLeft: -TICK.reach,
     marginRight: 6,
     alignItems: "center",
     justifyContent: "center",
