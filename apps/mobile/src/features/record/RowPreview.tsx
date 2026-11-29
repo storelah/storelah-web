@@ -10,6 +10,7 @@
 // Reduce Motion, so the rest just appears).
 import { useEffect, useRef, type ReactNode } from "react";
 import { Pressable, ScrollView, StyleSheet, View } from "react-native";
+import { GestureDetector } from "react-native-gesture-handler";
 import Animated, {
   Keyframe,
   useAnimatedStyle,
@@ -220,61 +221,65 @@ export function RowPreview({
   testID?: string;
 }) {
   const card = useFloatCard();
+  const body = (
+    <ScrollView
+      style={styles.scroll}
+      contentContainerStyle={styles.body}
+      bounces={false}
+      // In a floating card, long content scrolls under the band, and a swipe down closes the card only from its top.
+      onScroll={card ? (e) => card.scrollY.set(e.nativeEvent.contentOffset.y) : undefined}
+      scrollEventThrottle={16}
+    >
+      <View style={styles.titleRow}>
+        {model.done !== null ? <Tick done={model.done} onTick={onTick} testID={testID} /> : null}
+        <Text style={[styles.title, model.done ? styles.titleDone : null]} testID={`${testID}-title`}>
+          {model.title}
+        </Text>
+        {model.amount ? (
+          <Text style={styles.amount} tabular testID={`${testID}-amount`}>
+            {model.amount}
+          </Text>
+        ) : null}
+      </View>
+      {model.rows.map((line) => (
+        <Text
+          key={line.label}
+          style={[styles.words, line.late ? styles.badgeWordsLate : null]}
+          testID={`preview-${line.label}`}
+        >
+          {line.text}
+        </Text>
+      ))}
+      {model.badges.length ? (
+        <View style={styles.badges} testID={`${testID}-badges`}>
+          {model.badges.map((line) => (
+            <Badge key={line.label} line={line} />
+          ))}
+        </View>
+      ) : null}
+      {model.more.length ? (
+        <>
+          <MoreButton open={more} onPress={onMore} testID={testID} />
+          {more ? (
+            <Animated.View entering={MORE_IN} style={styles.extra} testID={`${testID}-extra`}>
+              {model.more.map((line) => (
+                <Text key={line.label} style={styles.extraWords} tabular testID={`preview-${line.label}`}>
+                  {`${line.label}: ${line.text}`}
+                </Text>
+              ))}
+            </Animated.View>
+          ) : null}
+        </>
+      ) : null}
+    </ScrollView>
+  );
   return (
     <View style={styles.sheet} testID={testID}>
       <Band>
         <BandBar app={app} onClose={onClose} onEdit={onEdit} testID={testID} />
       </Band>
-      <ScrollView
-        style={styles.scroll}
-        contentContainerStyle={styles.body}
-        bounces={false}
-        // In a floating card, long content scrolls under the band, and a swipe down closes the card only from its top.
-        onScroll={card ? (e) => card.scrollY.set(e.nativeEvent.contentOffset.y) : undefined}
-        scrollEventThrottle={16}
-      >
-        <View style={styles.titleRow}>
-          {model.done !== null ? <Tick done={model.done} onTick={onTick} testID={testID} /> : null}
-          <Text style={[styles.title, model.done ? styles.titleDone : null]} testID={`${testID}-title`}>
-            {model.title}
-          </Text>
-          {model.amount ? (
-            <Text style={styles.amount} tabular testID={`${testID}-amount`}>
-              {model.amount}
-            </Text>
-          ) : null}
-        </View>
-        {model.rows.map((line) => (
-          <Text
-            key={line.label}
-            style={[styles.words, line.late ? styles.badgeWordsLate : null]}
-            testID={`preview-${line.label}`}
-          >
-            {line.text}
-          </Text>
-        ))}
-        {model.badges.length ? (
-          <View style={styles.badges} testID={`${testID}-badges`}>
-            {model.badges.map((line) => (
-              <Badge key={line.label} line={line} />
-            ))}
-          </View>
-        ) : null}
-        {model.more.length ? (
-          <>
-            <MoreButton open={more} onPress={onMore} testID={testID} />
-            {more ? (
-              <Animated.View entering={MORE_IN} style={styles.extra} testID={`${testID}-extra`}>
-                {model.more.map((line) => (
-                  <Text key={line.label} style={styles.extraWords} tabular testID={`preview-${line.label}`}>
-                    {`${line.label}: ${line.text}`}
-                  </Text>
-                ))}
-              </Animated.View>
-            ) : null}
-          </>
-        ) : null}
-      </ScrollView>
+      {/* In a floating card the scroll keeps its own drags alongside the card's swipe down (ui/FloatCard.tsx). */}
+      {card ? <GestureDetector gesture={card.scroll}>{body}</GestureDetector> : body}
     </View>
   );
 }

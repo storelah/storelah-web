@@ -5,11 +5,14 @@
 //
 // Motion: 260 ms ease-out from the tapped row's rect (ui/last-press.ts) to its place, passing its size by a hair at
 // 72% and settling; with no row to grow from, from a little smaller and lower. Under Reduce Motion, a 160 ms fade.
-// It closes on a swipe down past 70 pt (it follows the finger, fading a little, and comes back when let go sooner);
-// its ✕ and the dimmed page are its holder's (features/setup/Drawer.tsx DrawerShell).
+// It closes on a swipe down past 70 pt (it follows the finger, fading a little, and comes back when let go sooner),
+// only from the top of what scrolls inside: that scroll view is wrapped in the card's `scroll` gesture, which the swipe
+// runs alongside, so a drag down from a scrolled place scrolls back up and leaves the card where it is (TemplateGrid's
+// sideways scroll coordinates with its row swipe the same way). Its ✕ and the dimmed page are its holder's
+// (features/setup/Drawer.tsx DrawerShell).
 import { createContext, useCallback, useContext, useMemo, useRef, type ReactNode } from "react";
 import { StyleSheet, View, type LayoutChangeEvent } from "react-native";
-import { Gesture, GestureDetector } from "react-native-gesture-handler";
+import { Gesture, GestureDetector, type NativeGesture } from "react-native-gesture-handler";
 import Animated, {
   interpolate,
   useAnimatedStyle,
@@ -65,6 +68,11 @@ export function growFrom(
 type FloatCardValue = {
   /** How far what scrolls inside the card is scrolled: a swipe down closes it only from the top. */
   scrollY: SharedValue<number>;
+  /**
+   * The gesture to wrap what scrolls inside the card in (a GestureDetector round its ScrollView): the swipe down runs
+   * with it, so the scroll view keeps its own drags and the swipe moves the card only from the top.
+   */
+  scroll: NativeGesture;
 };
 const FloatCardContext = createContext<FloatCardValue | null>(null);
 
@@ -103,10 +111,13 @@ export function FloatCard({ onClose, children, testID }: { onClose: () => void; 
   );
   // Whether the swipe began with what's inside scrolled to its top: only then does it move the card.
   const fromTop = useSharedValue(false);
+  // What scrolls inside: its own native drag, recognised together with the swipe rather than one taking the other's.
+  const scroll = useMemo(() => Gesture.Native().withTestId(`${testID}-scroll`), [testID]);
   const pan = useMemo(
     () =>
       Gesture.Pan()
         .withTestId(`${testID}-swipe`)
+        .simultaneousWithExternalGesture(scroll)
         .activeOffsetY(8)
         .failOffsetY(-8)
         .failOffsetX([-16, 16])
@@ -120,7 +131,7 @@ export function FloatCard({ onClose, children, testID }: { onClose: () => void; 
           if (drag.get() > FLOAT_CARD.close) scheduleOnRN(onClose);
           else drag.set(withTiming(0, { duration: 180, easing: EASE_OUT }));
         }),
-    [testID, scrollY, fromTop, drag, onClose],
+    [testID, scroll, scrollY, fromTop, drag, onClose],
   );
   const style = useAnimatedStyle(() => {
     const f = from.get();
@@ -142,7 +153,7 @@ export function FloatCard({ onClose, children, testID }: { onClose: () => void; 
       ],
     };
   }, [reduced]);
-  const value = useMemo(() => ({ scrollY }), [scrollY]);
+  const value = useMemo(() => ({ scrollY, scroll }), [scrollY, scroll]);
   return (
     <View style={styles.frame} pointerEvents="box-none" testID={`${testID}-frame`}>
       <GestureDetector gesture={pan}>
