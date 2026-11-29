@@ -34,6 +34,8 @@ import {
   ON_BAND,
   RINGS,
   SECONDARY_TEXT,
+  TBADGE,
+  TBADGE_WORDS,
   TICK_FILL,
   TICK_RING,
   useLook,
@@ -45,8 +47,6 @@ import type { RowViewModel, ViewLine } from "./preview";
 /** A late to-do's due badge: the red mixed a fifth toward the ink, on 12% of the red (`poc.html` `.tbadge.late`). */
 const LATE = mixHex(COLORS.over, COLORS.ink, 0.8);
 const LATE_FILL = mixHex(COLORS.over, COLORS.bg, 0.12);
-/** A badge's fill: the ink at 7% over the page's grey (`poc.html` `.tbadge`). */
-const BADGE_FILL = mixHex(COLORS.ink, COLORS.surface, 0.07);
 /** The tick's pop and the fold's turn. */
 const POP_MS = 260;
 const TURN_MS = 200;
@@ -402,10 +402,10 @@ const styles = StyleSheet.create({
   words: { marginTop: -4, fontFamily: FONTS.regular, fontSize: 17, lineHeight: 24, color: COLORS.ink2 },
   // `.sv-badges`: 14 under what's above, 6 apart, wrapping.
   badges: { flexDirection: "row", flexWrap: "wrap", gap: 6 },
-  // `.tbadge`: 24 high, 8 in, 8 round.
-  badge: { height: 24, paddingHorizontal: 8, borderRadius: 8, justifyContent: "center", backgroundColor: BADGE_FILL },
+  // `.tbadge`, as a to-do's time on its row; `.tbadge.late` on its red.
+  badge: TBADGE,
   badgeLate: { backgroundColor: LATE_FILL },
-  badgeWords: { fontFamily: FONTS.medium, fontSize: 13, lineHeight: 24, color: COLORS.ink2 },
+  badgeWords: TBADGE_WORDS,
   badgeWordsLate: { color: LATE },
   // `.sv-more`: on the right, 44 high, 8 under the badges and the rest right under it (6 and 10 back from the grid's
   // 14). When it's last, its 10 below reaches 2 past the body's 8, which the scroll clips; the 6 of slop above keeps

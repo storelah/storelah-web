@@ -16,6 +16,7 @@ import { limSample, TO_DO_TODAY } from "@storelah/shared/templates/todo-sample";
 import { useFlowToast } from "@/features/numbers/FlowToast";
 import { resetPeriods, treeStore } from "@/renderer/tree/store";
 import type { Collection } from "@/renderer/views";
+import { TBADGE, TBADGE_WORDS } from "@/ui/tokens";
 
 import { drawCards, SLUG } from "../../../test-utils/tree-fixture";
 
@@ -507,6 +508,15 @@ describe("the month", () => {
     expect(screen.getByText("All done")).toBeTruthy();
     fireEvent.press(screen.getByTestId("date-2026-11-12"));
     expect(screen.queryByTestId("day")).toBeNull();
+  });
+
+  test("a to-do's time sits on the grey .tbadge, the same badge as a preview's", () => {
+    draw(MONTH_CARD);
+    fireEvent.press(screen.getByTestId("date-2026-11-15"));
+    fireEvent.press(screen.getByTestId("day-Work"));
+    const badge = screen.getByTestId(`todo-${idOf("Review the pricing deck")}-time`);
+    expect(StyleSheet.flatten(badge.props.style)).toEqual(TBADGE);
+    expect(StyleSheet.flatten(within(badge).getByText("8 pm").props.style)).toMatchObject(TBADGE_WORDS);
   });
 
   test("a date with nothing on it says so", () => {

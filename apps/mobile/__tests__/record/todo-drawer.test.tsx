@@ -18,7 +18,7 @@ import { useFlowToast } from "@/features/numbers/FlowToast";
 import { RowDrawer, type DrawerTarget } from "@/features/record/RowDrawer";
 import type { AppBundle } from "@/lib/api/queries/apps";
 import { qk } from "@/lib/api/queries/keys";
-import { COLORS, TICK_FILL, TICK_RING } from "@/ui/tokens";
+import { COLORS, TBADGE, TBADGE_WORDS, TICK_FILL, TICK_RING } from "@/ui/tokens";
 
 jest.mock("@/lib/auth/client", () => ({ authClient: { getCookie: jest.fn(async () => "storelah.session=abc") } }));
 jest.mock("expo-router", () => ({ useRouter: () => ({ push: jest.fn(), back: jest.fn() }) }));
@@ -357,6 +357,9 @@ test("a Work to-do shows its list and type as badges; one undated shows no due d
   expect(late.backgroundColor).not.toBe(
     StyleSheet.flatten(screen.getByTestId("preview-badge-List").props.style).backgroundColor,
   );
+  // The others are the grey .tbadge, the one a to-do's time sits on in its row (ui/tokens TBADGE).
+  expect(StyleSheet.flatten(screen.getByTestId("preview-badge-List").props.style)).toEqual(TBADGE);
+  expect(StyleSheet.flatten(badges.getByText("Work").props.style)).toMatchObject(TBADGE_WORDS);
   screen.unmount();
   const someday = { ...callMum, id: "p2", data: { what: "Learn to swim", date: null, done: false } };
   draw("personal", { kind: "row", id: "p2" }, (c) => c.setQueryData(qk.collectionRows("col-personal"), rows(someday)));
