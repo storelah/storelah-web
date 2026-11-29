@@ -221,10 +221,13 @@ export function Timeline({ header, bottomInset = 0 }: { header?: ReactElement; b
   }, [unread, preview, router]);
 
   const [pulling, setPulling] = useState(false);
-  const onRefresh = useCallback(() => {
+  const onRefresh = useCallback(async () => {
     setPulling(true);
-    retry();
-    setTimeout(() => setPulling(false), 600);
+    try {
+      await retry();
+    } finally {
+      setPulling(false);
+    }
   }, [retry]);
 
   const actionsOf = (card: Card): SwipeAction[] => {
@@ -316,7 +319,7 @@ export function Timeline({ header, bottomInset = 0 }: { header?: ReactElement; b
         contentContainerStyle={{ paddingBottom: bottomInset }}
         scrollIndicatorInsets={{ bottom: bottomInset }}
         onScrollBeginDrag={() => setRevealed(null)}
-        refreshControl={<RefreshControl refreshing={pulling} onRefresh={onRefresh} tintColor={ink.ink3} />}
+        refreshControl={<RefreshControl refreshing={pulling} onRefresh={() => void onRefresh()} tintColor={ink.ink3} />}
         testID="notifications-screen"
       >
         <View style={styles.top}>
@@ -326,7 +329,7 @@ export function Timeline({ header, bottomInset = 0 }: { header?: ReactElement; b
               tone="bad"
               title="Notifications did not load"
               message="Check your connection, then try again."
-              action={{ label: "Try Again", onPress: retry }}
+              action={{ label: "Try Again", onPress: () => void retry() }}
               testID="notifications-error"
             />
           ) : null}

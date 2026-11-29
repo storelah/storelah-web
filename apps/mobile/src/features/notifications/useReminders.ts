@@ -8,7 +8,7 @@
 //
 // The open to-dos are read under Home's lines' key (qk.homeNearestAll), so a change reads them again and a tick marks
 // them done at once (markNearest), as Home's To-do poster does; a to-do being ticked is left out meanwhile.
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo } from "react";
 
 import type { ResponseOf } from "@storelah/shared/api/contracts";
@@ -50,10 +50,12 @@ export type Reminders = {
   days: string[];
   /** Home's lines, or the lists' to-dos, did not load. */
   failed: boolean;
-  retry: () => void;
+  /** Reads Home's lines, the lists and the money facts again; settles once they're back. */
+  retry: () => Promise<void>;
 };
 
 export function useReminders(): Reminders {
+  const client = useQueryClient();
   const appsRead = useApps();
   const apps = appsRead.data?.apps ?? NO_APPS;
   const home = useHomeNow({ enabled: apps.length > 0 });
@@ -117,10 +119,13 @@ export function useReminders(): Reminders {
     up,
     days,
     failed: (appsRead.isError && !appsRead.data) || (home.isError && !home.data) || (rows.isError && !rows.data),
-    retry: () => {
-      if (appsRead.isError) void appsRead.refetch();
-      void home.refetch();
-      void rows.refetch();
+    retry: async () => {
+      await Promise.all([
+        appsRead.isError ? appsRead.refetch() : null,
+        home.refetch(),
+        lists.length ? rows.refetch() : null,
+        ...engines.map((a) => client.refetchQueries({ queryKey: qk.money(a.slug) })),
+      ]);
     },
   };
 }
