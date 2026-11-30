@@ -212,12 +212,17 @@ function textsIn(node: Record<string, unknown>, where: string, out: { where: str
     ...["text", "caption", "pastCaption", "futureCaption", "overCaption", "label", "detail", "note", "center", "empty", "spentLabel", "tip"],
     ...["eyebrow", "sub", "head", "today", "later", "line", "actual", "forecast", "free", "allDone", "left", "more"],
     ...["word", "lead", "and", "item", "items", "none", "clear", "hint", "tomorrow", "one", "many", "caughtUp", "stop", "total"],
-    ...["commitTotal", "other", "moneyTotal", "salaryTotal", "nothing", "add", "past"],
+    ...["commitTotal", "other", "moneyTotal", "salaryTotal", "nothing", "add", "past", "words"],
   ]);
   for (const [k, v] of Object.entries(node)) {
     if (k === "kids" || k === "fallback") continue;
     if (typeof v === "string" && TEXT_KEYS.has(k) && !REF.test(v)) out.push({ where: `${where}.${k}`, text: v });
-    else if (Array.isArray(v)) v.forEach((x, i) => isObject(x) && textsIn(x, `${where}.${k}[${i}]`, out));
+    else if (Array.isArray(v))
+      v.forEach((x, i) => {
+        // A list of words under a text key (a Heatmap key's `words`) is words too.
+        if (typeof x === "string" && TEXT_KEYS.has(k) && !REF.test(x)) out.push({ where: `${where}.${k}[${i}]`, text: x });
+        else if (isObject(x)) textsIn(x, `${where}.${k}[${i}]`, out);
+      });
     else if (isObject(v)) textsIn(v, `${where}.${k}`, out);
   }
 }

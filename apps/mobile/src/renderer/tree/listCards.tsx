@@ -107,7 +107,7 @@ function SheetLists({ node, day, scope, leave }: BlockProps & { day: string; sco
             style={styles.add}
             testID="todo-day-add"
           >
-            <Icon name="add" size={16} tone="ink" />
+            <Icon name="add" size={18} tone="ink" />
             <Text style={styles.addWords}>{String(node.add)}</Text>
           </PressableScale>
         ) : null}
@@ -247,15 +247,16 @@ const styles = StyleSheet.create({
   rows: { marginHorizontal: 14, paddingBottom: 2, borderTopWidth: 1, borderTopColor: COLORS.line },
   quiet: { fontFamily: FONTS.regular, fontSize: 14, lineHeight: 18, color: SECONDARY_TEXT },
   more: { paddingVertical: 8, fontFamily: FONTS.regular, fontSize: 14, lineHeight: 18, color: SECONDARY_TEXT },
-  // `.tnone.art-none`, `.tfree-add`.
-  free: { alignItems: "center", gap: 10, paddingTop: 8, paddingBottom: 8 },
-  freeWords: { fontFamily: FONTS.regular, fontSize: 15, lineHeight: 20, color: SECONDARY_TEXT },
+  // `.tday .tnone.art-none` (gap 4, padding 12 / 8; its words 500 17/22), `.tfree-add` 10 under them.
+  free: { alignItems: "center", gap: 4, paddingTop: 12, paddingBottom: 8 },
+  freeWords: { fontFamily: FONTS.medium, fontSize: 17, lineHeight: 22, color: SECONDARY_TEXT },
   // `.tfree-add`: 40 high, 10 in before the + and 14 after the words, round 10, 600 15/20.
   add: {
     flexDirection: "row",
     alignItems: "center",
     gap: 6,
     height: 40,
+    marginTop: 10,
     paddingLeft: 10,
     paddingRight: 14,
     borderRadius: 10,

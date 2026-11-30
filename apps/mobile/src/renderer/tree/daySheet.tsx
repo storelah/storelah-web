@@ -203,14 +203,14 @@ const styles = StyleSheet.create({
   totalWords: { flexDirection: "row", alignItems: "center", gap: 8, flexShrink: 1 },
   dot: { width: 6, height: 6, borderRadius: 3 },
   totalText: { fontFamily: FONTS.semibold, fontSize: 16, lineHeight: 22, color: COLORS.ink },
-  // `.eday .cal-sum .quiet`.
+  // `.eday .cal-sum .quiet` (`.r.quiet`: the day sheet's rows are 400 16/22).
   quiet: {
     paddingTop: 4,
     paddingBottom: 8,
     paddingHorizontal: 2,
     fontFamily: FONTS.regular,
-    fontSize: 15,
-    lineHeight: 20,
+    fontSize: 16,
+    lineHeight: 22,
     color: SECONDARY_TEXT,
   },
 });

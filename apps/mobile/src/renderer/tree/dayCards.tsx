@@ -319,7 +319,7 @@ function MoneyIn({ amount, shown, total = false }: { amount: number; shown: bool
   return (
     <>
       <SheetAmount total={total}>{`${minus}${currencyOf(currency).symbol}`}</SheetAmount>
-      <HiddenBar size="pill" />
+      <HiddenBar size="small" />
     </>
   );
 }
