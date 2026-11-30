@@ -454,14 +454,17 @@ function RowSheet({
 }
 
 /**
- * The value a form opens on: the row's, its absolute value for an amount, or the field's default. A choice the row
- * has none of opens on its default too: a to-do from before priority is Normal (`poc.html` tdSheet, round 51).
+ * The value a form opens on: the row's, its absolute value for an amount, or, for a new row, the field's default. An
+ * existing row's empty value stays empty unless its column says how an empty one reads (`emptyReads`): a to-do from
+ * before priority shows Normal, so its form opens on Normal (`poc.html` tdSheet, round 51); a spend with no category
+ * opens with none, never on the form's Food.
  */
 function opening(
   field: TableField | undefined,
   add: NonNullable<TableData["add"]>["fields"][number],
   row: TableRow | undefined,
   today: Ymd,
+  reads?: string,
 ): string {
   const value = row?.data[add.field];
   if (field?.type === "currency") {
@@ -470,8 +473,14 @@ function opening(
     return add.int && Number.isInteger(n) ? String(n) : n.toFixed(2);
   }
   if (value != null && value !== "") return String(value);
-  if (row && (field?.type !== "select" || add.default == null)) return "";
+  if (row) return reads ?? "";
   return add.default === "today" ? today : add.default == null ? "" : String(add.default);
+}
+
+/** How Data shows `field` when a row has no value (its column's `or`: To-do's Priority reads Normal); else none. */
+function emptyReads(data: TableData, field: string): string | undefined {
+  for (const column of data.columns) if ("field" in column && column.field === field) return column.or;
+  return undefined;
 }
 
 /** The app's lists (To-do's Work and Personal), when `col` is one of them; else null. */
@@ -538,7 +547,10 @@ function EntrySheet({
   const now = useNowAt(today);
   const [values, setValues] = useState<Record<string, string>>(() =>
     Object.fromEntries(
-      add.fields.map((f) => [f.field, preset?.[f.field] ?? opening(fieldOf(col, f.field), f, row, today)]),
+      add.fields.map((f) => [
+        f.field,
+        preset?.[f.field] ?? opening(fieldOf(col, f.field), f, row, today, emptyReads(data, f.field)),
+      ]),
     ),
   );
   const [problem, setProblem] = useState<{ field: string; text: string } | null>(null);

@@ -186,6 +186,24 @@ test("an entry the server has none of says it's gone", async () => {
   expect(await screen.findByTestId("row-drawer-missing")).toHaveTextContent("This row is not here any more.");
 });
 
+test("a spend with no category opens Edit with none and saves none, never the new spend's Food", async () => {
+  const bare = spend("e1", "Roti");
+  draw("e1", "expenses", { ...bare, data: { item: "Roti", amount: 32, date: "2026-11-05" } });
+  fireEvent.press(screen.getByTestId("row-preview-edit"));
+  // Category's column says nothing of an empty value (To-do's Priority reads Normal; a spend's category reads none).
+  expect(screen.getByTestId("row-category").props.accessibilityLabel).toBe("Category, ");
+  expect(within(screen.getByTestId("row-category")).queryByText("Food")).toBeNull();
+  const patch = jest.fn(async (_path: string, _body: unknown) => ({ ok: true, id: "e1" }));
+  const read = mockApiFetch.getMockImplementation()!;
+  mockApiFetch.mockImplementation(async (path: string, init?: RequestInit) =>
+    init?.method === "PATCH" ? patch(path, JSON.parse(String(init.body))) : read(path),
+  );
+  fireEvent.press(screen.getByTestId("row-save"));
+  await waitFor(() => expect(patch).toHaveBeenCalled());
+  // Sent empty, which the server stores as none.
+  expect(patch).toHaveBeenCalledWith("/api/records/e1", { data: { item: "Roti", amount: 32, category: "" } });
+});
+
 test("Edit spend's Category is one row under its label: its pull-down ticks Food, and the pick is what's saved", async () => {
   draw("e1");
   fireEvent.press(screen.getByTestId("row-preview-edit"));
