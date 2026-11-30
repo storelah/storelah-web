@@ -314,8 +314,8 @@ template). "What's changed?" and "Change your numbers" are retired. Groups under
   opens its drawer on Money in: What, Amount, Date (today or earlier).
 - **Your numbers:** **Monthly salary** as one wide tile (a briefcase, "RM 3,300"), then **Commitments** ("RM 2,030 a
   month", a house) and **Planned savings** ("RM 254 a month", a jar). Each opens its own step.
-- **Connections:** Claude, "Connected" or "Not connected", opening the same sheet as Home's Ask AI pill.
-- **About:** Template version (1.0.0), Author (Storelah), Created, Storage used, Currency ("RM · Malaysian ringgit").
+- No Connections group: round 48 moved connecting an AI to Home's Ask AI.
+- **About:** Currency ("RM · Malaysian ringgit"), Template version (1.0.0), Author (Storelah), Created, Storage used.
 - **Delete app**, in red on a row of its own: an iOS alert, "Delete “Expenses”?", "This also deletes everything in it.",
   Cancel and Delete. The app leaves Home, its cards and its lines, with Undo for a moment.
 
