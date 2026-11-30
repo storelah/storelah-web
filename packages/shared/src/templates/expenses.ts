@@ -3,7 +3,8 @@
  * pay month above its four cards (Today, Daily spending, Calendar, Salary breakdown) and a form per open table.
  * Revision 2 is the approved design's v55 (docs/design/expenses-template/poc.html): one pay month, `pm`, moves the
  * header and every card's pager together, from the first pay month to six ahead. Revision 3 is v69: the pay month as a
- * sentence, on Home too; the reasoning in two sentences; the calendar in To-do's design. Published from the web's
+ * sentence, on Home too; the reasoning in two sentences; the calendar in To-do's design. Revision 9 is board v93's pay
+ * month sentence: "This pay month", plain dates, no full stops. Published from the web's
  * src/lib/templates/defaults.ts. Here because the tests of this package and the phone read it too. Nothing that runs on
  * the phone imports it: it reaches an app as a template, through the API.
  */
@@ -20,16 +21,16 @@ const PAST = { value: "$page.key", op: "lt", than: "$now.key" };
 const THIS = { value: "$page.key", op: "eq", than: "$now.key" };
 const LATER = { value: "$page.key", op: "gt", than: "$now.key" };
 
-/** A pay month's dates, short in its chip ("25th Oct – 24th Nov"), in full when read out. */
-const PM_DATES = "{page.from|ordinalShort} – {page.to|ordinalShort}";
+/** A pay month's dates, short in its chip ("25 Oct – 24 Nov", board v93: no ordinals), in full when read out. */
+const PM_DATES = "{page.from|dayMonth} – {page.to|dayMonth}";
 const PM_DATES_SAID = "{page.from|ordinalMonth} to {page.to|ordinalMonth}, change the start";
 /** The dates' chip moves the pay month's start. */
 const MOVE_START = [{ do: "openSheet", sheet: "moveStart", pm: "$page.key" }];
 
 /**
- * The pay month above the cards, with no card of its own, as one sentence in To-do's summary type (`poc.html` v69
- * pmSum): "This cycle [25th Oct – 24th Nov] you've spent [RM 806].", then, this cycle only, "You're on track." or "RM
- * 118 over plan so far." The dates' chip moves its start; the amount's opens its figures in a sheet (SHEETS.pm). Months
+ * The pay month above the cards, with no card of its own, as one sentence in To-do's summary type (board v93 pmSum,
+ * rounds 52 and 61 to 65): "This pay month [25 Oct – 24 Nov] you've spent [RM 806]", then, this pay month only,
+ * "You're on track" or "RM 118 over plan so far", with no full stops. The dates' chip moves its start; the amount's opens its figures in a sheet (SHEETS.pm). Months
  * move by the chart's or the calendar's swipe and the calendar's ‹ ›. First on Home, where either chip opens the page.
  * Older builds draw revision 2's header in its place, and leave the sheet out.
  */
@@ -63,16 +64,15 @@ export const PAY_MONTH = {
               b: "sentence",
               id: "say",
               parts: [
-                { text: "This cycle", if: THIS },
-                { text: "{page.name}'s cycle", if: PAST },
-                { text: "{page.name}'s cycle is", if: LATER },
-                { text: PM_DATES, chip: "plain", label: PM_DATES_SAID, tap: MOVE_START, if: { not: LATER } },
-                { text: PM_DATES, chip: "plain", label: PM_DATES_SAID, tap: MOVE_START, stop: ".", if: LATER },
+                { text: "This pay month", if: THIS },
+                { text: "{page.name}'s pay month", if: PAST },
+                { text: "{page.name}'s pay month is", if: LATER },
+                { text: PM_DATES, chip: "plain", label: PM_DATES_SAID, tap: MOVE_START },
                 { text: "you've spent", if: THIS },
                 { text: "you spent", if: PAST },
-                { text: "{page.spent|rmShort}", chip: "accent", tap: [{ do: "toggle", state: "info" }], stop: ".", if: { not: LATER } },
-                { text: "You're on track.", line: true, if: { all: [THIS, "$now.onTrack"] } },
-                { text: "{now.overPlan|rm} over plan so far.", line: true, if: { all: [THIS, { not: "$now.onTrack" }] } },
+                { text: "{page.spent|rmShort}", chip: "accent", tap: [{ do: "toggle", state: "info" }], if: { not: LATER } },
+                { text: "You're on track", line: true, if: { all: [THIS, "$now.onTrack"] } },
+                { text: "{now.overPlan|rm} over plan so far", line: true, if: { all: [THIS, { not: "$now.onTrack" }] } },
               ],
               fallback: {
                 b: "monthHeader",
@@ -458,7 +458,9 @@ export const EXPENSES_V2: TemplateSpec = {
   // 7: round 45's preview (name and price, the note, then category and date as badges) and Note before Category.
   // 8: v88's calendar (rounds 59 to 66): one title row with ‹ ›, "Heatmap | Activity", the plain grid with its date
   // marks, and the day picked in a sheet.
-  revision: 8,
+  // 9: board v93's pay month sentence (rounds 52 and 61 to 65): "This pay month [25 Oct – 24 Nov] you've spent
+  // [RM 806]", "You're on track", no ordinals and no full stops. Words only: an older build draws the same blocks.
+  revision: 9,
   layout: {
     fixed: true,
     home: { entries: { table: "expenses", title: "item", value: [{ field: "amount" }], day: "date" }, card: EXPENSES_CARD },

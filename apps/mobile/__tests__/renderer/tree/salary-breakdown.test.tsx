@@ -140,7 +140,7 @@ test("one swipe moves all four cards, and the pay month's sentence names the one
   fireEvent(scroll, "scrollBeginDrag");
   fireEvent(scroll, "momentumScrollEnd", { nativeEvent: { contentOffset: { x: 0, y: 0 } } });
   expect(stateOf("shared:pm")).toBe(6);
-  expect(screen.getByTestId("say")).toHaveTextContent(/^October's cycle/);
+  expect(screen.getByTestId("say")).toHaveTextContent(/^October's pay month/);
   expect(screen.getByText("Spent each day in October")).toBeTruthy();
   expect(screen.getByText("1,850")).toBeTruthy();
 });

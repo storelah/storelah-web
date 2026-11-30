@@ -61,7 +61,7 @@ for (const card of [R2.PAY_MONTH, R2.TODAY_CARD, R2.DAILY_SPENDING, R2.CALENDAR]
 test("the Expenses fixture has the pay month and its four cards, and still passes the seed path", () => {
   const titles = EXPENSES_V2.components.filter((c) => c.type === "blocks").map((c) => c.title);
   assert.deepEqual(titles, ["Pay month", "Today", "Daily spending", "Calendar", "Salary breakdown"]);
-  assert.equal(EXPENSES_V2.revision, 8);
+  assert.equal(EXPENSES_V2.revision, 9);
   const check = checkTemplateSpec(EXPENSES_V2);
   assert.ok(check.ok, check.ok ? "" : check.errors.join("\n"));
   assert.deepEqual(check.warnings, []);
@@ -540,12 +540,14 @@ test("the pay month says itself in one sentence, and this cycle whether it's on 
   const say = (scope: Parameters<typeof holds>[1]) =>
     parts.filter((p) => p.if === undefined || holds(p.if, scope)).map((p) => `${p.line ? "/ " : ""}${p.chip ? `[${plainText(p.text, scope)}]` : plainText(p.text, scope)}${p.stop ?? ""}`);
   const page = { key: 4, name: "November", from: "2026-10-25", to: "2026-11-24", spent: 806 };
-  assert.deepEqual(say({ now: { key: 4, onTrack: false, overPlan: 118 }, page }), ["This cycle", "[25th Oct – 24th Nov]", "you've spent", "[RM 806].", "/ RM 118 over plan so far."]);
-  assert.deepEqual(say({ now: { key: 4, onTrack: true, overPlan: 0 }, page }), ["This cycle", "[25th Oct – 24th Nov]", "you've spent", "[RM 806].", "/ You're on track."]);
+  assert.deepEqual(say({ now: { key: 4, onTrack: false, overPlan: 118 }, page }), ["This pay month", "[25 Oct – 24 Nov]", "you've spent", "[RM 806]", "/ RM 118 over plan so far"]);
+  assert.deepEqual(say({ now: { key: 4, onTrack: true, overPlan: 0 }, page }), ["This pay month", "[25 Oct – 24 Nov]", "you've spent", "[RM 806]", "/ You're on track"]);
   const october = { key: 3, name: "October", from: "2026-09-25", to: "2026-10-24", spent: 1150 };
-  assert.deepEqual(say({ now: { key: 4, onTrack: false }, page: october }), ["October's cycle", "[25th Sep – 24th Oct]", "you spent", "[RM 1,150]."]);
+  assert.deepEqual(say({ now: { key: 4, onTrack: false }, page: october }), ["October's pay month", "[25 Sep – 24 Oct]", "you spent", "[RM 1,150]"]);
   const december = { key: 5, name: "December", from: "2026-11-25", to: "2026-12-24", spent: 0 };
-  assert.deepEqual(say({ now: { key: 4, onTrack: false }, page: december }), ["December's cycle is", "[25th Nov – 24th Dec]."]);
+  assert.deepEqual(say({ now: { key: 4, onTrack: false }, page: december }), ["December's pay month is", "[25 Nov – 24 Dec]"]);
+  // Every amount in the app's currency (round 64).
+  assert.deepEqual(say({ now: { key: 4, onTrack: true, overPlan: 0 }, page, currency: "SGD" }).slice(3, 4), ["[S$806]"]);
 });
 
 test("Calendar's summary is the pay month's Spent, not today's", () => {
