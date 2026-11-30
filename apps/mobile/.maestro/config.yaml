@@ -38,4 +38,6 @@ executionOrder:
     - "Voice without a server"
     - "Voice session gets ready"
     - "To-do"
+    # After To-do, whose template app it opens; before Sign out, or it would run signed out.
+    - "The calendars"
     - "Sign out"
