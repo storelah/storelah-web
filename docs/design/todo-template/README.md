@@ -77,10 +77,10 @@ Expenses' rules hold here too ([its README](../expenses-template/README.md)); th
 
 ### Template page → Home
 
-1. **Template page** (`SCREENS.todoTpl`): "To-do", "Storelah · New", a phone preview of To-do's page (the week, then
-   the month), and on the Templates page its card is a poster in its own orange (round 51: larger rings, the name in a
+1. **Template page** (`SCREENS.todoTpl`): "To-do", "Storelah · New", a phone preview of To-do's old Home, drawn still (the
+   week, "Open ›", then Recently added, top five; what it shows now that Home is the Shelf is open, round 48), and on the Templates page its card is a poster in its own orange (round 51: larger rings, the name in a
    white chip, "5 to do this week", the one line and "✓ Added"), the Story, "Say it like this" (“Dentist Thursday 3pm”, “Email Aisyah the
-   pricing deck by Friday”, “Idea: swipe to snooze”), then "Use this template".
+   pricing deck by Friday”, “Urgent: send the invoice today”), then "Use this template".
 2. **Use this template** makes the app as it is, with no setup, and lands on To-do's app page.
 
 ### Home
@@ -108,20 +108,21 @@ template's: no column editing, no card removal or reorder.
 
 **Settings** is To-do's hub, as Expenses' is: **Add**, two sticker tiles in To-do's oranges, **Work** ("Meetings and
 tasks", a laptop) and **Personal** ("Errands and plans", a potted plant), each opening the New to-do drawer on that
-list; **Connections** (Claude, "Connected" or "Not connected"); **About** (Template version, Author, Created, Storage
-used); and a red **Delete app** with its alert and Undo.
+list; **About** (Template version, Author, Created, Storage
+used); and a red **Delete app** with its alert and Undo. No Connections group: round 48 moved connecting an AI to
+Home's Ask AI.
 
 **The summary** (`tdSummary`), first on the app page, plain on the page (not a card), with no full stop at its end
 (round 52) and a hairline under it.
 
-- **One sentence**: "You have **1 overdue item** and **4 due today**." With none due today, the second count is "**2
+- **One sentence**: "You have **1 overdue item** and **4 due today**". With none due today, the second count is "**2
   due tomorrow**"; none tomorrow either, "**3 more this week**", the rest of this week after tomorrow. With nothing left
-  this week, the sentence's second part is "You're all caught up this week." in green (`--c-left`): "You have **1
-  overdue item**. You're all caught up this week.", or the green line alone with nothing overdue either. "item" for one
+  this week, the sentence's second part is "You're all caught up this week" in green (`--c-left`): "You have **1
+  overdue item** You're all caught up this week", or the green line alone with nothing overdue either. "item" for one
   overdue. Overdue is not done and dated before today. An undated to-do is in none of them. There is no line under it
   ("16 upcoming in all" is gone).
 - **Each count is a soft button** in its colour: overdue red on a light red tint, the others To-do's orange ink on a
-  light orange tint; the last keeps the full stop after it. It never breaks across lines. A tap picks it (a stronger
+  light orange tint; nothing follows the last, not even a full stop. It never breaks across lines. A tap picks it (a stronger
   tint of its colour, no outline), shows its set open in the week's fold ("Overdue", "Today", "Tomorrow" or "This
   week") and scrolls the week's top to just under the bar; the picked one again goes back to the day. While its set is
   shown a count keeps its button, pressed, even once its last to-do is ticked ("no overdue items", "none due today",
