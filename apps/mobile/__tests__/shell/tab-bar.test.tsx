@@ -13,9 +13,10 @@ import { DARK_INK, DOCK, DOCK_SHADOW, HOME, PAGE_DOCK_FADE } from "@/ui/tokens";
 import {
   atHome,
   dockShows,
-  DOCK_BUTTON,
-  DOCK_RADIUS,
   DOCK_FADE,
+  DOCK_GAP,
+  DOCK_PILL_WIDTH,
+  DOCK_TAB,
   DOCK_HEIGHT,
   FloatingTabBar,
   ORB_SIZE,
@@ -27,6 +28,7 @@ import {
   useTabBarEdgeInset,
   type FloatingTabBarProps,
 } from "@/features/shell/FloatingTabBar";
+import { dockMaterial } from "@/features/shell/DockGlass";
 
 jest.mock("expo-router", () => ({ router: { push: jest.fn() } }));
 
@@ -102,16 +104,23 @@ describe("dockShows", () => {
 describe("FloatingTabBar", () => {
   afterEach(() => useHomeStore.setState({ appsPage: false, slug: null }));
 
-  it("is light blurred glass on iOS (snapshot)", async () => {
+  it("is Liquid Glass tinted with the white frost where the phone has it, the system drawing the rim (snapshot)", async () => {
     mockReduceTransparency(false);
     const { toJSON } = render(<FloatingTabBar {...props().p} />);
     await waitFor(() => expect(AccessibilityInfo.isReduceTransparencyEnabled).toHaveBeenCalled());
-    expect(screen.getByTestId("tab-bar-blur")).toBeOnTheScreen();
-    expect(screen.UNSAFE_queryAllByProps({ tint: "systemChromeMaterialLight" }).length).toBeGreaterThan(0);
-    expect(screen.UNSAFE_queryAllByProps({ tint: "systemChromeMaterialDark" })).toHaveLength(0);
-    // The pill's light grey over the glass (`poc.html` --dock-pill).
-    expect(screen.getByTestId("tab-bar-tint")).toHaveStyle({ backgroundColor: DOCK.light.pill });
+    // Round 71: white .6 over the glass, so the capsule reads as a white button and only its rim shows the glass.
+    expect(screen.getByTestId("tab-bar-glass-liquid").props.tintColor).toBe(DOCK.light.frost);
+    expect(DOCK.light.frost).toBe("rgba(255, 255, 255, 0.6)");
+    expect(screen.queryByTestId("tab-bar-glass-rim")).toBeNull();
+    expect(screen.queryByTestId("tab-bar-glass-blur")).toBeNull();
     expect(toJSON()).toMatchSnapshot();
+  });
+
+  it("picks the blur under the frost on an iOS without Liquid Glass, solid white otherwise", () => {
+    expect(dockMaterial({ liquid: true, ios: true, reduceTransparency: false })).toBe("liquid");
+    expect(dockMaterial({ liquid: false, ios: true, reduceTransparency: false })).toBe("blur");
+    expect(dockMaterial({ liquid: false, ios: false, reduceTransparency: false })).toBe("solid");
+    expect(dockMaterial({ liquid: true, ios: true, reduceTransparency: true })).toBe("solid");
   });
 
   it("is opaque under Reduce Transparency, and follows the setting live (snapshot)", async () => {
@@ -119,10 +128,10 @@ describe("FloatingTabBar", () => {
     const { toJSON, unmount } = render(<FloatingTabBar {...props().p} />);
     // Let the mocked isReduceTransparencyEnabled() promise resolve and its setState render.
     await act(async () => {});
-    expect(screen.queryByTestId("tab-bar-blur")).toBeNull();
+    expect(screen.queryByTestId("tab-bar-glass-liquid")).toBeNull();
     expect(toJSON()).toMatchSnapshot();
     act(() => listeners.forEach((cb) => cb(false)));
-    expect(screen.getByTestId("tab-bar-blur")).toBeOnTheScreen();
+    expect(screen.getByTestId("tab-bar-glass-liquid")).toBeOnTheScreen();
     unmount();
     expect(remove).toHaveBeenCalled();
   });
@@ -219,14 +228,14 @@ describe("FloatingTabBar", () => {
     render(<FloatingTabBar {...props(index).p} />);
     await waitFor(() => expect(AccessibilityInfo.isReduceTransparencyEnabled).toHaveBeenCalled());
     const glass = StyleSheet.flatten(screen.getByTestId("tab-bar-glass").props.style);
-    expect(glass.borderWidth).toBe(StyleSheet.hairlineWidth);
-    expect(glass.borderColor).toBe(DOCK.light.edge);
+    // Fully round, lifted by Glass Surface's three soft shadows (round 70).
+    expect(glass.borderRadius).toBe(TAB_BAR_HEIGHT / 2);
     expect(glass.boxShadow).toBe(DOCK_SHADOW);
     // No tile behind either tab (round 58); no dot under the current one.
     for (const name of [on, off]) {
       expect(StyleSheet.flatten(screen.getByTestId(`tab-${name}-face`).props.style)).toMatchObject({
         backgroundColor: DOCK.light.button,
-        borderRadius: DOCK_BUTTON / 2,
+        borderRadius: DOCK_TAB.height / 2,
       });
       expect(screen.queryByTestId(`tab-${name}-dot`)).toBeNull();
     }
@@ -235,37 +244,45 @@ describe("FloatingTabBar", () => {
     expect(stroke(`tab-${off}-glyph`)).toBe(DOCK.light.icon);
   });
 
-  it("is the dock of `poc.html` v70: a 188 × 64 pill holding three round 52 pt buttons, the mic in the middle", async () => {
+  it("is the dock of board v92: a 140 × 64 capsule of two tabs and, 12 to its right, a 64 pt round mic", async () => {
     mockReduceTransparency(false);
     render(<FloatingTabBar {...props().p} />);
     await waitFor(() => expect(AccessibilityInfo.isReduceTransparencyEnabled).toHaveBeenCalled());
-    expect(TAB_BAR_WIDTH).toBe(188);
+    expect(TAB_BAR_WIDTH).toBe(216);
     expect(TAB_BAR_HEIGHT).toBe(64);
-    expect(DOCK_BUTTON).toBe(52);
+    expect(DOCK_PILL_WIDTH).toBe(140);
+    expect(DOCK_GAP).toBe(12);
+    expect(DOCK_TAB).toEqual({ width: 64, height: 52 });
     const bar = StyleSheet.flatten(screen.getByTestId("tab-bar").props.style);
-    const pill = StyleSheet.flatten(screen.getByTestId("tab-bar-glass").props.style);
+    const pill = StyleSheet.flatten(screen.getByTestId("tab-bar-pill").props.style);
     const orb = StyleSheet.flatten(screen.getByTestId("tab-bar-orb").props.style);
-    expect(bar).toMatchObject({ width: TAB_BAR_WIDTH, height: DOCK_HEIGHT });
-    expect(pill).toMatchObject({ height: TAB_BAR_HEIGHT, left: 0, right: 0, top: 0 });
-    expect(pill.borderRadius).toBe(DOCK_RADIUS);
-    // The mic: 52 pt, 6 down, centred (`.orb`: top 6, left 68).
-    expect(orb).toMatchObject({ top: 6, left: 68, width: ORB_SIZE, height: ORB_SIZE });
-    // Apps 6 in from the left, the bell 6 in from the right, both 52 pt and 6 down.
+    expect(bar).toMatchObject({ width: TAB_BAR_WIDTH, height: DOCK_HEIGHT, flexDirection: "row", gap: 12 });
+    expect(pill).toMatchObject({ width: 140, height: TAB_BAR_HEIGHT });
+    expect(screen.getByTestId("tab-bar-pill").props.accessibilityRole).toBe("tablist");
+    // The mic: its own 64 pt round piece after the capsule.
+    expect(orb).toMatchObject({ width: ORB_SIZE, height: ORB_SIZE });
+    expect(ORB_SIZE).toBe(64);
+    // Apps 6 in from the capsule's left, the bell 6 in from its right, both 64 × 52 and 6 down.
     const apps = StyleSheet.flatten(screen.getByTestId("tab-apps").props.style);
     const bell = StyleSheet.flatten(screen.getByTestId("tab-notifications").props.style);
-    expect(apps).toMatchObject({ top: 6, left: 6, width: 52, height: 52 });
-    expect(bell).toMatchObject({ top: 6, right: 6, width: 52, height: 52 });
+    expect(apps).toMatchObject({ top: 6, left: 6, width: 64, height: 52 });
+    expect(bell).toMatchObject({ top: 6, right: 6, width: 64, height: 52 });
+    // The tabs are in the capsule, the mic is not.
+    const inPill = within(screen.getByTestId("tab-bar-pill"));
+    expect(inPill.getByTestId("tab-apps")).toBeOnTheScreen();
+    expect(inPill.getByTestId("tab-notifications")).toBeOnTheScreen();
+    expect(inPill.queryByTestId("tab-orb")).toBeNull();
   });
 
-  it("is its own solid grey under Reduce Transparency, edge kept", async () => {
+  it("is solid white under Reduce Transparency, rim kept", async () => {
     mockReduceTransparency(true);
     render(<FloatingTabBar {...props(0).p} />);
     await act(async () => {});
-    expect(screen.queryByTestId("tab-bar-blur")).toBeNull();
+    expect(screen.queryByTestId("tab-bar-glass-liquid")).toBeNull();
     const glass = StyleSheet.flatten(screen.getByTestId("tab-bar-glass").props.style);
     expect(glass.backgroundColor).toBe(DOCK.light.solid);
-    expect(glass.borderColor).toBe(DOCK.light.edge);
-    expect(glass.borderWidth).toBe(StyleSheet.hairlineWidth);
+    expect(DOCK.light.solid).toBe("#ffffff");
+    expect(screen.getByTestId("tab-bar-glass-rim")).toHaveStyle({ boxShadow: DOCK.light.rim });
   });
 
   it("holds its tabs still while locked (recording), but not the mic", async () => {

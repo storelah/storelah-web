@@ -3,7 +3,8 @@
 // dark band), and the app page's tabs and My data's table pills (on the light page). `dark` gives the glass its dark
 // appearance (the band); `selected` gives it a slightly stronger neutral wash and edge (grey, never a colour), which
 // with the label's darker, bolder ink is how a selected tab stands out among plain glass ones; `interactive` lets the
-// glass answer a press itself (it lifts under the finger), for a surface that is the button.
+// glass answer a press itself (it lifts under the finger), for a surface that is the button. `tint` washes the glass
+// in a colour of its own (the dock's white frost, board v92 round 71), over `selected`'s.
 import { GlassView, isLiquidGlassAvailable } from "expo-glass-effect";
 import type { ReactNode } from "react";
 import { StyleSheet, View, type StyleProp, type ViewStyle } from "react-native";
@@ -32,18 +33,28 @@ type Props = {
   selected?: boolean;
   /** The glass answers a press itself (the surface is the button). */
   interactive?: boolean;
+  /** A wash over the glass, as a colour with its alpha (the dock's white frost); Liquid Glass only. */
+  tint?: string;
   testID?: string;
   children?: ReactNode;
 };
 
-export function GlassSurface({ style, dark = false, selected = false, interactive = false, testID, children }: Props) {
+export function GlassSurface({
+  style,
+  dark = false,
+  selected = false,
+  interactive = false,
+  tint,
+  testID,
+  children,
+}: Props) {
   if (LIQUID_GLASS) {
     return (
       <GlassView
         isInteractive={interactive}
         glassEffectStyle="regular"
         colorScheme={dark ? "dark" : "auto"}
-        tintColor={selected ? tintOf(COLORS.ink, 0.06) : undefined}
+        tintColor={tint ?? (selected ? tintOf(COLORS.ink, 0.06) : undefined)}
         style={style}
         testID={testID}
       >

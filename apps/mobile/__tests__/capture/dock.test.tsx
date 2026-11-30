@@ -305,16 +305,19 @@ describe("Recording surface", () => {
     return { rec, off, emit: (l: number) => emit?.(l) };
   }
 
-  it("draws the blue mic with its wave glyph, and while recording veils the page, the mic a stop square", () => {
+  it("draws the blue microphone on its round glass, and while recording veils the page, the mic a stop square", () => {
     jest.useFakeTimers({ now: 10_000 });
     const { rec, off } = levelRecorder();
     renderDock(rec);
-    // Board v88 (round 58): the mic is a brand blue circle with its mark in white, and no lift.
+    // Board v92 (round 68): at rest the microphone in brand blue on its round glass; recording or held, the brand blue
+    // circle with its mark in white, and no lift.
+    expect(MIC.glyph).toBe(COLORS.brand);
     expect(MIC.disc).toBe(COLORS.brand);
     expect(MIC.ink).toBe("#ffffff");
-    expect(screen.getByTestId("dock-mic-disc", hidden)).toHaveStyle({ backgroundColor: COLORS.brand });
-    expect(StyleSheet.flatten(screen.getByTestId("dock-mic-disc", hidden).props.style).boxShadow).toBeUndefined();
-    expect(screen.getByTestId("dock-mic-glyph", hidden)).toBeOnTheScreen();
+    expect(screen.getByTestId("dock-mic-glass", hidden)).toBeOnTheScreen();
+    expect(screen.queryByTestId("dock-mic-disc", hidden)).toBeNull();
+    const glyph = screen.getByTestId("dock-mic-glyph", hidden);
+    expect(glyph.findAll((n) => n.props.stroke !== undefined)[0]?.props.stroke).toBe(COLORS.brand);
     expect(screen.queryByTestId("dock-stop-face", hidden)).toBeNull();
     expect(screen.queryByTestId("dock-veil", hidden)).toBeNull();
     expect(screen.queryByTestId("dock-waveform")).toBeNull();
@@ -325,6 +328,8 @@ describe("Recording surface", () => {
     expect(screen.getByTestId("dock-veil", hidden)).toBeOnTheScreen();
     expect(screen.getByTestId("dock-veil-blur", hidden)).toBeOnTheScreen();
     expect(screen.getByTestId("dock-stop-face", hidden)).toBeOnTheScreen();
+    expect(screen.getByTestId("dock-mic-disc", hidden)).toHaveStyle({ backgroundColor: COLORS.brand });
+    expect(StyleSheet.flatten(screen.getByTestId("dock-mic-disc", hidden).props.style).boxShadow).toBeUndefined();
     expect(screen.queryByTestId("dock-mic-glyph", hidden)).toBeNull();
     expect(screen.getByRole("image", { name: "Microphone level" })).toBeOnTheScreen();
     // The words as they are said: none yet on the phone, so its placeholder.
@@ -427,8 +432,10 @@ describe("Touch and hold", () => {
     expect(within(drawer).getByText("Start talking")).toBeOnTheScreen();
     expect(within(drawer).getByText("0:00")).toBeOnTheScreen();
     expect(screen.getByRole("button", { name: "Release to send" })).toBeOnTheScreen();
-    // Held, the mic keeps its glyph (the stop square is a tap's).
-    expect(screen.getByTestId("dock-mic-glyph", hidden)).toBeOnTheScreen();
+    // Held, the blue circle keeps the microphone, in white (the stop square is a tap's).
+    expect(screen.getByTestId("dock-mic-disc", hidden)).toBeOnTheScreen();
+    const heldGlyph = screen.getByTestId("dock-mic-glyph", hidden);
+    expect(heldGlyph.findAll((n) => n.props.stroke !== undefined)[0]?.props.stroke).toBe(MIC.ink);
     // Felt as the finger lands (the microphone) and as the drawer rises.
     expect(light).toHaveBeenCalledTimes(2);
     expect(rec.finish).not.toHaveBeenCalled();

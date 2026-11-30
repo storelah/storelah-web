@@ -12,6 +12,7 @@ import { StyleSheet, View, useWindowDimensions } from "react-native";
 import Animated, { Easing, Keyframe, useReducedMotion } from "react-native-reanimated";
 
 import { ShinyWord, LiveWords, useElapsed } from "@/features/home/Listening";
+import { MIC_OFFSET } from "@/features/shell/FloatingTabBar";
 import { FADE_IN, FADE_OUT } from "@/ui/motion";
 import { Text } from "@/ui/Text";
 import { FONTS, MIC_DRAWER, MIC_DRAWER_SHADOW, useSchemed } from "@/ui/tokens";
@@ -22,7 +23,10 @@ import { WaveBars } from "./Waveform";
 /** The drawer's sides' inset from the screen's, and its gap over the dock. */
 export const DRAWER_SIDE = 10;
 export const DRAWER_GAP = 12;
-/** It rises out of the mic, growing from a small card and a little past its size; and folds back down into it. */
+/**
+ * It rises out of the mic, growing from a small card and a little past its size; and folds back down into it. It grows
+ * from under the mic, MIC_OFFSET right of the screen's middle (board v92: `transform-origin: calc(50% + 76px) 100%`).
+ */
 export const DRAWER_IN_MS = 280;
 export const DRAWER_OUT_MS = 260;
 const PAD_X = 20;
@@ -54,7 +58,10 @@ export function ListenDrawer({ meter, bottom }: { meter: Pick<VoiceMeter, "level
       exiting={reduced ? FADE_OUT : DRAWER_OUT}
       accessibilityLabel="Listening"
       testID="mic-drawer"
-      style={[styles.drawer, { bottom, backgroundColor: look.bg }]}
+      style={[
+        styles.drawer,
+        { bottom, backgroundColor: look.bg, transformOrigin: [screen / 2 - DRAWER_SIDE + MIC_OFFSET, "100%", 0] },
+      ]}
     >
       <View style={[styles.grab, { backgroundColor: look.grab }]} />
       <View style={styles.head}>

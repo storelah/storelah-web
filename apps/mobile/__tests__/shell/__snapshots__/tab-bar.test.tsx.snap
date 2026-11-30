@@ -1,6 +1,6 @@
 // Jest Snapshot v1, https://goo.gl/fbAQLP
 
-exports[`FloatingTabBar is light blurred glass on iOS (snapshot) 1`] = `
+exports[`FloatingTabBar is Liquid Glass tinted with the white frost where the phone has it, the system drawing the rim (snapshot) 1`] = `
 <View
   pointerEvents="box-none"
   style={
@@ -19,278 +19,388 @@ exports[`FloatingTabBar is light blurred glass on iOS (snapshot) 1`] = `
   testID="tab-bar-dock"
 >
   <View
-    accessibilityRole="tablist"
     pointerEvents="box-none"
     style={
       {
+        "flexDirection": "row",
+        "gap": 12,
         "height": 64,
-        "width": 188,
+        "width": 216,
       }
     }
     testID="tab-bar"
   >
     <View
-      pointerEvents="none"
+      accessibilityRole="tablist"
+      pointerEvents="box-none"
       style={
-        [
-          {
-            "borderCurve": "continuous",
-            "borderRadius": 24,
-            "borderWidth": 0.5,
-            "boxShadow": "0 8px 24px rgba(0, 0, 0, 0.08)",
-            "height": 64,
-            "left": 0,
-            "position": "absolute",
-            "right": 0,
-            "top": 0,
-          },
-          {
-            "borderColor": "#e5e5e8",
-          },
-          false,
-        ]
+        {
+          "height": 64,
+          "width": 140,
+        }
       }
-      testID="tab-bar-glass"
+      testID="tab-bar-pill"
     >
       <View
+        pointerEvents="none"
         style={
+          [
+            {
+              "bottom": 0,
+              "left": 0,
+              "position": "absolute",
+              "right": 0,
+              "top": 0,
+            },
+            {
+              "borderCurve": "continuous",
+              "borderRadius": 32,
+            },
+            {
+              "boxShadow": "0 4px 16px rgba(17, 17, 26, 0.05), 0 8px 24px rgba(17, 17, 26, 0.05), 0 16px 56px rgba(17, 17, 26, 0.05)",
+            },
+            null,
+          ]
+        }
+        testID="tab-bar-glass"
+      >
+        <ViewManagerAdapter_ExpoGlassEffect
+          colorScheme="auto"
+          glassEffectStyle="regular"
+          isInteractive={false}
+          style={
+            [
+              {
+                "bottom": 0,
+                "left": 0,
+                "position": "absolute",
+                "right": 0,
+                "top": 0,
+              },
+              {
+                "borderCurve": "continuous",
+                "borderRadius": 32,
+              },
+            ]
+          }
+          testID="tab-bar-glass-liquid"
+          tintColor="rgba(255, 255, 255, 0.6)"
+        />
+      </View>
+      <View
+        accessibilityActions={
+          [
+            {
+              "name": "activate",
+            },
+          ]
+        }
+        accessibilityLabel="Apps"
+        accessibilityRole="tab"
+        accessibilityState={
           {
-            "borderCurve": "continuous",
-            "borderRadius": 24,
-            "bottom": 0,
-            "left": 0,
-            "overflow": "hidden",
-            "position": "absolute",
-            "right": 0,
-            "top": 0,
+            "disabled": false,
+            "selected": true,
           }
         }
+        accessible={true}
+        collapsable={false}
+        hitSlop={0}
+        onAccessibilityAction={[Function]}
+        onLayout={[Function]}
+        style={
+          [
+            [
+              {
+                "height": 52,
+                "position": "absolute",
+                "top": 6,
+                "width": 64,
+              },
+              {
+                "left": 6,
+              },
+            ],
+            {
+              "transform": [
+                {
+                  "scale": 1,
+                },
+              ],
+            },
+          ]
+        }
+        testID="tab-apps"
       >
         <View
           style={
             [
+              {
+                "alignItems": "center",
+                "borderRadius": 26,
+                "flex": 1,
+                "justifyContent": "center",
+              },
               {
                 "backgroundColor": "transparent",
               },
-              {
-                "bottom": 0,
-                "left": 0,
-                "position": "absolute",
-                "right": 0,
-                "top": 0,
-              },
+              false,
             ]
           }
-          testID="tab-bar-blur"
+          testID="tab-apps-face"
         >
-          <ViewManagerAdapter_ExpoBlur
-            blurMethod="none"
-            blurReductionFactor={4}
-            intensity={40}
-            style={
-              {
-                "bottom": 0,
-                "left": 0,
-                "position": "absolute",
-                "right": 0,
-                "top": 0,
+          <View
+            testID="tab-apps-glyph"
+          >
+            <RNSVGSvgView
+              align="xMidYMid"
+              bbHeight={24}
+              bbWidth={24}
+              fill="#0a0a0a"
+              focusable={false}
+              height={24}
+              meetOrSlice={0}
+              minX={0}
+              minY={0}
+              stroke="#0a0a0a"
+              strokeLinejoin="round"
+              strokeWidth={1.5}
+              style={
+                [
+                  {
+                    "backgroundColor": "transparent",
+                    "borderWidth": 0,
+                  },
+                  {
+                    "flex": 0,
+                    "height": 24,
+                    "width": 24,
+                  },
+                ]
               }
-            }
-            tint="systemChromeMaterialLight"
-          />
+              vbHeight={24}
+              vbWidth={24}
+              width={24}
+            >
+              <RNSVGGroup
+                fill={
+                  {
+                    "payload": 4278848010,
+                    "type": 0,
+                  }
+                }
+                propList={
+                  [
+                    "fill",
+                    "stroke",
+                    "strokeWidth",
+                    "strokeLinejoin",
+                  ]
+                }
+                stroke={
+                  {
+                    "payload": 4278848010,
+                    "type": 0,
+                  }
+                }
+                strokeLinejoin={1}
+                strokeWidth={1.5}
+              >
+                <RNSVGRect
+                  fill={
+                    {
+                      "payload": 4278190080,
+                      "type": 0,
+                    }
+                  }
+                  height={7.5}
+                  rx={2.4}
+                  width={7.5}
+                  x={3}
+                  y={3}
+                />
+                <RNSVGRect
+                  fill={
+                    {
+                      "payload": 4278190080,
+                      "type": 0,
+                    }
+                  }
+                  height={7.5}
+                  rx={2.4}
+                  width={7.5}
+                  x={13.5}
+                  y={3}
+                />
+                <RNSVGRect
+                  fill={
+                    {
+                      "payload": 4278190080,
+                      "type": 0,
+                    }
+                  }
+                  height={7.5}
+                  rx={2.4}
+                  width={7.5}
+                  x={3}
+                  y={13.5}
+                />
+                <RNSVGRect
+                  fill={
+                    {
+                      "payload": 4278190080,
+                      "type": 0,
+                    }
+                  }
+                  height={7.5}
+                  rx={2.4}
+                  width={7.5}
+                  x={13.5}
+                  y={13.5}
+                />
+              </RNSVGGroup>
+            </RNSVGSvgView>
+          </View>
         </View>
+      </View>
+      <View
+        accessibilityActions={
+          [
+            {
+              "name": "activate",
+            },
+          ]
+        }
+        accessibilityLabel="Notifications"
+        accessibilityRole="tab"
+        accessibilityState={
+          {
+            "disabled": false,
+            "selected": false,
+          }
+        }
+        accessible={true}
+        collapsable={false}
+        hitSlop={0}
+        onAccessibilityAction={[Function]}
+        onLayout={[Function]}
+        style={
+          [
+            [
+              {
+                "height": 52,
+                "position": "absolute",
+                "top": 6,
+                "width": 64,
+              },
+              {
+                "right": 6,
+              },
+            ],
+            {
+              "transform": [
+                {
+                  "scale": 1,
+                },
+              ],
+            },
+          ]
+        }
+        testID="tab-notifications"
+      >
         <View
           style={
             [
               {
-                "bottom": 0,
-                "left": 0,
-                "position": "absolute",
-                "right": 0,
-                "top": 0,
+                "alignItems": "center",
+                "borderRadius": 26,
+                "flex": 1,
+                "justifyContent": "center",
               },
               {
-                "backgroundColor": "rgba(246, 246, 247, 0.92)",
+                "backgroundColor": "transparent",
               },
+              false,
             ]
           }
-          testID="tab-bar-tint"
-        />
-      </View>
-    </View>
-    <View
-      accessibilityActions={
-        [
-          {
-            "name": "activate",
-          },
-        ]
-      }
-      accessibilityLabel="Apps"
-      accessibilityRole="tab"
-      accessibilityState={
-        {
-          "disabled": false,
-          "selected": true,
-        }
-      }
-      accessible={true}
-      collapsable={false}
-      hitSlop={0}
-      onAccessibilityAction={[Function]}
-      onLayout={[Function]}
-      style={
-        [
-          [
-            {
-              "height": 52,
-              "position": "absolute",
-              "top": 6,
-              "width": 52,
-            },
-            {
-              "left": 6,
-            },
-          ],
-          {
-            "transform": [
-              {
-                "scale": 1,
-              },
-            ],
-          },
-        ]
-      }
-      testID="tab-apps"
-    >
-      <View
-        style={
-          [
-            {
-              "alignItems": "center",
-              "borderRadius": 26,
-              "flex": 1,
-              "justifyContent": "center",
-            },
-            {
-              "backgroundColor": "transparent",
-            },
-            false,
-          ]
-        }
-        testID="tab-apps-face"
-      >
-        <View
-          testID="tab-apps-glyph"
+          testID="tab-notifications-face"
         >
-          <RNSVGSvgView
-            align="xMidYMid"
-            bbHeight={24}
-            bbWidth={24}
-            fill="#0a0a0a"
-            focusable={false}
-            height={24}
-            meetOrSlice={0}
-            minX={0}
-            minY={0}
-            stroke="#0a0a0a"
-            strokeLinejoin="round"
-            strokeWidth={1.5}
-            style={
-              [
-                {
-                  "backgroundColor": "transparent",
-                  "borderWidth": 0,
-                },
-                {
-                  "flex": 0,
-                  "height": 24,
-                  "width": 24,
-                },
-              ]
-            }
-            vbHeight={24}
-            vbWidth={24}
-            width={24}
+          <View
+            testID="tab-notifications-glyph"
           >
-            <RNSVGGroup
-              fill={
-                {
-                  "payload": 4278848010,
-                  "type": 0,
-                }
-              }
-              propList={
+            <RNSVGSvgView
+              align="xMidYMid"
+              bbHeight={24}
+              bbWidth={24}
+              fill="none"
+              focusable={false}
+              height={24}
+              meetOrSlice={0}
+              minX={0}
+              minY={0}
+              stroke="#6b6b73"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              strokeWidth={1.5}
+              style={
                 [
-                  "fill",
-                  "stroke",
-                  "strokeWidth",
-                  "strokeLinejoin",
+                  {
+                    "backgroundColor": "transparent",
+                    "borderWidth": 0,
+                  },
+                  {
+                    "flex": 0,
+                    "height": 24,
+                    "width": 24,
+                  },
                 ]
               }
-              stroke={
-                {
-                  "payload": 4278848010,
-                  "type": 0,
-                }
-              }
-              strokeLinejoin={1}
-              strokeWidth={1.5}
+              vbHeight={24}
+              vbWidth={24}
+              width={24}
             >
-              <RNSVGRect
-                fill={
+              <RNSVGGroup
+                fill={null}
+                propList={
+                  [
+                    "fill",
+                    "stroke",
+                    "strokeWidth",
+                    "strokeLinecap",
+                    "strokeLinejoin",
+                  ]
+                }
+                stroke={
                   {
-                    "payload": 4278190080,
+                    "payload": 4285229939,
                     "type": 0,
                   }
                 }
-                height={7.5}
-                rx={2.4}
-                width={7.5}
-                x={3}
-                y={3}
-              />
-              <RNSVGRect
-                fill={
-                  {
-                    "payload": 4278190080,
-                    "type": 0,
+                strokeLinecap={1}
+                strokeLinejoin={1}
+                strokeWidth={1.5}
+              >
+                <RNSVGPath
+                  d="M15.5 18a3.5 3.5 0 0 1-7 0"
+                  fill={
+                    {
+                      "payload": 4278190080,
+                      "type": 0,
+                    }
                   }
-                }
-                height={7.5}
-                rx={2.4}
-                width={7.5}
-                x={13.5}
-                y={3}
-              />
-              <RNSVGRect
-                fill={
-                  {
-                    "payload": 4278190080,
-                    "type": 0,
+                />
+                <RNSVGPath
+                  d="M19.23 18H4.77A1.77 1.77 0 0 1 3.52 14.98l.6-.6A3.35 3.35 0 0 0 5 12.26V9.5a7 7 0 0 1 14 0v2.76c0 .8.32 1.56.88 2.12l.6.6A1.77 1.77 0 0 1 19.23 18Z"
+                  fill={
+                    {
+                      "payload": 4278190080,
+                      "type": 0,
+                    }
                   }
-                }
-                height={7.5}
-                rx={2.4}
-                width={7.5}
-                x={3}
-                y={13.5}
-              />
-              <RNSVGRect
-                fill={
-                  {
-                    "payload": 4278190080,
-                    "type": 0,
-                  }
-                }
-                height={7.5}
-                rx={2.4}
-                width={7.5}
-                x={13.5}
-                y={13.5}
-              />
-            </RNSVGGroup>
-          </RNSVGSvgView>
+                />
+              </RNSVGGroup>
+            </RNSVGSvgView>
+          </View>
         </View>
       </View>
     </View>
@@ -299,12 +409,9 @@ exports[`FloatingTabBar is light blurred glass on iOS (snapshot) 1`] = `
       style={
         {
           "alignItems": "center",
-          "height": 52,
+          "height": 64,
           "justifyContent": "center",
-          "left": 68,
-          "position": "absolute",
-          "top": 6,
-          "width": 52,
+          "width": 64,
         }
       }
       testID="tab-bar-orb"
@@ -351,31 +458,79 @@ exports[`FloatingTabBar is light blurred glass on iOS (snapshot) 1`] = `
             [
               {
                 "alignItems": "center",
-                "backgroundColor": "#185aff",
                 "justifyContent": "center",
               },
               {
-                "borderRadius": 26,
-                "height": 52,
-                "width": 52,
+                "height": 64,
+                "width": 64,
               },
             ]
           }
-          testID="dock-mic-disc"
+          testID="dock-mic-rest"
         >
+          <View
+            pointerEvents="none"
+            style={
+              [
+                {
+                  "bottom": 0,
+                  "left": 0,
+                  "position": "absolute",
+                  "right": 0,
+                  "top": 0,
+                },
+                {
+                  "borderCurve": "continuous",
+                  "borderRadius": 32,
+                },
+                {
+                  "boxShadow": "0 4px 16px rgba(17, 17, 26, 0.05), 0 8px 24px rgba(17, 17, 26, 0.05), 0 16px 56px rgba(17, 17, 26, 0.05)",
+                },
+                null,
+              ]
+            }
+            testID="dock-mic-glass"
+          >
+            <ViewManagerAdapter_ExpoGlassEffect
+              colorScheme="auto"
+              glassEffectStyle="regular"
+              isInteractive={false}
+              style={
+                [
+                  {
+                    "bottom": 0,
+                    "left": 0,
+                    "position": "absolute",
+                    "right": 0,
+                    "top": 0,
+                  },
+                  {
+                    "borderCurve": "continuous",
+                    "borderRadius": 32,
+                  },
+                ]
+              }
+              testID="dock-mic-glass-liquid"
+              tintColor="rgba(255, 255, 255, 0.6)"
+            />
+          </View>
           <View
             testID="dock-mic-glyph"
           >
             <RNSVGSvgView
               align="xMidYMid"
-              bbHeight={44}
-              bbWidth={44}
-              fill="#ffffff"
+              bbHeight={24}
+              bbWidth={24}
+              fill="none"
               focusable={false}
-              height={44}
+              height={24}
               meetOrSlice={0}
               minX={0}
               minY={0}
+              stroke="#185aff"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              strokeWidth={1.5}
               style={
                 [
                   {
@@ -384,27 +539,35 @@ exports[`FloatingTabBar is light blurred glass on iOS (snapshot) 1`] = `
                   },
                   {
                     "flex": 0,
-                    "height": 44,
-                    "width": 44,
+                    "height": 24,
+                    "width": 24,
                   },
                 ]
               }
-              vbHeight={100}
-              vbWidth={100}
-              width={44}
+              vbHeight={24}
+              vbWidth={24}
+              width={24}
             >
               <RNSVGGroup
-                fill={
-                  {
-                    "payload": 4294967295,
-                    "type": 0,
-                  }
-                }
+                fill={null}
                 propList={
                   [
                     "fill",
+                    "stroke",
+                    "strokeWidth",
+                    "strokeLinecap",
+                    "strokeLinejoin",
                   ]
                 }
+                stroke={
+                  {
+                    "payload": 4279786239,
+                    "type": 0,
+                  }
+                }
+                strokeLinecap={1}
+                strokeLinejoin={1}
+                strokeWidth={1.5}
               >
                 <RNSVGRect
                   fill={
@@ -413,194 +576,24 @@ exports[`FloatingTabBar is light blurred glass on iOS (snapshot) 1`] = `
                       "type": 0,
                     }
                   }
-                  height={18}
-                  rx={4}
-                  width={8}
-                  x={28.5}
-                  y={41}
+                  height={13.5}
+                  rx={3.75}
+                  width={7.5}
+                  x={8.25}
+                  y={2.25}
                 />
-                <RNSVGRect
+                <RNSVGPath
+                  d="M5.25 12a6.75 6.75 0 0 0 13.5 0M12 18.75v3"
                   fill={
                     {
                       "payload": 4278190080,
                       "type": 0,
                     }
                   }
-                  height={30}
-                  rx={4}
-                  width={8}
-                  x={39.5}
-                  y={33}
-                />
-                <RNSVGRect
-                  fill={
-                    {
-                      "payload": 4278190080,
-                      "type": 0,
-                    }
-                  }
-                  height={42}
-                  rx={4}
-                  width={8}
-                  x={50.5}
-                  y={32}
-                />
-                <RNSVGRect
-                  fill={
-                    {
-                      "payload": 4278190080,
-                      "type": 0,
-                    }
-                  }
-                  height={24}
-                  rx={4}
-                  width={8}
-                  x={61.5}
-                  y={38}
                 />
               </RNSVGGroup>
             </RNSVGSvgView>
           </View>
-        </View>
-      </View>
-    </View>
-    <View
-      accessibilityActions={
-        [
-          {
-            "name": "activate",
-          },
-        ]
-      }
-      accessibilityLabel="Notifications"
-      accessibilityRole="tab"
-      accessibilityState={
-        {
-          "disabled": false,
-          "selected": false,
-        }
-      }
-      accessible={true}
-      collapsable={false}
-      hitSlop={0}
-      onAccessibilityAction={[Function]}
-      onLayout={[Function]}
-      style={
-        [
-          [
-            {
-              "height": 52,
-              "position": "absolute",
-              "top": 6,
-              "width": 52,
-            },
-            {
-              "right": 6,
-            },
-          ],
-          {
-            "transform": [
-              {
-                "scale": 1,
-              },
-            ],
-          },
-        ]
-      }
-      testID="tab-notifications"
-    >
-      <View
-        style={
-          [
-            {
-              "alignItems": "center",
-              "borderRadius": 26,
-              "flex": 1,
-              "justifyContent": "center",
-            },
-            {
-              "backgroundColor": "transparent",
-            },
-            false,
-          ]
-        }
-        testID="tab-notifications-face"
-      >
-        <View
-          testID="tab-notifications-glyph"
-        >
-          <RNSVGSvgView
-            align="xMidYMid"
-            bbHeight={24}
-            bbWidth={24}
-            fill="none"
-            focusable={false}
-            height={24}
-            meetOrSlice={0}
-            minX={0}
-            minY={0}
-            stroke="#6b6b73"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            strokeWidth={1.5}
-            style={
-              [
-                {
-                  "backgroundColor": "transparent",
-                  "borderWidth": 0,
-                },
-                {
-                  "flex": 0,
-                  "height": 24,
-                  "width": 24,
-                },
-              ]
-            }
-            vbHeight={24}
-            vbWidth={24}
-            width={24}
-          >
-            <RNSVGGroup
-              fill={null}
-              propList={
-                [
-                  "fill",
-                  "stroke",
-                  "strokeWidth",
-                  "strokeLinecap",
-                  "strokeLinejoin",
-                ]
-              }
-              stroke={
-                {
-                  "payload": 4285229939,
-                  "type": 0,
-                }
-              }
-              strokeLinecap={1}
-              strokeLinejoin={1}
-              strokeWidth={1.5}
-            >
-              <RNSVGPath
-                d="M15.5 18a3.5 3.5 0 0 1-7 0"
-                fill={
-                  {
-                    "payload": 4278190080,
-                    "type": 0,
-                  }
-                }
-              />
-              <RNSVGPath
-                d="M19.23 18H4.77A1.77 1.77 0 0 1 3.52 14.98l.6-.6A3.35 3.35 0 0 0 5 12.26V9.5a7 7 0 0 1 14 0v2.76c0 .8.32 1.56.88 2.12l.6.6A1.77 1.77 0 0 1 19.23 18Z"
-                fill={
-                  {
-                    "payload": 4278190080,
-                    "type": 0,
-                  }
-                }
-              />
-            </RNSVGGroup>
-          </RNSVGSvgView>
         </View>
       </View>
     </View>
@@ -627,214 +620,389 @@ exports[`FloatingTabBar is opaque under Reduce Transparency, and follows the set
   testID="tab-bar-dock"
 >
   <View
-    accessibilityRole="tablist"
     pointerEvents="box-none"
     style={
       {
+        "flexDirection": "row",
+        "gap": 12,
         "height": 64,
-        "width": 188,
+        "width": 216,
       }
     }
     testID="tab-bar"
   >
     <View
-      pointerEvents="none"
+      accessibilityRole="tablist"
+      pointerEvents="box-none"
       style={
-        [
-          {
-            "borderCurve": "continuous",
-            "borderRadius": 24,
-            "borderWidth": 0.5,
-            "boxShadow": "0 8px 24px rgba(0, 0, 0, 0.08)",
-            "height": 64,
-            "left": 0,
-            "position": "absolute",
-            "right": 0,
-            "top": 0,
-          },
-          {
-            "borderColor": "#e5e5e8",
-          },
-          {
-            "backgroundColor": "#f6f6f7",
-          },
-        ]
-      }
-      testID="tab-bar-glass"
-    />
-    <View
-      accessibilityActions={
-        [
-          {
-            "name": "activate",
-          },
-        ]
-      }
-      accessibilityLabel="Apps"
-      accessibilityRole="tab"
-      accessibilityState={
         {
-          "disabled": false,
-          "selected": true,
+          "height": 64,
+          "width": 140,
         }
       }
-      accessible={true}
-      collapsable={false}
-      hitSlop={0}
-      onAccessibilityAction={[Function]}
-      onLayout={[Function]}
-      style={
-        [
-          [
-            {
-              "height": 52,
-              "position": "absolute",
-              "top": 6,
-              "width": 52,
-            },
-            {
-              "left": 6,
-            },
-          ],
-          {
-            "transform": [
-              {
-                "scale": 1,
-              },
-            ],
-          },
-        ]
-      }
-      testID="tab-apps"
+      testID="tab-bar-pill"
     >
       <View
+        pointerEvents="none"
         style={
           [
             {
-              "alignItems": "center",
-              "borderRadius": 26,
-              "flex": 1,
-              "justifyContent": "center",
+              "bottom": 0,
+              "left": 0,
+              "position": "absolute",
+              "right": 0,
+              "top": 0,
             },
             {
-              "backgroundColor": "transparent",
+              "borderCurve": "continuous",
+              "borderRadius": 32,
             },
-            false,
+            {
+              "boxShadow": "0 4px 16px rgba(17, 17, 26, 0.05), 0 8px 24px rgba(17, 17, 26, 0.05), 0 16px 56px rgba(17, 17, 26, 0.05)",
+            },
+            {
+              "backgroundColor": "#ffffff",
+            },
           ]
         }
-        testID="tab-apps-face"
+        testID="tab-bar-glass"
       >
         <View
-          testID="tab-apps-glyph"
+          style={
+            [
+              {
+                "bottom": 0,
+                "left": 0,
+                "position": "absolute",
+                "right": 0,
+                "top": 0,
+              },
+              {
+                "borderCurve": "continuous",
+                "borderRadius": 32,
+              },
+              {
+                "boxShadow": "inset 0 1px 0 0 rgba(255, 255, 255, 0.85), inset 0 -1px 0 0 rgba(255, 255, 255, 0.35), inset 0 0 2px 1px rgba(0, 0, 0, 0.12), inset 0 0 12px 3px rgba(255, 255, 255, 0.28)",
+              },
+            ]
+          }
+          testID="tab-bar-glass-rim"
+        />
+      </View>
+      <View
+        accessibilityActions={
+          [
+            {
+              "name": "activate",
+            },
+          ]
+        }
+        accessibilityLabel="Apps"
+        accessibilityRole="tab"
+        accessibilityState={
+          {
+            "disabled": false,
+            "selected": true,
+          }
+        }
+        accessible={true}
+        collapsable={false}
+        hitSlop={0}
+        onAccessibilityAction={[Function]}
+        onLayout={[Function]}
+        style={
+          [
+            [
+              {
+                "height": 52,
+                "position": "absolute",
+                "top": 6,
+                "width": 64,
+              },
+              {
+                "left": 6,
+              },
+            ],
+            {
+              "transform": [
+                {
+                  "scale": 1,
+                },
+              ],
+            },
+          ]
+        }
+        testID="tab-apps"
+      >
+        <View
+          style={
+            [
+              {
+                "alignItems": "center",
+                "borderRadius": 26,
+                "flex": 1,
+                "justifyContent": "center",
+              },
+              {
+                "backgroundColor": "transparent",
+              },
+              false,
+            ]
+          }
+          testID="tab-apps-face"
         >
-          <RNSVGSvgView
-            align="xMidYMid"
-            bbHeight={24}
-            bbWidth={24}
-            fill="#0a0a0a"
-            focusable={false}
-            height={24}
-            meetOrSlice={0}
-            minX={0}
-            minY={0}
-            stroke="#0a0a0a"
-            strokeLinejoin="round"
-            strokeWidth={1.5}
-            style={
-              [
-                {
-                  "backgroundColor": "transparent",
-                  "borderWidth": 0,
-                },
-                {
-                  "flex": 0,
-                  "height": 24,
-                  "width": 24,
-                },
-              ]
-            }
-            vbHeight={24}
-            vbWidth={24}
-            width={24}
+          <View
+            testID="tab-apps-glyph"
           >
-            <RNSVGGroup
-              fill={
-                {
-                  "payload": 4278848010,
-                  "type": 0,
-                }
-              }
-              propList={
+            <RNSVGSvgView
+              align="xMidYMid"
+              bbHeight={24}
+              bbWidth={24}
+              fill="#0a0a0a"
+              focusable={false}
+              height={24}
+              meetOrSlice={0}
+              minX={0}
+              minY={0}
+              stroke="#0a0a0a"
+              strokeLinejoin="round"
+              strokeWidth={1.5}
+              style={
                 [
-                  "fill",
-                  "stroke",
-                  "strokeWidth",
-                  "strokeLinejoin",
+                  {
+                    "backgroundColor": "transparent",
+                    "borderWidth": 0,
+                  },
+                  {
+                    "flex": 0,
+                    "height": 24,
+                    "width": 24,
+                  },
                 ]
               }
-              stroke={
-                {
-                  "payload": 4278848010,
-                  "type": 0,
-                }
-              }
-              strokeLinejoin={1}
-              strokeWidth={1.5}
+              vbHeight={24}
+              vbWidth={24}
+              width={24}
             >
-              <RNSVGRect
+              <RNSVGGroup
                 fill={
                   {
-                    "payload": 4278190080,
+                    "payload": 4278848010,
                     "type": 0,
                   }
                 }
-                height={7.5}
-                rx={2.4}
-                width={7.5}
-                x={3}
-                y={3}
-              />
-              <RNSVGRect
-                fill={
+                propList={
+                  [
+                    "fill",
+                    "stroke",
+                    "strokeWidth",
+                    "strokeLinejoin",
+                  ]
+                }
+                stroke={
                   {
-                    "payload": 4278190080,
+                    "payload": 4278848010,
                     "type": 0,
                   }
                 }
-                height={7.5}
-                rx={2.4}
-                width={7.5}
-                x={13.5}
-                y={3}
-              />
-              <RNSVGRect
-                fill={
+                strokeLinejoin={1}
+                strokeWidth={1.5}
+              >
+                <RNSVGRect
+                  fill={
+                    {
+                      "payload": 4278190080,
+                      "type": 0,
+                    }
+                  }
+                  height={7.5}
+                  rx={2.4}
+                  width={7.5}
+                  x={3}
+                  y={3}
+                />
+                <RNSVGRect
+                  fill={
+                    {
+                      "payload": 4278190080,
+                      "type": 0,
+                    }
+                  }
+                  height={7.5}
+                  rx={2.4}
+                  width={7.5}
+                  x={13.5}
+                  y={3}
+                />
+                <RNSVGRect
+                  fill={
+                    {
+                      "payload": 4278190080,
+                      "type": 0,
+                    }
+                  }
+                  height={7.5}
+                  rx={2.4}
+                  width={7.5}
+                  x={3}
+                  y={13.5}
+                />
+                <RNSVGRect
+                  fill={
+                    {
+                      "payload": 4278190080,
+                      "type": 0,
+                    }
+                  }
+                  height={7.5}
+                  rx={2.4}
+                  width={7.5}
+                  x={13.5}
+                  y={13.5}
+                />
+              </RNSVGGroup>
+            </RNSVGSvgView>
+          </View>
+        </View>
+      </View>
+      <View
+        accessibilityActions={
+          [
+            {
+              "name": "activate",
+            },
+          ]
+        }
+        accessibilityLabel="Notifications"
+        accessibilityRole="tab"
+        accessibilityState={
+          {
+            "disabled": false,
+            "selected": false,
+          }
+        }
+        accessible={true}
+        collapsable={false}
+        hitSlop={0}
+        onAccessibilityAction={[Function]}
+        onLayout={[Function]}
+        style={
+          [
+            [
+              {
+                "height": 52,
+                "position": "absolute",
+                "top": 6,
+                "width": 64,
+              },
+              {
+                "right": 6,
+              },
+            ],
+            {
+              "transform": [
+                {
+                  "scale": 1,
+                },
+              ],
+            },
+          ]
+        }
+        testID="tab-notifications"
+      >
+        <View
+          style={
+            [
+              {
+                "alignItems": "center",
+                "borderRadius": 26,
+                "flex": 1,
+                "justifyContent": "center",
+              },
+              {
+                "backgroundColor": "transparent",
+              },
+              false,
+            ]
+          }
+          testID="tab-notifications-face"
+        >
+          <View
+            testID="tab-notifications-glyph"
+          >
+            <RNSVGSvgView
+              align="xMidYMid"
+              bbHeight={24}
+              bbWidth={24}
+              fill="none"
+              focusable={false}
+              height={24}
+              meetOrSlice={0}
+              minX={0}
+              minY={0}
+              stroke="#6b6b73"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              strokeWidth={1.5}
+              style={
+                [
                   {
-                    "payload": 4278190080,
+                    "backgroundColor": "transparent",
+                    "borderWidth": 0,
+                  },
+                  {
+                    "flex": 0,
+                    "height": 24,
+                    "width": 24,
+                  },
+                ]
+              }
+              vbHeight={24}
+              vbWidth={24}
+              width={24}
+            >
+              <RNSVGGroup
+                fill={null}
+                propList={
+                  [
+                    "fill",
+                    "stroke",
+                    "strokeWidth",
+                    "strokeLinecap",
+                    "strokeLinejoin",
+                  ]
+                }
+                stroke={
+                  {
+                    "payload": 4285229939,
                     "type": 0,
                   }
                 }
-                height={7.5}
-                rx={2.4}
-                width={7.5}
-                x={3}
-                y={13.5}
-              />
-              <RNSVGRect
-                fill={
-                  {
-                    "payload": 4278190080,
-                    "type": 0,
+                strokeLinecap={1}
+                strokeLinejoin={1}
+                strokeWidth={1.5}
+              >
+                <RNSVGPath
+                  d="M15.5 18a3.5 3.5 0 0 1-7 0"
+                  fill={
+                    {
+                      "payload": 4278190080,
+                      "type": 0,
+                    }
                   }
-                }
-                height={7.5}
-                rx={2.4}
-                width={7.5}
-                x={13.5}
-                y={13.5}
-              />
-            </RNSVGGroup>
-          </RNSVGSvgView>
+                />
+                <RNSVGPath
+                  d="M19.23 18H4.77A1.77 1.77 0 0 1 3.52 14.98l.6-.6A3.35 3.35 0 0 0 5 12.26V9.5a7 7 0 0 1 14 0v2.76c0 .8.32 1.56.88 2.12l.6.6A1.77 1.77 0 0 1 19.23 18Z"
+                  fill={
+                    {
+                      "payload": 4278190080,
+                      "type": 0,
+                    }
+                  }
+                />
+              </RNSVGGroup>
+            </RNSVGSvgView>
+          </View>
         </View>
       </View>
     </View>
@@ -843,12 +1011,9 @@ exports[`FloatingTabBar is opaque under Reduce Transparency, and follows the set
       style={
         {
           "alignItems": "center",
-          "height": 52,
+          "height": 64,
           "justifyContent": "center",
-          "left": 68,
-          "position": "absolute",
-          "top": 6,
-          "width": 52,
+          "width": 64,
         }
       }
       testID="tab-bar-orb"
@@ -895,31 +1060,80 @@ exports[`FloatingTabBar is opaque under Reduce Transparency, and follows the set
             [
               {
                 "alignItems": "center",
-                "backgroundColor": "#185aff",
                 "justifyContent": "center",
               },
               {
-                "borderRadius": 26,
-                "height": 52,
-                "width": 52,
+                "height": 64,
+                "width": 64,
               },
             ]
           }
-          testID="dock-mic-disc"
+          testID="dock-mic-rest"
         >
+          <View
+            pointerEvents="none"
+            style={
+              [
+                {
+                  "bottom": 0,
+                  "left": 0,
+                  "position": "absolute",
+                  "right": 0,
+                  "top": 0,
+                },
+                {
+                  "borderCurve": "continuous",
+                  "borderRadius": 32,
+                },
+                {
+                  "boxShadow": "0 4px 16px rgba(17, 17, 26, 0.05), 0 8px 24px rgba(17, 17, 26, 0.05), 0 16px 56px rgba(17, 17, 26, 0.05)",
+                },
+                {
+                  "backgroundColor": "#ffffff",
+                },
+              ]
+            }
+            testID="dock-mic-glass"
+          >
+            <View
+              style={
+                [
+                  {
+                    "bottom": 0,
+                    "left": 0,
+                    "position": "absolute",
+                    "right": 0,
+                    "top": 0,
+                  },
+                  {
+                    "borderCurve": "continuous",
+                    "borderRadius": 32,
+                  },
+                  {
+                    "boxShadow": "inset 0 1px 0 0 rgba(255, 255, 255, 0.85), inset 0 -1px 0 0 rgba(255, 255, 255, 0.35), inset 0 0 2px 1px rgba(0, 0, 0, 0.12), inset 0 0 12px 3px rgba(255, 255, 255, 0.28)",
+                  },
+                ]
+              }
+              testID="dock-mic-glass-rim"
+            />
+          </View>
           <View
             testID="dock-mic-glyph"
           >
             <RNSVGSvgView
               align="xMidYMid"
-              bbHeight={44}
-              bbWidth={44}
-              fill="#ffffff"
+              bbHeight={24}
+              bbWidth={24}
+              fill="none"
               focusable={false}
-              height={44}
+              height={24}
               meetOrSlice={0}
               minX={0}
               minY={0}
+              stroke="#185aff"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              strokeWidth={1.5}
               style={
                 [
                   {
@@ -928,27 +1142,35 @@ exports[`FloatingTabBar is opaque under Reduce Transparency, and follows the set
                   },
                   {
                     "flex": 0,
-                    "height": 44,
-                    "width": 44,
+                    "height": 24,
+                    "width": 24,
                   },
                 ]
               }
-              vbHeight={100}
-              vbWidth={100}
-              width={44}
+              vbHeight={24}
+              vbWidth={24}
+              width={24}
             >
               <RNSVGGroup
-                fill={
-                  {
-                    "payload": 4294967295,
-                    "type": 0,
-                  }
-                }
+                fill={null}
                 propList={
                   [
                     "fill",
+                    "stroke",
+                    "strokeWidth",
+                    "strokeLinecap",
+                    "strokeLinejoin",
                   ]
                 }
+                stroke={
+                  {
+                    "payload": 4279786239,
+                    "type": 0,
+                  }
+                }
+                strokeLinecap={1}
+                strokeLinejoin={1}
+                strokeWidth={1.5}
               >
                 <RNSVGRect
                   fill={
@@ -957,194 +1179,24 @@ exports[`FloatingTabBar is opaque under Reduce Transparency, and follows the set
                       "type": 0,
                     }
                   }
-                  height={18}
-                  rx={4}
-                  width={8}
-                  x={28.5}
-                  y={41}
+                  height={13.5}
+                  rx={3.75}
+                  width={7.5}
+                  x={8.25}
+                  y={2.25}
                 />
-                <RNSVGRect
+                <RNSVGPath
+                  d="M5.25 12a6.75 6.75 0 0 0 13.5 0M12 18.75v3"
                   fill={
                     {
                       "payload": 4278190080,
                       "type": 0,
                     }
                   }
-                  height={30}
-                  rx={4}
-                  width={8}
-                  x={39.5}
-                  y={33}
-                />
-                <RNSVGRect
-                  fill={
-                    {
-                      "payload": 4278190080,
-                      "type": 0,
-                    }
-                  }
-                  height={42}
-                  rx={4}
-                  width={8}
-                  x={50.5}
-                  y={32}
-                />
-                <RNSVGRect
-                  fill={
-                    {
-                      "payload": 4278190080,
-                      "type": 0,
-                    }
-                  }
-                  height={24}
-                  rx={4}
-                  width={8}
-                  x={61.5}
-                  y={38}
                 />
               </RNSVGGroup>
             </RNSVGSvgView>
           </View>
-        </View>
-      </View>
-    </View>
-    <View
-      accessibilityActions={
-        [
-          {
-            "name": "activate",
-          },
-        ]
-      }
-      accessibilityLabel="Notifications"
-      accessibilityRole="tab"
-      accessibilityState={
-        {
-          "disabled": false,
-          "selected": false,
-        }
-      }
-      accessible={true}
-      collapsable={false}
-      hitSlop={0}
-      onAccessibilityAction={[Function]}
-      onLayout={[Function]}
-      style={
-        [
-          [
-            {
-              "height": 52,
-              "position": "absolute",
-              "top": 6,
-              "width": 52,
-            },
-            {
-              "right": 6,
-            },
-          ],
-          {
-            "transform": [
-              {
-                "scale": 1,
-              },
-            ],
-          },
-        ]
-      }
-      testID="tab-notifications"
-    >
-      <View
-        style={
-          [
-            {
-              "alignItems": "center",
-              "borderRadius": 26,
-              "flex": 1,
-              "justifyContent": "center",
-            },
-            {
-              "backgroundColor": "transparent",
-            },
-            false,
-          ]
-        }
-        testID="tab-notifications-face"
-      >
-        <View
-          testID="tab-notifications-glyph"
-        >
-          <RNSVGSvgView
-            align="xMidYMid"
-            bbHeight={24}
-            bbWidth={24}
-            fill="none"
-            focusable={false}
-            height={24}
-            meetOrSlice={0}
-            minX={0}
-            minY={0}
-            stroke="#6b6b73"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            strokeWidth={1.5}
-            style={
-              [
-                {
-                  "backgroundColor": "transparent",
-                  "borderWidth": 0,
-                },
-                {
-                  "flex": 0,
-                  "height": 24,
-                  "width": 24,
-                },
-              ]
-            }
-            vbHeight={24}
-            vbWidth={24}
-            width={24}
-          >
-            <RNSVGGroup
-              fill={null}
-              propList={
-                [
-                  "fill",
-                  "stroke",
-                  "strokeWidth",
-                  "strokeLinecap",
-                  "strokeLinejoin",
-                ]
-              }
-              stroke={
-                {
-                  "payload": 4285229939,
-                  "type": 0,
-                }
-              }
-              strokeLinecap={1}
-              strokeLinejoin={1}
-              strokeWidth={1.5}
-            >
-              <RNSVGPath
-                d="M15.5 18a3.5 3.5 0 0 1-7 0"
-                fill={
-                  {
-                    "payload": 4278190080,
-                    "type": 0,
-                  }
-                }
-              />
-              <RNSVGPath
-                d="M19.23 18H4.77A1.77 1.77 0 0 1 3.52 14.98l.6-.6A3.35 3.35 0 0 0 5 12.26V9.5a7 7 0 0 1 14 0v2.76c0 .8.32 1.56.88 2.12l.6.6A1.77 1.77 0 0 1 19.23 18Z"
-                fill={
-                  {
-                    "payload": 4278190080,
-                    "type": 0,
-                  }
-                }
-              />
-            </RNSVGGroup>
-          </RNSVGSvgView>
         </View>
       </View>
     </View>

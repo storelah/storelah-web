@@ -77,7 +77,7 @@ import { DRAWER_GAP, ListenDrawer } from "./ListenDrawer";
 import { useVoiceMeter, type VoiceMeter } from "./meter";
 import { askingForMicrophone } from "./microphone";
 import { onCaptureChanged, useCaptureCards, useCaptureQueue } from "./queue";
-import { MicDisc, MicGlyph, StopFace } from "./StopFace";
+import { MicDisc, MicGlyph, MicRest, StopFace } from "./StopFace";
 import { TextCapture } from "./TextCapture";
 import { warmCapture } from "./transport";
 import { VEIL_IN_MS } from "./Veil";
@@ -256,8 +256,10 @@ const BREATH_MS = 800;
 const BREATH_RING = 7;
 
 /**
- * The mic in the tab bar's middle slot (`poc.html` v70 .orb and its pointer handlers): one touch, the microphone
- * opening as it lands, a tap or a hold by the time it lifts (store/dock.ts). VoiceOver's activate is a whole tap.
+ * The mic, the dock's round button beside the tabs' capsule (board v92 .orb and its pointer handlers): one touch, the
+ * microphone opening as it lands, a tap or a hold by the time it lifts (store/dock.ts). VoiceOver's activate is a whole
+ * tap. At rest its round glass with the blue microphone; recording after a tap, the blue disc with the stop square;
+ * held, the blue disc with the microphone in white (round 68).
  */
 export function DockOrb() {
   const { phase, voice, disabled, run } = useDock();
@@ -366,7 +368,17 @@ export function DockOrb() {
       >
         <Animated.View pointerEvents="none" style={[styles.breath, ring]} testID="dock-mic-breath" />
         <Animated.View style={face}>
-          <MicDisc size={ORB_SIZE}>{listening ? <StopFace size={ORB_SIZE} /> : <MicGlyph size={ORB_SIZE} />}</MicDisc>
+          {listening ? (
+            <MicDisc size={ORB_SIZE}>
+              <StopFace />
+            </MicDisc>
+          ) : held ? (
+            <MicDisc size={ORB_SIZE}>
+              <MicGlyph color={MIC.ink} />
+            </MicDisc>
+          ) : (
+            <MicRest size={ORB_SIZE} />
+          )}
         </Animated.View>
       </Animated.View>
     </GestureDetector>

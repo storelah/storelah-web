@@ -375,16 +375,20 @@ export function useSchemed<T>(look: Schemed<T>): T {
 }
 
 /**
- * The dock (`poc.html` v70 `--dock-*`, .dpill, .tb, .orb; board v88 round 58): a light glass pill of three round
- * buttons, Apps and the bell straight on the pill with no tile (the tab in front filled in `on`, the other an outline in
- * `icon`), the brand blue mic between them (MIC). `blur`: the iOS material under the pill's tint; `ring` keeps the bell's
- * red dot apart from the pill under it.
+ * The dock (board v92, rounds 68 and 71: .dbar, .dpill, .tb, .orb): two white round pieces with a glass rim, a capsule
+ * holding Apps and the bell straight on it with no tile (the tab in front filled in `on`, the other an outline in
+ * `icon`), and the round mic beside it (MIC). The board ends on React Bits' Glass Surface with a white frost of .6
+ * (round 71: "I was expecting white rounded button well padded"), so each piece reads as a white button and only its
+ * rim shows the glass. `frost`: that white over the system's glass (Liquid Glass's tint) or over the blur (`blur`, the
+ * iOS material) where there is no Liquid Glass; `solid`: the piece under Reduce Transparency and on Android; `rim`: the
+ * inner light rim and edge drawn where the system draws none (the component's fallback, round 70's `.gs-frost`); `ring`
+ * keeps the bell's red dot apart from the white under it.
  */
 export const DOCK: Schemed<{
   blur: "systemChromeMaterialLight" | "systemChromeMaterialDark";
-  pill: string;
+  frost: string;
   solid: string;
-  edge: string;
+  rim: string;
   button: string;
   icon: string;
   on: string;
@@ -392,35 +396,39 @@ export const DOCK: Schemed<{
 }> = {
   light: {
     blur: "systemChromeMaterialLight",
-    // Board v88 (round 58): the bar is --surface at 92 % with a --line edge.
-    pill: "rgba(246, 246, 247, 0.92)",
-    solid: "#f6f6f7",
-    edge: "#e5e5e8",
-    // Board v88 (round 58: "no tile"): Apps and the bell sit on the pill itself, the other tab in the secondary grey.
+    // Round 71: --gs-frost, white .6.
+    frost: "rgba(255, 255, 255, 0.6)",
+    solid: "#ffffff",
+    // Round 70's fallback rim: a top highlight, a lower light line, a faint dark edge and a white glow inside.
+    rim: "inset 0 1px 0 0 rgba(255, 255, 255, 0.85), inset 0 -1px 0 0 rgba(255, 255, 255, 0.35), inset 0 0 2px 1px rgba(0, 0, 0, 0.12), inset 0 0 12px 3px rgba(255, 255, 255, 0.28)",
+    // Board v88 (round 58: "no tile"): Apps and the bell sit on the capsule itself, the other tab in the secondary grey.
     button: "transparent",
     icon: "#6b6b73",
     on: "#0a0a0a",
-    ring: "#f6f6f7",
+    ring: "#ffffff",
   },
   dark: {
     blur: "systemChromeMaterialDark",
-    // Dark: --surface-2 at 92 % with a --line-strong edge.
-    pill: "rgba(44, 44, 48, 0.92)",
+    // Round 71 dark: black .45.
+    frost: "rgba(0, 0, 0, 0.45)",
     solid: "#2c2c30",
-    edge: "#3d3d43",
+    rim: "inset 0 1px 0 0 rgba(255, 255, 255, 0.3), inset 0 -1px 0 0 rgba(255, 255, 255, 0.08), inset 0 0 2px 1px rgba(255, 255, 255, 0.28), inset 0 0 12px 3px rgba(255, 255, 255, 0.1)",
     button: "transparent",
     icon: "#93939c",
     on: "#f4f4f5",
     ring: "#2c2c30",
   },
 };
-/** The pill's lift, and the mic's own blue and white. */
-export const DOCK_SHADOW = "0 8px 24px rgba(0, 0, 0, 0.08)";
+/** Each piece's lift (round 70, Glass Surface's three soft shadows, rgba(17, 17, 26, .05) each). */
+export const DOCK_SHADOW =
+  "0 4px 16px rgba(17, 17, 26, 0.05), 0 8px 24px rgba(17, 17, 26, 0.05), 0 16px 56px rgba(17, 17, 26, 0.05)";
 /**
- * The mic (board v88, round 58: "the mic is an action, not a tab"): a brand blue circle with its mark in white and no
- * lift, the same in light and dark (`.orb { background: var(--brand); color: var(--on-brand); box-shadow: none }`).
+ * The mic (board v92, round 68): Phosphor's Microphone in brand blue on its round glass at rest (`glyph`); recording or
+ * held, the circle fills brand blue (`disc`) with its mark in white (`ink`): the stop square after a tap, the microphone
+ * while held (`.dock:is(.rec, .hold) .orb { background: var(--brand); color: var(--on-brand) }`).
  */
 export const MIC = {
+  glyph: COLORS.brand,
   disc: COLORS.brand,
   ink: "#ffffff",
   /** The ring the mic breathes while it listens (`@keyframes micpulse`): ink, 0.1 at rest to 0.06 at its widest. */
