@@ -140,6 +140,8 @@ let moneyGlance = false;
 let widgetTodos = false;
 /** Money has `layout.home.entries`: its rows read as the prototype's. */
 let entriesLayout = false;
+/** The apps are kept on the phone from before; left unseeded, Home reads them. */
+let appsKept = true;
 const flagTasks = {
   ...tasks,
   fields: [
@@ -170,12 +172,13 @@ const openTask = (id: string, title: string, due: string) => ({
 });
 function seed() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
-  client.setQueryData(qk.apps, {
-    apps: [
-      { ...app("money", "Money", "wallet"), collections: [expenses] },
-      { ...app("todos", "To-dos", "check"), collections: [tasks] },
-    ],
-  });
+  if (appsKept)
+    client.setQueryData(qk.apps, {
+      apps: [
+        { ...app("money", "Money", "wallet"), collections: [expenses] },
+        { ...app("todos", "To-dos", "check"), collections: [tasks] },
+      ],
+    });
   const bundle = (a: ReturnType<typeof app> & { config?: unknown }, cols: unknown[], components: unknown[]) => ({
     app: a,
     collections: cols,
@@ -311,6 +314,7 @@ beforeEach(() => {
   seedTodos = true;
   moneyGlance = false;
   entriesLayout = false;
+  appsKept = true;
   widgetTodos = false;
   todayRows = null;
   tableRows = null;
@@ -326,7 +330,7 @@ describe("Home", () => {
   it("shows the first app's Today, and opens the app and its full list", () => {
     show();
     expect(useHomeStore.getState().focused).toBe(true);
-    expect(screen.getByRole("tab", { name: "Money", selected: true })).toBeOnTheScreen();
+    expect(screen.getByTestId("home-title")).toHaveTextContent("Money");
     expect(screen.getByText("Teh tarik")).toBeOnTheScreen();
     expect(screen.getByText("Cash")).toBeOnTheScreen();
     fireEvent(screen.getByRole("button", { name: "Open Money" }), "accessibilityAction", {
@@ -418,28 +422,16 @@ describe("Home", () => {
     expect(screen.queryByTestId(/^home-today-done-/)).toBeNull();
   });
 
-  const next = () =>
+  /** "Open" on an app's poster, or a capture landing in it: Home goes to that app's page. */
+  const openApp = (slug: string) => act(() => useHomeStore.getState().select(slug));
+  const back = () =>
     act(() => {
-      fireEvent(screen.getByRole("button", { name: "Next page" }), "accessibilityAction", {
+      fireEvent(screen.getByRole("button", { name: "Back to Home" }), "accessibilityAction", {
         nativeEvent: { actionName: "activate" },
       });
     });
 
-  const prev = () =>
-    act(() => {
-      fireEvent(screen.getByRole("button", { name: "Previous page" }), "accessibilityAction", {
-        nativeEvent: { actionName: "activate" },
-      });
-    });
-
-  const nextPage = () =>
-    act(() => {
-      fireEvent(screen.getByRole("button", { name: "Next page" }), "accessibilityAction", {
-        nativeEvent: { actionName: "activate" },
-      });
-    });
-
-  it("steps through the pages by ‹ ›, from the apps page to the last app, greyed at each end", () => {
+  it("an app's Home page: a round back button and its name, no pager, dots or ‹ ›; back returns to the Shelf", () => {
     show();
     // An app's name as the Large Title, no logo beside it and no date under it.
     expect(screen.queryByTestId("home-sphere")).toBeNull();
@@ -449,25 +441,30 @@ describe("Home", () => {
       fontSize: 34,
       lineHeight: 41,
     });
-    expect(screen.getByRole("button", { name: "Previous page" })).not.toBeDisabled();
-    prev();
-    expect(useHomeStore.getState().appsPage).toBe(true);
-    expect(screen.getByTestId("home-wordmark")).toBeOnTheScreen();
-    // The apps page's one round button, to the next page; nothing to go back to.
+    // `.hbk`: 44 round, the page's grey.
+    expect(StyleSheet.flatten(screen.getByTestId("home-back").props.style)).toMatchObject({
+      width: 44,
+      height: 44,
+      backgroundColor: COLORS.surface,
+    });
+    // The old sideways pager is gone: one app at a time.
+    expect(screen.queryByTestId("home-pager")).toBeNull();
+    expect(screen.queryByTestId("home-dots")).toBeNull();
     expect(screen.queryByRole("button", { name: "Previous page" })).toBeNull();
-    expect(screen.getByRole("tab", { name: "storelah", selected: true })).toBeOnTheScreen();
-    nextPage();
-    expect(screen.getByTestId("home-title")).toHaveTextContent("Money");
-    next();
-    expect(useHomeStore.getState().slug).toBe("todos");
+    expect(screen.queryByRole("button", { name: "Next page" })).toBeNull();
+    expect(screen.queryByTestId("home-apps-page")).toBeNull();
+    back();
+    expect(useHomeStore.getState().appsPage).toBe(true);
+    expect(screen.getByTestId("home-apps-page")).toBeOnTheScreen();
+    expect(screen.getByTestId("home-wordmark")).toBeOnTheScreen();
+    expect(screen.queryByTestId("home-back")).toBeNull();
+    openApp("todos");
+    expect(useHomeStore.getState()).toMatchObject({ slug: "todos", appsPage: false });
     expect(screen.getByTestId("home-title")).toHaveTextContent("To-dos");
-    expect(screen.getByRole("tab", { name: "To-dos", selected: true })).toBeOnTheScreen();
-    // The pager ends at the last app: no + page after it.
-    expect(screen.getByRole("button", { name: "Next page" })).toBeDisabled();
     expect(screen.queryByText("New app")).toBeNull();
   });
 
-  it("opens on the apps page: the wordmark 12% larger on the title's line, its grey panel, the dots, and no Open", () => {
+  it("opens on the Shelf: the wordmark 12% larger on the title's line, on the page's white, and no app's page", () => {
     useHomeStore.setState({ appsPage: true });
     show();
     expect(screen.getByTestId("home-wordmark")).toBeOnTheScreen();
@@ -475,23 +472,25 @@ describe("Home", () => {
       height: 41,
       paddingTop: 4.26,
     });
-    const next = screen.getByRole("button", { name: "Next page" });
-    expect(StyleSheet.flatten(next.props.style)).toMatchObject({ width: 44, height: 44 });
+    expect(StyleSheet.flatten(screen.getByTestId("home-screen").props.style).backgroundColor).toBe("#ffffff");
     expect(screen.getByTestId("home-apps-page")).toBeOnTheScreen();
     expect(screen.queryByTestId("home-open")).toBeNull();
+    expect(screen.queryByTestId("home-back")).toBeNull();
     expect(screen.queryByText("Entries")).toBeNull();
-    const dots = within(screen.getByTestId("home-dots"));
-    expect(dots.getAllByRole("tab").map((t) => t.props.accessibilityLabel)).toEqual(["storelah", "Money", "To-dos"]);
-    expect(screen.queryByTestId("home-new-mark")).toBeNull();
-    expect(screen.queryByTestId("home-new-card")).toBeNull();
-    // Leaving it by a dot goes to that app.
+    // One poster an app, then Add an app; a dot each.
+    expect(screen.getByTestId("home-poster-money")).toBeOnTheScreen();
+    expect(screen.getByTestId("home-poster-todos")).toBeOnTheScreen();
+    const dots = within(screen.getByTestId("home-shelf-dots"));
+    expect(dots.getAllByRole("tab").map((t) => t.props.accessibilityLabel)).toEqual(["Money", "To-dos", "Add an app"]);
+    // "Open" on a poster pushes that app's Home page.
     act(() => {
-      fireEvent(screen.getByRole("tab", { name: "Money" }), "accessibilityAction", {
+      fireEvent(screen.getByRole("button", { name: "Open Money" }), "accessibilityAction", {
         nativeEvent: { actionName: "activate" },
       });
     });
     expect(useHomeStore.getState()).toMatchObject({ slug: "money", appsPage: false });
     expect(screen.getByTestId("home-title")).toHaveTextContent("Money");
+    expect(screen.getByTestId("home-back")).toBeOnTheScreen();
   });
 
   it("starts each account on its apps page, and a new app selected lands on that app", () => {
@@ -533,35 +532,62 @@ describe("Home", () => {
 
   it("clamps the page when an app is deleted: off a deleted app onto the last app left", async () => {
     show();
-    next();
+    openApp("todos");
     expect(screen.getByTestId("home-title")).toHaveTextContent("To-dos");
     const apps = client?.getQueryData<{ apps: { slug: string }[] }>(qk.apps)?.apps ?? [];
     act(() => client?.setQueryData(qk.apps, { apps: apps.filter((a) => a.slug !== "todos") }));
     await waitFor(() => expect(screen.getByTestId("home-title")).toHaveTextContent("Money"));
-    const dots = within(screen.getByTestId("home-dots"));
-    expect(dots.getAllByRole("tab").map((t) => t.props.accessibilityLabel)).toEqual(["storelah", "Money"]);
-    // One app: ‹ to the apps page, › greyed.
-    expect(screen.getByRole("button", { name: "Previous page" })).not.toBeDisabled();
-    expect(screen.getByRole("button", { name: "Next page" })).toBeDisabled();
+    // Back on the Shelf, one poster and the Add poster.
+    back();
+    expect(screen.queryByTestId("home-poster-todos")).toBeNull();
+    const dots = within(screen.getByTestId("home-shelf-dots"));
+    expect(dots.getAllByRole("tab").map((t) => t.props.accessibilityLabel)).toEqual(["Money", "Add an app"]);
   });
 
-  it("has no apps page while the apps load, and none with no apps", async () => {
-    useHomeStore.setState({ appsPage: true });
+  it("with no apps Home is the Shelf alone: the Add poster, no pill, no dots and no list", async () => {
     show();
     act(() => client?.setQueryData(qk.apps, { apps: [] }));
-    await waitFor(() => expect(screen.queryByTestId("home-pager")).toBeNull());
-    expect(screen.queryByTestId("home-apps-page")).toBeNull();
+    await waitFor(() => expect(screen.getByTestId("home-apps-page")).toBeOnTheScreen());
+    expect(screen.queryByTestId("home-pager")).toBeNull();
+    expect(screen.getByRole("button", { name: "Add an app" })).toBeOnTheScreen();
+    expect(screen.queryByTestId("messages")).toBeNull();
+    expect(screen.queryByTestId("home-shelf-dots")).toBeNull();
+    expect(screen.queryByTestId(/^home-poster-/)).toBeNull();
+    expect(screen.queryByText("Recently added")).toBeNull();
   });
 
-  it("selects another app from its dot and lists its open tasks", () => {
+  it("with the apps unread and failing, Home is the Shelf saying so with Try Again, never a block waiting forever", async () => {
+    appsKept = false;
+    const before = globalThis.fetch;
+    const fetchMock = jest.fn(async (input: RequestInfo | URL) =>
+      /\/api\/apps$/.test(String(input))
+        ? new Response(JSON.stringify({ error: "Could not load your apps. Try again." }), { status: 503 })
+        : new Promise<Response>(() => {}),
+    );
+    globalThis.fetch = fetchMock as unknown as typeof fetch;
+    try {
+      useHomeStore.setState({ slug: "money", appsPage: false });
+      show();
+      const error = await screen.findByTestId("home-apps-list-error");
+      expect(screen.getByTestId("home-shelf-page")).toBeOnTheScreen();
+      expect(within(error).getByText("Your apps did not load")).toBeOnTheScreen();
+      expect(screen.queryByTestId("home-shelf-loading", { includeHiddenElements: true })).toBeNull();
+      expect(screen.queryByTestId("messages")).toBeNull();
+      expect(screen.queryByTestId("home-sheet")).toBeNull();
+      const reads = fetchMock.mock.calls.length;
+      await act(async () => fireEvent.press(within(error).getByText("Try Again")));
+      await waitFor(() => expect(fetchMock.mock.calls.length).toBeGreaterThan(reads));
+      expect(String(fetchMock.mock.calls.at(-1)?.[0])).toMatch(/\/api\/apps$/);
+    } finally {
+      globalThis.fetch = before;
+    }
+  });
+
+  it("opens another app's page and lists its open tasks", () => {
     show();
-    act(() => {
-      fireEvent(screen.getByRole("tab", { name: "To-dos" }), "accessibilityAction", {
-        nativeEvent: { actionName: "activate" },
-      });
-    });
+    openApp("todos");
     expect(useHomeStore.getState().slug).toBe("todos");
-    expect(screen.getByRole("tab", { name: "To-dos", selected: true })).toBeOnTheScreen();
+    expect(screen.getByTestId("home-title")).toHaveTextContent("To-dos");
     expect(screen.getByText("Entries")).toBeOnTheScreen();
     expect(screen.queryByText("4 open")).toBeNull();
     // The sheet's glance draws the same Upcoming card: the list has its rows too.
@@ -912,12 +938,7 @@ describe("Home's rows paged and its to-dos checked off", () => {
     globalThis.fetch = before;
   });
 
-  const openTodos = () =>
-    act(() => {
-      fireEvent(screen.getByRole("tab", { name: "To-dos" }), "accessibilityAction", {
-        nativeEvent: { actionName: "activate" },
-      });
-    });
+  const openTodos = () => act(() => useHomeStore.getState().select("todos"));
   it("goes on past today's entries into the table's pages, each older row saying its day", async () => {
     show();
     serve((url) =>
@@ -1187,11 +1208,7 @@ describe("Home's rows paged and its to-dos checked off", () => {
     await check("Mark Renew road tax Done");
     await timing.finish();
     // Away to Money mid-fade (the to-do band and its row unmount), the to-do opened again elsewhere, then back.
-    act(() => {
-      fireEvent(screen.getByRole("tab", { name: "Money" }), "accessibilityAction", {
-        nativeEvent: { actionName: "activate" },
-      });
-    });
+    act(() => useHomeStore.getState().select("money"));
     await act(async () => {
       await new Promise((r) => setTimeout(r, 20));
     });

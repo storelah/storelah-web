@@ -1,36 +1,37 @@
-// Home, the first screen after sign-in (app/(tabs)/apps/index.tsx), built to `poc.html` homeInner: one app at a time,
-// paged through the person's apps in the order the apps list keeps, after a first page, Home's apps page, where Home
-// opens (Messages on a grey panel, each app as a card and the Add tile that opens the Templates page, ./AppsPage.tsx).
-// The pager ends at the last app. The app half (TopSheet): the header, the cards on the one
-// Pager (ui/Pager.tsx), the dots and "Open". The Entries half (TodayCard): blue paper with a torn top, the page's one
-// list, which the app half scrolls with. The floating bar sits over it with the capture orb.
+// Home, the first screen after sign-in (app/(tabs)/apps/index.tsx), built to `poc.html` homeInner (round 46). Home opens
+// on the Shelf (./AppsPage.tsx): one white page with the wordmark, the messages pill, a poster per app, the shelf's dots
+// and Recently added. "Open" on a poster pushes that app's Home page over it, one app at a time: its app half
+// (TopSheet: a back button and the app's name, its cards and "Open") over its Entries half (TodayCard: its paper with a
+// torn top, the page's one list, which the app half scrolls with). The back button, the dock's Home and Android's back
+// return to the Shelf. There is no sideways pager between apps: a shelf inside a pager would fight the finger. The
+// floating bar sits over either with the capture orb.
 //
-// A recording started with a tap on one of Home's app pages is drawn inside Home rather than over it: the Entries head
-// turns into "Listening" and the rows into the listening card (the apps page veils, as every other page
-// does). A capture on its way is the floating card over the page (JobCardStack); once its app is decided Home glides to
-// that app under the card, coming forward first from a page pushed over it or from Notifications (follow.ts), and
-// once saved the card is set down at the top of the app's list. The dock's state machine, recorder and queue are the
-// same everywhere (features/capture/Dock.tsx); Home tells it which app page is in view (useHomeStore.shown).
+// A recording started with a tap on an app's Home page is drawn inside it rather than over it: the Entries head turns
+// into "Listening" and the rows into the listening card (the Shelf veils, as every other page does). A capture on its
+// way is the floating card over the page (JobCardStack); once its app is decided Home goes to that app's page under
+// the card, from the Shelf too (so a to-do spoken on the Shelf lands on To-do's page), coming forward first from a page
+// pushed over it or from Notifications (follow.ts), and once saved the card is set down at the top of the app's list.
+// The dock's state machine, recorder and queue are the same everywhere (features/capture/Dock.tsx); Home tells it
+// which app's page is in view (useHomeStore.shown).
 //
-// "Open ›" opens the app page: it fades in over Home as the sheet's content fades out, driven by Home's own transition
-// progress, which also turns the tab bar's fade from the paper to the page in step (features/shell/home-shown.ts).
+// "Open ›" on an app's Home page opens the app page: it fades in over Home as the sheet's content fades out, driven by
+// Home's own transition progress, which also turns the tab bar's fade from the paper to the page in step
+// (features/shell/home-shown.ts).
 import { useFocusEffect, useNavigation, useRouter } from "expo-router";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { AppState, StyleSheet, useWindowDimensions, View } from "react-native";
+import { useCallback, useEffect, useMemo, useRef } from "react";
+import { AppState, BackHandler, ScrollView, StyleSheet, View } from "react-native";
 import Animated, {
-  interpolateColor,
+  FadeIn,
+  SlideInRight,
   useAnimatedReaction,
-  useAnimatedStyle,
   useDerivedValue,
   useSharedValue,
   withTiming,
   type SharedValue,
 } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { scheduleOnRN } from "react-native-worklets";
 import { useReanimatedTransitionProgress } from "react-native-screens/reanimated";
 
-import { Starters } from "@/features/apps/Starters";
 import { useDock } from "@/features/capture/Dock";
 import { useCaptureCards } from "@/features/capture/queue";
 import { lookIndexes, sharesAt, useHomeLooks } from "@/features/shell/home-looks";
@@ -44,22 +45,27 @@ import { resetHome } from "@/renderer/tree/store";
 import { hideTip, TipHost } from "@/renderer/tree/Tip";
 import { useDockListening } from "@/store/dock";
 import { useHomeRows, useHomeStore } from "@/store/home";
-import { Banner } from "@/ui/Banner";
 import { haptic } from "@/ui/haptics";
 import { PortalScope } from "@/ui/Portal";
-import { EASE_UIKIT, SHEET_FADE_MS } from "@/ui/motion";
+import { EASE_PAGER, EASE_UIKIT, SHEET_FADE_MS } from "@/ui/motion";
 import { CapTextScale } from "@/ui/Text";
-import { APPS_PAGE_LOOK, COLORS, LookProvider, lookOf, PaperInkProvider, SPACE, useUpNextInk } from "@/ui/tokens";
+import { APPS_PAGE_LOOK, COLORS, LookProvider, lookOf, PaperInkProvider, SPACE, useShelfInk } from "@/ui/tokens";
 
+import { AppsPage } from "./AppsPage";
 import { BinLayer } from "./BinFlight";
 import { bringHomeForward, followSlug } from "./follow";
 import { ListenCard, ListeningHeader } from "./Listening";
 import { TodayCard, TornTop } from "./TodayCard";
-import { glanceComponents, homeCollection } from "./today";
-import { panelShare, TopSheet } from "./TopSheet";
+import { homeCards, homeCollection } from "./today";
+import { TopSheet } from "./TopSheet";
 
 const NO_APPS: never[] = [];
 const NO_CARDS: never[] = [];
+/** The Shelf's foot (`.shf-rc`): the last row clears the dock. */
+export const SHELF_FOOT = 112;
+/** An app's Home page comes in from the right over the Shelf, as a pushed page does; the Shelf fades back in. */
+const PAGE_IN = SlideInRight.duration(320).easing(EASE_PAGER);
+const SHELF_IN = FadeIn.duration(200);
 
 /**
  * Home's own stack transition, 0..1 of Home on screen, or null outside a native stack (tests). A screen in the stack
@@ -151,24 +157,25 @@ export function HomeScreen() {
     }, [setFocused]),
   );
 
-  const { data, isError, refetch } = useApps();
-  const apps = data?.apps ?? NO_APPS;
+  // The apps' read failing with none kept is the Shelf's to say (AppsPage): an app's page is drawn only from apps read.
+  const apps = useApps().data?.apps ?? NO_APPS;
   const chosen = useHomeStore((s) => s.slug);
   const select = useHomeStore((s) => s.select);
   const selectAppsPage = useHomeStore((s) => s.selectAppsPage);
-  // The apps page, before the apps: only once they are read and there is one, so it doesn't flash while they load.
-  // The pager's pages are the apps page (0), where Home opens, then each app (1 … n). An app no longer there (deleted)
-  // falls back to the first.
-  const appsPage = useHomeStore((s) => s.appsPage) && apps.length > 0;
-  const index = appsPage
-    ? 0
-    : 1 +
-      Math.max(
-        0,
+  // Home is on the Shelf, where it opens, or on one app's Home page, pushed from its poster. An app no longer there
+  // (deleted) falls back to the first; with no apps (none yet, or still being read) there is only the Shelf.
+  const onShelf = useHomeStore((s) => s.appsPage);
+  const at = onShelf
+    ? -1
+    : Math.max(
+        apps.length ? 0 : -1,
         apps.findIndex((a) => a.slug === chosen),
       );
-  const app = appsPage ? null : (apps[index - 1] ?? null);
-  // The apps page's read, started with Home so it's there by the time a swipe reaches it.
+  const app = at < 0 ? null : (apps[at] ?? null);
+  const appsPage = !app;
+  // The page in the looks' order: the Shelf (0), then each app (1 … n).
+  const index = at + 1;
+  // The Shelf's read, started with Home whichever page it is on.
   useHomeNow({ enabled: apps.length > 0 });
   const bundle = useAppBundle(app?.slug ?? "");
   useResetOnReturn(app?.slug ?? "", bundle.data?.components);
@@ -185,7 +192,7 @@ export function HomeScreen() {
 
   const { phase, queue, meter } = useDock();
   const recording = phase === "recording";
-  // A tap on the mic on an app's page listens in its band (a hold has its drawer; the apps page veils).
+  // A tap on the mic on an app's page listens in its band (a hold has its drawer; the Shelf veils).
   const listening = useDockListening() === "listening" && !!app;
   // A saved capture's row is Home's only while it draws its list: under a pushed screen (or on Notifications) the
   // floating card flies into its app instead, and a row already set down goes, taking its card (TodayCard's JobRow).
@@ -194,28 +201,10 @@ export function HomeScreen() {
   const cards = here ? all : NO_CARDS;
   const dismiss = useCallback((key: string) => queue?.dismiss(key), [queue]);
 
-  const shown = useMemo(() => (bundle.data ? glanceComponents(bundle.data.components) : []), [bundle.data]);
-
-  const choose = useCallback(
-    (i: number, silent = false) => {
-      if (apps.length === 0) return;
-      if (i === 0) {
-        if (appsPage) return;
-        if (!silent) haptic.selection();
-        selectAppsPage();
-        return;
-      }
-      const next = apps[i - 1];
-      if (!next || next.slug === app?.slug) return;
-      // The person picked it; Home following a capture plays only that capture's own outcome.
-      if (!silent) haptic.selection();
-      select(next.slug);
-    },
-    [apps, app?.slug, appsPage, select, selectAppsPage],
-  );
+  const shown = useMemo(() => (bundle.data ? homeCards(bundle.data) : []), [bundle.data]);
 
   // Home follows a capture made here and now (`poc.html` v70 micGlide): once its app is decided (the card's last stage,
-  // "Saving to To-do"), Home glides to that app under the floating card, which stays where it is. From a page pushed
+  // "Saving to To-do"), Home goes to that app's page under the floating card, which stays where it is. From a page pushed
   // over Home (an app's page) or from Notifications, Home comes forward first; under a screen over the tabs (Settings, a
   // sheet) it stays where it is. Only once saved is the card set down in the app's list (JobCardStack). Not while a new
   // recording or typed entry is under way: it follows once that is done.
@@ -231,11 +220,11 @@ export function HomeScreen() {
       const slug = followSlug(card, since.current, Date.now());
       if (!slug) continue;
       followed.current.add(card.key);
-      const at = apps.findIndex((a) => a.slug === slug);
-      if (at < 0) continue;
-      if (bringHomeForward(navigation, useHomeStore.getState().focused)) choose(at + 1, true);
+      if (!apps.some((a) => a.slug === slug)) continue;
+      // Home following a capture plays only that capture's own outcome: no tap of its own.
+      if (bringHomeForward(navigation, useHomeStore.getState().focused)) select(slug);
     }
-  }, [all, phase, apps, choose, navigation]);
+  }, [all, phase, apps, select, navigation]);
 
   const collection = bundle.data ? homeCollection(bundle.data, shown) : undefined;
   const slug = app?.slug;
@@ -257,81 +246,36 @@ export function HomeScreen() {
   }, [router, slug, opening]);
   const leave = useDerivedValue(() => (opening.get() ? 1 - homeShown.get() : 0));
 
-  // The receipt in the shown app's look: Expenses' cyan, To-do's orange. Behind the list
-  // each app's paper is a page of its own, as the prototype's slides each carry their paper, and the fade behind the dock
-  // goes from one colour to the other with it (`poc.html` paintDock). They follow the pager's place (its `position`):
-  // with the finger and its glide, and on the app picked whenever it lands or lays out again, so a keyboard under a page
-  // pushed over Home can't leave them between apps; Home coming back into view puts them on the app picked too.
-  // The fade is Home's to set only while Home is in view: an app page sets its own (AppPage, onlyLook), and nothing a
-  // Home under it does (a sign-in by link can leave two in the stack) may change it.
-  // The apps page has no receipt: the page's own white, behind it and behind the dock.
+  // The receipt in the shown app's look: Expenses' cyan, To-do's orange; the Shelf has none, only the page's own white.
+  // The fade behind the dock is in the same look (`poc.html` paintDock), set whenever the page changes and each time
+  // Home comes back into view. It is Home's to set only while Home is in view: an app page sets its own (AppPage,
+  // onlyLook), and nothing a Home under it does (a sign-in by link can leave two in the stack) may change it.
   const look = appsPage ? APPS_PAGE_LOOK : lookOf(app?.templateSlug);
-  const position = useSharedValue(index);
-  const moving = useSharedValue(false);
-  const picked = useRef(index);
-  // Standing still, the papers stand on the app picked: whenever it or the apps change, or Home lays out again. So no
-  // Home, however many a stack holds (a sign-in by link leaves two), keeps a place the pager no longer has. A drag or a
-  // glide (the pager's own effect has started it by now) has the say until it lands.
-  const settle = useCallback(() => {
-    if (!moving.get()) position.set(picked.current);
-  }, [moving, position]);
-  // The app picked, for the fade behind the dock while the pager is still.
-  const pickedAt = useSharedValue(index);
-  const inView = useSharedValue(false);
   const looks = useHomeLooks();
-  const pageLooks = useMemo(
-    () => (apps.length ? [APPS_PAGE_LOOK, ...apps.map((a) => lookOf(a.templateSlug))] : []),
-    [apps],
-  );
+  const pageLooks = useMemo(() => [APPS_PAGE_LOOK, ...apps.map((a) => lookOf(a.templateSlug))], [apps]);
   const lookAt = useMemo(() => lookIndexes(pageLooks), [pageLooks]);
-  useEffect(() => {
-    picked.current = index;
-    pickedAt.set(index);
-    settle();
-  }, [index, pageLooks, settle, pickedAt]);
-  // Each time the pager comes to rest, and each time Home comes back, the strip is drawn afresh (its key).
-  const [drawn, redraw] = useState(0);
-  const bump = useCallback(() => redraw((n) => n + 1), []);
-  useAnimatedReaction(
-    () => moving.get(),
-    (now, was) => {
-      if (was && !now) scheduleOnRN(bump);
-    },
-  );
-  useFocusEffect(bump);
   useFocusEffect(
     useCallback(() => {
-      position.set(picked.current);
-      looks.set(sharesAt(picked.current, lookAt));
-      inView.set(true);
-      return () => inView.set(false);
-    }, [position, looks, lookAt, inView]),
+      looks.set(sharesAt(index, lookAt));
+    }, [looks, index, lookAt]),
   );
-  useAnimatedReaction(
-    () => (inView.get() ? sharesAt(moving.get() ? position.get() : pickedAt.get(), lookAt) : null),
-    (shares) => {
-      if (shares) looks.set(shares);
-    },
-    [lookAt],
+  // Android's back, on an app's Home page: back to the Shelf, as the page's own back button.
+  useFocusEffect(
+    useCallback(() => {
+      if (appsPage) return;
+      const sub = BackHandler.addEventListener("hardwareBackPress", () => {
+        selectAppsPage();
+        return true;
+      });
+      return () => sub.remove();
+    }, [appsPage, selectAppsPage]),
   );
-  const { width } = useWindowDimensions();
-  const slide = useAnimatedStyle(() => {
-    // The pager's place while it moves (a glide's first frame comes before it says so, so until the place reaches the
-    // app), else the app picked itself. After a sign-in by link a view's animated style can stop reaching it, standing
-    // where it was first drawn while every value says otherwise (the dock's papers did the same): the strip is drawn
-    // afresh each time the pager comes to rest and Home comes back (its key), so it starts where it should stand.
-    const at = moving.get() || Math.abs(position.get() - index) > 0.001 ? position.get() : index;
-    return { transform: [{ translateX: -at * width }] };
-  }, [index, width]);
-  // The status bar's strip takes the apps page's grey with the header (TopSheet), fading as the pager slides on.
-  const ink = useUpNextInk();
-  const hasPages = apps.length > 0;
-  const statusGround = useAnimatedStyle(() => {
-    const share = hasPages ? panelShare(position.get()) : 0;
-    return { backgroundColor: interpolateColor(share, [0, 1], [COLORS.bg, ink.panel]) };
-  }, [hasPages, ink.panel]);
+  const back = useCallback(() => {
+    haptic.selection();
+    selectAppsPage();
+  }, [selectAppsPage]);
+  const shelf = useShelfInk();
 
-  const noApps = data != null && apps.length === 0;
   // The list takes a saved capture's row (while the app's bundle comes too); while it cannot (no apps, the app failed or
   // has no table), the floating card flies into its app instead. Recording does not change it.
   const loadingApp = !!app && bundle.isPending;
@@ -351,81 +295,62 @@ export function HomeScreen() {
     <CapTextScale>
       <LookProvider look={look}>
         <View
-          style={[styles.screen, { backgroundColor: look.paper }]}
+          style={[styles.screen, { backgroundColor: appsPage ? shelf.page : look.paper }]}
           onTouchStart={onTouch}
-          onLayout={settle}
           testID="home-screen"
         >
-          {pageLooks.length > 1 ? (
-            <Animated.View
-              key={drawn}
-              pointerEvents="none"
-              style={[styles.papers, { width: width * pageLooks.length }, slide]}
-            >
-              {pageLooks.map((l, i) => (
-                <View key={i} style={{ width, backgroundColor: l.paper }} />
-              ))}
-            </Animated.View>
-          ) : null}
           <PortalScope>
             {tipSlug ? <TipHost slug={tipSlug} /> : null}
-            <TodayCard
-              bundle={bundle.data}
-              collection={collection}
-              pending={loadingApp}
-              cards={cards}
-              onDismiss={dismiss}
-              onOpenAll={openAll}
-              blank={appsPage}
-              listening={
-                listening ? (
-                  <>
-                    <ListeningHeader />
-                    <ListenCard meter={meter} />
-                  </>
-                ) : null
-              }
-              header={
-                <>
-                  <View pointerEvents={recording ? "none" : "auto"}>
-                    <TopSheet
-                      apps={apps}
-                      index={index}
-                      onSelect={choose}
-                      onOpen={app ? open : null}
-                      leave={leave}
-                      position={position}
-                      moving={moving}
-                    >
-                      {/* A failed refetch over cached data keeps the data (the list does the same); only nothing at all is a failure. */}
-                      {isError && !data ? (
-                        <Banner
-                          tone="bad"
-                          title="Your apps did not load"
-                          message="Check your connection, then try again."
-                          action={{ label: "Try Again", onPress: () => void refetch() }}
-                        />
-                      ) : noApps ? (
-                        <Starters />
-                      ) : undefined}
-                    </TopSheet>
-                  </View>
-                  <TornTop cut />
-                  {session === "readOnly" ? (
-                    <PaperInkProvider>
-                      <View style={styles.notice}>
-                        <ReadOnlyNotice />
+            {appsPage ? (
+              <Animated.View key="shelf" entering={SHELF_IN} style={styles.page}>
+                <ScrollView
+                  showsVerticalScrollIndicator={false}
+                  contentInsetAdjustmentBehavior="never"
+                  contentContainerStyle={styles.shelf}
+                  testID="home-shelf-page"
+                >
+                  <AppsPage />
+                </ScrollView>
+              </Animated.View>
+            ) : (
+              <Animated.View key={app.slug} entering={PAGE_IN} style={styles.page}>
+                <TodayCard
+                  bundle={bundle.data}
+                  collection={collection}
+                  pending={loadingApp}
+                  cards={cards}
+                  onDismiss={dismiss}
+                  onOpenAll={openAll}
+                  listening={
+                    listening ? (
+                      <>
+                        <ListeningHeader />
+                        <ListenCard meter={meter} />
+                      </>
+                    ) : null
+                  }
+                  header={
+                    <>
+                      <View pointerEvents={recording ? "none" : "auto"}>
+                        <TopSheet app={app} onBack={back} onOpen={open} leave={leave} />
                       </View>
-                    </PaperInkProvider>
-                  ) : null}
-                </>
-              }
-            />
-            {/* The status bar's strip stays solid as the page scrolls under it (`poc.html` .sb-solid): white, or the apps
-                page's grey. */}
-            <Animated.View
+                      <TornTop cut />
+                      {session === "readOnly" ? (
+                        <PaperInkProvider>
+                          <View style={styles.notice}>
+                            <ReadOnlyNotice />
+                          </View>
+                        </PaperInkProvider>
+                      ) : null}
+                    </>
+                  }
+                />
+              </Animated.View>
+            )}
+            {/* The status bar's strip stays solid as the page scrolls under it (`poc.html` .sb-solid): the page's white. */}
+            <View
               pointerEvents="none"
-              style={[styles.statusBar, { height: insets.top }, statusGround]}
+              style={[styles.statusBar, { height: insets.top, backgroundColor: shelf.page }]}
               testID="home-status-bar"
             />
             {/* A saved row's paper crumpling and flying into its app's name (BinFlight.tsx); takes no touches. */}
@@ -439,8 +364,9 @@ export function HomeScreen() {
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: COLORS.paper },
+  page: { flex: 1 },
+  // `.shf-rc`: the Shelf's foot clears the dock.
+  shelf: { paddingBottom: SHELF_FOOT },
   statusBar: { position: "absolute", left: 0, right: 0, top: 0, backgroundColor: COLORS.bg },
-  // Each page's paper, side by side, sliding with the pager.
-  papers: { position: "absolute", left: 0, top: 0, bottom: 0, flexDirection: "row" },
   notice: { paddingHorizontal: SPACE.md, paddingTop: SPACE.sm },
 });

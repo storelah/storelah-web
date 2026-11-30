@@ -4,9 +4,10 @@ The founder approved this design on 2026-11-06: "I AM VERY HAPPY WITH THE CURREN
 and revised it over five comment rounds on 9 Nov 2026 (prototype v69). **Build to it. Don't reinterpret it.**
 
 - **The reference is the To-do of [`poc.html`](../expenses-template/poc.html)**, the one prototype that holds both
-  templates (the "Templates" board, v60 of 24 Nov: v70, then the board's rounds 36 to 44 of 18 to 24 Nov, which give
+  templates (the "Templates" board, v64 of 26 Nov: v70, then the board's rounds 36 to 46 of 18 to 26 Nov, which give
   To-do Settings as its hub, week boxes that lead with the date, dropdowns for List and Type, a Reminders-style When,
-  a Notes field, relative times, and Done in Home's Messages ticking a to-do off). Open it in a browser and use
+  a Notes field, relative times, Done in Home's Messages ticking a to-do off, and, in round 46, its poster on Home's
+  Shelf, its rows in Home's Recently added and its preview as a floating card). Open it in a browser and use
   the side panel's To-do jumps: Template (`td-template`), Home (`td-home`), To-do (`td-app`), Data (`td-data`) and Empty
   (`td-empty`, To-do with no to-dos; "Start over" brings the sample back). Its code is the `td`-prefixed module:
   `TD_SEED`, `TD_SETS`, `tdInSet`, `tdSummary`, `tdSetList`, `tdWeekTiles`, `tdWeekDots`, `tdWeekLabel`, `tdDayList`,
@@ -81,16 +82,21 @@ Expenses' rules hold here too ([its README](../expenses-template/README.md)); th
 
 ### Home
 
-- **Home's apps page** (`appsGrid`, the side panel's "Home › Apps" jump), first, before Expenses and To-do, where
-  Home opens: as [Expenses' README](../expenses-template/README.md) says it (v60). In Messages, To-do's items are each
-  overdue to-do ("Overdue since 13 Nov", its words red), then each due today ("Due today, 8 pm", or "Due today" with no
-  time), and tomorrow's ("Due tomorrow") once today holds nothing, no to-do and no commitment leaving. In the sheet
-  they sit under "To-do", each row its status and time and its title, never "To-do" again. **Done** ticks the row's
-  ring and also ticks the to-do off in To-do: "Done, and ticked off in To-do · Undo", and Undo puts both back. Later
-  hides it for a while. To-do's card is its orange palette: "5" / "this week", how many are still to do this week, and
-  "Add a to-do +", which opens the New to-do drawer in one tap. At 08:00 one line is stored in Notifications, "4 due
-  today", while something is.
-- One slide per app, as Expenses: To-do's slide is the summary, the week, the dots and "Open ›", then the receipt.
+- **Home opens on the Shelf** (`appsGrid`, the side panel's "Home › Apps" jump, round 46), as
+  [Expenses' README](../expenses-template/README.md) says it (v64): the wordmark, the messages pill, a poster per app,
+  the dots and Recently added.
+  - **To-do's poster** is its `poster` palette: `#ffb627` with `#3d1a00` words, its chip and button `#3d1a00`, rings
+    `#cc5803 #e2711d #ff9505 #ffa716`. On it "To-do", "5" / "this week" (how many are still to do this week), "Add a
+    to-do +", which opens the New to-do drawer in one tap, and **Open**, which pushes To-do's Home page.
+  - **In Messages,** To-do's rows sit under its badge (`#ffb627` with `#3d1a00`), one line each: the title, and on the
+    right "Overdue, 13th Nov", "Due today, 8 pm" (or "Due today" with no time), and tomorrow's ("Due tomorrow, 8 pm")
+    once today holds nothing, no to-do and no commitment leaving. All in one grey, never red. **Done** ticks the row's
+    ring and also ticks the to-do off in To-do: "Done, and ticked off in To-do · Undo", and Undo puts both back. Later
+    hides it for a while. At 08:00 one line is stored in Notifications, "4 due today", while something is.
+  - **In Home's Recently added,** a to-do's row is its badge, its title and when it's due ("Due today, 8 pm", "Due
+    20th Nov, 5 pm", "Overdue, 13th Nov"; none when undated; "Done" once done), over "Added today, 9:20 am".
+- **To-do's Home page**, pushed from its poster's Open (unchanged by round 46b): a round back button and "To-do", the
+  summary, the week and "Open ›", then the receipt. A to-do spoken on the Shelf lands here.
 - **The summary**, below, as on the app page: a count tapped opens To-do's page with its set shown in the week's fold.
 - **The week**, below, with no card of its own.
 - **Recently added** (`tdRecentList`), on the receipt: "Recently added" in Expenses' "Entries" type, with no count. One
@@ -99,7 +105,7 @@ Expenses' rules hold here too ([its README](../expenses-template/README.md)); th
   "Yesterday, 8:17 pm", "Fri, 8:17 pm", then "13 Nov, 8:17 pm"); on the right "Due today", "Due tomorrow" or "Due 20th
   Nov" with its time small under it, and nothing when undated. Done ones stay, struck through. A tap opens the row's
   preview. "Nothing added yet" when empty. The receipt is To-do's orange, all its text white.
-- **The floating bar** fades into the receipt's colour, blue to orange as Home moves from Expenses to To-do.
+- **The floating bar** fades into the receipt's colour on To-do's Home page, and into the page's white on the Shelf.
 
 ### To-do → Overview
 
@@ -206,8 +212,12 @@ the header only: a glass ✕, "To-do" (17/22 semibold, white, centred) and a whi
 no labels: the tick and the title (22/28 bold; the tick ticks it, the title struck through, the tick popping), then
 the **Notes** as plain words when it has any, then badges (`.tbadge`): the due date ("Due today, 8 pm"; "Overdue
 since 13 Nov" in red words), the list ("Work") and a Work to-do's type ("Task"). "Show more", on the right, opens
-"Added: 2 hours ago" and "Last edited: …"; it stays open while the sheet is. **Edit** swaps the drawer below in, in
-place; its ✕ and Save come back to the preview ("Saved"), and the dimmed background closes the sheet.
+"Added: 2 hours ago" and "Last edited: …"; it stays open while the sheet is.
+
+**The preview floats** (round 46b), as every template's does ([Expenses' README](../expenses-template/README.md),
+Drawers): a card that grows out of the tapped row and settles 43 px above the screen's middle, 16 px in from the
+sides, radius 28, with no grab handle; closed by ✕, the dimmed page or a swipe down past 70 px. **Edit** brings the
+drawer below up from the bottom; its ✕ and Save come back to the preview ("Saved").
 
 ### The drawer (`tdSheet`)
 

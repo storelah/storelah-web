@@ -1,4 +1,5 @@
-// Home (app/(tabs)/apps/index.tsx): which page its pager shows, and whether Home is the screen in front. The capture dock
+// Home (app/(tabs)/apps/index.tsx): whether it is on the Shelf or on one app's Home page (round 46: there is no pager
+// between apps), and whether Home is the screen in front. The capture dock
 // reads `focused` and `shown` to draw its states inside Home (the listening card in an app page's band, a saved
 // capture's row in Today) instead of over the page; `useScrollAnchors` keeps where each app was scrolled to, so its
 // sheet and its page open there.
@@ -7,12 +8,12 @@ import { create } from "zustand";
 type HomeState = {
   /** Home is the focused screen. */
   focused: boolean;
-  /** The app the pager shows, by slug, once off the apps page; null until the person picks one (the first app shows). */
+  /** The app whose Home page shows, by slug, once off the Shelf ("Open" on its poster); null until one is picked. */
   slug: string | null;
   /**
-   * The pager is on its first page, Home's apps page before the apps (Up next, each app as a card, and Add), where Home
-   * opens (`poc.html` v70). Only while there is an app; selecting any app leaves it, so a new app set up from the
-   * Templates page is the page Home lands on.
+   * Home is on the Shelf, its first page and where it opens (`poc.html` round 46: the messages pill, a poster per app,
+   * Recently added). Selecting any app leaves it for that app's Home page, so a new app set up from the Templates page
+   * is the page Home lands on; the page's back button and the dock's Home come back to it.
    */
   appsPage: boolean;
   /**
@@ -27,7 +28,7 @@ type HomeState = {
   shown: string | null;
   setFocused: (focused: boolean) => void;
   select: (slug: string) => void;
-  /** Onto the apps page. */
+  /** Back to the Shelf. */
   selectAppsPage: () => void;
   setInline: (inline: boolean) => void;
   setShown: (slug: string | null) => void;

@@ -3,10 +3,12 @@
 // Time switches, every field under its label, and "Say what it is." for an empty What. A to-do opens as its preview
 // first (tdView, round 45): To-do's band with only its name, ✕ and Edit; under it the tick and title, its notes, then
 // badges (when it's due, its list, a Work to-do's type), and "Show more"; Edit swaps in the form in place, and its ✕
-// and Save come back to the preview.
+// and Save come back to the preview. The preview floats as a card (round 46b); its form is a drawer from the bottom.
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react-native";
 import { StyleSheet } from "react-native";
+import { State } from "react-native-gesture-handler";
+import { fireGestureHandler, getByGestureTestId } from "react-native-gesture-handler/jest-utils";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 
 import { appConfigOf } from "@storelah/shared/templates/spec";
@@ -280,6 +282,37 @@ test("a to-do opens as its preview: To-do's band, its tick and title, its badges
   expect(onClose).toHaveBeenCalled();
 });
 
+test("the preview floats: a card with a 28 pt radius and no grab handle, closed by a swipe down, never a bottom drawer (round 46b)", async () => {
+  const onClose = draw("personal", { kind: "row", id: "p1" });
+  await screen.findByTestId("row-preview");
+  const card = screen.getByTestId("row-sheet");
+  expect(StyleSheet.flatten(card.props.style)).toMatchObject({
+    borderRadius: 28,
+    maxHeight: "100%",
+    transformOrigin: "left top",
+  });
+  expect(StyleSheet.flatten(card.props.style).borderTopLeftRadius).toBeUndefined();
+  // 16 in at the sides, 64 clear above and 150 under: its centre 43 above the screen's middle.
+  expect(StyleSheet.flatten(screen.getByTestId("row-sheet-frame").props.style)).toMatchObject({
+    paddingHorizontal: 16,
+    paddingTop: 64,
+    paddingBottom: 150,
+    justifyContent: "center",
+  });
+  // The band holds ✕, the app's name and Edit.
+  expect(screen.getByTestId("row-preview-close")).toBeTruthy();
+  expect(screen.getByTestId("row-preview-edit")).toBeTruthy();
+  await act(async () =>
+    fireGestureHandler(getByGestureTestId("row-sheet-swipe"), [
+      { state: State.BEGAN, translationY: 0 },
+      { state: State.ACTIVE, translationY: 40 },
+      { state: State.ACTIVE, translationY: 90 },
+      { state: State.END, translationY: 90 },
+    ]),
+  );
+  await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
+});
+
 test("Edit swaps in the form in place; its ✕ and Save come back to the preview, which still shows more; the scrim closes", async () => {
   const onClose = draw("personal", { kind: "row", id: "p1" });
   await screen.findByTestId("row-preview");
@@ -287,6 +320,9 @@ test("Edit swaps in the form in place; its ✕ and Save come back to the preview
   await edit();
   // One sheet throughout: the form is drawn in the preview's place.
   expect(screen.getAllByTestId("row-sheet")).toHaveLength(1);
+  // The form is a drawer from the bottom, as before: the screen's width, round only at its top.
+  expect(StyleSheet.flatten(screen.getByTestId("row-sheet").props.style)).toMatchObject({ borderTopLeftRadius: 28 });
+  expect(StyleSheet.flatten(screen.getByTestId("row-sheet").props.style).transformOrigin).toBeUndefined();
   expect(screen.getByText("Edit to-do")).toBeTruthy();
   expect(screen.queryByTestId("row-preview")).toBeNull();
   fireEvent.press(screen.getByLabelText("Back"));

@@ -33,6 +33,8 @@ jest.mock("@/lib/api/queries/templates", () => ({ useTemplates: jest.fn() }));
 jest.mock("@/lib/api/queries/apps", () => ({
   useApps: () => ({ data: undefined, isPending: true, isError: false, refetch: jest.fn() }),
   useAppBundle: () => ({ data: undefined, isPending: true, isError: false, refetch: jest.fn() }),
+  // Home opens on the Shelf, which reads the bundles of the apps its posters add to: none while the apps are read.
+  useAppBundles: () => [],
 }));
 
 const METRICS = { frame: { x: 0, y: 0, width: 390, height: 844 }, insets: { top: 47, bottom: 34, left: 0, right: 0 } };

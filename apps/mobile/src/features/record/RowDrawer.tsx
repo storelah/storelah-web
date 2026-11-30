@@ -4,8 +4,10 @@
 // (EntryDrawer). Other apps keep RecordSheet.
 //
 // A typed row of a table with a `data.view` opens as its preview first (`poc.html` v70 viewSheet, RowPreview), the same
-// in every template; Edit swaps in its edit form in place, in the same sheet (DrawerShell), and the form's ✕ and Save
-// come back to the preview; the dimmed background closes the sheet. A to-do's tick on the preview ticks it.
+// in every template. The preview floats (round 46b): a card grown out of the row that was tapped (DrawerShell `card`,
+// ui/FloatCard.tsx). Edit brings its edit form up from the bottom as a drawer, in the same shell, and the form's ✕ and
+// Save come back to the preview; the dimmed background closes either. A to-do's tick on the preview ticks it. A row
+// the app added and a locked row stay drawers.
 import { useRouter } from "expo-router";
 import { useState, type ComponentProps } from "react";
 import { StyleSheet, View } from "react-native";
@@ -325,7 +327,7 @@ function RowSheet({
     // A preview's table waits in the preview's shape, in the sheet the preview will fill.
     if (view && !why)
       return (
-        <DrawerShell onClose={onClose} testID="row-sheet">
+        <DrawerShell onClose={onClose} card testID="row-sheet">
           <PreviewSkeleton app={app} onClose={onClose} testID="row-drawer-loading" />
         </DrawerShell>
       );
@@ -394,8 +396,9 @@ function RowSheet({
     setEditing(false);
   };
   const model = rowView(view, row, { fields: col.fields as TableField[], app, table: col.label, today, now });
+  // The preview floats, a card grown out of the row that was tapped; Edit brings its form up from the bottom as a drawer.
   return (
-    <DrawerShell onClose={onClose} testID="row-sheet">
+    <DrawerShell onClose={onClose} card={!editing} testID="row-sheet">
       {editing ? (
         <EntrySheet
           slug={slug}

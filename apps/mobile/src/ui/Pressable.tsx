@@ -12,6 +12,7 @@ import Animated, { useAnimatedStyle, useReducedMotion, useSharedValue, withTimin
 import { scheduleOnRN } from "react-native-worklets";
 
 import { haptic, type HapticKind } from "./haptics";
+import { notePress } from "./last-press";
 import { PRESS_DIM, PRESS_IN, PRESS_OUT, PRESS_SCALE } from "./motion";
 
 /**
@@ -72,6 +73,8 @@ export function PressableScale({
   const pressed = useSharedValue(0);
   const [slop, setSlop] = useState(0);
 
+  // Its size, for where it is in the window as a press commits: a row's preview card grows out of it (./last-press.ts).
+  const size = useSharedValue({ width: 0, height: 0 });
   const commit = useCallback(() => {
     if (hapticKind) haptic[hapticKind]();
     onPress();
@@ -89,13 +92,17 @@ export function PressableScale({
         .onBegin(() => {
           pressed.set(withTiming(1, PRESS_IN));
         })
-        .onEnd((_e, success) => {
-          if (success) scheduleOnRN(commit);
+        .onEnd((e, success) => {
+          if (!success) return;
+          // Its rect in the window, from where the finger is on the screen and in it: noted before the press is heard.
+          const { width, height } = size.get();
+          if (width > 0) scheduleOnRN(notePress, { x: e.absoluteX - e.x, y: e.absoluteY - e.y, width, height });
+          scheduleOnRN(commit);
         })
         .onFinalize(() => {
           pressed.set(withTiming(0, PRESS_OUT));
         }),
-    [disabled, slop, testID, accessibilityLabel, pressed, commit],
+    [disabled, slop, testID, accessibilityLabel, pressed, commit, size],
   );
 
   const dim = reduced || feedback === "opacity";
@@ -106,11 +113,15 @@ export function PressableScale({
     return dim ? { opacity: 1 - (1 - PRESS_DIM) * p } : { transform: [{ scale: 1 - (1 - PRESS_SCALE) * p }] };
   });
 
-  const onLayout = useCallback((e: LayoutChangeEvent) => {
-    const { width, height } = e.nativeEvent.layout;
-    const next = Math.ceil(Math.max(0, (MIN_TARGET - Math.min(width, height)) / 2));
-    setSlop((prev) => (prev === next ? prev : next));
-  }, []);
+  const onLayout = useCallback(
+    (e: LayoutChangeEvent) => {
+      const { width, height } = e.nativeEvent.layout;
+      size.set({ width, height });
+      const next = Math.ceil(Math.max(0, (MIN_TARGET - Math.min(width, height)) / 2));
+      setSlop((prev) => (prev === next ? prev : next));
+    },
+    [size],
+  );
 
   const onAccessibilityAction = useCallback(
     (e: AccessibilityActionEvent) => {

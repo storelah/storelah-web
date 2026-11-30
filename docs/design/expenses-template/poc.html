@@ -1782,6 +1782,89 @@ table.ltable { table-layout: fixed; border-collapse: separate; border-spacing: 0
 .n-cal .cd.on { background: var(--surface); box-shadow: none; }
 .n-cal .cm { height: 8px; margin-top: 2px; align-items: center; }
 .ndot { width: 5px; height: 5px; border-radius: 50%; background: var(--ink-3i); }
+
+/* ---- Round 46 (founder, 26 Nov: "I like shelf design", Horizon's "6 new messages" sizing "as a badge on to the shelf",
+   the drawer "white bg like the homepage's and more minimalistic", rows as "Badge(Expenses) Nasi lemak RM 9.50 / 8:12 am").
+   Home is one white page: the wordmark, the messages pill, the shelf of posters, its dots, Recently added. ---- */
+:root { --shf-msg-bg: #eaf0ff; --shf-msg-ink: #0b3fc4; --shf-calm-bg: #f1f1f4; --shf-add-bg: #f3f3f6; --shf-add-line: #c4c6cf; --shf-dot: #c4c6cf; --shf-dot-on: #185aff; --shf-tick: #d4d4d8; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --shf-msg-bg: #16224a; --shf-msg-ink: #b9ccff; --shf-calm-bg: #1f1f22; --shf-add-bg: #1b1b1e; --shf-add-line: #3d3d43; --shf-dot: #3d3d43; --shf-dot-on: #7ea2ff; --shf-tick: #47474e; } }
+:root[data-theme="dark"] { --shf-msg-bg: #16224a; --shf-msg-ink: #b9ccff; --shf-calm-bg: #1f1f22; --shf-add-bg: #1b1b1e; --shf-add-line: #3d3d43; --shf-dot: #3d3d43; --shf-dot-on: #7ea2ff; --shf-tick: #47474e; }
+.hsheet:has(.wm) .hhead { padding-left: 20px; padding-right: 20px; }
+.hslide[data-app="apps"] .hpage { display: block; padding: 0; }
+.hslide[data-app="apps"] .hp-panel { margin: 0; padding: 0 20px; background: none; border-radius: 0; }
+.hslide[data-app="apps"] .dofirst { margin-top: 6px; }
+/* the messages pill: Shelf's pill at Horizon's type size (32 px, 600, -0.035em); the whole pill is the target */
+.shf-msg { display: inline-flex; align-items: center; gap: 4px; max-width: 100%; min-height: 60px; padding: 0 12px 0 24px; border: 0; border-radius: 30px; background: var(--shf-msg-bg); color: var(--shf-msg-ink); font: 600 32px/38px var(--font); letter-spacing: -.035em; white-space: nowrap; cursor: pointer; }
+.shf-msg svg { flex: none; width: 30px; height: 30px; stroke-width: 2; }
+.shf-msg.calm { background: var(--shf-calm-bg); color: var(--ink-2); }
+.shf-msg:active { transform: scale(.98); }
+.shf-msg:focus-visible, .po-open:focus-visible, .poster .ac-act:focus-visible, .poster.add:focus-visible, .shf-rh:focus-visible, .rr:focus-visible, .hbk:focus-visible, .shf-dots button:focus-visible { outline: 2px solid var(--brand-ink); outline-offset: 2px; }
+.sk.shf-msg-sk { display: block; width: 286px; height: 60px; border-radius: 30px; }
+/* the shelf: tall posters in a sideways snap row, the next always peeking in */
+.shelf { position: relative; display: flex; gap: 12px; overflow-x: auto; scroll-snap-type: x mandatory; padding: 16px 20px 6px; scrollbar-width: none; overscroll-behavior-x: contain; }
+.shelf::-webkit-scrollbar { display: none; }
+.poster { position: relative; isolation: isolate; overflow: hidden; flex: none; display: flex; flex-direction: column; align-items: stretch; box-sizing: border-box; width: 284px; height: 404px; padding: 22px; border: 0; border-radius: 38px; scroll-snap-align: center; background: var(--pb); color: var(--pi); font: inherit; text-align: left; }
+.poster::before { content: ""; position: absolute; z-index: -1; right: -110px; top: -110px; width: 330px; height: 330px; border-radius: 50%; background: radial-gradient(circle, var(--r1) 0 30%, var(--r2) 30% 46%, var(--r3) 46% 64%, var(--r4) 64% 82%, transparent 82%); }
+.po-nm { align-self: flex-start; margin: -4px 0 0 -6px; padding: 8px 14px; border-radius: 18px; background: var(--pc); color: var(--pci); font: 700 20px/24px var(--font); }
+.po-big { margin-top: auto; font: 800 68px/.9 var(--font); letter-spacing: -.04em; white-space: nowrap; }
+.po-big.long { font-size: 46px; }
+.po-lbl { margin-top: 6px; font: 600 20px/24px var(--font); }
+.po-acts { display: flex; gap: 8px; margin-top: 20px; }
+.poster .ac-act { flex: 1; min-width: 0; height: 52px; margin: 0; gap: 4px; padding: 0 14px 0 18px; border: 0; border-radius: 26px; background: #ffffff; color: var(--pbtn); font: 700 15px/20px var(--font); cursor: pointer; }
+.po-open { flex: none; height: 52px; padding: 0 17px; border: 0; border-radius: 26px; background: var(--pbtn); color: #ffffff; font: 700 15px/20px var(--font); cursor: pointer; }
+.poster .ac-act:active, .po-open:active, .poster.add:active { transform: scale(.97); }
+.poster.add { width: 220px; align-items: center; justify-content: center; gap: 16px; background: var(--shf-add-bg); color: var(--ink); border: 2px dashed var(--shf-add-line); font: 700 20px/24px var(--font); cursor: pointer; }
+.poster.add::before { display: none; }
+.poster.add .add-stk { display: block; width: 72px; height: 72px; flex: none; overflow: visible; }
+.shf-dots { display: flex; justify-content: center; padding: 6px 0 0; }
+.shf-dots button { display: grid; place-items: center; height: 28px; padding: 0 3px; border: 0; background: none; cursor: pointer; }
+.shf-dots i { width: 6px; height: 6px; border-radius: 3px; background: var(--shf-dot); transition: width .2s ease, background-color .2s ease; }
+.shf-dots button[aria-current="true"] i { width: 16px; background: var(--shf-dot-on); }
+@media (prefers-reduced-motion: reduce) { .shf-dots i { transition: none; } }
+/* Recently added: one list across every template. Line 1: the app's badge (its poster's colours), the title, the value;
+   line 2, from the row's left edge: when it was added. */
+.shf-rc { padding: 6px 20px 112px; }
+.shf-rhh { margin: 0; }
+.shf-rh { display: inline-flex; align-items: center; gap: 2px; min-height: 44px; padding: 0; border: 0; background: none; color: var(--ink); font: 700 15px/20px var(--font); cursor: pointer; }
+.shf-rh svg { width: 18px; height: 18px; }
+.rr { padding: 12px 0; border-top: 1px solid var(--line); cursor: pointer; }
+.rr-1 { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.rr-b { flex: none; height: 24px; padding: 0 10px; border-radius: 12px; font: 700 13px/24px var(--font); }
+.rr-t { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font: 600 16px/22px var(--font); color: var(--ink); }
+.rr-v { flex: none; font: 600 15px/22px var(--font); color: var(--ink); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.rr-2 { margin-top: 4px; font: 400 13px/18px var(--font); color: var(--ink-3); }
+.rr-none { padding: 14px 0; border-top: 1px solid var(--line); font: 400 15px/20px var(--font); color: var(--ink-3); }
+.sheet-up.rall { grid-template-columns: minmax(0, 1fr); }
+.rall .wlist-body { min-width: 0; padding: 0 4px 24px; }
+.rall .rr:first-child { border-top: 0; }
+/* a template's Home page is a pushed screen now: back, then its name */
+.hrow:has(.hbk) { align-items: center; }
+.hbk { position: relative; flex: none; display: grid; place-items: center; width: 44px; height: 44px; border: 0; border-radius: 50%; background: var(--surface); color: var(--ink); cursor: pointer; }
+/* the Messages sheet, white and minimal: one flat list, one line a row (a small tick, the title, the when or how much) */
+.sheet-up.wlist { background: var(--bg); }
+.wlist .wlist-body { padding: 0 4px 24px; }
+.wlist .w-row + .w-row { border-top: 1px solid var(--line); }
+.wlist .w-row-front { grid-template-columns: 38px minmax(0, 1fr) auto; align-items: center; gap: 0; min-height: 52px; padding: 0; background: var(--bg); }
+.wlist .w-tick { margin: 0 0 0 -12px; }
+.wlist .w-tick i { width: 20px; height: 20px; box-shadow: inset 0 0 0 1px var(--shf-tick); }
+.wlist .w-tick svg { width: 11px; height: 11px; }
+.wlist .w-tick.on i { box-shadow: none; }
+.wlist .w-title { min-height: 44px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--ink); font: 500 17px/22px var(--font); }
+.wlist .w-r { padding-left: 12px; white-space: nowrap; font: 400 15px/20px var(--font); color: var(--ink-3); font-variant-numeric: tabular-nums; }
+.wlist .w-more { width: 32px; height: 32px; }
+
+/* ---- Round 46b (founder, 26 Nov, on v63) ---- */
+/* Messages: grouped by app again, the group's head being that app's badge (as Recently added's rows), nothing else */
+.wlist .w-gh { display: flex; margin: 18px 0 0; padding: 0 0 6px; }
+.wlist .w-gh:first-child { margin-top: 2px; }
+/* A preview is a card at reading height, not a bottom drawer ("a drawer may not be the best option for the height of
+   this component"): it grows out of the tapped row and rests a little above the middle, over the dimmed page. Long
+   content scrolls inside; the band with Close and Edit stays put. */
+.sheet-up.sv.sv-card { left: 16px; right: 16px; top: 64px; bottom: 150px; margin: auto; height: fit-content; max-height: calc(100% - 214px); border-radius: 28px; padding-bottom: 20px; box-shadow: 0 24px 60px rgba(0, 0, 0, .28), 0 2px 8px rgba(0, 0, 0, .12), 0 0 0 1px var(--line); overscroll-behavior: contain; }
+.sv-card .sv-band { position: sticky; top: 0; z-index: 2; touch-action: none; cursor: grab; }
+.sv-card .sv-band .grab { display: none; }
+.sv-card .sv-band .tv-bar { margin-top: 0; }
+@media (max-width: 500px) { .sheet-up.sv.sv-card { border-radius: 28px; } }
 </style>
 <div class="stage">
   <div class="device">
@@ -2364,6 +2447,28 @@ table.ltable { table-layout: fixed; border-collapse: separate; border-spacing: 0
   // Each entry: its name; its Today tiles; its items for Today's card (each with its words, its View label, an optional
   // tick and where it opens); its Notifications rows; its Home card (figure, caption, add button); its Templates card.
   // Today, Edit, Notifications, Home's cards and the Templates page all read this list.
+  // Round 46: Home's words for a moment. Added: "8:12 am", "8:05 am, yesterday", "8:15 am, last Friday", "8:15 am, 7th Jan"
+  // (the founder's colon and ordinal, on Home and in Messages only). Due: "Due today, 8 pm", "Due 8 pm, 7th Jan", "Overdue, 13th Nov".
+  const nth = (d) => `${d}${d % 10 === 1 && d !== 11 ? "st" : d % 10 === 2 && d !== 12 ? "nd" : d % 10 === 3 && d !== 13 ? "rd" : "th"}`;
+  const clk = (h, m, full) => `${h % 12 || 12}${full || m ? `:${String(m).padStart(2, "0")}` : ""} ${h < 12 ? "am" : "pm"}`;
+  const day0 = (x) => new Date(x.getFullYear(), x.getMonth(), x.getDate());
+  const WDAY = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+  // Round 46b: one helper, the day first, then the time: "Added today, 12:40 pm", "Added yesterday, 9:15 pm",
+  // "Added last Friday, 8:15 am", "Added 7th Jan, 8:15 am"; "Due today, 8 pm", "Due tomorrow, 8 pm", "Due 7th Jan, 8 pm".
+  function dayFirst(lead, d, t) {
+    const days = Math.round((day0(d) - day0(TODAY)) / DAY), dm = `${nth(d.getDate())} ${MON[d.getMonth()]}`;
+    const day = days === 0 ? "today" : days === 1 ? "tomorrow" : days === -1 ? "yesterday" : days < 0 && days >= -7 ? `last ${WDAY[d.getDay()]}` : dm;
+    return `${lead} ${day}${t ? `, ${t}` : ""}`;
+  }
+  const addedWord = (d) => dayFirst("Added", d, clk(d.getHours(), d.getMinutes(), true));
+  function dueWord(x) {
+    if (x.done) return "Done";
+    if (!x.date) return "";
+    if (day0(x.date) < day0(TODAY)) return `Overdue, ${nth(x.date.getDate())} ${MON[x.date.getMonth()]}`;
+    return dayFirst("Due", x.date, x.time ? clk(...x.time.split(":").map(Number)) : "");
+  }
+  // a template with no poster of its own takes storelah's blue
+  const POSTER0 = { bg: "#185aff", ink: "#ffffff", chip: "#000c3e", chipInk: "#ffffff", btn: "#000c3e", rings: ["#dbe6ff", "#a9c2ff", "#6f97ff", "#3b72ff"] };
   const TEMPLATES = [
     {
       id: "expenses", name: "Expenses", homeCard: true, page: true, openAct: "open", icon: () => APP_ICON.expenses,
@@ -2377,14 +2482,14 @@ table.ltable { table-layout: fixed; border-collapse: separate; border-spacing: 0
       // the templates: 0 late, 1 a status, 2 today, 3 tomorrow.
       items: () => {
         const n = current(), out = [], view = "View spending";
-        if (n.ts > 0 && n.ts >= n.limit - 0.005) out.push(n.ts > n.limit + 0.5 ? { key: "exp-limit", rank: 1, title: "You're over today's limit", when: `By RM ${rmShort(n.ts - n.limit)}`, late: true, view, open: () => showIn({ app: "expenses", spot: "today" }) } : { key: "exp-limit", rank: 1, title: "You've hit today's limit", when: "", view, open: () => showIn({ app: "expenses", spot: "today" }) });
-        else if (n.ts > 0 && n.ts >= n.limit * 0.75) out.push({ key: "exp-near", rank: 1, title: "Close to today's limit", when: "", view, open: () => showIn({ app: "expenses", spot: "today" }) });
+        if (n.ts > 0 && n.ts >= n.limit - 0.005) out.push(n.ts > n.limit + 0.5 ? { key: "exp-limit", rank: 1, title: "You're over today's limit", when: `By RM ${rmShort(n.ts - n.limit)}`, t: "Over today's limit", r: `RM ${rmShort(n.ts - n.limit)}`, late: true, view, open: () => showIn({ app: "expenses", spot: "today" }) } : { key: "exp-limit", rank: 1, title: "You've hit today's limit", when: "", t: "Today's limit reached", r: "Today", view, open: () => showIn({ app: "expenses", spot: "today" }) });
+        else if (n.ts > 0 && n.ts >= n.limit * 0.75) out.push({ key: "exp-near", rank: 1, title: "Close to today's limit", when: "", r: `RM ${rmShort(Math.max(0, n.limit - n.ts))} left`, view, open: () => showIn({ app: "expenses", spot: "today" }) });
         if (Math.round(n.limit) < Math.round(n.plan)) {
           const over = n.hist - (n.pool - n.plan * (n.L - todayI()));
-          out.push({ key: "exp-plan", rank: 1, title: `RM ${Math.max(1, Math.round(over)).toLocaleString("en")} over plan so far`, when: "Plan", view, open: () => showIn({ app: "expenses", spot: "plan" }) });
+          out.push({ key: "exp-plan", rank: 1, title: `RM ${Math.max(1, Math.round(over)).toLocaleString("en")} over plan so far`, when: "Plan", t: "Over plan so far", r: `RM ${Math.max(1, Math.round(over)).toLocaleString("en")}`, view, open: () => showIn({ app: "expenses", spot: "plan" }) });
         }
         const bills = (calItems(0).get(isoOf(TODAY)) || []).filter((i) => i.type === "out");
-        out.push(...bills.map((i, k) => ({ key: `bill${k}`, rank: 2.5, name: i.what, title: `${i.what} RM ${rmShort(Math.abs(i.amount))}`, when: "Commitments · leaves today", view: "View commitment", open: () => showIn({ app: "expenses", day: isoOf(TODAY), name: i.what }) })));
+        out.push(...bills.map((i, k) => ({ key: `bill${k}`, rank: 2.5, name: i.what, title: `${i.what} RM ${rmShort(Math.abs(i.amount))}`, when: "Commitments · leaves today", t: `${i.what} leaves today`, r: `RM ${rmShort(Math.abs(i.amount))}`, view: "View commitment", open: () => showIn({ app: "expenses", day: isoOf(TODAY), name: i.what }) })));
         return out;
       },
       notes: (push) => { const T = isoOf(TODAY), end = addDays(TODAY, 14);
@@ -2424,6 +2529,9 @@ table.ltable { table-layout: fixed; border-collapse: separate; border-spacing: 0
       card: (ti) => { const n = current(), left = Math.max(0, n.limit - n.ts); return { fig: `RM ${rmShort(Math.floor(left))}`, sub: "left today", act: `<button type="button" class="ac-act" data-act="df-log" ${ti}><span>Add a spend</span>${I.plus}</button>` }; },
       tpl: { say: "Your pay month, what's left today and every spend.", to: "template" },
       // the foot of its Home page: every spend, newest first; the count opens Data
+      // Home's shelf (round 46): the poster's colours, which its badge in Recently added shares, and its rows there
+      poster: { bg: "#0077b6", ink: "#ffffff", chip: "#03045e", chipInk: "#ffffff", btn: "#03045e", rings: ["#caf0f8", "#90e0ef", "#00b4d8", "#0a86c4"] },
+      recent: () => S.entries.map((e) => ({ title: e.what, value: `RM ${rm2(e.amount)}`, added: tdAt(e.date, e.at || "12:00"), ord: e.seq, fresh: e.fresh, attrs: `data-act="row-open" data-kind="spend" data-seq="${e.seq}"` })),
       receipt: { title: "Recently added", count: () => S.entries.length, where: "Spending", open: () => openApp("data", 0) },
     },
     {
@@ -2437,7 +2545,7 @@ table.ltable { table-layout: fixed; border-collapse: separate; border-spacing: 0
       items: () => {
         const of = (st) => S.td.items.filter((x) => !x.done && tdInSet(x, st)).sort(tdByWhen);
         const short = (d) => `${d.getDate()} ${MONTH[d.getMonth()].slice(0, 3)}`;
-        const it = (x, rank, when, late) => ({ key: `td${x.id}`, rank, id: x.id, tick: x.id, title: x.what, when, late, view: "View to-do", open: () => showIn({ app: "todo", id: x.id }) });
+        const it = (x, rank, when, late) => ({ key: `td${x.id}`, rank, id: x.id, tick: x.id, title: x.what, when, r: dueWord(x), late, view: "View to-do", open: () => showIn({ app: "todo", id: x.id }) });
         const today = of("today"), out = of("overdue").map((x) => it(x, 0, `Overdue since ${short(x.date)}`, true));
         if (today.length) out.push(...today.map((x) => it(x, 2, x.time ? `Due today, ${tdTime(x.time)}` : "Due today")));
         else out.push(...of("tomorrow").map((x) => it(x, 3, x.time ? `Tomorrow, ${tdTime(x.time)}` : "Due tomorrow")));
@@ -2458,6 +2566,8 @@ table.ltable { table-layout: fixed; border-collapse: separate; border-spacing: 0
         return { fig: `${weekLeft}`, sub: "this week", act: `<button type="button" class="ac-act" data-act="td-log" ${ti}><span>Add a to-do</span>${I.plus}</button>` };
       },
       tpl: { say: "Work and personal to-dos, a week at a time.", to: "todoTpl" },
+      poster: { bg: "#ffb627", ink: "#3d1a00", chip: "#3d1a00", chipInk: "#ffffff", btn: "#3d1a00", rings: ["#cc5803", "#e2711d", "#ff9505", "#ffa716"] },
+      recent: () => S.td.items.map((x) => ({ title: x.what, value: dueWord(x), added: x.added, ord: x.id, attrs: `data-act="td-edit" data-id="${x.id}"` })),
       receipt: { title: "Recently added", count: () => S.td.items.length, where: "To-do's Data", open: () => { S.nav = "apps"; S.stack = ["home", "todo"]; S.td.tab = "data"; S.td.set = null; S.td.q = ""; render("fwd"); view.scrollTop = 0; } },
     },
   ];
@@ -2533,30 +2643,41 @@ table.ltable { table-layout: fixed; border-collapse: separate; border-spacing: 0
   }
   function doFirst(preview) {
     const ti = preview ? 'tabindex="-1"' : "";
+    // round 46: with no apps the pill has nothing to count; the shelf's Add poster is the one way in
+    if (!preview && !TEMPLATES.some((t) => !S.gone.has(t.id))) return "";
     // No apps at all: the band stays, with one card that says what fills it; the Apps grid's Add tile just below is
     // the one way in (v52: one ask, not two)
     if (!preview && !TEMPLATES.some((t) => !S.gone.has(t.id))) return `<section class="dofirst none" aria-label="Messages"><div class="un-hrow"><h2 class="un-h">Messages</h2></div><div class="un-card"><p class="un-clear">Add an app to see your day here.</p></div></section>`;
     const row = `<div class="un-hrow"><h2 class="un-h">Today</h2><span class="un-acts"><button type="button" class="un-all un-edit" data-act="today-edit" aria-label="Edit Today" ${ti}>Edit</button><button type="button" class="un-all" data-act="un-all" data-tab="today" ${ti}>See all${I.chevR(16)}</button></span></div>`;
     if (S.dfLoad && !preview) {
       if (!dfLoadTimer) dfLoadTimer = setTimeout(() => { dfLoadTimer = 0; S.dfLoad = false; dfEase(() => { const p = view.querySelector(".hp-panel"); if (p) p.innerHTML = doFirst(false); }); }, 700);
-      return `<section class="dofirst load wv" aria-label="Messages, loading" aria-busy="true"><div class="un-hrow" aria-hidden="true"><i class="sk uh"></i></div><div class="un-card" aria-hidden="true"><i class="sk m"></i><i class="sk t"></i></div></section>`;
+      return `<section class="dofirst load wv" aria-label="Messages, loading" aria-busy="true"><i class="sk shf-msg-sk" aria-hidden="true"></i></section>`;
     }
     return wBand(preview);
   }
+  // Round 46: Home is the Shelf. The messages pill, one poster per installed template (from TEMPLATES: its palette, its
+  // figure and label, its one-tap add and Open), "Add an app" as the last poster, the shelf's dots, then Recently added.
   function appsGrid(preview) {
-    const ti = preview ? 'tabindex="-1"' : "", n = current(), left = Math.max(0, n.limit - n.ts);
-    // To-do's card: the to-dos left this week, and an add, as Expenses' card (review 1: the band alone holds today)
-    const wk0 = isoOf(tdWeekStart(0)), wk1 = isoOf(addDays(tdWeekStart(0), 6));
-    const weekLeft = S.gone.has("todo") ? 0 : S.td.items.filter((x) => !x.done && x.date && isoOf(x.date) >= wk0 && isoOf(x.date) <= wk1).length;
-    const card = (app, fig, sub, act) => `<div class="appcard ${app}" ${tplOf(app).palette ? `style="${tplOf(app).palette}"` : ""}><button type="button" class="ac-open" data-act="${tplOf(app).openAct}" data-app="${app}" aria-label="Open ${HOME_NAME[app]}" ${ti}></button><span class="ac-top">${tplOf(app).icon()}<b>${HOME_NAME[app]}</b></span><span class="ac-fig ${fig.length > 6 ? "long" : ""}">${fig}<small>${sub}</small></span>${act}</div>`;
-    const expAct = `<button type="button" class="ac-act" data-act="df-log" ${ti}><span>Add a spend</span>${I.plus}</button>`;
-    const tdAct = `<button type="button" class="ac-act" data-act="td-log" ${ti}><span>Add a to-do</span>${I.plus}</button>`;
-    // Add an app: a plain tile the size of the cards beside it, a quiet fill, a sticker from a free set and its words
-    // (founder, 18 Nov: "i want the sticker filled here too … Find one on the internet that is free to use").
-    const nCards = TEMPLATES.filter((t) => t.homeCard && !S.gone.has(t.id)).length;
-    const add = `<button type="button" class="appcard add ${nCards % 2 ? "sq" : ""}" data-act="tpl-browse" ${ti}><span class="chg-go" aria-hidden="true">${I.chevR(16)}</span>${sticker("add-stk", "plus")}<span class="add-tx"><b>Add an app</b><small>Pick a template</small></span></button>`;
-    return `<div class="hp-panel">${doFirst(preview)}</div><div class="apps-hrow"><h2 class="apps-h">Apps</h2></div>
-      <div class="appcards">${TEMPLATES.filter((t) => t.homeCard && !S.gone.has(t.id)).map((t) => { const c = t.card(ti); return card(t.id, c.fig, c.sub, c.act); }).join("")}${add}</div>`;
+    const ti = preview ? 'tabindex="-1"' : "", live = TEMPLATES.filter((t) => t.homeCard && !S.gone.has(t.id));
+    const poster = (t) => {
+      const c = t.card(ti), p = t.poster || POSTER0;
+      return `<div class="poster" data-app="${t.id}" role="group" aria-label="${esc(t.name)}" style="--pb:${p.bg};--pi:${p.ink};--pc:${p.chip};--pci:${p.chipInk};--pbtn:${p.btn};--r1:${p.rings[0]};--r2:${p.rings[1]};--r3:${p.rings[2]};--r4:${p.rings[3]}"><span class="po-nm">${esc(t.name)}</span><div class="po-big ${c.fig.length > 6 ? "long" : ""}">${c.fig}</div><div class="po-lbl">${c.sub}</div><div class="po-acts">${c.act}<button type="button" class="po-open" data-act="shelf-open" data-app="${t.id}" aria-label="Open ${esc(t.name)}" ${ti}>Open</button></div></div>`;
+    };
+    const add = `<button type="button" class="poster add" data-act="tpl-browse" ${ti}>${sticker("add-stk", "plus")}<span>Add an app</span></button>`;
+    const names = [...live.map((t) => t.name), "Add an app"];
+    const dots = names.length < 2 ? "" : `<div class="shf-dots" role="group" aria-label="Apps">${names.map((nm, i) => `<button type="button" data-act="shelf-dot" data-i="${i}" aria-label="${esc(nm)}" aria-current="${i === 0}" ${ti}><i></i></button>`).join("")}</div>`;
+    return `<div class="hp-panel">${doFirst(preview)}</div><div class="shelf" id="${preview ? "" : "shelf"}">${live.map(poster).join("")}${add}</div>${dots}${recentHome()}`;
+  }
+  // Recently added: every template's rows in one list, newest first
+  const recentAll = () => TEMPLATES.filter((t) => !S.gone.has(t.id) && t.recent).flatMap((t) => t.recent().map((r) => ({ ...r, app: t }))).sort((x, y) => y.added - x.added || y.ord - x.ord);
+  // an app's badge: its name in its poster's colours (Recently added's rows, the Messages sheet's groups)
+  const appBadge = (t) => { const p = t.poster || POSTER0; return `<span class="rr-b" style="background:${p.bg};color:${p.ink}">${esc(t.name)}</span>`; };
+  const recentRow = (r) => { const when = addedWord(r.added);
+    return `<div class="rr ${r.fresh ? "fresh" : ""}" role="button" tabindex="0" ${r.attrs || ""} aria-label="${esc([r.app.name, r.title, r.value, when].filter(Boolean).join(", "))}"><div class="rr-1">${appBadge(r.app)}<span class="rr-t">${esc(r.title)}</span>${r.value ? `<span class="rr-v">${esc(r.value)}</span>` : ""}</div><div class="rr-2">${when}</div></div>`; };
+  function recentHome() {
+    const xs = recentAll(), n = xs.length;
+    if (!TEMPLATES.some((t) => !S.gone.has(t.id) && t.recent)) return `<section class="shf-rc"></section>`;
+    return `<section class="shf-rc" aria-label="Recently added"><h2 class="shf-rhh"><button type="button" class="shf-rh" data-act="recent-all" aria-label="Recently added, all ${n}"${n ? "" : " disabled"}>Recently added · ${n} ${I.chevR(18)}</button></h2><div id="recent-home">${n ? xs.slice(0, 6).map(recentRow).join("") : `<div class="rr-none">Nothing yet</div>`}</div></section>`;
   }
   // Remind me: the item leaves Up next for that long (here, until Undo), as a pull-down menu under the card's button
   // (over it, when the dock would cover it).
@@ -2841,7 +2962,7 @@ table.ltable { table-layout: fixed; border-collapse: separate; border-spacing: 0
   function viewSheet(o) {
     const open = !!(S.sheet && S.sheet.more), lines = (o.rows || []).filter(Boolean), badges = (o.badges || []).filter((b) => b && b[0]);
     return `<div class="scrim" data-act="close"></div>
-      <div class="sheet-up read sv ${o.theme || ""}" role="dialog" aria-modal="true" aria-label="${o.label}">
+      <div class="sheet-up read sv sv-card ${o.theme || ""}" role="dialog" aria-modal="true" aria-label="${o.label}">
         <div class="sv-band ${o.app}">
           <span class="grab" aria-hidden="true"></span>
           <div class="tv-bar"><button type="button" class="x-btn sv-x" data-act="close" aria-label="Close">${I.close(16)}</button><span class="sv-app">${o.appName}</span><button type="button" class="tv-edit sv-edit" ${o.edit}>Edit</button></div>
@@ -3121,7 +3242,7 @@ table.ltable { table-layout: fixed; border-collapse: separate; border-spacing: 0
   const pageCards = (app, preview) => {
     if (app === "apps") return appsGrid(preview);
     const sum = (h) => (preview ? "" : `<div class="hsum">${h}</div>`);
-    return app === "todo" ? sum(tdSummary(true)) + tdWeekCard(preview) : (() => { const n = current(); return sum(pmSum(0, true)) + todayCard(n, preview) + dailyCard(n, preview); })();
+    return app === "todo" ? sum(tdSummary(true)) + tdWeekCard(preview) : (() => { const n = current(); return sum(pmSum(0, true)) + (preview ? todayCard(n, preview) : "") + dailyCard(n, preview); })();
   };
   // storelah's logo, the repo's own wordmark (round 40; founder: "Not capital s, inconsistent font"): lowercase by design,
   // Manrope SemiBold outlines with the sphere for its "o". The light file on light, the reverse file on dark.
@@ -3130,10 +3251,10 @@ table.ltable { table-layout: fixed; border-collapse: separate; border-spacing: 0
   const wordmark = (p) => `<svg class="wm-l" viewBox="80 -1470 7908 1561" aria-hidden="true" focusable="false"><defs><linearGradient id="${p}sph-body" gradientUnits="userSpaceOnUse" x1="0.6364" y1="-0.1100" x2="0.3636" y2="1.1300" gradientTransform="translate(1951.00 -1321.00) scale(1412)"><stop offset="0.0000" stop-color="#010314"/><stop offset="0.2692" stop-color="#010314"/><stop offset="0.3154" stop-color="#010419"/><stop offset="0.3615" stop-color="#010726"/><stop offset="0.4077" stop-color="#000A34"/><stop offset="0.4385" stop-color="#000C3E"/><stop offset="0.4538" stop-color="#01114A"/><stop offset="0.4654" stop-color="#041B63"/><stop offset="0.4731" stop-color="#082782"/><stop offset="0.4808" stop-color="#0D37AA"/><stop offset="0.4885" stop-color="#1247D0"/><stop offset="0.4946" stop-color="#1550E6"/><stop offset="0.5000" stop-color="#185AFF"/><stop offset="0.5077" stop-color="#185AFE"/><stop offset="0.5192" stop-color="#1658FB"/><stop offset="0.5346" stop-color="#1353F3"/><stop offset="0.5538" stop-color="#0E4CE6"/><stop offset="0.5769" stop-color="#0844D8"/><stop offset="0.6077" stop-color="#043ECE"/><stop offset="0.6538" stop-color="#043ECD"/><stop offset="0.7308" stop-color="#043BC5"/><stop offset="0.8077" stop-color="#0437B9"/><stop offset="0.8846" stop-color="#0434AF"/><stop offset="0.9615" stop-color="#0432AA"/><stop offset="1.0000" stop-color="#0432AA"/></linearGradient><radialGradient id="${p}sph-shade" gradientUnits="userSpaceOnUse" cx="0.5" cy="0.5" r="0.5" gradientTransform="translate(1951.00 -1321.00) scale(1412)"><stop offset="0" stop-color="#010314" stop-opacity="0.000"/><stop offset="0.75" stop-color="#010314" stop-opacity="0.000"/><stop offset="0.8125" stop-color="#010314" stop-opacity="0.039"/><stop offset="0.875" stop-color="#010314" stop-opacity="0.125"/><stop offset="0.9375" stop-color="#010314" stop-opacity="0.211"/><stop offset="1" stop-color="#010314" stop-opacity="0.250"/></radialGradient></defs><path fill="#0A0A0A" d="M553 29Q356 29 232.0 -58.0Q108 -145 80 -303L294 -336Q314 -252 386.5 -203.5Q459 -155 567 -155Q665 -155 720.5 -195.0Q776 -235 776 -305Q776 -346 756.5 -371.5Q737 -397 675.0 -420.0Q613 -443 486 -477Q347 -513 265.5 -554.5Q184 -596 149.5 -651.5Q115 -707 115 -786Q115 -884 167.0 -957.0Q219 -1030 313.5 -1070.0Q408 -1110 535 -1110Q659 -1110 756.0 -1071.0Q853 -1032 913.0 -960.5Q973 -889 985 -793L771 -754Q760 -832 698.0 -877.0Q636 -922 537 -926Q442 -930 383.0 -894.5Q324 -859 324 -797Q324 -761 346.5 -736.0Q369 -711 434.0 -688.0Q499 -665 626 -633Q762 -598 842.0 -555.5Q922 -513 956.5 -454.5Q991 -396 991 -313Q991 -153 874.5 -62.0Q758 29 553 29Z M1790 0Q1688 20 1590.0 17.0Q1492 14 1415.0 -21.0Q1338 -56 1299 -131Q1264 -198 1261.5 -267.5Q1259 -337 1259 -425V-1380H1469V-435Q1469 -370 1470.5 -322.0Q1472 -274 1491 -241Q1527 -179 1605.5 -170.5Q1684 -162 1790 -177ZM1052 -912V-1080H1790V-912Z"/><g id="${p}sph"><circle cx="2657.00" cy="-615.00" r="706.00" fill="url(#${p}sph-body)"/><circle cx="2657.00" cy="-615.00" r="706.00" fill="url(#${p}sph-shade)"/></g><path fill="#0A0A0A" d="M3584 0V-1080H3770V-818L3744 -852Q3764 -904 3796.0 -947.5Q3828 -991 3870 -1019Q3911 -1049 3961.5 -1065.5Q4012 -1082 4065.0 -1085.5Q4118 -1089 4167 -1080V-884Q4114 -898 4049.5 -892.0Q3985 -886 3931 -851Q3880 -818 3850.5 -771.0Q3821 -724 3808.0 -666.5Q3795 -609 3795 -545V0Z M4776 30Q4615 30 4493.5 -40.5Q4372 -111 4304.5 -237.5Q4237 -364 4237 -531Q4237 -708 4303.5 -838.0Q4370 -968 4489.0 -1039.0Q4608 -1110 4766 -1110Q4931 -1110 5047.0 -1033.5Q5163 -957 5220.5 -816.0Q5278 -675 5266 -481H5057V-557Q5055 -745 4985.5 -835.0Q4916 -925 4774 -925Q4617 -925 4538.0 -826.0Q4459 -727 4459 -540Q4459 -362 4538.0 -264.5Q4617 -167 4766 -167Q4864 -167 4935.5 -211.5Q5007 -256 5047 -339L5252 -274Q5189 -129 5061.0 -49.5Q4933 30 4776 30ZM4391 -481V-644H5162V-481Z M5470 0V-1470H5679V0Z M6244 30Q6124 30 6043.0 -14.5Q5962 -59 5920.5 -132.5Q5879 -206 5879 -294Q5879 -376 5908.0 -438.0Q5937 -500 5994.0 -543.5Q6051 -587 6134 -614Q6206 -635 6297.0 -651.0Q6388 -667 6488.5 -681.0Q6589 -695 6688 -709L6612 -667Q6614 -794 6558.5 -855.5Q6503 -917 6368 -917Q6283 -917 6212.0 -877.5Q6141 -838 6113 -747L5918 -807Q5958 -946 6070.5 -1028.0Q6183 -1110 6370 -1110Q6515 -1110 6622.5 -1060.5Q6730 -1011 6780 -904Q6806 -851 6812.0 -792.0Q6818 -733 6818 -665V0H6633V-247L6669 -215Q6602 -91 6498.5 -30.5Q6395 30 6244 30ZM6281 -141Q6370 -141 6434.0 -172.5Q6498 -204 6537.0 -253.0Q6576 -302 6588 -355Q6605 -403 6607.5 -463.0Q6610 -523 6610 -559L6678 -534Q6579 -519 6498.0 -507.0Q6417 -495 6351.5 -483.5Q6286 -472 6235 -456Q6192 -441 6158.5 -420.0Q6125 -399 6105.5 -369.0Q6086 -339 6086 -296Q6086 -254 6107.0 -218.5Q6128 -183 6171.0 -162.0Q6214 -141 6281 -141Z M7796 0V-531Q7796 -594 7785.5 -660.5Q7775 -727 7745.5 -784.0Q7716 -841 7662.5 -876.0Q7609 -911 7523 -911Q7467 -911 7417.0 -892.5Q7367 -874 7329.5 -833.0Q7292 -792 7270.5 -725.0Q7249 -658 7249 -562L7119 -611Q7119 -758 7174.0 -870.5Q7229 -983 7332.0 -1046.0Q7435 -1109 7581 -1109Q7693 -1109 7769.0 -1073.0Q7845 -1037 7892.5 -978.5Q7940 -920 7965.0 -851.0Q7990 -782 7999.0 -716.0Q8008 -650 8008 -600V0ZM7037 0V-1440H7224V-663H7249V0Z"/></svg><svg class="wm-d" viewBox="80 -1470 7908 1561" aria-hidden="true" focusable="false"><defs><linearGradient id="${p}dsph-body" gradientUnits="userSpaceOnUse" x1="0.6364" y1="-0.1100" x2="0.3636" y2="1.1300" gradientTransform="translate(1951.00 -1321.00) scale(1412)"><stop offset="0.0000" stop-color="#010314"/><stop offset="0.2692" stop-color="#010314"/><stop offset="0.3154" stop-color="#010419"/><stop offset="0.3615" stop-color="#010726"/><stop offset="0.4077" stop-color="#000A34"/><stop offset="0.4385" stop-color="#000C3E"/><stop offset="0.4538" stop-color="#01114A"/><stop offset="0.4654" stop-color="#041B63"/><stop offset="0.4731" stop-color="#082782"/><stop offset="0.4808" stop-color="#0D37AA"/><stop offset="0.4885" stop-color="#1247D0"/><stop offset="0.4946" stop-color="#1550E6"/><stop offset="0.5000" stop-color="#185AFF"/><stop offset="0.5077" stop-color="#185AFE"/><stop offset="0.5192" stop-color="#1658FB"/><stop offset="0.5346" stop-color="#1353F3"/><stop offset="0.5538" stop-color="#0E4CE6"/><stop offset="0.5769" stop-color="#0844D8"/><stop offset="0.6077" stop-color="#043ECE"/><stop offset="0.6538" stop-color="#043ECD"/><stop offset="0.7308" stop-color="#043BC5"/><stop offset="0.8077" stop-color="#0437B9"/><stop offset="0.8846" stop-color="#0434AF"/><stop offset="0.9615" stop-color="#0432AA"/><stop offset="1.0000" stop-color="#0432AA"/></linearGradient><radialGradient id="${p}dsph-shade" gradientUnits="userSpaceOnUse" cx="0.5" cy="0.5" r="0.5" gradientTransform="translate(1951.00 -1321.00) scale(1412)"><stop offset="0" stop-color="#010314" stop-opacity="0.000"/><stop offset="0.75" stop-color="#010314" stop-opacity="0.000"/><stop offset="0.8125" stop-color="#010314" stop-opacity="0.039"/><stop offset="0.875" stop-color="#010314" stop-opacity="0.125"/><stop offset="0.9375" stop-color="#010314" stop-opacity="0.211"/><stop offset="1" stop-color="#010314" stop-opacity="0.250"/></radialGradient></defs><path fill="#FCFAF6" d="M553 29Q356 29 232.0 -58.0Q108 -145 80 -303L294 -336Q314 -252 386.5 -203.5Q459 -155 567 -155Q665 -155 720.5 -195.0Q776 -235 776 -305Q776 -346 756.5 -371.5Q737 -397 675.0 -420.0Q613 -443 486 -477Q347 -513 265.5 -554.5Q184 -596 149.5 -651.5Q115 -707 115 -786Q115 -884 167.0 -957.0Q219 -1030 313.5 -1070.0Q408 -1110 535 -1110Q659 -1110 756.0 -1071.0Q853 -1032 913.0 -960.5Q973 -889 985 -793L771 -754Q760 -832 698.0 -877.0Q636 -922 537 -926Q442 -930 383.0 -894.5Q324 -859 324 -797Q324 -761 346.5 -736.0Q369 -711 434.0 -688.0Q499 -665 626 -633Q762 -598 842.0 -555.5Q922 -513 956.5 -454.5Q991 -396 991 -313Q991 -153 874.5 -62.0Q758 29 553 29Z M1790 0Q1688 20 1590.0 17.0Q1492 14 1415.0 -21.0Q1338 -56 1299 -131Q1264 -198 1261.5 -267.5Q1259 -337 1259 -425V-1380H1469V-435Q1469 -370 1470.5 -322.0Q1472 -274 1491 -241Q1527 -179 1605.5 -170.5Q1684 -162 1790 -177ZM1052 -912V-1080H1790V-912Z"/><g id="${p}dsph"><circle cx="2657.00" cy="-615.00" r="706.00" fill="url(#${p}dsph-body)"/><circle cx="2657.00" cy="-615.00" r="706.00" fill="url(#${p}dsph-shade)"/></g><path fill="#FCFAF6" d="M3584 0V-1080H3770V-818L3744 -852Q3764 -904 3796.0 -947.5Q3828 -991 3870 -1019Q3911 -1049 3961.5 -1065.5Q4012 -1082 4065.0 -1085.5Q4118 -1089 4167 -1080V-884Q4114 -898 4049.5 -892.0Q3985 -886 3931 -851Q3880 -818 3850.5 -771.0Q3821 -724 3808.0 -666.5Q3795 -609 3795 -545V0Z M4776 30Q4615 30 4493.5 -40.5Q4372 -111 4304.5 -237.5Q4237 -364 4237 -531Q4237 -708 4303.5 -838.0Q4370 -968 4489.0 -1039.0Q4608 -1110 4766 -1110Q4931 -1110 5047.0 -1033.5Q5163 -957 5220.5 -816.0Q5278 -675 5266 -481H5057V-557Q5055 -745 4985.5 -835.0Q4916 -925 4774 -925Q4617 -925 4538.0 -826.0Q4459 -727 4459 -540Q4459 -362 4538.0 -264.5Q4617 -167 4766 -167Q4864 -167 4935.5 -211.5Q5007 -256 5047 -339L5252 -274Q5189 -129 5061.0 -49.5Q4933 30 4776 30ZM4391 -481V-644H5162V-481Z M5470 0V-1470H5679V0Z M6244 30Q6124 30 6043.0 -14.5Q5962 -59 5920.5 -132.5Q5879 -206 5879 -294Q5879 -376 5908.0 -438.0Q5937 -500 5994.0 -543.5Q6051 -587 6134 -614Q6206 -635 6297.0 -651.0Q6388 -667 6488.5 -681.0Q6589 -695 6688 -709L6612 -667Q6614 -794 6558.5 -855.5Q6503 -917 6368 -917Q6283 -917 6212.0 -877.5Q6141 -838 6113 -747L5918 -807Q5958 -946 6070.5 -1028.0Q6183 -1110 6370 -1110Q6515 -1110 6622.5 -1060.5Q6730 -1011 6780 -904Q6806 -851 6812.0 -792.0Q6818 -733 6818 -665V0H6633V-247L6669 -215Q6602 -91 6498.5 -30.5Q6395 30 6244 30ZM6281 -141Q6370 -141 6434.0 -172.5Q6498 -204 6537.0 -253.0Q6576 -302 6588 -355Q6605 -403 6607.5 -463.0Q6610 -523 6610 -559L6678 -534Q6579 -519 6498.0 -507.0Q6417 -495 6351.5 -483.5Q6286 -472 6235 -456Q6192 -441 6158.5 -420.0Q6125 -399 6105.5 -369.0Q6086 -339 6086 -296Q6086 -254 6107.0 -218.5Q6128 -183 6171.0 -162.0Q6214 -141 6281 -141Z M7796 0V-531Q7796 -594 7785.5 -660.5Q7775 -727 7745.5 -784.0Q7716 -841 7662.5 -876.0Q7609 -911 7523 -911Q7467 -911 7417.0 -892.5Q7367 -874 7329.5 -833.0Q7292 -792 7270.5 -725.0Q7249 -658 7249 -562L7119 -611Q7119 -758 7174.0 -870.5Q7229 -983 7332.0 -1046.0Q7435 -1109 7581 -1109Q7693 -1109 7769.0 -1073.0Q7845 -1037 7892.5 -978.5Q7940 -920 7965.0 -851.0Q7990 -782 7999.0 -716.0Q8008 -650 8008 -600V0ZM7037 0V-1440H7224V-663H7249V0Z"/><circle cx="2657" cy="-615" r="676" fill="none" stroke="rgba(255, 255, 255, .18)" stroke-width="60"/></svg>`;
   function appHead(app, preview) {
     const t = today();
-    return `<div class="hhead"><div class="htop"><div class="hrow">${app === "apps" ? `<span class="site wm" id="${preview ? "" : "home-title"}" role="img" aria-label="storelah">${wordmark(preview ? "wmp-" : "wmh-")}</span>` : `<span class="site" id="${preview ? "" : "home-title"}" aria-live="polite">${HOME_NAME[app]}</span>`}</div>${appArrows(app, preview)}</div></div>`;
+    return `<div class="hhead"><div class="htop"><div class="hrow">${app === "apps" ? `<span class="site wm" id="${preview ? "" : "home-title"}" role="img" aria-label="storelah">${wordmark(preview ? "wmp-" : "wmh-")}</span>` : `${preview ? "" : `<button type="button" class="hbk" data-act="tab-apps" aria-label="Back to Home">${I.back}</button>`}<span class="site" id="${preview ? "" : "home-title"}" aria-live="polite">${HOME_NAME[app]}</span>`}</div></div></div>`;
   }
   // the page dots show only when there are pages to move between (as iOS's page control)
-  const homeDots = (app, preview) => `${HOME_APPS.length < 2 ? "" : `<div class="hdots" role="group" aria-label="Apps">${HOME_APPS.map((a) => `<button type="button" data-act="app-dot" data-app="${a}" aria-label="${HOME_NAME[a]}" aria-current="${a === app}" ${preview ? 'tabindex="-1"' : ""}><i></i></button>`).join("")}</div>`}${app === "apps" ? "" : `<button type="button" class="open" data-act="${app === "todo" ? "td-open" : "open"}" ${preview ? 'tabindex="-1"' : ""}>Open ${I.chevR(16)}</button>`}`;
+  const homeDots = (app, preview) => `${true ? "" : `<div class="hdots" role="group" aria-label="Apps">${HOME_APPS.map((a) => `<button type="button" data-act="app-dot" data-app="${a}" aria-label="${HOME_NAME[a]}" aria-current="${a === app}" ${preview ? 'tabindex="-1"' : ""}><i></i></button>`).join("")}</div>`}${app === "apps" ? "" : `<button type="button" class="open" data-act="${app === "todo" ? "td-open" : "open"}" ${preview ? 'tabindex="-1"' : ""}>Open ${I.chevR(16)}</button>`}`;
   function entriesHtml(app, preview) {
     if (app === "todo") return tdRecentList(preview);
     const v = null;
@@ -3152,9 +3273,10 @@ table.ltable { table-layout: fixed; border-collapse: separate; border-spacing: 0
     return `${entriesHead(count)}<div class="rows" id="${preview ? "" : "recent"}">${rows}</div>`;
   }
   function homeInner(preview) {
-    const app = preview ? "expenses" : S.homeApp, pages = preview ? ["expenses"] : HOME_APPS;
+    // round 46: one page at a time. "apps" is the Shelf; a template's page is pushed from its poster's Open, with a back button.
+    const app = preview ? "expenses" : S.homeApp, pages = preview ? ["expenses"] : [HOME_APPS.includes(S.homeApp) ? S.homeApp : "apps"];
     return `<section class="hsheet" id="${preview ? "" : "hsheet"}"><div data-h="head">${appHead(app, preview)}</div></section>
-      <div class="hpager hfull" id="${preview ? "" : "hpager"}">${pages.map((a) => `<div class="hslide" data-app="${a}"><div class="hpage">${pageCards(a, preview)}</div><div class="hdrow">${homeDots(a, preview)}</div>${a === "apps" ? "" : `<section class="paper" data-h="entries">${entriesHtml(a, preview)}</section>`}</div>`).join("")}</div>`;
+      <div class="hpager hfull" id="${preview ? "" : "hpager"}">${pages.map((a) => `<div class="hslide" data-app="${a}"><div class="hpage">${pageCards(a, preview)}</div>${a === "apps" ? "" : `<div class="hdrow">${homeDots(a, preview)}</div>`}${a === "apps" ? "" : `<section class="paper" data-h="entries">${entriesHtml(a, preview)}</section>`}</div>`).join("")}</div>`;
   }
   // Switching apps from Home's header: the one before and after a tap on ‹ ›, a dot or a sideways swipe on the pager.
   const appArrows = (app, preview) => {
@@ -4198,21 +4320,23 @@ table.ltable { table-layout: fixed; border-collapse: separate; border-spacing: 0
   const wOk = `<span class="w-ok" aria-hidden="true">${I.tick}</span>`;
   function wBand(preview) {
     const ti = preview ? 'tabindex="-1"' : "", n = wFeed().length;
-    const head = `<div class="un-hrow"><h2 class="un-h">Messages</h2><span class="un-acts">${wMore(ti)}</span></div>`;
-    const tile = n
-      ? `<button type="button" class="un-card w-tile" data-act="w-list" aria-label="${wN(n, "new message", "new messages")}" ${ti}>${wGlyph}<span class="w-tile-tx"><b class="w-tile-n">${wN(n, "new message", "new messages")}</b></span><span class="w-go" aria-hidden="true">${I.chevR(18)}</span></button>`
-      : `<button type="button" class="un-card w-tile" data-act="w-list" aria-label="All caught up" ${ti}>${wOk}<span class="w-tile-tx"><b class="w-tile-n">All caught up</b></span></button>`;
-    return `<section class="dofirst wv" aria-label="Messages, ${n ? wN(n, "new message", "new messages") : "all caught up"}" data-count="${n}">${head}${tile}</section>`;
+    // round 46: a pill at Horizon's size. All clear is the same pill, quieter; it still opens the sheet (Undo and "Show items from" live there).
+    const words = n ? wN(n, "new message", "new messages") : "All caught up";
+    const pill = `<button type="button" class="shf-msg ${n ? "" : "calm"}" data-act="w-list" aria-label="${words}" ${ti}><span class="shf-msg-n">${words}</span>${n ? I.chevR(30) : ""}</button>`;
+    return `<section class="dofirst wv" aria-label="Messages, ${n ? words : "all caught up"}" data-count="${n}">${pill}</section>`;
   }
   // the Messages sheet: grouped by app, one light grey card per group; a row is the circle, the status and the title
   SHEETS["w-list"] = () => {
-    const xs = wFeed(), groups = TEMPLATES.filter((t) => xs.some((x) => x.app === t.id));
-    const row = (x) => `<div class="w-row" data-swipe="${x.key}"><button type="button" class="w-row-later" data-act="un-remind" data-key="${x.key}" aria-haspopup="menu" aria-expanded="false" aria-label="Later: ${esc(x.title)}">Later</button><div class="w-row-front">${wTick(x, "")}<div class="w-row-tx">${wMeta(x)}${wTitle(x, "")}</div></div></div>`;
-    const body = xs.length
-      ? groups.map((t) => `<h3 class="set-h">${esc(t.name)}</h3><div class="w-group">${xs.filter((x) => x.app === t.id).map(row).join("")}</div>`).join("")
-      : `<div class="w-zero">${wBell}<p class="w-zt">You're all caught up.</p></div>`;
-    return `<div class="scrim" data-act="w-close"></div><div class="sheet-up wlist" role="dialog" aria-modal="true" aria-label="Messages"><span class="grab" aria-hidden="true"></span><div class="sheet-h"><span class="t-title">Messages</span>${S.wHist.length ? `<button type="button" class="wl-undo" data-act="w-undo">Undo</button>` : ""}<button type="button" class="x-btn" data-act="w-close" aria-label="Close">${I.close(16)}</button></div><div class="wlist-body">${body}</div></div>`;
+    // round 46: one flat list on the Home's white, by app then by urgency; a row is one line
+    const order = (x) => TEMPLATES.findIndex((t) => t.id === x.app), xs = wFeed().map((x, i) => [x, i]).sort((p, q) => order(p[0]) - order(q[0]) || p[1] - q[1]).map((p) => p[0]);
+    const row = (x) => { const r = x.r ?? x.when ?? "";
+      return `<div class="w-row" data-swipe="${x.key}"><button type="button" class="w-row-later" data-act="un-remind" data-key="${x.key}" aria-haspopup="menu" aria-expanded="false" aria-label="Later: ${esc(x.title)}">Later</button><div class="w-row-front">${wTick(x, "")}<button type="button" class="w-title" data-act="w-open" data-key="${x.key}">${esc(x.t || x.title)}</button>${r ? `<span class="w-r">${esc(r)}</span>` : ""}</div></div>`; };
+    // round 46b: each app's rows under its badge
+    const body = xs.length ? TEMPLATES.filter((t) => xs.some((x) => x.app === t.id)).map((t) => `<h3 class="w-gh" aria-label="${esc(t.name)}">${appBadge(t)}</h3>${xs.filter((x) => x.app === t.id).map(row).join("")}`).join("") : `<div class="w-zero">${wBell}<p class="w-zt">You're all caught up.</p></div>`;
+    return `<div class="scrim" data-act="w-close"></div><div class="sheet-up wlist" role="dialog" aria-modal="true" aria-label="Messages"><span class="grab" aria-hidden="true"></span><div class="sheet-h"><span class="t-title">Messages</span>${S.wHist.length ? `<button type="button" class="wl-undo" data-act="w-undo">Undo</button>` : ""}${wMore("")}<button type="button" class="x-btn" data-act="w-close" aria-label="Close">${I.close(16)}</button></div><div class="wlist-body">${body}</div></div>`;
   };
+  // Recently added, all of it: the Home's rows in a sheet
+  SHEETS["recent-all"] = () => `<div class="scrim" data-act="w-close"></div><div class="sheet-up wlist rall" role="dialog" aria-modal="true" aria-label="Recently added"><span class="grab" aria-hidden="true"></span><div class="sheet-h"><span class="t-title">Recently added</span><button type="button" class="x-btn" data-act="w-close" aria-label="Close">${I.close(16)}</button></div><div class="wlist-body">${recentAll().slice(0, 60).map(recentRow).join("")}</div></div>`;
   const wSheetOpen = () => S.sheet && S.sheet.type === "w-list";
   // redraw the open sheet in place (no rise), then Home behind it
   function wRedraw() { if (wSheetOpen()) overlay.innerHTML = SHEETS["w-list"](S.sheet); render(); }
@@ -4235,6 +4359,9 @@ table.ltable { table-layout: fixed; border-collapse: separate; border-spacing: 0
     if (act === "w-undo") { const h = S.wHist.pop(); if (h) { for (const k of h.keys) (h.kind === "done" ? S.wDone : S.dfSnooze).delete(k); if (h.todo != null) { const td = S.td.items.find((y) => y.id === h.todo); if (td) td.done = false; } } $("toast").hidden = true; wRedraw(); return true; }
     if (act === "w-open") { const x = wItem(a.dataset.key); S.sheet = null; if (x && x.open) x.open(); else render(); return true; }
     if (act === "w-list") { S.sheet = { type: "w-list" }; render(); return true; }
+    if (act === "recent-all") { S.sheet = { type: "recent-all" }; render(); return true; }
+    if (act === "shelf-open") { const t = tplOf(a.dataset.app); if (t && t.page) { S.homeApp = t.id; render("fwd"); view.scrollTop = 0; } return true; }
+    if (act === "shelf-dot") { shelfTo(Number(a.dataset.i)); return true; }
     if (act === "w-close") { S.sheet = null; render(); return true; }
     return false;
   }
@@ -4629,6 +4756,40 @@ table.ltable { table-layout: fixed; border-collapse: separate; border-spacing: 0
   // ---- render and navigation ------------------------------------------------------------------------------------
   const view = $("view"), overlay = $("overlay"), display = $("display"), dock = $("dock");
   let lastRoute = null, lastSheet = null, lastKey = null;
+  // The preview card (round 46b). The last thing tapped, for where the card grows from.
+  let svTap = null;
+  document.getElementById("display").addEventListener("click", (e) => { const el = e.target.closest && e.target.closest("[data-act]"); svTap = el ? { r: el.getBoundingClientRect(), at: performance.now() } : null; }, true);
+  function svGrow(card) {
+    const scrim = overlay.querySelector(".scrim");
+    if (reduce) { card.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 160, easing: "ease-out" }); return; }
+    play(scrim, [{ opacity: 0 }, { opacity: 1 }], { duration: 220, easing: "ease-out" });
+    const b = card.getBoundingClientRect(), a = svTap && performance.now() - svTap.at < 600 && svTap.r.width > 40 ? svTap.r : null;
+    card.style.transformOrigin = "0 0";
+    const from = a ? `translate(${a.left - b.left}px, ${a.top - b.top}px) scale(${a.width / b.width}, ${Math.max(.08, a.height / b.height)})` : "translate(4%, 6%) scale(.92)";
+    // ease-out with a slight spring: it passes its size by a hair, then settles
+    play(card, [{ transform: from, opacity: a ? .55 : 0, borderRadius: "16px" }, { transform: "translate(-.5%, -.4%) scale(1.01)", opacity: 1, offset: .72 }, { transform: "none", opacity: 1 }], { duration: 260, easing: "cubic-bezier(.2, .8, .2, 1)" });
+    svTap = null;
+  }
+  // The card closes on a swipe down (also Close and a tap on the dimmed page): it follows the finger, then goes or comes back.
+  const svOv = document.getElementById("overlay");
+  let svDrag = null, svSwiped = false;
+  svOv.addEventListener("pointerdown", (e) => { const c = e.target.closest && e.target.closest(".sv-card"); svDrag = c && c.scrollTop <= 0 ? { c, y: e.clientY, x: e.clientX, dy: 0 } : null; });
+  svOv.addEventListener("pointermove", (e) => {
+    if (!svDrag) return;
+    const dy = e.clientY - svDrag.y, dx = Math.abs(e.clientX - svDrag.x);
+    if (dy < 8 || dx > dy) { if (svDrag.dy) { svDrag.dy = 0; svDrag.c.style.transform = ""; } return; }
+    svDrag.dy = dy; svDrag.c.style.transition = "none"; svDrag.c.style.transform = `translateY(${dy}px)`; svDrag.c.style.opacity = String(Math.max(.4, 1 - dy / 400));
+  });
+  const svDrop = () => {
+    const d = svDrag; svDrag = null;
+    if (!d || !d.dy) return;
+    svSwiped = true; setTimeout(() => { svSwiped = false; }, 60);
+    if (d.dy > 70) { S.sheet = null; render(); return; }
+    d.c.style.transition = reduce ? "none" : "transform .2s cubic-bezier(.2,.8,.2,1), opacity .2s ease"; d.c.style.transform = ""; d.c.style.opacity = "";
+  };
+  svOv.addEventListener("pointerup", svDrop);
+  svOv.addEventListener("pointercancel", svDrop);
+  svOv.addEventListener("click", (e) => { if (svSwiped) { svSwiped = false; e.stopPropagation(); e.preventDefault(); } }, true);
   const routeNow = () => (S.nav === "notifications" ? "notifications" : S.stack[S.stack.length - 1]);
   function render(dir) {
     if (MIC.phase !== "idle" && !MIC.nav) micCancel();
@@ -4670,7 +4831,10 @@ table.ltable { table-layout: fixed; border-collapse: separate; border-spacing: 0
         // A to-do's preview and its edit swap in place; any other sheet rises.
         const pair = /^(td-view|td-item|entry-view|add-spend|add-money):/;
         const swap = lastSheet && pair.test(lastSheet) && pair.test(sheetKey) && lastSheet.split(":")[1] === sheetKey.split(":")[1];
-        if (!swap) play(overlay.querySelector(".sheet-up"), [{ transform: "translateY(100%)" }, { transform: "none" }], { duration: 260, easing: "cubic-bezier(.2,.8,.2,1)" });
+        // round 46b: a preview card grows out of the row that was tapped (a fade under reduced motion); a drawer rises.
+        const card = overlay.querySelector(".sv-card"), wasCard = lastSheet && /^(td-view|entry-view|n-commit):/.test(lastSheet);
+        if (card) svGrow(card);
+        else if (!swap || wasCard) play(overlay.querySelector(".sheet-up"), [{ transform: "translateY(100%)" }, { transform: "none" }], { duration: 260, easing: "cubic-bezier(.2,.8,.2,1)" });
       }
     }
     lastRoute = route;
@@ -4933,7 +5097,7 @@ table.ltable { table-layout: fixed; border-collapse: separate; border-spacing: 0
   function fitHome(animate) {
     const pg = $("hpager");
     if (!pg) return;
-    const from = pg.offsetHeight, to = pg.children[HOME_APPS.indexOf(S.homeApp)].offsetHeight;
+    const from = pg.offsetHeight, to = pg.children[0].offsetHeight;
     pg.style.height = `${to}px`;
     if (animate && from !== to) play(pg, [{ height: `${from}px` }, { height: `${to}px` }], { duration: 250, easing: "cubic-bezier(.2,.8,.2,1)" });
   }
@@ -4942,7 +5106,7 @@ table.ltable { table-layout: fixed; border-collapse: separate; border-spacing: 0
   function paintDock() {
     const pg = routeNow() === "home" ? $("hpager") : null;
     // Home's grey panel: full on the apps page, fading as the pager slides to the next.
-    display.style.setProperty("--hpf", pg && S.homeApp !== undefined ? String(Math.max(0, 1 - pg.scrollLeft / ((dockGround && dockGround.pg === pg ? dockGround.w : pageLeft(pg, 1)) || 1))) : "0");
+    display.style.setProperty("--hpf", "0");
     if (!pg) { dock.style.removeProperty("--paper"); dock.style.removeProperty("--paper-clear"); return; }
     const rgb = (el) => getComputedStyle(el).backgroundColor.match(/[\d.]+/g).slice(0, 3).map(Number);
     if (!dockGround || dockGround.pg !== pg || dockGround.n !== pg.children.length) dockGround = { pg, n: pg.children.length, w: pageLeft(pg, 1) || 1, g: [...pg.children].map((c) => rgb(c.querySelector(".paper") || view.closest(".display"))) };
@@ -4962,7 +5126,8 @@ table.ltable { table-layout: fixed; border-collapse: separate; border-spacing: 0
     const pg = $("hpager");
     // Each slide reaches at least the foot of the screen, so the receipt runs to the bottom.
     pg.style.setProperty("--rest", `${view.clientHeight - (pg.getBoundingClientRect().top - view.getBoundingClientRect().top + view.scrollTop)}px`);
-    pg.scrollLeft = pageLeft(pg, HOME_APPS.indexOf(S.homeApp));
+    pg.scrollLeft = 0;
+    mountShelf();
     fitHome(false);
     paintDock();
     dockGround = null;
@@ -4971,7 +5136,6 @@ table.ltable { table-layout: fixed; border-collapse: separate; border-spacing: 0
       held = false;
       if (!pg.isConnected) return;
       const w = pageLeft(pg, 1) || 1, k = Math.max(0, Math.min(HOME_APPS.length - 1, Math.round(pg.scrollLeft / w)));
-      if (HOME_APPS[k] !== S.homeApp) { S.homeApp = HOME_APPS[k]; homeParts(); }
       fitHome(false);
     };
     pg.addEventListener("scroll", () => {
@@ -4987,19 +5151,43 @@ table.ltable { table-layout: fixed; border-collapse: separate; border-spacing: 0
       if (x0 == null) return;
       const dx = e.clientX - x0;
       x0 = null;
-      if (Math.abs(dx) >= 30) homeGo(HOME_APPS.indexOf(S.homeApp) + (dx < 0 ? 1 : -1));
+      // a mouse has no sideways drag: a swipe on the shelf steps one poster
+      if (Math.abs(dx) >= 30 && e.target.closest && e.target.closest("#shelf")) shelfTo(shelfAt() + (dx < 0 ? 1 : -1));
     });
   }
+  // round 46: the pager holds one page. Going to a template's page pushes it; going to "apps" comes back to the Shelf.
   function homeGo(k) {
     k = Math.max(0, Math.min(HOME_APPS.length - 1, k));
     const was = HOME_APPS.indexOf(S.homeApp);
     if (k === was) return;
     S.homeApp = HOME_APPS[k];
-    homeParts();
-    const pg = $("hpager");
-    glide(pg, pageLeft(pg, k));
-    fitHome(true);
-    play($("home-title"), [{ transform: `translateX(${(k > was ? 1 : -1) * 28}px)`, opacity: 0 }, { transform: "none", opacity: 1 }], { duration: 200, easing: "cubic-bezier(.2,.8,.2,1)" });
+    render(k === 0 ? "back" : "fwd");
+    view.scrollTop = 0;
+  }
+  // The shelf: its dots follow the poster nearest the middle (the first and last at the ends); its place survives a redraw.
+  function shelfAt() {
+    const sh = $("shelf");
+    if (!sh) return 0;
+    if (sh.scrollLeft <= 2) return 0;
+    if (sh.scrollLeft >= sh.scrollWidth - sh.clientWidth - 2) return sh.children.length - 1;
+    const c = sh.scrollLeft + sh.clientWidth / 2;
+    let k = 0, best = Infinity;
+    [...sh.children].forEach((p, i) => { const d = Math.abs(p.offsetLeft + p.offsetWidth / 2 - c); if (d < best) { best = d; k = i; } });
+    return k;
+  }
+  function shelfTo(i) {
+    const sh = $("shelf");
+    if (!sh) return;
+    const p = sh.children[Math.max(0, Math.min(sh.children.length - 1, i))];
+    glide(sh, Math.max(0, Math.min(sh.scrollWidth - sh.clientWidth, p.offsetLeft + p.offsetWidth / 2 - sh.clientWidth / 2)));
+  }
+  function mountShelf() {
+    const sh = $("shelf");
+    if (!sh) return;
+    sh.scrollLeft = S.shelfX || 0;
+    const mark = () => { const k = shelfAt(); view.querySelectorAll(".shf-dots button").forEach((b, i) => b.setAttribute("aria-current", String(i === k))); };
+    sh.addEventListener("scroll", () => { S.shelfX = sh.scrollLeft; mark(); }, { passive: true });
+    mark();
   }
   function goBack() {
     if (S.sheet) { S.sheet = null; render(); return; }
@@ -5321,7 +5509,8 @@ table.ltable { table-layout: fixed; border-collapse: separate; border-spacing: 0
     MIC.phase = "move";
     let wait = 0;
     if (routeNow() !== "home" || S.sheet) { S.sheet = null; S.nav = "apps"; S.stack = ["home"]; micRender("back"); wait = 120; }
-    if (S.homeApp !== "todo") micLater(() => homeGo(HOME_APPS.indexOf("todo")), wait);
+    // round 46: To-do's page is pushed from the Shelf now, so the glide is a push that keeps the capture alive
+    if (S.homeApp !== "todo") micLater(() => { S.homeApp = "todo"; micRender("fwd"); view.scrollTop = 0; }, wait);
   }
   // Saved, the card travels down into the top of To-do's list and becomes its row, ticked; then it goes into the name.
   function micSetDown(from) {

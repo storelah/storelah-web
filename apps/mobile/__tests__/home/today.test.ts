@@ -11,6 +11,7 @@ import {
   glanceComponents,
   dayWord,
   entriesList,
+  homeCards,
   homeCollection,
   homeDate,
   homeRecent,
@@ -472,6 +473,36 @@ describe("which cards Home draws", () => {
     // The route sends only placed cards, so a card with no place needs the whole batch.
     expect(homeSurface(layout as never, [comp("s", "summary_card")])).toBeUndefined();
     expect(homeSurface(layout as never, [])).toBeUndefined();
+  });
+});
+
+describe("an app's Home page, pushed from its poster (round 46b)", () => {
+  const blocks = (id: string, order: number, figure?: string) =>
+    comp(id, "blocks", { home: { order }, ...(figure ? { summary: { figure } } : {}) });
+  const cards = [
+    blocks("pay_month", 1, "$now.daysLeft"),
+    blocks("today", 2, "$now.left"),
+    blocks("daily", 3, "$now.limit"),
+  ];
+  const app = (card?: Record<string, unknown>) =>
+    ({ app: { config: { layout: { home: { card } } } } }) as unknown as Pick<AppBundle, "app">;
+
+  it("leaves out the card that says what the poster already does: Expenses' Today, RM 12 left today", () => {
+    const bundle = { components: cards, ...app({ figure: "$now.left", caption: "left today" }) };
+    expect(homeCards(bundle).map((c) => c.id)).toEqual(["pay_month", "daily"]);
+    // The app's own Overview still has it: only Home's page drops it.
+    expect(glanceComponents(cards).map((c) => c.id)).toEqual(["pay_month", "today", "daily"]);
+    // What's left still says where it goes, so Home's read stays Home's alone.
+    const entries = {
+      app: { config: { layout: { home: { entries: { table: "t", title: "a", value: [], day: "d" } } } } },
+    };
+    expect(homeSurface(entries as never, homeCards(bundle))).toBe("home");
+  });
+
+  it("keeps every card of an app whose poster says something else, or has no figure of its own", () => {
+    expect(homeCards({ components: cards, ...app({ figure: "$now.spentToday" }) })).toHaveLength(3);
+    expect(homeCards({ components: cards, ...app(undefined) })).toHaveLength(3);
+    expect(homeCards({ components: cards })).toHaveLength(3);
   });
 });
 
