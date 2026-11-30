@@ -119,7 +119,7 @@ Sep 630, Oct 300.
 6. **Your numbers:** "Each month", one bar of Commitments | Savings | Spending under a light bracket line across the whole
    bar labelled "Salary RM 3,300", and under the bar a row each: a 10 px rounded square, the name, the amount (no
    Balance row). Then this pay month in words: "This November has **31 days**." (the month it ends in), small and grey
-   "25th Oct – 24th Nov", and under a hairline "RM 1,016 to spend ÷ 31 days". Then "Your daily rate", **RM 33**, "a
+   "25 Oct – 24 Nov", and under a hairline "RM 1,016 to spend ÷ 31 days". Then "Your daily rate", **RM 33**, "a
    day", and "Start" at the foot.
 
 ### Home
@@ -212,16 +212,16 @@ highlight on its top edge.
 ### Expenses → Overview (the pay month, then three cards; badge numbers are for review only)
 
 **The pay month** sits above the cards, with no card of its own, as one sentence in To-do's summary type (`pmSum`):
-"This cycle [25th Oct – 24th Nov] you've spent [RM 806]", with no full stop after it (round 52: no summary
-sentence ends with one). The dates are a grey chip (`--surface-2`, `--ink`), short,
-read out in full ("25th October to 24th November"), and open the start wheel, the field that moves this month's
-start. The amount is a soft cyan chip with `--exp-ink` words. It fits one line on a 393 px phone. Other months:
-"October's cycle [..] you spent [RM 1,150]." and "December's cycle is [..]." This cycle only, a line of its own under
-it in the sentence's ink: "You're on track" while today's limit isn't below the plan's rate, else "RM 118 over plan so
-far", what was spent before today less what the days so far had at the plan's rate, in whole ringgit. There is no
-title, ⓘ or ‹ › of its own. It is one pay month for the whole page: a swipe on Daily spending's chart or the calendar,
-or the calendar's ‹ ›, moves the sentence and all the cards together, from the first pay month to 6 ahead, and clears
-a picked day.
+"This pay month [25 Oct – 24 Nov] you've spent [RM 806]", with no full stop after it (round 52: no summary
+sentence ends with one). Days are plain numbers, no ordinals. The dates are a grey chip (`--surface`, `--ink`),
+short, read out in full ("25 October to 24 November"), and open the start wheel, the field that moves this month's
+start. The amount is a grey chip too (`--surface`), its words in `--exp-ink`. It fits one line on a 393 px phone.
+Other months, with no full stops either: "October's pay month [..] you spent [RM 1,150]" and "December's pay month is
+[..]". This pay month only, a line of its own under it in the sentence's ink: "You're on track" while today's
+limit isn't below the plan's rate, else "RM 118 over plan so far", what was spent before today less what the days so
+far had at the plan's rate, in whole ringgit. There is no title, ⓘ or ‹ › of its own. It is one pay month for the
+whole page: a swipe on Daily spending's chart or the calendar, or the calendar's ‹ ›, moves the sentence and all the
+cards together, from the first pay month to 6 ahead, and clears a picked day.
 
 The amount opens the month's drawer: its name and dates, then rows with a small note each: **Money in** ("Salary and anything
 extra", or "Expected on payday" ahead) behind the eye, **Commitments** ("Leave on their own dates"), **Spent** ("So far
