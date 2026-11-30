@@ -1,23 +1,21 @@
-// The capture card's progress (`poc.html` v70 .mic-job: .cj-pct, .cj-svg, .cj-labels), drawn from progress.ts: a blue
-// percentage counting up, a 10 pt bar riding a gentle wave over a light track, a checkpoint per stage that fills blue
-// and pops with a white tick as the bar reaches it, a white head with a soft pulsing halo at the bar's end, and under
-// each checkpoint its word: blue and bold while it works ("Sending", "Understanding", "Saving"), ink once done ("Sent",
-// "Understood", "Saved"), the last one at the right. Saved, the bar runs to the end and it all turns green.
+// The capture card's progress (board v92 .mic-job: .cj-pct, .cj-svg, .cj-labels; rounds 68 and 69), drawn from
+// progress.ts: a blue percentage counting up (600 17/22, tabular), a 10 pt bar riding a gentle wave over a light track, a
+// checkpoint per stage that fills blue and pops as the bar reaches it, showing its own stage's mark in white (Phosphor
+// Regular shapes, 1.25 at a 12 pt box: Sending an arrow up, Understanding three dots, the last one a tick), a white head
+// with a soft pulsing halo at the bar's end, and under each checkpoint its word, 13/18: brand blue 600 while it works
+// ("Sending", "Understanding", "Saving"), ink 500 once done ("Sent", "Understood", "Saved"), the later ones grey; the
+// last one at the right. Saved, the bar runs to the end and it all turns green.
 //
 // The bar moves every frame on the UI thread (a frame callback reading the clock against the card's pace; Skia draws
 // from shared values), so React renders only when a stage changes and when the percentage's figure does. Under Reduce
 // Motion the halo does not pulse and the checkpoints do not pop; the bar still advances.
 //
-// The stage's mark leads the title row (round 44, StageMark): a 32 pt sticker for the stage under way (an outbox tray
-// Sending, a light bulb Understanding, an inbox tray Saving), and once saved a plain 22 pt green tick on the card's
-// white, no box. One mark gives way to the next in a 150 ms cross-fade; under Reduce Motion it swaps at once.
+// No sticker leads the title row any more (round 68: "No Fluent stickers"): the checkpoints carry the stages' marks.
 import { Canvas, Circle, Group, LinearGradient, Path, Skia, vec } from "@shopify/react-native-skia";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { StyleSheet, View, type LayoutChangeEvent } from "react-native";
-import Animated, {
+import {
   Easing,
-  FadeIn,
-  FadeOut,
   cancelAnimation,
   useAnimatedReaction,
   useDerivedValue,
@@ -28,13 +26,11 @@ import Animated, {
   withTiming,
   type SharedValue,
 } from "react-native-reanimated";
-import Svg, { Path as SvgPath } from "react-native-svg";
 import { scheduleOnRN } from "react-native-worklets";
 
 import { CARD_STAGES, cardStage } from "@storelah/shared/capture/capture-stage";
 
 import { EASE_IN_OUT } from "@/ui/motion";
-import { Sticker, type StickerId } from "@/ui/Sticker";
 import { Text } from "@/ui/Text";
 import { CAPTURE_CARD, FONTS } from "@/ui/tokens";
 
@@ -75,75 +71,34 @@ const POP_EASE = Easing.bezier(0.2, 0.8, 0.2, 1);
 /** A label's box, centred on its checkpoint. */
 const LABEL_BOX = 120;
 
-/** The stage mark's slot and sticker (`.cj-stk`: 32 pt), the saved tick's glyph and its stroke (R44 section 6). */
-export const MARK_SIZE = 32;
-export const TICK_SIZE = 22;
-export const TICK_STROKE = 2.5;
-/** One mark gives way to the next in this long (`cjDraw`: 150 ms, linear). */
-export const MARK_FADE_MS = 150;
-const MARK_IN = FadeIn.duration(MARK_FADE_MS);
-const MARK_OUT = FadeOut.duration(MARK_FADE_MS);
-
-/** A stage's mark: its sticker, or "saved", the plain tick. */
-export type StageMarkKind = Extract<StickerId, "outbox" | "bulb" | "inbox"> | "saved";
-
-/** Which mark a card on `stage` (an index of CARD_STAGES; STAGES once saved) shows. */
-export function stageMarkOf(stage: number): StageMarkKind {
-  if (stage >= STAGES) return "saved";
-  return (["outbox", "bulb", "inbox"] as const)[Math.max(0, Math.min(stage, 2))];
-}
-
-/** The saved tick (`.cj-tick`): a check in the card's green, no box, centred in the mark's slot. */
-function SavedTick({ color }: { color: string }) {
-  return (
-    <Svg width={TICK_SIZE} height={TICK_SIZE} viewBox="0 0 24 24" testID="capture-card-tick">
-      <SvgPath
-        d="M5 12.5 10 17 19 7"
-        fill="none"
-        stroke={color}
-        strokeWidth={TICK_STROKE}
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-    </Svg>
-  );
-}
-
 /**
- * The stage's mark at the left of the title row: the Fluent sticker of `stage` (an index of CARD_STAGES: an outbox
- * tray, a light bulb, an inbox tray), or the plain green tick once `done`. Marks cross-fade as the stage moves on; under
- * Reduce Motion they swap at once. Decorative: the card's label says the stage.
+ * A checkpoint's mark once reached (round 68, `CJ_MARK`): its stage's own shape from Phosphor Regular on a 24 grid,
+ * drawn in white in a 12 pt box (half size) with a 1.25 pt line; three dots are filled. The last checkpoint, reached
+ * when it is saved, is the tick.
  */
-export function StageMark({
-  stage,
-  done,
-  look,
-  reduced,
-}: {
-  stage: number;
-  done: boolean;
-  look: CardLook;
-  reduced: boolean;
-}) {
-  const kind: StageMarkKind = done ? "saved" : stageMarkOf(stage);
-  return (
-    <View
-      style={styles.mark}
-      accessibilityElementsHidden
-      importantForAccessibility="no-hide-descendants"
-      testID="capture-card-mark"
-    >
-      <Animated.View
-        key={kind}
-        entering={reduced ? undefined : MARK_IN}
-        exiting={reduced ? undefined : MARK_OUT}
-        style={styles.markFace}
-        testID={`capture-card-mark-${kind}`}
-      >
-        {kind === "saved" ? <SavedTick color={look.ok} /> : <Sticker id={kind} size={MARK_SIZE} />}
-      </Animated.View>
-    </View>
-  );
+export const CHECKPOINT_MARKS = {
+  sending: { lines: "M12 20.25V3.75M5.25 10.5 12 3.75l6.75 6.75", dots: [] },
+  understanding: {
+    lines: null,
+    dots: [
+      [5.625, 12],
+      [12, 12],
+      [18.375, 12],
+    ],
+  },
+  saving: { lines: "M12 3.75v16.5M5.25 13.5 12 20.25l6.75-6.75", dots: [] },
+  saved: { lines: "M3.75 13.5 9 18.75 21 6.75", dots: [] },
+} as const satisfies Record<string, { lines: string | null; dots: readonly (readonly [number, number])[] }>;
+export type CheckpointMark = keyof typeof CHECKPOINT_MARKS;
+/** The mark's box, its line, and a dot's radius on the 24 grid. */
+export const MARK_BOX = 12;
+export const MARK_LINE = 1.25;
+const MARK_DOT = 2;
+
+/** Which mark checkpoint `index` shows: its stage's, the last one the tick. */
+export function checkpointMark(index: number): CheckpointMark {
+  if (index >= STAGES - 1) return "saved";
+  return (["sending", "understanding", "saving"] as const)[Math.max(0, index)];
 }
 
 /**
@@ -196,7 +151,7 @@ export function Percent({ progress, look, done }: { progress: SharedValue<number
   );
 }
 
-/** One checkpoint: a ring on the track, filled with a white tick once the bar reaches it, popping as it does. */
+/** One checkpoint: a ring on the track, filled with its stage's white mark once the bar reaches it, popping as it does. */
 function Checkpoint({
   at,
   index,
@@ -231,25 +186,33 @@ function Checkpoint({
   const reached = done ? look.ok : look.a;
   const fill = useDerivedValue(() => (on.get() ? reached : look.bg));
   const ring = useDerivedValue(() => (on.get() ? reached : look.track));
-  const tick = useMemo(
-    () => Skia.Path.MakeFromSVGString(`M${at.x - 3.4} ${at.y + 0.2} l2.3 2.3 4.6 -4.8`),
-    [at.x, at.y],
+  const mark = CHECKPOINT_MARKS[checkpointMark(index)];
+  const lines = useMemo(() => (mark.lines ? Skia.Path.MakeFromSVGString(mark.lines) : null), [mark.lines]);
+  // The 24 grid drawn at half size, centred on the checkpoint (`translate(x - 6, y - 6) scale(.5)`).
+  const scale = MARK_BOX / 24;
+  const place = useMemo(
+    () => [{ translateX: at.x - MARK_BOX / 2 }, { translateY: at.y - MARK_BOX / 2 }, { scale }],
+    [at.x, at.y, scale],
   );
   return (
     <Group origin={vec(at.x, at.y)} transform={transform}>
       <Circle cx={at.x} cy={at.y} r={NODE_R} color={fill} />
       <Circle cx={at.x} cy={at.y} r={NODE_R} style="stroke" strokeWidth={NODE_RING} color={ring} />
-      {tick ? (
-        <Path
-          path={tick}
-          style="stroke"
-          strokeWidth={2.2}
-          strokeCap="round"
-          strokeJoin="round"
-          color={look.tick}
-          opacity={on}
-        />
-      ) : null}
+      <Group transform={place} opacity={on}>
+        {lines ? (
+          <Path
+            path={lines}
+            style="stroke"
+            strokeWidth={MARK_LINE / scale}
+            strokeCap="round"
+            strokeJoin="round"
+            color={look.tick}
+          />
+        ) : null}
+        {mark.dots.map(([cx, cy]) => (
+          <Circle key={cx} cx={cx} cy={cy} r={MARK_DOT} color={look.tick} />
+        ))}
+      </Group>
     </Group>
   );
 }
@@ -373,22 +336,20 @@ export function ProgressWave({
 }
 
 const styles = StyleSheet.create({
-  // `.cj-stk`: 32 square, 2 nearer the title than the row's gap.
-  mark: { width: MARK_SIZE, height: MARK_SIZE, marginRight: -2 },
-  markFace: { ...StyleSheet.absoluteFill, alignItems: "center", justifyContent: "center" },
+  // `.cj-pct`: 600 17/22, tabular, at least 48 wide.
   pct: {
-    minWidth: 44,
+    minWidth: 48,
     textAlign: "right",
     fontFamily: FONTS.semibold,
     fontSize: 17,
     lineHeight: 22,
   },
   bar: { height: WAVE_BOX },
-  // `.cj-labels`: 16 tall, 2 under the bar, 12/16.
-  labels: { height: 16, marginTop: 2 },
+  // `.cj-labels` (round 68): 18 tall, 4 under the bar, 13/18.
+  labels: { height: 18, marginTop: 4 },
   label: { position: "absolute", top: 0, width: LABEL_BOX, alignItems: "center" },
   end: { right: 0, alignItems: "flex-end" },
-  word: { fontFamily: FONTS.regular, fontSize: 12, lineHeight: 16 },
+  word: { fontFamily: FONTS.regular, fontSize: 13, lineHeight: 18 },
   right: { textAlign: "right" },
   on: { fontFamily: FONTS.medium },
   now: { fontFamily: FONTS.semibold },
