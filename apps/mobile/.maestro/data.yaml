@@ -203,8 +203,14 @@ tags: [data]
       - assertVisible: "Your numbers"
       - assertVisible: "Template version.*"
       - takeScreenshot: SIM-SETTINGS
+      # The band has no Claude button since board round 48; Settings' Connections row opens the same sheet.
+      - scrollUntilVisible:
+          element:
+            id: "settings-claude"
+          direction: DOWN
+          timeout: 10000
       - tapOn:
-          id: "app-claude"
+          id: "settings-claude"
       - extendedWaitUntil:
           visible: "Connect Claude"
           timeout: 5000
@@ -234,8 +240,8 @@ tags: [data]
           timeout: 15000
       - takeScreenshot: SIM-NOTIFICATIONS
       # Home's rows open the same drawers: a spend's preview first (poc.html entry-view, round 45: its Category badge,
-      # and Show more folds Last edited), then Edit swaps in its form in the same sheet, and the form's ✕ comes back to
-      # the preview.
+      # and Show more folds Last edited), then Edit turns the same floating card into its form (board v93, rounds 47
+      # and 58), which the dimmed page doesn't close, and the form's ✕ comes back to the preview.
       - openLink: storelah://apps
       - extendedWaitUntil:
           visible: "Chicken rice.*"
@@ -258,8 +264,13 @@ tags: [data]
       - extendedWaitUntil:
           visible: "Edit spend"
           timeout: 5000
+      - assertVisible:
+          id: "row-sheet-edit"
       - waitForAnimationToEnd
       - takeScreenshot: SIM-HOME-drawer
+      - tapOn:
+          point: "50%, 4%"
+      - assertVisible: "Edit spend"
       - tapOn:
           id: "row-drawer-close"
       - extendedWaitUntil:

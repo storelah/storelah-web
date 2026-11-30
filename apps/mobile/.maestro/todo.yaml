@@ -1,6 +1,7 @@
 # To-do (docs/design/todo-template/README.md): Settings → Templates → To-do, whose page offers Use this template. It makes
 # the app as it is and lands on To-do's app page (`poc.html` td-use: Home's Shelf under it, no app Home page): the week
-# with today picked and folded, its chevron opening it ("Nothing planned" under its picture). A to-do added from Data
+# with today picked: revision 9's one-row strip with its list open under it, or revision 8's tiles folded under a head
+# whose chevron opens it ("Nothing planned" under its picture). A to-do added from Data
 # with a time and no day is today's: Saved to Work, then it is on today's checklist on the Overview. Its tick says Done
 # with Undo, and Undo opens it again. A tap on it opens its preview (poc.html tdView, round 45): its due badge, "Due
 # today, 9 am", then Edit swaps in its form and the form's ✕ comes back. The page's back comes to the Shelf, where it
@@ -37,19 +38,24 @@ tags: [todo]
     visible:
       id: "app-bar"
     timeout: 30000
-# The page's large title: the bar's own name (app-bar-title) only shows once the page scrolls. mobile-e2e-seed.ts's old
-# To-do app already holds the name, so on its account this one is "To-do 2".
+# The band's name (board v93: back, the name, "+", the page dots). mobile-e2e-seed.ts's old To-do app already holds the
+# name, so on its account this one is "To-do 2".
 - assertVisible:
-    id: "app-big-title"
+    id: "app-bar-title"
     text: "To-do( \\d+)?"
 - scrollUntilVisible:
     element:
-      id: "day-head"
+      id: "tiles"
     direction: DOWN
     timeout: 10000
 - assertVisible: "This week"
-- tapOn:
-    id: "day-head"
+- runFlow:
+    when:
+      visible:
+        id: "day-head"
+    commands:
+      - tapOn:
+          id: "day-head"
 - scrollUntilVisible:
     element:
       id: "todo-nothing"
@@ -102,12 +108,14 @@ tags: [todo]
 - tapOn: "Overview"
 - scrollUntilVisible:
     element:
-      id: "day-head"
+      id: "tiles"
     direction: DOWN
     timeout: 10000
 - runFlow:
     when:
       notVisible: "Mark done: Book flights"
+      visible:
+        id: "day-head"
     commands:
       - tapOn:
           id: "day-head"
@@ -124,7 +132,8 @@ tags: [todo]
     visible: "Mark done: Book flights"
     timeout: 10000
 - takeScreenshot: SIM-TODO-app-added
-# Its preview: To-do's band, the to-do's tick and title, then its due badge; Edit swaps in the form, whose ✕ comes back.
+# Its preview: To-do's band, the to-do's tick and title, then its due badge; Edit turns the card into the form, whose ✕
+# comes back.
 - tapOn: "Book flights, 9 am"
 - extendedWaitUntil:
     visible:
