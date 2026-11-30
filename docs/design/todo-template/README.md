@@ -164,9 +164,9 @@ phone, on the page with no card of its own.
 
 ### To-do → Data
 
-Tabs Work and Personal, each with its count. Columns: What, Priority, When, Done, on both lists. A table shows 10
-rows, then 10 more each time its end scrolls into view, with bones while they come (round 54). When is
-the day with its time ("15 November, 8 pm"); Done is a tick. Open ones first, then by day and time, undated last. The
+Tabs Work and Personal, each with its count. Columns: What, Priority, Due date, Done, on both lists. A table shows 10
+rows, then 10 more each time its end scrolls into view, with bones while they come (round 54). Due date is
+the day with its time ("15 Nov, 8 pm"); Done is a tick. Open ones first, then by day and time, undated last. The
 bottom bar: "Search Work" (or Personal) and a round "+" that goes to Settings; a to-do saved from there comes back to
 Data, on the list it went to, the new row highlighted ("Saved to Work"). A row opens its preview. "No matches"
 or "Nothing here yet" when empty.
