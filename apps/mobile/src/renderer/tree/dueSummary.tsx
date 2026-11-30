@@ -18,7 +18,6 @@ import { StyleSheet, View } from "react-native";
 
 import { valueOf } from "@storelah/shared/blocks/bind";
 import { dueSaid } from "@storelah/shared/render/due-sentence";
-import { mixHex } from "@storelah/shared/theme/chart";
 
 import { useAppBundle } from "@/lib/api/queries/apps";
 import { useGlance, useGlanceOpen } from "@/renderer/glance";
@@ -31,7 +30,7 @@ import { WaveGlyph } from "./icons";
 import { toneColor } from "./look";
 import { TreeScrollContext } from "./scroll";
 import { handOff, stateKey } from "./store";
-import { Chip, SENTENCE_WORDS } from "./sentence";
+import { Chip, SENTENCE_PLAIN } from "./sentence";
 import { readName } from "./todo";
 
 /** The summary's own space: 4 above and below it, and the week card 20 under it (`.tdsum`, `.abody`'s gap). */
@@ -120,8 +119,6 @@ function DueSummary({ node, home }: BlockProps & { home: boolean }) {
   const parts = counted.flatMap(({ set, left }, i) => {
     const on = shown === set.key;
     const ink = toneColor(set.tone, look);
-    // Overdue's red, or the app's own colour for a tint (To-do's orange, under its deeper ink).
-    const tint = set.tone === "accent" ? look.accent : ink;
     const none = set.none ?? String(node.none);
     const words = `${left || none} ${set.word}${set.noun === false ? "" : ` ${left === 1 ? String(node.item) : String(node.items)}`}`;
     // The last count keeps its full stop, so it never wraps alone (`.tdend`).
@@ -129,8 +126,9 @@ function DueSummary({ node, home }: BlockProps & { home: boolean }) {
       <Chip
         key={set.key}
         words={words}
-        fill={mixHex(tint, COLORS.bg, on ? (set.tone === "accent" ? 0.26 : 0.24) : 0.12)}
+        fill={COLORS.surface}
         ink={ink}
+        marked={on}
         stop={stop && i === counted.length - 1 ? stop : undefined}
         hint={
           home
@@ -182,7 +180,8 @@ const styles = StyleSheet.create({
     marginTop: ABOVE,
     marginBottom: BELOW,
   },
-  words: { ...SENTENCE_WORDS, color: COLORS.ink },
+  // Board v93 (`#display p.tdsum`): the words Regular, the counts SemiBold on the soft grey, the picked one underlined.
+  words: { ...SENTENCE_PLAIN, color: COLORS.ink },
   // `.tdempty`: 8 above, 16 at the sides, 4 under, centred; then the week 20 under it.
   empty: { alignItems: "center", paddingTop: 8, paddingHorizontal: 16, paddingBottom: 4, marginBottom: BELOW - 4 },
   emptyLine: { fontFamily: FONTS.semibold, fontSize: 20, lineHeight: 26, color: COLORS.ink, textAlign: "center" },

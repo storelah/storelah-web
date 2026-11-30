@@ -8,6 +8,10 @@
 // on the tile's top-right corner, ringed in grey (not on a template's small phone, which has no room for it). The day
 // picked takes a soft fill of the app's colour. Under the tiles (`dots`, revision 4 only), a dot for each week of the
 // week's month, its own a dash.
+// With `strip` (revision 9, board v93 `.wk-strip`, round 50 and later) the week is one row of seven days instead: each
+// its weekday (500 13/16, the quiet grey; today's in ink, SemiBold) over its date in a 38 pt circle (500 17, the quiet
+// grey), the day in focus on the soft Storelah blue disc with a SemiBold number (`DATE_MARK`, round 66), today on the
+// grey disc while another day is picked; no counts, no ticks and no dots. Its list always shows under it.
 // Nothing picked is today, on the week that holds it; a tap on another day picks it and opens its list (`show`), on the
 // picked one folds or opens it. While the summary shows a set in the fold (`set`), no day is picked, and a tap on a day
 // goes back to it, open.
@@ -18,7 +22,7 @@ import { weekOfMonth } from "@storelah/shared/blocks/pages";
 import { addDays } from "@storelah/shared/money/ymd";
 
 import { CapTextScale, Text } from "@/ui/Text";
-import { COLORS, FONTS, SECONDARY_TEXT } from "@/ui/tokens";
+import { COLORS, FONTS, SECONDARY_TEXT, useDateMark } from "@/ui/tokens";
 
 import { useBound, useStateValue, useTree, type BlockProps } from "./bind";
 import { OnCardContext } from "./card";
@@ -38,7 +42,102 @@ export function tileCounts(days: readonly ListDay[], doneField: string | undefin
   return { left, rest: left.length ? null : any ? "allDone" : "free" } as const;
 }
 
+/** One day of the strip: its weekday and its date, and how its circle is marked. */
+export type StripMark = "focus" | "aside" | null;
+
+/** How the strip marks `date`: the day in focus (the one picked), else today on the grey while another is picked. */
+export function stripMark(date: string, picked: string | null, today: string): StripMark {
+  if (date === picked) return "focus";
+  if (date === today) return picked ? "aside" : "focus";
+  return null;
+}
+
 export function WeekTilesBlock({ node }: BlockProps) {
+  return node.strip ? <WeekStrip node={node} /> : <WeekTiles node={node} />;
+}
+
+function WeekStrip({ node }: BlockProps) {
+  const scope = useBound(node);
+  const { config, today } = useTree();
+  const marks = useDateMark();
+  const [stored, setPick] = useStateValue(String(node.pick));
+  const [, setOpen] = useStateValue(String(node.show));
+  const [set, setSet] = useSetShown(node.set);
+  const forget = useForgetKept();
+  const from = (scope.page as { from?: string } | undefined)?.from;
+  if (!from) return null;
+  const lists = listsIn(node);
+  const picked = set ? null : pickedDay(stored, String(node.pick), scope, config, today);
+  const tap = (date: string) => {
+    if (set) {
+      forget();
+      setSet(null);
+    }
+    setPick(date);
+    setOpen(true);
+  };
+  return (
+    <CapTextScale max={1.3}>
+      <View style={styles.strip} testID={node.id}>
+        {Array.from({ length: 7 }, (_, k) => {
+          const date = addDays(from, k);
+          const { left, rest } = tileCounts(listsOn(lists, scope, date), config.doneField);
+          const words = rest === "free" ? String(node.free) : rest === "allDone" ? String(node.allDone) : "";
+          const said = left.length ? `${left.map((l) => `${l.n} ${l.label}`).join(", ")} to do` : words;
+          const now = date === today;
+          const mark = stripMark(date, picked, today);
+          return (
+            <Pressable
+              key={date}
+              accessibilityRole="button"
+              accessibilityLabel={`${now ? String(node.today) : weekday(date)} ${Number(date.slice(8, 10))}: ${said}`}
+              accessibilityState={{ selected: date === picked }}
+              onPress={() => tap(date)}
+              style={styles.stripDay}
+              testID={`tile-${date}`}
+            >
+              {({ pressed }) => (
+                <>
+                  <Text style={[styles.stripWd, now ? styles.stripWdNow : null]}>{SHORT(date)}</Text>
+                  <View
+                    style={[
+                      styles.stripN,
+                      mark === "focus"
+                        ? { backgroundColor: marks.focusBg }
+                        : mark === "aside"
+                          ? { backgroundColor: marks.asideBg }
+                          : pressed
+                            ? styles.stripPressed
+                            : null,
+                    ]}
+                    testID={`tile-mark-${date}`}
+                  >
+                    <Text
+                      style={[
+                        styles.stripNum,
+                        mark === "focus"
+                          ? { color: marks.focusInk, fontFamily: marks.focusFont }
+                          : mark === "aside"
+                            ? { color: marks.asideInk, fontFamily: FONTS.semibold }
+                            : null,
+                      ]}
+                      tabular
+                      testID={`tile-date-${date}`}
+                    >
+                      {Number(date.slice(8, 10))}
+                    </Text>
+                  </View>
+                </>
+              )}
+            </Pressable>
+          );
+        })}
+      </View>
+    </CapTextScale>
+  );
+}
+
+function WeekTiles({ node }: BlockProps) {
   const scope = useBound(node);
   const { config, today, slug } = useTree();
   const day = useDayLook();
@@ -182,6 +281,15 @@ function WeekDots({ monday, color }: { monday: string; color: string }) {
 const GAP = 6;
 
 const styles = StyleSheet.create({
+  // `.wk-strip`: seven equal columns; `.ws`: 4 above, 2 under, 4 between the weekday and the date.
+  strip: { flexDirection: "row", marginTop: 12, marginBottom: 2 },
+  stripDay: { flex: 1, alignItems: "center", gap: 4, paddingTop: 4, paddingBottom: 2 },
+  stripWd: { fontFamily: FONTS.medium, fontSize: 13, lineHeight: 16, color: SECONDARY_TEXT },
+  stripWdNow: { fontFamily: FONTS.semibold, color: COLORS.ink },
+  stripN: { width: 38, height: 38, borderRadius: 19, alignItems: "center", justifyContent: "center" },
+  stripNum: { fontFamily: FONTS.medium, fontSize: 17, lineHeight: 20, color: SECONDARY_TEXT },
+  // `.ws:active .ws-n`: 7% ink.
+  stripPressed: { backgroundColor: COLORS.surface2 },
   // `.wk-page`: 12 under the header, 2 above what follows.
   table: { gap: GAP, marginTop: 12, marginBottom: 2 },
   row: { flexDirection: "row", gap: GAP },

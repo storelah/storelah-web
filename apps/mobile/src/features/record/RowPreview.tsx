@@ -57,7 +57,7 @@ const MORE_IN = new Keyframe({
 }).duration(TURN_MS);
 
 /** The band: the app's darkest step, its other four rippling in from the top-right corner, a shade on its text side. */
-function Band({ children }: { children: ReactNode }) {
+export function Band({ children }: { children: ReactNode }) {
   const { palette } = useLook();
   const [ground, ...rings] = palette.steps;
   // A floating card has no grab handle: it closes by its ✕, the dimmed page or a swipe down.
@@ -119,6 +119,61 @@ function BandBar({
           <Text style={[styles.editWords, { color: palette.steps[0] }]}>Edit</Text>
         </Pressable>
       ) : null}
+    </View>
+  );
+}
+
+/**
+ * The band while the card is the row's form (board v93 rounds 47 and 48, `.sv-card` editing): Cancel on the left, the
+ * app's name centred, and Done, the white pill, saving it.
+ */
+export function EditBar({
+  app,
+  label,
+  busy,
+  onCancel,
+  onDone,
+}: {
+  app: string;
+  /** What the card is now, for VoiceOver ("Edit spend"; the board's `aria-label`). */
+  label: string;
+  busy: boolean;
+  onCancel: () => void;
+  onDone: () => void;
+}) {
+  const { palette } = useLook();
+  return (
+    <View style={styles.bar}>
+      <Text
+        style={styles.app}
+        numberOfLines={1}
+        accessibilityRole="header"
+        accessibilityLabel={`${label}, ${app}`}
+        testID="row-edit-app"
+      >
+        {app}
+      </Text>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel="Cancel"
+        hitSlop={8}
+        onPress={onCancel}
+        style={({ pressed }) => [styles.cancel, pressed ? styles.down : null]}
+        testID="row-drawer-close"
+      >
+        <Text style={styles.cancelWords}>Cancel</Text>
+      </Pressable>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel="Done"
+        accessibilityState={{ busy }}
+        disabled={busy}
+        onPress={onDone}
+        style={({ pressed }) => [styles.edit, pressed || busy ? styles.down : null]}
+        testID="row-save"
+      >
+        <Text style={[styles.editWords, { color: palette.steps[0] }]}>Done</Text>
+      </Pressable>
     </View>
   );
 }
@@ -361,6 +416,9 @@ const styles = StyleSheet.create({
     backgroundColor: ON_BAND.white,
   },
   editWords: { fontFamily: FONTS.semibold, fontSize: 16, lineHeight: 22 },
+  // Editing: Cancel in the band's white words, where the ✕ was.
+  cancel: { minHeight: 34, justifyContent: "center" },
+  cancelWords: { fontFamily: FONTS.regular, fontSize: 17, lineHeight: 22, color: ON_BAND.white },
   down: { opacity: 0.7 },
   scroll: { flexGrow: 0, flexShrink: 1 },
   // `.sheet-up.sv`'s grid: 14 between its parts, each part's own margin pulling it in from there.

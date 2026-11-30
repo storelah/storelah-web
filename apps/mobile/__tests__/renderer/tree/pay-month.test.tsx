@@ -1,12 +1,13 @@
-// The pay month above the cards, drawn from revision 3's component (`poc.html` v69 pmSum): one sentence with its dates
-// and what was spent in chips, whether this cycle is on track, and the amount's sheet of its figures, with the eye on
-// Money in and the tiles of what a day may take.
+// The pay month above the cards, drawn from revision 9's component (board v93 pmSum): one sentence with its dates and
+// what was spent in chips on the soft grey, the words Regular and the chips SemiBold, no full stops, whether this pay
+// month is on track, and the amount's sheet of its figures, with the eye on Money in and the tiles of what a day may
+// take.
 import { act, fireEvent, screen } from "@testing-library/react-native";
 
 import { CALENDAR, PAY_MONTH, SALARY_BREAKDOWN } from "@storelah/shared/templates/expenses";
 
 import { treeStore } from "@/renderer/tree/store";
-import { COLORS } from "@/ui/tokens";
+import { COLORS, EXPENSES_LOOK, FONTS } from "@/ui/tokens";
 
 import { drawCard, drawCards, NOW, SLUG, stateOf, TODAY_DATA } from "../../../test-utils/tree-fixture";
 
@@ -29,11 +30,16 @@ const setShared = (name: string, value: unknown) =>
   act(() => treeStore(SLUG).getState().setValue(`shared:${name}`, value));
 const open = () => fireEvent.press(screen.getByTestId("say-accent"));
 
-test("one sentence: this cycle's dates and what was spent in chips, then how it stands against the plan", () => {
+test("one sentence: this pay month's dates and what was spent in chips, then how it stands against the plan", () => {
   draw();
   const sentence = screen.getByTestId("say");
-  expect(sentence).toHaveTextContent("This cycle25th Oct – 24th Novyou've spentRM 806.RM 118 over plan so far.");
+  expect(sentence).toHaveTextContent("This pay month25 Oct – 24 Novyou've spentRM 806RM 118 over plan so far");
   expect(screen.getByLabelText("25th October to 24th November, change the start")).toBeTruthy();
+  // Both chips on the soft grey, radius 10; the amount's words in Expenses' ink.
+  expect(screen.getByTestId("say-plain")).toHaveStyle({ backgroundColor: COLORS.surface, borderRadius: 10 });
+  expect(screen.getByTestId("say-accent")).toHaveStyle({ backgroundColor: COLORS.surface });
+  expect(screen.getByText("RM 806")).toHaveStyle({ color: EXPENSES_LOOK.accentInk, fontFamily: FONTS.semibold });
+  expect(screen.getByText("This pay month")).toHaveStyle({ fontFamily: FONTS.regular });
   // The status in the sentence's own ink, on a line of its own.
   expect(screen.getByTestId("say-line")).toHaveStyle({ color: COLORS.ink, width: "100%" });
   // No title, ⓘ or ‹ › of its own: the months move by the chart's and the calendar's.
@@ -44,12 +50,12 @@ test("one sentence: this cycle's dates and what was spent in chips, then how it 
 
 test("on track says so; another cycle says what it spent, or is, with no status", () => {
   draw({ ...NOW, onTrack: true, cutDown: false, overPlan: 0, limit: 33 });
-  expect(screen.getByTestId("say-line")).toHaveTextContent("You're on track.");
+  expect(screen.getByTestId("say-line")).toHaveTextContent("You're on track");
   setShared("pm", 6);
-  expect(screen.getByTestId("say")).toHaveTextContent("October's cycle25th Sep – 24th Octyou spentRM 806.");
+  expect(screen.getByTestId("say")).toHaveTextContent("October's pay month25 Sep – 24 Octyou spentRM 806");
   expect(screen.queryByTestId("say-line")).toBeNull();
   setShared("pm", 8);
-  expect(screen.getByTestId("say")).toHaveTextContent("December's cycle is25th Nov – 24th Dec.");
+  expect(screen.getByTestId("say")).toHaveTextContent("December's pay month is25 Nov – 24 Dec");
   expect(screen.queryByTestId("say-accent")).toBeNull();
 });
 
@@ -59,11 +65,11 @@ test("its dates open the start wheel on its pay month", () => {
   expect(screen.getByTestId("start-sheet-stub")).toHaveTextContent("pay month 7");
 });
 
-test("on Home it says this cycle, and either chip opens the app page", () => {
+test("on Home it says this pay month, and either chip opens the app page", () => {
   const openApp = jest.fn();
   drawCards([{ config: PAY_MONTH.config, data: { ...TODAY_DATA, now: NOW } }], undefined, true, openApp);
   expect(screen.getByTestId("say")).toHaveTextContent(
-    "This cycle25th Oct – 24th Novyou've spentRM 806.RM 118 over plan so far.",
+    "This pay month25 Oct – 24 Novyou've spentRM 806RM 118 over plan so far",
   );
   fireEvent.press(screen.getByTestId("say-plain"));
   fireEvent.press(screen.getByTestId("say-accent"));

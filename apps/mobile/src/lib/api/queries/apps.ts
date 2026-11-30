@@ -9,8 +9,8 @@ import { qk } from "./keys";
 export type AppBundle = ResponseOf<"app">;
 
 /** GET /api/apps: the signed-in user's apps, each with its collections. */
-export function useApps() {
-  return useQuery({ queryKey: qk.apps, queryFn: () => apiFetch<ResponseOf<"apps">>(routes.apps()) });
+export function useApps({ enabled = true }: { enabled?: boolean } = {}) {
+  return useQuery({ queryKey: qk.apps, queryFn: () => apiFetch<ResponseOf<"apps">>(routes.apps()), enabled });
 }
 
 /** GET /api/apps/:slug: one app's bundle (collections, components, theme, views, today). */

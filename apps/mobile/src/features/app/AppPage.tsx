@@ -3,6 +3,9 @@
 // cards stacked under the bar, in a plain ScrollView padded clear of the floating dock. While the page is focused the
 // capture dock files into this app. Three views: Overview and Data, switched by the "Overview | Data" control under
 // the bar, and Settings behind the bar's gear; an old link to Recordings opens the Overview.
+//
+// A fixed template's page (board v93) has the band instead of the bar (`TemplateBar`: back, the name, "+" for Settings,
+// the page dots) and swipes sideways to the next app in the shelf's order, on the same tab (`PageSwipe`).
 import { Stack, useFocusEffect, useNavigation, useRouter, type Href } from "expo-router";
 import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactElement } from "react";
@@ -19,11 +22,12 @@ import { onlyLook, useHomeLooks } from "@/features/shell/home-looks";
 import { useHomeShown } from "@/features/shell/home-shown";
 import { ReadOnlyNotice } from "@/features/shell/ReadOnlyNotice";
 import { ApiFailure } from "@/lib/api/client";
-import { useAppBundle } from "@/lib/api/queries/apps";
+import { useAppBundle, useApps } from "@/lib/api/queries/apps";
 import { qk } from "@/lib/api/queries/keys";
 import { useSession } from "@/lib/auth/session";
 import { Segmented } from "@/renderer/blocks/Segmented";
 import { TileRegistryContext } from "@/renderer/tile-registry";
+import { WhitePageContext } from "@/renderer/tree/card";
 import { TreeScrollContext } from "@/renderer/tree/scroll";
 import { FlowToast } from "@/features/numbers/FlowToast";
 import { resetPeriods } from "@/renderer/tree/store";
@@ -36,7 +40,9 @@ import { Skeleton } from "@/ui/Skeleton";
 import { AppThemeProvider, COLORS, LookProvider, lookOf, RADII, SPACE } from "@/ui/tokens";
 
 import { BarTitle, SettingsButton } from "./AppHeader";
-import { ConnectSheet, useClaudeConnected } from "./ConnectSheet";
+import { ConnectSheet } from "./ConnectSheet";
+import { PageSwipe } from "./PageSwipe";
+import { pageOrder, swipes, swipeTarget, type PageDir } from "./pages";
 import { useScrollAnchor } from "./scroll-anchor";
 import { leaveHub, useSettingsHub } from "./settings-hub";
 import { TemplateBar, TemplatePageHead, useTemplateBarHeight } from "./TemplateBar";
@@ -85,6 +91,7 @@ export function AppPage({
   table,
   add = false,
   onAdded,
+  onPage,
 }: {
   slug: string;
   view: PageView;
@@ -99,6 +106,8 @@ export function AppPage({
   add?: boolean;
   /** That drawer closed. */
   onAdded?: () => void;
+  /** Another app's page, on this tab: a swipe (with the side it came from) or a dot (none). */
+  onPage?: (slug: string, dir: PageDir | null) => void;
 }) {
   const router = useRouter();
   const tabBarInset = useFloatingTabBarInset();
@@ -121,7 +130,15 @@ export function AppPage({
   // before the server's resolved tokens come back.
   const theme = useMemo(() => (app ? activeTheme(app) : null), [app]);
   const canEdit = state === "ready";
-  const barHeight = useTemplateBarHeight();
+  const settings = view === "structure";
+  const fixed = isLayoutFixed(bundle?.app.config);
+  // The apps a template's page swipes between, in the shelf's order (Home's posters): its dots and its swipe. Only
+  // the apps whose page has the band (a fixed template's), as the board's pages are its templates': an older custom
+  // app's page has the native bar and no way on.
+  const { data: list } = useApps({ enabled: fixed });
+  const order = useMemo(() => pageOrder(list?.apps.filter((a) => isLayoutFixed(a.config))), [list]);
+  const paging = fixed && !settings && swipes(order, slug);
+  const barHeight = useTemplateBarHeight(paging);
   // The Overview opens on the card it was left on, or the one Home's sheet was showing (scroll-anchor.ts).
   const {
     registry: tiles,
@@ -137,11 +154,7 @@ export function AppPage({
     toEnd,
     showBelow,
     // To-do's page always opens at its top (`poc.html` td-open); Expenses' on the card it was left on.
-  } = useScrollAnchor(
-    slug,
-    view === "overview" && !hasLists(bundle?.app.config),
-    isLayoutFixed(bundle?.app.config) ? barHeight : 0,
-  );
+  } = useScrollAnchor(slug, view === "overview" && !hasLists(bundle?.app.config), fixed ? barHeight : 0);
   const treeScroll = useMemo(() => ({ toCard, showFoot, toEnd, showBelow }), [toCard, showFoot, toEnd, showBelow]);
   // The page opens on the pay month it's in, whatever month was picked when it was last open.
   const opened = useRef<string | null>(null);
@@ -158,9 +171,7 @@ export function AppPage({
     saveAnchor();
   }, [saveAnchor]);
   const barTitle = useCallback(() => (app ? <BarTitle app={app} /> : null), [app]);
-  const settings = view === "structure";
   // A fixed template draws the prototype's chrome and its own Settings. An app with `data` draws its own Data.
-  const fixed = isLayoutFixed(app?.config);
   const ownData = view === "data" && hasTemplateData(app?.config);
   const topInset = fixed ? barHeight : 0;
   const scrollY = useSharedValue(0);
@@ -171,7 +182,6 @@ export function AppPage({
     [scrollY],
   );
   const [connecting, setConnecting] = useState(false);
-  const claude = useClaudeConnected(fixed);
   // Settings is the hub: Data's "+" and pencil open it, and a save begun there comes back to that table. Leaving the page
   // ends that errand.
   const enterHub = useSettingsHub((s) => s.enter);
@@ -230,11 +240,29 @@ export function AppPage({
   const hasTop = state === "readOnly" || isPending || (!!error && !bundle);
   const pageHead = bundle ? (
     fixed ? (
-      <TemplatePageHead name={bundle.app.name} view={view} onView={onView} under={hasTop} />
+      <TemplatePageHead view={view} onView={onView} />
     ) : (
       <Segmented options={SWITCH} value={view as "overview" | "data"} onChange={onView} testID="app-view-switch" />
     )
   ) : null;
+  // Back goes Home (board round 50: "keeping the back button to go home immediately too").
+  const onBack = useCallback(() => (router.canGoBack() ? router.back() : router.navigate("/apps" as Href)), [router]);
+  const toPage = useCallback((to: string, dir: PageDir | null) => onPage?.(to, dir), [onPage]);
+  const onSwipe = useCallback(
+    (dir: PageDir) => {
+      const to = swipeTarget(order, slug, dir);
+      if (to) toPage(to.slug, dir);
+    },
+    [order, slug, toPage],
+  );
+  const onDot = useCallback(
+    (to: string) => {
+      const from = order.findIndex((a) => a.slug === slug);
+      const at = order.findIndex((a) => a.slug === to);
+      toPage(to, at > from ? "next" : "prev");
+    },
+    [order, slug, toPage],
+  );
   const barRight = useCallback(
     () => <SettingsButton on={settings} onPress={() => onView(settings ? "overview" : "structure")} />,
     [settings, onView],
@@ -245,6 +273,8 @@ export function AppPage({
   ) : (
     <Stack.Screen
       options={{
+        // A page reached by a dot or a swipe takes over this screen: the band's page hid the native bar.
+        headerShown: true,
         // The bar as the mock draws it: "‹ Apps" (headerBackTitle), the app's name centred, the Settings button. `title`
         // names the screen for the back menu.
         title: app?.name ?? "",
@@ -296,93 +326,104 @@ export function AppPage({
         <PortalScope bottomInset={tabBarInset}>
           {screen}
           <TipHost slug={slug} />
-          <View ref={frame} collapsable={false} style={styles.frame} onTouchStart={onPageTouch}>
-            {bundle && ownData ? (
-              <TemplateData
-                bundle={bundle}
-                table={table}
-                add={add}
-                onAdded={onAdded ?? noop}
-                head={
-                  <>
+          <PageSwipe
+            slug={slug}
+            canNext={!!swipeTarget(order, slug, "next")}
+            canPrev={!!swipeTarget(order, slug, "prev")}
+            enabled={paging && !dragging}
+            onSwipe={onSwipe}
+          >
+            <View ref={frame} collapsable={false} style={styles.frame} onTouchStart={onPageTouch}>
+              {bundle && ownData ? (
+                <TemplateData
+                  bundle={bundle}
+                  table={table}
+                  add={add}
+                  onAdded={onAdded ?? noop}
+                  head={
+                    <View style={fixed ? styles.dataHead : null}>
+                      {hasTop ? top : null}
+                      {pageHead}
+                    </View>
+                  }
+                  topInset={topInset}
+                  scrollY={scrollY}
+                  canEdit={canEdit}
+                  refreshing={refreshing}
+                  onRefresh={onRefresh}
+                  onSettings={toSettings}
+                />
+              ) : (
+                /* Keyboard-aware: Data's entry forms scroll the focused field clear of the keyboard. */
+                <KeyboardAwareScrollView
+                  ref={scroll as never}
+                  testID="app-scroll"
+                  bottomOffset={SPACE.lg}
+                  keyboardShouldPersistTaps="handled"
+                  // A form's multiline field has no return key to close the keyboard: dragging the page does.
+                  keyboardDismissMode="interactive"
+                  contentInsetAdjustmentBehavior={fixed ? "never" : "automatic"}
+                  contentContainerStyle={{ paddingTop: topInset, paddingBottom: tabBarInset }}
+                  scrollIndicatorInsets={{ top: topInset, bottom: tabBarInset }}
+                  onScroll={fixed ? onPageScroll : undefined}
+                  scrollEventThrottle={fixed ? 16 : undefined}
+                  scrollEnabled={!dragging}
+                  onLayout={onScrollLayout}
+                  onContentSizeChange={onContentSizeChange}
+                  onScrollBeginDrag={onScrollBeginDrag}
+                  // The header moved: a filed capture's flight aims at where it rests now; and the page keeps its place.
+                  onScrollEndDrag={onScrollEnd}
+                  onMomentumScrollEnd={onScrollEnd}
+                  refreshControl={
+                    bundle ? (
+                      <RefreshControl
+                        refreshing={refreshing}
+                        onRefresh={onRefresh}
+                        progressViewOffset={topInset}
+                        tintColor={header ? COLORS.paperInk : undefined}
+                      />
+                    ) : undefined
+                  }
+                >
+                  <View ref={content} collapsable={false} style={[styles.content, fixed ? styles.contentFixed : null]}>
                     {hasTop ? top : null}
-                    {pageHead}
-                  </>
-                }
-                topInset={topInset}
-                scrollY={scrollY}
-                canEdit={canEdit}
-                refreshing={refreshing}
-                onRefresh={onRefresh}
-                onSettings={toSettings}
-              />
-            ) : (
-              /* Keyboard-aware: Data's entry forms scroll the focused field clear of the keyboard. */
-              <KeyboardAwareScrollView
-                ref={scroll as never}
-                testID="app-scroll"
-                bottomOffset={SPACE.lg}
-                keyboardShouldPersistTaps="handled"
-                // A form's multiline field has no return key to close the keyboard: dragging the page does.
-                keyboardDismissMode="interactive"
-                contentInsetAdjustmentBehavior={fixed ? "never" : "automatic"}
-                contentContainerStyle={{ paddingTop: topInset, paddingBottom: tabBarInset }}
-                scrollIndicatorInsets={{ top: topInset, bottom: tabBarInset }}
-                onScroll={fixed ? onPageScroll : undefined}
-                scrollEventThrottle={fixed ? 16 : undefined}
-                scrollEnabled={!dragging}
-                onLayout={onScrollLayout}
-                onContentSizeChange={onContentSizeChange}
-                onScrollBeginDrag={onScrollBeginDrag}
-                // The header moved: a filed capture's flight aims at where it rests now; and the page keeps its place.
-                onScrollEndDrag={onScrollEnd}
-                onMomentumScrollEnd={onScrollEnd}
-                refreshControl={
-                  bundle ? (
-                    <RefreshControl
-                      refreshing={refreshing}
-                      onRefresh={onRefresh}
-                      progressViewOffset={topInset}
-                      tintColor={header ? COLORS.paperInk : undefined}
-                    />
-                  ) : undefined
-                }
-              >
-                <View ref={content} collapsable={false} style={[styles.content, fixed ? styles.contentFixed : null]}>
-                  {hasTop ? top : null}
-                  {fixed || !settings ? pageHead : null}
-                  {bundle ? (
-                    <TileRegistryContext.Provider value={view === "overview" ? tiles : null}>
-                      <TreeScrollContext.Provider value={treeScroll}>
-                        <ViewBody
-                          view={view}
-                          bundle={bundle}
-                          f={f}
-                          onFilters={onFilters}
-                          table={table}
-                          canEdit={canEdit}
-                          onDragging={setDragging}
-                          onClaude={() => setConnecting(true)}
-                          onData={toData}
-                        />
-                      </TreeScrollContext.Provider>
-                    </TileRegistryContext.Provider>
-                  ) : null}
-                </View>
-              </KeyboardAwareScrollView>
-            )}
-            {fixed && app ? (
-              <TemplateBar
-                slug={app.slug}
-                name={app.name}
-                settings={settings}
-                claudeOn={claude.length > 0}
-                scrollY={scrollY}
-                onSettings={onGear}
-                onClaude={() => setConnecting(true)}
-              />
-            ) : null}
-          </View>
+                    {fixed || !settings ? pageHead : null}
+                    {bundle ? (
+                      <TileRegistryContext.Provider value={view === "overview" ? tiles : null}>
+                        <WhitePageContext.Provider value={fixed}>
+                          <TreeScrollContext.Provider value={treeScroll}>
+                            <ViewBody
+                              view={view}
+                              bundle={bundle}
+                              f={f}
+                              onFilters={onFilters}
+                              table={table}
+                              canEdit={canEdit}
+                              onDragging={setDragging}
+                              onClaude={() => setConnecting(true)}
+                              onData={toData}
+                            />
+                          </TreeScrollContext.Provider>
+                        </WhitePageContext.Provider>
+                      </TileRegistryContext.Provider>
+                    ) : null}
+                  </View>
+                </KeyboardAwareScrollView>
+              )}
+              {fixed && app ? (
+                <TemplateBar
+                  slug={app.slug}
+                  name={app.name}
+                  settings={settings}
+                  scrollY={scrollY}
+                  pages={order}
+                  onBack={onBack}
+                  onSettings={onGear}
+                  onPage={onDot}
+                />
+              ) : null}
+            </View>
+          </PageSwipe>
           {connecting && app ? (
             <ConnectSheet
               name={app.name}
@@ -403,7 +444,8 @@ const styles = StyleSheet.create({
   frame: { flex: 1 },
   // The cards start 12 pt under the bar, 16 pt in from the sides; the scroll view pads the end by the dock's inset.
   content: { paddingHorizontal: SPACE.md, paddingTop: SPACE.sm + SPACE.xs, gap: SPACE.md },
-  // Under the bar, the big title's own margin sets the page's top.
-  contentFixed: { paddingTop: 0 },
+  // Under the band, the switch 16 down (`.abody`: 16 16 0).
+  contentFixed: { paddingTop: SPACE.md },
+  dataHead: { paddingTop: SPACE.md, gap: SPACE.md },
   loading: { gap: SPACE.lg },
 });

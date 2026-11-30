@@ -81,7 +81,18 @@ export function useFloatCard(): FloatCardValue | null {
   return useContext(FloatCardContext);
 }
 
-export function FloatCard({ onClose, children, testID }: { onClose: () => void; children: ReactNode; testID: string }) {
+export function FloatCard({
+  onClose,
+  swipes = true,
+  children,
+  testID,
+}: {
+  onClose: () => void;
+  /** Off while its row is edited in place (round 47): a swipe down doesn't close it. */
+  swipes?: boolean;
+  children: ReactNode;
+  testID: string;
+}) {
   const reduced = useReducedMotion();
   const ink = useShelfInk();
   const progress = useSharedValue(0);
@@ -117,6 +128,7 @@ export function FloatCard({ onClose, children, testID }: { onClose: () => void; 
     () =>
       Gesture.Pan()
         .withTestId(`${testID}-swipe`)
+        .enabled(swipes)
         .simultaneousWithExternalGesture(scroll)
         .activeOffsetY(8)
         .failOffsetY(-8)
@@ -131,7 +143,7 @@ export function FloatCard({ onClose, children, testID }: { onClose: () => void; 
           if (drag.get() > FLOAT_CARD.close) scheduleOnRN(onClose);
           else drag.set(withTiming(0, { duration: 180, easing: EASE_OUT }));
         }),
-    [testID, scroll, scrollY, fromTop, drag, onClose],
+    [testID, swipes, scroll, scrollY, fromTop, drag, onClose],
   );
   const style = useAnimatedStyle(() => {
     const f = from.get();

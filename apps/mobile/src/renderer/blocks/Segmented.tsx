@@ -2,12 +2,13 @@
 // segment raised in white. On an app's coloured header (`onPaper`, `poc.html` `.app-hero .seg2`), a white veil over the
 // colour with white words, the chosen one white with dark words and no edge. `compact` is a calendar's switch
 // (`poc.html` v88 `.cv-seg`): 32 high, 2 in, the chosen one white with a 1 pt ring, its words 600 14/18, the other's
-// 500 in ink2.
+// 500 in ink2. `page` is an app page's switch on its white page (board v93 `.apage .seg2.pg-seg`, with `large`): both
+// words in ink, the chosen one white with a soft drop instead of a ring.
 import { StyleSheet, View } from "react-native";
 
 import { PressableScale } from "@/ui/Pressable";
 import { Text } from "@/ui/Text";
-import { COLORS, FONTS, ON_PAPER, TEXT, useInk, WIDGET } from "@/ui/tokens";
+import { COLORS, FONTS, ON_PAPER, PAGE_SWITCH_DROP, TEXT, useInk, WIDGET } from "@/ui/tokens";
 
 export type SegmentedOption<T extends string> = { value: T; label: string };
 
@@ -18,6 +19,7 @@ export function Segmented<T extends string>({
   large = false,
   compact = false,
   onPaper = false,
+  page = false,
   track,
   testID,
 }: {
@@ -27,6 +29,8 @@ export function Segmented<T extends string>({
   large?: boolean;
   compact?: boolean;
   onPaper?: boolean;
+  /** An app page's switch on its white page: ink words, the chosen one lifted by a soft drop. */
+  page?: boolean;
   /**
    * On the header: its palette's track, so the white words read 4.5:1 on it (ON_PAPER.track when not given). Off it, a
    * well other than the grey (a calendar's switch on a card's grey).
@@ -65,14 +69,16 @@ export function Segmented<T extends string>({
               on
                 ? onPaper
                   ? styles.onPaper
-                  : [styles.on, large ? styles.onLarge : null, { backgroundColor: ink.bg, borderColor: ink.line }]
+                  : page
+                    ? [styles.onPage, { backgroundColor: ink.bg }]
+                    : [styles.on, large ? styles.onLarge : null, { backgroundColor: ink.bg, borderColor: ink.line }]
                 : null,
               on && compact ? styles.onCompact : null,
             ]}
             testID={`segment-${option}`}
           >
             <Text
-              tone={on ? "ink" : "ink2"}
+              tone={on || page ? "ink" : "ink2"}
               style={[
                 large
                   ? on
@@ -109,6 +115,8 @@ const styles = StyleSheet.create({
   // `.seg2 [aria-selected="true"]` (board v88, Notifications' switch): a 1 pt inset ring.
   onLarge: { borderWidth: 1 },
   onPaper: { backgroundColor: COLORS.bg },
+  // `.apage .seg2.pg-seg [aria-selected="true"]`: no ring, a soft drop.
+  onPage: { boxShadow: PAGE_SWITCH_DROP },
   // A template's page (`poc.html` `.seg2`).
   wellLarge: { height: 40, padding: 3, borderRadius: 12 },
   large: { fontFamily: FONTS.medium, fontSize: 16, lineHeight: 22 },

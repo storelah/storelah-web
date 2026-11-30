@@ -22,6 +22,7 @@ import { readableOn } from "@storelah/shared/theme/palettes";
 import { TickGlyph } from "@/renderer/tree/icons";
 import { useRowTinted } from "@/store/tinted";
 import { EASE_PAGER } from "@/ui/motion";
+import { usePageSwipe } from "@/ui/page-swipe";
 import { PressableScale } from "@/ui/Pressable";
 import { Text } from "@/ui/Text";
 import { COLORS, FONTS, SECONDARY_TEXT, useLook } from "@/ui/tokens";
@@ -197,52 +198,57 @@ export function TemplateGrid({
     dx.set(0);
   }, [rows, dx, opened]);
 
-  const swipe = useMemo(
-    () =>
-      Gesture.Pan()
-        .enabled(swipes)
-        .manualActivation(true)
-        .onTouchesDown((e) => {
-          const t = e.changedTouches[0];
-          if (t) start.set({ x: t.absoluteX, y: t.absoluteY, row: Math.floor(t.y / ROW) });
-        })
-        .onTouchesMove((e, state) => {
-          const t = e.allTouches[0];
-          if (!t) return;
-          const mx = t.absoluteX - start.get().x;
-          const my = t.absoluteY - start.get().y;
-          if (Math.abs(my) > 10 && Math.abs(my) > Math.abs(mx)) return state.fail();
-          if (Math.abs(mx) <= 8) return;
-          const at = start.get().row;
-          const free = mx < 0 && atEnd.get() && opened.get() < 0 && deletable.get()[at] === true;
-          if (opened.get() === at || free) state.activate();
-          else state.fail();
-        })
-        .onStart(() => {
-          moving.set(start.get().row);
-          base.set(opened.get() === moving.get() ? -REVEAL : 0);
-          scheduleOnRN(setActive, moving.get());
-        })
-        .onUpdate((e) => {
-          dx.set(Math.max(-REVEAL, Math.min(0, base.get() + e.translationX)));
-        })
-        .onEnd(() => {
-          if (dx.get() < -REVEAL / 2) {
-            opened.set(moving.get());
-            dx.set(withTiming(-REVEAL, SLIDE));
-          } else {
-            opened.set(-1);
-            dx.set(
-              withTiming(0, SLIDE, (done) => {
-                if (done) scheduleOnRN(setActive, -1);
-              }),
-            );
-          }
-        }),
-    [swipes, start, atEnd, opened, deletable, moving, base, dx],
-  );
+  // On an app page that swipes to the next app, a drag on the grid is the grid's (`poc.html` PG_SKIP .ltable): its
+  // row's swipe and its sideways scroll both hold the page still.
+  const page = usePageSwipe();
+  const swipe = useMemo(() => {
+    const pan = Gesture.Pan()
+      .enabled(swipes)
+      .manualActivation(true)
+      .onTouchesDown((e) => {
+        const t = e.changedTouches[0];
+        if (t) start.set({ x: t.absoluteX, y: t.absoluteY, row: Math.floor(t.y / ROW) });
+      })
+      .onTouchesMove((e, state) => {
+        const t = e.allTouches[0];
+        if (!t) return;
+        const mx = t.absoluteX - start.get().x;
+        const my = t.absoluteY - start.get().y;
+        if (Math.abs(my) > 10 && Math.abs(my) > Math.abs(mx)) return state.fail();
+        if (Math.abs(mx) <= 8) return;
+        const at = start.get().row;
+        const free = mx < 0 && atEnd.get() && opened.get() < 0 && deletable.get()[at] === true;
+        if (opened.get() === at || free) state.activate();
+        else state.fail();
+      })
+      .onStart(() => {
+        moving.set(start.get().row);
+        base.set(opened.get() === moving.get() ? -REVEAL : 0);
+        scheduleOnRN(setActive, moving.get());
+      })
+      .onUpdate((e) => {
+        dx.set(Math.max(-REVEAL, Math.min(0, base.get() + e.translationX)));
+      })
+      .onEnd(() => {
+        if (dx.get() < -REVEAL / 2) {
+          opened.set(moving.get());
+          dx.set(withTiming(-REVEAL, SLIDE));
+        } else {
+          opened.set(-1);
+          dx.set(
+            withTiming(0, SLIDE, (done) => {
+              if (done) scheduleOnRN(setActive, -1);
+            }),
+          );
+        }
+      });
+    return page ? pan.blocksExternalGesture(page) : pan;
+  }, [swipes, start, atEnd, opened, deletable, moving, base, dx, page]);
   // The sideways scroll waits to see whether the row wants the drag.
-  const sideways = useMemo(() => Gesture.Native().requireExternalGestureToFail(swipe), [swipe]);
+  const sideways = useMemo(() => {
+    const native = Gesture.Native().requireExternalGestureToFail(swipe);
+    return page ? native.blocksExternalGesture(page) : native;
+  }, [swipe, page]);
 
   const slide = useAnimatedStyle(() => ({ transform: [{ translateX: dx.get() }] }));
   const reveal = useAnimatedStyle(() => ({ width: -dx.get() }));

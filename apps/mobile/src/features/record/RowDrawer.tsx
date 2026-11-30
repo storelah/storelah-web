@@ -5,12 +5,14 @@
 //
 // A typed row of a table with a `data.view` opens as its preview first (`poc.html` v70 viewSheet, RowPreview), the same
 // in every template. The preview floats (round 46b): a card grown out of the row that was tapped (DrawerShell `card`,
-// ui/FloatCard.tsx). Edit brings its edit form up from the bottom as a drawer, in the same shell, and the form's ✕ and
-// Save come back to the preview; the dimmed background closes either. A to-do's tick on the preview ticks it. A row
+// ui/FloatCard.tsx). Edit turns that card into its form in place (board v93, rounds 47, 48 and 58), under the preview's
+// band with Cancel and Done, and either comes back to the preview; the dimmed background closes the preview, never the
+// form being edited. A to-do's tick on the preview ticks it. A row
 // the app added and a locked row stay drawers.
 import { useRouter } from "expo-router";
 import { useState, type ComponentProps } from "react";
 import { StyleSheet, View } from "react-native";
+import Animated, { FadeIn } from "react-native-reanimated";
 
 import { shownStart } from "@storelah/shared/money/calendar";
 import type { CommandFacts, LockedTable } from "@storelah/shared/money/commands";
@@ -51,12 +53,14 @@ import { useNow } from "@/lib/now";
 import type { Collection } from "@/renderer/views";
 import { tintRows } from "@/store/tinted";
 import { Banner } from "@/ui/Banner";
+import { useFloatCard } from "@/ui/FloatCard";
 import { haptic } from "@/ui/haptics";
+import { EASE_OUT, KEEP_UNDER_REDUCE_MOTION } from "@/ui/motion";
 import { ShimmerBar, useShimmer } from "@/ui/SkeletonCard";
 import { useUpNextInk } from "@/ui/tokens";
 
 import { rowView } from "./preview";
-import { PreviewSkeleton, RowPreview } from "./RowPreview";
+import { Band, EditBar, PreviewSkeleton, RowPreview } from "./RowPreview";
 
 /** The add form, with `preset` values set (a To-do day sheet's date), or a row by its id. */
 export type DrawerTarget = { kind: "add"; preset?: Readonly<Record<string, string>> } | { kind: "row"; id: string };
@@ -314,6 +318,12 @@ function RowSheet({
   const [different, setDifferent] = useState(false);
   // The preview swaps in its form in place, and remembers "Show more" while the sheet is open.
   const [editing, setEditing] = useState(false);
+  // Once the card has turned into its form, coming back to the preview fades it in too.
+  const [turned, setTurned] = useState(false);
+  const edit = (on: boolean) => {
+    setTurned(true);
+    setEditing(on);
+  };
   const [more, setMore] = useState(false);
   const locked = lockedTableOf(col, config?.engine);
   const view = locked ? undefined : data.view;
@@ -402,34 +412,40 @@ function RowSheet({
       setCol(moved.to);
       setOpened({ ...row, data: { ...row.data, ...moved.data } });
     }
-    setEditing(false);
+    edit(false);
   };
   const model = rowView(view, row, { fields: col.fields as TableField[], app, table: col.label, today, now });
-  // The preview floats, a card grown out of the row that was tapped; Edit brings its form up from the bottom as a drawer.
+  // The preview floats, a card grown out of the row that was tapped; Edit turns that card into its form in place, fading
+  // in (board v93, rounds 47, 48 and 58: no drawer), and while it's edited neither the dimmed page nor a swipe closes it.
   return (
-    <DrawerShell onClose={onClose} card={!editing} testID="row-sheet">
+    <DrawerShell onClose={onClose} card held={editing} testID="row-sheet">
       {editing ? (
-        <EntrySheet
-          slug={slug}
-          col={col}
-          data={data}
-          row={row}
-          today={today}
-          facts={facts}
-          lists={lists}
-          onClose={onClose}
-          onBack={back}
-        />
+        <Animated.View key="edit" entering={IN_PLACE} style={styles.inPlace} testID="row-sheet-edit">
+          <EntrySheet
+            slug={slug}
+            col={col}
+            data={data}
+            row={row}
+            today={today}
+            facts={facts}
+            lists={lists}
+            app={app}
+            onClose={onClose}
+            onBack={back}
+          />
+        </Animated.View>
       ) : (
-        <RowPreview
-          model={model}
-          app={app}
-          more={more}
-          onMore={() => setMore(!more)}
-          onClose={onClose}
-          onEdit={canEdit ? () => setEditing(true) : undefined}
-          onTick={canEdit && view.tick ? () => tick(row) : undefined}
-        />
+        <Animated.View key="view" entering={turned ? IN_PLACE : undefined} style={styles.inPlace}>
+          <RowPreview
+            model={model}
+            app={app}
+            more={more}
+            onMore={() => setMore(!more)}
+            onClose={onClose}
+            onEdit={canEdit ? () => edit(true) : undefined}
+            onTick={canEdit && view.tick ? () => tick(row) : undefined}
+          />
+        </Animated.View>
       )}
       {/* What a save says shows over the sheet it lands back on; the page's own toast reads it out. */}
       <FlowToast announce={false} />
@@ -483,6 +499,7 @@ function EntrySheet({
   facts,
   lists,
   preset,
+  app,
   onClose,
   onBack,
   onAdded,
@@ -491,6 +508,8 @@ function EntrySheet({
   col: Collection;
   data: TableData;
   row?: TableRow;
+  /** The app's name: in its preview's card the form takes the preview's band, Cancel | the name | Done. */
+  app?: string;
   today: Ymd;
   facts: CommandFacts | null;
   /** The app's lists, when `col` is one: its row may move between them. */
@@ -718,16 +737,13 @@ function EntrySheet({
   const rest = lead > 0 ? add.fields.slice(lead) : [];
   // The hint, Save and Delete sit under the form, so the keyboard never hides Save, nor what Save says when it can't
   // (Drawer `foot`): the prototype's hint is right above Save, after When.
+  // In its preview's card (board v93, rounds 47 and 48) the band's Done saves, so the foot holds the hint and Delete.
+  const inCard = useFloatCard() !== null && !!onBack && !!app;
+  const busy = create.isPending || update.isPending;
   const foot = (
     <>
       <Hint text={problem?.text ?? ""} bad testID="row-hint" />
-      <Cta
-        label="Save"
-        paper
-        loading={create.isPending || update.isPending}
-        onPress={() => void save()}
-        testID="row-save"
-      />
+      {inCard ? null : <Cta label="Save" paper loading={busy} onPress={() => void save()} testID="row-save" />}
       {row ? (
         <DeleteWord
           disabled={pending}
@@ -746,6 +762,19 @@ function EntrySheet({
       onClose={onBack ? () => onBack() : onClose}
       closeLabel={onBack ? "Back" : undefined}
       foot={foot}
+      band={
+        inCard ? (
+          <Band>
+            <EditBar
+              app={app ?? ""}
+              label={row ? add.editTitle : add.title}
+              busy={busy}
+              onCancel={() => onBack?.()}
+              onDone={() => void save()}
+            />
+          </Band>
+        ) : undefined
+      }
       testID="row-drawer"
     >
       {first.map(fieldView)}
@@ -943,7 +972,12 @@ function LockedSheet({
   );
 }
 
+/** The card turning into its form, or back (board `.sv-card` edit in place): a quick fade, kept under Reduce Motion. */
+const IN_PLACE = FadeIn.duration(200).easing(EASE_OUT).reduceMotion(KEEP_UNDER_REDUCE_MOTION);
+
 const styles = StyleSheet.create({
+  // The preview or its form fills the card, which scrolls what's taller than it.
+  inPlace: { flexShrink: 1, minHeight: 0 },
   // A form's fields as they'll stand: a label over a filled field, 14 apart.
   waiting: { gap: 14 },
   waitingField: { gap: 6 },

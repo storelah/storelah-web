@@ -252,10 +252,10 @@ describe("Drawers", () => {
   it("a negative typed row opens with Taken off, shows its absolute value and keeps its sign", async () => {
     draw(<Page table="income" />);
     fireEvent.press(await screen.findByTestId("table-income-row-2"));
-    // Its preview first (`poc.html` v70 entry-view), its amount with its sign; Edit swaps in the form.
+    // Its preview first (`poc.html` v70 entry-view), its amount with its sign; Edit turns the card into the form.
     expect(await screen.findByTestId("row-preview-amount")).toHaveTextContent("−RM 200.00");
     fireEvent.press(screen.getByTestId("row-preview-edit"));
-    expect(await screen.findByText("Edit additional income")).toBeTruthy();
+    expect(await screen.findByLabelText(/^Edit additional income/)).toBeTruthy();
     expect(screen.getByText("Taken off")).toBeTruthy();
     expect(screen.getByTestId("row-amount").props.value).toBe("200");
     // Said relative to now (R44 §3): the day before the server's.
@@ -349,7 +349,7 @@ describe("Drawers", () => {
     draw(<Page />);
     fireEvent.press(await screen.findByTestId("table-expenses-row-1"));
     fireEvent.press(await screen.findByTestId("row-preview-edit"));
-    expect(await screen.findByText("Edit spend")).toBeTruthy();
+    expect(await screen.findByLabelText(/^Edit spend/)).toBeTruthy();
     await act(async () => fireEvent.press(screen.getByTestId("row-delete")));
     expect(post("/records/delete")).toEqual({ ids: ["s1"] });
     await waitFor(() => expect(useFlowToast.getState().message).toBe("Deleted"));

@@ -224,7 +224,8 @@ describe("blocks cards on Postgres", { skip }, () => {
       bundles.set(slug, bundle);
       assert.deepEqual(
         comps().map((c) => c.title),
-        ["Pay month", "Today", "Daily spending", "Calendar", "Salary breakdown"],
+        // Revision 9 leaves the Today card out (board round 51: Home's poster says what's left today).
+        ["Pay month", "Daily spending", "Calendar", "Salary breakdown"],
       );
     });
 
@@ -305,7 +306,7 @@ describe("blocks cards on Postgres", { skip }, () => {
       assert.deepEqual(december, { kind: "days", days: [] });
     });
 
-    test("componentData answers 404 for a page outside the window, and Home's batch has Home's cards only: the pay month's sentence, Today and Daily spending", async () => {
+    test("componentData answers 404 for a page outside the window, and Home's batch has Home's cards only: the pay month's sentence and Daily spending", async () => {
       const id = comps().find((c) => (c.config as BlocksConfig).key === "calendar")!.id;
       const out = await lib.componentData(tenantId, id, [], { page: "99" });
       assert.deepEqual(out, { ok: false, status: 404, error: "No page 99" });
@@ -313,7 +314,7 @@ describe("blocks cards on Postgres", { skip }, () => {
       assert.ok(home);
       const homeIds = Object.keys(home.components);
       const idOf = (key: string) => comps().find((c) => (c.config as BlocksConfig).key === key)!.id;
-      assert.deepEqual(homeIds, [idOf("pay_month"), idOf("today"), idOf("daily_spending")]);
+      assert.deepEqual(homeIds, [idOf("pay_month"), idOf("daily_spending")]);
     });
 
     test("a payday posted between two cards' reads changes neither: the request reads its facts once", async () => {
@@ -347,7 +348,7 @@ describe("blocks cards on Postgres", { skip }, () => {
         return out;
       });
       const tables = lib.previewTables(EXPENSES_V2, rows as never, SETUP_DAY);
-      for (const key of ["pay_month", "today", "daily_spending", "calendar", "salary_breakdown"]) {
+      for (const key of ["pay_month", "daily_spending", "calendar", "salary_breakdown"]) {
         const cfg = config(key);
         const shown = lib.previewBlocks(tables.get(cfg.collection)!, cfg, SETUP_DAY, tables, facts);
         assert.deepEqual(noIds(shown), noIds(await withMoney(key, SETUP_DAY, lib.moneyMemo(tenantId, bundle.app, SETUP_DAY))), key);

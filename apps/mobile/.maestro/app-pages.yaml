@@ -1,0 +1,86 @@
+# The app page's band and its swipe (board v93, rounds 48 to 50): back, the name and "+" on one row in the app's
+# palette, the page dots under it, "Overview | Data" on the white page. A sideways swipe goes to the next or earlier
+# template app on the same tab and a dot goes back; a swipe on Data's tabs scrolls them and never changes the app; the
+# "+" turns into × on Settings, which has no dots; back goes Home. Needs two template apps (the seed's Expenses and
+# To-do); with one, the dots and the swipe are skipped.
+appId: com.storelah.app
+name: App pages swipe
+tags: [apps]
+---
+- openLink: storelah://apps/finance
+- extendedWaitUntil:
+    visible:
+      id: "app-bar"
+    timeout: 30000
+- assertVisible:
+    id: "app-bar-title"
+    text: "Expenses"
+- assertVisible:
+    id: "app-view-switch"
+- waitForAnimationToEnd
+- takeScreenshot: SIM-APP-band
+- runFlow:
+    when:
+      visible:
+        id: "app-dots"
+    commands:
+      # Expenses may be first or last in the shelf's order: a swipe one way, else the other, reaches the other app.
+      - swipe:
+          start: "85%, 60%"
+          end: "10%, 60%"
+          duration: 300
+      - waitForAnimationToEnd
+      - runFlow:
+          when:
+            visible:
+              id: "app-bar-title"
+              text: "Expenses"
+          commands:
+            - swipe:
+                start: "15%, 60%"
+                end: "90%, 60%"
+                duration: 300
+            - waitForAnimationToEnd
+      - assertNotVisible:
+          id: "app-bar-title"
+          text: "Expenses"
+      - takeScreenshot: SIM-APP-swiped
+      - tapOn:
+          id: "app-dot-finance"
+      - extendedWaitUntil:
+          visible:
+            id: "app-bar-title"
+            text: "Expenses"
+          timeout: 10000
+      # On Data the page swipes too, landing on Data; its tabs scroll and never change the app.
+      - tapOn:
+          id: "segment-data"
+      - extendedWaitUntil:
+          visible:
+            id: "data-tab-expenses"
+          timeout: 10000
+      - swipe:
+          from:
+            id: "data-tab-expenses"
+          direction: LEFT
+      - waitForAnimationToEnd
+      - assertVisible:
+          id: "app-bar-title"
+          text: "Expenses"
+      - tapOn:
+          id: "segment-overview"
+- tapOn:
+    id: "app-settings-button"
+- assertVisible:
+    id: "app-settings-button"
+    text: "Close"
+- assertNotVisible:
+    id: "app-dots"
+- tapOn:
+    id: "app-settings-button"
+- tapOn:
+    id: "app-back"
+- extendedWaitUntil:
+    visible:
+      id: "home-shelf"
+    timeout: 10000
