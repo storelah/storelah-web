@@ -483,9 +483,11 @@ describe("the shelf", () => {
     });
     const figure = screen.getByTestId("home-poster-figure-finance");
     expect(figure).toHaveTextContent("RM 12");
+    // Its whole 66 line, 10 given back above and below, so iOS never cuts its tops (it takes the board's 46).
     expect(StyleSheet.flatten(figure.props.style)).toMatchObject({
       fontSize: 51,
-      lineHeight: 46,
+      lineHeight: 66,
+      marginVertical: -10,
       letterSpacing: -2.04,
       color: EXPENSES_POSTER.ink,
     });
@@ -534,7 +536,8 @@ describe("the shelf", () => {
     expect(screen.getByTestId("home-poster-figure-finance")).toHaveTextContent("RM 1,204");
     expect(StyleSheet.flatten(screen.getByTestId("home-poster-figure-finance").props.style)).toMatchObject({
       fontSize: 34,
-      lineHeight: 31,
+      lineHeight: 44,
+      marginVertical: -6.5,
     });
   });
 

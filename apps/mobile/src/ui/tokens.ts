@@ -97,10 +97,15 @@ export const TEXT = {
   title2: { fontFamily: FONTS.semibold, fontSize: 22, lineHeight: 28, letterSpacing: -0.48 },
   /** A page section's heading ("Recently added"): 22/28 SemiBold, a little looser than `title2`. */
   sectionHeading: { fontFamily: FONTS.semibold, fontSize: 22, lineHeight: 28, letterSpacing: -0.2 },
-  /** A poster's figure ("RM 12"): 51 SemiBold on a 0.9 line. */
-  hero: { fontFamily: FONTS.semibold, fontSize: 51, lineHeight: 46, letterSpacing: -2.04 },
-  /** A poster's figure longer than six characters: 34 on the same 0.9 line. */
-  heroLong: { fontFamily: FONTS.semibold, fontSize: 34, lineHeight: 31, letterSpacing: -1.36 },
+  /**
+   * A poster's figure ("RM 12"): 51 SemiBold on a 0.9 line (46). iOS clips a glyph to its line, and Geist stands 1.3 of
+   * its size (ascender 1.005, descender 0.295), so a 46 line cut the tops off "RM 129" (founder, 30 Nov). The text gets
+   * its whole 66 line and gives 10 back above and below: it takes the 46 the board's line does, its baseline where the
+   * board's sits (CSS centres the 66 in the 46), and nothing is cut.
+   */
+  hero: { fontFamily: FONTS.semibold, fontSize: 51, lineHeight: 66, marginVertical: -10, letterSpacing: -2.04 },
+  /** A poster's figure longer than six characters: 34 on the same 0.9 line (31), as `hero`: a 44 line, 6.5 given back. */
+  heroLong: { fontFamily: FONTS.semibold, fontSize: 34, lineHeight: 44, marginVertical: -6.5, letterSpacing: -1.36 },
 } as const;
 
 /** Home's words, in the prototype's sizes (`poc.html` .hhead, .open, .rhead, .erow). */
