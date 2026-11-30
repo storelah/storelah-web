@@ -176,7 +176,14 @@ export function SheetAmount({ children, total = false }: { children: ReactNode; 
 const styles = StyleSheet.create({
   // `.eday .tday-body`: 4 more in, the cards 8 apart.
   body: { gap: 8, paddingHorizontal: 4 },
-  card: { backgroundColor: COLORS.surface, borderRadius: 12, borderCurve: "continuous", paddingHorizontal: 14 },
+  // `.spent-all`: the first row 4 under the card's edge.
+  card: {
+    backgroundColor: COLORS.surface,
+    borderRadius: 12,
+    borderCurve: "continuous",
+    paddingHorizontal: 14,
+    paddingTop: 4,
+  },
   row: {
     flexDirection: "row",
     alignItems: "center",
