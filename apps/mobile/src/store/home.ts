@@ -8,14 +8,15 @@ import { create } from "zustand";
 type HomeState = {
   /** Home is the focused screen. */
   focused: boolean;
-  /** The app whose Home page shows, by slug, once off the Shelf ("Open" on its poster); null until one is picked. */
+  /** The app whose Home page shows, by slug, once off the Shelf (`select`); null until one is picked. */
   slug: string | null;
   /**
    * Home is on the Shelf, its first page and where it opens (`poc.html` v88: the wordmark row, the reminders line, a
-   * poster per app, Recently added). Only the capture flow selects an app (a capture decided for it), which leaves the
-   * Shelf for that app's Home page; no tap does: a poster pushes the app's page, and a template set up or used lands
-   * on the Shelf (Start) or on the new app's page over it (Use this template), each setting this back first. The Home
-   * page's back button, the dock's Home and Android's back come back to it.
+   * poster per app, Recently added). Nothing in the app leaves it for an app's Home page now (`select` is called only
+   * by tests): a poster pushes the app's page, a template set up or used lands on the Shelf (Start) or on the new app's
+   * page over it (Use this template), each setting this back first, and a capture decided for an app stays on the
+   * Shelf and glides to its poster (`landOn`, board round 69). The Home page's back button, the dock's Home and
+   * Android's back come back to it.
    */
   appsPage: boolean;
   /**
@@ -35,6 +36,7 @@ type HomeState = {
    */
   glide: { slug: string; seq: number; at: number } | null;
   setFocused: (focused: boolean) => void;
+  /** Leaves the Shelf for `slug`'s Home page. Nothing in the app calls it since v92 (a capture lands, `landOn`). */
   select: (slug: string) => void;
   /** Back to the Shelf. */
   selectAppsPage: () => void;

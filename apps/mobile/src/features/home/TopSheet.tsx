@@ -1,7 +1,8 @@
 // An app's Home page's app half (the Templates board's homeInner, `.hsheet`, round 46): a round back button to the Shelf
 // and the app's name as a Large Title, the app's cards, then the "Open" pill. No date line, no dots and no ‹ ›: the page
-// is pushed from the app's poster on the Shelf ("Open"), one app at a time, and the back button, the dock's Home and
-// Android's back all return to the Shelf.
+// shows in Home's place when the Home store selects an app (nothing does now: a poster pushes the app's page, and a
+// capture lands on the Shelf), one app at a time, and the back button, the dock's Home and Android's back all return to
+// the Shelf.
 //
 // The cards are drawn by the app page's own views from the same data. features/home/today.ts picks them, and
 // renderer/glance.ts draws them flatter.

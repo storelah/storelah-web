@@ -1,8 +1,9 @@
 // Home, the first screen after sign-in (app/(tabs)/apps/index.tsx), built to `poc.html` homeInner (round 46). Home opens
 // on the Shelf (./AppsPage.tsx): one white page with the wordmark and the profile button, the reminders line, a poster per app, the
 // shelf's dots and Recently added. A poster opens its app's page (a route). One app's Home page can still be shown in
-// Home's place, one app at a time, though no tap reaches it now (v88): a capture decided for an app selects it. Its app
-// half (TopSheet: a back button and the app's name, its cards and "Open") sits over its Entries half (TodayCard: its
+// Home's place, one app at a time, though nothing reaches it now (no tap since v88; since v92 a capture decided for an
+// app lands on the Shelf, below; only tests call the store's `select`). Its app half (TopSheet: a back button and the
+// app's name, its cards and "Open") sits over its Entries half (TodayCard: its
 // paper with a torn top, the page's one list, which the app half scrolls with). The back button, the dock's Home and
 // Android's back return to the Shelf. There is no sideways pager between apps: a shelf inside a pager would fight the finger. The
 // floating bar sits over either with the capture orb.
@@ -175,7 +176,7 @@ export function HomeScreen() {
   const chosen = useHomeStore((s) => s.slug);
   const landOn = useHomeStore((s) => s.landOn);
   const selectAppsPage = useHomeStore((s) => s.selectAppsPage);
-  // Home is on the Shelf, where it opens, or on one app's Home page, pushed from its poster. An app no longer there
+  // Home is on the Shelf, where it opens, or on one app's Home page (the store's `select`). An app no longer there
   // (deleted) falls back to the first; with no apps (none yet, or still being read) there is only the Shelf.
   const onShelf = useHomeStore((s) => s.appsPage);
   // The Shelf scrolled to its end: Recently added shows six more, once each time the end comes into view.

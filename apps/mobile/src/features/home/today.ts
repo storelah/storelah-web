@@ -62,9 +62,9 @@ export function glanceComponents(components: readonly Comp[]): Comp[] {
 /**
  * The cards an app's Home page shows (round 46b): its glance, less the card that says what its poster on the Shelf
  * already does. The poster's figure is the app's `layout.home.card.figure` ("$now.left", Expenses' "RM 12 left
- * today"); a card whose own summary is that same figure (Expenses' Today card) is left to the app's Overview. Read from
- * the app's config as it is, so no app's stored cards change, and a template whose poster and card say different
- * things keeps both.
+ * today"); a card whose own summary is that same figure (Expenses' Today card, on an app still on revision 8: revision 9
+ * has none) is left to the app's Overview. Read from the app's config as it is, so no app's stored cards change, and a
+ * template whose poster and card say different things keeps both.
  */
 export function homeCards(bundle: Pick<AppBundle, "components"> & Partial<Pick<AppBundle, "app">>): Comp[] {
   const config = bundle.app?.config as { layout?: { home?: { card?: { figure?: unknown } } } } | null | undefined;

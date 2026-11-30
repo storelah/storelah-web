@@ -1,6 +1,7 @@
 /**
  * Expenses as a v2 template (docs/architecture/template-foundation.md section 1): its four tables, setup, engine, the
- * pay month above its four cards (Today, Daily spending, Calendar, Salary breakdown) and a form per open table.
+ * pay month above its cards (Daily spending, Calendar, Salary breakdown; revision 9 took out Today, which Home's poster
+ * says) and a form per open table.
  * Revision 2 is the approved design's v55 (docs/design/expenses-template/poc.html): one pay month, `pm`, moves the
  * header and every card's pager together, from the first pay month to six ahead. Revision 3 is v69: the pay month as a
  * sentence, on Home too; the reasoning in two sentences; the calendar in To-do's design. Revision 9 is board v93's pay
