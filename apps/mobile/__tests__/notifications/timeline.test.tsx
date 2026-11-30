@@ -12,7 +12,8 @@ import { SafeAreaProvider } from "react-native-safe-area-context";
 
 import { aina } from "@storelah/shared/templates/expenses-sample";
 import type { TodayValues } from "@storelah/shared/money/values";
-import { TODO_NOTIFY } from "@storelah/shared/templates/todo";
+import { appConfigOf } from "@storelah/shared/templates/spec";
+import { TO_DO_SPEC, TODO_NOTIFY } from "@storelah/shared/templates/todo";
 import { moneyItems, upNextItems, type UpNextItem, type UpNextLine } from "@storelah/shared/notify/up-next";
 
 import NotificationsScreen from "../../app/(tabs)/notifications/index";
@@ -131,6 +132,21 @@ const APPS = [
     collections: [col("c-work", "work", "Work"), col("c-personal", "personal", "Personal")],
   },
 ];
+/** To-do's bundle: GET /api/apps/todo, which a to-do's preview draws from. */
+const TODO_BUNDLE = {
+  app: { slug: "todo", name: "To-do", config: appConfigOf(TO_DO_SPEC), templateSlug: "todo" },
+  today: TODAY,
+  components: [],
+  collections: TO_DO_SPEC.collections.map((c) => ({
+    id: `col-${c.key}`,
+    key: c.key,
+    label: c.label,
+    writePolicy: "open",
+    signedFieldKey: null,
+    dateFieldKey: "date",
+    fields: c.fields,
+  })),
+};
 const FACTS = {
   ...aina(),
   commitments: [{ id: "netflix", what: "Netflix", amount: 5_500, day: 20, from: "2026-01-01", until: null }],
@@ -143,9 +159,9 @@ const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
 const METRICS = { frame: { x: 0, y: 0, width: 393, height: 852 }, insets: { top: 59, bottom: 34, left: 0, right: 0 } };
 
-function show({ home = true }: { home?: boolean } = {}) {
+function show({ home = true, apps = APPS }: { home?: boolean; apps?: typeof APPS } = {}) {
   client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity, gcTime: Infinity } } });
-  client.setQueryData(qk.apps, { apps: APPS });
+  client.setQueryData(qk.apps, { apps });
   if (home) client.setQueryData(qk.homeNow, { day: TODAY, entries: [], cards: [] });
   client.setQueryData(qk.money("finance"), { facts: mockFacts });
   const wrapper = ({ children }: { children: ReactNode }) => (
@@ -236,6 +252,18 @@ describe("Today", () => {
     expect(screen.getByTestId("notifications-loading")).toBeOnTheScreen();
   });
 
+  it("says No reminders yet today with no apps at all, and Nothing coming up, never loading for ever", async () => {
+    // No apps: Home's lines are never read, so Home's reminders never come (useUpNext stays null).
+    mockItems = null;
+    show({ apps: [], home: false });
+    expect(await screen.findByText("No reminders yet today")).toBeOnTheScreen();
+    expect(screen.queryByTestId("notifications-loading")).toBeNull();
+    expect(screen.queryByTestId("notifications-error")).toBeNull();
+    await act(async () => fireEvent.press(tab("up")));
+    expect(await screen.findByText("Nothing coming up")).toBeOnTheScreen();
+    expect(calls.some((c) => c.url.includes("/api/home/now"))).toBe(false);
+  });
+
   it("says Notifications did not load when Home's lines fail, with Try Again", async () => {
     mockItems = null;
     show({ home: false });
@@ -251,6 +279,33 @@ describe("Today", () => {
     // To-do keeps no data config here: its record sheet.
     await act(async () => fireEvent.press(card("todo:fix-login")));
     expect(mockPush).toHaveBeenCalledWith(LINKS.record("todo", "work", "fix-login"));
+  });
+
+  it("a to-do whose app did not load opens its entry's sheet, and the app landing later brings no preview up", async () => {
+    const rows = globalThis.fetch;
+    globalThis.fetch = jest.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      if (String(input).endsWith("/api/apps/todo")) throw new TypeError("Network request failed");
+      return rows(input, init);
+    }) as unknown as typeof fetch;
+    // To-do keeps a drawer for its Work list, so its to-dos open their preview, drawn from its bundle.
+    const todo = { ...APPS[1], config: { ...APPS[1].config, data: { work: {} } } };
+    show({ apps: [APPS[0], todo] as typeof APPS });
+    await waitFor(() => expect(cards().length).toBeGreaterThan(0));
+    await act(async () => fireEvent.press(card("todo:fix-login")));
+    await waitFor(() => expect(mockPush).toHaveBeenLastCalledWith(LINKS.record("todo", "work", "fix-login")));
+    const preview = () => screen.queryByTestId("row-sheet", { includeHiddenElements: true });
+    expect(preview()).toBeNull();
+    // The entry's sheet reads the same app; once that read lands, nothing comes up over Notifications.
+    await act(async () => {
+      client.setQueryData(qk.app("todo"), TODO_BUNDLE);
+      await new Promise((r) => setTimeout(r, 100));
+    });
+    expect(preview()).toBeNull();
+    expect(mockPush).toHaveBeenCalledTimes(1);
+    // The same to-do with its app read opens its preview over the list, as before.
+    await act(async () => fireEvent.press(card("todo:fix-login")));
+    await waitFor(() => expect(preview()).not.toBeNull());
+    expect(mockPush).toHaveBeenCalledTimes(1);
   });
 });
 

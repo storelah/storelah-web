@@ -4,14 +4,16 @@
 // card; a month row stands where the month changes. Today is Home's reminders (./useReminders.ts), Coming up the next
 // two weeks. Reminders only: the capture log no longer has a screen here.
 //
-// A card opens what it's about: a to-do its preview (the drawer over the list in its app's look, else its record sheet),
-// a money figure or a commitment its app's page (there's no commitment preview yet). It swipes left, or is held, to show
+// A card opens what it's about: a to-do its preview (the drawer over the list in its app's look once its app is read;
+// its record sheet when the table keeps no drawer or the app does not load), a money figure or a commitment its app's
+// page (there's no commitment preview yet). It swipes left, or is held, to show
 // Later and Done (./SwipeRow.tsx): every Today card has both, a Coming up to-do Done only (Later hides an item from
 // Home's feed, which a future to-do isn't in), a commitment neither (it changes through Settings).
 //
 // The tab: Home's line always lands on Today (useNotificationsDay.showToday); otherwise the last tab stays. Pick a day
 // (app/pick-day.tsx) goes to Today for today, else to Coming up with that day's group about 118 pt from the top and in
 // the focus. A pick is this visit's: it clears as the tab is left.
+import { useQueryClient } from "@tanstack/react-query";
 import { useFocusEffect, useRouter } from "expo-router";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactElement } from "react";
 import { RefreshControl, ScrollView, StyleSheet, View, type LayoutChangeEvent } from "react-native";
@@ -32,7 +34,7 @@ import { tableDataOf } from "@storelah/shared/templates/data-view";
 import { useTickDue } from "@/features/home/up-next";
 import { FlowToast, useFlowToast } from "@/features/numbers/FlowToast";
 import { EntryDrawer } from "@/features/record/RowDrawer";
-import { useAppBundle, useApps } from "@/lib/api/queries/apps";
+import { appBundleQuery, useAppBundle, useApps } from "@/lib/api/queries/apps";
 import { LINKS } from "@/lib/links";
 import { Segmented } from "@/renderer/blocks/Segmented";
 import { useNotificationsDay } from "@/store/notifications-day";
@@ -51,6 +53,8 @@ import { SwipeRow, type SwipeAction } from "./SwipeRow";
 import { useReminders } from "./useReminders";
 
 type App = ResponseOf<"apps">["apps"][number];
+/** A to-do whose preview opens in its table's drawer: its app, table and entry. */
+type Preview = { slug: string; table: string; id: string };
 
 /**
  * The timeline's measures (`.n61l`): 20 pt gutters; a node column 32 wide, 18 to the cards; the weekday 10 above the
@@ -194,8 +198,11 @@ export function Timeline({ header, bottomInset = 0 }: { header?: ReactElement; b
   }, []);
 
   // ---- Opening a card ------------------------------------------------------------------------------------------------
-  const [preview, setPreview] = useState<{ slug: string; table: string; id: string } | null>(null);
+  const [preview, setPreview] = useState<Preview | null>(null);
   const bundle = useAppBundle(preview?.slug ?? "");
+  const client = useQueryClient();
+  // The to-do last tapped, while its app's bundle is read: a later tap takes over from it.
+  const asked = useRef<Preview | null>(null);
   const open = useCallback(
     (card: Card) => {
       // A card showing its actions takes the tap back first.
@@ -203,22 +210,35 @@ export function Timeline({ header, bottomInset = 0 }: { header?: ReactElement; b
         setRevealed(null);
         return;
       }
+      asked.current = null;
       const app = apps?.find((a: App) => a.slug === card.appSlug);
       const table = card.tick && app?.collections.find((c) => c.id === card.tick?.collectionId)?.key;
       if (card.kind !== "todo" || !card.tick || !app || !table) {
         router.push(LINKS.app(card.appSlug));
         return;
       }
-      if (tableDataOf(app.config)[table]) setPreview({ slug: app.slug, table, id: card.tick.recordId });
-      else router.push(LINKS.record(app.slug, table, card.tick.recordId));
+      const want: Preview = { slug: app.slug, table, id: card.tick.recordId };
+      if (!tableDataOf(app.config)[table]) {
+        router.push(LINKS.record(want.slug, want.table, want.id));
+        return;
+      }
+      // The preview opens once the app's bundle is here (the phone's own, else read now), as Home's Recently added
+      // opens its rows. The app not loading opens the entry's own sheet instead, and no preview is left to come up
+      // over Notifications when that sheet's own read of the same app lands.
+      asked.current = want;
+      void client.ensureQueryData(appBundleQuery(want.slug)).then(
+        () => {
+          if (asked.current === want) setPreview(want);
+        },
+        () => {
+          if (asked.current !== want) return;
+          asked.current = null;
+          router.push(LINKS.record(want.slug, want.table, want.id));
+        },
+      );
     },
-    [revealed, apps, router],
+    [revealed, apps, client, router],
   );
-  // The app did not load: the entry's own sheet, which reads the entry alone.
-  const unread = !!preview && bundle.isError && !bundle.data;
-  useEffect(() => {
-    if (unread && preview) router.push(LINKS.record(preview.slug, preview.table, preview.id));
-  }, [unread, preview, router]);
 
   const [pulling, setPulling] = useState(false);
   const onRefresh = useCallback(async () => {
