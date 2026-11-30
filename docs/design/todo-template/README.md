@@ -4,12 +4,14 @@ The founder approved this design on 2026-11-06: "I AM VERY HAPPY WITH THE CURREN
 and revised it over five comment rounds on 9 Nov 2026 (prototype v69). **Build to it. Don't reinterpret it.**
 
 - **The reference is the To-do of [`poc.html`](../expenses-template/poc.html)**, the one prototype that holds both
-  templates (the "Templates" board itself, **v88 of 30 Nov, byte for byte**, with its side panel and comments column,
-  which are review tools and never built: v70, then the board's rounds 36 to 67 of 18 to 30 Nov. Rounds 36 to 46 gave
+  templates (the "Templates" board itself, **v93 of 30 Nov, byte for byte**, with its side panel and comments column,
+  which are review tools and never built: v70, then the board's rounds 36 to 72 of 18 to 30 Nov. Rounds 36 to 46 gave
   To-do Settings as its hub, dropdowns, a Reminders-style When, a Notes field, relative times and its poster on Home's
   Shelf. Rounds 47 to 67 gave it the week as one row of seven days, rows like the old Messages sheet's, a round Today
   back icon, "You're free today", Priority in place of Work's type, the month shaded by to-dos left with a day sheet,
-  template cards as posters and the "Nothing planned" sticker; the decisions of 30 Nov are in
+  template cards as posters and the "Nothing planned" sticker. Rounds 68 to 72 gave it the white glass dock, the
+  capture landing in its poster on Home, Recently added's search, the white disc for the day in focus on its shaded
+  month and the profile button in Ask AI's place (Expenses' README, "Rounds 68 to 72"); the decisions of 30 Nov are in
   [Expenses' README](../expenses-template/README.md), "Decided on 30 Nov 2026"). Open it in a browser and use
   the side panel's To-do jumps: Template (`td-template`), To-do (`td-app`), Data (`td-data`) and Empty
   (`td-empty`, To-do with no to-dos; "Start over" brings the sample back). Its code is the `td`-prefixed module:
@@ -17,8 +19,8 @@ and revised it over five comment rounds on 9 Nov 2026 (prototype v69). **Build t
   `tdWeekCard`, `tdMonthCard`, `tdMonthHead`, `tdMonthPage`, `tdCalSummary`, `tdCalCard`, `tdRecentList`, `tdRecentRow`,
   `tdAgo`, `tdDue`, `tdDataView`, `tdSettingsView`, `tdSheet`, `tdSave`, `tdAct` and `SCREENS.todoTpl`. When this page
   and the prototype disagree, the prototype wins.
-- **v88 is being built**: the port PRs stacked on `feat/r46-home-shelf` (PR #144) bring the phone to it. Until they
-  merge, where the phone and this page differ, v88 is the target.
+- **v92 is being built** (branch `feat/v92-board`; round 72's profile button is PR #150), over the merged v88 port.
+  Until it merges, where the phone and this page differ, v93 is the target.
 - **The phone app draws version 70's week and previews** (To-do revision 5, the "Lists and previews" PR: section 11 of
   [`template-foundation.md`](../../architecture/template-foundation.md), [`mobile.md`](../../architecture/mobile.md)
   "Lists and previews"): the week on the page with no card, named "This week" or by its dates with a Today button away
@@ -85,9 +87,11 @@ Expenses' rules hold here too ([its README](../expenses-template/README.md)); th
 
 ### Home
 
-- **Home is the Shelf only** (round 48), as [Expenses' README](../expenses-template/README.md) says it (v88): the
-  wordmark row with Ask AI, a hairline, "You have 6 new reminders today", a poster per app and Recently added. There
-  is no To-do Home page any more: a tap on the poster opens To-do's app page.
+- **Home is the Shelf only** (round 48), as [Expenses' README](../expenses-template/README.md) says it (v93): the
+  wordmark row with the profile button (round 72: it opens Settings, where Connected AIs connects an AI), a hairline,
+  "You have 6 new reminders today", a poster per app and Recently added. There is no To-do Home page any more: a tap
+  on the poster opens To-do's app page. A to-do spoken anywhere lands on the Shelf: the shelf glides to To-do's poster
+  and the to-do's chip is tossed into it (round 69).
   - **To-do's poster** is its `poster` palette: `#ffb627` with `#3d1a00` words, rings `#cc5803`, `#e2711d`,
     `#ff9505` and `#ffa716`. On it the Dark name pill ("To-do", `#3d1a00` with `#fff`, round 67), the 36 px "+" disc that opens the
     New to-do drawer in one tap, and "5" / "this week" (how many are still to do this week).
@@ -109,8 +113,8 @@ template's: no column editing, no card removal or reorder.
 **Settings** is To-do's hub, as Expenses' is: **Add**, two sticker tiles in To-do's oranges, **Work** ("Meetings and
 tasks", a laptop) and **Personal** ("Errands and plans", a potted plant), each opening the New to-do drawer on that
 list; **About** (Template version, Author, Created, Storage
-used); and a red **Delete app** with its alert and Undo. No Connections group: round 48 moved connecting an AI to
-Home's Ask AI.
+used); and a red **Delete app** with its alert and Undo. No Connections group: connecting an AI is the account's
+Settings (Connected AIs), which Home's profile button opens (round 72; round 48 had put it in Home's Ask AI).
 
 **The summary** (`tdSummary`), first on the app page, plain on the page (not a card), with no full stop at its end
 (round 52) and a hairline under it.
