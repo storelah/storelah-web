@@ -1,7 +1,8 @@
 # Home, the screen sign-in lands on (the Templates board's v88): the Shelf. The wordmark with Ask AI on its row, the
 # reminders line ("You have 6 new reminders today"), one poster per app and the Templates tile last, then Recently added.
 # Ask AI opens the choice of AIs; the reminders line opens Notifications on Today; a poster opens its app's page; the
-# Templates tile opens the Templates page, whose back comes to Home; Recently added says how long ago each row was added.
+# Templates tile opens the Templates page, whose back comes to Home; Recently added says how long ago each row was added
+# and its search narrows the list.
 appId: com.storelah.app
 name: Home's Shelf
 tags: [home]
@@ -99,6 +100,28 @@ tags: [home]
     timeout: 20000
 - assertVisible: ".* · .* ago|.* · Just now|.* · Yesterday"
 - takeScreenshot: SIM-HOME-recent
+# Its search (board v92): the round button on the heading's right drops the field down, the list narrows as it is
+# typed and says when nothing matches, and tapped again the field folds up, cleared.
+- tapOn:
+    id: "home-recent-search-button"
+- extendedWaitUntil:
+    visible:
+      id: "home-recent-search"
+    timeout: 5000
+- inputText: "zzqx"
+- extendedWaitUntil:
+    visible:
+      id: "home-recent-no-results"
+    timeout: 5000
+- takeScreenshot: SIM-HOME-recent-search
+- tapOn:
+    id: "home-recent-search-button"
+- extendedWaitUntil:
+    notVisible:
+      id: "home-recent-search"
+    timeout: 5000
+- assertNotVisible:
+    id: "home-recent-no-results"
 # Back up to the header, where the next flows step from.
 - scrollUntilVisible:
     element:
