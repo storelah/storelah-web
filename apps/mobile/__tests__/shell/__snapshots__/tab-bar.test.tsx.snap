@@ -173,7 +173,7 @@ exports[`FloatingTabBar is light blurred glass on iOS (snapshot) 1`] = `
               "justifyContent": "center",
             },
             {
-              "backgroundColor": "rgba(255, 255, 255, 0.6)",
+              "backgroundColor": "transparent",
             },
             false,
           ]
@@ -519,7 +519,7 @@ exports[`FloatingTabBar is light blurred glass on iOS (snapshot) 1`] = `
               "justifyContent": "center",
             },
             {
-              "backgroundColor": "rgba(255, 255, 255, 0.6)",
+              "backgroundColor": "transparent",
             },
             false,
           ]
@@ -539,7 +539,7 @@ exports[`FloatingTabBar is light blurred glass on iOS (snapshot) 1`] = `
             meetOrSlice={0}
             minX={0}
             minY={0}
-            stroke="#a1a1aa"
+            stroke="#6b6b73"
             strokeLinecap="round"
             strokeLinejoin="round"
             strokeWidth={1.7}
@@ -573,7 +573,7 @@ exports[`FloatingTabBar is light blurred glass on iOS (snapshot) 1`] = `
               }
               stroke={
                 {
-                  "payload": 4288782762,
+                  "payload": 4285229939,
                   "type": 0,
                 }
               }
@@ -717,7 +717,7 @@ exports[`FloatingTabBar is opaque under Reduce Transparency, and follows the set
               "justifyContent": "center",
             },
             {
-              "backgroundColor": "rgba(255, 255, 255, 0.6)",
+              "backgroundColor": "transparent",
             },
             false,
           ]
@@ -1063,7 +1063,7 @@ exports[`FloatingTabBar is opaque under Reduce Transparency, and follows the set
               "justifyContent": "center",
             },
             {
-              "backgroundColor": "rgba(255, 255, 255, 0.6)",
+              "backgroundColor": "transparent",
             },
             false,
           ]
@@ -1083,7 +1083,7 @@ exports[`FloatingTabBar is opaque under Reduce Transparency, and follows the set
             meetOrSlice={0}
             minX={0}
             minY={0}
-            stroke="#a1a1aa"
+            stroke="#6b6b73"
             strokeLinecap="round"
             strokeLinejoin="round"
             strokeWidth={1.7}
@@ -1117,7 +1117,7 @@ exports[`FloatingTabBar is opaque under Reduce Transparency, and follows the set
               }
               stroke={
                 {
-                  "payload": 4288782762,
+                  "payload": 4285229939,
                   "type": 0,
                 }
               }
