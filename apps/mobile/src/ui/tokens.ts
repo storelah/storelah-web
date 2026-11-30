@@ -410,12 +410,15 @@ export const DOCK: Schemed<{
     ring: "#2c2c30",
   },
 };
-/** The pill's lift, the mic's, and the mic's own white and ink. */
+/** The pill's lift, and the mic's own blue and white. */
 export const DOCK_SHADOW = "0 8px 24px rgba(0, 0, 0, 0.08)";
+/**
+ * The mic (board v88, round 58: "the mic is an action, not a tab"): a brand blue circle with its mark in white and no
+ * lift, the same in light and dark (`.orb { background: var(--brand); color: var(--on-brand); box-shadow: none }`).
+ */
 export const MIC = {
-  disc: "#ffffff",
-  ink: "#0a0a0a",
-  shadow: "0 2px 8px rgba(0, 0, 0, 0.1)",
+  disc: COLORS.brand,
+  ink: "#ffffff",
   /** The ring the mic breathes while it listens (`@keyframes micpulse`): ink, 0.1 at rest to 0.06 at its widest. */
   breath: "#0a0a0a",
 } as const;

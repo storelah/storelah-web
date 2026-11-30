@@ -187,7 +187,7 @@ exports[`FloatingTabBar is light blurred glass on iOS (snapshot) 1`] = `
             align="xMidYMid"
             bbHeight={22}
             bbWidth={22}
-            fill="none"
+            fill="#0a0a0a"
             focusable={false}
             height={22}
             meetOrSlice={0}
@@ -214,7 +214,12 @@ exports[`FloatingTabBar is light blurred glass on iOS (snapshot) 1`] = `
             width={22}
           >
             <RNSVGGroup
-              fill={null}
+              fill={
+                {
+                  "payload": 4278848010,
+                  "type": 0,
+                }
+              }
               propList={
                 [
                   "fill",
@@ -346,8 +351,7 @@ exports[`FloatingTabBar is light blurred glass on iOS (snapshot) 1`] = `
             [
               {
                 "alignItems": "center",
-                "backgroundColor": "#ffffff",
-                "boxShadow": "0 2px 8px rgba(0, 0, 0, 0.1)",
+                "backgroundColor": "#185aff",
                 "justifyContent": "center",
               },
               {
@@ -366,7 +370,7 @@ exports[`FloatingTabBar is light blurred glass on iOS (snapshot) 1`] = `
               align="xMidYMid"
               bbHeight={44}
               bbWidth={44}
-              fill="#0a0a0a"
+              fill="#ffffff"
               focusable={false}
               height={44}
               meetOrSlice={0}
@@ -392,7 +396,7 @@ exports[`FloatingTabBar is light blurred glass on iOS (snapshot) 1`] = `
               <RNSVGGroup
                 fill={
                   {
-                    "payload": 4278848010,
+                    "payload": 4294967295,
                     "type": 0,
                   }
                 }
@@ -727,7 +731,7 @@ exports[`FloatingTabBar is opaque under Reduce Transparency, and follows the set
             align="xMidYMid"
             bbHeight={22}
             bbWidth={22}
-            fill="none"
+            fill="#0a0a0a"
             focusable={false}
             height={22}
             meetOrSlice={0}
@@ -754,7 +758,12 @@ exports[`FloatingTabBar is opaque under Reduce Transparency, and follows the set
             width={22}
           >
             <RNSVGGroup
-              fill={null}
+              fill={
+                {
+                  "payload": 4278848010,
+                  "type": 0,
+                }
+              }
               propList={
                 [
                   "fill",
@@ -886,8 +895,7 @@ exports[`FloatingTabBar is opaque under Reduce Transparency, and follows the set
             [
               {
                 "alignItems": "center",
-                "backgroundColor": "#ffffff",
-                "boxShadow": "0 2px 8px rgba(0, 0, 0, 0.1)",
+                "backgroundColor": "#185aff",
                 "justifyContent": "center",
               },
               {
@@ -906,7 +914,7 @@ exports[`FloatingTabBar is opaque under Reduce Transparency, and follows the set
               align="xMidYMid"
               bbHeight={44}
               bbWidth={44}
-              fill="#0a0a0a"
+              fill="#ffffff"
               focusable={false}
               height={44}
               meetOrSlice={0}
@@ -932,7 +940,7 @@ exports[`FloatingTabBar is opaque under Reduce Transparency, and follows the set
               <RNSVGGroup
                 fill={
                   {
-                    "payload": 4278848010,
+                    "payload": 4294967295,
                     "type": 0,
                   }
                 }
