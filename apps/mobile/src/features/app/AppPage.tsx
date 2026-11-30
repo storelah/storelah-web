@@ -132,9 +132,11 @@ export function AppPage({
   const canEdit = state === "ready";
   const settings = view === "structure";
   const fixed = isLayoutFixed(bundle?.app.config);
-  // The apps a template's page swipes between, in the shelf's order (Home's posters): its dots and its swipe.
+  // The apps a template's page swipes between, in the shelf's order (Home's posters): its dots and its swipe. Only
+  // the apps whose page has the band (a fixed template's), as the board's pages are its templates': an older custom
+  // app's page has the native bar and no way on.
   const { data: list } = useApps({ enabled: fixed });
-  const order = useMemo(() => pageOrder(list?.apps), [list]);
+  const order = useMemo(() => pageOrder(list?.apps.filter((a) => isLayoutFixed(a.config))), [list]);
   const paging = fixed && !settings && swipes(order, slug);
   const barHeight = useTemplateBarHeight(paging);
   // The Overview opens on the card it was left on, or the one Home's sheet was showing (scroll-anchor.ts).
@@ -271,6 +273,8 @@ export function AppPage({
   ) : (
     <Stack.Screen
       options={{
+        // A page reached by a dot or a swipe takes over this screen: the band's page hid the native bar.
+        headerShown: true,
         // The bar as the mock draws it: "‹ Apps" (headerBackTitle), the app's name centred, the Settings button. `title`
         // names the screen for the back menu.
         title: app?.name ?? "",
