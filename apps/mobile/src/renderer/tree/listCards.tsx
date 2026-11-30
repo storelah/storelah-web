@@ -22,7 +22,7 @@ import { PressableScale } from "@/ui/Pressable";
 import { Text } from "@/ui/Text";
 import { COLORS, FONTS, SECONDARY_TEXT } from "@/ui/tokens";
 
-import { useBound, useStateValue, useTree, type BlockProps } from "./bind";
+import { useBound, useStateValue, useTree, type BlockProps, type TreeNode } from "./bind";
 import { DayHead } from "./dayCards";
 import { DaySheet, useDaySheet, type Leave } from "./daySheet";
 import { ChevronDownGlyph } from "./icons";
@@ -80,40 +80,49 @@ function ListsInSheet({ node }: BlockProps) {
   );
 }
 
+/**
+ * A day with no to-dos (`poc.html` v88 tdFree, round 54): the empty calendar's picture over "You're free today" (or
+ * tomorrow's, a later day's, "Nothing was due" for a day gone; `empty` with no `free`), and from today on "Add a to-do",
+ * the add form with that date set. The day sheet's, and the day under the week's strip (`dayList` bare).
+ */
+export function FreeDay({ node, day, leave }: { node: TreeNode; day: string; leave: Leave }) {
+  const { today, addRow } = useTree();
+  const colOf = useReadCol();
+  const free = node.free as Free | undefined;
+  const words = free ? freeWords(day, today, free) : String(node.empty ?? "");
+  const first = listsIn(node)[0];
+  const table = first ? colOf(first.days) : undefined;
+  const dateField = table?.fields.find((f) => f.type === "date")?.key;
+  const canAdd = typeof node.add === "string" && day >= today && !!addRow && !!table && !!dateField;
+  return (
+    <View style={styles.free} testID="todo-day-free">
+      <EmptyArt kind="calendar" width={112} />
+      <Text style={styles.freeWords}>{words}</Text>
+      {canAdd ? (
+        <PressableScale
+          onPress={() => leave(() => addRow?.(table.key, { [dateField]: day }))}
+          accessibilityRole="button"
+          accessibilityLabel={String(node.add)}
+          style={styles.add}
+          testID="todo-day-add"
+        >
+          <Icon name="add" size={18} tone="ink" />
+          <Text style={styles.addWords}>{String(node.add)}</Text>
+        </PressableScale>
+      ) : null}
+    </View>
+  );
+}
+
 function SheetLists({ node, day, scope, leave }: BlockProps & { day: string; scope: BindScope; leave: Leave }) {
-  const { config, today, run, addRow } = useTree();
+  const { config, run } = useTree();
   const colOf = useReadCol();
   const lists = listsIn(node);
   const days = listsOn(lists, scope, day);
   const timeField = typeof node.timeField === "string" ? node.timeField : undefined;
   const rows = oneList(days, timeField);
   const more = moreOf(days);
-  if (!rows.length) {
-    const free = node.free as Free | undefined;
-    const words = free ? freeWords(day, today, free) : String(node.empty ?? "");
-    const first = lists[0];
-    const table = first ? colOf(first.days) : undefined;
-    const dateField = table?.fields.find((f) => f.type === "date")?.key;
-    const canAdd = typeof node.add === "string" && day >= today && !!addRow && !!table && !!dateField;
-    return (
-      <View style={styles.free} testID="todo-day-free">
-        <EmptyArt kind="calendar" width={112} />
-        <Text style={styles.freeWords}>{words}</Text>
-        {canAdd ? (
-          <PressableScale
-            onPress={() => leave(() => addRow?.(table.key, { [dateField]: day }))}
-            accessibilityRole="button"
-            accessibilityLabel={String(node.add)}
-            style={styles.add}
-            testID="todo-day-add"
-          >
-            <Icon name="add" size={18} tone="ink" />
-            <Text style={styles.addWords}>{String(node.add)}</Text>
-          </PressableScale>
-        ) : null}
-      </View>
-    );
-  }
+  if (!rows.length) return <FreeDay node={node} day={day} leave={leave} />;
   return (
     <View testID="todo-day-list">
       {rows.map(({ row, list }, i) => (

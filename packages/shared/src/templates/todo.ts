@@ -164,6 +164,8 @@ export const WEEK_CARD = {
                   allDone: "All done",
                   group: { state: "group", label: "Group by list", other: "Other" },
                   bare: true,
+                  free: { today: "You're free today", tomorrow: "You're free tomorrow", later: "You're free", past: "Nothing was due" },
+                  add: "Add a to-do",
                 },
               ],
             },

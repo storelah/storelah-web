@@ -426,8 +426,11 @@ export const BLOCKS: readonly BlockEntry[] = [
       allDone: opt(Text(40)),
       group: opt(closed({ state: Name, label: Text(40), other: Text(20) })),
       // Revision 9 (no `since`), under the week's strip: no head of its own and never folded, its to-dos in the day
-      // sheet's single lines. An older build draws its head.
+      // sheet's single lines, a day with none said as the day sheet says it (`free`, `add`). An older build draws its
+      // head and `empty`.
       bare: opt(Type.Boolean()),
+      free: opt(closed({ today: Text(40), tomorrow: Text(40), later: Text(40), past: Text(40) })),
+      add: opt(Text(40)),
     }),
   },
   /**

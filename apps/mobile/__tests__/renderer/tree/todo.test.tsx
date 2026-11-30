@@ -579,4 +579,24 @@ describe("the week strip", () => {
     expect(screen.getByTestId("tile-2026-11-13").props.accessibilityState).toEqual({ selected: true });
     expect(screen.getByTestId("day-list")).toBeTruthy();
   });
+
+  test("a day with nothing on it says it's free, as the day sheet does", () => {
+    const data = blocks(WEEK_R9.config) as {
+      reads: Record<string, { kind?: string; days?: { date: string; rows: unknown[] }[] }>;
+    };
+    const busy = new Set(
+      Object.values(data.reads).flatMap((r) =>
+        r.kind === "days" ? (r.days ?? []).filter((d) => d.rows.length).map((d) => d.date) : [],
+      ),
+    );
+    const week = ["2026-11-09", "2026-11-10", "2026-11-11", "2026-11-12", "2026-11-13", "2026-11-14"];
+    const free = week.find((d) => !busy.has(d));
+    expect(free).toBeDefined();
+    draw(WEEK_R9, data as unknown as Record<string, unknown>);
+    fireEvent.press(screen.getByTestId(`tile-${free}`));
+    // A day gone by: "Nothing was due", with no Add.
+    expect(screen.getByTestId("todo-day-free")).toHaveTextContent("Nothing was due");
+    expect(screen.queryByTestId("todo-day-add")).toBeNull();
+    expect(screen.queryByText("Nothing planned")).toBeNull();
+  });
 });
