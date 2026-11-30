@@ -5,23 +5,41 @@
 // `commitTotal` (v70 commitCard), the day's commitments are one card the same way, after money in's: a row each ("To
 // Mum … RM 300"), opening in place to its On, From and Until, over "Total commitments". Revision 1's Spent went to the
 // day on Daily spending instead (`spentTap`).
-import { useContext, useState } from "react";
+//
+// With `in: "sheet"` (revision 8, `poc.html` v88 SHEETS["exp-day"], calDayBody, moneyCard, commitCard, spentCard), the
+// day opens in its sheet (daySheet.tsx) once tapped: money in as one card, each row's amount behind the eye ("RM" and a
+// bar) unless shown, over "● Total salary" when every row is the salary, else "● Total money in"; the commitments' card
+// over "● Total commitments"; every entry bought that day over "● Total spent", each opening its preview and coming back
+// to the sheet; "Nothing spent" (today: "Nothing spent yet"); a day that can't have spending with nothing on it,
+// "Nothing on this day". Money in's and the commitments' rows open their details in place, one at a time.
+import { useContext, useState, type ReactNode } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 
 import { fillText, formatValue, resolve, type BindScope } from "@storelah/shared/blocks/bind";
 import type { BlockRow } from "@storelah/shared/records/component-data";
 import { dayWord, type MonthDay } from "@storelah/shared/money/ymd";
+import { moneyTotalWords } from "@storelah/shared/render/calendar";
 import { shownValue, type TableField } from "@storelah/shared/templates/data-view";
 
 import { Text } from "@/ui/Text";
-import { COLORS, FONTS, SECONDARY_TEXT } from "@/ui/tokens";
+import { COLORS, FONTS, SECONDARY_TEXT, useCalendarInk } from "@/ui/tokens";
 
 import type { Collection } from "../views/view";
 import { useBound, useStateValue, useTree, type BlockProps } from "./bind";
+import {
+  DaySheet,
+  SheetAmount,
+  SheetCard,
+  SheetQuiet,
+  SheetRow,
+  SheetTotal,
+  useDaySheet,
+  type Leave,
+} from "./daySheet";
 import { fullDate, type Day, type DayItem } from "./days";
 import { HiddenBar } from "./hiddenBar";
 import { ChevronDownGlyph, ChevronRightGlyph, Sign } from "./icons";
-import { PagerStepContext } from "./pager";
+import { PageShownContext, PagerStepContext } from "./pager";
 import { UNDER_GRID } from "./payCalendar";
 
 const AFTER_LAYOUT_MS = 60;
@@ -262,6 +280,179 @@ function ItemCard({
 }
 
 export function DayCardsBlock({ node }: BlockProps) {
+  if (node.in === "sheet") return <DayInSheet node={node} />;
+  return <InlineDay node={node} />;
+}
+
+/** The day picked, in its sheet while it's open, on the page on show. */
+function DayInSheet({ node }: BlockProps) {
+  const scope = useBound(node);
+  const [pick] = useStateValue(node.pick as string);
+  const [open, setOpen] = useDaySheet(node.pick as string);
+  const shown = useContext(PageShownContext);
+  const days = (resolve(String(node.days), scope) as Day[] | undefined) ?? [];
+  const day = shown && open && open === pick ? days.find((d) => d.date === open) : undefined;
+  if (!day) return null;
+  return (
+    <DaySheet
+      key={day.date}
+      date={day.date}
+      todayWord={String(node.today ?? "Today")}
+      onClose={() => setOpen(null)}
+      testID="exp-day-sheet"
+    >
+      {(leave) => <SheetDay node={node} day={day} scope={scope} leave={leave} />}
+    </DaySheet>
+  );
+}
+
+/** A money row's amount: shown with its sign, or "RM" and the bar behind the eye. */
+function MoneyIn({ amount, shown, total = false }: { amount: number; shown: boolean; total?: boolean }) {
+  const minus = amount < 0 ? "−" : "";
+  if (shown) return <SheetAmount total={total}>{`${minus}${formatValue(Math.abs(amount), "rmShort")}`}</SheetAmount>;
+  return (
+    <>
+      <SheetAmount total={total}>{`${minus}RM`}</SheetAmount>
+      <HiddenBar size="small" />
+    </>
+  );
+}
+
+/** An item's details, in place under its row. */
+function Details({ item, date, line, testID }: { item: DayItem; date: string; line: boolean; testID: string }) {
+  return (
+    <View style={[styles.sheetMore, line ? styles.boughtLine : null]} testID={testID}>
+      {itemDetails(item, date).map(([a, b]) => (
+        <View key={a} style={styles.detail}>
+          <Text style={styles.detailName}>{a}</Text>
+          <Text style={styles.detailValue} tabular>
+            {b}
+          </Text>
+        </View>
+      ))}
+    </View>
+  );
+}
+
+/** What's on a day, in its sheet. */
+function SheetDay({ node, day, scope, leave }: BlockProps & { day: Day; scope: BindScope; leave: Leave }) {
+  const { col, run } = useTree();
+  const ink = useCalendarInk();
+  const [shownState] = useStateValue(node.hiddenUnless as string | undefined);
+  const shown = !!shownState || !node.hiddenUnless;
+  const [open, setOpen] = useState<string | null>(null);
+  const keyed = (day.items ?? []).map((item, k) => ({ item, key: `${day.date}:${k}` }));
+  const ins = keyed.filter(({ item }) => item.type === "in");
+  const outs = keyed.filter(({ item }) => item.type === "out");
+  const spent = node.spentRows as SpentRows | undefined;
+  const bought = spent ? rowsOn(resolve(spent.rows, scope), day.date) : [];
+  const hasCome = day.limit !== null;
+  const toggle = (key: string) => setOpen(open === key ? null : key);
+  const itemRows = (list: typeof keyed, amount: (item: DayItem) => ReactNode, said: (item: DayItem) => string) =>
+    list.map(({ item, key }, i) => (
+      <View key={key}>
+        <SheetRow
+          title={item.what}
+          small={item.expected ? "Expected" : undefined}
+          right={amount(item)}
+          line={i < list.length - 1 && open !== key}
+          onPress={() => toggle(key)}
+          label={[item.what, item.expected ? "Expected" : "", said(item)].filter(Boolean).join(", ")}
+          expanded={open === key}
+          testID={`day-item-${item.what}`}
+        />
+        {open === key ? (
+          <Details item={item} date={day.date} line={i < list.length - 1} testID={`day-item-${item.what}-more`} />
+        ) : null}
+      </View>
+    ));
+  const inTotal = ins.reduce((n, { item }) => n + item.amount, 0);
+  const outTotal = outs.reduce((n, { item }) => n + Math.abs(item.amount), 0);
+  const hidden = (amount: number) => (shown ? formatValue(amount, "rmShort") : "amount hidden");
+  const moneyWords = moneyTotalWords(
+    ins.map(({ item }) => ({ salary: item.salary === true || item.about?.salary === true })),
+    String(node.salaryTotal ?? node.moneyTotal ?? ""),
+    String(node.moneyTotal ?? ""),
+  );
+  const empty = String(node.empty ?? "");
+  return (
+    <>
+      {ins.length ? (
+        <SheetCard testID="day-money-in">
+          {itemRows(
+            ins,
+            (item) => (
+              <MoneyIn amount={item.amount} shown={shown} />
+            ),
+            (item) => `${item.amount < 0 ? "minus " : ""}${hidden(Math.abs(item.amount))}`,
+          )}
+          <SheetTotal
+            dot={ink.dots.in}
+            words={moneyWords}
+            amount={<MoneyIn amount={inTotal} shown={shown} total />}
+            label={`${moneyWords}, ${inTotal < 0 ? "minus " : ""}${hidden(Math.abs(inTotal))}`}
+            testID="day-money-in-total"
+          />
+        </SheetCard>
+      ) : null}
+      {outs.length ? (
+        <SheetCard testID="day-commitments">
+          {itemRows(
+            outs,
+            (item) => (
+              <SheetAmount>{formatValue(Math.abs(item.amount), "rmShort")}</SheetAmount>
+            ),
+            (item) => formatValue(Math.abs(item.amount), "rmShort"),
+          )}
+          <SheetTotal
+            dot={ink.dots.commit}
+            words={String(node.commitTotal ?? "")}
+            amount={<SheetAmount total>{formatValue(outTotal, "rmShort")}</SheetAmount>}
+            label={`${String(node.commitTotal ?? "")}, ${formatValue(outTotal, "rmShort")}`}
+            testID="day-commitments-total"
+          />
+        </SheetCard>
+      ) : null}
+      {!hasCome ? (
+        keyed.length ? null : (
+          <SheetQuiet text={String(node.nothing ?? "")} testID="day-nothing" />
+        )
+      ) : day.spent > 0 ? (
+        <SheetCard testID="day-spent">
+          {bought.map((row, i) => {
+            const title = cellWords(col, spent?.titleField, row);
+            const sub = cellWords(col, spent?.subField, row);
+            const value = cellWords(col, spent?.valueField, row);
+            return (
+              <SheetRow
+                key={row.id}
+                title={title}
+                small={sub || undefined}
+                right={<SheetAmount>{value}</SheetAmount>}
+                line={i < bought.length - 1}
+                onPress={() => leave(() => run(spent?.tap, { ...scope, item: row }))}
+                label={[title, sub, value].filter(Boolean).join(", ")}
+                testID={`day-spent-row-${row.id}`}
+              />
+            );
+          })}
+          <SheetTotal
+            dot={ink.dots.spend}
+            words={String(node.total ?? "")}
+            amount={<SheetAmount total>{formatValue(day.spent, "rmShort")}</SheetAmount>}
+            label={`${String(node.total ?? "")}, ${formatValue(day.spent, "rmShort")}`}
+            testID="day-spent-total"
+          />
+        </SheetCard>
+      ) : (
+        <SheetQuiet text={day.when === "today" ? `${empty} yet` : empty} testID="day-nothing" />
+      )}
+    </>
+  );
+}
+
+/** Revision 7's and before: the day picked, its cards under the grid. */
+function InlineDay({ node }: BlockProps) {
   const scope = useBound(node);
   const [pick] = useStateValue(node.pick as string);
   const days = (resolve(String(node.days), scope) as Day[] | undefined) ?? [];
@@ -438,4 +629,7 @@ const styles = StyleSheet.create({
   boughtTitle: { flexShrink: 1, fontFamily: FONTS.regular, fontSize: 15, lineHeight: 20, color: COLORS.ink },
   boughtSub: { fontFamily: FONTS.regular, fontSize: 13, color: SECONDARY_TEXT },
   boughtWords: { fontFamily: FONTS.regular, fontSize: 15, lineHeight: 20, color: COLORS.ink },
+  // A sheet row's details (`.spent-rows .sr-more`, round 63: indented, no line between): 16 in, 2 apart, 12 under,
+  // 15/20; the next row's hairline under them.
+  sheetMore: { gap: 2, paddingLeft: 16, paddingBottom: 12 },
 });

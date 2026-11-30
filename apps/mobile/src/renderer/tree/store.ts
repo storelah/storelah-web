@@ -76,6 +76,10 @@ export function stateOnPage(value: unknown, config: Declares, name: string, page
   return from && to && (value < from || value > to) ? null : value;
 }
 
+/** Where a calendar keeps the date whose day sheet is open (daySheet.tsx): the phone's alone, under its owner. */
+export const sheetKey = (pickKey: string, owner: string): string => `${pickKey}~sheet@${owner}`;
+const isSheetKey = (key: string) => key.includes("~sheet@");
+
 /** Whose a card's own state is on Home: apart from the app page's, which stays drawn above it. */
 export const homeOwner = (componentId: string): string => `home:${componentId}`;
 /** Where a card keeps the rows ticked while a set shows (sets.ts useKept): the phone's alone, apart on Home and on the app page. */
@@ -116,14 +120,18 @@ export function handOff(slug: string, values: Readonly<Record<string, unknown>>)
  * Each of these cards' period states back to its default (the pay month it's in): the app page opens on the current
  * pay month, so a month picked before a payday doesn't outlast it. A set its summary showed closes too (`poc.html`
  * td-open), and the rows it kept go with it, unless Home handed one over to open with (handOff), which opens afresh,
- * with none kept, as a set shown on the page does. The rest of the cards' state stays.
+ * with none kept, as a set shown on the page does; so does a day sheet left open, and the calendar's view goes back to
+ * its default (Expenses' Heatmap: a text state). The rest of the cards' state stays.
  */
 export function resetPeriods(slug: string, components: readonly Card[]) {
+  const store = treeStore(slug);
+  // A day sheet left open doesn't open again with the page.
+  const sheets = Object.keys(store.getState().values).filter(isSheetKey);
   clearKeys(slug, [
     ...keysOf(components, ["period", "text"], (id) => id, false),
     ...components.map((c) => keptKey(c.id)),
+    ...sheets,
   ]);
-  const store = treeStore(slug);
   const handed = store.getState().values[HANDED] as Record<string, unknown> | undefined;
   if (!handed) return;
   store.setState((s) => {

@@ -7,22 +7,31 @@
 // In To-do's calendar design (`poc.html` v69 `#cal-card.tcal`, `weekdays: "bar"`): "Mon" to "Sun" in a soft bar of the
 // app's colour, taller dates, the dates outside the pay month's left empty to the grid's last week, and with `key` each
 // mark's sign and word under the grid.
+//
+// Revision 8 (`weekdays: "plain"`, `poc.html` v88 calPage, calendarGrid.tsx): the one calendar spec, in the view the
+// header's switch sets (`view`): the Heatmap by default, each day filled by what it spent over the pay month's daily plan
+// (`heat`), its key "Spent of daily plan:" with three swatches; or Activity, a dot for each of money in (up, then down),
+// commitments and spending, its key the same three as dots. A tap on a day that has come, or has something on it, picks
+// it and opens its sheet (dayCards `in: "sheet"`).
 import { useContext } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 
 import { formatValue, resolve } from "@storelah/shared/blocks/bind";
-import { dayMonth, monthShort } from "@storelah/shared/money/ymd";
-import { monthCells } from "@storelah/shared/render/calendar";
+import { dayMonth, monthName, monthShort } from "@storelah/shared/money/ymd";
+import { heatStep, heatWords, monthCells } from "@storelah/shared/render/calendar";
 
 import { CapTextScale, Text } from "@/ui/Text";
-import { COLORS, FONTS, SECONDARY_TEXT } from "@/ui/tokens";
+import { COLORS, FONTS, SECONDARY_TEXT, useCalendarInk, type CalendarInk } from "@/ui/tokens";
 
 import { useBound, useStateValue, useTree, type BlockProps } from "./bind";
+import { CalendarGrid, CalendarKey, markOf, WeekdayRow, type CellSpec } from "./calendarGrid";
+import { useDaySheet } from "./daySheet";
 import type { Day, DayItem } from "./days";
 import { Sign } from "./icons";
 import { useDayLook } from "./look";
 import { WeekdayBar } from "./monthGrid";
 import { PagerStepContext } from "./pager";
+import { weekday } from "./todo";
 
 const WEEKDAYS = ["M", "T", "W", "T", "F", "S", "S"];
 type KeyItem = { label: string; tone: string; sign: "plus" | "minus" };
@@ -107,7 +116,93 @@ function Cell({
   );
 }
 
+type Heat = { per: string; steps: number[]; label: string; words: string[] };
+
+/** "Sunday 15 November, today: plus RM 3,300 Salary, spent RM 22, 73% of the daily plan" (`poc.html` v88 calPage). */
+export function dayWords(day: Day, showIncome: boolean, perDay: number): string {
+  const items = (day.items ?? []).map((i) => itemWords(i, showIncome));
+  if (day.limit !== null && day.spent > 0)
+    items.push(`spent ${formatValue(day.spent, "rmShort")}, ${heatWords(day.spent, perDay)}`);
+  const name = `${weekday(day.date)} ${Number(day.date.slice(8, 10))} ${monthName(day.date)}`;
+  return `${name}${day.when === "today" ? ", today" : ""}${items.length ? `: ${items.join(", ")}` : ""}`;
+}
+
+/** Activity's dots for a day, in order: money in up, money in down, commitments, spending (`.cm`). */
+export const dotsOf = (day: Day, ink: CalendarInk): string[] =>
+  marksOf(day).map((m) => (m.tone === "in" ? ink.dots.in : m.tone === "commit" ? ink.dots.commit : ink.dots.spend));
+
+/** Revision 8's calendar: the plain grid in the view the switch sets. */
+function PlainCalendar({ node }: BlockProps) {
+  const scope = useBound(node);
+  const { today } = useTree();
+  const ink = useCalendarInk();
+  const [pick, setPick] = useStateValue(node.pick as string);
+  const [, openSheet] = useDaySheet(node.pick as string);
+  const [showIncome] = useStateValue("showIncome");
+  const [view] = useStateValue(typeof node.view === "string" ? node.view : undefined);
+  const heat = node.heat as Heat | undefined;
+  const days = (resolve(String(node.days), scope) as Day[] | undefined) ?? [];
+  if (!days.length) return null;
+  const perDay = heat ? Number(resolve(heat.per, scope) ?? 0) : 0;
+  // The Heatmap unless Activity is picked (round 63), and only with a `heat` to draw it by.
+  const heatOn = !!heat && view !== "act";
+  const byDate = new Map(days.map((d) => [d.date, d]));
+  const picked = typeof pick === "string" && byDate.has(pick) ? pick : null;
+  const holdsToday = byDate.has(today);
+  const cells = monthCells(days[0].date, days[days.length - 1].date).map((date): CellSpec | null => {
+    const day = date ? byDate.get(date) : undefined;
+    if (!date || !day) return null;
+    const later = day.when === "later";
+    const step = heatOn ? heatStep(day.limit === null ? 0 : day.spent, perDay, heat.steps, later) : 0;
+    return {
+      date,
+      fill: step ? ink.heat[step - 1] : null,
+      later,
+      today: day.when === "today",
+      mark: markOf(date, picked, today, holdsToday),
+      dots: heatOn ? undefined : dotsOf(day, ink),
+      onPress: canPick(day)
+        ? () => {
+            setPick(date);
+            openSheet(date);
+          }
+        : undefined,
+      label: dayWords(day, !!showIncome, perDay),
+      selected: picked === date,
+      testID: `cal-day-${date}`,
+    };
+  });
+  const key = Array.isArray(node.key) ? (node.key as KeyItem[]) : [];
+  const dot = (tone: string) => (tone === "in" ? ink.dots.in : tone === "commit" ? ink.dots.commit : ink.dots.spend);
+  return (
+    <CapTextScale max={1.3}>
+      <WeekdayRow />
+      <CalendarGrid cells={cells} testID={node.id} />
+      {heatOn && heat ? (
+        <CalendarKey
+          lead={heat.label}
+          items={heat.words.map((label, i) => ({ label, swatch: ink.heat[i]?.fill }))}
+          ring={ink.swatchRing}
+          testID={`${node.id}-key-heat`}
+        />
+      ) : key.length ? (
+        <CalendarKey
+          items={key.map((k) => ({ label: k.label, dot: dot(k.tone) }))}
+          ring={ink.swatchRing}
+          testID={`${node.id}-key-activity`}
+        />
+      ) : null}
+    </CapTextScale>
+  );
+}
+
 export function PayCalendarBlock({ node }: BlockProps) {
+  if (node.weekdays === "plain") return <PlainCalendar node={node} />;
+  return <LegacyCalendar node={node} />;
+}
+
+/** Revision 7's and before: the letters or the tinted bar, the signs, the pick shown under the grid. */
+function LegacyCalendar({ node }: BlockProps) {
   const scope = useBound(node);
   const { showFoot } = useTree();
   const pager = useContext(PagerStepContext);

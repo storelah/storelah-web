@@ -4,16 +4,22 @@
 // either side aren't shown: their cells in the first and last weeks stay empty (`poc.html` v69 `.cd.out`, hidden; the
 // shared monthCells). With `key`, a dot and the name of each list under the
 // grid (`.tkey`). A tap picks a date and brings the foot of the card into view; a tap on the date picked unpicks it.
+//
+// With `shade` (revision 8, `poc.html` v88 tdMonthPage, calendarGrid.tsx): the one calendar spec, each date shaded by
+// how many of its to-dos are left (1 to 5 or more, its number in the step's ink), no badges, the date marks, and the key
+// "To-dos" with a swatch a step. A tap on any date picks it and opens its sheet (listCards `in: "sheet"`).
 import { useContext } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 
 import { monthName } from "@storelah/shared/money/ymd";
-import { monthCells } from "@storelah/shared/render/calendar";
+import { monthCells, shadeStep } from "@storelah/shared/render/calendar";
 
 import { CapTextScale, Text } from "@/ui/Text";
-import { COLORS, FONTS, SECONDARY_TEXT } from "@/ui/tokens";
+import { COLORS, FONTS, SECONDARY_TEXT, useCalendarInk } from "@/ui/tokens";
 
 import { useBound, useStateValue, useTree, type BlockProps } from "./bind";
+import { CalendarGrid, CalendarKey, markOf, WeekdayRow, type CellSpec } from "./calendarGrid";
+import { useDaySheet } from "./daySheet";
 import { listBadge, toneColor, useDayLook } from "./look";
 import { PagerStepContext } from "./pager";
 import { listsIn, listsOn, pickedDay, weekday } from "./todo";
@@ -65,7 +71,74 @@ export function ListBadge({
   );
 }
 
+type Shade = { label: string; steps: string[] };
+
+/** "Friday 13 November: 2 to-dos left", "…, today: all done", "…: nothing" (`poc.html` v88 tdDayLabel). */
+export function shadeWords(date: string, isToday: boolean, left: number, any: boolean): string {
+  const said = left ? `${left} to-do${left === 1 ? "" : "s"} left` : any ? "all done" : "nothing";
+  return `${weekday(date)} ${Number(date.slice(8, 10))} ${monthName(date)}${isToday ? ", today" : ""}: ${said}`;
+}
+
+/** Revision 8's month: shaded by what's left, the date marks, a tap opens the day's sheet. */
+function ShadedMonth({ node, shade }: BlockProps & { shade: Shade }) {
+  const scope = useBound(node);
+  const { config, today } = useTree();
+  const ink = useCalendarInk();
+  const [stored, setPick] = useStateValue(String(node.pick));
+  const [, openSheet] = useDaySheet(String(node.pick));
+  const { from, to } = (scope.page ?? {}) as { from?: string; to?: string };
+  if (!from || !to) return null;
+  const lists = listsIn(node);
+  const picked = pickedDay(stored, String(node.pick), scope, config, null);
+  const holdsToday = today >= from && today <= to;
+  const cells = monthCells(from, to).map((date): CellSpec | null => {
+    if (!date) return null;
+    const days = listsOn(lists, scope, date);
+    const { left } = tileCounts(days, config.doneField);
+    const n = left.reduce((sum, l) => sum + l.n, 0);
+    const step = shadeStep(n);
+    return {
+      date,
+      fill: step ? ink.shade[step - 1] : null,
+      later: date > today,
+      today: date === today,
+      mark: markOf(date, picked, today, holdsToday),
+      onPress: () => {
+        setPick(date);
+        openSheet(date);
+      },
+      label: shadeWords(
+        date,
+        date === today,
+        n,
+        days.some((d) => d.count > 0),
+      ),
+      selected: picked === date,
+      testID: `date-${date}`,
+    };
+  });
+  return (
+    <CapTextScale max={1.3}>
+      <WeekdayRow />
+      <CalendarGrid cells={cells} testID={node.id} />
+      <CalendarKey
+        lead={shade.label}
+        items={shade.steps.map((label, i) => ({ label, swatch: ink.shade[i]?.fill }))}
+        ring={ink.swatchRing}
+        testID={`${node.id}-key`}
+      />
+    </CapTextScale>
+  );
+}
+
 export function MonthGridBlock({ node }: BlockProps) {
+  const shade = node.shade as Shade | undefined;
+  if (shade && Array.isArray(shade.steps)) return <ShadedMonth node={node} shade={shade} />;
+  return <BadgedMonth node={node} />;
+}
+
+/** Revision 7's and before: a badge per list under each date, the lists' key, the pick shown under the grid. */
+function BadgedMonth({ node }: BlockProps) {
   const scope = useBound(node);
   const { config, today, showFoot } = useTree();
   const day = useDayLook();

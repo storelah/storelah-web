@@ -7,7 +7,8 @@ import { COLORS } from "@/ui/tokens";
 
 import { toneColor } from "./look";
 
-type GlyphProps = { size?: number; color?: string };
+/** `stroke`: a line other than the glyph's own (the v88 calendars' arrows draw theirs at 1.25). */
+type GlyphProps = { size?: number; color?: string; stroke?: number };
 
 function Glyph({
   size,
@@ -36,14 +37,14 @@ function Glyph({
   );
 }
 
-export const BackGlyph = ({ size = 20, color }: GlyphProps) => (
-  <Glyph size={size} width={2} color={color}>
+export const BackGlyph = ({ size = 20, color, stroke = 2 }: GlyphProps) => (
+  <Glyph size={size} width={stroke} color={color}>
     <Path d="M15 6s-6 4.42-6 6 6 6 6 6" />
   </Glyph>
 );
 
-export const ChevronRightGlyph = ({ size = 20, color }: GlyphProps) => (
-  <Glyph size={size} width={1.7} color={color}>
+export const ChevronRightGlyph = ({ size = 20, color, stroke = 1.7 }: GlyphProps) => (
+  <Glyph size={size} width={stroke} color={color}>
     <Path d="M9 6s6 4.42 6 6-6 6-6 6" />
   </Glyph>
 );

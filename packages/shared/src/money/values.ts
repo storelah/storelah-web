@@ -27,6 +27,8 @@ export type RowAbout = {
   addedTo?: string;
   /** The app zone's wall clock, "YYYY-MM-DDTHH:MM". */
   edited?: string;
+  /** Posted by the source that starts the pay month: the day sheet's "Total salary" (`poc.html` v88 isSalary). */
+  salary?: boolean;
 };
 
 /** A row in Money in, on its day (its `occurred_at`'s local date). */
@@ -60,8 +62,8 @@ export type MoneyFacts = {
 
 /** What's on a date of the calendar: money in, posted or expected, and commitments, whose amount reads positive. */
 export type DayItem =
-  | { type: "in"; what: string; amount: Sen; expected: false; id: string; about?: RowAbout }
-  | { type: "in"; what: string; amount: Sen; expected: true; sourceId: string; natural: Ymd; day?: MonthDay }
+  | { type: "in"; what: string; amount: Sen; expected: false; id: string; about?: RowAbout; salary?: boolean }
+  | { type: "in"; what: string; amount: Sen; expected: true; sourceId: string; natural: Ymd; day?: MonthDay; salary?: boolean }
   | {
       type: "out";
       what: string;
@@ -323,11 +325,12 @@ function dayItems(facts: MoneyFacts, figures: MonthFigures, date: Ymd): DayItem[
   const items: DayItem[] = [];
   for (const row of figures.rows) {
     if (row.date === date) {
-      items.push({ type: "in", what: row.what, amount: sen(row.amount), expected: false, id: row.id, ...(row.about ? { about: row.about } : {}) });
+      items.push({ type: "in", what: row.what, amount: sen(row.amount), expected: false, id: row.id, ...(row.about ? { about: row.about } : {}), ...(row.about?.salary ? { salary: true } : {}) });
     }
   }
   for (const row of figures.expected) {
     if (row.date === date) {
+      const source = facts.sources.find((s) => s.id === row.sourceId);
       items.push({
         type: "in",
         what: row.what,
@@ -335,7 +338,8 @@ function dayItems(facts: MoneyFacts, figures: MonthFigures, date: Ymd): DayItem[
         expected: true,
         sourceId: row.sourceId,
         natural: row.natural,
-        day: facts.sources.find((source) => source.id === row.sourceId)?.day,
+        day: source?.day,
+        ...(source?.startsPayMonth ? { salary: true } : {}),
       });
     }
   }

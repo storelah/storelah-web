@@ -679,6 +679,8 @@ test("an expected salary shows on its pay month's first day", () => {
     sourceId: "salary",
     natural: "2026-11-25",
     day: 25,
+    // The source that starts the pay month: the day sheet totals it as "Total salary" (v88).
+    salary: true,
   });
   assert.equal(month.days[0].when, "later");
   assert.equal(month.days[0].limit, null);

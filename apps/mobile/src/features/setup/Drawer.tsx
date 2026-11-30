@@ -7,6 +7,12 @@
 // A sheet whose content changes in place (a row's preview turning into its edit form and back, `poc.html` v70) is one
 // DrawerShell, which slides up once: a Drawer drawn inside it is only its content, so nothing slides again or flashes.
 // The shell is a floating layer of its own (PortalScope), so a pull-down opened in it floats over the sheet.
+//
+// With `small`, its head is v88's (`board-v88.html` `#display .sheet-h .t-title`, `.x-btn`): the title 22/28 and Close
+// round 10 on the soft grey, as a calendar's day sheet has it. With `toast`, what a change made in it says (a tick's
+// "Done" and its Undo) shows over it, where the page's own toast, under the scrim, can't be seen or reached. With
+// `reach`, its scroll reaches that far into the sheet's left gutter and pads its content back by as much, so nothing
+// moves while a control pulled past the content's edge (a day sheet's tick) stays inside the scroll's clip.
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import {
   Keyboard,
@@ -28,6 +34,7 @@ import Svg, { Path } from "react-native-svg";
 
 import { addDays, dayMonth, dayWord, monthName, yearOf, type MonthDay, type Ymd } from "@storelah/shared/money/ymd";
 
+import { FlowToast } from "@/features/numbers/FlowToast";
 import { FloatCard } from "@/ui/FloatCard";
 import { Icon } from "@/ui/Icon";
 import { PickMenu, type PickOption, type WindowRect } from "@/ui/Menu";
@@ -108,6 +115,9 @@ export function Drawer({
   closes = true,
   closeLabel,
   read = false,
+  small = false,
+  toast = false,
+  reach = 0,
   foot,
   testID,
 }: {
@@ -122,6 +132,19 @@ export function Drawer({
   closeLabel?: string;
   /** Only explains, with nothing to fill in: the reasoning behind a figure, a pay month's figures. */
   read?: boolean;
+  /** v88's head: the title 22/28, Close round 10 on the soft grey (a calendar's day sheet). */
+  small?: boolean;
+  /**
+   * Its own toast over it, which the page's own reads out (a day sheet's tick says "Done" with its Undo). Only a Drawer
+   * that brings its own shell draws it; inside another's shell, that shell's owner does.
+   */
+  toast?: boolean;
+  /**
+   * How far its scroll reaches into the sheet's left gutter, its content padded back by as much: React Native drops a
+   * touch outside a view that clips, and a scroll always does, so a control pulled left past the content's edge (a day
+   * sheet's tick, the board's -12) needs the scroll to reach as far. At most the sheet's own 16.
+   */
+  reach?: number;
   /**
    * Under the form, outside its scroll: a form's Save (and Delete). With the keyboard up the sheet is cut to the room
    * above it, and the form scrolls while these stay in sight. At rest they sit where the form's last children would.
@@ -136,7 +159,7 @@ export function Drawer({
       <View style={styles.head}>
         <View style={styles.heading}>
           <Text
-            style={[FLOW_TEXT.question, read ? styles.readTitle : null]}
+            style={[FLOW_TEXT.question, read ? styles.readTitle : null, small ? styles.smallTitle : null]}
             numberOfLines={2}
             accessibilityRole="header"
           >
@@ -149,7 +172,7 @@ export function Drawer({
             onPress={onClose}
             accessibilityRole="button"
             accessibilityLabel={closeLabel ?? "Close"}
-            style={styles.close}
+            style={[styles.close, small ? styles.smallClose : null]}
             testID={`${testID}-close`}
           >
             <Icon name="close" size={16} tone="ink2" />
@@ -157,10 +180,11 @@ export function Drawer({
         ) : null}
       </View>
       <ScrollView
-        style={styles.scroll}
-        contentContainerStyle={styles.body}
+        style={[styles.scroll, reach ? { marginLeft: -reach } : null]}
+        contentContainerStyle={[styles.body, reach ? { paddingLeft: reach } : null]}
         bounces={false}
         keyboardShouldPersistTaps="handled"
+        testID={`${testID}-scroll`}
       >
         {children}
       </ScrollView>
@@ -172,6 +196,7 @@ export function Drawer({
   return (
     <DrawerShell onClose={onClose} testID={testID}>
       {content}
+      {toast ? <FlowToast announce={false} /> : null}
     </DrawerShell>
   );
 }
@@ -954,6 +979,8 @@ const styles = StyleSheet.create({
   head: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", gap: 12 },
   heading: { flexShrink: 1 },
   readTitle: { fontSize: 22, lineHeight: 28, letterSpacing: -0.3 },
+  // `#display .sheet-h .t-title`: v88's sheet title, 22/28 at `.t-title`'s -0.48.
+  smallTitle: { fontSize: 22, lineHeight: 28 },
   // `.sheet-sub`.
   sub: { marginTop: 2, fontFamily: FONTS.regular, fontSize: 15, lineHeight: 20, color: SECONDARY_TEXT },
   close: {
@@ -964,6 +991,8 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     backgroundColor: COLORS.surface2,
   },
+  // v88's `.x-btn`: round 10, on the soft grey.
+  smallClose: { borderRadius: 10, borderCurve: "continuous", backgroundColor: COLORS.surface },
   // It shrinks with the sheet when the keyboard is up, and scrolls, while the foot (Save) stays in sight under it.
   scroll: { flexGrow: 0, flexShrink: 1 },
   body: { gap: 14 },

@@ -1,0 +1,89 @@
+# The v88 calendars (revision 8, `poc.html` v88 calendarCard, tdMonthPage, SHEETS["exp-day"], SHEETS["td-day"]):
+# Expenses' calendar opens on the Heatmap with its key, Activity shows its dots' key, and a day opens its sheet; To-do's
+# month is named alone, shaded with its "To-dos" key, and a date opens its sheet. It runs on the apps
+# mobile-e2e-seed.ts sets up, Expenses at `finance`, and on the To-do template's app the To-do flow makes, at `TODO`:
+# `todo-2`, since the seed's old To-do app (no month) holds `todo`. So it runs after the To-do flow (config.yaml).
+# Maestro 2.11 lets a flow's own env win over `-e`: for another account, change TODO here.
+appId: com.storelah.app
+name: The calendars
+tags: [apps, calendars]
+env:
+  TODO: todo-2
+---
+# 1. Expenses, from its poster on the Shelf.
+- tapOn:
+    id: "tab-apps"
+- runFlow:
+    file: subflows/open-app.yaml
+    env:
+      SLUG: finance
+# 2. The calendar opens on the Heatmap: its switch, Heatmap picked, and the Heatmap's key.
+- scrollUntilVisible:
+    element:
+      id: "cal-view-switch"
+    direction: DOWN
+    timeout: 20000
+- assertVisible: "Heatmap"
+- assertVisible: "Activity"
+- assertVisible:
+    id: "segment-heat"
+    selected: true
+- scrollUntilVisible:
+    element: "Spent of daily plan:.*"
+    direction: DOWN
+    timeout: 10000
+- takeScreenshot: SIM-CAL-heat
+# 3. Activity: the dots' key.
+- scrollUntilVisible:
+    element:
+      id: "cal-view-switch"
+    direction: UP
+    timeout: 10000
+- tapOn: "Activity"
+- scrollUntilVisible:
+    element: "Money in.*"
+    direction: DOWN
+    timeout: 10000
+- takeScreenshot: SIM-CAL-activity
+# 4. The first day that can be tapped opens its sheet: what was spent, or that nothing was.
+- tapOn:
+    id: "cal-day-.*"
+    enabled: true
+- extendedWaitUntil:
+    visible:
+      id: "exp-day-sheet"
+    timeout: 5000
+- assertVisible: "(Total spent|Nothing spent|Nothing spent yet|Nothing on this day)"
+- takeScreenshot: SIM-CAL-day-sheet
+- tapOn:
+    id: "exp-day-sheet-close"
+- assertNotVisible:
+    id: "exp-day-sheet"
+# 5. Back to the Shelf, then To-do's month: its name alone and the shading's key.
+- tapOn:
+    id: "tab-apps"
+- runFlow:
+    file: subflows/open-app.yaml
+    env:
+      SLUG: ${TODO}
+- scrollUntilVisible:
+    element: "(January|February|March|April|May|June|July|August|September|October|November|December)( \\d{4})?"
+    direction: DOWN
+    timeout: 20000
+- scrollUntilVisible:
+    element: "To-dos.*"
+    direction: DOWN
+    timeout: 10000
+- takeScreenshot: SIM-CAL-todo-month
+# 6. A date opens its sheet.
+- tapOn:
+    id: "date-.*"
+- extendedWaitUntil:
+    visible:
+      id: "todo-day-sheet"
+    timeout: 5000
+- takeScreenshot: SIM-CAL-todo-day-sheet
+- tapOn:
+    id: "todo-day-sheet-close"
+- assertNotVisible:
+    id: "todo-day-sheet"

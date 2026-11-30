@@ -57,7 +57,8 @@ import { useUpNextInk } from "@/ui/tokens";
 import { rowView } from "./preview";
 import { PreviewSkeleton, RowPreview } from "./RowPreview";
 
-export type DrawerTarget = { kind: "add" } | { kind: "row"; id: string };
+/** The add form, with `preset` values set (a To-do day sheet's date), or a row by its id. */
+export type DrawerTarget = { kind: "add"; preset?: Readonly<Record<string, string>> } | { kind: "row"; id: string };
 
 type Frozen = { engine?: TemplateEngine; setup?: TemplateSetup };
 
@@ -150,6 +151,7 @@ export function RowDrawer({
         today={bundle.today}
         facts={facts}
         lists={lists}
+        preset={target.preset}
         onClose={onClose}
         onAdded={onAdded}
       />
@@ -473,6 +475,7 @@ function EntrySheet({
   today,
   facts,
   lists,
+  preset,
   onClose,
   onBack,
   onAdded,
@@ -485,6 +488,8 @@ function EntrySheet({
   facts: CommandFacts | null;
   /** The app's lists, when `col` is one: its row may move between them. */
   lists: { cols: Collection[]; data: Record<string, TableData> } | null;
+  /** A new row's values set before it opens, over what the form starts with (a To-do day sheet's date). */
+  preset?: Readonly<Record<string, string>>;
   onClose: () => void;
   /** Opened from the row's preview: its ✕ and Save go back to it, with where a move took the row and what it holds. */
   onBack?: (moved?: Moved) => void;
@@ -502,7 +507,9 @@ function EntrySheet({
   const { remove, pending } = useRemoveRow(col);
   const now = useNowAt(today);
   const [values, setValues] = useState<Record<string, string>>(() =>
-    Object.fromEntries(add.fields.map((f) => [f.field, opening(fieldOf(col, f.field), f, row, today)])),
+    Object.fromEntries(
+      add.fields.map((f) => [f.field, preset?.[f.field] ?? opening(fieldOf(col, f.field), f, row, today)]),
+    ),
   );
   const [problem, setProblem] = useState<{ field: string; text: string } | null>(null);
   const set = (key: string, value: string) => {

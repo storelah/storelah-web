@@ -184,7 +184,7 @@ export async function readFacts(tx: Tx, app: MoneyApp, today: Ymd): Promise<Comm
     const posting = postedAs.get(recordId);
     const source = posting ? sourceOf.get(posting.sourceId) : undefined;
     const edited = localIso(APP_TZ, updatedAt).slice(0, 16);
-    if (posting?.kind === "repeat") return { by: "app", edited, ...(source ? { repeats: monthDayOf(source.day) } : {}) };
+    if (posting?.kind === "repeat") return { by: "app", edited, ...(source ? { repeats: monthDayOf(source.day) } : {}), ...(source?.startsPayMonth ? { salary: true } : {}) };
     if (posting?.kind === "topup") return { by: "app", edited, ...(source ? { addedTo: source.name } : {}) };
     return { by: "you", edited };
   };

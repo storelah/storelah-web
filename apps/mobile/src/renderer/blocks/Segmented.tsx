@@ -1,6 +1,8 @@
-// A segmented control (Today / Upcoming / Done; Notifications' "Today | Coming up"): a grey well with the chosen segment raised in white. On an app's coloured
-// header (`onPaper`, `poc.html` `.app-hero .seg2`), a white veil over the colour with white words, the chosen one white
-// with dark words and no edge.
+// A segmented control (Today / Upcoming / Done; Notifications' "Today | Coming up"): a grey well with the chosen
+// segment raised in white. On an app's coloured header (`onPaper`, `poc.html` `.app-hero .seg2`), a white veil over the
+// colour with white words, the chosen one white with dark words and no edge. `compact` is a calendar's switch
+// (`poc.html` v88 `.cv-seg`): 32 high, 2 in, the chosen one white with a 1 pt ring, its words 600 14/18, the other's
+// 500 in ink2.
 import { StyleSheet, View } from "react-native";
 
 import { PressableScale } from "@/ui/Pressable";
@@ -14,6 +16,7 @@ export function Segmented<T extends string>({
   value,
   onChange,
   large = false,
+  compact = false,
   onPaper = false,
   track,
   testID,
@@ -22,8 +25,12 @@ export function Segmented<T extends string>({
   value: T;
   onChange: (value: T) => void;
   large?: boolean;
+  compact?: boolean;
   onPaper?: boolean;
-  /** On the header: its palette's track, so the white words read 4.5:1 on it (ON_PAPER.track when not given). */
+  /**
+   * On the header: its palette's track, so the white words read 4.5:1 on it (ON_PAPER.track when not given). Off it, a
+   * well other than the grey (a calendar's switch on a card's grey).
+   */
   track?: string;
   testID?: string;
 }) {
@@ -33,7 +40,8 @@ export function Segmented<T extends string>({
       style={[
         styles.well,
         large ? styles.wellLarge : null,
-        { backgroundColor: onPaper ? (track ?? ON_PAPER.track) : ink.surface },
+        compact ? styles.wellCompact : null,
+        { backgroundColor: onPaper ? (track ?? ON_PAPER.track) : (track ?? ink.surface) },
       ]}
       accessibilityRole="tablist"
       testID={testID ?? "segmented"}
@@ -53,18 +61,28 @@ export function Segmented<T extends string>({
             haptic={on ? undefined : "selection"}
             style={[
               styles.segment,
+              compact ? styles.segmentCompact : null,
               on
                 ? onPaper
                   ? styles.onPaper
                   : [styles.on, large ? styles.onLarge : null, { backgroundColor: ink.bg, borderColor: ink.line }]
                 : null,
+              on && compact ? styles.onCompact : null,
             ]}
             testID={`segment-${option}`}
           >
             <Text
               tone={on ? "ink" : "ink2"}
               style={[
-                large ? (on ? styles.largeOn : styles.large) : TEXT.label,
+                large
+                  ? on
+                    ? styles.largeOn
+                    : styles.large
+                  : compact
+                    ? on
+                      ? styles.compactOn
+                      : styles.compact
+                    : TEXT.label,
                 onPaper ? { color: on ? COLORS.ink : COLORS.paperInk } : null,
               ]}
               numberOfLines={1}
@@ -94,5 +112,11 @@ const styles = StyleSheet.create({
   // A template's page (`poc.html` `.seg2`).
   wellLarge: { height: 40, padding: 3, borderRadius: 12 },
   large: { fontFamily: FONTS.medium, fontSize: 16, lineHeight: 22 },
+  // A calendar's switch (`.cv-seg`): 32 high, 2 in, round 12, its segments round 9; the chosen one's ring 1 pt.
+  wellCompact: { height: 32, padding: 2, borderRadius: 12 },
+  segmentCompact: { borderRadius: 9 },
+  onCompact: { borderWidth: 1 },
+  compact: { fontFamily: FONTS.medium, fontSize: 14, lineHeight: 18 },
+  compactOn: { fontFamily: FONTS.semibold, fontSize: 14, lineHeight: 18 },
   largeOn: { fontFamily: FONTS.semibold, fontSize: 16, lineHeight: 22 },
 });

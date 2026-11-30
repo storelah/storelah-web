@@ -1,10 +1,9 @@
-// Calendar, drawn from revision 5's card (`poc.html` v70, To-do's calendar design): the date picked large over its month,
+// Calendar, drawn from revision 7's card (packages/shared/test/expenses-r7.ts), which apps not yet upgraded to revision 8
+// keep and the phone still draws (`poc.html` v70, To-do's calendar design): the date picked large over its month,
 // ‹ › stepping the pay months, the weekday bar, the grid and its marks with their key under it, nothing more until a
 // date is picked, then the date alone, money in's cards, its commitments as one card over their total, and every thing
 // bought, each opening its own entry, over theirs.
 import { act, fireEvent, screen, within } from "@testing-library/react-native";
-
-import { CALENDAR } from "@storelah/shared/templates/expenses";
 
 import { qk } from "@/lib/api/queries/keys";
 import { itemDetails, rowsOn } from "@/renderer/tree/dayCards";
@@ -13,6 +12,7 @@ import { keysOf, liftHeader } from "@/renderer/tree/pager";
 import { canPick, marksOf, padsBefore } from "@/renderer/tree/payCalendar";
 import { treeStore } from "@/renderer/tree/store";
 
+import { CALENDAR } from "../../../../../packages/shared/test/expenses-r7";
 import { drawCard, monthDays, NOW, SLUG, stateOf, TODAY_DATA } from "../../../test-utils/tree-fixture";
 
 jest.mock("@/lib/auth/client", () => ({ authClient: { getCookie: jest.fn(async () => "storelah.session=abc") } }));

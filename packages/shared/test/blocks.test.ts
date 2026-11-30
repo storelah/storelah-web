@@ -61,7 +61,7 @@ for (const card of [R2.PAY_MONTH, R2.TODAY_CARD, R2.DAILY_SPENDING, R2.CALENDAR]
 test("the Expenses fixture has the pay month and its four cards, and still passes the seed path", () => {
   const titles = EXPENSES_V2.components.filter((c) => c.type === "blocks").map((c) => c.title);
   assert.deepEqual(titles, ["Pay month", "Today", "Daily spending", "Calendar", "Salary breakdown"]);
-  assert.equal(EXPENSES_V2.revision, 7);
+  assert.equal(EXPENSES_V2.revision, 8);
   const check = checkTemplateSpec(EXPENSES_V2);
   assert.ok(check.ok, check.ok ? "" : check.errors.join("\n"));
   assert.deepEqual(check.warnings, []);
@@ -219,6 +219,9 @@ test("the money rule holds over tiles: no arithmetic, no figure in their words, 
   const words = edit(PAY_MONTH);
   tilesOf(words)[0].caption = "Spread over 31 days";
   assert.match(problems(words, EXPENSES_CTX).join("\n"), /can't hold a figure of their own \("Spread over 31 days"\)/);
+  // The Heatmap key's words are a list, and are words too (expenses.ts payCalendar heat.words).
+  const heat = JSON.parse(JSON.stringify(CALENDAR.config).replace('"Under half"', '"Under RM 16"'));
+  assert.match(problems(heat, EXPENSES_CTX).join("\n"), /heat\.words\[0\]: a money card's words can't hold a figure of their own \("Under RM 16"\)/);
   const cond = edit(PAY_MONTH);
   tilesOf(cond)[1].overIf = { not: 7 };
   assert.match(problems(cond, EXPENSES_CTX).join("\n"), /tiles\[1\]\.overIf\.not/);
@@ -339,7 +342,8 @@ test("a day's to-dos open in their drawer and tick off in either list, never on 
 
 test("a week or a month page says itself in words, and a pay month's page holds no such words", () => {
   const head = (cfg: Editable) => weekKids(cfg)[0];
-  assert.deepEqual([head(edit(WEEK_CARD)).text, head(edit(WEEK_CARD)).sub], ["{page.title}", "{page.range}"]);
+  // Revision 8: the week's name alone ("This week", "16 – 22 Nov") on the title row.
+  assert.deepEqual([head(edit(WEEK_CARD)).text, head(edit(WEEK_CARD)).size, head(edit(WEEK_CARD)).today], ["{page.range}", "title", "Today"]);
   const payMonth = edit(R1.CALENDAR);
   payMonth.tree.kids[0].text = "{page.range}";
   assert.match(problems(payMonth, EXPENSES_CTX).join("\n"), /\$page\.range: a page has no range/);
@@ -449,15 +453,39 @@ test("the calendar's day lists its commitments as one card over their total, as 
   assert.deepEqual(problems(CALENDAR.config, EXPENSES_CTX), []);
 });
 
-test("the month's header shows the date picked large, and its key sits under the grid", () => {
+test("revision 8's month: its name on one row with ‹ ›, shaded by what's left, the day picked in a sheet", () => {
   const month = edit(MONTH_CARD);
-  const [head, grid] = weekKids(month);
-  assert.deepEqual([head.size, head.pick, grid.key], ["day", "calDay", true]);
-  // An older build draws the header's key beside the month's name, and leaves the grid's out.
-  assert.equal(Array.isArray(head.key), true);
+  const [head, grid, day] = weekKids(month);
+  assert.deepEqual([head.size, head.text, head.year, head.key, head.pick], ["title", "{page.name}", true, undefined, undefined]);
+  assert.deepEqual(grid.shade, { label: "To-dos", steps: ["1", "2", "3", "4", "5+"] });
+  // An older build draws the lists' key under the grid and a card per list: both stay, with no ordinal in the head.
+  assert.equal(grid.key, true);
+  assert.equal(day.in, "sheet");
+  assert.doesNotMatch(String(day.head), /ordinal/);
+  assert.deepEqual(problems(MONTH_CARD.config, TO_DO_CTX), []);
   const odd = edit(MONTH_CARD);
-  weekKids(odd)[0].pick = "mo";
+  weekKids(odd)[1].pick = "mo";
   assert.match(problems(odd, TO_DO_CTX).join("\n"), /\.pick: mo must be a date state \(it is period\)/);
+  const loud = edit(MONTH_CARD);
+  (weekKids(loud)[1].shade as Record<string, unknown>).color = "#ff0000";
+  assert.match(checkTree(loud as unknown as BlocksConfig).join("\n"), /must NOT have additional properties/);
+});
+
+test("revision 8's calendar: the pay month's dates as its title, Heatmap | Activity on a text state, the day in a sheet", () => {
+  const kids = (CALENDAR.config.tree as unknown as Tree).kids[0].kids[0].kids;
+  const head = kids.find((k) => k.b === "monthHeader")!;
+  const grid = kids.find((k) => k.b === "payCalendar")!;
+  const day = kids.find((k) => k.b === "dayCards")!;
+  assert.deepEqual([head.size, head.text, head.year], ["title", "{page.from|dayMonth} – {page.to|dayMonth}", true]);
+  assert.deepEqual(head.views, { state: "calView", options: [{ key: "heat", label: "Heatmap" }, { key: "act", label: "Activity" }] });
+  assert.deepEqual([grid.weekdays, grid.view], ["plain", "calView"]);
+  assert.deepEqual(grid.heat, { per: "$page.perDay", steps: [0.5, 1], label: "Spent of daily plan:", words: ["Under half", "Half to full", "Over plan"] });
+  assert.deepEqual([day.in, day.head, day.salaryTotal, day.moneyTotal, day.nothing], ["sheet", undefined, "Total salary", "Total money in", "Nothing on this day"]);
+  assert.deepEqual((CALENDAR.config.state as Record<string, unknown>).calView, { type: "text", default: "heat" });
+  // The switch's state must be text.
+  const odd = edit(CALENDAR);
+  (odd.state as Record<string, unknown>).calView = { type: "bool", default: false };
+  assert.match(problems(odd, EXPENSES_CTX).join("\n"), /calView must be a text state/);
 });
 
 // ---- the page ---------------------------------------------------------------------------------------------------------

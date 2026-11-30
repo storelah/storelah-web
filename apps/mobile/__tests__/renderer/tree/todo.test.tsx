@@ -10,7 +10,7 @@ import type { BlocksConfig } from "@storelah/shared/registry/types/blocks";
 import { previewRecords } from "@storelah/shared/templates/preview-overview";
 import { previewBlocks, previewTables, previewCollection } from "@storelah/shared/templates/preview-data";
 import type { TemplateSpec } from "@storelah/shared/templates/spec";
-import { MONTH_CARD, TO_DO_SPEC, WEEK_CARD } from "@storelah/shared/templates/todo";
+import { TO_DO_SPEC, WEEK_CARD } from "@storelah/shared/templates/todo";
 import { limSample, TO_DO_TODAY } from "@storelah/shared/templates/todo-sample";
 
 import { useFlowToast } from "@/features/numbers/FlowToast";
@@ -21,6 +21,7 @@ import { TBADGE, TBADGE_WORDS } from "@/ui/tokens";
 import { drawCards, SLUG } from "../../../test-utils/tree-fixture";
 
 import * as TODO_R4 from "../../../../../packages/shared/test/todo-r4";
+import * as TODO_R7 from "../../../../../packages/shared/test/todo-r7";
 
 jest.mock("@/lib/auth/client", () => ({ authClient: { getCookie: jest.fn(async () => "storelah.session=abc") } }));
 /** How many rows each list holds, as the app's bundle says (Data's counts). */
@@ -245,10 +246,15 @@ describe("the summary", () => {
 });
 
 describe("the week", () => {
-  test("its month and which week it is; each tile says what's still to do in each list, or a tick, Free or All done", () => {
+  test("which week it is, alone on its row; each tile says what's still to do in each list, or a tick, Free or All done", () => {
     draw(WEEK_CARD);
+    // Revision 8 (v88): the week's name alone, no month over it; revision 7 had "November" over "This week".
+    expect(screen.getByTestId("head-month")).toHaveTextContent("This week");
+    expect(screen.queryByText("November")).toBeNull();
+    draw(TODO_R7.WEEK_CARD);
     expect(screen.getAllByText("November").length).toBeGreaterThan(0);
     expect(screen.getAllByText("This week").length).toBeGreaterThan(0);
+    draw(WEEK_CARD);
     const tile = (date: string) => within(screen.getByTestId(`tile-${date}`));
     // A tick with no words: grey with nothing that day, in the app's colour when all are done, each read out.
     expect(tile("2026-11-09").getByLabelText("Free")).toBeTruthy();
@@ -451,7 +457,10 @@ describe("the week", () => {
   });
 });
 
+// Revision 7's month (packages/shared/test/todo-r7.ts), which apps not yet upgraded keep: the phone still draws it.
+// Revision 8's is in calendar-v88.test.tsx.
 describe("the month", () => {
+  const MONTH_CARD = TODO_R7.MONTH_CARD;
   test("today's date large over its month, the key under the grid, and a badge per list on each date", () => {
     draw(MONTH_CARD);
     expect(screen.getAllByLabelText("15 November 2026").length).toBeGreaterThan(0);

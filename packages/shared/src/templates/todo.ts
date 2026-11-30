@@ -143,7 +143,9 @@ export const WEEK_CARD = {
               b: "stack",
               id: "week",
               kids: [
-                { b: "monthHeader", id: "head", text: "{page.title}", sub: "{page.range}", size: "page", arrows: true, today: "Today" },
+                // v88 `.wk-head`: the week's name alone, on the middle of ‹ ›, and Today away from this week. An older
+                // build draws `text` and ‹ ›.
+                { b: "monthHeader", id: "head", text: "{page.range}", size: "title", arrows: true, today: "Today" },
                 { b: "weekTiles", id: "tiles", lists: LISTS, pick: "day", show: "dayOpen", set: "set", today: "Today", free: "Free", allDone: "All done" },
                 {
                   b: "dayList",
@@ -172,11 +174,11 @@ export const WEEK_CARD = {
 };
 
 /**
- * The month (`poc.html` tdMonthCard, tdMonthHead), as Expenses' calendar with its own header and weekday bar: the date
- * picked large over its month and year (today's, or the month's name, with none); each date with a badge per list of how
- * many are still to do, the months either side greyed; the lists' key under the grid; a date picked opens its lists
- * under that, each list into its to-dos. The month before to two ahead. An older build draws the header's `key` beside
- * the month's name and leaves the grid's out.
+ * The month (`poc.html` v88 tdMonthHead, tdMonthPage, SHEETS["td-day"]; rounds 49 to 66): its name ("November", with
+ * the year when it isn't this one) with ‹ ›; each date shaded by how many of its to-dos are left, 1 to 5 or more, the
+ * key under the grid; the day in focus on a soft blue disc. A tap on a date opens it in a sheet: one list in time order,
+ * or "You're free today" with a button that adds a to-do on that day. The month before to two ahead. An older build
+ * draws revision 7's badges and a card per list under the grid.
  */
 export const MONTH_CARD = {
   type: "blocks" as const,
@@ -206,26 +208,22 @@ export const MONTH_CARD = {
               b: "stack",
               id: "month",
               kids: [
-                {
-                  b: "monthHeader",
-                  id: "head",
-                  text: "{page.title}",
-                  size: "day",
-                  pick: "calDay",
-                  key: [
-                    { label: "Work", tone: "list1" },
-                    { label: "Personal", tone: "list2" },
-                  ],
-                  arrows: true,
-                },
-                { b: "monthGrid", id: "grid", lists: LISTS, pick: "calDay", key: true },
+                // `.wk-head .tmh-m`: the month's name, ‹ ›. An older build draws `text` and ‹ ›.
+                { b: "monthHeader", id: "head", text: "{page.name}", size: "title", year: true, arrows: true },
+                // `.cal-grid`, `.cd.ld1` to `.ld5`, `.dc-key5`. An older build draws its badges and the lists' key.
+                { b: "monthGrid", id: "grid", lists: LISTS, pick: "calDay", key: true, shade: { label: "To-dos", steps: ["1", "2", "3", "4", "5+"] } },
+                // SHEETS["td-day"]: tdLines, tdFree. An older build draws a card per list under the grid.
                 {
                   b: "listCards",
                   id: "day",
                   lists: LISTS,
                   pick: "calDay",
-                  head: "**{item.date|ordinalMonth}** to-dos",
+                  in: "sheet",
+                  today: "Today",
+                  head: "**{item.date|dayMonth}** to-dos",
                   empty: "Nothing planned",
+                  free: { today: "You're free today", tomorrow: "You're free tomorrow", later: "You're free", past: "Nothing was due" },
+                  add: "Add a to-do",
                   left: "to do",
                   allDone: "All done",
                   ...DAY_ROWS,
@@ -319,7 +317,9 @@ export const TO_DO_SPEC: TemplateSpec = {
   // checklist with a tree; and a row's preview before its form (`data.view`).
   // 6: round 44's Notes on a to-do (`notes`): a few lines in its form, under When in its preview.
   // 7: round 45's preview (title, notes, then badges: due date, list, type) and form (Notes after What, "Due date").
-  revision: 7,
+  // 8: v88's calendars (rounds 59 to 66): the month's name and the week's on one row with ‹ ›, the month shaded by
+  // what's left, its date marks, and the day picked in a sheet.
+  revision: 8,
   layout: {
     fixed: true,
     lists: ["work", "personal"],
