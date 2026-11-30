@@ -296,9 +296,11 @@ expenses-r7.ts` and `todo-r7.ts` keep it, and its tests run on them). Apps take 
   behind the eye), `cal-day-YYYY-MM-DD`. Under the grid only the `ended` lines.
 - **To-do's month**: each date shaded by how many of its to-dos are left (`shadeStep`, 1 to 5 or more), no badges, the
   key "To-dos" over five swatches; every date is a button ("Friday 13 November: 2 to-dos left").
-- **The day sheet** (`renderer/tree/daySheet.tsx`, on `DrawerShell`): a tap picks the date and opens it; the pick stays
-  on the grid after the sheet closes, until the page changes (the pager's `onSwipe`). "Today" or the weekday, 600
-  22/28, over the date ("25 October"), Close on the right. Which date's sheet is open is the phone's own store key
+- **The day sheet** (`renderer/tree/daySheet.tsx`, a `Drawer` with `small` and `toast`): a tap picks the date and opens
+  it; the pick stays on the grid after the sheet closes, until the page changes (the pager's `onSwipe`). "Today" or the
+  weekday, 600 22/28, over the date ("25 October"), Close on the right, round 10 on the soft grey (v88's head, the
+  Drawer's `small`). What a tick in it says ("Done" with its Undo, or why it was refused) shows over the sheet (the
+  Drawer's `toast`), as the page's toast is under its scrim. Which date's sheet is open is the phone's own store key
   (`sheetKey`), cleared with the page's reset. Expenses' (`dayCards` `in: "sheet"`, `exp-day-sheet`): money in as one
   card, each amount behind the eye ("RM" and a 64 by 16 bar) unless shown, over "● Total salary" when every row is the
   salary (`DayItem.salary`, marked by the engine for the source that starts the pay month), else "● Total money in";
