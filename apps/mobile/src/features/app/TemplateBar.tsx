@@ -20,6 +20,7 @@ import { PressableScale } from "@/ui/Pressable";
 import { Text } from "@/ui/Text";
 import { BAR_GLASS, COLORS, FONTS, ON_PAPER, RINGS, useLook } from "@/ui/tokens";
 
+import type { OpenedFrom } from "./AppPage";
 import { AppDots } from "./AppDots";
 import type { PageApp } from "./pages";
 
@@ -53,6 +54,7 @@ export function TemplateBar({
   onBack,
   onSettings,
   onPage,
+  openedFrom = "home",
 }: {
   slug: string;
   name: string;
@@ -65,6 +67,8 @@ export function TemplateBar({
   onSettings: () => void;
   /** A dot: that app's page. */
   onPage: (slug: string) => void;
+  /** Where the page was opened, which its back goes back to: VoiceOver names it ("Back to Notifications"). */
+  openedFrom?: OpenedFrom;
 }) {
   const { top } = useSafeAreaInsets();
   const look = useLook();
@@ -100,7 +104,7 @@ export function TemplateBar({
         <PressableScale
           onPress={onBack}
           accessibilityRole="button"
-          accessibilityLabel="Back to Home"
+          accessibilityLabel={openedFrom === "notifications" ? "Back to Notifications" : "Back to Home"}
           style={[styles.glass, glass]}
           testID="app-back"
         >

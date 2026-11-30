@@ -401,6 +401,23 @@ describe("app page frame", () => {
     expect(useHomeStore.getState().glide).toBeNull();
   });
 
+  it("a template's band names its back for where it goes: Notifications when opened from there, else Home", async () => {
+    const todo = bundle({ slug: "todo", name: "To-do", templateSlug: "todo", config: { layout: { fixed: true } } });
+    mockParams = { slug: "todo", from: "notifications" };
+    respond(200, todo);
+    show();
+    expect(await screen.findByTestId("app-back", {}, OVERVIEW_WAIT)).toHaveProp(
+      "accessibilityLabel",
+      "Back to Notifications",
+    );
+    screen.unmount();
+    client.clear();
+    mockParams = { slug: "todo" };
+    respond(200, todo);
+    show();
+    expect(await screen.findByTestId("app-back", {}, OVERVIEW_WAIT)).toHaveProp("accessibilityLabel", "Back to Home");
+  });
+
   it("PATCHes {color} at once from the palette, and rolls back when the save fails", async () => {
     mockParams = { slug: "gym", view: "structure" };
     respond(200, bundle());

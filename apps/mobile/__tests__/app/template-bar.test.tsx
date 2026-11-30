@@ -23,7 +23,12 @@ const PAGES = [
 
 function draw(
   templateSlug: string,
-  { settings = false, pages = PAGES, slug = "todo" }: { settings?: boolean; pages?: typeof PAGES; slug?: string } = {},
+  {
+    settings = false,
+    pages = PAGES,
+    slug = "todo",
+    openedFrom,
+  }: { settings?: boolean; pages?: typeof PAGES; slug?: string; openedFrom?: "home" | "notifications" } = {},
 ) {
   const scrollY = { get: () => 0, set: jest.fn() } as never;
   const on = { back: jest.fn(), settings: jest.fn(), page: jest.fn() };
@@ -39,6 +44,7 @@ function draw(
           onBack={on.back}
           onSettings={on.settings}
           onPage={on.page}
+          openedFrom={openedFrom}
         />
         <TemplatePageHead view={settings ? "structure" : "overview"} onView={jest.fn()} />
       </LookProvider>
@@ -101,6 +107,14 @@ test("the first page opened says where a swipe goes, once a launch", () => {
   screen.unmount();
   draw("todo");
   expect(screen.queryByTestId("app-swipe-hint", { includeHiddenElements: true })).toBeNull();
+});
+
+test("back names where it goes: Home, or Notifications for a page opened from a reminder's card", () => {
+  draw("todo");
+  expect(screen.getByTestId("app-back").props.accessibilityLabel).toBe("Back to Home");
+  screen.unmount();
+  draw("todo", { openedFrom: "notifications" });
+  expect(screen.getByTestId("app-back").props.accessibilityLabel).toBe("Back to Notifications");
 });
 
 test("under Reduce Motion the hint still stands its 2.6 s, then gives way with no fade", () => {

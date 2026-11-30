@@ -448,6 +448,7 @@ export function AppPage({
                   onBack={onBack}
                   onSettings={onGear}
                   onPage={onDot}
+                  openedFrom={openedFrom}
                 />
               ) : null}
             </View>
