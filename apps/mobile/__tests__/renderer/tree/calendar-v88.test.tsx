@@ -19,10 +19,11 @@ import { limSample, TO_DO_TODAY } from "@storelah/shared/templates/todo-sample";
 import { useFlowToast } from "@/features/numbers/FlowToast";
 import { qk } from "@/lib/api/queries/keys";
 import { markOf } from "@/renderer/tree/calendarGrid";
-import { freeWords, sheetOrder } from "@/renderer/tree/listCards";
+import { freeWords } from "@/renderer/tree/listCards";
 import { shadeWords } from "@/renderer/tree/monthGrid";
 import { dayWords } from "@/renderer/tree/payCalendar";
 import { treeStore } from "@/renderer/tree/store";
+import { byKey, oneList, timeKey } from "@/renderer/tree/todo";
 import type { Collection } from "@/renderer/views";
 import { COLORS, DATE_MARK, EXPENSES_CALENDAR, TICK_FILL, TODO_CALENDAR } from "@/ui/tokens";
 
@@ -320,9 +321,22 @@ describe("the calendars' rules", () => {
     expect(freeWords("2026-11-16", "2026-11-15", free)).toBe("You're free tomorrow");
     expect(freeWords("2026-11-20", "2026-11-15", free)).toBe("You're free");
     expect(freeWords("2026-11-10", "2026-11-15", free)).toBe("Nothing was due");
-    const r = (id: string, time?: string) => ({ row: { id, data: time ? { time } : {} } });
-    const order = sheetOrder([r("w-untimed"), r("w-20", "20:00"), r("p-untimed"), r("p-09", "09:30")], "time");
-    expect(order.map((x) => x.row.id)).toEqual(["p-09", "w-20", "w-untimed", "p-untimed"]);
+    const r = (id: string, time?: string) => ({ id, data: time ? { time } : {} });
+    const list = (label: string) => ({ label, days: `$read.${label}`, tone: label });
+    const days = [
+      { list: list("work"), rows: [r("w-untimed"), r("w-20", "20:00")], count: 2 },
+      { list: list("personal"), rows: [r("p-untimed"), r("p-09", "09:30")], count: 5 },
+    ];
+    expect(oneList(days, "time").map((x) => `${x.list.label} ${x.row.id}`)).toEqual([
+      "personal p-09",
+      "work w-20",
+      "work w-untimed",
+      "personal p-untimed",
+    ]);
+    // With no time field, each list's own order.
+    expect(oneList(days, undefined).map((x) => x.row.id)).toEqual(["w-untimed", "w-20", "p-untimed", "p-09"]);
+    expect(timeKey(r("x", ""), "time")).toBe("~");
+    expect(byKey(["b", "a2", "c", "a1"], (k) => k.slice(0, 1))).toEqual(["a2", "a1", "b", "c"]);
   });
 });
 

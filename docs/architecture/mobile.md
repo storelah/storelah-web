@@ -306,8 +306,8 @@ expenses-r7.ts` and `todo-r7.ts` keep it, and its tests run on them). Apps take 
   salary (`DayItem.salary`, marked by the engine for the source that starts the pay month), else "● Total money in";
   the commitments' card over "● Total commitments"; every entry bought over "● Total spent"; "Nothing spent" ("yet"
   today); "Nothing on this day". Money in's and commitments' rows open their details in place. To-do's (`listCards`
-  `in: "sheet"`, `todo-day-sheet`): one list in time order, 52 pt rows with a 20 pt ring that fills To-do's orange once
-  ticked; with none, `EmptyArt` `calendar` and "You're free today", "You're free tomorrow", "You're free" or "Nothing
+  `in: "sheet"`, `todo-day-sheet`): one list in time order (`todo.tsx` `oneList`, as the week's day), 52 pt rows with a
+  20 pt ring that fills To-do's orange once ticked (`TodoRow`'s `sheet` line, `.tl-row`); with none, `EmptyArt` `calendar` and "You're free today", "You're free tomorrow", "You're free" or "Nothing
   was due", and from today on "Add a to-do", the add form with that date set (`DrawerTarget` `add`'s `preset`, Tree
   `addRow`). An entry opened from a sheet steps the sheet aside a frame first (no two Modals at once) and closing it
   shows the sheet again (`Tree.rowOpen`).

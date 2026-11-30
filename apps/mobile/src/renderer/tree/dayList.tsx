@@ -21,7 +21,6 @@ import type { BindScope } from "@storelah/shared/blocks/bind";
 import { plainText } from "@storelah/shared/blocks/bind";
 import { clockTime } from "@storelah/shared/format";
 import { addDays, dayWord, monthShort } from "@storelah/shared/money/ymd";
-import type { BlockRow } from "@storelah/shared/records/component-data";
 import type { TableField } from "@storelah/shared/templates/data-view";
 
 import { EmptyArt } from "@/ui/EmptyArt";
@@ -35,7 +34,21 @@ import { ChevronDownGlyph, TreeGlyph } from "./icons";
 import { toneColor, useDayLook } from "./look";
 import { PageShownContext, PagerStepContext } from "./pager";
 import { TreeScrollContext } from "./scroll";
-import { fieldWords, isDone, listsIn, listsOn, pickedDay, readName, TodoRow, useReadCol, weekday } from "./todo";
+import {
+  byKey,
+  fieldWords,
+  isDone,
+  listsIn,
+  listsOn,
+  moreOf,
+  oneList,
+  pickedDay,
+  readName,
+  timeKey,
+  TodoRow,
+  useReadCol,
+  weekday,
+} from "./todo";
 import { setLeft, setRead, setsIn, useKept, useSetShown, type SetRow, type SetSpec } from "./sets";
 
 /** "15th Nov". */
@@ -97,20 +110,11 @@ function useShowWhenOpened(opened: string | null): RefObject<View | null> {
   return ref;
 }
 
-/** A to-do's time as a set and a day sort it: timed ones soonest first, untimed after them (tdByWhen). */
-const timeKey = (row: BlockRow, timeField: string | undefined) =>
-  timeField && typeof row.data[timeField] === "string" && row.data[timeField] ? (row.data[timeField] as string) : "~";
-/** Its day and time: by day, then as `timeKey`. */
+/** A set's to-do by its day and time: by day, then as `timeKey`. */
 const whenKey = (r: SetRow, timeField: string | undefined) => {
   const date = typeof r.row.data.date === "string" ? r.row.data.date.slice(0, 10) : "";
   return `${date} ${timeKey(r.row, timeField)}`;
 };
-/** In order by `key`, keeping the lists' order where two are level (Array sort is stable). */
-const byKey = (rows: SetRow[], key: (r: SetRow) => string) =>
-  [...rows].sort((a, b) => {
-    const [ka, kb] = [key(a), key(b)];
-    return ka < kb ? -1 : ka > kb ? 1 : 0;
-  });
 
 function DayList({ node }: BlockProps) {
   const scope = useBound(node);
@@ -125,11 +129,8 @@ function DayList({ node }: BlockProps) {
   const days = listsOn(listsIn(node), scope, day);
   const timeField = typeof node.timeField === "string" ? node.timeField : undefined;
   // One list in time order, Work's and Personal's together (`poc.html` v70 tdDayList).
-  const rows = byKey(
-    days.flatMap((d) => d.rows.map((row) => ({ row, list: { ...d.list, rows: d.list.days } }))),
-    (r) => timeKey(r.row, timeField),
-  );
-  const more = days.reduce((n, d) => n + Math.max(0, d.count - d.rows.length), 0);
+  const rows: SetRow[] = oneList(days, timeField).map(({ row, list }) => ({ row, list: { ...list, rows: list.days } }));
+  const more = moreOf(days);
   const name = day === today ? String(node.today) : weekday(day);
   const date = dateWords(day);
   const act = (r: SetRow) => ({ ...scope, item: r.row });

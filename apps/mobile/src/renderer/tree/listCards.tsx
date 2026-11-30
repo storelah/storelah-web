@@ -5,9 +5,8 @@
 //
 // With `in: "sheet"` (revision 8, `poc.html` v88 SHEETS["td-day"], tdLines, tdFree), the date tapped opens in its sheet
 // (daySheet.tsx): one list in time order, Work's and Personal's together with no headings, timed ones first and soonest
-// first, untimed after them in their list's order; each row 52 high, a hairline between them, a 20 pt ring in a 44 pt
-// target that fills To-do's orange with a white tick once done (the title struck through, grey), the title, its time
-// on the right. A row opens its preview and coming back shows the sheet again. With none: the empty calendar, "You're
+// first, untimed after them in their list's order (oneList); each a TodoRow's `sheet` line (todo.tsx, `.tl-row`). A
+// row opens its preview and coming back shows the sheet again. With none: the empty calendar, "You're
 // free today", "You're free tomorrow", "You're free", or for a day gone "Nothing was due"; from today on, "Add a to-do"
 // opens the add form on that date.
 import { useContext, useState } from "react";
@@ -16,22 +15,33 @@ import { Pressable, StyleSheet, View } from "react-native";
 import { plainText, type BindScope } from "@storelah/shared/blocks/bind";
 import { colonClock } from "@storelah/shared/day-first";
 import { daysBetween } from "@storelah/shared/money/ymd";
-import type { BlockRow } from "@storelah/shared/records/component-data";
 
 import { EmptyArt } from "@/ui/EmptyArt";
 import { Icon } from "@/ui/Icon";
 import { PressableScale } from "@/ui/Pressable";
 import { Text } from "@/ui/Text";
-import { COLORS, FONTS, SECONDARY_TEXT, TICK_FILL } from "@/ui/tokens";
+import { COLORS, FONTS, SECONDARY_TEXT } from "@/ui/tokens";
 
 import { useBound, useStateValue, useTree, type BlockProps } from "./bind";
 import { DayHead } from "./dayCards";
 import { DaySheet, useDaySheet, type Leave } from "./daySheet";
-import { ChevronDownGlyph, TickGlyph } from "./icons";
+import { ChevronDownGlyph } from "./icons";
 import { ListBadge } from "./monthGrid";
 import { PageShownContext, PagerStepContext } from "./pager";
 import { UNDER_GRID } from "./payCalendar";
-import { fieldWords, isDone, listsIn, listsOn, pickedDay, TodoRows, useReadCol, type ListDay } from "./todo";
+import {
+  fieldWords,
+  isDone,
+  listsIn,
+  listsOn,
+  moreOf,
+  oneList,
+  pickedDay,
+  TodoRow,
+  TodoRows,
+  useReadCol,
+  type ListDay,
+} from "./todo";
 
 const AFTER_LAYOUT_MS = 60;
 
@@ -46,18 +56,6 @@ type Free = { today: string; tomorrow: string; later: string; past: string };
 export function freeWords(day: string, today: string, free: Free): string {
   const n = daysBetween(today, day);
   return n === 0 ? free.today : n === 1 ? free.tomorrow : n < 0 ? free.past : free.later;
-}
-
-/** A to-do's time as the day sheet sorts it: timed ones by their time, untimed after them ("~"). */
-const timeOf = (row: BlockRow, timeField: string | undefined): string =>
-  timeField && typeof row.data[timeField] === "string" && row.data[timeField] ? (row.data[timeField] as string) : "~";
-
-/** One list in time order: timed first, soonest first; untimed after them, each list's in its own order (a stable sort). */
-export function sheetOrder<T extends { row: BlockRow }>(rows: readonly T[], timeField: string | undefined): T[] {
-  return [...rows].sort((a, b) => {
-    const [x, y] = [timeOf(a.row, timeField), timeOf(b.row, timeField)];
-    return x < y ? -1 : x > y ? 1 : 0;
-  });
 }
 
 /** The date picked, in its sheet while it's open, on the page on show. */
@@ -88,11 +86,8 @@ function SheetLists({ node, day, scope, leave }: BlockProps & { day: string; sco
   const lists = listsIn(node);
   const days = listsOn(lists, scope, day);
   const timeField = typeof node.timeField === "string" ? node.timeField : undefined;
-  const rows = sheetOrder(
-    days.flatMap((d) => d.rows.map((row) => ({ row, list: d.list }))),
-    timeField,
-  );
-  const more = days.reduce((n, d) => n + Math.max(0, d.count - d.rows.length), 0);
+  const rows = oneList(days, timeField);
+  const more = moreOf(days);
   if (!rows.length) {
     const free = node.free as Free | undefined;
     const words = free ? freeWords(day, today, free) : String(node.empty ?? "");
@@ -122,73 +117,23 @@ function SheetLists({ node, day, scope, leave }: BlockProps & { day: string; sco
   return (
     <View testID="todo-day-list">
       {rows.map(({ row, list }, i) => (
-        <SheetTodo
+        <TodoRow
           key={row.id}
-          row={row}
           title={fieldWords(colOf(list.days), String(node.titleField), row)}
+          sub=""
           time={timeField && typeof row.data[timeField] === "string" ? colonClock(row.data[timeField] as string) : ""}
           done={isDone(row, config.doneField)}
-          line={i < rows.length - 1}
+          line={i > 0}
+          padded={false}
+          sheet
           onOpen={() => leave(() => run(node.tap, { ...scope, item: row }))}
           onTick={() => run(node.tick, { ...scope, item: row })}
+          testID={`todo-${row.id}`}
         />
       ))}
       {more > 0 && typeof node.more === "string" ? (
         <Text style={styles.more}>{plainText(node.more, { ...scope, item: { more } })}</Text>
       ) : null}
-    </View>
-  );
-}
-
-/** One to-do in the day sheet (`.tl-row`): its ring, its title, its time; the ring and the row are each a button. */
-function SheetTodo({
-  row,
-  title,
-  time,
-  done,
-  line,
-  onOpen,
-  onTick,
-}: {
-  row: BlockRow;
-  title: string;
-  time: string;
-  done: boolean;
-  line: boolean;
-  onOpen: () => void;
-  onTick: () => void;
-}) {
-  return (
-    <View style={[styles.todo, line ? styles.todoLine : null]} testID={`todo-${row.id}`}>
-      <Pressable
-        accessibilityRole="checkbox"
-        accessibilityLabel={`${done ? "Mark not done" : "Mark done"}: ${title}`}
-        accessibilityState={{ checked: done }}
-        onPress={onTick}
-        style={styles.tickHit}
-        testID={`todo-${row.id}-tick`}
-      >
-        <View style={[styles.tick, done ? styles.ticked : null]}>
-          {done ? <TickGlyph size={12} color={COLORS.bg} /> : null}
-        </View>
-      </Pressable>
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={[title, time].filter(Boolean).join(", ")}
-        accessibilityHint="Opens it"
-        onPress={onOpen}
-        style={({ pressed }) => [styles.todoOpen, pressed ? styles.pressed : null]}
-        testID={`todo-${row.id}-open`}
-      >
-        <Text style={[styles.todoTitle, done ? styles.todoDone : null]} numberOfLines={1}>
-          {title}
-        </Text>
-        {time ? (
-          <Text style={styles.todoTime} tabular>
-            {time}
-          </Text>
-        ) : null}
-      </Pressable>
     </View>
   );
 }
@@ -301,26 +246,6 @@ const styles = StyleSheet.create({
   flipped: { transform: [{ rotate: "180deg" }] },
   rows: { marginHorizontal: 14, paddingBottom: 2, borderTopWidth: 1, borderTopColor: COLORS.line },
   quiet: { fontFamily: FONTS.regular, fontSize: 14, lineHeight: 18, color: SECONDARY_TEXT },
-  // `.tl-row`: 52 high, a hairline between; the ring 20 with a 1 pt edge in a 44 target; the time 400 14/20, grey.
-  todo: { flexDirection: "row", alignItems: "center", minHeight: 52 },
-  todoLine: { borderBottomWidth: 1, borderBottomColor: COLORS.line },
-  // `.tl-row`'s first column is 38: the 44 target reaches 12 past the row's edge, the title 38 in.
-  tickHit: { width: 44, height: 44, marginLeft: -12, marginRight: 6, alignItems: "center", justifyContent: "center" },
-  tick: {
-    width: 20,
-    height: 20,
-    borderRadius: 10,
-    borderWidth: 1,
-    borderColor: COLORS.lineStrong,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  ticked: { backgroundColor: TICK_FILL, borderColor: TICK_FILL },
-  todoOpen: { flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", gap: 12, alignSelf: "stretch" },
-  pressed: { opacity: 0.6 },
-  todoTitle: { flex: 1, fontFamily: FONTS.regular, fontSize: 16, lineHeight: 22, color: COLORS.ink },
-  todoDone: { color: SECONDARY_TEXT, textDecorationLine: "line-through" },
-  todoTime: { fontFamily: FONTS.regular, fontSize: 14, lineHeight: 20, color: SECONDARY_TEXT },
   more: { paddingVertical: 8, fontFamily: FONTS.regular, fontSize: 14, lineHeight: 18, color: SECONDARY_TEXT },
   // `.tnone.art-none`, `.tfree-add`.
   free: { alignItems: "center", gap: 10, paddingTop: 8, paddingBottom: 8 },
