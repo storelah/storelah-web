@@ -17,7 +17,7 @@ One Railway project, Singapore region, four services:
 | `Postgres` | Railway Postgres template | `postgres.railway.internal` (private network, `${{Postgres.DATABASE_URL}}`): migrations, Payload, admin read pool |
 | `pgbouncer` | Docker image `edoburu/pgbouncer` | `pgbouncer.railway.internal:5432` (private network): every app query |
 | `sorted-pod` | Railway Bucket | the bucket's `ENDPOINT` (HTTPS, server-to-server; `${{sorted-pod.*}}`) |
-| `storelah-web` | this repo (`railway.json`) | public domains `storelah.com`, `www.storelah.com` |
+| `storelah-web` | this repo (`.railway/railway.ts`) | public domains `storelah.com`, `www.storelah.com` |
 
 The prefix in `${{sorted-pod.*}}` must be the bucket's name on the canvas, exactly. A reference to a name that does not exist resolves to an empty string without any error, so a renamed bucket shows up as empty `S3_*` values at runtime. Check with `railway variables` after any rename.
 
@@ -101,9 +101,25 @@ way: new code that needs any of those must run inside one transaction or use the
 
 ## Deploy settings
 
-Kept in `railway.json` (config as code), so nothing has to be set in the dashboard:
+Kept in `.railway/railway.ts` (Railway's infrastructure as code, which replaced `railway.json` on 30 Nov 2026). Railway
+does not read it during a deploy: the Railway CLI compares it with the service and applies the difference, and the
+service keeps those settings. After changing it, from a checkout linked to the project (`railway link`, project
+`storelah`, environment `production`, service `storelah-web`):
 
-- **Builder:** Railpack. Node from `engines` in `package.json` (24.x), pnpm from `packageManager` (an exact version Railpack can resolve).
+```bash
+cd .railway && npm ci && cd ..   # Railway's TypeScript SDK, pinned in .railway/package.json (not a workspace package)
+railway config plan              # read it: only the change you made should show
+railway config apply             # Railway redeploys the service with the new settings
+```
+
+`railway config plan` with nothing changed says "already up to date". The file declares only `storelah-web`
+(`export const partial = "storelah-web"`), so an apply cannot touch Postgres, PgBouncer or the bucket. Variables stay
+in the dashboard (`variables: { managed: false }`). Run the CLI directly, not through a wrapper such as `perl` or
+`timeout`: the SDK checks the CLI's version by running the program named in `$_` with `--version`.
+
+What it sets:
+
+- **Builder:** Railpack, stored on the service (the file cannot set it). Node from `engines` in `package.json` (24.x), pnpm from `packageManager` (an exact version Railpack can resolve).
 - **Install:** `railpack.json` replaces Railpack's install step with its own generated commands plus `--filter storelah`, so the image gets the web app's dependencies only, not the Expo app's (`apps/mobile`). It lists each workspace `package.json` Railpack copies before installing: add a new workspace package there too, and check with `railpack plan .` that the only difference from the generated plan is the filter.
 - **Pre-deploy:** `pnpm release`, in this order:
   1. `pnpm db:migrate` (`scripts/migrate.ts`, see [Migrations](#migrations)).
@@ -117,8 +133,9 @@ Kept in `railway.json` (config as code), so nothing has to be set in the dashboa
   [Running the database scripts against production](#running-the-database-scripts-against-production)).
 - **Start:** `pnpm start -H ::`.
 - **Why `-H ::`:** Railway's private network and proxy are IPv6; `next start` binds `0.0.0.0` (IPv4 only) by default, which boots cleanly but answers every request with "Application failed to respond". `-H` is flag-only under `next start`; a `HOSTNAME` variable does not work.
-- **Health check:** `/api/health`, which answers without touching the database. Schema problems are caught earlier, by the pre-deploy: a deploy whose migrations or isolation check fail never takes traffic.
-- **Config as code is deprecated.** Every deploy log warns that `railway.json` keeps working until **2026-12-01** and should move to infrastructure as code (`.railway/railway.ts`). Before that date: `railway config migrate --variables=unmanaged` (dry run; it prints the start command, pre-deploy, health check and domains it read), then `--apply` (writes `.railway/railway.ts` only), commit it, and switch the service over with `railway config migrate cutover` (reversible with `railway config migrate undo`). Check that the result keeps `preDeploy: "pnpm release"`, `start: "pnpm start -H ::"` and `healthcheck: "/api/health"`, then update this section.
+- **Health check:** `/api/health`, which answers without touching the database. Schema problems are caught earlier, by the pre-deploy: a deploy whose migrations or isolation check fail never takes traffic. (The service had no health check stored while `railway.json` was in use; the migration set it.)
+- **Restart:** Railway's default, on failure, up to 10 times. The file does not set it.
+- **Source:** GitHub `storelah/storelah-web`, branch `main`, deployed on every push without waiting for checks (`checkSuites: false`; GitHub Actions is often unavailable on this repo), one replica in `asia-southeast1-eqsg3a`, domains `storelah.com` and `www.storelah.com`.
 
 ## Migrations
 
@@ -308,10 +325,9 @@ There is no voice agent service yet, and no LiveKit server: `LIVEKIT_URL`, `LIVE
 are unset on `storelah-web`, so `POST /api/livekit/token` answers 503 "Voice conversations are not available yet."
 (typed and voice captures do not use LiveKit and are unaffected).
 
-To add it, see `agent/README.md` (Deploying on Railway). The agent service must not use the root `railway.json`: Railway
-applies a repo's `railway.json` to every service built from the repo, which would give the worker the web app's
-pre-deploy (`pnpm release`) and start command. Set the agent service's **Settings → Config file** to
-`agent/railway.json` (build `pnpm agent:download-files`, start `pnpm agent:start`, no pre-deploy, no health check).
+To add it, see `agent/README.md` (Deploying on Railway): declare it in `.railway/railway.ts` beside `storelah-web` (build
+`pnpm agent:download-files`, start `pnpm agent:start`, no pre-deploy, no health check) and apply. New Railway services
+cannot read a `railway.json`, so the old `agent/railway.json` was removed.
 
 ## Notes
 

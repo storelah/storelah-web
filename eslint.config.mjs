@@ -23,6 +23,8 @@ const eslintConfig = defineConfig([
     "packages/**",
     // Agent worktrees are full checkouts of the repo.
     ".claude/**",
+    // Railway's infrastructure file, evaluated by the Railway CLI with its own SDK (.railway/package.json).
+    ".railway/**",
   ]),
 ]);
 

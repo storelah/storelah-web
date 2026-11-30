@@ -1,0 +1,8 @@
+{
+  "name": "storelah-railway-iac",
+  "private": true,
+  "description": "Railway's TypeScript SDK for `railway config plan` and `apply` (railway.ts). Not part of the pnpm workspace.",
+  "devDependencies": {
+    "railway": "3.17.0"
+  }
+}
