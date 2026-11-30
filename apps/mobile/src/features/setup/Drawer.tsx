@@ -168,7 +168,7 @@ export function Drawer({
   const inCard = useFloatCard() !== null;
   const content = (
     <View
-      style={[styles.content, read ? styles.reading : null, inCard && !band ? styles.inCard : null]}
+      style={[styles.content, read ? styles.reading : null, inCard ? (band ? styles.underBand : styles.inCard) : null]}
       testID={inShell ? testID : undefined}
     >
       {inCard ? null : <View style={styles.grab} />}
@@ -997,6 +997,8 @@ const styles = StyleSheet.create({
   grab: { alignSelf: "center", width: 36, height: 5, borderRadius: 3, backgroundColor: COLORS.lineStrong },
   // The card's own 20 under it; 20 over the title, clear of its corner.
   inCard: { paddingTop: 20 },
+  // Headed by a preview's band: the band starts at the card's top edge.
+  underBand: { paddingTop: 0 },
   head: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", gap: 12 },
   heading: { flexShrink: 1 },
   readTitle: { fontSize: 22, lineHeight: 28, letterSpacing: -0.3 },
