@@ -4,9 +4,10 @@
 // Data" switch on the white page under it. Any other look draws the band plain.
 import { fireEvent, render, screen } from "@testing-library/react-native";
 import { StyleSheet, type StyleProp, type ViewStyle } from "react-native";
+import * as Reanimated from "react-native-reanimated";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 
-import { resetHint } from "@/features/app/pages";
+import { PAGE_HINT_MS, resetHint } from "@/features/app/pages";
 import { bandBody, TemplateBar, TemplatePageHead } from "@/features/app/TemplateBar";
 import { COLORS, EXPENSES_PALETTE, LookProvider, lookOf, ON_PAPER, RINGS, TODO_PALETTE } from "@/ui/tokens";
 
@@ -47,6 +48,7 @@ function draw(
 }
 
 beforeEach(() => resetHint());
+afterEach(() => jest.restoreAllMocks());
 
 test("To-do's band is its palette's orange from the top of the screen, its rings, the name white and the glass frosted", () => {
   draw("todo");
@@ -99,6 +101,17 @@ test("the first page opened says where a swipe goes, once a launch", () => {
   screen.unmount();
   draw("todo");
   expect(screen.queryByTestId("app-swipe-hint", { includeHiddenElements: true })).toBeNull();
+});
+
+test("under Reduce Motion the hint still stands its 2.6 s, then gives way with no fade", () => {
+  jest.spyOn(Reanimated, "useReducedMotion").mockReturnValue(true);
+  const delay = jest.spyOn(Reanimated, "withDelay");
+  const timing = jest.spyOn(Reanimated, "withTiming");
+  draw("personal-finance", { slug: "expenses" });
+  expect(screen.getByTestId("app-swipe-hint", { includeHiddenElements: true })).toHaveTextContent("Swipe for To-do");
+  // Left to the system setting, Reanimated skips a delay under Reduce Motion and the words go on the first frame.
+  expect(delay).toHaveBeenCalledWith(PAGE_HINT_MS, expect.anything(), Reanimated.ReduceMotion.Never);
+  expect(timing).toHaveBeenCalledWith(1, expect.objectContaining({ duration: 0 }));
 });
 
 test("on Settings the + reads ×, and neither the dots nor the switch show; one app has no dots", () => {

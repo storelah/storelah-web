@@ -13,6 +13,7 @@ import Animated, {
   withTiming,
 } from "react-native-reanimated";
 
+import { KEEP_UNDER_REDUCE_MOTION } from "@/ui/motion";
 import { PressableScale } from "@/ui/Pressable";
 import { Text } from "@/ui/Text";
 import { COLORS, FONTS, ON_PAPER } from "@/ui/tokens";
@@ -55,7 +56,15 @@ export function AppDots({
   const shown = useSharedValue(hint ? 0 : 1);
   useEffect(() => {
     if (!hint) return;
-    shown.set(withDelay(PAGE_HINT_MS, withTiming(1, { duration: reduced ? 0 : PAGE_HINT_FADE_MS })));
+    // Kept under Reduce Motion: left to the system setting, the delay would be skipped and the words gone on the first
+    // frame. There the fade is 0 ms, so the words still stand their 2.6 s and give way at once.
+    shown.set(
+      withDelay(
+        PAGE_HINT_MS,
+        withTiming(1, { duration: reduced ? 0 : PAGE_HINT_FADE_MS, reduceMotion: KEEP_UNDER_REDUCE_MOTION }),
+        KEEP_UNDER_REDUCE_MOTION,
+      ),
+    );
   }, [hint, reduced, shown]);
   const dotsIn = useAnimatedStyle(() => ({ opacity: shown.get() }));
   const wordsOut = useAnimatedStyle(() => ({ opacity: 1 - shown.get() }));
