@@ -324,8 +324,8 @@ function Details({ item, date, line, testID }: { item: DayItem; date: string; li
     <View style={[styles.sheetMore, line ? styles.boughtLine : null]} testID={testID}>
       {itemDetails(item, date).map(([a, b]) => (
         <View key={a} style={styles.detail}>
-          <Text style={styles.rowMoreName}>{a}</Text>
-          <Text style={styles.rowMoreValue} tabular>
+          <Text style={styles.detailName}>{a}</Text>
+          <Text style={styles.detailValue} tabular>
             {b}
           </Text>
         </View>
@@ -629,6 +629,7 @@ const styles = StyleSheet.create({
   boughtTitle: { flexShrink: 1, fontFamily: FONTS.regular, fontSize: 15, lineHeight: 20, color: COLORS.ink },
   boughtSub: { fontFamily: FONTS.regular, fontSize: 13, color: SECONDARY_TEXT },
   boughtWords: { fontFamily: FONTS.regular, fontSize: 15, lineHeight: 20, color: COLORS.ink },
-  // A sheet row's details (`.tday .sr-more`): under its row, the next row's hairline under them.
-  sheetMore: { gap: 4, paddingBottom: 10 },
+  // A sheet row's details (`.spent-rows .sr-more`, round 63: indented, no line between): 16 in, 2 apart, 12 under,
+  // 15/20; the next row's hairline under them.
+  sheetMore: { gap: 2, paddingLeft: 16, paddingBottom: 12 },
 });
