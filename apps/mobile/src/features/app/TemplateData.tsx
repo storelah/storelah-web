@@ -6,6 +6,7 @@
 import { BlurView } from "expo-blur";
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { RefreshControl, ScrollView, StyleSheet, TextInput, View } from "react-native";
+import { GestureDetector } from "react-native-gesture-handler";
 import { KeyboardStickyView } from "react-native-keyboard-controller";
 import Animated, { useAnimatedScrollHandler, type SharedValue } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -31,6 +32,7 @@ import { measureCell, TemplateGrid } from "@/renderer/blocks/TemplateGrid";
 import type { Collection } from "@/renderer/views";
 import { Banner } from "@/ui/Banner";
 import { Icon } from "@/ui/Icon";
+import { useNoPageSwipe } from "@/ui/page-swipe";
 import { PressableScale } from "@/ui/Pressable";
 import { Text } from "@/ui/Text";
 import { BAR_GLASS, COLORS, FONTS, PLACEHOLDER, SECONDARY_TEXT, useLook } from "@/ui/tokens";
@@ -75,46 +77,51 @@ function Tabs({
   counted: readonly string[];
   onPick: (key: string) => void;
 }) {
+  // On a page that swipes to the next app, a drag along the tabs scrolls them, never the page.
+  const noPageSwipe = useNoPageSwipe();
+  const row = (
+    <ScrollView
+      horizontal
+      showsHorizontalScrollIndicator={false}
+      accessibilityRole="tablist"
+      accessibilityLabel="Table"
+      contentContainerStyle={styles.tabRow}
+    >
+      {tables.map((t) => {
+        const on = t.key === shown;
+        const locked = t.writePolicy === "locked";
+        const count = counted.includes(t.key) ? t.recordCount : undefined;
+        return (
+          <PressableScale
+            key={t.key}
+            onPress={() => onPick(t.key)}
+            feedback="opacity"
+            accessibilityRole="tab"
+            accessibilityLabel={[t.label, locked ? "locked" : "", count != null ? String(count) : ""]
+              .filter(Boolean)
+              .join(", ")}
+            accessibilityState={{ selected: on }}
+            style={styles.tab}
+            testID={`data-tab-${t.key}`}
+          >
+            {locked ? <Lock /> : null}
+            <Text style={[styles.tabWords, on ? styles.tabOn : null]} numberOfLines={1}>
+              {t.label}
+            </Text>
+            {count != null ? (
+              <Text style={styles.tabCount} tabular>
+                {count}
+              </Text>
+            ) : null}
+            {on ? <View style={styles.underline} /> : null}
+          </PressableScale>
+        );
+      })}
+    </ScrollView>
+  );
   return (
     <View style={styles.tabs}>
-      <ScrollView
-        horizontal
-        showsHorizontalScrollIndicator={false}
-        accessibilityRole="tablist"
-        accessibilityLabel="Table"
-        contentContainerStyle={styles.tabRow}
-      >
-        {tables.map((t) => {
-          const on = t.key === shown;
-          const locked = t.writePolicy === "locked";
-          const count = counted.includes(t.key) ? t.recordCount : undefined;
-          return (
-            <PressableScale
-              key={t.key}
-              onPress={() => onPick(t.key)}
-              feedback="opacity"
-              accessibilityRole="tab"
-              accessibilityLabel={[t.label, locked ? "locked" : "", count != null ? String(count) : ""]
-                .filter(Boolean)
-                .join(", ")}
-              accessibilityState={{ selected: on }}
-              style={styles.tab}
-              testID={`data-tab-${t.key}`}
-            >
-              {locked ? <Lock /> : null}
-              <Text style={[styles.tabWords, on ? styles.tabOn : null]} numberOfLines={1}>
-                {t.label}
-              </Text>
-              {count != null ? (
-                <Text style={styles.tabCount} tabular>
-                  {count}
-                </Text>
-              ) : null}
-              {on ? <View style={styles.underline} /> : null}
-            </PressableScale>
-          );
-        })}
-      </ScrollView>
+      {noPageSwipe ? <GestureDetector gesture={noPageSwipe}>{row}</GestureDetector> : row}
     </View>
   );
 }

@@ -31,6 +31,7 @@ import Animated, {
 } from "react-native-reanimated";
 
 import { EASE_PAGER } from "./motion";
+import { useNoPageSwipe } from "./page-swipe";
 
 /** The height easing: its length and curve (`poc.html` fitCal). */
 export const PAGER_EASE_MS = 250;
@@ -89,6 +90,8 @@ export function Pager({
   testID,
 }: PagerProps) {
   const reduced = useReducedMotion();
+  // On an app page that swipes to the next app, a drag here moves this pager, never the page.
+  const noPageSwipe = useNoPageSwipe();
   const scroller = useRef<ScrollView>(null);
   const [width, setWidth] = useState(0);
   // The page in place. While a glide runs, `index` is already ahead of it.
@@ -262,7 +265,7 @@ export function Pager({
       {width === 0 ? (
         page(index, undefined)
       ) : (
-        <Scroll gesture={gesture}>
+        <Scroll gesture={gesture ?? (swipe ? noPageSwipe : undefined)}>
           <Animated.ScrollView
             ref={scroller as never}
             testID={testID ? `${testID}-scroll` : undefined}

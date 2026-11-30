@@ -40,7 +40,8 @@ import { AppThemeProvider, COLORS, LookProvider, lookOf, RADII, SPACE } from "@/
 
 import { BarTitle, SettingsButton } from "./AppHeader";
 import { ConnectSheet } from "./ConnectSheet";
-import { pageOrder, swipes, type PageDir } from "./pages";
+import { PageSwipe } from "./PageSwipe";
+import { pageOrder, swipes, swipeTarget, type PageDir } from "./pages";
 import { useScrollAnchor } from "./scroll-anchor";
 import { leaveHub, useSettingsHub } from "./settings-hub";
 import { TemplateBar, TemplatePageHead, useTemplateBarHeight } from "./TemplateBar";
@@ -244,6 +245,13 @@ export function AppPage({
   // Back goes Home (board round 50: "keeping the back button to go home immediately too").
   const onBack = useCallback(() => (router.canGoBack() ? router.back() : router.navigate("/apps" as Href)), [router]);
   const toPage = useCallback((to: string, dir: PageDir | null) => onPage?.(to, dir), [onPage]);
+  const onSwipe = useCallback(
+    (dir: PageDir) => {
+      const to = swipeTarget(order, slug, dir);
+      if (to) toPage(to.slug, dir);
+    },
+    [order, slug, toPage],
+  );
   const onDot = useCallback(
     (to: string) => {
       const from = order.findIndex((a) => a.slug === slug);
@@ -313,94 +321,102 @@ export function AppPage({
         <PortalScope bottomInset={tabBarInset}>
           {screen}
           <TipHost slug={slug} />
-          <View ref={frame} collapsable={false} style={styles.frame} onTouchStart={onPageTouch}>
-            {bundle && ownData ? (
-              <TemplateData
-                bundle={bundle}
-                table={table}
-                add={add}
-                onAdded={onAdded ?? noop}
-                head={
-                  <View style={fixed ? styles.dataHead : null}>
+          <PageSwipe
+            slug={slug}
+            canNext={!!swipeTarget(order, slug, "next")}
+            canPrev={!!swipeTarget(order, slug, "prev")}
+            enabled={paging && !dragging}
+            onSwipe={onSwipe}
+          >
+            <View ref={frame} collapsable={false} style={styles.frame} onTouchStart={onPageTouch}>
+              {bundle && ownData ? (
+                <TemplateData
+                  bundle={bundle}
+                  table={table}
+                  add={add}
+                  onAdded={onAdded ?? noop}
+                  head={
+                    <View style={fixed ? styles.dataHead : null}>
+                      {hasTop ? top : null}
+                      {pageHead}
+                    </View>
+                  }
+                  topInset={topInset}
+                  scrollY={scrollY}
+                  canEdit={canEdit}
+                  refreshing={refreshing}
+                  onRefresh={onRefresh}
+                  onSettings={toSettings}
+                />
+              ) : (
+                /* Keyboard-aware: Data's entry forms scroll the focused field clear of the keyboard. */
+                <KeyboardAwareScrollView
+                  ref={scroll as never}
+                  testID="app-scroll"
+                  bottomOffset={SPACE.lg}
+                  keyboardShouldPersistTaps="handled"
+                  // A form's multiline field has no return key to close the keyboard: dragging the page does.
+                  keyboardDismissMode="interactive"
+                  contentInsetAdjustmentBehavior={fixed ? "never" : "automatic"}
+                  contentContainerStyle={{ paddingTop: topInset, paddingBottom: tabBarInset }}
+                  scrollIndicatorInsets={{ top: topInset, bottom: tabBarInset }}
+                  onScroll={fixed ? onPageScroll : undefined}
+                  scrollEventThrottle={fixed ? 16 : undefined}
+                  scrollEnabled={!dragging}
+                  onLayout={onScrollLayout}
+                  onContentSizeChange={onContentSizeChange}
+                  onScrollBeginDrag={onScrollBeginDrag}
+                  // The header moved: a filed capture's flight aims at where it rests now; and the page keeps its place.
+                  onScrollEndDrag={onScrollEnd}
+                  onMomentumScrollEnd={onScrollEnd}
+                  refreshControl={
+                    bundle ? (
+                      <RefreshControl
+                        refreshing={refreshing}
+                        onRefresh={onRefresh}
+                        progressViewOffset={topInset}
+                        tintColor={header ? COLORS.paperInk : undefined}
+                      />
+                    ) : undefined
+                  }
+                >
+                  <View ref={content} collapsable={false} style={[styles.content, fixed ? styles.contentFixed : null]}>
                     {hasTop ? top : null}
-                    {pageHead}
+                    {fixed || !settings ? pageHead : null}
+                    {bundle ? (
+                      <TileRegistryContext.Provider value={view === "overview" ? tiles : null}>
+                        <TreeScrollContext.Provider value={treeScroll}>
+                          <ViewBody
+                            view={view}
+                            bundle={bundle}
+                            f={f}
+                            onFilters={onFilters}
+                            table={table}
+                            canEdit={canEdit}
+                            onDragging={setDragging}
+                            onClaude={() => setConnecting(true)}
+                            onData={toData}
+                          />
+                        </TreeScrollContext.Provider>
+                      </TileRegistryContext.Provider>
+                    ) : null}
                   </View>
-                }
-                topInset={topInset}
-                scrollY={scrollY}
-                canEdit={canEdit}
-                refreshing={refreshing}
-                onRefresh={onRefresh}
-                onSettings={toSettings}
-              />
-            ) : (
-              /* Keyboard-aware: Data's entry forms scroll the focused field clear of the keyboard. */
-              <KeyboardAwareScrollView
-                ref={scroll as never}
-                testID="app-scroll"
-                bottomOffset={SPACE.lg}
-                keyboardShouldPersistTaps="handled"
-                // A form's multiline field has no return key to close the keyboard: dragging the page does.
-                keyboardDismissMode="interactive"
-                contentInsetAdjustmentBehavior={fixed ? "never" : "automatic"}
-                contentContainerStyle={{ paddingTop: topInset, paddingBottom: tabBarInset }}
-                scrollIndicatorInsets={{ top: topInset, bottom: tabBarInset }}
-                onScroll={fixed ? onPageScroll : undefined}
-                scrollEventThrottle={fixed ? 16 : undefined}
-                scrollEnabled={!dragging}
-                onLayout={onScrollLayout}
-                onContentSizeChange={onContentSizeChange}
-                onScrollBeginDrag={onScrollBeginDrag}
-                // The header moved: a filed capture's flight aims at where it rests now; and the page keeps its place.
-                onScrollEndDrag={onScrollEnd}
-                onMomentumScrollEnd={onScrollEnd}
-                refreshControl={
-                  bundle ? (
-                    <RefreshControl
-                      refreshing={refreshing}
-                      onRefresh={onRefresh}
-                      progressViewOffset={topInset}
-                      tintColor={header ? COLORS.paperInk : undefined}
-                    />
-                  ) : undefined
-                }
-              >
-                <View ref={content} collapsable={false} style={[styles.content, fixed ? styles.contentFixed : null]}>
-                  {hasTop ? top : null}
-                  {fixed || !settings ? pageHead : null}
-                  {bundle ? (
-                    <TileRegistryContext.Provider value={view === "overview" ? tiles : null}>
-                      <TreeScrollContext.Provider value={treeScroll}>
-                        <ViewBody
-                          view={view}
-                          bundle={bundle}
-                          f={f}
-                          onFilters={onFilters}
-                          table={table}
-                          canEdit={canEdit}
-                          onDragging={setDragging}
-                          onClaude={() => setConnecting(true)}
-                          onData={toData}
-                        />
-                      </TreeScrollContext.Provider>
-                    </TileRegistryContext.Provider>
-                  ) : null}
-                </View>
-              </KeyboardAwareScrollView>
-            )}
-            {fixed && app ? (
-              <TemplateBar
-                slug={app.slug}
-                name={app.name}
-                settings={settings}
-                scrollY={scrollY}
-                pages={order}
-                onBack={onBack}
-                onSettings={onGear}
-                onPage={onDot}
-              />
-            ) : null}
-          </View>
+                </KeyboardAwareScrollView>
+              )}
+              {fixed && app ? (
+                <TemplateBar
+                  slug={app.slug}
+                  name={app.name}
+                  settings={settings}
+                  scrollY={scrollY}
+                  pages={order}
+                  onBack={onBack}
+                  onSettings={onGear}
+                  onPage={onDot}
+                />
+              ) : null}
+            </View>
+          </PageSwipe>
           {connecting && app ? (
             <ConnectSheet
               name={app.name}
