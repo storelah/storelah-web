@@ -12,10 +12,30 @@
 //
 // What an app lists comes from its own `layout.home` (./recent.ts recentSources), so a new template is listed with no
 // change here. With no app that lists anything, the section draws nothing.
+//
+// Search (board v92, rounds 69 and 70): the heading row ends in a 36 pt round search button; a tap drops a search field
+// down under the heading (200 ms, its height and fade; at once under Reduce Motion) with the keyboard in it, and the list
+// shows every row whose title, value or app holds what is typed (recentMatches), with no paging, or "No results for “…”".
+// Tapped again, the field folds up and is cleared; a capture landing on Home folds it too. The search reads the rows
+// already loaded.
+//
+// A capture tossed into its poster (board v92, round 69) washes its new row as it leads the list (store/recent-wash.ts).
 import { useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "expo-router";
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { StyleSheet, View } from "react-native";
+import { StyleSheet, TextInput, View } from "react-native";
+import Animated, {
+  Easing,
+  useAnimatedStyle,
+  useReducedMotion,
+  useSharedValue,
+  withDelay,
+  withTiming,
+} from "react-native-reanimated";
+import Svg, { Circle, Path } from "react-native-svg";
+import { scheduleOnRN } from "react-native-worklets";
+
+import { mixHex } from "@storelah/shared/theme/chart";
 
 import type { ResponseOf } from "@storelah/shared/api/contracts";
 import { APP_TZ, zonedInstant } from "@storelah/shared/clock";
@@ -27,17 +47,22 @@ import { useHomeNow } from "@/lib/api/queries/home";
 import { flattenRows, useCollectionRows } from "@/lib/api/queries/rows";
 import { LINKS } from "@/lib/links";
 import { useNow } from "@/lib/now";
+import { useHomeStore } from "@/store/home";
+import { useRecentWash, washAt } from "@/store/recent-wash";
 import { Banner } from "@/ui/Banner";
+import { Icon, iconStroke } from "@/ui/Icon";
 import { PressableScale } from "@/ui/Pressable";
 import { Skeleton } from "@/ui/Skeleton";
 import { Text } from "@/ui/Text";
-import { FONTS, LookProvider, lookOf, useShelfInk, type ShelfInk } from "@/ui/tokens";
+import { COLORS, FONTS, LookProvider, lookOf, PLACEHOLDER, useLook, useShelfInk, type ShelfInk } from "@/ui/tokens";
 
 import {
   NOTHING_YET,
+  noResultsFor,
   RECENT_PAGE,
   RECENTLY_ADDED,
   recentLabel,
+  recentMatches,
   recentMeta,
   recentRows,
   recentSources,
@@ -51,6 +76,14 @@ const NO_APPS: App[] = [];
 export const RECENT_TABLES = 8;
 /** A row (`.rr`): 12 above and below, a hairline over it; line 2 4 under line 1. Its skeleton: 14 above, 12 below. */
 export const RECENT_ROW = { pad: 12, under: 4, gap: 8 };
+/** The search button (`.rr-sbtn`: 36 round, the Home cards' "+" size; a 20 pt glass at 1.25). */
+export const RECENT_SEARCH = { button: 36, glyph: 20 };
+/** The field (`.rr-find`, `.bsearch.rr-q`): 44 tall, 12 corners, 4 under the heading and 12 over the first row. */
+export const RECENT_FIELD = { height: 44, radius: 12, above: 4, below: 12 };
+/** It drops down or folds up in this long (round 70: 200 ms in, 180 ms out). */
+export const RECENT_FOLD_MS = { open: 200, close: 180 };
+/** The wash a new row gets (`.spot`): the look's colour at 18%, held for 40% of 2.1 s, then faded; 1.6 s still under Reduce Motion. */
+export const WASH = { share: 0.18, ms: 2_100, hold: 0.4, reducedMs: 1_600 };
 
 /**
  * Every app's newest rows in one list, newest added first: each table's newest added (one page at a time from the
@@ -137,6 +170,7 @@ export const RecentLine = memo(function RecentLine({
       style={[styles.row, { borderTopColor: ink.line }]}
       testID={testID}
     >
+      <RowWash id={row.id} testID={`${testID}-wash`} />
       <View style={styles.first}>
         <Text variant="body" style={[styles.title, { color: ink.ink }]} numberOfLines={1}>
           {row.title}
@@ -159,6 +193,142 @@ export const RecentLine = memo(function RecentLine({
     </PressableScale>
   );
 });
+
+/**
+ * The wash of a row that just landed (board `.spot`): the look's colour at 18% behind it, held, then faded; under Reduce
+ * Motion it stays still a moment and goes. Played once, when the row shows within the wash's window.
+ */
+function RowWash({ id, testID }: { id: string; testID: string }) {
+  const at = useRecentWash((s) => washAt(s.marked, id, Date.now()));
+  const reduced = useReducedMotion();
+  const look = useLook();
+  const shown = useSharedValue(1);
+  // The landing whose wash has run: a later landing of the same row washes it again.
+  const [played, setPlayed] = useState<number | null>(null);
+  const on = at != null && at !== played;
+  useEffect(() => {
+    if (at == null) return;
+    const done = () => {
+      setPlayed(at);
+      useRecentWash.getState().done(id);
+    };
+    shown.set(1);
+    if (reduced) {
+      const timer = setTimeout(done, WASH.reducedMs);
+      return () => clearTimeout(timer);
+    }
+    shown.set(
+      withDelay(
+        WASH.ms * WASH.hold,
+        withTiming(0, { duration: WASH.ms * (1 - WASH.hold), easing: Easing.out(Easing.quad) }, (finished) => {
+          "worklet";
+          if (finished) scheduleOnRN(done);
+        }),
+      ),
+    );
+  }, [at, id, reduced, shown]);
+  const style = useAnimatedStyle(() => ({ opacity: shown.get() }));
+  if (!on) return null;
+  return (
+    <Animated.View
+      pointerEvents="none"
+      style={[styles.wash, { backgroundColor: mixHex(look.accent, COLORS.bg, WASH.share) }, style]}
+      testID={testID}
+    />
+  );
+}
+
+/** Lucide's search, the board's 20 pt glass at 1.25, in `color`. */
+function SearchGlyph({ color }: { color: string }) {
+  const size = RECENT_SEARCH.glyph;
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeLinecap="round">
+      <Circle cx={11} cy={11} r={8} strokeWidth={(iconStroke(size) * 24) / size} />
+      <Path d="m21 21-4.3-4.3" strokeWidth={(iconStroke(size) * 24) / size} />
+    </Svg>
+  );
+}
+
+/**
+ * The search field under the heading (the Data pages' field at an inline row's 44: the soft grey, 12 corners, the
+ * glass, 17/22 words, "Search", a clear button while it holds words). It drops down as it mounts and folds up when
+ * `open` goes false, then calls `onFolded`.
+ */
+function RecentSearch({
+  open,
+  query,
+  onQuery,
+  onFolded,
+  ink,
+}: {
+  open: boolean;
+  query: string;
+  onQuery: (q: string) => void;
+  onFolded: () => void;
+  ink: ShelfInk;
+}) {
+  const reduced = useReducedMotion();
+  const full = RECENT_FIELD.above + RECENT_FIELD.height + RECENT_FIELD.below;
+  const shown = useSharedValue(reduced ? 1 : 0);
+  const latest = useRef(onFolded);
+  useEffect(() => {
+    latest.current = onFolded;
+  });
+  useEffect(() => {
+    const folded = () => latest.current();
+    if (reduced) {
+      shown.set(open ? 1 : 0);
+      if (!open) folded();
+      return;
+    }
+    shown.set(
+      withTiming(
+        open ? 1 : 0,
+        {
+          duration: open ? RECENT_FOLD_MS.open : RECENT_FOLD_MS.close,
+          easing: open ? Easing.bezier(0.2, 0, 0, 1) : Easing.bezier(0.3, 0, 1, 1),
+        },
+        (finished) => {
+          "worklet";
+          if (finished && !open) scheduleOnRN(folded);
+        },
+      ),
+    );
+  }, [open, reduced, shown, full]);
+  const style = useAnimatedStyle(() => ({ height: full * shown.get(), opacity: shown.get() }));
+  return (
+    <Animated.View style={[styles.find, style]} testID="home-recent-find">
+      <View style={[styles.field, { backgroundColor: ink.surface }]}>
+        <Icon name="search" size={18} tone="ink3" strokeWidth={1.7} />
+        <TextInput
+          value={query}
+          onChangeText={onQuery}
+          autoFocus
+          placeholder="Search"
+          placeholderTextColor={PLACEHOLDER}
+          accessibilityLabel="Search recently added"
+          autoComplete="off"
+          autoCorrect={false}
+          returnKeyType="search"
+          style={[styles.input, { color: ink.ink }]}
+          testID="home-recent-search"
+        />
+        {query ? (
+          <PressableScale
+            onPress={() => onQuery("")}
+            feedback="opacity"
+            accessibilityRole="button"
+            accessibilityLabel="Clear search"
+            style={styles.clear}
+            testID="home-recent-search-clear"
+          >
+            <Icon name="close" size={12} tone="onStrong" strokeWidth={2} />
+          </PressableScale>
+        ) : null}
+      </View>
+    </Animated.View>
+  );
+}
 
 /** Two rows' bones (`.rr-sk`): a title bar and a value bar, then a meta bar. */
 function RecentBones({ ink, testID }: { ink: ShelfInk; testID: string }) {
@@ -234,15 +404,68 @@ export function RecentlyAdded({ endSeq = 0 }: RecentlyAddedProps) {
     },
     [apps, client, openSheet],
   );
+  // The search: `open` while the field is down (or dropping), `mounted` while it is drawn (folding up included).
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [searchMounted, setSearchMounted] = useState(false);
+  const [query, setQuery] = useState("");
+  const toggleSearch = () => {
+    if (searchOpen) {
+      setSearchOpen(false);
+      setQuery("");
+      return;
+    }
+    setSearchMounted(true);
+    setSearchOpen(true);
+  };
+  // A capture landing on Home folds it at once (board: the landing closes the search).
+  const glide = useHomeStore((s) => s.glide?.seq ?? 0);
+  const glided = useRef(glide);
+  useEffect(() => {
+    if (glide === glided.current) return;
+    glided.current = glide;
+    setSearchOpen(false);
+    setSearchMounted(false);
+    setQuery("");
+  }, [glide]);
+  const searching = query.trim() !== "";
+  const matches = useMemo(() => (rows && searching ? recentMatches(rows, query) : null), [rows, searching, query]);
   // No app lists anything (none yet, or none that names what it lists): the section draws nothing.
   if (!listed) return <View style={styles.section} testID="home-recent" />;
+  const any = !!rows?.length;
   return (
     <View style={styles.section} testID="home-recent">
       <View style={styles.head}>
-        <Text variant="sectionHeading" style={{ color: ink.ink }} numberOfLines={1} testID="home-recent-heading">
+        <Text
+          variant="sectionHeading"
+          style={[styles.heading, { color: ink.ink }]}
+          numberOfLines={1}
+          testID="home-recent-heading"
+        >
           {RECENTLY_ADDED}
         </Text>
+        {any ? (
+          <PressableScale
+            onPress={toggleSearch}
+            accessibilityRole="button"
+            accessibilityLabel="Search recently added"
+            accessibilityState={{ expanded: searchOpen }}
+            fill={searchOpen ? { rest: ink.ink, pressed: ink.ink2 } : { rest: ink.surface, pressed: ink.surface2 }}
+            style={styles.searchButton}
+            testID="home-recent-search-button"
+          >
+            <SearchGlyph color={searchOpen ? ink.page : ink.ink} />
+          </PressableScale>
+        ) : null}
       </View>
+      {any && searchMounted ? (
+        <RecentSearch
+          open={searchOpen}
+          query={query}
+          onQuery={setQuery}
+          onFolded={() => setSearchMounted(false)}
+          ink={ink}
+        />
+      ) : null}
       {failed ? (
         <Banner
           tone="bad"
@@ -253,6 +476,20 @@ export function RecentlyAdded({ endSeq = 0 }: RecentlyAddedProps) {
         />
       ) : !rows ? (
         <RecentBones ink={ink} testID="home-recent-loading" />
+      ) : matches ? (
+        matches.length ? (
+          matches.map((row) => (
+            <RecentLine key={row.id} row={row} ink={ink} onOpen={open} testID={`home-recent-${row.id}`} />
+          ))
+        ) : (
+          <Text
+            variant="body"
+            style={[styles.none, { color: ink.ink3, borderTopColor: ink.line }]}
+            testID="home-recent-no-results"
+          >
+            {noResultsFor(query)}
+          </Text>
+        )
       ) : rows.length ? (
         <>
           {rows.slice(0, shown).map((row) => (
@@ -296,10 +533,42 @@ export function RecentlyAdded({ endSeq = 0 }: RecentlyAddedProps) {
 const styles = StyleSheet.create({
   // `.shf-rc`: 6 under the dots, the page's 20 gutter (the page's own foot clears the dock).
   section: { paddingTop: 6, paddingHorizontal: 20 },
-  // `.shf-rhh`: words only, 44 high.
-  head: { minHeight: 44, justifyContent: "center" },
+  // `.rr-hrow` (round 70): the heading, then the search button on the right, 44 high.
+  head: { minHeight: 44, flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 12 },
+  heading: { flexShrink: 1 },
+  // `.rr-sbtn`: 36 round on the soft grey (ink while the field is down); its target reaches 44.
+  searchButton: {
+    width: RECENT_SEARCH.button,
+    height: RECENT_SEARCH.button,
+    borderRadius: RECENT_SEARCH.button / 2,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  // `.rr-find`: clips while it moves; 4 under the heading, 12 over the first row.
+  find: { overflow: "hidden", paddingTop: RECENT_FIELD.above },
+  field: {
+    height: RECENT_FIELD.height,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    paddingLeft: 14,
+    paddingRight: 10,
+    borderRadius: RECENT_FIELD.radius,
+    borderCurve: "continuous",
+  },
+  input: { flex: 1, minWidth: 0, paddingVertical: 0, fontFamily: FONTS.regular, fontSize: 17, lineHeight: 22 },
+  clear: {
+    width: 24,
+    height: 24,
+    borderRadius: 12,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: COLORS.lineStrong,
+  },
   // `.rr`: 12 above and below, a hairline over it.
   row: { paddingVertical: RECENT_ROW.pad, borderTopWidth: 1 },
+  // `.spot::after`: behind the row's words, the row's own box.
+  wash: { ...StyleSheet.absoluteFill },
   // `.rr-1`: the title, then the value at the right, 8 apart.
   first: { flexDirection: "row", alignItems: "center", gap: RECENT_ROW.gap, minWidth: 0 },
   title: { flex: 1, minWidth: 0 },
