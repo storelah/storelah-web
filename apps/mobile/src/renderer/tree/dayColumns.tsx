@@ -56,10 +56,10 @@ export const chartMax = (spent: readonly number[], planned: number, forecast = 0
   Math.max(60, planned * 1.6, forecast * 1.2, ...spent) * 1.05;
 
 /** What a tap on a day's column says. With a forecast, today's and the days ahead say what they may take. */
-export function columnTip(day: Day, tips: Tips, forecast: number | null = null): string {
+export function columnTip(day: Day, tips: Tips, forecast: number | null = null, currency?: string | null): string {
   const on = dayMonth(day.date);
-  const amount = formatValue(day.spent, "rmShort");
-  const ahead = forecast === null ? "" : `${tips.forecast ?? ""} ${formatValue(forecast, "rm")}`;
+  const amount = formatValue(day.spent, "rmShort", currency);
+  const ahead = forecast === null ? "" : `${tips.forecast ?? ""} ${formatValue(forecast, "rm", currency)}`;
   if (day.when === "later")
     return forecast === null ? `${on}\n${tips.later ?? ""}` : `${on}\n${ahead}\n${tips.later ?? ""}`;
   if (day.when === "today") {
@@ -209,14 +209,14 @@ export function DayColumnsBlock({ node }: BlockProps) {
   const first = days[0]?.date;
   const last = days[days.length - 1]?.date;
   const legend = node.legend as { actual: string; forecast: string } | undefined;
-  const planned = zone === null ? "" : `, planned ${formatValue(zone, "rm")} a day`;
-  const now = current && forecast !== null ? `, now ${formatValue(forecast, "rm")} a day` : "";
+  const planned = zone === null ? "" : `, planned ${formatValue(zone, "rm", scope.currency)} a day`;
+  const now = current && forecast !== null ? `, now ${formatValue(forecast, "rm", scope.currency)} a day` : "";
 
   const onColumns = (e: GestureResponderEvent) => {
     if (width.current === 0 || days.length === 0) return;
     const slot = width.current / days.length;
     const at = Math.max(0, Math.min(days.length - 1, Math.floor(e.nativeEvent.locationX / slot)));
-    showTip(columnTip(days[at], tips, forecast), chart.current, { x: at * slot, width: slot });
+    showTip(columnTip(days[at], tips, forecast, scope.currency), chart.current, { x: at * slot, width: slot });
   };
 
   let caption: ReactNode;
@@ -224,7 +224,7 @@ export function DayColumnsBlock({ node }: BlockProps) {
     caption = (
       <>
         <Text style={styles.pickedHead} tabular testID="day-picked">
-          {`${weekdayDate(picked.date)} · ${formatValue(picked.spent, "rmShort")}`}
+          {`${weekdayDate(picked.date)} · ${formatValue(picked.spent, "rmShort", scope.currency)}`}
         </Text>
         <Pressable
           accessibilityRole="button"
@@ -294,7 +294,7 @@ export function DayColumnsBlock({ node }: BlockProps) {
               testID={`${node.id}-line`}
             >
               <Text style={[styles.lineWords, DOTTED]} tabular>
-                {formatValue(line, "rm")}
+                {formatValue(line, "rm", scope.currency)}
               </Text>
             </Pressable>
           </View>

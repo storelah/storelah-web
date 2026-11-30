@@ -17,6 +17,7 @@ import Svg, { Defs, LinearGradient, Path, Rect, Stop } from "react-native-svg";
 
 import { readableOn } from "@storelah/shared/theme/palettes";
 
+import { useCurrency } from "@/lib/currency";
 import { Icon } from "@/ui/Icon";
 import { PressableScale } from "@/ui/Pressable";
 import { Text } from "@/ui/Text";
@@ -266,6 +267,7 @@ export function DottedTip({ words, tip, testID }: { words: string; tip: string; 
 
 /** The amount, big, in its ringed field. It's typed on the number pad. */
 export function MoneyField({ shown, bad, label }: { shown: string; bad: boolean; label: string }) {
+  const { symbol } = useCurrency();
   return (
     <View
       style={[styles.money, bad ? styles.moneyBad : null]}
@@ -273,7 +275,9 @@ export function MoneyField({ shown, bad, label }: { shown: string; bad: boolean;
       accessibilityLabel={`${label}, ${shown || "nothing yet"}`}
       testID="flow-money"
     >
-      <Text style={styles.moneyRm}>RM</Text>
+      <Text style={styles.moneyRm} testID="flow-money-symbol">
+        {symbol}
+      </Text>
       <Text style={styles.moneyFigure} tabular numberOfLines={1} testID="flow-money-value">
         {shown}
       </Text>

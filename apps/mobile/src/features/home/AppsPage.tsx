@@ -19,6 +19,7 @@ import { StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import type { ResponseOf } from "@storelah/shared/api/contracts";
+import { wholeAmount } from "@storelah/shared/money/currency";
 
 import { useClaudeConnected } from "@/features/app/ConnectSheet";
 import { EntryDrawer, type DrawerTarget } from "@/features/record/RowDrawer";
@@ -51,9 +52,9 @@ const NO_APPS: App[] = [];
 const NO_POSTERS: ShelfApp[] = [];
 const ADD: DrawerTarget = { kind: "add" };
 
-/** A money figure in whole ringgit, as a poster shows it: "RM 12.40" reads "RM 12" (the board's Math.floor). */
-export function wholeRinggit(figure: string | null): string | null {
-  return figure?.replace(/^(-?RM [\d,]+)\.\d+$/, "$1") ?? null;
+/** A money figure whole, in any currency, as a poster shows it: "RM 12.40" reads "RM 12", "S$12.40" "S$12" (Math.floor). */
+export function wholeFigure(figure: string | null): string | null {
+  return figure === null ? null : wholeAmount(figure);
 }
 
 export type AppsPageProps = {
@@ -122,7 +123,7 @@ export function AppsPage({ endSeq = 0 }: AppsPageProps) {
     const table = runsEngine(app) ? homeEntries({ app })?.table : undefined;
     return {
       ...base,
-      figure: wholeRinggit(card?.figure ?? null),
+      figure: wholeFigure(card?.figure ?? null),
       caption: card?.caption ?? null,
       action: table ? addAction(app.slug, table, ADD_WORDS.money) : null,
     };

@@ -20,6 +20,8 @@ import { failureText } from "@/lib/api/client";
 import { useAppBundle } from "@/lib/api/queries/apps";
 import { blocksPageQuery } from "@/lib/api/queries/data";
 import { useUpdateRecord } from "@/lib/api/queries/records";
+import { useAppCurrency } from "@/lib/api/queries/currency";
+import { CurrencyContext } from "@/lib/currency";
 import { haptic } from "@/ui/haptics";
 
 import { useGlance } from "../glance";
@@ -186,32 +188,39 @@ export function TreeCard({
     adding,
   ]);
 
-  const scope = useMemo<BindScope>(() => ({ now: data.now, read: data.reads }), [data.now, data.reads]);
+  // Its figures in the app's currency (round 64), the card's words and its blocks' own amounts alike.
+  const currency = useAppCurrency(slug);
+  const scope = useMemo<BindScope>(
+    () => ({ now: data.now, read: data.reads, currency }),
+    [data.now, data.reads, currency],
+  );
 
   return (
     <TreeContext.Provider value={tree}>
-      <ScopeContext.Provider value={scope}>
-        <Node node={config.tree as unknown as TreeNode} />
-        {startSheet !== null ? <StartSheet slug={slug} pm={startSheet} onClose={() => setStartSheet(null)} /> : null}
-        {entry && bundle ? (
-          <EntryDrawer
-            bundle={bundle}
-            table={entry.table}
-            target={{ kind: "row", id: entry.id }}
-            onClose={() => setEntry(null)}
-            // A tick on its preview reaches a row the set shown keeps, as a tick on the card does.
-            onDone={(id, done) => config.doneField && keptDone(store, owner, id, config.doneField, done)}
-          />
-        ) : null}
-        {adding && bundle ? (
-          <EntryDrawer
-            bundle={bundle}
-            table={adding.table}
-            target={{ kind: "add", preset: adding.preset }}
-            onClose={() => setAdding(null)}
-          />
-        ) : null}
-      </ScopeContext.Provider>
+      <CurrencyContext.Provider value={currency}>
+        <ScopeContext.Provider value={scope}>
+          <Node node={config.tree as unknown as TreeNode} />
+          {startSheet !== null ? <StartSheet slug={slug} pm={startSheet} onClose={() => setStartSheet(null)} /> : null}
+          {entry && bundle ? (
+            <EntryDrawer
+              bundle={bundle}
+              table={entry.table}
+              target={{ kind: "row", id: entry.id }}
+              onClose={() => setEntry(null)}
+              // A tick on its preview reaches a row the set shown keeps, as a tick on the card does.
+              onDone={(id, done) => config.doneField && keptDone(store, owner, id, config.doneField, done)}
+            />
+          ) : null}
+          {adding && bundle ? (
+            <EntryDrawer
+              bundle={bundle}
+              table={adding.table}
+              target={{ kind: "add", preset: adding.preset }}
+              onClose={() => setAdding(null)}
+            />
+          ) : null}
+        </ScopeContext.Provider>
+      </CurrencyContext.Provider>
     </TreeContext.Provider>
   );
 }

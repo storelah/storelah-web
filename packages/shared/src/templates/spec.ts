@@ -28,6 +28,7 @@ import { lintCustom, type CustomConfig } from "../registry/custom";
 import type { BlocksConfig } from "../registry/types/blocks";
 import { checkBlocks, checkPage, minCatalogueOf, type CheckTable } from "../blocks/check";
 import { validateAgainst, validateComponentConfig, validators, type Validator } from "../registry/validate";
+import { CURRENCY_CODES } from "../money/currency";
 import { checkNotify, HomeCardSchema, NotifySchema } from "../notify/rules";
 
 const bp = BlueprintSchema.properties;
@@ -172,7 +173,15 @@ export const STEP_KINDS = ["money", "dayWheel", "list", "percent", "summary"] as
 export type StepKind = (typeof STEP_KINDS)[number];
 
 const StepSchema = Type.Union([
-  closed({ ...asked, kind: Type.Literal("money"), answer: Key, min: Type.Number({ minimum: 0 }), max: Type.Number({ exclusiveMinimum: 0 }) }),
+  closed({
+    ...asked,
+    kind: Type.Literal("money"),
+    answer: Key,
+    min: Type.Number({ minimum: 0 }),
+    max: Type.Number({ exclusiveMinimum: 0 }),
+    /** The app's currency, picked under the amount (`poc.html` v88 round 64): its answer, the codes offered, the one first picked. */
+    currency: opt(closed({ answer: Key, choices: Type.Array(literals(CURRENCY_CODES), { minItems: 1, maxItems: CURRENCY_CODES.length }), default: literals(CURRENCY_CODES) })),
+  }),
   closed({ ...asked, kind: Type.Literal("dayWheel"), answer: Key }),
   closed({
     ...asked,
@@ -548,6 +557,7 @@ function checkV2(spec: TemplateSpec): string[] {
         seenAnswers.add(step.answer);
       }
       if (step.kind === "money" && step.min > step.max) errors.push(`setup step ${step.id}: min is above max`);
+      if (step.kind === "money" && step.currency && !step.currency.choices.includes(step.currency.default)) errors.push(`setup step ${step.id}: currency.default is not one of its choices`);
       if (step.kind === "percent" && !step.options.includes(step.default)) errors.push(`setup step ${step.id}: default is not one of its options`);
       if (step.kind === "list" && step.tally) push(refProblem(step.tally.from, `setup step ${step.id}: tally.from`));
     }

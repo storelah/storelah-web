@@ -16,7 +16,7 @@ import { appConfigOf } from "@storelah/shared/templates/spec";
 import { TO_DO_SPEC, TODO_NOTIFY } from "@storelah/shared/templates/todo";
 import { contrast } from "@storelah/shared/theme/palettes";
 
-import { AppsPage, wholeRinggit } from "@/features/home/AppsPage";
+import { AppsPage, wholeFigure } from "@/features/home/AppsPage";
 import { REMINDERS_LINE, RemindersLine } from "@/features/home/RemindersLine";
 import { SHELF } from "@/features/home/layout";
 import { useNotificationsDay } from "@/store/notifications-day";
@@ -566,6 +566,12 @@ describe("the shelf", () => {
     });
   });
 
+  it("writes the poster's figure in the app's own currency, whole (round 64)", () => {
+    renderPage([], { money: false, cards: [{ ...CARDS[0], figure: "S$21.40" }] });
+    expect(screen.getByTestId("home-poster-figure-finance")).toHaveTextContent("S$21");
+    expect(screen.getByTestId("home-poster-figure-finance")).not.toHaveTextContent("RM");
+  });
+
   it("a template with no poster of its own takes storelah's blue, with no add it cannot make", () => {
     const gym = {
       ...APPS[1],
@@ -967,10 +973,17 @@ describe("Recently added", () => {
 
 describe("the posters' words", () => {
   it("drops the sen from a money figure", () => {
-    expect(wholeRinggit("RM 12.40")).toBe("RM 12");
-    expect(wholeRinggit("RM 1,204.99")).toBe("RM 1,204");
-    expect(wholeRinggit("RM 21")).toBe("RM 21");
-    expect(wholeRinggit("5")).toBe("5");
-    expect(wholeRinggit(null)).toBeNull();
+    expect(wholeFigure("RM 12.40")).toBe("RM 12");
+    expect(wholeFigure("RM 1,204.99")).toBe("RM 1,204");
+    expect(wholeFigure("RM 21")).toBe("RM 21");
+    expect(wholeFigure("5")).toBe("5");
+    expect(wholeFigure(null)).toBeNull();
+  });
+
+  it("drops the cents in the app's own currency too (round 64)", () => {
+    expect(wholeFigure("S$12.40")).toBe("S$12");
+    expect(wholeFigure("$1,204.99")).toBe("$1,204");
+    expect(wholeFigure("Rp 1,200.50")).toBe("Rp 1,200");
+    expect(wholeFigure("฿21")).toBe("฿21");
   });
 });

@@ -9,10 +9,11 @@
 // The shell is a floating layer of its own (PortalScope), so a pull-down opened in it floats over the sheet.
 //
 // With `small`, its head is v88's (`board-v88.html` `#display .sheet-h .t-title`, `.x-btn`): the title 22/28 and Close
-// round 10 on the soft grey, as a calendar's day sheet has it. With `toast`, what a change made in it says (a tick's
-// "Done" and its Undo) shows over it, where the page's own toast, under the scrim, can't be seen or reached. With
-// `reach`, its scroll reaches that far into the sheet's left gutter and pads its content back by as much, so nothing
-// moves while a control pulled past the content's edge (a day sheet's tick) stays inside the scroll's clip.
+// round 10 on the soft grey, as a calendar's day sheet and the Currency pick list have it. With `toast`, what a change
+// made in it says (a tick's "Done" and its Undo) shows over it, where the page's own toast, under the scrim, can't be
+// seen or reached. With `reach`, its scroll reaches that far into the sheet's left gutter and pads its content back by
+// as much, so nothing moves while a control pulled past the content's edge (a day sheet's tick) stays inside the
+// scroll's clip.
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import {
   Keyboard,
@@ -35,6 +36,7 @@ import Svg, { Path } from "react-native-svg";
 import { addDays, dayMonth, dayWord, monthName, yearOf, type MonthDay, type Ymd } from "@storelah/shared/money/ymd";
 
 import { FlowToast } from "@/features/numbers/FlowToast";
+import { useCurrency } from "@/lib/currency";
 import { FloatCard } from "@/ui/FloatCard";
 import { Icon } from "@/ui/Icon";
 import { PickMenu, type PickOption, type WindowRect } from "@/ui/Menu";
@@ -132,7 +134,10 @@ export function Drawer({
   closeLabel?: string;
   /** Only explains, with nothing to fill in: the reasoning behind a figure, a pay month's figures. */
   read?: boolean;
-  /** v88's head: the title 22/28, Close round 10 on the soft grey (a calendar's day sheet). */
+  /**
+   * v88's head (the board's `#display .sheet-h .t-title`, `.x-btn`): the title 22/28, Close round 10 on the soft grey,
+   * as a calendar's day sheet and a pick list (Currency) have it.
+   */
   small?: boolean;
   /**
    * Its own toast over it, which the page's own reads out (a day sheet's tick says "Done" with its Undo). Only a Drawer
@@ -446,15 +451,16 @@ export function AmountField({
 }) {
   const [focused, setFocused] = useState(false);
   const [whole, cents] = digits.split(".");
+  const { symbol, unit } = useCurrency();
   return (
     <View style={[styles.amount, focused ? styles.typing : null, bad ? styles.bad : null]}>
-      <Text style={styles.amountRm}>RM</Text>
+      <Text style={styles.amountRm}>{symbol}</Text>
       <TextInput
         value={`${withCommas(whole)}${cents === undefined ? "" : `.${cents}`}`}
         onChangeText={(t) => onChange(amountText(t, decimal))}
         keyboardType={decimal ? "decimal-pad" : "number-pad"}
         autoComplete="off"
-        accessibilityLabel="Amount in ringgit"
+        accessibilityLabel={`Amount in ${unit}`}
         placeholder={placeholder}
         placeholderTextColor={COLORS.ink3}
         onFocus={() => setFocused(true)}

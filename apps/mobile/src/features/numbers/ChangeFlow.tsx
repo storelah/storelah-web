@@ -4,7 +4,7 @@
 // and goes back to Settings, or to the Data table Data's "+" or pencil came from (settings-hub.ts). Back ends that errand.
 import { useRouter } from "expo-router";
 import { randomUUID } from "expo-crypto";
-import { useMemo, useRef, useState, type ReactNode } from "react";
+import { useContext, useMemo, useRef, useState, type ReactNode } from "react";
 import { StyleSheet, View } from "react-native";
 
 import { currentPm, pmOf } from "@storelah/shared/money/calendar";
@@ -19,7 +19,7 @@ import {
   type WheelFor,
 } from "@storelah/shared/money/draft";
 import { nameKey, type RepeatSource } from "@storelah/shared/money/schedule";
-import { rm as rmSen, rmExact } from "@storelah/shared/money/values";
+import { currencyOf, senWriters, type CurrencyCode } from "@storelah/shared/money/currency";
 import { dayMonth, dayWord, type MonthDay, type Ymd } from "@storelah/shared/money/ymd";
 import { setupText, setupValue, setupValues, type ListRow, type SetupScope } from "@storelah/shared/templates/setup";
 import type {
@@ -38,6 +38,7 @@ import { Wheel } from "@/features/setup/Wheel";
 import { failureText } from "@/lib/api/client";
 import { useAppBundle } from "@/lib/api/queries/apps";
 import { useMoneyFacts, useNumbers, type MoneyCommand } from "@/lib/api/queries/money";
+import { CurrencyContext, currencyOfApp } from "@/lib/currency";
 import { leaveHub, takeHubReturn } from "@/features/app/settings-hub";
 import { LINKS } from "@/lib/links";
 import { Banner } from "@/ui/Banner";
@@ -76,7 +77,13 @@ function Loaded({ slug, children }: { slug: string; children: (config: Frozen, f
   const bundle = useAppBundle(slug);
   const money = useMoneyFacts(slug);
   const config = bundle.data?.app.config as Frozen | null | undefined;
-  if (config && money.data) return <>{children(config, money.data)}</>;
+  // Every amount in the app's currency (round 64): its prefix, its fields' names, its words.
+  if (config && money.data)
+    return (
+      <CurrencyContext.Provider value={currencyOfApp(money.data.state, bundle.data?.collections)}>
+        {children(config, money.data)}
+      </CurrencyContext.Provider>
+    );
   const failed = bundle.isError || money.isError;
   return (
     <View style={styles.loading} testID="numbers-loading">
@@ -248,7 +255,7 @@ function Monthly({ slug, config, facts }: Body) {
             <PickRow
               key={s.id}
               title={s.name}
-              sub={`RM ${rmExact(sourceAmount(facts, s))} ${on(s)}`}
+              sub={`${senWriters(facts.state.currency).exact(sourceAmount(facts, s))} ${on(s)}`}
               onPress={() => setSheet(s)}
               testID={`source-${i}`}
             />
@@ -284,7 +291,7 @@ function AddAnother({ slug, facts, onClose }: Body & { onClose: () => void }) {
     const name = what.trim();
     if (!name) return setProblem({ field: "what", text: "Say what it is." });
     if (digits === "" || Number(digits) < 1)
-      return setProblem({ field: "amount", text: "Enter an amount in ringgit." });
+      return setProblem({ field: "amount", text: `Enter an amount in ${currencyOf(facts.state.currency).unit}.` });
     const command = { kind: "addSource" as const, id: randomUUID(), name, amount: sen(Number(digits)), day, from };
     // The engine's own check, so the words come before the network does.
     const tried = applyCommand(facts, command, "person");
@@ -354,7 +361,7 @@ function NewAmount({ slug, config, facts }: Body) {
       step={main ? step : { ...step, min: 1, hint: undefined }}
       digits={digits}
       onDigits={setDigits}
-      label={`${source.name} in ringgit`}
+      label={`${source.name} in ${currencyOf(facts.state.currency).unit}`}
       onNext={(amount) => {
         // This pad has no sen: left as it opened, she hasn't changed the amount, so it stays what's stored.
         set({ amount: digits === openedOn ? sourceAmount(facts, source) : sen(amount) });
@@ -466,12 +473,15 @@ const scopeOf = (
   salaryAnswer: string,
   keepAnswer: string,
   keep: number,
+  currency: CurrencyCode,
 ): SetupScope => {
   const answers = { [salaryAnswer]: ringgit(base?.moneyIn ?? 0), [commitsAnswer]: [...rows], [keepAnswer]: keep };
   return {
     answers,
     values: setup ? setupValues(setup, answers) : {},
     money: { next: { in: ringgit(base?.moneyIn ?? 0) } },
+    // Its words write amounts in the app's currency, as setup's did: "How much of the S$1,270…", not "RM 1,270".
+    currency,
   };
 };
 
@@ -480,9 +490,10 @@ const answerOf = (steps: readonly SetupStep[], kind: SetupStep["kind"], fallback
   return step && "answer" in step ? step.answer : fallback;
 };
 
-/** The change's words read what she's been told so far. */
+/** The change's words read what she's been told so far, in the app's currency (Loaded provides it). */
 function useChangeScope(config: Frozen) {
   const { base, commits, keep } = useNumbersDraft();
+  const currency = useContext(CurrencyContext);
   const steps = config.setup?.steps ?? [];
   return scopeOf(
     config.setup,
@@ -492,6 +503,7 @@ function useChangeScope(config: Frozen) {
     answerOf(steps, "money", "salary"),
     answerOf(steps, "percent", "keep"),
     keep,
+    currency,
   );
 }
 
@@ -586,7 +598,7 @@ function FixCommitment({ slug, config, facts }: Body) {
     const name = what.trim();
     if (!name) return setProblem({ field: "what", text: "Give it a name." });
     if (digits === "" || Number(digits) < 1)
-      return setProblem({ field: "amount", text: "Enter an amount in ringgit." });
+      return setProblem({ field: "amount", text: `Enter an amount in ${currencyOf(facts.state.currency).unit}.` });
     if (!from) return setProblem({ field: "from", text: "Pick the day it starts." });
     if (until && until < from) return setProblem({ field: "until", text: "It can't end before it starts." });
     setProblem(null);
@@ -695,9 +707,13 @@ function When({ slug, config, facts }: Body) {
         testID="wheel-when"
       />
       <View style={styles.was}>
-        <Text style={styles.now} tabular testID="when-now">{`RM ${rmSen(preview.perDay)}`}</Text>
+        <Text style={styles.now} tabular testID="when-now">
+          {senWriters(facts.state.currency).whole(preview.perDay)}
+        </Text>
         {preview.perDayWas !== null ? (
-          <Text style={styles.old} tabular testID="when-was">{`RM ${rmSen(preview.perDayWas)}`}</Text>
+          <Text style={styles.old} tabular testID="when-was">
+            {senWriters(facts.state.currency).whole(preview.perDayWas)}
+          </Text>
         ) : null}
         <DottedTip words={preview.perDayLabel} tip={preview.tip} testID="when-tip" />
       </View>

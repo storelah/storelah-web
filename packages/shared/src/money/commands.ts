@@ -21,6 +21,7 @@ import {
   type EngineState,
   type Payday,
 } from "./calendar";
+import { currencyOf, senText, senWriters } from "./currency";
 import { amountOn, expectedRows, landsOn, nameKey, nextDue, type RepeatSource, type Sen } from "./schedule";
 import {
   andList,
@@ -29,8 +30,6 @@ import {
   keepOn,
   keptTouched,
   payMonth,
-  rm,
-  rmExact,
   type CommitmentRow,
   type MoneyFacts,
   type PayMonthValues,
@@ -590,10 +589,10 @@ function findActive(facts: CommandFacts, id: string): RepeatSource | string {
   return source.until ? `${source.name} has stopped.` : source;
 }
 
-function amountProblem(amount: Sen, least: Sen): string | null {
-  if (!Number.isSafeInteger(amount)) return "Enter an amount in ringgit.";
-  if (amount < least) return `At least RM ${least / 100} a month.`;
-  if (amount > MAX_A_MONTH) return "No more than RM 100,000 a month.";
+function amountProblem(amount: Sen, least: Sen, currency?: string | null): string | null {
+  if (!Number.isSafeInteger(amount)) return `Enter an amount in ${currencyOf(currency).unit}.`;
+  if (amount < least) return `At least ${senText(least, { currency })} a month.`;
+  if (amount > MAX_A_MONTH) return `No more than ${senText(MAX_A_MONTH, { currency })} a month.`;
   return null;
 }
 
@@ -629,7 +628,7 @@ function stepStart(facts: CommandFacts, source: RepeatSource, from: Ymd): Ymd | 
 function newAmount(facts: CommandFacts, command: Extract<MoneyCommand, { kind: "newAmount" }>, actor: Actor) {
   const source = findActive(facts, command.sourceId);
   if (typeof source === "string") return refuse(source);
-  const problem = amountProblem(command.amount, source.startsPayMonth ? LEAST_SALARY : LEAST_SIDE_MONEY);
+  const problem = amountProblem(command.amount, source.startsPayMonth ? LEAST_SALARY : LEAST_SIDE_MONEY, facts.state.currency);
   if (problem) return refuse(problem);
   const from = stepStart(facts, source, command.from);
   if (typeof from !== "string") return refuse(from.refusal);
@@ -731,8 +730,8 @@ function addSource(facts: CommandFacts, command: Extract<MoneyCommand, { kind: "
     return refuse(`You already have ${clash.name}. Tap it to change the amount.`);
   }
   if (facts.sources.some((s) => s.id === command.id)) return refuse("That money is already here.");
-  if (amount < LEAST_SIDE_MONEY) return refuse("Enter an amount in ringgit.");
-  const problem = amountProblem(amount, LEAST_SIDE_MONEY);
+  if (amount < LEAST_SIDE_MONEY) return refuse(`Enter an amount in ${currencyOf(facts.state.currency).unit}.`);
+  const problem = amountProblem(amount, LEAST_SIDE_MONEY, facts.state.currency);
   if (problem) return refuse(problem);
   // Past the last day the dates can't run on in four digits, so a walk to it would never arrive.
   if (!isDay(from) || from > LAST_DAY) return refuse("Pick the day it starts.");
@@ -811,7 +810,7 @@ function changeCommitments(
     if (!what) return refuse("Give it a name, like Insurance.");
     if (seen.has(nameKey(what))) return refuse(`${what} is already on the list.`);
     seen.add(nameKey(what));
-    if (!isCommitmentAmount(row.amount)) return refuse("Enter an amount in ringgit.");
+    if (!isCommitmentAmount(row.amount)) return refuse(`Enter an amount in ${currencyOf(facts.state.currency).unit}.`);
     if (!isMonthDay(row.day)) return refuse("Pick a day of the month.");
   }
   const gone = new Set(command.removed.map(nameKey));
@@ -903,7 +902,7 @@ function fixCommitment(facts: CommandFacts, command: Extract<MoneyCommand, { kin
   const what = command.what.trim();
   const { amount, day, from, until } = command;
   if (!what) return refuse("Give it a name.");
-  if (!isCommitmentAmount(amount)) return refuse("Enter an amount in ringgit.");
+  if (!isCommitmentAmount(amount)) return refuse(`Enter an amount in ${currencyOf(facts.state.currency).unit}.`);
   if (!isMonthDay(day)) return refuse("Pick a day of the month.");
   if (!isRealDay(from)) return refuse("Pick the day it starts.");
   if (until && !isRealDay(until)) return refuse("Pick the day it ends.");
@@ -1322,6 +1321,7 @@ function amountParts(
   natural: Ymd,
   shown: Ymd,
 ): PreviewParts {
+  const say = senWriters(facts.state.currency);
   const source = facts.sources.find((s) => s.id === sourceId);
   if (!source) return { from: shown, tally: [], until: "", already: null, money: true };
   const first = firstFrom(source);
@@ -1330,9 +1330,9 @@ function amountParts(
   const later = [...source.steps].sort(byFrom).find((step) => step.from > date);
   return {
     from: natural < first ? first : shown,
-    tally: [{ label: source.name, value: `RM ${rmExact(at)} → RM ${rmExact(amount)}` }],
-    until: later ? `Until ${dayMonth(shownOf(facts.state, later.from))}, when RM ${rm(later.amount)} starts.` : "",
-    already: at === amount ? `Already RM ${rmExact(at)} on this date` : null,
+    tally: [{ label: source.name, value: `${say.exact(at)} → ${say.exact(amount)}` }],
+    until: later ? `Until ${dayMonth(shownOf(facts.state, later.from))}, when ${say.whole(later.amount)} starts.` : "",
+    already: at === amount ? `Already ${say.exact(at)} on this date` : null,
     money: true,
   };
 }
@@ -1342,6 +1342,7 @@ function commitmentParts(
   { rows, removed }: Extract<ChangeDraft, { kind: "changeCommitments" }>,
   shown: Ymd,
 ): PreviewParts {
+  const say = senWriters(facts.state.currency);
   // What the list opened on, as the command reads it, and what stands on the date.
   const listed = inEffectOn(facts.commitments, shownStart(facts.state, currentPm(facts.state, facts.today) + 1));
   const at = inEffectOn(facts.commitments, shown);
@@ -1351,8 +1352,8 @@ function commitmentParts(
     const base = listed.get(nameKey(what));
     const was = at.get(nameKey(what)) ?? base;
     const label = base?.what ?? what.trim();
-    if (!base || !was) tally.push({ label, value: `New, RM ${rmExact(amount ?? 0)}` });
-    else if (base.amount !== amount) tally.push({ label, value: `RM ${rmExact(was.amount ?? 0)} → RM ${rmExact(amount ?? 0)}` });
+    if (!base || !was) tally.push({ label, value: `New, ${say.exact(amount ?? 0)}` });
+    else if (base.amount !== amount) tally.push({ label, value: `${say.exact(was.amount ?? 0)} → ${say.exact(amount ?? 0)}` });
     else if (base.day !== day) tally.push({ label, value: `${dayWord(was.day)} → ${dayWord(day)}` });
   }
   for (const what of removed) {
@@ -1366,7 +1367,7 @@ function commitmentParts(
       .find((row) => row.from > shown);
     if (!later) return [];
     const lead = rows.length > 1 ? `${what.trim()}: until` : "Until";
-    return [`${lead} ${dayMonth(later.from)}, when RM ${rm(later.amount ?? 0)} starts.`];
+    return [`${lead} ${dayMonth(later.from)}, when ${say.whole(later.amount ?? 0)} starts.`];
   });
 
   const isChange = rows.length + removed.length > 0;
@@ -1379,7 +1380,7 @@ function commitmentParts(
     !isChange || !standing || !gone
       ? null
       : rows.length === 1
-        ? `Already RM ${rm(rows[0].amount ?? 0)} on this date`
+        ? `Already ${say.whole(rows[0].amount ?? 0)} on this date`
         : "Already like this on this date";
   return { from: shown, tally, until: until.join(" "), already, money: false };
 }
@@ -1415,6 +1416,7 @@ const wholePerDay = ({ free, length }: PayMonthValues): Sen => Math.round(free /
  */
 export function previewChange(facts: CommandFacts, draft: ChangeDraft, pm: number): ChangePreview {
   const { state, today } = facts;
+  const say = senWriters(state.currency);
   const natural = naturalStart(state, pm);
   const shown = shownOf(state, natural);
   const parts =
@@ -1437,7 +1439,7 @@ export function previewChange(facts: CommandFacts, draft: ChangeDraft, pm: numbe
     const month = payMonth(facts, at);
     if (payMonth(saved, at).kept !== month.kept) gone.push(monthShort(month.to));
   }
-  const figure = parts.money ? `Money in RM ${rm(now.moneyIn)}` : `Commitments RM ${rm(now.commitments)}`;
+  const figure = parts.money ? `Money in ${say.whole(now.moneyIn)}` : `Commitments ${say.whole(now.commitments)}`;
   const refusal = result.ok ? null : result.refusal;
   return {
     from: parts.from,

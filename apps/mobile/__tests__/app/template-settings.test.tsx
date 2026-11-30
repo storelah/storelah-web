@@ -151,6 +151,27 @@ describe("Expenses' Settings", () => {
     expect(screen.queryByText("Change your numbers")).toBeNull();
   });
 
+  it("names the app's currency in About, read-only, and writes its figures in it (round 64)", async () => {
+    draw(<TemplateSettings bundle={expenses} canEdit />);
+    expect(screen.getByLabelText("Currency, RM · Malaysian ringgit")).toBeTruthy();
+    expect(screen.getByTestId("settings-currency")).toHaveTextContent("CurrencyRM · Malaysian ringgit");
+    expect(screen.getByTestId("settings-currency").props.onPress).toBeUndefined();
+    screen.unmount();
+    const sgd = {
+      ...expenses,
+      collections: expenses.collections.map((c) => ({
+        ...c,
+        fields: c.fields.map((f) => (f.type === "currency" ? { ...f, options: { currency: "SGD" } } : f)),
+      })),
+    };
+    draw(<TemplateSettings bundle={sgd as AppBundle} canEdit />);
+    expect(screen.getByTestId("settings-currency")).toHaveTextContent("CurrencyS$ · Singapore dollar");
+    // On To-do there is none: it has no money.
+    screen.unmount();
+    draw(<TemplateSettings bundle={todo} canEdit />);
+    expect(screen.queryByTestId("settings-currency")).toBeNull();
+  });
+
   it("Monthly salary opens its sources; Commitments and Planned savings start their own step", async () => {
     draw(<TemplateSettings bundle={expenses} canEdit />);
     // They open once her numbers are in.

@@ -38,6 +38,8 @@ async function noticeRows(tenantId: string, after: LogCursor | null, limit: numb
         appSlug: t.apps.slug,
         appIcon: t.apps.icon,
         appIconColor: t.apps.iconColor,
+        // The app's currency, which its rows' lines are written in (absent: ringgit)
+        currency: sql<string | null>`${t.apps.engineState} ->> 'currency'`,
         recordId: t.notices.recordId,
         data: t.records.data,
         day: sql<string | null>`to_char(${t.records.occurredAt} at time zone ${APP_TZ}, 'YYYY-MM-DD')`,
@@ -68,6 +70,7 @@ async function noticeRows(tenantId: string, after: LogCursor | null, limit: numb
       table: text(payload.table),
       // A notification rule's line, as its template worded it when it was stored.
       text: text(payload.text),
+      currency: r.currency,
     };
     return {
       type: "notice",

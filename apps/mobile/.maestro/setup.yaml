@@ -1,7 +1,8 @@
 # A template with setup, from its page to Home's Shelf (`poc.html` template, salary, payday, commits, keep, ready): "Use
 # this template", the number pad and its checks, the day wheel, a commitment added and tallied, the share to keep, then
-# the engine's figure and Start, which lands on the Shelf with the new app's poster. It runs only when told, as it makes another app (mobile-e2e-seed.ts publishes the template),
-# and only on an account without Expenses: one that has it gets Open Expenses on the page instead (delete it first):
+# the engine's figure and Start, which lands on the Shelf with the new app's poster. It runs only when told, as it makes
+# another app (mobile-e2e-seed.ts publishes the template), and only on an account without Expenses: one that has it gets
+# Open Expenses on the page instead (delete it first):
 #   maestro test -e EXPENSES=1 -e TEMPLATE=personal-finance apps/mobile/.maestro/setup.yaml
 appId: com.storelah.app
 name: Set up a template
@@ -24,6 +25,24 @@ tags: [setup]
       - extendedWaitUntil:
           visible: "What's your salary?"
           timeout: 10000
+      # The currency, under the salary (round 64): ringgit first. Picking Singapore dollars changes the row, then back to
+      # ringgit, so the seeded account stays in RM.
+      - assertVisible: "Currency.*"
+      - assertVisible: ".*RM · Malaysian ringgit.*"
+      - tapOn:
+          id: "setup-currency-row"
+      - assertVisible:
+          id: "currency-sheet"
+      - tapOn:
+          id: "currency-SGD"
+      - assertVisible: ".*S\\$ · Singapore dollar.*"
+      - tapOn:
+          id: "setup-currency-row"
+      - assertVisible:
+          id: "currency-sheet"
+      - tapOn:
+          id: "currency-MYR"
+      - assertVisible: ".*RM · Malaysian ringgit.*"
       # Too little is refused in words, and Next stays off.
       - tapOn:
           id: "key-4"

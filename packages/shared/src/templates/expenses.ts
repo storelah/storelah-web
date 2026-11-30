@@ -7,6 +7,7 @@
  * src/lib/templates/defaults.ts. Here because the tests of this package and the phone read it too. Nothing that runs on
  * the phone imports it: it reaches an app as a template, through the API.
  */
+import { CURRENCY_CODES, DEFAULT_CURRENCY } from "../money/currency";
 import type { HomeCardConfig, NotifyConfig } from "../notify/rules";
 import { NOTE_MAX, type TemplateSpec } from "./spec";
 
@@ -565,7 +566,7 @@ export const EXPENSES_V2: TemplateSpec = {
       { table: "plan", row: { from: "$engine.firstStart", keep: "$answers.keep" } },
     ],
     steps: [
-      { id: "salary", kind: "money", answer: "salary", title: "What's your salary?", sub: "What lands in your account each month.", hint: "After EPF and tax.", min: 500, max: 100000 },
+      { id: "salary", kind: "money", answer: "salary", title: "What's your salary?", sub: "What lands in your account each month.", hint: "After EPF and tax.", min: 500, max: 100000, currency: { answer: "currency", choices: [...CURRENCY_CODES], default: DEFAULT_CURRENCY } },
       { id: "payday", kind: "dayWheel", answer: "payday", title: "When does it come in?" },
       {
         id: "commits",

@@ -24,7 +24,7 @@ export function TilesBlock({ node }: BlockProps) {
           <View key={t.label} style={styles.tile} testID={`tile-${t.label}`}>
             <Text style={styles.label}>{t.label}</Text>
             <Text style={[styles.figure, over ? styles.over : null]} numberOfLines={1} tabular>
-              {formatValue(valueOf(written, scope), t.format)}
+              {formatValue(valueOf(written, scope), t.format, scope.currency)}
             </Text>
             {t.caption ? <Text style={styles.caption}>{plainText(t.caption, scope)}</Text> : null}
           </View>

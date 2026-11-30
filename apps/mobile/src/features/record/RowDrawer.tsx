@@ -42,6 +42,7 @@ import { Cta, Hint } from "@/features/setup/parts";
 import { failureText } from "@/lib/api/client";
 import type { AppBundle } from "@/lib/api/queries/apps";
 import { useMoneyFacts, useNumbers } from "@/lib/api/queries/money";
+import { CurrencyContext, currencyOfApp, useCurrency } from "@/lib/currency";
 import { useAddRecord, useDeleteRecords, useRestoreRecords, useUpdateRecord } from "@/lib/api/queries/records";
 import { useRecordRow, type TableRow } from "@/lib/api/queries/rows";
 import { useSession } from "@/lib/auth/session";
@@ -139,43 +140,49 @@ export function RowDrawer({
   const slug = bundle.app.slug;
   const money = useMoneyFacts(slug, { enabled: !!config?.engine });
   const facts = money.data ?? null;
+  // Its amounts in the app's currency (round 64), wherever it's opened from.
+  const currency = currencyOfApp(facts?.state, bundle.collections);
   if (!data) return null;
   const cols = listCols(bundle, col);
   const lists = cols ? { cols, data: tables } : null;
   if (target.kind === "add") {
     return (
-      <EntrySheet
-        slug={slug}
-        col={col}
-        data={data}
-        today={bundle.today}
-        facts={facts}
-        lists={lists}
-        preset={target.preset}
-        onClose={onClose}
-        onAdded={onAdded}
-      />
+      <CurrencyContext.Provider value={currency}>
+        <EntrySheet
+          slug={slug}
+          col={col}
+          data={data}
+          today={bundle.today}
+          facts={facts}
+          lists={lists}
+          preset={target.preset}
+          onClose={onClose}
+          onAdded={onAdded}
+        />
+      </CurrencyContext.Provider>
     );
   }
   return (
-    <RowSheet
-      key={target.id}
-      slug={slug}
-      app={bundle.app.name}
-      col={col}
-      tables={tables}
-      id={target.id}
-      today={bundle.today}
-      facts={facts}
-      canEdit={canEdit}
-      config={config}
-      lists={lists}
-      factsFailed={money.isError}
-      onRetry={() => void money.refetch()}
-      onClose={onClose}
-      onDone={onDone}
-      onSettings={onSettings}
-    />
+    <CurrencyContext.Provider value={currency}>
+      <RowSheet
+        key={target.id}
+        slug={slug}
+        app={bundle.app.name}
+        col={col}
+        tables={tables}
+        id={target.id}
+        today={bundle.today}
+        facts={facts}
+        canEdit={canEdit}
+        config={config}
+        lists={lists}
+        factsFailed={money.isError}
+        onRetry={() => void money.refetch()}
+        onClose={onClose}
+        onDone={onDone}
+        onSettings={onSettings}
+      />
+    </CurrencyContext.Provider>
   );
 }
 
@@ -496,6 +503,7 @@ function EntrySheet({
   /** A new row was saved, to the table of this key. */
   onAdded?: (table: string) => void;
 }) {
+  const currency = useCurrency();
   const [listKey, setListKey] = useState(col.key);
   const target = lists?.cols.find((c) => c.key === listKey) ?? col;
   const data = lists?.data[listKey] ?? own;
@@ -542,7 +550,9 @@ function EntrySheet({
         if (value === "" || !Number.isFinite(n) || n > most || (f.min == null ? n <= 0 : n < least))
           return {
             field: f.field,
-            text: f.int ? "Enter an amount in ringgit." : `Enter an amount up to RM ${most.toLocaleString("en")}.`,
+            text: f.int
+              ? `Enter an amount in ${currency.unit}.`
+              : `Enter an amount up to ${currency.prefix}${most.toLocaleString("en")}.`,
           };
       } else if (field?.type === "date") {
         // A to-do's day may be left out.

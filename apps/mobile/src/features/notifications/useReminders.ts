@@ -108,7 +108,7 @@ export function useReminders(): Reminders {
     }));
     const money = engines.flatMap((a, i) => {
       const f = facts[i];
-      return f ? [{ appSlug: a.slug, appName: a.name, commitments: f.commitments }] : [];
+      return f ? [{ appSlug: a.slug, appName: a.name, commitments: f.commitments, currency: f.state.currency }] : [];
     });
     return upCards(todos, money, today, meta);
   }, [none, today, rowsRead, waiting, apps, open, engines, facts, meta]);

@@ -606,6 +606,8 @@ export const MoneyFacts = Type.Object({
       }),
     ),
     moved: Type.Record(Type.String(), Day),
+    // The currency setup picked (money/currency.ts); absent is ringgit
+    currency: Type.Optional(Type.String({ maxLength: 8 })),
   }),
   sources: Type.Array(
     Type.Object({

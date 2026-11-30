@@ -119,13 +119,15 @@ export type IconProps = {
   name: IconName;
   size?: number;
   tone?: Tone;
+  /** A colour outside the tones, which wins over `tone`: the brand's ink on a pick list's tick. */
+  color?: string;
   /** Its stroke; by default `iconStroke(size)`. */
   strokeWidth?: number;
   /** Only for an icon that carries meaning on its own; icons beside a label stay hidden from assistive tech. */
   accessibilityLabel?: string;
 };
 
-export function Icon({ name, size = ICON_SIZE, tone = "ink", strokeWidth, accessibilityLabel }: IconProps) {
+export function Icon({ name, size = ICON_SIZE, tone = "ink", color, strokeWidth, accessibilityLabel }: IconProps) {
   const theme = useAppTheme();
   const ink = useInk();
   const labelled = accessibilityLabel != null;
@@ -134,7 +136,7 @@ export function Icon({ name, size = ICON_SIZE, tone = "ink", strokeWidth, access
       icon={ICONS[name]}
       size={size}
       strokeWidth={strokeWidth ?? iconStroke(size)}
-      color={toneColor(tone, theme, ink)}
+      color={color ?? toneColor(tone, theme, ink)}
       accessible={labelled}
       accessibilityRole={labelled ? "image" : undefined}
       accessibilityLabel={accessibilityLabel}

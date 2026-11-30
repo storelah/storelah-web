@@ -23,10 +23,10 @@
  * (`row`): a short title on the left and the when or how much on the right ("Over plan so far … RM 108", "Call Mum …
  * Due today, 8 pm").
  */
-import { formatValue } from "../blocks/bind";
 import { localDayOf } from "../clock";
 import { WEEKDAYS } from "../format";
 import { DUE_WHEN_WORDS } from "../logs/notification";
+import { AMOUNT_PATTERN, senText } from "../money/currency";
 import type { TodayValues } from "../money/values";
 import { leadDayTime, restyleWhen } from "../day-first";
 import { addDays, type Ymd } from "../money/ymd";
@@ -52,7 +52,8 @@ export type UpNextLine = {
 export type UpNextTick = { recordId: string; collectionId: string; field: string };
 
 /** A money app and its figures for today, in sen, as the engine gives them. */
-export type UpNextMoney = { appSlug: string; appName: string; now: TodayValues };
+/** A money app's figures for today, and its currency (its engine state's; ringgit when left out). */
+export type UpNextMoney = { appSlug: string; appName: string; now: TodayValues; currency?: string | null };
 
 export type UpNextItem = {
   /** The same from read to read: what a reminder hides it by. */
@@ -89,11 +90,10 @@ export const NEAR_LIMIT = 0.75;
 /** Over by more than this, in sen, it's over; less is "hit": a few sen past doesn't read as over. */
 const OVER_BY = 50;
 
-const rmShort = (sen: number) => formatValue(sen / 100, "rmShort");
-const rmWhole = (sen: number) => formatValue(sen / 100, "rm");
-
 /** What a money app adds to Up next today: its day against today's limit, and its pay month against the plan. */
-export function moneyItems({ appSlug, appName, now }: UpNextMoney): UpNextItem[] {
+export function moneyItems({ appSlug, appName, now, currency }: UpNextMoney): UpNextItem[] {
+  const rmShort = (sen: number) => senText(sen, { currency, style: "short" });
+  const rmWhole = (sen: number) => senText(sen, { currency, style: "whole" });
   const item = (key: string, title: string, badge: string, row: UpNextRow, late = false, meta = ""): UpNextItem => ({
     key: `${appSlug}:${key}`,
     appSlug,
@@ -171,7 +171,7 @@ export function lineMeta(line: Pick<UpNextLine, "kind" | "when" | "detail" | "do
 
 const lowerFirst = (words: string) => words.charAt(0).toLowerCase() + words.slice(1);
 /** A subject that ends in its amount ("Netflix RM 55"): the name, then the amount. */
-const AMOUNT_LAST = /^(.*\S) (-?RM [\d,.]+)$/;
+const AMOUNT_LAST = new RegExp(`^(.*\\S) (${AMOUNT_PATTERN})$`);
 
 /**
  * A line as the messages sheet's row (board v63): a to-do's title with "Overdue, 13th Nov", "Due today, 8 pm", "Due

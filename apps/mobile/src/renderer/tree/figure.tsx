@@ -18,8 +18,9 @@ export function FigureBlock({ node }: BlockProps) {
   const { value: written } = node;
   const raw = valueOf(written, scope);
   const shown = node.abs && typeof raw === "number" ? Math.abs(raw) : raw;
-  const figure = formatValue(shown, node.format as string);
-  const was = node.was === undefined ? "" : formatValue(valueOf(node.was, scope), node.format as string);
+  const figure = formatValue(shown, node.format as string, scope.currency);
+  const was =
+    node.was === undefined ? "" : formatValue(valueOf(node.was, scope), node.format as string, scope.currency);
   const caption = over && node.overCaption ? node.overCaption : node.caption;
   const words = caption ? (
     <Text style={[styles.caption, node.dotted ? DOTTED : null]}>{plainText(String(caption), scope)}</Text>

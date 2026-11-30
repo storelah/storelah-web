@@ -17,10 +17,12 @@ import { Pressable, StyleSheet, View } from "react-native";
 
 import { fillText, formatValue, resolve, type BindScope } from "@storelah/shared/blocks/bind";
 import type { BlockRow } from "@storelah/shared/records/component-data";
+import { currencyOf } from "@storelah/shared/money/currency";
 import { dayWord, type MonthDay } from "@storelah/shared/money/ymd";
 import { moneyTotalWords } from "@storelah/shared/render/calendar";
 import { shownValue, type TableField } from "@storelah/shared/templates/data-view";
 
+import { CurrencyContext } from "@/lib/currency";
 import { Text } from "@/ui/Text";
 import { COLORS, FONTS, SECONDARY_TEXT, useCalendarInk } from "@/ui/tokens";
 
@@ -159,12 +161,13 @@ function CommitCard({
   total: string;
 }) {
   const sum = items.reduce((n, { item }) => n + Math.abs(item.amount), 0);
+  const currency = useContext(CurrencyContext);
   return (
     <View style={styles.card} testID="day-commitments">
       <View style={[styles.bought, styles.boughtAll]}>
         {items.map(({ item, key }, i) => {
           const shown = open === key;
-          const amount = formatValue(Math.abs(item.amount), "rmShort");
+          const amount = formatValue(Math.abs(item.amount), "rmShort", currency);
           const last = i === items.length - 1;
           return (
             <View key={key}>
@@ -204,12 +207,12 @@ function CommitCard({
           );
         })}
       </View>
-      <View style={styles.total} accessible accessibilityLabel={`${total}, ${formatValue(sum, "rmShort")}`}>
+      <View style={styles.total} accessible accessibilityLabel={`${total}, ${formatValue(sum, "rmShort", currency)}`}>
         <Text style={styles.totalWords}>{total}</Text>
         <View style={styles.amount}>
           <Sign tone="commit" plus={false} size={18} />
           <Text style={styles.totalWords} tabular testID="day-commitments-total">
-            {formatValue(sum, "rmShort")}
+            {formatValue(sum, "rmShort", currency)}
           </Text>
         </View>
       </View>
@@ -231,6 +234,7 @@ function ItemCard({
   shown: boolean;
 }) {
   const out = item.type === "out";
+  const currency = useContext(CurrencyContext);
   return (
     <View style={styles.card}>
       <Pressable
@@ -249,11 +253,11 @@ function ItemCard({
             <Sign tone={out ? "commit" : "in"} plus={!out && item.amount > 0} size={18} />
             {out || shown ? (
               <Text style={styles.words} tabular>
-                {formatValue(Math.abs(item.amount), "rmShort")}
+                {formatValue(Math.abs(item.amount), "rmShort", currency)}
               </Text>
             ) : (
               <>
-                <Text style={styles.words}>RM</Text>
+                <Text style={styles.words}>{currencyOf(currency).symbol}</Text>
                 <HiddenBar size="small" />
               </>
             )}
@@ -306,13 +310,15 @@ function DayInSheet({ node }: BlockProps) {
   );
 }
 
-/** A money row's amount: shown with its sign, or "RM" and the bar behind the eye. */
+/** A money row's amount: shown with its sign, or the currency's symbol ("RM", "S$") and the bar behind the eye. */
 function MoneyIn({ amount, shown, total = false }: { amount: number; shown: boolean; total?: boolean }) {
+  const currency = useContext(CurrencyContext);
   const minus = amount < 0 ? "−" : "";
-  if (shown) return <SheetAmount total={total}>{`${minus}${formatValue(Math.abs(amount), "rmShort")}`}</SheetAmount>;
+  if (shown)
+    return <SheetAmount total={total}>{`${minus}${formatValue(Math.abs(amount), "rmShort", currency)}`}</SheetAmount>;
   return (
     <>
-      <SheetAmount total={total}>{`${minus}RM`}</SheetAmount>
+      <SheetAmount total={total}>{`${minus}${currencyOf(currency).symbol}`}</SheetAmount>
       <HiddenBar size="small" />
     </>
   );
@@ -368,7 +374,7 @@ function SheetDay({ node, day, scope, leave }: BlockProps & { day: Day; scope: B
     ));
   const inTotal = ins.reduce((n, { item }) => n + item.amount, 0);
   const outTotal = outs.reduce((n, { item }) => n + Math.abs(item.amount), 0);
-  const hidden = (amount: number) => (shown ? formatValue(amount, "rmShort") : "amount hidden");
+  const hidden = (amount: number) => (shown ? formatValue(amount, "rmShort", scope.currency) : "amount hidden");
   const moneyWords = moneyTotalWords(
     ins.map(({ item }) => ({ salary: item.salary === true || item.about?.salary === true })),
     String(node.salaryTotal ?? node.moneyTotal ?? ""),
@@ -400,15 +406,15 @@ function SheetDay({ node, day, scope, leave }: BlockProps & { day: Day; scope: B
           {itemRows(
             outs,
             (item) => (
-              <SheetAmount>{formatValue(Math.abs(item.amount), "rmShort")}</SheetAmount>
+              <SheetAmount>{formatValue(Math.abs(item.amount), "rmShort", scope.currency)}</SheetAmount>
             ),
-            (item) => formatValue(Math.abs(item.amount), "rmShort"),
+            (item) => formatValue(Math.abs(item.amount), "rmShort", scope.currency),
           )}
           <SheetTotal
             dot={ink.dots.commit}
             words={String(node.commitTotal ?? "")}
-            amount={<SheetAmount total>{formatValue(outTotal, "rmShort")}</SheetAmount>}
-            label={`${String(node.commitTotal ?? "")}, ${formatValue(outTotal, "rmShort")}`}
+            amount={<SheetAmount total>{formatValue(outTotal, "rmShort", scope.currency)}</SheetAmount>}
+            label={`${String(node.commitTotal ?? "")}, ${formatValue(outTotal, "rmShort", scope.currency)}`}
             testID="day-commitments-total"
           />
         </SheetCard>
@@ -439,8 +445,8 @@ function SheetDay({ node, day, scope, leave }: BlockProps & { day: Day; scope: B
           <SheetTotal
             dot={ink.dots.spend}
             words={String(node.total ?? "")}
-            amount={<SheetAmount total>{formatValue(day.spent, "rmShort")}</SheetAmount>}
-            label={`${String(node.total ?? "")}, ${formatValue(day.spent, "rmShort")}`}
+            amount={<SheetAmount total>{formatValue(day.spent, "rmShort", scope.currency)}</SheetAmount>}
+            label={`${String(node.total ?? "")}, ${formatValue(day.spent, "rmShort", scope.currency)}`}
             testID="day-spent-total"
           />
         </SheetCard>
@@ -509,13 +515,13 @@ function DayList({ node, day, scope }: BlockProps & { day: Day; scope: BindScope
           <View
             style={styles.total}
             accessible
-            accessibilityLabel={`${String(node.total)}, ${formatValue(day.spent, "rmShort")}`}
+            accessibilityLabel={`${String(node.total)}, ${formatValue(day.spent, "rmShort", scope.currency)}`}
           >
             <Text style={styles.totalWords}>{String(node.total)}</Text>
             <View style={styles.amount}>
               <Sign tone="spend" plus={false} size={18} />
               <Text style={styles.totalWords} tabular testID="day-spent-total">
-                {formatValue(day.spent, "rmShort")}
+                {formatValue(day.spent, "rmShort", scope.currency)}
               </Text>
             </View>
           </View>
@@ -534,7 +540,7 @@ function DayList({ node, day, scope }: BlockProps & { day: Day; scope: BindScope
               <View style={styles.amount}>
                 <Sign tone="spend" plus={false} size={18} />
                 <Text style={styles.words} tabular>
-                  {formatValue(day.spent, "rmShort")}
+                  {formatValue(day.spent, "rmShort", scope.currency)}
                 </Text>
               </View>
               {spent ? (

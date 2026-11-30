@@ -6,6 +6,7 @@
 import { clockTime } from "../format";
 import { commitmentUntil, fullDay, planUntil, rm2 } from "../money/draft";
 import { shownOf } from "../money/calendar";
+import { currencyOf } from "../money/currency";
 import type { CommandFacts } from "../money/commands";
 import { isYes } from "../records/filters";
 import { dayWord, monthName } from "../money/ymd";
@@ -77,10 +78,16 @@ export function whenCell(date: unknown, time: unknown): string {
   return typeof time === "string" && time ? `${day}, ${clockTime(time)}` : day;
 }
 
-/** A stored value as a drawer or a list shows it on its own, out of its column: an amount with its "RM ". */
-export function shownValue(field: TableField, value: unknown): string {
+/**
+ * A stored value as a drawer or a list shows it on its own, out of its column: an amount with its currency's prefix (the
+ * field's own, else `currency`, else ringgit: "RM 12.50", "S$12.50"), after its "−".
+ */
+export function shownValue(field: TableField, value: unknown, currency?: string | null): string {
   const shown = shownCell(field, value);
-  return field.type === "currency" && shown ? shown.replace(/^(−?)/, "$1RM ") : shown;
+  if (field.type !== "currency" || !shown) return shown;
+  const own = field.options?.currency;
+  const prefix = currencyOf(typeof own === "string" ? own : currency).prefix;
+  return shown.replace(/^(−?)/, `$1${prefix}`);
 }
 
 const COMPUTED_LABEL = { on: "On", until: "Until", shown_from: "From" } as const;
@@ -102,7 +109,11 @@ function columnLabel(column: DataColumn, fields: readonly TableField[]): string 
   if ("computed" in column) return column.label ?? COMPUTED_LABEL[column.computed];
   if ("meta" in column) return column.label ?? "Added by";
   if ("when" in column) return column.label ?? WHEN_LABEL;
-  return column.label ?? fields.find((f) => f.key === column.field)?.label ?? column.field;
+  const field = fields.find((f) => f.key === column.field);
+  const label = column.label ?? field?.label ?? column.field;
+  // An amount's column names its field's currency (`poc.html` v88 `Amount (${curOf().sym})`): "Amount (S$)".
+  const own = field?.type === "currency" ? field.options?.currency : undefined;
+  return typeof own === "string" ? label.replace(/\(RM\)$/, `(${currencyOf(own).symbol})`) : label;
 }
 
 const isNumeric = (field: TableField | undefined) => field?.type === "currency" || field?.type === "number";

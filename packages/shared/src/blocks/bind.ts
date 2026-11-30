@@ -8,13 +8,16 @@
  *  - A condition: a reference, `{ not }`, `{ all }`, or `{ value, op, than }`.
  *  - A value: a reference, a number, or one arithmetic step `{ op, a, b }` (division by zero gives 0).
  *
- * Money arrives in ringgit (the server converts the engine's sen), so every format reads ringgit.
+ * Money arrives in major units (the server converts the engine's sen), and each money format writes its app's currency
+ * (`../money/currency.ts`), which a scope carries as `currency`: Malaysian ringgit when it has none.
  */
+import { moneyText } from "../money/currency";
 import { dayMonth, dayWord, monthName, monthShort } from "../money/ymd";
 import type { Format, Scope } from "./catalogue";
 import { SCOPES } from "./catalogue";
 
-export type BindScope = Partial<Record<Scope, unknown>>;
+/** What a card binds with: its scopes, and the app's currency code (`currency`, reserved: never a scope). */
+export type BindScope = Partial<Record<Scope, unknown>> & { currency?: string | null };
 export type Ref = { scope: Scope; path: string[] };
 
 const isObject = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
@@ -112,24 +115,24 @@ export function holds(cond: unknown, scope: BindScope): boolean {
 
 const isYmd = (value: unknown): value is string => typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value);
 const whole = (n: number) => Math.round(n).toLocaleString("en");
-const cents = (n: number) => n.toLocaleString("en", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
 /**
- * A figure as the prototype shows it (`poc.html` rm, rm2, rmShort), each money format with its "RM ". A day reads "25 Oct"
- * (`dayMonth`), "15th November" (`ordinalMonth`) or "25th Oct" (`ordinalShort`).
+ * A figure as the prototype shows it (`poc.html` rm, rm2, rmShort), each money format with its currency's prefix ("RM ",
+ * "S$": `currency`, Malaysian ringgit when left out). A day reads "25 Oct" (`dayMonth`), "15th November" (`ordinalMonth`)
+ * or "25th Oct" (`ordinalShort`).
  */
-export function formatValue(value: unknown, format?: Format | string): string {
+export function formatValue(value: unknown, format?: Format | string, currency?: string | null): string {
   if (format === "dayMonth" && isYmd(value)) return dayMonth(value);
   if (format === "ordinalMonth" && isYmd(value)) return `${dayWord(Number(value.slice(8, 10)))} ${monthName(value)}`;
   if (format === "ordinalShort" && isYmd(value)) return `${dayWord(Number(value.slice(8, 10)))} ${monthShort(value)}`;
   if (typeof value !== "number" || !Number.isFinite(value)) return value == null ? "" : String(value);
   switch (format) {
     case "rm":
-      return `RM ${whole(value)}`;
+      return moneyText(value, { currency, style: "whole" });
     case "rm2":
-      return `RM ${cents(value)}`;
+      return moneyText(value, { currency, style: "cents" });
     case "rmShort":
-      return `RM ${Math.abs(value - Math.round(value)) < 0.005 ? whole(value) : cents(value)}`;
+      return moneyText(value, { currency, style: "short" });
     case "percent":
       return `${Math.round(value * 100)}%`;
     case "number":
@@ -147,7 +150,7 @@ export type Segment = { text: string; bold: boolean };
 /** Text with its holes filled, split at `**` into plain and bold runs. */
 export function fillText(text: string, scope: BindScope): Segment[] {
   const filled = text.replace(/\{([a-z]+(?:\.[A-Za-z][A-Za-z0-9_]*)*)(?:\|([A-Za-z0-9]+))?\}/g, (_, path: string, format?: string) =>
-    formatValue(resolve(`$${path}`, scope), format),
+    formatValue(resolve(`$${path}`, scope), format, scope.currency),
   );
   return filled
     .split("**")
@@ -172,5 +175,5 @@ export function bindSummary(
   const over = summary.overIf !== undefined && holds(summary.overIf, scope);
   const v = valueOf(summary.figure, scope);
   const shown = typeof v === "number" && over ? Math.abs(v) : v;
-  return { figure: formatValue(shown, summary.format), caption: plainText(over && summary.overCaption ? summary.overCaption : summary.caption, scope), over };
+  return { figure: formatValue(shown, summary.format, scope.currency), caption: plainText(over && summary.overCaption ? summary.overCaption : summary.caption, scope), over };
 }
