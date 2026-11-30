@@ -145,7 +145,8 @@ tags: [todo]
 - tapOn:
     id: "row-preview-edit"
 - extendedWaitUntil:
-    visible: "Edit to-do"
+    visible:
+      id: "row-sheet-edit"
     timeout: 5000
 - tapOn:
     id: "row-drawer-close"

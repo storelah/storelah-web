@@ -261,16 +261,18 @@ tags: [data]
       - takeScreenshot: SIM-HOME-preview
       - tapOn:
           id: "row-preview-edit"
+      # The card's band reads Cancel | Expenses | Done (board v93); Cancel is row-drawer-close.
       - extendedWaitUntil:
-          visible: "Edit spend"
+          visible:
+            id: "row-sheet-edit"
           timeout: 5000
-      - assertVisible:
-          id: "row-sheet-edit"
+      - assertVisible: "Cancel"
       - waitForAnimationToEnd
       - takeScreenshot: SIM-HOME-drawer
       - tapOn:
           point: "50%, 4%"
-      - assertVisible: "Edit spend"
+      - assertVisible:
+          id: "row-sheet-edit"
       - tapOn:
           id: "row-drawer-close"
       - extendedWaitUntil:

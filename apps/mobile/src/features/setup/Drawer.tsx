@@ -124,6 +124,7 @@ export function Drawer({
   toast = false,
   reach = 0,
   foot,
+  band,
   testID,
 }: {
   title: string;
@@ -158,6 +159,8 @@ export function Drawer({
    * above it, and the form scrolls while these stay in sight. At rest they sit where the form's last children would.
    */
   foot?: ReactNode;
+  /** In place of its head: a row's form in its preview's card heads it with the preview's band (Cancel, Done). */
+  band?: ReactNode;
   testID: string;
 }) {
   const inShell = useContext(InShell);
@@ -165,33 +168,35 @@ export function Drawer({
   const inCard = useFloatCard() !== null;
   const content = (
     <View
-      style={[styles.content, read ? styles.reading : null, inCard ? styles.inCard : null]}
+      style={[styles.content, read ? styles.reading : null, inCard && !band ? styles.inCard : null]}
       testID={inShell ? testID : undefined}
     >
       {inCard ? null : <View style={styles.grab} />}
-      <View style={styles.head}>
-        <View style={styles.heading}>
-          <Text
-            style={[FLOW_TEXT.question, read ? styles.readTitle : null, small ? styles.smallTitle : null]}
-            numberOfLines={2}
-            accessibilityRole="header"
-          >
-            {title}
-          </Text>
-          {sub ? <Text style={styles.sub}>{sub}</Text> : null}
+      {band ?? (
+        <View style={styles.head}>
+          <View style={styles.heading}>
+            <Text
+              style={[FLOW_TEXT.question, read ? styles.readTitle : null, small ? styles.smallTitle : null]}
+              numberOfLines={2}
+              accessibilityRole="header"
+            >
+              {title}
+            </Text>
+            {sub ? <Text style={styles.sub}>{sub}</Text> : null}
+          </View>
+          {closes ? (
+            <PressableScale
+              onPress={onClose}
+              accessibilityRole="button"
+              accessibilityLabel={closeLabel ?? "Close"}
+              style={[styles.close, small ? styles.smallClose : null]}
+              testID={`${testID}-close`}
+            >
+              <Icon name="close" size={16} tone="ink2" />
+            </PressableScale>
+          ) : null}
         </View>
-        {closes ? (
-          <PressableScale
-            onPress={onClose}
-            accessibilityRole="button"
-            accessibilityLabel={closeLabel ?? "Close"}
-            style={[styles.close, small ? styles.smallClose : null]}
-            testID={`${testID}-close`}
-          >
-            <Icon name="close" size={16} tone="ink2" />
-          </PressableScale>
-        ) : null}
-      </View>
+      )}
       <ScrollView
         style={[styles.scroll, reach ? { marginLeft: -reach } : null]}
         contentContainerStyle={[styles.body, reach ? { paddingLeft: reach } : null]}

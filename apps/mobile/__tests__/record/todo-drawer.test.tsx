@@ -271,7 +271,7 @@ test("a to-do opens as its preview: To-do's band, its tick and title, its badges
   const badges = within(screen.getByTestId("row-preview-badges"));
   expect(badges.getAllByText(/./).map((t) => t.props.children)).toEqual(["Due today, 8 pm", "Personal"]);
   expect(screen.queryByTestId("row-preview-extra")).toBeNull();
-  expect(screen.queryByText("Edit to-do")).toBeNull();
+  expect(screen.queryByLabelText(/^Edit to-do/)).toBeNull();
   fireEvent.press(screen.getByText("Show more"));
   expect(screen.queryByText(/Saved in/)).toBeNull();
   expect(screen.getByText("Added: 10 min ago")).toBeTruthy();
@@ -323,12 +323,12 @@ test("Edit turns the card into its form in place; its ✕ and Save come back to 
   // The form is the same floating card, not a drawer (board v93, rounds 47 and 58), and no grab handle.
   expect(StyleSheet.flatten(screen.getByTestId("row-sheet").props.style)).toMatchObject({ borderRadius: 28 });
   expect(screen.getByTestId("row-sheet-edit")).toBeTruthy();
-  expect(screen.getByText("Edit to-do")).toBeTruthy();
+  expect(screen.getByLabelText(/^Edit to-do/)).toBeTruthy();
   expect(screen.queryByTestId("row-preview")).toBeNull();
   // While it's edited the dimmed page doesn't close it.
   fireEvent.press(screen.getByTestId("row-sheet-scrim", { includeHiddenElements: true }));
   expect(onClose).not.toHaveBeenCalled();
-  fireEvent.press(screen.getByLabelText("Back"));
+  fireEvent.press(screen.getByLabelText("Cancel"));
   expect(screen.getByTestId("row-preview")).toBeTruthy();
   expect(screen.getByTestId("row-preview-extra")).toBeTruthy();
   expect(onClose).not.toHaveBeenCalled();
@@ -439,7 +439,7 @@ test("the preview's tick ticks it, as every tick does, and shows it done at once
 test("Edit to-do moves it to the list picked, a Personal one to Work as a Task, and says Saved", async () => {
   const onClose = draw("personal", { kind: "row", id: "p1" });
   await edit();
-  expect(await screen.findByText("Edit to-do")).toBeTruthy();
+  expect(await screen.findByLabelText(/^Edit to-do/)).toBeTruthy();
   expect(screen.getByDisplayValue("Call Mum")).toBeTruthy();
   expect(screen.getByLabelText("Due date, Sun, 15 Nov, 8:00 pm")).toBeTruthy();
   pick("row-list", "work");
@@ -540,13 +540,13 @@ test("a move keeps its drawer on the to-do while it's saved: it never says it's 
   callMum.data = { what: "Call Mum", date: "2026-11-15", time: "20:00", done: false };
   const onClose = draw("personal", { kind: "row", id: "p1" });
   await edit();
-  await screen.findByText("Edit to-do");
+  await screen.findByLabelText(/^Edit to-do/);
   const answer = holdPatch();
   pick("row-list", "work");
   fireEvent.press(screen.getByTestId("row-save"));
   await waitFor(() => expect(sent()).toHaveLength(1));
   // The row has left Personal's pages, and the drawer is still the form being saved, looking for nothing.
-  expect(screen.getByText("Edit to-do")).toBeTruthy();
+  expect(screen.getByLabelText(/^Edit to-do/)).toBeTruthy();
   expect(screen.queryByTestId("row-drawer-missing")).toBeNull();
   expect(screen.queryByTestId("row-drawer-loading")).toBeNull();
   await act(async () => answer(200, { ok: true, id: "p1" }));
@@ -562,7 +562,7 @@ test("a move the server refuses keeps what was typed, and says why", async () =>
   callMum.data = { what: "Call Mum", date: "2026-11-15", time: "20:00", done: false };
   const onClose = draw("personal", { kind: "row", id: "p1" });
   await edit();
-  await screen.findByText("Edit to-do");
+  await screen.findByLabelText(/^Edit to-do/);
   const answer = holdPatch();
   fireEvent.changeText(screen.getByTestId("row-what"), "Call Mum and Dad");
   pick("row-list", "work");

@@ -125,9 +125,9 @@ test("an entry a page read already holds opens at once as its preview, with noth
   expect(screen.queryByText(/Saved in/)).toBeNull();
   // A time she can't change, relative to now (R44 §3): more than six days ago, its date and time.
   expect(screen.getByText("Last edited: 5 Nov, 12:00 pm")).toBeTruthy();
-  // Edit swaps the form in.
+  // Edit turns the card into its form, under the band: Cancel | Expenses | Done.
   fireEvent.press(screen.getByTestId("row-preview-edit"));
-  expect(screen.getByText("Edit spend")).toBeTruthy();
+  expect(screen.getByLabelText(/^Edit spend/)).toBeTruthy();
   expect(screen.getByDisplayValue("Roti")).toBeTruthy();
   expect(reads()).toEqual([]);
 });
@@ -172,7 +172,7 @@ test("money in previews its day as a badge, as a spend's, then who added it and 
   expect(screen.getByText("Added by: You")).toBeTruthy();
   expect(screen.queryByText(/Saved in/)).toBeNull();
   fireEvent.press(screen.getByTestId("row-preview-edit"));
-  expect(screen.getByText("Edit additional income")).toBeTruthy();
+  expect(screen.getByLabelText(/^Edit additional income/)).toBeTruthy();
 });
 
 test("a row the app added keeps its read-only sheet, with It was a different amount", async () => {

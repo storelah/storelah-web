@@ -5,8 +5,9 @@
 //
 // A typed row of a table with a `data.view` opens as its preview first (`poc.html` v70 viewSheet, RowPreview), the same
 // in every template. The preview floats (round 46b): a card grown out of the row that was tapped (DrawerShell `card`,
-// ui/FloatCard.tsx). Edit brings its edit form up from the bottom as a drawer, in the same shell, and the form's ✕ and
-// Save come back to the preview; the dimmed background closes either. A to-do's tick on the preview ticks it. A row
+// ui/FloatCard.tsx). Edit turns that card into its form in place (board v93, rounds 47, 48 and 58), under the preview's
+// band with Cancel and Done, and either comes back to the preview; the dimmed background closes the preview, never the
+// form being edited. A to-do's tick on the preview ticks it. A row
 // the app added and a locked row stay drawers.
 import { useRouter } from "expo-router";
 import { useState, type ComponentProps } from "react";
@@ -52,13 +53,14 @@ import { useNow } from "@/lib/now";
 import type { Collection } from "@/renderer/views";
 import { tintRows } from "@/store/tinted";
 import { Banner } from "@/ui/Banner";
+import { useFloatCard } from "@/ui/FloatCard";
 import { haptic } from "@/ui/haptics";
 import { EASE_OUT, KEEP_UNDER_REDUCE_MOTION } from "@/ui/motion";
 import { ShimmerBar, useShimmer } from "@/ui/SkeletonCard";
 import { useUpNextInk } from "@/ui/tokens";
 
 import { rowView } from "./preview";
-import { PreviewSkeleton, RowPreview } from "./RowPreview";
+import { Band, EditBar, PreviewSkeleton, RowPreview } from "./RowPreview";
 
 /** The add form, with `preset` values set (a To-do day sheet's date), or a row by its id. */
 export type DrawerTarget = { kind: "add"; preset?: Readonly<Record<string, string>> } | { kind: "row"; id: string };
@@ -427,6 +429,7 @@ function RowSheet({
             today={today}
             facts={facts}
             lists={lists}
+            app={app}
             onClose={onClose}
             onBack={back}
           />
@@ -496,6 +499,7 @@ function EntrySheet({
   facts,
   lists,
   preset,
+  app,
   onClose,
   onBack,
   onAdded,
@@ -504,6 +508,8 @@ function EntrySheet({
   col: Collection;
   data: TableData;
   row?: TableRow;
+  /** The app's name: in its preview's card the form takes the preview's band, Cancel | the name | Done. */
+  app?: string;
   today: Ymd;
   facts: CommandFacts | null;
   /** The app's lists, when `col` is one: its row may move between them. */
@@ -731,16 +737,13 @@ function EntrySheet({
   const rest = lead > 0 ? add.fields.slice(lead) : [];
   // The hint, Save and Delete sit under the form, so the keyboard never hides Save, nor what Save says when it can't
   // (Drawer `foot`): the prototype's hint is right above Save, after When.
+  // In its preview's card (board v93, rounds 47 and 48) the band's Done saves, so the foot holds the hint and Delete.
+  const inCard = useFloatCard() !== null && !!onBack && !!app;
+  const busy = create.isPending || update.isPending;
   const foot = (
     <>
       <Hint text={problem?.text ?? ""} bad testID="row-hint" />
-      <Cta
-        label="Save"
-        paper
-        loading={create.isPending || update.isPending}
-        onPress={() => void save()}
-        testID="row-save"
-      />
+      {inCard ? null : <Cta label="Save" paper loading={busy} onPress={() => void save()} testID="row-save" />}
       {row ? (
         <DeleteWord
           disabled={pending}
@@ -759,6 +762,19 @@ function EntrySheet({
       onClose={onBack ? () => onBack() : onClose}
       closeLabel={onBack ? "Back" : undefined}
       foot={foot}
+      band={
+        inCard ? (
+          <Band>
+            <EditBar
+              app={app ?? ""}
+              label={row ? add.editTitle : add.title}
+              busy={busy}
+              onCancel={() => onBack?.()}
+              onDone={() => void save()}
+            />
+          </Band>
+        ) : undefined
+      }
       testID="row-drawer"
     >
       {first.map(fieldView)}
