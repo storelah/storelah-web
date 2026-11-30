@@ -125,7 +125,10 @@ export const PAY_MONTH = {
   },
 };
 
-/** Today: what is left to spend today, or how far over it is (`poc.html` todayCard). Second on Home. */
+/**
+ * Today: what is left to spend today, or how far over it is (`poc.html` todayCard). Revision 9 leaves it out (board round
+ * 51: the poster on Home says it); kept for the revisions before, whose apps still hold it until they're upgraded.
+ */
 export const TODAY_CARD = {
   type: "blocks" as const,
   version: 1,
@@ -459,7 +462,8 @@ export const EXPENSES_V2: TemplateSpec = {
   // 8: v88's calendar (rounds 59 to 66): one title row with ‹ ›, "Heatmap | Activity", the plain grid with its date
   // marks, and the day picked in a sheet.
   // 9: board v93's pay month sentence (rounds 52 and 61 to 65): "This pay month [25 Oct – 24 Nov] you've spent
-  // [RM 806]", "You're on track", no ordinals and no full stops. Words only: an older build draws the same blocks.
+  // [RM 806]", "You're on track", no ordinals and no full stops; and no Today card (round 51: Home's poster says it).
+  // An older build draws the same blocks.
   revision: 9,
   layout: {
     fixed: true,
@@ -609,9 +613,9 @@ export const EXPENSES_V2: TemplateSpec = {
       { title: "How much I keep", sub: "{now.keepPct}% of what's left", path: ["keep", "when"] },
     ],
   },
+  // Board round 51: the Today card is gone from the app page, as the poster on Home says what's left today.
   components: [
     PAY_MONTH,
-    TODAY_CARD,
     DAILY_SPENDING,
     CALENDAR,
     SALARY_BREAKDOWN,

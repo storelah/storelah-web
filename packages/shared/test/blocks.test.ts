@@ -58,9 +58,9 @@ for (const card of [R2.PAY_MONTH, R2.TODAY_CARD, R2.DAILY_SPENDING, R2.CALENDAR]
   });
 }
 
-test("the Expenses fixture has the pay month and its four cards, and still passes the seed path", () => {
+test("the Expenses fixture has the pay month and its three cards (no Today since revision 9), and still passes the seed path", () => {
   const titles = EXPENSES_V2.components.filter((c) => c.type === "blocks").map((c) => c.title);
-  assert.deepEqual(titles, ["Pay month", "Today", "Daily spending", "Calendar", "Salary breakdown"]);
+  assert.deepEqual(titles, ["Pay month", "Daily spending", "Calendar", "Salary breakdown"]);
   assert.equal(EXPENSES_V2.revision, 9);
   const check = checkTemplateSpec(EXPENSES_V2);
   assert.ok(check.ok, check.ok ? "" : check.errors.join("\n"));
