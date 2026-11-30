@@ -1,7 +1,7 @@
 # To-do (docs/design/todo-template/README.md): Settings → Templates → To-do, whose page offers Use this template. It makes
 # the app as it is and lands on To-do's app page (`poc.html` td-use: Home's Shelf under it, no app Home page): the week
-# with today picked: revision 9's one-row strip with its list open under it, or revision 8's tiles folded under a head
-# whose chevron opens it ("Nothing planned" under its picture). A to-do added from Data
+# with today picked: revision 9's one-row strip with its list open under it ("You're free today" while it has none), or
+# revision 8's tiles folded under a head whose chevron opens it ("Nothing planned" under its picture). A to-do added from Data
 # with a time and no day is today's: Saved to Work, then it is on today's checklist on the Overview. Its tick says Done
 # with Undo, and Undo opens it again. A tap on it opens its preview (poc.html tdView, round 45): its due badge, "Due
 # today, 9 am", then Edit swaps in its form and the form's ✕ comes back. The page's back comes to the Shelf, where it
@@ -56,12 +56,14 @@ tags: [todo]
     commands:
       - tapOn:
           id: "day-head"
+# Revision 9: under the week's strip today has no head and never folds, and a day with nothing on it says it's free
+# (`FreeDay`), not "Nothing planned". The day-head tap above is for an older build's tiles.
 - scrollUntilVisible:
     element:
-      id: "todo-nothing"
+      id: "todo-day-free"
     direction: DOWN
     timeout: 10000
-- assertVisible: "Nothing planned"
+- assertVisible: "You're free today"
 - takeScreenshot: SIM-TODO-app
 - tapOn: "Data"
 - assertVisible:
