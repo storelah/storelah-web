@@ -215,10 +215,10 @@ highlight on its top edge.
 "This pay month [25 Oct – 24 Nov] you've spent [RM 806]", with no full stop after it (round 52: no summary
 sentence ends with one). Days are plain numbers, no ordinals. The dates are a grey chip (`--surface`, `--ink`),
 short, read out in full ("25 October to 24 November"), and open the start wheel, the field that moves this month's
-start. The amount is a grey chip too (`--surface`), its words in `--exp-ink`. It fits one line on a 393 px phone.
+start. The amount is a grey chip too (`--surface`), its words in `--exp-ink`. On a 393 px phone it wraps after the dates; a chip never breaks.
 Other months, with no full stops either: "October's pay month [..] you spent [RM 1,150]" and "December's pay month is
 [..]". This pay month only, a line of its own under it in the sentence's ink: "You're on track" while today's
-limit isn't below the plan's rate, else "RM 118 over plan so far", what was spent before today less what the days so
+limit isn't below the plan's rate, else "RM 108 over plan so far" (the board's 15 Nov clock), what was spent before today less what the days so
 far had at the plan's rate, in whole ringgit. There is no title, ⓘ or ‹ › of its own. It is one pay month for the
 whole page: a swipe on Daily spending's chart or the calendar, or the calendar's ‹ ›, moves the sentence and all the
 cards together, from the first pay month to 6 ahead, and clears a picked day.
@@ -381,8 +381,8 @@ filled field that darkens while typing, a red ring only on error.
 | Chart columns, Spent's planned zone, today's circle `--c-spent`, `--cal-accent` (`--b2`) | `#00b4d8` | `#00b4d8` |
 | Kept `--b3` | `#48cae4` | `#48cae4` |
 | Ring, by category `--b1` to `--b5` | `#03045e` `#00b4d8` `#48cae4` `#90e0ef` `#caf0f8` | `#caf0f8` `#00b4d8` `#48cae4` `#90e0ef` `#0077b6` |
-| Cyan's words on a light tint (the amount's chip, the reasoning's chips, the calendar's large date) `--exp-ink` | `#0077b6` | `--b1` |
-| "You're on track." and "RM 118 over plan so far." | `--ink` | `--ink` |
+| Cyan's words: the amount's chip (on `--surface`) and the reasoning's chips (on a light tint) `--exp-ink` | `#0077b6` | `--b1` |
+| "You're on track" and "RM 108 over plan so far" | `--ink` | `--ink` |
 | Activity's Money in dot `--cal-dot-in` | `#1a9150` | its own |
 | Activity's Spent dot `--cal-dot-spend` | `#0891b2` | its own |
 | Commitments: dot, key and bar `--cal-commit` | `#5b6472` | `#a1a1aa` |
