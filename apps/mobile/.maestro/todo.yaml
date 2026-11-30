@@ -37,9 +37,11 @@ tags: [todo]
     visible:
       id: "app-bar"
     timeout: 30000
+# The page's large title: the bar's own name (app-bar-title) only shows once the page scrolls. mobile-e2e-seed.ts's old
+# To-do app already holds the name, so on its account this one is "To-do 2".
 - assertVisible:
-    id: "app-bar-title"
-    text: "To-do"
+    id: "app-big-title"
+    text: "To-do( \\d+)?"
 - scrollUntilVisible:
     element:
       id: "day-head"

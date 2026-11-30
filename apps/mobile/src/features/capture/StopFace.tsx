@@ -1,6 +1,6 @@
-// The mic's faces (`poc.html` v70 .orb): a white disc in the middle of the dock, the same on every page and in the dark,
-// with the wave glyph in ink (the speak button's four bars, renderer/tree/icons.tsx WaveGlyph); recording after a tap it
-// is the stop button, a rounded ink square on the same disc. Decorative: the button around it carries the label ("Record", "Stop
+// The mic's faces (board v88 .orb, round 58): a brand blue disc in the middle of the dock, the same on every page and in
+// the dark, with the wave glyph in white (the speak button's four bars, renderer/tree/icons.tsx WaveGlyph); recording
+// after a tap it is the stop button, a rounded white square on the same disc. Decorative: the button around it carries the label ("Record", "Stop
 // and send").
 import type { ReactNode } from "react";
 import { StyleSheet, View } from "react-native";
@@ -16,7 +16,7 @@ const GLYPH = 44 / 52;
 const SQUARE = 16 / 52;
 const CORNER = 4 / 52;
 
-/** The white disc the mic is drawn on, with its faint lift. */
+/** The blue disc the mic is drawn on (`MIC.disc`), with no lift. */
 export function MicDisc({ size, children }: { size: number; children: ReactNode }) {
   return (
     <View
@@ -31,7 +31,7 @@ export function MicDisc({ size, children }: { size: number; children: ReactNode 
   );
 }
 
-/** The wave glyph in ink, in its whole drawing as the board's mic has it. */
+/** The wave glyph in white, in its whole drawing as the board's mic has it. */
 export function MicGlyph({ size }: { size: number }) {
   return (
     <View testID="dock-mic-glyph">
@@ -40,7 +40,7 @@ export function MicGlyph({ size }: { size: number }) {
   );
 }
 
-/** The stop button's face: a rounded ink square, fading in where the glyph was. */
+/** The stop button's face: a rounded white square, fading in where the glyph was. */
 export function StopFace({ size }: { size: number }) {
   const side = size * SQUARE;
   return (
@@ -57,7 +57,6 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     backgroundColor: MIC.disc,
-    boxShadow: MIC.shadow,
   },
   square: { backgroundColor: MIC.ink, borderCurve: "continuous" },
 });

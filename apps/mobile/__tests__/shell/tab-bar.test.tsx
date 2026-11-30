@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react-native";
 import { renderHook } from "@testing-library/react-native";
 import type { ReactNode } from "react";
 import { AccessibilityInfo, StyleSheet } from "react-native";
@@ -139,6 +139,16 @@ describe("FloatingTabBar", () => {
       nativeEvent: { actionName: "activate" },
     });
     expect(navigation.navigate).toHaveBeenCalledWith("notifications", undefined);
+  });
+
+  it("fills the current tab's glyph in its ink and leaves the other an outline (board v88, round 58)", async () => {
+    mockReduceTransparency(false);
+    render(<FloatingTabBar {...props(0).p} />);
+    await waitFor(() => expect(AccessibilityInfo.isReduceTransparencyEnabled).toHaveBeenCalled());
+    const glyph = (id: string) =>
+      within(screen.getByTestId(id)).UNSAFE_getAllByProps({ viewBox: "0 0 24 24" })[0].props;
+    expect(glyph("tab-apps")).toMatchObject({ fill: DOCK.light.on, stroke: DOCK.light.on });
+    expect(glyph("tab-notifications")).toMatchObject({ fill: "none", stroke: DOCK.light.icon });
   });
 
   // Apps always goes to Home's apps page (`poc.html` tab-apps, the founder's of 10 Nov).

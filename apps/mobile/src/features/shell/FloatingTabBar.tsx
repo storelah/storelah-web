@@ -237,11 +237,16 @@ const paperFade = (look: AppLook) => `linear-gradient(to bottom, ${look.paperCle
 const stackKey = (route: TabBarProps["state"]["routes"][number]): string | undefined =>
   (route.state as { key?: string } | undefined)?.key;
 
-/** The tabs' glyphs, the prototype's own (`poc.html` #tab-apps, #tab-notif): four rounded squares, and the bell. */
-function DockGlyph({ name, color }: { name: string; color: string }) {
+/**
+ * The tabs' glyphs, the prototype's own (`poc.html` #tab-apps, #tab-notif): four rounded squares, and the bell. The tab
+ * in front is filled in its ink, the other an outline (board v88, round 58: `.tb.on svg rect, .tb.on svg path { fill:
+ * currentColor }`), as iOS draws a selected tab.
+ */
+function DockGlyph({ name, color, filled }: { name: string; color: string; filled: boolean }) {
+  const fill = filled ? color : "none";
   if (name === "apps") {
     return (
-      <Svg width={22} height={22} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={2} strokeLinejoin="round">
+      <Svg width={22} height={22} viewBox="0 0 24 24" fill={fill} stroke={color} strokeWidth={2} strokeLinejoin="round">
         <Rect x={3} y={3} width={7.5} height={7.5} rx={2.4} />
         <Rect x={13.5} y={3} width={7.5} height={7.5} rx={2.4} />
         <Rect x={3} y={13.5} width={7.5} height={7.5} rx={2.4} />
@@ -254,7 +259,7 @@ function DockGlyph({ name, color }: { name: string; color: string }) {
       width={22}
       height={22}
       viewBox="0 0 24 24"
-      fill="none"
+      fill={fill}
       stroke={color}
       strokeWidth={1.7}
       strokeLinecap="round"
@@ -325,7 +330,7 @@ export function FloatingTabBar({
         >
           {/* The glyph's own box, so a mark on its corner can sit on it (the bell's). */}
           <View testID={`tab-${name}-glyph`}>
-            <DockGlyph name={name} color={focused ? look.on : look.icon} />
+            <DockGlyph name={name} color={focused ? look.on : look.icon} filled={focused} />
             {dot ? (
               <View
                 pointerEvents="none"
