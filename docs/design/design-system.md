@@ -134,8 +134,9 @@ poster opens its app, and the Messages sheet is gone.
 - **Four weights:** 400 for words, 500 for badges and labels, 600 for headings and values, and 700 only for page
   titles. (The phone embeds Geist up to 600, so its page titles are open: see the Expenses README.)
 - **Icon strokes:** 1.25 px for icons of 20 px and under, 1.5 px at 24 px (Phosphor Regular). Never under 1.
-- **Greys:** every grey fill is `--surface`, `#f6f6f7` (dark `#1f1f22`). `--surface-2`, `#ededef`, is only for
-  pressed states and the Templates tile's chevron disc.
+- **Greys:** every grey fill is `--surface`, `#f6f6f7` (dark `#1f1f22`). `--surface-2`, `#ededef` (dark `#2c2c30`), is only for
+  pressed states, the Templates tile's chevron disc, today's grey disc while another day is picked, and the in-place
+  edit's washed values (`.sv-ip .sv-w`).
 - **Shapes:**
   - Small buttons radius 10, buttons 12.
   - Posters 20, timeline cards 16, day-sheet cards 12.
@@ -148,8 +149,8 @@ poster opens its app, and the Messages sheet is gone.
   `#fff`, To-do `#3d1a00` / `#fff`). Round 63's comments give the reason: a grey pill reads 1.43:1 on To-do's amber.
 - **Date marks**, the same in every calendar, the week strip and the Notifications timeline: the day in focus is the
   soft Storelah blue disc, `--brand-tint` `#e8efff` with a `--brand-ink` `#185aff` number (dark `#16234a` with
-  `#6b97ff`; round 66, Radix Themes' soft variant). Today, while another day is picked, is a soft grey disc with a 600
-  number. Never borders or rings.
+  `#6b97ff`; round 66, Radix Themes' soft variant). Today, while another day is picked, is a soft grey disc (`--surface-2`;
+  the page colour on a shaded Heatmap or To-do cell) with a 600 number. Never borders or rings.
 - **The calendar spec** (Expenses' calendar and To-do's month): cells 48 tall, 4 px gaps, radius 8; weekdays 500 12/16
   in `--ink-3` with no fill; dates 500 13/16; days still to come in `--ink-3`. The head is a plain title (500 14/20:
   "25 Oct – 24 Nov", "November", "This week") with 32 px ‹ ›; no big date.
