@@ -348,6 +348,12 @@ const JobCard = memo(function JobCard({ card, onDismiss, reduced }: JobCardProps
   const outcome = reason ? `${status}. ${reason}` : status;
   const latest = useCardOutcome(card, outcome, onDismiss);
 
+  // The card as it is now, read when it moves on (its entries and words are set once it is saved).
+  const now = useRef(card);
+  useEffect(() => {
+    now.current = card;
+  });
+
   // Saved and green: rest so it can be read, then move on. On Home with this app's list in view it is set down in the
   // list and becomes its saved row; else it flies into its app (or lifts away when the app is not on screen). Both ends
   // are measured as it turns green, so it starts on time from where the card and its app really are.
@@ -365,7 +371,8 @@ const JobCard = memo(function JobCard({ card, onDismiss, reduced }: JobCardProps
     };
     // Into its poster on the Shelf: the chip is tossed, the card fades where it is.
     const drop = async (poster: BinTarget) => {
-      const ids = card.result?.capture.recordIds ?? [];
+      const saved = now.current;
+      const ids = saved.result?.capture.recordIds ?? [];
       const leave = () => dismiss(card.key, latest.current);
       if (reduced) {
         washRows(ids);
@@ -380,7 +387,7 @@ const JobCard = memo(function JobCard({ card, onDismiss, reduced }: JobCardProps
       if (!at || !aim || !mid || mid.x < 0 || mid.x > width || mid.y < 0 || mid.y > height) return fly();
       tossChip({
         key: card.key,
-        title: chipTitle(card),
+        title: chipTitle(saved),
         from: { x: at.x + WORDS_AT.x, y: at.y + WORDS_AT.y, width: 0, height: 0 },
         to: aim,
         onLand: () => {
