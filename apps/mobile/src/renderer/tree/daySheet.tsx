@@ -16,7 +16,7 @@ import { COLORS, FONTS, SECONDARY_TEXT } from "@/ui/tokens";
 
 import { useTree } from "./bind";
 import { sheetKey, stateKey, treeStore } from "./store";
-import { weekday } from "./todo";
+import { SHEET_TICK, weekday } from "./todo";
 
 /** "25 October": a day sheet's date, with no ordinal. */
 export const sheetDate = (date: string): string => `${Number(date.slice(8, 10))} ${monthName(date)}`;
@@ -71,6 +71,8 @@ export function DaySheet({
       sub={sheetDate(date)}
       small
       toast
+      // A To-do row's tick is pulled into the gutter; the scroll reaches as far, so its whole target takes a tap.
+      reach={SHEET_TICK.reach}
       onClose={onClose}
       testID={testID}
     >

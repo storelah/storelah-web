@@ -6,7 +6,7 @@
 // order with its empty words and "Add a to-do", a tick there saying Done (or why not) over the sheet; the week's name
 // alone.
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react-native";
-import { StyleSheet } from "react-native";
+import { StyleSheet, type ViewStyle } from "react-native";
 
 import type { BlocksConfig } from "@storelah/shared/registry/types/blocks";
 import { CALENDAR } from "@storelah/shared/templates/expenses";
@@ -23,7 +23,7 @@ import { freeWords } from "@/renderer/tree/listCards";
 import { shadeWords } from "@/renderer/tree/monthGrid";
 import { dayWords } from "@/renderer/tree/payCalendar";
 import { treeStore } from "@/renderer/tree/store";
-import { byKey, oneList, timeKey } from "@/renderer/tree/todo";
+import { byKey, oneList, SHEET_TICK, timeKey } from "@/renderer/tree/todo";
 import type { Collection } from "@/renderer/views";
 import { COLORS, DATE_MARK, EXPENSES_CALENDAR, TICK_FILL, TODO_CALENDAR } from "@/ui/tokens";
 
@@ -399,6 +399,33 @@ const drawTodo = (card: { config: object }) =>
 const date = (d: string) => screen.getByTestId(`date-${d}`);
 const todo = TODO_CALENDAR.light;
 
+type Node = ReturnType<typeof screen.getByTestId>;
+const styleOf = (style: unknown): ViewStyle => StyleSheet.flatten(style as ViewStyle) ?? {};
+const padLeft = (s: ViewStyle) => Number(s.paddingLeft ?? s.paddingHorizontal ?? s.padding ?? 0);
+const marginLeft = (s: ViewStyle) => Number(s.marginLeft ?? s.marginHorizontal ?? s.margin ?? 0);
+const hostParent = (n: Node): Node | null => {
+  let p = n.parent;
+  while (p && typeof p.type !== "string") p = p.parent;
+  return p;
+};
+/**
+ * Where `node`'s left edge sits in each view that clips it, out to `scroll` (a scroll always clips), the scroll last:
+ * React Native drops a touch outside a clipping view, so a target whose edge is below 0 in any of them is cut short.
+ * Each view on the way is its parent's first child or in a column, so its left inset and margin say where it is.
+ */
+function leftInClips(node: Node, scroll: Node): number[] {
+  const at: number[] = [];
+  let x = marginLeft(styleOf(node.props.style));
+  for (let p = hostParent(node); p && p !== scroll; p = hostParent(p)) {
+    const s = styleOf(p.props.style);
+    x += padLeft(s);
+    if (s.overflow === "hidden") at.push(x);
+    x += marginLeft(s);
+  }
+  at.push(x + padLeft(styleOf(scroll.props.contentContainerStyle)));
+  return at;
+}
+
 describe("To-do's month", () => {
   beforeEach(() => {
     mockApiFetch.mockClear();
@@ -461,6 +488,22 @@ describe("To-do's month", () => {
     await waitFor(() => expect(patches()).toHaveLength(2));
     expect(patches()[1].body).toEqual({ data: { done: false }, intent: "tick" });
     expect(screen.queryByTestId("flow-toast")).toBeNull();
+  });
+
+  test("a tick's whole 44 pt target is inside the sheet's scroll, its ring at the rows' edge as the board has it", () => {
+    drawTodo(MONTH_CARD);
+    fireEvent.press(date("2026-11-16"));
+    const [tick] = within(screen.getByTestId("todo-day-sheet")).getAllByLabelText(/^Mark done: /);
+    const scroll = screen.getByTestId("todo-day-sheet-scroll");
+    // The board's -12: the target reaches past the row's edge, so the scroll reaches as far into the sheet's gutter.
+    expect(tick).toHaveStyle({ width: SHEET_TICK.hit, height: SHEET_TICK.hit, marginLeft: -SHEET_TICK.reach });
+    const inClips = leftInClips(tick, scroll);
+    for (const x of inClips) expect(x).toBeGreaterThanOrEqual(0);
+    // Nothing moved: the ring's left edge is 4 in from the sheet's 16 pt side, as before the scroll reached out
+    // (`.tday-body`'s 4, the ring at the row's edge).
+    const inScroll = inClips[inClips.length - 1];
+    const ring = marginLeft(styleOf(scroll.props.style)) + inScroll + (SHEET_TICK.hit - SHEET_TICK.ring) / 2;
+    expect(ring).toBe(4);
   });
 
   test("a tick refused says why over the sheet", async () => {
