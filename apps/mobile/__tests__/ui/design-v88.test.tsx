@@ -34,8 +34,20 @@ describe("the type roles (rounds 60 to 67)", () => {
       lineHeight: 28,
       letterSpacing: -0.2,
     });
-    expect(TEXT.hero).toEqual({ fontFamily: FONTS.semibold, fontSize: 51, lineHeight: 46, letterSpacing: -2.04 });
-    expect(TEXT.heroLong).toEqual({ fontFamily: FONTS.semibold, fontSize: 34, lineHeight: 31, letterSpacing: -1.36 });
+    expect(TEXT.hero).toEqual({
+      fontFamily: FONTS.semibold,
+      fontSize: 51,
+      lineHeight: 66,
+      marginVertical: -10,
+      letterSpacing: -2.04,
+    });
+    expect(TEXT.heroLong).toEqual({
+      fontFamily: FONTS.semibold,
+      fontSize: 34,
+      lineHeight: 44,
+      marginVertical: -6.5,
+      letterSpacing: -1.36,
+    });
   });
 
   it("keeps the old roles as they were, so screens not yet ported don't move", () => {

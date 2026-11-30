@@ -1,9 +1,9 @@
 // Home's first page, the Shelf, where Home opens (the Templates board's v88: appsGrid, rounds 47 to 67): one white page,
-// top to bottom the storelah wordmark with Ask AI on its row, a hairline, the reminders line, the shelf of posters with
+// top to bottom the storelah wordmark with the profile button on its row, a hairline, the reminders line, the shelf of posters with
 // its dots, and Recently added. The dock stays over its foot.
 //
-// The reminders line is ./RemindersLine.tsx's ("You have 6 new reminders today", opening Notifications on Today); Ask
-// AI is ./AskAi.tsx's; the shelf is ./Shelf.tsx's, one poster per app in the person's order and the Templates tile
+// The reminders line is ./RemindersLine.tsx's ("You have 6 new reminders today", opening Notifications on Today); the
+// profile button, which opens Settings, is ./ProfileButton.tsx's (founder, 30 Nov: it replaces Ask AI); the shelf is ./Shelf.tsx's, one poster per app in the person's order and the Templates tile
 // last; Recently added is ./RecentlyAdded.tsx's. With no app there is no reminders line, only the tile, and no list.
 //
 // A poster's figure is its template's words from GET /api/home/now (Expenses: what's left today in whole ringgit, "RM
@@ -21,7 +21,6 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import type { ResponseOf } from "@storelah/shared/api/contracts";
 import { wholeAmount } from "@storelah/shared/money/currency";
 
-import { useClaudeConnected } from "@/features/app/ConnectSheet";
 import { EntryDrawer, type DrawerTarget } from "@/features/record/RowDrawer";
 import { useFlowToast } from "@/features/numbers/FlowToast";
 import { ReadOnlyNotice } from "@/features/shell/ReadOnlyNotice";
@@ -34,8 +33,8 @@ import { Banner } from "@/ui/Banner";
 import { Wordmark } from "@/ui/BrandMarks";
 import { LookProvider, lookOf, useShelfInk } from "@/ui/tokens";
 
-import { AskAiButton, AskAiSheet } from "./AskAi";
 import { HOME_HEAD, SHELF, WORDMARK } from "./layout";
+import { ProfileButton } from "./ProfileButton";
 import { RecentlyAdded } from "./RecentlyAdded";
 import { RemindersLine } from "./RemindersLine";
 import { Shelf, type PosterAction, type ShelfApp } from "./Shelf";
@@ -76,8 +75,6 @@ export function AppsPage({ endSeq = 0 }: AppsPageProps) {
   const failed = isError && !data;
   const items = useUpNext();
   const ink = useShelfInk();
-  const [asking, setAsking] = useState(false);
-  const claude = useClaudeConnected().length > 0;
   // A poster's add: the add form on the app's table, over Home. The form draws from the app's tables, so the page reads
   // each app's bundle that has an add and the button waits for it; the drawer opens once, as the form, in the app's look.
   const [adding, setAdding] = useState<{ slug: string; table: string } | null>(null);
@@ -139,7 +136,7 @@ export function AppsPage({ endSeq = 0 }: AppsPageProps) {
           <View style={styles.wordmark} testID="home-title">
             <Wordmark height={WORDMARK.height} testID="home-wordmark" />
           </View>
-          <AskAiButton connected={claude} onPress={() => setAsking(true)} />
+          <ProfileButton />
         </View>
         {/* `.hhead::after`: a hairline across the gutters, 14 under the row. */}
         <View style={[styles.hairline, { backgroundColor: ink.line }]} testID="home-head-line" />
@@ -180,7 +177,6 @@ export function AppsPage({ endSeq = 0 }: AppsPageProps) {
         onTemplates={() => router.push(LINKS.templates)}
       />
       <RecentlyAdded endSeq={endSeq} />
-      {asking ? <AskAiSheet onClose={() => setAsking(false)} /> : null}
       {adding && addingBundle ? (
         <LookProvider look={lookOf(addingBundle.app.templateSlug)}>
           <EntryDrawer bundle={addingBundle} table={adding.table} target={ADD} onClose={() => setAdding(null)} />
@@ -191,7 +187,7 @@ export function AppsPage({ endSeq = 0 }: AppsPageProps) {
 }
 
 const styles = StyleSheet.create({
-  // `.hhead`: 4 in at the top, the page's 20 gutter; its one row as tall as the 44 pt Ask AI, the wordmark at the left.
+  // `.hhead`: 4 in at the top, the page's 20 gutter; its one row as tall as the 44 pt profile button, the wordmark at the left.
   head: { paddingHorizontal: SHELF.gutter },
   headRow: { flexDirection: "row", alignItems: "flex-start", justifyContent: "space-between", gap: 12 },
   // 14 under the row (the head's 2 gap and the line's 12), 1 high.
