@@ -32,6 +32,14 @@ export type ListSpec = { label: string; days: string; tone: string; subField?: s
 /** A list's to-dos on one day: the rows its read sends (24 at most) and how many it has. */
 export type ListDay = { list: ListSpec; rows: BlockRow[]; count: number };
 
+/**
+ * A day sheet's tick (`.tl-row .w-tick`): a 20 pt ring in a 44 pt target, the target pulled `reach` into the sheet's
+ * left gutter (the board's -12 px) so the ring sits at the row's edge. React Native drops a touch outside a view
+ * that clips, and a scroll always does, so the day sheet's scroll reaches as far into the gutter (DaySheet, Drawer's
+ * `reach`) and the whole 44 pt takes a tap.
+ */
+export const SHEET_TICK = { ring: 20, hit: 44, reach: 12 };
+
 const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 
 /** "Sunday", for a YYYY-MM-DD day. */
@@ -218,7 +226,8 @@ export function TodoRow({
         accessibilityRole="checkbox"
         accessibilityLabel={`${done ? "Mark not done" : "Mark done"}: ${title}`}
         accessibilityState={{ checked: done }}
-        // The sheet's ring sits in a whole 44 pt target of its own, inside the sheet, rather than reaching past it.
+        // The sheet's ring sits in a whole 44 pt target of its own rather than reaching past it; the target is pulled
+        // SHEET_TICK.reach into the gutter, and the day sheet's scroll reaches as far, so all of it is inside the clip.
         hitSlop={sheet ? undefined : 10}
         onPress={onTick}
         style={
@@ -309,10 +318,17 @@ const styles = StyleSheet.create({
   // `.tl-row`: its first column 38, the 44 target reaching 12 past the row's edge, the title 38 in; the ring 20 with a
   // 1 pt edge; the title 400 16/22; the time 400 14/20, grey (`#display .tl-row .tt`, `#display .w-r`).
   sheetRow: { gap: 0 },
-  ringHit: { width: 44, height: 44, marginLeft: -12, marginRight: 6, alignItems: "center", justifyContent: "center" },
+  ringHit: {
+    width: SHEET_TICK.hit,
+    height: SHEET_TICK.hit,
+    marginLeft: -SHEET_TICK.reach,
+    marginRight: 6,
+    alignItems: "center",
+    justifyContent: "center",
+  },
   ring: {
-    width: 20,
-    height: 20,
+    width: SHEET_TICK.ring,
+    height: SHEET_TICK.ring,
     borderRadius: 10,
     borderWidth: 1,
     borderColor: COLORS.lineStrong,

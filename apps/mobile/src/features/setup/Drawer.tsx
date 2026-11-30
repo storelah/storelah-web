@@ -10,7 +10,9 @@
 //
 // With `small`, its head is v88's (`board-v88.html` `#display .sheet-h .t-title`, `.x-btn`): the title 22/28 and Close
 // round 10 on the soft grey, as a calendar's day sheet has it. With `toast`, what a change made in it says (a tick's
-// "Done" and its Undo) shows over it, where the page's own toast, under the scrim, can't be seen or reached.
+// "Done" and its Undo) shows over it, where the page's own toast, under the scrim, can't be seen or reached. With
+// `reach`, its scroll reaches that far into the sheet's left gutter and pads its content back by as much, so nothing
+// moves while a control pulled past the content's edge (a day sheet's tick) stays inside the scroll's clip.
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import {
   Keyboard,
@@ -115,6 +117,7 @@ export function Drawer({
   read = false,
   small = false,
   toast = false,
+  reach = 0,
   foot,
   testID,
 }: {
@@ -136,6 +139,12 @@ export function Drawer({
    * that brings its own shell draws it; inside another's shell, that shell's owner does.
    */
   toast?: boolean;
+  /**
+   * How far its scroll reaches into the sheet's left gutter, its content padded back by as much: React Native drops a
+   * touch outside a view that clips, and a scroll always does, so a control pulled left past the content's edge (a day
+   * sheet's tick, the board's -12) needs the scroll to reach as far. At most the sheet's own 16.
+   */
+  reach?: number;
   /**
    * Under the form, outside its scroll: a form's Save (and Delete). With the keyboard up the sheet is cut to the room
    * above it, and the form scrolls while these stay in sight. At rest they sit where the form's last children would.
@@ -171,10 +180,11 @@ export function Drawer({
         ) : null}
       </View>
       <ScrollView
-        style={styles.scroll}
-        contentContainerStyle={styles.body}
+        style={[styles.scroll, reach ? { marginLeft: -reach } : null]}
+        contentContainerStyle={[styles.body, reach ? { paddingLeft: reach } : null]}
         bounces={false}
         keyboardShouldPersistTaps="handled"
+        testID={`${testID}-scroll`}
       >
         {children}
       </ScrollView>
