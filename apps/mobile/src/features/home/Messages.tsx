@@ -2,11 +2,12 @@
 // apps, on the apps page's grey panel. The items are ./up-next.ts's.
 //
 // The section: "Messages" (Home's section title) with a "…" button that opens "Show items from", a switch per app.
-// Under it one tile: the stacked-cards glyph, "6 new messages" in bold over the newest item's title, and a chevron; with
-// none left, a tick and "All caught up". A tap on the tile opens the Messages sheet.
+// Under it one tile: the stacked-cards glyph, just "6 new messages" in bold (round 45: "Just 6 new messages"), and a
+// chevron; with none left, a tick and "All caught up". A tap on the tile opens the Messages sheet.
 //
 // The sheet: every item, grouped by app, one light grey card per app with a hairline between rows. A row: Done's circle
-// (24 pt, a 1.5 pt ring), then its status and time ("Overdue since 13 Nov"; the app's name is the group's title), then
+// (24 pt, a 1.5 pt ring), then its status and time ("Overdue since 13 Nov"; the app's name is the group's title) in one
+// lighter grey, never red (round 45: "I told you lighter gray"), then
 // its title, which opens its app. Done fills the circle and clears the row a moment later, with Undo (in the sheet's
 // header and the toast); a to-do is also ticked off in To-do. Later sits under the row's right end and shows only once
 // the row is swiped left or held; it opens the reminder times. Each row also has Later and Done as accessibility
@@ -106,14 +107,13 @@ export function Messages({ items, apps, onOpen, onTick }: MessagesProps) {
           <Skeleton width={32} height={32} radius={10} />
           <View style={styles.tileWords}>
             <Skeleton width="56%" height={16} />
-            <Skeleton width="80%" height={14} />
           </View>
         </View>
       ) : (
         <PressableScale
           onPress={() => setOpen(true)}
           accessibilityRole="button"
-          accessibilityLabel={n ? `${messagesTitle(n)}. Newest: ${items[0].title}` : messagesTitle(0)}
+          accessibilityLabel={messagesTitle(n)}
           style={[styles.tile, { backgroundColor: ink.pill }]}
           testID="messages-tile"
         >
@@ -122,11 +122,6 @@ export function Messages({ items, apps, onOpen, onTick }: MessagesProps) {
             <Text style={[styles.tileCount, { color: ink.ink }]} numberOfLines={1} testID="messages-count">
               {messagesTitle(n)}
             </Text>
-            {n ? (
-              <Text style={[styles.tileNewest, { color: ink.ink2 }]} numberOfLines={1} testID="messages-newest">
-                {items[0].title}
-              </Text>
-            ) : null}
           </View>
           {n ? <Icon name="chevronRight" size={18} tone="ink3" /> : null}
         </PressableScale>
@@ -306,7 +301,7 @@ function MessagesSheet({
                   >
                     {g.appName}
                   </Text>
-                  <View style={styles.group}>
+                  <View style={styles.group} testID={`messages-card-${g.appSlug}`}>
                     {g.items.map((x, i) => (
                       <Row
                         key={x.key}
@@ -460,7 +455,7 @@ function Row({
           >
             {item.meta ? (
               <Text
-                style={[styles.meta, { color: item.late ? ink.late : ink.ink2 }]}
+                style={[styles.meta, { color: ink.ink3 }]}
                 numberOfLines={1}
                 tabular
                 testID={`messages-meta-${item.key}`}
@@ -599,7 +594,6 @@ const styles = StyleSheet.create({
   },
   tileWords: { flex: 1, minWidth: 0, gap: 2 },
   tileCount: { fontFamily: FONTS.semibold, fontSize: 17, lineHeight: 22 },
-  tileNewest: { fontFamily: FONTS.regular, fontSize: 15, lineHeight: 20 },
   // `.sheet-up.wlist`.
   sheet: { flexShrink: 1, minHeight: 0, paddingTop: 8, paddingHorizontal: 16, gap: 14 },
   grab: { alignSelf: "center", width: 36, height: 5, borderRadius: 3, backgroundColor: COLORS.lineStrong },
@@ -636,8 +630,9 @@ const styles = StyleSheet.create({
     lineHeight: 18,
     color: SECONDARY_TEXT,
   },
-  // `.w-group`: one light grey card, radius 16; nothing else paints a second colour.
-  group: { overflow: "hidden", borderRadius: 16, borderCurve: "continuous", backgroundColor: COLORS.surface2 },
+  // `.w-group`: one light grey card, radius 16, the lighter `surface` (round 45), where the status words' ink3 reads at
+  // 4.8:1; nothing else paints a second colour.
+  group: { overflow: "hidden", borderRadius: 16, borderCurve: "continuous", backgroundColor: COLORS.surface },
   row: { overflow: "hidden" },
   rowLine: { borderTopWidth: 1, borderTopColor: COLORS.line },
   // `.w-row-front`: the circle's 44, then the words; 12 / 16 / 12 / 8 in.
@@ -649,7 +644,7 @@ const styles = StyleSheet.create({
     paddingRight: 16,
     paddingBottom: 12,
     paddingLeft: 8,
-    backgroundColor: COLORS.surface2,
+    backgroundColor: COLORS.surface,
   },
   tick: { width: 44, height: 44, marginTop: -2, alignItems: "center", justifyContent: "center" },
   // A 24 pt ring, 1.5 pt in the light ink; ticked, the brand's blue with the tick.

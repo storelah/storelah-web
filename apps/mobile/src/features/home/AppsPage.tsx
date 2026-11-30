@@ -8,8 +8,8 @@
 // ringgit ("RM 12 left today"), and "Add a spend". To-do: how many are still to do this week ("5 this week"), and "Add a
 // to-do". Each add opens the app's add form straight over Home, in the app's own look. The card opens its app; the
 // strip sits over its foot beside it, not in it, so a tap on the strip never opens the app too and VoiceOver reaches
-// each. The Add tile: the puzzle sticker beside "Add an app" and "Pick a template", the cards' width across both
-// columns; with an odd number of cards it's the square beside the last. It opens the Templates page.
+// each. The Add tile: the colourless plus sticker (round 45) beside "Add an app" and "Pick a template", the cards'
+// width across both columns; with an odd number of cards it's the square beside the last. It opens the Templates page.
 //
 // Messages' items are ./up-next.ts's (GET /api/home/now and each money app's figures); each card's figure is its
 // template's words from the same read, To-do's week counted on the phone. When that read fails the panel says so,
@@ -191,7 +191,7 @@ function Strip({ action, palette, slug }: { action: Action; palette: Palette; sl
   );
 }
 
-/** The Add tile: the puzzle beside "Add an app" and "Pick a template", across both columns; square when `square`. */
+/** The Add tile: the plus beside "Add an app" and "Pick a template", across both columns; square when `square`. */
 function AddTile({ width, square, onPress }: { width: number; square: boolean; onPress: () => void }) {
   return (
     <PressableScale
@@ -208,7 +208,7 @@ function AddTile({ width, square, onPress }: { width: number; square: boolean; o
           <Icon name="chevronRight" size={16} tone="ink3" />
         </View>
       )}
-      <Sticker id="puzzle" size={square ? ADD_TILE.sticker.square : ADD_TILE.sticker.wide} testID="home-add-sticker" />
+      <Sticker id="plus" size={square ? ADD_TILE.sticker.square : ADD_TILE.sticker.wide} testID="home-add-sticker" />
       <View style={[styles.addWords, square ? styles.addWordsSquare : null]}>
         <Text style={styles.addTitle} numberOfLines={1}>
           {ADD_AN_APP}
@@ -386,9 +386,9 @@ const styles = StyleSheet.create({
     borderCurve: "continuous",
     backgroundColor: COLORS.surface,
   },
-  // Across both columns, 88 tall: the puzzle left, its words beside it, the chevron at the top right.
+  // Across both columns, 88 tall: the plus left, its words beside it, the chevron at the top right.
   addWide: { width: "100%", height: ADD_TILE.wide, flexDirection: "row", alignItems: "center", gap: 16 },
-  // The square beside the last card: the puzzle over its words, centred.
+  // The square beside the last card: the plus over its words, centred.
   addSquare: { height: APP_CARD.height, alignItems: "center", justifyContent: "center", gap: 8 },
   addGo: { position: "absolute", top: 16, right: 16 },
   addWords: { flexShrink: 1, minWidth: 0, paddingRight: 24 },

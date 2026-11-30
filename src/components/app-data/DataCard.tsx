@@ -112,7 +112,7 @@ function Toolbar({ label, fields, dateField, columns, total, query, latest, show
 
   const selects = fields.filter((f) => f.type === "select" && (f.options.choices?.length ?? 0) > 0);
   const flags = fields.filter((f) => f.type === "boolean");
-  // The period is named as its column is ("When" on To-do), else as its field.
+  // The period is named as its column is ("Due date" on To-do), else as its field.
   const dateLabel = dateField ? (columns.find((c) => c.sort === dateField)?.label ?? fields.find((f) => f.key === dateField)?.label ?? "Date") : null;
   const valuesOf = (q: DataQuery, field: string) => q.filters.find((f) => f.field === field)?.values ?? [];
 

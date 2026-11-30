@@ -46,30 +46,34 @@ const Operand = Type.Union([Type.Number(), Ref]);
 const Value = Type.Union([Type.String({ maxLength: 200 }), Type.Number(), Type.Boolean(), Type.Null()]);
 
 /**
- * One line of a row's preview: a label and what it reads. A field as Data shows it ("Category", "Type", a date as "25
- * Oct 2026"); a day with its time (`when`: a to-do's "Today, 8 pm", "Overdue · Fri 13 November" while it is still to
- * do); a day at the time the row was added (`logged`: a spend's "Today, 1.23 pm"); or something about the row
- * (`meta`: `saved_in` "To-do › Work", `added` "10 mins ago", `edited` when it last changed, `added_by` "You" or "The
- * app").
+ * One line of a row's preview: what it reads, and a label. A field as Data shows it ("Food", "Task", a date as "25 Oct
+ * 2026"); a day with its time (`when`: a to-do's "Today, 8 pm", "Overdue since 13 Nov" while it is still to do); a date
+ * field's day alone (`logged`: a spend's "Today", "Yesterday", "Thu 5 Nov", with its year when it isn't this one); or
+ * something about the row (`meta`: `table` the table it's in, "Work"; `added` "10 min ago"; `edited` when it last
+ * changed; `added_by` "You" or "The app"; `saved_in` "To-do › Work", which only an older app's stored preview still
+ * names).
  */
 const ViewRow = Type.Union([
   closed({ field: Key, label: opt(Text(40)) }),
   closed({ when: closed({ date: Key, time: opt(Key) }), label: Text(40) }),
   closed({ logged: Key, label: Text(40) }),
-  closed({ meta: literals(["saved_in", "added", "edited", "added_by"] as const), label: Text(40) }),
+  closed({ meta: literals(["saved_in", "added", "edited", "added_by", "table"] as const), label: Text(40) }),
 ]);
 
 /**
- * A row's preview, read before its edit form (`poc.html` v70 viewSheet, the same in every template): a band in the
- * app's palette with its `title`, a to-do's `tick` (its done field) or an entry's `amount`; under it only what matters
- * (`rows`); the rest folds under "Show more" (`more`). Edit swaps it for the form in place. A table with none opens
- * straight to its form, as an older build does.
+ * A row's preview, read before its edit form (`poc.html` viewSheet, round 45, the same in every template): a band in
+ * the app's palette holding only the app's name, ✕ and Edit; under it the values, never as label and value: the
+ * `title` with a to-do's `tick` (its done field) or an entry's `amount` on its right, then `rows` as plain lines with no
+ * label (a note), then `badges`, each only its words ("Food", "Today"; a `when` leads with its label, "Due today, 3
+ * pm"). "Show more", on the right, folds `more`, each "Label: words" ("Last edited: 5 hr ago"). Edit swaps
+ * it for the form in place. A table with none opens straight to its form, as an older build does.
  */
 const RowView = closed({
   title: Key,
   amount: opt(Key),
   tick: opt(Key),
   rows: Type.Array(ViewRow, { maxItems: 4 }),
+  badges: opt(Type.Array(ViewRow, { maxItems: 4 })),
   more: Type.Array(ViewRow, { maxItems: 6 }),
 });
 
@@ -482,7 +486,7 @@ function checkV2(spec: TemplateSpec): string[] {
       want(view.title, null, "title");
       if (view.amount) want(view.amount, ["currency", "number"], "amount");
       if (view.tick) want(view.tick, ["boolean"], "tick");
-      for (const r of [...view.rows, ...view.more]) {
+      for (const r of [...view.rows, ...(view.badges ?? []), ...view.more]) {
         if ("field" in r) want(r.field, null, "row");
         if ("logged" in r) want(r.logged, ["date"], "row");
         if ("when" in r) {

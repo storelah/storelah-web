@@ -189,14 +189,14 @@ test("To-do's Data: open ones first, then by day and time, undated last; When jo
     row(5, { what: "Review the pricing deck", type: "task", date: "2026-11-15", time: "20:00" }),
     row(6, { what: "1:1 with Farid", type: "meeting", date: "2026-11-18", time: "15:30" }),
   ], null);
-  assert.deepEqual(model.columns.map((c) => c.label), ["What", "Type", "When", "Done"]);
+  assert.deepEqual(model.columns.map((c) => c.label), ["What", "Type", "Due date", "Done"]);
   assert.deepEqual(model.rows.map((r) => r.cells[0]), ["Fix the login bug", "Review the pricing deck", "Plan the week", "1:1 with Farid", "Swipe to snooze", "Investor call"]);
   assert.deepEqual(model.rows[1].cells, ["Review the pricing deck", "Task", "15 November, 8 pm", ""]);
   assert.deepEqual(model.rows[3].cells.slice(2), ["18 November, 3.30 pm", ""]);
   assert.deepEqual(model.rows[4].cells, ["Swipe to snooze", "Idea", "", ""]);
   assert.deepEqual(model.rows[5].cells.slice(2), ["12 November, 11 am", "Yes"]);
-  assert.equal(model.rows[5].said, "Investor call, Type Meeting, When 12 November, 11 am, Done Yes");
-  assert.deepEqual(tableModel(TO_DO_SPEC.collections[1].fields as readonly TableField[], todo.personal, [], null).columns.map((c) => c.label), ["What", "When", "Done"]);
+  assert.equal(model.rows[5].said, "Investor call, Type Meeting, Due date 12 November, 11 am, Done Yes");
+  assert.deepEqual(tableModel(TO_DO_SPEC.collections[1].fields as readonly TableField[], todo.personal, [], null).columns.map((c) => c.label), ["What", "Due date", "Done"]);
   // Done, a yes or no, is drawn as a tick; the others as words.
   assert.deepEqual(model.columns.map((c) => c.tick), [false, false, false, true]);
 });

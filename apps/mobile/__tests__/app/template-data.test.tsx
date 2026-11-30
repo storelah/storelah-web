@@ -222,7 +222,8 @@ describe("Drawers", () => {
     draw(<Page add />);
     expect(await screen.findByText("Add a spend")).toBeTruthy();
     expect(screen.getByText("What")).toBeTruthy();
-    expect(screen.getByText("Category")).toBeTruthy();
+    // Category's label is over its row, as every field's (round 45); the row says both.
+    expect(screen.getByLabelText("Category, Food")).toBeTruthy();
     fireEvent.press(screen.getByTestId("row-save"));
     expect(screen.getByText("Say what it was.")).toBeTruthy();
     fireEvent.changeText(screen.getByTestId("row-item"), "Nasi lemak");
@@ -392,7 +393,7 @@ describe("To-do's Data", () => {
     );
   }
 
-  test("each list's tab says how many it holds, When is the day with its time, and a done one is a tick", async () => {
+  test("each list's tab says how many it holds, Due date is the day with its time, and a done one is a tick", async () => {
     mockApiFetch.mockImplementation(async (path: string) =>
       path.includes("collections/col-work/rows") ? { rows: WORK, nextCursor: null } : { rows: [], nextCursor: null },
     );
@@ -413,7 +414,7 @@ describe("To-do's Data", () => {
     expect(screen.getByLabelText("Personal, 11")).toBeTruthy();
     expect(screen.getByText("15 November, 9 pm", HIDDEN)).toBeTruthy();
     // Open ones first; only the done one has its tick, and nothing says "Yes".
-    expect(screen.getByLabelText("Plan the week, Type Task, When 15 November, 9 pm")).toBeTruthy();
+    expect(screen.getByLabelText("Plan the week, Type Task, Due date 15 November, 9 pm")).toBeTruthy();
     expect(screen.queryByText("Yes", HIDDEN)).toBeNull();
     expect(screen.UNSAFE_getAllByType(TickGlyph)).toHaveLength(1);
   });

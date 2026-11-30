@@ -28,7 +28,7 @@
 
 /**
  * The stickers the Templates board draws (round 38 on; founder, 18 Nov: "Find one on the internet that is free to use"):
- * Home's Add tile (the puzzle), Settings' tiles (Expenses: bags, briefcase, house, jar, gift; To-do: laptop, plant), the
+ * Home's Add tile (the plus, round 45; it was the puzzle, which Settings' add tiles keep), Settings' tiles (Expenses: bags, briefcase, house, jar, gift; To-do: laptop, plant), the
  * messages' bell (with the check mark once all is cleared) and the capture card's stages (outbox, bulb, inbox). Flat and
  * still, never a gradient, glow, shadow or motion, and always hidden from screen readers: the words beside each say it.
  *
@@ -56,7 +56,9 @@ export type StickerTone =
   | "ink3i"
   | "surface2"
   | "lineStrong"
-  | "brandTint";
+  | "brandTint"
+  | "disc"
+  | "discMark";
 
 /** Any of the tones, by name; those left out take the light scheme's (`STICKER_TONES_LIGHT`). */
 export type StickerTones = Partial<Record<StickerTone, string>>;
@@ -65,7 +67,7 @@ type Ramp = Record<"b1" | "b2" | "b3" | "b4" | "b5", string>;
 type ToDoRamp = Record<"s1" | "s2" | "s3" | "s4" | "s5", string>;
 type LogoTones = Record<"logoDeep" | "logoMid", string>;
 type NeutralTones = Record<
-  "brand" | "brandInk" | "onBrand" | "ink3i" | "surface2" | "lineStrong" | "brandTint",
+  "brand" | "brandInk" | "onBrand" | "ink3i" | "surface2" | "lineStrong" | "brandTint" | "disc" | "discMark",
   string
 >;
 
@@ -74,7 +76,8 @@ type NeutralTones = Record<
  *  - `expenses`: Expenses' Ocean Breeze, navy to cyan (`--b1`–`--b5`, the cyan look), darkest first; dark mode turns it.
  *  - `todo`: To-do's oranges (`.chg.todo --s1`–`--s5`), deepest first; dark mode swaps the ends.
  *  - `logo`: the logo's navy (`--logo-deep`, `--logo-mid`): the puzzle and the bell.
- *  - `neutral`: the capture stages' greys and blues, and the check mark's brand blue.
+ *  - `neutral`: the capture stages' greys and blues, the check mark's brand blue, and the plus's colourless disc and
+ *    mark (`disc` white on the light grey tile, `discMark` its grey "+").
  */
 export const STICKER_TONES = {
   expenses: {
@@ -98,6 +101,8 @@ export const STICKER_TONES = {
       surface2: "#ededef",
       lineStrong: "#d4d4d8",
       brandTint: "#e8efff",
+      disc: "#ffffff",
+      discMark: "#8b8b94",
     },
     dark: {
       brand: "#185aff",
@@ -107,6 +112,8 @@ export const STICKER_TONES = {
       surface2: "#2c2c30",
       lineStrong: "#3d3d43",
       brandTint: "#16234a",
+      disc: "#3d3d43",
+      discMark: "#b6b6bd",
     },
   },
 } as const satisfies {
@@ -133,6 +140,15 @@ export type Sticker = { viewBox: string; tones: readonly StickerTone[]; body: st
  * and 1 units further in so every piece's left edge meets its tile's words.
  */
 export const STICKERS = {
+  /**
+   * Home's Add tile (round 45, the founder: "a + sticker instead and keep it with no colour"): a white disc with a
+   * heavy grey "+", in the stickers' flat style. Our own art, not Fluent's.
+   */
+  plus: {
+    viewBox: "2 2 28 28",
+    tones: ["disc", "discMark"],
+    body: '<circle cx="16" cy="16" r="13" fill="{0}"/><rect x="13.5" y="7" width="5" height="18" rx="2.5" fill="{1}"/><rect x="7" y="13.5" width="18" height="5" rx="2.5" fill="{1}"/>',
+  },
   /** Fluent's "Puzzle piece". */
   puzzle: {
     viewBox: "2 2 28 28",

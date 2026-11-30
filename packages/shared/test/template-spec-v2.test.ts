@@ -186,16 +186,17 @@ test("a When column joins a date field with a field for its time", () => {
 
 test("a row's preview reads fields of its own table: a title, an amount or a tick, and its lines", () => {
   // poc.html v70 viewSheet: every template previews a row before its form.
-  assert.deepEqual(TO_DO_SPEC.collections.map((c) => [c.key, c.data?.view?.tick, c.data?.view?.rows.length]), [["work", "done", 2], ["personal", "done", 2]]);
+  assert.deepEqual(TO_DO_SPEC.collections.map((c) => [c.key, c.data?.view?.tick, c.data?.view?.rows.length, c.data?.view?.badges?.length]), [["work", "done", 1, 3], ["personal", "done", 1, 2]]);
   assert.deepEqual(EXPENSES_V2.collections.filter((c) => c.data?.view).map((c) => [c.key, c.data!.view!.amount]), [["expenses", "amount"], ["income", "amount"]]);
   const spec = copy(TO_DO_SPEC);
-  spec.collections[1].data!.view = { title: "how", tick: "what", rows: [{ when: { date: "time" }, label: "When" }, { logged: "done", label: "When" }], more: [{ field: "type" }] };
+  spec.collections[1].data!.view = { title: "how", tick: "what", rows: [{ when: { date: "time" }, label: "When" }, { logged: "done", label: "When" }], badges: [{ field: "size" }], more: [{ field: "type" }] };
   const lines = errorsOf(spec);
   for (const line of [
     "collection personal: data view title how is not a field",
     "collection personal: data view tick what is not a boolean field",
     "collection personal: data view row when.date time is not a date field",
     "collection personal: data view row done is not a date field",
+    "collection personal: data view row size is not a field",
     "collection personal: data view row type is not a field",
   ])
     assert.ok(lines.includes(line), lines.join("\n"));
@@ -216,8 +217,8 @@ test("revision 6: both templates' rows take a note, a few lines that may stay em
       view: col.data?.view?.rows.find((r) => "field" in r && r.field === "notes"),
     };
   };
-  assert.equal(EXPENSES_V2.revision, 6);
-  assert.equal(TO_DO_SPEC.revision, 6);
+  assert.ok(EXPENSES_V2.revision! >= 6);
+  assert.ok(TO_DO_SPEC.revision! >= 6);
   const spend = notes(EXPENSES_V2, "expenses");
   assert.equal(spend.field?.type, "text");
   assert.deepEqual(spend.add, { field: "notes", label: "Note", placeholder: "What was it for?", max: 400, lines: 4 });
@@ -242,4 +243,39 @@ test("revision 6: both templates' rows take a note, a few lines that may stay em
   const one = copy(TO_DO_SPEC);
   one.collections[0].data!.add!.fields.find((f) => f.field === "notes")!.lines = 1;
   assert.ok(errorsOf(one).length > 0);
+});
+
+test("revision 7 (round 45): previews are values, not label and value, with badges; notes come right after the title", () => {
+  assert.equal(EXPENSES_V2.revision, 7);
+  assert.equal(TO_DO_SPEC.revision, 7);
+  const tableOf = (spec: TemplateSpec, key: string) => spec.collections.find((c) => c.key === key)!.data!;
+  const spend = tableOf(EXPENSES_V2, "expenses");
+  assert.deepEqual(spend.view, {
+    title: "item",
+    amount: "amount",
+    rows: [{ field: "notes", label: "Note" }],
+    badges: [{ field: "category" }, { logged: "date", label: "When" }],
+    more: [{ meta: "edited", label: "Last edited" }],
+  });
+  assert.deepEqual(spend.add!.fields.map((f) => f.field), ["item", "amount", "notes", "category"]);
+  const income = tableOf(EXPENSES_V2, "income");
+  assert.deepEqual([income.view!.rows, income.view!.badges, income.view!.more.map((m) => ("meta" in m ? m.meta : ""))], [[], [{ logged: "date", label: "Date" }], ["added_by", "edited"]]);
+  for (const list of ["work", "personal"]) {
+    const todo = tableOf(TO_DO_SPEC, list);
+    assert.deepEqual(todo.view!.rows, [{ field: "notes", label: "Notes" }]);
+    assert.deepEqual(todo.view!.badges!.slice(0, 2), [{ when: { date: "date", time: "time" }, label: "Due" }, { meta: "table", label: "List" }]);
+    assert.deepEqual(todo.view!.more, [{ meta: "added", label: "Added" }, { meta: "edited", label: "Last edited" }]);
+    assert.deepEqual(todo.add!.fields.slice(0, 2).map((f) => f.field), ["what", "notes"]);
+    assert.deepEqual(todo.columns.find((c) => "when" in c), { when: { date: "date", time: "time" }, label: "Due date" });
+  }
+  assert.deepEqual(tableOf(TO_DO_SPEC, "work").view!.badges![2], { field: "type" });
+  // No preview says where a row is saved any more.
+  for (const spec of [EXPENSES_V2, TO_DO_SPEC])
+    for (const c of spec.collections) {
+      const view = c.data?.view;
+      if (view) assert.ok(![...view.rows, ...(view.badges ?? []), ...view.more].some((r) => "meta" in r && r.meta === "saved_in"), c.key);
+    }
+  // A stored config carries it, so templates-upgrade's refresh brings an older app's preview and form up to it.
+  const config = appConfigOf(TO_DO_SPEC) as { data: Record<string, { view: unknown }> };
+  assert.deepEqual(config.data.work.view, tableOf(TO_DO_SPEC, "work").view);
 });

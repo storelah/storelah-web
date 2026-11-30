@@ -427,7 +427,8 @@ export const EXPENSES_V2: TemplateSpec = {
   // 5: v70's calendar day, its commitments one card over "Total commitments", and a row's preview before its form
   // (`data.view`).
   // 6: round 44's Note on a spend (`notes`): a few lines in its form, under its category in its preview.
-  revision: 6,
+  // 7: round 45's preview (name and price, the note, then category and date as badges) and Note before Category.
+  revision: 7,
   layout: {
     fixed: true,
     home: { entries: { table: "expenses", title: "item", value: [{ field: "amount" }], day: "date" }, card: EXPENSES_CARD },
@@ -462,12 +463,14 @@ export const EXPENSES_V2: TemplateSpec = {
           fields: [
             { field: "item", label: "What", placeholder: "Nasi lemak" },
             { field: "amount", max: 10000, placeholder: "0.00" },
-            { field: "category", default: "food" },
+            // Round 45: "Note is always above all the other categories".
             { field: "notes", label: "Note", placeholder: "What was it for?", max: NOTE_MAX, lines: 4 },
+            { field: "category", default: "food" },
           ],
         },
-        // `poc.html` v70 entry-view: what and how much on Expenses' band, then when, its category and its note (round 44).
-        view: { title: "item", amount: "amount", rows: [{ logged: "date", label: "When" }, { field: "category" }, { field: "notes", label: "Note" }], more: [{ meta: "saved_in", label: "Saved in" }, { meta: "edited", label: "Last edited" }] },
+        // `poc.html` entry-view (round 45): what and how much under Expenses' band, its note, then its category and when
+        // as badges; "Show more" folds when it was last edited.
+        view: { title: "item", amount: "amount", rows: [{ field: "notes", label: "Note" }], badges: [{ field: "category" }, { logged: "date", label: "When" }], more: [{ meta: "edited", label: "Last edited" }] },
       },
     },
     {
@@ -485,7 +488,8 @@ export const EXPENSES_V2: TemplateSpec = {
         sort: [{ by: "date", dir: "desc" }, { by: "entry", dir: "desc" }],
         columns: [{ field: "source", label: "What" }, { field: "amount", label: "Amount (RM)" }, { field: "date" }, { meta: "added_by", label: "Added by" }],
         add: { title: "Additional income", editTitle: "Edit additional income", fields: [{ field: "source", label: "What", placeholder: "Bonus" }, { field: "amount", int: true, min: 1, max: 100000 }, { field: "date", default: "today", max: "today" }] },
-        view: { title: "source", amount: "amount", rows: [{ field: "date" }], more: [{ meta: "added_by", label: "Added by" }, { meta: "saved_in", label: "Saved in" }, { meta: "edited", label: "Last edited" }] },
+        // Its day as a badge, as a spend's (`poc.html` entry-view dayWordY: "Tue 10 Nov"), then who added it and when.
+        view: { title: "source", amount: "amount", rows: [], badges: [{ logged: "date", label: "Date" }], more: [{ meta: "added_by", label: "Added by" }, { meta: "edited", label: "Last edited" }] },
       },
     },
     {

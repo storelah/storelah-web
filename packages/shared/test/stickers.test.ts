@@ -13,6 +13,7 @@ import {
 
 test("the board's stickers are all here", () => {
   const want: StickerId[] = [
+    "plus",
     "puzzle",
     "briefcase",
     "house",
@@ -52,6 +53,14 @@ test("each numbered tone has a name, and each name is used", () => {
       id,
     );
   }
+});
+
+test("Home's plus is colourless: a white disc and a grey + in the light, a grey disc and a light + in the dark", () => {
+  assert.equal(STICKERS.plus.viewBox, "2 2 28 28");
+  assert.match(stickerXml("plus"), /<circle cx="16" cy="16" r="13" fill="#ffffff"\/>/);
+  assert.equal(stickerXml("plus").match(/fill="#8b8b94"/g)?.length, 2);
+  assert.match(stickerXml("plus", STICKER_TONES_DARK), /fill="#3d3d43"/);
+  assert.match(stickerXml("plus", STICKER_TONES_DARK), /fill="#b6b6bd"/);
 });
 
 test("tones recolour it, by name or in the sticker's own order", () => {

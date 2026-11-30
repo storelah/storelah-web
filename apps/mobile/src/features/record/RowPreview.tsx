@@ -1,10 +1,12 @@
-// A row's preview, read before its edit form, the same in every template (`poc.html` v70 viewSheet, the founder's of 15
-// and 16 Nov): a band in the app's palette with its rings, as on Home, holding a glass ✕, a white Edit pill, the app's
-// name and the title, with a to-do's white tick before it or an entry's amount after it. Under the band only what
-// matters (rowView's `rows`); the rest folds under "Show more", which the sheet remembers while it's open. It's drawn
-// inside the row's DrawerShell, so Edit swaps the form in place. While the row is on its way, PreviewSkeleton holds its
-// shape. Ticking pops the tick (0.7 → 1.15 → 1 over 260 ms, none under Reduce Motion); "Show more" turns its chevron and
-// eases the rest in from 6 pt above over 200 ms (Reanimated skips it under Reduce Motion, so the rest just appears).
+// A row's preview, read before its edit form, the same in every template (`poc.html` viewSheet, round 45: "Just show
+// the values"): a band in the app's palette with its rings, as on Home, holding only a glass ✕, the app's name and a
+// white Edit pill. Under it the values, never as label and value: the title (a to-do's tick before it, an entry's
+// amount on its right), the plain lines (a note), then the badges ("Food", a spend's day "Today"; "Due today, 8 pm", a
+// late one red). "Show more", on the right, folds the rest, each "Label: words" ("Last edited: 5 hr ago"); the sheet
+// remembers it while it's open. It's drawn inside the row's DrawerShell, so Edit swaps the form in place. While the row
+// is on its way, PreviewSkeleton holds its shape. Ticking pops the tick (0.7 → 1.15 → 1 over 260 ms, none under Reduce
+// Motion); "Show more" turns its chevron and eases the rest in from 6 pt above over 200 ms (Reanimated skips it under
+// Reduce Motion, so the rest just appears).
 import { useEffect, useRef, type ReactNode } from "react";
 import { Pressable, ScrollView, StyleSheet, View } from "react-native";
 import Animated, {
@@ -23,12 +25,25 @@ import { EASE_OUT } from "@/ui/motion";
 import { PaletteRings } from "@/ui/PaletteRings";
 import { ShimmerBar, useShimmer } from "@/ui/SkeletonCard";
 import { Text } from "@/ui/Text";
-import { COLORS, FONTS, ON_BAND, RINGS, SECONDARY_TEXT, useLook, useUpNextInk } from "@/ui/tokens";
+import {
+  COLORS,
+  FONTS,
+  ON_BAND,
+  RINGS,
+  SECONDARY_TEXT,
+  TBADGE,
+  TBADGE_WORDS,
+  TICK_FILL,
+  TICK_RING,
+  useLook,
+  useUpNextInk,
+} from "@/ui/tokens";
 
 import type { RowViewModel, ViewLine } from "./preview";
 
-/** A late to-do's When: the red mixed a fifth toward the ink (`poc.html` `.sv .mrow .v.over`). */
+/** A late to-do's due badge: the red mixed a fifth toward the ink, on 12% of the red (`poc.html` `.tbadge.late`). */
 const LATE = mixHex(COLORS.over, COLORS.ink, 0.8);
+const LATE_FILL = mixHex(COLORS.over, COLORS.bg, 0.12);
 /** The tick's pop and the fold's turn. */
 const POP_MS = 260;
 const TURN_MS = 200;
@@ -57,11 +72,27 @@ function Band({ children }: { children: ReactNode }) {
   );
 }
 
-/** The band's bar: the glass ✕ that closes the sheet, and Edit when the row can be changed. */
-function BandBar({ onClose, onEdit, testID }: { onClose: () => void; onEdit?: () => void; testID: string }) {
+/**
+ * The band's bar: the glass ✕ that closes the sheet, the app's name centred as the sheet's heading, and Edit when the
+ * row can be changed.
+ */
+function BandBar({
+  app,
+  onClose,
+  onEdit,
+  testID,
+}: {
+  app: string;
+  onClose: () => void;
+  onEdit?: () => void;
+  testID: string;
+}) {
   const { palette } = useLook();
   return (
     <View style={styles.bar}>
+      <Text style={styles.app} numberOfLines={1} accessibilityRole="header" testID={`${testID}-app`}>
+        {app}
+      </Text>
       <Pressable
         accessibilityRole="button"
         accessibilityLabel="Close"
@@ -87,9 +118,11 @@ function BandBar({ onClose, onEdit, testID }: { onClose: () => void; onEdit?: ()
   );
 }
 
-/** A to-do's white tick on the band, popping as it's ticked. */
-function BandTick({ done, onTick, testID }: { done: boolean; onTick?: () => void; testID: string }) {
-  const { palette } = useLook();
+/**
+ * A to-do's tick before its title, as its rows' ticks: a light grey ring, filled in To-do's orange with a white tick
+ * once done (`poc.html` base `.tick`, `--c-spent` under `.td-theme`); it pops as it's ticked.
+ */
+function Tick({ done, onTick, testID }: { done: boolean; onTick?: () => void; testID: string }) {
   const still = useReducedMotion();
   const scale = useSharedValue(1);
   const was = useRef(done);
@@ -116,38 +149,26 @@ function BandTick({ done, onTick, testID }: { done: boolean; onTick?: () => void
       onPress={onTick}
       testID={`${testID}-tick`}
     >
-      <Animated.View style={[styles.tick, done ? styles.tickDone : null, popped]}>
-        {done ? <TickGlyph color={palette.steps[0]} /> : null}
+      <Animated.View style={[styles.tick, done ? styles.tickDone : null, popped]} testID={`${testID}-tick-ring`}>
+        {done ? <TickGlyph color={ON_BAND.white} /> : null}
       </Animated.View>
     </Pressable>
   );
 }
 
-function Line({ line, last }: { line: ViewLine; last: boolean }) {
+/** A badge: only its words, a late to-do's in red; VoiceOver hears its label first ("List, Work") unless they say it. */
+function Badge({ line }: { line: ViewLine }) {
+  const said = line.text.toLowerCase().includes(line.label.toLowerCase());
   return (
     <View
-      style={[styles.line, line.stacked ? styles.stacked : null, last ? null : styles.rule]}
+      style={[styles.badge, line.late ? styles.badgeLate : null]}
       accessible
-      accessibilityLabel={`${line.label}, ${line.text}`}
-      testID={`preview-${line.label}`}
+      accessibilityLabel={said ? line.text : `${line.label}, ${line.text}`}
+      testID={`preview-badge-${line.label}`}
     >
-      <Text style={styles.label}>{line.label}</Text>
-      <Text
-        style={[styles.words, line.late ? { color: LATE } : null, line.stacked ? styles.wordsStacked : null]}
-        tabular
-      >
+      <Text style={[styles.badgeWords, line.late ? styles.badgeWordsLate : null]} numberOfLines={1} tabular>
         {line.text}
       </Text>
-    </View>
-  );
-}
-
-function Lines({ lines }: { lines: readonly ViewLine[] }) {
-  return (
-    <View>
-      {lines.map((line, i) => (
-        <Line key={line.label} line={line} last={i === lines.length - 1} />
-      ))}
     </View>
   );
 }
@@ -165,12 +186,13 @@ function MoreButton({ open, onPress, testID }: { open: boolean; onPress: () => v
       accessibilityRole="button"
       accessibilityState={{ expanded: open }}
       onPress={onPress}
+      hitSlop={{ top: 6, bottom: 6 }}
       style={styles.more}
       testID={`${testID}-more`}
     >
       <Text style={styles.moreWords}>{open ? "Show less" : "Show more"}</Text>
       <Animated.View style={turned}>
-        <ChevronDownGlyph color={SECONDARY_TEXT} />
+        <ChevronDownGlyph color={COLORS.ink2} />
       </Animated.View>
     </Pressable>
   );
@@ -201,15 +223,12 @@ export function RowPreview({
   return (
     <View style={styles.sheet} testID={testID}>
       <Band>
-        <BandBar onClose={onClose} onEdit={onEdit} testID={testID} />
-        <Text style={styles.app}>{app}</Text>
+        <BandBar app={app} onClose={onClose} onEdit={onEdit} testID={testID} />
+      </Band>
+      <ScrollView style={styles.scroll} contentContainerStyle={styles.body} bounces={false}>
         <View style={styles.titleRow}>
-          {model.done !== null ? <BandTick done={model.done} onTick={onTick} testID={testID} /> : null}
-          <Text
-            style={[styles.title, model.done ? styles.titleDone : null]}
-            accessibilityRole="header"
-            testID={`${testID}-title`}
-          >
+          {model.done !== null ? <Tick done={model.done} onTick={onTick} testID={testID} /> : null}
+          <Text style={[styles.title, model.done ? styles.titleDone : null]} testID={`${testID}-title`}>
             {model.title}
           </Text>
           {model.amount ? (
@@ -218,15 +237,32 @@ export function RowPreview({
             </Text>
           ) : null}
         </View>
-      </Band>
-      <ScrollView style={styles.scroll} contentContainerStyle={styles.body} bounces={false}>
-        {model.rows.length ? <Lines lines={model.rows} /> : null}
+        {model.rows.map((line) => (
+          <Text
+            key={line.label}
+            style={[styles.words, line.late ? styles.badgeWordsLate : null]}
+            testID={`preview-${line.label}`}
+          >
+            {line.text}
+          </Text>
+        ))}
+        {model.badges.length ? (
+          <View style={styles.badges} testID={`${testID}-badges`}>
+            {model.badges.map((line) => (
+              <Badge key={line.label} line={line} />
+            ))}
+          </View>
+        ) : null}
         {model.more.length ? (
           <>
             <MoreButton open={more} onPress={onMore} testID={testID} />
             {more ? (
               <Animated.View entering={MORE_IN} style={styles.extra} testID={`${testID}-extra`}>
-                <Lines lines={model.more} />
+                {model.more.map((line) => (
+                  <Text key={line.label} style={styles.extraWords} tabular testID={`preview-${line.label}`}>
+                    {`${line.label}: ${line.text}`}
+                  </Text>
+                ))}
               </Animated.View>
             ) : null}
           </>
@@ -236,11 +272,10 @@ export function RowPreview({
   );
 }
 
-/** The preview's shape while its row is on its way: the band with its ✕ and the app's name, a title and two lines. */
+/** The preview's shape while its row is on its way: the band with its ✕ and the app's name, a title, a line, badges. */
 export function PreviewSkeleton({ app, onClose, testID }: { app: string; onClose: () => void; testID: string }) {
   const sweep = useShimmer();
   const ink = useUpNextInk();
-  const onBand = { ...ink, sk: ON_BAND.sk, skHi: ON_BAND.skHi };
   return (
     <View
       style={styles.sheet}
@@ -250,40 +285,48 @@ export function PreviewSkeleton({ app, onClose, testID }: { app: string; onClose
       testID={testID}
     >
       <Band>
-        <BandBar onClose={onClose} testID={testID} />
-        <Text style={styles.app}>{app}</Text>
-        <ShimmerBar width="70%" height={28} radius={8} sweep={sweep} ink={onBand} />
+        <BandBar app={app} onClose={onClose} testID={testID} />
       </Band>
       <View style={styles.body}>
-        {[0, 1].map((k) => (
-          <View key={k} style={[styles.line, k === 0 ? styles.rule : null]}>
-            <ShimmerBar width={72} height={16} radius={6} sweep={sweep} ink={ink} />
-            <ShimmerBar width={120} height={16} radius={6} sweep={sweep} ink={ink} />
-          </View>
-        ))}
+        <ShimmerBar width="70%" height={28} radius={8} sweep={sweep} ink={ink} />
+        <ShimmerBar width="90%" height={18} radius={6} sweep={sweep} ink={ink} />
+        <View style={styles.badges}>
+          <ShimmerBar width={64} height={24} radius={8} sweep={sweep} ink={ink} />
+          <ShimmerBar width={96} height={24} radius={8} sweep={sweep} ink={ink} />
+        </View>
       </View>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  // `.sheet-up.read.sv`: 20 in at the sides, nothing above the band, 14 between what's under it.
-  sheet: { flexShrink: 1, minHeight: 0, paddingHorizontal: 20, gap: 14 },
-  // `.sv-band`: the sheet's full width and its round top, 8 above the grabber, 20 under the title, 4 between.
+  // `.sheet-up.read.sv`: 16 in at the sides, nothing above the band, 20 under it.
+  sheet: { flexShrink: 1, minHeight: 0, paddingHorizontal: 16, gap: 20 },
+  // `.sv-band`: the sheet's full width and its round top, 8 above the grabber, 4 under the grabber, 12 under the bar.
   band: {
     gap: 4,
-    marginHorizontal: -20,
+    marginHorizontal: -16,
     paddingTop: 8,
-    paddingHorizontal: 20,
-    paddingBottom: 20,
+    paddingHorizontal: 16,
+    paddingBottom: 12,
     borderTopLeftRadius: 28,
     borderTopRightRadius: 28,
     borderCurve: "continuous",
     overflow: "hidden",
   },
   grab: { alignSelf: "center", width: 36, height: 5, borderRadius: 3, backgroundColor: ON_BAND.grab },
-  // `.sv-band .tv-bar`: the ✕ and Edit, 6 under the grabber.
-  bar: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginTop: 6 },
+  // `.sv-band .tv-bar`: 44 high, the ✕ and Edit at its ends, the app's name centred between them.
+  bar: { minHeight: 44, flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
+  app: {
+    position: "absolute",
+    left: 56,
+    right: 56,
+    textAlign: "center",
+    fontFamily: FONTS.semibold,
+    fontSize: 17,
+    lineHeight: 22,
+    color: ON_BAND.white,
+  },
   close: {
     width: 32,
     height: 32,
@@ -302,9 +345,10 @@ const styles = StyleSheet.create({
   },
   editWords: { fontFamily: FONTS.semibold, fontSize: 16, lineHeight: 22 },
   down: { opacity: 0.7 },
-  // `.sv-app`: 8 under the bar.
-  app: { marginTop: 8, fontFamily: FONTS.medium, fontSize: 14, lineHeight: 18, color: ON_BAND.white },
-  // `.sv-title`: the tick, the title and the amount, 12 apart, at the top of the line.
+  scroll: { flexGrow: 0, flexShrink: 1 },
+  // `.sheet-up.sv`'s grid: 14 between its parts, each part's own margin pulling it in from there.
+  body: { gap: 14, paddingBottom: 8 },
+  // `.sv-head`: the tick, the title and the amount, 12 apart, at the top of the line.
   titleRow: { flexDirection: "row", alignItems: "flex-start", gap: 12 },
   title: {
     flex: 1,
@@ -313,55 +357,53 @@ const styles = StyleSheet.create({
     fontSize: 22,
     lineHeight: 28,
     letterSpacing: -0.3,
-    color: ON_BAND.white,
+    color: COLORS.ink,
   },
-  titleDone: { color: ON_BAND.done, textDecorationLine: "line-through" },
+  titleDone: { color: SECONDARY_TEXT, textDecorationLine: "line-through" },
   amount: {
     flexShrink: 0,
     fontFamily: FONTS.semibold,
     fontSize: 22,
     lineHeight: 28,
     letterSpacing: -0.3,
-    color: ON_BAND.white,
+    color: COLORS.ink,
   },
-  // `.sv-band .tick`: 24 round, a white ring; done, white with the band's colour in its tick. 2 down, on the title's line.
+  // `.sv-head .tick`, the base `.tick`: 24 round, a 1.5 ring in `--tick-ring`; 2 down, on the title's line.
   tick: {
     width: 24,
     height: 24,
     marginTop: 2,
     borderRadius: 12,
     borderWidth: 1.5,
-    borderColor: ON_BAND.tick,
+    borderColor: TICK_RING,
     alignItems: "center",
     justifyContent: "center",
   },
-  tickDone: { backgroundColor: ON_BAND.white, borderColor: ON_BAND.white },
-  scroll: { flexGrow: 0, flexShrink: 1 },
-  body: { gap: 14 },
-  // `.mrow`: 12 above and below, a rule under each but the last; quiet labels, plain values.
-  line: {
+  // `.tick[aria-pressed="true"]`: filled in `--c-spent`, To-do's orange under `.td-theme`, with a white tick.
+  tickDone: { backgroundColor: TICK_FILL, borderColor: TICK_FILL },
+  // `.sv-note`: plain words, 10 under the title (the grid's 14, 4 back).
+  words: { marginTop: -4, fontFamily: FONTS.regular, fontSize: 17, lineHeight: 24, color: COLORS.ink2 },
+  // `.sv-badges`: 14 under what's above, 6 apart, wrapping.
+  badges: { flexDirection: "row", flexWrap: "wrap", gap: 6 },
+  // `.tbadge`, as a to-do's time on its row; `.tbadge.late` on its red.
+  badge: TBADGE,
+  badgeLate: { backgroundColor: LATE_FILL },
+  badgeWords: TBADGE_WORDS,
+  badgeWordsLate: { color: LATE },
+  // `.sv-more`: on the right, 44 high, 8 under the badges and the rest right under it (6 and 10 back from the grid's
+  // 14). When it's last, its 10 below reaches 2 past the body's 8, which the scroll clips; the 6 of slop above keeps
+  // the tap 48 high.
+  more: {
+    alignSelf: "flex-end",
     flexDirection: "row",
-    justifyContent: "space-between",
     alignItems: "center",
-    gap: 12,
-    paddingVertical: 12,
+    gap: 6,
+    minHeight: 44,
+    marginTop: -6,
+    marginBottom: -10,
   },
-  rule: { borderBottomWidth: 1, borderBottomColor: COLORS.line },
-  // A long note (`.mrow.note`): its label over its words, 2 apart, the words wrapping from the left.
-  stacked: { flexDirection: "column", alignItems: "stretch", justifyContent: "flex-start", gap: 2 },
-  wordsStacked: { textAlign: "left", fontFamily: FONTS.regular },
-  label: { fontFamily: FONTS.regular, fontSize: 17, lineHeight: 22, color: SECONDARY_TEXT },
-  words: {
-    flexShrink: 1,
-    fontFamily: FONTS.medium,
-    fontSize: 17,
-    lineHeight: 22,
-    color: COLORS.ink,
-    textAlign: "right",
-  },
-  // `.sv-more`: 32 high, 4 nearer what's above it.
-  more: { alignSelf: "flex-start", flexDirection: "row", alignItems: "center", gap: 6, height: 32, marginTop: -4 },
-  moreWords: { fontFamily: FONTS.medium, fontSize: 15, lineHeight: 20, color: SECONDARY_TEXT },
-  // `.sv-extra`: 8 nearer the button.
-  extra: { marginTop: -8 },
+  moreWords: { fontFamily: FONTS.medium, fontSize: 15, lineHeight: 20, color: COLORS.ink2 },
+  // `.sv-extra`: "Label: words", quiet, from the left, right under "Show more" (4 more back).
+  extra: { gap: 4, marginTop: -4 },
+  extraWords: { fontFamily: FONTS.regular, fontSize: 15, lineHeight: 20, color: SECONDARY_TEXT },
 });

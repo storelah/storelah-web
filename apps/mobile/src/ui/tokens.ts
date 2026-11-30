@@ -788,17 +788,28 @@ export const TICK_FILL = COLORS.paperTodo;
 export const TICK_RING = UP_NEXT_LIGHT.tickRing;
 
 /**
- * On a row's preview band, its app's palette (`poc.html` v70 `.sv-band`): the grabber, the ✕'s glass, a to-do's tick
- * ring and a done title, all white at some strength; and the skeleton's bars while the row loads.
+ * A grey badge (`poc.html` `.tbadge`), one look wherever it shows (a to-do's time on its row, a preview's badges): 24
+ * high, 8 in, 8 round, on the ink at 7% over the card's grey.
+ */
+export const TBADGE = {
+  height: 24,
+  paddingHorizontal: 8,
+  borderRadius: 8,
+  justifyContent: "center",
+  backgroundColor: mixHex(COLORS.ink, COLORS.surface, 0.07),
+} as const;
+
+/** A grey badge's words (`poc.html` `.tbadge`): Medium 13 in ink-2, on the badge's whole 24. */
+export const TBADGE_WORDS = { fontFamily: FONTS.medium, fontSize: 13, lineHeight: 24, color: COLORS.ink2 } as const;
+
+/**
+ * On a row's preview band, its app's palette (`poc.html` `.sv-band`, round 45: only the app's name, ✕ and Edit): the
+ * words and the Edit pill, the grabber and the ✕'s glass, all white at some strength.
  */
 export const ON_BAND = {
   white: "#ffffff",
   grab: "rgba(255, 255, 255, 0.5)",
   glass: "rgba(255, 255, 255, 0.2)",
-  tick: "rgba(255, 255, 255, 0.9)",
-  done: "rgba(255, 255, 255, 0.72)",
-  sk: "rgba(255, 255, 255, 0.22)",
-  skHi: "rgba(255, 255, 255, 0.4)",
 } as const;
 
 /**
