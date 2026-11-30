@@ -5,7 +5,9 @@
 //
 // The week's rows are a checklist (`checklist`, `poc.html` v70 `.wk-day .dbody .trow`): no lines, a larger circle in a
 // lighter ring, the title alone (struck through once done), its time as plain grey words, and a chevron to its
-// preview; the row lights up softly while pressed.
+// preview; the row lights up softly while pressed. A day sheet's rows are v88's single line (`sheet`, `.tl-row`,
+// tdLine): 52 high with a hairline between them, a 20 pt ring in a 44 pt target that fills To-do's orange with a white
+// tick once done, the title (struck through, grey, once done) and its time in grey on the right.
 import { useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 
@@ -17,7 +19,7 @@ import { shownValue, type TableField } from "@storelah/shared/templates/data-vie
 
 import { useAppBundle } from "@/lib/api/queries/apps";
 import { Text } from "@/ui/Text";
-import { COLORS, FONTS, SECONDARY_TEXT, TBADGE, TBADGE_WORDS, TICK_RING } from "@/ui/tokens";
+import { COLORS, FONTS, SECONDARY_TEXT, TBADGE, TBADGE_WORDS, TICK_FILL, TICK_RING } from "@/ui/tokens";
 
 import type { Collection } from "../views/view";
 import { useTree, type TreeNode } from "./bind";
@@ -45,6 +47,32 @@ export function listsOn(lists: readonly ListSpec[], scope: BindScope, date: stri
     return { list, rows: day?.rows ?? [], count: day?.count ?? 0 };
   });
 }
+
+/** A to-do's time as a day, a set and a day sheet sort it (tdByWhen): its time, else "~", after every time. */
+export const timeKey = (row: BlockRow, timeField: string | undefined): string =>
+  timeField && typeof row.data[timeField] === "string" && row.data[timeField] ? (row.data[timeField] as string) : "~";
+
+/** In order by `key`, keeping the lists' order where two are level (Array sort is stable). */
+export function byKey<T>(rows: readonly T[], key: (r: T) => string): T[] {
+  return [...rows].sort((a, b) => {
+    const [ka, kb] = [key(a), key(b)];
+    return ka < kb ? -1 : ka > kb ? 1 : 0;
+  });
+}
+
+/**
+ * The lists' to-dos on a day as one list in time order (`poc.html` v70 tdDayList, v88 tdLines): Work's and Personal's
+ * together, timed ones soonest first, untimed after them in their lists' order.
+ */
+export const oneList = (days: readonly ListDay[], timeField: string | undefined): { row: BlockRow; list: ListSpec }[] =>
+  byKey(
+    days.flatMap((d) => d.rows.map((row) => ({ row, list: d.list }))),
+    (r) => timeKey(r.row, timeField),
+  );
+
+/** How many to-dos the lists have on the day past the rows their reads send: a `more` line's count. */
+export const moreOf = (days: readonly ListDay[]): number =>
+  days.reduce((n, d) => n + Math.max(0, d.count - d.rows.length), 0);
 
 /** Whether a to-do is done: only a yes is, so one never ticked is still to do. */
 export const isDone = (row: BlockRow, field: string | undefined): boolean => !!field && isYes(row.data[field]);
@@ -154,6 +182,7 @@ export function TodoRow({
   line,
   padded,
   checklist = false,
+  sheet = false,
   onOpen,
   onTick,
   testID,
@@ -167,6 +196,8 @@ export function TodoRow({
   padded: boolean;
   /** The week's checklist row (v70): no lines, a 28 pt circle, its time in plain words, a chevron, a soft press. */
   checklist?: boolean;
+  /** A day sheet's row (v88 `.tl-row`): a 20 pt ring in a 44 pt target, To-do's orange once done, its time in grey. */
+  sheet?: boolean;
   onOpen: () => void;
   onTick: () => void;
   testID: string;
@@ -178,6 +209,7 @@ export function TodoRow({
       style={[
         styles.row,
         checklist ? styles.checkRow : line ? styles.line : null,
+        sheet ? styles.sheetRow : null,
         checklist && down ? styles.checkDown : null,
       ]}
       testID={testID}
@@ -186,16 +218,27 @@ export function TodoRow({
         accessibilityRole="checkbox"
         accessibilityLabel={`${done ? "Mark not done" : "Mark done"}: ${title}`}
         accessibilityState={{ checked: done }}
-        hitSlop={10}
+        // The sheet's ring sits in a whole 44 pt target of its own, inside the sheet, rather than reaching past it.
+        hitSlop={sheet ? undefined : 10}
         onPress={onTick}
-        style={[
-          styles.tick,
-          checklist ? styles.bigTick : null,
-          done ? { backgroundColor: day.today, borderColor: day.today } : null,
-        ]}
+        style={
+          sheet
+            ? styles.ringHit
+            : [
+                styles.tick,
+                checklist ? styles.bigTick : null,
+                done ? { backgroundColor: day.today, borderColor: day.today } : null,
+              ]
+        }
         testID={`${testID}-tick`}
       >
-        {done ? <TickGlyph size={checklist ? 16 : 14} color={COLORS.accentInk} /> : null}
+        {sheet ? (
+          <View style={[styles.ring, done ? styles.ringDone : null]}>
+            {done ? <TickGlyph size={12} color={COLORS.bg} /> : null}
+          </View>
+        ) : done ? (
+          <TickGlyph size={checklist ? 16 : 14} color={COLORS.accentInk} />
+        ) : null}
       </Pressable>
       <Pressable
         accessibilityRole="button"
@@ -212,13 +255,13 @@ export function TodoRow({
         testID={`${testID}-open`}
       >
         <View style={styles.words}>
-          <Text style={[styles.title, done ? styles.done : null]} numberOfLines={1}>
+          <Text style={[styles.title, sheet ? styles.sheetTitle : null, done ? styles.done : null]} numberOfLines={1}>
             {title}
           </Text>
           {sub ? <Text style={styles.sub}>{sub}</Text> : null}
         </View>
-        {time && checklist ? (
-          <Text style={styles.plainTime} tabular>
+        {time && (checklist || sheet) ? (
+          <Text style={sheet ? styles.sheetTime : styles.plainTime} tabular>
             {time}
           </Text>
         ) : time ? (
@@ -263,6 +306,22 @@ const styles = StyleSheet.create({
   bigTick: { width: 28, height: 28, borderRadius: 14 },
   // `.wk-day .dbody .tbadge`: plain, 15/20, quiet.
   plainTime: { fontFamily: FONTS.regular, fontSize: 15, lineHeight: 20, color: SECONDARY_TEXT },
+  // `.tl-row`: its first column 38, the 44 target reaching 12 past the row's edge, the title 38 in; the ring 20 with a
+  // 1 pt edge; the title 400 16/22; the time 400 14/20, grey (`#display .tl-row .tt`, `#display .w-r`).
+  sheetRow: { gap: 0 },
+  ringHit: { width: 44, height: 44, marginLeft: -12, marginRight: 6, alignItems: "center", justifyContent: "center" },
+  ring: {
+    width: 20,
+    height: 20,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: COLORS.lineStrong,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  ringDone: { backgroundColor: TICK_FILL, borderColor: TICK_FILL },
+  sheetTitle: { fontSize: 16 },
+  sheetTime: { fontFamily: FONTS.regular, fontSize: 14, lineHeight: 20, color: SECONDARY_TEXT },
   // `.tchev`: 8 from the time (the row's 14 less 6), in the lighter grey.
   chevron: { marginLeft: -6 },
   words: { flex: 1, minWidth: 0 },

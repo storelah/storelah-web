@@ -297,16 +297,18 @@ expenses-r7.ts` and `todo-r7.ts` keep it, and its tests run on them). Apps take 
   behind the eye), `cal-day-YYYY-MM-DD`. Under the grid only the `ended` lines.
 - **To-do's month**: each date shaded by how many of its to-dos are left (`shadeStep`, 1 to 5 or more), no badges, the
   key "To-dos" over five swatches; every date is a button ("Friday 13 November: 2 to-dos left").
-- **The day sheet** (`renderer/tree/daySheet.tsx`, on `DrawerShell`): a tap picks the date and opens it; the pick stays
-  on the grid after the sheet closes, until the page changes (the pager's `onSwipe`). "Today" or the weekday, 600
-  22/28, over the date ("25 October"), Close on the right. Which date's sheet is open is the phone's own store key
+- **The day sheet** (`renderer/tree/daySheet.tsx`, a `Drawer` with `small` and `toast`): a tap picks the date and opens
+  it; the pick stays on the grid after the sheet closes, until the page changes (the pager's `onSwipe`). "Today" or the
+  weekday, 600 22/28, over the date ("25 October"), Close on the right, round 10 on the soft grey (v88's head, the
+  Drawer's `small`). What a tick in it says ("Done" with its Undo, or why it was refused) shows over the sheet (the
+  Drawer's `toast`), as the page's toast is under its scrim. Which date's sheet is open is the phone's own store key
   (`sheetKey`), cleared with the page's reset. Expenses' (`dayCards` `in: "sheet"`, `exp-day-sheet`): money in as one
   card, each amount behind the eye (the currency's symbol, "RM" or "S$", and a 64 by 16 bar) unless shown, over "● Total salary" when every row is the
   salary (`DayItem.salary`, marked by the engine for the source that starts the pay month), else "● Total money in";
   the commitments' card over "● Total commitments"; every entry bought over "● Total spent"; "Nothing spent" ("yet"
   today); "Nothing on this day". Money in's and commitments' rows open their details in place. To-do's (`listCards`
-  `in: "sheet"`, `todo-day-sheet`): one list in time order, 52 pt rows with a 20 pt ring that fills To-do's orange once
-  ticked; with none, `EmptyArt` `calendar` and "You're free today", "You're free tomorrow", "You're free" or "Nothing
+  `in: "sheet"`, `todo-day-sheet`): one list in time order (`todo.tsx` `oneList`, as the week's day), 52 pt rows with a
+  20 pt ring that fills To-do's orange once ticked (`TodoRow`'s `sheet` line, `.tl-row`); with none, `EmptyArt` `calendar` and "You're free today", "You're free tomorrow", "You're free" or "Nothing
   was due", and from today on "Add a to-do", the add form with that date set (`DrawerTarget` `add`'s `preset`, Tree
   `addRow`). An entry opened from a sheet steps the sheet aside a frame first (no two Modals at once) and closing it
   shows the sheet again (`Tree.rowOpen`).

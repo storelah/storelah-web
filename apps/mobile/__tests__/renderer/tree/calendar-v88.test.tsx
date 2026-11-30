@@ -3,7 +3,8 @@
 // over the daily plan or dotted in Activity, its key, the date marks, and a tap on a day opening its sheet (money in
 // over "Total salary", the commitments, every thing bought over "Total spent"), which steps aside for an entry's
 // preview and comes back; To-do's month as "November", shaded by what's left with its key, and its day sheet in time
-// order with its empty words and "Add a to-do"; the week's name alone.
+// order with its empty words and "Add a to-do", a tick there saying Done (or why not) over the sheet; the week's name
+// alone.
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react-native";
 import { StyleSheet } from "react-native";
 
@@ -15,14 +16,16 @@ import type { TemplateSpec } from "@storelah/shared/templates/spec";
 import { MONTH_CARD, TO_DO_SPEC, WEEK_CARD } from "@storelah/shared/templates/todo";
 import { limSample, TO_DO_TODAY } from "@storelah/shared/templates/todo-sample";
 
+import { useFlowToast } from "@/features/numbers/FlowToast";
 import { qk } from "@/lib/api/queries/keys";
 import { markOf } from "@/renderer/tree/calendarGrid";
-import { freeWords, sheetOrder } from "@/renderer/tree/listCards";
+import { freeWords } from "@/renderer/tree/listCards";
 import { shadeWords } from "@/renderer/tree/monthGrid";
 import { dayWords } from "@/renderer/tree/payCalendar";
 import { treeStore } from "@/renderer/tree/store";
+import { byKey, oneList, timeKey } from "@/renderer/tree/todo";
 import type { Collection } from "@/renderer/views";
-import { DATE_MARK, EXPENSES_CALENDAR, TODO_CALENDAR } from "@/ui/tokens";
+import { COLORS, DATE_MARK, EXPENSES_CALENDAR, TICK_FILL, TODO_CALENDAR } from "@/ui/tokens";
 
 import { drawCard, drawCards, monthDays, NOW, SLUG, stateOf, TODAY_DATA } from "../../../test-utils/tree-fixture";
 
@@ -340,21 +343,39 @@ describe("the calendars' rules", () => {
     expect(freeWords("2026-11-16", "2026-11-15", free)).toBe("You're free tomorrow");
     expect(freeWords("2026-11-20", "2026-11-15", free)).toBe("You're free");
     expect(freeWords("2026-11-10", "2026-11-15", free)).toBe("Nothing was due");
-    const r = (id: string, time?: string) => ({ row: { id, data: time ? { time } : {} } });
-    const order = sheetOrder([r("w-untimed"), r("w-20", "20:00"), r("p-untimed"), r("p-09", "09:30")], "time");
-    expect(order.map((x) => x.row.id)).toEqual(["p-09", "w-20", "w-untimed", "p-untimed"]);
+    const r = (id: string, time?: string) => ({ id, data: time ? { time } : {} });
+    const list = (label: string) => ({ label, days: `$read.${label}`, tone: label });
+    const days = [
+      { list: list("work"), rows: [r("w-untimed"), r("w-20", "20:00")], count: 2 },
+      { list: list("personal"), rows: [r("p-untimed"), r("p-09", "09:30")], count: 5 },
+    ];
+    expect(oneList(days, "time").map((x) => `${x.list.label} ${x.row.id}`)).toEqual([
+      "personal p-09",
+      "work w-20",
+      "work w-untimed",
+      "personal p-untimed",
+    ]);
+    // With no time field, each list's own order.
+    expect(oneList(days, undefined).map((x) => x.row.id)).toEqual(["w-untimed", "w-20", "p-untimed", "p-09"]);
+    expect(timeKey(r("x", ""), "time")).toBe("~");
+    expect(byKey(["b", "a2", "c", "a1"], (k) => k.slice(0, 1))).toEqual(["a2", "a1", "b", "c"]);
   });
 });
 
 // ---- To-do -------------------------------------------------------------------------------------------------------------
 
-const mockApiFetch = jest.fn(async (path: string): Promise<unknown> =>
+const mockApiFetch = jest.fn(async (path: string, _init?: RequestInit): Promise<unknown> =>
   path === `/api/apps/${SLUG}` ? { collections: [WORK, wire("personal")] } : { ok: true },
 );
 jest.mock("@/lib/api/client", () => ({
   ...jest.requireActual("@/lib/api/client"),
-  apiFetch: (path: string) => mockApiFetch(path),
+  apiFetch: (path: string, init?: RequestInit) => mockApiFetch(path, init),
 }));
+/** What each tick sent: the entry and its change. */
+const patches = () =>
+  mockApiFetch.mock.calls
+    .filter(([, init]) => init?.method === "PATCH")
+    .map(([path, init]) => ({ path, body: JSON.parse(String(init!.body)) as unknown }));
 
 const lim = limSample(TO_DO_TODAY);
 const spec: TemplateSpec = {
@@ -379,6 +400,11 @@ const date = (d: string) => screen.getByTestId(`date-${d}`);
 const todo = TODO_CALENDAR.light;
 
 describe("To-do's month", () => {
+  beforeEach(() => {
+    mockApiFetch.mockClear();
+    useFlowToast.getState().clear();
+  });
+
   test("its name on one row with ‹ ›, no key in the head, and no badges", () => {
     drawTodo(MONTH_CARD);
     expect(screen.getByTestId("head-month")).toHaveTextContent(/^November$/);
@@ -404,13 +430,63 @@ describe("To-do's month", () => {
     drawTodo(MONTH_CARD);
     fireEvent.press(date("2026-11-16"));
     const sheet = within(screen.getByTestId("todo-day-sheet"));
-    expect(sheet.getByText("Monday")).toBeTruthy();
+    // v88's head: the title 22/28, Close round 10 on the soft grey.
+    expect(sheet.getByText("Monday")).toHaveStyle({ fontSize: 22, lineHeight: 28 });
     expect(sheet.getByText("16 November")).toBeTruthy();
+    expect(screen.getByTestId("todo-day-sheet-close")).toHaveStyle({
+      borderRadius: 10,
+      backgroundColor: COLORS.surface,
+    });
     expect(screen.getByTestId("todo-day-list")).toBeTruthy();
     fireEvent.press(screen.getByTestId("todo-day-sheet-close"));
     expect(screen.queryByTestId("todo-day-sheet")).toBeNull();
     expect(screen.getByTestId("date-2026-11-16-focus")).toBeTruthy();
     expect(screen.getByTestId("date-2026-11-15-aside")).toHaveStyle({ backgroundColor: DATE_MARK.light.asideOnTint });
+  });
+
+  test("a tick in the sheet says Done over it, and its Undo there opens the to-do again", async () => {
+    drawTodo(MONTH_CARD);
+    fireEvent.press(date("2026-11-16"));
+    const sheet = () => within(screen.getByTestId("todo-day-sheet"));
+    const [tick] = sheet().getAllByLabelText(/^Mark done: /);
+    const what = String(tick.props.accessibilityLabel).slice("Mark done: ".length);
+    // The sheet's line: its title 16/22, its ring 20 in a 44 pt target.
+    expect(sheet().getByText(what)).toHaveStyle({ fontSize: 16, lineHeight: 22 });
+    expect(tick).toHaveStyle({ width: 44, height: 44 });
+    fireEvent.press(tick);
+    expect(sheet().getByTestId("flow-toast")).toHaveTextContent("DoneUndo");
+    await waitFor(() => expect(patches()).toHaveLength(1));
+    expect(patches()[0].body).toEqual({ data: { done: true }, intent: "tick" });
+    fireEvent.press(sheet().getByTestId("flow-toast-undo"));
+    await waitFor(() => expect(patches()).toHaveLength(2));
+    expect(patches()[1].body).toEqual({ data: { done: false }, intent: "tick" });
+    expect(screen.queryByTestId("flow-toast")).toBeNull();
+  });
+
+  test("a tick refused says why over the sheet", async () => {
+    drawTodo(MONTH_CARD);
+    fireEvent.press(date("2026-11-16"));
+    const sheet = () => within(screen.getByTestId("todo-day-sheet"));
+    mockApiFetch.mockImplementationOnce(async () => {
+      throw new Error("offline");
+    });
+    fireEvent.press(sheet().getAllByLabelText(/^Mark done: /)[0]);
+    await waitFor(() =>
+      expect(sheet().getByTestId("flow-toast")).toHaveTextContent("Check your connection, then try again."),
+    );
+    expect(sheet().queryByTestId("flow-toast-undo")).toBeNull();
+  });
+
+  test("a to-do done in the sheet: its ring in To-do's orange, its title struck through", () => {
+    drawTodo(MONTH_CARD);
+    fireEvent.press(date("2026-11-12"));
+    const [tick] = within(screen.getByTestId("todo-day-sheet")).getAllByLabelText(/^Mark not done: /);
+    const ring = tick.findAll((n) => typeof n.type === "string" && StyleSheet.flatten(n.props.style)?.width === 20)[0];
+    expect(ring).toHaveStyle({ backgroundColor: TICK_FILL });
+    const what = String(tick.props.accessibilityLabel).slice("Mark not done: ".length);
+    expect(within(screen.getByTestId("todo-day-sheet")).getByText(what)).toHaveStyle({
+      textDecorationLine: "line-through",
+    });
   });
 
   test("a free day says so: today, a day ahead with Add a to-do on that date, a past day with nothing more", async () => {
