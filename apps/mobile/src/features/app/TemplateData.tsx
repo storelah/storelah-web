@@ -35,7 +35,7 @@ import { Icon } from "@/ui/Icon";
 import { useNoPageSwipe } from "@/ui/page-swipe";
 import { PressableScale } from "@/ui/Pressable";
 import { Text } from "@/ui/Text";
-import { BAR_GLASS, COLORS, FONTS, PLACEHOLDER, SECONDARY_TEXT, useLook } from "@/ui/tokens";
+import { BAR_GLASS, COLORS, FONTS, PLACEHOLDER, SECONDARY_TEXT, useInk } from "@/ui/tokens";
 
 const SEARCH_WAIT_MS = 250;
 /** The bar's own height, without the phone's foot. */
@@ -273,7 +273,7 @@ function Table({
   });
   const press = useCallback((row: TableRowModel) => setDrawer({ kind: "row", id: row.id }), []);
   const swipeDelete = useCallback((row: TableRowModel) => void remove(row.id), [remove]);
-  const look = useLook();
+  const ink = useInk();
   const { bottom } = useSafeAreaInsets();
   const barHeight = BAR + Math.max(bottom, 34);
   const hasForm = !!data.add;
@@ -293,7 +293,8 @@ function Table({
             refreshing={refreshing}
             onRefresh={onRefresh}
             progressViewOffset={topInset}
-            tintColor={look.header && topInset ? COLORS.paperInk : undefined}
+            // Under the band the page is white now (round 53), so the spinner is the page's ink.
+            tintColor={ink.ink3}
           />
         }
         testID="app-scroll"

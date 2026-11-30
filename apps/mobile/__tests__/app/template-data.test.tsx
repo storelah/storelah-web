@@ -15,7 +15,8 @@ import { FlowToast, useFlowToast } from "@/features/numbers/FlowToast";
 import type { AppBundle } from "@/lib/api/queries/apps";
 import { TickGlyph } from "@/renderer/tree/icons";
 import { useRowTinted } from "@/store/tinted";
-import { Text } from "react-native";
+import { COLORS, LookProvider, lookOf } from "@/ui/tokens";
+import { RefreshControl, Text } from "react-native";
 
 import { EXPENSES_V2 } from "../../../../packages/shared/test/expenses-v2";
 
@@ -165,6 +166,16 @@ describe("Data", () => {
     expect(hasTemplateData(bundle.app.config)).toBe(true);
     expect(hasTemplateData(null)).toBe(false);
     expect(hasTemplateData({ engine: {} })).toBe(false);
+  });
+
+  it("its pull's spinner is the page's ink: the page under the band is white (round 53)", async () => {
+    draw(
+      <LookProvider look={lookOf("personal-finance")}>
+        <Page />
+      </LookProvider>,
+    );
+    expect(await screen.findByText("Roti", HIDDEN)).toBeTruthy();
+    expect(screen.UNSAFE_getByType(RefreshControl).props.tintColor).toBe(COLORS.ink3);
   });
 
   it("lists all four tables, a lock on the ones only the engine writes", async () => {

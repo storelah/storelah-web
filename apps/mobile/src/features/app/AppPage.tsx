@@ -39,7 +39,7 @@ import { useHomeStore } from "@/store/home";
 import { Banner } from "@/ui/Banner";
 import { PortalScope } from "@/ui/Portal";
 import { Skeleton } from "@/ui/Skeleton";
-import { AppThemeProvider, COLORS, LookProvider, lookOf, RADII, SPACE } from "@/ui/tokens";
+import { AppThemeProvider, COLORS, LookProvider, lookOf, RADII, SPACE, useInk } from "@/ui/tokens";
 
 import { BarTitle, SettingsButton } from "./AppHeader";
 import { ConnectSheet } from "./ConnectSheet";
@@ -218,7 +218,7 @@ export function AppPage({
   // The app's own look (To-do's orange header and cards), by the template it was made from. While the page is in front,
   // the paper behind the dock is the app's own, whatever Home last showed.
   const look = lookOf(app?.templateSlug);
-  const header = fixed && look.header;
+  const ink = useInk();
   const looks = useHomeLooks();
   useFocusEffect(
     useCallback(() => {
@@ -407,7 +407,8 @@ export function AppPage({
                         refreshing={refreshing}
                         onRefresh={onRefresh}
                         progressViewOffset={topInset}
-                        tintColor={header ? COLORS.paperInk : undefined}
+                        // Under the band the page is white now (round 53), so the spinner is the page's ink.
+                        tintColor={ink.ink3}
                       />
                     ) : undefined
                   }

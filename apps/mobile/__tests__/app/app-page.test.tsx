@@ -13,6 +13,7 @@ import { HomeShownContext } from "@/features/shell/home-shown";
 import { useDockTargetStore } from "@/store/dock-target";
 import { useHomeStore } from "@/store/home";
 import { LINKS } from "@/lib/links";
+import { COLORS } from "@/ui/tokens";
 
 /**
  * The Overview draws after the bundle and the batch data query resolve; under a full parallel jest run that can take
@@ -235,6 +236,21 @@ describe("app page frame", () => {
     expect(keys).toEqual(
       expect.arrayContaining([JSON.stringify(["apps", "gym"]), JSON.stringify(["collections", "c1", "rows"])]),
     );
+  });
+
+  it("its pull's spinner is the page's ink, on a template's white page under the band too", async () => {
+    respond(200, bundle());
+    show();
+    await screen.findByText("This week", {}, OVERVIEW_WAIT);
+    expect(screen.UNSAFE_getByType(RefreshControl).props.tintColor).toBe(COLORS.ink3);
+    screen.unmount();
+    client.clear();
+    // To-do's page: the band over a white page (round 53), where a white spinner would not show.
+    mockParams = { slug: "todo" };
+    respond(200, bundle({ slug: "todo", name: "To-do", templateSlug: "todo", config: { layout: { fixed: true } } }));
+    show();
+    await screen.findByTestId("app-bar-title", {}, OVERVIEW_WAIT);
+    expect(screen.UNSAFE_getByType(RefreshControl).props.tintColor).toBe(COLORS.ink3);
   });
 
   it("hands the bar the app's name as its title, always shown", async () => {
