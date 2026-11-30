@@ -659,6 +659,11 @@ export type Poster = {
    * and the dark. Expenses' white on #0077b6 is 4.87:1, To-do's #3d1a00 on #ffb627 8.89:1.
    */
   badge: { fill: string; ink: string };
+  /**
+   * The example figure its poster on the Templates page shows (board v92 round 51's `tpl.fig` and `tpl.lbl`: "RM 22" over
+   * "a day to spend"); a template without one shows none.
+   */
+  example?: { figure: string; label: string };
 };
 
 export const EXPENSES_POSTER: Poster = {
@@ -669,6 +674,7 @@ export const EXPENSES_POSTER: Poster = {
   button: "#03045e",
   rings: ["#caf0f8", "#90e0ef", "#00b4d8", "#0a86c4"],
   badge: { fill: "#0077b6", ink: "#ffffff" },
+  example: { figure: "RM 22", label: "a day to spend" },
 };
 
 export const TODO_POSTER: Poster = {
@@ -679,6 +685,7 @@ export const TODO_POSTER: Poster = {
   button: "#3d1a00",
   rings: ["#cc5803", "#e2711d", "#ff9505", "#ffa716"],
   badge: { fill: "#ffb627", ink: "#3d1a00" },
+  example: { figure: "5", label: "to do this week" },
 };
 
 /**
@@ -752,6 +759,8 @@ export const RINGS = {
    */
   poster: [140, 110, 79, 51],
   templateCard: [84, 64, 44, 24],
+  /** A template's poster on the Templates page (`.tcard.tposter`: 140, 106, 72 and 38 at its top-right corner). */
+  templatePoster: [140, 106, 72, 38],
   header: [100, 76, 52, 28],
 } as const;
 
