@@ -149,6 +149,9 @@ describe("FloatingTabBar", () => {
       within(screen.getByTestId(id)).UNSAFE_getAllByProps({ viewBox: "0 0 24 24" })[0].props;
     expect(glyph("tab-apps")).toMatchObject({ fill: DOCK.light.on, stroke: DOCK.light.on });
     expect(glyph("tab-notifications")).toMatchObject({ fill: "none", stroke: DOCK.light.icon });
+    // No tile behind either tab (`.tb { background: none }`), and the outline in the board's secondary grey.
+    expect(DOCK.light).toMatchObject({ button: "transparent", icon: "#6b6b73", on: "#0a0a0a" });
+    expect(DOCK.dark).toMatchObject({ button: "transparent", icon: "#93939c", on: "#f4f4f5" });
   });
 
   // Apps always goes to Home's apps page (`poc.html` tab-apps, the founder's of 10 Nov).

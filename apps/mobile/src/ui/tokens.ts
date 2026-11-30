@@ -375,9 +375,10 @@ export function useSchemed<T>(look: Schemed<T>): T {
 }
 
 /**
- * The dock (`poc.html` v70 `--dock-*`, .dpill, .tb, .orb): a light glass pill of three round buttons, Apps and the bell
- * in a faint white, a white mic disc between them (white in the dark too, its glyph in ink). `blur`: the iOS material
- * under the pill's tint; `ring` keeps the bell's red dot apart from the button under it.
+ * The dock (`poc.html` v70 `--dock-*`, .dpill, .tb, .orb; board v88 round 58): a light glass pill of three round
+ * buttons, Apps and the bell straight on the pill with no tile (the tab in front filled in `on`, the other an outline in
+ * `icon`), the brand blue mic between them (MIC). `blur`: the iOS material under the pill's tint; `ring` keeps the bell's
+ * red dot apart from the pill under it.
  */
 export const DOCK: Schemed<{
   blur: "systemChromeMaterialLight" | "systemChromeMaterialDark";
@@ -394,8 +395,9 @@ export const DOCK: Schemed<{
     pill: "rgba(236, 236, 240, 0.86)",
     solid: "#ececf0",
     edge: "rgba(0, 0, 0, 0.05)",
-    button: "rgba(255, 255, 255, 0.6)",
-    icon: "#a1a1aa",
+    // Board v88 (round 58: "no tile"): Apps and the bell sit on the pill itself, the other tab in the secondary grey.
+    button: "transparent",
+    icon: "#6b6b73",
     on: "#0a0a0a",
     ring: "#ececf0",
   },
@@ -404,8 +406,8 @@ export const DOCK: Schemed<{
     pill: "rgba(44, 44, 48, 0.86)",
     solid: "#2c2c30",
     edge: "rgba(255, 255, 255, 0.08)",
-    button: "rgba(255, 255, 255, 0.07)",
-    icon: "#7d7d87",
+    button: "transparent",
+    icon: "#93939c",
     on: "#f4f4f5",
     ring: "#2c2c30",
   },
