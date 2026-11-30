@@ -119,7 +119,7 @@ in the dashboard (`variables: { managed: false }`). Run the CLI directly, not th
 
 What it sets:
 
-- **Builder:** Railpack, stored on the service (the file cannot set it). Node from `engines` in `package.json` (24.x), pnpm from `packageManager` (an exact version Railpack can resolve).
+- **Builder:** Railpack (`build: { builder: "RAILPACK" }`). Node from `engines` in `package.json` (24.x), pnpm from `packageManager` (an exact version Railpack can resolve).
 - **Install:** `railpack.json` replaces Railpack's install step with its own generated commands plus `--filter storelah`, so the image gets the web app's dependencies only, not the Expo app's (`apps/mobile`). It lists each workspace `package.json` Railpack copies before installing: add a new workspace package there too, and check with `railpack plan .` that the only difference from the generated plan is the filter.
 - **Pre-deploy:** `pnpm release`, in this order:
   1. `pnpm db:migrate` (`scripts/migrate.ts`, see [Migrations](#migrations)).

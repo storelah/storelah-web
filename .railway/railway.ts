@@ -5,7 +5,7 @@ import { defineRailway, github, project, service } from "railway/iac";
 export const partial = "storelah-web";
 export default defineRailway(() => {
   const storelahWeb = service("storelah-web", {
-    // builder from CaC: "RAILPACK"
+    build: { builder: "RAILPACK" },
     source: github("storelah/storelah-web", { branch: "main", checkSuites: false }),
     start: "pnpm start -H ::",
     healthcheck: "/api/health",
