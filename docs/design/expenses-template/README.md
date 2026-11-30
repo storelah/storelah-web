@@ -252,7 +252,7 @@ forecast bar behind what was spent. "Actual" and "Forecast" sit under this month
 month's. Tips: `8 Nov / RM 38`; `15 Nov, today / Actual RM 0 / Forecast RM 21`; `20 Nov / Forecast RM 21 / To stay on
 track`.
 
-**3. Calendar** (rounds 59 and 61 to 64), on the one calendar spec it shares with To-do's month.
+**2. Calendar** (rounds 59 and 61 to 64), on the one calendar spec it shares with To-do's month.
 
 - **Head:** the pay month's range as its title, "25 Oct – 24 Nov" (500 14/20), with 32 px ‹ › that step the pay
   months; no big date and no in-cell month names. Under it a full-width **"Heatmap | Activity"** switch, 32 tall.

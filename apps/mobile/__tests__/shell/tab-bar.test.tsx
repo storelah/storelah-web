@@ -14,6 +14,7 @@ import {
   atHome,
   dockShows,
   DOCK_BUTTON,
+  DOCK_RADIUS,
   DOCK_FADE,
   DOCK_HEIGHT,
   FloatingTabBar,
@@ -221,7 +222,7 @@ describe("FloatingTabBar", () => {
     expect(glass.borderWidth).toBe(StyleSheet.hairlineWidth);
     expect(glass.borderColor).toBe(DOCK.light.edge);
     expect(glass.boxShadow).toBe(DOCK_SHADOW);
-    // Each tab a faint white disc; no dot under the current one.
+    // No tile behind either tab (round 58); no dot under the current one.
     for (const name of [on, off]) {
       expect(StyleSheet.flatten(screen.getByTestId(`tab-${name}-face`).props.style)).toMatchObject({
         backgroundColor: DOCK.light.button,
@@ -246,7 +247,7 @@ describe("FloatingTabBar", () => {
     const orb = StyleSheet.flatten(screen.getByTestId("tab-bar-orb").props.style);
     expect(bar).toMatchObject({ width: TAB_BAR_WIDTH, height: DOCK_HEIGHT });
     expect(pill).toMatchObject({ height: TAB_BAR_HEIGHT, left: 0, right: 0, top: 0 });
-    expect(pill.borderRadius).toBeGreaterThanOrEqual(TAB_BAR_HEIGHT / 2);
+    expect(pill.borderRadius).toBe(DOCK_RADIUS);
     // The mic: 52 pt, 6 down, centred (`.orb`: top 6, left 68).
     expect(orb).toMatchObject({ top: 6, left: 68, width: ORB_SIZE, height: ORB_SIZE });
     // Apps 6 in from the left, the bell 6 in from the right, both 52 pt and 6 down.
