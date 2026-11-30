@@ -24,7 +24,7 @@ _Avoid_: Collection (in anything a person reads), list (unless it is one of To-d
 
 **List**:
 One of To-do's tables, Work or Personal: to-dos of one part of life, each on its day when it has one. A to-do moves
-between lists and keeps when it was added; a Work to-do also has a type.
+between lists and keeps when it was added and its Priority.
 _Avoid_: Category, project, tag
 
 **Entry**:
@@ -38,36 +38,86 @@ _Avoid_: Description, comment, memo
 
 ## Home
 
-**Messages**:
-What needs the person now from every app, such as an overdue to-do or a day over its limit: one pill at the top of
-the Shelf ("6 new messages") that opens a sheet of every item, each app's under its badge, one line a row. Done clears
-an item, and on a to-do also ticks it off in To-do; "Show items from" chooses which apps put items in it.
-_Avoid_: Up next, Catch up, inbox, notifications (those are the Notifications page)
+**Reminder**:
+Something an app needs the person to see today or soon: a to-do on its day, an overdue to-do, a commitment due, a day
+over its limit. Home's line ("You have 6 new reminders today") and Notifications' Today count and list the same
+reminders, so the two numbers always match. The line's link opens Notifications on Today.
+_Avoid_: Message, alert, nudge (for this)
+
+**Notifications**:
+The page of reminders, in two tabs: Today and Coming up (the next 14 days). Each reminder is a card on a timeline,
+which swipes left for Later and Done, with Undo. It holds reminders only, nothing else.
+_Avoid_: Inbox, activity, Past
+
+**Timeline**:
+How Notifications lays out its cards: one date after another, each with its Date node and a short line down to its
+last card.
+_Avoid_: Tree, feed
+
+**Date node**:
+A date's mark on the Timeline: its weekday in small caps over a round day number, with a month row where the month
+changes.
+_Avoid_: Stop, dot, header
+
+**Day in focus**:
+The day a screen is about: today, or the day picked. It is drawn the same everywhere, as a soft Storelah blue disc
+behind its number. Today, while another day is picked, is a soft grey disc.
+_Avoid_: Selected day, highlight, ring
+
+**Pick a day**:
+The calendar button beside Notifications' title; the date picked becomes the Day in focus and the list goes to it.
+_Avoid_: Jump to date, date filter
 
 **Later**:
-Hiding a Messages item for a set time (10 minutes, 30 minutes, 1 hour), after which it comes back; reached by swiping
-the item left or holding it.
+Hiding a reminder for a set time (10 minutes, 30 minutes, 1 hour), after which it comes back; reached by swiping its
+card left. **Done** sits beside it, and on a to-do also ticks it off in To-do.
 _Avoid_: Snooze, skip, remind me (for this)
 
+**Ask AI**:
+The pill on Home's wordmark row and its sheet, where the person picks the AI they already use (Claude, ChatGPT or
+another) to ask about their data. Storelah has no chat of its own.
+_Avoid_: Connect Claude (for the pill), chat, assistant
+
 **Shelf**:
-Home's first page and where it opens: the wordmark, the Messages pill, a poster per app in a sideways row, and
-Recently added. "Open" on a poster pushes that app's own Home page; its back button and the dock's Home return here.
+Home, and the whole of it: the wordmark row with Ask AI, the reminders line, a poster per app in a sideways row, and
+Recently added. There are no app Home pages: a tap on a poster opens the app.
 _Avoid_: Apps grid, apps page (for this), dashboard
 
 **Poster**:
-An app's tall card on the Shelf, in its template's poster colours: its name, its one figure ("RM 12 left today"), its
-one-tap add and "Open". The last poster is "Add an app".
+An app's tall card on the Shelf, in its template's poster colours: its name on a dark pill, its one figure ("RM 12"
+over "left today") and a "+" for its one-tap add. A tap anywhere else on it opens the app. There is no Open button.
 _Avoid_: App card, tile, widget
 
+**Templates tile**:
+The last card on the Shelf, "Templates" over "Ready-made apps", which opens the Templates page. It replaces "Add an
+app".
+_Avoid_: Add an app, new app
+
 **Recently added**:
-The one list on the Shelf of every app's newest entries, newest first, each row under its app's badge with when it was
-added. Each app's own Home page keeps its own list too (Expenses' Entries, To-do's Recently added).
+The one list on the Shelf of every app's newest entries, newest first: the title and its value, then the app and how
+long ago ("To-do · 10 minutes ago"), with no badge. A tap opens the row's Preview.
 _Avoid_: Feed, activity, history
 
 **Preview**:
-A row read before it is changed: a card that floats over the page, grown out of the row that was tapped. Edit opens
-its form as a drawer from the bottom.
+A row read before it is changed: a card that floats over the page, grown out of the row that was tapped. Edit changes
+it in place in the same card (Cancel, Done, Delete); adding something new is still a drawer.
 _Avoid_: Detail sheet, popup, modal
+
+**Day sheet**:
+The bottom sheet a calendar date opens, in To-do and in Expenses alike: "Today" or the weekday, the date under it,
+then what is on that day.
+_Avoid_: Day drawer, day popup, day panel
+
+**Heatmap** and **Activity**:
+The two views of Expenses' calendar, switched by "Heatmap | Activity". Heatmap (the default) shades each day by what
+was spent against the daily plan: "Under half", "Half to full", "Over plan". Activity puts a small dot under a day
+for money in, commitments and spending.
+_Avoid_: Heat view, dots view, rings
+
+**Week strip**:
+To-do's week as one row of seven days, each its weekday over its date; a tap picks the day and its to-dos show under
+it.
+_Avoid_: Week tiles, week grid
 
 **Change**:
 A new value for something an app already keeps, such as rent being 800 from January, added as a new entry that counts
@@ -100,6 +150,16 @@ _Avoid_: Good for, description, about
 The short step-by-step flow, one question per screen with checked inputs, that sets a template's own numbers (its
 salary, plan and commitments); changing them later goes through the same checked steps.
 _Avoid_: Onboarding (in anything a person reads), settings form, edit
+
+**Currency**:
+The money sign every amount shows, picked once in setup's salary step: RM (Malaysian ringgit) unless another is
+picked (S$, $, Rp, ฿, ₱). Settings' About shows it. Storelah never converts between currencies.
+_Avoid_: Locale, money format
+
+**Priority**:
+How much a to-do matters: Low, Normal (the default) or High. Only High shows, as a "High" badge on its row. The
+capture picks it from what was said.
+_Avoid_: Type, importance, urgency
 
 **Example phrase**:
 A short sentence a person can say to add an entry, listed under "Say it like this" on a template's page.
