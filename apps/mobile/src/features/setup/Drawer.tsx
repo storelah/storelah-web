@@ -37,7 +37,7 @@ import { addDays, dayMonth, dayWord, monthName, yearOf, type MonthDay, type Ymd 
 
 import { FlowToast } from "@/features/numbers/FlowToast";
 import { useCurrency } from "@/lib/currency";
-import { FloatCard } from "@/ui/FloatCard";
+import { FloatCard, useFloatCard } from "@/ui/FloatCard";
 import { Icon } from "@/ui/Icon";
 import { PickMenu, type PickOption, type WindowRect } from "@/ui/Menu";
 import { EASE_PAGER } from "@/ui/motion";
@@ -65,13 +65,16 @@ export function DrawerShell({
   onClose,
   children,
   card = false,
+  held = false,
   testID,
 }: {
-  /** The scrim's: the dimmed background always closes the whole sheet. */
+  /** The scrim's: the dimmed background closes the whole sheet, unless it's `held`. */
   onClose: () => void;
   children: ReactNode;
   /** A floating card rather than a drawer from the bottom. */
   card?: boolean;
+  /** A row edited in place in its card (rounds 47 and 48): neither the dimmed page nor a swipe down closes it. */
+  held?: boolean;
   testID: string;
 }) {
   const { bottom } = useSafeAreaInsets();
@@ -82,14 +85,14 @@ export function DrawerShell({
           <Animated.View entering={FadeIn.duration(260)} style={StyleSheet.absoluteFill}>
             <Pressable
               style={styles.scrim}
-              onPress={onClose}
+              onPress={held ? undefined : onClose}
               accessibilityRole="button"
               accessibilityLabel="Close"
               testID={`${testID}-scrim`}
             />
           </Animated.View>
           {card ? (
-            <FloatCard key="card" onClose={onClose} testID={testID}>
+            <FloatCard key="card" onClose={onClose} swipes={!held} testID={testID}>
               <InShell.Provider value>{children}</InShell.Provider>
             </FloatCard>
           ) : (
@@ -158,9 +161,14 @@ export function Drawer({
   testID: string;
 }) {
   const inShell = useContext(InShell);
+  // In a floating card (a row's form in place of its preview) there is no grab handle: the card has none.
+  const inCard = useFloatCard() !== null;
   const content = (
-    <View style={[styles.content, read ? styles.reading : null]} testID={inShell ? testID : undefined}>
-      <View style={styles.grab} />
+    <View
+      style={[styles.content, read ? styles.reading : null, inCard ? styles.inCard : null]}
+      testID={inShell ? testID : undefined}
+    >
+      {inCard ? null : <View style={styles.grab} />}
       <View style={styles.head}>
         <View style={styles.heading}>
           <Text
@@ -982,6 +990,8 @@ const styles = StyleSheet.create({
   // `.sheet-up.read`.
   reading: { gap: 18, paddingHorizontal: 20 },
   grab: { alignSelf: "center", width: 36, height: 5, borderRadius: 3, backgroundColor: COLORS.lineStrong },
+  // The card's own 20 under it; 20 over the title, clear of its corner.
+  inCard: { paddingTop: 20 },
   head: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", gap: 12 },
   heading: { flexShrink: 1 },
   readTitle: { fontSize: 22, lineHeight: 28, letterSpacing: -0.3 },

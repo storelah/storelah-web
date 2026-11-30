@@ -11,6 +11,7 @@
 import { useRouter } from "expo-router";
 import { useState, type ComponentProps } from "react";
 import { StyleSheet, View } from "react-native";
+import Animated, { FadeIn } from "react-native-reanimated";
 
 import { shownStart } from "@storelah/shared/money/calendar";
 import type { CommandFacts, LockedTable } from "@storelah/shared/money/commands";
@@ -52,6 +53,7 @@ import type { Collection } from "@/renderer/views";
 import { tintRows } from "@/store/tinted";
 import { Banner } from "@/ui/Banner";
 import { haptic } from "@/ui/haptics";
+import { EASE_OUT, KEEP_UNDER_REDUCE_MOTION } from "@/ui/motion";
 import { ShimmerBar, useShimmer } from "@/ui/SkeletonCard";
 import { useUpNextInk } from "@/ui/tokens";
 
@@ -314,6 +316,12 @@ function RowSheet({
   const [different, setDifferent] = useState(false);
   // The preview swaps in its form in place, and remembers "Show more" while the sheet is open.
   const [editing, setEditing] = useState(false);
+  // Once the card has turned into its form, coming back to the preview fades it in too.
+  const [turned, setTurned] = useState(false);
+  const edit = (on: boolean) => {
+    setTurned(true);
+    setEditing(on);
+  };
   const [more, setMore] = useState(false);
   const locked = lockedTableOf(col, config?.engine);
   const view = locked ? undefined : data.view;
@@ -402,34 +410,39 @@ function RowSheet({
       setCol(moved.to);
       setOpened({ ...row, data: { ...row.data, ...moved.data } });
     }
-    setEditing(false);
+    edit(false);
   };
   const model = rowView(view, row, { fields: col.fields as TableField[], app, table: col.label, today, now });
-  // The preview floats, a card grown out of the row that was tapped; Edit brings its form up from the bottom as a drawer.
+  // The preview floats, a card grown out of the row that was tapped; Edit turns that card into its form in place, fading
+  // in (board v93, rounds 47, 48 and 58: no drawer), and while it's edited neither the dimmed page nor a swipe closes it.
   return (
-    <DrawerShell onClose={onClose} card={!editing} testID="row-sheet">
+    <DrawerShell onClose={onClose} card held={editing} testID="row-sheet">
       {editing ? (
-        <EntrySheet
-          slug={slug}
-          col={col}
-          data={data}
-          row={row}
-          today={today}
-          facts={facts}
-          lists={lists}
-          onClose={onClose}
-          onBack={back}
-        />
+        <Animated.View key="edit" entering={IN_PLACE} style={styles.inPlace} testID="row-sheet-edit">
+          <EntrySheet
+            slug={slug}
+            col={col}
+            data={data}
+            row={row}
+            today={today}
+            facts={facts}
+            lists={lists}
+            onClose={onClose}
+            onBack={back}
+          />
+        </Animated.View>
       ) : (
-        <RowPreview
-          model={model}
-          app={app}
-          more={more}
-          onMore={() => setMore(!more)}
-          onClose={onClose}
-          onEdit={canEdit ? () => setEditing(true) : undefined}
-          onTick={canEdit && view.tick ? () => tick(row) : undefined}
-        />
+        <Animated.View key="view" entering={turned ? IN_PLACE : undefined} style={styles.inPlace}>
+          <RowPreview
+            model={model}
+            app={app}
+            more={more}
+            onMore={() => setMore(!more)}
+            onClose={onClose}
+            onEdit={canEdit ? () => edit(true) : undefined}
+            onTick={canEdit && view.tick ? () => tick(row) : undefined}
+          />
+        </Animated.View>
       )}
       {/* What a save says shows over the sheet it lands back on; the page's own toast reads it out. */}
       <FlowToast announce={false} />
@@ -943,7 +956,12 @@ function LockedSheet({
   );
 }
 
+/** The card turning into its form, or back (board `.sv-card` edit in place): a quick fade, kept under Reduce Motion. */
+const IN_PLACE = FadeIn.duration(200).easing(EASE_OUT).reduceMotion(KEEP_UNDER_REDUCE_MOTION);
+
 const styles = StyleSheet.create({
+  // The preview or its form fills the card, which scrolls what's taller than it.
+  inPlace: { flexShrink: 1, minHeight: 0 },
   // A form's fields as they'll stand: a label over a filled field, 14 apart.
   waiting: { gap: 14 },
   waitingField: { gap: 6 },

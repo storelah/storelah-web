@@ -2,7 +2,7 @@
 // row's pull-down moving a row between Work and Personal, Type for Work only, "Due date" as one row opening Date and
 // Time switches, every field under its label, and "Say what it is." for an empty What. A to-do opens as its preview
 // first (tdView, round 45): To-do's band with only its name, ✕ and Edit; under it the tick and title, its notes, then
-// badges (when it's due, its list, a Work to-do's type), and "Show more"; Edit swaps in the form in place, and its ✕
+// badges (when it's due, its list, a Work to-do's type), and "Show more"; Edit turns the card into its form, and its ✕
 // and Save come back to the preview. The preview floats as a card (round 46b); its form is a drawer from the bottom.
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react-native";
@@ -313,18 +313,21 @@ test("the preview floats: a card with a 28 pt radius and no grab handle, closed 
   await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
 });
 
-test("Edit swaps in the form in place; its ✕ and Save come back to the preview, which still shows more; the scrim closes", async () => {
+test("Edit turns the card into its form in place; its ✕ and Save come back to the preview, which still shows more; only then the scrim closes", async () => {
   const onClose = draw("personal", { kind: "row", id: "p1" });
   await screen.findByTestId("row-preview");
   fireEvent.press(screen.getByText("Show more"));
   await edit();
   // One sheet throughout: the form is drawn in the preview's place.
   expect(screen.getAllByTestId("row-sheet")).toHaveLength(1);
-  // The form is a drawer from the bottom, as before: the screen's width, round only at its top.
-  expect(StyleSheet.flatten(screen.getByTestId("row-sheet").props.style)).toMatchObject({ borderTopLeftRadius: 28 });
-  expect(StyleSheet.flatten(screen.getByTestId("row-sheet").props.style).transformOrigin).toBeUndefined();
+  // The form is the same floating card, not a drawer (board v93, rounds 47 and 58), and no grab handle.
+  expect(StyleSheet.flatten(screen.getByTestId("row-sheet").props.style)).toMatchObject({ borderRadius: 28 });
+  expect(screen.getByTestId("row-sheet-edit")).toBeTruthy();
   expect(screen.getByText("Edit to-do")).toBeTruthy();
   expect(screen.queryByTestId("row-preview")).toBeNull();
+  // While it's edited the dimmed page doesn't close it.
+  fireEvent.press(screen.getByTestId("row-sheet-scrim", { includeHiddenElements: true }));
+  expect(onClose).not.toHaveBeenCalled();
   fireEvent.press(screen.getByLabelText("Back"));
   expect(screen.getByTestId("row-preview")).toBeTruthy();
   expect(screen.getByTestId("row-preview-extra")).toBeTruthy();
