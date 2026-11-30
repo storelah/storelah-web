@@ -27,6 +27,7 @@ import { qk } from "@/lib/api/queries/keys";
 import { useSession } from "@/lib/auth/session";
 import { Segmented } from "@/renderer/blocks/Segmented";
 import { TileRegistryContext } from "@/renderer/tile-registry";
+import { WhitePageContext } from "@/renderer/tree/card";
 import { TreeScrollContext } from "@/renderer/tree/scroll";
 import { FlowToast } from "@/features/numbers/FlowToast";
 import { resetPeriods } from "@/renderer/tree/store";
@@ -385,19 +386,21 @@ export function AppPage({
                     {fixed || !settings ? pageHead : null}
                     {bundle ? (
                       <TileRegistryContext.Provider value={view === "overview" ? tiles : null}>
-                        <TreeScrollContext.Provider value={treeScroll}>
-                          <ViewBody
-                            view={view}
-                            bundle={bundle}
-                            f={f}
-                            onFilters={onFilters}
-                            table={table}
-                            canEdit={canEdit}
-                            onDragging={setDragging}
-                            onClaude={() => setConnecting(true)}
-                            onData={toData}
-                          />
-                        </TreeScrollContext.Provider>
+                        <WhitePageContext.Provider value={fixed}>
+                          <TreeScrollContext.Provider value={treeScroll}>
+                            <ViewBody
+                              view={view}
+                              bundle={bundle}
+                              f={f}
+                              onFilters={onFilters}
+                              table={table}
+                              canEdit={canEdit}
+                              onDragging={setDragging}
+                              onClaude={() => setConnecting(true)}
+                              onData={toData}
+                            />
+                          </TreeScrollContext.Provider>
+                        </WhitePageContext.Provider>
                       </TileRegistryContext.Provider>
                     ) : null}
                   </View>
