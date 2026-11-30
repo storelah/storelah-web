@@ -1,14 +1,17 @@
-import { STICKER_IDS } from "@storelah/shared/brand/stickers";
-
-import { stageMarkOf } from "@/features/capture/CaptureProgress";
+import { checkpointMark, CHECKPOINT_MARKS, MARK_BOX, MARK_LINE } from "@/features/capture/CaptureProgress";
 import { STAGES } from "@/features/capture/progress";
 import { CAPTURE_CARD, SAVED_GREEN } from "@/ui/tokens";
 
-describe("the capture card's stage marks (round 44)", () => {
-  it("shows an outbox tray Sending, a light bulb Understanding, an inbox tray Saving, and the tick once saved", () => {
-    expect([0, 1, 2, STAGES].map((s) => stageMarkOf(s))).toEqual(["outbox", "bulb", "inbox", "saved"]);
-    // The three are the shared Fluent stickers; Saved is no sticker (not "check"): a plain tick.
-    for (const id of ["outbox", "bulb", "inbox"]) expect(STICKER_IDS).toContain(id);
+describe("the capture card's checkpoint marks (board v92, round 68)", () => {
+  it("marks each checkpoint with its own stage: an arrow up, three dots, and the tick on the last", () => {
+    expect(STAGES).toBe(3);
+    expect([0, 1, 2].map(checkpointMark)).toEqual(["sending", "understanding", "saved"]);
+    // Phosphor Regular shapes on a 24 grid, drawn at 12 with a 1.25 line (no Fluent stickers any more).
+    expect(CHECKPOINT_MARKS.sending.lines).toBe("M12 20.25V3.75M5.25 10.5 12 3.75l6.75 6.75");
+    expect(CHECKPOINT_MARKS.understanding.dots).toHaveLength(3);
+    expect(CHECKPOINT_MARKS.saving.lines).toBe("M12 3.75v16.5M5.25 13.5 12 20.25l6.75-6.75");
+    expect(CHECKPOINT_MARKS.saved.lines).toBe("M3.75 13.5 9 18.75 21 6.75");
+    expect([MARK_BOX, MARK_LINE]).toEqual([12, 1.25]);
   });
 
   it("turns Apple's system green once saved, its words in the darker green", () => {

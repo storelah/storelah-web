@@ -1,8 +1,9 @@
 # Typed capture end to end: in Expenses (the one template Storelah ships, set up by mobile-e2e-seed.ts), the E2E build's
 # "Type" above the mic (subflows/type-capture.yaml) → type → send. A card above the orb follows the entry ("Working out what you said", "Choosing where to
 # save", "Saving to Expenses", "Filling in the details") until it is saved, and only then reads "Saved to Spending"
-# (the table), as on the web; it rests only a moment once ticked. Then the spend shows in the app's Data
-# and at the top of Notifications. Needs the web server's AI (Qwen) configured.
+# (the table), as on the web; it rests only a moment once ticked. Once its app is decided Home comes back to the Shelf
+# from the app's page and the spend's chip lands in Expenses' poster. Then the spend shows in the app's Data and at the
+# top of Notifications. Needs the web server's AI (Qwen) configured.
 appId: com.storelah.app
 name: Capture a typed entry
 tags: [capture]
@@ -41,6 +42,13 @@ tags: [capture]
       id: "job-card-.*"
     timeout: 90000
 - assertNotVisible: ".*Couldn't save.*"
+# Board v92: once Expenses was decided Home came back to the Shelf from the app's page, and the saved spend's chip was
+# tossed into Expenses' poster (never the app's Data).
+- extendedWaitUntil:
+    visible:
+      id: "home-apps-page"
+    timeout: 10000
+- takeScreenshot: SIM-M6-capture-text-shelf
 # Its Data, on Spending: what it stored, not the words typed, so the item may be written "Nasi lemak".
 - openLink: storelah://apps/finance?view=data&table=expenses
 - extendedWaitUntil:

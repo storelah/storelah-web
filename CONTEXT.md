@@ -73,14 +73,16 @@ Hiding a reminder for a set time (10 minutes, 30 minutes, 1 hour), after which i
 card left. **Done** sits beside it, and on a to-do also ticks it off in To-do.
 _Avoid_: Snooze, skip, remind me (for this)
 
-**Ask AI**:
-The pill on Home's wordmark row and its sheet, where the person picks the AI they already use (Claude, ChatGPT or
-another) to ask about their data. Storelah has no chat of its own.
-_Avoid_: Connect Claude (for the pill), chat, assistant
+**Profile button**:
+The round button on Home's wordmark row (the person's picture or initial; it replaced Ask AI on 30 Nov). It opens
+Settings, where Connected AIs connects the AI the person already uses (Claude, ChatGPT or another) to ask about their
+data. Storelah has no chat of its own.
+_Avoid_: Ask AI (gone), Connect Claude (for the button), chat, assistant, avatar (for the button)
 
 **Shelf**:
-Home, and the whole of it: the wordmark row with Ask AI, the reminders line, a poster per app in a sideways row, and
-Recently added. There are no app Home pages: a tap on a poster opens the app.
+Home, and the whole of it: the wordmark row with the profile button, the reminders line, a poster per app in a sideways
+row, and Recently added. There are no app Home pages: a tap on a poster opens the app, and a capture lands on the
+Shelf, tossed into its app's poster.
 _Avoid_: Apps grid, apps page (for this), dashboard
 
 **Poster**:

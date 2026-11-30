@@ -1,12 +1,12 @@
-// The app's navigation: a compact floating dock, Apps · mic · Notifications (04-DESIGN-SYSTEM.md, the one deviation
-// from NativeTabs: the mic is an action, not a tab), as board v88 draws it (.dbar, rounds 54 and 58): a light glass pill
-// 188 × 64 with 24 pt corners, centred over the home indicator, holding three 52 pt buttons, Apps on the left, the bell
-// on the right, and the brand blue mic between them (features/capture/Dock.tsx draws it; StaticOrb before the dock is
-// there). The two tabs sit on the pill with no tile: 24 pt glyphs with a 1.5 pt line, the one in front filled in ink,
-// the other a grey outline; no dot under it. Blurred glass on iOS, its own
-// solid grey on Android and under Reduce Transparency, edged with a hairline and lifted by a soft shadow. One look on
-// every page, so switching tabs or pushing a page never changes the bar; it takes the dark look with the system's
-// (useSchemed, DOCK). On Home the paper's colour fades in behind the dock (`fade`).
+// The app's navigation: a compact floating dock (04-DESIGN-SYSTEM.md, the one deviation from NativeTabs: the mic is an
+// action, not a tab), as board v92 draws it (.dbar, rounds 68 and 71, the founder's concept after iOS 26 Maps): two
+// pieces in one row centred over the home indicator, 216 wide. A capsule 140 × 64 holds the two tabs, Apps and the
+// bell, each a 64 × 52 round button 6 in (no tile: 24 pt glyphs with a 1.5 pt line, the one in front filled in ink, the
+// other a grey outline); 12 to its right, a 64 pt round button holds the mic (features/capture/Dock.tsx draws it;
+// StaticOrb before the dock is there). Both are fully round, white round buttons with a glass rim (DockGlass.tsx: Liquid
+// Glass tinted white where the phone has it, else the blur under the white, solid white under Reduce Transparency and on
+// Android). One look on every page, so switching tabs or pushing a page never changes the bar; it takes the dark look
+// with the system's (useSchemed, DOCK). On Home the paper's colour fades in behind the dock (`fade`).
 //
 // Where it shows (`poc.html` render): Home, an app's page and Notifications, never a fixed app's Data (dockShows). The
 // template and setup are pushed over the tabs, so they cover it.
@@ -15,16 +15,15 @@
 // from an app's page the stack pops back to Home; from Notifications the Apps tab comes back on Home, not where it was.
 //
 // While any of the person's captures is Unsaved (held, waiting on them, for any reason), the bell carries a small red
-// dot at its top right, ringed in the pill's grey so it reads on the button, and its label says how many
+// dot at its top right, ringed in the capsule's white so it reads on the button, and its label says how many
 // ("Notifications, 2 unsaved"). It goes by the count alone (useUnsavedCount): opening Notifications does not clear it,
 // only settling the last one does.
 //
 // Behind the dock the page's ground fades in, so the last rows run under it without a hard edge: Home's paper
 // (`fade`), a light page's white (`pageFade`).
-import { BlurView } from "expo-blur";
 import type { Tabs } from "expo-router";
 import { useState, type ComponentProps, type ReactNode } from "react";
-import { Platform, StyleSheet, View } from "react-native";
+import { StyleSheet, View } from "react-native";
 import Animated, { useAnimatedReaction, useAnimatedStyle, type SharedValue } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Svg, { Path, Rect } from "react-native-svg";
@@ -37,7 +36,6 @@ import {
   APP_LOOKS,
   DARK_INK,
   DOCK,
-  DOCK_SHADOW,
   HOME,
   PAGE_DOCK_FADE,
   PAGE_EDGE,
@@ -47,8 +45,8 @@ import {
   type AppLook,
 } from "@/ui/tokens";
 
+import { DockGlass } from "./DockGlass";
 import { StaticOrb } from "./StaticOrb";
-import { useReduceTransparency } from "./useReduceTransparency";
 
 type TabBarProps = Parameters<NonNullable<ComponentProps<typeof Tabs>["tabBar"]>>[0];
 
@@ -77,21 +75,25 @@ const TABS: Record<string, { label: string }> = {
   notifications: { label: "Notifications" },
 };
 
-/** The pill (`poc.html` .dbar): 188 × 64, centred. */
+/** The dock's pieces are this tall and fully round (board v92 .dbar: 64; round 68 replaced the 24 pt corners). */
 export const TAB_BAR_HEIGHT = 64;
-/** The pill's corners (board round 54: `.dpill { border-radius: 24px }`, still so in v88). */
-export const DOCK_RADIUS = 24;
-export const TAB_BAR_WIDTH = 188;
-/** Its three round buttons, Apps, the mic and the bell, each this wide, DOCK_PAD in from the pill's edge and apart. */
-export const DOCK_BUTTON = 52;
+/** The capsule holding the tabs (`.dpill`: 140 wide, 6 in at its ends). */
+export const DOCK_PILL_WIDTH = 140;
 export const DOCK_PAD = 6;
-/** The mic: the middle button. */
-export const ORB_SIZE = DOCK_BUTTON;
+/** A tab's round button on the capsule (`.tb`: 64 × 52). */
+export const DOCK_TAB = { width: 64, height: 52 } as const;
+/** The mic's round button (`.orb`: 64), this far right of the capsule. */
+export const ORB_SIZE = TAB_BAR_HEIGHT;
+export const DOCK_GAP = 12;
+/** The two pieces in one row: 216 wide, centred. */
+export const TAB_BAR_WIDTH = DOCK_PILL_WIDTH + DOCK_GAP + ORB_SIZE;
+/** How far right of the screen's middle the mic's centre sits (76): the hold drawer rises from there. */
+export const MIC_OFFSET = TAB_BAR_WIDTH / 2 - ORB_SIZE / 2;
 /** The dock's whole height: nothing stands over the pill any more. */
 export const DOCK_HEIGHT = TAB_BAR_HEIGHT;
 /** The ground behind the dock: over this much of the screen's foot. */
 export const DOCK_FADE = 80;
-/** The bell's red dot, and the ring of the pill's grey around it that keeps it apart from the glyph and the button. */
+/** The bell's red dot, and the ring of the capsule's white around it that keeps it apart from the glyph and the button. */
 export const UNSAVED_DOT = 8;
 const UNSAVED_RING = 2;
 
@@ -133,7 +135,7 @@ export function dockShows(
   return slug === null || !fixed(slug);
 }
 
-// The pill's foot sits SPACE.sm over the home indicator (whose top is about SPACE.sm over the screen's edge), inside
+// The dock's foot sits SPACE.sm over the home indicator (whose top is about SPACE.sm over the screen's edge), inside
 // the safe area; without one, SPACE.sm + SPACE.xs over the screen's edge.
 export const dockBottom = (insetBottom: number) => (insetBottom > 0 ? SPACE.sm * 2 : SPACE.sm + SPACE.xs);
 
@@ -145,7 +147,7 @@ export function useFloatingTabBarInset() {
   return useFloatingTabBarHeight() + SPACE.sm;
 }
 
-/** From the screen's foot to the dock's top: its gap to the edge and the pill. */
+/** From the screen's foot to the dock's top: its gap to the edge and the pieces. */
 export function useFloatingTabBarHeight() {
   const { bottom } = useSafeAreaInsets();
   return DOCK_HEIGHT + dockBottom(bottom);
@@ -295,9 +297,7 @@ export function FloatingTabBar({
   looks,
   pageFade,
 }: FloatingTabBarProps) {
-  const reduceTransparency = useReduceTransparency();
   const look = useSchemed(DOCK);
-  const glass = Platform.OS === "ios" && !reduceTransparency;
   if (hidden) return null;
 
   const tab = (name: string) => {
@@ -361,21 +361,13 @@ export function FloatingTabBar({
       {pageFade ? <DockFade shown={pageFade} light /> : null}
       {fade ? <PaperFades fade={fade} looks={looks} /> : null}
       <View pointerEvents="box-none" testID="tab-bar-dock" style={[styles.dock, { bottom: dockBottom(insets.bottom) }]}>
-        <View pointerEvents="box-none" accessibilityRole="tablist" testID="tab-bar" style={styles.bar}>
-          {/* The pill: its lift and hairline edge outside, the glass (or, without it, its solid grey) clipped inside. */}
-          <View
-            pointerEvents="none"
-            testID="tab-bar-glass"
-            style={[styles.pill, { borderColor: look.edge }, !glass && { backgroundColor: look.solid }]}
-          >
-            {glass ? (
-              <View style={styles.clip}>
-                <BlurView testID="tab-bar-blur" intensity={40} tint={look.blur} style={StyleSheet.absoluteFill} />
-                <View testID="tab-bar-tint" style={[StyleSheet.absoluteFill, { backgroundColor: look.pill }]} />
-              </View>
-            ) : null}
+        <View pointerEvents="box-none" testID="tab-bar" style={styles.bar}>
+          {/* The capsule: its glass behind the two tabs. */}
+          <View pointerEvents="box-none" accessibilityRole="tablist" testID="tab-bar-pill" style={styles.pill}>
+            <DockGlass radius={TAB_BAR_HEIGHT / 2} testID="tab-bar-glass" />
+            {tab("apps")}
+            {tab("notifications")}
           </View>
-          {tab("apps")}
           <View pointerEvents="box-none" testID="tab-bar-orb" style={styles.orb}>
             {orb ?? (
               <PressableScale
@@ -389,7 +381,6 @@ export function FloatingTabBar({
               </PressableScale>
             )}
           </View>
-          {tab("notifications")}
         </View>
       </View>
     </>
@@ -398,30 +389,12 @@ export function FloatingTabBar({
 
 const styles = StyleSheet.create({
   dock: { position: "absolute", left: 0, right: 0, alignItems: "center" },
-  bar: { width: TAB_BAR_WIDTH, height: DOCK_HEIGHT },
-  pill: {
-    position: "absolute",
-    top: 0,
-    left: 0,
-    right: 0,
-    height: TAB_BAR_HEIGHT,
-    borderRadius: DOCK_RADIUS,
-    borderCurve: "continuous",
-    borderWidth: StyleSheet.hairlineWidth,
-    boxShadow: DOCK_SHADOW,
-  },
-  clip: {
-    position: "absolute",
-    top: 0,
-    right: 0,
-    bottom: 0,
-    left: 0,
-    borderRadius: DOCK_RADIUS,
-    borderCurve: "continuous",
-    overflow: "hidden",
-  },
+  // `.dbar`: the capsule, 12, then the mic, in one row.
+  bar: { width: TAB_BAR_WIDTH, height: DOCK_HEIGHT, flexDirection: "row", gap: DOCK_GAP },
+  // `.dpill`: 140 × 64, fully round.
+  pill: { width: DOCK_PILL_WIDTH, height: TAB_BAR_HEIGHT },
   edgeFade: { position: "absolute", left: 0, right: 0, bottom: 0, experimental_backgroundImage: HOME.edge },
-  // At the bell's top right, over its edge: the red of a late badge, ringed in the pill's grey.
+  // At the bell's top right, over its edge: the red of a late badge, ringed in the capsule's white.
   unsaved: {
     position: "absolute",
     top: -UNSAVED_RING / 2,
@@ -439,25 +412,17 @@ const styles = StyleSheet.create({
     bottom: 0,
     height: DOCK_FADE,
   },
-  // The middle button (`poc.html` .orb: top 6, left 68).
-  orb: {
-    position: "absolute",
-    top: DOCK_PAD,
-    left: (TAB_BAR_WIDTH - ORB_SIZE) / 2,
-    width: ORB_SIZE,
-    height: ORB_SIZE,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  // Apps and the bell (`poc.html` .tb: 52 pt round, 6 in from the pill's edges).
+  // The mic's round button (`.orb`: 64), 12 right of the capsule.
+  orb: { width: ORB_SIZE, height: ORB_SIZE, alignItems: "center", justifyContent: "center" },
+  // Apps and the bell (`.tb`: 64 × 52 round, 6 in from the capsule's ends and its top).
   tab: {
     position: "absolute",
     top: DOCK_PAD,
-    width: DOCK_BUTTON,
-    height: DOCK_BUTTON,
+    width: DOCK_TAB.width,
+    height: DOCK_TAB.height,
   },
   left: { left: DOCK_PAD },
   right: { right: DOCK_PAD },
-  tabFace: { flex: 1, borderRadius: DOCK_BUTTON / 2, alignItems: "center", justifyContent: "center" },
+  tabFace: { flex: 1, borderRadius: DOCK_TAB.height / 2, alignItems: "center", justifyContent: "center" },
   locked: { opacity: 0.4 },
 });

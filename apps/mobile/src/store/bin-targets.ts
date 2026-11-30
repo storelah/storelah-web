@@ -3,6 +3,8 @@
 // focused (features/capture/BinTarget.tsx). The box is measured with measureInWindow on layout, at scroll end and when a
 // card is filed; nothing subscribes to this store (it is read with getState), so a scroll never re-renders a view.
 // The latest registration wins, and a hand-back only clears its own, as with the dock's target (dock-target.ts).
+// Home's posters register as `poster` (board v92: a capture's chip is tossed into the poster, aimed at its figure,
+// `aim`), the app page's header as an icon.
 import type { SharedValue } from "react-native-reanimated";
 import { create } from "zustand";
 
@@ -13,6 +15,10 @@ export type BinTarget = {
   id: number;
   /** The view's box in window coordinates, null until it is first measured. */
   rect: WindowRect | null;
+  /** What it is: Home's poster takes a tossed chip; any other view a flying card. */
+  kind?: "poster";
+  /** The part of it a chip is aimed at (the poster's figure), in window coordinates; null for its centre. */
+  aim?: WindowRect | null;
   /** The view's scale, pulsed when a card lands in it. */
   pulse: SharedValue<number>;
   /** Measures the view again (measureInWindow), updating `rect` when the answer comes. */
@@ -23,7 +29,7 @@ type BinTargets = {
   targets: Readonly<Record<string, BinTarget>>;
   register: (slug: string, target: BinTarget) => void;
   unregister: (slug: string, id: number) => void;
-  setRect: (slug: string, id: number, rect: WindowRect) => void;
+  setRect: (slug: string, id: number, rect: WindowRect, aim?: WindowRect | null) => void;
 };
 
 export const useBinTargets = create<BinTargets>()((set, get) => ({
@@ -33,10 +39,11 @@ export const useBinTargets = create<BinTargets>()((set, get) => ({
     const { [slug]: mine, ...rest } = get().targets;
     if (mine?.id === id) set({ targets: rest });
   },
-  setRect: (slug, id, rect) => {
+  setRect: (slug, id, rect, aim) => {
     const { targets } = get();
     const mine = targets[slug];
-    if (mine?.id === id) set({ targets: { ...targets, [slug]: { ...mine, rect } } });
+    if (mine?.id === id)
+      set({ targets: { ...targets, [slug]: { ...mine, rect, ...(aim === undefined ? {} : { aim }) } } });
   },
 }));
 

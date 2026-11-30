@@ -152,7 +152,18 @@ const Lists = Type.Array(List, { minItems: 1, maxItems: 4 });
  * as a badge. A tap opens the row, the tick toggles it. A list cut at the rows its read sends a day ends with `more`,
  * where `{item.more}` is how many are left out.
  */
-const DAY_ROWS = { titleField: Key, timeField: opt(Key), tap: Tap, tick: Tap, more: opt(Text(60)) };
+const DAY_ROWS = {
+  titleField: Key,
+  timeField: opt(Key),
+  tap: Tap,
+  tick: Tap,
+  more: opt(Text(60)),
+  /**
+   * Revision 9 (round 51, `poc.html` `.pri-b`, no `since`): a to-do whose `field` holds `is` shows `text` as a small
+   * badge before its time ("High" for a High priority); any other value shows nothing. An older build draws no badge.
+   */
+  badge: opt(closed({ field: Key, is: Text(40), text: Text(20) })),
+};
 /**
  * A set of to-dos across the lists, beyond a page (To-do's Overdue, Today, Tomorrow and This week): its `key` (what its
  * text state holds while it is shown), its name (`label`, "Overdue"), its word in a sentence (`word`, "overdue"), its
@@ -388,10 +399,12 @@ export const BLOCKS: readonly BlockEntry[] = [
    * list (`show`); on the day picked it folds or opens it. Nothing picked is today, on the week that holds it.
    */
   // `dots` (catalogue 5, no `since`): a dot under the tiles for each week of the week's month, the week on show a dash.
+  // `strip` (revision 9, board v93 `.wk-strip`, no `since`): one row of seven days, each its weekday over its date, the
+  // day in focus on the soft blue disc; an older build draws the tiles.
   {
     name: "weekTiles",
     since: 3,
-    schema: block({ lists: Lists, pick: Name, show: Name, today: Text(20), free: Text(40), allDone: Text(40), set: opt(Name), dots: opt(Type.Boolean()) }),
+    schema: block({ lists: Lists, pick: Name, show: Name, today: Text(20), free: Text(40), allDone: Text(40), set: opt(Name), dots: opt(Type.Boolean()), strip: opt(Type.Boolean()) }),
   },
   /**
    * The day the week's tiles picked (`pick`, today when none): its weekday (`today` on today) and date, folding the
@@ -423,6 +436,12 @@ export const BLOCKS: readonly BlockEntry[] = [
       many: opt(Text(20)),
       allDone: opt(Text(40)),
       group: opt(closed({ state: Name, label: Text(40), other: Text(20) })),
+      // Revision 9 (no `since`), under the week's strip: no head of its own and never folded, its to-dos in the day
+      // sheet's single lines, a day with none said as the day sheet says it (`free`, `add`). An older build draws its
+      // head and `empty`.
+      bare: opt(Type.Boolean()),
+      free: opt(closed({ today: Text(40), tomorrow: Text(40), later: Text(40), past: Text(40) })),
+      add: opt(Text(40)),
     }),
   },
   /**

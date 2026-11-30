@@ -41,7 +41,14 @@ import { EXPENSES_V2 } from "../../../../packages/shared/test/expenses-v2";
 
 const mockPush = jest.fn();
 const mockNavigate = jest.fn();
-jest.mock("expo-router", () => ({ useRouter: () => ({ push: mockPush, navigate: mockNavigate }) }));
+jest.mock("expo-router", () => ({
+  useRouter: () => ({ push: mockPush, navigate: mockNavigate }),
+  // The posters register where a capture lands while Home is focused (BinTarget).
+  useFocusEffect: function useFocusEffect(effect: () => void | (() => void)) {
+    const { useEffect } = jest.requireActual<typeof import("react")>("react");
+    useEffect(() => effect(), [effect]);
+  },
+}));
 
 // An iPhone's 393 pt wide screen: the shelf's rests are measured against it. Text at the default size unless a test
 // sets Dynamic Type's scale.
@@ -850,6 +857,36 @@ describe("Recently added", () => {
     });
     // More to come: two skeleton rows at the list's end.
     expect(screen.getByTestId("home-recent-more")).toBeOnTheScreen();
+  });
+
+  it("ends its heading row in a round search button that drops a field down and filters every row (board v92)", async () => {
+    withRows();
+    renderPage([], { money: false });
+    await waitFor(() => expect(screen.getAllByTestId(/^home-recent-[a-z]\d$/)).toHaveLength(6));
+    const button = screen.getByTestId("home-recent-search-button");
+    expect(button.props.accessibilityLabel).toBe("Search recently added");
+    expect(button.props.accessibilityState).toMatchObject({ expanded: false });
+    expect(StyleSheet.flatten(button.props.style)).toMatchObject({ width: 36, height: 36, borderRadius: 18 });
+    expect(screen.queryByTestId("home-recent-search")).toBeNull();
+    fireEvent.press(button);
+    const field = screen.getByTestId("home-recent-search");
+    expect(field.props.placeholder).toBe("Search");
+    expect(screen.getByTestId("home-recent-search-button").props.accessibilityState).toMatchObject({ expanded: true });
+    // Every match, past the six shown: the app's name finds both of Expenses' rows.
+    fireEvent.changeText(field, "expenses");
+    expect(screen.getAllByTestId(/^home-recent-[a-z]\d$/).map((r) => r.props.testID)).toEqual([
+      "home-recent-e1",
+      "home-recent-e2",
+    ]);
+    fireEvent.changeText(field, "kopi");
+    expect(screen.getByTestId("home-recent-no-results")).toHaveTextContent("No results for “kopi”");
+    fireEvent.press(screen.getByTestId("home-recent-search-clear"));
+    expect(screen.getAllByTestId(/^home-recent-[a-z]\d$/)).toHaveLength(6);
+    // Tapped again: it folds up and is cleared.
+    fireEvent.changeText(screen.getByTestId("home-recent-search"), "rice");
+    fireEvent.press(screen.getByTestId("home-recent-search-button"));
+    await waitFor(() => expect(screen.queryByTestId("home-recent-search")).toBeNull());
+    expect(screen.getAllByTestId(/^home-recent-[a-z]\d$/)).toHaveLength(6);
   });
 
   it("shows six more once the list's end comes into view: Overdue alone in the late red, Yesterday, a done to-do", async () => {

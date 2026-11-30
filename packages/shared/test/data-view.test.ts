@@ -177,26 +177,28 @@ test("money from an earlier pay month says which it counts in", () => {
   assert.equal(countsIn(facts, "2026-10-01"), "October");
 });
 
-test("To-do's Data: open ones first, then by day and time, undated last; When joins the day and its time", () => {
+test("To-do's Data: open ones first, then by day and time, undated last; When joins the day and its time; Priority on both lists", () => {
   const todo = tableDataOf(appConfigOf(TO_DO_SPEC));
   const work = TO_DO_SPEC.collections.find((c) => c.key === "work")!.fields as readonly TableField[];
   const row = (seq: number, data: Record<string, unknown>) => ({ id: String(seq), seq, source: "form", data });
   const model = tableModel(work, todo.work, [
-    row(1, { what: "Swipe to snooze", type: "idea" }),
-    row(2, { what: "Investor call", type: "meeting", date: "2026-11-12", time: "11:00", done: true }),
-    row(3, { what: "Plan the week", type: "task", date: "2026-11-15", time: "21:00", done: false }),
+    row(1, { what: "Plan the team offsite", priority: "low" }),
+    row(2, { what: "Investor call", priority: "high", date: "2026-11-12", time: "11:00", done: true }),
+    row(3, { what: "Plan the week", priority: "normal", date: "2026-11-15", time: "21:00", done: false }),
+    // A to-do from before priority (revision 8): Work's type kept, no priority, read as Normal.
     row(4, { what: "Fix the login bug", type: "task", date: "2026-11-13" }),
-    row(5, { what: "Review the pricing deck", type: "task", date: "2026-11-15", time: "20:00" }),
-    row(6, { what: "1:1 with Farid", type: "meeting", date: "2026-11-18", time: "15:30" }),
+    row(5, { what: "Review the pricing deck", priority: "high", date: "2026-11-15", time: "20:00" }),
+    row(6, { what: "1:1 with Farid", priority: "normal", date: "2026-11-18", time: "15:30" }),
   ], null);
-  assert.deepEqual(model.columns.map((c) => c.label), ["What", "Type", "Due date", "Done"]);
-  assert.deepEqual(model.rows.map((r) => r.cells[0]), ["Fix the login bug", "Review the pricing deck", "Plan the week", "1:1 with Farid", "Swipe to snooze", "Investor call"]);
-  assert.deepEqual(model.rows[1].cells, ["Review the pricing deck", "Task", "15 November, 8 pm", ""]);
+  assert.deepEqual(model.columns.map((c) => c.label), ["What", "Priority", "Due date", "Done"]);
+  assert.deepEqual(model.rows.map((r) => r.cells[0]), ["Fix the login bug", "Review the pricing deck", "Plan the week", "1:1 with Farid", "Plan the team offsite", "Investor call"]);
+  assert.deepEqual(model.rows[0].cells, ["Fix the login bug", "Normal", "13 November", ""]);
+  assert.deepEqual(model.rows[1].cells, ["Review the pricing deck", "High", "15 November, 8 pm", ""]);
   assert.deepEqual(model.rows[3].cells.slice(2), ["18 November, 3.30 pm", ""]);
-  assert.deepEqual(model.rows[4].cells, ["Swipe to snooze", "Idea", "", ""]);
+  assert.deepEqual(model.rows[4].cells, ["Plan the team offsite", "Low", "", ""]);
   assert.deepEqual(model.rows[5].cells.slice(2), ["12 November, 11 am", "Yes"]);
-  assert.equal(model.rows[5].said, "Investor call, Type Meeting, Due date 12 November, 11 am, Done Yes");
-  assert.deepEqual(tableModel(TO_DO_SPEC.collections[1].fields as readonly TableField[], todo.personal, [], null).columns.map((c) => c.label), ["What", "Due date", "Done"]);
+  assert.equal(model.rows[5].said, "Investor call, Priority High, Due date 12 November, 11 am, Done Yes");
+  assert.deepEqual(tableModel(TO_DO_SPEC.collections[1].fields as readonly TableField[], todo.personal, [], null).columns.map((c) => c.label), ["What", "Priority", "Due date", "Done"]);
   // Done, a yes or no, is drawn as a tick; the others as words.
   assert.deepEqual(model.columns.map((c) => c.tick), [false, false, false, true]);
 });

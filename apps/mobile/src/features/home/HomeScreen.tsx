@@ -1,17 +1,19 @@
 // Home, the first screen after sign-in (app/(tabs)/apps/index.tsx), built to `poc.html` homeInner (round 46). Home opens
 // on the Shelf (./AppsPage.tsx): one white page with the wordmark and the profile button, the reminders line, a poster per app, the
 // shelf's dots and Recently added. A poster opens its app's page (a route). One app's Home page can still be shown in
-// Home's place, one app at a time, though no tap reaches it now (v88): a capture decided for an app selects it. Its app
-// half (TopSheet: a back button and the app's name, its cards and "Open") sits over its Entries half (TodayCard: its
+// Home's place, one app at a time, though nothing reaches it now (no tap since v88; since v92 a capture decided for an
+// app lands on the Shelf, below; only tests call the store's `select`). Its app half (TopSheet: a back button and the
+// app's name, its cards and "Open") sits over its Entries half (TodayCard: its
 // paper with a torn top, the page's one list, which the app half scrolls with). The back button, the dock's Home and
 // Android's back return to the Shelf. There is no sideways pager between apps: a shelf inside a pager would fight the finger. The
 // floating bar sits over either with the capture orb.
 //
 // A recording started with a tap on an app's Home page is drawn inside it rather than over it: the Entries head turns
 // into "Listening" and the rows into the listening card (the Shelf veils, as every other page does). A capture on its
-// way is the floating card over the page (JobCardStack); once its app is decided Home goes to that app's page under
-// the card, from the Shelf too (so a to-do spoken on the Shelf lands on To-do's page), coming forward first from a page
-// pushed over it or from Notifications (follow.ts), and once saved the card is set down at the top of the app's list.
+// way is the floating card over the page (JobCardStack); once its app is decided Home comes forward to the Shelf (board
+// v92, round 69: "going to the app's data section is the wrong UX"), from a page pushed over it or from Notifications
+// too (follow.ts), scrolled to its top, and the shelf glides to the app's poster; once saved the entry's chip is tossed
+// into the poster (DropChip.tsx) and its row leads Recently added.
 // The dock's state machine, recorder and queue are the same everywhere (features/capture/Dock.tsx); Home tells it
 // which app's page is in view (useHomeStore.shown).
 //
@@ -33,6 +35,7 @@ import Animated, {
   FadeIn,
   SlideInRight,
   useAnimatedReaction,
+  useReducedMotion,
   useDerivedValue,
   useSharedValue,
   withTiming,
@@ -171,9 +174,9 @@ export function HomeScreen() {
   // The apps' read failing with none kept is the Shelf's to say (AppsPage): an app's page is drawn only from apps read.
   const apps = useApps().data?.apps ?? NO_APPS;
   const chosen = useHomeStore((s) => s.slug);
-  const select = useHomeStore((s) => s.select);
+  const landOn = useHomeStore((s) => s.landOn);
   const selectAppsPage = useHomeStore((s) => s.selectAppsPage);
-  // Home is on the Shelf, where it opens, or on one app's Home page, pushed from its poster. An app no longer there
+  // Home is on the Shelf, where it opens, or on one app's Home page (the store's `select`). An app no longer there
   // (deleted) falls back to the first; with no apps (none yet, or still being read) there is only the Shelf.
   const onShelf = useHomeStore((s) => s.appsPage);
   // The Shelf scrolled to its end: Recently added shows six more, once each time the end comes into view.
@@ -223,11 +226,12 @@ export function HomeScreen() {
 
   const shown = useMemo(() => (bundle.data ? homeCards(bundle.data) : []), [bundle.data]);
 
-  // Home follows a capture made here and now (`poc.html` v70 micGlide): once its app is decided (the card's last stage,
-  // "Saving to To-do"), Home goes to that app's page under the floating card, which stays where it is. From a page pushed
-  // over Home (an app's page) or from Notifications, Home comes forward first; under a screen over the tabs (Settings, a
-  // sheet) it stays where it is. Only once saved is the card set down in the app's list (JobCardStack). Not while a new
-  // recording or typed entry is under way: it follows once that is done.
+  // Home follows a capture made here and now (board v92 micGlide): once its app is decided (the card's last stage,
+  // "Saving to To-do"), Home comes to the Shelf under the floating card, which stays where it is, scrolled to its top,
+  // and the shelf glides to the app's poster. From a page pushed over Home (an app's page) or from Notifications, Home
+  // comes forward first; under a screen over the tabs (Settings, a sheet) it stays where it is. Only once saved is the
+  // entry's chip tossed into the poster (JobCardStack). Not while a new recording or typed entry is under way: it
+  // follows once that is done.
   const navigation = useNavigation();
   const followed = useRef(new Set<string>());
   // Captures made from Home's first showing on; none before (one reported later, or sent late from the outbox).
@@ -242,9 +246,19 @@ export function HomeScreen() {
       followed.current.add(card.key);
       if (!apps.some((a) => a.slug === slug)) continue;
       // Home following a capture plays only that capture's own outcome: no tap of its own.
-      if (bringHomeForward(navigation, useHomeStore.getState().focused)) select(slug);
+      if (bringHomeForward(navigation, useHomeStore.getState().focused)) landOn(slug);
     }
-  }, [all, phase, apps, select, navigation]);
+  }, [all, phase, apps, landOn, navigation]);
+  // The glide: the Shelf to its top.
+  const shelfScroll = useRef<ScrollView>(null);
+  const reduced = useReducedMotion();
+  const glide = useHomeStore((s) => s.glide);
+  const glided = useRef(glide?.seq ?? 0);
+  useEffect(() => {
+    if (!glide || glide.seq === glided.current) return;
+    glided.current = glide.seq;
+    shelfScroll.current?.scrollTo({ y: 0, animated: !reduced });
+  }, [glide, reduced]);
 
   const collection = bundle.data ? homeCollection(bundle.data, shown) : undefined;
   const slug = app?.slug;
@@ -324,6 +338,7 @@ export function HomeScreen() {
             {appsPage ? (
               <Animated.View key="shelf" entering={SHELF_IN} style={styles.page}>
                 <ScrollView
+                  ref={shelfScroll}
                   showsVerticalScrollIndicator={false}
                   contentInsetAdjustmentBehavior="never"
                   contentContainerStyle={styles.shelf}

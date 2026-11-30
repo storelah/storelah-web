@@ -10,13 +10,14 @@ import type { BlocksConfig } from "@storelah/shared/registry/types/blocks";
 import { previewRecords } from "@storelah/shared/templates/preview-overview";
 import { previewBlocks, previewTables, previewCollection } from "@storelah/shared/templates/preview-data";
 import type { TemplateSpec } from "@storelah/shared/templates/spec";
-import { TO_DO_SPEC, WEEK_CARD } from "@storelah/shared/templates/todo";
+import { TO_DO_SPEC, WEEK_CARD as WEEK_R9 } from "@storelah/shared/templates/todo";
 import { limSample, TO_DO_TODAY } from "@storelah/shared/templates/todo-sample";
 
 import { useFlowToast } from "@/features/numbers/FlowToast";
 import { resetPeriods, treeStore } from "@/renderer/tree/store";
 import type { Collection } from "@/renderer/views";
-import { TBADGE, TBADGE_WORDS } from "@/ui/tokens";
+import { stripMark } from "@/renderer/tree/weekTiles";
+import { COLORS, DATE_MARK, EXPENSES_LOOK, TBADGE, TBADGE_WORDS } from "@/ui/tokens";
 
 import { drawCards, SLUG } from "../../../test-utils/tree-fixture";
 
@@ -41,6 +42,18 @@ jest.mock("@/lib/api/client", () => ({
   apiFetch: (path: string, init?: RequestInit) => mockApiFetch(path, init),
 }));
 
+/** Revision 8's week, the tiles with the day's head over its checklist: what an app not yet upgraded draws. */
+const stripless = (node: unknown): unknown =>
+  Array.isArray(node)
+    ? node.map(stripless)
+    : node && typeof node === "object"
+      ? Object.fromEntries(
+          Object.entries(node)
+            .filter(([k]) => k !== "strip" && k !== "bare")
+            .map(([k, v]) => [k, stripless(v)]),
+        )
+      : node;
+const WEEK_CARD = stripless(WEEK_R9) as typeof WEEK_R9;
 const lim = limSample(TO_DO_TODAY);
 const spec: TemplateSpec = {
   ...TO_DO_SPEC,
@@ -325,14 +338,16 @@ describe("the week", () => {
       "Plan the week",
       "Buy groceries",
     ]);
-    // No list names or types over or under them; each time in plain words.
+    // No list names over or under them; each time in plain words; a High priority says so before its time (round 51).
     expect(list.queryAllByText(/^(Work|Personal|Task)$/)).toHaveLength(0);
     expect(list.getAllByText("8 pm")).toHaveLength(2);
     expect(list.getByText("9 pm")).toBeTruthy();
-    expect(screen.getByLabelText("Review the pricing deck, 8 pm").props.accessibilityHint).toBe("Opens it");
+    expect(screen.getByLabelText("Review the pricing deck, High, 8 pm").props.accessibilityHint).toBe("Opens it");
+    expect(list.getAllByText("High")).toHaveLength(1);
+    expect(screen.getByLabelText("Plan the week, 9 pm")).toBeTruthy();
   });
 
-  test("the tree button groups it by list, 0/2 · Work, Work's types as headings, then Personal's; again it's flat", () => {
+  test("the tree button groups it by list, 0/2 · Work, then Personal's, with no headings of type; again it's flat", () => {
     draw(WEEK_CARD);
     // Only on a day open with to-dos.
     expect(screen.queryByTestId("day-group")).toBeNull();
@@ -342,16 +357,15 @@ describe("the week", () => {
     const work = within(screen.getByTestId("tree-Work"));
     expect(work.getByText("0/2")).toBeTruthy();
     expect(work.getByText("Work")).toBeTruthy();
-    expect(work.getByText("Task")).toBeTruthy();
+    // Revision 9: Work's type left the spec (round 51), so its rows sit straight under its head.
+    expect(work.queryByText(/^(Task|Meeting|Other)$/)).toBeNull();
     expect(work.getByText("Review the pricing deck")).toBeTruthy();
     const personal = within(screen.getByTestId("tree-Personal"));
     expect(personal.getByText("0/2")).toBeTruthy();
     expect(personal.getByText("Call Mum")).toBeTruthy();
-    expect(personal.queryByText("Task")).toBeNull();
-    // A done one counts: Thursday's investor call, a Meeting.
+    // A done one counts: Thursday's investor call.
     fireEvent.press(screen.getByTestId("tile-2026-11-12"));
     expect(within(screen.getByTestId("tree-Work")).getByText("1/1")).toBeTruthy();
-    expect(within(screen.getByTestId("tree-Work")).getByText("Meeting")).toBeTruthy();
     fireEvent.press(screen.getByTestId("day-group"));
     expect(screen.queryByTestId("tree-Work")).toBeNull();
     expect(screen.getByText("Investor call")).toBeTruthy();
@@ -365,7 +379,6 @@ describe("the week", () => {
     fireEvent.press(screen.getByTestId("day-set-group"));
     const tree = within(screen.getByTestId("tree-Work"));
     expect(tree.getByText("Fri 13 Nov")).toBeTruthy();
-    expect(tree.getByText("Task")).toBeTruthy();
     expect(screen.queryByText("Friday 13th Nov")).toBeNull();
     // The grouping holds for today's set, which names no day on its rows.
     fireEvent.press(screen.getByTestId("summary-today"));
@@ -531,5 +544,69 @@ describe("the month", () => {
       nativeEvent: { layout: { width: 300, height: 400 } },
     });
     expect(screen.getByTestId("pager-k1-months-scroll").props.scrollEnabled).toBe(true);
+  });
+});
+
+// Revision 9 (board v93 `.wk-strip`, round 50): the week as one row of seven days, the day's to-dos under it with no
+// head, in the day sheet's single lines.
+describe("the week strip", () => {
+  test("a day is marked by focus, else today aside while another is picked", () => {
+    expect(stripMark("2026-11-15", null, "2026-11-15")).toBe("focus");
+    expect(stripMark("2026-11-15", "2026-11-15", "2026-11-15")).toBe("focus");
+    expect(stripMark("2026-11-13", "2026-11-13", "2026-11-15")).toBe("focus");
+    expect(stripMark("2026-11-15", "2026-11-13", "2026-11-15")).toBe("aside");
+    expect(stripMark("2026-11-14", "2026-11-13", "2026-11-15")).toBeNull();
+  });
+
+  test("seven days in a row, today in focus, its to-dos under it at once with no head; a tap moves the focus", () => {
+    draw(WEEK_R9);
+    expect(screen.getByText("Sun")).toHaveStyle({ color: COLORS.ink });
+    expect(screen.getByTestId("tile-mark-2026-11-15")).toHaveStyle({ backgroundColor: DATE_MARK.light.focusBg });
+    expect(screen.getByTestId("tile-date-2026-11-15")).toHaveStyle({ color: DATE_MARK.light.focusInk });
+    expect(screen.queryByTestId("tile-today-badge")).toBeNull();
+    expect(screen.queryByTestId("day-head")).toBeNull();
+    const list = within(screen.getByTestId("day-list"));
+    const titles = list.getAllByText(/^(Review the pricing deck|Call Mum|Plan the week|Buy groceries)$/);
+    expect(titles.map((t) => t.props.children)).toEqual([
+      "Review the pricing deck",
+      "Call Mum",
+      "Plan the week",
+      "Buy groceries",
+    ]);
+    // Round 51: a High priority's row says "High" before its time, on the soft grey in To-do's ink; Normal says nothing.
+    const deck = idOf("Review the pricing deck");
+    expect(screen.getByTestId(`todo-${deck}-badge`)).toHaveStyle({ backgroundColor: COLORS.surface, height: 20 });
+    // In the look's ink: the fixture draws in the default look, as To-do's page draws in its own (#c2410c).
+    expect(within(screen.getByTestId(`todo-${deck}-badge`)).getByText("High")).toHaveStyle({
+      color: EXPENSES_LOOK.accentInk,
+      fontSize: 12,
+    });
+    expect(screen.queryByTestId(`todo-${idOf("Plan the week")}-badge`)).toBeNull();
+    expect(screen.queryByTestId(`todo-${idOf("Call Mum")}-badge`)).toBeNull();
+    fireEvent.press(screen.getByTestId("tile-2026-11-13"));
+    expect(screen.getByTestId("tile-mark-2026-11-13")).toHaveStyle({ backgroundColor: DATE_MARK.light.focusBg });
+    expect(screen.getByTestId("tile-mark-2026-11-15")).toHaveStyle({ backgroundColor: DATE_MARK.light.asideBg });
+    expect(screen.getByTestId("tile-2026-11-13").props.accessibilityState).toEqual({ selected: true });
+    expect(screen.getByTestId("day-list")).toBeTruthy();
+  });
+
+  test("a day with nothing on it says it's free, as the day sheet does", () => {
+    const data = blocks(WEEK_R9.config) as {
+      reads: Record<string, { kind?: string; days?: { date: string; rows: unknown[] }[] }>;
+    };
+    const busy = new Set(
+      Object.values(data.reads).flatMap((r) =>
+        r.kind === "days" ? (r.days ?? []).filter((d) => d.rows.length).map((d) => d.date) : [],
+      ),
+    );
+    const week = ["2026-11-09", "2026-11-10", "2026-11-11", "2026-11-12", "2026-11-13", "2026-11-14"];
+    const free = week.find((d) => !busy.has(d));
+    expect(free).toBeDefined();
+    draw(WEEK_R9, data as unknown as Record<string, unknown>);
+    fireEvent.press(screen.getByTestId(`tile-${free}`));
+    // A day gone by: "Nothing was due", with no Add.
+    expect(screen.getByTestId("todo-day-free")).toHaveTextContent("Nothing was due");
+    expect(screen.queryByTestId("todo-day-add")).toBeNull();
+    expect(screen.queryByText("Nothing planned")).toBeNull();
   });
 });

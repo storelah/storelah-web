@@ -4,7 +4,8 @@
  * revisions have; a To-do adopted from revision 1 takes the current week and month in place, keeping its to-dos, and its
  * date fields the words and default that date a to-do said with no day today; a second run changes nothing; an app from
  * the old Finance template of the same slug, an app of the To-do slug with no fixed layout, and an app made from another
- * template, are left alone. A revision that adds a column (6's notes) adds it to each table where the spec has it.
+ * template, are left alone. A revision that adds a column (6's notes, 9's priority) adds it to each table where the spec
+ * has it; one the spec dropped (Work's type, 9) stays, with its values.
  *
  * Needs a real, migrated Postgres, so it is skipped unless TEST_DATABASE_URL is set (see tenant-isolation.test.ts).
  */
@@ -16,6 +17,7 @@ import { CALENDAR, DAILY_SPENDING, SALARY_BREAKDOWN } from "../../packages/share
 import { AINA_ANSWERS, EXPENSES_V2 } from "../../packages/shared/test/expenses-v2";
 import * as TODO_R1 from "../../packages/shared/test/todo-r1";
 import * as TODO_R4 from "../../packages/shared/test/todo-r4";
+import { WORK_TYPE } from "../../packages/shared/test/todo-r8";
 import { TO_DO_SPEC, WEEK_CARD } from "@storelah/shared/templates/todo";
 import { appConfigOf } from "@storelah/shared/templates/spec";
 
@@ -381,5 +383,71 @@ describe("upgrading template apps", { skip }, () => {
     // Its cards and to-dos stay as they were.
     assert.deepEqual(after.components, before.components);
     assert.deepEqual(after.records, before.records);
+  });
+
+  test("revision 8 to 9 adds priority to both lists in place, and Work keeps its old type and every value of it", async () => {
+    const slug = await lib.storelahRow(`test-upgrade-r9-${randomUUID().slice(0, 8)}`, TO_DO_SPEC);
+    slugs.push(slug);
+    const { tenantId, appId } = await todoRevisionOne(slug);
+    await lib.upgradeTemplateApps(slug, TO_DO_SPEC, { log: false });
+    // Put back to how revision 8 left it: no priority on either list, Work's type second, a Work to-do with a type.
+    const tableIds = await lib.withTenant(
+      tenantId,
+      async (tx) => {
+        const tables = await tx.select({ id: lib.t.collections.id, key: lib.t.collections.key }).from(lib.t.collections).where(lib.eq(lib.t.collections.appId, appId));
+        await tx.delete(lib.t.fields).where(lib.and(lib.inArray(lib.t.fields.collectionId, tables.map((c) => c.id)), lib.eq(lib.t.fields.key, "priority")));
+        const work = tables.find((c) => c.key === "work")!.id;
+        await tx.insert(lib.t.fields).values({ tenantId, collectionId: work, key: WORK_TYPE.key, label: WORK_TYPE.label, type: WORK_TYPE.type, options: WORK_TYPE.options, description: WORK_TYPE.description, position: 1 });
+        await tx.update(lib.t.apps).set({ templateRevision: 8 }).where(lib.eq(lib.t.apps.id, appId));
+        return Object.fromEntries(tables.map((c) => [c.key, c.id]));
+      },
+      { actor: "app" },
+    );
+    await lib.withTenant(tenantId, (tx) =>
+      tx.insert(lib.t.records).values({ tenantId, collectionId: tableIds.work, data: { what: "Investor call", type: "meeting", date: TODAY, time: "11:00", done: false }, source: "form" }),
+    );
+    const fieldsOf = () =>
+      lib.withTenant(tenantId, (tx) =>
+        tx
+          .select({ table: lib.t.collections.key, id: lib.t.fields.id, key: lib.t.fields.key, type: lib.t.fields.type, options: lib.t.fields.options, description: lib.t.fields.description, position: lib.t.fields.position })
+          .from(lib.t.fields)
+          .innerJoin(lib.t.collections, lib.eq(lib.t.collections.id, lib.t.fields.collectionId))
+          .where(lib.eq(lib.t.collections.appId, appId))
+          .orderBy(lib.asc(lib.t.fields.id)),
+      );
+    const before = await snapshot(tenantId, appId);
+    const fieldsBefore = await fieldsOf();
+    assert.ok(!fieldsBefore.some((f) => f.key === "priority"));
+
+    assert.deepEqual(await lib.upgradeTemplateApps(slug, TO_DO_SPEC, { log: false }), [appId]);
+
+    const after = await snapshot(tenantId, appId);
+    const fieldsAfter = await fieldsOf();
+    assert.equal(after.app.templateRevision, TO_DO_SPEC.revision);
+    // Priority on both lists, at the spec's place, with its choices and the words the capture picks it by.
+    for (const list of ["work", "personal"]) {
+      const spec = TO_DO_SPEC.collections.find((c) => c.key === list)!;
+      const want = spec.fields.find((f) => f.key === "priority")!;
+      assert.deepEqual(
+        fieldsAfter.filter((f) => f.table === list && f.key === "priority").map(({ type, options, description, position }) => ({ type, options, description, position })),
+        [{ type: "select", options: want.options, description: want.description, position: spec.fields.indexOf(want) }],
+        list,
+      );
+    }
+    // Work's type stays as it was, its id and words too, and so does every value of it: nothing is deleted.
+    assert.deepEqual(fieldsAfter.filter((f) => f.key !== "priority"), fieldsBefore);
+    assert.ok(fieldsAfter.some((f) => f.table === "work" && f.key === "type"));
+    assert.deepEqual(after.records, before.records);
+    assert.equal(after.records.find((r) => r.collectionId === tableIds.work && r.data.what === "Investor call")?.data.type, "meeting");
+    // The refreshed config shows priority, not the type: Data's column, the form's row and the preview's badge.
+    const data = (after.app.config as { data: Record<string, { columns: { field?: string }[]; add: { fields: { field: string }[] } }> }).data;
+    assert.deepEqual(data, (appConfigOf(TO_DO_SPEC) as { data: unknown }).data);
+    assert.ok(data.work.columns.some((c) => c.field === "priority") && !data.work.columns.some((c) => c.field === "type"));
+    assert.ok(data.work.add.fields.some((f) => f.field === "priority") && !data.work.add.fields.some((f) => f.field === "type"));
+
+    // A second run finds nothing to do and changes nothing.
+    assert.deepEqual(await lib.upgradeTemplateApps(slug, TO_DO_SPEC, { log: false }), []);
+    assert.deepEqual(await fieldsOf(), fieldsAfter);
+    assert.deepEqual(await snapshot(tenantId, appId), after);
   });
 });

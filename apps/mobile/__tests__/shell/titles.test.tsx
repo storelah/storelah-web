@@ -29,7 +29,7 @@ test("native large titles (Notifications, Settings) are drawn in it, on the ligh
   expect(HEADER_MATERIAL_DARK.headerLargeTitleStyle).toMatchObject(LARGE_TITLE);
 });
 
-test("an app page's big title is the Large Title, and its bar's buttons sit 4 under the status bar", () => {
+test("an app page's name is in its band at 28/34, and the band's buttons sit 4 under the status bar", () => {
   const scrollY = { get: () => 0, set: jest.fn() } as never;
   let barHeight = 0;
   function Probe() {
@@ -44,20 +44,22 @@ test("an app page's big title is the Large Title, and its bar's buttons sit 4 un
           slug="app"
           name="To-do"
           settings={false}
-          claudeOn={false}
           scrollY={scrollY}
+          pages={[]}
+          onBack={jest.fn()}
           onSettings={jest.fn()}
-          onClaude={jest.fn()}
+          onPage={jest.fn()}
         />
-        <TemplatePageHead name="To-do" view="overview" onView={jest.fn()} />
+        <TemplatePageHead view="overview" onView={jest.fn()} />
       </LookProvider>
     </SafeAreaProvider>,
   );
-  expect(StyleSheet.flatten(screen.getByTestId("app-big-title").props.style)).toMatchObject({
-    fontSize: 34,
-    lineHeight: 41,
+  // Board v93 `.aname`: the name is the band's own, 28/34 (design-system.md's "app page's header").
+  expect(StyleSheet.flatten(screen.getByTestId("app-bar-title").props.style)).toMatchObject({
+    fontSize: 28,
+    lineHeight: 34,
   });
-  // 44 pt buttons centred in the bar's body under the status bar: 4 above them and 4 below.
-  expect(barHeight).toBe(TOP + 52);
-  expect((barHeight - TOP - 44) / 2).toBe(4);
+  // The 44 pt row 4 under the status bar, 12 under it with no dots (`.abar`: 58, the row, 12).
+  expect(screen.getByTestId("app-bar")).toHaveStyle({ paddingTop: TOP + 4 });
+  expect(barHeight).toBe(TOP + 4 + 44 + 12);
 });

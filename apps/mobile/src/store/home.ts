@@ -8,14 +8,15 @@ import { create } from "zustand";
 type HomeState = {
   /** Home is the focused screen. */
   focused: boolean;
-  /** The app whose Home page shows, by slug, once off the Shelf ("Open" on its poster); null until one is picked. */
+  /** The app whose Home page shows, by slug, once off the Shelf (`select`); null until one is picked. */
   slug: string | null;
   /**
    * Home is on the Shelf, its first page and where it opens (`poc.html` v88: the wordmark row, the reminders line, a
-   * poster per app, Recently added). Only the capture flow selects an app (a capture decided for it), which leaves the
-   * Shelf for that app's Home page; no tap does: a poster pushes the app's page, and a template set up or used lands
-   * on the Shelf (Start) or on the new app's page over it (Use this template), each setting this back first. The Home
-   * page's back button, the dock's Home and Android's back come back to it.
+   * poster per app, Recently added). Nothing in the app leaves it for an app's Home page now (`select` is called only
+   * by tests): a poster pushes the app's page, a template set up or used lands on the Shelf (Start) or on the new app's
+   * page over it (Use this template), each setting this back first, and a capture decided for an app stays on the
+   * Shelf and glides to its poster (`landOn`, board round 69). The Home page's back button, the dock's Home and
+   * Android's back come back to it.
    */
   appsPage: boolean;
   /**
@@ -28,10 +29,19 @@ type HomeState = {
    * started on it listens in its band (Listening.tsx); a saved capture of it is set down in its list (JobCardStack).
    */
   shown: string | null;
+  /**
+   * A capture decided for an app (board v92, round 69: it lands on Home, never in the app's page): the Shelf comes to
+   * its top, its search folds, and the shelf glides to the app's poster. `seq` goes up with each, so the same app twice
+   * glides twice.
+   */
+  glide: { slug: string; seq: number; at: number } | null;
   setFocused: (focused: boolean) => void;
+  /** Leaves the Shelf for `slug`'s Home page. Nothing in the app calls it since v92 (a capture lands, `landOn`). */
   select: (slug: string) => void;
   /** Back to the Shelf. */
   selectAppsPage: () => void;
+  /** Back to the Shelf, to glide to `slug`'s poster (`glide`). */
+  landOn: (slug: string) => void;
   setInline: (inline: boolean) => void;
   setShown: (slug: string | null) => void;
   /** Sign-out: the next account starts on its own apps page. */
@@ -44,14 +54,16 @@ export const useHomeStore = create<HomeState>()((set) => ({
   appsPage: true,
   inline: false,
   shown: null,
+  glide: null,
   setFocused: (focused) => set((s) => (s.focused === focused ? s : { focused })),
   select: (slug) => set((s) => (s.slug === slug && !s.appsPage ? s : { slug, appsPage: false })),
   selectAppsPage: () => set((s) => (s.appsPage ? s : { appsPage: true })),
+  landOn: (slug) => set((s) => ({ appsPage: true, glide: { slug, seq: (s.glide?.seq ?? 0) + 1, at: Date.now() } })),
   setInline: (inline) => set((s) => (s.inline === inline ? s : { inline })),
   setShown: (shown) => set((s) => (s.shown === shown ? s : { shown })),
   reset: () => {
     useScrollAnchors.setState({ anchors: {} });
-    set({ slug: null, appsPage: true });
+    set({ slug: null, appsPage: true, glide: null });
   },
 }));
 

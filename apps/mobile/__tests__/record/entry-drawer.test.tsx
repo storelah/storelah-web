@@ -125,9 +125,9 @@ test("an entry a page read already holds opens at once as its preview, with noth
   expect(screen.queryByText(/Saved in/)).toBeNull();
   // A time she can't change, relative to now (R44 §3): more than six days ago, its date and time.
   expect(screen.getByText("Last edited: 5 Nov, 12:00 pm")).toBeTruthy();
-  // Edit swaps the form in.
+  // Edit turns the card into its form, under the band: Cancel | Expenses | Done.
   fireEvent.press(screen.getByTestId("row-preview-edit"));
-  expect(screen.getByText("Edit spend")).toBeTruthy();
+  expect(screen.getByLabelText(/^Edit spend/)).toBeTruthy();
   expect(screen.getByDisplayValue("Roti")).toBeTruthy();
   expect(reads()).toEqual([]);
 });
@@ -172,7 +172,7 @@ test("money in previews its day as a badge, as a spend's, then who added it and 
   expect(screen.getByText("Added by: You")).toBeTruthy();
   expect(screen.queryByText(/Saved in/)).toBeNull();
   fireEvent.press(screen.getByTestId("row-preview-edit"));
-  expect(screen.getByText("Edit additional income")).toBeTruthy();
+  expect(screen.getByLabelText(/^Edit additional income/)).toBeTruthy();
 });
 
 test("a row the app added keeps its read-only sheet, with It was a different amount", async () => {
@@ -184,6 +184,24 @@ test("a row the app added keeps its read-only sheet, with It was a different amo
 test("an entry the server has none of says it's gone", async () => {
   draw("gone");
   expect(await screen.findByTestId("row-drawer-missing")).toHaveTextContent("This row is not here any more.");
+});
+
+test("a spend with no category opens Edit with none and saves none, never the new spend's Food", async () => {
+  const bare = spend("e1", "Roti");
+  draw("e1", "expenses", { ...bare, data: { item: "Roti", amount: 32, date: "2026-11-05" } });
+  fireEvent.press(screen.getByTestId("row-preview-edit"));
+  // Category's column says nothing of an empty value (To-do's Priority reads Normal; a spend's category reads none).
+  expect(screen.getByTestId("row-category").props.accessibilityLabel).toBe("Category, ");
+  expect(within(screen.getByTestId("row-category")).queryByText("Food")).toBeNull();
+  const patch = jest.fn(async (_path: string, _body: unknown) => ({ ok: true, id: "e1" }));
+  const read = mockApiFetch.getMockImplementation()!;
+  mockApiFetch.mockImplementation(async (path: string, init?: RequestInit) =>
+    init?.method === "PATCH" ? patch(path, JSON.parse(String(init.body))) : read(path),
+  );
+  fireEvent.press(screen.getByTestId("row-save"));
+  await waitFor(() => expect(patch).toHaveBeenCalled());
+  // Sent empty, which the server stores as none.
+  expect(patch).toHaveBeenCalledWith("/api/records/e1", { data: { item: "Roti", amount: 32, category: "" } });
 });
 
 test("Edit spend's Category is one row under its label: its pull-down ticks Food, and the pick is what's saved", async () => {

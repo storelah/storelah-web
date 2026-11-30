@@ -118,3 +118,16 @@ export const recentMeta = (row: RecentRow): string => [row.appName, row.ago].fil
 /** What VoiceOver reads for a row: its title, its value, its app and how long ago it was added. */
 export const recentLabel = (row: RecentRow): string =>
   [row.title, row.right, row.appName, row.ago].filter(Boolean).join(", ");
+
+/**
+ * Recently added's search (board v92, rounds 69 and 70): the rows whose title, value or app's name hold `query`, in any
+ * case, all of them (no paging); every row while the query is empty or only spaces.
+ */
+export function recentMatches(rows: readonly RecentRow[], query: string): RecentRow[] {
+  const q = query.trim().toLowerCase();
+  if (!q) return [...rows];
+  return rows.filter((r) => [r.title, r.right, r.appName].filter(Boolean).join(" ").toLowerCase().includes(q));
+}
+
+/** What the search says when nothing matches: "No results for “kopi”". */
+export const noResultsFor = (query: string): string => `No results for “${query.trim()}”`;

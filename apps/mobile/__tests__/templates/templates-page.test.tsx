@@ -1,6 +1,7 @@
-// The Templates page (features/templates/TemplatesPage.tsx, `poc.html` v70 SCREENS.templates), the route Home's Add
-// card opens: a back button, "Templates" 32/38, its line, one card per Storelah template in its app's palette with
-// "Added" once the account has it, and "More templates soon."; a card opens its template's page.
+// The Templates page (features/templates/TemplatesPage.tsx, board v92 SCREENS.templates, round 68), the route Home's
+// Templates tile opens: the back button and "Templates" 28/34 on one row, its line under the title, one poster per
+// Storelah template in its app's palette in Home's poster type with "Added" once the account has it, and "More
+// templates soon."; a poster opens its template's page.
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, within } from "@testing-library/react-native";
 import type { ReactNode } from "react";
@@ -74,8 +75,23 @@ test("is the route the Add card opens", () => {
 test("heads the page with Templates and its line, then Storelah's templates in their palettes, Expenses first", () => {
   show();
   expect(screen.getByRole("header")).toHaveTextContent("Templates");
-  expect(StyleSheet.flatten(screen.getByRole("header").props.style)).toMatchObject({ fontSize: 34, lineHeight: 41 });
-  expect(screen.getByText("Ready-made apps. Pick one and start adding.")).toBeOnTheScreen();
+  // Round 68: the back button and the title on one 44 pt row, 12 apart, the title an app page's header.
+  const head = screen.getByTestId("templates-head");
+  expect(StyleSheet.flatten(head.props.style)).toMatchObject({ flexDirection: "row", height: 44, gap: 12 });
+  expect(within(head).getByTestId("templates-back")).toBeOnTheScreen();
+  expect(StyleSheet.flatten(screen.getByRole("header").props.style)).toMatchObject({
+    fontSize: 28,
+    lineHeight: 34,
+    letterSpacing: -0.56,
+  });
+  // The line from the title's left edge, Meta 14/20.
+  expect(StyleSheet.flatten(screen.getByText("Ready-made apps. Pick one and start adding.").props.style)).toMatchObject(
+    {
+      fontSize: 14,
+      lineHeight: 20,
+      marginLeft: 56,
+    },
+  );
   const expenses = screen.getByTestId("templates-card-personal-finance");
   const todo = screen.getByTestId("templates-card-todo");
   expect(StyleSheet.flatten(expenses.props.style).backgroundColor).toBe(EXPENSES_PALETTE.steps[0]);
@@ -83,6 +99,38 @@ test("heads the page with Templates and its line, then Storelah's templates in t
   expect(screen.queryByTestId("templates-card-gym")).toBeNull();
   expect(within(expenses).getByText("Expenses")).toBeOnTheScreen();
   expect(screen.getByText("More templates soon.")).toBeOnTheScreen();
+});
+
+test("draws each template as a poster in Home's poster type: name chip, example figure over its label, its line", () => {
+  show();
+  const expenses = screen.getByTestId("templates-card-personal-finance");
+  expect(StyleSheet.flatten(expenses.props.style)).toMatchObject({ padding: 16, borderRadius: 20 });
+  // The name on a white chip in the poster's darkest step, 500 12/16.
+  expect(within(expenses).getByText("Expenses")).toHaveStyle({
+    color: EXPENSES_PALETTE.steps[0],
+    fontSize: 12,
+    lineHeight: 16,
+    fontFamily: "Geist-Medium",
+  });
+  // The example figure (Home's poster figure, 51) over its label (600 16/22), hidden from VoiceOver.
+  const example = within(screen.getByTestId("templates-example-personal-finance", { includeHiddenElements: true }));
+  expect(example.getByText("RM 22", { includeHiddenElements: true })).toHaveStyle({ fontSize: 51 });
+  expect(example.getByText("a day to spend", { includeHiddenElements: true })).toHaveStyle({
+    fontSize: 16,
+    lineHeight: 22,
+    fontFamily: "Geist-SemiBold",
+  });
+  expect(
+    within(screen.getByTestId("templates-example-todo", { includeHiddenElements: true })).getByText("5", {
+      includeHiddenElements: true,
+    }),
+  ).toBeOnTheScreen();
+  // Its line, 500 14/20.
+  expect(within(expenses).getByText("What you can spend each day until your next payday.")).toHaveStyle({
+    fontSize: 14,
+    lineHeight: 20,
+    fontFamily: "Geist-Medium",
+  });
 });
 
 test('says "Added" only on a template the account has', () => {

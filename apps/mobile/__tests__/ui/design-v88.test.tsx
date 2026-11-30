@@ -136,6 +136,11 @@ describe("Home's inks and the date marks", () => {
       asideBg: "#ededef",
       asideOnTint: "#ffffff",
       asideInk: SHELF_LIGHT.ink,
+      // Board v92: the page's white for the day in focus on a shaded cell (round 68), and Notifications' today as a
+      // white disc lifted by a soft shadow (round 70).
+      focusOnTint: "#ffffff",
+      todayBg: "#ffffff",
+      todayShadow: "0 1px 2px rgba(17, 17, 26, 0.08), 0 2px 8px rgba(17, 17, 26, 0.1)",
     });
     expect(DATE_MARK.dark).toMatchObject({
       focusBg: "#16234a",
@@ -146,5 +151,7 @@ describe("Home's inks and the date marks", () => {
     });
     expect(contrast(DATE_MARK.light.focusInk, DATE_MARK.light.focusBg)).toBeGreaterThanOrEqual(4.5);
     expect(contrast(DATE_MARK.dark.focusInk, DATE_MARK.dark.focusBg)).toBeGreaterThanOrEqual(4.5);
+    // The brand's blue on the white disc: 5.3:1.
+    expect(contrast(DATE_MARK.light.focusInk, DATE_MARK.light.focusOnTint)).toBeGreaterThanOrEqual(4.5);
   });
 });

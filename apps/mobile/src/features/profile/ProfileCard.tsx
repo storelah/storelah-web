@@ -24,7 +24,8 @@ export function ProfileCard({ user }: { user: Pick<MeResponse["user"], "name" | 
       ) : (
         <View style={[styles.avatar, { backgroundColor: inset }]} testID="profile-initial">
           <Text variant="heading" tone="ink2">
-            {user.name.slice(0, 1).toUpperCase()}
+            {/* The email's first letter when the name is blank (as Home's profile button). */}
+            {(user.name.trim() || user.email).slice(0, 1).toUpperCase()}
           </Text>
         </View>
       )}

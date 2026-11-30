@@ -224,7 +224,8 @@ describe("Today", () => {
     expect(within(fri).getByText("Crashes on Android 14 when signing in with Google")).toBeOnTheScreen();
     expect(screen.getByTestId("reminder-right-todo:fix-login")).toHaveTextContent("Overdue");
     expect(screen.getByTestId("reminder-right-todo:fix-login")).toHaveStyle({ color: SHELF_LIGHT.lateInk });
-    // Today's date: Over plan first (a status), then 8 pm, then the untimed one; its circle on the soft blue disc.
+    // Today's date: Over plan first (a status), then 8 pm, then the untimed one; its circle a white disc lifted by a
+    // soft shadow, its number in the brand's blue (board v92, round 70).
     const sun = screen.getByTestId("notifications-day-2026-11-15");
     expect(
       within(sun)
@@ -233,9 +234,17 @@ describe("Today", () => {
     ).toEqual(["reminder-card-finance:plan", "reminder-card-todo:pricing-deck", "reminder-card-todo:groceries"]);
     expect(screen.getByTestId("reminder-right-finance:plan")).toHaveTextContent("RM 108");
     expect(screen.getByTestId("reminder-right-todo:pricing-deck")).toHaveTextContent("8 pm");
-    expect(within(sun).getByTestId("notifications-focus", { includeHiddenElements: true })).toHaveStyle({
-      backgroundColor: DATE_MARK.light.focusBg,
+    const todayDisc = within(sun).getByTestId("notifications-today", { includeHiddenElements: true });
+    expect(todayDisc).toHaveStyle({
+      backgroundColor: "#ffffff",
+      boxShadow: "0 1px 2px rgba(17, 17, 26, 0.08), 0 2px 8px rgba(17, 17, 26, 0.1)",
     });
+    expect(DATE_MARK.light.todayBg).toBe("#ffffff");
+    expect(within(todayDisc).getByText("15", { includeHiddenElements: true })).toHaveStyle({
+      color: DATE_MARK.light.focusInk,
+      fontFamily: "Geist-SemiBold",
+    });
+    expect(screen.queryByTestId("notifications-focus", { includeHiddenElements: true })).toBeNull();
     // Never the word Today in the list, and each card says its app, day, right end, title and note.
     expect(card("todo:fix-login").props.accessibilityLabel).toBe(
       "To-do, Fri 13 Nov, Overdue, fix-login, Crashes on Android 14 when signing in with Google",
@@ -275,7 +284,9 @@ describe("Today", () => {
     show();
     await waitFor(() => expect(cards().length).toBeGreaterThan(0));
     await act(async () => fireEvent.press(card("finance:plan")));
-    expect(mockPush).toHaveBeenCalledWith(LINKS.app("finance"));
+    // From here, so its back comes back here (AppPage `openedFrom`), not to Home.
+    expect(mockPush).toHaveBeenCalledWith(LINKS.appFromNotifications("finance"));
+    expect(LINKS.appFromNotifications("finance")).toBe("/apps/finance?from=notifications");
     // To-do keeps no data config here: its record sheet.
     await act(async () => fireEvent.press(card("todo:fix-login")));
     expect(mockPush).toHaveBeenCalledWith(LINKS.record("todo", "work", "fix-login"));
@@ -421,7 +432,10 @@ describe("Pick a day and Home's line", () => {
     await act(async () => useNotificationsDay.getState().pick("2026-11-19"));
     expect(tab("up")).toBeSelected();
     const thu = await screen.findByTestId("notifications-day-2026-11-19");
-    expect(within(thu).getByTestId("notifications-focus", { includeHiddenElements: true })).toBeOnTheScreen();
+    // A picked day keeps the soft blue disc.
+    expect(within(thu).getByTestId("notifications-focus", { includeHiddenElements: true })).toHaveStyle({
+      backgroundColor: DATE_MARK.light.focusBg,
+    });
     await act(async () => useNotificationsDay.getState().pick("2026-11-22"));
     const sun = await screen.findByTestId("notifications-day-2026-11-22");
     expect(within(sun).getByText("Nothing planned")).toBeOnTheScreen();

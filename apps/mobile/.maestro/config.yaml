@@ -40,4 +40,6 @@ executionOrder:
     - "To-do"
     # After To-do, whose template app it opens; before Sign out, or it would run signed out.
     - "The calendars"
+    # After To-do too, so there are two template apps (Expenses and To-do) to swipe between; before Sign out.
+    - "App pages swipe"
     - "Sign out"

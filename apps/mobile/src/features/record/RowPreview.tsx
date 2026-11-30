@@ -57,7 +57,7 @@ const MORE_IN = new Keyframe({
 }).duration(TURN_MS);
 
 /** The band: the app's darkest step, its other four rippling in from the top-right corner, a shade on its text side. */
-function Band({ children }: { children: ReactNode }) {
+export function Band({ children }: { children: ReactNode }) {
   const { palette } = useLook();
   const [ground, ...rings] = palette.steps;
   // A floating card has no grab handle: it closes by its ✕, the dimmed page or a swipe down.
@@ -124,6 +124,61 @@ function BandBar({
 }
 
 /**
+ * The band while the card is the row's form (board v93 rounds 47 and 48, `.sv-card` editing): Cancel on the left, the
+ * app's name centred, and Done, the white pill, saving it.
+ */
+export function EditBar({
+  app,
+  label,
+  busy,
+  onCancel,
+  onDone,
+}: {
+  app: string;
+  /** What the card is now, for VoiceOver ("Edit spend"; the board's `aria-label`). */
+  label: string;
+  busy: boolean;
+  onCancel: () => void;
+  onDone: () => void;
+}) {
+  const { palette } = useLook();
+  return (
+    <View style={styles.bar}>
+      <Text
+        style={styles.app}
+        numberOfLines={1}
+        accessibilityRole="header"
+        accessibilityLabel={`${label}, ${app}`}
+        testID="row-edit-app"
+      >
+        {app}
+      </Text>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel="Cancel"
+        hitSlop={8}
+        onPress={onCancel}
+        style={({ pressed }) => [styles.cancel, pressed ? styles.down : null]}
+        testID="row-drawer-close"
+      >
+        <Text style={styles.cancelWords}>Cancel</Text>
+      </Pressable>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel="Done"
+        accessibilityState={{ busy }}
+        disabled={busy}
+        onPress={onDone}
+        style={({ pressed }) => [styles.edit, pressed || busy ? styles.down : null]}
+        testID="row-save"
+      >
+        <Text style={[styles.editWords, { color: palette.steps[0] }]}>Done</Text>
+      </Pressable>
+    </View>
+  );
+}
+
+/**
  * A to-do's tick before its title, as its rows' ticks: a light grey ring, filled in To-do's orange with a white tick
  * once done (`poc.html` base `.tick`, `--c-spent` under `.td-theme`); it pops as it's ticked.
  */
@@ -161,8 +216,12 @@ function Tick({ done, onTick, testID }: { done: boolean; onTick?: () => void; te
   );
 }
 
-/** A badge: only its words, a late to-do's in red; VoiceOver hears its label first ("List, Work") unless they say it. */
+/**
+ * A badge: only its words, a late to-do's in red, a strong one ("High priority", `.tbadge.pri-high`) SemiBold in the
+ * app's ink; VoiceOver hears its label first ("List, Work") unless they say it.
+ */
 function Badge({ line }: { line: ViewLine }) {
+  const { accentInk } = useLook();
   const said = line.text.toLowerCase().includes(line.label.toLowerCase());
   return (
     <View
@@ -171,7 +230,15 @@ function Badge({ line }: { line: ViewLine }) {
       accessibilityLabel={said ? line.text : `${line.label}, ${line.text}`}
       testID={`preview-badge-${line.label}`}
     >
-      <Text style={[styles.badgeWords, line.late ? styles.badgeWordsLate : null]} numberOfLines={1} tabular>
+      <Text
+        style={[
+          styles.badgeWords,
+          line.late ? styles.badgeWordsLate : null,
+          line.strong ? [styles.badgeWordsStrong, { color: accentInk }] : null,
+        ]}
+        numberOfLines={1}
+        tabular
+      >
         {line.text}
       </Text>
     </View>
@@ -361,6 +428,9 @@ const styles = StyleSheet.create({
     backgroundColor: ON_BAND.white,
   },
   editWords: { fontFamily: FONTS.semibold, fontSize: 16, lineHeight: 22 },
+  // Editing: Cancel in the band's white words, where the ✕ was.
+  cancel: { minHeight: 34, justifyContent: "center" },
+  cancelWords: { fontFamily: FONTS.regular, fontSize: 17, lineHeight: 22, color: ON_BAND.white },
   down: { opacity: 0.7 },
   scroll: { flexGrow: 0, flexShrink: 1 },
   // `.sheet-up.sv`'s grid: 14 between its parts, each part's own margin pulling it in from there.
@@ -407,6 +477,7 @@ const styles = StyleSheet.create({
   badgeLate: { backgroundColor: LATE_FILL },
   badgeWords: TBADGE_WORDS,
   badgeWordsLate: { color: LATE },
+  badgeWordsStrong: { fontFamily: FONTS.semibold },
   // `.sv-more`: on the right, 44 high, 8 under the badges and the rest right under it (6 and 10 back from the grid's
   // 14). When it's last, its 10 below reaches 2 past the body's 8, which the scroll clips; the 6 of slop above keeps
   // the tap 48 high.

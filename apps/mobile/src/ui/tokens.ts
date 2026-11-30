@@ -256,7 +256,12 @@ export const ON_PAPER = {
   line: "rgba(255, 255, 255, 0.28)",
   /** The listening card's words placeholder ("Start talking", `poc.html` .mic-card .mic-live:empty). */
   soft: "rgba(255, 255, 255, 0.7)",
+  /** The band's page dots other than the app's own (board v93 `.abar-dots i`). */
+  dot: "rgba(255, 255, 255, 0.5)",
 } as const;
+
+/** An app page's "Overview | Data" switch on its white page: the chosen tab's soft drop (board v93 `.pg-seg`). */
+export const PAGE_SWITCH_DROP = "0 1px 3px rgba(0, 0, 0, 0.1), 0 1px 1px rgba(0, 0, 0, 0.06)";
 
 const readable = new Map<string, string>([[COLORS.ink3, SECONDARY_TEXT]]);
 
@@ -380,16 +385,20 @@ export function useSchemed<T>(look: Schemed<T>): T {
 }
 
 /**
- * The dock (`poc.html` v70 `--dock-*`, .dpill, .tb, .orb; board v88 round 58): a light glass pill of three round
- * buttons, Apps and the bell straight on the pill with no tile (the tab in front filled in `on`, the other an outline in
- * `icon`), the brand blue mic between them (MIC). `blur`: the iOS material under the pill's tint; `ring` keeps the bell's
- * red dot apart from the pill under it.
+ * The dock (board v92, rounds 68 and 71: .dbar, .dpill, .tb, .orb): two white round pieces with a glass rim, a capsule
+ * holding Apps and the bell straight on it with no tile (the tab in front filled in `on`, the other an outline in
+ * `icon`), and the round mic beside it (MIC). The board ends on React Bits' Glass Surface with a white frost of .6
+ * (round 71: "I was expecting white rounded button well padded"), so each piece reads as a white button and only its
+ * rim shows the glass. `frost`: that white over the system's glass (Liquid Glass's tint) or over the blur (`blur`, the
+ * iOS material) where there is no Liquid Glass; `solid`: the piece under Reduce Transparency and on Android; `rim`: the
+ * inner light rim and edge drawn where the system draws none (the component's fallback, round 70's `.gs-frost`); `ring`
+ * keeps the bell's red dot apart from the white under it.
  */
 export const DOCK: Schemed<{
   blur: "systemChromeMaterialLight" | "systemChromeMaterialDark";
-  pill: string;
+  frost: string;
   solid: string;
-  edge: string;
+  rim: string;
   button: string;
   icon: string;
   on: string;
@@ -397,35 +406,40 @@ export const DOCK: Schemed<{
 }> = {
   light: {
     blur: "systemChromeMaterialLight",
-    // Board v88 (round 58): the bar is --surface at 92 % with a --line edge.
-    pill: "rgba(246, 246, 247, 0.92)",
-    solid: "#f6f6f7",
-    edge: "#e5e5e8",
-    // Board v88 (round 58: "no tile"): Apps and the bell sit on the pill itself, the other tab in the secondary grey.
+    // Round 71: --gs-frost, white .6.
+    frost: "rgba(255, 255, 255, 0.6)",
+    solid: "#ffffff",
+    // Round 70's Glass Surface edge, as the board draws it: black 15% at 2 px and 10% at 10 px inside the rim, and its
+    // three soft shadows inside, so the white piece shows a glass rim.
+    rim: "inset 0 0 2px 1px rgba(0, 0, 0, 0.15), inset 0 0 10px 4px rgba(0, 0, 0, 0.1), inset 0 4px 16px rgba(17, 17, 26, 0.05), inset 0 8px 24px rgba(17, 17, 26, 0.05), inset 0 16px 56px rgba(17, 17, 26, 0.05)",
+    // Board v88 (round 58: "no tile"): Apps and the bell sit on the capsule itself, the other tab in the secondary grey.
     button: "transparent",
     icon: "#6b6b73",
     on: "#0a0a0a",
-    ring: "#f6f6f7",
+    ring: "#ffffff",
   },
   dark: {
     blur: "systemChromeMaterialDark",
-    // Dark: --surface-2 at 92 % with a --line-strong edge.
-    pill: "rgba(44, 44, 48, 0.92)",
+    // Round 71 dark: black .45.
+    frost: "rgba(0, 0, 0, 0.45)",
     solid: "#2c2c30",
-    edge: "#3d3d43",
+    rim: "inset 0 0 2px 1px rgba(255, 255, 255, 0.35), inset 0 0 10px 4px rgba(255, 255, 255, 0.15)",
     button: "transparent",
     icon: "#93939c",
     on: "#f4f4f5",
     ring: "#2c2c30",
   },
 };
-/** The pill's lift, and the mic's own blue and white. */
-export const DOCK_SHADOW = "0 8px 24px rgba(0, 0, 0, 0.08)";
+/** Each piece's lift (round 70, Glass Surface's three soft shadows, rgba(17, 17, 26, .05) each). */
+export const DOCK_SHADOW =
+  "0 4px 16px rgba(17, 17, 26, 0.05), 0 8px 24px rgba(17, 17, 26, 0.05), 0 16px 56px rgba(17, 17, 26, 0.05)";
 /**
- * The mic (board v88, round 58: "the mic is an action, not a tab"): a brand blue circle with its mark in white and no
- * lift, the same in light and dark (`.orb { background: var(--brand); color: var(--on-brand); box-shadow: none }`).
+ * The mic (board v92, round 68): Phosphor's Microphone in brand blue on its round glass at rest (`glyph`); recording or
+ * held, the circle fills brand blue (`disc`) with its mark in white (`ink`): the stop square after a tap, the microphone
+ * while held (`.dock:is(.rec, .hold) .orb { background: var(--brand); color: var(--on-brand) }`).
  */
 export const MIC = {
+  glyph: COLORS.brand,
   disc: COLORS.brand,
   ink: "#ffffff",
   /** The ring the mic breathes while it listens (`@keyframes micpulse`): ink, 0.1 at rest to 0.06 at its widest. */
@@ -655,6 +669,11 @@ export type Poster = {
    * and the dark. Expenses' white on #0077b6 is 4.87:1, To-do's #3d1a00 on #ffb627 8.89:1.
    */
   badge: { fill: string; ink: string };
+  /**
+   * The example figure its poster on the Templates page shows (board v92 round 51's `tpl.fig` and `tpl.lbl`: "RM 22" over
+   * "a day to spend"); a template without one shows none.
+   */
+  example?: { figure: string; label: string };
 };
 
 export const EXPENSES_POSTER: Poster = {
@@ -665,6 +684,7 @@ export const EXPENSES_POSTER: Poster = {
   button: "#03045e",
   rings: ["#caf0f8", "#90e0ef", "#00b4d8", "#0a86c4"],
   badge: { fill: "#0077b6", ink: "#ffffff" },
+  example: { figure: "RM 22", label: "a day to spend" },
 };
 
 export const TODO_POSTER: Poster = {
@@ -675,6 +695,7 @@ export const TODO_POSTER: Poster = {
   button: "#3d1a00",
   rings: ["#cc5803", "#e2711d", "#ff9505", "#ffa716"],
   badge: { fill: "#ffb627", ink: "#3d1a00" },
+  example: { figure: "5", label: "to do this week" },
 };
 
 /**
@@ -748,6 +769,8 @@ export const RINGS = {
    */
   poster: [140, 110, 79, 51],
   templateCard: [84, 64, 44, 24],
+  /** A template's poster on the Templates page (`.tcard.tposter`: 140, 106, 72 and 38 at its top-right corner). */
+  templatePoster: [140, 106, 72, 38],
   header: [100, 76, 52, 28],
 } as const;
 
@@ -965,10 +988,15 @@ export function useShelfInk(): ShelfInk {
 /**
  * How a calendar marks a day (rounds 62 and 66; the notifications and calendar ports draw them, Home draws none): the day
  * in focus on a soft brand disc with its number in the brand's ink, SemiBold; a day set aside on the grey, or on the
- * page's own colour where it sits on a tint, its number in the page's ink.
+ * page's own colour where it sits on a tint, its number in the page's ink. Board v92: on a shaded calendar cell the day
+ * in focus is a page-colour disc (`focusOnTint`) and today aside has no disc (round 68); Notifications' today is a white
+ * disc lifted by a soft shadow (`todayBg`, `todayShadow`; round 70), its number in the brand's ink.
  */
 export type DateMark = {
   focusBg: string;
+  focusOnTint: string;
+  todayBg: string;
+  todayShadow: string;
   focusInk: string;
   focusFont: string;
   asideBg: string;
@@ -979,6 +1007,9 @@ export type DateMark = {
 export const DATE_MARK: Schemed<DateMark> = {
   light: {
     focusBg: "#e8efff",
+    focusOnTint: "#ffffff",
+    todayBg: "#ffffff",
+    todayShadow: "0 1px 2px rgba(17, 17, 26, 0.08), 0 2px 8px rgba(17, 17, 26, 0.1)",
     focusInk: "#185aff",
     focusFont: FONTS.semibold,
     asideBg: "#ededef",
@@ -987,6 +1018,10 @@ export const DATE_MARK: Schemed<DateMark> = {
   },
   dark: {
     focusBg: "#16234a",
+    focusOnTint: "#121214",
+    // Dark: the raised grey under the dark brand blue, no shadow (a white disc would glare).
+    todayBg: "#2c2c30",
+    todayShadow: "none",
     focusInk: "#6b97ff",
     focusFont: FONTS.semibold,
     asideBg: "#2c2c30",

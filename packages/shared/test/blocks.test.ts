@@ -15,6 +15,7 @@ import * as TODO_R1 from "./todo-r1";
 import * as R2 from "./expenses-r2";
 import * as TODO_R2 from "./todo-r2";
 import * as TODO_R4 from "./todo-r4";
+import { R8_COLLECTIONS } from "./todo-r8";
 import { wireToday } from "../src/blocks/pages";
 import { today as todayValues } from "../src/money/values";
 import { aina } from "../src/templates/expenses-sample";
@@ -58,10 +59,10 @@ for (const card of [R2.PAY_MONTH, R2.TODAY_CARD, R2.DAILY_SPENDING, R2.CALENDAR]
   });
 }
 
-test("the Expenses fixture has the pay month and its four cards, and still passes the seed path", () => {
+test("the Expenses fixture has the pay month and its three cards (no Today since revision 9), and still passes the seed path", () => {
   const titles = EXPENSES_V2.components.filter((c) => c.type === "blocks").map((c) => c.title);
-  assert.deepEqual(titles, ["Pay month", "Today", "Daily spending", "Calendar", "Salary breakdown"]);
-  assert.equal(EXPENSES_V2.revision, 8);
+  assert.deepEqual(titles, ["Pay month", "Daily spending", "Calendar", "Salary breakdown"]);
+  assert.equal(EXPENSES_V2.revision, 9);
   const check = checkTemplateSpec(EXPENSES_V2);
   assert.ok(check.ok, check.ok ? "" : check.errors.join("\n"));
   assert.deepEqual(check.warnings, []);
@@ -273,6 +274,8 @@ test("a day's spent rows are fields of the card's own table, so a column removal
 // ---- catalogue 3: To-do's week and month, each list by day -------------------------------------------------------------
 
 const TO_DO_CTX: BlocksContext = { tables: new Map<string, CheckTable>(TO_DO_SPEC.collections.map((c) => [c.key, { fields: c.fields, write: c.write }])) };
+/** The tables an app made before revision 9 holds: Work's type kept (the upgrade never removes a field), which its older cards name. */
+const TO_DO_R8_CTX: BlocksContext = { tables: new Map<string, CheckTable>(R8_COLLECTIONS.map((c) => [c.key, { fields: c.fields, write: c.write }])) };
 /** A To-do card's pager: the week's sits on the page under its summary (v70: no card), the month's in its grey card. */
 const pagerOf = (cfg: Editable): Tree => (cfg.tree.b === "stack" ? cfg.tree.kids[1] : cfg.tree.kids[0]);
 /** The week's header, tiles and day list, the month card's header, grid and its lists' cards. */
@@ -288,16 +291,16 @@ for (const card of [WEEK_CARD, MONTH_CARD]) {
 
 for (const card of [TODO_R1.WEEK_CARD, TODO_R1.MONTH_CARD]) {
   test(`revision 1's To-do ${card.title}, which apps adopted from it hold until upgraded, passes its checks on catalogue 3`, () => {
-    assert.deepEqual(problems(card.config, { ...TO_DO_CTX, catalogue: 3 }), []);
+    assert.deepEqual(problems(card.config, { ...TO_DO_R8_CTX, catalogue: 3 }), []);
   });
 }
 
 test("revision 2's To-do Week, which apps adopted from it hold until upgraded, passes its checks on catalogue 4", () => {
-  assert.deepEqual(problems(TODO_R2.WEEK_CARD.config, { ...TO_DO_CTX, catalogue: 4 }), []);
+  assert.deepEqual(problems(TODO_R2.WEEK_CARD.config, { ...TO_DO_R8_CTX, catalogue: 4 }), []);
 });
 
 test("revision 4's To-do Week, its card and dots, which apps hold until upgraded, passes its checks on catalogue 5", () => {
-  assert.deepEqual(problems(TODO_R4.WEEK_CARD.config, { ...TO_DO_CTX, catalogue: 5 }), []);
+  assert.deepEqual(problems(TODO_R4.WEEK_CARD.config, { ...TO_DO_R8_CTX, catalogue: 5 }), []);
 });
 
 test("To-do needs catalogue 5 for its summary, and a build on 4, 3 or 2 is told so block by block", () => {
@@ -354,7 +357,8 @@ test("a week or a month page says itself in words, and a pay month's page holds 
 });
 
 test("the week reads its own table's fields for a column removal, and each list's undated to-dos never", () => {
-  assert.deepEqual(blocksFieldKeys(WEEK_CARD.config as unknown as BlocksConfig).sort(), ["date", "done", "time", "type", "what"]);
+  // Revision 9: a day's rows badge their priority ("High"), so a column removal sees it; Work's type is gone.
+  assert.deepEqual(blocksFieldKeys(WEEK_CARD.config as unknown as BlocksConfig).sort(), ["date", "done", "priority", "time", "what"]);
   const reads = (WEEK_CARD.config.reads as Record<string, { filters?: unknown[] }>);
   for (const read of Object.values(reads)) assert.deepEqual(read.filters?.[0], { field: "date", op: "not_empty" });
 });
@@ -540,12 +544,14 @@ test("the pay month says itself in one sentence, and this cycle whether it's on 
   const say = (scope: Parameters<typeof holds>[1]) =>
     parts.filter((p) => p.if === undefined || holds(p.if, scope)).map((p) => `${p.line ? "/ " : ""}${p.chip ? `[${plainText(p.text, scope)}]` : plainText(p.text, scope)}${p.stop ?? ""}`);
   const page = { key: 4, name: "November", from: "2026-10-25", to: "2026-11-24", spent: 806 };
-  assert.deepEqual(say({ now: { key: 4, onTrack: false, overPlan: 118 }, page }), ["This cycle", "[25th Oct – 24th Nov]", "you've spent", "[RM 806].", "/ RM 118 over plan so far."]);
-  assert.deepEqual(say({ now: { key: 4, onTrack: true, overPlan: 0 }, page }), ["This cycle", "[25th Oct – 24th Nov]", "you've spent", "[RM 806].", "/ You're on track."]);
+  assert.deepEqual(say({ now: { key: 4, onTrack: false, overPlan: 118 }, page }), ["This pay month", "[25 Oct – 24 Nov]", "you've spent", "[RM 806]", "/ RM 118 over plan so far"]);
+  assert.deepEqual(say({ now: { key: 4, onTrack: true, overPlan: 0 }, page }), ["This pay month", "[25 Oct – 24 Nov]", "you've spent", "[RM 806]", "/ You're on track"]);
   const october = { key: 3, name: "October", from: "2026-09-25", to: "2026-10-24", spent: 1150 };
-  assert.deepEqual(say({ now: { key: 4, onTrack: false }, page: october }), ["October's cycle", "[25th Sep – 24th Oct]", "you spent", "[RM 1,150]."]);
+  assert.deepEqual(say({ now: { key: 4, onTrack: false }, page: october }), ["October's pay month", "[25 Sep – 24 Oct]", "you spent", "[RM 1,150]"]);
   const december = { key: 5, name: "December", from: "2026-11-25", to: "2026-12-24", spent: 0 };
-  assert.deepEqual(say({ now: { key: 4, onTrack: false }, page: december }), ["December's cycle is", "[25th Nov – 24th Dec]."]);
+  assert.deepEqual(say({ now: { key: 4, onTrack: false }, page: december }), ["December's pay month is", "[25 Nov – 24 Dec]"]);
+  // Every amount in the app's currency (round 64).
+  assert.deepEqual(say({ now: { key: 4, onTrack: true, overPlan: 0 }, page, currency: "SGD" }).slice(3, 4), ["[S$806]"]);
 });
 
 test("Calendar's summary is the pay month's Spent, not today's", () => {

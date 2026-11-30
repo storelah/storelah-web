@@ -24,7 +24,6 @@ import {
 import { DockVeil } from "@/features/capture/Veil";
 import { askingForMicrophone, ensureMicrophone } from "@/features/capture/microphone";
 import { warmCapture } from "@/features/capture/transport";
-import { MARK_SIZE, TICK_SIZE, TICK_STROKE } from "@/features/capture/CaptureProgress";
 import { FINISH_MS, wavePoints } from "@/features/capture/progress";
 import {
   FAILED_STAY_MS,
@@ -37,7 +36,7 @@ import {
 import { useHomeStore } from "@/store/home";
 import { useDockTargetStore } from "@/store/dock-target";
 import { haptic } from "@/ui/haptics";
-import { CAPTURE_CARD, COLORS, MIC } from "@/ui/tokens";
+import { CAPTURE_CARD, COLORS, FONTS, MIC } from "@/ui/tokens";
 
 // The dock reaches the API client through the records invalidation; the session cookie is stubbed.
 jest.mock("@/lib/auth/client", () => ({ authClient: { getCookie: jest.fn(async () => "storelah.session=abc") } }));
@@ -305,16 +304,19 @@ describe("Recording surface", () => {
     return { rec, off, emit: (l: number) => emit?.(l) };
   }
 
-  it("draws the blue mic with its wave glyph, and while recording veils the page, the mic a stop square", () => {
+  it("draws the blue microphone on its round glass, and while recording veils the page, the mic a stop square", () => {
     jest.useFakeTimers({ now: 10_000 });
     const { rec, off } = levelRecorder();
     renderDock(rec);
-    // Board v88 (round 58): the mic is a brand blue circle with its mark in white, and no lift.
+    // Board v92 (round 68): at rest the microphone in brand blue on its round glass; recording or held, the brand blue
+    // circle with its mark in white, and no lift.
+    expect(MIC.glyph).toBe(COLORS.brand);
     expect(MIC.disc).toBe(COLORS.brand);
     expect(MIC.ink).toBe("#ffffff");
-    expect(screen.getByTestId("dock-mic-disc", hidden)).toHaveStyle({ backgroundColor: COLORS.brand });
-    expect(StyleSheet.flatten(screen.getByTestId("dock-mic-disc", hidden).props.style).boxShadow).toBeUndefined();
-    expect(screen.getByTestId("dock-mic-glyph", hidden)).toBeOnTheScreen();
+    expect(screen.getByTestId("dock-mic-glass", hidden)).toBeOnTheScreen();
+    expect(screen.queryByTestId("dock-mic-disc", hidden)).toBeNull();
+    const glyph = screen.getByTestId("dock-mic-glyph", hidden);
+    expect(glyph.findAll((n) => n.props.stroke !== undefined)[0]?.props.stroke).toBe(COLORS.brand);
     expect(screen.queryByTestId("dock-stop-face", hidden)).toBeNull();
     expect(screen.queryByTestId("dock-veil", hidden)).toBeNull();
     expect(screen.queryByTestId("dock-waveform")).toBeNull();
@@ -325,6 +327,8 @@ describe("Recording surface", () => {
     expect(screen.getByTestId("dock-veil", hidden)).toBeOnTheScreen();
     expect(screen.getByTestId("dock-veil-blur", hidden)).toBeOnTheScreen();
     expect(screen.getByTestId("dock-stop-face", hidden)).toBeOnTheScreen();
+    expect(screen.getByTestId("dock-mic-disc", hidden)).toHaveStyle({ backgroundColor: COLORS.brand });
+    expect(StyleSheet.flatten(screen.getByTestId("dock-mic-disc", hidden).props.style).boxShadow).toBeUndefined();
     expect(screen.queryByTestId("dock-mic-glyph", hidden)).toBeNull();
     expect(screen.getByRole("image", { name: "Microphone level" })).toBeOnTheScreen();
     // The words as they are said: none yet on the phone, so its placeholder.
@@ -427,8 +431,10 @@ describe("Touch and hold", () => {
     expect(within(drawer).getByText("Start talking")).toBeOnTheScreen();
     expect(within(drawer).getByText("0:00")).toBeOnTheScreen();
     expect(screen.getByRole("button", { name: "Release to send" })).toBeOnTheScreen();
-    // Held, the mic keeps its glyph (the stop square is a tap's).
-    expect(screen.getByTestId("dock-mic-glyph", hidden)).toBeOnTheScreen();
+    // Held, the blue circle keeps the microphone, in white (the stop square is a tap's).
+    expect(screen.getByTestId("dock-mic-disc", hidden)).toBeOnTheScreen();
+    const heldGlyph = screen.getByTestId("dock-mic-glyph", hidden);
+    expect(heldGlyph.findAll((n) => n.props.stroke !== undefined)[0]?.props.stroke).toBe(MIC.ink);
     // Felt as the finger lands (the microphone) and as the drawer rises.
     expect(light).toHaveBeenCalledTimes(2);
     expect(rec.finish).not.toHaveBeenCalled();
@@ -735,34 +741,26 @@ describe("JobCardStack", () => {
     ).toBeOnTheScreen();
   });
 
-  it("leads its title row with the stage's sticker, then a plain green tick once saved", () => {
+  it("has no sticker on its title row (round 68): what was said, regular, then the percentage; green once saved", () => {
     jest.useFakeTimers();
-    const view = render(<JobCardStack cards={[card({ key: "m", state: "sending" })]} onDismiss={() => {}} />);
-    // Sending: the outbox tray, in the 32 pt slot beside the words.
-    expect(screen.getByTestId("capture-card-mark-outbox", hidden)).toBeOnTheScreen();
-    expect(screen.getByTestId("capture-card-mark", hidden)).toHaveStyle({ width: MARK_SIZE, height: MARK_SIZE });
-    view.rerender(<JobCardStack cards={[card({ key: "m", stage: "understanding" })]} onDismiss={() => {}} />);
-    expect(screen.getByTestId("capture-card-mark-bulb", hidden)).toBeOnTheScreen();
-    expect(screen.queryByTestId("capture-card-mark-outbox", hidden)).toBeNull();
-    view.rerender(<JobCardStack cards={[card({ key: "m", stage: "saving" })]} onDismiss={() => {}} />);
-    expect(screen.getByTestId("capture-card-mark-inbox", hidden)).toBeOnTheScreen();
-    view.rerender(<JobCardStack cards={[card({ key: "m", state: "filed" })]} onDismiss={() => {}} />);
+    const view = render(
+      <JobCardStack cards={[card({ key: "m", state: "sending", heard: "kopi" })]} onDismiss={() => {}} />,
+    );
+    expect(screen.queryByTestId("capture-card-mark", hidden)).toBeNull();
+    expect(screen.getByText("kopi")).toHaveStyle({ fontFamily: FONTS.regular, fontSize: 17, lineHeight: 22 });
+    expect(screen.getByTestId("capture-card-pct")).toHaveStyle({ fontFamily: FONTS.semibold, minWidth: 48 });
+    view.rerender(<JobCardStack cards={[card({ key: "m", state: "filed", heard: "kopi" })]} onDismiss={() => {}} />);
     act(() => jest.advanceTimersByTime(FINISH_MS));
-    // Saved: no sticker and no box, a 22 pt tick in Apple's green, stroke 2.5.
-    expect(screen.getByTestId("capture-card-mark-saved", hidden)).toBeOnTheScreen();
-    const tick = screen.getByTestId("capture-card-tick", hidden);
-    expect(tick.props.width).toBe(TICK_SIZE);
-    expect(tick.props.height).toBe(TICK_SIZE);
-    expect(TICK_STROKE).toBe(2.5);
     expect(screen.getByTestId("capture-card-pct")).toHaveStyle({ color: CAPTURE_CARD.light.okInk });
   });
 
-  it("is padded 14 at the top and foot and 16 at the sides, the bar's caps on those edges", () => {
+  it("is padded 16 16 12 with 24 corners (round 68), the bar's caps on the 16 pt edges", () => {
     render(<JobCardStack cards={[card({ key: "pad" })]} onDismiss={() => {}} />);
     expect(screen.getByTestId("job-card-pad")).toHaveStyle({
-      paddingTop: 14,
-      paddingBottom: 14,
+      paddingTop: 16,
+      paddingBottom: 12,
       paddingHorizontal: 16,
+      borderRadius: 24,
     });
     // The wave starts half its 10 pt stroke in, so its round cap meets the 16 pt edge.
     expect(wavePoints(320)[0].x).toBe(5);

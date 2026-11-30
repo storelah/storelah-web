@@ -1,9 +1,10 @@
 // `sentence`: words and soft buttons as one sentence, in To-do's summary type (`poc.html` v69 pmSum, `.tdsum`), then
-// lines of their own under it: "This cycle [25th Oct – 24th Nov] you've spent [RM 806]." over "RM 118 over plan so
-// far." The words and chips wrap as one row, 8 pt apart across and down, so a chip that wraps starts at the text's left
-// edge; a chip's `stop` stays right after it. A `plain` chip is grey, an `accent` one a soft tint of the app's colour with
-// its words in the app's ink. On the app page a chip does its tap; on Home it opens the app page, as "Open ›" does. A
-// template's phone leaves it out.
+// lines of their own under it: "This pay month [25 Oct – 24 Nov] you've spent [RM 806]" over "RM 118 over plan so
+// far". The words and chips wrap as one row, 8 pt apart across and down, so a chip that wraps starts at the text's left
+// edge; a chip's `stop` stays right after it. Board v93 (`#display p.tdsum`, round 63): the words are Regular, the chips
+// and the lines under it SemiBold; every chip is on the soft grey (`--surface`), radius 10, a `plain` one's words in
+// ink, an `accent` one's in the app's ink (Expenses' `--exp-ink`). On the app page a chip does its tap; on Home it opens
+// the app page, as "Open ›" does. A template's phone leaves it out.
 //
 // Also the type the reasoning's sentences take (`lines` with `style: "sentence"`, `.why-lines`): SentenceWords runs its
 // lines on as one paragraph, each bold run a chip of the app's colour.
@@ -31,13 +32,21 @@ type Part = {
   if?: unknown;
 };
 
-/** The summary's type: 22/30 semibold (`.tdsum`). */
+/** The summary's type: 22/30 semibold (`.tdsum`), its chips' and lines' words. */
 export const SENTENCE_WORDS = {
   fontFamily: FONTS.semibold,
   fontSize: 22,
   lineHeight: 30,
   letterSpacing: -0.3,
 } as const;
+
+/** The summary's own words between its chips, Regular (board v93 `#display p.tdsum`). */
+export const SENTENCE_PLAIN = { ...SENTENCE_WORDS, fontFamily: FONTS.regular } as const;
+
+/** A summary chip's fill and words (board v93 `.tdsum .pmd`, `.pmv`): the soft grey, its words in ink or the app's ink. */
+export function sumChip(chip: Part["chip"], look: AppLook): { fill: string; ink: string } {
+  return { fill: COLORS.surface, ink: chip === "accent" ? look.accentInk : COLORS.ink };
+}
 
 /** A chip's fill and words: grey with the page's ink, or a 12% tint of the app's colour with its ink. */
 function chipLook(chip: Part["chip"], look: AppLook): { fill: string; ink: string } {
@@ -58,6 +67,7 @@ export function Chip({
   label,
   hint,
   selected,
+  marked = false,
   onPress,
   testID,
 }: {
@@ -68,13 +78,20 @@ export function Chip({
   label?: string;
   hint?: string;
   selected?: boolean;
+  /** Underlined in its ink, 2 pt and 4 under the words (the picked count, `.tdsum .up[aria-pressed="true"]`). */
+  marked?: boolean;
   onPress?: () => void;
   testID?: string;
 }) {
   const box = (
-    <Text style={[styles.words, { color: ink }]} numberOfLines={1} tabular>
-      {words}
-    </Text>
+    <View>
+      <Text style={[styles.words, { color: ink }]} numberOfLines={1} tabular>
+        {words}
+      </Text>
+      {marked ? (
+        <View style={[styles.mark, { backgroundColor: ink }]} testID={testID ? `${testID}-mark` : undefined} />
+      ) : null}
+    </View>
   );
   const chip = onPress ? (
     <Pressable
@@ -136,11 +153,11 @@ function Sentence({ node }: BlockProps) {
           );
         if (!p.chip)
           return (
-            <Text key={i} style={styles.words}>
+            <Text key={i} style={styles.plain}>
               {`${words}${p.stop ?? ""}`}
             </Text>
           );
-        const { fill, ink } = chipLook(p.chip, look);
+        const { fill, ink } = sumChip(p.chip, look);
         const tappable = Array.isArray(p.tap) && (!home || !!openApp);
         return (
           <Chip
@@ -219,9 +236,12 @@ const styles = StyleSheet.create({
   // On Home, Today 20 under it, of which Home's own gap between cards is 8 (`.hsum`).
   home: { marginBottom: 12 },
   words: { ...SENTENCE_WORDS, color: COLORS.ink },
+  plain: { ...SENTENCE_PLAIN, color: COLORS.ink },
   // A line of its own under the sentence (`.pmst`, flex-basis 100%).
   line: { width: "100%" },
-  chip: { height: 30, paddingHorizontal: 9, borderRadius: 9, borderCurve: "continuous", justifyContent: "center" },
+  chip: { height: 30, paddingHorizontal: 9, borderRadius: 10, borderCurve: "continuous", justifyContent: "center" },
+  // 2 pt, 4 under the baseline of 22/30 words (`text-underline-offset: 4px`); React Native can't set either on a Text.
+  mark: { position: "absolute", left: 0, right: 0, top: 25, height: 2, borderRadius: 1 },
   pressed: { opacity: 0.7 },
   ended: { flexDirection: "row", alignItems: "center" },
   // `.why-lines`: a word's space apart, chips 30 high on 38 pt lines, so lines after keep 8 apart.

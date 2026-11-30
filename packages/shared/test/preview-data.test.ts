@@ -304,8 +304,8 @@ test("a to-do never ticked is still to do, as Postgres counts it", () => {
 test("a preview's rows were added when its spec says, and made-up times stand in for the rest", async () => {
   const todo = (await defaultSpecs()).find((d) => d.slug === "todo")!;
   const work = P.previewTables(todo.spec, previewRecords(todo.spec, TO_DO_TODAY), TO_DO_TODAY).get("work")!;
-  const snooze = work.entries.find((e) => e.data.what === "Swipe to snooze on Home")!;
-  assert.equal(new Date(snooze.created).toISOString(), "2026-11-15T01:31:00.000Z");
+  const offsite = work.entries.find((e) => e.data.what === "Plan the team offsite")!;
+  assert.equal(new Date(offsite.created).toISOString(), "2026-11-15T01:31:00.000Z");
   // With none given, nothing was added after the preview's now, a to-do due later included.
   const plain = P.previewTables({ collections: todo.spec.collections }, previewRecords(todo.spec, TO_DO_TODAY), TO_DO_TODAY).get("work")!;
   assert.ok(plain.entries.every((e) => e.created <= Date.parse(`${TO_DO_TODAY}T12:00:00+08:00`)));

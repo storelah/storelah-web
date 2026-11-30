@@ -103,6 +103,28 @@ tags: [home]
     timeout: 20000
 - assertVisible: ".* · .* ago|.* · Just now|.* · Yesterday"
 - takeScreenshot: SIM-HOME-recent
+# Its search (board v92): the round button on the heading's right drops the field down, the list narrows as it is
+# typed and says when nothing matches, and tapped again the field folds up, cleared.
+- tapOn:
+    id: "home-recent-search-button"
+- extendedWaitUntil:
+    visible:
+      id: "home-recent-search"
+    timeout: 5000
+- inputText: "zzqx"
+- extendedWaitUntil:
+    visible:
+      id: "home-recent-no-results"
+    timeout: 5000
+- takeScreenshot: SIM-HOME-recent-search
+- tapOn:
+    id: "home-recent-search-button"
+- extendedWaitUntil:
+    notVisible:
+      id: "home-recent-search"
+    timeout: 5000
+- assertNotVisible:
+    id: "home-recent-no-results"
 # Back up to the header, where the next flows step from.
 - scrollUntilVisible:
     element:

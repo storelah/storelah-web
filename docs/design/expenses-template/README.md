@@ -3,8 +3,8 @@
 The founder approved this flow, these components and this feel on 2026-11-03: "I like the EXACT FLOW design, user
 experience, feel and components." **Build to it. Don't reinterpret it.**
 
-- **The reference is [`poc.html`](./poc.html).** It is the "Templates" board itself, **v88 of 30 Nov 2026, byte for
-  byte**: v70 of 16 Nov, then the board's rounds 36 to 67 (18 to 30 Nov). Earlier copies here (v60, v64) were cut down
+- **The reference is [`poc.html`](./poc.html).** It is the "Templates" board itself, **v93 of 30 Nov 2026, byte for
+  byte**: v70 of 16 Nov, then the board's rounds 36 to 72 (18 to 30 Nov). Earlier copies here (v60, v64) were cut down
   to a standalone page; this one keeps the board's side panel (Colours, Badges, Component numbers, Start over) and its
   comments column. Both are **review tools and are never built**. The page still works on its own: with no
   `window.claude`, the comment store does nothing. It holds Expenses and To-do; To-do's design is
@@ -20,8 +20,9 @@ experience, feel and components." **Build to it. Don't reinterpret it.**
 - **Its setup is version 66's model**, savings as an amount ("What's your saving plan?", RM 100 to RM 800 or your own),
   with its last screen, "Your numbers", redesigned and approved on 9 Nov. The phone draws "Your numbers" but still asks
   the savings as a share (10% to 40%) and works the amount from it, as the money engine's Plan keeps a share.
-- **v88 is being built**: the port PRs stacked on `feat/r46-home-shelf` (PR #144) bring the phone to it. Until they
-  merge, where this page and the prototype disagree with the phone, v88 is the target. Before them the phone drew v64
+- **v92 is being built** (rounds 68 to 71, branch `feat/v92-board`; round 72's profile button is PR #150), over the
+  v88 port (PRs #143 to #149, merged 30 Nov). Until it merges, where this page and the prototype disagree with the
+  phone, v93 is the target. Before v88 the phone drew v64
   (rounds 36 to 46) and, before that, v70. v70's lists and previews (Expenses and To-do revision 5: the calendar day's
   commitments as one card, a preview before every typed row's form) are in
   [`mobile.md`](../../architecture/mobile.md) "Lists and previews" and below.
@@ -52,6 +53,58 @@ The founder's picks of the night v88 was made. They hold over anything older on 
    a to-do also ticks it off in To-do), each with an accessibility action of the same name and a toast with Undo
    ("Reminder in 1 hour · Undo", "Done, and ticked off in To-do · Undo").
 7. **"You have N new reminders today" opens Notifications on Today** (round 63).
+
+## Rounds 68 to 74 (30 Nov)
+
+The founder approved board v92 (rounds 68 to 71) the same day and asked for it in code; round 72 (v93) put the profile
+button in Ask AI's place. What they decided, as the phone draws it:
+
+1. **The dock** (rounds 68 and 71, the founder's concept after iOS 26 Maps): a capsule 140 × 64 holding Apps and
+   Notifications (icons only, the current one filled in ink, the other a grey outline) and, 12 px to its right, a
+   separate 64 px round mic button, both fully round (no more 24 px corners). The mic is Phosphor's Microphone (Regular,
+   24, 1.5) in brand blue; recording or held, the circle fills brand blue with the white stop square (after a tap) or
+   the white microphone (held). Material: React Bits' Glass Surface with a white frost of .6, so each piece reads as a
+   **white round button with a glass rim**. The phone can't run the board's SVG refraction: it draws Liquid Glass
+   tinted white .6 where it has it, else the blur under the white frost, solid white under Reduce Transparency, with
+   Glass Surface's inner edge and three soft shadows over each.
+2. **The capture card** (rounds 68 and 69) keeps the gamified wave bar. What was said is 400 17/22 (not bold); the
+   percentage 600 17/22 in brand blue, tabular; the stage words 13/18 (done 500 ink, working 600 brand blue, later
+   `--ink-3`). Padding 16 16 12, corner 24. Each checkpoint, once reached, shows its stage's own mark in white:
+   Sending an arrow up, Understanding three dots, the last one a tick (Phosphor Regular, 1.25 px at a 12 px box). No
+   stickers.
+3. **A capture lands on Home** (round 69; founder: "add animation of the item been dropped into the app, after
+   speaking. It should scroll to the app and add it into the app above. Hence going to the app's data section, is the
+   wrong UX"). Once its app is decided, Home comes forward to the Shelf (from an app page or Notifications too), at its
+   top, and the shelf glides to that app's poster. Once saved, a chip with the entry's title lifts off the card and is
+   tossed on an arc into the poster; the poster bounces (1.04 at 40% of 420 ms), its figure moves on, and the new row
+   leads Recently added with the new-row wash. No toast. Reduce Motion: no flight or bounce; the card fades and the row
+   is washed.
+4. **Recently added has a search** (rounds 69 and 70): a 36 px round search button ends the heading row (`--surface`,
+   a 20 px magnifier at 1.25 in ink; an ink disc with a page-colour icon while open). It drops a search field down
+   under the heading (44 tall, 12 corners, `--surface`, 17/22, "Search", a clear button), which filters every row by
+   its title, value and app, shows every match with no paging, and says "No results for “…”". Tapped again it folds up
+   and clears.
+5. **Notifications' today** (round 70) is a white disc with a soft shadow (0 1 2 and 0 2 8 of `rgba(17,17,26,.08/.10)`),
+   its number `#185aff` 600. Calendars and a picked day keep the soft blue disc.
+6. **Shaded calendar cells** (round 68: Expenses' Heatmap, To-do's month): the day in focus is a white (page-colour)
+   disc with a `#185aff` 600 number, so two blues never sit on each other; today, while another day is picked, has no
+   disc there, its number 600 in the step's own colour. Unshaded cells keep the soft disc.
+7. **The Templates page** (round 68): the back button and "Templates" (28/34, -0.56) on one 44 px row, the line under
+   it in 14/20 `--ink-3` from the title's left edge, 20 px to the first poster. The templates are posters in Home's
+   poster type: the name on a white chip (500 12/16), an example figure (600 51) over its label (600 16/22), the line
+   (500 14/20) and "Added", 16 px padding, the height from the content.
+8. **Ask AI's words** were 500 in round 71; round 72 then replaced Ask AI with **the profile button** (the person's
+   picture or initial in a 44 px circle on `--surface`), which opens Settings, where Connected AIs connects an AI.
+9. **Back returns to where an app page was opened from** (round 74, v95; founder: "After clicking on this, it leads to
+   the app itself, but when clicking back on the app, it immediately goes to home, fix this behaviour"): opened from a
+   Notifications card, back goes to Notifications on its tab and scroll; opened from Home, back goes to that app's
+   poster.
+
+**A proposal, not yet approved (round 73, v94):** `poc.html` also has the capture asking instead of refusing. A capture
+that reads as a change ("Change my rent to 900") or fits no app stops after Understanding and asks one question ("Change
+Rent to RM 900?" with Change Rent / Add as new; "Where should this go?" with one button per app), the words kept and
+editable. The side panel's "What the mic hears" switches the demo. It waits for the founder's go and is not in the app:
+the phone still ends those captures with the server's refusal.
 
 ## How it should feel
 
@@ -128,13 +181,11 @@ Home is **the Shelf** and nothing else (`appsGrid`; round 48: "a poster opens th
 app Home pages any more). One white page (`#fff`, dark `#121214`) in a 20 px gutter. Top to bottom: the wordmark row,
 a hairline, the reminders line, the shelf of posters and its dots, then Recently added. The dock stays over its foot.
 
-- **The wordmark row** (rounds 48 and 49): the real wordmark (`public/brand/storelah-wordmark.svg`, lowercase, its "o"
-  the logo sphere; never the "s" avatar) on the left, sized as before (round 43). On the right, the **Ask AI** pill:
-  44 tall, radius 12, `--surface` fill, words only (600 16/22; no spark, per the brand rules). A green dot shows in it
-  once Claude is connected.
-  - **Its sheet** (`SHEETS.connect`): "Ask AI", then "Pick the AI you want to ask.", then a row each with its own
-    small action: **Claude** (Connect, or Open once connected), **ChatGPT** (Copy link), **Other AI apps** (Copy
-    link). storelah has no chat of its own: people ask the AI they already use. No app page has a Claude button now.
+- **The wordmark row** (rounds 48, 49 and 72): the real wordmark (`public/brand/storelah-wordmark.svg`, lowercase, its
+  "o" the logo sphere; never the "s" avatar) on the left, sized as before (round 43). On the right, **the profile
+  button** (round 72, in Ask AI's place): the person's picture, else their initial, in a 44 px circle on `--surface`.
+  It opens Settings, where Connected AIs connects an AI (Claude, ChatGPT and other AI apps by link). storelah has no
+  chat of its own: people ask the AI they already use. No app page has a Claude button now.
 - **A hairline** across the gutters under the row, 16 px above and below it (rounds 49 and 50).
 - **The reminders line** (`wBand`; rounds 47, 52 and 64): "You have **6 new reminders** today" at 22/28. "You have"
   is 400 in the ink. The link words "6 new reminders" are 600 `#0b3fc4` with a 2 px underline at offset 4. "today" is
@@ -159,14 +210,18 @@ a hairline, the reminders line, the shelf of posters and its dots, then Recently
   "RM 9.50", "Due today, 8 pm"); line 2 is the app and how long ago, "To-do · 10 minutes ago", 14/20 in `--ink-3`
   ("N minutes/hours ago", "Yesterday", "N days ago", then the date past 7 days).
   - Six rows, then six more each time the end scrolls into view, with bones while they come. No "see all" sheet.
+  - **Search** (rounds 69 and 70): a 36 px round button ends the heading row and drops a search field under it; see
+    "Rounds 68 to 74" above.
   - "Overdue" alone, in red. Days are plain numbers ("20 Nov", no ordinals).
   - A tap opens the entry's preview (Drawers, below).
 - Motion stops under Reduce Motion.
-- **The navbar** (round 58): Home, the mic and Notifications. The selected tab is a filled ink icon; the mic is a
-  brand blue circle. It's on Home, the app page and Notifications; never on setup, the template or Data.
-- **The capture card** floats above the mic while a capture is on its way (`.mic-job`; rounds 53 and 54): white,
-  with plain stroke marks and no circle behind them (blue ↑ while sending, dots while understanding, ↓ while saving),
-  what was said and one grey word. Saved is a green tick.
+- **The navbar** (rounds 58, 68 and 71): a white glass capsule of Home and Notifications, and beside it the round mic
+  button with the blue microphone. The selected tab is a filled ink icon. It's on Home, the app page and
+  Notifications; never on setup, the template or Data.
+- **The capture card** floats above the mic while a capture is on its way (`.mic-job`; rounds 68 and 69): white, what
+  was said (400) and the blue percentage, the wave bar with a checkpoint per stage, each showing its stage's white mark
+  once reached, and the stage words under them. Saved, it turns green, and on Home its chip is tossed into the app's
+  poster.
 
 ### Notifications
 
@@ -178,8 +233,9 @@ status bar.
 - **Today** is item for item Home's feed (`wFeed()`, round 62), Expenses included, so its count and Home's line always
   match. **Coming up** looks 14 days ahead.
 - **A timeline per date** (round 61): the date's node is its weekday in caps (500 12/16, +0.5 tracking, `--ink-3`)
-  over a 32 px day circle (`--surface`, 600 14/20). The **day in focus** is the soft Storelah blue disc: `#e8efff`
-  with a `#185aff` number; dark `#16234a` with `#6b97ff` (round 66). Each date owns a 2 px `--line` segment that
+  over a 32 px day circle (`--surface`, 600 14/20). **Today** is a white disc lifted by a soft shadow, its number
+  `#185aff` 600 (round 70); a picked day on Coming up is the soft Storelah blue disc: `#e8efff` with a `#185aff`
+  number; dark `#16234a` with `#6b97ff` (round 66). Each date owns a 2 px `--line` segment that
   starts 4 px under its circle and ends level with the date's last card. A month row ("December") sits where the month
   changes.
 - **Cards** (round 61): `--surface`, radius 16, padding 16, 8 px apart, 24 px between dates.
@@ -264,9 +320,10 @@ track`.
   "Over plan" (`HEAT_STEPS = [0.5, 1.0]`). The steps are the app's own colours (round 64): `#90e0ef`, `#00b4d8`,
   `#0077b6`; dark `#003459`, `#00587a`, `#0077b6`. Each step's date reads 4.5:1 or more (white where ink falls short).
 - **Activity** puts 6 px dots under each date: Spent `#0891b2`, Money in `#1a9150`, Commitments `#5b6472`.
-- **Date marks** (rounds 62 and 66): the day in focus is the soft Storelah blue disc (`#e8efff` with a `#185aff`
+- **Date marks** (rounds 62, 66 and 68): the day in focus is the soft Storelah blue disc (`#e8efff` with a `#185aff`
   number; dark `#16234a` with `#6b97ff`). Today, while another day is picked, is a soft grey disc with a 600 number.
-  Never borders or rings.
+  On a shaded Heatmap cell the day in focus is a white disc with a `#185aff` 600 number, and today aside has no disc,
+  its number 600 in the step's own colour. Never borders or rings.
 - **A tapped day opens a bottom sheet** like To-do's day sheet (round 64, `SHEETS["exp-day"]` in To-do's `tday`
   shell): "Today" or the weekday, the date under it, and Close. Then its money in, its commitments, then what was
   spent, each as a card of rows (`To Mum … RM 300`, "Expected" small beside one still to come; a tap opens a row's
@@ -314,7 +371,8 @@ template). "What's changed?" and "Change your numbers" are retired. Groups under
   opens its drawer on Money in: What, Amount, Date (today or earlier).
 - **Your numbers:** **Monthly salary** as one wide tile (a briefcase, "RM 3,300"), then **Commitments** ("RM 2,030 a
   month", a house) and **Planned savings** ("RM 254 a month", a jar). Each opens its own step.
-- No Connections group: round 48 moved connecting an AI to Home's Ask AI.
+- No Connections group: round 48 moved connecting an AI to Home's Ask AI, and round 72 to the account's Settings
+  (Connected AIs), which Home's profile button opens.
 - **About:** Currency ("RM · Malaysian ringgit"), Template version (1.0.0), Author (Storelah), Created, Storage used.
 - **Delete app**, in red on a row of its own: an iOS alert, "Delete “Expenses”?", "This also deletes everything in it.",
   Cancel and Delete. The app leaves Home, its cards and its lines, with Undo for a moment.

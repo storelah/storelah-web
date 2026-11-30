@@ -1,7 +1,15 @@
 // Recently added's list (features/home/recent.ts, the board's rounds 53 and 61): every table's rows newest added first,
 // a row's second line in words ("To-do · 10 minutes ago"), "Overdue" marked late, and a table with pages still unread
 // holding back the older rows of the others, so the list never skips one.
-import { recentLabel, recentMeta, recentRows, type RecentSource } from "@/features/home/recent";
+import {
+  noResultsFor,
+  recentLabel,
+  recentMatches,
+  recentMeta,
+  recentRows,
+  type RecentRow,
+  type RecentSource,
+} from "@/features/home/recent";
 
 type Row = Parameters<typeof recentRows>[0][number]["rows"][number];
 const TODAY = "2026-11-15";
@@ -50,5 +58,41 @@ describe("Recently added's rows", () => {
       "b",
       "d",
     ]);
+  });
+});
+
+// Board v92, rounds 69 and 70: the search filters every row as it is typed, by its title, value and app.
+describe("Recently added's search", () => {
+  const r = (id: string, title: string, right: string, appName: string): RecentRow => ({
+    id,
+    appSlug: appName.toLowerCase(),
+    appName,
+    table: "t",
+    title,
+    right,
+    late: false,
+    ago: "10 minutes ago",
+  });
+  const rows = [
+    r("1", "Chicken rice", "RM 6.70", "Expenses"),
+    r("2", "Call the dentist", "Due today, 4 pm", "To-do"),
+    r("3", "Teh tarik", "RM 2.80", "Expenses"),
+  ];
+
+  it("keeps every row for an empty or blank query", () => {
+    expect(recentMatches(rows, "")).toEqual(rows);
+    expect(recentMatches(rows, "   ")).toEqual(rows);
+  });
+
+  it("matches the title, the value or the app's name, in any case, and shows every match", () => {
+    expect(recentMatches(rows, "DENTIST").map((x) => x.id)).toEqual(["2"]);
+    expect(recentMatches(rows, "rm 2").map((x) => x.id)).toEqual(["3"]);
+    expect(recentMatches(rows, " expenses ").map((x) => x.id)).toEqual(["1", "3"]);
+    expect(recentMatches(rows, "4 pm").map((x) => x.id)).toEqual(["2"]);
+  });
+
+  it("finds nothing and says so with what was typed", () => {
+    expect(recentMatches(rows, "kopi")).toEqual([]);
+    expect(noResultsFor(" kopi ")).toBe("No results for “kopi”");
   });
 });

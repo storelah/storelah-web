@@ -3049,6 +3049,252 @@ table.ltable { table-layout: fixed; border-collapse: separate; border-spacing: 0
 .dmarks .dm-row button { min-width: 0; padding: 9px 10px; align-content: space-between; }
 .dmarks .dm-row .bs-n { white-space: normal; }
 .dmarks .dm-smp { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; background: var(--dm-bg); box-shadow: var(--dm-sh); font: 600 14px/20px var(--font); font-variant-numeric: tabular-nums; color: var(--dm-ink); }
+/* ---- Round 68 (founder, 30 Nov) ---- */
+/* 1-3. The dock follows the founder's concept: two pieces in one row over the home indicator, a glass capsule holding the
+   two tabs (Apps, Notifications) and, 12 px to its right, a round glass button of the same 64 px height holding the mic
+   (tab-bars.md: the bar floats above content on Liquid Glass; a dedicated action sits apart at the trailing end). Glass:
+   blur 24 + saturate 1.4, a 72% fill, a 1 px top highlight, a .5 px hairline and a soft drop (liquid-glass.md: Regular
+   blur 20-40, fill 60-80%, saturation 1.2-1.5; webview recipe). Tabs: icons only, the current one filled in ink, the other
+   a grey outline (round 58), no tile. The mic: Phosphor's Microphone (Regular, 24 px, 1.5 px) in brand blue on the glass;
+   recording or holding, the circle fills brand blue with the white stop square and the breathing ring (round 54). */
+:root { --dk-glass: rgba(255, 255, 255, .72); --dk-hi: rgba(255, 255, 255, .75); --dk-edge: rgba(0, 0, 0, .06); --dk-drop: rgba(0, 0, 0, .08); }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --dk-glass: rgba(44, 44, 48, .72); --dk-hi: rgba(255, 255, 255, .14); --dk-edge: rgba(255, 255, 255, .08); --dk-drop: rgba(0, 0, 0, .4); } }
+:root[data-theme="dark"] { --dk-glass: rgba(44, 44, 48, .72); --dk-hi: rgba(255, 255, 255, .14); --dk-edge: rgba(255, 255, 255, .08); --dk-drop: rgba(0, 0, 0, .4); }
+#display .dbar { display: flex; gap: 12px; width: 216px; height: 64px; margin-left: -108px; }
+#display .dbar .dpill { position: relative; inset: auto; flex: none; display: flex; align-items: center; width: 140px; height: 64px; padding: 0 6px; box-sizing: border-box; border-radius: 999px; }
+#display .dbar :is(.dpill, .orb) { background: var(--dk-glass); -webkit-backdrop-filter: blur(24px) saturate(1.4); backdrop-filter: blur(24px) saturate(1.4); box-shadow: inset 0 1px 0 var(--dk-hi), inset 0 0 0 .5px var(--dk-edge), 0 8px 24px var(--dk-drop), 0 1px 2px var(--dk-drop); }
+#display .dbar .tb { position: relative; top: auto; left: auto; right: auto; flex: none; width: 64px; height: 52px; border-radius: 999px; background: none; }
+#display .dbar .orb { position: relative; top: auto; left: auto; flex: none; width: 64px; height: 64px; border-radius: 50%; color: var(--brand-ink); }
+#display .dbar .orb .lens svg { width: 24px; height: 24px; }
+#display .dbar .orb .lens svg :is(rect, path) { fill: none; stroke: currentColor; vector-effect: non-scaling-stroke; stroke-width: 1.5px; stroke-linecap: round; stroke-linejoin: round; }
+/* the hold drawer still rises from the mic: its scale origin moves with the mic, 76 px right of centre (216 / 2 - 64 / 2) */
+#display .mic-drawer { transform-origin: calc(50% + 76px) 100%; }
+#display .dock:is(.rec, .hold) .dbar .orb { background: var(--brand); color: var(--on-brand); -webkit-backdrop-filter: none; backdrop-filter: none; box-shadow: none; }
+
+/* 4. The capture card is the gamified one again (round 44's, v60): what was said and the blue percentage on top, the 10 px
+   bar riding a gentle wave with a checkpoint per stage that pops when reached, a head with a pulsing halo, each stage's
+   word under its checkpoint, green once saved. Type from the nine sizes: what was said and the percentage Heading 17/22
+   600 (the percentage tabular, in brand blue); the stage words Label 13/18, 500 once done (ink), 600 brand for the one
+   working, the later ones --ink-3. Paddings and corner on the 4-pt grid. Each checkpoint, once reached, shows its own
+   stage's mark in white (Phosphor Regular shapes: Sending ArrowUp, Understanding DotsThree, Saving ArrowDown, the last
+   Check), 1.25 px at its 12 px box; no Fluent stickers. */
+#display .mic-job { gap: 4px; padding: 16px 16px 12px; border-radius: 24px; grid-template-columns: minmax(0, 1fr); }
+#display .mic-job .cj-top { align-items: baseline; gap: 12px; }
+#display .mic-job .cj-said { flex: 1; font: 600 17px/22px var(--font); color: var(--ink); }
+#display .mic-job .cj-pct { min-width: 48px; font: 600 17px/22px var(--font); font-variant-numeric: tabular-nums; color: var(--brand-ink); }
+#display .mic-job .cj-labels { height: 18px; margin-top: 4px; font: 400 13px/18px var(--font); color: var(--ink-3); }
+#display .mic-job .cj-labels span.on { color: var(--ink); font-weight: 500; }
+#display .mic-job .cj-labels span.now { color: var(--brand-ink); font-weight: 600; }
+#display .mic-job.done .cj-pct, #display .mic-job.done .cj-labels span.on.end { color: var(--cj-ok-ink); }
+#display .cj-node .cj-mk { opacity: 0; transition: opacity .15s; }
+#display .cj-node.on .cj-mk { opacity: 1; }
+#display .cj-node .cj-mk path { fill: none; stroke: #ffffff; stroke-width: 1.25px; vector-effect: non-scaling-stroke; stroke-linecap: round; stroke-linejoin: round; opacity: 1; }
+#display .cj-node .cj-mk circle { fill: #ffffff; stroke: none; }
+
+/* 5. The Templates page takes an app page's header row (measured in v88's Expenses band): the back button and the title
+   on one 44 px row at 58 px from the top, 12 px apart, the title 700 28/34 -.56 px (the band's .aname), on the white
+   page; the description under the row, from the title's left edge (16 + 44 + 12 = 72 px), Meta 14/20 in --ink-3, and
+   20 px (the band's bottom padding) before the first poster. */
+#display .tpls > .topbar.tpl-hd { gap: 12px; padding-top: 4px; margin-bottom: 0; }
+#display .tpls .tpl-t { margin: 0; min-width: 0; font: 700 28px/34px var(--font); letter-spacing: -.56px; color: var(--ink); }
+#display .tpls .tpls-sub { margin: -16px 0 4px 56px; font: 400 14px/20px var(--font); color: var(--ink-3); }
+
+/* 6. The Templates posters in Home's poster type (measured in v88: the chip 500 12/16 with 2 x 8 padding, the figure 600
+   51 px at .9 with -.04em, its label 600 16/22 4 px under), their line Meta 14/20, "Added" Label 13; 16 px padding as
+   Home's poster, the height from the content. Colours and rings as they were. */
+#display .tcard.tposter { min-height: 0; padding: 16px; }
+#display .tposter .tc-name { margin: 0; padding: 2px 8px; border-radius: 999px; font: 500 12px/16px var(--font); }
+#display .tposter .tc-big { margin-top: 32px; padding-top: 0; font: 600 51px/.9 var(--font); letter-spacing: -.04em; }
+#display .tposter .tc-lbl { margin-top: 4px; font: 600 16px/22px var(--font); }
+#display .tposter .tc-foot { margin-top: 12px; }
+#display .tposter .tc-say { font: 500 14px/20px var(--font); }
+#display .tposter .tc-on { font: 600 13px/28px var(--font); }
+
+/* 7. On a shaded calendar cell (Expenses' Heatmap steps sp1-sp3, To-do's month shading ld1-ld5) the day in focus is a
+   white disc (the page colour, --bg) with its number in brand blue 600 (--brand-ink: #185aff on #ffffff 5.3:1; dark
+   #6b97ff on #121214 6.7:1), so two blues never sit on each other. Today, while another day is in focus, keeps no disc
+   on a shaded cell: its number 600 in the step's own text colour (ink on the light steps; the darkest steps keep their
+   white, ink there would be 3.5:1). Unshaded cells, Activity, the week strip and Notifications keep round 66's soft disc. */
+:root #display #cal-card[data-cv="heat"] .cal-page .cal-grid .cd.on:is(.sp1, .sp2, .sp3) .n::before,
+:root #display #cal-card[data-cv="heat"] .cal-page .cal-grid:not(:has(.cd.on)) .cd.now:is(.sp1, .sp2, .sp3) .n::before,
+:root #display #td-cal-card .cal-page .cal-grid .cd.on:is(.ld1, .ld2, .ld3, .ld4, .ld5) .n::before,
+:root #display #td-cal-card .cal-page .cal-grid:not(:has(.cd.on)) .cd.now:is(.ld1, .ld2, .ld3, .ld4, .ld5) .n::before { background: var(--bg); box-shadow: none; }
+:root #display #cal-card[data-cv="heat"] .cal-page .cal-grid .cd.on:is(.sp1, .sp2, .sp3) .n,
+:root #display #cal-card[data-cv="heat"] .cal-page .cal-grid:not(:has(.cd.on)) .cd.now:is(.sp1, .sp2, .sp3) .n,
+:root #display #td-cal-card .cal-page .cal-grid .cd.on:is(.ld1, .ld2, .ld3, .ld4, .ld5) .n,
+:root #display #td-cal-card .cal-page .cal-grid:not(:has(.cd.on)) .cd.now:is(.ld1, .ld2, .ld3, .ld4, .ld5) .n { color: var(--brand-ink); font-weight: 600; }
+:root #display #cal-card[data-cv="heat"] .cal-page .cal-grid:has(.cd.on) .cd.now:not(.on):is(.sp1, .sp2, .sp3) .n::before,
+:root #display #td-cal-card .cal-page .cal-grid:has(.cd.on) .cd.now:not(.on):is(.ld1, .ld2, .ld3, .ld4, .ld5) .n::before { background: transparent; box-shadow: none; }
+:root #display #cal-card[data-cv="heat"] .cal-page .cal-grid:has(.cd.on) .cd.now:not(.on).sp1 .n { color: var(--hm1-t); font-weight: 600; }
+:root #display #cal-card[data-cv="heat"] .cal-page .cal-grid:has(.cd.on) .cd.now:not(.on).sp2 .n { color: var(--hm2-t); font-weight: 600; }
+:root #display #cal-card[data-cv="heat"] .cal-page .cal-grid:has(.cd.on) .cd.now:not(.on).sp3 .n { color: var(--hm3-t); font-weight: 600; }
+:root #display #td-cal-card .cal-page .cal-grid:has(.cd.on) .cd.now:not(.on).ld1 .n { color: var(--tds1-t); font-weight: 600; }
+:root #display #td-cal-card .cal-page .cal-grid:has(.cd.on) .cd.now:not(.on).ld2 .n { color: var(--tds2-t); font-weight: 600; }
+:root #display #td-cal-card .cal-page .cal-grid:has(.cd.on) .cd.now:not(.on).ld3 .n { color: var(--tds3-t); font-weight: 600; }
+:root #display #td-cal-card .cal-page .cal-grid:has(.cd.on) .cd.now:not(.on).ld4 .n { color: var(--tds4-t); font-weight: 600; }
+:root #display #td-cal-card .cal-page .cal-grid:has(.cd.on) .cd.now:not(.on).ld5 .n { color: var(--tds5-t); font-weight: 600; }
+
+/* ---- Round 69 (founder, 30 Nov) ---- */
+/* 1. "u dont have to make it bolded for the text": what was said on the capture card is regular (400 17/22), as the
+   live words above the mic already are; the percentage keeps its 600 brand blue. */
+#display .mic-job .cj-said { font-weight: 400; }
+
+/* 2. The drop: the chip lifted from the card is the card's own white with its edge and shadow, the words at the card's
+   size, one line. It rides above the page (z 12, over the card's 11) and takes no taps. */
+#display .mic-drop { position: absolute; z-index: 12; pointer-events: none; will-change: transform; }
+#display .mic-drop .md-y { will-change: transform, opacity; }
+#display .mic-drop .md-chip { display: block; max-width: 280px; padding: 8px 14px; border-radius: 999px; background: var(--cj-bg); box-shadow: 0 8px 24px rgba(0, 0, 0, .14), 0 0 0 .5px var(--cj-edge); font: 400 17px/22px var(--font); color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* 4. Recently added's search: the Data pages' field (.bsearch: --surface fill, 12 corners, the 18 px glass, the clear
+   disc) at an inline row's 44 px, the words at Body 17/22, 4 px under the heading and 12 px over the first row. */
+#display .shf-rc .rr-find { padding: 4px 0 12px; }
+#display .shf-rc .bsearch.rr-q { height: 44px; padding: 0 10px 0 14px; gap: 8px; }
+#display .shf-rc .rr-q input { font: 400 17px/22px var(--font); }
+
+/* 3. "make it more glass visual feel" (the dock's capsule and mic circle). r69/refs-web.md 1, open-glass-ui's liquid
+   recipe (light and dark tokens) with liquid-glass-recipes' two-tone edge, pure CSS so Safari draws it too:
+   - a frosted fill falling from white .32 to .16 under a soft specular arc at the top left (was a flat .72; the sources
+     run from .15, kevinbism, to .55, liquid-glass-recipes);
+   - blur 8 + saturate 1.8 + brightness 1.08 (dark .66): what passes under shows through, softened, brighter and richer
+     (rdev blurs 6 to 14, open-glass-ui 12);
+   - inside: a 14 px white glow round the rim, a bloom on the lit side, and a shaded lower edge (the part that reads on
+     white); outside: a two-layer navy-grey shadow, 0 1 2 / .07 and 0 6 18 -6 / .20;
+   - a 1 px ring: bright at the top left, fainter at the bottom right, over a navy .10 hairline (a conic gradient cut to
+     the edge with a mask).
+   Apple (WWDC25 "Meet Liquid Glass"): the glass shows itself by what it bends, so the page no longer washes out to
+   white under the bar. The fade beneath keeps only its lower part (under the home indicator) and blurs what it covers,
+   the scroll edge effect (HIG liquid-glass.md checklist 6), so rows pass visibly behind the glass. Recording, the mic is
+   the solid brand circle as before, with no ring. */
+:root { --dk-arc: rgb(255 255 255 / .28); --dk-fill: linear-gradient(180deg, rgb(255 255 255 / .32), rgb(255 255 255 / .16));
+  --dk-filter: blur(8px) saturate(1.8) brightness(1.08); --dk-glow: rgb(255 255 255 / .30); --dk-bloom: rgb(255 255 255 / .70);
+  --dk-low: rgb(24 32 46 / .22); --dk-lift: rgb(24 32 44 / .07); --dk-shade: rgb(24 32 44 / .20);
+  --dk-spec: rgb(255 255 255 / 1); --dk-counter: rgb(255 255 255 / .75); --dk-ring: rgb(24 32 44 / .10); }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --dk-arc: rgb(255 255 255 / .06);
+  --dk-fill: linear-gradient(180deg, rgb(255 255 255 / .10), rgb(255 255 255 / .04)), rgb(16 18 24 / .42);
+  --dk-filter: blur(8px) saturate(1.8) brightness(.66); --dk-glow: rgb(255 255 255 / .05); --dk-bloom: rgb(255 255 255 / .24);
+  --dk-low: rgb(0 0 0 / .30); --dk-lift: rgb(0 0 0 / .18); --dk-shade: rgb(0 0 0 / .40);
+  --dk-spec: rgb(255 255 255 / .85); --dk-counter: rgb(255 255 255 / .30); --dk-ring: rgb(255 255 255 / .14); } }
+:root[data-theme="dark"] { --dk-arc: rgb(255 255 255 / .06);
+  --dk-fill: linear-gradient(180deg, rgb(255 255 255 / .10), rgb(255 255 255 / .04)), rgb(16 18 24 / .42);
+  --dk-filter: blur(8px) saturate(1.8) brightness(.66); --dk-glow: rgb(255 255 255 / .05); --dk-bloom: rgb(255 255 255 / .24);
+  --dk-low: rgb(0 0 0 / .30); --dk-lift: rgb(0 0 0 / .18); --dk-shade: rgb(0 0 0 / .40);
+  --dk-spec: rgb(255 255 255 / .85); --dk-counter: rgb(255 255 255 / .30); --dk-ring: rgb(255 255 255 / .14); }
+#display .dbar :is(.dpill, .orb) { position: relative; background: radial-gradient(130% 78% at 16% -14%, var(--dk-arc), transparent 56%), var(--dk-fill);
+  -webkit-backdrop-filter: var(--dk-filter); backdrop-filter: var(--dk-filter);
+  box-shadow: inset 0 0 14px var(--dk-glow), inset 3.4px 9.4px 16px -12px var(--dk-bloom), inset 0 -1.5px 1px -.5px var(--dk-low), 0 1px 2px var(--dk-lift), 0 6px 18px -6px var(--dk-shade); }
+#display .dbar :is(.dpill, .orb)::after { content: ""; position: absolute; inset: 0; border-radius: inherit; padding: 1px; pointer-events: none;
+  background: conic-gradient(from 285deg, transparent 0deg, var(--dk-spec) 55deg, transparent 110deg, transparent 180deg, var(--dk-counter) 235deg, transparent 290deg), linear-gradient(var(--dk-ring), var(--dk-ring));
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor;
+  mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0); }
+#display .dock:is(.rec, .hold) .dbar .orb { background: var(--brand); -webkit-backdrop-filter: none; backdrop-filter: none; box-shadow: none; }
+#display .dock:is(.rec, .hold) .dbar .orb::after { display: none; }
+#display .dock .dfade { -webkit-backdrop-filter: blur(3px); backdrop-filter: blur(3px);
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0, transparent 40%, rgb(0 0 0 / .6) 80%, #000 100%); mask-image: linear-gradient(to bottom, transparent 0, transparent 40%, rgb(0 0 0 / .6) 80%, #000 100%); }
+@media (prefers-reduced-transparency: reduce) { #display .dbar :is(.dpill, .orb) { background: var(--bg); -webkit-backdrop-filter: none; backdrop-filter: none; } }
+@media (prefers-contrast: more) { #display .dbar :is(.dpill, .orb)::after { background: linear-gradient(var(--ink-3), var(--ink-3)); } }
+
+/* ---- Round 70 (founder, 30 Nov) ---- */
+/* 1-2. Recently added's heading row: the heading, then on the right a 36 px round search button (the Home cards' "+"
+   size), --surface with a 20 px magnifier at 1.25 px in ink (Lucide's search); its target reaches 4 px past the disc to
+   44. While the field is down the button is on: an ink disc with the glass in the page colour, as the dock's current tab
+   is a filled mark. The field folds inside .rr-find, which clips while it moves. */
+#display .shf-rc .rr-hrow { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 44px; }
+#display .shf-rc .rr-sbtn { position: relative; flex: none; display: grid; place-items: center; width: 36px; height: 36px; padding: 0; border: 0; border-radius: 50%; background: var(--surface); color: var(--ink); cursor: pointer; transition: background-color .15s, color .15s; }
+#display .shf-rc .rr-sbtn::before { content: ""; position: absolute; inset: -4px; border-radius: 50%; }
+#display .shf-rc .rr-sbtn:active { background: var(--surface-2); }
+#display .shf-rc .rr-sbtn[aria-expanded="true"] { background: var(--ink); color: var(--bg); }
+#display .shf-rc .rr-find { overflow: hidden; }
+@media (prefers-reduced-motion: reduce) { #display .shf-rc .rr-sbtn { transition: none; } }
+
+/* 3. "try white bg maintain text colour": on Notifications, today's date is a white disc lifted off the white page by a
+   soft two-step shadow (no outline), its number brand blue 600 as before. Dark: the raised grey (--surface-2) under the
+   dark brand blue (#6b97ff on #2c2c30, 5.0:1), as a white disc there would glare. Calendars keep the soft blue disc. */
+:root { --n-today-bg: #ffffff; --n-today-sh: 0 1px 2px rgba(17, 17, 26, .08), 0 2px 8px rgba(17, 17, 26, .10); }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --n-today-bg: var(--surface-2); --n-today-sh: none; } }
+:root[data-theme="dark"] { --n-today-bg: var(--surface-2); --n-today-sh: none; }
+#view .n-tl2 .n61l .n-node.now .n-num { background: var(--n-today-bg); color: var(--brand-ink); box-shadow: var(--n-today-sh); }
+
+/* 4. "glass visual effect ui needs some transaparency similar to reactbits.dev/components/glass-surface": React Bits'
+   Glass Surface (DavidHDev/react-bits, src/content/Components/GlassSurface/GlassSurface.css), its demo's "tabs" preset.
+   Chromium (.gs-svg): no fill but a 10% frost, the backdrop bent and colour-split at the rim by the SVG filter, an inner
+   edge (black 15% at 2 px, 10% glow at 10 px; dark white 35% / 15%) and its three soft shadows inside and out, each
+   rgba(17,17,26,.05). Safari and Firefox (.gs-frost), the component's fallback: white .17 (dark .07), blur 12,
+   saturate 1.4, brightness 1.04, a top highlight and lower light line, the sheen across at 135 degrees and the 3 px rim.
+   Round 69's conic ring is gone. Recording, the mic stays the solid blue circle. */
+:root { --gs-frost: hsl(0 0% 100% / .1); --gs-e1: color-mix(in oklch, black, transparent 85%); --gs-e2: color-mix(in oklch, black, transparent 90%);
+  --gs-fb-fill: hsl(0 0% 100% / .17); --gs-fb-hi: hsl(0 0% 100% / .85); --gs-fb-lo: hsl(0 0% 100% / .35);
+  --gs-fb-e1: color-mix(in oklch, black, transparent 88%); --gs-fb-e2: color-mix(in oklch, white, transparent 72%);
+  --gs-sh-a: hsl(0 0% 100% / .42); --gs-sh-b: hsl(0 0% 100% / .18);
+  --gs-rim-a: hsl(0 0% 100% / .7); --gs-rim-b: hsl(0 0% 100% / .1); --gs-rim-c: hsl(0 0% 100% / .08); --gs-rim-d: hsl(0 0% 100% / .42); }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --gs-frost: hsl(0 0% 0% / .1); --gs-e1: color-mix(in oklch, white, transparent 65%); --gs-e2: color-mix(in oklch, white, transparent 85%);
+  --gs-fb-fill: hsl(0 0% 100% / .07); --gs-fb-hi: hsl(0 0% 100% / .3); --gs-fb-lo: hsl(0 0% 100% / .08);
+  --gs-fb-e1: color-mix(in oklch, white, transparent 72%); --gs-fb-e2: color-mix(in oklch, white, transparent 90%);
+  --gs-sh-a: hsl(0 0% 100% / .14); --gs-sh-b: hsl(0 0% 100% / .05);
+  --gs-rim-a: hsl(0 0% 100% / .34); --gs-rim-b: hsl(0 0% 100% / .03); --gs-rim-c: hsl(0 0% 100% / .02); --gs-rim-d: hsl(0 0% 100% / .18); } }
+:root[data-theme="dark"] { --gs-frost: hsl(0 0% 0% / .1); --gs-e1: color-mix(in oklch, white, transparent 65%); --gs-e2: color-mix(in oklch, white, transparent 85%);
+  --gs-fb-fill: hsl(0 0% 100% / .07); --gs-fb-hi: hsl(0 0% 100% / .3); --gs-fb-lo: hsl(0 0% 100% / .08);
+  --gs-fb-e1: color-mix(in oklch, white, transparent 72%); --gs-fb-e2: color-mix(in oklch, white, transparent 90%);
+  --gs-sh-a: hsl(0 0% 100% / .14); --gs-sh-b: hsl(0 0% 100% / .05);
+  --gs-rim-a: hsl(0 0% 100% / .34); --gs-rim-b: hsl(0 0% 100% / .03); --gs-rim-c: hsl(0 0% 100% / .02); --gs-rim-d: hsl(0 0% 100% / .18); }
+#display .dock .dk-filters { position: absolute; width: 0; height: 0; overflow: hidden; pointer-events: none; }
+#display .dock.gs-svg .dbar :is(.dpill, .orb) { background: var(--gs-frost); -webkit-backdrop-filter: url(#dk-gl-pill) saturate(1); backdrop-filter: url(#dk-gl-pill) saturate(1);
+  box-shadow: 0 0 2px 1px var(--gs-e1) inset, 0 0 10px 4px var(--gs-e2) inset, 0 4px 16px rgba(17, 17, 26, .05), 0 8px 24px rgba(17, 17, 26, .05), 0 16px 56px rgba(17, 17, 26, .05), 0 4px 16px rgba(17, 17, 26, .05) inset, 0 8px 24px rgba(17, 17, 26, .05) inset, 0 16px 56px rgba(17, 17, 26, .05) inset; }
+#display .dock.gs-svg .dbar .orb { -webkit-backdrop-filter: url(#dk-gl-orb) saturate(1); backdrop-filter: url(#dk-gl-orb) saturate(1); }
+#display .dock.gs-svg .dbar :is(.dpill, .orb)::after { content: none; }
+#display .dock.gs-frost .dbar :is(.dpill, .orb) { background: var(--gs-fb-fill); -webkit-backdrop-filter: blur(12px) saturate(1.4) brightness(1.04); backdrop-filter: blur(12px) saturate(1.4) brightness(1.04);
+  box-shadow: inset 0 1px 0 0 var(--gs-fb-hi), inset 0 -1px 0 0 var(--gs-fb-lo), 0 0 2px 1px var(--gs-fb-e1) inset, 0 0 12px 3px var(--gs-fb-e2) inset, 0 4px 16px rgba(17, 17, 26, .06), 0 8px 24px rgba(17, 17, 26, .06), 0 16px 56px rgba(17, 17, 26, .06); }
+#display .dock.gs-frost .dbar :is(.dpill, .orb)::before { content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; background: linear-gradient(135deg, var(--gs-sh-a) 0%, transparent 42%, transparent 64%, var(--gs-sh-b) 100%); }
+#display .dock.gs-frost .dbar :is(.dpill, .orb)::after { padding: 3px; background: linear-gradient(150deg, var(--gs-rim-a), var(--gs-rim-b) 45%, var(--gs-rim-c) 60%, var(--gs-rim-d)); }
+#display .dock.gs-frost .dbar .orb .lens { position: relative; z-index: 1; }
+#display .dock:is(.gs-svg, .gs-frost):is(.rec, .hold) .dbar .orb { background: var(--brand); -webkit-backdrop-filter: none; backdrop-filter: none; box-shadow: none; }
+#display .dock:is(.gs-svg, .gs-frost):is(.rec, .hold) .dbar .orb::before, #display .dock:is(.gs-svg, .gs-frost):is(.rec, .hold) .dbar .orb::after { content: none; }
+@media (prefers-reduced-transparency: reduce) { #display .dock:is(.gs-svg, .gs-frost) .dbar :is(.dpill, .orb) { background: var(--bg); -webkit-backdrop-filter: none; backdrop-filter: none; } }
+
+/* ---- Round 71 (founder, 30 Nov) ---- */
+/* 1-2. "Maybe some colour to make the button less confusing with texts behind it?" and "I was expecting white rounded
+   button well padded": the dock keeps React Bits' Glass Surface but takes its "frost" preset's two changes (displace 3,
+   so what the rim bends is softened 3 px, and a frost), with the frost raised to white .6 (dark: black .45) so each piece
+   reads as a white round button and only its rim shows the glass. The Safari fallback follows the component's own sum,
+   white .12 + frost x .5 = .42 (dark .04 + frost x .3 = .175). */
+:root { --gs-frost: hsl(0 0% 100% / .6); --gs-fb-fill: hsl(0 0% 100% / .42); }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --gs-frost: hsl(0 0% 0% / .45); --gs-fb-fill: hsl(0 0% 100% / .175); } }
+:root[data-theme="dark"] { --gs-frost: hsl(0 0% 0% / .45); --gs-fb-fill: hsl(0 0% 100% / .175); }
+
+/* 3. "Refer to other buttons, this button is too bolded": Ask AI's words at 500, the weight of the app's buttons (.btn
+   500), at the same 16/22. */
+#display .htop .hclaude, #display .htop .hclaude > span { font-weight: 500; }
+
+/* ---- Round 72 (founder, 30 Nov) ---- */
+/* The profile button on Home's head row, in Ask AI's place: a 44 px circle on the soft grey (--surface), the person's
+   initial in ink at 600 17/22 (the app shows their picture when they have one). */
+#display .htop .hprof { flex: none; display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 50%; background: var(--surface); color: var(--ink); font: 600 17px/22px var(--font); cursor: pointer; }
+#display .htop .hprof:active { background: var(--surface-2); }
+#display .htop .hprof:focus-visible { outline: 2px solid var(--brand-ink); outline-offset: 2px; }
+
+/* ---- Round 73 (founder, 30 Nov): the capture asks instead of refusing ---- */
+/* The panel's demo switch, as the Colours group. */
+.capdemo { display: grid; gap: 6px; }
+.capdemo button { display: flex; align-items: center; text-align: left; border: 1px solid var(--line-strong); background: var(--bg); border-radius: 12px; padding: 9px 12px; font-size: 14px; line-height: 20px; color: var(--ink); }
+.capdemo button:hover { border-color: var(--ink); }
+.capdemo button[aria-pressed="true"] { border-color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink); font-weight: 500; }
+/* The asking card: the capture card's white, 24 corners and 16 padding, grown to hold one question (Heading 17/22 600,
+   clear of the x), what was said on the soft grey (Body 17/22, a 44 pt pencil at its right), and the answers as 44 pt
+   buttons side by side, the one the question proposes in brand blue, the rest on the soft grey (Body 16/22 500). The x
+   at the top right is 44 pt, ink-3. */
+#display .mic-job.asking { display: grid; gap: 12px; padding: 16px; }
+#display .mic-job .ca-q { margin: 0; padding-right: 36px; font: 600 17px/22px var(--font); color: var(--ink); }
+#display .mic-job .ca-said { display: flex; align-items: flex-start; gap: 4px; min-height: 44px; padding: 11px 4px 11px 12px; border-radius: 12px; background: var(--surface); box-sizing: border-box; }
+#display .mic-job .ca-words { flex: 1; min-width: 0; font: 400 17px/22px var(--font); color: var(--ink); outline: none; overflow-wrap: anywhere; }
+#display .mic-job .ca-words[contenteditable="true"] { caret-color: var(--brand-ink); }
+#display .mic-job .ca-said:has(.ca-words[contenteditable="true"]) { box-shadow: inset 0 0 0 1.5px var(--ink-3i); }
+#display .mic-job .ca-edit { position: relative; flex: none; display: grid; place-items: center; width: 28px; height: 22px; padding: 0; border: 0; background: none; color: var(--ink-3); cursor: pointer; }
+#display .mic-job .ca-edit::before { content: ""; position: absolute; inset: -11px -8px; }
+#display .mic-job .ca-acts { display: flex; gap: 8px; }
+#display .mic-job .ca-btn { flex: 1; min-width: 0; height: 44px; padding: 0 12px; border: 0; border-radius: 12px; background: var(--surface); color: var(--ink); font: 500 16px/22px var(--font); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; }
+#display .mic-job .ca-btn:active { background: var(--surface-2); }
+#display .mic-job .ca-btn.pri { background: var(--brand); color: var(--on-brand); }
+#display .mic-job .ca-x { position: absolute; top: 6px; right: 6px; display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 0; background: none; color: var(--ink-3); cursor: pointer; }
+#display .mic-job :is(.ca-btn, .ca-x, .ca-edit):focus-visible { outline: 2px solid var(--brand-ink); outline-offset: 2px; }
 </style>
 <div class="stage">
   <div class="device">
@@ -3057,11 +3303,16 @@ table.ltable { table-layout: fixed; border-collapse: separate; border-spacing: 0
       <div class="sbar" aria-hidden="true"><span class="clock">9:41</span><span class="island"></span><span class="bat"><i></i></span></div>
       <div class="dock" id="dock" hidden>
         <div class="dfade"></div>
-        <div class="dbar" role="tablist">
-          <div class="dpill"></div>
-          <button type="button" class="tb left" role="tab" id="tab-apps" data-act="tab-apps" aria-label="Apps"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7.5" height="7.5" rx="2.4"/><rect x="13.5" y="3" width="7.5" height="7.5" rx="2.4"/><rect x="3" y="13.5" width="7.5" height="7.5" rx="2.4"/><rect x="13.5" y="13.5" width="7.5" height="7.5" rx="2.4"/></svg><i class="cur"></i></button>
-          <button type="button" class="orb" data-act="mic" aria-label="Record"><span class="lens"><svg width="56" height="56" viewBox="0 0 100 100" aria-hidden="true"><rect x="28.5" y="41" width="8" height="18" rx="4" fill="#fff"/><rect x="39.5" y="33" width="8" height="30" rx="4" fill="#fff"/><rect x="50.5" y="32" width="8" height="42" rx="4" fill="#fff"/><rect x="61.5" y="38" width="8" height="24" rx="4" fill="#fff"/></svg></span><span class="stopsq" aria-hidden="true"></span></button>
-          <button type="button" class="tb right" role="tab" id="tab-notif" data-act="tab-notif" aria-label="Notifications"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15.5 18a3.5 3.5 0 0 1-7 0"/><path d="M19.23 18H4.77A1.77 1.77 0 0 1 3.52 14.98l.6-.6A3.35 3.35 0 0 0 5 12.26V9.5a7 7 0 0 1 14 0v2.76c0 .8.32 1.56.88 2.12l.6.6A1.77 1.77 0 0 1 19.23 18Z"/></svg><i class="cur"></i></button>
+        <svg class="dk-filters" width="0" height="0" aria-hidden="true" focusable="false"><defs>
+          <filter id="dk-gl-pill" color-interpolation-filters="sRGB" x="0%" y="0%" width="100%" height="100%"><feImage x="0" y="0" width="100%" height="100%" preserveAspectRatio="none" result="map"/><feDisplacementMap in="SourceGraphic" in2="map" scale="-180" xChannelSelector="R" yChannelSelector="G" result="dispRed"/><feColorMatrix in="dispRed" type="matrix" values="1 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 1 0" result="red"/><feDisplacementMap in="SourceGraphic" in2="map" scale="-170" xChannelSelector="R" yChannelSelector="G" result="dispGreen"/><feColorMatrix in="dispGreen" type="matrix" values="0 0 0 0 0  0 1 0 0 0  0 0 0 0 0  0 0 0 1 0" result="green"/><feDisplacementMap in="SourceGraphic" in2="map" scale="-160" xChannelSelector="R" yChannelSelector="G" result="dispBlue"/><feColorMatrix in="dispBlue" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 1 0 0  0 0 0 1 0" result="blue"/><feBlend in="red" in2="green" mode="screen" result="rg"/><feBlend in="rg" in2="blue" mode="screen" result="output"/><feGaussianBlur in="output" stdDeviation="3"/></filter>
+          <filter id="dk-gl-orb" color-interpolation-filters="sRGB" x="0%" y="0%" width="100%" height="100%"><feImage x="0" y="0" width="100%" height="100%" preserveAspectRatio="none" result="map"/><feDisplacementMap in="SourceGraphic" in2="map" scale="-180" xChannelSelector="R" yChannelSelector="G" result="dispRed"/><feColorMatrix in="dispRed" type="matrix" values="1 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 1 0" result="red"/><feDisplacementMap in="SourceGraphic" in2="map" scale="-170" xChannelSelector="R" yChannelSelector="G" result="dispGreen"/><feColorMatrix in="dispGreen" type="matrix" values="0 0 0 0 0  0 1 0 0 0  0 0 0 0 0  0 0 0 1 0" result="green"/><feDisplacementMap in="SourceGraphic" in2="map" scale="-160" xChannelSelector="R" yChannelSelector="G" result="dispBlue"/><feColorMatrix in="dispBlue" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 1 0 0  0 0 0 1 0" result="blue"/><feBlend in="red" in2="green" mode="screen" result="rg"/><feBlend in="rg" in2="blue" mode="screen" result="output"/><feGaussianBlur in="output" stdDeviation="3"/></filter>
+        </defs></svg>
+        <div class="dbar">
+          <div class="dpill" role="tablist" aria-label="Tabs">
+            <button type="button" class="tb left" role="tab" id="tab-apps" data-act="tab-apps" aria-label="Apps"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7.5" height="7.5" rx="2.4"/><rect x="13.5" y="3" width="7.5" height="7.5" rx="2.4"/><rect x="3" y="13.5" width="7.5" height="7.5" rx="2.4"/><rect x="13.5" y="13.5" width="7.5" height="7.5" rx="2.4"/></svg><i class="cur"></i></button>
+            <button type="button" class="tb right" role="tab" id="tab-notif" data-act="tab-notif" aria-label="Notifications"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15.5 18a3.5 3.5 0 0 1-7 0"/><path d="M19.23 18H4.77A1.77 1.77 0 0 1 3.52 14.98l.6-.6A3.35 3.35 0 0 0 5 12.26V9.5a7 7 0 0 1 14 0v2.76c0 .8.32 1.56.88 2.12l.6.6A1.77 1.77 0 0 1 19.23 18Z"/></svg><i class="cur"></i></button>
+          </div>
+          <button type="button" class="orb" data-act="mic" aria-label="Record"><span class="lens"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="8.25" y="2.25" width="7.5" height="13.5" rx="3.75"/><path d="M5.25 12a6.75 6.75 0 0 0 13.5 0M12 18.75v3"/></svg></span><span class="stopsq" aria-hidden="true"></span></button>
         </div>
       </div>
       <div class="homebar" aria-hidden="true"></div>
@@ -3099,6 +3350,12 @@ table.ltable { table-layout: fixed; border-collapse: separate; border-spacing: 0
       <button type="button" data-bs="grey" aria-pressed="false"><span class="bs-n">Grey</span><span class="bs-s" aria-hidden="true"></span></button>
       <button type="button" data-bs="words" aria-pressed="false"><span class="bs-n">Dot and words</span><span class="bs-s" aria-hidden="true"></span></button>
       <button type="button" data-bs="soft" aria-pressed="false"><span class="bs-n">Soft colour (before)</span><span class="bs-s" aria-hidden="true"></span></button>
+    </div>
+    <div class="capdemo" role="group" aria-labelledby="capdemo-k">
+      <span class="k" id="capdemo-k">What the mic hears</span>
+      <button type="button" data-cap="add" aria-pressed="true">A to-do</button>
+      <button type="button" data-cap="change" aria-pressed="false">A change</button>
+      <button type="button" data-cap="none" aria-pressed="false">Fits no app</button>
     </div>
     <label class="switch"><input type="checkbox" id="anno"> Component numbers</label>
     <button type="button" class="restart" id="restart">Start over</button>
@@ -3922,13 +4179,63 @@ table.ltable { table-layout: fixed; border-collapse: separate; border-spacing: 0
   // round 61: no badge here (the badge means a reminder, on the Notifications page); the app as words before the time
   const recentRow = (r) => { const when = agoWord(r.added);
     return `<div class="rr ${r.fresh ? "fresh" : ""}" role="button" tabindex="0" ${r.attrs || ""} aria-label="${esc([r.title, r.value, r.app.name, when].filter(Boolean).join(", "))}"><div class="rr-1"><span class="rr-t">${esc(r.title)}</span>${r.value ? `<span class="rr-v${r.late ? " late" : ""}">${esc(r.value)}</span>` : ""}</div><div class="rr-2"><span class="rr-app">${esc(r.app.name)}</span> · ${when}</div></div>`; };
+  // Round 69 (founder: "add a search bar for them to search the things they recently added"): a search field under the
+  // heading, the Data pages' field (.bsearch) at an inline row's 44 px. It filters every row as it is typed (the title,
+  // the value, the app), shows every match with no paging, says "No results for …" when nothing matches, and has a clear
+  // button while it holds words. Only the list redraws, so the field keeps its focus.
+  const recentHit = (r, q) => [r.title, r.value, r.app.name].filter(Boolean).join(" ").toLowerCase().includes(q);
+  function recentBody() {
+    const raw = (S.recentQ || "").trim(), q = raw.toLowerCase(), all = recentAll(), xs = q ? all.filter((r) => recentHit(r, q)) : all, n = xs.length;
+    if (q) return { rows: n ? xs.map(recentRow).join("") : `<div class="rr-none">No results for “${esc(raw)}”</div>`, more: "" };
+    const shown = Math.min(n, Math.max(RECENT_PAGE, S.recentN || 0));
+    return { rows: n ? xs.slice(0, shown).map(recentRow).join("") : `<div class="rr-none">Nothing yet</div>`, more: shown < n ? recentMore() : "" };
+  }
   function recentHome() {
-    const xs = recentAll(), n = xs.length;
     if (!TEMPLATES.some((t) => !S.gone.has(t.id) && t.recent)) return `<section class="shf-rc"></section>`;
     // round 53 (founder: "Remove this drawer, pagination when scroll down finishes it"): the heading is words only; the
     // list shows six, and six more each time its end scrolls into view, bones of two rows standing in while they load.
-    const shown = Math.min(n, Math.max(RECENT_PAGE, S.recentN || 0));
-    return `<section class="shf-rc" aria-label="Recently added"><h2 class="shf-rhh">Recently added</h2><div id="recent-home">${n ? xs.slice(0, shown).map(recentRow).join("") : `<div class="rr-none">Nothing yet</div>`}</div>${shown < n ? recentMore() : ""}</section>`;
+    // Round 70 (founder: "maybe have a circular button on the rhs of recently added when clicked only drops down the
+    // search bar"; "keep it simple in placeholder"): the heading row ends in a round search button; the field is folded
+    // away until it is tapped, then drops down under the heading with the keyboard's focus in it. Tapped again (or Escape
+    // in the field), the field folds up and its words are cleared. The placeholder is just "Search".
+    const b = recentBody(), any = recentAll().length, open = !!(S.recentOpen || S.recentQ);
+    const btn = any ? `<button type="button" class="rr-sbtn" data-act="recent-search" aria-label="Search recently added" aria-expanded="${open}" aria-controls="rr-find"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg></button>` : "";
+    const find = any ? `<div class="rr-find" id="rr-find" ${open ? "" : "hidden"}><label class="bsearch rr-q">${I.search}<input id="recent-q" type="search" placeholder="Search" aria-label="Search recently added" value="${esc(S.recentQ || "")}" autocomplete="off" enterkeyhint="search"><button type="button" class="clr" data-act="recent-clear" aria-label="Clear search" ${S.recentQ ? "" : "hidden"}>${I.close(12)}</button></label></div>` : "";
+    return `<section class="shf-rc" aria-label="Recently added"><div class="rr-hrow"><h2 class="shf-rhh">Recently added</h2>${btn}</div>${find}<div id="recent-home">${b.rows}</div>${b.more}</section>`;
+  }
+  // The field drops down (or folds up) over 200 ms, its height and fade; under reduced motion it simply shows or goes.
+  function recentFold(open) {
+    const box = $("rr-find"), btn = view.querySelector('[data-act="recent-search"]');
+    if (!box || !btn) return;
+    S.recentOpen = open;
+    btn.setAttribute("aria-expanded", String(open));
+    if (open) {
+      box.hidden = false;
+      const h = box.scrollHeight;
+      play(box, [{ height: "0px", opacity: 0 }, { height: `${h}px`, opacity: 1 }], { duration: 200, easing: "cubic-bezier(.2,0,0,1)" });
+      $("recent-q").focus({ preventScroll: true });
+    } else {
+      const h = box.offsetHeight, had = !!S.recentQ;
+      S.recentQ = "";
+      $("recent-q").value = "";
+      const done = () => { box.hidden = true; if (had) recentRefresh(); fitHome(false); };
+      if (reduce) { done(); btn.focus({ preventScroll: true }); return; }
+      const a = box.animate([{ height: `${h}px`, opacity: 1 }, { height: "0px", opacity: 0 }], { duration: 180, easing: "cubic-bezier(.3,0,1,1)", fill: "forwards" });
+      a.onfinish = () => { done(); a.cancel(); };
+      btn.focus({ preventScroll: true });
+    }
+  }
+  function recentRefresh() {
+    const list = $("recent-home");
+    if (!list) return;
+    const b = recentBody(), old = $("recent-more");
+    list.innerHTML = b.rows;
+    if (old) old.remove();
+    if (b.more) list.insertAdjacentHTML("afterend", b.more);
+    const c = view.querySelector('[data-act="recent-clear"]');
+    if (c) c.hidden = !S.recentQ;
+    mountRecent();
+    fitHome(false);
   }
   const RECENT_PAGE = 6;
   const recentMore = () => `<div class="rr-more" id="recent-more" aria-hidden="true">${`<div class="rr-sk"><span class="rr-sk-1"><i class="sk t"></i><i class="sk v"></i></span><i class="sk m"></i></div>`.repeat(2)}</div>`;
@@ -4641,7 +4948,10 @@ ${tdWhenPanel(x)}</div>`;
   // Round 48 (founder: "Move this to the home page ... not specific to an app"): the AI connection is the account's, so it
   // sits on Home's wordmark row as a glass pill, words only. Round 49 (founder: "Ask AI instead then let them know they can
   // choose which AI model"): it reads "Ask AI", with a green dot once an AI is connected, and opens the choice of AIs.
-  const claudePill = (preview) => preview ? "" : `<button type="button" class="glassbtn hclaude" id="claude-btn" data-act="claude" aria-label="${S.claude ? "Ask AI, Claude connected" : "Ask AI"}">${S.claude ? `<i class="hc-dot" aria-hidden="true"></i>` : ""}<span aria-hidden="true">Ask AI</span></button>`;
+  // Round 72 (founder, 30 Nov: the profile button is "critical"; "replace the ask ai with the settings button"): the
+  // signed-in person's picture, here Aina's initial on the soft grey, in a 44 px circle; it opens Settings, where
+  // Connected AIs connects an AI. Ask AI's sheet is no longer reached from Home.
+  const claudePill = (preview) => preview ? "" : `<button type="button" class="hprof" id="profile-btn" data-act="profile" aria-label="Settings, signed in as Aina"><span aria-hidden="true">A</span></button>`;
 
   function homeInner(preview) {
     // round 48: Home is the Shelf, and only the Shelf; a poster opens its app's own page (the old Home slide is gone)
@@ -4720,8 +5030,7 @@ ${tdWhenPanel(x)}</div>`;
       // colours, larger rings, the name in a chip, an example figure, its one line and "Added"
       const card = (t) => { const on = !S.gone.has(t.id), x = t.tpl; return `<button type="button" class="tcard tposter ${t.id}" data-act="tpl-open" data-to="${x.to}" aria-label="${esc(`${t.name}. ${x.say}${on ? " Added." : ""}`)}"><span class="tc-name">${t.name}</span>${x.fig ? `<span class="tc-big" aria-hidden="true">${x.fig}</span><span class="tc-lbl" aria-hidden="true">${x.lbl}</span>` : ""}<span class="tc-foot"><span class="tc-say">${x.say}</span>${on ? `<span class="tc-on">${I.tick}Added</span>` : ""}</span></button>`; };
       return `<div class="scr tpl tpls">
-        <div class="topbar">${backBtn()}</div>
-        <h1 class="t-display">Templates</h1>
+        <div class="topbar tpl-hd">${backBtn()}<h1 class="tpl-t">Templates</h1></div>
         <p class="tpls-sub">Ready-made apps. Pick one and start adding.</p>
         ${TEMPLATES.filter((t) => t.tpl).map(card).join("")}
         <p class="tpl-more">More templates soon.</p>
@@ -6916,6 +7225,16 @@ ${tdWhenPanel(x)}</div>`;
   function goBack() {
     if (S.sheet) { S.sheet = null; render(); return; }
     if (S.stack.length <= 1) return;
+    // round 74: an app page opened from Notifications goes back there, on its tab and scroll
+    if (S.backTo && S.stack.length === 2) {
+      const b = S.backTo;
+      S.backTo = null;
+      S.stack = ["home"];
+      S.nav = b.nav;
+      render("back");
+      view.scrollTop = b.top;
+      return;
+    }
     S.stack.pop();
     // Leaving the flow from its first step drops what was being typed.
     if (!SETUP.has(S.stack[S.stack.length - 1]) && S.draft) S.draft = null;
@@ -6976,6 +7295,8 @@ ${tdWhenPanel(x)}</div>`;
   // Opens an app where something lives (Up next, Notifications): a to-do in the overdue list when it's late, else on
   // its day in the week, open; an Expenses item on its card, its line, or its day in the calendar.
   function showIn(to) {
+    // round 74: remember Notifications (and where it was scrolled), so the page's back returns there
+    S.backTo = S.nav === "notifications" ? { nav: "notifications", top: view.scrollTop } : null;
     S.sheet = null; S.nav = "apps"; S.nDay = null;
     if (to.app === "todo") {
       const td = S.td, x = td.items.find((y) => y.id === to.id);
@@ -7070,13 +7391,14 @@ ${tdWhenPanel(x)}</div>`;
   // Each stage: its word while it works, how long it takes here, its word once done.
   const MIC_LIVE_STEPS = [["Sending", 600, "Sent"], ["Understanding", 1200, "Understood"], ["Saving", 900, "Saved"]];
   // pri: in the app the capture prompt picks it from what was said (round 51); nothing urgent here, so Normal
-  const MIC_SAY = { heard: "Call the dentist tomorrow at 10am", what: "Call the dentist", list: "personal", day: 1, time: "10:00", pri: "normal" };
+  // round 69: due today at 4 pm (after the 9:41 clock), so the To-do poster's "this week" figure moves as it lands
+  const MIC_SAY = { heard: "Call the dentist today at 4pm", what: "Call the dentist", list: "personal", day: 0, time: "16:00", pri: "normal" };
   const MIC_BARS = 36;
   const MIC_TICK = `<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9.5"/><path d="m8 12.4 2.7 2.7L16.2 9.5"/></svg>`;
   const micRowHtml = (title, words, lead) => `${lead ? `<span class="mic-lead">${lead}</span>` : ""}<span class="mic-tx"><span class="tt">${esc(title)}</span><span class="cap">${esc(words)}</span></span>`;
   function micLater(fn, ms) { const run = MIC.run; MIC.timers.push(setTimeout(() => { if (MIC.run === run) fn(); }, ms)); }
   function micClear() { MIC.timers.forEach(clearTimeout); MIC.timers = []; clearInterval(MIC.wave); clearInterval(MIC.clock); MIC.wave = MIC.clock = null; cancelAnimationFrame(MIC.raf); }
-  const micGone = () => display.querySelectorAll(".mic-ball, .mic-veil, .mic-float, .mic-job, .mic-dim, .mic-drawer").forEach((el) => el.remove());
+  const micGone = () => display.querySelectorAll(".mic-ball, .mic-veil, .mic-float, .mic-job, .mic-dim, .mic-drawer, .mic-drop").forEach((el) => el.remove());
   function micCancel() {
     MIC.run++; micClear(); MIC.phase = "idle"; clearTimeout(MIC.holdTimer);
     dock.classList.remove("rec", "hold"); dock.querySelector(".orb").setAttribute("aria-label", "Record");
@@ -7156,44 +7478,92 @@ ${tdWhenPanel(x)}</div>`;
     Saved: `<path d="M5 12.5 10 17 19 7"/>`,
   };
   const cjIcon = (word) => `<svg class="cj-i" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><g fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">${CJ_ICON[word] || CJ_ICON.Sending}</g></svg>`;
+  // Round 68 (founder: "revert to the previous gamified experience … just change the font design and icon design"):
+  // the v60 card again. What was said and the percentage on top, the bar on a gentle wave with a checkpoint per stage that
+  // pops when reached, the head with its halo, each stage's word under its checkpoint. A checkpoint shows its own stage's
+  // mark in white once reached (Phosphor Regular shapes in a 24 box drawn at 12 px): Sending an arrow up, Understanding
+  // three dots, Saving an arrow down; the last checkpoint, reached when it is saved, the tick.
+  const CJ_MARK = {
+    Sending: `<path d="M12 20.25V3.75M5.25 10.5 12 3.75l6.75 6.75"/>`,
+    Understanding: `<circle cx="5.625" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="18.375" cy="12" r="2"/>`,
+    Saving: `<path d="M12 3.75v16.5M5.25 13.5 12 20.25l6.75-6.75"/>`,
+    Saved: `<path d="M3.75 13.5 9 18.75 21 6.75"/>`,
+  };
+  const cjMark = (steps, k) => (k === steps.length - 1 ? CJ_MARK.Saved : CJ_MARK[steps[k][0]] || CJ_MARK.Sending);
   function cjCreate(title, steps) {
-    display.insertAdjacentHTML("beforeend", `<div class="mic-job cj2" role="status"><span class="cj-ic" aria-hidden="true" data-stage="${esc(steps[0][0])}">${cjIcon(steps[0][0])}</span><span class="cj-tx"><span class="cj-said">${esc(title)}</span><span class="cj-st">${esc(steps[0][0])}…</span></span><span class="cj-sr" aria-live="polite">${esc(steps[0][0])}</span></div>`);
-    const el = display.querySelector(".mic-job");
-    Object.assign(el, { cj: { n: steps.length, steps, ic: el.querySelector(".cj-ic"), st: el.querySelector(".cj-st"), sr: el.querySelector(".cj-sr"), stage: 0, p: 0 } });
+    display.insertAdjacentHTML("beforeend", `<div class="mic-job" role="status"><div class="cj-top"><span class="cj-said">${esc(title)}</span><span class="cj-pct">0%</span></div><svg class="cj-svg" aria-hidden="true"></svg><div class="cj-labels" aria-hidden="true"></div><span class="cj-sr" aria-live="polite">${esc(steps[0][0])}</span></div>`);
+    const el = display.querySelector(".mic-job"), svg = el.querySelector(".cj-svg"), W = svg.getBoundingClientRect().width || 320, n = steps.length;
+    // The path: a gentle wave, two swells across, as a voice rises and falls.
+    const pts = [];
+    for (let k = 0; k <= 72; k++) pts.push(`${k ? "L" : "M"}${(5 + ((W - 10) * k) / 72).toFixed(1)} ${(20 + 6 * Math.sin((k / 72) * Math.PI * 4)).toFixed(1)}`);
+    const d = pts.join(" ");
+    svg.setAttribute("viewBox", `0 0 ${W} 40`);
+    svg.innerHTML = `<defs><linearGradient id="cj-g" x1="0" x2="1" y1="0" y2="0"><stop class="cj-g0" offset="0"/><stop class="cj-g1" offset="1"/></linearGradient></defs><path class="cj-trk" d="${d}"/><path class="cj-fill" d="${d}" pathLength="100"/>`;
+    const trk = svg.querySelector(".cj-trk"), L = trk.getTotalLength(), labels = el.querySelector(".cj-labels");
+    steps.forEach(([now, , done], i) => {
+      const pt = trk.getPointAtLength((L * (i + 1)) / n);
+      svg.insertAdjacentHTML("beforeend", `<g class="cj-node"><circle class="cj-disc" cx="${pt.x}" cy="${pt.y}" r="8"/><g class="cj-mk" transform="translate(${(pt.x - 6).toFixed(2)} ${(pt.y - 6).toFixed(2)}) scale(.5)">${cjMark(steps, i)}</g></g>`);
+      labels.insertAdjacentHTML("beforeend", `<span class="${i === n - 1 ? "end" : ""}" style="left:${i === n - 1 ? W : pt.x}px">${i ? esc(done) : esc(now)}</span>`);
+    });
+    svg.insertAdjacentHTML("beforeend", `<circle class="cj-halo" r="11" cx="5" cy="20"/><circle class="cj-head" r="6" cx="5" cy="20"/>`);
+    Object.assign(el, { cj: { trk, L, n, steps, nodes: [...svg.querySelectorAll(".cj-node")], labels: [...labels.children], fill: svg.querySelector(".cj-fill"), head: svg.querySelector(".cj-head"), halo: svg.querySelector(".cj-halo"), pct: el.querySelector(".cj-pct"), sr: el.querySelector(".cj-sr"), stage: -1, p: 0 } });
     return el;
   }
-  // a new stage: its word, and its icon swapped in with a small pop
   function cjDraw(el, p, stage) {
     const c = el.cj;
     c.p = p;
-    if (stage === c.stage) return;
-    c.stage = stage;
-    const done = stage >= c.n, word = done ? "Saved" : c.steps[stage][0];
-    c.st.textContent = done ? c.steps[c.n - 1][2] : `${word}…`;
-    c.sr.textContent = done ? c.steps[c.n - 1][2] : word;
-    c.ic.dataset.stage = word;
-    c.ic.innerHTML = cjIcon(word);
-    if (!reduce) c.ic.animate([{ transform: "scale(.7)" }, { transform: "scale(1.12)", offset: 0.6 }, { transform: "none" }], { duration: 280, easing: "cubic-bezier(.2,.8,.2,1)" });
+    c.fill.style.strokeDashoffset = String(100 - p * 100);
+    const pt = c.trk.getPointAtLength(c.L * p);
+    for (const k of [c.head, c.halo]) { k.setAttribute("cx", pt.x); k.setAttribute("cy", pt.y); }
+    c.pct.textContent = `${Math.round(p * 100)}%`;
+    if (stage !== c.stage) {
+      c.stage = stage;
+      c.labels.forEach((lab, k) => {
+        lab.className = (k === c.n - 1 ? "end " : "") + (k < stage ? "on" : k === stage ? "now" : "");
+        lab.textContent = k < stage ? c.steps[k][2] : c.steps[k][0];
+      });
+      c.sr.textContent = stage >= c.n ? c.steps[c.n - 1][2] : c.steps[stage][0];
+    }
   }
-  // the stages change on their schedule
+  // A checkpoint reached: it fills, its mark shows and it pops.
+  function cjPop(el, k) {
+    const node = el.cj.nodes[k];
+    if (!node || node.classList.contains("on")) return;
+    node.classList.add("on");
+    if (!reduce) node.animate([{ transform: "scale(.6)" }, { transform: "scale(1.35)", offset: 0.55 }, { transform: "none" }], { duration: 320, easing: "cubic-bezier(.2,.8,.2,1)" });
+  }
+  // Each stage rushes, then creeps up to 86% of its share; the next stage opens with a quick snap to the checkpoint.
   function cjRun(el, sched) {
-    const run = MIC.run, n = el.cj.n;
+    const run = MIC.run, n = el.cj.n, seg = 1 / n;
     const tick = (now) => {
       if (MIC.run !== run || !el.isConnected || el.cj.finishing) return;
       let i = sched.findIndex((s) => now < s.S + s.d);
       if (i < 0) i = n - 1;
-      cjDraw(el, 0, i);
+      const s = sched[i], u = Math.min(1, Math.max(0, (now - s.S) / s.d)), since = now - s.S;
+      let p = i * seg + seg * 0.86 * (1 - Math.pow(1 - u, 2.4));
+      if (i > 0) p -= seg * 0.14 * Math.pow(1 - Math.min(1, since / 220), 3);
+      if (i > 0 && since > 120) cjPop(el, i - 1);
+      cjDraw(el, Math.max(el.cj.p, p), i);
       MIC.raf = requestAnimationFrame(tick);
     };
     MIC.raf = requestAnimationFrame(tick);
   }
-  // Saved: the tick, in green
+  // Saved: the bar runs to the end, the last checkpoint pops and it all turns green.
   function cjFinish(el, then) {
-    el.cj.finishing = true;
+    const c = el.cj, from = c.p, t0 = performance.now(), run = MIC.run;
+    c.finishing = true;
     cancelAnimationFrame(MIC.raf);
-    el.classList.add("done");
-    cjDraw(el, 1, el.cj.n);
-    then();
+    const step = (now) => {
+      if (MIC.run !== run || !el.isConnected) return;
+      const u = reduce ? 1 : Math.min(1, (now - t0) / 280);
+      cjDraw(el, from + (1 - from) * (1 - Math.pow(1 - u, 3)), c.n - 1);
+      if (u < 1) { MIC.raf = requestAnimationFrame(step); return; }
+      for (let k = 0; k < c.n; k++) cjPop(el, k);
+      el.classList.add("done");
+      cjDraw(el, 1, c.n);
+      then();
+    };
+    MIC.raf = requestAnimationFrame(step);
   }
   function micSend(title, steps, heardAt) {
     MIC.phase = "send";
@@ -7204,6 +7574,17 @@ ${tdWhenPanel(x)}</div>`;
     const card = cjCreate(title, steps);
     play(card, [{ opacity: 0, transform: "translateY(8px) scale(.98)" }, { opacity: 1, transform: "none" }], { duration: 220, easing: "cubic-bezier(.2,.8,.2,1)" });
     MIC.row = card;
+    // Round 73: what was said can't simply be added (it reads as a change, or fits no app). The card stops at
+    // Understanding and asks, keeping the words (micAsk), instead of ending on a refusal.
+    if (CAP_DEMOS[capMode].ask) {
+      const t1 = performance.now(), sch = [];
+      let at1 = 0;
+      steps.slice(0, 2).forEach(([, ms]) => { sch.push({ S: t1 + at1, d: ms }); at1 += ms; });
+      sch.push({ S: t1 + at1, d: 1e9 });
+      cjRun(card, sch);
+      micLater(() => micAsk(card), at1 + 220);
+      return;
+    }
     // The last stage names the app: it is decided, and Home glides there under the card, which stays where it is.
     const decided = steps.length - 1, moving = true, t0 = performance.now(), sched = [];
     let at = 0;
@@ -7217,34 +7598,184 @@ ${tdWhenPanel(x)}</div>`;
     cjRun(card, sched);
     micLater(micFiled, at);
   }
+
+  // ---- Round 73 (founder, 30 Nov: "when the system thinks that the user is asking for an outside of an addition
+  // request … it will just have a dialog that tells off the user … Instead … ask clarification from the user. Based on
+  // the saved text that the user have already said. So that way it doesn't feel like a lost progress.") ----
+  // A capture the server can't simply add no longer ends in a warning. The card stops after Understanding and becomes
+  // one question, with what was said kept under it (editable, so the person can put it another way without speaking
+  // again) and the answers as buttons. Two cases, as the server tells them apart:
+  //  - it reads as a change to something saved ("Change my rent to 900"): "Change Rent to RM 900?", with
+  //    Change Rent (the change is made only on this tap) and Add as new;
+  //  - it fits no app ("Blood pressure 120 over 80 this morning"): "Where should this go?", with one button per app.
+  // The pencil makes the words editable; Send carries on with them. The x closes it, saying it was not saved.
+  const CAP_DEMOS = {
+    add: { heard: "Call the dentist today at 4pm", what: "Call the dentist", day: 0, time: "16:00", ask: null },
+    change: { heard: "Change my rent to 900", what: "Rent", day: 0, time: null, ask: "change", seq: 1, to: 900 },
+    none: { heard: "Blood pressure 120 over 80 this morning", what: "Blood pressure 120 over 80", day: 0, time: null, ask: "place" },
+  };
+  let capMode = "add";
+  function setCap(v) {
+    capMode = CAP_DEMOS[v] ? v : "add";
+    const d = CAP_DEMOS[capMode];
+    Object.assign(MIC_SAY, { heard: d.heard, what: d.what, day: d.day, time: d.time });
+    document.querySelectorAll(".capdemo [data-cap]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.cap === capMode)));
+  }
+  document.querySelector(".capdemo").addEventListener("click", (e) => {
+    const b = e.target.closest("[data-cap]");
+    if (!b) return;
+    micCancel();
+    setCap(b.dataset.cap);
+  });
+  const ASK_PEN = `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21.17 6.81a2.82 2.82 0 0 0-3.99-3.99L3.84 16.17a2 2 0 0 0-.5.83l-1.32 4.35a.5.5 0 0 0 .62.62l4.35-1.32a2 2 0 0 0 .83-.5z"/><path d="m15 5 4 4"/></svg>`;
+  function micAsk(card) {
+    if (!card || !card.isConnected) return;
+    cancelAnimationFrame(MIC.raf);
+    MIC.phase = "ask";
+    const d = CAP_DEMOS[capMode], row = d.seq ? S.commits.find((x) => x.seq === d.seq) : null;
+    const name = row ? row.what : d.what;
+    const q = d.ask === "change" ? `Change ${name} to ${CUR()}${d.to}?` : "Where should this go?";
+    const acts = d.ask === "change"
+      ? `<button type="button" class="ca-btn pri" data-act="ask-change">Change ${esc(name)}</button><button type="button" class="ca-btn" data-act="ask-new">Add as new</button>`
+      : TEMPLATES.filter((t) => t.homeCard && !S.gone.has(t.id)).map((t) => `<button type="button" class="ca-btn" data-act="ask-app" data-app="${t.id}">${esc(t.name)}</button>`).join("");
+    card.classList.add("asking");
+    card.setAttribute("role", "dialog");
+    card.setAttribute("aria-label", "A question about what you said");
+    card.innerHTML = `<p class="ca-q">${esc(q)}</p><div class="ca-said"><span class="ca-words" spellcheck="false">${esc(MIC_SAY.heard)}</span><button type="button" class="ca-edit" data-act="ask-edit" aria-label="Edit what you said">${ASK_PEN}</button></div><div class="ca-acts">${acts}</div><button type="button" class="ca-x" data-act="ask-close" aria-label="Not now">${I.close(16)}</button>`;
+    play(card, [{ opacity: 0.6, transform: "scale(.98)" }, { opacity: 1, transform: "none" }], { duration: 220, easing: "cubic-bezier(.2,0,0,1)" });
+    card.querySelector(".ca-acts button").focus({ preventScroll: true });
+  }
+  // The words become editable where they are; Send carries on with them.
+  function micAskEdit() {
+    const card = MIC.row, w = card && card.querySelector(".ca-words");
+    if (!w) return;
+    w.contentEditable = "true";
+    card.querySelector(".ca-q").textContent = "Say it your way";
+    card.querySelector(".ca-acts").innerHTML = `<button type="button" class="ca-btn pri" data-act="ask-send">Send</button>`;
+    card.querySelector(".ca-edit").hidden = true;
+    w.focus({ preventScroll: true });
+    const r = document.createRange();
+    r.selectNodeContents(w);
+    r.collapse(false);
+    const sel = window.getSelection();
+    sel.removeAllRanges();
+    sel.addRange(r);
+  }
+  // Carries on from where it stopped: Understanding is done, so it saves (here into To-do, where the board's drop goes).
+  function micResume(words) {
+    const old = MIC.row;
+    if (old) old.remove();
+    MIC_SAY.heard = words;
+    MIC_SAY.what = words;
+    MIC.phase = "send";
+    const card = cjCreate(words, MIC_LIVE_STEPS);
+    MIC.row = card;
+    cjPop(card, 0);
+    cjPop(card, 1);
+    const t = performance.now(), last = MIC_LIVE_STEPS[2][1] + 1100;
+    cjRun(card, [{ S: t - 1800, d: 600 }, { S: t - 1200, d: 1200 }, { S: t, d: last }]);
+    micLater(micGlide, 0);
+    micLater(micFiled, last);
+  }
+  function micAskDone(how, app) {
+    const d = CAP_DEMOS[capMode];
+    if (how === "change") {
+      const row = S.commits.find((x) => x.seq === d.seq);
+      if (row) row.amount = d.to;
+      micCancel();
+      render();
+      toast(`${row ? row.what : "It"} is ${CUR()}${d.to} a month now`);
+      return;
+    }
+    if (how === "app" && app === "todo") { micResume(MIC_SAY.heard); return; }
+    micCancel();
+    render();
+    toast(how === "new" ? "Added to Expenses as a new spend" : "Added to Expenses");
+  }
   function micFiled() {
     const card = MIC.row;
     MIC.phase = "filed";
     cjFinish(card, () => micLater(() => micSetDown(card), 700));
   }
+  // Round 69 (founder: "add animation of the item been dropped into the app, after speaking. It should scroll to the
+  // app and add it into the app above … going to the app's data section, is the wrong UX"): the capture lands on Home.
+  // Once the app is decided, Home comes forward (from an app page or Notifications too), at its top, and the shelf
+  // glides to that app's poster. Saved, what was said lifts off the card as a chip and flies up into the poster on an
+  // arc, shrinking as it goes in; the poster takes it with a small bounce, its figure moves on, and the new row leads
+  // Recently added with the wash a new row gets. Reduced motion: no flight or bounce; the card goes and the row is washed.
+  const micPosterIdx = () => TEMPLATES.filter((t) => t.homeCard && !S.gone.has(t.id)).findIndex((t) => t.id === "todo");
   function micGlide() {
     MIC.phase = "move";
     let wait = 0;
     if (S.sheet) { S.sheet = null; micRender(); wait = 120; }
-    // round 48: the to-do lands on To-do's own page, on the list it goes to (its Data), as a to-do added in its hub does
-    micLater(() => { S.nav = "apps"; S.stack = ["home", "todo"]; S.td.tab = "data"; S.td.dtab = MIC_SAY.list; S.td.q = ""; S.td.set = null; micRender("fwd"); view.scrollTop = 0; }, wait);
+    micLater(() => {
+      const k = micPosterIdx(), away = routeNow() !== "home";
+      if (away || S.recentQ) {
+        S.nav = "apps"; S.stack = ["home"]; S.recentQ = ""; S.recentOpen = false;
+        if (k >= 0) S.shelfIdx = k;
+        micRender(away ? "back" : undefined);
+        view.scrollTop = 0;
+        return;
+      }
+      view.scrollTo({ top: 0, behavior: reduce ? "auto" : "smooth" });
+      if (k >= 0) shelfTo(k);
+    }, wait);
   }
-  // Saved (round 48): the card fades where it is, the to-do joins its list on To-do's page and its row is marked there,
-  // with the same soft wash as any row just added; under reduced motion the card simply goes.
   function micSetDown(from) {
     MIC.phase = "set";
-    const done = () => {
+    const id = S.td.items.reduce((m, y) => Math.max(m, y.id), 0) + 1;
+    const land = (flew) => {
       micClear(); MIC.phase = "idle";
       micGone();
-      const id = S.td.items.reduce((m, y) => Math.max(m, y.id), 0) + 1;
       S.td.items.push({ id, list: MIC_SAY.list, what: MIC_SAY.what, pri: MIC_SAY.pri, date: addDays(TODAY, MIC_SAY.day), time: MIC_SAY.time, done: false, added: tdNow() });
-      S.nav = "apps"; S.stack = ["home", "todo"]; S.td.tab = "data"; S.td.dtab = MIC_SAY.list; S.td.q = "";
+      const po0 = view.querySelector('.poster[data-app="todo"]');
+      if (routeNow() !== "home" || !po0) {
+        // no To-do poster to land in (deleted): it is saved all the same, and said so
+        render();
+        toast(`Saved to ${TD_LISTS[MIC_SAY.list]}`);
+        return;
+      }
+      const sh = $("shelf");
+      if (sh) S.shelfX = sh.scrollLeft;
       render();
-      toast(`Saved to ${TD_LISTS[MIC_SAY.list]}`);
-      spotIn(() => view.querySelector(`#td-ltab tr[data-id="${id}"]`));
+      const po = view.querySelector('.poster[data-app="todo"]'), fig = po && po.querySelector(".po-big");
+      if (po && flew) {
+        play(po, [{ transform: "none" }, { transform: "scale(1.04)", offset: 0.4 }, { transform: "none" }], { duration: 420, easing: "cubic-bezier(.34,1.56,.64,1)" });
+        if (fig) play(fig, [{ transform: "translateY(12px)", opacity: 0 }, { transform: "none", opacity: 1 }], { duration: 300, easing: "cubic-bezier(.2,0,0,1)" });
+      }
+      spotIn(() => view.querySelector(`#recent-home .rr[data-act="td-edit"][data-id="${id}"]`));
     };
-    if (from && from.isConnected && !reduce) { play(from, [{ opacity: 1 }, { opacity: 0, transform: "translateY(6px)" }], { duration: 200, easing: "ease-in", fill: "forwards" }); micLater(() => { from.remove(); done(); }, 220); }
-    else { if (from && from.isConnected) from.remove(); done(); }
+    const said = from && from.isConnected && from.querySelector(".cj-said"), po = view.querySelector('.poster[data-app="todo"]');
+    if (reduce || !said || !po || routeNow() !== "home") { if (from && from.isConnected) from.remove(); land(false); return; }
+    const d = display.getBoundingClientRect(), k = d.width / display.offsetWidth || 1;
+    const sr = said.getBoundingClientRect(), target = (po.querySelector(".po-big") || po).getBoundingClientRect();
+    // the chip: the to-do as it will be listed, lifted from where its words sit on the card
+    display.insertAdjacentHTML("beforeend", `<div class="mic-drop" aria-hidden="true"><div class="md-y"><span class="md-chip">${esc(MIC_SAY.what)}</span></div></div>`);
+    const drop = display.querySelector(".mic-drop"), chip = drop.querySelector(".md-chip");
+    drop.style.left = `${(sr.left - d.left) / k - 14}px`;
+    drop.style.top = `${(sr.top - d.top) / k - 8}px`;
+    play(from, [{ opacity: 1, transform: "none" }, { opacity: 0, transform: "translateY(8px) scale(.96)" }], { duration: 200, easing: "cubic-bezier(.3,0,1,1)", fill: "forwards" });
+    const cr = chip.getBoundingClientRect();
+    const dx = (target.left + target.width / 2 - (cr.left + cr.width / 2)) / k, dy = (target.top + target.height / 2 - (cr.top + cr.height / 2)) / k;
+    // The toss (r69/refs-web.md 3): the chip first lifts where it is (120 ms), then flies on a parabola whose top sits
+    // above the poster by a third of the way across (fly.js), so it drops into the poster from above. It keeps its size
+    // for the first half, then shrinks to a third as it goes in, fading in the last stretch. 540 ms (between M3's long2
+    // 500 and long4 600), timed linearly: the path is sampled as a throw (steady across, rising then falling), so it
+    // eases by itself, slowing at the top and speeding into the poster.
+    const LIFT = 120, T = 540, top = Math.min(0, dy) - Math.max(48, Math.abs(dx) / 3);
+    // y(t) = a t² + b t through (0, 0) and (1, dy), its highest point (least y) at `top`
+    const A2 = 1, B2 = 4 * top - 2 * dy, C2 = dy * dy, disc = Math.max(0, B2 * B2 - 4 * A2 * C2);
+    let a = (-B2 + Math.sqrt(disc)) / 2;
+    if (!(-(dy - a) / (2 * a) > 0 && -(dy - a) / (2 * a) < 1)) a = (-B2 - Math.sqrt(disc)) / 2;
+    const b = dy - a, frames = [];
+    for (let i = 0; i <= 16; i++) {
+      const t = i / 16, sc = t <= 0.5 ? 1.04 : 1.04 - (1.04 - 0.34) * ((t - 0.5) / 0.5);
+      frames.push({ offset: t, transform: `translate(${(dx * t).toFixed(1)}px, ${(a * t * t + b * t).toFixed(1)}px) scale(${sc.toFixed(3)})`, opacity: t < 0.8 ? 1 : 1 - (t - 0.8) / 0.2 });
+    }
+    const y = drop.querySelector(".md-y");
+    y.animate([{ transform: "none" }, { transform: "scale(1.04)" }], { duration: LIFT, easing: "cubic-bezier(.2,0,0,1)", fill: "forwards" });
+    micLater(() => y.animate(frames, { duration: T, easing: "linear", fill: "forwards" }), LIFT);
+    micLater(() => land(true), LIFT + T);
   }
   // The words as they are said (live speech-to-text), each settling in as it comes.
   function micWords(el) {
@@ -7283,6 +7814,30 @@ ${tdWhenPanel(x)}</div>`;
     if (dim) { dim.style.transition = "opacity .2s ease"; dim.style.opacity = "0"; }
     if (dr && !reduce) dr.animate([{ opacity: 1, transform: "none" }, { opacity: 0, transform: "translateY(64px) scale(.18)" }], { duration: 260, easing: "cubic-bezier(.4,0,.6,1)", fill: "forwards" });
     micLater(() => { if (dr) dr.remove(); if (dim) dim.remove(); micSend(MIC_SAY.heard, MIC_LIVE_STEPS, -1); }, reduce ? 0 : 240);
+  }
+  // Round 70 (founder: "glass visual effect ui needs some transaparency similar to reactbits.dev/components/glass-surface"):
+  // the dock's two pieces are React Bits' Glass Surface (DavidHDev/react-bits, src/content/Components/GlassSurface), its
+  // demo's "tabs" preset: borderWidth .07, brightness 50, opacity .93, blur 11, displace .5 (round 71: 3, its "frost" preset's), backgroundOpacity .1 (round 71: .6),
+  // saturation 1, distortionScale -180, channel offsets 0 / 10 / 20, x R, y G, blend difference. Where the browser can
+  // refract the backdrop through an SVG filter (Chromium), each piece bends and splits what is behind its edges through a
+  // displacement map made for its size, as the component does; Safari and Firefox get the component's frosted fallback.
+  {
+    const ua = navigator.userAgent, webkit = /Safari/.test(ua) && !/Chrome/.test(ua), firefox = /Firefox/.test(ua);
+    const probe = document.createElement("div");
+    probe.style.backdropFilter = "url(#dk-gl-pill)";
+    const svgOk = !webkit && !firefox && probe.style.backdropFilter !== "";
+    dock.classList.add(svgOk ? "gs-svg" : "gs-frost");
+    // React Bits' generateDisplacementMap: red across, blue down, combined by difference; a neutral grey middle (50%
+    // at .93) blurred 11, inset by half the border width, so only the rim bends what is behind.
+    const gsMap = (w, h, r) => {
+      const edge = Math.min(w, h) * (0.07 * 0.5);
+      const svgText = `<svg width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" xmlns="http://www.w3.org/2000/svg"><defs><linearGradient id="rg" x1="100%" y1="0%" x2="0%" y2="0%"><stop offset="0%" stop-color="#0000"/><stop offset="100%" stop-color="red"/></linearGradient><linearGradient id="bg" x1="0%" y1="0%" x2="0%" y2="100%"><stop offset="0%" stop-color="#0000"/><stop offset="100%" stop-color="blue"/></linearGradient><filter id="sf" filterUnits="userSpaceOnUse" x="0" y="0" width="${w}" height="${h}" color-interpolation-filters="sRGB"><feGaussianBlur stdDeviation="11"/></filter></defs><rect x="0" y="0" width="${w}" height="${h}" fill="black"/><rect x="0" y="0" width="${w}" height="${h}" rx="${r}" fill="url(#rg)"/><rect x="0" y="0" width="${w}" height="${h}" rx="${r}" fill="url(#bg)" style="mix-blend-mode: difference"/><rect x="${edge}" y="${edge}" width="${w - edge * 2}" height="${h - edge * 2}" rx="${r}" fill="hsl(0 0% 50% / 0.93)" filter="url(#sf)"/></svg>`;
+      return `data:image/svg+xml,${encodeURIComponent(svgText)}`;
+    };
+    if (svgOk) {
+      dock.querySelector("#dk-gl-pill feImage").setAttribute("href", gsMap(140, 64, 32));
+      dock.querySelector("#dk-gl-orb feImage").setAttribute("href", gsMap(64, 64, 32));
+    }
   }
   {
     const orb = dock.querySelector(".orb");
@@ -7481,6 +8036,13 @@ ${tdWhenPanel(x)}</div>`;
     else if (act === "until-clear") { $(a.dataset.for).value = ""; a.setAttribute("aria-pressed", "true"); }
     else if (act === "locked-del") removeItem(S.dtab === 2 ? "commit" : "plan", S.sheet.seq);
     else if (act === "claude") { S.sheet = { type: "connect" }; render(); }
+    else if (act === "profile") toast("Opens Settings (not on this board)");
+    else if (act === "ask-change") micAskDone("change");
+    else if (act === "ask-new") micAskDone("new");
+    else if (act === "ask-app") micAskDone("app", a.dataset.app);
+    else if (act === "ask-edit") micAskEdit();
+    else if (act === "ask-send") { const w = display.querySelector(".mic-job .ca-words"); const t = w ? w.textContent.trim() : ""; if (t) micResume(t); }
+    else if (act === "ask-close") { micCancel(); toast("Not saved"); }
     else if (act === "ai-copy") { toast("Link copied"); }
     else if (act === "ai-open") { toast("Opens Claude"); }
     else if (act === "claude-off") { S.claude = false; S.sheet = null; render(); toast("Claude disconnected"); }
@@ -7499,6 +8061,8 @@ ${tdWhenPanel(x)}</div>`;
     else if (act === "other-entry") { S.sheet = { type: "other-entry", app: a.dataset.app, seq: Number(a.dataset.seq) }; render(); }
     else if (act === "locked-open") { S.sheet = { type: "locked", seq: Number(a.dataset.seq) }; render(); }
     else if (act === "search-clear") { S.search.q = ""; $("grid-search").value = ""; searchChanged(); $("grid-search").focus(); }
+    else if (act === "recent-search") recentFold(!(S.recentOpen || S.recentQ));
+    else if (act === "recent-clear") { S.recentQ = ""; $("recent-q").value = ""; recentRefresh(); $("recent-q").focus(); }
     else if (act === "claude-yes") { S.claude = true; S.sheet = null; render(); toast("Claude connected"); }
     else if (act === "sheet") { S.sheet = { type: a.dataset.sheet }; render(); }
     else if (act === "close") {
@@ -7517,12 +8081,13 @@ ${tdWhenPanel(x)}</div>`;
     else if (act === "save-pick") { S.draft.save = Number(a.dataset.v); render(); }
     else if (act === "tab-apps") {
       // Apps: Home's apps page, from anywhere (founder, 10 Nov).
-      S.sheet = null;
+      S.sheet = null; S.backTo = null;
       if (S.nav === "notifications" || routeNow() !== "home") { S.nav = "apps"; S.stack = ["home"]; render("back"); }
     }
-    else if (act === "tab-notif") { if (S.nav !== "notifications") { S.nav = "notifications"; S.sheet = null; render(); view.scrollTop = 0; } }
+    else if (act === "tab-notif") { S.backTo = null; if (S.nav !== "notifications") { S.nav = "notifications"; S.sheet = null; render(); view.scrollTop = 0; } }
   });
   display.addEventListener("input", (e) => {
+    if (e.target.id === "recent-q") { S.recentQ = e.target.value; recentRefresh(); return; }
     if (e.target.id === "td-q") { S.td.q = e.target.value; const host = $("td-ltab"), tmp = document.createElement("div"); tmp.innerHTML = tdDataView(); host.replaceWith(tmp.querySelector(".ltab")); mountData(); return; }
     if (e.target.id === "td-date" || e.target.id === "td-time") { const b = overlay.querySelector('[data-act="td-no-date"]'); if (b) b.setAttribute("aria-pressed", String(!$("td-date").value && !$("td-time").value)); return; }
     if (e.target.id === "td-what") { e.target.classList.remove("bad"); $("td-hint").textContent = ""; return; }
@@ -7557,6 +8122,8 @@ ${tdWhenPanel(x)}</div>`;
     c.textContent = `${n} ${n === 1 ? "result" : "results"}`;
   }
   display.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" && e.target.classList && e.target.classList.contains("ca-words")) { e.preventDefault(); const t = e.target.textContent.trim(); if (t) micResume(t); return; }
+    if (e.key === "Escape" && e.target.id === "recent-q") { e.preventDefault(); recentFold(false); return; }
     // The Remind me menu: Escape closes it, the arrows move between its times.
     if (display.querySelector(".rm-menu")) {
       // round 47: a field's dropdown (it shares the menu's look) closes as a dropdown, its row taking the focus back, so a

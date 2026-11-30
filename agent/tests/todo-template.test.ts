@@ -3,8 +3,8 @@
  *  - "Use this template" makes it as it is, with its layout fixed and both lists open, once per account: a second
  *    adoption is refused with the first one's slug;
  *  - a to-do moves between Work and Personal through PATCH /api/records/[id]'s `collectionId` (changeRecord): it keeps
- *    its id and when it was added, drops its type going to Personal and is a Task going to Work, an edit going with it,
- *    and the capture that saved it follows it; never to another app's table, and never an app's row;
+ *    its id, when it was added and its priority (one from before priority is Normal), an edit going with it, and the
+ *    capture that saved it follows it; never to another app's table, and never an app's row;
  *  - the voice agent's move writes the same row as the drawer's (movedRow);
  *  - the week and the month read each list's dated to-dos by day and count what's left, as the template's preview does
  *    over the same rows: an undated one is on no day, a done one only in the day's list, one never ticked still to do;
@@ -152,18 +152,18 @@ describe("the To-do template", { skip }, () => {
   test("a to-do moves between Work and Personal, keeping its id and when it was added", async () => {
     const to = await adopted();
     const added = new Date("2026-11-13T11:47:00+08:00");
-    const bug = await insert(to, to.work, { what: "Fix the login bug", type: "task", date: "2026-11-13", done: false }, { createdAt: added });
+    const bug = await insert(to, to.work, { what: "Fix the login bug", priority: "high", date: "2026-11-13", done: false }, { createdAt: added });
     assert.deepEqual(await lib.changeRecord(to.tenantId, bug.id, {}, "person", undefined, to.personal), { ok: true, id: bug.id });
     const moved = await stored(to, bug.id);
     assert.equal(moved.collectionId, to.personal);
-    assert.deepEqual(said(moved.data), { what: "Fix the login bug", date: "2026-11-13", done: false });
+    assert.deepEqual(said(moved.data), { what: "Fix the login bug", priority: "high", date: "2026-11-13", done: false });
     assert.deepEqual([moved.source, moved.createdAt.toISOString()], ["form", added.toISOString()]);
 
-    // Back to Work it is a Task, and what was said with the move is saved with it.
+    // Back to Work it keeps its priority, and what was said with the move is saved with it.
     assert.deepEqual(await lib.changeRecord(to.tenantId, bug.id, { what: "Fix the Android login bug", time: "10:00" }, "claude", undefined, to.work), { ok: true, id: bug.id });
     const back = await stored(to, bug.id);
     assert.equal(back.collectionId, to.work);
-    assert.deepEqual(said(back.data), { what: "Fix the Android login bug", type: "task", date: "2026-11-13", time: "10:00", done: false });
+    assert.deepEqual(said(back.data), { what: "Fix the Android login bug", priority: "high", date: "2026-11-13", time: "10:00", done: false });
     assert.equal(back.createdAt.toISOString(), added.toISOString());
 
     // To its own table it's an edit, as before.
@@ -173,7 +173,7 @@ describe("the To-do template", { skip }, () => {
 
   test("a said to-do filed in the wrong list moves, and the capture that saved it follows it", async () => {
     const to = await adopted();
-    const dentist = await insert(to, to.work, { what: "Dentist", type: "task", date: "2026-11-19", time: "15:00" }, { source: "voice" });
+    const dentist = await insert(to, to.work, { what: "Dentist", priority: "low", date: "2026-11-19", time: "15:00" }, { source: "voice" });
     const [capture] = await lib.withTenant(to.tenantId, (tx) =>
       tx
         .insert(lib.t.captures)
@@ -183,24 +183,24 @@ describe("the To-do template", { skip }, () => {
     assert.deepEqual(await lib.changeRecord(to.tenantId, dentist.id, {}, "person", undefined, to.personal), { ok: true, id: dentist.id });
     const [after] = await lib.withTenant(to.tenantId, (tx) => tx.select().from(lib.t.captures).where(lib.eq(lib.t.captures.id, capture.id)));
     assert.equal(after.collectionId, to.personal);
-    assert.deepEqual(after.entries?.map(said), [{ what: "Dentist", date: "2026-11-19", time: "15:00" }]);
+    assert.deepEqual(after.entries?.map(said), [{ what: "Dentist", priority: "low", date: "2026-11-19", time: "15:00" }]);
   });
 
-  test("the voice agent's move writes the row the drawer's does: a Personal to-do in Work is a Task", async () => {
+  test("the voice agent's move writes the row the drawer's does: a to-do from before priority is Normal", async () => {
     const to = await adopted();
     const dentist = { what: "Dentist", date: "2026-11-19", time: "15:00", done: false };
     const [byVoice, byDrawer] = [await insert(to, to.personal, dentist, { source: "voice" }), await insert(to, to.personal, dentist)];
     const work = to.bundle.collections.find((c) => c.key === "work")!;
     const table = { key: "work", collectionId: to.work, collectionKey: "work", label: "Work", description: "", app: to.bundle.app, fields: work.fields, requiredFieldKeys: [] };
     const moved = await lib.agent.moveRecord(to.tenantId, byVoice.id, to.work, table as unknown as Parameters<Lib["agent"]["moveRecord"]>[3]);
-    assert.deepEqual(said(moved?.data ?? {}), { ...dentist, type: "task" });
+    assert.deepEqual(said(moved?.data ?? {}), { ...dentist, priority: "normal" });
     assert.deepEqual(await lib.changeRecord(to.tenantId, byDrawer.id, {}, "person", undefined, to.work), { ok: true, id: byDrawer.id });
     assert.deepEqual((await stored(to, byVoice.id)).data, (await stored(to, byDrawer.id)).data);
   });
 
   test("a to-do never moves to another app's table, and an app's row never moves", async () => {
     const to = await adopted();
-    const standup = await insert(to, to.work, { what: "Standup", type: "meeting", date: "2026-11-16" });
+    const standup = await insert(to, to.work, { what: "Standup", priority: "normal", date: "2026-11-16" });
     // Another app of the same account: its table is no list of To-do's.
     const { appId } = await lib.applyBlueprint(to.tenantId, "gym", lib.toBlueprint(lib.ALL_TEMPLATES.find((d) => d.slug === "exercise")!.spec));
     const [elsewhere] = await lib.withTenant(to.tenantId, (tx) => tx.select({ id: lib.t.collections.id }).from(lib.t.collections).where(lib.eq(lib.t.collections.appId, appId)));
@@ -278,10 +278,11 @@ describe("the To-do template", { skip }, () => {
   test("Data's search finds a to-do by the words its row shows, and only those", async () => {
     const to = await adopted();
     for (const data of [
-      { what: "Review the pricing deck", type: "task", date: "2026-11-15", time: "20:00", done: false },
-      { what: "Investor call", type: "meeting", date: "2026-11-12", time: "11:00", done: true },
+      { what: "Review the pricing deck", priority: "high", date: "2026-11-15", time: "20:00", done: false },
+      { what: "Investor call", priority: "normal", date: "2026-11-12", time: "11:00", done: true },
+      // From before priority (revision 8): Work's old type kept, no priority, shown as Normal.
       { what: "Fix the login bug", type: "task", date: "2026-11-13" },
-      { what: "Swipe to snooze", type: "idea" },
+      { what: "Plan the team offsite", priority: "low" },
     ]) {
       await insert(to, to.work, data);
     }
@@ -291,13 +292,15 @@ describe("the To-do template", { skip }, () => {
     const what = new Map(all.map((r) => [r.id, String(r.data.what)]));
     const found = async (q: string) => (await lib.tableRowsPage(to.tenantId, col, null, q)).rows.map((r) => String(r.data.what)).sort();
     // The server finds exactly what the apps find in the words they draw (When "15 November, 8 pm", Done "Yes").
-    for (const q of ["8 pm", "November", "13 nov", "11 am", "yes", "Meeting", "snooze", "20:00", "2026"]) {
+    for (const q of ["8 pm", "November", "13 nov", "11 am", "yes", "High", "normal", "low", "offsite", "Task", "20:00", "2026"]) {
       assert.deepEqual(await found(q), lib.matchTableRows(drawn, q).map((r) => what.get(r.id)!).sort(), q);
     }
     assert.deepEqual(await found("8 pm"), ["Review the pricing deck"]);
     assert.deepEqual(await found("yes"), ["Investor call"]);
     assert.deepEqual(await found("November"), ["Fix the login bug", "Investor call", "Review the pricing deck"], "an undated one is on no day");
     assert.deepEqual(await found("20:00"), [], "a time as stored isn't shown");
+    assert.deepEqual(await found("normal"), ["Fix the login bug", "Investor call"], "one with no priority shows Normal");
+    assert.deepEqual(await found("Task"), [], "Work's old type is shown nowhere");
     assert.deepEqual(await found("2026"), [], "When has no year");
   });
 
@@ -335,7 +338,7 @@ describe("the To-do template", { skip }, () => {
     // 55 Work to-dos added a minute apart, the oldest first, so the entry numbers follow when they were added; then one
     // added long ago, moved in from Personal, whose number is the newest here.
     for (let i = 0; i < 55; i++) {
-      const data: Record<string, unknown> = { what: `Work ${i}`, type: "task", done: i % 4 === 0 };
+      const data: Record<string, unknown> = { what: `Work ${i}`, priority: "normal", done: i % 4 === 0 };
       if (i % 3) data.date = "2026-11-16";
       await insert(to, to.work, data, { createdAt: at(1000 - i) });
     }
@@ -380,10 +383,10 @@ describe("the To-do template", { skip }, () => {
 
   test("Data pages a list in the order the apps draw it, never-ticked to-dos with the open ones, across pages", async () => {
     const to = await adopted();
-    const types = ["meeting", "email", "task", "idea"];
+    const priorities = ["low", "normal", "high"];
     // 70 to-dos over two pages: a third ticked, a third never ticked, some undated, some with no time.
     for (let i = 0; i < 70; i++) {
-      const data: Record<string, unknown> = { what: `To-do ${i}`, type: types[i % 4] };
+      const data: Record<string, unknown> = { what: `To-do ${i}`, priority: priorities[i % 3] };
       if (i % 5 !== 0) data.date = `2026-11-${String(10 + (i % 15)).padStart(2, "0")}`;
       if (i % 3 !== 0) data.time = `${String(8 + (i % 12)).padStart(2, "0")}:${i % 2 ? "30" : "00"}`;
       if (i % 3 === 1) data.done = true;
@@ -411,10 +414,10 @@ describe("the To-do template", { skip }, () => {
   test("the web's date filter leaves out an undated to-do, in its page and its count", async () => {
     const to = await adopted();
     const [{ parseDataQuery }, { localToday }] = await Promise.all([import("@/lib/data-query"), import("@/lib/format")]);
-    await insert(to, to.work, { what: "Dated today", type: "task", date: localToday() });
+    await insert(to, to.work, { what: "Dated today", priority: "normal", date: localToday() });
     // Added now with no day: its occurred_at is this month, but it is on no day of it.
-    await insert(to, to.work, { what: "Swipe to snooze", type: "idea" });
-    await insert(to, to.work, { what: "Last year", type: "task", date: "2025-01-15" });
+    await insert(to, to.work, { what: "Plan the team offsite", priority: "low" });
+    await insert(to, to.work, { what: "Last year", priority: "normal", date: "2025-01-15" });
     const col = (await lib.getCollectionContext(to.tenantId, to.work))!;
     const month = parseDataQuery({ period: "this_month" }, col);
     const shown = await lib.dataTablePage(to.tenantId, to.bundle.app.config, col, month);

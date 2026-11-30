@@ -544,20 +544,22 @@ function searchWhere(col: Col, { q, columns }: RowSearch): SQL {
   const words = q.toLowerCase();
   const like = `%${words.replace(/[\\%_]/g, "\\$&")}%`;
   const tests: SQL[] = [];
-  const shown = (f: Col["fields"][number]) => {
+  const shown = (f: Col["fields"][number], or?: string) => {
     if (f.type === "select") {
       const hits = (f.options.choices ?? []).filter((c) => c.label.toLowerCase().includes(words)).map((c) => c.value);
       if (hits.length) tests.push(sql`${text(f.key)} in (${sql.join(hits.map((v) => sql`${v}`), sql`, `)})`);
+      // A row with none shows its column's `or` choice (tableModel: a to-do from before priority is "Normal").
+      if (or && hits.includes(or)) tests.push(sql`coalesce(${text(f.key)}, '') = ''`);
       return;
     }
     const cell = shownText(f);
     if (cell) tests.push(sql`lower(${cell}) like ${like}`);
   };
-  if (!columns) col.fields.forEach(shown);
+  if (!columns) col.fields.forEach((f) => shown(f));
   for (const c of columns ?? []) {
     if ("field" in c) {
       const f = col.fields.find((x) => x.key === c.field);
-      if (f) shown(f);
+      if (f) shown(f, c.or);
     } else if ("when" in c) tests.push(sql`lower(${whenText(c.when.date, c.when.time)}) like ${like}`);
     else if ("meta" in c) {
       if ("app".includes(words)) tests.push(sql`source = 'app'`);

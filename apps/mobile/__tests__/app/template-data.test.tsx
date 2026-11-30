@@ -15,7 +15,8 @@ import { FlowToast, useFlowToast } from "@/features/numbers/FlowToast";
 import type { AppBundle } from "@/lib/api/queries/apps";
 import { TickGlyph } from "@/renderer/tree/icons";
 import { useRowTinted } from "@/store/tinted";
-import { Text } from "react-native";
+import { COLORS, LookProvider, lookOf } from "@/ui/tokens";
+import { RefreshControl, Text } from "react-native";
 
 import { EXPENSES_V2 } from "../../../../packages/shared/test/expenses-v2";
 
@@ -167,6 +168,16 @@ describe("Data", () => {
     expect(hasTemplateData({ engine: {} })).toBe(false);
   });
 
+  it("its pull's spinner is the page's ink: the page under the band is white (round 53)", async () => {
+    draw(
+      <LookProvider look={lookOf("personal-finance")}>
+        <Page />
+      </LookProvider>,
+    );
+    expect(await screen.findByText("Roti", HIDDEN)).toBeTruthy();
+    expect(screen.UNSAFE_getByType(RefreshControl).props.tintColor).toBe(COLORS.ink3);
+  });
+
   it("lists all four tables, a lock on the ones only the engine writes", async () => {
     draw(<Page />);
     expect(await screen.findByLabelText("Spending")).toBeTruthy();
@@ -252,10 +263,10 @@ describe("Drawers", () => {
   it("a negative typed row opens with Taken off, shows its absolute value and keeps its sign", async () => {
     draw(<Page table="income" />);
     fireEvent.press(await screen.findByTestId("table-income-row-2"));
-    // Its preview first (`poc.html` v70 entry-view), its amount with its sign; Edit swaps in the form.
+    // Its preview first (`poc.html` v70 entry-view), its amount with its sign; Edit turns the card into the form.
     expect(await screen.findByTestId("row-preview-amount")).toHaveTextContent("−RM 200.00");
     fireEvent.press(screen.getByTestId("row-preview-edit"));
-    expect(await screen.findByText("Edit additional income")).toBeTruthy();
+    expect(await screen.findByLabelText(/^Edit additional income/)).toBeTruthy();
     expect(screen.getByText("Taken off")).toBeTruthy();
     expect(screen.getByTestId("row-amount").props.value).toBe("200");
     // Said relative to now (R44 §3): the day before the server's.
@@ -349,7 +360,7 @@ describe("Drawers", () => {
     draw(<Page />);
     fireEvent.press(await screen.findByTestId("table-expenses-row-1"));
     fireEvent.press(await screen.findByTestId("row-preview-edit"));
-    expect(await screen.findByText("Edit spend")).toBeTruthy();
+    expect(await screen.findByLabelText(/^Edit spend/)).toBeTruthy();
     await act(async () => fireEvent.press(screen.getByTestId("row-delete")));
     expect(post("/records/delete")).toEqual({ ids: ["s1"] });
     await waitFor(() => expect(useFlowToast.getState().message).toBe("Deleted"));
@@ -373,8 +384,10 @@ describe("To-do's Data", () => {
     })),
   } as unknown as AppBundle;
   const WORK = [
-    row("w1", 1, "form", { what: "Investor call", type: "meeting", date: "2026-11-12", time: "11:00", done: true }),
-    row("w2", 2, "form", { what: "Plan the week", type: "task", date: "2026-11-15", time: "21:00", done: false }),
+    row("w1", 1, "form", { what: "Investor call", priority: "high", date: "2026-11-12", time: "11:00", done: true }),
+    row("w2", 2, "form", { what: "Plan the week", priority: "low", date: "2026-11-15", time: "21:00", done: false }),
+    // From before priority (revision 8): Work's old type kept, no priority, shown as Normal.
+    row("w3", 3, "form", { what: "Fix the login bug", type: "task", date: "2026-11-16", done: false }),
   ];
 
   function TodoPage() {
@@ -393,7 +406,7 @@ describe("To-do's Data", () => {
     );
   }
 
-  test("each list's tab says how many it holds, Due date is the day with its time, and a done one is a tick", async () => {
+  test("each list's tab says how many it holds, Priority is a column, Due date is the day with its time, and a done one is a tick", async () => {
     mockApiFetch.mockImplementation(async (path: string) =>
       path.includes("collections/col-work/rows") ? { rows: WORK, nextCursor: null } : { rows: [], nextCursor: null },
     );
@@ -414,7 +427,10 @@ describe("To-do's Data", () => {
     expect(screen.getByLabelText("Personal, 11")).toBeTruthy();
     expect(screen.getByText("15 November, 9 pm", HIDDEN)).toBeTruthy();
     // Open ones first; only the done one has its tick, and nothing says "Yes".
-    expect(screen.getByLabelText("Plan the week, Type Task, Due date 15 November, 9 pm")).toBeTruthy();
+    expect(screen.getByLabelText("Plan the week, Priority Low, Due date 15 November, 9 pm")).toBeTruthy();
+    expect(screen.getByLabelText("Fix the login bug, Priority Normal, Due date 16 November")).toBeTruthy();
+    expect(screen.getByLabelText("Investor call, Priority High, Due date 12 November, 11 am, Done Yes")).toBeTruthy();
+    expect(screen.getByText("Priority", HIDDEN)).toBeTruthy();
     expect(screen.queryByText("Yes", HIDDEN)).toBeNull();
     expect(screen.UNSAFE_getAllByType(TickGlyph)).toHaveLength(1);
   });

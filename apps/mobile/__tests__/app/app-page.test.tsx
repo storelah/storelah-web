@@ -11,6 +11,9 @@ import { qk } from "@/lib/api/queries/keys";
 import { useSession } from "@/lib/auth/session";
 import { HomeShownContext } from "@/features/shell/home-shown";
 import { useDockTargetStore } from "@/store/dock-target";
+import { useHomeStore } from "@/store/home";
+import { LINKS } from "@/lib/links";
+import { COLORS } from "@/ui/tokens";
 
 /**
  * The Overview draws after the bundle and the batch data query resolve; under a full parallel jest run that can take
@@ -23,7 +26,7 @@ jest.mock("@/lib/auth/client", () => ({ authClient: { getCookie: jest.fn(async (
 
 const mockSetParams = jest.fn();
 const mockNavigate = jest.fn();
-let mockParams: { slug: string; view?: string } = { slug: "gym" };
+let mockParams: { slug: string; view?: string; from?: string } = { slug: "gym" };
 let mockOptions: {
   title?: string;
   headerTitle?: () => ReactNode;
@@ -235,6 +238,21 @@ describe("app page frame", () => {
     );
   });
 
+  it("its pull's spinner is the page's ink, on a template's white page under the band too", async () => {
+    respond(200, bundle());
+    show();
+    await screen.findByText("This week", {}, OVERVIEW_WAIT);
+    expect(screen.UNSAFE_getByType(RefreshControl).props.tintColor).toBe(COLORS.ink3);
+    screen.unmount();
+    client.clear();
+    // To-do's page: the band over a white page (round 53), where a white spinner would not show.
+    mockParams = { slug: "todo" };
+    respond(200, bundle({ slug: "todo", name: "To-do", templateSlug: "todo", config: { layout: { fixed: true } } }));
+    show();
+    await screen.findByTestId("app-bar-title", {}, OVERVIEW_WAIT);
+    expect(screen.UNSAFE_getByType(RefreshControl).props.tintColor).toBe(COLORS.ink3);
+  });
+
   it("hands the bar the app's name as its title, always shown", async () => {
     respond(200, bundle());
     show();
@@ -350,6 +368,54 @@ describe("app page frame", () => {
     expect(shown.at).toBe(1);
     act(() => mockEmit("transitionEnd", { closing: false }));
     expect(shown.at).toBe(0);
+  });
+
+  it("opened from Home, leaving it lands Home on the app's poster, however it is left", async () => {
+    respond(200, bundle());
+    show();
+    await screen.findByText("This week", {}, OVERVIEW_WAIT);
+    useHomeStore.setState({ glide: null, appsPage: false });
+    act(() => mockEmit("beforeRemove", { action: { type: "GO_BACK" } }));
+    expect(useHomeStore.getState().glide?.slug).toBe("gym");
+    expect(useHomeStore.getState().appsPage).toBe(true);
+    expect(mockNavigate).not.toHaveBeenCalledWith(LINKS.notifications);
+  });
+
+  it("opened from Notifications, its back and the back swipe go back to Notifications, never to Home's poster", async () => {
+    mockParams = { slug: "gym", from: "notifications" };
+    respond(200, bundle());
+    show();
+    await screen.findByText("This week", {}, OVERVIEW_WAIT);
+    useHomeStore.setState({ glide: null });
+    // The page's own back button (router.back), then the bar's or the swipe's (native-stack's POP).
+    for (const type of ["GO_BACK", "POP"]) {
+      mockNavigate.mockClear();
+      act(() => mockEmit("beforeRemove", { action: { type } }));
+      expect(mockNavigate).toHaveBeenCalledWith(LINKS.notifications);
+    }
+    expect(useHomeStore.getState().glide).toBeNull();
+    // The Apps tab (its stack popped to Home) still goes Home, with no step to Notifications.
+    mockNavigate.mockClear();
+    act(() => mockEmit("beforeRemove", { action: { type: "POP_TO_TOP" } }));
+    expect(mockNavigate).not.toHaveBeenCalled();
+    expect(useHomeStore.getState().glide).toBeNull();
+  });
+
+  it("a template's band names its back for where it goes: Notifications when opened from there, else Home", async () => {
+    const todo = bundle({ slug: "todo", name: "To-do", templateSlug: "todo", config: { layout: { fixed: true } } });
+    mockParams = { slug: "todo", from: "notifications" };
+    respond(200, todo);
+    show();
+    expect(await screen.findByTestId("app-back", {}, OVERVIEW_WAIT)).toHaveProp(
+      "accessibilityLabel",
+      "Back to Notifications",
+    );
+    screen.unmount();
+    client.clear();
+    mockParams = { slug: "todo" };
+    respond(200, todo);
+    show();
+    expect(await screen.findByTestId("app-back", {}, OVERVIEW_WAIT)).toHaveProp("accessibilityLabel", "Back to Home");
   });
 
   it("PATCHes {color} at once from the palette, and rolls back when the save fails", async () => {

@@ -12,7 +12,11 @@
 //
 // The dots follow the shelf (the poster nearest the middle, the first and last at the ends) and a tap on one moves the
 // shelf to its poster. With no app there is only the tile, and no dots.
-import { memo, useCallback, useMemo, useRef, useState } from "react";
+//
+// A capture lands on its poster (board v92, round 69): once its app is decided the shelf glides to that poster (the Home
+// store's `glide`), and each poster is where the capture's chip is tossed (a `poster` bin target, aimed at its figure),
+// taking it with a small bounce.
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ScrollView,
   StyleSheet,
@@ -26,6 +30,8 @@ import Svg, { Path } from "react-native-svg";
 
 import { mixHex } from "@storelah/shared/theme/chart";
 
+import { BinTarget } from "@/features/capture/BinTarget";
+import { useHomeStore } from "@/store/home";
 import { iconStroke } from "@/ui/Icon";
 import { PaletteRings } from "@/ui/PaletteRings";
 import { PressableScale } from "@/ui/Pressable";
@@ -42,6 +48,8 @@ export const LONG_FIGURE = 6;
 export const PLUS_DISC = { size: 36, inset: 16, glyph: 20 };
 /** The Templates tile's chevron disc (round 63): 36 across, 16 in from the foot and the right. */
 export const TILE_DISC = { size: 36, inset: 16, glyph: 20 };
+/** A shelf drawn this soon after a glide was asked for takes it. */
+const GLIDE_FRESH_MS = 2_000;
 /** A poster pressed shrinks to 0.98 (a big card's lighter press). */
 export const POSTER_PRESS = 0.98;
 
@@ -109,8 +117,10 @@ const PosterCard = memo(function PosterCard({
   const poster: Poster = lookOf(app.templateSlug).poster;
   const long = (app.figure?.length ?? 0) > LONG_FIGURE;
   const action = app.action;
+  // Where a capture's chip is aimed: the figure and its label.
+  const figure = useRef<View>(null);
   return (
-    <View style={styles.slot}>
+    <BinTarget slug={app.slug} kind="poster" aim={figure} style={styles.slot} testID={`home-poster-slot-${app.slug}`}>
       <PressableScale
         onPress={() => onOpen(app.slug)}
         scale={POSTER_PRESS}
@@ -131,7 +141,7 @@ const PosterCard = memo(function PosterCard({
             {app.name}
           </Text>
         </View>
-        <View style={styles.figureBox}>
+        <View ref={figure} collapsable={false} style={styles.figureBox}>
           {app.figure ? (
             <Text
               variant={long ? "heroLong" : "hero"}
@@ -175,7 +185,7 @@ const PosterCard = memo(function PosterCard({
           <Glyph name="plus" size={PLUS_DISC.glyph} color={ON_POSTER.white} />
         </View>
       ) : null}
-    </View>
+    </BinTarget>
   );
 });
 
@@ -236,6 +246,29 @@ export function Shelf({ apps, waiting, onOpen, onTemplates }: ShelfProps) {
     scroll.current?.scrollTo({ x: offsets[i] ?? 0, animated: !reduced });
     setAt(i);
   };
+  // A capture decided for an app: the shelf glides to its poster.
+  const glide = useHomeStore((s) => s.glide);
+  const glideTo = useRef<(slug: string) => void>(() => {});
+  useEffect(() => {
+    glideTo.current = (slug: string) => {
+      const i = apps?.findIndex((a) => a.slug === slug) ?? -1;
+      if (i >= 0) go(i);
+    };
+  });
+  // A shelf drawn for the glide (Home came back to the Shelf for it) takes it too; one drawn later doesn't.
+  const glided = useRef<number | null>(null);
+  useEffect(() => {
+    const first = glided.current === null;
+    if (!glide || glide.seq === glided.current) {
+      glided.current = glide?.seq ?? 0;
+      return;
+    }
+    glided.current = glide.seq;
+    if (first && Date.now() - glide.at > GLIDE_FRESH_MS) return;
+    // After the frame that lays the row out, so its offsets are there to glide to.
+    const frame = requestAnimationFrame(() => glideTo.current(glide.slug));
+    return () => cancelAnimationFrame(frame);
+  }, [glide]);
   const shown = Math.min(at, widths.length - 1);
   return (
     <View testID="home-shelf">
