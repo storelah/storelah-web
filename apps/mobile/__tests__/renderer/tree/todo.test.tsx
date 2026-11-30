@@ -17,7 +17,7 @@ import { useFlowToast } from "@/features/numbers/FlowToast";
 import { resetPeriods, treeStore } from "@/renderer/tree/store";
 import type { Collection } from "@/renderer/views";
 import { stripMark } from "@/renderer/tree/weekTiles";
-import { COLORS, DATE_MARK, TBADGE, TBADGE_WORDS } from "@/ui/tokens";
+import { COLORS, DATE_MARK, EXPENSES_LOOK, TBADGE, TBADGE_WORDS } from "@/ui/tokens";
 
 import { drawCards, SLUG } from "../../../test-utils/tree-fixture";
 
@@ -338,14 +338,16 @@ describe("the week", () => {
       "Plan the week",
       "Buy groceries",
     ]);
-    // No list names or types over or under them; each time in plain words.
+    // No list names over or under them; each time in plain words; a High priority says so before its time (round 51).
     expect(list.queryAllByText(/^(Work|Personal|Task)$/)).toHaveLength(0);
     expect(list.getAllByText("8 pm")).toHaveLength(2);
     expect(list.getByText("9 pm")).toBeTruthy();
-    expect(screen.getByLabelText("Review the pricing deck, 8 pm").props.accessibilityHint).toBe("Opens it");
+    expect(screen.getByLabelText("Review the pricing deck, High, 8 pm").props.accessibilityHint).toBe("Opens it");
+    expect(list.getAllByText("High")).toHaveLength(1);
+    expect(screen.getByLabelText("Plan the week, 9 pm")).toBeTruthy();
   });
 
-  test("the tree button groups it by list, 0/2 · Work, Work's types as headings, then Personal's; again it's flat", () => {
+  test("the tree button groups it by list, 0/2 · Work, then Personal's, with no headings of type; again it's flat", () => {
     draw(WEEK_CARD);
     // Only on a day open with to-dos.
     expect(screen.queryByTestId("day-group")).toBeNull();
@@ -355,16 +357,15 @@ describe("the week", () => {
     const work = within(screen.getByTestId("tree-Work"));
     expect(work.getByText("0/2")).toBeTruthy();
     expect(work.getByText("Work")).toBeTruthy();
-    expect(work.getByText("Task")).toBeTruthy();
+    // Revision 9: Work's type left the spec (round 51), so its rows sit straight under its head.
+    expect(work.queryByText(/^(Task|Meeting|Other)$/)).toBeNull();
     expect(work.getByText("Review the pricing deck")).toBeTruthy();
     const personal = within(screen.getByTestId("tree-Personal"));
     expect(personal.getByText("0/2")).toBeTruthy();
     expect(personal.getByText("Call Mum")).toBeTruthy();
-    expect(personal.queryByText("Task")).toBeNull();
-    // A done one counts: Thursday's investor call, a Meeting.
+    // A done one counts: Thursday's investor call.
     fireEvent.press(screen.getByTestId("tile-2026-11-12"));
     expect(within(screen.getByTestId("tree-Work")).getByText("1/1")).toBeTruthy();
-    expect(within(screen.getByTestId("tree-Work")).getByText("Meeting")).toBeTruthy();
     fireEvent.press(screen.getByTestId("day-group"));
     expect(screen.queryByTestId("tree-Work")).toBeNull();
     expect(screen.getByText("Investor call")).toBeTruthy();
@@ -378,7 +379,6 @@ describe("the week", () => {
     fireEvent.press(screen.getByTestId("day-set-group"));
     const tree = within(screen.getByTestId("tree-Work"));
     expect(tree.getByText("Fri 13 Nov")).toBeTruthy();
-    expect(tree.getByText("Task")).toBeTruthy();
     expect(screen.queryByText("Friday 13th Nov")).toBeNull();
     // The grouping holds for today's set, which names no day on its rows.
     fireEvent.press(screen.getByTestId("summary-today"));
@@ -573,6 +573,16 @@ describe("the week strip", () => {
       "Plan the week",
       "Buy groceries",
     ]);
+    // Round 51: a High priority's row says "High" before its time, on the soft grey in To-do's ink; Normal says nothing.
+    const deck = idOf("Review the pricing deck");
+    expect(screen.getByTestId(`todo-${deck}-badge`)).toHaveStyle({ backgroundColor: COLORS.surface, height: 20 });
+    // In the look's ink: the fixture draws in the default look, as To-do's page draws in its own (#c2410c).
+    expect(within(screen.getByTestId(`todo-${deck}-badge`)).getByText("High")).toHaveStyle({
+      color: EXPENSES_LOOK.accentInk,
+      fontSize: 12,
+    });
+    expect(screen.queryByTestId(`todo-${idOf("Plan the week")}-badge`)).toBeNull();
+    expect(screen.queryByTestId(`todo-${idOf("Call Mum")}-badge`)).toBeNull();
     fireEvent.press(screen.getByTestId("tile-2026-11-13"));
     expect(screen.getByTestId("tile-mark-2026-11-13")).toHaveStyle({ backgroundColor: DATE_MARK.light.focusBg });
     expect(screen.getByTestId("tile-mark-2026-11-15")).toHaveStyle({ backgroundColor: DATE_MARK.light.asideBg });

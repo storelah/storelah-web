@@ -30,6 +30,7 @@ import { ListBadge } from "./monthGrid";
 import { PageShownContext, PagerStepContext } from "./pager";
 import { UNDER_GRID } from "./payCalendar";
 import {
+  badgeOf,
   fieldWords,
   isDone,
   listsIn,
@@ -131,6 +132,7 @@ function SheetLists({ node, day, scope, leave }: BlockProps & { day: string; sco
           title={fieldWords(colOf(list.days), String(node.titleField), row)}
           sub=""
           time={timeField && typeof row.data[timeField] === "string" ? colonClock(row.data[timeField] as string) : ""}
+          badge={badgeOf(node, row)}
           done={isDone(row, config.doneField)}
           line={i > 0}
           padded={false}

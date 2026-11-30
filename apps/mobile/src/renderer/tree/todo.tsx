@@ -8,6 +8,9 @@
 // preview; the row lights up softly while pressed. A day sheet's rows are v88's single line (`sheet`, `.tl-row`,
 // tdLine): 52 high with a hairline between them, a 20 pt ring in a 44 pt target that fills To-do's orange with a white
 // tick once done, the title (struck through, grey, once done) and its time in grey on the right.
+//
+// A row's badge (revision 9, round 51, `poc.html` `.pri-b`): "High" before its time for a High priority, Low and
+// Normal nothing (the block's `badge`): a 20 pt pill on the soft grey, Medium 12/16 in the app's ink, faded once done.
 import { useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 
@@ -19,7 +22,7 @@ import { shownValue, type TableField } from "@storelah/shared/templates/data-vie
 
 import { useAppBundle } from "@/lib/api/queries/apps";
 import { Text } from "@/ui/Text";
-import { COLORS, FONTS, SECONDARY_TEXT, TBADGE, TBADGE_WORDS, TICK_FILL, TICK_RING } from "@/ui/tokens";
+import { COLORS, FONTS, SECONDARY_TEXT, TBADGE, TBADGE_WORDS, TICK_FILL, TICK_RING, useLook } from "@/ui/tokens";
 
 import type { Collection } from "../views/view";
 import { useTree, type TreeNode } from "./bind";
@@ -81,6 +84,16 @@ export const oneList = (days: readonly ListDay[], timeField: string | undefined)
 /** How many to-dos the lists have on the day past the rows their reads send: a `more` line's count. */
 export const moreOf = (days: readonly ListDay[]): number =>
   days.reduce((n, d) => n + Math.max(0, d.count - d.rows.length), 0);
+
+/**
+ * A row's badge, as its block's `badge` says it: its words when the row's field holds the value named ("High" for a
+ * High priority), else none.
+ */
+export function badgeOf(node: TreeNode, row: BlockRow): string {
+  const badge = node.badge as { field?: unknown; is?: unknown; text?: unknown } | undefined;
+  if (!badge || typeof badge.field !== "string" || typeof badge.text !== "string") return "";
+  return row.data[badge.field] === badge.is ? badge.text : "";
+}
 
 /** Whether a to-do is done: only a yes is, so one never ticked is still to do. */
 export const isDone = (row: BlockRow, field: string | undefined): boolean => !!field && isYes(row.data[field]);
@@ -162,6 +175,7 @@ export function TodoRows({ node, days, scope, named, padded }: RowsProps) {
               time={
                 timeField && typeof row.data[timeField] === "string" ? clockTime(row.data[timeField] as string) : ""
               }
+              badge={badgeOf(node, row)}
               done={isDone(row, config.doneField)}
               line={i > 0}
               padded={padded}
@@ -186,6 +200,7 @@ export function TodoRow({
   title,
   sub,
   time,
+  badge = "",
   done,
   line,
   padded,
@@ -198,6 +213,8 @@ export function TodoRow({
   title: string;
   sub: string;
   time: string;
+  /** Its badge's words before its time ("High"), or none. */
+  badge?: string;
   done: boolean;
   /** A hairline above it: it follows another row. */
   line: boolean;
@@ -211,6 +228,7 @@ export function TodoRow({
   testID: string;
 }) {
   const day = useDayLook();
+  const { accentInk } = useLook();
   const [down, setDown] = useState(false);
   return (
     <View
@@ -251,7 +269,7 @@ export function TodoRow({
       </Pressable>
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel={[title, sub, time].filter(Boolean).join(", ")}
+        accessibilityLabel={[title, sub, badge, time].filter(Boolean).join(", ")}
         accessibilityHint="Opens it"
         onPress={onOpen}
         onPressIn={() => setDown(true)}
@@ -269,6 +287,11 @@ export function TodoRow({
           </Text>
           {sub ? <Text style={styles.sub}>{sub}</Text> : null}
         </View>
+        {badge ? (
+          <View style={[styles.flag, done ? styles.flagDone : null]} testID={`${testID}-badge`}>
+            <Text style={[styles.flagWords, { color: accentInk }]}>{badge}</Text>
+          </View>
+        ) : null}
         {time && (checklist || sheet) ? (
           <Text style={sheet ? styles.sheetTime : styles.plainTime} tabular>
             {time}
@@ -349,4 +372,16 @@ const styles = StyleSheet.create({
   badge: TBADGE,
   time: TBADGE_WORDS,
   more: { paddingVertical: 8, fontFamily: FONTS.regular, fontSize: 14, lineHeight: 18, color: SECONDARY_TEXT },
+  // `#display .pri-b`: a 20 pt pill, 8 in, on the soft grey, Medium 12/16 in the app's ink (To-do's #c2410c, 4.8:1 on
+  // it); `.tl-row.done .pri-b` at .55. It sits 8 before the time (`.tl-end` gap) and 12 from the title.
+  flag: {
+    height: 20,
+    paddingHorizontal: 8,
+    borderRadius: 10,
+    justifyContent: "center",
+    backgroundColor: COLORS.surface,
+    marginRight: -4,
+  },
+  flagDone: { opacity: 0.55 },
+  flagWords: { fontFamily: FONTS.medium, fontSize: 12, lineHeight: 16 },
 });

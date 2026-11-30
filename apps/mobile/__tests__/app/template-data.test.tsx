@@ -373,8 +373,10 @@ describe("To-do's Data", () => {
     })),
   } as unknown as AppBundle;
   const WORK = [
-    row("w1", 1, "form", { what: "Investor call", type: "meeting", date: "2026-11-12", time: "11:00", done: true }),
-    row("w2", 2, "form", { what: "Plan the week", type: "task", date: "2026-11-15", time: "21:00", done: false }),
+    row("w1", 1, "form", { what: "Investor call", priority: "high", date: "2026-11-12", time: "11:00", done: true }),
+    row("w2", 2, "form", { what: "Plan the week", priority: "low", date: "2026-11-15", time: "21:00", done: false }),
+    // From before priority (revision 8): Work's old type kept, no priority, shown as Normal.
+    row("w3", 3, "form", { what: "Fix the login bug", type: "task", date: "2026-11-16", done: false }),
   ];
 
   function TodoPage() {
@@ -393,7 +395,7 @@ describe("To-do's Data", () => {
     );
   }
 
-  test("each list's tab says how many it holds, Due date is the day with its time, and a done one is a tick", async () => {
+  test("each list's tab says how many it holds, Priority is a column, Due date is the day with its time, and a done one is a tick", async () => {
     mockApiFetch.mockImplementation(async (path: string) =>
       path.includes("collections/col-work/rows") ? { rows: WORK, nextCursor: null } : { rows: [], nextCursor: null },
     );
@@ -414,7 +416,10 @@ describe("To-do's Data", () => {
     expect(screen.getByLabelText("Personal, 11")).toBeTruthy();
     expect(screen.getByText("15 November, 9 pm", HIDDEN)).toBeTruthy();
     // Open ones first; only the done one has its tick, and nothing says "Yes".
-    expect(screen.getByLabelText("Plan the week, Type Task, Due date 15 November, 9 pm")).toBeTruthy();
+    expect(screen.getByLabelText("Plan the week, Priority Low, Due date 15 November, 9 pm")).toBeTruthy();
+    expect(screen.getByLabelText("Fix the login bug, Priority Normal, Due date 16 November")).toBeTruthy();
+    expect(screen.getByLabelText("Investor call, Priority High, Due date 12 November, 11 am, Done Yes")).toBeTruthy();
+    expect(screen.getByText("Priority", HIDDEN)).toBeTruthy();
     expect(screen.queryByText("Yes", HIDDEN)).toBeNull();
     expect(screen.UNSAFE_getAllByType(TickGlyph)).toHaveLength(1);
   });

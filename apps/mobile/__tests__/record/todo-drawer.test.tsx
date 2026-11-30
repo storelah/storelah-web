@@ -1,9 +1,10 @@
 // To-do's drawer (`poc.html` tdSheet, R44 §2 and §5, round 45): "New to-do" and "Edit to-do", What then Notes, its List
-// row's pull-down moving a row between Work and Personal, Type for Work only, "Due date" as one row opening Date and
-// Time switches, every field under its label, and "Say what it is." for an empty What. A to-do opens as its preview
-// first (tdView, round 45): To-do's band with only its name, ✕ and Edit; under it the tick and title, its notes, then
-// badges (when it's due, its list, a Work to-do's type), and "Show more"; Edit turns the card into its form, and its ✕
-// and Save come back to the preview. The preview floats as a card (round 46b); its form is a drawer from the bottom.
+// row's pull-down moving a row between Work and Personal, Priority on both lists (round 51: Normal for a new one, in
+// place of Work's type), "Due date" as one row opening Date and Time switches, every field under its label, and "Say
+// what it is." for an empty What. A to-do opens as its preview first (tdView, round 45): To-do's band with only its
+// name, ✕ and Edit; under it the tick and title, its notes, then badges (when it's due, its list, its priority), and
+// "Show more"; Edit turns the card into its form, and its ✕ and Save come back to the preview. The preview floats as a
+// card (round 46b); its form is a drawer from the bottom.
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react-native";
 import { StyleSheet } from "react-native";
@@ -18,7 +19,7 @@ import { useFlowToast } from "@/features/numbers/FlowToast";
 import { RowDrawer, type DrawerTarget } from "@/features/record/RowDrawer";
 import type { AppBundle } from "@/lib/api/queries/apps";
 import { qk } from "@/lib/api/queries/keys";
-import { COLORS, TBADGE, TBADGE_WORDS, TICK_FILL, TICK_RING } from "@/ui/tokens";
+import { COLORS, EXPENSES_LOOK, TBADGE, TBADGE_WORDS, TICK_FILL, TICK_RING } from "@/ui/tokens";
 
 jest.mock("@/lib/auth/client", () => ({ authClient: { getCookie: jest.fn(async () => "storelah.session=abc") } }));
 jest.mock("expo-router", () => ({ useRouter: () => ({ push: jest.fn(), back: jest.fn() }) }));
@@ -100,24 +101,25 @@ beforeEach(() => {
   useFlowToast.getState().clear();
 });
 
-test("a new to-do starts in its list: What, Notes, List, Type for Work only, then Due date with No date", () => {
+test("a new to-do starts in its list: What, Notes, List, Priority (Normal) on both lists, then Due date with No date", () => {
   draw("personal", { kind: "add" });
   expect(screen.getByText("New to-do")).toBeTruthy();
   expect(screen.getByPlaceholderText("Dentist")).toBeTruthy();
   expect(screen.getByLabelText("List, Personal")).toBeTruthy();
+  expect(screen.getByLabelText("Priority, Normal")).toBeTruthy();
   expect(screen.queryByText("Type", { includeHiddenElements: true })).toBeNull();
   expect(screen.getByLabelText("Due date, No date")).toBeTruthy();
   expect(screen.queryByText("When", { includeHiddenElements: true })).toBeNull();
   // Every field under its label, in this order (round 45: "notes is supposed to be above when").
   const labels = () =>
     screen
-      .getAllByText(/^(What|Notes|List|Type|Due date)$/, { includeHiddenElements: true })
+      .getAllByText(/^(What|Notes|List|Type|Priority|Due date)$/, { includeHiddenElements: true })
       .map((t) => t.props.children);
-  expect(labels()).toEqual(["What", "Notes", "List", "Due date"]);
+  expect(labels()).toEqual(["What", "Notes", "List", "Priority", "Due date"]);
   pick("row-list", "work");
   expect(screen.getByLabelText("List, Work")).toBeTruthy();
-  expect(screen.getByLabelText("Type, Task")).toBeTruthy();
-  expect(labels()).toEqual(["What", "Notes", "List", "Type", "Due date"]);
+  expect(screen.getByLabelText("Priority, Normal")).toBeTruthy();
+  expect(labels()).toEqual(["What", "Notes", "List", "Priority", "Due date"]);
   // A pull-down row holds only its value; its label is over it.
   expect(within(screen.getByTestId("row-list")).queryByText("List")).toBeNull();
   expect(within(screen.getByTestId("row-when")).queryByText("Due date")).toBeNull();
@@ -132,14 +134,16 @@ test("List is one row: its pull-down ticks the list it's in, and a pick closes i
   expect(screen.getByTestId("row-list-menu-work").props.accessibilityState).toMatchObject({ checked: false });
   fireEvent.press(screen.getByTestId("row-list-menu-work"));
   expect(screen.queryByTestId("row-list-menu")).toBeNull();
-  // The Type row's pull-down, the same way.
-  pick("row-type", "meeting");
-  expect(screen.getByLabelText("Type, Meeting")).toBeTruthy();
+  // The Priority row's pull-down, the same way: Low, Normal, High.
+  fireEvent.press(screen.getByTestId("row-priority"));
+  expect(screen.getByTestId("row-priority-menu-normal").props.accessibilityState).toMatchObject({ checked: true });
+  fireEvent.press(screen.getByTestId("row-priority-menu-high"));
+  expect(screen.getByLabelText("Priority, High")).toBeTruthy();
   // Touching anywhere else closes a pull-down with nothing picked.
-  fireEvent.press(screen.getByTestId("row-type"));
-  fireEvent(screen.getByTestId("row-type-menu-backdrop"), "pressIn");
-  expect(screen.queryByTestId("row-type-menu")).toBeNull();
-  expect(screen.getByLabelText("Type, Meeting")).toBeTruthy();
+  fireEvent.press(screen.getByTestId("row-priority"));
+  fireEvent(screen.getByTestId("row-priority-menu-backdrop"), "pressIn");
+  expect(screen.queryByTestId("row-priority-menu")).toBeNull();
+  expect(screen.getByLabelText("Priority, High")).toBeTruthy();
 });
 
 test("Due date opens its panel: Date on is today with a calendar, Time on is 9:00 am on a wheel, Done closes it", async () => {
@@ -172,7 +176,7 @@ test("Due date opens its panel: Date on is today with a calendar, Time on is 9:0
   await waitFor(() => expect(onClose).toHaveBeenCalled());
   expect(sent()[0].body).toEqual({
     collectionId: "col-personal",
-    data: { what: "Dentist", date: "2026-11-24", time: "09:00" },
+    data: { what: "Dentist", priority: "normal", date: "2026-11-24", time: "09:00" },
   });
 });
 
@@ -204,6 +208,7 @@ test("Notes is a few lines right after What, never needed, and saved when typed"
     collectionId: "col-personal",
     data: {
       what: "Email Aisyah the pricing deck",
+      priority: "normal",
       date: null,
       time: "",
       notes: "Use the November prices, and copy Farid.",
@@ -218,7 +223,7 @@ test("a to-do's preview shows its notes as plain words under its title, before t
     id: "w2",
     data: {
       what: "Fix the login bug on Android",
-      type: "task",
+      priority: "high",
       date: "2026-11-13",
       done: false,
       notes: "Crashes on Android 14 when signing in with Google. Repro on the Pixel 7.",
@@ -255,7 +260,10 @@ test("an empty What says what to do, and a new one is saved to the list picked",
       path: "/api/records",
       method: "POST",
       // No day, by the person's own choice: sent as none, so the server leaves it undated rather than dating it today.
-      body: { collectionId: "col-work", data: { what: "Book flights to Penang", type: "task", date: null, time: "" } },
+      body: {
+        collectionId: "col-work",
+        data: { what: "Book flights to Penang", priority: "normal", date: null, time: "" },
+      },
     },
   ]);
   expect(useFlowToast.getState().message).toBe("Saved to Work");
@@ -267,9 +275,13 @@ test("a to-do opens as its preview: To-do's band, its tick and title, its badges
   expect(screen.getByTestId("row-preview-app")).toHaveTextContent("To-do");
   expect(screen.getByTestId("row-preview-title")).toHaveTextContent("Call Mum");
   expect(screen.getByLabelText("Mark done").props.accessibilityState).toMatchObject({ checked: false });
-  // Its badges: when it's due, then its list; a Personal to-do has no type.
+  // Its badges: when it's due, its list, then its priority (Normal for one from before priority).
   const badges = within(screen.getByTestId("row-preview-badges"));
-  expect(badges.getAllByText(/./).map((t) => t.props.children)).toEqual(["Due today, 8 pm", "Personal"]);
+  expect(badges.getAllByText(/./).map((t) => t.props.children)).toEqual([
+    "Due today, 8 pm",
+    "Personal",
+    "Normal priority",
+  ]);
   expect(screen.queryByTestId("row-preview-extra")).toBeNull();
   expect(screen.queryByLabelText(/^Edit to-do/)).toBeNull();
   fireEvent.press(screen.getByText("Show more"));
@@ -343,18 +355,29 @@ test("Edit turns the card into its form in place; its ✕ and Save come back to 
   expect(onClose).toHaveBeenCalled();
 });
 
-test("a Work to-do shows its list and type as badges; one undated shows no due date; one late says Overdue in red", async () => {
+test("a to-do shows its list and priority as badges; one undated shows no due date; one late says Overdue in red", async () => {
   callMum.data = { what: "Call Mum", date: "2026-11-15", time: "20:00", done: false };
   const rows = (row: object) => ({ pages: [{ rows: [row], nextCursor: null }], pageParams: [null] });
   const investor = {
     ...callMum,
     id: "w1",
-    data: { what: "Investor call", type: "meeting", date: "2026-11-13", done: false },
+    data: { what: "Investor call", priority: "high", date: "2026-11-13", done: false },
   };
   draw("work", { kind: "row", id: "w1" }, (c) => c.setQueryData(qk.collectionRows("col-work"), rows(investor)));
   await screen.findByTestId("row-preview");
   const badges = within(screen.getByTestId("row-preview-badges"));
-  expect(badges.getAllByText(/./).map((t) => t.props.children)).toEqual(["Overdue since 13 Nov", "Work", "Meeting"]);
+  expect(badges.getAllByText(/./).map((t) => t.props.children)).toEqual([
+    "Overdue since 13 Nov",
+    "Work",
+    "High priority",
+  ]);
+  // High is the app's ink (To-do's #c2410c on its page; this drawer is drawn in the default look), SemiBold, on the
+  // same grey (`.tbadge.pri-high`).
+  expect(StyleSheet.flatten(badges.getByText("High priority").props.style)).toMatchObject({
+    color: EXPENSES_LOOK.accentInk,
+    fontFamily: "Geist-SemiBold",
+  });
+  expect(StyleSheet.flatten(screen.getByTestId("preview-badge-Priority").props.style)).toEqual(TBADGE);
   const late = StyleSheet.flatten(screen.getByTestId("preview-badge-Due").props.style);
   expect(StyleSheet.flatten(badges.getByText("Overdue since 13 Nov").props.style).color).not.toBe(COLORS.ink2);
   expect(late.backgroundColor).not.toBe(
@@ -369,16 +392,30 @@ test("a Work to-do shows its list and type as badges; one undated shows no due d
   await screen.findByTestId("row-preview");
   expect(screen.queryByTestId("preview-badge-Due")).toBeNull();
   expect(screen.getByTestId("preview-badge-List")).toHaveTextContent("Personal");
+  // One from before priority (none stored) reads Normal, in the grey's words; Low says so.
+  expect(screen.getByTestId("preview-badge-Priority")).toHaveTextContent("Normal priority");
+  expect(
+    StyleSheet.flatten(within(screen.getByTestId("preview-badge-Priority")).getByText("Normal priority").props.style),
+  ).toMatchObject(TBADGE_WORDS);
+  screen.unmount();
+  const low = { ...callMum, id: "p3", data: { what: "Haircut", priority: "low", date: "2026-11-24", done: false } };
+  draw("personal", { kind: "row", id: "p3" }, (c) => c.setQueryData(qk.collectionRows("col-personal"), rows(low)));
+  await screen.findByTestId("row-preview");
+  expect(screen.getByTestId("preview-badge-Priority")).toHaveTextContent("Low priority");
 });
 
 test("VoiceOver hears a badge's label before its words, unless the words already say it", async () => {
   const rows = (row: object) => ({ pages: [{ rows: [row], nextCursor: null }], pageParams: [null] });
-  const deck = { ...callMum, id: "w2", data: { what: "Pricing deck", type: "task", date: "2026-11-15", done: false } };
+  const deck = {
+    ...callMum,
+    id: "w2",
+    data: { what: "Pricing deck", priority: "high", date: "2026-11-15", done: false },
+  };
   draw("work", { kind: "row", id: "w2" }, (c) => c.setQueryData(qk.collectionRows("col-work"), rows(deck)));
   await screen.findByTestId("row-preview");
   expect(screen.getByTestId("preview-badge-Due").props.accessibilityLabel).toBe("Due today");
   expect(screen.getByTestId("preview-badge-List").props.accessibilityLabel).toBe("List, Work");
-  expect(screen.getByTestId("preview-badge-Type").props.accessibilityLabel).toBe("Type, Task");
+  expect(screen.getByTestId("preview-badge-Priority").props.accessibilityLabel).toBe("High priority");
 });
 
 test("an app still on revision 6's preview (labelled rows, Saved in) draws it, a late When in red, until it upgrades", async () => {
@@ -436,12 +473,14 @@ test("the preview's tick ticks it, as every tick does, and shows it done at once
   expect(ring()).toMatchObject({ backgroundColor: TICK_FILL, borderColor: TICK_FILL });
 });
 
-test("Edit to-do moves it to the list picked, a Personal one to Work as a Task, and says Saved", async () => {
+test("Edit to-do moves it to the list picked, one from before priority as Normal, and says Saved", async () => {
   const onClose = draw("personal", { kind: "row", id: "p1" });
   await edit();
   expect(await screen.findByLabelText(/^Edit to-do/)).toBeTruthy();
   expect(screen.getByDisplayValue("Call Mum")).toBeTruthy();
   expect(screen.getByLabelText("Due date, Sun, 15 Nov, 8:00 pm")).toBeTruthy();
+  // Call Mum has no priority stored: its form opens on Normal, as its preview reads it.
+  expect(screen.getByLabelText("Priority, Normal")).toBeTruthy();
   pick("row-list", "work");
   fireEvent.press(screen.getByTestId("row-save"));
   // Back on its preview, in the list it's in now.
@@ -450,12 +489,15 @@ test("Edit to-do moves it to the list picked, a Personal one to Work as a Task, 
     {
       path: "/api/records/p1",
       method: "PATCH",
-      body: { data: { what: "Call Mum", type: "task", date: "2026-11-15", time: "20:00" }, collectionId: "col-work" },
+      body: {
+        data: { what: "Call Mum", priority: "normal", date: "2026-11-15", time: "20:00" },
+        collectionId: "col-work",
+      },
     },
   ]);
   expect(useFlowToast.getState().message).toBe("Saved");
   expect(screen.getByTestId("preview-badge-List")).toHaveTextContent("Work");
-  expect(screen.getByTestId("preview-badge-Type")).toHaveTextContent("Task");
+  expect(screen.getByTestId("preview-badge-Priority")).toHaveTextContent("Normal priority");
   expect(onClose).not.toHaveBeenCalled();
 });
 
@@ -472,7 +514,7 @@ test("Due date's Clear clears the day and the time, and closes its panel", async
   expect(screen.getByLabelText("Due date, No date")).toBeTruthy();
   fireEvent.press(screen.getByTestId("row-save"));
   await waitFor(() => expect(sent()).toHaveLength(1));
-  expect(sent()[0].body).toEqual({ data: { what: "Call Mum", date: null, time: "" } });
+  expect(sent()[0].body).toEqual({ data: { what: "Call Mum", priority: "normal", date: null, time: "" } });
 });
 
 test("a time with no day is saved on today", async () => {
@@ -481,7 +523,7 @@ test("a time with no day is saved on today", async () => {
   await edit();
   fireEvent.press(screen.getByTestId("row-save"));
   await waitFor(() => expect(sent()).toHaveLength(1));
-  expect(sent()[0].body).toEqual({ data: { what: "Call Mum", date: "2026-11-15", time: "20:00" } });
+  expect(sent()[0].body).toEqual({ data: { what: "Call Mum", priority: "normal", date: "2026-11-15", time: "20:00" } });
 });
 
 /** The server's answer to the PATCH, held until the test lets it go. */
@@ -508,7 +550,7 @@ test("a done to-do no page read holds opens with one read, by its id, however lo
     id: "w-done",
     seq: 1203,
     source: "voice",
-    data: { what: "Investor call", type: "meeting", date: "2026-11-12", time: "11:00", done: true },
+    data: { what: "Investor call", priority: "high", date: "2026-11-12", time: "11:00", done: true },
     createdAt: "2026-11-09T02:12:00.000Z",
   };
   draw("work", { kind: "row", id: "w-done" });

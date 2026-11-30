@@ -453,7 +453,10 @@ function RowSheet({
   );
 }
 
-/** The value a form opens on: the row's, its absolute value for an amount, or the field's default. */
+/**
+ * The value a form opens on: the row's, its absolute value for an amount, or the field's default. A choice the row
+ * has none of opens on its default too: a to-do from before priority is Normal (`poc.html` tdSheet, round 51).
+ */
 function opening(
   field: TableField | undefined,
   add: NonNullable<TableData["add"]>["fields"][number],
@@ -466,8 +469,8 @@ function opening(
     const n = Math.abs(value);
     return add.int && Number.isInteger(n) ? String(n) : n.toFixed(2);
   }
-  if (value != null) return String(value);
-  if (row) return "";
+  if (value != null && value !== "") return String(value);
+  if (row && (field?.type !== "select" || add.default == null)) return "";
   return add.default === "today" ? today : add.default == null ? "" : String(add.default);
 }
 

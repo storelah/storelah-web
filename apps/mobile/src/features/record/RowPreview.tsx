@@ -216,8 +216,12 @@ function Tick({ done, onTick, testID }: { done: boolean; onTick?: () => void; te
   );
 }
 
-/** A badge: only its words, a late to-do's in red; VoiceOver hears its label first ("List, Work") unless they say it. */
+/**
+ * A badge: only its words, a late to-do's in red, a strong one ("High priority", `.tbadge.pri-high`) SemiBold in the
+ * app's ink; VoiceOver hears its label first ("List, Work") unless they say it.
+ */
 function Badge({ line }: { line: ViewLine }) {
+  const { accentInk } = useLook();
   const said = line.text.toLowerCase().includes(line.label.toLowerCase());
   return (
     <View
@@ -226,7 +230,15 @@ function Badge({ line }: { line: ViewLine }) {
       accessibilityLabel={said ? line.text : `${line.label}, ${line.text}`}
       testID={`preview-badge-${line.label}`}
     >
-      <Text style={[styles.badgeWords, line.late ? styles.badgeWordsLate : null]} numberOfLines={1} tabular>
+      <Text
+        style={[
+          styles.badgeWords,
+          line.late ? styles.badgeWordsLate : null,
+          line.strong ? [styles.badgeWordsStrong, { color: accentInk }] : null,
+        ]}
+        numberOfLines={1}
+        tabular
+      >
         {line.text}
       </Text>
     </View>
@@ -465,6 +477,7 @@ const styles = StyleSheet.create({
   badgeLate: { backgroundColor: LATE_FILL },
   badgeWords: TBADGE_WORDS,
   badgeWordsLate: { color: LATE },
+  badgeWordsStrong: { fontFamily: FONTS.semibold },
   // `.sv-more`: on the right, 44 high, 8 under the badges and the rest right under it (6 and 10 back from the grid's
   // 14). When it's last, its 10 below reaches 2 past the body's 8, which the scroll clips; the 6 of slop above keeps
   // the tap 48 high.

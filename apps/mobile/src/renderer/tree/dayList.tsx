@@ -41,6 +41,7 @@ import { toneColor, useDayLook } from "./look";
 import { PageShownContext, PagerStepContext } from "./pager";
 import { TreeScrollContext } from "./scroll";
 import {
+  badgeOf,
   byKey,
   fieldWords,
   isDone,
@@ -237,6 +238,7 @@ function Row({
       title={fieldWords(colOf(r.list.rows), String(node.titleField), r.row)}
       sub={sub}
       time={time}
+      badge={badgeOf(node, r.row)}
       done={isDone(r.row, config.doneField)}
       line={line ?? false}
       padded={line === undefined}
