@@ -1,7 +1,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import type { ReactNode } from "react";
-import { Alert, Linking, StyleSheet } from "react-native";
+import { Alert, Linking } from "react-native";
 import * as WebBrowser from "expo-web-browser";
 
 import SettingsLayout from "../../app/settings/_layout";
@@ -9,14 +9,14 @@ import SettingsScreen from "../../app/settings/index";
 import type { MeResponse } from "@storelah/shared/api/contracts";
 
 import { ADMIN_URL } from "@/features/profile/Places";
-import { HEADER_MATERIAL_DARK } from "@/features/shell/headers";
+import { HEADER_MATERIAL } from "@/features/shell/headers";
 import { useMe } from "@/lib/api/queries/me";
 import { authClient } from "@/lib/auth/client";
 import { useSession, type SessionState } from "@/lib/auth/session";
 import { registerOutbox, signOut } from "@/lib/auth/sign-out";
 import { consentGivenAt, giveConsent } from "@/lib/consent";
 import { kv } from "@/lib/kv";
-import { COLORS, DARK_INK, DarkInkProvider, HOME } from "@/ui/tokens";
+import { COLORS, DARK_INK } from "@/ui/tokens";
 import { useLogsVisit } from "@/store/logs-visit";
 import { useUpNextHidden } from "@/store/up-next";
 
@@ -76,12 +76,10 @@ const newClient = () => new QueryClient({ defaultOptions: { queries: { retry: fa
 
 function show(m: MeResponse) {
   (useMe as jest.Mock).mockReturnValue({ data: m });
-  // Under the dark inks, as its layout draws it.
+  // Under the page's inks, as its layout draws it.
   render(
     <QueryClientProvider client={newClient()}>
-      <DarkInkProvider>
-        <SettingsScreen />
-      </DarkInkProvider>
+      <SettingsScreen />
     </QueryClientProvider>,
   );
 }
@@ -191,45 +189,20 @@ describe("Settings", () => {
   });
 });
 
-describe("Settings on the band", () => {
-  const usage = (used: number) =>
-    me({ usage: [{ quota: "ingest", label: "Entries", used, limit: 100, resetsAt: "2026-10-18T16:00:00.000Z" }] });
-
-  it("draws the page on the band's black and its cards in the band's card grey, with no shadow", () => {
+// Founder, 30 Nov: "turn the settings page into light mode for now with white bg", as the rest of the app.
+describe("Settings on the page's white", () => {
+  it("draws the page on the white and its cards in the light card look", () => {
     show(me());
-    expect(screen.getByTestId("settings-screen")).toHaveStyle({ backgroundColor: HOME.band });
-    expect(screen.getByTestId("settings-screen").props.indicatorStyle).toBe("white");
-    expect(screen.getByTestId("profile-card")).toHaveStyle({ backgroundColor: HOME.card, borderColor: HOME.hairline });
-    expect(StyleSheet.flatten(screen.getByTestId("profile-card").props.style).boxShadow).toBeUndefined();
-    expect(screen.getByTestId("profile-initial")).toHaveStyle({ backgroundColor: HOME.raised });
+    expect(screen.getByTestId("settings-screen")).toHaveStyle({ backgroundColor: COLORS.bg });
+    expect(screen.getByTestId("profile-card")).toHaveStyle({ backgroundColor: COLORS.bg, borderColor: COLORS.line });
+    expect(screen.getByTestId("profile-initial")).toHaveStyle({ backgroundColor: COLORS.surface });
   });
 
-  it("writes in the dark inks", () => {
+  it("writes in the page's inks", () => {
     show(me());
-    expect(screen.getByText("Ada")).toHaveStyle({ color: DARK_INK.ink });
-    expect(screen.getByText("ada@example.com")).toHaveStyle({ color: DARK_INK.ink3 });
-    expect(screen.getByText("Delete Account")).toHaveStyle({ color: DARK_INK.bad });
-  });
-
-  it("draws a usage bar in white on a track that shows on the card, and red when it is used up", () => {
-    show(usage(25));
-    expect(screen.getByTestId("quota-ingest-fill")).toHaveStyle({ backgroundColor: DARK_INK.ink });
-    expect(screen.getByRole("progressbar")).toHaveStyle({ backgroundColor: DARK_INK.lineStrong });
-    screen.unmount();
-    show(usage(120));
-    expect(screen.getByTestId("quota-ingest-fill")).toHaveStyle({ backgroundColor: DARK_INK.bad });
-  });
-
-  it("parts rows with the band's hairline, not the page's", () => {
-    show(me());
-    const lines = screen.UNSAFE_root.findAll(
-      (n) => typeof n.type === "string" && JSON.stringify(n.props.style ?? "").includes(DARK_INK.line),
-    );
-    expect(lines.length).toBeGreaterThan(0);
-    const light = screen.UNSAFE_root.findAll(
-      (n) => typeof n.type === "string" && JSON.stringify(n.props.style ?? "").includes(COLORS.line),
-    );
-    expect(light).toHaveLength(0);
+    expect(screen.getByText("Ada")).toHaveStyle({ color: COLORS.ink });
+    expect(screen.getByText("ada@example.com")).not.toHaveStyle({ color: DARK_INK.ink3 });
+    expect(screen.getByText("Delete Account")).not.toHaveStyle({ color: DARK_INK.bad });
   });
 });
 
@@ -261,23 +234,21 @@ describe("Settings gate", () => {
     expect(screen.queryByText("redirect:/")).toBeNull();
   });
 
-  it("puts its stack on the band under the dark header", () => {
+  it("puts its stack on the page's white under the light header", () => {
     withState("ready");
     expect(mockScreenOptions).toHaveBeenCalledWith(
       expect.objectContaining({
-        ...HEADER_MATERIAL_DARK,
-        contentStyle: { backgroundColor: HOME.band },
+        ...HEADER_MATERIAL,
+        contentStyle: { backgroundColor: COLORS.bg },
       }),
     );
   });
 
-  // A standard title (Delete Account) gets an opaque bar in the navigation theme's light card colour unless the bar is
-  // transparent: a light band behind its white title. The large title (Settings) is transparent on its own.
-  it("keeps every screen's bar transparent over the black, the standard-title Delete Account too", () => {
+  it("draws no dark bar: no dark material, the standard-title Delete Account included", () => {
     withState("ready");
     const stack = mockScreenOptions.mock.calls.at(-1)?.[0] as Record<string, unknown>;
-    expect(stack).toMatchObject({ headerTransparent: true, headerShadowVisible: true });
-    expect(stack.headerStyle).toBeUndefined();
+    expect(stack.headerTransparent).toBeUndefined();
+    expect(stack.unstable_nativeProps).toBeUndefined();
     const deleteAccount = mockScreen.mock.calls.find(([name]) => name === "delete-account")?.[1] as Record<
       string,
       unknown
@@ -285,20 +256,13 @@ describe("Settings gate", () => {
     expect(deleteAccount).toEqual({ title: "Delete Account" });
   });
 
-  it("waits on the band, not a white flash, while the session loads", () => {
+  it("waits with the root's dark status bar text while the session loads", () => {
     withState("loading");
-    const ground = screen.UNSAFE_root.findAll(
-      (n) => typeof n.type === "string" && JSON.stringify(n.props.style ?? "").includes(HOME.band),
-    );
-    expect(ground.length).toBeGreaterThan(0);
-    expect(screen.getByText("status:light")).toBeOnTheScreen();
+    expect(screen.getByLabelText("Loading")).toBeOnTheScreen();
+    expect(screen.queryByText("status:light")).toBeNull();
   });
 
-  it("lights the status bar while Settings is in front, and hands it back when a page leaves Settings", () => {
-    withState("ready");
-    expect(screen.getByText("status:light")).toBeOnTheScreen();
-    screen.unmount();
-    mockSegments.mockReturnValue(["templates"]);
+  it("leaves the status bar to the root's dark text", () => {
     withState("ready");
     expect(screen.queryByText("status:light")).toBeNull();
   });

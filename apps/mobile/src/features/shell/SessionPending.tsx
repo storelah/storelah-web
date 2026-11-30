@@ -11,7 +11,7 @@ import { SPACE, useInk } from "@/ui/tokens";
  */
 export function SessionPending() {
   const { error, refetch } = useSession();
-  // On the ink's ground, so Settings (dark) waits on its own black rather than a white flash.
+  // On the ink's ground (the page's white), so a screen waits on its own ground rather than a flash of another.
   const ink = useInk();
   return (
     <View style={[styles.screen, { backgroundColor: ink.bg }]}>
