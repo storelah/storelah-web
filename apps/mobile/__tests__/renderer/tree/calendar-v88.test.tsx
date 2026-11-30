@@ -174,21 +174,45 @@ describe("Expenses' calendar", () => {
     expect(screen.getByTestId("cal-day-2026-11-05-focus")).toBeTruthy();
     expect(screen.getByTestId("cal-day-2026-11-15-aside")).toHaveStyle({ backgroundColor: DATE_MARK.light.asideBg });
     expect(day("2026-11-05").props.accessibilityState).toMatchObject({ selected: true });
-    // Today's number stays SemiBold aside; another picked day's is Medium.
+    // Today's number stays SemiBold aside; 5 November's spending fills its cell, so picked it is SemiBold on the page's
+    // white (round 68; a picked day on an unfilled cell stays Medium).
     expect(within(day("2026-11-15")).getByText("15")).toHaveStyle({ fontFamily: "Geist-SemiBold" });
-    expect(within(day("2026-11-05")).getByText("5")).toHaveStyle({ fontFamily: "Geist-Medium" });
+    expect(fillOf("2026-11-05")).toBeDefined();
+    expect(screen.getByTestId("cal-day-2026-11-05-focus")).toHaveStyle({
+      backgroundColor: DATE_MARK.light.focusOnTint,
+    });
+    expect(within(day("2026-11-05")).getByText("5")).toHaveStyle({ fontFamily: "Geist-SemiBold" });
   });
 
-  test("today set aside on a filled cell sits on the page's own colour", () => {
+  test("on a filled cell: the day in focus a white disc with a blue SemiBold number, today aside no disc (round 68)", () => {
     const spentToday = NOV.map((d) => (d.date === "2026-11-15" ? { ...d, spent: 30 } : d));
     drawCard(OFF_CARD as Record<string, unknown>, {
       ...DATA,
       pages: { ...DATA.pages, "7": { ...novPage, page: { ...novPage.page, days: spentToday } } },
     });
-    fireEvent.press(day("2026-11-05"));
-    expect(screen.getByTestId("cal-day-2026-11-15-aside")).toHaveStyle({
-      backgroundColor: DATE_MARK.light.asideOnTint,
+    // Today in focus on its filled cell: the page's white, never the soft blue on the cyan.
+    expect(screen.getByTestId("cal-day-2026-11-15-focus")).toHaveStyle({
+      backgroundColor: DATE_MARK.light.focusOnTint,
     });
+    expect(within(day("2026-11-15")).getByText("15")).toHaveStyle({
+      color: DATE_MARK.light.focusInk,
+      fontFamily: "Geist-SemiBold",
+    });
+    // 5 November is filled too: picked, it takes the white disc, its number SemiBold in blue.
+    fireEvent.press(day("2026-11-05"));
+    expect(screen.getByTestId("cal-day-2026-11-05-focus")).toHaveStyle({
+      backgroundColor: DATE_MARK.light.focusOnTint,
+    });
+    expect(within(day("2026-11-05")).getByText("5")).toHaveStyle({
+      color: DATE_MARK.light.focusInk,
+      fontFamily: "Geist-SemiBold",
+    });
+    // Today aside on its filled cell: no disc, SemiBold in the step's own ink.
+    expect(screen.queryByTestId("cal-day-2026-11-15-aside")).toBeNull();
+    const step = fillOf("2026-11-15");
+    const ink = light.heat.find((h) => h.fill === step)?.ink;
+    expect(ink).toBeDefined();
+    expect(within(day("2026-11-15")).getByText("15")).toHaveStyle({ color: ink, fontFamily: "Geist-SemiBold" });
   });
 
   test("each day says itself; only days that have come, or have something on them, are buttons", () => {
@@ -468,7 +492,9 @@ describe("To-do's month", () => {
     fireEvent.press(screen.getByTestId("todo-day-sheet-close"));
     expect(screen.queryByTestId("todo-day-sheet")).toBeNull();
     expect(screen.getByTestId("date-2026-11-16-focus")).toBeTruthy();
-    expect(screen.getByTestId("date-2026-11-15-aside")).toHaveStyle({ backgroundColor: DATE_MARK.light.asideOnTint });
+    // Today aside on its shaded cell: no disc (round 68), its number SemiBold in the step's own ink.
+    expect(screen.queryByTestId("date-2026-11-15-aside")).toBeNull();
+    expect(within(date("2026-11-15")).getByText("15")).toHaveStyle({ fontFamily: "Geist-SemiBold" });
   });
 
   test("a tick in the sheet says Done over it, and its Undo there opens the to-do again", async () => {

@@ -3,8 +3,10 @@
 // empty. A date is 500 13/16 and tabular, its line 16 from the cell's top; a day still to come reads in the quiet grey.
 // A fill (the Heatmap's step, To-do's shading) takes the cell, its number in the step's ink. The day in focus (the one
 // picked, else today on the page that holds it) sits on a soft brand disc of 24 pt; while another day is picked, today
-// sits on the grey, or on the page's own colour where its cell is filled. Today's number is SemiBold in every state. No
-// rings, borders or outlines. Activity's dots sit 3 under the date's disc. The key goes one line under the grid.
+// sits on the grey. On a filled cell (board v92, round 68: so two blues never sit on each other) the day in focus is a
+// disc of the page's own colour with its number in the brand's blue, SemiBold, and today aside has no disc, its number
+// SemiBold in the step's own ink. Today's number is SemiBold in every state. No rings, borders or outlines. Activity's
+// dots sit 3 under the date's disc. The key goes one line under the grid.
 //
 // On iOS the board's keyboard focus rings have no touch counterpart, so none are drawn.
 import { useContext } from "react";
@@ -61,20 +63,20 @@ function DateCell({ cell }: { cell: CellSpec }) {
   const marks = useDateMark();
   const onCard = useContext(OnCardContext);
   const { fill, mark } = cell;
-  // Off a card the grey of the board; on a card's grey, or on a fill, the page's own colour.
-  const aside = fill || onCard ? marks.asideOnTint : marks.asideBg;
-  const disc = mark === "focus" ? marks.focusBg : mark === "aside" ? aside : null;
+  // Off a card the grey of the board; on a card's grey, the page's own colour; on a fill, none (round 68).
+  const aside = fill ? null : onCard ? marks.asideOnTint : marks.asideBg;
+  const disc = mark === "focus" ? (fill ? marks.focusOnTint : marks.focusBg) : mark === "aside" ? aside : null;
   const ink =
     mark === "focus"
       ? marks.focusInk
-      : mark === "aside"
+      : mark === "aside" && !fill
         ? marks.asideInk
         : fill
           ? fill.ink
           : cell.later
             ? SECONDARY_TEXT
             : COLORS.ink;
-  const font = cell.today ? FONTS.semibold : FONTS.medium;
+  const font = cell.today || (mark === "focus" && fill) ? FONTS.semibold : FONTS.medium;
   const inner = (
     <>
       {disc ? (
