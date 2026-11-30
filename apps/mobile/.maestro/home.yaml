@@ -1,7 +1,8 @@
-# Home, the screen sign-in lands on (the Templates board's v88): the Shelf. The wordmark with Ask AI on its row, the
-# reminders line ("You have 6 new reminders today"), one poster per app and the Templates tile last, then Recently added.
-# Ask AI opens the choice of AIs; the reminders line opens Notifications on Today; a poster opens its app's page; the
-# Templates tile opens the Templates page, whose back comes to Home; Recently added says how long ago each row was added.
+# Home, the screen sign-in lands on (the Templates board's v88): the Shelf. The wordmark with the profile button on its
+# row, the reminders line ("You have 6 new reminders today"), one poster per app and the Templates tile last, then
+# Recently added. The profile button opens Settings; the reminders line opens Notifications on Today; a poster opens
+# its app's page; the Templates tile opens the Templates page, whose back comes to Home; Recently added says how long
+# ago each row was added.
 appId: com.storelah.app
 name: Home's Shelf
 tags: [home]
@@ -24,7 +25,7 @@ tags: [home]
 - assertVisible:
     id: "home-wordmark"
 - assertVisible:
-    id: "home-ask-ai"
+    id: "home-profile"
 - extendedWaitUntil:
     visible:
       id: "home-reminders-line"
@@ -34,16 +35,19 @@ tags: [home]
 - assertNotVisible:
     id: "home-apps-error"
 - takeScreenshot: SIM-HOME-shelf
-# Ask AI: the choice of AIs, closed again.
+# The profile button: Settings, on the page's white, and back to Home.
 - tapOn:
-    id: "home-ask-ai"
+    id: "home-profile"
 - extendedWaitUntil:
-    visible: "Pick the AI you want to ask."
+    visible:
+      id: "settings-screen"
     timeout: 10000
-- takeScreenshot: SIM-HOME-ask-ai
-- tapOn:
-    id: "ask-ai-close"
-- waitForAnimationToEnd
+- takeScreenshot: SIM-HOME-settings
+- tapOn: "Back"
+- extendedWaitUntil:
+    visible:
+      id: "home-apps-page"
+    timeout: 10000
 # The reminders line: Notifications, on Today.
 - tapOn:
     id: "home-reminders-line"

@@ -1,5 +1,5 @@
 // Home, the first screen after sign-in (app/(tabs)/apps/index.tsx), built to `poc.html` homeInner (round 46). Home opens
-// on the Shelf (./AppsPage.tsx): one white page with the wordmark and Ask AI, the reminders line, a poster per app, the
+// on the Shelf (./AppsPage.tsx): one white page with the wordmark and the profile button, the reminders line, a poster per app, the
 // shelf's dots and Recently added. A poster opens its app's page (a route). One app's Home page can still be shown in
 // Home's place, one app at a time, though no tap reaches it now (v88): a capture decided for an app selects it. Its app
 // half (TopSheet: a back button and the app's name, its cards and "Open") sits over its Entries half (TodayCard: its
