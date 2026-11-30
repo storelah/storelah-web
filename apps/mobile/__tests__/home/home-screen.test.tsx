@@ -10,7 +10,7 @@ import { SafeAreaProvider } from "react-native-safe-area-context";
 
 import { NEEDS_NOTICE, type CaptureCard } from "@storelah/shared/capture/queue-core";
 
-import { HomeScreen } from "@/features/home/HomeScreen";
+import { HomeScreen, SHELF_END_SLACK } from "@/features/home/HomeScreen";
 import { treeStore } from "@/renderer/tree/store";
 import { qk } from "@/lib/api/queries/keys";
 import { useDockStore } from "@/store/dock";
@@ -477,28 +477,28 @@ describe("Home", () => {
     expect(screen.queryByTestId("home-open")).toBeNull();
     expect(screen.queryByTestId("home-back")).toBeNull();
     expect(screen.queryByText("Entries")).toBeNull();
-    // One poster an app, then Add an app; a dot each.
+    // One poster an app, then the Templates tile; a dot each.
     expect(screen.getByTestId("home-poster-money")).toBeOnTheScreen();
     expect(screen.getByTestId("home-poster-todos")).toBeOnTheScreen();
     const dots = within(screen.getByTestId("home-shelf-dots"));
-    expect(dots.getAllByRole("tab").map((t) => t.props.accessibilityLabel)).toEqual(["Money", "To-dos", "Add an app"]);
-    // "Open" on a poster pushes that app's Home page.
+    expect(dots.getAllByRole("tab").map((t) => t.props.accessibilityLabel)).toEqual(["Money", "To-dos", "Templates"]);
+    // A poster opens the app's page (v88): Home stays on the Shelf, and no tap reaches the app's Home page.
     act(() => {
-      fireEvent(screen.getByRole("button", { name: "Open Money" }), "accessibilityAction", {
+      fireEvent(screen.getByTestId("home-poster-money"), "accessibilityAction", {
         nativeEvent: { actionName: "activate" },
       });
     });
-    expect(useHomeStore.getState()).toMatchObject({ slug: "money", appsPage: false });
-    expect(screen.getByTestId("home-title")).toHaveTextContent("Money");
-    expect(screen.getByTestId("home-back")).toBeOnTheScreen();
+    expect(mockPush).toHaveBeenLastCalledWith("/apps/money");
+    expect(useHomeStore.getState()).toMatchObject({ appsPage: true });
+    expect(screen.queryByTestId("home-back")).toBeNull();
   });
 
-  it("starts each account on its apps page, and a new app selected lands on that app", () => {
+  it("starts each account on its apps page, and an app selected lands on that app", () => {
     act(() => useHomeStore.getState().reset());
     expect(useHomeStore.getState()).toMatchObject({ slug: null, appsPage: true });
     show();
     expect(screen.getByTestId("home-wordmark")).toBeOnTheScreen();
-    // Setup's landing (SetupRunner) selects the new app: Home is on it, not on the apps page.
+    // Only the capture flow selects an app (a capture decided for it; setup's Start lands on the Shelf): Home is on it.
     act(() => useHomeStore.getState().select("todos"));
     expect(useHomeStore.getState().appsPage).toBe(false);
     expect(screen.getByTestId("home-title")).toHaveTextContent("To-dos");
@@ -537,20 +537,20 @@ describe("Home", () => {
     const apps = client?.getQueryData<{ apps: { slug: string }[] }>(qk.apps)?.apps ?? [];
     act(() => client?.setQueryData(qk.apps, { apps: apps.filter((a) => a.slug !== "todos") }));
     await waitFor(() => expect(screen.getByTestId("home-title")).toHaveTextContent("Money"));
-    // Back on the Shelf, one poster and the Add poster.
+    // Back on the Shelf, one poster and the Templates tile.
     back();
     expect(screen.queryByTestId("home-poster-todos")).toBeNull();
     const dots = within(screen.getByTestId("home-shelf-dots"));
-    expect(dots.getAllByRole("tab").map((t) => t.props.accessibilityLabel)).toEqual(["Money", "Add an app"]);
+    expect(dots.getAllByRole("tab").map((t) => t.props.accessibilityLabel)).toEqual(["Money", "Templates"]);
   });
 
-  it("with no apps Home is the Shelf alone: the Add poster, no pill, no dots and no list", async () => {
+  it("with no apps Home is the Shelf alone: the Templates tile, no reminders line, no dots and no list", async () => {
     show();
     act(() => client?.setQueryData(qk.apps, { apps: [] }));
     await waitFor(() => expect(screen.getByTestId("home-apps-page")).toBeOnTheScreen());
     expect(screen.queryByTestId("home-pager")).toBeNull();
-    expect(screen.getByRole("button", { name: "Add an app" })).toBeOnTheScreen();
-    expect(screen.queryByTestId("messages")).toBeNull();
+    expect(screen.getByRole("button", { name: "Templates, ready-made apps" })).toBeOnTheScreen();
+    expect(screen.queryByTestId("home-reminders-line")).toBeNull();
     expect(screen.queryByTestId("home-shelf-dots")).toBeNull();
     expect(screen.queryByTestId(/^home-poster-/)).toBeNull();
     expect(screen.queryByText("Recently added")).toBeNull();
@@ -1350,6 +1350,55 @@ describe("To-do's Recently added", () => {
       ),
     });
   }
+
+  it("on the Shelf, shows six more each time its scroll comes to the end, not again while it stays there", async () => {
+    useHomeStore.setState({ appsPage: true });
+    showTodo({ personalRows: false });
+    // Fourteen to-dos in Work, newest first.
+    const many = Array.from({ length: 14 }, (_, i) =>
+      row(
+        `w${i + 1}`,
+        { what: `To-do ${i + 1}` },
+        new Date(Date.parse("2026-10-16T01:50:00.000Z") - i * 60_000).toISOString(),
+      ),
+    );
+    act(() => {
+      // The Shelf reads what each app lists from the apps' own config.
+      client?.setQueryData(qk.apps, {
+        apps: [
+          {
+            ...app("todo", "To-do", "check"),
+            config: { layout: { lists: ["work", "personal"], home: { recent: { title: "what", due: "date" } } } },
+            collections: [work, personal],
+          },
+        ],
+      });
+      client?.setQueryData(newest("c-work"), { pages: [{ rows: many, nextCursor: null }], pageParams: [null] });
+      client?.setQueryData(newest("c-personal"), { pages: [{ rows: [], nextCursor: null }], pageParams: [null] });
+    });
+    const shown = () => screen.queryAllByTestId(/^home-recent-w\d+$/).length;
+    const scrollTo = (y: number) =>
+      fireEvent.scroll(screen.getByTestId("home-shelf-page"), {
+        nativeEvent: { contentOffset: { y }, contentSize: { height: 1600 }, layoutMeasurement: { height: 852 } },
+      });
+    await waitFor(() => expect(shown()).toBe(6));
+    expect(screen.getByTestId("home-recent-more")).toBeOnTheScreen();
+    // Short of the end by more than the slack: nothing more.
+    scrollTo(1600 - 852 - SHELF_END_SLACK - 1);
+    expect(shown()).toBe(6);
+    // Within the slack of the end: six more.
+    scrollTo(1600 - 852 - SHELF_END_SLACK);
+    expect(shown()).toBe(12);
+    // Still at the end (the bounce, a second event): no more.
+    scrollTo(1600 - 852);
+    expect(shown()).toBe(12);
+    // Away and back: the rest.
+    scrollTo(200);
+    expect(shown()).toBe(12);
+    scrollTo(1600 - 852);
+    expect(shown()).toBe(14);
+    expect(screen.queryByTestId("home-recent-more")).toBeNull();
+  });
 
   it("lists both lists newest added first: each title, how long ago, and when it's due with its time", () => {
     showTodo();

@@ -1,11 +1,9 @@
-# Home, the screen sign-in lands on (the Templates board, round 44): its apps page first (the wordmark and one round ›,
-# Messages on a grey panel, each app as a card and the Add tile), then one page per app (its name, the cards on one
-# sideways pager, the dots and "Open") over Entries on a torn receipt. Sideways swipes on an app's cards page
-# between apps, ‹ › and the dots step, "Open" opens the app full screen, the count goes to Data, and the Apps button goes
-# back to Home's apps page from anywhere (`poc.html` tab-apps: from an app, and on Home too). The pager ends at the last
-# app. Back on the apps page, the Add tile opens the Templates page, whose back comes to Home.
+# Home, the screen sign-in lands on (the Templates board's v88): the Shelf. The wordmark with Ask AI on its row, the
+# reminders line ("You have 6 new reminders today"), one poster per app and the Templates tile last, then Recently added.
+# Ask AI opens the choice of AIs; the reminders line opens Notifications on Today; a poster opens its app's page; the
+# Templates tile opens the Templates page, whose back comes to Home; Recently added says how long ago each row was added.
 appId: com.storelah.app
-name: Home pages through apps
+name: Home's Shelf
 tags: [home]
 ---
 - tapOn:
@@ -15,22 +13,10 @@ tags: [home]
 - runFlow:
     when:
       notVisible:
-        id: "home-scroll"
+        id: "home-apps-page"
     commands:
       - tapOn:
           id: "tab-apps"
-- extendedWaitUntil:
-    visible:
-      id: "home-dots"
-    timeout: 30000
-- assertVisible:
-    id: "home-sheet"
-- assertVisible:
-    id: "home-title"
-# Apps lands on Home's apps page, where Home opens: its own dot, first in the dots, keeps it there.
-- tapOn:
-    id: "home-apps-dot"
-- waitForAnimationToEnd
 - extendedWaitUntil:
     visible:
       id: "home-apps-page"
@@ -38,108 +24,63 @@ tags: [home]
 - assertVisible:
     id: "home-wordmark"
 - assertVisible:
-    id: "home-apps-panel"
+    id: "home-ask-ai"
+- extendedWaitUntil:
+    visible:
+      id: "home-reminders-line"
+    timeout: 30000
 - assertVisible:
-    id: "messages-tile"
-- assertVisible:
-    id: "home-app-card-.*"
-- assertNotVisible:
-    id: "home-open"
+    id: "home-poster-.*"
 - assertNotVisible:
     id: "home-apps-error"
-- takeScreenshot: SIM-HOME-apps
-# › to the first app.
+- takeScreenshot: SIM-HOME-shelf
+# Ask AI: the choice of AIs, closed again.
 - tapOn:
-    id: "home-next"
+    id: "home-ask-ai"
+- extendedWaitUntil:
+    visible: "Pick the AI you want to ask."
+    timeout: 10000
+- takeScreenshot: SIM-HOME-ask-ai
+- tapOn:
+    id: "ask-ai-close"
 - waitForAnimationToEnd
+# The reminders line: Notifications, on Today.
+- tapOn:
+    id: "home-reminders-line"
+- extendedWaitUntil:
+    visible: "Coming up"
+    timeout: 30000
+- tapOn:
+    id: "tab-apps"
 - extendedWaitUntil:
     visible:
-      id: "home-today"
-    timeout: 30000
-# The newest app is the Expenses mobile-e2e-seed.ts sets up: Today, then Daily spending.
-- assertVisible: "(left|over) today"
-- assertVisible: "Daily spending"
-- takeScreenshot: SIM-HOME-first
-# A swipe to the left on the cards moves to the next app, whose Entries load.
-- swipe:
-    start: 85%, 30%
-    end: 15%, 30%
-    duration: 400
-- waitForAnimationToEnd
-- extendedWaitUntil:
-    visible:
-      id: "home-today"
-    timeout: 30000
-- takeScreenshot: SIM-HOME-next
-# ‹ steps back, › steps on.
+      id: "home-apps-page"
+    timeout: 10000
+# The first poster: its app's page; the Apps tab comes back to the Shelf.
 - tapOn:
-    id: "home-prev"
-- waitForAnimationToEnd
-- tapOn:
-    id: "home-next"
-- waitForAnimationToEnd
-- assertVisible:
-    id: "home-today-all"
-- tapOn:
-    id: "home-open"
+    id: "home-poster-.*"
+    index: 0
 - extendedWaitUntil:
     visible:
       id: "app-bar"
     timeout: 30000
-# Apps from the app: back to Home, on its apps page.
+- takeScreenshot: SIM-HOME-app
 - tapOn:
     id: "tab-apps"
 - extendedWaitUntil:
     visible:
       id: "home-apps-page"
     timeout: 10000
-- assertNotVisible:
-    id: "home-open"
-# Apps on Home, from an app's page of the pager: the pager goes back to the apps page.
-- tapOn:
-    id: "home-next"
-- waitForAnimationToEnd
-- assertVisible:
-    id: "home-open"
-- tapOn:
-    id: "tab-apps"
-- waitForAnimationToEnd
-- assertVisible:
-    id: "home-apps-page"
-- assertNotVisible:
-    id: "home-open"
-# On to the last app: › greys there, with no page after it.
-- repeat:
-    while:
-      visible:
-        id: "home-next"
-        enabled: true
-    times: 30
-    commands:
-      - tapOn:
-          id: "home-next"
-      - waitForAnimationToEnd
-- assertVisible:
-    id: "home-open"
-- assertNotVisible: "New app"
-# Back to the apps page by its dot; its Add card, under the apps' cards, opens the Templates page.
-- tapOn:
-    id: "home-apps-dot"
-- waitForAnimationToEnd
-- extendedWaitUntil:
-    visible:
-      id: "home-apps-page"
-    timeout: 10000
-- assertNotVisible:
-    id: "home-today"
+# The Templates tile, last on the shelf: the Templates page, whose back comes to Home.
 - scrollUntilVisible:
     element:
-      id: "home-add-app"
-    direction: DOWN
+      id: "home-templates-tile"
+    direction: RIGHT
     centerElement: true
-    timeout: 20000
+    # mobile-e2e-seed.ts gives the account 21 apps: 20 s of swipes reach about the 18th poster.
+    timeout: 60000
 - tapOn:
-    id: "home-add-app"
+    id: "home-templates-tile"
 - extendedWaitUntil:
     visible:
       id: "templates-card-.*"
@@ -149,8 +90,15 @@ tags: [home]
     id: "templates-back"
 - extendedWaitUntil:
     visible:
-      id: "home-add-app"
+      id: "home-apps-page"
     timeout: 10000
+# Recently added: the app and how long ago, in words.
+- scrollUntilVisible:
+    element: "Recently added"
+    direction: DOWN
+    timeout: 20000
+- assertVisible: ".* · .* ago|.* · Just now|.* · Yesterday"
+- takeScreenshot: SIM-HOME-recent
 # Back up to the header, where the next flows step from.
 - scrollUntilVisible:
     element:

@@ -35,7 +35,7 @@ exports[`FloatingTabBar is light blurred glass on iOS (snapshot) 1`] = `
         [
           {
             "borderCurve": "continuous",
-            "borderRadius": 999,
+            "borderRadius": 24,
             "borderWidth": 0.5,
             "boxShadow": "0 8px 24px rgba(0, 0, 0, 0.08)",
             "height": 64,
@@ -45,7 +45,7 @@ exports[`FloatingTabBar is light blurred glass on iOS (snapshot) 1`] = `
             "top": 0,
           },
           {
-            "borderColor": "rgba(0, 0, 0, 0.05)",
+            "borderColor": "#e5e5e8",
           },
           false,
         ]
@@ -56,7 +56,7 @@ exports[`FloatingTabBar is light blurred glass on iOS (snapshot) 1`] = `
         style={
           {
             "borderCurve": "continuous",
-            "borderRadius": 999,
+            "borderRadius": 24,
             "bottom": 0,
             "left": 0,
             "overflow": "hidden",
@@ -110,7 +110,7 @@ exports[`FloatingTabBar is light blurred glass on iOS (snapshot) 1`] = `
                 "top": 0,
               },
               {
-                "backgroundColor": "rgba(236, 236, 240, 0.86)",
+                "backgroundColor": "rgba(246, 246, 247, 0.92)",
               },
             ]
           }
@@ -173,7 +173,7 @@ exports[`FloatingTabBar is light blurred glass on iOS (snapshot) 1`] = `
               "justifyContent": "center",
             },
             {
-              "backgroundColor": "rgba(255, 255, 255, 0.6)",
+              "backgroundColor": "transparent",
             },
             false,
           ]
@@ -185,17 +185,17 @@ exports[`FloatingTabBar is light blurred glass on iOS (snapshot) 1`] = `
         >
           <RNSVGSvgView
             align="xMidYMid"
-            bbHeight={22}
-            bbWidth={22}
-            fill="none"
+            bbHeight={24}
+            bbWidth={24}
+            fill="#0a0a0a"
             focusable={false}
-            height={22}
+            height={24}
             meetOrSlice={0}
             minX={0}
             minY={0}
             stroke="#0a0a0a"
             strokeLinejoin="round"
-            strokeWidth={2}
+            strokeWidth={1.5}
             style={
               [
                 {
@@ -204,17 +204,22 @@ exports[`FloatingTabBar is light blurred glass on iOS (snapshot) 1`] = `
                 },
                 {
                   "flex": 0,
-                  "height": 22,
-                  "width": 22,
+                  "height": 24,
+                  "width": 24,
                 },
               ]
             }
             vbHeight={24}
             vbWidth={24}
-            width={22}
+            width={24}
           >
             <RNSVGGroup
-              fill={null}
+              fill={
+                {
+                  "payload": 4278848010,
+                  "type": 0,
+                }
+              }
               propList={
                 [
                   "fill",
@@ -230,7 +235,7 @@ exports[`FloatingTabBar is light blurred glass on iOS (snapshot) 1`] = `
                 }
               }
               strokeLinejoin={1}
-              strokeWidth={2}
+              strokeWidth={1.5}
             >
               <RNSVGRect
                 fill={
@@ -346,8 +351,7 @@ exports[`FloatingTabBar is light blurred glass on iOS (snapshot) 1`] = `
             [
               {
                 "alignItems": "center",
-                "backgroundColor": "#ffffff",
-                "boxShadow": "0 2px 8px rgba(0, 0, 0, 0.1)",
+                "backgroundColor": "#185aff",
                 "justifyContent": "center",
               },
               {
@@ -366,7 +370,7 @@ exports[`FloatingTabBar is light blurred glass on iOS (snapshot) 1`] = `
               align="xMidYMid"
               bbHeight={44}
               bbWidth={44}
-              fill="#0a0a0a"
+              fill="#ffffff"
               focusable={false}
               height={44}
               meetOrSlice={0}
@@ -392,7 +396,7 @@ exports[`FloatingTabBar is light blurred glass on iOS (snapshot) 1`] = `
               <RNSVGGroup
                 fill={
                   {
-                    "payload": 4278848010,
+                    "payload": 4294967295,
                     "type": 0,
                   }
                 }
@@ -515,7 +519,7 @@ exports[`FloatingTabBar is light blurred glass on iOS (snapshot) 1`] = `
               "justifyContent": "center",
             },
             {
-              "backgroundColor": "rgba(255, 255, 255, 0.6)",
+              "backgroundColor": "transparent",
             },
             false,
           ]
@@ -527,18 +531,18 @@ exports[`FloatingTabBar is light blurred glass on iOS (snapshot) 1`] = `
         >
           <RNSVGSvgView
             align="xMidYMid"
-            bbHeight={22}
-            bbWidth={22}
+            bbHeight={24}
+            bbWidth={24}
             fill="none"
             focusable={false}
-            height={22}
+            height={24}
             meetOrSlice={0}
             minX={0}
             minY={0}
-            stroke="#a1a1aa"
+            stroke="#6b6b73"
             strokeLinecap="round"
             strokeLinejoin="round"
-            strokeWidth={1.7}
+            strokeWidth={1.5}
             style={
               [
                 {
@@ -547,14 +551,14 @@ exports[`FloatingTabBar is light blurred glass on iOS (snapshot) 1`] = `
                 },
                 {
                   "flex": 0,
-                  "height": 22,
-                  "width": 22,
+                  "height": 24,
+                  "width": 24,
                 },
               ]
             }
             vbHeight={24}
             vbWidth={24}
-            width={22}
+            width={24}
           >
             <RNSVGGroup
               fill={null}
@@ -569,13 +573,13 @@ exports[`FloatingTabBar is light blurred glass on iOS (snapshot) 1`] = `
               }
               stroke={
                 {
-                  "payload": 4288782762,
+                  "payload": 4285229939,
                   "type": 0,
                 }
               }
               strokeLinecap={1}
               strokeLinejoin={1}
-              strokeWidth={1.7}
+              strokeWidth={1.5}
             >
               <RNSVGPath
                 d="M15.5 18a3.5 3.5 0 0 1-7 0"
@@ -639,7 +643,7 @@ exports[`FloatingTabBar is opaque under Reduce Transparency, and follows the set
         [
           {
             "borderCurve": "continuous",
-            "borderRadius": 999,
+            "borderRadius": 24,
             "borderWidth": 0.5,
             "boxShadow": "0 8px 24px rgba(0, 0, 0, 0.08)",
             "height": 64,
@@ -649,10 +653,10 @@ exports[`FloatingTabBar is opaque under Reduce Transparency, and follows the set
             "top": 0,
           },
           {
-            "borderColor": "rgba(0, 0, 0, 0.05)",
+            "borderColor": "#e5e5e8",
           },
           {
-            "backgroundColor": "#ececf0",
+            "backgroundColor": "#f6f6f7",
           },
         ]
       }
@@ -713,7 +717,7 @@ exports[`FloatingTabBar is opaque under Reduce Transparency, and follows the set
               "justifyContent": "center",
             },
             {
-              "backgroundColor": "rgba(255, 255, 255, 0.6)",
+              "backgroundColor": "transparent",
             },
             false,
           ]
@@ -725,17 +729,17 @@ exports[`FloatingTabBar is opaque under Reduce Transparency, and follows the set
         >
           <RNSVGSvgView
             align="xMidYMid"
-            bbHeight={22}
-            bbWidth={22}
-            fill="none"
+            bbHeight={24}
+            bbWidth={24}
+            fill="#0a0a0a"
             focusable={false}
-            height={22}
+            height={24}
             meetOrSlice={0}
             minX={0}
             minY={0}
             stroke="#0a0a0a"
             strokeLinejoin="round"
-            strokeWidth={2}
+            strokeWidth={1.5}
             style={
               [
                 {
@@ -744,17 +748,22 @@ exports[`FloatingTabBar is opaque under Reduce Transparency, and follows the set
                 },
                 {
                   "flex": 0,
-                  "height": 22,
-                  "width": 22,
+                  "height": 24,
+                  "width": 24,
                 },
               ]
             }
             vbHeight={24}
             vbWidth={24}
-            width={22}
+            width={24}
           >
             <RNSVGGroup
-              fill={null}
+              fill={
+                {
+                  "payload": 4278848010,
+                  "type": 0,
+                }
+              }
               propList={
                 [
                   "fill",
@@ -770,7 +779,7 @@ exports[`FloatingTabBar is opaque under Reduce Transparency, and follows the set
                 }
               }
               strokeLinejoin={1}
-              strokeWidth={2}
+              strokeWidth={1.5}
             >
               <RNSVGRect
                 fill={
@@ -886,8 +895,7 @@ exports[`FloatingTabBar is opaque under Reduce Transparency, and follows the set
             [
               {
                 "alignItems": "center",
-                "backgroundColor": "#ffffff",
-                "boxShadow": "0 2px 8px rgba(0, 0, 0, 0.1)",
+                "backgroundColor": "#185aff",
                 "justifyContent": "center",
               },
               {
@@ -906,7 +914,7 @@ exports[`FloatingTabBar is opaque under Reduce Transparency, and follows the set
               align="xMidYMid"
               bbHeight={44}
               bbWidth={44}
-              fill="#0a0a0a"
+              fill="#ffffff"
               focusable={false}
               height={44}
               meetOrSlice={0}
@@ -932,7 +940,7 @@ exports[`FloatingTabBar is opaque under Reduce Transparency, and follows the set
               <RNSVGGroup
                 fill={
                   {
-                    "payload": 4278848010,
+                    "payload": 4294967295,
                     "type": 0,
                   }
                 }
@@ -1055,7 +1063,7 @@ exports[`FloatingTabBar is opaque under Reduce Transparency, and follows the set
               "justifyContent": "center",
             },
             {
-              "backgroundColor": "rgba(255, 255, 255, 0.6)",
+              "backgroundColor": "transparent",
             },
             false,
           ]
@@ -1067,18 +1075,18 @@ exports[`FloatingTabBar is opaque under Reduce Transparency, and follows the set
         >
           <RNSVGSvgView
             align="xMidYMid"
-            bbHeight={22}
-            bbWidth={22}
+            bbHeight={24}
+            bbWidth={24}
             fill="none"
             focusable={false}
-            height={22}
+            height={24}
             meetOrSlice={0}
             minX={0}
             minY={0}
-            stroke="#a1a1aa"
+            stroke="#6b6b73"
             strokeLinecap="round"
             strokeLinejoin="round"
-            strokeWidth={1.7}
+            strokeWidth={1.5}
             style={
               [
                 {
@@ -1087,14 +1095,14 @@ exports[`FloatingTabBar is opaque under Reduce Transparency, and follows the set
                 },
                 {
                   "flex": 0,
-                  "height": 22,
-                  "width": 22,
+                  "height": 24,
+                  "width": 24,
                 },
               ]
             }
             vbHeight={24}
             vbWidth={24}
-            width={22}
+            width={24}
           >
             <RNSVGGroup
               fill={null}
@@ -1109,13 +1117,13 @@ exports[`FloatingTabBar is opaque under Reduce Transparency, and follows the set
               }
               stroke={
                 {
-                  "payload": 4288782762,
+                  "payload": 4285229939,
                   "type": 0,
                 }
               }
               strokeLinecap={1}
               strokeLinejoin={1}
-              strokeWidth={1.7}
+              strokeWidth={1.5}
             >
               <RNSVGPath
                 d="M15.5 18a3.5 3.5 0 0 1-7 0"

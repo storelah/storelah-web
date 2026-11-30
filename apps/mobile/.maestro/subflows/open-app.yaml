@@ -2,36 +2,29 @@
 appId: com.storelah.app
 ---
 - runFlow: home-top.yaml
-# Home's pager, stepped to the app: its dot is the selected one. From the apps page home-top leaves it on, on with ›
-# (and back with ‹ should it ever pass the app). The pager ends at the last app: › stops there.
-- repeat:
-    while:
+# The app's poster on the Shelf (v88: the whole poster opens the app's page), scrolled into view along the shelf. Home
+# keeps the shelf where it was left (Home's flow leaves it at the Templates tile, past every poster), so when the poster
+# is not to the right, it is looked for back to the left.
+- scrollUntilVisible:
+    element:
+      id: "home-poster-${SLUG}"
+    direction: RIGHT
+    centerElement: true
+    timeout: 30000
+    optional: true
+- runFlow:
+    when:
       notVisible:
-        id: "home-app-${SLUG}"
-        selected: true
-    times: 30
+        id: "home-poster-${SLUG}"
     commands:
-      - tapOn:
-          id: "home-next"
-      - waitForAnimationToEnd
-      - runFlow:
-          when:
-            notVisible:
-              id: "home-next"
-              enabled: true
-          commands:
-            - repeat:
-                while:
-                  notVisible:
-                    id: "home-app-${SLUG}"
-                    selected: true
-                times: 30
-                commands:
-                  - tapOn:
-                      id: "home-prev"
-                  - waitForAnimationToEnd
+      - scrollUntilVisible:
+          element:
+            id: "home-poster-${SLUG}"
+          direction: LEFT
+          centerElement: true
+          timeout: 60000
 - tapOn:
-    id: "home-open"
+    id: "home-poster-${SLUG}"
 - extendedWaitUntil:
     visible:
       id: "app-bar"

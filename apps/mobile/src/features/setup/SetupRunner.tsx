@@ -1,5 +1,6 @@
 // A template's setup (docs/architecture/template-foundation.md section 7): one route per step, its screen by its kind, its
-// words from config. "Start" sends the answers, and the server checks them again and makes the app, then Home opens on it.
+// words from config. "Start" sends the answers, and the server checks them again and makes the app, then Home opens on its
+// Shelf, the new app's poster on it.
 import { useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "expo-router";
 import { useEffect, useMemo, useState } from "react";
@@ -42,7 +43,9 @@ export function SetupRunner({ slug, stepId }: { slug: string; stepId: string }) 
   const begin = draft.begin;
   const start = useTemplateSetup(slug);
   const [error, setError] = useState("");
-  const select = useHomeStore((s) => s.select);
+  // Start lands on Home's Shelf, the new app's poster on it (Expenses' README, "Template page → setup → Home"; `poc.html`
+  // startApp: stack home): never on the retired app Home page.
+  const selectAppsPage = useHomeStore((s) => s.selectAppsPage);
   const client = useQueryClient();
   const today = useMemo(() => localToday(), []);
 
@@ -185,16 +188,16 @@ export function SetupRunner({ slug, stepId }: { slug: string; stepId: string }) 
         start.mutate(
           { answers, clientKey: draft.clientKey },
           {
-            onSuccess: (made) => {
+            onSuccess: () => {
               haptic.success();
-              select(made.slug);
+              selectAppsPage();
               router.dismissTo(LINKS.home);
             },
             onError: async (e) => {
-              // Already set up (a second Start, a deep link): theirs opens instead of a second one.
+              // Already set up (a second Start, a deep link): the Shelf, where theirs is, instead of a second one.
               const yours = e instanceof ApiFailure && e.status === 409 ? await yoursNow(client, slug) : null;
               if (yours) {
-                select(yours.slug);
+                selectAppsPage();
                 router.dismissTo(LINKS.home);
                 return;
               }

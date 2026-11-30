@@ -1,5 +1,11 @@
 import { createContext, useContext, type ReactNode } from "react";
-import { StyleSheet, Text as RNText, type TextProps as RNTextProps, type TextStyle } from "react-native";
+import {
+  StyleSheet,
+  Text as RNText,
+  useWindowDimensions,
+  type TextProps as RNTextProps,
+  type TextStyle,
+} from "react-native";
 
 import { useDisplayPrefs } from "./display-prefs";
 import { FONTS, TEXT, TEXT_TONE, textColor, useAppTheme, useInk, type TextRole, type Tone } from "./tokens";
@@ -46,6 +52,17 @@ export function CapTextScale({ max = TEXT_SCALE_CAP, children }: { max?: number;
 }
 
 /**
+ * How many times its size a house Text here is drawn under Dynamic Type: the system's font scale, held to the
+ * CapTextScale around it. React Native scales a Text's fontSize and lineHeight by it, so a view placed against the words
+ * (a drawn underline) scales its offsets by it too.
+ */
+export function useTextScale(): number {
+  const { fontScale } = useWindowDimensions();
+  const cap = useContext(ScaleCap);
+  return cap ? Math.min(fontScale, cap) : fontScale;
+}
+
+/**
  * Text with the house variants. Dynamic Type stays on (up to TEXT_SCALE_CAP inside CapTextScale); titles and headings
  * are announced as headers. Tones are held to 4.5:1 on the page (`textColor`), step up under Increase Contrast, and
  * Geist steps up a weight under Bold Text.
@@ -55,7 +72,12 @@ export function Text({ variant = "body", tone, tabular, system, style, ...rest }
   const ink = useInk();
   const { increaseContrast, boldText } = useDisplayPrefs();
   const cap = useContext(ScaleCap);
-  const isHeader = variant === "display" || variant === "title" || variant === "heading";
+  const isHeader =
+    variant === "display" ||
+    variant === "title" ||
+    variant === "heading" ||
+    variant === "title2" ||
+    variant === "sectionHeading";
   const composed = [
     TEXT[variant],
     system && (TEXT[variant].fontFamily === FONTS.regular ? styles.systemRegular : styles.systemStrong),

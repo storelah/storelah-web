@@ -29,6 +29,32 @@ export function useClaudeConnected(enabled = true) {
   return claudeConnections(data?.connections);
 }
 
+/**
+ * Disconnect Claude: the one connection ended through the existing route, or, with several, Connected AIs opened to
+ * pick. `onDone` runs once it's ended (or the page is opened), `onError` with the reason when it fails.
+ */
+export function useDisconnectClaude(onDone: () => void, onError: (reason: string) => void) {
+  const router = useRouter();
+  const connected = useClaudeConnected();
+  const disconnect = useDisconnect();
+  const say = useFlowToast((s) => s.say);
+  return () => {
+    if (connected.length > 1) {
+      onDone();
+      router.push(LINKS.connectedAis);
+      return;
+    }
+    if (!connected[0]) return;
+    disconnect.mutate(connected[0].clientId, {
+      onSuccess: () => {
+        onDone();
+        say("Claude disconnected");
+      },
+      onError: (e) => onError(failureText(e)),
+    });
+  };
+}
+
 export function ConnectSheet({
   name,
   changes = "your numbers",
@@ -41,30 +67,14 @@ export function ConnectSheet({
   canEdit: boolean;
   onClose: () => void;
 }) {
-  const router = useRouter();
   const connected = useClaudeConnected();
-  const disconnect = useDisconnect();
-  const say = useFlowToast((s) => s.say);
   const [error, setError] = useState("");
   const on = connected.length > 0;
   const words =
     on && connected.every(readsOnly)
       ? `Claude can read your ${name}.`
       : `Claude can read your ${name} and change ${changes} when you ask.`;
-  const off = () => {
-    if (connected.length > 1) {
-      onClose();
-      router.push(LINKS.connectedAis);
-      return;
-    }
-    disconnect.mutate(connected[0].clientId, {
-      onSuccess: () => {
-        onClose();
-        say("Claude disconnected");
-      },
-      onError: (e) => setError(failureText(e)),
-    });
-  };
+  const off = useDisconnectClaude(onClose, setError);
   return (
     <Drawer title={on ? "Claude connected" : "Connect Claude"} onClose={onClose} closes={false} testID="connect-sheet">
       <Text style={styles.words} testID="connect-words">

@@ -1,6 +1,6 @@
-# Home, in the Apps tab, on its apps page: Apps always goes there (`poc.html` tab-apps): from an open app it pops back to
-# Home, from Notifications the tab comes back on Home, and on Home the pager goes to its apps page. So: show the tab,
-# and tap once more if an app was left open there.
+# Home, in the Apps tab, on its Shelf: Apps always goes there (`poc.html` tab-apps): from an open app it pops back to
+# Home, from Notifications the tab comes back on Home, and from an app's Home page it goes back to the Shelf. So: show
+# the tab, and tap once more if an app was left open there.
 # Every tab stays mounted, so Home being in the hierarchy does not prove the Apps tab shows: its button being selected
 # does. A screen still leaving over the tabs (Settings, a sheet) can swallow the first tap: tap again.
 appId: com.storelah.app
@@ -29,11 +29,11 @@ appId: com.storelah.app
 - runFlow:
     when:
       notVisible:
-        id: "home-dots"
+        id: "home-apps-page"
     commands:
       - tapOn:
           id: "tab-apps"
 - extendedWaitUntil:
     visible:
-      id: "home-dots"
+      id: "home-apps-page"
     timeout: 30000

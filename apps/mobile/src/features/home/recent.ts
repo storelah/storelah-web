@@ -1,11 +1,10 @@
-// Home's Recently added (the Templates board's round 46: recentAll, recentRow; its words are the shared day-first
-// helper's, "Added today, 12:40 pm" and "Due 20th Nov, 5 pm"): every app's newest
-// rows in one list, newest added first. Each app says what it lists through its own `layout.home`, frozen at adoption:
-// `recent` (its lists' rows with when each is due, To-do's) or `entries` (a table's rows with their value, Expenses').
-// A template that names either is listed with no change here; its badge takes its poster's colours (ui/tokens lookOf).
-// Pure, no React, so it is tested alone.
+// Home's Recently added (the Templates board's round 46, 53 and 61: recentAll, recentRow; its words are the shared
+// day-first helper's, "To-do · 10 minutes ago" and "Due 20 Nov, 5 pm"): every app's newest rows in one list, newest
+// added first. Each app says what it lists through its own `layout.home`, frozen at adoption: `recent` (its lists' rows
+// with when each is due, To-do's) or `entries` (a table's rows with their value, Expenses'). A template that names
+// either is listed with no change here. Pure, no React, so it is tested alone.
 import type { ResponseOf } from "@storelah/shared/api/contracts";
-import { addedWords, dueWords } from "@storelah/shared/day-first";
+import { agoWords, dueWords, OVERDUE } from "@storelah/shared/day-first";
 import { formatValue } from "@storelah/shared/format";
 import type { TableRow } from "@storelah/shared/records/component-data";
 import { isYes } from "@storelah/shared/records/filters";
@@ -15,9 +14,8 @@ import { entryValue, homeEntries, homeRecent, type HomeEntries } from "./today";
 type App = ResponseOf<"apps">["apps"][number];
 type Table = App["collections"][number];
 
-/** How many rows Home shows, and how many the full list does (`poc.html` recentHome, SHEETS["recent-all"]). */
-export const RECENT_ON_HOME = 6;
-export const RECENT_IN_SHEET = 60;
+/** How many rows Home shows first, and how many more each time the list's end comes into view (round 53). */
+export const RECENT_PAGE = 6;
 export const RECENTLY_ADDED = "Recently added";
 export const NOTHING_YET = "Nothing yet";
 
@@ -64,47 +62,59 @@ export function recentSources(app: App): RecentSource[] {
   return [{ app, table, title, rightOf: (data) => entryValue(table.fields, values, data) }];
 }
 
-/** One row of Recently added: its app (for the badge), its title, its value and when it was added. */
+/** One row of Recently added: its title, its value, its app's name and how long ago it was added. */
 export type RecentRow = {
   id: string;
   appSlug: string;
   appName: string;
-  templateSlug: string | null | undefined;
   /** The key of the table it's in. */
   table: string;
   title: string;
-  /** Its value at the right end: "RM 9.50", "Due today, 8 pm"; "" for none. */
+  /** Its value at the right end: "RM 9.50", "Due today, 8 pm", "Overdue"; "" for none. */
   right: string;
-  added: string;
+  /** Its value says it's late ("Overdue"): drawn in the late ink. */
+  late: boolean;
+  /** How long ago it was added: "10 minutes ago", "Yesterday", "7 Nov". */
+  ago: string;
 };
 
 /**
  * The sources' rows in one list, newest added first (a tie: the later entry first). `today` words each to-do's due
- * day, `now` when each row was added.
+ * day, `now` how long ago each row was added. A table with `more` pages still unread holds back the rows of other
+ * tables older than its own oldest read, so the list never skips a row it hasn't read yet.
  */
 export function recentRows(
-  reads: readonly { source: RecentSource; rows: readonly TableRow[] }[],
+  reads: readonly { source: RecentSource; rows: readonly TableRow[]; more?: boolean }[],
   today: string,
   now: Date | number | string,
 ): RecentRow[] {
+  const frontier = reads.reduce((edge, { rows, more }) => {
+    const oldest = more ? rows.reduce((o, r) => (r.createdAt && r.createdAt < o ? r.createdAt : o), "\uffff") : "";
+    return oldest === "\uffff" || oldest < edge ? edge : oldest;
+  }, "");
   return reads
     .flatMap(({ source, rows }) => rows.map((row) => ({ source, row })))
+    .filter(({ row }) => !frontier || (row.createdAt ?? "") >= frontier)
     .sort((a, b) => (b.row.createdAt ?? "").localeCompare(a.row.createdAt ?? "") || b.row.seq - a.row.seq)
     .map(({ source, row }) => {
       const field = source.table.fields.find((f) => f.key === source.title);
+      const right = source.rightOf(row.data, today);
       return {
         id: row.id,
         appSlug: source.app.slug,
         appName: source.app.name,
-        templateSlug: source.app.templateSlug,
         table: source.table.key,
         title: formatValue(row.data[source.title], field) || "Untitled",
-        right: source.rightOf(row.data, today),
-        added: row.createdAt ? addedWords(row.createdAt, now) : "",
+        right,
+        late: right === OVERDUE,
+        ago: row.createdAt ? agoWords(row.createdAt, now) : "",
       };
     });
 }
 
-/** What VoiceOver reads for a row: its app, its title, its value and when it was added. */
+/** A row's second line: its app's name, then how long ago it was added ("To-do · 10 minutes ago"). */
+export const recentMeta = (row: RecentRow): string => [row.appName, row.ago].filter(Boolean).join(" · ");
+
+/** What VoiceOver reads for a row: its title, its value, its app and how long ago it was added. */
 export const recentLabel = (row: RecentRow): string =>
-  [row.appName, row.title, row.right, row.added].filter(Boolean).join(", ");
+  [row.title, row.right, row.appName, row.ago].filter(Boolean).join(", ");

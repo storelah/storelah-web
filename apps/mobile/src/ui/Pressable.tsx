@@ -8,7 +8,13 @@ import type {
   ViewStyle,
 } from "react-native";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
-import Animated, { useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from "react-native-reanimated";
+import Animated, {
+  interpolateColor,
+  useAnimatedStyle,
+  useReducedMotion,
+  useSharedValue,
+  withTiming,
+} from "react-native-reanimated";
 import { scheduleOnRN } from "react-native-worklets";
 
 import { haptic, type HapticKind } from "./haptics";
@@ -40,6 +46,10 @@ export type PressableScaleProps = {
    * answers the press itself (interactive glass), so the two never stack.
    */
   feedback?: "scale" | "opacity" | "none";
+  /** How far a `scale` press shrinks it: PRESS_SCALE, or a big card's lighter 0.98 (a Home poster). */
+  scale?: number;
+  /** Its fill, at rest and pressed, eased between on the UI thread (a poster's "+" disc). */
+  fill?: { rest: string; pressed: string };
   style?: StyleProp<ViewStyle>;
   testID?: string;
   /** More things VoiceOver and TalkBack offer on this element (their actions rotor), e.g. what a long press opens. */
@@ -64,6 +74,8 @@ export function PressableScale({
   disabled = false,
   haptic: hapticKind,
   feedback = "scale",
+  scale = PRESS_SCALE,
+  fill,
   style,
   testID,
   actions,
@@ -109,8 +121,11 @@ export function PressableScale({
   const none = feedback === "none";
   const animated = useAnimatedStyle(() => {
     const p = pressed.get();
-    if (none) return {};
-    return dim ? { opacity: 1 - (1 - PRESS_DIM) * p } : { transform: [{ scale: 1 - (1 - PRESS_SCALE) * p }] };
+    const filled = fill ? { backgroundColor: interpolateColor(p, [0, 1], [fill.rest, fill.pressed]) } : {};
+    if (none) return filled;
+    return dim
+      ? { ...filled, opacity: 1 - (1 - PRESS_DIM) * p }
+      : { ...filled, transform: [{ scale: 1 - (1 - scale) * p }] };
   });
 
   const onLayout = useCallback(

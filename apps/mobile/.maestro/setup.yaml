@@ -1,6 +1,6 @@
-# A template with setup, from its page to Home (`poc.html` template, salary, payday, commits, keep, ready): "Use this
-# template", the number pad and its checks, the day wheel, a commitment added and tallied, the share to keep, then the
-# engine's figure and Start. It runs only when told, as it makes another app (mobile-e2e-seed.ts publishes the template),
+# A template with setup, from its page to Home's Shelf (`poc.html` template, salary, payday, commits, keep, ready): "Use
+# this template", the number pad and its checks, the day wheel, a commitment added and tallied, the share to keep, then
+# the engine's figure and Start, which lands on the Shelf with the new app's poster. It runs only when told, as it makes another app (mobile-e2e-seed.ts publishes the template),
 # and only on an account without Expenses: one that has it gets Open Expenses on the page instead (delete it first):
 #   maestro test -e EXPENSES=1 -e TEMPLATE=personal-finance apps/mobile/.maestro/setup.yaml
 appId: com.storelah.app
@@ -79,11 +79,18 @@ tags: [setup]
       - assertVisible: "Your numbers"
       - assertVisible: "Your daily rate"
       - takeScreenshot: SIM-SETUP-ready
+      # Start lands on Home's Shelf (Expenses' README, "Template page → setup → Home"): the new app's poster on it, no
+      # app Home page.
       - tapOn:
           id: "flow-start"
       - extendedWaitUntil:
           visible:
-            id: "home-sheet"
+            id: "home-apps-page"
           timeout: 30000
-      - assertVisible:
-          id: "home-title"
+      - assertNotVisible:
+          id: "home-sheet"
+      - extendedWaitUntil:
+          visible:
+            id: "home-poster-.*"
+          timeout: 30000
+      - takeScreenshot: SIM-SETUP-shelf

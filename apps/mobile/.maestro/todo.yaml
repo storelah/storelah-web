@@ -1,10 +1,10 @@
 # To-do (docs/design/todo-template/README.md): Settings → Templates → To-do, whose page offers Use this template. It makes
-# the app as it is and lands on Home on To-do: the week with today picked and folded, its chevron opening it ("Nothing
-# planned" under its picture), and Recently added ("Nothing added yet"). A to-do added from Data with a time and no day
-# is today's: Saved to Work, then it is on today's checklist and the top of Recently added. Its tick says Done with Undo,
-# and Undo opens it again. A tap on it opens its preview (poc.html tdView, round 45): its due badge, "Due today, 9 am",
-# then Edit swaps in its form and the form's ✕ comes back. Its template page now says Open To-do. Run last before Sign
-# out: Home opens on To-do from here on.
+# the app as it is and lands on To-do's app page (`poc.html` td-use: Home's Shelf under it, no app Home page): the week
+# with today picked and folded, its chevron opening it ("Nothing planned" under its picture). A to-do added from Data
+# with a time and no day is today's: Saved to Work, then it is on today's checklist on the Overview. Its tick says Done
+# with Undo, and Undo opens it again. A tap on it opens its preview (poc.html tdView, round 45): its due badge, "Due
+# today, 9 am", then Edit swaps in its form and the form's ✕ comes back. The page's back comes to the Shelf, where it
+# tops Recently added, "Due today, 9 am". Run last before Sign out: it adds To-do to the account.
 appId: com.storelah.app
 name: To-do
 tags: [todo]
@@ -34,21 +34,29 @@ tags: [todo]
 - tapOn:
     id: "template-use"
 - extendedWaitUntil:
-    visible: "Recently added"
+    visible:
+      id: "app-bar"
     timeout: 30000
+# The page's large title: the bar's own name (app-bar-title) only shows once the page scrolls. mobile-e2e-seed.ts's old
+# To-do app already holds the name, so on its account this one is "To-do 2".
 - assertVisible:
-    id: "home-title"
-    text: "To-do"
+    id: "app-big-title"
+    text: "To-do( \\d+)?"
+- scrollUntilVisible:
+    element:
+      id: "day-head"
+    direction: DOWN
+    timeout: 10000
 - assertVisible: "This week"
 - tapOn:
     id: "day-head"
+- scrollUntilVisible:
+    element:
+      id: "todo-nothing"
+    direction: DOWN
+    timeout: 10000
 - assertVisible: "Nothing planned"
-- assertVisible:
-    id: "todo-nothing"
-- assertVisible: "Nothing added yet"
-- takeScreenshot: SIM-TODO-home
-- tapOn:
-    id: "home-open"
+- takeScreenshot: SIM-TODO-app
 - tapOn: "Data"
 - assertVisible:
     id: "data-tab-work"
@@ -90,16 +98,23 @@ tags: [todo]
 - tapOn:
     id: "row-save"
 - assertVisible: "Saved to Work"
-- tapOn:
-    id: "app-back"
-- extendedWaitUntil:
-    visible:
-      id: "home-recent-.*"
-    timeout: 30000
-- assertVisible: ".*Due today at 9 am"
-# Home reopens on this week with today folded.
-- tapOn:
-    id: "day-head"
+# Back on the Overview: today's checklist holds it (the day opened again if it came back folded).
+- tapOn: "Overview"
+- scrollUntilVisible:
+    element:
+      id: "day-head"
+    direction: DOWN
+    timeout: 10000
+- runFlow:
+    when:
+      notVisible: "Mark done: Book flights"
+    commands:
+      - tapOn:
+          id: "day-head"
+- scrollUntilVisible:
+    element: "Mark done: Book flights"
+    direction: DOWN
+    timeout: 10000
 - tapOn: "Mark done: Book flights"
 - assertVisible: "Mark not done: Book flights"
 - assertVisible: "Done"
@@ -108,7 +123,7 @@ tags: [todo]
 - extendedWaitUntil:
     visible: "Mark done: Book flights"
     timeout: 10000
-- takeScreenshot: SIM-TODO-home-added
+- takeScreenshot: SIM-TODO-app-added
 # Its preview: To-do's band, the to-do's tick and title, then its due badge; Edit swaps in the form, whose ✕ comes back.
 - tapOn: "Book flights, 9 am"
 - extendedWaitUntil:
@@ -131,3 +146,22 @@ tags: [todo]
     timeout: 5000
 - tapOn:
     id: "row-preview-close"
+# The page's back: Home's Shelf, the to-do at the top of Recently added with when it's due.
+- extendedWaitUntil:
+    notVisible:
+      id: "row-preview"
+    timeout: 5000
+- tapOn:
+    id: "app-back"
+- extendedWaitUntil:
+    visible:
+      id: "home-apps-page"
+    timeout: 10000
+- scrollUntilVisible:
+    element: "Book flights"
+    direction: DOWN
+    timeout: 20000
+- assertVisible:
+    id: "home-recent-.*-value"
+    text: "Due today, 9 am"
+- takeScreenshot: SIM-TODO-shelf

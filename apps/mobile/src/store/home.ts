@@ -11,9 +11,11 @@ type HomeState = {
   /** The app whose Home page shows, by slug, once off the Shelf ("Open" on its poster); null until one is picked. */
   slug: string | null;
   /**
-   * Home is on the Shelf, its first page and where it opens (`poc.html` round 46: the messages pill, a poster per app,
-   * Recently added). Selecting any app leaves it for that app's Home page, so a new app set up from the Templates page
-   * is the page Home lands on; the page's back button and the dock's Home come back to it.
+   * Home is on the Shelf, its first page and where it opens (`poc.html` v88: the wordmark row, the reminders line, a
+   * poster per app, Recently added). Only the capture flow selects an app (a capture decided for it), which leaves the
+   * Shelf for that app's Home page; no tap does: a poster pushes the app's page, and a template set up or used lands
+   * on the Shelf (Start) or on the new app's page over it (Use this template), each setting this back first. The Home
+   * page's back button, the dock's Home and Android's back come back to it.
    */
   appsPage: boolean;
   /**

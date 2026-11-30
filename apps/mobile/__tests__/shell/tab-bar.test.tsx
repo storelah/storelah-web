@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react-native";
 import { renderHook } from "@testing-library/react-native";
 import type { ReactNode } from "react";
 import { AccessibilityInfo, StyleSheet } from "react-native";
@@ -14,6 +14,7 @@ import {
   atHome,
   dockShows,
   DOCK_BUTTON,
+  DOCK_RADIUS,
   DOCK_FADE,
   DOCK_HEIGHT,
   FloatingTabBar,
@@ -141,6 +142,19 @@ describe("FloatingTabBar", () => {
     expect(navigation.navigate).toHaveBeenCalledWith("notifications", undefined);
   });
 
+  it("fills the current tab's glyph in its ink and leaves the other an outline (board v88, round 58)", async () => {
+    mockReduceTransparency(false);
+    render(<FloatingTabBar {...props(0).p} />);
+    await waitFor(() => expect(AccessibilityInfo.isReduceTransparencyEnabled).toHaveBeenCalled());
+    const glyph = (id: string) =>
+      within(screen.getByTestId(id)).UNSAFE_getAllByProps({ viewBox: "0 0 24 24" })[0].props;
+    expect(glyph("tab-apps")).toMatchObject({ fill: DOCK.light.on, stroke: DOCK.light.on });
+    expect(glyph("tab-notifications")).toMatchObject({ fill: "none", stroke: DOCK.light.icon });
+    // No tile behind either tab (`.tb { background: none }`), and the outline in the board's secondary grey.
+    expect(DOCK.light).toMatchObject({ button: "transparent", icon: "#6b6b73", on: "#0a0a0a" });
+    expect(DOCK.dark).toMatchObject({ button: "transparent", icon: "#93939c", on: "#f4f4f5" });
+  });
+
   // Apps always goes to Home's apps page (`poc.html` tab-apps, the founder's of 10 Nov).
   it("goes to Home's apps page from Home: the pager glides there, nothing is navigated", async () => {
     mockReduceTransparency(false);
@@ -208,7 +222,7 @@ describe("FloatingTabBar", () => {
     expect(glass.borderWidth).toBe(StyleSheet.hairlineWidth);
     expect(glass.borderColor).toBe(DOCK.light.edge);
     expect(glass.boxShadow).toBe(DOCK_SHADOW);
-    // Each tab a faint white disc; no dot under the current one.
+    // No tile behind either tab (round 58); no dot under the current one.
     for (const name of [on, off]) {
       expect(StyleSheet.flatten(screen.getByTestId(`tab-${name}-face`).props.style)).toMatchObject({
         backgroundColor: DOCK.light.button,
@@ -233,7 +247,7 @@ describe("FloatingTabBar", () => {
     const orb = StyleSheet.flatten(screen.getByTestId("tab-bar-orb").props.style);
     expect(bar).toMatchObject({ width: TAB_BAR_WIDTH, height: DOCK_HEIGHT });
     expect(pill).toMatchObject({ height: TAB_BAR_HEIGHT, left: 0, right: 0, top: 0 });
-    expect(pill.borderRadius).toBeGreaterThanOrEqual(TAB_BAR_HEIGHT / 2);
+    expect(pill.borderRadius).toBe(DOCK_RADIUS);
     // The mic: 52 pt, 6 down, centred (`.orb`: top 6, left 68).
     expect(orb).toMatchObject({ top: 6, left: 68, width: ORB_SIZE, height: ORB_SIZE });
     // Apps 6 in from the left, the bell 6 in from the right, both 52 pt and 6 down.

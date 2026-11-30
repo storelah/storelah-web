@@ -5,7 +5,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, screen, within } from "@testing-library/react-native";
 import type { ReactNode } from "react";
 import * as Audio from "expo-audio";
-import { AccessibilityInfo, AppState, BackHandler, Dimensions } from "react-native";
+import { AccessibilityInfo, AppState, BackHandler, Dimensions, StyleSheet } from "react-native";
 import { getByGestureTestId } from "react-native-gesture-handler/jest-utils";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 
@@ -37,7 +37,7 @@ import {
 import { useHomeStore } from "@/store/home";
 import { useDockTargetStore } from "@/store/dock-target";
 import { haptic } from "@/ui/haptics";
-import { CAPTURE_CARD } from "@/ui/tokens";
+import { CAPTURE_CARD, COLORS, MIC } from "@/ui/tokens";
 
 // The dock reaches the API client through the records invalidation; the session cookie is stubbed.
 jest.mock("@/lib/auth/client", () => ({ authClient: { getCookie: jest.fn(async () => "storelah.session=abc") } }));
@@ -305,11 +305,15 @@ describe("Recording surface", () => {
     return { rec, off, emit: (l: number) => emit?.(l) };
   }
 
-  it("draws the white mic with its wave glyph, and while recording veils the page, the mic a stop square", () => {
+  it("draws the blue mic with its wave glyph, and while recording veils the page, the mic a stop square", () => {
     jest.useFakeTimers({ now: 10_000 });
     const { rec, off } = levelRecorder();
     renderDock(rec);
-    expect(screen.getByTestId("dock-mic-disc", hidden)).toBeOnTheScreen();
+    // Board v88 (round 58): the mic is a brand blue circle with its mark in white, and no lift.
+    expect(MIC.disc).toBe(COLORS.brand);
+    expect(MIC.ink).toBe("#ffffff");
+    expect(screen.getByTestId("dock-mic-disc", hidden)).toHaveStyle({ backgroundColor: COLORS.brand });
+    expect(StyleSheet.flatten(screen.getByTestId("dock-mic-disc", hidden).props.style).boxShadow).toBeUndefined();
     expect(screen.getByTestId("dock-mic-glyph", hidden)).toBeOnTheScreen();
     expect(screen.queryByTestId("dock-stop-face", hidden)).toBeNull();
     expect(screen.queryByTestId("dock-veil", hidden)).toBeNull();
