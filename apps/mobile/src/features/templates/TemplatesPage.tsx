@@ -31,6 +31,9 @@ export const MORE_SOON = "More templates soon.";
 
 /** A template's poster (`.tcard.tposter`, round 68): Home's poster's 20 corners and 16 padding, 16 apart. */
 const CARD = { radius: 20, padding: 16, gap: 16, waiting: 208 };
+/** Room over the figure's 0.9 line for its glyphs, and how much higher iOS sets them in it than the web does. */
+const FIGURE_ROOM = 10;
+const FIGURE_LIFT = 8;
 /** The header row (`.topbar.tpl-hd`): the 44 pt back button, 12, the title. */
 const HEAD = { row: 44, gap: 12 };
 
@@ -205,9 +208,18 @@ const styles = StyleSheet.create({
     backgroundColor: COLORS.paperInk,
   },
   chipWords: { ...TEXT.badge },
-  onPaper: { color: COLORS.paperInk, marginTop: 32 },
-  // `.tc-lbl`: 600 16/22, 4 under the figure.
-  label: { marginTop: 4, fontFamily: FONTS.semibold, fontSize: 16, lineHeight: 22, color: COLORS.paperInk },
+  // `.tc-big`: 32 under the chip. iOS sets the figure's glyphs high in its 0.9 line and cuts what rises past the line's
+  // top, so the text's box reaches FIGURE_ROOM above it (the line stays where it was) to draw them whole.
+  onPaper: { color: COLORS.paperInk, marginTop: 32 - FIGURE_ROOM, paddingTop: FIGURE_ROOM },
+  // `.tc-lbl`: 600 16/22, 4 under the figure, measured from the glyphs iOS draws (they sit FIGURE_LIFT higher in the line
+  // than on the web).
+  label: {
+    marginTop: 4 - FIGURE_LIFT,
+    fontFamily: FONTS.semibold,
+    fontSize: 16,
+    lineHeight: 22,
+    color: COLORS.paperInk,
+  },
   // `.tc-foot`: 12 under, the line and "Added" on its foot.
   foot: { flexDirection: "row", alignItems: "flex-end", justifyContent: "space-between", gap: 12, marginTop: 12 },
   flex: { flex: 1 },
