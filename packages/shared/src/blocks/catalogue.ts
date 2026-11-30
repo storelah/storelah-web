@@ -152,7 +152,18 @@ const Lists = Type.Array(List, { minItems: 1, maxItems: 4 });
  * as a badge. A tap opens the row, the tick toggles it. A list cut at the rows its read sends a day ends with `more`,
  * where `{item.more}` is how many are left out.
  */
-const DAY_ROWS = { titleField: Key, timeField: opt(Key), tap: Tap, tick: Tap, more: opt(Text(60)) };
+const DAY_ROWS = {
+  titleField: Key,
+  timeField: opt(Key),
+  tap: Tap,
+  tick: Tap,
+  more: opt(Text(60)),
+  /**
+   * Revision 9 (round 51, `poc.html` `.pri-b`, no `since`): a to-do whose `field` holds `is` shows `text` as a small
+   * badge before its time ("High" for a High priority); any other value shows nothing. An older build draws no badge.
+   */
+  badge: opt(closed({ field: Key, is: Text(40), text: Text(20) })),
+};
 /**
  * A set of to-dos across the lists, beyond a page (To-do's Overdue, Today, Tomorrow and This week): its `key` (what its
  * text state holds while it is shown), its name (`label`, "Overdue"), its word in a sentence (`word`, "overdue"), its

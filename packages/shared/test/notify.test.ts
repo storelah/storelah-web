@@ -19,15 +19,16 @@ import type { NotifyConfig } from "../src/notify/rules";
 const TODAY = TO_DO_TODAY;
 const MORNING = { date: TODAY, time: "09:41" };
 
+/** A to-do's priority (revision 9, round 51), on both lists. */
 const choices = [
-  { value: "meeting", label: "Meeting" },
-  { value: "email", label: "Email" },
-  { value: "task", label: "Task" },
-  { value: "idea", label: "Idea" },
+  { value: "low", label: "Low" },
+  { value: "normal", label: "Normal" },
+  { value: "high", label: "High" },
 ];
+const priority = { key: "priority", type: "select", options: { choices } };
 const TABLES = {
-  work: { label: "Work", fields: [{ key: "what", type: "text" }, { key: "type", type: "select", options: { choices } }, { key: "date", type: "date" }, { key: "time", type: "text" }, { key: "done", type: "boolean" }] },
-  personal: { label: "Personal", fields: [{ key: "what", type: "text" }, { key: "date", type: "date" }, { key: "time", type: "text" }, { key: "done", type: "boolean" }] },
+  work: { label: "Work", fields: [{ key: "what", type: "text" }, { key: "date", type: "date" }, { key: "time", type: "text" }, { key: "done", type: "boolean" }, priority] },
+  personal: { label: "Personal", fields: [{ key: "what", type: "text" }, { key: "date", type: "date" }, { key: "time", type: "text" }, { key: "done", type: "boolean" }, priority] },
 };
 
 type Row = { id: string; data: Record<string, unknown> };
@@ -222,10 +223,13 @@ describe("due: a timely trigger on a dated row", () => {
   });
 
   test("a detail's parts join with a dot, an empty one left out", () => {
-    const kinds = { ...TODO_NOTIFY, rules: TODO_NOTIFY.rules.map((r) => ({ ...r, detail: ["{item.list}", "{item.type}"] })) };
-    const reads = readsOf(kinds, MORNING, limRows());
+    const kinds = { ...TODO_NOTIFY, rules: TODO_NOTIFY.rules.map((r) => ({ ...r, detail: ["{item.list}", "{item.priority}"] })) };
+    const rows = limRows();
+    // A to-do from before priority has none: its part is left out.
+    delete (rows.personal.find((r) => r.data.what === "Buy groceries")!.data as { priority?: string }).priority;
+    const reads = readsOf(kinds, MORNING, rows);
     const now = evaluateApp({ appId: "todo", notify: kinds, at: MORNING, tables: TABLES, reads });
-    assert.deepEqual(now.entries.filter((e) => e.rule === "today").map((e) => e.detail), ["Work · Task", "Personal", "Work · Task", "Personal"]);
+    assert.deepEqual(now.entries.filter((e) => e.rule === "today").map((e) => e.detail), ["Work · High", "Personal · Normal", "Work · Normal", "Personal"]);
   });
 
   test("when it's due, in Home's words", () => {

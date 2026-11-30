@@ -409,7 +409,7 @@ export function checkBlocks(config: BlocksConfig, ctx: BlocksContext): string[] 
       const key = read?.table ?? config.collection;
       const table = read && tables.get(key);
       if (!table) continue;
-      const shown: [string, unknown][] = [[`${where}.titleField`, node.titleField], [`${where}.timeField`, node.timeField], [`${at}.subField`, list.subField]];
+      const shown: [string, unknown][] = [[`${where}.titleField`, node.titleField], [`${where}.timeField`, node.timeField], [`${at}.subField`, list.subField], [`${where}.badge.field`, badgeField(node)]];
       for (const [attr, field] of shown) if (typeof field === "string" && !table.fields.some((f) => f.key === field)) errors.push(`${attr}: ${key} has no field ${field}`);
     }
     // What's ahead, beside the sets, is counted by value reads.
@@ -428,7 +428,7 @@ export function checkBlocks(config: BlocksConfig, ctx: BlocksContext): string[] 
       const key = read?.table ?? config.collection;
       const table = read && tables.get(key);
       if (!table) return;
-      const shown: [string, unknown][] = [[`${where}.titleField`, node.titleField], [`${where}.timeField`, node.timeField], [`${at}.subField`, list.subField]];
+      const shown: [string, unknown][] = [[`${where}.titleField`, node.titleField], [`${where}.timeField`, node.timeField], [`${at}.subField`, list.subField], [`${where}.badge.field`, badgeField(node)]];
       for (const [attr, field] of shown) if (typeof field === "string" && !table.fields.some((f) => f.key === field)) errors.push(`${attr}: ${key} has no field ${field}`);
     });
   }
@@ -464,6 +464,8 @@ type ReadConfig = {
   sort?: { field: string; then?: string };
 };
 
+/** The field a day's rows badge (`badge.field`, To-do's priority), if they have one. */
+const badgeField = (node: Record<string, unknown>): unknown => (isObject(node.badge) ? node.badge.field : undefined);
 type SpentRowsConfig = { rows: string; titleField: string; subField?: string; valueField?: string };
 type ListConfig = { label: string; days: string; tone: string; subField?: string };
 type SetListConfig = { label: string; rows: string; tone: string; subField?: string };
@@ -662,10 +664,10 @@ export function blocksFieldKeys(config: BlocksConfig): string[] {
     const spent = node.spentRows as SpentRowsConfig | undefined;
     if (isObject(spent) && readsOwn(spent.rows)) for (const k of [spent.titleField, spent.subField, spent.valueField]) if (k) keys.add(k);
     for (const list of Array.isArray(node.lists) ? (node.lists as ListConfig[]) : []) {
-      if (readsOwn(list.days)) for (const k of [node.titleField, node.timeField, list.subField]) if (typeof k === "string") keys.add(k);
+      if (readsOwn(list.days)) for (const k of [node.titleField, node.timeField, list.subField, badgeField(node)]) if (typeof k === "string") keys.add(k);
     }
     for (const { list } of setListsOf(node, "")) {
-      if (readsOwn(list.rows)) for (const k of [node.titleField, node.timeField, list.subField]) if (typeof k === "string") keys.add(k);
+      if (readsOwn(list.rows)) for (const k of [node.titleField, node.timeField, list.subField, badgeField(node)]) if (typeof k === "string") keys.add(k);
     }
   }
   return [...keys];

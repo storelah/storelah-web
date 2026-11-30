@@ -5,7 +5,7 @@ import { lintPage } from "../src/registry/rules";
 import type { BlocksConfig } from "../src/registry/types/blocks";
 import { minCatalogueOf } from "../src/blocks/check";
 import { appConfigOf, checkTemplateSpec, migrateSpecComponents, needsSetup, tableRulesOf, toBlueprint, type TemplateSpec } from "../src/templates/spec";
-import { TO_DO_SPEC } from "../src/templates/todo";
+import { LIM_EXAMPLES, TO_DO_SPEC } from "../src/templates/todo";
 import { AINA_SPENDING } from "../src/templates/expenses-sample";
 import { limSample } from "../src/templates/todo-sample";
 import { EXPENSES_V2 } from "./expenses-v2";
@@ -186,7 +186,7 @@ test("a When column joins a date field with a field for its time", () => {
 
 test("a row's preview reads fields of its own table: a title, an amount or a tick, and its lines", () => {
   // poc.html v70 viewSheet: every template previews a row before its form.
-  assert.deepEqual(TO_DO_SPEC.collections.map((c) => [c.key, c.data?.view?.tick, c.data?.view?.rows.length, c.data?.view?.badges?.length]), [["work", "done", 1, 3], ["personal", "done", 1, 2]]);
+  assert.deepEqual(TO_DO_SPEC.collections.map((c) => [c.key, c.data?.view?.tick, c.data?.view?.rows.length, c.data?.view?.badges?.length]), [["work", "done", 1, 3], ["personal", "done", 1, 3]]);
   assert.deepEqual(EXPENSES_V2.collections.filter((c) => c.data?.view).map((c) => [c.key, c.data!.view!.amount]), [["expenses", "amount"], ["income", "amount"]]);
   const spec = copy(TO_DO_SPEC);
   spec.collections[1].data!.view = { title: "how", tick: "what", rows: [{ when: { date: "time" }, label: "When" }, { logged: "done", label: "When" }], badges: [{ field: "size" }], more: [{ field: "type" }] };
@@ -268,7 +268,6 @@ test("revision 7 (round 45): previews are values, not label and value, with badg
     assert.deepEqual(todo.add!.fields.slice(0, 2).map((f) => f.field), ["what", "notes"]);
     assert.deepEqual(todo.columns.find((c) => "when" in c), { when: { date: "date", time: "time" }, label: "Due date" });
   }
-  assert.deepEqual(tableOf(TO_DO_SPEC, "work").view!.badges![2], { field: "type" });
   // No preview says where a row is saved any more.
   for (const spec of [EXPENSES_V2, TO_DO_SPEC])
     for (const c of spec.collections) {
@@ -278,4 +277,45 @@ test("revision 7 (round 45): previews are values, not label and value, with badg
   // A stored config carries it, so templates-upgrade's refresh brings an older app's preview and form up to it.
   const config = appConfigOf(TO_DO_SPEC) as { data: Record<string, { view: unknown }> };
   assert.deepEqual(config.data.work.view, tableOf(TO_DO_SPEC, "work").view);
+});
+
+test("revision 9 (round 51): every to-do has a priority, Low, Normal or High, in place of Work's type", () => {
+  assert.ok(TO_DO_SPEC.revision! >= 9);
+  for (const list of ["work", "personal"]) {
+    const table = TO_DO_SPEC.collections.find((c) => c.key === list)!;
+    assert.deepEqual(table.fields.map((f) => f.key), ["what", "date", "time", "done", "notes", "priority"], list);
+    const priority = table.fields.find((f) => f.key === "priority")!;
+    assert.equal(priority.type, "select");
+    assert.deepEqual(priority.options.choices!.map((c) => [c.value, c.label]), [["low", "Low"], ["normal", "Normal"], ["high", "High"]]);
+    // The capture picks it from what was said: the field's context and its choices' say how.
+    assert.match(priority.description, /High when said to be urgent, important, a priority or ASAP/);
+    assert.match(priority.description, /else Normal/);
+    assert.match(priority.options.choices!.find((c) => c.value === "high")!.description!, /urgent/);
+    const data = table.data!;
+    // Data: What, Priority (Normal for a to-do from before it), Due date, Done.
+    assert.deepEqual(data.columns.map((c) => ("field" in c ? c.field : "when" in c ? "when" : "")), ["what", "priority", "when", "done"]);
+    assert.deepEqual(data.columns[1], { field: "priority", or: "normal" });
+    // The form: a Priority row after Notes, Normal for a new one.
+    assert.deepEqual(data.add!.fields.map((f) => f.field), ["what", "notes", "priority", "date", "time"]);
+    assert.equal(data.add!.fields[2].default, "normal");
+    // The preview: "High priority" in To-do's ink, else "Normal priority" or "Low priority".
+    assert.deepEqual(data.view!.badges![2], { field: "priority", suffix: " priority", or: "normal", strong: "high" });
+  }
+  // Work's type is gone from the spec; an app from before keeps it (templates-upgrade never removes a field).
+  assert.ok(!TO_DO_SPEC.collections.some((c) => c.fields.some((f) => f.key === "type")));
+  // A choice a column or a preview names must be one of its field's.
+  const wrong = copy(TO_DO_SPEC);
+  wrong.collections[0].data!.columns[1] = { field: "priority", or: "urgent" };
+  wrong.collections[0].data!.view!.badges![2] = { field: "priority", strong: "top" };
+  const lines = errorsOf(wrong);
+  assert.ok(lines.includes("collection work: data column or urgent is not a choice of priority"), lines.join("\n"));
+  assert.ok(lines.includes("collection work: data view strong top is not a choice of priority"), lines.join("\n"));
+  // The template page's third way to say it shows the priority being picked.
+  assert.deepEqual(LIM_EXAMPLES, ["Dentist Thursday 3pm", "Email Aisyah the pricing deck by Friday", "Urgent: send the invoice today"]);
+  // Lim's sample carries the board's priorities.
+  const lim = limSample();
+  assert.deepEqual(
+    [...lim.work.rows, ...lim.personal.rows].filter((r) => r.priority === "high").map((r) => r.what),
+    ["Investor call", "Fix the login bug on Android", "Review the pricing deck", "Ship the onboarding copy", "Send the invoice to Kedai Ali", "Pay the TNB bill", "Renew the road tax"],
+  );
 });

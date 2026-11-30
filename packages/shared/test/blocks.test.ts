@@ -15,6 +15,7 @@ import * as TODO_R1 from "./todo-r1";
 import * as R2 from "./expenses-r2";
 import * as TODO_R2 from "./todo-r2";
 import * as TODO_R4 from "./todo-r4";
+import { R8_COLLECTIONS } from "./todo-r8";
 import { wireToday } from "../src/blocks/pages";
 import { today as todayValues } from "../src/money/values";
 import { aina } from "../src/templates/expenses-sample";
@@ -273,6 +274,8 @@ test("a day's spent rows are fields of the card's own table, so a column removal
 // ---- catalogue 3: To-do's week and month, each list by day -------------------------------------------------------------
 
 const TO_DO_CTX: BlocksContext = { tables: new Map<string, CheckTable>(TO_DO_SPEC.collections.map((c) => [c.key, { fields: c.fields, write: c.write }])) };
+/** The tables an app made before revision 9 holds: Work's type kept (the upgrade never removes a field), which its older cards name. */
+const TO_DO_R8_CTX: BlocksContext = { tables: new Map<string, CheckTable>(R8_COLLECTIONS.map((c) => [c.key, { fields: c.fields, write: c.write }])) };
 /** A To-do card's pager: the week's sits on the page under its summary (v70: no card), the month's in its grey card. */
 const pagerOf = (cfg: Editable): Tree => (cfg.tree.b === "stack" ? cfg.tree.kids[1] : cfg.tree.kids[0]);
 /** The week's header, tiles and day list, the month card's header, grid and its lists' cards. */
@@ -288,16 +291,16 @@ for (const card of [WEEK_CARD, MONTH_CARD]) {
 
 for (const card of [TODO_R1.WEEK_CARD, TODO_R1.MONTH_CARD]) {
   test(`revision 1's To-do ${card.title}, which apps adopted from it hold until upgraded, passes its checks on catalogue 3`, () => {
-    assert.deepEqual(problems(card.config, { ...TO_DO_CTX, catalogue: 3 }), []);
+    assert.deepEqual(problems(card.config, { ...TO_DO_R8_CTX, catalogue: 3 }), []);
   });
 }
 
 test("revision 2's To-do Week, which apps adopted from it hold until upgraded, passes its checks on catalogue 4", () => {
-  assert.deepEqual(problems(TODO_R2.WEEK_CARD.config, { ...TO_DO_CTX, catalogue: 4 }), []);
+  assert.deepEqual(problems(TODO_R2.WEEK_CARD.config, { ...TO_DO_R8_CTX, catalogue: 4 }), []);
 });
 
 test("revision 4's To-do Week, its card and dots, which apps hold until upgraded, passes its checks on catalogue 5", () => {
-  assert.deepEqual(problems(TODO_R4.WEEK_CARD.config, { ...TO_DO_CTX, catalogue: 5 }), []);
+  assert.deepEqual(problems(TODO_R4.WEEK_CARD.config, { ...TO_DO_R8_CTX, catalogue: 5 }), []);
 });
 
 test("To-do needs catalogue 5 for its summary, and a build on 4, 3 or 2 is told so block by block", () => {
@@ -354,7 +357,8 @@ test("a week or a month page says itself in words, and a pay month's page holds 
 });
 
 test("the week reads its own table's fields for a column removal, and each list's undated to-dos never", () => {
-  assert.deepEqual(blocksFieldKeys(WEEK_CARD.config as unknown as BlocksConfig).sort(), ["date", "done", "time", "type", "what"]);
+  // Revision 9: a day's rows badge their priority ("High"), so a column removal sees it; Work's type is gone.
+  assert.deepEqual(blocksFieldKeys(WEEK_CARD.config as unknown as BlocksConfig).sort(), ["date", "done", "priority", "time", "what"]);
   const reads = (WEEK_CARD.config.reads as Record<string, { filters?: unknown[] }>);
   for (const read of Object.values(reads)) assert.deepEqual(read.filters?.[0], { field: "date", op: "not_empty" });
 });

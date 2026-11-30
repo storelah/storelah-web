@@ -54,6 +54,23 @@ describe("the EXTRACT request", () => {
     assert.doesNotMatch(req.system, /spend on|spent on|paid for/);
   });
 
+  test("a to-do's priority is picked from what was said: its context and its three values reach EXTRACT for both lists", async () => {
+    const { TO_DO_SPEC } = await import("@storelah/shared/templates/todo");
+    for (const list of TO_DO_SPEC.collections) {
+      const table = { id: `c-${list.key}`, label: list.label, description: list.description, fields: list.fields.map((f) => field(f.key, f.label, f.type, f.description, f.options)) };
+      const req = extractRequest("Urgent: send the invoice to Kedai Ali today", table, "2026-11-15T09:41:00+08:00", { currency: "MYR", locale: "en-MY" });
+      // In the prompt: what it is, when it's High, Low or Normal, and the values it may take.
+      assert.match(req.prompt, /- priority \(select\): Priority\. How much it matters, from how it was said: High when said to be urgent, important, a priority or ASAP/, list.key);
+      assert.match(req.prompt, /Low when said to be no rush or low priority; else Normal\. Allowed values: low, normal, high/, list.key);
+      // In its schema property: one of the three, or none (which the apps show as Normal, the drawer's default).
+      const priority = (req.schema as { properties: { entries: { items: { properties: Record<string, { enum?: unknown[]; description: string }> } } } }).properties.entries.items.properties.priority;
+      assert.deepEqual(priority.enum, ["low", "normal", "high", null], list.key);
+      assert.match(priority.description, /^Priority\. How much it matters/);
+      // Work's type is gone: nothing asks the model for one.
+      assert.doesNotMatch(req.prompt, /- type \(select\)/);
+    }
+  });
+
   test("the person's earlier entries (or the re-check's note) follow the user prompt", () => {
     const req = extractRequest(NASI, EXPENSES, "2026-10-21T12:00:00+08:00", { currency: "MYR", locale: "en-MY" }, "Earlier entries: …");
     assert.ok(req.prompt.endsWith("\n\nEarlier entries: …"));

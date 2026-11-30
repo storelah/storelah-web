@@ -3,7 +3,7 @@
  * docs/design/expenses-template/poc.html): Lim's two lists, Work and Personal, as open tables; the week, first on Home,
  * and the month, each to-do on its day; Data with both tables and their forms. It has no setup and no engine, so "Use
  * this template" makes it as it is, one To-do per account. Its layout is fixed: the cards lean on each table's date,
- * time and type. Published from the web's src/lib/templates/defaults.ts. Here because the tests of this package and the
+ * time and priority. Published from the web's src/lib/templates/defaults.ts. Here because the tests of this package and the
  * phone read it too. Nothing that runs on the phone imports it: it reaches an app as a template, through the API.
  */
 import type { HomeCardConfig, NotifyConfig } from "../notify/rules";
@@ -42,23 +42,27 @@ const aheadRead = (table: string) => ({ table, kind: "value", aggregate: "count"
 /** Both lists' to-dos still to do: an older build's whole card, and the web's. */
 const summary = (caption: string) => ({ figure: { op: "add", a: "$read.workLeft", b: "$read.personalLeft" }, format: "number", caption });
 
-/** Work, then Personal, each by its tone; a Work to-do's type shows under its title. */
+/** Work, then Personal, each by its tone. */
 const LISTS = [
-  { label: "Work", days: "$read.work", tone: "list1", subField: "type" },
+  { label: "Work", days: "$read.work", tone: "list1" },
   { label: "Personal", days: "$read.personal", tone: "list2" },
 ];
-/** A day's to-dos: a tap edits one, its tick marks it done. */
+/**
+ * A day's to-dos: a tap opens one, its tick marks it done; a High priority shows "High" on its row (round 51), Low and
+ * Normal nothing.
+ */
 const DAY_ROWS = {
   titleField: "what",
   timeField: "time",
   tap: [{ do: "openRow", row: "$item.id" }],
   tick: [{ do: "toggleDone", row: "$item.id" }],
   more: "and {item.more} more in Data",
+  badge: { field: "priority", is: "high", text: "High" },
 };
 
-/** A set's lists: Work's and Personal's rows read for it (`$read.todayWork`), a Work to-do's type under its title. */
+/** A set's lists: Work's and Personal's rows read for it (`$read.todayWork`). */
 const setLists = (when: When) => [
-  { label: "Work", rows: `$read.${when}Work`, tone: "list1", subField: "type" },
+  { label: "Work", rows: `$read.${when}Work`, tone: "list1" },
   { label: "Personal", rows: `$read.${when}Personal`, tone: "list2" },
 ];
 
@@ -248,6 +252,25 @@ const TIME = { key: "time", label: "Time", type: "text" as const, description: '
 const DONE = { key: "done", label: "Done", type: "boolean" as const, description: 'Whether it is done: true for something said as done ("called the bank, done"), false for a new to-do', options: {} };
 /** A to-do's Notes (round 44): its details, in the person's words; empty unless said. Never needed to save. */
 const NOTES = { key: "notes", label: "Notes", type: "text" as const, description: 'Any details about the to-do beyond what it is, e.g. "Use the November prices, and copy Farid"; empty when none are said', options: {} };
+/**
+ * A to-do's priority (round 51, the founder: "a label that shows importance, from low, normal, high, decided with the
+ * internal prompt of the system"): on both lists, in place of Work's type. The capture picks it from what was said,
+ * through this description and the choices'; Normal when nothing says otherwise. Only High shows on a row.
+ */
+const PRIORITY = {
+  key: "priority",
+  label: "Priority",
+  type: "select" as const,
+  description:
+    'How much it matters, from how it was said: High when said to be urgent, important, a priority or ASAP ("urgent: send the invoice"); Low when said to be no rush or low priority; else Normal',
+  options: {
+    choices: [
+      { value: "low", label: "Low", description: "Said to be low priority, not urgent, no rush, whenever or someday" },
+      { value: "normal", label: "Normal", description: "Nothing said about how much it matters: the usual" },
+      { value: "high", label: "High", description: "Said to be urgent, important, a priority, ASAP or a must" },
+    ],
+  },
+};
 
 /** Data: open ones first, then by day and time, undated last, as the prototype lists them (tdDataView). */
 const SORT = [
@@ -259,8 +282,8 @@ const SORT = [
 /** A to-do's day and time, one "Due date" in Data and in its form (round 45: "When -> Due date"). */
 const WHEN = { when: { date: "date", time: "time" }, label: "Due date" };
 /**
- * The drawer: what it is, then its notes (round 45: "notes is supposed to be above when"), Work's type, then its due
- * date, a day and a time, neither set until said.
+ * The drawer: what it is, then its notes (round 45: "notes is supposed to be above when"), its priority (Normal for a
+ * new one), then its due date, a day and a time, neither set until said.
  */
 const drawer = (...fields: { field: string; default?: string }[]) => ({
   title: "New to-do",
@@ -275,16 +298,25 @@ const drawer = (...fields: { field: string; default?: string }[]) => ({
 });
 /**
  * A to-do's preview (`poc.html` tdView, round 45): its tick and title under To-do's band, then its notes (nothing when
- * empty), then badges: when it's due ("Due today, 8 pm", nothing when undated), its list ("Work") and a Work to-do's
- * type; "Show more" folds when it was added and last edited.
+ * empty), then badges: when it's due ("Due today, 8 pm", nothing when undated), its list ("Work") and its priority
+ * ("High priority" in To-do's ink, "Normal priority", "Low priority"; Normal for one from before priority, round 51);
+ * "Show more" folds when it was added and last edited.
  */
-const view = (...badges: { field: string }[]) => ({
+const VIEW = {
   title: "what",
   tick: "done",
   rows: [{ field: "notes", label: "Notes" }],
-  badges: [{ when: { date: "date", time: "time" }, label: "Due" }, { meta: "table" as const, label: "List" }, ...badges],
+  badges: [
+    { when: { date: "date", time: "time" }, label: "Due" },
+    { meta: "table" as const, label: "List" },
+    { field: "priority", suffix: " priority", or: "normal", strong: "high" },
+  ],
   more: [{ meta: "added" as const, label: "Added" }, { meta: "edited" as const, label: "Last edited" }],
-});
+};
+/** Data's columns on both lists (`poc.html` tdDataView): What, Priority (Normal for one from before it), Due date, Done. */
+const COLUMNS = [{ field: "what" }, { field: "priority", or: "normal" }, WHEN, { field: "done" }];
+/** Both lists' data: Data's order and columns, the drawer, and the preview. */
+const LIST_DATA = { sort: SORT, columns: COLUMNS, add: drawer({ field: "priority", default: "normal" }), view: VIEW };
 
 /** Both lists: each to-do on its day and time, until it's ticked. */
 const LISTS_DUE = { tables: ["work", "personal"], date: "date", time: "time", done: "done" };
@@ -323,7 +355,10 @@ export const TO_DO_SPEC: TemplateSpec = {
   // 8: v88's calendars (rounds 59 to 66): the month's name and the week's on one row with ‹ ›, the month shaded by
   // what's left, its date marks, and the day picked in a sheet.
   // 9: board v93's week (round 50 and later): one row of seven days (`weekTiles` strip), the day's to-dos under it with
-  // no head of their own, in the day sheet's lines (`dayList` bare). An older build draws the tiles and the head.
+  // no head of their own, in the day sheet's lines (`dayList` bare). An older build draws the tiles and the head. And
+  // round 51's priority (`priority`, Low, Normal or High) on both lists in place of Work's type: a "High" badge on a
+  // day's rows, the preview's badge, the form's row and Data's column. `templates:upgrade` adds the field; Work's `type`
+  // leaves the spec, so an app from before keeps it and its values, stored, shown nowhere.
   revision: 9,
   layout: {
     fixed: true,
@@ -340,41 +375,18 @@ export const TO_DO_SPEC: TemplateSpec = {
     {
       key: "work",
       label: "Work",
-      description: 'Work to-dos, such as "standup at 10", "email Aisyah the pricing deck by Friday" or "idea: swipe to snooze": what, its type, the day and time it is due when said, and whether it is done.',
-      fields: [
-        WHAT,
-        {
-          key: "type",
-          label: "Type",
-          type: "select",
-          description: "What kind of to-do it is: a meeting or a call is Meeting, writing to someone Email, something to keep for later Idea, anything else to do Task",
-          options: { choices: [{ value: "meeting", label: "Meeting" }, { value: "email", label: "Email" }, { value: "task", label: "Task" }, { value: "idea", label: "Idea" }] },
-        },
-        DATE,
-        TIME,
-        DONE,
-        NOTES,
-      ],
+      description: 'Work to-dos, such as "standup at 10", "email Aisyah the pricing deck by Friday" or "urgent: send the invoice today": what, the day and time it is due when said, how much it matters, and whether it is done.',
+      fields: [WHAT, DATE, TIME, DONE, NOTES, PRIORITY],
       write: "open",
-      data: {
-        sort: SORT,
-        columns: [{ field: "what" }, { field: "type" }, WHEN, { field: "done" }],
-        add: drawer({ field: "type", default: "task" }),
-        view: view({ field: "type" }),
-      },
+      data: LIST_DATA,
     },
     {
       key: "personal",
       label: "Personal",
-      description: 'Personal to-dos, such as "dentist Thursday 3pm", "collect the parcel at Pos Laju" or "buy Mum\'s birthday gift": what, the day and time when said, and whether it is done.',
-      fields: [WHAT, DATE, TIME, DONE, NOTES],
+      description: 'Personal to-dos, such as "dentist Thursday 3pm", "collect the parcel at Pos Laju" or "buy Mum\'s birthday gift": what, the day and time when said, how much it matters, and whether it is done.',
+      fields: [WHAT, DATE, TIME, DONE, NOTES, PRIORITY],
       write: "open",
-      data: {
-        sort: SORT,
-        columns: [{ field: "what" }, WHEN, { field: "done" }],
-        add: drawer(),
-        view: view(),
-      },
+      data: LIST_DATA,
     },
   ],
   components: [
@@ -388,4 +400,4 @@ export const TO_DO_SPEC: TemplateSpec = {
 /** The template page's words (`poc.html` SCREENS.todoTpl). */
 export const LIM_STORY =
   "Lim keeps two lists in his head. **Work**: standups, the deck due Friday, the idea he'll forget by lunch. **Personal**: the parcel at Pos Laju, the dentist on Thursday, dinner with friends. He says each one as it comes, and sees what's next.";
-export const LIM_EXAMPLES = ["Dentist Thursday 3pm", "Email Aisyah the pricing deck by Friday", "Idea: swipe to snooze"];
+export const LIM_EXAMPLES = ["Dentist Thursday 3pm", "Email Aisyah the pricing deck by Friday", "Urgent: send the invoice today"];

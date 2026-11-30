@@ -53,9 +53,13 @@ const Value = Type.Union([Type.String({ maxLength: 200 }), Type.Number(), Type.B
  * something about the row (`meta`: `table` the table it's in, "Work"; `added` "10 min ago"; `edited` when it last
  * changed; `added_by` "You" or "The app"; `saved_in` "To-do › Work", which only an older app's stored preview still
  * names).
+ *
+ * A field's line may take, from revision 9 (round 51, a to-do's priority; an older build shows the value alone):
+ * `suffix`, words after the value ("High priority"); `or`, the choice a row without a value reads as ("normal", so a
+ * to-do from before priority reads "Normal priority"); and `strong`, the choice whose badge is drawn in the app's ink.
  */
 const ViewRow = Type.Union([
-  closed({ field: Key, label: opt(Text(40)) }),
+  closed({ field: Key, label: opt(Text(40)), suffix: opt(Text(20)), or: opt(Key), strong: opt(Key) }),
   closed({ when: closed({ date: Key, time: opt(Key) }), label: Text(40) }),
   closed({ logged: Key, label: Text(40) }),
   closed({ meta: literals(["saved_in", "added", "edited", "added_by", "table"] as const), label: Text(40) }),
@@ -89,7 +93,8 @@ const CollectionData = closed({
   sort: Type.Array(closed({ by: Key, dir: literals(["asc", "desc"] as const) }), { maxItems: 4 }),
   columns: Type.Array(
     Type.Union([
-      closed({ field: Key, label: opt(Text(40)) }),
+      // `or` (revision 9): the choice a row without a value shows, as a to-do from before priority shows "Normal".
+      closed({ field: Key, label: opt(Text(40)), or: opt(Key) }),
       closed({ meta: literals(["added_by"] as const), label: opt(Text(40)) }),
       closed({ computed: literals(["on", "until", "shown_from"] as const), label: opt(Text(40)) }),
       closed({ when: closed({ date: Key, time: opt(Key) }), label: opt(Text(40)) }),
@@ -478,8 +483,15 @@ function checkV2(spec: TemplateSpec): string[] {
   for (const c of spec.collections) {
     if (c.write === "locked" && !spec.engine) errors.push(`collection ${c.key}: a locked table needs an engine, as only its commands write one`);
     if (c.signedField && !["currency", "number"].includes(fieldOf(c.key, c.signedField)?.type ?? "")) errors.push(`collection ${c.key}: signedField ${c.signedField} is not a currency or number field`);
+    /** A choice a column or a preview line names (`or`, `strong`) must be one of its select field's. */
+    const choiceOf = (key: string, value: string | undefined, what: string) => {
+      if (value === undefined) return;
+      const choices = fieldOf(c.key, key)?.options?.choices ?? [];
+      if (!choices.some((ch) => ch.value === value)) errors.push(`collection ${c.key}: data ${what} ${value} is not a choice of ${key}`);
+    };
     for (const col of c.data?.columns ?? []) {
       if ("field" in col && !fieldOf(c.key, col.field)) errors.push(`collection ${c.key}: data column ${col.field} is not a field`);
+      if ("field" in col) choiceOf(col.field, col.or, "column or");
       if (!("when" in col)) continue;
       if (fieldOf(c.key, col.when.date)?.type !== "date") errors.push(`collection ${c.key}: data column when.date ${col.when.date} is not a date field`);
       if (col.when.time && !fieldOf(c.key, col.when.time)) errors.push(`collection ${c.key}: data column when.time ${col.when.time} is not a field`);
@@ -496,7 +508,11 @@ function checkV2(spec: TemplateSpec): string[] {
       if (view.amount) want(view.amount, ["currency", "number"], "amount");
       if (view.tick) want(view.tick, ["boolean"], "tick");
       for (const r of [...view.rows, ...(view.badges ?? []), ...view.more]) {
-        if ("field" in r) want(r.field, null, "row");
+        if ("field" in r) {
+          want(r.field, null, "row");
+          choiceOf(r.field, r.or, "view or");
+          choiceOf(r.field, r.strong, "view strong");
+        }
         if ("logged" in r) want(r.logged, ["date"], "row");
         if ("when" in r) {
           want(r.when.date, ["date"], "row when.date");

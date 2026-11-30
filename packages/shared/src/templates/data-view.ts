@@ -162,7 +162,9 @@ export function tableModel(
         if ("meta" in column) return addedByWord(row.source);
         if ("when" in column) return whenCell(row.data[column.when.date], column.when.time ? row.data[column.when.time] : null);
         const field = fieldOf(column);
-        return field ? shownCell(field, row.data[column.field]) : "";
+        // A row without a value shows the column's `or` choice: a to-do from before priority is "Normal".
+        const value = row.data[column.field];
+        return field ? shownCell(field, (value == null || value === "") && column.or ? column.or : value) : "";
       });
       const said = cells
         .map((cell, j) => (j === 0 ? cell : cell ? `${columns[j].label} ${cell}` : ""))

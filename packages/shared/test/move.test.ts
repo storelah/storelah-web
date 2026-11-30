@@ -9,27 +9,37 @@ import { movedRow } from "../src/records/move";
 import { tableDataOf } from "../src/templates/data-view";
 import { appConfigOf } from "../src/templates/spec";
 import { TO_DO_SPEC } from "../src/templates/todo";
+import { WORK_TYPE } from "./todo-r8";
 
 const TODAY = "2026-11-15";
 const data = tableDataOf(appConfigOf(TO_DO_SPEC));
 const fields = (key: "work" | "personal") => TO_DO_SPEC.collections.find((c) => c.key === key)!.fields;
 const to = (key: "work" | "personal") => ({ fields: fields(key), data: data[key] });
 
-test("a Work to-do moved to Personal drops its type and keeps the rest", () => {
-  const standup = { what: "Standup", type: "meeting", date: "2026-11-16", time: "10:00", done: false };
-  assert.deepEqual(movedRow(fields("work"), to("personal"), standup, TODAY), { data: { what: "Standup", date: "2026-11-16", time: "10:00", done: false }, dropped: ["type"] });
+test("a to-do moved between Work and Personal keeps its priority and the rest", () => {
+  const standup = { what: "Standup", priority: "high", date: "2026-11-16", time: "10:00", done: false };
+  assert.deepEqual(movedRow(fields("work"), to("personal"), standup, TODAY), { data: standup, dropped: [] });
+  const dentist = { what: "Dentist", priority: "low", date: "2026-11-19", time: "15:00" };
+  assert.deepEqual(movedRow(fields("personal"), to("work"), dentist, TODAY), { data: dentist, dropped: [] });
 });
 
-test("a Personal to-do moved to Work is a Task, unless the move says its type", () => {
+test("a to-do from before priority moved is Normal, unless the move says its priority; Work's old type is dropped", () => {
+  // Revision 8's Work kept a type (Meeting, Email, Task, Idea), which an upgraded app still holds.
+  const workR8 = [...fields("work").filter((f) => f.key !== "priority"), WORK_TYPE];
+  const standup = { what: "Standup", type: "meeting", date: "2026-11-16", time: "10:00", done: false };
+  assert.deepEqual(movedRow(workR8, to("personal"), standup, TODAY), {
+    data: { what: "Standup", date: "2026-11-16", time: "10:00", done: false, priority: "normal" },
+    dropped: ["type"],
+  });
   const dentist = { what: "Dentist", date: "2026-11-19", time: "15:00" };
-  assert.deepEqual(movedRow(fields("personal"), to("work"), dentist, TODAY).data, { what: "Dentist", date: "2026-11-19", time: "15:00", type: "task" });
-  assert.equal(movedRow(fields("personal"), to("work"), dentist, TODAY, { type: "meeting" }).data.type, "meeting");
+  assert.equal(movedRow(fields("personal"), to("work"), dentist, TODAY).data.priority, "normal");
+  assert.equal(movedRow(fields("personal"), to("work"), dentist, TODAY, { priority: "high" }).data.priority, "high");
   // What the move clears is cleared, and an add form's default fills it again.
-  assert.deepEqual(movedRow(fields("personal"), to("work"), dentist, TODAY, { time: null, type: "" }).data, { what: "Dentist", date: "2026-11-19", type: "task" });
+  assert.deepEqual(movedRow(fields("personal"), to("work"), dentist, TODAY, { time: null, priority: "" }).data, { what: "Dentist", date: "2026-11-19", priority: "normal" });
 });
 
 test("the drawer's move and the voice agent's write the same row, both ways", () => {
-  const rows = { work: { what: "Fix the login bug", type: "task", date: "2026-11-13", done: false }, personal: { what: "Call Mum", date: TODAY, time: "20:00", done: true } };
+  const rows = { work: { what: "Fix the login bug", priority: "high", date: "2026-11-13", done: false }, personal: { what: "Call Mum", priority: "normal", date: TODAY, time: "20:00", done: true } };
   for (const [from, dest] of [["work", "personal"], ["personal", "work"]] as const) {
     const row = rows[from];
     // The drawer sends the values it shows, in the new table's fields; the voice agent sends none.
