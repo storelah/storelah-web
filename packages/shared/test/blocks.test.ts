@@ -219,6 +219,9 @@ test("the money rule holds over tiles: no arithmetic, no figure in their words, 
   const words = edit(PAY_MONTH);
   tilesOf(words)[0].caption = "Spread over 31 days";
   assert.match(problems(words, EXPENSES_CTX).join("\n"), /can't hold a figure of their own \("Spread over 31 days"\)/);
+  // The Heatmap key's words are a list, and are words too (expenses.ts payCalendar heat.words).
+  const heat = JSON.parse(JSON.stringify(CALENDAR.config).replace('"Under half"', '"Under RM 16"'));
+  assert.match(problems(heat, EXPENSES_CTX).join("\n"), /heat\.words\[0\]: a money card's words can't hold a figure of their own \("Under RM 16"\)/);
   const cond = edit(PAY_MONTH);
   tilesOf(cond)[1].overIf = { not: 7 };
   assert.match(problems(cond, EXPENSES_CTX).join("\n"), /tiles\[1\]\.overIf\.not/);
