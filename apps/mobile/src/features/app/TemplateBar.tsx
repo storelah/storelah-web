@@ -1,91 +1,90 @@
-// The app page's chrome on a fixed template (`poc.html` SCREENS.app): a glass bar over the page with a round back button,
-// the app's name once the big title has gone under it, and round Claude and Settings buttons; the big title and "Overview |
-// Data" under it. Other apps keep the native bar.
+// The app page's band on a fixed template (board v93 `.apage.app-hd .abar`, rounds 48 to 50, 53 and 58 to 66): one
+// block in the app's palette from the top of the screen, its darkest step with the other four rippling in from its
+// top-right corner, holding one 44 pt row 4 under the status bar: a round glass back button, the app's name (28/34,
+// white) and a glass "+" that opens the app's Settings hub and turns into × while it's open. Under the row, the page
+// dots, one per app in the shelf's order (`AppDots`). It stays over the page as it scrolls, its colour turning to the
+// palette's glass with a hairline under it once the page has moved. Under the band, on the white page, the "Overview |
+// Data" switch (`TemplatePageHead`).
 //
-// An app whose look has a header (To-do's and Expenses', `poc.html` v70 `.apage.app-hd`) draws it in its Home card's
-// palette: from the top of the screen down through the big title and the switch, one block of the palette's darkest
-// step with white words on it, the other four steps rippling in from the bar's top-right corner; its glass buttons a
-// frosted white with dark icons; scrolled, the bar keeps a glass of the same colour with its rings, so the header still
-// reads as one block. The "Overview | Data" track is the palette's own, so its white words read 4.5:1 on it.
+// An app whose look has no header (none today) draws the same band in white glass with ink words.
 import { BlurView } from "expo-blur";
-import { useRouter } from "expo-router";
 import { StyleSheet, View } from "react-native";
 import Animated, { useAnimatedStyle, withTiming, type SharedValue } from "react-native-reanimated";
-
-import { mixHex } from "@storelah/shared/theme/chart";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import Svg, { G, Rect } from "react-native-svg";
 
 import { BinTarget } from "@/features/capture/BinTarget";
-import { LINKS } from "@/lib/links";
 import { Segmented } from "@/renderer/blocks/Segmented";
 import { Icon } from "@/ui/Icon";
 import { PaletteRings } from "@/ui/PaletteRings";
 import { PressableScale } from "@/ui/Pressable";
 import { Text } from "@/ui/Text";
-import { BAR_GLASS, CLAUDE_MARK, COLORS, FONTS, OK_DOT, ON_PAPER, RINGS, TEXT, useLook } from "@/ui/tokens";
+import { BAR_GLASS, COLORS, FONTS, ON_PAPER, RINGS, useLook } from "@/ui/tokens";
+
+import { AppDots } from "./AppDots";
+import type { PageApp } from "./pages";
+
 /**
- * The bar under the status bar (`.abar`, 52 under it): its 44 pt buttons 4 under the status bar, level with Home's and
- * Notifications' first button (round 40: every header's button at y 62), and 4 below them.
+ * The band's measures (`.abar`: 58 from the phone's top, a 44 row, 20 under it with the dots, 12 without): its row
+ * 4 under the status bar, level with Home's and Notifications' first button (round 40), the dots' 22 pt row 2 into
+ * the row's foot.
  */
-const BAR_BODY = 44 + 8;
-/** How far the page scrolls before the big title has gone under the bar: 8 pt above it and its 38 pt line. */
-const TITLE_UNDER = 46;
+export const BAND = { above: 4, row: 44, gap: 12, belowDots: 20, below: 12, dotsRow: 22 } as const;
 
-export const useTemplateBarHeight = () => useSafeAreaInsets().top + BAR_BODY;
-
-const SPOKES = Array.from({ length: 12 }, (_, k) => k * 30);
-
-/** The Claude button's mark (`poc.html` I.claude). */
-export function ClaudeMark({ size = 20 }: { size?: number }) {
-  return (
-    <Svg width={size} height={size} viewBox="0 0 24 24">
-      <G translateX={12} translateY={12} fill={CLAUDE_MARK}>
-        {SPOKES.map((deg) => (
-          <Rect key={deg} x={-1.25} y={-11} width={2.5} height={8.5} rx={1.25} rotation={deg} />
-        ))}
-      </G>
-    </Svg>
-  );
+/** The band's height under the status bar: with the page dots, or without (Settings, one app). */
+export function bandBody(dots: boolean): number {
+  return BAND.above + BAND.row + (dots ? BAND.belowDots : BAND.below);
 }
+
+/** How tall the band is, from the top of the screen. */
+export const useTemplateBarHeight = (dots = false) => useSafeAreaInsets().top + bandBody(dots);
+
+/** The page has moved under the band once it's scrolled past this. */
+const MOVED = 1;
+
+/** The app's name in the band (`.aname`): 28/34, −0.56. SemiBold: the app embeds Geist up to 600 (README, open). */
+const NAME = { fontFamily: FONTS.semibold, fontSize: 28, lineHeight: 34, letterSpacing: -0.56 } as const;
 
 export function TemplateBar({
   slug,
   name,
   settings,
-  claudeOn,
   scrollY,
+  pages,
+  onBack,
   onSettings,
-  onClaude,
+  onPage,
 }: {
   slug: string;
   name: string;
+  /** The Settings hub is open: the "+" reads ×, and the dots go. */
   settings: boolean;
-  claudeOn: boolean;
   scrollY: SharedValue<number>;
+  /** The apps the page swipes between, in the shelf's order (the dots); one or none draws none. */
+  pages: readonly PageApp[];
+  onBack: () => void;
   onSettings: () => void;
-  onClaude: () => void;
+  /** A dot: that app's page. */
+  onPage: (slug: string) => void;
 }) {
-  const router = useRouter();
   const { top } = useSafeAreaInsets();
   const look = useLook();
   const hd = look.header;
   const { steps, glass: glassShare } = look.palette;
-  const titled = useAnimatedStyle(() => ({
-    opacity: withTiming(scrollY.get() >= TITLE_UNDER ? 1 : 0, { duration: 120 }),
-  }));
-  // The header's colour at rest, its glass (`poc.html` --hd-glass: 92 or 94% of it over the blur) once the big title
-  // has gone under the bar.
+  const dots = !settings && pages.length > 1 && pages.some((p) => p.slug === slug);
+  // The band's colour at rest, its glass (`--hd-glass`: 92 or 94% of it over the blur) once the page has moved.
   const ground = useAnimatedStyle(
-    () => ({
-      opacity: withTiming(scrollY.get() >= TITLE_UNDER ? glassShare : 1, { duration: 120 }),
-    }),
+    () => ({ opacity: withTiming(scrollY.get() >= MOVED ? glassShare : 1, { duration: 120 }) }),
     [glassShare],
   );
+  const moved = useAnimatedStyle(() => ({ opacity: withTiming(scrollY.get() >= MOVED ? 1 : 0, { duration: 120 }) }));
   const glass = hd ? styles.glassOnPaper : null;
   return (
     <View
-      style={[styles.bar, hd ? styles.barOnPaper : null, { paddingTop: top, height: top + BAR_BODY }]}
+      style={[
+        styles.band,
+        hd ? styles.bandOnPaper : null,
+        { paddingTop: top + BAND.above, height: top + bandBody(dots) },
+      ]}
       testID="app-bar"
     >
       <BlurView intensity={40} tint="light" style={StyleSheet.absoluteFill} />
@@ -96,50 +95,39 @@ export function TemplateBar({
         />
       ) : null}
       {hd ? <PaletteRings colors={steps.slice(1)} radii={RINGS.header} testID="app-bar-rings" /> : null}
-      <Animated.View style={[styles.line, hd ? styles.lineOnPaper : null, titled]} />
-      <PressableScale
-        onPress={() => (router.canGoBack() ? router.back() : router.navigate(LINKS.home))}
-        accessibilityRole="button"
-        accessibilityLabel="Back to Home"
-        style={[styles.glass, glass]}
-        testID="app-back"
-      >
-        <Icon name="back" size={20} tone="ink" strokeWidth={2} />
-      </PressableScale>
-      <Animated.View pointerEvents="none" style={[styles.name, { top: top + 10 }, titled]}>
-        <BinTarget slug={slug}>
-          <Text style={[styles.nameWords, hd ? styles.onPaper : null]} numberOfLines={1} testID="app-bar-title">
+      <Animated.View style={[styles.line, hd ? styles.lineOnPaper : null, moved]} />
+      <View style={styles.row}>
+        <PressableScale
+          onPress={onBack}
+          accessibilityRole="button"
+          accessibilityLabel="Back to Home"
+          style={[styles.glass, glass]}
+          testID="app-back"
+        >
+          <Icon name="back" size={20} tone="ink" />
+        </PressableScale>
+        <BinTarget slug={slug} style={styles.nameBox}>
+          <Text
+            style={[styles.name, hd ? styles.onPaper : null]}
+            numberOfLines={1}
+            accessibilityRole="header"
+            testID="app-bar-title"
+          >
             {name}
           </Text>
         </BinTarget>
-      </Animated.View>
-      <View style={styles.right}>
-        <PressableScale
-          onPress={onClaude}
-          accessibilityRole="button"
-          accessibilityLabel={claudeOn ? "Claude connected" : "Connect Claude"}
-          style={[styles.glass, glass]}
-          testID="app-claude"
-        >
-          <ClaudeMark />
-          {claudeOn ? (
-            <View
-              style={[styles.okDot, hd ? { borderColor: mixHex(COLORS.bg, steps[0], 0.8) } : null]}
-              testID="app-claude-on"
-            />
-          ) : null}
-        </PressableScale>
         <PressableScale
           onPress={onSettings}
           accessibilityRole="button"
-          accessibilityLabel={settings ? "Back to overview" : "Settings"}
+          accessibilityLabel={settings ? "Close" : `Add to ${name}`}
           accessibilityState={{ selected: settings }}
-          style={[styles.glass, glass, settings ? (hd ? styles.glassOnPaperOn : styles.glassOn) : null]}
+          style={[styles.glass, glass]}
           testID="app-settings-button"
         >
-          <Icon name="settings" size={22} tone="ink" strokeWidth={1.7} />
+          <Icon name={settings ? "close" : "add"} size={20} tone="ink" />
         </PressableScale>
       </View>
+      {dots ? <AppDots pages={pages} slug={slug} onPage={onPage} light={hd} /> : null}
     </View>
   );
 }
@@ -150,113 +138,48 @@ const SWITCH = [
 ] as const;
 
 /**
- * The big title and, off Settings, the switch: what heads the page under the bar. In a look with a header, one block of
- * its palette's darkest step from the top of the screen (behind the bar) to 18 under the switch, reaching above it when
- * the page is pulled down. With something over it (`under`: the read-only notice), it starts under that instead, so
- * nothing covers it.
+ * What heads the page under the band, on the white page: the "Overview | Data" switch (`.apage .seg2.pg-seg`), and
+ * nothing on Settings, where the band's × goes back.
  */
 export function TemplatePageHead({
-  name,
   view,
   onView,
-  under = false,
 }: {
-  name: string;
   view: "overview" | "data" | "structure";
   onView: (view: "overview" | "data") => void;
-  under?: boolean;
 }) {
-  const look = useLook();
-  const barHeight = useTemplateBarHeight();
-  const title = (
-    <Text style={[styles.big, look.header ? styles.onPaper : null]} accessibilityRole="header" testID="app-big-title">
-      {name}
-    </Text>
-  );
-  const toggle =
-    view === "structure" ? null : (
-      <Segmented
-        large
-        onPaper={look.header}
-        track={look.header ? look.palette.track : undefined}
-        options={SWITCH}
-        value={view}
-        onChange={onView}
-        testID="app-view-switch"
-      />
-    );
-  if (!look.header)
-    return (
-      <>
-        {title}
-        {toggle}
-      </>
-    );
-  return (
-    <View
-      style={[
-        styles.hero,
-        { backgroundColor: look.palette.steps[0] },
-        under ? null : { marginTop: -barHeight, paddingTop: barHeight },
-      ]}
-      testID="app-hero"
-    >
-      {under ? null : (
-        <View pointerEvents="none" style={[styles.heroAbove, { backgroundColor: look.palette.steps[0] }]} />
-      )}
-      {title}
-      {toggle}
-    </View>
-  );
+  if (view === "structure") return null;
+  return <Segmented large page options={SWITCH} value={view} onChange={onView} testID="app-view-switch" />;
 }
 
 const styles = StyleSheet.create({
-  bar: {
+  band: {
     position: "absolute",
     left: 0,
     right: 0,
     top: 0,
     zIndex: 6,
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
     paddingHorizontal: 16,
     overflow: "hidden",
     backgroundColor: BAR_GLASS,
   },
+  bandOnPaper: { backgroundColor: "transparent" },
+  row: { height: BAND.row, flexDirection: "row", alignItems: "center", gap: BAND.gap },
   line: { position: "absolute", left: 0, right: 0, bottom: 0, height: 1, backgroundColor: COLORS.line },
+  lineOnPaper: { backgroundColor: ON_PAPER.line },
+  // `.abar .glassbtn`: 44 square, radius 12.
   glass: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
+    width: BAND.row,
+    height: BAND.row,
+    borderRadius: 12,
+    borderCurve: "continuous",
     alignItems: "center",
     justifyContent: "center",
     backgroundColor: COLORS.surface,
   },
-  glassOn: { backgroundColor: COLORS.surface2 },
   // On the app's colour: a frosted white with a soft drop, the icons dark.
-  barOnPaper: { backgroundColor: "transparent" },
   glassOnPaper: { backgroundColor: ON_PAPER.glass, boxShadow: ON_PAPER.glassDrop },
-  glassOnPaperOn: { backgroundColor: ON_PAPER.glassOn },
-  lineOnPaper: { backgroundColor: ON_PAPER.line },
+  nameBox: { flex: 1, minWidth: 0 },
+  name: { ...NAME, color: COLORS.ink },
   onPaper: { color: COLORS.paperInk },
-  // `.app-hero`: 16 at the sides, 18 under the switch, 16 between the title and it; bled to the page's edges.
-  hero: { marginHorizontal: -16, paddingHorizontal: 16, paddingBottom: 18, gap: 16 },
-  heroAbove: { position: "absolute", left: 0, right: 0, top: -1000, height: 1000 },
-  okDot: {
-    position: "absolute",
-    top: 8,
-    right: 8,
-    width: 9,
-    height: 9,
-    borderRadius: 4.5,
-    borderWidth: 2,
-    borderColor: COLORS.surface,
-    backgroundColor: OK_DOT,
-  },
-  name: { position: "absolute", left: 0, right: 0, alignItems: "center" },
-  nameWords: { fontFamily: FONTS.semibold, fontSize: 18, lineHeight: 24, color: COLORS.ink },
-  right: { flexDirection: "row", gap: 8 },
-  // `.t-display`: the Large Title, 34/41, 8 under the bar.
-  big: { marginTop: 8, ...TEXT.largeTitle, color: COLORS.ink },
 });

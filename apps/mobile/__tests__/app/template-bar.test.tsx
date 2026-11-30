@@ -1,54 +1,59 @@
-// The app page's header on a fixed template (`poc.html` v70 `.apage.app-hd`): in its Home card's palette, the darkest
-// step from the top of the screen with the other four rippling in from the bar's top-right corner (kept once the bar
-// turns to glass), the big title and the switch white on it on the palette's own track, its glass buttons a frosted
-// white; any other app's plain on the page.
-import { render, screen } from "@testing-library/react-native";
+// The app page's band on a fixed template (board v93 `.apage.app-hd .abar`, rounds 48 to 50 and 58 to 66): in its
+// palette, the darkest step from the top of the screen with the other four rippling in from its top-right corner, one
+// row of back, the name (28/34, white) and "+" (× on Settings), the page dots under it, one per app; the "Overview |
+// Data" switch on the white page under it. Any other look draws the band plain.
+import { fireEvent, render, screen } from "@testing-library/react-native";
 import { StyleSheet, type StyleProp, type ViewStyle } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 
-import { TemplateBar, TemplatePageHead } from "@/features/app/TemplateBar";
+import { resetHint } from "@/features/app/pages";
+import { bandBody, TemplateBar, TemplatePageHead } from "@/features/app/TemplateBar";
 import { COLORS, EXPENSES_PALETTE, LookProvider, lookOf, ON_PAPER, RINGS, TODO_PALETTE } from "@/ui/tokens";
 
-jest.mock("expo-router", () => ({
-  useRouter: () => ({ back: jest.fn(), navigate: jest.fn(), canGoBack: () => true }),
-}));
 jest.mock("@/features/capture/BinTarget", () => ({
   BinTarget: ({ children }: { children: React.ReactNode }) => children,
 }));
 
 const metrics = { frame: { x: 0, y: 0, width: 402, height: 874 }, insets: { top: 62, bottom: 34, left: 0, right: 0 } };
+const PAGES = [
+  { slug: "expenses", name: "Expenses" },
+  { slug: "todo", name: "To-do" },
+];
 
-function draw(templateSlug: string) {
+function draw(
+  templateSlug: string,
+  { settings = false, pages = PAGES, slug = "todo" }: { settings?: boolean; pages?: typeof PAGES; slug?: string } = {},
+) {
   const scrollY = { get: () => 0, set: jest.fn() } as never;
-  return render(
+  const on = { back: jest.fn(), settings: jest.fn(), page: jest.fn() };
+  render(
     <SafeAreaProvider initialMetrics={metrics}>
       <LookProvider look={lookOf(templateSlug)}>
         <TemplateBar
-          slug="app"
+          slug={slug}
           name="To-do"
-          settings={false}
-          claudeOn={false}
+          settings={settings}
           scrollY={scrollY}
-          onSettings={jest.fn()}
-          onClaude={jest.fn()}
+          pages={pages}
+          onBack={on.back}
+          onSettings={on.settings}
+          onPage={on.page}
         />
-        <TemplatePageHead name="To-do" view="overview" onView={jest.fn()} />
+        <TemplatePageHead view={settings ? "structure" : "overview"} onView={jest.fn()} />
       </LookProvider>
     </SafeAreaProvider>,
   );
+  return on;
 }
 
-test("To-do's header is its palette's orange from the top of the screen, its rings, white words and frosted glass", () => {
+beforeEach(() => resetHint());
+
+test("To-do's band is its palette's orange from the top of the screen, its rings, the name white and the glass frosted", () => {
   draw("todo");
-  expect(screen.getByTestId("app-hero")).toHaveStyle({
-    backgroundColor: TODO_PALETTE.steps[0],
-    // The status bar's 62 and the bar's 52 (round 40: its buttons 4 under the status bar).
-    marginTop: -114,
-    paddingTop: 114,
-  });
-  expect(screen.getByTestId("app-big-title")).toHaveStyle({ color: COLORS.paperInk });
+  // The status bar's 62, then 4, the 44 row and 20 for the dots.
+  expect(screen.getByTestId("app-bar")).toHaveStyle({ height: 62 + 68, paddingTop: 66 });
   expect(screen.getByTestId("app-bar-paper")).toHaveStyle({ backgroundColor: TODO_PALETTE.steps[0] });
-  // Four rings in the bar's top-right, lightest at the corner: 100, 76, 52, 28.
+  // Four rings in the band's top-right, lightest at the corner: 100, 76, 52, 28.
   const rings = screen.getByTestId("app-bar-rings", { includeHiddenElements: true }).props.children as {
     props: { style: StyleProp<ViewStyle> };
   }[];
@@ -56,25 +61,63 @@ test("To-do's header is its palette's orange from the top of the screen, its rin
   expect(ringStyles.map((r) => [r.width, r.backgroundColor])).toEqual(
     RINGS.header.map((r, i) => [2 * r, TODO_PALETTE.steps[i + 1]]),
   );
-  expect(screen.getByTestId("app-back")).toHaveStyle({ backgroundColor: ON_PAPER.glass });
-  // The orange's own track, black 18%, so the white words read 4.5:1.
-  expect(screen.getByTestId("app-view-switch")).toHaveStyle({ backgroundColor: TODO_PALETTE.track });
+  expect(screen.getByTestId("app-bar-title")).toHaveStyle({
+    color: COLORS.paperInk,
+    fontSize: 28,
+    lineHeight: 34,
+    letterSpacing: -0.56,
+  });
+  expect(screen.getByTestId("app-back")).toHaveStyle({ backgroundColor: ON_PAPER.glass, borderRadius: 12 });
+  expect(screen.getByTestId("app-settings-button")).toHaveStyle({ backgroundColor: ON_PAPER.glass, borderRadius: 12 });
+  expect(screen.getByTestId("app-settings-button").props.accessibilityLabel).toBe("Add to To-do");
+  // The switch sits on the white page, on the grey well.
+  expect(screen.getByTestId("app-view-switch")).toHaveStyle({ backgroundColor: COLORS.surface, height: 40 });
 });
 
-test("Expenses' header is its navy with its rings, its track white 16%", () => {
-  draw("personal-finance");
-  expect(screen.getByTestId("app-hero")).toHaveStyle({ backgroundColor: EXPENSES_PALETTE.steps[0] });
+test("Expenses' band is its navy with its rings", () => {
+  draw("personal-finance", { slug: "expenses" });
+  expect(screen.getByTestId("app-bar-paper")).toHaveStyle({ backgroundColor: EXPENSES_PALETTE.steps[0] });
   expect(screen.getByTestId("app-bar-rings", { includeHiddenElements: true })).toBeTruthy();
-  expect(screen.getByTestId("app-big-title")).toHaveStyle({ color: COLORS.paperInk });
-  expect(screen.getByTestId("app-back")).toHaveStyle({ backgroundColor: ON_PAPER.glass });
-  expect(screen.getByTestId("app-view-switch")).toHaveStyle({ backgroundColor: EXPENSES_PALETTE.track });
+  expect(screen.getByTestId("app-bar-title")).toHaveStyle({ color: COLORS.paperInk });
 });
 
-test("another app's header stays plain on the page", () => {
+test("a dot per app in the shelf's order, the one on show wide; a dot goes to its app, back goes home", () => {
+  const on = draw("todo");
+  expect(screen.getByTestId("app-dot-expenses").props.accessibilityState).toMatchObject({ selected: false });
+  expect(screen.getByTestId("app-dot-todo").props.accessibilityState).toMatchObject({ selected: true });
+  fireEvent.press(screen.getByTestId("app-dot-expenses"));
+  expect(on.page).toHaveBeenCalledWith("expenses");
+  fireEvent.press(screen.getByTestId("app-dot-todo"));
+  expect(on.page).toHaveBeenCalledTimes(1);
+  fireEvent.press(screen.getByTestId("app-back"));
+  expect(on.back).toHaveBeenCalled();
+});
+
+test("the first page opened says where a swipe goes, once a launch", () => {
+  draw("personal-finance", { slug: "expenses" });
+  expect(screen.getByTestId("app-swipe-hint", { includeHiddenElements: true })).toHaveTextContent("Swipe for To-do");
+  screen.unmount();
+  draw("todo");
+  expect(screen.queryByTestId("app-swipe-hint", { includeHiddenElements: true })).toBeNull();
+});
+
+test("on Settings the + reads ×, and neither the dots nor the switch show; one app has no dots", () => {
+  const on = draw("todo", { settings: true });
+  expect(screen.getByTestId("app-settings-button").props.accessibilityLabel).toBe("Close");
+  expect(screen.queryByTestId("app-dots")).toBeNull();
+  expect(screen.queryByTestId("app-view-switch")).toBeNull();
+  expect(screen.getByTestId("app-bar")).toHaveStyle({ height: 62 + bandBody(false) });
+  fireEvent.press(screen.getByTestId("app-settings-button"));
+  expect(on.settings).toHaveBeenCalled();
+  screen.unmount();
+  draw("todo", { pages: [PAGES[1]] });
+  expect(screen.queryByTestId("app-dots")).toBeNull();
+});
+
+test("another look draws the band plain", () => {
   draw("gym");
-  expect(screen.queryByTestId("app-hero")).toBeNull();
   expect(screen.queryByTestId("app-bar-paper")).toBeNull();
   expect(screen.queryByTestId("app-bar-rings", { includeHiddenElements: true })).toBeNull();
-  expect(screen.getByTestId("app-big-title")).toHaveStyle({ color: COLORS.ink });
+  expect(screen.getByTestId("app-bar-title")).toHaveStyle({ color: COLORS.ink });
   expect(screen.getByTestId("app-back")).toHaveStyle({ backgroundColor: COLORS.surface });
 });

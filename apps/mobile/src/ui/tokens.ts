@@ -251,7 +251,12 @@ export const ON_PAPER = {
   line: "rgba(255, 255, 255, 0.28)",
   /** The listening card's words placeholder ("Start talking", `poc.html` .mic-card .mic-live:empty). */
   soft: "rgba(255, 255, 255, 0.7)",
+  /** The band's page dots other than the app's own (board v93 `.abar-dots i`). */
+  dot: "rgba(255, 255, 255, 0.5)",
 } as const;
+
+/** An app page's "Overview | Data" switch on its white page: the chosen tab's soft drop (board v93 `.pg-seg`). */
+export const PAGE_SWITCH_DROP = "0 1px 3px rgba(0, 0, 0, 0.1), 0 1px 1px rgba(0, 0, 0, 0.06)";
 
 const readable = new Map<string, string>([[COLORS.ink3, SECONDARY_TEXT]]);
 
