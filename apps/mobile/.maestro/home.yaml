@@ -77,7 +77,8 @@ tags: [home]
       id: "home-templates-tile"
     direction: RIGHT
     centerElement: true
-    timeout: 20000
+    # mobile-e2e-seed.ts gives the account 21 apps: 20 s of swipes reach about the 18th poster.
+    timeout: 60000
 - tapOn:
     id: "home-templates-tile"
 - extendedWaitUntil:
