@@ -1,13 +1,14 @@
 # The v88 calendars (revision 8, `poc.html` v88 calendarCard, tdMonthPage, SHEETS["exp-day"], SHEETS["td-day"]):
 # Expenses' calendar opens on the Heatmap with its key, Activity shows its dots' key, and a day opens its sheet; To-do's
 # month is named alone, shaded with its "To-dos" key, and a date opens its sheet. It runs on the apps
-# mobile-e2e-seed.ts sets up, Expenses at `finance` and To-do at `TODO` (default `todo`):
-#   maestro test -e TODO=todo apps/mobile/.maestro/calendars.yaml
+# mobile-e2e-seed.ts sets up, Expenses at `finance`, and on the To-do template's app the To-do flow makes, at `TODO`:
+# `todo-2`, since the seed's old To-do app (no month) holds `todo`. So it runs after the To-do flow (config.yaml).
+# Maestro 2.11 lets a flow's own env win over `-e`: for another account, change TODO here.
 appId: com.storelah.app
 name: The calendars
 tags: [apps, calendars]
 env:
-  TODO: todo
+  TODO: todo-2
 ---
 # 1. Expenses, from its poster on the Shelf.
 - tapOn:
