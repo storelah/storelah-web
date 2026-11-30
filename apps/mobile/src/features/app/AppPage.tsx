@@ -34,6 +34,7 @@ import { resetPeriods } from "@/renderer/tree/store";
 import { hideTip, TipHost } from "@/renderer/tree/Tip";
 import { remeasureBinTargets } from "@/store/bin-targets";
 import { useDockTarget } from "@/store/dock-target";
+import { useHomeStore } from "@/store/home";
 import { Banner } from "@/ui/Banner";
 import { PortalScope } from "@/ui/Portal";
 import { Skeleton } from "@/ui/Skeleton";
@@ -223,12 +224,16 @@ export function AppPage({
       homeShown.set(0);
     });
     const left = navigation.addListener("blur", () => standing.set(false));
+    // Leaving for Home (its back button or the back swipe) lands on this app's poster (board round 50: a page reached
+    // by a swipe goes back onto its own app), the Shelf gliding to it as it does for a capture (`landOn`).
+    const gone = navigation.addListener("beforeRemove", () => useHomeStore.getState().landOn(slug));
     return () => {
       started();
       ended();
       left();
+      gone();
     };
-  }, [navigation, standing, homeShown]);
+  }, [navigation, standing, homeShown, slug]);
   useAnimatedReaction(
     () => standing.get() && homeShown.get() > 0,
     (stray) => {
