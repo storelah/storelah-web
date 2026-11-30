@@ -10,6 +10,10 @@
 // stays in it, struck through, though the set's read no longer sends it, until the set is closed: the card keeps it
 // (useKept), as it now stands, so ticking it again shows at once there and in the summary's count.
 //
+// With `bare` (revision 9, board v93 under the week's one-row strip, round 50) the day has no head of its own, the strip
+// marking it, and never folds: its to-dos in the day sheet's single lines (a 20 pt ring, the title, its time on the
+// right, a hairline between them).
+//
 // With `group` (v70 tdTree), a tree button beside the head groups the list by list while its bool state is on, for the
 // day and the set alike: "0/2 · Work" (how many of it are done), then Work's types as small headings lined up with the
 // titles ("Task", "Meeting", in its field's order; `other` for none), then Personal's to-dos. A day shows on a row only
@@ -120,7 +124,9 @@ function DayList({ node }: BlockProps) {
   const scope = useBound(node);
   const { config, today, run, slug } = useTree();
   const [stored] = useStateValue(String(node.pick));
-  const [open, setOpen] = useStateValue(String(node.show));
+  const [shown, setOpen] = useStateValue(String(node.show));
+  const bare = node.bare === true;
+  const open = bare || shown;
   const group = groupOf(node);
   const [grouped, setGrouped] = useStateValue(group?.state);
   const day = pickedDay(stored, String(node.pick), scope, config, today);
@@ -136,20 +142,22 @@ function DayList({ node }: BlockProps) {
   const act = (r: SetRow) => ({ ...scope, item: r.row });
   return (
     <View style={styles.day} testID={node.id} ref={shownRef} collapsable={false}>
-      <HeadRow
-        id={node.id}
-        name={name}
-        sub={date}
-        open={!!open}
-        onPress={() => setOpen(!open)}
-        label={`${name} ${date}`}
-        // Not on a template's small phone, which is a picture of the week (`poc.html` tdDayList's preview).
-        group={open && rows.length && slug ? group : null}
-        grouped={!!grouped}
-        onGroup={() => setGrouped(!grouped)}
-      />
+      {bare ? null : (
+        <HeadRow
+          id={node.id}
+          name={name}
+          sub={date}
+          open={!!open}
+          onPress={() => setOpen(!open)}
+          label={`${name} ${date}`}
+          // Not on a template's small phone, which is a picture of the week (`poc.html` tdDayList's preview).
+          group={open && rows.length && slug ? group : null}
+          grouped={!!grouped}
+          onGroup={() => setGrouped(!grouped)}
+        />
+      )}
       {open ? (
-        <View style={styles.body} testID={`${node.id}-list`}>
+        <View style={bare ? null : styles.body} testID={`${node.id}-list`}>
           {!rows.length ? (
             <Nothing text={String(node.empty)} />
           ) : grouped && group ? (
@@ -163,12 +171,13 @@ function DayList({ node }: BlockProps) {
               onTick={(r) => run(node.tick, act(r))}
             />
           ) : (
-            rows.map((r) => (
+            rows.map((r, i) => (
               <Row
                 key={r.row.id}
                 node={node}
                 r={r}
                 sub=""
+                line={bare ? i > 0 : undefined}
                 onOpen={() => run(node.tap, act(r))}
                 onTick={() => run(node.tick, act(r))}
               />
@@ -198,12 +207,15 @@ function Row({
   node,
   r,
   sub,
+  line,
   onOpen,
   onTick,
 }: {
   node: TreeNode;
   r: SetRow;
   sub: string;
+  /** A day sheet's single line (under the week's strip), with a hairline above it when it follows another. */
+  line?: boolean;
   onOpen: () => void;
   onTick: () => void;
 }) {
@@ -217,9 +229,10 @@ function Row({
       sub={sub}
       time={time}
       done={isDone(r.row, config.doneField)}
-      line={false}
-      padded
-      checklist
+      line={line ?? false}
+      padded={line === undefined}
+      checklist={line === undefined}
+      sheet={line !== undefined}
       onOpen={onOpen}
       onTick={onTick}
       testID={`todo-${r.row.id}`}

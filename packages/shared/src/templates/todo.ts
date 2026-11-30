@@ -146,7 +146,7 @@ export const WEEK_CARD = {
                 // v88 `.wk-head`: the week's name alone, on the middle of ‹ ›, and Today away from this week. An older
                 // build draws `text` and ‹ ›.
                 { b: "monthHeader", id: "head", text: "{page.range}", size: "title", arrows: true, today: "Today" },
-                { b: "weekTiles", id: "tiles", lists: LISTS, pick: "day", show: "dayOpen", set: "set", today: "Today", free: "Free", allDone: "All done" },
+                { b: "weekTiles", id: "tiles", lists: LISTS, pick: "day", show: "dayOpen", set: "set", today: "Today", free: "Free", allDone: "All done", strip: true },
                 {
                   b: "dayList",
                   id: "day",
@@ -163,6 +163,7 @@ export const WEEK_CARD = {
                   many: "to-dos",
                   allDone: "All done",
                   group: { state: "group", label: "Group by list", other: "Other" },
+                  bare: true,
                 },
               ],
             },
@@ -319,7 +320,9 @@ export const TO_DO_SPEC: TemplateSpec = {
   // 7: round 45's preview (title, notes, then badges: due date, list, type) and form (Notes after What, "Due date").
   // 8: v88's calendars (rounds 59 to 66): the month's name and the week's on one row with ‹ ›, the month shaded by
   // what's left, its date marks, and the day picked in a sheet.
-  revision: 8,
+  // 9: board v93's week (round 50 and later): one row of seven days (`weekTiles` strip), the day's to-dos under it with
+  // no head of their own, in the day sheet's lines (`dayList` bare). An older build draws the tiles and the head.
+  revision: 9,
   layout: {
     fixed: true,
     lists: ["work", "personal"],
