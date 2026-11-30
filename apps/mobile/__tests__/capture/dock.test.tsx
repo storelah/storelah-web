@@ -5,7 +5,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, screen, within } from "@testing-library/react-native";
 import type { ReactNode } from "react";
 import * as Audio from "expo-audio";
-import { AccessibilityInfo, AppState, BackHandler, Dimensions } from "react-native";
+import { AccessibilityInfo, AppState, BackHandler, Dimensions, StyleSheet } from "react-native";
 import { getByGestureTestId } from "react-native-gesture-handler/jest-utils";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 
@@ -313,9 +313,7 @@ describe("Recording surface", () => {
     expect(MIC.disc).toBe(COLORS.brand);
     expect(MIC.ink).toBe("#ffffff");
     expect(screen.getByTestId("dock-mic-disc", hidden)).toHaveStyle({ backgroundColor: COLORS.brand });
-    expect(screen.getByTestId("dock-mic-disc", hidden).props.style).not.toEqual(
-      expect.objectContaining({ boxShadow: expect.anything() }),
-    );
+    expect(StyleSheet.flatten(screen.getByTestId("dock-mic-disc", hidden).props.style).boxShadow).toBeUndefined();
     expect(screen.getByTestId("dock-mic-glyph", hidden)).toBeOnTheScreen();
     expect(screen.queryByTestId("dock-stop-face", hidden)).toBeNull();
     expect(screen.queryByTestId("dock-veil", hidden)).toBeNull();
