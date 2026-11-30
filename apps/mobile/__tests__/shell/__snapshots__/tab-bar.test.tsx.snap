@@ -1,6 +1,6 @@
 // Jest Snapshot v1, https://goo.gl/fbAQLP
 
-exports[`FloatingTabBar is Liquid Glass tinted with the white frost where the phone has it, the system drawing the rim (snapshot) 1`] = `
+exports[`FloatingTabBar is Liquid Glass tinted with the white frost where the phone has it, under the glass edge (snapshot) 1`] = `
 <View
   pointerEvents="box-none"
   style={
@@ -85,6 +85,27 @@ exports[`FloatingTabBar is Liquid Glass tinted with the white frost where the ph
           }
           testID="tab-bar-glass-liquid"
           tintColor="rgba(255, 255, 255, 0.6)"
+        />
+        <View
+          style={
+            [
+              {
+                "bottom": 0,
+                "left": 0,
+                "position": "absolute",
+                "right": 0,
+                "top": 0,
+              },
+              {
+                "borderCurve": "continuous",
+                "borderRadius": 32,
+              },
+              {
+                "boxShadow": "inset 0 0 2px 1px rgba(0, 0, 0, 0.15), inset 0 0 10px 4px rgba(0, 0, 0, 0.1), inset 0 4px 16px rgba(17, 17, 26, 0.05), inset 0 8px 24px rgba(17, 17, 26, 0.05), inset 0 16px 56px rgba(17, 17, 26, 0.05)",
+              },
+            ]
+          }
+          testID="tab-bar-glass-rim"
         />
       </View>
       <View
@@ -513,6 +534,27 @@ exports[`FloatingTabBar is Liquid Glass tinted with the white frost where the ph
               testID="dock-mic-glass-liquid"
               tintColor="rgba(255, 255, 255, 0.6)"
             />
+            <View
+              style={
+                [
+                  {
+                    "bottom": 0,
+                    "left": 0,
+                    "position": "absolute",
+                    "right": 0,
+                    "top": 0,
+                  },
+                  {
+                    "borderCurve": "continuous",
+                    "borderRadius": 32,
+                  },
+                  {
+                    "boxShadow": "inset 0 0 2px 1px rgba(0, 0, 0, 0.15), inset 0 0 10px 4px rgba(0, 0, 0, 0.1), inset 0 4px 16px rgba(17, 17, 26, 0.05), inset 0 8px 24px rgba(17, 17, 26, 0.05), inset 0 16px 56px rgba(17, 17, 26, 0.05)",
+                  },
+                ]
+              }
+              testID="dock-mic-glass-rim"
+            />
           </View>
           <View
             testID="dock-mic-glyph"
@@ -682,7 +724,7 @@ exports[`FloatingTabBar is opaque under Reduce Transparency, and follows the set
                 "borderRadius": 32,
               },
               {
-                "boxShadow": "inset 0 1px 0 0 rgba(255, 255, 255, 0.85), inset 0 -1px 0 0 rgba(255, 255, 255, 0.35), inset 0 0 2px 1px rgba(0, 0, 0, 0.12), inset 0 0 12px 3px rgba(255, 255, 255, 0.28)",
+                "boxShadow": "inset 0 0 2px 1px rgba(0, 0, 0, 0.15), inset 0 0 10px 4px rgba(0, 0, 0, 0.1), inset 0 4px 16px rgba(17, 17, 26, 0.05), inset 0 8px 24px rgba(17, 17, 26, 0.05), inset 0 16px 56px rgba(17, 17, 26, 0.05)",
               },
             ]
           }
@@ -1110,7 +1152,7 @@ exports[`FloatingTabBar is opaque under Reduce Transparency, and follows the set
                     "borderRadius": 32,
                   },
                   {
-                    "boxShadow": "inset 0 1px 0 0 rgba(255, 255, 255, 0.85), inset 0 -1px 0 0 rgba(255, 255, 255, 0.35), inset 0 0 2px 1px rgba(0, 0, 0, 0.12), inset 0 0 12px 3px rgba(255, 255, 255, 0.28)",
+                    "boxShadow": "inset 0 0 2px 1px rgba(0, 0, 0, 0.15), inset 0 0 10px 4px rgba(0, 0, 0, 0.1), inset 0 4px 16px rgba(17, 17, 26, 0.05), inset 0 8px 24px rgba(17, 17, 26, 0.05), inset 0 16px 56px rgba(17, 17, 26, 0.05)",
                   },
                 ]
               }

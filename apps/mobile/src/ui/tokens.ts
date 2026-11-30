@@ -399,8 +399,9 @@ export const DOCK: Schemed<{
     // Round 71: --gs-frost, white .6.
     frost: "rgba(255, 255, 255, 0.6)",
     solid: "#ffffff",
-    // Round 70's fallback rim: a top highlight, a lower light line, a faint dark edge and a white glow inside.
-    rim: "inset 0 1px 0 0 rgba(255, 255, 255, 0.85), inset 0 -1px 0 0 rgba(255, 255, 255, 0.35), inset 0 0 2px 1px rgba(0, 0, 0, 0.12), inset 0 0 12px 3px rgba(255, 255, 255, 0.28)",
+    // Round 70's Glass Surface edge, as the board draws it: black 15% at 2 px and 10% at 10 px inside the rim, and its
+    // three soft shadows inside, so the white piece shows a glass rim.
+    rim: "inset 0 0 2px 1px rgba(0, 0, 0, 0.15), inset 0 0 10px 4px rgba(0, 0, 0, 0.1), inset 0 4px 16px rgba(17, 17, 26, 0.05), inset 0 8px 24px rgba(17, 17, 26, 0.05), inset 0 16px 56px rgba(17, 17, 26, 0.05)",
     // Board v88 (round 58: "no tile"): Apps and the bell sit on the capsule itself, the other tab in the secondary grey.
     button: "transparent",
     icon: "#6b6b73",
@@ -412,7 +413,7 @@ export const DOCK: Schemed<{
     // Round 71 dark: black .45.
     frost: "rgba(0, 0, 0, 0.45)",
     solid: "#2c2c30",
-    rim: "inset 0 1px 0 0 rgba(255, 255, 255, 0.3), inset 0 -1px 0 0 rgba(255, 255, 255, 0.08), inset 0 0 2px 1px rgba(255, 255, 255, 0.28), inset 0 0 12px 3px rgba(255, 255, 255, 0.1)",
+    rim: "inset 0 0 2px 1px rgba(255, 255, 255, 0.35), inset 0 0 10px 4px rgba(255, 255, 255, 0.15)",
     button: "transparent",
     icon: "#93939c",
     on: "#f4f4f5",

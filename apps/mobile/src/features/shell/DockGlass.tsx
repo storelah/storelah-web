@@ -1,10 +1,12 @@
 // The dock's material (board v92, rounds 70 and 71: React Bits' Glass Surface with a white frost of .6, softened 3 px):
 // each piece reads as a white round button with a glass rim. React Native can't run the board's SVG refraction, so the
 // rim comes from the system where it can draw one:
-// - Liquid Glass (iOS 26 and later, ui/GlassSurface): the system's glass, its lensing rim the board's refraction,
-//   tinted with the white frost so it reads white over text;
-// - else on iOS, the component's own fallback: the system blur under the white frost, with its inner light rim;
-// - under Reduce Transparency, and on Android: solid white with the same rim.
+// - Liquid Glass (iOS 26 and later, ui/GlassSurface): the system's glass, its lensing the board's refraction, tinted
+//   with the white frost so it reads white over text;
+// - else on iOS, the system blur under the white frost;
+// - under Reduce Transparency, and on Android: solid white.
+// Over each, Glass Surface's own edge (DOCK.rim: a dark line and glow inside the rim), which is what reads as glass
+// once the frost is white.
 // Each piece is lifted by the component's three soft shadows (DOCK_SHADOW). Draws behind what the piece holds and takes
 // no touches.
 import { BlurView } from "expo-blur";
@@ -55,10 +57,8 @@ export function DockGlass({ radius, testID }: { radius: number; testID: string }
           <View testID={`${testID}-frost`} style={[StyleSheet.absoluteFill, { backgroundColor: look.frost }]} />
         </View>
       ) : null}
-      {/* The system's glass draws its own rim; the blur and the solid white take the component's. */}
-      {material === "liquid" ? null : (
-        <View testID={`${testID}-rim`} style={[StyleSheet.absoluteFill, shape, { boxShadow: look.rim }]} />
-      )}
+      {/* Glass Surface's edge over every material: the white frost alone hides the system's rim. */}
+      <View testID={`${testID}-rim`} style={[StyleSheet.absoluteFill, shape, { boxShadow: look.rim }]} />
     </View>
   );
 }

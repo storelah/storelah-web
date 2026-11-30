@@ -104,14 +104,15 @@ describe("dockShows", () => {
 describe("FloatingTabBar", () => {
   afterEach(() => useHomeStore.setState({ appsPage: false, slug: null }));
 
-  it("is Liquid Glass tinted with the white frost where the phone has it, the system drawing the rim (snapshot)", async () => {
+  it("is Liquid Glass tinted with the white frost where the phone has it, under the glass edge (snapshot)", async () => {
     mockReduceTransparency(false);
     const { toJSON } = render(<FloatingTabBar {...props().p} />);
     await waitFor(() => expect(AccessibilityInfo.isReduceTransparencyEnabled).toHaveBeenCalled());
     // Round 71: white .6 over the glass, so the capsule reads as a white button and only its rim shows the glass.
     expect(screen.getByTestId("tab-bar-glass-liquid").props.tintColor).toBe(DOCK.light.frost);
     expect(DOCK.light.frost).toBe("rgba(255, 255, 255, 0.6)");
-    expect(screen.queryByTestId("tab-bar-glass-rim")).toBeNull();
+    // Glass Surface's edge over it, which is what reads as glass once the frost is white.
+    expect(screen.getByTestId("tab-bar-glass-rim")).toHaveStyle({ boxShadow: DOCK.light.rim });
     expect(screen.queryByTestId("tab-bar-glass-blur")).toBeNull();
     expect(toJSON()).toMatchSnapshot();
   });
