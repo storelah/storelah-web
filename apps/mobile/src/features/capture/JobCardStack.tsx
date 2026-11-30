@@ -8,6 +8,11 @@
 // then crumples into the app's name (BinFlight); anywhere else it flies into its app's card or icon (fly.ts), or lifts
 // away.
 //
+// On Home's Shelf (board v92, round 69: Home glides to the app's poster once it is decided) the card doesn't move: a
+// chip with the entry's title lifts off it and is tossed into the poster (DropChip.tsx) while the card fades where it
+// is; the poster bounces as it lands and the new row leads Recently added, washed (store/recent-wash.ts). Under Reduce
+// Motion there is no toss and no bounce: the card fades and the row is washed.
+//
 // A card waiting to be sent says why (no connection, signed out), and a card that ended without a save reads as its
 // Notifications row does (unsavedOf), in place of the bar: amber when it waits on the person ("Choose where to save",
 // "Add details"), quiet when they discarded it, red only when it failed. It stays FAILED_STAY_MS and can be dismissed
@@ -37,15 +42,17 @@ import { Text } from "@/ui/Text";
 import { CAPTURE_CARD, CAPTURE_CARD_SHADOW, COLORS, FONTS, SPACE, useSchemed, type Tone } from "@/ui/tokens";
 import { sheetToCome, useHeldSheetStore } from "@/features/capture/held/sheet-store";
 import { heldSaveLine, useHeldSaves } from "@/features/capture/held/saves";
-import { binTarget, remeasureBinTarget } from "@/store/bin-targets";
+import { binTarget, remeasureBinTarget, type BinTarget } from "@/store/bin-targets";
 import { FAILED_STAY_MS, FILED_REST_MS } from "@/store/dock";
-import { homeListsApp } from "@/store/home";
+import { homeListsApp, useHomeStore } from "@/store/home";
+import { washRows } from "@/store/recent-wash";
 import { landingRow, useLanding } from "@/store/landing";
 import type { WindowRect } from "@/ui/Menu";
 import { measureInWindow } from "@/ui/measure";
 
 import { Percent, ProgressWave, usePacedProgress } from "./CaptureProgress";
-import { planFly, useFlight } from "./fly";
+import { tossChip } from "./DropChip";
+import { bounce, planFly, useFlight } from "./fly";
 import { FINISH_MS, forgetPace, savedAt, showsBar } from "./progress";
 import type { CaptureCard } from "./queue";
 
@@ -218,6 +225,26 @@ export function cardLabel(card: CaptureCard, title: string | null, status: strin
     .join(". ");
 }
 
+/**
+ * Home's poster of `slug` when Home is in front on the Shelf: a saved capture's chip is tossed into it (board v92).
+ * Null anywhere else (an app page, Notifications, a sheet over the tabs), or for an app with no poster.
+ */
+export function shelfPoster(slug: string | null): BinTarget | null {
+  const target = binTarget(slug);
+  const home = useHomeStore.getState();
+  return target?.kind === "poster" && home.focused && home.appsPage ? target : null;
+}
+
+/** The chip's words: the saved entries' names, else what was said. */
+export function chipTitle(card: CaptureCard): string {
+  const fields = card.result?.collection?.fields ?? [];
+  const names = (card.result?.capture.entries ?? []).map((e) => entryName(fields, e)).filter(Boolean);
+  return names.length ? names.join(", ") : card.heard.trim() || "Saved";
+}
+
+/** The card's words sit this far in from its top left corner (its padding): the chip lifts off there. */
+const WORDS_AT = { x: 16, y: 16 };
+
 /** The app a card's entry went to: the saved table's app, or (routed, still being filled in) the step's. */
 export function cardAppSlug(card: CaptureCard): string | null {
   return card.result?.collection?.appSlug ?? card.stageDetail?.appSlug ?? null;
@@ -336,7 +363,36 @@ const JobCard = memo(function JobCard({ card, onDismiss, reduced }: JobCardProps
       const plan = planFly({ reduced, from: from.current, to: target?.rect ?? null, window: Dimensions.get("window") });
       launch(plan, target?.pulse ?? null, () => dismiss(card.key, latest.current));
     };
+    // Into its poster on the Shelf: the chip is tossed, the card fades where it is.
+    const drop = async (poster: BinTarget) => {
+      const ids = card.result?.capture.recordIds ?? [];
+      const leave = () => dismiss(card.key, latest.current);
+      if (reduced) {
+        washRows(ids);
+        return launch({ kind: "fade" }, null, leave);
+      }
+      const at = await measureInWindow(self.current);
+      if (gone) return;
+      const aim = poster.aim ?? poster.rect;
+      const { width, height } = Dimensions.get("window");
+      const mid = aim && { x: aim.x + aim.width / 2, y: aim.y + aim.height / 2 };
+      // The poster is out of sight (the shelf didn't reach it): it flies as anywhere else.
+      if (!at || !aim || !mid || mid.x < 0 || mid.x > width || mid.y < 0 || mid.y > height) return fly();
+      tossChip({
+        key: card.key,
+        title: chipTitle(card),
+        from: { x: at.x + WORDS_AT.x, y: at.y + WORDS_AT.y, width: 0, height: 0 },
+        to: aim,
+        onLand: () => {
+          bounce(poster.pulse);
+          washRows(ids);
+        },
+      });
+      launch({ kind: "drop" }, null, leave);
+    };
     const moveOn = async () => {
+      const poster = shelfPoster(slug);
+      if (poster) return drop(poster);
       if (!homeListsApp(slug)) return fly();
       const landing = useLanding.getState();
       landing.set(card.key);

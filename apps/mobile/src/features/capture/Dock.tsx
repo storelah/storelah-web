@@ -72,6 +72,7 @@ import { useHomeBand } from "@/store/home";
 import { useLanding } from "@/store/landing";
 
 import { useHeldAutoOpen } from "./held/auto-open";
+import { DropLayer } from "./DropChip";
 import { JobCardStack } from "./JobCardStack";
 import { DRAWER_GAP, ListenDrawer } from "./ListenDrawer";
 import { useVoiceMeter, type VoiceMeter } from "./meter";
@@ -446,6 +447,8 @@ export function DockOverlay() {
           </PressableScale>
         ) : null}
       </View>
+      {/* A saved capture's chip on its way into its poster (board v92), over the page and the cards. */}
+      <DropLayer />
       {listening === "drawer" ? <ListenDrawer meter={meter} bottom={foot + DRAWER_GAP} /> : null}
       {phase === "typing" ? <TextCapture onSend={sendText} onClose={() => run({ type: "toggleTyping" })} /> : null}
     </View>

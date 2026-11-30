@@ -513,8 +513,8 @@ describe("Home", () => {
     expect(screen.queryByText("“kopi”")).toBeNull();
   });
 
-  it("moves off the apps page to the app a capture made there was saved in", () => {
-    useHomeStore.setState({ appsPage: true });
+  it("stays on the Shelf for a capture made there, gliding to the app it was saved in (board v92)", () => {
+    useHomeStore.setState({ appsPage: true, glide: null });
     mockCards = [
       {
         key: "k1",
@@ -526,8 +526,8 @@ describe("Home", () => {
       } as CaptureCard,
     ];
     show();
-    expect(useHomeStore.getState()).toMatchObject({ slug: "todos", appsPage: false });
-    expect(screen.getByTestId("home-title")).toHaveTextContent("To-dos");
+    expect(useHomeStore.getState()).toMatchObject({ appsPage: true, glide: { slug: "todos" } });
+    expect(screen.getByTestId("home-wordmark")).toBeOnTheScreen();
   });
 
   it("clamps the page when an app is deleted: off a deleted app onto the last app left", async () => {
@@ -769,16 +769,18 @@ describe("Home", () => {
       createdAt: Date.now() + 1000,
     };
     // Still understanding: Home stays.
+    useHomeStore.setState({ glide: null });
     mockCards = [capture];
     show();
     expect(screen.getByTestId("home-title")).toHaveTextContent("Money");
-    expect(useHomeStore.getState().slug).toBeNull();
+    expect(useHomeStore.getState().glide).toBeNull();
     screen.unmount();
-    // Decided ("Saving to To-dos"): Home goes there under the card, the entry not yet saved.
+    // Decided ("Saving to To-dos"): Home comes back to the Shelf under the card (board v92: never the app's page), and
+    // the shelf is asked to glide to To-dos' poster, the entry not yet saved.
     mockCards = [{ ...capture, key: "g2", stage: "routed", stageDetail: { app: "To-dos", appSlug: "todos" } }];
     show();
-    expect(useHomeStore.getState().slug).toBe("todos");
-    expect(screen.getByTestId("home-title")).toHaveTextContent("To-dos");
+    expect(useHomeStore.getState()).toMatchObject({ appsPage: true, glide: { slug: "todos" } });
+    expect(screen.getByTestId("home-wordmark")).toBeOnTheScreen();
   });
 
   it("lets the floating cards show captures while the Today card is not drawn", async () => {
