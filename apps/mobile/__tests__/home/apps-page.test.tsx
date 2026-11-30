@@ -337,6 +337,13 @@ describe("Home's head: the wordmark, the profile button and the reminders line",
     expect(screen.queryByTestId("home-profile-image")).toBeNull();
   });
 
+  it("uses the email when the name is blank (Sign in with Apple can leave it so)", async () => {
+    signedIn({ name: " ", email: "zara@example.com", image: null });
+    renderPage([OVERDUE], { money: false });
+    expect(await screen.findByTestId("home-profile-initial")).toHaveTextContent("Z");
+    expect(screen.getByTestId("home-profile").props.accessibilityLabel).toBe("Settings, signed in as zara@example.com");
+  });
+
   it("shows the person's picture when they have one", async () => {
     signedIn({ name: "Aina", email: "aina@example.com", image: "https://example.com/aina.png" });
     renderPage([OVERDUE], { money: false });
