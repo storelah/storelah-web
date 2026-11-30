@@ -969,10 +969,15 @@ export function useShelfInk(): ShelfInk {
 /**
  * How a calendar marks a day (rounds 62 and 66; the notifications and calendar ports draw them, Home draws none): the day
  * in focus on a soft brand disc with its number in the brand's ink, SemiBold; a day set aside on the grey, or on the
- * page's own colour where it sits on a tint, its number in the page's ink.
+ * page's own colour where it sits on a tint, its number in the page's ink. Board v92: on a shaded calendar cell the day
+ * in focus is a page-colour disc (`focusOnTint`) and today aside has no disc (round 68); Notifications' today is a white
+ * disc lifted by a soft shadow (`todayBg`, `todayShadow`; round 70), its number in the brand's ink.
  */
 export type DateMark = {
   focusBg: string;
+  focusOnTint: string;
+  todayBg: string;
+  todayShadow: string;
   focusInk: string;
   focusFont: string;
   asideBg: string;
@@ -983,6 +988,9 @@ export type DateMark = {
 export const DATE_MARK: Schemed<DateMark> = {
   light: {
     focusBg: "#e8efff",
+    focusOnTint: "#ffffff",
+    todayBg: "#ffffff",
+    todayShadow: "0 1px 2px rgba(17, 17, 26, 0.08), 0 2px 8px rgba(17, 17, 26, 0.1)",
     focusInk: "#185aff",
     focusFont: FONTS.semibold,
     asideBg: "#ededef",
@@ -991,6 +999,10 @@ export const DATE_MARK: Schemed<DateMark> = {
   },
   dark: {
     focusBg: "#16234a",
+    focusOnTint: "#121214",
+    // Dark: the raised grey under the dark brand blue, no shadow (a white disc would glare).
+    todayBg: "#2c2c30",
+    todayShadow: "none",
     focusInk: "#6b97ff",
     focusFont: FONTS.semibold,
     asideBg: "#2c2c30",

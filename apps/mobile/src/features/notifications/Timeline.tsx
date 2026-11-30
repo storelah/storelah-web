@@ -320,6 +320,7 @@ export function Timeline({ header, bottomInset = 0 }: { header?: ReactElement; b
           <DateGroup
             key={item.key}
             group={item}
+            today={item.day === today}
             first={i === 0}
             afterMonth={items[i - 1]?.kind === "month"}
             onLayout={onGroupLayout}
@@ -400,12 +401,15 @@ export function Timeline({ header, bottomInset = 0 }: { header?: ReactElement; b
 /** A date's group: its node beside its cards, the line from under the circle to its last card. */
 function DateGroup({
   group,
+  today,
   first,
   afterMonth,
   onLayout,
   children,
 }: {
   group: TimelineDate;
+  /** It is today: a white disc lifted by a soft shadow (board v92, round 70), its number in the brand's ink. */
+  today: boolean;
   first: boolean;
   afterMonth: boolean;
   onLayout: (day: string, e: LayoutChangeEvent) => void;
@@ -432,10 +436,15 @@ function DateGroup({
           {group.weekday}
         </Text>
         <View
-          style={[styles.circle, { backgroundColor: group.focus ? mark.focusBg : shelf.surface }]}
-          testID={group.focus ? "notifications-focus" : undefined}
+          style={[
+            styles.circle,
+            today
+              ? { backgroundColor: mark.todayBg, boxShadow: mark.todayShadow }
+              : { backgroundColor: group.focus ? mark.focusBg : shelf.surface },
+          ]}
+          testID={today ? "notifications-today" : group.focus ? "notifications-focus" : undefined}
         >
-          <Text tabular style={[styles.num, { color: group.focus ? mark.focusInk : shelf.ink }]}>
+          <Text tabular style={[styles.num, { color: today || group.focus ? mark.focusInk : shelf.ink }]}>
             {String(group.num)}
           </Text>
         </View>
