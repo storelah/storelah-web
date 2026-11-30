@@ -8,12 +8,15 @@
 //
 // The open to-dos are read under Home's lines' key (qk.homeNearestAll), so a change reads them again and a tick marks
 // them done at once (markNearest), as Home's To-do poster does; a to-do being ticked is left out meanwhile.
+//
+// With no apps at all (Home's own `none`), Home's lines are never read: both lists stand empty at once, under the
+// phone's own today as Pick a day counts it, so the tab says No reminders yet today instead of loading for ever.
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo } from "react";
 
 import type { ResponseOf } from "@storelah/shared/api/contracts";
+import { dayKey } from "@storelah/shared/logs/days";
 import { addDays } from "@storelah/shared/money/ymd";
-import { notifyOf } from "@storelah/shared/notify/rules";
 import {
   COMING_UP_DAYS,
   reminderDays,
@@ -23,24 +26,19 @@ import {
   type TimelineRow,
 } from "@storelah/shared/notify/timeline";
 
-import { runsEngine, useUpNext } from "@/features/home/up-next";
+import { listRule, runsEngine, useUpNext } from "@/features/home/up-next";
 import { useApps } from "@/lib/api/queries/apps";
-import { farRows, useHomeNow, type ListRule } from "@/lib/api/queries/home";
+import { farRows, useHomeNow } from "@/lib/api/queries/home";
 import { qk } from "@/lib/api/queries/keys";
 import { useMoneyFactsOf } from "@/lib/api/queries/money";
 import { usePendingTicks } from "@/lib/api/queries/records";
 
 type App = ResponseOf<"apps">["apps"][number];
 const NO_APPS: App[] = [];
-
-/** The rule that reads an app's lists (its first `due` rule over tables), as features/home/up-next.ts reads it. */
-function listRule(app: App): ListRule | null {
-  const rule = notifyOf(app.config)?.rules.find((r) => r.kind === "due" && "tables" in r.from);
-  return rule && rule.kind === "due" && "tables" in rule.from ? (rule as ListRule) : null;
-}
+const NO_CARDS: ReminderCard[] = [];
 
 export type Reminders = {
-  /** The day the server counts as today; "" until Home's lines are read. */
+  /** The day the server counts as today; "" until Home's lines are read (the phone's today with no apps). */
   day: string;
   /** Today's cards, in Home's order; null while they're read. */
   today: ReminderCard[] | null;
@@ -58,9 +56,11 @@ export function useReminders(): Reminders {
   const client = useQueryClient();
   const appsRead = useApps();
   const apps = appsRead.data?.apps ?? NO_APPS;
+  // The apps are read and there are none: nothing to remind of, and nothing more to wait for.
+  const none = !!appsRead.data && apps.length === 0;
   const home = useHomeNow({ enabled: apps.length > 0 });
   const items = useUpNext();
-  const today = home.data?.day ?? "";
+  const today = home.data?.day ?? (none ? dayKey(new Date()) : "");
   const until = today ? addDays(today, COMING_UP_DAYS + 1) : "";
 
   // Every list of every app that keeps lists of to-dos, with its rule.
@@ -95,10 +95,11 @@ export function useReminders(): Reminders {
   const meta = useMemo(() => apps.map((a) => ({ slug: a.slug, name: a.name, templateSlug: a.templateSlug })), [apps]);
 
   const todayList = useMemo(
-    () => (items && today && rowsRead ? todayCards(items, open as TimelineRow[], today, meta) : null),
-    [items, today, rowsRead, open, meta],
+    () => (none ? NO_CARDS : items && today && rowsRead ? todayCards(items, open as TimelineRow[], today, meta) : null),
+    [none, items, today, rowsRead, open, meta],
   );
   const up = useMemo(() => {
+    if (none) return NO_CARDS;
     if (!today || !rowsRead || waiting) return null;
     const todos = apps.map((a) => ({
       appSlug: a.slug,
@@ -110,7 +111,7 @@ export function useReminders(): Reminders {
       return f ? [{ appSlug: a.slug, appName: a.name, commitments: f.commitments }] : [];
     });
     return upCards(todos, money, today, meta);
-  }, [today, rowsRead, waiting, apps, open, engines, facts, meta]);
+  }, [none, today, rowsRead, waiting, apps, open, engines, facts, meta]);
   const days = useMemo(() => reminderDays(todayList ?? [], up ?? [], today), [todayList, up, today]);
 
   return {
