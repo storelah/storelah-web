@@ -4,7 +4,7 @@
 // and goes back to Settings, or to the Data table Data's "+" or pencil came from (settings-hub.ts). Back ends that errand.
 import { useRouter } from "expo-router";
 import { randomUUID } from "expo-crypto";
-import { useMemo, useRef, useState, type ReactNode } from "react";
+import { useContext, useMemo, useRef, useState, type ReactNode } from "react";
 import { StyleSheet, View } from "react-native";
 
 import { currentPm, pmOf } from "@storelah/shared/money/calendar";
@@ -19,7 +19,7 @@ import {
   type WheelFor,
 } from "@storelah/shared/money/draft";
 import { nameKey, type RepeatSource } from "@storelah/shared/money/schedule";
-import { currencyOf, senWriters } from "@storelah/shared/money/currency";
+import { currencyOf, senWriters, type CurrencyCode } from "@storelah/shared/money/currency";
 import { dayMonth, dayWord, type MonthDay, type Ymd } from "@storelah/shared/money/ymd";
 import { setupText, setupValue, setupValues, type ListRow, type SetupScope } from "@storelah/shared/templates/setup";
 import type {
@@ -473,12 +473,15 @@ const scopeOf = (
   salaryAnswer: string,
   keepAnswer: string,
   keep: number,
+  currency: CurrencyCode,
 ): SetupScope => {
   const answers = { [salaryAnswer]: ringgit(base?.moneyIn ?? 0), [commitsAnswer]: [...rows], [keepAnswer]: keep };
   return {
     answers,
     values: setup ? setupValues(setup, answers) : {},
     money: { next: { in: ringgit(base?.moneyIn ?? 0) } },
+    // Its words write amounts in the app's currency, as setup's did: "How much of the S$1,270…", not "RM 1,270".
+    currency,
   };
 };
 
@@ -487,9 +490,10 @@ const answerOf = (steps: readonly SetupStep[], kind: SetupStep["kind"], fallback
   return step && "answer" in step ? step.answer : fallback;
 };
 
-/** The change's words read what she's been told so far. */
+/** The change's words read what she's been told so far, in the app's currency (Loaded provides it). */
 function useChangeScope(config: Frozen) {
   const { base, commits, keep } = useNumbersDraft();
+  const currency = useContext(CurrencyContext);
   const steps = config.setup?.steps ?? [];
   return scopeOf(
     config.setup,
@@ -499,6 +503,7 @@ function useChangeScope(config: Frozen) {
     answerOf(steps, "money", "salary"),
     answerOf(steps, "percent", "keep"),
     keep,
+    currency,
   );
 }
 

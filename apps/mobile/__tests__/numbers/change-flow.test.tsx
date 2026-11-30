@@ -210,6 +210,19 @@ describe("How much I keep", () => {
     useNumbersDraft.getState().open(SLUG, openChange(facts), changePath(config, "save")!);
   };
 
+  it("asks in the app's currency: ringgit by default, Singapore dollars in an app set up in them", async () => {
+    await open();
+    screen.unmount();
+    draw(<ChangeScreen slug={SLUG} screen="keep" />);
+    expect(await screen.findByText("How much of the RM 1,270 do you want to keep?")).toBeTruthy();
+    screen.unmount();
+
+    const sgd: CommandFacts = { ...facts, state: { ...facts.state, currency: "SGD" } };
+    draw(<ChangeScreen slug={SLUG} screen="keep" />, sgd);
+    expect(await screen.findByText("How much of the S$1,270 do you want to keep?")).toBeTruthy();
+    expect(screen.queryByText(/RM/)).toBeNull();
+  });
+
   it("nothing changed says so and goes back", async () => {
     await open();
     screen.unmount();
