@@ -284,7 +284,9 @@ describe("Today", () => {
     show();
     await waitFor(() => expect(cards().length).toBeGreaterThan(0));
     await act(async () => fireEvent.press(card("finance:plan")));
-    expect(mockPush).toHaveBeenCalledWith(LINKS.app("finance"));
+    // From here, so its back comes back here (AppPage `openedFrom`), not to Home.
+    expect(mockPush).toHaveBeenCalledWith(LINKS.appFromNotifications("finance"));
+    expect(LINKS.appFromNotifications("finance")).toBe("/apps/finance?from=notifications");
     // To-do keeps no data config here: its record sheet.
     await act(async () => fireEvent.press(card("todo:fix-login")));
     expect(mockPush).toHaveBeenCalledWith(LINKS.record("todo", "work", "fix-login"));

@@ -11,6 +11,8 @@ import { qk } from "@/lib/api/queries/keys";
 import { useSession } from "@/lib/auth/session";
 import { HomeShownContext } from "@/features/shell/home-shown";
 import { useDockTargetStore } from "@/store/dock-target";
+import { useHomeStore } from "@/store/home";
+import { LINKS } from "@/lib/links";
 
 /**
  * The Overview draws after the bundle and the batch data query resolve; under a full parallel jest run that can take
@@ -23,7 +25,7 @@ jest.mock("@/lib/auth/client", () => ({ authClient: { getCookie: jest.fn(async (
 
 const mockSetParams = jest.fn();
 const mockNavigate = jest.fn();
-let mockParams: { slug: string; view?: string } = { slug: "gym" };
+let mockParams: { slug: string; view?: string; from?: string } = { slug: "gym" };
 let mockOptions: {
   title?: string;
   headerTitle?: () => ReactNode;
@@ -350,6 +352,37 @@ describe("app page frame", () => {
     expect(shown.at).toBe(1);
     act(() => mockEmit("transitionEnd", { closing: false }));
     expect(shown.at).toBe(0);
+  });
+
+  it("opened from Home, leaving it lands Home on the app's poster, however it is left", async () => {
+    respond(200, bundle());
+    show();
+    await screen.findByText("This week", {}, OVERVIEW_WAIT);
+    useHomeStore.setState({ glide: null, appsPage: false });
+    act(() => mockEmit("beforeRemove", { action: { type: "GO_BACK" } }));
+    expect(useHomeStore.getState().glide?.slug).toBe("gym");
+    expect(useHomeStore.getState().appsPage).toBe(true);
+    expect(mockNavigate).not.toHaveBeenCalledWith(LINKS.notifications);
+  });
+
+  it("opened from Notifications, its back and the back swipe go back to Notifications, never to Home's poster", async () => {
+    mockParams = { slug: "gym", from: "notifications" };
+    respond(200, bundle());
+    show();
+    await screen.findByText("This week", {}, OVERVIEW_WAIT);
+    useHomeStore.setState({ glide: null });
+    // The page's own back button (router.back), then the bar's or the swipe's (native-stack's POP).
+    for (const type of ["GO_BACK", "POP"]) {
+      mockNavigate.mockClear();
+      act(() => mockEmit("beforeRemove", { action: { type } }));
+      expect(mockNavigate).toHaveBeenCalledWith(LINKS.notifications);
+    }
+    expect(useHomeStore.getState().glide).toBeNull();
+    // The Apps tab (its stack popped to Home) still goes Home, with no step to Notifications.
+    mockNavigate.mockClear();
+    act(() => mockEmit("beforeRemove", { action: { type: "POP_TO_TOP" } }));
+    expect(mockNavigate).not.toHaveBeenCalled();
+    expect(useHomeStore.getState().glide).toBeNull();
   });
 
   it("PATCHes {color} at once from the palette, and rolls back when the save fails", async () => {

@@ -214,7 +214,8 @@ export function Timeline({ header, bottomInset = 0 }: { header?: ReactElement; b
       const app = apps?.find((a: App) => a.slug === card.appSlug);
       const table = card.tick && app?.collections.find((c) => c.id === card.tick?.collectionId)?.key;
       if (card.kind !== "todo" || !card.tick || !app || !table) {
-        router.push(LINKS.app(card.appSlug));
+        // Its back comes back here, to this tab where it was left, not to Home (AppPage `openedFrom`).
+        router.push(LINKS.appFromNotifications(card.appSlug));
         return;
       }
       const want: Preview = { slug: app.slug, table, id: card.tick.recordId };

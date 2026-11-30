@@ -7,6 +7,11 @@ const unbuilt = (p: string) => p as Href;
 
 /** The `from` param of an app page opened from Home's sheet (app/(tabs)/apps/_layout.tsx fades it in). */
 export const OPENED_FROM_SHEET = "sheet";
+/**
+ * The `from` param of an app page opened from Notifications (a reminder's card): its back goes back to Notifications,
+ * on the tab and at the place it was left, not to Home's poster (AppPage `openedFrom`).
+ */
+export const OPENED_FROM_NOTIFICATIONS = "notifications";
 
 export const LINKS = {
   /** Home, in the Apps tab. */
@@ -41,6 +46,9 @@ export const LINKS = {
   },
   /** An app's overview opened from Home's sheet ("Open <app>"): it fades in over Home. */
   appFromSheet: (slug: string) => unbuilt(`/apps/${encodeURIComponent(slug)}?from=${OPENED_FROM_SHEET}`),
+  /** An app's overview opened from a Notifications card: back returns to Notifications. */
+  appFromNotifications: (slug: string) =>
+    unbuilt(`/apps/${encodeURIComponent(slug)}?from=${OPENED_FROM_NOTIFICATIONS}`),
   /** The Notifications tab (app/(tabs)/notifications); storelah://logs still lands there (app/logs.tsx). */
   notifications: unbuilt("/notifications"),
   /** Notifications with one entry scrolled to, highlighted and opened. */

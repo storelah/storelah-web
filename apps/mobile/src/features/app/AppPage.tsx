@@ -25,6 +25,7 @@ import { ApiFailure } from "@/lib/api/client";
 import { useAppBundle, useApps } from "@/lib/api/queries/apps";
 import { qk } from "@/lib/api/queries/keys";
 import { useSession } from "@/lib/auth/session";
+import { LINKS } from "@/lib/links";
 import { Segmented } from "@/renderer/blocks/Segmented";
 import { TileRegistryContext } from "@/renderer/tile-registry";
 import { WhitePageContext } from "@/renderer/tree/card";
@@ -83,6 +84,15 @@ function Loading() {
   );
 }
 
+/** Where an app page was opened, so its back goes back there (`openedFrom`). */
+export type OpenedFrom = "home" | "notifications";
+
+/**
+ * Whether a screen's removal is a step back: the page's back button (`router.back`, GO_BACK), the bar's or the back
+ * swipe's (native-stack's POP), not the Apps tab's POP_TO_TOP or a navigation elsewhere.
+ */
+export const isBack = (action: string | undefined): boolean => action === "GO_BACK" || action === "POP";
+
 export function AppPage({
   slug,
   view,
@@ -93,6 +103,7 @@ export function AppPage({
   add = false,
   onAdded,
   onPage,
+  openedFrom = "home",
 }: {
   slug: string;
   view: PageView;
@@ -109,6 +120,11 @@ export function AppPage({
   onAdded?: () => void;
   /** Another app's page, on this tab: a swipe (with the side it came from) or a dot (none). */
   onPage?: (slug: string, dir: PageDir | null) => void;
+  /**
+   * Where the page was opened: Home (its posters, the Templates page, a link) or Notifications (a reminder's card), where
+   * its back goes back to, on the tab and at the place it was left.
+   */
+  openedFrom?: OpenedFrom;
 }) {
   const router = useRouter();
   const tabBarInset = useFloatingTabBarInset();
@@ -224,16 +240,22 @@ export function AppPage({
       homeShown.set(0);
     });
     const left = navigation.addListener("blur", () => standing.set(false));
-    // Leaving for Home (its back button or the back swipe) lands on this app's poster (board round 50: a page reached
-    // by a swipe goes back onto its own app), the Shelf gliding to it as it does for a capture (`landOn`).
-    const gone = navigation.addListener("beforeRemove", () => useHomeStore.getState().landOn(slug));
+    // Going back goes where the page was opened from. Opened from Home, leaving it lands on this app's poster (board
+    // round 50: a page reached by a swipe goes back onto its own app), the Shelf gliding to it as it does for a capture
+    // (`landOn`). Opened from Notifications, its back button or the back swipe goes back to Notifications, on the tab and
+    // at the place it was left (the founder, 30 Nov), and Home is left as it was; the Apps tab, or a capture bringing
+    // Home forward, still goes Home.
+    const gone = navigation.addListener("beforeRemove", (e: { data?: { action?: { type?: string } } }) => {
+      if (openedFrom !== "notifications") return void useHomeStore.getState().landOn(slug);
+      if (isBack(e.data?.action?.type)) router.navigate(LINKS.notifications);
+    });
     return () => {
       started();
       ended();
       left();
       gone();
     };
-  }, [navigation, standing, homeShown, slug]);
+  }, [navigation, standing, homeShown, slug, openedFrom, router]);
   useAnimatedReaction(
     () => standing.get() && homeShown.get() > 0,
     (stray) => {
