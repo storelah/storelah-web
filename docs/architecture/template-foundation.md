@@ -526,6 +526,35 @@ on To-do's. The money engine marks an item of money in that the source starting 
 (`salary`), for "Total salary". The headers lose their ordinals: To-do's inline head reads `dayMonth`, and Expenses' sheet
 has none. The board's one-row week strip is not part of revision 8.
 
+Revision 9 (the board's v93 and v94, rounds 50 to 54 and 61 to 65; not yet released, PR #151) added, again with no
+`since` (an older build ignores each, `CATALOGUE_VERSION` and `DRAWN_CATALOGUE` stay 5):
+
+- **To-do**: `weekTiles`' `strip`, the week as one row of seven days (each its weekday over its date, the day in focus on
+  the soft blue disc), which an older build draws as its tiles; `dayList`'s `bare`, the picked day's to-dos under the
+  strip with no head of their own and never folded, in the day sheet's single lines, and a free day said as the day sheet
+  says it (`free`, `add`: "You're free today" with "Add a to-do"); and round 51's **priority**. Every to-do on both lists
+  has a `priority` select, Low, Normal or High, Normal when nothing says otherwise, in place of Work's type (Meeting,
+  Email, Task, Idea), which leaves the spec. A day's rows show only a "High" badge (`badge` on `dayList` and
+  `listCards`: `field`, `is`, `text`); the preview's badge says "High priority", "Normal priority" or "Low priority" (a
+  view line's `suffix`, `or` for a row with none, `strong` for the choice in the app's ink); Data has a Priority column
+  (a column's `or`, so a to-do from before priority reads Normal, which the rows route's `?q=` matches too); the form
+  has a Priority row after Notes, Normal for a new one. The capture picks it from what was said, through the field's
+  context and its choices' words (EXTRACT sends the context and the three values with every To-do table:
+  `agent/tests/capture-extract.test.ts`). The tree button's grouping keeps its lists, with no headings of type.
+- **Expenses**: the pay month sentence ("This pay month [25 Oct – 24 Nov] you've spent [RM 806]", "You're on track", no
+  ordinals and no full stops) and no Today card on the app page (round 51: Home's poster says it), which the upgrade
+  deletes, every other card keeping its id.
+- **Both**: their app pages are white, each card a hairline on top instead of a grey card (round 53); that is the
+  phone's drawing of a fixed layout, not config, so revision 8's apps take it too.
+
+`templates:upgrade` takes both templates' apps to it at release. For To-do it adds `priority` to each list at the spec's
+position, as revision 6 added `notes`; Work's `type` field and every value stored in it stay (the upgrade never removes a
+field), shown nowhere, and the model no longer reads a description for it from the spec, though the field keeps its own.
+`agent/tests/templates-upgrade.test.ts` holds it from revision 8, and the upgrade path job (`.github/workflows/tests.yml`,
+`upgrade-base` locally) seeds a revision 8 To-do whose release `scripts/upgrade-writes.ts` checks; the legacy chain's
+apps have no template revision, so it holds none. `packages/shared/test/todo-r8.ts` keeps revision 8's tables, which the
+older cards' checks read.
+
 **Fixed behaviour the config doesn't carry.**
 
 - A negative typed row opens with "Taken off", shows its absolute value and keeps its sign on save.
@@ -1101,11 +1130,12 @@ two lists, Work and Personal, each to-do on its day. Its spec is `packages/share
 
 - **No setup, no engine, one per account.** "Use this template" adopts it as it is, on the phone and on the web, and a
   second adoption answers 409 with the app's slug (section 7). Its layout is fixed: Settings and Connect Claude on its app
-  page, as Expenses has, and no column editing, as the cards lean on each list's date, time and type.
-- **Two open tables** (`layout.lists`, in order): Work (what, type, date, time, done) and Personal (what, date, time,
-  done). `date` defaults to today (`defaultNow`), so a to-do said with no day is today's and only the drawer's "No date"
-  leaves one undated; `time` is wall-clock "HH:MM" text. Type is a select
-  of Meeting, Email, Task and Idea, Task by the add form's default.
+  page, as Expenses has, and no column editing, as the cards lean on each list's date, time and priority.
+- **Two open tables** (`layout.lists`, in order): Work and Personal, each what, date, time, done, notes and priority.
+  `date` defaults to today (`defaultNow`), so a to-do said with no day is today's and only the drawer's "No date"
+  leaves one undated; `time` is wall-clock "HH:MM" text. Priority (revision 9, round 51) is a select of Low, Normal and
+  High, Normal by the add form's default; it replaced Work's type (Meeting, Email, Task, Idea, Task by default), which an
+  app from before revision 9 still keeps, with its values, shown nowhere (section 3, "Revision 9").
 - **The week** (`week`, first on Home): weeks two back to four ahead; `weekTiles` and `dayList` over a `days` read of each
   list for the page, timed first, today picked and folded (`dayOpen` false). Over its card, on the app page and on Home,
   the summary (`dueSentence`, catalogue 5, `optional`): "You have 1 overdue item and 4 due today.", each count
@@ -1129,8 +1159,8 @@ two lists, Work and Personal, each to-do on its day. Its spec is `packages/share
   moved row keeps, then the entry number), whose first page is its newest 50; older ones are in Data. The read is
   bounded by the list's own rows, with no index of its own. `layout.home.entries` stays for builds that predate it:
   Work's rows, "Due …", by when they were added.
-- **Data**: Work's What, Type, When, Done and Personal's What, When, Done, open ones first, then by day and time, undated
-  last; the drawer's List chips move a to-do between the lists (section 5).
+- **Data**: What, Priority, Due date, Done on both lists (revision 9; Work's Type before it), open ones first, then by
+  day and time, undated last; the drawer's List row moves a to-do between the lists, keeping its priority (section 5).
 - **On the phone** (`DRAWN_CATALOGUE` 5, prototype v69): `renderer/tree/{dueSummary,weekTiles,dayList,monthGrid,
   listCards,monthHeader,todo}.tsx`. The app's look comes from the template it was made from (`ui/tokens.ts` lookOf, as
   the web's header does in `app-data/colour.ts`), so an app whose `apps.color` says blue is orange with no data change:
