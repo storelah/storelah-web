@@ -8,8 +8,12 @@ build both lie about timing.
 House values (`src/ui/motion.ts`): `EASE_OUT bezier(0.23, 1, 0.32, 1)`, `EASE_IN_OUT bezier(0.77, 0, 0.175, 1)`,
 `EASE_SHEET bezier(0.32, 0.72, 0, 1)`, `SPRING_SETTLE {400 ms, damping ratio 1}`, `SPRING_SNAP {400, 0.8}`,
 `SPRING_SHEET {300, 0.8}`. Never ease-in, never `scale(0)`, only `transform` and `opacity`, never blur or elevation.
-Two written exceptions change a box's size, because a scale would squash what is in it: a pager's height
-(`ui/Pager.tsx`) and a capture card set down into its row (`JobCardStack.tsx` `useSetDown`, below).
+Two written exceptions ease in, each on something going away: the capture card fading under its tossed chip (`fly.ts`
+`DROP_FADE_EASE`, `bezier(0.3, 0, 1, 1)`) and Recently added's search folding up (`RecentlyAdded.tsx` `RecentSearch`,
+the same curve). Four written exceptions change a box's size, because a scale would squash what is in it: a pager's
+height (`ui/Pager.tsx`), a capture card set down into its row (`JobCardStack.tsx` `useSetDown`, below), the band's dot
+on show widening 6 → 16 (`features/app/AppDots.tsx`) and Recently added's search field dropping down 0 → 60
+(`RecentlyAdded.tsx` `RecentSearch`), which moves the rows under it.
 Shared values are read and written with `.get()` / `.set()`.
 
 Fades: `FADE_IN` 200 ms / `FADE_OUT` 150 ms for content that mounts in place, `QUICK_FADE_IN` 150 ms /
