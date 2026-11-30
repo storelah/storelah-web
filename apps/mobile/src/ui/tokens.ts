@@ -392,20 +392,22 @@ export const DOCK: Schemed<{
 }> = {
   light: {
     blur: "systemChromeMaterialLight",
-    pill: "rgba(236, 236, 240, 0.86)",
-    solid: "#ececf0",
-    edge: "rgba(0, 0, 0, 0.05)",
+    // Board v88 (round 58): the bar is --surface at 92 % with a --line edge.
+    pill: "rgba(246, 246, 247, 0.92)",
+    solid: "#f6f6f7",
+    edge: "#e5e5e8",
     // Board v88 (round 58: "no tile"): Apps and the bell sit on the pill itself, the other tab in the secondary grey.
     button: "transparent",
     icon: "#6b6b73",
     on: "#0a0a0a",
-    ring: "#ececf0",
+    ring: "#f6f6f7",
   },
   dark: {
     blur: "systemChromeMaterialDark",
-    pill: "rgba(44, 44, 48, 0.86)",
+    // Dark: --surface-2 at 92 % with a --line-strong edge.
+    pill: "rgba(44, 44, 48, 0.92)",
     solid: "#2c2c30",
-    edge: "rgba(255, 255, 255, 0.08)",
+    edge: "#3d3d43",
     button: "transparent",
     icon: "#93939c",
     on: "#f4f4f5",

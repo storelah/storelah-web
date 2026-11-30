@@ -1,8 +1,9 @@
 // The app's navigation: a compact floating dock, Apps · mic · Notifications (04-DESIGN-SYSTEM.md, the one deviation
-// from NativeTabs: the mic is an action, not a tab), as `poc.html` v70 draws it (.dbar): a light glass pill 188 × 64
-// centred over the home indicator, holding three round 52 pt buttons, Apps on the left, the bell on the right, and the
-// white mic disc between them (features/capture/Dock.tsx draws it; StaticOrb before the dock is there). The two tabs are
-// a faint white disc each with a grey glyph, the one in front in ink; no dot under it. Blurred glass on iOS, its own
+// from NativeTabs: the mic is an action, not a tab), as board v88 draws it (.dbar, rounds 54 and 58): a light glass pill
+// 188 × 64 with 24 pt corners, centred over the home indicator, holding three 52 pt buttons, Apps on the left, the bell
+// on the right, and the brand blue mic between them (features/capture/Dock.tsx draws it; StaticOrb before the dock is
+// there). The two tabs sit on the pill with no tile: 24 pt glyphs with a 1.5 pt line, the one in front filled in ink,
+// the other a grey outline; no dot under it. Blurred glass on iOS, its own
 // solid grey on Android and under Reduce Transparency, edged with a hairline and lifted by a soft shadow. One look on
 // every page, so switching tabs or pushing a page never changes the bar; it takes the dark look with the system's
 // (useSchemed, DOCK). On Home the paper's colour fades in behind the dock (`fade`).
@@ -30,6 +31,7 @@ import Svg, { Path, Rect } from "react-native-svg";
 import { scheduleOnRN } from "react-native-worklets";
 
 import { useHomeStore } from "@/store/home";
+import { iconStroke } from "@/ui/Icon";
 import { PressableScale } from "@/ui/Pressable";
 import {
   APP_LOOKS,
@@ -77,6 +79,8 @@ const TABS: Record<string, { label: string }> = {
 
 /** The pill (`poc.html` .dbar): 188 × 64, centred. */
 export const TAB_BAR_HEIGHT = 64;
+/** The pill's corners (board round 54: `.dpill { border-radius: 24px }`, still so in v88). */
+export const DOCK_RADIUS = 24;
 export const TAB_BAR_WIDTH = 188;
 /** Its three round buttons, Apps, the mic and the bell, each this wide, DOCK_PAD in from the pill's edge and apart. */
 export const DOCK_BUTTON = 52;
@@ -246,7 +250,15 @@ function DockGlyph({ name, color, filled }: { name: string; color: string; fille
   const fill = filled ? color : "none";
   if (name === "apps") {
     return (
-      <Svg width={22} height={22} viewBox="0 0 24 24" fill={fill} stroke={color} strokeWidth={2} strokeLinejoin="round">
+      <Svg
+        width={24}
+        height={24}
+        viewBox="0 0 24 24"
+        fill={fill}
+        stroke={color}
+        strokeWidth={iconStroke(24)}
+        strokeLinejoin="round"
+      >
         <Rect x={3} y={3} width={7.5} height={7.5} rx={2.4} />
         <Rect x={13.5} y={3} width={7.5} height={7.5} rx={2.4} />
         <Rect x={3} y={13.5} width={7.5} height={7.5} rx={2.4} />
@@ -256,12 +268,12 @@ function DockGlyph({ name, color, filled }: { name: string; color: string; fille
   }
   return (
     <Svg
-      width={22}
-      height={22}
+      width={24}
+      height={24}
       viewBox="0 0 24 24"
       fill={fill}
       stroke={color}
-      strokeWidth={1.7}
+      strokeWidth={iconStroke(24)}
       strokeLinecap="round"
       strokeLinejoin="round"
     >
@@ -393,7 +405,7 @@ const styles = StyleSheet.create({
     left: 0,
     right: 0,
     height: TAB_BAR_HEIGHT,
-    borderRadius: RADII.pill,
+    borderRadius: DOCK_RADIUS,
     borderCurve: "continuous",
     borderWidth: StyleSheet.hairlineWidth,
     boxShadow: DOCK_SHADOW,
@@ -404,7 +416,7 @@ const styles = StyleSheet.create({
     right: 0,
     bottom: 0,
     left: 0,
-    borderRadius: RADII.pill,
+    borderRadius: DOCK_RADIUS,
     borderCurve: "continuous",
     overflow: "hidden",
   },
