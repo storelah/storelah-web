@@ -123,8 +123,11 @@ export function useTickDue(): (tick: Tickable, words?: string) => Ticked {
   );
 }
 
-/** The rule that reads the app's lists (its first `due` rule over tables), for the fields a to-do has. */
-const listRule = (app: App): ListRule | null => {
+/**
+ * The rule that reads the app's lists (its first `due` rule over tables), for the fields a to-do has. One rule for
+ * Home's To-do count (useWeekLeft) and Notifications' Coming up, so the two read the same lists.
+ */
+export const listRule = (app: App): ListRule | null => {
   const rule = notifyOf(app.config)?.rules.find((r) => r.kind === "due" && "tables" in r.from);
   return rule && rule.kind === "due" && "tables" in rule.from ? (rule as ListRule) : null;
 };

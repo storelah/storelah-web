@@ -995,6 +995,9 @@ export function useDateMark(): DateMark {
   return useSchemed(DATE_MARK);
 }
 
+/** A spent day's number and a day's dot on Notifications' Pick a day (`--ink-3i`, the board's v88 `.n-cal`). */
+export const DAY_FAINT: Schemed<string> = { light: "#8b8b94", dark: "#7d7d87" };
+
 /** "Done"'s tick once ticked: To-do's own orange, as its rows' ticks fill (`poc.html` .df-done.on .df-ck). */
 export const TICK_FILL = COLORS.paperTodo;
 

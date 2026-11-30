@@ -1,0 +1,535 @@
+// Notifications as reminders (the Templates board's v88 `notifications()`, rounds 54 to 63 and 65 to 67): "Today |
+// Coming up" held under the large title, then one timeline. A date is a node (its weekday in caps over a 32 pt circle,
+// the day in focus on the soft brand disc) beside its cards, with a light 2 pt line from under the circle to its last
+// card; a month row stands where the month changes. Today is Home's reminders (./useReminders.ts), Coming up the next
+// two weeks. Reminders only: the capture log no longer has a screen here.
+//
+// A card opens what it's about: a to-do its preview (the drawer over the list in its app's look once its app is read;
+// its record sheet when the table keeps no drawer or the app does not load), a money figure or a commitment its app's
+// page (there's no commitment preview yet). It swipes left, or is held, to show
+// Later and Done (./SwipeRow.tsx): every Today card has both, a Coming up to-do Done only (Later hides an item from
+// Home's feed, which a future to-do isn't in), a commitment neither (it changes through Settings).
+//
+// The tab: Home's line always lands on Today (useNotificationsDay.showToday); otherwise the last tab stays. Pick a day
+// (app/pick-day.tsx) goes to Today for today, else to Coming up with that day's group about 118 pt from the top and in
+// the focus. A pick is this visit's: it clears as the tab is left.
+import { useQueryClient } from "@tanstack/react-query";
+import { useFocusEffect, useRouter } from "expo-router";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactElement } from "react";
+import { RefreshControl, ScrollView, StyleSheet, View, type LayoutChangeEvent } from "react-native";
+import { useReducedMotion } from "react-native-reanimated";
+
+import type { ResponseOf } from "@storelah/shared/api/contracts";
+import { remindWords, REMIND_CHOICES } from "@storelah/shared/notify/up-next";
+import {
+  TIMELINE_EMPTY,
+  TIMELINE_TABS,
+  timelineGroups,
+  type ReminderCard as Card,
+  type ReminderTab,
+  type TimelineDate,
+} from "@storelah/shared/notify/timeline";
+import { tableDataOf } from "@storelah/shared/templates/data-view";
+
+import { useTickDue } from "@/features/home/up-next";
+import { FlowToast, useFlowToast } from "@/features/numbers/FlowToast";
+import { EntryDrawer } from "@/features/record/RowDrawer";
+import { appBundleQuery, useAppBundle, useApps } from "@/lib/api/queries/apps";
+import { LINKS } from "@/lib/links";
+import { Segmented } from "@/renderer/blocks/Segmented";
+import { useNotificationsDay } from "@/store/notifications-day";
+import { useUpNextHidden } from "@/store/up-next";
+import { Banner } from "@/ui/Banner";
+import { haptic } from "@/ui/haptics";
+import type { WindowRect } from "@/ui/Menu";
+import { PortalScope } from "@/ui/Portal";
+import { Skeleton } from "@/ui/Skeleton";
+import { Text } from "@/ui/Text";
+import { COLORS, FONTS, LookProvider, lookOf, useDateMark, useInk, useShelfInk } from "@/ui/tokens";
+
+import { ReminderCard } from "./ReminderCard";
+import { anchorOf, RemindMenu } from "./RemindMenu";
+import { SwipeRow, type SwipeAction } from "./SwipeRow";
+import { useReminders } from "./useReminders";
+
+type App = ResponseOf<"apps">["apps"][number];
+/** A to-do whose preview opens in its table's drawer: its app, table and entry. */
+type Preview = { slug: string; table: string; id: string };
+
+/**
+ * The timeline's measures (`.n61l`): 20 pt gutters; a node column 32 wide, 18 to the cards; the weekday 10 above the
+ * group, the circle 10 down; the line 2 wide from 4 under the circle; 24 between groups and around a month row; cards
+ * 8 apart. The first group's weekday stands 24 under the switch, a first month row 14 (the switch's own 9 under it
+ * counted in).
+ */
+export const TIMELINE = {
+  gutter: 20,
+  node: 32,
+  nodeGap: 18,
+  weekdayUp: 10,
+  circleTop: 10,
+  lineTop: 46,
+  lineLeft: 15,
+  line: 2,
+  groupGap: 24,
+  monthGap: 24,
+  cardGap: 8,
+  firstDate: 34 - 9,
+  firstMonth: 14 - 9,
+  /** Where a picked day's group comes to rest, from the list's top. */
+  pickedAt: 118,
+};
+
+/** The switch (`.n-seg`): 14 above it, 9 under it, on the page's own ground so cards pass under it. */
+const SWITCH = { top: 14, bottom: 9 };
+
+/** Later's and Done's fills (founder, 30 Nov): the brand's blue and the ink, white words. */
+const LATER_FILL = COLORS.brand;
+
+export function Timeline({ header, bottomInset = 0 }: { header?: ReactElement; bottomInset?: number }) {
+  const router = useRouter();
+  const ink = useInk();
+  const shelf = useShelfInk();
+  const reduced = useReducedMotion();
+  const { day: today, today: todayCards, up, days, failed, retry } = useReminders();
+  const apps = useApps().data?.apps;
+
+  const [tab, setTab] = useState<ReminderTab>("today");
+  const picked = useNotificationsDay((s) => s.picked);
+  const pickSeq = useNotificationsDay((s) => s.seq);
+  const todaySeq = useNotificationsDay((s) => s.todaySeq);
+  const offer = useNotificationsDay((s) => s.offer);
+  // Home's line asks for Today from its top; a pick asks for its day's tab. Both are seen as the render sees them change,
+  // from what the screen mounted with, so an earlier visit's ask moves nothing.
+  const [seen, setSeen] = useState(() => {
+    const s = useNotificationsDay.getState();
+    return { todaySeq: s.todaySeq, pickSeq: s.seq };
+  });
+  if (todaySeq !== seen.todaySeq || pickSeq !== seen.pickSeq) {
+    const next = todaySeq !== seen.todaySeq ? "today" : picked && today && picked > today ? "up" : "today";
+    setSeen({ todaySeq, pickSeq });
+    if (next !== tab) setTab(next);
+  }
+  useEffect(() => {
+    offer(days, today);
+  }, [days, today, offer]);
+
+  const cards = tab === "today" ? todayCards : up;
+  const items = useMemo(
+    () => (cards && today ? timelineGroups(cards, { today, tab, picked: tab === "up" ? picked : null }) : null),
+    [cards, today, tab, picked],
+  );
+
+  // A day picked leaves with the visit: next time Notifications opens as it was, with no empty day in its list. (The
+  // day sheet opening blurs it before the pick, so the pick it brings back stays.)
+  const [revealed, setRevealed] = useState<string | null>(null);
+  useFocusEffect(
+    useCallback(
+      () => () => {
+        useNotificationsDay.getState().clear();
+        setRevealed(null);
+      },
+      [],
+    ),
+  );
+
+  // ---- Scrolling: Home's line to the top, a pick to its group --------------------------------------------------------
+  const scroll = useRef<ScrollView>(null);
+  const bodyY = useRef(0);
+  const groupY = useRef<Record<string, number>>({});
+  const topped = useRef(seen.todaySeq);
+  useEffect(() => {
+    if (topped.current === todaySeq) return;
+    topped.current = todaySeq;
+    scroll.current?.scrollTo({ y: 0, animated: false });
+  }, [todaySeq]);
+  const jumped = useRef(seen.pickSeq);
+  const [laidOut, setLaidOut] = useState(0);
+  useEffect(() => {
+    if (!picked || jumped.current === pickSeq || !items) return;
+    if (picked <= today) {
+      jumped.current = pickSeq;
+      scroll.current?.scrollTo({ y: 0, animated: true });
+      return;
+    }
+    const y = groupY.current[picked];
+    if (tab !== "up" || y === undefined) return;
+    jumped.current = pickSeq;
+    scroll.current?.scrollTo({ y: Math.max(0, bodyY.current + y - TIMELINE.pickedAt), animated: !reduced });
+  }, [picked, pickSeq, items, today, tab, laidOut, reduced]);
+  const onGroupLayout = useCallback((day: string, e: LayoutChangeEvent) => {
+    groupY.current[day] = e.nativeEvent.layout.y;
+    setLaidOut((n) => n + 1);
+  }, []);
+
+  // ---- Later and Done ------------------------------------------------------------------------------------------------
+  const say = useFlowToast((s) => s.say);
+  const hide = useUpNextHidden((s) => s.hide);
+  const clearToday = useUpNextHidden((s) => s.clearToday);
+  const unhide = useUpNextHidden((s) => s.unhide);
+  const tickDue = useTickDue();
+  const [menu, setMenu] = useState<{ key: string; anchor: WindowRect | null } | null>(null);
+  const later = useCallback(
+    (key: string, label: string, minutes: number) => {
+      haptic.selection();
+      setRevealed(null);
+      setMenu(null);
+      hide(key, minutes);
+      say(remindWords(label), () => unhide(key));
+    },
+    [hide, unhide, say],
+  );
+  const done = useCallback(
+    (card: Card) => {
+      haptic.selection();
+      setRevealed(null);
+      if (card.tick) {
+        tickDue(card.tick, "Done");
+        return;
+      }
+      clearToday(card.key);
+      say("Done", () => unhide(card.key));
+    },
+    [tickDue, clearToday, unhide, say],
+  );
+  const openMenu = useCallback((key: string, at: View | null) => {
+    setMenu({ key, anchor: null });
+    anchorOf(at, (anchor) => setMenu((m) => (m && m.key === key ? { ...m, anchor } : m)));
+  }, []);
+
+  // ---- Opening a card ------------------------------------------------------------------------------------------------
+  const [preview, setPreview] = useState<Preview | null>(null);
+  const bundle = useAppBundle(preview?.slug ?? "");
+  const client = useQueryClient();
+  // The to-do last tapped, while its app's bundle is read: a later tap takes over from it.
+  const asked = useRef<Preview | null>(null);
+  const open = useCallback(
+    (card: Card) => {
+      // A card showing its actions takes the tap back first.
+      if (revealed) {
+        setRevealed(null);
+        return;
+      }
+      asked.current = null;
+      const app = apps?.find((a: App) => a.slug === card.appSlug);
+      const table = card.tick && app?.collections.find((c) => c.id === card.tick?.collectionId)?.key;
+      if (card.kind !== "todo" || !card.tick || !app || !table) {
+        router.push(LINKS.app(card.appSlug));
+        return;
+      }
+      const want: Preview = { slug: app.slug, table, id: card.tick.recordId };
+      if (!tableDataOf(app.config)[table]) {
+        router.push(LINKS.record(want.slug, want.table, want.id));
+        return;
+      }
+      // The preview opens once the app's bundle is here (the phone's own, else read now), as Home's Recently added
+      // opens its rows. The app not loading opens the entry's own sheet instead, and no preview is left to come up
+      // over Notifications when that sheet's own read of the same app lands.
+      asked.current = want;
+      void client.ensureQueryData(appBundleQuery(want.slug)).then(
+        () => {
+          if (asked.current === want) setPreview(want);
+        },
+        () => {
+          if (asked.current !== want) return;
+          asked.current = null;
+          router.push(LINKS.record(want.slug, want.table, want.id));
+        },
+      );
+    },
+    [revealed, apps, client, router],
+  );
+
+  const [pulling, setPulling] = useState(false);
+  const onRefresh = useCallback(async () => {
+    setPulling(true);
+    try {
+      await retry();
+    } finally {
+      setPulling(false);
+    }
+  }, [retry]);
+
+  const actionsOf = (card: Card): SwipeAction[] => {
+    const laterAction: SwipeAction = {
+      key: "later",
+      label: "Later",
+      fill: LATER_FILL,
+      ink: COLORS.accentInk,
+      onPress: (at) => openMenu(card.key, at),
+    };
+    const doneAction: SwipeAction = {
+      key: "done",
+      label: "Done",
+      fill: shelf.ink,
+      ink: shelf.page,
+      onPress: () => done(card),
+    };
+    if (tab === "today") return [laterAction, doneAction];
+    return card.kind === "todo" && card.tick ? [doneAction] : [];
+  };
+  const a11yOf = (card: Card, actions: SwipeAction[]) =>
+    actions.map((a) =>
+      a.key === "later"
+        ? {
+            name: "later",
+            label: "Later",
+            onAction: () => later(card.key, REMIND_CHOICES[2].label, REMIND_CHOICES[2].minutes),
+          }
+        : { name: "done", label: "Done", onAction: () => done(card) },
+    );
+
+  const renderCard = (card: Card) => {
+    const actions = actionsOf(card);
+    return (
+      <SwipeRow
+        key={card.key}
+        actions={actions}
+        revealed={revealed === card.key}
+        reduced={reduced}
+        onReveal={(on) => {
+          if (on) haptic.selection();
+          setRevealed(on ? card.key : null);
+        }}
+        testID={`reminder-swipe-${card.key}`}
+      >
+        <ReminderCard card={card} today={today} onPress={open} actions={a11yOf(card, actions)} />
+      </SwipeRow>
+    );
+  };
+
+  const body =
+    failed && !items ? null : !items ? (
+      <Bones />
+    ) : items.length === 0 ? (
+      <Text style={[styles.empty, { color: shelf.ink3 }]} testID="notifications-empty">
+        {tab === "today" ? TIMELINE_EMPTY.today : TIMELINE_EMPTY.up}
+      </Text>
+    ) : (
+      items.map((item, i) =>
+        item.kind === "month" ? (
+          <Text
+            key={item.key}
+            accessibilityRole="header"
+            style={[styles.month, { color: shelf.ink2 }, i === 0 ? { marginTop: TIMELINE.firstMonth } : null]}
+            testID={`notifications-${item.key}`}
+          >
+            {item.label}
+          </Text>
+        ) : (
+          <DateGroup
+            key={item.key}
+            group={item}
+            first={i === 0}
+            afterMonth={items[i - 1]?.kind === "month"}
+            onLayout={onGroupLayout}
+          >
+            {item.cards.map(renderCard)}
+          </DateGroup>
+        ),
+      )
+    );
+
+  return (
+    <PortalScope>
+      <ScrollView
+        ref={scroll}
+        stickyHeaderIndices={[1]}
+        contentInsetAdjustmentBehavior="automatic"
+        contentContainerStyle={{ paddingBottom: bottomInset }}
+        scrollIndicatorInsets={{ bottom: bottomInset }}
+        onScrollBeginDrag={() => setRevealed(null)}
+        refreshControl={<RefreshControl refreshing={pulling} onRefresh={() => void onRefresh()} tintColor={ink.ink3} />}
+        testID="notifications-screen"
+      >
+        <View style={styles.top}>
+          {header}
+          {failed ? (
+            <Banner
+              tone="bad"
+              title="Notifications did not load"
+              message="Check your connection, then try again."
+              action={{ label: "Try Again", onPress: () => void retry() }}
+              testID="notifications-error"
+            />
+          ) : null}
+        </View>
+        <View style={[styles.switch, { backgroundColor: ink.bg }]}>
+          <Segmented
+            large
+            options={TIMELINE_TABS}
+            value={tab}
+            onChange={(t) => {
+              setRevealed(null);
+              setTab(t);
+            }}
+            testID="notifications-tabs"
+          />
+        </View>
+        <View
+          style={styles.body}
+          onLayout={(e) => {
+            bodyY.current = e.nativeEvent.layout.y;
+          }}
+        >
+          {body}
+        </View>
+      </ScrollView>
+      {menu ? (
+        <RemindMenu
+          anchor={menu.anchor}
+          onPick={(label, minutes) => later(menu.key, label, minutes)}
+          onClose={() => setMenu(null)}
+        />
+      ) : null}
+      <FlowToast />
+      {preview && bundle.data ? (
+        <LookProvider look={lookOf(bundle.data.app.templateSlug)}>
+          <EntryDrawer
+            bundle={bundle.data}
+            table={preview.table}
+            target={{ kind: "row", id: preview.id }}
+            onClose={() => setPreview(null)}
+          />
+        </LookProvider>
+      ) : null}
+    </PortalScope>
+  );
+}
+
+/** A date's group: its node beside its cards, the line from under the circle to its last card. */
+function DateGroup({
+  group,
+  first,
+  afterMonth,
+  onLayout,
+  children,
+}: {
+  group: TimelineDate;
+  first: boolean;
+  afterMonth: boolean;
+  onLayout: (day: string, e: LayoutChangeEvent) => void;
+  children: ReactElement[];
+}) {
+  const shelf = useShelfInk();
+  const mark = useDateMark();
+  const empty = group.cards.length === 0;
+  return (
+    <View
+      style={[
+        styles.group,
+        { marginTop: first ? TIMELINE.firstDate : afterMonth ? 0 : TIMELINE.groupGap },
+        empty ? styles.free : null,
+      ]}
+      accessibilityRole="none"
+      accessibilityLabel={empty ? `Nothing on ${group.label}` : group.label}
+      onLayout={(e) => onLayout(group.day, e)}
+      testID={`notifications-day-${group.day}`}
+    >
+      {empty ? null : <View style={[styles.line, { backgroundColor: shelf.line }]} pointerEvents="none" />}
+      <View style={styles.node} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+        <Text style={[styles.weekday, { color: shelf.ink3 }]} numberOfLines={1}>
+          {group.weekday}
+        </Text>
+        <View
+          style={[styles.circle, { backgroundColor: group.focus ? mark.focusBg : shelf.surface }]}
+          testID={group.focus ? "notifications-focus" : undefined}
+        >
+          <Text tabular style={[styles.num, { color: group.focus ? mark.focusInk : shelf.ink }]}>
+            {String(group.num)}
+          </Text>
+        </View>
+      </View>
+      <View style={styles.cards}>
+        {empty ? (
+          <Text style={[styles.none, { color: shelf.ink3 }]} testID={`notifications-none-${group.day}`}>
+            {TIMELINE_EMPTY.day}
+          </Text>
+        ) : (
+          children
+        )}
+      </View>
+    </View>
+  );
+}
+
+/** While the reminders are read: two date groups, each a grey circle and two cards of bars on the card's grey. */
+function Bones() {
+  const shelf = useShelfInk();
+  return (
+    <View testID="notifications-loading">
+      {[0, 1].map((g) => (
+        <View key={g} style={[styles.group, { marginTop: g ? TIMELINE.groupGap : TIMELINE.firstDate }]}>
+          <View style={styles.node}>
+            <View style={[styles.circle, { backgroundColor: shelf.surface }]} />
+          </View>
+          <View style={styles.cards}>
+            {[0, 1].map((c) => (
+              <View key={c} style={[styles.bone, { backgroundColor: shelf.surface }]}>
+                <Skeleton width={48} height={20} radius={10} />
+                <Skeleton width="60%" height={16} radius={6} />
+                <Skeleton width="40%" height={14} radius={6} />
+              </View>
+            ))}
+          </View>
+        </View>
+      ))}
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  top: { paddingHorizontal: TIMELINE.gutter, gap: 12 },
+  switch: { paddingHorizontal: TIMELINE.gutter, paddingTop: SWITCH.top, paddingBottom: SWITCH.bottom },
+  body: { paddingHorizontal: TIMELINE.gutter },
+  // `.n-empty`: 40 above and below, centred, 17/22 in ink3.
+  empty: { paddingVertical: 40, textAlign: "center", fontFamily: FONTS.regular, fontSize: 17, lineHeight: 22 },
+  // `.n-month`: Medium 13/18 in ink2, 24 above and below.
+  month: {
+    marginTop: TIMELINE.monthGap,
+    marginBottom: TIMELINE.monthGap,
+    fontFamily: FONTS.medium,
+    fontSize: 13,
+    lineHeight: 18,
+  },
+  group: { flexDirection: "row", alignItems: "flex-start" },
+  free: { minHeight: 42 },
+  // `::before`: 2 wide, round ends, centred under the circle, from 4 under it to the group's foot.
+  line: {
+    position: "absolute",
+    left: TIMELINE.lineLeft,
+    top: TIMELINE.lineTop,
+    bottom: 0,
+    width: TIMELINE.line,
+    borderRadius: TIMELINE.line / 2,
+  },
+  node: { width: TIMELINE.node, height: 42, marginRight: TIMELINE.nodeGap },
+  // `.n-mon`: Medium 12/16 caps, 0.5 apart, centred over the circle, its top 10 above the group's.
+  weekday: {
+    position: "absolute",
+    top: -TIMELINE.weekdayUp,
+    left: -12,
+    right: -12,
+    textAlign: "center",
+    fontFamily: FONTS.medium,
+    fontSize: 12,
+    lineHeight: 16,
+    letterSpacing: 0.5,
+  },
+  // `.n-num`: a 32 pt circle 10 down, SemiBold 14/20.
+  circle: {
+    position: "absolute",
+    top: TIMELINE.circleTop,
+    left: 0,
+    width: TIMELINE.node,
+    height: TIMELINE.node,
+    borderRadius: TIMELINE.node / 2,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  num: { fontFamily: FONTS.semibold, fontSize: 14, lineHeight: 20 },
+  cards: { flex: 1, minWidth: 0, gap: TIMELINE.cardGap },
+  // `.n-none`: 14/20 in ink3, 16 from the group's top, level with the circle.
+  none: { marginTop: 16, fontFamily: FONTS.regular, fontSize: 14, lineHeight: 20 },
+  bone: { borderRadius: 16, borderCurve: "continuous", padding: 16, gap: 8 },
+});

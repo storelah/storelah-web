@@ -1,21 +1,30 @@
-import { useLocalSearchParams } from "expo-router";
+import { useLocalSearchParams, useRouter } from "expo-router";
+import { useEffect, useRef } from "react";
 
-import { LogsFeed } from "@/features/logs/LogsFeed";
+import { Timeline } from "@/features/notifications/Timeline";
 import { TabBarEdge, useTabBarEdgeInset } from "@/features/shell/FloatingTabBar";
 import { ReadOnlyNotice } from "@/features/shell/ReadOnlyNotice";
 import { useNotificationsOnBand } from "@/features/logs/ground";
+import { LINKS } from "@/lib/links";
 
-// storelah://notifications?entry=<id> (or the older storelah://logs?entry=<id>, app/logs.tsx) lands here with that
-// entry scrolled to, highlighted and opened in its detail sheet (app/capture/[id].tsx). The list stays the screen's
-// first view (the large title collapses with it); its rows fade into the page's ground as they come down to the bar
-// (TabBarEdge: the white in light mode, the black in dark), and its end is padded past that fade.
+// Notifications is reminders (features/notifications/Timeline.tsx, the board's v88): Today and Coming up on one
+// timeline. The capture log no longer has a screen here: storelah://notifications?entry=<id> (or the older
+// storelah://logs?entry=<id>, app/logs.tsx) opens that capture's sheet (app/capture/[id].tsx) over Notifications, once
+// per link. The list's cards fade into the page's ground as they come down to the bar (TabBarEdge).
 export default function NotificationsScreen() {
   const bottomInset = useTabBarEdgeInset();
   const { entry } = useLocalSearchParams<{ entry?: string }>();
   const band = useNotificationsOnBand();
+  const router = useRouter();
+  const opened = useRef<string | null>(null);
+  useEffect(() => {
+    if (!entry || opened.current === entry) return;
+    opened.current = entry;
+    router.push(LINKS.capture(entry));
+  }, [entry, router]);
   return (
     <>
-      <LogsFeed entry={entry} bottomInset={bottomInset} header={<ReadOnlyNotice />} />
+      <Timeline header={<ReadOnlyNotice />} bottomInset={bottomInset} />
       <TabBarEdge light={!band} />
     </>
   );
