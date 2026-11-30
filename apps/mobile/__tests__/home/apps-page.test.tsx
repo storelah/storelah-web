@@ -1,8 +1,9 @@
-// Home's first page, the Shelf (features/home/AppsPage.tsx, AskAi.tsx, RemindersLine.tsx, Shelf.tsx, RecentlyAdded.tsx;
-// the Templates board's v88): the wordmark with Ask AI on its row and its sheet; the reminders line ("You have 6 new
-// reminders today") opening Notifications on Today; one poster per app in its template's colours (Expenses' figure in
-// whole ringgit, To-do's this week), the whole poster opening the app's page and its "+" opening its add form in its
-// own look; the Templates tile last, with a dot a poster; then Recently added across the apps, six rows and six more.
+// Home's first page, the Shelf (features/home/AppsPage.tsx, ProfileButton.tsx, RemindersLine.tsx, Shelf.tsx,
+// RecentlyAdded.tsx; the Templates board's v88): the wordmark with the profile button on its row, opening Settings; the
+// reminders line ("You have 6 new reminders today") opening Notifications on Today; one poster per app in its
+// template's colours (Expenses' figure in whole ringgit, To-do's this week), the whole poster opening the app's page and
+// its "+" opening its add form in its own look; the Templates tile last, with a dot a poster; then Recently added across
+// the apps, six rows and six more.
 // A failed read says so once. Later and Done on the reminders are Notifications' (__tests__/notifications).
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react-native";
@@ -299,41 +300,28 @@ afterEach(() => {
 const press = (id: string) => fireEvent.press(screen.getByTestId(id));
 const OVERDUE_KEY = "todo:Fix the login bug on Android";
 
-describe("Home's head: the wordmark, Ask AI and the reminders line", () => {
-  const connectedTo = (connections: unknown[]) => {
+describe("Home's head: the wordmark, the profile button and the reminders line", () => {
+  const signedIn = (user: { name: string; email: string; image: string | null }) => {
     const before = globalThis.fetch;
     globalThis.fetch = jest.fn(async (input: RequestInfo | URL, init?: RequestInit) =>
-      String(input).includes("/api/connections") ? json({ connections, activity: [] }) : before(input, init),
+      /\/api\/me$/.test(String(input))
+        ? json({ user: { id: "u1", role: "user", ...user }, usage: [], readOnly: false })
+        : before(input, init),
     ) as unknown as typeof fetch;
   };
-  const CLAUDE = {
-    clientId: "c1",
-    name: "Claude",
-    host: "claude.ai",
-    allows: ["Read your apps", "Add entries"],
-    connectedAt: "2026-11-01T00:00:00Z",
-    lastUsedAt: null,
-  };
 
-  it("puts Ask AI on the wordmark's row: 44 high, radius 12, the soft grey, with a hairline under the row", async () => {
-    connectedTo([]);
+  it("puts the profile button on the wordmark's row: a 44 pt circle on the soft grey, with a hairline under the row", async () => {
     renderPage([OVERDUE], { money: false });
     expect(screen.getByTestId("home-wordmark")).toBeOnTheScreen();
-    const ask = screen.getByTestId("home-ask-ai");
-    expect(ask.props.accessibilityLabel).toBe("Ask AI");
-    expect(StyleSheet.flatten(ask.props.style)).toMatchObject({
+    const profile = screen.getByTestId("home-profile");
+    expect(profile.props.accessibilityLabel).toBe("Settings");
+    expect(StyleSheet.flatten(profile.props.style)).toMatchObject({
+      width: 44,
       height: 44,
-      paddingHorizontal: 16,
-      borderRadius: 12,
+      borderRadius: 22,
       backgroundColor: SHELF_LIGHT.surface,
     });
-    expect(StyleSheet.flatten(within(ask).getByText("Ask AI").props.style)).toMatchObject({
-      fontFamily: "Geist-SemiBold",
-      fontSize: 16,
-      lineHeight: 22,
-      color: SHELF_LIGHT.ink,
-    });
-    expect(screen.queryByTestId("home-ask-ai-dot")).toBeNull();
+    expect(screen.queryByTestId("home-ask-ai")).toBeNull();
     expect(StyleSheet.flatten(screen.getByTestId("home-head-line").props.style)).toMatchObject({
       height: 1,
       marginTop: 14,
@@ -341,42 +329,33 @@ describe("Home's head: the wordmark, Ask AI and the reminders line", () => {
     });
   });
 
-  it("Ask AI opens the sheet: Claude to connect in one tap, ChatGPT and other AI apps by link", async () => {
-    connectedTo([]);
+  it("opens Settings", async () => {
     renderPage([OVERDUE], { money: false });
-    await act(async () => press("home-ask-ai"));
-    const sheet = screen.getByTestId("ask-ai-sheet");
-    expect(within(sheet).getByRole("header", { name: "Ask AI" })).toBeOnTheScreen();
-    expect(within(sheet).getByText("Pick the AI you want to ask.")).toBeOnTheScreen();
-    expect(within(screen.getByTestId("ask-ai-claude")).getByText("Connect in one tap")).toBeOnTheScreen();
-    expect(within(screen.getByTestId("ask-ai-chatgpt")).getByText("Paste the link in ChatGPT")).toBeOnTheScreen();
-    expect(within(screen.getByTestId("ask-ai-other")).getByText("Cursor, VS Code and others")).toBeOnTheScreen();
-    const go = screen.getByTestId("ask-ai-claude-go");
-    expect(go).toHaveTextContent("Connect");
-    expect(StyleSheet.flatten(go.props.style)).toMatchObject({
-      height: 36,
-      borderRadius: 10,
-      backgroundColor: SHELF_LIGHT.surface,
-    });
-    expect(screen.getByTestId("ask-ai-chatgpt-go")).toHaveTextContent("Copy link");
-    expect(screen.queryByTestId("ask-ai-disconnect")).toBeNull();
-    // Connect: the same add-connector link Settings opens.
-    await act(async () => press("ask-ai-claude-go"));
-    expect(mockOpenURL).toHaveBeenCalledWith(expect.stringContaining("https://claude.ai/customize/connectors"));
-    expect(screen.queryByTestId("ask-ai-sheet")).toBeNull();
+    await act(async () => press("home-profile"));
+    expect(mockPush).toHaveBeenLastCalledWith("/settings");
   });
 
-  it("with Claude connected: a green dot before Ask AI, Open in the sheet, and Disconnect Claude", async () => {
-    connectedTo([CLAUDE]);
+  it("shows who is signed in: their picture, else their first initial", async () => {
+    signedIn({ name: "aina", email: "aina@example.com", image: null });
     renderPage([OVERDUE], { money: false });
-    await waitFor(() => expect(screen.getByTestId("home-ask-ai-dot")).toBeOnTheScreen());
-    expect(screen.getByTestId("home-ask-ai").props.accessibilityLabel).toBe("Ask AI, Claude connected");
-    await act(async () => press("home-ask-ai"));
-    expect(within(screen.getByTestId("ask-ai-claude")).getByText(/Connected/)).toBeOnTheScreen();
-    expect(screen.getByTestId("ask-ai-claude-go")).toHaveTextContent("Open");
-    expect(screen.getByTestId("ask-ai-disconnect")).toHaveTextContent("Disconnect Claude");
-    await act(async () => press("ask-ai-claude-go"));
-    expect(mockOpenURL).toHaveBeenLastCalledWith("https://claude.ai/new");
+    const initial = await screen.findByTestId("home-profile-initial");
+    expect(initial).toHaveTextContent("A");
+    expect(screen.getByTestId("home-profile").props.accessibilityLabel).toBe("Settings, signed in as aina");
+    expect(screen.queryByTestId("home-profile-image")).toBeNull();
+  });
+
+  it("uses the email when the name is blank (Sign in with Apple can leave it so)", async () => {
+    signedIn({ name: " ", email: "zara@example.com", image: null });
+    renderPage([OVERDUE], { money: false });
+    expect(await screen.findByTestId("home-profile-initial")).toHaveTextContent("Z");
+    expect(screen.getByTestId("home-profile").props.accessibilityLabel).toBe("Settings, signed in as zara@example.com");
+  });
+
+  it("shows the person's picture when they have one", async () => {
+    signedIn({ name: "Aina", email: "aina@example.com", image: "https://example.com/aina.png" });
+    renderPage([OVERDUE], { money: false });
+    expect(await screen.findByTestId("home-profile-image")).toBeOnTheScreen();
+    expect(screen.queryByTestId("home-profile-initial")).toBeNull();
   });
 
   it("says You have 6 new reminders today, the count underlined in the link's blue, 22/28", async () => {
@@ -518,9 +497,11 @@ describe("the shelf", () => {
     });
     const figure = screen.getByTestId("home-poster-figure-finance");
     expect(figure).toHaveTextContent("RM 12");
+    // Its whole 66 line, 10 given back above and below, so iOS never cuts its tops (it takes the board's 46).
     expect(StyleSheet.flatten(figure.props.style)).toMatchObject({
       fontSize: 51,
-      lineHeight: 46,
+      lineHeight: 66,
+      marginVertical: -10,
       letterSpacing: -2.04,
       color: EXPENSES_POSTER.ink,
     });
@@ -569,7 +550,8 @@ describe("the shelf", () => {
     expect(screen.getByTestId("home-poster-figure-finance")).toHaveTextContent("RM 1,204");
     expect(StyleSheet.flatten(screen.getByTestId("home-poster-figure-finance").props.style)).toMatchObject({
       fontSize: 34,
-      lineHeight: 31,
+      lineHeight: 44,
+      marginVertical: -6.5,
     });
   });
 
