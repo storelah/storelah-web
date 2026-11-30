@@ -1,8 +1,7 @@
 # Home, the screen sign-in lands on (the Templates board's v88): the Shelf. The wordmark with Ask AI on its row, the
 # reminders line ("You have 6 new reminders today"), one poster per app and the Templates tile last, then Recently added.
 # Ask AI opens the choice of AIs; the reminders line opens Notifications on Today; a poster opens its app's page; the
-# Templates tile opens the Templates page, whose back comes to Home; Recently added says how long ago each row was added
-# and its search narrows the list.
+# Templates tile opens the Templates page, whose back comes to Home; Recently added says how long ago each row was added.
 appId: com.storelah.app
 name: Home's Shelf
 tags: [home]
