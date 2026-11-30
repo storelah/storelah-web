@@ -54,7 +54,7 @@ The founder's picks of the night v88 was made. They hold over anything older on 
    ("Reminder in 1 hour · Undo", "Done, and ticked off in To-do · Undo").
 7. **"You have N new reminders today" opens Notifications on Today** (round 63).
 
-## Rounds 68 to 72 (30 Nov)
+## Rounds 68 to 74 (30 Nov)
 
 The founder approved board v92 (rounds 68 to 71) the same day and asked for it in code; round 72 (v93) put the profile
 button in Ask AI's place. What they decided, as the phone draws it:
@@ -95,6 +95,16 @@ button in Ask AI's place. What they decided, as the phone draws it:
    (500 14/20) and "Added", 16 px padding, the height from the content.
 8. **Ask AI's words** were 500 in round 71; round 72 then replaced Ask AI with **the profile button** (the person's
    picture or initial in a 44 px circle on `--surface`), which opens Settings, where Connected AIs connects an AI.
+9. **Back returns to where an app page was opened from** (round 74, v95; founder: "After clicking on this, it leads to
+   the app itself, but when clicking back on the app, it immediately goes to home, fix this behaviour"): opened from a
+   Notifications card, back goes to Notifications on its tab and scroll; opened from Home, back goes to that app's
+   poster.
+
+**A proposal, not yet approved (round 73, v94):** `poc.html` also has the capture asking instead of refusing. A capture
+that reads as a change ("Change my rent to 900") or fits no app stops after Understanding and asks one question ("Change
+Rent to RM 900?" with Change Rent / Add as new; "Where should this go?" with one button per app), the words kept and
+editable. The side panel's "What the mic hears" switches the demo. It waits for the founder's go and is not in the app:
+the phone still ends those captures with the server's refusal.
 
 ## How it should feel
 
@@ -201,7 +211,7 @@ a hairline, the reminders line, the shelf of posters and its dots, then Recently
   ("N minutes/hours ago", "Yesterday", "N days ago", then the date past 7 days).
   - Six rows, then six more each time the end scrolls into view, with bones while they come. No "see all" sheet.
   - **Search** (rounds 69 and 70): a 36 px round button ends the heading row and drops a search field under it; see
-    "Rounds 68 to 72" above.
+    "Rounds 68 to 74" above.
   - "Overdue" alone, in red. Days are plain numbers ("20 Nov", no ordinals).
   - A tap opens the entry's preview (Drawers, below).
 - Motion stops under Reduce Motion.

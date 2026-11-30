@@ -9,9 +9,9 @@ and revised it over five comment rounds on 9 Nov 2026 (prototype v69). **Build t
   To-do Settings as its hub, dropdowns, a Reminders-style When, a Notes field, relative times and its poster on Home's
   Shelf. Rounds 47 to 67 gave it the week as one row of seven days, rows like the old Messages sheet's, a round Today
   back icon, "You're free today", Priority in place of Work's type, the month shaded by to-dos left with a day sheet,
-  template cards as posters and the "Nothing planned" sticker. Rounds 68 to 72 gave it the white glass dock, the
+  template cards as posters and the "Nothing planned" sticker. Rounds 68 to 74 gave it the white glass dock, the
   capture landing in its poster on Home, Recently added's search, the white disc for the day in focus on its shaded
-  month and the profile button in Ask AI's place (Expenses' README, "Rounds 68 to 72"); the decisions of 30 Nov are in
+  month and the profile button in Ask AI's place (Expenses' README, "Rounds 68 to 74"); the decisions of 30 Nov are in
   [Expenses' README](../expenses-template/README.md), "Decided on 30 Nov 2026"). Open it in a browser and use
   the side panel's To-do jumps: Template (`td-template`), To-do (`td-app`), Data (`td-data`) and Empty
   (`td-empty`, To-do with no to-dos; "Start over" brings the sample back). Its code is the `td`-prefixed module:

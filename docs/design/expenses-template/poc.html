@@ -3270,6 +3270,31 @@ table.ltable { table-layout: fixed; border-collapse: separate; border-spacing: 0
 #display .htop .hprof { flex: none; display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 50%; background: var(--surface); color: var(--ink); font: 600 17px/22px var(--font); cursor: pointer; }
 #display .htop .hprof:active { background: var(--surface-2); }
 #display .htop .hprof:focus-visible { outline: 2px solid var(--brand-ink); outline-offset: 2px; }
+
+/* ---- Round 73 (founder, 30 Nov): the capture asks instead of refusing ---- */
+/* The panel's demo switch, as the Colours group. */
+.capdemo { display: grid; gap: 6px; }
+.capdemo button { display: flex; align-items: center; text-align: left; border: 1px solid var(--line-strong); background: var(--bg); border-radius: 12px; padding: 9px 12px; font-size: 14px; line-height: 20px; color: var(--ink); }
+.capdemo button:hover { border-color: var(--ink); }
+.capdemo button[aria-pressed="true"] { border-color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink); font-weight: 500; }
+/* The asking card: the capture card's white, 24 corners and 16 padding, grown to hold one question (Heading 17/22 600,
+   clear of the x), what was said on the soft grey (Body 17/22, a 44 pt pencil at its right), and the answers as 44 pt
+   buttons side by side, the one the question proposes in brand blue, the rest on the soft grey (Body 16/22 500). The x
+   at the top right is 44 pt, ink-3. */
+#display .mic-job.asking { display: grid; gap: 12px; padding: 16px; }
+#display .mic-job .ca-q { margin: 0; padding-right: 36px; font: 600 17px/22px var(--font); color: var(--ink); }
+#display .mic-job .ca-said { display: flex; align-items: flex-start; gap: 4px; min-height: 44px; padding: 11px 4px 11px 12px; border-radius: 12px; background: var(--surface); box-sizing: border-box; }
+#display .mic-job .ca-words { flex: 1; min-width: 0; font: 400 17px/22px var(--font); color: var(--ink); outline: none; overflow-wrap: anywhere; }
+#display .mic-job .ca-words[contenteditable="true"] { caret-color: var(--brand-ink); }
+#display .mic-job .ca-said:has(.ca-words[contenteditable="true"]) { box-shadow: inset 0 0 0 1.5px var(--ink-3i); }
+#display .mic-job .ca-edit { position: relative; flex: none; display: grid; place-items: center; width: 28px; height: 22px; padding: 0; border: 0; background: none; color: var(--ink-3); cursor: pointer; }
+#display .mic-job .ca-edit::before { content: ""; position: absolute; inset: -11px -8px; }
+#display .mic-job .ca-acts { display: flex; gap: 8px; }
+#display .mic-job .ca-btn { flex: 1; min-width: 0; height: 44px; padding: 0 12px; border: 0; border-radius: 12px; background: var(--surface); color: var(--ink); font: 500 16px/22px var(--font); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; }
+#display .mic-job .ca-btn:active { background: var(--surface-2); }
+#display .mic-job .ca-btn.pri { background: var(--brand); color: var(--on-brand); }
+#display .mic-job .ca-x { position: absolute; top: 6px; right: 6px; display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 0; background: none; color: var(--ink-3); cursor: pointer; }
+#display .mic-job :is(.ca-btn, .ca-x, .ca-edit):focus-visible { outline: 2px solid var(--brand-ink); outline-offset: 2px; }
 </style>
 <div class="stage">
   <div class="device">
@@ -3325,6 +3350,12 @@ table.ltable { table-layout: fixed; border-collapse: separate; border-spacing: 0
       <button type="button" data-bs="grey" aria-pressed="false"><span class="bs-n">Grey</span><span class="bs-s" aria-hidden="true"></span></button>
       <button type="button" data-bs="words" aria-pressed="false"><span class="bs-n">Dot and words</span><span class="bs-s" aria-hidden="true"></span></button>
       <button type="button" data-bs="soft" aria-pressed="false"><span class="bs-n">Soft colour (before)</span><span class="bs-s" aria-hidden="true"></span></button>
+    </div>
+    <div class="capdemo" role="group" aria-labelledby="capdemo-k">
+      <span class="k" id="capdemo-k">What the mic hears</span>
+      <button type="button" data-cap="add" aria-pressed="true">A to-do</button>
+      <button type="button" data-cap="change" aria-pressed="false">A change</button>
+      <button type="button" data-cap="none" aria-pressed="false">Fits no app</button>
     </div>
     <label class="switch"><input type="checkbox" id="anno"> Component numbers</label>
     <button type="button" class="restart" id="restart">Start over</button>
@@ -7194,6 +7225,16 @@ ${tdWhenPanel(x)}</div>`;
   function goBack() {
     if (S.sheet) { S.sheet = null; render(); return; }
     if (S.stack.length <= 1) return;
+    // round 74: an app page opened from Notifications goes back there, on its tab and scroll
+    if (S.backTo && S.stack.length === 2) {
+      const b = S.backTo;
+      S.backTo = null;
+      S.stack = ["home"];
+      S.nav = b.nav;
+      render("back");
+      view.scrollTop = b.top;
+      return;
+    }
     S.stack.pop();
     // Leaving the flow from its first step drops what was being typed.
     if (!SETUP.has(S.stack[S.stack.length - 1]) && S.draft) S.draft = null;
@@ -7254,6 +7295,8 @@ ${tdWhenPanel(x)}</div>`;
   // Opens an app where something lives (Up next, Notifications): a to-do in the overdue list when it's late, else on
   // its day in the week, open; an Expenses item on its card, its line, or its day in the calendar.
   function showIn(to) {
+    // round 74: remember Notifications (and where it was scrolled), so the page's back returns there
+    S.backTo = S.nav === "notifications" ? { nav: "notifications", top: view.scrollTop } : null;
     S.sheet = null; S.nav = "apps"; S.nDay = null;
     if (to.app === "todo") {
       const td = S.td, x = td.items.find((y) => y.id === to.id);
@@ -7531,6 +7574,17 @@ ${tdWhenPanel(x)}</div>`;
     const card = cjCreate(title, steps);
     play(card, [{ opacity: 0, transform: "translateY(8px) scale(.98)" }, { opacity: 1, transform: "none" }], { duration: 220, easing: "cubic-bezier(.2,.8,.2,1)" });
     MIC.row = card;
+    // Round 73: what was said can't simply be added (it reads as a change, or fits no app). The card stops at
+    // Understanding and asks, keeping the words (micAsk), instead of ending on a refusal.
+    if (CAP_DEMOS[capMode].ask) {
+      const t1 = performance.now(), sch = [];
+      let at1 = 0;
+      steps.slice(0, 2).forEach(([, ms]) => { sch.push({ S: t1 + at1, d: ms }); at1 += ms; });
+      sch.push({ S: t1 + at1, d: 1e9 });
+      cjRun(card, sch);
+      micLater(() => micAsk(card), at1 + 220);
+      return;
+    }
     // The last stage names the app: it is decided, and Home glides there under the card, which stays where it is.
     const decided = steps.length - 1, moving = true, t0 = performance.now(), sched = [];
     let at = 0;
@@ -7543,6 +7597,100 @@ ${tdWhenPanel(x)}</div>`;
     });
     cjRun(card, sched);
     micLater(micFiled, at);
+  }
+
+  // ---- Round 73 (founder, 30 Nov: "when the system thinks that the user is asking for an outside of an addition
+  // request … it will just have a dialog that tells off the user … Instead … ask clarification from the user. Based on
+  // the saved text that the user have already said. So that way it doesn't feel like a lost progress.") ----
+  // A capture the server can't simply add no longer ends in a warning. The card stops after Understanding and becomes
+  // one question, with what was said kept under it (editable, so the person can put it another way without speaking
+  // again) and the answers as buttons. Two cases, as the server tells them apart:
+  //  - it reads as a change to something saved ("Change my rent to 900"): "Change Rent to RM 900?", with
+  //    Change Rent (the change is made only on this tap) and Add as new;
+  //  - it fits no app ("Blood pressure 120 over 80 this morning"): "Where should this go?", with one button per app.
+  // The pencil makes the words editable; Send carries on with them. The x closes it, saying it was not saved.
+  const CAP_DEMOS = {
+    add: { heard: "Call the dentist today at 4pm", what: "Call the dentist", day: 0, time: "16:00", ask: null },
+    change: { heard: "Change my rent to 900", what: "Rent", day: 0, time: null, ask: "change", seq: 1, to: 900 },
+    none: { heard: "Blood pressure 120 over 80 this morning", what: "Blood pressure 120 over 80", day: 0, time: null, ask: "place" },
+  };
+  let capMode = "add";
+  function setCap(v) {
+    capMode = CAP_DEMOS[v] ? v : "add";
+    const d = CAP_DEMOS[capMode];
+    Object.assign(MIC_SAY, { heard: d.heard, what: d.what, day: d.day, time: d.time });
+    document.querySelectorAll(".capdemo [data-cap]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.cap === capMode)));
+  }
+  document.querySelector(".capdemo").addEventListener("click", (e) => {
+    const b = e.target.closest("[data-cap]");
+    if (!b) return;
+    micCancel();
+    setCap(b.dataset.cap);
+  });
+  const ASK_PEN = `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21.17 6.81a2.82 2.82 0 0 0-3.99-3.99L3.84 16.17a2 2 0 0 0-.5.83l-1.32 4.35a.5.5 0 0 0 .62.62l4.35-1.32a2 2 0 0 0 .83-.5z"/><path d="m15 5 4 4"/></svg>`;
+  function micAsk(card) {
+    if (!card || !card.isConnected) return;
+    cancelAnimationFrame(MIC.raf);
+    MIC.phase = "ask";
+    const d = CAP_DEMOS[capMode], row = d.seq ? S.commits.find((x) => x.seq === d.seq) : null;
+    const name = row ? row.what : d.what;
+    const q = d.ask === "change" ? `Change ${name} to ${CUR()}${d.to}?` : "Where should this go?";
+    const acts = d.ask === "change"
+      ? `<button type="button" class="ca-btn pri" data-act="ask-change">Change ${esc(name)}</button><button type="button" class="ca-btn" data-act="ask-new">Add as new</button>`
+      : TEMPLATES.filter((t) => t.homeCard && !S.gone.has(t.id)).map((t) => `<button type="button" class="ca-btn" data-act="ask-app" data-app="${t.id}">${esc(t.name)}</button>`).join("");
+    card.classList.add("asking");
+    card.setAttribute("role", "dialog");
+    card.setAttribute("aria-label", "A question about what you said");
+    card.innerHTML = `<p class="ca-q">${esc(q)}</p><div class="ca-said"><span class="ca-words" spellcheck="false">${esc(MIC_SAY.heard)}</span><button type="button" class="ca-edit" data-act="ask-edit" aria-label="Edit what you said">${ASK_PEN}</button></div><div class="ca-acts">${acts}</div><button type="button" class="ca-x" data-act="ask-close" aria-label="Not now">${I.close(16)}</button>`;
+    play(card, [{ opacity: 0.6, transform: "scale(.98)" }, { opacity: 1, transform: "none" }], { duration: 220, easing: "cubic-bezier(.2,0,0,1)" });
+    card.querySelector(".ca-acts button").focus({ preventScroll: true });
+  }
+  // The words become editable where they are; Send carries on with them.
+  function micAskEdit() {
+    const card = MIC.row, w = card && card.querySelector(".ca-words");
+    if (!w) return;
+    w.contentEditable = "true";
+    card.querySelector(".ca-q").textContent = "Say it your way";
+    card.querySelector(".ca-acts").innerHTML = `<button type="button" class="ca-btn pri" data-act="ask-send">Send</button>`;
+    card.querySelector(".ca-edit").hidden = true;
+    w.focus({ preventScroll: true });
+    const r = document.createRange();
+    r.selectNodeContents(w);
+    r.collapse(false);
+    const sel = window.getSelection();
+    sel.removeAllRanges();
+    sel.addRange(r);
+  }
+  // Carries on from where it stopped: Understanding is done, so it saves (here into To-do, where the board's drop goes).
+  function micResume(words) {
+    const old = MIC.row;
+    if (old) old.remove();
+    MIC_SAY.heard = words;
+    MIC_SAY.what = words;
+    MIC.phase = "send";
+    const card = cjCreate(words, MIC_LIVE_STEPS);
+    MIC.row = card;
+    cjPop(card, 0);
+    cjPop(card, 1);
+    const t = performance.now(), last = MIC_LIVE_STEPS[2][1] + 1100;
+    cjRun(card, [{ S: t - 1800, d: 600 }, { S: t - 1200, d: 1200 }, { S: t, d: last }]);
+    micLater(micGlide, 0);
+    micLater(micFiled, last);
+  }
+  function micAskDone(how, app) {
+    const d = CAP_DEMOS[capMode];
+    if (how === "change") {
+      const row = S.commits.find((x) => x.seq === d.seq);
+      if (row) row.amount = d.to;
+      micCancel();
+      render();
+      toast(`${row ? row.what : "It"} is ${CUR()}${d.to} a month now`);
+      return;
+    }
+    if (how === "app" && app === "todo") { micResume(MIC_SAY.heard); return; }
+    micCancel();
+    render();
+    toast(how === "new" ? "Added to Expenses as a new spend" : "Added to Expenses");
   }
   function micFiled() {
     const card = MIC.row;
@@ -7889,6 +8037,12 @@ ${tdWhenPanel(x)}</div>`;
     else if (act === "locked-del") removeItem(S.dtab === 2 ? "commit" : "plan", S.sheet.seq);
     else if (act === "claude") { S.sheet = { type: "connect" }; render(); }
     else if (act === "profile") toast("Opens Settings (not on this board)");
+    else if (act === "ask-change") micAskDone("change");
+    else if (act === "ask-new") micAskDone("new");
+    else if (act === "ask-app") micAskDone("app", a.dataset.app);
+    else if (act === "ask-edit") micAskEdit();
+    else if (act === "ask-send") { const w = display.querySelector(".mic-job .ca-words"); const t = w ? w.textContent.trim() : ""; if (t) micResume(t); }
+    else if (act === "ask-close") { micCancel(); toast("Not saved"); }
     else if (act === "ai-copy") { toast("Link copied"); }
     else if (act === "ai-open") { toast("Opens Claude"); }
     else if (act === "claude-off") { S.claude = false; S.sheet = null; render(); toast("Claude disconnected"); }
@@ -7927,10 +8081,10 @@ ${tdWhenPanel(x)}</div>`;
     else if (act === "save-pick") { S.draft.save = Number(a.dataset.v); render(); }
     else if (act === "tab-apps") {
       // Apps: Home's apps page, from anywhere (founder, 10 Nov).
-      S.sheet = null;
+      S.sheet = null; S.backTo = null;
       if (S.nav === "notifications" || routeNow() !== "home") { S.nav = "apps"; S.stack = ["home"]; render("back"); }
     }
-    else if (act === "tab-notif") { if (S.nav !== "notifications") { S.nav = "notifications"; S.sheet = null; render(); view.scrollTop = 0; } }
+    else if (act === "tab-notif") { S.backTo = null; if (S.nav !== "notifications") { S.nav = "notifications"; S.sheet = null; render(); view.scrollTop = 0; } }
   });
   display.addEventListener("input", (e) => {
     if (e.target.id === "recent-q") { S.recentQ = e.target.value; recentRefresh(); return; }
@@ -7968,6 +8122,7 @@ ${tdWhenPanel(x)}</div>`;
     c.textContent = `${n} ${n === 1 ? "result" : "results"}`;
   }
   display.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" && e.target.classList && e.target.classList.contains("ca-words")) { e.preventDefault(); const t = e.target.textContent.trim(); if (t) micResume(t); return; }
     if (e.key === "Escape" && e.target.id === "recent-q") { e.preventDefault(); recentFold(false); return; }
     // The Remind me menu: Escape closes it, the arrows move between its times.
     if (display.querySelector(".rm-menu")) {
