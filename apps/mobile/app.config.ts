@@ -15,7 +15,7 @@ const FONTS = ["Geist-Regular", "Geist-Medium", "Geist-SemiBold", "GeistMono-Reg
 const APPLE_SIGNIN = ["1", "true"].includes((process.env.EXPO_PUBLIC_APPLE_SIGNIN ?? "").trim().toLowerCase());
 
 const MIC_PURPOSE =
-  "Storelah listens only while you record an entry or talk in a voice session, so it can turn what you say into entries in your apps.";
+  "Storelah listens only while you record an entry, so it can turn what you say into entries in your apps.";
 
 // Foreground "when in use" only, asked the first time an entry goes into a table that keeps a place (a Run's "Where",
 // an expense's "Where"): src/features/capture/location.ts. Never in the background, never for any other table.
@@ -38,9 +38,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     infoPlist: {
       CADisableMinimumFrameDurationOnPhone: true,
       ITSAppUsesNonExemptEncryption: false,
-      // A voice session (app/voice, the held sheet's mic) keeps talking with the app in the background. Dock captures
-      // still end when the app leaves the foreground (features/capture).
-      UIBackgroundModes: ["audio"],
+      // No background modes: a dock capture ends when the app leaves the foreground (features/capture/recorder.ts).
       // Development builds only: expo-dev-menu's floating "Dev tools" gear defaults to the top right, just under the
       // status bar, where it lands on Notifications' own gear and reads as a second one. The menu still opens with a
       // shake or ⌃D.
@@ -71,8 +69,6 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     package: "com.storelah.app",
     // The same sphere, transparent and inside the adaptive icon's safe zone, so the launcher's mask never clips it.
     adaptiveIcon: { foregroundImage: "./assets/images/adaptive-icon.png", backgroundColor: "#ffffff" },
-    // The voice session's microphone foreground service (modules/voice-session): voice sessions only.
-    permissions: ["android.permission.FOREGROUND_SERVICE", "android.permission.FOREGROUND_SERVICE_MICROPHONE"],
     blockedPermissions: [
       "android.permission.READ_EXTERNAL_STORAGE",
       "android.permission.WRITE_EXTERNAL_STORAGE",
@@ -102,7 +98,6 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     "./plugins/with-apple-signin-gate",
     "expo-apple-authentication",
     ["expo-build-properties", { android: { usesCleartextTraffic: IS_DEV_VARIANT } }],
-    "@livekit/react-native-expo-plugin",
     // Android's splash theme always points at a logo drawable, so it gets a transparent one (plain white, like iOS).
     [
       "expo-splash-screen",

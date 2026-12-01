@@ -5,7 +5,6 @@ import * as Haptics from "expo-haptics";
 import * as SecureStore from "expo-secure-store";
 import * as SQLite from "expo-sqlite";
 import Storage from "expo-sqlite/kv-store";
-import * as LiveKit from "@livekit/react-native";
 import * as Skia from "@shopify/react-native-skia";
 
 type Mocked = { __reset?: () => void };
@@ -19,7 +18,6 @@ describe("native module mocks", () => {
     ["expo-secure-store", SecureStore, SecureStore.getItemAsync],
     ["expo-haptics", Haptics, Haptics.impactAsync],
     ["expo-apple-authentication", AppleAuthentication, AppleAuthentication.signInAsync],
-    ["@livekit/react-native", LiveKit, LiveKit.registerGlobals],
     ["@shopify/react-native-skia", Skia, Skia.useFont],
   ])("%s is the mock", (_name, mod, fn) => {
     expect(typeof resetOf(mod)).toBe("function");
