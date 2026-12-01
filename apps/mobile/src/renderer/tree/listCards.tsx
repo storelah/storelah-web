@@ -100,7 +100,9 @@ export function FreeDay({ node, day, leave, sheet }: { node: TreeNode; day: stri
     <EmptyState
       title={words}
       action={
-        canAdd ? { label: String(node.add), onPress: () => leave(() => addRow?.(table.key, { [dateField]: day })) } : undefined
+        canAdd
+          ? { label: String(node.add), onPress: () => leave(() => addRow?.(table.key, { [dateField]: day })) }
+          : undefined
       }
       place={sheet ? "sheet" : "page"}
       testID="todo-day-free"

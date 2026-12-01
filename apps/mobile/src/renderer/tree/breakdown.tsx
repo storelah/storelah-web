@@ -13,15 +13,7 @@ import { NONE_BUCKET } from "@storelah/shared/records/shape";
 import { mixHex } from "@storelah/shared/theme/chart";
 
 import { Text } from "@/ui/Text";
-import {
-  BREAKDOWN,
-  FONTS,
-  useLook,
-  useSchemed,
-  useThemedStyles,
-  type AppLook,
-  type ThemeLook,
-} from "@/ui/tokens";
+import { BREAKDOWN, FONTS, useLook, useSchemed, useThemedStyles, type AppLook, type ThemeLook } from "@/ui/tokens";
 
 import { useBound, useTree, type BlockProps } from "./bind";
 import type { Day } from "./days";
@@ -87,7 +79,9 @@ export function topCategories(points: readonly { label: string; value: number }[
 /** The pay month's commitments by name, largest first, from its days' `out` items. */
 export function commitmentsOf(days: readonly Day[]): Part[] {
   const by = new Map<string, number>();
-  for (const day of days) for (const item of day.items ?? []) if (item.type === "out") by.set(item.what, (by.get(item.what) ?? 0) + Math.abs(item.amount));
+  for (const day of days)
+    for (const item of day.items ?? [])
+      if (item.type === "out") by.set(item.what, (by.get(item.what) ?? 0) + Math.abs(item.amount));
   return [...by].map(([label, amount]) => ({ label, amount })).sort((a, b) => b.amount - a.amount);
 }
 
@@ -150,7 +144,11 @@ export function BreakdownBlock({ node }: BlockProps) {
   const other = typeof node.other === "string" ? node.other : "Other";
   const cats =
     typeof node.cats === "string"
-      ? topCategories((resolve(node.cats, scope) as { label: string; value: number }[] | undefined) ?? [], Number(node.top ?? 4), other)
+      ? topCategories(
+          (resolve(node.cats, scope) as { label: string; value: number }[] | undefined) ?? [],
+          Number(node.top ?? 4),
+          other,
+        )
       : [];
   const days = typeof node.days === "string" ? ((resolve(node.days, scope) as Day[] | undefined) ?? []) : [];
   const labels = typeof node.cats === "string" ? choiceLabels(col, config, node.cats) : [];
@@ -186,11 +184,22 @@ export function BreakdownBlock({ node }: BlockProps) {
     const money = (v: number) => formatValue(v, "rmShort", scope.currency);
     const parts: Segment[] =
       row.kids === "categories" && cats.length
-        ? cats.map((c) => ({ key: `${row.label}:${c.label}`, amount: c.amount, color: shade(c.label), tip: `${c.label}\n${money(c.amount)}` }))
+        ? cats.map((c) => ({
+            key: `${row.label}:${c.label}`,
+            amount: c.amount,
+            color: shade(c.label),
+            tip: `${c.label}\n${money(c.amount)}`,
+          }))
         : [{ key: row.label, amount: value, color, tip: `${row.label}\n${money(value)}`, hollow: row.hollow }];
     const of = row.of === undefined ? null : valueOf(row.of, scope);
     if (bad && typeof of === "number" && of > value)
-      parts.push({ key: `${row.label}:gone`, amount: of - value, color, tip: `${row.gone ?? row.label}\n${money(of - value)}`, gone: true });
+      parts.push({
+        key: `${row.label}:gone`,
+        amount: of - value,
+        color,
+        tip: `${row.gone ?? row.label}\n${money(of - value)}`,
+        gone: true,
+      });
     return parts.filter((p) => p.amount > 0);
   });
   const total = segments.reduce((sum, s) => sum + s.amount, 0);
@@ -231,7 +240,11 @@ export function BreakdownBlock({ node }: BlockProps) {
                 s.gone
                   ? [styles.gone, { borderColor: s.color }, i === segments.length - 1 ? styles.goneEnd : null]
                   : s.hollow
-                    ? { backgroundColor: mixHex(s.color, tree.ground, FREE_KEEP), borderWidth: SIZE.line, borderColor: s.color }
+                    ? {
+                        backgroundColor: mixHex(s.color, tree.ground, FREE_KEEP),
+                        borderWidth: SIZE.line,
+                        borderColor: s.color,
+                      }
                     : { backgroundColor: s.color },
               ]}
               testID={`${node.id}-part-${s.key}`}
@@ -245,10 +258,7 @@ export function BreakdownBlock({ node }: BlockProps) {
         const head = (
           <>
             <View
-              style={[
-                styles.dot,
-                row.hollow ? { borderWidth: 2, borderColor: color } : { backgroundColor: color },
-              ]}
+              style={[styles.dot, row.hollow ? { borderWidth: 2, borderColor: color } : { backgroundColor: color }]}
             />
             <Text style={[styles.name, tree.ink]} numberOfLines={1}>
               {row.label}

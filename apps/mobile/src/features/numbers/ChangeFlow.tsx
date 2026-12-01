@@ -476,7 +476,11 @@ const scopeOf = (
   save: number,
   currency: CurrencyCode,
 ): SetupScope => {
-  const answers = { [salaryAnswer]: ringgit(base?.moneyIn ?? 0), [commitsAnswer]: [...rows], [saveAnswer]: ringgit(save) };
+  const answers = {
+    [salaryAnswer]: ringgit(base?.moneyIn ?? 0),
+    [commitsAnswer]: [...rows],
+    [saveAnswer]: ringgit(save),
+  };
   return {
     answers,
     values: setup ? setupValues(setup, answers) : {},

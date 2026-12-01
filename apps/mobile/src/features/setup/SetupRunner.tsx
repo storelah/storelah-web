@@ -34,7 +34,16 @@ import { COLORS } from "@/ui/tokens";
 import { useSetupDraft } from "./draft";
 import { onlyDigits, paydayLine } from "./flow";
 import { GlassBack, NotHere } from "./parts";
-import { DayScreen, ListScreen, MoneyScreen, NumbersScreen, PercentScreen, rangeWords, SaveScreen, SummaryScreen } from "./steps";
+import {
+  DayScreen,
+  ListScreen,
+  MoneyScreen,
+  NumbersScreen,
+  PercentScreen,
+  rangeWords,
+  SaveScreen,
+  SummaryScreen,
+} from "./steps";
 
 /** Setup, with every amount in the currency picked so far (round 64). */
 export function SetupRunner({ slug, stepId }: { slug: string; stepId: string }) {

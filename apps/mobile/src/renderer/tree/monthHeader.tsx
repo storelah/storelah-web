@@ -350,7 +350,11 @@ function BackToToday({ home, pager, testID }: { home: Home; pager: PagerStep; te
         setPick(null);
         if (!pager.atHome) pager.home();
       }}
-      style={({ pressed }) => [styles.backToday, { backgroundColor: theme.ink.surface }, pressed ? styles.backTodayDown : null]}
+      style={({ pressed }) => [
+        styles.backToday,
+        { backgroundColor: theme.ink.surface },
+        pressed ? styles.backTodayDown : null,
+      ]}
       testID={testID}
     >
       <BackToTodayGlyph color={day.todayInk} />

@@ -120,7 +120,6 @@ function Cell({
 
 type Heat = { per: string; steps: number[]; label: string; words: string[]; percent?: boolean };
 
-
 /** "Sunday 15 November, today: plus RM 3,300 Salary, spent RM 22, 73% of the daily plan" (`poc.html` v88 calPage). */
 export function dayWords(day: Day, showIncome: boolean, perDay: number, currency?: string | null): string {
   const items = (day.items ?? []).map((i) => itemWords(i, showIncome, currency));
@@ -180,7 +179,10 @@ function PlainCalendar({ node }: BlockProps) {
       {heatOn && heat ? (
         <CalendarKey
           lead={heat.label}
-          items={(heat.percent ? heatKeyWords(heat.steps) : heat.words).map((label, i) => ({ label, swatch: ink.heat[i]?.fill }))}
+          items={(heat.percent ? heatKeyWords(heat.steps) : heat.words).map((label, i) => ({
+            label,
+            swatch: ink.heat[i]?.fill,
+          }))}
           ring={ink.swatchRing}
           testID={`${node.id}-key-heat`}
         />

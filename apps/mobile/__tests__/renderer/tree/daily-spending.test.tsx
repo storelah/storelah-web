@@ -146,7 +146,11 @@ describe("Daily spending", () => {
         ...d,
         when: d.date < today ? "past" : d.date === today ? "today" : "later",
       }));
-      return { ...TODAY_DATA, pages: { "7": { ...TODAY_DATA.pages["7"], page: { ...TODAY_DATA.pages["7"].page, days } } }, window: { first: 7, current: 7, last: 7 } };
+      return {
+        ...TODAY_DATA,
+        pages: { "7": { ...TODAY_DATA.pages["7"], page: { ...TODAY_DATA.pages["7"].page, days } } },
+        window: { first: 7, current: 7, last: 7 },
+      };
     };
     draw(NOW, at("2026-10-26"));
     expect(screen.queryByText("25 Oct")).toBeNull();

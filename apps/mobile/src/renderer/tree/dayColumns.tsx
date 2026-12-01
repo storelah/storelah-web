@@ -96,7 +96,10 @@ const share = (value: number, max: number): `${number}%` => `${(value / max) * 1
 export function HatchedBar({ height, color, testID }: { height?: `${number}%`; color: string; testID?: string }) {
   const faint = withAlpha(color, HATCH.alpha);
   return (
-    <View style={[styles.bar, styles.hatched, height ? { height } : styles.fill, { borderColor: faint }]} testID={testID}>
+    <View
+      style={[styles.bar, styles.hatched, height ? { height } : styles.fill, { borderColor: faint }]}
+      testID={testID}
+    >
       <Svg width="100%" height="100%" style={StyleSheet.absoluteFill}>
         <Defs>
           <Pattern
@@ -168,7 +171,16 @@ function KeyMark({ kind, color, faint }: { kind: keyof Key; color: string; faint
   if (kind === "commit") return <View style={[styles.keyDot, { backgroundColor: faint }]} />;
   return (
     <Svg width={16} height={6}>
-      <Line x1={1.5} y1={3} x2={15} y2={3} stroke={faint} strokeWidth={1.5} strokeDasharray="1 4" strokeLinecap="round" />
+      <Line
+        x1={1.5}
+        y1={3}
+        x2={15}
+        y2={3}
+        stroke={faint}
+        strokeWidth={1.5}
+        strokeDasharray="1 4"
+        strokeLinecap="round"
+      />
     </Svg>
   );
 }
@@ -315,7 +327,9 @@ export function DayColumnsBlock({ node }: BlockProps) {
         }}
         accessible
         accessibilityRole="image"
-        accessibilityLabel={first && final ? `Spending each day, ${dayMonth(first)} to ${dayMonth(final)}${planned}` : undefined}
+        accessibilityLabel={
+          first && final ? `Spending each day, ${dayMonth(first)} to ${dayMonth(final)}${planned}` : undefined
+        }
       >
         <Pressable style={styles.columns} onPress={onColumns} testID={`${node.id}-columns`}>
           {days.map((day) => (
@@ -371,7 +385,9 @@ export function DayColumnsBlock({ node }: BlockProps) {
       </View>
       {node.commits === true ? <CommitDots days={days} currency={scope.currency} /> : null}
       <View style={styles.axis}>
-        <Text style={styles.axisWords}>{first && !(current && todayShare < AXIS_ROOM.start) ? dayMonth(first) : ""}</Text>
+        <Text style={styles.axisWords}>
+          {first && !(current && todayShare < AXIS_ROOM.start) ? dayMonth(first) : ""}
+        </Text>
         {current ? (
           <Text style={[styles.axisWords, styles.todayWord, { left: `${todayShare * 100}%` }]}>Today</Text>
         ) : null}

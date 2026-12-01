@@ -286,8 +286,13 @@ describe("Expenses' calendar", () => {
 
   test("an empty day is the empty state (round 75b): nothing spent, today's yet with Add a spend; a day to come has only what's on it", async () => {
     // Spending as the app holds it, with its date, which the add drawer sets.
-    const spending = { ...previewCollection(EXPENSES_V2.collections.find((c) => c.key === "expenses")!), createdAt: "" };
-    drawCards([{ config: CALENDAR.config as Record<string, unknown>, data: DATA, table: spending as unknown as Collection }]);
+    const spending = {
+      ...previewCollection(EXPENSES_V2.collections.find((c) => c.key === "expenses")!),
+      createdAt: "",
+    };
+    drawCards([
+      { config: CALENDAR.config as Record<string, unknown>, data: DATA, table: spending as unknown as Collection },
+    ]);
     fireEvent.press(day("2026-11-02"));
     expect(screen.getByTestId("day-nothing-title")).toHaveTextContent("Nothing spent");
     expect(screen.queryByTestId("day-nothing-action")).toBeNull();
@@ -564,7 +569,14 @@ describe("To-do's month", () => {
 describe("To-do with no to-dos at all", () => {
   test("every day says No to-dos yet (round 75b), with Add a to-do from today on", () => {
     const { client } = drawTodo(MONTH_CARD);
-    act(() => client.setQueryData(qk.app(SLUG), { collections: [{ ...WORK, recordCount: 0 }, { ...wire("personal"), recordCount: 0 }] }));
+    act(() =>
+      client.setQueryData(qk.app(SLUG), {
+        collections: [
+          { ...WORK, recordCount: 0 },
+          { ...wire("personal"), recordCount: 0 },
+        ],
+      }),
+    );
     fireEvent.press(date("2026-11-25"));
     expect(screen.getByTestId("todo-day-free-title")).toHaveTextContent("No to-dos yet");
     expect(screen.getByTestId("todo-day-free-action")).toHaveTextContent("Add a to-do");

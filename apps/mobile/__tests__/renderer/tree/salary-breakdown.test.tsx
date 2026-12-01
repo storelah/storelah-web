@@ -2,7 +2,13 @@
 // month header of its own: it follows the one pay month, as every card does. Spending breakdown's ring, its own card.
 import { act, fireEvent, screen } from "@testing-library/react-native";
 
-import { CALENDAR, DAILY_SPENDING, PAY_MONTH, SALARY_BREAKDOWN, SPENDING_BREAKDOWN } from "@storelah/shared/templates/expenses";
+import {
+  CALENDAR,
+  DAILY_SPENDING,
+  PAY_MONTH,
+  SALARY_BREAKDOWN,
+  SPENDING_BREAKDOWN,
+} from "@storelah/shared/templates/expenses";
 
 import { qk } from "@/lib/api/queries/keys";
 import { topCategories } from "@/renderer/tree/breakdown";
@@ -94,13 +100,18 @@ test("the eye also covers Money in on a calendar date", () => {
 test("the bar: Commitments, Spent in its categories' shades, what is still free and Savings, each by size", () => {
   draw();
   // 2,030 + 806 (500 + 206 + 100) + still free 210 + savings 254 = 3,300.
-  expect(screen.getByTestId("tree-part-Commitments")).toHaveStyle({ flexGrow: 2030, backgroundColor: BREAKDOWN.light.commit });
+  expect(screen.getByTestId("tree-part-Commitments")).toHaveStyle({
+    flexGrow: 2030,
+    backgroundColor: BREAKDOWN.light.commit,
+  });
   expect(screen.getByTestId("tree-part-Spent:Food")).toHaveStyle({ flexGrow: 500 });
   expect(screen.getByTestId("tree-part-Spent:Transport")).toHaveStyle({ flexGrow: 206 });
   expect(screen.getByTestId("tree-part-Spent:Other")).toHaveStyle({ flexGrow: 100, backgroundColor: COLORS.ink3 });
   expect(screen.getByTestId("tree-part-Still free to spend")).toHaveStyle({ flexGrow: 210, borderWidth: 1.5 });
   expect(screen.getByTestId("tree-part-Savings")).toHaveStyle({ flexGrow: 254, backgroundColor: BREAKDOWN.light.kept });
-  expect(screen.getByLabelText(/^Commitments RM 2,030, Spent RM 806, Still free to spend RM 210, Savings RM 254$/)).toBeTruthy();
+  expect(
+    screen.getByLabelText(/^Commitments RM 2,030, Spent RM 806, Still free to spend RM 210, Savings RM 254$/),
+  ).toBeTruthy();
 });
 
 test("the tree: Spent open on its categories, Commitments opening on each by name, no Kept in the month under way", () => {
@@ -120,7 +131,13 @@ test("the tree: Spent open on its categories, Commitments opening on each by nam
 });
 
 test("savings eaten by spending read RM 70 of 254 in red, the rest dashed in the bar", () => {
-  draw({ ...DATA, pages: { ...DATA.pages, "7": withCats(TODAY_DATA.pages["7"], { spent: 1200, stillFree: 0, savings: 70, savingsEaten: true }) } });
+  draw({
+    ...DATA,
+    pages: {
+      ...DATA.pages,
+      "7": withCats(TODAY_DATA.pages["7"], { spent: 1200, stillFree: 0, savings: 70, savingsEaten: true }),
+    },
+  });
   expect(screen.getByTestId("tree-Savings-figure")).toHaveTextContent("RM 70 of 254");
   expect(screen.getByTestId("tree-Savings-figure")).toHaveStyle({ color: COLORS.over });
   expect(screen.getByTestId("tree-part-Savings:gone")).toHaveStyle({ flexGrow: 184, borderStyle: "dashed" });
@@ -132,7 +149,10 @@ test("a finished month says what it Kept over what the plan was; one overspent s
   expect(screen.getByTestId("tree-Kept-figure")).toHaveTextContent("RM 464");
   expect(screen.getByText("Plan was RM 254")).toBeTruthy();
   expect(screen.queryByTestId("tree-Savings")).toBeNull();
-  draw({ ...DATA, pages: { ...DATA.pages, "6": withCats(TODAY_DATA.pages["6"], { commitments: 1850, ...FINISHED, kept: -120 }) } });
+  draw({
+    ...DATA,
+    pages: { ...DATA.pages, "6": withCats(TODAY_DATA.pages["6"], { commitments: 1850, ...FINISHED, kept: -120 }) },
+  });
   setShared("pm", 6);
   expect(screen.getByTestId("tree-Overspent-figure")).toHaveTextContent("RM 120");
   expect(screen.getByTestId("tree-Overspent-figure")).toHaveStyle({ color: COLORS.over });
@@ -147,13 +167,15 @@ test("a later month: Commitments, Free to spend and Savings, and no Spent", () =
 
 test("the top four categories and the rest as Other, largest first", () => {
   const points = ["A", "B", "C", "D", "E"].map((label, i) => ({ label, value: (i + 1) * 10 }));
-  expect(topCategories([...points, { label: "(none)", value: 5 }], 4, "Other").map((p) => [p.label, p.amount])).toEqual([
-    ["E", 50],
-    ["D", 40],
-    ["C", 30],
-    ["B", 20],
-    ["Other", 15],
-  ]);
+  expect(topCategories([...points, { label: "(none)", value: 5 }], 4, "Other").map((p) => [p.label, p.amount])).toEqual(
+    [
+      ["E", 50],
+      ["D", 40],
+      ["C", 30],
+      ["B", 20],
+      ["Other", 15],
+    ],
+  );
 });
 
 test("it has no month header nor a swipe of its own: it follows the one pay month", () => {
@@ -163,7 +185,9 @@ test("it has no month header nor a swipe of its own: it follows the one pay mont
   expect(screen.getByTestId("pager-s-months-scroll").props.scrollEnabled).toBe(false);
   setShared("pm", 6);
   // Every pay month's page is drawn; the one on show is October's.
-  expect(screen.getAllByTestId("tree-Commitments-figure").some((f) => /RM 1,850/.test(String(f.props.children)))).toBe(true);
+  expect(screen.getAllByTestId("tree-Commitments-figure").some((f) => /RM 1,850/.test(String(f.props.children)))).toBe(
+    true,
+  );
 });
 
 test("one swipe moves all four cards, and the pay month's sentence names the one they're on", () => {
@@ -180,7 +204,9 @@ test("one swipe moves all four cards, and the pay month's sentence names the one
   expect(stateOf("shared:pm")).toBe(6);
   expect(screen.getByTestId("say")).toHaveTextContent(/^October's pay month/);
   expect(screen.getByText("Spent each day in October")).toBeTruthy();
-  expect(screen.getAllByTestId("tree-Commitments-figure").some((f) => /RM 1,850/.test(String(f.props.children)))).toBe(true);
+  expect(screen.getAllByTestId("tree-Commitments-figure").some((f) => /RM 1,850/.test(String(f.props.children)))).toBe(
+    true,
+  );
 });
 
 test("slices run largest first and leave out what's nothing", () => {

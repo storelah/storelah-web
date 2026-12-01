@@ -478,13 +478,7 @@ export function SaveScreen({
           );
         })}
       </View>
-      <View
-        style={[
-          styles.other,
-          look.other,
-          over && typed ? look.otherBad : focused || typed ? look.otherOn : null,
-        ]}
-      >
+      <View style={[styles.other, look.other, over && typed ? look.otherBad : focused || typed ? look.otherOn : null]}>
         {digits ? <Text style={[styles.otherSym, look.sym]}>{currency.prefix.trim()}</Text> : null}
         <TextInput
           value={withCommas(digits)}
