@@ -6,7 +6,7 @@
 
 import type { CaptureStep, StageDetail } from "../domain/dto";
 import { NOTIFICATION_STATUS, type NotificationState } from "../logs/notification";
-import { captureOutcome, EDIT_REFUSED, repeatsHold } from "./held-reason";
+import { captureOutcome, CHANGE_LOCKED, CHANGE_REFUSED, EDIT_REFUSED, repeatsHold, type ChangeRefusal } from "./held-reason";
 import type { CaptureCard } from "./queue-core";
 
 /**
@@ -84,7 +84,8 @@ export function cardStage(card: Pick<CaptureCard, "state" | "stage">): CardStage
 
 /**
  * A card that ended without a save, as its Notifications row has it: the row's state, and its words. `refused`: it meant
- * to change something already saved, and the mic only adds; the card says so in full (EDIT_REFUSED), with a warning.
+ * a change the mic did not make (an older capture's EDIT_REFUSED, a change it could not make, CHANGE_REFUSED, or one to
+ * a locked number, CHANGE_LOCKED); the card says so in full, with a warning.
  */
 export type Unsaved = { state: Extract<NotificationState, "needs" | "discarded" | "failed"> | "refused"; text: string };
 
@@ -101,6 +102,19 @@ export function unsavedOf(card: Pick<CaptureCard, "needs" | "discarded" | "resul
   }
   if (card.needs) return { state: "needs", text: NOTIFICATION_STATUS.choose };
   if (card.discarded) return { state: "discarded", text: NOTIFICATION_STATUS.discarded };
-  if (card.result && captureOutcome(card.result.capture) === "edit_refused") return { state: "refused", text: EDIT_REFUSED };
+  const capture = card.result?.capture;
+  switch (capture ? captureOutcome(capture) : null) {
+    case "edit_refused":
+      return { state: "refused", text: EDIT_REFUSED };
+    case "change_refused": {
+      const reason = (capture!.decision as { changeRefused?: { reason?: ChangeRefusal } }).changeRefused?.reason;
+      return { state: "refused", text: (reason && CHANGE_REFUSED[reason]) || capture!.error || NOTIFICATION_STATUS.unchanged };
+    }
+    case "change_locked":
+      return { state: "refused", text: CHANGE_LOCKED };
+    case "no_place":
+      // Not a failure: it waits on the person, who is asked where it goes ("Where should this go?").
+      return { state: "needs", text: NOTIFICATION_STATUS.noPlace };
+  }
   return { state: "failed", text: NOTIFICATION_STATUS.failed };
 }

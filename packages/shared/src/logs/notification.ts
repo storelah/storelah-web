@@ -57,8 +57,12 @@ export const NOTIFICATION_STATUS = {
   failed: "Couldn't save",
   discarded: "Discarded",
   saved: "Saved",
-  /** A capture that meant to change something already saved: the mic only adds, so nothing was (EDIT_REFUSED). */
+  /** A capture that meant to change something already saved, and changed nothing (EDIT_REFUSED, CHANGE_REFUSED, CHANGE_LOCKED). */
   unchanged: "Nothing changed",
+  /** A capture that changed one entry's values (`decision.changed`). */
+  changed: "Changed",
+  /** A capture with words that fits none of the person's apps (`no_place`): the phone asked where it goes. */
+  noPlace: "Fits no app",
 } as const;
 
 /**
@@ -83,6 +87,7 @@ export function notificationOf(c: NotificationSubject): NotificationLine {
   switch (c.status) {
     case "saved":
     case "confirmed":
+      if (captureOutcome({ status: c.status, decision: c.decision }) === "changed") return line(c.appName, "filed", NOTIFICATION_STATUS.changed);
       return c.appName ? line(c.appName, "filed", "") : line(null, "filed", NOTIFICATION_STATUS.saved);
     case "processing":
       // Once its app is known (it is being filled in there), it already names that app.
@@ -96,8 +101,16 @@ export function notificationOf(c: NotificationSubject): NotificationLine {
     case "discarded":
       return line(null, "discarded", NOTIFICATION_STATUS.discarded);
     case "failed":
-      // The mic only adds: it meant to change something, and nothing failed. Quiet, as a discard is.
-      if (captureOutcome({ status: c.status, decision: c.decision }) === "edit_refused") return line(null, "discarded", NOTIFICATION_STATUS.unchanged);
+      switch (captureOutcome({ status: c.status, decision: c.decision })) {
+        // It meant a change, and nothing failed: nothing changed. Quiet, as a discard is.
+        case "edit_refused":
+        case "change_refused":
+        case "change_locked":
+          return line(null, "discarded", NOTIFICATION_STATUS.unchanged);
+        // Words that fit no app: the person was asked where they go. Quiet too: nothing failed.
+        case "no_place":
+          return line(null, "discarded", NOTIFICATION_STATUS.noPlace);
+      }
       return line(null, "failed", NOTIFICATION_STATUS.failed);
     default:
       // "failed", or a status this client does not know yet: nothing was saved, so no app is named.
