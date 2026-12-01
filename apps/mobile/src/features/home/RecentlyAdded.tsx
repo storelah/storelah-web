@@ -4,10 +4,10 @@
 // there are more, and the tables' next pages are read once the loaded rows run out. A next page that does not come is
 // asked for once: "More did not load" with Try Again stands where the bones were.
 //
-// A row is two lines, with no badge (round 61: a badge means a reminder, on Notifications). Line 1: the title, and the
-// value at the right in grey ("RM 9.50", "Due 20 Nov, 5 pm"; "Overdue" in the late red, Medium). Line 2, 4 under it:
-// the app's name, then Lucide's timer and how long ago it was added ("To-do · ⏲ 10 minutes ago", board v103). Rows are
-// split by hairlines, none over the first (round 79). A tap opens the entry's preview: a
+// A row is two lines. Line 1: the title, and the value at the right in grey ("RM 9.50", "Due 20 Nov, 5 pm"; "Overdue" in
+// the late red, Medium). Line 2, 4 under it and at least the badge's 24 tall: the app's badge (ui/AppBadge, as on
+// Notifications' cards; board v110, round 83), then 8 on, Lucide's timer and how long ago it was added ("⏲ 10 minutes
+// ago"). Rows are split by hairlines, none over the first (round 79). A tap opens the entry's preview: a
 // template's table opens its row in its drawer over Home, in the app's own look, as the app's own Home page does; any
 // other opens the entry's sheet.
 //
@@ -52,6 +52,7 @@ import { LINKS } from "@/lib/links";
 import { useNow } from "@/lib/now";
 import { useHomeStore } from "@/store/home";
 import { useRecentWash, washAt } from "@/store/recent-wash";
+import { AppBadge, APP_BADGE } from "@/ui/AppBadge";
 import { Banner } from "@/ui/Banner";
 import { EmptyState } from "@/ui/EmptyState";
 import { Icon, iconStroke } from "@/ui/Icon";
@@ -78,10 +79,11 @@ const NO_APPS: App[] = [];
 /** The most tables Recently added reads: one read each, a fixed number so the hooks keep their order. */
 export const RECENT_TABLES = 8;
 /**
- * A row (`.rr`): 12 above and below, a hairline over it but the first; line 2 4 under line 1, its timer 14 at stroke 2,
- * 4 before when (board v103 `.rr-when`). Its skeleton: 14 above, 12 below.
+ * A row (`.rr`): 12 above and below, a hairline over it but the first; line 2 4 under line 1, at least the badge's 24
+ * tall, the badge 8 before the timer (round 83), the timer 14 at stroke 2, 4 before when (board v103 `.rr-when`). Its
+ * skeleton: 14 above, 12 below.
  */
-export const RECENT_ROW = { pad: 12, under: 4, gap: 8, timer: 14, timerGap: 4 };
+export const RECENT_ROW = { pad: 12, under: 4, gap: 8, line2: APP_BADGE.height, timer: 14, timerGap: 4 };
 /** The search button (`.rr-sbtn`: 44 round, the profile button's size, round 75; a 20 pt glass at 1.25). */
 export const RECENT_SEARCH = { button: 44, glyph: 20 };
 /** The heading row (`.rr-hrow`): 44 high, 12 over what comes under it (round 76). */
@@ -162,7 +164,7 @@ export function useRecentlyAdded(query = "") {
   return { rows, listed: listed > 0, failed, retry, more, loadMore, moreFailed, fetching };
 }
 
-/** One row: a hairline over it (none over the first), its title and value, then its app and how long ago. */
+/** One row: a hairline over it (none over the first), its title and value, then its app's badge and how long ago. */
 export const RecentLine = memo(function RecentLine({
   row,
   ink,
@@ -205,9 +207,7 @@ export const RecentLine = memo(function RecentLine({
         ) : null}
       </View>
       <View style={styles.meta} testID={`${testID}-meta`}>
-        <Text variant="meta" style={[styles.metaApp, { color: ink.ink3 }]} numberOfLines={1}>
-          {row.ago ? `${row.appName} · ` : row.appName}
-        </Text>
+        <AppBadge name={row.appName} templateSlug={row.templateSlug} testID={`${testID}-badge`} />
         {row.ago ? (
           <View style={styles.when}>
             <TimerGlyph color={ink.ink3} />
@@ -663,9 +663,16 @@ const styles = StyleSheet.create({
   right: { flexShrink: 0 },
   // `.rr-v.late`: Medium, in the late red.
   late: { fontFamily: FONTS.medium },
-  // `.rr-2`: 4 under line 1: the app's name and " · ", then `.rr-when`, the timer 4 before when.
-  meta: { marginTop: RECENT_ROW.under, flexDirection: "row", alignItems: "center", minWidth: 0 },
-  metaApp: { flexShrink: 1 },
+  // `.rr-2` (round 83): 4 under line 1, at least 24 tall: the app's badge, 8, then `.rr-when`, the timer 4 before when,
+  // level on the badge's middle.
+  meta: {
+    marginTop: RECENT_ROW.under,
+    minHeight: RECENT_ROW.line2,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: RECENT_ROW.gap,
+    minWidth: 0,
+  },
   when: { flexDirection: "row", alignItems: "center", gap: RECENT_ROW.timerGap, flexShrink: 0 },
   // `.rr-sk`: 14 above, 12 below, 8 between its lines.
   bones: { gap: 8, paddingTop: 14, paddingBottom: 12, borderTopWidth: 1 },

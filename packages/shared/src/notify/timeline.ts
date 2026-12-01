@@ -314,9 +314,9 @@ export type TimelineDate = {
   kind: "date";
   key: string;
   day: Ymd;
-  /** The weekday in caps over the circle: "FRI". */
+  /** The weekday over the date, in title case (board v110, round 81: no capitals): "Fri". */
   weekday: string;
-  /** The day of the month in the circle. */
+  /** The day of the month, under its weekday. */
   num: number;
   /** What VoiceOver says for the date (`dayLabel`). */
   label: string;
@@ -353,7 +353,7 @@ export function timelineGroups(
       kind: "date",
       key: `date-${day}`,
       day,
-      weekday: WEEKDAYS[weekdayOf(day)].toUpperCase(),
+      weekday: WEEKDAYS[weekdayOf(day)],
       num: Number(day.slice(8, 10)),
       label: dayLabel(day, today),
       focus: tab === "today" ? day === today : day === picked,

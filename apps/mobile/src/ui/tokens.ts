@@ -390,12 +390,12 @@ export function useSchemed<T>(look: Schemed<T>): T {
 /**
  * The dock (board v92, rounds 68 and 71: .dbar, .dpill, .tb, .orb): two white round pieces with a glass rim, a capsule
  * holding Apps and the bell straight on it with no tile (the tab in front filled in `on`, the other an outline in
- * `icon`), and the round mic beside it (MIC). The board ends on React Bits' Glass Surface with a white frost of .6
- * (round 71: "I was expecting white rounded button well padded"), so each piece reads as a white button and only its
- * rim shows the glass. `frost`: that white over the system's glass (Liquid Glass's tint) or over the blur (`blur`, the
- * iOS material) where there is no Liquid Glass; `solid`: the piece under Reduce Transparency and on Android; `rim`: the
- * inner light rim and edge drawn where the system draws none (the component's fallback, round 70's `.gs-frost`); `ring`
- * keeps the bell's red dot apart from the white under it.
+ * `icon`), and the round mic beside it (MIC), its microphone at rest in `on` too (round 81). The board ends on React
+ * Bits' Glass Surface with a white frost of .6 (round 71: "I was expecting white rounded button well padded"), so each
+ * piece reads as a white button and only its rim shows the glass. `frost`: that white over the system's glass (Liquid
+ * Glass's tint) or over the blur (`blur`, the iOS material) where there is no Liquid Glass; `solid`: the piece under
+ * Reduce Transparency and on Android; `rim`: the inner light rim and edge drawn where the system draws none (the
+ * component's fallback, round 70's `.gs-frost`); `ring` keeps the bell's red dot apart from the white under it.
  */
 export const DOCK: Schemed<{
   blur: "systemChromeMaterialLight" | "systemChromeMaterialDark";
@@ -437,12 +437,12 @@ export const DOCK: Schemed<{
 export const DOCK_SHADOW =
   "0 4px 16px rgba(17, 17, 26, 0.05), 0 8px 24px rgba(17, 17, 26, 0.05), 0 16px 56px rgba(17, 17, 26, 0.05)";
 /**
- * The mic (board v92, round 68): Phosphor's Microphone in brand blue on its round glass at rest (`glyph`); recording or
- * held, the circle fills brand blue (`disc`) with its mark in white (`ink`): the stop square after a tap, the microphone
- * while held (`.dock:is(.rec, .hold) .orb { background: var(--brand); color: var(--on-brand) }`).
+ * The mic (board v92, round 68): recording or held, the circle fills brand blue (`disc`) with its mark in white (`ink`):
+ * the stop square after a tap, the microphone while held (`.dock:is(.rec, .hold) .orb { background: var(--brand); color:
+ * var(--on-brand) }`). At rest its microphone is in the dock's ink, as the bell in front (DOCK `on`; board v110, round
+ * 81: `.orb { color: var(--dock-on) }`).
  */
 export const MIC = {
-  glyph: COLORS.brand,
   disc: COLORS.brand,
   ink: "#ffffff",
   /** The ring the mic breathes while it listens (`@keyframes micpulse`): ink, 0.1 at rest to 0.06 at its widest. */
@@ -989,17 +989,15 @@ export function useShelfInk(): ShelfInk {
 }
 
 /**
- * How a calendar marks a day (rounds 62 and 66; the notifications and calendar ports draw them, Home draws none): the day
- * in focus on a soft brand disc with its number in the brand's ink, SemiBold; a day set aside on the grey, or on the
- * page's own colour where it sits on a tint, its number in the page's ink. Board v92: on a shaded calendar cell the day
- * in focus is a page-colour disc (`focusOnTint`) and today aside has no disc (round 68); Notifications' today is a white
- * disc lifted by a soft shadow (`todayBg`, `todayShadow`; round 70), its number in the brand's ink.
+ * How a calendar marks a day (rounds 62 and 66; the calendar ports and Pick a day draw them, Home draws none): the day in
+ * focus on a soft brand disc with its number in the brand's ink, SemiBold; a day set aside on the grey, or on the page's
+ * own colour where it sits on a tint, its number in the page's ink. Board v92: on a shaded calendar cell the day in
+ * focus is a page-colour disc (`focusOnTint`) and today aside has no disc (round 68). Notifications' date rail marks its
+ * day in focus its own way since board v110 (TIMELINE_RAIL).
  */
 export type DateMark = {
   focusBg: string;
   focusOnTint: string;
-  todayBg: string;
-  todayShadow: string;
   focusInk: string;
   focusFont: string;
   asideBg: string;
@@ -1011,8 +1009,6 @@ export const DATE_MARK: Schemed<DateMark> = {
   light: {
     focusBg: "#e8efff",
     focusOnTint: "#ffffff",
-    todayBg: "#ffffff",
-    todayShadow: "0 1px 2px rgba(17, 17, 26, 0.08), 0 2px 8px rgba(17, 17, 26, 0.1)",
     focusInk: "#185aff",
     focusFont: FONTS.semibold,
     asideBg: "#ededef",
@@ -1022,9 +1018,6 @@ export const DATE_MARK: Schemed<DateMark> = {
   dark: {
     focusBg: "#16234a",
     focusOnTint: "#121214",
-    // Dark: the raised grey under the dark brand blue, no shadow (a white disc would glare).
-    todayBg: "#2c2c30",
-    todayShadow: "none",
     focusInk: "#6b97ff",
     focusFont: FONTS.semibold,
     asideBg: "#2c2c30",
@@ -1037,6 +1030,16 @@ export const DATE_MARK: Schemed<DateMark> = {
 export function useDateMark(): DateMark {
   return useSchemed(DATE_MARK);
 }
+
+/**
+ * Notifications' date rail (board v110, rounds 81 and 83): the 1 pt line down the rail's middle in the line's grey (dark:
+ * the strong line, as the board's dark line is), and the 5 pt dot it ends on, in the strong line. The day in focus sits
+ * on a tile of the ink with its words in the page's colour (SHELF's `ink` and `page`), so it has no colour of its own.
+ */
+export const TIMELINE_RAIL: Schemed<{ line: string; end: string }> = {
+  light: { line: "#e5e5e8", end: "#d4d4d8" },
+  dark: { line: "#3d3d43", end: "#3d3d43" },
+};
 
 /** A spent day's number and a day's dot on Notifications' Pick a day (`--ink-3i`, the board's v88 `.n-cal`). */
 export const DAY_FAINT: Schemed<string> = { light: "#8b8b94", dark: "#7d7d87" };

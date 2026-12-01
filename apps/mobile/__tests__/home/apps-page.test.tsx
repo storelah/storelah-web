@@ -8,7 +8,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react-native";
 import type { ReactNode } from "react";
-import { Linking, StyleSheet } from "react-native";
+import { Linking, StyleSheet, Text } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 
 import type { HomeNowResponse } from "@storelah/shared/api/contracts";
@@ -299,6 +299,11 @@ afterEach(() => {
 });
 
 const press = (id: string) => fireEvent.press(screen.getByTestId(id));
+/** A Recently added row's second line as read: its badge's words, then how long ago. */
+const meta = (id: string) =>
+  within(screen.getByTestId(`home-recent-${id}-meta`))
+    .UNSAFE_getAllByType(Text)
+    .map((t) => [t.props.children].flat().join(""));
 const OVERDUE_KEY = "todo:Fix the login bug on Android";
 
 describe("Home's head: the wordmark, the profile button and the reminders line", () => {
@@ -841,11 +846,10 @@ describe("Recently added", () => {
       "home-recent-p2",
       "home-recent-e2",
     ]);
-    expect(screen.queryByTestId(/-badge$/)).toBeNull();
-    // Line 1: the title and the value in grey; line 2: the app, the timer and how long ago.
-    expect(screen.getByTestId("home-recent-w1-meta")).toHaveTextContent("To-do · 10 minutes ago");
-    expect(screen.getByTestId("home-recent-e1-meta")).toHaveTextContent("Expenses · 20 minutes ago");
-    expect(screen.getByTestId("home-recent-e2-meta")).toHaveTextContent("Expenses · 4 hours ago");
+    // Line 1: the title and the value in grey; line 2: the app's badge, the timer and how long ago (round 83).
+    expect(meta("w1")).toEqual(["To-do", "10 minutes ago"]);
+    expect(meta("e1")).toEqual(["Expenses", "20 minutes ago"]);
+    expect(meta("e2")).toEqual(["Expenses", "4 hours ago"]);
     expect(screen.getByTestId("home-recent-e1-value")).toHaveTextContent("RM 6.70");
     expect(StyleSheet.flatten(screen.getByTestId("home-recent-e1-value").props.style)).toMatchObject({
       fontFamily: "Geist-Regular",
@@ -853,9 +857,25 @@ describe("Recently added", () => {
       lineHeight: 20,
       color: SHELF_LIGHT.ink2,
     });
-    const meta = screen.getByTestId("home-recent-e1-meta");
-    expect(StyleSheet.flatten(meta.props.style)).toMatchObject({ marginTop: 4, flexDirection: "row" });
-    expect(StyleSheet.flatten(within(meta).getByText("Expenses ·", { exact: false }).props.style)).toMatchObject({
+    // Line 2: 4 under line 1, at least the badge's 24, the badge 8 before the time, all on the badge's middle.
+    const line2 = screen.getByTestId("home-recent-e1-meta");
+    expect(StyleSheet.flatten(line2.props.style)).toMatchObject({
+      marginTop: 4,
+      minHeight: 24,
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 8,
+    });
+    // The app's badge, Notifications' own: its app's colour, 24 high, 4 by 8 in, 4 corners.
+    expect(StyleSheet.flatten(screen.getByTestId("home-recent-e1-badge").props.style)).toMatchObject({
+      height: 24,
+      paddingVertical: 4,
+      paddingHorizontal: 8,
+      borderRadius: 4,
+      backgroundColor: EXPENSES_POSTER.badge.fill,
+    });
+    expect(screen.getByTestId("home-recent-w1-badge")).toHaveStyle({ backgroundColor: TODO_POSTER.badge.fill });
+    expect(StyleSheet.flatten(within(line2).getByText("20 minutes ago").props.style)).toMatchObject({
       fontSize: 14,
       color: SHELF_LIGHT.ink3,
     });
@@ -936,13 +956,13 @@ describe("Recently added", () => {
     await waitFor(() => expect(screen.getAllByTestId(/^home-recent-[a-z]\d$/)).toHaveLength(6));
     view.rerender(<AppsPage endSeq={1} />);
     await waitFor(() => expect(screen.getAllByTestId(/^home-recent-[a-z]\d$/)).toHaveLength(8));
-    expect(screen.getByTestId("home-recent-w3-meta")).toHaveTextContent("To-do · Yesterday");
+    expect(meta("w3")).toEqual(["To-do", "Yesterday"]);
     expect(screen.getByTestId("home-recent-w3-value")).toHaveTextContent(/^Overdue$/);
     expect(StyleSheet.flatten(screen.getByTestId("home-recent-w3-value").props.style)).toMatchObject({
       fontFamily: "Geist-Medium",
       color: SHELF_LIGHT.lateInk,
     });
-    expect(screen.getByTestId("home-recent-p3-meta")).toHaveTextContent("To-do · 2 days ago");
+    expect(meta("p3")).toEqual(["To-do", "2 days ago"]);
     expect(screen.getByTestId("home-recent-p3-value")).toHaveTextContent("Done");
     // All shown and nothing left to read: no bones at the end.
     expect(screen.queryByTestId("home-recent-more")).toBeNull();
@@ -958,7 +978,7 @@ describe("Recently added", () => {
     await waitFor(() => expect(screen.getAllByTestId(/^home-recent-[a-z]\d$/).length).toBeGreaterThan(0));
     view.rerender(<AppsPage endSeq={1} />);
     await waitFor(() => expect(screen.getByTestId("home-recent-e3")).toBeOnTheScreen());
-    expect(screen.getByTestId("home-recent-e3-meta")).toHaveTextContent("Expenses · 1 Nov");
+    expect(meta("e3")).toEqual(["Expenses", "1 Nov"]);
   });
 
   it("a next page that does not come is asked for once, then Try Again stands where the bones were", async () => {

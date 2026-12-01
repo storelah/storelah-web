@@ -104,8 +104,8 @@ describe("Today", () => {
     assert.deepEqual(
       groups.map((g) => [g.weekday, g.num, g.focus]),
       [
-        ["FRI", 13, false],
-        ["SUN", 15, true],
+        ["Fri", 13, false],
+        ["Sun", 15, true],
       ],
     );
     assert.deepEqual(
@@ -273,7 +273,7 @@ describe("Coming up", () => {
   test("a picked later day with nothing on it gets its group with no cards, in the focus", () => {
     const groups = dates(timelineGroups(up(), { today: TODAY, tab: "up", picked: "2026-11-22" }));
     const picked = groups.find((g) => g.day === "2026-11-22");
-    assert.deepEqual([picked?.cards.length, picked?.focus, picked?.weekday], [0, true, "SUN"]);
+    assert.deepEqual([picked?.cards.length, picked?.focus, picked?.weekday], [0, true, "Sun"]);
     assert.deepEqual(
       groups.filter((g) => g.focus).map((g) => g.day),
       ["2026-11-22"],

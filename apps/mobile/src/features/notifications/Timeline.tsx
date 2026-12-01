@@ -1,8 +1,13 @@
 // Notifications as reminders (the Templates board's v88 `notifications()`, rounds 54 to 63 and 65 to 67): "Today |
-// Coming up" held under the large title, then one timeline. A date is a node (its weekday in caps over a 32 pt circle,
-// the day in focus on the soft brand disc) beside its cards, with a light 2 pt line from under the circle to its last
-// card; a month row stands where the month changes. Today is Home's reminders (./useReminders.ts), Coming up the next
-// two weeks. Reminders only: the capture log no longer has a screen here.
+// Coming up" held under the large title, then one timeline; a month row stands where the month changes. Today is Home's
+// reminders (./useReminders.ts), Coming up the next two weeks. Reminders only: the capture log no longer has a screen
+// here.
+//
+// The date rail (board v110, rounds 81 and 83, after the founder's reference: "its way cleaner"): each date is its
+// weekday ("Mon", grey) over its number (bold) beside its cards; the day in focus (today on Today, the picked day on
+// Coming up) sits on a tile of the ink with both in the page's colour, no circle and no blue. A 1 pt line runs down the
+// rail from 8 under a date to 8 over the next one; where it stops (the last date, or before a month row) it ends on a
+// small dot. A date with nothing on it draws neither.
 //
 // A card opens what it's about: a to-do its preview (the drawer over the list in its app's look once its app is read;
 // its record sheet when the table keeps no drawer or the app does not load), a money figure or a commitment its app's
@@ -72,7 +77,7 @@ import type { WindowRect } from "@/ui/Menu";
 import { PortalScope } from "@/ui/Portal";
 import { Skeleton } from "@/ui/Skeleton";
 import { Text } from "@/ui/Text";
-import { COLORS, FONTS, LookProvider, lookOf, useDateMark, useInk, useShelfInk } from "@/ui/tokens";
+import { COLORS, FONTS, LookProvider, lookOf, TIMELINE_RAIL, useInk, useSchemed, useShelfInk } from "@/ui/tokens";
 
 import { AppFilter } from "./AppFilter";
 import { HeldTop, HeldUnderBar, useBarFoot } from "./HeldUnderBar";
@@ -90,26 +95,28 @@ type Adding = { slug: string; table: string; preset?: Readonly<Record<string, st
 const NO_APPS: App[] = [];
 
 /**
- * The timeline's measures (`.n61l`): 20 pt gutters; a node column 32 wide, 18 to the cards; the weekday 10 above the
- * group, the circle 10 down; the line 2 wide from 4 under the circle; 24 between groups and around a month row; cards
- * 8 apart. The first group's weekday stands 24 under the switch, a first month row 14 (the switch's own 9 under it
- * counted in). A picked day's weekday comes to rest 4 under the held switch (the board's 118 under its 114).
+ * The timeline's measures (`.n61l`, board v110 round 81): 20 pt gutters; the date rail 44 wide, 14 to the cards; a date
+ * 6 by 8 in, its tile's corners 10; the line 1 wide down the rail's middle, 8 clear of the date above and of the next
+ * date's tile below, its end dot 5 across (round 83); 24 between groups and around a month row; cards 8 apart. The
+ * first date stands 34 under the switch, a first month row 14 (the switch's own 9 under it counted in). A picked day's
+ * date comes to rest 4 under the held switch.
  */
 export const TIMELINE = {
   gutter: 20,
-  node: 32,
-  nodeGap: 18,
-  weekdayUp: 10,
-  circleTop: 10,
-  lineTop: 46,
-  lineLeft: 15,
-  line: 2,
+  rail: 44,
+  railGap: 14,
+  datePadV: 6,
+  datePadH: 8,
+  dateRadius: 10,
+  line: 1,
+  lineClear: 8,
+  end: 5,
   groupGap: 24,
   monthGap: 24,
   cardGap: 8,
   firstDate: 34 - 9,
   firstMonth: 14 - 9,
-  /** How far under the held switch's foot a picked day's weekday comes to rest. */
+  /** How far under the held switch's foot a picked day's date comes to rest. */
   pickedGap: 4,
 };
 
@@ -238,8 +245,8 @@ export function Timeline({ header, bottomInset = 0 }: { header?: ReactElement; b
     const y = groupY.current[picked];
     if (tab !== "up" || y === undefined) return;
     jumped.current = pickSeq;
-    // Its weekday just under the held switch, never above the list's top.
-    const under = barFoot + switchH.current + TIMELINE.pickedGap + TIMELINE.weekdayUp;
+    // Its date just under the held switch, never above the list's top.
+    const under = barFoot + switchH.current + TIMELINE.pickedGap;
     const to = Math.max(rest.current ?? 0, bodyY.current + y - under);
     scroll.current?.scrollTo({ y: to, animated: !reduced });
     at.current = to;
@@ -444,9 +451,9 @@ export function Timeline({ header, bottomInset = 0 }: { header?: ReactElement; b
           <DateGroup
             key={item.key}
             group={item}
-            today={item.day === today}
             first={i === 0}
             afterMonth={items[i - 1]?.kind === "month"}
+            joined={items[i + 1]?.kind === "date"}
             onLayout={onGroupLayout}
             onAdd={addTodo && item.day >= today ? () => addTodo(item.day) : undefined}
           >
@@ -575,59 +582,72 @@ export function Timeline({ header, bottomInset = 0 }: { header?: ReactElement; b
   );
 }
 
-/** A date's group: its node beside its cards, the line from under the circle to its last card. */
+/**
+ * A date's group: its date on the rail beside its cards, the line under the date to the group's foot, on past it to the
+ * next date when one follows (`joined`), else ending on its dot.
+ */
 function DateGroup({
   group,
-  today,
   first,
   afterMonth,
+  joined,
   onLayout,
   onAdd,
   children,
 }: {
   group: TimelineDate;
-  /** It is today: a white disc lifted by a soft shadow (board v92, round 70), its number in the brand's ink. */
-  today: boolean;
   first: boolean;
   afterMonth: boolean;
+  /** The next item is a date, not a month row or the list's end: the line runs on to 8 over its tile. */
+  joined: boolean;
   onLayout: (day: string, e: LayoutChangeEvent) => void;
   /** A picked day with nothing on it, today or later: "Add a to-do" with that day set. */
   onAdd?: () => void;
   children: ReactElement[];
 }) {
   const shelf = useShelfInk();
-  const mark = useDateMark();
+  const rail = useSchemed(TIMELINE_RAIL);
   const empty = group.cards.length === 0;
+  const words = group.focus ? shelf.page : null;
   return (
     <View
-      style={[
-        styles.group,
-        { marginTop: first ? TIMELINE.firstDate : afterMonth ? 0 : TIMELINE.groupGap },
-        empty ? styles.free : null,
-      ]}
+      style={[styles.group, { marginTop: first ? TIMELINE.firstDate : afterMonth ? 0 : TIMELINE.groupGap }]}
       accessibilityRole="none"
       accessibilityLabel={empty ? nothingOn(group.day) : group.label}
       onLayout={(e) => onLayout(group.day, e)}
       testID={`notifications-day-${group.day}`}
     >
-      {empty ? null : <View style={[styles.line, { backgroundColor: shelf.line }]} pointerEvents="none" />}
-      <View style={styles.node} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-        <Text style={[styles.weekday, { color: shelf.ink3 }]} numberOfLines={1}>
-          {group.weekday}
-        </Text>
+      <View
+        style={styles.rail}
+        accessibilityElementsHidden
+        importantForAccessibility="no-hide-descendants"
+        testID={`notifications-rail-${group.day}`}
+      >
         <View
-          style={[
-            styles.circle,
-            today
-              ? { backgroundColor: mark.todayBg, boxShadow: mark.todayShadow }
-              : { backgroundColor: group.focus ? mark.focusBg : shelf.surface },
-          ]}
-          testID={today ? "notifications-today" : group.focus ? "notifications-focus" : undefined}
+          style={[styles.date, group.focus ? { backgroundColor: shelf.ink } : null]}
+          testID={group.focus ? "notifications-focus" : `notifications-date-${group.day}`}
         >
-          <Text tabular style={[styles.num, { color: today || group.focus ? mark.focusInk : shelf.ink }]}>
+          <Text style={[styles.weekday, { color: words ?? shelf.ink3 }]} numberOfLines={1}>
+            {group.weekday}
+          </Text>
+          <Text tabular style={[styles.num, { color: words ?? shelf.ink }]} numberOfLines={1}>
             {String(group.num)}
           </Text>
         </View>
+        {empty ? null : (
+          <View
+            style={[styles.line, { backgroundColor: rail.line }, joined ? styles.lineOn : null]}
+            pointerEvents="none"
+            testID={`notifications-line-${group.day}`}
+          />
+        )}
+        {empty || joined ? null : (
+          <View
+            style={[styles.end, { backgroundColor: rail.end }]}
+            pointerEvents="none"
+            testID={`notifications-end-${group.day}`}
+          />
+        )}
       </View>
       <View style={styles.cards}>
         {empty ? (
@@ -645,20 +665,23 @@ function DateGroup({
   );
 }
 
-/** While the reminders are read: two date groups, each a grey circle and two cards of bars on the card's grey. */
+/** While the reminders are read: two date groups, each a date's two bars and two cards of bars on the card's grey. */
 function Bones() {
   const shelf = useShelfInk();
   return (
     <View testID="notifications-loading">
       {[0, 1].map((g) => (
         <View key={g} style={[styles.group, { marginTop: g ? TIMELINE.groupGap : TIMELINE.firstDate }]}>
-          <View style={styles.node}>
-            <View style={[styles.circle, { backgroundColor: shelf.surface }]} />
+          <View style={styles.rail}>
+            <View style={styles.date}>
+              <Skeleton width={24} height={12} radius={4} style={styles.boneWeekday} />
+              <Skeleton width={22} height={18} radius={6} style={styles.boneNum} />
+            </View>
           </View>
           <View style={styles.cards}>
             {[0, 1].map((c) => (
               <View key={c} style={[styles.bone, { backgroundColor: shelf.surface }]}>
-                <Skeleton width={48} height={20} radius={10} />
+                <Skeleton width={48} height={24} radius={4} />
                 <Skeleton width="60%" height={16} radius={6} />
                 <Skeleton width="40%" height={14} radius={6} />
               </View>
@@ -684,41 +707,36 @@ const styles = StyleSheet.create({
     lineHeight: 18,
   },
   group: { flexDirection: "row", alignItems: "flex-start" },
-  free: { minHeight: 42 },
-  // `::before`: 2 wide, round ends, centred under the circle, from 4 under it to the group's foot.
-  line: {
-    position: "absolute",
-    left: TIMELINE.lineLeft,
-    top: TIMELINE.lineTop,
-    bottom: 0,
-    width: TIMELINE.line,
-    borderRadius: TIMELINE.line / 2,
+  // The rail's column, as tall as the group, the date and the line centred in it.
+  rail: { width: TIMELINE.rail, marginRight: TIMELINE.railGap, alignSelf: "stretch", alignItems: "center" },
+  // `.n-node`: the weekday over the number, left-aligned in itself, 6 by 8 in; in focus, on a tile of the ink.
+  date: {
+    paddingVertical: TIMELINE.datePadV,
+    paddingHorizontal: TIMELINE.datePadH,
+    borderRadius: TIMELINE.dateRadius,
+    borderCurve: "continuous",
+    alignItems: "flex-start",
   },
-  node: { width: TIMELINE.node, height: 42, marginRight: TIMELINE.nodeGap },
-  // `.n-mon`: Medium 12/16 caps, 0.5 apart, centred over the circle, its top 10 above the group's.
-  weekday: {
+  // `.n-mon`: Medium 13/16.
+  weekday: { fontFamily: FONTS.medium, fontSize: 13, lineHeight: 16 },
+  // `.n-num`: Bold 20/24, -0.3 apart.
+  num: { fontFamily: FONTS.bold, fontSize: 20, lineHeight: 24, letterSpacing: -0.3 },
+  // `::before`: from 8 under the date to the group's foot, following the date's height under Dynamic Type.
+  line: { flex: 1, width: TIMELINE.line, marginTop: TIMELINE.lineClear },
+  // `:has(+ .n-grp)::before`: on through the gap to 8 over the next date's tile.
+  lineOn: { marginBottom: -(TIMELINE.groupGap - TIMELINE.lineClear) },
+  // `::after` (round 83): the dot the line ends on, centred on its end.
+  end: {
     position: "absolute",
-    top: -TIMELINE.weekdayUp,
-    left: -12,
-    right: -12,
-    textAlign: "center",
-    fontFamily: FONTS.medium,
-    fontSize: 12,
-    lineHeight: 16,
-    letterSpacing: 0.5,
+    bottom: -TIMELINE.end / 2,
+    left: (TIMELINE.rail - TIMELINE.end) / 2,
+    width: TIMELINE.end,
+    height: TIMELINE.end,
+    borderRadius: TIMELINE.end / 2,
   },
-  // `.n-num`: a 32 pt circle 10 down, SemiBold 14/20.
-  circle: {
-    position: "absolute",
-    top: TIMELINE.circleTop,
-    left: 0,
-    width: TIMELINE.node,
-    height: TIMELINE.node,
-    borderRadius: TIMELINE.node / 2,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  num: { fontFamily: FONTS.semibold, fontSize: 14, lineHeight: 20 },
+  // The bones' bars in the date's lines: 12 in the weekday's 16, 18 in the number's 24.
+  boneWeekday: { marginVertical: 2 },
+  boneNum: { marginVertical: 3 },
   cards: { flex: 1, minWidth: 0, gap: TIMELINE.cardGap },
   bone: { borderRadius: 16, borderCurve: "continuous", padding: 16, gap: 8 },
 });

@@ -41,7 +41,7 @@ import { useHomeStore } from "@/store/home";
 import { useDockTargetStore } from "@/store/dock-target";
 import { haptic } from "@/ui/haptics";
 import { setAppearance } from "@/ui/appearance";
-import { CAPTURE_CARD, COLORS, FONTS, MIC, THEME, ThemeInkProvider } from "@/ui/tokens";
+import { CAPTURE_CARD, COLORS, DOCK, FONTS, MIC, THEME, ThemeInkProvider } from "@/ui/tokens";
 
 // The dock reaches the API client through the records invalidation; the session cookie is stubbed.
 jest.mock("@/lib/auth/client", () => ({ authClient: { getCookie: jest.fn(async () => "storelah.session=abc") } }));
@@ -309,19 +309,18 @@ describe("Recording surface", () => {
     return { rec, off, emit: (l: number) => emit?.(l) };
   }
 
-  it("draws the blue microphone on its round glass, and while recording veils the page, the mic a stop square", () => {
+  it("draws the microphone in the dock's ink on its round glass, and while recording veils the page, the mic a stop square", () => {
     jest.useFakeTimers({ now: 10_000 });
     const { rec, off } = levelRecorder();
     renderDock(rec);
-    // Board v92 (round 68): at rest the microphone in brand blue on its round glass; recording or held, the brand blue
-    // circle with its mark in white, and no lift.
-    expect(MIC.glyph).toBe(COLORS.brand);
+    // Board v110 (round 81): at rest the microphone in the dock's ink, as the bell in front, on its round glass; recording
+    // or held (round 68), the brand blue circle with its mark in white, and no lift.
     expect(MIC.disc).toBe(COLORS.brand);
     expect(MIC.ink).toBe("#ffffff");
     expect(screen.getByTestId("dock-mic-glass", hidden)).toBeOnTheScreen();
     expect(screen.queryByTestId("dock-mic-disc", hidden)).toBeNull();
     const glyph = screen.getByTestId("dock-mic-glyph", hidden);
-    expect(glyph.findAll((n) => n.props.stroke !== undefined)[0]?.props.stroke).toBe(COLORS.brand);
+    expect(glyph.findAll((n) => n.props.stroke !== undefined)[0]?.props.stroke).toBe(DOCK.light.on);
     expect(screen.queryByTestId("dock-stop-face", hidden)).toBeNull();
     expect(screen.queryByTestId("dock-veil", hidden)).toBeNull();
     expect(screen.queryByTestId("dock-waveform")).toBeNull();
@@ -535,6 +534,17 @@ describe("In each scheme (Settings › Appearance)", () => {
       { wrapper: Wrapper },
     );
   }
+
+  it.each(["light", "dark"] as const)("draws the mic at rest in the dock's ink, %s", (scheme) => {
+    act(() => setAppearance(scheme));
+    renderThemed(null);
+    const glyph = screen.getByTestId("dock-mic-glyph", hidden);
+    // `--dock-on`: #0a0a0a light, #f4f4f5 dark, never the brand blue.
+    expect(glyph.findAll((n) => n.props.stroke !== undefined)[0]?.props.stroke).toBe(
+      scheme === "dark" ? "#f4f4f5" : "#0a0a0a",
+    );
+    expect(DOCK[scheme].on).toBe(scheme === "dark" ? "#f4f4f5" : "#0a0a0a");
+  });
 
   it.each(["light", "dark"] as const)("veils the page in its own colour and draws the voice in ink, %s", (scheme) => {
     act(() => setAppearance(scheme));

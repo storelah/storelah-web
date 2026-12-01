@@ -569,7 +569,7 @@ exports[`FloatingTabBar is Liquid Glass tinted with the white frost where the ph
               meetOrSlice={0}
               minX={0}
               minY={0}
-              stroke="#185aff"
+              stroke="#0a0a0a"
               strokeLinecap="round"
               strokeLinejoin="round"
               strokeWidth={1.5}
@@ -603,7 +603,7 @@ exports[`FloatingTabBar is Liquid Glass tinted with the white frost where the ph
                 }
                 stroke={
                   {
-                    "payload": 4279786239,
+                    "payload": 4278848010,
                     "type": 0,
                   }
                 }
@@ -1172,7 +1172,7 @@ exports[`FloatingTabBar is opaque under Reduce Transparency, and follows the set
               meetOrSlice={0}
               minX={0}
               minY={0}
-              stroke="#185aff"
+              stroke="#0a0a0a"
               strokeLinecap="round"
               strokeLinejoin="round"
               strokeWidth={1.5}
@@ -1206,7 +1206,7 @@ exports[`FloatingTabBar is opaque under Reduce Transparency, and follows the set
                 }
                 stroke={
                   {
-                    "payload": 4279786239,
+                    "payload": 4278848010,
                     "type": 0,
                   }
                 }
