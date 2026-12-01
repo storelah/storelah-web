@@ -1,8 +1,9 @@
 import { act, fireEvent, render, screen } from "@testing-library/react-native";
 import { Line, Rect, Text as SvgText } from "react-native-svg";
+import * as ReactNative from "react-native";
 import { Text } from "react-native";
 
-import { COLORS, HEAT_RAMP, WIDGET } from "@/ui/tokens";
+import { COLORS, HEAT_RAMP, SWITCH_ON, WIDGET } from "@/ui/tokens";
 
 import {
   BarChart,
@@ -506,6 +507,41 @@ describe("Segmented", () => {
     expect(onChange).toHaveBeenCalledWith("b");
     activate(screen.getByRole("tab", { name: "A" }));
     expect(onChange).toHaveBeenCalledTimes(1);
+  });
+
+  // Board v103, round 79: every switch's chosen segment is one look.
+  const options = [
+    { value: "a", label: "A" },
+    { value: "b", label: "B" },
+  ];
+  const kinds = [
+    ["plain", {}],
+    ["large", { large: true }],
+    ["page", { large: true, page: true }],
+    ["compact", { compact: true }],
+  ] as const;
+
+  it.each(kinds)("lifts the chosen segment of a %s switch on one soft shadow with no ring in light", (_, kind) => {
+    render(<Segmented options={options} value="a" onChange={jest.fn()} {...kind} />);
+    expect(flat(screen.getByTestId("segment-a").props.style)).toMatchObject({
+      backgroundColor: COLORS.bg,
+      boxShadow: "0 1px 2px rgba(17, 17, 26, 0.08)",
+      borderWidth: 0,
+    });
+    expect(flat(screen.getByTestId("segment-b").props.style).boxShadow).toBeUndefined();
+  });
+
+  it.each(kinds)("keeps a 1 pt ring on the raised grey, with no shadow, for a %s switch in dark", (_, kind) => {
+    const scheme = jest.spyOn(ReactNative, "useColorScheme").mockReturnValue("dark");
+    render(<Segmented options={options} value="a" onChange={jest.fn()} {...kind} />);
+    expect(flat(screen.getByTestId("segment-a").props.style)).toMatchObject({
+      backgroundColor: SWITCH_ON.dark.fill,
+      borderWidth: 1,
+      borderColor: SWITCH_ON.dark.ring,
+    });
+    expect(flat(screen.getByTestId("segment-a").props.style).boxShadow).toBeUndefined();
+    expect(SWITCH_ON.dark).toMatchObject({ fill: "#2c2c30", ring: "#2c2c31" });
+    scheme.mockRestore();
   });
 });
 

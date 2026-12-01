@@ -1,14 +1,15 @@
-// A segmented control (Today / Upcoming / Done; Notifications' "Today | Coming up"): a grey well with the chosen
-// segment raised in white. On an app's coloured header (`onPaper`, `poc.html` `.app-hero .seg2`), a white veil over the
+// A segmented control, every switch in the app (Notifications' "Today | Coming up", an app page's "Overview | Data", a
+// calendar's "Heatmap | Activity"): a grey well with the chosen segment raised. One look for the chosen segment in all
+// of them (board v103, round 79, SWITCH_ON): in light it lifts on one soft shadow with no ring; in dark it keeps a 1 pt
+// ring on the raised grey. On an app's coloured header (`onPaper`, `poc.html` `.app-hero .seg2`), a white veil over the
 // colour with white words, the chosen one white with dark words and no edge. `compact` is a calendar's switch
-// (`poc.html` v88 `.cv-seg`): 32 high, 2 in, the chosen one white with a 1 pt ring, its words 600 14/18, the other's
-// 500 in ink2. `page` is an app page's switch on its white page (board v93 `.apage .seg2.pg-seg`, with `large`): both
-// words in ink, the chosen one white with a soft drop instead of a ring.
+// (`poc.html` v88 `.cv-seg`): 32 high, 2 in, its words 600 14/18, the other's 500 in ink2. `page` is an app page's
+// switch on its white page (board v93 `.apage .seg2.pg-seg`, with `large`): both words in ink.
 import { StyleSheet, View } from "react-native";
 
 import { PressableScale } from "@/ui/Pressable";
 import { Text } from "@/ui/Text";
-import { COLORS, FONTS, ON_PAPER, PAGE_SWITCH_DROP, TEXT, useInk, WIDGET } from "@/ui/tokens";
+import { COLORS, FONTS, ON_PAPER, SWITCH_ON, TEXT, useInk, useSchemed, WIDGET } from "@/ui/tokens";
 
 export type SegmentedOption<T extends string> = { value: T; label: string };
 
@@ -29,7 +30,7 @@ export function Segmented<T extends string>({
   large?: boolean;
   compact?: boolean;
   onPaper?: boolean;
-  /** An app page's switch on its white page: ink words, the chosen one lifted by a soft drop. */
+  /** An app page's switch on its white page: both words in ink. */
   page?: boolean;
   /**
    * On the header: its palette's track, so the white words read 4.5:1 on it (ON_PAPER.track when not given). Off it, a
@@ -39,6 +40,14 @@ export function Segmented<T extends string>({
   testID?: string;
 }) {
   const ink = useInk();
+  const lift = useSchemed(SWITCH_ON);
+  // The chosen segment: the ground's white (the raised grey in dark), on a soft shadow in light or a 1 pt ring in dark.
+  const chosen = {
+    backgroundColor: lift.fill ?? ink.bg,
+    boxShadow: lift.shadow,
+    borderWidth: lift.ring ? 1 : 0,
+    borderColor: lift.ring,
+  };
   return (
     <View
       style={[
@@ -66,14 +75,7 @@ export function Segmented<T extends string>({
             style={[
               styles.segment,
               compact ? styles.segmentCompact : null,
-              on
-                ? onPaper
-                  ? styles.onPaper
-                  : page
-                    ? [styles.onPage, { backgroundColor: ink.bg }]
-                    : [styles.on, large ? styles.onLarge : null, { backgroundColor: ink.bg, borderColor: ink.line }]
-                : null,
-              on && compact ? styles.onCompact : null,
+              on ? (onPaper ? styles.onPaper : chosen) : null,
             ]}
             testID={`segment-${option}`}
           >
@@ -111,19 +113,13 @@ const styles = StyleSheet.create({
     borderCurve: "continuous",
   },
   segment: { flex: 1, alignItems: "center", justifyContent: "center", borderRadius: WIDGET.segmented.innerRadius },
-  on: { borderWidth: StyleSheet.hairlineWidth },
-  // `.seg2 [aria-selected="true"]` (board v88, Notifications' switch): a 1 pt inset ring.
-  onLarge: { borderWidth: 1 },
   onPaper: { backgroundColor: COLORS.bg },
-  // `.apage .seg2.pg-seg [aria-selected="true"]`: no ring, a soft drop.
-  onPage: { boxShadow: PAGE_SWITCH_DROP },
   // A template's page (`poc.html` `.seg2`).
   wellLarge: { height: 40, padding: 3, borderRadius: 12 },
   large: { fontFamily: FONTS.medium, fontSize: 16, lineHeight: 22 },
-  // A calendar's switch (`.cv-seg`): 32 high, 2 in, round 12, its segments round 9; the chosen one's ring 1 pt.
+  // A calendar's switch (`.cv-seg`): 32 high, 2 in, round 12, its segments round 9.
   wellCompact: { height: 32, padding: 2, borderRadius: 12 },
   segmentCompact: { borderRadius: 9 },
-  onCompact: { borderWidth: 1 },
   compact: { fontFamily: FONTS.medium, fontSize: 14, lineHeight: 18 },
   compactOn: { fontFamily: FONTS.semibold, fontSize: 14, lineHeight: 18 },
   largeOn: { fontFamily: FONTS.semibold, fontSize: 16, lineHeight: 22 },
