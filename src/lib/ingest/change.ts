@@ -30,7 +30,10 @@ export const CHANGE_HISTORY_DAYS = 7;
 export const CHANGE_HISTORY_MAX = 10;
 /** How far back the dock mic looks for the entry a change is about (founder, 1 Dec). */
 export const CHANGE_LOOKUP_DAYS = 30;
-/** The newest entries of each of the tables DECIDE ranked first that PICK sees, and the most it sees in all. */
+/**
+ * The newest entries of each of the tables DECIDE ranked first that PICK sees (and of each locked table, whatever their
+ * age), and the most it sees of the open tables in all: the locked tables' rows come on top (pipeline.ts findEntry).
+ */
 export const PICK_PER_TABLE = 10;
 export const PICK_MAX = 30;
 

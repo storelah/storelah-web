@@ -1145,16 +1145,21 @@ async function changeEntry(c: ChangeCtx, recordId: string, known?: EntryRow): Pr
 
 /**
  * The entry a change heard by the dock mic is about: among the newest entries (CHANGE_LOOKUP_DAYS) of the tables
- * DECIDE ranked first (`top`) and the entries of any table sharing the words, and every row of a locked table (a
- * commitment is set once and changed later), PICK chooses; only an entry from that list is taken, the newest when
- * several match (founder, 1 Dec). Null when none matches.
+ * DECIDE ranked first (`top`) and the entries of any table sharing the words (PICK_MAX of them at most), and the newest
+ * PICK_PER_TABLE rows of every locked table whatever their age or words, PICK chooses; only an entry from that list is
+ * taken, the newest when several match (founder, 1 Dec). Null when none matches.
+ *
+ * DECIDE never ranks a locked table (captureScopes: the mic never adds to one), and a commitment or the plan is set
+ * once and changed later in other words than it was saved in ("my house payment" for Rent), so neither the ranking nor
+ * the words would find it: a change aimed at a locked number is offered its rows, and ends in that number's Change step
+ * (changeEntry: `change_locked`). They come after the others, never in their place.
  */
 async function findEntry(tenantId: string, transcript: string, all: CollectionCtx[], top: string[], span: string): Promise<EntryRow | null> {
   const words = subjectWords(span).filter((w) => w.length >= 3).slice(0, 6);
   const tables = all.map((x) => x.id);
   if (!tables.length) return null;
   const locked = all.filter((x) => x.writePolicy === "locked").map((x) => x.id);
-  const rows = await withTenant(tenantId, async (tx) => {
+  const { open, fixed } = await withTenant(tenantId, async (tx) => {
     const cols = { id: t.records.id, collectionId: t.records.collectionId, data: t.records.data, source: t.records.source, createdAt: t.records.createdAt };
     const recent = sql`${t.records.createdAt} > now() - make_interval(days => ${CHANGE_LOOKUP_DAYS})`;
     const newest = top.length
@@ -1169,16 +1174,19 @@ async function findEntry(tenantId: string, transcript: string, all: CollectionCt
           .orderBy(desc(t.records.createdAt))
           .limit(PICK_MAX)
       : [];
-    return [...said, ...newest];
+    // Each locked table's own newest rows, a table at a time, so one with many rows never crowds out another.
+    const fixed: typeof newest = [];
+    for (const id of locked)
+      fixed.push(...(await tx.select(cols).from(t.records).where(and(eq(t.records.tenantId, tenantId), eq(t.records.collectionId, id))).orderBy(desc(t.records.createdAt)).limit(PICK_PER_TABLE)));
+    return { open: [...said, ...newest], fixed };
   });
-  const seen = new Set<string>();
-  const candidates = rows
-    .filter((r) => !seen.has(r.id) && !!seen.add(r.id))
-    .slice(0, PICK_MAX)
-    .flatMap((r) => {
-      const col = all.find((x) => x.id === r.collectionId);
-      return col ? [{ ...r, data: r.data as Record<string, unknown>, table: col.label, app: col.app.name, fields: modelFields(col) }] : [];
-    });
+  const shown = [...new Map(open.map((r) => [r.id, r])).values()].slice(0, PICK_MAX);
+  // A locked row the words found is among `shown` already; one that fell past PICK_MAX there comes back here.
+  const ids = new Set(shown.map((r) => r.id));
+  const candidates = [...shown, ...fixed.filter((r) => !ids.has(r.id))].flatMap((r) => {
+    const col = all.find((x) => x.id === r.collectionId);
+    return col ? [{ ...r, data: r.data as Record<string, unknown>, table: col.label, app: col.app.name, fields: modelFields(col) }] : [];
+  });
   if (!candidates.length) return null;
   const { matches } = await captureModels.pick(transcript, candidates);
   return pickedEntry(candidates, matches ?? []);

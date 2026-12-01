@@ -3,7 +3,8 @@
  * src/lib/ingest/change.ts). A preview's "Change by voice" carries its entry (recordId); the dock mic's change finds it
  * (DECIDE's `intent` question, then PICK among the person's recent entries, the newest of several). CHANGE reads only
  * the fields to change, values only (never done or delete); a new number the words never said is held back; the speech
- * writer applies it (a locked table's row is proposed, never written: `change_locked`), and an upgraded Plan's old
+ * writer applies it (a locked table's row is proposed, never written: `change_locked`; the dock mic is offered every
+ * locked table's rows, which DECIDE never ranks), and an upgraded Plan's old
  * percent (`keep`) is never shown to the model, so a change of the plan sets its amount (`save`). The capture ends saved with
  * `decision.changed` and no table of its own, so memory never learns from it. An AI client's log_entry still only adds
  * (EDIT_REFUSED). An entry that adds is filed as before.
@@ -254,6 +255,31 @@ describe("runCapture: changing an entry by voice (database)", { skip }, () => {
     stub(0.92, { amount: 7 }, () => ["e99"]);
     const none = (await capture("change the tea to 7")).capture;
     assert.deepEqual([none.status, none.error], ["failed", CHANGE_REFUSED.notFound]);
+  });
+
+  test("the dock mic's change aimed at a locked number is offered its row in any words, and ends in its Change step", async () => {
+    // DECIDE ranks only the open tables (captureScopes), and no word here is in a row: the commitment and the plan are
+    // offered all the same, after the open tables' rows. PICK's choice of one is proposed (`change_locked`), never written.
+    lib.cache.rememberLastTable(tenantId, expensesId);
+    const keyOf = (id: string) => `e${picked.indexOf(id) + 1}`;
+    stub(0.92, { amount: 900 }, () => [keyOf(rentId)]);
+    const rent = (await capture("my house payment is 900 now")).capture;
+    assert.ok(picked.includes(rentId) && picked.includes(planRowId), "both locked tables' rows are shown");
+    assert.ok(picked.indexOf(coffeeId) >= 0 && picked.indexOf(coffeeId) < picked.indexOf(rentId), "after the open tables' rows");
+    assert.equal(rent.status, "failed", rent.error ?? "");
+    const changed = (rent.decision as { changed: Record<string, unknown> }).changed;
+    assert.deepEqual([changed.recordId, changed.applied, changed.after, changed.collectionId], [rentId, false, { amount: 900 }, lockedId]);
+    assert.equal((await lib.jobs.captureView(tenantId, rent.id))!.outcome, "change_locked");
+    assert.deepEqual(await rowOf(rentId), { what: "Rent", amount: 800 });
+
+    lib.cache.rememberLastTable(tenantId, expensesId);
+    stub(0.92, { save: 600 }, () => [keyOf(planRowId)]);
+    const plan = (await capture("put aside 600 every month")).capture;
+    assert.equal(plan.status, "failed", plan.error ?? "");
+    const saved = (plan.decision as { changed: Record<string, unknown> }).changed;
+    assert.deepEqual([saved.recordId, saved.applied, saved.before, saved.after, saved.collectionId], [planRowId, false, { save: 510 }, { save: 600 }, planTableId]);
+    assert.equal((await lib.jobs.captureView(tenantId, plan.id))!.outcome, "change_locked");
+    assert.deepEqual(await rowOf(planRowId), { from: "2026-10-25", keep: 20, save: 510 });
   });
 
   test("an app's own row is refused by the write policy; a locked table's row is proposed, never written", async () => {
