@@ -1,6 +1,7 @@
 // Salary breakdown, drawn from revision 10's card: the hidden amount and its eye, the bar and tree (board B2), and no
 // month header of its own: it follows the one pay month, as every card does. Spending breakdown's ring, its own card.
 import { act, fireEvent, screen } from "@testing-library/react-native";
+import { Circle } from "react-native-svg";
 
 import {
   CALENDAR,
@@ -10,11 +11,14 @@ import {
   SPENDING_BREAKDOWN,
 } from "@storelah/shared/templates/expenses";
 
+import { mixHex } from "@storelah/shared/theme/chart";
+
 import { qk } from "@/lib/api/queries/keys";
 import { topCategories } from "@/renderer/tree/breakdown";
 import { slices } from "@/renderer/tree/ring";
 import { treeStore } from "@/renderer/tree/store";
-import { BREAKDOWN, COLORS } from "@/ui/tokens";
+import { setAppearance, type Scheme } from "@/ui/appearance";
+import { BREAKDOWN, COLORS, EXPENSES_LOOK, lookInk, THEME } from "@/ui/tokens";
 
 import { drawCards, NOW, SLUG, stateOf, TODAY_DATA } from "../../../test-utils/tree-fixture";
 
@@ -112,6 +116,48 @@ test("the bar: Commitments, Spent in its categories' shades, what is still free 
   expect(
     screen.getByLabelText(/^Commitments RM 2,030, Spent RM 806, Still free to spend RM 210, Savings RM 254$/),
   ).toBeTruthy();
+});
+
+describe.each<Scheme>(["light", "dark"])("in %s", (scheme) => {
+  afterEach(() => act(() => setAppearance("system")));
+  const t = THEME[scheme];
+  // Expenses' chart scale in the scheme: turned round in dark (board `[data-look="cyan"]` dark `--b1` to `--b5`).
+  const scale = lookInk(EXPENSES_LOOK, scheme).scale;
+
+  test("the bar takes Salary breakdown's colours, each category its shade and Other the quiet grey", () => {
+    act(() => setAppearance(scheme));
+    draw();
+    expect(screen.getByTestId("tree-part-Commitments")).toHaveStyle({ backgroundColor: BREAKDOWN[scheme].commit });
+    expect(screen.getByTestId("tree-part-Spent:Food")).toHaveStyle({ backgroundColor: scale[0] });
+    expect(screen.getByTestId("tree-part-Spent:Transport")).toHaveStyle({ backgroundColor: scale[1] });
+    expect(screen.getByTestId("tree-part-Spent:Other")).toHaveStyle({ backgroundColor: t.ink.ink3 });
+    expect(screen.getByTestId("tree-part-Still free to spend")).toHaveStyle({
+      backgroundColor: mixHex(scale[1], t.ink.bg, 0.22),
+      borderColor: scale[1],
+    });
+    expect(screen.getByTestId("tree-part-Savings")).toHaveStyle({ backgroundColor: BREAKDOWN[scheme].kept });
+    expect(screen.getAllByTestId("tree-Savings-figure")[0]).toHaveStyle({ color: t.ink.ink });
+  });
+
+  test("savings eaten read in the scheme's red", () => {
+    act(() => setAppearance(scheme));
+    draw({
+      ...DATA,
+      pages: {
+        ...DATA.pages,
+        "7": withCats(TODAY_DATA.pages["7"], { spent: 1200, stillFree: 0, savings: 70, savingsEaten: true }),
+      },
+    });
+    expect(screen.getByTestId("tree-Savings-figure")).toHaveStyle({ color: t.over });
+  });
+
+  test("Spending breakdown's ring and its key keep each category's shade", () => {
+    act(() => setAppearance(scheme));
+    drawCards([{ id: "sb", config: SPENDING_BREAKDOWN.config, data: DATA }]);
+    const strokes = screen.UNSAFE_getAllByType(Circle).map((c) => c.props.stroke);
+    expect(strokes.slice(0, 3)).toEqual([scale[0], scale[1], t.ink.ink3]);
+    expect(screen.getAllByText("Spent on")[0]).toHaveStyle({ color: t.secondaryText });
+  });
 });
 
 test("the tree: Spent open on its categories, Commitments opening on each by name, no Kept in the month under way", () => {
