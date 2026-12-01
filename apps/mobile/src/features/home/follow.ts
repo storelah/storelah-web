@@ -22,23 +22,31 @@ export function followSlug(card: CaptureCard, since: number, now: number): strin
 
 /** What Home needs of its navigation to come forward: its stack, the tabs above it, and the shell above those. */
 type Nav = {
-  getState?: () => { index?: number } | undefined;
+  getState?: () => { index?: number; routes?: readonly { name: string }[] } | undefined;
   dispatch: (action: { type: string }) => void;
   getParent?: () => Nav | undefined;
   navigate?: (name: string) => void;
   isFocused?: () => boolean;
 };
 
+/** Whether the tabs have Notifications in front. */
+export function onNotifications(tabs: Nav | undefined): boolean {
+  const state = tabs?.getState?.();
+  return state?.routes?.[state.index ?? 0]?.name === "notifications";
+}
+
 /**
  * Brings Home to the front for a capture it follows: from a page pushed over it (an app's page) the stack pops back to
- * it, from Notifications the Apps tab comes back. Never from a screen over the tabs (Settings, a sheet): there it stays
- * where it is and says so (false). `focused`: Home is already in front.
+ * it. Never from Notifications (round 75: a capture spoken there stays there, its scroll kept; the card goes and a toast
+ * says where it was saved, JobCardStack) nor from a screen over the tabs (Settings, a sheet): there it stays where it
+ * is and says so (false). `focused`: Home is already in front.
  */
 export function bringHomeForward(navigation: Nav, focused: boolean): boolean {
   if (focused) return true;
   const tabs = navigation.getParent?.();
   const shell = tabs?.getParent?.();
   if (shell?.isFocused && !shell.isFocused()) return false;
+  if (onNotifications(tabs)) return false;
   if ((navigation.getState?.()?.index ?? 0) > 0) navigation.dispatch({ type: "POP_TO_TOP" });
   tabs?.navigate?.("apps");
   return true;

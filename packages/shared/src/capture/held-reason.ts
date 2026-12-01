@@ -65,6 +65,8 @@ export const CHANGE_LOCKED = "Nothing changed yet. Check it and confirm.";
  */
 export type ChangedEntry = {
   recordId: string;
+  /** The entry's name as its rows show it, before the change (held-places.ts rowName): "Chicken rice", "Rent". */
+  name: string;
   collectionId: string;
   table: string;
   app: string;

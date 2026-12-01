@@ -34,6 +34,7 @@ import { cardStage, stepLabel, unsavedOf, type Unsaved } from "@storelah/shared/
 import { rowName } from "@storelah/shared/capture/held-places";
 import type { FieldDTO } from "@storelah/shared/domain/dto";
 
+import { useFlowToast } from "@/features/numbers/FlowToast";
 import { haptic } from "@/ui/haptics";
 import { Icon, type IconName } from "@/ui/Icon";
 import { EASE_OUT, KEEP_UNDER_REDUCE_MOTION } from "@/ui/motion";
@@ -102,7 +103,9 @@ export function cardStatus(card: CaptureCard): string {
   if (card.state === "sending") return sendingLabel(card);
   if (card.state === "failed") return unsavedOf(card).text;
   if (card.state === "filed") {
-    // Only once saved: the table it is in.
+    // A change says which table it changed; anything else, once saved, the table it is in.
+    const changed = card.result?.changed;
+    if (changed) return `Changed in ${changed.table}`;
     const home = card.result?.collection?.label ?? null;
     return home ? `Saved to ${home}` : "Saved";
   }
@@ -134,9 +137,14 @@ export const ENDING_LOOK: Record<CardEnding, { icon: IconName; tone: Tone; words
 type Props = {
   cards: readonly CaptureCard[];
   onDismiss: (key: string) => void;
+  /**
+   * The page stays where it is (Notifications, round 75): a saved card fades where it is, with no glide and no toss,
+   * and a toast says where it was saved ("Saved to Personal").
+   */
+  stay?: boolean;
 };
 
-export function JobCardStack({ cards, onDismiss }: Props) {
+export function JobCardStack({ cards, onDismiss, stay = false }: Props) {
   const reduced = useReducedMotion();
   if (cards.length === 0) return null;
   const shown = cards.slice(-MAX_VISIBLE_CARDS);
@@ -149,7 +157,7 @@ export function JobCardStack({ cards, onDismiss }: Props) {
           exiting={CARD_OUT}
           layout={reduced ? undefined : LinearTransition.duration(ENTER_MS).easing(EASE_OUT)}
         >
-          <JobCard card={card} onDismiss={onDismiss} reduced={reduced} />
+          <JobCard card={card} onDismiss={onDismiss} reduced={reduced} stay={stay} />
         </Animated.View>
       ))}
     </View>
@@ -245,12 +253,20 @@ export function chipTitle(card: CaptureCard): string {
 /** The card's words sit this far in from its top left corner (its padding): the chip lifts off there. */
 const WORDS_AT = { x: 16, y: 16 };
 
-/** The app a card's entry went to: the saved table's app, or (routed, still being filled in) the step's. */
+/**
+ * A card whose capture changes an entry rather than adding one (a preview's "Change by voice", or the dock's mic hearing
+ * a change, round 76): it runs its stages to Saved where it is, with no glide Home and no flight into a poster.
+ */
+export const changesEntry = (card: Pick<CaptureCard, "recordId" | "result">) =>
+  !!card.recordId || !!card.result?.changed;
+
+/** The app a card's entry went to: the saved table's app, or (routed, still being filled in) the step's. None for a change. */
 export function cardAppSlug(card: CaptureCard): string | null {
+  if (changesEntry(card)) return null;
   return card.result?.collection?.appSlug ?? card.stageDetail?.appSlug ?? null;
 }
 
-type JobCardProps = { card: CaptureCard; onDismiss: (key: string) => void; reduced: boolean };
+type JobCardProps = { card: CaptureCard; onDismiss: (key: string) => void; reduced: boolean; stay?: boolean };
 
 /** Setting down (`poc.html` micSetDown): the card becomes its row in SET_DOWN_MS, the row showing from ROW_SHOWS_MS. */
 export const SET_DOWN_MS = 420;
@@ -300,7 +316,7 @@ function useSetDown() {
   return { style: clipped ? [styles.clip, style] : style, setDown };
 }
 
-const JobCard = memo(function JobCard({ card, onDismiss, reduced }: JobCardProps) {
+const JobCard = memo(function JobCard({ card, onDismiss, reduced, stay = false }: JobCardProps) {
   const look = useSchemed(CAPTURE_CARD);
   const filed = card.state === "filed";
   const failed = card.state === "failed";
@@ -348,11 +364,15 @@ const JobCard = memo(function JobCard({ card, onDismiss, reduced }: JobCardProps
   const outcome = reason ? `${status}. ${reason}` : status;
   const latest = useCardOutcome(card, outcome, onDismiss);
 
-  // The card as it is now, read when it moves on (its entries and words are set once it is saved).
+  // The card as it is now, read when it moves on (its entries and words are set once it is saved); and whether the page
+  // stays (Notifications) as it moves on.
   const now = useRef(card);
+  const staying = useRef(stay);
   useEffect(() => {
     now.current = card;
+    staying.current = stay;
   });
+  const say = useFlowToast((s) => s.say);
 
   // Saved and green: rest so it can be read, then move on. On Home with this app's list in view it is set down in the
   // list and becomes its saved row; else it flies into its app (or lifts away when the app is not on screen). Both ends
@@ -398,6 +418,12 @@ const JobCard = memo(function JobCard({ card, onDismiss, reduced }: JobCardProps
       launch({ kind: "drop" }, null, leave);
     };
     const moveOn = async () => {
+      // Spoken on Notifications: it stays there. The card fades where it is and a toast names where it went (a change
+      // says "Changed" itself, CaptureEndings).
+      if (staying.current) {
+        if (!changesEntry(now.current)) say(cardStatus(now.current));
+        return launch({ kind: "fade" }, null, () => dismiss(card.key, latest.current));
+      }
       const poster = shelfPoster(slug);
       if (poster) return drop(poster);
       if (!homeListsApp(slug)) return fly();
@@ -422,7 +448,7 @@ const JobCard = memo(function JobCard({ card, onDismiss, reduced }: JobCardProps
       gone = true;
       clearTimeout(timer);
     };
-  }, [filed, finished, slug, reduced, card.key, launch, latest, setDown]);
+  }, [filed, finished, slug, reduced, card.key, launch, latest, setDown, say]);
 
   // What the card says, read as one element. The Dismiss button stays its own element beside it: inside an
   // `accessible` view VoiceOver never reaches a child control.

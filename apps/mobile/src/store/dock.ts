@@ -14,7 +14,7 @@
 //     │                     ├─ up < DOUBLE_TAP_MS after the start: ignored (a double tap or a bounce)
 //     │                     ├─ MAX_RECORDING_MS: idle + send (a forgotten recording cannot keep the mic open)
 //     │                     ├─ background / interruption: idle + send once MIN_SEND_MS long, else idle + discard
-//     │                     ├─ Android back: idle + discard
+//     │                     ├─ Android back, or what it was for went away (`cancel`): idle + discard
 //     │                     └─ microphone failed: idle + note
 //     ├──tap (VoiceOver's activate: a whole tap): idle → recording·tap + start, recording → idle + send
 //     ├──up (no voice) or tap (no voice)──▶ typing ──send / close / Android back / tap / up──▶ idle
@@ -81,6 +81,8 @@ export type DockEvent =
   | { type: "timeout" }
   /** Android's hardware back button. */
   | { type: "back" }
+  /** What the recording was for went away (a preview closed while its "Change by voice" recorded): thrown away. */
+  | { type: "cancel" }
   | { type: "micFailed"; message: string }
   | { type: "clearNote" };
 
@@ -144,6 +146,8 @@ export function dockReducer(state: DockState, event: DockEvent): DockResult {
       if (state.phase === "recording") return { state: IDLE, effect: "discard", handled: true };
       if (state.phase === "typing") return keep(IDLE, true);
       return keep(state);
+    case "cancel":
+      return state.phase === "recording" ? { state: IDLE, effect: "discard", handled: false } : keep(state);
     case "micFailed":
       return keep({ ...IDLE, note: event.message });
     case "clearNote":

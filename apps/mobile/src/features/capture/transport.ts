@@ -54,7 +54,7 @@ export const MISSING_RECORDING: UploadReply = {
 };
 
 /**
- * Sends one outbox entry: typed entries as JSON `{text, appId?, key, recordedAt}`, recordings as multipart from their
+ * Sends one outbox entry: typed entries as JSON `{text, appId?, recordId?, key, recordedAt}`, recordings as multipart from their
  * file. `recordedAt` (when it was made) dates the entry on the server, however late it is sent.
  */
 export async function uploadCapture(item: OutboxItem): Promise<UploadReply> {
@@ -77,6 +77,7 @@ async function uploadText(item: OutboxItem): Promise<UploadReply> {
     body: JSON.stringify({
       text: item.text ?? "",
       ...(item.appId ? { appId: item.appId } : {}),
+      ...(item.recordId ? { recordId: item.recordId } : {}),
       key: item.key,
       recordedAt: recordedAt(item),
     }),
@@ -92,7 +93,7 @@ async function knownOffline(): Promise<boolean> {
 }
 
 /**
- * POST multipart: `audio` (the WAV file), `key`, `appId` and `recordedAt` fields, with the cookie, x-client and x-capture-key
+ * POST multipart: `audio` (the WAV file), `key`, `appId`, `recordId` and `recordedAt` fields, with the cookie, x-client and x-capture-key
  * headers. Offline it answers "no connection" without starting: a background session would otherwise wait for the
  * network silently, and the card could not say it is waiting for one.
  */
@@ -113,7 +114,12 @@ async function uploadRecording(item: OutboxItem): Promise<UploadReply> {
     uploadType: FileSystem.FileSystemUploadType.MULTIPART,
     fieldName: "audio",
     mimeType: item.mime ?? "audio/wav",
-    parameters: { key: item.key, ...(item.appId ? { appId: item.appId } : {}), ...(at ? { recordedAt: at } : {}) },
+    parameters: {
+      key: item.key,
+      ...(item.appId ? { appId: item.appId } : {}),
+      ...(item.recordId ? { recordId: item.recordId } : {}),
+      ...(at ? { recordedAt: at } : {}),
+    },
     headers: plain,
     sessionType: FileSystem.FileSystemSessionType.BACKGROUND,
   }).finally(() => releaseUploadCopy(uri));

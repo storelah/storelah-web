@@ -38,6 +38,7 @@ import { env } from "@/lib/env";
 import { listCollectionsCached } from "@/lib/apps";
 import { isBlankRecord, validateRecord } from "@/lib/registry/validate";
 import { captureRowEntries } from "@storelah/shared/location";
+import { rowName } from "@storelah/shared/capture/held-places";
 import { editedRows } from "@/lib/form-entry";
 import { limitErrorMessage, TableFullError, tableRoomError } from "@/lib/record-limits";
 import { writeRecords, writeRefusal } from "@/lib/record-write";
@@ -1114,7 +1115,7 @@ async function changeEntry(c: ChangeCtx, recordId: string, known?: EntryRow): Pr
   const decision = { ...c.decision, changeOf: { recordId, collectionId: col.id, fields: Object.keys(after) } };
   if (Object.keys(after).length === 0) return refuse("valuesOnly", CHANGE_REFUSED.valuesOnly, decision);
   if (unsaid.length) return refuse("unsaid", CHANGE_REFUSED.unsaid, { ...decision, numberCheck: { kinds: ["unsaid"], held: true } });
-  const changed: ChangedEntry = { recordId, collectionId: col.id, table: col.label, app: col.app.name, appSlug: col.app.slug, before, after, applied: false };
+  const changed: ChangedEntry = { recordId, name: rowName(col.fields, entry), collectionId: col.id, table: col.label, app: col.app.name, appSlug: col.app.slug, before, after, applied: false };
   // A locked table's row: proposed, never written here (the phone opens its Change step, filled in).
   if (col.writePolicy === "locked") return end({ status: "failed", decision: { ...decision, changed }, error: CHANGE_LOCKED });
   draft.report("saving", where);

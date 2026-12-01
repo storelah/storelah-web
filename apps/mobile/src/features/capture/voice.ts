@@ -15,12 +15,17 @@ import type { CaptureRecorder } from "./recorder-config";
 export function dockRecorder(rec: CaptureRecorder, queue: CaptureQueue | null): DockRecorder {
   return {
     start: () => rec.start(),
-    async finish(send, appId) {
+    async finish(send, appId, recordId) {
       // Signed out mid-recording: there is no one to file it for.
       if (!send || !queue) return rec.cancel();
       const clip = await rec.stop();
       if (!clip) return;
-      await queue.submit({ kind: "voice", file: { uri: clip.uri, type: clip.mime }, ...(appId ? { appId } : {}) });
+      await queue.submit({
+        kind: "voice",
+        file: { uri: clip.uri, type: clip.mime },
+        ...(appId ? { appId } : {}),
+        ...(recordId ? { recordId } : {}),
+      });
     },
     onLevel: (cb) => rec.onLevel(cb),
   };
