@@ -761,7 +761,7 @@ export const BLUE_PALETTE: Palette = {
 
 /**
  * The rings' radii, largest first (PaletteRings), as `poc.html` v70 draws each: Up next's corner (all five steps,
- * the darkest outermost), an app card's and a template card's (the four lighter steps), and the app page's header bar.
+ * the darkest outermost), an app card's (the four lighter steps), and the app page's header bar.
  */
 export const RINGS = {
   upNext: [55, 44, 33, 22, 11],
@@ -771,7 +771,6 @@ export const RINGS = {
    * `POSTER_RINGS_AT` in.
    */
   poster: [140, 110, 79, 51],
-  templateCard: [84, 64, 44, 24],
   /** A template's poster on the Templates page (`.tcard.tposter`: 140, 106, 72 and 38 at its top-right corner). */
   templatePoster: [140, 106, 72, 38],
   header: [100, 76, 52, 28],
@@ -1064,16 +1063,6 @@ export const TBADGE = {
 
 /** A grey badge's words (`poc.html` `.tbadge`): Medium 13 in ink-2, on the badge's whole 24. */
 export const TBADGE_WORDS = { fontFamily: FONTS.medium, fontSize: 13, lineHeight: 24, color: COLORS.ink2 } as const;
-
-/**
- * On a row's preview band, its app's palette (`poc.html` `.sv-band`, round 45: only the app's name, ✕ and Edit): the
- * words and the Edit pill, the grabber and the ✕'s glass, all white at some strength.
- */
-export const ON_BAND = {
-  white: "#ffffff",
-  grab: "rgba(255, 255, 255, 0.5)",
-  glass: "rgba(255, 255, 255, 0.2)",
-} as const;
 
 /**
  * The small pictures in empty spaces (ui/EmptyArt.tsx, `poc.html` v70 ART): a soft blob, a card, its lines and the accent
@@ -1491,20 +1480,43 @@ export const TOAST: Schemed<{
 // v102 port: b2
 
 /**
- * A row preview's badge (board v103 `#display .tbadge`, rounds 54 and 60): a 20 pt pill on the soft grey, 2 by 8 in,
- * its words Medium 12/16 in ink-2 ("Work", "Normal priority"); a late one's words red, a strong one's ("High
- * priority") in the app's ink, on the same grey.
+ * A row preview's value badge (board v110 `.sv81 .sv-badges .tbadge`, round 82 D: "the badges same padding but
+ * circular"): the app badge's 4 by 8 and 24 high, but round, on the soft grey; its words Medium 12/16 in ink-2 ("Work",
+ * "High priority"), a late one's red on the same grey. Editing, the pickers keep its size and shape, with their caret.
  */
 export const PREVIEW_BADGE = {
   pill: {
-    height: 20,
+    height: 24,
     paddingHorizontal: 8,
-    paddingVertical: 2,
+    paddingVertical: 4,
     borderRadius: 999,
     justifyContent: "center",
     backgroundColor: COLORS.surface,
   },
   words: { fontFamily: FONTS.medium, fontSize: 12, lineHeight: 16, color: COLORS.ink2 },
+} as const;
+
+/**
+ * A row preview's card (board v110 `.sv81`, round 81: "make it white popup default"): no band. Its top row, 16 from the
+ * card's top, holds the app's badge and Close (`.x-btn`: 32 square, 10 corners, the soft grey, an xmark of 16 at 2 in
+ * ink-2), and stays put while the rest scrolls; 10 under it the title. Its foot (`.sv-foot`), 18 under the rest: two
+ * equal buttons 8 apart, each the app's default grey button (`.sv-b`, the empty states' `.es-btn`): 44 high, 14
+ * corners, 16 in (12 before an icon), an 18 icon 6 before Medium 16/22 words in ink. Editing, Done is the one filled in
+ * the brand blue with white SemiBold words, at 45% while a rule breaks; recording, Edit by voice is too (`.sv-vmic.rec`).
+ */
+export const PREVIEW_CARD = {
+  top: 16,
+  close: { size: 32, radius: RADII.sm, glyph: 16 },
+  /** Under the top row to the title: the card's 14, 4 back. */
+  underTop: 10,
+  /**
+   * Above the foot, the card's 14 and 4 more: 10 of it inside the scroll, so a last control's pull (Delete's 10 back)
+   * isn't cut off, and 8 outside.
+   */
+  overFoot: { inScroll: 10, out: 8 },
+  foot: { gap: 8, height: 44, radius: RADII.md, padX: 16, padIcon: 12, icon: 18, iconGap: 6, off: 0.45 },
+  /** A to-do's tick once ticked: white on To-do's orange (TICK_FILL). */
+  tickInk: "#ffffff",
 } as const;
 
 /** Data's "+" and pencil (board v103 `.addfab`): lifted on a soft shadow in the brand's blue. */

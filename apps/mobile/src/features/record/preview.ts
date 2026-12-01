@@ -1,6 +1,6 @@
 // What a row's preview says (`poc.html` viewSheet, tdView, entry-view, round 45), from its table's `data.view`: its
 // title, a to-do's done or an entry's amount, its plain lines (a note), its badges ("Food", "Due today, 8 pm"), and the
-// rest under "Show more" ("Last edited: 5 hr ago"). Pure, so it is tested alone.
+// rest under "View info" ("Last edited: 5 hr ago"). Pure, so it is tested alone.
 import { clockTime, relativeTime } from "@storelah/shared/format";
 import { addDays, dayMonth } from "@storelah/shared/money/ymd";
 import { isYes } from "@storelah/shared/records/filters";
@@ -12,10 +12,9 @@ import type { TableRow } from "@/lib/api/queries/rows";
 
 /**
  * One line or badge of the preview: its label and what it reads (`text`); `late` for a to-do still to do on a day
- * passed; `strong` for the choice its spec singles out (a to-do's "High priority", in the app's ink). A line and a badge
- * show only their words; a line under "Show more" reads "Label: words".
+ * passed. A line and a badge show only their words; a line under "View info" reads "Label: words".
  */
-export type ViewLine = { label: string; text: string; late: boolean; strong?: boolean };
+export type ViewLine = { label: string; text: string; late: boolean };
 
 export type RowViewModel = {
   title: string;
@@ -99,12 +98,12 @@ function lineOf(spec: TableViewRow, row: TableRow, view: TableView, ctx: ViewCon
   const field = fieldOf(spec.field);
   if (!field) return null;
   // Revision 9 (round 51): a row without a value reads as the spec's `or` ("Normal priority" for a to-do from before
-  // priority), its words followed by its `suffix`, and the `strong` choice marked.
+  // priority), its words followed by its `suffix`. The spec's `strong` choice is drawn as the rest: board v110's "High
+  // priority" is grey like the other badges.
   const raw = row.data[spec.field];
   const value = (raw == null || raw === "") && spec.or ? spec.or : raw;
   const text = shownValue(field, value).trim();
-  const shown = line(spec.label ?? field.label ?? field.key, text && spec.suffix ? `${text}${spec.suffix}` : text);
-  return shown && spec.strong !== undefined && value === spec.strong ? { ...shown, strong: true } : shown;
+  return line(spec.label ?? field.label ?? field.key, text && spec.suffix ? `${text}${spec.suffix}` : text);
 }
 
 /** The preview of `row`, as its table's `view` says it. */

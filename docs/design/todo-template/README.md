@@ -180,19 +180,21 @@ or "Nothing here yet" when empty.
 ### The preview (`tdView`, `viewSheet`)
 
 A tap on a to-do, wherever it is (the week, a set, the month, Recently added, Data), opens it read only first, in the
-same design as every template's rows (the founder, 15 and 16 Nov; round 45, 25 Nov: "just show the values"). A band in
-To-do's palette (#cc5803 with a shade on its text side, the four lighter oranges as rings from its top-right corner) is
-the header only: a glass ✕, "To-do" (17/22 semibold, white, centred) and a white Edit pill. Under it the values with
-no labels: the tick and the title (22/28 bold; the tick ticks it, the title struck through, the tick popping), then
-the **Notes** as plain words when it has any, then badges (`.tbadge`): the due date ("Due today, 8 pm"; "Overdue
-since 13 Nov" in red words), the list ("Work") and the priority ("High priority" and so on). "Show more", on the right, opens
-"Added: 2 hours ago" and "Last edited: …"; it stays open while the sheet is.
+same design as every template's rows (the founder, 15 and 16 Nov; round 45, 25 Nov: "just show the values"). Since
+round 81 it is a white card with no band: its top row holds To-do's badge and Close (an xmark on a 32 px grey square),
+and stays in view as the card scrolls. Under it the values with no labels: the tick and the title (22/28 bold; the tick
+ticks it, the title struck through, the tick popping), then the **Notes** as plain words when it has any, then badges
+(24 px round grey pills, round 82): the due date ("Due today, 8 pm"; "Overdue since 13 Nov" in red words), the list
+("Work") and the priority ("High priority" and so on, all grey). "View info" (round 83), on the right, opens "Added: 2
+hours ago" and "Last edited: …" and reads "Hide info"; it stays open while the sheet is. At the card's foot, two equal
+grey buttons: **Edit by voice** (blue, "Send", while it records) and **Edit**.
 
 **The preview floats** (round 46b), as every template's does ([Expenses' README](../expenses-template/README.md),
 Drawers): a card that grows out of the tapped row and settles 43 px above the screen's middle, 16 px in from the
 sides, radius 28, with no ring and no grab handle; closed by ✕, the dimmed page or a swipe down past 70 px. **Edit
-happens in place** (rounds 47 and 48): Cancel | "Edit to-do" | Done in the band, the values as fields in the card's
-own layout, a Priority picker, and Delete in red at its foot. Adding a to-do stays the drawer below.
+happens in place** (rounds 47, 48 and 81): the top row keeps the badge alone, the values turn into fields in the card's
+own layout, with a Priority picker, Delete in red sits just above the foot, and the foot reads **Cancel** and **Done**
+(blue) where Edit by voice and Edit were. Adding a to-do stays the drawer below.
 
 ### The drawer (`tdSheet`)
 

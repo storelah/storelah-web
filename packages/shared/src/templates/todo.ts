@@ -323,10 +323,10 @@ const drawer = (...fields: { field: string; default?: string }[]) => ({
   ],
 });
 /**
- * A to-do's preview (`poc.html` tdView, round 45): its tick and title under To-do's band, then its notes (nothing when
+ * A to-do's preview (`poc.html` tdView, round 45): its tick and title under To-do's badge, then its notes (nothing when
  * empty), then badges: when it's due ("Due today, 8 pm", nothing when undated), its list ("Work") and its priority
- * ("High priority" in To-do's ink, "Normal priority", "Low priority"; Normal for one from before priority, round 51);
- * "Show more" folds when it was added and last edited.
+ * ("High priority", "Normal priority", "Low priority"; Normal for one from before priority, round 51); "View info"
+ * folds when it was added and last edited.
  */
 const VIEW = {
   title: "what",

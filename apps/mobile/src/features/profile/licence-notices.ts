@@ -157,7 +157,7 @@ export const LICENCES: readonly Licence[] = [
   },
   {
     name: "Lucide",
-    use: "The search and timer icons",
+    use: "The search, timer and pencil icons",
     licence: "ISC License, with the MIT License for icons from Feather",
     source: "https://github.com/lucide-icons/lucide",
     text: `ISC License

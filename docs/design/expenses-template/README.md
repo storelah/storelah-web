@@ -421,23 +421,26 @@ Each step keeps its checks:
 
 **A row's preview comes first** (v70 `viewSheet`, the same in every template; the founder's of 15 and 16 Nov, and of
 25 Nov, round 45: "just show the values"): a typed spend or money-in row, opened from Home's Recently added, the calendar
-day's spending or Data, shows read only. A band in Expenses' palette (#03045e, the four lighter steps as rings from its
-top-right corner) is the header only: a glass ✕, "Expenses" (17/22 semibold, white, centred) and a white Edit pill in
-the navy. Under it the values with no labels: what it was on the left and how much on the right (22/28 bold:
-`Chicken rice  RM 6.70`), then a spend's **Note** as plain words when it has one, then badges (`.tbadge`): a spend's
-category and day ("Food", "Today"), money in's day ("Sun 30 Aug"), a commitment's "Day 1 each month", "From Mar 2026"
-and "Ongoing". "Show more", on the right, opens "Last edited: 5 hr ago" (and money in's "Added by: You"), and stays
-open while the sheet is. No "Saved in", and no labelled rows.
+day's spending or Data, shows read only. Since round 81 it is a white card with no band: its top row holds Expenses'
+badge and Close (an xmark on a 32 px grey square), and stays in view as the card scrolls. Under it the values with no
+labels: what it was on the left and how much on the right (22/28 bold:
+`Chicken rice  RM 6.70`), then a spend's **Note** as plain words when it has one, then badges (24 px round grey pills, round 82): a
+spend's category and day ("Food", "Today"), money in's day ("Sun 30 Aug"), a commitment's "Day 1 each month", "From
+Mar 2026" and "Ongoing". "View info" (round 83), on the right, opens "Last edited: 5 hr ago" (and money in's "Added
+by: You") and reads "Hide info"; it stays open while the sheet is. No "Saved in", and no labelled rows. At the card's
+foot, two equal grey buttons, **Edit by voice** (blue, "Send", while it records) and **Edit**; a row that can't be
+changed there (a commitment) has no foot.
 
 **The preview floats** (round 46b, `.sv-card`, `svGrow`): from wherever it opens, it is a card that grows out of the
 row that was tapped and settles at reading height, not a bottom drawer. Its centre sits about 43 px above the screen's
 middle (64 px clear above it, 150 under), 16 px in from the sides, radius 28, with a soft shadow and **no ring**
 (round 47; in the dark it is one step lighter than the page).
-It is never taller than that room: long content scrolls inside, under the band, which stays. It has no grab handle.
+It is never taller than that room: long content scrolls inside, under the top row, which stays. It has no grab handle.
 It grows over 260 ms, ease-out with a slight overshoot, from the row's rect; under Reduce Motion it fades in over 160
-ms. It closes by ✕, a tap on the dimmed page, or a swipe down past 70 px. **Edit happens in place** (rounds 47 and
-48): the same card's band reads Cancel | "Edit spend" | Done, its values turn into fields in the preview's own layout
-(washed values, ▾ badges), and Delete sits in red at its foot. While editing, the dimmed page and the swipe don't
+ms. It closes by ✕, a tap on the dimmed page, or a swipe down past 70 px. **Edit happens in place** (rounds 47, 48
+and 81): the same card keeps the badge alone on top, its values turn into fields in the preview's own layout (washed
+values, ▾ badges), Delete sits in red just above the foot, and the foot reads **Cancel** and **Done** (blue) where Edit
+by voice and Edit were. While editing, the dimmed page and the swipe don't
 close it. Adding stays a drawer, and commitments keep their checked flow. While the row is on its way the card
 holds the preview's shape, shimmering. Rows the app added (the read-only money sheet) and locked rows stay drawers, as
 below.

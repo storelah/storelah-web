@@ -1,8 +1,9 @@
-// "Change by voice" on a row's preview (round 76; features/capture/ChangeByVoice.tsx) and the wash a change gives the
-// values it moved (features/capture/change-wash.tsx): the mic beside Edit runs the dock's own recording aimed at the
-// entry, a second tap sends it with the entry, closing the preview throws it away, and only what changed is washed.
-// One owner at a time over the preview's Modal: recording, one voice above the dock (never in the card's band, never
-// again under the Modal) and the dock's mic sending too; sent, the change's one card; refused, its words on that card.
+// "Edit by voice" on a row's preview (round 76; features/capture/ChangeByVoice.tsx) and the wash a change gives the
+// values it moved (features/capture/change-wash.tsx): the foot's first button, beside Edit (round 81), runs the dock's
+// own recording aimed at the entry, turning blue and reading "Send"; a second tap sends it with the entry, closing the
+// preview throws it away, and only what changed is washed. One owner at a time over the preview's Modal: recording, one
+// voice above the dock (never in the card, never again under the Modal) and the dock's mic sending too; sent, the
+// change's one card; refused, its words on that card.
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, screen, within } from "@testing-library/react-native";
 import { useState, type ReactNode } from "react";
@@ -21,12 +22,13 @@ import { DockVeil } from "@/features/capture/Veil";
 import { DOCK_HEIGHT, dockBottom, MIC_OFFSET, ORB_SIZE } from "@/features/shell/FloatingTabBar";
 import { DrawerShell } from "@/features/setup/Drawer";
 import type { RowViewModel } from "@/features/record/preview";
+import { PreviewButton } from "@/features/record/PreviewButton";
 import { RowPreview } from "@/features/record/RowPreview";
 import { DOUBLE_TAP_MS, useDockStore } from "@/store/dock";
 import { useDockTargetStore } from "@/store/dock-target";
 import { useHomeStore } from "@/store/home";
 import { setAppearance } from "@/ui/appearance";
-import { SPACE, THEME, ThemeInkProvider } from "@/ui/tokens";
+import { ON_BRAND, PREVIEW_CARD, SPACE, THEME, ThemeInkProvider } from "@/ui/tokens";
 
 jest.mock("@/lib/auth/client", () => ({ authClient: { getCookie: jest.fn(async () => "storelah.session=abc") } }));
 let mockSession = "ready";
@@ -73,6 +75,7 @@ function Preview({ voice = "rec-1", layer = true }: { voice?: string; layer?: bo
       <RowPreview
         model={model}
         app="Expenses"
+        templateSlug="expenses"
         more={false}
         onMore={() => {}}
         onClose={() => {}}
@@ -106,7 +109,7 @@ afterEach(() => {
 describe("the preview's mic", () => {
   it("sits beside Edit, and is not there without a dock above, or for a read-only session", () => {
     const { unmount } = render(<Preview />, { wrapper: Wrapper });
-    expect(screen.queryByRole("button", { name: "Change by voice" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Edit by voice" })).toBeNull();
     unmount();
 
     render(
@@ -115,8 +118,17 @@ describe("the preview's mic", () => {
       </DockProvider>,
       { wrapper: Wrapper },
     );
-    expect(screen.getByRole("button", { name: "Change by voice" })).toBeOnTheScreen();
+    expect(screen.getByRole("button", { name: "Edit by voice" })).toBeOnTheScreen();
     expect(screen.getByRole("button", { name: "Edit" })).toBeOnTheScreen();
+    // The foot's first button, then Edit (round 81): the app's grey button, its words and mic in the page's ink.
+    const foot = screen
+      .getAllByRole("button")
+      .map((b) => b.props.accessibilityLabel as string)
+      .filter((name) => name === "Edit by voice" || name === "Edit");
+    expect(foot).toEqual(["Edit by voice", "Edit"]);
+    const voice = screen.getByTestId("row-preview-voice");
+    expect(voice).toHaveStyle({ backgroundColor: THEME.light.ink.surface, minHeight: 44, borderRadius: 14 });
+    expect(within(voice).getByText("Edit by voice")).toHaveStyle({ color: THEME.light.ink.ink, fontSize: 16 });
   });
 
   it("is hidden for a read-only session", () => {
@@ -127,7 +139,7 @@ describe("the preview's mic", () => {
       </DockProvider>,
       { wrapper: Wrapper },
     );
-    expect(screen.queryByRole("button", { name: "Change by voice" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Edit by voice" })).toBeNull();
   });
 
   it("records with the dock's own flow aimed at the entry, and a second tap sends it with the entry", () => {
@@ -139,12 +151,20 @@ describe("the preview's mic", () => {
       </DockProvider>,
       { wrapper: Wrapper },
     );
-    fireEvent.press(screen.getByRole("button", { name: "Change by voice" }));
+    fireEvent.press(screen.getByRole("button", { name: "Edit by voice" }));
     expect(rec.start).toHaveBeenCalledTimes(1);
     expect(useDockStore.getState().phase).toBe("recording");
-    // The mic turns into the stop square, and the waveform shows over the sheet.
+    // The button turns brand blue and reads "Send", the mic a white stop square, and the waveform shows over the sheet.
     expect(screen.getByRole("button", { name: "Stop and send" })).toBeOnTheScreen();
-    expect(screen.getByTestId("row-preview-voice-stop")).toBeOnTheScreen();
+    const sending = screen.getByTestId("row-preview-voice");
+    expect(sending).toHaveStyle({ backgroundColor: THEME.light.brand });
+    expect(within(sending).getByText("Send")).toHaveStyle({ color: ON_BRAND });
+    expect(screen.getByTestId("row-preview-voice-stop")).toHaveStyle({
+      width: 12,
+      height: 12,
+      borderRadius: 3,
+      backgroundColor: ON_BRAND,
+    });
     expect(screen.getByTestId("row-preview-voice-layer")).toBeOnTheScreen();
     // One recording only: the dock's next one files as usual.
     expect(useDockTargetStore.getState().change).toBeNull();
@@ -153,7 +173,7 @@ describe("the preview's mic", () => {
     fireEvent.press(screen.getByRole("button", { name: "Stop and send" }));
     expect(rec.finish).toHaveBeenCalledWith(true, null, "rec-1");
     expect(useDockStore.getState().phase).toBe("idle");
-    expect(screen.getByRole("button", { name: "Change by voice" })).toBeOnTheScreen();
+    expect(screen.getByRole("button", { name: "Edit by voice" })).toBeOnTheScreen();
   });
 
   it("throws the recording away when the preview closes while it records: nothing changes", () => {
@@ -165,7 +185,7 @@ describe("the preview's mic", () => {
       </DockProvider>,
       { wrapper: Wrapper },
     );
-    fireEvent.press(screen.getByRole("button", { name: "Change by voice" }));
+    fireEvent.press(screen.getByRole("button", { name: "Edit by voice" }));
     rerender(
       <DockProvider recorder={rec}>
         <></>
@@ -206,6 +226,7 @@ describe("the wash of a change", () => {
       <RowPreview
         model={model}
         app="Expenses"
+        templateSlug="expenses"
         more={false}
         onMore={() => {}}
         onClose={() => {}}
@@ -237,10 +258,22 @@ describe("the preview in each scheme (Settings › Appearance)", () => {
     };
     render(
       <ThemeInkProvider>
-        <RowPreview model={todo} app="To-do" more onMore={() => {}} onClose={() => {}} />
+        <RowPreview
+          model={todo}
+          app="To-do"
+          templateSlug="todo"
+          more
+          onMore={() => {}}
+          onClose={() => {}}
+          onEdit={() => {}}
+        />
       </ThemeInkProvider>,
       { wrapper: Wrapper },
     );
+    // Close and Edit on the soft grey, Edit's words in the ink (board v110 dark: #1f1f22, #f4f4f5).
+    expect(screen.getByTestId("row-preview-close")).toHaveStyle({ backgroundColor: t.ink.surface });
+    expect(screen.getByTestId("row-preview-edit")).toHaveStyle({ backgroundColor: t.ink.surface });
+    expect(within(screen.getByTestId("row-preview-edit")).getByText("Edit")).toHaveStyle({ color: t.ink.ink });
     expect(screen.getByTestId("row-preview-title")).toHaveStyle({ color: t.ink.ink });
     expect(screen.getByTestId("row-preview-tick-ring")).toHaveStyle({ borderColor: t.tickRing });
     expect(screen.getByTestId("preview-Notes")).toHaveStyle({ color: t.ink.ink2 });
@@ -250,6 +283,59 @@ describe("the preview in each scheme (Settings › Appearance)", () => {
       color: scheme === "dark" ? t.over : mixHex(t.over, t.ink.ink, 0.8),
     });
     expect(screen.getByTestId("preview-Last edited")).toHaveStyle({ color: t.secondaryText });
+  });
+});
+
+describe("the preview's card (board v110, round 81)", () => {
+  it("has the app's badge and Close on top, then the values; a row that can't be changed here has no foot", () => {
+    render(
+      <RowPreview
+        model={model}
+        app="Expenses"
+        templateSlug="expenses"
+        more={false}
+        onMore={() => {}}
+        onClose={() => {}}
+      />,
+      { wrapper: Wrapper },
+    );
+    expect(screen.getByTestId("row-preview-app")).toHaveTextContent("Expenses");
+    // Close: an xmark on a 32 pt soft grey square with 10 corners.
+    expect(screen.getByTestId("row-preview-close")).toHaveStyle({
+      width: 32,
+      height: 32,
+      borderRadius: 10,
+      backgroundColor: THEME.light.ink.surface,
+    });
+    expect(screen.getByRole("button", { name: "Close" })).toBeOnTheScreen();
+    expect(screen.queryByRole("button", { name: "Edit" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Edit by voice" })).toBeNull();
+  });
+
+  it("draws its foot's buttons as the app's grey button, and Done in the brand blue, off at 45%", () => {
+    const { toJSON, rerender } = render(<PreviewButton words="Cancel" onPress={() => {}} testID="b" />);
+    // 44 high, 14 corners, 16 in, the soft grey; Medium 16/22 in the ink.
+    expect(screen.getByTestId("b")).toHaveStyle({
+      minHeight: 44,
+      borderRadius: 14,
+      paddingHorizontal: 16,
+      backgroundColor: THEME.light.ink.surface,
+    });
+    expect(screen.getByText("Cancel")).toHaveStyle({
+      color: THEME.light.ink.ink,
+      fontFamily: "Geist-Medium",
+      fontSize: 16,
+      lineHeight: 22,
+    });
+    const done = jest.fn();
+    rerender(<PreviewButton words="Done" variant="done" disabled onPress={done} testID="b" />);
+    expect(screen.getByTestId("b")).toHaveStyle({ backgroundColor: THEME.light.brand });
+    expect(screen.getByText("Done")).toHaveStyle({ color: ON_BRAND, fontFamily: "Geist-SemiBold" });
+    expect(screen.getByTestId("b").props.accessibilityState).toMatchObject({ disabled: true });
+    // The fade is on the box round it, so the press feedback's opacity never undoes it.
+    expect(toJSON()).toHaveStyle({ opacity: PREVIEW_CARD.foot.off });
+    fireEvent(screen.getByTestId("b"), "accessibilityAction", { nativeEvent: { actionName: "activate" } });
+    expect(done).not.toHaveBeenCalled();
   });
 });
 
@@ -270,6 +356,7 @@ describe("one owner of the voice at a time, over the preview's Modal", () => {
         <RowPreview
           model={model}
           app="To-do"
+          templateSlug="todo"
           more={false}
           onMore={() => {}}
           onClose={onClose}
@@ -291,7 +378,7 @@ describe("one owner of the voice at a time, over the preview's Modal", () => {
     );
   const hidden = { includeHiddenElements: true } as const;
   const layer = () => screen.getByTestId("row-preview-voice-layer");
-  const record = () => fireEvent.press(screen.getByRole("button", { name: "Change by voice" }));
+  const record = () => fireEvent.press(screen.getByRole("button", { name: "Edit by voice" }));
   beforeEach(() => onClose.mockClear());
 
   it("idle: the preview alone, under its dim, with no voice and no card", () => {
@@ -303,7 +390,7 @@ describe("one owner of the voice at a time, over the preview's Modal", () => {
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 
-  it("recording: the voice once, screen-wide above the dock, never in the card or its band, nor under the Modal", () => {
+  it("recording: the voice once, screen-wide above the dock, never in the card, nor under the Modal", () => {
     jest.useFakeTimers({ now: 10_000 });
     renderSheet(recorder());
     record();
@@ -312,7 +399,7 @@ describe("one owner of the voice at a time, over the preview's Modal", () => {
     expect(screen.getAllByText("Tap to send", hidden)).toHaveLength(1);
     expect(within(layer()).getByTestId("dock-listening", hidden)).toBeOnTheScreen();
     expect(within(screen.getByTestId("dock-overlay")).queryByTestId("dock-listening", hidden)).toBeNull();
-    // Nothing of it in the card (its band and title).
+    // Nothing of it in the card (its top row, title and foot).
     const card = screen.getByTestId("row-sheet");
     expect(within(card).queryByTestId("row-preview-voice-layer", hidden)).toBeNull();
     expect(within(card).queryByText("Tap to send", hidden)).toBeNull();
