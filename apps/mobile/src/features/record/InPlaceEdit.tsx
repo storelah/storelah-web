@@ -322,19 +322,22 @@ export function InPlaceEdit({
           </View>
         ) : null}
         {title ? (
-          <TextInput
-            value={values[title.field] ?? ""}
-            onChangeText={(next) => change(title.field, next.replace(/\s*\n\s*/g, " "))}
-            maxLength={typeof title.max === "number" ? title.max : 32}
-            placeholder={title.placeholder}
-            placeholderTextColor={PLACEHOLDER}
-            accessibilityLabel={title.label ?? fieldOf(title.field)?.label ?? "What"}
-            multiline
-            submitBehavior="blurAndSubmit"
-            returnKeyType="done"
-            style={[styles.wash, styles.title, styles.titleInput, done ? styles.titleDone : null]}
-            testID={`row-${title.field}`}
-          />
+          // The wash hugs the words (`.sv-w` is inline): the box takes the line, the field only what it holds.
+          <View style={styles.hug}>
+            <TextInput
+              value={values[title.field] ?? ""}
+              onChangeText={(next) => change(title.field, next.replace(/\s*\n\s*/g, " "))}
+              maxLength={typeof title.max === "number" ? title.max : 32}
+              placeholder={title.placeholder}
+              placeholderTextColor={PLACEHOLDER}
+              accessibilityLabel={title.label ?? fieldOf(title.field)?.label ?? "What"}
+              multiline
+              submitBehavior="blurAndSubmit"
+              returnKeyType="done"
+              style={[styles.wash, styles.title, styles.fits, done ? styles.titleDone : null]}
+              testID={`row-${title.field}`}
+            />
+          </View>
         ) : null}
         {amount ? (
           <View style={styles.amountWrap}>
@@ -356,18 +359,19 @@ export function InPlaceEdit({
         ) : null}
       </View>
       {notes.map((f) => (
-        <TextInput
-          key={f.field}
-          value={values[f.field] ?? ""}
-          onChangeText={(next) => change(f.field, next)}
-          multiline
-          maxLength={typeof f.max === "number" ? f.max : 400}
-          placeholder="Add a note"
-          placeholderTextColor={PLACEHOLDER}
-          accessibilityLabel={f.label ?? fieldOf(f.field)?.label ?? "Note"}
-          style={[styles.wash, styles.note]}
-          testID={`row-${f.field}`}
-        />
+        <View key={f.field} style={styles.hugNote}>
+          <TextInput
+            value={values[f.field] ?? ""}
+            onChangeText={(next) => change(f.field, next)}
+            multiline
+            maxLength={typeof f.max === "number" ? f.max : 400}
+            placeholder="Add a note"
+            placeholderTextColor={PLACEHOLDER}
+            accessibilityLabel={f.label ?? fieldOf(f.field)?.label ?? "Note"}
+            style={[styles.wash, styles.note, styles.fits]}
+            testID={`row-${f.field}`}
+          />
+        </View>
       ))}
       <View style={styles.badges} testID="row-edit-badges">
         {badges}
@@ -387,6 +391,7 @@ export function InPlaceEdit({
             }));
           }}
           onClose={() => setPanel(null)}
+          inPlace
           testID="row-when"
         />
       ) : null}
@@ -471,12 +476,15 @@ const styles = StyleSheet.create({
     letterSpacing: -0.3,
     color: COLORS.ink,
   },
-  titleInput: { flex: 1, minWidth: 0 },
+  hug: { flex: 1, minWidth: 0, alignItems: "flex-start" },
+  hugNote: { marginTop: -4, alignItems: "flex-start" },
+  // Never past the line, pulled 6 out each side: as wide as its words.
+  fits: { maxWidth: "100%", minWidth: 48 },
   titleDone: { color: SECONDARY_TEXT },
   amountWrap: { flexShrink: 0, flexDirection: "row", alignItems: "center", gap: 6 },
   amount: { minWidth: 56, textAlign: "right", flexShrink: 0 },
   // The note (`.sv-ip .sv-note .sv-w`): SemiBold 16/22 in ink-2, as the board's editor draws it.
-  note: { marginTop: -4, fontFamily: FONTS.semibold, fontSize: 16, lineHeight: 22, color: COLORS.ink2 },
+  note: { fontFamily: FONTS.semibold, fontSize: 16, lineHeight: 22, color: COLORS.ink2 },
   tick: {
     width: 24,
     height: 24,

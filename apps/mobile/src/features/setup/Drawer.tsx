@@ -844,6 +844,7 @@ export function WhenPanel({
   around,
   onChange,
   onClose,
+  inPlace = false,
   testID,
 }: {
   date: Ymd | null;
@@ -851,6 +852,8 @@ export function WhenPanel({
   around: Ymd;
   onChange: (next: { date: Ymd | null; time: string | null }) => void;
   onClose: () => void;
+  /** Under a preview's badges, edited in place (`.sv-ip .when-panel.wp58`): 4 back up from the card's 14. */
+  inPlace?: boolean;
   testID: string;
 }) {
   const tomorrow = addDays(around, 1);
@@ -895,7 +898,7 @@ export function WhenPanel({
     );
   };
   return (
-    <View style={styles.wp} testID={`${testID}-panel`}>
+    <View style={[styles.wp, inPlace ? styles.wpInPlace : null]} testID={`${testID}-panel`}>
       {row("today", "Today", WEEKDAY_SHORT(around), () => onChange({ date: around, time }), true)}
       {row("tomorrow", "Tomorrow", WEEKDAY_SHORT(tomorrow), () => onChange({ date: tomorrow, time }))}
       {row("day", "Another day", chosen === "day" && date ? whenDay(date, around) : "", () => setCalendar(!calendar))}
@@ -1170,6 +1173,7 @@ const styles = StyleSheet.create({
   // The Due date panel (board v103 `.wp58`): rows of 48, the mark, the words 17/22 (600 when chosen), the value 15/20
   // in ink-3 on the right, a 20 pt slot for the tick; a hairline over every row but the first, from 32 in.
   wp: { marginTop: 4 },
+  wpInPlace: { marginTop: -4 },
   wpRow: { minHeight: WHEN_PANEL.row, flexDirection: "row", alignItems: "center", gap: WHEN_PANEL.gap },
   wpLine: {
     position: "absolute",
