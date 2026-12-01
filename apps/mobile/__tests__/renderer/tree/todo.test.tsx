@@ -18,6 +18,7 @@ import { useFlowToast } from "@/features/numbers/FlowToast";
 import { qk } from "@/lib/api/queries/keys";
 import { resetPeriods, treeStore } from "@/renderer/tree/store";
 import type { Collection } from "@/renderer/views";
+import { BackToTodayGlyph } from "@/renderer/tree/icons";
 import { stripMark } from "@/renderer/tree/weekTiles";
 import { dayByName } from "@/renderer/tree/listCards";
 import { setAppearance } from "@/ui/appearance";
@@ -678,6 +679,23 @@ describe("in light and dark (Settings › Appearance)", () => {
       expect(blue).not.toContain(disc(date).backgroundColor);
       expect(blue).not.toContain(number(date).color);
     }
+  });
+
+  // Round 80 (the founder, 1 Dec: "why is the back button yellow colour to refer to today's date??"): the ‹ ›' neutral
+  // grey button, its arrow in ink, no accent.
+  test.each(["light", "dark"] as const)("back to today is the ‹ ›' grey button with an ink arrow in %s", (scheme) => {
+    act(() => setAppearance(scheme));
+    const t = THEME[scheme];
+    draw(WEEK_R9);
+    fireEvent.press(screen.getByTestId("tile-2026-11-12"));
+    const back = screen.getAllByLabelText("Back to today, Sunday 15 Nov")[0];
+    const arrow = screen.getAllByLabelText("Earlier week")[0];
+    const look = StyleSheet.flatten(back.props.style);
+    const arrows = StyleSheet.flatten(arrow.props.style);
+    for (const k of ["width", "height", "borderRadius", "backgroundColor"] as const) expect(look[k]).toBe(arrows[k]);
+    // The week sits on its card's grey here, so both take the page's colour there, as `.wk-sw` on a card does.
+    expect(look).toMatchObject({ width: 32, height: 32, borderRadius: 10, backgroundColor: t.ink.bg });
+    expect(within(back).UNSAFE_getByType(BackToTodayGlyph).props.color).toBe(t.ink.ink);
   });
 
   test.each(["light", "dark"] as const)("the strip and the day's single lines in %s", (scheme) => {
