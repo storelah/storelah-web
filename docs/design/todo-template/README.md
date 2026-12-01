@@ -110,8 +110,8 @@ that opens Settings and turns into ×, page dots, a sideways swipe to the next a
 is white; cards have no fill, a hairline on top. Then the summary, the week and the month. The layout is the
 template's: no column editing, no card removal or reorder.
 
-**Settings** is To-do's hub, as Expenses' is: **Add**, two sticker tiles in To-do's oranges, **Work** ("Meetings and
-tasks", a laptop) and **Personal** ("Errands and plans", a potted plant), each opening the New to-do drawer on that
+**Settings** is To-do's hub, as Expenses' is: **Add**, two sticker tiles (brand blue, as every template's), **Work** ("Meetings and
+tasks", a laptop) and **Personal** ("Errands and plans", a plant), each opening the New to-do drawer on that
 list; **About** (Template version, Author, Created, Storage
 used); and a red **Delete app** with its alert and Undo. No Connections group: connecting an AI is the account's
 Settings (Connected AIs), which Home's profile button opens (round 72; round 48 had put it in Home's Ask AI).

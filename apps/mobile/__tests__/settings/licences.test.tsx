@@ -1,6 +1,6 @@
 // Settings › Licences: every notice the app shows is its project's own text. The ones with a copy in the repo are held to
-// it word for word (Geist's OFL.txt, Hugeicons' LICENSE.md, the Fluent Emoji notice in THIRD_PARTY_NOTICES.md); the
-// screen lists each project with its notice, in both schemes.
+// it word for word (Geist's OFL.txt, Hugeicons' LICENSE.md); the screen lists each project with its notice, in both
+// schemes.
 import { act, render, screen } from "@testing-library/react-native";
 
 import { Licences } from "@/features/profile/Licences";
@@ -29,12 +29,6 @@ describe("the notices", () => {
     expect(textOf("Hugeicons")).toBe(read(join(packageDir("@hugeicons/core-free-icons"), "LICENSE.md")));
   });
 
-  it("gives Fluent Emoji the notice THIRD_PARTY_NOTICES.md keeps", () => {
-    const notices = readFile(join(APP_ROOT, "..", "..", "THIRD_PARTY_NOTICES.md"));
-    const fluent = notices.match(/```\n(MIT License\n\nCopyright \(c\) Microsoft Corporation\.[\s\S]*?)\n```/)?.[1];
-    expect(textOf("Fluent Emoji")).toBe(fluent);
-  });
-
   it("covers the icons Lucide draws from Feather with Feather's MIT notice", () => {
     expect(textOf("Lucide")).toMatch(/^ISC License\n\nCopyright \(c\) \d{4} Lucide Icons and Contributors/);
     expect(textOf("Lucide")).toContain("Copyright (c) 2013-present Cole Bemis");
@@ -42,13 +36,7 @@ describe("the notices", () => {
   });
 
   it("names Phosphor, Lucide and every font and icon set the app ships, each with a source", () => {
-    expect(LICENCES.map((l) => l.name)).toEqual([
-      "Geist and Geist Mono",
-      "Hugeicons",
-      "Phosphor Icons",
-      "Lucide",
-      "Fluent Emoji",
-    ]);
+    expect(LICENCES.map((l) => l.name)).toEqual(["Geist and Geist Mono", "Hugeicons", "Phosphor Icons", "Lucide"]);
     for (const l of LICENCES) expect(l.source).toMatch(/^https:\/\//);
   });
 });
