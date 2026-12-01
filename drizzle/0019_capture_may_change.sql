@@ -1,0 +1,1 @@
+ALTER TABLE "captures" ADD COLUMN "may_change" boolean DEFAULT false NOT NULL;

@@ -362,7 +362,7 @@ describe("uploadCapture", () => {
     globalThis.fetch = realFetch;
   });
 
-  it("posts JSON {text, appId, key} with the cookie, x-client and x-capture-key", async () => {
+  it("posts JSON {text, appId, key} with the cookie, x-client, x-capture-key and x-capture-version", async () => {
     const fetchMock = jest.fn(
       async () => new Response(JSON.stringify({ captureId: "c9" }), { status: 202, headers: { "retry-after": "5" } }),
     );
@@ -373,6 +373,8 @@ describe("uploadCapture", () => {
     expect(url).toMatch(/\/api\/capture$/);
     const headers = init.headers as Headers;
     expect(headers.get("x-capture-key")).toBe("key-12345");
+    // This build shows a spoken change with its Undo, so the server makes the dock mic's change for it.
+    expect(headers.get("x-capture-version")).toBe("1");
     expect(headers.get("x-client")).toBe("ios");
     expect(headers.get("cookie")).toBe("better-auth.session_token=abc");
     expect(headers.get("content-type")).toBe("application/json");
@@ -444,6 +446,7 @@ describe("uploadCapture (a recording)", () => {
     });
     expect(options.headers).toMatchObject({
       "x-capture-key": "key-12345",
+      "x-capture-version": "1",
       "x-client": "ios",
       cookie: "better-auth.session_token=abc",
     });

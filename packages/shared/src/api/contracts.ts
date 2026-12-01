@@ -38,6 +38,25 @@ export const CLIENT_HEADER = "x-client";
 export const CLIENT_KINDS = ["web", "ios", "android"] as const;
 export type ClientKind = (typeof CLIENT_KINDS)[number];
 
+/**
+ * `x-capture-version` on a capture upload (POST /api/capture): what of a capture's endings the build handles, as a
+ * version, the way `x-catalogue` names the blocks it draws. A request without it (the web dock, a phone build from
+ * before, an AI client) is 0.
+ *  - 1 (round 76; founder, 1 Dec): it shows a spoken change the dock mic heard, with Undo, so the server makes it.
+ *    Below it the mic only adds: a change is refused in words and nothing is written (EDIT_REFUSED).
+ */
+export const CAPTURE_VERSION_HEADER = "x-capture-version";
+/** The capture version this build handles: sent as CAPTURE_VERSION_HEADER on every capture upload. */
+export const CAPTURE_VERSION = 1;
+/** The capture version from which the dock mic's change is made rather than refused. */
+export const CHANGES_SINCE = 1;
+
+/** The capture version a request says it handles: a whole number in CAPTURE_VERSION_HEADER, else 0. */
+export function captureVersionOf(headers: { get(name: string): string | null }): number {
+  const raw = headers.get(CAPTURE_VERSION_HEADER)?.trim() ?? "";
+  return /^\d{1,4}$/.test(raw) ? Number(raw) : 0;
+}
+
 // ---- shared shapes (domain/dto.ts as schemas) ----------------------------------------------------------------------
 
 export const Field = Type.Object({

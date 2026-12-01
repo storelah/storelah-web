@@ -442,6 +442,12 @@ export const captures = pgTable(
      */
     recordId: uuid("record_id"),
     /**
+     * The client that sent it makes a spoken change the dock mic hears and shows it with Undo (its
+     * `x-capture-version`, packages/shared/src/api/contracts.ts CHANGES_SINCE), kept so a resumed job decides the same.
+     * False for the web, older phone builds and AI clients: the mic only adds there (pipeline.ts EDIT_REFUSED).
+     */
+    mayChange: boolean("may_change").notNull().default(false),
+    /**
      * When the person recorded or typed it, as the client's outbox says (clamped by the capture route to no later than
      * the upload and no earlier than the outbox keeps entries). Null for captures that did not say (older clients, the
      * voice agent): created_at stands in. Read only to decide whether the device's position still describes where the

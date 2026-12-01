@@ -45,6 +45,7 @@ const jobColumns = {
   transcript: t.captures.transcript,
   appId: t.captures.appId,
   recordId: t.captures.recordId,
+  mayChange: t.captures.mayChange,
   userId: t.captures.userId,
   clientKey: t.captures.clientKey,
   recordedAt: t.captures.recordedAt,
@@ -219,6 +220,7 @@ export async function processCapture(row: JobRow, extra: CaptureJobExtra | undef
       audio,
       appId: row.appId ?? undefined,
       recordId: row.recordId ?? undefined,
+      mayChange: row.mayChange ?? false,
       captureId: row.id,
       // Dated from when it was made, not from this attempt (a resumed job, a retry, an entry sent late from the outbox).
       recordedAt: row.createdAt,

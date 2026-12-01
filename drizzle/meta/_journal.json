@@ -134,6 +134,13 @@
       "when": 1796094734109,
       "tag": "0018_capture_record",
       "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1796104522695,
+      "tag": "0019_capture_may_change",
+      "breakpoints": true
     }
   ]
 }

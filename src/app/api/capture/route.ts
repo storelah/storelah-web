@@ -1,5 +1,5 @@
 import { after, NextResponse } from "next/server";
-import { CLIENT_HEADER } from "@storelah/shared/api/contracts";
+import { captureVersionOf, CHANGES_SINCE, CLIENT_HEADER } from "@storelah/shared/api/contracts";
 import { foreignOwner, OTHER_ACCOUNT_MESSAGE, OWNER_HEADER } from "@storelah/shared/capture/outbox-core";
 import { guardApi, requireAccess } from "@/lib/access";
 import { currentTenantId } from "@/lib/db/tenant";
@@ -31,6 +31,8 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
  *   nothing, and fails in words when the entry is not the person's (pipeline.ts changeEntry). Counted as any capture.
  *   `recordedAt` (ISO 8601): when the entry was made; the capture is dated from it (src/lib/ingest/upload.ts recordedAtOf),
  *   and, clamped, it is stored as captures.recorded_at for the locate window only (src/lib/route-checks.ts recordedAtForLocate).
+ *   `x-capture-version` (contracts.ts CAPTURE_VERSION_HEADER): a build from CHANGES_SINCE on shows a spoken change with
+ *   Undo, so a change the dock mic hears is made for it; for any other client the mic only adds (EDIT_REFUSED).
  *   The device's locale (BCP 47) and time zone (IANA) come as the x-locale and x-time-zone headers (or the body fields
  *   of those names); the first capture of a tenant that never had a profile adopts them (src/lib/ingest/locale.ts).
  * -> 413 / 415 / 400 for an entry it will never take (too large or long, not audio, empty); 429 with Retry-After past
@@ -86,6 +88,8 @@ async function capture(req: Request, tenantId: string, userId: string, resent: J
     let uploaded: Promise<unknown> | undefined;
     let receiveMs: number | undefined;
     let device: { locale?: unknown; timeZone?: unknown };
+    // A build that shows a spoken change with its Undo (x-capture-version): the dock mic's change is made for it only.
+    const mayChange = captureVersionOf(req.headers) >= CHANGES_SINCE;
     if (isMultipart(req)) {
       // Read with a byte cap before parsing, so an oversized upload is refused without being buffered whole.
       const raw = await readCapped(req, MAX_UPLOAD_BYTES);
@@ -124,7 +128,7 @@ async function capture(req: Request, tenantId: string, userId: string, resent: J
       // recordedAt dates the entry (createdAt) and, kept apart and clamped, judges whether the device's place still
       // describes it (recordedAt, src/lib/ingest/locate.ts).
       const at = form.get("recordedAt");
-      job = { tenantId, userId, kind: "voice", mediaKey, transcript: "", appId: appIdOf(form.get("appId")), recordId: appIdOf(form.get("recordId")), clientKey, createdAt: recordedAtOf(at), recordedAt: recordedAtForLocate(at) };
+      job = { tenantId, userId, kind: "voice", mediaKey, transcript: "", appId: appIdOf(form.get("appId")), recordId: appIdOf(form.get("recordId")), mayChange, clientKey, createdAt: recordedAtOf(at), recordedAt: recordedAtForLocate(at) };
     } else {
       const raw = await readCapped(req, MAX_JSON_BYTES);
       if (!raw) return refuse(413, TEXT_TOO_LONG, ack);
@@ -133,7 +137,7 @@ async function capture(req: Request, tenantId: string, userId: string, resent: J
       if (!text) return refuse(400, "text missing", ack);
       if (text.length > MAX_TEXT_CHARS) return refuse(413, TEXT_TOO_LONG, ack);
       device = deviceLocaleOf(req.headers, body);
-      job = { tenantId, userId, kind: "text", mediaKey: null, transcript: text, appId: appIdOf(body?.appId), recordId: appIdOf(body?.recordId), clientKey: keyOf(body?.key), createdAt: recordedAtOf(body?.recordedAt), recordedAt: recordedAtForLocate(body?.recordedAt) };
+      job = { tenantId, userId, kind: "text", mediaKey: null, transcript: text, appId: appIdOf(body?.appId), recordId: appIdOf(body?.recordId), mayChange, clientKey: keyOf(body?.key), createdAt: recordedAtOf(body?.recordedAt), recordedAt: recordedAtForLocate(body?.recordedAt) };
     }
 
     // In parallel with accepting the row; a no-op (no query) once the tenant's profile is known. Awaited before the job
