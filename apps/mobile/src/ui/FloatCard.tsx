@@ -175,7 +175,7 @@ export function FloatCard({
             styles.card,
             {
               backgroundColor: ink.page,
-              boxShadow: `0 24px 60px rgba(0, 0, 0, 0.28), 0 2px 8px rgba(0, 0, 0, 0.12), 0 0 0 1px ${ink.line}`,
+              boxShadow: `${FLOAT_LIFT}, 0 0 0 1px ${ink.line}`,
             },
             style,
           ]}
@@ -191,6 +191,12 @@ export function FloatCard({
     </View>
   );
 }
+
+/**
+ * The card's lift (board v103 `.sheet-up.sv.sv-card`): the same black shadow in both schemes, the hairline ring after it
+ * in the scheme's line (useShelfInk) so the card's edge shows on the dark page too.
+ */
+const FLOAT_LIFT = "0 24px 60px rgba(0, 0, 0, 0.28), 0 2px 8px rgba(0, 0, 0, 0.12)";
 
 const styles = StyleSheet.create({
   // The room the card is centred in: 64 clear above it and 150 under, so its centre sits 43 above the screen's middle.

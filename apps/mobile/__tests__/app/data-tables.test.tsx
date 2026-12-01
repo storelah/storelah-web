@@ -5,6 +5,8 @@ import { addFormsFor, DataTables, forgetPickedTables, landed } from "@/features/
 import type { AppBundle } from "@/lib/api/queries/apps";
 import { countLine } from "@/renderer/DataTable";
 import { formFields } from "@/renderer/views/form";
+import { setAppearance } from "@/ui/appearance";
+import { THEME, ThemeInkProvider } from "@/ui/tokens";
 
 jest.mock("@/lib/auth/client", () => ({ authClient: { getCookie: jest.fn(async () => "storelah.session=abc") } }));
 const mockPush = jest.fn();
@@ -114,7 +116,9 @@ function show(bundle = makeBundle(), table?: string) {
   });
   return render(
     <QueryClientProvider client={client}>
-      <DataTables bundle={bundle} table={table} />
+      <ThemeInkProvider>
+        <DataTables bundle={bundle} table={table} />
+      </ThemeInkProvider>
     </QueryClientProvider>,
   );
 }
@@ -185,6 +189,22 @@ describe("Data", () => {
     // Closing the search clears it.
     fireEvent.press(screen.getByTestId("table-sets-search"));
     expect(screen.getByText("Squat")).toBeTruthy();
+  });
+
+  it.each(["light", "dark"] as const)("draws the search field and its keyboard in the %s scheme", async (scheme) => {
+    act(() => setAppearance(scheme));
+    try {
+      show();
+      await screen.findByText("Squat");
+      fireEvent.press(screen.getByTestId("table-sets-search"));
+      const t = THEME[scheme];
+      const input = screen.getByTestId("table-sets-search-input");
+      expect(input).toHaveStyle({ color: t.ink.ink });
+      expect(input.props.placeholderTextColor).toBe(t.placeholder);
+      expect(input.props.keyboardAppearance).toBe(scheme);
+    } finally {
+      act(() => setAppearance("system"));
+    }
   });
 
   it("draws no row for an entry still being saved (no loading row in any list)", async () => {

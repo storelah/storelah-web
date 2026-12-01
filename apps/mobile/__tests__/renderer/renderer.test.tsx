@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react-native";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react-native";
 import { useEffect, type ReactNode } from "react";
 import { StyleSheet } from "react-native";
 
@@ -15,8 +15,10 @@ import { Ring, Track } from "@/renderer/Meters";
 import { CardBoundary } from "@/renderer/Problem";
 import { Renderer } from "@/renderer/Renderer";
 import { VIEWS, viewFor } from "@/renderer/views";
+import { GlanceContext } from "@/renderer/glance";
+import { setAppearance } from "@/ui/appearance";
 import { Text } from "@/ui/Text";
-import { COLORS } from "@/ui/tokens";
+import { COLORS, THEME, ThemeInkProvider, cardLook } from "@/ui/tokens";
 
 jest.mock("@/lib/auth/client", () => ({ authClient: { getCookie: jest.fn(async () => "storelah.session=abc") } }));
 
@@ -360,5 +362,30 @@ describe("pieces", () => {
     );
     expect(toJSON()).toBeTruthy();
     expect(StyleSheet.flatten(screen.getByText("On colour").props.style).color).toBe(COLORS.accentInk);
+  });
+});
+
+describe("ColorCard in each scheme", () => {
+  afterEach(() => act(() => setAppearance("system")));
+
+  it.each(["light", "dark"] as const)("draws the plain card and the glance tile on the %s page", (scheme) => {
+    act(() => setAppearance(scheme));
+    const t = THEME[scheme];
+    const card = cardLook(t.ink);
+    render(
+      <ThemeInkProvider>
+        <ColorCard testID="plain" />
+        <GlanceContext.Provider value>
+          <ColorCard testID="tile" />
+        </GlanceContext.Provider>
+        <ColorCard fill={APP_THEMES.green.accent} testID="colour" />
+      </ThemeInkProvider>,
+    );
+    const look = (id: string) => StyleSheet.flatten(screen.getByTestId(id).props.style);
+    expect(look("plain")).toMatchObject({ backgroundColor: card.fill, borderColor: card.line });
+    expect(look("plain").boxShadow).toBe(card.shadow);
+    expect(look("tile")).toMatchObject({ backgroundColor: t.ink.surface });
+    // A colour card is the template's fill in both schemes.
+    expect(look("colour").backgroundColor).toBe(APP_THEMES.green.accent);
   });
 });

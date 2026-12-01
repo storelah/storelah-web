@@ -1,5 +1,4 @@
-import { Redirect, Tabs, useSegments } from "expo-router";
-import { StatusBar } from "expo-status-bar";
+import { Redirect, Tabs } from "expo-router";
 import { useLayoutEffect } from "react";
 import { StyleSheet, View } from "react-native";
 import { useDerivedValue, useSharedValue } from "react-native-reanimated";
@@ -8,7 +7,6 @@ import { isLayoutFixed } from "@storelah/shared/templates/spec";
 
 import { DockOrb, DockOverlay, DockProvider } from "@/features/capture/Dock";
 import { DockVeil } from "@/features/capture/Veil";
-import { useNotificationsOnBand } from "@/features/logs/ground";
 import {
   atHome,
   dataInFront,
@@ -101,7 +99,6 @@ function DockTabBar(props: FloatingTabBarProps) {
   return (
     <>
       <DockVeil />
-      <NotificationsStatusBar shown={notifications && !recording} />
       <FloatingTabBar
         {...props}
         hidden={props.hidden || !dockShows(front, () => isLayoutFixed(dataApp?.app.config))}
@@ -114,20 +111,6 @@ function DockTabBar(props: FloatingTabBarProps) {
       />
     </>
   );
-}
-
-/**
- * Light status bar text over Notifications' black, while it is the tab in front and nothing but a sheet (an entry's,
- * a held one's) is over it. Settings, pushed over the tabs, is black too and lights its own (app/settings/_layout.tsx);
- * a light page pushed over the tabs (Templates, Chats) brings back the root's dark text, and so does the recording
- * veil, which is light (Veil.tsx): the caller passes `shown` false while recording.
- */
-function NotificationsStatusBar({ shown }: { shown: boolean }) {
-  const top = useSegments()[0];
-  // Only on the band's black (dark mode): the light page keeps the root's dark text.
-  const band = useNotificationsOnBand();
-  const light = shown && band && (top === "(tabs)" || top === "capture" || top === "held");
-  return light ? <StatusBar style="light" /> : null;
 }
 
 const styles = StyleSheet.create({

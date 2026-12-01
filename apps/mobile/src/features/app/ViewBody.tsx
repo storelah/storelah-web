@@ -20,7 +20,6 @@ export function ViewBody({
   table,
   canEdit = false,
   onDragging,
-  onClaude,
   onData,
 }: {
   view: PageView;
@@ -35,8 +34,6 @@ export function ViewBody({
   canEdit?: boolean;
   /** An Overview tile is in the hand: the page holds still under it. */
   onDragging?: (dragging: boolean) => void;
-  /** A template's Settings: Connections' Claude opens the Connect sheet. */
-  onClaude?: () => void;
   /** A template's Settings: back to Data on a table, after a save Data's "+" or pencil began. */
   onData?: (table: string) => void;
 }) {
@@ -47,7 +44,7 @@ export function ViewBody({
       return <DataTables bundle={bundle} table={table} />;
     case "structure":
       if (isLayoutFixed(bundle.app.config))
-        return <TemplateSettings bundle={bundle} canEdit={canEdit} onClaude={onClaude} onData={onData} />;
+        return <TemplateSettings bundle={bundle} canEdit={canEdit} onData={onData} />;
       return (
         <>
           <AppAbout app={bundle.app} canEdit={canEdit} />

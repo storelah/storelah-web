@@ -56,7 +56,7 @@ import {
 } from "@/ui/motion";
 import { ACTIVATE, PressableScale } from "@/ui/Pressable";
 import { Text } from "@/ui/Text";
-import { COLORS, MIC, RADII, SPACE } from "@/ui/tokens";
+import { MIC, RADII, SPACE, useThemedStyles, type ThemeLook } from "@/ui/tokens";
 import {
   MAX_RECORDING_MS,
   MIC_HOLD_MS,
@@ -428,6 +428,7 @@ export function DockOverlay() {
   const band = useHomeBand();
   // A capture spoken on Notifications stays there (round 75): its card fades with a toast, Home never comes forward.
   const onNotifications = usePathname().startsWith("/notifications");
+  const themed = useThemedStyles(makeThemed);
 
   // Hints clear themselves.
   useEffect(() => {
@@ -452,7 +453,7 @@ export function DockOverlay() {
           </Animated.View>
         ) : null}
         {phase === "idle" && note ? (
-          <Animated.View entering={QUICK_FADE_IN} exiting={QUICK_FADE_OUT} style={styles.note}>
+          <Animated.View entering={QUICK_FADE_IN} exiting={QUICK_FADE_OUT} style={[styles.note, themed.note]}>
             <Text variant="caption" accessibilityLiveRegion="polite" accessibilityRole="alert">
               {note}
             </Text>
@@ -465,7 +466,7 @@ export function DockOverlay() {
             accessibilityRole="button"
             accessibilityLabel="Type instead"
             testID="dock-type"
-            style={styles.note}
+            style={[styles.note, themed.note]}
           >
             <Text variant="label">Type</Text>
           </PressableScale>
@@ -523,7 +524,11 @@ const styles = StyleSheet.create({
     borderRadius: RADII.pill,
     borderCurve: "continuous",
     borderWidth: StyleSheet.hairlineWidth,
-    borderColor: COLORS.line,
-    backgroundColor: COLORS.bg,
   },
 });
+
+// The hint's pill in the page's colours, one set per scheme (useThemedStyles).
+const makeThemed = (t: ThemeLook) =>
+  StyleSheet.create({
+    note: { borderColor: t.ink.line, backgroundColor: t.ink.bg },
+  });

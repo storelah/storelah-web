@@ -13,7 +13,7 @@ import { useAddColumn, type NewColumn } from "@/lib/api/queries/fields";
 import { Button } from "@/ui/Button";
 import { haptic } from "@/ui/haptics";
 import { Text } from "@/ui/Text";
-import { COLORS, RADII, SPACE } from "@/ui/tokens";
+import { RADII, SPACE, useInk } from "@/ui/tokens";
 
 import { OptionPills, TextField } from "./inputs";
 
@@ -45,6 +45,7 @@ export function columnRequest(d: ColumnDraft): NewColumn {
 
 export function AddColumn({ slug, collectionId, onDone }: { slug: string; collectionId: string; onDone: () => void }) {
   const add = useAddColumn(slug, collectionId);
+  const ink = useInk();
   const [draft, setDraft] = useState<ColumnDraft>({
     label: "",
     type: "text",
@@ -77,7 +78,7 @@ export function AddColumn({ slug, collectionId, onDone }: { slug: string; collec
     : null;
 
   return (
-    <View style={styles.form} testID="add-column">
+    <View style={[styles.form, { backgroundColor: ink.surface }]} testID="add-column">
       <TextField
         label="Column name"
         value={draft.label}
@@ -170,7 +171,6 @@ const styles = StyleSheet.create({
     padding: SPACE.md,
     borderRadius: RADII.md,
     borderCurve: "continuous",
-    backgroundColor: COLORS.surface,
   },
   actions: { flexDirection: "row", gap: SPACE.sm },
   grow: { flex: 1 },

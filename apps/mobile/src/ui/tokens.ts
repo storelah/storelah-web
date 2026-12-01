@@ -1639,3 +1639,30 @@ export const BREAKDOWN: Schemed<{ commit: string; kept: string }> = {
   light: { commit: "#5b6472", kept: "#90e0ef" },
   dark: { commit: "#a1a1aa", kept: "#0077b6" },
 };
+
+// v102 port: s1
+
+/**
+ * The recording veil in each scheme (board v103 `.mic-veil`: `color-mix(var(--bg) 55%, transparent)` over a blur): the
+ * page's own colour stepping back, so in dark it is the dark page (#121214, `--bg`), never a white sheet, with the
+ * blur's tint to match. VEIL's strengths (0.7 on the blur, 0.94 without one) are kept.
+ */
+export const VEIL_LOOK: Schemed<{ wash: string; solid: string; tint: "light" | "dark" }> = {
+  light: { wash: VEIL.wash, solid: VEIL.solid, tint: "light" },
+  dark: { wash: "rgba(18, 18, 20, 0.7)", solid: "rgba(18, 18, 20, 0.94)", tint: "dark" },
+};
+
+/**
+ * A sheet that is dark in both schemes (an entry's capture detail, features/logs/Detail.tsx; a row opened with
+ * `dark=1`, app/record/[id].tsx): in light it is the band's raised grey with the band's inks, as it has been; in dark
+ * the board's dark page with its inks, as every other sheet in dark (ui/sheet.ts), so no old band black is left there.
+ */
+export const DARK_SHEET: Schemed<{ ground: string; ink: Ink }> = {
+  light: { ground: HOME.card, ink: DARK_INK },
+  dark: { ground: PAGE_DARK_INK.bg, ink: PAGE_DARK_INK },
+};
+
+/** Re-declares the neutrals for a DARK_SHEET in the app's scheme. */
+export function DarkSheetInkProvider({ children }: { children: ReactNode }) {
+  return createElement(InkContext.Provider, { value: useSchemed(DARK_SHEET).ink }, children);
+}

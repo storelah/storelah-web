@@ -5,6 +5,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, screen, within } from "@testing-library/react-native";
 import type { ReactNode } from "react";
 import * as Audio from "expo-audio";
+import { BlurView } from "expo-blur";
 import { AccessibilityInfo, AppState, BackHandler, Dimensions, StyleSheet } from "react-native";
 import { getByGestureTestId } from "react-native-gesture-handler/jest-utils";
 import { SafeAreaProvider } from "react-native-safe-area-context";
@@ -38,7 +39,8 @@ import {
 import { useHomeStore } from "@/store/home";
 import { useDockTargetStore } from "@/store/dock-target";
 import { haptic } from "@/ui/haptics";
-import { CAPTURE_CARD, COLORS, FONTS, MIC } from "@/ui/tokens";
+import { setAppearance } from "@/ui/appearance";
+import { CAPTURE_CARD, COLORS, FONTS, MIC, THEME, ThemeInkProvider } from "@/ui/tokens";
 
 // The dock reaches the API client through the records invalidation; the session cookie is stubbed.
 jest.mock("@/lib/auth/client", () => ({ authClient: { getCookie: jest.fn(async () => "storelah.session=abc") } }));
@@ -514,6 +516,53 @@ describe("Recording surface, continued", () => {
       appId: "app-1",
     });
     expect(Audio.setAudioModeAsync).toHaveBeenLastCalledWith(expect.objectContaining({ allowsRecording: false }));
+  });
+});
+
+describe("In each scheme (Settings › Appearance)", () => {
+  afterEach(() => act(() => setAppearance("system")));
+
+  function renderThemed(recorder: DockRecorder | null) {
+    return render(
+      <ThemeInkProvider>
+        <DockProvider recorder={recorder}>
+          <DockVeil />
+          <DockOrb />
+          <DockOverlay />
+        </DockProvider>
+      </ThemeInkProvider>,
+      { wrapper: Wrapper },
+    );
+  }
+
+  it.each(["light", "dark"] as const)("veils the page in its own colour and draws the voice in ink, %s", (scheme) => {
+    act(() => setAppearance(scheme));
+    const t = THEME[scheme];
+    const rec = { start: jest.fn(async () => {}), finish: jest.fn(async () => {}), onLevel: jest.fn(() => () => {}) };
+    renderThemed(rec);
+    activate(screen.getByRole("button", { name: "Record" }));
+    // Board `.mic-veil`: the page's colour over the blur, never a white sheet on the dark page.
+    expect(screen.UNSAFE_getByType(BlurView).props.tint).toBe(scheme);
+    const wash = StyleSheet.flatten(screen.getByTestId("dock-veil-wash", hidden).props.style).backgroundColor;
+    expect(wash).toBe(scheme === "dark" ? "rgba(18, 18, 20, 0.7)" : "rgba(255, 255, 255, 0.7)");
+    // `.mic-float .mic-live:empty`: the placeholder in the icons' grey (--ink-3i).
+    expect(screen.getByTestId("mic-live")).toHaveStyle({ color: t.ink.ink3 });
+  });
+
+  it.each(["light", "dark"] as const)("draws the text field on the page's colours, %s", (scheme) => {
+    act(() => setAppearance(scheme));
+    const t = THEME[scheme];
+    renderThemed(null);
+    activate(screen.getByRole("button", { name: "Capture" }));
+    expect(screen.getByTestId("text-capture")).toHaveStyle({ backgroundColor: t.ink.bg, borderColor: t.ink.line });
+    const input = screen.getByTestId("text-capture-input");
+    expect(input.props.placeholderTextColor).toBe(t.placeholder);
+    expect(input.props.keyboardAppearance).toBe(t.keyboard);
+    expect(input).toHaveStyle({ color: t.ink.ink });
+    // Send's strong fill: the near-black accent on white, the page's ink on the dark page (the accent would vanish).
+    expect(screen.getByTestId("text-capture-send")).toHaveStyle({
+      backgroundColor: scheme === "dark" ? t.ink.ink : COLORS.accent,
+    });
   });
 });
 

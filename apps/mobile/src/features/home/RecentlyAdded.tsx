@@ -58,17 +58,7 @@ import { Icon, iconStroke } from "@/ui/Icon";
 import { PressableScale } from "@/ui/Pressable";
 import { Skeleton } from "@/ui/Skeleton";
 import { Text } from "@/ui/Text";
-import {
-  COLORS,
-  FONTS,
-  LookProvider,
-  lookOf,
-  PLACEHOLDER,
-  ROW_WASH,
-  useLook,
-  useShelfInk,
-  type ShelfInk,
-} from "@/ui/tokens";
+import { FONTS, LookProvider, lookOf, ROW_WASH, useLook, useShelfInk, useTheme, type ShelfInk } from "@/ui/tokens";
 
 import {
   NOTHING_YET,
@@ -239,6 +229,7 @@ function RowWash({ id, testID }: { id: string; testID: string }) {
   const at = useRecentWash((s) => washAt(s.marked, id, Date.now()));
   const reduced = useReducedMotion();
   const look = useLook();
+  const { ink } = useTheme();
   const shown = useSharedValue(1);
   // The landing whose wash has run: a later landing of the same row washes it again.
   const [played, setPlayed] = useState<number | null>(null);
@@ -269,7 +260,7 @@ function RowWash({ id, testID }: { id: string; testID: string }) {
   return (
     <Animated.View
       pointerEvents="none"
-      style={[styles.wash, { backgroundColor: mixHex(look.accent, COLORS.bg, ROW_WASH.share) }, style]}
+      style={[styles.wash, { backgroundColor: mixHex(look.accent, ink.bg, ROW_WASH.share) }, style]}
       testID={testID}
     />
   );
@@ -330,6 +321,7 @@ function RecentSearch({
   ink: ShelfInk;
 }) {
   const reduced = useReducedMotion();
+  const t = useTheme();
   const full = RECENT_FIELD.above + RECENT_FIELD.height + RECENT_FIELD.below;
   const shown = useSharedValue(reduced ? 1 : 0);
   const latest = useRef(onFolded);
@@ -368,7 +360,8 @@ function RecentSearch({
           onChangeText={onQuery}
           autoFocus
           placeholder="Search"
-          placeholderTextColor={PLACEHOLDER}
+          placeholderTextColor={t.placeholder}
+          keyboardAppearance={t.keyboard}
           accessibilityLabel="Search recently added"
           autoComplete="off"
           autoCorrect={false}
@@ -382,10 +375,11 @@ function RecentSearch({
             feedback="opacity"
             accessibilityRole="button"
             accessibilityLabel="Clear search"
-            style={styles.clear}
+            style={[styles.clear, { backgroundColor: t.ink.lineStrong }]}
             testID="home-recent-search-clear"
           >
-            <Icon name="close" size={12} tone="onStrong" strokeWidth={2} />
+            {/* `.clr`: the strong hairline's grey with its × in the page's colour, in either scheme. */}
+            <Icon name="close" size={12} color={t.ink.bg} strokeWidth={2} />
           </PressableScale>
         ) : null}
       </View>
@@ -656,7 +650,6 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: COLORS.lineStrong,
   },
   // `.rr`: 12 above and below, a hairline over it.
   row: { paddingVertical: RECENT_ROW.pad, borderTopWidth: 1 },

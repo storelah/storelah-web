@@ -15,6 +15,8 @@ import { StructureView } from "@/features/structure/StructureView";
 import type { AppBundle } from "@/lib/api/queries/apps";
 import { qk } from "@/lib/api/queries/keys";
 import { TreeScrollContext } from "@/renderer/tree/scroll";
+import { setAppearance } from "@/ui/appearance";
+import { THEME, ThemeInkProvider } from "@/ui/tokens";
 
 const mockPush = jest.fn();
 const mockNavigate = jest.fn();
@@ -463,5 +465,27 @@ describe("identity sheet", () => {
     expect(onClose).not.toHaveBeenCalled();
     activate("identity-cancel");
     expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  // Dark mode (Settings › Appearance): the sheet, its field and its keyboard on the dark page; Save, in the default
+  // near-black accent, turns to the ink where that would vanish on the dark page.
+  it.each(["light", "dark"] as const)("draws the sheet, its field and Save in the %s scheme", (scheme) => {
+    act(() => setAppearance(scheme));
+    try {
+      mount(
+        <ThemeInkProvider>
+          <IdentityEditor slug="gym" onClose={jest.fn()} />
+        </ThemeInkProvider>,
+      );
+      const t = THEME[scheme];
+      expect(screen.getByTestId("identity-sheet")).toHaveStyle({ backgroundColor: t.ink.bg });
+      const field = screen.getByTestId("identity-name");
+      expect(field).toHaveStyle({ color: t.ink.ink, backgroundColor: t.ink.bg, borderColor: t.ink.lineStrong });
+      expect(field.props.placeholderTextColor).toBe(t.placeholder);
+      expect(field.props.keyboardAppearance).toBe(scheme);
+      if (scheme === "dark") expect(screen.getByText("Save")).toHaveStyle({ color: t.ink.ink });
+    } finally {
+      act(() => setAppearance("system"));
+    }
   });
 });

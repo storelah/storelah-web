@@ -46,7 +46,7 @@ import { label } from "@/ui/copy";
 import { haptic } from "@/ui/haptics";
 import { SPRING_SETTLE, SPRING_SNAP } from "@/ui/motion";
 import { Text } from "@/ui/Text";
-import { COLORS, LIFT_SHADOW, RADII, useAppTheme } from "@/ui/tokens";
+import { LIFT_SHADOW, RADII, accentShows, useAppTheme, useTheme, useThemedStyles, type ThemeLook } from "@/ui/tokens";
 
 import { Bento, Stack, type BentoTile } from "./Bento";
 import { ComponentMenu } from "./ComponentMenu";
@@ -377,6 +377,10 @@ function SortTile({
   children: ReactNode;
 }) {
   const theme = useAppTheme();
+  const page = useTheme();
+  const themed = useThemedStyles(makeThemed);
+  // The accent, or the page's ink where the accent would vanish (the default near-black on the dark page).
+  const ring = accentShows(theme, page.ink.bg) ? theme.accent : page.ink.ink;
   const reduced = useReducedMotion();
   const x = useSharedValue(0);
   const y = useSharedValue(0);
@@ -467,14 +471,10 @@ function SortTile({
           testID={`tile-actions-${id}`}
           style={StyleSheet.absoluteFill}
         />
-        {active ? <View pointerEvents="none" style={styles.outline} /> : null}
+        {active ? <View pointerEvents="none" style={[styles.outline, themed.outline]} /> : null}
         <Animated.View style={[styles.content, active && styles.lifted, animated]}>{children}</Animated.View>
         {target ? (
-          <View
-            pointerEvents="none"
-            testID={`drop-target-${id}`}
-            style={[styles.ring, { borderColor: theme.accent }]}
-          />
+          <View pointerEvents="none" testID={`drop-target-${id}`} style={[styles.ring, { borderColor: ring }]} />
         ) : null}
       </View>
     </GestureDetector>
@@ -496,8 +496,6 @@ const styles = StyleSheet.create({
     borderCurve: "continuous",
     borderWidth: 2,
     borderStyle: "dashed",
-    borderColor: COLORS.lineStrong,
-    backgroundColor: COLORS.surface,
   },
   ring: {
     position: "absolute",
@@ -512,3 +510,7 @@ const styles = StyleSheet.create({
   },
   error: { textAlign: "center", marginTop: 12 },
 });
+
+// The dashed slot a lifted tile leaves, in the app's scheme: the page's strong hairline on its soft grey.
+const makeThemed = (t: ThemeLook) =>
+  StyleSheet.create({ outline: { borderColor: t.ink.lineStrong, backgroundColor: t.ink.surface } });

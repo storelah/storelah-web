@@ -24,7 +24,7 @@ import { QUICK_FADE_IN, QUICK_FADE_OUT } from "./motion";
 import { Portal, usePortalFrame, type PortalFrame } from "./Portal";
 import { PressableScale } from "./Pressable";
 import { Text } from "./Text";
-import { COLORS, FONTS, MENU_SHADOW, RADII, SPACE, UP_NEXT_DARK, useUpNextInk } from "./tokens";
+import { FONTS, MENU_SHADOW, RADII, SPACE, useTheme, useThemedStyles, useUpNextInk, type ThemeLook } from "./tokens";
 
 export const MENU_WIDTH = 232;
 
@@ -94,6 +94,7 @@ type MenuProps = {
 };
 
 export function Menu({ label, title, subtitle, items, style, onDismiss, testID }: MenuProps) {
+  const themed = useThemedStyles(makeThemed);
   return (
     <Animated.View
       entering={QUICK_FADE_IN}
@@ -103,7 +104,7 @@ export function Menu({ label, title, subtitle, items, style, onDismiss, testID }
       accessibilityViewIsModal
       onAccessibilityEscape={onDismiss}
       testID={testID}
-      style={[styles.menu, style]}
+      style={[styles.menu, themed.menu, style]}
     >
       {title ? (
         <View style={styles.head}>
@@ -122,7 +123,7 @@ export function Menu({ label, title, subtitle, items, style, onDismiss, testID }
         const text = platformLabel(item.label);
         return (
           <View key={item.label}>
-            {i > 0 || title ? <View style={styles.divider} /> : null}
+            {i > 0 || title ? <View style={[styles.divider, themed.divider]} /> : null}
             <PressableScale
               onPress={item.onPress}
               disabled={item.disabled}
@@ -263,6 +264,7 @@ export function PickMenu({
   testID: string;
 }) {
   const ink = useUpNextInk();
+  const theme = useTheme();
   const tall = options.length > PICK_ROWS;
   const rows = options.map(({ value: key, label: word }) => {
     const on = chosen.includes(key);
@@ -282,7 +284,7 @@ export function PickMenu({
         <Text style={[styles.pickWords, { color: ink.ink }]} numberOfLines={1}>
           {word}
         </Text>
-        <View style={styles.pickTick}>{on ? <PickTick color={COLORS.brand} /> : null}</View>
+        <View style={styles.pickTick}>{on ? <PickTick color={theme.brandInk} /> : null}</View>
       </Pressable>
     );
   });
@@ -297,7 +299,7 @@ export function PickMenu({
         style={[styles.pick, { boxShadow: ink.menuShadow }]}
         testID={testID}
       >
-        <BlurView intensity={30} tint={ink === UP_NEXT_DARK ? "dark" : "light"} style={StyleSheet.absoluteFill} />
+        <BlurView intensity={30} tint={theme.dark ? "dark" : "light"} style={StyleSheet.absoluteFill} />
         <View style={[StyleSheet.absoluteFill, { backgroundColor: ink.menu }]} />
         {tall ? (
           <ScrollView style={{ maxHeight: PICK_ROWS * PICK_ROW + PICK_ROW / 2 }} bounces={false}>
@@ -316,15 +318,13 @@ const styles = StyleSheet.create({
   unplaced: { left: 0, top: 0, opacity: 0 },
   menu: {
     width: MENU_WIDTH,
-    backgroundColor: COLORS.bg,
-    borderColor: COLORS.line,
     borderWidth: StyleSheet.hairlineWidth,
     borderRadius: RADII.lg,
     borderCurve: "continuous",
     boxShadow: MENU_SHADOW,
   },
   head: { paddingHorizontal: SPACE.md, paddingTop: SPACE.sm + SPACE.xs, paddingBottom: SPACE.sm, gap: 2 },
-  divider: { height: StyleSheet.hairlineWidth, backgroundColor: COLORS.line },
+  divider: { height: StyleSheet.hairlineWidth },
   row: {
     minHeight: 44,
     flexDirection: "row",
@@ -356,3 +356,11 @@ const styles = StyleSheet.create({
   pickTick: { width: 16, alignItems: "center" },
   pickWords: { flexShrink: 1, fontFamily: FONTS.regular, fontSize: 17, lineHeight: 22 },
 });
+
+// The menu's card in the app's scheme: the page's white with its hairline in light; in dark the raised surface
+// (`--surface`, a card on #121214), so it stands off the page it floats over.
+const makeThemed = (t: ThemeLook) =>
+  StyleSheet.create({
+    menu: { backgroundColor: t.dark ? t.ink.surface : t.ink.bg, borderColor: t.ink.line },
+    divider: { backgroundColor: t.ink.line },
+  });

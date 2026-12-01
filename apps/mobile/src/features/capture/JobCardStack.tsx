@@ -40,7 +40,7 @@ import { Icon, type IconName } from "@/ui/Icon";
 import { EASE_OUT, KEEP_UNDER_REDUCE_MOTION } from "@/ui/motion";
 import { PressableScale } from "@/ui/Pressable";
 import { Text } from "@/ui/Text";
-import { CAPTURE_CARD, CAPTURE_CARD_SHADOW, COLORS, FONTS, SPACE, useSchemed, type Tone } from "@/ui/tokens";
+import { CAPTURE_CARD, CAPTURE_CARD_SHADOW, FONTS, SPACE, useSchemed, useTheme, type Tone } from "@/ui/tokens";
 import { sheetToCome, useHeldSheetStore } from "@/features/capture/held/sheet-store";
 import { heldSaveLine, useHeldSaves } from "@/features/capture/held/saves";
 import { binTarget, remeasureBinTarget, type BinTarget } from "@/store/bin-targets";
@@ -318,6 +318,7 @@ function useSetDown() {
 
 const JobCard = memo(function JobCard({ card, onDismiss, reduced, stay = false }: JobCardProps) {
   const look = useSchemed(CAPTURE_CARD);
+  const { ink } = useTheme();
   const filed = card.state === "filed";
   const failed = card.state === "failed";
   const ending = cardEnding(card);
@@ -488,7 +489,7 @@ const JobCard = memo(function JobCard({ card, onDismiss, reduced, stay = false }
               {endLook ? (
                 <Icon name={endLook.icon} size={16} tone={endLook.tone} strokeWidth={2} />
               ) : (
-                <ActivityIndicator size="small" color={COLORS.ink3} style={styles.spinner} />
+                <ActivityIndicator size="small" color={ink.ink3} style={styles.spinner} />
               )}
               <Text
                 variant="caption"

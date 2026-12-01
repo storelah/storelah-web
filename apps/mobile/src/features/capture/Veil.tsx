@@ -16,7 +16,7 @@ import { useReduceTransparency } from "@/features/shell/useReduceTransparency";
 import { useDockListening } from "@/store/dock";
 import { useHomeBand } from "@/store/home";
 import { EASE_OUT, KEEP_UNDER_REDUCE_MOTION } from "@/ui/motion";
-import { MIC_DIM, VEIL } from "@/ui/tokens";
+import { MIC_DIM, useSchemed, VEIL_LOOK } from "@/ui/tokens";
 
 /** How long the veil takes to fade in; the waveform waits this long before it follows (web VEIL_IN_S). */
 export const VEIL_IN_MS = 120;
@@ -35,6 +35,7 @@ export function DockVeil() {
   const reduceTransparency = useReduceTransparency();
   // Home's app pages keep their page while recording: the band turns into the listening card instead.
   const band = useHomeBand();
+  const veil = useSchemed(VEIL_LOOK);
   if (listening === "drawer") {
     return (
       <Animated.View
@@ -58,8 +59,13 @@ export function DockVeil() {
       importantForAccessibility="no-hide-descendants"
       testID="dock-veil"
     >
-      {glass ? <BlurView intensity={50} tint="light" style={StyleSheet.absoluteFill} testID="dock-veil-blur" /> : null}
-      <View style={[StyleSheet.absoluteFill, { backgroundColor: glass ? VEIL.wash : VEIL.solid }]} />
+      {glass ? (
+        <BlurView intensity={50} tint={veil.tint} style={StyleSheet.absoluteFill} testID="dock-veil-blur" />
+      ) : null}
+      <View
+        style={[StyleSheet.absoluteFill, { backgroundColor: glass ? veil.wash : veil.solid }]}
+        testID="dock-veil-wash"
+      />
     </Animated.View>
   );
 }

@@ -2,9 +2,10 @@ import { act, fireEvent, render, screen } from "@testing-library/react-native";
 import { StyleSheet } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 
-import { FloatingMenu, MENU_WIDTH } from "@/ui/Menu";
+import { setAppearance } from "@/ui/appearance";
+import { FloatingMenu, Menu, MENU_WIDTH } from "@/ui/Menu";
 import { PortalScope } from "@/ui/Portal";
-import { SPACE } from "@/ui/tokens";
+import { SPACE, THEME, ThemeInkProvider } from "@/ui/tokens";
 
 const METRICS = { frame: { x: 0, y: 0, width: 390, height: 844 }, insets: { top: 47, bottom: 34, left: 0, right: 0 } };
 
@@ -48,5 +49,29 @@ describe("FloatingMenu", () => {
       expect.objectContaining({ position: "absolute", left: SPACE.md, top: 348 }),
     );
     expect(StyleSheet.flatten(box.props.style).opacity).toBeUndefined();
+  });
+});
+
+describe("Menu in each scheme", () => {
+  afterEach(() => act(() => setAppearance("system")));
+
+  it.each(["light", "dark"] as const)("draws its card and dividers in the %s scheme", (scheme) => {
+    act(() => setAppearance(scheme));
+    render(
+      <ThemeInkProvider>
+        <Menu
+          label="Gym options"
+          title="Gym"
+          items={[
+            { label: "Rename", icon: "edit", onPress: () => {} },
+            { label: "Delete App", icon: "delete", destructive: true, onPress: () => {} },
+          ]}
+          testID="menu"
+        />
+      </ThemeInkProvider>,
+    );
+    const t = THEME[scheme];
+    const card = StyleSheet.flatten(screen.getByTestId("menu").props.style);
+    expect(card).toMatchObject({ backgroundColor: t.dark ? t.ink.surface : t.ink.bg, borderColor: t.ink.line });
   });
 });

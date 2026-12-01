@@ -31,22 +31,19 @@ import { PaletteRings } from "@/ui/PaletteRings";
 import { ShimmerBar, useShimmer } from "@/ui/SkeletonCard";
 import { Text } from "@/ui/Text";
 import {
-  COLORS,
   FONTS,
   ON_BAND,
   RINGS,
-  SECONDARY_TEXT,
   PREVIEW_BADGE,
   TICK_FILL,
-  TICK_RING,
   useLook,
+  useThemedStyles,
   useUpNextInk,
+  type ThemeLook,
 } from "@/ui/tokens";
 
 import type { RowViewModel, ViewLine } from "./preview";
 
-/** A late to-do's due badge: the red mixed a fifth toward the ink (`--c-over-ink`), on the grey (board v103). */
-const LATE = mixHex(COLORS.over, COLORS.ink, 0.8);
 /** The tick's pop and the fold's turn. */
 const POP_MS = 260;
 const TURN_MS = 200;
@@ -208,6 +205,7 @@ function Tick({ done, onTick, testID }: { done: boolean; onTick?: () => void; te
     was.current = done;
   }, [done, still, scale]);
   const popped = useAnimatedStyle(() => ({ transform: [{ scale: scale.get() }] }));
+  const themed = useThemedStyles(makeThemed);
   return (
     <Pressable
       accessibilityRole="checkbox"
@@ -218,7 +216,10 @@ function Tick({ done, onTick, testID }: { done: boolean; onTick?: () => void; te
       onPress={onTick}
       testID={`${testID}-tick`}
     >
-      <Animated.View style={[styles.tick, done ? styles.tickDone : null, popped]} testID={`${testID}-tick-ring`}>
+      <Animated.View
+        style={[styles.tick, themed.tickRing, done ? styles.tickDone : null, popped]}
+        testID={`${testID}-tick-ring`}
+      >
         {done ? <TickGlyph color={ON_BAND.white} /> : null}
       </Animated.View>
     </Pressable>
@@ -232,17 +233,23 @@ function Tick({ done, onTick, testID }: { done: boolean; onTick?: () => void; te
  */
 function Badge({ line, wash }: { line: ViewLine; wash?: PreviewWash }) {
   const { accentInk } = useLook();
+  const themed = useThemedStyles(makeThemed);
   const said = line.text.toLowerCase().includes(line.label.toLowerCase());
   return (
     <View
-      style={styles.badge}
+      style={[styles.badge, themed.badge]}
       accessible
       accessibilityLabel={said ? line.text : `${line.label}, ${line.text}`}
       testID={`preview-badge-${line.label}`}
     >
       <WashFill wash={wash} slot={`badge:${line.label}`} radius={PREVIEW_BADGE.pill.borderRadius} />
       <Text
-        style={[styles.badgeWords, line.late ? styles.badgeWordsLate : null, line.strong ? { color: accentInk } : null]}
+        style={[
+          styles.badgeWords,
+          themed.ink2,
+          line.late ? themed.late : null,
+          line.strong ? { color: accentInk } : null,
+        ]}
         numberOfLines={1}
         tabular
       >
@@ -260,6 +267,7 @@ export function MoreButton({ open, onPress, testID }: { open: boolean; onPress: 
     turn.set(still ? (open ? 1 : 0) : withTiming(open ? 1 : 0, { duration: TURN_MS, easing: EASE_OUT }));
   }, [open, still, turn]);
   const turned = useAnimatedStyle(() => ({ transform: [{ rotate: `${180 * turn.get()}deg` }] }));
+  const themed = useThemedStyles(makeThemed);
   return (
     <Pressable
       accessibilityRole="button"
@@ -269,9 +277,9 @@ export function MoreButton({ open, onPress, testID }: { open: boolean; onPress: 
       style={styles.more}
       testID={`${testID}-more`}
     >
-      <Text style={styles.moreWords}>{open ? "Show less" : "Show more"}</Text>
+      <Text style={[styles.moreWords, themed.ink2]}>{open ? "Show less" : "Show more"}</Text>
       <Animated.View style={turned}>
-        <ChevronDownGlyph color={COLORS.ink2} />
+        <ChevronDownGlyph color={themed.ink2.color} />
       </Animated.View>
     </Pressable>
   );
@@ -279,10 +287,11 @@ export function MoreButton({ open, onPress, testID }: { open: boolean; onPress: 
 
 /** What "Show more" folds, each "Label: words", easing in from 6 pt above. */
 export function MoreLines({ lines, testID }: { lines: readonly ViewLine[]; testID: string }) {
+  const themed = useThemedStyles(makeThemed);
   return (
     <Animated.View entering={MORE_IN} style={styles.extra} testID={`${testID}-extra`}>
       {lines.map((line) => (
-        <Text key={line.label} style={styles.extraWords} tabular testID={`preview-${line.label}`}>
+        <Text key={line.label} style={[styles.extraWords, themed.secondary]} tabular testID={`preview-${line.label}`}>
           {`${line.label}: ${line.text}`}
         </Text>
       ))}
@@ -319,6 +328,7 @@ export function RowPreview({
   testID?: string;
 }) {
   const card = useFloatCard();
+  const themed = useThemedStyles(makeThemed);
   const body = (
     <ScrollView
       style={styles.scroll}
@@ -330,12 +340,15 @@ export function RowPreview({
     >
       <View style={styles.titleRow}>
         {model.done !== null ? <Tick done={model.done} onTick={onTick} testID={testID} /> : null}
-        <Text style={[styles.title, model.done ? styles.titleDone : null]} testID={`${testID}-title`}>
+        <Text
+          style={[styles.title, themed.ink, model.done ? [styles.titleDone, themed.secondary] : null]}
+          testID={`${testID}-title`}
+        >
           {model.title}
         </Text>
         {model.amount ? (
           <Washed wash={wash} slot="amount" style={styles.amountBox}>
-            <Text style={styles.amount} tabular testID={`${testID}-amount`}>
+            <Text style={[styles.amount, themed.ink]} tabular testID={`${testID}-amount`}>
               {model.amount}
             </Text>
           </Washed>
@@ -344,7 +357,7 @@ export function RowPreview({
       {model.rows.map((line) => (
         <Text
           key={line.label}
-          style={[styles.words, line.late ? styles.badgeWordsLate : null]}
+          style={[styles.words, themed.ink2, line.late ? themed.late : null]}
           testID={`preview-${line.label}`}
         >
           {line.text}
@@ -468,9 +481,8 @@ const styles = StyleSheet.create({
     fontSize: 22,
     lineHeight: 28,
     letterSpacing: -0.3,
-    color: COLORS.ink,
   },
-  titleDone: { color: SECONDARY_TEXT, textDecorationLine: "line-through" },
+  titleDone: { textDecorationLine: "line-through" },
   amountBox: { flexShrink: 0 },
   amount: {
     flexShrink: 0,
@@ -478,7 +490,6 @@ const styles = StyleSheet.create({
     fontSize: 22,
     lineHeight: 28,
     letterSpacing: -0.3,
-    color: COLORS.ink,
   },
   // `.sv-head .tick`, the base `.tick`: 24 round, a 1.5 ring in `--tick-ring`; 2 down, on the title's line.
   tick: {
@@ -487,20 +498,18 @@ const styles = StyleSheet.create({
     marginTop: 2,
     borderRadius: 12,
     borderWidth: 1.5,
-    borderColor: TICK_RING,
     alignItems: "center",
     justifyContent: "center",
   },
   // `.tick[aria-pressed="true"]`: filled in `--c-spent`, To-do's orange under `.td-theme`, with a white tick.
   tickDone: { backgroundColor: TICK_FILL, borderColor: TICK_FILL },
   // `.sv-note` (board v103): plain words 16/22, 10 under the title (the grid's 14, 4 back).
-  words: { marginTop: -4, fontFamily: FONTS.regular, fontSize: 16, lineHeight: 22, color: COLORS.ink2 },
+  words: { marginTop: -4, fontFamily: FONTS.regular, fontSize: 16, lineHeight: 22 },
   // `.sv-badges`: 14 under what's above, 6 apart, wrapping.
   badges: { flexDirection: "row", flexWrap: "wrap", gap: 6 },
   // `#display .tbadge` (board v103): a 20 pt grey pill, 8 in; a late one keeps the grey, its words red.
   badge: PREVIEW_BADGE.pill,
   badgeWords: PREVIEW_BADGE.words,
-  badgeWordsLate: { color: LATE },
   // `.sv-more`: on the right, 44 high, 8 under the badges and the rest right under it (6 and 10 back from the grid's
   // 14). When it's last, its 10 below reaches 2 past the body's 8, which the scroll clips; the 6 of slop above keeps
   // the tap 48 high.
@@ -513,8 +522,20 @@ const styles = StyleSheet.create({
     marginTop: -6,
     marginBottom: -10,
   },
-  moreWords: { fontFamily: FONTS.medium, fontSize: 14, lineHeight: 20, color: COLORS.ink2 },
+  moreWords: { fontFamily: FONTS.medium, fontSize: 14, lineHeight: 20 },
   // `.sv-extra`: "Label: words", quiet, from the left, right under "Show more" (4 more back).
   extra: { gap: 4, marginTop: -4 },
-  extraWords: { fontFamily: FONTS.regular, fontSize: 15, lineHeight: 20, color: SECONDARY_TEXT },
+  extraWords: { fontFamily: FONTS.regular, fontSize: 15, lineHeight: 20 },
 });
+
+// Colour only, one set per scheme (useThemedStyles): the page's inks and grey under the band, the empty tick's ring, and
+// a late value's red (`--c-over-ink`: the red mixed a fifth toward the ink in light, the lighter red itself in dark).
+const makeThemed = (t: ThemeLook) =>
+  StyleSheet.create({
+    ink: { color: t.ink.ink },
+    ink2: { color: t.ink.ink2 },
+    secondary: { color: t.secondaryText },
+    tickRing: { borderColor: t.tickRing },
+    badge: { backgroundColor: t.ink.surface },
+    late: { color: t.dark ? t.over : mixHex(t.over, t.ink.ink, 0.8) },
+  });

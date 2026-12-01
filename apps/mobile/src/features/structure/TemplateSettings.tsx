@@ -225,11 +225,6 @@ export function TemplateSettings({
 }: {
   bundle: AppBundle;
   canEdit: boolean;
-  /**
-   * Unused since the Connections group went (board v88 on). AppPage still passes it; it can go there with its
-   * ConnectSheet, which nothing on a template's page opens any more.
-   */
-  onClaude?: () => void;
   /** Back to Data on `table`, after a save Data's "+" or pencil began. */
   onData?: (table: string) => void;
 }) {
