@@ -7,8 +7,10 @@
 //    Undo (4 s), which sends the values from before back (PATCH /api/records/:id). A change from a preview's mic lands
 //    on that preview, which redraws in place; one the dock mic heard opens that entry's preview over the page;
 //  - `change_locked` (a change aimed at a locked number: a commitment, the savings plan): nothing changed; the card goes
-//    and that number's own checked Change step opens with the new value filled in (LockedChange). Nothing changes
-//    until it is confirmed there.
+//    and that number's own checked Change step opens with what was heard filled in (LockedChange, lockedPrefill: the
+//    commitment found by its row's id, its amount, day and end, the plan's savings, and the pay month either starts
+//    from). Nothing changes until it is confirmed there. When nothing heard has a place there, the step opens anyway
+//    and a toast says what was heard.
 //
 // A refused change (`change_refused`) stays on its card, in amber, saying why (unsavedOf).
 import { useRouter } from "expo-router";
@@ -16,8 +18,10 @@ import { useCallback, useEffect } from "react";
 import { create } from "zustand";
 
 import { captureOutcome, type ChangedEntry } from "@storelah/shared/capture/held-reason";
-import { openChange } from "@storelah/shared/money/draft";
+import type { CommandFacts } from "@storelah/shared/money/commands";
+import { openChange, type ChangeOpening, type DraftCommitment } from "@storelah/shared/money/draft";
 import { nameKey } from "@storelah/shared/money/schedule";
+import type { MonthDay, Ymd } from "@storelah/shared/money/ymd";
 import type { TemplateEngine } from "@storelah/shared/templates/spec";
 
 import { changePath } from "@/features/numbers/open-change";
@@ -43,8 +47,10 @@ export const CHANGED = "Changed";
 /** Cards whose ending was acted on (by key), so a card drawn again never opens its sheet twice. */
 const acted = new Set<string>();
 
+/** A locked change to open, with the words it was heard in (said in a toast when none of it has a place there). */
+type Locked = { change: ChangedEntry; heard: string };
 /** What is open for an ending: the words "Where should this go?" asks about, a changed entry's preview, a locked change. */
-type Open = { where: string | null; opened: ChangedEntry | null; locked: ChangedEntry | null };
+type Open = { where: string | null; opened: ChangedEntry | null; locked: Locked | null };
 const NONE: Open = { where: null, opened: null, locked: null };
 export const useCaptureEndings = create<Open & { set: (patch: Partial<Open>) => void }>()((set) => ({
   ...NONE,
@@ -113,7 +119,7 @@ export function CaptureEndings({
         if (!card.recordId) set({ opened: c });
       } else {
         dismissCard(card.key, onDismiss);
-        set({ locked: view.changed! });
+        set({ locked: { change: view.changed!, heard: card.heard.trim() || view.transcript || view.capture.transcript || "" } });
       }
     }
   }, [cards, onDismiss, say, undo, set]);
@@ -122,7 +128,7 @@ export function CaptureEndings({
     <>
       {where !== null ? <WhereSheet words={where} onClose={() => set({ where: null })} /> : null}
       {opened ? <ChangedPreview change={opened} onClose={() => set({ opened: null })} /> : null}
-      {locked ? <LockedChange change={locked} onDone={() => set({ locked: null })} /> : null}
+      {locked ? <LockedChange change={locked.change} heard={locked.heard} onDone={() => set({ locked: null })} /> : null}
     </>
   );
 }
@@ -139,12 +145,54 @@ function ChangedPreview({ change, onClose }: { change: ChangedEntry; onClose: ()
   );
 }
 
+/** What a locked change fills in on its step (`filled` false: nothing heard has a place there). */
+export type LockedPrefill = { commits?: DraftCommitment[]; save?: number; when?: Ymd; filled: boolean };
+
+const isYmd = (v: unknown): v is Ymd => typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v);
+const monthDay = (v: unknown): MonthDay | null => {
+  if (v === "last") return "last";
+  const n = typeof v === "number" ? v : typeof v === "string" && /^\d{1,2}$/.test(v.trim()) ? Number(v) : NaN;
+  return Number.isInteger(n) && n >= 1 && n <= 31 ? n : null;
+};
+
+/**
+ * What a change heard for a locked number fills in on that number's Change step, over what the step opens on (`base`,
+ * openChange): for a commitment, the one whose row the change names (by its id, never its name: two rows of one name
+ * are one commitment), its new amount, day and end; for the plan, its new savings in RM (sen in the draft); and for
+ * either, the pay month the change starts from (`when`, the When wheel's first pick). Only what changed.
+ */
+export function lockedPrefill(change: ChangedEntry, facts: Pick<CommandFacts, "commitments">, base: ChangeOpening, pick: "commits" | "save"): LockedPrefill {
+  const after = change.after;
+  const when = isYmd(after.from) ? after.from : undefined;
+  if (pick === "save") {
+    const save = typeof after.save === "number" ? Math.round(after.save * 100) : undefined;
+    return { ...(save === undefined ? {} : { save }), ...(when ? { when } : {}), filled: save !== undefined || !!when };
+  }
+  const row = facts.commitments.find((r) => r.id === change.recordId);
+  const patch: Partial<DraftCommitment> = {};
+  if (typeof after.amount === "number") patch.amount = Math.round(after.amount * 100);
+  const day = monthDay(after.day);
+  if (day !== null) patch.day = day;
+  if ("until" in after && (after.until === null || isYmd(after.until))) patch.until = after.until;
+  const key = row ? nameKey(row.what) : null;
+  const found = !!key && base.commits.some((c) => nameKey(c.what) === key);
+  const changes = found && Object.keys(patch).length > 0;
+  return {
+    ...(changes ? { commits: base.commits.map((c) => (nameKey(c.what) === key ? { ...c, ...patch } : c)) } : {}),
+    ...(when && found ? { when } : {}),
+    filled: changes || (!!when && found),
+  };
+}
+
+/** What the toast says when nothing heard could be filled in: the words, so the person sees what to put in. */
+export const heardToast = (heard: string) => (heard ? `Heard “${heard}”. Fill it in here.` : "Fill in the change here.");
+
 /**
  * A change aimed at a locked number: that number's own Change step (as its Settings tile opens it, open-change.ts),
- * opened on the app's numbers with the new value filled in: a commitment's new amount, or the plan's new savings in
- * RM. The step's own checks and confirm do the rest; nothing changed before.
+ * opened on the app's numbers with what was heard filled in (lockedPrefill). The step's own checks and confirm do the
+ * rest; nothing changed before. When nothing heard has a place there, it opens all the same and says what was heard.
  */
-function LockedChange({ change, onDone }: { change: ChangedEntry; onDone: () => void }) {
+function LockedChange({ change, heard, onDone }: { change: ChangedEntry; heard: string; onDone: () => void }) {
   const router = useRouter();
   const bundle = useAppBundle(change.appSlug);
   const facts = useMoneyFacts(change.appSlug);
@@ -169,17 +217,9 @@ function LockedChange({ change, onDone }: { change: ChangedEntry; onDone: () => 
     const draft = useNumbersDraft.getState();
     const base = openChange(facts.data!);
     draft.open(change.appSlug, base, path);
-    const amount = change.after.amount;
-    if (pick === "commits" && typeof amount === "number") {
-      draft.set({
-        commits: base.commits.map((c) =>
-          nameKey(c.what) === nameKey(change.name) ? { ...c, amount: Math.round(amount * 100) } : c,
-        ),
-      });
-    }
-    // The Plan holds an amount (revision 10): the new savings, in ringgit as the table keeps them, into the draft in sen.
-    const save = change.after.save;
-    if (pick === "save" && typeof save === "number") draft.set({ save: Math.round(save * 100) });
+    const { filled, ...fill } = lockedPrefill(change, facts.data!, base, pick);
+    draft.set(fill);
+    if (!filled) say(heardToast(heard));
     router.push(LINKS.numbers(change.appSlug, path[0]));
     onDone();
     // Once, when both are here.

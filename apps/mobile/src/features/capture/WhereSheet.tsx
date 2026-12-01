@@ -50,6 +50,8 @@ export function WhereSheet({ words, onClose }: { words: string; onClose: () => v
     [list.data],
   );
   const [picked, setPicked] = useState<{ slug: string; table: string } | null>(null);
+  // Other words that fit no app (a later capture, the sheet still up): the choice again, never the last pick's form.
+  useEffect(() => setPicked(null), [words]);
   const notSaved = () => {
     say(NOT_SAVED);
     onClose();
@@ -77,7 +79,8 @@ export function WhereSheet({ words, onClose }: { words: string; onClose: () => v
 
 /**
  * The picked app's own add drawer, its first field holding the words, once its bundle is here (read again if it isn't);
- * a bundle that does not load goes back to the choice. Closed without a save: "Not saved".
+ * a bundle that does not load, or holds no such table any more, goes back to the choice (never a sheet left open with
+ * nothing drawn). Closed without a save: "Not saved".
  */
 function AddWith({
   slug,
@@ -100,7 +103,7 @@ function AddWith({
   const col = data?.collections.find((c) => c.key === table);
   const first = data ? tableDataOf(data.app.config)[table]?.add?.fields[0]?.field : undefined;
   const preset = useMemo(() => (first ? { [first]: words } : undefined), [first, words]);
-  const failed = bundle.isError && !data;
+  const failed = (bundle.isError && !data) || (!!data && !col);
   useEffect(() => {
     if (failed) onBack();
   }, [failed, onBack]);

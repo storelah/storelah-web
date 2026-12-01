@@ -3,7 +3,7 @@
 import { create } from "zustand";
 
 import type { ChangeOpening, DraftCommitment } from "@storelah/shared/money/draft";
-import type { MonthDay } from "@storelah/shared/money/ymd";
+import type { MonthDay, Ymd } from "@storelah/shared/money/ymd";
 
 type NumbersDraft = {
   slug: string | null;
@@ -18,11 +18,13 @@ type NumbersDraft = {
   day: MonthDay;
   /** The row "Fix this row" corrects. */
   fixId: string | null;
+  /** The date a change was heard to start from (a spoken change of a locked number): the When wheel opens on its pay month. */
+  when: Ymd | null;
   /** The screens of this change, for its steps. */
   path: readonly string[];
   open: (slug: string, base: ChangeOpening, path: readonly string[], fixId?: string) => void;
   forSource: (sourceId: string, day: MonthDay, path: readonly string[]) => void;
-  set: (patch: Partial<Pick<NumbersDraft, "commits" | "save" | "amount" | "day">>) => void;
+  set: (patch: Partial<Pick<NumbersDraft, "commits" | "save" | "amount" | "day" | "when">>) => void;
   reset: () => void;
 };
 
@@ -35,10 +37,11 @@ export const useNumbersDraft = create<NumbersDraft>()((set) => ({
   amount: 0,
   day: 1,
   fixId: null,
+  when: null,
   path: [],
   open: (slug, base, path, fixId) =>
-    set({ slug, base, commits: base.commits, save: base.save, path, sourceId: null, amount: 0, fixId: fixId ?? null }),
-  forSource: (sourceId, day, path) => set({ sourceId, day, path, fixId: null }),
+    set({ slug, base, commits: base.commits, save: base.save, path, sourceId: null, amount: 0, fixId: fixId ?? null, when: null }),
+  forSource: (sourceId, day, path) => set({ sourceId, day, path, fixId: null, when: null }),
   set: (patch) => set(patch),
-  reset: () => set({ slug: null, base: null, commits: [], save: 0, sourceId: null, amount: 0, path: [], fixId: null }),
+  reset: () => set({ slug: null, base: null, commits: [], save: 0, sourceId: null, amount: 0, path: [], fixId: null, when: null }),
 }));

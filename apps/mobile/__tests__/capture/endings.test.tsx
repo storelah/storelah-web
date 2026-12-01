@@ -8,7 +8,10 @@ import { SafeAreaProvider } from "react-native-safe-area-context";
 
 import type { CaptureCard } from "@storelah/shared/capture/queue-core";
 
-import { CaptureEndings, endingOf, resetCaptureEndings } from "@/features/capture/CaptureEndings";
+import type { ChangedEntry } from "@storelah/shared/capture/held-reason";
+import type { ChangeOpening } from "@storelah/shared/money/draft";
+
+import { CaptureEndings, endingOf, heardToast, lockedPrefill, resetCaptureEndings } from "@/features/capture/CaptureEndings";
 import { useChangeWash } from "@/features/capture/change-wash";
 import { NOT_SAVED } from "@/features/capture/WhereSheet";
 import { useFlowToast } from "@/features/numbers/FlowToast";
@@ -146,6 +149,15 @@ describe("Fits no app", () => {
     expect(useFlowToast.getState().message).toBe(NOT_SAVED);
   });
 
+  it("goes back to the choice when the picked app no longer has that table, never leaving nothing drawn", () => {
+    // To-do adds to its first list, "personal"; the bundle that came holds no such table.
+    render(<CaptureEndings cards={[noPlace()]} onDismiss={() => {}} />, { wrapper: Wrapper });
+    fireEvent.press(screen.getByRole("button", { name: "To-do" }));
+    expect(mockDrawer).not.toHaveBeenCalled();
+    expect(screen.getByText("Where should this go?")).toBeOnTheScreen();
+    expect(screen.getByRole("button", { name: "Expenses" })).toBeOnTheScreen();
+  });
+
   it("says nothing more once the form saved (the form says Saved itself)", () => {
     jest.useFakeTimers();
     render(<CaptureEndings cards={[noPlace()]} onDismiss={() => {}} />, { wrapper: Wrapper });
@@ -182,5 +194,51 @@ describe("a change made by voice", () => {
     expect(mockEntry).toHaveBeenCalled();
     expect((mockEntry.mock.calls.at(-1)![0] as { table: string; target: unknown }).table).toBe("expenses");
     expect((mockEntry.mock.calls.at(-1)![0] as { target: unknown }).target).toEqual({ kind: "row", id: "rec-1" });
+  });
+});
+
+describe("a change aimed at a locked number", () => {
+  const rent = { id: "row-rent", what: "Rent", amount: 75_000, day: 1, from: "2026-10-25", until: null };
+  const oldRent = { id: "row-rent-old", what: "rent", amount: 70_000, day: 1, from: "2026-01-25", until: "2026-10-24" };
+  const facts = { commitments: [oldRent, rent] } as unknown as Parameters<typeof lockedPrefill>[1];
+  const base: ChangeOpening = {
+    moneyIn: 330_000,
+    save: 25_400,
+    commits: [
+      { what: "Rent", amount: 75_000, day: 1, until: null },
+      { what: "Phone", amount: 10_000, day: 10, until: null },
+    ],
+  };
+  const heard = (after: Record<string, unknown>, recordId = "row-rent"): ChangedEntry => ({
+    recordId,
+    name: "House",
+    collectionId: "col-c",
+    table: "Commitments",
+    app: "Expenses",
+    appSlug: "expenses",
+    before: {},
+    after,
+    applied: false,
+  });
+
+  it("finds the commitment by its row's id, never its name, and fills in its amount, day and end", () => {
+    const fill = lockedPrefill(heard({ amount: 900, day: "5", until: "2027-03-24" }), facts, base, "commits");
+    expect(fill.filled).toBe(true);
+    expect(fill.commits).toEqual([
+      { what: "Rent", amount: 90_000, day: 5, until: "2027-03-24" },
+      { what: "Phone", amount: 10_000, day: 10, until: null },
+    ]);
+  });
+
+  it("opens its When on the pay month it was heard to start from", () => {
+    expect(lockedPrefill(heard({ amount: 900, from: "2026-12-25" }), facts, base, "commits")).toMatchObject({ when: "2026-12-25", filled: true });
+    expect(lockedPrefill(heard({ save: 600.5, from: "2027-01-25" }), facts, base, "save")).toEqual({ save: 60_050, when: "2027-01-25", filled: true });
+  });
+
+  it("fills in nothing for a row it can't find or a value with no place, and the toast says what was heard", () => {
+    expect(lockedPrefill(heard({ amount: 900 }, "row-gone"), facts, base, "commits")).toEqual({ filled: false });
+    expect(lockedPrefill(heard({ what: "Mortgage" }), facts, base, "commits")).toEqual({ filled: false });
+    expect(lockedPrefill(heard({ keep: 30 }), facts, base, "save")).toEqual({ filled: false });
+    expect(heardToast("my house payment is mortgage now")).toBe("Heard “my house payment is mortgage now”. Fill it in here.");
   });
 });

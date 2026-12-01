@@ -675,15 +675,20 @@ function FixCommitment({ slug, config, facts }: Body) {
 function When({ slug, config, facts }: Body) {
   const chrome = useChrome("when");
   const finish = useFinish(slug, config);
-  const { base, commits, save: saving, sourceId, amount, path, fixId } = useNumbersDraft();
+  const { base, commits, save: saving, sourceId, amount, path, fixId, when } = useNumbersDraft();
   const { send, error, sending } = useSend(slug);
   const savesHere = config.setup?.steps.find((s) => s.id === path[0])?.kind === "save";
   const kind: WheelFor = sourceId ? "money" : savesHere ? "plan" : "commitments";
   const wheel = useMemo(() => whenWheel(facts, kind), [facts, kind]);
   const next = currentPm(facts.state, facts.today) + 1;
-  // A fix opens on the row's own month.
+  // A fix opens on the row's own month; a spoken change on the month it was heard to start from, when the wheel has it.
   const fixing = fixId ? facts.plan.find((p) => p.id === fixId) : undefined;
-  const opensOn = fixing ? (pmOf(facts.state, fixing.from) ?? next) : next;
+  const heardPm = when ? pmOf(facts.state, when) : null;
+  const opensOn = fixing
+    ? (pmOf(facts.state, fixing.from) ?? next)
+    : heardPm !== null && wheel.some((o) => o.pm === heardPm)
+      ? heardPm
+      : next;
   const start = Math.max(
     0,
     wheel.findIndex((o) => o.pm === opensOn),
