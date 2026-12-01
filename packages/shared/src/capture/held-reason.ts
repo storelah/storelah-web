@@ -53,6 +53,10 @@ export const CHANGE_REFUSED = {
   unsaid: "Couldn't hear the new number. Say it again, or open it and change it.",
   /** The entry is gone, or no longer the person's. */
   gone: "That entry is no longer there.",
+  /** The table's write rule refuses it: an entry the app itself added (a salary row), which only the app changes. */
+  policy: "This one is kept by the app. Open it to see what can change.",
+  /** The new values break one of the table's rules (too long, not one of its choices, a negative amount). */
+  invalid: "That change doesn't fit this entry. Open it and change it there.",
 } as const;
 export type ChangeRefusal = keyof typeof CHANGE_REFUSED;
 /** A change aimed at a locked number (`change_locked`): nothing changed; the phone opens its Change step to confirm it. */
