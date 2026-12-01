@@ -278,6 +278,11 @@ describe("pgCaptureStore", { skip: pgUrl ? false : "set TEST_DATABASE_URL to a m
       assert.equal((await pgCaptureStore.claim(late.row.id, 0))?.createdAt.toISOString(), said.toISOString());
       const stale = await pgCaptureStore.findStale(new Date(Date.now() + 60_000), 500);
       assert.equal(stale.find((r) => r.id === late.row.id)?.createdAt.toISOString(), said.toISOString());
+      // The entry a preview's "Change by voice" changes is kept, so a claim and a resume change the same one.
+      const recordId = "5b0d3c1e-7a3f-4d55-9c1b-2f6e8a9b0c11";
+      const aimed = await pgCaptureStore.insert({ ...job({ tenantId: tenant.id, userId: null, clientKey: `chg-${Date.now()}` }), recordId });
+      assert.equal(aimed.row.recordId, recordId);
+      assert.equal((await pgCaptureStore.claim(aimed.row.id, 0))?.recordId, recordId);
       // Without one, it is dated on arrival.
       const before = Date.now();
       const fresh = await pgCaptureStore.insert(job({ tenantId: tenant.id, userId: null }));

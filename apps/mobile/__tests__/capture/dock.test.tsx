@@ -16,12 +16,14 @@ import { DockOrb, DockOverlay, DockProvider, type DockRecorder } from "@/feature
 import {
   JobCardStack,
   LATE_NOTE,
+  cardAppSlug,
   WAITING_NOTE,
   cardLabel,
   cardStatus,
   cardTitle,
 } from "@/features/capture/JobCardStack";
 import { DockVeil } from "@/features/capture/Veil";
+import { useFlowToast } from "@/features/numbers/FlowToast";
 import { askingForMicrophone, ensureMicrophone } from "@/features/capture/microphone";
 import { warmCapture } from "@/features/capture/transport";
 import { FINISH_MS, wavePoints } from "@/features/capture/progress";
@@ -535,6 +537,55 @@ describe("JobCardStack", () => {
     expect(cardStatus(card({ state: "filed" }))).toBe("Saved");
     expect(cardStatus(card({ state: "failed" }))).toBe("Couldn't save");
     expect(cardTitle(card({}))).toBe("“nasi lemak”");
+  });
+
+  it("a change says the table it changed, and never flies or glides into an app (round 76)", () => {
+    const change = {
+      recordId: "rec-1",
+      name: "Chicken rice",
+      collectionId: "c",
+      table: "Expenses",
+      app: "Expenses",
+      appSlug: "expenses",
+      before: { amount: 12 },
+      after: { amount: 15 },
+      applied: true,
+    };
+    const filed = card({
+      state: "filed",
+      result: { capture: { entries: [] }, changed: change } as unknown as CaptureCard["result"],
+    });
+    expect(cardStatus(filed)).toBe("Changed in Expenses");
+    expect(cardAppSlug(filed)).toBeNull();
+    expect(
+      cardAppSlug(
+        card({
+          stage: "saving",
+          stageDetail: { table: "Expenses", app: "Expenses", appSlug: "expenses" },
+          recordId: "rec-1",
+        }),
+      ),
+    ).toBeNull();
+  });
+
+  it("on Notifications a saved card fades where it is and a toast names where it went (round 75)", () => {
+    jest.useFakeTimers();
+    const onDismiss = jest.fn();
+    const saved = card({
+      key: "s",
+      state: "filed",
+      result: {
+        capture: { entries: [] },
+        collection: { label: "Personal", appSlug: "todo" },
+      } as unknown as CaptureCard["result"],
+    });
+    render(<JobCardStack cards={[saved]} onDismiss={onDismiss} stay />);
+    act(() => jest.advanceTimersByTime(FINISH_MS));
+    act(() => jest.advanceTimersByTime(FILED_REST_MS));
+    expect(useFlowToast.getState().message).toBe("Saved to Personal");
+    act(() => jest.advanceTimersByTime(1_000));
+    expect(onDismiss).toHaveBeenCalledWith("s");
+    useFlowToast.getState().clear();
   });
 
   it("says what a card waiting on the person needs, never that it failed", () => {

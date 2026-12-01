@@ -40,15 +40,33 @@ describe("followSlug", () => {
     expect(followSlug(card({ stage: "routed", stageDetail: routed }), 0, 1_000 + FOLLOW_WITHIN_MS + 1)).toBeNull();
   });
 
+  it("never follows a change (round 76): it runs to Saved where it is", () => {
+    expect(followSlug(card({ stage: "saving", stageDetail: routed, recordId: "rec-1" }), 0, 2_000)).toBeNull();
+    const changed = card({
+      state: "filed",
+      result: {
+        collection: { appSlug: "expenses" },
+        changed: { recordId: "rec-1" },
+      } as unknown as CaptureCard["result"],
+    });
+    expect(followSlug(changed, 0, 2_000)).toBeNull();
+  });
+
   it("has nothing to follow when the step names no app", () => {
     expect(followSlug(card({ stage: "routed", stageDetail: { table: "Personal" } }), 0, 2_000)).toBeNull();
   });
 });
 
 describe("bringHomeForward", () => {
-  const nav = (o: { index?: number; shellFocused?: boolean } = {}) => {
+  const nav = (o: { index?: number; shellFocused?: boolean; tab?: "apps" | "notifications" } = {}) => {
     const shell = { dispatch: jest.fn(), isFocused: () => o.shellFocused ?? true };
-    const tabs = { dispatch: jest.fn(), navigate: jest.fn(), getParent: () => shell };
+    const routes = [{ name: "apps" }, { name: "notifications" }];
+    const tabs = {
+      dispatch: jest.fn(),
+      navigate: jest.fn(),
+      getParent: () => shell,
+      getState: () => ({ index: o.tab === "notifications" ? 1 : 0, routes }),
+    };
     const home = { dispatch: jest.fn(), getState: () => ({ index: o.index ?? 0 }), getParent: () => tabs };
     return { home, tabs };
   };
@@ -67,11 +85,18 @@ describe("bringHomeForward", () => {
     expect(tabs.navigate).toHaveBeenCalledWith("apps");
   });
 
-  it("comes back from Notifications with nothing to pop", () => {
+  it("brings the Apps tab back with nothing to pop", () => {
     const { home, tabs } = nav({ index: 0 });
     expect(bringHomeForward(home, false)).toBe(true);
     expect(home.dispatch).not.toHaveBeenCalled();
     expect(tabs.navigate).toHaveBeenCalledWith("apps");
+  });
+
+  it("stays on Notifications (round 75): the capture said there stays there", () => {
+    const { home, tabs } = nav({ index: 1, tab: "notifications" });
+    expect(bringHomeForward(home, false)).toBe(false);
+    expect(home.dispatch).not.toHaveBeenCalled();
+    expect(tabs.navigate).not.toHaveBeenCalled();
   });
 
   it("stays put under a screen over the tabs (Settings, a sheet)", () => {

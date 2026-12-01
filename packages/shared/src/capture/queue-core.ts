@@ -54,6 +54,8 @@ export type CaptureCard = {
   createdAt: number;
   /** Reported on a later visit rather than live. */
   late?: boolean;
+  /** The entry it changes (a preview's "Change by voice"): it changes that entry's values, never adds one. */
+  recordId?: string;
 };
 
 export const CAPTURE_CHANGED = "capture:changed";
@@ -121,19 +123,22 @@ export function ownedStore(store: CaptureQueueDeps["store"], userId: string): Ca
 }
 
 export type SubmitEntry =
-  | { kind: "voice"; audio: { arrayBuffer(): Promise<ArrayBuffer>; type?: string }; appId?: string }
+  | { kind: "voice"; audio: { arrayBuffer(): Promise<ArrayBuffer>; type?: string }; appId?: string; recordId?: string }
   /** A recording already in a file (the phone app): the outbox keeps the file, never its bytes. */
-  | { kind: "voice"; file: { uri: string; type?: string }; appId?: string }
-  | { kind: "text"; text: string; appId?: string };
+  | { kind: "voice"; file: { uri: string; type?: string }; appId?: string; recordId?: string }
+  | { kind: "text"; text: string; appId?: string; recordId?: string };
 
 type Kind = CaptureCard["kind"];
 
 /** A voice entry as the outbox keeps it: the bytes themselves (web), or the file they are in (phone). */
 async function voiceEntry(entry: Extract<SubmitEntry, { kind: "voice" }>): Promise<NewEntry> {
-  if ("file" in entry) return { kind: "voice", audioUri: entry.file.uri, mime: entry.file.type || "audio/wav", appId: entry.appId };
-  return { kind: "voice", audio: await entry.audio.arrayBuffer(), mime: entry.audio.type || "audio/wav", appId: entry.appId };
+  const aimed = entry.recordId ? { recordId: entry.recordId } : {};
+  if ("file" in entry) return { kind: "voice", audioUri: entry.file.uri, mime: entry.file.type || "audio/wav", appId: entry.appId, ...aimed };
+  return { kind: "voice", audio: await entry.audio.arrayBuffer(), mime: entry.audio.type || "audio/wav", appId: entry.appId, ...aimed };
 }
 const EMPTY: CaptureCard[] = [];
+/** The entry an outbox item changes, onto its card (a card shown again after the app was closed). */
+const aimedAt = (item: Pick<OutboxItem, "recordId">) => (item.recordId ? { recordId: item.recordId } : {});
 const NO_PENDING: PendingRow[] = [];
 
 /** The steps from which an entry is in its table for good: routed, then the filling in and the save. */
@@ -405,7 +410,7 @@ export function createCaptureQueue(deps: CaptureQueueDeps) {
     async submit(entry: SubmitEntry) {
       const now = clock.now();
       const key = newKey(deps.randomBytes);
-      setCard(key, { kind: entry.kind, createdAt: now, heard: entry.kind === "text" ? entry.text : "", state: "sending" });
+      setCard(key, { kind: entry.kind, createdAt: now, heard: entry.kind === "text" ? entry.text : "", state: "sending", ...(entry.recordId ? { recordId: entry.recordId } : {}) });
       const body: NewEntry = entry.kind === "text" ? entry : await voiceEntry(entry);
       // Leased from the start, so a background sender woken below waits for this upload.
       const item = { ...newItem(body, key, now), leaseUntil: now + LEASE_MS };
@@ -431,19 +436,19 @@ export function createCaptureQueue(deps: CaptureQueueDeps) {
         } else if (item.state === "uploaded" && item.captureId) {
           // Already followed here: its follower reports it.
           if (following.has(item.key)) continue;
-          if (!shown) setCard(item.key, { kind: item.kind, createdAt: item.createdAt, heard: item.text ?? "", state: "thinking", late: true, captureId: item.captureId });
+          if (!shown) setCard(item.key, { kind: item.kind, createdAt: item.createdAt, heard: item.text ?? "", state: "thinking", late: true, captureId: item.captureId, ...aimedAt(item) });
           void follow(item.key, item.captureId, item.kind, item.createdAt);
         }
       }
       // Unsent entries go now, whatever retry delay they were waiting out; not those inside the server's Retry-After.
       for (const item of due(items, now, true)) {
         if (expired(item, now)) continue;
-        if (!cards.some((c) => c.key === item.key)) setCard(item.key, { kind: item.kind, createdAt: item.createdAt, heard: item.text ?? "", state: "sending", late: true });
+        if (!cards.some((c) => c.key === item.key)) setCard(item.key, { kind: item.kind, createdAt: item.createdAt, heard: item.text ?? "", state: "sending", late: true, ...aimedAt(item) });
         void upload(item);
       }
       for (const item of heldBack(items, now)) {
         if (expired(item, now) || uploading.has(item.key)) continue;
-        if (!cards.some((c) => c.key === item.key)) setCard(item.key, { kind: item.kind, createdAt: item.createdAt, heard: item.text ?? "", state: "sending", waiting: "limited", error: item.error, late: true });
+        if (!cards.some((c) => c.key === item.key)) setCard(item.key, { kind: item.kind, createdAt: item.createdAt, heard: item.text ?? "", state: "sending", waiting: "limited", error: item.error, late: true, ...aimedAt(item) });
         void upload(item);
       }
     },

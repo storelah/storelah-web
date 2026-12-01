@@ -158,7 +158,8 @@ function useSend(slug: string) {
   return { send, error, sending: numbers.isPending };
 }
 
-function PickRow({
+/** A `.picks` row: its title (and a line under it), and a chevron or a plus. Also "Where should this go?"'s rows. */
+export function PickRow({
   title,
   sub,
   onPress,
