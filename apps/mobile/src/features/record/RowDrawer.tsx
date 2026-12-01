@@ -32,6 +32,8 @@ import {
   type TemplateSetup,
 } from "@storelah/shared/templates/spec";
 
+import { ChangeByVoiceLayer } from "@/features/capture/ChangeByVoice";
+import { previewWash, useChangeMark } from "@/features/capture/change-wash";
 import { FlowToast, useFlowToast } from "@/features/numbers/FlowToast";
 import {
   AmountField,
@@ -82,6 +84,8 @@ function lockedTableOf(col: Collection, engine: TemplateEngine | undefined): Loc
 const fieldOf = (col: Collection, key: string) => col.fields.find((f) => f.key === key) as TableField | undefined;
 /** The most letters a text field takes, unless its form says otherwise. */
 const TEXT_MAX = 32;
+/** The most letters this form's text field takes. */
+const textMax = (f: { max?: unknown }) => (typeof f.max === "number" ? f.max : TEXT_MAX);
 /** When a row last changed, said relative to `now` (R44 §3): "5 min ago", "Yesterday, 8:17 pm". */
 const lastEdited = (row: TableRow, now: number) => (row.updatedAt ? relativeTime(row.updatedAt, now) : "");
 
@@ -331,6 +335,8 @@ function RowSheet({
     setEditing(on);
   };
   const [more, setMore] = useState(false);
+  // What a spoken change of this entry just moved, washed once on its preview (B3).
+  const changeMark = useChangeMark(id);
   const locked = lockedTableOf(col, config?.engine);
   const view = locked ? undefined : data.view;
   const tick = useToggleDone(col, view?.tick, onDone);
@@ -421,6 +427,15 @@ function RowSheet({
     edit(false);
   };
   const model = rowView(view, row, { fields: col.fields as TableField[], app, table: col.label, today, now });
+  const wash = changeMark
+    ? previewWash(changeMark, model, (before) =>
+        rowView(
+          view,
+          { ...row, data: { ...row.data, ...before } },
+          { fields: col.fields as TableField[], app, table: col.label, today, now },
+        ),
+      )
+    : undefined;
   // The preview floats, a card grown out of the row that was tapped; Edit turns that card into its form in place, fading
   // in (board v93, rounds 47, 48 and 58: no drawer), and while it's edited neither the dimmed page nor a swipe closes it.
   return (
@@ -454,9 +469,13 @@ function RowSheet({
             onClose={onClose}
             onEdit={canEdit ? () => edit(true) : undefined}
             onTick={canEdit && view.tick ? () => tick(row) : undefined}
+            voice={canEdit && col.key !== config?.engine?.tables.moneyIn ? row.id : undefined}
+            wash={wash}
           />
         </Animated.View>
       )}
+      {/* "Change by voice": its recording's waveform and its capture card, over this sheet (B3). */}
+      <ChangeByVoiceLayer recordId={row.id} />
       {/* What a save says shows over the sheet it lands back on; the page's own toast reads it out. */}
       <FlowToast announce={false} />
     </DrawerShell>
@@ -659,6 +678,9 @@ export function useEntryForm({
         if (floor && value < floor) return { field: f.field, text: `Pick ${dayMonth(floor)} or later.` };
       } else if (field?.type === "text" && f.field !== when?.time && !f.lines && !value.trim()) {
         return { field: f.field, text: f.empty ?? "Say what it was." };
+      } else if (field?.type === "text" && !f.lines && value.trim().length > textMax(f)) {
+        // Words filled in from what was said ("Where should this go?") may run past the field: said here, never cut.
+        return { field: f.field, text: `Keep it to ${textMax(f)} characters.` };
       }
     }
     for (const key of extra) {
@@ -841,7 +863,8 @@ function EntrySheet(props: EntryFormProps) {
         <FilledInput
           value={value}
           onChangeText={(next) => set(f.field, next)}
-          maxLength={typeof f.max === "number" ? f.max : TEXT_MAX}
+          // Never shorter than what it was filled with (B3: a sentence said), so nothing is cut; Save says it's too long.
+          maxLength={Math.max(textMax(f), value.length)}
           placeholder={f.placeholder}
           autoComplete="off"
           // A new row starts typing. An opened one is often only being read, so its keyboard waits for a tap.

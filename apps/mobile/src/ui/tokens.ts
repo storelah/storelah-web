@@ -1,13 +1,14 @@
 // The native binding of the design tokens (04-DESIGN-SYSTEM.md). Values come from @storelah/shared (the web's
 // tokens.css mirror); this is the only file in the app allowed to hold colour literals.
 import { createContext, createElement, useContext, useMemo, type ReactNode } from "react";
-import { useColorScheme } from "react-native";
 
 import { ON_COLOR_SHADE_ALPHA, SHADE_MIX, onColorTokens } from "@storelah/shared/render/color-card";
 import { heatMix } from "@storelah/shared/render/heat-scale";
 import { mixHex } from "@storelah/shared/theme/chart";
 import { contrast, resolveThemeTokens, type AppTheme, type ThemeTokens } from "@storelah/shared/theme/palettes";
 import { COLORS, MOTION, RADII } from "@storelah/shared/theme/tokens";
+
+import { useScheme, type Scheme } from "./appearance";
 
 export { COLORS, MOTION, RADII };
 export type { ColorToken, RadiusToken } from "@storelah/shared/theme/tokens";
@@ -43,6 +44,8 @@ export const FONTS = {
   regular: "Geist-Regular",
   medium: "Geist-Medium",
   semibold: "Geist-SemiBold",
+  /** Page titles and an app band's name only (board round 60 S7: "700 only on the two title roles"). */
+  bold: "Geist-Bold",
   mono: "GeistMono-Regular",
   monoMedium: "GeistMono-Medium",
 } as const;
@@ -82,9 +85,9 @@ export const TEXT = {
   sectionTitle: { fontFamily: FONTS.medium, fontSize: 26, lineHeight: 32, letterSpacing: -0.3 },
   /**
    * A top-level screen's title (Home, Notifications, an app's page, Templates; round 39 `.t-display`): iOS's Large Title,
-   * 34/41. "Bold" in Geist's heaviest embedded weight: the board loads Geist up to 600 too.
+   * 34/41, Geist Bold (board v103 `.t-display` 700).
    */
-  largeTitle: { fontFamily: FONTS.semibold, fontSize: 34, lineHeight: 41, letterSpacing: -0.6 },
+  largeTitle: { fontFamily: FONTS.bold, fontSize: 34, lineHeight: 41, letterSpacing: -0.6 },
   // The board's design system (rounds 60 to 67). Added beside the roles above, which keep their values so screens not
   // yet ported don't move. A row's title is `body` (16/22 Regular).
   /** A badge's words (the app badge, a poster's name pill): 12/16 Medium. */
@@ -293,6 +296,8 @@ export const PLACEHOLDER = readableText(COLORS.ink3);
 export function textColor(tone: Tone, theme: ThemeTokens, ink: Ink = BASE_INK, increaseContrast = false): string {
   const stepped = increaseContrast && tone === "ink3" ? "ink2" : increaseContrast && tone === "ink2" ? "ink" : tone;
   const color = toneColor(stepped, theme, ink);
+  // The dark page's ink3 is the icons' grey; its words take the board's lighter --ink-3 (#93939c), 6.1:1 on the page.
+  if (ink === PAGE_DARK_INK) return stepped === "ink3" ? THEME.dark.secondaryText : color;
   if (ink !== BASE_INK || stepped === "accentInk" || stepped === "onStrong") return color;
   return readableText(color);
 }
@@ -376,12 +381,10 @@ export const VEIL = {
 export type Schemed<T> = { light: T; dark: T };
 
 /**
- * The look for the system's appearance. The app is drawn light today (app.config.ts `userInterfaceStyle: "light"`), so
- * this gives the light look until that changes; what has a dark look (the dock, the capture card, the mic's drawer)
- * follows on its own then.
+ * The look for the app's scheme: Settings' Appearance, or the phone's own with System (ui/appearance.ts useScheme).
  */
 export function useSchemed<T>(look: Schemed<T>): T {
-  return useColorScheme() === "dark" ? look.dark : look.light;
+  return useScheme() === "dark" ? look.dark : look.light;
 }
 
 /**
@@ -1190,7 +1193,11 @@ export function LookProvider({ look, children }: { look: AppLook; children: Reac
 
 /** Whether `ink` is the dark band's: for the few looks no ink token carries (a scroll indicator, the keyboard). */
 export const onDark = (ink: Ink): boolean =>
-  ink === DARK_INK || ink === PAPER_INK || ink === TODO_PAPER_INK || ink === EXPENSES_PAPER_INK;
+  ink === DARK_INK ||
+  ink === PAGE_DARK_INK ||
+  ink === PAPER_INK ||
+  ink === TODO_PAPER_INK ||
+  ink === EXPENSES_PAPER_INK;
 
 /**
  * The neutrals a control (a button, a choice chip, an input) is drawn with where `ink` is: the band's on a dark ground
@@ -1223,6 +1230,7 @@ const CARD_DARK: CardLook = { fill: HOME.card, line: HOME.hairline, shadow: unde
 
 /** How a Card is drawn where `ink` is: the page's white card, or the band's grey one. */
 export function cardLook(ink: Ink): CardLook {
+  if (ink === PAGE_DARK_INK) return PAGE_DARK_CARD;
   return onDark(ink) ? CARD_DARK : CARD_LIGHT;
 }
 
@@ -1453,3 +1461,170 @@ export const PREVIEW_BADGE = {
 
 /** Data's "+" and pencil (board v103 `.addfab`): lifted on a soft shadow in the brand's blue. */
 export const DATA_ADD_SHADOW = "0 2px 8px rgba(24, 90, 255, 0.22)";
+
+/**
+ * The wash a row gets as it lands or changes (board `.spot`): the look's colour at 18%, held for 40% of 2.1 s, then
+ * faded; 1.6 s still under Reduce Motion. Recently added's new row (features/home/RecentlyAdded.tsx) and a spoken
+ * change's values (features/capture/change-wash.tsx) both wash this way.
+ */
+export const ROW_WASH = { share: 0.18, ms: 2_100, hold: 0.4, reducedMs: 1_600 } as const;
+
+// v102 port: b4
+// Dark mode (board v103's dark `:root`, picked in Settings › Appearance, ui/appearance.ts). The page's neutrals in dark,
+// one theme look per scheme for the light-only constants above, the hook every screen reads them through, and the root
+// provider that hands the right neutrals to useInk(). The template palettes (Home's posters, the app bands, Expenses'
+// cyan, To-do's orange) are the same in both schemes, so they have no twin here.
+
+/** The page's neutrals in dark (board `--bg`, `--surface`, `--surface-2`, `--line`, `--line-strong`, `--ink` to `--ink-3i`). */
+export const PAGE_DARK_INK: Ink = {
+  bg: "#121214",
+  surface: "#1f1f22",
+  surface2: "#2c2c30",
+  line: "#2c2c31",
+  lineStrong: "#3d3d43",
+  ink: "#f4f4f5",
+  ink2: "#b6b6bd",
+  /** Icons and hints (`--ink-3i`); words in it are drawn in THEME.dark.secondaryText (textColor). */
+  ink3: "#7d7d87",
+  /** `--c-left` */
+  ok: "#22b582",
+  warn: "#fbbf24",
+  /** `--c-over` */
+  bad: "#f87171",
+};
+
+/** A Card on the dark page: the board's raised `--surface` with its hairline, no shadow (none shows on the dark page). */
+const PAGE_DARK_CARD: CardLook = {
+  fill: PAGE_DARK_INK.surface,
+  line: PAGE_DARK_INK.line,
+  shadow: undefined,
+  inset: PAGE_DARK_INK.surface2,
+};
+
+/**
+ * Everything a screen draws that differs by scheme, beyond the neutrals in `ink`: each light-only constant above with
+ * its dark twin from the board. Read it with useTheme() (or useThemedStyles), never the light constant, in a screen
+ * that is drawn in both.
+ */
+export type ThemeLook = {
+  scheme: Scheme;
+  dark: boolean;
+  /** The page's neutrals (what useInk() gives under ThemeInkProvider). */
+  ink: Ink;
+  /** Secondary words (`--ink-3`): SECONDARY_TEXT in light. */
+  secondaryText: string;
+  /** An input's placeholder: PLACEHOLDER in light. */
+  placeholder: string;
+  /** The brand fill (`--brand`), the same in both. */
+  brand: string;
+  /** Brand-coloured words and links (`--brand-ink`): #185aff is 3.5:1 on the dark page, so dark lifts it. */
+  brandInk: string;
+  /** `--brand-tint` */
+  brandTint: string;
+  /** Over plan, late (`--c-over`). */
+  over: string;
+  /** All is well (`--c-left`): OK_DOT in light. */
+  left: string;
+  /** What dims the page behind a sheet (`--scrim`): SCRIM in light. */
+  scrim: string;
+  /** A bar over a scrolling page (`--bar-glass`): BAR_GLASS in light. */
+  barGlass: string;
+  /** The template page's little phone (`--frame`): PREVIEW_FRAME in light. */
+  frame: string;
+  /** The wash on something new (`--new`). */
+  newWash: string;
+  /** A skeleton's block and its moving light (`--sk`, `--sk-hi`). */
+  skeleton: { fill: string; hi: string };
+  /** An empty tick's ring (`--tick-ring`): TICK_RING in light. */
+  tickRing: string;
+  /** A glass button's fill and pressed fill (`--glass-fill`, `--glass-on`). */
+  glassFill: string;
+  glassOn: string;
+  /** The toast's Undo (`--toast-accent`): TOAST_ACCENT in light. */
+  toastAccent: string;
+  /** The page faded in behind the dock (PAGE_DOCK_FADE) and a list's foot under it (PAGE_EDGE). */
+  dockFade: string;
+  pageEdge: string;
+  /** The status bar's words over the page, and the keyboard's look. */
+  statusBar: "dark" | "light";
+  keyboard: "light" | "dark";
+};
+
+const edgeTo = (rgb: string, hex: string) =>
+  `linear-gradient(to bottom, rgba(${rgb}, 0) 0%, rgba(${rgb}, 0.14) 12%, rgba(${rgb}, 0.45) 25%, rgba(${rgb}, 0.8) 45%, rgba(${rgb}, 0.96) 70%, ${hex} 100%)`;
+
+export const THEME: Schemed<ThemeLook> = {
+  light: {
+    scheme: "light",
+    dark: false,
+    ink: BASE_INK,
+    secondaryText: SECONDARY_TEXT,
+    placeholder: PLACEHOLDER,
+    brand: COLORS.brand,
+    brandInk: COLORS.brand,
+    brandTint: COLORS.brandTint,
+    over: COLORS.over,
+    left: OK_DOT,
+    scrim: SCRIM,
+    barGlass: BAR_GLASS,
+    frame: PREVIEW_FRAME,
+    newWash: COLORS.new,
+    skeleton: { fill: "#ececef", hi: "#f7f7f9" },
+    tickRing: TICK_RING,
+    glassFill: "rgba(118, 118, 128, 0.12)",
+    glassOn: "rgba(118, 118, 128, 0.24)",
+    toastAccent: TOAST_ACCENT,
+    dockFade: PAGE_DOCK_FADE,
+    pageEdge: PAGE_EDGE,
+    statusBar: "dark",
+    keyboard: "light",
+  },
+  dark: {
+    scheme: "dark",
+    dark: true,
+    ink: PAGE_DARK_INK,
+    secondaryText: "#93939c",
+    placeholder: "#93939c",
+    brand: COLORS.brand,
+    brandInk: "#6b97ff",
+    brandTint: "#16234a",
+    over: "#f87171",
+    left: "#22b582",
+    scrim: "rgba(0, 0, 0, 0.55)",
+    barGlass: "rgba(18, 18, 20, 0.86)",
+    frame: "#2a2a2f",
+    newWash: "#3a3114",
+    skeleton: { fill: "#34343a", hi: "#414148" },
+    tickRing: "#5a5a63",
+    glassFill: "rgba(118, 118, 128, 0.24)",
+    glassOn: "rgba(118, 118, 128, 0.36)",
+    toastAccent: COLORS.brand,
+    dockFade: "linear-gradient(to bottom, rgba(18, 18, 20, 0) 0%, #121214 100%)",
+    pageEdge: edgeTo("18, 18, 20", "#121214"),
+    statusBar: "light",
+    keyboard: "dark",
+  },
+};
+
+/** The theme look for the app's scheme (Settings › Appearance, or the phone's with System). */
+export function useTheme(): ThemeLook {
+  return THEME[useScheme()];
+}
+
+/**
+ * Styles built from the theme, made once per scheme: the theme-aware stand-in for a module-level StyleSheet.create.
+ * `make` must be a module-level function (not a closure over props), so the memo holds.
+ */
+export function useThemedStyles<T>(make: (theme: ThemeLook) => T): T {
+  const theme = useTheme();
+  return useMemo(() => make(theme), [make, theme]);
+}
+
+/**
+ * The root's neutrals (app/_layout.tsx): the page's light ones or PAGE_DARK_INK, so useInk() and every primitive on it
+ * (Text, Screen, Card, ListRow, the controls) follow the scheme. Colour cards, the band and the papers still re-declare
+ * their own below it.
+ */
+export function ThemeInkProvider({ children }: { children: ReactNode }) {
+  return createElement(InkContext.Provider, { value: useTheme().ink }, children);
+}

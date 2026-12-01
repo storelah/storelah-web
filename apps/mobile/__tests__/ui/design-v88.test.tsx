@@ -53,7 +53,11 @@ describe("the type roles (rounds 60 to 67)", () => {
   it("keeps the old roles as they were, so screens not yet ported don't move", () => {
     expect(TEXT.body).toEqual({ fontFamily: FONTS.regular, fontSize: 16, lineHeight: 22 });
     expect(TEXT.title).toEqual({ fontFamily: FONTS.semibold, fontSize: 24, lineHeight: 30, letterSpacing: -0.48 });
-    expect(TEXT.largeTitle).toEqual({ fontFamily: FONTS.semibold, fontSize: 34, lineHeight: 41, letterSpacing: -0.6 });
+  });
+
+  it("draws page titles in Geist Bold, the one 700 role (board v103 .t-display, .aname, .tpl-t)", () => {
+    expect(FONTS.bold).toBe("Geist-Bold");
+    expect(TEXT.largeTitle).toEqual({ fontFamily: FONTS.bold, fontSize: 34, lineHeight: 41, letterSpacing: -0.6 });
   });
 });
 

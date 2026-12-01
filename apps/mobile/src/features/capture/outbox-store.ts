@@ -28,6 +28,7 @@ CREATE TABLE IF NOT EXISTS outbox (
   audio_uri TEXT,
   mime TEXT,
   app_id TEXT,
+  record_id TEXT,
   created_at INTEGER NOT NULL,
   state TEXT NOT NULL,
   attempts INTEGER NOT NULL,
@@ -39,6 +40,15 @@ CREATE TABLE IF NOT EXISTS outbox (
   PRIMARY KEY (user_id, key)
 );`;
 
+/**
+ * Columns added since the table was first made: an install whose table is older gains them in place when the database
+ * opens (SQLite's ADD COLUMN keeps its rows, each reading null there). Never dropped or renamed.
+ */
+const ADDED_COLUMNS: readonly (readonly [name: string, type: string])[] = [
+  // The entry a recording changes (a preview's "Change by voice", round 76).
+  ["record_id", "TEXT"],
+];
+
 type Row = {
   user_id: string;
   key: string;
@@ -47,6 +57,7 @@ type Row = {
   audio_uri: string | null;
   mime: string | null;
   app_id: string | null;
+  record_id?: string | null;
   created_at: number;
   state: string;
   attempts: number;
@@ -76,6 +87,11 @@ function database(): Promise<SQLiteDatabase> {
   if (!db) {
     const opening = openDatabaseAsync(OUTBOX_DB_NAME).then(async (conn) => {
       await conn.execAsync(SCHEMA);
+      const columns = (await conn.getAllAsync<{ name: string }>("PRAGMA table_info(outbox)")) ?? [];
+      for (const [name, type] of ADDED_COLUMNS) {
+        if (!columns.some((c) => c.name === name))
+          await conn.execAsync(`ALTER TABLE outbox ADD COLUMN ${name} ${type}`);
+      }
       return conn;
     });
     opening.catch(() => {
@@ -153,6 +169,7 @@ function fromRow(r: Row): OutboxItem | null {
     audioUri: located(r.audio_uri),
     mime: opt(r.mime),
     appId: opt(r.app_id),
+    recordId: opt(r.record_id ?? null),
     createdAt: r.created_at,
     state: r.state as OutboxState,
     attempts: r.attempts,
@@ -169,9 +186,9 @@ const rowsOf = (rows: Row[]) => rows.map(fromRow).filter((i): i is OutboxItem =>
 /** Writes the whole item (insert or replace). Bytes never go in: a recording is its file. */
 function write(conn: SQLiteDatabase, userId: string, i: OutboxItem) {
   return conn.runAsync(
-    `INSERT OR REPLACE INTO outbox (user_id, key, kind, text, audio_uri, mime, app_id, created_at, state, attempts,
-       next_attempt_at, limited_until, lease_until, capture_id, error)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    `INSERT OR REPLACE INTO outbox (user_id, key, kind, text, audio_uri, mime, app_id, record_id, created_at, state,
+       attempts, next_attempt_at, limited_until, lease_until, capture_id, error)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     userId,
     i.key,
     i.kind,
@@ -179,6 +196,7 @@ function write(conn: SQLiteDatabase, userId: string, i: OutboxItem) {
     storedPath(i.audioUri),
     i.mime ?? null,
     i.appId ?? null,
+    i.recordId ?? null,
     i.createdAt,
     i.state,
     i.attempts,

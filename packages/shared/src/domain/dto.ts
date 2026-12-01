@@ -11,7 +11,7 @@ import type {
   UserRole,
   WritePolicy,
 } from "./enums";
-import type { CaptureOutcome } from "../capture/held-reason";
+import type { CaptureOutcome, ChangedEntry } from "../capture/held-reason";
 
 /** An ISO 8601 timestamp, as JSON carries a Date. */
 export type IsoString = string;
@@ -169,8 +169,10 @@ export type CaptureResponse = {
   places?: HeldPlaceOption[];
   /** What was heard, as soon as speech-to-text returned it (the typed text for a typed entry); null before. */
   transcript?: string | null;
-  /** How it ended past its status, when that says more: `edit_refused` when the mic refused a change (the mic only adds). */
+  /** How it ended past its status, when that says more (held-reason.ts captureOutcome): `changed`, `no_place`, … */
   outcome?: CaptureOutcome | null;
+  /** The entry a spoken change made (`changed`) or proposed (`change_locked`), its values before and after. */
+  changed?: ChangedEntry | null;
 };
 
 /** One quota's use this week (src/lib/rate-limit-core.ts QuotaUsage). `limit` 0 means no quota. */

@@ -93,3 +93,17 @@ test("stages: the card names each step in words, with the table once it is known
   assert.equal(stepLabel("saving"), "Saving…");
   assert.equal(stepLabel(null), "Saving…");
 });
+
+test("stages: a spoken change is understood, then saved to its entry's table, never routed or filled in", () => {
+  const change = { table: "Expenses", app: "Expenses", applied: true };
+  assert.deepEqual(
+    stagePlan({ transcribed: true, table: null, llm: false, saves: true, change }).map((s) => [s.stage, s.detail?.table ?? null]),
+    [
+      ["transcribing", null],
+      ["understanding", null],
+      ["saving", "Expenses"],
+    ],
+  );
+  // Refused or aimed at a locked number: it stops after understanding (the card never says Saving).
+  assert.deepEqual(stagePlan({ transcribed: false, table: null, llm: false, saves: false, change: { ...change, applied: false } }).map((s) => s.stage), ["understanding"]);
+});

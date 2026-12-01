@@ -2,8 +2,6 @@
 // used because these are small flags read during render. A value that will not parse reads as missing.
 import { Storage } from "expo-sqlite/kv-store";
 
-import type { BrowserSpeechSettings } from "@storelah/shared/capture/speech";
-
 type KvSchema = {
   "storelah:onboarded": boolean;
   /** Who gave the AI processing consent on this device, and when (ISO). Consent is personal, so it is per user. */
@@ -11,15 +9,26 @@ type KvSchema = {
   /** ISO time of the last visit to Notifications (unread badge). */
   "storelah:logsVisit": string;
   "storelah:buildModel": string;
-  /** The voice session's speech settings: a voice per language and the echo guard (shared BrowserSpeechSettings). */
-  "storelah:voiceSpeech": BrowserSpeechSettings;
   /** Up next's items a reminder hides, each key until when (ms since the epoch). */
   "storelah:upNextHidden": Record<string, number>;
   /** The apps Home's messages leave out ("Show items from"), by slug. */
   "storelah:upNextOff": Record<string, true>;
+  /** Settings › Appearance (ui/appearance.ts): per device, kept on sign-out. */
+  "storelah:appearance": "system" | "light" | "dark";
 };
 
 export type KvKey = keyof KvSchema;
+
+/**
+ * Keys an older build wrote that nothing reads any more: "storelah:voiceSpeech" (the retired Voice screen's speech
+ * settings). Dropped once at start-up (app/_layout.tsx), so an old install doesn't keep them.
+ */
+const RETIRED_KEYS = ["storelah:voiceSpeech"] as const;
+
+/** Removes RETIRED_KEYS. Safe to call on every launch: removing a missing key does nothing. */
+export function dropRetiredKeys(): void {
+  for (const key of RETIRED_KEYS) Storage.removeItemSync(key);
+}
 
 export const kv = {
   get<K extends KvKey>(key: K): KvSchema[K] | null {

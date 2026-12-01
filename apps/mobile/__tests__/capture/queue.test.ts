@@ -95,6 +95,40 @@ describe("outbox store (sqlite)", () => {
     expect(await s.all()).toEqual([full]);
   });
 
+  it("keeps the entry a recording changes, and gives an older install's table that column in place", async () => {
+    // An install from before "Change by voice": its table has no record_id, and holds an entry still to send.
+    const old = await sqliteMock.openDatabaseAsync(OUTBOX_DB_NAME);
+    await old.execAsync(`CREATE TABLE outbox (user_id TEXT NOT NULL, key TEXT NOT NULL, kind TEXT NOT NULL, text TEXT,
+      audio_uri TEXT, mime TEXT, app_id TEXT, created_at INTEGER NOT NULL, state TEXT NOT NULL, attempts INTEGER NOT NULL,
+      next_attempt_at INTEGER NOT NULL, limited_until INTEGER, lease_until INTEGER NOT NULL, capture_id TEXT, error TEXT,
+      PRIMARY KEY (user_id, key))`);
+    await old.runAsync(
+      "INSERT INTO outbox (user_id, key, kind, text, created_at, state, attempts, next_attempt_at, lease_until) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+      "user-a",
+      "k0",
+      "text",
+      "nasi lemak",
+      1,
+      "pending",
+      0,
+      1,
+      0,
+    );
+    const s = createOutboxStore("user-a");
+    expect(await s.all()).toEqual([item("k0")]);
+    await s.put(
+      item("k1", {
+        kind: "voice",
+        text: undefined,
+        audioUri: "file:///docs/change.wav",
+        mime: "audio/wav",
+        recordId: "rec-1",
+      }),
+    );
+    expect((await s.all())[1].recordId).toBe("rec-1");
+    expect(rawRows().map((r) => r.record_id)).toEqual([null, "rec-1"]);
+  });
+
   it("never writes audio bytes", async () => {
     const s = createOutboxStore("user-a");
     await s.put(item("k1", { kind: "voice", text: undefined, audio: new ArrayBuffer(8), mime: "audio/wav" }));
@@ -413,6 +447,13 @@ describe("uploadCapture (a recording)", () => {
       "x-client": "ios",
       cookie: "better-auth.session_token=abc",
     });
+  });
+
+  it("sends the entry a preview's mic changes as a recordId field", async () => {
+    fsMock.uploadAsync.mockResolvedValueOnce({ status: 202, body: '{"captureId":"c8"}', headers: {} });
+    await uploadCapture(voice({ recordId: "rec-1" }));
+    const options = fsMock.uploadAsync.mock.calls[0][2] as FileSystem.UploadOptionsMultipart;
+    expect(options.parameters).toEqual({ key: "key-12345", recordId: "rec-1", recordedAt: "1970-01-01T00:00:00.001Z" });
   });
 
   it("leaves appId out without an app and reads the capture id from the answer", async () => {

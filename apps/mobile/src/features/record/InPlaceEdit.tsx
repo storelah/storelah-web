@@ -327,7 +327,8 @@ export function InPlaceEdit({
             <TextInput
               value={values[title.field] ?? ""}
               onChangeText={(next) => change(title.field, next.replace(/\s*\n\s*/g, " "))}
-              maxLength={typeof title.max === "number" ? title.max : 32}
+              // Never shorter than what it holds (a sentence said), so nothing is cut; Done says it's too long.
+              maxLength={Math.max(typeof title.max === "number" ? title.max : 32, (values[title.field] ?? "").length)}
               placeholder={title.placeholder}
               placeholderTextColor={PLACEHOLDER}
               accessibilityLabel={title.label ?? fieldOf(title.field)?.label ?? "What"}

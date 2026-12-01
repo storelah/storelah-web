@@ -72,6 +72,8 @@ export type OutboxItem = {
   audioUri?: string;
   mime?: string;
   appId?: string;
+  /** The entry it changes (a preview's "Change by voice"), sent as `recordId`: its values change, nothing is added. */
+  recordId?: string;
   createdAt: number;
   state: OutboxState;
   attempts: number;
@@ -89,9 +91,9 @@ export type OutboxItem = {
 };
 
 export type NewEntry =
-  | { kind: "voice"; audio: ArrayBuffer; mime: string; appId?: string }
-  | { kind: "voice"; audioUri: string; mime: string; appId?: string }
-  | { kind: "text"; text: string; appId?: string };
+  | { kind: "voice"; audio: ArrayBuffer; mime: string; appId?: string; recordId?: string }
+  | { kind: "voice"; audioUri: string; mime: string; appId?: string; recordId?: string }
+  | { kind: "text"; text: string; appId?: string; recordId?: string };
 
 export function newItem(entry: NewEntry, key: string, now: number): OutboxItem {
   return { ...entry, key, createdAt: now, state: "pending", attempts: 0, nextAttemptAt: now, leaseUntil: 0 };

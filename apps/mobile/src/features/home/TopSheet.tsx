@@ -202,10 +202,9 @@ function CardsLoading() {
   );
 }
 
-/** Home's title: iOS's Large Title, 34/41 (the board's `.hhead .site`). */
-// TODO(token): agent S's title role; the app loads no bold Geist, so its semibold stands in.
+/** Home's title: iOS's Large Title, Bold 34/41 (the board's `.hhead .site`, 700). */
 const LARGE_TITLE = {
-  fontFamily: FONTS.semibold,
+  fontFamily: FONTS.bold,
   fontSize: 34,
   lineHeight: 41,
   letterSpacing: -0.6,

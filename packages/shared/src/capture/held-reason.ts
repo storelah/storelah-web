@@ -30,21 +30,84 @@ export const UNFILLED_PREFIX = "Couldn't fill in the details.";
  */
 export const ONLY_PLACE_ERROR = "That only named the app. Say what to add.";
 /**
- * The mic only adds (the founder's decision of 10 Nov 2026): a capture whose decision says it means to change, tick off
- * or delete something already saved ("change the rent to 1,500", "delete yesterday's coffee", "mark the dentist done")
- * writes nothing and is not held. It ends `failed` with `decision.editRefused` and these words, and the phone gives a
- * warning haptic. A person changes an entry by opening it and editing it.
+ * The mic only added until round 76 (the founder's decision of 10 Nov 2026): a capture meant to change something already
+ * saved ended `failed` with `decision.editRefused` and these words. Older captures still read so, and an AI client's
+ * log_entry still only adds (src/lib/mcp/write-tools.ts). Since 1 Dec the mic changes an entry's values itself
+ * (`decision.changed`, below).
  */
 export const EDIT_REFUSED = "The mic only adds. To change something, open it and edit it.";
 
-/** How a capture ended, past its status, when that says more: `edit_refused` (the mic only adds). */
-export const CAPTURE_OUTCOMES = ["edit_refused"] as const;
+/** What a capture that fits none of the person's apps says ("Blood pressure 120 over 80"): the phone asks where it goes. */
+export const NO_PLACE_ERROR = "This did not match any of your apps.";
+
+/**
+ * A spoken change the mic did not make (`decision.changeRefused`), in words: what it could not find, a value it may not
+ * change (done, delete), a number it did not hear, or the table's own rule. Nothing was changed.
+ */
+export const CHANGE_REFUSED = {
+  /** No entry of the person's matched what was said. */
+  notFound: "Couldn't find what to change. Open it and change it there.",
+  /** It asked for no value the mic changes: ticking off or deleting, or nothing at all. */
+  valuesOnly: "The mic changes names, amounts, dates, times and notes. To tick it off or delete it, open it.",
+  /** A new number that was not said: held back rather than guessed (verify.ts's rule, never rewritten). */
+  unsaid: "Couldn't hear the new number. Say it again, or open it and change it.",
+  /** The entry is gone, or no longer the person's. */
+  gone: "That entry is no longer there.",
+} as const;
+export type ChangeRefusal = keyof typeof CHANGE_REFUSED;
+/** A change aimed at a locked number (`change_locked`): nothing changed; the phone opens its Change step to confirm it. */
+export const CHANGE_LOCKED = "Nothing changed yet. Check it and confirm.";
+
+/**
+ * A change made by voice (round 76; founder, 1 Dec): the entry, its table and app, and its values before and after, only
+ * the fields that changed. `applied` false: aimed at a locked table (Expenses' commitments, the savings plan), so
+ * nothing changed and the phone opens that number's own Change step with `after` filled in.
+ */
+export type ChangedEntry = {
+  recordId: string;
+  /** The entry's name as its rows show it, before the change (held-places.ts rowName): "Chicken rice", "Rent". */
+  name: string;
+  collectionId: string;
+  table: string;
+  app: string;
+  appSlug: string;
+  before: Record<string, unknown>;
+  after: Record<string, unknown>;
+  applied: boolean;
+};
+
+/**
+ * How a capture ended, past its status, when that says more:
+ *  - `edit_refused`: an older capture that meant a change while the mic only added;
+ *  - `no_place`: it had words and fits none of the person's apps (failed); the phone asks "Where should this go?";
+ *  - `changed`: it changed one entry's values (saved, `decision.changed`);
+ *  - `change_locked`: it meant a change to a locked table's row (failed, `decision.changed.applied` false);
+ *  - `change_refused`: it meant a change the mic did not make (failed, `decision.changeRefused`).
+ */
+export const CAPTURE_OUTCOMES = ["edit_refused", "no_place", "changed", "change_locked", "change_refused"] as const;
 export type CaptureOutcome = (typeof CAPTURE_OUTCOMES)[number];
 
 /** A capture's outcome (GET /api/captures/:id `outcome`), from its status and its decision; null for every other ending. */
 export function captureOutcome(capture: { status: string; decision: unknown }): CaptureOutcome | null {
   const d = (capture.decision ?? {}) as Decision;
-  return capture.status === "failed" && !!d.editRefused ? "edit_refused" : null;
+  if (capture.status === "saved" && d.changed?.applied) return "changed";
+  if (capture.status !== "failed") return null;
+  if (d.editRefused) return "edit_refused";
+  if (d.changed && !d.changed.applied) return "change_locked";
+  if (d.changeRefused) return "change_refused";
+  return d.noPlace ? "no_place" : null;
+}
+
+/** The change a capture made or proposed (`decision.changed`), or null. */
+export function changedEntry(capture: { decision: unknown }): ChangedEntry | null {
+  const d = (capture.decision ?? {}) as Decision;
+  return d.changed ?? null;
+}
+
+/** Whether a capture asked to change an entry rather than add one: memory, habits and calibration never learn from it. */
+export function isChangeCapture(capture: { decision: unknown }): boolean {
+  const d = (capture.decision ?? {}) as Decision;
+  return !!(d.changed || d.changeRefused || d.editRefused);
 }
 
 /**
@@ -107,6 +170,10 @@ type Decision = {
   agent?: boolean;
   /** The decision said it means to change something already saved, with this probability: nothing was written. */
   editRefused?: { p: number };
+  /** It fits none of the person's apps, and had words: the phone asks where it goes. */
+  noPlace?: boolean;
+  changed?: ChangedEntry;
+  changeRefused?: { reason: ChangeRefusal };
   repeatsAlready?: RepeatsAlready;
   unfilled?: Unfilled;
   decimalsRecovered?: AmountReading[];

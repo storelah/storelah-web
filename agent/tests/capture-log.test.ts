@@ -137,3 +137,13 @@ test("captureJobSettings: the sweep and retry knobs come from the environment, b
   const s = captureJobSettings({ CAPTURE_JOB_SWEEP_MS: "15000", CAPTURE_JOB_FIRST_SWEEP_MS: "1000", CAPTURE_JOB_SWEEP_LIMIT: "25.7", CAPTURE_JOB_RETRY_MS: "500", CAPTURE_JOB_STALE_MS: "-1" });
   assert.deepEqual([s.sweepMs, s.firstSweepMs, s.sweepLimit, s.retryDelayMs, s.staleMs], [15_000, 1_000, 25, 500, DEFAULTS.staleMs]);
 });
+
+test("a spoken change is logged by a fixed code, never its values", () => {
+  const changed = { recordId: "r1", name: "Chicken rice", collectionId: "c", table: "Expenses", app: "Expenses", appSlug: "expenses", before: { amount: 12 }, after: { amount: 15 } };
+  const base = { id: "cap-9", kind: "voice", transcript: "change the chicken rice to 15", confidence: 1, recordIds: [], timings: {} };
+  const saved = captureLine(obs, { ...base, status: "saved", decision: { changed: { ...changed, applied: true } } });
+  const locked = captureLine(obs, { ...base, status: "failed", error: "Nothing changed yet. Check it and confirm.", decision: { changed: { ...changed, applied: false } } });
+  const refused = captureLine(obs, { ...base, status: "failed", error: "Couldn't hear the new number.", decision: { changeRefused: { reason: "unsaid" } } });
+  assert.deepEqual([saved.reason, locked.reason, refused.reason], ["changed", "change_locked", "change_refused:unsaid"]);
+  for (const line of [saved, locked, refused]) assert.ok(!JSON.stringify(line).includes("Chicken rice") && !JSON.stringify(line).includes('"amount"'));
+});

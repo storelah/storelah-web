@@ -58,7 +58,17 @@ import { Icon, iconStroke } from "@/ui/Icon";
 import { PressableScale } from "@/ui/Pressable";
 import { Skeleton } from "@/ui/Skeleton";
 import { Text } from "@/ui/Text";
-import { COLORS, FONTS, LookProvider, lookOf, PLACEHOLDER, useLook, useShelfInk, type ShelfInk } from "@/ui/tokens";
+import {
+  COLORS,
+  FONTS,
+  LookProvider,
+  lookOf,
+  PLACEHOLDER,
+  ROW_WASH,
+  useLook,
+  useShelfInk,
+  type ShelfInk,
+} from "@/ui/tokens";
 
 import {
   NOTHING_YET,
@@ -92,8 +102,6 @@ export const RECENT_SEARCH_WAIT_MS = 250;
 export const RECENT_FIELD = { height: 44, radius: 12, above: 4, below: 12 };
 /** It drops down or folds up in this long (round 70: 200 ms in, 180 ms out). */
 export const RECENT_FOLD_MS = { open: 200, close: 180 };
-/** The wash a new row gets (`.spot`): the look's colour at 18%, held for 40% of 2.1 s, then faded; 1.6 s still under Reduce Motion. */
-export const WASH = { share: 0.18, ms: 2_100, hold: 0.4, reducedMs: 1_600 };
 
 /**
  * Every app's newest rows in one list, newest added first: each table's newest added (one page at a time from the
@@ -243,13 +251,13 @@ function RowWash({ id, testID }: { id: string; testID: string }) {
     };
     shown.set(1);
     if (reduced) {
-      const timer = setTimeout(done, WASH.reducedMs);
+      const timer = setTimeout(done, ROW_WASH.reducedMs);
       return () => clearTimeout(timer);
     }
     shown.set(
       withDelay(
-        WASH.ms * WASH.hold,
-        withTiming(0, { duration: WASH.ms * (1 - WASH.hold), easing: Easing.out(Easing.quad) }, (finished) => {
+        ROW_WASH.ms * ROW_WASH.hold,
+        withTiming(0, { duration: ROW_WASH.ms * (1 - ROW_WASH.hold), easing: Easing.out(Easing.quad) }, (finished) => {
           "worklet";
           if (finished) scheduleOnRN(done);
         }),
@@ -261,7 +269,7 @@ function RowWash({ id, testID }: { id: string; testID: string }) {
   return (
     <Animated.View
       pointerEvents="none"
-      style={[styles.wash, { backgroundColor: mixHex(look.accent, COLORS.bg, WASH.share) }, style]}
+      style={[styles.wash, { backgroundColor: mixHex(look.accent, COLORS.bg, ROW_WASH.share) }, style]}
       testID={testID}
     />
   );
