@@ -176,7 +176,7 @@ function KeyMark({ kind, color, faint }: { kind: keyof Key; color: string; faint
 /** Spent, Last month, Plan a day and Commitment under the chart, each only where the chart shows it. */
 function ChartKey({ words, show, color, faint }: { words: Key; show: (keyof Key)[]; color: string; faint: string }) {
   return (
-    <View style={styles.legend} testID="day-key" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+    <View style={styles.legend} testID="day-key">
       {show.map((kind) => (
         <View key={kind} style={styles.legendItem} testID={`day-key-${kind}`}>
           <KeyMark kind={kind} color={color} faint={faint} />

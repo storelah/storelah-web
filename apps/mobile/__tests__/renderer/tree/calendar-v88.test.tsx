@@ -9,7 +9,7 @@ import { act, fireEvent, screen, waitFor, within } from "@testing-library/react-
 import { StyleSheet, type ViewStyle } from "react-native";
 
 import type { BlocksConfig } from "@storelah/shared/registry/types/blocks";
-import { CALENDAR } from "@storelah/shared/templates/expenses";
+import { CALENDAR, EXPENSES_V2 } from "@storelah/shared/templates/expenses";
 import { previewRecords } from "@storelah/shared/templates/preview-overview";
 import { previewBlocks, previewCollection, previewTables } from "@storelah/shared/templates/preview-data";
 import type { TemplateSpec } from "@storelah/shared/templates/spec";
@@ -18,14 +18,13 @@ import { limSample, TO_DO_TODAY } from "@storelah/shared/templates/todo-sample";
 
 import { useFlowToast } from "@/features/numbers/FlowToast";
 import { qk } from "@/lib/api/queries/keys";
-import { markOf } from "@/renderer/tree/calendarGrid";
 import { freeWords } from "@/renderer/tree/listCards";
 import { shadeWords } from "@/renderer/tree/monthGrid";
 import { dayWords } from "@/renderer/tree/payCalendar";
 import { treeStore } from "@/renderer/tree/store";
 import { byKey, oneList, SHEET_TICK, timeKey } from "@/renderer/tree/todo";
 import type { Collection } from "@/renderer/views";
-import { COLORS, DATE_MARK, EXPENSES_CALENDAR, TICK_FILL, TODO_CALENDAR } from "@/ui/tokens";
+import { COLORS, EXPENSES_CALENDAR, TICK_FILL, TODO_CALENDAR } from "@/ui/tokens";
 
 import { drawCard, drawCards, monthDays, NOW, SLUG, stateOf, TODAY_DATA } from "../../../test-utils/tree-fixture";
 
@@ -111,16 +110,21 @@ beforeEach(() => jest.useFakeTimers());
 afterEach(() => jest.useRealTimers());
 
 describe("Expenses' calendar", () => {
-  test("its head: the pay month's dates on one row with ‹ ›, no large day and no key", () => {
+  test("its head (round 78): Calendar and its ⓘ, which opens the pay month's sheet, with ‹ › on the same row", () => {
     draw();
-    expect(screen.getByTestId("head-month")).toHaveTextContent("25 Oct – 24 Nov");
+    expect(screen.getByTestId("head-title")).toHaveTextContent("Calendar");
+    expect(StyleSheet.flatten(screen.getByTestId("head-title").props.style)).toMatchObject({
+      fontSize: 16,
+      lineHeight: 22,
+      color: COLORS.ink2,
+    });
+    // The dates are read out with the ⓘ, not shown.
+    expect(screen.queryByTestId("head-month")).toBeNull();
+    expect(screen.queryByText("25 Oct – 24 Nov")).toBeNull();
+    fireEvent.press(screen.getByLabelText("About this pay month, 25 Oct – 24 Nov"));
+    expect(stateOf("shared:info")).toBe(true);
     expect(screen.queryByTestId("head-big")).toBeNull();
     expect(screen.getByLabelText("Earlier pay month")).toBeTruthy();
-    expect(screen.getByLabelText("Later pay month")).toBeTruthy();
-    expect(StyleSheet.flatten(screen.getByTestId("head-month").props.style)).toMatchObject({
-      fontSize: 14,
-      lineHeight: 20,
-    });
     fireEvent.press(screen.getByTestId("head-next"));
     expect(stateOf("shared:pm")).toBe(8);
   });
@@ -131,9 +135,10 @@ describe("Expenses' calendar", () => {
     expect(within(screen.getByTestId("cal-view-switch")).getByText("Heatmap")).toBeTruthy();
     expect(screen.getByTestId("segment-heat").props.accessibilityState).toMatchObject({ selected: true });
     expect(screen.getByText("Spent of daily plan:", hidden)).toBeTruthy();
-    expect(screen.getByText("Under half", hidden)).toBeTruthy();
-    expect(screen.getByText("Half to full", hidden)).toBeTruthy();
-    expect(screen.getByText("Over plan", hidden)).toBeTruthy();
+    // Round 78: the steps in percentages of the daily plan.
+    expect(screen.getByText("< 50%", hidden)).toBeTruthy();
+    expect(screen.getByText("50–100%", hidden)).toBeTruthy();
+    expect(screen.getByText("> 100%", hidden)).toBeTruthy();
     // 10 of 40 is under half, 20 is half (in), 38 under full, 42 over plan; no spend and days to come have none.
     expect(fillOf("2026-10-26")).toBe(light.heat[0].fill);
     expect(fillOf("2026-11-10")).toBe(light.heat[1].fill);
@@ -166,53 +171,28 @@ describe("Expenses' calendar", () => {
     ]);
   });
 
-  test("the day in focus on the soft blue disc; a pick moves it there and sets today aside, on the grey off a fill", () => {
+  test("no date looks picked (round 77): today is its number in 600 over a 2 pt underline in its own colour", () => {
     draw(OFF_CARD);
-    expect(screen.getByTestId("cal-day-2026-11-15-focus")).toHaveStyle({ backgroundColor: DATE_MARK.light.focusBg });
-    expect(within(day("2026-11-15")).getByText("15")).toHaveStyle({ color: DATE_MARK.light.focusInk });
+    expect(within(day("2026-11-15")).getByText("15")).toHaveStyle({ fontFamily: "Geist-SemiBold", color: COLORS.ink });
+    expect(screen.getByTestId("cal-day-2026-11-15-today")).toHaveStyle({ height: 2, backgroundColor: COLORS.ink });
+    expect(within(day("2026-11-05")).getByText("5")).toHaveStyle({ fontFamily: "Geist-Medium" });
+    // A tap opens the day's sheet and marks nothing.
     fireEvent.press(day("2026-11-05"));
-    expect(screen.getByTestId("cal-day-2026-11-05-focus")).toBeTruthy();
-    expect(screen.getByTestId("cal-day-2026-11-15-aside")).toHaveStyle({ backgroundColor: DATE_MARK.light.asideBg });
-    expect(day("2026-11-05").props.accessibilityState).toMatchObject({ selected: true });
-    // Today's number stays SemiBold aside; 5 November's spending fills its cell, so picked it is SemiBold on the page's
-    // white (round 68; a picked day on an unfilled cell stays Medium).
-    expect(within(day("2026-11-15")).getByText("15")).toHaveStyle({ fontFamily: "Geist-SemiBold" });
-    expect(fillOf("2026-11-05")).toBeDefined();
-    expect(screen.getByTestId("cal-day-2026-11-05-focus")).toHaveStyle({
-      backgroundColor: DATE_MARK.light.focusOnTint,
-    });
-    expect(within(day("2026-11-05")).getByText("5")).toHaveStyle({ fontFamily: "Geist-SemiBold" });
+    expect(screen.queryByTestId(/-focus$/)).toBeNull();
+    expect(screen.queryByTestId(/-aside$/)).toBeNull();
+    expect(day("2026-11-05").props.accessibilityState?.selected).toBeFalsy();
   });
 
-  test("on a filled cell: the day in focus a white disc with a blue SemiBold number, today aside no disc (round 68)", () => {
+  test("on a filled cell, today's underline takes the step's own ink, as its number does", () => {
     const spentToday = NOV.map((d) => (d.date === "2026-11-15" ? { ...d, spent: 30 } : d));
     drawCard(OFF_CARD as Record<string, unknown>, {
       ...DATA,
       pages: { ...DATA.pages, "7": { ...novPage, page: { ...novPage.page, days: spentToday } } },
     });
-    // Today in focus on its filled cell: the page's white, never the soft blue on the cyan.
-    expect(screen.getByTestId("cal-day-2026-11-15-focus")).toHaveStyle({
-      backgroundColor: DATE_MARK.light.focusOnTint,
-    });
-    expect(within(day("2026-11-15")).getByText("15")).toHaveStyle({
-      color: DATE_MARK.light.focusInk,
-      fontFamily: "Geist-SemiBold",
-    });
-    // 5 November is filled too: picked, it takes the white disc, its number SemiBold in blue.
-    fireEvent.press(day("2026-11-05"));
-    expect(screen.getByTestId("cal-day-2026-11-05-focus")).toHaveStyle({
-      backgroundColor: DATE_MARK.light.focusOnTint,
-    });
-    expect(within(day("2026-11-05")).getByText("5")).toHaveStyle({
-      color: DATE_MARK.light.focusInk,
-      fontFamily: "Geist-SemiBold",
-    });
-    // Today aside on its filled cell: no disc, SemiBold in the step's own ink.
-    expect(screen.queryByTestId("cal-day-2026-11-15-aside")).toBeNull();
-    const step = fillOf("2026-11-15");
-    const ink = light.heat.find((h) => h.fill === step)?.ink;
+    const ink = light.heat.find((h) => h.fill === fillOf("2026-11-15"))?.ink;
     expect(ink).toBeDefined();
     expect(within(day("2026-11-15")).getByText("15")).toHaveStyle({ color: ink, fontFamily: "Geist-SemiBold" });
+    expect(screen.getByTestId("cal-day-2026-11-15-today")).toHaveStyle({ backgroundColor: ink });
   });
 
   test("each day says itself; only days that have come, or have something on them, are buttons", () => {
@@ -249,7 +229,7 @@ describe("Expenses' calendar", () => {
     fireEvent.press(screen.getByTestId("exp-day-sheet-close"));
     expect(screen.queryByTestId("exp-day-sheet")).toBeNull();
     expect(stateOf("shared:calDay")).toBe("2026-11-05");
-    expect(screen.getByTestId("cal-day-2026-11-05-focus")).toBeTruthy();
+    expect(screen.queryByTestId("cal-day-2026-11-05-focus")).toBeNull();
     // A tap on it again opens it again.
     fireEvent.press(day("2026-11-05"));
     expect(screen.getByTestId("exp-day-sheet")).toBeTruthy();
@@ -304,13 +284,24 @@ describe("Expenses' calendar", () => {
     expect(screen.getByTestId("day-item-Salary")).toHaveTextContent("SalaryS$3,300");
   });
 
-  test("nothing spent says so, today says yet; a day to come has only what's on it", () => {
-    draw();
+  test("an empty day is the empty state (round 75b): nothing spent, today's yet with Add a spend; a day to come has only what's on it", async () => {
+    // Spending as the app holds it, with its date, which the add drawer sets.
+    const spending = { ...previewCollection(EXPENSES_V2.collections.find((c) => c.key === "expenses")!), createdAt: "" };
+    drawCards([{ config: CALENDAR.config as Record<string, unknown>, data: DATA, table: spending as unknown as Collection }]);
     fireEvent.press(day("2026-11-02"));
-    expect(screen.getByTestId("day-nothing")).toHaveTextContent("Nothing spent");
+    expect(screen.getByTestId("day-nothing-title")).toHaveTextContent("Nothing spent");
+    expect(screen.queryByTestId("day-nothing-action")).toBeNull();
     fireEvent.press(day("2026-11-15"));
     expect(within(screen.getByTestId("exp-day-sheet")).getByText("Today")).toBeTruthy();
-    expect(screen.getByTestId("day-nothing")).toHaveTextContent("Nothing spent yet");
+    expect(screen.getByTestId("day-nothing-title")).toHaveTextContent("Nothing spent yet");
+    expect(screen.getByTestId("day-nothing-action")).toHaveTextContent("Add a spend");
+    fireEvent.press(screen.getByTestId("day-nothing-action"));
+    act(() => jest.runOnlyPendingTimers());
+    await waitFor(() =>
+      expect(screen.getByTestId("entry-drawer-stub")).toHaveTextContent('expenses add {"date":"2026-11-15"}'),
+    );
+    fireEvent.press(screen.getByTestId("entry-drawer-stub"));
+    fireEvent.press(screen.getByTestId("exp-day-sheet-close"));
     fireEvent.press(day("2026-11-20"));
     expect(screen.queryByTestId("day-nothing")).toBeNull();
     expect(screen.getByTestId("day-item-Myvi")).toHaveTextContent(/Expected/);
@@ -339,14 +330,6 @@ describe("Expenses' calendar", () => {
 });
 
 describe("the calendars' rules", () => {
-  test("the mark: the pick in focus and today aside; with none, today in focus on its own page", () => {
-    expect(markOf("2026-11-15", null, "2026-11-15", true)).toBe("focus");
-    expect(markOf("2026-11-15", "2026-11-05", "2026-11-15", true)).toBe("aside");
-    expect(markOf("2026-11-05", "2026-11-05", "2026-11-15", true)).toBe("focus");
-    expect(markOf("2026-11-06", "2026-11-05", "2026-11-15", true)).toBeNull();
-    expect(markOf("2026-12-15", null, "2026-11-15", false)).toBeNull();
-  });
-
   test("a day's words, with no plan to measure by", () => {
     const d = { date: "2026-11-05", spent: 16, when: "past" as const, limit: 33, items: [] };
     expect(dayWords(d, false, 22)).toBe("Thursday 5 November: spent RM 16, 73% of the daily plan");
@@ -491,10 +474,10 @@ describe("To-do's month", () => {
     expect(screen.getByTestId("todo-day-list")).toBeTruthy();
     fireEvent.press(screen.getByTestId("todo-day-sheet-close"));
     expect(screen.queryByTestId("todo-day-sheet")).toBeNull();
-    expect(screen.getByTestId("date-2026-11-16-focus")).toBeTruthy();
-    // Today aside on its shaded cell: no disc (round 68), its number SemiBold in the step's own ink.
-    expect(screen.queryByTestId("date-2026-11-15-aside")).toBeNull();
+    // Round 77: no date looks picked; today is its number SemiBold over its underline.
+    expect(screen.queryByTestId("date-2026-11-16-focus")).toBeNull();
     expect(within(date("2026-11-15")).getByText("15")).toHaveStyle({ fontFamily: "Geist-SemiBold" });
+    expect(screen.getByTestId("date-2026-11-15-today")).toBeTruthy();
   });
 
   test("a tick in the sheet says Done over it, and its Undo there opens the to-do again", async () => {
@@ -560,10 +543,10 @@ describe("To-do's month", () => {
 
   test("a free day says so: today, a day ahead with Add a to-do on that date, a past day with nothing more", async () => {
     const { client } = drawTodo(MONTH_CARD);
-    act(() => client.setQueryData(qk.app(SLUG), { collections: [WORK, wire("personal")] }));
+    act(() => client.setQueryData(qk.app(SLUG), { collections: [{ ...WORK, recordCount: 4 }, wire("personal")] }));
     fireEvent.press(date("2026-11-25"));
     expect(within(screen.getByTestId("todo-day-sheet")).getByText("You're free")).toBeTruthy();
-    fireEvent.press(screen.getByTestId("todo-day-add"));
+    fireEvent.press(screen.getByTestId("todo-day-free-action"));
     act(() => jest.runOnlyPendingTimers());
     await waitFor(() =>
       expect(screen.getByTestId("entry-drawer-stub")).toHaveTextContent('work add {"date":"2026-11-25"}'),
@@ -574,7 +557,21 @@ describe("To-do's month", () => {
     fireEvent.press(screen.getByTestId("todo-day-sheet-close"));
     fireEvent.press(date("2026-11-02"));
     expect(within(screen.getByTestId("todo-day-sheet")).getByText("Nothing was due")).toBeTruthy();
-    expect(screen.queryByTestId("todo-day-add")).toBeNull();
+    expect(screen.queryByTestId("todo-day-free-action")).toBeNull();
+  });
+});
+
+describe("To-do with no to-dos at all", () => {
+  test("every day says No to-dos yet (round 75b), with Add a to-do from today on", () => {
+    const { client } = drawTodo(MONTH_CARD);
+    act(() => client.setQueryData(qk.app(SLUG), { collections: [{ ...WORK, recordCount: 0 }, { ...wire("personal"), recordCount: 0 }] }));
+    fireEvent.press(date("2026-11-25"));
+    expect(screen.getByTestId("todo-day-free-title")).toHaveTextContent("No to-dos yet");
+    expect(screen.getByTestId("todo-day-free-action")).toHaveTextContent("Add a to-do");
+    fireEvent.press(screen.getByTestId("todo-day-sheet-close"));
+    fireEvent.press(date("2026-11-02"));
+    expect(screen.getByTestId("todo-day-free-title")).toHaveTextContent("No to-dos yet");
+    expect(screen.queryByTestId("todo-day-free-action")).toBeNull();
   });
 });
 
