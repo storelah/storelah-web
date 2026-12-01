@@ -7,7 +7,7 @@ import { act, fireEvent, render, screen, waitFor, within } from "@testing-librar
 import { State } from "react-native-gesture-handler";
 import { fireGestureHandler, getByGestureTestId } from "react-native-gesture-handler/jest-utils";
 import type { ReactNode } from "react";
-import { ScrollView, StyleSheet } from "react-native";
+import { Animated, ScrollView, StyleSheet, Text } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 
 import { aina } from "@storelah/shared/templates/expenses-sample";
@@ -17,6 +17,7 @@ import { TO_DO_SPEC, TODO_NOTIFY } from "@storelah/shared/templates/todo";
 import { moneyItems, upNextItems, type UpNextItem, type UpNextLine } from "@storelah/shared/notify/up-next";
 
 import NotificationsScreen from "../../app/(tabs)/notifications/index";
+import { heldLine, heldShift, HeldTop, HeldUnderBar } from "@/features/notifications/HeldUnderBar";
 import { gridPath, TitleGrid, TITLE_GRID } from "@/features/notifications/TitleGrid";
 import { DOCK_HEIGHT } from "@/features/shell/FloatingTabBar";
 import { useFlowToast } from "@/features/numbers/FlowToast";
@@ -25,13 +26,15 @@ import { LINKS } from "@/lib/links";
 import { useNotificationsDay } from "@/store/notifications-day";
 import { useUpNextHidden } from "@/store/up-next";
 import { setAppearance } from "@/ui/appearance";
-import { DATE_MARK, SHELF_LIGHT, THEME } from "@/ui/tokens";
+import { COLORS, DATE_MARK, SHELF_LIGHT, THEME } from "@/ui/tokens";
 
 const mockPush = jest.fn();
 let mockParams: { entry?: string } = {};
+// What runs as the screen comes into focus: a test calls them to bring it in front again.
+const mockFocus = new Set<() => unknown>();
 jest.mock("expo-router", () => ({
   useRouter: () => ({ push: mockPush, navigate: jest.fn() }),
-  useFocusEffect: jest.fn(),
+  useFocusEffect: (effect: () => unknown) => mockFocus.add(effect),
   useLocalSearchParams: () => mockParams,
 }));
 jest.mock("@/lib/auth/client", () => ({ authClient: { getCookie: jest.fn(async () => "storelah.session=abc") } }));
@@ -569,5 +572,103 @@ describe("the screen", () => {
     expect(fade.experimental_backgroundImage).toBe(THEME.dark.pageEdge);
     expect(fade.experimental_backgroundImage).toContain("#121214");
     act(() => setAppearance("system"));
+  });
+});
+
+// Board v103 `.n-seg` and `n-tab`/`n-app`: the switch held under the bar, and a tab or an app shown from the top. iOS
+// rests the list below the large title (the offset it first reports, -168 on an iPhone 18 Pro), never at 0.
+describe("scrolling under the large title", () => {
+  const REST = -168;
+  const list = () => screen.UNSAFE_getByType(ScrollView);
+  const scrollTo = () => list().instance.scrollTo as jest.Mock;
+  const report = (y: number) => fireEvent.scroll(list(), { nativeEvent: { contentOffset: { x: 0, y } } });
+  beforeEach(() => {
+    mockFocus.clear();
+  });
+
+  it("holds the switch under the collapsed bar, with a hairline once rows pass under it", () => {
+    show();
+    expect(list().props.stickyHeaderIndices).toEqual([1]);
+    expect(list().props.StickyHeaderComponent).toBe(HeldUnderBar);
+    // The top is above 0 on iOS: a scroll there is not cut to 0.
+    expect(list().props.scrollToOverflowEnabled).toBe(true);
+
+    // Held from where its top meets the bar's foot (100.67 on a phone with an island: 59 - 5.33 + 44 + 3).
+    const scroll = new Animated.Value(REST);
+    render(
+      <HeldTop.Provider value={100}>
+        <HeldUnderBar onLayout={() => {}} scrollAnimatedValue={scroll}>
+          <Text>Today</Text>
+        </HeldUnderBar>
+      </HeldTop.Provider>,
+    );
+    fireEvent(screen.getByTestId("notifications-held"), "layout", {
+      nativeEvent: { layout: { x: 0, y: 20, width: 393, height: 57 } },
+    });
+    const at = 20 - 100;
+    const value = (node: Animated.AnimatedInterpolation<number>) =>
+      (node as unknown as { __getValue(): number }).__getValue();
+    // At rest under the large title, and as it folds: where it is, no hairline.
+    for (const y of [REST, -120, at]) {
+      scroll.setValue(y);
+      expect(value(heldShift(scroll, at))).toBe(0);
+      expect(value(heldLine(scroll, at))).toBe(0);
+    }
+    // Past it: it moves down as far as the list moves up, and the hairline is in.
+    act(() => scroll.setValue(400));
+    expect(value(heldShift(scroll, at))).toBe(480);
+    expect(value(heldLine(scroll, at))).toBe(1);
+    expect(screen.getByTestId("notifications-held")).toHaveStyle({ transform: [{ translateY: 480 }] });
+    expect(screen.getByTestId("notifications-held-line")).toHaveStyle({
+      position: "absolute",
+      bottom: 0,
+      height: 1,
+      backgroundColor: COLORS.line,
+      opacity: 1,
+    });
+  });
+
+  it("shows a tab's list from the top, the large title out, never at 0 under the bar", async () => {
+    show();
+    await waitFor(() => expect(cards().length).toBeGreaterThan(0));
+    scrollTo().mockClear();
+    report(REST);
+    // At the top already: the list changes in place.
+    await act(async () => fireEvent.press(tab("up")));
+    expect(scrollTo()).not.toHaveBeenCalled();
+    // Far down the list: at once, to where it rests.
+    report(420);
+    await act(async () => fireEvent.press(tab("today")));
+    expect(scrollTo()).toHaveBeenLastCalledWith({ y: REST, animated: false });
+    // Only the title begun to fold: it glides back.
+    report(REST + 40);
+    await act(async () => fireEvent.press(screen.getByTestId("notifications-app-finance")));
+    expect(scrollTo()).toHaveBeenLastCalledWith({ y: REST, animated: true });
+    expect(scrollTo().mock.calls.every(([to]) => to.y === REST)).toBe(true);
+  });
+
+  it("Home's line brings it back at its top once it is in front, set back if it lands pulled past it", async () => {
+    show();
+    await waitFor(() => expect(cards().length).toBeGreaterThan(0));
+    report(REST);
+    report(300);
+    scrollTo().mockClear();
+    await act(async () => useNotificationsDay.getState().showToday());
+    // Still behind Home: nothing moves yet.
+    expect(scrollTo()).not.toHaveBeenCalled();
+    await act(async () => {
+      mockFocus.forEach((effect) => effect());
+      await new Promise((done) => setTimeout(done, 50));
+    });
+    expect(scrollTo()).toHaveBeenCalledWith({ y: REST, animated: false });
+    // iOS unfolds the bar and leaves it 52 past the top, with no finger on it: set back at the top.
+    scrollTo().mockClear();
+    report(REST - 52);
+    expect(scrollTo()).toHaveBeenCalledWith({ y: REST, animated: false });
+    // A finger pulling it down (to refresh) is left alone.
+    scrollTo().mockClear();
+    fireEvent(list(), "scrollBeginDrag", { nativeEvent: { contentOffset: { x: 0, y: REST } } });
+    report(REST - 60);
+    expect(scrollTo()).not.toHaveBeenCalled();
   });
 });
