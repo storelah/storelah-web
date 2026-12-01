@@ -201,7 +201,8 @@ a hairline, the reminders line, the shelf of posters and its dots, then Recently
   - **The "+"** (rounds 59 and 60): a 36 px disc in the poster's chip colour, top right, its centre 34 px from the
     top, level with the name pill. It opens the app's add drawer over Home ("Add a spend", "Add a to-do").
   - **The figure** 600 51/45.9 at −2.04 letter spacing (34 when it is longer than 6 characters), on the bottom
-    padding, over its **label** at 600 16/22: "RM 12" / "left today", "5" / "this week".
+    padding, over its **label** at 600 16/22: "RM 9.50" / "spent today" (round 84: what was spent today, with its
+    sen), "5" / "this week".
   - **The last tile is "Templates"** (rounds 62 and 63): 163 × 297, `--surface` fill, "Templates" over "Ready-made
     apps" and a 36 px chevron disc (`--surface-2`). It opens the Templates page. It replaces "Add an app".
   - **Dots:** one per poster, 6 px, the one in view 16 px wide; only with two apps or more.
@@ -285,7 +286,8 @@ this pay month", "In October", "Nothing yet") and **Saving planned** ("20% of wh
 them two tiles: "Planned a day" (RM 33, "Spread over 31 days") and "Now a day" (RM 21, "To stay on track"). A past
 month's second tile is "Spent a day" ("On average"); a month ahead shows only "Planned a day".
 
-**The Today card is gone** (round 51): the poster on Home already says "RM 12 left today". Daily spending is card 1.
+**The Today card is gone** (round 51). Since round 81b the cards run Spending breakdown, Calendar, Salary breakdown,
+then Daily spending, last.
 
 **1. Daily spending.** Title with an info icon. `RM 21 ~~RM 33~~ a day`: today's Daily limit, with what was planned
 struck through beside it only when the two round differently. The figure turns red once nothing is left. The icon
@@ -335,9 +337,12 @@ track`.
 
 **3. Salary breakdown.** It follows the pay month above, with no month header of its own. `RM ▒▒▒▒` with an eye
 toggle: salary is hidden by default as a shimmering skeleton, and the eye also covers Money in on the calendar and in
-the month's drawer. A stacked bar of Commitments (slate), Spent (the chart's blue), Kept, then its key. Commitments and
-Spent have one-line tap details; Kept has its aim. Then a ring, "Spent on" in its centre, with categories and amounts
-beside it in the same key rows. The ring stays blue, and each category keeps its shade.
+the month's drawer. One thin bar, then the rows as a tree (rounds 81b and 82): **Commitments** (opening to each by
+name), **To spend** (what is spent plus what is still free; closed at first, it opens to "Already spent" and
+"Remaining free to spend", each with a square swatch, and its one part of the bar splits into the deep blue and its own
+cyan) and **To save** ("RM 120 of 200" in red once spending eats into it, the rest "Taken from To save"). Spent is one
+colour: its categories are Spending breakdown's. A month still to come has To spend with no rows; a finished one says
+Spent, then Kept or Overspent over "Plan was RM 254".
 
 There is no "Kept each month" card.
 

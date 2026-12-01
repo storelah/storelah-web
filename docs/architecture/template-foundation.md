@@ -555,6 +555,21 @@ field), shown nowhere, and the model no longer reads a description for it from t
 apps have no template revision, so it holds none. `packages/shared/test/todo-r8.ts` keeps revision 8's tables, which the
 older cards' checks read.
 
+Revision 11 of Expenses (the board's v110, rounds 81b to 85) added, with no `since` (`CATALOGUE_VERSION` and
+`DRAWN_CATALOGUE` stay 6): a `breakdown` row's `parts` (each a `label`, a `value` and a `tone`), the row being what they
+come to, opening in place onto them with a square swatch each, its part of the bar splitting into theirs while open; and
+the tone `used`, what has been spent of the money to spend. Salary breakdown's running month is Commitments, **To spend**
+(`parts`: Already spent, `$page.spent` in `used`, and Remaining free to spend, `$page.stillFree` in `spend`) and **To
+save** ("RM 120 of 200" once spending has eaten into it, the rest "Taken from To save"); Spent is one colour, its
+categories Spending breakdown's, so the card reads no `cats`. A later month's To spend is `$page.free` with no rows; a
+finished month keeps Spent and Kept or Overspent. An older build ignores `parts` and draws To spend's `value`
+(`$page.free`, which is To spend unless spending has eaten into To save). The cards run Spending breakdown, Calendar,
+Salary breakdown, then Daily spending (round 81b), and Home's card (`layout.home.card`) is what was spent today, with
+its sen ("RM 9.50 spent today", round 84; the poster leaves its pill out). `templates:upgrade` takes revision 10's apps
+to it in place, every card keeping its id; `packages/shared/test/expenses-r10.ts` keeps revision 10 whole for the
+upgrade's test and the phone's, which still draws its Spent by category. The heatmap's final colours (round 85) are the
+phone's (`ui/tokens.ts` HEAT_LIGHT, HEAT_DARK), not config.
+
 **Fixed behaviour the config doesn't carry.**
 
 - A negative typed row opens with "Taken off", shows its absolute value and keeps its sign on save.

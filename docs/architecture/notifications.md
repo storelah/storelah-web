@@ -131,8 +131,9 @@ A new kind or a new engine list is code: its schema in `rules.ts`, its checks in
 | | `over_plan`: this pay month's spending before today more than 10% past what the plan allows by now | threshold, `byPct: 10`, `per: "payMonth"` | once a pay month |
 
 A to-do's detail is just its list, "Work" or "Personal": an overdue one says so only in its red date. Home's cards:
-To-do's figure is `{due.today}` "due today" with "1 overdue" or "Nothing overdue"; Expenses' is what's left today
-(`rmShort`: its sen when there are any, never under RM 0) with how many days to payday.
+To-do's figure is `{due.today}` "due today" with "1 overdue" or "Nothing overdue"; Expenses' is what was spent today
+(revision 11, board round 84: `$now.spentToday`, `rmShort`, its sen when there are any, "RM 9.50 spent today") with how
+many days to payday, which the poster leaves out.
 
 ## Push
 
