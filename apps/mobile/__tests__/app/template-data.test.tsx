@@ -10,13 +10,14 @@ import type { CommandFacts } from "@storelah/shared/money/commands";
 import { appConfigOf } from "@storelah/shared/templates/spec";
 import { TO_DO_SPEC } from "@storelah/shared/templates/todo";
 
-import { hasTemplateData, TemplateData } from "@/features/app/TemplateData";
+import { dataEmpty, noMatchesFor } from "@/features/app/data-empty";
+import { DATA_SEARCH, hasTemplateData, TemplateData } from "@/features/app/TemplateData";
 import { FlowToast, useFlowToast } from "@/features/numbers/FlowToast";
 import type { AppBundle } from "@/lib/api/queries/apps";
 import { TickGlyph } from "@/renderer/tree/icons";
 import { useRowTinted } from "@/store/tinted";
 import { COLORS, LookProvider, lookOf } from "@/ui/tokens";
-import { RefreshControl, Text } from "react-native";
+import { ActivityIndicator, RefreshControl, StyleSheet, Text } from "react-native";
 
 import { EXPENSES_V2 } from "../../../../packages/shared/test/expenses-v2";
 
@@ -75,22 +76,26 @@ const INCOME = [
   row("i1", 1, "app", { source: "Salary", amount: 3300, date: "2026-10-25" }),
   row("i2", 2, "form", { source: "Unpaid leave", amount: -200, date: "2026-10-25" }),
 ];
+/** Tables a test empties. */
+let emptied = new Set<string>();
 const rowsFor = (id: string) =>
-  id === "col-expenses"
-    ? SPENDING
-    : id === "col-income"
-      ? INCOME
-      : id === "col-commitments"
-        ? facts.commitments.map((c, i) =>
-            row(c.id, i + 1, "app", {
-              what: c.what,
-              amount: (c.amount ?? 0) / 100,
-              day: String(c.day),
-              from: c.from,
-              until: c.until,
-            }),
-          )
-        : facts.plan.map((p, i) => row(p.id, i + 1, "app", { from: p.from, keep: p.keep }));
+  emptied.has(id)
+    ? []
+    : id === "col-expenses"
+      ? SPENDING
+      : id === "col-income"
+        ? INCOME
+        : id === "col-commitments"
+          ? facts.commitments.map((c, i) =>
+              row(c.id, i + 1, "app", {
+                what: c.what,
+                amount: (c.amount ?? 0) / 100,
+                day: String(c.day),
+                from: c.from,
+                until: c.until,
+              }),
+            )
+          : facts.plan.map((p, i) => row(p.id, i + 1, "app", { from: p.from, keep: p.keep }));
 
 function Page({ table, add }: { table?: string; add?: boolean }) {
   const scrollY = useSharedValue(0);
@@ -157,6 +162,7 @@ function TintProbe({ id }: { id: string }) {
 
 beforeEach(() => {
   jest.clearAllMocks();
+  emptied = new Set();
   money = async () => ({ facts });
   useFlowToast.getState().clear();
 });
@@ -215,10 +221,81 @@ describe("Data", () => {
     expect(mockSettings).toHaveBeenCalledWith("commitments");
     expect(mockPush).not.toHaveBeenCalled();
     fireEvent.changeText(screen.getByTestId("data-search"), "no such word");
-    expect(await screen.findByText("Nothing matches.")).toBeTruthy();
+    expect(await screen.findByText("No matches for “no such word”")).toBeTruthy();
+    // Clear search empties the field (no plus on it).
+    expect(screen.getByTestId("table-commitments-empty-action").props.accessibilityLabel).toBe("Clear search");
+    fireEvent.press(screen.getByTestId("table-commitments-empty-action"));
+    expect(screen.getByTestId("data-search").props.value).toBe("");
     fireEvent.changeText(screen.getByTestId("data-search"), "ongoing");
     expect(await screen.findByText("Rent")).toBeTruthy();
     expect(mockApiFetch.mock.calls.some(([p]) => /[?&]q=/.test(String(p)))).toBe(false);
+  });
+
+  it("draws the bar as the board: the search with 12 corners, the + a 52 pt square with 16 corners (board v103)", async () => {
+    draw(<Page />);
+    await screen.findByText("Roti");
+    expect(DATA_SEARCH).toEqual({ height: 48, radius: 12 });
+    expect(StyleSheet.flatten(screen.getByTestId("data-search-field").props.style)).toMatchObject({
+      height: 48,
+      borderRadius: 12,
+    });
+    expect(StyleSheet.flatten(screen.getByTestId("data-add").props.style)).toMatchObject({
+      width: 52,
+      height: 52,
+      borderRadius: 16,
+      backgroundColor: COLORS.brand,
+    });
+  });
+
+  it("sets the grid in round 60's type: cells 400 16/22, the head 500 14/20", async () => {
+    draw(<Page />);
+    const cell = await screen.findByText("Roti");
+    expect(StyleSheet.flatten(cell.props.style)).toMatchObject({ fontSize: 16, lineHeight: 22 });
+    expect(StyleSheet.flatten(screen.getByText("What", HIDDEN).props.style)).toMatchObject({
+      fontFamily: "Geist-Medium",
+      fontSize: 14,
+      lineHeight: 20,
+    });
+  });
+
+  it("stands three skeleton rows while a table is read, never a spinner", () => {
+    mockApiFetch.mockImplementation(() => new Promise(() => {}));
+    render(
+      <SafeAreaProvider
+        initialMetrics={{
+          frame: { x: 0, y: 0, width: 402, height: 874 },
+          insets: { top: 62, bottom: 34, left: 0, right: 0 },
+        }}
+      >
+        <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+          <Page />
+        </QueryClientProvider>
+      </SafeAreaProvider>,
+    );
+    expect(screen.getByTestId("table-expenses-loading")).toBeTruthy();
+    expect(screen.UNSAFE_queryAllByType(ActivityIndicator)).toHaveLength(0);
+  });
+
+  it("says a table is empty in its role's words, its pill opening the add drawer; a locked one has no pill", async () => {
+    emptied = new Set(["col-expenses", "col-income", "col-commitments"]);
+    draw(<Page />);
+    expect(await screen.findByText("Nothing in Spending yet")).toBeTruthy();
+    const add = screen.getByTestId("table-expenses-empty-action");
+    expect(add.props.accessibilityLabel).toBe("Add a spend");
+    fireEvent.press(add);
+    expect(await screen.findByTestId("row-drawer")).toBeTruthy();
+    expect(mockSettings).not.toHaveBeenCalled();
+  });
+
+  it("Money in's empty state offers Add money in; Commitments' says only that it's empty", async () => {
+    emptied = new Set(["col-income", "col-commitments"]);
+    const first = draw(<Page table="income" />);
+    expect(await screen.findByText("Nothing in Money in yet")).toBeTruthy();
+    expect(screen.getByTestId("table-income-empty-action").props.accessibilityLabel).toBe("Add money in");
+    first.unmount();
+    draw(<Page table="commitments" />);
+    expect(await screen.findByText("Nothing in Commitments yet")).toBeTruthy();
+    expect(screen.queryByTestId("table-commitments-empty-action")).toBeNull();
   });
 
   it("Plan's Keep reads as a share, its From where the month shows", async () => {
@@ -433,5 +510,51 @@ describe("To-do's Data", () => {
     expect(screen.getByText("Priority", HIDDEN)).toBeTruthy();
     expect(screen.queryByText("Yes", HIDDEN)).toBeNull();
     expect(screen.UNSAFE_getAllByType(TickGlyph)).toHaveLength(1);
+  });
+
+  test("an empty list says No Work to-dos yet, with Add a to-do", async () => {
+    mockApiFetch.mockImplementation(async () => ({ rows: [], nextCursor: null }));
+    render(
+      <SafeAreaProvider
+        initialMetrics={{
+          frame: { x: 0, y: 0, width: 402, height: 874 },
+          insets: { top: 62, bottom: 34, left: 0, right: 0 },
+        }}
+      >
+        <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+          <TodoPage />
+        </QueryClientProvider>
+      </SafeAreaProvider>,
+    );
+    expect(await screen.findByText("No Work to-dos yet")).toBeTruthy();
+    expect(screen.getByTestId("table-work-empty-action").props.accessibilityLabel).toBe("Add a to-do");
+  });
+});
+
+// Board v103: an empty table's words come from the role it plays in its app, never from the app's name.
+describe("Data's empty words", () => {
+  const open = { writePolicy: "open" };
+  const form = { add: { title: "Add a reading", editTitle: "Edit", fields: [] } } as never;
+  it("names a list's to-dos, a money engine's tables by role, and any other table's own add", () => {
+    const config = { layout: { lists: ["work"] }, engine: { tables: { spending: "out", moneyIn: "in" } } };
+    expect(dataEmpty(config, { key: "work", label: "Work", ...open }, form)).toEqual({
+      title: "No Work to-dos yet",
+      action: "Add a to-do",
+    });
+    expect(dataEmpty(config, { key: "out", label: "Spending", ...open }, form)).toEqual({
+      title: "Nothing in Spending yet",
+      action: "Add a spend",
+    });
+    expect(dataEmpty(config, { key: "in", label: "Money in", ...open }, form).action).toBe("Add money in");
+    expect(dataEmpty({}, { key: "bp", label: "Readings", ...open }, form).action).toBe("Add a reading");
+  });
+
+  it("offers nothing on a locked table or one with no add form, and says what a search found nothing for", () => {
+    expect(dataEmpty({}, { key: "plan", label: "Plan", writePolicy: "locked" }, {} as never)).toEqual({
+      title: "Nothing in Plan yet",
+      action: null,
+    });
+    expect(dataEmpty({}, { key: "x", label: "Things", writePolicy: "open" }, {} as never).action).toBeNull();
+    expect(noMatchesFor(" kopi ")).toBe("No matches for “kopi”");
   });
 });

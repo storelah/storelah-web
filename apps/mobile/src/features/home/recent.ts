@@ -129,5 +129,5 @@ export function searchWords(appName: string, query: string): string | undefined 
   return appName.toLowerCase().includes(q.toLowerCase()) ? undefined : q;
 }
 
-/** What the search says when nothing matches: "No matches for “kopi”" (board v103 `esBox`). */
-export const noMatchesFor = (query: string): string => `No matches for “${query.trim()}”`;
+/** What the search says when nothing matches: "No matches for “kopi”", as Data's search says it. */
+export { noMatchesFor } from "@/features/app/data-empty";
