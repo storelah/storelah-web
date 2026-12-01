@@ -14,7 +14,7 @@ import { Button } from "@/ui/Button";
 import { label } from "@/ui/copy";
 import { Screen } from "@/ui/Screen";
 import { Text } from "@/ui/Text";
-import { COLORS, FONTS, PLACEHOLDER, RADII, SPACE, TYPE } from "@/ui/tokens";
+import { FONTS, RADII, SPACE, TYPE, useTheme, useThemedStyles, type ThemeLook } from "@/ui/tokens";
 
 const GENERIC = "Something went wrong. Try again.";
 // The waitlist route answers with codes, not sentences (src/components/landing/WaitlistForm.tsx has the same copy).
@@ -75,6 +75,8 @@ export default function Invite() {
     router.replace("/sign-in");
   }
 
+  const theme = useTheme();
+  const themed = useThemedStyles(makeThemed);
   return (
     <Screen contentContainerStyle={styles.content}>
       <Text variant="title">{label("Invite Code")}</Text>
@@ -82,26 +84,28 @@ export default function Invite() {
       <TextInput
         accessibilityLabel="Invite code"
         placeholder="Invite code"
-        placeholderTextColor={PLACEHOLDER}
+        placeholderTextColor={theme.placeholder}
+        keyboardAppearance={theme.keyboard}
         autoCapitalize="none"
         autoCorrect={false}
         returnKeyType="go"
         onChangeText={(t) => (code.current = t)}
         onSubmitEditing={submitCode}
-        style={styles.input}
+        style={[styles.input, themed.input]}
         testID="invite-code"
       />
       {codeError ? <Banner tone="bad" title="Code not accepted" message={codeError} /> : null}
       <Button label="Continue" onPress={submitCode} loading={codeBusy} testID="invite-submit" />
 
-      <View style={styles.divider} />
+      <View style={[styles.divider, themed.divider]} testID="invite-divider" />
 
       <Text variant="heading">{label("No Code Yet?")}</Text>
       <Text tone="ink2">{"Join the waitlist and we'll email you when Storelah opens."}</Text>
       <TextInput
         accessibilityLabel="Email address"
         placeholder="you@example.com"
-        placeholderTextColor={PLACEHOLDER}
+        placeholderTextColor={theme.placeholder}
+        keyboardAppearance={theme.keyboard}
         autoCapitalize="none"
         autoCorrect={false}
         autoComplete="email"
@@ -110,7 +114,7 @@ export default function Invite() {
         returnKeyType="send"
         onChangeText={(t) => (email.current = t)}
         onSubmitEditing={joinWaitlist}
-        style={styles.input}
+        style={[styles.input, themed.input]}
         testID="waitlist-email"
       />
       {listStatus ? (
@@ -126,18 +130,24 @@ export default function Invite() {
   );
 }
 
+// Layout and type: the same in both schemes.
 const styles = StyleSheet.create({
   content: { padding: SPACE.lg, gap: SPACE.md },
   input: {
     minHeight: 44,
     paddingHorizontal: SPACE.md,
     borderWidth: StyleSheet.hairlineWidth,
-    borderColor: COLORS.lineStrong,
     borderRadius: RADII.md,
     borderCurve: "continuous",
     fontFamily: FONTS.regular,
     fontSize: TYPE.lg,
-    color: COLORS.ink,
   },
-  divider: { height: StyleSheet.hairlineWidth, backgroundColor: COLORS.line, marginVertical: SPACE.sm },
+  divider: { height: StyleSheet.hairlineWidth, marginVertical: SPACE.sm },
 });
+
+// Colour: one set per scheme (ui/tokens.ts useThemedStyles).
+const makeThemed = (t: ThemeLook) =>
+  StyleSheet.create({
+    input: { borderColor: t.ink.lineStrong, color: t.ink.ink },
+    divider: { backgroundColor: t.ink.line },
+  });
