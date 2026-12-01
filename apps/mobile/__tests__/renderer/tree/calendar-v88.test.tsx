@@ -638,6 +638,8 @@ describe("the Heatmap's four steps (round 80), in light and dark", () => {
       .findAll((n) => typeof n.type === "string" && StyleSheet.flatten(n.props.style)?.width === 10)
       .map((n) => StyleSheet.flatten(n.props.style).backgroundColor);
     expect(swatches).toEqual(RADIX[scheme]);
+    // As the board: the lead on its own line, the four steps under it, so "> 100%" never wraps alone.
+    expect(within(key).getByText("Spent of daily plan:")).toHaveStyle({ flexBasis: "100%" });
   });
 
   test.each(["light", "dark"] as const)("each step's number passes 4.5:1 on its fill in %s", (scheme) => {
@@ -657,6 +659,10 @@ describe("the Heatmap's four steps (round 80), in light and dark", () => {
     expect(screen.getByTestId("grid-key-heat").props.accessibilityLabel).toBe(
       "Spent of daily plan: Under half, Half to full, Over plan",
     );
+    // Its three words still fit beside the lead, so the lead stays inline.
+    expect(within(screen.getByTestId("grid-key-heat")).getByText("Spent of daily plan:")).not.toHaveStyle({
+      flexBasis: "100%",
+    });
     // 10 of 40 under half, 38 half to full, 42 over plan: red.
     expect(fillOf("2026-10-26")).toBe(ink.heat[0].fill);
     expect(fillOf("2026-11-08")).toBe(ink.heat[1].fill);

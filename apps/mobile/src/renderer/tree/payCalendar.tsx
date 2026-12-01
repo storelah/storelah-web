@@ -209,6 +209,7 @@ function PlainCalendar({ node }: BlockProps) {
             swatch: heatFill(ink, i + 1, cuts).fill,
           }))}
           ring={ink.swatchRing}
+          leadAbove={heat.percent === true}
           testID={`${node.id}-key-heat`}
         />
       ) : key.length ? (
