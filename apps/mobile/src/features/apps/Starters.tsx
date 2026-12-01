@@ -13,12 +13,13 @@ import { PressableScale } from "@/ui/Pressable";
 import { Skeleton } from "@/ui/Skeleton";
 import { label } from "@/ui/copy";
 import { Text } from "@/ui/Text";
-import { COLORS, RADII, SPACE } from "@/ui/tokens";
+import { RADII, SPACE, useTheme } from "@/ui/tokens";
 
 type Starter = TemplatesResponse["templates"][number];
 
 function StarterCard({ template }: { template: Starter }) {
   const router = useRouter();
+  const { ink } = useTheme();
   return (
     <PressableScale
       onPress={() => router.push(LINKS.template(template.slug))}
@@ -26,7 +27,7 @@ function StarterCard({ template }: { template: Starter }) {
       accessibilityLabel={template.name}
       accessibilityHint="Opens the template"
       testID={`starter-${template.slug}`}
-      style={styles.card}
+      style={[styles.card, { backgroundColor: ink.surface }]}
     >
       <Text variant="label" numberOfLines={1}>
         {template.name}
@@ -73,7 +74,6 @@ const styles = StyleSheet.create({
     alignSelf: "stretch",
     gap: SPACE.xs,
     padding: SPACE.md,
-    backgroundColor: COLORS.surface,
     borderRadius: RADII.lg,
     borderCurve: "continuous",
   },

@@ -11,7 +11,7 @@ import { Chip } from "@/ui/Chip";
 import { ListRow, ListSection } from "@/ui/ListRow";
 import { label } from "@/ui/copy";
 import { Text } from "@/ui/Text";
-import { COLORS, SPACE } from "@/ui/tokens";
+import { SPACE, useInk } from "@/ui/tokens";
 
 import { CollectionSchema } from "./CollectionSchema";
 import { DeleteApp } from "./DeleteApp";
@@ -34,6 +34,7 @@ function IdentityRow({ app }: { app: AppBundle["app"] }) {
 }
 
 function Components({ components }: { components: AppBundle["components"] }) {
+  const ink = useInk();
   if (components.length === 0) return null;
   return (
     <View style={styles.section}>
@@ -43,7 +44,7 @@ function Components({ components }: { components: AppBundle["components"] }) {
           const valid = c.valid !== false;
           return (
             <View key={c.id}>
-              {i > 0 ? <View style={styles.divider} /> : null}
+              {i > 0 ? <View style={[styles.divider, { backgroundColor: ink.line }]} /> : null}
               <View style={styles.component} testID={`component-${c.id}`}>
                 <View style={styles.grow}>
                   <Text numberOfLines={2}>{c.title}</Text>
@@ -90,5 +91,5 @@ const styles = StyleSheet.create({
   grow: { flex: 1, minWidth: 0 },
   list: { paddingVertical: SPACE.xs },
   component: { flexDirection: "row", alignItems: "center", gap: SPACE.sm, minHeight: 52, paddingVertical: SPACE.sm },
-  divider: { height: StyleSheet.hairlineWidth, backgroundColor: COLORS.line },
+  divider: { height: StyleSheet.hairlineWidth },
 });

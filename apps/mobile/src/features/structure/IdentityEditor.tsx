@@ -16,7 +16,16 @@ import { haptic } from "@/ui/haptics";
 import { PressableScale } from "@/ui/Pressable";
 import { Skeleton } from "@/ui/Skeleton";
 import { Text } from "@/ui/Text";
-import { AppThemeProvider, COLORS, RADII, SPACE } from "@/ui/tokens";
+import {
+  accentShows,
+  AppThemeProvider,
+  RADII,
+  SPACE,
+  useAppTheme,
+  useTheme,
+  useThemedStyles,
+  type ThemeLook,
+} from "@/ui/tokens";
 
 import { TextField } from "./inputs";
 
@@ -28,6 +37,11 @@ export const NAME_MAX = 30;
 
 function Editor({ app, onClose }: { app: AppBundle["app"]; onClose: () => void }) {
   const save = useAppIdentity(app.slug);
+  const theme = useAppTheme();
+  const page = useTheme();
+  const themed = useThemedStyles(makeThemed);
+  // Save in the app's accent, or in ink where the default near-black would vanish on the dark page.
+  const saveTone = accentShows(theme, page.ink.bg) ? "accent" : "ink";
   const [name, setName] = useState(app.name);
   const trimmed = name.trim();
   const busy = save.isPending;
@@ -62,11 +76,11 @@ function Editor({ app, onClose }: { app: AppBundle["app"]; onClose: () => void }
       keyboardShouldPersistTaps="handled"
       keyboardDismissMode="on-drag"
       stickyHeaderIndices={[0]}
-      style={styles.fill}
+      style={[styles.fill, themed.page]}
     >
       {/* A sticky header's own style moves to the wrapper RN draws around it: the row lives one level in. */}
-      <View style={styles.barPin}>
-        <View style={styles.bar}>
+      <View style={themed.page}>
+        <View style={[styles.bar, themed.bar]}>
           <PressableScale
             onPress={onClose}
             disabled={busy}
@@ -93,7 +107,7 @@ function Editor({ app, onClose }: { app: AppBundle["app"]; onClose: () => void }
             testID="identity-save"
             style={[styles.barButton, styles.barEnd]}
           >
-            <Text variant="label" system tone={ready ? "accent" : "ink3"}>
+            <Text variant="label" system tone={ready ? saveTone : "ink3"}>
               {busy ? "Saving…" : "Save"}
             </Text>
           </PressableScale>
@@ -151,7 +165,6 @@ export function IdentityEditor({ slug, onClose }: { slug: string; onClose: () =>
 
 const styles = StyleSheet.create({
   fill: { flex: 1 },
-  barPin: { backgroundColor: COLORS.bg },
   bar: {
     flexDirection: "row",
     alignItems: "center",
@@ -159,10 +172,16 @@ const styles = StyleSheet.create({
     paddingTop: SPACE.sm,
     minHeight: 56,
     borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: COLORS.line,
   },
   barButton: { minWidth: 72, minHeight: 44, justifyContent: "center", paddingHorizontal: SPACE.sm },
   barEnd: { alignItems: "flex-end" },
   barTitle: { flex: 1, textAlign: "center" },
   content: { padding: SPACE.md, gap: SPACE.md },
 });
+
+// Colour only, one set per scheme (useThemedStyles): the sheet on the page's colour, the pinned bar's hairline.
+const makeThemed = (t: ThemeLook) =>
+  StyleSheet.create({
+    page: { backgroundColor: t.ink.bg },
+    bar: { borderBottomColor: t.ink.line },
+  });

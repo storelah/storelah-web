@@ -16,7 +16,7 @@ import Animated, {
 import { KEEP_UNDER_REDUCE_MOTION } from "@/ui/motion";
 import { PressableScale } from "@/ui/Pressable";
 import { Text } from "@/ui/Text";
-import { COLORS, FONTS, ON_PAPER } from "@/ui/tokens";
+import { COLORS, FONTS, ON_PAPER, useTheme } from "@/ui/tokens";
 
 import { hintWords, PAGE_HINT_FADE_MS, PAGE_HINT_MS, takeHint, type PageApp } from "./pages";
 
@@ -31,7 +31,8 @@ function Dot({ on, light }: { on: boolean; light: boolean }) {
     () => ({ width: reduced ? (on ? DOT.on : DOT.size) : withTiming(on ? DOT.on : DOT.size, { duration: DOT_MS }) }),
     [on, reduced],
   );
-  const fill = light ? (on ? COLORS.paperInk : ON_PAPER.dot) : on ? COLORS.ink : COLORS.ink3;
+  const { ink } = useTheme();
+  const fill = light ? (on ? COLORS.paperInk : ON_PAPER.dot) : on ? ink.ink : ink.ink3;
   return <Animated.View style={[styles.dot, { backgroundColor: fill }, width]} />;
 }
 
@@ -48,6 +49,7 @@ export function AppDots({
   light: boolean;
 }) {
   const reduced = useReducedMotion();
+  const { ink } = useTheme();
   // Taken once, as the band first draws: only the first app page of a launch says it.
   const [hint] = useState(() => {
     const words = hintWords(pages, slug);
@@ -97,7 +99,7 @@ export function AppDots({
           style={[styles.hint, wordsOut]}
           importantForAccessibility="no-hide-descendants"
         >
-          <Text style={[styles.hintWords, light ? null : styles.hintInk]} numberOfLines={1} testID="app-swipe-hint">
+          <Text style={[styles.hintWords, light ? null : { color: ink.ink }]} numberOfLines={1} testID="app-swipe-hint">
             {hint}
           </Text>
         </Animated.View>
@@ -114,5 +116,4 @@ const styles = StyleSheet.create({
   dot: { height: DOT.size, borderRadius: DOT.size / 2 },
   hint: { position: "absolute", left: 0, right: 0, top: 0, bottom: 0, alignItems: "center", justifyContent: "center" },
   hintWords: { fontFamily: FONTS.semibold, fontSize: 13, lineHeight: 16, color: COLORS.paperInk },
-  hintInk: { color: COLORS.ink },
 });

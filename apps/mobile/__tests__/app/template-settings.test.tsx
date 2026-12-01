@@ -1,10 +1,9 @@
-// Settings on a fixed template, the hub (`poc.html` settingsView, tdSettingsView, SHEETS.connect): its sticker tiles and
-// where each goes, a save that began on Data's "+" going back to that table, About, and Delete app with its alert and
-// Undo; no Connections group (board v88 on); round 60's type and tiles; and the hub drawn in both schemes (the dark-mode
-// sweep's worked example). The Connect sheet itself is still tested below: AppPage keeps it for now.
+// Settings on a fixed template, the hub (`poc.html` settingsView, tdSettingsView): its sticker tiles and where each goes,
+// a save that began on Data's "+" going back to that table, About, and Delete app with its alert and Undo; no
+// Connections group (board v88 on, and the Connect sheet went with it: Settings › Connected AIs is the one way in);
+// round 60's type and tiles; and the hub drawn in both schemes (the dark-mode sweep's worked example).
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
-import { Linking } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 
 import type { CommandFacts } from "@storelah/shared/money/commands";
@@ -12,7 +11,6 @@ import { EXPENSES_V2 } from "@storelah/shared/templates/expenses";
 import { appConfigOf } from "@storelah/shared/templates/spec";
 import { TO_DO_SPEC } from "@storelah/shared/templates/todo";
 
-import { ConnectSheet } from "@/features/app/ConnectSheet";
 import { useSettingsHub } from "@/features/app/settings-hub";
 import { useNumbersDraft } from "@/features/numbers/draft";
 import { UNDO_MS, useFlowToast } from "@/features/numbers/FlowToast";
@@ -231,7 +229,7 @@ describe("Expenses' Settings", () => {
 
   // The board's groups are Add, Your numbers, About and Delete app: Settings › Connected AIs is the one way in.
   it("has no Connections group and no Claude row, connected or not", async () => {
-    draw(<TemplateSettings bundle={expenses} canEdit onClaude={jest.fn()} />, [claude()]);
+    draw(<TemplateSettings bundle={expenses} canEdit />, [claude()]);
     expect(await screen.findByLabelText("Monthly salary, RM 3,300")).toBeTruthy();
     expect(screen.queryByText("Connections")).toBeNull();
     expect(screen.queryByTestId("settings-claude")).toBeNull();
@@ -357,44 +355,5 @@ describe("Add tiles from each template", () => {
     expect(screen.getByLabelText("Spending, Add a spend")).toBeTruthy();
     expect(screen.getByTestId("settings-add-income")).toBeTruthy();
     expect(screen.queryByTestId("settings-add-commitments")).toBeNull();
-  });
-});
-
-describe("Connect Claude", () => {
-  it("not connected: Connect opens Claude's own dialog", async () => {
-    const open = jest.spyOn(Linking, "openURL").mockResolvedValue(true);
-    const onClose = jest.fn();
-    draw(<ConnectSheet name="Expenses" canEdit onClose={onClose} />);
-    expect(await screen.findByText("Connect Claude")).toBeTruthy();
-    expect(screen.getByText("Claude can read your Expenses and change your numbers when you ask.")).toBeTruthy();
-    fireEvent.press(screen.getByTestId("connect-on"));
-    expect(open.mock.calls[0][0]).toMatch(/^https:\/\/claude\.ai\/customize\/connectors/);
-    expect(onClose).toHaveBeenCalled();
-  });
-
-  it("on To-do, says Claude can change your to-dos", async () => {
-    draw(<ConnectSheet name="To-do" changes="your to-dos" canEdit onClose={jest.fn()} />);
-    expect(await screen.findByText("Claude can read your To-do and change your to-dos when you ask.")).toBeTruthy();
-  });
-
-  it("connected: Disconnect ends it, by the existing route", async () => {
-    const onClose = jest.fn();
-    draw(<ConnectSheet name="Expenses" canEdit onClose={onClose} />, [claude()]);
-    expect(await screen.findByText("Claude connected")).toBeTruthy();
-    await act(async () => fireEvent.press(screen.getByTestId("connect-off")));
-    const call = mockApiFetch.mock.calls.find(([p]) => String(p).includes("disconnect"));
-    expect(JSON.parse(call![1].body)).toEqual({ clientId: "c1" });
-    expect(useFlowToast.getState().message).toBe("Claude disconnected");
-  });
-
-  it("a read-only connection says so, and several open Connected AIs", async () => {
-    draw(<ConnectSheet name="Expenses" canEdit onClose={jest.fn()} />, [
-      claude({ allows: ["Read your apps and entries"] }),
-    ]);
-    expect(await screen.findByText("Claude can read your Expenses.")).toBeTruthy();
-    draw(<ConnectSheet name="Expenses" canEdit onClose={jest.fn()} />, [claude(), claude({ clientId: "c2" })]);
-    const offs = await screen.findAllByTestId("connect-off");
-    fireEvent.press(offs[offs.length - 1]);
-    expect(mockPush).toHaveBeenCalledWith("/settings/connected-ais");
   });
 });

@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react-native";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import * as AppleAuthentication from "expo-apple-authentication";
 import { ActionSheetIOS, Alert } from "react-native";
 
@@ -9,7 +9,8 @@ import { DeleteAccount } from "@/features/profile/DeleteAccount";
 import { useMe } from "@/lib/api/queries/me";
 import { authClient } from "@/lib/auth/client";
 import { registerOutbox } from "@/lib/auth/sign-out";
-import { DARK_INK, DarkInkProvider, PLACEHOLDER } from "@/ui/tokens";
+import { setAppearance } from "@/ui/appearance";
+import { PAGE_DARK_INK, THEME, ThemeInkProvider } from "@/ui/tokens";
 
 // Node's crypto, typed here because the app's tsconfig has no Node types.
 type NodeCrypto = {
@@ -64,6 +65,7 @@ beforeEach(() => {
   });
 });
 afterEach(() => {
+  act(() => setAppearance("system"));
   alert.mockRestore();
   process.env.EXPO_PUBLIC_APPLE_SIGNIN = ORIGINAL_FLAG;
 });
@@ -85,22 +87,21 @@ function confirmDelete() {
 }
 
 describe("Delete account", () => {
-  it("draws its field in the band's inks under Settings' dark layout, and in the page's elsewhere", () => {
+  it.each(["light", "dark"] as const)("draws its field, placeholder and keyboard in the %s scheme", (scheme) => {
+    act(() => setAppearance(scheme));
     render(
       <QueryClientProvider client={new QueryClient()}>
-        <DarkInkProvider>
+        <ThemeInkProvider>
           <DeleteAccount userId="u1" />
-        </DarkInkProvider>
+        </ThemeInkProvider>
       </QueryClientProvider>,
     );
+    const t = THEME[scheme];
     const field = screen.getByTestId("delete-confirm");
-    expect(field).toHaveStyle({ borderColor: DARK_INK.lineStrong, color: DARK_INK.ink });
-    expect(field.props.placeholderTextColor).toBe(DARK_INK.ink3);
-    expect(field.props.keyboardAppearance).toBe("dark");
-    screen.unmount();
-    show();
-    expect(screen.getByTestId("delete-confirm").props.placeholderTextColor).toBe(PLACEHOLDER);
-    expect(screen.getByTestId("delete-confirm").props.keyboardAppearance).toBe("default");
+    expect(field).toHaveStyle({ borderColor: t.ink.lineStrong, color: t.ink.ink });
+    expect(field.props.placeholderTextColor).toBe(t.placeholder);
+    expect(field.props.keyboardAppearance).toBe(scheme);
+    if (scheme === "dark") expect(t.ink).toBe(PAGE_DARK_INK);
   });
 
   it("refuses in a read-only session", () => {

@@ -5,7 +5,17 @@ import { StyleSheet, TextInput, View, type TextInputProps } from "react-native";
 import { haptic } from "@/ui/haptics";
 import { PressableScale } from "@/ui/Pressable";
 import { Text } from "@/ui/Text";
-import { COLORS, FONTS, PLACEHOLDER, RADII, SPACE, TYPE, useAppTheme } from "@/ui/tokens";
+import {
+  FONTS,
+  RADII,
+  SPACE,
+  strongFill,
+  TYPE,
+  useAppTheme,
+  useTheme,
+  useThemedStyles,
+  type ThemeLook,
+} from "@/ui/tokens";
 
 export type TextFieldProps = Omit<TextInputProps, "style" | "placeholderTextColor"> & {
   label: string;
@@ -15,6 +25,8 @@ export type TextFieldProps = Omit<TextInputProps, "style" | "placeholderTextColo
 };
 
 export function TextField({ label, hint, multiline, testID, ...input }: TextFieldProps) {
+  const t = useTheme();
+  const themed = useThemedStyles(makeThemed);
   return (
     <View style={styles.field}>
       <Text variant="label" tone="ink2">
@@ -23,10 +35,11 @@ export function TextField({ label, hint, multiline, testID, ...input }: TextFiel
       <TextInput
         accessibilityLabel={label}
         accessibilityHint={hint}
-        placeholderTextColor={PLACEHOLDER}
+        placeholderTextColor={t.placeholder}
+        keyboardAppearance={t.keyboard}
         multiline={multiline}
         testID={testID}
-        style={[styles.input, multiline && styles.multiline]}
+        style={[styles.input, themed.box, themed.words, multiline && styles.multiline]}
         {...input}
       />
       {hint ? (
@@ -57,6 +70,10 @@ export function OptionPills<T extends string>({
   testID?: string;
 }) {
   const theme = useAppTheme();
+  const page = useTheme();
+  const themed = useThemedStyles(makeThemed);
+  // The picked pill in the app's accent, or, where the default near-black would vanish on the dark page, the ink.
+  const fill = strongFill(theme, page.ink);
   return (
     <View style={styles.field}>
       <Text variant="label" tone="ink2">
@@ -78,9 +95,9 @@ export function OptionPills<T extends string>({
               accessibilityLabel={name}
               accessibilityState={{ checked: on, disabled }}
               testID={testID ? `${testID}-${option}` : undefined}
-              style={[styles.pill, on && { backgroundColor: theme.accent, borderColor: theme.accent }]}
+              style={[styles.pill, themed.box, on && { backgroundColor: fill.bg, borderColor: fill.bg }]}
             >
-              <Text variant="label" system style={{ color: on ? theme.accentInk : COLORS.ink }}>
+              <Text variant="label" system style={{ color: on ? fill.ink : page.ink.ink }}>
                 {name}
               </Text>
             </PressableScale>
@@ -99,9 +116,6 @@ const styles = StyleSheet.create({
     paddingVertical: SPACE.sm + 2,
     fontFamily: FONTS.regular,
     fontSize: TYPE.lg,
-    color: COLORS.ink,
-    backgroundColor: COLORS.bg,
-    borderColor: COLORS.lineStrong,
     borderWidth: StyleSheet.hairlineWidth,
     borderRadius: RADII.md,
     borderCurve: "continuous",
@@ -115,7 +129,13 @@ const styles = StyleSheet.create({
     borderRadius: RADII.pill,
     borderCurve: "continuous",
     borderWidth: StyleSheet.hairlineWidth,
-    borderColor: COLORS.lineStrong,
-    backgroundColor: COLORS.bg,
   },
 });
+
+// Colour only, one set per scheme (useThemedStyles): a field or an unpicked pill on the page, its words in ink and its
+// stronger hairline.
+const makeThemed = (t: ThemeLook) =>
+  StyleSheet.create({
+    box: { backgroundColor: t.ink.bg, borderColor: t.ink.lineStrong },
+    words: { color: t.ink.ink },
+  });
