@@ -72,6 +72,7 @@ import { useDockTargetAppId, useDockTargetStore } from "@/store/dock-target";
 import { useHomeBand } from "@/store/home";
 import { useLanding } from "@/store/landing";
 
+import { useAimedPreviews } from "./aimed-previews";
 import { CaptureEndings } from "./CaptureEndings";
 import { useHeldAutoOpen } from "./held/auto-open";
 import { DropLayer } from "./DropChip";
@@ -416,9 +417,14 @@ export function DockOverlay() {
   const { phase, queue, meter, run, sendText } = useDock();
   const reduced = useReducedMotion();
   const all = useCaptureCards(queue);
-  // A card set down in Home's list is its row now (TodayCard), not a floating card.
+  // A card set down in Home's list is its row now (TodayCard), not a floating card. A change's card whose preview is
+  // open is drawn in that sheet (ChangeByVoiceLayer), never here too: its haptic, announcement and dismiss run once.
   const landed = useLanding((s) => s.rows);
-  const cards = useMemo(() => all.filter((c) => landed[c.key] !== "shown"), [all, landed]);
+  const aimed = useAimedPreviews((s) => s.open);
+  const cards = useMemo(
+    () => all.filter((c) => landed[c.key] !== "shown" && !(c.recordId && aimed[c.recordId])),
+    [all, landed, aimed],
+  );
   const note = useDockStore((s) => s.note);
   const listening = useDockListening();
   const insets = useSafeAreaInsets();

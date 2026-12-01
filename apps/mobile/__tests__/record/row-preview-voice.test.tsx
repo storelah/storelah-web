@@ -9,6 +9,7 @@ import { SafeAreaProvider } from "react-native-safe-area-context";
 
 import { mixHex } from "@storelah/shared/theme/chart";
 
+import { useAimedPreviews } from "@/features/capture/aimed-previews";
 import { ChangeByVoiceLayer } from "@/features/capture/ChangeByVoice";
 import { changedSlots } from "@/features/capture/change-wash";
 import { DockProvider, type DockRecorder } from "@/features/capture/Dock";
@@ -160,6 +161,20 @@ describe("the preview's mic", () => {
     );
     expect(rec.finish).toHaveBeenCalledWith(false, null, "rec-1");
     expect(useDockStore.getState().phase).toBe("idle");
+  });
+});
+
+describe("the preview's change layer", () => {
+  it("marks its entry while it is mounted, so the dock's overlay leaves that change's card to it", () => {
+    const { unmount } = render(
+      <DockProvider recorder={recorder()}>
+        <Preview />
+      </DockProvider>,
+      { wrapper: Wrapper },
+    );
+    expect(useAimedPreviews.getState().open).toEqual({ "rec-1": 1 });
+    unmount();
+    expect(useAimedPreviews.getState().open).toEqual({});
   });
 });
 

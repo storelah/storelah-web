@@ -13,6 +13,7 @@ import { SafeAreaProvider } from "react-native-safe-area-context";
 import { EDIT_REFUSED } from "@storelah/shared/capture/held-reason";
 import { NEEDS_NOTICE, type CaptureCard } from "@storelah/shared/capture/queue-core";
 
+import { useAimedPreviews } from "@/features/capture/aimed-previews";
 import { DockOrb, DockOverlay, DockProvider, type DockRecorder } from "@/features/capture/Dock";
 import {
   JobCardStack,
@@ -865,6 +866,17 @@ describe("JobCardStack", () => {
     // The wave starts half its 10 pt stroke in, so its round cap meets the 16 pt edge.
     expect(wavePoints(320)[0].x).toBe(5);
     expect(wavePoints(320).at(-1)?.x).toBeCloseTo(315, 6);
+  });
+
+  it("leaves out a change's card while its preview is open and draws it (once, in the sheet), back here once it closes", () => {
+    mockCards = [card({ key: "x" }), card({ key: "v", recordId: "rec-1" } as Partial<CaptureCard>)];
+    renderDock();
+    expect(screen.getByTestId("job-card-v")).toBeOnTheScreen();
+    act(() => useAimedPreviews.getState().add("rec-1"));
+    expect(screen.queryByTestId("job-card-v")).toBeNull();
+    expect(screen.getByTestId("job-card-x")).toBeOnTheScreen();
+    act(() => useAimedPreviews.getState().remove("rec-1"));
+    expect(screen.getByTestId("job-card-v")).toBeOnTheScreen();
   });
 
   it("hides the cards while typing", () => {

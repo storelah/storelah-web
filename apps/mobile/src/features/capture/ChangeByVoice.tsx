@@ -30,6 +30,7 @@ import { MIC, ON_BAND, SPACE } from "@/ui/tokens";
 import { useDockStore } from "@/store/dock";
 import { useDockTargetStore } from "@/store/dock-target";
 
+import { useAimedPreview } from "./aimed-previews";
 import { useDockIfAny } from "./Dock";
 import { JobCardStack } from "./JobCardStack";
 import { useCaptureCards } from "./queue";
@@ -128,12 +129,15 @@ export function ChangeByVoice({ recordId, testID = "row-preview-voice" }: { reco
 
 /**
  * Inside the preview's sheet, over its scrim: while the dock records a change of `recordId`, the waveform and "Tap to
- * send" (as over the veil); once sent, that change's capture card, where the dock's cards stand. The sheet closing while
- * it records (its ✕, the dimmed page, a swipe) throws the recording away: nothing changes.
+ * send" (as over the veil); once sent, that change's capture card, where the dock's cards stand, and only here (the
+ * dock's overlay leaves it out meanwhile). The sheet closing while it records (its ✕, the dimmed page, a swipe) throws
+ * the recording away: nothing changes.
  */
 export function ChangeByVoiceLayer({ recordId }: { recordId: string }) {
   const dock = useDockIfAny();
   const run = dock?.run;
+  // Its change's card is drawn here: the dock's overlay leaves it out while this is mounted (aimed-previews.ts).
+  useAimedPreview(recordId);
   useEffect(
     () => () => {
       if (useDockTargetStore.getState().changing === recordId && useDockStore.getState().phase === "recording")
