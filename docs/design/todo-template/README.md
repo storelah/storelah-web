@@ -191,10 +191,10 @@ grey buttons: **Edit by voice** (blue, "Send", while it records) and **Edit**.
 
 **The preview floats** (round 46b), as every template's does ([Expenses' README](../expenses-template/README.md),
 Drawers): a card that grows out of the tapped row and settles 43 px above the screen's middle, 16 px in from the
-sides, radius 28, with no ring and no grab handle; closed by ✕, the dimmed page or a swipe down past 70 px. **Edit
-happens in place** (rounds 47, 48 and 81): the top row keeps the badge alone, the values turn into fields in the card's
-own layout, with a Priority picker, Delete in red sits just above the foot, and the foot reads **Cancel** and **Done**
-(blue) where Edit by voice and Edit were. Adding a to-do stays the drawer below.
+sides, radius 20, with no ring and no grab handle; closed by ✕, the dimmed page or a swipe down past 70 px. **Edit
+happens in place** (rounds 47, 48 and 81), and nothing moves: the top row keeps the badge alone, where it was, the
+values turn into fields in the card's own layout, with a Priority picker, Delete in red sits just above the foot, and
+the foot reads **Cancel** and **Done** (blue) where Edit by voice and Edit were. Adding a to-do stays the drawer below.
 
 ### The drawer (`tdSheet`)
 

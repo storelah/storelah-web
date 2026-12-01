@@ -433,14 +433,14 @@ changed there (a commitment) has no foot.
 
 **The preview floats** (round 46b, `.sv-card`, `svGrow`): from wherever it opens, it is a card that grows out of the
 row that was tapped and settles at reading height, not a bottom drawer. Its centre sits about 43 px above the screen's
-middle (64 px clear above it, 150 under), 16 px in from the sides, radius 28, with a soft shadow and **no ring**
+middle (64 px clear above it, 150 under), 16 px in from the sides, radius 20, with a soft shadow and **no ring**
 (round 47; in the dark it is one step lighter than the page).
 It is never taller than that room: long content scrolls inside, under the top row, which stays. It has no grab handle.
 It grows over 260 ms, ease-out with a slight overshoot, from the row's rect; under Reduce Motion it fades in over 160
 ms. It closes by ✕, a tap on the dimmed page, or a swipe down past 70 px. **Edit happens in place** (rounds 47, 48
-and 81): the same card keeps the badge alone on top, its values turn into fields in the preview's own layout (washed
-values, ▾ badges), Delete sits in red just above the foot, and the foot reads **Cancel** and **Done** (blue) where Edit
-by voice and Edit were. While editing, the dimmed page and the swipe don't
+and 81), and nothing moves: the same card keeps the badge alone on top, where it was, its values turn into fields in
+the preview's own layout (washed values, ▾ badges), Delete sits in red just above the foot, and the foot reads
+**Cancel** and **Done** (blue) where Edit by voice and Edit were. While editing, the dimmed page and the swipe don't
 close it. Adding stays a drawer, and commitments keep their checked flow. While the row is on its way the card
 holds the preview's shape, shimmering. Rows the app added (the read-only money sheet) and locked rows stay drawers, as
 below.

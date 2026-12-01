@@ -1,7 +1,7 @@
 // A floating card over the page (the Templates board's round 46b `.sheet-up.sv.sv-card`, svGrow): a row's preview. It
 // grows out of the row that was tapped and settles at reading height, its centre 43 pt above the screen's middle (64
-// clear above it, 150 under), 16 in from the sides, radius 28, with a soft shadow and a hairline edge. It is never taller
-// than the room between those margins: what's in it scrolls inside, under its own sticky band.
+// clear above it, 150 under), 16 in from the sides, radius 20, with a soft shadow and a hairline edge. It is never
+// taller than the room between those margins: what's in it scrolls inside, under its own top row.
 //
 // Motion: 260 ms ease-out from the tapped row's rect (ui/last-press.ts) to its place, passing its size by a hair at
 // 72% and settling; with no row to grow from, from a little smaller and lower. Under Reduce Motion, a 160 ms fade.
@@ -32,7 +32,8 @@ export const FLOAT_CARD = {
   side: 16,
   top: 64,
   bottom: 150,
-  radius: 28,
+  /** `.sheet-up.sv.sv-card` since round 54 ("Make this more square": cards 20), as board v110 draws it. */
+  radius: 20,
   foot: 20,
   growMs: 260,
   fadeMs: 160,

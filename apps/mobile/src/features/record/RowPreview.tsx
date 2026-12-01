@@ -57,8 +57,8 @@ const MORE_IN = new Keyframe({
 
 /**
  * The card's top row (`.sv81 .sv-top`), 16 from its top and outside its scroll, so it stays in view: the app's badge,
- * then Close (an xmark on a 32 pt soft grey square, 44 to the finger). Editing, the badge alone, so the row is the
- * badge's 24 high where the preview's is Close's 32 (the board's).
+ * then Close (an xmark on a 32 pt soft grey square, 44 to the finger). Editing, the badge alone, in a row still Close's
+ * 32 high, so nothing moves (round 48: "Edit keeps the preview exactly as it is").
  */
 export function PreviewTop({
   app,
@@ -77,7 +77,7 @@ export function PreviewTop({
 }) {
   const themed = useThemedStyles(makeThemed);
   return (
-    <View style={styles.top}>
+    <View style={styles.top} testID={`${testID}-top`}>
       <View
         accessible={heading !== undefined}
         accessibilityRole={heading !== undefined ? "header" : undefined}
@@ -365,12 +365,14 @@ export function PreviewSkeleton({
 const styles = StyleSheet.create({
   // `.sheet-up.read.sv`: 16 in at the sides; the card keeps 20 under it.
   sheet: { flexShrink: 1, minHeight: 0, paddingHorizontal: 16 },
-  // `.sv81 .sv-top`: 16 from the card's top, the badge and Close at its ends, level on their middles.
+  // `.sv81 .sv-top`: 16 from the card's top, the badge and Close at its ends, level on their middles; Close's 32 high
+  // with or without it, so editing moves nothing.
   top: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
     gap: 12,
+    minHeight: PREVIEW_CARD.top + PREVIEW_CARD.close.size,
     paddingTop: PREVIEW_CARD.top,
   },
   // `.x-btn`: a 32 square with 10 corners on the soft grey.
