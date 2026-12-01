@@ -10,7 +10,17 @@ import { isUnnamedHere, placeInputText } from "@storelah/shared/location";
 
 import { optionsOf, type EntryField, type RawValue } from "@/lib/validate";
 import { Text } from "@/ui/Text";
-import { COLORS, FONTS, PLACEHOLDER, RADII, SPACE, TYPE, useAppTheme } from "@/ui/tokens";
+import {
+  FONTS,
+  RADII,
+  accentShows,
+  SPACE,
+  TYPE,
+  useAppTheme,
+  useTheme,
+  useThemedStyles,
+  type ThemeLook,
+} from "@/ui/tokens";
 
 import { ChoiceChips, QUICK_FILL, QuickFill, TYPED_FORMAT, typingProps, UseLocation } from "./field-controls";
 
@@ -73,6 +83,7 @@ function YesNo({
   testID,
 }: Pick<FieldInputProps, "field" | "onChange" | "editable" | "testID">) {
   const theme = useAppTheme();
+  const page = useTheme();
   const [on, setOn] = useState(false);
   return (
     <View style={styles.switchRow}>
@@ -87,7 +98,9 @@ function YesNo({
           // Like the web checkbox: an untouched switch sends nothing, a touched one sends what it shows.
           onChange(field.key, next);
         }}
-        trackColor={{ true: theme.accent, false: COLORS.surface2 }}
+        // The accent, or the brand's blue where the accent would vanish (the default near-black on the dark page; the
+        // board's switch, `.ios-sw[aria-checked="true"]`, is the brand's).
+        trackColor={{ true: accentShows(theme, page.ink.bg) ? theme.accent : page.brand, false: page.ink.surface2 }}
         accessibilityLabel={field.label}
         testID={testID}
       />
@@ -106,6 +119,8 @@ function TypedInput({ field, onChange, today, error, editable = true, testID }: 
     onChange(field.key, text);
   };
   const typing = typingProps(field.type);
+  const page = useTheme();
+  const themed = useThemedStyles(makeThemed);
   return (
     <View style={styles.inputRow}>
       <TextInput
@@ -114,12 +129,18 @@ function TypedInput({ field, onChange, today, error, editable = true, testID }: 
         onChangeText={(text) => onChange(field.key, text)}
         editable={editable}
         placeholder={placeholderOf(field)}
-        placeholderTextColor={PLACEHOLDER}
+        placeholderTextColor={page.placeholder}
+        keyboardAppearance={page.keyboard}
         {...typing}
         accessibilityLabel={fieldLabel(field)}
         accessibilityHint={error}
         testID={testID}
-        style={[styles.input, typing.multiline && styles.multiline, error ? styles.inputBad : null]}
+        style={[
+          styles.input,
+          themed.input,
+          typing.multiline && styles.multiline,
+          error ? [styles.inputBad, themed.inputBad] : null,
+        ]}
       />
       {quick ? (
         <QuickFill
@@ -142,6 +163,8 @@ function PlaceInput({ field, onChange, error, editable = true, testID }: FieldIn
   const [seed, setSeed] = useState({ n: 0, text: "" });
   const [here, setHere] = useState(false);
   const [typed, setTyped] = useState("");
+  const page = useTheme();
+  const themed = useThemedStyles(makeThemed);
   return (
     <View style={styles.place}>
       <TextInput
@@ -154,12 +177,13 @@ function PlaceInput({ field, onChange, error, editable = true, testID }: FieldIn
         }}
         editable={editable}
         placeholder={here ? "Current location (add a name)" : field.description || "Where, e.g. KLCC Park"}
-        placeholderTextColor={PLACEHOLDER}
+        placeholderTextColor={page.placeholder}
+        keyboardAppearance={page.keyboard}
         {...typingProps(field.type)}
         accessibilityLabel={fieldLabel(field)}
         accessibilityHint={error}
         testID={testID}
-        style={[styles.input, error ? styles.inputBad : null]}
+        style={[styles.input, themed.input, error ? [styles.inputBad, themed.inputBad] : null]}
       />
       <UseLocation
         typed={typed}
@@ -236,16 +260,21 @@ const styles = StyleSheet.create({
     paddingVertical: SPACE.sm + 2,
     fontFamily: FONTS.regular,
     fontSize: TYPE.lg,
-    color: COLORS.ink,
-    backgroundColor: COLORS.bg,
-    borderColor: COLORS.lineStrong,
     borderWidth: StyleSheet.hairlineWidth,
     borderRadius: RADII.md,
     borderCurve: "continuous",
   },
   multiline: { minHeight: 76, textAlignVertical: "top" },
-  inputBad: { borderColor: COLORS.bad, borderWidth: 1 },
+  inputBad: { borderWidth: 1 },
   switchRow: { flexDirection: "row", alignItems: "center", minHeight: 44, gap: SPACE.sm },
   grow: { flex: 1 },
   place: { gap: SPACE.xs },
 });
+
+// The box's colours in the app's scheme (Settings › Appearance): the page with its strong hairline and ink, red when
+// the field is wrong.
+const makeThemed = (t: ThemeLook) =>
+  StyleSheet.create({
+    input: { color: t.ink.ink, backgroundColor: t.ink.bg, borderColor: t.ink.lineStrong },
+    inputBad: { borderColor: t.ink.bad },
+  });
