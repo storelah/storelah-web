@@ -1,6 +1,6 @@
 // The one empty state (board v103 `esBox()` and `.es`, rounds 75b and 77): every empty list, day, table, search and
 // sheet says it the same way. The art, a 72 × 64 box standing on its bottom edge (no blob, no float, no halo) in the ink
-// grey; one short title 12 under it (600 17/22, the page's ink); and at most one action 16 under that, a 44 pt pill
+// grey; one short title 12 under it (600 17/22, the page's ink); and at most one action 16 under that, a 44 pt button
 // with an 18 pt "+" (none where it doesn't add, "Clear search"). No explaining line (round 77). The art is decoration
 // and never read out; the title is.
 // Round 80 (the founder, 1 Dec: "change the add to do to be the default grey button (i told you before but you didnt
@@ -13,7 +13,7 @@ import Svg, { Path } from "react-native-svg";
 import { Icon } from "./Icon";
 import { PressableScale } from "./Pressable";
 import { Text } from "./Text";
-import { EMPTY_STATE, FONTS, useSchemed, useTheme, useThemedStyles, type ThemeLook } from "./tokens";
+import { EMPTY_STATE, FONTS, RADII, useSchemed, useTheme, useThemedStyles, type ThemeLook } from "./tokens";
 
 /** A one-colour picture: its view box and paths, each filled in the art grey at its own strength. */
 export type EmptyArtwork = {
@@ -149,7 +149,8 @@ const styles = StyleSheet.create({
     minHeight: EMPTY_STATE_SIZE.action.height,
     marginTop: EMPTY_STATE_SIZE.actionGap,
     paddingHorizontal: EMPTY_STATE_SIZE.action.padX,
-    borderRadius: 999,
+    // the app's default button (ui/Button.tsx): RADII.md corners, not a pill (founder, 1 Dec: "the default grey button")
+    borderRadius: RADII.md,
     borderCurve: "continuous",
   },
   actionWithPlus: { paddingLeft: EMPTY_STATE_SIZE.action.padLeftWithPlus },

@@ -6,7 +6,7 @@ import Svg, { Path } from "react-native-svg";
 import { setAppearance } from "../../src/ui/appearance";
 import { EMPTY_STATE_ART, EMPTY_STATE_SIZE, EmptyState } from "../../src/ui/EmptyState";
 import { Icon } from "../../src/ui/Icon";
-import { COLORS, EMPTY_STATE, THEME, ThemeInkProvider } from "../../src/ui/tokens";
+import { COLORS, EMPTY_STATE, RADII, THEME, ThemeInkProvider } from "../../src/ui/tokens";
 
 const style = (testID: string) => StyleSheet.flatten(screen.getByTestId(testID).props.style);
 const activate = (el: ReturnType<typeof screen.getByRole>) =>
@@ -53,7 +53,7 @@ describe("EmptyState (board v103 .es)", () => {
     afterEach(() => act(() => setAppearance("system")));
 
     it.each(["light", "dark"] as const)(
-      "a 44 pt pill on the grey with an ink + and words, 16 under the title, in %s",
+      "a 44 pt default grey button (RADII.md corners) with an ink + and words, 16 under the title, in %s",
       (scheme) => {
         act(() => setAppearance(scheme));
         const t = THEME[scheme];
@@ -69,7 +69,7 @@ describe("EmptyState (board v103 .es)", () => {
           marginTop: 16,
           paddingHorizontal: 20,
           paddingLeft: 16,
-          borderRadius: 999,
+          borderRadius: RADII.md,
           backgroundColor: t.ink.surface,
         });
         expect(StyleSheet.flatten(pill.props.style).backgroundColor).not.toBe(COLORS.brand);
