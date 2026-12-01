@@ -11,7 +11,7 @@ import { distributionSegments, NONE_LABEL, OTHER_LABEL } from "@storelah/shared/
 import { EASE_IN_OUT } from "@/ui/motion";
 import { PressableScale } from "@/ui/Pressable";
 import { Text } from "@/ui/Text";
-import { COLORS, FONTS, RADII, SPACE } from "@/ui/tokens";
+import { FONTS, RADII, SPACE, useInk } from "@/ui/tokens";
 
 const BAR_HEIGHT = 10;
 const RESHARE_MS = 300;
@@ -33,6 +33,10 @@ export function Distribution({
   testID?: string;
 }) {
   const reduced = useReducedMotion();
+  // The ground's own status green and strong hairline: the page's in either scheme, the band's on an entry's detail.
+  const ink = useInk();
+  const picked = { backgroundColor: ink.ok };
+  const rest = { backgroundColor: ink.lineStrong };
   const segments = distributionSegments(probabilities, chosen, !!onPick);
   if (!segments) return null;
   const layout = reduced ? undefined : LinearTransition.duration(RESHARE_MS).easing(EASE_IN_OUT);
@@ -48,7 +52,7 @@ export function Distribution({
             key={x.label}
             layout={layout}
             testID={`${testID}-segment-${x.label}`}
-            style={[styles.segment, { flexGrow: x.share }, x.picked ? styles.picked : styles.rest]}
+            style={[styles.segment, { flexGrow: x.share }, x.picked ? picked : rest]}
           />
         ))}
       </View>
@@ -61,7 +65,7 @@ export function Distribution({
           const muted = x.label === NONE_LABEL || x.label === OTHER_LABEL;
           const body = (
             <>
-              <View style={[styles.dot, x.picked ? styles.picked : styles.rest]} />
+              <View style={[styles.dot, x.picked ? picked : rest]} />
               <Text
                 variant="caption"
                 tone={x.picked ? "ink" : "ink2"}
@@ -104,8 +108,6 @@ const styles = StyleSheet.create({
   wrap: { gap: SPACE.sm },
   bar: { flexDirection: "row", height: BAR_HEIGHT, gap: 2, borderRadius: RADII.pill, overflow: "hidden" },
   segment: { flexBasis: 0, minWidth: 4, height: "100%" },
-  picked: { backgroundColor: COLORS.ok },
-  rest: { backgroundColor: COLORS.lineStrong },
   legend: { flexDirection: "row", flexWrap: "wrap", columnGap: SPACE.md, rowGap: SPACE.xs },
   item: { flexDirection: "row", alignItems: "center", gap: 6, minHeight: 28, maxWidth: "100%" },
   dot: { width: 8, height: 8, borderRadius: 4 },

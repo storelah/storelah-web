@@ -404,6 +404,6 @@ const styles = StyleSheet.create({
   page: { flex: 1 },
   // `.shf-rc`: the Shelf's foot clears the dock.
   shelf: { paddingBottom: SHELF_FOOT },
-  statusBar: { position: "absolute", left: 0, right: 0, top: 0, backgroundColor: COLORS.bg },
+  statusBar: { position: "absolute", left: 0, right: 0, top: 0 },
   notice: { paddingHorizontal: SPACE.md, paddingTop: SPACE.sm },
 });

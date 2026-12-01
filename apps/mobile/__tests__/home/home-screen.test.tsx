@@ -17,7 +17,8 @@ import { useDockStore } from "@/store/dock";
 import { useHomeStore } from "@/store/home";
 import { useLanding } from "@/store/landing";
 import { TEXT_SCALE_CAP } from "@/ui/Text";
-import { COLORS } from "@/ui/tokens";
+import { setAppearance } from "@/ui/appearance";
+import { COLORS, THEME, ThemeInkProvider } from "@/ui/tokens";
 
 const mockPush = jest.fn();
 const mockListeners: Record<string, ((e: { data?: { closing?: boolean } }) => void)[]> = {};
@@ -600,6 +601,40 @@ describe("Home", () => {
     // The card's rows come from the Overview batch: the to-do table itself is never paged through.
     expect(client?.getQueryState(qk.collectionRows("c-tasks"))?.dataUpdatedAt ?? 0).toBe(0);
     expect(client?.getQueryState(qk.collectionRows("c-tasks"))?.fetchStatus ?? "idle").toBe("idle");
+  });
+
+  it.each(["light", "dark"] as const)("draws an app's Home page on the page's colours, %s", (scheme) => {
+    act(() => setAppearance(scheme));
+    const t = THEME[scheme];
+    client = seed();
+    const qc = client;
+    render(
+      <ThemeInkProvider>
+        <HomeScreen />
+      </ThemeInkProvider>,
+      {
+        wrapper: ({ children }: { children: ReactNode }) => (
+          <SafeAreaProvider initialMetrics={metrics}>
+            <QueryClientProvider client={qc}>{children}</QueryClientProvider>
+          </SafeAreaProvider>
+        ),
+      },
+    );
+    try {
+      expect(screen.getByTestId("home-sheet")).toHaveStyle({ backgroundColor: t.ink.bg });
+      expect(screen.getByTestId("home-back")).toHaveStyle({ backgroundColor: t.ink.surface });
+      expect(screen.getByTestId("home-title")).toHaveStyle({ color: t.ink.ink });
+      expect(screen.getByTestId("home-open")).toHaveStyle({
+        borderColor: t.ink.lineStrong,
+        backgroundColor: t.ink.surface,
+      });
+      // The torn top's teeth are cut from the page's own colour, the paper showing through them.
+      const tear = screen.getByTestId("home-paper-top");
+      expect(tear).toHaveStyle({ backgroundColor: "transparent" });
+      expect(tear.findAll((n) => n.props.d !== undefined)[0]?.props.fill).toBe(t.ink.bg);
+    } finally {
+      act(() => setAppearance("system"));
+    }
   });
 
   it("ends the sheet with the Open pill, the app named only for VoiceOver, and no date line", () => {

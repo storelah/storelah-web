@@ -19,7 +19,7 @@ import { Banner } from "@/ui/Banner";
 import { Button } from "@/ui/Button";
 import { SheetClose } from "@/ui/SheetClose";
 import { Skeleton } from "@/ui/Skeleton";
-import { COLORS, RADII, SPACE } from "@/ui/tokens";
+import { RADII, SPACE, useTheme } from "@/ui/tokens";
 
 import { HeldConfirm } from "./HeldConfirm";
 import { CaptureResult } from "./CaptureResult";
@@ -37,6 +37,7 @@ export function HeldSheet({
   onClose: () => void;
 }) {
   const insets = useSafeAreaInsets();
+  const t = useTheme();
   const scroll = useRef<ScrollView>(null);
   const onScroll = useKeyboardSlack(scroll);
   const { me } = useSession();
@@ -72,7 +73,7 @@ export function HeldSheet({
   return (
     <ScrollView
       ref={scroll}
-      style={styles.fill}
+      style={[styles.fill, { backgroundColor: t.ink.bg }]}
       contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + SPACE.lg }]}
       keyboardShouldPersistTaps="handled"
       keyboardDismissMode="interactive"
@@ -128,7 +129,7 @@ export function HeldSheet({
 }
 
 const styles = StyleSheet.create({
-  fill: { flex: 1, backgroundColor: COLORS.bg },
+  fill: { flex: 1 },
   content: { paddingHorizontal: SPACE.lg - 4, paddingTop: SPACE.lg },
   done: { gap: SPACE.md },
   doneHead: { flexDirection: "row", justifyContent: "flex-end" },

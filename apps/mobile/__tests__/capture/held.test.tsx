@@ -31,7 +31,9 @@ import {
   useHeldSheetStore,
 } from "@/features/capture/held/auto-open";
 import type { SessionState } from "@/lib/auth/session";
+import { setAppearance } from "@/ui/appearance";
 import { haptic } from "@/ui/haptics";
+import { COLORS, THEME, ThemeInkProvider } from "@/ui/tokens";
 
 jest.mock("@/lib/auth/client", () => ({ authClient: { getCookie: jest.fn(async () => "storelah.session=abc") } }));
 let mockSessionState: SessionState = "ready";
@@ -591,6 +593,55 @@ describe("HeldSheet", () => {
     render(<HeldSheet captureId="cap-1" onClose={onClose} />, { wrapper: Wrapper });
     activate(await screen.findByTestId("held-discard"));
     await waitFor(() => expect(onClose).toHaveBeenCalled());
+  });
+
+  describe("in each scheme (Settings › Appearance)", () => {
+    afterEach(() => act(() => setAppearance("system")));
+
+    it.each(["light", "dark"] as const)(
+      "is drawn on the page's colour, its choices on a grey of it, %s",
+      async (scheme) => {
+        act(() => setAppearance(scheme));
+        const t = THEME[scheme];
+        mockCards = [card()];
+        respond(200, pickHeld());
+        render(
+          <ThemeInkProvider>
+            <HeldSheet captureId="cap-1" cardKey="k1" onClose={jest.fn()} />
+          </ThemeInkProvider>,
+          { wrapper: Wrapper },
+        );
+        expect(screen.getByTestId("held-sheet")).toHaveStyle({ backgroundColor: t.ink.bg });
+        // The page's grey on white; the raised grey on the dark page, as the sheet's ✕ is.
+        expect(screen.getByTestId("held-app-a1")).toHaveStyle({
+          backgroundColor: scheme === "dark" ? t.ink.surface2 : COLORS.surface,
+        });
+        await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+      },
+    );
+
+    it.each(["light", "dark"] as const)("draws the shares and a typed value in the page's inks, %s", (scheme) => {
+      act(() => setAppearance(scheme));
+      const t = THEME[scheme];
+      render(
+        <ThemeInkProvider>
+          <Distribution
+            title="Which app?"
+            probabilities={{ Money: 0.6, Food: 0.4 }}
+            chosen="Money"
+            onPick={jest.fn()}
+          />
+          <FieldValueInput field={field("v", "text", "Value")} value={null} onChange={jest.fn()} testID="typed" />
+        </ThemeInkProvider>,
+        { wrapper: Wrapper },
+      );
+      expect(screen.getByTestId("distribution-segment-Money")).toHaveStyle({ backgroundColor: t.ink.ok });
+      expect(screen.getByTestId("distribution-segment-Food")).toHaveStyle({ backgroundColor: t.ink.lineStrong });
+      const input = screen.getByTestId("typed-input");
+      expect(input.props.placeholderTextColor).toBe(t.placeholder);
+      expect(input.props.keyboardAppearance).toBe(scheme === "dark" ? "dark" : "default");
+      expect(input).toHaveStyle({ color: t.ink.ink });
+    });
   });
 });
 

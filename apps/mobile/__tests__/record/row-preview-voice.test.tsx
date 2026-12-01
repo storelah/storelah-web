@@ -7,6 +7,8 @@ import type { ReactNode } from "react";
 import { AppState, BackHandler } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 
+import { mixHex } from "@storelah/shared/theme/chart";
+
 import { ChangeByVoiceLayer } from "@/features/capture/ChangeByVoice";
 import { changedSlots } from "@/features/capture/change-wash";
 import { DockProvider, type DockRecorder } from "@/features/capture/Dock";
@@ -14,6 +16,8 @@ import type { RowViewModel } from "@/features/record/preview";
 import { RowPreview } from "@/features/record/RowPreview";
 import { DOUBLE_TAP_MS, useDockStore } from "@/store/dock";
 import { useDockTargetStore } from "@/store/dock-target";
+import { setAppearance } from "@/ui/appearance";
+import { THEME, ThemeInkProvider } from "@/ui/tokens";
 
 jest.mock("@/lib/auth/client", () => ({ authClient: { getCookie: jest.fn(async () => "storelah.session=abc") } }));
 let mockSession = "ready";
@@ -187,5 +191,37 @@ describe("the wash of a change", () => {
     expect(screen.getByTestId("preview-wash-amount")).toBeOnTheScreen();
     expect(screen.getByTestId("preview-wash-badge:Day")).toBeOnTheScreen();
     expect(screen.queryByTestId("preview-wash-badge:Category")).toBeNull();
+  });
+});
+
+describe("the preview in each scheme (Settings › Appearance)", () => {
+  afterEach(() => act(() => setAppearance("system")));
+
+  it.each(["light", "dark"] as const)("draws its values in the page's inks and greys, %s", (scheme) => {
+    act(() => setAppearance(scheme));
+    const t = THEME[scheme];
+    const todo: RowViewModel = {
+      title: "Call the bank",
+      amount: "",
+      done: false,
+      rows: [{ label: "Notes", text: "Before noon", late: false }],
+      badges: [{ label: "Due", text: "Yesterday", late: true }],
+      more: [{ label: "Last edited", text: "5 hr ago", late: false }],
+    };
+    render(
+      <ThemeInkProvider>
+        <RowPreview model={todo} app="To-do" more onMore={() => {}} onClose={() => {}} />
+      </ThemeInkProvider>,
+      { wrapper: Wrapper },
+    );
+    expect(screen.getByTestId("row-preview-title")).toHaveStyle({ color: t.ink.ink });
+    expect(screen.getByTestId("row-preview-tick-ring")).toHaveStyle({ borderColor: t.tickRing });
+    expect(screen.getByTestId("preview-Notes")).toHaveStyle({ color: t.ink.ink2 });
+    expect(screen.getByTestId("preview-badge-Due")).toHaveStyle({ backgroundColor: t.ink.surface });
+    // `--c-over-ink`: the red a fifth toward the ink in light, the lighter red itself in dark.
+    expect(screen.getByText("Yesterday")).toHaveStyle({
+      color: scheme === "dark" ? t.over : mixHex(t.over, t.ink.ink, 0.8),
+    });
+    expect(screen.getByTestId("preview-Last edited")).toHaveStyle({ color: t.secondaryText });
   });
 });
