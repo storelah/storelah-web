@@ -547,7 +547,9 @@ export const EXPENSES_V2: TemplateSpec = {
   // 9: board v93's pay month sentence (rounds 52 and 61 to 65): "This pay month [25 Oct – 24 Nov] you've spent
   // [RM 806]", "You're on track", no ordinals and no full stops; and no Today card (round 51: Home's poster says it).
   // An older build draws the same blocks.
-  // 10: board v103 (rounds 75b to 79): Daily spending's last pay month bars, plan line, commitment dots and key, and its
+  // 10: the Plan in ringgit (the founder's savings model): setup's "How much do you want to save?", Plan's Savings
+  // column and "Planned savings" to change it; templates:upgrade gives each row from before its amount. And board v103
+  // (rounds 75b to 79): Daily spending's last pay month bars, plan line, commitment dots and key, and its
   // figure underlined below plan; Calendar titled, its ⓘ opening the pay month's sheet, the heatmap's key in
   // percentages and the day sheet's empty days; Salary breakdown's bar and tree (`breakdown`, catalogue 6, with
   // revision 9's blocks as its fallback); Spending breakdown a card of its own; the pay month sheet's words.
@@ -633,16 +635,18 @@ export const EXPENSES_V2: TemplateSpec = {
         lockedAction: "change",
       },
     },
+    // Revision 10 (the founder's savings model, board SCREENS.save): an amount saved each pay month, never a share. An
+    // app from before keeps its `keep` column, stored and shown nowhere; templates:upgrade gives each row its amount.
     {
       key: "plan",
       label: "Plan",
-      description: "How much of what's left to keep, from a pay month on.",
+      description: "How much to save each month, from a pay month on.",
       fields: [
         { key: "from", label: "From", type: "date", description: "The pay month it starts in", options: now },
-        { key: "keep", label: "Keep", type: "number", description: "The share of what's left to keep, in percent", options: { unit: "%" } },
+        { key: "save", label: "Savings", type: "currency", description: "How much is saved each month, in ringgit", options: myr },
       ],
       write: "locked",
-      data: { sort: [{ by: "from", dir: "desc" }], columns: [{ computed: "shown_from", label: "From" }, { computed: "until", label: "Until" }, { field: "keep" }], lockedAction: "change" },
+      data: { sort: [{ by: "from", dir: "desc" }], columns: [{ computed: "shown_from", label: "From" }, { computed: "until", label: "Until" }, { field: "save", label: "Savings (RM)" }], lockedAction: "change" },
     },
   ],
   engine: {
@@ -652,11 +656,17 @@ export const EXPENSES_V2: TemplateSpec = {
     repeats: [{ name: "Salary", amount: "$answers.salary", day: "$answers.payday", startsPayMonth: true }],
   },
   setup: {
-    values: { left: { op: "sub", a: "$answers.salary", b: "$answers.commitments.sum" } },
-    checks: [{ value: "$values.left", op: "gt", than: 0, step: "commits", message: "Your commitments come to more than your salary." }],
+    values: {
+      left: { op: "sub", a: "$answers.salary", b: "$answers.commitments.sum" },
+      toSpend: { op: "sub", a: "$values.left", b: "$answers.save" },
+    },
+    checks: [
+      { value: "$values.left", op: "gt", than: 0, step: "commits", message: "Your commitments come to more than your salary." },
+      { value: "$values.toSpend", op: "gte", than: 0, step: "save", message: "More than what's left after commitments." },
+    ],
     writes: [
       { table: "commitments", rows: "$answers.commitments", with: { from: "$engine.firstStart" } },
-      { table: "plan", row: { from: "$engine.firstStart", keep: "$answers.keep" } },
+      { table: "plan", row: { from: "$engine.firstStart", save: "$answers.save" } },
     ],
     steps: [
       { id: "salary", kind: "money", answer: "salary", title: "What's your salary?", sub: "What lands in your account each month.", hint: "After EPF and tax.", min: 500, max: 100000, currency: { answer: "currency", choices: [...CURRENCY_CODES], default: DEFAULT_CURRENCY } },
@@ -672,7 +682,8 @@ export const EXPENSES_V2: TemplateSpec = {
         tally: { from: "$answers.salary", firstLabel: "Salary", label: "Left", shortLabel: "Short by" },
         change: { tallyFrom: "$money.next.in", firstLabel: "Money in", allowShort: true },
       },
-      { id: "keep", kind: "percent", answer: "keep", title: "How much of the {values.left|rm} do you want to keep?", options: [10, 20, 30, 40], default: 20, labels: ["Keep", "Spend"] },
+      // Board SCREENS.save: ready amounts of about a tenth, a quarter, two fifths and three fifths of what's left.
+      { id: "save", kind: "save", answer: "save", title: "How much do you want to save?", sub: "Each month, from the {values.left|rm} left after commitments.", left: "$values.left", shares: [0.1, 0.25, 0.4, 0.6] },
       // "Your numbers" (`poc.html` v69 SCREENS.summary): each month's salary as one bar, this pay month in words, the rate.
       {
         id: "ready",
@@ -697,7 +708,7 @@ export const EXPENSES_V2: TemplateSpec = {
       { title: "Extra money, just once", sub: "A side job, a bonus", opens: "addMoney" },
       { title: "Money every month", sub: "{money.sourcesLine}", opens: "sources" },
       { title: "My commitments", sub: "{now.commitments|rm} a month", path: ["commits", "when"] },
-      { title: "How much I keep", sub: "{now.keepPct}% of what's left", path: ["keep", "when"] },
+      { title: "Planned savings", sub: "{now.keepAmount|rm} a month", path: ["save", "when"] },
     ],
   },
   // Board round 51: the Today card is gone from the app page, as the poster on Home says what's left today.

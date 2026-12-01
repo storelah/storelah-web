@@ -22,8 +22,11 @@ import { addDays, dayMonth, dayWord, monthName, monthShort, onOrAfter, yearOf, t
 /** One row of the commitments list while it's being changed. */
 export type DraftCommitment = { what: string; amount: Sen; day: MonthDay; until: Ymd | null };
 
-/** What a change opens on: next pay month's money in and Plan, and the rows in effect at its start. */
-export type ChangeOpening = { moneyIn: Sen; keep: number; commits: DraftCommitment[] };
+/**
+ * What a change opens on: next pay month's money in, the savings planned for it (an amount: revision 10), and the rows
+ * in effect at its start.
+ */
+export type ChangeOpening = { moneyIn: Sen; save: Sen; commits: DraftCommitment[] };
 
 export function openChange(facts: CommandFacts): ChangeOpening {
   const next = currentPm(facts.state, facts.today) + 1;
@@ -38,7 +41,7 @@ export function openChange(facts: CommandFacts): ChangeOpening {
     day: row.day,
     until: newestUntil(row.what),
   }));
-  return { moneyIn: month.moneyIn, keep: month.keepPct, commits };
+  return { moneyIn: month.moneyIn, save: month.keepAmount, commits };
 }
 
 /** Only what changed from the rows the list opened on (`poc.html` draftCommitsAt, endRows). */
@@ -180,15 +183,21 @@ export function lockedRowSheet(facts: CommandFacts, table: LockedTable, id: stri
   const at = plan.findIndex((p) => p.id === id);
   if (at < 0) return null;
   const until = planUntil(facts, plan[at]);
+  // A row from before revision 10, not yet converted, says its share as the amount it came to in its first month.
+  const savings = (row: PlanRow) => {
+    if (typeof row.save === "number") return senText(row.save, { currency: facts.state.currency, style: "whole" });
+    const pm = pmOf(facts.state, shownOf(facts.state, row.from));
+    return senText(pm === null ? 0 : payMonth(facts, pm).keepAmount, { currency: facts.state.currency, style: "whole" });
+  };
   return {
     title: "Plan",
     rows: [
       ["From", fullDay(shownOf(facts.state, plan[at].from))],
       ["Until", until ? fullDay(until) : "Ongoing"],
-      ["Keep", `${plan[at].keep}%`],
+      ["Savings", `${savings(plan[at])} a month`],
     ],
     canDelete: at > 0,
-    note: at > 0 ? `Deleting it puts Keep back to ${plan[at - 1].keep}%.` : "",
+    note: at > 0 ? `Deleting it puts your savings back to ${savings(plan[at - 1])} a month.` : "",
   };
 }
 

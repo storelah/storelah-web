@@ -46,8 +46,12 @@ export type CommitmentRow = {
   until: Ymd | null;
 };
 
-/** A row of the Plan: the savings share, in percent, from a natural start. */
-export type PlanRow = { id: string; from: Ymd; keep: number };
+/**
+ * A row of the Plan: what is saved each pay month from a natural start, a set amount (`save`, revision 10, the founder's
+ * model: never a share). A row from before revision 10 that the upgrade hasn't converted yet holds its share of what's
+ * left after commitments in percent (`keep`), which still counts until it is.
+ */
+export type PlanRow = { id: string; from: Ymd; save?: Sen | null; keep?: number | null };
 
 /** All an app's money facts, read once. `today` is always passed in. */
 export type MoneyFacts = {
@@ -115,8 +119,9 @@ export type PayMonthValues = PayMonthInfo & {
   savings: Sen;
   /** Whether spending has eaten into the savings planned, in the pay month under way. */
   savingsEaten: boolean;
+  /** The savings as a share of what's left after commitments, in whole percent: words only, never asked. */
   keepPct: number;
-  /** The aim: the savings share of what's left after commitments. */
+  /** The savings planned: the Plan's amount, at most what's left after commitments. */
   keepAmount: Sen;
   free: Sen;
   perDay: Sen;
@@ -140,7 +145,7 @@ export type TodayValues = {
   commitments: Sen;
   keepPct: number;
   keepAmount: Sen;
-  /** Money in less the pay month's commitments, never below 0: what Keep takes its share of. */
+  /** Money in less the pay month's commitments, never below 0: what the savings come out of. */
   afterCommitments: Sen;
   free: Sen;
   perDay: Sen;
@@ -258,15 +263,25 @@ function endedLines(list: readonly CommitmentRow[], from: Ymd, to: Ymd): string[
   return [...lines.values()];
 }
 
-/** The share kept in a pay month, by its natural start: the newest row started by then, else the first. */
-export function keepOn(plan: readonly PlanRow[], natural: Ymd): number {
+/** The Plan's row for a pay month, by its natural start: the newest row started by then, else the first. */
+export function planOn(plan: readonly PlanRow[], natural: Ymd): PlanRow | null {
   let at: PlanRow | null = null;
   let first: PlanRow | null = null;
   for (const row of plan) {
     if (!first || row.from < first.from) first = row;
     if (row.from <= natural && (!at || row.from >= at.from)) at = row;
   }
-  return (at ?? first)?.keep ?? 0;
+  return at ?? first;
+}
+
+/**
+ * What a Plan row puts away from `afterCommitments`: its amount, never more than there is; a row from before revision
+ * 10, its share of it.
+ */
+export function savingsOf(row: PlanRow | null, afterCommitments: Sen): Sen {
+  if (!row) return 0;
+  if (typeof row.save === "number") return Math.max(0, Math.min(row.save, afterCommitments));
+  return Math.round((afterCommitments * (row.keep ?? 0)) / 100);
 }
 
 type MonthFigures = {
@@ -291,9 +306,9 @@ function monthFigures(facts: MoneyFacts, info: PayMonthInfo): MonthFigures {
   const moneyInShown = expected.reduce((sum, row) => sum + row.amount, posted);
   const events = commitmentEvents(facts.commitments, info.from, info.to);
   const commitments = events.reduce((sum, event) => sum + sen(event.row.amount), 0);
-  const keepPct = keepOn(facts.plan, info.natural);
   const afterCommitments = Math.max(0, moneyIn - commitments);
-  const keepAmount = Math.round((afterCommitments * keepPct) / 100);
+  const keepAmount = savingsOf(planOn(facts.plan, info.natural), afterCommitments);
+  const keepPct = afterCommitments > 0 ? Math.round((keepAmount * 100) / afterCommitments) : 0;
   return {
     rows,
     expected,

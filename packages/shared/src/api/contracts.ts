@@ -591,6 +591,11 @@ export const ClearActivityResponse = Type.Object({ cleared: Type.Number() });
 const Sen = Type.Integer();
 const MonthDay = Type.Union([Type.Integer({ minimum: 1, maximum: 31 }), Type.Literal("last")]);
 const Name = Type.String({ maxLength: 200 });
+/**
+ * A Plan row: its amount saved each pay month (revision 10), and a row from before it its stored share in percent too,
+ * which a build from before revision 10 reads.
+ */
+const PlanRow = Type.Object({ id: Type.String(), from: Day, save: Type.Optional(Nullable(Sen)), keep: Type.Optional(Type.Number()) });
 export const MoneyFacts = Type.Object({
   today: Day,
   state: Type.Object({
@@ -632,7 +637,7 @@ export const MoneyFacts = Type.Object({
       until: Nullable(Day),
     }),
   ),
-  plan: Type.Array(Type.Object({ id: Type.String(), from: Day, keep: Type.Number() })),
+  plan: Type.Array(PlanRow),
   postings: Type.Array(
     Type.Object({
       recordId: Type.String(),
@@ -653,7 +658,7 @@ export const MoneyFacts = Type.Object({
         until: Nullable(Day),
       }),
     ),
-    plan: Type.Array(Type.Object({ id: Type.String(), from: Day, keep: Type.Number() })),
+    plan: Type.Array(PlanRow),
   }),
 });
 export const MoneyResponse = Type.Object({ facts: MoneyFacts });
@@ -676,7 +681,7 @@ export const MoneyCommand = Type.Union([
     ends: Type.Array(CommitmentEnd, { maxItems: 100 }),
   }),
   Closed({ kind: Type.Literal("changeEnds"), ends: Type.Array(CommitmentEnd, { maxItems: 100 }) }),
-  Closed({ kind: Type.Literal("changeKeep"), from: Day, keep: Type.Number() }),
+  Closed({ kind: Type.Literal("changeSave"), from: Day, save: Sen }),
   Closed({
     kind: Type.Literal("fixCommitment"),
     id: Uuid,
@@ -686,7 +691,7 @@ export const MoneyCommand = Type.Union([
     from: Day,
     until: Nullable(Day),
   }),
-  Closed({ kind: Type.Literal("fixPlan"), id: Uuid, keep: Type.Number(), from: Type.Optional(Day) }),
+  Closed({ kind: Type.Literal("fixPlan"), id: Uuid, save: Sen, from: Type.Optional(Day) }),
   Closed({ kind: Type.Literal("deleteRow"), table: LockedTable, id: Uuid }),
   Closed({ kind: Type.Literal("restoreRow"), table: LockedTable, id: Uuid }),
   Closed({ kind: Type.Literal("moveStart"), pm: Type.Integer({ minimum: 0 }), date: Day }),

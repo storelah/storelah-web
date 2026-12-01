@@ -187,7 +187,7 @@ async function main() {
     expect((await call(routes.money(slug))).status === 404, "an app with no money engine has no money route");
     const numbers = (command: unknown) =>
       call(routes.numbers(money.slug), { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ command }) });
-    const keepMore = { kind: "changeKeep", from: facts.sources[0].nextNatural, keep: 30 };
+    const keepMore = { kind: "changeSave", from: facts.sources[0].nextNatural, save: 30_000 };
     for (const changed of [true, false]) {
       const res = await numbers(keepMore);
       expect(res.status === 200 && (res.body as { changed?: boolean }).changed === changed, `POST ${routes.numbers(money.slug)} is 200, changed ${changed}${res.status === 200 ? "" : ` (got ${res.status})`}`);

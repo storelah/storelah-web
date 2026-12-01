@@ -8,8 +8,10 @@
  * `notes`, which its rows simply don't hold yet. The refreshed config carries each table's `data` too, its form and its
  * row's preview: revision 7 of both (round 45) reorders the forms and draws the preview's badges, from the config alone.
  * Revision 8 of both (v88's calendars) changes the calendar cards and To-do's week head alone.
- * Its rows, the fields it has and the engine's state never change: the cards read the same figures. Usage: pnpm
- * templates:upgrade. Runs in pnpm release, after templates:seed.
+ * Its rows, the fields it has and the engine's state never change: the cards read the same figures. The one exception is
+ * Expenses' revision 10, the Plan in ringgit (the founder's savings model): each Plan row from before holds only its
+ * share of what was left after commitments (`keep`, in percent), and gets its amount (`save`) here (planInRinggit).
+ * Usage: pnpm templates:upgrade. Runs in pnpm release, after templates:seed.
  *
  * An Expenses app is one setup made (as madeFrom in src/lib/templates/templates.ts finds it: the template's slug, its
  * `setup` in the config, the engine's state, read here across tenants). A To-do app is one adopted as it is, with no
@@ -24,9 +26,13 @@
 import "dotenv/config";
 import { pathToFileURL } from "node:url";
 import { and, asc, eq, inArray, isNotNull, lt, sql } from "drizzle-orm";
+import { pmOf, shownOf } from "@storelah/shared/money/calendar";
+import { payMonth } from "@storelah/shared/money/values";
 import { inCurrency } from "@storelah/shared/templates/setup";
-import { db, pool, withTenant } from "@/lib/db/client";
+import { db, pool, withTenant, type Tx } from "@/lib/db/client";
 import * as t from "@/lib/db/schema";
+import { serverToday } from "@/lib/money/clock";
+import { findMoneyApp, MONEY_COLUMNS, readFacts } from "@/lib/money/store";
 import { DEFAULT_TEMPLATES } from "@/lib/templates/defaults";
 import { appConfigOf, type TemplateSpec } from "@/lib/templates/spec";
 
@@ -42,6 +48,33 @@ const sameCard = (stored: Card, card: Card): boolean =>
  * spec of the same slug: the setup that made it, or the fixed layout it was adopted with.
  */
 const upgradeable = (spec: TemplateSpec): boolean => !!spec.setup || spec.layout?.fixed === true;
+
+/**
+ * Revision 10's Plan in ringgit. Each Plan row that holds only its share (`keep`, in percent) is given its amount
+ * (`save`): that share of what was left after commitments in the pay month it starts in (the pay month its natural start
+ * shows in), as the engine counted that month with the share, in whole ringgit. So that pay month's figures stay as they
+ * were, and the months after it save the same amount however their money in moves. Its `keep` stays stored, and a row
+ * that has an amount is left alone, so a second run changes nothing. In the app's own locked transaction, as the app
+ * (only the app writes a locked table). Returns how many rows it gave an amount.
+ */
+export async function planInRinggit(tx: Tx, tenantId: string, appId: string, today = serverToday()): Promise<number> {
+  const app = await findMoneyApp(tx, tenantId, appId, "id");
+  if (!app) return 0;
+  const facts = await readFacts(tx, app, today);
+  const amounts = facts.plan
+    .filter((row) => typeof row.save !== "number")
+    .map((row) => {
+      const pm = pmOf(facts.state, shownOf(facts.state, row.from)) ?? 0;
+      return { id: row.id, save: Math.round(payMonth(facts, pm).keepAmount / 100) };
+    });
+  for (const { id, save } of amounts) {
+    await tx
+      .update(t.records)
+      .set({ data: sql`${t.records.data} || ${JSON.stringify({ [MONEY_COLUMNS.plan.save]: save })}::jsonb` })
+      .where(and(eq(t.records.tenantId, tenantId), eq(t.records.id, id), sql`not (${t.records.data} ? ${MONEY_COLUMNS.plan.save})`));
+  }
+  return amounts.length;
+}
 
 /** Upgrades the apps made from `slug` to `spec`'s revision. Returns the ids of the apps it upgraded. */
 export async function upgradeTemplateApps(slug: string, spec: TemplateSpec, { log = true }: { log?: boolean } = {}): Promise<string[]> {
@@ -108,6 +141,9 @@ export async function upgradeTemplateApps(slug: string, spec: TemplateSpec, { lo
             .where(and(eq(t.fields.collectionId, own.id), eq(t.fields.key, f.key), eq(t.fields.type, f.type)));
         }
       }
+      // The Plan in ringgit, once the table has its Savings column (revision 10 on).
+      if (spec.engine && revision >= 10 && spec.collections.some((c) => c.key === spec.engine?.tables.plan && c.fields.some((f) => f.key === MONEY_COLUMNS.plan.save)))
+        await planInRinggit(tx, tenantId, id);
       await tx.update(t.apps).set({ templateRevision: revision, config: { ...app.config, ...config } }).where(eq(t.apps.id, id));
       return true;
     }, { actor: "app" });

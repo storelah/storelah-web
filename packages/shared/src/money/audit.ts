@@ -111,10 +111,14 @@ function planProblems({ plan }: CommandFacts): string[] {
   if (plan.length === 0) return ["The Plan has no rows."];
   const problems: string[] = [];
   const dates = new Set<string>();
-  for (const { from, keep } of plan) {
+  for (const { from, save, keep } of plan) {
     if (dates.has(from)) problems.push(`The Plan has two rows on ${from}.`);
     dates.add(from);
-    if (!Number.isInteger(keep) || keep < 0 || keep > 100) problems.push(`A Plan row can't keep ${keep}%.`);
+    if (typeof save === "number") {
+      if (!Number.isInteger(save) || save < 0) problems.push(`A Plan row can't save ${save} sen.`);
+    } else if (typeof keep !== "number" || !Number.isInteger(keep) || keep < 0 || keep > 100) {
+      problems.push(`A Plan row from ${from} has no amount to save.`);
+    }
   }
   return problems;
 }

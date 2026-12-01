@@ -44,10 +44,6 @@ const sen = (v: unknown): number | null => {
   const n = typeof v === "number" ? v : typeof v === "string" && v.trim() !== "" ? Number(v) : NaN;
   return Number.isFinite(n) ? Math.round(n * 100) : null;
 };
-const num = (v: unknown): number | null => {
-  const n = typeof v === "number" ? v : typeof v === "string" && v.trim() !== "" ? Number(v) : NaN;
-  return Number.isFinite(n) ? n : null;
-};
 /**
  * A day Claude gives: a whole day of the month 1 to 31, or "last". Anything else is refused, not read leniently as a
  * stored row is (monthDayOf), where "5th" would fall on the month's last day.
@@ -76,9 +72,9 @@ export function addCommand(table: LockedTable, values: Values): Mapped {
   if (table === "plan") {
     const c = MONEY_COLUMNS.plan;
     const from = str(values[c.from]);
-    const keep = num(values[c.keep]);
-    if (!from || keep === null) return { error: `A Plan row needs ${c.from} (a pay-month start) and ${c.keep} (a whole percent).` };
-    return checked({ kind: "changeKeep", from, keep });
+    const save = sen(values[c.save]);
+    if (!from || save === null) return { error: `A Plan row needs ${c.from} (a pay-month start) and ${c.save} (an amount saved each month).` };
+    return checked({ kind: "changeSave", from, save });
   }
   const c = MONEY_COLUMNS.commitments;
   const what = str(values[c.what]);
@@ -97,10 +93,10 @@ export function fixCommand(facts: CommandFacts, table: LockedTable, id: string, 
     const c = MONEY_COLUMNS.plan;
     const row = facts.plan.find((r) => r.id === id);
     if (!row) return { error: `No Plan row with id "${id}".` };
-    const keep = has(c.keep) ? num(values[c.keep]) : row.keep;
+    const save = has(c.save) ? sen(values[c.save]) : (row.save ?? null);
     const from = has(c.from) ? str(values[c.from]) : null;
-    if (keep === null || (has(c.from) && !from)) return { error: `A Plan row keeps a whole percent from a date.` };
-    return checked({ kind: "fixPlan", id, keep, ...(from && from !== row.from ? { from } : {}) });
+    if (save === null || (has(c.from) && !from)) return { error: `A Plan row keeps an amount saved each month (${c.save}) from a date.` };
+    return checked({ kind: "fixPlan", id, save, ...(from && from !== row.from ? { from } : {}) });
   }
   const c = MONEY_COLUMNS.commitments;
   const row = facts.commitments.find((r) => r.id === id);

@@ -799,5 +799,5 @@ export const ENGINE_GROUPS: Record<string, { engine: string; since: number; perP
 export const ENGINE_KINDS = [{ name: "pay_month_money", since: 1 }] as const;
 
 /** Setup's step kinds and the change rows' `opens`, by when they arrived. */
-export const STEP_KIND_SINCE: Record<string, number> = { money: 1, dayWheel: 1, list: 1, percent: 1, summary: 1 };
+export const STEP_KIND_SINCE: Record<string, number> = { money: 1, dayWheel: 1, list: 1, percent: 1, save: 6, summary: 1 };
 export const OPENS_SINCE: Record<string, number> = { addMoney: 1, sources: 1 };
