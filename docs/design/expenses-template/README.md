@@ -394,11 +394,11 @@ Undo. Ending a commitment isn't deleting it.
 The band's "+" opens the app's Settings, the one place where things are added and numbers changed (the rule for every
 template). "What's changed?" and "Change your numbers" are retired. Groups under small titles, iOS's grouped rows:
 
-- **Add:** two tiles, each with its Fluent sticker in the app's tones and a chevron: **Spending** ("Food and
-  transport", shopping bags) opens the add-spend drawer; **Additional income** ("A bonus or side job", a wrapped gift)
-  opens its drawer on Money in: What, Amount, Date (today or earlier).
+- **Add:** two tiles, each with its sticker (a Phosphor line in brand blue on a 44 pt brand-tint disc, round 60) and a
+  chevron: **Spending** ("Food and transport", a shopping bag) opens the add-spend drawer; **Additional income** ("A
+  bonus or side job", a gift) opens its drawer on Money in: What, Amount, Date (today or earlier).
 - **Your numbers:** **Monthly salary** as one wide tile (a briefcase, "RM 3,300"), then **Commitments** ("RM 2,030 a
-  month", a house) and **Planned savings** ("RM 254 a month", a jar). Each opens its own step.
+  month", a house) and **Planned savings** ("RM 254 a month", a piggy bank). Each opens its own step.
 - No Connections group: round 48 moved connecting an AI to Home's Ask AI, and round 72 to the account's Settings
   (Connected AIs), which Home's profile button opens.
 - **About:** Currency ("RM · Malaysian ringgit"), Template version (1.0.0), Author (Storelah), Created, Storage used.

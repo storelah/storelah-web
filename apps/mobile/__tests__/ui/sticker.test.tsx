@@ -1,39 +1,55 @@
-import { render } from "@testing-library/react-native";
+// A sticker (board round 60, `.stk.ph-stk`): Phosphor's line at 24 in the brand's ink, on a 44 disc of the brand's
+// tint, in both schemes; hidden from screen readers.
+import { act, render } from "@testing-library/react-native";
 import { SvgXml } from "react-native-svg";
 
-import { STICKER_IDS, stickerXml } from "@storelah/shared/brand/stickers";
-
-import { Sticker } from "../../src/ui/Sticker";
+import { setAppearance } from "@/ui/appearance";
+import { STICKERS, Sticker, stickerXml, type StickerId } from "@/ui/Sticker";
+import { THEME, ThemeInkProvider } from "@/ui/tokens";
 
 /** The sticker is hidden from screen readers, so queries have to be told to look at hidden elements too. */
 const HIDDEN = { includeHiddenElements: true };
+const IDS = Object.keys(STICKERS) as StickerId[];
+
+const draw = (id: StickerId) =>
+  render(
+    <ThemeInkProvider>
+      <Sticker id={id} testID="stk" />
+    </ThemeInkProvider>,
+  );
+
+afterEach(() => act(() => setAppearance("system")));
 
 describe("Sticker", () => {
-  it.each(STICKER_IDS)("draws the %s sticker's markup at its size, every tone filled", (id) => {
-    const { UNSAFE_getByType, getByTestId } = render(<Sticker id={id} size={40} testID="stk" />);
+  it.each(IDS)("draws the %s line at 24 in the brand's ink, every stroke and fill in it", (id) => {
+    const { UNSAFE_getByType } = draw(id);
     const svg = UNSAFE_getByType(SvgXml);
-    expect(svg.props.width).toBe(40);
-    expect(svg.props.height).toBe(40);
-    expect(svg.props.xml).toBe(stickerXml(id));
-    expect(svg.props.xml).not.toMatch(/\{\d+\}/);
-    expect(getByTestId("stk", HIDDEN).props.style).toEqual(expect.arrayContaining([{ width: 40, height: 40 }]));
+    expect(svg.props.width).toBe(24);
+    expect(svg.props.height).toBe(24);
+    expect(svg.props.xml).toBe(stickerXml(id, THEME.light.brandInk));
+    // Phosphor Regular's 16 on its 256 grid is the board's 1.5 at 24.
+    expect(svg.props.xml).toMatch(/^<svg [^>]*viewBox="0 0 256 256" fill="#185aff">/);
+    expect(svg.props.xml).toContain('stroke-width="16"');
+    expect(svg.props.xml).not.toContain("currentColor");
+  });
+
+  it("sits on a 44 disc of the brand's tint, the dark tint and ink in dark", () => {
+    const { getByTestId, UNSAFE_getByType } = draw("jar");
+    expect(getByTestId("stk", HIDDEN)).toHaveStyle({
+      width: 44,
+      height: 44,
+      borderRadius: 22,
+      backgroundColor: "#e8efff",
+    });
+    act(() => setAppearance("dark"));
+    expect(getByTestId("stk", HIDDEN)).toHaveStyle({ backgroundColor: "#16234a" });
+    expect(UNSAFE_getByType(SvgXml).props.xml).toBe(stickerXml("jar", "#6b97ff"));
   });
 
   it("is hidden from screen readers", () => {
-    const { getByTestId } = render(<Sticker id="puzzle" testID="stk" />);
-    const box = getByTestId("stk", HIDDEN);
+    const box = draw("puzzle").getByTestId("stk", HIDDEN);
     expect(box.props.accessible).toBe(false);
     expect(box.props.importantForAccessibility).toBe("no-hide-descendants");
     expect(box.props.accessibilityElementsHidden).toBe(true);
-  });
-
-  it("takes an app's tones over the scheme's", () => {
-    const { UNSAFE_getByType } = render(<Sticker id="puzzle" tones={{ logoDeep: "#123456" }} />);
-    expect(UNSAFE_getByType(SvgXml).props.xml).toMatch(/#123456/);
-  });
-
-  it("is 56 pt by default, the Settings tiles' size", () => {
-    const { UNSAFE_getByType } = render(<Sticker id="jar" />);
-    expect(UNSAFE_getByType(SvgXml).props.width).toBe(56);
   });
 });

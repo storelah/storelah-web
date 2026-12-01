@@ -1,8 +1,9 @@
 // What the setup and change screens are made of (`poc.html` `.setup`, `.steps`, `.foot`, `.btn`, `.money-field`, `.keypad`,
 // `.tally`). Each screen is one question, with its way on at the foot.
-import { useId, useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import {
   ActivityIndicator,
+  Keyboard,
   KeyboardAvoidingView,
   Pressable,
   ScrollView,
@@ -12,6 +13,7 @@ import {
   type StyleProp,
   type TextStyle,
 } from "react-native";
+import { useReducedMotion } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Svg, { Defs, LinearGradient, Path, Rect, Stop } from "react-native-svg";
 
@@ -90,7 +92,12 @@ function Steps({ step, total }: { step: number; total: number }) {
   );
 }
 
-/** A screen of a flow: the back button and its steps, then its question, with `foot` held at the bottom. */
+/**
+ * A screen of a flow: the back button and its steps, then its question, with `foot` held at the bottom. With the
+ * keyboard up the foot rides on it and the question scrolls; `endInSight` then takes the scroll to its end, where a
+ * screen whose fields sit last keeps its totals (the commitments' tally, the savings' share), so they stay in sight
+ * above the foot rather than under it (DeleteApp's pattern).
+ */
 export function FlowScreen({
   onBack,
   step = 0,
@@ -99,6 +106,7 @@ export function FlowScreen({
   children,
   testID,
   scroll = false,
+  endInSight = false,
 }: {
   onBack: () => void;
   step?: number;
@@ -107,9 +115,18 @@ export function FlowScreen({
   children: ReactNode;
   testID: string;
   scroll?: boolean;
+  /** A `scroll` screen goes to its end once the keyboard is up. */
+  endInSight?: boolean;
 }) {
   const { top } = useSafeAreaInsets();
   const themed = useThemedStyles(makeThemed);
+  const page = useRef<ScrollView>(null);
+  const reduced = useReducedMotion();
+  useEffect(() => {
+    if (!scroll || !endInSight) return;
+    const sub = Keyboard.addListener("keyboardDidShow", () => page.current?.scrollToEnd({ animated: !reduced }));
+    return () => sub.remove();
+  }, [scroll, endInSight, reduced]);
   return (
     <KeyboardAvoidingView behavior="padding" style={[styles.screen, themed.page, { paddingTop: top }]} testID={testID}>
       <View style={styles.topbar}>
@@ -118,6 +135,7 @@ export function FlowScreen({
       </View>
       {scroll ? (
         <ScrollView
+          ref={page}
           style={styles.fill}
           contentContainerStyle={styles.body}
           keyboardShouldPersistTaps="handled"

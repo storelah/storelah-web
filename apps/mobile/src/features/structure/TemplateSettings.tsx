@@ -31,9 +31,9 @@ import type { Collection } from "@/renderer/views";
 import { Icon } from "@/ui/Icon";
 import { PressableScale } from "@/ui/Pressable";
 import { Skeleton } from "@/ui/Skeleton";
-import { Sticker, type StickerId, type StickerTones } from "@/ui/Sticker";
+import { Sticker, type StickerId } from "@/ui/Sticker";
 import { Text } from "@/ui/Text";
-import { FONTS, useSchemed, useThemedStyles, type ThemeLook } from "@/ui/tokens";
+import { FONTS, useThemedStyles, type ThemeLook } from "@/ui/tokens";
 
 import { identityHref } from "./IdentityEditor";
 import { addTilesOf } from "./settings-tiles";
@@ -56,16 +56,12 @@ const noop = () => {};
 /** Who makes the templates (`poc.html` aboutGroup). */
 const AUTHOR = "Storelah";
 
-/** A template with no tones of its own: its stickers take the scheme's. */
-const NO_TONES: { light: StickerTones; dark: StickerTones } = { light: {}, dark: {} };
-
 /** One sticker tile (`poc.html` .chg): its sticker, name and value, with a chevron; `wide` lays it out in a row. */
 function Tile({
   art,
   title,
   sub,
   wide = false,
-  tones,
   onPress,
   testID,
 }: {
@@ -74,8 +70,6 @@ function Tile({
   /** Its value; null while it loads. */
   sub: string | null;
   wide?: boolean;
-  /** The app's ramp, over the scheme's. */
-  tones?: StickerTones;
   onPress?: () => void;
   testID: string;
 }) {
@@ -105,7 +99,7 @@ function Tile({
       <View style={[styles.tileGo, wide ? styles.tileGoWide : null]} testID={`${testID}-go`}>
         <Icon name="chevronRight" size={16} tone="ink3" />
       </View>
-      <Sticker id={art} tones={tones} testID={`sticker-${art}`} />
+      <Sticker id={art} testID={`sticker-${art}`} />
       {/* A half tile keeps its art at the top and its words at the foot (round 60 pass 3): any height the row adds
           falls between them. */}
       {wide ? <View style={styles.tileWords}>{words}</View> : <View style={styles.tileFoot}>{words}</View>}
@@ -236,10 +230,9 @@ export function TemplateSettings({
   const openChange = useOpenChange(app.slug);
   const remove = useDeleteWithUndo(app);
   const storage = useStorageUsed(bundle);
-  // Its template's Add tiles (settings-tiles.ts), each on its table, in the template's tones.
+  // Its template's Add tiles (settings-tiles.ts), each on its table.
   const addTiles = addTilesOf(app.templateSlug, app.config, bundle.collections);
   const [adding, setAdding] = useState<Collection | null>(null);
-  const tones = useSchemed(addTiles.tones ?? NO_TONES);
   const themed = useThemedStyles(makeThemed);
   const add = (col: Collection | undefined) => (canEdit && col ? () => setAdding(col) : undefined);
   const change = (pick: ChangePick) => (canEdit && facts ? () => openChange(pick, config, facts) : undefined);
@@ -255,16 +248,15 @@ export function TemplateSettings({
   return (
     <View style={styles.view} testID="template-settings">
       {storage.readers}
-      {addTiles.tiles.length ? (
+      {addTiles.length ? (
         <Group title="Add">
           <View style={styles.grid}>
-            {addTiles.tiles.map((t) => (
+            {addTiles.map((t) => (
               <Tile
                 key={t.id}
                 art={t.art}
                 title={t.title ?? t.col.label}
                 sub={t.sub}
-                tones={tones}
                 onPress={add(t.col)}
                 testID={`settings-add-${t.id}`}
               />

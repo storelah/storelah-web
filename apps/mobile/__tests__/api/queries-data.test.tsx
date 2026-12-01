@@ -3,11 +3,12 @@ import { act, renderHook, waitFor } from "@testing-library/react-native";
 import type { ReactNode } from "react";
 
 import { ApiFailure } from "@/lib/api/client";
+import { useHomeNow, type HomeNowResponse } from "@/lib/api/queries/home";
 import { qk } from "@/lib/api/queries/keys";
 import { useAddRecord, useDeleteRecords, useRestoreRecords } from "@/lib/api/queries/records";
 import { flattenRows, useCollectionRows, useComponentRows, type TablePage } from "@/lib/api/queries/rows";
 import { PENDING_POLL_MS, useCollectionSummary } from "@/lib/api/queries/summary";
-import { useAdoptTemplate, useTemplate, useTemplates } from "@/lib/api/queries/templates";
+import { useAdoptTemplate, useTemplate, useTemplateSetup, useTemplates } from "@/lib/api/queries/templates";
 
 jest.mock("@/lib/auth/client", () => ({ authClient: { getCookie: jest.fn(async () => "storelah.session=abc") } }));
 
@@ -235,9 +236,10 @@ describe("templates", () => {
     ]);
   });
 
-  it("adopt refreshes the apps and the lists", async () => {
+  it("adopt refreshes the apps, Home and the lists", async () => {
     const { client, wrapper } = setup();
     client.setQueryData(qk.apps, { apps: [] });
+    client.setQueryData(qk.homeNow, { day: "2026-12-02", entries: [], cards: [] });
     client.setQueryData(qk.templateList(), { templates: [], mine: [] });
     respond(201, { slug: "gym-2", name: "Gym 2" });
     const adopt = renderHook(() => useAdoptTemplate(), { wrapper });
@@ -246,6 +248,35 @@ describe("templates", () => {
     });
     expect(call(0)).toMatchObject({ path: "/api/templates/gym/adopt", method: "POST" });
     expect(client.getQueryState(qk.apps)?.isInvalidated).toBe(true);
+    expect(client.getQueryState(qk.homeNow)?.isInvalidated).toBe(true);
     expect(client.getQueryState(qk.templateList())?.isInvalidated).toBe(true);
+  });
+
+  it("setup reads Home again while Home stays mounted under it, so the new app's poster has its card", async () => {
+    const { client, wrapper } = setup();
+    const before: HomeNowResponse = { day: "2026-12-02", entries: [], cards: [] };
+    const card = {
+      appSlug: "expenses",
+      appName: "Expenses",
+      templateSlug: "personal-finance",
+      figure: "RM 0",
+      caption: "spent today",
+      pill: null,
+    };
+    respond(200, before);
+    // Home's apps page, mounted under the template's screens (another app was already on it).
+    const home = renderHook(() => useHomeNow(), { wrapper });
+    await waitFor(() => expect(home.result.current.data).toEqual(before));
+    respond(201, { slug: "expenses", name: "Expenses" });
+    respond(200, { ...before, cards: [card] });
+    const start = renderHook(() => useTemplateSetup("personal-finance"), { wrapper });
+    await act(async () => {
+      await start.result.current.mutateAsync({ answers: {}, clientKey: "key-12345" });
+    });
+    expect(call(1)).toMatchObject({ path: "/api/templates/personal-finance/setup", method: "POST" });
+    // Read again before Start lands on the Shelf: the poster is never drawn without its figure.
+    expect(call(2).path).toBe("/api/home/now");
+    expect(client.getQueryData<HomeNowResponse>(qk.homeNow)?.cards).toEqual([card]);
+    await waitFor(() => expect(home.result.current.data?.cards).toEqual([card]));
   });
 });
