@@ -112,7 +112,8 @@ export type PayMonthValues = PayMonthInfo & {
   keptShown: Sen;
   /**
    * Board round 75b (Salary breakdown's "Bar and tree"): in a pay month still running or to come, free to spend less
-   * what has been spent so far, never below 0 ("Still free to spend"; a later month's "Free to spend"). 0 once finished.
+   * what has been spent so far, never below 0 ("Remaining free to spend" under To spend since revision 11; "Still free
+   * to spend" and a later month's "Free to spend" before). 0 once finished.
    */
   stillFree: Sen;
   /** The savings planned for it, less whatever spending past free to spend has eaten; 0 once finished. */

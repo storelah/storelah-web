@@ -13,6 +13,7 @@ import * as R1 from "./expenses-r1";
 import { MONTH_CARD, TO_DO_SPEC, WEEK_CARD } from "../src/templates/todo";
 import * as TODO_R1 from "./todo-r1";
 import * as R2 from "./expenses-r2";
+import * as R10 from "./expenses-r10";
 import * as TODO_R2 from "./todo-r2";
 import * as TODO_R4 from "./todo-r4";
 import { R8_COLLECTIONS } from "./todo-r8";
@@ -47,6 +48,10 @@ for (const card of [PAY_MONTH, TODAY_CARD, DAILY_SPENDING, CALENDAR, SALARY_BREA
   });
 }
 
+test("revision 10's Salary breakdown, by category with Still free to spend and Savings, which apps hold until upgraded, passes its checks", () => {
+  assert.deepEqual(problems(R10.SALARY_BREAKDOWN.config, EXPENSES_CTX), []);
+});
+
 for (const card of [R1.DAILY_SPENDING, R1.CALENDAR, R1.SALARY_BREAKDOWN]) {
   test(`revision 1's ${card.title}, which apps set up from it still hold, passes its checks`, () => {
     assert.deepEqual(problems(card.config, EXPENSES_CTX), []);
@@ -59,10 +64,10 @@ for (const card of [R2.PAY_MONTH, R2.TODAY_CARD, R2.DAILY_SPENDING, R2.CALENDAR]
   });
 }
 
-test("the Expenses fixture has the pay month and its four cards (no Today since revision 9, Spending breakdown since 10), and still passes the seed path", () => {
+test("the Expenses fixture has the pay month and its four cards (no Today since revision 9, Spending breakdown first and Daily spending last since 11), and still passes the seed path", () => {
   const titles = EXPENSES_V2.components.filter((c) => c.type === "blocks").map((c) => c.title);
-  assert.deepEqual(titles, ["Pay month", "Daily spending", "Calendar", "Salary breakdown", "Spending breakdown"]);
-  assert.equal(EXPENSES_V2.revision, 10);
+  assert.deepEqual(titles, ["Pay month", "Spending breakdown", "Calendar", "Salary breakdown", "Daily spending"]);
+  assert.equal(EXPENSES_V2.revision, 11);
   const check = checkTemplateSpec(EXPENSES_V2);
   assert.ok(check.ok, check.ok ? "" : check.errors.join("\n"));
   assert.deepEqual(check.warnings, []);
@@ -97,7 +102,7 @@ test("a money card refuses overIf false and a week's read", () => {
   const cfg = daily();
   cfg.tree.kids[2].overIf = false;
   assert.ok(problems(cfg, EXPENSES_CTX).length > 0);
-  const week = copy(SALARY_BREAKDOWN.config) as unknown as { reads: Record<string, { period: unknown }> };
+  const week = copy(SPENDING_BREAKDOWN.config) as unknown as { reads: Record<string, { period: unknown }> };
   week.reads.cats.period = { by: "calendar", preset: "week" };
   assert.match(problems(week, EXPENSES_CTX).join("\n"), /reads by pay month only/);
 });
@@ -169,7 +174,7 @@ test("a block's references are the kind it draws, and a summary reads $now or $r
   const swap = (card: { config: unknown }, from: string, to: string) => JSON.parse(JSON.stringify(card.config).replace(from, to));
   assert.match(problems(swap(CALENDAR, '"days":"$page.days"', '"days":"$page.spent"'), EXPENSES_CTX).join("\n"), /days: \$page\.spent is money, not a list/);
   assert.match(problems(swap(SPENDING_BREAKDOWN, '"series":"$read.cats"', '"series":"$now.free"'), EXPENSES_CTX).join("\n"), /series: \$now\.free is money, not a series/);
-  assert.match(problems(swap(SALARY_BREAKDOWN, '"cats":"$read.cats"', '"cats":"$now.free"'), EXPENSES_CTX).join("\n"), /cats: \$now\.free is money, not a series/);
+  assert.match(problems(swap(R10.SALARY_BREAKDOWN, '"cats":"$read.cats"', '"cats":"$now.free"'), EXPENSES_CTX).join("\n"), /cats: \$now\.free is money, not a series/);
   assert.match(problems(swap(DAILY_SPENDING, '"figure":"$now.limit"', '"figure":"$state.why"'), EXPENSES_CTX).join("\n"), /summary\.figure: a summary reads \$now or \$read, not \$state\.why/);
   // A series read is a day list too, as a pager of days reads one.
   assert.deepEqual(problems(GYM_MONTH, NO_ENGINE), []);
@@ -241,7 +246,7 @@ test("a days read covers a bounded period, and a day's spent rows read one, with
   const field = edit(CALENDAR);
   spentRowsOf(field).subField = "what";
   assert.match(problems(field, EXPENSES_CTX).join("\n"), /spentRows\.subField: expenses has no field what/);
-  const sorted = edit(SALARY_BREAKDOWN);
+  const sorted = edit(SPENDING_BREAKDOWN);
   sorted.reads.cats.sort = { field: "amount", direction: "desc" };
   assert.match(problems(sorted, EXPENSES_CTX).join("\n"), /sort is only for rows and days reads/);
 });
@@ -261,7 +266,7 @@ test("openRow opens an entry of a day's spent rows, from catalogue 2", () => {
 });
 
 test("Expenses needs catalogue 6, revision 2's cards catalogue 2, and revision 1's catalogue 1", () => {
-  // Revision 10's Salary breakdown draws the `breakdown` block (catalogue 6); a build on 5 draws its fallback.
+  // Salary breakdown draws the `breakdown` block (catalogue 6, revision 10 on); a build on 5 draws its fallback.
   assert.equal(minCatalogueOf(EXPENSES_V2), 6);
   assert.match(checkBlocks(SALARY_BREAKDOWN.config as unknown as BlocksConfig, { ...EXPENSES_CTX, catalogue: 5 }).join("\n"), /breakdown needs catalogue 6/);
   // Its setup asks the savings in RM (the save step, catalogue 6), so the older cards on their own come with a setup

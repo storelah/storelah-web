@@ -67,9 +67,9 @@ const expenses = (over: Partial<EvaluateInput> = {}) =>
 const lines = (entries: { when: string; subject: string; detail: string }[]) => entries.map((e) => [e.when, e.subject, e.detail]);
 
 describe("rules as data, checked with the spec", () => {
-  test("both templates carry their rules and cards, from revision 4 (now 10), and pass", () => {
+  test("both templates carry their rules and cards, from revision 4 (now To-do's 10 and Expenses' 11), and pass", () => {
     assert.deepEqual([TO_DO_SPEC.notify, TO_DO_SPEC.layout?.home?.card, TO_DO_SPEC.revision], [TODO_NOTIFY, TODO_CARD, 10]);
-    assert.deepEqual([EXPENSES_V2.notify, EXPENSES_V2.layout?.home?.card, EXPENSES_V2.revision], [EXPENSES_NOTIFY, EXPENSES_CARD, 10]);
+    assert.deepEqual([EXPENSES_V2.notify, EXPENSES_V2.layout?.home?.card, EXPENSES_V2.revision], [EXPENSES_NOTIFY, EXPENSES_CARD, 11]);
     for (const spec of [TO_DO_SPEC, EXPENSES_V2] as TemplateSpec[]) {
       const check = checkTemplateSpec(spec);
       assert.ok(check.ok, check.ok ? "" : check.errors.join("\n"));
@@ -361,13 +361,14 @@ describe("Home's list and cards", () => {
     const rows = limRows();
     rows.work = rows.work.filter((r) => r.id !== "w4");
     assert.deepEqual(todo({ rows }).card, { figure: "4", caption: "due today", pill: "Nothing overdue" });
-    assert.deepEqual(expenses().card, { figure: "RM 21", caption: "left today", pill: "9 days to payday" });
-    // Over today's limit: never a negative left.
+    // Revision 11 (board round 84): what was spent today, nothing yet in Aina's sample.
+    assert.deepEqual(expenses().card, { figure: "RM 0", caption: "spent today", pill: "9 days to payday" });
+    // Past today's limit, still what was spent.
     const over = aina({ spending: [...aina().spending, { date: TODAY, amount: rm(45) }] });
-    assert.equal(expenses({ money: over }).card?.figure, "RM 0");
-    // With sen left, the sen, as the Expenses slide beside it shows them.
-    const someSpent = aina({ spending: [...aina().spending, { date: TODAY, amount: rm(0.5) }] });
-    assert.equal(expenses({ money: someSpent }).card?.figure, "RM 20.50");
+    assert.equal(expenses({ money: over }).card?.figure, "RM 45");
+    // With sen, the sen, as the board's poster shows them ("RM 9.50 spent today").
+    const someSpent = aina({ spending: [...aina().spending, { date: TODAY, amount: rm(2.8) }, { date: TODAY, amount: rm(6.7) }] });
+    assert.equal(expenses({ money: someSpent }).card?.figure, "RM 9.50");
     assert.deepEqual(cardOf({ figure: "$due.x", caption: "c", pill: [{ if: "$due.x", text: "{due.x} left" }, { text: "None" }] }, { due: { x: 0 } }), { figure: "0", caption: "c", pill: "None" });
   });
 

@@ -28,7 +28,7 @@ test("the Expenses v2 fixture passes the seed path: no errors and no warnings, i
 test("one pay month moves the page: every pager shares `pm`, of one type, from the first pay month to six ahead", () => {
   const cards = EXPENSES_V2.components.filter((c) => c.type === "blocks").map((c) => c.config as BlocksConfig);
   const paged = cards.filter((c) => c.pages);
-  assert.deepEqual(paged.map((c) => c.key), ["pay_month", "daily_spending", "calendar", "salary_breakdown", "spending_breakdown"]);
+  assert.deepEqual(paged.map((c) => c.key), ["pay_month", "spending_breakdown", "calendar", "salary_breakdown", "daily_spending"]);
   for (const c of paged) {
     const { onSwipe: _, ...pages } = c.pages!;
     assert.deepEqual(pages, { by: "payMonth", state: "pm", from: "first", to: 6 }, c.key);
