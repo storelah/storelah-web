@@ -1410,7 +1410,7 @@ export const WIDGET = {
 /** Radix yellow 9 (board v103 `--rx-yellow-9`), the same in both themes: Daily spending's under-plan underline. */
 export const YELLOW_9 = "#ffe629";
 
-/** White on the brand blue (board `--on-brand`), in both themes: the empty state's action. */
+/** White on the brand blue (board `--on-brand`), in both themes: the brand marks. */
 export const ON_BRAND = "#ffffff";
 
 /**

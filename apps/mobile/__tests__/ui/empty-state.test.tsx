@@ -1,10 +1,12 @@
-import { fireEvent, render, screen } from "@testing-library/react-native";
+import { act, fireEvent, render, screen } from "@testing-library/react-native";
 import * as ReactNative from "react-native";
 import { StyleSheet } from "react-native";
 import Svg, { Path } from "react-native-svg";
 
+import { setAppearance } from "../../src/ui/appearance";
 import { EMPTY_STATE_ART, EMPTY_STATE_SIZE, EmptyState } from "../../src/ui/EmptyState";
-import { COLORS, EMPTY_STATE, ON_BRAND } from "../../src/ui/tokens";
+import { Icon } from "../../src/ui/Icon";
+import { COLORS, EMPTY_STATE, THEME, ThemeInkProvider } from "../../src/ui/tokens";
 
 const style = (testID: string) => StyleSheet.flatten(screen.getByTestId(testID).props.style);
 const activate = (el: ReturnType<typeof screen.getByRole>) =>
@@ -45,25 +47,42 @@ describe("EmptyState (board v103 .es)", () => {
     expect(style("empty-state")).toMatchObject({ alignItems: "center", paddingVertical: 24, paddingHorizontal: 16 });
   });
 
-  it("offers one action as a 44 pt brand pill with a +, 16 under the title, and runs it", () => {
-    const onPress = jest.fn();
-    render(<EmptyState title="Nothing spent yet" action={{ label: "Add a spend", onPress }} />);
-    const pill = screen.getByRole("button", { name: "Add a spend" });
-    expect(StyleSheet.flatten(pill.props.style)).toMatchObject({
-      minHeight: 44,
-      marginTop: 16,
-      paddingHorizontal: 20,
-      paddingLeft: 16,
-      borderRadius: 999,
-      backgroundColor: COLORS.brand,
-    });
-    expect(StyleSheet.flatten(screen.getByText("Add a spend").props.style)).toMatchObject({
-      fontSize: 16,
-      lineHeight: 22,
-      color: ON_BRAND,
-    });
-    activate(pill);
-    expect(onPress).toHaveBeenCalledTimes(1);
+  // Round 80 (the founder, 1 Dec: "change the add to do to be the default grey button"): the ‹ › arrows' grey, ink words
+  // and an ink "+", never the brand blue.
+  describe("its one action, the app's grey button, in light and dark", () => {
+    afterEach(() => act(() => setAppearance("system")));
+
+    it.each(["light", "dark"] as const)(
+      "a 44 pt pill on the grey with an ink + and words, 16 under the title, in %s",
+      (scheme) => {
+        act(() => setAppearance(scheme));
+        const t = THEME[scheme];
+        const onPress = jest.fn();
+        render(
+          <ThemeInkProvider>
+            <EmptyState title="Nothing spent yet" action={{ label: "Add a spend", onPress }} />
+          </ThemeInkProvider>,
+        );
+        const pill = screen.getByRole("button", { name: "Add a spend" });
+        expect(StyleSheet.flatten(pill.props.style)).toMatchObject({
+          minHeight: 44,
+          marginTop: 16,
+          paddingHorizontal: 20,
+          paddingLeft: 16,
+          borderRadius: 999,
+          backgroundColor: t.ink.surface,
+        });
+        expect(StyleSheet.flatten(pill.props.style).backgroundColor).not.toBe(COLORS.brand);
+        expect(StyleSheet.flatten(screen.getByText("Add a spend").props.style)).toMatchObject({
+          fontSize: 16,
+          lineHeight: 22,
+          color: t.ink.ink,
+        });
+        expect(screen.UNSAFE_getByType(Icon).props).toMatchObject({ name: "add", size: 18, color: t.ink.ink });
+        activate(pill);
+        expect(onPress).toHaveBeenCalledTimes(1);
+      },
+    );
   });
 
   it("drops the + where the action doesn't add (Clear search), keeping 20 on both sides", () => {
