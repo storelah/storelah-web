@@ -32,7 +32,18 @@ import { scheduleOnRN } from "react-native-worklets";
 import { useHomeStore } from "@/store/home";
 import { iconStroke } from "@/ui/Icon";
 import { PressableScale } from "@/ui/Pressable";
-import { APP_LOOKS, DARK_INK, DOCK, HOME, RADII, SPACE, useSchemed, useTheme, type AppLook } from "@/ui/tokens";
+import {
+  APP_LOOKS,
+  APPS_PAGE_LOOK,
+  DARK_INK,
+  DOCK,
+  HOME,
+  RADII,
+  SPACE,
+  useSchemed,
+  useTheme,
+  type AppLook,
+} from "@/ui/tokens";
 
 import { DockGlass } from "./DockGlass";
 import { StaticOrb } from "./StaticOrb";
@@ -193,10 +204,14 @@ function DockFade({
     <Animated.View
       pointerEvents="none"
       testID={page ? "tab-bar-page-fade" : at > 0 ? `tab-bar-fade-${at}` : "tab-bar-fade"}
-      // Its one image: the page's colour in the app's scheme, else the look's paper, else the default paper.
+      // Its one image: the page's colour in the app's scheme (a pushed page, or the Shelf, whose paper is the page
+      // itself: white in light, the dark page in dark), else the look's paper, else the default paper.
       style={[
         styles.fade,
-        { experimental_backgroundImage: page ? theme.dockFade : look ? paperFade(look) : HOME.dockFade },
+        {
+          experimental_backgroundImage:
+            page || look === APPS_PAGE_LOOK ? theme.dockFade : look ? paperFade(look) : HOME.dockFade,
+        },
         style,
       ]}
     />
