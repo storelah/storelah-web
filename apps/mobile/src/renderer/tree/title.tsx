@@ -1,5 +1,5 @@
 // `title`: the card's name, with its info icon when a tap explains it (`poc.html` `.ctitle`, `.info-btn`). The icon
-// stays grey: what it opens sits over the page in a sheet.
+// stays grey (`.info-btn`: `--ink-3`, the secondary words' grey in either scheme): what it opens sits over the page in a sheet.
 import { Pressable, StyleSheet, View } from "react-native";
 
 import { plainText } from "@storelah/shared/blocks/bind";
@@ -17,7 +17,7 @@ export function TitleBlock({ node }: BlockProps) {
   const scope = useBound(node);
   const { run, slug } = useTree();
   const card = useCardText();
-  const quiet = useTheme().ink.ink3;
+  const quiet = useTheme().secondaryText;
   // A template's preview has no app behind it, and nothing there explains itself on tap (`poc.html` dailyCard).
   const info = slug ? (node.info as Action[] | undefined) : undefined;
   const [open] = useStateValue(info?.find((a) => a.do === "toggle")?.state);

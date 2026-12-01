@@ -12,7 +12,7 @@ import { useBound, useStateValue, type BlockProps } from "./bind";
 import { HiddenBar } from "./hiddenBar";
 import { EyeGlyph } from "./icons";
 
-/** The eye that shows or hides an amount (`poc.html` `.eye-btn`). */
+/** The eye that shows or hides an amount (`poc.html` `.eye-btn`, in `--ink-3`, the secondary words' grey). */
 export function EyeButton({
   shown,
   onPress,
@@ -24,7 +24,7 @@ export function EyeButton({
   style?: StyleProp<ViewStyle>;
   testID?: string;
 }) {
-  const quiet = useTheme().ink.ink3;
+  const quiet = useTheme().secondaryText;
   return (
     <Pressable
       accessibilityRole="button"
