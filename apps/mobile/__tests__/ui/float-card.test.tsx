@@ -57,7 +57,7 @@ describe("the card", () => {
       side: 16,
       top: 64,
       bottom: 150,
-      radius: 28,
+      radius: 20,
       growMs: 260,
       fadeMs: 160,
       close: 70,
@@ -71,7 +71,7 @@ describe("the card", () => {
     );
     expect(screen.getByText("floating")).toBeOnTheScreen();
     expect(StyleSheet.flatten(screen.getByTestId("card").props.style)).toMatchObject({
-      borderRadius: 28,
+      borderRadius: 20,
       maxHeight: "100%",
       transformOrigin: "left top",
     });

@@ -302,12 +302,12 @@ test("a to-do opens as its preview: To-do's badge, its tick and title, its badge
   expect(onClose).toHaveBeenCalled();
 });
 
-test("the preview floats: a card with a 28 pt radius and no grab handle, closed by a swipe down, never a bottom drawer (round 46b)", async () => {
+test("the preview floats: a card with a 20 pt radius and no grab handle, closed by a swipe down, never a bottom drawer (round 46b)", async () => {
   const onClose = draw("personal", { kind: "row", id: "p1" });
   await screen.findByTestId("row-preview");
   const card = screen.getByTestId("row-sheet");
   expect(StyleSheet.flatten(card.props.style)).toMatchObject({
-    borderRadius: 28,
+    borderRadius: 20,
     maxHeight: "100%",
     transformOrigin: "left top",
   });
@@ -341,7 +341,7 @@ test("Edit turns the card into its form in place; its ✕ and Save come back to 
   // One sheet throughout: the form is drawn in the preview's place.
   expect(screen.getAllByTestId("row-sheet")).toHaveLength(1);
   // The form is the same floating card, not a drawer (board v93, rounds 47 and 58), and no grab handle.
-  expect(StyleSheet.flatten(screen.getByTestId("row-sheet").props.style)).toMatchObject({ borderRadius: 28 });
+  expect(StyleSheet.flatten(screen.getByTestId("row-sheet").props.style)).toMatchObject({ borderRadius: 20 });
   expect(screen.getByTestId("row-sheet-edit")).toBeTruthy();
   expect(screen.getByLabelText(/^Edit to-do/)).toBeTruthy();
   expect(screen.queryByTestId("row-preview")).toBeNull();
@@ -363,13 +363,24 @@ test("Edit turns the card into its form in place; its ✕ and Save come back to 
   expect(onClose).toHaveBeenCalled();
 });
 
-test("editing keeps the card (round 81): its badge alone on top, read as what it is now; the foot reads Cancel and Done", async () => {
+test("editing keeps the card (round 81): its badge alone on top, where it was, read as what it is now; the foot reads Cancel and Done", async () => {
   draw("personal", { kind: "row", id: "p1" });
   await screen.findByTestId("row-preview");
   // At rest: Close on top, Edit at the foot (Edit by voice needs the dock above it, as on the tabs).
   expect(screen.getByTestId("row-preview-close")).toBeTruthy();
   expect(within(screen.getByTestId("row-preview-edit")).getByText("Edit")).toBeTruthy();
+  // The top row is Close's 32 under its 16 both ways, so editing moves nothing (round 48).
+  expect(StyleSheet.flatten(screen.getByTestId("row-preview-top").props.style)).toMatchObject({
+    minHeight: 48,
+    paddingTop: 16,
+    alignItems: "center",
+  });
   await edit();
+  expect(StyleSheet.flatten(screen.getByTestId("row-edit-top").props.style)).toMatchObject({
+    minHeight: 48,
+    paddingTop: 16,
+    alignItems: "center",
+  });
   expect(screen.getByTestId("row-edit-app")).toHaveTextContent("To-do");
   expect(screen.getByLabelText("Edit to-do, To-do")).toBeTruthy();
   expect(screen.queryByTestId("row-edit-close")).toBeNull();
