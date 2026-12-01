@@ -131,6 +131,7 @@ describe("display settings", () => {
       <>
         <Text variant="body">regular</Text>
         <Text variant="label">medium</Text>
+        <Text variant="headline">semibold</Text>
         <Text variant="mono">mono</Text>
         <Text variant="label" system>
           system
@@ -143,6 +144,7 @@ describe("display settings", () => {
     act(() => handlers.get("boldTextChanged")?.(true));
     expect(familyOf("regular")).toBe(FONTS.medium);
     expect(familyOf("medium")).toBe(FONTS.semibold);
+    expect(familyOf("semibold")).toBe(FONTS.bold);
     expect(familyOf("mono")).toBe(FONTS.monoMedium);
     expect(familyOf("system")).toBeUndefined();
   });

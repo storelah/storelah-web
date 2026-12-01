@@ -31,9 +31,6 @@ const MOCKED_MODULES = [
   "expo-secure-store",
   "expo-haptics",
   "expo-apple-authentication",
-  "@livekit/react-native",
-  "livekit-client",
-  "expo-speech",
   "@shopify/react-native-skia",
 ];
 

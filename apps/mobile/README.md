@@ -54,7 +54,7 @@ Another simulator: `IOS_DEVICE="iPhone 18 Pro Max" pnpm mobile`. Build log: `ios
 Google refuses private-IP redirect URIs, so either tunnel the server (`cloudflared tunnel --url http://localhost:3000`,
 then that host in `BETTER_AUTH_URL`, `EXPO_PUBLIC_API_URL` and Google's redirect list) or sign in with a dev session
 link (below). A device needs a signed dev client: `pnpm mobile:device` with your Apple team in Xcode, or an EAS
-development build. Expo Go is best effort: embedded fonts, Skia and LiveKit may be missing, and voice is hidden there.
+development build. Expo Go is best effort: embedded fonts and Skia may be missing.
 
 ### 5. Android emulator
 
@@ -79,7 +79,7 @@ database** (`localhost:5499/storelah_test`).
 ```sh
 # repo root; seed the E2E user (apps, sample entries, a capture) and print its sign-in link
 URL=$(pnpm tsx --tsconfig tsconfig.json scripts/mobile-e2e-seed.ts)          # --reseed starts that user afresh
-JAVA_HOME=/opt/homebrew/opt/openjdk@17 ~/.maestro/bin/maestro test -e SESSION_URL="$URL" apps/mobile/.maestro   # [-e MIC=1] [-e LIVEKIT=1]
+JAVA_HOME=/opt/homebrew/opt/openjdk@17 ~/.maestro/bin/maestro test -e SESSION_URL="$URL" apps/mobile/.maestro   # [-e MIC=1]
 ```
 
 | Flow                  | Covers                                                                          |
@@ -96,17 +96,12 @@ JAVA_HOME=/opt/homebrew/opt/openjdk@17 ~/.maestro/bin/maestro test -e SESSION_UR
 | `capture-detail.yaml` | a Notifications row's detail sheet (stored data), a held row's picker           |
 | `offline-outbox.yaml` | airplane mode → card "Waiting for a connection" → online → saved (Android only) |
 | `capture-voice.yaml`  | orb → speak → orb → "Saved to …", or the held sheet opens                       |
-| `voice-offline.yaml`  | Settings → Voice → Start Talking with no LiveKit server → error banner, retry   |
-| `voice-ready.yaml`    | Settings → Voice → Start Talking → "Ready." → End Session                       |
 | `sign-out.yaml`       | Sign Out → sign-in screen (last: seed again before the next run)                |
 
 - The capture flows need the server's AI (Qwen) configured. Flows that need more than the simulator run only when told and do nothing
   otherwise: `capture-voice` with `-e MIC=1` (it records the Mac's microphone: say an entry aloud while the waveform
   shows; `say "gym, leg press three sets of ten at eighty kilos"` from a terminal works when the microphone hears the
-  speakers), `voice-ready` with `-e LIVEKIT=1` (the LiveKit server and voice agent up; `voice-offline` then does
-  nothing, as it expects no server), and `offline-outbox` on Android only. With the LiveKit container up but no
-  `-e LIVEKIT=1` run planned, start the E2E web server with `LIVEKIT_URL=ws://localhost:7999` (nothing listens there)
-  so `voice-offline` meets the "not reachable" answer (a 503) it checks for.
+  speakers), and `offline-outbox` on Android only.
 - Run the full suite without `--exclude-tags`: Maestro keeps `flowsOrder` only up to the first flow it is not running
   and runs the rest in no set order, so Sign Out could come before the flows that need the session. Tags are for
   picking a few flows by hand.
