@@ -7,7 +7,9 @@
  * template, are left alone. A revision that adds a column (6's notes, 9's priority) adds it to each table where the spec
  * has it; one the spec dropped (Work's type, 9) stays, with its values. Revision 10 (board v103 and the savings plan in
  * RM) gives an Expenses app set up from revision 9 its Spending breakdown and its Plan row its amount, the share it held
- * of what was left after commitments in the pay month it starts in; a To-do from revision 9 takes its Schedule card.
+ * of what was left after commitments in the pay month it starts in, without moving the pay month under way (a row at its
+ * start when its share came to another amount); every release converts a row the code from before wrote in percent
+ * meanwhile; a To-do from revision 9 takes its Schedule card.
  *
  * Needs a real, migrated Postgres, so it is skipped unless TEST_DATABASE_URL is set (see tenant-isolation.test.ts).
  */
@@ -24,6 +26,8 @@ import * as EXPENSES_R9 from "../../packages/shared/test/expenses-r9";
 import * as TODO_R9 from "../../packages/shared/test/todo-r9";
 import { TO_DO_SPEC, WEEK_CARD } from "@storelah/shared/templates/todo";
 import { appConfigOf } from "@storelah/shared/templates/spec";
+import { currentPm } from "@storelah/shared/money/calendar";
+import { payMonth, today as todayOf } from "@storelah/shared/money/values";
 
 const url = process.env.TEST_DATABASE_URL;
 const skip = url ? false : "set TEST_DATABASE_URL to a migrated throwaway Postgres to run it";
@@ -457,9 +461,11 @@ describe("upgrading template apps", { skip }, () => {
     assert.deepEqual(await snapshot(tenantId, appId), after);
   });
 
-  test("an Expenses set up from revision 9 takes revision 10: its Plan row's share becomes its amount, and Spending breakdown is added", async () => {
-    // Set up, then put back to how revision 9 left it: its cards and frozen config, the Plan's share column alone, and
-    // Aina's row holding 20%. Only the app changes its locked tables and their columns.
+  /**
+   * Aina's Expenses set up, then put back to how revision 9 left it: its cards and frozen config, the Plan's share
+   * column alone, and her row holding 20% from 25 Oct. Only the app changes its locked tables and their columns.
+   */
+  const revisionNine = async () => {
     const slug = await lib.storelahRow(`test-upgrade-r9-${randomUUID().slice(0, 8)}`, EXPENSES_V2);
     slugs.push(slug);
     const [{ id: tenantId }] = await lib.db.insert(lib.t.tenants).values({ name: "templates upgrade test" }).returning({ id: lib.t.tenants.id });
@@ -489,18 +495,28 @@ describe("upgrading template apps", { skip }, () => {
         return {
           rows: (await tx.select().from(lib.t.records).where(lib.eq(lib.t.records.collectionId, plan.id))).map((r) => r.data),
           fields: (await tx.select().from(lib.t.fields).where(lib.eq(lib.t.fields.collectionId, plan.id))).map((f) => [f.key, f.type]).sort(),
+          planId: plan.id,
         };
       });
-    assert.deepEqual(await planRows(), { rows: [{ from: "2026-10-25", keep: 20 }], fields: [["from", "date"], ["keep", "number"]] });
+    return { slug, tenantId, appId, made, planRows };
+  };
+
+  test("an Expenses set up from revision 9 takes revision 10: its Plan row's share becomes its amount, and Spending breakdown is added", async () => {
+    const { slug, tenantId, appId, made, planRows } = await revisionNine();
+    const plan = async () => {
+      const { rows, fields } = await planRows();
+      return { rows, fields };
+    };
+    assert.deepEqual(await plan(), { rows: [{ from: "2026-10-25", keep: 20 }], fields: [["from", "date"], ["keep", "number"]] });
     const before = await snapshot(tenantId, appId);
     assert.equal(before.app.templateRevision, 9);
 
-    assert.deepEqual(await lib.upgradeTemplateApps(slug, EXPENSES_V2, { log: false }), [appId]);
+    assert.deepEqual(await lib.upgradeTemplateApps(slug, EXPENSES_V2, { log: false, today: TODAY }), [appId]);
 
     const after = await snapshot(tenantId, appId);
     assert.equal(after.app.templateRevision, 10);
     // The share stays stored; the amount is 20% of the RM 1,270 left in the pay month it starts in (25 Oct – 24 Nov).
-    assert.deepEqual(await planRows(), {
+    assert.deepEqual(await plan(), {
       rows: [{ from: "2026-10-25", keep: 20, save: 254 }],
       fields: [["from", "date"], ["keep", "number"], ["save", "currency"]],
     });
@@ -521,6 +537,58 @@ describe("upgrading template apps", { skip }, () => {
     assert.deepEqual(await snapshot(tenantId, appId), after);
     // The conversion on its own, run again, leaves a row with an amount alone.
     assert.equal(await lib.withTenant(tenantId, (tx) => lib.planInRinggit(tx, tenantId, appId, TODAY), { actor: "app" }), 0);
+  });
+
+  test("revision 10 never moves the pay month under way: an earlier row keeps its own month's amount, and this month gets its own", async () => {
+    const { slug, tenantId, appId, made, planRows } = await revisionNine();
+    // Deploy day in the next pay month (25 Nov – 24 Dec), where a RM 500 bonus came in: 20% of what is left is more now.
+    const NOW = "2026-12-01";
+    await lib.withTenant(
+      tenantId,
+      async (tx) => {
+        const [income] = await tx.select().from(lib.t.collections).where(lib.and(lib.eq(lib.t.collections.appId, appId), lib.eq(lib.t.collections.key, "income")));
+        await tx.insert(lib.t.records).values({ tenantId, collectionId: income.id, data: { source: "Bonus", amount: 500, date: "2026-11-28" }, source: "form" });
+      },
+      { actor: "app" },
+    );
+    /** The pay month under way as its pages show it: Savings, Free, per day, and the Daily limit today. */
+    const figures = async () => {
+      const facts = (await lib.loadMoney(tenantId, made.slug, NOW))!;
+      const month = payMonth(facts, currentPm(facts.state, NOW));
+      const now = todayOf(facts);
+      return { keepAmount: month.keepAmount, free: month.free, perDay: month.perDay, forecast: month.forecast, limit: now.limit, todayFree: now.free };
+    };
+    const before = await figures();
+    assert.equal(before.keepAmount, 35_400, "20% of the RM 1,770 left this pay month");
+
+    assert.deepEqual(await lib.upgradeTemplateApps(slug, EXPENSES_V2, { log: false, today: NOW }), [appId]);
+
+    assert.deepEqual(await figures(), before, "the same figures just before and just after");
+    // The row from 25 Oct saves what its own month came to; this pay month's row, at its start, what this one does.
+    const { rows } = await planRows();
+    const byFrom = [...rows].sort((a, b) => String(a.from).localeCompare(String(b.from)));
+    assert.deepEqual(byFrom, [
+      { from: "2026-10-25", keep: 20, save: 254 },
+      { from: "2026-11-25", keep: 20, save: 354 },
+    ]);
+    // Idempotent: run again, nothing is converted or added.
+    assert.equal(await lib.withTenant(tenantId, (tx) => lib.planInRinggit(tx, tenantId, appId, NOW), { actor: "app" }), 0);
+    assert.deepEqual(await lib.plansInRinggit(slug, EXPENSES_V2, 10, NOW), []);
+  });
+
+  test("every release converts a Plan row the code from before wrote in percent after the upgrade (the deploy window)", async () => {
+    const { slug, tenantId, appId, planRows } = await revisionNine();
+    assert.deepEqual(await lib.upgradeTemplateApps(slug, EXPENSES_V2, { log: false, today: TODAY }), [appId]);
+    // The code from before, still serving while the release ran, changes the share from the next payday on.
+    const { planId } = await planRows();
+    await lib.withTenant(tenantId, (tx) => tx.insert(lib.t.records).values({ tenantId, collectionId: planId, data: { from: "2026-11-25", keep: 30 }, source: "app" }), { actor: "app" });
+    // The next release: the app is on revision 10 already, so only the conversion runs, once.
+    assert.deepEqual(await lib.upgradeTemplateApps(slug, EXPENSES_V2, { log: false, today: TODAY }), []);
+    assert.deepEqual(await lib.plansInRinggit(slug, EXPENSES_V2, 10, TODAY), [appId]);
+    const row = (await planRows()).rows.find((r) => r.from === "2026-11-25");
+    // 30% of the RM 1,270 left from 25 Nov (the same salary and commitments).
+    assert.deepEqual(row, { from: "2026-11-25", keep: 30, save: 381 });
+    assert.deepEqual(await lib.plansInRinggit(slug, EXPENSES_V2, 10, TODAY), []);
   });
 
   test("a To-do adopted from revision 9 takes revision 10: the week in its Schedule card, Calendar over the month", async () => {
