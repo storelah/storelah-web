@@ -20,7 +20,7 @@ import Animated, {
   withSequence,
   withTiming,
 } from "react-native-reanimated";
-import Svg, { Defs, Line, Pattern, Rect } from "react-native-svg";
+import Svg, { Line, Path } from "react-native-svg";
 
 import { formatValue, plainText, resolve, valueOf } from "@storelah/shared/blocks/bind";
 import { dayMonth } from "@storelah/shared/money/ymd";
@@ -41,6 +41,16 @@ const CHART_HEIGHT = 110;
 const COLUMN_GAP = 2;
 /** Last month's hatch (`.cols .c.fh i`): 1 pt stripes 4 apart at 135°, the chart colour at 35%, with a 1 pt ring of it. */
 const HATCH = { on: 1, every: 4, alpha: "59" } as const;
+/**
+ * The stripes as lines, `/` (x + y the same along each), HATCH.every apart across them, over a box bigger than any bar;
+ * the bar clips them. Drawn, not an SVG pattern: react-native-svg's rotated pattern drew stray dots on the phone.
+ */
+const HATCH_PATH = (() => {
+  const step = HATCH.every * Math.SQRT2;
+  let d = "";
+  for (let c = step / 2; c <= 640; c += step) d += `M${c.toFixed(2)} 0L0 ${c.toFixed(2)}`;
+  return d;
+})();
 /** Where the axis's first date and Payday give way to Today (`fcAxis`), as shares of the width. */
 const AXIS_ROOM = { start: 0.16, end: 0.84 } as const;
 const EASE_POP = Easing.bezier(0.2, 0.8, 0.2, 1);
@@ -101,18 +111,7 @@ export function HatchedBar({ height, color, testID }: { height?: `${number}%`; c
       testID={testID}
     >
       <Svg width="100%" height="100%" style={StyleSheet.absoluteFill}>
-        <Defs>
-          <Pattern
-            id="hatch"
-            patternUnits="userSpaceOnUse"
-            width={HATCH.every}
-            height={HATCH.every}
-            patternTransform="rotate(45)"
-          >
-            <Rect x={0} y={0} width={HATCH.on} height={HATCH.every} fill={faint} />
-          </Pattern>
-        </Defs>
-        <Rect x={0} y={0} width="100%" height="100%" fill="url(#hatch)" />
+        <Path d={HATCH_PATH} stroke={faint} strokeWidth={HATCH.on} fill="none" />
       </Svg>
     </View>
   );
