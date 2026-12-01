@@ -117,7 +117,8 @@ describe("the To-do template", { skip }, () => {
     const config = to.bundle.app.config as { minCatalogue?: number; layout?: { fixed?: boolean; lists?: string[] } };
     assert.deepEqual([config.minCatalogue, config.layout?.fixed, config.layout?.lists], [5, true, ["work", "personal"]]);
     assert.deepEqual(to.bundle.collections.map((c) => [c.key, c.writePolicy, c.schemaLocked]), [["work", "open", true], ["personal", "open", true]]);
-    assert.deepEqual(to.bundle.components.filter((c) => c.type === "blocks").map((c) => c.title), ["Week", "Calendar"]);
+    // Revision 10 (board round 78, tdWeekCard): the week is a card titled "Schedule".
+    assert.deepEqual(to.bundle.components.filter((c) => c.type === "blocks").map((c) => c.title), ["Schedule", "Calendar"]);
 
     assert.deepEqual(await lib.templateAppOf(to.tenantId, slug, PUBLISHED), { slug: to.slug, name: "To-do" });
     assert.deepEqual(await lib.adoptTemplate(to.tenantId, slug), { ok: false, status: 409, errors: ["You already have To-do. Open it from Home."], slug: to.slug });

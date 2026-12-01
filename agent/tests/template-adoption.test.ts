@@ -265,10 +265,12 @@ describe("Storelah's templates only: the seed leaves Expenses and To-do on the g
     assert.deepEqual(sent({ "x-client": "ios" }), []);
     assert.deepEqual(sent({ "x-client": "android", "x-catalogue": "0" }), []);
     // Neither is sent to a build until it draws catalogue 5: Expenses' pay month as a sentence and To-do's summary with
-    // its sets, on Home too.
+    // its sets, on Home too. Expenses waits for catalogue 6 (revision 10): Salary breakdown's bar and tree, and setup's
+    // savings in RM (the `save` step).
     assert.deepEqual(sent({ "x-client": "ios", "x-catalogue": "2" }), []);
     assert.deepEqual(sent({ "x-client": "ios", "x-catalogue": "4" }), []);
-    assert.deepEqual(sent({ "x-client": "ios", "x-catalogue": "5" }), ["personal-finance", "todo"]);
+    assert.deepEqual(sent({ "x-client": "ios", "x-catalogue": "5" }), ["todo"]);
+    assert.deepEqual(sent({ "x-client": "ios", "x-catalogue": "6" }), ["personal-finance", "todo"]);
     assert.deepEqual(sent({}), ["personal-finance", "todo"]);
     // Its page and its adoption answer a build that can't draw it as if it were gone, as the gallery leaves it out.
     const { tooNewFor } = await import("@/lib/templates/cache");

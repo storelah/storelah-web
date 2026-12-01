@@ -198,12 +198,13 @@ describe("blocks cards on Postgres", { skip }, () => {
       { slug: "finance", minCatalogue: lib.minCatalogueOf(EXPENSES_V2) },
       { slug: "exercise", minCatalogue: lib.minCatalogueOf(lib.ALL_TEMPLATES.find((x) => x.slug === "exercise")!.spec) },
     ];
-    assert.deepEqual(listed.map((x) => x.minCatalogue), [5, 0]);
+    assert.deepEqual(listed.map((x) => x.minCatalogue), [6, 0]);
     const hidden = (h: Record<string, string>) => [...lib.tooNew(listed, lib.catalogueOf(new Headers(h)))];
     assert.deepEqual(hidden({}), [], "the web");
     assert.deepEqual(hidden({ "x-client": "ios" }), ["finance"], "a build that predates the catalogue");
     assert.deepEqual(hidden({ "x-client": "ios", "x-catalogue": "4" }), ["finance"], "a build that can't draw its pay month's sentence");
-    assert.deepEqual(hidden({ "x-client": "ios", "x-catalogue": "5" }), []);
+    assert.deepEqual(hidden({ "x-client": "ios", "x-catalogue": "5" }), ["finance"], "a build that can't draw Salary breakdown's bar and tree or setup's savings in RM");
+    assert.deepEqual(hidden({ "x-client": "ios", "x-catalogue": "6" }), []);
     assert.deepEqual(hidden({ "x-client": "android", "x-catalogue": "zero" }), ["finance"]);
   });
 
@@ -224,8 +225,9 @@ describe("blocks cards on Postgres", { skip }, () => {
       bundles.set(slug, bundle);
       assert.deepEqual(
         comps().map((c) => c.title),
-        // Revision 9 leaves the Today card out (board round 51: Home's poster says what's left today).
-        ["Pay month", "Daily spending", "Calendar", "Salary breakdown"],
+        // Revision 9 leaves the Today card out (board round 51: Home's poster says what's left today); revision 10 gives
+        // Spending breakdown a card of its own after Salary breakdown (board rounds 76 and 77, spendCard).
+        ["Pay month", "Daily spending", "Calendar", "Salary breakdown", "Spending breakdown"],
       );
     });
 
