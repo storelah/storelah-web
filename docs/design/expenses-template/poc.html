@@ -3199,8 +3199,8 @@ table.ltable { table-layout: fixed; border-collapse: separate; border-spacing: 0
    44. While the field is down the button is on: an ink disc with the glass in the page colour, as the dock's current tab
    is a filled mark. The field folds inside .rr-find, which clips while it moves. */
 #display .shf-rc .rr-hrow { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 44px; }
-#display .shf-rc .rr-sbtn { position: relative; flex: none; display: grid; place-items: center; width: 36px; height: 36px; padding: 0; border: 0; border-radius: 50%; background: var(--surface); color: var(--ink); cursor: pointer; transition: background-color .15s, color .15s; }
-#display .shf-rc .rr-sbtn::before { content: ""; position: absolute; inset: -4px; border-radius: 50%; }
+#display .shf-rc .rr-sbtn { position: relative; flex: none; display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 50%; background: var(--surface); color: var(--ink); cursor: pointer; transition: background-color .15s, color .15s; }
+#display .shf-rc .rr-sbtn::before { content: ""; position: absolute; inset: 0; border-radius: 50%; }
 #display .shf-rc .rr-sbtn:active { background: var(--surface-2); }
 #display .shf-rc .rr-sbtn[aria-expanded="true"] { background: var(--ink); color: var(--bg); }
 #display .shf-rc .rr-find { overflow: hidden; }
@@ -3277,24 +3277,304 @@ table.ltable { table-layout: fixed; border-collapse: separate; border-spacing: 0
 .capdemo button { display: flex; align-items: center; text-align: left; border: 1px solid var(--line-strong); background: var(--bg); border-radius: 12px; padding: 9px 12px; font-size: 14px; line-height: 20px; color: var(--ink); }
 .capdemo button:hover { border-color: var(--ink); }
 .capdemo button[aria-pressed="true"] { border-color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink); font-weight: 500; }
-/* The asking card: the capture card's white, 24 corners and 16 padding, grown to hold one question (Heading 17/22 600,
-   clear of the x), what was said on the soft grey (Body 17/22, a 44 pt pencil at its right), and the answers as 44 pt
-   buttons side by side, the one the question proposes in brand blue, the rest on the soft grey (Body 16/22 500). The x
-   at the top right is 44 pt, ink-3. */
-#display .mic-job.asking { display: grid; gap: 12px; padding: 16px; }
-#display .mic-job .ca-q { margin: 0; padding-right: 36px; font: 600 17px/22px var(--font); color: var(--ink); }
-#display .mic-job .ca-said { display: flex; align-items: flex-start; gap: 4px; min-height: 44px; padding: 11px 4px 11px 12px; border-radius: 12px; background: var(--surface); box-sizing: border-box; }
-#display .mic-job .ca-words { flex: 1; min-width: 0; font: 400 17px/22px var(--font); color: var(--ink); outline: none; overflow-wrap: anywhere; }
-#display .mic-job .ca-words[contenteditable="true"] { caret-color: var(--brand-ink); }
-#display .mic-job .ca-said:has(.ca-words[contenteditable="true"]) { box-shadow: inset 0 0 0 1.5px var(--ink-3i); }
-#display .mic-job .ca-edit { position: relative; flex: none; display: grid; place-items: center; width: 28px; height: 22px; padding: 0; border: 0; background: none; color: var(--ink-3); cursor: pointer; }
-#display .mic-job .ca-edit::before { content: ""; position: absolute; inset: -11px -8px; }
-#display .mic-job .ca-acts { display: flex; gap: 8px; }
-#display .mic-job .ca-btn { flex: 1; min-width: 0; height: 44px; padding: 0 12px; border: 0; border-radius: 12px; background: var(--surface); color: var(--ink); font: 500 16px/22px var(--font); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; }
-#display .mic-job .ca-btn:active { background: var(--surface-2); }
-#display .mic-job .ca-btn.pri { background: var(--brand); color: var(--on-brand); }
-#display .mic-job .ca-x { position: absolute; top: 6px; right: 6px; display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 0; background: none; color: var(--ink-3); cursor: pointer; }
-#display .mic-job :is(.ca-btn, .ca-x, .ca-edit):focus-visible { outline: 2px solid var(--brand-ink); outline-offset: 2px; }
+
+/* ==== Round 75, v97: the founder's open comments as options (panel "Pick one") ==== */
+/* The panel: four groups as "What the mic hears" (.capdemo), each option a letter and a name, the chosen one pressed. */
+.pickp { display: grid; gap: 14px; }
+.pickp .pk-h { font-weight: 600; color: var(--ink); }
+.pickg { display: grid; gap: 6px; }
+.pickg button { display: flex; align-items: center; gap: 10px; text-align: left; border: 1px solid var(--line-strong); background: var(--bg); border-radius: 12px; padding: 9px 12px; font-size: 14px; line-height: 20px; color: var(--ink); }
+.pickg button:hover { border-color: var(--ink); }
+.pickg button[aria-pressed="true"] { border-color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink); font-weight: 500; }
+.pickg .pk-l { flex: none; min-width: 22px; font: 600 12px/20px var(--mono); color: var(--ink-3); }
+.pickg button[aria-pressed="true"] .pk-l { color: var(--ink); }
+
+/* 2. One empty state (research/empty/README.md): the art in a 72 × 64 pt box standing on its bottom edge, the title
+   12 pt under it (17/22 600 ink), the one-line reason 4 pt under that (15/20 ink-3), the action 16 pt under the text:
+   the primary button's language (.btn: brand fill, white, weight 500, pill) at an inline size, 44 pt high, 20 pt
+   padding, never full width. 24 pt above and below. The glyphs draw in the ink grey (--ink-3i). */
+#display .es { display: grid; justify-items: center; padding: 24px 16px; text-align: center; }
+#display .es-art { display: block; width: 72px; height: 64px; color: var(--ink-3i); }
+#display .es-art svg { display: block; width: 100%; height: 100%; overflow: visible; }
+#display .es-g svg * { vector-effect: non-scaling-stroke; }
+#display .es-f { color: var(--ink); }
+#display .es-t { margin: 12px 0 0; font: 600 17px/22px var(--font); letter-spacing: normal; color: var(--ink); overflow-wrap: anywhere; }
+#display .es-w { margin: 4px 0 0; max-width: 300px; font: 400 15px/20px var(--font); color: var(--ink-3); }
+#display .es-btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 44px; margin-top: 16px; padding: 0 20px; border: 0; border-radius: 999px; background: var(--brand); color: var(--on-brand); font: 500 16px/22px var(--font); letter-spacing: normal; cursor: pointer; }
+#display .es-btn:has(svg) { padding-left: 16px; }
+#display .es-btn svg { width: 18px; height: 18px; flex: none; }
+#display .es-btn:active { transform: scale(.97); }
+#display .es-btn:focus-visible { outline: 2px solid var(--brand-ink); outline-offset: 2px; }
+/* in a list (Recently added) it sits under the heading's rule like the rows it stands for */
+#display .es.es-list { padding-top: 20px; }
+/* in Notifications' timeline: in the card column, beside the day's circle, left as the cards are */
+#display .n-grp .es.es-n { grid-column: 2; justify-items: start; padding: 4px 0 8px; text-align: left; }
+/* the sheets give their body a top padding of their own */
+#display .tday-body > .es { padding-top: 12px; }
+
+/* 3. Daily spending: A2 only (round 76); its key and forecast bars */
+.dleg.fleg { flex-wrap: wrap; row-gap: 4px; }
+.dleg .sw { flex: none; display: block; }
+.dleg i.sw.sq { width: 9px; height: 9px; border-radius: 2px; }
+.dleg i.sw.sq.act { background: var(--c-spent); }
+.dleg i.sw.sq.fh, .cols .c.fh i { background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--c-spent) 35%, transparent) 0 1px, transparent 1px 4px); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--c-spent) 35%, transparent); }
+.dleg i.sw.dot { width: 5px; height: 5px; border-radius: 50%; background: var(--ink-3i); }
+/* A2: the plan a day as a dotted line across (it replaces the pale zone); commitments as 4 pt dots under the axis */
+.fc-pl { position: absolute; left: 0; right: 0; z-index: 2; height: 0; border-top: 1.5px dotted var(--ink-3i); pointer-events: none; }
+.cols .c i.pre { min-height: 0; height: 0 !important; }
+.fc-cd { position: relative; height: 8px; margin-top: 4px; }
+.fc-cd i { position: absolute; top: 2px; width: 4px; height: 4px; margin-left: -2px; border-radius: 50%; background: var(--ink-3i); }
+.fc-cd i::before { content: ""; position: absolute; inset: -8px -6px; }
+
+/* 4. Salary breakdown, B1-B4 (research §B.3). Parent rows 16/22 ink at 44 pt (a tap target where they open), amounts
+   right in tabular figures, an 8 pt dot on parent rows only; child rows 14/20 ink-2, 24 pt in, under a 1.5 pt "L" from
+   the parent's dot (--line-strong: the research's --line vanishes on the card's grey). */
+/* Still free to spend is the unspent part of the spending money: Spent's colour, hollow (a ring; in the bar a pale
+   fill with Spent's edge), so it never reads as Savings */
+:root { --bk-free: color-mix(in srgb, var(--cal-spend) 22%, var(--bg)); }
+#display .bk-dot.free { box-sizing: border-box; background: none !important; border: 2px solid var(--cal-spend); }
+#display .bk-bar .bk-free { box-shadow: inset 0 0 0 1.5px var(--cal-spend); }
+#display .bk3-key i.free { box-sizing: border-box; background: none !important; border: 1.5px solid var(--cal-spend); }
+/* To-do with no to-dos: no summary, so no rule under it either */
+.apage #td-sum:empty { display: none; }
+#display .bk { margin-top: 12px; }
+#display .bk-tree, #display .bk-c { list-style: none; margin: 0; padding: 0; }
+#display .bk-r { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 44px; padding: 0; border: 0; background: none; text-align: left; color: var(--ink); font: 400 16px/22px var(--font); cursor: default; }
+#display button.bk-r { cursor: pointer; }
+#display .bk-dot { flex: none; width: 8px; height: 8px; border-radius: 50%; }
+#display .bk-n { flex: 1; min-width: 0; display: inline-flex; align-items: center; gap: 8px; }
+#display .bk-a { flex: none; font-variant-numeric: tabular-nums; color: var(--ink); }
+#display .bk-a.bad { color: var(--c-over); }
+#display .bk-chev { flex: none; display: grid; place-items: center; width: 16px; color: var(--ink-3); transition: transform .2s; }
+#display [aria-expanded="true"] > .bk-chev { transform: rotate(180deg); }
+#display .bk-c { margin: -6px 0 6px 3px; }
+#display .bk-c li { position: relative; display: flex; align-items: center; gap: 10px; min-height: 28px; padding-left: 21px; font: 400 14px/20px var(--font); color: var(--ink-2); }
+#display .bk-c li .bk-a { color: var(--ink-2); }
+#display .bk-c li::before { content: ""; position: absolute; left: 0; top: 0; width: 9px; height: 50%; border-left: 1.5px solid var(--line-strong); border-bottom: 1.5px solid var(--line-strong); border-bottom-left-radius: 4px; }
+#display .bk-c li:not(:last-child)::after { content: ""; position: absolute; left: 0; top: 50%; bottom: 0; border-left: 1.5px solid var(--line-strong); }
+#display .bk-c li:first-child::before { top: -8px; height: calc(50% + 8px); }
+#display .bk-sw { flex: none; width: 8px; height: 8px; border-radius: 2px; }
+#display .bk-sub { margin: -10px 0 4px 18px; font: 400 14px/20px var(--font); color: var(--ink-3); }
+/* B2: one 12 pt bar, radius 6, a 1 pt gap between parts; savings eaten by spending as a dashed outline */
+#display .bk-bar { display: flex; gap: 1px; height: 12px; margin-bottom: 6px; border-radius: 6px; overflow: hidden; }
+#display .bk-bar > span { min-width: 2px; }
+#display .bk-bar .bk-gone { box-sizing: border-box; border: 1.5px dashed var(--cal-kept); border-radius: 0 6px 6px 0; }
+/* 5. Notifications' background (research §C): one layer under the content, faded from the top (a radial mask, as
+   Magic UI's demos) and kept off the left 48 pt so the timeline's line stays clear (C.1 "clear-left"). */
+#display .notif { position: relative; isolation: isolate; }
+#display .notif-tex { position: absolute; left: 0; right: 0; top: 0; height: 860px; z-index: -1; overflow: hidden; pointer-events: none;
+  color: color-mix(in srgb, var(--ink) 7%, transparent);
+  -webkit-mask-image: radial-gradient(ellipse 120% 65% at 50% 0%, #000 35%, transparent 85%), linear-gradient(to right, transparent 0 48px, #000 88px);
+  -webkit-mask-composite: source-in;
+  mask-image: radial-gradient(ellipse 120% 65% at 50% 0%, #000 35%, transparent 85%), linear-gradient(to right, transparent 0 48px, #000 88px);
+  mask-composite: intersect; }
+#display .notif-tex > svg, #display .notif-tex > canvas, #display .notif-tex > i { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+/* round 76: N1's grid, still: no squares, no animation */
+@media (prefers-reduced-motion: reduce) {
+  #display .es-btn:active { transform: none; }
+  #display .bk-chev { transition: none; }
+}
+
+/* ==== Round 76, v98: the founder's 13 comments on v97 ==== */
+/* 2. "Show some yellow on the RM22 to let them know that is not on track": below the plan, the day's figure on a soft
+   yellow chip, in the sentence chips' shape (.tdsum button: padding 0 9 px, radius 10). Radix Colors yellow step 4,
+   https://github.com/radix-ui/colors src/light.ts `yellow4: "#fff394"` and src/dark.ts `yellowDark.yellow4: "#362b00"`.
+   The words stay ink (contrast measured in the round's notes). */
+:root { --rx-yellow-4: #fff394; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --rx-yellow-4: #362b00; } }
+:root[data-theme="dark"] { --rx-yellow-4: #362b00; }
+#display .dfig .v.warn { padding: 0 9px; border-radius: 10px; background: var(--rx-yellow-4); color: var(--ink); }
+
+/* 4. Notifications' app filter, kept quiet under Today | Coming up: plain grey words, the chosen one ink on a --surface
+   pill; 14/20 (the type scale); each a 44 pt target around a 32 pt pill. */
+#display .n-apps { display: flex; flex-wrap: wrap; gap: 0 2px; margin: 2px 0 -6px -2px; }
+#display .n-apps button { display: grid; place-items: center; min-height: 44px; padding: 0 2px; border: 0; background: none; font: 400 14px/20px var(--font); color: var(--ink-3); cursor: pointer; }
+#display .n-apps button > span { padding: 6px 12px; border-radius: 999px; }
+#display .n-apps button[aria-pressed="true"] { color: var(--ink); font-weight: 500; }
+#display .n-apps button[aria-pressed="true"] > span { background: var(--surface); }
+#display .n-apps button:focus-visible { outline: none; }
+#display .n-apps button:focus-visible > span { outline: 2px solid var(--brand-ink); outline-offset: 1px; }
+
+
+
+/* 6. A preview's mic, beside Edit: the band's ✕ (its 34 pt glass circle, 44 pt target) with the dock's Phosphor
+   microphone. Recording, it takes the dock orb's look: brand blue with a white stop square. */
+#display .sv-band .tv-bar .sv-rt { grid-column: 3; justify-self: end; display: flex; align-items: center; gap: 10px; }
+#display .sv-band .sv-vmic svg { display: block; width: 20px; height: 20px; }
+#display .sv-band .sv-vmic .stopsq { display: none; width: 12px; height: 12px; border-radius: 3px; background: currentColor; }
+#display .sv-band .sv-vmic.rec { background: var(--brand); color: var(--on-brand); animation: micpulse 1.6s ease-in-out infinite; }
+#display .sv-band .sv-vmic.rec svg { display: none; }
+#display .sv-band .sv-vmic.rec .stopsq { display: block; }
+#display .sv-band .sv-vmic:focus-visible { outline: 2px solid #ffffff; outline-offset: 2px; }
+/* while it records, the dock mic's veil sits under the preview (in place of its dim), the dock and its words above */
+#display.svmic .mic-veil { z-index: 19; }
+#display.svmic:has(.mic-veil) .overlay .scrim { opacity: 0; }
+#display.svmic .dock { z-index: 21; }
+#display.svmic :is(.mic-float, .mic-job) { z-index: 22; }
+@media (prefers-reduced-motion: reduce) { #display .sv-band .sv-vmic.rec { animation: none; } }
+/* 3. Spending breakdown on its own card: the ring sits under the card's title as Salary breakdown's bar does, without
+   the rule it had when it hung under that card */
+#display [data-card="5"] .spent { padding-top: 0; border-top: 0; }
+/* round 76 (founder, on Recently added's search circle: "the line is clearly touching the button? violating app
+   design"): v96 grew the circle to 44 pt inside a 44 pt row, so its foot sat on the first row's hairline (measured 0 px
+   apart). The heading row keeps 12 px under the circle, the rows' own top padding. */
+#display .shf-rc .rr-hrow { padding-bottom: 12px; }
+/* ---- Round 77 ---- */
+/* 1 (founder, on Salary breakdown's Spent dot: "shouldnt this be a circle?"): the dot carried the class "spent", and the
+   old donut row's .spent rule (padding-top 12, a hairline on top) drew it as an 8 × 13 drop. Back to the 8 pt circle. */
+#display .bk-dot.spent { display: block; margin: 0; padding: 0; border: 0; }
+/* 4 (founder, on Notifications' app filter: "Maybe make the text a little bigger like the text above?"): the Today |
+   Coming up switch's 16/22. Still quiet: 400 grey words, the chosen one 500 ink on --surface. */
+#display .n-apps button { font: 400 16px/22px var(--font); }
+#display .n-apps button[aria-pressed="true"] { font-weight: 500; }
+#display .n-apps button > span { padding: 6px 14px; }
+/* 5 (founder, on Recently added's search field: "Remove border"): search fields draw no ring while typing in them, as
+   iOS search fields don't; the caret shows where the typing goes. Every .bsearch, so they all stay one component. */
+.bsearch:focus-within, #display .bsearch:focus-within { box-shadow: none; }
+/* 7 (founder, on Spending breakdown: "its supposed to have the same font size as the salary breakdown"; chose "Match
+   the category rows"): its list is drawn as Salary breakdown's category rows (.bk-c li): 14/20 ink-2, 28 pt rows,
+   10 pt between swatch and name, the 8 pt swatch with radius 2 (.bk-sw). The same categories look the same in both. */
+#display [data-card="5"] .hkey { gap: 0; }
+#display [data-card="5"] .hkey div { grid-template-columns: 8px minmax(0, 1fr) auto; gap: 10px; min-height: 28px; font: 400 14px/20px var(--font); color: var(--ink-2); }
+#display [data-card="5"] .hkey i { width: 8px; height: 8px; border-radius: 2px; }
+/* 8 + 9: today on To-do's month and Expenses' calendar (both views): its number in 600, underlined in its own colour */
+#display :is(#cal-card, #td-cal-card) .cd.today .n { font-weight: 600; text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 4px; text-decoration-skip-ink: none; }
+/* 11 (founder, on the RM 22 chip: "remove this yellow bg but shuld have a yellow line below the RM 22"): no chip; below
+   plan the figure is underlined in Radix yellow 9 (#ffe629, the same in light and dark: radix-ui/colors src/light.ts and
+   src/dark.ts, yellow9), 4 pt thick, 6 pt under the baseline. The struck-through plan beside it says the same in words. */
+:root { --rx-yellow-9: #ffe629; }
+#display .dfig .v.warn { padding: 0; border-radius: 0; background: none; text-decoration: underline; text-decoration-color: var(--rx-yellow-9); text-decoration-thickness: 4px; text-underline-offset: 6px; text-decoration-skip-ink: none; }
+/* ---- Round 78 ---- */
+/* 1: Expenses' calendar head: the title and its info button on the left, the month arrows on the right, the
+   Heatmap | Activity switch under them */
+#display #cal-head { align-items: center; }
+#display #cal-head .cal-ct { flex: 1 1 auto; min-width: 0; justify-content: flex-start; }
+/* 2: To-do's card titles sit over their heads with the same gap as Expenses' titles over their figures */
+#display .card.week > .ctitle, #display #td-cal-card > .ctitle { margin-bottom: 8px; }
+/* ---- Round 79 (1 Dec): the Home + Notifications redesign canvas, as the founder kept it. The posters stay as they were
+   (founder: "maintain the card design of the home page"), the dock stays glass, the badges stay in the app colours. ---- */
+/* Home 1: no hairline under the wordmark row (founder comment on the row: "Remove this border"). The messages line sits
+   22 under the row. */
+#display .hsheet:has(.wm) .hhead::after { content: none; }
+#display .hsheet:has(.wm) .hhead { padding-bottom: 22px; }
+/* Home 2: "6 new reminders" in ink at 600, underlined in brand blue: the link no longer sits in Expenses' blue right above
+   the Expenses poster */
+#display .shf-msg:not(.calm) { color: var(--ink); }
+#display .shf-msg:not(.calm) .shf-msg-n { text-decoration-color: var(--brand); }
+/* Home 3: no line over Recently added's first row (founder comment on the heading: "Remove this border") */
+#display #recent-home > .rr:first-child { border-top: 0; }
+/* Home 4: a timer before when a row was added (founder comment: "Add the timer icon before the 10 minutes ago") */
+#display #recent-home .rr-when { display: inline-flex; align-items: center; gap: 4px; vertical-align: top; }
+#display #recent-home .rr-when svg { flex: none; }
+/* Notifications 1: the grid stays behind the title at full strength and fades out by the switch (106, where the switch's
+   white strip starts); the cards sit on plain white */
+#display .notif-tex { height: 106px;
+  -webkit-mask-image: linear-gradient(#000 0, #000 70px, transparent 106px); -webkit-mask-composite: source-over;
+  mask-image: linear-gradient(#000 0, #000 70px, transparent 106px); mask-composite: add; }
+/* Notifications 2: the calendar button is a 44 px circle, as Home's profile and search buttons are */
+#display .n-top .glassbtn { border-radius: 50%; }
+/* Notifications 3 (every switch, one component): the selected tab lifts on a soft shadow in light, no ring; dark keeps its
+   ring on --surface-2 */
+#display .seg2 button[aria-selected="true"] { box-shadow: 0 1px 2px rgba(17, 17, 26, .08); }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) #display .seg2 button[aria-selected="true"] { box-shadow: inset 0 0 0 1px var(--line); } }
+:root[data-theme="dark"] #display .seg2 button[aria-selected="true"] { box-shadow: inset 0 0 0 1px var(--line); }
+/* ==== Round 80 (1 Dec, v104): the founder's phone feedback in dark mode, one spec for the app and the board (SPEC80) ==== */
+
+/* 1 (founder: "change the add to do to be the default grey button (i told you before but you didnt listen)"): the one
+   empty-state action is the app's grey button, as the ‹ › arrows and Remind me draw it: the grey surface fill, ink
+   words and an ink "+"; the app's standard button size and corners (Button.tsx: minHeight 44, padding 16, RADII.md 14). */
+#display .es-btn { height: 44px; padding: 0 16px; border-radius: 14px; background: var(--surface); color: var(--ink); font: 500 16px/22px var(--font); }
+#display .es-btn:has(svg) { padding-left: 12px; }
+
+/* 2 (founder: "Remove the blue colour. Indicate today as the underline date, and the current circular grey colour will
+   be the selected date indicator, simple as that"): one mark per meaning on To-do's week strip. The day picked is the
+   grey disc (--surface-2, ink number 600); today is its number in ink 600 with the calendars' 2 pt underline (round 77:
+   offset 4, skip-ink none); today and picked together is both. No blue anywhere. */
+:root #display .td-theme .wk-strip .ws.on .ws-n,
+:root #display .td-theme .wk-strip:has(.ws.on) .ws.on .ws-n { background: var(--surface-2); color: var(--ink); font-weight: 600; box-shadow: none; }
+:root #display .td-theme .wk-strip .ws.on:active .ws-n { background: var(--surface-2); }
+:root #display .td-theme .wk-strip .ws.now .ws-n,
+:root #display .td-theme .wk-strip:has(.ws.on) .ws.now:not(.on) .ws-n { color: var(--ink); font-weight: 600; text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 4px; text-decoration-skip-ink: none; }
+:root #display .td-theme .wk-strip .ws.now:not(.on) .ws-n,
+:root #display .td-theme .wk-strip:has(.ws.on) .ws.now:not(.on) .ws-n { background: transparent; box-shadow: none; }
+:root #display .td-theme .wk-strip .ws.now .ws-wd { color: var(--ink); }
+/* round 80 fix (no brand blue on a date mark): a week day's focus ring is for keyboard focus only (the code refocuses the
+   day only when it was picked from the keyboard, e.detail 0), in the board's neutral focus ink (--df-ink, as Home's rows
+   and tiles use), never brand blue */
+#display .wk-strip .ws:focus-visible, #display .td-theme .wk-strip .ws:focus-visible { outline: 2px solid var(--df-ink); outline-offset: 2px; }
+#display .wk-strip .ws:focus:not(:focus-visible) { outline: none; }
+
+/* 3 (founder: "why is the back button yellow colour to refer to today's date?? Think about it man, horrible"): the back
+   to today button is the ‹ › arrows' neutral grey button (32 pt, radius 10, --surface) with an ink icon */
+#display .wk-back { color: var(--ink); }
+
+/* 5 (founder: "light blue for light usage to medium blue and bright red if it went over ... minimal colour differences
+   like how most uses it. Maybe have 3 shades of blue before hitting red"): the Heatmap has four steps, < 33%, 33–66%,
+   66–100% and > 100% of the day's plan (HEAT_STEPS). Colours from radix-ui/colors (fetched 1 Dec, r80/src/):
+   src/light.ts  blue5: "#c2e5ff", blue7: "#8ec8f6", blue9: "#0090ff"; red9: "#e5484d"
+   src/dark.ts   blueDark blue5: "#004074", blue7: "#205d9e", blue9: "#0090ff"; redDark red9: "#e5484d"
+   The day's number (13/16) passes 4.5:1 on every step. Light: ink #0a0a0a on 15.03, 11.07, 6.07 and 5.06:1 (white on blue
+   9 is 3.26:1 and on red 9 3.91:1, so ink there). Dark: ink #f4f4f5 on blue 5 9.62:1 and blue 7 6.12:1; on blue 9 and red
+   9 white fails the same way, so the page colour #121214 (5.73 and 4.78:1). Every colour look uses these steps. */
+:root, :root[data-look] { --hm1: #c2e5ff; --hm2: #8ec8f6; --hm3: #0090ff; --hm4: #e5484d; --hm1-t: var(--ink); --hm2-t: var(--ink); --hm3-t: var(--ink); --hm4-t: var(--ink); }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]), :root[data-look]:not([data-theme="light"]) { --hm1: #004074; --hm2: #205d9e; --hm3: #0090ff; --hm4: #e5484d; --hm1-t: var(--ink); --hm2-t: var(--ink); --hm3-t: var(--bg); --hm4-t: var(--bg); } }
+:root[data-theme="dark"], :root[data-look][data-theme="dark"] { --hm1: #004074; --hm2: #205d9e; --hm3: #0090ff; --hm4: #e5484d; --hm1-t: var(--ink); --hm2-t: var(--ink); --hm3-t: var(--bg); --hm4-t: var(--bg); }
+#display #cal-card[data-cv="heat"] .cal-grid .cd.sp4 { background: var(--hm4); }
+#display #cal-card[data-cv="heat"] .cal-grid .cd.sp4 :is(.n, .mon) { color: var(--hm4-t); }
+#display #cal-card .ck-sw.sp4 { background: var(--hm4); }
+/* the key's words on their own line, the four steps under them (one line at 361 pt) */
+#display #cal-card .tkey.ck.ck-heat { flex-wrap: wrap; row-gap: 6px; }
+#display #cal-card .tkey.ck.ck-heat .ck-h { flex-basis: 100%; }
+
+/* 6 (screenshot 5: a lone category drew a huge near-white #caf0f8 ring on the dark page): each category keeps its shade,
+   by category as light mode always has (CAT_SHADE: Food --cat1, Transport --cat2, Shopping --cat3, Fun --cat4, Health
+   --cat5). Light keeps the look's --b1..--b5. Dark (the template's cyan look) uses only mid-tones that sit calmly on
+   #121214, none lighter than #90e0ef and none darker than #0077b6, in light mode's order (the first, deepest in light,
+   takes the deepest): #0077b6 3.84:1, #0096c7 5.51:1, #00b4d8 7.59:1, #48cae4 9.66:1, #90e0ef 12.56:1 on #121214.
+   #0096c7 is the midpoint of #0077b6 and #00b4d8, as the app computes it (the template has only four shades in that
+   range). The donut, its key and Salary breakdown's bar and tree read the same map, so they agree. */
+:root { --cat1: var(--b1); --cat2: var(--b2); --cat3: var(--b3); --cat4: var(--b4); --cat5: var(--b5); }
+@media (prefers-color-scheme: dark) { :root[data-look="cyan"]:not([data-theme="light"]) { --cat1: #0077b6; --cat2: #0096c7; --cat3: #00b4d8; --cat4: #48cae4; --cat5: #90e0ef; } }
+:root[data-look="cyan"][data-theme="dark"] { --cat1: #0077b6; --cat2: #0096c7; --cat3: #00b4d8; --cat4: #48cae4; --cat5: #90e0ef; }
+
+/* 7 (founder: "make the toast more professional ... not asking u to put colours or icons"): every toast is Sonner's
+   default toast (emilkowalski/sonner src/styles.css, fetched 1 Dec: [data-sonner-toast][data-styled='true'] { padding:
+   16px; background: var(--normal-bg); border: 1px solid var(--normal-border); border-radius: var(--border-radius);
+   box-shadow: 0px 4px 12px rgba(0, 0, 0, 0.1); ... align-items: center }, and its [data-button] { color:
+   var(--normal-bg); background: var(--normal-text) ... }). A card on the page's raised surface (white; dark --surface-2),
+   a 1 px hairline, Sonner's shadow, 12 corners, 12–16 padding; the message left at 15/20 500 ink; the action right as a
+   small ink pill with page-colour words, 600 14/20, 32 tall, 8 corners. No blue, no icons. The screen's width less the
+   16 pt gutters (max 360), above the dock where it was. */
+#toast { left: 50%; bottom: 112px; transform: translateX(-50%); width: calc(100% - 32px); max-width: 360px; box-sizing: border-box; display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 46px; padding: 12px 12px 12px 16px; border: 1px solid var(--line); border-radius: 12px; background: var(--bg); color: var(--ink); box-shadow: 0 4px 12px rgba(0, 0, 0, .1); font: 500 15px/20px var(--font); white-space: normal; text-align: left; }
+#toast[hidden] { display: none; }
+#toast .undo { flex: none; display: inline-flex; align-items: center; height: 32px; margin: 0; padding: 0 12px; border-radius: 8px; background: var(--ink); color: var(--bg); font: 600 14px/20px var(--font); }
+#toast .undo::after { inset: -6px -8px; }
+#toast .undo:focus-visible { outline: 2px solid var(--brand-ink); outline-offset: 2px; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) #toast { background: var(--surface-2); border-color: var(--line-strong); } }
+:root[data-theme="dark"] #toast { background: var(--surface-2); border-color: var(--line-strong); }
+
+/* 4 (founder, on one bar on day 1 of 31: "show me on the artifact how you'll fix that"): Daily spending with little
+   data, three options (panel "Pick one: Daily spending, little data"). Each keeps the card's title and figure and its
+   height (the chart's 166 pt under the caption), draws no placeholder bars, and gives way to the full chart on day 7. */
+/* The struck plan beside the figure (<s class="was">) had picked up another component's .was (display flex, min-height
+   40), so the figure row grew 15 pt the day the rate left the plan; it is inline text again and the card keeps its height. */
+#display .dfig s.was { display: inline; min-height: 0; }
+/* A. First week up close: the pay month's first 7 days fill the width, the bars at most 28 wide */
+#display .sp-week .cols { gap: 8px; }
+#display .sp-week .cols .c i { align-self: center; width: 100%; max-width: 28px; border-radius: 4px 4px 1px 1px; }
+/* B. Day 1 of 30: the day count, then the days so far as rows (day, bar, amount) with the plan as a dotted line down
+   the bars; the same 142 pt as the bars, dots and axis it replaces */
+#display .sp-box { height: 142px; display: grid; grid-template-rows: 20px 1fr; row-gap: 12px; }
+#display .sp-h { display: flex; align-items: baseline; justify-content: space-between; font: 400 14px/20px var(--font); color: var(--ink-3); }
+#display .sp-h b { font: 600 16px/20px var(--font); color: var(--ink); }
+#display .sp-rows { display: grid; align-content: start; }
+#display .sp-r { display: grid; grid-template-columns: 52px minmax(0, 1fr) 56px; align-items: center; column-gap: 8px; height: 18px; font: 400 13px/16px var(--font); color: var(--ink-3); }
+#display .sp-r.today .sp-l { color: var(--ink); font-weight: 500; }
+#display .sp-b { position: relative; height: 18px; display: flex; align-items: center; }
+#display .sp-b i { display: block; height: 10px; min-width: 2px; border-radius: 1px 3px 3px 1px; background: var(--c-spent); }
+#display .sp-b .sp-pl { position: absolute; top: 0; bottom: 0; width: 0; border-left: 1.5px dotted var(--ink-3i); }
+#display .sp-a { text-align: right; color: var(--ink); font-variant-numeric: tabular-nums; }
+/* C. Whole month, sized to the plan: the full axis, scaled so the plan sits near the top and today's bar reads */
 </style>
 <div class="stage">
   <div class="device">
@@ -3357,6 +3637,17 @@ table.ltable { table-layout: fixed; border-collapse: separate; border-spacing: 0
       <button type="button" data-cap="change" aria-pressed="false">A change</button>
       <button type="button" data-cap="none" aria-pressed="false">Fits no app</button>
     </div>
+    <!-- round 80, item 4: reseeds Expenses so Daily spending shows a full month, a new account's first days or its first day -->
+    <div class="capdemo spdata" role="group" aria-labelledby="spdata-k">
+      <span class="k" id="spdata-k">Daily spending data</span>
+      <button type="button" data-dd="full" aria-pressed="true">Full month</button>
+      <button type="button" data-dd="first" aria-pressed="false">First days</button>
+      <button type="button" data-dd="new" aria-pressed="false">New account</button>
+    </div>
+    <div class="pickp" id="pickp">
+      <span class="k pk-h">Pick one</span>
+      <div class="pickg" role="group" aria-labelledby="pick-empty-k"><span class="k" id="pick-empty-k">Empty state</span><button type="button" data-pg="empty" data-pv="a" aria-pressed="false"><b class="pk-l">A</b><span>Phosphor tray</span></button><button type="button" data-pg="empty" data-pv="b" aria-pressed="false"><b class="pk-l">B</b><span>Ant Design tray</span></button><button type="button" data-pg="empty" data-pv="c" aria-pressed="false"><b class="pk-l">C</b><span>Phosphor calendar</span></button><button type="button" data-pg="empty" data-pv="d" aria-pressed="false"><b class="pk-l">D</b><span>Octicons inbox</span></button><button type="button" data-pg="empty" data-pv="e" aria-pressed="false"><b class="pk-l">E</b><span>Lucide inbox</span></button><button type="button" data-pg="empty" data-pv="f" aria-pressed="false"><b class="pk-l">F</b><span>Element Plus box</span></button><button type="button" data-pg="empty" data-pv="g" aria-pressed="false"><b class="pk-l">G</b><span>Semi open box</span></button><button type="button" data-pg="empty" data-pv="h" aria-pressed="false"><b class="pk-l">H</b><span>Fluent mailbox</span></button></div><div class="pickg" role="group" aria-labelledby="pick-sparse-k"><span class="k" id="pick-sparse-k">Daily spending, little data</span><button type="button" data-pg="sparse" data-pv="week" aria-pressed="false"><b class="pk-l">A</b><span>First week up close · Recommended</span></button><button type="button" data-pg="sparse" data-pv="days" aria-pressed="false"><b class="pk-l">B</b><span>Day 1 of 30, days so far</span></button><button type="button" data-pg="sparse" data-pv="plan" aria-pressed="false"><b class="pk-l">C</b><span>Whole month, sized to the plan</span></button></div>
+    </div>
     <label class="switch"><input type="checkbox" id="anno"> Component numbers</label>
     <button type="button" class="restart" id="restart">Start over</button>
   </aside>
@@ -3365,6 +3656,168 @@ table.ltable { table-layout: fixed; border-collapse: separate; border-spacing: 0
 
 
 <svg width="0" height="0" style="position: absolute" aria-hidden="true"><filter id="liquid" filterUnits="userSpaceOnUse" x="0" y="0" width="56" height="56" color-interpolation-filters="sRGB"><feImage href="data:image/png;base64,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" x="0" y="0" width="56" height="56" preserveAspectRatio="none" result="map"/><feDisplacementMap in="SourceGraphic" in2="map" scale="19" xChannelSelector="R" yChannelSelector="G" result="dr"/><feColorMatrix in="dr" type="matrix" values="1 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 1 0" result="r"/><feDisplacementMap in="SourceGraphic" in2="map" scale="20" xChannelSelector="R" yChannelSelector="G" result="dg"/><feColorMatrix in="dg" type="matrix" values="0 0 0 0 0  0 1 0 0 0  0 0 0 0 0  0 0 0 1 0" result="g"/><feDisplacementMap in="SourceGraphic" in2="map" scale="22" xChannelSelector="R" yChannelSelector="G" result="db"/><feColorMatrix in="db" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 1 0 0  0 0 0 1 0" result="b"/><feBlend in="r" in2="g" mode="screen" result="rg"/><feBlend in="rg" in2="b" mode="screen"/></filter></svg>
+<style>
+/* ROUND 81 (1 Dec, founder's six comments) */
+
+/* 1 + 4. Notifications' date rail, after the founder's reference ("Follow this style design, its way cleaner"): the
+   weekday small and grey over the date large and bold, each pair centred in the rail and left-aligned in itself; the day
+   in focus (today on Today, the picked day on Coming up) on a filled tile in the ink, its words in the page colour, so
+   the reference's white tile in dark and its inverse in light. No circle, no blue, no capitals. The line stays,
+   thinner and cleaner ("keep the lining, but make it more cleaner and thiner"): one 1 px hairline in the line token
+   down the rail's middle, 8 px clear of the date above and of the next date below. */
+#view .n-tl2 .n-list.n61l > .n-grp { grid-template-columns: 44px minmax(0, 1fr); column-gap: 14px; }
+#view .n-tl2 .n-list.n61l .n-node { justify-self: center; display: grid; justify-items: start; gap: 0; height: auto; padding: 6px 8px; border-radius: 10px; transition: background-color .3s; }
+#view .n-tl2 .n-list.n61l .n-node .n-mon { position: static; transform: none; font: 500 13px/16px var(--font); letter-spacing: 0; text-transform: none; text-align: left; color: var(--ink-3); transition: color .3s; }
+#view .n-tl2 .n-list.n61l .n-node .n-num { position: static; display: block; width: auto; height: auto; border-radius: 0; background: none; box-shadow: none; font: 700 20px/24px var(--font); letter-spacing: -.3px; color: var(--ink); }
+#view .n-tl2 .n-list.n61l .n-node:is(.now, .on), #view .n-tl2 .n-list.n61l .n-grp.n-pick .n-node { background: var(--ink); }
+#view .n-tl2 .n-list.n61l .n-node:is(.now, .on) :is(.n-mon, .n-num), #view .n-tl2 .n-list.n61l .n-grp.n-pick .n-node :is(.n-mon, .n-num) { background: none; box-shadow: none; color: var(--bg); }
+#view .n-tl2 .n-list.n61l > .n-grp::before { left: 21.5px; top: 60px; bottom: 0; width: 1px; border-radius: 0; background: var(--line); }
+#view .n-tl2 .n-list.n61l > .n-grp:has(+ .n-grp)::before { bottom: -16px; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) #view .n-tl2 .n-list.n61l > .n-grp::before { background: var(--line-strong); } }
+:root[data-theme="dark"] #view .n-tl2 .n-list.n61l > .n-grp::before { background: var(--line-strong); }
+@media (prefers-reduced-motion: reduce) { #view .n-tl2 .n-list.n61l .n-node, #view .n-tl2 .n-list.n61l .n-node .n-mon { transition: none; } }
+
+/* 5. The app badge ("less rounded and more well spaced"): Radix Themes' Badge, size 2 (radix-ui/themes badge.css with
+   its tokens): 4 px by 8 px of padding, 12/16 medium, 4 px corners, so 24 tall; and 8 px between a card's badge row
+   and its title, where 4 was. */
+:is(#display, .bstyles) .rr-b.rr-soft, :is(:root[data-badge="app"] #display, .bstyles [data-bs="app"]) .rr-b.rr-soft[data-hue] { height: 24px; padding: 4px 8px; border-radius: 4px; font: 500 12px/16px var(--font); }
+#view .n-tl2 .n61 > .rr-1 { min-height: 24px; margin-bottom: 4px; }
+
+/* 3. The preview card: white, no band. The top row: the badge, and Close as the page's 32 px grey round button; it stays
+   in view as the card scrolls. The foot: two of the app's default grey buttons (.es-btn), Edit by voice and Edit; while
+   editing, Cancel and Done, Done the one filled in the brand blue. */
+.sheet-up.sv.sv81 { padding-top: 0; }
+#display .sv81 .sv-top { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 32px; margin: 0 -16px -4px; padding: 16px 16px 0; background: var(--bg); }
+#display .sv81 .sv-top .sv-ed-t { display: inline-flex; outline: none; }
+#display .sv81 .sv-x { flex: none; }
+#display .sv81 .sv-head { margin-top: 0; }
+#display .sv81 .sv-more { justify-self: end; margin: -6px -4px -8px 0; }
+#display .sv81 .sv-foot { display: flex; gap: 8px; margin-top: 4px; }
+#display .sv81 .sv-b { flex: 1 1 0; min-width: 0; display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 44px; padding: 0 16px; border-radius: 14px; background: var(--surface); color: var(--ink); font: 500 16px/22px var(--font); white-space: nowrap; }
+#display .sv81 .sv-b:has(svg) { padding-left: 12px; }
+#display .sv81 .sv-b svg { flex: none; width: 18px; height: 18px; }
+#display .sv81 .sv-b .sv-bl { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+#display .sv81 .sv-b:active { transform: scale(.97); }
+#display .sv81 .sv-b:focus-visible, #display .sv81 .sv-x:focus-visible { outline: 2px solid var(--brand-ink); outline-offset: 2px; }
+#display .sv81 .sv-done { background: var(--brand); color: var(--on-brand); font-weight: 600; }
+#display .sv81 .sv-done:disabled { opacity: .45; cursor: default; transform: none; }
+#display .sv81 .sv-cancel { font: 500 16px/22px var(--font); }
+#display .sv81 .sv-vmic .stopsq { display: none; flex: none; width: 12px; height: 12px; border-radius: 3px; background: currentColor; }
+#display .sv81 .sv-vmic.rec { background: var(--brand); color: var(--on-brand); animation: micpulse 1.6s ease-in-out infinite; }
+#display .sv81 .sv-vmic.rec svg { display: none; }
+#display .sv81 .sv-vmic.rec .stopsq { display: block; }
+#display .sv81 .btn-del { margin: -6px 0 -10px; }
+@media (prefers-reduced-motion: reduce) { #display .sv81 .sv-vmic.rec { animation: none; } #display .sv81 .sv-b:active { transform: none; } }
+
+/* 2. The dock, as the app draws it (DockGlass.tsx; tokens.ts DOCK and DOCK_SHADOW). */
+/* The frost lies over the system's own material (BlurView's systemChromeMaterial, Liquid Glass's glass), which the
+   browser can't draw: a second layer stands in for it (light white .75, dark #3e3e42 at .75), set against the phone's
+   own screenshots so what passes under the dock shows as little as there (its colour under 10%). */
+:root { --dka-frost: rgba(255, 255, 255, .6); --dka-mat: rgba(255, 255, 255, .75); --dka-solid: #ffffff;
+  --dka-rim: inset 0 0 2px 1px rgba(0, 0, 0, .15), inset 0 0 10px 4px rgba(0, 0, 0, .1), inset 0 4px 16px rgba(17, 17, 26, .05), inset 0 8px 24px rgba(17, 17, 26, .05), inset 0 16px 56px rgba(17, 17, 26, .05); }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --dka-frost: rgba(0, 0, 0, .45); --dka-mat: rgba(62, 62, 66, .75); --dka-solid: #2c2c30; --dka-rim: inset 0 0 2px 1px rgba(255, 255, 255, .35), inset 0 0 10px 4px rgba(255, 255, 255, .15); } }
+:root[data-theme="dark"] { --dka-frost: rgba(0, 0, 0, .45); --dka-mat: rgba(62, 62, 66, .75); --dka-solid: #2c2c30; --dka-rim: inset 0 0 2px 1px rgba(255, 255, 255, .35), inset 0 0 10px 4px rgba(255, 255, 255, .15); }
+#display .dock.gs-app .dbar :is(.dpill, .orb) { background: linear-gradient(var(--dka-frost), var(--dka-frost)), var(--dka-mat); -webkit-backdrop-filter: blur(20px) saturate(1.8); backdrop-filter: blur(20px) saturate(1.8);
+  box-shadow: var(--dka-rim), 0 4px 16px rgba(17, 17, 26, .05), 0 8px 24px rgba(17, 17, 26, .05), 0 16px 56px rgba(17, 17, 26, .05); }
+#display .dock.gs-app .dbar :is(.dpill, .orb)::before, #display .dock.gs-app .dbar :is(.dpill, .orb)::after { content: none; }
+#display .dock.gs-app:is(.rec, .hold) .dbar .orb { background: var(--brand); color: var(--on-brand); -webkit-backdrop-filter: none; backdrop-filter: none; box-shadow: none; }
+@media (prefers-reduced-transparency: reduce) { #display .dock.gs-app .dbar :is(.dpill, .orb) { background: var(--dka-solid); -webkit-backdrop-filter: none; backdrop-filter: none; } }
+
+/* 6. The mic in the black icons' colour ("turn to similar colour to the black icons instead"): the dock's ink, as the
+   bell in front; white on the blue disc while it listens. */
+#display .dock .dbar .orb { color: var(--dock-on); }
+#display .dock:is(.rec, .hold) .dbar .orb { color: var(--on-brand); }
+</style>
+<style>
+/* ROUND 81b (1 Dec, the Overview) */
+
+/* 7. The Heatmap (founder: "the colouring is very mundane or too dark ... not blending well"): round 80's three blues
+   then red stay (the founder's "3 shades of blue before hitting red"), now in the template's own palette, the Ocean
+   Breeze steps the Daily spending bars, the donut and the poster already use, so the calendar reads as part of the page
+   rather than Radix's generic blue and red. Light: #caf0f8, #90e0ef, #00b4d8 (the bars' cyan), then the app's lighter
+   over-plan red #f87171 (its dark --c-over), a coral that sits beside cyan instead of fighting it; the day's number in
+   ink on all four (16.3, 13.3, 8.0 and 7.2:1). Dark, where round 80's #004074 and #205d9e read as muddy navy: the
+   palette's mid-tones that sit calmly on #121214 (round 80's dark category rule), brightening with the spend, #0077b6,
+   #00b4d8, #90e0ef, then #f87171; white on the first (4.9:1), the page colour on the rest (7.6, 12.6 and 6.8:1). */
+:root, :root[data-look] { --hm1: #caf0f8; --hm2: #90e0ef; --hm3: #00b4d8; --hm4: #f87171; --hm1-t: #0a0a0a; --hm2-t: #0a0a0a; --hm3-t: #0a0a0a; --hm4-t: #0a0a0a; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]), :root[data-look]:not([data-theme="light"]) { --hm1: #0077b6; --hm2: #00b4d8; --hm3: #90e0ef; --hm4: #f87171; --hm1-t: #ffffff; --hm2-t: #121214; --hm3-t: #121214; --hm4-t: #121214; } }
+:root[data-theme="dark"], :root[data-look][data-theme="dark"] { --hm1: #0077b6; --hm2: #00b4d8; --hm3: #90e0ef; --hm4: #f87171; --hm1-t: #ffffff; --hm2-t: #121214; --hm3-t: #121214; --hm4-t: #121214; }
+
+/* 9 + 10. Salary breakdown's To spend rows: Already spent's swatch is Spent's one colour; Remaining free to spend's is
+   outlined, as its part of the bar and its old dot. */
+#display .bk-sw.free { box-sizing: border-box; background: none; border: 1.5px solid var(--cal-spend); }
+</style>
+<style>
+/* ROUND 82 (2 Dec) */
+
+/* C. The Heatmap (founder: "Lighter shades of blue please, and lighter shade of red. So that the current grey text will
+   be visible"): every day's number in the calendar's grey, the cells light tints under it. Light: the template's cyan
+   #00b4d8 at 15, 35 and 55% on white (#d9f4f9, #a6e5f1, #73d6ea) and the over-plan red #f87171 at 35% (#fdcdcd); the
+   number in --ink-2 #52525b, 6.7, 5.6, 4.6 and 5.4:1. Dark, the same rule: the cyan at 15, 25 and 35% and the red at
+   30% on #121214 (#0f2a31, #0e3a45, #0c4b59, #572e30), the number in dark --ink-2 #b6b6bd, 7.5, 6.1, 4.8 and 5.7:1. */
+:root, :root[data-look] { --hm1: #d9f4f9; --hm2: #a6e5f1; --hm3: #73d6ea; --hm4: #fdcdcd; --hm1-t: var(--ink-2); --hm2-t: var(--ink-2); --hm3-t: var(--ink-2); --hm4-t: var(--ink-2); }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]), :root[data-look]:not([data-theme="light"]) { --hm1: #0f2a31; --hm2: #0e3a45; --hm3: #0c4b59; --hm4: #572e30; --hm1-t: var(--ink-2); --hm2-t: var(--ink-2); --hm3-t: var(--ink-2); --hm4-t: var(--ink-2); } }
+:root[data-theme="dark"], :root[data-look][data-theme="dark"] { --hm1: #0f2a31; --hm2: #0e3a45; --hm3: #0c4b59; --hm4: #572e30; --hm1-t: var(--ink-2); --hm2-t: var(--ink-2); --hm3-t: var(--ink-2); --hm4-t: var(--ink-2); }
+/* the key's palest square keeps an edge on the page */
+#display #cal-card .ck-sw:is(.sp1, .sp2, .sp3, .sp4) { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ink) 8%, transparent); }
+
+/* B. Already spent's blue, when To spend is open: the template's deep blue in light (beside To spend's cyan and To
+   save's pale cyan); in dark, where To save takes #0077b6, the pale #90e0ef. */
+:root { --bk-used: #0077b6; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --bk-used: #90e0ef; } }
+:root[data-theme="dark"] { --bk-used: #90e0ef; }
+
+/* D. The preview's badges (founder: "Maket the badges same padding but circular like the todo above"): the app badge's
+   padding, 4 by 8 at 12/16 (24 tall), kept round; while editing, the same size and shape with the caret. */
+#display .sv81 .sv-badges .tbadge { height: 24px; padding: 4px 8px; border-radius: 999px; font: 500 12px/16px var(--font); }
+#display .sv81.sv-ip .sv-badges :is(.dd-row, .sv-bdg) { height: 24px; padding: 4px 6px 4px 8px; border-radius: 999px; font: 500 12px/16px var(--font); }
+</style>
+<style>
+/* ROUND 83 (2 Dec): the Heatmap (founder: "Follow these colours for the heatmap. and make the text white if coloured
+   else black if white bg", on Spending breakdown's donut; and "red bg with white text" on an over-plan day). The blues
+   are the donut's, deepening with the spend; its two palest (#90e0ef, #48cae4) are left out, since white on them is
+   1.5 and 1.9:1. Light: #00b4d8, #0077b6, #03045e. Dark, where the navy vanishes into the page (1.05:1), the dark
+   donut's own ramp: #00b4d8, #0096c7, #0077b6. Over plan: the app's over red #dc2626 in both. The number is white and
+   600 on every coloured day (white on them: 2.46, 4.87, 17.75 and 4.83:1 light; 2.46, 3.39, 4.87 and 4.83:1 dark), and
+   in the ink on a plain day. */
+:root, :root[data-look] { --hm1: #00b4d8; --hm2: #0077b6; --hm3: #03045e; --hm4: #dc2626; --hm1-t: #ffffff; --hm2-t: #ffffff; --hm3-t: #ffffff; --hm4-t: #ffffff; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]), :root[data-look]:not([data-theme="light"]) { --hm1: #00b4d8; --hm2: #0096c7; --hm3: #0077b6; --hm4: #dc2626; --hm1-t: #ffffff; --hm2-t: #ffffff; --hm3-t: #ffffff; --hm4-t: #ffffff; } }
+:root[data-theme="dark"], :root[data-look][data-theme="dark"] { --hm1: #00b4d8; --hm2: #0096c7; --hm3: #0077b6; --hm4: #dc2626; --hm1-t: #ffffff; --hm2-t: #ffffff; --hm3-t: #ffffff; --hm4-t: #ffffff; }
+#display #cal-card[data-cv="heat"] .cal-grid .cd:is(.sp1, .sp2, .sp3, .sp4) .n { font-weight: 600; }
+#display #cal-card[data-cv="heat"] .cal-grid .cd:not(.sp1):not(.sp2):not(.sp3):not(.sp4):not(.out) .n { color: var(--ink); }
+#display #cal-card .ck-sw:is(.sp1, .sp2, .sp3, .sp4) { box-shadow: none; }
+
+/* The timeline's end (founder: "The end of the tree line should have something ending subtly"): where the line stops
+   (the last date, or before a new month), it ends on a 5 px dot in the line's colour, centred on it. A date with
+   nothing on it draws no line, so no dot. */
+#view .n-tl2 .n-list.n61l > .n-grp:not(.n-free):not(:has(+ .n-grp))::after { content: ""; display: block; position: absolute; z-index: 0; left: 19.5px; bottom: -2.5px; width: 5px; height: 5px; border-radius: 50%; background: var(--line-strong); pointer-events: none; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) #view .n-tl2 .n-list.n61l > .n-grp:not(.n-free):not(:has(+ .n-grp))::after { background: var(--line-strong); } }
+
+/* Recently added's second line: the app's badge (Notifications' badge), 8 px, then the timer and the time, level on
+   the badge's middle. */
+#display #recent-home .rr-2 { display: flex; align-items: center; gap: 8px; min-height: 24px; }
+#display #recent-home .rr-2 .rr-b { flex: none; }
+</style>
+<style>
+/* ROUND 84 (2 Dec): the Heatmap (founder: "except for red, turn all back to lighter blue shades for 33-66 and
+   66-100"): round 81's lighter blues come back, the over-plan red stays. Light: #caf0f8, #90e0ef, #00b4d8, the day's
+   number in ink (16.3, 13.3 and 8.0:1; white on them would be 1.2 to 2.5:1); over plan #dc2626 with white (4.83:1).
+   Dark: #0077b6 with white (4.87:1), #00b4d8 and #90e0ef with the page colour (7.59 and 12.56:1), #dc2626 with white. */
+:root, :root[data-look] { --hm1: #caf0f8; --hm2: #90e0ef; --hm3: #00b4d8; --hm4: #dc2626; --hm1-t: #0a0a0a; --hm2-t: #0a0a0a; --hm3-t: #0a0a0a; --hm4-t: #ffffff; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]), :root[data-look]:not([data-theme="light"]) { --hm1: #0077b6; --hm2: #00b4d8; --hm3: #90e0ef; --hm4: #dc2626; --hm1-t: #ffffff; --hm2-t: #121214; --hm3-t: #121214; --hm4-t: #ffffff; } }
+:root[data-theme="dark"], :root[data-look][data-theme="dark"] { --hm1: #0077b6; --hm2: #00b4d8; --hm3: #90e0ef; --hm4: #dc2626; --hm1-t: #ffffff; --hm2-t: #121214; --hm3-t: #121214; --hm4-t: #ffffff; }
+/* the key's palest square keeps an edge on the white page */
+#display #cal-card .ck-sw.sp1 { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ink) 8%, transparent); }
+</style>
+<style>
+/* ROUND 85 (2 Dec): the Heatmap's top blue step (founder, on a 95% day: "darker shade of blue white text"): 66-100% of
+   the plan is the template's deep blue #0077b6 with a white number (4.87:1), in both themes. Light keeps #caf0f8 and
+   #90e0ef under it with ink; dark runs the same way, light to deep, #90e0ef and #00b4d8 with the page colour (12.56 and
+   7.59:1), so a deeper blue means more spent in either theme. Over plan stays #dc2626 with white. */
+:root, :root[data-look] { --hm1: #caf0f8; --hm2: #90e0ef; --hm3: #0077b6; --hm4: #dc2626; --hm1-t: #0a0a0a; --hm2-t: #0a0a0a; --hm3-t: #ffffff; --hm4-t: #ffffff; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]), :root[data-look]:not([data-theme="light"]) { --hm1: #90e0ef; --hm2: #00b4d8; --hm3: #0077b6; --hm4: #dc2626; --hm1-t: #121214; --hm2-t: #121214; --hm3-t: #ffffff; --hm4-t: #ffffff; } }
+:root[data-theme="dark"], :root[data-look][data-theme="dark"] { --hm1: #90e0ef; --hm2: #00b4d8; --hm3: #0077b6; --hm4: #dc2626; --hm1-t: #121214; --hm2-t: #121214; --hm3-t: #ffffff; --hm4-t: #ffffff; }
+</style>
 <script>
 (() => {
   "use strict";
@@ -3468,6 +3921,7 @@ table.ltable { table-layout: fixed; border-collapse: separate; border-spacing: 0
     chevR: (c = 18) => svg(c, `<path d="M9 6s6 4.42 6 6-6 6-6 6"/>`, 1.7),
     tree: svg(18, `<path d="M4 5h16M10 12h10M10 19h10M6 5v14M6 12h2M6 19h2"/>`, 1.8),
     info: svg(18, `<circle cx="12" cy="12" r="9"/><path d="M12 11v5.2M12 7.6v.2"/>`, 1.8),
+    timer: svg(14, `<path d="M10 2h4M12 14l3-3"/><circle cx="12" cy="14" r="8"/>`, 2),
     eye: svg(20, `<path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12Z"/><circle cx="12" cy="12" r="3"/>`, 1.7),
     eyeOff: svg(20, `<path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12Z"/><circle cx="12" cy="12" r="3"/><path d="M4 4l16 16"/>`, 1.7),
     chevD: svg(14, `<path d="M6 9s4.42 6 6 6 6-6 6-6"/>`, 2),
@@ -3479,6 +3933,8 @@ table.ltable { table-layout: fixed; border-collapse: separate; border-spacing: 0
     plusCircle: svg(22, `<circle cx="12" cy="12" r="9.25"/><path d="M12 8v8M8 12h8"/>`, 1.8),
     claude: (w = 16) => `<svg width="${w}" height="${w}" viewBox="0 0 24 24" aria-hidden="true"><g transform="translate(12 12)" fill="#D97757">${Array.from({ length: 12 }, (_, k) => `<rect x="-1.25" y="-11" width="2.5" height="8.5" rx="1.25" transform="rotate(${k * 30})"/>`).join("")}</g></svg>`,
     close: (c = 16) => svg(c, `<path d="M18 6 6 18M6 6l12 12"/>`, 2),
+    // round 81: Edit's pencil, Lucide's "pencil"
+    pen: svg(18, `<path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z"/><path d="m15 5 4 4"/>`, 1.7),
     tick: svg(14, `<path d="M5 12.5 10 17 19 7"/>`, 2.6),
     work: `<svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><path d="M8.9 7.2V6.1c0-1.2 1-2.1 2.1-2.1h2c1.2 0 2.1.9 2.1 2.1v1.1" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><rect x="2.8" y="7.2" width="18.4" height="12.8" rx="3.6" fill="currentColor"/></svg>`,
     me: `<svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="12" cy="7.4" r="4.1"/><path d="M4.4 19.3c0-3.6 3.4-6 7.6-6s7.6 2.4 7.6 6c0 .9-.7 1.6-1.6 1.6H6c-.9 0-1.6-.7-1.6-1.6Z"/></svg>`,
@@ -3508,7 +3964,7 @@ table.ltable { table-layout: fixed; border-collapse: separate; border-spacing: 0
     [15, "Petrol", 30, "Transport", "08:07"], [15, "Kopi", 6, "Food", "08:26"],
     [16, "Groceries", 21, "Food", "18:21"],
     [17, "Shopee shoes", 89, "Shopping", "11:30"], [17, "Grab home", 18, "Transport", "18:06"], [17, "Teh ais", 5, "Food", "18:49"],
-    [18, "Pan mee", 12, "Food", "12:44"], [18, "Groceries", 18, "Food", "18:33"],
+    [18, "Chicken rice", 12, "Food", "12:44"], [18, "Groceries", 18, "Food", "18:33"],
     [19, "GrabFood McD", 32, "Food", "13:02"], [19, "Dinner at Nando's", 30, "Food", "20:17"],
     [20, "Nasi lemak", 8.5, "Food", "08:12"], [20, "Grab to the office", 14, "Transport", "08:37"], 
     // today, 15 Nov (round 40: "Spent today" shows a real figure)
@@ -3522,9 +3978,24 @@ table.ltable { table-layout: fixed; border-collapse: separate; border-spacing: 0
   ];
   // two sample spends and two to-dos carry a note, so the field shows (round 44)
   const SPEND_NOTES = { "21|Chicken rice": "Lunch with Wei at the office canteen", "21|Teh tarik": "Morning stop on the way in" };
+  // round 76: what is said to change an item from its preview (the live words), and the change the server makes.
+  // A demo: one scripted change each, and a general one for every other to-do or spend. (In code the server keeps the
+  // speech-to-text 7 days as context for changes; nothing of it is shown.)
+  const VOICE = {
+    td: {
+      "Plan the team offsite": { words: "Make it this Friday and urgent", apply: (x) => { x.date = addDays(TODAY, 5); x.time = null; x.pri = "high"; } },
+      "": { words: "Move it to tomorrow morning", apply: (x) => { x.date = addDays(TODAY, 1); x.time = "09:00"; } },
+    },
+    sp: {
+      "Chicken rice": { words: "It was fifteen", apply: (x) => { x.amount = 15; } },
+      "": { words: "It was ten", apply: (x) => { x.amount = 10; } },
+    },
+  };
   const TD_NOTES = { "Fix the login bug on Android": "Crashes on Android 14 when signing in with Google. Repro on the Pixel 7.", "Email Aisyah the pricing deck": "Use the November prices, and copy Farid." };
   const CATS = ["Food", "Transport", "Shopping", "Fun", "Health", "Other"];
-  const CAT_SHADE = { Food: "--b1", Transport: "--b2", Shopping: "--b3", Fun: "--b4", Health: "--b5", Other: "--ink-3i" };
+  // round 80 (screenshot 5: a lone Food drew a near-white #caf0f8 ring on the dark page): each category keeps its own
+  // shade, --cat1..--cat5 in light mode's order (light: --b1..--b5; dark: mid-tones only, r80.css)
+  const CAT_SHADE = { Food: "--cat1", Transport: "--cat2", Shopping: "--cat3", Fun: "--cat4", Health: "--cat5", Other: "--ink-3i" };
   // The clock on this phone stands at Sunday 15 November 2026, 9:41, whatever the payday.
   const TODAY = new Date(2026, 10, 15);
   const CLOCK = "09:41";
@@ -3598,8 +4069,11 @@ table.ltable { table-layout: fixed; border-collapse: separate; border-spacing: 0
   const tdFresh = () => ({ tab: "overview", dtab: "work", list: "work", wk: 0, day: isoOf(TODAY), dayOpen: false, mo: 0, calDay: null, calOpen: null, open: [], q: "", undo: null, restore: null, draft: null,
     set: null, setOpen: true, setKeep: [], group: false, created: addDays(TODAY, -6),
     items: TD_SEED.map(([list, what, pri, n, time, done, an, at], i) => ({ id: i + 1, list, what, pri, date: n == null ? null : addDays(TODAY, n), time, done, added: tdAt(addDays(TODAY, an), at), notes: TD_NOTES[what] || "" })) });
+  // round 76: S.td is To-do's data (S.tdM), or Empty To-do's (S.tdE) while that one's page is on show
+  const tdOnE = (o) => o.tdWho === "todoE" && o.nav !== "notifications" && o.stack[o.stack.length - 1] === "todo";
+  const tdBind = (o) => Object.defineProperty(o, "td", { enumerable: true, configurable: true, get() { return tdOnE(o) ? o.tdE : o.tdM; }, set(v) { if (tdOnE(o)) o.tdE = v; else o.tdM = v; } });
   function fresh() {
-    return {
+    return tdBind({
       payday: 25, // 1–31, or "last"; a day a month does not have falls on its last day
       nextPayday: null, // a new payday, from the next row on
       moved: {}, // pay months whose start was moved, by offset
@@ -3613,11 +4087,14 @@ table.ltable { table-layout: fixed; border-collapse: separate; border-spacing: 0
       firstO: -4, firstMonth: false, calO: 0, calDay: null, cur: "MYR",
       stack: ["template"], nav: "apps", tab: "overview", dtab: 0, sheet: null, draft: null,
       search: { open: false, q: "" },
-      homeApp: "apps", dfLoad: true, todayTiles: ["td-over", "td-due", "exp-spent"], upShow: {}, dfSnooze: new Set(), dfLast: null, wDone: new Set(), wHist: [], wOpen: false, wStory: 0, wSkip: [], wFront: null, td: tdFresh(), todoDone: new Set(), salMonth: 4, claude: false, dayO: 0, dayPick: null, showIncome: false, calItem: null,
+      homeApp: "apps", dfLoad: true, todayTiles: ["td-over", "td-due", "exp-spent"], upShow: {}, dfSnooze: new Set(), dfLast: null, wDone: new Set(), wHist: [], wOpen: false, wStory: 0, wSkip: [], wFront: null, tdM: tdFresh(), tdE: { ...tdFresh(), items: [], created: TODAY }, tdWho: "todo", todoDone: new Set(), salMonth: 4, claude: false, dayO: 0, dayPick: null, showIncome: false, calItem: null,
       // Apps deleted from their Settings (back with Undo, a reload or Start over); when Aina made Expenses; Notifications'
       // tab and the day picked in it.
       gone: new Set(), created: new Date(2026, 5, 25), nTab: "today", nDay: null,
-    };
+      // round 75 (v97): the options on show (panel "Pick one"), and the Salary breakdown's folds
+      // round 76: only the empty state is still a pick (A2, B2 and a still N1 are fixed)
+      pick: { empty: "a", sparse: "week" }, ddata: "full" /* round 80: item 4's pick (A recommended) and the panel's data */, bkOpen: { commit: false, spent: true, spend: false },
+    });
   }
   let S = fresh();
   const nextSeq = (list) => list.reduce((m, r) => Math.max(m, r.seq || 0), 0) + 1;
@@ -3878,10 +4355,138 @@ table.ltable { table-layout: fixed; border-collapse: separate; border-spacing: 0
   const dayCap = (o, paged) => {
     const p = paged && S.dayPick ? dateOfIso(S.dayPick) : null;
     if (p && p >= payStart(o) && p <= payEnd(o)) return `<span class="day-picked">${WD[p.getDay()]} ${fmtD(p)} · ${CUR()}${rmShort(spentOn(p))}</span><button type="button" class="dcap-x" data-act="day-clear" aria-label="Clear the day">${I.close(14)}</button>`;
-    return o === 0 ? "Spent each day since payday" : o > 0 ? `Forecast for ${MONTH[payEnd(o).getMonth()]}` : `Spent each day in ${MONTH[payEnd(o).getMonth()]}`;
+    // round 76: the bars with forecast (A2, the founder's pick: "This barchart is nice") say what they draw
+    const M = MONTH[payEnd(o).getMonth()];
+    if (o > 0) return "Compared with last month";
+    return o === 0 ? "Spent each day since payday" : `Spent each day in ${M}`;
   };
   const CHART_H = 110;
+  // ---- Round 75 (v97): Daily spending with a forecast, four ways --------------------------------------------------
+  // Founder, 30 Nov, on the grey future-day bars: "I dislike this empty placeholder, you should do better, research how
+  // other apps do it and do a forecast instead of this", and "Have different design options for me to visualise which
+  // ones are better for UI/UX". From research/patterns/README.md §A: Copilot Money's dashboard (solid spend line, dotted
+  // ideal pace) and Actual Budget's Spending report (SpendingGraph.tsx: solid actual, dashed comparison, MIT) for A1;
+  // Revolut's predicted spend and Monzo's bills on the graph for A2; Monzo "left to spend", Emma's daily allowance and
+  // Firefly III's left_per_day for A3; Monzo Trends Balance, Emma Committed Spending and Lunch Money's projected
+  // recurring items for A4. No option draws a placeholder for a day still to come: every one forecasts from the board's
+  // own numbers (the daily rate, what was spent each day, commitments on their dates, payday, the savings amount).
+  // Rules for all four (§A.2): pace = spent so far ÷ days so far; on days 1-2 of data (a first month just set up too)
+  // pace is noise, so the plan's rate stands in and the chart says "Too early to tell, on plan so far". A first month
+  // counts the days before setup as on plan, as current() does. Actual = --c-spent solid; forecast = the same hue,
+  // dashed, at 55%; over = --c-over; the plan = --ink-3i, dotted. Commitments never sit in the daily figures.
+  function fcSeries(o) {
+    const a = payStart(o), L = payLen(o), now = o === 0, past = o < 0;
+    const ti = now ? todayI() : past ? L : 0;
+    const free = freeFor(o), plan = free / L;
+    const known = past ? L : now ? Math.min(L, ti + 1) : 0, setupI = now && S.firstMonth ? ti : 0;
+    const day = [];
+    for (let d = 0; d < known; d++) day.push(d < setupI ? plan : spentOn(addDays(a, d)));
+    const cum = [0];
+    day.forEach((v) => cum.push(cum[cum.length - 1] + v));
+    const early = now && known - setupI < 3;
+    const pace = known ? cum[known] / known : plan, rate = !now || early ? plan : pace;
+    const proj = cum[known] + rate * (L - known);
+    return { o, a, L, ti, now, past, free, plan, known, setupI, day, cum, early, pace, rate, proj, diff: proj - free };
+  }
+  const f1 = (n) => (Math.round(n * 10) / 10).toString();
+
+  // ---- Round 80 (1 Dec), item 4 (founder, on one bar on day 1 of 31 and a mostly empty chart: "show me on the artifact
+  // how you'll fix that"). Board only. While the pay month under way has under SPARSE_DAYS days of data and there is
+  // no earlier pay month (so no last-month bars), the card shows the option picked in the panel; from the 7th day of
+  // data it is the full chart again. Every option keeps the title, the figure and the card's height and draws no
+  // placeholder bars. Research: r80/research4.md (Copilot's plan pace "as of today", Strava's "week so far", HIG
+  // Charts on fixed ranges and on charts that grow with the data, Garmin's and Oura's 7-day minimums).
+  const SPARSE_DAYS = 7;
+  const spSparse = (s) => s.now && S.firstO >= 0 && s.known - s.setupI < SPARSE_DAYS;
+  function spChart(s, paged, preview) {
+    const k = (S.pick && S.pick.sparse) || "week";
+    const tip = (t) => (preview ? "" : `data-tip="${esc(t)}"`);
+    const lab = `Spending each day, ${rangeOf(0)}, planned ${CUR()}${rm(s.plan)} a day`;
+    const leg = fcLeg([s.known ? ["sq act", "Spent"] : null, ["plan", "Plan a day"], ["dot", "Commitment"]]);
+    if (k === "days") {
+      // B. Day 1 of 30: the count, then each day so far as a row, today last; the plan a dotted line down the bars
+      const top = Math.max(s.plan * 1.6, ...s.day) * 1.05, w = (v) => f1((v / top) * 100);
+      let rows = "";
+      for (let d = s.setupI; d < s.known; d++) {
+        const date = addDays(s.a, d), now = d === s.ti;
+        rows += `<div class="sp-r${now ? " today" : ""}" data-d="${isoOf(date)}" ${tip(`${fmtD(date)}\n${CUR()}${rmShort(s.day[d])}`)}><span class="sp-l">${now ? "Today" : `${WD[date.getDay()]} ${date.getDate()}`}</span><span class="sp-b"><i style="width:${w(s.day[d])}%"></i><b class="sp-pl" style="left:${w(s.plan)}%"></b></span><span class="sp-a">${CUR()}${rmShort(s.day[d])}</span></div>`;
+      }
+      return `<div class="dcols fc-a2 sp-days"><div class="dcap">${dayCap(0, paged)}</div><div class="sp-box" role="img" aria-label="${lab}, day ${s.ti + 1} of ${s.L}"><div class="sp-h"><b>Day ${s.ti + 1} of ${s.L}</b><span>Payday ${fmtD(payStart(1))}</span></div><div class="sp-rows">${rows}</div></div>${fcLeg([s.known ? ["sq act", "Spent"] : null, ["plan", "Plan a day"]])}</div>`;
+    }
+    // A. First week up close: the pay month's first 7 days across the width. C. Whole month, sized to the plan: every
+    // day of the pay month, scaled so the plan sits near the top and today's bar reads; the days to come are the
+    // plan's dotted line only.
+    const W = k === "week" ? SPARSE_DAYS : s.L;
+    const top = k === "plan" ? Math.max(s.plan, ...s.day) * 1.18 : Math.max(60, s.plan * 1.6, ...s.day) * 1.05, pct = (v) => (v / top) * 100;
+    let cols = "";
+    for (let d = 0; d < W; d++) {
+      const date = addDays(s.a, d), iso = isoOf(date);
+      cols += d < s.known ? `<div class="c${d === s.ti ? " today" : ""}${paged && S.dayPick === iso ? " pick" : ""}" data-d="${iso}" ${tip(`${fmtD(date)}\n${CUR()}${rmShort(s.day[d])}`)}><i style="height:${f1(pct(s.day[d]))}%"></i></div>` : `<div class="c"></div>`;
+    }
+    const dots = commitEvents(0).map((e) => { const i = Math.round((day0(e.date) - day0(s.a)) / DAY); return i < W ? `<i style="left:${f1(((i + 0.5) / W) * 100)}%" ${tip(`${e.c.what} · ${CUR()}${rmShort(e.c.amount)} · ${fmtD(e.date)}`)}></i>` : ""; }).join("");
+    const tx = ((s.ti + 0.5) / W) * 100;
+    const axis = `<div class="axis"><span>${tx < 16 ? "" : fmtD(s.a)}</span><b style="left:${f1(tx)}%">Today</b><span>${tx > 84 ? "" : k === "week" ? fmtD(addDays(s.a, W - 1)) : "Payday"}</span></div>`;
+    return `<div class="dcols fc-a2 sp-${k}"><div class="dcap">${dayCap(0, paged)}</div><div class="cols" role="img" aria-label="${lab}"><div class="fc-pl" style="bottom:${f1(pct(s.plan))}%"></div>${cols}</div><div class="fc-cd" aria-hidden="${preview ? "true" : "false"}">${dots}</div>${axis}${leg}</div>`;
+  }
+  // The panel's "Daily spending data": Full month (the sample), First days (a new account on day 4 of its first pay month,
+  // four categories) or New account (day 1, one spend). Payday is moved so the board's fixed today (15 Nov) is that day.
+  function seedDaily(k) {
+    const f = fresh();
+    for (const key of ["payday", "nextPayday", "moved", "plans", "commits", "repeats", "money", "entries", "pastDaily", "firstO", "firstMonth", "calO", "salMonth", "created"]) S[key] = f[key];
+    S.calDay = null; S.dayPick = null; S.dayO = 0; S.ddata = k;
+    if (k === "full") return;
+    const pd = k === "new" ? TODAY.getDate() : TODAY.getDate() - 3, first = new Date(TODAY.getFullYear(), TODAY.getMonth(), pd);
+    S.payday = pd;
+    S.plans = [{ seq: 1, save: 254, from: first }];
+    S.repeats = [{ id: 1, what: "Salary", day: pd, main: true, steps: [{ from: first, amount: 3300 }], until: null }];
+    S.money = [{ seq: 1, date: first, sched: first, lead: true, at: "09:00", what: "Salary", amount: 3300, by: "app", kind: "repeat", src: 1 }];
+    const rows = k === "new" ? [[0, "Chicken rice", 22, "Food", "12:40"]]
+      : [[0, "Nasi lemak", 18, "Food", "08:10"], [0, "Grab to work", 12, "Transport", "08:40"], [1, "Shoes", 41, "Shopping", "19:20"], [2, "Kopi", 9, "Food", "10:05"], [3, "Cinema", 22, "Fun", "20:30"]];
+    S.entries = rows.map(([d, what, amount, cat, at], i) => ({ seq: i + 1, date: addDays(first, d), what, amount, cat, at, note: "" }));
+    S.pastDaily = []; S.firstO = 0; S.firstMonth = false; S.salMonth = 0; S.calO = 0; S.created = first;
+  }
+  // the key's marks, drawn as the chart draws them
+  const FC_SW = {
+    act: `<svg class="sw" width="16" height="6" aria-hidden="true"><path d="M1.5 3H14.5" stroke="var(--c-spent)" stroke-width="2.5" stroke-linecap="round"/></svg>`,
+    fc: `<svg class="sw" width="16" height="6" aria-hidden="true"><path d="M1 3H16" stroke="var(--c-spent)" stroke-opacity=".55" stroke-width="2" stroke-dasharray="4 4"/></svg>`,
+    plan: `<svg class="sw" width="16" height="6" aria-hidden="true"><path d="M1.5 3H15" stroke="var(--ink-3i)" stroke-width="1.5" stroke-dasharray="1 4" stroke-linecap="round"/></svg>`,
+    "sq act": `<i class="sw sq act" aria-hidden="true"></i>`, "sq fh": `<i class="sw sq fh" aria-hidden="true"></i>`, dot: `<i class="sw dot" aria-hidden="true"></i>`,
+  };
+  const fcLeg = (xs) => `<div class="dleg fleg">${xs.filter(Boolean).map(([c, t]) => `<span>${FC_SW[c]}${t}</span>`).join("")}</div>`;
+  // A2. Bars, then last month's bars for the days still to come (round 77)
+  function fcA2(o, paged, preview) {
+    const s = fcSeries(o), L = s.L, a = s.a;
+    if (spSparse(s)) return spChart(s, paged, preview); // round 80, item 4: a new account's first days
+    // round 77: the pay month before, as it was spent (days before setup don't count: nothing was recorded then)
+    const po = o - 1, prev = po >= S.firstO ? fcSeries(po) : null, pa = payStart(po);
+    const was = (d) => (prev && d < prev.known && d >= prev.setupI ? prev.day[d] : 0);
+    const fut = Array.from({ length: L }, (_, d) => (d < s.known ? 0 : was(d)));
+    const anyLast = fut.some((v) => v > 0);
+    const max = Math.max(60, s.plan * 1.6, ...s.day, ...fut) * 1.05, pct = (v) => (v / max) * 100;
+    const tip = (t) => (preview ? "" : `data-tip="${esc(t)}"`);
+    let cols = "";
+    for (let d = 0; d < L; d++) {
+      const date = addDays(a, d), iso = isoOf(date), pick = paged && S.dayPick === iso ? " pick" : "";
+      if (d < s.known) cols += `<div class="c${s.now && d === s.ti ? " today" : ""}${pick}" data-d="${iso}" ${tip(d < s.setupI ? `${fmtD(date)}\nBefore setup, counted on plan` : `${fmtD(date)}\n${CUR()}${rmShort(s.day[d])}`)}><i class="${d < s.setupI ? "pre" : ""}" style="height:${f1(pct(d < s.setupI ? 0 : s.day[d]))}%"></i></div>`;
+      else if (fut[d] > 0) cols += `<div class="c fh" ${tip(`${fmtD(date)}\nLast month (${fmtD(addDays(pa, d))}) ${CUR()}${rmShort(fut[d])}`)}><i style="height:${f1(pct(fut[d]))}%"></i></div>`;
+      else cols += `<div class="c"></div>`;
+    }
+    const dots = commitEvents(o).map((e) => { const k = Math.round((day0(e.date) - day0(a)) / DAY); return `<i style="left:${f1(((k + 0.5) / L) * 100)}%" ${tip(`${e.c.what} · ${CUR()}${rmShort(e.c.amount)} · ${fmtD(e.date)}`)}></i>`; }).join("");
+    // round 76 (founder, on "≈ RM 1,136 by payday": "i think this is not needed"): no sentence under the chart, in
+    // any state (so no "Too early to tell" either); the hatched forecast bars and the key say it
+    return `<div class="dcols fc-a2"><div class="dcap">${dayCap(o, paged)}</div><div class="cols" role="img" aria-label="Spending each day, ${rangeOf(o)}, planned ${CUR()}${rm(s.plan)} a day">
+        <div class="fc-pl" style="bottom:${f1(pct(s.plan))}%"></div>${cols}</div>
+      <div class="fc-cd" aria-hidden="${preview ? "true" : "false"}">${dots}</div>
+      ${fcAxis(s, ((s.ti + 0.5) / L) * 100)}
+      ${fcLeg([s.known ? ["sq act", "Spent"] : null, anyLast ? ["sq fh", "Last month"] : null, ["plan", "Plan a day"], ["dot", "Commitment"]])}</div>`;
+  }
+  // the axis: payday's date, Today (bold, at today's x), Payday; a Today within 16% of an end hides that end's label
+  const fcAxis = (s, tx) => `<div class="axis"><span>${s.now && tx < 16 ? "" : fmtD(s.a)}</span>${s.now ? `<b style="left:${f1(tx)}%">Today</b><span>${tx > 84 ? "" : "Payday"}</span>` : `<span>${fmtD(payEnd(s.o))}</span>`}</div>`;
   function dayChart(o, paged, preview) {
+    return fcA2(o, paged, preview);
+  }
+
+  function dayChartV96(o, paged, preview) {
     const a = payStart(o), b = payEnd(o), L = payLen(o), now = o === 0, ti = o < 0 ? L : now ? todayI() : 0, plan = freeFor(o) / L;
     const rate = now ? current().limit : plan;
     const vals = Array.from({ length: Math.min(ti + 1, L) }, (_, d) => spentOn(addDays(a, d)));
@@ -3932,9 +4537,9 @@ table.ltable { table-layout: fixed; border-collapse: separate; border-spacing: 0
       for (let o = S.firstO; o <= 6; o++) pages.push(`<div class="day-page" data-o="${o}">${dayChart(o, true, false)}</div>`);
       chart = `<div class="day-pager" id="day-pager">${pages.join("")}</div>`;
     }
-    return `<div class="card" data-card="2"><span class="cno">1</span>
+    return `<div class="card" data-card="2"><span class="cno">4</span>
       <div class="ctitle"><span>Daily spending</span>${preview ? "" : `<button type="button" class="info-btn" data-act="calc" aria-label="Why ${CUR()}${rm(n.limit)} a day">${I.info}</button>`}</div>
-      <div class="dfig"><span class="v ${n.limit <= 0.004 ? "bad" : ""}" id="rate-v">${CUR()}${rm(n.limit)}</span>${changed ? `<s class="was" aria-label="planned ${CUR()}${rm(n.plan)}">${CUR()}${rm(n.plan)}</s>` : ""}<span class="l">a day</span></div>
+      <div class="dfig"><span class="v ${n.limit <= 0.004 ? "bad" : Math.round(n.limit) < Math.round(n.plan) ? "warn" : ""}" id="rate-v">${CUR()}${rm(n.limit)}</span>${changed ? `<s class="was" aria-label="planned ${CUR()}${rm(n.plan)}">${CUR()}${rm(n.plan)}</s>` : ""}<span class="l">a day</span></div>
       ${chart}</div>`;
   }
   // Home's light sheet: the day, the wordmark, the app's two cards and "Open".
@@ -4017,7 +4622,8 @@ table.ltable { table-layout: fixed; border-collapse: separate; border-spacing: 0
         }
       }
  },
-      card: (ti) => { const n = current(), left = Math.max(0, n.limit - n.ts); return { fig: `${CUR()}${rmShort(Math.floor(left))}`, sub: "left today", act: `<button type="button" class="ac-act ac-plus" data-act="df-log" aria-label="Add a spend" ${ti}>${I.plusBig}</button>` }; },
+      // round 84 (founder: "You should be RM x spent today"): the card says what was spent today
+      card: (ti) => { const n = current(); return { fig: `${CUR()}${rmShort(Math.round(n.ts * 100) / 100)}`, sub: "spent today", act: `<button type="button" class="ac-act ac-plus" data-act="df-log" aria-label="Add a spend" ${ti}>${I.plusBig}</button>` }; },
       tpl: { say: "Your pay month, what's left today and every spend.", to: "template", fig: "RM 22", lbl: "a day to spend" },
       // the foot of its Home page: every spend, newest first; the count opens Data
       // Home's shelf (round 46): the poster's colours, which its badge in Recently added shares, and its rows there
@@ -4029,7 +4635,7 @@ table.ltable { table-layout: fixed; border-collapse: separate; border-spacing: 0
       receipt: { title: "Recently added", count: () => S.entries.length, where: "Spending", open: () => openApp("data", 0) },
     },
     {
-      id: "todo", name: "To-do", homeCard: true, page: true, route: "todo", openPage: (tab, dir) => { S.nav = "apps"; S.stack = ["home", "todo"]; S.td.tab = tab || "overview"; S.td.set = null; render(dir || "fwd"); view.scrollTop = 0; }, icon: () => APP_ICON.todo,
+      id: "todo", name: "To-do", homeCard: true, page: true, route: "todo", openPage: (tab, dir) => { S.tdWho = "todo"; S.nav = "apps"; S.stack = ["home", "todo"]; S.td.tab = tab || "overview"; S.td.set = null; render(dir || "fwd"); view.scrollTop = 0; }, icon: () => APP_ICON.todo,
       tiles: [
         { id: "td-over", label: "Overdue to-dos", value: () => tdOpen().filter((x) => tdInSet(x, "overdue")).length, late: true, open: () => tdOpenSet("overdue") },
         { id: "td-due", label: "To-dos due today", value: () => tdOpen().filter((x) => tdInSet(x, "today")).length, open: () => tdOpenSet("today") },
@@ -4066,6 +4672,20 @@ table.ltable { table-layout: fixed; border-collapse: separate; border-spacing: 0
       badge: { light: "#ab6400", dark: "#ffca16", fill: "#ffb627", ink: "#3d1a00" },
       recent: () => S.td.items.map((x) => ({ title: x.what, value: dueWord(x), late: !x.done && !!x.date && day0(x.date) < day0(TODAY), added: x.added, ord: x.id, attrs: `data-act="td-edit" data-id="${x.id}"` })),
       receipt: { title: "Recently added", count: () => S.td.items.length, where: "To-do's Data", open: () => { S.nav = "apps"; S.stack = ["home", "todo"]; S.td.tab = "data"; S.td.set = null; S.td.q = ""; render("fwd"); view.scrollTop = 0; } },
+    },
+    // ---- Round 76: BOARD DEMO ONLY (demo: true; a code port skips it). Empty To-do, To-do with no to-dos, so every
+    // empty state can be seen. It is To-do's page on its own data (S.tdE); no tiles, no reminders, nothing in Recently
+    // added; its poster's figure says what is there.
+    {
+      id: "todoE", name: "Empty To-do", demo: true, homeCard: true, page: true, route: "todo", icon: () => APP_ICON.todo,
+      openPage: (tab, dir) => { S.tdWho = "todoE"; S.nav = "apps"; S.stack = ["home", "todo"]; S.td.tab = tab || "overview"; S.td.set = null; render(dir || "fwd"); view.scrollTop = 0; },
+      card: (ti) => {
+        const wk0 = isoOf(tdWeekStart(0)), wk1 = isoOf(addDays(tdWeekStart(0), 6));
+        const n = S.tdE.items.filter((x) => !x.done && x.date && isoOf(x.date) >= wk0 && isoOf(x.date) <= wk1).length;
+        return { fig: n ? `${n}` : "Nothing", sub: n ? "this week" : "to do this week", act: `<button type="button" class="ac-act ac-plus" data-act="tdE-log" aria-label="Add a to-do to Empty To-do" ${ti}>${I.plusBig}</button>` };
+      },
+      poster: { bg: "#ffb627", ink: "#3d1a00", chip: "#3d1a00", chipInk: "#ffffff", btn: "#3d1a00", rings: ["#cc5803", "#e2711d", "#ff9505", "#ffa716"] },
+      badge: { light: "#ab6400", dark: "#ffca16", fill: "#ffb627", ink: "#3d1a00" },
     },
   ];
   const tplOf = (id) => TEMPLATES.find((t) => t.id === id);
@@ -4105,6 +4725,36 @@ table.ltable { table-layout: fixed; border-collapse: separate; border-spacing: 0
     // of the Fluent set beside the Messages bell: a calendar page with nothing on it and a cup of coffee, a free day.
     get calendar() { return `<i class="art stk-free ph-stk" aria-hidden="true">${phSvg("coffee")}</i>`; },
   };
+  // ---- Round 75 (v97): one empty state for every template and page --------------------------------------------------
+  // Founder, 30 Nov: "I seriously dislike the placeholder for empty data. Very poorly designed. Very inconsistent. The
+  // CTA is horrible. Make it be consistent for all templates and a better sticker. One that doesnt float and look AI
+  // generated … opensourced … universal understanding that is empty. Let me choose after you found many."
+  // The art: eight open-source pictures from research/empty/README.md, inlined, nothing external, viewBoxes kept.
+  // Licences (texts in research/licenses/): A, C Phosphor Icons MIT; B Ant Design MIT; D GitHub Octicons MIT;
+  // E Lucide ISC; F Element Plus MIT; G Semi Design (ByteDance) MIT; H Microsoft Fluent Emoji MIT. None needs a visible
+  // credit; the licence texts go on the app's licences screen.
+  // The one-colour glyphs (A, C, D, E) draw in currentColor = the ink grey --ink-3i, not brand blue: the action under
+  // them is the brand fill, so it stays the one colour on an empty state and reads first (Apple's
+  // ContentUnavailableView and Primer's Blankslate draw the glyph in the secondary grey for the same reason).
+  // B, F and G take the page's greys as tokens so they follow dark mode; H keeps the emoji's own colours.
+  const EMPTY_ART = {
+    a: { n: "Phosphor tray", svg: `<svg viewBox="0 0 256 256" preserveAspectRatio="xMidYMax meet" fill="currentColor"><path d="M216,48V160H179.31a8,8,0,0,0-5.66,2.34l-19.31,19.32a8,8,0,0,1-5.66,2.34H107.31a8,8,0,0,1-5.66-2.34L82.34,162.34A8,8,0,0,0,76.68,160H40V48a8,8,0,0,1,8-8H208A8,8,0,0,1,216,48Z" opacity="0.2"/><path d="M208,32H48A16,16,0,0,0,32,48V208a16,16,0,0,0,16,16H208a16,16,0,0,0,16-16V48A16,16,0,0,0,208,32Zm0,16V152h-28.7A15.86,15.86,0,0,0,168,156.69L148.69,176H107.31L88,156.68A15.89,15.89,0,0,0,76.69,152H48V48Zm0,160H48V168H76.69L96,187.32A15.89,15.89,0,0,0,107.31,192h41.38A15.86,15.86,0,0,0,160,187.31L179.31,168H208v40Z"/></svg>` },
+    b: { n: "Ant Design tray", svg: `<svg viewBox="0 0 64 41" preserveAspectRatio="xMidYMax meet" ><g transform="translate(0 1)" fill="none" fill-rule="evenodd"><ellipse fill="var(--surface-2)" cx="32" cy="33" rx="32" ry="7"/><g fill-rule="nonzero" stroke="var(--ink-3i)"><path d="M55 12.8 44.9 1.3Q44 0 42.9 0H21.1q-1.2 0-2 1.3L9 12.8V22h46z"/><path d="M41.6 16c0-1.7 1-3 2.2-3H55v18.1c0 2.2-1.3 3.9-3 3.9H12c-1.7 0-3-1.7-3-3.9V13h11.2c1.2 0 2.2 1.3 2.2 3s1 2.9 2.2 2.9h14.8c1.2 0 2.2-1.4 2.2-3" fill="var(--bg)"/></g></g></svg>` },
+    c: { n: "Phosphor calendar", svg: `<svg viewBox="0 0 256 256" preserveAspectRatio="xMidYMax meet" fill="currentColor"><path d="M216,48V88H40V48a8,8,0,0,1,8-8H208A8,8,0,0,1,216,48Z" opacity="0.2"/><path d="M208,32H184V24a8,8,0,0,0-16,0v8H88V24a8,8,0,0,0-16,0v8H48A16,16,0,0,0,32,48V208a16,16,0,0,0,16,16H208a16,16,0,0,0,16-16V48A16,16,0,0,0,208,32ZM72,48v8a8,8,0,0,0,16,0V48h80v8a8,8,0,0,0,16,0V48h24V80H48V48ZM208,208H48V96H208V208Z"/></svg>` },
+    d: { n: "Octicons inbox", svg: `<svg viewBox="0 0 24 24" preserveAspectRatio="xMidYMax meet" fill="currentColor"><path d="M4.801 3.57A1.75 1.75 0 0 1 6.414 2.5h11.174c.702 0 1.337.42 1.611 1.067l3.741 8.828c.04.092.06.192.06.293v7.562A1.75 1.75 0 0 1 21.25 22H2.75A1.75 1.75 0 0 1 1 20.25v-7.5c0-.1.02-.199.059-.291L4.8 3.571ZM6.414 4a.25.25 0 0 0-.23.153L2.88 12H8a.75.75 0 0 1 .648.372L10.18 15h3.638l1.533-2.628a.75.75 0 0 1 .64-.372l5.13-.051-3.304-7.797a.25.25 0 0 0-.23-.152ZM21.5 13.445l-5.067.05-1.535 2.633a.75.75 0 0 1-.648.372h-4.5a.75.75 0 0 1-.648-.372L7.57 13.5H2.5v6.75c0 .138.112.25.25.25h18.5a.25.25 0 0 0 .25-.25Z"/></svg>` },
+    e: { n: "Lucide inbox", svg: `<svg viewBox="0 0 24 24" preserveAspectRatio="xMidYMax meet" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="22 12 16 12 14 15 10 15 8 12 2 12"/><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/></svg>` },
+    f: { n: "Element Plus box", svg: `<svg viewBox="0 0 79 86" preserveAspectRatio="xMidYMax meet" fill="currentColor"><path fill-opacity=".07" d="M39.5,86 C61.3152476,86 79,83.9106622 79,81.3333333 C79,78.7560045 57.3152476,78 35.5,78 C13.6847524,78 0,78.7560045 0,81.3333333 C0,83.9106622 17.6847524,86 39.5,86 Z"/><polygon fill-opacity=".2" transform="translate(27.5 51.5) scale(1 -1) translate(-27.5 -51.5)" points="13 58 53 58 42 45 2 45"/><g transform="translate(34.5 31.5) scale(-1 1) rotate(-25) translate(-34.5 -31.5) translate(7 10)"><polygon fill-opacity=".2" transform="translate(11.5 5) scale(1 -1) translate(-11.5 -5)" points="0 3 18 3 23 7 5 7"/><polygon fill-opacity=".14" points="0 7 38 7 38 43 0 43"/><rect fill-opacity=".12" transform="translate(46.5 25) scale(-1 1) translate(-46.5 -25)" x="38" y="7" width="17" height="36"/><polygon fill-opacity=".08" transform="translate(39.5 3.5) scale(-1 1) translate(-39.5 -3.5)" points="24 7 41 7 55 0 38 0"/></g><rect fill-opacity=".13" x="13" y="45" width="40" height="36"/><g transform="translate(53 45)"><rect fill-opacity=".22" transform="translate(8.5 18) scale(-1 1) translate(-8.5 -18)" width="17" height="36"/><polygon fill-opacity=".3" transform="translate(12 9) scale(-1 1) translate(-12 -9)" points="7 0 24 0 20 18 7 16.5"/></g><polygon fill-opacity=".08" transform="translate(66 51.5) scale(-1 1) translate(-66 -51.5)" points="62 45 79 45 70 58 53 58"/></svg>` },
+    g: { n: "Semi open box", svg: `<svg viewBox="0 0 200 200" preserveAspectRatio="xMidYMax meet" fill="none"><path d="M100.749 191.987C106.964 191.429 109.45 182.788 111.108 176.935L116.08 191.987H100.749Z" fill="var(--ink-2)" stroke="var(--ink-2)"/><path d="M103.973 62.9743C100.032 57.9437 102.024 49.1557 111.318 39.9402C124.298 28.058 136.847 30.6854 137.435 30.9599C138.023 31.2344 150.439 40.0194 162.26 52.2647C174.082 64.5099 186.453 74.9969 186.605 91.7998C186.758 108.603 169.346 114.685 156.573 114.761C143.8 114.837 115.296 114.479 109.821 113.567C106.386 118.074 100.923 122.945 98.9086 124.001C103.135 127.633 118.226 142.977 120.041 146.217C121.856 149.458 129.763 160.736 126.133 178.496C124.47 186.634 117.964 190.801 111.242 192.108C111.242 192.108 102.036 192.056 98.9086 192.108C91.1323 192.238 10.8888 192.108 8.55541 192.108C6.222 192.108 5.5492 190.015 8.55541 183.91C11.5616 177.805 22.6451 158.542 28.4536 155.104C30.7651 153.8 35.9866 157.174 37.084 157.956C38.1102 158.687 39.1053 159.55 40.5277 159.432C41.9502 159.313 49.3665 159.28 51.736 159.357C47.4507 156.357 31.7028 141.672 29.7784 134.527C28.2491 128.849 30.0791 125.569 30.8918 124.812C22.3632 119.824 13.6851 109.92 17.0809 95.2047C18.0334 91.077 20.6121 86.7769 22.5345 85.5382C26.1497 83.2087 38.4163 82.0313 45.8547 81.352C78.5525 78.3659 153.04 79.448 155.302 79.4695C152.184 77.0944 140.103 63.5378 139.822 63.0812C139.049 65.2938 135.994 68.1035 133.711 67.7874C131.685 67.5069 130.558 64.3341 132.902 59.3074C132.095 60.1317 131.256 60.9141 130.411 61.6007C129.167 62.6124 127.607 62.8197 127.041 61.6007C126.542 60.5285 126.708 58.4841 127.86 55.7601C126.628 56.9222 125.401 57.8872 124.299 58.4453C120.61 60.312 119.698 53.2123 124.64 47.1704C117.537 50.6427 115.523 53.479 113.759 57.6388C112.672 60.2028 112.288 62.5533 109.297 63.8825C107.003 64.9022 105.082 64.3905 103.973 62.9743Z" fill="var(--bg)"/><path d="M124.64 47.1704C117.537 50.6427 115.523 53.479 113.759 57.6388C112.672 60.2028 112.288 62.5533 109.297 63.8825C107.003 64.9022 105.082 64.3905 103.973 62.9743C100.032 57.9437 102.024 49.1557 111.318 39.9402C124.298 28.058 136.847 30.6854 137.435 30.9599C138.023 31.2344 150.439 40.0194 162.26 52.2647C174.082 64.5099 186.453 74.9969 186.605 91.7998C186.758 108.603 169.346 114.685 156.573 114.761C143.8 114.837 115.296 114.479 109.821 113.567M124.64 47.1704C131.639 44.5726 131.278 42.1983 130.866 41.7279C130.454 41.2574 126.228 44.4651 124.64 47.1704ZM124.64 47.1704C119.698 53.2123 120.61 60.312 124.299 58.4453C129.147 55.9917 136.386 45.6727 135.941 45.3268C135.625 45.0809 133.867 46.0738 130.62 50.8241C127.079 56.0054 126.275 59.9522 127.041 61.6007C127.607 62.8197 129.167 62.6124 130.411 61.6007C135.204 57.7034 139.821 50.7163 139.575 50.5407C139.329 50.3651 137.732 50.9884 133.966 57.3084C130.287 63.4832 131.428 67.4713 133.711 67.7874C135.994 68.1035 139.049 65.2938 139.822 63.0812C140.103 63.5378 152.184 77.0944 155.302 79.4695M109.821 113.567C106.386 118.074 100.923 122.945 98.9086 124.001M109.821 113.567C113.405 108.653 116.582 103.629 118.134 98.2721M98.9086 124.001C103.135 127.633 118.226 142.977 120.041 146.217C121.856 149.458 129.763 160.736 126.133 178.496C124.47 186.634 117.964 190.801 111.242 192.108C111.242 192.108 102.036 192.056 98.9086 192.108C91.1323 192.238 10.8888 192.108 8.55541 192.108C6.222 192.108 5.5492 190.015 8.55541 183.91C11.5616 177.805 22.6451 158.542 28.4536 155.104C30.7651 153.8 35.9866 157.174 37.084 157.956C38.1102 158.687 39.1053 159.55 40.5277 159.432C41.9502 159.313 49.3665 159.28 51.736 159.357M98.9086 124.001C96.6167 124.001 90.7456 124.001 88.0966 124.001M51.736 159.357C54.7948 159.456 61.3309 158.866 63.5832 160.9C65.6281 162.747 64.1421 165.492 61.0498 164.742C57.4124 163.859 52.9214 160.186 51.736 159.357ZM51.736 159.357C47.4507 156.357 31.7028 141.672 29.7784 134.527C28.2491 128.849 30.0791 125.569 30.8918 124.812M30.8918 124.812C34.2266 126.6 42.7697 130.887 50.2638 133.724M30.8918 124.812C22.3632 119.824 13.6851 109.92 17.0809 95.2047C18.0334 91.077 20.6121 86.7769 22.5345 85.5382C26.1497 83.2087 38.4163 82.0313 45.8547 81.352C78.5525 78.3659 153.04 79.448 155.302 79.4695M50.2638 133.724C59.6315 137.271 69.4571 139.982 72.6403 143.62C75.8235 147.258 71.8789 152.292 70.7272 156.371C70.4366 157.4 70.1048 158.961 70.4618 159.864C70.9133 161.004 72.2371 161.227 74.2054 159.694C77.7306 156.949 80.858 150.129 81.5088 148.122C82.1596 146.116 77.0743 156.386 76.5319 160.921C75.9896 165.456 80.0201 164.713 82.7289 160.921C85.9014 156.479 87.5288 151.376 87.7457 150.4C87.9627 149.424 85.0131 155.845 84.1459 159.694C83.9122 160.732 83.3028 163.166 84.1459 164.136C85.1049 165.239 87.0172 164.95 89.222 161.41C91.7388 157.368 93.603 151.702 93.8199 150.4C94.0368 149.099 90.7659 157.706 90.2726 161.898C89.9262 164.84 90.9352 166.275 94.4502 161.898C96.4375 159.423 97.8853 155.616 98.7757 151.776M50.2638 133.724C48.2903 136.441 46.0127 139.015 39.4572 140.045M65.2851 104.111C59.5802 99.9652 56.319 99.5478 53.8286 99.5478C50.1876 99.5478 49.3512 101.504 52.6691 102.748C55.9869 103.993 62.0181 104.111 65.2851 104.111ZM65.2851 104.111C67.8364 104.111 70.981 104.111 72.1996 104.111M65.2851 104.111C70.3927 107.822 80.0089 115.502 88.0966 124.001M155.302 79.4695C157.563 79.491 161.438 80.1644 161.106 82.5709C160.89 84.1323 156.389 80.4494 155.302 79.4695ZM88.0966 124.001C88.9354 124.883 89.7578 125.773 90.5569 126.669C92.5004 128.847 99.0321 136.266 99.6819 140.816C100.051 143.403 99.7417 147.609 98.7757 151.776M98.7757 151.776C101.959 154.697 106.119 160.024 107.017 165.952C107.915 171.881 107.017 179.415 97.6169 187.298" stroke="var(--ink-2)"/><path fill-rule="evenodd" clip-rule="evenodd" d="M115.942 192.126L110.767 176.459L110.643 176.896C109.814 179.826 108.782 183.434 107.185 186.38C105.586 189.328 103.443 191.576 100.406 191.848L100.418 192.126H115.942Z" fill="var(--ink-2)"/><path fill-rule="evenodd" clip-rule="evenodd" d="M122.415 137.352L127.509 146.829H120.059L114.965 137.352H122.415Z" fill="var(--line-strong)"/><path d="M104.096 141.476H138.046L152.872 168.908H118.922L104.096 141.476Z" fill="var(--bg)" stroke="var(--ink-2)"/><rect x="139.521" y="155.135" width="43.5958" height="38.8611" fill="var(--surface-2)" stroke="var(--ink-2)"/><path d="M139.868 154.692L149.154 137.852H192.608L183.322 154.692H139.868Z" fill="var(--surface-2)" stroke="var(--ink-2)"/><rect x="111.223" y="155.135" width="28.1841" height="38.8611" fill="var(--surface-2)" stroke="var(--ink-2)"/><path fill-rule="evenodd" clip-rule="evenodd" d="M166.556 154.913L170.458 147.944H164.326L160.735 154.356H160.423V154.913V167.735H166.556V154.913Z" fill="var(--ink-2)"/><circle cx="45.5788" cy="38.675" r="33.1711" fill="var(--brand-tint)"/><path fill-rule="evenodd" clip-rule="evenodd" d="M48.8463 47.665C50.6181 47.215 51.7206 45.5669 51.3113 43.7853C51.0325 42.5717 51.5828 41.3761 52.45 40.4825C55.4775 37.3627 57.535 32.7049 56.1134 27.7053C55.3648 24.9884 53.3436 22.6095 50.6835 21.1086C47.7793 19.509 44.2103 19.2031 40.8077 20.2426L40.6363 20.3154C34.8598 22.2833 32.3353 27.3701 32.3807 32.2789C32.3997 34.3262 34.5 35.484 36.4693 34.924C38.4731 34.3542 39.442 32.1175 40.1036 30.1421C40.4947 28.9745 41.3605 27.9109 43.0324 27.3905C44.9908 26.7616 46.3831 27.1822 47.1884 27.6496C48.0665 28.2885 48.7731 29.0001 48.9654 29.9299C49.8126 32.4026 48.1403 35.1354 46.2287 36.3514C43.5455 38.0338 43.2023 41.8296 43.7716 45.1416C44.1326 47.2422 46.3167 48.3075 48.3825 47.7828L48.8463 47.665ZM48.8719 50.8187C51.0244 50.1214 53.3346 51.3012 54.0319 53.4537C54.7291 55.6062 53.5494 57.9164 51.3969 58.6136C49.2444 59.3109 46.9342 58.1312 46.2369 55.9787C45.5397 53.8262 46.7194 51.5159 48.8719 50.8187Z" fill="var(--brand)"/><path fill-rule="evenodd" clip-rule="evenodd" d="M98.6325 82.5785L98.522 82.5688L98.4877 82.6743C97.7016 85.0957 96.8311 87.9064 96.9691 90.7095C97.1077 93.5236 98.262 96.323 101.502 98.7181C104.667 101.057 108.08 100.494 110.687 98.5588C113.288 96.6288 115.105 93.324 115.105 90.1368C115.105 88.8872 114.291 87.8175 113.058 86.9175C111.823 86.0155 110.141 85.2636 108.343 84.6522C104.746 83.4288 100.649 82.7556 98.6325 82.5785ZM115.813 104.266C114.483 107.369 111.185 111.947 109.698 113.851L109.813 113.705L115.054 114.077L115.091 113.997C115.323 113.505 115.5 112.803 115.638 111.998C115.776 111.191 115.875 110.269 115.944 109.334C116.082 107.464 116.103 105.529 116.08 104.318L115.813 104.266ZM30.8576 124.273L30.697 124.171L29.3633 129.209L29.4735 129.257C33.8679 131.154 43.5848 133.309 50.5631 133.867L50.625 133.599C42.8485 130.557 34.4308 126.532 30.8576 124.273Z" fill="var(--ink-2)"/><path d="M71.0305 48.9888C76.2793 50.2249 87.15 55.3866 88.6431 66.1442" stroke="var(--ink-2)"/><path d="M108.084 96.5775C102.358 96.5775 97.717 91.9361 97.717 86.2107C97.717 80.4852 102.358 75.8438 108.084 75.8438C113.809 75.8438 118.451 80.4852 118.451 86.2107C118.451 91.9361 113.809 96.5775 108.084 96.5775Z" fill="var(--bg)" stroke="var(--ink-2)" stroke-miterlimit="10"/><path fill-rule="evenodd" clip-rule="evenodd" d="M110.797 85.8621C110.694 85.6555 110.443 85.5718 110.236 85.6751C108.821 86.3824 107.28 86.5592 106.71 86.5592C106.479 86.5592 106.292 86.7464 106.292 86.9773C106.292 87.2082 106.479 87.3954 106.71 87.3954C107.379 87.3954 109.055 87.2008 110.61 86.4231C110.817 86.3198 110.9 86.0686 110.797 85.8621ZM108.135 89.3776C108.1 88.8916 108.465 88.469 108.951 88.4337C109.437 88.3983 109.86 88.7637 109.895 89.2497C109.93 89.7357 109.565 90.1584 109.079 90.1937C108.593 90.229 108.17 89.8637 108.135 89.3776ZM115.238 88.4333C114.752 88.4687 114.387 88.8913 114.422 89.3773C114.457 89.8633 114.88 90.2286 115.366 90.1933C115.852 90.158 116.217 89.7354 116.182 89.2494C116.147 88.7634 115.724 88.398 115.238 88.4333Z" fill="var(--ink-2)"/><path d="M100.584 87.3134C100.584 87.3134 94.8494 80.6963 99.9225 76.2848C106.54 70.3294 121.097 75.8437 121.097 75.8437C121.097 75.8437 120.877 82.902 116.245 83.7843C111.833 84.446 103.672 81.358 103.672 81.358L100.584 87.3134Z" fill="var(--ink-2)"/><path d="M98.3782 88.637C96.9164 88.637 95.7314 87.452 95.7314 85.9902C95.7314 84.5283 96.9164 83.3433 98.3782 83.3433C99.8401 83.3433 101.025 84.5283 101.025 85.9902C101.025 87.452 99.8401 88.637 98.3782 88.637Z" fill="var(--bg)" stroke="var(--ink-2)" stroke-miterlimit="10"/></svg>` },
+    h: { n: "Fluent mailbox", svg: `<svg viewBox="0 0 32 32" preserveAspectRatio="xMidYMax meet" fill="none"><path d="M16.81 30.04V23.4L14.5 22L11.83 23.4V30.04H16.81Z" fill="#7D4533"/><path d="M21.65 7H7.84L11 23.61H15.81H21.65H25.99C26.8184 23.61 27.49 22.9384 27.49 22.11V12.84C27.48 9.61 24.87 7 21.65 7Z" fill="#5092FF"/><path d="M7.84 7C4.61 7 2 9.61 2 12.84V22.11C2 22.9384 2.67157 23.61 3.5 23.61H12.17C12.9984 23.61 13.67 22.9384 13.67 22.11V12.84C13.67 9.61 11.06 7 7.84 7Z" fill="#3F5FFF"/><path d="M7.84 8C5.16228 8 3 10.1623 3 12.84V22.11C3 22.3861 3.22386 22.61 3.5 22.61H12.17C12.4461 22.61 12.67 22.3861 12.67 22.11V12.84C12.67 10.1612 10.5066 8 7.84 8Z" fill="#321B41"/><path d="M30 19.1315V13.8685C30 13.3929 29.6311 13 29.1845 13H26.8155C26.3689 13 26 13.3929 26 13.8685V19.1315C26 19.6071 26.3689 20 26.8155 20H29.1845C29.6311 20 30 19.6071 30 19.1315Z" fill="#F92F60"/><path d="M20.5163 14.63C20.0978 15.3533 19.3158 15.84 18.42 15.84C17.0835 15.84 16 14.7565 16 13.42C16 12.0835 17.0835 11 18.42 11C19.3157 11 20.0978 11.4866 20.5162 12.21H29.42C30.09 12.21 30.63 12.75 30.63 13.42C30.63 14.09 30.09 14.63 29.42 14.63H20.5163Z" fill="#D3D3D3"/></svg>` },
+  };
+  // The component: the art (a 72 × 64 pt box, standing on its bottom edge: no blob, no float, no halo), one short
+  // title (17/22 600 ink), an optional one-line reason (15/20 ink-3) and one action in the board's primary button
+  // language (.btn: brand fill, weight 500, pill) at an inline 44 pt. The same layout and spacing everywhere.
+  const esDay = (d) => `${WD[d.getDay()]} ${d.getDate()} ${MON[d.getMonth()]}`;
+  function esBox({ title, why = "", act = "", label = "", icon = true, cls = "" }) {
+    const k = S.pick && EMPTY_ART[S.pick.empty] ? S.pick.empty : "a";
+    return `<div class="es ${cls}"><span class="es-art es-${k}" aria-hidden="true">${EMPTY_ART[k].svg}</span><p class="es-t">${title}</p>${why ? `<p class="es-w">${why}</p>` : ""}${act ? `<button type="button" class="es-btn" ${act}>${icon ? I.plus : ""}<span>${label}</span></button>` : ""}</div>`;
+  }
   // Up next's markup (round 38b, from Mobbin: Asana Home's tiles and task card, N26's two buttons): the section row
   // ("Today", See all), three tiles (Overdue, Due today, Done) and the next item in a card with Remind me and View. A
   // to-do's circle ticks it in place. The app is named in words, never a dot. Until it has loaded, its bones.
@@ -4154,7 +4804,7 @@ table.ltable { table-layout: fixed; border-collapse: separate; border-spacing: 0
   // Round 46: Home is the Shelf. The messages pill, one poster per installed template (from TEMPLATES: its palette, its
   // figure and label, its one-tap add), "Add an app" as the last poster, the shelf's dots, then Recently added.
   // Round 47 ("Tapping the card should open it. remove open"): a full-cover button under the poster's words opens the
-  // app, named "Open Expenses, RM 12 left today"; the add button stays its own button on top, full width.
+  // app, named "Open Expenses, RM 12 spent today"; the add button stays its own button on top, full width.
   function appsGrid(preview) {
     const ti = preview ? 'tabindex="-1"' : "", live = TEMPLATES.filter((t) => t.homeCard && !S.gone.has(t.id));
     const poster = (t) => {
@@ -4176,9 +4826,11 @@ table.ltable { table-layout: fixed; border-collapse: separate; border-spacing: 0
   const ghInk = (hex) => { let x = String(hex || "").replace("#", ""); if (x.length === 3) x = [...x].map((c) => c + c).join(""); const n = parseInt(x.slice(0, 6), 16); if (Number.isNaN(n)) return "#ffffff"; return (0.2126 * ((n >> 16) & 255) + 0.7152 * ((n >> 8) & 255) + 0.0722 * (n & 255)) / 255 > 0.453 ? "#1c1c1e" : "#ffffff"; };
   const badgePair = (t) => { const p = t.poster || POSTER0, h = t.badge || {}, fill = h.fill || p.bg; return { fill, ink: h.ink || (h.fill ? ghInk(fill) : p.ink || ghInk(fill)) }; };
   const appBadge = (t) => { const p = t.poster || POSTER0, h = t.badge, c = badgePair(t); return `<span class="rr-b rr-soft" data-hue="${esc(t.id || "")}" style="--bh:${p.bg}${h && h.light ? `;--bdl:${h.light};--bdk:${h.dark}` : ""};--baf:${c.fill};--bai:${c.ink}"><i class="rr-dot" aria-hidden="true"></i><span class="rr-bn">${esc(t.name)}</span></span>`; };
-  // round 61: no badge here (the badge means a reminder, on the Notifications page); the app as words before the time
+  // round 61: no badge here (the badge means a reminder, on the Notifications page); the app as words before the time.
+  // Round 83 (founder: "Can u try put the same badge style from notifcations onto here?"): the app's badge, as on
+  // Notifications' cards, then the time.
   const recentRow = (r) => { const when = agoWord(r.added);
-    return `<div class="rr ${r.fresh ? "fresh" : ""}" role="button" tabindex="0" ${r.attrs || ""} aria-label="${esc([r.title, r.value, r.app.name, when].filter(Boolean).join(", "))}"><div class="rr-1"><span class="rr-t">${esc(r.title)}</span>${r.value ? `<span class="rr-v${r.late ? " late" : ""}">${esc(r.value)}</span>` : ""}</div><div class="rr-2"><span class="rr-app">${esc(r.app.name)}</span> · ${when}</div></div>`; };
+    return `<div class="rr ${r.fresh ? "fresh" : ""}" role="button" tabindex="0" ${r.attrs || ""} aria-label="${esc([r.title, r.value, r.app.name, when].filter(Boolean).join(", "))}"><div class="rr-1"><span class="rr-t">${esc(r.title)}</span>${r.value ? `<span class="rr-v${r.late ? " late" : ""}">${esc(r.value)}</span>` : ""}</div><div class="rr-2">${appBadge(r.app)}<span class="rr-when">${I.timer}${when}</span></div></div>`; };
   // Round 69 (founder: "add a search bar for them to search the things they recently added"): a search field under the
   // heading, the Data pages' field (.bsearch) at an inline row's 44 px. It filters every row as it is typed (the title,
   // the value, the app), shows every match with no paging, says "No results for …" when nothing matches, and has a clear
@@ -4186,9 +4838,9 @@ table.ltable { table-layout: fixed; border-collapse: separate; border-spacing: 0
   const recentHit = (r, q) => [r.title, r.value, r.app.name].filter(Boolean).join(" ").toLowerCase().includes(q);
   function recentBody() {
     const raw = (S.recentQ || "").trim(), q = raw.toLowerCase(), all = recentAll(), xs = q ? all.filter((r) => recentHit(r, q)) : all, n = xs.length;
-    if (q) return { rows: n ? xs.map(recentRow).join("") : `<div class="rr-none">No results for “${esc(raw)}”</div>`, more: "" };
+    if (q) return { rows: n ? xs.map(recentRow).join("") : esBox({ title: `No matches for “${esc(raw)}”`, act: 'data-act="recent-clear"', label: "Clear search", icon: false, cls: "es-list" }), more: "" };
     const shown = Math.min(n, Math.max(RECENT_PAGE, S.recentN || 0));
-    return { rows: n ? xs.slice(0, shown).map(recentRow).join("") : `<div class="rr-none">Nothing yet</div>`, more: shown < n ? recentMore() : "" };
+    return { rows: n ? xs.slice(0, shown).map(recentRow).join("") : esBox({ title: "Nothing added yet", cls: "es-list" }), more: shown < n ? recentMore() : "" };
   }
   function recentHome() {
     if (!TEMPLATES.some((t) => !S.gone.has(t.id) && t.recent)) return `<section class="shf-rc"></section>`;
@@ -4425,7 +5077,7 @@ table.ltable { table-layout: fixed; border-collapse: separate; border-spacing: 0
     xs.forEach((x) => { const g = days[days.length - 1]; if (g && tdSame(g.day, x.date)) g.xs.push(x); else days.push({ day: x.date, xs: [x] }); });
     const head = `<span class="dn"><b class="${s === "overdue" ? "over" : ""}">${TD_SETS[s]}</b><small>${left ? tdToDos(left) : "All done"}</small></span>${I.chevD}`;
     const oneDay = s === "today" || s === "tomorrow";
-    return `<div class="dhrow"><button type="button" class="dhead" data-act="td-set-fold" aria-expanded="${open}">${head}</button>${open && days.length ? tdSortBtn() : ""}</div>${open ? `<div class="dbody">${days.length ? S.td.group ? tdTree(xs, !oneDay) : days.map((g) => `${oneDay ? "" : `<div class="tsec">${word(g.day)}</div>`}${tdLines(g.xs)}`).join("") : `<div class="tnone art-none">${ART.calendar}<span>Nothing ${s === "week" ? "this week" : s}</span></div>`}</div>` : ""}`;
+    return `<div class="dhrow"><button type="button" class="dhead" data-act="td-set-fold" aria-expanded="${open}">${head}</button>${open && days.length ? tdSortBtn() : ""}</div>${open ? `<div class="dbody">${days.length ? S.td.group ? tdTree(xs, !oneDay) : days.map((g) => `${oneDay ? "" : `<div class="tsec">${word(g.day)}</div>`}${tdLines(g.xs)}`).join("") : esBox({ title: s === "overdue" ? "Nothing overdue" : s === "week" ? "Nothing more this week" : s === "upcoming" ? "Nothing coming up" : `Nothing due ${s}` })}</div>` : ""}`;
   }
   // Above the week on To-do's page and Home: "You have 1 overdue item and 4 due today.", each count a button that shows
   // its set in the week's fold (on Home, on To-do's page). None today: tomorrow's; none tomorrow: the rest of this week's;
@@ -4436,7 +5088,8 @@ table.ltable { table-layout: fixed; border-collapse: separate; border-spacing: 0
     // A count whose set is shown in the week's fold keeps its button, pressed, even once the last of it is ticked ("no
     // overdue items"), so the fold's "All done" always has its button to close it; closed, a count of none goes.
     const over = tdLeftIn("overdue"), up = tdLeftIn("upcoming"), set = home ? null : S.td.set;
-    if (!over && !up && !set) return `<div class="tdempty"><b>${S.td.items.length ? "Nothing coming up" : "Start by creating your first to-do"}</b><span>Speak into the app</span>${TD_WAVE}</div>`;
+    // round 75 (v97): no to-dos at all, no summary (the day's empty state below says it once, with its action)
+    if (!over && !up && !set) return S.td.items.length ? `<p class="tdsum"><span>Nothing coming up</span></p>` : "";
     const SOON = ["today", "tomorrow", "week"], next = SOON.includes(set) ? set : SOON.find((s) => tdLeftIn(s));
     const word = { overdue: (n) => `${n || "no"} overdue item${n === 1 ? "" : "s"}`, today: (n) => `${n || "none"} due today`, tomorrow: (n) => `${n || "none"} due tomorrow`, week: (n) => `${n || "no"} more this week` };
     const pill = (s) => `<button type="button" class="${s === "overdue" ? "over" : "up"}" data-act="td-set" data-s="${s}" aria-pressed="${set === s}">${word[s](tdLeftIn(s))}</button>`;
@@ -4446,14 +5099,15 @@ table.ltable { table-layout: fixed; border-collapse: separate; border-spacing: 0
   }
   // Round 54 (founder: "Poor copywriting" on "Nothing planned"): the day said by name, as free; a day still to come
   // offers "Add a to-do" set to that date (writing.md: an empty state gives a next step and a button to take it).
-  function tdFree(day) {
-    const n = Math.round((day0(day) - day0(TODAY)) / DAY), past = n < 0;
-    const words = n === 0 ? "You're free today" : n === 1 ? "You're free tomorrow" : past ? "Nothing was due" : "You're free";
-    return `<div class="tnone art-none">${ART.calendar}<span>${words}</span>${past ? "" : `<button type="button" class="tfree-add" data-act="td-add-day" data-d="${isoOf(day)}">${I.plus}Add a to-do</button>`}</div>`;
+  function tdFree(day, inSheet) {
+    const n = Math.round((day0(day) - day0(TODAY)) / DAY), past = n < 0, none = !S.td.items.length;
+    const title = none ? "No to-dos yet" : n === 0 ? "You're free today" : n === 1 ? "You're free tomorrow" : past ? (inSheet ? "Nothing was due" : `Nothing was due on ${esDay(day)}`) : inSheet ? "You're free" : `Nothing on ${esDay(day)}`;
+    return esBox({ title, act: past ? "" : `data-act="td-add-day" data-d="${isoOf(day)}"`, label: "Add a to-do" });
   }
   function tdWeekCard(preview) {
     const pages = preview ? tdWeekPage(0, true) : Array.from({ length: TD_WMAX - TD_WMIN + 1 }, (_, k) => tdWeekPage(TD_WMIN + k, false)).join("");
     return `<div class="card week" data-card="1"><span class="cno">1</span>
+        <div class="ctitle">Schedule</div>
         <div class="wk-head" ${preview ? "" : `id="td-wk-head"`}>${preview ? tdWeekTitle(0) : tdWeekHead()}</div>
         <div class="wk-wrap"><div class="wk-pager" ${preview ? "" : `id="td-wk-pager"`}>${pages}</div></div>
         <div class="wk-day" ${preview ? "" : `id="td-wk-day"`}>${tdDayList(preview)}</div>
@@ -4497,7 +5151,7 @@ table.ltable { table-layout: fixed; border-collapse: separate; border-spacing: 0
       const marks = dc === "lists" ? Object.keys(TD_LISTS).map((l) => { const n = left.filter((x) => x.list === l).length; return n ? tdBadge(l, n) : ""; }).join("")
         : !k || dc === "shade" ? "" : dc === "one" ? `<i class="dc-n">${k}</i>` : Array.from({ length: Math.min(k, 3) }, () => `<i class="dc-d"></i>`).join("");
       const shade = dc === "shade" && k ? `ld${Math.min(k, 5)}` : "";
-      cells.push(`<button type="button" class="cd ${tdSame(d, TODAY) ? "now" : ""} ${on ? "on" : ""} ${shade}${key > isoOf(TODAY) ? " fut" : ""}" data-act="td-cal-day" data-d="${key}" aria-pressed="${on}"${tdSame(d, TODAY) ? ' aria-current="date"' : ""} aria-label="${tdSame(d, TODAY) ? tdDayLabel(d).replace(":", ", today:") : tdDayLabel(d)}"><span class="n">${d.getDate()}</span><span class="cm" aria-hidden="true">${marks}</span></button>`);
+      cells.push(`<button type="button" class="cd ${tdSame(d, TODAY) ? "today" : ""} ${on ? "sel" : ""} ${shade}${key > isoOf(TODAY) ? " fut" : ""}" data-act="td-cal-day" data-d="${key}"${tdSame(d, TODAY) ? ' aria-current="date"' : ""} aria-label="${tdSame(d, TODAY) ? tdDayLabel(d).replace(":", ", today:") : tdDayLabel(d)}"><span class="n">${d.getDate()}</span><span class="cm" aria-hidden="true">${marks}</span></button>`);
     }
     for (; cells.length % 7; d = addDays(d, 1)) cells.push(tdOut(d));
     return `<div class="cal-page" data-m="${m}">
@@ -4509,6 +5163,7 @@ table.ltable { table-layout: fixed; border-collapse: separate; border-spacing: 0
   }
   function tdMonthCard() {
     return `<div class="card tcal" data-card="2" id="td-cal-card"><span class="cno">2</span>
+        <div class="ctitle">Calendar</div>
         <div class="wk-head" id="td-cal-head">${tdMonthHead()}</div>
         <div class="cal-pager" id="td-cal-pager">${Array.from({ length: TD_MMAX - TD_MMIN + 1 }, (_, k) => tdMonthPage(TD_MMIN + k)).join("")}</div>
       </div>`;
@@ -4529,7 +5184,7 @@ table.ltable { table-layout: fixed; border-collapse: separate; border-spacing: 0
   }
   function tdRecentList(preview) {
     const xs = S.td.items.slice().sort((a, b) => b.added - a.added || b.id - a.id).slice(0, preview ? 5 : Infinity);
-    return `${entriesHead("", "Recently added")}<div class="rlist">${xs.length ? xs.map(tdRecentRow).join("") : `<div class="tnone">Nothing added yet</div>`}</div>`;
+    return `${entriesHead("", "Recently added")}<div class="rlist">${xs.length ? xs.map(tdRecentRow).join("") : esBox({ title: "Nothing added yet" })}</div>`;
   }
   // The template page's phone: To-do's Home, drawn still.
   function tdHomePreview() {
@@ -4574,7 +5229,7 @@ table.ltable { table-layout: fixed; border-collapse: separate; border-spacing: 0
     const when = (x) => (x.date ? `${x.date.getDate()} ${MON[x.date.getMonth()]}${x.time ? `, ${tdTime(x.time)}` : ""}` : "");
     const cells = (x) => [x.what, tdPriWord(x), when(x)];
     return `<div class="utabs" role="tablist">${Object.entries(TD_LISTS).map(([k, v]) => `<button type="button" role="tab" data-act="td-dtab" data-l="${k}" aria-selected="${list === k}">${v}<span class="tcount">${S.td.items.filter((x) => x.list === k).length}</span></button>`).join("")}</div>
-      <div class="ltab" id="td-ltab"><div class="lwrap"><table class="ltable tdt" style="width:${widths.reduce((a, b) => a + b, 0)}px"><colgroup>${widths.map((w) => `<col style="width:${w}px">`).join("")}</colgroup><thead><tr>${cols.map((c, j) => `<th class="${j === 0 ? "pin" : ""}">${c}</th>`).join("")}</tr></thead><tbody>${dataSlice(dataRows = xs.map((x) => `<tr data-act="td-edit" data-id="${x.id}" tabindex="0">${cells(x).map((c, j) => `<td class="${j === 0 ? "pin" : ""}">${esc(c)}</td>`).join("")}<td class="dn">${x.done ? I.tick : ""}</td></tr>`), `td-${list}`, q)}</tbody></table>${xs.length ? "" : `<div class="xempty">${q ? "No matches" : "Nothing yet"}</div>`}</div>${dataMoreHtml(`td-${list}`, q)}</div>`;
+      <div class="ltab" id="td-ltab"><div class="lwrap"><table class="ltable tdt" style="width:${widths.reduce((a, b) => a + b, 0)}px"><colgroup>${widths.map((w) => `<col style="width:${w}px">`).join("")}</colgroup><thead><tr>${cols.map((c, j) => `<th class="${j === 0 ? "pin" : ""}">${c}</th>`).join("")}</tr></thead><tbody>${dataSlice(dataRows = xs.map((x) => `<tr data-act="td-edit" data-id="${x.id}" tabindex="0">${cells(x).map((c, j) => `<td class="${j === 0 ? "pin" : ""}">${esc(c)}</td>`).join("")}<td class="dn">${x.done ? I.tick : ""}</td></tr>`), `td-${list}`, q)}</tbody></table>${xs.length ? "" : q ? esBox({ title: `No matches for “${esc(S.td.q.trim())}”`, act: 'data-act="es-tdq"', label: "Clear search", icon: false }) : esBox({ title: `No ${TD_LISTS[list]} to-dos yet`, act: 'data-act="td-add-day"', label: "Add a to-do" })}</div>${dataMoreHtml(`td-${list}`, q)}</div>`;
   }
   // To-do's settings, behind its gear, in the same grouped rows as Expenses' settings, each group under its title as
   // About is (round 38): Lists, its two lists by name (founder, 18 Nov: no counts), each opening Data on that list;
@@ -4583,7 +5238,7 @@ table.ltable { table-layout: fixed; border-collapse: separate; border-spacing: 0
     const tile = (k, sub, art) => `<button type="button" class="chg todo" data-act="td-set-add" data-l="${k}"><span class="chg-go" aria-hidden="true">${I.chevR(16)}</span>${sticker("stk", art)}<span class="t">${TD_LISTS[k]}</span><small>${sub}</small></button>`;
     return `<div class="set-g"><h2 class="set-h">Add</h2><div class="chg-grid">${tile("work", "Meetings and tasks", "laptop")}${tile("personal", "Errands and plans", "plant")}</div></div>
       
-      ${aboutGroup(S.td.created, { items: S.td.items })}${deleteRow("todo")}`;
+      ${aboutGroup(S.td.created, { items: S.td.items })}${deleteRow(S.tdWho === "todoE" ? "todoE" : "todo")}`;
   }
   // Settings' About: which version of the template the app is, who made it, when it was made and how much it keeps
   // (worked out from its rows). Then the app's own Delete, which asks first.
@@ -4596,22 +5251,84 @@ table.ltable { table-layout: fixed; border-collapse: separate; border-spacing: 0
       <div class="li"><span>Storage used</span><span class="x">${sizeOf(data)}</span></div></div></div>`;
   const deleteRow = (app) => `<div class="list"><button type="button" class="li go del" data-act="app-del" data-app="${app}">Delete app</button></div>`;
   // Adding and editing a to-do.
-  // A row's preview, shared by every template (round 45, founder: "just show the values"): the app's band is the header
-  // only (Close, the app's name, Edit); under it the name and the price on one line, the notes, then badges; "Show more"
-  // on the right opens when it was added or last edited. No labelled rows. `rows` are text lines, `badges` [words, late].
+  // A row's preview, shared by every template (round 45, founder: "just show the values"). Round 81 (founder: "Remove the
+  // header, make it white popup default just that the Todo is a badge and place the mic, edit, show more more
+  // appropriately like how a professional app would place them"): a plain white card. Its top row is what it is and the
+  // way out: the app's badge (the Notifications rows' badge) on the leading side, Close on the trailing side as the
+  // standard xmark (HIG toolbars.md: "the standard Close button closes a modal view ... don't use a text label"). Then
+  // the name and the price on one line, the notes, the badges, and "Show more" on the right under them (round 45's
+  // standard). The actions sit at the card's foot, in thumb reach: Edit by voice and Edit, two equal default grey
+  // buttons (the empty states' .es-btn: 44 tall, 14 corners). Editing, the same two places read Cancel (leading) and
+  // Done (trailing, the one filled button; HIG sheets.md: Cancel leading, Done trailing; toolbars.md: one prominent
+  // primary action), so the button tapped becomes Done where it was. `rows` are text lines, `badges` [words, late].
+  const svBadge = (o) => { const t = tplOf(o.app); return t ? appBadge(t) : `<span class="rr-b">${esc(o.appName)}</span>`; };
+  const SV_MIC = `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="8.25" y="2.25" width="7.5" height="13.5" rx="3.75"/><path d="M5.25 12a6.75 6.75 0 0 0 13.5 0M12 18.75v3"/></svg>`;
+  const svMore = (more, open) => (more.length ? `<button type="button" class="sv-more" data-act="sv-more" aria-expanded="${open}">${open ? "Hide info" : "View info"}${I.chevD}</button><div class="sv-extra" ${open ? "" : "hidden"}>${more.map(([k, v]) => `<p>${k}: ${esc(v)}</p>`).join("")}</div>` : "");
   function viewSheet(o) {
     const open = !!(S.sheet && S.sheet.more), lines = (o.rows || []).filter(Boolean), badges = (o.badges || []).filter((b) => b && b[0]);
+    const mic = o.voice ? `<button type="button" class="sv-b sv-vmic" data-act="sv-voice" data-id="${o.voice}" aria-label="Edit by voice">${SV_MIC}<span class="stopsq" aria-hidden="true"></span><span class="sv-bl">Edit by voice</span></button>` : "";
+    const edit = o.edit && o.edit.trim() !== "hidden" ? `<button type="button" class="sv-b sv-edit" ${o.edit}>${I.pen}<span class="sv-bl">Edit</span></button>` : "";
     return `<div class="scrim" data-act="close"></div>
-      <div class="sheet-up read sv sv-card ${o.theme || ""}" role="dialog" aria-modal="true" aria-label="${o.label}">
-        <div class="sv-band ${o.app}">
-          <span class="grab" aria-hidden="true"></span>
-          <div class="tv-bar"><button type="button" class="x-btn sv-x" data-act="close" aria-label="Close">${I.close(16)}</button><span class="sv-app">${o.appName}</span><button type="button" class="tv-edit sv-edit" ${o.edit}>Edit</button></div>
-        </div>
+      <div class="sheet-up read sv sv-card sv81 ${o.theme || ""}" role="dialog" aria-modal="true" aria-label="${o.label}">
+        <div class="sv-top">${svBadge(o)}<button type="button" class="x-btn sv-x" data-act="close" aria-label="Close">${I.close(16)}</button></div>
         <div class="sv-head">${o.tick || ""}<span class="t-title ${o.done ? "done" : ""}">${esc(o.title)}</span>${o.amount ? `<span class="ev-amt">${o.amount}</span>` : ""}</div>
         ${lines.map((t) => `<p class="sv-note">${esc(t)}</p>`).join("")}
         ${badges.length ? `<div class="sv-badges">${badges.map(([t, late, cls]) => `<span class="tbadge ${late ? "late" : ""} ${cls || ""}">${esc(t)}</span>`).join("")}</div>` : ""}
-        ${o.more.length ? `<button type="button" class="sv-more" data-act="sv-more" aria-expanded="${open}">${open ? "Show less" : "Show more"}${I.chevD}</button><div class="sv-extra" ${open ? "" : "hidden"}>${o.more.map(([k, v]) => `<p>${k}: ${esc(v)}</p>`).join("")}</div>` : ""}
+        ${svMore(o.more || [], open)}
+        ${mic || edit ? `<div class="sv-foot">${mic}${edit}</div>` : ""}
       </div>`;
+  }
+  // round 76: changing an item by voice, from its preview's mic (or the dock's "A change"). The dock mic's own flow:
+  // micStart (the orb's recording look, the veil, the live words, the wave, "Tap to send"), micSend's capture card to
+  // Saved, then the change is made, the preview redrawn in place, only what changed washed, and "Changed" with Undo.
+  const voiceOf = (key) => {
+    const [k, id] = String(key).split(":"), x = k === "td" ? S.td.items.find((y) => y.id === Number(id)) : S.entries.find((y) => y.seq === Number(id));
+    return x ? { k, x, f: VOICE[k][x.what] || VOICE[k][""] } : null;
+  };
+  const voiceSheet = (v) => (v.k === "td" ? { type: "td-view", seq: v.x.id } : { type: "entry-view", kind: "spend", seq: v.x.seq });
+  // the words a preview shows that a change can move: the badges and the amount
+  const VOICE_SEL = ".sv-badges .tbadge, .sv-head .ev-amt";
+  const voiceTexts = (html) => { const t = document.createElement("template"); t.innerHTML = html; return [...t.content.querySelectorAll(VOICE_SEL)].map((b) => b.textContent); };
+  const voiceMic = (on) => display.querySelectorAll(".sv-vmic").forEach((b) => { b.classList.toggle("rec", on); b.setAttribute("aria-label", on ? "Stop and send" : "Edit by voice"); const l = b.querySelector(".sv-bl"); if (l) l.textContent = on ? "Send" : "Edit by voice"; });
+  function svVoice(key) {
+    if (MIC.phase === "rec") return micStop();
+    if (MIC.phase !== "idle" || !voiceOf(key)) return;
+    micWhere();
+    MIC.sv = { key, words: voiceOf(key).f.words };
+    display.classList.add("svmic");
+    micStart();
+    voiceMic(true);
+  }
+  function svApply() {
+    const sv = MIC.sv, v = sv && voiceOf(sv.key);
+    micClear(); MIC.phase = "idle"; MIC.sv = null; micGone(); display.classList.remove("svmic");
+    if (!v) return;
+    const sheet = voiceSheet(v), before = voiceTexts(SHEETS[sheet.type](sheet));
+    const keys = v.k === "td" ? ["date", "time", "pri", "edited"] : ["amount", "edited"], old = Object.fromEntries(keys.map((k) => [k, v.x[k]]));
+    v.f.apply(v.x);
+    v.x.edited = v.k === "td" ? tdNow() : { date: TODAY, at: CLOCK };
+    S.svUndo = { key: sv.key, old };
+    const open = S.sheet && S.sheet.type === sheet.type && S.sheet.seq === sheet.seq;
+    if (!open) S.sheet = sheet;
+    const top = view.scrollTop;
+    render();
+    view.scrollTop = top;
+    // the open preview is redrawn in place, as its tick does
+    if (open) overlay.innerHTML = SHEETS[S.sheet.type](S.sheet);
+    display.querySelectorAll(`#overlay ${VOICE_SEL.split(", ").join(", #overlay ")}`).forEach((b) => { if (!before.includes(b.textContent)) spotIn(() => b); });
+    const t = $("toast");
+    t.innerHTML = `Changed<button type="button" class="undo" data-act="sv-undo">Undo</button>`; t.hidden = false; clearTimeout(toastTimer); toastTimer = setTimeout(() => { t.hidden = true; }, 4000);
+  }
+  function svUndo() {
+    const u = S.svUndo, v = u && voiceOf(u.key);
+    S.svUndo = null;
+    $("toast").hidden = true;
+    if (!v) return;
+    Object.assign(v.x, u.old);
+    const top = view.scrollTop;
+    render();
+    view.scrollTop = top;
+    if (S.sheet && /^(td-view|entry-view)$/.test(S.sheet.type)) overlay.innerHTML = SHEETS[S.sheet.type](S.sheet);
   }
   function tdView(sh) {
     const x = S.td.items.find((y) => y.id === sh.seq);
@@ -4624,6 +5341,8 @@ table.ltable { table-layout: fixed; border-collapse: separate; border-spacing: 0
       edit: `data-act="td-edit-open" data-id="${x.id}"`,
       rows: [x.notes],
       badges: [[due, late], [TD_LISTS[x.list]], [`${tdPriWord(x)} priority`, false, `pri-${tdPri(x)}`]],
+      // round 76: the mic beside Edit changes it by voice
+      voice: `td:${x.id}`,
       more: [["Added", tdAgo(x.added)], ["Last edited", tdAgo(x.edited || x.added)]],
     });
   }
@@ -4998,6 +5717,10 @@ ${tdWhenPanel(x)}</div>`;
   // a reminder's time, some minutes before a to-do's own (never before midnight)
   const tdBefore = (t, mins) => { const [h, m] = t.split(":").map(Number), v = Math.max(0, h * 60 + m - mins); return `${String(Math.floor(v / 60)).padStart(2, "0")}:${String(v % 60).padStart(2, "0")}`; };
   const N_BELL = `<svg class="n-bell" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15.5 18a3.5 3.5 0 0 1-7 0"/><path d="M19.23 18H4.77A1.77 1.77 0 0 1 3.52 14.98l.6-.6A3.35 3.35 0 0 0 5 12.26V9.5a7 7 0 0 1 14 0v2.76c0 .8.32 1.56.88 2.12l.6.6A1.77 1.77 0 0 1 19.23 18Z"/></svg>`;
+  // round 76: the app filter. The apps that send reminders, from the registry; the rows of the chosen one ("all" or
+  // an app's id), kept in S.nApp while on the page
+  const nApps = () => TEMPLATES.filter((t) => !S.gone.has(t.id) && (t.notes || t.items));
+  const nOnly = (xs) => { const k = S.nApp || "all"; return k === "all" || !nApps().some((t) => t.id === k) ? xs : xs.filter((r) => r.app === k); };
   function nItems() {
     const T = isoOf(TODAY), end = addDays(TODAY, 14), out = [];
     const push = (r) => { r.iso = isoOf(r.day); r.at = r.at || "08:00"; r.sent = clk(...r.at.split(":").map(Number)); out.push(r); };
@@ -5053,7 +5776,7 @@ ${tdWhenPanel(x)}</div>`;
     todo() {
       const data = S.td.tab === "data", settings = S.td.tab === "settings";
       return `<div class="scr apage app-hd td-theme ${data ? "on-data" : ""}">
-        <header class="abar"><button type="button" class="glassbtn" data-act="back" aria-label="Back to Home">${I.back}</button><h1 class="aname" id="app-name">To-do</h1>${appBtns("td-gear", settings, "To-do")}${pageDots()}</header>
+        <header class="abar"><button type="button" class="glassbtn" data-act="back" aria-label="Back to Home">${I.back}</button><h1 class="aname" id="app-name">${S.tdWho === "todoE" ? "Empty To-do" : "To-do"}</h1>${appBtns("td-gear", settings, S.tdWho === "todoE" ? "Empty To-do" : "To-do")}${pageDots()}</header>
         <div class="abody">
           ${settings ? "" : pageSeg("td-tab", S.td.tab)}
           ${settings ? tdSettingsView() : data ? tdDataView() : `<div id="td-sum">${tdSummary()}</div>${tdWeekCard(false)}${tdMonthCard()}`}
@@ -5245,7 +5968,7 @@ ${tdWhenPanel(x)}</div>`;
       if (S.nTab !== "up") S.nTab = "today";
       const tab = S.nTab, T = isoOf(TODAY), all = nItems();
       // round 62 (founder: "Expenses is missing like the home page reminder"): Today is Home's feed, item for item
-      const mine = tab === "today" ? nToday(all) : all.filter((r) => r.iso > T);
+      const mine = nOnly(tab === "today" ? nToday(all) : all.filter((r) => r.iso > T));
       // round 58 (founder: "3pm today ... 5pm today ... Then the rest with no time"): in a day, the ones with a time
       // first, then those without; Today the latest first, Coming up the soonest first
       const timed = (r) => (r.time && !r.late ? 1 : 0);
@@ -5296,7 +6019,7 @@ ${tdWhenPanel(x)}</div>`;
           // pass 3 (S1): over the circle the weekday ("TUE"); pass 5: the month moves to its own row (below)
           const lab = WD[d.getDay()];
           const node = `<span class="n-node${now ? " now" : ""}${on ? " on" : ""}" aria-hidden="true"><span class="n-mon">${lab}</span><span class="n-num">${d.getDate()}</span></span>`;
-          const body = g.rows.length ? `<div class="n-cards">${g.rows.map((r) => row(r, g.iso)).join("")}</div>` : `<p class="n-none">Nothing planned</p>`;
+          const body = g.rows.length ? `<div class="n-cards">${g.rows.map((r) => row(r, g.iso)).join("")}</div>` : esBox({ title: `Nothing on ${esDay(d)}`, act: S.gone.has("todo") ? "" : `data-act="td-add-day" data-d="${g.iso}"`, label: "Add a to-do", cls: "es-n" });
           return `<div class="n-grp${now ? " now" : ""}${g.rows.length ? "" : " n-free"}" role="group" aria-label="${esc(g.rows.length ? name : `Nothing on ${name}`)}" data-nday="${g.iso}">${node}${body}</div>`;
         };
         // pass 5 (reviewer: "DEC · TUE" broke the gutter): where the month changes from the date before (for the first date,
@@ -5305,11 +6028,12 @@ ${tdWhenPanel(x)}</div>`;
         return `<div class="n-list n61l">${gs.map((g, i) => mrow(g, i) + grp(g)).join("")}</div>`;
       };
       const groups = tab === "today"
-        ? (mine.length ? `<section class="n-day" aria-label="Today">${tline(mine.slice().sort(latest))}</section>` : `<p class="n-empty">No reminders yet today</p>`)
-        : mine.length || (S.nDay && S.nDay > T) ? `<section class="n-day" aria-label="Coming up">${tline(mine.slice().sort(soonest))}</section>` : `<p class="n-empty">Nothing coming up</p>`;
-      return `<div class="scr notif">
+        ? (mine.length ? `<section class="n-day" aria-label="Today">${tline(mine.slice().sort(latest))}</section>` : esBox({ title: "No reminders today" }))
+        : mine.length || (S.nDay && S.nDay > T) ? `<section class="n-day" aria-label="Coming up">${tline(mine.slice().sort(soonest))}</section>` : esBox({ title: "Nothing coming up", act: S.gone.has("todo") ? "" : 'data-act="td-add-day"', label: "Add a to-do" });
+      return `<div class="scr notif">${notifTex()}
         <div class="n-top"><h1 class="t-display">Notifications</h1><button type="button" class="glassbtn" data-act="n-cal" aria-label="Pick a day">${I.cal}</button></div>
         <div class="n-seg"><div class="seg2" role="tablist" aria-label="Notifications">${[["today", "Today"], ["up", "Coming up"]].map(([k, l]) => `<button type="button" role="tab" data-act="n-tab" data-tab="${k}" aria-selected="${tab === k}">${l}</button>`).join("")}</div></div>
+        <div class="n-apps" role="group" aria-label="Show reminders from">${[["all", "All"], ...nApps().map((t) => [t.id, t.name])].map(([k, l]) => `<button type="button" data-act="n-app" data-app="${k}" aria-pressed="${(nApps().some((t) => t.id === S.nApp) ? S.nApp : "all") === k}"><span>${esc(l)}</span></button>`).join("")}</div>
         <div class="n-body n-tl2">${groups}</div>
       </div>`;
     },
@@ -5420,8 +6144,10 @@ ${tdWhenPanel(x)}</div>`;
     const its = (map.get(key) || []).map((it, k) => [it, k]), outs = its.filter(([it]) => it.type === "out");
     const ins = its.filter(([it]) => it.type !== "out");
     const items = (ins.length ? moneyCard(ins, day) : "") + (outs.length ? commitCard(outs, day) : "");
-    if (!canSpend(day)) return items || `<div class="r quiet"><span>Nothing on this day</span></div>`;
+    if (!canSpend(day)) return items || esBox({ title: "Nothing due" });
     const v = spentOn(day);
+    // round 75 (v97): a day with nothing on it at all is the empty state; today's adds a spend
+    if (!items && !(v > 0)) return sameDay(day, TODAY) ? esBox({ title: "Nothing spent yet", act: 'data-act="es-spend"', label: "Add a spend" }) : esBox({ title: "Nothing spent" });
     return `${items}${v > 0
       ? spentCard(day, v)
       : `<div class="r quiet"><span>${sameDay(day, TODAY) ? "Nothing spent yet" : "Nothing spent"}</span></div>`}`;
@@ -5429,10 +6155,12 @@ ${tdWhenPanel(x)}</div>`;
   // the Heatmap's steps, spend over the daily plan (founder, 29 Nov: "Half / Full / Over plan"): under HEAT_STEPS[0] step 1,
   // from it up to and including HEAT_STEPS[1] step 2, past it step 3. The cells and the key both read it; the key says
   // "half", "full" and "plan" for 0.5 and 1, a percentage for anything else.
-  const HEAT_STEPS = [0.5, 1.0];
+  // round 80 (founder: "Maybe have 3 shades of blue before hitting red"): four steps, < 33%, 33–66%, 66–100% (on plan
+  // included) and > 100% of the day's plan; sp1-sp3 are Radix blue 5, 7 and 9, sp4 Radix red 9 (r80.css)
+  const HEAT_STEPS = [0.33, 0.66, 1.0];
   const heatPct = (x) => `${Math.round(x * 100)}%`;
   const heatWord = (x) => (x === 0.5 ? "half" : x === 1 ? "full" : heatPct(x));
-  const heatKey = () => [`Under ${heatWord(HEAT_STEPS[0])}`, `${heatWord(HEAT_STEPS[0]).replace(/^./, (c) => c.toUpperCase())} to ${heatWord(HEAT_STEPS[1])}`, `Over ${HEAT_STEPS[1] === 1 ? "plan" : heatPct(HEAT_STEPS[1])}`];
+  const heatKey = () => [`< ${heatPct(HEAT_STEPS[0])}`, ...HEAT_STEPS.slice(1).map((x, i) => `${Math.round(HEAT_STEPS[i] * 100)}–${heatPct(x)}`), `> ${heatPct(HEAT_STEPS[HEAT_STEPS.length - 1])}`];
   // One pay month: from its start, a field of its own, to the day before the next.
   function calPage(o) {
     const a = payStart(o), b = payEnd(o), map = calItems(o), def = defaultStart(o), moved = !sameDay(a, def), names = moved ? keptNames(o) : "";
@@ -5449,11 +6177,12 @@ ${tdWhenPanel(x)}</div>`;
       // 30% up to 70%, past 70%. Activity draws it as a ring round the date, full at 100%; Heatmap tints the day's box.
       // A day with nothing spent, or still to come, has neither.
       const lim = spentThatDay > 0 ? perDay(o) : 0, ratio = spentThatDay > 0 ? (lim > 0.004 ? spentThatDay / lim : Infinity) : 0, rr = Math.round(ratio * 1000) / 1000;
-      const sp = ratio > 0 ? (rr < HEAT_STEPS[0] ? 1 : rr <= HEAT_STEPS[1] ? 2 : 3) : 0;
+      // round 80: step 1 under 33%, 2 from 33%, 3 from 66% up to and including the plan, 4 past it
+      const sp = ratio > 0 ? (rr > HEAT_STEPS[HEAT_STEPS.length - 1] ? HEAT_STEPS.length + 1 : 1 + HEAT_STEPS.slice(0, -1).filter((x) => rr >= x).length) : 0;
       // round 61: no ring (founder: "Remove rings ... dont mix them together"); the step class tints the Heatmap's box only
-      const cls = `cd ${now ? "now" : ""} ${on ? "on" : ""}${sp ? ` sp${sp}` : ""}${key > isoOf(TODAY) ? " fut" : ""}`, inner = `${mon}<span class="n">${d.getDate()}</span><span class="cm">${marks}</span>`;
+      const cls = `cd ${now ? "today" : ""} ${on ? "sel" : ""}${sp ? ` sp${sp}` : ""}${key > isoOf(TODAY) ? " fut" : ""}`, inner = `${mon}<span class="n">${d.getDate()}</span><span class="cm">${marks}</span>`;
       cells.push(its.length || canSpend(d)
-        ? `<button type="button" class="${cls}" data-act="cal-day" data-d="${key}" aria-pressed="${on}"${now ? ' aria-current="date"' : ""} aria-label="${esc(`${fmtD(d)}${now ? ", today" : ""}${its.length || spentThatDay ? ": " : ""}${its.map((i) => (i.type === "in" && !S.showIncome ? `${i.what}, amount hidden` : `${i.amount < 0 ? "minus" : "plus"} ${CUR()}${rmShort(Math.abs(i.amount))} ${i.what}`)).concat(spentThatDay ? [`spent ${CUR()}${rmShort(spentThatDay)}, ${isFinite(ratio) ? `${Math.round(ratio * 100)}% of the daily plan` : "over the daily plan"}`] : []).join(", ")}`)}">${inner}</button>`
+        ? `<button type="button" class="${cls}" data-act="cal-day" data-d="${key}"${now ? ' aria-current="date"' : ""} aria-label="${esc(`${fmtD(d)}${now ? ", today" : ""}${its.length || spentThatDay ? ": " : ""}${its.map((i) => (i.type === "in" && !S.showIncome ? `${i.what}, amount hidden` : `${i.amount < 0 ? "minus" : "plus"} ${CUR()}${rmShort(Math.abs(i.amount))} ${i.what}`)).concat(spentThatDay ? [`spent ${CUR()}${rmShort(spentThatDay)}, ${isFinite(ratio) ? `${Math.round(ratio * 100)}% of the daily plan` : "over the daily plan"}`] : []).join(", ")}`)}">${inner}</button>`
         : `<span class="${cls}"${now ? ' aria-current="date"' : ""}>${inner}</span>`);
     }
     return `<div class="cal-page" data-o="${o}">
@@ -5474,7 +6203,8 @@ ${tdWhenPanel(x)}</div>`;
   // another pay month by its name, the year under it; the arrows step the pay months.
   function calHeadInner() {
     const o = S.calO, a = payStart(o), b = payEnd(o);
-    return `<span class="t tmh tmh-m" aria-live="polite"><small>${fmtD(a)} – ${fmtD(b)}${b.getFullYear() !== TODAY.getFullYear() ? ` ${b.getFullYear()}` : ""}</small></span>
+    const range = `${fmtD(a)} – ${fmtD(b)}${b.getFullYear() !== TODAY.getFullYear() ? ` ${b.getFullYear()}` : ""}`;
+    return `<span class="ctitle cal-ct"><span>Calendar</span><button type="button" class="info-btn" data-act="pm-info" aria-label="About this pay month, ${range}">${I.info}</button></span><span class="vh" aria-live="polite">${range}</span>
       <span class="wk-sw"><button type="button" data-act="pm-prev" aria-label="Earlier pay month" ${o <= S.firstO ? "disabled" : ""}>${I.back}</button><button type="button" data-act="pm-next" aria-label="Later pay month" ${o >= 6 ? "disabled" : ""}>${I.chevR(20)}</button></span><span class="cv-row"><span class="seg2 cv-seg" role="tablist" aria-label="Calendar view">${[["heat", "Heatmap"], ["act", "Activity"]].map(([k, l]) => `<button type="button" role="tab" data-act="cal-view" data-v="${k}" aria-selected="${(S.calView === "act" ? "act" : "heat") === k}">${l}</button>`).join("")}</span></span>`;
   }
   function calendarCard() {
@@ -5535,6 +6265,85 @@ ${tdWhenPanel(x)}</div>`;
             <div class="hkey">${cats.map(([name, v]) => `<div><i style="background:var(${CAT_SHADE[name] || "--ink-3i"})"></i><span>${name}</span><span class="a">${CUR()}${rmShort(v)}</span></div>`).join("")}</div>
           </div>`;
   }
+  // ---- Round 75 (v97): Salary breakdown, four ways ------------------------------------------------------------------
+  // Founder, 30 Nov: "What is kept? And I prefer that within the spent, there is an indentation tree that shows the
+  // spent category within it to make it more understandable. This UI is extremely confusing." and "Again make multiple
+  // designs for me to choose wisely". From research/patterns/README.md §B: in the running month "Kept" was what can
+  // still be spent plus the savings, so it splits into "Still free to spend" (the glossary's Free to spend; Copilot's
+  // words) and "Savings" (red "RM 120 of 200" once spending has eaten into it); "Kept" stays only for a finished month,
+  // with "Plan was RM 200" under it. The parts always add up to money in: Commitments + Spent + Still free + Savings.
+  // B1 YNAB's category groups / Maybe's corner-down-right rows; B2 Copilot's stacked cash flow + Monarch's bars; B3
+  // Monarch's and Maybe's cash-flow Sankey, two levels; B4 PocketGuard "In My Pocket" / Rocket Money "Amount Left
+  // After Bills" as running-sum rows. Category shades stay chart-only (CAT_SHADE, as the donut); rows use ink.
+  // Round 76: the "Spent on" donut is its own card, Spending breakdown (spendCard), right after this one.
+  function bkModel(o) {
+    const income = incomeFor(o), commits = commitsIn(o), spent = o <= 0 ? spentFor(o) : 0, save = planFor(o).save;
+    const rest = income - commits - spent, done = o < 0, fut = o > 0;
+    const savings = done ? 0 : Math.max(0, Math.min(save, rest)), still = done ? 0 : Math.max(0, rest - save);
+    const all = Object.entries(catsFor(o)).filter(([, v]) => v > 0).sort((x, y) => y[1] - x[1]);
+    let cats = all.filter(([n]) => n !== "Other").slice(0, 4);
+    const otherV = all.filter(([n]) => !cats.some(([m]) => m === n)).reduce((t, [, v]) => t + v, 0);
+    if (otherV > 0.004) cats = cats.concat([["Other", otherV]]);
+    const cm = new Map();
+    for (const e of commitEvents(o)) cm.set(e.c.what, (cm.get(e.c.what) || 0) + e.c.amount);
+    return { o, income, commits, spent, save, rest, done, fut, savings, still, eaten: !done && !fut && rest < save - 0.004, cats, coms: [...cm].sort((x, y) => y[1] - x[1]) };
+  }
+  const BK_C = { commit: "--cal-commit", spent: "--cal-spend", spend: "--cal-spend", free: "--bk-free", save: "--cal-kept" };
+  const bkAmt = (v) => `${CUR()}${rmShort(Math.round(v * 100) / 100)}`;
+  // the parent rows every option names, in the same order. Round 81 (founder: "this expenses template is overcomplicated
+  // ... It should be Commitments, To spend, To save. Inside "To spend" (indented tree) You have "Already spent",
+  // "Remaining free to spend". Keep things simple" and "You dont need so many coloured breakdowns inside spent, just make
+  // a single colour"): three parents. To spend is the month's spending money, what is spent plus what is still free,
+  // and always shows those two rows indented under it; Spent is one colour, its categories left to Spending breakdown,
+  // the Overview's first card. A month still to come has nothing spent, so its To spend has no rows; a finished month
+  // keeps Spent and Kept or Overspent, with "Plan was" under it.
+  function bkParts(m) {
+    const p = [{ k: "commit", name: "Commitments", v: m.commits, kids: m.coms }];
+    if (m.done) {
+      p.push({ k: "spent", name: "Spent", v: m.spent });
+      p.push({ k: "save", name: m.rest < 0 ? "Overspent" : "Kept", v: Math.abs(m.rest), bad: m.rest < 0, sub: `Plan was ${bkAmt(m.save)}` });
+    } else {
+      // round 82 (founder: "This is collapsible"): To spend opens to its two rows as Commitments does, each with its
+      // part's colour in the bar
+      p.push({ k: "spend", name: "To spend", v: m.spent + m.still, kids: m.fut ? null : [["Already spent", m.spent, "--bk-used"], ["Remaining free to spend", m.still, BK_C.spend]] });
+      p.push({ k: "save", name: "To save", v: m.savings, amt: m.eaten ? `${bkAmt(m.savings)} of ${rmShort(m.save)}` : "", bad: m.eaten });
+    }
+    return p;
+  }
+  // B1 and B2's tree: parent rows (a dot, the name, the amount); Commitments and Spent open to their rows, indented
+  // under an "L" from the dot
+  function bkTree(m, sw) {
+    const open = S.bkOpen || {};
+    const kid = (name, v, shade, cls = "") => `<li><span class="bk-n">${sw && (shade || cls) ? `<i class="bk-sw ${cls}"${shade ? ` style="background:var(${shade})"` : ""}></i>` : ""}${esc(name)}</span><span class="bk-a">${bkAmt(v)}</span></li>`;
+    return `<ul class="bk-tree">${bkParts(m).map((p) => {
+      const has = p.kids && p.kids.length, on = has && !!open[p.k];
+      const head = `<i class="bk-dot ${p.k}" style="background:var(${BK_C[p.k]})"></i><span class="bk-n">${p.name}</span><span class="bk-a${p.bad ? " bad" : ""}">${p.amt || bkAmt(p.v)}</span>`;
+      const row = has ? `<button type="button" class="bk-r" data-act="bk-tog" data-k="${p.k}" aria-expanded="${on}">${head}<span class="bk-chev" aria-hidden="true">${I.chevD}</span></button>` : `<div class="bk-r">${head}</div>`;
+      const kids = on ? `<ul class="bk-c">${p.kids.map(([n, v, shade]) => kid(n, v, shade || "")).join("")}</ul>` : "";
+      return `<li class="bk-p">${row}${p.sub ? `<p class="bk-sub">${p.sub}</p>` : ""}${kids}</li>`;
+    }).join("")}</ul>`;
+  }
+  // B2's bar, 12 pt, a 1 pt gap between parts. Round 82 (founder: "Make the to spend combined, when they expand only
+  // show the broken part between it with differnt colour so its more distinctful or different shades of blue so is
+  // more visible"): Commitments | To spend | To save; with To spend open, its part splits in two blues, Already spent
+  // in the deep blue (--bk-used) and Remaining free to spend in To spend's own cyan. A finished month: Spent | Kept.
+  function bkBar(m) {
+    const seg = (v, c, t, cls = "") => (v > 0.004 ? `<span class="${cls}" style="flex-grow:${v};background:var(${c})" data-tip="${esc(t)}"></span>` : "");
+    const open = !!(S.bkOpen || {}).spend && !m.fut && !m.done;
+    const spend = open
+      ? seg(m.spent, "--bk-used", `Already spent\n${bkAmt(m.spent)}`) + seg(m.still, BK_C.spend, `Remaining free to spend\n${bkAmt(m.still)}`)
+      : seg(m.spent + m.still, BK_C.spend, `To spend\n${bkAmt(m.spent + m.still)}`);
+    const mid = m.done
+      ? seg(m.spent, BK_C.spent, `Spent\n${bkAmt(m.spent)}`) + seg(Math.max(0, m.rest), BK_C.save, `Kept\n${bkAmt(m.rest)}`)
+      : spend + seg(m.savings, BK_C.save, `To save\n${bkAmt(m.savings)}`);
+    const gone = m.eaten ? `<span class="bk-gone" style="flex-grow:${m.save - m.savings}" data-tip="${esc(`Taken from To save\n${bkAmt(m.save - m.savings)}`)}"></span>` : "";
+    return `<div class="bk-bar" role="img" aria-label="${esc(bkParts(m).map((p) => `${p.name} ${p.amt || bkAmt(p.v)}`).join(", "))}">${seg(m.commits, BK_C.commit, `Commitments\n${bkAmt(m.commits)}`)}${mid}${gone}</div>`;
+  }
+  // round 76: the bar and the tree (B2, the founder's pick: "This is nice")
+  function bkCard(o) {
+    const m = bkModel(o);
+    return `<div class="bk bk-b2">${bkBar(m)}${bkTree(m, true)}</div>`;
+  }
   function salaryCard() {
     const so = S.calO, plan = planFor(so);
     // The balance: what is left of money in after commitments and spending; the savings plan is what it aims to keep.
@@ -5548,18 +6357,27 @@ ${tdWhenPanel(x)}</div>`;
         <div class="ctitle">Salary breakdown</div>
         <div class="cfig income"><span id="income-v">${CUR()}${S.showIncome ? rm(income) : `<i class="skel" role="img" aria-label="Amount hidden"></i>`}</span><button type="button" class="eye-btn" data-act="eye" aria-pressed="${S.showIncome}" aria-label="${S.showIncome ? "Hide the amount" : "Show the amount"}">${S.showIncome ? I.eye : I.eyeOff}</button></div>
         <div class="cbody">
-          <div class="hbar" role="img" aria-label="Commitments ${CUR()}${rm(commits)}, spent ${CUR()}${rm(spent)}, kept ${CUR()}${rm(kept)}">${parts.filter(([, v]) => v > 0).map(([, v, c]) => `<span style="flex-grow:${v};background:var(${c})"></span>`).join("")}</div>
-          <div class="hkey" id="where-key">${parts.map(([name, v, c, t]) => `<div><i style="background:var(${c})"></i><span>${t ? `<span class="tip-t" tabindex="0" data-tip="${esc(t)}">${name}</span>` : name}</span><span class="a ${name === "Balance" && kept < 0 ? "bad" : ""}">${CUR()}${name === "Balance" ? rm(kept) : rmShort(v)}</span></div>`).join("")}</div>
-          ${spentBreakdown(so)}
+          ${bkCard(so)}
         </div>
       </div>`;
   }
+  // round 76: Spending breakdown, its own card after Salary breakdown, following the same pay month (S.calO)
+  function spendCard() {
+    const body = spentBreakdown(S.calO);
+    return `<div class="card" data-card="5"><span class="cno">1</span>
+        <div class="ctitle">Spending breakdown</div>
+        <div class="cbody">${body || esBox({ title: "Nothing spent yet" })}</div>
+      </div>`;
+  }
   function overview() {
-    // round 50 (founder: "I mentioned before, this can be removed"): no Today card; Daily spending comes first
+    // round 50 (founder: "I mentioned before, this can be removed"): no Today card. Round 81 (founder: "Put spending
+    // breakdown as first component and swap first component to place down there below"): Spending breakdown first,
+    // Daily spending last, where Spending breakdown was.
     return `${pmHead()}
-      ${dailyCard(current(), false, true)}
+      ${spendCard()}
       ${calendarCard()}
-      ${salaryCard()}`;
+      ${salaryCard()}
+      ${dailyCard(current(), false, true)}`;
   }
 
   // The four tables. Commitments and Plan hold the template's own numbers: read here, changed only through setup.
@@ -5597,7 +6415,7 @@ ${tdWhenPanel(x)}</div>`;
       <div class="lhead" aria-hidden="true"><table class="ltable" style="width:${total}px">${cols}<thead><tr>${m.cols.map((c, j) => `<th class="${cls(j)}">${c}</th>`).join("")}<th class="sp"></th>${edit ? `<th class="act"></th>` : ""}</tr></thead></table></div>
       <div class="lwrap"><table class="ltable" id="tbl-${S.dtab}" aria-label="${name}" style="width:${total}px">${cols}<tbody>${body}</tbody></table></div>
       ${dataMoreHtml(`exp-${S.dtab}`, q)}
-      ${rows.length ? "" : `<div class="xempty">${q ? "No matches" : "Nothing yet"}</div>`}
+      ${rows.length ? "" : q ? esBox({ title: `No matches for “${esc(S.search.q.trim())}”`, act: 'data-act="search-clear"', label: "Clear search", icon: false }) : esBox({ title: `Nothing in ${name} yet`, act: S.dtab === 0 ? 'data-act="es-spend"' : S.dtab === 1 ? 'data-act="es-money"' : "", label: S.dtab === 0 ? "Add a spend" : "Add money in" })}
     </div>`;
   }
   function resultCount() {
@@ -5737,6 +6555,8 @@ ${tdWhenPanel(x)}</div>`;
         app: "expenses", appName: "Expenses", label: `${money ? "Additional income" : "Spend"}: ${esc(x.what)}`, title: x.what, amount: amt, edit: `data-act="ev-edit"`,
         rows: money ? [] : [x.note],
         badges: money ? [[dayWordY(x)]] : [[x.cat], [dayWordY(x)]],
+        // round 76: a spend's preview has the mic beside Edit, as a to-do's
+        voice: money ? "" : `sp:${x.seq}`,
         more: money ? [["Added by", x.by === "you" ? "You" : "Expenses"], ["Last edited", editedWord(x, x.date)]] : [["Last edited", editedWord(x, entryDate(x))]],
       });
     },
@@ -5831,7 +6651,7 @@ ${tdWhenPanel(x)}</div>`;
   const tdDaySub = (day) => `${day.getDate()} ${MONTH[day.getMonth()]}`;
   const tdDayBody = (day) => {
     const its = tdOnDay(day);
-    return its.length ? tdLines(its) : tdFree(day);
+    return its.length ? tdLines(its) : tdFree(day, true);
   };
   SHEETS["td-day"] = (sh) => {
     const day = tdIso(sh.seq);
@@ -5853,6 +6673,14 @@ ${tdWhenPanel(x)}</div>`;
         <div class="tday-body cal-sum" id="eday-body">${calDayBody(day)}</div>
       </div>`;
   };
+  // v99: "Where should this go?" for something said that fits no app: the day sheets' shell (grab, title, the grey
+  // sub line, ✕), what was said as its sub line, then one row per app (not the board's demo app, not deleted ones)
+  SHEETS["cap-to"] = (sh) => `<div class="scrim" data-act="close"></div>
+      <div class="sheet-up tday" role="dialog" aria-modal="true" aria-labelledby="capto-t" aria-describedby="capto-sub">
+        <span class="grab" aria-hidden="true"></span>
+        <div class="sheet-h"><span><span class="t-title" id="capto-t">Where should this go?</span><span class="sheet-sub" id="capto-sub">${esc(sh.words)}</span></span><button type="button" class="x-btn" data-act="close" aria-label="Close">${I.close(16)}</button></div>
+        <div class="tday-body"><div class="picks">${TEMPLATES.filter((t) => t.homeCard && !t.demo && !S.gone.has(t.id) && CAP_ADD[t.id]).map((t) => `<button type="button" data-act="cap-to" data-app="${t.id}"><span class="t">${esc(t.name)}</span>${I.chevR()}</button>`).join("")}</div></div>
+      </div>`;
   // Round 64: setup's currency row and its sheet (the board's pick list); a pick changes every amount's prefix
   const curRow = () => `<button type="button" class="cur-row" id="cur-row" data-act="cur-open" aria-haspopup="dialog" aria-label="Currency, ${curOf().sym}, ${curOf().name}"><span>Currency</span><span class="v">${curOf().sym} · ${curOf().name}</span>${I.chevR(16)}</button>`;
   SHEETS.cur = () => `<div class="scrim" data-act="close"></div>
@@ -5945,7 +6773,7 @@ ${tdWhenPanel(x)}</div>`;
   // in a blue circle; a tap goes to that day. The month is the sheet's one heading (round 37: "Go to a day" said what
   // the calendar already shows).
   SHEETS["n-date"] = (sh) => {
-    const its = nItems(), has = new Set(its.map((r) => r.iso)), keys = its.map((r) => keyOf(r.day)).concat(keyOf(TODAY));
+    const its = nOnly(nItems()), has = new Set(its.map((r) => r.iso)), keys = its.map((r) => keyOf(r.day)).concat(keyOf(TODAY));
     const lo = Math.min(...keys), hi = Math.max(...keys), k = Math.max(lo, Math.min(hi, sh.mo != null ? sh.mo : keyOf(S.nDay ? dateOfIso(S.nDay) : TODAY)));
     const a = new Date(Math.floor(k / 12), k % 12, 1), cells = [];
     for (let i = (a.getDay() + 6) % 7; i > 0; i--) cells.push(`<span class="cd out" aria-hidden="true"></span>`);
@@ -5975,17 +6803,16 @@ ${tdWhenPanel(x)}</div>`;
   function ipCard(o) {
     const more = o.more || [], open = !!(S.sheet && S.sheet.more);
     return `<div class="scrim" aria-hidden="true"></div>
-      <div class="sheet-up read sv sv-card sv-ed sv-ip ${o.theme || ""}" role="dialog" aria-modal="true" aria-label="${o.label}">
-        <div class="sv-band ${o.app}">
-          <div class="tv-bar"><button type="button" class="sv-cancel" data-act="sv-cancel">Cancel</button><span class="sv-app sv-ed-t" id="sv-ed-t" tabindex="-1">${o.appName}</span><button type="button" class="tv-edit sv-edit sv-done" data-act="${o.done}">Done</button></div>
-        </div>
+      <div class="sheet-up read sv sv-card sv-ed sv-ip sv81 ${o.theme || ""}" role="dialog" aria-modal="true" aria-label="${o.label}">
+        <div class="sv-top"><span class="sv-ed-t" id="sv-ed-t" tabindex="-1">${svBadge(o)}</span></div>
         <div class="sv-head">${o.tick || ""}<span class="t-title ${o.isDone ? "done" : ""}">${ipText(o.what)}</span>${o.amount || ""}</div>
         ${o.note ? `<p class="sv-note">${ipText(o.note)}</p>` : ""}
         <div class="sv-badges">${o.badges}</div>
         ${o.after || ""}
         <div class="hint" id="${o.hint}" aria-live="polite"></div>
-        ${more.length ? `<button type="button" class="sv-more" data-act="sv-more" aria-expanded="${open}">${open ? "Show less" : "Show more"}${I.chevD}</button><div class="sv-extra" ${open ? "" : "hidden"}>${more.map(([k, v]) => `<p>${k}: ${esc(v)}</p>`).join("")}</div>` : ""}
+        ${svMore(more, open)}
         ${o.del ? `<button type="button" class="btn-del" data-act="${o.del}">Delete</button>` : ""}
+        <div class="sv-foot"><button type="button" class="sv-b sv-cancel" data-act="sv-cancel">Cancel</button><button type="button" class="sv-b sv-edit sv-done" data-act="${o.done}">Done</button></div>
       </div>`;
   }
   // a badge that opens a list: the field's own chips, which the dropdown turns into the badge and its menu
@@ -6761,8 +7588,29 @@ ${tdWhenPanel(x)}</div>`;
   const routeNow = () => (S.nav === "notifications" ? "notifications" : S.stack[S.stack.length - 1]);
   // round 63: was the last screen inside Expenses (its page or a page it pushed)? Entering it fresh resets the calendar view
   let calInApp = false;
+  // ---- Round 75 (v97): the panel's picks, and Notifications' background ------------------------------------------
+  function pickSync() {
+    document.querySelectorAll(".spdata [data-dd]").forEach((b) => b.setAttribute("aria-pressed", String((S.ddata || "full") === b.dataset.dd))); // round 80
+    document.querySelectorAll("#pickp [data-pg]").forEach((b) => b.setAttribute("aria-pressed", String(!!S.pick && S.pick[b.dataset.pg] === b.dataset.pv)));
+  }
+  // Founder, 30 Nov: "can u make the bg with some texture behind the cards like this?
+  // https://magicui.design/docs/components/animated-grid-pattern Just try different and let me choose so its less empty
+  // feeling". From research/patterns/README.md §C (Magic UI, MIT: animated-grid-pattern, flickering-grid, dot-pattern,
+  // grid-pattern; ibelick background-snippets as a reference only, no licence), with its values. Squares and dots are
+  // brand blue, never grey, so nothing reads as a ghost card (the cards are --surface). One layer under the page's
+  // content, faded out from the top, and kept off the left 48 pt so the timeline's line stays clear. Text straight on
+  // the page is --ink-3 and stays at 4.5:1 or better over the darkest texture pixel (see the board's notes).
+  // round 76 (founder: "The default bg of animated grid is great, but remove the blue animation, just make it
+  // static"): N1's grid only, the same faint 40 pt hairlines; no brand squares and nothing moves
+  function notifTex() {
+    return `<div class="notif-tex tex-n1" aria-hidden="true"><svg class="nt1"><defs><pattern id="nt-g1" width="40" height="40" patternUnits="userSpaceOnUse" x="-1" y="-1"><path d="M.5 40V.5H40" fill="none" stroke="currentColor" stroke-width="1"/></pattern></defs><rect width="100%" height="100%" fill="url(#nt-g1)"/></svg></div>`;
+  }
+  // round 76: the background is still, so nothing is mounted
+  function texMount() {}
   function render(dir) {
     if (MIC.phase !== "idle" && !MIC.nav) micCancel();
+    // round 76: off the To-do page, "To-do" is the real one again (Empty To-do is only its own page)
+    if (S.nav === "notifications" || S.stack[S.stack.length - 1] !== "todo") S.tdWho = "todo";
     rmClose();
     syncApps();
     S.homeApp = "apps"; // round 48: Home is the Shelf only
@@ -6780,6 +7628,7 @@ ${tdWhenPanel(x)}</div>`;
     view.innerHTML = SCREENS[route]();
     view.scrollTop = scroll;
     mountRoute(route);
+    pickSync(); texMount(route); // round 75 (v97)
     view.scrollTop = scroll; // the calendar settles to its month's height while mounting
     const off = dir === "back" ? -28 : dir === "prev" ? -64 : dir === "next" ? 64 : 28;
     if (route !== lastRoute && dir) play(view, [{ transform: `translateX(${off}px)`, opacity: 0 }, { transform: "none", opacity: 1 }], { duration: dir === "next" || dir === "prev" ? 260 : 220, easing: "cubic-bezier(.2,.8,.2,1)" });
@@ -6828,7 +7677,7 @@ ${tdWhenPanel(x)}</div>`;
       }
     }
     // round 64: Expenses' day sheet closed: focus back on its day (no scroll)
-    if (!S.sheet && lastSheet && lastSheet.startsWith("exp-day:")) { const c = view.querySelector("#cal-card .cd.on"); if (c) try { c.focus({ preventScroll: true }); } catch (e) { /* not focusable */ } }
+    if (!S.sheet && lastSheet && lastSheet.startsWith("exp-day:")) { const c = view.querySelector("#cal-card .cd.sel"); if (c) try { c.focus({ preventScroll: true }); } catch (e) { /* not focusable */ } }
     lastRoute = route;
     lastKey = key;
     lastSheet = sheetKey;
@@ -6996,11 +7845,12 @@ ${tdWhenPanel(x)}</div>`;
     if (pg) fitPager(pg, S.calO - S.firstO, animate);
   };
   function calHead() {
-    const h = $("pm-head"), sc = view.querySelector('[data-card="4"]');
+    const h = $("pm-head"), sc = view.querySelector('[data-card="4"]'), bc = view.querySelector('[data-card="5"]');
     if (h) h.outerHTML = pmHead();
     const ch = $("cal-head");
     if (ch) ch.innerHTML = calHeadInner();
     if (sc) sc.outerHTML = salaryCard();
+    if (bc) bc.outerHTML = spendCard();
   }
   // Moves the whole page to a pay month; the pager the person swiped is already there.
   function pmSet(o, from) {
@@ -7020,9 +7870,9 @@ ${tdWhenPanel(x)}</div>`;
   // Shows the day picked (or none) on a month's page, without redrawing the screen.
   function calPaint(o) {
     const page = $("cal-pager").children[o - S.firstO];
-    page.querySelectorAll(".cd.on").forEach((c) => { c.classList.remove("on"); c.setAttribute("aria-pressed", "false"); });
+    page.querySelectorAll(".cd.sel").forEach((c) => c.classList.remove("sel"));
     const b = S.calDay && page.querySelector(`.cd[data-d="${S.calDay}"]`);
-    if (b) { b.classList.add("on"); b.setAttribute("aria-pressed", "true"); }
+    if (b) b.classList.add("sel");
     page.querySelector(".cal-sum").innerHTML = calSummary(o);
     const ch = $("cal-head");
     if (ch) ch.innerHTML = calHeadInner();
@@ -7252,7 +8102,7 @@ ${tdWhenPanel(x)}</div>`;
   // do; each dot is a button named for its app, for VoiceOver and the keyboard. Back still goes straight Home, to that
   // app's poster. Not in the "+" hub, nor from a drag that starts in something that scrolls sideways itself. ----
   const pageApps = () => TEMPLATES.filter((t) => t.homeCard && t.page && t.route && t.openPage && !S.gone.has(t.id));
-  const pageIdx = () => pageApps().findIndex((t) => t.route === routeNow());
+  const pageIdx = () => pageApps().findIndex((t) => t.route === routeNow() && (t.route !== "todo" || (t.id === "todoE") === (S.tdWho === "todoE")));
   const pageTab = () => (routeNow() === "todo" ? S.td.tab : S.tab);
   function pageGo(i, dir) {
     const t = pageApps()[i];
@@ -7385,7 +8235,7 @@ ${tdWhenPanel(x)}</div>`;
   // from it, writing the words as they are said; letting go collapses it back into the mic and the capture goes on as
   // above, already knowing what was said. A tap still records as it does today (gestures.md: hold reveals more; give
   // people more than one way).
-  const MIC = { phase: "idle", run: 0, timers: [], wave: null, clock: null, t0: 0, mode: "band", app: null, nav: false, holdTimer: null, swallow: false };
+  const MIC = { sv: null, phase: "idle", run: 0, timers: [], wave: null, clock: null, t0: 0, mode: "band", app: null, nav: false, holdTimer: null, swallow: false };
   const MIC_HOLD_MS = 500;
   // Said live, nothing is left to work out once sent.
   // Each stage: its word while it works, how long it takes here, its word once done.
@@ -7403,6 +8253,8 @@ ${tdWhenPanel(x)}</div>`;
     MIC.run++; micClear(); MIC.phase = "idle"; clearTimeout(MIC.holdTimer);
     dock.classList.remove("rec", "hold"); dock.querySelector(".orb").setAttribute("aria-label", "Record");
     micGone();
+    // round 76: a change by voice ends here too (the preview closed), and nothing changes
+    MIC.sv = null; display.classList.remove("svmic"); voiceMic(false);
   }
   // Draws a screen of the app's own (going Home, say) without that ending the run under way.
   function micRender(dir) { MIC.nav = true; try { render(dir); } finally { MIC.nav = false; } }
@@ -7422,6 +8274,7 @@ ${tdWhenPanel(x)}</div>`;
   // The voice, newest at the right: words come in bursts with short pauses between them. Louder is taller (and, over
   // the veil, darker).
   function micListen(bars, tall, ink) {
+    if (reduce) { bars.forEach((b, i) => { const v = 0.2 + 0.5 * Math.abs(Math.sin(i / 2.3)); b.style.transition = "none"; b.style.height = `${Math.max(tall / 10, v * tall)}px`; if (ink) b.style.opacity = String(0.35 + 0.65 * v); }); return; }
     const lv = new Array(MIC_BARS).fill(0);
     let k = 0;
     MIC.wave = setInterval(() => {
@@ -7448,8 +8301,9 @@ ${tdWhenPanel(x)}</div>`;
     clearInterval(MIC.wave); clearInterval(MIC.clock); MIC.wave = MIC.clock = null;
     MIC.phase = "send";
     dock.classList.remove("rec"); dock.querySelector(".orb").setAttribute("aria-label", "Record");
+    voiceMic(false);
     // What was said is already known, written live as it was said.
-    micSend(MIC_SAY.heard, MIC_LIVE_STEPS, -1);
+    micSend(MIC.sv ? MIC.sv.words : MIC_SAY.heard, MIC_LIVE_STEPS, -1);
   }
   // Sent: the capture names the step the server is on. `heardAt`: the step at which what was said is known (-1: known
   // already, said live).
@@ -7574,15 +8428,29 @@ ${tdWhenPanel(x)}</div>`;
     const card = cjCreate(title, steps);
     play(card, [{ opacity: 0, transform: "translateY(8px) scale(.98)" }, { opacity: 1, transform: "none" }], { duration: 220, easing: "cubic-bezier(.2,.8,.2,1)" });
     MIC.row = card;
-    // Round 73: what was said can't simply be added (it reads as a change, or fits no app). The card stops at
-    // Understanding and asks, keeping the words (micAsk), instead of ending on a refusal.
+    // round 76: a change (from a preview's mic, or the dock's "A change", which names Chicken rice): the stages run to
+    // Saved with no glide Home and no flight; then the change is made and its preview shows it
+    if (!MIC.sv && CAP_DEMOS[capMode].voice) {
+      const cr = S.entries.filter((e) => e.what === CAP_DEMOS[capMode].what).sort((x, y) => y.date - x.date || y.seq - x.seq)[0];
+      if (cr) MIC.sv = { key: `sp:${cr.seq}`, words: title };
+    }
+    if (MIC.sv) {
+      const t0 = performance.now(), sched = [];
+      let at = 0;
+      steps.forEach(([, ms]) => { sched.push({ S: t0 + at, d: ms }); at += ms; });
+      cjRun(card, sched);
+      micLater(() => { MIC.phase = "filed"; cjFinish(card, () => micLater(svApply, 700)); }, at);
+      return;
+    }
+    // Round 73, v99: what was said fits no app. The card runs to Understanding, then goes, and the choice drawer opens
+    // with the words kept (micPlace), instead of ending on a refusal.
     if (CAP_DEMOS[capMode].ask) {
       const t1 = performance.now(), sch = [];
       let at1 = 0;
       steps.slice(0, 2).forEach(([, ms]) => { sch.push({ S: t1 + at1, d: ms }); at1 += ms; });
       sch.push({ S: t1 + at1, d: 1e9 });
       cjRun(card, sch);
-      micLater(() => micAsk(card), at1 + 220);
+      micLater(micPlace, at1 + 220);
       return;
     }
     // The last stage names the app: it is decided, and Home glides there under the card, which stays where it is.
@@ -7602,16 +8470,17 @@ ${tdWhenPanel(x)}</div>`;
   // ---- Round 73 (founder, 30 Nov: "when the system thinks that the user is asking for an outside of an addition
   // request … it will just have a dialog that tells off the user … Instead … ask clarification from the user. Based on
   // the saved text that the user have already said. So that way it doesn't feel like a lost progress.") ----
-  // A capture the server can't simply add no longer ends in a warning. The card stops after Understanding and becomes
-  // one question, with what was said kept under it (editable, so the person can put it another way without speaking
-  // again) and the answers as buttons. Two cases, as the server tells them apart:
+  // A capture the server can't simply add no longer ends in a warning. v99 (founder: "Keep but reuse the same drawer
+  // flow"): it fits no app, so after Understanding the card goes and the board's own drawers ask where it goes (micPlace).
+  // Round 73's notes, kept for the record (its question card is gone):
   //  - it reads as a change to something saved ("Change my rent to 900"): "Change Rent to RM 900?", with
   //    Change Rent (the change is made only on this tap) and Add as new;
   //  - it fits no app ("Blood pressure 120 over 80 this morning"): "Where should this go?", with one button per app.
   // The pencil makes the words editable; Send carries on with them. The x closes it, saying it was not saved.
   const CAP_DEMOS = {
     add: { heard: "Call the dentist today at 4pm", what: "Call the dentist", day: 0, time: "16:00", ask: null },
-    change: { heard: "Change my rent to 900", what: "Rent", day: 0, time: null, ask: "change", seq: 1, to: 900 },
+    // round 76: a change opens the thing's preview, changed (no question)
+    change: { heard: "Change the chicken rice to 15", what: "Chicken rice", day: 0, time: null, ask: null, voice: true },
     none: { heard: "Blood pressure 120 over 80 this morning", what: "Blood pressure 120 over 80", day: 0, time: null, ask: "place" },
   };
   let capMode = "add";
@@ -7621,77 +8490,47 @@ ${tdWhenPanel(x)}</div>`;
     Object.assign(MIC_SAY, { heard: d.heard, what: d.what, day: d.day, time: d.time });
     document.querySelectorAll(".capdemo [data-cap]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.cap === capMode)));
   }
+  // round 80, item 4: the panel's "Daily spending data" reseeds Expenses and opens its Overview
+  document.querySelector(".spdata").addEventListener("click", (e) => {
+    const b = e.target.closest("[data-dd]");
+    if (!b) return;
+    seedDaily(b.dataset.dd);
+    jump("overview");
+  });
+  // round 75 (v97): the panel's picks. A pick redraws the phone at once and keeps it where it is: the page's scroll,
+  // the daily chart's month, an open day sheet.
+  document.getElementById("pickp").addEventListener("click", (e) => {
+    const b = e.target.closest("[data-pg]");
+    if (!b) return;
+    S.pick = { ...S.pick, [b.dataset.pg]: b.dataset.pv };
+    const top = view.scrollTop, dp = $("day-pager"), dl = dp ? dp.scrollLeft : 0;
+    lastKey = routeNow() === "app" ? `app:${S.tab}` : routeNow() === "todo" ? `todo:${S.td.tab}` : routeNow();
+    render();
+    view.scrollTop = top;
+    const dp2 = $("day-pager");
+    if (dp2) dp2.scrollLeft = dl;
+    if (S.sheet && S.sheet.type === "td-day") tdDayPaint();
+    if (S.sheet && S.sheet.type === "exp-day") { const eb = $("eday-body"); if (eb) eb.innerHTML = calDayBody(dateOfIso(S.sheet.seq)); }
+  });
   document.querySelector(".capdemo").addEventListener("click", (e) => {
     const b = e.target.closest("[data-cap]");
     if (!b) return;
     micCancel();
     setCap(b.dataset.cap);
   });
-  const ASK_PEN = `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21.17 6.81a2.82 2.82 0 0 0-3.99-3.99L3.84 16.17a2 2 0 0 0-.5.83l-1.32 4.35a.5.5 0 0 0 .62.62l4.35-1.32a2 2 0 0 0 .83-.5z"/><path d="m15 5 4 4"/></svg>`;
-  function micAsk(card) {
-    if (!card || !card.isConnected) return;
-    cancelAnimationFrame(MIC.raf);
-    MIC.phase = "ask";
-    const d = CAP_DEMOS[capMode], row = d.seq ? S.commits.find((x) => x.seq === d.seq) : null;
-    const name = row ? row.what : d.what;
-    const q = d.ask === "change" ? `Change ${name} to ${CUR()}${d.to}?` : "Where should this go?";
-    const acts = d.ask === "change"
-      ? `<button type="button" class="ca-btn pri" data-act="ask-change">Change ${esc(name)}</button><button type="button" class="ca-btn" data-act="ask-new">Add as new</button>`
-      : TEMPLATES.filter((t) => t.homeCard && !S.gone.has(t.id)).map((t) => `<button type="button" class="ca-btn" data-act="ask-app" data-app="${t.id}">${esc(t.name)}</button>`).join("");
-    card.classList.add("asking");
-    card.setAttribute("role", "dialog");
-    card.setAttribute("aria-label", "A question about what you said");
-    card.innerHTML = `<p class="ca-q">${esc(q)}</p><div class="ca-said"><span class="ca-words" spellcheck="false">${esc(MIC_SAY.heard)}</span><button type="button" class="ca-edit" data-act="ask-edit" aria-label="Edit what you said">${ASK_PEN}</button></div><div class="ca-acts">${acts}</div><button type="button" class="ca-x" data-act="ask-close" aria-label="Not now">${I.close(16)}</button>`;
-    play(card, [{ opacity: 0.6, transform: "scale(.98)" }, { opacity: 1, transform: "none" }], { duration: 220, easing: "cubic-bezier(.2,0,0,1)" });
-    card.querySelector(".ca-acts button").focus({ preventScroll: true });
-  }
-  // The words become editable where they are; Send carries on with them.
-  function micAskEdit() {
-    const card = MIC.row, w = card && card.querySelector(".ca-words");
-    if (!w) return;
-    w.contentEditable = "true";
-    card.querySelector(".ca-q").textContent = "Say it your way";
-    card.querySelector(".ca-acts").innerHTML = `<button type="button" class="ca-btn pri" data-act="ask-send">Send</button>`;
-    card.querySelector(".ca-edit").hidden = true;
-    w.focus({ preventScroll: true });
-    const r = document.createRange();
-    r.selectNodeContents(w);
-    r.collapse(false);
-    const sel = window.getSelection();
-    sel.removeAllRanges();
-    sel.addRange(r);
-  }
-  // Carries on from where it stopped: Understanding is done, so it saves (here into To-do, where the board's drop goes).
-  function micResume(words) {
-    const old = MIC.row;
-    if (old) old.remove();
-    MIC_SAY.heard = words;
-    MIC_SAY.what = words;
-    MIC.phase = "send";
-    const card = cjCreate(words, MIC_LIVE_STEPS);
-    MIC.row = card;
-    cjPop(card, 0);
-    cjPop(card, 1);
-    const t = performance.now(), last = MIC_LIVE_STEPS[2][1] + 1100;
-    cjRun(card, [{ S: t - 1800, d: 600 }, { S: t - 1200, d: 1200 }, { S: t, d: last }]);
-    micLater(micGlide, 0);
-    micLater(micFiled, last);
-  }
-  function micAskDone(how, app) {
-    const d = CAP_DEMOS[capMode];
-    if (how === "change") {
-      const row = S.commits.find((x) => x.seq === d.seq);
-      if (row) row.amount = d.to;
-      micCancel();
-      render();
-      toast(`${row ? row.what : "It"} is ${CUR()}${d.to} a month now`);
-      return;
-    }
-    if (how === "app" && app === "todo") { micResume(MIC_SAY.heard); return; }
+  // v99: fits no app. The card goes; the choice drawer opens over the page, the words as its sub line.
+  function micPlace() {
+    const words = MIC_SAY.heard;
     micCancel();
+    S.sheet = { type: "cap-to", cap: true, words };
     render();
-    toast(how === "new" ? "Added to Expenses as a new spend" : "Added to Expenses");
   }
+  // each app's own add drawer, opened as its "+" opens it, its first field holding the words
+  const capFill = (id, w) => { const f = $(id); if (f) { f.value = w; f.dispatchEvent(new Event("input", { bubbles: true })); } };
+  const CAP_ADD = {
+    todo: (w) => { if (routeNow() === "todo") S.tdWho = "todo"; S.sheet = { type: "td-item", list: S.td.dtab, cap: true }; render(); capFill("td-what", w); },
+    expenses: (w) => { S.sheet = { type: "add-spend", cap: true }; render(); capFill("f-what", w); },
+  };
   function micFiled() {
     const card = MIC.row;
     MIC.phase = "filed";
@@ -7709,6 +8548,8 @@ ${tdWhenPanel(x)}</div>`;
     let wait = 0;
     if (S.sheet) { S.sheet = null; micRender(); wait = 120; }
     micLater(() => {
+      // round 75: from Notifications the capture stays on Notifications
+      if (routeNow() === "notifications") return;
       const k = micPosterIdx(), away = routeNow() !== "home";
       if (away || S.recentQ) {
         S.nav = "apps"; S.stack = ["home"]; S.recentQ = ""; S.recentOpen = false;
@@ -7730,8 +8571,11 @@ ${tdWhenPanel(x)}</div>`;
       S.td.items.push({ id, list: MIC_SAY.list, what: MIC_SAY.what, pri: MIC_SAY.pri, date: addDays(TODAY, MIC_SAY.day), time: MIC_SAY.time, done: false, added: tdNow() });
       const po0 = view.querySelector('.poster[data-app="todo"]');
       if (routeNow() !== "home" || !po0) {
-        // no To-do poster to land in (deleted): it is saved all the same, and said so
+        // no To-do poster to land in (deleted), or spoken from Notifications (round 75): it is saved all the same,
+        // and said so, with the page left where it was scrolled
+        const top = view.scrollTop;
         render();
+        view.scrollTop = top;
         toast(`Saved to ${TD_LISTS[MIC_SAY.list]}`);
         return;
       }
@@ -7779,7 +8623,7 @@ ${tdWhenPanel(x)}</div>`;
   }
   // The words as they are said (live speech-to-text), each settling in as it comes.
   function micWords(el) {
-    MIC_SAY.heard.split(" ").forEach((w, i) => micLater(() => { if (el.isConnected) el.insertAdjacentHTML("beforeend", `${i ? " " : ""}<span class="w">${esc(w)}</span>`); }, 650 + i * 380));
+    (MIC.sv ? MIC.sv.words : MIC_SAY.heard).split(" ").forEach((w, i) => micLater(() => { if (el.isConnected) el.insertAdjacentHTML("beforeend", `${i ? " " : ""}<span class="w">${esc(w)}</span>`); }, 650 + i * 380));
   }
   // ---- Touch and hold: the live drawer ----
   function micHoldOpen() {
@@ -7815,30 +8659,12 @@ ${tdWhenPanel(x)}</div>`;
     if (dr && !reduce) dr.animate([{ opacity: 1, transform: "none" }, { opacity: 0, transform: "translateY(64px) scale(.18)" }], { duration: 260, easing: "cubic-bezier(.4,0,.6,1)", fill: "forwards" });
     micLater(() => { if (dr) dr.remove(); if (dim) dim.remove(); micSend(MIC_SAY.heard, MIC_LIVE_STEPS, -1); }, reduce ? 0 : 240);
   }
-  // Round 70 (founder: "glass visual effect ui needs some transaparency similar to reactbits.dev/components/glass-surface"):
-  // the dock's two pieces are React Bits' Glass Surface (DavidHDev/react-bits, src/content/Components/GlassSurface), its
-  // demo's "tabs" preset: borderWidth .07, brightness 50, opacity .93, blur 11, displace .5 (round 71: 3, its "frost" preset's), backgroundOpacity .1 (round 71: .6),
-  // saturation 1, distortionScale -180, channel offsets 0 / 10 / 20, x R, y G, blend difference. Where the browser can
-  // refract the backdrop through an SVG filter (Chromium), each piece bends and splits what is behind its edges through a
-  // displacement map made for its size, as the component does; Safari and Firefox get the component's frosted fallback.
-  {
-    const ua = navigator.userAgent, webkit = /Safari/.test(ua) && !/Chrome/.test(ua), firefox = /Firefox/.test(ua);
-    const probe = document.createElement("div");
-    probe.style.backdropFilter = "url(#dk-gl-pill)";
-    const svgOk = !webkit && !firefox && probe.style.backdropFilter !== "";
-    dock.classList.add(svgOk ? "gs-svg" : "gs-frost");
-    // React Bits' generateDisplacementMap: red across, blue down, combined by difference; a neutral grey middle (50%
-    // at .93) blurred 11, inset by half the border width, so only the rim bends what is behind.
-    const gsMap = (w, h, r) => {
-      const edge = Math.min(w, h) * (0.07 * 0.5);
-      const svgText = `<svg width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" xmlns="http://www.w3.org/2000/svg"><defs><linearGradient id="rg" x1="100%" y1="0%" x2="0%" y2="0%"><stop offset="0%" stop-color="#0000"/><stop offset="100%" stop-color="red"/></linearGradient><linearGradient id="bg" x1="0%" y1="0%" x2="0%" y2="100%"><stop offset="0%" stop-color="#0000"/><stop offset="100%" stop-color="blue"/></linearGradient><filter id="sf" filterUnits="userSpaceOnUse" x="0" y="0" width="${w}" height="${h}" color-interpolation-filters="sRGB"><feGaussianBlur stdDeviation="11"/></filter></defs><rect x="0" y="0" width="${w}" height="${h}" fill="black"/><rect x="0" y="0" width="${w}" height="${h}" rx="${r}" fill="url(#rg)"/><rect x="0" y="0" width="${w}" height="${h}" rx="${r}" fill="url(#bg)" style="mix-blend-mode: difference"/><rect x="${edge}" y="${edge}" width="${w - edge * 2}" height="${h - edge * 2}" rx="${r}" fill="hsl(0 0% 50% / 0.93)" filter="url(#sf)"/></svg>`;
-      return `data:image/svg+xml,${encodeURIComponent(svgText)}`;
-    };
-    if (svgOk) {
-      dock.querySelector("#dk-gl-pill feImage").setAttribute("href", gsMap(140, 64, 32));
-      dock.querySelector("#dk-gl-orb feImage").setAttribute("href", gsMap(64, 64, 32));
-    }
-  }
+  // Round 81 (founder: "This glass visual effect is not onto the app's current code, i want it to be similar 100%"):
+  // the dock's two pieces are drawn as the app draws them (apps/mobile src/features/shell/DockGlass.tsx and ui/tokens.ts
+  // DOCK, DOCK_SHADOW): the system's blur under a white frost of .6 (dark: black .45), Glass Surface's rim inside, its
+  // three soft shadows under; solid white (dark #2c2c30) under Reduce Transparency. Round 70's SVG refraction, which bent
+  // and split the colours of what passed under it, is gone: the app never drew it.
+  dock.classList.add("gs-app");
   {
     const orb = dock.querySelector(".orb");
     orb.addEventListener("pointerdown", (e) => {
@@ -7911,6 +8737,8 @@ ${tdWhenPanel(x)}</div>`;
     // Back (from Settings, a step or a sheet) ends the errand Data's + started (review 2)
     if (act === "back") { S.hubFrom = null; if (S.td) S.td.hubFrom = false; }
     if (act === "mic") { micTap(); return; }
+    // round 76: Empty To-do's poster "+": its own page, its add sheet
+    if (act === "tdE-log") { tplOf("todoE").openPage("overview", "fwd"); S.sheet = { type: "td-item", list: S.td.dtab }; render(); setTimeout(() => { const w = $("td-what"); if (w) w.focus({ preventScroll: true }); }, reduce ? 0 : 280); return; }
     if (act === "df-done") {
       const card = a.closest(".dofirst");
       if (!card || card.classList.contains("ticking")) return;
@@ -7953,6 +8781,8 @@ ${tdWhenPanel(x)}</div>`;
     // Data's round button and a locked row's preview: Expenses' Settings, at its top (round 39)
     if (act === "to-settings") { S.hubFrom = S.tab === "data" ? { dtab: S.dtab } : null; S.sheet = null; S.tab = "settings"; S.search = { open: false, q: "" }; render(); view.scrollTop = 0; return; }
     if (act === "n-tab") { S.nTab = a.dataset.tab; S.nDay = null; render(); view.scrollTop = 0; return; }
+    // round 76: the app filter keeps the tab and the day picked
+    if (act === "n-app") { S.nApp = a.dataset.app; render(); view.scrollTop = 0; return; }
     if (act === "n-cal") { S.sheet = { type: "n-date" }; render(); return; }
     if (act === "n-mo") {
       S.sheet.mo = Number(a.dataset.k);
@@ -8037,20 +8867,23 @@ ${tdWhenPanel(x)}</div>`;
     else if (act === "locked-del") removeItem(S.dtab === 2 ? "commit" : "plan", S.sheet.seq);
     else if (act === "claude") { S.sheet = { type: "connect" }; render(); }
     else if (act === "profile") toast("Opens Settings (not on this board)");
-    else if (act === "ask-change") micAskDone("change");
-    else if (act === "ask-new") micAskDone("new");
-    else if (act === "ask-app") micAskDone("app", a.dataset.app);
-    else if (act === "ask-edit") micAskEdit();
-    else if (act === "ask-send") { const w = display.querySelector(".mic-job .ca-words"); const t = w ? w.textContent.trim() : ""; if (t) micResume(t); }
-    else if (act === "ask-close") { micCancel(); toast("Not saved"); }
+    // v99: an app picked in "Where should this go?" opens its add drawer with the words
+    else if (act === "cap-to") { const w = S.sheet && S.sheet.words, f = CAP_ADD[a.dataset.app]; if (f && w != null) f(w); }
     else if (act === "ai-copy") { toast("Link copied"); }
     else if (act === "ai-open") { toast("Opens Claude"); }
     else if (act === "claude-off") { S.claude = false; S.sheet = null; render(); toast("Claude disconnected"); }
     else if (act === "row-open") { if (!dragged) { if (S.sheet && S.sheet.type === "exp-day") S.calDayBack = S.sheet.seq; S.sheet = { type: "entry-view", kind: a.dataset.kind === "money" ? "money" : "spend", seq: Number(a.dataset.seq) }; render(); } }
+    else if (act === "sv-voice") svVoice(a.dataset.id);
+    else if (act === "sv-undo") svUndo();
+    // round 75 (v97): the empty states' actions and the breakdown's folds
+    else if (act === "es-spend") { S.sheet = { type: "add-spend" }; render(); }
+    else if (act === "es-money") { S.sheet = { type: "add-money" }; render(); }
+    else if (act === "es-tdq") { S.td.q = ""; render(); }
+    else if (act === "bk-tog") { S.bkOpen = { ...(S.bkOpen || {}), [a.dataset.k]: !(S.bkOpen || {})[a.dataset.k] }; const top = view.scrollTop; render(); view.scrollTop = top; }
     else if (act === "sv-more") {
       S.sheet.more = !S.sheet.more;
       const ex = a.nextElementSibling; ex.hidden = !S.sheet.more;
-      a.setAttribute("aria-expanded", String(S.sheet.more)); a.firstChild.textContent = S.sheet.more ? "Show less" : "Show more";
+      a.setAttribute("aria-expanded", String(S.sheet.more)); a.firstChild.textContent = S.sheet.more ? "Hide info" : "View info"; // round 83 (founder: "View info")
       if (S.sheet.more) play(ex, [{ opacity: 0, transform: "translateY(-6px)" }, { opacity: 1, transform: "none" }], { duration: 200, easing: "ease-out" });
     }
     else if (act === "sv-cancel") svCancel();
@@ -8067,8 +8900,10 @@ ${tdWhenPanel(x)}</div>`;
     else if (act === "sheet") { S.sheet = { type: a.dataset.sheet }; render(); }
     else if (act === "close") {
       const back = S.sheet && S.sheet.from === "view" && a.classList.contains("x-btn") && (S.sheet.type === "add-spend" || S.sheet.type === "add-money");
+      const lost = !!(S.sheet && S.sheet.cap); // v99: from the mic's "Where should this go?"
       S.sheet = back ? { type: "entry-view", kind: S.sheet.type === "add-money" ? "money" : "spend", seq: S.sheet.seq } : null;
       render();
+      if (lost) toast("Not saved");
     }
     else if (act === "save") save();
     else if (act === "cat") { sheetState.cat = a.dataset.c; a.parentElement.querySelectorAll("button").forEach((b) => b.setAttribute("aria-pressed", String(b === a))); }
@@ -8122,7 +8957,6 @@ ${tdWhenPanel(x)}</div>`;
     c.textContent = `${n} ${n === 1 ? "result" : "results"}`;
   }
   display.addEventListener("keydown", (e) => {
-    if (e.key === "Enter" && e.target.classList && e.target.classList.contains("ca-words")) { e.preventDefault(); const t = e.target.textContent.trim(); if (t) micResume(t); return; }
     if (e.key === "Escape" && e.target.id === "recent-q") { e.preventDefault(); recentFold(false); return; }
     // The Remind me menu: Escape closes it, the arrows move between its times.
     if (display.querySelector(".rm-menu")) {
