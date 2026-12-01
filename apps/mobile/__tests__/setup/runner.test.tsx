@@ -2,7 +2,7 @@
 // sending the answers once with its client key.
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react-native";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { StyleSheet } from "react-native";
+import { Keyboard, ScrollView, StyleSheet, type EmitterSubscription } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 
 import { openSetup, useSetupDraft } from "@/features/setup/draft";
@@ -266,6 +266,33 @@ describe("setup", () => {
     fireEvent.changeText(screen.getByTestId("flow-save-other"), "1300");
     expect(screen.getByTestId("flow-save-line")).toHaveTextContent("More than the RM 1,270 left after commitments.");
     expect(screen.getByTestId("flow-next")).toBeDisabled();
+  });
+
+  it("with the keyboard up, the commitments and the savings go to their end: the totals stay above Next", async () => {
+    const shown: (() => void)[] = [];
+    const listen = jest.spyOn(Keyboard, "addListener").mockImplementation(((event: string, cb: () => void) => {
+      if (event === "keyboardDidShow") shown.push(cb);
+      return { remove: () => {} } as EmitterSubscription;
+    }) as unknown as typeof Keyboard.addListener);
+    const toEnd = jest
+      .spyOn(ScrollView.prototype as unknown as { scrollToEnd: () => void }, "scrollToEnd")
+      .mockImplementation(() => {});
+    try {
+      for (const [step, totals] of [
+        ["commits", "flow-tally"],
+        ["save", "flow-save-line"],
+      ]) {
+        const view = draw(step);
+        await screen.findByTestId(totals);
+        toEnd.mockClear();
+        act(() => shown.splice(0).forEach((show) => show()));
+        expect(toEnd).toHaveBeenCalledWith({ animated: true });
+        view.unmount();
+      }
+    } finally {
+      listen.mockRestore();
+      toEnd.mockRestore();
+    }
   });
 
   it("Your numbers comes from the engine, and Start sends once then lands on the Shelf", async () => {
