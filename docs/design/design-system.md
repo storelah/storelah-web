@@ -112,7 +112,7 @@ Rules the Templates board settled for every template in the Expo app. The approv
 ## Templates on the phone (board rounds 47 to 72)
 
 One calm system, settled in rounds 60 to 72 (29 and 30 Nov) from open references (Primer, Mantine, Radix, shadcn,
-Lucide, Phosphor, M3, Bluesky, HIG, React Bits). The approved design is board v110, `docs/design/expenses-template/poc.html`;
+Lucide, Phosphor, M3, Bluesky, HIG, React Bits). The approved design is board v111, `docs/design/expenses-template/poc.html`;
 its CSS comments under "Round 60" to "Round 72" cite each source and give the contrast figures. Where this section
 and the one above disagree, this one holds: Home is the Shelf alone, the messages pill became the reminders line, a
 poster opens its app, and the Messages sheet is gone.

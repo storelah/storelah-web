@@ -3,8 +3,8 @@
 The founder approved this flow, these components and this feel on 2026-11-03: "I like the EXACT FLOW design, user
 experience, feel and components." **Build to it. Don't reinterpret it.**
 
-- **The reference is [`poc.html`](./poc.html).** It is the "Templates" board itself, **v110 of 2 Dec 2026, byte for
-  byte**: v70 of 16 Nov, then the board's rounds 36 to 85 (18 Nov to 2 Dec). Earlier copies here (v60, v64) were cut down
+- **The reference is [`poc.html`](./poc.html).** It is the "Templates" board itself, **v111 of 2 Dec 2026, byte for
+  byte**: v70 of 16 Nov, then the board's rounds 36 to 86 (18 Nov to 2 Dec). Earlier copies here (v60, v64) were cut down
   to a standalone page; this one keeps the board's side panel (Colours, Badges, Component numbers, Start over) and its
   comments column. Both are **review tools and are never built**. The page still works on its own: with no
   `window.claude`, the comment store does nothing. It holds Expenses and To-do; To-do's design is

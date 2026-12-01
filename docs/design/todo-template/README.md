@@ -4,8 +4,8 @@ The founder approved this design on 2026-11-06: "I AM VERY HAPPY WITH THE CURREN
 and revised it over five comment rounds on 9 Nov 2026 (prototype v69). **Build to it. Don't reinterpret it.**
 
 - **The reference is the To-do of [`poc.html`](../expenses-template/poc.html)**, the one prototype that holds both
-  templates (the "Templates" board itself, **v110 of 2 Dec, byte for byte**, with its side panel and comments column,
-  which are review tools and never built: v70, then the board's rounds 36 to 85 of 18 Nov to 2 Dec. Rounds 36 to 46 gave
+  templates (the "Templates" board itself, **v111 of 2 Dec, byte for byte**, with its side panel and comments column,
+  which are review tools and never built: v70, then the board's rounds 36 to 86 of 18 Nov to 2 Dec. Rounds 36 to 46 gave
   To-do Settings as its hub, dropdowns, a Reminders-style When, a Notes field, relative times and its poster on Home's
   Shelf. Rounds 47 to 67 gave it the week as one row of seven days, rows like the old Messages sheet's, a round Today
   back icon, "You're free today", Priority in place of Work's type, the month shaded by to-dos left with a day sheet,
