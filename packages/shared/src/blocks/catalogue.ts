@@ -413,7 +413,9 @@ export const BLOCKS: readonly BlockEntry[] = [
       view: opt(Name),
       /**
        * Revision 10 (board round 78, heatKey), no `since`: `percent` says the key's steps in percentages of the daily plan
-       * worked out from `steps` ("< 50%", "50–100%", "> 100%"), in place of `words`, which an older build draws.
+       * worked out from `steps` ("< 50%", "50–100%", "> 100%"), in place of `words`, which an older build draws. From
+       * board round 80 a build draws a `percent` heat in four steps, render/calendar.ts HEAT_CUTS ("< 33%", "33–66%",
+       * "66–100%", "> 100%"); `steps` and `words` stay for the builds before it. A third step here would break them.
        */
       heat: opt(
         closed({

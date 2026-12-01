@@ -9,7 +9,7 @@ import { formatValue, holds, plainText, resolve, valueOf, type BindScope } from 
 import { currencyOf } from "@storelah/shared/money/currency";
 
 import { Text } from "@/ui/Text";
-import { FONTS, useLookInk, useTheme, useThemedStyles, type ThemeLook } from "@/ui/tokens";
+import { FONTS, useCategoryScale, useLookInk, useTheme, useThemedStyles, type ThemeLook } from "@/ui/tokens";
 
 import { useBound, useStateValue, useTree, type BlockProps } from "./bind";
 import { EyeButton } from "./hiddenAmount";
@@ -161,7 +161,7 @@ function SwatchKeyRow({ row, scope }: { row: Row; scope: BindScope }) {
 
 function SeriesKey({ node, scope }: BlockProps & { scope: BindScope }) {
   const { col, config } = useTree();
-  const look = useLookInk();
+  const scale = useCategoryScale();
   const t = useTheme();
   const themed = useThemedStyles(makeThemed);
   const points = resolve(String(node.items), scope);
@@ -172,7 +172,7 @@ function SeriesKey({ node, scope }: BlockProps & { scope: BindScope }) {
       {(points as { label: string; value: number }[]).map(({ label, value: amount }) => (
         <SwatchRow
           key={label}
-          color={shadeFor(label, labels, look.scale, t.ink.ink3)}
+          color={shadeFor(label, labels, scale, t.ink.ink3)}
           label={<Text style={[styles.words, themed.words]}>{label}</Text>}
           figure={keyFigure(amount, (node.format as string) ?? "rmShort", scope.currency)}
         />

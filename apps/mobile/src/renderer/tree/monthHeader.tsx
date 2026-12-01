@@ -346,13 +346,16 @@ type Home = { pick: string; set?: string };
 const longDay = (date: string) => `${weekday(date)} ${dayMonth(date)}`;
 
 /**
- * Back to today (board round 53, `.wk-back`): a 32 pt circle on the grey holding a turning arrow in the app's ink, so it
- * isn't read as the earlier-week arrow beside it. It picks today on this week and closes any set shown.
+ * Back to today (board round 53, `.wk-back`): a turning arrow, so it isn't read as the earlier-week arrow beside it. It
+ * picks today on this week and closes any set shown. Round 80 (the founder, 1 Dec: "why is the back button yellow colour
+ * to refer to today's date?? Think about it man, horrible"): the same neutral grey button as the ‹ › beside it (32 pt,
+ * round 10, `--surface`, white on a card's grey, `--surface-2` pressed) with its arrow in ink. No accent colour.
  */
 function BackToToday({ home, pager, testID }: { home: Home; pager: PagerStep; testID: string }) {
   const { today } = useTree();
-  const day = useDayLook();
+  const themed = useThemedStyles(makeThemed);
   const theme = useTheme();
+  const onCard = useContext(OnCardContext);
   const [pick, setPick] = useStateValue(home.pick);
   const [set, setSet] = useStateValue(home.set);
   const away = !pager.atHome || (typeof pick === "string" && pick !== today) || (typeof set === "string" && !!set);
@@ -368,13 +371,14 @@ function BackToToday({ home, pager, testID }: { home: Home; pager: PagerStep; te
         if (!pager.atHome) pager.home();
       }}
       style={({ pressed }) => [
+        [styles.titleArrow, themed.titleArrow],
         styles.backToday,
-        { backgroundColor: theme.ink.surface },
-        pressed ? styles.backTodayDown : null,
+        onCard ? themed.cardArrow : null,
+        pressed ? [themed.titleArrowDown, styles.backTodayDown] : null,
       ]}
       testID={testID}
     >
-      <BackToTodayGlyph color={day.todayInk} />
+      <BackToTodayGlyph color={theme.ink.ink} />
     </Pressable>
   );
 }
@@ -588,15 +592,8 @@ const styles = StyleSheet.create({
   titleText: { flexShrink: 1, fontFamily: FONTS.medium, fontSize: 14, lineHeight: 20 },
   // `#cal-head .info-btn`: 32, 5 over the title's line above and below.
   titleInfo: { width: 32, height: 32, marginVertical: -5, alignItems: "center", justifyContent: "center" },
-  // `.wk-back`: 32, round, on the grey, 8 before ‹ › (`.wk-ctl`'s gap).
-  backToday: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
-    marginRight: -4,
-    alignItems: "center",
-    justifyContent: "center",
-  },
+  // `.wk-back`: the ‹ ›' button (titleArrow), 8 before them (`.wk-ctl`'s gap).
+  backToday: { marginRight: -4 },
   backTodayDown: { transform: [{ scale: 0.94 }] },
   titleArrows: { flexDirection: "row", gap: 8 },
   titleArrow: {

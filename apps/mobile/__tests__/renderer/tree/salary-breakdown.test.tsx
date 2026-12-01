@@ -1,6 +1,7 @@
 // Salary breakdown, drawn from revision 10's card: the hidden amount and its eye, the bar and tree (board B2), and no
 // month header of its own: it follows the one pay month, as every card does. Spending breakdown's ring, its own card.
 import { act, fireEvent, screen } from "@testing-library/react-native";
+import { StyleSheet } from "react-native";
 import { Circle } from "react-native-svg";
 
 import {
@@ -12,13 +13,23 @@ import {
 } from "@storelah/shared/templates/expenses";
 
 import { mixHex } from "@storelah/shared/theme/chart";
+import { contrast } from "@storelah/shared/theme/palettes";
 
 import { qk } from "@/lib/api/queries/keys";
 import { topCategories } from "@/renderer/tree/breakdown";
 import { slices } from "@/renderer/tree/ring";
 import { treeStore } from "@/renderer/tree/store";
 import { setAppearance, type Scheme } from "@/ui/appearance";
-import { BREAKDOWN, COLORS, EXPENSES_LOOK, lookInk, THEME } from "@/ui/tokens";
+import {
+  BREAKDOWN,
+  categoryScale,
+  COLORS,
+  EXPENSES_CATEGORIES_DARK,
+  EXPENSES_LOOK,
+  lookInk,
+  PAGE_DARK_INK,
+  THEME,
+} from "@/ui/tokens";
 
 import { drawCards, NOW, SLUG, stateOf, TODAY_DATA } from "../../../test-utils/tree-fixture";
 
@@ -121,8 +132,11 @@ test("the bar: Commitments, Spent in its categories' shades, what is still free 
 describe.each<Scheme>(["light", "dark"])("in %s", (scheme) => {
   afterEach(() => act(() => setAppearance("system")));
   const t = THEME[scheme];
-  // Expenses' chart scale in the scheme: turned round in dark (board `[data-look="cyan"]` dark `--b1` to `--b5`).
-  const scale = lookInk(EXPENSES_LOOK, scheme).scale;
+  // Expenses' chart scale in the scheme: turned round in dark (board `[data-look="cyan"]` dark `--b1` to `--b5`); what's
+  // still free takes its spending colour.
+  const chart = lookInk(EXPENSES_LOOK, scheme).scale;
+  // The categories' shades: the chart scale in light, the mid-tones in dark (round 80).
+  const scale = categoryScale(EXPENSES_LOOK, scheme);
 
   test("the bar takes Salary breakdown's colours, each category its shade and Other the quiet grey", () => {
     act(() => setAppearance(scheme));
@@ -132,8 +146,8 @@ describe.each<Scheme>(["light", "dark"])("in %s", (scheme) => {
     expect(screen.getByTestId("tree-part-Spent:Transport")).toHaveStyle({ backgroundColor: scale[1] });
     expect(screen.getByTestId("tree-part-Spent:Other")).toHaveStyle({ backgroundColor: t.ink.ink3 });
     expect(screen.getByTestId("tree-part-Still free to spend")).toHaveStyle({
-      backgroundColor: mixHex(scale[1], t.ink.bg, 0.22),
-      borderColor: scale[1],
+      backgroundColor: mixHex(chart[1], t.ink.bg, 0.22),
+      borderColor: chart[1],
     });
     expect(screen.getByTestId("tree-part-Savings")).toHaveStyle({ backgroundColor: BREAKDOWN[scheme].kept });
     expect(screen.getAllByTestId("tree-Savings-figure")[0]).toHaveStyle({ color: t.ink.ink });
@@ -157,6 +171,42 @@ describe.each<Scheme>(["light", "dark"])("in %s", (scheme) => {
     const strokes = screen.UNSAFE_getAllByType(Circle).map((c) => c.props.stroke);
     expect(strokes.slice(0, 3)).toEqual([scale[0], scale[1], t.ink.ink3]);
     expect(screen.getAllByText("Spent on")[0]).toHaveStyle({ color: t.secondaryText });
+  });
+});
+
+// Round 80 (the founder's screenshot: a lone category drawn as a huge near-white #caf0f8 ring on the dark page).
+describe("Spending breakdown in dark: mid-tones in light's order", () => {
+  afterEach(() => act(() => setAppearance("system")));
+  const lone = { kind: "series", count: 1, sum: 22, points: [{ label: "Food", value: 22 }] };
+  const loneData = { ...DATA, pages: { ...DATA.pages, "7": { ...DATA.pages["7"], reads: { cats: lone } } } };
+
+  test("the shades lie between the template's #0077b6 and #90e0ef, strongest first as in light", () => {
+    expect(categoryScale(EXPENSES_LOOK, "dark")).toEqual(["#0077b6", "#0096c7", "#00b4d8", "#48cae4", "#90e0ef"]);
+    expect(categoryScale(EXPENSES_LOOK, "light")).toEqual(EXPENSES_LOOK.scale);
+    const onPage = EXPENSES_CATEGORIES_DARK.map((c) => contrast(c, PAGE_DARK_INK.bg));
+    // Each one more visible on the dark page than the one before, none past #90e0ef nor under #0077b6.
+    onPage.forEach((r, i) => i > 0 && expect(r).toBeGreaterThan(onPage[i - 1]));
+    expect(Math.min(...onPage)).toBeGreaterThanOrEqual(contrast("#0077b6", PAGE_DARK_INK.bg));
+    expect(Math.max(...onPage)).toBeLessThanOrEqual(contrast("#90e0ef", PAGE_DARK_INK.bg));
+    expect(EXPENSES_CATEGORIES_DARK).not.toContain(COLORS.exp5);
+  });
+
+  test("a lone Food ring, its swatch and Salary breakdown's bar all take the strongest, never #caf0f8", () => {
+    act(() => setAppearance("dark"));
+    drawCards([
+      { id: "sb", config: SPENDING_BREAKDOWN.config, data: loneData },
+      { id: "s", config: SALARY_BREAKDOWN.config, data: loneData },
+    ]);
+    const ring = screen.UNSAFE_getAllByType(Circle).map((c) => c.props.stroke);
+    expect(ring[0]).toBe("#0077b6");
+    expect(ring).not.toContain(COLORS.exp5);
+    expect(screen.getAllByTestId("tree-part-Spent:Food")[0]).toHaveStyle({ backgroundColor: "#0077b6" });
+    // The ring's key and the tree's Food row: an 8 pt swatch in the same shade.
+    const swatches = screen.UNSAFE_root.findAll(
+      (n) => typeof n.type === "string" && StyleSheet.flatten(n.props.style)?.width === 8,
+    ).map((n) => StyleSheet.flatten(n.props.style).backgroundColor);
+    expect(swatches.filter((c) => c === "#0077b6").length).toBeGreaterThanOrEqual(2);
+    expect(swatches).not.toContain(COLORS.exp5);
   });
 });
 

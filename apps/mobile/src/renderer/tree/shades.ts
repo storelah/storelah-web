@@ -1,6 +1,6 @@
 // Each category keeps its shade whichever month is on show (`poc.html` CAT_SHADE): by its place among the field's
-// choices in the app's chart scale (useLookInk's `scale`, turned round in dark), and "Other" in `quiet`, the icons'
-// grey of the scheme drawn (`--ink-3i`).
+// choices in the app's category shades (useCategoryScale: the chart scale, and in dark Expenses' mid-tones in light's
+// order, round 80), and "Other" in `quiet`, the icons' grey of the scheme drawn (`--ink-3i`).
 import type { Collection } from "../views/view";
 
 export function shadeFor(label: string, labels: readonly string[], scale: readonly string[], quiet: string): string {

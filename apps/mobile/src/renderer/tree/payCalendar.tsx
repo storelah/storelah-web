@@ -10,15 +10,19 @@
 //
 // Revision 8 (`weekdays: "plain"`, `poc.html` v88 calPage, calendarGrid.tsx): the one calendar spec, in the view the
 // header's switch sets (`view`): the Heatmap by default, each day filled by what it spent over the pay month's daily plan
-// (`heat`), its key "Spent of daily plan:" with three swatches; or Activity, a dot for each of money in (up, then down),
+// (`heat`), its key "Spent of daily plan:" with a swatch a step; or Activity, a dot for each of money in (up, then down),
 // commitments and spending, its key the same three as dots. A tap on a day that has come, or has something on it, picks
 // it and opens its sheet (dayCards `in: "sheet"`).
+// Round 80 (the founder, 1 Dec: "Maybe have 3 shades of blue before hitting red"): revision 10's percent key (`heat.
+// percent`) is drawn in four steps, HEAT_CUTS ("< 33%", "33–66%", "66–100%", "> 100%"), three blues and then red; the
+// spec's `steps` and `words` are what the builds before it draw. A spec with no percent key keeps its own steps, its
+// last (over plan) still red. Empty days stay unshaded.
 import { useContext } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 
 import { formatValue, resolve } from "@storelah/shared/blocks/bind";
 import { dayMonth, monthName, monthShort } from "@storelah/shared/money/ymd";
-import { heatKeyWords, heatStep, heatWords, monthCells } from "@storelah/shared/render/calendar";
+import { HEAT_CUTS, heatKeyWords, heatStep, heatWords, monthCells } from "@storelah/shared/render/calendar";
 
 import { CurrencyContext } from "@/lib/currency";
 import { CapTextScale, Text } from "@/ui/Text";
@@ -29,6 +33,7 @@ import {
   useTheme,
   useThemedStyles,
   type CalendarInk,
+  type CalendarStep,
   type ThemeLook,
 } from "@/ui/tokens";
 
@@ -129,6 +134,16 @@ function Cell({
 
 type Heat = { per: string; steps: number[]; label: string; words: string[]; percent?: boolean };
 
+/** The breaks a `heat` is drawn by: round 80's four for revision 10's percent key, else the spec's own. */
+export const heatCuts = (heat: Heat): readonly number[] => (heat.percent ? HEAT_CUTS : heat.steps);
+
+/**
+ * Step `step` (1 to `cuts.length + 1`) of a heat's fills: the last is over plan, red, whatever the count; those under it
+ * take the blues from the palest.
+ */
+export const heatFill = (ink: CalendarInk, step: number, cuts: readonly number[]): CalendarStep =>
+  step > cuts.length ? ink.heat[ink.heat.length - 1] : ink.heat[step - 1];
+
 /** "Sunday 15 November, today: plus RM 3,300 Salary, spent RM 22, 73% of the daily plan" (`poc.html` v88 calPage). */
 export function dayWords(day: Day, showIncome: boolean, perDay: number, currency?: string | null): string {
   const items = (day.items ?? []).map((i) => itemWords(i, showIncome, currency));
@@ -157,15 +172,16 @@ function PlainCalendar({ node }: BlockProps) {
   const perDay = heat ? Number(resolve(heat.per, scope) ?? 0) : 0;
   // The Heatmap unless Activity is picked (round 63), and only with a `heat` to draw it by.
   const heatOn = !!heat && view !== "act";
+  const cuts = heat ? heatCuts(heat) : HEAT_CUTS;
   const byDate = new Map(days.map((d) => [d.date, d]));
   const cells = monthCells(days[0].date, days[days.length - 1].date).map((date): CellSpec | null => {
     const day = date ? byDate.get(date) : undefined;
     if (!date || !day) return null;
     const later = day.when === "later";
-    const step = heatOn ? heatStep(day.limit === null ? 0 : day.spent, perDay, heat.steps, later) : 0;
+    const step = heatOn ? heatStep(day.limit === null ? 0 : day.spent, perDay, cuts, later) : 0;
     return {
       date,
-      fill: step ? ink.heat[step - 1] : null,
+      fill: step ? heatFill(ink, step, cuts) : null,
       later,
       today: day.when === "today",
       dots: heatOn ? undefined : dotsOf(day, ink),
@@ -188,9 +204,9 @@ function PlainCalendar({ node }: BlockProps) {
       {heatOn && heat ? (
         <CalendarKey
           lead={heat.label}
-          items={(heat.percent ? heatKeyWords(heat.steps) : heat.words).map((label, i) => ({
+          items={(heat.percent ? heatKeyWords(cuts) : heat.words).map((label, i) => ({
             label,
-            swatch: ink.heat[i]?.fill,
+            swatch: heatFill(ink, i + 1, cuts).fill,
           }))}
           ring={ink.swatchRing}
           testID={`${node.id}-key-heat`}
