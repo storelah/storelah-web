@@ -2,12 +2,14 @@
 // its reasoning in a sheet in two sentences, and revision 10's chart: the days so far, last month's on the days to come,
 // the plan dotted across and the commitments under it.
 import { act, fireEvent, screen, within } from "@testing-library/react-native";
+import { StyleSheet } from "react-native";
 
 import { DAILY_SPENDING, TODAY_CARD } from "@storelah/shared/templates/expenses";
 
 import { chartMax, columnTip } from "@/renderer/tree/dayColumns";
 import { treeStore } from "@/renderer/tree/store";
-import { COLORS, YELLOW_9 } from "@/ui/tokens";
+import { setAppearance } from "@/ui/appearance";
+import { COLORS, DAY_FAINT, THEME, YELLOW_9 } from "@/ui/tokens";
 
 import { drawCard, drawCards, inCard, NOW, SLUG, stateOf, TODAY_DATA } from "../../../test-utils/tree-fixture";
 
@@ -16,6 +18,9 @@ jest.mock("@/lib/auth/client", () => ({ authClient: { getCookie: jest.fn(async (
 const draw = (now: object = NOW, data: object = TODAY_DATA) => drawCard(DAILY_SPENDING.config, { ...data, now });
 const setShared = (name: string, value: unknown) =>
   act(() => treeStore(SLUG).getState().setValue(`shared:${name}`, value));
+
+// The scheme is the app's (Settings › Appearance): a test that picks one hands it back.
+afterEach(() => act(() => setAppearance("system")));
 
 describe("Today", () => {
   test("what's left today, with no bar and no percentage", () => {
@@ -117,6 +122,29 @@ describe("Daily spending", () => {
     // No sentence under the chart, and revision 9's zone and Actual / Forecast are gone.
     expect(screen.queryByTestId("day-zone")).toBeNull();
     expect(screen.queryByText("Forecast")).toBeNull();
+  });
+
+  describe.each(["light", "dark"] as const)("the chart in %s (board v103 fcA2)", (scheme) => {
+    const strokeOf = (id: string) =>
+      screen.getByTestId(id).findAll((n) => typeof n.props.stroke === "string")[0]?.props.stroke as string;
+
+    test("the bars in `--c-spent`, last month's hatched in it, the plan and the commitments in the icons' grey", () => {
+      act(() => setAppearance(scheme));
+      draw(NOW, withLast());
+      const t = THEME[scheme];
+      // Expenses' bars keep their cyan (`--b2`) in both; the hatch rings them at 35%.
+      expect(screen.getByTestId("day-last-bar")).toHaveStyle({ borderColor: `${COLORS.exp2}59` });
+      expect(strokeOf("chart-plan")).toBe(DAY_FAINT[scheme]);
+      expect(screen.getByTestId("day-commit")).toHaveStyle({ backgroundColor: DAY_FAINT[scheme] });
+      expect(screen.getByText("Spent each day since payday")).toHaveStyle({ color: t.secondaryText });
+      expect(screen.getByText("Payday")).toHaveStyle({ color: t.secondaryText });
+      expect(screen.getByText("Today")).toHaveStyle({ color: t.ink.ink });
+      expect(screen.getByText("Plan a day")).toHaveStyle({ color: t.secondaryText });
+      const spent = screen
+        .getByTestId("day-key-spent")
+        .findAll((n) => typeof n.type === "string" && StyleSheet.flatten(n.props.style)?.width === 9)[0];
+      expect(spent).toHaveStyle({ backgroundColor: COLORS.exp2 });
+    });
   });
 
   test("with no month before, nothing shows after today and the key has no Last month", () => {
@@ -241,6 +269,21 @@ describe("revision 1's chart", () => {
     fireEvent.press(screen.getByTestId("day-clear"));
     expect(stateOf("shared:dayPick")).toBeNull();
   });
+
+  test.each(["light", "dark"] as const)(
+    "in %s the day picked stands out in `--b1`, which turns pale in dark, its ✕ on the page's colour",
+    (scheme) => {
+      act(() => setAppearance(scheme));
+      drawCard(chart, { ...TODAY_DATA, window: { first: 6, current: 7, last: 7 } });
+      setShared("dayPick", "2026-11-08");
+      expect(screen.getByTestId("day-picked-bar")).toHaveStyle({
+        backgroundColor: scheme === "dark" ? COLORS.exp5 : COLORS.exp1,
+      });
+      expect(screen.getByTestId("day-picked")).toHaveStyle({ color: THEME[scheme].ink.ink });
+      expect(screen.getByTestId("day-clear")).toHaveStyle({ backgroundColor: THEME[scheme].ink.bg });
+      expect(screen.getByTestId("chart-line")).toHaveStyle({ backgroundColor: THEME[scheme].ink.surface });
+    },
+  );
 
   test("its tips: today's figure or Nothing yet, and Still to come", () => {
     const tips = { today: "today", empty: "Nothing yet", later: "Still to come" };
