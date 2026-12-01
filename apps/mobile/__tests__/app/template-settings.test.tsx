@@ -188,8 +188,8 @@ describe("Expenses' Settings", () => {
     expect(useNumbersDraft.getState().path).toEqual(["commits", "when"]);
     expect(useNumbersDraft.getState().slug).toBe("expenses");
     fireEvent.press(screen.getByTestId("settings-save"));
-    expect(mockPush).toHaveBeenLastCalledWith("/numbers/expenses/keep");
-    expect(useNumbersDraft.getState().path).toEqual(["keep", "when"]);
+    expect(mockPush).toHaveBeenLastCalledWith("/numbers/expenses/save");
+    expect(useNumbersDraft.getState().path).toEqual(["save", "when"]);
   });
 
   it("Spending and Additional income open their add drawers over Settings, and closing stays there", async () => {

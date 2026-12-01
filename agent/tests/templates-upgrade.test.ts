@@ -462,8 +462,10 @@ describe("upgrading template apps", { skip }, () => {
     slugs.push(slug);
     const [{ id: tenantId }] = await lib.db.insert(lib.t.tenants).values({ name: "templates upgrade test" }).returning({ id: lib.t.tenants.id });
     tenants.push(tenantId);
-    const { save: _, ...answers } = AINA_ANSWERS;
-    const made = await lib.setupTemplate(tenantId, slug, { answers: { ...answers, keep: 20 }, clientKey: `upgrade-${randomUUID()}` }, { today: TODAY });
+    // Revision 9's setup asked a share (Keep 20%), not an amount.
+    const answers: Record<string, unknown> = { ...AINA_ANSWERS, keep: 20 };
+    delete answers.save;
+    const made = await lib.setupTemplate(tenantId, slug, { answers, clientKey: `upgrade-${randomUUID()}` }, { today: TODAY });
     assert.ok(made.ok, JSON.stringify(made));
     const [{ id: appId }] = await lib.withTenant(tenantId, (tx) =>
       tx.select({ id: lib.t.apps.id }).from(lib.t.apps).where(lib.and(lib.eq(lib.t.apps.tenantId, tenantId), lib.eq(lib.t.apps.slug, made.slug))),
