@@ -1,6 +1,6 @@
-// Recently added's list (features/home/recent.ts, the board's rounds 53 and 61): every table's rows newest added first,
-// a row's second line in words ("To-do · 10 minutes ago"), "Overdue" marked late, and a table with pages still unread
-// holding back the older rows of the others, so the list never skips one.
+// Recently added's list (features/home/recent.ts, the board's rounds 53, 61 and 83): every table's rows newest added
+// first, a row's second line (its app's badge, then "10 minutes ago"), "Overdue" marked late, and a table with pages
+// still unread holding back the older rows of the others, so the list never skips one.
 import { noMatchesFor, recentLabel, recentRows, searchWords, type RecentSource } from "@/features/home/recent";
 
 type Row = Parameters<typeof recentRows>[0][number]["rows"][number];
@@ -9,16 +9,21 @@ const NOW = "2026-11-15T13:00:00+08:00";
 const at = (hm: string, day = TODAY) => `${day}T${hm}:00+08:00`;
 const row = (id: string, createdAt: string, data: Record<string, unknown> = {}): Row =>
   ({ id, seq: 1, source: "form", createdAt, data: { what: id, ...data } }) as unknown as Row;
-const source = (slug: string, name: string, rightOf: RecentSource["rightOf"] = () => ""): RecentSource =>
+const source = (
+  slug: string,
+  name: string,
+  rightOf: RecentSource["rightOf"] = () => "",
+  templateSlug?: string | null,
+): RecentSource =>
   ({
-    app: { slug, name },
+    app: { slug, name, templateSlug },
     table: { key: `${slug}-t`, fields: [{ key: "what", type: "text" }] },
     title: "what",
     rightOf,
   }) as unknown as RecentSource;
 
 describe("Recently added's rows", () => {
-  const todo = source("todo", "To-do", (data) => (data.late ? "Overdue" : ""));
+  const todo = source("todo", "To-do", (data) => (data.late ? "Overdue" : ""), "todo");
   const exp = source("finance", "Expenses", () => "RM 6.70");
 
   it("lists the tables' rows newest first, in words, with Overdue marked late", () => {
@@ -37,6 +42,8 @@ describe("Recently added's rows", () => {
       "To-do · Yesterday",
     ]);
     expect(rows.map((r) => r.late)).toEqual([false, false, true]);
+    // Each row's badge is its app's template's colour; an app made before templates were kept has none.
+    expect(rows.map((r) => r.templateSlug)).toEqual(["todo", null, "todo"]);
     expect(recentLabel(rows[1])).toBe("c, RM 6.70, Expenses, 20 minutes ago");
     expect(recentLabel(rows[0])).toBe("a, To-do, 10 minutes ago");
   });

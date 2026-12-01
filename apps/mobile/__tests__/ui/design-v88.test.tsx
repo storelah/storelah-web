@@ -88,7 +88,7 @@ describe("the app badge (round 63, App colour)", () => {
       expect(contrast(p.badge.ink, p.badge.fill)).toBeGreaterThanOrEqual(4.5);
   });
 
-  it("is a 20 pt pill, 2 by 8 in, its words 12/16 Medium on one line", () => {
+  it("is Radix Themes' Badge at size 2 (board v110, round 81): 24 high, 4 by 8 in, 4 corners, 12/16 Medium", () => {
     render(
       <>
         <AppBadge name="Expenses" templateSlug="personal-finance" testID="b-exp" />
@@ -99,12 +99,12 @@ describe("the app badge (round 63, App colour)", () => {
     const exp = screen.getByTestId("b-exp");
     expect(StyleSheet.flatten(exp.props.style)).toMatchObject({
       height: APP_BADGE.height,
-      paddingVertical: 2,
+      paddingVertical: 4,
       paddingHorizontal: 8,
-      borderRadius: 10,
+      borderRadius: 4,
       backgroundColor: "#0077b6",
     });
-    expect(APP_BADGE.height).toBe(20);
+    expect(APP_BADGE).toEqual({ height: 24, padV: 4, padH: 8, radius: 4 });
     const words = screen.getByText("Expenses");
     expect(words.props.numberOfLines).toBe(1);
     expect(StyleSheet.flatten(words.props.style)).toMatchObject({

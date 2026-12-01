@@ -68,6 +68,8 @@ export type RecentRow = {
   id: string;
   appSlug: string;
   appName: string;
+  /** The template its app was made from: its badge's colour (ui/AppBadge). */
+  templateSlug: string | null;
   /** The key of the table it's in. */
   table: string;
   title: string;
@@ -104,6 +106,7 @@ export function recentRows(
         id: row.id,
         appSlug: source.app.slug,
         appName: source.app.name,
+        templateSlug: source.app.templateSlug ?? null,
         table: source.table.key,
         title: formatValue(row.data[source.title], field) || "Untitled",
         right,

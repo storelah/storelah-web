@@ -1,14 +1,17 @@
-// An app's badge (the Templates board's round 63, "App colour"): its name on a small pill in the app's own colour, from
+// An app's badge (the Templates board's round 63, "App colour"): its name on a small badge in the app's own colour, from
 // its template (lookOf(templateSlug).poster.badge): Expenses #0077b6 with white words, To-do #ffb627 with #3d1a00, and
-// storelah's blue for a template without its own; the same in the light and the dark. A badge means a reminder: the
-// Notifications' cards carry it; Home's Recently added names the app in words instead.
+// storelah's blue for a template without its own; the same in the light and the dark. Wherever a row says whose it is:
+// Notifications' cards, Home's Recently added (round 83) and a row's preview.
 import { StyleSheet, View } from "react-native";
 
 import { Text } from "./Text";
 import { lookOf } from "./tokens";
 
-/** The badge (round 63): 20 high, 2 by 8 in, fully round, 12/16 Medium on one line. */
-export const APP_BADGE = { height: 20, padV: 2, padH: 8 };
+/**
+ * The badge (board v110, round 81: "less rounded and more well spaced"): Radix Themes' Badge at size 2, 24 high, 4 by 8
+ * in, 4 corners, 12/16 Medium on one line.
+ */
+export const APP_BADGE = { height: 24, padV: 4, padH: 8, radius: 4 };
 
 export function AppBadge({
   name,
@@ -37,7 +40,7 @@ const styles = StyleSheet.create({
     height: APP_BADGE.height,
     paddingVertical: APP_BADGE.padV,
     paddingHorizontal: APP_BADGE.padH,
-    borderRadius: APP_BADGE.height / 2,
+    borderRadius: APP_BADGE.radius,
     justifyContent: "center",
   },
 });
