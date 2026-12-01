@@ -1,7 +1,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react-native";
 import type { ReactNode } from "react";
-import { Alert, StyleSheet } from "react-native";
+import { StyleSheet } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 
 import { previewOverview } from "@storelah/shared/templates/preview-overview";
@@ -40,7 +40,8 @@ const mockPush = jest.fn();
 const mockDismissTo = jest.fn();
 jest.mock("expo-router", () => {
   const Stack = () => null;
-  Stack.Screen = () => null;
+  const Screen = () => null;
+  Stack.Screen = Screen;
   return {
     Stack,
     useRouter: () => ({ push: mockPush, dismissTo: mockDismissTo }),

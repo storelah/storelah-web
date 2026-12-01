@@ -141,8 +141,8 @@ function ChangedPreview({ change, onClose }: { change: ChangedEntry; onClose: ()
 
 /**
  * A change aimed at a locked number: that number's own Change step (as its Settings tile opens it, open-change.ts),
- * opened on the app's numbers with the new value filled in: a commitment's new amount, or the plan's new share. The
- * step's own checks and confirm do the rest; nothing changed before.
+ * opened on the app's numbers with the new value filled in: a commitment's new amount, or the plan's new savings in
+ * RM. The step's own checks and confirm do the rest; nothing changed before.
  */
 function LockedChange({ change, onDone }: { change: ChangedEntry; onDone: () => void }) {
   const router = useRouter();
