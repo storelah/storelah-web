@@ -269,7 +269,8 @@ describe("upgrading template apps", { skip }, () => {
       async (tx) => {
         const [app] = await tx.select().from(lib.t.apps).where(lib.eq(lib.t.apps.id, appId));
         await tx.update(lib.t.apps).set({ templateRevision: 4, config: { ...app.config, data: noViews } }).where(lib.eq(lib.t.apps.id, appId));
-        await tx.update(lib.t.components).set({ config: TODO_R4.WEEK_CARD.config }).where(lib.and(lib.eq(lib.t.components.appId, appId), lib.eq(lib.t.components.title, "Week")));
+        // The week is "Schedule" since revision 10: found by its key.
+        await tx.update(lib.t.components).set({ config: TODO_R4.WEEK_CARD.config, title: "Week" }).where(lib.and(lib.eq(lib.t.components.appId, appId), lib.eq(lib.t.components.title, "Schedule")));
       },
       { actor: "app" },
     );
@@ -277,13 +278,13 @@ describe("upgrading template apps", { skip }, () => {
     assert.deepEqual(await lib.upgradeTemplateApps(slug, TO_DO_SPEC, { log: false }), [appId]);
     const after = await snapshot(tenantId, appId);
     assert.equal(after.app.templateRevision, TO_DO_SPEC.revision);
-    const week = after.components.find((c) => c.title === "Week")!;
-    assert.deepEqual(week.config, WEEK_CARD.config);
+    const week = after.components.find((c) => c.config.key === "week")!;
+    assert.deepEqual([week.title, week.config], [WEEK_CARD.title, WEEK_CARD.config]);
     assert.equal(week.id, before.components.find((c) => c.title === "Week")!.id);
     const views = (after.app.config as { data: Record<string, { view?: unknown }> }).data;
     assert.deepEqual([views.work.view, views.personal.view], TO_DO_SPEC.collections.map((c) => c.data?.view));
     assert.deepEqual(after.records, before.records);
-    assert.equal(after.app.config?.minCatalogue, 5);
+    assert.equal(after.app.config?.minCatalogue, minCatalogueOf(TO_DO_SPEC));
   });
 
   test("revision 5 to 6 adds notes to each table where the spec has it, at its position, and keeps its rows and other fields", async () => {
@@ -457,18 +458,30 @@ describe("upgrading template apps", { skip }, () => {
   });
 
   test("an Expenses set up from revision 9 takes revision 10: its Plan row's share becomes its amount, and Spending breakdown is added", async () => {
-    // Set up as revision 9 did it: its cards, its Plan's share column and Aina's 20%.
-    const slug = await lib.storelahRow(`test-upgrade-r9-${randomUUID().slice(0, 8)}`, EXPENSES_R9.EXPENSES_V2);
+    // Set up, then put back to how revision 9 left it: its cards and frozen config, the Plan's share column alone, and
+    // Aina's row holding 20%. Only the app changes its locked tables and their columns.
+    const slug = await lib.storelahRow(`test-upgrade-r9-${randomUUID().slice(0, 8)}`, EXPENSES_V2);
     slugs.push(slug);
     const [{ id: tenantId }] = await lib.db.insert(lib.t.tenants).values({ name: "templates upgrade test" }).returning({ id: lib.t.tenants.id });
     tenants.push(tenantId);
-    // Revision 9's setup asked a share (Keep 20%), not an amount.
-    const answers: Record<string, unknown> = { ...AINA_ANSWERS, keep: 20 };
-    delete answers.save;
-    const made = await lib.setupTemplate(tenantId, slug, { answers, clientKey: `upgrade-${randomUUID()}` }, { today: TODAY });
+    const made = await lib.setupTemplate(tenantId, slug, { answers: AINA_ANSWERS, clientKey: `upgrade-${randomUUID()}` }, { today: TODAY });
     assert.ok(made.ok, JSON.stringify(made));
-    const [{ id: appId }] = await lib.withTenant(tenantId, (tx) =>
-      tx.select({ id: lib.t.apps.id }).from(lib.t.apps).where(lib.and(lib.eq(lib.t.apps.tenantId, tenantId), lib.eq(lib.t.apps.slug, made.slug))),
+    const appId = await lib.withTenant(
+      tenantId,
+      async (tx) => {
+        const [app] = await tx.select().from(lib.t.apps).where(lib.and(lib.eq(lib.t.apps.tenantId, tenantId), lib.eq(lib.t.apps.slug, made.slug)));
+        const [plan] = await tx.select().from(lib.t.collections).where(lib.and(lib.eq(lib.t.collections.appId, app.id), lib.eq(lib.t.collections.key, "plan")));
+        await tx.delete(lib.t.fields).where(lib.and(lib.eq(lib.t.fields.collectionId, plan.id), lib.eq(lib.t.fields.key, "save")));
+        const keep = EXPENSES_R9.EXPENSES_V2.collections.find((c) => c.key === "plan")!.fields.find((f) => f.key === "keep")!;
+        await tx.insert(lib.t.fields).values({ tenantId, collectionId: plan.id, key: keep.key, label: keep.label, type: keep.type, options: keep.options, description: keep.description, position: 1 });
+        await tx.update(lib.t.records).set({ data: { from: "2026-10-25", keep: 20 } }).where(lib.eq(lib.t.records.collectionId, plan.id));
+        await tx.delete(lib.t.components).where(lib.eq(lib.t.components.appId, app.id));
+        const cards = EXPENSES_R9.EXPENSES_V2.components;
+        await tx.insert(lib.t.components).values(cards.map((c, position) => ({ tenantId, appId: app.id, type: c.type, version: c.version, title: c.title, config: c.config, position })));
+        await tx.update(lib.t.apps).set({ templateRevision: 9, config: { ...app.config, ...appConfigOf(EXPENSES_R9.EXPENSES_V2) } }).where(lib.eq(lib.t.apps.id, app.id));
+        return app.id;
+      },
+      { actor: "app" },
     );
     const planRows = () =>
       lib.withTenant(tenantId, async (tx) => {

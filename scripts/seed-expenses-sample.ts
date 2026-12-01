@@ -45,7 +45,8 @@ const SAMPLE_ANSWERS = {
     { what: "Phone", amount: 50, day: 20 },
     { what: "To Mum", amount: 300, day: 25 },
   ],
-  keep: 20,
+  // Revision 10: an amount saved each month, never a share; the prototype's RM 254.
+  save: 254,
 };
 const SPAYLATER = { what: "SPayLater", amount: 18_000, day: 11, until: "2027-01-31" };
 
