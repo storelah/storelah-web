@@ -1,11 +1,11 @@
 // One calendar spec for both templates (`poc.html` v88, pass 3 "one calendar spec", rounds 62 to 66): "Mon" to "Sun"
 // with no fill, then whole weeks of 48 pt cells, 4 apart both ways, round 8, the days of the months either side left
 // empty. A date is 500 13/16 and tabular, its line 16 from the cell's top; a day still to come reads in the quiet grey.
-// A fill (the Heatmap's step, To-do's shading) takes the cell, its number in the step's ink. No date is marked as
-// picked (board round 77): a tap opens the day's sheet. Today is its number in 600 over a 2 pt underline 4 under its
-// baseline, in the number's own colour (`#cal-card .cd.today .n`). No discs, rings, borders or outlines. Activity's
-// dots sit at 39. The key goes one line under the grid. To-do's week strip and Notifications' day picker keep their
-// marks (DATE_MARK).
+// A fill (the Heatmap's step, To-do's shading) takes the cell, its number in the step's ink (600 on the Heatmap's,
+// board round 83). No date is marked as picked (board round 77): a tap opens the day's sheet. Today is its number in
+// 600 over a 2 pt underline 4 under its baseline, in the number's own colour (`#cal-card .cd.today .n`). No discs,
+// rings, borders or outlines. Activity's dots sit at 39. The key goes one line under the grid. To-do's week strip and
+// Notifications' day picker keep their marks (DATE_MARK).
 //
 // On iOS the board's keyboard focus rings have no touch counterpart, so none are drawn.
 import { Pressable, StyleSheet, View } from "react-native";
@@ -42,6 +42,8 @@ export type CellSpec = {
   /** Still to come: its number in the quiet grey, unless a fill gives it an ink. */
   later: boolean;
   today: boolean;
+  /** Its number in 600, as today's is: a Heatmap step's (board round 83). */
+  strong?: boolean;
   dots?: readonly string[];
   /** A button when it has somewhere to go. */
   onPress?: () => void;
@@ -54,7 +56,10 @@ function DateCell({ cell }: { cell: CellSpec }) {
   const t = useTheme();
   const ink = fill ? fill.ink : cell.later ? t.secondaryText : t.ink.ink;
   const number = (
-    <Text style={[styles.date, { color: ink, fontFamily: cell.today ? FONTS.semibold : FONTS.medium }]} tabular>
+    <Text
+      style={[styles.date, { color: ink, fontFamily: cell.today || cell.strong ? FONTS.semibold : FONTS.medium }]}
+      tabular
+    >
       {Number(cell.date.slice(8, 10))}
     </Text>
   );

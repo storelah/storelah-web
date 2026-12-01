@@ -1128,26 +1128,23 @@ const TODO_SHADE_DARK = [
   step("#ffa057", "#121214"),
 ] as const;
 /**
- * The Heatmap's four steps (round 80; the founder, 1 Dec: "light blue for light usage to medium blue and bright red if it
- * went over ... minimal colour differences like how most uses it. Maybe have 3 shades of blue before hitting red"):
- * Radix Colors' blue 5, 7 and 9 under the plan, then red 9 over it, from radix-ui/colors `src/light.ts` (`blue5:
- * "#c2e5ff"`, `blue7: "#8ec8f6"`, `blue9: "#0090ff"`, `red9: "#e5484d"`) and `src/dark.ts` (`blueDark` `blue5:
- * "#004074"`, `blue7: "#205d9e"`, `blue9: "#0090ff"`, `redDark` `red9: "#e5484d"`). Each number in the ink that passes
- * 4.5:1 on its fill: the page's ink on the light steps; on blue 9 and red 9 white fails (3.26:1, 3.91:1), so the near
- * black there, in both schemes (light 6.07:1 and 5.06:1; dark #121214 5.73:1 and 4.78:1). Dark's blue 5 and 7 take the
- * dark page's ink (9.62:1, 6.12:1); light's blue 5 and 7 the ink (15.03:1, 11.07:1).
+ * The Heatmap's four steps (< 33%, 33–66%, 66–100% and over the daily plan; board round 85, `--hm1` to `--hm4`): three
+ * of the template's blues, deeper as more is spent, then the over-plan red. Light: #caf0f8 and #90e0ef with the ink
+ * (16.3 and 13.3:1), then the deep blue #0077b6 with white (4.87:1, the founder on a 95% day: "darker shade of blue white
+ * text"). Dark, the same way, light to deep: #90e0ef and #00b4d8 with the dark page's colour (12.56 and 7.59:1), then
+ * #0077b6 with white. Over plan #dc2626 with white (4.83:1) in both.
  */
 const HEAT_LIGHT = [
-  step("#c2e5ff", "#0a0a0a"),
-  step("#8ec8f6", "#0a0a0a"),
-  step("#0090ff", "#0a0a0a"),
-  step("#e5484d", "#0a0a0a"),
+  step("#caf0f8", "#0a0a0a"),
+  step("#90e0ef", "#0a0a0a"),
+  step("#0077b6", "#ffffff"),
+  step("#dc2626", "#ffffff"),
 ] as const;
 const HEAT_DARK = [
-  step("#004074", "#f4f4f5"),
-  step("#205d9e", "#f4f4f5"),
-  step("#0090ff", "#121214"),
-  step("#e5484d", "#121214"),
+  step("#90e0ef", "#121214"),
+  step("#00b4d8", "#121214"),
+  step("#0077b6", "#ffffff"),
+  step("#dc2626", "#ffffff"),
 ] as const;
 const DOTS_LIGHT = { in: "#1a9150", commit: "#5b6472", spend: "#0891b2" } as const;
 const DOTS_DARK = { in: "#22a55a", commit: "#a1a1aa", spend: "#00b4d8" } as const;
