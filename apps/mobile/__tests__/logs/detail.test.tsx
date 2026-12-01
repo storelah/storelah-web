@@ -394,3 +394,64 @@ describe("CaptureDetail's ground", () => {
     await waitFor(() => expect(client.getQueryState(qk.capture("cap-1"))?.status).toBe("success"));
   });
 });
+
+describe("a spoken change in its Notifications sheet", () => {
+  const change = {
+    recordId: "rec-1",
+    name: "Chicken rice",
+    collectionId: "col-1",
+    table: "Expenses",
+    app: "Money",
+    appSlug: "money",
+    before: { amount: 12 },
+    after: { amount: 15 },
+    applied: true,
+  };
+  // A change reported late (or while offline): its card never offered Undo, so this sheet does.
+  const CHANGED: CaptureResponse = {
+    capture: captureOf({
+      transcript: "change the chicken rice to 15",
+      collectionId: null,
+      recordIds: [],
+      entries: [],
+      decision: { changed: change },
+    }),
+    outcome: "changed",
+    changed: change,
+  };
+
+  it("says what it changed, and Undo sends the values from before back", async () => {
+    respond(200, CHANGED);
+    show(<CaptureDetail captureId="cap-1" onClose={jest.fn()} />);
+    expect(await screen.findByText("Changed Chicken rice in Expenses.")).toBeOnTheScreen();
+    // Not the saved rows' "Its table no longer exists": a change keeps no table of its own.
+    expect(screen.queryByText("Its table no longer exists.")).toBeNull();
+    respond(200, { ok: true, id: "rec-1" });
+    await act(async () => activate(screen.getByTestId("capture-detail-undo")));
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
+    expect(path(1)).toBe("/api/records/rec-1");
+    const init = fetchMock.mock.calls[1][1] as RequestInit;
+    expect(init.method).toBe("PATCH");
+    expect(JSON.parse(init.body as string)).toMatchObject({ data: { amount: 12 } });
+    expect(await screen.findByText("Chicken rice is back as it was.")).toBeOnTheScreen();
+    expect(screen.queryByTestId("capture-detail-undo")).toBeNull();
+  });
+
+  it("says why an Undo was refused, and offers it again", async () => {
+    respond(200, CHANGED);
+    show(<CaptureDetail captureId="cap-1" onClose={jest.fn()} />);
+    await screen.findByTestId("capture-detail-undo");
+    respond(404, { error: "Not found" });
+    await act(async () => activate(screen.getByTestId("capture-detail-undo")));
+    expect(await screen.findByTestId("capture-detail-undo-failed")).toHaveTextContent("Not found");
+    expect(screen.getByTestId("capture-detail-undo")).toBeOnTheScreen();
+  });
+
+  it("offers no Undo to an account whose changes are off", async () => {
+    mockSessionState = "readOnly";
+    respond(200, CHANGED);
+    show(<CaptureDetail captureId="cap-1" onClose={jest.fn()} />);
+    expect(await screen.findByText("Changed Chicken rice in Expenses.")).toBeOnTheScreen();
+    expect(screen.queryByTestId("capture-detail-undo")).toBeNull();
+  });
+});
