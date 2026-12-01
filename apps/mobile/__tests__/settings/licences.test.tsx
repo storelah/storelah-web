@@ -2,33 +2,35 @@
 // it word for word (Geist's OFL.txt, Hugeicons' LICENSE.md, the Fluent Emoji notice in THIRD_PARTY_NOTICES.md); the
 // screen lists each project with its notice, in both schemes.
 import { act, render, screen } from "@testing-library/react-native";
-import { readFileSync } from "node:fs";
-import { dirname, join } from "node:path";
 
 import { Licences } from "@/features/profile/Licences";
 import { LICENCES, MIT_BODY, OFL_TEXT } from "@/features/profile/licence-notices";
 import { setAppearance } from "@/ui/appearance";
 import { PAGE_DARK_INK, ThemeInkProvider, COLORS } from "@/ui/tokens";
 
-const root = join(__dirname, "..", "..");
-const read = (path: string) => readFileSync(path, "utf8").replace(/\n+$/, "");
+import { APP_ROOT, join, read as readFile } from "../../test-utils/sources";
+
+/** A licence file's text without its trailing newline. */
+const read = (path: string) => readFile(path).replace(/\n+$/, "");
+/** Where a package's files are (there is no @types/node in the app, so require.resolve is typed here). */
+const packageDir = (name: string) =>
+  join((require as unknown as { resolve: (id: string) => string }).resolve(`${name}/package.json`), "..");
 const textOf = (name: string) => LICENCES.find((l) => l.name === name)?.text;
 
 afterEach(() => act(() => setAppearance("system")));
 
 describe("the notices", () => {
   it("gives Geist the font's own OFL.txt", () => {
-    expect(OFL_TEXT).toBe(read(join(root, "assets/fonts/OFL.txt")));
+    expect(OFL_TEXT).toBe(read(join(APP_ROOT, "assets/fonts/OFL.txt")));
     expect(textOf("Geist and Geist Mono")).toBe(OFL_TEXT);
   });
 
   it("gives Hugeicons its package's LICENSE.md", () => {
-    const pkg = dirname(require.resolve("@hugeicons/core-free-icons/package.json"));
-    expect(textOf("Hugeicons")).toBe(read(join(pkg, "LICENSE.md")));
+    expect(textOf("Hugeicons")).toBe(read(join(packageDir("@hugeicons/core-free-icons"), "LICENSE.md")));
   });
 
   it("gives Fluent Emoji the notice THIRD_PARTY_NOTICES.md keeps", () => {
-    const notices = readFileSync(join(root, "..", "..", "THIRD_PARTY_NOTICES.md"), "utf8");
+    const notices = readFile(join(APP_ROOT, "..", "..", "THIRD_PARTY_NOTICES.md"));
     const fluent = notices.match(/```\n(MIT License\n\nCopyright \(c\) Microsoft Corporation\.[\s\S]*?)\n```/)?.[1];
     expect(textOf("Fluent Emoji")).toBe(fluent);
   });
