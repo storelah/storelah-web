@@ -6,7 +6,14 @@
  */
 export type PickCandidate = { key: string; table: string; app: string; added: string; values: [label: string, value: unknown][] };
 
+/** A name on one line: an app's, a table's or a field's label never starts a line of its own. */
+const oneLine = (s: string) => s.replace(/\s+/g, " ").trim();
+
+/**
+ * Each value JSON-encoded, as CHANGE's prompt has them: an entry's words (a newline, `"""`) stay inside their quotes
+ * and can never read as another candidate's line or as the change itself.
+ */
 export const pickUserPrompt = (candidates: readonly PickCandidate[], transcript: string) =>
   `Entries:\n${candidates
-    .map((c) => `- ${c.key}: ${c.app} › ${c.table}, added ${c.added}: ${c.values.map(([l, v]) => `${l}: ${typeof v === "string" ? v : JSON.stringify(v)}`).join("; ")}`)
+    .map((c) => `- ${c.key}: ${oneLine(c.app)} › ${oneLine(c.table)}, added ${c.added}: ${c.values.map(([l, v]) => `${oneLine(l)}: ${JSON.stringify(v)}`).join("; ")}`)
     .join("\n")}\n\nThe change: """${transcript}"""`;
