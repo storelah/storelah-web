@@ -124,7 +124,7 @@ function DueSummary({ node, home }: BlockProps & { home: boolean }) {
         stop={stop && i === counted.length - 1 ? stop : undefined}
         hint={
           home
-            ? `Opens them in ${bundle?.app.name ?? "the app"}`
+            ? `Opens them in ${bundle?.app?.name ?? "the app"}`
             : on
               ? "Shows the day again"
               : "Shows them in the week"

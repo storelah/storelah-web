@@ -495,6 +495,9 @@ describe("the week", () => {
     expect(screen.getByTestId("pager-k1-weeks-scroll").props.scrollEnabled).toBe(false);
     fireEvent.press(screen.getByLabelText("Later week"));
     await waitFor(() => expect(screen.getAllByText("16 – 22 Nov").length).toBeGreaterThan(0));
+    // Away from this week the head gains the back-to-today button (round 80), which redraws the arrows' row: wait for
+    // that row to settle before pressing, or a slow full run presses an arrow that has just been replaced.
+    await waitFor(() => expect(screen.getByLabelText(/^Back to today/)).toBeTruthy());
     fireEvent.press(screen.getByLabelText("Earlier week"));
     await waitFor(() => expect(screen.getByLabelText("Today 15th Nov")).toBeTruthy());
   });
