@@ -4,6 +4,9 @@
 // Up next's all clear) and `calendar` (an empty calendar page and a sun: a free day). Each drawn in one 120 × 90 view
 // box at the width asked, every moving part a layer of its own so it turns about its own centre. Under Reduce Motion it
 // stands still: no bob, twinkle or drift, the sparkles at full strength, the ticks drawn. Decoration: never read out.
+// In dark mode the blob, card, lines and accent take ART_DARK (useArtInk); ART_FIXED stays: its white is only ever drawn
+// on a fill (the accent's circles, the Expenses and To-do cards), as the board's `--on-brand` is white in both schemes,
+// and the rest are the template palettes, the same in both.
 import { useEffect, type ReactNode } from "react";
 import { StyleSheet, View } from "react-native";
 import Animated, {

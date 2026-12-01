@@ -6,7 +6,7 @@ import { label as platformLabel } from "./copy";
 import type { HapticKind } from "./haptics";
 import { PressableScale } from "./Pressable";
 import { Text } from "./Text";
-import { COLORS, RADII, SPACE, controlInk, strongFill, useAppTheme, useInk } from "./tokens";
+import { RADII, SPACE, THEME, controlInk, strongFill, useAppTheme, useInk, useTheme } from "./tokens";
 
 export type ButtonVariant = "primary" | "secondary" | "ghost" | "destructive";
 
@@ -28,7 +28,11 @@ export type ButtonProps = {
   testID?: string;
 };
 
-const BAD_INK = readableOn(COLORS.bad).ink;
+/**
+ * A destructive button's words on the red: white on light mode's red; on dark mode's lighter red the page's colour, as
+ * the board's alerts draw them (`:root[data-theme="dark"] .al-b.bad { color: var(--bg) }`).
+ */
+const BAD_INK = { light: readableOn(THEME.light.ink.bad).ink, dark: THEME.dark.ink.bg } as const;
 
 export function Button({
   label,
@@ -44,6 +48,8 @@ export function Button({
   testID,
 }: ButtonProps) {
   const theme = useAppTheme();
+  // The app's scheme (Settings › Appearance) for the destructive red.
+  const page = useTheme();
   // The page's neutrals, or the band's on a dark ground (Settings, Notifications). A colour card's re-declared inks are
   // not taken: its buttons keep the page's look, as on the web.
   const ink = useInk();
@@ -57,7 +63,7 @@ export function Button({
     primary,
     secondary: { bg: n.bg, ink: n.ink, border: n.lineStrong },
     ghost: { bg: "transparent", ink: n.ink, border: "transparent" },
-    destructive: { bg: COLORS.bad, ink: BAD_INK, border: COLORS.bad },
+    destructive: { bg: page.ink.bad, ink: BAD_INK[page.scheme], border: page.ink.bad },
   }[variant];
   const inactive = disabled || loading;
   // Disabled is drawn in colour, not opacity: the press feedback owns the opacity channel under Reduce Motion.

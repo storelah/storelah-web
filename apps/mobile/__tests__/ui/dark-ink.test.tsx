@@ -1,12 +1,15 @@
 // The primitives on the dark band (DarkInkProvider: Settings, Notifications) and on the page: the band gets its own
 // ground, card grey and inks; the page keeps exactly its light look.
 import { contrast } from "@storelah/shared/theme/palettes";
-import { render, screen } from "@testing-library/react-native";
+import { act, render, screen } from "@testing-library/react-native";
 import type { ReactElement } from "react";
 import { StyleSheet } from "react-native";
 
 import { FieldValueInput, type Column } from "@/features/capture/held/EntryFields";
+import { setAppearance } from "@/ui/appearance";
+import { Wordmark, WORDMARK_SVG_DARK } from "@/ui/BrandMarks";
 import { Button } from "@/ui/Button";
+import { GlassSurface, LIQUID_GLASS } from "@/ui/GlassSurface";
 import { Card } from "@/ui/Card";
 import { ListRow, ListSection } from "@/ui/ListRow";
 import { Screen } from "@/ui/Screen";
@@ -17,6 +20,8 @@ import {
   DarkInkProvider,
   HOME,
   MIN_GRAPHIC_CONTRAST,
+  THEME,
+  ThemeInkProvider,
   accentShows,
   cardLook,
   useAppTheme,
@@ -130,6 +135,57 @@ describe("Button", () => {
     expect(style("destructive").backgroundColor).toBe(COLORS.bad);
     expect(contrast(COLORS.bad, HOME.band)).toBeGreaterThanOrEqual(MIN_GRAPHIC_CONTRAST);
     expect(contrast(COLORS.accentInk, COLORS.bad)).toBeGreaterThanOrEqual(4.5);
+  });
+});
+
+describe("in each scheme (Settings › Appearance)", () => {
+  afterEach(() => act(() => setAppearance("system")));
+  const page = (el: ReactElement) => render(<ThemeInkProvider>{el}</ThemeInkProvider>);
+
+  it.each(["light", "dark"] as const)("draws the buttons on the %s page", (scheme) => {
+    act(() => setAppearance(scheme));
+    const t = THEME[scheme];
+    page(
+      <>
+        <Button label="Go" onPress={noop} testID="primary" />
+        <Button label="Maybe" variant="secondary" onPress={noop} testID="secondary" />
+        <Button label="Delete" variant="destructive" onPress={noop} testID="destructive" />
+      </>,
+    );
+    expect(style("secondary")).toMatchObject({ backgroundColor: t.ink.bg, borderColor: t.ink.lineStrong });
+    expect(style("destructive")).toMatchObject({ backgroundColor: t.ink.bad, borderColor: t.ink.bad });
+    // White words on light mode's red; the page's colour on dark mode's lighter red (board `.al-b.bad`).
+    const words = screen.getByText("Delete");
+    expect(words).toHaveStyle({ color: t.dark ? t.ink.bg : COLORS.accentInk });
+    expect(contrast(t.dark ? t.ink.bg : COLORS.accentInk, t.ink.bad)).toBeGreaterThanOrEqual(4.5);
+    // The near-black primary would vanish on the dark page: it takes the ink there.
+    expect(contrast(style("primary").backgroundColor as string, t.ink.bg)).toBeGreaterThanOrEqual(MIN_GRAPHIC_CONTRAST);
+  });
+
+  it.each(["light", "dark"] as const)("draws the glass in the %s scheme", (scheme) => {
+    act(() => setAppearance(scheme));
+    const t = THEME[scheme];
+    // Jest's expo-glass-effect stands in for Liquid Glass: the glass takes the scheme and a faint wash of its ink.
+    expect(LIQUID_GLASS).toBe(true);
+    page(
+      <>
+        <GlassSurface testID="pill" />
+        <GlassSurface selected testID="selected" />
+        <GlassSurface dark testID="band" />
+      </>,
+    );
+    expect(screen.getByTestId("pill").props).toMatchObject({ colorScheme: scheme });
+    expect(screen.getByTestId("selected").props).toMatchObject({ colorScheme: scheme, tintColor: `${t.ink.ink}0f` });
+    expect(screen.getByTestId("band").props).toMatchObject({ colorScheme: "dark" });
+  });
+
+  it.each(["light", "dark"] as const)("draws the wordmark's letters for the %s page", (scheme) => {
+    act(() => setAppearance(scheme));
+    const { UNSAFE_getByProps } = page(<Wordmark testID="wordmark" />);
+    const { xml } = UNSAFE_getByProps({ width: 18 * (790.8 / 156.1) }).props as { xml: string };
+    expect(xml.includes('fill="#FCFAF6"')).toBe(scheme === "dark");
+    expect(xml.includes('fill="#0A0A0A"')).toBe(scheme === "light");
+    if (scheme === "dark") expect(xml).toBe(WORDMARK_SVG_DARK);
   });
 });
 
