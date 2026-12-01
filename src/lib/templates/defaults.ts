@@ -8,7 +8,7 @@
  */
 import type { TemplateCategory } from "@/lib/db/schema";
 import { AINA_EXAMPLES, AINA_STORY, EXPENSES_V2 } from "@storelah/shared/templates/expenses";
-import { aina, AINA_SPENDING, TODAY } from "@storelah/shared/templates/expenses-sample";
+import { aina, AINA_ADDED, AINA_SPENDING, TODAY } from "@storelah/shared/templates/expenses-sample";
 import { LIM_EXAMPLES, LIM_STORY, TO_DO_SPEC } from "@storelah/shared/templates/todo";
 import { limSample, TO_DO_TODAY } from "@storelah/shared/templates/todo-sample";
 import type { TemplateSpec } from "./spec";
@@ -41,7 +41,7 @@ const finance: DefaultTemplate = {
   story: AINA_STORY,
   examples: AINA_EXAMPLES,
   category: "money",
-  spec: { ...EXPENSES_V2, preview: { today: TODAY, facts: aina(), records: { expenses: AINA_SPENDING } } },
+  spec: { ...EXPENSES_V2, preview: { today: TODAY, facts: aina(), records: { expenses: AINA_SPENDING }, added: { expenses: AINA_ADDED } } },
 };
 
 /** To-do needs no setup: "Use this template" makes it as it is. Its page draws Lim's week around 15 November. */
