@@ -1294,6 +1294,7 @@ const STATUS_LIGHT: Record<StatusTone, BadgeLook> = {
 /** How a glance card's status badge of `tone` is drawn where `ink` is (the sheet's page, or a colour card). */
 export function statusLook(tone: StatusTone, ink: Ink): BadgeLook {
   if (ink === BASE_INK) return STATUS_LIGHT[tone];
+  if (ink === PAGE_DARK_INK) return STATUS_DARK[tone];
   return { bg: ON_COLOR_RAISED, text: tone === "neutral" ? ink.ink : ink[tone] };
 }
 
@@ -1735,4 +1736,16 @@ export const PIN_SHADOW: Schemed<{ color: string; opacity: number }> = {
 export const SKELETON_SWEEP: Schemed<{ color: string; opacity: number }> = {
   light: { color: SKELETON_SHINE, opacity: SKELETON_SHINE_OPACITY },
   dark: { color: "#ffffff", opacity: 0.09 },
+};
+
+/**
+ * A glance card's status badge on the dark page (statusLook; board v103's dark badges, `.tdsum .over`,
+ * `.tbadge.late`): the status colour at 12% over the page behind its words in that colour (`--c-left`, the amber,
+ * `--c-over`), a neutral one on `--surface` in ink-2.
+ */
+const STATUS_DARK: Record<StatusTone, BadgeLook> = {
+  ok: { bg: "rgba(34, 181, 130, 0.12)", text: PAGE_DARK_INK.ok },
+  warn: { bg: "rgba(251, 191, 36, 0.12)", text: PAGE_DARK_INK.warn },
+  bad: { bg: "rgba(248, 113, 113, 0.12)", text: PAGE_DARK_INK.bad },
+  neutral: { bg: PAGE_DARK_INK.surface, text: PAGE_DARK_INK.ink2 },
 };
