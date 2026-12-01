@@ -175,10 +175,10 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     backgroundColor: COLORS.surface,
   },
-  // `.tpl-t`: an app page's header, 28/34 at -0.56 (SemiBold: the app embeds Geist up to 600).
+  // `.tpl-t`: an app page's header, 700 28/34 at -0.56 (board v103 measures it Bold; FONTS.bold since B4's Geist-Bold).
   title: {
     flexShrink: 1,
-    fontFamily: FONTS.semibold,
+    fontFamily: FONTS.bold,
     fontSize: 28,
     lineHeight: 34,
     letterSpacing: -0.56,

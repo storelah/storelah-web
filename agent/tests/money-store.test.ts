@@ -145,12 +145,13 @@ describe("the money store", { skip }, () => {
 
     const [raise, keep] = await Promise.all([
       run(app, { kind: "newAmount", sourceId: app.salaryId, from: "2026-11-25", amount: 350_000 }),
-      run(app, { kind: "changeKeep", from: "2026-11-25", keep: 30 }),
+      run(app, { kind: "changeSave", from: "2026-11-25", save: 30_000 }),
     ]);
     assert.deepEqual([raise, keep], [{ ok: true, changed: true }, { ok: true, changed: true }]);
     const f = await facts(app);
     assert.equal(f.sources[0].steps.length, 2);
-    assert.deepEqual(f.plan.map((p) => [p.from, p.keep]).sort(), [["2026-09-25", 20], ["2026-11-25", 30]]);
+    // The first row from before revision 10 holds its share; the new one, an amount.
+    assert.deepEqual(f.plan.map((p) => [p.from, p.save ?? null, p.keep ?? null]).sort(), [["2026-09-25", null, 20], ["2026-11-25", 30_000, null]]);
     assert.deepEqual(audit(f), []);
   });
 
@@ -158,7 +159,7 @@ describe("the money store", { skip }, () => {
     const app = await fresh();
     await run(app, { kind: "newAmount", sourceId: app.salaryId, from: "2026-10-25", amount: 350_000 });
     assert.equal(await lib.loadMoney(otherTenant, app.slug, TODAY), null);
-    assert.equal(await lib.runCommand(otherTenant, app.slug, { kind: "changeKeep", from: "2026-11-25", keep: 30 }, "person", TODAY), null);
+    assert.equal(await lib.runCommand(otherTenant, app.slug, { kind: "changeSave", from: "2026-11-25", save: 30_000 }, "person", TODAY), null);
     const seen = await lib.withTenant(otherTenant, async (tx) => ({
       sources: (await tx.select().from(lib.t.repeatSources)).length,
       postings: (await tx.select().from(lib.t.repeatPostings)).length,
@@ -275,7 +276,7 @@ describe("the money store", { skip }, () => {
     const slug = `plain-${randomUUID().slice(0, 8)}`;
     await lib.withTenant(tenantId, (tx) => tx.insert(lib.t.apps).values({ tenantId, slug, name: "Plain", prompt: "plain", config: { layout: {} } }));
     assert.equal(await lib.loadMoney(tenantId, slug, TODAY), null);
-    assert.equal(await lib.runCommand(tenantId, slug, { kind: "changeKeep", from: "2026-11-25", keep: 30 }, "person", TODAY), null);
+    assert.equal(await lib.runCommand(tenantId, slug, { kind: "changeSave", from: "2026-11-25", save: 30_000 }, "person", TODAY), null);
   });
 });
 
@@ -283,14 +284,16 @@ describe("the numbers route's body", () => {
   test("takes one known command, closed, and refuses anything else", async () => {
     const { numbersCommand } = await import("@/lib/route-checks");
     const id = randomUUID();
-    assert.deepEqual(numbersCommand({ command: { kind: "changeKeep", from: "2026-11-25", keep: 30 } }), { kind: "changeKeep", from: "2026-11-25", keep: 30 });
+    assert.deepEqual(numbersCommand({ command: { kind: "changeSave", from: "2026-11-25", save: 30_000 } }), { kind: "changeSave", from: "2026-11-25", save: 30_000 });
     assert.deepEqual(numbersCommand({ command: { kind: "deleteRow", table: "plan", id } }), { kind: "deleteRow", table: "plan", id });
     assert.deepEqual(numbersCommand({ command: { kind: "newDay", sourceId: id, day: "last" } }), { kind: "newDay", sourceId: id, day: "last" });
     for (const bad of [
       null,
       {},
       { command: { kind: "dropTable" } },
-      { command: { kind: "changeKeep", from: "2026-11-25", keep: 30, extra: 1 } },
+      { command: { kind: "changeSave", from: "2026-11-25", save: 30_000, extra: 1 } },
+      // Revision 10: the Plan takes an amount, never a share.
+      { command: { kind: "changeKeep", from: "2026-11-25", keep: 30 } },
       { command: { kind: "newAmount", sourceId: id, from: "25 Nov", amount: 350_000 } },
       { command: { kind: "newAmount", sourceId: id, from: "2026-11-25", amount: 3500.5 } },
       { command: { kind: "newDay", sourceId: id, day: 32 } },

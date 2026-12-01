@@ -5,7 +5,9 @@
  * date fields the words and default that date a to-do said with no day today; a second run changes nothing; an app from
  * the old Finance template of the same slug, an app of the To-do slug with no fixed layout, and an app made from another
  * template, are left alone. A revision that adds a column (6's notes, 9's priority) adds it to each table where the spec
- * has it; one the spec dropped (Work's type, 9) stays, with its values.
+ * has it; one the spec dropped (Work's type, 9) stays, with its values. Revision 10 (board v103 and the savings plan in
+ * RM) gives an Expenses app set up from revision 9 its Spending breakdown and its Plan row its amount, the share it held
+ * of what was left after commitments in the pay month it starts in; a To-do from revision 9 takes its Schedule card.
  *
  * Needs a real, migrated Postgres, so it is skipped unless TEST_DATABASE_URL is set (see tenant-isolation.test.ts).
  */
@@ -18,6 +20,8 @@ import { AINA_ANSWERS, EXPENSES_V2 } from "../../packages/shared/test/expenses-v
 import * as TODO_R1 from "../../packages/shared/test/todo-r1";
 import * as TODO_R4 from "../../packages/shared/test/todo-r4";
 import { WORK_TYPE } from "../../packages/shared/test/todo-r8";
+import * as EXPENSES_R9 from "../../packages/shared/test/expenses-r9";
+import * as TODO_R9 from "../../packages/shared/test/todo-r9";
 import { TO_DO_SPEC, WEEK_CARD } from "@storelah/shared/templates/todo";
 import { appConfigOf } from "@storelah/shared/templates/spec";
 
@@ -29,7 +33,7 @@ if (url) process.env.DATABASE_URL = url;
 const TODAY = "2026-11-15";
 
 async function load() {
-  const [client, t, drizzle, setup, rows, upgrade, templates] = await Promise.all([
+  const [client, t, drizzle, setup, rows, upgrade, templates, money] = await Promise.all([
     import("@/lib/db/client"),
     import("@/lib/db/schema"),
     import("drizzle-orm"),
@@ -37,8 +41,9 @@ async function load() {
     import("./fixtures/storelah-row"),
     import("../../scripts/templates-upgrade"),
     import("@/lib/templates/templates"),
+    import("@/lib/money/store"),
   ]);
-  return { ...client, t, ...drizzle, ...setup, ...rows, ...upgrade, adoptTemplate: templates.adoptTemplate };
+  return { ...client, t, ...drizzle, ...setup, ...rows, ...upgrade, adoptTemplate: templates.adoptTemplate, loadMoney: money.loadMoney };
 }
 type Lib = Awaited<ReturnType<typeof load>>;
 
@@ -115,10 +120,10 @@ describe("upgrading template apps", { skip }, () => {
     const idOf = (s: typeof before, key: string) => s.components.find((c) => c.config.key === key || (c.type === "form" && c.config.collection === key))?.id;
     for (const key of ["daily_spending", "calendar", "salary_breakdown", "expenses", "income"]) assert.equal(idOf(after, key), idOf(before, key), key);
     assert.equal(after.app.templateRevision, EXPENSES_V2.revision);
-    assert.equal(minCatalogueOf(EXPENSES_V2), 5);
+    assert.equal(minCatalogueOf(EXPENSES_V2), 6);
     // Its frozen config is the same but for the catalogue its cards now need.
     assert.deepEqual({ ...after.app.config, minCatalogue: 1 }, before.app.config);
-    assert.equal(after.app.config?.minCatalogue, 5);
+    assert.equal(after.app.config?.minCatalogue, 6);
     assert.deepEqual(after.records, before.records);
     assert.deepEqual(after.app.engineState, before.app.engineState);
 
@@ -449,5 +454,81 @@ describe("upgrading template apps", { skip }, () => {
     assert.deepEqual(await lib.upgradeTemplateApps(slug, TO_DO_SPEC, { log: false }), []);
     assert.deepEqual(await fieldsOf(), fieldsAfter);
     assert.deepEqual(await snapshot(tenantId, appId), after);
+  });
+
+  test("an Expenses set up from revision 9 takes revision 10: its Plan row's share becomes its amount, and Spending breakdown is added", async () => {
+    // Set up as revision 9 did it: its cards, its Plan's share column and Aina's 20%.
+    const slug = await lib.storelahRow(`test-upgrade-r9-${randomUUID().slice(0, 8)}`, EXPENSES_R9.EXPENSES_V2);
+    slugs.push(slug);
+    const [{ id: tenantId }] = await lib.db.insert(lib.t.tenants).values({ name: "templates upgrade test" }).returning({ id: lib.t.tenants.id });
+    tenants.push(tenantId);
+    const { save: _, ...answers } = AINA_ANSWERS;
+    const made = await lib.setupTemplate(tenantId, slug, { answers: { ...answers, keep: 20 }, clientKey: `upgrade-${randomUUID()}` }, { today: TODAY });
+    assert.ok(made.ok, JSON.stringify(made));
+    const [{ id: appId }] = await lib.withTenant(tenantId, (tx) =>
+      tx.select({ id: lib.t.apps.id }).from(lib.t.apps).where(lib.and(lib.eq(lib.t.apps.tenantId, tenantId), lib.eq(lib.t.apps.slug, made.slug))),
+    );
+    const planRows = () =>
+      lib.withTenant(tenantId, async (tx) => {
+        const [plan] = await tx.select().from(lib.t.collections).where(lib.and(lib.eq(lib.t.collections.appId, appId), lib.eq(lib.t.collections.key, "plan")));
+        return {
+          rows: (await tx.select().from(lib.t.records).where(lib.eq(lib.t.records.collectionId, plan.id))).map((r) => r.data),
+          fields: (await tx.select().from(lib.t.fields).where(lib.eq(lib.t.fields.collectionId, plan.id))).map((f) => [f.key, f.type]).sort(),
+        };
+      });
+    assert.deepEqual(await planRows(), { rows: [{ from: "2026-10-25", keep: 20 }], fields: [["from", "date"], ["keep", "number"]] });
+    const before = await snapshot(tenantId, appId);
+    assert.equal(before.app.templateRevision, 9);
+
+    assert.deepEqual(await lib.upgradeTemplateApps(slug, EXPENSES_V2, { log: false }), [appId]);
+
+    const after = await snapshot(tenantId, appId);
+    assert.equal(after.app.templateRevision, 10);
+    // The share stays stored; the amount is 20% of the RM 1,270 left in the pay month it starts in (25 Oct – 24 Nov).
+    assert.deepEqual(await planRows(), {
+      rows: [{ from: "2026-10-25", keep: 20, save: 254 }],
+      fields: [["from", "date"], ["keep", "number"], ["save", "currency"]],
+    });
+    // The cards both revisions have keep their ids; Spending breakdown is new, after Salary breakdown.
+    const idOf = (snap: typeof before, key: string) => snap.components.find((c) => c.config.key === key)?.id;
+    for (const key of ["pay_month", "daily_spending", "calendar", "salary_breakdown"]) assert.equal(idOf(after, key), idOf(before, key), key);
+    assert.equal(idOf(before, "spending_breakdown"), undefined);
+    assert.deepEqual(
+      after.components.map((c) => c.title),
+      EXPENSES_V2.components.map((c) => c.title),
+    );
+    // The figures stand as they were: the same RM 254 saved this pay month.
+    const facts = (await lib.loadMoney(tenantId, made.slug, TODAY))!;
+    assert.deepEqual(facts.plan.map((p) => [p.from, p.save, p.keep]), [["2026-10-25", 25_400, 20]]);
+
+    // A second run finds nothing to do and changes nothing.
+    assert.deepEqual(await lib.upgradeTemplateApps(slug, EXPENSES_V2, { log: false }), []);
+    assert.deepEqual(await snapshot(tenantId, appId), after);
+    // The conversion on its own, run again, leaves a row with an amount alone.
+    assert.equal(await lib.withTenant(tenantId, (tx) => lib.planInRinggit(tx, tenantId, appId, TODAY), { actor: "app" }), 0);
+  });
+
+  test("a To-do adopted from revision 9 takes revision 10: the week in its Schedule card, Calendar over the month", async () => {
+    const slug = await lib.storelahRow(`test-upgrade-todo-r9-${randomUUID().slice(0, 8)}`, TODO_R9.TO_DO_SPEC);
+    slugs.push(slug);
+    const [{ id: tenantId }] = await lib.db.insert(lib.t.tenants).values({ name: "templates upgrade test" }).returning({ id: lib.t.tenants.id });
+    tenants.push(tenantId);
+    const adopted = await lib.adoptTemplate(tenantId, slug);
+    assert.ok(adopted.ok, JSON.stringify(adopted));
+    const [{ id: appId }] = await lib.withTenant(tenantId, (tx) =>
+      tx.select({ id: lib.t.apps.id }).from(lib.t.apps).where(lib.and(lib.eq(lib.t.apps.tenantId, tenantId), lib.eq(lib.t.apps.slug, adopted.value.slug))),
+    );
+    const before = await snapshot(tenantId, appId);
+    assert.equal(before.app.templateRevision, 9);
+
+    assert.deepEqual(await lib.upgradeTemplateApps(slug, TO_DO_SPEC, { log: false }), [appId]);
+
+    const after = await snapshot(tenantId, appId);
+    assert.equal(after.app.templateRevision, 10);
+    assert.deepEqual(after.components.map((c) => c.id), before.components.map((c) => c.id));
+    assert.deepEqual(after.components.map((c) => c.title), ["Schedule", "Calendar", "Add to Work", "Add to Personal"]);
+    assert.deepEqual(after.components[0].config, WEEK_CARD.config);
+    assert.deepEqual(after.records, before.records);
+    assert.deepEqual(await lib.upgradeTemplateApps(slug, TO_DO_SPEC, { log: false }), []);
   });
 });
