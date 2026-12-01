@@ -1501,9 +1501,8 @@ export const PREVIEW_BADGE = {
  * A row preview's card (board v110 `.sv81`, round 81: "make it white popup default"): no band. Its top row, 16 from the
  * card's top, holds the app's badge and Close (`.x-btn`: 32 square, 10 corners, the soft grey, an xmark of 16 at 2 in
  * ink-2), and stays put while the rest scrolls; 10 under it the title. Its foot (`.sv-foot`), 18 under the rest: two
- * equal buttons 8 apart, each the app's default grey button (`.sv-b`, the empty states' `.es-btn`): 44 high, 14
- * corners, 16 in (12 before an icon), an 18 icon 6 before Medium 16/22 words in ink. Editing, Done is the one filled in
- * the brand blue with white SemiBold words, at 45% while a rule breaks; recording, Edit by voice is too (`.sv-vmic.rec`).
+ * equal buttons 8 apart (`footButton`), each the app's default grey button (`.sv-b`: ui/Button.tsx `soft`). Editing,
+ * Done is the one filled in the brand blue (`brand`, SemiBold); recording, Edit by voice is too (`.sv-vmic.rec`).
  */
 export const PREVIEW_CARD = {
   top: 16,
@@ -1515,7 +1514,9 @@ export const PREVIEW_CARD = {
    * isn't cut off, and 8 outside.
    */
   overFoot: { inScroll: 10, out: 8 },
-  foot: { gap: 8, height: 44, radius: RADII.md, padX: 16, padIcon: 12, icon: 18, iconGap: 6, off: 0.45 },
+  foot: { gap: 8 },
+  /** Each foot button's style: an equal share of the foot. */
+  footButton: { flex: 1, minWidth: 0 },
   /** A to-do's tick once ticked: white on To-do's orange (TICK_FILL). */
   tickInk: "#ffffff",
 } as const;

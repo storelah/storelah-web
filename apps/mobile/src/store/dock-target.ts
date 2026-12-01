@@ -9,7 +9,7 @@ type DockTarget = {
   /** The open app's id, or null for "no app in particular". */
   appId: string | null;
   /**
-   * The entry the next recording changes (a preview's "Change by voice", round 76), or null: set by the preview's mic
+   * The entry the next recording changes (a preview's "Edit by voice", round 76), or null: set by the preview's mic
    * just before it starts the dock's recording, read once as the recording starts, and cleared as it ends.
    */
   change: string | null;

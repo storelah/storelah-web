@@ -23,6 +23,7 @@ import { useCurrency } from "@/lib/currency";
 import type { TableRow } from "@/lib/api/queries/rows";
 import type { Collection } from "@/renderer/views";
 import { TickGlyph } from "@/renderer/tree/icons";
+import { Button } from "@/ui/Button";
 import { useFloatCard } from "@/ui/FloatCard";
 import { PickMenu, type PickOption, type WindowRect } from "@/ui/Menu";
 import { Text } from "@/ui/Text";
@@ -38,7 +39,6 @@ import {
 } from "@/ui/tokens";
 
 import type { ViewLine } from "./preview";
-import { PreviewButton } from "./PreviewButton";
 import type { EntryForm } from "./RowDrawer";
 import { MoreButton, MoreLines, PreviewFoot, PreviewTop } from "./RowPreview";
 
@@ -328,8 +328,11 @@ export function InPlaceEdit({
       contentContainerStyle={styles.body}
       bounces={false}
       keyboardShouldPersistTaps="handled"
+      // A drag puts the keyboard away, as setup's screens do: neither the dimmed page nor a swipe closes this card.
+      keyboardDismissMode="on-drag"
       onScroll={card ? (e) => card.scrollY.set(e.nativeEvent.contentOffset.y) : undefined}
       scrollEventThrottle={16}
+      testID="row-edit-scroll"
     >
       <View style={styles.head}>
         {view.tick ? (
@@ -462,13 +465,21 @@ export function InPlaceEdit({
       <PreviewTop app={app} templateSlug={templateSlug} heading={`${add.editTitle}, ${app}`} testID="row-edit" />
       {card ? <GestureDetector gesture={card.scroll}>{body}</GestureDetector> : body}
       <PreviewFoot>
-        <PreviewButton words="Cancel" onPress={onCancel} testID="row-drawer-close" />
-        <PreviewButton
-          words="Done"
-          variant="done"
+        <Button
+          label="Cancel"
+          variant="soft"
+          onPress={onCancel}
+          style={PREVIEW_CARD.footButton}
+          testID="row-drawer-close"
+        />
+        <Button
+          label="Done"
+          variant="brand"
+          strong
           disabled={!!broken}
-          busy={busy}
+          loading={busy}
           onPress={() => void save()}
+          style={PREVIEW_CARD.footButton}
           testID="row-save"
         />
       </PreviewFoot>

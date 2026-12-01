@@ -8,7 +8,7 @@
 // is a drawer from the bottom.
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react-native";
-import { StyleSheet } from "react-native";
+import { Dimensions, Keyboard, StyleSheet, type KeyboardEvent } from "react-native";
 import { State } from "react-native-gesture-handler";
 import { fireGestureHandler, getByGestureTestId } from "react-native-gesture-handler/jest-utils";
 import { SafeAreaProvider } from "react-native-safe-area-context";
@@ -394,6 +394,34 @@ test("editing keeps the card (round 81): its badge alone on top, where it was, r
   expect(screen.getByTestId("row-save")).toHaveStyle({ backgroundColor: THEME.light.brand });
   // Delete in red words, just above the foot.
   expect(screen.getByTestId("row-delete")).toBeTruthy();
+});
+
+test("editing with the keyboard up: the card rises clear of it, Cancel and Done stay under the scroll, a drag puts it away", async () => {
+  const listeners: Record<string, ((e: KeyboardEvent) => void)[]> = {};
+  jest.spyOn(Keyboard, "addListener").mockImplementation(((event: string, cb: (e: KeyboardEvent) => void) => {
+    (listeners[event] ??= []).push(cb);
+    return { remove: jest.fn() };
+  }) as unknown as typeof Keyboard.addListener);
+  try {
+    draw("personal", { kind: "row", id: "p1" });
+    await edit();
+    const room = () => StyleSheet.flatten(screen.getByTestId("row-sheet-frame").props.style).paddingBottom;
+    expect(room()).toBe(150);
+    fireEvent(screen.getByTestId("row-notes"), "focus");
+    // A 6.3" phone's keyboard with its suggestions: 336 up from the screen's foot.
+    const screenY = Dimensions.get("window").height - 336;
+    await act(async () => {
+      for (const cb of listeners.keyboardWillChangeFrame ?? [])
+        cb({ duration: 250, easing: "keyboard", endCoordinates: { screenX: 0, screenY, width: 402, height: 336 } });
+    });
+    expect(room()).toBe(336 + 16);
+    // The foot is outside what scrolls: the card's room ends above the keyboard, and it keeps Done there.
+    expect(within(screen.getByTestId("row-edit-scroll")).queryByTestId("row-save")).toBeNull();
+    expect(screen.getByTestId("row-save")).toBeOnTheScreen();
+    expect(screen.getByTestId("row-edit-scroll")).toHaveProp("keyboardDismissMode", "on-drag");
+  } finally {
+    jest.restoreAllMocks();
+  }
 });
 
 test("a to-do shows its list and priority as badges; one undated shows no due date; one late says Overdue in red", async () => {
