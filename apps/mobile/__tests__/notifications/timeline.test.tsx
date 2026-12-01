@@ -412,6 +412,33 @@ describe("Today", () => {
     expect(mockPush).toHaveBeenCalledWith(LINKS.record("todo", "work", "fix-login"));
   });
 
+  it("opens a coming commitment in the shared preview card: Expenses' badge and Close, its name and amount, its day, start and end, no foot", async () => {
+    show();
+    await waitFor(() => expect(cards().length).toBeGreaterThan(0));
+    await act(async () => fireEvent.press(tab("up")));
+    await screen.findByTestId("notifications-day-2026-11-20");
+    await act(async () => fireEvent.press(screen.getAllByTestId(/^reminder-card-finance:commitment:netflix:/)[0]));
+    // The card over the list (board v111 `SHEETS["n-commit"]`), never the app's page.
+    expect(await screen.findByTestId("commitment-preview")).toBeOnTheScreen();
+    expect(mockPush).not.toHaveBeenCalled();
+    expect(screen.getByRole("header", { name: "Expenses" })).toBeOnTheScreen();
+    expect(screen.getByTestId("commitment-preview-title")).toHaveTextContent("Netflix");
+    expect(screen.getByTestId("commitment-preview-amount")).toHaveTextContent("RM 55.00");
+    const badges = within(screen.getByTestId("commitment-preview-badges"));
+    expect(badges.getAllByText(/./).map((t) => t.props.children)).toEqual([
+      "Day 20 each month",
+      "From Jan 2026",
+      "Ongoing",
+    ]);
+    // It changes through Settings: no Edit, no voice, no foot, and nothing under View info.
+    expect(screen.queryByRole("button", { name: "Edit" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Edit by voice" })).toBeNull();
+    expect(screen.queryByText("View info")).toBeNull();
+    // Its Close closes it, as every preview's.
+    fireEvent.press(screen.getByTestId("commitment-preview-close"));
+    await waitFor(() => expect(screen.queryByTestId("commitment-preview")).toBeNull());
+  });
+
   it("a to-do whose app did not load opens its entry's sheet, and the app landing later brings no preview up", async () => {
     const rows = globalThis.fetch;
     globalThis.fetch = jest.fn(async (input: RequestInfo | URL, init?: RequestInit) => {

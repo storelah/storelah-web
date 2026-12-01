@@ -48,6 +48,8 @@ export type ReminderCard = {
   note: string | null;
   /** What Done ticks off; null when there's nothing to tick. */
   tick: UpNextTick | null;
+  /** A Coming up commitment's row in its app's facts, for its preview (board `SHEETS["n-commit"]`); else null. */
+  commitment: string | null;
   kind: ReminderKind;
 };
 
@@ -169,6 +171,7 @@ export function todayCards(
         status: true,
         note: null,
         tick: null,
+        commitment: null,
         kind: "money",
       };
     if (!x.tick)
@@ -182,6 +185,7 @@ export function todayCards(
         status: false,
         note: null,
         tick: null,
+        commitment: null,
         kind: "commitment",
       };
     const row = byId.get(x.tick.recordId);
@@ -199,6 +203,7 @@ export function todayCards(
       status: false,
       note: row?.note || null,
       tick: x.tick,
+      commitment: null,
       kind: "todo",
     };
   });
@@ -246,6 +251,7 @@ export function upCards(
         status: false,
         note: r.note || null,
         tick: r.tick,
+        commitment: null,
         kind: "todo",
       });
     }
@@ -264,6 +270,7 @@ export function upCards(
         status: false,
         note: null,
         tick: null,
+        commitment: row.id,
         kind: "commitment",
       });
   return out;

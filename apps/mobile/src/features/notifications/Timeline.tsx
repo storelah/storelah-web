@@ -10,8 +10,9 @@
 // small dot. A date with nothing on it draws neither.
 //
 // A card opens what it's about: a to-do its preview (the drawer over the list in its app's look once its app is read;
-// its record sheet when the table keeps no drawer or the app does not load), a money figure or a commitment its app's
-// page (there's no commitment preview yet). It swipes left, or is held, to show
+// its record sheet when the table keeps no drawer or the app does not load), a Coming up commitment its preview (board
+// v111 `SHEETS["n-commit"]`, features/record/CommitmentPreview.tsx), a money figure (and Today's commitment, which
+// comes from Home's line with no row to read) its app's page. It swipes left, or is held, to show
 // Later and Done (./SwipeRow.tsx): every Today card has both, a Coming up to-do Done only (Later hides an item from
 // Home's feed, which a future to-do isn't in), a commitment neither (it changes through Settings).
 //
@@ -64,6 +65,7 @@ import { tableDataOf } from "@storelah/shared/templates/data-view";
 import { homeEntries } from "@/features/home/today";
 import { listsTodos, useTickDue } from "@/features/home/up-next";
 import { FlowToast, useFlowToast } from "@/features/numbers/FlowToast";
+import { CommitmentPreview, type CommitmentApp } from "@/features/record/CommitmentPreview";
 import { EntryDrawer } from "@/features/record/RowDrawer";
 import { appBundleQuery, useAppBundle, useApps } from "@/lib/api/queries/apps";
 import { LINKS } from "@/lib/links";
@@ -304,6 +306,7 @@ export function Timeline({ header, bottomInset = 0 }: { header?: ReactElement; b
 
   // ---- Opening a card ------------------------------------------------------------------------------------------------
   const [preview, setPreview] = useState<Preview | null>(null);
+  const [commitment, setCommitment] = useState<{ app: CommitmentApp; id: string } | null>(null);
   const bundle = useAppBundle(preview?.slug ?? "");
   const client = useQueryClient();
   // The to-do last tapped, while its app's bundle is read: a later tap takes over from it.
@@ -316,6 +319,11 @@ export function Timeline({ header, bottomInset = 0 }: { header?: ReactElement; b
         return;
       }
       asked.current = null;
+      if (card.commitment) {
+        const app = { slug: card.appSlug, name: card.appName, templateSlug: card.templateSlug };
+        setCommitment({ app, id: card.commitment });
+        return;
+      }
       const app = apps?.find((a: App) => a.slug === card.appSlug);
       const table = card.tick && app?.collections.find((c) => c.id === card.tick?.collectionId)?.key;
       if (card.kind !== "todo" || !card.tick || !app || !table) {
@@ -588,6 +596,9 @@ export function Timeline({ header, bottomInset = 0 }: { header?: ReactElement; b
             onClose={() => setPreview(null)}
           />
         </LookProvider>
+      ) : null}
+      {commitment ? (
+        <CommitmentPreview app={commitment.app} id={commitment.id} onClose={() => setCommitment(null)} />
       ) : null}
     </PortalScope>
   );
