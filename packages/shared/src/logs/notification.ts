@@ -15,7 +15,7 @@
  *  - discarded: the person chose not to save it, a muted mark and "Discarded", under "Unsaved" for the same reason. A
  *    capture that meant to change something already saved reads the same way, "Nothing changed": the mic only adds.
  */
-import { captureOutcome, heldReason, repeatsHold, type CaptureLike } from "../capture/held-reason";
+import { captureOutcome, changedEntry, heldReason, repeatsHold, type CaptureLike } from "../capture/held-reason";
 import { senText } from "../money/currency";
 
 export type NotificationState = "filed" | "working" | "needs" | "failed" | "discarded";
@@ -87,7 +87,8 @@ export function notificationOf(c: NotificationSubject): NotificationLine {
   switch (c.status) {
     case "saved":
     case "confirmed":
-      if (captureOutcome({ status: c.status, decision: c.decision }) === "changed") return line(c.appName, "filed", NOTIFICATION_STATUS.changed);
+      // A change names the app it changed (it keeps no table of its own: the capture added nothing).
+      if (captureOutcome({ status: c.status, decision: c.decision }) === "changed") return line(c.appName || changedEntry({ decision: c.decision })?.app || null, "filed", NOTIFICATION_STATUS.changed);
       return c.appName ? line(c.appName, "filed", "") : line(null, "filed", NOTIFICATION_STATUS.saved);
     case "processing":
       // Once its app is known (it is being filled in there), it already names that app.

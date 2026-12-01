@@ -176,7 +176,11 @@ export function DockProvider({ recorder: given, children }: { recorder?: DockRec
     const recordId = changing.current;
     changing.current = null;
     useDockTargetStore.setState({ changing: null });
-    void rec.finish(effect === "send", recordingFor.current, recordId).catch((e: unknown) => {
+    const send = effect === "send";
+    const finished = recordId
+      ? rec.finish(send, recordingFor.current, recordId)
+      : rec.finish(send, recordingFor.current);
+    void finished.catch((e: unknown) => {
       const message = e instanceof Error ? e.message : "the recording was lost";
       haptic.error();
       useDockStore.getState().dispatch({ type: "micFailed", message: `Couldn't save: ${message}` });

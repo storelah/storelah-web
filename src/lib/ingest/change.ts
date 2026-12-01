@@ -52,7 +52,8 @@ export function changeRequest(
   const props: Record<string, unknown> = {};
   for (const f of fields) {
     const choices = f.type === "select" ? (f.options.choices ?? []).map((c) => c.value) : [];
-    const base = f.type === "number" || f.type === "currency" ? { type: "number" } : choices.length ? { enum: choices } : { type: "string" };
+    // null is allowed (a model that leaves a field null means no change to it; changedValues drops it).
+    const base = f.type === "number" || f.type === "currency" ? { type: ["number", "null"] } : choices.length ? { enum: [...choices, null] } : { type: ["string", "null"] };
     props[f.key] = { ...base, description: `${f.label}. ${f.description}` };
   }
   const schema = {

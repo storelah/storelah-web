@@ -75,7 +75,7 @@ import {
 import { lastTable, rememberLastTable } from "@/lib/ingest/schema-cache";
 import type { ParsedValues } from "@/lib/ingest/types";
 import { putObject } from "@/lib/storage/s3";
-import { CHANGE_LOCKED, CHANGE_REFUSED, CHECK_AMOUNTS, NO_PLACE_ERROR, ONLY_PLACE_ERROR, repeatsQuestion, UNFILLED_PREFIX, type ChangedEntry, type ChangeRefusal, type Unfilled } from "@/lib/held-reason";
+import { CHANGE_LOCKED, CHANGE_REFUSED, CHECK_AMOUNTS, EDIT_REFUSED, NO_PLACE_ERROR, ONLY_PLACE_ERROR, repeatsQuestion, UNFILLED_PREFIX, type ChangedEntry, type ChangeRefusal, type Unfilled } from "@/lib/held-reason";
 import { CHANGE_HISTORY_DAYS, CHANGE_HISTORY_MAX, CHANGE_LOOKUP_DAYS, changeable, changedValues, changeRequest, PICK_MAX, PICK_PER_TABLE, pickedEntry, pickRequest, type EntryCandidate } from "@/lib/ingest/change";
 import { repeatsAlready } from "@/lib/money/repeats";
 import { STT_FAILED_MESSAGE, SttFailedError, sttUsesVocabulary, transcribe, type Transcription } from "./asr";
@@ -869,6 +869,11 @@ async function runCaptureInner(input: CaptureInput): Promise<CaptureResult> {
   // the newest of several), then CHANGE changes its values as a preview's mic does (changeEntry). Values only: done and
   // delete are refused in words. Nothing found: refused in words, nothing written.
   if (decision.editIntent >= cfg.editRefuseAt) {
+    // An AI client's log_entry still only adds (it has update_entry): refused in words, nothing written, as before.
+    if (input.source) {
+      decisionJson.editRefused = { p: Math.round(decision.editIntent * 100) / 100 };
+      return { capture: await finish(draft, { ...base(), status: "failed", decision: decisionJson, confidence: decision.targetConfidence, error: EDIT_REFUSED }) };
+    }
     decisionJson.changeIntent = { p: Math.round(decision.editIntent * 100) / 100 };
     const found = await findEntry(input.tenantId, transcript, all, decision.scores.slice(0, 2).map((x) => apps.flatMap((a) => a.tables).find((tb) => tb.key === x.tableKey)?.col.id).filter((id): id is string => !!id), span);
     if (!found) return { capture: await finish(draft, { ...base(), status: "failed", decision: { ...decisionJson, changeRefused: { reason: "notFound" } }, confidence: decision.targetConfidence, error: CHANGE_REFUSED.notFound }) };
