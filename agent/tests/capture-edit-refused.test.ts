@@ -3,7 +3,8 @@
  * src/lib/ingest/change.ts). A preview's "Change by voice" carries its entry (recordId); the dock mic's change finds it
  * (DECIDE's `intent` question, then PICK among the person's recent entries, the newest of several). CHANGE reads only
  * the fields to change, values only (never done or delete); a new number the words never said is held back; the speech
- * writer applies it (a locked table's row is proposed, never written: `change_locked`). The capture ends saved with
+ * writer applies it (a locked table's row is proposed, never written: `change_locked`), and an upgraded Plan's old
+ * percent (`keep`) is never shown to the model, so a change of the plan sets its amount (`save`). The capture ends saved with
  * `decision.changed` and no table of its own, so memory never learns from it. An AI client's log_entry still only adds
  * (EDIT_REFUSED). An entry that adds is filed as before.
  *
@@ -86,6 +87,20 @@ test("PICK sees each candidate under a short key, and only keys from its list ar
   assert.equal(change.pickedEntry(cands, []), null);
 });
 
+test("an upgraded Plan's old percent (`keep`) is never shown to CHANGE or PICK; other tables keep every field", async () => {
+  const { modelFields } = await import("@/lib/money/store");
+  const engine = { kind: "pay_month_money", tables: { spending: "spending", moneyIn: "income", commitments: "commitments", plan: "plan" } };
+  const fields = [field("from", "date"), field("keep", "number"), field("save", "currency")];
+  const plan = { key: "plan", app: { config: { engine } }, fields };
+  assert.deepEqual(modelFields(plan).map((f) => f.key), ["from", "save"]);
+  // Only the engine's plan: a table of another key, or an app with no engine, is shown whole.
+  assert.deepEqual(modelFields({ ...plan, key: "commitments" }).map((f) => f.key), ["from", "keep", "save"]);
+  assert.deepEqual(modelFields({ ...plan, app: { config: {} } }).map((f) => f.key), ["from", "keep", "save"]);
+  const req = change.pickRequest([{ id: "p", collectionId: "c", table: "Plan", app: "Expenses", createdAt: new Date("2026-10-25T01:00:00Z"), data: { from: "2026-10-25", keep: 20, save: 510 }, fields: modelFields(plan) }], "save 600 a month");
+  assert.match(req.prompt, /- e1: Expenses › Plan, added 2026-10-25: From: 2026-10-25; Save: 510/);
+  assert.doesNotMatch(req.prompt, /keep/i);
+});
+
 describe("runCapture: changing an entry by voice (database)", { skip }, () => {
   type Lib = Awaited<ReturnType<typeof load>>;
   async function load() {
@@ -106,10 +121,13 @@ describe("runCapture: changing an entry by voice (database)", { skip }, () => {
   let coffeeId: string;
   let rentId: string;
   let salaryId: string;
+  let planTableId: string;
+  let planRowId: string;
   type Models = Lib["pipeline"]["captureModels"];
   let real: Models;
   let extracted = 0;
   let picked: string[] = [];
+  let changeFields: string[] = [];
 
   before(async () => {
     lib = await load();
@@ -137,6 +155,21 @@ describe("runCapture: changing an entry by voice (database)", { skip }, () => {
       coffeeId = coffee.id;
       salaryId = salary.id;
       rentId = rent.id;
+      // An Expenses app upgraded to revision 10: its locked Plan keeps the old share (`keep`, percent) beside `save`.
+      const engine = { kind: "pay_month_money", tables: { spending: "spending", moneyIn: "income", commitments: "commitments", plan: "plan" } };
+      const [exp] = await tx.insert(t.apps).values({ tenantId, slug: `expenses-${randomUUID().slice(0, 8)}`, name: "Expenses", prompt: "expenses", config: { engine } }).returning({ id: t.apps.id });
+      const [plan] = await tx
+        .insert(t.collections)
+        .values({ tenantId, appId: exp.id, key: "plan", label: "Plan", description: "How much to save each month, from a pay month on.", writePolicy: "locked", schemaLocked: true })
+        .returning({ id: t.collections.id });
+      planTableId = plan.id;
+      await tx.insert(t.fields).values([
+        { tenantId, collectionId: plan.id, key: "from", label: "From", description: "The pay month it starts in", type: "date", position: 0 },
+        { tenantId, collectionId: plan.id, key: "keep", label: "Keep", description: "Share of what's left after commitments to keep, in percent", type: "number", position: 1 },
+        { tenantId, collectionId: plan.id, key: "save", label: "Savings", description: "How much is saved each month, in ringgit", type: "currency", options: { currency: "MYR" }, position: 2 },
+      ]);
+      const [row] = await tx.insert(t.records).values({ tenantId, collectionId: plan.id, data: { from: "2026-10-25", keep: 20, save: 510 }, source: "app" }).returning({ id: t.records.id });
+      planRowId = row.id;
       // The app's own rows and its locked table are the app's to write (records_write_guard).
     }, { actor: "app" });
     lib.cache.invalidateTenantSchema(tenantId);
@@ -176,7 +209,10 @@ describe("runCapture: changing an entry by voice (database)", { skip }, () => {
       picked = candidates.map((c) => c.id);
       return { matches: matches() };
     };
-    models.change = async () => ({ changes });
+    models.change = async (_t, table) => {
+      changeFields = table.fields.map((f) => f.key);
+      return { changes };
+    };
     models.fieldContexts = async () => [];
   }
   const rowOf = async (id: string) => (await lib.withTenant(tenantId, (tx) => tx.select({ data: lib.t.records.data }).from(lib.t.records).where(lib.eq(lib.t.records.id, id))))[0]?.data as Record<string, unknown>;
@@ -232,6 +268,18 @@ describe("runCapture: changing an entry by voice (database)", { skip }, () => {
     assert.deepEqual([changed.applied, changed.after, changed.collectionId], [false, { amount: 900 }, lockedId]);
     assert.deepEqual(await rowOf(rentId), { what: "Rent", amount: 800 });
     assert.equal((await lib.jobs.captureView(tenantId, rent.id))!.outcome, "change_locked");
+  });
+
+  test("a spoken change of the plan sets its amount in ringgit, never the old percent", async () => {
+    // The model is never shown `keep`, so even an answer that names it changes only `save`.
+    stub(0, { save: 600, keep: 25 });
+    const plan = (await capture("save RM600 a month instead", { recordId: planRowId })).capture;
+    assert.equal(plan.status, "failed");
+    assert.deepEqual(changeFields, ["from", "save"]);
+    const changed = (plan.decision as { changed: Record<string, unknown> }).changed;
+    assert.deepEqual([changed.applied, changed.before, changed.after, changed.collectionId], [false, { save: 510 }, { save: 600 }, planTableId]);
+    assert.equal((await lib.jobs.captureView(tenantId, plan.id))!.outcome, "change_locked");
+    assert.deepEqual(await rowOf(planRowId), { from: "2026-10-25", keep: 20, save: 510 });
   });
 
   test("an AI client's log_entry still only adds; an entry that adds is filed as before", async () => {

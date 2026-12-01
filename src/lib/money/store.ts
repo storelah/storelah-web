@@ -54,6 +54,16 @@ export const MONEY_COLUMNS = {
   plan: { from: "from", save: "save", keep: "keep" },
 } as const;
 
+/**
+ * The fields of `table` a capture model is shown (CHANGE and PICK, src/lib/ai/pipeline.ts): all of them, except an
+ * upgraded Plan's `keep`. The plan counts in ringgit (`save`); `keep` is only the share a row from before held, still
+ * stored and described in percent, so a spoken change of the plan must never see it and can only set `save`.
+ */
+export function modelFields<F extends { key: string }>(table: { key: string; app: { config: unknown }; fields: F[] }): F[] {
+  if (engineOf(table.app.config)?.tables.plan !== table.key) return table.fields;
+  return table.fields.filter((f) => f.key !== MONEY_COLUMNS.plan.keep);
+}
+
 /** A money app, as a command or a read needs it. */
 export type MoneyApp = { tenantId: string; appId: string; tables: Record<EngineTable, string> };
 
