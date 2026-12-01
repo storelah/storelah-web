@@ -1098,13 +1098,13 @@ export function useArtInk(): ArtInk {
 
 /**
  * A calendar's fills in an app's look (`poc.html` v88 `.cd.sp1` to `.sp3`, `.ld1` to `.ld5`, `.cm i`; rounds 59 to 66):
- * the Heatmap's three steps of spending over the daily plan, each a fill with its number's ink; Activity's dots for
- * money in, commitments and spending; To-do's five steps of what's left. Expenses' cyans, To-do's oranges, the bright
- * blue for any other app. Keyed on the look itself (calendarInkOf), so no look gains a field.
+ * the Heatmap's four steps of spending over the daily plan (HEAT_LIGHT, HEAT_DARK), each a fill with its number's ink;
+ * Activity's dots for money in, commitments and spending; To-do's five steps of what's left, in its oranges. Keyed on
+ * the look itself (calendarInkOf), so no look gains a field.
  */
 export type CalendarStep = { fill: string; ink: string };
 export type CalendarInk = {
-  heat: readonly [CalendarStep, CalendarStep, CalendarStep];
+  heat: readonly [CalendarStep, CalendarStep, CalendarStep, CalendarStep];
   dots: { in: string; commit: string; spend: string };
   shade: readonly [CalendarStep, CalendarStep, CalendarStep, CalendarStep, CalendarStep];
   /** A key swatch's 1 pt inset ring. */
@@ -1127,8 +1127,28 @@ const TODO_SHADE_DARK = [
   step("#f76b15", "#121214"),
   step("#ffa057", "#121214"),
 ] as const;
-const BLUE_HEAT_LIGHT = [step("#8fb0ff", "#0a0a0a"), step("#4d82ff", "#0a0a0a"), step("#185aff", "#ffffff")] as const;
-const BLUE_HEAT_DARK = [step("#1d3f8f", "#ffffff"), step("#185aff", "#ffffff"), step("#4d82ff", "#121214")] as const;
+/**
+ * The Heatmap's four steps (round 80; the founder, 1 Dec: "light blue for light usage to medium blue and bright red if it
+ * went over ... minimal colour differences like how most uses it. Maybe have 3 shades of blue before hitting red"):
+ * Radix Colors' blue 5, 7 and 9 under the plan, then red 9 over it, from radix-ui/colors `src/light.ts` (`blue5:
+ * "#c2e5ff"`, `blue7: "#8ec8f6"`, `blue9: "#0090ff"`, `red9: "#e5484d"`) and `src/dark.ts` (`blueDark` `blue5:
+ * "#004074"`, `blue7: "#205d9e"`, `blue9: "#0090ff"`, `redDark` `red9: "#e5484d"`). Each number in the ink that passes
+ * 4.5:1 on its fill: the page's ink on the light steps; on blue 9 and red 9 white fails (3.26:1, 3.91:1), so the near
+ * black there, in both schemes (light 6.07:1 and 5.06:1; dark #121214 5.73:1 and 4.78:1). Dark's blue 5 and 7 take the
+ * dark page's ink (9.62:1, 6.12:1); light's blue 5 and 7 the ink (15.03:1, 11.07:1).
+ */
+const HEAT_LIGHT = [
+  step("#c2e5ff", "#0a0a0a"),
+  step("#8ec8f6", "#0a0a0a"),
+  step("#0090ff", "#0a0a0a"),
+  step("#e5484d", "#0a0a0a"),
+] as const;
+const HEAT_DARK = [
+  step("#004074", "#f4f4f5"),
+  step("#205d9e", "#f4f4f5"),
+  step("#0090ff", "#121214"),
+  step("#e5484d", "#121214"),
+] as const;
 const DOTS_LIGHT = { in: "#1a9150", commit: "#5b6472", spend: "#0891b2" } as const;
 const DOTS_DARK = { in: "#22a55a", commit: "#a1a1aa", spend: "#00b4d8" } as const;
 const RING_LIGHT = "rgba(0, 0, 0, 0.08)";
@@ -1136,13 +1156,13 @@ const RING_DARK = "rgba(255, 255, 255, 0.08)";
 
 export const EXPENSES_CALENDAR: Schemed<CalendarInk> = {
   light: {
-    heat: [step("#90e0ef", "#0a0a0a"), step("#00b4d8", "#0a0a0a"), step("#0077b6", "#ffffff")],
+    heat: HEAT_LIGHT,
     dots: DOTS_LIGHT,
     shade: TODO_SHADE_LIGHT,
     swatchRing: RING_LIGHT,
   },
   dark: {
-    heat: [step("#003459", "#ffffff"), step("#00587a", "#ffffff"), step("#0077b6", "#ffffff")],
+    heat: HEAT_DARK,
     dots: DOTS_DARK,
     shade: TODO_SHADE_DARK,
     swatchRing: RING_DARK,
@@ -1150,14 +1170,14 @@ export const EXPENSES_CALENDAR: Schemed<CalendarInk> = {
 };
 
 export const TODO_CALENDAR: Schemed<CalendarInk> = {
-  light: { heat: BLUE_HEAT_LIGHT, dots: DOTS_LIGHT, shade: TODO_SHADE_LIGHT, swatchRing: RING_LIGHT },
-  dark: { heat: BLUE_HEAT_DARK, dots: DOTS_DARK, shade: TODO_SHADE_DARK, swatchRing: RING_DARK },
+  light: { heat: HEAT_LIGHT, dots: DOTS_LIGHT, shade: TODO_SHADE_LIGHT, swatchRing: RING_LIGHT },
+  dark: { heat: HEAT_DARK, dots: DOTS_DARK, shade: TODO_SHADE_DARK, swatchRing: RING_DARK },
 };
 
-/** Every other app's: the board's "Bright blue" heat. */
+/** Every other app's: the same Heatmap steps. */
 export const BLUE_CALENDAR: Schemed<CalendarInk> = {
-  light: { heat: BLUE_HEAT_LIGHT, dots: DOTS_LIGHT, shade: TODO_SHADE_LIGHT, swatchRing: RING_LIGHT },
-  dark: { heat: BLUE_HEAT_DARK, dots: DOTS_DARK, shade: TODO_SHADE_DARK, swatchRing: RING_DARK },
+  light: { heat: HEAT_LIGHT, dots: DOTS_LIGHT, shade: TODO_SHADE_LIGHT, swatchRing: RING_LIGHT },
+  dark: { heat: HEAT_DARK, dots: DOTS_DARK, shade: TODO_SHADE_DARK, swatchRing: RING_DARK },
 };
 
 /** An app's calendar fills, by its look. */

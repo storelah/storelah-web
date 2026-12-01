@@ -47,16 +47,28 @@ export function monthCells(from: string, to: string): (string | null)[] {
 }
 
 /**
- * A day's step on Expenses' Heatmap (`poc.html` v88 calPage, HEAT_STEPS; the founder, 29 Nov: "Half / Full / Over
- * plan"): what was spent over the pay month's daily plan, rounded to 3 decimals, below `steps[0]` step 1, from it up to
- * and including `steps[1]` step 2, past it step 3. A plan of nothing or less makes any spending step 3. No spending, or
- * a day still to come, has no step (0).
+ * The Heatmap's four steps (board round 80, HEAT_STEPS; the founder, 1 Dec: "light blue for light usage to medium blue
+ * and bright red if it went over ... Maybe have 3 shades of blue before hitting red"): its breaks in the day's plan,
+ * keyed "< 33%", "33–66%", "66–100%", "> 100%". The phone draws revision 10's percent key (`heat.percent`) by these. The
+ * spec's own `steps` ([0.5, 1]) and `words` stay as they are for the builds before round 80, which draw three steps:
+ * its block's schema holds exactly two steps, so a longer list there would break them.
  */
-export function heatStep(spent: number, perDay: number, steps: readonly number[] = [0.5, 1], later = false): 0 | 1 | 2 | 3 {
+export const HEAT_CUTS: readonly number[] = [0.33, 0.66, 1];
+
+/**
+ * A day's step on Expenses' Heatmap (`poc.html` v88 calPage, HEAT_STEPS): what was spent over the pay month's daily
+ * plan, rounded to 3 decimals, against the ascending breaks `steps`: below the first step 1, from it up to and including
+ * the second step 2, and so on; past the last, over plan, the last step (`steps.length + 1`). A plan of nothing or less
+ * makes any spending the last step. No spending, or a day still to come, has no step (0). With round 78's [0.5, 1]
+ * that is "Half / Full / Over plan" (the founder, 29 Nov), 1 to 3; with HEAT_CUTS, 1 to 4.
+ */
+export function heatStep(spent: number, perDay: number, steps: readonly number[] = HEAT_CUTS, later = false): number {
   if (later || !(spent > 0)) return 0;
-  if (!(perDay > 0)) return 3;
+  if (!(perDay > 0)) return steps.length + 1;
   const ratio = Math.round((spent / perDay) * 1000) / 1000;
-  return ratio < (steps[0] ?? 0.5) ? 1 : ratio <= (steps[1] ?? 1) ? 2 : 3;
+  if (ratio < steps[0]) return 1;
+  const at = steps.findIndex((cut, i) => i > 0 && ratio <= cut);
+  return at < 0 ? steps.length + 1 : at + 1;
 }
 
 /** "73% of the daily plan", or "over the daily plan" with no plan to measure by (`poc.html` v88 calPage's label). */
@@ -67,13 +79,13 @@ export function heatWords(spent: number, perDay: number): string {
 const pct = (x: number) => `${Math.round(x * 100)}%`;
 
 /**
- * The Heatmap key's words for its two steps, in percentages of the daily plan (board round 78, heatKey): "< 50%",
- * "50–100%", "> 100%" for 0.5 and 1.
+ * The Heatmap key's words for its breaks, one more than there are, in percentages of the daily plan (board round 78,
+ * heatKey): "< 50%", "50–100%", "> 100%" for 0.5 and 1; "< 33%", "33–66%", "66–100%", "> 100%" for HEAT_CUTS.
  */
-export const heatKeyWords = (steps: readonly [number, number] | readonly number[]): [string, string, string] => [
+export const heatKeyWords = (steps: readonly number[]): string[] => [
   `< ${pct(steps[0])}`,
-  `${Math.round(steps[0] * 100)}–${pct(steps[1])}`,
-  `> ${pct(steps[1])}`,
+  ...steps.slice(1).map((cut, i) => `${Math.round(steps[i] * 100)}–${pct(cut)}`),
+  `> ${pct(steps[steps.length - 1])}`,
 ];
 
 /** To-do's month shading (`poc.html` v88 tdMonthPage, `ld1` to `ld5`): how many to-dos are left on a date, 1 to 5 or more; 0 for none. */

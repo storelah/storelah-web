@@ -316,6 +316,8 @@ export const CALENDAR = {
                   weekdays: "plain",
                   view: "calView",
                   // Revision 10 (board round 78, heatKey): the key in percentages of the steps; `words` for an older build.
+                  // From round 80 the phone draws this percent key in four steps (render/calendar.ts HEAT_CUTS), and these
+                  // `steps` are the builds' before it.
                   heat: { per: "$page.perDay", steps: [0.5, 1], label: "Spent of daily plan:", words: ["Under half", "Half to full", "Over plan"], percent: true },
                   key: [
                     { label: "Money in", tone: "in", sign: "plus" },
