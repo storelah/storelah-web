@@ -660,7 +660,7 @@ export const BLOCKS: readonly BlockEntry[] = [
   },
   /**
    * Words and soft buttons as one sentence, wrapping as one row, then lines of their own under it (`poc.html` v69
-   * pmSum: "This cycle [25th Oct – 24th Nov] you've spent [RM 806]." over "RM 118 over plan so far."). On Home a chip
+   * pmSum: "This cycle [25th Oct – 24th Nov] you've spent [RM 806]." over "RM 108 over plan so far."). On Home a chip
    * opens the app page.
    */
   { name: "sentence", since: 5, schema: block({ parts: Type.Array(SentencePart, { minItems: 1, maxItems: 12 }) }) },

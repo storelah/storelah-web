@@ -406,7 +406,7 @@ Everything below is drawn on mobile, except that `taskRows` has only its schema 
 
 | Where | Element | Block or fixed |
 | --- | --- | --- |
-| Pay month | "This cycle [25th Oct – 24th Nov] you've spent [RM 806]." over "RM 118 over plan so far." (revision 3) | `sentence`: parts with `chip`, `label`, `tap`, `stop` and `line`, revision 2's header as its `fallback` |
+| Pay month | "This cycle [25th Oct – 24th Nov] you've spent [RM 806]." over "RM 108 over plan so far." (revision 3) | `sentence`: parts with `chip`, `label`, `tap`, `stop` and `line`, revision 2's header as its `fallback` |
 | | Revision 2: "Pay month", **This November**, ⓘ, ‹ › of 32 px, the pill `25 Oct – 24 Nov ⌄` | `monthHeader` with `eyebrow`, `info`, `size: "page"` |
 | | Its drawer: name and dates, then its figures | `sheet` |
 | | Money in with the eye, Commitments, Spent, Saving planned, each with its note | `keyRows` with `note`, `eye` |
@@ -414,7 +414,7 @@ Everything below is drawn on mobile, except that `taskRows` has only its schema 
 | Today | "RM 21" and "left today" | `title`, `figure` |
 | Daily spending | Title and info icon | `title` |
 | | `RM 21 ~~RM 33~~ a day` | `figure` with `was` |
-| | "Why RM 21 a day" and its reasoning, two sentences with each figure a chip | `sheet`, `lines` with `style: "sentence"` (older builds: `reveal`) |
+| | "Why RM 22 a day" and its reasoning, two sentences with each figure a chip | `sheet`, `lines` with `style: "sentence"` (older builds: `reveal`) |
 | | Chart pager | `pager` |
 | | Columns, the planned zone, grey forecast bars, today's forecast behind it, Actual and Forecast, tips | `dayColumns` with `zone`, `forecast`, `futureCaption`, `legend` |
 | Calendar | "25 Oct – 24 Nov" (the year when it ends in another) on one row with ‹ › of 32 pt, then "Heatmap \| Activity" (revision 8) | `monthHeader` with `size: "title"`, `year`, `views` (a text state, `calView`; older builds: the plain row of `text`) |
@@ -724,7 +724,7 @@ counts as 0 in every figure and draws blank on Data and Home.
 | Rule | Test |
 | --- | --- |
 | Free to spend = `max(0, in − commitments) × (1 − keep)` | 3,300, 2,030, 20%: keep 254, free 1,016, 32.77 a day over 31 days |
-| Daily limit = `max(0, free − spent before today) ÷ days left`; left today = limit − spent today | 806 after 21 days: 210 over 10 days, RM 21 |
+| Daily limit = `max(0, free − spent before today) ÷ days left`; left today = limit − spent today | 796.50 before today: 219.50 over 10 days, RM 21.95; RM 9.50 today leaves RM 12.45 |
 | Kept = in − commitments − spent; the bar draws `max(0, kept)` | Aina's seed: Jul 330, Aug 210, Sep 630, Oct 300 |
 | Pay month runs whether or not money landed, named by the month it ends in | 28 Jun to 27 Jul is July; two pay months may share a name after a new day |
 | A missing day and "Last day" | 31st in February is its last day |

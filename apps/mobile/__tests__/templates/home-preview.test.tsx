@@ -58,16 +58,16 @@ const draw = (spec: TemplateSpec, slug: string, today: string) =>
 afterEach(() => act(() => setAppearance("system")));
 
 test("Expenses: the Shelf at half size, its poster saying what was spent today from the preview's facts", () => {
-  // Aina on 15 November has spent nothing yet today (revision 11, board round 84: "spent today").
+  // Aina on 15 November: Teh tarik and Chicken rice, the board's "RM 9.50 spent today" (revision 11, round 84).
   expect(previewPoster(EXPENSES, "personal-finance")).toMatchObject({
     name: "Expenses",
-    figure: "RM 0",
+    figure: "RM 9.50",
     caption: "spent today",
   });
   draw(EXPENSES, "personal-finance", TODAY);
   const phone = within(screen.getByTestId("template-phone-shelf", { includeHiddenElements: true }));
   const hidden = { includeHiddenElements: true };
-  expect(phone.getByTestId("home-poster-figure-personal-finance", hidden)).toHaveTextContent("RM 0");
+  expect(phone.getByTestId("home-poster-figure-personal-finance", hidden)).toHaveTextContent("RM 9.50");
   expect(phone.getByText("spent today", hidden)).toBeTruthy();
   expect(phone.getByText("Recently added", hidden)).toBeTruthy();
   // The Templates tile peeks in after it, and the dots follow.

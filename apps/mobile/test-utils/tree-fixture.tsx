@@ -121,7 +121,7 @@ export function monthDays(
   });
 }
 
-/** Aina's day, as `money.today` sends it. */
+/** Aina's day, as `money.today` sends it: the board's 15 Nov, RM 796.50 before today and RM 9.50 today. */
 export const NOW = {
   key: 7,
   daysLeft: 10,
@@ -131,18 +131,18 @@ export const NOW = {
   afterCommitments: 1270,
   free: 1016,
   perDay: 33,
-  limit: 21,
-  left: 21,
+  limit: 21.95,
+  left: 12.45,
   over: false,
   overBy: 0,
-  leftShare: 1,
-  spentBefore: 806,
-  spentToday: 0,
-  hasSpentToday: false,
+  leftShare: 12.45 / 21.95,
+  spentBefore: 796.5,
+  spentToday: 9.5,
+  hasSpentToday: true,
   pastIt: false,
   cutDown: true,
   onTrack: false,
-  overPlan: 118,
+  overPlan: 108,
 };
 
 const pageOf = (key: number, from: string, to: string, name: string, days: unknown[], extra: object = {}) => ({
@@ -194,7 +194,7 @@ export const TODAY_DATA = {
       "2026-11-24",
       "November",
       monthDays("2026-10-25", 31, "2026-11-15", { "2026-11-08": 38 }),
-      { title: "This November", forecast: 21 },
+      { title: "This November", forecast: 21.95 },
     ),
     "8": pageOf(8, "2026-11-25", "2026-12-24", "December", monthDays("2026-11-25", 30, "2026-11-15"), {
       forecast: 33,

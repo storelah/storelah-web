@@ -34,7 +34,7 @@ const MOVE_START = [{ do: "openSheet", sheet: "moveStart", pm: "$page.key" }];
 /**
  * The pay month above the cards, with no card of its own, as one sentence in To-do's summary type (board v93 pmSum,
  * rounds 52 and 61 to 65): "This pay month [25 Oct – 24 Nov] you've spent [RM 806]", then, this pay month only,
- * "You're on track" or "RM 118 over plan so far", with no full stops. The dates' chip moves its start; the amount's opens its figures in a sheet (SHEETS.pm). Months
+ * "You're on track" or "RM 108 over plan so far", with no full stops. The dates' chip moves its start; the amount's opens its figures in a sheet (SHEETS.pm). Months
  * move by the chart's or the calendar's swipe and the calendar's ‹ ›. First on Home, where either chip opens the page.
  * Older builds draw revision 2's header in its place, and leave the sheet out.
  */

@@ -33,7 +33,7 @@ const open = () => fireEvent.press(screen.getByTestId("say-accent"));
 test("one sentence: this pay month's dates and what was spent in chips, then how it stands against the plan", () => {
   draw();
   const sentence = screen.getByTestId("say");
-  expect(sentence).toHaveTextContent("This pay month25 Oct – 24 Novyou've spentRM 806RM 118 over plan so far");
+  expect(sentence).toHaveTextContent("This pay month25 Oct – 24 Novyou've spentRM 806RM 108 over plan so far");
   expect(screen.getByLabelText("25th October to 24th November, change the start")).toBeTruthy();
   // Both chips on the soft grey, radius 10; the amount's words in Expenses' ink.
   expect(screen.getByTestId("say-plain")).toHaveStyle({ backgroundColor: COLORS.surface, borderRadius: 10 });
@@ -69,7 +69,7 @@ test("on Home it says this pay month, and either chip opens the app page", () =>
   const openApp = jest.fn();
   drawCards([{ config: PAY_MONTH.config, data: { ...TODAY_DATA, now: NOW } }], undefined, true, openApp);
   expect(screen.getByTestId("say")).toHaveTextContent(
-    "This pay month25 Oct – 24 Novyou've spentRM 806RM 118 over plan so far",
+    "This pay month25 Oct – 24 Novyou've spentRM 806RM 108 over plan so far",
   );
   fireEvent.press(screen.getByTestId("say-plain"));
   fireEvent.press(screen.getByTestId("say-accent"));
@@ -89,7 +89,7 @@ test("the amount opens its figures in a sheet: each with its note, Money in behi
   expect(screen.getByTestId("key-Spent")).toHaveTextContent(/So far this pay monthRM 806/);
   expect(screen.getByTestId("key-Planned savings")).toHaveTextContent(/20% of what's left after commitmentsRM 254/);
   expect(screen.getByTestId("tile-Planned a day")).toHaveTextContent(/RM 33Spread over 31 days/);
-  expect(screen.getByTestId("tile-Now a day")).toHaveTextContent(/RM 21To stay on track/);
+  expect(screen.getByTestId("tile-Now a day")).toHaveTextContent(/RM 22To stay on track/);
   expect(screen.queryByTestId("tile-Spent a day")).toBeNull();
 });
 

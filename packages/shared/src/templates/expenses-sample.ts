@@ -54,8 +54,9 @@ const THIS_MONTH: [number, string, number, string][] = [
   [19, "Dinner at Nando's", 30, "food"],
   [20, "Nasi lemak", 8.5, "food"],
   [20, "Grab to the office", 14, "transport"],
-  [20, "Teh tarik", 2.8, "food"],
-  [20, "Chicken rice", 6.7, "food"],
+  // Today, 15 November (board round 40: "Spent today" shows a real figure; round 84's "RM 9.50 spent today").
+  [21, "Teh tarik", 2.8, "food"],
+  [21, "Chicken rice", 6.7, "food"],
 ];
 
 /** The four months before it (poc.html PAST): each month's spending by category. */
@@ -73,8 +74,8 @@ export type SpendingSample = { item: string; amount: number; category: string; d
 
 /** Two spends carry a note, so the field shows (`board-v60` SPEND_NOTES, round 44): by their day and what. */
 const SPEND_NOTES: Record<string, string> = {
-  "20|Chicken rice": "Lunch with Wei at the office canteen",
-  "20|Teh tarik": "Morning stop on the way in",
+  "21|Chicken rice": "Lunch with Wei at the office canteen",
+  "21|Teh tarik": "Morning stop on the way in",
 };
 
 /**

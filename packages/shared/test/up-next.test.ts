@@ -83,7 +83,7 @@ describe("Up next's order", () => {
       items.map((x) => [x.appName, x.title, x.badge, x.late]),
       [
         ["To-do", "Fix the login bug on Android", "Overdue since 13 Nov", true],
-        ["Expenses", "RM 118 over plan so far", "Now RM 21 a day", false],
+        ["Expenses", "RM 108 over plan so far", "Now RM 21.95 a day", false],
         ["To-do", "Review the pricing deck", "Today, 8 pm", false],
         ["Expenses", "Rent RM 750", "Leaves today", false],
       ],
@@ -174,7 +174,7 @@ describe("Up next's words", () => {
     const [plan] = moneyItems(money(n));
     assert.deepEqual(
       [plan.key, plan.title, plan.badge, plan.late],
-      ["finance:plan", "RM 118 over plan so far", "Now RM 21 a day", false],
+      ["finance:plan", "RM 108 over plan so far", "Now RM 21.95 a day", false],
     );
     assert.deepEqual(moneyItems(money(values({ onTrack: true, spentToday: 0 }))), []);
   });
@@ -326,7 +326,7 @@ describe("Home's messages (round 44)", () => {
       items.map((x) => [x.appSlug, x.title, x.meta]),
       [
         ["todo", "Fix the login bug on Android", "Overdue since 13 Nov"],
-        ["finance", "RM 118 over plan so far", "Plan"],
+        ["finance", "RM 108 over plan so far", "Plan"],
         ["todo", "Review the pricing deck", "Due today, 8 pm"],
         ["todo", "Buy milk", "Due today"],
         ["finance", "Rent RM 750", "Leaves today"],
@@ -358,7 +358,7 @@ describe("Home's messages (round 44)", () => {
       groups.map((g) => [g.appName, g.items.map((x) => x.title)]),
       [
         ["To-do", ["Fix the login bug on Android", "Review the pricing deck"]],
-        ["Expenses", ["RM 118 over plan so far", "Rent RM 750"]],
+        ["Expenses", ["RM 108 over plan so far", "Rent RM 750"]],
       ],
     );
   });

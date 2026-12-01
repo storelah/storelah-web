@@ -48,18 +48,20 @@ test("the daily limit, the sample's figures", () => {
   const n = today(aina());
   assert.equal(n.key, 4);
   assert.equal(n.firstMonth, false);
-  assert.equal(n.spentBefore, rm(806));
-  assert.equal(n.spentToday, 0);
+  // The board's sample: RM 806 this pay month, RM 9.50 of it today (Teh tarik and Chicken rice): "You've spent RM 796.50
+  // before today, so cut down to RM 22 a day to stay on track, and today's RM 9.50 leaves RM 12.45."
+  assert.equal(n.spentBefore, rm(796.5));
+  assert.equal(n.spentToday, rm(9.5));
   assert.equal(n.daysLeft, 10);
-  assert.equal(n.limit, rm(21));
-  assert.equal(n.left, rm(21));
+  assert.equal(n.limit, rm(21.95));
+  assert.equal(n.left, rm(12.45));
   assert.equal(n.over, false);
   assert.equal(n.overBy, 0);
-  assert.equal(n.leftShare, 1);
+  assert.equal(n.leftShare, rm(12.45) / rm(21.95));
   assert.equal(n.cutDown, true);
   assert.equal(n.pastIt, false);
   assert.equal(n.onTrack, false);
-  assert.deepEqual(reasoning(n), ["planned", "so", "so far", "cut down"]);
+  assert.deepEqual(reasoning(n), ["planned", "so", "before today", "cut down", "leaves"]);
 });
 
 test("every pay month's figures match the running prototype", () => {
@@ -96,9 +98,9 @@ test("a pay month's title, its forecast and what was spent a day, as its sheet a
   // The year shows when it isn't the pay month under way's: on 26 Dec that is January 2027's.
   const boxing = { ...facts, today: "2026-12-26" };
   assert.deepEqual([5, 6, 7].map((pm) => payMonth(boxing, pm).title), ["December 2026", "This January", "February"]);
-  // Passed: no forecast. Under way: today's Daily limit, RM 21. Later: what's planned a day.
+  // Passed: no forecast. Under way: today's Daily limit, RM 21.95. Later: what's planned a day.
   assert.equal(at(3).forecast, null);
-  assert.equal(at(4).forecast, rm(21));
+  assert.equal(at(4).forecast, rm(21.95));
   assert.equal(at(4).forecast, today(facts).limit);
   assert.equal(at(5).forecast, rm(33.87));
   assert.equal(at(5).forecast, at(5).perDay);
@@ -195,8 +197,8 @@ test("the daily limit each morning matches the running prototype", () => {
     [112, 31.86],
     [30, 25.69],
     [62, 25.33],
-    [32, 22],
-    [0, 21],
+    [22.5, 22],
+    [9.5, 21.95],
   ];
   const facts = aina();
   const month = payMonth(facts, 4);
@@ -207,7 +209,7 @@ test("the daily limit each morning matches the running prototype", () => {
     assert.equal(month.days[i].spent, rm(spent), date);
     assert.equal(month.days[i].limit, rm(limit), date);
   });
-  // Today's matches "RM 21 left today".
+  // Today's matches the poster's sheet: RM 9.50 spent today leaves RM 12.45 of RM 21.95.
   assert.equal(limitOn(facts, TODAY), today(facts).limit);
 });
 
@@ -422,7 +424,7 @@ test("money in, case 2: expected rows due today or earlier count, in any pay mon
     assert.equal(payMonth(behind, pm).free, payMonth(posted, pm).free, String(pm));
   }
   assert.equal(today(behind).limit, today(posted).limit);
-  assert.equal(today(behind).left, rm(21));
+  assert.equal(today(behind).left, rm(12.45));
 });
 
 test("money in, case 3: all expected rows count for pay months after the current one", () => {
@@ -433,14 +435,15 @@ test("money in, case 3: all expected rows count for pay months after the current
 });
 
 test("an expected row later in the current pay month shows, and doesn't count until it lands", () => {
-  // Payday 25, today 15 Nov, RM 806 spent, Tutoring RM 300 on the 20th: income 3,300, RM 21 a day until 20 Nov.
+  // Payday 25, today 15 Nov, RM 796.50 spent before today, Tutoring RM 300 on the 20th: income 3,300, RM 21.95 a day
+  // until 20 Nov.
   const facts = aina({ sources: [SALARY, TUTORING] });
   const month = payMonth(facts, 4);
   assert.equal(month.moneyIn, rm(3300));
   assert.equal(month.moneyInShown, rm(3600));
   assert.equal(month.free, rm(1016));
   assert.equal(today(facts).moneyIn, rm(3300));
-  assert.equal(today(facts).limit, rm(21));
+  assert.equal(today(facts).limit, rm(21.95));
   assert.deepEqual(
     month.days.find((d) => d.date === "2026-11-20")?.items.filter((i) => i.type === "in"),
     [
@@ -509,14 +512,14 @@ test("a row with no amount counts as 0", () => {
   const n = today(facts);
   assert.equal(n.moneyIn, rm(3300));
   assert.equal(n.commitments, rm(2030));
-  assert.equal(n.spentBefore, rm(806));
-  assert.equal(n.spentToday, 0);
-  assert.equal(n.hasSpentToday, false);
-  assert.equal(n.limit, rm(21));
+  // Today's row with no amount adds nothing to the RM 9.50 spent today.
+  assert.equal(n.spentBefore, rm(796.5));
+  assert.equal(n.spentToday, rm(9.5));
+  assert.equal(n.limit, rm(21.95));
   const month = payMonth(facts, 4);
   assert.equal(month.spent, rm(806));
   assert.equal(month.kept, rm(464));
-  assert.deepEqual(reasoning(n), ["planned", "so", "so far", "cut down"]);
+  assert.deepEqual(reasoning(n), ["planned", "so", "before today", "cut down", "leaves"]);
 });
 
 test("commitments: per name, the newest row started by each payment", () => {
@@ -630,7 +633,7 @@ test("moving a start recounts both months, as the prototype does", () => {
     [november.moneyIn, november.commitments, november.spent, november.kept, november.free],
     [rm(3300), rm(1730), rm(695), rm(875), rm(1256)],
   );
-  assert.equal(today(facts).limit, rm(56.1));
+  assert.equal(today(facts).limit, rm(57.05));
   // 25 Nov stays next.
   assert.equal(payMonth(facts, 5).from, "2026-11-25");
 });
@@ -664,8 +667,8 @@ test("a row before the first pay month counts in none", () => {
 test("a future-dated spend counts by its date, and not in today's limit", () => {
   const facts = aina({ spending: [...aina().spending, { date: "2026-11-20", amount: rm(10) }] });
   assert.equal(payMonth(facts, 4).spent, rm(816));
-  assert.equal(today(facts).limit, rm(21));
-  assert.equal(today(facts).spentBefore, rm(806));
+  assert.equal(today(facts).limit, rm(21.95));
+  assert.equal(today(facts).spentBefore, rm(796.5));
 });
 
 test("stopped: pay months run on with nothing coming in", () => {
@@ -771,10 +774,11 @@ test("the pay month's status: on track, or how far over the plan's pace so far, 
         ],
       }),
     );
-  // The sample: RM 806 before today, where the plan's pace after 21 days is RM 688.26: "RM 118 over plan so far".
+  // The sample: RM 796.50 before today, where the plan's pace after 21 days is RM 688.26: "RM 108 over plan so far",
+  // as the board's pay month sentence says.
   const sample = today(aina());
   assert.equal(sample.onTrack, false);
-  assert.equal(sample.overPlan, rm(118));
+  assert.equal(sample.overPlan, rm(108));
   // Today's own spending doesn't move it: the pace counts the days before today, as the daily limit does.
   assert.equal(spentSoFar(806, 45).overPlan, rm(118));
   // Ahead of the plan, or spending to it: on track, nothing over.
@@ -791,8 +795,8 @@ test("the pay month's status: on track, or how far over the plan's pace so far, 
   assert.equal(just.overPlan, rm(3));
   // Home's apps page: the days after today, "9 days to payday" on the 15th of a pay month ending on the 24th.
   assert.deepEqual([sample.daysLeft, sample.daysAfterToday], [10, 9]);
-  // As a share of the pace allowed before today (RM 688.26): 17% over, what a notification rule's 10% margin reads.
-  assert.equal(Math.round(sample.overPlanShare * 1000) / 1000, 0.171);
+  // As a share of the pace allowed before today (RM 688.26): 16% over, what a notification rule's 10% margin reads.
+  assert.equal(Math.round(sample.overPlanShare * 1000) / 1000, 0.157);
   assert.equal(spentSoFar(406).overPlanShare, 0);
   assert.ok(just.overPlanShare > 0 && just.overPlanShare < 0.01);
 });

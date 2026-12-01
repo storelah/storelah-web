@@ -1,4 +1,4 @@
-// `figure`: the big figure and its caption, "RM 21 left today" (`poc.html` `.dfig`), dotted when a tap explains it. Red,
+// `figure`: the big figure and its caption, "RM 22 a day" (`poc.html` `.dfig`), dotted when a tap explains it. Red,
 // with its other caption, once its over condition holds; below plan (`warnIf`, board round 77 `.dfig .v.warn`) it keeps
 // the page's ink over a 4 pt Radix yellow 9 underline, 6 under its baseline. With `was`, the figure it stands in for is
 // struck through beside it when the two read differently: "RM 21 ~~RM 33~~ a day". Round 60's sizes: 600 34/40, the

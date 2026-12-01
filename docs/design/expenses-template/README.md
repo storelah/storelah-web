@@ -142,7 +142,7 @@ These are the founder's rules, reached by rejecting what broke them.
 6. **One fact, once.** See `docs/design/design-system.md`. One exception: the calendar's rows repeat Salary breakdown's
    figures, because they are also the key to the calendar's marks.
 7. **Details on tap.** A dotted underline means there's more. Keep labels short.
-8. **Plain, consumer words, in sentence case.** "Add a spend", "Additional income", "Cut down to RM 21 a day to stay on
+8. **Plain, consumer words, in sentence case.** "Add a spend", "Additional income", "Cut down to RM 22 a day to stay on
    track". Numbers are real and relatable: a salary, a Myvi loan, money to Mum.
 9. **Smooth, native motion.** Things slide and ease; nothing jumps. Finger-following pagers, not re-rendered pages. A tap
    brings what it opened into view.
@@ -175,8 +175,8 @@ These are the founder's rules, reached by rejecting what broke them.
   rules, and each change posts a Notification and updates Last edited.
 
 Worked figures for the sample: salary RM 3,300, commitments RM 2,030, keep 20% (RM 254), free to spend RM 1,016, RM 33 a
-day over 31 days. RM 806 spent after 21 days leaves RM 210 over 10 days: **RM 21 left today**. Kept: Jul 330, Aug 210,
-Sep 630, Oct 300.
+day over 31 days. RM 796.50 spent before today leaves RM 219.50 over 10 days, RM 21.95 a day; RM 9.50 spent today (Teh
+tarik and Chicken rice) leaves **RM 12.45**, and RM 806 in all. Kept: Jul 330, Aug 210, Sep 630, Oct 300.
 
 ## Flow
 
@@ -306,20 +306,21 @@ cards together, from the first pay month to 6 ahead, and clears a picked day.
 The amount opens the month's drawer: its name and dates, then rows with a small note each: **Money in** ("Salary and anything
 extra", or "Expected on payday" ahead) behind the eye, **Commitments** ("Leave on their own dates"), **Spent** ("So far
 this pay month", "In October", "Nothing yet") and **Saving planned** ("20% of what's left after commitments"). Under
-them two tiles: "Planned a day" (RM 33, "Spread over 31 days") and "Now a day" (RM 21, "To stay on track"). A past
+them two tiles: "Planned a day" (RM 33, "Spread over 31 days") and "Now a day" (RM 22, "To stay on track"). A past
 month's second tile is "Spent a day" ("On average"); a month ahead shows only "Planned a day".
 
 **The Today card is gone** (round 51). Since round 81b the cards run Spending breakdown, Calendar, Salary breakdown,
 then Daily spending, last.
 
-**1. Daily spending.** Title with an info icon. `RM 21 ~~RM 33~~ a day`: today's Daily limit, with what was planned
+**1. Daily spending.** Title with an info icon. `RM 22 ~~RM 33~~ a day`: today's Daily limit, with what was planned
 struck through beside it only when the two round differently. The figure turns red once nothing is left. The icon
-opens a drawer, "Why RM 21 a day", with the short reasoning in her numbers as two sentences, their words 18/700 in the
+opens a drawer, "Why RM 22 a day", with the short reasoning in her numbers as two sentences, their words 18/700 in the
 ink (round 51), each figure a soft blue chip:
 
 > Your balance after commitments is **RM 1,270** and you save **RM 254** of it, so you can spend **RM 1,016** this month,
 > or **RM 33** a day.
-> You've spent **RM 806** so far, so cut down to **RM 21** a day to stay on track.
+> You've spent **RM 796.50** before today, so cut down to **RM 22** a day to stay on track, and today's **RM 9.50**
+> leaves **RM 12.45**.
 
 The second follows her situation: "so you can spend RM 61 a day and stay on track"; "past it, so nothing is left until
 payday"; with ", and today's RM 5 leaves RM 16" or ", and today's RM 45 puts you RM 24 over" after it, "before today"
@@ -330,8 +331,8 @@ soft line over a light area marks what was planned a day, behind the days up to 
 of today's bar (across the whole of a month passed). Days ahead have light grey
 forecast bars (round 59: `--fc` is the hairline grey, `--line`; dark `#34343a`) at what they may take (today's limit this month, the plan in a later one), and today's column draws its
 forecast bar behind what was spent. "Actual" and "Forecast" sit under this month's chart, "Forecast" alone under a later
-month's. Tips: `8 Nov / RM 38`; `15 Nov, today / Actual RM 0 / Forecast RM 21`; `20 Nov / Forecast RM 21 / To stay on
-track`.
+month's. Tips: `8 Nov / RM 38`; `15 Nov, today / Actual RM 9.50 / Forecast RM 22`; `20 Nov / Forecast RM 22 / To stay
+on track`.
 
 **2. Calendar** (rounds 59 and 61 to 64), on the one calendar spec it shares with To-do's month.
 
