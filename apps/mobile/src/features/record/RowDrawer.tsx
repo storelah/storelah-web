@@ -234,6 +234,18 @@ export function EntryDrawer({
   );
 }
 
+/** What a sheet says when what it opens did not load: why, and Try Again (a row's, a commitment's preview). */
+export function NotLoaded({ onRetry }: { onRetry: () => void }) {
+  return (
+    <Banner
+      tone="bad"
+      title="This did not load"
+      message="Check your connection, then try again."
+      action={{ label: "Try Again", onPress: onRetry }}
+    />
+  );
+}
+
 /**
  * A to-do's tick on its preview, written as the app's other ticks are (flagRule, donePatch, intent "tick"), so it shows
  * at once wherever the to-do is drawn; `onDone` hears it, and a refusal putting it back.
@@ -351,12 +363,7 @@ function RowSheet({
   if (!row || (locked && !facts)) {
     const failed = !!error || (locked && factsFailed);
     const why = failed ? (
-      <Banner
-        tone="bad"
-        title="This did not load"
-        message="Check your connection, then try again."
-        action={{ label: "Try Again", onPress: error ? retry : onRetry }}
-      />
+      <NotLoaded onRetry={error ? retry : onRetry} />
     ) : missing ? (
       <Hint text="This row is not here any more." center testID="row-drawer-missing" />
     ) : null;

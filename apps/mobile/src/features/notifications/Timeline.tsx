@@ -306,7 +306,7 @@ export function Timeline({ header, bottomInset = 0 }: { header?: ReactElement; b
 
   // ---- Opening a card ------------------------------------------------------------------------------------------------
   const [preview, setPreview] = useState<Preview | null>(null);
-  const [commitment, setCommitment] = useState<{ app: CommitmentApp; id: string } | null>(null);
+  const [commitment, setCommitment] = useState<{ app: CommitmentApp; id: string; name: string } | null>(null);
   const bundle = useAppBundle(preview?.slug ?? "");
   const client = useQueryClient();
   // The to-do last tapped, while its app's bundle is read: a later tap takes over from it.
@@ -321,7 +321,7 @@ export function Timeline({ header, bottomInset = 0 }: { header?: ReactElement; b
       asked.current = null;
       if (card.commitment) {
         const app = { slug: card.appSlug, name: card.appName, templateSlug: card.templateSlug };
-        setCommitment({ app, id: card.commitment });
+        setCommitment({ app, id: card.commitment, name: card.title });
         return;
       }
       const app = apps?.find((a: App) => a.slug === card.appSlug);
@@ -598,7 +598,12 @@ export function Timeline({ header, bottomInset = 0 }: { header?: ReactElement; b
         </LookProvider>
       ) : null}
       {commitment ? (
-        <CommitmentPreview app={commitment.app} id={commitment.id} onClose={() => setCommitment(null)} />
+        <CommitmentPreview
+          app={commitment.app}
+          id={commitment.id}
+          name={commitment.name}
+          onClose={() => setCommitment(null)}
+        />
       ) : null}
     </PortalScope>
   );
