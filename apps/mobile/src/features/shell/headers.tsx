@@ -1,13 +1,14 @@
-// Header buttons: Settings is the gear on Notifications (03-ARCHITECTURE.md), and the stacks pushed over the tabs
-// (Settings, Templates) lead with BackToTabs.
+// Header buttons: Notifications' Pick a day (board v103: no gear there, Settings is Home's profile button), and the
+// stacks pushed over the tabs (Settings, Templates) lead with BackToTabs.
 import { type NativeStackNavigationOptions, router, useRouter } from "expo-router";
-import { Platform, StyleSheet, View } from "react-native";
+import { Platform, StyleSheet } from "react-native";
+import Svg, { Path, Rect } from "react-native-svg";
 
 import { LINKS } from "@/lib/links";
 import { label } from "@/ui/copy";
 import { Icon, type IconName } from "@/ui/Icon";
 import { PressableScale } from "@/ui/Pressable";
-import { DARK_INK, HOME, TEXT } from "@/ui/tokens";
+import { DARK_INK, HOME, TEXT, useInk } from "@/ui/tokens";
 
 /**
  * A large title in the app's type (Notifications, Settings, Voice): the Large Title role, 34 pt (the system sets its
@@ -119,29 +120,56 @@ export const SETTINGS_HEADER: NativeStackNavigationOptions = {
 
 const openDayPicker = () => router.push("/pick-day");
 
-/** Android's two buttons on Notifications: Pick a day, then the gear (iOS draws the system's own, NOTIFICATIONS_HEADER). */
-export function NotificationsButtons() {
+/** The board's calendar (`I.cal`), 20 pt at 1.7 on its 24 grid, in `color`. */
+function CalendarGlyph({ color }: { color: string }) {
   return (
-    <View style={styles.row}>
-      <HeaderButton icon="calendar" label="Pick a day" onPress={openDayPicker} testID="pick-day-button" />
-      <SettingsButton />
-    </View>
+    <Svg
+      width={20}
+      height={20}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke={color}
+      strokeWidth={1.7}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <Rect x={3.5} y={5} width={17} height={15.5} rx={3.5} />
+      <Path d="M3.5 10h17M8 3v4M16 3v4" />
+    </Svg>
   );
 }
 
 /**
- * Notifications' header buttons (`board-v59` .n-top): "Pick a day" (the calendar, which opens the day picker sheet,
- * app/pick-day.tsx) beside the gear. On iOS both are system bar buttons, the same 44pt glass at the same height as the
- * back button on an app's page and Home's buttons; elsewhere NotificationsButtons.
+ * Notifications' one header button, "Pick a day" (board v103 `.n-top .glassbtn`, round 79): a 44 pt circle on the soft
+ * grey with no glass and no shadow, as Home's profile and search buttons are, opening the day picker sheet
+ * (app/pick-day.tsx).
+ */
+export function PickDayButton() {
+  const ink = useInk();
+  return (
+    <PressableScale
+      onPress={openDayPicker}
+      accessibilityRole="button"
+      accessibilityLabel="Pick a day"
+      fill={{ rest: ink.surface, pressed: ink.surface2 }}
+      style={styles.circle}
+      testID="pick-day-button"
+    >
+      <CalendarGlyph color={ink.ink} />
+    </PressableScale>
+  );
+}
+
+/**
+ * Notifications' header button (board v103): Pick a day only. The board has no gear: Settings is Home's profile button
+ * (features/home/ProfileButton.tsx). On iOS it is a custom bar item with the shared glass hidden, so the circle is drawn
+ * as it is on the board; elsewhere the header's right view.
  */
 export const NOTIFICATIONS_HEADER: NativeStackNavigationOptions = {
-  headerRight: () => <NotificationsButtons />,
+  headerRight: () => <PickDayButton />,
   ...(Platform.OS === "ios"
     ? {
-        unstable_headerRightItems: () => [
-          { type: "button", label: "Settings", icon: { type: "sfSymbol", name: "gearshape" }, onPress: openSettings },
-          { type: "button", label: "Pick a day", icon: { type: "sfSymbol", name: "calendar" }, onPress: openDayPicker },
-        ],
+        unstable_headerRightItems: () => [{ type: "custom", element: <PickDayButton />, hidesSharedBackground: true }],
       }
     : {}),
 };
@@ -160,5 +188,5 @@ export function BackToTabs() {
 
 const styles = StyleSheet.create({
   button: { width: 44, height: 44, alignItems: "center", justifyContent: "center" },
-  row: { flexDirection: "row", alignItems: "center" },
+  circle: { width: 44, height: 44, borderRadius: 22, alignItems: "center", justifyContent: "center" },
 });

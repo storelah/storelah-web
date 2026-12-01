@@ -1,6 +1,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, screen } from "@testing-library/react-native";
 import type { ReactElement } from "react";
+import { StyleSheet } from "react-native";
 
 import { DayPicker, dayCellLabel } from "@/features/logs/DayPicker";
 import { LogsFeed } from "@/features/logs/LogsFeed";
@@ -208,17 +209,24 @@ describe("Pick a day", () => {
     expect(screen.getByRole("button", { name: "Earlier month" })).toBeDisabled();
   });
 
-  it("sits beside the gear in Notifications' header, opening the sheet", () => {
+  it("is Notifications' one header button, a 44 pt circle on the soft grey with no glass and no gear (board v103)", () => {
     const items = NOTIFICATIONS_HEADER.unstable_headerRightItems?.({ tintColor: undefined, canGoBack: false }) ?? [];
-    expect(items.map((i) => (i.type === "button" ? i.label : i.type))).toEqual(["Settings", "Pick a day"]);
-    const pickDay = items[1];
-    if (pickDay.type !== "button") throw new Error("not a button");
-    expect(pickDay.icon).toMatchObject({ type: "sfSymbol", name: "calendar" });
-    pickDay.onPress();
+    expect(items).toHaveLength(1);
+    const [item] = items;
+    if (item.type !== "custom") throw new Error("not a custom item");
+    // The system's shared glass is hidden: the circle is drawn as the board has it.
+    expect(item.hidesSharedBackground).toBe(true);
+    render(item.element);
+    const button = screen.getByRole("button", { name: "Pick a day" });
+    expect(StyleSheet.flatten(button.props.style)).toMatchObject({ width: 44, height: 44, borderRadius: 22 });
+    expect(screen.queryByRole("button", { name: "Settings" })).toBeNull();
+    fireEvent.press(button);
     expect(mockPush).toHaveBeenCalledWith("/pick-day");
+    mockPush.mockClear();
     const android = NOTIFICATIONS_HEADER.headerRight?.({ tintColor: undefined, canGoBack: false }) as ReactElement;
     render(android);
-    fireEvent.press(screen.getByRole("button", { name: "Settings" }));
-    expect(mockPush).toHaveBeenCalledWith(LINKS.settings);
+    expect(screen.queryByRole("button", { name: "Settings" })).toBeNull();
+    fireEvent.press(screen.getByRole("button", { name: "Pick a day" }));
+    expect(mockPush).toHaveBeenCalledWith("/pick-day");
   });
 });

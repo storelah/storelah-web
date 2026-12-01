@@ -1,13 +1,7 @@
 // Recently added's list (features/home/recent.ts, the board's rounds 53 and 61): every table's rows newest added first,
 // a row's second line in words ("To-do · 10 minutes ago"), "Overdue" marked late, and a table with pages still unread
 // holding back the older rows of the others, so the list never skips one.
-import {
-  noMatchesFor,
-  recentLabel,
-  recentRows,
-  searchWords,
-  type RecentSource,
-} from "@/features/home/recent";
+import { noMatchesFor, recentLabel, recentRows, searchWords, type RecentSource } from "@/features/home/recent";
 
 type Row = Parameters<typeof recentRows>[0][number]["rows"][number];
 const TODAY = "2026-11-15";

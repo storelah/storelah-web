@@ -13,6 +13,12 @@
 // The tab: Home's line always lands on Today (useNotificationsDay.showToday); otherwise the last tab stays. Pick a day
 // (app/pick-day.tsx) goes to Today for today, else to Coming up with that day's group about 118 pt from the top and in
 // the focus. A pick is this visit's: it clears as the tab is left.
+//
+// Board v103 (rounds 75b to 79): a quiet app filter under the switch ("All", then each app that sends reminders; ./
+// AppFilter.tsx) narrows both tabs and Pick a day's dots, as a view only (Home's line still counts every reminder; it
+// lands on All). A still grid of hairlines stands behind the title, fading out by the switch (./TitleGrid.tsx). Nothing
+// to show is the one empty state: "No reminders today"; "Nothing coming up" and a picked day's "Nothing on Tue 2 Dec",
+// each with "Add a to-do" opening the to-do app's add drawer over the list (the day set) while there is one.
 import { useQueryClient } from "@tanstack/react-query";
 import { useFocusEffect, useRouter } from "expo-router";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactElement } from "react";
@@ -22,8 +28,13 @@ import { useReducedMotion } from "react-native-reanimated";
 import type { ResponseOf } from "@storelah/shared/api/contracts";
 import { remindWords, REMIND_CHOICES } from "@storelah/shared/notify/up-next";
 import {
+  byApp,
+  nothingOn,
+  reminderDays,
+  TIMELINE_ALL,
   TIMELINE_EMPTY,
   TIMELINE_TABS,
+  timelineFilters,
   timelineGroups,
   type ReminderCard as Card,
   type ReminderTab,
@@ -31,7 +42,8 @@ import {
 } from "@storelah/shared/notify/timeline";
 import { tableDataOf } from "@storelah/shared/templates/data-view";
 
-import { useTickDue } from "@/features/home/up-next";
+import { homeEntries } from "@/features/home/today";
+import { listsTodos, useTickDue } from "@/features/home/up-next";
 import { FlowToast, useFlowToast } from "@/features/numbers/FlowToast";
 import { EntryDrawer } from "@/features/record/RowDrawer";
 import { appBundleQuery, useAppBundle, useApps } from "@/lib/api/queries/apps";
@@ -40,6 +52,7 @@ import { Segmented } from "@/renderer/blocks/Segmented";
 import { useNotificationsDay } from "@/store/notifications-day";
 import { useUpNextHidden } from "@/store/up-next";
 import { Banner } from "@/ui/Banner";
+import { EmptyState } from "@/ui/EmptyState";
 import { haptic } from "@/ui/haptics";
 import type { WindowRect } from "@/ui/Menu";
 import { PortalScope } from "@/ui/Portal";
@@ -47,14 +60,19 @@ import { Skeleton } from "@/ui/Skeleton";
 import { Text } from "@/ui/Text";
 import { COLORS, FONTS, LookProvider, lookOf, useDateMark, useInk, useShelfInk } from "@/ui/tokens";
 
+import { AppFilter } from "./AppFilter";
 import { ReminderCard } from "./ReminderCard";
 import { anchorOf, RemindMenu } from "./RemindMenu";
 import { SwipeRow, type SwipeAction } from "./SwipeRow";
+import { TitleGrid } from "./TitleGrid";
 import { useReminders } from "./useReminders";
 
 type App = ResponseOf<"apps">["apps"][number];
 /** A to-do whose preview opens in its table's drawer: its app, table and entry. */
 type Preview = { slug: string; table: string; id: string };
+/** A to-do being added from an empty state: the app, its list, and the day set on it. */
+type Adding = { slug: string; table: string; preset?: Readonly<Record<string, string>> };
+const NO_APPS: App[] = [];
 
 /**
  * The timeline's measures (`.n61l`): 20 pt gutters; a node column 32 wide, 18 to the cards; the weekday 10 above the
@@ -91,8 +109,19 @@ export function Timeline({ header, bottomInset = 0 }: { header?: ReactElement; b
   const ink = useInk();
   const shelf = useShelfInk();
   const reduced = useReducedMotion();
-  const { day: today, today: todayCards, up, days, failed, retry } = useReminders();
+  const { day: today, today: allToday, up: allUp, failed, retry } = useReminders();
   const apps = useApps().data?.apps;
+
+  // The app filter (a view only): both tabs and Pick a day's dots show the app picked. Home's line lands on All.
+  const filters = useMemo(() => timelineFilters(apps ?? NO_APPS), [apps]);
+  const [onlyApp, setOnlyApp] = useState<string>(TIMELINE_ALL);
+  const shownApp = filters.some((f) => f.value === onlyApp) ? onlyApp : TIMELINE_ALL;
+  const todayCards = useMemo(
+    () => (allToday ? byApp(allToday, shownApp, filters) : null),
+    [allToday, shownApp, filters],
+  );
+  const up = useMemo(() => (allUp ? byApp(allUp, shownApp, filters) : null), [allUp, shownApp, filters]);
+  const days = useMemo(() => reminderDays(todayCards ?? [], up ?? [], today), [todayCards, up, today]);
 
   const [tab, setTab] = useState<ReminderTab>("today");
   const picked = useNotificationsDay((s) => s.picked);
@@ -107,6 +136,7 @@ export function Timeline({ header, bottomInset = 0 }: { header?: ReactElement; b
   });
   if (todaySeq !== seen.todaySeq || pickSeq !== seen.pickSeq) {
     const next = todaySeq !== seen.todaySeq ? "today" : picked && today && picked > today ? "up" : "today";
+    if (todaySeq !== seen.todaySeq && onlyApp !== TIMELINE_ALL) setOnlyApp(TIMELINE_ALL);
     setSeen({ todaySeq, pickSeq });
     if (next !== tab) setTab(next);
   }
@@ -241,6 +271,36 @@ export function Timeline({ header, bottomInset = 0 }: { header?: ReactElement; b
     [revealed, apps, client, router],
   );
 
+  // ---- Add a to-do (the empty states' action) ------------------------------------------------------------------------
+  // The app that keeps lists of to-dos, as Home's poster adds to it: its first list, the day set when one is given.
+  const lister = useMemo(() => apps?.find(listsTodos), [apps]);
+  const [adding, setAdding] = useState<Adding | null>(null);
+  const addingBundle = useAppBundle(adding?.slug ?? "");
+  const addTodo = useMemo(() => {
+    if (!lister) return undefined;
+    const table = homeEntries({ app: lister })?.table ?? lister.collections[0]?.key;
+    const col = lister.collections.find((c) => c.key === table);
+    if (!table || !col) return undefined;
+    const dateField = col.fields.find((f) => f.type === "date")?.key;
+    return (day?: string) => {
+      haptic.selection();
+      const want: Adding = { slug: lister.slug, table, preset: day && dateField ? { [dateField]: day } : undefined };
+      // The drawer draws from the app's tables: it opens once the app's bundle is here, else says why it can't.
+      void client.ensureQueryData(appBundleQuery(want.slug)).then(
+        () => setAdding(want),
+        () => say("To-do did not load. Check your connection, then try again."),
+      );
+    };
+  }, [lister, client, say]);
+
+  const pickApp = (value: string) => {
+    if (value === shownApp) return;
+    haptic.selection();
+    setRevealed(null);
+    setOnlyApp(value);
+    scroll.current?.scrollTo({ y: 0, animated: false });
+  };
+
   const [pulling, setPulling] = useState(false);
   const onRefresh = useCallback(async () => {
     setPulling(true);
@@ -303,9 +363,15 @@ export function Timeline({ header, bottomInset = 0 }: { header?: ReactElement; b
     failed && !items ? null : !items ? (
       <Bones />
     ) : items.length === 0 ? (
-      <Text style={[styles.empty, { color: shelf.ink3 }]} testID="notifications-empty">
-        {tab === "today" ? TIMELINE_EMPTY.today : TIMELINE_EMPTY.up}
-      </Text>
+      tab === "today" ? (
+        <EmptyState title={TIMELINE_EMPTY.today} testID="notifications-empty" />
+      ) : (
+        <EmptyState
+          title={TIMELINE_EMPTY.up}
+          action={addTodo ? { label: TIMELINE_EMPTY.add, onPress: () => addTodo() } : undefined}
+          testID="notifications-empty"
+        />
+      )
     ) : (
       items.map((item, i) =>
         item.kind === "month" ? (
@@ -325,6 +391,7 @@ export function Timeline({ header, bottomInset = 0 }: { header?: ReactElement; b
             first={i === 0}
             afterMonth={items[i - 1]?.kind === "month"}
             onLayout={onGroupLayout}
+            onAdd={addTodo && item.day >= today ? () => addTodo(item.day) : undefined}
           >
             {item.cards.map(renderCard)}
           </DateGroup>
@@ -332,51 +399,71 @@ export function Timeline({ header, bottomInset = 0 }: { header?: ReactElement; b
       )
     );
 
+  // The grid behind the title runs down to where the switch's strip starts, measured on the screen at rest.
+  const root = useRef<View>(null);
+  const switchBox = useRef<View>(null);
+  const [gridHeight, setGridHeight] = useState(0);
+  const measureGrid = () =>
+    root.current?.measureInWindow((_x, rootY) =>
+      switchBox.current?.measureInWindow((_sx, switchY) => setGridHeight(Math.max(0, Math.round(switchY - rootY)))),
+    );
+
   return (
     <PortalScope>
-      <ScrollView
-        ref={scroll}
-        stickyHeaderIndices={[1]}
-        contentInsetAdjustmentBehavior="automatic"
-        contentContainerStyle={{ paddingBottom: bottomInset }}
-        scrollIndicatorInsets={{ bottom: bottomInset }}
-        onScrollBeginDrag={() => setRevealed(null)}
-        refreshControl={<RefreshControl refreshing={pulling} onRefresh={() => void onRefresh()} tintColor={ink.ink3} />}
-        testID="notifications-screen"
-      >
-        <View style={styles.top}>
-          {header}
-          {failed ? (
-            <Banner
-              tone="bad"
-              title="Notifications did not load"
-              message="Check your connection, then try again."
-              action={{ label: "Try Again", onPress: () => void retry() }}
-              testID="notifications-error"
-            />
-          ) : null}
-        </View>
-        <View style={[styles.switch, { backgroundColor: ink.bg }]}>
-          <Segmented
-            large
-            options={TIMELINE_TABS}
-            value={tab}
-            onChange={(t) => {
-              setRevealed(null);
-              setTab(t);
-            }}
-            testID="notifications-tabs"
-          />
-        </View>
-        <View
-          style={styles.body}
-          onLayout={(e) => {
-            bodyY.current = e.nativeEvent.layout.y;
-          }}
+      <View ref={root} style={styles.root} collapsable={false}>
+        <TitleGrid height={gridHeight} />
+        <ScrollView
+          ref={scroll}
+          stickyHeaderIndices={[1]}
+          contentInsetAdjustmentBehavior="automatic"
+          contentContainerStyle={{ paddingBottom: bottomInset }}
+          scrollIndicatorInsets={{ bottom: bottomInset }}
+          onScrollBeginDrag={() => setRevealed(null)}
+          refreshControl={
+            <RefreshControl refreshing={pulling} onRefresh={() => void onRefresh()} tintColor={ink.ink3} />
+          }
+          testID="notifications-screen"
         >
-          {body}
-        </View>
-      </ScrollView>
+          <View style={styles.top}>
+            {header}
+            {failed ? (
+              <Banner
+                tone="bad"
+                title="Notifications did not load"
+                message="Check your connection, then try again."
+                action={{ label: "Try Again", onPress: () => void retry() }}
+                testID="notifications-error"
+              />
+            ) : null}
+          </View>
+          <View
+            ref={switchBox}
+            collapsable={false}
+            onLayout={measureGrid}
+            style={[styles.switch, { backgroundColor: ink.bg }]}
+          >
+            <Segmented
+              large
+              options={TIMELINE_TABS}
+              value={tab}
+              onChange={(t) => {
+                setRevealed(null);
+                setTab(t);
+              }}
+              testID="notifications-tabs"
+            />
+          </View>
+          <View
+            style={styles.body}
+            onLayout={(e) => {
+              bodyY.current = e.nativeEvent.layout.y;
+            }}
+          >
+            {filters.length > 1 ? <AppFilter options={filters} value={shownApp} onChange={pickApp} /> : null}
+            {body}
+          </View>
+        </ScrollView>
+      </View>
       {menu ? (
         <RemindMenu
           anchor={menu.anchor}
@@ -385,6 +472,16 @@ export function Timeline({ header, bottomInset = 0 }: { header?: ReactElement; b
         />
       ) : null}
       <FlowToast />
+      {adding && addingBundle.data ? (
+        <LookProvider look={lookOf(addingBundle.data.app.templateSlug)}>
+          <EntryDrawer
+            bundle={addingBundle.data}
+            table={adding.table}
+            target={{ kind: "add", preset: adding.preset }}
+            onClose={() => setAdding(null)}
+          />
+        </LookProvider>
+      ) : null}
       {preview && bundle.data ? (
         <LookProvider look={lookOf(bundle.data.app.templateSlug)}>
           <EntryDrawer
@@ -406,6 +503,7 @@ function DateGroup({
   first,
   afterMonth,
   onLayout,
+  onAdd,
   children,
 }: {
   group: TimelineDate;
@@ -414,6 +512,8 @@ function DateGroup({
   first: boolean;
   afterMonth: boolean;
   onLayout: (day: string, e: LayoutChangeEvent) => void;
+  /** A picked day with nothing on it, today or later: "Add a to-do" with that day set. */
+  onAdd?: () => void;
   children: ReactElement[];
 }) {
   const shelf = useShelfInk();
@@ -427,7 +527,7 @@ function DateGroup({
         empty ? styles.free : null,
       ]}
       accessibilityRole="none"
-      accessibilityLabel={empty ? `Nothing on ${group.label}` : group.label}
+      accessibilityLabel={empty ? nothingOn(group.day) : group.label}
       onLayout={(e) => onLayout(group.day, e)}
       testID={`notifications-day-${group.day}`}
     >
@@ -452,9 +552,12 @@ function DateGroup({
       </View>
       <View style={styles.cards}>
         {empty ? (
-          <Text style={[styles.none, { color: shelf.ink3 }]} testID={`notifications-none-${group.day}`}>
-            {TIMELINE_EMPTY.day}
-          </Text>
+          <EmptyState
+            title={nothingOn(group.day)}
+            action={onAdd ? { label: TIMELINE_EMPTY.add, onPress: onAdd } : undefined}
+            place="timeline"
+            testID={`notifications-none-${group.day}`}
+          />
         ) : (
           children
         )}
@@ -489,11 +592,10 @@ function Bones() {
 }
 
 const styles = StyleSheet.create({
+  root: { flex: 1 },
   top: { paddingHorizontal: TIMELINE.gutter, gap: 12 },
   switch: { paddingHorizontal: TIMELINE.gutter, paddingTop: SWITCH.top, paddingBottom: SWITCH.bottom },
   body: { paddingHorizontal: TIMELINE.gutter },
-  // `.n-empty`: 40 above and below, centred, 17/22 in ink3.
-  empty: { paddingVertical: 40, textAlign: "center", fontFamily: FONTS.regular, fontSize: 17, lineHeight: 22 },
   // `.n-month`: Medium 13/18 in ink2, 24 above and below.
   month: {
     marginTop: TIMELINE.monthGap,
@@ -539,7 +641,5 @@ const styles = StyleSheet.create({
   },
   num: { fontFamily: FONTS.semibold, fontSize: 14, lineHeight: 20 },
   cards: { flex: 1, minWidth: 0, gap: TIMELINE.cardGap },
-  // `.n-none`: 14/20 in ink3, 16 from the group's top, level with the circle.
-  none: { marginTop: 16, fontFamily: FONTS.regular, fontSize: 14, lineHeight: 20 },
   bone: { borderRadius: 16, borderCurve: "continuous", padding: 16, gap: 8 },
 });
