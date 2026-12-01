@@ -2,7 +2,7 @@
 // spentBreakdown). Each category keeps its shade whichever month is on show. A slice says its category and figure on tap.
 // Revision 10 (board rounds 76 and 77, spendCard): its own card, Spending breakdown, under the card's title with no
 // rule; the categories in Salary breakdown's category rows (14/20 in the secondary ink, 28 pt, an 8 pt swatch); with
-// nothing spent, the empty state (`empty`).
+// nothing spent, the empty state (`empty`). In dark its shades are Expenses' mid-tones (round 80, useCategoryScale).
 import { useRef } from "react";
 import { StyleSheet, View } from "react-native";
 import Svg, { Circle, G } from "react-native-svg";
@@ -12,7 +12,7 @@ import { NONE_BUCKET } from "@storelah/shared/records/shape";
 
 import { EmptyState } from "@/ui/EmptyState";
 import { Text } from "@/ui/Text";
-import { FONTS, useLookInk, useTheme } from "@/ui/tokens";
+import { FONTS, useCategoryScale, useTheme } from "@/ui/tokens";
 
 import { useBound, useTree, type BlockProps } from "./bind";
 import { CategoryRow } from "./breakdown";
@@ -52,7 +52,7 @@ export function slices(points: readonly Point[]): { label: string; amount: numbe
 
 export function RingBlock({ node }: BlockProps) {
   const scope = useBound(node);
-  const look = useLookInk();
+  const scale = useCategoryScale();
   const t = useTheme();
   const { col, config } = useTree();
   const showTip = useTip();
@@ -82,7 +82,7 @@ export function RingBlock({ node }: BlockProps) {
                 cy={60}
                 r={RADIUS}
                 fill="none"
-                stroke={shadeFor(p.label, labels, look.scale, t.ink.ink3)}
+                stroke={shadeFor(p.label, labels, scale, t.ink.ink3)}
                 strokeWidth={18}
                 strokeDasharray={`${p.dash} ${CIRCUMFERENCE}`}
                 strokeDashoffset={-p.at}
@@ -99,7 +99,7 @@ export function RingBlock({ node }: BlockProps) {
         {parts.map(({ label, amount }) => (
           <CategoryRow
             key={label}
-            swatch={shadeFor(label, labels, look.scale, t.ink.ink3)}
+            swatch={shadeFor(label, labels, scale, t.ink.ink3)}
             label={label}
             figure={formatValue(amount, "rmShort", scope.currency)}
           />

@@ -1769,3 +1769,25 @@ const STATUS_DARK: Record<StatusTone, BadgeLook> = {
   bad: { bg: "rgba(248, 113, 113, 0.12)", text: PAGE_DARK_INK.bad },
   neutral: { bg: PAGE_DARK_INK.surface, text: PAGE_DARK_INK.ink2 },
 };
+
+// v102 port: r80
+
+/**
+ * Expenses' category shades in dark (renderer/tree/ring.tsx, breakdown.tsx and keyRows.tsx through shades.ts; round 80,
+ * the founder's screenshot of a lone category drawn as a huge near-white #caf0f8 ring on the dark page): mid-tones that
+ * sit calmly on #121214, none lighter than the template's #90e0ef and none darker than its #0077b6, in light mode's
+ * order, the strongest first (Food, Transport, Shopping, Fun, Health; light's own scale starts at its deepest, #03045e).
+ * Four are the template's cyans (board `[data-look="cyan"]`: #0077b6, #00b4d8, #48cae4, #90e0ef); the fifth, #0096c7,
+ * is the midpoint of #0077b6 and #00b4d8. On #121214 they read 3.84, 5.51, 7.59, 9.66 and 12.56 to 1.
+ */
+export const EXPENSES_CATEGORIES_DARK = ["#0077b6", "#0096c7", "#00b4d8", "#48cae4", "#90e0ef"] as const;
+
+/** A look's category shades in `scheme`: its chart scale, but Expenses' mid-tones in dark (EXPENSES_CATEGORIES_DARK). */
+export function categoryScale(look: AppLook, scheme: Scheme): readonly string[] {
+  return scheme === "dark" && look === EXPENSES_LOOK ? EXPENSES_CATEGORIES_DARK : lookInk(look, scheme).scale;
+}
+
+/** The category shades of the app being drawn, in the app's scheme. */
+export function useCategoryScale(): readonly string[] {
+  return categoryScale(useLook(), useScheme());
+}
