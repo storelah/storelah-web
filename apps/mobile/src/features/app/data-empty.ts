@@ -18,7 +18,7 @@ const record = (v: unknown): Record<string, unknown> | null =>
 
 export function dataEmpty(
   config: unknown,
-  col: { key: string; label: string; writePolicy: string },
+  col: { key: string; label: string; writePolicy?: string },
   data: TableData | undefined,
 ): DataEmpty {
   if (listsOf(config).includes(col.key)) return { title: `No ${col.label} to-dos yet`, action: TIMELINE_EMPTY.add };

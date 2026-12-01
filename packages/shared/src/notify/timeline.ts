@@ -92,7 +92,7 @@ export type TimelineFilter = { value: string; label: string };
  * The app filter's choices: "All", then each app that sends reminders (its own notification rules, or a money engine
  * whose commitments come up), in the order given (the Shelf's). Read from the apps the person has, never a fixed list.
  */
-export function timelineFilters(apps: readonly { slug: string; name: string; config: unknown }[]): TimelineFilter[] {
+export function timelineFilters(apps: readonly { slug: string; name: string; config?: unknown }[]): TimelineFilter[] {
   const sends = (config: unknown) => notifyOf(config) !== null || (isRecord(config) && isRecord(config.engine));
   return [
     { value: TIMELINE_ALL, label: "All" },

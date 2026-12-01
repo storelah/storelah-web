@@ -7,7 +7,6 @@ import { DayPicker, dayCellLabel } from "@/features/logs/DayPicker";
 import { LogsFeed } from "@/features/logs/LogsFeed";
 import { DAY_NONE, dayHeading, tabItems, tabOfDay } from "@/features/logs/tabs";
 import { NOTIFICATIONS_HEADER } from "@/features/shell/headers";
-import { LINKS } from "@/lib/links";
 import { useNotificationsDay } from "@/store/notifications-day";
 import { DATE_MARK } from "@/ui/tokens";
 

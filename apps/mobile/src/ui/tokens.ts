@@ -1431,3 +1431,22 @@ export const TOAST: Schemed<{ fill: string; ink: string; undo: string }> = {
   light: { fill: SHELF_LIGHT.ink, ink: SHELF_LIGHT.page, undo: TOAST_ACCENT },
   dark: { fill: SHELF_DARK.ink, ink: SHELF_DARK.page, undo: COLORS.brand },
 };
+
+// v102 port: b2
+
+/**
+ * A row preview's badge (board v103 `#display .tbadge`, rounds 54 and 60): a 20 pt pill on the soft grey, 2 by 8 in,
+ * its words Medium 12/16 in ink-2 ("Work", "Normal priority"); a late one's words red, a strong one's ("High
+ * priority") in the app's ink, on the same grey.
+ */
+export const PREVIEW_BADGE = {
+  pill: {
+    height: 20,
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    borderRadius: 999,
+    justifyContent: "center",
+    backgroundColor: COLORS.surface,
+  },
+  words: { fontFamily: FONTS.medium, fontSize: 12, lineHeight: 16, color: COLORS.ink2 },
+} as const;

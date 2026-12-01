@@ -25,25 +25,25 @@ export function AppFilter({
   const shelf = useShelfInk();
   return (
     <View style={styles.row} accessibilityLabel="Show reminders from" testID="notifications-apps">
-      {options.map((o) => {
-        const on = o.value === value;
+      {options.map(({ value: key, label }) => {
+        const on = key === value;
         return (
           <PressableScale
-            key={o.value}
-            onPress={() => onChange(o.value)}
+            key={key}
+            onPress={() => onChange(key)}
             feedback="opacity"
             accessibilityRole="button"
-            accessibilityLabel={o.label}
+            accessibilityLabel={label}
             accessibilityState={{ selected: on }}
             style={styles.target}
-            testID={`notifications-app-${o.value}`}
+            testID={`notifications-app-${key}`}
           >
             <View style={[styles.pill, on ? { backgroundColor: shelf.surface } : null]}>
               <Text
                 style={[styles.words, on ? [styles.on, { color: shelf.ink }] : { color: shelf.ink3 }]}
                 numberOfLines={1}
               >
-                {o.label}
+                {label}
               </Text>
             </View>
           </PressableScale>

@@ -115,7 +115,7 @@ export function Timeline({ header, bottomInset = 0 }: { header?: ReactElement; b
   // The app filter (a view only): both tabs and Pick a day's dots show the app picked. Home's line lands on All.
   const filters = useMemo(() => timelineFilters(apps ?? NO_APPS), [apps]);
   const [onlyApp, setOnlyApp] = useState<string>(TIMELINE_ALL);
-  const shownApp = filters.some((f) => f.value === onlyApp) ? onlyApp : TIMELINE_ALL;
+  const shownApp = filters.some(({ value }) => value === onlyApp) ? onlyApp : TIMELINE_ALL;
   const todayCards = useMemo(
     () => (allToday ? byApp(allToday, shownApp, filters) : null),
     [allToday, shownApp, filters],
