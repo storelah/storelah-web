@@ -83,6 +83,14 @@ export type PayMonthDay = {
   /** The Daily limit as it stood that morning. Null on a day still to come, and on one before setup. */
   limit: Sen | null;
   items: DayItem[];
+  /**
+   * On a day still to come, what the pay month before spent on its same day, counted from payday (day 1 against day 1;
+   * board round 77, the chart's "Last month"). Null when it spent nothing then, the day was before setup or isn't known
+   * yet, that month was shorter, there is no month before, and on every day that has come.
+   */
+  last: Sen | null;
+  /** The date `last` was spent on. */
+  lastDate: Ymd | null;
 };
 
 export type PayMonthValues = PayMonthInfo & {
@@ -98,6 +106,15 @@ export type PayMonthValues = PayMonthInfo & {
   kept: Sen;
   /** What the bar draws. */
   keptShown: Sen;
+  /**
+   * Board round 75b (Salary breakdown's "Bar and tree"): in a pay month still running or to come, free to spend less
+   * what has been spent so far, never below 0 ("Still free to spend"; a later month's "Free to spend"). 0 once finished.
+   */
+  stillFree: Sen;
+  /** The savings planned for it, less whatever spending past free to spend has eaten; 0 once finished. */
+  savings: Sen;
+  /** Whether spending has eaten into the savings planned, in the pay month under way. */
+  savingsEaten: boolean;
   keepPct: number;
   /** The aim: the savings share of what's left after commitments. */
   keepAmount: Sen;
@@ -379,6 +396,17 @@ function movedNote(facts: MoneyFacts, info: PayMonthInfo): string | null {
   return `Moved from ${dayMonth(info.natural)}.${kept ? ` ${kept} changed.` : ""}`;
 }
 
+/**
+ * What the pay month `before` spent on its day `at` (0 is its payday), and that date: none when it spent nothing then,
+ * the day falls past its end, is still to come, or came before setup, when nothing was recorded.
+ */
+function lastOn(facts: MoneyFacts, before: PayMonthInfo, at: number, byDay: Map<Ymd, Sen>): { date: Ymd; spent: Sen } | null {
+  const date = addDays(before.from, at);
+  if (date > before.to || date > facts.today || date < facts.state.setupOn) return null;
+  const spent = byDay.get(date) ?? 0;
+  return spent > 0 ? { date, spent } : null;
+}
+
 /** One pay month's figures. A page sends these, and they stand whichever pay month is on show. */
 export function payMonth(facts: MoneyFacts, pm: number): PayMonthValues {
   const info = pmInfo(facts.state, pm);
@@ -387,21 +415,26 @@ export function payMonth(facts: MoneyFacts, pm: number): PayMonthValues {
   const { from: countsFrom, pool } = limitBasis(facts, info, figures.free);
   const byDay = spentByDay(facts.spending);
 
+  const before = pm > 0 ? pmInfo(facts.state, pm - 1) : null;
   const days: PayMonthDay[] = [];
   let spent = 0;
   let spentBefore = 0;
-  for (let date = info.from; date <= info.to; date = addDays(date, 1)) {
+  let at = 0;
+  for (let date = info.from; date <= info.to; date = addDays(date, 1), at += 1) {
     const onDay = byDay.get(date) ?? 0;
     const counts = date >= countsFrom;
     const limit = counts && date <= facts.today ? morningLimit(info, pool, spentBefore, date).limit : null;
     const when = date < facts.today ? "past" : date === facts.today ? "today" : "later";
-    days.push({ date, spent: onDay, when, limit, items: dayItems(facts, figures, date) });
+    const then = when === "later" && before ? lastOn(facts, before, at, byDay) : null;
+    days.push({ date, spent: onDay, when, limit, items: dayItems(facts, figures, date), last: then?.spent ?? null, lastDate: then?.date ?? null });
     spent += onDay;
     if (counts) spentBefore += onDay;
   }
 
   const kept = figures.moneyIn - figures.commitments - spent;
   const perDay = Math.round(figures.free / info.length);
+  const finished = pm < current;
+  const savings = finished ? 0 : Math.max(0, Math.min(figures.keepAmount, kept));
   return {
     ...info,
     title: payMonthTitle(facts, info, current),
@@ -411,6 +444,9 @@ export function payMonth(facts: MoneyFacts, pm: number): PayMonthValues {
     spent,
     kept,
     keptShown: Math.max(0, kept),
+    stillFree: finished ? 0 : Math.max(0, kept - figures.keepAmount),
+    savings,
+    savingsEaten: pm === current && savings < figures.keepAmount,
     keepPct: figures.keepPct,
     keepAmount: figures.keepAmount,
     free: figures.free,
