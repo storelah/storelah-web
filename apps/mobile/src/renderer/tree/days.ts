@@ -24,6 +24,9 @@ export type Day = {
   when: "past" | "today" | "later";
   limit: number | null;
   items?: DayItem[];
+  /** On a day still to come, what the pay month before spent on its same day (revision 10), and that date. */
+  last?: number | null;
+  lastDate?: string | null;
 };
 
 const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];

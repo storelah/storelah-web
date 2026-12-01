@@ -1,6 +1,7 @@
 // The blocks this build draws. A block not here falls to its `fallback`, is hidden when `optional`, or sends the whole
 // card to its summary (./bind.tsx `drawable`).
 import type { BlockView } from "./bind";
+import { BreakdownBlock } from "./breakdown";
 import { CardBlock } from "./card";
 import { DayCardsBlock } from "./dayCards";
 import { DayColumnsBlock } from "./dayColumns";
@@ -51,6 +52,7 @@ export const TREE_BLOCKS: Readonly<Record<string, BlockView>> = {
   limitBar: LimitBarBlock,
   hiddenAmount: HiddenAmountBlock,
   stackedBar: StackedBarBlock,
+  breakdown: BreakdownBlock,
   ring: RingBlock,
   tiles: TilesBlock,
   weekTiles: WeekTilesBlock,

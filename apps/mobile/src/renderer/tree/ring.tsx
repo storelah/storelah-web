@@ -1,5 +1,8 @@
 // `ring`: what was spent on in a pay month: a ring with "Spent on" in its centre and the categories beside it (`poc.html`
 // spentBreakdown). Each category keeps its shade whichever month is on show. A slice says its category and figure on tap.
+// Revision 10 (board rounds 76 and 77, spendCard): its own card, Spending breakdown, under the card's title with no
+// rule; the categories in Salary breakdown's category rows (14/20 in the secondary ink, 28 pt, an 8 pt swatch); with
+// nothing spent, the empty state (`empty`).
 import { useRef } from "react";
 import { StyleSheet, View } from "react-native";
 import Svg, { Circle, G } from "react-native-svg";
@@ -7,11 +10,12 @@ import Svg, { Circle, G } from "react-native-svg";
 import { formatValue, resolve } from "@storelah/shared/blocks/bind";
 import { NONE_BUCKET } from "@storelah/shared/records/shape";
 
+import { EmptyState } from "@/ui/EmptyState";
 import { Text } from "@/ui/Text";
-import { COLORS, FONTS, SECONDARY_TEXT, useLook } from "@/ui/tokens";
+import { FONTS, SECONDARY_TEXT, useLook } from "@/ui/tokens";
 
 import { useBound, useTree, type BlockProps } from "./bind";
-import { keyFigure, SwatchRow } from "./keyRows";
+import { CategoryRow } from "./breakdown";
 import { choiceLabels, shadeFor } from "./shades";
 import { useTip } from "./Tip";
 
@@ -55,7 +59,8 @@ export function RingBlock({ node }: BlockProps) {
   const series = String(node.series);
   const points = resolve(series, scope);
   const parts = slices(Array.isArray(points) ? (points as Point[]) : []);
-  if (parts.length === 0) return null;
+  if (parts.length === 0)
+    return typeof node.empty === "string" ? <EmptyState title={node.empty} testID={`${node.id}-empty`} /> : null;
   const labels = choiceLabels(col, config, series);
   const words = parts.map((p) => `${p.label} ${formatValue(p.amount, "rmShort", scope.currency)}`).join(", ");
   return (
@@ -91,11 +96,11 @@ export function RingBlock({ node }: BlockProps) {
       </View>
       <View style={styles.key}>
         {parts.map(({ label, amount }) => (
-          <SwatchRow
+          <CategoryRow
             key={label}
-            color={shadeFor(label, labels, look.scale)}
-            label={<Text style={styles.words}>{label}</Text>}
-            figure={keyFigure(amount, "rmShort", scope.currency)}
+            swatch={shadeFor(label, labels, look.scale)}
+            label={label}
+            figure={formatValue(amount, "rmShort", scope.currency)}
           />
         ))}
       </View>
@@ -104,15 +109,8 @@ export function RingBlock({ node }: BlockProps) {
 }
 
 const styles = StyleSheet.create({
-  row: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 16,
-    marginTop: 12,
-    paddingTop: 12,
-    borderTopWidth: 1,
-    borderTopColor: COLORS.line,
-  },
+  // `#display [data-card="5"] .spent`: 124 then the list, 16 apart, 12 under the title.
+  row: { flexDirection: "row", alignItems: "center", gap: 16, marginTop: 12 },
   ring: { width: SIZE, height: SIZE },
   centre: {
     position: "absolute",
@@ -124,6 +122,5 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   centreWords: { fontFamily: FONTS.regular, fontSize: 14, lineHeight: 18, color: SECONDARY_TEXT },
-  key: { flex: 1, minWidth: 0, gap: 6 },
-  words: { fontFamily: FONTS.regular, fontSize: 16, lineHeight: 22, color: COLORS.ink },
+  key: { flex: 1, minWidth: 0 },
 });

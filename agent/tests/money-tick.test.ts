@@ -215,12 +215,12 @@ describe("the payday job", { skip }, () => {
     assert.deepEqual(lines.map((n) => [n.kind, n.payload, n.dedupeKey]), [["source_held", { what: "Salary", reason: "audit_failed" }, `audit_failed:${app.salaryId}:2026-11-25`]]);
     assert.equal((await lib.notificationsPage(tenantId)).rows.map((r) => (r.type === "notice" ? r.text : ""))[0], "Salary wasn't added. We'll try again.");
     // While it's wrong, a command that leaves it wrong is refused, and the hold stays.
-    const refused = await run(tenantId, app, { kind: "changeKeep", from: "2027-02-25", keep: 25 });
+    const refused = await run(tenantId, app, { kind: "changeSave", from: "2027-02-25", save: 25_000 });
     assert.equal(refused?.ok, false);
     assert.equal((await source(app)).heldReason, "audit_failed");
     // Put right, a command passes the audit and lifts the hold, and the next run catches up.
     await lib.db.update(lib.t.repeatSources).set({ steps: s0.steps }).where(lib.eq(lib.t.repeatSources.id, app.salaryId));
-    assert.deepEqual(await run(tenantId, app, { kind: "changeKeep", from: "2027-02-25", keep: 25 }), { ok: true, changed: true });
+    assert.deepEqual(await run(tenantId, app, { kind: "changeSave", from: "2027-02-25", save: 25_000 }), { ok: true, changed: true });
     assert.deepEqual([(await source(app)).heldReason, (await source(app)).retryAt], [null, null]);
     assert.deepEqual(await tick(tenantId, app), { posted: 3, busy: false });
     assert.deepEqual(posted(await facts(tenantId, app), app).map((r) => r[1]), ["2026-11-25", "2026-12-25", "2027-01-25"]);

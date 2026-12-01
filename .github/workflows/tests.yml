@@ -180,6 +180,26 @@ jobs:
                 ('dddddddd-0000-4000-8000-000000000026', 'aaaaaaaa-0000-4000-8000-000000000002', 'cccccccc-0000-4000-8000-000000000003', 'notes', 'Notes', 'text', '{}', 'Its details.', 4);
               INSERT INTO records (id, tenant_id, collection_id, data, source) VALUES
                 ('eeeeeeee-0000-4000-8000-000000000011', 'aaaaaaaa-0000-4000-8000-000000000002', 'cccccccc-0000-4000-8000-000000000002', '{"what": "Investor call", "type": "meeting", "date": "2026-11-12", "time": "11:00", "done": false}', 'voice');
+              -- B's Expenses as revision 9 made it: its Plan row holds a share (keep 20%), before the savings in RM
+              -- (revision 10). The release's templates:upgrade gives that row its amount; scripts/upgrade-writes.ts checks.
+              -- Only the app writes its locked tables.
+              PERFORM set_config('app.write_actor', 'app', true);
+              INSERT INTO apps (id, tenant_id, slug, name, prompt, template_slug, template_revision, config, engine_state) VALUES
+                ('bbbbbbbb-0000-4000-8000-000000000003', 'aaaaaaaa-0000-4000-8000-000000000002', 'expenses', 'Expenses', 'Set up Expenses.', 'personal-finance', 9,
+                 '{"setup": {"steps": []}, "engine": {"kind": "pay_month_money", "tables": {"spending": "expenses", "moneyIn": "income", "commitments": "commitments", "plan": "plan"}}}',
+                 '{"firstStart": "2026-10-25", "setupOn": "2026-10-25", "paydays": [{"from": "2026-10-25", "day": 25, "sourceId": "ffffffff-0000-4000-8000-000000000031", "anchors": []}], "moved": {}}');
+              INSERT INTO collections (id, tenant_id, app_id, key, label, date_field_key, write_policy, schema_locked) VALUES
+                ('cccccccc-0000-4000-8000-000000000031', 'aaaaaaaa-0000-4000-8000-000000000002', 'bbbbbbbb-0000-4000-8000-000000000003', 'expenses', 'Spending', 'date', 'open', false),
+                ('cccccccc-0000-4000-8000-000000000032', 'aaaaaaaa-0000-4000-8000-000000000002', 'bbbbbbbb-0000-4000-8000-000000000003', 'income', 'Money in', 'date', 'open', false),
+                ('cccccccc-0000-4000-8000-000000000033', 'aaaaaaaa-0000-4000-8000-000000000002', 'bbbbbbbb-0000-4000-8000-000000000003', 'commitments', 'Commitments', 'from', 'locked', true),
+                ('cccccccc-0000-4000-8000-000000000034', 'aaaaaaaa-0000-4000-8000-000000000002', 'bbbbbbbb-0000-4000-8000-000000000003', 'plan', 'Plan', 'from', 'locked', true);
+              INSERT INTO fields (id, tenant_id, collection_id, key, label, type, options, description, position) VALUES
+                ('dddddddd-0000-4000-8000-000000000031', 'aaaaaaaa-0000-4000-8000-000000000002', 'cccccccc-0000-4000-8000-000000000034', 'from', 'From', 'date', '{}', 'The pay month it starts in.', 0),
+                ('dddddddd-0000-4000-8000-000000000032', 'aaaaaaaa-0000-4000-8000-000000000002', 'cccccccc-0000-4000-8000-000000000034', 'keep', 'Keep', 'number', '{"unit": "%"}', 'The share of what''s left to keep, in percent.', 1);
+              INSERT INTO records (id, tenant_id, collection_id, data, source) VALUES
+                ('eeeeeeee-0000-4000-8000-000000000031', 'aaaaaaaa-0000-4000-8000-000000000002', 'cccccccc-0000-4000-8000-000000000032', '{"source": "Salary", "amount": 3300, "date": "2026-10-25"}', 'app'),
+                ('eeeeeeee-0000-4000-8000-000000000032', 'aaaaaaaa-0000-4000-8000-000000000002', 'cccccccc-0000-4000-8000-000000000033', '{"what": "Rent", "amount": 750, "day": "1", "from": "2026-10-25", "until": null}', 'app'),
+                ('eeeeeeee-0000-4000-8000-000000000033', 'aaaaaaaa-0000-4000-8000-000000000002', 'cccccccc-0000-4000-8000-000000000034', '{"from": "2026-10-25", "keep": 20}', 'app');
             END IF;
           END
           $todo$;

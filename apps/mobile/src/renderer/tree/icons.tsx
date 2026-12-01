@@ -43,6 +43,14 @@ export const BackGlyph = ({ size = 20, color, stroke = 2 }: GlyphProps) => (
   </Glyph>
 );
 
+/** Back to today (board round 53, `tdBackIcon`, Lucide's undo-2, ISC): a turning arrow. */
+export const BackToTodayGlyph = ({ size = 18, color, stroke = 2 }: GlyphProps) => (
+  <Glyph size={size} width={stroke} color={color}>
+    <Path d="M9 14 4 9l5-5" />
+    <Path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11" />
+  </Glyph>
+);
+
 export const ChevronRightGlyph = ({ size = 20, color, stroke = 1.7 }: GlyphProps) => (
   <Glyph size={size} width={stroke} color={color}>
     <Path d="M9 6s6 4.42 6 6-6 6-6 6" />

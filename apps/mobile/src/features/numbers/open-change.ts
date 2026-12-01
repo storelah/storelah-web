@@ -15,8 +15,8 @@ export type ChangePick = "monthly" | "commits" | "save";
 
 type Frozen = { setup?: TemplateSetup; change?: TemplateSpec["change"] };
 
-/** The step kind each tile's change starts on. */
-const KIND = { commits: "list", save: "percent" } as const;
+/** The step kind each tile's change starts on (revision 10: the savings in RM, `save`). */
+const KIND = { commits: "list", save: "save" } as const;
 
 /** The screens of a tile's change, from the app's own config: its `change` row's path, else its step and When. */
 export function changePath(config: Frozen | null | undefined, pick: "commits" | "save"): readonly string[] | null {

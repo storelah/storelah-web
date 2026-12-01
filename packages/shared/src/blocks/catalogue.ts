@@ -15,7 +15,7 @@ import { FILTER_OPS } from "../registry/custom";
 import { AGGREGATES, BUCKETS } from "../registry/vocab";
 
 /** The newest catalogue version: the highest `since` below. */
-export const CATALOGUE_VERSION = 5;
+export const CATALOGUE_VERSION = 6;
 
 /** The header a build sends with the catalogue version it knows. A request with `x-client` and none is version 0. */
 export const CATALOGUE_HEADER = "x-catalogue";
@@ -136,6 +136,23 @@ const KeyRow = closed({
   eye: opt(Type.Boolean()),
   if: opt(Cond),
 });
+/** A row of Salary breakdown's tree (`breakdown`). */
+const BreakdownRow = closed({
+  label: Text(40),
+  value: Value,
+  format: opt(FormatSchema),
+  tone: Tone,
+  hollow: opt(Type.Boolean()),
+  kids: opt(literals(["commitments", "categories"] as const)),
+  open: opt(Type.Boolean()),
+  of: opt(Value),
+  gone: opt(Text(40)),
+  overIf: opt(Cond),
+  abs: opt(Type.Boolean()),
+  note: opt(Text(80)),
+  bar: opt(Type.Boolean()),
+  if: opt(Cond),
+});
 /** A tile: a figure with its label above and a caption below. */
 const Tile = closed({ label: Text(40), value: Value, format: opt(FormatSchema), caption: opt(Text(60)), overIf: opt(Cond), if: opt(Cond) });
 /** The entries of a day, from a `days` read: each its title, a quieter line and a value, by field, and a tap. */
@@ -189,6 +206,11 @@ const DaySet = closed({
   none: opt(Text(20)),
 });
 const Sets = Type.Array(DaySet, { minItems: 1, maxItems: 4 });
+/**
+ * A day with no to-dos, by how far it is from today. Revision 10 (board round 75b, tdFree), no `since`: `none` on any
+ * day while the lists hold no to-dos at all ("No to-dos yet"); an older build says the day's word.
+ */
+const FreeWords = closed({ today: Text(40), tomorrow: Text(40), later: Text(40), past: Text(40), none: opt(Text(40)) });
 /**
  * A piece of a `sentence`: its words, shown when its condition holds. A `chip` is a soft button round them (`plain` in
  * grey, `accent` a tint of the app's colour with its words in the app's ink), read out as its `label` when one is given,
@@ -245,6 +267,11 @@ export const BLOCKS: readonly BlockEntry[] = [
       dotted: opt(Type.Boolean()),
       /** A figure it stands in for, struck through beside it when the two read differently. */
       was: opt(Value),
+      /**
+       * Revision 10 (board round 77, `.dfig .v.warn`), no `since`: while it holds and `overIf` doesn't, the figure is
+       * underlined in yellow (below plan). An older build draws it plain.
+       */
+      warnIf: opt(Cond),
       tap: Tap,
     }),
   },
@@ -269,8 +296,28 @@ export const BLOCKS: readonly BlockEntry[] = [
       futureCaption: opt(Text(80)),
       /** The key under a page with a forecast: actual only where a day has come. */
       legend: opt(closed({ actual: Text(40), forecast: Text(40) })),
+      /**
+       * Revision 10 (board rounds 76 and 77, `fcA2`), no `since`: what was planned a day as a dotted line across the
+       * chart with no label (`plan`); on each day still to come, the pay month before's spending on its same day (the
+       * day's `last`) as a hatched bar (`last`); each commitment leaving as a dot under the bars (`commits`, the days'
+       * `out` items); and their `key`: `spent` where a day has come, `last` where a hatched bar shows, then `plan` and
+       * `commit`. An older build draws the spent bars alone.
+       */
+      plan: opt(Value),
+      last: opt(Type.Boolean()),
+      commits: opt(Type.Boolean()),
+      key: opt(closed({ spent: Text(40), last: Text(40), plan: Text(40), commit: Text(40) })),
       tips: opt(
-        closed({ today: opt(Text(40)), empty: opt(Text(40)), later: opt(Text(40)), line: opt(Text(120)), actual: opt(Text(40)), forecast: opt(Text(40)) }),
+        closed({
+          today: opt(Text(40)),
+          empty: opt(Text(40)),
+          later: opt(Text(40)),
+          line: opt(Text(120)),
+          actual: opt(Text(40)),
+          forecast: opt(Text(40)),
+          /** A hatched bar's: "Last month (25 Oct) RM 12". */
+          last: opt(Text(40)),
+        }),
       ),
     }),
   },
@@ -293,6 +340,12 @@ export const BLOCKS: readonly BlockEntry[] = [
        */
       size: opt(literals(["page", "day", "cycle", "title"] as const)),
       /**
+       * Revision 10 (board round 78, calHeadInner), no `since`: with `size: "title"`, the card's title in its place
+       * (`.ctitle`, as the `title` block draws it) with `info` as its ⓘ, ‹ › on the right of the same row; `text` is no
+       * longer shown, but read out with the ⓘ and said when the page changes. An older build shows `text`.
+       */
+      title: opt(Text(40)),
+      /**
        * `size: "title"` (revision 8, `poc.html` v88 calHeadInner, tdMonthHead): one row, `text` as the title, 500 14/20, on
        * the middle of ‹ ›, no large day and no key. With `year`, the year of the page's end follows it when that isn't
        * today's ("November 2027"). No `since`: a build that doesn't know `title` draws its plain row of `text` and ‹ ›.
@@ -312,6 +365,12 @@ export const BLOCKS: readonly BlockEntry[] = [
        * v70 `.wk-today`, To-do's week). Catalogue 5, no `since`: an older build has its arrows alone.
        */
       today: opt(Text(20)),
+      /**
+       * Revision 10 (board round 53, tdWeekHead), no `since`: with `size: "title"`, a round back-to-today icon left of
+       * ‹ › in place of `today`'s button, shown whenever today isn't the day in view: on another page, another day picked
+       * (the date state `pick`) or a set shown (the text state `set`). It picks today on this page and clears the set.
+       */
+      home: opt(closed({ pick: Name, set: opt(Name) })),
       /** A colour key beside the month: a dot in each tone and its word. */
       key: opt(Type.Array(closed({ label: Text(40), tone: Tone }), { minItems: 1, maxItems: 4 })),
       arrows: opt(Type.Boolean()),
@@ -342,7 +401,19 @@ export const BLOCKS: readonly BlockEntry[] = [
        * older build draws the letters, the signs and their key.
        */
       view: opt(Name),
-      heat: opt(closed({ per: Ref, steps: Type.Array(Type.Number({ minimum: 0 }), { minItems: 2, maxItems: 2 }), label: Text(40), words: Type.Array(Text(20), { minItems: 3, maxItems: 3 }) })),
+      /**
+       * Revision 10 (board round 78, heatKey), no `since`: `percent` says the key's steps in percentages of the daily plan
+       * worked out from `steps` ("< 50%", "50–100%", "> 100%"), in place of `words`, which an older build draws.
+       */
+      heat: opt(
+        closed({
+          per: Ref,
+          steps: Type.Array(Type.Number({ minimum: 0 }), { minItems: 2, maxItems: 2 }),
+          label: Text(40),
+          words: Type.Array(Text(20), { minItems: 3, maxItems: 3 }),
+          percent: opt(Type.Boolean()),
+        }),
+      ),
     }),
   },
   { name: "keyRows", since: 1, iterates: true, schema: block({ rows: opt(Type.Array(KeyRow, { minItems: 1, maxItems: 24 })), items: opt(Ref), format: opt(FormatSchema), shades: opt(Tone), if: opt(Cond) }) },
@@ -381,12 +452,39 @@ export const BLOCKS: readonly BlockEntry[] = [
       moneyTotal: opt(Text(40)),
       salaryTotal: opt(Text(40)),
       nothing: opt(Text(60)),
+      /**
+       * Revision 10 (board round 75b, calDayBody), no `since`: today with nothing on it at all says `empty` "yet" over a
+       * button of these words that adds a spend on it, to the card's own table. An older build has no button.
+       */
+      add: opt(Text(40)),
     }),
   },
   { name: "limitBar", since: 1, iterates: true, schema: block({ days: Ref, pick: Name, label: Text(40), tip: opt(Text(120)) }) },
   // Salary breakdown.
   { name: "hiddenAmount", since: 1, schema: block({ value: Value, format: opt(FormatSchema), show: Name }) },
   { name: "stackedBar", since: 1, schema: block({ parts: Type.Array(closed({ label: Text(40), value: Value, tone: Tone }), { minItems: 1, maxItems: 6 }) }) },
+  /**
+   * Salary breakdown's "Bar and tree" (board rounds 75b to 77, bkBar, bkTree): one thin bar of the rows shown, in order,
+   * then the rows as a tree, each its dot in its tone, its label and its figure. A row with `kids` opens in place onto
+   * its children (`commitments`: the pay month's commitments by name, from `days`' out items; `categories`: what was
+   * spent on, from the `cats` series read, the `top` largest and the rest as `other`, each in its shade of `shades`),
+   * open at first with `open`; in the bar, `categories` splits the row into them. `hollow` draws its dot as a ring and
+   * its part as a pale fill with an edge (what is still free to spend). With `of`, the figure reads "RM 120 of 200"
+   * while `overIf` holds, and the bar shows what is gone (`of` less the value) as a dashed outline tipped `gone`. `abs`
+   * shows the figure without its sign, `note` a quiet line under the row, and `bar: false` keeps a row out of the bar.
+   */
+  {
+    name: "breakdown",
+    since: 6,
+    schema: block({
+      rows: Type.Array(BreakdownRow, { minItems: 1, maxItems: 8 }),
+      days: opt(Ref),
+      cats: opt(Ref),
+      top: opt(Type.Integer({ minimum: 1, maximum: 6 })),
+      other: opt(Text(20)),
+      shades: opt(Tone),
+    }),
+  },
   { name: "ring", since: 1, schema: block({ series: Ref, center: opt(Text(40)), shades: opt(Tone), empty: opt(Text(60)) }) },
   // Any card: figures side by side.
   { name: "tiles", since: 2, schema: block({ tiles: Type.Array(Tile, { minItems: 1, maxItems: 4 }) }) },
@@ -440,7 +538,7 @@ export const BLOCKS: readonly BlockEntry[] = [
       // sheet's single lines, a day with none said as the day sheet says it (`free`, `add`). An older build draws its
       // head and `empty`.
       bare: opt(Type.Boolean()),
-      free: opt(closed({ today: Text(40), tomorrow: Text(40), later: Text(40), past: Text(40) })),
+      free: opt(FreeWords),
       add: opt(Text(40)),
     }),
   },
@@ -488,7 +586,7 @@ export const BLOCKS: readonly BlockEntry[] = [
        */
       in: opt(literals(["sheet"] as const)),
       today: opt(Text(20)),
-      free: opt(closed({ today: Text(40), tomorrow: Text(40), later: Text(40), past: Text(40) })),
+      free: opt(FreeWords),
       add: opt(Text(40)),
     }),
   },
@@ -671,6 +769,9 @@ const PAY_MONTH_VALUES: Record<string, ValueKind> = {
   spent: "money",
   kept: "money",
   keptShown: "money",
+  stillFree: "money",
+  savings: "money",
+  savingsEaten: "bool",
   keepPct: "number",
   keepAmount: "money",
   free: "money",
@@ -684,7 +785,7 @@ const PAY_MONTH_VALUES: Record<string, ValueKind> = {
 };
 
 /** A day of `$page.days`, as `$item` reads it under a block that draws days. Its amounts are money. */
-export const DAY_VALUES: Record<string, ValueKind> = { date: "date", spent: "money", when: "text", limit: "money", items: "list" };
+export const DAY_VALUES: Record<string, ValueKind> = { date: "date", spent: "money", when: "text", limit: "money", items: "list", last: "money", lastDate: "date" };
 
 /**
  * The engine groups a card's `values` may name. `once` is computed for today; `perPage` for each page of the card's
@@ -698,5 +799,5 @@ export const ENGINE_GROUPS: Record<string, { engine: string; since: number; perP
 export const ENGINE_KINDS = [{ name: "pay_month_money", since: 1 }] as const;
 
 /** Setup's step kinds and the change rows' `opens`, by when they arrived. */
-export const STEP_KIND_SINCE: Record<string, number> = { money: 1, dayWheel: 1, list: 1, percent: 1, summary: 1 };
+export const STEP_KIND_SINCE: Record<string, number> = { money: 1, dayWheel: 1, list: 1, percent: 1, save: 6, summary: 1 };
 export const OPENS_SINCE: Record<string, number> = { addMoney: 1, sources: 1 };

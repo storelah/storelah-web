@@ -248,7 +248,7 @@ describe("Held entry inputs", () => {
     const typed = style("paid-input");
     expect(typed).toMatchObject({ backgroundColor: DARK_INK.surface2, color: DARK_INK.ink });
     expect(screen.getByTestId("paid-input").props.keyboardAppearance).toBe("dark");
-    // HOME.card is the entry detail's ground (Detail.tsx DETAIL_GROUND).
+    // HOME.card is the entry detail's ground in light (DARK_SHEET.light, features/logs/Detail.tsx).
     expect(contrast(label("Today"), HOME.card)).toBeGreaterThanOrEqual(4.5);
   });
 });

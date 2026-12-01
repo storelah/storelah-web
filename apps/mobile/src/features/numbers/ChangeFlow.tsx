@@ -31,9 +31,9 @@ import type {
 } from "@storelah/shared/templates/spec";
 
 import { AmountField, DateField, DayField, Drawer, Field, FilledInput } from "@/features/setup/Drawer";
-import { amountDigits, onlyDigits, type ListStep, type MoneyStep, type PercentStep } from "@/features/setup/flow";
+import { amountDigits, onlyDigits, type ListStep, type MoneyStep, type SaveStep } from "@/features/setup/flow";
 import { Cta, DottedTip, FlowScreen, FLOW_TEXT, Hint, NotHere, Question, Tally } from "@/features/setup/parts";
-import { DayScreen, ListScreen, MoneyScreen, PercentScreen } from "@/features/setup/steps";
+import { DayScreen, ListScreen, MoneyScreen, SaveScreen } from "@/features/setup/steps";
 import { Wheel } from "@/features/setup/Wheel";
 import { failureText } from "@/lib/api/client";
 import { useAppBundle } from "@/lib/api/queries/apps";
@@ -207,7 +207,7 @@ export function ChangeScreen({ slug, screen }: { slug: string; screen: string })
         if (screen === "fix") return <FixCommitment slug={slug} config={config} facts={facts} />;
         const step = config.setup?.steps.find((s) => s.id === screen);
         if (step?.kind === "list") return <Commitments slug={slug} config={config} facts={facts} step={step} />;
-        if (step?.kind === "percent") return <Keep slug={slug} config={config} facts={facts} step={step} />;
+        if (step?.kind === "save") return <Savings slug={slug} config={config} facts={facts} step={step} />;
         return <Gone />;
       }}
     </Loaded>
@@ -479,11 +479,15 @@ const scopeOf = (
   rows: readonly ListRow[],
   commitsAnswer: string,
   salaryAnswer: string,
-  keepAnswer: string,
-  keep: number,
+  saveAnswer: string,
+  save: number,
   currency: CurrencyCode,
 ): SetupScope => {
-  const answers = { [salaryAnswer]: ringgit(base?.moneyIn ?? 0), [commitsAnswer]: [...rows], [keepAnswer]: keep };
+  const answers = {
+    [salaryAnswer]: ringgit(base?.moneyIn ?? 0),
+    [commitsAnswer]: [...rows],
+    [saveAnswer]: ringgit(save),
+  };
   return {
     answers,
     values: setup ? setupValues(setup, answers) : {},
@@ -500,7 +504,7 @@ const answerOf = (steps: readonly SetupStep[], kind: SetupStep["kind"], fallback
 
 /** The change's words read what she's been told so far, in the app's currency (Loaded provides it). */
 function useChangeScope(config: Frozen) {
-  const { base, commits, keep } = useNumbersDraft();
+  const { base, commits, save } = useNumbersDraft();
   const currency = useContext(CurrencyContext);
   const steps = config.setup?.steps ?? [];
   return scopeOf(
@@ -509,8 +513,8 @@ function useChangeScope(config: Frozen) {
     toRows(commits),
     answerOf(steps, "list", "commitments"),
     answerOf(steps, "money", "salary"),
-    answerOf(steps, "percent", "keep"),
-    keep,
+    answerOf(steps, "save", "save"),
+    save,
     currency,
   );
 }
@@ -554,32 +558,32 @@ function Commitments({ slug, config, facts, step }: Body & { step: ListStep }) {
   );
 }
 
-/** How much I keep: the setup's choices, on what's left of next pay month. */
-function Keep({ slug, config, step }: Body & { step: PercentStep }) {
+/** Planned savings: setup's amounts, from what's left of next pay month after its commitments. */
+function Savings({ slug, config, step }: Body & { step: SaveStep }) {
   const router = useRouter();
   const chrome = useChrome(step.id);
   const finish = useFinish(slug, config);
-  const { base, keep, set, fixId, path } = useNumbersDraft();
+  const { base, save, set, fixId, path } = useNumbersDraft();
   const { send, error, sending } = useSend(slug);
-  // A row that has started can only have its share corrected, so that's all there is to ask.
+  // A row that has started can only have its amount corrected, so that's all there is to ask.
   const fixesHere = !!fixId && path.length === 1;
   const scope = useChangeScope(config);
-  const left = Math.max(0, Number(scope.values?.left ?? 0));
+  const left = Math.max(0, Number(setupValue(step.left, scope) ?? 0));
   return (
-    <PercentScreen
+    <SaveScreen
       chrome={chrome}
       title={setupText(step.change?.title ?? step.title, scope)}
-      options={step.options}
-      labels={step.labels ?? ["Keep", "Spend"]}
+      sub={setupText(step.change?.sub ?? step.sub ?? "", scope) || undefined}
       left={left}
-      keep={keep}
-      onKeep={(k) => set({ keep: k })}
+      shares={step.shares}
+      save={Number.isFinite(save) ? ringgit(save) : null}
+      onSave={(amount) => set({ save: amount === null ? Number.NaN : Math.round(amount * 100) })}
       cta={fixesHere ? "Save" : "Next"}
       loading={sending}
       error={error}
       onNext={() => {
-        if (fixesHere) return send({ kind: "fixPlan", id: fixId!, keep }, () => finish("Fixed", "plan"));
-        if (!fixId && keep === base?.keep) return finish("Nothing changed");
+        if (fixesHere) return send({ kind: "fixPlan", id: fixId!, save }, () => finish("Fixed", "plan"));
+        if (!fixId && save === base?.save) return finish("Nothing changed");
         router.push(LINKS.numbers(slug, "when"));
       }}
     />
@@ -670,9 +674,10 @@ function FixCommitment({ slug, config, facts }: Body) {
 function When({ slug, config, facts }: Body) {
   const chrome = useChrome("when");
   const finish = useFinish(slug, config);
-  const { base, commits, keep, sourceId, amount, path, fixId } = useNumbersDraft();
+  const { base, commits, save: saving, sourceId, amount, path, fixId } = useNumbersDraft();
   const { send, error, sending } = useSend(slug);
-  const kind: WheelFor = sourceId ? "money" : path[0] === "keep" ? "plan" : "commitments";
+  const savesHere = config.setup?.steps.find((s) => s.id === path[0])?.kind === "save";
+  const kind: WheelFor = sourceId ? "money" : savesHere ? "plan" : "commitments";
   const wheel = useMemo(() => whenWheel(facts, kind), [facts, kind]);
   const next = currentPm(facts.state, facts.today) + 1;
   // A fix opens on the row's own month.
@@ -687,9 +692,9 @@ function When({ slug, config, facts }: Body) {
   const draft: ChangeDraft = sourceId
     ? { kind: "newAmount", sourceId, amount }
     : fixing
-      ? { kind: "fixPlan", id: fixing.id, keep }
+      ? { kind: "fixPlan", id: fixing.id, save: saving }
       : kind === "plan"
-        ? { kind: "changeKeep", keep }
+        ? { kind: "changeSave", save: saving }
         : { kind: "changeCommitments", ...commitmentDraft(base?.commits ?? [], commits) };
   const preview = previewChange(facts, draft, wheel[at].pm);
   const save = () =>

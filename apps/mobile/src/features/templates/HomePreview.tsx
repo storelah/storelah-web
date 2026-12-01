@@ -1,26 +1,34 @@
 // The template page's phone (`poc.html` `.preview-phone`, homeInner(true), tdHomePreview): Home at half size in a small
-// dark frame, on this template's own app alone: the logo and name, the date, its first card from the preview's facts,
-// the dots and "Open", and on the paper Entries from the sample rows, or To-do's Recently added, its five newest, each
-// worded from when the sample says it was added. To-do's is its Home alone, with no ‹ › and no dots (tdHomePreview).
-// Nothing in it can be tapped, and it reads as one picture. It is in the template's own look: To-do's week and receipt
-// in its orange.
+// dark frame. A template with a Home card (Expenses, board v103 `SCREENS.template`) shows the Shelf: the wordmark, this
+// app's poster with its figure from the preview's facts (the Templates tile peeking in after it), the dots, and the
+// Recently added heading with its search circle. To-do's is its Home alone (tdHomePreview): its name, its first card
+// (the week, in its Schedule card) and "Open", and on the paper its Recently added, its five newest, each worded from
+// when the sample says it was added. Nothing in it can be tapped, and it reads as one picture. It is in the template's
+// own look: To-do's week and receipt in its orange.
 import { memo, useMemo } from "react";
 import { StyleSheet, View } from "react-native";
 
+import { wireToday } from "@storelah/shared/blocks/pages";
 import { formatValue } from "@storelah/shared/format";
+import type { MoneyFacts } from "@storelah/shared/money/values";
+import { today as todayOf } from "@storelah/shared/money/values";
+import { cardOf } from "@storelah/shared/notify/evaluate";
 import { previewOverview, previewRecords, wireCollection } from "@storelah/shared/templates/preview-overview";
 import { previewTables } from "@storelah/shared/templates/preview-data";
 import type { TemplateSpec } from "@storelah/shared/templates/spec";
 import { activeTheme } from "@storelah/shared/theme/palettes";
 
+import { wholeFigure } from "@/features/home/AppsPage";
+import { RECENTLY_ADDED } from "@/features/home/recent";
 import { RecentRow } from "@/features/home/RecentRow";
+import { Shelf, type ShelfApp } from "@/features/home/Shelf";
 import { dayWord, homeDate, homeOrder, recentList, type RecentItem } from "@/features/home/today";
-import { HOME_HEAD, SPHERE } from "@/features/home/layout";
+import { HOME_HEAD, SHELF, SPHERE, WORDMARK } from "@/features/home/layout";
 import { TornTop } from "@/features/home/TodayCard";
 import { GlanceContext } from "@/renderer/glance";
 import { CardBoundary, Problem } from "@/renderer/Problem";
 import { viewFor, type Collection, type RenderCtx } from "@/renderer/views";
-import { LogoSphere } from "@/ui/BrandMarks";
+import { LogoSphere, Wordmark } from "@/ui/BrandMarks";
 import { Icon } from "@/ui/Icon";
 import { Text } from "@/ui/Text";
 import {
@@ -33,6 +41,7 @@ import {
   PREVIEW_FRAME,
   RADII,
   SPACE,
+  useTheme,
 } from "@/ui/tokens";
 
 const SCALE = 0.5;
@@ -53,6 +62,48 @@ function Arrow({ name, off }: { name: "back" | "chevronRight"; off?: boolean }) 
   );
 }
 
+const noop = () => {};
+
+/**
+ * This template's poster on the Shelf, as Home draws it (AppsPage posterOf): its Home card's figure and caption worked
+ * out from the preview's facts, whole ("RM 21 left today"). Null for a template with no Home card or no facts.
+ */
+export function previewPoster(spec: TemplateSpec, templateSlug: string): ShelfApp | null {
+  const card = spec.layout?.home?.card;
+  const facts = (spec.preview?.facts ?? null) as MoneyFacts | null;
+  if (!card || !facts || spec.layout?.home?.recent) return null;
+  const said = cardOf(card, { now: wireToday(todayOf(facts)), due: {}, currency: facts.state.currency });
+  return {
+    slug: templateSlug,
+    name: spec.app.name,
+    templateSlug,
+    figure: wholeFigure(said.figure),
+    caption: said.caption,
+    action: null,
+  };
+}
+
+/** The Shelf at half size (board v103 `homeInner(true)`): the wordmark, the poster, the dots, Recently added's head. */
+function ShelfPreview({ poster }: { poster: ShelfApp }) {
+  const theme = useTheme();
+  return (
+    <View style={styles.shelfPage} testID="template-phone-shelf">
+      <View style={styles.wordmark}>
+        <Wordmark height={WORDMARK.height} />
+      </View>
+      <Shelf apps={[poster]} waiting={false} onOpen={noop} onTemplates={noop} />
+      <View style={styles.recentHead}>
+        <Text variant="sectionHeading" numberOfLines={1}>
+          {RECENTLY_ADDED}
+        </Text>
+        <View style={[styles.searchCircle, { backgroundColor: theme.ink.surface }]}>
+          <Icon name="search" size={20} tone="ink" />
+        </View>
+      </View>
+    </View>
+  );
+}
+
 function HomePreviewImpl({
   spec,
   today,
@@ -67,6 +118,7 @@ function HomePreviewImpl({
 }) {
   const date = homeDate(today);
   const look = lookOf(templateSlug);
+  const poster = useMemo(() => previewPoster(spec, templateSlug), [spec, templateSlug]);
   const entries = spec.layout?.home?.entries;
   const theme = activeTheme({ color: spec.app.color ?? null, themed: spec.app.themed ?? true });
   const card = useMemo(() => {
@@ -158,87 +210,93 @@ function HomePreviewImpl({
         testID="template-phone"
       >
         <View style={styles.screen}>
-          <View style={styles.inner}>
-            <View style={styles.sheet}>
-              <View style={styles.top}>
-                <View style={styles.title}>
-                  <LogoSphere size={SPHERE} />
-                  <Text style={HOME_TEXT.name} numberOfLines={1}>
-                    {spec.app.name}
-                  </Text>
-                </View>
-                {/* To-do's phone is its Home alone (`poc.html` tdHomePreview): no ‹ › and no dots. */}
-                {recent ? null : (
-                  <View style={styles.arrows}>
-                    <Arrow name="back" off />
-                    <Arrow name="chevronRight" />
-                  </View>
-                )}
-              </View>
-              <Text style={styles.date} numberOfLines={1}>{`${date.weekday}, ${date.date}`}</Text>
-              <AppThemeProvider theme={theme}>
-                <GlanceContext.Provider value>
-                  <View style={styles.card}>{node}</View>
-                </GlanceContext.Provider>
-              </AppThemeProvider>
-              <View style={styles.foot}>
-                <View style={styles.footSide} />
-                {recent ? null : (
-                  <View style={styles.dots}>
-                    {DOTS.map((on, i) => (
-                      <View key={i} style={[styles.dot, on ? styles.dotOn : null]} />
-                    ))}
-                  </View>
-                )}
-                <View style={[styles.footSide, styles.open]}>
-                  <Text style={HOME_TEXT.open} tone="ink2">
-                    Open
-                  </Text>
-                  <Icon name="chevronRight" size={16} tone="ink2" />
-                </View>
-              </View>
+          {poster ? (
+            <View style={styles.inner}>
+              <ShelfPreview poster={poster} />
             </View>
-            <TornTop />
-            {recent ? (
-              <View style={[styles.paper, { backgroundColor: look.paper }]}>
-                <View style={styles.head}>
-                  <Text style={[HOME_TEXT.entries, styles.paperInk]}>{spec.layout?.home?.recent?.heading}</Text>
-                </View>
-                <PaperInkProvider>
-                  {recent.map((item, i) => (
-                    <RecentRow key={item.id} item={item} line={i > 0} />
-                  ))}
-                </PaperInkProvider>
-              </View>
-            ) : (
-              <View style={[styles.paper, { backgroundColor: look.paper }]}>
-                <View style={styles.head}>
-                  <Text style={[HOME_TEXT.entries, styles.paperInk]}>Entries</Text>
-                  <View style={styles.count}>
-                    <Text style={[HOME_TEXT.count, styles.paperInk3]} tabular>
-                      {String(rows.count)}
+          ) : (
+            <View style={styles.inner}>
+              <View style={styles.sheet}>
+                <View style={styles.top}>
+                  <View style={styles.title}>
+                    <LogoSphere size={SPHERE} />
+                    <Text style={HOME_TEXT.name} numberOfLines={1}>
+                      {spec.app.name}
                     </Text>
-                    <Icon name="chevronRight" size={18} tone="onStrong" strokeWidth={1.7} />
+                  </View>
+                  {/* To-do's phone is its Home alone (`poc.html` tdHomePreview): no ‹ › and no dots. */}
+                  {recent ? null : (
+                    <View style={styles.arrows}>
+                      <Arrow name="back" off />
+                      <Arrow name="chevronRight" />
+                    </View>
+                  )}
+                </View>
+                <Text style={styles.date} numberOfLines={1}>{`${date.weekday}, ${date.date}`}</Text>
+                <AppThemeProvider theme={theme}>
+                  <GlanceContext.Provider value>
+                    <View style={styles.card}>{node}</View>
+                  </GlanceContext.Provider>
+                </AppThemeProvider>
+                <View style={styles.foot}>
+                  <View style={styles.footSide} />
+                  {recent ? null : (
+                    <View style={styles.dots}>
+                      {DOTS.map((on, i) => (
+                        <View key={i} style={[styles.dot, on ? styles.dotOn : null]} />
+                      ))}
+                    </View>
+                  )}
+                  <View style={[styles.footSide, styles.open]}>
+                    <Text style={HOME_TEXT.open} tone="ink2">
+                      Open
+                    </Text>
+                    <Icon name="chevronRight" size={16} tone="ink2" />
                   </View>
                 </View>
-                {rows.list.map((row) => (
-                  <View key={row.key} style={styles.row}>
-                    <View style={styles.rowText}>
-                      <Text style={[HOME_TEXT.row, styles.paperInk]} numberOfLines={1}>
-                        {row.title}
+              </View>
+              <TornTop />
+              {recent ? (
+                <View style={[styles.paper, { backgroundColor: look.paper }]}>
+                  <View style={styles.head}>
+                    <Text style={[HOME_TEXT.entries, styles.paperInk]}>{spec.layout?.home?.recent?.heading}</Text>
+                  </View>
+                  <PaperInkProvider>
+                    {recent.map((item, i) => (
+                      <RecentRow key={item.id} item={item} line={i > 0} />
+                    ))}
+                  </PaperInkProvider>
+                </View>
+              ) : (
+                <View style={[styles.paper, { backgroundColor: look.paper }]}>
+                  <View style={styles.head}>
+                    <Text style={[HOME_TEXT.entries, styles.paperInk]}>Entries</Text>
+                    <View style={styles.count}>
+                      <Text style={[HOME_TEXT.count, styles.paperInk3]} tabular>
+                        {String(rows.count)}
                       </Text>
-                      <Text style={[HOME_TEXT.day, styles.paperInk3]} numberOfLines={1}>
-                        {row.day}
+                      <Icon name="chevronRight" size={18} tone="onStrong" strokeWidth={1.7} />
+                    </View>
+                  </View>
+                  {rows.list.map((row) => (
+                    <View key={row.key} style={styles.row}>
+                      <View style={styles.rowText}>
+                        <Text style={[HOME_TEXT.row, styles.paperInk]} numberOfLines={1}>
+                          {row.title}
+                        </Text>
+                        <Text style={[HOME_TEXT.day, styles.paperInk3]} numberOfLines={1}>
+                          {row.day}
+                        </Text>
+                      </View>
+                      <Text style={[HOME_TEXT.row, styles.paperInk]} tabular numberOfLines={1}>
+                        {row.amount}
                       </Text>
                     </View>
-                    <Text style={[HOME_TEXT.row, styles.paperInk]} tabular numberOfLines={1}>
-                      {row.amount}
-                    </Text>
-                  </View>
-                ))}
-              </View>
-            )}
-          </View>
+                  ))}
+                </View>
+              )}
+            </View>
+          )}
         </View>
         <View style={styles.island} />
       </View>
@@ -281,6 +339,25 @@ const styles = StyleSheet.create({
     backgroundColor: PREVIEW_FRAME,
   },
   sheet: { paddingTop: 36, paddingHorizontal: SPACE.md },
+  // Home's `.hhead` at half size under the frame's island, then the Shelf, then `.rr-hrow` (44, the search circle 44).
+  shelfPage: { paddingTop: 44 },
+  wordmark: { height: WORDMARK.line, justifyContent: "center", paddingHorizontal: SHELF.gutter },
+  recentHead: {
+    minHeight: 44,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 12,
+    paddingTop: 6,
+    paddingHorizontal: SHELF.gutter,
+  },
+  searchCircle: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    alignItems: "center",
+    justifyContent: "center",
+  },
   top: {
     flexDirection: "row",
     alignItems: "center",

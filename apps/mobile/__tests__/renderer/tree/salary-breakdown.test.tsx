@@ -1,13 +1,20 @@
-// Salary breakdown, drawn from revision 2's card: the hidden amount and its eye, the bar and its key in the calendar's
-// colours, the ring in blue, and no month header of its own: it follows the one pay month, as every card does.
+// Salary breakdown, drawn from revision 10's card: the hidden amount and its eye, the bar and tree (board B2), and no
+// month header of its own: it follows the one pay month, as every card does. Spending breakdown's ring, its own card.
 import { act, fireEvent, screen } from "@testing-library/react-native";
 
-import { CALENDAR, DAILY_SPENDING, PAY_MONTH, SALARY_BREAKDOWN } from "@storelah/shared/templates/expenses";
+import {
+  CALENDAR,
+  DAILY_SPENDING,
+  PAY_MONTH,
+  SALARY_BREAKDOWN,
+  SPENDING_BREAKDOWN,
+} from "@storelah/shared/templates/expenses";
 
 import { qk } from "@/lib/api/queries/keys";
+import { topCategories } from "@/renderer/tree/breakdown";
 import { slices } from "@/renderer/tree/ring";
 import { treeStore } from "@/renderer/tree/store";
-import { COLORS } from "@/ui/tokens";
+import { BREAKDOWN, COLORS } from "@/ui/tokens";
 
 import { drawCards, NOW, SLUG, stateOf, TODAY_DATA } from "../../../test-utils/tree-fixture";
 
@@ -24,15 +31,19 @@ const cats = {
   ],
 };
 type Page = (typeof TODAY_DATA.pages)["7"];
+/** Revision 10's split, as the engine sends it: November under way, October finished, December to come. */
+const RUNNING = { stillFree: 210, savings: 254, savingsEaten: false };
+const FINISHED = { stillFree: 0, savings: 0, savingsEaten: false };
+const LATER = { spent: 0, stillFree: 1016, savings: 254, savingsEaten: false };
 const withCats = (page: Page, extra: object = {}) => ({ page: { ...page.page, ...extra }, reads: { cats } });
 const DATA = {
   ...TODAY_DATA,
   now: NOW,
   pages: {
     // October's commitments were RM 1,850, before SPayLater started.
-    "6": withCats(TODAY_DATA.pages["6"], { commitments: 1850 }),
-    "7": withCats(TODAY_DATA.pages["7"]),
-    "8": withCats(TODAY_DATA.pages["8"]),
+    "6": withCats(TODAY_DATA.pages["6"], { commitments: 1850, ...FINISHED }),
+    "7": withCats(TODAY_DATA.pages["7"], RUNNING),
+    "8": withCats(TODAY_DATA.pages["8"], LATER),
   },
 };
 
@@ -86,37 +97,85 @@ test("the eye also covers Money in on a calendar date", () => {
   jest.useRealTimers();
 });
 
-test("the bar draws Commitments in orange, Spent in yellow and Kept in the app's chart colour, by size, leaving out a part with nothing", () => {
+test("the bar: Commitments, Spent in its categories' shades, what is still free and Savings, each by size", () => {
   draw();
-  expect(screen.getByTestId("bar-Commitments")).toHaveStyle({ flexGrow: 2030, backgroundColor: COLORS.calCommit });
-  expect(screen.getByTestId("bar-Spent")).toHaveStyle({ backgroundColor: COLORS.calSpend });
-  expect(screen.getByTestId("bar-Kept")).toHaveStyle({ backgroundColor: COLORS.exp3 });
-  draw({ ...DATA, pages: { ...DATA.pages, "7": withCats(TODAY_DATA.pages["7"], { keptShown: 0 }) } });
-  expect(screen.queryByTestId("bar-Kept")).toBeNull();
+  // 2,030 + 806 (500 + 206 + 100) + still free 210 + savings 254 = 3,300.
+  expect(screen.getByTestId("tree-part-Commitments")).toHaveStyle({
+    flexGrow: 2030,
+    backgroundColor: BREAKDOWN.light.commit,
+  });
+  expect(screen.getByTestId("tree-part-Spent:Food")).toHaveStyle({ flexGrow: 500 });
+  expect(screen.getByTestId("tree-part-Spent:Transport")).toHaveStyle({ flexGrow: 206 });
+  expect(screen.getByTestId("tree-part-Spent:Other")).toHaveStyle({ flexGrow: 100, backgroundColor: COLORS.ink3 });
+  expect(screen.getByTestId("tree-part-Still free to spend")).toHaveStyle({ flexGrow: 210, borderWidth: 1.5 });
+  expect(screen.getByTestId("tree-part-Savings")).toHaveStyle({ flexGrow: 254, backgroundColor: BREAKDOWN.light.kept });
+  expect(
+    screen.getByLabelText(/^Commitments RM 2,030, Spent RM 806, Still free to spend RM 210, Savings RM 254$/),
+  ).toBeTruthy();
 });
 
-test("its key says the figures alone, and red when Kept is below nothing", () => {
-  draw();
-  expect(screen.getByText("2,030")).toBeTruthy();
-  expect(screen.getByText("806")).toBeTruthy();
-  expect(screen.getByText("464")).toBeTruthy();
-  draw({ ...DATA, pages: { ...DATA.pages, "7": withCats(TODAY_DATA.pages["7"], { kept: -120, keptShown: 0 }) } });
-  expect(screen.getByText("-120")).toHaveStyle({ color: COLORS.over });
+test("the tree: Spent open on its categories, Commitments opening on each by name, no Kept in the month under way", () => {
+  const rent = { type: "out", what: "Rent", amount: 750, expected: false, id: "c1", day: 1 };
+  const days = (TODAY_DATA.pages["7"].page.days as { date: string }[]).map((d) =>
+    d.date === "2026-11-01" ? { ...d, items: [rent] } : d,
+  );
+  draw({ ...DATA, pages: { ...DATA.pages, "7": withCats(TODAY_DATA.pages["7"], { ...RUNNING, days }) } });
+  expect(screen.getByTestId("tree-Spent-kids")).toHaveTextContent(/FoodRM 500TransportRM 206OtherRM 100/);
+  expect(screen.queryByTestId("tree-Commitments-kids")).toBeNull();
+  fireEvent.press(screen.getByTestId("tree-Commitments-toggle"));
+  expect(screen.getByTestId("tree-Commitments-kids")).toHaveTextContent(/RentRM 750/);
+  expect(screen.getByTestId("tree-Still free to spend-figure")).toHaveTextContent("RM 210");
+  expect(screen.getByTestId("tree-Savings-figure")).toHaveTextContent("RM 254");
+  expect(screen.queryByTestId("tree-Kept")).toBeNull();
+  expect(screen.queryByText(/Aim: keep at least/)).toBeNull();
 });
 
-test("the ring and its key, largest first, each category keeping its blue shade", () => {
-  draw();
-  expect(screen.getByText("Spent on")).toBeTruthy();
-  expect(screen.getByLabelText("Spent on Food RM 500, Transport RM 206, Other RM 100")).toBeTruthy();
-  expect(screen.getByText("Food")).toBeTruthy();
-});
-
-test("no spending: no ring", () => {
+test("savings eaten by spending read RM 70 of 254 in red, the rest dashed in the bar", () => {
   draw({
     ...DATA,
-    pages: { ...DATA.pages, "7": { ...DATA.pages["7"], reads: { cats: { ...cats, points: [], count: 0, sum: 0 } } } },
+    pages: {
+      ...DATA.pages,
+      "7": withCats(TODAY_DATA.pages["7"], { spent: 1200, stillFree: 0, savings: 70, savingsEaten: true }),
+    },
   });
-  expect(screen.queryByText("Spent on")).toBeNull();
+  expect(screen.getByTestId("tree-Savings-figure")).toHaveTextContent("RM 70 of 254");
+  expect(screen.getByTestId("tree-Savings-figure")).toHaveStyle({ color: COLORS.over });
+  expect(screen.getByTestId("tree-part-Savings:gone")).toHaveStyle({ flexGrow: 184, borderStyle: "dashed" });
+});
+
+test("a finished month says what it Kept over what the plan was; one overspent says so in red", () => {
+  draw();
+  setShared("pm", 6);
+  expect(screen.getByTestId("tree-Kept-figure")).toHaveTextContent("RM 464");
+  expect(screen.getByText("Plan was RM 254")).toBeTruthy();
+  expect(screen.queryByTestId("tree-Savings")).toBeNull();
+  draw({
+    ...DATA,
+    pages: { ...DATA.pages, "6": withCats(TODAY_DATA.pages["6"], { commitments: 1850, ...FINISHED, kept: -120 }) },
+  });
+  setShared("pm", 6);
+  expect(screen.getByTestId("tree-Overspent-figure")).toHaveTextContent("RM 120");
+  expect(screen.getByTestId("tree-Overspent-figure")).toHaveStyle({ color: COLORS.over });
+});
+
+test("a later month: Commitments, Free to spend and Savings, and no Spent", () => {
+  draw();
+  setShared("pm", 8);
+  expect(screen.getByTestId("tree-Free to spend")).toBeTruthy();
+  expect(screen.queryByTestId("tree-Spent")).toBeNull();
+});
+
+test("the top four categories and the rest as Other, largest first", () => {
+  const points = ["A", "B", "C", "D", "E"].map((label, i) => ({ label, value: (i + 1) * 10 }));
+  expect(topCategories([...points, { label: "(none)", value: 5 }], 4, "Other").map((p) => [p.label, p.amount])).toEqual(
+    [
+      ["E", 50],
+      ["D", 40],
+      ["C", 30],
+      ["B", 20],
+      ["Other", 15],
+    ],
+  );
 });
 
 test("it has no month header nor a swipe of its own: it follows the one pay month", () => {
@@ -125,7 +184,10 @@ test("it has no month header nor a swipe of its own: it follows the one pay mont
   fireEvent(screen.getByTestId("pager-s-months"), "layout", { nativeEvent: { layout: { width: 300, height: 400 } } });
   expect(screen.getByTestId("pager-s-months-scroll").props.scrollEnabled).toBe(false);
   setShared("pm", 6);
-  expect(screen.getByText("1,850")).toBeTruthy();
+  // Every pay month's page is drawn; the one on show is October's.
+  expect(screen.getAllByTestId("tree-Commitments-figure").some((f) => /RM 1,850/.test(String(f.props.children)))).toBe(
+    true,
+  );
 });
 
 test("one swipe moves all four cards, and the pay month's sentence names the one they're on", () => {
@@ -142,7 +204,9 @@ test("one swipe moves all four cards, and the pay month's sentence names the one
   expect(stateOf("shared:pm")).toBe(6);
   expect(screen.getByTestId("say")).toHaveTextContent(/^October's pay month/);
   expect(screen.getByText("Spent each day in October")).toBeTruthy();
-  expect(screen.getByText("1,850")).toBeTruthy();
+  expect(screen.getAllByTestId("tree-Commitments-figure").some((f) => /RM 1,850/.test(String(f.props.children)))).toBe(
+    true,
+  );
 });
 
 test("slices run largest first and leave out what's nothing", () => {

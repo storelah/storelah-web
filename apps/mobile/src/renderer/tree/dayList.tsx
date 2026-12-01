@@ -28,7 +28,7 @@ import { clockTime } from "@storelah/shared/format";
 import { addDays, dayWord, monthShort } from "@storelah/shared/money/ymd";
 import type { TableField } from "@storelah/shared/templates/data-view";
 
-import { EmptyArt } from "@/ui/EmptyArt";
+import { EmptyState } from "@/ui/EmptyState";
 import { Text } from "@/ui/Text";
 import { COLORS, FONTS, SECONDARY_TEXT, useLook } from "@/ui/tokens";
 
@@ -202,14 +202,9 @@ function DayList({ node }: BlockProps) {
 /** Under the strip there's no sheet to step aside from: the add form opens at once. */
 const now = (go: () => void) => go();
 
-/** "Nothing planned", under a picture of a free day (`poc.html` v70 `.tnone.art-none`, ART.calendar). */
+/** A day or a set with nothing in it, as the empty state with no action (board round 75b: "Nothing overdue"). */
 function Nothing({ text }: { text: string }) {
-  return (
-    <View style={styles.none} testID="todo-nothing">
-      <EmptyArt kind="calendar" width={112} />
-      <Text style={styles.noneWords}>{text}</Text>
-    </View>
-  );
+  return <EmptyState title={text} testID="todo-nothing" />;
 }
 
 /** One to-do of the checklist: its title in its table's words, its time, and its tick. */
@@ -558,8 +553,5 @@ const styles = StyleSheet.create({
     lineHeight: 18,
     color: SECONDARY_TEXT,
   },
-  // `.dbody .tnone.art-none`: the picture over its words, centred.
-  none: { alignItems: "center", gap: 4, paddingTop: 4, paddingBottom: 10 },
-  noneWords: { fontFamily: FONTS.regular, fontSize: 18, lineHeight: 24, color: SECONDARY_TEXT, textAlign: "center" },
   more: { paddingVertical: 8, fontFamily: FONTS.regular, fontSize: 14, lineHeight: 18, color: SECONDARY_TEXT },
 });

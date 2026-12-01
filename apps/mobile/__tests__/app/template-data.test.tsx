@@ -96,7 +96,8 @@ const rowsFor = (id: string) =>
                 until: c.until,
               }),
             )
-          : facts.plan.map((p, i) => row(p.id, i + 1, "app", { from: p.from, keep: p.keep }));
+          : // Revision 10: the Plan holds an amount saved each month, in ringgit as the table keeps it.
+            facts.plan.map((p, i) => row(p.id, i + 1, "app", { from: p.from, save: 254 }));
 
 function Page({ table, add }: { table?: string; add?: boolean }) {
   const scrollY = useSharedValue(0);
@@ -322,9 +323,10 @@ describe("Data", () => {
     expect(screen.queryByTestId("table-commitments-empty-action")).toBeNull();
   });
 
-  it("Plan's Keep reads as a share, its From where the month shows", async () => {
+  it("Plan's Savings reads as an amount (revision 10), its From where the month shows", async () => {
     draw(<Page table="plan" />);
-    expect(await screen.findByText("20%", HIDDEN)).toBeTruthy();
+    expect(await screen.findByText("254.00", HIDDEN)).toBeTruthy();
+    expect(screen.queryByText("20%", HIDDEN)).toBeNull();
     expect(screen.getAllByText("Ongoing", HIDDEN).length).toBeGreaterThan(0);
   });
 });
