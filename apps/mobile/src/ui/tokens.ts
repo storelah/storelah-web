@@ -1639,3 +1639,46 @@ export const BREAKDOWN: Schemed<{ commit: string; kept: string }> = {
   light: { commit: "#5b6472", kept: "#90e0ef" },
   dark: { commit: "#a1a1aa", kept: "#0077b6" },
 };
+
+// v102 port: s2
+
+/**
+ * An app's own colours as the scheme draws them (board v103 `--c-spent`/`--cal-accent`, `--exp-ink`/`--td-accent-ink`,
+ * `--b1` to `--b5`): `accent` marks today, a tick and the day picked, `accentInk` is the app's colour as words, `scale`
+ * the charts' steps from the most visible. Light is the look itself. In dark the scale turns round so its strongest step
+ * stays the most visible on the dark page, and the words lift: Expenses (`[data-look="cyan"]`) to #caf0f8, To-do
+ * (`.td-theme`) to #ffc078 for its marks and words alike, any other app to the sky scale's dark steps (`b1Dark` …). The
+ * palettes, posters and receipts are the same in both schemes and are not here.
+ */
+export type LookInk = {
+  accent: string;
+  accentInk: string;
+  scale: readonly [string, string, string, string, string];
+};
+
+const SKY_SCALE_DARK = [COLORS.b1Dark, COLORS.b2Dark, COLORS.b3Dark, COLORS.b4Dark, COLORS.b5Dark] as const;
+const BLUE_LOOK_DARK: LookInk = { accent: COLORS.b2Dark, accentInk: COLORS.b2Dark, scale: SKY_SCALE_DARK };
+const LOOK_DARK = new Map<AppLook, LookInk>([
+  [
+    EXPENSES_LOOK,
+    {
+      accent: COLORS.exp2,
+      accentInk: COLORS.exp5,
+      scale: [COLORS.exp5, COLORS.exp2, COLORS.exp3, COLORS.exp4, COLORS.expensesInk],
+    },
+  ],
+  [TODO_LOOK, { accent: "#ffc078", accentInk: "#ffc078", scale: SKY_SCALE_DARK }],
+  [BLUE_LOOK, BLUE_LOOK_DARK],
+  [APPS_PAGE_LOOK, BLUE_LOOK_DARK],
+]);
+
+/** `look`'s colours in `scheme`. */
+export function lookInk(look: AppLook, scheme: Scheme): LookInk {
+  if (scheme === "dark") return LOOK_DARK.get(look) ?? BLUE_LOOK_DARK;
+  return look;
+}
+
+/** The colours of the app being drawn, in the app's scheme. */
+export function useLookInk(): LookInk {
+  return lookInk(useLook(), useScheme());
+}
