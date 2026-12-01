@@ -1,24 +1,32 @@
 // "Change by voice" on a row's preview (round 76; features/capture/ChangeByVoice.tsx) and the wash a change gives the
 // values it moved (features/capture/change-wash.tsx): the mic beside Edit runs the dock's own recording aimed at the
 // entry, a second tap sends it with the entry, closing the preview throws it away, and only what changed is washed.
+// One owner at a time over the preview's Modal: recording, one voice above the dock (never in the card's band, never
+// again under the Modal) and the dock's mic sending too; sent, the change's one card; refused, its words on that card.
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { act, fireEvent, render, screen } from "@testing-library/react-native";
-import type { ReactNode } from "react";
-import { AppState, BackHandler } from "react-native";
+import { act, fireEvent, render, screen, within } from "@testing-library/react-native";
+import { useState, type ReactNode } from "react";
+import { AppState, BackHandler, Dimensions } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 
+import { CHANGE_REFUSED } from "@storelah/shared/capture/held-reason";
+import type { CaptureCard } from "@storelah/shared/capture/queue-core";
 import { mixHex } from "@storelah/shared/theme/chart";
 
 import { useAimedPreviews } from "@/features/capture/aimed-previews";
-import { ChangeByVoiceLayer } from "@/features/capture/ChangeByVoice";
+import { ChangeByVoiceLayer, useRecordingChange } from "@/features/capture/ChangeByVoice";
 import { changedSlots } from "@/features/capture/change-wash";
-import { DockProvider, type DockRecorder } from "@/features/capture/Dock";
+import { DockOrb, DockOverlay, DockProvider, type DockRecorder } from "@/features/capture/Dock";
+import { DockVeil } from "@/features/capture/Veil";
+import { DOCK_HEIGHT, dockBottom, MIC_OFFSET, ORB_SIZE } from "@/features/shell/FloatingTabBar";
+import { DrawerShell } from "@/features/setup/Drawer";
 import type { RowViewModel } from "@/features/record/preview";
 import { RowPreview } from "@/features/record/RowPreview";
 import { DOUBLE_TAP_MS, useDockStore } from "@/store/dock";
 import { useDockTargetStore } from "@/store/dock-target";
+import { useHomeStore } from "@/store/home";
 import { setAppearance } from "@/ui/appearance";
-import { THEME, ThemeInkProvider } from "@/ui/tokens";
+import { SPACE, THEME, ThemeInkProvider } from "@/ui/tokens";
 
 jest.mock("@/lib/auth/client", () => ({ authClient: { getCookie: jest.fn(async () => "storelah.session=abc") } }));
 let mockSession = "ready";
@@ -26,12 +34,14 @@ jest.mock("@/lib/auth/session", () => ({
   useSession: () => ({ state: mockSession, me: { user: { id: "user-a" } } }),
 }));
 const mockQueue = { submit: jest.fn(async () => {}), dismiss: jest.fn() };
+let mockCards: CaptureCard[] = [];
 jest.mock("@/features/capture/queue", () => ({
   useCaptureQueue: () => mockQueue,
-  useCaptureCards: () => [],
+  useCaptureCards: () => mockCards,
   onCaptureChanged: () => () => {},
 }));
 jest.mock("@/features/capture/transport", () => ({ warmCapture: jest.fn() }));
+jest.mock("@/features/shell/useReduceTransparency", () => ({ useReduceTransparency: () => false }));
 
 const metrics = { frame: { x: 0, y: 0, width: 390, height: 844 }, insets: { top: 47, left: 0, right: 0, bottom: 34 } };
 
@@ -87,8 +97,10 @@ afterEach(() => {
   jest.restoreAllMocks();
   jest.useRealTimers();
   mockSession = "ready";
+  mockCards = [];
   useDockStore.getState().reset();
   useDockTargetStore.setState({ appId: null, change: null, changing: null });
+  useHomeStore.setState({ focused: false, shown: null });
 });
 
 describe("the preview's mic", () => {
@@ -238,5 +250,191 @@ describe("the preview in each scheme (Settings › Appearance)", () => {
       color: scheme === "dark" ? t.over : mixHex(t.over, t.ink.ink, 0.8),
     });
     expect(screen.getByTestId("preview-Last edited")).toHaveStyle({ color: t.secondaryText });
+  });
+});
+
+// The preview as RowDrawer opens it: a card in DrawerShell's Modal, the change layer screen-wide over it (`over`), the
+// dim giving way to the veil while its change records; and the dock under it, as the tab layout mounts it.
+describe("one owner of the voice at a time, over the preview's Modal", () => {
+  const onClose = jest.fn();
+  function Sheet() {
+    const changing = useRecordingChange("rec-1");
+    return (
+      <DrawerShell
+        onClose={onClose}
+        card
+        veiled={changing}
+        over={<ChangeByVoiceLayer recordId="rec-1" />}
+        testID="row-sheet"
+      >
+        <RowPreview
+          model={model}
+          app="To-do"
+          more={false}
+          onMore={() => {}}
+          onClose={onClose}
+          onEdit={() => {}}
+          voice="rec-1"
+        />
+      </DrawerShell>
+    );
+  }
+  const renderSheet = (rec: DockRecorder, { orb = true } = {}) =>
+    render(
+      <DockProvider recorder={rec}>
+        <DockVeil />
+        {orb ? <DockOrb /> : null}
+        <DockOverlay />
+        <Sheet />
+      </DockProvider>,
+      { wrapper: Wrapper },
+    );
+  const hidden = { includeHiddenElements: true } as const;
+  const layer = () => screen.getByTestId("row-preview-voice-layer");
+  const record = () => fireEvent.press(screen.getByRole("button", { name: "Change by voice" }));
+  beforeEach(() => onClose.mockClear());
+
+  it("idle: the preview alone, under its dim, with no voice and no card", () => {
+    renderSheet(recorder());
+    expect(screen.queryByTestId("row-preview-voice-layer")).toBeNull();
+    expect(screen.queryByTestId("dock-listening", hidden)).toBeNull();
+    expect(screen.queryByTestId("dock-veil", hidden)).toBeNull();
+    fireEvent.press(screen.getByTestId("row-sheet-scrim"));
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it("recording: the voice once, screen-wide above the dock, never in the card or its band, nor under the Modal", () => {
+    jest.useFakeTimers({ now: 10_000 });
+    renderSheet(recorder());
+    record();
+    // One float: the words, the waveform and "Tap to send", drawn by the preview's layer.
+    expect(screen.getAllByTestId("dock-listening", hidden)).toHaveLength(1);
+    expect(screen.getAllByText("Tap to send", hidden)).toHaveLength(1);
+    expect(within(layer()).getByTestId("dock-listening", hidden)).toBeOnTheScreen();
+    expect(within(screen.getByTestId("dock-overlay")).queryByTestId("dock-listening", hidden)).toBeNull();
+    // Nothing of it in the card (its band and title).
+    const card = screen.getByTestId("row-sheet");
+    expect(within(card).queryByTestId("row-preview-voice-layer", hidden)).toBeNull();
+    expect(within(card).queryByText("Tap to send", hidden)).toBeNull();
+    expect(within(card).queryByTestId("dock-waveform", hidden)).toBeNull();
+    // Where the dock draws it: 12 in from the sides, SPACE.md above the dock, over the whole screen.
+    expect(layer()).toHaveStyle({ position: "absolute", top: 0, left: 0, right: 0, bottom: 0 });
+    expect(screen.getByTestId("row-preview-voice-above")).toHaveStyle({
+      position: "absolute",
+      left: 12,
+      right: 12,
+      bottom: DOCK_HEIGHT + dockBottom(34) + SPACE.md,
+    });
+    // The veil stands in for the dim, and a tap beside the card ends nothing.
+    expect(screen.getByTestId("dock-veil", hidden)).toBeOnTheScreen();
+    fireEvent.press(screen.getByTestId("row-sheet-scrim"));
+    expect(onClose).not.toHaveBeenCalled();
+    expect(useDockStore.getState().phase).toBe("recording");
+    // The preview's mic and the dock's both in their recording look.
+    expect(screen.getByTestId("row-preview-voice-stop")).toBeOnTheScreen();
+    expect(screen.getByTestId("tab-orb")).toHaveProp("accessibilityLabel", "Stop and send");
+  });
+
+  it("the dock's mic sends it as the preview's stop does; with no mic on the screen there is no spot to tap", () => {
+    jest.useFakeTimers({ now: 10_000 });
+    const rec = recorder();
+    const { unmount } = renderSheet(rec);
+    record();
+    const spot = screen.getByTestId("row-preview-voice-orb");
+    expect(spot).toHaveAccessibleName("Stop and send");
+    expect(spot).toHaveStyle({
+      position: "absolute",
+      width: ORB_SIZE,
+      height: ORB_SIZE,
+      bottom: dockBottom(34),
+      left: Dimensions.get("window").width / 2 + MIC_OFFSET - ORB_SIZE / 2,
+    });
+    act(() => jest.advanceTimersByTime(DOUBLE_TAP_MS + 10));
+    fireEvent.press(spot);
+    expect(rec.finish).toHaveBeenCalledWith(true, null, "rec-1");
+    expect(useDockStore.getState().phase).toBe("idle");
+    expect(screen.queryByTestId("dock-listening", hidden)).toBeNull();
+    unmount();
+
+    useDockStore.getState().reset();
+    renderSheet(recorder(), { orb: false });
+    record();
+    expect(screen.getByTestId("dock-listening", hidden)).toBeOnTheScreen();
+    expect(screen.queryByTestId("row-preview-voice-orb")).toBeNull();
+  });
+
+  it("sent: the change's card runs its stages over the preview, once, with no voice and the dim back", () => {
+    mockCards = [
+      { key: "c1", kind: "voice", heard: "", state: "sending", createdAt: 0, recordId: "rec-1" } as CaptureCard,
+    ];
+    renderSheet(recorder());
+    expect(within(layer()).getByTestId("job-card-c1")).toBeOnTheScreen();
+    expect(screen.getAllByTestId("job-card-c1")).toHaveLength(1);
+    expect(within(screen.getByTestId("dock-overlay")).queryByTestId("job-card-c1")).toBeNull();
+    expect(screen.queryByTestId("dock-listening", hidden)).toBeNull();
+    expect(screen.queryByTestId("row-preview-voice-orb")).toBeNull();
+    fireEvent.press(screen.getByTestId("row-sheet-scrim"));
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it("refused: its card says why, over the preview", () => {
+    const capture = {
+      id: "cap-1",
+      status: "failed",
+      decision: { changeRefused: { reason: "notFound" } },
+      entries: [],
+      collectionId: null,
+      error: CHANGE_REFUSED.notFound,
+    };
+    mockCards = [
+      {
+        key: "r1",
+        kind: "voice",
+        heard: "make it Friday",
+        state: "failed",
+        createdAt: 0,
+        recordId: "rec-1",
+        error: CHANGE_REFUSED.notFound,
+        result: { capture, outcome: "change_refused" },
+      } as unknown as CaptureCard,
+    ];
+    renderSheet(recorder());
+    expect(within(layer()).getAllByText(CHANGE_REFUSED.notFound)).toHaveLength(1);
+    expect(screen.queryByText(/Couldn't save/)).toBeNull();
+  });
+
+  it("on Home's app page the veil still stands in, and the voice is the preview's alone", () => {
+    jest.useFakeTimers({ now: 10_000 });
+    useHomeStore.setState({ focused: true, shown: "todo" });
+    renderSheet(recorder());
+    record();
+    expect(screen.getByTestId("dock-veil", hidden)).toBeOnTheScreen();
+    expect(screen.getAllByTestId("dock-listening", hidden)).toHaveLength(1);
+    expect(within(layer()).getByTestId("dock-listening", hidden)).toBeOnTheScreen();
+  });
+
+  it("cancelled with its ✕: the preview closes and the recording is thrown away, nothing sent", () => {
+    jest.useFakeTimers({ now: 10_000 });
+    const rec = recorder();
+    function Closing() {
+      const [open, setOpen] = useState(true);
+      onClose.mockImplementation(() => setOpen(false));
+      return open ? <Sheet /> : null;
+    }
+    render(
+      <DockProvider recorder={rec}>
+        <DockVeil />
+        <DockOrb />
+        <DockOverlay />
+        <Closing />
+      </DockProvider>,
+      { wrapper: Wrapper },
+    );
+    record();
+    act(() => jest.advanceTimersByTime(DOUBLE_TAP_MS + 10));
+    fireEvent.press(screen.getByTestId("row-preview-close"));
+    expect(rec.finish).toHaveBeenCalledWith(false, null, "rec-1");
+    expect(useDockStore.getState().phase).toBe("idle");
+    expect(screen.queryByTestId("dock-listening", hidden)).toBeNull();
   });
 });

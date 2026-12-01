@@ -32,7 +32,7 @@ import {
   type TemplateSetup,
 } from "@storelah/shared/templates/spec";
 
-import { ChangeByVoiceLayer } from "@/features/capture/ChangeByVoice";
+import { ChangeByVoiceLayer, useRecordingChange } from "@/features/capture/ChangeByVoice";
 import { previewWash, useChangeMark } from "@/features/capture/change-wash";
 import { FlowToast, useFlowToast } from "@/features/numbers/FlowToast";
 import {
@@ -337,6 +337,8 @@ function RowSheet({
   const [more, setMore] = useState(false);
   // What a spoken change of this entry just moved, washed once on its preview (B3).
   const changeMark = useChangeMark(id);
+  // Its change being recorded: the veil stands in for the dim, and the voice is drawn over the card (ChangeByVoice.tsx).
+  const changing = useRecordingChange(id);
   const locked = lockedTableOf(col, config?.engine);
   const view = locked ? undefined : data.view;
   const tick = useToggleDone(col, view?.tick, onDone);
@@ -439,7 +441,14 @@ function RowSheet({
   // The preview floats, a card grown out of the row that was tapped; Edit turns that card into its form in place, fading
   // in (board v93, rounds 47, 48 and 58: no drawer), and while it's edited neither the dimmed page nor a swipe closes it.
   return (
-    <DrawerShell onClose={onClose} card held={editing} testID="row-sheet">
+    <DrawerShell
+      onClose={onClose}
+      card
+      held={editing}
+      veiled={changing}
+      over={<ChangeByVoiceLayer recordId={row.id} />}
+      testID="row-sheet"
+    >
       {editing ? (
         <Animated.View key="edit" entering={IN_PLACE} style={styles.inPlace} testID="row-sheet-edit">
           <InPlaceSheet
@@ -474,8 +483,6 @@ function RowSheet({
           />
         </Animated.View>
       )}
-      {/* "Change by voice": its recording's waveform and its capture card, over this sheet (B3). */}
-      <ChangeByVoiceLayer recordId={row.id} />
       {/* What a save says shows over the sheet it lands back on; the page's own toast reads it out. */}
       <FlowToast announce={false} />
     </DrawerShell>
