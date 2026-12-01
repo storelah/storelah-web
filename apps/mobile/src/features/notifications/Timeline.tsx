@@ -70,6 +70,7 @@ import { LINKS } from "@/lib/links";
 import { Segmented } from "@/renderer/blocks/Segmented";
 import { useNotificationsDay } from "@/store/notifications-day";
 import { useUpNextHidden } from "@/store/up-next";
+import { APP_BADGE } from "@/ui/AppBadge";
 import { Banner } from "@/ui/Banner";
 import { EmptyState } from "@/ui/EmptyState";
 import { haptic } from "@/ui/haptics";
@@ -77,7 +78,17 @@ import type { WindowRect } from "@/ui/Menu";
 import { PortalScope } from "@/ui/Portal";
 import { Skeleton } from "@/ui/Skeleton";
 import { Text } from "@/ui/Text";
-import { COLORS, FONTS, LookProvider, lookOf, TIMELINE_RAIL, useInk, useSchemed, useShelfInk } from "@/ui/tokens";
+import {
+  COLORS,
+  FONTS,
+  LookProvider,
+  lookOf,
+  TIMELINE_RAIL,
+  useInk,
+  useSchemed,
+  useShelfInk,
+  useTheme,
+} from "@/ui/tokens";
 
 import { AppFilter } from "./AppFilter";
 import { HeldTop, HeldUnderBar, useBarFoot } from "./HeldUnderBar";
@@ -607,6 +618,7 @@ function DateGroup({
 }) {
   const shelf = useShelfInk();
   const rail = useSchemed(TIMELINE_RAIL);
+  const { ink } = useTheme();
   const empty = group.cards.length === 0;
   const words = group.focus ? shelf.page : null;
   return (
@@ -636,14 +648,14 @@ function DateGroup({
         </View>
         {empty ? null : (
           <View
-            style={[styles.line, { backgroundColor: rail.line }, joined ? styles.lineOn : null]}
+            style={[styles.line, { backgroundColor: ink[rail.line] }, joined ? styles.lineOn : null]}
             pointerEvents="none"
             testID={`notifications-line-${group.day}`}
           />
         )}
         {empty || joined ? null : (
           <View
-            style={[styles.end, { backgroundColor: rail.end }]}
+            style={[styles.end, { backgroundColor: ink[rail.end] }]}
             pointerEvents="none"
             testID={`notifications-end-${group.day}`}
           />
@@ -681,7 +693,7 @@ function Bones() {
           <View style={styles.cards}>
             {[0, 1].map((c) => (
               <View key={c} style={[styles.bone, { backgroundColor: shelf.surface }]}>
-                <Skeleton width={48} height={24} radius={4} />
+                <Skeleton width={48} height={APP_BADGE.height} radius={APP_BADGE.radius} />
                 <Skeleton width="60%" height={16} radius={6} />
                 <Skeleton width="40%" height={14} radius={6} />
               </View>

@@ -992,7 +992,7 @@ export function useShelfInk(): ShelfInk {
  * focus on a soft brand disc with its number in the brand's ink, SemiBold; a day set aside on the grey, or on the page's
  * own colour where it sits on a tint, its number in the page's ink. Board v92: on a shaded calendar cell the day in
  * focus is a page-colour disc (`focusOnTint`) and today aside has no disc (round 68). Notifications' date rail marks its
- * day in focus its own way since board v110 (TIMELINE_RAIL).
+ * day in focus its own way since board v110 (features/notifications/Timeline.tsx).
  */
 export type DateMark = {
   focusBg: string;
@@ -1031,13 +1031,14 @@ export function useDateMark(): DateMark {
 }
 
 /**
- * Notifications' date rail (board v110, rounds 81 and 83): the 1 pt line down the rail's middle in the line's grey (dark:
- * the strong line, as the board's dark line is), and the 5 pt dot it ends on, in the strong line. The day in focus sits
- * on a tile of the ink with its words in the page's colour (SHELF's `ink` and `page`), so it has no colour of its own.
+ * Notifications' date rail (board v110, rounds 81 and 83): which of the page's line tokens it takes. The 1 pt line down
+ * the rail's middle is the line (dark: the strong line, as the board's dark rail is), and the 5 pt dot it ends on the
+ * strong line. The day in focus sits on a tile of the ink with its words in the page's colour (SHELF's `ink` and
+ * `page`), so it has no colour of its own.
  */
-export const TIMELINE_RAIL: Schemed<{ line: string; end: string }> = {
-  light: { line: "#e5e5e8", end: "#d4d4d8" },
-  dark: { line: "#3d3d43", end: "#3d3d43" },
+export const TIMELINE_RAIL: Schemed<{ line: InkToken; end: InkToken }> = {
+  light: { line: "line", end: "lineStrong" },
+  dark: { line: "lineStrong", end: "lineStrong" },
 };
 
 /** A spent day's number and a day's dot on Notifications' Pick a day (`--ink-3i`, the board's v88 `.n-cal`). */

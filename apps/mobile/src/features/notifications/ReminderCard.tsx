@@ -8,13 +8,13 @@ import { StyleSheet, View } from "react-native";
 
 import { cardLabel, type ReminderCard as Card } from "@storelah/shared/notify/timeline";
 
-import { AppBadge } from "@/ui/AppBadge";
+import { AppBadge, APP_BADGE } from "@/ui/AppBadge";
 import { PressableScale, type PressAction } from "@/ui/Pressable";
 import { Text } from "@/ui/Text";
 import { FONTS, useShelfInk } from "@/ui/tokens";
 
 /** The card (`.nrow.n61`): radius 16, 16 in, 4 between lines; line 1 at least the badge's 24 high, 8 over the title. */
-export const CARD = { radius: 16, pad: 16, gap: 4, line1: 24, under1: 8 };
+export const CARD = { radius: 16, pad: 16, gap: 4, line1: APP_BADGE.height, under1: 8 };
 
 export const ReminderCard = memo(function ReminderCard({
   card,

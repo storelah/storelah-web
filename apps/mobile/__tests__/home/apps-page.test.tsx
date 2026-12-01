@@ -18,10 +18,12 @@ import { TO_DO_SPEC, TODO_NOTIFY } from "@storelah/shared/templates/todo";
 import { contrast } from "@storelah/shared/theme/palettes";
 
 import { AppsPage } from "@/features/home/AppsPage";
+import { RecentLine } from "@/features/home/RecentlyAdded";
 import { REMINDERS_LINE, RemindersLine } from "@/features/home/RemindersLine";
 import { SHELF } from "@/features/home/layout";
 import { useNotificationsDay } from "@/store/notifications-day";
 import { FlowToast, useFlowToast } from "@/features/numbers/FlowToast";
+import { NAME_MAX } from "@/features/structure/IdentityEditor";
 import { qk } from "@/lib/api/queries/keys";
 import { useUpNextHidden } from "@/store/up-next";
 import { PortalScope } from "@/ui/Portal";
@@ -868,7 +870,7 @@ describe("Recently added", () => {
     });
     // The app's badge, Notifications' own: its app's colour, 24 high, 4 by 8 in, 4 corners.
     expect(StyleSheet.flatten(screen.getByTestId("home-recent-e1-badge").props.style)).toMatchObject({
-      height: 24,
+      minHeight: 24,
       paddingVertical: 4,
       paddingHorizontal: 8,
       borderRadius: 4,
@@ -900,6 +902,37 @@ describe("Recently added", () => {
     });
     // More to come: two skeleton rows at the list's end.
     expect(screen.getByTestId("home-recent-more")).toBeOnTheScreen();
+  });
+
+  it("lets a long app name give way to the time on line 2, its badge's words ending in an ellipsis", () => {
+    // The longest name an app may have: at a large text size its badge would push the time off the row.
+    const name = "A".repeat(NAME_MAX);
+    render(
+      <RecentLine
+        row={{
+          id: "x",
+          appSlug: "x",
+          appName: name,
+          templateSlug: null,
+          table: "t",
+          title: "Teh tarik",
+          right: "",
+          late: false,
+          ago: "10 minutes ago",
+        }}
+        ink={SHELF_LIGHT}
+        onOpen={() => {}}
+        testID="long"
+      />,
+    );
+    // The badge shrinks and grows taller with larger words (a least height, not a height); the time keeps its width.
+    const badge = StyleSheet.flatten(screen.getByTestId("long-badge").props.style);
+    expect(badge).toMatchObject({ flexShrink: 1, minWidth: 0, minHeight: 24 });
+    expect(badge.height).toBeUndefined();
+    expect(screen.getByText(name).props.numberOfLines).toBe(1);
+    expect(screen.getByText(name).props.ellipsizeMode ?? "tail").toBe("tail");
+    expect(StyleSheet.flatten(screen.getByTestId("long-when").props.style)).toMatchObject({ flexShrink: 0 });
+    expect(within(screen.getByTestId("long-when")).getByText("10 minutes ago")).toBeOnTheScreen();
   });
 
   it("ends its heading row in a 44 pt round search button that drops a field down and searches every row (board v103)", async () => {

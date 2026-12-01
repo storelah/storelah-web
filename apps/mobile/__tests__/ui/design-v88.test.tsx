@@ -97,13 +97,16 @@ describe("the app badge (round 63, App colour)", () => {
       </>,
     );
     const exp = screen.getByTestId("b-exp");
+    // 24 at the default text size, taller under Dynamic Type; it keeps its width unless asked to give way.
     expect(StyleSheet.flatten(exp.props.style)).toMatchObject({
-      height: APP_BADGE.height,
+      minHeight: APP_BADGE.height,
+      flexShrink: 0,
       paddingVertical: 4,
       paddingHorizontal: 8,
       borderRadius: 4,
       backgroundColor: "#0077b6",
     });
+    expect(StyleSheet.flatten(exp.props.style).height).toBeUndefined();
     expect(APP_BADGE).toEqual({ height: 24, padV: 4, padH: 8, radius: 4 });
     const words = screen.getByText("Expenses");
     expect(words.props.numberOfLines).toBe(1);

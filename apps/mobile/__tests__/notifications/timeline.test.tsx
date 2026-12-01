@@ -301,7 +301,7 @@ describe("Today", () => {
       width: 1,
       marginTop: 8,
       marginBottom: -16,
-      backgroundColor: TIMELINE_RAIL.light.line,
+      backgroundColor: COLORS.line,
     });
     expect(screen.queryByTestId("notifications-end-2026-11-13", hidden)).toBeNull();
     // Sunday is the last date: its line stops at the group's foot on the dot, centred on the line (round 83).
@@ -314,9 +314,10 @@ describe("Today", () => {
       width: 5,
       height: 5,
       borderRadius: 2.5,
-      backgroundColor: TIMELINE_RAIL.light.end,
+      backgroundColor: COLORS.lineStrong,
     });
-    expect(TIMELINE_RAIL.light).toEqual({ line: COLORS.line, end: COLORS.lineStrong });
+    // The page's own line tokens: the line, and the strong line for the dot.
+    expect(TIMELINE_RAIL.light).toEqual({ line: "line", end: "lineStrong" });
     // A date with nothing on it (a picked empty day) draws neither.
     await act(async () => useNotificationsDay.getState().pick("2026-11-22"));
     await screen.findByTestId("notifications-day-2026-11-22");
@@ -343,9 +344,11 @@ describe("Today", () => {
     show();
     await waitFor(() => expect(cards().length).toBeGreaterThan(0));
     const hidden = { includeHiddenElements: true };
-    expect(TIMELINE_RAIL.dark).toEqual({ line: "#3d3d43", end: "#3d3d43" });
-    expect(screen.getByTestId("notifications-line-2026-11-15", hidden)).toHaveStyle({ backgroundColor: "#3d3d43" });
-    expect(screen.getByTestId("notifications-end-2026-11-15", hidden)).toHaveStyle({ backgroundColor: "#3d3d43" });
+    expect(TIMELINE_RAIL.dark).toEqual({ line: "lineStrong", end: "lineStrong" });
+    const strong = THEME.dark.ink.lineStrong;
+    expect(strong).toBe("#3d3d43");
+    expect(screen.getByTestId("notifications-line-2026-11-15", hidden)).toHaveStyle({ backgroundColor: strong });
+    expect(screen.getByTestId("notifications-end-2026-11-15", hidden)).toHaveStyle({ backgroundColor: strong });
     const sun = screen.getByTestId("notifications-focus", hidden);
     expect(sun).toHaveStyle({ backgroundColor: SHELF_DARK.ink });
     expect(within(sun).getByText("15", hidden)).toHaveStyle({ color: SHELF_DARK.page });

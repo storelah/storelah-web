@@ -207,9 +207,10 @@ export const RecentLine = memo(function RecentLine({
         ) : null}
       </View>
       <View style={styles.meta} testID={`${testID}-meta`}>
-        <AppBadge name={row.appName} templateSlug={row.templateSlug} testID={`${testID}-badge`} />
+        {/* The badge gives way, never the time: a long app name at a large text size ends in an ellipsis. */}
+        <AppBadge name={row.appName} templateSlug={row.templateSlug} shrink testID={`${testID}-badge`} />
         {row.ago ? (
-          <View style={styles.when}>
+          <View style={styles.when} testID={`${testID}-when`}>
             <TimerGlyph color={ink.ink3} />
             <Text variant="meta" style={{ color: ink.ink3 }} numberOfLines={1}>
               {row.ago}
