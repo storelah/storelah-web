@@ -3,6 +3,11 @@
 // and a bottom bar in place of the floating one, with a seamless search and a round "+", or a round pencil on a locked
 // table. Both open the app's Settings, the hub where everything is added and changed (settings-hub.ts). A locked table is read whole and matched here, so "Ongoing" finds rows; the others search every row
 // on the server. All of it is fed by `collections[].data`.
+//
+// Board v103: the search field has 12 corners (round 54), the "+" and the pencil are a 52 pt rounded square (16
+// corners, a 24 pt mark at 1.5). A table with no rows is the one empty state in its role's words (./data-empty.ts),
+// its add pill opening the add drawer straight away; a search that finds nothing says so with Clear search. While
+// rows are read, three skeleton rows, never a spinner.
 import { BlurView } from "expo-blur";
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { RefreshControl, ScrollView, StyleSheet, TextInput, View } from "react-native";
@@ -31,13 +36,20 @@ import { flattenRows, useCollectionRows } from "@/lib/api/queries/rows";
 import { measureCell, TemplateGrid } from "@/renderer/blocks/TemplateGrid";
 import type { Collection } from "@/renderer/views";
 import { Banner } from "@/ui/Banner";
+import { EmptyState } from "@/ui/EmptyState";
 import { Icon } from "@/ui/Icon";
 import { useNoPageSwipe } from "@/ui/page-swipe";
 import { PressableScale } from "@/ui/Pressable";
 import { Text } from "@/ui/Text";
-import { BAR_GLASS, COLORS, FONTS, PLACEHOLDER, SECONDARY_TEXT, useInk } from "@/ui/tokens";
+import { BAR_GLASS, COLORS, DATA_ADD_SHADOW, FONTS, PLACEHOLDER, SECONDARY_TEXT, useInk } from "@/ui/tokens";
+
+import { dataEmpty, noMatchesFor } from "./data-empty";
 
 const SEARCH_WAIT_MS = 250;
+/** The "+" and the pencil (board v103 `.addfab`, round 54): a 52 pt rounded square, 16 corners, a 24 pt mark at 1.5. */
+export const DATA_ADD = { size: 52, radius: 16, glyph: 24, stroke: 1.5 };
+/** The search field (`.bsearch`, round 54's "one shape, squarer"): 48 high, 12 corners. */
+export const DATA_SEARCH = { height: 48, radius: 12 };
 /** The bar's own height, without the phone's foot. */
 const BAR = 12 + 52;
 /** How near the end a table reads its next page. */
@@ -147,7 +159,7 @@ function DataBar({
       <View style={[styles.bar, { paddingBottom: foot }]} testID="data-bar">
         <BlurView intensity={40} tint="light" style={StyleSheet.absoluteFill} />
         <View style={styles.searchWrap}>
-          <View style={styles.search}>
+          <View style={styles.search} testID="data-search-field">
             <Icon name="search" size={18} tone="ink3" strokeWidth={1.7} />
             <TextInput
               value={query}
@@ -277,6 +289,24 @@ function Table({
   const { bottom } = useSafeAreaInsets();
   const barHeight = BAR + Math.max(bottom, 34);
   const hasForm = !!data.add;
+  const words = dataEmpty(bundle.app.config, col, data);
+  const empty = typed ? (
+    <EmptyState
+      title={noMatchesFor(query)}
+      action={{ label: "Clear search", onPress: () => setQuery(""), plus: false }}
+      testID={`table-${col.key}-empty`}
+    />
+  ) : (
+    <EmptyState
+      title={words.title}
+      action={
+        words.action && canEdit && hasForm && !locked
+          ? { label: words.action, onPress: () => setDrawer({ kind: "add" }) }
+          : undefined
+      }
+      testID={`table-${col.key}-empty`}
+    />
+  );
 
   return (
     <>
@@ -322,7 +352,8 @@ function Table({
             topInset={topInset}
             swipes={canEdit && !locked && hasForm}
             loading={reader.isPending}
-            emptyText={typed ? "Nothing matches." : "Nothing yet."}
+            more={reader.isFetchingNextPage}
+            empty={empty}
             onRowPress={press}
             onDelete={swipeDelete}
             testID={`table-${col.key}`}
@@ -358,9 +389,9 @@ function Table({
             >
               <Icon
                 name={locked ? "edit" : "add"}
-                size={locked ? 24 : 26}
+                size={DATA_ADD.glyph}
                 tone="onStrong"
-                strokeWidth={locked ? 2 : 2.2}
+                strokeWidth={DATA_ADD.stroke}
               />
             </PressableScale>
           ) : null
@@ -476,13 +507,14 @@ const styles = StyleSheet.create({
   },
   searchWrap: { flex: 1, minWidth: 0 },
   search: {
-    height: 48,
+    height: DATA_SEARCH.height,
     flexDirection: "row",
     alignItems: "center",
     gap: 10,
     paddingLeft: 16,
     paddingRight: 12,
-    borderRadius: 24,
+    borderRadius: DATA_SEARCH.radius,
+    borderCurve: "continuous",
     backgroundColor: COLORS.surface,
   },
   searchInput: {
@@ -510,12 +542,15 @@ const styles = StyleSheet.create({
     lineHeight: 18,
     color: SECONDARY_TEXT,
   },
+  // `.addfab`: the brand blue on a soft blue shadow.
   add: {
-    width: 52,
-    height: 52,
-    borderRadius: 26,
+    width: DATA_ADD.size,
+    height: DATA_ADD.size,
+    borderRadius: DATA_ADD.radius,
+    borderCurve: "continuous",
     alignItems: "center",
     justifyContent: "center",
     backgroundColor: COLORS.brand,
+    boxShadow: DATA_ADD_SHADOW,
   },
 });

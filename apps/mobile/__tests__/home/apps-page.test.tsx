@@ -30,6 +30,7 @@ import { useHomeStore } from "@/store/home";
 import {
   APPS_PAGE_LOOK,
   BLUE_POSTER,
+  COLORS,
   EXPENSES_POSTER,
   LookProvider,
   lookOf,
@@ -310,7 +311,7 @@ describe("Home's head: the wordmark, the profile button and the reminders line",
     ) as unknown as typeof fetch;
   };
 
-  it("puts the profile button on the wordmark's row: a 44 pt circle on the soft grey, with a hairline under the row", async () => {
+  it("puts the profile button on the wordmark's row: a 44 pt circle on the soft grey, with no hairline under the row", async () => {
     renderPage([OVERDUE], { money: false });
     expect(screen.getByTestId("home-wordmark")).toBeOnTheScreen();
     const profile = screen.getByTestId("home-profile");
@@ -322,11 +323,8 @@ describe("Home's head: the wordmark, the profile button and the reminders line",
       backgroundColor: SHELF_LIGHT.surface,
     });
     expect(screen.queryByTestId("home-ask-ai")).toBeNull();
-    expect(StyleSheet.flatten(screen.getByTestId("home-head-line").props.style)).toMatchObject({
-      height: 1,
-      marginTop: 14,
-      backgroundColor: SHELF_LIGHT.line,
-    });
+    // Board v103 (round 79): the hairline under the row is gone.
+    expect(screen.queryByTestId("home-head-line")).toBeNull();
   });
 
   it("opens Settings", async () => {
@@ -358,7 +356,7 @@ describe("Home's head: the wordmark, the profile button and the reminders line",
     expect(screen.queryByTestId("home-profile-initial")).toBeNull();
   });
 
-  it("says You have 6 new reminders today, the count underlined in the link's blue, 22/28", async () => {
+  it("says You have 6 new reminders today, the count in ink underlined in the brand's blue, 22/28", async () => {
     renderPage([OVERDUE, todo("Review the pricing deck"), todo("Book the dentist"), todo("Pay the gym"), RENT]);
     // Overdue, Expenses' plan, three to-dos today and the commitment leaving today: 6.
     const count = await screen.findByTestId("home-reminders-count");
@@ -371,7 +369,13 @@ describe("Home's head: the wordmark, the profile button and the reminders line",
       fontSize: 22,
       lineHeight: 28,
       letterSpacing: -0.44,
-      color: SHELF_LIGHT.linkInk,
+      color: SHELF_LIGHT.ink,
+    });
+    // Board v103: 2 thick, 4 under the baseline, in the brand's blue.
+    expect(REMINDERS_LINE).toMatchObject({ underline: 2, underlineOffset: 4 });
+    expect(StyleSheet.flatten(screen.getByTestId("home-reminders-underline").props.style)).toMatchObject({
+      height: 2,
+      backgroundColor: COLORS.brand,
     });
     expect(StyleSheet.flatten(within(line).getByText("You have").props.style)).toMatchObject({
       fontFamily: "Geist-Regular",
@@ -379,9 +383,9 @@ describe("Home's head: the wordmark, the profile button and the reminders line",
       color: SHELF_LIGHT.ink,
     });
     expect(StyleSheet.flatten(line.props.style)).toMatchObject({ columnGap: 8, flexWrap: "wrap" });
-    // 18 under the hairline, in the page's 20 gutter.
+    // 22 under the wordmark's row, in the page's 20 gutter.
     expect(StyleSheet.flatten(screen.getByTestId("home-apps-panel").props.style)).toMatchObject({
-      marginTop: 18,
+      marginTop: 22,
       paddingHorizontal: SHELF.gutter,
     });
     expect(screen.queryByTestId("messages-tile")).toBeNull();
@@ -786,7 +790,10 @@ describe("Recently added", () => {
     row("p2", 2, at("08:55"), { what: "Plan the week", date: TODAY, time: "21:00", done: false }),
     row("p3", 3, at("08:15", "2026-11-13"), { what: "Call Mum", date: TODAY, done: true }),
   ];
+  /** The tables searched on the server, and for what. */
+  let searches: string[] = [];
   const withRows = (more: Record<string, ReturnType<typeof row>[]> = {}) => {
+    searches = [];
     const before = globalThis.fetch;
     globalThis.fetch = jest.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = String(input);
@@ -795,8 +802,12 @@ describe("Recently added", () => {
         // A second page where the test gives one: the first says there's more.
         const next = more[table[1]];
         if (next && url.includes("cursor=")) return json({ rows: next, nextCursor: null });
-        const rows = { "c-exp": SPENDS, "c-work": WORK, "c-personal": PERSONAL }[table[1]] ?? [];
-        return json({ rows, nextCursor: next ? "page-2" : null });
+        const all = { "c-exp": SPENDS, "c-work": WORK, "c-personal": PERSONAL }[table[1]] ?? [];
+        // The server's search: every row of the table whose words hold `q` (here, its title).
+        const q = new URL(url, "https://x").searchParams.get("q")?.toLowerCase();
+        const rows = q ? all.filter((r) => String(r.data.what).toLowerCase().includes(q)) : all;
+        if (q) searches.push(`${table[1]}:${q}`);
+        return json({ rows, nextCursor: next && !q ? "page-2" : null });
       }
       return before(input, init);
     }) as unknown as typeof fetch;
@@ -827,7 +838,7 @@ describe("Recently added", () => {
       "home-recent-e2",
     ]);
     expect(screen.queryByTestId(/-badge$/)).toBeNull();
-    // Line 1: the title and the value in grey; line 2: the app and how long ago.
+    // Line 1: the title and the value in grey; line 2: the app, the timer and how long ago.
     expect(screen.getByTestId("home-recent-w1-meta")).toHaveTextContent("To-do · 10 minutes ago");
     expect(screen.getByTestId("home-recent-e1-meta")).toHaveTextContent("Expenses · 20 minutes ago");
     expect(screen.getByTestId("home-recent-e2-meta")).toHaveTextContent("Expenses · 4 hours ago");
@@ -838,7 +849,9 @@ describe("Recently added", () => {
       lineHeight: 20,
       color: SHELF_LIGHT.ink2,
     });
-    expect(StyleSheet.flatten(screen.getByTestId("home-recent-e1-meta").props.style)).toMatchObject({
+    const meta = screen.getByTestId("home-recent-e1-meta");
+    expect(StyleSheet.flatten(meta.props.style)).toMatchObject({ marginTop: 4, flexDirection: "row" });
+    expect(StyleSheet.flatten(within(meta).getByText("Expenses ·", { exact: false }).props.style)).toMatchObject({
       fontSize: 14,
       color: SHELF_LIGHT.ink3,
     });
@@ -855,33 +868,57 @@ describe("Recently added", () => {
       borderTopWidth: 1,
       borderTopColor: SHELF_LIGHT.line,
     });
+    // No line over the first row (board v103), 12 under the 44 pt heading row.
+    expect(StyleSheet.flatten(screen.getByTestId("home-recent-w1").props.style)).toMatchObject({ borderTopWidth: 0 });
+    expect(StyleSheet.flatten(screen.getByTestId("home-recent-head").props.style)).toMatchObject({
+      minHeight: 44,
+      paddingBottom: 12,
+    });
     // More to come: two skeleton rows at the list's end.
     expect(screen.getByTestId("home-recent-more")).toBeOnTheScreen();
   });
 
-  it("ends its heading row in a round search button that drops a field down and filters every row (board v92)", async () => {
+  it("ends its heading row in a 44 pt round search button that drops a field down and searches every row (board v103)", async () => {
     withRows();
     renderPage([], { money: false });
     await waitFor(() => expect(screen.getAllByTestId(/^home-recent-[a-z]\d$/)).toHaveLength(6));
     const button = screen.getByTestId("home-recent-search-button");
     expect(button.props.accessibilityLabel).toBe("Search recently added");
     expect(button.props.accessibilityState).toMatchObject({ expanded: false });
-    expect(StyleSheet.flatten(button.props.style)).toMatchObject({ width: 36, height: 36, borderRadius: 18 });
+    expect(StyleSheet.flatten(button.props.style)).toMatchObject({ width: 44, height: 44, borderRadius: 22 });
     expect(screen.queryByTestId("home-recent-search")).toBeNull();
     fireEvent.press(button);
     const field = screen.getByTestId("home-recent-search");
     expect(field.props.placeholder).toBe("Search");
     expect(screen.getByTestId("home-recent-search-button").props.accessibilityState).toMatchObject({ expanded: true });
-    // Every match, past the six shown: the app's name finds both of Expenses' rows.
+    // The app's name finds every row of its tables, read whole; the other tables are searched on the server.
     fireEvent.changeText(field, "expenses");
-    expect(screen.getAllByTestId(/^home-recent-[a-z]\d$/).map((r) => r.props.testID)).toEqual([
-      "home-recent-e1",
-      "home-recent-e2",
-    ]);
-    fireEvent.changeText(field, "kopi");
-    expect(screen.getByTestId("home-recent-no-results")).toHaveTextContent("No results for “kopi”");
-    fireEvent.press(screen.getByTestId("home-recent-search-clear"));
-    expect(screen.getAllByTestId(/^home-recent-[a-z]\d$/)).toHaveLength(6);
+    await waitFor(() =>
+      expect(screen.getAllByTestId(/^home-recent-[a-z]\d$/).map((r) => r.props.testID)).toEqual([
+        "home-recent-e1",
+        "home-recent-e2",
+      ]),
+    );
+    expect(searches).toEqual(expect.arrayContaining(["c-work:expenses", "c-personal:expenses"]));
+    expect(searches.some((s) => s.startsWith("c-exp:"))).toBe(false);
+    // Every row of every table, not only those loaded: the server finds them, newest added first.
+    fireEvent.changeText(screen.getByTestId("home-recent-search"), "plan");
+    await waitFor(() =>
+      expect(screen.getAllByTestId(/^home-recent-[a-z]\d$/).map((r) => r.props.testID)).toEqual([
+        "home-recent-w1",
+        "home-recent-p2",
+      ]),
+    );
+    expect(searches).toEqual(expect.arrayContaining(["c-exp:plan", "c-work:plan", "c-personal:plan"]));
+    // Nothing found: the empty state, with Clear search (no plus), which empties the field and keeps the keyboard.
+    fireEvent.changeText(screen.getByTestId("home-recent-search"), "kopi");
+    const none = await screen.findByTestId("home-recent-no-results");
+    expect(screen.getByTestId("home-recent-no-results-title")).toHaveTextContent("No matches for “kopi”");
+    expect(within(none).getByTestId("home-recent-no-results-action").props.accessibilityLabel).toBe("Clear search");
+    expect(within(none).queryByTestId("home-recent-no-results-art", { includeHiddenElements: true })).not.toBeNull();
+    fireEvent.press(screen.getByTestId("home-recent-no-results-action"));
+    expect(screen.getByTestId("home-recent-search").props.value).toBe("");
+    await waitFor(() => expect(screen.getAllByTestId(/^home-recent-[a-z]\d$/)).toHaveLength(6));
     // Tapped again: it folds up and is cleared.
     fireEvent.changeText(screen.getByTestId("home-recent-search"), "rice");
     fireEvent.press(screen.getByTestId("home-recent-search-button"));
@@ -983,9 +1020,10 @@ describe("Recently added", () => {
     await waitFor(() => expect(preview()).not.toBeNull());
   });
 
-  it("says Nothing yet with no rows at all", async () => {
+  it("says Nothing added yet with no rows at all, in the empty state with no action", async () => {
     renderPage([], { money: false });
-    expect(await screen.findByTestId("home-recent-none")).toHaveTextContent("Nothing yet");
+    expect(await screen.findByTestId("home-recent-none-title")).toHaveTextContent("Nothing added yet");
+    expect(screen.queryByTestId("home-recent-none-action")).toBeNull();
     expect(screen.queryByTestId("home-recent-more")).toBeNull();
   });
 });

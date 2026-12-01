@@ -1440,6 +1440,35 @@ export const TOAST: Schemed<{ fill: string; ink: string; undo: string }> = {
   dark: { fill: SHELF_DARK.ink, ink: SHELF_DARK.page, undo: COLORS.brand },
 };
 
+// v102 port: b2
+
+/**
+ * A row preview's badge (board v103 `#display .tbadge`, rounds 54 and 60): a 20 pt pill on the soft grey, 2 by 8 in,
+ * its words Medium 12/16 in ink-2 ("Work", "Normal priority"); a late one's words red, a strong one's ("High
+ * priority") in the app's ink, on the same grey.
+ */
+export const PREVIEW_BADGE = {
+  pill: {
+    height: 20,
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    borderRadius: 999,
+    justifyContent: "center",
+    backgroundColor: COLORS.surface,
+  },
+  words: { fontFamily: FONTS.medium, fontSize: 12, lineHeight: 16, color: COLORS.ink2 },
+} as const;
+
+/** Data's "+" and pencil (board v103 `.addfab`): lifted on a soft shadow in the brand's blue. */
+export const DATA_ADD_SHADOW = "0 2px 8px rgba(24, 90, 255, 0.22)";
+
+/**
+ * The wash a row gets as it lands or changes (board `.spot`): the look's colour at 18%, held for 40% of 2.1 s, then
+ * faded; 1.6 s still under Reduce Motion. Recently added's new row (features/home/RecentlyAdded.tsx) and a spoken
+ * change's values (features/capture/change-wash.tsx) both wash this way.
+ */
+export const ROW_WASH = { share: 0.18, ms: 2_100, hold: 0.4, reducedMs: 1_600 } as const;
+
 // v102 port: b4
 // Dark mode (board v103's dark `:root`, picked in Settings › Appearance, ui/appearance.ts). The page's neutrals in dark,
 // one theme look per scheme for the light-only constants above, the hook every screen reads them through, and the root

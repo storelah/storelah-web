@@ -22,7 +22,6 @@ import {
   Pressable,
   ScrollView,
   StyleSheet,
-  Switch,
   TextInput,
   View,
   type StyleProp,
@@ -31,7 +30,7 @@ import {
 } from "react-native";
 import Animated, { FadeIn, SlideInDown } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import Svg, { Path } from "react-native-svg";
+import Svg, { Circle, Path, Rect } from "react-native-svg";
 
 import { addDays, dayMonth, dayWord, monthName, yearOf, type MonthDay, type Ymd } from "@storelah/shared/money/ymd";
 
@@ -44,7 +43,7 @@ import { EASE_PAGER } from "@/ui/motion";
 import { PortalScope } from "@/ui/Portal";
 import { PressableScale } from "@/ui/Pressable";
 import { Text } from "@/ui/Text";
-import { COLORS, FONTS, SCRIM, SECONDARY_TEXT, useLook } from "@/ui/tokens";
+import { COLORS, FONTS, SCRIM, SECONDARY_TEXT, useLook, useTheme, useThemedStyles, type ThemeLook } from "@/ui/tokens";
 
 import { amountText, DAY_CHOICES, DAY_LABELS, dayIndex, withCommas, yearChoices } from "./flow";
 import { FLOW_TEXT, ON_BRAND } from "./parts";
@@ -619,7 +618,7 @@ const HALVES = ["am", "pm"];
 const OPENING_TIME = "09:00";
 
 /** A wall-clock "HH:MM" on an hour, a five-minute and an am or pm wheel. */
-function TimeWheels({
+export function TimeWheels({
   value,
   onChange,
   testID,
@@ -677,7 +676,7 @@ const WEEK_LETTERS = ["M", "T", "W", "T", "F", "S", "S"];
  * A compact month (Reminders' inline calendar) on white: its name with back and on arrows, weeks from Monday, today in
  * Storelah's blue and the chosen day filled with it.
  */
-function MonthCalendar({
+export function MonthCalendar({
   value,
   today,
   onPick,
@@ -752,52 +751,239 @@ function MonthCalendar({
   );
 }
 
-/** One of the panel's switches: its word, what it holds under it in the app's colour, and the switch. */
-function SwitchRow({
-  label,
-  value,
-  on,
-  onToggle,
-  onOpen,
-  testID,
+/** The Due date panel's grey outline marks (board v103 `WP_I`): 20 pt at 1.7 on a 24 grid. */
+const WHEN_MARKS = {
+  today: (
+    <>
+      <Circle cx={12} cy={12} r={4} />
+      <Path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4" />
+    </>
+  ),
+  tomorrow: <Path d="M4 12h15M13 6l6 6-6 6" />,
+  day: (
+    <>
+      <Rect x={3.5} y={5} width={17} height={15.5} rx={3.5} />
+      <Path d="M3.5 10h17M8 3v4M16 3v4" />
+    </>
+  ),
+  time: (
+    <>
+      <Circle cx={12} cy={12} r={8.5} />
+      <Path d="M12 7.5V12l3 2" />
+    </>
+  ),
+  none: (
+    <>
+      <Circle cx={12} cy={12} r={8.5} />
+      <Path d="M6 6l12 12" />
+    </>
+  ),
+} as const;
+
+function WhenMark({
+  name,
+  color,
+  size = 20,
+  stroke = 1.7,
 }: {
-  label: string;
-  value: string;
-  on: boolean;
-  onToggle: (on: boolean) => void;
-  /** Its words, when on: open what it holds (the calendar, the wheel). */
-  onOpen: () => void;
-  testID: string;
+  name: keyof typeof WHEN_MARKS;
+  color: string;
+  size?: number;
+  stroke?: number;
 }) {
   return (
-    <View style={styles.switchRow}>
+    <Svg
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke={color}
+      strokeWidth={stroke}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      {WHEN_MARKS[name]}
+    </Svg>
+  );
+}
+
+/** A small line mark of the panel (board `I.tick`, `WP_I.x`, `WP_I.go`), 16 pt. */
+function PanelGlyph({ d, color, stroke = 2 }: { d: string; color: string; stroke?: number }) {
+  return (
+    <Svg
+      width={16}
+      height={16}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke={color}
+      strokeWidth={stroke}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <Path d={d} />
+    </Svg>
+  );
+}
+const TICK_D = "M5 12.5l4.5 4.5L19 7.5";
+const REMOVE_D = "M6 6l12 12M18 6 6 18";
+const GO_D = "m9 6 6 6-6 6";
+
+/** The panel's measures (board v103 `.wp58`): rows 48 high, 12 between the mark and the words, hairlines from 32 in. */
+export const WHEN_PANEL = { row: 48, gap: 12, mark: 20, lineFrom: 32 };
+
+/**
+ * To-do's Due date panel (board v103 `tdWhenPanel`, round 58, after Todoist's scheduler, Things' When and Apple
+ * Reminders): a plain list split by hairlines. Today and Tomorrow, each with its weekday on the right; Another day, with
+ * the date on the right once one is chosen, opening the drawn month under it (the app has no native date picker: adding
+ * one is a native build); Time, once there is a day, as Add or the time with its remove, the time opening the forms'
+ * wheel; and No date. Grey outline marks, a tick on the one chosen. No date clears the day and the time and closes it.
+ */
+export function WhenPanel({
+  date,
+  time,
+  around,
+  onChange,
+  onClose,
+  inPlace = false,
+  testID,
+}: {
+  date: Ymd | null;
+  time: string | null;
+  around: Ymd;
+  onChange: (next: { date: Ymd | null; time: string | null }) => void;
+  onClose: () => void;
+  /** Under a preview's badges, edited in place (`.sv-ip .when-panel.wp58`): 4 back up from the card's 14. */
+  inPlace?: boolean;
+  testID: string;
+}) {
+  const theme = useTheme();
+  const themed = useThemedStyles(makeWhenThemed);
+  const grey = theme.secondaryText;
+  const tomorrow = addDays(around, 1);
+  const chosen = !date ? "none" : date === around ? "today" : date === tomorrow ? "tomorrow" : "day";
+  const [calendar, setCalendar] = useState(false);
+  const [wheels, setWheels] = useState(false);
+  const row = (
+    key: "today" | "tomorrow" | "day" | "none",
+    words: string,
+    value: string,
+    onPress: () => void,
+    first = false,
+  ) => {
+    const on = chosen === key;
+    return (
       <Pressable
-        onPress={on ? onOpen : () => onToggle(true)}
-        accessible={false}
-        style={styles.switchWords}
-        testID={`${testID}-words`}
+        onPress={onPress}
+        accessibilityRole="button"
+        accessibilityLabel={value ? `${words}, ${value}` : words}
+        accessibilityState={{ selected: on }}
+        style={styles.wpRow}
+        testID={`${testID}-${key}`}
       >
-        <Text style={FLOW_TEXT.body}>{label}</Text>
-        {on && value ? <Text style={styles.switchValue}>{value}</Text> : null}
+        {first ? null : <View style={[styles.wpLine, themed.line]} />}
+        <WhenMark name={key} color={grey} />
+        <Text style={[styles.wpWords, themed.ink, on ? styles.wpWordsOn : null]} numberOfLines={1}>
+          {words}
+        </Text>
+        {value ? (
+          <Text style={[styles.wpValue, themed.secondary]} tabular numberOfLines={1}>
+            {value}
+          </Text>
+        ) : null}
+        <View style={styles.wpEnd}>
+          {on ? (
+            <PanelGlyph d={TICK_D} color={theme.ink.ink} />
+          ) : key === "day" ? (
+            <PanelGlyph d={GO_D} color={grey} />
+          ) : null}
+        </View>
       </Pressable>
-      <Switch
-        value={on}
-        onValueChange={onToggle}
-        trackColor={{ true: COLORS.brand, false: undefined }}
-        accessibilityLabel={label}
-        accessibilityValue={on && value ? { text: value } : undefined}
-        testID={testID}
-      />
+    );
+  };
+  return (
+    <View style={[styles.wp, inPlace ? styles.wpInPlace : null]} testID={`${testID}-panel`}>
+      {row("today", "Today", WEEKDAY_SHORT(around), () => onChange({ date: around, time }), true)}
+      {row("tomorrow", "Tomorrow", WEEKDAY_SHORT(tomorrow), () => onChange({ date: tomorrow, time }))}
+      {row("day", "Another day", chosen === "day" && date ? whenDay(date, around) : "", () => setCalendar(!calendar))}
+      {calendar ? (
+        <MonthCalendar
+          key={date ?? around}
+          value={date ?? around}
+          today={around}
+          onPick={(next) => {
+            setCalendar(false);
+            onChange({ date: next, time });
+          }}
+          testID={`${testID}-calendar`}
+        />
+      ) : null}
+      {date ? (
+        <View style={styles.wpRow} testID={`${testID}-time`}>
+          <View style={[styles.wpLine, themed.line]} />
+          <WhenMark name="time" color={grey} />
+          <Text style={[styles.wpWords, themed.ink]}>Time</Text>
+          {time ? (
+            <>
+              <Pressable
+                onPress={() => setWheels(!wheels)}
+                accessibilityRole="button"
+                accessibilityLabel={`Time, ${whenTime(time)}`}
+                accessibilityState={{ expanded: wheels }}
+                style={styles.wpTime}
+                testID={`${testID}-time-value`}
+              >
+                <Text style={[styles.wpTimeWords, themed.ink]} tabular>
+                  {whenTime(time)}
+                </Text>
+              </Pressable>
+              <Pressable
+                onPress={() => {
+                  setWheels(false);
+                  onChange({ date, time: null });
+                }}
+                accessibilityRole="button"
+                accessibilityLabel="Remove the time"
+                style={styles.wpRemove}
+                testID={`${testID}-time-remove`}
+              >
+                <PanelGlyph d={REMOVE_D} color={grey} />
+              </Pressable>
+            </>
+          ) : (
+            <Pressable
+              onPress={() => {
+                setWheels(true);
+                onChange({ date, time: OPENING_TIME });
+              }}
+              accessibilityRole="button"
+              accessibilityLabel="Add a time"
+              style={styles.wpAdd}
+              testID={`${testID}-time-add`}
+            >
+              <Text style={[styles.wpAddWords, { color: theme.brandInk }]}>Add</Text>
+            </Pressable>
+          )}
+        </View>
+      ) : null}
+      {date && time && wheels ? (
+        <TimeWheels value={time} onChange={(next) => onChange({ date, time: next })} testID={`${testID}-time`} />
+      ) : null}
+      {row("none", "No date", "", () => {
+        setCalendar(false);
+        setWheels(false);
+        onChange({ date: null, time: null });
+        onClose();
+      })}
     </View>
   );
 }
 
+/** A day's short weekday ("Sun"). */
+const WEEKDAY_SHORT = (day: Ymd): string => whenDay(day, day).split(",")[0];
+
 /**
- * When (R44 §5, Apple Reminders, `board-v60` `.when-panel`): one row, "No date", "Tue, 24 Nov" or "Tue, 24 Nov,
- * 8:00 pm". A tap opens its panel under it: a Date switch, with Today and Tomorrow and a compact calendar when on, then a
- * Time switch, with a time wheel when on, and Clear and Done. A day turned on is `around` (today); a time, 9:00 am. The
- * app has no native date picker (adding one is a native build), so the calendar is drawn here and the time is the
- * forms' own wheel.
+ * When (R44 §5, Apple Reminders): one row, "No date", "Tue, 24 Nov" or "Tue, 24 Nov, 8:00 pm". A tap opens the Due date
+ * panel under it (WhenPanel, board v103 round 58) and closes it again.
  */
 export function WhenField({
   label,
@@ -815,10 +1001,7 @@ export function WhenField({
   testID: string;
 }) {
   const [open, setOpen] = useState(false);
-  // What the panel shows of the day and the time it holds: the calendar or the wheel.
-  const [part, setPart] = useState<"date" | "time">(time ? "time" : "date");
   const shown = whenWords(date, time, around);
-  const day = date ?? (time ? around : null);
   return (
     <View style={styles.field}>
       <FieldLabel label={label} />
@@ -838,94 +1021,14 @@ export function WhenField({
         </View>
       </Pressable>
       {open ? (
-        <View style={styles.panel} testID={`${testID}-panel`}>
-          <SwitchRow
-            label="Date"
-            value={day ? whenDay(day, around) : ""}
-            on={!!day}
-            onToggle={(on) => {
-              setPart("date");
-              onChange(on ? { date: around, time: null } : { date: null, time: null });
-            }}
-            onOpen={() => setPart("date")}
-            testID={`${testID}-date`}
-          />
-          {day && part === "date" ? (
-            <>
-              <View style={styles.quick}>
-                {[
-                  { word: "Today", on: around },
-                  { word: "Tomorrow", on: addDays(around, 1) },
-                ].map((q) => (
-                  <PressableScale
-                    key={q.word}
-                    onPress={() => onChange({ date: q.on, time })}
-                    accessibilityRole="button"
-                    accessibilityLabel={q.word}
-                    accessibilityState={{ selected: day === q.on }}
-                    style={[styles.quickPill, day === q.on ? styles.quickOn : null]}
-                    testID={`${testID}-${q.word.toLowerCase()}`}
-                  >
-                    <Text style={[styles.quickWords, day === q.on ? styles.quickWordsOn : null]}>{q.word}</Text>
-                  </PressableScale>
-                ))}
-              </View>
-              <MonthCalendar
-                key={day}
-                value={day}
-                today={around}
-                onPick={(next) => onChange({ date: next, time })}
-                testID={`${testID}-calendar`}
-              />
-            </>
-          ) : null}
-          {day ? (
-            <SwitchRow
-              label="Time"
-              value={time ? whenTime(time) : ""}
-              on={!!time}
-              onToggle={(on) => {
-                setPart(on ? "time" : "date");
-                onChange({ date: day, time: on ? OPENING_TIME : null });
-              }}
-              onOpen={() => setPart("time")}
-              testID={`${testID}-time`}
-            />
-          ) : null}
-          {day && time && part === "time" ? (
-            <TimeWheels
-              value={time}
-              onChange={(next) => onChange({ date: day, time: next })}
-              testID={`${testID}-time`}
-            />
-          ) : null}
-          <View style={styles.panelFoot}>
-            <PressableScale
-              onPress={() => {
-                setOpen(false);
-                setPart("date");
-                onChange({ date: null, time: null });
-              }}
-              feedback="opacity"
-              accessibilityRole="button"
-              accessibilityLabel="Clear"
-              style={styles.panelButton}
-              testID={`${testID}-clear`}
-            >
-              <Text style={styles.panelClear}>Clear</Text>
-            </PressableScale>
-            <PressableScale
-              onPress={() => setOpen(false)}
-              feedback="opacity"
-              accessibilityRole="button"
-              accessibilityLabel="Done"
-              style={styles.panelButton}
-              testID={`${testID}-done`}
-            >
-              <Text style={styles.panelDone}>Done</Text>
-            </PressableScale>
-          </View>
-        </View>
+        <WhenPanel
+          date={date ?? (time ? around : null)}
+          time={time}
+          around={around}
+          onChange={onChange}
+          onClose={() => setOpen(false)}
+          testID={testID}
+        />
       ) : null}
     </View>
   );
@@ -1070,35 +1173,28 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   rowWords: { flexShrink: 1, fontFamily: FONTS.regular, fontSize: 18, lineHeight: 24, color: COLORS.ink },
-  // When's panel (`.when-panel`): the field's fill, 12 round, 12 by 14 in, 10 between its switches and what they hold.
-  panel: {
-    gap: 10,
-    paddingVertical: 12,
-    paddingHorizontal: 14,
-    borderRadius: 12,
-    borderCurve: "continuous",
-    backgroundColor: COLORS.surface,
+  // The Due date panel (board v103 `.wp58`): rows of 48, the mark, the words 17/22 (600 when chosen), the value 15/20
+  // in ink-3 on the right, a 20 pt slot for the tick; a hairline over every row but the first, from 32 in.
+  wp: { marginTop: 4 },
+  wpInPlace: { marginTop: -4 },
+  wpRow: { minHeight: WHEN_PANEL.row, flexDirection: "row", alignItems: "center", gap: WHEN_PANEL.gap },
+  wpLine: {
+    position: "absolute",
+    left: WHEN_PANEL.lineFrom,
+    right: 0,
+    top: 0,
+    height: 1,
   },
-  switchRow: { minHeight: 44, flexDirection: "row", alignItems: "center", gap: 12 },
-  switchWords: { flex: 1, minWidth: 0, justifyContent: "center" },
-  switchValue: { fontFamily: FONTS.regular, fontSize: 15, lineHeight: 20, color: COLORS.brand },
-  // Today and Tomorrow: white pills, 32 high.
-  quick: { flexDirection: "row", gap: 8 },
-  quickPill: {
-    height: 32,
-    paddingHorizontal: 12,
-    borderRadius: 999,
-    alignItems: "center",
-    justifyContent: "center",
-    backgroundColor: COLORS.bg,
-  },
-  quickOn: { backgroundColor: COLORS.brandTint },
-  quickWords: { fontFamily: FONTS.medium, fontSize: 16, lineHeight: 22, color: COLORS.ink },
-  quickWordsOn: { color: COLORS.brand },
-  panelFoot: { flexDirection: "row", justifyContent: "space-between" },
-  panelButton: { height: 44, minWidth: 64, justifyContent: "center" },
-  panelClear: { fontFamily: FONTS.medium, fontSize: 17, lineHeight: 22, color: COLORS.brand },
-  panelDone: { fontFamily: FONTS.semibold, fontSize: 17, lineHeight: 22, color: COLORS.brand, textAlign: "right" },
+  wpWords: { flex: 1, minWidth: 0, fontFamily: FONTS.regular, fontSize: 17, lineHeight: 22 },
+  wpWordsOn: { fontFamily: FONTS.semibold },
+  wpValue: { flexShrink: 0, fontFamily: FONTS.regular, fontSize: 15, lineHeight: 20 },
+  wpEnd: { width: 20, alignItems: "center", justifyContent: "center" },
+  // Time: the time in Medium ink, its remove a 32 by 44 target; or Add in the brand blue.
+  wpTime: { minHeight: 44, justifyContent: "center" },
+  wpTimeWords: { fontFamily: FONTS.medium, fontSize: 17, lineHeight: 22 },
+  wpRemove: { width: 32, height: 44, marginLeft: -4, marginRight: -6, alignItems: "center", justifyContent: "center" },
+  wpAdd: { height: 44, paddingHorizontal: 2, justifyContent: "center" },
+  wpAddWords: { fontFamily: FONTS.medium, fontSize: 17, lineHeight: 22 },
   // The compact month on white: its name and arrows, then seven columns of 40 high days.
   cal: {
     paddingHorizontal: 8,
@@ -1143,3 +1239,11 @@ const styles = StyleSheet.create({
   chipWords: { fontFamily: FONTS.medium, fontSize: 16, lineHeight: 22, color: COLORS.ink },
   chipWordsOn: { color: ON_BRAND },
 });
+
+/** The Due date list's colours, which follow the scheme (B4's recipe, ui/tokens.ts useThemedStyles). */
+const makeWhenThemed = (t: ThemeLook) =>
+  StyleSheet.create({
+    line: { backgroundColor: t.ink.line },
+    ink: { color: t.ink.ink },
+    secondary: { color: t.secondaryText },
+  });

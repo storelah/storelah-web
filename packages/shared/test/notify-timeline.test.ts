@@ -9,11 +9,16 @@ import assert from "node:assert/strict";
 
 import type { CommitmentRow } from "../src/money/values";
 import {
+  byApp,
   cardLabel,
   dayLabel,
   monthLabel,
+  nothingOn,
   orderCards,
   reminderDays,
+  TIMELINE_ALL,
+  TIMELINE_EMPTY,
+  timelineFilters,
   timelineGroups,
   todayCards,
   todoRight,
@@ -339,6 +344,52 @@ describe("month rows and words", () => {
     const u = upCards([{ appSlug: "todo", appName: "To-do", rows: ROWS }], [], TODAY);
     assert.deepEqual(reminderDays(t, u, TODAY), [TODAY, "2026-11-16", "2026-11-19", "2026-11-29"]);
     assert.deepEqual(reminderDays([], [], TODAY), []);
+  });
+});
+
+// Board v103 (rounds 76, 77, 75b): the app filter under the switch, a view filter only, and the empty states' words.
+describe("the app filter and the empty words", () => {
+  const apps = [
+    { slug: "finance", name: "Expenses", config: { engine: { tables: {} } } },
+    { slug: "todo", name: "To-do", config: { notify: { rules: [{ kind: "due" }] } } },
+    { slug: "gym", name: "Gym", config: {} },
+    { slug: "notes", name: "Notes", config: { notify: { rules: [] } } },
+  ];
+
+  test("All, then each app that sends reminders, in the order given; never a fixed list", () => {
+    assert.deepEqual(timelineFilters(apps), [
+      { value: TIMELINE_ALL, label: "All" },
+      { value: "finance", label: "Expenses" },
+      { value: "todo", label: "To-do" },
+    ]);
+    assert.deepEqual(timelineFilters([]), [{ value: TIMELINE_ALL, label: "All" }]);
+  });
+
+  test("keeps the picked app's cards; All, or an app no longer offered, keeps every card", () => {
+    const offered = timelineFilters(apps);
+    const cards = [card("a"), { ...card("b"), appSlug: "finance", appName: "Expenses" }, card("c")];
+    assert.deepEqual(
+      byApp(cards, "todo", offered).map((c) => c.key),
+      ["a", "c"],
+    );
+    assert.deepEqual(
+      byApp(cards, "finance", offered).map((c) => c.key),
+      ["b"],
+    );
+    assert.deepEqual(
+      byApp(cards, TIMELINE_ALL, offered).map((c) => c.key),
+      ["a", "b", "c"],
+    );
+    assert.deepEqual(
+      byApp(cards, "gone", offered).map((c) => c.key),
+      ["a", "b", "c"],
+    );
+  });
+
+  test("says what's empty in the board's words: a picked day by its weekday, day and short month", () => {
+    assert.deepEqual(TIMELINE_EMPTY, { today: "No reminders today", up: "Nothing coming up", add: "Add a to-do" });
+    assert.equal(nothingOn("2026-12-01"), "Nothing on Tue 1 Dec");
+    assert.equal(nothingOn("2026-11-16"), "Nothing on Mon 16 Nov");
   });
 });
 
