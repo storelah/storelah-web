@@ -41,7 +41,7 @@ import { Icon } from "@/ui/Icon";
 import { useNoPageSwipe } from "@/ui/page-swipe";
 import { PressableScale } from "@/ui/Pressable";
 import { Text } from "@/ui/Text";
-import { BAR_GLASS, COLORS, FONTS, PLACEHOLDER, SECONDARY_TEXT, useInk } from "@/ui/tokens";
+import { BAR_GLASS, COLORS, DATA_ADD_SHADOW, FONTS, PLACEHOLDER, SECONDARY_TEXT, useInk } from "@/ui/tokens";
 
 import { dataEmpty, noMatchesFor } from "./data-empty";
 
@@ -551,6 +551,6 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     backgroundColor: COLORS.brand,
-    boxShadow: "0 2px 8px rgba(24, 90, 255, 0.22)",
+    boxShadow: DATA_ADD_SHADOW,
   },
 });

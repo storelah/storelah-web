@@ -1450,3 +1450,6 @@ export const PREVIEW_BADGE = {
   },
   words: { fontFamily: FONTS.medium, fontSize: 12, lineHeight: 16, color: COLORS.ink2 },
 } as const;
+
+/** Data's "+" and pencil (board v103 `.addfab`): lifted on a soft shadow in the brand's blue. */
+export const DATA_ADD_SHADOW = "0 2px 8px rgba(24, 90, 255, 0.22)";

@@ -11,6 +11,7 @@ import { Keyboard, Pressable, ScrollView, StyleSheet, TextInput, View } from "re
 import { GestureDetector } from "react-native-gesture-handler";
 import Svg, { Path } from "react-native-svg";
 
+import { isYes } from "@storelah/shared/records/filters";
 import { mixHex } from "@storelah/shared/theme/chart";
 import type { TableField } from "@storelah/shared/templates/data-view";
 import type { TableView } from "@storelah/shared/templates/spec";
@@ -44,6 +45,9 @@ export const IN_PLACE = {
   badge: { height: 24, radius: 8, padLeft: 8, padRight: 6, gap: 4, size: 13, line: 24 },
   triangle: { width: 8, height: 5, opacity: 0.8 },
 };
+
+/** How long a menu waits for the keyboard to go before it measures its badge anyway. */
+const KEYBOARD_GONE_MS = 400;
 
 /** What a badge opens under the badges: the Due date panel, or a day's month (by its field). */
 type Panel = { kind: "when" } | { kind: "day"; field: string } | null;
@@ -134,12 +138,19 @@ function PickBadge({
         open={open}
         onPress={() => {
           setOpen(true);
-          // With the keyboard up, the menu waits for it to go, so it never opens behind it.
+          // With the keyboard up, the menu waits for it to go (or 400 ms), so it never opens behind it or where the
+          // badge was (as SelectField's pull-down does).
           if (!Keyboard.isVisible()) return measure();
-          const hidden = Keyboard.addListener("keyboardDidHide", () => {
+          let done = false;
+          const once = () => {
+            if (done) return;
+            done = true;
             hidden.remove();
+            clearTimeout(late);
             measure();
-          });
+          };
+          const hidden = Keyboard.addListener("keyboardDidHide", once);
+          const late = setTimeout(once, KEYBOARD_GONE_MS);
           Keyboard.dismiss();
         }}
         testID={testID}
@@ -206,7 +217,7 @@ export function InPlaceEdit({
   };
   const fieldOf = (key: string) => target.fields.find((f) => f.key === key) as TableField | undefined;
   const addOf = (key: string) => add.fields.find((f) => f.field === key);
-  const done = view.tick ? row.data[view.tick] === true : false;
+  const done = view.tick ? isYes(row.data[view.tick]) : false;
 
   const title = addOf(view.title);
   const amount = view.amount ? addOf(view.amount) : undefined;

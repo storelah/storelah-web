@@ -337,17 +337,19 @@ describe("Drawers", () => {
     expect(screen.getByText("Enter an amount in ringgit.")).toBeTruthy();
   });
 
-  it("a negative typed row opens with Taken off, shows its absolute value and keeps its sign", async () => {
+  it("a negative typed row edits in place with its minus before the currency, its absolute value, and keeps its sign", async () => {
     draw(<Page table="income" />);
     fireEvent.press(await screen.findByTestId("table-income-row-2"));
-    // Its preview first (`poc.html` v70 entry-view), its amount with its sign; Edit turns the card into the form.
+    // Its preview first (`poc.html` v70 entry-view), its amount with its sign; Edit turns the card into itself, editable.
     expect(await screen.findByTestId("row-preview-amount")).toHaveTextContent("−RM 200.00");
     fireEvent.press(screen.getByTestId("row-preview-edit"));
     expect(await screen.findByLabelText(/^Edit additional income/)).toBeTruthy();
-    expect(screen.getByText("Taken off")).toBeTruthy();
+    // Board v103 ipEntry: "−RM" then the digits, typed where they stand.
+    expect(screen.getByText("−RM")).toBeTruthy();
     expect(screen.getByTestId("row-amount").props.value).toBe("200");
-    // Said relative to now (R44 §3): the day before the server's.
-    expect(screen.getByLabelText("Last edited, Yesterday, 1:23 pm")).toBeTruthy();
+    // Said relative to now (R44 §3), under Show more: the day before the server's.
+    fireEvent.press(screen.getByText("Show more"));
+    expect(screen.getByText("Last edited: Yesterday, 1:23 pm")).toBeTruthy();
     fireEvent.changeText(screen.getByTestId("row-amount"), "250");
     await act(async () => fireEvent.press(screen.getByTestId("row-save")));
     expect(post("/api/records/i2").data.amount).toBe(-250);
