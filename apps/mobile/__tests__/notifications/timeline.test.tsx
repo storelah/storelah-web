@@ -533,7 +533,7 @@ describe("the grid behind the title (board v103)", () => {
     expect(TITLE_GRID).toMatchObject({ cell: 40, line: 1, share: 0.07, fade: 36 });
     render(<TitleGrid height={106} />);
     const grid = screen.getByTestId("notifications-grid", { includeHiddenElements: true });
-    expect(StyleSheet.flatten(grid.props.style)).toMatchObject({ position: "absolute", top: 0, height: 106 });
+    expect(StyleSheet.flatten(grid.props.style)).toMatchObject({ position: "absolute", bottom: 0, height: 106 });
     expect(grid.props.pointerEvents).toBe("none");
   });
 

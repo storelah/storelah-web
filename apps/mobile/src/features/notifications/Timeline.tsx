@@ -22,7 +22,14 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useFocusEffect, useRouter } from "expo-router";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactElement } from "react";
-import { RefreshControl, ScrollView, StyleSheet, View, type LayoutChangeEvent } from "react-native";
+import {
+  RefreshControl,
+  ScrollView,
+  StyleSheet,
+  useWindowDimensions,
+  View,
+  type LayoutChangeEvent,
+} from "react-native";
 import { useReducedMotion } from "react-native-reanimated";
 
 import type { ResponseOf } from "@storelah/shared/api/contracts";
@@ -298,7 +305,6 @@ export function Timeline({ header, bottomInset = 0 }: { header?: ReactElement; b
     haptic.selection();
     setRevealed(null);
     setOnlyApp(value);
-    scroll.current?.scrollTo({ y: 0, animated: false });
   };
 
   const [pulling, setPulling] = useState(false);
@@ -399,19 +405,13 @@ export function Timeline({ header, bottomInset = 0 }: { header?: ReactElement; b
       )
     );
 
-  // The grid behind the title runs down to where the switch's strip starts, measured on the screen at rest.
-  const root = useRef<View>(null);
-  const switchBox = useRef<View>(null);
-  const [gridHeight, setGridHeight] = useState(0);
-  const measureGrid = () =>
-    root.current?.measureInWindow((_x, rootY) =>
-      switchBox.current?.measureInWindow((_sx, switchY) => setGridHeight(Math.max(0, Math.round(switchY - rootY)))),
-    );
+  // The grid behind the title stands on the switch's strip and reaches past the screen's top. Measuring the gap
+  // instead read the switch before the large title's inset had moved it down: a grid 16 pt tall.
+  const gridHeight = useWindowDimensions().height;
 
   return (
     <PortalScope>
-      <View ref={root} style={styles.root} collapsable={false}>
-        <TitleGrid height={gridHeight} />
+      <View style={styles.root}>
         <ScrollView
           ref={scroll}
           stickyHeaderIndices={[1]}
@@ -425,6 +425,9 @@ export function Timeline({ header, bottomInset = 0 }: { header?: ReactElement; b
           testID="notifications-screen"
         >
           <View style={styles.top}>
+            {/* In the list, not before it: the native large title follows only a scroll view that is its screen's
+                first view, and it scrolls away with the title, as the board's page does. */}
+            <TitleGrid height={gridHeight} />
             {header}
             {failed ? (
               <Banner
@@ -436,12 +439,7 @@ export function Timeline({ header, bottomInset = 0 }: { header?: ReactElement; b
               />
             ) : null}
           </View>
-          <View
-            ref={switchBox}
-            collapsable={false}
-            onLayout={measureGrid}
-            style={[styles.switch, { backgroundColor: ink.bg }]}
-          >
+          <View style={[styles.switch, { backgroundColor: ink.bg }]}>
             <Segmented
               large
               options={TIMELINE_TABS}
