@@ -3,8 +3,8 @@
 The founder approved this flow, these components and this feel on 2026-11-03: "I like the EXACT FLOW design, user
 experience, feel and components." **Build to it. Don't reinterpret it.**
 
-- **The reference is [`poc.html`](./poc.html).** It is the "Templates" board itself, **v93 of 30 Nov 2026, byte for
-  byte**: v70 of 16 Nov, then the board's rounds 36 to 72 (18 to 30 Nov). Earlier copies here (v60, v64) were cut down
+- **The reference is [`poc.html`](./poc.html).** It is the "Templates" board itself, **v110 of 2 Dec 2026, byte for
+  byte**: v70 of 16 Nov, then the board's rounds 36 to 85 (18 Nov to 2 Dec). Earlier copies here (v60, v64) were cut down
   to a standalone page; this one keeps the board's side panel (Colours, Badges, Component numbers, Start over) and its
   comments column. Both are **review tools and are never built**. The page still works on its own: with no
   `window.claude`, the comment store does nothing. It holds Expenses and To-do; To-do's design is
@@ -20,9 +20,8 @@ experience, feel and components." **Build to it. Don't reinterpret it.**
 - **Its setup is version 66's model**, savings as an amount ("What's your saving plan?", RM 100 to RM 800 or your own),
   with its last screen, "Your numbers", redesigned and approved on 9 Nov. The phone draws "Your numbers" but still asks
   the savings as a share (10% to 40%) and works the amount from it, as the money engine's Plan keeps a share.
-- **v92 is being built** (rounds 68 to 71, branch `feat/v92-board`; round 72's profile button is PR #150), over the
-  v88 port (PRs #143 to #149, merged 30 Nov). Until it merges, where this page and the prototype disagree with the
-  phone, v93 is the target. Before v88 the phone drew v64
+- **The phone draws v110** (rounds 81 to 85 in PR #155, over v103 in #153 and round 80 in #154; the v88 port was PRs
+  #143 to #149). Before v88 the phone drew v64
   (rounds 36 to 46) and, before that, v70. v70's lists and previews (Expenses and To-do revision 5: the calendar day's
   commitments as one card, a preview before every typed row's form) are in
   [`mobile.md`](../../architecture/mobile.md) "Lists and previews" and below.
@@ -105,6 +104,30 @@ that reads as a change ("Change my rent to 900") or fits no app stops after Unde
 Rent to RM 900?" with Change Rent / Add as new; "Where should this go?" with one button per app), the words kept and
 editable. The side panel's "What the mic hears" switches the demo. It waits for the founder's go and is not in the app:
 the phone still ends those captures with the server's refusal.
+
+## Rounds 75 to 85 (30 Nov to 2 Dec)
+
+Rounds 75 to 79 (v97 to v103) are in #153 and round 80 (v104) in #154. Rounds 81 to 85 (v105 to v110), as the phone
+draws them since #155, Expenses revision 11:
+
+1. **The Overview's order** (round 81): the pay month sentence, then **Spending breakdown**, Calendar, Salary breakdown
+   and **Daily spending last**.
+2. **Salary breakdown is three parts** (rounds 81 and 82; founder: "Keep things simple"): **Commitments**, **To spend**
+   and **To save**. To spend is what's spent plus what's still free, and opens (closed at first) to **Already spent**
+   and **Remaining free to spend**. The bar shows To spend as one part; opened, that part splits into two blues,
+   Already spent in the deep blue (#0077b6, dark #90e0ef) and Remaining in To spend's own. Spent is one colour here:
+   the categories are Spending breakdown's. A finished month keeps Spent and Kept or Overspent, "Plan was" under it.
+3. **The Heatmap** (round 85, after four tries): under 33% #caf0f8, 33–66% #90e0ef (the day's number in ink), 66–100%
+   #0077b6 and over the plan #dc2626 (white numbers, 600). Dark: #90e0ef, #00b4d8, #0077b6, #dc2626.
+4. **Home's poster** says what was spent today: "RM 9.50 spent today" (round 84), never what's left.
+5. **The preview** is a white card (round 81): the app's badge and Close on top; the name and amount, the note, round
+   value badges and "View info" on the right; at its foot two of the app's grey buttons, **Edit by voice** and **Edit**,
+   which read **Cancel** and a blue **Done** while editing in place. Recording, Edit by voice turns blue and reads
+   "Send".
+6. **Notifications' dates** follow the founder's reference (round 81): the weekday small and grey over the date in
+   bold, the day in focus on an ink tile, a 1 px line that ends on a small dot (round 83).
+7. **The app badge** is Radix's size 2 (24 tall, 4 corners) everywhere, and leads Recently added's second line (round
+   83). **The dock** is drawn as the phone draws it, its mic in the dock's ink.
 
 ## How it should feel
 

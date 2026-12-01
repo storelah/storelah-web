@@ -4,23 +4,24 @@ The founder approved this design on 2026-11-06: "I AM VERY HAPPY WITH THE CURREN
 and revised it over five comment rounds on 9 Nov 2026 (prototype v69). **Build to it. Don't reinterpret it.**
 
 - **The reference is the To-do of [`poc.html`](../expenses-template/poc.html)**, the one prototype that holds both
-  templates (the "Templates" board itself, **v93 of 30 Nov, byte for byte**, with its side panel and comments column,
-  which are review tools and never built: v70, then the board's rounds 36 to 72 of 18 to 30 Nov. Rounds 36 to 46 gave
+  templates (the "Templates" board itself, **v110 of 2 Dec, byte for byte**, with its side panel and comments column,
+  which are review tools and never built: v70, then the board's rounds 36 to 85 of 18 Nov to 2 Dec. Rounds 36 to 46 gave
   To-do Settings as its hub, dropdowns, a Reminders-style When, a Notes field, relative times and its poster on Home's
   Shelf. Rounds 47 to 67 gave it the week as one row of seven days, rows like the old Messages sheet's, a round Today
   back icon, "You're free today", Priority in place of Work's type, the month shaded by to-dos left with a day sheet,
   template cards as posters and the "Nothing planned" sticker. Rounds 68 to 74 gave it the white glass dock, the
   capture landing in its poster on Home, Recently added's search, the white disc for the day in focus on its shaded
   month and the profile button in Ask AI's place (Expenses' README, "Rounds 68 to 74"); the decisions of 30 Nov are in
-  [Expenses' README](../expenses-template/README.md), "Decided on 30 Nov 2026"). Open it in a browser and use
+  [Expenses' README](../expenses-template/README.md), "Decided on 30 Nov 2026"). Rounds 81 to 85 gave it the white
+  preview card with Edit by voice and Edit at its foot, round value badges with "High priority" in grey, Notifications'
+  bold dates on a 1 px line, and its badge on Recently added's rows (Expenses' README, "Rounds 75 to 85"). Open it in a browser and use
   the side panel's To-do jumps: Template (`td-template`), To-do (`td-app`), Data (`td-data`) and Empty
   (`td-empty`, To-do with no to-dos; "Start over" brings the sample back). Its code is the `td`-prefixed module:
   `TD_SEED`, `TD_SETS`, `tdInSet`, `tdSummary`, `tdSetList`, `tdWeekTiles`, `tdWeekLabel`, `tdDayList`,
   `tdWeekCard`, `tdMonthCard`, `tdMonthHead`, `tdMonthPage`, `tdCalSummary`, `tdCalCard`, `tdRecentList`, `tdRecentRow`,
   `tdAgo`, `tdDue`, `tdDataView`, `tdSettingsView`, `tdSheet`, `tdSave`, `tdAct` and `SCREENS.todoTpl`. When this page
   and the prototype disagree, the prototype wins.
-- **v92 is being built** (branch `feat/v92-board`; round 72's profile button is PR #150), over the merged v88 port.
-  Until it merges, where the phone and this page differ, v93 is the target.
+- **The phone draws v110** (rounds 81 to 85 in PR #155, over v103 in #153 and round 80 in #154).
 - **The phone app draws version 70's week and previews** (To-do revision 5, the "Lists and previews" PR: section 11 of
   [`template-foundation.md`](../../architecture/template-foundation.md), [`mobile.md`](../../architecture/mobile.md)
   "Lists and previews"): the week on the page with no card, named "This week" or by its dates with a Today button away
