@@ -11,7 +11,13 @@ import type { CaptureCard } from "@storelah/shared/capture/queue-core";
 import type { ChangedEntry } from "@storelah/shared/capture/held-reason";
 import type { ChangeOpening } from "@storelah/shared/money/draft";
 
-import { CaptureEndings, endingOf, heardToast, lockedPrefill, resetCaptureEndings } from "@/features/capture/CaptureEndings";
+import {
+  CaptureEndings,
+  endingOf,
+  heardToast,
+  lockedPrefill,
+  resetCaptureEndings,
+} from "@/features/capture/CaptureEndings";
 import { useChangeWash } from "@/features/capture/change-wash";
 import { NOT_SAVED } from "@/features/capture/WhereSheet";
 import { useFlowToast } from "@/features/numbers/FlowToast";
@@ -231,14 +237,23 @@ describe("a change aimed at a locked number", () => {
   });
 
   it("opens its When on the pay month it was heard to start from", () => {
-    expect(lockedPrefill(heard({ amount: 900, from: "2026-12-25" }), facts, base, "commits")).toMatchObject({ when: "2026-12-25", filled: true });
-    expect(lockedPrefill(heard({ save: 600.5, from: "2027-01-25" }), facts, base, "save")).toEqual({ save: 60_050, when: "2027-01-25", filled: true });
+    expect(lockedPrefill(heard({ amount: 900, from: "2026-12-25" }), facts, base, "commits")).toMatchObject({
+      when: "2026-12-25",
+      filled: true,
+    });
+    expect(lockedPrefill(heard({ save: 600.5, from: "2027-01-25" }), facts, base, "save")).toEqual({
+      save: 60_050,
+      when: "2027-01-25",
+      filled: true,
+    });
   });
 
   it("fills in nothing for a row it can't find or a value with no place, and the toast says what was heard", () => {
     expect(lockedPrefill(heard({ amount: 900 }, "row-gone"), facts, base, "commits")).toEqual({ filled: false });
     expect(lockedPrefill(heard({ what: "Mortgage" }), facts, base, "commits")).toEqual({ filled: false });
     expect(lockedPrefill(heard({ keep: 30 }), facts, base, "save")).toEqual({ filled: false });
-    expect(heardToast("my house payment is mortgage now")).toBe("Heard “my house payment is mortgage now”. Fill it in here.");
+    expect(heardToast("my house payment is mortgage now")).toBe(
+      "Heard “my house payment is mortgage now”. Fill it in here.",
+    );
   });
 });

@@ -119,7 +119,12 @@ export function CaptureEndings({
         if (!card.recordId) set({ opened: c });
       } else {
         dismissCard(card.key, onDismiss);
-        set({ locked: { change: view.changed!, heard: card.heard.trim() || view.transcript || view.capture.transcript || "" } });
+        set({
+          locked: {
+            change: view.changed!,
+            heard: card.heard.trim() || view.transcript || view.capture.transcript || "",
+          },
+        });
       }
     }
   }, [cards, onDismiss, say, undo, set]);
@@ -129,7 +134,9 @@ export function CaptureEndings({
       {/* Keyed by its words: a later capture's words open it afresh, on the choice. */}
       {where !== null ? <WhereSheet key={where} words={where} onClose={() => set({ where: null })} /> : null}
       {opened ? <ChangedPreview change={opened} onClose={() => set({ opened: null })} /> : null}
-      {locked ? <LockedChange change={locked.change} heard={locked.heard} onDone={() => set({ locked: null })} /> : null}
+      {locked ? (
+        <LockedChange change={locked.change} heard={locked.heard} onDone={() => set({ locked: null })} />
+      ) : null}
     </>
   );
 }
@@ -162,7 +169,12 @@ const monthDay = (v: unknown): MonthDay | null => {
  * are one commitment), its new amount, day and end; for the plan, its new savings in RM (sen in the draft); and for
  * either, the pay month the change starts from (`when`, the When wheel's first pick). Only what changed.
  */
-export function lockedPrefill(change: ChangedEntry, facts: Pick<CommandFacts, "commitments">, base: ChangeOpening, pick: "commits" | "save"): LockedPrefill {
+export function lockedPrefill(
+  change: ChangedEntry,
+  facts: Pick<CommandFacts, "commitments">,
+  base: ChangeOpening,
+  pick: "commits" | "save",
+): LockedPrefill {
   const after = change.after;
   const when = isYmd(after.from) ? after.from : undefined;
   if (pick === "save") {
@@ -186,7 +198,8 @@ export function lockedPrefill(change: ChangedEntry, facts: Pick<CommandFacts, "c
 }
 
 /** What the toast says when nothing heard could be filled in: the words, so the person sees what to put in. */
-export const heardToast = (heard: string) => (heard ? `Heard “${heard}”. Fill it in here.` : "Fill in the change here.");
+export const heardToast = (heard: string) =>
+  heard ? `Heard “${heard}”. Fill it in here.` : "Fill in the change here.";
 
 /**
  * A change aimed at a locked number: that number's own Change step (as its Settings tile opens it, open-change.ts),

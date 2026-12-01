@@ -247,7 +247,9 @@ function ChangedRow({ change, canUndo }: { change: ChangedEntry; canUndo: boolea
   return (
     <View style={styles.changed} testID="capture-detail-changed">
       <Text variant="body" tone="ink2">
-        {undone ? `${change.name || change.table} is back as it was.` : `Changed ${change.name || "an entry"} in ${change.table}.`}
+        {undone
+          ? `${change.name || change.table} is back as it was.`
+          : `Changed ${change.name || "an entry"} in ${change.table}.`}
       </Text>
       {failed ? (
         <Text variant="caption" tone="bad" testID="capture-detail-undo-failed">
@@ -255,7 +257,13 @@ function ChangedRow({ change, canUndo }: { change: ChangedEntry; canUndo: boolea
         </Text>
       ) : null}
       {canUndo && !undone ? (
-        <Button label="Undo" variant="secondary" onPress={undo} loading={update.isPending} testID="capture-detail-undo" />
+        <Button
+          label="Undo"
+          variant="secondary"
+          onPress={undo}
+          loading={update.isPending}
+          testID="capture-detail-undo"
+        />
       ) : null}
     </View>
   );

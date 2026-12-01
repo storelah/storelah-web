@@ -40,8 +40,19 @@ export const useNumbersDraft = create<NumbersDraft>()((set) => ({
   when: null,
   path: [],
   open: (slug, base, path, fixId) =>
-    set({ slug, base, commits: base.commits, save: base.save, path, sourceId: null, amount: 0, fixId: fixId ?? null, when: null }),
+    set({
+      slug,
+      base,
+      commits: base.commits,
+      save: base.save,
+      path,
+      sourceId: null,
+      amount: 0,
+      fixId: fixId ?? null,
+      when: null,
+    }),
   forSource: (sourceId, day, path) => set({ sourceId, day, path, fixId: null, when: null }),
   set: (patch) => set(patch),
-  reset: () => set({ slug: null, base: null, commits: [], save: 0, sourceId: null, amount: 0, path: [], fixId: null, when: null }),
+  reset: () =>
+    set({ slug: null, base: null, commits: [], save: 0, sourceId: null, amount: 0, path: [], fixId: null, when: null }),
 }));
