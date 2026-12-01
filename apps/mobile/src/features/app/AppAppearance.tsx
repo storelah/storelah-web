@@ -11,19 +11,21 @@ import { useAppAppearance, type AppBundle } from "@/lib/api/queries/apps";
 import { FADE_IN, FADE_OUT } from "@/ui/motion";
 import { PressableScale } from "@/ui/Pressable";
 import { Text } from "@/ui/Text";
-import { COLORS, RADII, SPACE, useAppTheme } from "@/ui/tokens";
+import { accentShows, RADII, SPACE, useAppTheme, useTheme, useThemedStyles, type ThemeLook } from "@/ui/tokens";
 
 const CHOICES: (AppColor | null)[] = [null, ...APP_COLORS];
 const SWATCH = 28;
 
 export function AppAppearance({ app }: { app: AppBundle["app"] }) {
   const theme = useAppTheme();
+  const page = useTheme();
+  const look = useThemedStyles(makeThemed);
   const { mutate, isError } = useAppAppearance(app.slug);
   const { color, themed } = app;
 
   return (
     // State indication, occasional: a short fade in on opening, opacity only (Reduce Motion keeps it).
-    <Animated.View entering={FADE_IN} exiting={FADE_OUT} testID="app-appearance" style={styles.panel}>
+    <Animated.View entering={FADE_IN} exiting={FADE_OUT} testID="app-appearance" style={[styles.panel, look.panel]}>
       <View style={styles.group}>
         <Text variant="label">Colour</Text>
         <View accessibilityRole="radiogroup" accessibilityLabel="App colour" style={styles.swatches}>
@@ -43,8 +45,10 @@ export function AppAppearance({ app }: { app: AppBundle["app"] }) {
                 testID={`app-colour-${k ?? "none"}`}
                 style={styles.target}
               >
-                <View style={[styles.ring, checked && styles.ringOn]}>
-                  <View style={[styles.swatch, k ? { backgroundColor: APP_THEMES[k].swatch } : styles.none]} />
+                <View style={[styles.ring, checked && look.ringOn]}>
+                  <View
+                    style={[styles.swatch, k ? { backgroundColor: APP_THEMES[k].swatch } : [styles.none, look.none]]}
+                  />
                 </View>
               </PressableScale>
             );
@@ -61,7 +65,7 @@ export function AppAppearance({ app }: { app: AppBundle["app"] }) {
             value={themed && color != null}
             onValueChange={(next) => mutate({ themed: next })}
             disabled={color == null}
-            trackColor={{ true: theme.accent, false: COLORS.surface2 }}
+            trackColor={{ true: accentShows(theme, page.ink.bg) ? theme.accent : page.brand, false: page.ink.surface2 }}
             accessibilityLabel="Colour this app"
             testID="app-themed"
           />
@@ -70,7 +74,7 @@ export function AppAppearance({ app }: { app: AppBundle["app"] }) {
           {color == null
             ? "Pick a colour first."
             : themed
-              ? "Tabs, buttons and charts take the colour. The background stays white."
+              ? `Tabs, buttons and charts take the colour. The background stays ${page.dark ? "dark" : "white"}.`
               : "This app looks plain. Its colour shows only on its card."}
         </Text>
       </View>
@@ -87,8 +91,6 @@ const styles = StyleSheet.create({
   panel: {
     gap: SPACE.md,
     padding: SPACE.md,
-    backgroundColor: COLORS.bg,
-    borderColor: COLORS.line,
     borderWidth: StyleSheet.hairlineWidth,
     borderRadius: RADII.lg,
     borderCurve: "continuous",
@@ -105,9 +107,17 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-  ringOn: { borderColor: COLORS.ink },
   swatch: { width: SWATCH, height: SWATCH, borderRadius: SWATCH / 2 },
-  none: { backgroundColor: COLORS.bg, borderWidth: 1, borderColor: COLORS.lineStrong },
+  none: { borderWidth: 1 },
   row: { flexDirection: "row", alignItems: "center", gap: SPACE.md },
   grow: { flex: 1 },
 });
+
+// Colour only, one set per scheme (useThemedStyles): the panel on the page with its hairline, the chosen ring in ink,
+// the "No colour" swatch as an empty page-coloured disc.
+const makeThemed = (t: ThemeLook) =>
+  StyleSheet.create({
+    panel: { backgroundColor: t.ink.bg, borderColor: t.ink.line },
+    ringOn: { borderColor: t.ink.ink },
+    none: { backgroundColor: t.ink.bg, borderColor: t.ink.lineStrong },
+  });

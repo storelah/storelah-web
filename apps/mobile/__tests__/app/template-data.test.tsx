@@ -16,7 +16,8 @@ import { FlowToast, useFlowToast } from "@/features/numbers/FlowToast";
 import type { AppBundle } from "@/lib/api/queries/apps";
 import { TickGlyph } from "@/renderer/tree/icons";
 import { useRowTinted } from "@/store/tinted";
-import { COLORS, LookProvider, lookOf } from "@/ui/tokens";
+import { setAppearance } from "@/ui/appearance";
+import { COLORS, LookProvider, lookOf, THEME, ThemeInkProvider } from "@/ui/tokens";
 import { ActivityIndicator, RefreshControl, StyleSheet, Text } from "react-native";
 
 import { EXPENSES_V2 } from "../../../../packages/shared/test/expenses-v2";
@@ -246,6 +247,29 @@ describe("Data", () => {
       borderRadius: 16,
       backgroundColor: COLORS.brand,
     });
+  });
+
+  it.each(["light", "dark"] as const)("draws the bar, the search and its keyboard in the %s scheme", async (scheme) => {
+    act(() => setAppearance(scheme));
+    try {
+      draw(
+        <ThemeInkProvider>
+          <Page />
+        </ThemeInkProvider>,
+      );
+      await screen.findByText("Roti");
+      const t = THEME[scheme];
+      expect(screen.getByTestId("data-bar")).toHaveStyle({ backgroundColor: t.barGlass, borderTopColor: t.ink.line });
+      expect(screen.getByTestId("data-search-field")).toHaveStyle({ backgroundColor: t.ink.surface });
+      const search = screen.getByTestId("data-search");
+      expect(search).toHaveStyle({ color: t.ink.ink });
+      expect(search.props.placeholderTextColor).toBe(t.placeholder);
+      expect(search.props.keyboardAppearance).toBe(scheme);
+      // The brand's + is the same in both.
+      expect(screen.getByTestId("data-add")).toHaveStyle({ backgroundColor: COLORS.brand });
+    } finally {
+      act(() => setAppearance("system"));
+    }
   });
 
   it("sets the grid in round 60's type: cells 400 16/22, the head 500 14/20", async () => {

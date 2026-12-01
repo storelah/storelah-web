@@ -12,15 +12,16 @@ import { compactValue, shortNumber, shortValue } from "@storelah/shared/format";
 import type { ComponentDataByType } from "@storelah/shared/records/component-data";
 import type { ConfigOf } from "@storelah/shared/registry/components";
 import { burndownHint, burndownSeries, burndownVerdict, paceDash } from "@storelah/shared/render/burndown";
-import { chartInk, REFERENCE_LINE, seriesColors } from "@storelah/shared/theme/chart";
+import { REFERENCE_LINE, seriesColors } from "@storelah/shared/theme/chart";
 
 import { Chip } from "@/ui/Chip";
 import { Text } from "@/ui/Text";
-import { COLORS, GLANCE_TEXT, SPACE, WIDGET } from "@/ui/tokens";
+import { GLANCE_TEXT, SPACE, WIDGET, useTheme } from "@/ui/tokens";
 
 import { CardTitle, figureStyles } from "../CardParts";
 import { CartesianPlot } from "../charts/CartesianPlot";
 import { GlancePlot } from "../charts/GlancePlot";
+import { useChartInk } from "../charts/ink";
 import { axisLabels, burndownSummary, type Fmt, type PlotRow } from "../charts/model";
 import { ColorCard, fillOf, GlassWell, ON_COLOR_STATUS } from "../ColorCard";
 import { useGlance } from "../glance";
@@ -31,9 +32,6 @@ import { defineView, type ViewProps } from "./view";
 /** The day of the month of a YYYY-MM-DD day, as a glance's axis writes it ("16"). */
 const dayOfMonth = (day: string | undefined) => (day ? String(Number(day.slice(8, 10))) : "");
 
-/** --color-warn / --color-bad on white (the line turns these once the pace or the total runs past the budget). */
-const STATUS = { warn: COLORS.warn, bad: COLORS.bad };
-
 function BurndownView({
   data: { range, days },
   ctx,
@@ -42,13 +40,15 @@ function BurndownView({
   const glance = useGlance();
   const fill = fillOf(config, ctx.colors);
   const onColor = !!fill;
-  const ink = chartInk(onColor);
+  const ink = useChartInk(onColor);
+  const page = useTheme();
   const field = ctx.field(config.field);
   const round = (v: number) => Math.round(v * 100) / 100;
   const fmt: Fmt = (v) => (field ? shortValue(round(v), field) : shortNumber(round(v)));
   const { pace, spent, dates, actual, ideal } = burndownSeries(config.budget, range, ctx.today, days);
   const { full, short } = axisLabels(dates);
-  const status = onColor ? ON_COLOR_STATUS : STATUS;
+  // The line turns warn or bad once the pace or the total runs past the budget: on the page, the scheme's own.
+  const status = onColor ? ON_COLOR_STATUS : { warn: page.ink.warn, bad: page.ink.bad };
   const lineColor = pace.tone === "ok" ? seriesColors(ctx.colors, onColor)[0] : status[pace.tone];
   const verdict = burndownVerdict(pace, config.budget, (v) => fmt(v).short);
   const rows: PlotRow[] = dates.map((_, i) => ({ i, s0: actual[i], s1: ideal[i] }));

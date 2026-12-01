@@ -1,7 +1,7 @@
 // The P1 chart views (T31): chart, funnel and burndown drawn from the shared sample data (the loaders a web template
 // preview runs) through victory-native / Skia mocks, checked against the shared functions the web components call,
 // and the pure chart model (series, ticks, readouts, the VoiceOver summary) on its own.
-import { render, screen } from "@testing-library/react-native";
+import { act, render, screen } from "@testing-library/react-native";
 import { Area, Bar, BarGroup, Line, StackedBar } from "victory-native";
 
 import { compactValue, shortNumber, shortValue } from "@storelah/shared/format";
@@ -18,7 +18,7 @@ import {
 } from "@storelah/shared/templates/preview-data";
 import { sampleRecords } from "@storelah/shared/templates/sample";
 import type { TemplateSpec } from "@storelah/shared/templates/spec";
-import { DEFAULT_SERIES, ON_COLOR_SERIES } from "@storelah/shared/theme/chart";
+import { CHART_SCHEME, DEFAULT_SERIES, ON_COLOR_SERIES } from "@storelah/shared/theme/chart";
 
 import {
   axisLabels,
@@ -32,8 +32,11 @@ import {
   tickIndices,
   type Fmt,
 } from "@/renderer/charts/model";
+import { CHART_DARK } from "@/renderer/charts/ink";
 import { GlanceContext } from "@/renderer/glance";
 import { VIEWS, type Collection, type RenderCtx } from "@/renderer/views";
+import { setAppearance } from "@/ui/appearance";
+import { THEME, ThemeInkProvider } from "@/ui/tokens";
 
 // The form and table views in the same map reach the API client; the session cookie is stubbed.
 jest.mock("@/lib/auth/client", () => ({ authClient: { getCookie: jest.fn(async () => "storelah.session=abc") } }));
@@ -250,6 +253,32 @@ describe("burndown", () => {
     // The running total stops at today: later days have not happened.
     expect(actual[15]).toBe(900);
     expect(actual[16]).toBeNull();
+  });
+});
+
+describe("burndown in each scheme", () => {
+  afterEach(() => act(() => setAppearance("system")));
+
+  it.each(["light", "dark"] as const)("draws the even pace and an over-budget line in the %s scheme", (scheme) => {
+    act(() => setAppearance(scheme));
+    const config: ConfigOf<"burndown"> = {
+      collection: "bills",
+      field: "amount",
+      dateField: "due",
+      budget: 500,
+      period: "month",
+    };
+    const range = { from: "2026-10-01", to: "2026-11-01" };
+    const days = [{ day: "2026-10-02", count: 1, value: 900 }];
+    const { Render } = VIEWS.burndown as unknown as { Render: (p: { data: unknown; ctx: unknown }) => React.ReactNode };
+    render(
+      <ThemeInkProvider>
+        <Render data={{ range, days }} ctx={ctxFor(bills, config)} />
+      </ThemeInkProvider>,
+    );
+    const colors = (Line as unknown as jest.Mock).mock.calls.map(([p]) => p.color);
+    expect(colors).toContain(THEME[scheme].ink.bad);
+    expect(colors).toContain((scheme === "dark" ? CHART_DARK : CHART_SCHEME.light).reference);
   });
 });
 

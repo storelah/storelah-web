@@ -16,7 +16,7 @@ import {
 } from "@storelah/shared/brand/marks";
 import { WORDMARK_RATIO, WORDMARK_SVG } from "@storelah/shared/brand/wordmark";
 
-import { COLORS, LOGO_STOPS } from "./tokens";
+import { COLORS, LOGO_STOPS, ON_BRAND, useTheme } from "./tokens";
 
 /** The wordmark's "s" in white on brand blue, a clean circle. Decorative: the name beside it says who it is. */
 export function StorelahAvatar({ size = 20, testID }: { size?: number; testID?: string }) {
@@ -24,7 +24,7 @@ export function StorelahAvatar({ size = 20, testID }: { size?: number; testID?: 
     <View accessible={false} importantForAccessibility="no-hide-descendants" testID={testID}>
       <Svg width={size} height={size} viewBox={MARK_VIEWBOX}>
         <Circle cx={AVATAR_CIRCLE.cx} cy={AVATAR_CIRCLE.cy} r={AVATAR_CIRCLE.r} fill={COLORS.brand} />
-        <Path d={AVATAR_GLYPH} transform={AVATAR_GLYPH_TRANSFORM} fill={COLORS.bg} />
+        <Path d={AVATAR_GLYPH} transform={AVATAR_GLYPH_TRANSFORM} fill={ON_BRAND} />
       </Svg>
     </View>
   );
@@ -39,7 +39,7 @@ export function VerifiedBadge({ size = 14, testID }: { size?: number; testID?: s
         <Path
           d={BADGE_CHECK}
           fill="none"
-          stroke={COLORS.bg}
+          stroke={ON_BRAND}
           strokeWidth={BADGE_CHECK_WIDTH}
           strokeLinecap="round"
           strokeLinejoin="round"
@@ -66,10 +66,18 @@ export function LogoSphere({ size, testID }: { size: number; testID?: string }) 
   );
 }
 
+/**
+ * The wordmark on the dark page (board v103 `.site.wm .wm-d`): the same art with its letters in the reverse wordmark's
+ * warm white (#FCFAF6, public/brand/storelah-wordmark-reverse.svg), the sphere as it is.
+ */
+const WORDMARK_LETTERS = { light: 'fill="#0A0A0A"', dark: 'fill="#FCFAF6"' } as const;
+export const WORDMARK_SVG_DARK = WORDMARK_SVG.split(WORDMARK_LETTERS.light).join(WORDMARK_LETTERS.dark);
+
 export function Wordmark({ height = 18, testID }: { height?: number; testID?: string }) {
+  const { dark } = useTheme();
   return (
     <View accessible accessibilityRole="header" accessibilityLabel="Storelah" testID={testID}>
-      <SvgXml xml={WORDMARK_SVG} width={height * WORDMARK_RATIO} height={height} />
+      <SvgXml xml={dark ? WORDMARK_SVG_DARK : WORDMARK_SVG} width={height * WORDMARK_RATIO} height={height} />
     </View>
   );
 }

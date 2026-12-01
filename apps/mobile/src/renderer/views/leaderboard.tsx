@@ -12,6 +12,7 @@ import { periodHint } from "@storelah/shared/render/titles";
 import { Text } from "@/ui/Text";
 import { FONTS, RADII, SPACE, TEXT, useAppTheme, useInk } from "@/ui/tokens";
 
+import { wellOn } from "../card-ink";
 import { CardTitle, Short } from "../CardParts";
 import { ColorCard, fillOf } from "../ColorCard";
 import { Track } from "../Meters";
@@ -47,7 +48,7 @@ function LeaderboardView({
                 accessibilityLabel={`${i + 1}. ${leaderLabel(label)}, ${value.full}`}
                 testID={`leader-${i}`}
               >
-                <View style={[styles.rank, { backgroundColor: first ? theme.data : ink.surface }]}>
+                <View style={[styles.rank, { backgroundColor: first ? theme.data : wellOn(ink) }]}>
                   <Text tabular style={[styles.rankText, { color: first ? theme.dataInk : ink.ink2 }]}>
                     {String(i + 1)}
                   </Text>

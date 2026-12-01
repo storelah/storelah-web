@@ -1,10 +1,11 @@
-import { render } from "@testing-library/react-native";
+import { act, render } from "@testing-library/react-native";
 import type { ReactElement } from "react";
 import { StyleSheet, type StyleProp, type ViewStyle } from "react-native";
 
 import { Icon, ICONS } from "../../src/ui/Icon";
 import { Skeleton } from "../../src/ui/Skeleton";
-import { COLORS, DARK_INK, DarkInkProvider } from "../../src/ui/tokens";
+import { setAppearance } from "../../src/ui/appearance";
+import { DARK_INK, DarkInkProvider, THEME, ThemeInkProvider } from "../../src/ui/tokens";
 
 describe("Skeleton and Icon", () => {
   it("renders a skeleton hidden from assistive tech", () => {
@@ -12,13 +13,26 @@ describe("Skeleton and Icon", () => {
     expect(toJSON()).toMatchObject({ props: { accessibilityElementsHidden: true } });
   });
 
-  it("fills with the ink's surface2: the page's, or the dark band's", () => {
-    const fill = (ui: ReactElement) => {
-      const json = render(ui).toJSON();
-      if (!json || Array.isArray(json)) throw new Error("expected one view");
-      return StyleSheet.flatten(json.props.style as StyleProp<ViewStyle>)?.backgroundColor;
-    };
-    expect(fill(<Skeleton />)).toBe(COLORS.surface2);
+  const fill = (ui: ReactElement) => {
+    const json = render(ui).toJSON();
+    if (!json || Array.isArray(json)) throw new Error("expected one view");
+    return StyleSheet.flatten(json.props.style as StyleProp<ViewStyle>)?.backgroundColor;
+  };
+
+  afterEach(() => act(() => setAppearance("system")));
+
+  it.each(["light", "dark"] as const)("fills with the %s scheme's skeleton grey on the page", (scheme) => {
+    act(() => setAppearance(scheme));
+    expect(
+      fill(
+        <ThemeInkProvider>
+          <Skeleton />
+        </ThemeInkProvider>,
+      ),
+    ).toBe(THEME[scheme].skeleton.fill);
+  });
+
+  it("fills with the ink's surface2 on a ground of its own (the dark band)", () => {
     expect(
       fill(
         <DarkInkProvider>

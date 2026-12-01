@@ -15,6 +15,8 @@ import { changePath } from "@/features/numbers/open-change";
 import { useFlowToast } from "@/features/numbers/FlowToast";
 import { StartSheet } from "@/features/numbers/StartSheet";
 import { qk } from "@/lib/api/queries/keys";
+import { setAppearance } from "@/ui/appearance";
+import { THEME, ThemeInkProvider } from "@/ui/tokens";
 
 import { EXPENSES_V2 } from "../../../../packages/shared/test/expenses-v2";
 
@@ -435,6 +437,23 @@ describe("Money every month", () => {
     fireEvent.press(screen.getByTestId("source-amount"));
     expect(mockPush).toHaveBeenCalledWith("/numbers/expenses/amount");
     expect(useNumbersDraft.getState().path).toEqual(["amount", "when"]);
+  });
+
+  it.each(["light", "dark"] as const)("draws the list of sources in the %s scheme", async (scheme) => {
+    act(() => setAppearance(scheme));
+    try {
+      draw(
+        <ThemeInkProvider>
+          <ChangeScreen slug={SLUG} screen="monthly" />
+        </ThemeInkProvider>,
+      );
+      await screen.findByText("Money every month");
+      const t = THEME[scheme];
+      expect(screen.getByText("RM 3,300 on the 25th")).toHaveStyle({ color: t.secondaryText });
+      expect(screen.getByTestId("source-0")).toHaveStyle({ borderBottomColor: t.ink.line });
+    } finally {
+      act(() => setAppearance("system"));
+    }
   });
 
   it("Add another refuses a name that's already active, in the engine's words", async () => {

@@ -1,8 +1,10 @@
-import { fireEvent, render, screen } from "@testing-library/react-native";
+import { act, fireEvent, render, screen } from "@testing-library/react-native";
 import { StyleSheet } from "react-native";
 
 import { Starters } from "@/features/apps/Starters";
 import { useTemplates } from "@/lib/api/queries/templates";
+import { setAppearance } from "@/ui/appearance";
+import { THEME } from "@/ui/tokens";
 
 const mockPush = jest.fn();
 jest.mock("expo-router", () => ({ useRouter: () => ({ push: mockPush }) }));
@@ -53,6 +55,21 @@ describe("Home with no apps", () => {
     const card = StyleSheet.flatten(screen.getByTestId("starter-personal-finance").props.style);
     expect(card.flex).toBeUndefined();
     expect(card.alignSelf).toBe("stretch");
+  });
+
+  it.each(["light", "dark"] as const)("draws the card on the page's grey in the %s scheme", (scheme) => {
+    act(() => setAppearance(scheme));
+    try {
+      (useTemplates as jest.Mock).mockReturnValue(
+        query({ templates: [template("personal-finance", "Expenses")], mine: [] }),
+      );
+      render(<Starters />);
+      expect(screen.getByTestId("starter-personal-finance")).toHaveStyle({
+        backgroundColor: THEME[scheme].ink.surface,
+      });
+    } finally {
+      act(() => setAppearance("system"));
+    }
   });
 
   it("draws its skeleton the full width too", () => {

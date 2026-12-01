@@ -40,7 +40,7 @@ import { haptic } from "@/ui/haptics";
 import { FADE_IN } from "@/ui/motion";
 import { PressableScale } from "@/ui/Pressable";
 import { Text } from "@/ui/Text";
-import { COLORS, onDark, RADII, SPACE, useInk } from "@/ui/tokens";
+import { onDark, RADII, SPACE, useInk } from "@/ui/tokens";
 
 import { FieldValueInput } from "./EntryFields";
 import { savedResult } from "./save";
@@ -330,7 +330,7 @@ function Choice({ name, sub, onPick, testID }: { name: string; sub?: string; onP
       accessibilityRole="button"
       accessibilityLabel={sub ? `${name}, ${sub}` : name}
       testID={testID}
-      style={[styles.choice, { backgroundColor: onDark(ink) ? ink.surface2 : COLORS.surface }]}
+      style={[styles.choice, { backgroundColor: onDark(ink) ? ink.surface2 : ink.surface }]}
     >
       <Text variant="body" numberOfLines={1}>
         {name}

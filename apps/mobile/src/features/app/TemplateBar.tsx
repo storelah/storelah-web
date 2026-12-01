@@ -6,7 +6,7 @@
 // palette's glass with a hairline under it once the page has moved. Under the band, on the white page, the "Overview |
 // Data" switch (`TemplatePageHead`).
 //
-// An app whose look has no header (none today) draws the same band in white glass with ink words.
+// An app whose look has no header (none today) draws the same band in the page's bar glass with ink words.
 import { BlurView } from "expo-blur";
 import { StyleSheet, View } from "react-native";
 import Animated, { useAnimatedStyle, withTiming, type SharedValue } from "react-native-reanimated";
@@ -14,11 +14,21 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { BinTarget } from "@/features/capture/BinTarget";
 import { Segmented } from "@/renderer/blocks/Segmented";
-import { Icon } from "@/ui/Icon";
+import { Icon, type IconName } from "@/ui/Icon";
 import { PaletteRings } from "@/ui/PaletteRings";
 import { PressableScale } from "@/ui/Pressable";
 import { Text } from "@/ui/Text";
-import { BAR_GLASS, COLORS, FONTS, ON_PAPER, RINGS, useLook } from "@/ui/tokens";
+import {
+  COLORS,
+  FONTS,
+  InkProvider,
+  ON_PAPER,
+  RINGS,
+  useLook,
+  useTheme,
+  useThemedStyles,
+  type ThemeLook,
+} from "@/ui/tokens";
 
 import type { OpenedFrom } from "./AppPage";
 import { AppDots } from "./AppDots";
@@ -41,6 +51,15 @@ export const useTemplateBarHeight = (dots = false) => useSafeAreaInsets().top + 
 
 /** The page has moved under the band once it's scrolled past this. */
 const MOVED = 1;
+
+/**
+ * A glass button's icon. On the app's colour the glass is a frosted white in both schemes, so its icon keeps the light
+ * page's near-black ink there (board v103 `.apage.app-hd .abar .glassbtn`), never the dark page's light ink.
+ */
+function GlassIcon({ name, onPaper }: { name: IconName; onPaper: boolean }) {
+  const icon = <Icon name={name} size={20} tone="ink" />;
+  return onPaper ? <InkProvider dark={false}>{icon}</InkProvider> : icon;
+}
 
 /** The app's name in the band (`.aname`): 700 28/34, −0.56. */
 const NAME = { fontFamily: FONTS.bold, fontSize: 28, lineHeight: 34, letterSpacing: -0.56 } as const;
@@ -71,6 +90,8 @@ export function TemplateBar({
   openedFrom?: OpenedFrom;
 }) {
   const { top } = useSafeAreaInsets();
+  const theme = useTheme();
+  const themed = useThemedStyles(makeThemed);
   const look = useLook();
   const hd = look.header;
   const { steps, glass: glassShare } = look.palette;
@@ -81,17 +102,17 @@ export function TemplateBar({
     [glassShare],
   );
   const moved = useAnimatedStyle(() => ({ opacity: withTiming(scrollY.get() >= MOVED ? 1 : 0, { duration: 120 }) }));
-  const glass = hd ? styles.glassOnPaper : null;
+  const glass = hd ? styles.glassOnPaper : themed.glass;
   return (
     <View
       style={[
         styles.band,
-        hd ? styles.bandOnPaper : null,
+        hd ? styles.bandOnPaper : themed.band,
         { paddingTop: top + BAND.above, height: top + bandBody(dots) },
       ]}
       testID="app-bar"
     >
-      <BlurView intensity={40} tint="light" style={StyleSheet.absoluteFill} />
+      <BlurView intensity={40} tint={theme.dark ? "dark" : "light"} style={StyleSheet.absoluteFill} />
       {hd ? (
         <Animated.View
           style={[StyleSheet.absoluteFill, { backgroundColor: steps[0] }, ground]}
@@ -99,7 +120,7 @@ export function TemplateBar({
         />
       ) : null}
       {hd ? <PaletteRings colors={steps.slice(1)} radii={RINGS.header} testID="app-bar-rings" /> : null}
-      <Animated.View style={[styles.line, hd ? styles.lineOnPaper : null, moved]} />
+      <Animated.View style={[styles.line, hd ? styles.lineOnPaper : themed.line, moved]} />
       <View style={styles.row}>
         <PressableScale
           onPress={onBack}
@@ -108,11 +129,11 @@ export function TemplateBar({
           style={[styles.glass, glass]}
           testID="app-back"
         >
-          <Icon name="back" size={20} tone="ink" />
+          <GlassIcon name="back" onPaper={hd} />
         </PressableScale>
         <BinTarget slug={slug} style={styles.nameBox}>
           <Text
-            style={[styles.name, hd ? styles.onPaper : null]}
+            style={[styles.name, hd ? styles.onPaper : themed.name]}
             numberOfLines={1}
             accessibilityRole="header"
             testID="app-bar-title"
@@ -128,7 +149,7 @@ export function TemplateBar({
           style={[styles.glass, glass]}
           testID="app-settings-button"
         >
-          <Icon name={settings ? "close" : "add"} size={20} tone="ink" />
+          <GlassIcon name={settings ? "close" : "add"} onPaper={hd} />
         </PressableScale>
       </View>
       {dots ? <AppDots pages={pages} slug={slug} onPage={onPage} light={hd} /> : null}
@@ -165,11 +186,10 @@ const styles = StyleSheet.create({
     zIndex: 6,
     paddingHorizontal: 16,
     overflow: "hidden",
-    backgroundColor: BAR_GLASS,
   },
   bandOnPaper: { backgroundColor: "transparent" },
   row: { height: BAND.row, flexDirection: "row", alignItems: "center", gap: BAND.gap },
-  line: { position: "absolute", left: 0, right: 0, bottom: 0, height: 1, backgroundColor: COLORS.line },
+  line: { position: "absolute", left: 0, right: 0, bottom: 0, height: 1 },
   lineOnPaper: { backgroundColor: ON_PAPER.line },
   // `.abar .glassbtn`: 44 square, radius 12.
   glass: {
@@ -179,11 +199,20 @@ const styles = StyleSheet.create({
     borderCurve: "continuous",
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: COLORS.surface,
   },
   // On the app's colour: a frosted white with a soft drop, the icons dark.
   glassOnPaper: { backgroundColor: ON_PAPER.glass, boxShadow: ON_PAPER.glassDrop },
   nameBox: { flex: 1, minWidth: 0 },
-  name: { ...NAME, color: COLORS.ink },
+  name: NAME,
   onPaper: { color: COLORS.paperInk },
 });
+
+// Colour only, one set per scheme (useThemedStyles), for the band with no header colour: the page's bar glass, its
+// hairline once scrolled, the soft grey glass buttons and the name in the page's ink.
+const makeThemed = (t: ThemeLook) =>
+  StyleSheet.create({
+    band: { backgroundColor: t.barGlass },
+    line: { backgroundColor: t.ink.line },
+    glass: { backgroundColor: t.ink.surface },
+    name: { color: t.ink.ink },
+  });

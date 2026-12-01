@@ -1,7 +1,7 @@
 // The bar has one look on every tab (FloatingTabBar): the layout hands it no ground. Home's share of the screen
 // (`homeShown`, 1 on Home, 0 on a page over it: Home's own transition moves it in between, a tab switch sets it from
-// the stack) is Home's alone. The status bar's text is light over Notifications' black, and dark again over the light
-// recording veil.
+// the stack) is Home's alone. The tabs draw no status bar of their own: Notifications is on the page in the app's
+// scheme, so the root's (ThemeRoot, the theme's statusBar) is right over it, and over the veil, which follows the page.
 import { act, renderRouter, screen } from "expo-router/testing-library";
 import { router, Stack, useFocusEffect } from "expo-router";
 import { useCallback } from "react";
@@ -36,8 +36,6 @@ jest.mock("expo-status-bar", () => {
   return { StatusBar: ({ style }: { style?: string }) => <RNText>{`status:${style}`}</RNText> };
 });
 jest.mock("@/features/capture/Veil", () => ({ DockVeil: () => null }));
-let mockBand = true;
-jest.mock("@/features/logs/ground", () => ({ useNotificationsOnBand: () => mockBand }));
 jest.mock("@/lib/activity", () => ({ useActivityHeartbeat: () => {} }));
 // The bar's Unsaved count reads the capture log; these tests draw no bar of their own.
 jest.mock("@/lib/api/queries/captures", () => ({ useUnsavedCount: () => 0 }));
@@ -139,26 +137,11 @@ describe("the floating bar", () => {
 });
 
 describe("the status bar over Notifications", () => {
-  it("is light on its black, and gives way to the root's dark text over the recording veil and off the tab", () => {
-    mockBand = true;
+  it("is the root's, which follows the scheme: the tabs set none of their own, recording or not", () => {
     renderRouter(routes, { initialUrl: "/notifications" });
-    expect(screen.getByText("status:light")).toBeOnTheScreen();
-
-    // The veil is light: white status bar text would vanish on it.
+    expect(screen.queryByText(/^status:/)).toBeNull();
     act(() => useDockStore.setState({ phase: "recording" }));
-    expect(screen.queryByText("status:light")).toBeNull();
+    expect(screen.queryByText(/^status:/)).toBeNull();
     act(() => useDockStore.setState({ phase: "idle" }));
-    expect(screen.getByText("status:light")).toBeOnTheScreen();
-
-    act(() => router.push("/apps"));
-    expect(screen.getByText("home")).toBeOnTheScreen();
-    expect(screen.queryByText("status:light")).toBeNull();
-  });
-
-  it("keeps the root's dark text on the light page (light mode)", () => {
-    mockBand = false;
-    renderRouter(routes, { initialUrl: "/notifications" });
-    expect(screen.queryByText("status:light")).toBeNull();
-    mockBand = true;
   });
 });

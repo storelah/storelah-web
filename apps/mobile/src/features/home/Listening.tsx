@@ -8,7 +8,7 @@
 // board's does before the first word (LiveWords).
 import { Canvas, Glyphs, LinearGradient, Picture, Skia, createPicture } from "@shopify/react-native-skia";
 import { useEffect, useState } from "react";
-import { StyleSheet, View, type LayoutChangeEvent, type TextStyle } from "react-native";
+import { StyleSheet, View, type LayoutChangeEvent, type StyleProp, type TextStyle } from "react-native";
 import {
   Easing,
   cancelAnimation,
@@ -114,7 +114,15 @@ export function ShinyWord({
  * The words as they are said, or LIVE_PLACEHOLDER until there are any (there are none yet: no live speech-to-text on
  * the phone). Read out as they change.
  */
-export function LiveWords({ words, style, placeholder }: { words?: string; style: TextStyle; placeholder: string }) {
+export function LiveWords({
+  words,
+  style,
+  placeholder,
+}: {
+  words?: string;
+  style: StyleProp<TextStyle>;
+  placeholder: string;
+}) {
   const said = words?.trim();
   return (
     <Text

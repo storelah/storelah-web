@@ -47,7 +47,7 @@ import { Icon } from "@/ui/Icon";
 import { PressableScale } from "@/ui/Pressable";
 import { Skeleton } from "@/ui/Skeleton";
 import { Text } from "@/ui/Text";
-import { COLORS, FONTS, SECONDARY_TEXT } from "@/ui/tokens";
+import { FONTS, useThemedStyles, type ThemeLook } from "@/ui/tokens";
 
 import { useNumbersDraft } from "./draft";
 import { useFlowToast } from "./FlowToast";
@@ -76,6 +76,7 @@ const fromRows = (rows: readonly ListRow[]): DraftCommitment[] =>
 function Loaded({ slug, children }: { slug: string; children: (config: Frozen, facts: CommandFacts) => ReactNode }) {
   const bundle = useAppBundle(slug);
   const money = useMoneyFacts(slug);
+  const themed = useThemedStyles(makeThemed);
   const config = bundle.data?.app.config as Frozen | null | undefined;
   // Every amount in the app's currency (round 64): its prefix, its fields' names, its words.
   if (config && money.data)
@@ -86,7 +87,7 @@ function Loaded({ slug, children }: { slug: string; children: (config: Frozen, f
     );
   const failed = bundle.isError || money.isError;
   return (
-    <View style={styles.loading} testID="numbers-loading">
+    <View style={[styles.loading, themed.page]} testID="numbers-loading">
       {failed ? (
         <Banner
           tone="bad"
@@ -174,18 +175,19 @@ export function PickRow({
   last?: boolean;
   testID: string;
 }) {
+  const themed = useThemedStyles(makeThemed);
   return (
     <PressableScale
       onPress={onPress}
       feedback="opacity"
       accessibilityRole="button"
       accessibilityLabel={sub ? `${title}, ${sub}` : title}
-      style={[styles.pick, last ? null : styles.pickLine]}
+      style={[styles.pick, last ? null : [styles.pickLine, themed.line]]}
       testID={testID}
     >
       <View style={styles.pickText}>
         <Text style={FLOW_TEXT.body}>{title}</Text>
-        {sub ? <Text style={styles.pickSub}>{sub}</Text> : null}
+        {sub ? <Text style={[styles.pickSub, themed.secondary]}>{sub}</Text> : null}
       </View>
       <Icon name={icon} size={20} tone="ink3" />
     </PressableScale>
@@ -235,6 +237,7 @@ function Monthly({ slug, config, facts }: Body) {
   const forSource = useNumbersDraft((s) => s.forSource);
   const [sheet, setSheet] = useState<RepeatSource | null>(null);
   const [adding, setAdding] = useState(false);
+  const themed = useThemedStyles(makeThemed);
   const on = (s: RepeatSource) => (s.day === "last" ? "on the last day" : `on the ${dayWord(s.day)}`);
   const act = (screen: "amount" | "day" | "stopped") => {
     if (!sheet) return;
@@ -245,12 +248,16 @@ function Monthly({ slug, config, facts }: Body) {
   return (
     <FlowScreen onBack={back} testID="numbers-monthly">
       <Question title="Money every month" />
-      <View style={styles.picks}>
+      <View style={[styles.picks, themed.picks]}>
         {facts.sources.map((s, i) =>
           s.until ? (
-            <View key={s.id} style={[styles.pick, styles.pickLine, styles.pickOff]} testID={`source-${i}-off`}>
-              <Text style={styles.pickOffWords}>{s.name}</Text>
-              <Text style={styles.pickSub}>Stopped</Text>
+            <View
+              key={s.id}
+              style={[styles.pick, styles.pickLine, themed.line, styles.pickOff]}
+              testID={`source-${i}-off`}
+            >
+              <Text style={[styles.pickOffWords, themed.secondary]}>{s.name}</Text>
+              <Text style={[styles.pickSub, themed.secondary]}>Stopped</Text>
             </View>
           ) : (
             <PickRow
@@ -266,7 +273,7 @@ function Monthly({ slug, config, facts }: Body) {
       </View>
       {sheet ? (
         <Drawer title={sheet.name} onClose={() => setSheet(null)} testID="source-sheet">
-          <View style={styles.picks}>
+          <View style={[styles.picks, themed.picks]}>
             <PickRow title="New amount" onPress={() => act("amount")} testID="source-amount" />
             <PickRow title="New day" onPress={() => act("day")} testID="source-day" />
             <PickRow title="This stopped" onPress={() => act("stopped")} last testID="source-stopped" />
@@ -681,6 +688,7 @@ function When({ slug, config, facts }: Body) {
     wheel.findIndex((o) => o.pm === opensOn),
   );
   const [at, setAt] = useState(start);
+  const themed = useThemedStyles(makeThemed);
   const draft: ChangeDraft = sourceId
     ? { kind: "newAmount", sourceId, amount }
     : fixing
@@ -713,11 +721,11 @@ function When({ slug, config, facts }: Body) {
         testID="wheel-when"
       />
       <View style={styles.was}>
-        <Text style={styles.now} tabular testID="when-now">
+        <Text style={[styles.now, themed.ink]} tabular testID="when-now">
           {senWriters(facts.state.currency).whole(preview.perDay)}
         </Text>
         {preview.perDayWas !== null ? (
-          <Text style={styles.old} tabular testID="when-was">
+          <Text style={[styles.old, themed.secondary]} tabular testID="when-was">
             {senWriters(facts.state.currency).whole(preview.perDayWas)}
           </Text>
         ) : null}
@@ -730,14 +738,14 @@ function When({ slug, config, facts }: Body) {
 }
 
 const styles = StyleSheet.create({
-  loading: { flex: 1, padding: 16, paddingTop: 80, backgroundColor: COLORS.bg },
-  picks: { borderRadius: 20, paddingHorizontal: 16, backgroundColor: COLORS.surface },
+  loading: { flex: 1, padding: 16, paddingTop: 80 },
+  picks: { borderRadius: 20, paddingHorizontal: 16 },
   pick: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 12, minHeight: 68 },
-  pickLine: { borderBottomWidth: 1, borderBottomColor: COLORS.line },
+  pickLine: { borderBottomWidth: 1 },
   pickText: { flex: 1, minWidth: 0 },
-  pickSub: { fontFamily: FONTS.regular, fontSize: 15, lineHeight: 20, color: SECONDARY_TEXT },
+  pickSub: { fontFamily: FONTS.regular, fontSize: 15, lineHeight: 20 },
   pickOff: { flexDirection: "column", alignItems: "flex-start", justifyContent: "center", gap: 0 },
-  pickOffWords: { fontFamily: FONTS.regular, fontSize: 18, lineHeight: 24, color: SECONDARY_TEXT },
+  pickOffWords: { fontFamily: FONTS.regular, fontSize: 18, lineHeight: 24 },
   was: {
     flexDirection: "row",
     flexWrap: "wrap",
@@ -746,12 +754,22 @@ const styles = StyleSheet.create({
     gap: 10,
     minHeight: 40,
   },
-  now: { fontFamily: FONTS.semibold, fontSize: 32, lineHeight: 38, letterSpacing: -0.6, color: COLORS.ink },
+  now: { fontFamily: FONTS.semibold, fontSize: 32, lineHeight: 38, letterSpacing: -0.6 },
   old: {
     fontFamily: FONTS.regular,
     fontSize: 17,
     lineHeight: 22,
-    color: SECONDARY_TEXT,
     textDecorationLine: "line-through",
   },
 });
+
+// Colour only, one set per scheme (useThemedStyles): the loading page, the grey list of picks with its hairlines, the
+// secondary words, and the new figure in ink.
+const makeThemed = (t: ThemeLook) =>
+  StyleSheet.create({
+    page: { backgroundColor: t.ink.bg },
+    picks: { backgroundColor: t.ink.surface },
+    line: { borderBottomColor: t.ink.line },
+    secondary: { color: t.secondaryText },
+    ink: { color: t.ink.ink },
+  });

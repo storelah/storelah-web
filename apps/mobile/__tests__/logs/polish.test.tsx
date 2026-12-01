@@ -1,15 +1,12 @@
-// Notifications polish: the gear is the header's system glass button (the back button's component), rows in a day are
-// parted by a hairline with none under a day's last row, and every word is an everyday one ("Unsaved", "Choose where
+// Notifications polish: rows in a day are parted by a hairline with none under a day's last row, and every word is an
+// everyday one ("Unsaved", "Choose where
 // to save", "Saving…", "Couldn't save").
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen } from "@testing-library/react-native";
-import type { ReactElement } from "react";
+import { render, screen } from "@testing-library/react-native";
 import { StyleSheet } from "react-native";
 
 import { dayItems } from "@/features/logs/LogRow";
 import { LogsFeed } from "@/features/logs/LogsFeed";
-import { HEADER_MATERIAL_DARK, SETTINGS_HEADER } from "@/features/shell/headers";
-import { LINKS } from "@/lib/links";
 import { DARK_INK, DarkInkProvider } from "@/ui/tokens";
 
 const mockPush = jest.fn();
@@ -119,37 +116,5 @@ describe("everyday words", () => {
     expect(screen.getByText("Saving…")).toBeOnTheScreen();
     expect(screen.getByText("Couldn't save")).toBeOnTheScreen();
     expect(screen.queryByText(/Unfiled|Choose app|Working on it|Not saved/)).toBeNull();
-  });
-});
-
-describe("the gear", () => {
-  it("is a system bar button on iOS, the back button's glass component, opening Settings", () => {
-    const items = SETTINGS_HEADER.unstable_headerRightItems?.({ tintColor: undefined, canGoBack: false }) ?? [];
-    expect(items).toHaveLength(1);
-    const [gear] = items;
-    expect(gear).toMatchObject({ type: "button", label: "Settings", icon: { type: "sfSymbol", name: "gearshape" } });
-    if (gear.type !== "button") throw new Error("not a button");
-    gear.onPress();
-    expect(mockPush).toHaveBeenCalledWith(LINKS.settings);
-  });
-
-  it("draws the bar dark on the black ground, so its glass is the dark glass", () => {
-    expect(HEADER_MATERIAL_DARK.unstable_nativeProps?.headerConfig?.experimental_userInterfaceStyle).toBe("dark");
-  });
-
-  it("keeps the bar transparent over the black for every title size, its hairline kept for the scrolled bar", () => {
-    expect(HEADER_MATERIAL_DARK).toMatchObject({
-      headerTransparent: true,
-      headerShadowVisible: true,
-      headerBlurEffect: "systemChromeMaterialDark",
-    });
-    expect(HEADER_MATERIAL_DARK.headerStyle).toBeUndefined();
-  });
-
-  it("keeps a labelled button for Android's header", () => {
-    const header = SETTINGS_HEADER.headerRight?.({ tintColor: undefined, canGoBack: false }) as ReactElement;
-    render(header);
-    fireEvent.press(screen.getByRole("button", { name: "Settings" }));
-    expect(mockPush).toHaveBeenCalledWith(LINKS.settings);
   });
 });

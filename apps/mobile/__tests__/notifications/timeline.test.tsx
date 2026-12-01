@@ -24,7 +24,8 @@ import { qk } from "@/lib/api/queries/keys";
 import { LINKS } from "@/lib/links";
 import { useNotificationsDay } from "@/store/notifications-day";
 import { useUpNextHidden } from "@/store/up-next";
-import { DATE_MARK, HOME, PAGE_EDGE, SHELF_LIGHT } from "@/ui/tokens";
+import { setAppearance } from "@/ui/appearance";
+import { DATE_MARK, SHELF_LIGHT, THEME } from "@/ui/tokens";
 
 const mockPush = jest.fn();
 let mockParams: { entry?: string } = {};
@@ -37,8 +38,6 @@ jest.mock("@/lib/auth/client", () => ({ authClient: { getCookie: jest.fn(async (
 jest.mock("@/lib/auth/session", () => ({
   useSession: () => ({ state: "ready", error: undefined, me: undefined, refetch: jest.fn() }),
 }));
-let mockBand = false;
-jest.mock("@/features/logs/ground", () => ({ useNotificationsOnBand: () => mockBand }));
 // Home's reminders, as Home's line counts them: the test sets them (useUpNext's own read is Home's tests').
 let mockItems: UpNextItem[] | null = [];
 jest.mock("@/features/home/up-next", () => ({
@@ -176,7 +175,6 @@ function show({ home = true, apps = APPS }: { home?: boolean; apps?: typeof APPS
 beforeEach(() => {
   mockPush.mockClear();
   mockParams = {};
-  mockBand = false;
   mockItems = ITEMS();
   mockFacts = FACTS;
   workRows = [
@@ -557,17 +555,19 @@ describe("the screen", () => {
   it("fades its cards into the page at the bar and pads the list's end past the fade", () => {
     show();
     const fade = StyleSheet.flatten(screen.getByTestId("tab-bar-edge").props.style);
-    expect(fade.experimental_backgroundImage).toBe(PAGE_EDGE);
+    expect(fade.experimental_backgroundImage).toBe(THEME.light.pageEdge);
     expect(fade.height).toBe(DOCK_HEIGHT + 16 + 8 + 24);
     const list = screen.UNSAFE_getByType(ScrollView);
     expect(StyleSheet.flatten(list.props.contentContainerStyle).paddingBottom).toBe(fade.height);
     expect(list.props.scrollIndicatorInsets).toEqual({ bottom: fade.height });
   });
 
-  it("fades into the band's black in dark mode", () => {
-    mockBand = true;
+  it("fades into the board's dark page in dark mode, never the old band black", () => {
+    act(() => setAppearance("dark"));
     show();
     const fade = StyleSheet.flatten(screen.getByTestId("tab-bar-edge").props.style);
-    expect(fade.experimental_backgroundImage).toBe(HOME.edge);
+    expect(fade.experimental_backgroundImage).toBe(THEME.dark.pageEdge);
+    expect(fade.experimental_backgroundImage).toContain("#121214");
+    act(() => setAppearance("system"));
   });
 });

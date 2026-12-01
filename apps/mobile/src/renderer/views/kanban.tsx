@@ -13,6 +13,7 @@ import { kanbanDate, kanbanTotal } from "@storelah/shared/render/kanban";
 import { Text } from "@/ui/Text";
 import { FONTS, ON_COLOR_RAISED, RADII, SPACE, TYPE, useInk } from "@/ui/tokens";
 
+import { cardFillOn, wellOn } from "../card-ink";
 import { CardTitle, Short } from "../CardParts";
 import { ColorCard, fillOf } from "../ColorCard";
 import { defineView, type Field, type ViewProps } from "./view";
@@ -110,13 +111,15 @@ const Column = memo(function Column({
 }) {
   // Read inside the card, so a colour card's re-declared tokens apply (the board itself is drawn outside them).
   const ink = useInk();
-  // A card in a column: white on the grey column, a stronger translucent white on a colour card's tinted column.
-  const raised = onColor ? ON_COLOR_RAISED : ink.bg;
+  // A card in a column: the card's own fill on the grey column (on the dark page the raised grey on a step lighter,
+  // so the column still shows inside the card), a stronger translucent white on a colour card's tinted column.
+  const raised = onColor ? ON_COLOR_RAISED : cardFillOn(ink);
+  const well = wellOn(ink);
   const more = g.count - g.rows.length;
   const sumText = sum != null ? shortValue(sum, fields.sum) : null;
   return (
     <View
-      style={[styles.column, { width, backgroundColor: ink.surface }]}
+      style={[styles.column, { width, backgroundColor: well }]}
       accessibilityRole="list"
       accessibilityLabel={`${g.label}, ${g.count} ${g.count === 1 ? "entry" : "entries"}${sumText ? `, ${sumText.full}` : ""}`}
       testID={`kanban-column-${groupValue(g) ?? "none"}`}

@@ -4,13 +4,16 @@
 import { Platform } from "react-native";
 
 import { haptic } from "./haptics";
-import { COLORS } from "./tokens";
+import type { ThemeLook } from "./tokens";
 
 /** Where a sheet can rest, as fractions of the screen's height, smallest first: one to three detents. */
 type SheetDetents = [number] | [number, number] | [number, number, number];
 
-/** A route's options as a formSheet resting at `detents`; spread into its options to add the route's own. */
-export const sheet = (detents: SheetDetents) =>
+/**
+ * A route's options as a formSheet resting at `detents`, on the page in `theme`'s scheme (useTheme(), so a sheet opened
+ * in dark mode is drawn on the dark page); spread into its options to add the route's own.
+ */
+export const sheet = (detents: SheetDetents, theme: ThemeLook) =>
   ({
     presentation: "formSheet",
     // The native sheet slide, also under Reduce Motion, where the stack around it cross-fades (`useStackMotion`).
@@ -18,7 +21,7 @@ export const sheet = (detents: SheetDetents) =>
     sheetAllowedDetents: detents,
     sheetGrabberVisible: Platform.OS === "ios",
     sheetExpandsWhenScrolledToEdge: true,
-    contentStyle: { backgroundColor: COLORS.bg },
+    contentStyle: { backgroundColor: theme.ink.bg },
   }) as const;
 
 /** The detent each open sheet rests at, by route key. A sheet opens at its first detent. */

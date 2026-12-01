@@ -8,8 +8,8 @@ export type ScreenProps = ScrollViewProps & {
 };
 
 /**
- * A screen body on the ink's ground: the white canvas, or the band's black under DarkInkProvider (Settings), where the
- * scroll indicator turns white so it shows. Scrolling screens inset their content under the native header and home
+ * A screen body on the ink's ground: the page in the app's scheme (ThemeInkProvider), or a ground's own; on a dark one
+ * the scroll indicator turns white so it shows. Scrolling screens inset their content under the native header and home
  * indicator automatically, so no SafeAreaView is needed beneath a native Stack header.
  */
 export function Screen({ scroll = true, children, contentContainerStyle, style, ...rest }: ScreenProps) {

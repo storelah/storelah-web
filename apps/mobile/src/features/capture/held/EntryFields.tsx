@@ -27,7 +27,7 @@ import { LocationLink } from "@/renderer/LocationLink";
 import { Icon } from "@/ui/Icon";
 import { PressableScale } from "@/ui/Pressable";
 import { Text } from "@/ui/Text";
-import { cardLook, COLORS, controlInk, FONTS, onDark, RADII, SPACE, textOn, TYPE, useInk } from "@/ui/tokens";
+import { cardLook, controlInk, FONTS, onDark, RADII, SPACE, textColor, TYPE, useAppTheme, useInk } from "@/ui/tokens";
 
 export type Column = Pick<FieldLike, "key" | "label" | "type" | "options">;
 type Row = Record<string, unknown>;
@@ -236,6 +236,7 @@ export function FieldValueInput({
   const ink = useInk();
   const n = controlInk(ink);
   const dark = onDark(ink);
+  const theme = useAppTheme();
 
   if (field.type === "select" || field.type === "boolean") {
     const choices: readonly ChipChoice<string | boolean>[] =
@@ -274,7 +275,8 @@ export function FieldValueInput({
             ? "Current location (add a name)"
             : TYPED_FORMAT[field.type]
         }
-        placeholderTextColor={textOn(n.ink3, n)}
+        // ink3 as words on this ground: the page's placeholder grey in either scheme, the band's own on an entry's detail.
+        placeholderTextColor={textColor("ink3", theme, n)}
         keyboardAppearance={dark ? "dark" : "default"}
         {...typing}
         accessibilityLabel={field.label}
@@ -339,17 +341,14 @@ const styles = StyleSheet.create({
     borderRadius: RADII.md,
     borderCurve: "continuous",
     borderWidth: StyleSheet.hairlineWidth,
-    borderColor: COLORS.line,
   },
   line: { flexDirection: "row", alignItems: "stretch" },
-  divider: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: COLORS.line },
+  divider: { borderTopWidth: StyleSheet.hairlineWidth },
   keyCell: {
     width: KEY_WIDTH,
     paddingHorizontal: SPACE.md - 4,
     paddingVertical: SPACE.sm + 4,
-    backgroundColor: COLORS.surface,
     borderRightWidth: StyleSheet.hairlineWidth,
-    borderRightColor: COLORS.line,
   },
   keyText: { fontSize: TYPE.md, lineHeight: 20 },
   valueCell: {
@@ -358,7 +357,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: SPACE.md - 4,
     paddingVertical: SPACE.sm,
     justifyContent: "center",
-    backgroundColor: COLORS.bg,
   },
   valueText: { fontSize: TYPE.md, lineHeight: 20 },
   empty: { fontStyle: "italic" },

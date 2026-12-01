@@ -14,7 +14,7 @@ import { chipFilterParams, chipItems, chipOn, toggleChip } from "@storelah/share
 
 import { PressableScale } from "@/ui/Pressable";
 import { Text } from "@/ui/Text";
-import { COLORS, FONTS, RADII, SPACE, TYPE, textOn, useAppTheme, useInk } from "@/ui/tokens";
+import { FONTS, RADII, SPACE, TYPE, controlInk, strongFill, textOn, useAppTheme, useInk } from "@/ui/tokens";
 
 import { defineView, type ViewProps } from "./view";
 
@@ -25,6 +25,9 @@ function FilterChipsView({
   const { config, setFilters } = ctx;
   const theme = useAppTheme();
   const ink = useInk();
+  // A chosen chip: the accent with its ink, or the ink where the accent would vanish (the default near-black on the
+  // dark page).
+  const checked = strongFill(theme, controlInk(ink));
   // The selection the route holds, parsed and validated as the server parses it (a stale value never shows as on).
   const active = ctx.filters.find((x) => x.field === config.field)?.values ?? [];
   const from = active.join("\n");
@@ -41,7 +44,7 @@ function FilterChipsView({
   };
 
   return (
-    <View style={styles.box} testID={`card-${ctx.componentId}`}>
+    <View style={[styles.box, { backgroundColor: ink.surface }]} testID={`card-${ctx.componentId}`}>
       <Text variant="eyebrow" style={styles.eyebrow} numberOfLines={1}>
         {ctx.title}
       </Text>
@@ -68,16 +71,16 @@ function FilterChipsView({
               testID={`chip-${config.field}-${value || "all"}`}
               style={[
                 styles.chip,
-                { backgroundColor: on ? theme.accent : COLORS.bg, borderColor: on ? theme.accent : ink.line },
+                { backgroundColor: on ? checked.bg : ink.bg, borderColor: on ? checked.bg : ink.line },
               ]}
             >
-              <Text style={[styles.label, { color: on ? theme.accentInk : ink.ink2 }]} numberOfLines={1}>
+              <Text style={[styles.label, { color: on ? checked.ink : ink.ink2 }]} numberOfLines={1}>
                 {label}
               </Text>
               {n != null ? (
                 <Text
                   tabular
-                  style={[styles.count, { color: on ? theme.accentInk : textOn(ink.ink3, ink) }, on && styles.dim]}
+                  style={[styles.count, { color: on ? checked.ink : textOn(ink.ink3, ink) }, on && styles.dim]}
                 >
                   {n}
                 </Text>
@@ -101,7 +104,6 @@ const styles = StyleSheet.create({
     minWidth: 0,
     paddingVertical: SPACE.md - 4,
     gap: SPACE.sm,
-    backgroundColor: COLORS.surface,
     borderRadius: RADII.lg,
     borderCurve: "continuous",
   },

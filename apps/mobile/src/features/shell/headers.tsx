@@ -4,14 +4,13 @@ import { type NativeStackNavigationOptions, router, useRouter } from "expo-route
 import { Platform, StyleSheet } from "react-native";
 import Svg, { Path, Rect } from "react-native-svg";
 
-import { LINKS } from "@/lib/links";
 import { label } from "@/ui/copy";
 import { Icon, type IconName } from "@/ui/Icon";
 import { PressableScale } from "@/ui/Pressable";
-import { DARK_INK, HOME, TEXT, useInk } from "@/ui/tokens";
+import { TEXT, useInk } from "@/ui/tokens";
 
 /**
- * A large title in the app's type (Notifications, Settings, Voice): the Large Title role, 34 pt (the system sets its
+ * A large title in the app's type (Notifications, Settings): the Large Title role, 34 pt (the system sets its
  * 41 pt line), as Home's, an app page's and Templates' titles are drawn.
  */
 export const LARGE_TITLE = { fontFamily: TEXT.largeTitle.fontFamily, fontSize: TEXT.largeTitle.fontSize };
@@ -36,33 +35,6 @@ export const HEADER_MATERIAL: NativeStackNavigationOptions =
     : {};
 
 /**
- * HEADER_MATERIAL on a dark ground (Notifications, Settings): the dark chrome material once scrolled, white titles and
- * tint, and Android's opaque header in the ground's own black. On iOS the bar itself is drawn dark (the app is
- * light-only), so its glass buttons are the dark glass the system draws on a dark ground, not a light glass that reads
- * as a grey slab on black.
- *
- * On iOS the bar is also transparent, with the page drawn under it, for every title size. A large title gets that on its
- * own, but a standard title ("Delete Account") would otherwise get an opaque bar in the navigation theme's light card
- * colour with the page starting below it: a light band behind a white title, the back glass turning light over it.
- * Transparent, the black page shows through at the top edge and the dark material blurs it once scrolled, as under a
- * large title. Its hairline stays for the scrolled bar, as a large title's does.
- */
-export const HEADER_MATERIAL_DARK: NativeStackNavigationOptions = {
-  ...HEADER_MATERIAL,
-  headerTintColor: DARK_INK.ink,
-  headerTitleStyle: { color: DARK_INK.ink },
-  headerLargeTitleStyle: { ...LARGE_TITLE, color: DARK_INK.ink },
-  ...(Platform.OS === "ios"
-    ? {
-        headerBlurEffect: "systemChromeMaterialDark",
-        headerTransparent: true,
-        headerShadowVisible: true,
-        unstable_nativeProps: { headerConfig: { experimental_userInterfaceStyle: "dark" } },
-      }
-    : { headerStyle: { backgroundColor: HOME.band } }),
-};
-
-/**
  * A stack header's static title ("Delete Account"): title case on iOS, sentence case on Android (ui/copy.ts). Only for
  * the app's own copy: a header showing an app's or a template's name sets it as is.
  */
@@ -70,7 +42,7 @@ export function headerTitle(text: string): string {
   return label(text);
 }
 
-/** A 44pt icon button for a stack header (the gear here). */
+/** A 44pt icon button for a stack header (BackToTabs). */
 export function HeaderButton({
   icon,
   label,
@@ -94,29 +66,6 @@ export function HeaderButton({
     </PressableScale>
   );
 }
-
-const openSettings = () => router.push(LINKS.settings);
-
-/** Android's gear (iOS draws the system's own, SETTINGS_HEADER). */
-export function SettingsButton() {
-  return <HeaderButton icon="settings" label="Settings" onPress={openSettings} />;
-}
-
-/**
- * The gear at the right of Notifications' header. On iOS it is a system bar button, the same component as the back
- * button beside an app's name: the same 44pt glass, the same press (the glass lifts under the finger), and the system's
- * gear symbol to match the back chevron's. Elsewhere it is SettingsButton.
- */
-export const SETTINGS_HEADER: NativeStackNavigationOptions = {
-  headerRight: () => <SettingsButton />,
-  ...(Platform.OS === "ios"
-    ? {
-        unstable_headerRightItems: () => [
-          { type: "button", label: "Settings", icon: { type: "sfSymbol", name: "gearshape" }, onPress: openSettings },
-        ],
-      }
-    : {}),
-};
 
 const openDayPicker = () => router.push("/pick-day");
 

@@ -90,7 +90,7 @@ import { PressableScale } from "@/ui/Pressable";
 import { Skeleton } from "@/ui/Skeleton";
 import { Text } from "@/ui/Text";
 import { QuietToast, TOAST_MS } from "@/ui/Toast";
-import { COLORS, HOME_TEXT, PaperInkProvider, RADII, SPACE, useInk, useLook, WIDGET } from "@/ui/tokens";
+import { COLORS, HOME_TEXT, PaperInkProvider, RADII, SPACE, useInk, useLook, useTheme, WIDGET } from "@/ui/tokens";
 
 import { useBinHandOff } from "./BinFlight";
 import { RecentRow } from "./RecentRow";
@@ -163,6 +163,8 @@ type Props = {
  */
 export function TornTop({ cut = false }: { cut?: boolean }) {
   const look = useLook();
+  // The page above the paper, in the app's scheme: white, or the dark page.
+  const page = useTheme().ink.bg;
   const { width } = useWindowDimensions();
   const teeth = Math.ceil(width / TOOTH_W);
   const d = Array.from({ length: teeth }, (_, i) => {
@@ -173,10 +175,10 @@ export function TornTop({ cut = false }: { cut?: boolean }) {
       : `M${x} ${TOOTH_H} L${mid} 0 L${x + TOOTH_W} ${TOOTH_H} Z`;
   }).join(" ");
   return (
-    <View style={[styles.tear, cut ? styles.tearCut : null]} testID="home-paper-top">
-      {cut ? <View style={styles.tearTop} /> : null}
+    <View style={[styles.tear, { backgroundColor: cut ? "transparent" : page }]} testID="home-paper-top">
+      {cut ? <View style={[styles.tearTop, { backgroundColor: page }]} /> : null}
       <Svg width={width} height={TOOTH_H} style={styles.teeth}>
-        <Path d={d} fill={cut ? COLORS.bg : look.paper} />
+        <Path d={d} fill={cut ? page : look.paper} />
       </Svg>
     </View>
   );
@@ -1062,10 +1064,9 @@ const styles = StyleSheet.create({
   // the shown app's colour.
   page: { flex: 1 },
   content: { paddingBottom: PAPER_FOOT },
-  tear: { height: TEAR, backgroundColor: COLORS.bg },
-  // Cut: clear, white down to the teeth, the paper behind showing through them.
-  tearCut: { backgroundColor: "transparent" },
-  tearTop: { position: "absolute", left: 0, right: 0, top: 0, bottom: TOOTH_H, backgroundColor: COLORS.bg },
+  // Cut: clear, the page's colour down to the teeth, the paper behind showing through them.
+  tear: { height: TEAR },
+  tearTop: { position: "absolute", left: 0, right: 0, top: 0, bottom: TOOTH_H },
   teeth: { position: "absolute", left: 0, bottom: 0 },
   // `poc.html` .rhead: "Entries" and the count, inset from the phone's edges.
   head: {
