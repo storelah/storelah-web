@@ -132,7 +132,7 @@ poster opens its app, and the Messages sheet is gone.
   | 51 | Home's poster figure |
 
 - **Four weights:** 400 for words, 500 for badges and labels, 600 for headings and values, and 700 only for page
-  titles. (The phone embeds Geist up to 600, so its page titles are open: see the Expenses README.)
+  titles and an app page's header (the phone embeds Geist Bold for them, `FONTS.bold`).
 - **Icon strokes:** 1.25 px for icons of 20 px and under, 1.5 px at 24 px (Phosphor Regular). Never under 1.
 - **Greys:** every grey fill is `--surface`, `#f6f6f7` (dark `#1f1f22`). `--surface-2`, `#ededef` (dark `#2c2c30`), is only for
   pressed states, the Templates tile's chevron disc and today's grey disc while another day is picked. (The in-place

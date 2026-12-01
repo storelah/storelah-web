@@ -26,6 +26,7 @@ export type TextProps = RNTextProps & {
 const BOLDER: Record<string, string> = {
   [FONTS.regular]: FONTS.medium,
   [FONTS.medium]: FONTS.semibold,
+  [FONTS.semibold]: FONTS.bold,
   [FONTS.mono]: FONTS.monoMedium,
 };
 

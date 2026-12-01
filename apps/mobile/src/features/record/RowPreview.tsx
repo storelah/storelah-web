@@ -22,6 +22,8 @@ import Animated, {
 
 import { mixHex } from "@storelah/shared/theme/chart";
 
+import { ChangeByVoice } from "@/features/capture/ChangeByVoice";
+import { WashFill, Washed, type PreviewWash } from "@/features/capture/change-wash";
 import { CloseGlyph, ChevronDownGlyph, TickGlyph } from "@/renderer/tree/icons";
 import { useFloatCard } from "@/ui/FloatCard";
 import { EASE_OUT } from "@/ui/motion";
@@ -85,11 +87,14 @@ function BandBar({
   app,
   onClose,
   onEdit,
+  voice,
   testID,
 }: {
   app: string;
   onClose: () => void;
   onEdit?: () => void;
+  /** The entry "Change by voice" changes, for its mic beside Edit (B3, round 76). */
+  voice?: string;
   testID: string;
 }) {
   const { palette } = useLook();
@@ -108,17 +113,20 @@ function BandBar({
       >
         <CloseGlyph size={16} color={ON_BAND.white} />
       </Pressable>
-      {onEdit ? (
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Edit"
-          onPress={onEdit}
-          style={({ pressed }) => [styles.edit, pressed ? styles.down : null]}
-          testID={`${testID}-edit`}
-        >
-          <Text style={[styles.editWords, { color: palette.steps[0] }]}>Edit</Text>
-        </Pressable>
-      ) : null}
+      <View style={styles.right}>
+        {voice ? <ChangeByVoice recordId={voice} testID={`${testID}-voice`} /> : null}
+        {onEdit ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Edit"
+            onPress={onEdit}
+            style={({ pressed }) => [styles.edit, pressed ? styles.down : null]}
+            testID={`${testID}-edit`}
+          >
+            <Text style={[styles.editWords, { color: palette.steps[0] }]}>Edit</Text>
+          </Pressable>
+        ) : null}
+      </View>
     </View>
   );
 }
@@ -220,7 +228,7 @@ function Tick({ done, onTick, testID }: { done: boolean; onTick?: () => void; te
  * A badge: only its words, a late to-do's in red, a strong one ("High priority", `.tbadge.pri-high`) SemiBold in the
  * app's ink; VoiceOver hears its label first ("List, Work") unless they say it.
  */
-function Badge({ line }: { line: ViewLine }) {
+function Badge({ line, wash }: { line: ViewLine; wash?: PreviewWash }) {
   const { accentInk } = useLook();
   const said = line.text.toLowerCase().includes(line.label.toLowerCase());
   return (
@@ -230,6 +238,7 @@ function Badge({ line }: { line: ViewLine }) {
       accessibilityLabel={said ? line.text : `${line.label}, ${line.text}`}
       testID={`preview-badge-${line.label}`}
     >
+      <WashFill wash={wash} slot={`badge:${line.label}`} radius={TBADGE.borderRadius} />
       <Text
         style={[
           styles.badgeWords,
@@ -278,6 +287,8 @@ export function RowPreview({
   onClose,
   onEdit,
   onTick,
+  voice,
+  wash,
   testID = "row-preview",
 }: {
   model: RowViewModel;
@@ -290,6 +301,10 @@ export function RowPreview({
   /** None for a row that can't be changed here (a read-only session). */
   onEdit?: () => void;
   onTick?: () => void;
+  /** The entry "Change by voice" changes (a to-do, a spend), or none: no mic (B3, features/capture/ChangeByVoice.tsx). */
+  voice?: string;
+  /** What a spoken change just moved, washed once (B3, features/capture/change-wash.tsx). */
+  wash?: PreviewWash;
   testID?: string;
 }) {
   const card = useFloatCard();
@@ -308,9 +323,11 @@ export function RowPreview({
           {model.title}
         </Text>
         {model.amount ? (
-          <Text style={styles.amount} tabular testID={`${testID}-amount`}>
-            {model.amount}
-          </Text>
+          <Washed wash={wash} slot="amount" style={styles.amountBox}>
+            <Text style={styles.amount} tabular testID={`${testID}-amount`}>
+              {model.amount}
+            </Text>
+          </Washed>
         ) : null}
       </View>
       {model.rows.map((line) => (
@@ -325,7 +342,7 @@ export function RowPreview({
       {model.badges.length ? (
         <View style={styles.badges} testID={`${testID}-badges`}>
           {model.badges.map((line) => (
-            <Badge key={line.label} line={line} />
+            <Badge key={line.label} line={line} wash={wash} />
           ))}
         </View>
       ) : null}
@@ -348,7 +365,7 @@ export function RowPreview({
   return (
     <View style={styles.sheet} testID={testID}>
       <Band>
-        <BandBar app={app} onClose={onClose} onEdit={onEdit} testID={testID} />
+        <BandBar app={app} onClose={onClose} onEdit={onEdit} voice={voice} testID={testID} />
       </Band>
       {/* In a floating card the scroll keeps its own drags alongside the card's swipe down (ui/FloatCard.tsx). */}
       {card ? <GestureDetector gesture={card.scroll}>{body}</GestureDetector> : body}
@@ -419,6 +436,8 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     backgroundColor: ON_BAND.glass,
   },
+  // The mic and Edit at the bar's end, 10 apart (`.sv-rt`, round 76).
+  right: { flexDirection: "row", alignItems: "center", gap: 10 },
   // `.sv-edit`: 34 high, 16 in, round, white with the band's colour in it.
   edit: {
     height: 34,
@@ -447,6 +466,7 @@ const styles = StyleSheet.create({
     color: COLORS.ink,
   },
   titleDone: { color: SECONDARY_TEXT, textDecorationLine: "line-through" },
+  amountBox: { flexShrink: 0 },
   amount: {
     flexShrink: 0,
     fontFamily: FONTS.semibold,

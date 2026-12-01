@@ -18,7 +18,7 @@ tags: [settings]
 # No Chats row: building an app by chat has ended.
 - assertNotVisible: "Chats.*"
 # Delete Account: the confirmation screen opens; leave without deleting
-# Below Voice, Templates and Sign Out: scrolled into view.
+# Below Templates and Sign Out: scrolled into view.
 - scrollUntilVisible:
     element:
       id: "settings-delete-account"
@@ -38,7 +38,7 @@ tags: [settings]
 # next flow's tab tap can land on Settings while it is still leaving.
 - extendedWaitUntil:
     notVisible:
-      id: "settings-voice"
+      id: "settings-screen"
     timeout: 10000
 - extendedWaitUntil:
     visible:

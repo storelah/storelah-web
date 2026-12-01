@@ -85,7 +85,7 @@ tags: [templates]
 # next flow's tab tap can land on Settings while it is still leaving.
 - extendedWaitUntil:
     notVisible:
-      id: "settings-voice"
+      id: "settings-screen"
     timeout: 10000
 - extendedWaitUntil:
     visible:

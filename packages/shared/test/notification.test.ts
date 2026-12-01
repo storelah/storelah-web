@@ -126,3 +126,29 @@ test("a change the mic refused reads quietly, as nothing changed: never a failur
   });
   assert.equal(notificationOf(row("failed", { decision: {} })).status, "Couldn't save");
 });
+
+test("a spoken change names the app it changed; nothing changed and words that fit no app read quietly", () => {
+  const changed = { recordId: "r1", name: "Chicken rice", collectionId: "c1", table: "Expenses", app: "Expenses", appSlug: "expenses", before: { amount: 12 }, after: { amount: 15 } };
+  assert.deepEqual(notificationOf(row("saved", { decision: { changed: { ...changed, applied: true } } })), {
+    app: "Expenses",
+    state: "filed",
+    status: "Changed",
+    label: "Expenses, Changed",
+  });
+  assert.deepEqual(
+    [
+      notificationOf(row("failed", { decision: { changeRefused: { reason: "notFound" } } })),
+      notificationOf(row("failed", { decision: { changed: { ...changed, applied: false } } })),
+    ].map((l) => [l.state, l.status]),
+    [
+      ["discarded", "Nothing changed"],
+      ["discarded", "Nothing changed"],
+    ],
+  );
+  assert.deepEqual(notificationOf(row("failed", { decision: { noPlace: true } })), {
+    app: "Unsaved",
+    state: "discarded",
+    status: "Fits no app",
+    label: "Unsaved, Fits no app",
+  });
+});

@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react-native";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import * as WebBrowser from "expo-web-browser";
 import type { ReactElement } from "react";
 
@@ -12,6 +12,8 @@ import { qk } from "@/lib/api/queries/keys";
 import { authClient } from "@/lib/auth/client";
 import { SessionProvider } from "@/lib/auth/session";
 import { consentGivenAt, withdrawConsent } from "@/lib/consent";
+import { setAppearance } from "@/ui/appearance";
+import { COLORS, PAGE_DARK_INK, THEME, ThemeInkProvider } from "@/ui/tokens";
 
 // A cookie jar like the SecureStore one: signOut empties it, a Google sign-in fills it.
 let mockCookie = "storelah.session=abc";
@@ -91,6 +93,24 @@ describe("Sign-in", () => {
 });
 
 describe("Invite", () => {
+  // The dark-mode sweep's simple worked example: the same screen, read in both schemes.
+  it.each(["light", "dark"] as const)("draws its fields and keyboard in the %s scheme", (scheme) => {
+    act(() => setAppearance(scheme));
+    renderWithQuery(
+      <ThemeInkProvider>
+        <Invite />
+      </ThemeInkProvider>,
+    );
+    const t = THEME[scheme];
+    const code = screen.getByTestId("invite-code");
+    expect(code).toHaveStyle({ borderColor: t.ink.lineStrong, color: t.ink.ink });
+    expect(code.props.placeholderTextColor).toBe(t.placeholder);
+    expect(code.props.keyboardAppearance).toBe(scheme);
+    expect(screen.getByTestId("invite-divider")).toHaveStyle({ backgroundColor: t.ink.line });
+    expect(t.ink.bg).toBe(scheme === "dark" ? PAGE_DARK_INK.bg : COLORS.bg);
+    act(() => setAppearance("system"));
+  });
+
   it("reads Invite Code and posts the code, then goes home", async () => {
     renderWithQuery(<Invite />);
     expect(screen.getByRole("header", { name: "Invite Code" })).toBeOnTheScreen();

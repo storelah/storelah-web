@@ -25,8 +25,10 @@ const CAPTURE_KEY_HEADER = "x-capture-key";
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /**
- * POST multipart/form-data: audio=<wav or mp3, at most 4 MB and 125 s> [appId] [key] [recordedAt] [locale] [timeZone]
- * POST application/json: { text (at most 2,000 characters), appId?, key?, recordedAt?, locale?, timeZone? }
+ * POST multipart/form-data: audio=<wav or mp3, at most 4 MB and 125 s> [appId] [recordId] [key] [recordedAt] [locale] [timeZone]
+ * POST application/json: { text (at most 2,000 characters), appId?, recordId?, key?, recordedAt?, locale?, timeZone? }
+ *   `recordId`: the entry the capture changes (a preview's "Change by voice"); the pipeline changes its values and adds
+ *   nothing, and fails in words when the entry is not the person's (pipeline.ts changeEntry). Counted as any capture.
  *   `recordedAt` (ISO 8601): when the entry was made; the capture is dated from it (src/lib/ingest/upload.ts recordedAtOf),
  *   and, clamped, it is stored as captures.recorded_at for the locate window only (src/lib/route-checks.ts recordedAtForLocate).
  *   The device's locale (BCP 47) and time zone (IANA) come as the x-locale and x-time-zone headers (or the body fields
@@ -122,7 +124,7 @@ async function capture(req: Request, tenantId: string, userId: string, resent: J
       // recordedAt dates the entry (createdAt) and, kept apart and clamped, judges whether the device's place still
       // describes it (recordedAt, src/lib/ingest/locate.ts).
       const at = form.get("recordedAt");
-      job = { tenantId, userId, kind: "voice", mediaKey, transcript: "", appId: appIdOf(form.get("appId")), clientKey, createdAt: recordedAtOf(at), recordedAt: recordedAtForLocate(at) };
+      job = { tenantId, userId, kind: "voice", mediaKey, transcript: "", appId: appIdOf(form.get("appId")), recordId: appIdOf(form.get("recordId")), clientKey, createdAt: recordedAtOf(at), recordedAt: recordedAtForLocate(at) };
     } else {
       const raw = await readCapped(req, MAX_JSON_BYTES);
       if (!raw) return refuse(413, TEXT_TOO_LONG, ack);
@@ -131,7 +133,7 @@ async function capture(req: Request, tenantId: string, userId: string, resent: J
       if (!text) return refuse(400, "text missing", ack);
       if (text.length > MAX_TEXT_CHARS) return refuse(413, TEXT_TOO_LONG, ack);
       device = deviceLocaleOf(req.headers, body);
-      job = { tenantId, userId, kind: "text", mediaKey: null, transcript: text, appId: appIdOf(body?.appId), clientKey: keyOf(body?.key), createdAt: recordedAtOf(body?.recordedAt), recordedAt: recordedAtForLocate(body?.recordedAt) };
+      job = { tenantId, userId, kind: "text", mediaKey: null, transcript: text, appId: appIdOf(body?.appId), recordId: appIdOf(body?.recordId), clientKey: keyOf(body?.key), createdAt: recordedAtOf(body?.recordedAt), recordedAt: recordedAtForLocate(body?.recordedAt) };
     }
 
     // In parallel with accepting the row; a no-op (no query) once the tenant's profile is known. Awaited before the job
@@ -168,7 +170,7 @@ function refuse(status: 400 | 413 | 415, error: string, ack: (error: boolean) =>
   return NextResponse.json({ error }, { status });
 }
 
-function parseJson(raw: Uint8Array): { text?: unknown; appId?: unknown; key?: unknown; recordedAt?: unknown; locale?: unknown; timeZone?: unknown } | null {
+function parseJson(raw: Uint8Array): { text?: unknown; appId?: unknown; recordId?: unknown; key?: unknown; recordedAt?: unknown; locale?: unknown; timeZone?: unknown } | null {
   try {
     const v: unknown = JSON.parse(new TextDecoder().decode(raw));
     return v && typeof v === "object" ? v : null;
@@ -184,5 +186,6 @@ function accepted(row: { id: string; status: string }, created: boolean, ack: (e
 
 const isMultipart = (req: Request) => (req.headers.get("content-type") ?? "").includes("multipart/form-data");
 const keyOf = (v: unknown) => (typeof v === "string" && KEY.test(v) ? v : null);
+/** A UUID sent in the body (an app's or an entry's id), else null. */
 const appIdOf = (v: unknown) => (typeof v === "string" && UUID.test(v) ? v : null);
 

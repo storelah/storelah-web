@@ -715,7 +715,8 @@ function JobCard({ job, reduce, onBinned, onDismiss, settling }: { job: Job; red
           <LatticeLoader
             status={filed ? "done" : failed ? "error" : "working"}
             label={job.state === "sending" ? sendingLabel : step}
-            doneLabel={home ? `Saved to ${home}` : "Saved"}
+            // A spoken change made (held-reason.ts `changed`) says which table it changed, not that something was added.
+            doneLabel={job.result?.changed ? `Changed in ${job.result.changed.table}` : home ? `Saved to ${home}` : "Saved"}
             // Ended without a save, as its Notifications row says it (unsavedOf): what it waits on the person for
             // ("Choose where to save", in amber), "Discarded" (quiet), else "Couldn't save" (red).
             errorLabel={unsaved.text}

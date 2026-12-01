@@ -259,7 +259,7 @@ Each is one rule to change.
 | Moving a to-do | Through the edit's PATCH with the list's table: one write, the same id |
 | A to-do said with no priority | Normal; the capture prompt must pick Low, Normal or High from what was said |
 | Hiding an app's reminders | "Show items from" has no way in now that the Messages sheet can't be reached |
-| Page titles | 700 on the board; the phone embeds Geist only up to 600 |
+| Page titles | 700, as on the board: the phone embeds Geist Bold for them since v102 (`FONTS.bold`) |
 
 ## Don't build
 

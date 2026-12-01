@@ -116,8 +116,13 @@ export const CaptureView = Type.Object({
   suggestionFields: Type.Optional(Type.Record(Type.String(), Type.Array(Field))),
   places: Type.Optional(Type.Array(Json)),
   transcript: Type.Optional(Nullable(Type.String())),
-  /** How it ended past its status (capture/held-reason.ts captureOutcome): `edit_refused` when the mic refused a change. */
+  /**
+   * How it ended past its status (capture/held-reason.ts captureOutcome): `changed`, `change_locked`, `change_refused`,
+   * `no_place`, or an older capture's `edit_refused`.
+   */
   outcome: Type.Optional(Nullable(Type.String())),
+  /** The entry a spoken change made or proposed, with its values before and after (held-reason.ts ChangedEntry). */
+  changed: Type.Optional(Nullable(Json)),
 });
 const TableRow = Type.Object({
   id: Type.String(),
@@ -244,6 +249,8 @@ export const BuildChunk = Type.Object({ type: Type.String() });
 export const CaptureRequest = Type.Object({
   text: Type.String({ maxLength: 2000 }),
   appId: Type.Optional(Type.String()),
+  /** The entry this capture changes (a preview's "Change by voice"): its values change, nothing is added. */
+  recordId: Type.Optional(Type.String()),
   key: Type.Optional(Type.String({ pattern: "^[A-Za-z0-9_-]{8,64}$" })),
   recordedAt: Type.Optional(Type.String()),
 });

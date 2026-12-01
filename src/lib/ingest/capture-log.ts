@@ -110,7 +110,7 @@ export function captureLine(obs: CaptureObservation, capture: LoggedCapture | nu
     timings,
     ms: obs.ms,
     // A fixed code, never the row's error text: a held entry's question names the person's own amounts.
-    reason: held ?? (capture?.status === "failed" ? failedCode(capture.error) : undefined) ?? failureCode(failure),
+    reason: held ?? changeCode(d, capture?.status) ?? (capture?.status === "failed" ? failedCode(capture.error) : undefined) ?? failureCode(failure),
     transcript: clipTranscript(capture?.transcript),
     dryRun: obs.dryRun || undefined,
   };
@@ -128,6 +128,17 @@ function heldKind(d: Record<string, unknown>): string {
 }
 
 /**
+ * A spoken change's ending as a fixed code, never its values: `changed`, `change_locked` (proposed for a locked table,
+ * nothing changed) or `change_refused:<why>` (CHANGE_REFUSED's key, or `policy` / `invalid` for the table's own rule).
+ */
+function changeCode(d: Record<string, unknown>, status: string | undefined): string | undefined {
+  const changed = obj(d.changed);
+  if (Object.keys(changed).length) return changed.applied === true && status === "saved" ? "changed" : "change_locked";
+  const refused = obj(d.changeRefused);
+  return str(refused.reason) ? `change_refused:${String(refused.reason)}` : undefined;
+}
+
+/**
  * A failed capture's reason as a fixed code, from the pipeline's own fixed messages (src/lib/ai/pipeline.ts, asr.ts
  * STT_FAILED_MESSAGE, the limits' messages); anything else is plain `failed`, so no row text ever reaches the log.
  */
@@ -136,6 +147,7 @@ const FAILED_CODES: [RegExp, string][] = [
   [/^Nothing was heard/, "nothing_heard"],
   [/^No app to save into/, "no_apps"],
   [/did not match any of your apps/, "no_match"],
+  [/^Couldn't find what to change/, "change_refused:notFound"],
   [/^That only named the app/, "only_place"],
   [/^The mic only adds/, "edit_refused"],
   [/^This table (is full|only has room)|^A table can have at most|^An app can have at most/, "limit"],
