@@ -98,7 +98,7 @@ export async function planInRinggit(tx: Tx, tenantId: string, appId: string, tod
   const left = Math.max(0, month.moneyIn - month.commitments);
   const would = given ? savingsOf({ id: given.id, from: natural, save: Math.round(given.save * 100) }, left) : now;
   const added = !!covering && !!given && firstPm(covering.from) !== current && would !== now && !facts.plan.some((row) => row.from === natural);
-  if (added) {
+  if (added && covering) {
     const keep = typeof covering.keep === "number" ? { [MONEY_COLUMNS.plan.keep]: covering.keep } : {};
     const data = { [MONEY_COLUMNS.plan.from]: natural, ...keep, [MONEY_COLUMNS.plan.save]: now / 100 };
     await tx.insert(t.records).values({ tenantId, collectionId: app.tables.plan, data, source: "app" });
