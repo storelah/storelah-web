@@ -33,19 +33,26 @@ export function useTemplate(slug: string) {
 
 const post = <T>(path: string) => apiFetch<T>(path, { method: "POST" });
 
-/** After an app is made from a template: every list refetches (its adoption count). */
-function templateChanged(client: QueryClient): Promise<void> {
-  return client.invalidateQueries({ queryKey: qk.templateLists });
+/**
+ * After an app is made from a template: the apps, Home's posters and lines (GET /api/home/now holds the new app's card;
+ * Home stays mounted under the template's screens, so nothing else reads it again and its poster stood blank until a
+ * relaunch) and every list (its adoption count).
+ */
+function appMade(client: QueryClient): Promise<void> {
+  return Promise.all([
+    client.invalidateQueries({ queryKey: qk.apps }),
+    client.invalidateQueries({ queryKey: qk.homeNow }),
+    client.invalidateQueries({ queryKey: qk.templateLists }),
+  ]).then(() => {});
 }
 
-/** POST /api/templates/:slug/adopt → {slug, name}: a new app from the template's structure. The apps list and the
- *  template's adoption count refetch; the caller navigates to the new app's slug. */
+/** POST /api/templates/:slug/adopt → {slug, name}: a new app from the template's structure. The apps list, Home and
+ *  the template's adoption count refetch; the caller navigates to the new app's slug. */
 export function useAdoptTemplate() {
   const client = useQueryClient();
   return useMutation({
     mutationFn: (slug: string) => post<ResponseOf<"templateAdopt">>(routes.templateAdopt(slug)),
-    onSuccess: () =>
-      Promise.all([client.invalidateQueries({ queryKey: qk.apps }), templateChanged(client)]).then(() => {}),
+    onSuccess: () => appMade(client),
   });
 }
 
@@ -60,11 +67,7 @@ export function useTemplateSetup(slug: string) {
     mutationFn: (body: RequestOf<"templateSetup">) =>
       apiPost<ResponseOf<"templateSetup">>(routes.templateSetup(slug), body),
     onSuccess: () =>
-      Promise.all([
-        client.invalidateQueries({ queryKey: qk.apps }),
-        client.invalidateQueries({ queryKey: qk.template(slug) }),
-        templateChanged(client),
-      ]).then(() => {}),
+      Promise.all([appMade(client), client.invalidateQueries({ queryKey: qk.template(slug) })]).then(() => {}),
   });
 }
 
