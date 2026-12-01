@@ -47,7 +47,7 @@ One reusable component, used on the apps list and inside every app. `appId` limi
 
 | Moment | What the user sees |
 | --- | --- |
-| Idle | The Expo app (`poc.html` v92 .dbar, rounds 68 and 71, `features/shell/FloatingTabBar.tsx`, `features/shell/DockGlass.tsx`, `features/capture/Dock.tsx`): two fully round pieces in one row, 216 wide: a capsule 140 × 64 holding Apps and the bell (64 × 52 round buttons, 6 in), and 12 to its right a 64 pt round mic button with Phosphor's Microphone (Regular, 24, 1.5) in brand blue. Each reads as a white round button with a glass rim (React Bits' Glass Surface with a white frost of .6): Liquid Glass tinted white .6 where the phone has it, else the blur under the white frost, solid white under Reduce Transparency and on Android, with Glass Surface's inner edge and three soft shadows (`rgba(17,17,26,.05)` at 0 4 16, 0 8 24, 0 16 56). The tabs sit on the capsule with no tile: 24 pt glyphs with a 1.5 pt line, the one in front filled in ink, the other a grey outline. No "Aa" on its shoulder any more (the founder's call): typing opens from the mic only where there is no recorder. The web still draws the luminous blue glass orb (GlassOrb, 60 px in the phone tab bar, 88 px from sm up) with its "Aa" |
+| Idle | The Expo app (`poc.html` v92 .dbar, rounds 68 and 71, `features/shell/FloatingTabBar.tsx`, `features/shell/DockGlass.tsx`, `features/capture/Dock.tsx`): two fully round pieces in one row, 216 wide: a capsule 140 × 64 holding Apps and the bell (64 × 52 round buttons, 6 in), and 12 to its right a 64 pt round mic button with Phosphor's Microphone (Regular, 24, 1.5) in the dock's ink, as the bell in front (board v110, round 81). Each reads as a white round button with a glass rim (React Bits' Glass Surface with a white frost of .6): Liquid Glass tinted white .6 where the phone has it, else the blur under the white frost, solid white under Reduce Transparency and on Android, with Glass Surface's inner edge and three soft shadows (`rgba(17,17,26,.05)` at 0 4 16, 0 8 24, 0 16 56). The tabs sit on the capsule with no tile: 24 pt glyphs with a 1.5 pt line, the one in front filled in ink, the other a grey outline. No "Aa" on its shoulder any more (the founder's call): typing opens from the mic only where there is no recorder. The web still draws the luminous blue glass orb (GlassOrb, 60 px in the phone tab bar, 88 px from sm up) with its "Aa" |
 | Tap | The microphone opens as the finger lands (so nothing said with the press is lost) and never before (not on hover or focus); what the press is shows as the finger lifts. Lifted within 0.5 s, it was a tap, and it records on the page where it was tapped, never moving first: on Home's app pages the band turns into "Listening" (a light passing through the word, the time, "Start talking" where the words will be, the voice); anywhere else, Home's apps page included, the page blurs behind the veil and "Start talking", the waveform and "Tap to send" float above the mic. The mic's circle fills brand blue with a white stop square, breathing (a ring of ink widening 0 → 7 pt and back, 1.6 s; not under Reduce Motion, where the square alone says it). The web starts on touch-down with the veil and a 1.25× swell (`ARMED_SCALE`) |
 | Held | Touch and hold 0.5 s (`MIC_HOLD_MS`, UIKit's long press): a drawer rises out of the mic over a page dimmed to 20 % black (`ListenDrawer.tsx`): its handle, "Listening" with the light passing through it and the time, the words as they are said in Title 1 (28/34; "Start talking" until the phone has live speech-to-text, a backend still to come), the voice, "Release to send". The mic's circle fills brand blue, grows to 1.08× and keeps the microphone, in white; the drawer grows from under the mic. The press stays with the mic: the drawer takes no touches, so it can't end the hold. Letting go folds the drawer back down into the mic (260 ms) and sends. Under Reduce Motion the drawer only fades |
 | Recording | A second tap within 0.3 s (`DOUBLE_TAP_MS`) is ignored; Escape (web) or Android back throws the recording away; after 2 minutes (`MAX_RECORDING_MS`), or when the page is hidden, it is sent on its own |
@@ -141,26 +141,30 @@ poster opens its app, and the Messages sheet is gone.
   - Small buttons radius 10, buttons 12.
   - Posters 20, timeline cards 16, day-sheet cards 12.
   - Sheets 28 at the top.
-  - Badges are pills: 20 px tall, padding 2/8, 500 12/16.
+  - Badges are 24 px tall, padding 4/8, 500 12/16 (board v110: Radix Themes' Badge at size 2). The app badge has 4 px
+    corners (round 81).
 - **One app badge**, in the app's colour from the template registry (`TEMPLATES[].badge`, else the poster's fill and
   ink): Expenses `#0077b6` with `#fff` (4.87:1), To-do `#ffb627` with `#3d1a00` (8.89:1), the same in the dark. It
-  appears where a reminder has to say whose it is (Notifications' cards). Recently added says the app as text.
+  appears where a row has to say whose it is: Notifications' cards (8 px over the title), Recently added's rows (its
+  second line, 8 px before the time; round 83) and a row's preview (round 81).
 - **The poster's name pill is Dark** (round 67): the poster's own `chip` with `chipInk` words (Expenses `#03045e` /
   `#fff`, To-do `#3d1a00` / `#fff`). Round 63's comments give the reason: a grey pill reads 1.43:1 on To-do's amber.
-- **Date marks**, the same in every calendar, the week strip and the Notifications timeline: the day in focus is the
+- **Date marks**, the same in every calendar and the week strip: the day in focus is the
   soft Storelah blue disc, `--brand-tint` `#e8efff` with a `--brand-ink` `#185aff` number (dark `#16234a` with
   `#6b97ff`; round 66, Radix Themes' soft variant). Today, while another day is picked, is a soft grey disc
   (`--surface-2`) with a 600 number. On a shaded Heatmap or To-do cell (round 68) the day in focus is a page-colour
   (white) disc with a `#185aff` 600 number, and today aside has no disc, its number 600 in the step's own colour.
-  Notifications' today (round 70) is a white disc lifted by `0 1 2 rgba(17,17,26,.08), 0 2 8 rgba(17,17,26,.10)`, its
-  number `#185aff` 600 (dark: `--surface-2`, no shadow); its picked day keeps the soft blue disc. Never borders or rings.
+  Notifications' date rail marks its day its own way (the timeline spec below). Never borders or rings.
 - **The calendar spec** (Expenses' calendar and To-do's month): cells 48 tall, 4 px gaps, radius 8; weekdays 500 12/16
   in `--ink-3` with no fill; dates 500 13/16; days still to come in `--ink-3`. The head is a plain title (500 14/20:
   "25 Oct – 24 Nov", "November", "This week") with 32 px ‹ ›; no big date.
-- **The timeline spec** (Notifications): per date, its weekday in caps (500 12/16, +0.5 tracking, `--ink-3`) over a 32
-  px day circle (`--surface`, 600 14/20); a 2 px `--line` segment from 4 px under the circle to level with the date's
-  last card; a month row where the month changes. Cards `--surface`, radius 16, padding 16, 8 px apart, 24 px between
-  dates.
+- **The timeline spec** (Notifications, board v110 rounds 81 and 83): a 44 px date rail, 14 px to the cards. Per date,
+  its weekday in title case ("Mon", 500 13/16, `--ink-3`) over its number (700 20/24, -0.3 tracking, `--ink`), left
+  aligned in itself and centred in the rail, 6/8 px in; the day in focus (today on Today, the picked day on Coming up)
+  on a tile of `--ink` with radius 10 and both in `--bg`. No circle, no blue. A 1 px line (`--line`; dark
+  `--line-strong`) down the rail's middle from 8 px under a date to 8 px over the next date; where it stops (the last
+  date, or before a month row) it ends on a 5 px `--line-strong` dot. A date with nothing on it draws neither. Cards
+  `--surface`, radius 16, padding 16, 8 px apart, 24 px between dates.
 - **Totals:** a total row starts with its 6 px coloured dot, 8 px before the words ("● Total spent").
 - **Charts and heatmaps use the app's own colours** (round 64: Expenses' Heatmap `#90e0ef` / `#00b4d8` / `#0077b6`,
   dark `#003459` / `#00587a` / `#0077b6`; each step's date 4.5:1 or more), never Storelah blue.
