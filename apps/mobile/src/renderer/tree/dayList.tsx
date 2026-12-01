@@ -30,14 +30,14 @@ import type { TableField } from "@storelah/shared/templates/data-view";
 
 import { EmptyState } from "@/ui/EmptyState";
 import { Text } from "@/ui/Text";
-import { COLORS, FONTS, SECONDARY_TEXT, useLook } from "@/ui/tokens";
+import { FONTS, useTheme, useThemedStyles, type ThemeLook } from "@/ui/tokens";
 
 import type { Collection } from "../views/view";
 import { useBound, useStateValue, useTree, type BlockProps, type TreeNode } from "./bind";
 import { weekdayDate } from "./days";
 import { ChevronDownGlyph, TreeGlyph } from "./icons";
 import { FreeDay } from "./listCards";
-import { toneColor, useDayLook } from "./look";
+import { useDayLook, useToneColor } from "./look";
 import { PageShownContext, PagerStepContext } from "./pager";
 import { TreeScrollContext } from "./scroll";
 import {
@@ -134,6 +134,7 @@ function DayList({ node }: BlockProps) {
   const [grouped, setGrouped] = useStateValue(group?.state);
   const day = pickedDay(stored, String(node.pick), scope, config, today);
   const shownRef = useShowWhenOpened(day && open ? day : null);
+  const themed = useThemedStyles(makeThemed);
   if (!day) return null;
   const days = listsOn(listsIn(node), scope, day);
   const timeField = typeof node.timeField === "string" ? node.timeField : undefined;
@@ -191,7 +192,7 @@ function DayList({ node }: BlockProps) {
             ))
           )}
           {more > 0 && typeof node.more === "string" ? (
-            <Text style={styles.more}>{plainText(node.more, { ...scope, item: { more } })}</Text>
+            <Text style={[styles.more, themed.secondary]}>{plainText(node.more, { ...scope, item: { more } })}</Text>
           ) : null}
         </View>
       ) : null}
@@ -276,6 +277,7 @@ function ListTree({
 }) {
   const { config, today } = useTree();
   const colOf = useReadCol();
+  const themed = useThemedStyles(makeThemed);
   const dayOf = (r: SetRow) => {
     const date = typeof r.row.data.date === "string" ? r.row.data.date.slice(0, 10) : "";
     if (!withDay || !date) return "";
@@ -294,9 +296,9 @@ function ListTree({
     const done = g.filter((r) => isDone(r.row, config.doneField)).length;
     const head = (
       <View style={[styles.group, k > 0 ? styles.groupLater : null]} accessibilityRole="header" accessible>
-        <Text style={styles.groupCount} tabular>{`${done}/${g.length}`}</Text>
-        <Text style={styles.groupCount}>·</Text>
-        <Text style={styles.groupName}>{list.label}</Text>
+        <Text style={[styles.groupCount, themed.secondary]} tabular>{`${done}/${g.length}`}</Text>
+        <Text style={[styles.groupCount, themed.secondary]}>·</Text>
+        <Text style={[styles.groupName, themed.ink]}>{list.label}</Text>
       </View>
     );
     if (!list.subField) {
@@ -327,7 +329,7 @@ function ListTree({
           const word = kind === null ? other : fieldWords(col, list.subField, sample.row) || kind;
           return (
             <View key={kind ?? "~"} style={styles.rows}>
-              <Text style={styles.kind} accessibilityRole="header">
+              <Text style={[styles.kind, themed.secondary]} accessibilityRole="header">
                 {word}
               </Text>
               {draw(g.filter((r) => valueOf(r) === kind))}
@@ -365,6 +367,8 @@ function HeadRow({
   onGroup: () => void;
 }) {
   const day = useDayLook();
+  const t = useTheme();
+  const themed = useThemedStyles(makeThemed);
   return (
     <View style={styles.headRow}>
       <Pressable
@@ -376,13 +380,13 @@ function HeadRow({
         testID={`${id}-head`}
       >
         <View style={styles.name}>
-          <Text style={[styles.weekday, color ? { color } : null]} accessibilityRole="header">
+          <Text style={[styles.weekday, themed.ink, color ? { color } : null]} accessibilityRole="header">
             {name}
           </Text>
-          <Text style={styles.date}>{sub}</Text>
+          <Text style={[styles.date, themed.secondary]}>{sub}</Text>
         </View>
         <View style={open ? styles.flipped : null}>
-          <ChevronDownGlyph color={COLORS.ink3} />
+          <ChevronDownGlyph color={t.ink.ink3} />
         </View>
       </Pressable>
       {group ? (
@@ -392,10 +396,10 @@ function HeadRow({
           accessibilityState={{ selected: grouped }}
           hitSlop={4}
           onPress={onGroup}
-          style={[styles.treeButton, grouped ? { backgroundColor: day.grouped } : null]}
+          style={[styles.treeButton, themed.surface, grouped ? { backgroundColor: day.grouped } : null]}
           testID={`${id}-group`}
         >
-          <TreeGlyph color={grouped ? day.todayInk : COLORS.ink2} />
+          <TreeGlyph color={grouped ? day.todayInk : t.ink.ink2} />
         </Pressable>
       ) : null}
     </View>
@@ -405,7 +409,8 @@ function HeadRow({
 function SetList({ node, set }: BlockProps & { set: SetSpec }) {
   const scope = useBound(node);
   const { config, today, run } = useTree();
-  const look = useLook();
+  const tone = useToneColor();
+  const themed = useThemedStyles(makeThemed);
   const [open, setOpen] = useState(true);
   const group = groupOf(node);
   const [grouped, setGrouped] = useStateValue(group?.state);
@@ -465,7 +470,7 @@ function SetList({ node, set }: BlockProps & { set: SetSpec }) {
         onPress={() => setOpen(!open)}
         label={`${set.label}, ${count}`}
         // Overdue's name in its red; Upcoming's in the page's ink (`poc.html` `.dhead .dn b.over`).
-        color={set.tone === "over" ? toneColor(set.tone, look) : undefined}
+        color={set.tone === "over" ? tone(set.tone) : undefined}
         group={open && rows.length ? group : null}
         grouped={!!grouped}
         onGroup={() => setGrouped(!grouped)}
@@ -489,7 +494,7 @@ function SetList({ node, set }: BlockProps & { set: SetSpec }) {
               <View key={d.day} style={styles.rows}>
                 {/* A one-day set (Today, Tomorrow) doesn't repeat its day over its rows. */}
                 {set.oneDay ? null : (
-                  <Text style={[styles.section, k > 0 ? styles.later : null]}>{dayName(d.day)}</Text>
+                  <Text style={[styles.section, themed.secondary, k > 0 ? styles.later : null]}>{dayName(d.day)}</Text>
                 )}
                 {d.rows.map((r) => (
                   <Row key={r.row.id} node={node} r={r} sub="" onOpen={() => openRow(r)} onTick={() => tick(r)} />
@@ -498,7 +503,7 @@ function SetList({ node, set }: BlockProps & { set: SetSpec }) {
             ))
           )}
           {more > 0 && typeof node.more === "string" ? (
-            <Text style={styles.more}>{plainText(node.more, { ...scope, item: { more } })}</Text>
+            <Text style={[styles.more, themed.secondary]}>{plainText(node.more, { ...scope, item: { more } })}</Text>
           ) : null}
         </View>
       ) : null}
@@ -521,8 +526,8 @@ const styles = StyleSheet.create({
     minHeight: 52,
   },
   name: { flexShrink: 1, flexDirection: "row", alignItems: "baseline", gap: 8 },
-  weekday: { fontFamily: FONTS.medium, fontSize: 17, lineHeight: 22, color: COLORS.ink },
-  date: { fontFamily: FONTS.regular, fontSize: 14, lineHeight: 18, color: SECONDARY_TEXT },
+  weekday: { fontFamily: FONTS.medium, fontSize: 17, lineHeight: 22 },
+  date: { fontFamily: FONTS.regular, fontSize: 14, lineHeight: 18 },
   flipped: { transform: [{ rotate: "180deg" }] },
   // `.tsort`: 36 round on the grey, the app's tint while grouped.
   treeButton: {
@@ -531,19 +536,18 @@ const styles = StyleSheet.create({
     borderRadius: 18,
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: COLORS.surface,
   },
   // `.wk-day .dbody`: its rows 2 apart, 6 under the last.
   body: { gap: 2, paddingBottom: 6 },
   rows: { gap: 2 },
   // `.wk-day .dbody .tsec`: a day's name right under the head, the next one 8 below the rows above it.
-  section: { paddingHorizontal: 2, fontFamily: FONTS.medium, fontSize: 14, lineHeight: 18, color: SECONDARY_TEXT },
+  section: { paddingHorizontal: 2, fontFamily: FONTS.medium, fontSize: 14, lineHeight: 18 },
   later: { paddingTop: 8 },
   // `.tgrp`: "0/2 · Work", 16/22, 10 below the rows above it.
   group: { flexDirection: "row", alignItems: "baseline", gap: 6, paddingHorizontal: 2 },
   groupLater: { paddingTop: 10 },
-  groupCount: { fontFamily: FONTS.regular, fontSize: 16, lineHeight: 22, color: SECONDARY_TEXT },
-  groupName: { fontFamily: FONTS.semibold, fontSize: 16, lineHeight: 22, color: COLORS.ink },
+  groupCount: { fontFamily: FONTS.regular, fontSize: 16, lineHeight: 22 },
+  groupName: { fontFamily: FONTS.semibold, fontSize: 16, lineHeight: 22 },
   // `.tsub`: a type under Work, lined up with the titles beside the 28 pt circles (28 + 14).
   kind: {
     paddingTop: 6,
@@ -551,7 +555,14 @@ const styles = StyleSheet.create({
     fontFamily: FONTS.regular,
     fontSize: 13,
     lineHeight: 18,
-    color: SECONDARY_TEXT,
   },
-  more: { paddingVertical: 8, fontFamily: FONTS.regular, fontSize: 14, lineHeight: 18, color: SECONDARY_TEXT },
+  more: { paddingVertical: 8, fontFamily: FONTS.regular, fontSize: 14, lineHeight: 18 },
 });
+
+// Colour only, one set per scheme (useThemedStyles): the page's ink and `--ink-3` words, and the tree button's grey.
+const makeThemed = (t: ThemeLook) =>
+  StyleSheet.create({
+    ink: { color: t.ink.ink },
+    secondary: { color: t.secondaryText },
+    surface: { backgroundColor: t.ink.surface },
+  });
