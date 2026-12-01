@@ -4,12 +4,14 @@ import { AccessibilityInfo, Platform } from "react-native";
 import { State } from "react-native-gesture-handler";
 import { fireGestureHandler, getByGestureTestId } from "react-native-gesture-handler/jest-utils";
 
+import { mixHex } from "@storelah/shared/theme/chart";
+
 import { BANNER_TONES, Banner } from "../../src/ui/Banner";
 import { Button } from "../../src/ui/Button";
 import { ListRow } from "../../src/ui/ListRow";
 import { PressableScale } from "../../src/ui/Pressable";
 import { Text } from "../../src/ui/Text";
-import { COLORS } from "../../src/ui/tokens";
+import { COLORS, ON_BRAND, THEME } from "../../src/ui/tokens";
 
 const activate = (el: ReturnType<typeof screen.getByRole>) =>
   fireEvent(el, "accessibilityAction", { nativeEvent: { actionName: "activate" } });
@@ -124,6 +126,43 @@ describe("pressables", () => {
     render(<ListRow title="Usage" value="3 of 10" onPress={() => {}} testID="usage" />);
     expect(screen.getByTestId("usage-value")).toHaveStyle({ color: COLORS.ink2 });
     expect(screen.getByText("3 of 10")).not.toHaveStyle({ color: COLORS.ink3 });
+  });
+});
+
+describe("the soft and brand buttons (the app's default grey button, board `.es-btn`, `.sv-b`)", () => {
+  it("is the page's soft grey, 44 high with 14 corners, its words Geist Medium 16/22 in the ink, an 18 icon 6 before", () => {
+    const icon = jest.fn(() => null);
+    render(<Button label="Edit" variant="soft" icon={icon} onPress={() => {}} testID="b" />);
+    expect(screen.getByTestId("b")).toHaveStyle({
+      minHeight: 44,
+      borderRadius: 14,
+      borderWidth: 0,
+      paddingHorizontal: 16,
+      paddingLeft: 12,
+      backgroundColor: THEME.light.ink.surface,
+    });
+    expect(screen.getByText("Edit")).toHaveStyle({
+      color: THEME.light.ink.ink,
+      fontFamily: "Geist-Medium",
+      fontSize: 16,
+      lineHeight: 22,
+    });
+    expect(icon).toHaveBeenCalledWith(THEME.light.ink.ink, 18);
+  });
+
+  it("fills in the brand blue with white words, SemiBold when it ends a sheet, and fades to 45% over the page when off", () => {
+    const done = jest.fn();
+    const { rerender } = render(<Button label="Done" variant="brand" strong onPress={done} testID="b" />);
+    expect(screen.getByTestId("b")).toHaveStyle({ backgroundColor: THEME.light.brand });
+    expect(screen.getByText("Done")).toHaveStyle({ color: ON_BRAND, fontFamily: "Geist-SemiBold" });
+    rerender(<Button label="Done" variant="brand" strong disabled onPress={done} testID="b" />);
+    // The board's opacity .45, drawn in colour: the press feedback owns the opacity channel under Reduce Motion.
+    expect(screen.getByTestId("b")).toHaveStyle({
+      backgroundColor: mixHex(THEME.light.brand, THEME.light.ink.bg, 0.45),
+    });
+    expect(screen.getByTestId("b").props.accessibilityState).toMatchObject({ disabled: true });
+    activate(screen.getByTestId("b"));
+    expect(done).not.toHaveBeenCalled();
   });
 });
 

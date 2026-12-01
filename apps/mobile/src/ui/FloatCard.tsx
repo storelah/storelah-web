@@ -1,7 +1,10 @@
 // A floating card over the page (the Templates board's round 46b `.sheet-up.sv.sv-card`, svGrow): a row's preview. It
 // grows out of the row that was tapped and settles at reading height, its centre 43 pt above the screen's middle (64
 // clear above it, 150 under), 16 in from the sides, radius 20, with a soft shadow and a hairline edge. It is never
-// taller than the room between those margins: what's in it scrolls inside, under its own top row.
+// taller than the room between those margins: what's in it scrolls inside, under its own top row. While the keyboard
+// is up the room ends 16 above it instead, so the card rises and shrinks and what it holds under its scroll (a row's
+// Cancel and Done) stays in reach; with the keyboard down it rests where it did. It follows the keyboard: iOS's own
+// timing, ahead of the move, or 250 ms once Android's has moved; at once under Reduce Motion.
 //
 // Motion: 260 ms ease-out from the tapped row's rect (ui/last-press.ts) to its place, passing its size by a hair at
 // 72% and settling; with no row to grow from, from a little smaller and lower. Under Reduce Motion, a 160 ms fade.
@@ -10,8 +13,16 @@
 // runs alongside, so a drag down from a scrolled place scrolls back up and leaves the card where it is (TemplateGrid's
 // sideways scroll coordinates with its row swipe the same way). Its ✕ and the dimmed page are its holder's
 // (features/setup/Drawer.tsx DrawerShell).
-import { createContext, useCallback, useContext, useMemo, useRef, type ReactNode } from "react";
-import { StyleSheet, View, type LayoutChangeEvent } from "react-native";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import {
+  Dimensions,
+  Keyboard,
+  Platform,
+  StyleSheet,
+  View,
+  type KeyboardEvent,
+  type LayoutChangeEvent,
+} from "react-native";
 import { Gesture, GestureDetector, type NativeGesture } from "react-native-gesture-handler";
 import Animated, {
   interpolate,
@@ -42,6 +53,10 @@ export const FLOAT_CARD = {
   overScale: 1.01,
   /** A swipe down past this closes it. */
   close: 70,
+  /** Clear above the keyboard while it's up, as at its sides. */
+  overKeyboard: 16,
+  /** How long it follows a keyboard that didn't say (Android's, once moved). */
+  keyboardMs: 250,
   /** The least a row's height is taken for, as a share of the card's (`poc.html`: .08). */
   minScaleY: 0.08,
 };
@@ -64,6 +79,31 @@ export function growFrom(
     sy: Math.max(FLOAT_CARD.minScaleY, press.height / card.height),
     opacity: 0.55,
   };
+}
+
+/**
+ * How far the keyboard reaches up the screen (0 while it's down) and how long it takes to get there, from the events
+ * KeyboardAvoidingView reads: iOS's frame change ahead of the move, Android's once it has moved. The card's frame fills
+ * the screen in its Modal, so this is room it gives up under the card.
+ */
+function useKeyboardRise(): { height: number; ms: number } {
+  const [rise, setRise] = useState({ height: 0, ms: 0 });
+  useEffect(() => {
+    const to = (height: number, e: KeyboardEvent) => setRise({ height, ms: e.duration || FLOAT_CARD.keyboardMs });
+    const subs =
+      Platform.OS === "ios"
+        ? [
+            Keyboard.addListener("keyboardWillChangeFrame", (e) =>
+              to(Math.max(0, Dimensions.get("window").height - e.endCoordinates.screenY), e),
+            ),
+          ]
+        : [
+            Keyboard.addListener("keyboardDidShow", (e) => to(e.endCoordinates.height, e)),
+            Keyboard.addListener("keyboardDidHide", (e) => to(0, e)),
+          ];
+    return () => subs.forEach((sub) => sub.remove());
+  }, []);
+  return rise;
 }
 
 type FloatCardValue = {
@@ -166,9 +206,18 @@ export function FloatCard({
       ],
     };
   }, [reduced]);
+  // The room under the card: its 150, or the keyboard's height and 16 while that's more.
+  const rise = useKeyboardRise();
+  const under = Math.max(FLOAT_CARD.bottom, rise.height ? rise.height + FLOAT_CARD.overKeyboard : 0);
+  const room = useAnimatedStyle(
+    () => ({
+      paddingBottom: reduced ? under : withTiming(under, { duration: rise.ms, easing: EASE_OUT }),
+    }),
+    [under, rise.ms, reduced],
+  );
   const value = useMemo(() => ({ scrollY, scroll }), [scrollY, scroll]);
   return (
-    <View style={styles.frame} pointerEvents="box-none" testID={`${testID}-frame`}>
+    <Animated.View style={[styles.frame, room]} pointerEvents="box-none" testID={`${testID}-frame`}>
       <GestureDetector gesture={pan}>
         <Animated.View
           onLayout={onLayout}
@@ -189,7 +238,7 @@ export function FloatCard({
           </View>
         </Animated.View>
       </GestureDetector>
-    </View>
+    </Animated.View>
   );
 }
 
@@ -200,7 +249,9 @@ export function FloatCard({
 const FLOAT_LIFT = "0 24px 60px rgba(0, 0, 0, 0.28), 0 2px 8px rgba(0, 0, 0, 0.12)";
 
 const styles = StyleSheet.create({
-  // The room the card is centred in: 64 clear above it and 150 under, so its centre sits 43 above the screen's middle.
+  // The room the card is centred in: 64 clear above it and 150 under (useKeyboardRise's room while the keyboard is up),
+  // so its centre sits 43 above the screen's middle. Its insets place it over the whole screen: the holder's
+  // KeyboardAvoidingView padding doesn't reach it.
   frame: {
     position: "absolute",
     left: 0,
@@ -209,7 +260,6 @@ const styles = StyleSheet.create({
     bottom: 0,
     justifyContent: "center",
     paddingTop: FLOAT_CARD.top,
-    paddingBottom: FLOAT_CARD.bottom,
     paddingHorizontal: FLOAT_CARD.side,
   },
   // It grows from its top-left corner, as the row's rect is measured.

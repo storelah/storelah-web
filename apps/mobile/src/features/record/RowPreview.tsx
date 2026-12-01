@@ -5,11 +5,11 @@
 // entry's amount on its right), the plain lines (a note), the badges ("Food", a spend's day "Today"; "Due today, 8 pm",
 // a late one red), and "View info" on the right under them, folding the rest, each "Label: words" ("Last edited: 5 hr
 // ago"); the sheet remembers it while it's open. At the card's foot, in thumb reach, Edit by voice and Edit, two equal
-// grey buttons (PreviewButton); a row that can't be changed here has no foot. It's drawn in a floating card (round 46b,
-// ui/FloatCard.tsx), inside the row's DrawerShell, so Edit turns the same card into its form (./InPlaceEdit.tsx). While
-// the row is on its way, PreviewSkeleton holds its shape. Ticking pops the tick (0.7 → 1.15 → 1 over 260 ms, none under
-// Reduce Motion); "View info" turns its chevron and eases the rest in from 6 pt above over 200 ms (Reanimated skips it
-// under Reduce Motion, so the rest just appears).
+// grey buttons (ui/Button.tsx `soft`); a row that can't be changed here has no foot. It's drawn in a floating card
+// (round 46b, ui/FloatCard.tsx), inside the row's DrawerShell, so Edit turns the same card into its form
+// (./InPlaceEdit.tsx). While the row is on its way, PreviewSkeleton holds its shape. Ticking pops the tick (0.7 →
+// 1.15 → 1 over 260 ms, none under Reduce Motion); "View info" turns its chevron and eases the rest in from 6 pt above
+// over 200 ms (Reanimated skips it under Reduce Motion, so the rest just appears).
 import { useEffect, useRef, type ReactNode } from "react";
 import { Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { GestureDetector } from "react-native-gesture-handler";
@@ -28,6 +28,7 @@ import { ChangeByVoice } from "@/features/capture/ChangeByVoice";
 import { WashFill, Washed, type PreviewWash } from "@/features/capture/change-wash";
 import { CloseGlyph, ChevronDownGlyph, PencilGlyph, TickGlyph } from "@/renderer/tree/icons";
 import { AppBadge } from "@/ui/AppBadge";
+import { Button } from "@/ui/Button";
 import { useFloatCard } from "@/ui/FloatCard";
 import { EASE_OUT } from "@/ui/motion";
 import { PressableScale } from "@/ui/Pressable";
@@ -44,7 +45,6 @@ import {
 } from "@/ui/tokens";
 
 import type { RowViewModel, ViewLine } from "./preview";
-import { PreviewButton } from "./PreviewButton";
 
 /** The tick's pop and the fold's turn. */
 const POP_MS = 260;
@@ -70,7 +70,10 @@ export function PreviewTop({
   app: string;
   /** The template the app was made from: its badge's colour. */
   templateSlug: string | null | undefined;
-  /** What the card is, read on its badge when it isn't the preview ("Edit to-do, To-do"; the board's `aria-label`). */
+  /**
+   * What the card is, read on its badge when it isn't the preview ("Edit to-do, To-do"; the board's `aria-label`); the
+   * preview's badge reads as the app's name. Either way the card's heading, as the band's name was.
+   */
   heading?: string;
   onClose?: () => void;
   testID: string;
@@ -78,12 +81,7 @@ export function PreviewTop({
   const themed = useThemedStyles(makeThemed);
   return (
     <View style={styles.top} testID={`${testID}-top`}>
-      <View
-        accessible={heading !== undefined}
-        accessibilityRole={heading !== undefined ? "header" : undefined}
-        accessibilityLabel={heading}
-        testID={`${testID}-app`}
-      >
+      <View accessible accessibilityRole="header" accessibilityLabel={heading ?? app} testID={`${testID}-app`}>
         <AppBadge name={app} templateSlug={templateSlug} />
       </View>
       {onClose ? (
@@ -302,10 +300,12 @@ export function RowPreview({
         <PreviewFoot>
           {voice ? <ChangeByVoice recordId={voice} testID={`${testID}-voice`} /> : null}
           {onEdit ? (
-            <PreviewButton
-              words="Edit"
-              icon={(color) => <PencilGlyph size={PREVIEW_CARD.foot.icon} color={color} />}
+            <Button
+              label="Edit"
+              variant="soft"
+              icon={(color, size) => <PencilGlyph size={size} color={color} />}
               onPress={onEdit}
+              style={PREVIEW_CARD.footButton}
               testID={`${testID}-edit`}
             />
           ) : null}

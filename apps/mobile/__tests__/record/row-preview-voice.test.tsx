@@ -22,13 +22,12 @@ import { DockVeil } from "@/features/capture/Veil";
 import { DOCK_HEIGHT, dockBottom, MIC_OFFSET, ORB_SIZE } from "@/features/shell/FloatingTabBar";
 import { DrawerShell } from "@/features/setup/Drawer";
 import type { RowViewModel } from "@/features/record/preview";
-import { PreviewButton } from "@/features/record/PreviewButton";
 import { RowPreview } from "@/features/record/RowPreview";
 import { DOUBLE_TAP_MS, useDockStore } from "@/store/dock";
 import { useDockTargetStore } from "@/store/dock-target";
 import { useHomeStore } from "@/store/home";
 import { setAppearance } from "@/ui/appearance";
-import { ON_BRAND, PREVIEW_CARD, SPACE, THEME, ThemeInkProvider } from "@/ui/tokens";
+import { ON_BRAND, SPACE, THEME, ThemeInkProvider } from "@/ui/tokens";
 
 jest.mock("@/lib/auth/client", () => ({ authClient: { getCookie: jest.fn(async () => "storelah.session=abc") } }));
 let mockSession = "ready";
@@ -154,8 +153,12 @@ describe("the preview's mic", () => {
     fireEvent.press(screen.getByRole("button", { name: "Edit by voice" }));
     expect(rec.start).toHaveBeenCalledTimes(1);
     expect(useDockStore.getState().phase).toBe("recording");
-    // The button turns brand blue and reads "Send", the mic a white stop square, and the waveform shows over the sheet.
-    expect(screen.getByRole("button", { name: "Stop and send" })).toBeOnTheScreen();
+    // The button turns brand blue and reads "Send" (what it does next in its hint), the mic a white stop square, and
+    // the waveform shows over the sheet.
+    expect(screen.getByRole("button", { name: "Send" })).toHaveProp(
+      "accessibilityHint",
+      "Stops recording and sends the change",
+    );
     const sending = screen.getByTestId("row-preview-voice");
     expect(sending).toHaveStyle({ backgroundColor: THEME.light.brand });
     expect(within(sending).getByText("Send")).toHaveStyle({ color: ON_BRAND });
@@ -170,7 +173,7 @@ describe("the preview's mic", () => {
     expect(useDockTargetStore.getState().change).toBeNull();
 
     act(() => jest.advanceTimersByTime(DOUBLE_TAP_MS + 10));
-    fireEvent.press(screen.getByRole("button", { name: "Stop and send" }));
+    fireEvent.press(screen.getByRole("button", { name: "Send" }));
     expect(rec.finish).toHaveBeenCalledWith(true, null, "rec-1");
     expect(useDockStore.getState().phase).toBe("idle");
     expect(screen.getByRole("button", { name: "Edit by voice" })).toBeOnTheScreen();
@@ -300,6 +303,8 @@ describe("the preview's card (board v110, round 81)", () => {
       { wrapper: Wrapper },
     );
     expect(screen.getByTestId("row-preview-app")).toHaveTextContent("Expenses");
+    // The app's badge is the card's heading, as the band's name was.
+    expect(screen.getByRole("header", { name: "Expenses" })).toBeOnTheScreen();
     // Close: an xmark on a 32 pt soft grey square with 10 corners.
     expect(screen.getByTestId("row-preview-close")).toHaveStyle({
       width: 32,
@@ -310,32 +315,6 @@ describe("the preview's card (board v110, round 81)", () => {
     expect(screen.getByRole("button", { name: "Close" })).toBeOnTheScreen();
     expect(screen.queryByRole("button", { name: "Edit" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Edit by voice" })).toBeNull();
-  });
-
-  it("draws its foot's buttons as the app's grey button, and Done in the brand blue, off at 45%", () => {
-    const { toJSON, rerender } = render(<PreviewButton words="Cancel" onPress={() => {}} testID="b" />);
-    // 44 high, 14 corners, 16 in, the soft grey; Medium 16/22 in the ink.
-    expect(screen.getByTestId("b")).toHaveStyle({
-      minHeight: 44,
-      borderRadius: 14,
-      paddingHorizontal: 16,
-      backgroundColor: THEME.light.ink.surface,
-    });
-    expect(screen.getByText("Cancel")).toHaveStyle({
-      color: THEME.light.ink.ink,
-      fontFamily: "Geist-Medium",
-      fontSize: 16,
-      lineHeight: 22,
-    });
-    const done = jest.fn();
-    rerender(<PreviewButton words="Done" variant="done" disabled onPress={done} testID="b" />);
-    expect(screen.getByTestId("b")).toHaveStyle({ backgroundColor: THEME.light.brand });
-    expect(screen.getByText("Done")).toHaveStyle({ color: ON_BRAND, fontFamily: "Geist-SemiBold" });
-    expect(screen.getByTestId("b").props.accessibilityState).toMatchObject({ disabled: true });
-    // The fade is on the box round it, so the press feedback's opacity never undoes it.
-    expect(toJSON()).toHaveStyle({ opacity: PREVIEW_CARD.foot.off });
-    fireEvent(screen.getByTestId("b"), "accessibilityAction", { nativeEvent: { actionName: "activate" } });
-    expect(done).not.toHaveBeenCalled();
   });
 });
 

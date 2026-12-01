@@ -31,11 +31,11 @@ import Animated, {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Svg, { Path, Rect } from "react-native-svg";
 
-import { PreviewButton } from "@/features/record/PreviewButton";
 import { DOCK_HEIGHT, dockBottom, MIC_OFFSET, ORB_SIZE } from "@/features/shell/FloatingTabBar";
+import { Button } from "@/ui/Button";
 import { haptic } from "@/ui/haptics";
 import { EASE_IN_OUT } from "@/ui/motion";
-import { PREVIEW_CARD, SPACE } from "@/ui/tokens";
+import { PREVIEW_CARD, RADII, SPACE } from "@/ui/tokens";
 import { useDockStore } from "@/store/dock";
 import { useDockTargetStore } from "@/store/dock-target";
 
@@ -44,8 +44,8 @@ import { useDockIfAny, useDockOrbShown, VoiceFloat } from "./Dock";
 import { JobCardStack } from "./JobCardStack";
 import { useCaptureCards } from "./queue";
 
-/** Its marks (`.sv81 .sv-vmic`): Phosphor's Microphone at the foot's 18, 1.5 thick; recording, a 12 pt stop square. */
-const VOICE_MIC = { glyph: PREVIEW_CARD.foot.icon, stroke: 1.5, stop: 12, stopRadius: 3 } as const;
+/** Its marks (`.sv81 .sv-vmic`): Phosphor's Microphone, 1.5 thick, at the button's icon size; recording, a stop. */
+const VOICE_MIC = { stroke: 1.5, stop: 12, stopRadius: 3 } as const;
 /** Its breathing while it records (`@keyframes micpulse`, 1.6 s): 800 ms each way. */
 const PULSE_MS = 800;
 /** The breathing ring at `t` (0..1): ink, 0 → 7 pt wide, 0.1 → 0.06 (the dock's mic's, `micpulse`). */
@@ -104,35 +104,36 @@ export function ChangeByVoice({ recordId, testID = "row-preview-voice" }: { reco
   // The dock is off for a read-only session (or no one signed in): no mic then.
   if (!dock || !dock.voice || dock.disabled) return null;
   return (
-    <PreviewButton
-      words={recording ? "Send" : "Edit by voice"}
-      label={recording ? "Stop and send" : "Edit by voice"}
-      variant={recording ? "brand" : "grey"}
-      selected={recording}
-      icon={(color) =>
-        recording ? (
-          <View style={[styles.stop, { backgroundColor: color }]} testID={`${testID}-stop`} />
-        ) : (
-          <Svg
-            width={VOICE_MIC.glyph}
-            height={VOICE_MIC.glyph}
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke={color}
-            strokeWidth={VOICE_MIC.stroke}
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          >
-            <Rect x={8.25} y={2.25} width={7.5} height={13.5} rx={3.75} />
-            <Path d="M5.25 12a6.75 6.75 0 0 0 13.5 0M12 18.75v3" />
-          </Svg>
-        )
-      }
-      onPress={press}
-      testID={testID}
-    >
-      <Animated.View style={[StyleSheet.absoluteFill, styles.ring, ring]} pointerEvents="none" />
-    </PreviewButton>
+    // The breathing ring is on a box round the button, which takes the foot's share.
+    <Animated.View style={[PREVIEW_CARD.footButton, styles.ring, ring]}>
+      <Button
+        label={recording ? "Send" : "Edit by voice"}
+        accessibilityHint={recording ? "Stops recording and sends the change" : undefined}
+        variant={recording ? "brand" : "soft"}
+        selected={recording}
+        icon={(color, size) =>
+          recording ? (
+            <View style={[styles.stop, { backgroundColor: color }]} testID={`${testID}-stop`} />
+          ) : (
+            <Svg
+              width={size}
+              height={size}
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke={color}
+              strokeWidth={VOICE_MIC.stroke}
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            >
+              <Rect x={8.25} y={2.25} width={7.5} height={13.5} rx={3.75} />
+              <Path d="M5.25 12a6.75 6.75 0 0 0 13.5 0M12 18.75v3" />
+            </Svg>
+          )
+        }
+        onPress={press}
+        testID={testID}
+      />
+    </Animated.View>
   );
 }
 
@@ -185,7 +186,7 @@ export function ChangeByVoiceLayer({ recordId }: { recordId: string }) {
 }
 
 const styles = StyleSheet.create({
-  ring: { borderRadius: PREVIEW_CARD.foot.radius },
+  ring: { borderRadius: RADII.md },
   // Recording: the stop square in the white words' colour, as the dock's mic has it.
   stop: { width: VOICE_MIC.stop, height: VOICE_MIC.stop, borderRadius: VOICE_MIC.stopRadius },
   // Where the dock's cards and voice stand over the page (DockOverlay's `above`): 12 in from the sides, above the dock.
