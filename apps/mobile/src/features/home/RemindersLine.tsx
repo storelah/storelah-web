@@ -14,14 +14,17 @@ import { useNotificationsDay } from "@/store/notifications-day";
 import { haptic } from "@/ui/haptics";
 import { PressableScale } from "@/ui/Pressable";
 import { Skeleton } from "@/ui/Skeleton";
-import { Text, useTextScale } from "@/ui/Text";
+import { Text } from "@/ui/Text";
 import { FONTS, useShelfInk } from "@/ui/tokens";
+import { Underline, underlineTop } from "@/ui/Underline";
 
 /**
- * The line's words (`.shf-have`, `.shf-msg`): 22/28, 8 apart; the count's underline 2 thick, 4 under the baseline. The
- * underline's top is at the default text size: it moves down as Dynamic Type grows the words (`useTextScale`).
+ * The line's words (`.shf-have`, `.shf-msg`): 22/28, 8 apart; the count's underline 2 thick, its top 24.5 from the
+ * line's top (3 under the baseline, ui/Underline.tsx `textBaseline`). The underline's top is at the default text size:
+ * it moves down as Dynamic Type grows the words (`useTextScale`).
  */
-export const REMINDERS_LINE = { size: 22, line: 28, gap: 8, underline: 2, underlineTop: 24.5 };
+const LINE = { size: 22, line: 28, gap: 8, underline: 2, underlineOffset: 3 };
+export const REMINDERS_LINE = { ...LINE, underlineTop: underlineTop(LINE.size, LINE.line, LINE.underlineOffset) };
 
 /** What VoiceOver reads for the line. */
 export const remindersLabel = (n: number): string =>
@@ -31,8 +34,6 @@ export const remindersLabel = (n: number): string =>
 export function RemindersLine({ count }: { count: number | null }) {
   const router = useRouter();
   const ink = useShelfInk();
-  // The words grow with Dynamic Type (to Home's CapTextScale), their line height with them: so does the baseline.
-  const scale = useTextScale();
   if (count === null)
     return (
       <View style={styles.line} testID="home-reminders-loading">
@@ -57,16 +58,19 @@ export function RemindersLine({ count }: { count: number | null }) {
       {count > 0 ? (
         <>
           <Text style={[styles.words, { color: ink.ink }]}>You have</Text>
-          <View>
+          {/* The words grow with Dynamic Type (to Home's CapTextScale), their line height with them: so does the bar. */}
+          <Underline
+            fontSize={REMINDERS_LINE.size}
+            lineHeight={REMINDERS_LINE.line}
+            thickness={REMINDERS_LINE.underline}
+            offset={REMINDERS_LINE.underlineOffset}
+            color={ink.linkInk}
+            testID="home-reminders-underline"
+          >
             <Text style={[styles.words, styles.count, { color: ink.linkInk }]} tabular testID="home-reminders-count">
               {remindersWords(count)}
             </Text>
-            {/* RN can't set an underline's thickness or offset: a 2 pt line 4 under the baseline. */}
-            <View
-              style={[styles.underline, { top: REMINDERS_LINE.underlineTop * scale, backgroundColor: ink.linkInk }]}
-              testID="home-reminders-underline"
-            />
-          </View>
+          </Underline>
           <Text style={[styles.words, { color: ink.ink }]}>today</Text>
         </>
       ) : (
@@ -95,10 +99,4 @@ const styles = StyleSheet.create({
     letterSpacing: -0.44,
   },
   count: { fontFamily: FONTS.semibold },
-  underline: {
-    position: "absolute",
-    left: 0,
-    right: 0,
-    height: REMINDERS_LINE.underline,
-  },
 });
