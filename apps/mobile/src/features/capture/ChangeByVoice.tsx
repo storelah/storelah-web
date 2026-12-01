@@ -37,8 +37,13 @@ import { Waveform } from "./Waveform";
 
 /** The band's mic (`.sv-band .sv-vmic`): a 34 pt glass square, radius 10, Phosphor's Microphone at 20 in white. */
 export const VOICE_MIC = { size: 34, radius: 10, glyph: 20, stroke: 1.5, stop: 12, stopRadius: 3, gap: 10 } as const;
-/** Its breathing while it records (`@keyframes micpulse`, 1.6 s). */
+/** Its breathing while it records (`@keyframes micpulse`, 1.6 s): 800 ms each way. */
 const PULSE_MS = 800;
+/** The breathing ring at `t` (0..1): ink, 0 → 7 pt wide, 0.1 → 0.06 (the dock's mic's, `micpulse`). */
+const recordingRing = (t: number) => {
+  "worklet";
+  return `0 0 0 ${7 * t}px rgba(10, 10, 10, ${0.1 - 0.04 * t})`;
+};
 
 /** Whether the dock is recording a change of `recordId` right now (its one-shot target, as it started). */
 export function useRecordingChange(recordId: string): boolean {
@@ -65,9 +70,8 @@ export function ChangeByVoice({ recordId, testID = "row-preview-voice" }: { reco
     pulse.set(withRepeat(withTiming(1, { duration: PULSE_MS, easing: EASE_IN_OUT }), -1, true));
     return () => cancelAnimation(pulse);
   }, [recording, reduced, pulse]);
-  const ring = useAnimatedStyle(() => ({
-    boxShadow: `0 0 0 ${4 * pulse.get()}px rgba(255, 255, 255, ${0.25 * pulse.get()})`,
-  }));
+  // `@keyframes micpulse`, as the dock's mic breathes: a ring of ink widening 0 → 7 pt as it fades 0.1 → 0.06.
+  const ring = useAnimatedStyle(() => ({ boxShadow: recordingRing(pulse.get()) }));
 
   const press = useCallback(() => {
     if (!dock) return;
