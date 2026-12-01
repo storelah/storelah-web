@@ -1,6 +1,6 @@
 // The setup runner, on the Expenses fixture: empty to start, checked as she goes, the engine's figure on Ready, and Start
 // sending the answers once with its client key.
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react-native";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { StyleSheet } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
@@ -9,6 +9,8 @@ import { openSetup, useSetupDraft } from "@/features/setup/draft";
 import { SetupRunner } from "@/features/setup/SetupRunner";
 import { ApiFailure } from "@/lib/api/client";
 import { useHomeStore } from "@/store/home";
+import { setAppearance } from "@/ui/appearance";
+import { BREAKDOWN, COLORS, EXPENSES_LOOK, SUMMARY_BAR_DARK, THEME, ThemeInkProvider } from "@/ui/tokens";
 
 import { AINA_ANSWERS, EXPENSES_V2 } from "../../../../packages/shared/test/expenses-v2";
 
@@ -56,7 +58,9 @@ function draw(step: string) {
       }}
     >
       <QueryClientProvider client={client}>
-        <SetupRunner slug="finance" stepId={step} />
+        <ThemeInkProvider>
+          <SetupRunner slug="finance" stepId={step} />
+        </ThemeInkProvider>
       </QueryClientProvider>
     </SafeAreaProvider>,
   );
@@ -380,5 +384,79 @@ describe("setup", () => {
     expect(keys()[0]).toMatch(/^key-/);
     expect(keys()[2]).toMatch(/^key-/);
     expect(keys()[2]).not.toBe(keys()[0]);
+  });
+});
+
+// Dark mode (Settings › Appearance, board v103's dark `:root`): every screen of setup on the scheme's page, greys and
+// inks; the brand's fills stay, its words lift; the Your numbers bar takes the board's `--sum-*` in dark.
+describe.each(["light", "dark"] as const)("setup in %s", (scheme) => {
+  const t = THEME[scheme];
+  beforeEach(() => act(() => setAppearance(scheme)));
+  afterEach(() => act(() => setAppearance("system")));
+
+  it("the salary: the page, the field, the keys, the back button and the words", async () => {
+    draw("salary");
+    expect(await screen.findByText("What's your salary?")).toHaveStyle({ color: t.ink.ink });
+    expect(screen.getByTestId("flow-money-screen")).toHaveStyle({ backgroundColor: t.ink.bg });
+    expect(screen.getByText("After EPF and tax.")).toHaveStyle({ color: t.secondaryText });
+    expect(screen.getByTestId("flow-back")).toHaveStyle({ backgroundColor: t.ink.surface });
+    expect(screen.getByTestId("flow-money")).toHaveStyle({ backgroundColor: t.ink.surface, borderColor: COLORS.brand });
+    expect(screen.getByTestId("flow-money-symbol")).toHaveStyle({ color: t.secondaryText });
+    expect(screen.getByTestId("key-1")).toHaveStyle({ backgroundColor: t.ink.surface });
+    expect(screen.getByText("Currency")).toHaveStyle({ color: t.secondaryText });
+    expect(screen.getByText("RM · Malaysian ringgit")).toHaveStyle({ color: t.ink.ink });
+    // A refused amount: the hint in the over colour.
+    for (const key of ["4", "9", "9"]) fireEvent.press(screen.getByTestId(`key-${key}`));
+    expect(screen.getByText("At least RM 500 a month.")).toHaveStyle({ color: t.over });
+    expect(screen.getByTestId("flow-money")).toHaveStyle({ borderColor: t.over });
+    // The currency's pick list: a sheet on the page's colour over the scrim, Close on the soft grey.
+    fireEvent.press(screen.getByTestId("setup-currency-row"));
+    expect(screen.getByTestId("currency-sheet")).toHaveStyle({ backgroundColor: t.ink.bg });
+    // The scrim sits beside the sheet, which is modal to VoiceOver.
+    expect(screen.getByTestId("currency-sheet-scrim", { includeHiddenElements: true })).toHaveStyle({
+      backgroundColor: t.scrim,
+    });
+    expect(screen.getByTestId("currency-sheet-close")).toHaveStyle({ backgroundColor: t.ink.surface });
+  });
+
+  it("the payday wheel: its band in the brand's tint, the day picked in its words", async () => {
+    draw("payday");
+    expect(await screen.findByTestId("flow-picked")).toHaveStyle({ color: t.ink.ink2 });
+    // The rows are hidden from VoiceOver: the wheel itself is the adjustable control.
+    const wheel = within(screen.getByTestId("wheel-day"));
+    expect(wheel.getByText("25th", { includeHiddenElements: true })).toHaveStyle({ color: t.brandInk });
+    expect(wheel.getByText("24th", { includeHiddenElements: true })).toHaveStyle({ color: t.secondaryText });
+  });
+
+  it("the commitments: the list and the add row on the grey, the keyboard in the scheme", async () => {
+    draw("commits");
+    await screen.findByText("Your monthly commitments");
+    const what = screen.getByTestId("flow-add-what");
+    expect(what).toHaveStyle({ color: t.ink.ink, backgroundColor: t.ink.surface });
+    expect(what.props.placeholderTextColor).toBe(t.secondaryText);
+    expect(what.props.keyboardAppearance).toBe(t.keyboard);
+    expect(screen.getByTestId("flow-list")).toHaveStyle({ backgroundColor: t.ink.surface });
+  });
+
+  it("Your numbers: the cards on the grey, the bar's savings and spending in the scheme's", async () => {
+    draw("ready");
+    await screen.findByTestId("flow-start");
+    act(() => {
+      const { answer } = useSetupDraft.getState();
+      answer("salary", AINA_ANSWERS.salary);
+      answer("payday", AINA_ANSWERS.payday);
+      answer("commitments", AINA_ANSWERS.commitments);
+      answer("save", AINA_ANSWERS.save);
+    });
+    expect(screen.getByTestId("flow-numbers-month")).toHaveStyle({ backgroundColor: t.ink.surface });
+    expect(screen.getByTestId("flow-part-commit")).toHaveStyle({ backgroundColor: BREAKDOWN[scheme].commit });
+    expect(screen.getByTestId("flow-part-save")).toHaveStyle({
+      backgroundColor: scheme === "dark" ? SUMMARY_BAR_DARK.save : EXPENSES_LOOK.accent,
+    });
+    expect(screen.getByTestId("flow-part-spend")).toHaveStyle({
+      backgroundColor: scheme === "dark" ? SUMMARY_BAR_DARK.spend : COLORS.calSpend,
+    });
+    expect(screen.getByTestId("flow-figure")).toHaveStyle({ color: t.ink.ink });
+    expect(screen.getByText("Your daily rate")).toHaveStyle({ color: t.ink.ink2 });
   });
 });

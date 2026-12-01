@@ -21,31 +21,51 @@ import { useCurrency } from "@/lib/currency";
 import { Icon } from "@/ui/Icon";
 import { PressableScale } from "@/ui/Pressable";
 import { Text } from "@/ui/Text";
-import { COLORS, FONTS, SECONDARY_TEXT, TIP_SHADOW, useLook } from "@/ui/tokens";
+import { COLORS, FONTS, TIP_SHADOW, useLook, useTheme, useThemedStyles, type ThemeLook } from "@/ui/tokens";
 
 import { boldRuns } from "./flow";
 
 export const ON_BRAND = readableOn(COLORS.brand).ink;
 const TIP_WIDTH = 240;
 const TIP_MARGIN = 8;
-/** The phone's reading text here (`poc.html` `.display`). */
+/**
+ * The phone's reading text here (`poc.html` `.display`): its type only. The house Text draws `body`, `strong` and
+ * `question` in the page's ink of the scheme; useFlowText() gives every role with its colour.
+ */
 export const FLOW_TEXT = {
-  body: { fontFamily: FONTS.regular, fontSize: 18, lineHeight: 24, color: COLORS.ink },
-  sub: { fontFamily: FONTS.regular, fontSize: 18, lineHeight: 24, color: COLORS.ink2 },
-  strong: { fontFamily: FONTS.semibold, color: COLORS.ink },
-  question: { fontFamily: FONTS.semibold, fontSize: 26, lineHeight: 32, letterSpacing: -0.48, color: COLORS.ink },
-  hint: { fontFamily: FONTS.regular, fontSize: 16, lineHeight: 22, color: SECONDARY_TEXT },
-  bad: { fontFamily: FONTS.medium, color: COLORS.over },
+  body: { fontFamily: FONTS.regular, fontSize: 18, lineHeight: 24 },
+  sub: { fontFamily: FONTS.regular, fontSize: 18, lineHeight: 24 },
+  strong: { fontFamily: FONTS.semibold },
+  question: { fontFamily: FONTS.semibold, fontSize: 26, lineHeight: 32, letterSpacing: -0.48 },
+  hint: { fontFamily: FONTS.regular, fontSize: 16, lineHeight: 22 },
+  bad: { fontFamily: FONTS.medium },
 } as const;
+
+/** FLOW_TEXT with its colours in the scheme: `--ink`, `--ink-2` under the question, `--ink-3` hints, `--c-over`. */
+const makeFlowText = (t: ThemeLook) =>
+  StyleSheet.create({
+    body: { ...FLOW_TEXT.body, color: t.ink.ink },
+    sub: { ...FLOW_TEXT.sub, color: t.ink.ink2 },
+    strong: { ...FLOW_TEXT.strong, color: t.ink.ink },
+    question: { ...FLOW_TEXT.question, color: t.ink.ink },
+    hint: { ...FLOW_TEXT.hint, color: t.secondaryText },
+    bad: { ...FLOW_TEXT.bad, color: t.over },
+  });
+
+/** The flow's reading text, coloured for the scheme. */
+export function useFlowText() {
+  return useThemedStyles(makeFlowText);
+}
 
 /** The round back button (`poc.html` `.glassbtn`). */
 export function GlassBack({ onPress, testID = "flow-back" }: { onPress: () => void; testID?: string }) {
+  const themed = useThemedStyles(makeThemed);
   return (
     <PressableScale
       onPress={onPress}
       accessibilityRole="button"
       accessibilityLabel="Back"
-      style={styles.back}
+      style={[styles.back, themed.surface]}
       testID={testID}
     >
       <Icon name="back" size={22} tone="ink" />
@@ -55,6 +75,7 @@ export function GlassBack({ onPress, testID = "flow-back" }: { onPress: () => vo
 
 /** `step` of `total`: bars, as many as the flow has screens. None when it's 0. */
 function Steps({ step, total }: { step: number; total: number }) {
+  const themed = useThemedStyles(makeThemed);
   return (
     <View
       style={styles.steps}
@@ -63,7 +84,7 @@ function Steps({ step, total }: { step: number; total: number }) {
       testID="flow-steps"
     >
       {Array.from({ length: total }, (_, i) => (
-        <View key={i} style={[styles.bar, i < step ? styles.barOn : null]} />
+        <View key={i} style={[styles.bar, i < step ? styles.barOn : themed.bar]} />
       ))}
     </View>
   );
@@ -88,8 +109,9 @@ export function FlowScreen({
   scroll?: boolean;
 }) {
   const { top } = useSafeAreaInsets();
+  const themed = useThemedStyles(makeThemed);
   return (
-    <KeyboardAvoidingView behavior="padding" style={[styles.screen, { paddingTop: top }]} testID={testID}>
+    <KeyboardAvoidingView behavior="padding" style={[styles.screen, themed.page, { paddingTop: top }]} testID={testID}>
       <View style={styles.topbar}>
         <GlassBack onPress={onBack} />
         {step > 0 ? <Steps step={step} total={total} /> : null}
@@ -115,13 +137,14 @@ export function FlowScreen({
 export function Foot({ children }: { children: ReactNode }) {
   const { bottom } = useSafeAreaInsets();
   const fade = useId().replace(/:/g, "");
+  const t = useTheme();
   return (
-    <View style={[styles.foot, { paddingBottom: Math.max(bottom, 34) }]}>
+    <View style={[styles.foot, { backgroundColor: t.ink.bg, paddingBottom: Math.max(bottom, 34) }]}>
       <Svg pointerEvents="none" width="100%" height={12} style={styles.fade}>
         <Defs>
           <LinearGradient id={fade} x1="0" y1="0" x2="0" y2="1">
-            <Stop offset="0" stopColor={COLORS.bg} stopOpacity={0} />
-            <Stop offset="1" stopColor={COLORS.bg} stopOpacity={1} />
+            <Stop offset="0" stopColor={t.ink.bg} stopOpacity={0} />
+            <Stop offset="1" stopColor={t.ink.bg} stopOpacity={1} />
           </LinearGradient>
         </Defs>
         <Rect width="100%" height={12} fill={`url(#${fade})`} />
@@ -165,12 +188,13 @@ export function Cta({
 
 /** The question, and the line under it. */
 export function Question({ title, sub }: { title: string; sub?: string }) {
+  const flow = useFlowText();
   return (
     <>
-      <Text style={[FLOW_TEXT.question, styles.q]} accessibilityRole="header" testID="flow-question">
+      <Text style={[flow.question, styles.q]} accessibilityRole="header" testID="flow-question">
         {title}
       </Text>
-      {sub ? <Text style={[FLOW_TEXT.sub, styles.qs]}>{sub}</Text> : null}
+      {sub ? <Text style={[flow.sub, styles.qs]}>{sub}</Text> : null}
     </>
   );
 }
@@ -200,9 +224,10 @@ export function Hint({
   center?: boolean;
   testID?: string;
 }) {
+  const flow = useFlowText();
   return (
     <Text
-      style={[FLOW_TEXT.hint, styles.hint, bad ? FLOW_TEXT.bad : null, center ? styles.center : null]}
+      style={[flow.hint, styles.hint, bad ? flow.bad : null, center ? styles.center : null]}
       accessibilityLiveRegion="polite"
       testID={testID}
     >
@@ -213,10 +238,11 @@ export function Hint({
 
 /** Words with `**` in bold, in the line's own style. */
 export function BoldLine({ text, style, testID }: { text: string; style?: StyleProp<TextStyle>; testID?: string }) {
+  const flow = useFlowText();
   return (
     <Text style={style} testID={testID}>
       {boldRuns(text).map((run, i) => (
-        <Text key={i} style={[style, run.bold ? FLOW_TEXT.strong : null]}>
+        <Text key={i} style={[style, run.bold ? flow.strong : null]}>
           {run.text}
         </Text>
       ))}
@@ -232,6 +258,8 @@ export function DottedTip({ words, tip, testID }: { words: string; tip: string; 
   const [shift, setShift] = useState<number | null>(null);
   const self = useRef<View>(null);
   const { width: screen } = useWindowDimensions();
+  const flow = useFlowText();
+  const themed = useThemedStyles(makeThemed);
   const toggle = () => {
     if (shift !== null) return setShift(null);
     setShift(0);
@@ -250,15 +278,15 @@ export function DottedTip({ words, tip, testID }: { words: string; tip: string; 
         accessibilityHint={tip}
         testID={testID}
       >
-        <Text style={[FLOW_TEXT.sub, styles.dotted]}>{words}</Text>
+        <Text style={[flow.sub, styles.dotted, themed.dotted]}>{words}</Text>
       </Pressable>
       {shift !== null ? (
         <View
           pointerEvents="none"
-          style={[styles.bubble, { transform: [{ translateX: shift }] }]}
+          style={[styles.bubble, themed.bubble, { transform: [{ translateX: shift }] }]}
           testID={`${testID}-bubble`}
         >
-          <Text style={styles.bubbleWords}>{tip}</Text>
+          <Text style={[styles.bubbleWords, themed.bubbleWords]}>{tip}</Text>
         </View>
       ) : null}
     </View>
@@ -268,17 +296,18 @@ export function DottedTip({ words, tip, testID }: { words: string; tip: string; 
 /** The amount, big, in its ringed field. It's typed on the number pad. */
 export function MoneyField({ shown, bad, label }: { shown: string; bad: boolean; label: string }) {
   const { symbol } = useCurrency();
+  const themed = useThemedStyles(makeThemed);
   return (
     <View
-      style={[styles.money, bad ? styles.moneyBad : null]}
+      style={[styles.money, themed.surface, bad ? themed.moneyBad : null]}
       accessible
       accessibilityLabel={`${label}, ${shown || "nothing yet"}`}
       testID="flow-money"
     >
-      <Text style={styles.moneyRm} testID="flow-money-symbol">
+      <Text style={[styles.moneyRm, themed.secondary]} testID="flow-money-symbol">
         {symbol}
       </Text>
-      <Text style={styles.moneyFigure} tabular numberOfLines={1} testID="flow-money-value">
+      <Text style={[styles.moneyFigure, themed.ink]} tabular numberOfLines={1} testID="flow-money-value">
         {shown}
       </Text>
     </View>
@@ -290,6 +319,8 @@ const KEYS = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "00", "0", "del"];
 
 /** The number pad. */
 export function Keypad({ onKey }: { onKey: (key: string) => void }) {
+  const t = useTheme();
+  const themed = useThemedStyles(makeThemed);
   return (
     <View style={styles.keypad} accessibilityLabel="Number pad">
       {KEYS.map((key) => (
@@ -300,7 +331,7 @@ export function Keypad({ onKey }: { onKey: (key: string) => void }) {
           accessibilityLabel={key === "del" ? "Delete" : key}
           feedback="opacity"
           haptic="selection"
-          style={styles.key}
+          style={[styles.key, themed.surface]}
           testID={`key-${key}`}
         >
           {key === "del" ? (
@@ -309,7 +340,7 @@ export function Keypad({ onKey }: { onKey: (key: string) => void }) {
               height={22}
               viewBox="0 0 24 24"
               fill="none"
-              stroke={COLORS.ink}
+              stroke={t.ink.ink}
               strokeWidth={1.7}
               strokeLinecap="round"
               strokeLinejoin="round"
@@ -317,7 +348,7 @@ export function Keypad({ onKey }: { onKey: (key: string) => void }) {
               <Path d={DELETE_KEY} />
             </Svg>
           ) : (
-            <Text style={styles.keyWords}>{key}</Text>
+            <Text style={[styles.keyWords, themed.ink]}>{key}</Text>
           )}
         </PressableScale>
       ))}
@@ -329,14 +360,26 @@ export type TallyRow = { label: string; value: string; total?: boolean };
 
 /** Figures that add up (`poc.html` `.tally`). `bad` turns the total red. */
 export function Tally({ rows, bad = false, testID }: { rows: readonly TallyRow[]; bad?: boolean; testID?: string }) {
+  const themed = useThemedStyles(makeThemed);
   return (
-    <View style={styles.tally} testID={testID}>
+    <View style={[styles.tally, themed.surface]} testID={testID}>
       {rows.map(({ label, value, total }) => (
-        <View key={label} style={[styles.tallyRow, total ? styles.tallyTotal : null]}>
-          <Text style={[total ? styles.totalWords : styles.tallyLabel, total && bad ? styles.badInk : null]}>
+        <View key={label} style={[styles.tallyRow, total ? [styles.tallyTotal, themed.tallyTotal] : null]}>
+          <Text
+            style={[
+              total ? [styles.totalWords, themed.ink] : [styles.tallyLabel, themed.ink2],
+              total && bad ? themed.bad : null,
+            ]}
+          >
             {label}
           </Text>
-          <Text style={[total ? styles.totalWords : styles.tallyValue, total && bad ? styles.badInk : null]} tabular>
+          <Text
+            style={[
+              total ? [styles.totalWords, themed.ink] : [styles.tallyValue, themed.ink],
+              total && bad ? themed.bad : null,
+            ]}
+            tabular
+          >
             {value}
           </Text>
         </View>
@@ -346,7 +389,7 @@ export function Tally({ rows, bad = false, testID }: { rows: readonly TallyRow[]
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: COLORS.bg },
+  screen: { flex: 1 },
   fill: { flex: 1 },
   topbar: { flexDirection: "row", alignItems: "center", gap: 12, minHeight: 44, paddingHorizontal: 16 },
   back: {
@@ -355,14 +398,13 @@ const styles = StyleSheet.create({
     borderRadius: 22,
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: COLORS.surface,
   },
   steps: { flex: 1, flexDirection: "row", gap: 5 },
-  bar: { flex: 1, height: 4, borderRadius: 2, backgroundColor: COLORS.lineStrong },
+  bar: { flex: 1, height: 4, borderRadius: 2 },
   barOn: { backgroundColor: COLORS.brand },
   body: { gap: 16, paddingTop: 16, paddingHorizontal: 16, paddingBottom: 16 },
   bodyGrows: { flexGrow: 1 },
-  foot: { paddingTop: 12, paddingHorizontal: 16, gap: 12, backgroundColor: COLORS.bg },
+  foot: { paddingTop: 12, paddingHorizontal: 16, gap: 12 },
   fade: { position: "absolute", left: 0, right: 0, top: -12 },
   cta: { height: 52, borderRadius: 999, alignItems: "center", justifyContent: "center", backgroundColor: COLORS.brand },
   ctaOff: { opacity: 0.35 },
@@ -371,7 +413,7 @@ const styles = StyleSheet.create({
   qs: { marginTop: -8 },
   hint: { minHeight: 20 },
   center: { textAlign: "center" },
-  dotted: { textDecorationLine: "underline", textDecorationStyle: "dotted", textDecorationColor: COLORS.ink3 },
+  dotted: { textDecorationLine: "underline", textDecorationStyle: "dotted" },
   bubble: {
     position: "absolute",
     bottom: "100%",
@@ -381,10 +423,9 @@ const styles = StyleSheet.create({
     paddingVertical: 8,
     paddingHorizontal: 10,
     borderRadius: 10,
-    backgroundColor: COLORS.ink,
     boxShadow: TIP_SHADOW,
   },
-  bubbleWords: { fontFamily: FONTS.regular, fontSize: 15, lineHeight: 21, color: COLORS.bg, textAlign: "center" },
+  bubbleWords: { fontFamily: FONTS.regular, fontSize: 15, lineHeight: 21, textAlign: "center" },
   money: {
     flexDirection: "row",
     alignItems: "baseline",
@@ -394,10 +435,8 @@ const styles = StyleSheet.create({
     borderRadius: 20,
     borderWidth: 2,
     borderColor: COLORS.brand,
-    backgroundColor: COLORS.surface,
   },
-  moneyBad: { borderColor: COLORS.over },
-  moneyRm: { fontFamily: FONTS.regular, fontSize: 22, lineHeight: 28, color: SECONDARY_TEXT },
+  moneyRm: { fontFamily: FONTS.regular, fontSize: 22, lineHeight: 28 },
   moneyFigure: {
     flex: 1,
     minHeight: 46,
@@ -405,7 +444,6 @@ const styles = StyleSheet.create({
     fontSize: 40,
     lineHeight: 46,
     letterSpacing: -0.8,
-    color: COLORS.ink,
   },
   keypad: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
   key: {
@@ -415,14 +453,31 @@ const styles = StyleSheet.create({
     borderRadius: 14,
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: COLORS.surface,
   },
-  keyWords: { fontFamily: FONTS.medium, fontSize: 22, lineHeight: 28, color: COLORS.ink },
-  tally: { paddingVertical: 12, paddingHorizontal: 16, borderRadius: 20, backgroundColor: COLORS.surface, gap: 4 },
+  keyWords: { fontFamily: FONTS.medium, fontSize: 22, lineHeight: 28 },
+  tally: { paddingVertical: 12, paddingHorizontal: 16, borderRadius: 20, gap: 4 },
   tallyRow: { flexDirection: "row", justifyContent: "space-between", gap: 10 },
-  tallyTotal: { borderTopWidth: 1, borderTopColor: COLORS.lineStrong, paddingTop: 6, marginTop: 2 },
-  tallyLabel: { fontFamily: FONTS.regular, fontSize: 16, lineHeight: 22, color: COLORS.ink2, flexShrink: 1 },
-  tallyValue: { fontFamily: FONTS.regular, fontSize: 16, lineHeight: 22, color: COLORS.ink },
-  totalWords: { fontFamily: FONTS.semibold, fontSize: 18, lineHeight: 24, color: COLORS.ink },
-  badInk: { color: COLORS.over },
+  tallyTotal: { borderTopWidth: 1, paddingTop: 6, marginTop: 2 },
+  tallyLabel: { fontFamily: FONTS.regular, fontSize: 16, lineHeight: 22, flexShrink: 1 },
+  tallyValue: { fontFamily: FONTS.regular, fontSize: 16, lineHeight: 22 },
+  totalWords: { fontFamily: FONTS.semibold, fontSize: 18, lineHeight: 24 },
 });
+
+// Colour only, one set per scheme (useThemedStyles): the page, its `--surface` greys (the back button, the money field,
+// the keys, the tally), the steps' `--line-strong`, the inks, `--c-over`, and the tip's bubble in the ink with the page's
+// colour for its words (`#tip`), so it turns light in dark.
+const makeThemed = (t: ThemeLook) =>
+  StyleSheet.create({
+    page: { backgroundColor: t.ink.bg },
+    surface: { backgroundColor: t.ink.surface },
+    bar: { backgroundColor: t.ink.lineStrong },
+    tallyTotal: { borderTopColor: t.ink.lineStrong },
+    ink: { color: t.ink.ink },
+    ink2: { color: t.ink.ink2 },
+    secondary: { color: t.secondaryText },
+    bad: { color: t.over },
+    moneyBad: { borderColor: t.over },
+    dotted: { textDecorationColor: t.ink.ink3 },
+    bubble: { backgroundColor: t.ink.ink },
+    bubbleWords: { color: t.ink.bg },
+  });

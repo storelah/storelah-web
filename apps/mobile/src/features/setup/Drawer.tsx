@@ -43,10 +43,10 @@ import { EASE_PAGER } from "@/ui/motion";
 import { PortalScope } from "@/ui/Portal";
 import { PressableScale } from "@/ui/Pressable";
 import { Text } from "@/ui/Text";
-import { COLORS, FONTS, SCRIM, SECONDARY_TEXT, useLook, useTheme, useThemedStyles, type ThemeLook } from "@/ui/tokens";
+import { COLORS, FONTS, useLook, useTheme, useThemedStyles, type ThemeLook } from "@/ui/tokens";
 
 import { amountText, DAY_CHOICES, DAY_LABELS, dayIndex, withCommas, yearChoices } from "./flow";
-import { FLOW_TEXT, ON_BRAND } from "./parts";
+import { ON_BRAND, useFlowText } from "./parts";
 import { monthOf, monthWeeks, shiftMonth, whenDay, whenTime, whenWords } from "./when";
 import { Wheel } from "./Wheel";
 
@@ -77,13 +77,14 @@ export function DrawerShell({
   testID: string;
 }) {
   const { bottom } = useSafeAreaInsets();
+  const themed = useThemedStyles(makeThemed);
   return (
     <Modal transparent visible animationType="none" onRequestClose={onClose} statusBarTranslucent>
       <PortalScope>
         <KeyboardAvoidingView behavior="padding" style={styles.root}>
           <Animated.View entering={FadeIn.duration(260)} style={StyleSheet.absoluteFill}>
             <Pressable
-              style={styles.scrim}
+              style={[styles.scrim, themed.scrim]}
               onPress={held ? undefined : onClose}
               accessibilityRole="button"
               accessibilityLabel="Close"
@@ -98,7 +99,7 @@ export function DrawerShell({
             <Animated.View
               key="sheet"
               entering={SlideInDown.duration(260).easing(EASE_PAGER)}
-              style={[styles.sheet, { paddingBottom: Math.max(bottom, 34) }]}
+              style={[styles.sheet, themed.page, { paddingBottom: Math.max(bottom, 34) }]}
               accessibilityViewIsModal
               testID={testID}
             >
@@ -165,30 +166,32 @@ export function Drawer({
   const inShell = useContext(InShell);
   // In a floating card (a row's form in place of its preview) there is no grab handle: the card has none.
   const inCard = useFloatCard() !== null;
+  const flow = useFlowText();
+  const themed = useThemedStyles(makeThemed);
   const content = (
     <View
       style={[styles.content, read ? styles.reading : null, inCard ? (band ? styles.underBand : styles.inCard) : null]}
       testID={inShell ? testID : undefined}
     >
-      {inCard ? null : <View style={styles.grab} />}
+      {inCard ? null : <View style={[styles.grab, themed.grab]} />}
       {band ?? (
         <View style={styles.head}>
           <View style={styles.heading}>
             <Text
-              style={[FLOW_TEXT.question, read ? styles.readTitle : null, small ? styles.smallTitle : null]}
+              style={[flow.question, read ? styles.readTitle : null, small ? styles.smallTitle : null]}
               numberOfLines={2}
               accessibilityRole="header"
             >
               {title}
             </Text>
-            {sub ? <Text style={styles.sub}>{sub}</Text> : null}
+            {sub ? <Text style={[styles.sub, themed.secondary]}>{sub}</Text> : null}
           </View>
           {closes ? (
             <PressableScale
               onPress={onClose}
               accessibilityRole="button"
               accessibilityLabel={closeLabel ?? "Close"}
-              style={[styles.close, small ? styles.smallClose : null]}
+              style={[styles.close, small ? [styles.smallClose, themed.surface] : themed.surface2]}
               testID={`${testID}-close`}
             >
               <Icon name="close" size={16} tone="ink2" />
@@ -223,9 +226,10 @@ export function Drawer({
  * keeps it from screen readers, so it isn't read twice.
  */
 function FieldLabel({ label, spoken = false }: { label: string; spoken?: boolean }) {
+  const themed = useThemedStyles(makeThemed);
   return (
     <Text
-      style={styles.label}
+      style={[styles.label, themed.ink2]}
       accessibilityElementsHidden={!spoken}
       importantForAccessibility={spoken ? "auto" : "no-hide-descendants"}
     >
@@ -262,6 +266,8 @@ const SLIDE_MS = 260;
 export function FilledInput({ bad = false, style, autoFocus = false, ...rest }: TextInputProps & { bad?: boolean }) {
   const [focused, setFocused] = useState(false);
   const input = useRef<TextInput>(null);
+  const t = useTheme();
+  const themed = useThemedStyles(makeThemed);
   useEffect(() => {
     if (!autoFocus) return;
     const t = setTimeout(() => input.current?.focus(), SLIDE_MS);
@@ -281,8 +287,9 @@ export function FilledInput({ bad = false, style, autoFocus = false, ...rest }: 
         setFocused(false);
         rest.onBlur?.(e);
       }}
-      placeholderTextColor={COLORS.ink3}
-      style={[styles.input, focused ? styles.typing : null, bad ? styles.bad : null, style]}
+      placeholderTextColor={t.placeholder}
+      keyboardAppearance={t.keyboard}
+      style={[styles.input, themed.input, focused ? themed.typing : null, bad ? themed.bad : null, style]}
     />
   );
 }
@@ -309,10 +316,11 @@ export function NoteField({ lines, style, ...rest }: TextInputProps & { lines: n
 
 /** A read-only value in a sheet: like a field, in quieter text (`poc.html` `.ro`). */
 export function ReadOnlyField({ label, value, testID }: { label: string; value: string; testID?: string }) {
+  const themed = useThemedStyles(makeThemed);
   return (
     <Field label={label}>
-      <View style={styles.input} accessible accessibilityLabel={`${label}, ${value}`} testID={testID}>
-        <Text style={styles.readOnly}>{value}</Text>
+      <View style={[styles.input, themed.input]} accessible accessibilityLabel={`${label}, ${value}`} testID={testID}>
+        <Text style={[styles.readOnly, themed.secondary]}>{value}</Text>
       </View>
     </Field>
   );
@@ -357,6 +365,8 @@ export function SelectField(props: SelectProps) {
   const row = useRef<View>(null);
   const [open, setOpen] = useState(false);
   const [anchor, setAnchor] = useState<WindowRect | null>(null);
+  const t = useTheme();
+  const themed = useThemedStyles(makeThemed);
   const chosen: readonly string[] = typeof value === "string" ? [value] : value;
   const shown = props.multiple
     ? chosenWords(options, chosen)
@@ -391,14 +401,14 @@ export function SelectField(props: SelectProps) {
         accessibilityRole="button"
         accessibilityLabel={`${label}, ${shown}`}
         accessibilityState={{ expanded: open }}
-        style={({ pressed }) => [styles.input, styles.row, pressed ? styles.typing : null]}
+        style={({ pressed }) => [styles.input, themed.input, styles.row, pressed ? themed.typing : null]}
         testID={testID}
       >
         <View style={styles.rowValue}>
-          <Text style={styles.rowWords} numberOfLines={1}>
+          <Text style={[styles.rowWords, themed.ink]} numberOfLines={1}>
             {shown}
           </Text>
-          <UpDownGlyph color={SECONDARY_TEXT} />
+          <UpDownGlyph color={t.secondaryText} />
         </View>
       </Pressable>
       {open ? (
@@ -430,6 +440,7 @@ export function DeleteWord({
   disabled?: boolean;
   testID: string;
 }) {
+  const themed = useThemedStyles(makeThemed);
   return (
     <PressableScale
       onPress={onPress}
@@ -440,7 +451,7 @@ export function DeleteWord({
       style={styles.deleteWord}
       testID={testID}
     >
-      <Text style={styles.deleteWords}>Delete</Text>
+      <Text style={[styles.deleteWords, themed.over]}>Delete</Text>
     </PressableScale>
   );
 }
@@ -464,9 +475,11 @@ export function AmountField({
   const [focused, setFocused] = useState(false);
   const [whole, cents] = digits.split(".");
   const { symbol, unit } = useCurrency();
+  const t = useTheme();
+  const themed = useThemedStyles(makeThemed);
   return (
-    <View style={[styles.amount, focused ? styles.typing : null, bad ? styles.bad : null]}>
-      <Text style={styles.amountRm}>{symbol}</Text>
+    <View style={[styles.amount, themed.surface, focused ? themed.typing : null, bad ? themed.bad : null]}>
+      <Text style={[styles.amountRm, themed.secondary]}>{symbol}</Text>
       <TextInput
         value={`${withCommas(whole)}${cents === undefined ? "" : `.${cents}`}`}
         onChangeText={(t) => onChange(amountText(t, decimal))}
@@ -474,10 +487,11 @@ export function AmountField({
         autoComplete="off"
         accessibilityLabel={`Amount in ${unit}`}
         placeholder={placeholder}
-        placeholderTextColor={COLORS.ink3}
+        placeholderTextColor={t.placeholder}
+        keyboardAppearance={t.keyboard}
         onFocus={() => setFocused(true)}
         onBlur={() => setFocused(false)}
-        style={styles.amountInput}
+        style={[styles.amountInput, themed.ink]}
         testID={testID}
       />
     </View>
@@ -503,16 +517,18 @@ function WheelField({
   icon?: "chevronDown" | "calendar";
 }) {
   const [open, setOpen] = useState(false);
+  const flow = useFlowText();
+  const themed = useThemedStyles(makeThemed);
   return (
     <Field label={label}>
       <Pressable
         onPress={() => setOpen(!open)}
         accessibilityRole="button"
         accessibilityLabel={`${label}, ${shown || "not set"}`}
-        style={[styles.input, styles.pickField, bad ? styles.bad : null]}
+        style={[styles.input, themed.input, styles.pickField, bad ? themed.bad : null]}
         testID={testID}
       >
-        <Text style={shown ? FLOW_TEXT.body : styles.placeholder}>{shown || "Pick a date"}</Text>
+        <Text style={shown ? flow.body : [styles.placeholder, themed.secondary]}>{shown || "Pick a date"}</Text>
         <Icon name={icon} size={18} tone="ink" />
       </Pressable>
       {open ? children : null}
@@ -688,6 +704,7 @@ export function MonthCalendar({
   testID: string;
 }) {
   const [month, setMonth] = useState(() => monthOf(value));
+  const themed = useThemedStyles(makeThemed);
   const arrow = (by: number, name: "back" | "chevronRight", word: string) => (
     <PressableScale
       onPress={() => setMonth(shiftMonth(month, by))}
@@ -701,9 +718,9 @@ export function MonthCalendar({
     </PressableScale>
   );
   return (
-    <View style={styles.cal} testID={testID}>
+    <View style={[styles.cal, themed.page]} testID={testID}>
       <View style={styles.calHead}>
-        <Text style={styles.calTitle} accessibilityRole="header" testID={`${testID}-month`}>
+        <Text style={[styles.calTitle, themed.ink]} accessibilityRole="header" testID={`${testID}-month`}>
           {`${monthName(month)} ${yearOf(month)}`}
         </Text>
         <View style={styles.calArrows}>
@@ -713,7 +730,7 @@ export function MonthCalendar({
       </View>
       <View style={styles.calWeek}>
         {WEEK_LETTERS.map((w, i) => (
-          <Text key={i} style={styles.calLetter} importantForAccessibility="no">
+          <Text key={i} style={[styles.calLetter, themed.secondary]} importantForAccessibility="no">
             {w}
           </Text>
         ))}
@@ -736,7 +753,12 @@ export function MonthCalendar({
               >
                 <View style={[styles.calDot, on ? styles.calDotOn : null]}>
                   <Text
-                    style={[styles.calNumber, now ? styles.calToday : null, on ? styles.calNumberOn : null]}
+                    style={[
+                      styles.calNumber,
+                      themed.ink,
+                      now ? [styles.calToday, themed.brandInk] : null,
+                      on ? styles.calNumberOn : null,
+                    ]}
                     tabular
                   >
                     {Number(day.slice(8, 10))}
@@ -1001,6 +1023,8 @@ export function WhenField({
   testID: string;
 }) {
   const [open, setOpen] = useState(false);
+  const t = useTheme();
+  const themed = useThemedStyles(makeThemed);
   const shown = whenWords(date, time, around);
   return (
     <View style={styles.field}>
@@ -1010,14 +1034,14 @@ export function WhenField({
         accessibilityRole="button"
         accessibilityLabel={`${label}, ${shown}`}
         accessibilityState={{ expanded: open }}
-        style={({ pressed }) => [styles.input, styles.row, pressed ? styles.typing : null]}
+        style={({ pressed }) => [styles.input, themed.input, styles.row, pressed ? themed.typing : null]}
         testID={testID}
       >
         <View style={styles.rowValue}>
-          <Text style={styles.rowWords} numberOfLines={1} testID={`${testID}-value`}>
+          <Text style={[styles.rowWords, themed.ink]} numberOfLines={1} testID={`${testID}-value`}>
             {shown}
           </Text>
-          <UpDownGlyph color={SECONDARY_TEXT} />
+          <UpDownGlyph color={t.secondaryText} />
         </View>
       </Pressable>
       {open ? (
@@ -1053,6 +1077,7 @@ export function DateField({
   testID: string;
 }) {
   const look = useLook();
+  const themed = useThemedStyles(makeThemed);
   const shown = value ? `${dayMonth(value)} ${yearOf(value)}` : "";
   return (
     <WheelField
@@ -1069,10 +1094,10 @@ export function DateField({
               accessibilityRole="radio"
               accessibilityLabel="Ongoing"
               accessibilityState={{ selected: !value }}
-              style={[styles.chip, !value ? [styles.chipOn, { backgroundColor: look.paper }] : null]}
+              style={[styles.chip, !value ? [styles.chipOn, { backgroundColor: look.paper }] : themed.surface]}
               testID={`${testID}-ongoing`}
             >
-              <Text style={[styles.chipWords, !value ? styles.chipWordsOn : null]}>Ongoing</Text>
+              <Text style={[styles.chipWords, !value ? styles.chipWordsOn : themed.ink]}>Ongoing</Text>
             </PressableScale>
           </View>
         ) : null
@@ -1085,19 +1110,18 @@ export function DateField({
 
 const styles = StyleSheet.create({
   root: { flex: 1, justifyContent: "flex-end" },
-  scrim: { flex: 1, backgroundColor: SCRIM },
+  scrim: { flex: 1 },
   sheet: {
     maxHeight: "92%",
     borderTopLeftRadius: 28,
     borderTopRightRadius: 28,
     borderCurve: "continuous",
-    backgroundColor: COLORS.bg,
   },
   // What's in it: `.sheet-up`'s padding and gap, its scroll shrinking with the sheet.
   content: { flexShrink: 1, minHeight: 0, paddingTop: 8, paddingHorizontal: 16, gap: 14 },
   // `.sheet-up.read`.
   reading: { gap: 18, paddingHorizontal: 20 },
-  grab: { alignSelf: "center", width: 36, height: 5, borderRadius: 3, backgroundColor: COLORS.lineStrong },
+  grab: { alignSelf: "center", width: 36, height: 5, borderRadius: 3 },
   // The card's own 20 under it; 20 over the title, clear of its corner.
   inCard: { paddingTop: 20 },
   // Headed by a preview's band: the band starts at the card's top edge.
@@ -1108,22 +1132,21 @@ const styles = StyleSheet.create({
   // `#display .sheet-h .t-title`: v88's sheet title, 22/28 at `.t-title`'s -0.48.
   smallTitle: { fontSize: 22, lineHeight: 28 },
   // `.sheet-sub`.
-  sub: { marginTop: 2, fontFamily: FONTS.regular, fontSize: 15, lineHeight: 20, color: SECONDARY_TEXT },
+  sub: { marginTop: 2, fontFamily: FONTS.regular, fontSize: 15, lineHeight: 20 },
   close: {
     width: 32,
     height: 32,
     borderRadius: 16,
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: COLORS.surface2,
   },
   // v88's `.x-btn`: round 10, on the soft grey.
-  smallClose: { borderRadius: 10, borderCurve: "continuous", backgroundColor: COLORS.surface },
+  smallClose: { borderRadius: 10, borderCurve: "continuous" },
   // It shrinks with the sheet when the keyboard is up, and scrolls, while the foot (Save) stays in sight under it.
   scroll: { flexGrow: 0, flexShrink: 1 },
   body: { gap: 14 },
   field: { gap: 6 },
-  label: { fontFamily: FONTS.medium, fontSize: 16, lineHeight: 22, color: COLORS.ink2 },
+  label: { fontFamily: FONTS.medium, fontSize: 16, lineHeight: 22 },
   input: {
     minHeight: 42,
     borderRadius: 10,
@@ -1132,13 +1155,9 @@ const styles = StyleSheet.create({
     fontFamily: FONTS.regular,
     fontSize: 18,
     lineHeight: 24,
-    color: COLORS.ink,
-    backgroundColor: COLORS.surface,
   },
   pickField: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8 },
-  placeholder: { fontFamily: FONTS.regular, fontSize: 18, lineHeight: 24, color: SECONDARY_TEXT },
-  typing: { backgroundColor: COLORS.surface2 },
-  bad: { borderWidth: 1.5, borderColor: COLORS.over },
+  placeholder: { fontFamily: FONTS.regular, fontSize: 18, lineHeight: 24 },
   amount: {
     flexDirection: "row",
     alignItems: "baseline",
@@ -1146,9 +1165,8 @@ const styles = StyleSheet.create({
     paddingVertical: 8,
     paddingHorizontal: 14,
     borderRadius: 14,
-    backgroundColor: COLORS.surface,
   },
-  amountRm: { fontFamily: FONTS.regular, fontSize: 18, lineHeight: 24, color: SECONDARY_TEXT },
+  amountRm: { fontFamily: FONTS.regular, fontSize: 18, lineHeight: 24 },
   amountInput: {
     flex: 1,
     minWidth: 0,
@@ -1158,7 +1176,6 @@ const styles = StyleSheet.create({
     fontSize: 26,
     lineHeight: 32,
     letterSpacing: -0.5,
-    color: COLORS.ink,
   },
   dateWheels: { flexDirection: "row", gap: 8 },
   // A row that opens a pull-down or a panel: 44 high, under its label as every field is (round 45), its value as an
@@ -1172,7 +1189,7 @@ const styles = StyleSheet.create({
     justifyContent: "space-between",
     gap: 6,
   },
-  rowWords: { flexShrink: 1, fontFamily: FONTS.regular, fontSize: 18, lineHeight: 24, color: COLORS.ink },
+  rowWords: { flexShrink: 1, fontFamily: FONTS.regular, fontSize: 18, lineHeight: 24 },
   // The Due date panel (board v103 `.wp58`): rows of 48, the mark, the words 17/22 (600 when chosen), the value 15/20
   // in ink-3 on the right, a 20 pt slot for the tick; a hairline over every row but the first, from 32 in.
   wp: { marginTop: 4 },
@@ -1195,16 +1212,15 @@ const styles = StyleSheet.create({
   wpRemove: { width: 32, height: 44, marginLeft: -4, marginRight: -6, alignItems: "center", justifyContent: "center" },
   wpAdd: { height: 44, paddingHorizontal: 2, justifyContent: "center" },
   wpAddWords: { fontFamily: FONTS.medium, fontSize: 17, lineHeight: 22 },
-  // The compact month on white: its name and arrows, then seven columns of 40 high days.
+  // The compact month on the page's colour: its name and arrows, then seven columns of 40 high days.
   cal: {
     paddingHorizontal: 8,
     paddingBottom: 8,
     borderRadius: 10,
     borderCurve: "continuous",
-    backgroundColor: COLORS.bg,
   },
   calHead: { height: 44, flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingLeft: 6 },
-  calTitle: { fontFamily: FONTS.semibold, fontSize: 17, lineHeight: 22, color: COLORS.ink },
+  calTitle: { fontFamily: FONTS.semibold, fontSize: 17, lineHeight: 22 },
   calArrows: { flexDirection: "row" },
   calArrow: { width: 44, height: 40, alignItems: "center", justifyContent: "center" },
   calWeek: { flexDirection: "row" },
@@ -1214,31 +1230,53 @@ const styles = StyleSheet.create({
     fontFamily: FONTS.medium,
     fontSize: 13,
     lineHeight: 24,
-    color: SECONDARY_TEXT,
   },
   calDay: { flex: 1, height: 40, alignItems: "center", justifyContent: "center" },
   calDot: { width: 36, height: 36, borderRadius: 18, alignItems: "center", justifyContent: "center" },
   calDotOn: { backgroundColor: COLORS.brand },
-  calNumber: { fontFamily: FONTS.regular, fontSize: 17, lineHeight: 22, color: COLORS.ink },
-  calToday: { fontFamily: FONTS.semibold, color: COLORS.brand },
-  calNumberOn: { fontFamily: FONTS.semibold, color: COLORS.bg },
+  calNumber: { fontFamily: FONTS.regular, fontSize: 17, lineHeight: 22 },
+  calToday: { fontFamily: FONTS.semibold },
+  // White on the brand fill in both schemes (`--on-brand`).
+  calNumberOn: { fontFamily: FONTS.semibold, color: ON_BRAND },
   chips: { flexDirection: "row", gap: 6, marginTop: 2 },
-  readOnly: { fontFamily: FONTS.regular, fontSize: 18, lineHeight: 24, color: COLORS.ink3 },
+  readOnly: { fontFamily: FONTS.regular, fontSize: 18, lineHeight: 24 },
   deleteWord: { height: 44, alignItems: "center", justifyContent: "center" },
-  deleteWords: { fontFamily: FONTS.medium, fontSize: 18, lineHeight: 24, color: COLORS.over },
+  deleteWords: { fontFamily: FONTS.medium, fontSize: 18, lineHeight: 24 },
   chip: {
     height: 32,
     paddingHorizontal: 12,
     borderRadius: 999,
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: COLORS.surface,
   },
   // The app's own colour: Expenses' cyan paper, To-do's orange (`poc.html` tdSheet, `.td-theme`).
   chipOn: { backgroundColor: COLORS.paper },
-  chipWords: { fontFamily: FONTS.medium, fontSize: 16, lineHeight: 22, color: COLORS.ink },
+  chipWords: { fontFamily: FONTS.medium, fontSize: 16, lineHeight: 22 },
   chipWordsOn: { color: ON_BRAND },
 });
+
+/**
+ * The sheet's colours, one set per scheme (useThemedStyles): the sheet on the page's `--bg` over `--scrim`, its grabber in
+ * `--line-strong`, Close and the fields on `--surface` (`--surface-2` while typed in, a `--c-over` ring when refused), the
+ * labels in `--ink-2`, quiet words (a read-only value, a placeholder, `.sheet-sub`) in `--ink-3`, today's date in
+ * `--brand-ink`.
+ */
+const makeThemed = (t: ThemeLook) =>
+  StyleSheet.create({
+    page: { backgroundColor: t.ink.bg },
+    scrim: { backgroundColor: t.scrim },
+    grab: { backgroundColor: t.ink.lineStrong },
+    surface: { backgroundColor: t.ink.surface },
+    surface2: { backgroundColor: t.ink.surface2 },
+    input: { color: t.ink.ink, backgroundColor: t.ink.surface },
+    typing: { backgroundColor: t.ink.surface2 },
+    bad: { borderWidth: 1.5, borderColor: t.over },
+    ink: { color: t.ink.ink },
+    ink2: { color: t.ink.ink2 },
+    secondary: { color: t.secondaryText },
+    over: { color: t.over },
+    brandInk: { color: t.brandInk },
+  });
 
 /** The Due date list's colours, which follow the scheme (B4's recipe, ui/tokens.ts useThemedStyles). */
 const makeWhenThemed = (t: ThemeLook) =>
