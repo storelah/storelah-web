@@ -1681,11 +1681,14 @@ export function ThemeInkProvider({ children }: { children: ReactNode }) {
 
 /**
  * Salary breakdown's bar and tree (renderer/tree/breakdown.tsx, board v103 `--cal-commit` and `--cal-kept` under round
- * 57's look "C"): commitments in slate, savings in the palest cyan; spending takes the chart's colour.
+ * 57's look "C"): commitments in slate, savings in the palest cyan; spending takes the chart's colour. What is already
+ * spent of To spend (board round 82 `--bk-used`): the template's deep blue in light, beside To spend's cyan and To save's
+ * pale cyan; in dark, where To save takes the deep blue, the pale #90e0ef.
  */
-export const BREAKDOWN: Schemed<{ commit: string; kept: string }> = {
-  light: { commit: "#5b6472", kept: "#90e0ef" },
-  dark: { commit: "#a1a1aa", kept: "#0077b6" },
+export type BreakdownInk = { commit: string; kept: string; used: string };
+export const BREAKDOWN: Schemed<BreakdownInk> = {
+  light: { commit: "#5b6472", kept: "#90e0ef", used: "#0077b6" },
+  dark: { commit: "#a1a1aa", kept: "#0077b6", used: "#90e0ef" },
 };
 
 // v102 port: s1

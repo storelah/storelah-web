@@ -1,5 +1,8 @@
-// Salary breakdown, drawn from revision 10's card: the hidden amount and its eye, the bar and tree (board B2), and no
-// month header of its own: it follows the one pay month, as every card does. Spending breakdown's ring, its own card.
+// Salary breakdown, drawn from revision 11's card: the hidden amount and its eye, the bar and tree (board B2) with
+// Commitments, To spend (opening to Already spent and Remaining free to spend, its part of the bar splitting in two) and
+// To save (board rounds 81b and 82), and no month header of its own: it follows the one pay month, as every card does.
+// Revision 10's card (packages/shared/test/expenses-r10.ts), which apps hold until upgraded, still draws Spent by
+// category. Spending breakdown's ring, its own card.
 import { act, fireEvent, screen } from "@testing-library/react-native";
 import { StyleSheet } from "react-native";
 import { Circle } from "react-native-svg";
@@ -31,6 +34,7 @@ import {
   THEME,
 } from "@/ui/tokens";
 
+import * as R10 from "../../../../../packages/shared/test/expenses-r10";
 import { drawCards, NOW, SLUG, stateOf, TODAY_DATA } from "../../../test-utils/tree-fixture";
 
 jest.mock("@/lib/auth/client", () => ({ authClient: { getCookie: jest.fn(async () => "storelah.session=abc") } }));
@@ -63,6 +67,7 @@ const DATA = {
 };
 
 const draw = (data: unknown = DATA) => drawCards([{ id: "s", config: SALARY_BREAKDOWN.config, data }]);
+const drawR10 = (data: unknown = DATA) => drawCards([{ id: "s", config: R10.SALARY_BREAKDOWN.config, data }]);
 const setShared = (name: string, value: unknown) =>
   act(() => treeStore(SLUG).getState().setValue(`shared:${name}`, value));
 
@@ -112,8 +117,64 @@ test("the eye also covers Money in on a calendar date", () => {
   jest.useRealTimers();
 });
 
-test("the bar: Commitments, Spent in its categories' shades, what is still free and Savings, each by size", () => {
+test("the bar: Commitments, To spend as one part and To save, each by size; To spend closed at first", () => {
   draw();
+  // 2,030 + To spend (806 spent + 210 still free) + 254 to save = 3,300.
+  expect(screen.getByTestId("tree-part-Commitments")).toHaveStyle({ flexGrow: 2030 });
+  expect(screen.getByTestId("tree-part-To spend")).toHaveStyle({
+    flexGrow: 1016,
+    backgroundColor: lookInk(EXPENSES_LOOK, "light").scale[1],
+  });
+  expect(screen.getByTestId("tree-part-To save")).toHaveStyle({ flexGrow: 254, backgroundColor: BREAKDOWN.light.kept });
+  expect(screen.queryByTestId("tree-part-To spend:Already spent")).toBeNull();
+  expect(screen.getByLabelText(/^Commitments RM 2,030, To spend RM 1,016, To save RM 254$/)).toBeTruthy();
+  expect(screen.getByTestId("tree-To spend-figure")).toHaveTextContent("RM 1,016");
+  expect(screen.getByTestId("tree-To spend-toggle").props.accessibilityState).toMatchObject({ expanded: false });
+  expect(screen.queryByTestId("tree-To spend-kids")).toBeNull();
+  // Spent is one colour: no categories in this card (they are Spending breakdown's).
+  expect(screen.queryByTestId(/^tree-part-.*:Food$/)).toBeNull();
+  expect(screen.queryByText("Food")).toBeNull();
+});
+
+test("To spend adds up its parts, so it is what was spent once spending has eaten into To save", () => {
+  draw({
+    ...DATA,
+    pages: {
+      ...DATA.pages,
+      "7": withCats(TODAY_DATA.pages["7"], { spent: 1200, stillFree: 0, savings: 70, savingsEaten: true }),
+    },
+  });
+  expect(screen.getByTestId("tree-To spend-figure")).toHaveTextContent("RM 1,200");
+  expect(screen.getByTestId("tree-To save-figure")).toHaveTextContent("RM 70 of 254");
+  expect(screen.getByTestId("tree-To save-figure")).toHaveStyle({ color: COLORS.over });
+  expect(screen.getByTestId("tree-part-To save:gone")).toHaveStyle({ flexGrow: 184, borderStyle: "dashed" });
+  fireEvent.press(screen.getByTestId("tree-To spend-toggle"));
+  expect(screen.getByTestId("tree-To spend-kids")).toHaveTextContent(
+    /Already spentRM 1,200Remaining free to spendRM 0/,
+  );
+});
+
+test("a finished month: Spent as one part with no rows under it, and Kept over what the plan was", () => {
+  draw();
+  setShared("pm", 6);
+  expect(screen.getAllByTestId("tree-part-Spent")[0]).toHaveStyle({ flexGrow: 806 });
+  expect(screen.queryByTestId("tree-Spent-toggle")).toBeNull();
+  expect(screen.queryByTestId("tree-To spend")).toBeNull();
+  expect(screen.getByTestId("tree-Kept-figure")).toHaveTextContent("RM 464");
+  expect(screen.getByText("Plan was RM 254")).toBeTruthy();
+});
+
+test("a later month: To spend with no rows to open, and To save", () => {
+  draw();
+  setShared("pm", 8);
+  expect(screen.getByTestId("tree-To spend-figure")).toHaveTextContent("RM 1,016");
+  expect(screen.queryByTestId("tree-To spend-toggle")).toBeNull();
+  expect(screen.getByTestId("tree-To save-figure")).toHaveTextContent("RM 254");
+  expect(screen.queryByTestId("tree-Spent")).toBeNull();
+});
+
+test("revision 10's bar: Commitments, Spent in its categories' shades, what is still free and Savings, each by size", () => {
+  drawR10();
   // 2,030 + 806 (500 + 206 + 100) + still free 210 + savings 254 = 3,300.
   expect(screen.getByTestId("tree-part-Commitments")).toHaveStyle({
     flexGrow: 2030,
@@ -138,9 +199,53 @@ describe.each<Scheme>(["light", "dark"])("in %s", (scheme) => {
   // The categories' shades: the chart scale in light, the mid-tones in dark (round 80).
   const scale = categoryScale(EXPENSES_LOOK, scheme);
 
-  test("the bar takes Salary breakdown's colours, each category its shade and Other the quiet grey", () => {
+  test("To spend opened: its two rows with square swatches, and its part of the bar split in two blues", () => {
     act(() => setAppearance(scheme));
     draw();
+    // The parent rows keep their dots.
+    expect(screen.getByTestId("tree-part-To spend")).toHaveStyle({ backgroundColor: chart[1] });
+    fireEvent.press(screen.getByTestId("tree-To spend-toggle"));
+    expect(screen.getByTestId("tree-To spend-toggle").props.accessibilityState).toMatchObject({ expanded: true });
+    expect(screen.getByTestId("tree-To spend-kids")).toHaveTextContent(
+      /Already spentRM 806Remaining free to spendRM 210/,
+    );
+    expect(screen.queryByTestId("tree-part-To spend")).toBeNull();
+    // Already spent in the deep blue in light (#0077b6), the pale one in dark (#90e0ef); Remaining in To spend's cyan.
+    expect(screen.getByTestId("tree-part-To spend:Already spent")).toHaveStyle({
+      flexGrow: 806,
+      backgroundColor: BREAKDOWN[scheme].used,
+    });
+    expect(screen.getByTestId("tree-part-To spend:Remaining free to spend")).toHaveStyle({
+      flexGrow: 210,
+      backgroundColor: chart[1],
+    });
+    const swatches = screen
+      .getByTestId("tree-To spend-kids")
+      .findAll((n) => typeof n.type === "string" && StyleSheet.flatten(n.props.style)?.width === 8)
+      .map((n) => StyleSheet.flatten(n.props.style));
+    expect(swatches.map((sw) => [sw.backgroundColor, sw.borderRadius])).toEqual([
+      [BREAKDOWN[scheme].used, 2],
+      [chart[1], 2],
+    ]);
+    fireEvent.press(screen.getByTestId("tree-To spend-toggle"));
+    expect(screen.getByTestId("tree-part-To spend")).toHaveStyle({ flexGrow: 1016 });
+  });
+
+  test("To save eaten reads in the scheme's red", () => {
+    act(() => setAppearance(scheme));
+    draw({
+      ...DATA,
+      pages: {
+        ...DATA.pages,
+        "7": withCats(TODAY_DATA.pages["7"], { spent: 1200, stillFree: 0, savings: 70, savingsEaten: true }),
+      },
+    });
+    expect(screen.getByTestId("tree-To save-figure")).toHaveStyle({ color: t.over });
+  });
+
+  test("revision 10's bar takes Salary breakdown's colours, each category its shade and Other the quiet grey", () => {
+    act(() => setAppearance(scheme));
+    drawR10();
     expect(screen.getByTestId("tree-part-Commitments")).toHaveStyle({ backgroundColor: BREAKDOWN[scheme].commit });
     expect(screen.getByTestId("tree-part-Spent:Food")).toHaveStyle({ backgroundColor: scale[0] });
     expect(screen.getByTestId("tree-part-Spent:Transport")).toHaveStyle({ backgroundColor: scale[1] });
@@ -153,9 +258,9 @@ describe.each<Scheme>(["light", "dark"])("in %s", (scheme) => {
     expect(screen.getAllByTestId("tree-Savings-figure")[0]).toHaveStyle({ color: t.ink.ink });
   });
 
-  test("savings eaten read in the scheme's red", () => {
+  test("revision 10's savings eaten read in the scheme's red", () => {
     act(() => setAppearance(scheme));
-    draw({
+    drawR10({
       ...DATA,
       pages: {
         ...DATA.pages,
@@ -195,7 +300,7 @@ describe("Spending breakdown in dark: mid-tones in light's order", () => {
     act(() => setAppearance("dark"));
     drawCards([
       { id: "sb", config: SPENDING_BREAKDOWN.config, data: loneData },
-      { id: "s", config: SALARY_BREAKDOWN.config, data: loneData },
+      { id: "s", config: R10.SALARY_BREAKDOWN.config, data: loneData },
     ]);
     const ring = screen.UNSAFE_getAllByType(Circle).map((c) => c.props.stroke);
     expect(ring[0]).toBe("#0077b6");
@@ -210,12 +315,12 @@ describe("Spending breakdown in dark: mid-tones in light's order", () => {
   });
 });
 
-test("the tree: Spent open on its categories, Commitments opening on each by name, no Kept in the month under way", () => {
+test("revision 10: the tree: Spent open on its categories, Commitments opening on each by name, no Kept in the month under way", () => {
   const rent = { type: "out", what: "Rent", amount: 750, expected: false, id: "c1", day: 1 };
   const days = (TODAY_DATA.pages["7"].page.days as { date: string }[]).map((d) =>
     d.date === "2026-11-01" ? { ...d, items: [rent] } : d,
   );
-  draw({ ...DATA, pages: { ...DATA.pages, "7": withCats(TODAY_DATA.pages["7"], { ...RUNNING, days }) } });
+  drawR10({ ...DATA, pages: { ...DATA.pages, "7": withCats(TODAY_DATA.pages["7"], { ...RUNNING, days }) } });
   expect(screen.getByTestId("tree-Spent-kids")).toHaveTextContent(/FoodRM 500TransportRM 206OtherRM 100/);
   expect(screen.queryByTestId("tree-Commitments-kids")).toBeNull();
   fireEvent.press(screen.getByTestId("tree-Commitments-toggle"));
@@ -226,8 +331,8 @@ test("the tree: Spent open on its categories, Commitments opening on each by nam
   expect(screen.queryByText(/Aim: keep at least/)).toBeNull();
 });
 
-test("savings eaten by spending read RM 70 of 254 in red, the rest dashed in the bar", () => {
-  draw({
+test("revision 10: savings eaten by spending read RM 70 of 254 in red, the rest dashed in the bar", () => {
+  drawR10({
     ...DATA,
     pages: {
       ...DATA.pages,
@@ -239,13 +344,13 @@ test("savings eaten by spending read RM 70 of 254 in red, the rest dashed in the
   expect(screen.getByTestId("tree-part-Savings:gone")).toHaveStyle({ flexGrow: 184, borderStyle: "dashed" });
 });
 
-test("a finished month says what it Kept over what the plan was; one overspent says so in red", () => {
-  draw();
+test("revision 10: a finished month says what it Kept over what the plan was; one overspent says so in red", () => {
+  drawR10();
   setShared("pm", 6);
   expect(screen.getByTestId("tree-Kept-figure")).toHaveTextContent("RM 464");
   expect(screen.getByText("Plan was RM 254")).toBeTruthy();
   expect(screen.queryByTestId("tree-Savings")).toBeNull();
-  draw({
+  drawR10({
     ...DATA,
     pages: { ...DATA.pages, "6": withCats(TODAY_DATA.pages["6"], { commitments: 1850, ...FINISHED, kept: -120 }) },
   });
@@ -254,8 +359,8 @@ test("a finished month says what it Kept over what the plan was; one overspent s
   expect(screen.getByTestId("tree-Overspent-figure")).toHaveStyle({ color: COLORS.over });
 });
 
-test("a later month: Commitments, Free to spend and Savings, and no Spent", () => {
-  draw();
+test("revision 10: a later month: Commitments, Free to spend and Savings, and no Spent", () => {
+  drawR10();
   setShared("pm", 8);
   expect(screen.getByTestId("tree-Free to spend")).toBeTruthy();
   expect(screen.queryByTestId("tree-Spent")).toBeNull();
