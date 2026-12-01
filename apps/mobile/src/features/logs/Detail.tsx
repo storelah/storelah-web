@@ -1,4 +1,4 @@
-// One Notifications entry in a dark sheet sized to what it holds (web NotificationsFeed EntrySheet + EntryDetails): the
+// One Notifications entry in a dark sheet (DARK_SHEET) sized to what it holds (web NotificationsFeed EntrySheet + EntryDetails): the
 // app it went into and its status as its row says them, what was heard as the sheet's large quote and when, then the
 // recording's "Play audio" and what the person can act on or look at. A held entry's picker (one tap on an app saves
 // it; HeldConfirm, the held sheet's own, in the sheet's dark ink) and a saved entry's row(s) as saved, shown at once. It
@@ -27,7 +27,7 @@ import { Banner } from "@/ui/Banner";
 import { SheetClose } from "@/ui/SheetClose";
 import { Skeleton } from "@/ui/Skeleton";
 import { Text } from "@/ui/Text";
-import { DarkInkProvider, FONTS, HOME, RADII, SPACE } from "@/ui/tokens";
+import { DARK_SHEET, DarkSheetInkProvider, FONTS, RADII, SPACE, useSchemed } from "@/ui/tokens";
 
 import { isSaved, notificationOf, StatusMark, titleOf, type MarkSubject } from "./marks";
 import { MiniPlayer } from "./MiniPlayer";
@@ -35,9 +35,6 @@ import { MiniPlayer } from "./MiniPlayer";
 type LogRowData = CapturesPage["rows"][number];
 /** What the sheet's header and body read: a row's fields, from the cached row or the fresh capture. */
 type Subject = MarkSubject & { kind: string; createdAt: string; mediaKey?: string | null };
-
-/** The sheet's ground: the dark band's raised card grey (Home's Today card), a step lighter than the page's black. */
-export const DETAIL_GROUND = HOME.card;
 
 /** While an entry is still being worked on, how often the sheet reads it again. */
 export const DETAIL_POLL_MS = 3_000;
@@ -93,11 +90,13 @@ export function CaptureDetail({ captureId, onClose }: { captureId: string; onClo
   const close = <SheetClose onPress={onClose} testID="capture-detail-close" />;
   // Sized to what it holds (the route's detents fit its contents), so it scrolls only past the screen's height.
   const { height } = useWindowDimensions();
+  // Dark in both schemes: the band's raised grey in light, the board's dark page in dark (DARK_SHEET).
+  const ground = useSchemed(DARK_SHEET).ground;
 
   return (
-    <DarkInkProvider>
+    <DarkSheetInkProvider>
       <ScrollView
-        style={[styles.sheet, { maxHeight: height - insets.top }]}
+        style={[styles.sheet, { backgroundColor: ground, maxHeight: height - insets.top }]}
         // iOS's fitted sheet already pads its foot by the home indicator's inset; Android's does not.
         contentContainerStyle={[
           styles.content,
@@ -167,7 +166,7 @@ export function CaptureDetail({ captureId, onClose }: { captureId: string; onClo
 
         {subject && isSaved(subject) ? <StoredRows view={view.data} failed={view.isError} /> : null}
       </ScrollView>
-    </DarkInkProvider>
+    </DarkSheetInkProvider>
   );
 }
 
@@ -244,7 +243,7 @@ function StoredRows({ view, failed }: { view: CaptureResponse | undefined; faile
 
 // One rhythm down the sheet: SPACE.lg between its parts (header, player, picker or table), SPACE.sm inside the header.
 const styles = StyleSheet.create({
-  sheet: { flexGrow: 0, backgroundColor: DETAIL_GROUND },
+  sheet: { flexGrow: 0 },
   content: { paddingHorizontal: SPACE.lg - 4, paddingTop: SPACE.lg, gap: SPACE.lg },
   header: { flexDirection: "row", alignItems: "flex-start", gap: SPACE.sm + 4 },
   headerText: { flex: 1, gap: SPACE.sm },

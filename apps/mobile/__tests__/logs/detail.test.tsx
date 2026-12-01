@@ -6,6 +6,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react-native";
 import * as Audio from "expo-audio";
 import type { ReactElement } from "react";
+import { StyleSheet } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 
 import type { CaptureCard } from "@storelah/shared/capture/queue-core";
@@ -16,6 +17,8 @@ import { clock, MiniPlayer } from "@/features/logs/MiniPlayer";
 import { qk } from "@/lib/api/queries/keys";
 import type { SessionState } from "@/lib/auth/session";
 import { useDockStore } from "@/store/dock";
+import { setAppearance } from "@/ui/appearance";
+import { DARK_INK, DARK_SHEET, HOME, PAGE_DARK_INK } from "@/ui/tokens";
 
 jest.mock("@/lib/auth/client", () => ({ authClient: { getCookie: jest.fn(async () => "storelah.session=abc") } }));
 let mockSessionState: SessionState = "ready";
@@ -369,6 +372,25 @@ describe("capture detail sheet", () => {
     activate(screen.getByTestId("capture-detail-close"));
     expect(onClose).toHaveBeenCalledTimes(1);
     // Let the fresh read land inside the test, not after it.
+    await waitFor(() => expect(client.getQueryState(qk.capture("cap-1"))?.status).toBe("success"));
+  });
+});
+
+describe("CaptureDetail's ground", () => {
+  afterEach(() => act(() => setAppearance("system")));
+
+  it.each(["light", "dark"] as const)("is a dark sheet in %s mode, from that scheme's palette", async (scheme) => {
+    act(() => setAppearance(scheme));
+    respond(200, SAVED);
+    show(<CaptureDetail captureId="cap-1" onClose={jest.fn()} />);
+    const sheet = screen.getByTestId("capture-detail");
+    expect(StyleSheet.flatten(sheet.props.style).backgroundColor).toBe(DARK_SHEET[scheme].ground);
+    // Light keeps the band's raised grey and inks; dark is the board's dark page, never the old band black.
+    expect(DARK_SHEET[scheme]).toEqual(
+      scheme === "dark" ? { ground: "#121214", ink: PAGE_DARK_INK } : { ground: HOME.card, ink: DARK_INK },
+    );
+    const title = await screen.findByTestId("capture-detail-title");
+    expect(StyleSheet.flatten(title.props.style).color).toBe(DARK_SHEET[scheme].ink.ink);
     await waitFor(() => expect(client.getQueryState(qk.capture("cap-1"))?.status).toBe("success"));
   });
 });

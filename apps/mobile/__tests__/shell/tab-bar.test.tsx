@@ -8,7 +8,8 @@ import { SafeAreaProvider } from "react-native-safe-area-context";
 import { router } from "expo-router";
 
 import { useHomeStore } from "@/store/home";
-import { DARK_INK, DOCK, DOCK_SHADOW, HOME, PAGE_DOCK_FADE } from "@/ui/tokens";
+import { setAppearance } from "@/ui/appearance";
+import { DARK_INK, DOCK, DOCK_SHADOW, THEME } from "@/ui/tokens";
 
 import {
   atHome,
@@ -361,45 +362,55 @@ describe("FloatingTabBar", () => {
     expect(style.experimental_backgroundImage).toBe("linear-gradient(to bottom, rgba(4, 62, 205, 0) 0%, #043ecd 100%)");
   });
 
-  it("fades a dark list into its black from a little above the bar, letting touches through", () => {
-    const metrics = {
-      frame: { x: 0, y: 0, width: 390, height: 844 },
-      insets: { top: 0, bottom: 34, left: 0, right: 0 },
-    };
-    const wrapper = ({ children }: { children: ReactNode }) => (
-      <SafeAreaProvider initialMetrics={metrics}>{children}</SafeAreaProvider>
-    );
-    const bar = renderHook(() => useFloatingTabBarInset(), { wrapper }).result.current;
-    const list = renderHook(() => useTabBarEdgeInset(), { wrapper }).result.current;
-    render(<TabBarEdge />, { wrapper });
-    const edge = screen.getByTestId("tab-bar-edge");
-    const style = StyleSheet.flatten(edge.props.style);
-    expect(edge.props.pointerEvents).toBe("none");
-    expect(style).toMatchObject({ position: "absolute", left: 0, right: 0, bottom: 0 });
-    expect(style.experimental_backgroundImage).toBe(HOME.edge);
-    // It starts 24 pt above the bar's own inset (the dock up to its badge, its gap to the edge, breathing room), and a
-    // list drawn with it pads its end by all of it, so the last row comes to rest clear of the fade.
-    expect(bar).toBe(DOCK_HEIGHT + 16 + 8);
-    expect(style.height).toBe(bar + 24);
-    expect(list).toBe(style.height);
-  });
+  it.each(["light", "dark"] as const)(
+    "fades a list into the %s page from a little above the bar, letting touches through",
+    (scheme) => {
+      act(() => setAppearance(scheme));
+      const metrics = {
+        frame: { x: 0, y: 0, width: 390, height: 844 },
+        insets: { top: 0, bottom: 34, left: 0, right: 0 },
+      };
+      const wrapper = ({ children }: { children: ReactNode }) => (
+        <SafeAreaProvider initialMetrics={metrics}>{children}</SafeAreaProvider>
+      );
+      const bar = renderHook(() => useFloatingTabBarInset(), { wrapper }).result.current;
+      const list = renderHook(() => useTabBarEdgeInset(), { wrapper }).result.current;
+      render(<TabBarEdge />, { wrapper });
+      const edge = screen.getByTestId("tab-bar-edge");
+      const style = StyleSheet.flatten(edge.props.style);
+      expect(edge.props.pointerEvents).toBe("none");
+      expect(style).toMatchObject({ position: "absolute", left: 0, right: 0, bottom: 0 });
+      expect(style.experimental_backgroundImage).toBe(THEME[scheme].pageEdge);
+      // It starts 24 pt above the bar's own inset (the dock up to its badge, its gap to the edge, breathing room), and a
+      // list drawn with it pads its end by all of it, so the last row comes to rest clear of the fade.
+      expect(bar).toBe(DOCK_HEIGHT + 16 + 8);
+      expect(style.height).toBe(bar + 24);
+      expect(list).toBe(style.height);
+      act(() => setAppearance("system"));
+    },
+  );
 
-  it("fades a light page's white in behind the dock, as strong as it is given, and has no button beside the pill", () => {
-    mockReduceTransparency(false);
-    const { rerender } = render(<FloatingTabBar {...props().p} />);
-    expect(screen.queryByTestId("tab-bar-page-fade")).toBeNull();
-    const shown = { get: () => 1, value: 1 } as unknown as SharedValue<number>;
-    rerender(<FloatingTabBar {...props().p} pageFade={shown} />);
-    const fade = screen.getByTestId("tab-bar-page-fade");
-    expect(fade).toHaveStyle({
-      position: "absolute",
-      bottom: 0,
-      height: DOCK_FADE,
-      experimental_backgroundImage: PAGE_DOCK_FADE,
-    });
-    expect(fade.props.pointerEvents).toBe("none");
-    expect(screen.queryByTestId("tab-bar-side")).toBeNull();
-  });
+  it.each(["light", "dark"] as const)(
+    "fades the %s page in behind the dock, as strong as it is given, and has no button beside the pill",
+    (scheme) => {
+      act(() => setAppearance(scheme));
+      mockReduceTransparency(false);
+      const { rerender } = render(<FloatingTabBar {...props().p} />);
+      expect(screen.queryByTestId("tab-bar-page-fade")).toBeNull();
+      const shown = { get: () => 1, value: 1 } as unknown as SharedValue<number>;
+      rerender(<FloatingTabBar {...props().p} pageFade={shown} />);
+      const fade = screen.getByTestId("tab-bar-page-fade");
+      expect(fade).toHaveStyle({
+        position: "absolute",
+        bottom: 0,
+        height: DOCK_FADE,
+        experimental_backgroundImage: THEME[scheme].dockFade,
+      });
+      expect(fade.props.pointerEvents).toBe("none");
+      expect(screen.queryByTestId("tab-bar-side")).toBeNull();
+      act(() => setAppearance("system"));
+    },
+  );
 
   it("steps aside when hidden", () => {
     mockReduceTransparency(false);
