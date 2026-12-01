@@ -16,6 +16,15 @@ test("it opens on next pay month's money in, its savings and commitments", () =>
   assert.deepEqual(rows(o.commits).sort(), ["Myvi loan 550", "PTPTN 200", "Phone 50", "Rent 750", "SPayLater 180", "To Mum 300"]);
 });
 
+test("its savings are the plan's set amount, never the less a month with less left puts away", () => {
+  const facts = ainaCommands();
+  const plan = facts.plan.map((row) => ({ ...row, save: rm(5000) }));
+  const o = openChange({ ...facts, plan });
+  assert.equal(o.save, rm(5000));
+  // Next month has less left than that: its figure is capped, the plan is not.
+  assert.ok(o.moneyIn < rm(5000));
+});
+
 test("a name's end is its newest row's, even when that row hasn't started", () => {
   const facts = run(ainaCommands(), { kind: "changeCommitments", from: "2026-12-25", rows: [{ what: "Rent", amount: rm(800), day: 1 }], removed: [], ends: [{ what: "Rent", until: "2027-03-31" }] });
   const rent = openChange(facts).commits.find((c) => c.what === "Rent");

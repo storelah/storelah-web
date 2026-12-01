@@ -16,15 +16,15 @@ import {
   type LockedTable,
 } from "./commands";
 import { amountOn, nameKey, type RepeatSource, type Sen } from "./schedule";
-import { andList, inEffectOn, payMonth, type CommitmentRow, type PlanRow } from "./values";
+import { andList, inEffectOn, payMonth, planOn, type CommitmentRow, type PlanRow } from "./values";
 import { addDays, dayMonth, dayWord, monthName, monthShort, onOrAfter, yearOf, type MonthDay, type Ymd } from "./ymd";
 
 /** One row of the commitments list while it's being changed. */
 export type DraftCommitment = { what: string; amount: Sen; day: MonthDay; until: Ymd | null };
 
 /**
- * What a change opens on: next pay month's money in, the savings planned for it (an amount: revision 10), and the rows
- * in effect at its start.
+ * What a change opens on: next pay month's money in, the savings planned for it (the Plan row's set amount: revision
+ * 10, never the sum a month with less left can put away), and the rows in effect at its start.
  */
 export type ChangeOpening = { moneyIn: Sen; save: Sen; commits: DraftCommitment[] };
 
@@ -41,7 +41,10 @@ export function openChange(facts: CommandFacts): ChangeOpening {
     day: row.day,
     until: newestUntil(row.what),
   }));
-  return { moneyIn: month.moneyIn, save: month.keepAmount, commits };
+  // The amount the plan sets, as the person set it: a month with less left saves less (savingsOf caps it), but that is
+  // the month's figure, not the plan. A row from before revision 10 holds only a share: what it puts away next month.
+  const planned = planOn(facts.plan, pmInfo(facts.state, next).natural)?.save;
+  return { moneyIn: month.moneyIn, save: typeof planned === "number" ? planned : month.keepAmount, commits };
 }
 
 /** Only what changed from the rows the list opened on (`poc.html` draftCommitsAt, endRows). */
