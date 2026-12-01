@@ -18,14 +18,14 @@ import { Pressable, StyleSheet, View } from "react-native";
 
 import { formatValue, resolve } from "@storelah/shared/blocks/bind";
 import { dayMonth, monthName, monthShort } from "@storelah/shared/money/ymd";
-import { heatStep, heatWords, monthCells } from "@storelah/shared/render/calendar";
+import { heatKeyWords, heatStep, heatWords, monthCells } from "@storelah/shared/render/calendar";
 
 import { CurrencyContext } from "@/lib/currency";
 import { CapTextScale, Text } from "@/ui/Text";
 import { COLORS, FONTS, SECONDARY_TEXT, useCalendarInk, type CalendarInk } from "@/ui/tokens";
 
 import { useBound, useStateValue, useTree, type BlockProps } from "./bind";
-import { CalendarGrid, CalendarKey, markOf, WeekdayRow, type CellSpec } from "./calendarGrid";
+import { CalendarGrid, CalendarKey, WeekdayRow, type CellSpec } from "./calendarGrid";
 import { useDaySheet } from "./daySheet";
 import type { Day, DayItem } from "./days";
 import { Sign } from "./icons";
@@ -118,7 +118,7 @@ function Cell({
   );
 }
 
-type Heat = { per: string; steps: number[]; label: string; words: string[] };
+type Heat = { per: string; steps: number[]; label: string; words: string[]; percent?: boolean };
 
 /** "Sunday 15 November, today: plus RM 3,300 Salary, spent RM 22, 73% of the daily plan" (`poc.html` v88 calPage). */
 export function dayWords(day: Day, showIncome: boolean, perDay: number, currency?: string | null): string {
@@ -136,9 +136,9 @@ export const dotsOf = (day: Day, ink: CalendarInk): string[] =>
 /** Revision 8's calendar: the plain grid in the view the switch sets. */
 function PlainCalendar({ node }: BlockProps) {
   const scope = useBound(node);
-  const { today } = useTree();
+
   const ink = useCalendarInk();
-  const [pick, setPick] = useStateValue(node.pick as string);
+  const [, setPick] = useStateValue(node.pick as string);
   const [, openSheet] = useDaySheet(node.pick as string);
   const [showIncome] = useStateValue("showIncome");
   const [view] = useStateValue(typeof node.view === "string" ? node.view : undefined);
@@ -149,8 +149,6 @@ function PlainCalendar({ node }: BlockProps) {
   // The Heatmap unless Activity is picked (round 63), and only with a `heat` to draw it by.
   const heatOn = !!heat && view !== "act";
   const byDate = new Map(days.map((d) => [d.date, d]));
-  const picked = typeof pick === "string" && byDate.has(pick) ? pick : null;
-  const holdsToday = byDate.has(today);
   const cells = monthCells(days[0].date, days[days.length - 1].date).map((date): CellSpec | null => {
     const day = date ? byDate.get(date) : undefined;
     if (!date || !day) return null;
@@ -161,7 +159,6 @@ function PlainCalendar({ node }: BlockProps) {
       fill: step ? ink.heat[step - 1] : null,
       later,
       today: day.when === "today",
-      mark: markOf(date, picked, today, holdsToday),
       dots: heatOn ? undefined : dotsOf(day, ink),
       onPress: canPick(day)
         ? () => {
@@ -170,7 +167,6 @@ function PlainCalendar({ node }: BlockProps) {
           }
         : undefined,
       label: dayWords(day, !!showIncome, perDay, scope.currency),
-      selected: picked === date,
       testID: `cal-day-${date}`,
     };
   });
@@ -183,7 +179,10 @@ function PlainCalendar({ node }: BlockProps) {
       {heatOn && heat ? (
         <CalendarKey
           lead={heat.label}
-          items={heat.words.map((label, i) => ({ label, swatch: ink.heat[i]?.fill }))}
+          items={(heat.percent ? heatKeyWords(heat.steps) : heat.words).map((label, i) => ({
+            label,
+            swatch: ink.heat[i]?.fill,
+          }))}
           ring={ink.swatchRing}
           testID={`${node.id}-key-heat`}
         />

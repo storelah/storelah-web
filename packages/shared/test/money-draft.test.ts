@@ -9,10 +9,10 @@ import { ainaCommands, rm, run, TODAY } from "./money-fixtures";
 const opened = () => openChange(ainaCommands());
 const rows = (list: DraftCommitment[]) => list.map((c) => `${c.what} ${c.amount / 100}`);
 
-test("it opens on next pay month's money in, keep and commitments", () => {
+test("it opens on next pay month's money in, its savings and commitments", () => {
   const o = opened();
   assert.equal(o.moneyIn, rm(3300));
-  assert.equal(o.keep, 20);
+  assert.equal(o.save, rm(254));
   assert.deepEqual(rows(o.commits).sort(), ["Myvi loan 550", "PTPTN 200", "Phone 50", "Rent 750", "SPayLater 180", "To Mum 300"]);
 });
 
@@ -62,7 +62,7 @@ test("the When wheel starts no earlier than the first pay month", () => {
 test("a When row previews against the engine", () => {
   const facts = ainaCommands();
   const next = whenWheel(facts, "plan")[0];
-  const p = previewChange(facts, { kind: "changeKeep", keep: 40 }, next.pm);
+  const p = previewChange(facts, { kind: "changeSave", save: rm(400) }, next.pm);
   assert.equal(p.from, "2026-11-25");
   assert.equal(p.perDayLabel, "a day from 25 Nov");
 });

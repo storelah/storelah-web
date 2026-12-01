@@ -233,6 +233,7 @@ function inSen(command: Record<string, unknown>): Record<string, unknown> {
   const out: Record<string, unknown> = { ...command };
   if ("amount" in out) out.amount = senOf(out.amount);
   if ("got" in out) out.got = senOf(out.got);
+  if ("save" in out) out.save = senOf(out.save);
   if (Array.isArray(out.rows)) {
     out.rows = out.rows.map((r: unknown) =>
       r && typeof r === "object" && "amount" in r ? { ...(r as Record<string, unknown>), amount: senOf((r as { amount: unknown }).amount) } : r,
@@ -250,7 +251,7 @@ const numbersInput = z.object({
         "One change, by kind. Amounts are in ringgit, as add_entry takes them (RM 3,300 is 3300, RM 7.50 is 7.5), dates YYYY-MM-DD, a day of the month 1 to 31 or \"last\", ids from query_entries or describe_app.",
         "newAmount { sourceId, from, amount }: money in changes from a date. newDay { sourceId, day }: it lands on another day. stopSource { sourceId, last }: the last row that stays. removeSource { sourceId }. addSource { id (a new UUID), name, amount, day, from }.",
         "changeCommitments { from (a pay-month start), rows: [{ what, amount, day }], removed: [what], ends: [{ what, until or null }] }: only what changed. changeEnds { ends }.",
-        "changeKeep { from (a pay-month start from the next payday on), keep (0 to 100) }. fixCommitment { id, what, amount, day, from, until }. fixPlan { id, keep, from? }.",
+        "changeSave { from (a pay-month start from the next payday on), save (the amount saved each month) }. fixCommitment { id, what, amount, day, from, until }. fixPlan { id, save, from? }.",
         "deleteRow { table: commitments or plan, id }. restoreRow { table, id }. moveStart { pm, date }: one pay month's start. differentAmount { rowId, got, what }: what came in on a row the app added.",
       ].join(" "),
     ),

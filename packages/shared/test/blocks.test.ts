@@ -8,7 +8,7 @@ import type { BlocksConfig } from "../src/registry/types/blocks";
 import { validateComponentConfig } from "../src/registry/validate";
 import { checkTemplateSpec, TEMPLATE_COMPONENT_TYPES } from "../src/templates/spec";
 import { COST_PER_VISIT, DONE_THIS_WEEK, GYM_MONTH, LIFTS, TASKS, TODAY } from "./blocks-fixtures";
-import { CALENDAR, DAILY_SPENDING, EXPENSES_V2, PAY_MONTH, SALARY_BREAKDOWN, TODAY_CARD } from "./expenses-v2";
+import { CALENDAR, DAILY_SPENDING, EXPENSES_V2, PAY_MONTH, SALARY_BREAKDOWN, SPENDING_BREAKDOWN, TODAY_CARD } from "./expenses-v2";
 import * as R1 from "./expenses-r1";
 import { MONTH_CARD, TO_DO_SPEC, WEEK_CARD } from "../src/templates/todo";
 import * as TODO_R1 from "./todo-r1";
@@ -38,10 +38,10 @@ test("blocks is a template component type, and the catalogue is the highest sinc
   assert.ok(TEMPLATE_COMPONENT_TYPES.includes("blocks"));
   const sinces = [BLOCKS, ACTIONS, SHEETS, ENGINE_KINDS, Object.values(ENGINE_GROUPS)].flatMap((list) => list.map((x) => x.since));
   assert.equal(CATALOGUE_VERSION, Math.max(...sinces, ...Object.values(STEP_KIND_SINCE), ...Object.values(OPENS_SINCE)));
-  assert.equal(CATALOGUE_VERSION, 5);
+  assert.equal(CATALOGUE_VERSION, 6);
 });
 
-for (const card of [PAY_MONTH, TODAY_CARD, DAILY_SPENDING, CALENDAR, SALARY_BREAKDOWN]) {
+for (const card of [PAY_MONTH, TODAY_CARD, DAILY_SPENDING, CALENDAR, SALARY_BREAKDOWN, SPENDING_BREAKDOWN]) {
   test(`Expenses' ${card.title} passes its checks`, () => {
     assert.deepEqual(problems(card.config, EXPENSES_CTX), []);
   });
@@ -59,10 +59,10 @@ for (const card of [R2.PAY_MONTH, R2.TODAY_CARD, R2.DAILY_SPENDING, R2.CALENDAR]
   });
 }
 
-test("the Expenses fixture has the pay month and its three cards (no Today since revision 9), and still passes the seed path", () => {
+test("the Expenses fixture has the pay month and its four cards (no Today since revision 9, Spending breakdown since 10), and still passes the seed path", () => {
   const titles = EXPENSES_V2.components.filter((c) => c.type === "blocks").map((c) => c.title);
-  assert.deepEqual(titles, ["Pay month", "Daily spending", "Calendar", "Salary breakdown"]);
-  assert.equal(EXPENSES_V2.revision, 9);
+  assert.deepEqual(titles, ["Pay month", "Daily spending", "Calendar", "Salary breakdown", "Spending breakdown"]);
+  assert.equal(EXPENSES_V2.revision, 10);
   const check = checkTemplateSpec(EXPENSES_V2);
   assert.ok(check.ok, check.ok ? "" : check.errors.join("\n"));
   assert.deepEqual(check.warnings, []);
@@ -168,7 +168,8 @@ test("references resolve: unknown reads, state and $item outside a list are refu
 test("a block's references are the kind it draws, and a summary reads $now or $read", () => {
   const swap = (card: { config: unknown }, from: string, to: string) => JSON.parse(JSON.stringify(card.config).replace(from, to));
   assert.match(problems(swap(CALENDAR, '"days":"$page.days"', '"days":"$page.spent"'), EXPENSES_CTX).join("\n"), /days: \$page\.spent is money, not a list/);
-  assert.match(problems(swap(SALARY_BREAKDOWN, '"series":"$read.cats"', '"series":"$now.free"'), EXPENSES_CTX).join("\n"), /series: \$now\.free is money, not a series/);
+  assert.match(problems(swap(SPENDING_BREAKDOWN, '"series":"$read.cats"', '"series":"$now.free"'), EXPENSES_CTX).join("\n"), /series: \$now\.free is money, not a series/);
+  assert.match(problems(swap(SALARY_BREAKDOWN, '"cats":"$read.cats"', '"cats":"$now.free"'), EXPENSES_CTX).join("\n"), /cats: \$now\.free is money, not a series/);
   assert.match(problems(swap(DAILY_SPENDING, '"figure":"$now.limit"', '"figure":"$state.why"'), EXPENSES_CTX).join("\n"), /summary\.figure: a summary reads \$now or \$read, not \$state\.why/);
   // A series read is a day list too, as a pager of days reads one.
   assert.deepEqual(problems(GYM_MONTH, NO_ENGINE), []);
@@ -200,7 +201,7 @@ test("the new blocks' schemas are closed: a style key is refused on a sheet, a t
   const spent = edit(CALENDAR);
   spentRowsOf(spent).color = "#ff0000";
   const legend = edit(DAILY_SPENDING);
-  (legend.tree.kids[3].kids[0].legend as Record<string, unknown>).color = "#ff0000";
+  (legend.tree.kids[3].kids[0].key as Record<string, unknown>).color = "#ff0000";
   for (const cfg of [sheet, tile, spent, legend]) assert.match(checkTree(cfg as unknown as BlocksConfig).join("\n"), /must NOT have additional properties/);
 });
 
@@ -259,12 +260,17 @@ test("openRow opens an entry of a day's spent rows, from catalogue 2", () => {
   assert.match(checkBlocks(DAILY_SPENDING.config as unknown as BlocksConfig, { ...EXPENSES_CTX, catalogue: 1 }).join("\n"), /sheet needs catalogue 2/);
 });
 
-test("Expenses needs catalogue 5, revision 2's cards catalogue 2, and revision 1's catalogue 1", () => {
-  assert.equal(minCatalogueOf(EXPENSES_V2), 5);
-  assert.equal(minCatalogueOf({ ...EXPENSES_V2, components: [R2.PAY_MONTH, R2.TODAY_CARD, R2.DAILY_SPENDING, R2.CALENDAR, SALARY_BREAKDOWN] }), 2);
+test("Expenses needs catalogue 6, revision 2's cards catalogue 2, and revision 1's catalogue 1", () => {
+  // Revision 10's Salary breakdown draws the `breakdown` block (catalogue 6); a build on 5 draws its fallback.
+  assert.equal(minCatalogueOf(EXPENSES_V2), 6);
+  assert.match(checkBlocks(SALARY_BREAKDOWN.config as unknown as BlocksConfig, { ...EXPENSES_CTX, catalogue: 5 }).join("\n"), /breakdown needs catalogue 6/);
+  // Its setup asks the savings in RM (the save step, catalogue 6), so the older cards on their own come with a setup
+  // that has no such step.
+  const older = { ...EXPENSES_V2, setup: { ...EXPENSES_V2.setup!, steps: EXPENSES_V2.setup!.steps.filter((s) => s.kind !== "save") } };
+  assert.equal(minCatalogueOf({ ...older, components: [R2.PAY_MONTH, R2.TODAY_CARD, R2.DAILY_SPENDING, R2.CALENDAR, R1.SALARY_BREAKDOWN] }), 2);
   // A build on catalogue 4 is told which: the pay month's sentence. Its fallback, revision 2's header, is one it draws.
   assert.match(checkBlocks(PAY_MONTH.config as unknown as BlocksConfig, { ...EXPENSES_CTX, catalogue: 4 }).join("\n"), /sentence needs catalogue 5/);
-  assert.equal(minCatalogueOf({ ...EXPENSES_V2, components: [R1.DAILY_SPENDING, R1.CALENDAR, R1.SALARY_BREAKDOWN] }), 1);
+  assert.equal(minCatalogueOf({ ...older, components: [R1.DAILY_SPENDING, R1.CALENDAR, R1.SALARY_BREAKDOWN] }), 1);
 });
 
 test("a day's spent rows are fields of the card's own table, so a column removal sees them", () => {
@@ -276,8 +282,11 @@ test("a day's spent rows are fields of the card's own table, so a column removal
 const TO_DO_CTX: BlocksContext = { tables: new Map<string, CheckTable>(TO_DO_SPEC.collections.map((c) => [c.key, { fields: c.fields, write: c.write }])) };
 /** The tables an app made before revision 9 holds: Work's type kept (the upgrade never removes a field), which its older cards name. */
 const TO_DO_R8_CTX: BlocksContext = { tables: new Map<string, CheckTable>(R8_COLLECTIONS.map((c) => [c.key, { fields: c.fields, write: c.write }])) };
-/** A To-do card's pager: the week's sits on the page under its summary (v70: no card), the month's in its grey card. */
-const pagerOf = (cfg: Editable): Tree => (cfg.tree.b === "stack" ? cfg.tree.kids[1] : cfg.tree.kids[0]);
+/**
+ * A To-do card's pager, after its title (revision 10): the week's in its "Schedule" card under the summary, the month's
+ * in its card under "Calendar".
+ */
+const pagerOf = (cfg: Editable): Tree => (cfg.tree.b === "stack" ? cfg.tree.kids[1].kids[1] : cfg.tree.kids[1]);
 /** The week's header, tiles and day list, the month card's header, grid and its lists' cards. */
 const weekKids = (cfg: Editable) => pagerOf(cfg).kids[0].kids;
 /** The week's summary over its card. */
@@ -433,12 +442,17 @@ test("the sets read what's overdue, today's, tomorrow's and the rest of this wee
   assert.match(problems(then, TO_DO_CTX).join("\n"), /reads\.todayPersonal\.sort\.then: personal has no field type/);
 });
 
-test("v70's week: on the page with no card, a Today button, no dots, and its checklist grouped by a bool state", () => {
-  // poc.html v70 tdWeekCard, tdWeekTitle, tdDayList, tdTree (the founder, 15 and 16 Nov).
+test("revision 10's week: in a card titled Schedule under the summary, a back-to-today icon, no dots, and its checklist grouped by a bool state", () => {
+  // poc.html v70 tdWeekCard, tdWeekTitle, tdDayList, tdTree (the founder, 15 and 16 Nov); board round 78's "Schedule".
   const week = edit(WEEK_CARD);
-  assert.deepEqual([week.tree.b, week.tree.kids.map((k) => k.b)], ["stack", ["dueSentence", "pager"]]);
+  assert.deepEqual([week.tree.b, week.tree.kids.map((k) => k.b)], ["stack", ["dueSentence", "card"]]);
+  assert.deepEqual([week.tree.kids[1].kids.map((k) => k.b), week.tree.kids[1].kids[0].text], [["title", "pager"], "Schedule"]);
   const [head, tiles, day] = weekKids(week);
-  assert.deepEqual([head.today, tiles.dots, day.group], ["Today", undefined, { state: "group", label: "Group by list", other: "Other" }]);
+  assert.deepEqual([head.today, head.home, tiles.dots, day.group], ["Today", { pick: "day", set: "set" }, undefined, { state: "group", label: "Group by list", other: "Other" }]);
+  // The icon's states are the day picked (a date) and the set shown (text).
+  const homeless = edit(WEEK_CARD);
+  (weekKids(homeless)[0].home as Record<string, unknown>).pick = "set";
+  assert.match(problems(homeless, TO_DO_CTX).join("\n"), /home\.pick: set must be a date state/);
   assert.deepEqual(week.state.group, { type: "bool", default: false });
   assert.deepEqual(problems(week, TO_DO_CTX), []);
   // The grouping is a yes or no, its words closed.
@@ -459,6 +473,8 @@ test("the calendar's day lists its commitments as one card over their total, as 
 
 test("revision 8's month: its name on one row with ‹ ›, shaded by what's left, the day picked in a sheet", () => {
   const month = edit(MONTH_CARD);
+  // Revision 10: "Calendar" over it, the page's title not paging.
+  assert.deepEqual([month.tree.kids[0].b, month.tree.kids[0].text], ["title", "Calendar"]);
   const [head, grid, day] = weekKids(month);
   assert.deepEqual([head.size, head.text, head.year, head.key, head.pick], ["title", "{page.name}", true, undefined, undefined]);
   assert.deepEqual(grid.shade, { label: "To-dos", steps: ["1", "2", "3", "4", "5+"] });
@@ -475,16 +491,19 @@ test("revision 8's month: its name on one row with ‹ ›, shaded by what's lef
   assert.match(checkTree(loud as unknown as BlocksConfig).join("\n"), /must NOT have additional properties/);
 });
 
-test("revision 8's calendar: the pay month's dates as its title, Heatmap | Activity on a text state, the day in a sheet", () => {
+test("revision 10's calendar: titled with its info opening the pay month sheet, Heatmap | Activity on a text state, the day in a sheet", () => {
   const kids = (CALENDAR.config.tree as unknown as Tree).kids[0].kids[0].kids;
   const head = kids.find((k) => k.b === "monthHeader")!;
   const grid = kids.find((k) => k.b === "payCalendar")!;
   const day = kids.find((k) => k.b === "dayCards")!;
-  assert.deepEqual([head.size, head.text, head.year], ["title", "{page.from|dayMonth} – {page.to|dayMonth}", true]);
+  assert.deepEqual([head.size, head.text, head.year, head.title, head.info], ["title", "{page.from|dayMonth} – {page.to|dayMonth}", true, "Calendar", [{ do: "set", state: "info", to: true }]]);
+  // The sheet it opens is the pay month's: its state is shared, a bool on both cards.
+  assert.deepEqual([(CALENDAR.config.state as Record<string, unknown>).info, (PAY_MONTH.config.state as Record<string, unknown>).info], [{ type: "bool", default: false, shared: true }, { type: "bool", default: false, shared: true }]);
   assert.deepEqual(head.views, { state: "calView", options: [{ key: "heat", label: "Heatmap" }, { key: "act", label: "Activity" }] });
   assert.deepEqual([grid.weekdays, grid.view], ["plain", "calView"]);
-  assert.deepEqual(grid.heat, { per: "$page.perDay", steps: [0.5, 1], label: "Spent of daily plan:", words: ["Under half", "Half to full", "Over plan"] });
-  assert.deepEqual([day.in, day.head, day.salaryTotal, day.moneyTotal, day.nothing], ["sheet", undefined, "Total salary", "Total money in", "Nothing on this day"]);
+  // The key in percentages of the steps (round 78), worked out on the phone; an older build draws `words`.
+  assert.deepEqual(grid.heat, { per: "$page.perDay", steps: [0.5, 1], label: "Spent of daily plan:", words: ["Under half", "Half to full", "Over plan"], percent: true });
+  assert.deepEqual([day.in, day.head, day.salaryTotal, day.moneyTotal, day.nothing, day.add], ["sheet", undefined, "Total salary", "Total money in", "Nothing due", "Add a spend"]);
   assert.deepEqual((CALENDAR.config.state as Record<string, unknown>).calView, { type: "text", default: "heat" });
   // The switch's state must be text.
   const odd = edit(CALENDAR);

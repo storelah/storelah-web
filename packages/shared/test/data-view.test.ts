@@ -108,12 +108,13 @@ test("a commitment's Until is the day before a newer row of its name, else its o
 test("a Plan row's From shows where its month shows, and runs to the day before the next", () => {
   const plan = [...facts.plan].sort((a, b) => a.from.localeCompare(b.from));
   assert.equal(planUntil(facts, plan[plan.length - 1]), null);
-  const rows = plan.map((p, i) => ({ id: p.id, seq: i + 1, source: "app", data: { from: p.from, keep: p.keep } }));
+  // Revision 10's column: the amount saved, in ringgit as the table keeps it.
+  const rows = plan.map((p, i) => ({ id: p.id, seq: i + 1, source: "app", data: { from: p.from, save: 254 } }));
   const model = tableModel(columns("plan"), data.plan, rows, facts);
-  assert.deepEqual(model.columns.map((c) => c.label), ["From", "Until", "Keep"]);
+  assert.deepEqual(model.columns.map((c) => c.label), ["From", "Until", "Savings (RM)"]);
   assert.deepEqual(model.columns.map((c) => c.right), [false, false, true]);
   assert.equal(model.rows[0].cells[1], "Ongoing");
-  assert.equal(model.rows[0].cells[2], "20%");
+  assert.equal(model.rows[0].cells[2], "254.00");
 });
 
 test("the first column keeps 160 to 220, and a search never moves the widths", () => {
@@ -143,18 +144,23 @@ test("a commitment's sheet says what deleting it recounts", () => {
   assert.match(sheet.note, new RegExp(`^Deleting it recounts Kept in .*${(result.ok && result.recounts?.at(-1)) || ""}\\.$`));
 });
 
-test("the first Plan row can't be deleted, and a later one says what Keep goes back to", () => {
+test("the first Plan row can't be deleted, and a later one says what the savings go back to", () => {
   const first = [...facts.plan].sort((a, b) => a.from.localeCompare(b.from))[0];
   const one = lockedRowSheet(facts, "plan", first.id)!;
   assert.equal(one.title, "Plan");
   assert.equal(one.canDelete, false);
   assert.equal(one.note, "");
 
-  const later = { ...facts, plan: [...facts.plan, { id: "later", from: "2026-12-25", keep: 30 }] };
+  const later = { ...facts, plan: [...facts.plan, { id: "later", from: "2026-12-25", save: rm(300) }] };
   const sheet = lockedRowSheet(later, "plan", "later")!;
   assert.equal(sheet.canDelete, true);
-  assert.equal(sheet.note, `Deleting it puts Keep back to ${first.keep}%.`);
-  assert.deepEqual(sheet.rows.map(([k]) => k), ["From", "Until", "Keep"]);
+  // Aina's first row, from before revision 10, says the amount its share came to in its first month (20% of RM 1,450).
+  assert.equal(sheet.note, "Deleting it puts your savings back to RM 290 a month.");
+  assert.deepEqual(sheet.rows, [
+    ["From", "25 Dec 2026"],
+    ["Until", "Ongoing"],
+    ["Savings", "RM 300 a month"],
+  ]);
   assert.equal(lockedRowSheet(later, "plan", "gone"), null);
 });
 

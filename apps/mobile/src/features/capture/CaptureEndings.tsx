@@ -177,8 +177,9 @@ function LockedChange({ change, onDone }: { change: ChangedEntry; onDone: () => 
         ),
       });
     }
-    const keep = change.after.keep;
-    if (pick === "save" && typeof keep === "number") draft.set({ keep });
+    // The Plan holds an amount (revision 10): the new savings, in ringgit as the table keeps them, into the draft in sen.
+    const save = change.after.save;
+    if (pick === "save" && typeof save === "number") draft.set({ save: Math.round(save * 100) });
     router.push(LINKS.numbers(change.appSlug, path[0]));
     onDone();
     // Once, when both are here.

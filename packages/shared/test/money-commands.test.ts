@@ -11,7 +11,7 @@ import {
   type MoneyInInsert,
 } from "../src/money/commands";
 import { expectedRows, type RepeatSource } from "../src/money/schedule";
-import { payMonth, today, type CommitmentRow, type PlanRow } from "../src/money/values";
+import { payMonth, planOn, today, type CommitmentRow, type PlanRow } from "../src/money/values";
 import { addDays } from "../src/money/ymd";
 import {
   ainaCommands,
@@ -1535,7 +1535,7 @@ test("removing a starter: what was put on its starts goes to the same pay month'
   assert.equal(payMonth(planned, 6).from, "2027-01-10");
   const removed = run(planned, remove("job"));
   assert.equal(removed.plan[1].from, "2026-12-25");
-  assert.equal(payMonth(removed, 6).keepPct, 30);
+  assert.equal(planOn(removed.plan, payMonth(removed, 6).natural)?.keep, 30);
 });
 
 test("a new starter replaces a stopped Salary's new day that hasn't landed, and removing it brings that back", () => {
@@ -1599,10 +1599,10 @@ test("removal: a row on one of its starts goes to that pay month's old start, ev
     today: "2027-01-10",
     plan: [...added.plan, { id: "plan-2", from: "2026-12-20", keep: 30 }],
   };
-  assert.equal(payMonth(planned, 6).keepPct, 30);
+  assert.equal(planOn(planned.plan, payMonth(planned, 6).natural)?.keep, 30);
   const removed = run(planned, remove("job"));
   assert.equal(removed.plan[1].from, "2026-12-25");
-  assert.equal(payMonth(removed, 6).keepPct, 30);
+  assert.equal(planOn(removed.plan, payMonth(removed, 6).natural)?.keep, 30);
 });
 
 test("removal: a From already passed stays, though the month on it was moved later and hasn't begun", () => {

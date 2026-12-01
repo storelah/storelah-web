@@ -82,10 +82,13 @@ function tapsOf(node: Node): { where: string; list: unknown[] }[] {
   return taps;
 }
 
-/** Every condition in a node (`if`, `open`, `overIf`, and each line's, key row's, tile's and part's `if` and `overIf`). */
+/**
+ * Every condition in a node (`if`, `open`, `overIf`, `warnIf`, and each line's, key row's, tile's and part's `if` and
+ * `overIf`).
+ */
 function condsOf(node: Node): { where: string; cond: unknown }[] {
   const conds: { where: string; cond: unknown }[] = [];
-  for (const key of ["if", "open", "overIf"]) if (node[key] !== undefined) conds.push({ where: key, cond: node[key] });
+  for (const key of ["if", "open", "overIf", "warnIf"]) if (node[key] !== undefined) conds.push({ where: key, cond: node[key] });
   for (const list of ["lines", "rows", "tiles", "parts"]) {
     const items = node[list];
     if (!Array.isArray(items)) continue;
@@ -213,6 +216,7 @@ function textsIn(node: Record<string, unknown>, where: string, out: { where: str
     ...["eyebrow", "sub", "head", "today", "later", "line", "actual", "forecast", "free", "allDone", "left", "more"],
     ...["word", "lead", "and", "item", "items", "none", "clear", "hint", "tomorrow", "one", "many", "caughtUp", "stop", "total"],
     ...["commitTotal", "other", "moneyTotal", "salaryTotal", "nothing", "add", "past", "words"],
+    ...["title", "spent", "last", "plan", "commit", "gone"],
   ]);
   for (const [k, v] of Object.entries(node)) {
     if (k === "kids" || k === "fallback") continue;
@@ -239,6 +243,11 @@ function stateNeeds(config: BlocksConfig): { state: string; type: string; where:
     if (typeof node.pick === "string") needs.push({ state: node.pick, type: "date", where: `${where}.pick` });
     if (typeof node.show === "string") needs.push({ state: node.show, type: "bool", where: `${where}.show` });
     if (typeof node.set === "string") needs.push({ state: node.set, type: "text", where: `${where}.set` });
+    if (isObject(node.home)) {
+      const home = node.home as { pick?: unknown; set?: unknown };
+      if (typeof home.pick === "string") needs.push({ state: home.pick, type: "date", where: `${where}.home.pick` });
+      if (typeof home.set === "string") needs.push({ state: home.set, type: "text", where: `${where}.home.set` });
+    }
     if (typeof node.view === "string") needs.push({ state: node.view, type: "text", where: `${where}.view` });
     if (isObject(node.views) && typeof node.views.state === "string") needs.push({ state: node.views.state, type: "text", where: `${where}.views.state` });
     if (isObject(node.group) && typeof node.group.state === "string") needs.push({ state: node.group.state, type: "bool", where: `${where}.group.state` });
@@ -540,6 +549,7 @@ const REF_KINDS: Record<string, Record<string, readonly RefKind[]>> = {
   note: { lines: ["list"] },
   keyRows: { items: ["list", "series"] },
   ring: { series: ["series"] },
+  breakdown: { days: ["list"], cats: ["series"] },
   taskRows: { rows: ["rows"] },
 };
 

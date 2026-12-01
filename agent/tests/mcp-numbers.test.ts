@@ -131,9 +131,9 @@ describe("Claude on a money app", { skip }, () => {
     assert.deepEqual([fixed.changed, fixed.command], [true, "fixCommitment"]);
     assert.equal((await facts()).commitments.find((c) => c.id === app.rentId)?.amount, 80_000);
 
-    const kept = data(await call("add_entry", { app: app.slug, table: "plan", values: { from: start, keep: 30 } })) as { changed: boolean };
+    const kept = data(await call("add_entry", { app: app.slug, table: "plan", values: { from: start, save: 300 } })) as { changed: boolean };
     assert.equal(kept.changed, true);
-    assert.ok((await facts()).plan.some((p) => p.from === start && p.keep === 30));
+    assert.ok((await facts()).plan.some((p) => p.from === start && p.save === 30_000));
 
     const gone = data(await call("delete_entry", { id: phone!.id })) as { changed: boolean; command: string };
     assert.deepEqual([gone.changed, gone.command], [true, "deleteRow"]);
@@ -156,8 +156,8 @@ describe("Claude on a money app", { skip }, () => {
     assert.ok(said.length > 0 && !/at least one/.test(said), said);
     assert.equal(await rowsIn(app.tables.commitments), before);
     const backdated = app.salaryRows[1].natural;
-    assert.ok(errorText(await call("add_entry", { app: app.slug, table: "plan", values: { from: backdated, keep: 40 } })).length > 0);
-    assert.match(errorText(await call("add_entry", { app: app.slug, table: "plan", values: { keep: 40 } })), /from/);
+    assert.ok(errorText(await call("add_entry", { app: app.slug, table: "plan", values: { from: backdated, save: 400 } })).length > 0);
+    assert.match(errorText(await call("add_entry", { app: app.slug, table: "plan", values: { save: 400 } })), /from/);
   });
 
   test("a commitment's day is a whole day of the month 1 to 31 or last, or it's refused", async () => {

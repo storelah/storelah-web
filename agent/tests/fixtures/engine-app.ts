@@ -69,6 +69,8 @@ export async function makeEngineApp(tenantId: string, today: Ymd, slug = `money-
         field(tenantId, tables.commitments, "until", "date", 4),
         field(tenantId, tables.plan, "from", "date", 0),
         field(tenantId, tables.plan, "keep", "number", 1),
+        // Revision 10's Savings (RM), beside the share an app from before keeps.
+        field(tenantId, tables.plan, "save", "currency", 2),
       ]);
 
       const next = nextMonth(last, 25);

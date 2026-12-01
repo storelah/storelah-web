@@ -137,7 +137,7 @@ test("a row the trash has let go can't come back", () => {
 
 test("Undo can't land on a date that has since had a row put on it", () => {
   const gone = run(ainaCommands({ plan: [FIRST, SECOND] }), del("plan", "plan-2"));
-  const taken = run(gone, { kind: "changeKeep", from: "2026-11-25", keep: 40 });
+  const taken = run(gone, { kind: "changeSave", from: "2026-11-25", save: rm(400) });
   assert.equal(refusal(taken, restore("plan", "plan-2")), "That date already has a row.");
 
   const noRent = run(withRow(RENT_800), del("commitments", "rent-800"));

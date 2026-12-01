@@ -10,9 +10,9 @@
 // have 1 overdue item and 4 due today."; with none of those, "You're all caught up this week." in green after it. It
 // is on Home too, above the week, where a count opens the app page with its set shown (store.ts handOff).
 //
-// With nothing to say, centred: where to start ("Start by creating your first to-do" while the lists hold none at all,
-// else "Nothing coming up"), "Speak into the app", and the speak button's wave in grey (`.tdempty`). Never on a
-// template's phone.
+// With nothing to say (revision 10, board round 75b): nothing at all while the lists hold no to-dos (the day under the
+// week says it once, with its action), else one plain line, "Nothing coming up". Revision 2's centred "Start by
+// creating your first to-do", "Speak into the app" and wave are gone. Never on a template's phone.
 import { useContext, useRef } from "react";
 import { StyleSheet, View } from "react-native";
 
@@ -22,16 +22,15 @@ import { dueSaid } from "@storelah/shared/render/due-sentence";
 import { useAppBundle } from "@/lib/api/queries/apps";
 import { useGlance, useGlanceOpen } from "@/renderer/glance";
 import { Text } from "@/ui/Text";
-import { COLORS, FONTS, SECONDARY_TEXT, useLook } from "@/ui/tokens";
+import { COLORS, useLook } from "@/ui/tokens";
 
 import { useBound, useTree, type BlockProps } from "./bind";
 import { setLeft, setsIn, useForgetKept, useKept, useSetShown, type SetSpec } from "./sets";
-import { WaveGlyph } from "./icons";
 import { toneColor } from "./look";
 import { TreeScrollContext } from "./scroll";
 import { handOff, stateKey } from "./store";
 import { Chip, SENTENCE_PLAIN } from "./sentence";
-import { readName } from "./todo";
+import { useAnyRows } from "./todo";
 
 /** The summary's own space: 4 above and below it, and the week card 20 under it (`.tdsum`, `.abody`'s gap). */
 const ABOVE = 4;
@@ -78,6 +77,7 @@ function DueSummary({ node, home }: BlockProps & { home: boolean }) {
     shown,
     ahead,
   );
+  const any = useAnyRows(specs.flatMap((s) => s.lists.map((l) => l.rows)));
 
   const pick = (set: SetSpec) => {
     // On Home, a count opens the app page with its set shown, the page's own copy of the state handed over.
@@ -95,21 +95,11 @@ function DueSummary({ node, home }: BlockProps & { home: boolean }) {
   };
 
   if (said.empty) {
-    // Whether the lists hold any to-do at all, done or undated: what Data counts.
-    const reads = (config.reads ?? {}) as Record<string, { table?: string }>;
-    const tables = new Set(
-      setsIn(node).flatMap((s) => s.lists.map((l) => reads[readName(l.rows)]?.table ?? config.collection)),
-    );
-    const any = (bundle?.collections ?? []).some((c) => tables.has(c.key) && (c.recordCount ?? 0) > 0);
+    // No to-dos at all: no summary. Some, none coming up: one plain line.
+    if (!any) return null;
     return (
-      <View style={styles.empty} testID={`${node.id}-empty`}>
-        <Text style={styles.emptyLine} accessibilityRole="header">
-          {any ? String(node.clear) : String(node.empty)}
-        </Text>
-        <Text style={styles.hint}>{String(node.hint)}</Text>
-        <View style={styles.wave} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-          <WaveGlyph color={COLORS.ink3} />
-        </View>
+      <View style={styles.sentence} testID={`${node.id}-empty`}>
+        <Text style={styles.words}>{String(node.clear)}</Text>
       </View>
     );
   }
@@ -182,16 +172,4 @@ const styles = StyleSheet.create({
   },
   // Board v93 (`#display p.tdsum`): the words Regular, the counts SemiBold on the soft grey, the picked one underlined.
   words: { ...SENTENCE_PLAIN, color: COLORS.ink },
-  // `.tdempty`: 8 above, 16 at the sides, 4 under, centred; then the week 20 under it.
-  empty: { alignItems: "center", paddingTop: 8, paddingHorizontal: 16, paddingBottom: 4, marginBottom: BELOW - 4 },
-  emptyLine: { fontFamily: FONTS.semibold, fontSize: 20, lineHeight: 26, color: COLORS.ink, textAlign: "center" },
-  hint: {
-    marginTop: 4,
-    fontFamily: FONTS.regular,
-    fontSize: 16,
-    lineHeight: 22,
-    color: SECONDARY_TEXT,
-    textAlign: "center",
-  },
-  wave: { marginTop: 12 },
 });

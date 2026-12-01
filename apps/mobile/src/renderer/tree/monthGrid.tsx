@@ -18,7 +18,7 @@ import { CapTextScale, Text } from "@/ui/Text";
 import { COLORS, FONTS, SECONDARY_TEXT, useCalendarInk } from "@/ui/tokens";
 
 import { useBound, useStateValue, useTree, type BlockProps } from "./bind";
-import { CalendarGrid, CalendarKey, markOf, WeekdayRow, type CellSpec } from "./calendarGrid";
+import { CalendarGrid, CalendarKey, WeekdayRow, type CellSpec } from "./calendarGrid";
 import { useDaySheet } from "./daySheet";
 import { listBadge, toneColor, useDayLook } from "./look";
 import { PagerStepContext } from "./pager";
@@ -84,13 +84,11 @@ function ShadedMonth({ node, shade }: BlockProps & { shade: Shade }) {
   const scope = useBound(node);
   const { config, today } = useTree();
   const ink = useCalendarInk();
-  const [stored, setPick] = useStateValue(String(node.pick));
+  const [, setPick] = useStateValue(String(node.pick));
   const [, openSheet] = useDaySheet(String(node.pick));
   const { from, to } = (scope.page ?? {}) as { from?: string; to?: string };
   if (!from || !to) return null;
   const lists = listsIn(node);
-  const picked = pickedDay(stored, String(node.pick), scope, config, null);
-  const holdsToday = today >= from && today <= to;
   const cells = monthCells(from, to).map((date): CellSpec | null => {
     if (!date) return null;
     const days = listsOn(lists, scope, date);
@@ -102,7 +100,6 @@ function ShadedMonth({ node, shade }: BlockProps & { shade: Shade }) {
       fill: step ? ink.shade[step - 1] : null,
       later: date > today,
       today: date === today,
-      mark: markOf(date, picked, today, holdsToday),
       onPress: () => {
         setPick(date);
         openSheet(date);
@@ -113,7 +110,6 @@ function ShadedMonth({ node, shade }: BlockProps & { shade: Shade }) {
         n,
         days.some((d) => d.count > 0),
       ),
-      selected: picked === date,
       testID: `date-${date}`,
     };
   });

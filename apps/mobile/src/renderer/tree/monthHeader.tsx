@@ -19,8 +19,12 @@
 // middle of ‹ › (32 pt, 8 apart, round 10 on the grey, 20 pt chevrons at 1.25), with the year of the page's end when it
 // isn't today's (`year`) and the week's Today beside it away from this week. With `views`, a switch under it, full width
 // ("Heatmap | Activity", `.cv-seg`), setting its text state. A build that doesn't know `title` draws the plain row.
-import { useContext, useRef, type ReactNode } from "react";
-import { Pressable, StyleSheet, View } from "react-native";
+// Revision 10: with a `title` (board round 78, calHeadInner), the card's title and its ⓘ lead the row in `text`'s place;
+// `text` is read with the ⓘ ("About this pay month, 25 Oct – 24 Nov") and said when the page changes. With `home`
+// (round 53, tdWeekHead), a round back-to-today icon sits left of ‹ › whenever today isn't the day in view, in place of
+// the Today chip; it brings this week back with today picked and no set shown.
+import { useContext, useEffect, useRef, type ReactNode } from "react";
+import { AccessibilityInfo, Pressable, StyleSheet, View } from "react-native";
 
 import { plainText, type BindScope } from "@storelah/shared/blocks/bind";
 import { dayMonth, monthName, yearOf } from "@storelah/shared/money/ymd";
@@ -28,15 +32,15 @@ import { withYear } from "@storelah/shared/render/calendar";
 
 import { Segmented } from "@/renderer/blocks/Segmented";
 import { Text } from "@/ui/Text";
-import { COLORS, FONTS, SECONDARY_TEXT } from "@/ui/tokens";
+import { COLORS, FONTS, SECONDARY_TEXT, useTheme } from "@/ui/tokens";
 
 import { useBound, useStateValue, useTree, type BlockProps } from "./bind";
 import { OnCardContext } from "./card";
-import { BackGlyph, ChevronDownGlyph, ChevronRightGlyph, InfoGlyph } from "./icons";
-import { DOTTED, toneColor, useDayLook } from "./look";
-import { PagerStepContext, type PagerStep } from "./pager";
+import { BackGlyph, BackToTodayGlyph, ChevronDownGlyph, ChevronRightGlyph, InfoGlyph } from "./icons";
+import { CARD_TEXT, DOTTED, toneColor, useDayLook } from "./look";
+import { PageShownContext, PagerStepContext, type PagerStep } from "./pager";
 import { useTip } from "./Tip";
-import { pickedDay } from "./todo";
+import { pickedDay, weekday } from "./todo";
 
 type Pill = { text: string; tap: unknown };
 type Key = { label: string; tone: string }[];
@@ -319,6 +323,79 @@ function TitleArrow({
   );
 }
 
+type Home = { pick: string; set?: string };
+
+/** "Sunday 15 Nov". */
+const longDay = (date: string) => `${weekday(date)} ${dayMonth(date)}`;
+
+/**
+ * Back to today (board round 53, `.wk-back`): a 32 pt circle on the grey holding a turning arrow in the app's ink, so it
+ * isn't read as the earlier-week arrow beside it. It picks today on this week and closes any set shown.
+ */
+function BackToToday({ home, pager, testID }: { home: Home; pager: PagerStep; testID: string }) {
+  const { today } = useTree();
+  const day = useDayLook();
+  const theme = useTheme();
+  const [pick, setPick] = useStateValue(home.pick);
+  const [set, setSet] = useStateValue(home.set);
+  const away = !pager.atHome || (typeof pick === "string" && pick !== today) || (typeof set === "string" && !!set);
+  if (!away) return null;
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={`Back to today, ${longDay(today)}`}
+      hitSlop={{ top: 6, bottom: 6, left: 4, right: 4 }}
+      onPress={() => {
+        if (home.set) setSet(null);
+        setPick(null);
+        if (!pager.atHome) pager.home();
+      }}
+      style={({ pressed }) => [
+        styles.backToday,
+        { backgroundColor: theme.ink.surface },
+        pressed ? styles.backTodayDown : null,
+      ]}
+      testID={testID}
+    >
+      <BackToTodayGlyph color={day.todayInk} />
+    </Pressable>
+  );
+}
+
+/** The card's title and its ⓘ in the row's lead (board round 78, `.cal-ct`): the dates are read out, not shown. */
+function TitleLead({ node, scope, title, range }: BlockProps & { scope: BindScope; title: string; range: string }) {
+  const { run, slug } = useTree();
+  const theme = useTheme();
+  const shown = useContext(PageShownContext);
+  const was = useRef(shown);
+  // The dates are no longer on show: say them when this page comes into view (the board's aria-live range).
+  useEffect(() => {
+    if (shown && !was.current && range) AccessibilityInfo.announceForAccessibility(range);
+    was.current = shown;
+  }, [shown, range]);
+  // A template's preview has no app behind it, and nothing there explains itself on tap.
+  const info = slug && Array.isArray(node.info) ? node.info : undefined;
+  return (
+    <View style={styles.titleWords}>
+      <Text style={CARD_TEXT.title} numberOfLines={1} accessibilityRole="header" testID={`${node.id}-title`}>
+        {title}
+      </Text>
+      {info ? (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={`About this pay month, ${range}`}
+          onPress={() => run(info, scope)}
+          hitSlop={6}
+          style={styles.titleInfo}
+          testID={`${node.id}-info`}
+        >
+          <InfoGlyph color={theme.ink.ink3} />
+        </Pressable>
+      ) : null}
+    </View>
+  );
+}
+
 /** The calendars' one row (v88): the title on the middle of ‹ ›, then the views' switch under it. */
 function TitleHeader({ node, scope, title }: BlockProps & { scope: BindScope; title: string }) {
   const { today } = useTree();
@@ -332,23 +409,29 @@ function TitleHeader({ node, scope, title }: BlockProps & { scope: BindScope; ti
   const options = views?.options.map((o) => ({ value: o.key, label: o.label })) ?? [];
   const keys = views?.options.map((o) => o.key) ?? [];
   const shown = typeof view === "string" && keys.includes(view) ? view : (keys[0] ?? "");
+  const home = node.home as Home | undefined;
   return (
     <View style={styles.titleHead}>
       <View style={styles.titleRow}>
-        <View style={styles.titleWords}>
-          <Text
-            style={styles.titleText}
-            numberOfLines={1}
-            accessibilityRole="header"
-            tabular
-            testID={`${node.id}-month`}
-          >
-            {words}
-          </Text>
-          {typeof node.today === "string" && pager && !pager.atHome ? (
-            <TodayButton label={node.today} onPress={pager.home} testID={`${node.id}-today`} />
-          ) : null}
-        </View>
+        {typeof node.title === "string" ? (
+          <TitleLead node={node} scope={scope} title={node.title} range={words} />
+        ) : (
+          <View style={styles.titleWords}>
+            <Text
+              style={styles.titleText}
+              numberOfLines={1}
+              accessibilityRole="header"
+              tabular
+              testID={`${node.id}-month`}
+            >
+              {words}
+            </Text>
+            {!home && typeof node.today === "string" && pager && !pager.atHome ? (
+              <TodayButton label={node.today} onPress={pager.home} testID={`${node.id}-today`} />
+            ) : null}
+          </View>
+        )}
+        {home && pager ? <BackToToday home={home} pager={pager} testID={`${node.id}-back-today`} /> : null}
         {node.arrows && pager ? (
           <View style={styles.titleArrows}>
             <TitleArrow
@@ -485,6 +568,18 @@ const styles = StyleSheet.create({
   titleRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 12, minHeight: 32 },
   titleWords: { flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", gap: 10 },
   titleText: { flexShrink: 1, fontFamily: FONTS.medium, fontSize: 14, lineHeight: 20, color: COLORS.ink },
+  // `#cal-head .info-btn`: 32, 5 over the title's line above and below.
+  titleInfo: { width: 32, height: 32, marginVertical: -5, alignItems: "center", justifyContent: "center" },
+  // `.wk-back`: 32, round, on the grey, 8 before ‹ › (`.wk-ctl`'s gap).
+  backToday: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    marginRight: -4,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  backTodayDown: { transform: [{ scale: 0.94 }] },
   titleArrows: { flexDirection: "row", gap: 8 },
   titleArrow: {
     width: 32,

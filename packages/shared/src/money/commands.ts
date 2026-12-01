@@ -27,7 +27,7 @@ import {
   andList,
   commitmentEvents,
   inEffectOn,
-  keepOn,
+  planOn,
   keptTouched,
   payMonth,
   type CommitmentRow,
@@ -98,12 +98,15 @@ export type MoneyCommand =
     }
   /** Ends set or moved with nothing else changed, which apply at once, with no date to ask for. */
   | { kind: "changeEnds"; ends: readonly CommitmentEnd[] }
-  /** `from` is a pay-month start from the next payday on: a Plan can't be backdated. */
-  | { kind: "changeKeep"; from: Ymd; keep: number }
+  /**
+   * The savings set aside each pay month, an amount in sen (revision 10: never a share). `from` is a pay-month start from
+   * the next payday on: a Plan can't be backdated.
+   */
+  | { kind: "changeSave"; from: Ymd; save: Sen }
   /** A row corrected where it stands. Every value comes, as the screen shows them all. */
   | ({ kind: "fixCommitment" } & CommitmentRow)
-  /** `from` moves a row that hasn't started. A row that has can only have its share corrected. */
-  | { kind: "fixPlan"; id: string; keep: number; from?: Ymd }
+  /** `from` moves a row that hasn't started. A row that has can only have its amount corrected. */
+  | { kind: "fixPlan"; id: string; save: Sen; from?: Ymd }
   | { kind: "deleteRow"; table: LockedTable; id: string }
   /** Undo: the row comes back from the trash as it was. */
   | { kind: "restoreRow"; table: LockedTable; id: string }
@@ -918,53 +921,58 @@ function fixCommitment(facts: CommandFacts, command: Extract<MoneyCommand, { kin
 }
 
 // ---- the Plan -------------------------------------------------------------------------------------------------------
-// What a person means to keep, by each pay month's natural date. Facts can be late; intentions can't.
+// What a person means to save each pay month, by its natural date. Facts can be late; intentions can't.
 
 const PLAN = "Plan";
+/** The most a pay month's savings can be, in sen: setup's largest salary. */
+const MAX_SAVE = 100_000 * 100;
 
-const keepProblem = (keep: number) =>
-  Number.isInteger(keep) && keep >= 0 && keep <= 100 ? null : "Pick how much to keep, from 0% to 100%.";
+const saveProblem = (save: number) =>
+  Number.isInteger(save) && save >= 0 && save <= MAX_SAVE ? null : "Enter how much to save each month.";
 
 function planStart(facts: CommandFacts, from: Ymd): Ymd | { refusal: string } {
   const start = wheelStart(facts, from);
   if (!start) return { refusal: pickAPayday(facts) };
   if (start.pm <= currentPm(facts.state, facts.today)) {
-    return { refusal: `What you keep can only change from your next payday, ${nextPayday(facts)}.` };
+    return { refusal: `Your savings can only change from your next payday, ${nextPayday(facts)}.` };
   }
   return start.natural;
 }
 
-function changeKeep(facts: CommandFacts, command: Extract<MoneyCommand, { kind: "changeKeep" }>, actor: Actor) {
-  const { keep } = command;
-  const problem = keepProblem(keep);
+/** A Plan row with this amount: a row from before revision 10 drops its share as it takes one. */
+const withSave = (row: PlanRow, save: Sen): PlanRow => ({ id: row.id, from: row.from, save });
+
+function changeSave(facts: CommandFacts, command: Extract<MoneyCommand, { kind: "changeSave" }>, actor: Actor) {
+  const { save } = command;
+  const problem = saveProblem(save);
   if (problem) return refuse(problem);
   const from = planStart(facts, command.from);
   if (typeof from !== "string") return refuse(from.refusal);
-  if (keepOn(facts.plan, from) === keep) return settle(facts, draftOf(facts), actor, PLAN);
+  if (planOn(facts.plan, from)?.save === save) return settle(facts, draftOf(facts), actor, PLAN);
   const here = facts.plan.some((row) => row.from === from);
   const plan = here
-    ? facts.plan.map((row) => (row.from === from ? { ...row, keep } : row))
-    : [...facts.plan, { id: `plan:${from}`, from, keep }];
+    ? facts.plan.map((row) => (row.from === from ? withSave(row, save) : row))
+    : [...facts.plan, { id: `plan:${from}`, from, save }];
   return settle(facts, { ...draftOf(facts), plan }, actor, PLAN);
 }
 
 function fixPlan(facts: CommandFacts, command: Extract<MoneyCommand, { kind: "fixPlan" }>, actor: Actor) {
-  const { id, keep } = command;
+  const { id, save } = command;
   const row = facts.plan.find((candidate) => candidate.id === id);
   if (!row) return refuse(ROW_GONE);
-  const problem = keepProblem(keep);
+  const problem = saveProblem(save);
   if (problem) return refuse(problem);
 
   const shown = shownOf(facts.state, row.from);
   if (!command.from || command.from === row.from || command.from === shown) {
-    const plan = facts.plan.map((other) => (other === row ? { ...other, keep } : other));
+    const plan = facts.plan.map((other) => (other === row ? withSave(other, save) : other));
     return settle(facts, { ...draftOf(facts), plan }, actor, PLAN);
   }
-  if (shown <= facts.today) return refuse("That row has started, so only its share can change.");
+  if (shown <= facts.today) return refuse("That row has started, so only its amount can change.");
   const from = planStart(facts, command.from);
   if (typeof from !== "string") return refuse(from.refusal);
   if (facts.plan.some((other) => other !== row && other.from === from)) return refuse(DATE_TAKEN);
-  const plan = facts.plan.map((other) => (other === row ? { ...other, keep, from } : other));
+  const plan = facts.plan.map((other) => (other === row ? { ...withSave(other, save), from } : other));
   return settle(facts, { ...draftOf(facts), state: forgetAnchor(facts.state, planRef(id)), plan }, actor, PLAN);
 }
 
@@ -1145,8 +1153,8 @@ function commandResult(facts: CommandFacts, command: MoneyCommand, actor: Actor)
       return changeCommitments(facts, command, actor);
     case "changeEnds":
       return changeEnds(facts, command, actor);
-    case "changeKeep":
-      return changeKeep(facts, command, actor);
+    case "changeSave":
+      return changeSave(facts, command, actor);
     case "fixCommitment":
       return fixCommitment(facts, command, actor);
     case "fixPlan":
@@ -1281,7 +1289,7 @@ export function postDue(facts: CommandFacts, sourceId: string): MoneyEffects | n
 export type ChangeDraft =
   | Omit<Extract<MoneyCommand, { kind: "newAmount" }>, "from">
   | Omit<Extract<MoneyCommand, { kind: "changeCommitments" }>, "from">
-  | Omit<Extract<MoneyCommand, { kind: "changeKeep" }>, "from">
+  | Omit<Extract<MoneyCommand, { kind: "changeSave" }>, "from">
   | Omit<Extract<MoneyCommand, { kind: "fixPlan" }>, "from">;
 
 export type ChangePreview = {
@@ -1385,26 +1393,30 @@ function commitmentParts(
   return { from: shown, tally, until: until.join(" "), already, money: false };
 }
 
-/** The Plan as it would read with this share on the date, shown even when that date already has a row. */
-function keepParts(
+/** The Plan as it would read with this amount on the date, shown even when that date already has a row. */
+function saveParts(
   facts: CommandFacts,
-  draft: Extract<ChangeDraft, { kind: "changeKeep" | "fixPlan" }>,
+  draft: Extract<ChangeDraft, { kind: "changeSave" | "fixPlan" }>,
   natural: Ymd,
   shown: Ymd,
+  pm: number,
 ): PreviewParts {
-  const { keep } = draft;
+  const { save } = draft;
+  const say = senWriters(facts.state.currency);
   const id = draft.kind === "fixPlan" ? draft.id : planRef(natural);
   const fixing = draft.kind === "fixPlan" ? facts.plan.find((row) => row.id === draft.id) : null;
   const others = facts.plan.filter((row) => row !== fixing);
   const later = [...others].sort(byFrom).find((row) => row.from > natural);
-  const planned = keepOn(facts.plan, natural);
+  // What is planned there now, as that pay month counts it: a row from before revision 10 by its share.
+  const planned = payMonth(facts, pm).keepAmount;
+  const laterWords = later ? (typeof later.save === "number" ? say.whole(later.save) : "the next plan") : "";
   return {
     from: shown,
-    tally: fixing?.keep === keep ? [] : [{ label: "Keep", value: `${planned}% → ${keep}%` }],
-    until: later ? `Until ${dayMonth(shownOf(facts.state, later.from))}, when ${later.keep}% starts.` : "",
-    already: draft.kind === "changeKeep" && planned === keep ? `Already ${keep}% on this date` : null,
+    tally: fixing?.save === save ? [] : [{ label: "Savings", value: `${say.whole(planned)} → ${say.whole(save)}` }],
+    until: later ? `Until ${dayMonth(shownOf(facts.state, later.from))}, when ${laterWords} starts.` : "",
+    already: draft.kind === "changeSave" && planOn(facts.plan, natural)?.save === save ? `Already ${say.whole(save)} on this date` : null,
     money: false,
-    after: { ...facts, plan: [...others.filter((row) => row.from !== natural), { id, from: natural, keep }] },
+    after: { ...facts, plan: [...others.filter((row) => row.from !== natural), { id, from: natural, save }] },
   };
 }
 
@@ -1424,7 +1436,7 @@ export function previewChange(facts: CommandFacts, draft: ChangeDraft, pm: numbe
       ? amountParts(facts, draft, natural, shown)
       : draft.kind === "changeCommitments"
         ? commitmentParts(facts, draft, shown)
-        : keepParts(facts, draft, natural, shown);
+        : saveParts(facts, draft, natural, shown, pm);
   const result = applyCommand(facts, { ...draft, from: parts.from } as MoneyCommand, "person");
   // Already so on this date, Save is off, so the figures don't move.
   const saved = result.ok && !parts.already ? applyEffects(facts, result.effects) : facts;
@@ -1447,7 +1459,7 @@ export function previewChange(facts: CommandFacts, draft: ChangeDraft, pm: numbe
     perDay: wholePerDay(now),
     perDayWas: wholePerDay(now) === wholePerDay(was) ? null : wholePerDay(was),
     perDayLabel: pm <= current ? "a day now" : `a day from ${dayMonth(parts.from)}`,
-    tip: `${dayMonth(now.from)} – ${dayMonth(now.to)}, ${now.length} days\n${figure}, keep ${now.keepPct}%`,
+    tip: `${dayMonth(now.from)} – ${dayMonth(now.to)}, ${now.length} days\n${figure}, savings ${say.whole(now.keepAmount)}`,
     until: parts.until,
     past: refusal ?? parts.already ?? (gone.length ? `Kept in ${andList(gone)} changes too.` : ""),
     same: refusal !== null || parts.already !== null,

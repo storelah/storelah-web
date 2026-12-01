@@ -179,23 +179,31 @@ What a person pays for day to day, one entry at a time, on top of commitments. I
 repeats by itself, which is what separates it from a commitment.
 _Avoid_: Expense, cost, transaction
 
-**Savings share**:
-The percentage of what is left after commitments that a person puts aside before spending ("save 40%").
-_Avoid_: Savings rate (that is a share of the whole salary), savings goal
+**Savings**:
+The set amount a person puts aside each pay month from what is left after commitments ("save RM 254 a month"), kept in
+the Plan. It is never asked or offered as a percentage; a share of what is left is only ever said beside it. In the pay
+month under way, Savings is that amount less whatever spending past free to spend has eaten ("RM 120 of 200").
+_Avoid_: Keep, savings share, savings rate, savings goal
 
 **Kept**:
-What is left of a pay month's money after its commitments and spending; the savings share is the least a person aims
-to keep by the next payday.
+What a finished pay month's money in came to after its commitments and spending, said beside what the Plan was
+("Plan was RM 254"); "Overspent" when it is below nothing. Only a finished pay month has a Kept: the one under way has
+Still free to spend and Savings.
 _Avoid_: Left, saved, balance, leftover
 
 **Free to spend**:
-What is left of the money in after the pay month's commitments and the savings share: the most a person can spend in
-the pay month.
+What is left of the money in after the pay month's commitments and the savings: the most a person can spend in the pay
+month.
 _Avoid_: Budget, disposable income, balance, allowance
 
+**Still free to spend**:
+In the pay month under way, free to spend less what has been spent so far, never below nothing.
+_Avoid_: Left, remaining, balance
+
 **Plan**:
-The savings share a person means to keep, kept as rows in its own table; each row counts from its From date until the
-next row starts, and a row cannot be backdated. Salary is not part of the Plan.
+The savings a person means to put aside each pay month, as amounts kept as rows in its own table; each row counts from
+its From date until the next row starts, and a row cannot be backdated. Salary is not part of the Plan. (A row from
+before the amounts held a share in percent until the release gave it the amount that share came to.)
 _Avoid_: Settings, config, threshold, goal (in anything a person reads)
 
 **Money in**:
@@ -230,6 +238,9 @@ ends in, so 28 Jun to 27 Jul is July. Money in, commitments and spending all cou
 When pay lands on a different day, a person can move that one pay month's start, which moves its Salary row with it and
 leaves the payday as it was.
 _Avoid_: Month (when the dates matter), pay cycle, billing cycle
+
+Daily spending's key says "Last month" for the pay month before the one on show: its bars on the days still to come are
+what that pay month spent on the same day, counted from payday.
 
 **Daily limit**:
 What is left of free to spend divided by the days to the next payday, worked out again each morning, so overspending

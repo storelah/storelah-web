@@ -146,12 +146,15 @@ const SpecCollection = closed({
   data: opt(CollectionData),
 });
 
-/** The engine's own table names, and the columns src/lib/money/store.ts reads from each. */
+/**
+ * The engine's own table names, and the columns src/lib/money/store.ts reads from each. The Plan's is its amount saved
+ * each pay month (revision 10); an app from before also keeps its `keep` share, which the store reads until upgraded.
+ */
 export const ENGINE_COLUMNS = {
   spending: ["amount"],
   moneyIn: ["source", "amount", "date"],
   commitments: ["what", "amount", "day", "from", "until"],
-  plan: ["from", "keep"],
+  plan: ["from", "save"],
 } as const;
 
 const EngineSchema = closed({
@@ -174,7 +177,7 @@ const StepChange = closed({ title: opt(Text(120)), sub: opt(Text(160)), hint: op
 const asked = { id: Key, title: Text(120), sub: opt(Text(160)), hint: opt(Text(160)), change: opt(StepChange) };
 
 /** The step kinds: screens the apps ship. Their content is config. */
-export const STEP_KINDS = ["money", "dayWheel", "list", "percent", "summary"] as const;
+export const STEP_KINDS = ["money", "dayWheel", "list", "percent", "save", "summary"] as const;
 export type StepKind = (typeof STEP_KINDS)[number];
 
 const StepSchema = Type.Union([
@@ -202,6 +205,19 @@ const StepSchema = Type.Union([
     options: Type.Array(Type.Integer({ minimum: 0, maximum: 100 }), { minItems: 1, maxItems: 6 }),
     default: Type.Integer({ minimum: 0, maximum: 100 }),
     labels: opt(Type.Array(Text(20), { minItems: 2, maxItems: 2 })),
+  }),
+  /**
+   * Revision 10 (board SCREENS.save, the founder's savings model): how much to save each month, an amount from what is
+   * left after commitments (`left`, a reference), picked from ready amounts, each `shares` of it rounded to its leading
+   * digit (RM 1,270: 100, 300, 500, 800), or typed as another; a live line under it says its share and what is left to
+   * spend. Never a percentage to pick.
+   */
+  closed({
+    ...asked,
+    kind: Type.Literal("save"),
+    answer: Key,
+    left: Ref,
+    shares: Type.Array(Type.Number({ exclusiveMinimum: 0, maximum: 1 }), { minItems: 1, maxItems: 6 }),
   }),
   closed({
     id: Key,
@@ -466,6 +482,7 @@ function leastAnswer(step: AnswerStep | undefined): number | undefined {
   if (!step) return undefined;
   if (step.kind === "money") return step.min;
   if (step.kind === "percent") return step.default;
+  if (step.kind === "save") return 0;
   if (step.kind === "dayWheel") return 1;
   return undefined;
 }

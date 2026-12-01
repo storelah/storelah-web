@@ -22,6 +22,9 @@ const PAST = { value: "$page.key", op: "lt", than: "$now.key" };
 const THIS = { value: "$page.key", op: "eq", than: "$now.key" };
 const LATER = { value: "$page.key", op: "gt", than: "$now.key" };
 
+/** Whether the pay month's savings are a share of anything: none when nothing is left after commitments. */
+const HAS_SHARE = { value: "$page.keepPct", op: "gt", than: 0 };
+
 /** A pay month's dates, short in its chip ("25 Oct – 24 Nov", board v93: no ordinals), in full when read out. */
 const PM_DATES = "{page.from|dayMonth} – {page.to|dayMonth}";
 const PM_DATES_SAID = "{page.from|ordinalMonth} to {page.to|ordinalMonth}, change the start";
@@ -46,7 +49,8 @@ export const PAY_MONTH = {
     summary: { figure: "$now.daysLeft", format: "days", caption: "to payday" },
     values: { now: "money.today", page: "money.payMonth" },
     state: {
-      info: { type: "bool", default: false },
+      // Shared (revision 10): Calendar's ⓘ opens this sheet too (board round 78, calHeadInner's `pm-info`).
+      info: { type: "bool", default: false, shared: true },
       pm: { type: "period", default: "current", shared: true },
       calDay: { type: "date", default: null, shared: true },
       showIncome: { type: "bool", default: false, shared: true },
@@ -98,13 +102,15 @@ export const PAY_MONTH = {
                   b: "keyRows",
                   id: "rows",
                   rows: [
-                    { label: "Money in", note: "Salary and anything extra", value: "$page.moneyIn", format: "rm", hiddenUnless: "showIncome", eye: true, if: { not: LATER } },
+                    { label: "Money in", note: "Salary and additional income", value: "$page.moneyIn", format: "rm", hiddenUnless: "showIncome", eye: true, if: { not: LATER } },
                     { label: "Money in", note: "Expected on payday", value: "$page.moneyIn", format: "rm", hiddenUnless: "showIncome", eye: true, if: LATER },
                     { label: "Commitments", note: "Leave on their own dates", value: "$page.commitments", format: "rmShort" },
                     { label: "Spent", note: "In {page.name}", value: "$page.spent", format: "rmShort", if: PAST },
                     { label: "Spent", note: "So far this pay month", value: "$page.spent", format: "rmShort", if: THIS },
                     { label: "Spent", note: "Nothing yet", value: "$page.spent", format: "rmShort", if: LATER },
-                    { label: "Saving planned", note: "{page.keepPct}% of what's left after commitments", value: "$page.keepAmount", format: "rmShort" },
+                    // Board SHEETS.pm (v88, round 75b): with nothing left after commitments, no share to name.
+                    { label: "Planned savings", note: "{page.keepPct}% of what's left after commitments", value: "$page.keepAmount", format: "rmShort", if: HAS_SHARE },
+                    { label: "Planned savings", note: "Your plan", value: "$page.keepAmount", format: "rmShort", if: { not: HAS_SHARE } },
                   ],
                 },
                 {
@@ -211,22 +217,26 @@ export const DAILY_SPENDING = {
           kids: [{ b: "lines", id: "whyLines", lines: WHY_LINES, style: "sentence" }],
           fallback: { b: "reveal", id: "reveal", open: "$state.why", kids: [{ b: "lines", id: "whyInline", lines: WHY_LINES }] },
         },
-        { b: "figure", id: "rate", value: "$now.limit", format: "rm", was: "$now.perDay", overIf: "$now.pastIt", caption: "a day" },
+        // Below plan, underlined in yellow (revision 10, board round 77); past it, red.
+        { b: "figure", id: "rate", value: "$now.limit", format: "rm", was: "$now.perDay", overIf: "$now.pastIt", warnIf: "$now.cutDown", caption: "a day" },
         {
           b: "pager",
           id: "months",
           kids: [
+            // Revision 10 (board rounds 76 and 77, fcA2): spent bars, then last pay month's on the days still to come,
+            // hatched; the plan a day dotted across; commitments as dots under the bars; no sentence under it.
             {
               b: "dayColumns",
               id: "chart",
               days: "$page.days",
-              zone: "$page.perDay",
-              forecast: "$page.forecast",
+              plan: "$page.perDay",
+              last: true,
+              commits: true,
               caption: "Spent each day since payday",
               pastCaption: "Spent each day in {page.name}",
-              futureCaption: "Forecast for {page.name}",
-              legend: { actual: "Actual", forecast: "Forecast" },
-              tips: { today: "today", actual: "Actual", forecast: "Forecast", later: "To stay on track" },
+              futureCaption: "Compared with last month",
+              key: { spent: "Spent", last: "Last month", plan: "Plan a day", commit: "Commitment" },
+              tips: { today: "today", last: "Last month" },
             },
           ],
         },
@@ -257,6 +267,8 @@ export const CALENDAR = {
       pm: { type: "period", default: "current", shared: true },
       calDay: { type: "date", default: null, shared: true },
       showIncome: { type: "bool", default: false, shared: true },
+      // The pay month's sheet, which the title's ⓘ opens (PAY_MONTH draws it).
+      info: { type: "bool", default: false, shared: true },
       // The calendar's view: back to the Heatmap each time the page opens (a text state, as resetPeriods clears them).
       calView: { type: "text", default: "heat" },
     },
@@ -273,10 +285,14 @@ export const CALENDAR = {
               b: "stack",
               id: "month",
               kids: [
-                // `.wk-head`: the pay month's dates, ‹ ›, then the switch (`.cv-seg`). An older build draws `text` and ‹ ›.
+                // `.wk-head` (board round 78, calHeadInner): "Calendar" and its ⓘ, which opens the pay month's sheet, ‹ ›
+                // on the same row, then the switch (`.cv-seg`). The dates are read out, not shown. An older build draws
+                // `text` and ‹ ›.
                 {
                   b: "monthHeader",
                   id: "head",
+                  title: "Calendar",
+                  info: [{ do: "set", state: "info", to: true }],
                   text: "{page.from|dayMonth} – {page.to|dayMonth}",
                   size: "title",
                   year: true,
@@ -299,7 +315,8 @@ export const CALENDAR = {
                   marks: true,
                   weekdays: "plain",
                   view: "calView",
-                  heat: { per: "$page.perDay", steps: [0.5, 1], label: "Spent of daily plan:", words: ["Under half", "Half to full", "Over plan"] },
+                  // Revision 10 (board round 78, heatKey): the key in percentages of the steps; `words` for an older build.
+                  heat: { per: "$page.perDay", steps: [0.5, 1], label: "Spent of daily plan:", words: ["Under half", "Half to full", "Over plan"], percent: true },
                   key: [
                     { label: "Money in", tone: "in", sign: "plus" },
                     { label: "Commitments", tone: "commit", sign: "minus" },
@@ -316,7 +333,8 @@ export const CALENDAR = {
                   in: "sheet",
                   today: "Today",
                   empty: "Nothing spent",
-                  nothing: "Nothing on this day",
+                  nothing: "Nothing due",
+                  add: "Add a spend",
                   spentLabel: "Spent",
                   spentRows: { rows: "$read.bought", titleField: "item", subField: "category", valueField: "amount", tap: [{ do: "openRow", row: "$item.id" }] },
                   total: "Total spent",
@@ -334,9 +352,16 @@ export const CALENDAR = {
   },
 };
 
+/** A finished pay month's Kept, else what it overspent. */
+const KEPT = { value: "$page.kept", op: "gte", than: 0 };
+
 /**
- * Salary breakdown: the pay month on show's money in, where it went, and what was spent on (`poc.html` salaryCard). It
- * has no ‹ › of its own: it moves with the pay month.
+ * Salary breakdown: the pay month on show's money in, then where it went (`poc.html` salaryCard). It has no ‹ › of its
+ * own: it moves with the pay month. Revision 10 (board rounds 75b to 77, bkCard's "Bar and tree"): one thin bar, then
+ * the rows as a tree. The month under way splits what is left into "Still free to spend" and "Savings" ("RM 120 of
+ * 200" once spending eats into them); a later month has no Spent; a finished one says what it Kept (or Overspent), over
+ * what the plan was. Commitments open onto each by name, Spent onto its categories. An older build, which doesn't know
+ * the block, draws revision 9's bar and key rows.
  */
 export const SALARY_BREAKDOWN = {
   type: "blocks" as const,
@@ -371,28 +396,85 @@ export const SALARY_BREAKDOWN = {
               kids: [
                 { b: "hiddenAmount", id: "income", value: "$page.moneyIn", format: "rm", show: "showIncome" },
                 {
-                  b: "stackedBar",
-                  id: "bar",
-                  parts: [
-                    { label: "Commitments", value: "$page.commitments", tone: "commit" },
-                    { label: "Spent", value: "$page.spent", tone: "spend" },
-                    { label: "Kept", value: "$page.keptShown", tone: "kept" },
-                  ],
-                },
-                {
-                  b: "keyRows",
-                  id: "key",
+                  b: "breakdown",
+                  id: "tree",
+                  days: "$page.days",
+                  cats: "$read.cats",
+                  top: 4,
+                  other: "Other",
+                  shades: "spend",
                   rows: [
-                    { label: "Commitments", value: "$page.commitments", format: "rmShort", tone: "commit", detail: COMMIT_TIP },
-                    { label: "Spent", value: "$page.spent", format: "rmShort", tone: "spend", detail: SPENT_TIP },
-                    { label: "Kept", value: "$page.kept", format: "rm", tone: "kept", detail: "Aim: keep at least {page.keepAmount|rm} ({page.keepPct}%) by payday", if: THIS },
-                    { label: "Kept", value: "$page.kept", format: "rm", tone: "kept", detail: "Aim: keep at least {page.keepAmount|rm} ({page.keepPct}%)", if: { not: THIS } },
+                    { label: "Commitments", value: "$page.commitments", format: "rmShort", tone: "commit", kids: "commitments" },
+                    { label: "Spent", value: "$page.spent", format: "rmShort", tone: "spend", kids: "categories", open: true, if: { not: LATER } },
+                    { label: "Still free to spend", value: "$page.stillFree", format: "rmShort", tone: "spend", hollow: true, if: THIS },
+                    { label: "Free to spend", value: "$page.stillFree", format: "rmShort", tone: "spend", hollow: true, if: LATER },
+                    { label: "Savings", value: "$page.savings", format: "rmShort", tone: "kept", of: "$page.keepAmount", overIf: "$page.savingsEaten", gone: "Savings spent", if: { not: PAST } },
+                    { label: "Kept", value: "$page.kept", format: "rmShort", tone: "kept", note: "Plan was {page.keepAmount|rmShort}", if: { all: [PAST, KEPT] } },
+                    { label: "Overspent", value: "$page.kept", format: "rmShort", abs: true, tone: "kept", overIf: { not: KEPT }, bar: false, note: "Plan was {page.keepAmount|rmShort}", if: { all: [PAST, { not: KEPT }] } },
                   ],
+                  fallback: {
+                    b: "stack",
+                    id: "old",
+                    kids: [
+                      {
+                        b: "stackedBar",
+                        id: "bar",
+                        parts: [
+                          { label: "Commitments", value: "$page.commitments", tone: "commit" },
+                          { label: "Spent", value: "$page.spent", tone: "spend" },
+                          { label: "Kept", value: "$page.keptShown", tone: "kept" },
+                        ],
+                      },
+                      {
+                        b: "keyRows",
+                        id: "key",
+                        rows: [
+                          { label: "Commitments", value: "$page.commitments", format: "rmShort", tone: "commit", detail: COMMIT_TIP },
+                          { label: "Spent", value: "$page.spent", format: "rmShort", tone: "spend", detail: SPENT_TIP },
+                          { label: "Kept", value: "$page.kept", format: "rm", tone: "kept", detail: "Planned savings {page.keepAmount|rm}" },
+                        ],
+                      },
+                    ],
+                  },
                 },
-                { b: "ring", id: "ring", series: "$read.cats", center: "Spent on", shades: "spend" },
               ],
             },
           ],
+        },
+      ],
+    },
+  },
+};
+
+/**
+ * Spending breakdown (revision 10, board rounds 76 and 77, spendCard): what the pay month on show was spent on, as a
+ * ring with each category's row under it; "Nothing spent yet" with none. It moves with the pay month, as Salary
+ * breakdown does, and was the ring under that card's rule until revision 9.
+ */
+export const SPENDING_BREAKDOWN = {
+  type: "blocks" as const,
+  version: 1,
+  title: "Spending breakdown",
+  config: {
+    key: "spending_breakdown",
+    collection: "expenses",
+    summary: { figure: "$now.spent", format: "rmShort", caption: "spent this pay month" },
+    values: { now: "money.today", page: "money.payMonth" },
+    reads: {
+      cats: { table: "expenses", kind: "series", aggregate: "sum", field: "amount", groupBy: { field: "category", bucket: "value" }, period: { by: "payMonth", offset: "page" } },
+    },
+    state: { pm: { type: "period", default: "current", shared: true } },
+    pages: { by: "payMonth", state: "pm", from: "first", to: 6 },
+    tree: {
+      b: "card",
+      id: "card",
+      kids: [
+        { b: "title", id: "title", text: "Spending breakdown" },
+        {
+          b: "pager",
+          id: "months",
+          swipe: false,
+          kids: [{ b: "ring", id: "ring", series: "$read.cats", center: "Spent on", shades: "spend", empty: "Nothing spent yet" }],
         },
       ],
     },
@@ -465,7 +547,13 @@ export const EXPENSES_V2: TemplateSpec = {
   // 9: board v93's pay month sentence (rounds 52 and 61 to 65): "This pay month [25 Oct – 24 Nov] you've spent
   // [RM 806]", "You're on track", no ordinals and no full stops; and no Today card (round 51: Home's poster says it).
   // An older build draws the same blocks.
-  revision: 9,
+  // 10: the Plan in ringgit (the founder's savings model): setup's "How much do you want to save?", Plan's Savings
+  // column and "Planned savings" to change it; templates:upgrade gives each row from before its amount. And board v103
+  // (rounds 75b to 79): Daily spending's last pay month bars, plan line, commitment dots and key, and its
+  // figure underlined below plan; Calendar titled, its ⓘ opening the pay month's sheet, the heatmap's key in
+  // percentages and the day sheet's empty days; Salary breakdown's bar and tree (`breakdown`, catalogue 6, with
+  // revision 9's blocks as its fallback); Spending breakdown a card of its own; the pay month sheet's words.
+  revision: 10,
   layout: {
     fixed: true,
     home: { entries: { table: "expenses", title: "item", value: [{ field: "amount" }], day: "date" }, card: EXPENSES_CARD },
@@ -547,16 +635,18 @@ export const EXPENSES_V2: TemplateSpec = {
         lockedAction: "change",
       },
     },
+    // Revision 10 (the founder's savings model, board SCREENS.save): an amount saved each pay month, never a share. An
+    // app from before keeps its `keep` column, stored and shown nowhere; templates:upgrade gives each row its amount.
     {
       key: "plan",
       label: "Plan",
-      description: "How much of what's left to keep, from a pay month on.",
+      description: "How much to save each month, from a pay month on.",
       fields: [
         { key: "from", label: "From", type: "date", description: "The pay month it starts in", options: now },
-        { key: "keep", label: "Keep", type: "number", description: "The share of what's left to keep, in percent", options: { unit: "%" } },
+        { key: "save", label: "Savings", type: "currency", description: "How much is saved each month, in ringgit", options: myr },
       ],
       write: "locked",
-      data: { sort: [{ by: "from", dir: "desc" }], columns: [{ computed: "shown_from", label: "From" }, { computed: "until", label: "Until" }, { field: "keep" }], lockedAction: "change" },
+      data: { sort: [{ by: "from", dir: "desc" }], columns: [{ computed: "shown_from", label: "From" }, { computed: "until", label: "Until" }, { field: "save", label: "Savings (RM)" }], lockedAction: "change" },
     },
   ],
   engine: {
@@ -566,11 +656,17 @@ export const EXPENSES_V2: TemplateSpec = {
     repeats: [{ name: "Salary", amount: "$answers.salary", day: "$answers.payday", startsPayMonth: true }],
   },
   setup: {
-    values: { left: { op: "sub", a: "$answers.salary", b: "$answers.commitments.sum" } },
-    checks: [{ value: "$values.left", op: "gt", than: 0, step: "commits", message: "Your commitments come to more than your salary." }],
+    values: {
+      left: { op: "sub", a: "$answers.salary", b: "$answers.commitments.sum" },
+      toSpend: { op: "sub", a: "$values.left", b: "$answers.save" },
+    },
+    checks: [
+      { value: "$values.left", op: "gt", than: 0, step: "commits", message: "Your commitments come to more than your salary." },
+      { value: "$values.toSpend", op: "gte", than: 0, step: "save", message: "More than what's left after commitments." },
+    ],
     writes: [
       { table: "commitments", rows: "$answers.commitments", with: { from: "$engine.firstStart" } },
-      { table: "plan", row: { from: "$engine.firstStart", keep: "$answers.keep" } },
+      { table: "plan", row: { from: "$engine.firstStart", save: "$answers.save" } },
     ],
     steps: [
       { id: "salary", kind: "money", answer: "salary", title: "What's your salary?", sub: "What lands in your account each month.", hint: "After EPF and tax.", min: 500, max: 100000, currency: { answer: "currency", choices: [...CURRENCY_CODES], default: DEFAULT_CURRENCY } },
@@ -586,7 +682,8 @@ export const EXPENSES_V2: TemplateSpec = {
         tally: { from: "$answers.salary", firstLabel: "Salary", label: "Left", shortLabel: "Short by" },
         change: { tallyFrom: "$money.next.in", firstLabel: "Money in", allowShort: true },
       },
-      { id: "keep", kind: "percent", answer: "keep", title: "How much of the {values.left|rm} do you want to keep?", options: [10, 20, 30, 40], default: 20, labels: ["Keep", "Spend"] },
+      // Board SCREENS.save: ready amounts of about a tenth, a quarter, two fifths and three fifths of what's left.
+      { id: "save", kind: "save", answer: "save", title: "How much do you want to save?", sub: "Each month, from the {values.left|rm} left after commitments.", left: "$values.left", shares: [0.1, 0.25, 0.4, 0.6] },
       // "Your numbers" (`poc.html` v69 SCREENS.summary): each month's salary as one bar, this pay month in words, the rate.
       {
         id: "ready",
@@ -611,7 +708,7 @@ export const EXPENSES_V2: TemplateSpec = {
       { title: "Extra money, just once", sub: "A side job, a bonus", opens: "addMoney" },
       { title: "Money every month", sub: "{money.sourcesLine}", opens: "sources" },
       { title: "My commitments", sub: "{now.commitments|rm} a month", path: ["commits", "when"] },
-      { title: "How much I keep", sub: "{now.keepPct}% of what's left", path: ["keep", "when"] },
+      { title: "Planned savings", sub: "{now.keepAmount|rm} a month", path: ["save", "when"] },
     ],
   },
   // Board round 51: the Today card is gone from the app page, as the poster on Home says what's left today.
@@ -620,6 +717,7 @@ export const EXPENSES_V2: TemplateSpec = {
     DAILY_SPENDING,
     CALENDAR,
     SALARY_BREAKDOWN,
+    SPENDING_BREAKDOWN,
     { type: "form", version: 1, title: "Add a spend", config: { collection: "expenses", submitLabel: "Add spend" } },
     { type: "form", version: 1, title: "Add additional income", config: { collection: "income", submitLabel: "Add additional income" } },
   ],

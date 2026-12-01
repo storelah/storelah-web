@@ -1628,3 +1628,14 @@ export function useThemedStyles<T>(make: (theme: ThemeLook) => T): T {
 export function ThemeInkProvider({ children }: { children: ReactNode }) {
   return createElement(InkContext.Provider, { value: useTheme().ink }, children);
 }
+
+// v102 port: b1
+
+/**
+ * Salary breakdown's bar and tree (renderer/tree/breakdown.tsx, board v103 `--cal-commit` and `--cal-kept` under round
+ * 57's look "C"): commitments in slate, savings in the palest cyan; spending takes the chart's colour.
+ */
+export const BREAKDOWN: Schemed<{ commit: string; kept: string }> = {
+  light: { commit: "#5b6472", kept: "#90e0ef" },
+  dark: { commit: "#a1a1aa", kept: "#0077b6" },
+};

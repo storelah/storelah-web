@@ -64,6 +64,18 @@ export function heatWords(spent: number, perDay: number): string {
   return perDay > 0 ? `${Math.round((spent / perDay) * 100)}% of the daily plan` : "over the daily plan";
 }
 
+const pct = (x: number) => `${Math.round(x * 100)}%`;
+
+/**
+ * The Heatmap key's words for its two steps, in percentages of the daily plan (board round 78, heatKey): "< 50%",
+ * "50–100%", "> 100%" for 0.5 and 1.
+ */
+export const heatKeyWords = (steps: readonly [number, number] | readonly number[]): [string, string, string] => [
+  `< ${pct(steps[0])}`,
+  `${Math.round(steps[0] * 100)}–${pct(steps[1])}`,
+  `> ${pct(steps[1])}`,
+];
+
 /** To-do's month shading (`poc.html` v88 tdMonthPage, `ld1` to `ld5`): how many to-dos are left on a date, 1 to 5 or more; 0 for none. */
 export const shadeStep = (left: number): 0 | 1 | 2 | 3 | 4 | 5 => (left > 0 ? (Math.min(5, Math.floor(left)) as 1 | 2 | 3 | 4 | 5) : 0);
 

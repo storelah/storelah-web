@@ -108,6 +108,63 @@ test("a pay month's title, its forecast and what was spent a day, as its sheet a
   assert.equal(at(5).spentPerDay, 0);
 });
 
+test("a day still to come carries last pay month's spend on its same day, counted from payday (revision 10)", () => {
+  const facts = aina();
+  const nov = payMonth(facts, 4);
+  // Days so far carry none; 15 Nov is today.
+  assert.ok(nov.days.filter((d) => d.when !== "later").every((d) => d.last === null && d.lastDate === null));
+  // 16 Nov is November's day 22 (from 25 Oct): October's day 22 (from 25 Sep) is 17 Oct.
+  const day = nov.days.find((d) => d.date === "2026-11-16")!;
+  const october = payMonth(facts, 3);
+  const then = october.days[22];
+  assert.equal(then.date, "2026-10-17");
+  assert.deepEqual([day.last, day.lastDate], then.spent > 0 ? [then.spent, then.date] : [null, null]);
+  // Every day to come says October's same day, or nothing where October spent nothing.
+  nov.days.forEach((d, i) => {
+    if (d.when !== "later") return;
+    const was = october.days[i];
+    assert.deepEqual([d.last, d.lastDate], was && was.spent > 0 ? [was.spent, was.date] : [null, null], d.date);
+  });
+  // December's days compare with November's, which only knows its days up to today.
+  const dec = payMonth(facts, 5);
+  dec.days.forEach((d, i) => {
+    const was = nov.days[i];
+    const known = was && was.date <= facts.today && was.spent > 0;
+    assert.deepEqual([d.last, d.lastDate], known ? [was.spent, was.date] : [null, null], d.date);
+  });
+  // A month passed has no day to come; the first pay month has no month before.
+  assert.ok(payMonth(facts, 3).days.every((d) => d.last === null));
+  assert.ok(payMonth({ ...facts, today: "2026-06-26" }, 0).days.every((d) => d.last === null));
+});
+
+test("a first month's days before setup count as nothing for the month after (revision 10)", () => {
+  const facts = firstMonth("2026-11-15");
+  const next = payMonth({ ...facts, today: "2026-11-25" }, 1);
+  // Setup was 15 Nov: the next month's days whose same day in the first month came before it carry none.
+  const first = payMonth({ ...facts, today: "2026-11-25" }, 0);
+  next.days.forEach((d, i) => {
+    const was = first.days[i];
+    if (!was || was.date < facts.state.setupOn) assert.equal(d.last, null, d.date);
+  });
+});
+
+test("Salary breakdown's split: still free to spend and savings in the running month, eaten when spending passes free", () => {
+  const facts = aina();
+  // November: RM 3,300 in, RM 2,030 out, RM 806 spent, RM 254 planned: RM 210 still free, savings whole.
+  const nov = payMonth(facts, 4);
+  assert.deepEqual([nov.stillFree, nov.savings, nov.savingsEaten], [rm(210), rm(254), false]);
+  // A later month: nothing spent, all of free to spend still free.
+  const dec = payMonth(facts, 5);
+  assert.deepEqual([dec.stillFree, dec.savings, dec.savingsEaten], [rm(1016), rm(254), false]);
+  // A finished month splits nothing: its Kept says it.
+  const oct = payMonth(facts, 3);
+  assert.deepEqual([oct.stillFree, oct.savings, oct.savingsEaten], [0, 0, false]);
+  // Spending RM 1,200 in November eats RM 184 of the savings: nothing still free, RM 70 of 254 left.
+  const big = { ...facts, spending: [...facts.spending, { date: facts.today, amount: rm(1200 - 806) }] };
+  const eaten = payMonth(big, 4);
+  assert.deepEqual([eaten.spent, eaten.stillFree, eaten.savings, eaten.savingsEaten], [rm(1200), 0, rm(70), true]);
+});
+
 test("a first month's forecast is that morning's limit, in whole ringgit", () => {
   const facts = firstMonth("2026-11-15");
   assert.equal(payMonth(facts, 0).title, "This November");
