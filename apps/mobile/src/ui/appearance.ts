@@ -22,9 +22,14 @@ export const APPEARANCE_CHOICES: readonly { value: AppearanceChoice; label: stri
 
 const isChoice = (v: unknown): v is AppearanceChoice => v === "system" || v === "light" || v === "dark";
 
-function readStored(): AppearanceChoice {
-  const stored = kv.get("storelah:appearance");
-  return isChoice(stored) ? stored : "system";
+/** The stored choice; System when there is none, or kv can't be read as this module loads (it must never throw here). */
+export function readStored(read: () => unknown = () => kv.get("storelah:appearance")): AppearanceChoice {
+  try {
+    const stored = read();
+    return isChoice(stored) ? stored : "system";
+  } catch {
+    return "system";
+  }
 }
 
 let choice: AppearanceChoice = readStored();
@@ -49,7 +54,12 @@ export function applyAppearance(next: AppearanceChoice = choice): void {
 export function setAppearance(next: AppearanceChoice): void {
   if (next === choice) return;
   choice = next;
-  kv.set("storelah:appearance", next);
+  // Kept for the next launch when kv can; this launch follows the choice either way.
+  try {
+    kv.set("storelah:appearance", next);
+  } catch {
+    // Not kept: the next launch starts on what was stored before.
+  }
   applyAppearance(next);
   listeners.forEach((l) => l());
 }

@@ -29,10 +29,20 @@ const FONTS = {
   "GeistMono-Medium": require("../assets/fonts/GeistMono-Medium.ttf"),
 };
 
-// Settings an older build kept that nothing reads any more (lib/kv.ts).
-dropRetiredKeys();
-// Settings › Appearance, read from kv as this module loads, so the first frame is already in the chosen scheme.
-applyAppearance();
+// Settings an older build kept that nothing reads any more (lib/kv.ts). Storage that throws here must never keep the
+// root module from loading: the keys stay for the next launch.
+try {
+  dropRetiredKeys();
+} catch {
+  // Nothing to do: they are only unread leftovers.
+}
+// Settings › Appearance, read from kv as this module loads, so the first frame is already in the chosen scheme (System
+// when kv can't be read: ui/appearance.ts readStored). A system call that throws leaves the phone's own scheme.
+try {
+  applyAppearance();
+} catch {
+  // The phone's own scheme stands.
+}
 
 // Coming back to the app (from the background, not just "inactive") and a connection coming back refetch what is
 // mounted and stale (lib/api/lifecycle.ts): React Native has neither event TanStack Query listens for by default.

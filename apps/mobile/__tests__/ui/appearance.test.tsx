@@ -6,7 +6,7 @@ import { Storage } from "expo-sqlite/kv-store";
 import { Appearance } from "react-native";
 
 import { dropRetiredKeys, kv } from "@/lib/kv";
-import { applyAppearance, getAppearance, setAppearance, useAppearance, useScheme } from "@/ui/appearance";
+import { applyAppearance, getAppearance, readStored, setAppearance, useAppearance, useScheme } from "@/ui/appearance";
 import { DOCK, THEME, useSchemed, useTheme } from "@/ui/tokens";
 
 const setScheme = jest.spyOn(Appearance, "setColorScheme").mockImplementation(() => {});
@@ -57,6 +57,33 @@ describe("Appearance", () => {
 
   it("treats an unknown stored value as System", () => {
     expect(atLaunch("sepia")).toBe("system");
+  });
+
+  it("starts on System when kv throws as it loads, never failing the module", () => {
+    expect(
+      readStored(() => {
+        throw new Error("disk I/O error");
+      }),
+    ).toBe("system");
+    let choice: string | undefined;
+    jest.isolateModules(() => {
+      const store = require("expo-sqlite/kv-store") as typeof import("expo-sqlite/kv-store");
+      // Once: the store's own mock keeps working for what comes after.
+      jest.spyOn(store.Storage, "getItemSync").mockImplementationOnce(() => {
+        throw new Error("disk I/O error");
+      });
+      choice = (require("@/ui/appearance") as typeof import("@/ui/appearance")).getAppearance();
+    });
+    expect(choice).toBe("system");
+  });
+
+  it("still applies a choice kv can't keep", () => {
+    jest.spyOn(Storage, "setItemSync").mockImplementationOnce(() => {
+      throw new Error("disk full");
+    });
+    act(() => setAppearance("dark"));
+    expect(setScheme).toHaveBeenLastCalledWith("dark");
+    expect(getAppearance()).toBe("dark");
   });
 });
 
