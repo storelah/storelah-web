@@ -13,6 +13,8 @@ type KvSchema = {
   "storelah:upNextHidden": Record<string, number>;
   /** The apps Home's messages leave out ("Show items from"), by slug. */
   "storelah:upNextOff": Record<string, true>;
+  /** Settings › Appearance (ui/appearance.ts): per device, kept on sign-out. */
+  "storelah:appearance": "system" | "light" | "dark";
 };
 
 export type KvKey = keyof KvSchema;

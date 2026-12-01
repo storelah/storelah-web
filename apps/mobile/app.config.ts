@@ -33,7 +33,9 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   version: "0.1.0",
   scheme: "storelah",
   orientation: "portrait",
-  userInterfaceStyle: "light",
+  // Settings › Appearance (src/ui/appearance.ts) picks System, Light or Dark at run time; "automatic" lets System follow
+  // the phone (with "light" iOS pins the app light and Appearance.setColorScheme can't follow it).
+  userInterfaceStyle: "automatic",
   // The sphere mark from the web's src/app/icon.svg on white: opaque, as the App Store requires.
   icon: "./assets/images/icon.png",
   ios: {
@@ -108,6 +110,9 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
       "expo-splash-screen",
       {
         backgroundColor: "#ffffff",
+        // The dark page (board `--bg`). The splash shows before any JavaScript, so it follows the phone's appearance,
+        // not Settings' choice: with Light chosen on a dark phone it is dark for that moment.
+        dark: { backgroundColor: "#121214" },
         resizeMode: "contain",
         android: { image: "./assets/images/splash-android.png" },
       },

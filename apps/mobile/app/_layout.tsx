@@ -1,7 +1,6 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { useFonts } from "expo-font";
 import * as SplashScreen from "expo-splash-screen";
-import { StatusBar } from "expo-status-bar";
 import { useEffect } from "react";
 import { StyleSheet } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
@@ -14,6 +13,8 @@ import { LIFECYCLE_MUTATION_DEFAULTS, LIFECYCLE_QUERY_DEFAULTS, listenForAppLife
 import { MAX_AGE_MS, usePersistedQueryCache } from "@/lib/api/persister";
 import { SessionProvider } from "@/lib/auth/session";
 import { dropRetiredKeys } from "@/lib/kv";
+import { applyAppearance } from "@/ui/appearance";
+import { ThemeRoot } from "@/ui/ThemeRoot";
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
 
@@ -30,6 +31,8 @@ const FONTS = {
 
 // Settings an older build kept that nothing reads any more (lib/kv.ts).
 dropRetiredKeys();
+// Settings › Appearance, read from kv as this module loads, so the first frame is already in the chosen scheme.
+applyAppearance();
 
 // Coming back to the app (from the background, not just "inactive") and a connection coming back refetch what is
 // mounted and stale (lib/api/lifecycle.ts): React Native has neither event TanStack Query listens for by default.
@@ -67,8 +70,9 @@ export default function RootLayout() {
         <KeyboardProvider>
           <QueryClientProvider client={queryClient}>
             <SessionProvider>
-              <StatusBar style="dark" />
-              <RootStack />
+              <ThemeRoot>
+                <RootStack />
+              </ThemeRoot>
             </SessionProvider>
           </QueryClientProvider>
         </KeyboardProvider>
