@@ -85,6 +85,9 @@ test("the card works toward a checkpoint from the capture's real steps, and is p
   for (const stage of ["routed", "extracting", "saving"] as const) {
     assert.equal(cardStage({ state: "thinking", stage }), 2, stage);
   }
+  // Reading a held entry's closest table (filed, no app decided) is still understanding; a routed one is saving.
+  assert.equal(cardStage({ state: "thinking", stage: "extracting", stageDetail: { table: "Expenses", app: "Money" } }), 1);
+  assert.equal(cardStage({ state: "thinking", stage: "extracting", stageDetail: routedAt }), 2);
   assert.equal(cardStage({ state: "filed", stage: "saving" }), 3);
   assert.equal(cardStage({ state: "filed" }), 3);
   // Ended without a save: where it stopped.
