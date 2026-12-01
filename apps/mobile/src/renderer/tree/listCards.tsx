@@ -6,9 +6,9 @@
 // With `in: "sheet"` (revision 8, `poc.html` v88 SHEETS["td-day"], tdLines, tdFree), the date tapped opens in its sheet
 // (daySheet.tsx): one list in time order, Work's and Personal's together with no headings, timed ones first and soonest
 // first, untimed after them in their list's order (oneList); each a TodoRow's `sheet` line (todo.tsx, `.tl-row`). A
-// row opens its preview and coming back shows the sheet again. With none: the empty calendar, "You're
-// free today", "You're free tomorrow", "You're free", or for a day gone "Nothing was due"; from today on, "Add a to-do"
-// opens the add form on that date.
+// row opens its preview and coming back shows the sheet again. With none, the empty state (board round 75b): "You're
+// free today", "You're free tomorrow", "You're free", or for a day gone "Nothing was due", and "No to-dos yet" on any day
+// while there are none at all; from today on, "Add a to-do" opens the add form on that date.
 import { useContext, useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 
@@ -16,9 +16,7 @@ import { plainText, type BindScope } from "@storelah/shared/blocks/bind";
 import { colonClock } from "@storelah/shared/day-first";
 import { daysBetween } from "@storelah/shared/money/ymd";
 
-import { EmptyArt } from "@/ui/EmptyArt";
-import { Icon } from "@/ui/Icon";
-import { PressableScale } from "@/ui/Pressable";
+import { EmptyState } from "@/ui/EmptyState";
 import { Text } from "@/ui/Text";
 import { COLORS, FONTS, SECONDARY_TEXT } from "@/ui/tokens";
 
@@ -40,6 +38,7 @@ import {
   pickedDay,
   TodoRow,
   TodoRows,
+  useAnyRows,
   useReadCol,
   type ListDay,
 } from "./todo";
@@ -51,7 +50,7 @@ export function ListCardsBlock({ node }: BlockProps) {
   return <InlineLists node={node} />;
 }
 
-type Free = { today: string; tomorrow: string; later: string; past: string };
+type Free = { today: string; tomorrow: string; later: string; past: string; none?: string };
 
 /** A free day's words, by how far it is from today (`poc.html` v88 tdFree). */
 export function freeWords(day: string, today: string, free: Free): string {
@@ -82,36 +81,30 @@ function ListsInSheet({ node }: BlockProps) {
 }
 
 /**
- * A day with no to-dos (`poc.html` v88 tdFree, round 54): the empty calendar's picture over "You're free today" (or
- * tomorrow's, a later day's, "Nothing was due" for a day gone; `empty` with no `free`), and from today on "Add a to-do",
- * the add form with that date set. The day sheet's, and the day under the week's strip (`dayList` bare).
+ * A day with no to-dos (`poc.html` v88 tdFree, rounds 54 and 75b): the empty state, "You're free today" (or tomorrow's,
+ * a later day's, "Nothing was due" for a day gone; `empty` with no `free`), or `free.none` ("No to-dos yet") on any day
+ * while the lists hold none at all; and from today on "Add a to-do", the add form with that date set. The day sheet's
+ * (`sheet`, 12 above), and the day under the week's strip (`dayList` bare).
  */
-export function FreeDay({ node, day, leave }: { node: TreeNode; day: string; leave: Leave }) {
+export function FreeDay({ node, day, leave, sheet }: { node: TreeNode; day: string; leave: Leave; sheet?: boolean }) {
   const { today, addRow } = useTree();
   const colOf = useReadCol();
+  const lists = listsIn(node);
+  const any = useAnyRows(lists.map((l) => l.days));
   const free = node.free as Free | undefined;
-  const words = free ? freeWords(day, today, free) : String(node.empty ?? "");
-  const first = listsIn(node)[0];
-  const table = first ? colOf(first.days) : undefined;
+  const words = free ? (!any && free.none ? free.none : freeWords(day, today, free)) : String(node.empty ?? "");
+  const table = lists[0] ? colOf(lists[0].days) : undefined;
   const dateField = table?.fields.find((f) => f.type === "date")?.key;
   const canAdd = typeof node.add === "string" && day >= today && !!addRow && !!table && !!dateField;
   return (
-    <View style={styles.free} testID="todo-day-free">
-      <EmptyArt kind="calendar" width={112} />
-      <Text style={styles.freeWords}>{words}</Text>
-      {canAdd ? (
-        <PressableScale
-          onPress={() => leave(() => addRow?.(table.key, { [dateField]: day }))}
-          accessibilityRole="button"
-          accessibilityLabel={String(node.add)}
-          style={styles.add}
-          testID="todo-day-add"
-        >
-          <Icon name="add" size={18} tone="ink" />
-          <Text style={styles.addWords}>{String(node.add)}</Text>
-        </PressableScale>
-      ) : null}
-    </View>
+    <EmptyState
+      title={words}
+      action={
+        canAdd ? { label: String(node.add), onPress: () => leave(() => addRow?.(table.key, { [dateField]: day })) } : undefined
+      }
+      place={sheet ? "sheet" : "page"}
+      testID="todo-day-free"
+    />
   );
 }
 
@@ -123,7 +116,7 @@ function SheetLists({ node, day, scope, leave }: BlockProps & { day: string; sco
   const timeField = typeof node.timeField === "string" ? node.timeField : undefined;
   const rows = oneList(days, timeField);
   const more = moreOf(days);
-  if (!rows.length) return <FreeDay node={node} day={day} leave={leave} />;
+  if (!rows.length) return <FreeDay node={node} day={day} leave={leave} sheet />;
   return (
     <View testID="todo-day-list">
       {rows.map(({ row, list }, i) => (
@@ -258,21 +251,4 @@ const styles = StyleSheet.create({
   rows: { marginHorizontal: 14, paddingBottom: 2, borderTopWidth: 1, borderTopColor: COLORS.line },
   quiet: { fontFamily: FONTS.regular, fontSize: 14, lineHeight: 18, color: SECONDARY_TEXT },
   more: { paddingVertical: 8, fontFamily: FONTS.regular, fontSize: 14, lineHeight: 18, color: SECONDARY_TEXT },
-  // `.tday .tnone.art-none` (gap 4, padding 12 / 8; its words 500 17/22), `.tfree-add` 10 under them.
-  free: { alignItems: "center", gap: 4, paddingTop: 12, paddingBottom: 8 },
-  freeWords: { fontFamily: FONTS.medium, fontSize: 17, lineHeight: 22, color: SECONDARY_TEXT },
-  // `.tfree-add`: 40 high, 10 in before the + and 14 after the words, round 10, 600 15/20.
-  add: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 6,
-    height: 40,
-    marginTop: 10,
-    paddingLeft: 10,
-    paddingRight: 14,
-    borderRadius: 10,
-    borderCurve: "continuous",
-    backgroundColor: COLORS.surface,
-  },
-  addWords: { fontFamily: FONTS.semibold, fontSize: 15, lineHeight: 20, color: COLORS.ink },
 });

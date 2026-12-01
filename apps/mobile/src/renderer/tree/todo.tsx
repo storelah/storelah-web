@@ -136,6 +136,19 @@ export function useReadCol(): (ref: string) => Collection | undefined {
   };
 }
 
+/**
+ * Whether the tables these reads read hold any entry at all, done or undated: what Data counts (the bundle's
+ * `recordCount`). True until the bundle has loaded, so nothing says "No to-dos yet" before it knows.
+ */
+export function useAnyRows(refs: readonly string[]): boolean {
+  const { config, slug } = useTree();
+  const { data: bundle } = useAppBundle(slug);
+  if (!bundle) return true;
+  const reads = (config.reads ?? {}) as Record<string, { table?: string }>;
+  const tables = new Set(refs.map((ref) => reads[readName(ref)]?.table ?? config.collection));
+  return bundle.collections.some((c) => tables.has(c.key) && (c.recordCount ?? 0) > 0);
+}
+
 /** A row's field in the words its table shows it in. */
 export function fieldWords(col: Collection | undefined, key: string | undefined, row: BlockRow): string {
   if (!key) return "";

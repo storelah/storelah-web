@@ -23,6 +23,7 @@ import { moneyTotalWords } from "@storelah/shared/render/calendar";
 import { shownValue, type TableField } from "@storelah/shared/templates/data-view";
 
 import { CurrencyContext } from "@/lib/currency";
+import { EmptyState } from "@/ui/EmptyState";
 import { Text } from "@/ui/Text";
 import { COLORS, FONTS, SECONDARY_TEXT, useCalendarInk } from "@/ui/tokens";
 
@@ -342,7 +343,7 @@ function Details({ item, date, line, testID }: { item: DayItem; date: string; li
 
 /** What's on a day, in its sheet. */
 function SheetDay({ node, day, scope, leave }: BlockProps & { day: Day; scope: BindScope; leave: Leave }) {
-  const { col, run } = useTree();
+  const { col, run, addRow } = useTree();
   const ink = useCalendarInk();
   const [shownState] = useStateValue(node.hiddenUnless as string | undefined);
   const shown = !!shownState || !node.hiddenUnless;
@@ -354,6 +355,11 @@ function SheetDay({ node, day, scope, leave }: BlockProps & { day: Day; scope: B
   const bought = spent ? rowsOn(resolve(spent.rows, scope), day.date) : [];
   const hasCome = day.limit !== null;
   const toggle = (key: string) => setOpen(open === key ? null : key);
+  const dateField = col.fields.find((f) => f.type === "date")?.key;
+  const addSpend =
+    typeof node.add === "string" && addRow && dateField
+      ? () => leave(() => addRow(col.key, { [dateField]: day.date }))
+      : undefined;
   const itemRows = (list: typeof keyed, amount: (item: DayItem) => ReactNode, said: (item: DayItem) => string) =>
     list.map(({ item, key }, i) => (
       <View key={key}>
@@ -421,7 +427,7 @@ function SheetDay({ node, day, scope, leave }: BlockProps & { day: Day; scope: B
       ) : null}
       {!hasCome ? (
         keyed.length ? null : (
-          <SheetQuiet text={String(node.nothing ?? "")} testID="day-nothing" />
+          <EmptyState title={String(node.nothing ?? "")} place="sheet" testID="day-nothing" />
         )
       ) : day.spent > 0 ? (
         <SheetCard testID="day-spent">
@@ -450,8 +456,16 @@ function SheetDay({ node, day, scope, leave }: BlockProps & { day: Day; scope: B
             testID="day-spent-total"
           />
         </SheetCard>
-      ) : (
+      ) : keyed.length ? (
         <SheetQuiet text={day.when === "today" ? `${empty} yet` : empty} testID="day-nothing" />
+      ) : (
+        // Board round 75b (calDayBody): a day with nothing on it at all is the empty state; today's adds a spend on it.
+        <EmptyState
+          title={day.when === "today" ? `${empty} yet` : empty}
+          action={day.when === "today" && addSpend ? { label: String(node.add), onPress: addSpend } : undefined}
+          place="sheet"
+          testID="day-nothing"
+        />
       )}
     </>
   );
