@@ -16,8 +16,9 @@ import { limitErrorMessage } from "@/lib/record-limits";
 import { signedKey, tableSignedKey, writeRecords, writeRefusal } from "@/lib/record-write";
 import { isBlankRecord, validateRecord } from "@/lib/registry/validate";
 
-/** `policy`: the write policy refused it (a locked table, an app's own row), not the table's values rules. */
-export type RecordChange = { ok: true; id: string } | { ok: false; errors: string[]; policy?: true };
+export type RecordChange = { ok: true; id: string } | { ok: false; errors: string[] };
+/** changeRecordIn's answer: `policy` says the write policy refused it (a locked table, an app's own row), not the values. */
+export type RecordChangeIn = RecordChange | { ok: false; errors: string[]; policy: true };
 
 /** Why a move to a table that isn't another of the entry's own app's is refused. */
 export const OTHER_APP_TABLE = "An entry moves only to another table of its app.";
@@ -65,7 +66,11 @@ export async function changeRecord(
   editor?: { userId: string; intent?: "tick" },
   to?: string,
 ): Promise<RecordChange | null> {
-  const change = withTenant(tenantId, (tx) => changeRecordIn(tx, tenantId, id, patch, actor, editor, to), { actor });
+  // The answer as the API sends it: which kind of refusal it was stays with the capture pipeline (changeRecordIn).
+  const change = withTenant(tenantId, async (tx): Promise<RecordChange | null> => {
+    const r = await changeRecordIn(tx, tenantId, id, patch, actor, editor, to);
+    return r && !r.ok ? { ok: false, errors: r.errors } : r;
+  }, { actor });
   return change.catch((e): RecordChange => {
     const refused = limitErrorMessage(e);
     if (refused) return { ok: false, errors: [refused] };
@@ -86,7 +91,7 @@ export async function changeRecordIn(
   actor: WriteActor,
   editor?: { userId: string; intent?: "tick" },
   to?: string,
-): Promise<RecordChange | null> {
+): Promise<RecordChangeIn | null> {
   // Locked until the change is written: two changes at once (a tick and its Undo) never lose one another's values.
   const [row] = await tx.select().from(t.records).where(and(eq(t.records.tenantId, tenantId), eq(t.records.id, id))).limit(1).for("update");
   if (!row) return null;

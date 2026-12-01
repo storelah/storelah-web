@@ -1161,7 +1161,7 @@ async function changeEntry(c: ChangeCtx, recordId: string, known?: EntryRow): Pr
       write: async (tx) => {
         const done = await changeRecordIn(tx, input.tenantId, recordId, after, SPEECH.actor);
         if (!done) return refused("gone", decision);
-        if (!done.ok) return refused(done.policy ? "policy" : "invalid", decision);
+        if (!done.ok) return refused("policy" in done ? "policy" : "invalid", decision);
         // As it was written (validation may store a value its own way).
         const [now] = await tx.select({ data: t.records.data }).from(t.records).where(and(eq(t.records.tenantId, input.tenantId), eq(t.records.id, recordId))).limit(1);
         const stored = (now?.data ?? {}) as Record<string, unknown>;
