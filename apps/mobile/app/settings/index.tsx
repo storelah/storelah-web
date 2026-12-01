@@ -29,7 +29,7 @@ function AppearanceRow() {
   const row = useRef<View>(null);
   const [anchor, setAnchor] = useState<WindowRect | null>(null);
   const [open, setOpen] = useState(false);
-  const shown = APPEARANCE_CHOICES.find((c) => c.value === choice)?.label ?? "System";
+  const shown = APPEARANCE_CHOICES.find(({ value }) => value === choice)?.label ?? "System";
   return (
     <View ref={row} collapsable={false}>
       <ListRow
