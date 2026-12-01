@@ -1395,3 +1395,39 @@ export const WIDGET = {
   /** The ↗ beside a recent personal best. */
   trendIcon: 16,
 } as const;
+
+// v102 port: a0
+
+/** Radix yellow 9 (board v103 `--rx-yellow-9`), the same in both themes: Daily spending's under-plan underline. */
+export const YELLOW_9 = "#ffe629";
+
+/** White on the brand blue (board `--on-brand`), in both themes: the empty state's action. */
+export const ON_BRAND = "#ffffff";
+
+/**
+ * The one empty state (ui/EmptyState.tsx, board v103 `.es`): the art in the ink grey (`--ink-3i`, the same grey as
+ * DAY_FAINT), the title in the page's ink.
+ */
+export const EMPTY_STATE: Schemed<{ art: string; title: string }> = {
+  light: { art: DAY_FAINT.light, title: SHELF_LIGHT.ink },
+  dark: { art: DAY_FAINT.dark, title: SHELF_DARK.ink },
+};
+
+/**
+ * Every switch's chosen segment (renderer/blocks/Segmented.tsx, board v103 round 79 `#display .seg2
+ * button[aria-selected]`): in light it lifts on one soft shadow with no ring, on the ground's white (`fill` undefined);
+ * in dark it keeps a 1 pt ring in `--line` on `--surface-2`, with no shadow.
+ */
+export const SWITCH_ON: Schemed<{ fill: string | undefined; shadow: string | undefined; ring: string | undefined }> = {
+  light: { fill: undefined, shadow: "0 1px 2px rgba(17, 17, 26, 0.08)", ring: undefined },
+  dark: { fill: SHELF_DARK.surface2, shadow: undefined, ring: SHELF_DARK.line },
+};
+
+/**
+ * Every toast (ui/Toast.tsx ToastPill, board `.toast`, round 54's 12 corners): the ink fill with the page's colour for
+ * its words, and Undo in a light blue on the dark fill (the brand blue on dark mode's light fill).
+ */
+export const TOAST: Schemed<{ fill: string; ink: string; undo: string }> = {
+  light: { fill: SHELF_LIGHT.ink, ink: SHELF_LIGHT.page, undo: TOAST_ACCENT },
+  dark: { fill: SHELF_DARK.ink, ink: SHELF_DARK.page, undo: COLORS.brand },
+};
