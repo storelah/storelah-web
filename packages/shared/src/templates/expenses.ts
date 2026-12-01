@@ -608,7 +608,7 @@ export const EXPENSES_V2: TemplateSpec = {
           ],
         },
         // `poc.html` entry-view (round 45): what and how much under Expenses' band, its note, then its category and when
-        // as badges; "Show more" folds when it was last edited.
+        // as badges; "View info" folds when it was last edited.
         view: { title: "item", amount: "amount", rows: [{ field: "notes", label: "Note" }], badges: [{ field: "category" }, { logged: "date", label: "When" }], more: [{ meta: "edited", label: "Last edited" }] },
       },
     },
