@@ -12,7 +12,6 @@ import { GestureDetector } from "react-native-gesture-handler";
 import Svg, { Path } from "react-native-svg";
 
 import { isYes } from "@storelah/shared/records/filters";
-import { mixHex } from "@storelah/shared/theme/chart";
 import type { TableField } from "@storelah/shared/templates/data-view";
 import type { TableView } from "@storelah/shared/templates/spec";
 
@@ -26,14 +25,11 @@ import { TickGlyph } from "@/renderer/tree/icons";
 import { useFloatCard } from "@/ui/FloatCard";
 import { PickMenu, type PickOption, type WindowRect } from "@/ui/Menu";
 import { Text } from "@/ui/Text";
-import { COLORS, FONTS, ON_BAND, PLACEHOLDER, SECONDARY_TEXT, TICK_FILL, TICK_RING } from "@/ui/tokens";
+import { FONTS, ON_BAND, TICK_FILL, useShelfInk, useTheme, useThemedStyles, type ThemeLook } from "@/ui/tokens";
 
 import type { ViewLine } from "./preview";
 import type { EntryForm } from "./RowDrawer";
 import { Band, EditBar, MoreButton, MoreLines } from "./RowPreview";
-
-/** A late due date's words (`--c-over-ink`), as the preview's late badge. */
-const LATE = mixHex(COLORS.over, COLORS.ink, 0.8);
 
 /**
  * The washed words and the badges (board v103 `.sv-ip .sv-w`, `.sv-bdg`, `.dd-row`): the soft grey, 8 corners, 2 by 6
@@ -89,7 +85,11 @@ function EditBadge({
   badgeRef?: Ref<View>;
   testID: string;
 }) {
-  const color = late ? LATE : empty ? SECONDARY_TEXT : COLORS.ink2;
+  const theme = useTheme();
+  const themed = useThemedStyles(makeThemed);
+  // A late due date's words in `--c-over-ink`, as the preview's late badge.
+  const lateInk = useShelfInk().lateInk;
+  const color = late ? lateInk : empty ? theme.secondaryText : theme.ink.ink2;
   return (
     <Pressable
       ref={badgeRef}
@@ -99,7 +99,7 @@ function EditBadge({
       accessibilityRole="button"
       accessibilityLabel={`${label}, ${words}`}
       accessibilityState={{ expanded: open }}
-      style={({ pressed }) => [styles.badge, pressed ? styles.pressed : null]}
+      style={({ pressed }) => [styles.badge, themed.surface, pressed ? styles.pressed : null]}
       testID={testID}
     >
       <Text style={[styles.badgeWords, { color }]} numberOfLines={1} tabular>
@@ -205,6 +205,9 @@ export function InPlaceEdit({
   deleting: boolean;
 }) {
   const card = useFloatCard();
+  const theme = useTheme();
+  const themed = useThemedStyles(makeThemed);
+  const lateInk = useShelfInk().lateInk;
   const currency = useCurrency();
   const { add, when, target, values, set, setValues, setProblem, problem, check, save, busy, negative, signed } = form;
   const [panel, setPanel] = useState<Panel>(null);
@@ -314,7 +317,7 @@ export function InPlaceEdit({
       <View style={styles.head}>
         {view.tick ? (
           <View
-            style={[styles.tick, done ? styles.tickDone : null]}
+            style={[styles.tick, themed.tickRing, done ? styles.tickDone : null]}
             accessible={false}
             importantForAccessibility="no-hide-descendants"
           >
@@ -330,12 +333,19 @@ export function InPlaceEdit({
               // Never shorter than what it holds (a sentence said), so nothing is cut; Done says it's too long.
               maxLength={Math.max(typeof title.max === "number" ? title.max : 32, (values[title.field] ?? "").length)}
               placeholder={title.placeholder}
-              placeholderTextColor={PLACEHOLDER}
+              placeholderTextColor={theme.placeholder}
               accessibilityLabel={title.label ?? fieldOf(title.field)?.label ?? "What"}
               multiline
               submitBehavior="blurAndSubmit"
               returnKeyType="done"
-              style={[styles.wash, styles.title, styles.fits, done ? styles.titleDone : null]}
+              style={[
+                styles.wash,
+                themed.surface,
+                styles.title,
+                themed.ink,
+                styles.fits,
+                done ? themed.secondary : null,
+              ]}
               testID={`row-${title.field}`}
             />
           </View>
@@ -343,7 +353,7 @@ export function InPlaceEdit({
         {amount ? (
           <View style={styles.amountWrap}>
             <Text
-              style={styles.title}
+              style={[styles.title, themed.ink]}
               tabular
             >{`${negative && amount.field === signed ? "−" : ""}${currency.prefix}`}</Text>
             <TextInput
@@ -351,9 +361,9 @@ export function InPlaceEdit({
               onChangeText={(next) => change(amount.field, next.replace(amount.int ? /[^0-9]/g : /[^0-9.]/g, ""))}
               keyboardType={amount.int ? "number-pad" : "decimal-pad"}
               placeholder={amount.int ? "0" : "0.00"}
-              placeholderTextColor={PLACEHOLDER}
+              placeholderTextColor={theme.placeholder}
               accessibilityLabel="Amount"
-              style={[styles.wash, styles.title, styles.amount]}
+              style={[styles.wash, themed.surface, styles.title, themed.ink, styles.amount]}
               testID={`row-${amount.field}`}
             />
           </View>
@@ -367,9 +377,9 @@ export function InPlaceEdit({
             multiline
             maxLength={typeof f.max === "number" ? f.max : 400}
             placeholder="Add a note"
-            placeholderTextColor={PLACEHOLDER}
+            placeholderTextColor={theme.placeholder}
             accessibilityLabel={f.label ?? fieldOf(f.field)?.label ?? "Note"}
-            style={[styles.wash, styles.note, styles.fits]}
+            style={[styles.wash, themed.surface, styles.note, themed.ink2, styles.fits]}
             testID={`row-${f.field}`}
           />
         </View>
@@ -408,7 +418,7 @@ export function InPlaceEdit({
         />
       ) : null}
       {words ? (
-        <Text style={styles.hint} accessibilityLiveRegion="polite" testID="row-hint">
+        <Text style={[styles.hint, { color: lateInk }]} accessibilityLiveRegion="polite" testID="row-hint">
           {words}
         </Text>
       ) : null}
@@ -426,7 +436,7 @@ export function InPlaceEdit({
         style={({ pressed }) => [styles.delete, pressed || deleting ? styles.pressed : null]}
         testID="row-delete"
       >
-        <Text style={styles.deleteWords}>Delete</Text>
+        <Text style={[styles.deleteWords, { color: lateInk }]}>Delete</Text>
       </Pressable>
     </ScrollView>
   );
@@ -467,7 +477,6 @@ const styles = StyleSheet.create({
     paddingVertical: IN_PLACE.wash.padY,
     borderRadius: IN_PLACE.wash.radius,
     borderCurve: "continuous",
-    backgroundColor: COLORS.surface,
   },
   title: {
     flexShrink: 1,
@@ -475,24 +484,21 @@ const styles = StyleSheet.create({
     fontSize: 22,
     lineHeight: 28,
     letterSpacing: -0.3,
-    color: COLORS.ink,
   },
   hug: { flex: 1, minWidth: 0, alignItems: "flex-start" },
   hugNote: { marginTop: -4, alignItems: "flex-start" },
   // Never past the line, pulled 6 out each side: as wide as its words.
   fits: { maxWidth: "100%", minWidth: 48 },
-  titleDone: { color: SECONDARY_TEXT },
   amountWrap: { flexShrink: 0, flexDirection: "row", alignItems: "center", gap: 6 },
   amount: { minWidth: 56, textAlign: "right", flexShrink: 0 },
   // The note (`.sv-ip .sv-note .sv-w`): SemiBold 16/22 in ink-2, as the board's editor draws it.
-  note: { fontFamily: FONTS.semibold, fontSize: 16, lineHeight: 22, color: COLORS.ink2 },
+  note: { fontFamily: FONTS.semibold, fontSize: 16, lineHeight: 22 },
   tick: {
     width: 24,
     height: 24,
     marginTop: 2,
     borderRadius: 12,
     borderWidth: 1.5,
-    borderColor: TICK_RING,
     alignItems: "center",
     justifyContent: "center",
   },
@@ -507,12 +513,11 @@ const styles = StyleSheet.create({
     paddingRight: IN_PLACE.badge.padRight,
     borderRadius: IN_PLACE.badge.radius,
     borderCurve: "continuous",
-    backgroundColor: COLORS.surface,
   },
   badgeWords: { fontFamily: FONTS.medium, fontSize: IN_PLACE.badge.size, lineHeight: IN_PLACE.badge.line },
   up: { transform: [{ rotate: "180deg" }] },
   pressed: { opacity: 0.7 },
-  hint: { fontFamily: FONTS.regular, fontSize: 15, lineHeight: 20, color: LATE },
+  hint: { fontFamily: FONTS.regular, fontSize: 15, lineHeight: 20 },
   // `.sv-ip .btn-del`: red words in the middle, 44 high, Medium 16/22.
   delete: {
     alignSelf: "center",
@@ -522,5 +527,15 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     justifyContent: "center",
   },
-  deleteWords: { fontFamily: FONTS.medium, fontSize: 16, lineHeight: 22, color: LATE },
+  deleteWords: { fontFamily: FONTS.medium, fontSize: 16, lineHeight: 22 },
 });
+
+/** The colours that follow the scheme (B4's recipe, ui/tokens.ts useThemedStyles). */
+const makeThemed = (t: ThemeLook) =>
+  StyleSheet.create({
+    surface: { backgroundColor: t.ink.surface },
+    ink: { color: t.ink.ink },
+    ink2: { color: t.ink.ink2 },
+    secondary: { color: t.secondaryText },
+    tickRing: { borderColor: t.tickRing },
+  });

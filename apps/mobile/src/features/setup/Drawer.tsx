@@ -43,7 +43,7 @@ import { EASE_PAGER } from "@/ui/motion";
 import { PortalScope } from "@/ui/Portal";
 import { PressableScale } from "@/ui/Pressable";
 import { Text } from "@/ui/Text";
-import { COLORS, FONTS, SCRIM, SECONDARY_TEXT, useLook } from "@/ui/tokens";
+import { COLORS, FONTS, SCRIM, SECONDARY_TEXT, useLook, useTheme, useThemedStyles, type ThemeLook } from "@/ui/tokens";
 
 import { amountText, DAY_CHOICES, DAY_LABELS, dayIndex, withCommas, yearChoices } from "./flow";
 import { FLOW_TEXT, ON_BRAND } from "./parts";
@@ -782,13 +782,13 @@ const WHEN_MARKS = {
 
 function WhenMark({
   name,
+  color,
   size = 20,
-  color = SECONDARY_TEXT,
   stroke = 1.7,
 }: {
   name: keyof typeof WHEN_MARKS;
+  color: string;
   size?: number;
-  color?: string;
   stroke?: number;
 }) {
   return (
@@ -856,6 +856,9 @@ export function WhenPanel({
   inPlace?: boolean;
   testID: string;
 }) {
+  const theme = useTheme();
+  const themed = useThemedStyles(makeWhenThemed);
+  const grey = theme.secondaryText;
   const tomorrow = addDays(around, 1);
   const chosen = !date ? "none" : date === around ? "today" : date === tomorrow ? "tomorrow" : "day";
   const [calendar, setCalendar] = useState(false);
@@ -877,21 +880,21 @@ export function WhenPanel({
         style={styles.wpRow}
         testID={`${testID}-${key}`}
       >
-        {first ? null : <View style={styles.wpLine} />}
-        <WhenMark name={key} />
-        <Text style={[styles.wpWords, on ? styles.wpWordsOn : null]} numberOfLines={1}>
+        {first ? null : <View style={[styles.wpLine, themed.line]} />}
+        <WhenMark name={key} color={grey} />
+        <Text style={[styles.wpWords, themed.ink, on ? styles.wpWordsOn : null]} numberOfLines={1}>
           {words}
         </Text>
         {value ? (
-          <Text style={styles.wpValue} tabular numberOfLines={1}>
+          <Text style={[styles.wpValue, themed.secondary]} tabular numberOfLines={1}>
             {value}
           </Text>
         ) : null}
         <View style={styles.wpEnd}>
           {on ? (
-            <PanelGlyph d={TICK_D} color={COLORS.ink} />
+            <PanelGlyph d={TICK_D} color={theme.ink.ink} />
           ) : key === "day" ? (
-            <PanelGlyph d={GO_D} color={SECONDARY_TEXT} />
+            <PanelGlyph d={GO_D} color={grey} />
           ) : null}
         </View>
       </Pressable>
@@ -916,9 +919,9 @@ export function WhenPanel({
       ) : null}
       {date ? (
         <View style={styles.wpRow} testID={`${testID}-time`}>
-          <View style={styles.wpLine} />
-          <WhenMark name="time" />
-          <Text style={styles.wpWords}>Time</Text>
+          <View style={[styles.wpLine, themed.line]} />
+          <WhenMark name="time" color={grey} />
+          <Text style={[styles.wpWords, themed.ink]}>Time</Text>
           {time ? (
             <>
               <Pressable
@@ -929,7 +932,7 @@ export function WhenPanel({
                 style={styles.wpTime}
                 testID={`${testID}-time-value`}
               >
-                <Text style={styles.wpTimeWords} tabular>
+                <Text style={[styles.wpTimeWords, themed.ink]} tabular>
                   {whenTime(time)}
                 </Text>
               </Pressable>
@@ -943,7 +946,7 @@ export function WhenPanel({
                 style={styles.wpRemove}
                 testID={`${testID}-time-remove`}
               >
-                <PanelGlyph d={REMOVE_D} color={SECONDARY_TEXT} />
+                <PanelGlyph d={REMOVE_D} color={grey} />
               </Pressable>
             </>
           ) : (
@@ -957,7 +960,7 @@ export function WhenPanel({
               style={styles.wpAdd}
               testID={`${testID}-time-add`}
             >
-              <Text style={styles.wpAddWords}>Add</Text>
+              <Text style={[styles.wpAddWords, { color: theme.brandInk }]}>Add</Text>
             </Pressable>
           )}
         </View>
@@ -1181,18 +1184,17 @@ const styles = StyleSheet.create({
     right: 0,
     top: 0,
     height: 1,
-    backgroundColor: COLORS.line,
   },
-  wpWords: { flex: 1, minWidth: 0, fontFamily: FONTS.regular, fontSize: 17, lineHeight: 22, color: COLORS.ink },
+  wpWords: { flex: 1, minWidth: 0, fontFamily: FONTS.regular, fontSize: 17, lineHeight: 22 },
   wpWordsOn: { fontFamily: FONTS.semibold },
-  wpValue: { flexShrink: 0, fontFamily: FONTS.regular, fontSize: 15, lineHeight: 20, color: SECONDARY_TEXT },
+  wpValue: { flexShrink: 0, fontFamily: FONTS.regular, fontSize: 15, lineHeight: 20 },
   wpEnd: { width: 20, alignItems: "center", justifyContent: "center" },
   // Time: the time in Medium ink, its remove a 32 by 44 target; or Add in the brand blue.
   wpTime: { minHeight: 44, justifyContent: "center" },
-  wpTimeWords: { fontFamily: FONTS.medium, fontSize: 17, lineHeight: 22, color: COLORS.ink },
+  wpTimeWords: { fontFamily: FONTS.medium, fontSize: 17, lineHeight: 22 },
   wpRemove: { width: 32, height: 44, marginLeft: -4, marginRight: -6, alignItems: "center", justifyContent: "center" },
   wpAdd: { height: 44, paddingHorizontal: 2, justifyContent: "center" },
-  wpAddWords: { fontFamily: FONTS.medium, fontSize: 17, lineHeight: 22, color: COLORS.brand },
+  wpAddWords: { fontFamily: FONTS.medium, fontSize: 17, lineHeight: 22 },
   // The compact month on white: its name and arrows, then seven columns of 40 high days.
   cal: {
     paddingHorizontal: 8,
@@ -1237,3 +1239,11 @@ const styles = StyleSheet.create({
   chipWords: { fontFamily: FONTS.medium, fontSize: 16, lineHeight: 22, color: COLORS.ink },
   chipWordsOn: { color: ON_BRAND },
 });
+
+/** The Due date list's colours, which follow the scheme (B4's recipe, ui/tokens.ts useThemedStyles). */
+const makeWhenThemed = (t: ThemeLook) =>
+  StyleSheet.create({
+    line: { backgroundColor: t.ink.line },
+    ink: { color: t.ink.ink },
+    secondary: { color: t.secondaryText },
+  });
