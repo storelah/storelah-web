@@ -5,23 +5,25 @@ import { Pressable, StyleSheet, View } from "react-native";
 import { plainText } from "@storelah/shared/blocks/bind";
 
 import { Text } from "@/ui/Text";
-import { COLORS } from "@/ui/tokens";
+import { useTheme } from "@/ui/tokens";
 
 import { useBound, useStateValue, useTree, type BlockProps } from "./bind";
 import { InfoGlyph } from "./icons";
-import { CARD_TEXT } from "./look";
+import { useCardText } from "./look";
 
 type Action = { do?: string; state?: string };
 
 export function TitleBlock({ node }: BlockProps) {
   const scope = useBound(node);
   const { run, slug } = useTree();
+  const card = useCardText();
+  const quiet = useTheme().ink.ink3;
   // A template's preview has no app behind it, and nothing there explains itself on tap (`poc.html` dailyCard).
   const info = slug ? (node.info as Action[] | undefined) : undefined;
   const [open] = useStateValue(info?.find((a) => a.do === "toggle")?.state);
   return (
     <View style={styles.row}>
-      <Text style={CARD_TEXT.title}>{plainText(String(node.text ?? ""), scope)}</Text>
+      <Text style={card.title}>{plainText(String(node.text ?? ""), scope)}</Text>
       {info ? (
         <Pressable
           testID={`${node.id}-info`}
@@ -32,7 +34,7 @@ export function TitleBlock({ node }: BlockProps) {
           hitSlop={6}
           style={styles.info}
         >
-          <InfoGlyph color={COLORS.ink3} />
+          <InfoGlyph color={quiet} />
         </Pressable>
       ) : null}
     </View>

@@ -8,7 +8,7 @@
 import { createContext, useContext } from "react";
 import { StyleSheet, View } from "react-native";
 
-import { COLORS, RADII } from "@/ui/tokens";
+import { RADII, useThemedStyles, type ThemeLook } from "@/ui/tokens";
 
 import { useGlance } from "../glance";
 import { Kids, useTree, type BlockProps } from "./bind";
@@ -23,8 +23,12 @@ export function CardBlock({ node }: BlockProps) {
   const { componentId } = useTree();
   const white = useContext(WhitePageContext);
   const bare = useGlance() && !white;
+  const themed = useThemedStyles(makeThemed);
   return (
-    <View style={white ? styles.onPage : bare ? null : styles.card} testID={`card-${componentId}`}>
+    <View
+      style={white ? [styles.onPage, themed.onPage] : bare ? null : [styles.card, themed.card]}
+      testID={`card-${componentId}`}
+    >
       <OnCardContext.Provider value={!white && !bare}>
         <Kids kids={node.kids} />
       </OnCardContext.Provider>
@@ -34,12 +38,18 @@ export function CardBlock({ node }: BlockProps) {
 
 const styles = StyleSheet.create({
   card: {
-    backgroundColor: COLORS.surface,
     borderRadius: RADII.lg,
     borderCurve: "continuous",
     paddingVertical: 14,
     paddingHorizontal: 16,
   },
   // `.apage .abody > .card`: no fill, no corners, padding 16 0 0 under a 1 pt line.
-  onPage: { paddingTop: 16, borderTopWidth: 1, borderTopColor: COLORS.line },
+  onPage: { paddingTop: 16, borderTopWidth: 1 },
 });
+
+// Colour only, one set per scheme (useThemedStyles): the card's grey (`--surface`) and the app page's hairline.
+const makeThemed = (t: ThemeLook) =>
+  StyleSheet.create({
+    card: { backgroundColor: t.ink.surface },
+    onPage: { borderTopColor: t.ink.line },
+  });

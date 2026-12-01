@@ -12,7 +12,7 @@ import { NONE_BUCKET } from "@storelah/shared/records/shape";
 
 import { EmptyState } from "@/ui/EmptyState";
 import { Text } from "@/ui/Text";
-import { FONTS, SECONDARY_TEXT, useLook } from "@/ui/tokens";
+import { FONTS, useLookInk, useTheme } from "@/ui/tokens";
 
 import { useBound, useTree, type BlockProps } from "./bind";
 import { CategoryRow } from "./breakdown";
@@ -52,7 +52,8 @@ export function slices(points: readonly Point[]): { label: string; amount: numbe
 
 export function RingBlock({ node }: BlockProps) {
   const scope = useBound(node);
-  const look = useLook();
+  const look = useLookInk();
+  const t = useTheme();
   const { col, config } = useTree();
   const showTip = useTip();
   const box = useRef<View>(null);
@@ -81,7 +82,7 @@ export function RingBlock({ node }: BlockProps) {
                 cy={60}
                 r={RADIUS}
                 fill="none"
-                stroke={shadeFor(p.label, labels, look.scale)}
+                stroke={shadeFor(p.label, labels, look.scale, t.ink.ink3)}
                 strokeWidth={18}
                 strokeDasharray={`${p.dash} ${CIRCUMFERENCE}`}
                 strokeDashoffset={-p.at}
@@ -91,14 +92,14 @@ export function RingBlock({ node }: BlockProps) {
           </G>
         </Svg>
         <View pointerEvents="none" style={styles.centre}>
-          <Text style={styles.centreWords}>{String(node.center ?? "")}</Text>
+          <Text style={[styles.centreWords, { color: t.secondaryText }]}>{String(node.center ?? "")}</Text>
         </View>
       </View>
       <View style={styles.key}>
         {parts.map(({ label, amount }) => (
           <CategoryRow
             key={label}
-            swatch={shadeFor(label, labels, look.scale)}
+            swatch={shadeFor(label, labels, look.scale, t.ink.ink3)}
             label={label}
             figure={formatValue(amount, "rmShort", scope.currency)}
           />
@@ -121,6 +122,6 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-  centreWords: { fontFamily: FONTS.regular, fontSize: 14, lineHeight: 18, color: SECONDARY_TEXT },
+  centreWords: { fontFamily: FONTS.regular, fontSize: 14, lineHeight: 18 },
   key: { flex: 1, minWidth: 0 },
 });

@@ -1727,3 +1727,12 @@ export const PIN_SHADOW: Schemed<{ color: string; opacity: number }> = {
   light: { color: "#000000", opacity: 0.06 },
   dark: { color: "#000000", opacity: 0.4 },
 };
+
+/**
+ * The sweep across a hidden amount (renderer/tree/hiddenBar.tsx, board v103 `.skel::after`, `--skel-hi`): white at .75 on
+ * the light page's hairline grey, at .09 on the dark one's, so it glints rather than glares.
+ */
+export const SKELETON_SWEEP: Schemed<{ color: string; opacity: number }> = {
+  light: { color: SKELETON_SHINE, opacity: SKELETON_SHINE_OPACITY },
+  dark: { color: "#ffffff", opacity: 0.09 },
+};

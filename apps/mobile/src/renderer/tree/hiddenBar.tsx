@@ -1,4 +1,5 @@
 // A hidden amount's shimmering bar (`poc.html` `.skel`): the eye covers the salary with it, and Money in on the calendar.
+// The page's hairline grey with a white sweep, both in the app's scheme (SKELETON_SWEEP).
 import { useEffect } from "react";
 import { StyleSheet, View } from "react-native";
 import Animated, {
@@ -12,7 +13,7 @@ import Animated, {
 import Svg, { Defs, LinearGradient, Rect, Stop } from "react-native-svg";
 
 import { EASE_UIKIT } from "@/ui/motion";
-import { COLORS, SKELETON_SHINE, SKELETON_SHINE_OPACITY } from "@/ui/tokens";
+import { SKELETON_SWEEP, useSchemed, useTheme } from "@/ui/tokens";
 
 const SWEEP_MS = 1600;
 const SIZES = {
@@ -24,6 +25,8 @@ const SIZES = {
 export function HiddenBar({ size }: { size: keyof typeof SIZES }) {
   const { width, height, radius } = SIZES[size];
   const reduced = useReducedMotion();
+  const line = useTheme().ink.line;
+  const shine = useSchemed(SKELETON_SWEEP);
   const sweep = useSharedValue(0);
   useEffect(() => {
     if (reduced) return;
@@ -33,7 +36,7 @@ export function HiddenBar({ size }: { size: keyof typeof SIZES }) {
   const moving = useAnimatedStyle(() => ({ transform: [{ translateX: (sweep.get() * 2 - 1) * width }] }));
   return (
     <View
-      style={[styles.bar, { width, height, borderRadius: radius }]}
+      style={[styles.bar, { width, height, borderRadius: radius, backgroundColor: line }]}
       accessible
       accessibilityRole="image"
       accessibilityLabel="Amount hidden"
@@ -44,9 +47,9 @@ export function HiddenBar({ size }: { size: keyof typeof SIZES }) {
           <Svg width={width} height={height}>
             <Defs>
               <LinearGradient id="shine" x1="0" y1="0" x2="1" y2="0">
-                <Stop offset="0.2" stopColor={SKELETON_SHINE} stopOpacity={0} />
-                <Stop offset="0.5" stopColor={SKELETON_SHINE} stopOpacity={SKELETON_SHINE_OPACITY} />
-                <Stop offset="0.8" stopColor={SKELETON_SHINE} stopOpacity={0} />
+                <Stop offset="0.2" stopColor={shine.color} stopOpacity={0} />
+                <Stop offset="0.5" stopColor={shine.color} stopOpacity={shine.opacity} />
+                <Stop offset="0.8" stopColor={shine.color} stopOpacity={0} />
               </LinearGradient>
             </Defs>
             <Rect width={width} height={height} fill="url(#shine)" />
@@ -58,5 +61,5 @@ export function HiddenBar({ size }: { size: keyof typeof SIZES }) {
 }
 
 const styles = StyleSheet.create({
-  bar: { backgroundColor: COLORS.line, overflow: "hidden" },
+  bar: { overflow: "hidden" },
 });

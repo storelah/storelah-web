@@ -16,7 +16,7 @@ import { mixHex } from "@storelah/shared/theme/chart";
 
 import { useGlance, useGlanceOpen } from "@/renderer/glance";
 import { Text } from "@/ui/Text";
-import { COLORS, FONTS, useLook, type AppLook } from "@/ui/tokens";
+import { FONTS, useLookInk, useTheme, useThemedStyles, type LookInk, type ThemeLook } from "@/ui/tokens";
 
 import { useBound, useTree, type BlockProps } from "./bind";
 import { toneColor } from "./look";
@@ -43,16 +43,22 @@ export const SENTENCE_WORDS = {
 /** The summary's own words between its chips, Regular (board v93 `#display p.tdsum`). */
 export const SENTENCE_PLAIN = { ...SENTENCE_WORDS, fontFamily: FONTS.regular } as const;
 
-/** A summary chip's fill and words (board v93 `.tdsum .pmd`, `.pmv`): the soft grey, its words in ink or the app's ink. */
-export function sumChip(chip: Part["chip"], look: AppLook): { fill: string; ink: string } {
-  return { fill: COLORS.surface, ink: chip === "accent" ? look.accentInk : COLORS.ink };
+/**
+ * A summary chip's fill and words (board v93 `.tdsum .pmd`, `.pmv`): the soft grey, its words in ink or the app's ink,
+ * in the scheme drawn.
+ */
+export function sumChip(chip: Part["chip"], look: LookInk, t: ThemeLook): { fill: string; ink: string } {
+  return { fill: t.ink.surface, ink: chip === "accent" ? look.accentInk : t.ink.ink };
 }
 
-/** A chip's fill and words: grey with the page's ink, or a 12% tint of the app's colour with its ink. */
-function chipLook(chip: Part["chip"], look: AppLook): { fill: string; ink: string } {
+/**
+ * A chip's fill and words: grey with the page's ink, or a 12% tint of the app's colour over the page with its ink
+ * (`.why-lines b`: `--exp-ink` on `color-mix(--c-spent 12%, --bg)`).
+ */
+function chipLook(chip: Part["chip"], look: LookInk, t: ThemeLook): { fill: string; ink: string } {
   return chip === "accent"
-    ? { fill: mixHex(look.accent, COLORS.bg, 0.12), ink: look.accentInk }
-    : { fill: COLORS.surface2, ink: COLORS.ink };
+    ? { fill: mixHex(look.accent, t.ink.bg, 0.12), ink: look.accentInk }
+    : { fill: t.ink.surface2, ink: t.ink.ink };
 }
 
 /**
@@ -83,6 +89,7 @@ export function Chip({
   onPress?: () => void;
   testID?: string;
 }) {
+  const themed = useThemedStyles(makeThemed);
   const box = (
     <View>
       <Text style={[styles.words, { color: ink }]} numberOfLines={1} tabular>
@@ -113,7 +120,7 @@ export function Chip({
   return stop ? (
     <View style={styles.ended}>
       {chip}
-      <Text style={styles.words}>{stop}</Text>
+      <Text style={[styles.words, themed.ink]}>{stop}</Text>
     </View>
   ) : (
     chip
@@ -129,7 +136,9 @@ export function SentenceBlock({ node }: BlockProps) {
 function Sentence({ node }: BlockProps) {
   const scope = useBound(node);
   const { run } = useTree();
-  const look = useLook();
+  const look = useLookInk();
+  const t = useTheme();
+  const themed = useThemedStyles(makeThemed);
   const home = useGlance();
   const openApp = useGlanceOpen();
   const parts = ((node.parts ?? []) as Part[]).filter((p) => p.if === undefined || holds(p.if, scope));
@@ -145,7 +154,7 @@ function Sentence({ node }: BlockProps) {
           return (
             <Text
               key={i}
-              style={[styles.words, styles.line, { color: toneColor(p.tone ?? "plain", look) }]}
+              style={[styles.words, styles.line, { color: toneColor(p.tone ?? "plain", look, t) }]}
               testID={`${node.id}-line`}
             >
               {words}
@@ -153,11 +162,11 @@ function Sentence({ node }: BlockProps) {
           );
         if (!p.chip)
           return (
-            <Text key={i} style={styles.plain}>
+            <Text key={i} style={[styles.plain, themed.ink]}>
               {`${words}${p.stop ?? ""}`}
             </Text>
           );
-        const { fill, ink } = sumChip(p.chip, look);
+        const { fill, ink } = sumChip(p.chip, look, t);
         const tappable = Array.isArray(p.tap) && (!home || !!openApp);
         return (
           <Chip
@@ -209,13 +218,15 @@ export function SentenceWords({
   scope: BindScope;
   testID?: string;
 }) {
-  const look = useLook();
-  const { fill, ink } = chipLook("accent", look);
+  const look = useLookInk();
+  const t = useTheme();
+  const themed = useThemedStyles(makeThemed);
+  const { fill, ink } = chipLook("accent", look, t);
   const runs = lines.map((text) => fillText(text, scope));
   const said = runs.map((r) => r.map((s) => s.text).join("")).join(" ");
   const out: ReactNode[] = piecesOf(runs).map((p, i) =>
     "word" in p ? (
-      <Text key={i} style={styles.words}>
+      <Text key={i} style={[styles.words, themed.ink]}>
         {p.word}
       </Text>
     ) : (
@@ -235,8 +246,8 @@ const styles = StyleSheet.create({
   sentence: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 8, marginTop: 4, marginBottom: 4 },
   // On Home, Today 20 under it, of which Home's own gap between cards is 8 (`.hsum`).
   home: { marginBottom: 12 },
-  words: { ...SENTENCE_WORDS, color: COLORS.ink },
-  plain: { ...SENTENCE_PLAIN, color: COLORS.ink },
+  words: SENTENCE_WORDS,
+  plain: SENTENCE_PLAIN,
   // A line of its own under the sentence (`.pmst`, flex-basis 100%).
   line: { width: "100%" },
   chip: { height: 30, paddingHorizontal: 9, borderRadius: 10, borderCurve: "continuous", justifyContent: "center" },
@@ -254,3 +265,6 @@ const styles = StyleSheet.create({
     paddingBottom: 6,
   },
 });
+
+// Colour only, one set per scheme (useThemedStyles): the sentence's words in the page's ink.
+const makeThemed = (t: ThemeLook) => StyleSheet.create({ ink: { color: t.ink.ink } });
