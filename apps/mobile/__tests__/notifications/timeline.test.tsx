@@ -26,7 +26,7 @@ import { LINKS } from "@/lib/links";
 import { useNotificationsDay } from "@/store/notifications-day";
 import { useUpNextHidden } from "@/store/up-next";
 import { setAppearance } from "@/ui/appearance";
-import { COLORS, DATE_MARK, SHELF_LIGHT, THEME } from "@/ui/tokens";
+import { COLORS, SHELF_DARK, SHELF_LIGHT, THEME, TIMELINE_RAIL } from "@/ui/tokens";
 
 const mockPush = jest.fn();
 let mockParams: { entry?: string } = {};
@@ -228,13 +228,12 @@ describe("Today", () => {
     expect(tab("today")).toBeSelected();
     // The overdue to-do under Friday 13, before today's date.
     const fri = screen.getByTestId("notifications-day-2026-11-13");
-    expect(within(fri).getByText("FRI", { includeHiddenElements: true })).toBeOnTheScreen();
+    expect(within(fri).getByText("Fri", { includeHiddenElements: true })).toBeOnTheScreen();
     expect(within(fri).getByTestId("reminder-card-todo:fix-login")).toBeOnTheScreen();
     expect(within(fri).getByText("Crashes on Android 14 when signing in with Google")).toBeOnTheScreen();
     expect(screen.getByTestId("reminder-right-todo:fix-login")).toHaveTextContent("Overdue");
     expect(screen.getByTestId("reminder-right-todo:fix-login")).toHaveStyle({ color: SHELF_LIGHT.lateInk });
-    // Today's date: Over plan first (a status), then 8 pm, then the untimed one; its circle a white disc lifted by a
-    // soft shadow, its number in the brand's blue (board v92, round 70).
+    // Today's date: Over plan first (a status), then 8 pm, then the untimed one; its date the one in focus.
     const sun = screen.getByTestId("notifications-day-2026-11-15");
     expect(
       within(sun)
@@ -243,22 +242,125 @@ describe("Today", () => {
     ).toEqual(["reminder-card-finance:plan", "reminder-card-todo:pricing-deck", "reminder-card-todo:groceries"]);
     expect(screen.getByTestId("reminder-right-finance:plan")).toHaveTextContent("RM 108");
     expect(screen.getByTestId("reminder-right-todo:pricing-deck")).toHaveTextContent("8 pm");
-    const todayDisc = within(sun).getByTestId("notifications-today", { includeHiddenElements: true });
-    expect(todayDisc).toHaveStyle({
-      backgroundColor: "#ffffff",
-      boxShadow: "0 1px 2px rgba(17, 17, 26, 0.08), 0 2px 8px rgba(17, 17, 26, 0.1)",
-    });
-    expect(DATE_MARK.light.todayBg).toBe("#ffffff");
-    expect(within(todayDisc).getByText("15", { includeHiddenElements: true })).toHaveStyle({
-      color: DATE_MARK.light.focusInk,
-      fontFamily: "Geist-SemiBold",
-    });
-    expect(screen.queryByTestId("notifications-focus", { includeHiddenElements: true })).toBeNull();
+    expect(within(sun).getByTestId("notifications-focus", { includeHiddenElements: true })).toBeOnTheScreen();
+    expect(screen.getAllByTestId("notifications-focus", { includeHiddenElements: true })).toHaveLength(1);
     // Never the word Today in the list, and each card says its app, day, right end, title and note.
     expect(card("todo:fix-login").props.accessibilityLabel).toBe(
       "To-do, Fri 13 Nov, Overdue, fix-login, Crashes on Android 14 when signing in with Google",
     );
     expect(card("finance:plan").props.accessibilityLabel).toBe("Expenses, Sun 15 Nov, RM 108, Over plan so far");
+  });
+
+  it("draws each date on the rail as the board's v110 does: weekday over number, the day in focus on the ink", async () => {
+    show();
+    await waitFor(() => expect(cards().length).toBeGreaterThan(0));
+    const hidden = { includeHiddenElements: true };
+    // Round 81: the rail 44 wide, 14 to the cards; a date 6 by 8 in, its tile's corners 10.
+    expect(StyleSheet.flatten(screen.getByTestId("notifications-rail-2026-11-13", hidden).props.style)).toMatchObject({
+      width: 44,
+      marginRight: 14,
+      alignSelf: "stretch",
+      alignItems: "center",
+    });
+    const fri = screen.getByTestId("notifications-date-2026-11-13", hidden);
+    expect(StyleSheet.flatten(fri.props.style)).toMatchObject({
+      paddingVertical: 6,
+      paddingHorizontal: 8,
+      borderRadius: 10,
+      alignItems: "flex-start",
+    });
+    expect(StyleSheet.flatten(fri.props.style).backgroundColor).toBeUndefined();
+    // The weekday Medium 13/16 in the third ink, title case; the number Bold 20/24, -0.3 apart, in the ink.
+    expect(within(fri).getByText("Fri", hidden)).toHaveStyle({
+      fontFamily: "Geist-Medium",
+      fontSize: 13,
+      lineHeight: 16,
+      color: SHELF_LIGHT.ink3,
+    });
+    expect(within(fri).getByText("13", hidden)).toHaveStyle({
+      fontFamily: "Geist-Bold",
+      fontSize: 20,
+      lineHeight: 24,
+      letterSpacing: -0.3,
+      color: SHELF_LIGHT.ink,
+    });
+    // Today, in focus: the tile in the ink, both words in the page's colour. No circle, no blue.
+    const sun = screen.getByTestId("notifications-focus", hidden);
+    expect(sun).toHaveStyle({ backgroundColor: SHELF_LIGHT.ink, borderRadius: 10 });
+    expect(within(sun).getByText("Sun", hidden)).toHaveStyle({ color: SHELF_LIGHT.page });
+    expect(within(sun).getByText("15", hidden)).toHaveStyle({ color: SHELF_LIGHT.page, fontFamily: "Geist-Bold" });
+  });
+
+  it("runs a 1 pt line from 8 under a date to 8 over the next, and ends it on a 5 pt dot where it stops", async () => {
+    show();
+    await waitFor(() => expect(cards().length).toBeGreaterThan(0));
+    const hidden = { includeHiddenElements: true };
+    // Friday has a date after it: its line runs on through the 24 gap to 8 over Sunday's tile, with no dot.
+    expect(StyleSheet.flatten(screen.getByTestId("notifications-line-2026-11-13", hidden).props.style)).toMatchObject({
+      flex: 1,
+      width: 1,
+      marginTop: 8,
+      marginBottom: -16,
+      backgroundColor: TIMELINE_RAIL.light.line,
+    });
+    expect(screen.queryByTestId("notifications-end-2026-11-13", hidden)).toBeNull();
+    // Sunday is the last date: its line stops at the group's foot on the dot, centred on the line (round 83).
+    const last = StyleSheet.flatten(screen.getByTestId("notifications-line-2026-11-15", hidden).props.style);
+    expect(last.marginBottom).toBeUndefined();
+    expect(StyleSheet.flatten(screen.getByTestId("notifications-end-2026-11-15", hidden).props.style)).toMatchObject({
+      position: "absolute",
+      bottom: -2.5,
+      left: 19.5,
+      width: 5,
+      height: 5,
+      borderRadius: 2.5,
+      backgroundColor: TIMELINE_RAIL.light.end,
+    });
+    expect(TIMELINE_RAIL.light).toEqual({ line: COLORS.line, end: COLORS.lineStrong });
+    // A date with nothing on it (a picked empty day) draws neither.
+    await act(async () => useNotificationsDay.getState().pick("2026-11-22"));
+    await screen.findByTestId("notifications-day-2026-11-22");
+    expect(screen.queryByTestId("notifications-line-2026-11-22", hidden)).toBeNull();
+    expect(screen.queryByTestId("notifications-end-2026-11-22", hidden)).toBeNull();
+    // The date before it runs on to it, as to any date.
+    expect(screen.queryByTestId("notifications-end-2026-11-20", hidden)).toBeNull();
+  });
+
+  it("ends a date's line on its dot before a month row", async () => {
+    workRows = workRows.map((r) => (r.id === "fix-login" ? todoRow("fix-login", "2026-10-30") : r));
+    show();
+    await waitFor(() => expect(cards().length).toBeGreaterThan(0));
+    const hidden = { includeHiddenElements: true };
+    expect(screen.getByTestId("notifications-month-2026-11")).toBeOnTheScreen();
+    expect(screen.getByTestId("notifications-end-2026-10-30", hidden)).toBeOnTheScreen();
+    expect(
+      StyleSheet.flatten(screen.getByTestId("notifications-line-2026-10-30", hidden).props.style).marginBottom,
+    ).toBeUndefined();
+  });
+
+  it("draws the rail in the board's dark: the line and its dot in the strong line, the focus on the light ink", async () => {
+    act(() => setAppearance("dark"));
+    show();
+    await waitFor(() => expect(cards().length).toBeGreaterThan(0));
+    const hidden = { includeHiddenElements: true };
+    expect(TIMELINE_RAIL.dark).toEqual({ line: "#3d3d43", end: "#3d3d43" });
+    expect(screen.getByTestId("notifications-line-2026-11-15", hidden)).toHaveStyle({ backgroundColor: "#3d3d43" });
+    expect(screen.getByTestId("notifications-end-2026-11-15", hidden)).toHaveStyle({ backgroundColor: "#3d3d43" });
+    const sun = screen.getByTestId("notifications-focus", hidden);
+    expect(sun).toHaveStyle({ backgroundColor: SHELF_DARK.ink });
+    expect(within(sun).getByText("15", hidden)).toHaveStyle({ color: SHELF_DARK.page });
+    act(() => setAppearance("system"));
+  });
+
+  it("puts the app's badge 8 over the title in a card, its row at least the badge's 24", async () => {
+    show();
+    await waitFor(() => expect(cards().length).toBeGreaterThan(0));
+    // Round 81: the card's 4 between lines and 4 more under the badge's row.
+    expect(StyleSheet.flatten(screen.getByTestId("reminder-head-todo:fix-login").props.style)).toMatchObject({
+      minHeight: 24,
+      marginBottom: 4,
+    });
+    expect(StyleSheet.flatten(card("todo:fix-login").props.style)).toMatchObject({ gap: 4, padding: 16 });
   });
 
   it("says No reminders today with none, in the empty state with no action, and skeletons while they're read", async () => {
@@ -453,9 +555,9 @@ describe("Pick a day and Home's line", () => {
     await act(async () => useNotificationsDay.getState().pick("2026-11-19"));
     expect(tab("up")).toBeSelected();
     const thu = await screen.findByTestId("notifications-day-2026-11-19");
-    // A picked day keeps the soft blue disc.
+    // A picked day is the one in focus, on the ink's tile.
     expect(within(thu).getByTestId("notifications-focus", { includeHiddenElements: true })).toHaveStyle({
-      backgroundColor: DATE_MARK.light.focusBg,
+      backgroundColor: SHELF_LIGHT.ink,
     });
     await act(async () => useNotificationsDay.getState().pick("2026-11-22"));
     const sun = await screen.findByTestId("notifications-day-2026-11-22");
