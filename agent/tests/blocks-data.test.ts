@@ -225,9 +225,9 @@ describe("blocks cards on Postgres", { skip }, () => {
       bundles.set(slug, bundle);
       assert.deepEqual(
         comps().map((c) => c.title),
-        // Revision 9 leaves the Today card out (board round 51: Home's poster says what's left today); revision 10 gives
-        // Spending breakdown a card of its own after Salary breakdown (board rounds 76 and 77, spendCard).
-        ["Pay month", "Daily spending", "Calendar", "Salary breakdown", "Spending breakdown"],
+        // Revision 9 leaves the Today card out (board round 51); revision 10 gives Spending breakdown a card of its own
+        // (board rounds 76 and 77, spendCard), and revision 11 puts it first and Daily spending last (round 81b).
+        ["Pay month", "Spending breakdown", "Calendar", "Salary breakdown", "Daily spending"],
       );
     });
 
@@ -257,7 +257,7 @@ describe("blocks cards on Postgres", { skip }, () => {
       assert.equal(december.forecast, december.perDay);
     });
 
-    test("Salary breakdown reads its categories for the page it's on, and ?page and Home ask for one page", async () => {
+    test("Spending breakdown reads its categories for the page it's on, and ?page and Home ask for one page", async () => {
       await lib.withTenant(tenantId, async (tx) => {
         const spending = bundle.collections.find((c) => c.key === "expenses")!;
         for (const r of [
@@ -269,7 +269,7 @@ describe("blocks cards on Postgres", { skip }, () => {
           await tx.insert(lib.t.records).values({ tenantId, collectionId: spending.id, data: r, source: "form" });
       });
       const memo = lib.moneyMemo(tenantId, bundle.app, SETUP_DAY);
-      const data = await withMoney("salary_breakdown", SETUP_DAY, memo);
+      const data = await withMoney("spending_breakdown", SETUP_DAY, memo);
       const cats = data.pages!["0"].reads.cats;
       assert.ok(cats.kind === "series");
       assert.deepEqual(cats.points, [

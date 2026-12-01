@@ -16,7 +16,9 @@
 // Round 80 (the founder, 1 Dec: "Maybe have 3 shades of blue before hitting red"): revision 10's percent key (`heat.
 // percent`) is drawn in four steps, HEAT_CUTS ("< 33%", "33–66%", "66–100%", "> 100%"), three blues and then red; the
 // spec's `steps` and `words` are what the builds before it draw. A spec with no percent key keeps its own steps, its
-// last (over plan) still red. Empty days stay unshaded.
+// last (over plan) still red. Empty days stay unshaded. Round 85's colours are the final ones (tokens.ts HEAT_LIGHT,
+// HEAT_DARK); since round 83 a filled day's number is 600, and on the Heatmap a plain day's is in the ink, even one
+// still to come.
 import { useContext } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 
@@ -182,7 +184,8 @@ function PlainCalendar({ node }: BlockProps) {
     return {
       date,
       fill: step ? heatFill(ink, step, cuts) : null,
-      later,
+      strong: step > 0,
+      later: later && !heatOn,
       today: day.when === "today",
       dots: heatOn ? undefined : dotsOf(day, ink),
       onPress: canPick(day)

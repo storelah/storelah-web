@@ -86,8 +86,8 @@ Shelf, tossed into its app's poster.
 _Avoid_: Apps grid, apps page (for this), dashboard
 
 **Poster**:
-An app's tall card on the Shelf, in its template's poster colours: its name on a dark pill, its one figure ("RM 12"
-over "left today") and a "+" for its one-tap add. A tap anywhere else on it opens the app. There is no Open button.
+An app's tall card on the Shelf, in its template's poster colours: its name on a dark pill, its one figure ("RM 9.50"
+over "spent today") and a "+" for its one-tap add. A tap anywhere else on it opens the app. There is no Open button.
 _Avoid_: App card, tile, widget
 
 **Templates tile**:
@@ -181,14 +181,14 @@ _Avoid_: Expense, cost, transaction
 
 **Savings**:
 The set amount a person puts aside each pay month from what is left after commitments ("save RM 254 a month"), kept in
-the Plan. It is never asked or offered as a percentage; a share of what is left is only ever said beside it. In the pay
-month under way, Savings is that amount less whatever spending past free to spend has eaten ("RM 120 of 200").
+the Plan. It is never asked or offered as a percentage; a share of what is left is only ever said beside it. Salary
+breakdown says it as To save.
 _Avoid_: Keep, savings share, savings rate, savings goal
 
 **Kept**:
 What a finished pay month's money in came to after its commitments and spending, said beside what the Plan was
 ("Plan was RM 254"); "Overspent" when it is below nothing. Only a finished pay month has a Kept: the one under way has
-Still free to spend and Savings.
+To spend and To save.
 _Avoid_: Left, saved, balance, leftover
 
 **Free to spend**:
@@ -196,9 +196,26 @@ What is left of the money in after the pay month's commitments and the savings: 
 month.
 _Avoid_: Budget, disposable income, balance, allowance
 
-**Still free to spend**:
-In the pay month under way, free to spend less what has been spent so far, never below nothing.
-_Avoid_: Left, remaining, balance
+**To spend**:
+Salary breakdown's spending money for a pay month still running or to come: what has been spent so far plus what is
+still free to spend. In the pay month under way it opens to Already spent and Remaining free to spend; in one still to
+come it is free to spend, with nothing under it.
+_Avoid_: Spent (for the month under way), budget, allowance
+
+**Already spent**:
+Under To spend, what the pay month under way has spent so far, in one colour (its categories are Spending
+breakdown's).
+_Avoid_: Spent (under To spend), used
+
+**Remaining free to spend**:
+Under To spend, in the pay month under way, free to spend less what has been spent so far, never below nothing.
+_Avoid_: Still free to spend (before revision 11), left, remaining, balance
+
+**To save**:
+Salary breakdown's savings for a pay month still running or to come: the Plan's amount, less whatever spending past
+free to spend has eaten in the one under way ("RM 120 of 200", the rest "Taken from To save"). A finished pay month
+says Kept or Overspent instead.
+_Avoid_: Savings (on Salary breakdown), Kept (for the month under way)
 
 **Plan**:
 The savings a person means to put aside each pay month, as amounts kept as rows in its own table; each row counts from

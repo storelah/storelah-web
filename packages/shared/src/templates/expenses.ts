@@ -1,7 +1,7 @@
 /**
  * Expenses as a v2 template (docs/architecture/template-foundation.md section 1): its four tables, setup, engine, the
- * pay month above its cards (Daily spending, Calendar, Salary breakdown; revision 9 took out Today, which Home's poster
- * says) and a form per open table.
+ * pay month above its cards (Spending breakdown, Calendar, Salary breakdown, Daily spending; revision 9 took out Today)
+ * and a form per open table.
  * Revision 2 is the approved design's v55 (docs/design/expenses-template/poc.html): one pay month, `pm`, moves the
  * header and every card's pager together, from the first pay month to six ahead. Revision 3 is v69: the pay month as a
  * sentence, on Home too; the reasoning in two sentences; the calendar in To-do's design. Revision 9 is board v93's pay
@@ -358,12 +358,14 @@ export const CALENDAR = {
 const KEPT = { value: "$page.kept", op: "gte", than: 0 };
 
 /**
- * Salary breakdown: the pay month on show's money in, then where it went (`poc.html` salaryCard). It has no ‹ › of its
- * own: it moves with the pay month. Revision 10 (board rounds 75b to 77, bkCard's "Bar and tree"): one thin bar, then
- * the rows as a tree. The month under way splits what is left into "Still free to spend" and "Savings" ("RM 120 of
- * 200" once spending eats into them); a later month has no Spent; a finished one says what it Kept (or Overspent), over
- * what the plan was. Commitments open onto each by name, Spent onto its categories. An older build, which doesn't know
- * the block, draws revision 9's bar and key rows.
+ * Salary breakdown: the pay month on show's money in, then where it went (`poc.html` salaryCard, bkCard). It has no ‹ ›
+ * of its own: it moves with the pay month. One thin bar, then the rows as a tree (revision 10, board rounds 75b to 77).
+ * Revision 11 (board rounds 81b and 82, bkParts, bkBar): three parents, Commitments, To spend and To save. To spend is
+ * what is spent plus what is still free, one part of the bar, and opens to "Already spent" and "Remaining free to
+ * spend", its part then splitting in two; To save reads "RM 120 of 200" once spending eats into it. Spent is one
+ * colour: its categories are Spending breakdown's. A later month's To spend has no rows; a finished one says what was
+ * Spent and what it Kept (or Overspent), over what the plan was. An older build draws To spend's `value` as one row,
+ * and one that doesn't know the block draws revision 9's bar and key rows.
  */
 export const SALARY_BREAKDOWN = {
   type: "blocks" as const,
@@ -374,9 +376,6 @@ export const SALARY_BREAKDOWN = {
     collection: "expenses",
     summary: { figure: "$now.free", format: "rm", caption: "to spend this pay month" },
     values: { now: "money.today", page: "money.payMonth" },
-    reads: {
-      cats: { table: "expenses", kind: "series", aggregate: "sum", field: "amount", groupBy: { field: "category", bucket: "value" }, period: { by: "payMonth", offset: "page" } },
-    },
     state: {
       pm: { type: "period", default: "current", shared: true },
       showIncome: { type: "bool", default: false, shared: true },
@@ -401,16 +400,22 @@ export const SALARY_BREAKDOWN = {
                   b: "breakdown",
                   id: "tree",
                   days: "$page.days",
-                  cats: "$read.cats",
-                  top: 4,
-                  other: "Other",
-                  shades: "spend",
                   rows: [
                     { label: "Commitments", value: "$page.commitments", format: "rmShort", tone: "commit", kids: "commitments" },
-                    { label: "Spent", value: "$page.spent", format: "rmShort", tone: "spend", kids: "categories", open: true, if: { not: LATER } },
-                    { label: "Still free to spend", value: "$page.stillFree", format: "rmShort", tone: "spend", hollow: true, if: THIS },
-                    { label: "Free to spend", value: "$page.stillFree", format: "rmShort", tone: "spend", hollow: true, if: LATER },
-                    { label: "Savings", value: "$page.savings", format: "rmShort", tone: "kept", of: "$page.keepAmount", overIf: "$page.savingsEaten", gone: "Savings spent", if: { not: PAST } },
+                    {
+                      label: "To spend",
+                      value: "$page.free",
+                      format: "rmShort",
+                      tone: "spend",
+                      parts: [
+                        { label: "Already spent", value: "$page.spent", tone: "used" },
+                        { label: "Remaining free to spend", value: "$page.stillFree", tone: "spend" },
+                      ],
+                      if: THIS,
+                    },
+                    { label: "To spend", value: "$page.free", format: "rmShort", tone: "spend", if: LATER },
+                    { label: "Spent", value: "$page.spent", format: "rmShort", tone: "spend", if: PAST },
+                    { label: "To save", value: "$page.savings", format: "rmShort", tone: "kept", of: "$page.keepAmount", overIf: "$page.savingsEaten", gone: "Taken from To save", if: { not: PAST } },
                     { label: "Kept", value: "$page.kept", format: "rmShort", tone: "kept", note: "Plan was {page.keepAmount|rmShort}", if: { all: [PAST, KEPT] } },
                     { label: "Overspent", value: "$page.kept", format: "rmShort", abs: true, tone: "kept", overIf: { not: KEPT }, bar: false, note: "Plan was {page.keepAmount|rmShort}", if: { all: [PAST, { not: KEPT }] } },
                   ],
@@ -518,12 +523,16 @@ export const EXPENSES_NOTIFY: NotifyConfig = {
   ],
 };
 
-/** Expenses on Home's apps page (`poc.html` appsGrid): what's left today with its sen, never under RM 0, and the days to payday. */
+/**
+ * Expenses on Home's apps page (`poc.html` appsGrid, TEMPLATES' card): what was spent today, with its sen (revision 11,
+ * board round 84: "RM 9.50 spent today"), never under RM 0 should a row taken off outweigh the day, and the days to
+ * payday, which the poster leaves out.
+ */
 export const EXPENSES_CARD: HomeCardConfig = {
-  figure: "$now.left",
+  figure: "$now.spentToday",
   format: "rmShort",
   min: 0,
-  caption: "left today",
+  caption: "spent today",
   pill: [{ text: "{now.daysAfterToday|days} to payday" }],
 };
 
@@ -555,7 +564,10 @@ export const EXPENSES_V2: TemplateSpec = {
   // figure underlined below plan; Calendar titled, its ⓘ opening the pay month's sheet, the heatmap's key in
   // percentages and the day sheet's empty days; Salary breakdown's bar and tree (`breakdown`, catalogue 6, with
   // revision 9's blocks as its fallback); Spending breakdown a card of its own; the pay month sheet's words.
-  revision: 10,
+  // 11: board v110 (rounds 81b to 84): Spending breakdown first and Daily spending last; Salary breakdown's Commitments,
+  // To spend (Already spent and Remaining free to spend, `parts`) and To save, Spent in one colour; and Home's poster
+  // says what was spent today. An older build draws To spend as one row.
+  revision: 11,
   layout: {
     fixed: true,
     home: { entries: { table: "expenses", title: "item", value: [{ field: "amount" }], day: "date" }, card: EXPENSES_CARD },
@@ -713,13 +725,14 @@ export const EXPENSES_V2: TemplateSpec = {
       { title: "Planned savings", sub: "{now.keepAmount|rm} a month", path: ["save", "when"] },
     ],
   },
-  // Board round 51: the Today card is gone from the app page, as the poster on Home says what's left today.
+  // Board round 51: no Today card. Round 81b (the founder: "Put spending breakdown as first component"): Spending
+  // breakdown first, Daily spending last.
   components: [
     PAY_MONTH,
-    DAILY_SPENDING,
+    SPENDING_BREAKDOWN,
     CALENDAR,
     SALARY_BREAKDOWN,
-    SPENDING_BREAKDOWN,
+    DAILY_SPENDING,
     { type: "form", version: 1, title: "Add a spend", config: { collection: "expenses", submitLabel: "Add spend" } },
     { type: "form", version: 1, title: "Add additional income", config: { collection: "income", submitLabel: "Add additional income" } },
   ],

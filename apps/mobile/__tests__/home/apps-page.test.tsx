@@ -17,7 +17,7 @@ import { appConfigOf } from "@storelah/shared/templates/spec";
 import { TO_DO_SPEC, TODO_NOTIFY } from "@storelah/shared/templates/todo";
 import { contrast } from "@storelah/shared/theme/palettes";
 
-import { AppsPage, wholeFigure } from "@/features/home/AppsPage";
+import { AppsPage } from "@/features/home/AppsPage";
 import { REMINDERS_LINE, RemindersLine } from "@/features/home/RemindersLine";
 import { SHELF } from "@/features/home/layout";
 import { useNotificationsDay } from "@/store/notifications-day";
@@ -105,8 +105,8 @@ const CARDS: HomeNowResponse["cards"] = [
     appSlug: "finance",
     appName: "Expenses",
     templateSlug: "personal-finance",
-    figure: "RM 12.40",
-    caption: "left today",
+    figure: "RM 12",
+    caption: "spent today",
     pill: "9 days to payday",
   },
   { appSlug: "todo", appName: "To-do", templateSlug: "todo", figure: "2", caption: "due today", pill: "1 overdue" },
@@ -488,7 +488,7 @@ describe("the shelf", () => {
     expect(StyleSheet.flatten(todos.props.style)).toMatchObject({ backgroundColor: TODO_POSTER.bg });
     // The whole poster is one button, named for the app and its figure; there is no Open.
     expect(expenses.props.accessibilityRole).toBe("button");
-    expect(expenses.props.accessibilityLabel).toBe("Open Expenses, RM 12 left today");
+    expect(expenses.props.accessibilityLabel).toBe("Open Expenses, RM 12 spent today");
     expect(screen.queryByTestId(/^home-poster-open-/)).toBeNull();
     expect(screen.queryByText("Open")).toBeNull();
     // The name on a dark pill, hidden from VoiceOver (the poster names the app).
@@ -509,7 +509,7 @@ describe("the shelf", () => {
       letterSpacing: -2.04,
       color: EXPENSES_POSTER.ink,
     });
-    expect(within(expenses).getByText("left today")).toBeOnTheScreen();
+    expect(within(expenses).getByText("spent today")).toBeOnTheScreen();
     // Its add: a 36 pt disc on the chip's colour at the top right, named for what it adds.
     const add = screen.getByTestId("home-poster-add-finance");
     expect(add.props.accessibilityLabel).toBe("Add a spend");
@@ -550,8 +550,12 @@ describe("the shelf", () => {
       borderRadius: 10,
     });
     view.unmount();
-    renderPage([], { money: false, cards: [{ ...CARDS[0], figure: "RM 1,204.50" }] });
-    expect(screen.getByTestId("home-poster-figure-finance")).toHaveTextContent("RM 1,204");
+    // Board round 84: the sen stay, "RM 9.50 spent today", seven characters set smaller.
+    renderPage([], { money: false, cards: [{ ...CARDS[0], figure: "RM 9.50" }] });
+    expect(screen.getByTestId("home-poster-figure-finance")).toHaveTextContent("RM 9.50");
+    expect(screen.getByTestId("home-poster-finance").props.accessibilityLabel).toBe(
+      "Open Expenses, RM 9.50 spent today",
+    );
     expect(StyleSheet.flatten(screen.getByTestId("home-poster-figure-finance").props.style)).toMatchObject({
       fontSize: 34,
       lineHeight: 44,
@@ -559,9 +563,9 @@ describe("the shelf", () => {
     });
   });
 
-  it("writes the poster's figure in the app's own currency, whole (round 64)", () => {
+  it("writes the poster's figure in the app's own currency, with its cents (rounds 64 and 84)", () => {
     renderPage([], { money: false, cards: [{ ...CARDS[0], figure: "S$21.40" }] });
-    expect(screen.getByTestId("home-poster-figure-finance")).toHaveTextContent("S$21");
+    expect(screen.getByTestId("home-poster-figure-finance")).toHaveTextContent("S$21.40");
     expect(screen.getByTestId("home-poster-figure-finance")).not.toHaveTextContent("RM");
   });
 
@@ -1025,22 +1029,5 @@ describe("Recently added", () => {
     expect(await screen.findByTestId("home-recent-none-title")).toHaveTextContent("Nothing added yet");
     expect(screen.queryByTestId("home-recent-none-action")).toBeNull();
     expect(screen.queryByTestId("home-recent-more")).toBeNull();
-  });
-});
-
-describe("the posters' words", () => {
-  it("drops the sen from a money figure", () => {
-    expect(wholeFigure("RM 12.40")).toBe("RM 12");
-    expect(wholeFigure("RM 1,204.99")).toBe("RM 1,204");
-    expect(wholeFigure("RM 21")).toBe("RM 21");
-    expect(wholeFigure("5")).toBe("5");
-    expect(wholeFigure(null)).toBeNull();
-  });
-
-  it("drops the cents in the app's own currency too (round 64)", () => {
-    expect(wholeFigure("S$12.40")).toBe("S$12");
-    expect(wholeFigure("$1,204.99")).toBe("$1,204");
-    expect(wholeFigure("Rp 1,200.50")).toBe("Rp 1,200");
-    expect(wholeFigure("฿21")).toBe("฿21");
   });
 });

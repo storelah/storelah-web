@@ -142,12 +142,13 @@ test("the tables of an app set up in another currency carry it, their words name
 });
 
 test("Home's card, a line's subject and a stored notice come out in the app's currency", () => {
-  const money = aina();
+  // RM 9.50 spent today, as the board's poster has it.
+  const money = aina({ spending: [...aina().spending, { date: "2026-11-15", amount: 950 }] });
   const sgd = { ...money, state: { ...money.state, currency: "SGD" as const } };
   const now = evaluateApp({ appId: "exp", notify: EXPENSES_NOTIFY, card: EXPENSES_CARD, at: { date: "2026-11-15", time: "09:41" }, tables: {}, reads: {}, money: sgd });
-  assert.equal(now.card?.figure, "S$21");
+  assert.equal(now.card?.figure, "S$9.50");
   const ringgit = evaluateApp({ appId: "exp", notify: EXPENSES_NOTIFY, card: EXPENSES_CARD, at: { date: "2026-11-15", time: "09:41" }, tables: {}, reads: {}, money });
-  assert.equal(ringgit.card?.figure, "RM 21");
+  assert.equal(ringgit.card?.figure, "RM 9.50");
   const leaving = evaluateApp({ appId: "exp", notify: EXPENSES_NOTIFY, at: { date: "2026-11-25", time: "09:00" }, tables: {}, reads: {}, money: { ...sgd, today: "2026-11-25" } });
   const subjects = leaving.entries.filter((e) => e.rule === "leaving").map((e) => e.subject);
   assert.ok(subjects.includes("To Mum S$300"), subjects.join(", "));
