@@ -1,7 +1,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react-native";
 import type { ReactNode } from "react";
-import { Alert } from "react-native";
+import { Alert, StyleSheet } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 
 import { previewOverview } from "@storelah/shared/templates/preview-overview";
@@ -15,6 +15,8 @@ import { TemplateDetail } from "@/features/templates/TemplateDetail";
 import { TemplatePreview } from "@/features/templates/TemplatePreview";
 import { useSession } from "@/lib/auth/session";
 import { useHomeStore } from "@/store/home";
+import { setAppearance } from "@/ui/appearance";
+import { THEME, ThemeInkProvider } from "@/ui/tokens";
 
 // Every template Storelah has seeded (the test-only agent/tests/fixtures/templates.ts, whose web imports are type-only):
 // real specs that use every Overview component, as the old apps people still have do. Required, not imported, so the
@@ -99,7 +101,9 @@ function show(node: ReactNode) {
   });
   return render(
     <SafeAreaProvider initialMetrics={METRICS}>
-      <QueryClientProvider client={client}>{node}</QueryClientProvider>
+      <QueryClientProvider client={client}>
+        <ThemeInkProvider>{node}</ThemeInkProvider>
+      </QueryClientProvider>
     </SafeAreaProvider>,
   );
 }
@@ -110,7 +114,10 @@ beforeEach(() => {
   mockDismissTo.mockClear();
   (useSession as jest.Mock).mockReturnValue({ state: "ready" });
 });
-afterEach(() => client?.clear());
+afterEach(() => {
+  client?.clear();
+  act(() => setAppearance("system"));
+});
 
 describe("preview from the shared preview-data", () => {
   it.each(DEFAULT_TEMPLATES.map((t) => [t.slug, t.spec] as const))(
@@ -378,6 +385,21 @@ describe("template page and actions", () => {
     await screen.findByText("Storelah · New");
     expect(screen.queryByTestId("template-adopt")).toBeNull();
     expect(screen.queryByTestId("template-customise")).toBeNull();
+  });
+
+  // Dark mode (Settings › Appearance): Storelah's template page in the scheme's colours (board v103 SCREENS.template in
+  // dark: the page, the title in ink, "Storelah · New" in ink-2, the hairlines, "Say it like this" in ink-3).
+  it.each(["light", "dark"] as const)("draws Storelah's template page in %s", async (scheme) => {
+    act(() => setAppearance(scheme));
+    const t = THEME[scheme];
+    open(template({ slug: "personal-finance", name: "Expenses", spec: EXPENSES_V2, examples: ["Nasi lemak 8.50"] }));
+    await screen.findByTestId("template-use");
+    expect(StyleSheet.flatten(screen.getByTestId("template-screen").props.style).backgroundColor).toBe(t.ink.bg);
+    expect(screen.getByRole("header", { name: "Expenses" })).toHaveStyle({ color: t.ink.ink });
+    expect(screen.getByText("Storelah · New")).toHaveStyle({ color: t.ink.ink2 });
+    expect(screen.getByText("Say it like this")).toHaveStyle({ color: t.secondaryText });
+    expect(StyleSheet.flatten(screen.getByTestId("template-story").props.style).borderColor).toBe(t.ink.line);
+    expect(StyleSheet.flatten(screen.getByTestId("template-phone").props.style).backgroundColor).toBe(t.frame);
   });
 
   it("says when the template is gone and offers the gallery", async () => {

@@ -3,14 +3,15 @@
 // Storelah template in its app's palette in Home's poster type with "Added" once the account has it, and "More
 // templates soon."; a poster opens its template's page.
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen, within } from "@testing-library/react-native";
+import { act, fireEvent, render, screen, within } from "@testing-library/react-native";
 import type { ReactNode } from "react";
 import { StyleSheet } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 
 import { TemplatesPage } from "@/features/templates/TemplatesPage";
 import { qk } from "@/lib/api/queries/keys";
-import { EXPENSES_PALETTE, TODO_PALETTE } from "@/ui/tokens";
+import { setAppearance } from "@/ui/appearance";
+import { EXPENSES_PALETTE, THEME, ThemeInkProvider, TODO_PALETTE } from "@/ui/tokens";
 
 import TemplatesScreen from "../../app/templates";
 
@@ -55,10 +56,14 @@ function show(node: ReactNode = <TemplatesPage />) {
         insets: { top: 59, bottom: 34, left: 0, right: 0 },
       }}
     >
-      <QueryClientProvider client={client}>{node}</QueryClientProvider>
+      <QueryClientProvider client={client}>
+        <ThemeInkProvider>{node}</ThemeInkProvider>
+      </QueryClientProvider>
     </SafeAreaProvider>,
   );
 }
+
+afterEach(() => act(() => setAppearance("system")));
 
 beforeEach(() => {
   mockPush.mockClear();
@@ -148,4 +153,21 @@ test("opens a template's page, and its back goes to Home", () => {
   mockCanGoBack = false;
   fireEvent.press(screen.getByTestId("templates-back"));
   expect(mockNavigate).toHaveBeenLastCalledWith("/apps");
+});
+
+// Dark mode (Settings › Appearance): the page, its title, lines and back button in the scheme's colours (board v103's
+// dark `:root`, `.glassbtn`); the posters keep their palettes in both.
+test.each(["light", "dark"] as const)("draws the page in %s", (scheme) => {
+  act(() => setAppearance(scheme));
+  show();
+  const t = THEME[scheme];
+  expect(StyleSheet.flatten(screen.getByTestId("templates-page").props.style).backgroundColor).toBe(t.ink.bg);
+  expect(StyleSheet.flatten(screen.getByRole("header").props.style).color).toBe(t.ink.ink);
+  expect(screen.getByText("Ready-made apps. Pick one and start adding.")).toHaveStyle({ color: t.secondaryText });
+  expect(screen.getByText("More templates soon.")).toHaveStyle({ color: t.secondaryText });
+  expect(StyleSheet.flatten(screen.getByTestId("templates-back").props.style).backgroundColor).toBe(
+    scheme === "dark" ? t.glassFill : t.ink.surface,
+  );
+  const expenses = screen.getByTestId("templates-card-personal-finance");
+  expect(StyleSheet.flatten(expenses.props.style).backgroundColor).toBe(EXPENSES_PALETTE.steps[0]);
 });
