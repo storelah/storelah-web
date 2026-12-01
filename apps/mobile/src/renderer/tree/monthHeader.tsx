@@ -32,7 +32,7 @@ import { withYear } from "@storelah/shared/render/calendar";
 
 import { Segmented } from "@/renderer/blocks/Segmented";
 import { Text } from "@/ui/Text";
-import { COLORS, FONTS, SECONDARY_TEXT } from "@/ui/tokens";
+import { COLORS, FONTS, SECONDARY_TEXT, useTheme } from "@/ui/tokens";
 
 import { useBound, useStateValue, useTree, type BlockProps } from "./bind";
 import { OnCardContext } from "./card";
@@ -335,6 +335,7 @@ const longDay = (date: string) => `${weekday(date)} ${dayMonth(date)}`;
 function BackToToday({ home, pager, testID }: { home: Home; pager: PagerStep; testID: string }) {
   const { today } = useTree();
   const day = useDayLook();
+  const theme = useTheme();
   const [pick, setPick] = useStateValue(home.pick);
   const [set, setSet] = useStateValue(home.set);
   const away = !pager.atHome || (typeof pick === "string" && pick !== today) || (typeof set === "string" && !!set);
@@ -349,7 +350,7 @@ function BackToToday({ home, pager, testID }: { home: Home; pager: PagerStep; te
         setPick(null);
         if (!pager.atHome) pager.home();
       }}
-      style={({ pressed }) => [styles.backToday, pressed ? styles.backTodayDown : null]}
+      style={({ pressed }) => [styles.backToday, { backgroundColor: theme.ink.surface }, pressed ? styles.backTodayDown : null]}
       testID={testID}
     >
       <BackToTodayGlyph color={day.todayInk} />
@@ -360,6 +361,7 @@ function BackToToday({ home, pager, testID }: { home: Home; pager: PagerStep; te
 /** The card's title and its ⓘ in the row's lead (board round 78, `.cal-ct`): the dates are read out, not shown. */
 function TitleLead({ node, scope, title, range }: BlockProps & { scope: BindScope; title: string; range: string }) {
   const { run, slug } = useTree();
+  const theme = useTheme();
   const shown = useContext(PageShownContext);
   const was = useRef(shown);
   // The dates are no longer on show: say them when this page comes into view (the board's aria-live range).
@@ -383,7 +385,7 @@ function TitleLead({ node, scope, title, range }: BlockProps & { scope: BindScop
           style={styles.titleInfo}
           testID={`${node.id}-info`}
         >
-          <InfoGlyph color={COLORS.ink3} />
+          <InfoGlyph color={theme.ink.ink3} />
         </Pressable>
       ) : null}
     </View>
@@ -572,7 +574,6 @@ const styles = StyleSheet.create({
     marginRight: -4,
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: COLORS.surface,
   },
   backTodayDown: { transform: [{ scale: 0.94 }] },
   titleArrows: { flexDirection: "row", gap: 8 },

@@ -13,7 +13,15 @@ import { NONE_BUCKET } from "@storelah/shared/records/shape";
 import { mixHex } from "@storelah/shared/theme/chart";
 
 import { Text } from "@/ui/Text";
-import { BREAKDOWN, COLORS, FONTS, SECONDARY_TEXT, useLook, useSchemed, type AppLook } from "@/ui/tokens";
+import {
+  BREAKDOWN,
+  FONTS,
+  useLook,
+  useSchemed,
+  useThemedStyles,
+  type AppLook,
+  type ThemeLook,
+} from "@/ui/tokens";
 
 import { useBound, useTree, type BlockProps } from "./bind";
 import type { Day } from "./days";
@@ -39,6 +47,17 @@ type Row = {
   bar?: boolean;
   if?: unknown;
 };
+
+/** The tree's colours, from the theme (light and dark). */
+const makeTreeLook = (t: ThemeLook) => ({
+  ground: t.ink.bg,
+  ink: { color: t.ink.ink },
+  bad: { color: t.over },
+  quiet: t.secondaryText,
+  note: { color: t.secondaryText },
+  kid: { color: t.ink.ink2 },
+  line: { borderColor: t.ink.lineStrong },
+});
 
 /** A child row: a commitment by name, or a category. */
 export type Part = { label: string; amount: number };
@@ -92,13 +111,14 @@ export function CategoryRow({
   swatch?: string;
   testID?: string;
 }) {
+  const look = useThemedStyles(makeTreeLook);
   return (
     <View style={styles.kidRow} testID={testID}>
       {swatch ? <View style={[styles.swatch, { backgroundColor: swatch }]} /> : null}
-      <Text style={styles.kidName} numberOfLines={1}>
+      <Text style={[styles.kidName, look.kid]} numberOfLines={1}>
         {label}
       </Text>
-      <Text style={styles.kidFigure} tabular>
+      <Text style={[styles.kidFigure, look.kid]} tabular>
         {figure}
       </Text>
     </View>
@@ -107,10 +127,11 @@ export function CategoryRow({
 
 /** The "L" from the parent's dot to a child row, and on to the next (`.bk-c li::before`, `::after`). */
 function Connector({ first, last }: { first: boolean; last: boolean }) {
+  const look = useThemedStyles(makeTreeLook);
   return (
     <>
-      <View pointerEvents="none" style={[styles.elbow, first ? styles.elbowFirst : null]} />
-      {last ? null : <View pointerEvents="none" style={styles.onward} />}
+      <View pointerEvents="none" style={[styles.elbow, look.line, first ? styles.elbowFirst : null]} />
+      {last ? null : <View pointerEvents="none" style={[styles.onward, look.line]} />}
     </>
   );
 }
@@ -121,6 +142,7 @@ export function BreakdownBlock({ node }: BlockProps) {
   const scope = useBound(node);
   const look = useLook();
   const own = useSchemed(BREAKDOWN);
+  const tree = useThemedStyles(makeTreeLook);
   const { col, config } = useTree();
   const showTip = useTip();
   const bar = useRef<View>(null);
@@ -135,7 +157,8 @@ export function BreakdownBlock({ node }: BlockProps) {
   const shade = (label: string) => shadeFor(label, labels, look.scale);
   const rows = ((node.rows ?? []) as Row[]).filter((r) => r.if === undefined || holds(r.if, scope));
   const shown: Shown[] = rows.map((row) => {
-    const raw = valueOf(row.value, scope);
+    const { value: written } = row;
+    const raw = valueOf(written, scope);
     const number = typeof raw === "number" ? raw : 0;
     const value = row.abs ? Math.abs(number) : number;
     const bad = row.overIf !== undefined && holds(row.overIf, scope);
@@ -208,7 +231,7 @@ export function BreakdownBlock({ node }: BlockProps) {
                 s.gone
                   ? [styles.gone, { borderColor: s.color }, i === segments.length - 1 ? styles.goneEnd : null]
                   : s.hollow
-                    ? { backgroundColor: mixHex(s.color, COLORS.bg, FREE_KEEP), borderWidth: SIZE.line, borderColor: s.color }
+                    ? { backgroundColor: mixHex(s.color, tree.ground, FREE_KEEP), borderWidth: SIZE.line, borderColor: s.color }
                     : { backgroundColor: s.color },
               ]}
               testID={`${node.id}-part-${s.key}`}
@@ -227,10 +250,10 @@ export function BreakdownBlock({ node }: BlockProps) {
                 row.hollow ? { borderWidth: 2, borderColor: color } : { backgroundColor: color },
               ]}
             />
-            <Text style={styles.name} numberOfLines={1}>
+            <Text style={[styles.name, tree.ink]} numberOfLines={1}>
               {row.label}
             </Text>
-            <Text style={[styles.figure, bad ? styles.bad : null]} tabular testID={`${node.id}-${row.label}-figure`}>
+            <Text style={[styles.figure, bad ? tree.bad : tree.ink]} tabular testID={`${node.id}-${row.label}-figure`}>
               {figure}
             </Text>
           </>
@@ -248,7 +271,7 @@ export function BreakdownBlock({ node }: BlockProps) {
               >
                 {head}
                 <View style={[styles.chevron, on ? styles.chevronOpen : null]}>
-                  <ChevronDownGlyph size={16} color={SECONDARY_TEXT} />
+                  <ChevronDownGlyph size={16} color={tree.quiet} />
                 </View>
               </Pressable>
             ) : (
@@ -256,7 +279,7 @@ export function BreakdownBlock({ node }: BlockProps) {
                 {head}
               </View>
             )}
-            {row.note ? <Text style={styles.note}>{plainText(row.note, scope)}</Text> : null}
+            {row.note ? <Text style={[styles.note, tree.note]}>{plainText(row.note, scope)}</Text> : null}
             {on ? (
               <View style={styles.kids} testID={`${node.id}-${row.label}-kids`}>
                 {kids.map((k, i) => (
@@ -295,9 +318,8 @@ const styles = StyleSheet.create({
   // `.bk-r`: 44 high, 10 apart, 400 16/22 ink, the figure tabular.
   row: { flexDirection: "row", alignItems: "center", gap: 10, minHeight: SIZE.row },
   dot: { width: SIZE.dot, height: SIZE.dot, borderRadius: SIZE.dot / 2 },
-  name: { flex: 1, minWidth: 0, fontFamily: FONTS.regular, fontSize: 16, lineHeight: 22, color: COLORS.ink },
-  figure: { fontFamily: FONTS.regular, fontSize: 16, lineHeight: 22, color: COLORS.ink },
-  bad: { color: COLORS.over },
+  name: { flex: 1, minWidth: 0, fontFamily: FONTS.regular, fontSize: 16, lineHeight: 22 },
+  figure: { fontFamily: FONTS.regular, fontSize: 16, lineHeight: 22 },
   chevron: { width: 16, alignItems: "center" },
   chevronOpen: { transform: [{ rotate: "180deg" }] },
   // `.bk-sub`: 10 up into the row, 18 in, 14/20 in the quiet grey.
@@ -308,14 +330,13 @@ const styles = StyleSheet.create({
     fontFamily: FONTS.regular,
     fontSize: 14,
     lineHeight: 20,
-    color: SECONDARY_TEXT,
   },
   // `.bk-c`: 6 up into the row, 3 in, 6 under.
   kids: { marginTop: -6, marginBottom: 6, marginLeft: 3 },
   kidRow: { flexDirection: "row", alignItems: "center", gap: 10, minHeight: SIZE.kid },
   kid: { paddingLeft: SIZE.kidIn },
-  kidName: { flex: 1, minWidth: 0, fontFamily: FONTS.regular, fontSize: 14, lineHeight: 20, color: COLORS.ink2 },
-  kidFigure: { fontFamily: FONTS.regular, fontSize: 14, lineHeight: 20, color: COLORS.ink2 },
+  kidName: { flex: 1, minWidth: 0, fontFamily: FONTS.regular, fontSize: 14, lineHeight: 20 },
+  kidFigure: { fontFamily: FONTS.regular, fontSize: 14, lineHeight: 20 },
   swatch: { width: SIZE.swatch, height: SIZE.swatch, borderRadius: 2 },
   elbow: {
     position: "absolute",
@@ -326,8 +347,7 @@ const styles = StyleSheet.create({
     borderLeftWidth: SIZE.line,
     borderBottomWidth: SIZE.line,
     borderBottomLeftRadius: 4,
-    borderColor: COLORS.lineStrong,
   },
   elbowFirst: { top: -8, height: SIZE.kid / 2 + 8 },
-  onward: { position: "absolute", left: 0, top: "50%", bottom: 0, borderLeftWidth: SIZE.line, borderColor: COLORS.lineStrong },
+  onward: { position: "absolute", left: 0, top: "50%", bottom: 0, borderLeftWidth: SIZE.line },
 });

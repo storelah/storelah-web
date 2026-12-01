@@ -9,7 +9,7 @@
 // the key under the axis (`key`): Spent where a day has come, Last month where a hatched bar shows, Plan a day,
 // Commitment. A day before setup has no bar. The axis's first date hides when Today sits within 16% of it, Payday within
 // 84%. Revision 9's planned zone, grey forecast bars and Actual / Forecast key are gone, and no sentence sits under it.
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
 import { Pressable, StyleSheet, View, type GestureResponderEvent } from "react-native";
 import Animated, {
   Easing,
