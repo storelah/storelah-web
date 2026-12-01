@@ -25,7 +25,7 @@ afterEach(() => act(() => setAppearance("system")));
 describe("Today", () => {
   test("what's left today, with no bar and no percentage", () => {
     drawCard(TODAY_CARD.config, { ...TODAY_DATA, now: NOW });
-    expect(screen.getByTestId("left-figure")).toHaveTextContent("RM 21");
+    expect(screen.getByTestId("left-figure")).toHaveTextContent("RM 12.45");
     expect(screen.getByText("left today")).toBeTruthy();
     expect(screen.queryByLabelText(/today's limit/)).toBeNull();
   });
@@ -41,7 +41,7 @@ describe("Today", () => {
 describe("Daily spending", () => {
   test("today's limit, with what was planned struck through beside it", () => {
     draw();
-    expect(screen.getByTestId("rate-figure")).toHaveTextContent("RM 21");
+    expect(screen.getByTestId("rate-figure")).toHaveTextContent("RM 22");
     expect(screen.getByTestId("rate-was")).toHaveTextContent("RM 33");
     expect(screen.getByLabelText("planned RM 33")).toBeTruthy();
     expect(screen.getByText("a day")).toBeTruthy();
@@ -58,16 +58,17 @@ describe("Daily spending", () => {
     draw();
     expect(screen.queryByTestId("why")).toBeNull();
     fireEvent.press(screen.getByTestId("title-info"));
-    expect(screen.getByText("Why RM 21 a day")).toBeTruthy();
+    // The board's "Why RM 22 a day", word for word.
+    expect(screen.getByText("Why RM 22 a day")).toBeTruthy();
     expect(screen.getByTestId("whyLines").props.accessibilityLabel).toBe(
       "Your balance after commitments is RM 1,270 and you save RM 254 of it, so you can spend RM 1,016 this month, or RM 33 a day. " +
-        "You've spent RM 806 so far, so cut down to RM 21 a day to stay on track.",
+        "You've spent RM 796.50 before today, so cut down to RM 22 a day to stay on track, and today's RM 9.50 leaves RM 12.45.",
     );
     // Each figure in its own chip, the full stop kept right after the last.
     const lines = within(screen.getByTestId("whyLines"));
-    for (const figure of ["RM 1,270", "RM 254", "RM 1,016", "RM 33", "RM 806"])
+    for (const figure of ["RM 1,270", "RM 254", "RM 1,016", "RM 33", "RM 796.50", "RM 22", "RM 9.50"])
       expect(lines.getByText(figure)).toBeTruthy();
-    expect(lines.getByText("RM 21")).toBeTruthy();
+    expect(lines.getByText("RM 12.45")).toBeTruthy();
     fireEvent.press(screen.getByTestId("why-close"));
     expect(screen.queryByTestId("why")).toBeNull();
     expect(stateOf("k1:why")).toBe(false);
@@ -77,7 +78,16 @@ describe("Daily spending", () => {
     draw({ ...NOW, firstMonth: true, cutDown: false });
     fireEvent.press(screen.getByTestId("title-info"));
     expect(screen.getByTestId("whyLines").props.accessibilityLabel).not.toMatch(/You've spent/);
-    draw({ ...NOW, cutDown: false, pastIt: true, limit: 0, left: 0 });
+    draw({
+      ...NOW,
+      cutDown: false,
+      pastIt: true,
+      limit: 0,
+      left: 0,
+      spentBefore: 806,
+      spentToday: 0,
+      hasSpentToday: false,
+    });
     fireEvent.press(screen.getByTestId("title-info"));
     expect(screen.getByTestId("whyLines").props.accessibilityLabel).toMatch(
       /You've spent RM 806 so far, past it, so nothing is left until payday\.$/,
@@ -234,7 +244,7 @@ describe("Daily spending", () => {
     test("its reasoning opens on Home alone: the app page's card, drawn beneath, keeps its own", () => {
       onHome();
       fireEvent.press(screen.getByTestId("title-info"));
-      expect(screen.getByText("Why RM 21 a day")).toBeTruthy();
+      expect(screen.getByText("Why RM 22 a day")).toBeTruthy();
       expect(stateOf("home:k1:why")).toBe(true);
       expect(stateOf("k1:why")).toBeUndefined();
     });

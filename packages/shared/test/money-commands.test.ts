@@ -122,7 +122,7 @@ test("a late raise adds a top-up on each passed row, and the rows stay", () => {
   assert.equal(payMonth(after, 4).kept, rm(964));
   assert.equal(payMonth(after, 4).free, rm(1416));
   assert.equal(payMonth(after, 5).moneyIn, rm(3800));
-  assert.equal(today(after).limit, rm(61));
+  assert.equal(today(after).limit, rm(61.95));
   // The app's rows themselves never change.
   for (const date of SALARY_ROWS) {
     assert.equal(after.moneyIn.find((row) => row.what === "Salary" && row.date === date)?.amount, rm(3300));
@@ -135,7 +135,7 @@ test("a new amount from the next payday adds no row until it lands", () => {
   assert.deepEqual(done.inserts, []);
   const after = applyEffects(facts, done);
   assert.equal(payMonth(after, 4).moneyIn, rm(3300));
-  assert.equal(today(after).limit, rm(21));
+  assert.equal(today(after).limit, rm(21.95));
   assert.equal(payMonth(after, 5).moneyIn, rm(3800));
   assert.equal(payMonth(after, 5).free, rm(1416));
   assert.deepEqual(expectedRows(after.sources, after.state, "2026-11-25", "2026-11-25")[0]?.amount, rm(3800));
@@ -181,7 +181,7 @@ test("a second change counts the top-ups before it: row + its top-ups = step", (
   assert.equal(payMonth(after, 3).moneyIn, rm(3800));
   assert.equal(payMonth(after, 4).moneyIn, rm(4000));
   assert.equal(payMonth(after, 4).kept, rm(1164));
-  assert.equal(today(after).limit, rm(77));
+  assert.equal(today(after).limit, rm(77.95));
 });
 
 test("a lower amount adds negative top-ups", () => {
@@ -342,7 +342,7 @@ test("stopped at the latest row, nothing needs undoing", () => {
   assert.deepEqual(done.inserts, []);
   const after = applyEffects(ainaCommands(), done);
   assert.equal(payMonth(after, 4).moneyIn, rm(3300));
-  assert.equal(today(after).limit, rm(21));
+  assert.equal(today(after).limit, rm(21.95));
 });
 
 test("a moved row can be named by where it shows", () => {
@@ -374,7 +374,7 @@ test("it can only stop on a day it came in", () => {
 test("a new day lands this calendar month if it's still ahead, else next month: poc.html's figures", () => {
   const facts = ainaCommands();
   const cases: [number | "last", string, number, number, number, number][] = [
-    [20, "2026-11-20", 26, 1980, 1056, 50],
+    [20, "2026-11-20", 26, 1980, 1056, 51.9],
     [28, "2026-11-28", 34, 2330, 776, 0],
     [10, "2026-12-10", 46, 3630, 0, 0],
     ["last", "2026-11-30", 36, 2330, 776, 0],
@@ -1277,7 +1277,7 @@ test("a source from a date already passed adds its rows: poc.html's figures", ()
   assert.equal(payMonth(after, 3).kept, rm(600));
   assert.equal(payMonth(after, 4).moneyIn, rm(3300));
   assert.equal(payMonth(after, 4).moneyInShown, rm(3600));
-  assert.equal(today(after).limit, rm(21));
+  assert.equal(today(after).limit, rm(21.95));
   assert.equal(payMonth(after, 5).moneyIn, rm(3600));
   assert.equal(payMonth(after, 5).free, rm(1256));
   assert.equal(payMonth(after, 5).kept, rm(1570));
@@ -1289,7 +1289,7 @@ test("a source landing today adds its row today", () => {
   assert.equal(sourceOf(after, "tutoring").nextNatural, "2026-12-15");
   assert.equal(payMonth(after, 4).moneyIn, rm(3600));
   assert.equal(payMonth(after, 4).kept, rm(764));
-  assert.equal(today(after).limit, rm(45));
+  assert.equal(today(after).limit, rm(45.95));
 });
 
 test("a source that starts later adds nothing yet", () => {
@@ -1436,7 +1436,7 @@ test("a new starter that lands later still moves the starts ahead: poc.html's fi
   assert.equal(shownStart(after.state, 5), "2026-11-20");
   assert.equal(sourceOf(after, "job").nextNatural, "2027-01-20");
   assert.equal(payMonth(after, 4).free, rm(1056));
-  assert.equal(today(after).limit, rm(50));
+  assert.equal(today(after).limit, rm(51.9));
   assert.equal(payMonth(after, 5).moneyIn, 0);
   assert.equal(payMonth(after, 6).moneyIn, 0);
   assert.equal(payMonth(after, 7).moneyIn, rm(4000));

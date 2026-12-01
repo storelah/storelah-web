@@ -242,28 +242,29 @@ describe("due: a timely trigger on a dated row", () => {
 });
 
 describe("threshold: a figure past a limit, once a period", () => {
-  /** Aina's day with `spent` ringgit spent today (her limit is RM 21). */
-  const spentToday = (spent: number) => aina({ spending: [...aina().spending, { date: TODAY, amount: rm(spent) }] });
+  /** Aina's day with `more` ringgit spent today on top of her RM 9.50 (her limit is RM 21.95). */
+  const spentToday = (more: number) => aina({ spending: [...aina().spending, { date: TODAY, amount: rm(more) }] });
 
   test("today's limit: holds once spending passes it, never at it", () => {
-    assert.deepEqual(expenses({ money: spentToday(21) }).entries.filter((e) => e.rule === "over_today"), []);
-    const { entries, notices, counts } = expenses({ money: spentToday(45) });
-    assert.deepEqual(lines(entries.filter((e) => e.rule === "over_today")), [["Today", "Over today's limit", "RM 45 spent of RM 21"]]);
+    assert.deepEqual(expenses().entries.filter((e) => e.rule === "over_today"), []);
+    assert.deepEqual(expenses({ money: spentToday(12.45) }).entries.filter((e) => e.rule === "over_today"), []);
+    const { entries, notices, counts } = expenses({ money: spentToday(35.5) });
+    assert.deepEqual(lines(entries.filter((e) => e.rule === "over_today")), [["Today", "Over today's limit", "RM 45 spent of RM 22"]]);
     assert.equal(counts.over_today, 1);
     assert.deepEqual(
       notices.filter((n) => n.rule === "over_today"),
-      [{ appId: "exp", rule: "over_today", kind: "threshold", text: "You're RM 24 over today's limit.", dedupeKey: "notify:over_today:all:2026-11-15" }],
+      [{ appId: "exp", rule: "over_today", kind: "threshold", text: "You're RM 23.05 over today's limit.", dedupeKey: "notify:over_today:all:2026-11-15" }],
     );
     // A few sen past it are said in sen, as the Today card says them: never "RM 0 over".
-    assert.deepEqual(expenses({ money: spentToday(21.33) }).notices.filter((n) => n.rule === "over_today").map((n) => n.text), ["You're RM 0.33 over today's limit."]);
+    assert.deepEqual(expenses({ money: spentToday(12.78) }).notices.filter((n) => n.rule === "over_today").map((n) => n.text), ["You're RM 0.33 over today's limit."]);
   });
 
   test("once a pay month, past its margin: the period is the pay month under way", () => {
-    // RM 806 spent before today where the plan's pace allowed RM 688: 17% past it, over the 10% margin.
+    // RM 796.50 spent before today where the plan's pace allowed RM 688: 16% past it, over the 10% margin.
     const drafts = expenses().notices.filter((n) => n.rule === "over_plan");
-    assert.deepEqual(drafts, [{ appId: "exp", rule: "over_plan", kind: "threshold", text: "You're RM 118 over plan so far.", dedupeKey: "notify:over_plan:all:pm4" }]);
-    assert.deepEqual(lines(expenses().entries.filter((e) => e.rule === "over_plan")), [["Today", "Over plan so far", "RM 118 more than planned by now"]]);
-    // A margin of 20% isn't passed by 17%.
+    assert.deepEqual(drafts, [{ appId: "exp", rule: "over_plan", kind: "threshold", text: "You're RM 108 over plan so far.", dedupeKey: "notify:over_plan:all:pm4" }]);
+    assert.deepEqual(lines(expenses().entries.filter((e) => e.rule === "over_plan")), [["Today", "Over plan so far", "RM 108 more than planned by now"]]);
+    // A margin of 20% isn't passed by 16%.
     const wider = { ...EXPENSES_NOTIFY, rules: EXPENSES_NOTIFY.rules.map((r) => (r.id === "over_plan" ? { ...r, over: 0.2 } : r)) };
     assert.deepEqual(expenses({ notify: wider }).notices.filter((n) => n.rule === "over_plan"), []);
     // Spending to the plan's pace: on track, nothing.
@@ -361,14 +362,12 @@ describe("Home's list and cards", () => {
     const rows = limRows();
     rows.work = rows.work.filter((r) => r.id !== "w4");
     assert.deepEqual(todo({ rows }).card, { figure: "4", caption: "due today", pill: "Nothing overdue" });
-    // Revision 11 (board round 84): what was spent today, nothing yet in Aina's sample.
-    assert.deepEqual(expenses().card, { figure: "RM 0", caption: "spent today", pill: "9 days to payday" });
+    // Revision 11 (board round 84): what was spent today with its sen, the board's "RM 9.50 spent today" (Aina's Teh
+    // tarik and Chicken rice).
+    assert.deepEqual(expenses().card, { figure: "RM 9.50", caption: "spent today", pill: "9 days to payday" });
     // Past today's limit, still what was spent.
-    const over = aina({ spending: [...aina().spending, { date: TODAY, amount: rm(45) }] });
+    const over = aina({ spending: [...aina().spending, { date: TODAY, amount: rm(35.5) }] });
     assert.equal(expenses({ money: over }).card?.figure, "RM 45");
-    // With sen, the sen, as the board's poster shows them ("RM 9.50 spent today").
-    const someSpent = aina({ spending: [...aina().spending, { date: TODAY, amount: rm(2.8) }, { date: TODAY, amount: rm(6.7) }] });
-    assert.equal(expenses({ money: someSpent }).card?.figure, "RM 9.50");
     assert.deepEqual(cardOf({ figure: "$due.x", caption: "c", pill: [{ if: "$due.x", text: "{due.x} left" }, { text: "None" }] }, { due: { x: 0 } }), { figure: "0", caption: "c", pill: "None" });
   });
 

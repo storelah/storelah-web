@@ -143,7 +143,7 @@ test("the tables of an app set up in another currency carry it, their words name
 
 test("Home's card, a line's subject and a stored notice come out in the app's currency", () => {
   // RM 9.50 spent today, as the board's poster has it.
-  const money = aina({ spending: [...aina().spending, { date: "2026-11-15", amount: 950 }] });
+  const money = aina();
   const sgd = { ...money, state: { ...money.state, currency: "SGD" as const } };
   const now = evaluateApp({ appId: "exp", notify: EXPENSES_NOTIFY, card: EXPENSES_CARD, at: { date: "2026-11-15", time: "09:41" }, tables: {}, reads: {}, money: sgd });
   assert.equal(now.card?.figure, "S$9.50");

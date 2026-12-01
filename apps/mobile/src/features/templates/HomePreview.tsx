@@ -77,7 +77,7 @@ const noop = () => {};
 
 /**
  * This template's poster on the Shelf, as Home draws it (AppsPage posterOf): its Home card's figure and caption worked
- * out from the preview's facts ("RM 0 spent today" on Aina's sample day). Null for a template with no Home card or no
+ * out from the preview's facts ("RM 9.50 spent today" on Aina's sample day, as the board). Null for a template with no Home card or no
  * facts.
  */
 export function previewPoster(spec: TemplateSpec, templateSlug: string): ShelfApp | null {

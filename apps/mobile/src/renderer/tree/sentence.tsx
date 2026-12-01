@@ -1,5 +1,5 @@
 // `sentence`: words and soft buttons as one sentence, in To-do's summary type (`poc.html` v69 pmSum, `.tdsum`), then
-// lines of their own under it: "This pay month [25 Oct – 24 Nov] you've spent [RM 806]" over "RM 118 over plan so
+// lines of their own under it: "This pay month [25 Oct – 24 Nov] you've spent [RM 806]" over "RM 108 over plan so
 // far". The words and chips wrap as one row, 8 pt apart across and down, so a chip that wraps starts at the text's left
 // edge; a chip's `stop` stays right after it. Board v93 (`#display p.tdsum`, round 63): the words are Regular, the chips
 // and the lines under it SemiBold; every chip is on the soft grey (`--surface`), radius 10, a `plain` one's words in
