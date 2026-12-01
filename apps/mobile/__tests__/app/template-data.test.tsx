@@ -373,8 +373,8 @@ describe("Drawers", () => {
     // Board v103 ipEntry: "−RM" then the digits, typed where they stand.
     expect(screen.getByText("−RM")).toBeTruthy();
     expect(screen.getByTestId("row-amount").props.value).toBe("200");
-    // Said relative to now (R44 §3), under Show more: the day before the server's.
-    fireEvent.press(screen.getByText("Show more"));
+    // Said relative to now (R44 §3), under View info: the day before the server's.
+    fireEvent.press(screen.getByText("View info"));
     expect(screen.getByText("Last edited: Yesterday, 1:23 pm")).toBeTruthy();
     fireEvent.changeText(screen.getByTestId("row-amount"), "250");
     await act(async () => fireEvent.press(screen.getByTestId("row-save")));

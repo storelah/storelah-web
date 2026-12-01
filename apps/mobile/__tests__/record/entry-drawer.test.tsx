@@ -1,8 +1,9 @@
 // An entry a card opens by its id (a calendar day's spent rows): its table's drawer, which finds it in the table's cached
 // reads, else reads it by its id, in the shape of its preview meanwhile, and says it's gone when the server has no such
-// entry. A spend and a money-in row open as their preview first (`poc.html` entry-view, round 45): Expenses' band with
-// only its name, ✕ and Edit; under it what and how much, its note, then its category and when as badges, the rest under
-// "Show more" on the right; a row the app added keeps its read-only sheet with "It was a different amount".
+// entry. A spend and a money-in row open as their preview first (`poc.html` entry-view, round 45): a white card with
+// Expenses' badge and Close on top (round 81); under it what and how much, its note, then its category and when as
+// badges, the rest under "View info" on the right, and Edit at its foot; a row the app added keeps its read-only sheet
+// with "It was a different amount".
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react-native";
 import { StyleSheet } from "react-native";
@@ -107,7 +108,7 @@ const reads = () =>
 test("an entry a page read already holds opens at once as its preview, with nothing more read", async () => {
   draw("e1");
   expect(screen.getByTestId("row-preview")).toBeTruthy();
-  // The band holds only the app's name, ✕ and Edit; the values are under it.
+  // The top row holds only the app's badge and Close; the values are under it.
   expect(screen.getByTestId("row-preview-app")).toHaveTextContent("Expenses");
   expect(screen.getByTestId("row-preview-title")).toHaveTextContent("Roti");
   expect(screen.getByTestId("row-preview-amount")).toHaveTextContent("RM 32.00");
@@ -117,15 +118,15 @@ test("an entry a page read already holds opens at once as its preview, with noth
   expect(screen.queryByText("Category")).toBeNull();
   expect(screen.queryByText("When")).toBeNull();
   expect(screen.queryByLabelText("Mark done")).toBeNull();
-  // Show more is on the right, and folds when it was last edited, as "Label: words"; nothing says where it's saved.
+  // View info is on the right, and folds when it was last edited, as "Label: words"; nothing says where it's saved.
   expect(StyleSheet.flatten(screen.getByTestId("row-preview-more").props.style)).toMatchObject({
     alignSelf: "flex-end",
   });
-  fireEvent.press(screen.getByText("Show more"));
+  fireEvent.press(screen.getByText("View info"));
   expect(screen.queryByText(/Saved in/)).toBeNull();
   // A time she can't change, relative to now (R44 §3): more than six days ago, its date and time.
   expect(screen.getByText("Last edited: 5 Nov, 12:00 pm")).toBeTruthy();
-  // Edit turns the card into its form, under the band: Cancel | Expenses | Done.
+  // Edit turns the card into its form, its badge read as what it is now, Cancel and Done at its foot.
   fireEvent.press(screen.getByTestId("row-preview-edit"));
   expect(screen.getByLabelText(/^Edit spend/)).toBeTruthy();
   expect(screen.getByDisplayValue("Roti")).toBeTruthy();
@@ -157,7 +158,7 @@ test("a spend's Note reads as plain words under its name, with no label, and is 
 test("one no page holds waits in the preview's shape, then opens after one read by its id, however deep in the table", async () => {
   draw("e9");
   expect(screen.getByTestId("row-drawer-loading")).toBeTruthy();
-  // The band is there at once, with its ✕; only the row is a skeleton.
+  // The top row is there at once, with the badge and Close; only the row is a skeleton.
   expect(screen.getByText("Expenses")).toBeTruthy();
   expect(screen.getByTestId("row-drawer-loading-close")).toBeTruthy();
   expect(await screen.findByTestId("row-preview")).toBeTruthy();
@@ -172,7 +173,7 @@ test("money in previews its day as a badge, as a spend's, then who added it and 
   expect(screen.getByTestId("row-preview-amount")).toHaveTextContent("RM 300.00");
   // The day only, as the board's dayWordY, not Data's "10 Nov 2026".
   expect(screen.getByTestId("preview-badge-Date")).toHaveTextContent("Tue 10 Nov");
-  fireEvent.press(screen.getByText("Show more"));
+  fireEvent.press(screen.getByText("View info"));
   expect(screen.getByText("Added by: You")).toBeTruthy();
   expect(screen.queryByText(/Saved in/)).toBeNull();
   fireEvent.press(screen.getByTestId("row-preview-edit"));

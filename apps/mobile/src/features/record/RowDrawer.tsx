@@ -5,10 +5,9 @@
 //
 // A typed row of a table with a `data.view` opens as its preview first (`poc.html` v70 viewSheet, RowPreview), the same
 // in every template. The preview floats (round 46b): a card grown out of the row that was tapped (DrawerShell `card`,
-// ui/FloatCard.tsx). Edit turns that card into its form in place (board v93, rounds 47, 48 and 58), under the preview's
-// band with Cancel and Done, and either comes back to the preview; the dimmed background closes the preview, never the
-// form being edited. A to-do's tick on the preview ticks it. A row
-// the app added and a locked row stay drawers.
+// ui/FloatCard.tsx). Edit turns that card into its form in place (board v110, rounds 47, 48, 58 and 81), its foot's two
+// buttons then Cancel and Done, and either comes back to the preview; the dimmed background closes the preview, never
+// the form being edited. A to-do's tick on the preview ticks it. A row the app added and a locked row stay drawers.
 import { useRouter } from "expo-router";
 import { useMemo, useState, type ComponentProps } from "react";
 import { StyleSheet, View } from "react-native";
@@ -182,6 +181,7 @@ export function RowDrawer({
         key={target.id}
         slug={slug}
         app={bundle.app.name}
+        templateSlug={bundle.app.templateSlug}
         col={col}
         tables={tables}
         id={target.id}
@@ -283,6 +283,7 @@ function FormSkeleton() {
 function RowSheet({
   slug,
   app,
+  templateSlug,
   col: first,
   tables,
   id,
@@ -298,8 +299,10 @@ function RowSheet({
   onSettings,
 }: {
   slug: string;
-  /** The app's name, over a preview's title. */
+  /** The app's name, on a preview's badge over its title. */
   app: string;
+  /** The template the app was made from: the badge's colour. */
+  templateSlug: string | null | undefined;
   col: Collection;
   tables: Record<string, TableData>;
   id: string;
@@ -326,7 +329,7 @@ function RowSheet({
   if (found && found !== opened) setOpened(found);
   const row = found ?? opened;
   const [different, setDifferent] = useState(false);
-  // The preview swaps in its form in place, and remembers "Show more" while the sheet is open.
+  // The preview swaps in its form in place, and remembers "View info" while the sheet is open.
   const [editing, setEditing] = useState(false);
   // Once the card has turned into its form, coming back to the preview fades it in too.
   const [turned, setTurned] = useState(false);
@@ -361,7 +364,7 @@ function RowSheet({
     if (view && !why)
       return (
         <DrawerShell onClose={onClose} card testID="row-sheet">
-          <PreviewSkeleton app={app} onClose={onClose} testID="row-drawer-loading" />
+          <PreviewSkeleton app={app} templateSlug={templateSlug} onClose={onClose} testID="row-drawer-loading" />
         </DrawerShell>
       );
     if (view)
@@ -460,6 +463,7 @@ function RowSheet({
             facts={facts}
             lists={lists}
             app={app}
+            templateSlug={templateSlug}
             view={view}
             more={model.more}
             moreOpen={more}
@@ -473,6 +477,7 @@ function RowSheet({
           <RowPreview
             model={model}
             app={app}
+            templateSlug={templateSlug}
             more={more}
             onMore={() => setMore(!more)}
             onClose={onClose}
@@ -495,6 +500,7 @@ function RowSheet({
  */
 function InPlaceSheet({
   app,
+  templateSlug,
   view,
   more,
   moreOpen,
@@ -503,6 +509,7 @@ function InPlaceSheet({
 }: EntryFormProps & {
   row: TableRow;
   app: string;
+  templateSlug: string | null | undefined;
   view: TableView;
   more: readonly ViewLine[];
   moreOpen: boolean;
@@ -516,6 +523,7 @@ function InPlaceSheet({
     <InPlaceEdit
       form={form}
       app={app}
+      templateSlug={templateSlug}
       view={view}
       col={props.col}
       row={props.row}

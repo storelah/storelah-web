@@ -1,11 +1,12 @@
-// A row's preview made editable in its own card (board v103 `ipCard`, `ipTodo`, `ipEntry`; rounds 47, 48 and 58), never
-// a labelled form: under the band's Cancel | the app | Done, the same layout as the preview. The title (and a spend's
+// A row's preview made editable in its own card (board v110 `ipCard`, `ipTodo`, `ipEntry`; rounds 47, 48, 58 and 81),
+// never a labelled form: the same layout as the preview, its top row the app's badge alone. The title (and a spend's
 // amount after its currency) and the note are typed straight into their places, each washed in the soft grey; the
 // badges open their choices: the due date the Due date panel under them (Drawer.tsx WhenPanel), a list or a choice
-// (List, Priority, Category) a small menu with a tick (ui/Menu.tsx PickMenu), a spend's day the drawn month. Then "Show
-// more" and a red Delete. Done is off while a rule breaks, the rule's words under the badges once something is changed;
-// Cancel goes back to the preview with nothing changed. The form itself (values, rules, save) is RowDrawer's
-// useEntryForm.
+// (List, Priority, Category) a small menu with a tick (ui/Menu.tsx PickMenu), a spend's day the drawn month. Then "View
+// info" and a red Delete, just above the foot, where the preview's two buttons now read Cancel and Done (round 81:
+// HIG's Cancel leading, Done trailing, so the button tapped becomes Done where it was). Done is off while a rule breaks, the
+// rule's words under the badges once something is changed; Cancel goes back to the preview with nothing changed. The
+// form itself (values, rules, save) is RowDrawer's useEntryForm.
 import { useRef, useState, type Ref } from "react";
 import { Keyboard, Pressable, ScrollView, StyleSheet, TextInput, View } from "react-native";
 import { GestureDetector } from "react-native-gesture-handler";
@@ -25,20 +26,30 @@ import { TickGlyph } from "@/renderer/tree/icons";
 import { useFloatCard } from "@/ui/FloatCard";
 import { PickMenu, type PickOption, type WindowRect } from "@/ui/Menu";
 import { Text } from "@/ui/Text";
-import { FONTS, ON_BAND, TICK_FILL, useShelfInk, useTheme, useThemedStyles, type ThemeLook } from "@/ui/tokens";
+import {
+  FONTS,
+  PREVIEW_BADGE,
+  PREVIEW_CARD,
+  TICK_FILL,
+  useShelfInk,
+  useTheme,
+  useThemedStyles,
+  type ThemeLook,
+} from "@/ui/tokens";
 
 import type { ViewLine } from "./preview";
+import { PreviewButton } from "./PreviewButton";
 import type { EntryForm } from "./RowDrawer";
-import { Band, EditBar, MoreButton, MoreLines } from "./RowPreview";
+import { MoreButton, MoreLines, PreviewFoot, PreviewTop } from "./RowPreview";
 
 /**
- * The washed words and the badges (board v103 `.sv-ip .sv-w`, `.sv-bdg`, `.dd-row`): the soft grey, 8 corners, 2 by 6
- * in and pulled 6 out so the words stay where the preview has them; a badge 24 high, 8 then 6 in, Medium 13/24, with a
- * down triangle 8 by 5, 4 after its words.
+ * The washed words and the badges (board v110 `.sv-ip .sv-w`; `.sv81.sv-ip .sv-badges .sv-bdg`, `.dd-row`, round 82
+ * D): the soft grey, 8 corners, 2 by 6 in and pulled as far out, so the words stay where the preview has them; a badge
+ * the preview's (24 high, round, Medium 12/16), 6 in on the right after a down triangle 8 by 5, 4 after its words.
  */
 export const IN_PLACE = {
   wash: { radius: 8, padY: 2, padX: 6 },
-  badge: { height: 24, radius: 8, padLeft: 8, padRight: 6, gap: 4, size: 13, line: 24 },
+  badge: { padRight: 6, gap: 4 },
   triangle: { width: 8, height: 5, opacity: 0.8 },
 };
 
@@ -176,6 +187,7 @@ function PickBadge({
 export function InPlaceEdit({
   form,
   app,
+  templateSlug,
   view,
   col,
   row,
@@ -189,14 +201,16 @@ export function InPlaceEdit({
   deleting,
 }: {
   form: EntryForm;
-  /** The app's name, in the band. */
+  /** The app's name, on its badge. */
   app: string;
+  /** The template the app was made from: its badge's colour. */
+  templateSlug: string | null | undefined;
   view: TableView;
   col: Collection;
   row: TableRow;
   today: string;
   lists: { cols: Collection[] } | null;
-  /** The preview's "Show more" lines, and whether they show. */
+  /** The preview's "View info" lines, and whether they show. */
   more: readonly ViewLine[];
   moreOpen: boolean;
   onMore: () => void;
@@ -324,7 +338,7 @@ export function InPlaceEdit({
             accessible={false}
             importantForAccessibility="no-hide-descendants"
           >
-            {done ? <TickGlyph color={ON_BAND.white} /> : null}
+            {done ? <TickGlyph color={PREVIEW_CARD.tickInk} /> : null}
           </View>
         ) : null}
         {title ? (
@@ -445,17 +459,19 @@ export function InPlaceEdit({
   );
   return (
     <View style={styles.sheet} testID="row-edit">
-      <Band>
-        <EditBar
-          app={app}
-          label={add.editTitle}
-          busy={busy}
-          disabled={!!broken}
-          onCancel={onCancel}
-          onDone={() => void save()}
-        />
-      </Band>
+      <PreviewTop app={app} templateSlug={templateSlug} heading={`${add.editTitle}, ${app}`} testID="row-edit" />
       {card ? <GestureDetector gesture={card.scroll}>{body}</GestureDetector> : body}
+      <PreviewFoot>
+        <PreviewButton words="Cancel" onPress={onCancel} testID="row-drawer-close" />
+        <PreviewButton
+          words="Done"
+          variant="done"
+          disabled={!!broken}
+          busy={busy}
+          onPress={() => void save()}
+          testID="row-save"
+        />
+      </PreviewFoot>
     </View>
   );
 }
@@ -468,13 +484,16 @@ export function loggedKeys(view: TableView | undefined, addFields: readonly { fi
 }
 
 const styles = StyleSheet.create({
-  // As the preview's sheet: 16 in at the sides, 20 under the band.
-  sheet: { flexShrink: 1, minHeight: 0, paddingHorizontal: 16, gap: 20 },
+  // As the preview's sheet and scroll (RowPreview.tsx): 16 in at the sides, the title 10 under the top row, the foot's
+  // 10 inside the scroll.
+  sheet: { flexShrink: 1, minHeight: 0, paddingHorizontal: 16 },
   scroll: { flexGrow: 0, flexShrink: 1 },
-  body: { gap: 14, paddingBottom: 8 },
+  body: { gap: 14, paddingTop: PREVIEW_CARD.underTop, paddingBottom: PREVIEW_CARD.overFoot.inScroll },
   head: { flexDirection: "row", alignItems: "flex-start", gap: 12 },
-  // `.sv-ip .sv-w`: the soft grey behind the words, pulled 6 out so they stay where the preview has them.
+  // `.sv-ip .sv-w`: the soft grey behind the words, pulled 2 by 6 out so they stay where the preview has them (the
+  // board's inline wash adds nothing to the line's height).
   wash: {
+    marginVertical: -IN_PLACE.wash.padY,
     marginHorizontal: -IN_PLACE.wash.padX,
     paddingHorizontal: IN_PLACE.wash.padX,
     paddingVertical: IN_PLACE.wash.padY,
@@ -508,25 +527,22 @@ const styles = StyleSheet.create({
   tickDone: { backgroundColor: TICK_FILL, borderColor: TICK_FILL },
   badges: { flexDirection: "row", flexWrap: "wrap", gap: 6 },
   badge: {
-    height: IN_PLACE.badge.height,
+    ...PREVIEW_BADGE.pill,
     flexDirection: "row",
     alignItems: "center",
     gap: IN_PLACE.badge.gap,
-    paddingLeft: IN_PLACE.badge.padLeft,
     paddingRight: IN_PLACE.badge.padRight,
-    borderRadius: IN_PLACE.badge.radius,
-    borderCurve: "continuous",
   },
-  badgeWords: { fontFamily: FONTS.medium, fontSize: IN_PLACE.badge.size, lineHeight: IN_PLACE.badge.line },
+  badgeWords: PREVIEW_BADGE.words,
   up: { transform: [{ rotate: "180deg" }] },
   pressed: { opacity: 0.7 },
   hint: { fontFamily: FONTS.regular, fontSize: 15, lineHeight: 20 },
-  // `.sv-ip .btn-del`: red words in the middle, 44 high, Medium 16/22.
+  // `.sv81 .btn-del`: red words in the middle, 44 high, Medium 16/22; 8 from what is above it and from the foot.
   delete: {
     alignSelf: "center",
     height: 44,
-    marginTop: -4,
-    marginBottom: -8,
+    marginTop: -6,
+    marginBottom: -10,
     paddingHorizontal: 12,
     justifyContent: "center",
   },
