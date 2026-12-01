@@ -109,10 +109,14 @@ test("a spoken change, a refused one, one aimed at a locked number and words tha
     state: "refused",
     text: "Couldn't find what to change. Open it and change it there.",
   });
-  // The table's own rule: its words, as the server said them.
+  // The write policy or the table's rules: fixed words (CHANGE_REFUSED), never the validator's or the server's own text.
   assert.deepEqual(unsavedOf(card({ status: "failed", decision: { changeRefused: { reason: "policy" } }, error: "Change it with Change your numbers." })), {
     state: "refused",
-    text: "Change it with Change your numbers.",
+    text: "This one is kept by the app. Open it to see what can change.",
+  });
+  assert.deepEqual(unsavedOf(card({ status: "failed", decision: { changeRefused: { reason: "invalid" } }, error: "amount: must be at least 0" })), {
+    state: "refused",
+    text: "That change doesn't fit this entry. Open it and change it there.",
   });
   assert.deepEqual(unsavedOf(card({ status: "failed", decision: { changed: { ...changed, applied: false } } })), { state: "refused", text: "Nothing changed yet. Check it and confirm." });
   // Fits no app waits on the person ("Where should this go?"): never drawn as a failure.
