@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { formatValue } from "../src/blocks/bind";
-import { checkAnswers, engineStart, fillComponents, setupMoney, setupRows, setupText, setupValue, setupValues } from "../src/templates/setup";
+import { checkAnswers, engineStart, fillComponents, readyAmounts, setupMoney, setupRows, setupText, setupValue, setupValues } from "../src/templates/setup";
 import type { TemplateSpec } from "../src/templates/spec";
 import { AINA_ANSWERS, EXPENSES_V2 } from "./expenses-v2";
 
@@ -15,7 +15,8 @@ const refused = (answers: unknown) => {
 test("Aina's answers pass, and setup's values come from them", () => {
   const r = checkAnswers(setup, AINA_ANSWERS);
   assert.ok(r.ok);
-  assert.deepEqual(r.values, { left: 1270 });
+  // What's left after commitments, and what saving RM 254 of it leaves to spend.
+  assert.deepEqual(r.values, { left: 1270, toSpend: 1016 });
   assert.equal(r.answers.salary, 3300);
 });
 
@@ -32,7 +33,11 @@ test("each step's own rules, in the prototype's words", () => {
   assert.deepEqual(refused({ ...AINA_ANSWERS, commitments: [{ what: "Gym", amount: 50, day: 0 }] }), { step: "commits", error: "Pick a day." });
   assert.deepEqual(refused({ ...AINA_ANSWERS, commitments: "none" }), { step: "commits", error: "Give it a name, like Insurance." });
   assert.equal(refused({ ...AINA_ANSWERS, commitments: [] }), null);
-  assert.deepEqual(refused({ ...AINA_ANSWERS, keep: 25 }), { step: "keep", error: "Pick one of the choices." });
+  // Revision 10: the savings are a whole amount, from nothing up; never a share.
+  assert.deepEqual(refused({ ...AINA_ANSWERS, save: "lots" }), { step: "save", error: "Enter how much to save each month, in ringgit." });
+  assert.deepEqual(refused({ ...AINA_ANSWERS, save: -1 }), { step: "save", error: "Enter how much to save each month, in ringgit." });
+  assert.deepEqual(refused({ ...AINA_ANSWERS, save: 254.5 }), { step: "save", error: "Enter how much to save each month, in ringgit." });
+  assert.equal(refused({ ...AINA_ANSWERS, save: 0 }), null);
 });
 
 test("a commitment's end is a real date on or after the first start, or none", () => {
@@ -52,9 +57,20 @@ test("a commitment's end is a real date on or after the first start, or none", (
   assert.deepEqual(ends(20270131), { step: "commits", error: "Pick the day it ends, or none." });
 });
 
-test("setup's checks run on the server: left above 0", () => {
+test("setup's checks run on the server: left above 0, and the savings no more than it", () => {
   assert.deepEqual(refused({ ...AINA_ANSWERS, salary: 2030 }), { step: "commits", error: "Your commitments come to more than your salary." });
-  assert.equal(refused({ ...AINA_ANSWERS, salary: 2031 }), null);
+  assert.equal(refused({ ...AINA_ANSWERS, salary: 2031, save: 1 }), null);
+  assert.deepEqual(refused({ ...AINA_ANSWERS, save: 1271 }), { step: "save", error: "More than what's left after commitments." });
+  assert.equal(refused({ ...AINA_ANSWERS, save: 1270 }), null);
+});
+
+test("the savings step's ready amounts: shares of what's left, each to its leading digit (board readyAmounts)", () => {
+  assert.deepEqual(readyAmounts(1270, [0.1, 0.25, 0.4, 0.6]), [100, 300, 500, 800]);
+  assert.deepEqual(readyAmounts(3000, [0.1, 0.25, 0.4, 0.6]), [300, 800, 1000, 2000]);
+  // None twice, none above what's left, none at nothing.
+  assert.deepEqual(readyAmounts(12, [0.1, 0.25, 0.4, 0.6]), [1, 3, 5, 7]);
+  assert.deepEqual(readyAmounts(2, [0.1, 0.25, 0.4, 0.6]), [1]);
+  assert.deepEqual(readyAmounts(0, [0.1, 0.25]), []);
 });
 
 test("the first month starts on her last payday", () => {
@@ -71,7 +87,7 @@ test("the first month starts on her last payday", () => {
 
 test("setup's writes put the answers in rows, with the engine's first start", () => {
   const rows = setupRows(EXPENSES_V2, checkOk(), "2026-10-25");
-  assert.deepEqual(rows.find((r) => r.table === "plan")?.data, { from: "2026-10-25", keep: 20 });
+  assert.deepEqual(rows.find((r) => r.table === "plan")?.data, { from: "2026-10-25", save: 254 });
   const commitments = rows.filter((r) => r.table === "commitments").map((r) => r.data);
   assert.equal(commitments.length, 6);
   // A commitment's day is text, as the table keeps it.
@@ -147,6 +163,6 @@ test("setup's words read answers, values and what the engine works out", () => {
 });
 
 test("the values so far work on answers still being given", () => {
-  assert.deepEqual(setupValues(setup, { salary: 3300, commitments: [{ what: "Rent", amount: 750, day: 1 }] }), { left: 2550 });
-  assert.deepEqual(setupValues(setup, { salary: 3300 }), { left: 3300 });
+  assert.deepEqual(setupValues(setup, { salary: 3300, commitments: [{ what: "Rent", amount: 750, day: 1 }] }), { left: 2550, toSpend: 2550 });
+  assert.deepEqual(setupValues(setup, { salary: 3300 }), { left: 3300, toSpend: 3300 });
 });

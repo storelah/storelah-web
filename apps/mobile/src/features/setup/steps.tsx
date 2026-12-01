@@ -7,14 +7,14 @@ import Animated, { useAnimatedStyle, useReducedMotion, useSharedValue, withTimin
 import { formatValue } from "@storelah/shared/blocks/bind";
 import { rmExact } from "@storelah/shared/money/values";
 import { dayMonth, dayWord, type MonthDay, type Ymd } from "@storelah/shared/money/ymd";
-import type { ListRow } from "@storelah/shared/templates/setup";
+import { readyAmounts, type ListRow } from "@storelah/shared/templates/setup";
 import type { CurrencyCode } from "@storelah/shared/money/currency";
 
 import { useCurrency, useMoney } from "@/lib/currency";
 import { Icon } from "@/ui/Icon";
 import { PressableScale } from "@/ui/Pressable";
 import { Text } from "@/ui/Text";
-import { COLORS, FONTS, SECONDARY_TEXT, useLook } from "@/ui/tokens";
+import { COLORS, FONTS, SECONDARY_TEXT, useLook, useThemedStyles, type ThemeLook } from "@/ui/tokens";
 
 import { CurrencyPicker } from "./currency";
 import { AmountField, DateField, DayField, Drawer, Field } from "./Drawer";
@@ -382,6 +382,137 @@ export function ListScreen({
   );
 }
 
+/** The save step's colours, from the theme (board `.amts`, `.money-field.other`, `.save-line`). */
+const makeSaveLook = (t: ThemeLook) => ({
+  amount: { backgroundColor: t.ink.surface },
+  amountOn: { backgroundColor: t.brand },
+  amountWords: { color: t.ink.ink },
+  amountWordsOn: { color: ON_BRAND },
+  other: { backgroundColor: t.ink.surface },
+  otherOn: { borderColor: t.brand },
+  otherBad: { borderColor: t.over },
+  otherWords: { color: t.ink.ink },
+  placeholder: t.secondaryText,
+  sym: { color: t.secondaryText },
+  line: { color: t.ink.ink2 },
+  lineStrong: { color: t.ink.ink },
+  lineBad: { color: t.over },
+});
+
+/**
+ * "How much do you want to save?" (board SCREENS.save, the founder's savings model): ready amounts from what is left
+ * after commitments as radios, two to a row, or another typed in "Other amount"; under them its share of what is left and
+ * what that leaves to spend, or in red that it is more than what is left. Next waits for an amount that fits. Never a
+ * percentage to pick: the share is only said.
+ */
+export function SaveScreen({
+  chrome,
+  title,
+  sub,
+  left,
+  shares,
+  save,
+  onSave,
+  onNext,
+  cta = "Next",
+  loading = false,
+  error = "",
+}: {
+  chrome: Chrome;
+  title: string;
+  sub?: string;
+  /** What is left after commitments, in whole units of the app's currency. */
+  left: number;
+  shares: readonly number[];
+  /** The amount picked or typed, or null before any. */
+  save: number | null;
+  onSave: (save: number | null) => void;
+  onNext: () => void;
+  cta?: string;
+  loading?: boolean;
+  error?: string;
+}) {
+  const { currency, amount } = useMoney();
+  const look = useThemedStyles(makeSaveLook);
+  const ready = readyAmounts(left, shares);
+  const typed = save !== null && !ready.includes(save);
+  const [digits, setDigits] = useState(typed && save !== null ? String(save) : "");
+  const [focused, setFocused] = useState(false);
+  const over = save !== null && save > left;
+  const line =
+    save === null
+      ? ""
+      : over
+        ? `More than the ${amount(left)} left after commitments.`
+        : `**${left > 0 ? Math.round((save / left) * 100) : 0}%** of what's left · **${amount(left - save)}** to spend`;
+  return (
+    <FlowScreen
+      {...chrome}
+      testID="flow-save-screen"
+      foot={<Cta label={cta} disabled={save === null || over} loading={loading} onPress={onNext} testID="flow-next" />}
+    >
+      {error ? <Hint text={error} bad testID="flow-save-error" /> : null}
+      <Question title={title} sub={sub} />
+      <View style={styles.amounts} accessibilityRole="radiogroup" accessibilityLabel="Savings each month">
+        {ready.map((option) => {
+          const on = save === option && !typed;
+          return (
+            <PressableScale
+              key={option}
+              onPress={() => {
+                Keyboard.dismiss();
+                setDigits("");
+                onSave(option);
+              }}
+              accessibilityRole="radio"
+              accessibilityLabel={amount(option)}
+              accessibilityState={{ checked: on }}
+              haptic="selection"
+              style={[styles.amount, look.amount, on ? look.amountOn : null]}
+              testID={`flow-save-${option}`}
+            >
+              <Text style={[styles.amountWords, look.amountWords, on ? look.amountWordsOn : null]} tabular>
+                {amount(option)}
+              </Text>
+            </PressableScale>
+          );
+        })}
+      </View>
+      <View
+        style={[
+          styles.other,
+          look.other,
+          over && typed ? look.otherBad : focused || typed ? look.otherOn : null,
+        ]}
+      >
+        {digits ? <Text style={[styles.otherSym, look.sym]}>{currency.prefix.trim()}</Text> : null}
+        <TextInput
+          value={withCommas(digits)}
+          onChangeText={(text) => {
+            const next = onlyDigits(text).slice(0, 7);
+            setDigits(next);
+            onSave(next ? Number(next) : null);
+          }}
+          onFocus={() => setFocused(true)}
+          onBlur={() => setFocused(false)}
+          placeholder="Other amount"
+          placeholderTextColor={look.placeholder}
+          keyboardType="number-pad"
+          returnKeyType="done"
+          accessibilityLabel={`Other amount in ${currency.unit}`}
+          style={[styles.otherInput, look.otherWords]}
+          testID="flow-save-other"
+        />
+      </View>
+      <BoldLine
+        text={line}
+        style={[styles.saveLine, over ? [styles.saveLineBad, look.lineBad] : look.line]}
+        testID="flow-save-line"
+      />
+    </FlowScreen>
+  );
+}
+
 /** "How much of the RM 1,270 do you want to keep?": the choices, and Keep and Spend on a bar. */
 export function PercentScreen({
   chrome,
@@ -657,6 +788,35 @@ const styles = StyleSheet.create({
   addBad: { borderWidth: 1.5, borderColor: COLORS.over },
   addGo: { width: 40, borderRadius: 10, alignItems: "center", justifyContent: "center", backgroundColor: COLORS.brand },
   tallyEnd: { marginTop: "auto" },
+  // `.amts`: two to a row, 8 apart; each 60 high, round 16, 600 20/26.
+  amounts: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
+  amount: {
+    flexBasis: "48%",
+    flexGrow: 1,
+    height: 60,
+    borderRadius: 16,
+    borderCurve: "continuous",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  amountWords: { fontFamily: FONTS.semibold, fontSize: 20, lineHeight: 26, letterSpacing: -0.3 },
+  // `.money-field.other`: 60 high, 16 in, round 16; its ring 2 in the brand (red when it's too much) while it's in use.
+  other: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    height: 60,
+    paddingHorizontal: 16,
+    borderRadius: 16,
+    borderCurve: "continuous",
+    borderWidth: 2,
+    borderColor: "transparent",
+  },
+  otherSym: { fontFamily: FONTS.regular, fontSize: 20, lineHeight: 26 },
+  otherInput: { flex: 1, fontFamily: FONTS.semibold, fontSize: 20, lineHeight: 26, letterSpacing: -0.3, padding: 0 },
+  // `.save-line`: at least 22 high, the secondary ink, its figures 600 in the page's; red and 500 when it's too much.
+  saveLine: { minHeight: 22, fontFamily: FONTS.regular, fontSize: 16, lineHeight: 22 },
+  saveLineBad: { fontFamily: FONTS.medium },
   seg: { flexDirection: "row", gap: 8 },
   segOne: {
     flex: 1,

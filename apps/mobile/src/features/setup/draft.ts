@@ -23,7 +23,7 @@ type SetupDraft = {
   currency: CurrencyCode;
   /** A Start went out with this key. */
   sent: boolean;
-  /** Starts empty, with Keep at its default (decision 2 in the design). */
+  /** Starts empty, with a percent step at its default (decision 2 in the design); the savings amount waits to be picked. */
   begin: (slug: string, setup: TemplateSetup) => void;
   answer: (name: string, value: Answer) => void;
   pickCurrency: (code: CurrencyCode) => void;

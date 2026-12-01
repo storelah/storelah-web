@@ -10,6 +10,7 @@ export type MoneyStep = Extract<SetupStep, { kind: "money" }>;
 export type DayStep = Extract<SetupStep, { kind: "dayWheel" }>;
 export type ListStep = Extract<SetupStep, { kind: "list" }>;
 export type PercentStep = Extract<SetupStep, { kind: "percent" }>;
+export type SaveStep = Extract<SetupStep, { kind: "save" }>;
 export type SummaryStep = Extract<SetupStep, { kind: "summary" }>;
 
 /** The digits after a key on the number pad: six at most, no leading zeros. */

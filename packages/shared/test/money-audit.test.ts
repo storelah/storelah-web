@@ -201,13 +201,16 @@ test("a commitment can't end before it starts", () => {
   has({ ...facts, commitments: [{ ...rent, amount: 1.5 }] }, /isn't whole sen/);
 });
 
-test("the Plan always has a row, one per date, each a share", () => {
+test("the Plan always has a row, one per date, each an amount (or, from before revision 10, a share)", () => {
   const facts = ainaCommands();
   has({ ...facts, plan: [] }, /The Plan has no rows/);
   const row = facts.plan[0];
   has({ ...facts, plan: [row, { ...row, id: "again" }] }, /The Plan has two rows on 2026-06-25/);
-  has({ ...facts, plan: [{ ...row, keep: 120 }] }, /keep 120/);
-  has({ ...facts, plan: [{ ...row, keep: 12.5 }] }, /keep 12.5/);
+  has({ ...facts, plan: [{ ...row, keep: 120 }] }, /no amount to save/);
+  has({ ...facts, plan: [{ ...row, keep: 12.5 }] }, /no amount to save/);
+  has({ ...facts, plan: [{ id: row.id, from: row.from, save: -1 }] }, /can't save -1 sen/);
+  has({ ...facts, plan: [{ id: row.id, from: row.from, save: 12.5 }] }, /can't save 12.5 sen/);
+  assert.deepEqual(audit({ ...facts, plan: [{ id: row.id, from: row.from, save: rm(254) }] }), []);
 });
 
 test("the pool is never above free", () => {
@@ -228,7 +231,7 @@ const NOT_SAVED = "That would leave your numbers wrong, so nothing changed.";
 
 test("a command refuses rather than write a state the tick would reject", () => {
   const facts = withRows(ainaCommands(), (id) => (id === OCT_ROW ? { amount: rm(3000) } : {}));
-  const change: MoneyCommand = { kind: "changeKeep", from: "2026-11-25", keep: 30 };
+  const change: MoneyCommand = { kind: "changeSave", from: "2026-11-25", save: rm(300) };
   assert.deepEqual(applyCommand(facts, change, "person"), { ok: false, refusal: NOT_SAVED });
   // Claude too.
   assert.deepEqual(applyCommand(facts, change, "claude"), { ok: false, refusal: NOT_SAVED });
@@ -236,8 +239,9 @@ test("a command refuses rather than write a state the tick would reject", () => 
 
 test("a command that writes nothing writes nothing, whatever state it finds", () => {
   const facts = withRows(ainaCommands(), (id) => (id === OCT_ROW ? { amount: rm(3000) } : {}));
-  const change: MoneyCommand = { kind: "changeKeep", from: "2026-11-25", keep: 20 };
-  assert.deepEqual(applyCommand(facts, change, "person"), { ok: true, effects: NOTHING });
+  const saving = { ...facts, plan: [{ id: "plan-1", from: "2026-06-25", save: rm(254) }] };
+  const change: MoneyCommand = { kind: "changeSave", from: "2026-11-25", save: rm(254) };
+  assert.deepEqual(applyCommand(saving, change, "person"), { ok: true, effects: NOTHING });
 });
 
 test("a command that repairs the state goes through", () => {

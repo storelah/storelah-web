@@ -91,7 +91,7 @@ function setUp(d: Dice): CommandFacts {
       from: firstStart,
       until: null,
     })),
-    plan: [{ id: "p0", from: firstStart, keep: 10 * (1 + d.below(4)) }],
+    plan: [{ id: "p0", from: firstStart, save: rm(100 * (1 + d.below(4))) }],
     trashed: { commitments: [], plan: [] },
   };
 }
@@ -162,7 +162,7 @@ function someCommand(d: Dice, facts: CommandFacts, nextId: () => string): MoneyC
         ends: [{ what: d.pick(COMMITMENTS), until: d.chance(0.3) ? null : someDate(d, facts) }],
       };
     case 9:
-      return { kind: "changeKeep", from: startDate(d, facts), keep: d.below(101) };
+      return { kind: "changeSave", from: startDate(d, facts), save: rm(d.below(2001)) };
     case 10:
       if (!commitment) return null;
       return {
@@ -177,7 +177,7 @@ function someCommand(d: Dice, facts: CommandFacts, nextId: () => string): MoneyC
       return {
         kind: "fixPlan",
         id: planRow.id,
-        keep: d.below(101),
+        save: rm(d.below(2001)),
         ...(d.chance(0.5) ? { from: startDate(d, facts) } : {}),
       };
     case 12: {
@@ -361,7 +361,7 @@ function draftOf(command: MoneyCommand): ChangeDraft | null {
       const { from: _, ...draft } = command;
       return draft;
     }
-    case "changeKeep": {
+    case "changeSave": {
       const { from: _, ...draft } = command;
       return draft;
     }

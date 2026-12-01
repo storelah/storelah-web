@@ -264,10 +264,13 @@ test("Expenses needs catalogue 6, revision 2's cards catalogue 2, and revision 1
   // Revision 10's Salary breakdown draws the `breakdown` block (catalogue 6); a build on 5 draws its fallback.
   assert.equal(minCatalogueOf(EXPENSES_V2), 6);
   assert.match(checkBlocks(SALARY_BREAKDOWN.config as unknown as BlocksConfig, { ...EXPENSES_CTX, catalogue: 5 }).join("\n"), /breakdown needs catalogue 6/);
-  assert.equal(minCatalogueOf({ ...EXPENSES_V2, components: [R2.PAY_MONTH, R2.TODAY_CARD, R2.DAILY_SPENDING, R2.CALENDAR, R1.SALARY_BREAKDOWN] }), 2);
+  // Its setup asks the savings in RM (the save step, catalogue 6), so the older cards on their own come with a setup
+  // that has no such step.
+  const older = { ...EXPENSES_V2, setup: { ...EXPENSES_V2.setup!, steps: EXPENSES_V2.setup!.steps.filter((s) => s.kind !== "save") } };
+  assert.equal(minCatalogueOf({ ...older, components: [R2.PAY_MONTH, R2.TODAY_CARD, R2.DAILY_SPENDING, R2.CALENDAR, R1.SALARY_BREAKDOWN] }), 2);
   // A build on catalogue 4 is told which: the pay month's sentence. Its fallback, revision 2's header, is one it draws.
   assert.match(checkBlocks(PAY_MONTH.config as unknown as BlocksConfig, { ...EXPENSES_CTX, catalogue: 4 }).join("\n"), /sentence needs catalogue 5/);
-  assert.equal(minCatalogueOf({ ...EXPENSES_V2, components: [R1.DAILY_SPENDING, R1.CALENDAR, R1.SALARY_BREAKDOWN] }), 1);
+  assert.equal(minCatalogueOf({ ...older, components: [R1.DAILY_SPENDING, R1.CALENDAR, R1.SALARY_BREAKDOWN] }), 1);
 });
 
 test("a day's spent rows are fields of the card's own table, so a column removal sees them", () => {

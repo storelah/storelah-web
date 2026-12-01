@@ -34,7 +34,7 @@ import { COLORS } from "@/ui/tokens";
 import { useSetupDraft } from "./draft";
 import { onlyDigits, paydayLine } from "./flow";
 import { GlassBack, NotHere } from "./parts";
-import { DayScreen, ListScreen, MoneyScreen, NumbersScreen, PercentScreen, rangeWords, SummaryScreen } from "./steps";
+import { DayScreen, ListScreen, MoneyScreen, NumbersScreen, PercentScreen, rangeWords, SaveScreen, SummaryScreen } from "./steps";
 
 /** Setup, with every amount in the currency picked so far (round 64). */
 export function SetupRunner({ slug, stepId }: { slug: string; stepId: string }) {
@@ -185,6 +185,21 @@ function SetupSteps({ slug, stepId }: { slug: string; stepId: string }) {
           onNext={next}
         />
       );
+    case "save": {
+      const saved = answers[step.answer];
+      return (
+        <SaveScreen
+          chrome={chrome}
+          title={setupText(step.title, scope)}
+          sub={step.sub ? setupText(step.sub, scope) : undefined}
+          left={Math.max(0, Number(setupValue(step.left, scope) ?? 0))}
+          shares={step.shares}
+          save={typeof saved === "number" && Number.isFinite(saved) ? saved : null}
+          onSave={(amount) => answer(step.answer, amount ?? Number.NaN)}
+          onNext={next}
+        />
+      );
+    }
     case "summary": {
       const checked = checkAnswers(setup, sent, today);
       const money = checked.ok ? setupMoney(spec, checked, today) : null;

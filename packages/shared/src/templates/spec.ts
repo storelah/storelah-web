@@ -146,12 +146,15 @@ const SpecCollection = closed({
   data: opt(CollectionData),
 });
 
-/** The engine's own table names, and the columns src/lib/money/store.ts reads from each. */
+/**
+ * The engine's own table names, and the columns src/lib/money/store.ts reads from each. The Plan's is its amount saved
+ * each pay month (revision 10); an app from before also keeps its `keep` share, which the store reads until upgraded.
+ */
 export const ENGINE_COLUMNS = {
   spending: ["amount"],
   moneyIn: ["source", "amount", "date"],
   commitments: ["what", "amount", "day", "from", "until"],
-  plan: ["from", "keep"],
+  plan: ["from", "save"],
 } as const;
 
 const EngineSchema = closed({

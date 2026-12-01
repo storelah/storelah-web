@@ -304,6 +304,21 @@ export function setupMoney(spec: TemplateSpec, checked: CheckedAnswers, today: Y
   };
 }
 
+/** A whole amount rounded to its leading digit (board roundTo): 127 is 100, 317 is 300, 762 is 800; under 1 is 0. */
+const toLeadingDigit = (x: number): number => {
+  if (x < 1) return 0;
+  const p = 10 ** Math.floor(Math.log10(x));
+  return Math.round(x / p) * p;
+};
+
+/**
+ * The savings step's ready amounts (board readyAmounts): each share of what is left after commitments, rounded to its
+ * leading digit, none twice, none above what is left or at nothing. RM 1,270 with [0.1, 0.25, 0.4, 0.6]: 100, 300, 500,
+ * 800.
+ */
+export const readyAmounts = (left: number, shares: readonly number[]): number[] =>
+  [...new Set(shares.map((k) => toLeadingDigit(left * k)))].filter((a) => a > 0 && a <= left);
+
 /** What setup's words can read: the answers and values so far, and what the engine works out. */
 export type SetupScope = {
   /** The currency picked so far: how setup's amounts are written. Malaysian ringgit when left out. */

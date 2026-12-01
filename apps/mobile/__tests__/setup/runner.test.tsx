@@ -163,7 +163,7 @@ describe("setup", () => {
         answer("salary", AINA_ANSWERS.salary);
         answer("payday", AINA_ANSWERS.payday);
         answer("commitments", AINA_ANSWERS.commitments);
-        answer("keep", AINA_ANSWERS.keep);
+        answer("save", AINA_ANSWERS.save);
         pickCurrency("SGD");
       });
       expect(screen.getByTestId("flow-figure")).toHaveTextContent("S$33");
@@ -240,19 +240,28 @@ describe("setup", () => {
     expect(screen.getByText("Left")).toBeTruthy();
   });
 
-  it("the question reads what's left, and the bar's key follows the choice", async () => {
-    draw("keep");
-    await screen.findByTestId("flow-keep-20");
+  it("the savings step asks an amount from what's left: ready ones, another typed, and its share said (revision 10)", async () => {
+    draw("save");
+    await screen.findByTestId("flow-save-screen");
+    // Nothing picked yet: Next waits.
+    expect(screen.getByTestId("flow-next")).toBeDisabled();
     act(() => {
       const { answer } = useSetupDraft.getState();
       answer("salary", AINA_ANSWERS.salary);
       answer("commitments", AINA_ANSWERS.commitments);
     });
-    expect(screen.getByText("How much of the RM 1,270 do you want to keep?")).toBeTruthy();
-    expect(screen.getByText("254")).toBeTruthy();
-    fireEvent.press(screen.getByTestId("flow-keep-40"));
-    expect(screen.getByText("508")).toBeTruthy();
-    expect(useSetupDraft.getState().answers.keep).toBe(40);
+    expect(screen.getByText("How much do you want to save?")).toBeTruthy();
+    expect(screen.getByText("Each month, from the RM 1,270 left after commitments.")).toBeTruthy();
+    fireEvent.press(screen.getByTestId("flow-save-300"));
+    expect(useSetupDraft.getState().answers.save).toBe(300);
+    expect(screen.getByTestId("flow-save-line")).toHaveTextContent("24% of what's left · RM 970 to spend");
+    expect(screen.getByTestId("flow-next")).not.toBeDisabled();
+    fireEvent.changeText(screen.getByTestId("flow-save-other"), "254");
+    expect(useSetupDraft.getState().answers.save).toBe(254);
+    expect(screen.getByTestId("flow-save-line")).toHaveTextContent("20% of what's left · RM 1,016 to spend");
+    fireEvent.changeText(screen.getByTestId("flow-save-other"), "1300");
+    expect(screen.getByTestId("flow-save-line")).toHaveTextContent("More than the RM 1,270 left after commitments.");
+    expect(screen.getByTestId("flow-next")).toBeDisabled();
   });
 
   it("Your numbers comes from the engine, and Start sends once then lands on the Shelf", async () => {
@@ -268,7 +277,7 @@ describe("setup", () => {
         answer("salary", AINA_ANSWERS.salary);
         answer("payday", AINA_ANSWERS.payday);
         answer("commitments", AINA_ANSWERS.commitments);
-        answer("keep", AINA_ANSWERS.keep);
+        answer("save", AINA_ANSWERS.save);
       });
       expect(screen.getByText("Your numbers")).toBeTruthy();
       expect(screen.getByTestId("flow-figure")).toHaveTextContent("RM 33");
@@ -312,7 +321,7 @@ describe("setup", () => {
       answer("salary", AINA_ANSWERS.salary);
       answer("payday", AINA_ANSWERS.payday);
       answer("commitments", AINA_ANSWERS.commitments);
-      answer("keep", AINA_ANSWERS.keep);
+      answer("save", AINA_ANSWERS.save);
       useHomeStore.getState().select("todo");
     });
     mockApiFetch.mockImplementation(async (path: string) => {
@@ -335,7 +344,7 @@ describe("setup", () => {
       answer("salary", AINA_ANSWERS.salary);
       answer("payday", AINA_ANSWERS.payday);
       answer("commitments", AINA_ANSWERS.commitments);
-      answer("keep", AINA_ANSWERS.keep);
+      answer("save", AINA_ANSWERS.save);
     });
     mockApiFetch.mockRejectedValueOnce(new Error("Check your connection."));
     await act(async () => {
@@ -353,7 +362,7 @@ describe("setup", () => {
       answer("salary", AINA_ANSWERS.salary);
       answer("payday", AINA_ANSWERS.payday);
       answer("commitments", AINA_ANSWERS.commitments);
-      answer("keep", AINA_ANSWERS.keep);
+      answer("save", AINA_ANSWERS.save);
     });
     const keys = () =>
       mockApiFetch.mock.calls
