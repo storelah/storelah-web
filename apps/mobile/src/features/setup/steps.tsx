@@ -14,7 +14,17 @@ import { useCurrency, useMoney } from "@/lib/currency";
 import { Icon } from "@/ui/Icon";
 import { PressableScale } from "@/ui/Pressable";
 import { Text } from "@/ui/Text";
-import { COLORS, FONTS, SECONDARY_TEXT, useLook, useThemedStyles, type ThemeLook } from "@/ui/tokens";
+import {
+  BREAKDOWN,
+  COLORS,
+  FONTS,
+  SUMMARY_BAR_DARK,
+  useLookInk,
+  useSchemed,
+  useTheme,
+  useThemedStyles,
+  type ThemeLook,
+} from "@/ui/tokens";
 
 import { CurrencyPicker } from "./currency";
 import { AmountField, DateField, DayField, Drawer, Field } from "./Drawer";
@@ -38,13 +48,13 @@ import {
   Cta,
   DottedTip,
   FlowScreen,
-  FLOW_TEXT,
   Hint,
   Keypad,
   MoneyField,
   ON_BRAND,
   Question,
   Tally,
+  useFlowText,
   type TallyRow,
 } from "./parts";
 import { Wheel } from "./Wheel";
@@ -118,6 +128,7 @@ export function DayScreen({
   loading?: boolean;
   error?: string;
 }) {
+  const flow = useFlowText();
   return (
     <FlowScreen
       {...chrome}
@@ -132,7 +143,7 @@ export function DayScreen({
         label="Payday"
         testID="wheel-day"
       />
-      <BoldLine text={line} style={[FLOW_TEXT.sub, styles.picked]} testID="flow-picked" />
+      <BoldLine text={line} style={[flow.sub, styles.picked]} testID="flow-picked" />
       {error ? <Hint text={error} bad center testID="flow-error" /> : null}
     </FlowScreen>
   );
@@ -244,6 +255,9 @@ export function ListScreen({
   const left = tally.from - out;
   const short = left <= 0;
   const currency = useCurrency();
+  const t = useTheme();
+  const flow = useFlowText();
+  const themed = useThemedStyles(makeThemed);
 
   const add = () => {
     const found = addRowProblem(rows, what, digits, noName, currency.unit);
@@ -267,25 +281,25 @@ export function ListScreen({
       foot={<Cta label="Next" disabled={short && !allowShort} loading={loading} onPress={onNext} testID="flow-next" />}
     >
       <Question title={title} sub={sub} />
-      <ScrollView style={styles.list} keyboardShouldPersistTaps="handled" testID="flow-list">
+      <ScrollView style={[styles.list, themed.surface]} keyboardShouldPersistTaps="handled" testID="flow-list">
         {rows.map((row, i) => (
           <Pressable
             key={String(row.what)}
             onPress={() => setEditing(i)}
             accessibilityRole="button"
             accessibilityLabel={`${row.what}, ${currency.prefix}${exact(Number(row.amount))}`}
-            style={[styles.row, i === rows.length - 1 ? null : styles.rowLine]}
+            style={[styles.row, i === rows.length - 1 ? null : [styles.rowLine, themed.rowLine]]}
             testID={`flow-row-${i}`}
           >
             <View style={styles.rowText}>
-              <Text style={FLOW_TEXT.body} numberOfLines={1}>
+              <Text style={flow.body} numberOfLines={1}>
                 {String(row.what)}
               </Text>
-              <Text style={styles.rowDay} numberOfLines={1}>
+              <Text style={[styles.rowDay, themed.secondary]} numberOfLines={1}>
                 {rowLine(row.day as MonthDay, typeof row.until === "string" ? row.until : null)}
               </Text>
             </View>
-            <Text style={FLOW_TEXT.body} tabular>
+            <Text style={flow.body} tabular>
               {exact(Number(row.amount))}
             </Text>
             <PressableScale
@@ -308,10 +322,11 @@ export function ListScreen({
             if (problem) setProblem(null);
           }}
           placeholder="What"
-          placeholderTextColor={SECONDARY_TEXT}
+          placeholderTextColor={t.secondaryText}
+          keyboardAppearance={t.keyboard}
           maxLength={24}
           accessibilityLabel="What"
-          style={[styles.addInput, styles.addWhat, problem?.field === "what" ? styles.addBad : null]}
+          style={[styles.addInput, themed.input, styles.addWhat, problem?.field === "what" ? themed.addBad : null]}
           testID="flow-add-what"
         />
         <TextInput
@@ -321,20 +336,21 @@ export function ListScreen({
             if (problem) setProblem(null);
           }}
           placeholder={currency.symbol}
-          placeholderTextColor={SECONDARY_TEXT}
+          placeholderTextColor={t.secondaryText}
+          keyboardAppearance={t.keyboard}
           keyboardType="number-pad"
           accessibilityLabel={`Amount in ${currency.unit}`}
-          style={[styles.addInput, styles.addAmount, problem?.field === "amount" ? styles.addBad : null]}
+          style={[styles.addInput, themed.input, styles.addAmount, problem?.field === "amount" ? themed.addBad : null]}
           testID="flow-add-amount"
         />
         <Pressable
           onPress={() => setPicking(true)}
           accessibilityRole="button"
           accessibilityLabel={`Day of the month, ${dayWord(day)}`}
-          style={[styles.addInput, styles.addDay]}
+          style={[styles.addInput, themed.input, styles.addDay]}
           testID="flow-add-day"
         >
-          <Text style={FLOW_TEXT.body} numberOfLines={1}>
+          <Text style={flow.body} numberOfLines={1}>
             {dayWord(day)}
           </Text>
           <Icon name="chevronDown" size={14} tone="ink" />
@@ -434,6 +450,7 @@ export function SaveScreen({
 }) {
   const { currency, amount } = useMoney();
   const look = useThemedStyles(makeSaveLook);
+  const t = useTheme();
   const ready = readyAmounts(left, shares);
   const typed = save !== null && !ready.includes(save);
   const [digits, setDigits] = useState(typed && save !== null ? String(save) : "");
@@ -491,6 +508,7 @@ export function SaveScreen({
           onBlur={() => setFocused(false)}
           placeholder="Other amount"
           placeholderTextColor={look.placeholder}
+          keyboardAppearance={t.keyboard}
           keyboardType="number-pad"
           returnKeyType="done"
           accessibilityLabel={`Other amount in ${currency.unit}`}
@@ -541,6 +559,7 @@ export function PercentScreen({
   const keepBar = useAnimatedStyle(() => ({ flexGrow: Math.max(share.get(), 6) }));
   const spendBar = useAnimatedStyle(() => ({ flexGrow: 100 - share.get() }));
   const amount = Math.round((left * keep) / 100);
+  const themed = useThemedStyles(makeThemed);
   return (
     <FlowScreen
       {...chrome}
@@ -558,10 +577,10 @@ export function PercentScreen({
             accessibilityLabel={`${option}%`}
             accessibilityState={{ selected: keep === option }}
             haptic="selection"
-            style={[styles.segOne, keep === option ? styles.segOn : null]}
+            style={[styles.segOne, keep === option ? styles.segOn : themed.surface]}
             testID={`flow-keep-${option}`}
           >
-            <Text style={[styles.segWords, keep === option ? styles.segWordsOn : null]}>{`${option}%`}</Text>
+            <Text style={[styles.segWords, keep === option ? styles.segWordsOn : themed.ink]}>{`${option}%`}</Text>
           </PressableScale>
         ))}
       </View>
@@ -580,11 +599,12 @@ export function PercentScreen({
 }
 
 function KeyRow({ color, label, value }: { color: string; label: string; value: string }) {
+  const themed = useThemedStyles(makeThemed);
   return (
     <View style={styles.keyRow}>
       <View style={[styles.keySwatch, { backgroundColor: color }]} />
-      <Text style={styles.keyLabel}>{label}</Text>
-      <Text style={styles.keyValue} tabular>
+      <Text style={[styles.keyLabel, themed.ink]}>{label}</Text>
+      <Text style={[styles.keyValue, themed.ink]} tabular>
         {value}
       </Text>
     </View>
@@ -615,6 +635,8 @@ export function SummaryScreen({
   loading: boolean;
   error: string;
 }) {
+  const flow = useFlowText();
+  const themed = useThemedStyles(makeThemed);
   return (
     <FlowScreen
       {...chrome}
@@ -622,8 +644,8 @@ export function SummaryScreen({
       foot={<Cta label={cta} onPress={onStart} loading={loading} testID="flow-start" />}
     >
       <View style={styles.ready}>
-        <Text style={FLOW_TEXT.sub}>{lead}</Text>
-        <Text style={styles.big} tabular numberOfLines={1} adjustsFontSizeToFit testID="flow-figure">
+        <Text style={flow.sub}>{lead}</Text>
+        <Text style={[styles.big, themed.ink]} tabular numberOfLines={1} adjustsFontSizeToFit testID="flow-figure">
           {figure}
         </Text>
         {unit ? <DottedTip words={unit} tip={tip} testID="flow-tip" /> : null}
@@ -675,10 +697,24 @@ export function NumbersScreen({
   loading: boolean;
   error: string;
 }) {
-  const look = useLook();
+  const look = useLookInk();
+  const t = useTheme();
+  const flow = useFlowText();
+  const themed = useThemedStyles(makeThemed);
   const money = useMoney();
+  // Commitments in the board's slate `--cal-commit` (round 57's look C, as Salary breakdown's); savings in the app's
+  // colour and spending in `--cal-spend`, which dark draws as the board's `--sum-save` and `--sum-spend`.
+  const commit = useSchemed(BREAKDOWN).commit;
   const color = (tone: NumbersPart["tone"]) =>
-    tone === "commit" ? COLORS.calCommit : tone === "save" ? look.accent : COLORS.calSpend;
+    tone === "commit"
+      ? commit
+      : tone === "save"
+        ? t.dark
+          ? SUMMARY_BAR_DARK.save
+          : look.accent
+        : t.dark
+          ? SUMMARY_BAR_DARK.spend
+          : COLORS.calSpend;
   const shown = parts.filter((p) => p.amount > 0);
   return (
     <FlowScreen
@@ -688,8 +724,8 @@ export function NumbersScreen({
       foot={<Cta label={cta} onPress={onStart} loading={loading} testID="flow-start" />}
     >
       <Question title={title} />
-      <View style={styles.numbersCard} testID="flow-numbers-month">
-        <Text style={styles.numbersTitle}>{barTitle}</Text>
+      <View style={[styles.numbersCard, themed.surface]} testID="flow-numbers-month">
+        <Text style={[styles.numbersTitle, themed.ink2]}>{barTitle}</Text>
         <View
           accessible
           accessibilityRole="image"
@@ -697,15 +733,19 @@ export function NumbersScreen({
           style={styles.salary}
         >
           <View style={styles.span}>
-            <View style={[styles.spanLine, styles.spanLeft]} />
-            <Text style={styles.spanWords} numberOfLines={1}>
+            <View style={[styles.spanLine, themed.spanLine, styles.spanLeft]} />
+            <Text style={[styles.spanWords, themed.secondary]} numberOfLines={1}>
               {over}
             </Text>
-            <View style={[styles.spanLine, styles.spanRight]} />
+            <View style={[styles.spanLine, themed.spanLine, styles.spanRight]} />
           </View>
           <View style={styles.salaryBar}>
             {shown.map((p) => (
-              <View key={p.label} style={[styles.salaryPart, { flexGrow: p.amount, backgroundColor: color(p.tone) }]} />
+              <View
+                key={p.label}
+                style={[styles.salaryPart, { flexGrow: p.amount, backgroundColor: color(p.tone) }]}
+                testID={`flow-part-${p.tone}`}
+              />
             ))}
           </View>
         </View>
@@ -714,30 +754,30 @@ export function NumbersScreen({
             <View key={p.label} style={styles.salaryRow}>
               <View style={styles.salaryName}>
                 <View style={[styles.salarySwatch, { backgroundColor: color(p.tone) }]} />
-                <Text style={styles.salaryLabel}>{p.label}</Text>
+                <Text style={[styles.salaryLabel, themed.ink2]}>{p.label}</Text>
               </View>
-              <Text style={styles.salaryValue} tabular>
+              <Text style={[styles.salaryValue, themed.ink]} tabular>
                 {money.format(p.amount, "rm")}
               </Text>
             </View>
           ))}
         </View>
       </View>
-      <View style={styles.numbersCard} testID="flow-numbers-pay-month">
-        <BoldLine text={say} style={styles.say} />
-        <Text style={styles.when} tabular>
+      <View style={[styles.numbersCard, themed.surface]} testID="flow-numbers-pay-month">
+        <BoldLine text={say} style={[styles.say, themed.ink]} />
+        <Text style={[styles.when, themed.secondary]} tabular>
           {sub}
         </Text>
-        <Text style={styles.calc} tabular>
+        <Text style={[styles.calc, themed.calc]} tabular>
           {calc}
         </Text>
       </View>
       <View style={styles.rate}>
-        <Text style={FLOW_TEXT.sub}>{lead}</Text>
-        <Text style={styles.big} tabular numberOfLines={1} adjustsFontSizeToFit testID="flow-figure">
+        <Text style={flow.sub}>{lead}</Text>
+        <Text style={[styles.big, themed.ink]} tabular numberOfLines={1} adjustsFontSizeToFit testID="flow-figure">
           {figure}
         </Text>
-        {unit ? <Text style={FLOW_TEXT.sub}>{unit}</Text> : null}
+        {unit ? <Text style={flow.sub}>{unit}</Text> : null}
       </View>
       {error ? <Hint text={error} bad center testID="flow-error" /> : null}
     </FlowScreen>
@@ -756,12 +796,11 @@ const styles = StyleSheet.create({
     minHeight: 120,
     maxHeight: 300,
     borderRadius: 20,
-    backgroundColor: COLORS.surface,
   },
   row: { flexDirection: "row", alignItems: "center", gap: 8, paddingVertical: 6, paddingLeft: 16, paddingRight: 6 },
-  rowLine: { borderBottomWidth: 1, borderBottomColor: COLORS.line },
+  rowLine: { borderBottomWidth: 1 },
   rowText: { flex: 1, minWidth: 0 },
-  rowDay: { fontFamily: FONTS.regular, fontSize: 14, lineHeight: 18, color: SECONDARY_TEXT },
+  rowDay: { fontFamily: FONTS.regular, fontSize: 14, lineHeight: 18 },
   remove: { width: 32, height: 32, borderRadius: 16, alignItems: "center", justifyContent: "center" },
   addRow: { flexDirection: "row", gap: 6 },
   addInput: {
@@ -773,13 +812,10 @@ const styles = StyleSheet.create({
     fontFamily: FONTS.regular,
     fontSize: 18,
     lineHeight: 24,
-    color: COLORS.ink,
-    backgroundColor: COLORS.surface,
   },
   addWhat: { flex: 1.4, minWidth: 0 },
   addAmount: { flex: 1, minWidth: 0 },
   addDay: { width: 70, flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingRight: 6 },
-  addBad: { borderWidth: 1.5, borderColor: COLORS.over },
   addGo: { width: 40, borderRadius: 10, alignItems: "center", justifyContent: "center", backgroundColor: COLORS.brand },
   tallyEnd: { marginTop: "auto" },
   // `.amts`: two to a row, 8 apart; each 60 high, round 16, 600 20/26.
@@ -818,31 +854,31 @@ const styles = StyleSheet.create({
     borderRadius: 14,
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: COLORS.surface,
   },
   segOn: { backgroundColor: COLORS.brand },
-  segWords: { fontFamily: FONTS.semibold, fontSize: 18, lineHeight: 24, color: COLORS.ink },
+  segWords: { fontFamily: FONTS.semibold, fontSize: 18, lineHeight: 24 },
   segWordsOn: { color: ON_BRAND },
   hbar: { flexDirection: "row", gap: 2, height: 40 },
   hbarPart: { minWidth: 6, flexBasis: 0, borderRadius: 8 },
+  // The sky scale's steps 3 and 2, the same values in dark (`b3Dark`, `b2Dark`).
   hbarKeep: { backgroundColor: COLORS.b3 },
   hbarSpend: { backgroundColor: COLORS.b2 },
   hkey: { gap: 6, marginTop: 12 },
   keyRow: { flexDirection: "row", alignItems: "center", gap: 8 },
   keySwatch: { width: 12, height: 12, borderRadius: 3 },
-  keyLabel: { flex: 1, fontFamily: FONTS.regular, fontSize: 16, lineHeight: 22, color: COLORS.ink },
-  keyValue: { fontFamily: FONTS.regular, fontSize: 16, lineHeight: 22, color: COLORS.ink },
+  keyLabel: { flex: 1, fontFamily: FONTS.regular, fontSize: 16, lineHeight: 22 },
+  keyValue: { fontFamily: FONTS.regular, fontSize: 16, lineHeight: 22 },
   ready: { gap: 4, alignItems: "center", paddingTop: 72, paddingHorizontal: 8, paddingBottom: 8 },
   // "Your numbers": cards on the card grey, 16 in (`.sum .card`).
-  numbersCard: { padding: 16, borderRadius: 20, borderCurve: "continuous", backgroundColor: COLORS.surface },
-  numbersTitle: { fontFamily: FONTS.regular, fontSize: 16, lineHeight: 22, color: COLORS.ink2 },
+  numbersCard: { padding: 16, borderRadius: 20, borderCurve: "continuous" },
+  numbersTitle: { fontFamily: FONTS.regular, fontSize: 16, lineHeight: 22 },
   // `.sal`: 12 under the title; its bracket a light line over the whole bar, the salary on it, ticks down at its ends.
   salary: { marginTop: 12 },
   span: { flexDirection: "row", alignItems: "flex-start", gap: 8 },
-  spanLine: { flex: 1, height: 10, marginTop: 9, borderTopWidth: 1, borderColor: COLORS.lineStrong },
+  spanLine: { flex: 1, height: 10, marginTop: 9, borderTopWidth: 1 },
   spanLeft: { borderLeftWidth: 1, borderTopLeftRadius: 4 },
   spanRight: { borderRightWidth: 1, borderTopRightRadius: 4 },
-  spanWords: { fontFamily: FONTS.regular, fontSize: 14, lineHeight: 18, color: SECONDARY_TEXT },
+  spanWords: { fontFamily: FONTS.regular, fontSize: 14, lineHeight: 18 },
   salaryBar: { flexDirection: "row", gap: 2, height: 14, marginTop: 2, borderRadius: 7, overflow: "hidden" },
   salaryPart: { flexBasis: 0, minWidth: 4, height: "100%" },
   // `.sal-key`: 14 under the bar, rows 8 apart, a 10 pt rounded square, the name and the amount.
@@ -850,22 +886,35 @@ const styles = StyleSheet.create({
   salaryRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 12 },
   salaryName: { flexDirection: "row", alignItems: "center", gap: 8 },
   salarySwatch: { width: 10, height: 10, borderRadius: 3 },
-  salaryLabel: { fontFamily: FONTS.regular, fontSize: 16, lineHeight: 22, color: COLORS.ink2 },
-  salaryValue: { fontFamily: FONTS.regular, fontSize: 16, lineHeight: 22, color: COLORS.ink },
+  salaryLabel: { fontFamily: FONTS.regular, fontSize: 16, lineHeight: 22 },
+  salaryValue: { fontFamily: FONTS.regular, fontSize: 16, lineHeight: 22 },
   // `.spm`: what the pay month has, its dates 2 under it, then the sum under a hairline 12 below.
-  say: { fontFamily: FONTS.regular, fontSize: 20, lineHeight: 26, color: COLORS.ink, fontVariant: ["tabular-nums"] },
-  when: { marginTop: 2, fontFamily: FONTS.regular, fontSize: 14, lineHeight: 18, color: SECONDARY_TEXT },
+  say: { fontFamily: FONTS.regular, fontSize: 20, lineHeight: 26, fontVariant: ["tabular-nums"] },
+  when: { marginTop: 2, fontFamily: FONTS.regular, fontSize: 14, lineHeight: 18 },
   calc: {
     marginTop: 12,
     paddingTop: 12,
     borderTopWidth: 1,
-    borderTopColor: COLORS.line,
     fontFamily: FONTS.regular,
     fontSize: 16,
     lineHeight: 22,
-    color: COLORS.ink2,
   },
   // `.srate`: 28 under the cards (inside the screen's gap of 16), centred: the label, the rate, "a day".
   rate: { alignItems: "center", gap: 2, paddingTop: 28, paddingBottom: 4 },
-  big: { fontFamily: FONTS.semibold, fontSize: 64, lineHeight: 70, letterSpacing: -2, color: COLORS.ink },
+  big: { fontFamily: FONTS.semibold, fontSize: 64, lineHeight: 70, letterSpacing: -2 },
 });
+
+// Colour only, one set per scheme (useThemedStyles): the lists, fields and cards on `--surface` with `--line` between
+// rows, the bracket's `--line-strong`, the inks and `--c-over` on a refused field.
+const makeThemed = (t: ThemeLook) =>
+  StyleSheet.create({
+    surface: { backgroundColor: t.ink.surface },
+    rowLine: { borderBottomColor: t.ink.line },
+    input: { color: t.ink.ink, backgroundColor: t.ink.surface },
+    addBad: { borderWidth: 1.5, borderColor: t.over },
+    ink: { color: t.ink.ink },
+    ink2: { color: t.ink.ink2 },
+    secondary: { color: t.secondaryText },
+    spanLine: { borderColor: t.ink.lineStrong },
+    calc: { borderTopColor: t.ink.line, color: t.ink.ink2 },
+  });

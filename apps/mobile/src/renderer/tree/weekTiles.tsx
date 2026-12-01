@@ -22,7 +22,7 @@ import { weekOfMonth } from "@storelah/shared/blocks/pages";
 import { addDays } from "@storelah/shared/money/ymd";
 
 import { CapTextScale, Text } from "@/ui/Text";
-import { COLORS, FONTS, SECONDARY_TEXT, useDateMark } from "@/ui/tokens";
+import { COLORS, FONTS, TODO_POSTER, useDateMark, useTheme, useThemedStyles, type ThemeLook } from "@/ui/tokens";
 
 import { useBound, useStateValue, useTree, type BlockProps } from "./bind";
 import { OnCardContext } from "./card";
@@ -60,6 +60,7 @@ function WeekStrip({ node }: BlockProps) {
   const scope = useBound(node);
   const { config, today } = useTree();
   const marks = useDateMark();
+  const themed = useThemedStyles(makeThemed);
   const [stored, setPick] = useStateValue(String(node.pick));
   const [, setOpen] = useStateValue(String(node.show));
   const [set, setSet] = useSetShown(node.set);
@@ -98,7 +99,9 @@ function WeekStrip({ node }: BlockProps) {
             >
               {({ pressed }) => (
                 <>
-                  <Text style={[styles.stripWd, now ? styles.stripWdNow : null]}>{SHORT(date)}</Text>
+                  <Text style={[styles.stripWd, themed.secondary, now ? [styles.stripWdNow, themed.ink] : null]}>
+                    {SHORT(date)}
+                  </Text>
                   <View
                     style={[
                       styles.stripN,
@@ -107,7 +110,7 @@ function WeekStrip({ node }: BlockProps) {
                         : mark === "aside"
                           ? { backgroundColor: marks.asideBg }
                           : pressed
-                            ? styles.stripPressed
+                            ? themed.surface2
                             : null,
                     ]}
                     testID={`tile-mark-${date}`}
@@ -115,6 +118,7 @@ function WeekStrip({ node }: BlockProps) {
                     <Text
                       style={[
                         styles.stripNum,
+                        themed.secondary,
                         mark === "focus"
                           ? { color: marks.focusInk, fontFamily: marks.focusFont }
                           : mark === "aside"
@@ -141,13 +145,15 @@ function WeekTiles({ node }: BlockProps) {
   const scope = useBound(node);
   const { config, today, slug } = useTree();
   const day = useDayLook();
+  const t = useTheme();
+  const themed = useThemedStyles(makeThemed);
   const [stored, setPick] = useStateValue(String(node.pick));
   const [open, setOpen] = useStateValue(String(node.show));
   const [set, setSet] = useSetShown(node.set);
   const forget = useForgetKept();
   // On the page (v70) the tiles are grey and their counts the darker grey; on a card's grey, white.
   const onCard = useContext(OnCardContext);
-  const quiet = onCard ? null : styles.quietOnGrey;
+  const quiet = onCard ? themed.ink3 : themed.secondary;
   const from = (scope.page as { from?: string } | undefined)?.from;
   if (!from) return null;
   // A template's small phone: no room for today's badge, and its counts set smaller.
@@ -187,7 +193,7 @@ function WeekTiles({ node }: BlockProps) {
         onPress={() => tap(date)}
         style={[
           styles.cell,
-          onCard ? null : styles.cellOnPage,
+          onCard ? themed.bg : themed.surface,
           small ? styles.cellSmall : null,
           on ? { backgroundColor: day.picked } : null,
         ]}
@@ -195,14 +201,19 @@ function WeekTiles({ node }: BlockProps) {
       >
         <View>
           <Text
-            style={[styles.date, small ? styles.dateSmall : null, now ? { color: day.todayInk } : null]}
+            style={[styles.date, themed.ink, small ? styles.dateSmall : null, now ? { color: day.todayInk } : null]}
             tabular
             testID={`tile-date-${date}`}
           >
             {Number(date.slice(8, 10))}
           </Text>
           <Text
-            style={[styles.day, small ? styles.daySmall : null, now ? [styles.now, { color: day.todayInk }] : null]}
+            style={[
+              styles.day,
+              themed.ink2,
+              small ? styles.daySmall : null,
+              now ? [styles.now, { color: day.todayInk }] : null,
+            ]}
           >
             {now ? String(node.today) : SHORT(date)}
           </Text>
@@ -228,16 +239,16 @@ function WeekTiles({ node }: BlockProps) {
             accessibilityLabel={words}
             testID={`tile-${rest}`}
           >
-            <TickGlyph color={rest === "allDone" ? day.today : COLORS.ink3} />
+            <TickGlyph color={rest === "allDone" ? day.today : t.ink.ink3} />
           </View>
         ) : null}
         {now && total > 0 && !small ? (
           <View
-            style={[styles.badge, { backgroundColor: day.today }]}
+            style={[styles.badge, themed.badgeRing, { backgroundColor: day.today }]}
             accessibilityElementsHidden
             importantForAccessibility="no-hide-descendants"
           >
-            <Text style={styles.badgeN} tabular testID="tile-today-badge">
+            <Text style={[styles.badgeN, themed.onAccent]} tabular testID="tile-today-badge">
               {total}
             </Text>
           </View>
@@ -254,13 +265,13 @@ function WeekTiles({ node }: BlockProps) {
           <View style={styles.spacer} />
         </View>
       </View>
-      {node.dots ? <WeekDots monday={from} color={day.today} /> : null}
+      {node.dots ? <WeekDots monday={from} color={day.today} off={t.ink.lineStrong} /> : null}
     </CapTextScale>
   );
 }
 
 /** A dot for each week of the week's month, a week being its Thursday's month's; the week on show a longer dash. */
-function WeekDots({ monday, color }: { monday: string; color: string }) {
+function WeekDots({ monday, color, off }: { monday: string; color: string; off: string }) {
   const { index, count, month } = weekOfMonth(monday);
   return (
     <View
@@ -271,7 +282,14 @@ function WeekDots({ monday, color }: { monday: string; color: string }) {
       testID="week-dots"
     >
       {Array.from({ length: count }, (_, k) => (
-        <View key={k} style={[styles.dot, k === index ? [styles.dotOn, { backgroundColor: color }] : null]} />
+        <View
+          key={k}
+          style={[
+            styles.dot,
+            { backgroundColor: off },
+            k === index ? [styles.dotOn, { backgroundColor: color }] : null,
+          ]}
+        />
       ))}
     </View>
   );
@@ -284,12 +302,10 @@ const styles = StyleSheet.create({
   // `.wk-strip`: seven equal columns; `.ws`: 4 above, 2 under, 4 between the weekday and the date.
   strip: { flexDirection: "row", marginTop: 12, marginBottom: 2 },
   stripDay: { flex: 1, alignItems: "center", gap: 4, paddingTop: 4, paddingBottom: 2 },
-  stripWd: { fontFamily: FONTS.medium, fontSize: 13, lineHeight: 16, color: SECONDARY_TEXT },
-  stripWdNow: { fontFamily: FONTS.semibold, color: COLORS.ink },
+  stripWd: { fontFamily: FONTS.medium, fontSize: 13, lineHeight: 16 },
+  stripWdNow: { fontFamily: FONTS.semibold },
   stripN: { width: 38, height: 38, borderRadius: 19, alignItems: "center", justifyContent: "center" },
-  stripNum: { fontFamily: FONTS.medium, fontSize: 17, lineHeight: 20, color: SECONDARY_TEXT },
-  // `.ws:active .ws-n`: 7% ink.
-  stripPressed: { backgroundColor: COLORS.surface2 },
+  stripNum: { fontFamily: FONTS.medium, fontSize: 17, lineHeight: 20 },
   // `.wk-page`: 12 under the header, 2 above what follows.
   table: { gap: GAP, marginTop: 12, marginBottom: 2 },
   row: { flexDirection: "row", gap: GAP },
@@ -303,27 +319,22 @@ const styles = StyleSheet.create({
     paddingHorizontal: 7,
     borderRadius: 12,
     borderCurve: "continuous",
-    backgroundColor: COLORS.bg,
   },
-  // `.card.week .wt`: on the page, the tiles take the grey a card had.
-  cellOnPage: { backgroundColor: COLORS.surface },
-  // `.card.week .wt:not(.on) .tl`: a day's counts on a grey tile, 4.9:1.
-  quietOnGrey: { color: SECONDARY_TEXT },
   // Under Thursday, nothing: room only, so Friday to Sunday keep the columns above them.
   spacer: { flex: 1 },
   // The template's phone: a cell is 65 wide there, so its sides come in.
   cellSmall: { paddingHorizontal: 5 },
   // `.wt .wdn`: the date at 22/26 semibold; `.wt .wn`: the weekday at 13/16 under it. The small phone's are smaller.
-  date: { fontFamily: FONTS.semibold, fontSize: 22, lineHeight: 26, color: COLORS.ink },
+  date: { fontFamily: FONTS.semibold, fontSize: 22, lineHeight: 26 },
   dateSmall: { fontSize: 15, lineHeight: 18 },
-  day: { fontFamily: FONTS.regular, fontSize: 13, lineHeight: 16, color: COLORS.ink2 },
+  day: { fontFamily: FONTS.regular, fontSize: 13, lineHeight: 16 },
   daySmall: { fontSize: 10, lineHeight: 12 },
   now: { fontFamily: FONTS.medium },
   count: { flexDirection: "row", alignItems: "baseline", gap: 4, minWidth: 0 },
   countSmall: { gap: 2 },
-  n: { fontFamily: FONTS.semibold, fontSize: 15, lineHeight: 18, color: COLORS.ink3 },
+  n: { fontFamily: FONTS.semibold, fontSize: 15, lineHeight: 18 },
   nSmall: { fontSize: 13 },
-  word: { flexShrink: 1, fontFamily: FONTS.regular, fontSize: 12, lineHeight: 18, color: COLORS.ink3 },
+  word: { flexShrink: 1, fontFamily: FONTS.regular, fontSize: 12, lineHeight: 18 },
   wordSmall: { fontSize: 10 },
   // `.alldone`: a 24 pt box, centred in what's left of the tile under the day's name, with no gap over it.
   tick: { flex: 1, marginTop: -6, alignSelf: "center", alignItems: "center", justifyContent: "center", minHeight: 24 },
@@ -338,11 +349,27 @@ const styles = StyleSheet.create({
     borderRadius: 10,
     alignItems: "center",
     justifyContent: "center",
-    boxShadow: `0 0 0 2px ${COLORS.surface}`,
   },
-  badgeN: { fontFamily: FONTS.semibold, fontSize: 11, lineHeight: 20, color: COLORS.accentInk },
+  badgeN: { fontFamily: FONTS.semibold, fontSize: 11, lineHeight: 20 },
   // `.wk-dots`: 10 under the tiles, 6 apart; a dot 6 round in the strong line's grey, the week on show 16 long.
   dots: { flexDirection: "row", justifyContent: "center", gap: 6, marginTop: 10 },
-  dot: { width: 6, height: 6, borderRadius: 3, backgroundColor: COLORS.lineStrong },
+  dot: { width: 6, height: 6, borderRadius: 3 },
   dotOn: { width: 16 },
 });
+
+// Colour only, one set per scheme (useThemedStyles). A tile is the page's colour on a card's grey and the card's grey on
+// the page (`.card.week .wt`); its counts in the icons' grey on the page colour, in `--ink-3` on the grey (4.9:1). The
+// strip's pressed circle takes `--surface-2`; today's badge is ringed in the card's grey (`.nbadge`), its number white
+// on the app's colour, To-do's dark brown on dark's light peach (as the board's ticks there, pass 3).
+const makeThemed = (t: ThemeLook) =>
+  StyleSheet.create({
+    ink: { color: t.ink.ink },
+    ink2: { color: t.ink.ink2 },
+    ink3: { color: t.ink.ink3 },
+    secondary: { color: t.secondaryText },
+    bg: { backgroundColor: t.ink.bg },
+    surface: { backgroundColor: t.ink.surface },
+    surface2: { backgroundColor: t.ink.surface2 },
+    badgeRing: { boxShadow: `0 0 0 2px ${t.ink.surface}` },
+    onAccent: { color: t.dark ? TODO_POSTER.ink : COLORS.accentInk },
+  });

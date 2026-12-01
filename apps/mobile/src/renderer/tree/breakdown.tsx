@@ -13,7 +13,16 @@ import { NONE_BUCKET } from "@storelah/shared/records/shape";
 import { mixHex } from "@storelah/shared/theme/chart";
 
 import { Text } from "@/ui/Text";
-import { BREAKDOWN, FONTS, useLook, useSchemed, useThemedStyles, type AppLook, type ThemeLook } from "@/ui/tokens";
+import {
+  BREAKDOWN,
+  FONTS,
+  useLookInk,
+  useSchemed,
+  useTheme,
+  useThemedStyles,
+  type LookInk,
+  type ThemeLook,
+} from "@/ui/tokens";
 
 import { useBound, useTree, type BlockProps } from "./bind";
 import type { Day } from "./days";
@@ -85,12 +94,15 @@ export function commitmentsOf(days: readonly Day[]): Part[] {
   return [...by].map(([label, amount]) => ({ label, amount })).sort((a, b) => b.amount - a.amount);
 }
 
-/** A row's colour: Salary breakdown's own for commitments and savings, the chart's for spending. */
-function toneOf(tone: string, look: AppLook, own: { commit: string; kept: string }): string {
+/**
+ * A row's colour: Salary breakdown's own for commitments and savings, the chart's for spending (`--cal-spend: var(--b2)`,
+ * the app's scale in the scheme drawn).
+ */
+function toneOf(tone: string, look: LookInk, own: { commit: string; kept: string }, t: ThemeLook): string {
   if (tone === "commit") return own.commit;
   if (tone === "kept") return own.kept;
   if (tone === "spend") return look.scale[1];
-  return toneColor(tone, look);
+  return toneColor(tone, look, t);
 }
 
 /** A category's or a commitment's row (`.bk-c li`, and Spending breakdown's list): a swatch or none, its name, its figure. */
@@ -134,7 +146,8 @@ type Shown = { row: Row; value: number; figure: string; bad: boolean; color: str
 
 export function BreakdownBlock({ node }: BlockProps) {
   const scope = useBound(node);
-  const look = useLook();
+  const look = useLookInk();
+  const theme = useTheme();
   const own = useSchemed(BREAKDOWN);
   const tree = useThemedStyles(makeTreeLook);
   const { col, config } = useTree();
@@ -152,7 +165,7 @@ export function BreakdownBlock({ node }: BlockProps) {
       : [];
   const days = typeof node.days === "string" ? ((resolve(node.days, scope) as Day[] | undefined) ?? []) : [];
   const labels = typeof node.cats === "string" ? choiceLabels(col, config, node.cats) : [];
-  const shade = (label: string) => shadeFor(label, labels, look.scale);
+  const shade = (label: string) => shadeFor(label, labels, look.scale, theme.ink.ink3);
   const rows = ((node.rows ?? []) as Row[]).filter((r) => r.if === undefined || holds(r.if, scope));
   const shown: Shown[] = rows.map((row) => {
     const { value: written } = row;
@@ -167,7 +180,7 @@ export function BreakdownBlock({ node }: BlockProps) {
         ? `${formatValue(value, format, scope.currency)} of ${keyFigure(of, format, scope.currency)}`
         : formatValue(value, format, scope.currency);
     const kids = row.kids === "categories" ? cats : row.kids === "commitments" ? commitmentsOf(days) : [];
-    return { row, value, figure, bad, color: toneOf(row.tone, look, own), kids };
+    return { row, value, figure, bad, color: toneOf(row.tone, look, own, theme), kids };
   });
   const [open, setOpen] = useState<ReadonlySet<string>>(() => new Set(rows.filter((r) => r.open).map((r) => r.label)));
   const toggle = (label: string) => {

@@ -8,17 +8,19 @@
 // first, untimed after them in their list's order (oneList); each a TodoRow's `sheet` line (todo.tsx, `.tl-row`). A
 // row opens its preview and coming back shows the sheet again. With none, the empty state (board round 75b): "You're
 // free today", "You're free tomorrow", "You're free", or for a day gone "Nothing was due", and "No to-dos yet" on any day
-// while there are none at all; from today on, "Add a to-do" opens the add form on that date.
+// while there are none at all; from today on, "Add a to-do" opens the add form on that date. Under the week's strip a
+// later or a past day is said by name (board v103 tdFree, rounds 75b and 77): "Nothing on Tue 2 Dec", "Nothing was due on
+// Mon 24 Nov".
 import { useContext, useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 
 import { plainText, type BindScope } from "@storelah/shared/blocks/bind";
 import { colonClock } from "@storelah/shared/day-first";
-import { daysBetween } from "@storelah/shared/money/ymd";
+import { daysBetween, monthShort } from "@storelah/shared/money/ymd";
 
 import { EmptyState } from "@/ui/EmptyState";
 import { Text } from "@/ui/Text";
-import { COLORS, FONTS, SECONDARY_TEXT } from "@/ui/tokens";
+import { FONTS, useTheme, useThemedStyles, type ThemeLook } from "@/ui/tokens";
 
 import { useBound, useStateValue, useTree, type BlockProps, type TreeNode } from "./bind";
 import { DayHead } from "./dayCards";
@@ -40,6 +42,7 @@ import {
   TodoRows,
   useAnyRows,
   useReadCol,
+  weekday,
   type ListDay,
 } from "./todo";
 
@@ -50,12 +53,33 @@ export function ListCardsBlock({ node }: BlockProps) {
   return <InlineLists node={node} />;
 }
 
-type Free = { today: string; tomorrow: string; later: string; past: string; none?: string };
+type Free = {
+  today: string;
+  tomorrow: string;
+  later: string;
+  past: string;
+  none?: string;
+  /** A later or a past day under the week's strip, said by name (`{item.day}`); an older build's spec has neither. */
+  laterOn?: string;
+  pastOn?: string;
+};
 
-/** A free day's words, by how far it is from today (`poc.html` v88 tdFree). */
-export function freeWords(day: string, today: string, free: Free): string {
+/** "Tue 2 Dec": a day by name (board v103 `esDay`). */
+export const dayByName = (date: string): string =>
+  `${weekday(date).slice(0, 3)} ${Number(date.slice(8, 10))} ${monthShort(date)}`;
+
+/**
+ * A free day's words, by how far it is from today (board v103 tdFree): today's and tomorrow's anywhere; a later or a
+ * past day by name under the week's strip ("Nothing on Tue 2 Dec", "Nothing was due on Mon 24 Nov"), and plainly in its
+ * own sheet (`sheet`), whose title already names it ("You're free", "Nothing was due").
+ */
+export function freeWords(day: string, today: string, free: Free, sheet = true): string {
   const n = daysBetween(today, day);
-  return n === 0 ? free.today : n === 1 ? free.tomorrow : n < 0 ? free.past : free.later;
+  if (n === 0) return free.today;
+  if (n === 1) return free.tomorrow;
+  const named = sheet ? undefined : n < 0 ? free.pastOn : free.laterOn;
+  if (named) return plainText(named, { item: { day: dayByName(day) } });
+  return n < 0 ? free.past : free.later;
 }
 
 /** The date picked, in its sheet while it's open, on the page on show. */
@@ -92,7 +116,11 @@ export function FreeDay({ node, day, leave, sheet }: { node: TreeNode; day: stri
   const lists = listsIn(node);
   const any = useAnyRows(lists.map((l) => l.days));
   const free = node.free as Free | undefined;
-  const words = free ? (!any && free.none ? free.none : freeWords(day, today, free)) : String(node.empty ?? "");
+  const words = free
+    ? !any && free.none
+      ? free.none
+      : freeWords(day, today, free, !!sheet)
+    : String(node.empty ?? "");
   const table = lists[0] ? colOf(lists[0].days) : undefined;
   const dateField = table?.fields.find((f) => f.type === "date")?.key;
   const canAdd = typeof node.add === "string" && day >= today && !!addRow && !!table && !!dateField;
@@ -118,6 +146,7 @@ function SheetLists({ node, day, scope, leave }: BlockProps & { day: string; sco
   const timeField = typeof node.timeField === "string" ? node.timeField : undefined;
   const rows = oneList(days, timeField);
   const more = moreOf(days);
+  const themed = useThemedStyles(makeThemed);
   if (!rows.length) return <FreeDay node={node} day={day} leave={leave} sheet />;
   return (
     <View testID="todo-day-list">
@@ -138,7 +167,7 @@ function SheetLists({ node, day, scope, leave }: BlockProps & { day: string; sco
         />
       ))}
       {more > 0 && typeof node.more === "string" ? (
-        <Text style={styles.more}>{plainText(node.more, { ...scope, item: { more } })}</Text>
+        <Text style={[styles.more, themed.secondary]}>{plainText(node.more, { ...scope, item: { more } })}</Text>
       ) : null}
     </View>
   );
@@ -158,6 +187,7 @@ function DayCards({ node, day }: BlockProps & { day: string }) {
   const scope = useBound(node);
   const { config, showFoot } = useTree();
   const pager = useContext(PagerStepContext);
+  const themed = useThemedStyles(makeThemed);
   const [open, setOpen] = useState<string | null>(null);
   const days = listsOn(listsIn(node), scope, day).filter((d) => d.rows.length > 0);
   const toggle = (label: string) => {
@@ -169,7 +199,7 @@ function DayCards({ node, day }: BlockProps & { day: string }) {
     setTimeout(() => showFoot(pager?.growth() ?? 0), AFTER_LAYOUT_MS);
   };
   return (
-    <View style={styles.list} testID={node.id}>
+    <View style={[styles.list, themed.top]} testID={node.id}>
       <DayHead text={String(node.head)} scope={{ ...scope, item: { date: day } }} />
       {days.length ? (
         days.map((d) => (
@@ -183,7 +213,7 @@ function DayCards({ node, day }: BlockProps & { day: string }) {
           />
         ))
       ) : (
-        <Text style={styles.quiet} testID={`${node.id}-empty`}>
+        <Text style={[styles.quiet, themed.secondary]} testID={`${node.id}-empty`}>
           {String(node.empty)}
         </Text>
       )}
@@ -201,8 +231,10 @@ function ListCard({
   const scope = useBound(node);
   const left = day.rows.filter((r) => !isDone(r, doneField)).length;
   const { label, tone } = day.list;
+  const t = useTheme();
+  const themed = useThemedStyles(makeThemed);
   return (
-    <View style={styles.card}>
+    <View style={[styles.card, themed.bg]}>
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={`${label}, ${left ? `${left} ${String(node.left)}` : String(node.allDone)}`}
@@ -211,21 +243,21 @@ function ListCard({
         style={styles.head}
         testID={`${node.id}-${label}`}
       >
-        <Text style={styles.name} numberOfLines={1}>
+        <Text style={[styles.name, themed.ink]} numberOfLines={1}>
           {label}
         </Text>
         <View style={styles.right}>
           <View style={styles.amount}>
-            {left ? <ListBadge tone={tone} n={left} ground={COLORS.bg} big /> : null}
-            <Text style={styles.words}>{left ? String(node.left) : String(node.allDone)}</Text>
+            {left ? <ListBadge tone={tone} n={left} ground={t.ink.bg} big /> : null}
+            <Text style={[styles.words, themed.ink]}>{left ? String(node.left) : String(node.allDone)}</Text>
           </View>
           <View style={open ? styles.flipped : null}>
-            <ChevronDownGlyph color={COLORS.ink3} />
+            <ChevronDownGlyph color={t.ink.ink3} />
           </View>
         </View>
       </Pressable>
       {open ? (
-        <View style={styles.rows} testID={`${node.id}-${label}-rows`}>
+        <View style={[styles.rows, themed.top]} testID={`${node.id}-${label}-rows`}>
           <TodoRows node={node} days={[day]} scope={scope} named={false} padded={false} />
         </View>
       ) : null}
@@ -235,7 +267,7 @@ function ListCard({
 
 const styles = StyleSheet.create({
   list: { ...UNDER_GRID, gap: 6 },
-  card: { backgroundColor: COLORS.bg, borderRadius: 12, borderCurve: "continuous" },
+  card: { borderRadius: 12, borderCurve: "continuous" },
   head: {
     flexDirection: "row",
     alignItems: "center",
@@ -245,12 +277,22 @@ const styles = StyleSheet.create({
     paddingLeft: 14,
     paddingRight: 10,
   },
-  name: { flexShrink: 1, fontFamily: FONTS.regular, fontSize: 16, lineHeight: 22, color: COLORS.ink },
+  name: { flexShrink: 1, fontFamily: FONTS.regular, fontSize: 16, lineHeight: 22 },
   right: { flexDirection: "row", alignItems: "center", gap: 4, flexShrink: 0 },
   amount: { flexDirection: "row", alignItems: "center", gap: 6 },
-  words: { fontFamily: FONTS.regular, fontSize: 16, lineHeight: 22, color: COLORS.ink },
+  words: { fontFamily: FONTS.regular, fontSize: 16, lineHeight: 22 },
   flipped: { transform: [{ rotate: "180deg" }] },
-  rows: { marginHorizontal: 14, paddingBottom: 2, borderTopWidth: 1, borderTopColor: COLORS.line },
-  quiet: { fontFamily: FONTS.regular, fontSize: 14, lineHeight: 18, color: SECONDARY_TEXT },
-  more: { paddingVertical: 8, fontFamily: FONTS.regular, fontSize: 14, lineHeight: 18, color: SECONDARY_TEXT },
+  rows: { marginHorizontal: 14, paddingBottom: 2, borderTopWidth: 1 },
+  quiet: { fontFamily: FONTS.regular, fontSize: 14, lineHeight: 18 },
+  more: { paddingVertical: 8, fontFamily: FONTS.regular, fontSize: 14, lineHeight: 18 },
 });
+
+// Colour only, one set per scheme (useThemedStyles): a list's card in the page's colour on the card's grey, the
+// hairlines over the cards and over a card's rows, and the page's inks.
+const makeThemed = (t: ThemeLook) =>
+  StyleSheet.create({
+    bg: { backgroundColor: t.ink.bg },
+    top: { borderTopColor: t.ink.line },
+    ink: { color: t.ink.ink },
+    secondary: { color: t.secondaryText },
+  });

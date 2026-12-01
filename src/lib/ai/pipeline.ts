@@ -78,6 +78,7 @@ import { putObject } from "@/lib/storage/s3";
 import { CHANGE_LOCKED, CHANGE_REFUSED, CHECK_AMOUNTS, EDIT_REFUSED, NO_PLACE_ERROR, ONLY_PLACE_ERROR, repeatsQuestion, UNFILLED_PREFIX, type ChangedEntry, type ChangeRefusal, type Unfilled } from "@/lib/held-reason";
 import { CHANGE_HISTORY_DAYS, CHANGE_HISTORY_MAX, CHANGE_LOOKUP_DAYS, changeable, changedValues, changeRequest, PICK_MAX, PICK_PER_TABLE, pickedEntry, pickRequest, type EntryCandidate } from "@/lib/ingest/change";
 import { repeatsAlready } from "@/lib/money/repeats";
+import { modelFields } from "@/lib/money/store";
 import { STT_FAILED_MESSAGE, SttFailedError, sttUsesVocabulary, transcribe, type Transcription } from "./asr";
 import { stripVocabularyEcho } from "@/lib/ingest/vocab-echo";
 import { keytermWaitMs, peekKeyterms, RECENT_PER_TABLE, refreshKeyterms, termsFromSchema, type KeytermRecord, type KeytermTable } from "@/lib/ingest/keyterms";
@@ -1116,7 +1117,9 @@ async function changeEntry(c: ChangeCtx, recordId: string, known?: EntryRow): Pr
   const locale = await tenantLocale(input.tenantId);
   const clock = clockAt(ENTRY_TZ, input.recordedAt);
   const withContext = await withContexts(col, (id) => captureModels.fieldContexts(input.tenantId, id), FIELD_CONTEXT_WAIT_MS);
-  const table = { ...withContext, fields: withContext.fields.filter(changeable) };
+  // Values only, and never an upgraded Plan's old percent (`keep`): a change of the plan sets its amount (`save`).
+  const shown = new Set(modelFields(col).map((f) => f.key));
+  const table = { ...withContext, fields: withContext.fields.filter((f) => changeable(f) && shown.has(f.key)) };
   const c0 = Date.now();
   const { changes } = await captureModels.change(transcript, table, entry, read.said, clock.now, locale);
   draft.timings.change = Date.now() - c0;
@@ -1174,7 +1177,7 @@ async function findEntry(tenantId: string, transcript: string, all: CollectionCt
     .slice(0, PICK_MAX)
     .flatMap((r) => {
       const col = all.find((x) => x.id === r.collectionId);
-      return col ? [{ ...r, data: r.data as Record<string, unknown>, table: col.label, app: col.app.name, fields: col.fields }] : [];
+      return col ? [{ ...r, data: r.data as Record<string, unknown>, table: col.label, app: col.app.name, fields: modelFields(col) }] : [];
     });
   if (!candidates.length) return null;
   const { matches } = await captureModels.pick(transcript, candidates);

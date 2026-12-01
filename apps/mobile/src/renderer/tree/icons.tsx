@@ -3,31 +3,23 @@ import type { ReactNode } from "react";
 import { View } from "react-native";
 import Svg, { Circle, Path, Rect } from "react-native-svg";
 
-import { COLORS } from "@/ui/tokens";
+import { COLORS, useTheme } from "@/ui/tokens";
 
-import { toneColor } from "./look";
+import { useToneColor } from "./look";
 
 /** `stroke`: a line other than the glyph's own (the v88 calendars' arrows draw theirs at 1.25). */
 type GlyphProps = { size?: number; color?: string; stroke?: number };
 
-function Glyph({
-  size,
-  width,
-  color = COLORS.ink,
-  children,
-}: {
-  size: number;
-  width: number;
-  color?: string;
-  children: ReactNode;
-}) {
+/** A glyph in `color`, or the page's ink of the scheme drawn. */
+function Glyph({ size, width, color, children }: { size: number; width: number; color?: string; children: ReactNode }) {
+  const ink = useTheme().ink.ink;
   return (
     <Svg
       width={size}
       height={size}
       viewBox="0 0 24 24"
       fill="none"
-      stroke={color}
+      stroke={color ?? ink}
       strokeWidth={width}
       strokeLinecap="round"
       strokeLinejoin="round"
@@ -67,14 +59,17 @@ export const ChevronDownGlyph = ({ size = 14, color }: GlyphProps) => (
  * The speak button's wave (`poc.html` TD_WAVE): four rounded bars, filled, in a box tight round them. `drawing`: in the
  * whole 100-unit drawing they come from instead, as the dock's mic draws them (`.orb .lens svg`), a hair low of centre.
  */
-export const WaveGlyph = ({ size = 28, color = COLORS.ink3, drawing = false }: GlyphProps & { drawing?: boolean }) => (
-  <Svg width={size} height={size} viewBox={drawing ? "0 0 100 100" : "27 31 44 44"} fill={color}>
-    <Rect x={28.5} y={41} width={8} height={18} rx={4} />
-    <Rect x={39.5} y={33} width={8} height={30} rx={4} />
-    <Rect x={50.5} y={32} width={8} height={42} rx={4} />
-    <Rect x={61.5} y={38} width={8} height={24} rx={4} />
-  </Svg>
-);
+export function WaveGlyph({ size = 28, color, drawing = false }: GlyphProps & { drawing?: boolean }) {
+  const quiet = useTheme().ink.ink3;
+  return (
+    <Svg width={size} height={size} viewBox={drawing ? "0 0 100 100" : "27 31 44 44"} fill={color ?? quiet}>
+      <Rect x={28.5} y={41} width={8} height={18} rx={4} />
+      <Rect x={39.5} y={33} width={8} height={30} rx={4} />
+      <Rect x={50.5} y={32} width={8} height={42} rx={4} />
+      <Rect x={61.5} y={38} width={8} height={24} rx={4} />
+    </Svg>
+  );
+}
 
 export const TickGlyph = ({ size = 14, color }: GlyphProps) => (
   <Glyph size={size} width={2.6} color={color}>
@@ -112,9 +107,10 @@ export const EyeGlyph = ({ size = 20, color, off }: GlyphProps & { off?: boolean
 
 /**
  * A filled rounded square (rx 4 on 16) with a white plus or minus: how the calendar marks money in, a commitment and
- * spending (`poc.html` v69 signOf).
+ * spending (`poc.html` v69 signOf; `.sign path` white on its fill in both schemes).
  */
 export function Sign({ tone, plus, size = 13 }: { tone: unknown; plus: boolean; size?: number }) {
+  const toneColor = useToneColor();
   return (
     <View accessible accessibilityRole="image" accessibilityLabel={plus ? "plus" : "minus"}>
       <Svg width={size} height={size} viewBox="0 0 16 16">

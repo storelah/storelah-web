@@ -12,7 +12,7 @@ import { monthName } from "@storelah/shared/money/ymd";
 
 import { Drawer } from "@/features/setup/Drawer";
 import { Text } from "@/ui/Text";
-import { COLORS, FONTS, SECONDARY_TEXT } from "@/ui/tokens";
+import { FONTS, useThemedStyles, type ThemeLook } from "@/ui/tokens";
 
 import { useTree } from "./bind";
 import { sheetKey, stateKey, treeStore } from "./store";
@@ -83,8 +83,9 @@ export function DaySheet({
 
 /** A grey card of rows in a day sheet (`.tday .cal-card`): 8 apart, round 12, its rows 14 in. */
 export function SheetCard({ children, testID }: { children: ReactNode; testID?: string }) {
+  const themed = useThemedStyles(makeThemed);
   return (
-    <View style={styles.card} testID={testID}>
+    <View style={[styles.card, themed.surface]} testID={testID}>
       {children}
     </View>
   );
@@ -111,6 +112,7 @@ export function SheetRow({
   expanded?: boolean;
   testID: string;
 }) {
+  const themed = useThemedStyles(makeThemed);
   return (
     <Pressable
       accessibilityRole="button"
@@ -118,12 +120,12 @@ export function SheetRow({
       accessibilityState={expanded === undefined ? undefined : { expanded }}
       disabled={!onPress}
       onPress={onPress}
-      style={({ pressed }) => [styles.row, line ? styles.line : null, pressed ? styles.pressed : null]}
+      style={({ pressed }) => [styles.row, line ? [styles.line, themed.line] : null, pressed ? styles.pressed : null]}
       testID={testID}
     >
-      <Text style={styles.rowTitle} numberOfLines={1}>
+      <Text style={[styles.rowTitle, themed.ink]} numberOfLines={1}>
         {title}
-        {small ? <Text style={styles.small}>{`  ${small}`}</Text> : null}
+        {small ? <Text style={[styles.small, themed.secondary]}>{`  ${small}`}</Text> : null}
       </Text>
       <View style={styles.right}>{right}</View>
     </Pressable>
@@ -144,11 +146,12 @@ export function SheetTotal({
   label: string;
   testID: string;
 }) {
+  const themed = useThemedStyles(makeThemed);
   return (
-    <View style={styles.total} accessible accessibilityLabel={label} testID={testID}>
+    <View style={[styles.total, themed.top]} accessible accessibilityLabel={label} testID={testID}>
       <View style={styles.totalWords}>
         <View style={[styles.dot, { backgroundColor: dot }]} />
-        <Text style={styles.totalText}>{words}</Text>
+        <Text style={[styles.totalText, themed.ink]}>{words}</Text>
       </View>
       <View style={styles.right}>{amount}</View>
     </View>
@@ -157,8 +160,9 @@ export function SheetTotal({
 
 /** A quiet line in a sheet: "Nothing spent", "Nothing on this day". */
 export function SheetQuiet({ text, testID }: { text: string; testID: string }) {
+  const themed = useThemedStyles(makeThemed);
   return (
-    <Text style={styles.quiet} testID={testID}>
+    <Text style={[styles.quiet, themed.secondary]} testID={testID}>
       {text}
     </Text>
   );
@@ -166,8 +170,9 @@ export function SheetQuiet({ text, testID }: { text: string; testID: string }) {
 
 /** Money, a row's or a total's: 400 16/22 in a row, 600 in a total. */
 export function SheetAmount({ children, total = false }: { children: ReactNode; total?: boolean }) {
+  const themed = useThemedStyles(makeThemed);
   return (
-    <Text style={total ? styles.totalText : styles.rowWords} tabular>
+    <Text style={[total ? styles.totalText : styles.rowWords, themed.ink]} tabular>
       {children}
     </Text>
   );
@@ -178,7 +183,6 @@ const styles = StyleSheet.create({
   body: { gap: 8, paddingHorizontal: 4 },
   // `.spent-all`: the first row 4 under the card's edge.
   card: {
-    backgroundColor: COLORS.surface,
     borderRadius: 12,
     borderCurve: "continuous",
     paddingHorizontal: 14,
@@ -192,12 +196,12 @@ const styles = StyleSheet.create({
     minHeight: 40,
     paddingVertical: 9,
   },
-  line: { borderBottomWidth: 1, borderBottomColor: COLORS.line },
+  line: { borderBottomWidth: 1 },
   pressed: { opacity: 0.6 },
-  rowTitle: { flexShrink: 1, fontFamily: FONTS.regular, fontSize: 16, lineHeight: 22, color: COLORS.ink },
-  small: { fontFamily: FONTS.regular, fontSize: 13, color: SECONDARY_TEXT },
+  rowTitle: { flexShrink: 1, fontFamily: FONTS.regular, fontSize: 16, lineHeight: 22 },
+  small: { fontFamily: FONTS.regular, fontSize: 13 },
   right: { flexDirection: "row", alignItems: "center", gap: 6, flexShrink: 0 },
-  rowWords: { fontFamily: FONTS.regular, fontSize: 16, lineHeight: 22, color: COLORS.ink },
+  rowWords: { fontFamily: FONTS.regular, fontSize: 16, lineHeight: 22 },
   total: {
     flexDirection: "row",
     alignItems: "center",
@@ -205,11 +209,10 @@ const styles = StyleSheet.create({
     gap: 12,
     paddingVertical: 12,
     borderTopWidth: 1,
-    borderTopColor: COLORS.line,
   },
   totalWords: { flexDirection: "row", alignItems: "center", gap: 8, flexShrink: 1 },
   dot: { width: 6, height: 6, borderRadius: 3 },
-  totalText: { fontFamily: FONTS.semibold, fontSize: 16, lineHeight: 22, color: COLORS.ink },
+  totalText: { fontFamily: FONTS.semibold, fontSize: 16, lineHeight: 22 },
   // `.eday .cal-sum .quiet` (`.r.quiet`: the day sheet's rows are 400 16/22).
   quiet: {
     paddingTop: 4,
@@ -218,6 +221,16 @@ const styles = StyleSheet.create({
     fontFamily: FONTS.regular,
     fontSize: 16,
     lineHeight: 22,
-    color: SECONDARY_TEXT,
   },
 });
+
+// Colour only, one set per scheme (useThemedStyles): the sheet's grey cards (`.tday .cal-card`, `--surface`), their
+// hairlines, and the page's inks.
+const makeThemed = (t: ThemeLook) =>
+  StyleSheet.create({
+    surface: { backgroundColor: t.ink.surface },
+    line: { borderBottomColor: t.ink.line },
+    top: { borderTopColor: t.ink.line },
+    ink: { color: t.ink.ink },
+    secondary: { color: t.secondaryText },
+  });

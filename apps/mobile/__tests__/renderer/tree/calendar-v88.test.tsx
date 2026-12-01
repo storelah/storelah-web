@@ -24,7 +24,8 @@ import { dayWords } from "@/renderer/tree/payCalendar";
 import { treeStore } from "@/renderer/tree/store";
 import { byKey, oneList, SHEET_TICK, timeKey } from "@/renderer/tree/todo";
 import type { Collection } from "@/renderer/views";
-import { COLORS, EXPENSES_CALENDAR, TICK_FILL, TODO_CALENDAR } from "@/ui/tokens";
+import { setAppearance } from "@/ui/appearance";
+import { COLORS, EXPENSES_CALENDAR, PAGE_DARK_INK, THEME, TICK_FILL, TODO_CALENDAR } from "@/ui/tokens";
 
 import { drawCard, drawCards, monthDays, NOW, SLUG, stateOf, TODAY_DATA } from "../../../test-utils/tree-fixture";
 
@@ -355,6 +356,16 @@ describe("the calendars' rules", () => {
     expect(freeWords("2026-11-16", "2026-11-15", free)).toBe("You're free tomorrow");
     expect(freeWords("2026-11-20", "2026-11-15", free)).toBe("You're free");
     expect(freeWords("2026-11-10", "2026-11-15", free)).toBe("Nothing was due");
+    // Under the week's strip (not its sheet) a later or a past day is said by name (board v103 tdFree); a spec from
+    // before revision 10's `laterOn` and `pastOn` keeps the plain words there too.
+    const named = { ...free, laterOn: "Nothing on {item.day}", pastOn: "Nothing was due on {item.day}" };
+    expect(freeWords("2026-11-20", "2026-11-15", named, false)).toBe("Nothing on Fri 20 Nov");
+    expect(freeWords("2026-11-10", "2026-11-15", named, false)).toBe("Nothing was due on Tue 10 Nov");
+    expect(freeWords("2026-11-16", "2026-11-15", named, false)).toBe("You're free tomorrow");
+    expect(freeWords("2026-11-15", "2026-11-15", named, false)).toBe("You're free today");
+    expect(freeWords("2026-11-20", "2026-11-15", named)).toBe("You're free");
+    expect(freeWords("2026-11-10", "2026-11-15", named)).toBe("Nothing was due");
+    expect(freeWords("2026-11-20", "2026-11-15", free, false)).toBe("You're free");
     const r = (id: string, time?: string) => ({ id, data: time ? { time } : {} });
     const list = (label: string) => ({ label, days: `$read.${label}`, tone: label });
     const days = [
@@ -592,5 +603,54 @@ describe("To-do's week", () => {
     drawTodo(WEEK_CARD);
     expect(screen.getByTestId("head-month")).toHaveTextContent("This week");
     expect(StyleSheet.flatten(screen.getByTestId("head-month").props.style)).toMatchObject({ fontSize: 14 });
+  });
+});
+
+describe('in dark (board v103\'s dark `:root`, `[data-look="cyan"]`)', () => {
+  beforeEach(() => act(() => setAppearance("dark")));
+  afterEach(() => act(() => setAppearance("system")));
+  const dark = EXPENSES_CALENDAR.dark;
+  const hidden = { includeHiddenElements: true };
+
+  test("Expenses' calendar: its title in ink-2, the heat's dark steps with their inks, the weekdays and key in ink-3", () => {
+    draw();
+    expect(screen.getByTestId("head-title")).toHaveStyle({ color: PAGE_DARK_INK.ink2 });
+    expect(fillOf("2026-10-26")).toBe(dark.heat[0].fill);
+    expect(fillOf("2026-11-05")).toBe(dark.heat[2].fill);
+    expect(within(day("2026-11-05")).getByText("5")).toHaveStyle({ color: dark.heat[2].ink });
+    expect(screen.getAllByText("Mon", hidden)[0]).toHaveStyle({ color: THEME.dark.secondaryText });
+    expect(screen.getByText("Spent of daily plan:", hidden)).toHaveStyle({ color: THEME.dark.secondaryText });
+    // A day still to come, in the quiet grey.
+    expect(within(day("2026-11-22")).getByText("22")).toHaveStyle({ color: THEME.dark.secondaryText });
+    // ‹ › on the card's grey take the page's colour (`.wk-sw button`), the chevrons its ink.
+    expect(screen.getByTestId("head-next")).toHaveStyle({ backgroundColor: PAGE_DARK_INK.bg });
+  });
+
+  test("off the card, today is its number over its underline in the dark page's ink, ‹ › on the raised grey", () => {
+    draw(OFF_CARD);
+    expect(within(day("2026-11-15")).getByText("15")).toHaveStyle({ color: PAGE_DARK_INK.ink });
+    expect(screen.getByTestId("cal-day-2026-11-15-today")).toHaveStyle({ backgroundColor: PAGE_DARK_INK.ink });
+    expect(screen.getByTestId("head-next")).toHaveStyle({ backgroundColor: PAGE_DARK_INK.surface });
+  });
+
+  test("Activity: the dots in their dark colours", () => {
+    draw();
+    fireEvent.press(screen.getByTestId("segment-act"));
+    const dots = screen
+      .getByTestId("cal-day-2026-11-05")
+      .findAll((n) => typeof n.type === "string" && StyleSheet.flatten(n.props.style)?.width === 6);
+    expect(dots.map((n) => StyleSheet.flatten(n.props.style).backgroundColor)).toEqual([
+      dark.dots.commit,
+      dark.dots.spend,
+    ]);
+  });
+
+  test("To-do's month: each date in its dark shade, its number in the step's ink", () => {
+    drawTodo(MONTH_CARD);
+    const shade = TODO_CALENDAR.dark.shade;
+    expect(StyleSheet.flatten(date("2026-11-15").props.style).backgroundColor).toBe(shade[3].fill);
+    expect(StyleSheet.flatten(date("2026-11-16").props.style).backgroundColor).toBe(shade[2].fill);
+    expect(within(date("2026-11-16")).getByText("16")).toHaveStyle({ color: shade[2].ink });
+    expect(screen.getByText("To-dos", hidden)).toHaveStyle({ color: THEME.dark.secondaryText });
   });
 });

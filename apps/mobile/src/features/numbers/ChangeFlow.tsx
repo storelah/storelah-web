@@ -32,7 +32,7 @@ import type {
 
 import { AmountField, DateField, DayField, Drawer, Field, FilledInput } from "@/features/setup/Drawer";
 import { amountDigits, onlyDigits, type ListStep, type MoneyStep, type SaveStep } from "@/features/setup/flow";
-import { Cta, DottedTip, FlowScreen, FLOW_TEXT, Hint, NotHere, Question, Tally } from "@/features/setup/parts";
+import { Cta, DottedTip, FlowScreen, Hint, NotHere, Question, Tally, useFlowText } from "@/features/setup/parts";
 import { DayScreen, ListScreen, MoneyScreen, SaveScreen } from "@/features/setup/steps";
 import { Wheel } from "@/features/setup/Wheel";
 import { failureText } from "@/lib/api/client";
@@ -176,6 +176,7 @@ export function PickRow({
   testID: string;
 }) {
   const themed = useThemedStyles(makeThemed);
+  const flow = useFlowText();
   return (
     <PressableScale
       onPress={onPress}
@@ -186,7 +187,7 @@ export function PickRow({
       testID={testID}
     >
       <View style={styles.pickText}>
-        <Text style={FLOW_TEXT.body}>{title}</Text>
+        <Text style={flow.body}>{title}</Text>
         {sub ? <Text style={[styles.pickSub, themed.secondary]}>{sub}</Text> : null}
       </View>
       <Icon name={icon} size={20} tone="ink3" />

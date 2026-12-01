@@ -44,9 +44,18 @@ const summary = (caption: string) => ({ figure: { op: "add", a: "$read.workLeft"
 
 /**
  * A day with no to-dos (`poc.html` v88 tdFree), by how far it is from today; with none in either list at all, "No
- * to-dos yet" on any day (revision 10, board round 75b).
+ * to-dos yet" on any day (revision 10, board round 75b). Under the week's strip a later or a past day is said by name,
+ * `{item.day}` being "Tue 2 Dec" (`laterOn`, `pastOn`; board rounds 75b and 77); its own sheet's title names it already.
  */
-const FREE = { today: "You're free today", tomorrow: "You're free tomorrow", later: "You're free", past: "Nothing was due", none: "No to-dos yet" };
+const FREE = {
+  today: "You're free today",
+  tomorrow: "You're free tomorrow",
+  later: "You're free",
+  past: "Nothing was due",
+  laterOn: "Nothing on {item.day}",
+  pastOn: "Nothing was due on {item.day}",
+  none: "No to-dos yet",
+};
 
 /** Work, then Personal, each by its tone. */
 const LISTS = [

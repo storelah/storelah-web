@@ -11,7 +11,7 @@ import { StorelahAvatar, VerifiedBadge } from "@/ui/BrandMarks";
 import { PressableScale } from "@/ui/Pressable";
 import { Skeleton } from "@/ui/Skeleton";
 import { Text } from "@/ui/Text";
-import { COLORS, FONTS, RADII, SPACE } from "@/ui/tokens";
+import { FONTS, RADII, SPACE, useThemedStyles, type ThemeLook } from "@/ui/tokens";
 
 import { specKey, specOf, type Template } from "./preview";
 import { TemplatePreview, THUMB_ASPECT } from "./TemplatePreview";
@@ -41,6 +41,7 @@ function TemplateCardImpl({
   const meta = cardMeta(template);
   const { author } = meta;
   const credit = `by ${author.name}${author.official ? ", verified" : ""}`;
+  const themed = useThemedStyles(makeThemed);
   return (
     <PressableScale
       onPress={() => onOpen(template.slug)}
@@ -67,14 +68,14 @@ function TemplateCardImpl({
         // A template with its own sample day (Lim's week, Aina's pay month) is drawn on it, as its page is.
         <TemplatePreview spec={spec} today={spec.preview?.today ?? today} variant="thumb" memoKey={specKey(template)} />
       ) : (
-        <View style={styles.blank} />
+        <View style={[styles.blank, themed.blank]} />
       )}
       <View style={styles.meta}>
         <View style={styles.author}>
           {author.official ? (
             <StorelahAvatar size={AVATAR} testID="storelah-mark" />
           ) : (
-            <View style={styles.initial}>
+            <View style={[styles.initial, themed.initial]}>
               {/* One letter in a fixed 20 pt circle: it stays put at large text sizes, as an app tile's name does. */}
               <Text
                 variant="caption"
@@ -128,8 +129,6 @@ const styles = StyleSheet.create({
     borderRadius: RADII.sm,
     borderCurve: "continuous",
     borderWidth: 1,
-    borderColor: COLORS.lineStrong,
-    backgroundColor: COLORS.surface,
   },
   meta: {
     flexDirection: "row",
@@ -144,9 +143,15 @@ const styles = StyleSheet.create({
     width: AVATAR,
     height: AVATAR,
     borderRadius: AVATAR / 2,
-    backgroundColor: COLORS.surface2,
     alignItems: "center",
     justifyContent: "center",
   },
   initialText: { fontFamily: FONTS.medium, fontSize: 10, lineHeight: 12 },
 });
+
+// Colour only, one set per scheme (useThemedStyles): the blank picture's grey and edge, the initial's circle.
+const makeThemed = (t: ThemeLook) =>
+  StyleSheet.create({
+    blank: { borderColor: t.ink.lineStrong, backgroundColor: t.ink.surface },
+    initial: { backgroundColor: t.ink.surface2 },
+  });

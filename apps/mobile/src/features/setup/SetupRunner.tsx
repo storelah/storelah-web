@@ -29,7 +29,7 @@ import { useHomeStore } from "@/store/home";
 import { Banner } from "@/ui/Banner";
 import { haptic } from "@/ui/haptics";
 import { Skeleton } from "@/ui/Skeleton";
-import { COLORS } from "@/ui/tokens";
+import { useThemedStyles, type ThemeLook } from "@/ui/tokens";
 
 import { useSetupDraft } from "./draft";
 import { onlyDigits, paydayLine } from "./flow";
@@ -69,6 +69,7 @@ function SetupSteps({ slug, stepId }: { slug: string; stepId: string }) {
   const selectAppsPage = useHomeStore((s) => s.selectAppsPage);
   const client = useQueryClient();
   const today = useMemo(() => localToday(), []);
+  const themed = useThemedStyles(makeThemed);
 
   useEffect(() => {
     if (setup) begin(slug, setup);
@@ -81,7 +82,7 @@ function SetupSteps({ slug, stepId }: { slug: string; stepId: string }) {
   if (query.error instanceof ApiFailure && query.error.status === 404) return <NotHere onBack={leave} />;
   if (!setup || !spec || draft.slug !== slug) {
     return (
-      <View style={styles.loading} testID="setup-loading">
+      <View style={[styles.loading, themed.loading]} testID="setup-loading">
         {query.error ? <GlassBack onPress={leave} testID="setup-back" /> : null}
         {query.error ? (
           <Banner
@@ -305,5 +306,7 @@ function MoneyDigits({
 }
 
 const styles = StyleSheet.create({
-  loading: { flex: 1, gap: 16, padding: 16, paddingTop: 80, backgroundColor: COLORS.bg },
+  loading: { flex: 1, gap: 16, padding: 16, paddingTop: 80 },
 });
+
+const makeThemed = (t: ThemeLook) => StyleSheet.create({ loading: { backgroundColor: t.ink.bg } });

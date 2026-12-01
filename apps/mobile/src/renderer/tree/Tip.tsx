@@ -1,11 +1,12 @@
 // A one-line detail on tap (`poc.html` `#tip`): a dark bubble over the words that were tapped, or under them when there's
-// no room above. One shows at a time, it doesn't take touches, and any touch on the page closes it.
+// no room above, in the ink with the page's colour for its words (`#tip`: `--ink` on `--bg`, so it flips in dark). One
+// shows at a time, it doesn't take touches, and any touch on the page closes it.
 import { useCallback, useState } from "react";
 import { AccessibilityInfo, type LayoutChangeEvent, StyleSheet, View } from "react-native";
 
 import { Portal, usePortalFrame } from "@/ui/Portal";
 import { Text } from "@/ui/Text";
-import { COLORS, FONTS, TIP_SHADOW } from "@/ui/tokens";
+import { FONTS, TIP_SHADOW, useThemedStyles, type ThemeLook } from "@/ui/tokens";
 
 import { useTree } from "./bind";
 import { treeStore, type TipAt } from "./store";
@@ -42,6 +43,7 @@ export function placeTip(tip: TipAt, size: { width: number; height: number }, sc
 function Bubble({ tip }: { tip: TipAt }) {
   const frame = usePortalFrame();
   const [size, setSize] = useState<{ width: number; height: number } | null>(null);
+  const themed = useThemedStyles(makeThemed);
   const onLayout = useCallback((e: LayoutChangeEvent) => {
     const { width, height } = e.nativeEvent.layout;
     setSize({ width, height });
@@ -51,10 +53,14 @@ function Bubble({ tip }: { tip: TipAt }) {
     <View
       pointerEvents="none"
       onLayout={onLayout}
-      style={[styles.bubble, at ? { left: at.left - (frame?.x ?? 0), top: at.top - (frame?.y ?? 0) } : styles.unplaced]}
+      style={[
+        styles.bubble,
+        themed.bubble,
+        at ? { left: at.left - (frame?.x ?? 0), top: at.top - (frame?.y ?? 0) } : styles.unplaced,
+      ]}
       testID="tree-tip"
     >
-      <Text style={styles.words}>{tip.text}</Text>
+      <Text style={[styles.words, themed.words]}>{tip.text}</Text>
     </View>
   );
 }
@@ -77,9 +83,15 @@ const styles = StyleSheet.create({
     paddingVertical: 8,
     paddingHorizontal: 10,
     borderRadius: 10,
-    backgroundColor: COLORS.ink,
     boxShadow: TIP_SHADOW,
   },
   unplaced: { left: 0, top: 0, opacity: 0 },
-  words: { fontFamily: FONTS.regular, fontSize: 15, lineHeight: 21, color: COLORS.bg },
+  words: { fontFamily: FONTS.regular, fontSize: 15, lineHeight: 21 },
 });
+
+// Colour only, one set per scheme (useThemedStyles): the ink's fill with the page's colour for the words.
+const makeThemed = (t: ThemeLook) =>
+  StyleSheet.create({
+    bubble: { backgroundColor: t.ink.ink },
+    words: { color: t.ink.bg },
+  });

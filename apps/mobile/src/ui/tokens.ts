@@ -1294,6 +1294,7 @@ const STATUS_LIGHT: Record<StatusTone, BadgeLook> = {
 /** How a glance card's status badge of `tone` is drawn where `ink` is (the sheet's page, or a colour card). */
 export function statusLook(tone: StatusTone, ink: Ink): BadgeLook {
   if (ink === BASE_INK) return STATUS_LIGHT[tone];
+  if (ink === PAGE_DARK_INK) return STATUS_DARK[tone];
   return { bg: ON_COLOR_RAISED, text: tone === "neutral" ? ink.ink : ink[tone] };
 }
 
@@ -1666,3 +1667,85 @@ export const DARK_SHEET: Schemed<{ ground: string; ink: Ink }> = {
 export function DarkSheetInkProvider({ children }: { children: ReactNode }) {
   return createElement(InkContext.Provider, { value: useSchemed(DARK_SHEET).ink }, children);
 }
+
+// v102 port: s2
+
+/**
+ * An app's own colours as the scheme draws them (board v103 `--c-spent`/`--cal-accent`, `--exp-ink`/`--td-accent-ink`,
+ * `--b1` to `--b5`): `accent` marks today, a tick and the day picked, `accentInk` is the app's colour as words, `scale`
+ * the charts' steps from the most visible. Light is the look itself. In dark the scale turns round so its strongest step
+ * stays the most visible on the dark page, and the words lift: Expenses (`[data-look="cyan"]`) to #caf0f8, To-do
+ * (`.td-theme`) to #ffc078 for its marks and words alike, any other app to the sky scale's dark steps (`b1Dark` …). The
+ * palettes, posters and receipts are the same in both schemes and are not here.
+ */
+export type LookInk = {
+  accent: string;
+  accentInk: string;
+  scale: readonly [string, string, string, string, string];
+};
+
+const SKY_SCALE_DARK = [COLORS.b1Dark, COLORS.b2Dark, COLORS.b3Dark, COLORS.b4Dark, COLORS.b5Dark] as const;
+const BLUE_LOOK_DARK: LookInk = { accent: COLORS.b2Dark, accentInk: COLORS.b2Dark, scale: SKY_SCALE_DARK };
+const LOOK_DARK = new Map<AppLook, LookInk>([
+  [
+    EXPENSES_LOOK,
+    {
+      accent: COLORS.exp2,
+      accentInk: COLORS.exp5,
+      scale: [COLORS.exp5, COLORS.exp2, COLORS.exp3, COLORS.exp4, COLORS.expensesInk],
+    },
+  ],
+  [TODO_LOOK, { accent: "#ffc078", accentInk: "#ffc078", scale: SKY_SCALE_DARK }],
+  [BLUE_LOOK, BLUE_LOOK_DARK],
+  [APPS_PAGE_LOOK, BLUE_LOOK_DARK],
+]);
+
+/** `look`'s colours in `scheme`. */
+export function lookInk(look: AppLook, scheme: Scheme): LookInk {
+  if (scheme === "dark") return LOOK_DARK.get(look) ?? BLUE_LOOK_DARK;
+  return look;
+}
+
+/** The colours of the app being drawn, in the app's scheme. */
+export function useLookInk(): LookInk {
+  return lookInk(useLook(), useScheme());
+}
+
+/** The template page's little phone's island (board v103 `.preview-island`): black in both schemes, over `--frame`. */
+export const PREVIEW_ISLAND = "#000000";
+
+/**
+ * Setup's "Your numbers" bar in dark (features/setup/steps.tsx NumbersScreen, board v103 `--sum-save` and `--sum-spend`
+ * under dark): savings #4d82ff and spending a deeper yellow #b98300. Commitments take BREAKDOWN's slate in both.
+ */
+export const SUMMARY_BAR_DARK = { save: "#4d82ff", spend: "#b98300" } as const;
+
+/**
+ * A table's pinned first column once it scrolls sideways (renderer/blocks/TemplateGrid.tsx, board v103 `--pin-shadow`:
+ * 4 0 8 black at .06 in light, .4 in dark).
+ */
+export const PIN_SHADOW: Schemed<{ color: string; opacity: number }> = {
+  light: { color: "#000000", opacity: 0.06 },
+  dark: { color: "#000000", opacity: 0.4 },
+};
+
+/**
+ * The sweep across a hidden amount (renderer/tree/hiddenBar.tsx, board v103 `.skel::after`, `--skel-hi`): white at .75 on
+ * the light page's hairline grey, at .09 on the dark one's, so it glints rather than glares.
+ */
+export const SKELETON_SWEEP: Schemed<{ color: string; opacity: number }> = {
+  light: { color: SKELETON_SHINE, opacity: SKELETON_SHINE_OPACITY },
+  dark: { color: "#ffffff", opacity: 0.09 },
+};
+
+/**
+ * A glance card's status badge on the dark page (statusLook; board v103's dark badges, `.tdsum .over`,
+ * `.tbadge.late`): the status colour at 12% over the page behind its words in that colour (`--c-left`, the amber,
+ * `--c-over`), a neutral one on `--surface` in ink-2.
+ */
+const STATUS_DARK: Record<StatusTone, BadgeLook> = {
+  ok: { bg: "rgba(34, 181, 130, 0.12)", text: PAGE_DARK_INK.ok },
+  warn: { bg: "rgba(251, 191, 36, 0.12)", text: PAGE_DARK_INK.warn },
+  bad: { bg: "rgba(248, 113, 113, 0.12)", text: PAGE_DARK_INK.bad },
+  neutral: { bg: PAGE_DARK_INK.surface, text: PAGE_DARK_INK.ink2 },
+};

@@ -17,7 +17,7 @@ import { Bento, bentoColumns, type BentoTile } from "@/renderer/Bento";
 import { Fit } from "@/renderer/Fit";
 import { CardBoundary, Problem } from "@/renderer/Problem";
 import { viewFor, type Collection, type RenderCtx } from "@/renderer/views";
-import { AppThemeProvider, COLORS, RADII, SPACE } from "@/ui/tokens";
+import { AppThemeProvider, RADII, SPACE, useThemedStyles, type ThemeLook } from "@/ui/tokens";
 
 /** The width a thumb's page is laid out at (two lanes, as on a wide screen) before it is scaled to the card. */
 export const THUMB_WIDTH = 760;
@@ -97,6 +97,7 @@ function Thumb({ tiles }: { tiles: BentoTile[] }) {
   const [frame, setFrame] = useState(0);
   const onFrame = (e: LayoutChangeEvent) => setFrame(e.nativeEvent.layout.width);
   const scale = frame > 0 ? frame / THUMB_WIDTH : 0;
+  const themed = useThemedStyles(makeThemed);
   return (
     <View
       testID="template-thumb"
@@ -104,7 +105,7 @@ function Thumb({ tiles }: { tiles: BentoTile[] }) {
       pointerEvents="none"
       accessibilityElementsHidden
       importantForAccessibility="no-hide-descendants"
-      style={styles.frame}
+      style={[styles.frame, themed.frame]}
     >
       {/* Drawn only once the frame is measured, so it never paints at full size first. */}
       {scale > 0 ? (
@@ -121,11 +122,9 @@ const styles = StyleSheet.create({
     width: "100%",
     aspectRatio: THUMB_ASPECT,
     overflow: "hidden",
-    backgroundColor: COLORS.bg,
     borderRadius: RADII.sm,
     borderCurve: "continuous",
     borderWidth: 1,
-    borderColor: COLORS.lineStrong,
   },
   page: {
     position: "absolute",
@@ -136,3 +135,7 @@ const styles = StyleSheet.create({
     transformOrigin: "left top",
   },
 });
+
+// Colour only, one set per scheme (useThemedStyles): the thumb's page and its edge.
+const makeThemed = (t: ThemeLook) =>
+  StyleSheet.create({ frame: { backgroundColor: t.ink.bg, borderColor: t.ink.lineStrong } });

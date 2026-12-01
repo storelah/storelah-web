@@ -19,10 +19,25 @@ import { clockTime } from "@storelah/shared/format";
 import type { BlockRow } from "@storelah/shared/records/component-data";
 import { isYes } from "@storelah/shared/records/filters";
 import { shownValue, type TableField } from "@storelah/shared/templates/data-view";
+import { mixHex } from "@storelah/shared/theme/chart";
 
 import { useAppBundle } from "@/lib/api/queries/apps";
 import { Text } from "@/ui/Text";
-import { COLORS, FONTS, SECONDARY_TEXT, TBADGE, TBADGE_WORDS, TICK_FILL, TICK_RING, useLook } from "@/ui/tokens";
+import {
+  COLORS,
+  FONTS,
+  TBADGE,
+  TBADGE_WORDS,
+  TICK_FILL,
+  TODO_LOOK,
+  TODO_POSTER,
+  lookInk,
+  useLookInk,
+  useShelfInk,
+  useTheme,
+  useThemedStyles,
+  type ThemeLook,
+} from "@/ui/tokens";
 
 import type { Collection } from "../views/view";
 import { useTree, type TreeNode } from "./bind";
@@ -173,6 +188,7 @@ type RowsProps = {
 export function TodoRows({ node, days, scope, named, padded }: RowsProps) {
   const { config, run } = useTree();
   const colOf = useReadCol();
+  const themed = useThemedStyles(makeThemed);
   const timeField = typeof node.timeField === "string" ? node.timeField : undefined;
   return days
     .filter((d) => d.rows.length > 0)
@@ -181,7 +197,9 @@ export function TodoRows({ node, days, scope, named, padded }: RowsProps) {
       const left = count - rows.length;
       return (
         <View key={list.label} testID={`list-${list.label}`}>
-          {named ? <Text style={[styles.section, k > 0 ? styles.later : null]}>{list.label}</Text> : null}
+          {named ? (
+            <Text style={[styles.section, themed.secondary, k > 0 ? styles.later : null]}>{list.label}</Text>
+          ) : null}
           {rows.map((row, i) => (
             <TodoRow
               key={row.id}
@@ -200,7 +218,9 @@ export function TodoRows({ node, days, scope, named, padded }: RowsProps) {
             />
           ))}
           {left > 0 && typeof node.more === "string" ? (
-            <Text style={styles.more}>{plainText(node.more, { ...scope, item: { more: left } })}</Text>
+            <Text style={[styles.more, themed.secondary]}>
+              {plainText(node.more, { ...scope, item: { more: left } })}
+            </Text>
           ) : null}
         </View>
       );
@@ -243,15 +263,23 @@ export function TodoRow({
   testID: string;
 }) {
   const day = useDayLook();
-  const { accentInk } = useLook();
+  const { accentInk } = useLookInk();
+  const t = useTheme();
+  const themed = useThemedStyles(makeThemed);
+  // The sheet's ring before and once done (`.tl-row .w-tick i`, `.on i`): `--shf-tick`, then To-do's `--c-spent` with
+  // the page's colour for its tick; the week's tick once done is white on it, To-do's dark brown in dark (board pass 3:
+  // white on the dark peach #ffc078 is 1.6:1).
+  const ring = useShelfInk().tick;
+  const sheetFill = t.dark ? lookInk(TODO_LOOK, "dark").accent : TICK_FILL;
+  const tickInk = t.dark ? TODO_POSTER.ink : COLORS.accentInk;
   const [down, setDown] = useState(false);
   return (
     <View
       style={[
         styles.row,
-        checklist ? styles.checkRow : line ? styles.line : null,
+        checklist ? styles.checkRow : line ? [styles.line, themed.line] : null,
         sheet ? styles.sheetRow : null,
-        checklist && down ? styles.checkDown : null,
+        checklist && down ? themed.surface : null,
       ]}
       testID={testID}
     >
@@ -268,6 +296,7 @@ export function TodoRow({
             ? styles.ringHit
             : [
                 styles.tick,
+                themed.tick,
                 checklist ? styles.bigTick : null,
                 done ? { backgroundColor: day.today, borderColor: day.today } : null,
               ]
@@ -275,11 +304,18 @@ export function TodoRow({
         testID={`${testID}-tick`}
       >
         {sheet ? (
-          <View style={[styles.ring, done ? styles.ringDone : null]}>
-            {done ? <TickGlyph size={12} color={COLORS.bg} /> : null}
+          <View
+            style={[
+              styles.ring,
+              { borderColor: ring },
+              done ? { backgroundColor: sheetFill, borderColor: sheetFill } : null,
+            ]}
+            testID={`${testID}-ring`}
+          >
+            {done ? <TickGlyph size={12} color={t.ink.bg} /> : null}
           </View>
         ) : done ? (
-          <TickGlyph size={checklist ? 16 : 14} color={COLORS.accentInk} />
+          <TickGlyph size={checklist ? 16 : 14} color={tickInk} />
         ) : null}
       </Pressable>
       <Pressable
@@ -297,30 +333,38 @@ export function TodoRow({
         testID={`${testID}-open`}
       >
         <View style={styles.words}>
-          <Text style={[styles.title, sheet ? styles.sheetTitle : null, done ? styles.done : null]} numberOfLines={1}>
+          <Text
+            style={[
+              styles.title,
+              themed.ink,
+              sheet ? styles.sheetTitle : null,
+              done ? [styles.done, themed.secondary] : null,
+            ]}
+            numberOfLines={1}
+          >
             {title}
           </Text>
-          {sub ? <Text style={styles.sub}>{sub}</Text> : null}
+          {sub ? <Text style={[styles.sub, themed.secondary]}>{sub}</Text> : null}
         </View>
         {badge ? (
-          <View style={[styles.flag, done ? styles.flagDone : null]} testID={`${testID}-badge`}>
+          <View style={[styles.flag, themed.surface, done ? styles.flagDone : null]} testID={`${testID}-badge`}>
             <Text style={[styles.flagWords, { color: accentInk }]}>{badge}</Text>
           </View>
         ) : null}
         {time && (checklist || sheet) ? (
-          <Text style={sheet ? styles.sheetTime : styles.plainTime} tabular>
+          <Text style={[sheet ? styles.sheetTime : styles.plainTime, themed.secondary]} tabular>
             {time}
           </Text>
         ) : time ? (
-          <View style={styles.badge} testID={`${testID}-time`}>
-            <Text style={styles.time} tabular>
+          <View style={[styles.badge, themed.badge]} testID={`${testID}-time`}>
+            <Text style={[styles.time, themed.ink2]} tabular>
               {time}
             </Text>
           </View>
         ) : null}
         {checklist ? (
           <View style={styles.chevron}>
-            <ChevronRightGlyph size={18} color={COLORS.ink3} />
+            <ChevronRightGlyph size={18} color={t.ink.ink3} />
           </View>
         ) : null}
       </Pressable>
@@ -330,12 +374,12 @@ export function TodoRow({
 
 const styles = StyleSheet.create({
   // `.tsec`: the first list's name sits right under the day, the next one 14 below the rows above it.
-  section: { paddingBottom: 2, fontFamily: FONTS.medium, fontSize: 14, lineHeight: 18, color: SECONDARY_TEXT },
+  section: { paddingBottom: 2, fontFamily: FONTS.medium, fontSize: 14, lineHeight: 18 },
   later: { paddingTop: 14 },
   row: { flexDirection: "row", alignItems: "center", gap: 12, minHeight: 52 },
   open: { flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", gap: 12, alignSelf: "stretch" },
   padded: { paddingVertical: 8 },
-  line: { borderTopWidth: 1, borderTopColor: COLORS.line },
+  line: { borderTopWidth: 1 },
   pressed: { opacity: 0.6 },
   tick: {
     width: 24,
@@ -344,15 +388,13 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     borderWidth: 1.5,
-    borderColor: TICK_RING,
   },
   // `.wk-day .dbody .trow`: at least 58 high, 10 in, its fill bleeding 10 past the list's edges, round 14.
   checkRow: { minHeight: 58, marginHorizontal: -10, paddingHorizontal: 10, gap: 14, borderRadius: 14 },
-  checkDown: { backgroundColor: COLORS.surface },
   checkOpen: { gap: 14, paddingVertical: 8 },
   bigTick: { width: 28, height: 28, borderRadius: 14 },
   // `.wk-day .dbody .tbadge`: plain, 15/20, quiet.
-  plainTime: { fontFamily: FONTS.regular, fontSize: 15, lineHeight: 20, color: SECONDARY_TEXT },
+  plainTime: { fontFamily: FONTS.regular, fontSize: 15, lineHeight: 20 },
   // `.tl-row`: its first column 38, the 44 target reaching 12 past the row's edge, the title 38 in; the ring 20 with a
   // 1 pt edge; the title 400 16/22; the time 400 14/20, grey (`#display .tl-row .tt`, `#display .w-r`).
   sheetRow: { gap: 0 },
@@ -369,24 +411,22 @@ const styles = StyleSheet.create({
     height: SHEET_TICK.ring,
     borderRadius: 10,
     borderWidth: 1,
-    borderColor: COLORS.lineStrong,
     alignItems: "center",
     justifyContent: "center",
   },
-  ringDone: { backgroundColor: TICK_FILL, borderColor: TICK_FILL },
   sheetTitle: { fontSize: 16 },
-  sheetTime: { fontFamily: FONTS.regular, fontSize: 14, lineHeight: 20, color: SECONDARY_TEXT },
+  sheetTime: { fontFamily: FONTS.regular, fontSize: 14, lineHeight: 20 },
   // `.tchev`: 8 from the time (the row's 14 less 6), in the lighter grey.
   chevron: { marginLeft: -6 },
   words: { flex: 1, minWidth: 0 },
-  title: { fontFamily: FONTS.regular, fontSize: 17, lineHeight: 22, color: COLORS.ink },
-  done: { color: SECONDARY_TEXT, textDecorationLine: "line-through" },
+  title: { fontFamily: FONTS.regular, fontSize: 17, lineHeight: 22 },
+  done: { textDecorationLine: "line-through" },
   // `.tags`: 3 under the title.
-  sub: { marginTop: 3, fontFamily: FONTS.regular, fontSize: 14, lineHeight: 18, color: SECONDARY_TEXT },
+  sub: { marginTop: 3, fontFamily: FONTS.regular, fontSize: 14, lineHeight: 18 },
   // `.tbadge`: the time on a soft grey badge, as a preview's badges.
   badge: TBADGE,
   time: TBADGE_WORDS,
-  more: { paddingVertical: 8, fontFamily: FONTS.regular, fontSize: 14, lineHeight: 18, color: SECONDARY_TEXT },
+  more: { paddingVertical: 8, fontFamily: FONTS.regular, fontSize: 14, lineHeight: 18 },
   // `#display .pri-b`: a 20 pt pill, 8 in, on the soft grey, Medium 12/16 in the app's ink (To-do's #c2410c, 4.8:1 on
   // it); `.tl-row.done .pri-b` at .55. It sits 8 before the time (`.tl-end` gap) and 12 from the title.
   flag: {
@@ -394,9 +434,21 @@ const styles = StyleSheet.create({
     paddingHorizontal: 8,
     borderRadius: 10,
     justifyContent: "center",
-    backgroundColor: COLORS.surface,
     marginRight: -4,
   },
   flagDone: { opacity: 0.55 },
   flagWords: { fontFamily: FONTS.medium, fontSize: 12, lineHeight: 16 },
 });
+
+// Colour only, one set per scheme (useThemedStyles): the page's inks, its hairline and grey, the tick's ring
+// (`--tick-ring`), and the time's badge (`.tbadge`: the ink at 7% over the card's grey, its words in ink-2).
+const makeThemed = (t: ThemeLook) =>
+  StyleSheet.create({
+    ink: { color: t.ink.ink },
+    ink2: { color: t.ink.ink2 },
+    secondary: { color: t.secondaryText },
+    line: { borderTopColor: t.ink.line },
+    surface: { backgroundColor: t.ink.surface },
+    tick: { borderColor: t.tickRing },
+    badge: { backgroundColor: mixHex(t.ink.ink, t.ink.surface, 0.07) },
+  });

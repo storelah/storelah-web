@@ -22,11 +22,11 @@ import { dueSaid } from "@storelah/shared/render/due-sentence";
 import { useAppBundle } from "@/lib/api/queries/apps";
 import { useGlance, useGlanceOpen } from "@/renderer/glance";
 import { Text } from "@/ui/Text";
-import { COLORS, useLook } from "@/ui/tokens";
+import { useTheme, useThemedStyles, type ThemeLook } from "@/ui/tokens";
 
 import { useBound, useTree, type BlockProps } from "./bind";
 import { setLeft, setsIn, useForgetKept, useKept, useSetShown, type SetSpec } from "./sets";
-import { toneColor } from "./look";
+import { useToneColor } from "./look";
 import { TreeScrollContext } from "./scroll";
 import { handOff, stateKey } from "./store";
 import { Chip, SENTENCE_PLAIN } from "./sentence";
@@ -50,7 +50,9 @@ export function DueSummaryBlock({ node }: BlockProps) {
 function DueSummary({ node, home }: BlockProps & { home: boolean }) {
   const scope = useBound(node);
   const { config, componentId, slug } = useTree();
-  const look = useLook();
+  const tone = useToneColor();
+  const t = useTheme();
+  const themed = useThemedStyles(makeThemed);
   const scroll = useContext(TreeScrollContext);
   const openApp = useGlanceOpen();
   const { data: bundle } = useAppBundle(slug);
@@ -99,7 +101,7 @@ function DueSummary({ node, home }: BlockProps & { home: boolean }) {
     if (!any) return null;
     return (
       <View style={styles.sentence} testID={`${node.id}-empty`}>
-        <Text style={styles.words}>{String(node.clear)}</Text>
+        <Text style={[styles.words, themed.ink]}>{String(node.clear)}</Text>
       </View>
     );
   }
@@ -108,7 +110,7 @@ function DueSummary({ node, home }: BlockProps & { home: boolean }) {
   const stop = typeof node.stop === "string" ? node.stop : "";
   const parts = counted.flatMap(({ set, left }, i) => {
     const on = shown === set.key;
-    const ink = toneColor(set.tone, look);
+    const ink = tone(set.tone);
     const none = set.none ?? String(node.none);
     const words = `${left || none} ${set.word}${set.noun === false ? "" : ` ${left === 1 ? String(node.item) : String(node.items)}`}`;
     // The last count keeps its full stop, so it never wraps alone (`.tdend`).
@@ -116,7 +118,7 @@ function DueSummary({ node, home }: BlockProps & { home: boolean }) {
       <Chip
         key={set.key}
         words={words}
-        fill={COLORS.surface}
+        fill={t.ink.surface}
         ink={ink}
         marked={on}
         stop={stop && i === counted.length - 1 ? stop : undefined}
@@ -135,7 +137,7 @@ function DueSummary({ node, home }: BlockProps & { home: boolean }) {
     return i === 0
       ? [ended]
       : [
-          <Text key={`and-${set.key}`} style={styles.words}>
+          <Text key={`and-${set.key}`} style={[styles.words, themed.ink]}>
             {String(node.and)}
           </Text>,
           ended,
@@ -150,10 +152,10 @@ function DueSummary({ node, home }: BlockProps & { home: boolean }) {
       }}
       testID={node.id}
     >
-      {counted.length ? <Text style={styles.words}>{String(node.lead)}</Text> : null}
+      {counted.length ? <Text style={[styles.words, themed.ink]}>{String(node.lead)}</Text> : null}
       {parts}
       {said.caughtUp && typeof node.caughtUp === "string" ? (
-        <Text style={[styles.words, { color: toneColor("good", look) }]} testID={`${node.id}-caught-up`}>
+        <Text style={[styles.words, { color: tone("good") }]} testID={`${node.id}-caught-up`}>
           {node.caughtUp}
         </Text>
       ) : null}
@@ -171,5 +173,8 @@ const styles = StyleSheet.create({
     marginBottom: BELOW,
   },
   // Board v93 (`#display p.tdsum`): the words Regular, the counts SemiBold on the soft grey, the picked one underlined.
-  words: { ...SENTENCE_PLAIN, color: COLORS.ink },
+  words: SENTENCE_PLAIN,
 });
+
+// Colour only, one set per scheme (useThemedStyles): the sentence's words in the page's ink.
+const makeThemed = (t: ThemeLook) => StyleSheet.create({ ink: { color: t.ink.ink } });

@@ -19,7 +19,20 @@ import { qk } from "@/lib/api/queries/keys";
 import { resetPeriods, treeStore } from "@/renderer/tree/store";
 import type { Collection } from "@/renderer/views";
 import { stripMark } from "@/renderer/tree/weekTiles";
-import { COLORS, DATE_MARK, EXPENSES_LOOK, TBADGE, TBADGE_WORDS } from "@/ui/tokens";
+import { dayByName } from "@/renderer/tree/listCards";
+import { setAppearance } from "@/ui/appearance";
+import {
+  COLORS,
+  DATE_MARK,
+  EXPENSES_LOOK,
+  SHELF,
+  TBADGE,
+  TBADGE_WORDS,
+  THEME,
+  TICK_FILL,
+  TODO_LOOK,
+  lookInk,
+} from "@/ui/tokens";
 
 import { drawCards, SLUG } from "../../../test-utils/tree-fixture";
 
@@ -605,7 +618,7 @@ describe("the week strip", () => {
     expect(screen.getByTestId("day-list")).toBeTruthy();
   });
 
-  test("a day with nothing on it says it's free, as the day sheet does", () => {
+  test("a day gone with nothing on it says so by name (board v103 tdFree, rounds 75b and 77)", () => {
     const data = blocks(WEEK_R9.config) as {
       reads: Record<string, { kind?: string; days?: { date: string; rows: unknown[] }[] }>;
     };
@@ -619,9 +632,59 @@ describe("the week strip", () => {
     expect(free).toBeDefined();
     draw(WEEK_R9, data as unknown as Record<string, unknown>);
     fireEvent.press(screen.getByTestId(`tile-${free}`));
-    // A day gone by: "Nothing was due", with no Add.
-    expect(screen.getByTestId("todo-day-free")).toHaveTextContent("Nothing was due");
+    // A day gone by, by name under the strip ("Nothing was due on Tue 10 Nov"; its sheet says "Nothing was due"), with
+    // no Add.
+    expect(screen.getByTestId("todo-day-free")).toHaveTextContent(`Nothing was due on ${dayByName(free!)}`);
     expect(screen.queryByTestId("todo-day-add")).toBeNull();
     expect(screen.queryByText("Nothing planned")).toBeNull();
+  });
+});
+
+describe("in light and dark (Settings › Appearance)", () => {
+  afterEach(() => act(() => setAppearance("system")));
+
+  test.each(["light", "dark"] as const)("the strip and the day's single lines in %s", (scheme) => {
+    act(() => setAppearance(scheme));
+    const t = THEME[scheme];
+    draw(WEEK_R9);
+    expect(screen.getByText("Sun")).toHaveStyle({ color: t.ink.ink });
+    expect(screen.getByText("Mon")).toHaveStyle({ color: t.secondaryText });
+    expect(screen.getByTestId("tile-mark-2026-11-15")).toHaveStyle({ backgroundColor: DATE_MARK[scheme].focusBg });
+    const deck = idOf("Review the pricing deck");
+    // `.pri-b` on `--surface` in the look's words (#caf0f8 for Expenses' in dark), the title in ink, the ring in
+    // `--shf-tick`.
+    expect(screen.getByTestId(`todo-${deck}-badge`)).toHaveStyle({ backgroundColor: t.ink.surface });
+    expect(within(screen.getByTestId(`todo-${deck}-badge`)).getByText("High")).toHaveStyle({
+      color: lookInk(EXPENSES_LOOK, scheme).accentInk,
+    });
+    expect(screen.getByText("Review the pricing deck")).toHaveStyle({ color: t.ink.ink });
+    expect(screen.getByTestId(`todo-${deck}-ring`)).toHaveStyle({ borderColor: SHELF[scheme].tick });
+    // Friday's done ones: To-do's orange (the dark peach in dark) with the page's colour for the tick, struck through.
+    fireEvent.press(screen.getByTestId("tile-2026-11-13"));
+    const retro = idOf("Sprint retro");
+    const fill = scheme === "dark" ? lookInk(TODO_LOOK, "dark").accent : TICK_FILL;
+    expect(screen.getByTestId(`todo-${retro}-ring`)).toHaveStyle({ backgroundColor: fill, borderColor: fill });
+    expect(screen.getByText("Sprint retro")).toHaveStyle({
+      color: t.secondaryText,
+      textDecorationLine: "line-through",
+    });
+  });
+
+  test.each(["light", "dark"] as const)("revision 8's tiles, checklist and summary in %s", (scheme) => {
+    act(() => setAppearance(scheme));
+    const t = THEME[scheme];
+    const look = lookInk(EXPENSES_LOOK, scheme);
+    draw(WEEK_CARD);
+    // On the card's grey a tile is the page's colour; the summary's counts on `--surface` in their colours.
+    expect(screen.getByTestId("tile-2026-11-14")).toHaveStyle({ backgroundColor: t.ink.bg });
+    expect(screen.getByTestId("summary-overdue")).toHaveStyle({ backgroundColor: t.ink.surface });
+    expect(within(screen.getByTestId("summary")).getByText("You have")).toHaveStyle({ color: t.ink.ink });
+    fireEvent.press(screen.getByTestId("tile-2026-11-13"));
+    const retro = idOf("Sprint retro");
+    expect(screen.getByTestId(`todo-${retro}-tick`)).toHaveStyle({ backgroundColor: look.accent });
+    // One still to do: an empty ring in `--tick-ring`.
+    const fix = idOf("Fix the login bug on Android");
+    expect(screen.getByTestId(`todo-${fix}-tick`)).toHaveStyle({ borderColor: t.tickRing });
+    expect(StyleSheet.flatten(screen.getByTestId(`todo-${fix}-tick`).props.style).backgroundColor).toBeUndefined();
   });
 });

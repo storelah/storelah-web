@@ -10,7 +10,7 @@ import { useCurrency } from "@/lib/currency";
 import { Icon } from "@/ui/Icon";
 import { PressableScale } from "@/ui/Pressable";
 import { Text } from "@/ui/Text";
-import { COLORS, FONTS } from "@/ui/tokens";
+import { FONTS, useTheme, useThemedStyles, type ThemeLook } from "@/ui/tokens";
 
 import { Drawer } from "./Drawer";
 
@@ -18,6 +18,7 @@ import { Drawer } from "./Drawer";
 export function CurrencyPicker({ onPick }: { onPick: (code: CurrencyCode) => void }) {
   const [open, setOpen] = useState(false);
   const c = useCurrency();
+  const themed = useThemedStyles(makeThemed);
   return (
     <>
       <PressableScale
@@ -28,8 +29,8 @@ export function CurrencyPicker({ onPick }: { onPick: (code: CurrencyCode) => voi
         style={styles.row}
         testID="setup-currency-row"
       >
-        <Text style={styles.label}>Currency</Text>
-        <Text style={styles.shown} numberOfLines={1}>
+        <Text style={[styles.label, themed.label]}>Currency</Text>
+        <Text style={[styles.shown, themed.ink]} numberOfLines={1}>
           {currencyLine(c.code)}
         </Text>
         <Icon name="chevronRight" size={16} tone="ink3" />
@@ -58,9 +59,11 @@ export function CurrencySheet({
   onPick: (code: CurrencyCode) => void;
   onClose: () => void;
 }) {
+  const t = useTheme();
+  const themed = useThemedStyles(makeThemed);
   return (
     <Drawer title="Currency" small onClose={onClose} testID="currency-sheet">
-      <View style={styles.picks} accessibilityRole="radiogroup" accessibilityLabel="Currency">
+      <View style={[styles.picks, themed.picks]} accessibilityRole="radiogroup" accessibilityLabel="Currency">
         {CURRENCIES.map((c, i) => {
           const on = c.code === picked;
           return (
@@ -71,18 +74,18 @@ export function CurrencySheet({
               accessibilityRole="radio"
               accessibilityLabel={`${c.symbol}, ${c.name}`}
               accessibilityState={{ checked: on }}
-              style={[styles.pick, i === CURRENCIES.length - 1 ? null : styles.pickLine]}
+              style={[styles.pick, i === CURRENCIES.length - 1 ? null : [styles.pickLine, themed.pickLine]]}
               testID={`currency-${c.code}`}
             >
               <View style={styles.nameRow}>
-                <Text style={[styles.name, styles.symbol]}>{c.symbol}</Text>
-                <Text style={[styles.name, styles.shrink]} numberOfLines={1}>
+                <Text style={[styles.name, themed.ink, styles.symbol]}>{c.symbol}</Text>
+                <Text style={[styles.name, themed.ink, styles.shrink]} numberOfLines={1}>
                   {c.name}
                 </Text>
               </View>
               {on ? (
                 <View style={styles.tick}>
-                  <Icon name="check" size={20} color={COLORS.brand} />
+                  <Icon name="check" size={20} color={t.brandInk} />
                 </View>
               ) : null}
             </PressableScale>
@@ -104,23 +107,32 @@ const styles = StyleSheet.create({
     marginTop: 4,
     paddingHorizontal: 4,
   },
-  label: { fontFamily: FONTS.regular, fontSize: 15, lineHeight: 20, color: COLORS.ink3 },
+  label: { fontFamily: FONTS.regular, fontSize: 15, lineHeight: 20 },
   shown: {
     flexShrink: 1,
     marginLeft: "auto",
     fontFamily: FONTS.semibold,
     fontSize: 15,
     lineHeight: 20,
-    color: COLORS.ink,
   },
   // `.picks`, as "Money every month" draws them.
-  picks: { borderRadius: 20, paddingHorizontal: 16, backgroundColor: COLORS.surface },
+  picks: { borderRadius: 20, paddingHorizontal: 16 },
   pick: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 12, minHeight: 68 },
-  pickLine: { borderBottomWidth: 1, borderBottomColor: COLORS.line },
+  pickLine: { borderBottomWidth: 1 },
   // `.cur-sheet .picks button`: 17/22; `.cur-n b`: the symbol in 600, at least 32 wide, 8 before the name.
   nameRow: { flexDirection: "row", alignItems: "baseline", gap: 8, flexShrink: 1 },
-  name: { fontFamily: FONTS.regular, fontSize: 17, lineHeight: 22, color: COLORS.ink },
+  name: { fontFamily: FONTS.regular, fontSize: 17, lineHeight: 22 },
   symbol: { minWidth: 32, fontFamily: FONTS.semibold },
   shrink: { flexShrink: 1 },
   tick: { width: 24, height: 24, alignItems: "center", justifyContent: "center" },
 });
+
+// Colour only, one set per scheme (useThemedStyles): the row's words in `--ink-3` and `--ink`, the list on `--surface`
+// with `--line` between its rows.
+const makeThemed = (t: ThemeLook) =>
+  StyleSheet.create({
+    label: { color: t.secondaryText },
+    ink: { color: t.ink.ink },
+    picks: { backgroundColor: t.ink.surface },
+    pickLine: { borderBottomColor: t.ink.line },
+  });

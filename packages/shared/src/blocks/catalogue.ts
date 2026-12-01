@@ -208,9 +208,19 @@ const DaySet = closed({
 const Sets = Type.Array(DaySet, { minItems: 1, maxItems: 4 });
 /**
  * A day with no to-dos, by how far it is from today. Revision 10 (board round 75b, tdFree), no `since`: `none` on any
- * day while the lists hold no to-dos at all ("No to-dos yet"); an older build says the day's word.
+ * day while the lists hold no to-dos at all ("No to-dos yet"); an older build says the day's word. `laterOn` and `pastOn`
+ * (board rounds 75b and 77, no `since`): a later or a past day under the week's strip by name, `{item.day}` being "Tue 2
+ * Dec"; an older build says `later` or `past` there.
  */
-const FreeWords = closed({ today: Text(40), tomorrow: Text(40), later: Text(40), past: Text(40), none: opt(Text(40)) });
+const FreeWords = closed({
+  today: Text(40),
+  tomorrow: Text(40),
+  later: Text(40),
+  past: Text(40),
+  laterOn: opt(Text(40)),
+  pastOn: opt(Text(40)),
+  none: opt(Text(40)),
+});
 /**
  * A piece of a `sentence`: its words, shown when its condition holds. A `chip` is a soft button round them (`plain` in
  * grey, `accent` a tint of the app's colour with its words in the app's ink), read out as its `label` when one is given,
