@@ -18,14 +18,7 @@ import { create } from "zustand";
 import { mixHex } from "@storelah/shared/theme/chart";
 
 import type { RowViewModel } from "@/features/record/preview";
-import { useInk, useLook } from "@/ui/tokens";
-
-/**
- * The wash itself, as a new row's (`.spot`; features/home/RecentlyAdded.tsx WASH, which this mirrors: importing it from
- * there would loop through the drawers that preview imports): the look's colour at 18%, held for 40% of 2.1 s, then
- * faded; 1.6 s still under Reduce Motion.
- */
-const WASH = { share: 0.18, ms: 2_100, hold: 0.4, reducedMs: 1_600 } as const;
+import { ROW_WASH, useInk, useLook } from "@/ui/tokens";
 
 /** How long after a change its preview still washes what it moved when it first shows (as recent-wash.ts). */
 export const CHANGE_WASH_WINDOW_MS = 10_000;
@@ -154,13 +147,13 @@ function WashLayer({
   useEffect(() => {
     shown.set(1);
     if (reduced) {
-      const timer = setTimeout(onDone, WASH.reducedMs);
+      const timer = setTimeout(onDone, ROW_WASH.reducedMs);
       return () => clearTimeout(timer);
     }
     shown.set(
       withDelay(
-        WASH.ms * WASH.hold,
-        withTiming(0, { duration: WASH.ms * (1 - WASH.hold), easing: Easing.out(Easing.quad) }, (finished) => {
+        ROW_WASH.ms * ROW_WASH.hold,
+        withTiming(0, { duration: ROW_WASH.ms * (1 - ROW_WASH.hold), easing: Easing.out(Easing.quad) }, (finished) => {
           "worklet";
           if (finished) scheduleOnRN(onDone);
         }),
@@ -175,7 +168,7 @@ function WashLayer({
       pointerEvents="none"
       style={[
         bleed ? styles.bleed : StyleSheet.absoluteFill,
-        { borderRadius: radius, backgroundColor: mixHex(look.accent, ink.bg, WASH.share) },
+        { borderRadius: radius, backgroundColor: mixHex(look.accent, ink.bg, ROW_WASH.share) },
         style,
       ]}
       testID={testID}

@@ -17,6 +17,7 @@ import { TO_DO_SPEC, TODO_NOTIFY } from "@storelah/shared/templates/todo";
 import { moneyItems, upNextItems, type UpNextItem, type UpNextLine } from "@storelah/shared/notify/up-next";
 
 import NotificationsScreen from "../../app/(tabs)/notifications/index";
+import { gridPath, TitleGrid, TITLE_GRID } from "@/features/notifications/TitleGrid";
 import { DOCK_HEIGHT } from "@/features/shell/FloatingTabBar";
 import { useFlowToast } from "@/features/numbers/FlowToast";
 import { qk } from "@/lib/api/queries/keys";
@@ -206,6 +207,13 @@ beforeEach(() => {
 afterEach(() => client?.clear());
 
 const card = (key: string) => screen.getByTestId(`reminder-card-${key}`);
+/** To-do's bundle served, so its add drawer can open. */
+const withTodoBundle = () => {
+  const rows = globalThis.fetch;
+  globalThis.fetch = jest.fn(async (input: RequestInfo | URL, init?: RequestInit) =>
+    String(input).endsWith("/api/apps/todo") ? json(TODO_BUNDLE) : rows(input, init),
+  ) as unknown as typeof fetch;
+};
 const cards = () => screen.queryAllByTestId(/^reminder-card-/);
 const toast = () => screen.getByTestId("flow-toast");
 const tab = (value: "today" | "up") => screen.getByTestId(`segment-${value}`);
@@ -252,24 +260,30 @@ describe("Today", () => {
     expect(card("finance:plan").props.accessibilityLabel).toBe("Expenses, Sun 15 Nov, RM 108, Over plan so far");
   });
 
-  it("says No reminders yet today with none, and skeletons while they're read", async () => {
+  it("says No reminders today with none, in the empty state with no action, and skeletons while they're read", async () => {
     mockItems = [];
     show();
-    expect(await screen.findByText("No reminders yet today")).toBeOnTheScreen();
+    expect(await screen.findByText("No reminders today")).toBeOnTheScreen();
+    expect(screen.getByTestId("notifications-empty-art", { includeHiddenElements: true })).toBeOnTheScreen();
+    expect(screen.queryByTestId("notifications-empty-action")).toBeNull();
     mockItems = null;
     show();
     expect(screen.getByTestId("notifications-loading")).toBeOnTheScreen();
   });
 
-  it("says No reminders yet today with no apps at all, and Nothing coming up, never loading for ever", async () => {
+  it("says No reminders today with no apps at all, and Nothing coming up with no add, never loading for ever", async () => {
     // No apps: Home's lines are never read, so Home's reminders never come (useUpNext stays null).
     mockItems = null;
     show({ apps: [], home: false });
-    expect(await screen.findByText("No reminders yet today")).toBeOnTheScreen();
+    expect(await screen.findByText("No reminders today")).toBeOnTheScreen();
+    // Nothing to filter: no app row.
+    expect(screen.queryByTestId("notifications-apps")).toBeNull();
     expect(screen.queryByTestId("notifications-loading")).toBeNull();
     expect(screen.queryByTestId("notifications-error")).toBeNull();
     await act(async () => fireEvent.press(tab("up")));
     expect(await screen.findByText("Nothing coming up")).toBeOnTheScreen();
+    // No app keeps lists of to-dos: nothing to add.
+    expect(screen.queryByTestId("notifications-empty-action")).toBeNull();
     expect(calls.some((c) => c.url.includes("/api/home/now"))).toBe(false);
   });
 
@@ -344,12 +358,18 @@ describe("Coming up", () => {
     expect(screen.queryByTestId("notifications-focus", { includeHiddenElements: true })).toBeNull();
   });
 
-  it("says Nothing coming up with nothing ahead", async () => {
+  it("says Nothing coming up with nothing ahead, with Add a to-do opening To-do's add drawer over the list", async () => {
     workRows = [];
     mockFacts = { ...FACTS, commitments: [] };
+    withTodoBundle();
     show();
     await act(async () => fireEvent.press(tab("up")));
     expect(await screen.findByText("Nothing coming up")).toBeOnTheScreen();
+    const add = screen.getByTestId("notifications-empty-action");
+    expect(add.props.accessibilityLabel).toBe("Add a to-do");
+    await act(async () => fireEvent.press(add));
+    await waitFor(() => expect(screen.getByTestId("row-drawer")).toBeOnTheScreen());
+    expect(mockPush).not.toHaveBeenCalled();
   });
 });
 
@@ -422,7 +442,7 @@ describe("Later and Done", () => {
 });
 
 describe("Pick a day and Home's line", () => {
-  it("a later day goes to Coming up with that day in the focus; an empty one says Nothing planned", async () => {
+  it("a later day goes to Coming up with that day in the focus; an empty one says Nothing on Sun 22 Nov", async () => {
     show();
     await waitFor(() => expect(cards().length).toBeGreaterThan(0));
     // The sheet is handed the days with reminders: today (Today's cards) and Coming up's.
@@ -438,18 +458,90 @@ describe("Pick a day and Home's line", () => {
     });
     await act(async () => useNotificationsDay.getState().pick("2026-11-22"));
     const sun = await screen.findByTestId("notifications-day-2026-11-22");
-    expect(within(sun).getByText("Nothing planned")).toBeOnTheScreen();
+    expect(within(sun).getByText("Nothing on Sun 22 Nov")).toBeOnTheScreen();
+    // Left in the cards' column, with Add a to-do for that day.
+    expect(StyleSheet.flatten(within(sun).getByTestId("notifications-none-2026-11-22").props.style)).toMatchObject({
+      alignItems: "flex-start",
+      paddingTop: 4,
+      paddingBottom: 8,
+    });
+    withTodoBundle();
+    await act(async () => fireEvent.press(within(sun).getByTestId("notifications-none-2026-11-22-action")));
+    await waitFor(() => expect(screen.getByTestId("row-drawer")).toBeOnTheScreen());
     // Today goes back to Today.
     await act(async () => useNotificationsDay.getState().pick(TODAY));
     expect(tab("today")).toBeSelected();
   });
 
-  it("Home's line always lands on Today", async () => {
+  it("Home's line always lands on Today, on All", async () => {
     show();
     await waitFor(() => expect(cards().length).toBeGreaterThan(0));
     await act(async () => fireEvent.press(tab("up")));
+    await act(async () => fireEvent.press(screen.getByTestId("notifications-app-finance")));
     await act(async () => useNotificationsDay.getState().showToday());
     expect(tab("today")).toBeSelected();
+    expect(screen.getByTestId("notifications-app-all")).toBeSelected();
+  });
+});
+
+// Board v103 (rounds 76 and 77): a quiet row under the switch, All then each app that sends reminders.
+describe("the app filter", () => {
+  it("offers All and each app, the picked one Medium ink on the soft grey, the rest plain grey words", async () => {
+    show();
+    await waitFor(() => expect(cards().length).toBeGreaterThan(0));
+    const options = within(screen.getByTestId("notifications-apps")).getAllByRole("button");
+    expect(options.map((o) => o.props.accessibilityLabel)).toEqual(["All", "Expenses", "To-do"]);
+    const all = screen.getByTestId("notifications-app-all");
+    expect(all).toBeSelected();
+    expect(StyleSheet.flatten(all.props.style)).toMatchObject({ minHeight: 44, paddingHorizontal: 2 });
+    const words = (value: string) => within(screen.getByTestId(`notifications-app-${value}`)).getByText(/./);
+    expect(StyleSheet.flatten(words("all").props.style)).toMatchObject({
+      fontFamily: "Geist-Medium",
+      fontSize: 16,
+      lineHeight: 22,
+      color: SHELF_LIGHT.ink,
+    });
+    expect(StyleSheet.flatten(words("todo").props.style)).toMatchObject({
+      fontFamily: "Geist-Regular",
+      color: SHELF_LIGHT.ink3,
+    });
+  });
+
+  it("narrows both tabs and Pick a day's dots to the app picked, a view only", async () => {
+    show();
+    await waitFor(() => expect(cards().length).toBeGreaterThan(0));
+    const before = cards().length;
+    await act(async () => fireEvent.press(screen.getByTestId("notifications-app-finance")));
+    expect(screen.getByTestId("notifications-app-finance")).toBeSelected();
+    expect(cards().map((c) => c.props.testID)).toEqual(
+      expect.arrayContaining([expect.stringMatching(/^reminder-card-finance:/)]),
+    );
+    expect(cards().every((c) => /^reminder-card-finance:/.test(c.props.testID))).toBe(true);
+    expect(cards().length).toBeLessThan(before);
+    // Coming up: only Expenses' commitment; the sheet's dots follow.
+    await act(async () => fireEvent.press(tab("up")));
+    expect(cards().every((c) => /^reminder-card-finance:/.test(c.props.testID))).toBe(true);
+    await waitFor(() => expect(useNotificationsDay.getState().days).toEqual([TODAY, "2026-11-20"]));
+    await act(async () => fireEvent.press(screen.getByTestId("notifications-app-all")));
+    await waitFor(() =>
+      expect(useNotificationsDay.getState().days).toEqual([TODAY, "2026-11-16", "2026-11-19", "2026-11-20"]),
+    );
+  });
+});
+
+describe("the grid behind the title (board v103)", () => {
+  it("draws 40 pt hairlines on each cell's far edge, the ink at 7%, fading out over its last 36", () => {
+    expect(gridPath(100, 106)).toBe("M39.5 0V106M79.5 0V106M0 39.5H100M0 79.5H100");
+    expect(TITLE_GRID).toMatchObject({ cell: 40, line: 1, share: 0.07, fade: 36 });
+    render(<TitleGrid height={106} />);
+    const grid = screen.getByTestId("notifications-grid", { includeHiddenElements: true });
+    expect(StyleSheet.flatten(grid.props.style)).toMatchObject({ position: "absolute", top: 0, height: 106 });
+    expect(grid.props.pointerEvents).toBe("none");
+  });
+
+  it("draws nothing until it knows where the switch is", () => {
+    render(<TitleGrid height={0} />);
+    expect(screen.queryByTestId("notifications-grid", { includeHiddenElements: true })).toBeNull();
   });
 });
 

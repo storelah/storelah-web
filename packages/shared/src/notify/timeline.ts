@@ -18,6 +18,7 @@ import { colonClock } from "../day-first";
 import { MONTHS, WEEKDAYS } from "../format";
 import { commitmentEvents, type CommitmentRow } from "../money/values";
 import { addDays, type Ymd } from "../money/ymd";
+import { notifyOf } from "./rules";
 import type { UpNextItem, UpNextTick } from "./up-next";
 
 export type ReminderKind = "todo" | "money" | "commitment";
@@ -66,12 +67,47 @@ export type TimelineApp = { slug: string; name: string; templateSlug?: string | 
 /** How far Coming up runs: two weeks after today. */
 export const COMING_UP_DAYS = 14;
 
-/** What each tab says with nothing on it, and a picked day with nothing on it. */
+/**
+ * What each tab says with nothing on it (board v103 `esBox`, rounds 75b and 77), and the action Coming up and a picked
+ * day with nothing on it offer while the person has an app that keeps lists of to-dos.
+ */
 export const TIMELINE_EMPTY = {
-  today: "No reminders yet today",
+  today: "No reminders today",
   up: "Nothing coming up",
-  day: "Nothing planned",
+  add: "Add a to-do",
 } as const;
+
+/** A picked day with nothing on it: "Nothing on Tue 2 Dec" (board `esDay`: its weekday, day and short month, always). */
+export function nothingOn(day: Ymd): string {
+  return `Nothing on ${WEEKDAYS[weekdayOf(day)]} ${Number(day.slice(8, 10))} ${MONTHS[Number(day.slice(5, 7)) - 1]}`;
+}
+
+/** The app filter's first choice (board v103 `.n-apps`, rounds 76 and 77): every app's reminders. */
+export const TIMELINE_ALL = "all";
+
+/** One choice of the app filter: "All", or an app by its slug and name. */
+export type TimelineFilter = { value: string; label: string };
+
+/**
+ * The app filter's choices: "All", then each app that sends reminders (its own notification rules, or a money engine
+ * whose commitments come up), in the order given (the Shelf's). Read from the apps the person has, never a fixed list.
+ */
+export function timelineFilters(apps: readonly { slug: string; name: string; config?: unknown }[]): TimelineFilter[] {
+  const sends = (config: unknown) => notifyOf(config) !== null || (isRecord(config) && isRecord(config.engine));
+  return [
+    { value: TIMELINE_ALL, label: "All" },
+    ...apps.filter((a) => sends(a.config)).map((a) => ({ value: a.slug, label: a.name })),
+  ];
+}
+
+/**
+ * The cards of the app picked in the filter, or every card for "All" and for an app no longer offered. A view filter
+ * only: what Home's line counts doesn't change.
+ */
+export function byApp(cards: readonly ReminderCard[], app: string, offered: readonly TimelineFilter[]): ReminderCard[] {
+  if (app === TIMELINE_ALL || !offered.some((f) => f.value === app)) return [...cards];
+  return cards.filter((c) => c.appSlug === app);
+}
 
 /** The tabs, in order (no Past: what's still to do from before today is Today's, overdue). */
 export const TIMELINE_TABS = [
@@ -94,6 +130,7 @@ const MONTH_NAMES = [
   "December",
 ];
 
+const isRecord = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
 const dayOf = (date: string | null) => (date ? date.slice(0, 10) : null);
 const weekdayOf = (day: Ymd) =>
   new Date(Date.UTC(Number(day.slice(0, 4)), Number(day.slice(5, 7)) - 1, Number(day.slice(8, 10)))).getUTCDay();

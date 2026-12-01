@@ -1,5 +1,6 @@
 // Home's reminders line (the Templates board's round 64, doFirst `.dofirst.wv`): one sentence under the wordmark's row,
-// "You have 6 new reminders today", the count underlined in the link's blue. The whole line is one button: it opens
+// "You have 6 new reminders today", the count in the page's ink at 600, underlined in the brand's blue (board v103,
+// round 79: the link no longer sits in Expenses' blue right above its poster). The whole line is one button: it opens
 // Notifications on Today, from its top, with no day picked. With none left it says "All caught up" in the quieter grey.
 // While the items are read, two bars stand on its line.
 //
@@ -15,15 +16,15 @@ import { haptic } from "@/ui/haptics";
 import { PressableScale } from "@/ui/Pressable";
 import { Skeleton } from "@/ui/Skeleton";
 import { Text } from "@/ui/Text";
-import { FONTS, useShelfInk } from "@/ui/tokens";
+import { COLORS, FONTS, useShelfInk } from "@/ui/tokens";
 import { Underline, underlineTop } from "@/ui/Underline";
 
 /**
- * The line's words (`.shf-have`, `.shf-msg`): 22/28, 8 apart; the count's underline 2 thick, its top 24.5 from the
- * line's top (3 under the baseline, ui/Underline.tsx `textBaseline`). The underline's top is at the default text size:
- * it moves down as Dynamic Type grows the words (`useTextScale`).
+ * The line's words (`.shf-have`, `.shf-msg`): 22/28, 8 apart; the count's underline 2 thick, its top 4 under the
+ * baseline (`.dofirst.wv .shf-msg-n` text-underline-offset 4px; ui/Underline.tsx `textBaseline`). The underline's top
+ * is at the default text size: it moves down as Dynamic Type grows the words (`useTextScale`).
  */
-const LINE = { size: 22, line: 28, gap: 8, underline: 2, underlineOffset: 3 };
+const LINE = { size: 22, line: 28, gap: 8, underline: 2, underlineOffset: 4 };
 export const REMINDERS_LINE = { ...LINE, underlineTop: underlineTop(LINE.size, LINE.line, LINE.underlineOffset) };
 
 /** What VoiceOver reads for the line. */
@@ -64,10 +65,10 @@ export function RemindersLine({ count }: { count: number | null }) {
             lineHeight={REMINDERS_LINE.line}
             thickness={REMINDERS_LINE.underline}
             offset={REMINDERS_LINE.underlineOffset}
-            color={ink.linkInk}
+            color={COLORS.brand}
             testID="home-reminders-underline"
           >
-            <Text style={[styles.words, styles.count, { color: ink.linkInk }]} tabular testID="home-reminders-count">
+            <Text style={[styles.words, styles.count, { color: ink.ink }]} tabular testID="home-reminders-count">
               {remindersWords(count)}
             </Text>
           </Underline>

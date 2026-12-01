@@ -1,11 +1,13 @@
-# Settings (the gear on Notifications): profile, usage bars, Delete Account (opened, not done), back to Notifications.
+# Settings (Home's profile button): profile, usage bars, Delete Account (opened, not done), back to Notifications.
 appId: com.storelah.app
 name: Settings
 tags: [settings]
 ---
+# Settings is Home's profile button (board v103: Notifications has no gear).
 - tapOn:
-    id: "tab-notifications"
-- tapOn: "Settings"
+    id: "tab-apps"
+- tapOn:
+    id: "home-profile"
 - extendedWaitUntil:
     visible:
       id: "quota-ingest"

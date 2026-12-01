@@ -3,9 +3,11 @@ appId: com.storelah.app
 name: Sign out
 tags: [auth]
 ---
+# Settings is Home's profile button (board v103: Notifications has no gear).
 - tapOn:
-    id: "tab-notifications"
-- tapOn: "Settings"
+    id: "tab-apps"
+- tapOn:
+    id: "home-profile"
 - scrollUntilVisible:
     element:
       id: "settings-sign-out"

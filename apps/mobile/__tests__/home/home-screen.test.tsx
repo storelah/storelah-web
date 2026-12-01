@@ -437,7 +437,9 @@ describe("Home", () => {
     expect(screen.queryByTestId("home-sphere")).toBeNull();
     expect(screen.queryByTestId("home-date")).toBeNull();
     expect(screen.getByTestId("home-title")).toHaveTextContent("Money");
+    // Bold, as the board's 700 (B4's FONTS.bold).
     expect(StyleSheet.flatten(screen.getByTestId("home-title").props.style)).toMatchObject({
+      fontFamily: "Geist-Bold",
       fontSize: 34,
       lineHeight: 41,
     });

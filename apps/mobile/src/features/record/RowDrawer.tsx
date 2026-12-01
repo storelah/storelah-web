@@ -10,7 +10,7 @@
 // form being edited. A to-do's tick on the preview ticks it. A row
 // the app added and a locked row stay drawers.
 import { useRouter } from "expo-router";
-import { useState, type ComponentProps } from "react";
+import { useMemo, useState, type ComponentProps } from "react";
 import { StyleSheet, View } from "react-native";
 import Animated, { FadeIn } from "react-native-reanimated";
 
@@ -24,7 +24,13 @@ import { relativeTime } from "@storelah/shared/format";
 import { isYes } from "@storelah/shared/records/filters";
 import { donePatch, flagItem, flagRule, undonePatch } from "@storelah/shared/records/mark-done";
 import { listsOf, shownValue, tableDataOf, type TableField } from "@storelah/shared/templates/data-view";
-import { NOTE_MAX, type TableData, type TemplateEngine, type TemplateSetup } from "@storelah/shared/templates/spec";
+import {
+  NOTE_MAX,
+  type TableData,
+  type TableView,
+  type TemplateEngine,
+  type TemplateSetup,
+} from "@storelah/shared/templates/spec";
 
 import { ChangeByVoiceLayer } from "@/features/capture/ChangeByVoice";
 import { previewWash, useChangeMark } from "@/features/capture/change-wash";
@@ -55,14 +61,14 @@ import { useNow } from "@/lib/now";
 import type { Collection } from "@/renderer/views";
 import { tintRows } from "@/store/tinted";
 import { Banner } from "@/ui/Banner";
-import { useFloatCard } from "@/ui/FloatCard";
 import { haptic } from "@/ui/haptics";
 import { EASE_OUT, KEEP_UNDER_REDUCE_MOTION } from "@/ui/motion";
 import { ShimmerBar, useShimmer } from "@/ui/SkeletonCard";
 import { useUpNextInk } from "@/ui/tokens";
 
-import { rowView } from "./preview";
-import { Band, EditBar, PreviewSkeleton, RowPreview } from "./RowPreview";
+import { InPlaceEdit, loggedKeys } from "./InPlaceEdit";
+import { rowView, type ViewLine } from "./preview";
+import { PreviewSkeleton, RowPreview } from "./RowPreview";
 
 /** The add form, with `preset` values set (a To-do day sheet's date), or a row by its id. */
 export type DrawerTarget = { kind: "add"; preset?: Readonly<Record<string, string>> } | { kind: "row"; id: string };
@@ -436,7 +442,7 @@ function RowSheet({
     <DrawerShell onClose={onClose} card held={editing} testID="row-sheet">
       {editing ? (
         <Animated.View key="edit" entering={IN_PLACE} style={styles.inPlace} testID="row-sheet-edit">
-          <EntrySheet
+          <InPlaceSheet
             slug={slug}
             col={col}
             data={data}
@@ -445,6 +451,10 @@ function RowSheet({
             facts={facts}
             lists={lists}
             app={app}
+            view={view}
+            more={model.more}
+            moreOpen={more}
+            onMore={() => setMore(!more)}
             onClose={onClose}
             onBack={back}
           />
@@ -469,6 +479,51 @@ function RowSheet({
       {/* What a save says shows over the sheet it lands back on; the page's own toast reads it out. */}
       <FlowToast announce={false} />
     </DrawerShell>
+  );
+}
+
+/**
+ * The preview's card edited in place (board v103 `ipCard`; ./InPlaceEdit.tsx): the row's form held by useEntryForm,
+ * with the day its preview's badge shows (a spend's) editable too, and Delete.
+ */
+function InPlaceSheet({
+  app,
+  view,
+  more,
+  moreOpen,
+  onMore,
+  ...props
+}: EntryFormProps & {
+  row: TableRow;
+  app: string;
+  view: TableView;
+  more: readonly ViewLine[];
+  moreOpen: boolean;
+  onMore: () => void;
+  onBack: (moved?: Moved) => void;
+}) {
+  const extra = useMemo(() => loggedKeys(view, props.data.add?.fields ?? []), [view, props.data.add]);
+  const form = useEntryForm({ ...props, extra });
+  const { remove, pending } = useRemoveRow(props.col);
+  return (
+    <InPlaceEdit
+      form={form}
+      app={app}
+      view={view}
+      col={props.col}
+      row={props.row}
+      today={props.today}
+      lists={props.lists}
+      more={more}
+      moreOpen={moreOpen}
+      onMore={onMore}
+      onCancel={() => props.onBack()}
+      onDelete={() => {
+        props.onClose();
+        void remove(props.row.id);
+      }}
+      deleting={pending}
+    />
   );
 }
 
@@ -515,32 +570,13 @@ function whenOf(data: TableData): { date: string; time?: string; label: string }
   return null;
 }
 
-/**
- * Add a spend, Edit spend, Additional income, Edit additional income, New to-do: what `data.add` lists, each under its
- * label, a choice of a few as one row with its pull-down (Category, Type). A list's row also picks its list (List,
- * after its first field and the note that follows it, round 45): the form becomes that list's, and saving moves the row
- * there.
- */
-function EntrySheet({
-  slug,
-  col,
-  data: own,
-  row,
-  today,
-  facts,
-  lists,
-  preset,
-  app,
-  onClose,
-  onBack,
-  onAdded,
-}: {
+const NO_EXTRA: readonly string[] = [];
+
+type EntryFormProps = {
   slug: string;
   col: Collection;
   data: TableData;
   row?: TableRow;
-  /** The app's name: in its preview's card the form takes the preview's band, Cancel | the name | Done. */
-  app?: string;
   today: Ymd;
   facts: CommandFacts | null;
   /** The app's lists, when `col` is one: its row may move between them. */
@@ -552,7 +588,32 @@ function EntrySheet({
   onBack?: (moved?: Moved) => void;
   /** A new row was saved, to the table of this key. */
   onAdded?: (table: string) => void;
-}) {
+  /**
+   * Fields edited beyond `data.add`'s, by key: the day a spend or money in landed, which its preview's badge changes in
+   * place (board v103 `ipDay`). Each is a day: needed, today or earlier, and not before the first pay month's start.
+   */
+  extra?: readonly string[];
+};
+
+/**
+ * One row's form, whichever way it's drawn (the drawer, EntrySheet, or the preview's card edited in place,
+ * ./InPlaceEdit.tsx): what `data.add` lists and what each holds, the list a to-do is moving to, the rules Save checks
+ * (`check`, null when none breaks) and the save itself.
+ */
+export function useEntryForm({
+  slug,
+  col,
+  data: own,
+  row,
+  today,
+  facts,
+  lists,
+  preset,
+  onClose,
+  onBack,
+  onAdded,
+  extra = NO_EXTRA,
+}: EntryFormProps) {
   const currency = useCurrency();
   const [listKey, setListKey] = useState(col.key);
   const target = lists?.cols.find((c) => c.key === listKey) ?? col;
@@ -562,16 +623,18 @@ function EntrySheet({
   const say = useFlowToast((s) => s.say);
   const create = useAddRecord();
   const update = useUpdateRecord();
-  const { remove, pending } = useRemoveRow(col);
   const now = useNowAt(today);
-  const [values, setValues] = useState<Record<string, string>>(() =>
-    Object.fromEntries(
+  const [values, setValues] = useState<Record<string, string>>(() => ({
+    ...Object.fromEntries(
       add.fields.map((f) => [
         f.field,
         preset?.[f.field] ?? opening(fieldOf(col, f.field), f, row, today, emptyReads(data, f.field)),
       ]),
     ),
-  );
+    ...Object.fromEntries(
+      extra.map((key) => [key, typeof row?.data[key] === "string" ? String(row.data[key]).slice(0, 10) : ""]),
+    ),
+  }));
   const [problem, setProblem] = useState<{ field: string; text: string } | null>(null);
   const set = (key: string, value: string) => {
     setProblem(null);
@@ -620,6 +683,12 @@ function EntrySheet({
         return { field: f.field, text: `Keep it to ${textMax(f)} characters.` };
       }
     }
+    for (const key of extra) {
+      const value = values[key] ?? "";
+      if (!value) return { field: key, text: "Pick the day it came in." };
+      if (value > today) return { field: key, text: "Pick today or an earlier day." };
+      if (floor && value < floor) return { field: key, text: `Pick ${dayMonth(floor)} or later.` };
+    }
     return null;
   };
 
@@ -639,6 +708,9 @@ function EntrySheet({
       if (field?.type === "currency") body[f.field] = (negative && f.field === signed ? -1 : 1) * Number(value);
       else body[f.field] = field?.type === "text" ? value.trim() : value;
     }
+    // A day changed in place goes with it; one left as it was stays out.
+    for (const key of extra)
+      if (values[key] && values[key] !== String(row?.data[key] ?? "").slice(0, 10)) body[key] = values[key];
     // A time with no day is today's. No day at all is the person's own choice ("No date"): sent as none, so the server
     // doesn't date it today as it does a to-do said with no day.
     if (when?.time && body[when.time] && !body[when.date]) body[when.date] = today;
@@ -668,6 +740,42 @@ function EntrySheet({
     }
   };
 
+  const busy = create.isPending || update.isPending;
+  return {
+    add,
+    when,
+    target,
+    listKey,
+    pickList,
+    values,
+    set,
+    setValues,
+    problem,
+    setProblem,
+    check,
+    save,
+    busy,
+    negative,
+    signed,
+    now,
+  };
+}
+
+/** A row's form, as `useEntryForm` holds it. */
+export type EntryForm = ReturnType<typeof useEntryForm>;
+
+/**
+ * Add a spend, Edit spend, Additional income, Edit additional income, New to-do: what `data.add` lists, each under its
+ * label, a choice of a few as one row with its pull-down (Category, Type). A list's row also picks its list (List,
+ * after its first field and the note that follows it, round 45): the form becomes that list's, and saving moves the row
+ * there.
+ */
+function EntrySheet(props: EntryFormProps) {
+  const { col, row, today, lists, onClose, onBack } = props;
+  const form = useEntryForm(props);
+  const { add, when, target, listKey, pickList, values, set, setValues, problem, setProblem, save, busy } = form;
+  const { negative, signed, now } = form;
+  const { remove, pending } = useRemoveRow(col);
   const fieldView = (f: (typeof add.fields)[number]) => {
     const field = fieldOf(target, f.field);
     const label = f.label ?? field?.label ?? f.field;
@@ -775,13 +883,10 @@ function EntrySheet({
   const rest = lead > 0 ? add.fields.slice(lead) : [];
   // The hint, Save and Delete sit under the form, so the keyboard never hides Save, nor what Save says when it can't
   // (Drawer `foot`): the prototype's hint is right above Save, after When.
-  // In its preview's card (board v93, rounds 47 and 48) the band's Done saves, so the foot holds the hint and Delete.
-  const inCard = useFloatCard() !== null && !!onBack && !!app;
-  const busy = create.isPending || update.isPending;
   const foot = (
     <>
       <Hint text={problem?.text ?? ""} bad testID="row-hint" />
-      {inCard ? null : <Cta label="Save" paper loading={busy} onPress={() => void save()} testID="row-save" />}
+      <Cta label="Save" paper loading={busy} onPress={() => void save()} testID="row-save" />
       {row ? (
         <DeleteWord
           disabled={pending}
@@ -800,19 +905,6 @@ function EntrySheet({
       onClose={onBack ? () => onBack() : onClose}
       closeLabel={onBack ? "Back" : undefined}
       foot={foot}
-      band={
-        inCard ? (
-          <Band>
-            <EditBar
-              app={app ?? ""}
-              label={row ? add.editTitle : add.title}
-              busy={busy}
-              onCancel={() => onBack?.()}
-              onDone={() => void save()}
-            />
-          </Band>
-        ) : undefined
-      }
       testID="row-drawer"
     >
       {first.map(fieldView)}
