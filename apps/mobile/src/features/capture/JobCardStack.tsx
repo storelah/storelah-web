@@ -254,7 +254,7 @@ export function chipTitle(card: CaptureCard): string {
 const WORDS_AT = { x: 16, y: 16 };
 
 /**
- * A card whose capture changes an entry rather than adding one (a preview's "Change by voice", or the dock's mic hearing
+ * A card whose capture changes an entry rather than adding one (a preview's "Edit by voice", or the dock's mic hearing
  * a change, round 76): it runs its stages to Saved where it is, with no glide Home and no flight into a poster.
  */
 export const changesEntry = (card: Pick<CaptureCard, "recordId" | "result">) =>

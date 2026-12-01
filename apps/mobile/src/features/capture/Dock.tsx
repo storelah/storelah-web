@@ -95,7 +95,7 @@ export type DockRecorder = {
   start(): Promise<void>;
   /**
    * Closes the microphone; `send` hands the recording to the capture queue, filed into `appId`, or changing the entry
-   * `recordId` (a preview's "Change by voice").
+   * `recordId` (a preview's "Edit by voice").
    */
   finish(send: boolean, appId: string | null, recordId?: string | null): Promise<void>;
   /** The input level (0..1) every few tens of ms while recording, for the waveforms; returns the off. */

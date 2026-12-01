@@ -81,7 +81,7 @@ export type DockEvent =
   | { type: "timeout" }
   /** Android's hardware back button. */
   | { type: "back" }
-  /** What the recording was for went away (a preview closed while its "Change by voice" recorded): thrown away. */
+  /** What the recording was for went away (a preview closed while its "Edit by voice" recorded): thrown away. */
   | { type: "cancel" }
   | { type: "micFailed"; message: string }
   | { type: "clearNote" };

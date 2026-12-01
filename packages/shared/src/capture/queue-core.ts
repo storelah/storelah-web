@@ -54,7 +54,7 @@ export type CaptureCard = {
   createdAt: number;
   /** Reported on a later visit rather than live. */
   late?: boolean;
-  /** The entry it changes (a preview's "Change by voice"): it changes that entry's values, never adds one. */
+  /** The entry it changes (a preview's "Edit by voice"): it changes that entry's values, never adds one. */
   recordId?: string;
 };
 

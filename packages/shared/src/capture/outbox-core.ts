@@ -72,7 +72,7 @@ export type OutboxItem = {
   audioUri?: string;
   mime?: string;
   appId?: string;
-  /** The entry it changes (a preview's "Change by voice"), sent as `recordId`: its values change, nothing is added. */
+  /** The entry it changes (a preview's "Edit by voice"), sent as `recordId`: its values change, nothing is added. */
   recordId?: string;
   createdAt: number;
   state: OutboxState;
