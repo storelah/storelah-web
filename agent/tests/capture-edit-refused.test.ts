@@ -121,7 +121,7 @@ describe("runCapture: changing an entry by voice (database)", { skip }, () => {
       const [expenses] = await tx.insert(t.collections).values({ tenantId, appId: app.id, key: "expenses", label: "Expenses", description: "What I spend" }).returning({ id: t.collections.id });
       const [commitments] = await tx
         .insert(t.collections)
-        .values({ tenantId, appId: app.id, key: "commitments", label: "Commitments", description: "What goes out every month", writePolicy: "locked" })
+        .values({ tenantId, appId: app.id, key: "commitments", label: "Commitments", description: "What goes out every month", writePolicy: "locked", schemaLocked: true })
         .returning({ id: t.collections.id });
       expensesId = expenses.id;
       lockedId = commitments.id;
@@ -137,7 +137,9 @@ describe("runCapture: changing an entry by voice (database)", { skip }, () => {
       coffeeId = coffee.id;
       salaryId = salary.id;
       rentId = rent.id;
-    });
+      // The app's own rows and its locked table are the app's to write (records_write_guard).
+    }, { actor: "app" });
+    lib.cache.invalidateTenantSchema(tenantId);
     real = { ...lib.pipeline.captureModels };
   });
 
