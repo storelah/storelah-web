@@ -1682,3 +1682,21 @@ export function lookInk(look: AppLook, scheme: Scheme): LookInk {
 export function useLookInk(): LookInk {
   return lookInk(useLook(), useScheme());
 }
+
+/** The template page's little phone's island (board v103 `.preview-island`): black in both schemes, over `--frame`. */
+export const PREVIEW_ISLAND = "#000000";
+
+/**
+ * Setup's "Your numbers" bar in dark (features/setup/steps.tsx NumbersScreen, board v103 `--sum-save` and `--sum-spend`
+ * under dark): savings #4d82ff and spending a deeper yellow #b98300. Commitments take BREAKDOWN's slate in both.
+ */
+export const SUMMARY_BAR_DARK = { save: "#4d82ff", spend: "#b98300" } as const;
+
+/**
+ * A table's pinned first column once it scrolls sideways (renderer/blocks/TemplateGrid.tsx, board v103 `--pin-shadow`:
+ * 4 0 8 black at .06 in light, .4 in dark).
+ */
+export const PIN_SHADOW: Schemed<{ color: string; opacity: number }> = {
+  light: { color: "#000000", opacity: 0.06 },
+  dark: { color: "#000000", opacity: 0.4 },
+};

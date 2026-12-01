@@ -9,7 +9,7 @@ import { StyleSheet, View } from "react-native";
 
 import { PressableScale } from "@/ui/Pressable";
 import { Text } from "@/ui/Text";
-import { COLORS, FONTS, ON_PAPER, SWITCH_ON, TEXT, useInk, useSchemed, WIDGET } from "@/ui/tokens";
+import { COLORS, FONTS, ON_PAPER, SWITCH_ON, TEXT, THEME, useInk, useSchemed, WIDGET } from "@/ui/tokens";
 
 export type SegmentedOption<T extends string> = { value: T; label: string };
 
@@ -91,7 +91,7 @@ export function Segmented<T extends string>({
                       ? styles.compactOn
                       : styles.compact
                     : TEXT.label,
-                onPaper ? { color: on ? COLORS.ink : COLORS.paperInk } : null,
+                onPaper ? { color: on ? ON_HEADER.ink : COLORS.paperInk } : null,
               ]}
               numberOfLines={1}
             >
@@ -104,6 +104,12 @@ export function Segmented<T extends string>({
   );
 }
 
+/**
+ * The chosen segment on an app's coloured header: the light page's white with its ink in both schemes, as the header's
+ * palette is the same in both.
+ */
+const ON_HEADER = { fill: THEME.light.ink.bg, ink: THEME.light.ink.ink };
+
 const styles = StyleSheet.create({
   well: {
     flexDirection: "row",
@@ -113,7 +119,7 @@ const styles = StyleSheet.create({
     borderCurve: "continuous",
   },
   segment: { flex: 1, alignItems: "center", justifyContent: "center", borderRadius: WIDGET.segmented.innerRadius },
-  onPaper: { backgroundColor: COLORS.bg },
+  onPaper: { backgroundColor: ON_HEADER.fill },
   // A template's page (`poc.html` `.seg2`).
   wellLarge: { height: 40, padding: 3, borderRadius: 12 },
   large: { fontFamily: FONTS.medium, fontSize: 16, lineHeight: 22 },

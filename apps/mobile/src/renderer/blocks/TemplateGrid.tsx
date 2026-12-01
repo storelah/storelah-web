@@ -30,7 +30,7 @@ import { usePageSwipe } from "@/ui/page-swipe";
 import { PressableScale } from "@/ui/Pressable";
 import { Skeleton } from "@/ui/Skeleton";
 import { Text } from "@/ui/Text";
-import { COLORS, FONTS, SECONDARY_TEXT, useLook } from "@/ui/tokens";
+import { FONTS, PIN_SHADOW, useLookInk, useSchemed, useThemedStyles, type ThemeLook } from "@/ui/tokens";
 
 const ROW = 48;
 const HEAD = 32;
@@ -50,10 +50,11 @@ export function measureCell(text: string, header: boolean): number {
 
 /** Three rows' bones (`.lt-sk`): 48 high, 16 in, bars of 140, 56 and 92 by 14, 28 apart, a hairline under each. */
 export function GridBones({ testID }: { testID: string }) {
+  const themed = useThemedStyles(makeThemed);
   return (
     <View testID={testID}>
       {[0, 1, 2].map((i) => (
-        <View key={i} style={styles.bones}>
+        <View key={i} style={[styles.bones, themed.line]}>
           <Skeleton width={140} height={14} radius={6} />
           <Skeleton width={56} height={14} radius={6} />
           <Skeleton width={92} height={14} radius={6} />
@@ -74,15 +75,20 @@ const Cell = memo(function Cell({
   column: TableColumn;
   pinned: boolean;
 }) {
-  // A yes is a tick in the app's own colour (`poc.html` `.tdt td.dn`: To-do's orange).
-  const look = useLook();
+  // A yes is a tick in the app's own colour (`poc.html` `.tdt td.dn`: `--c-spent`, To-do's orange, its peach in dark).
+  const look = useLookInk();
+  const themed = useThemedStyles(makeThemed);
   if (column.tick)
     return (
-      <View style={[styles.cell, styles.tick, { width }]}>{words ? <TickGlyph color={look.accent} /> : null}</View>
+      <View style={[styles.cell, themed.line, styles.tick, { width }]}>
+        {words ? <TickGlyph color={look.accent} /> : null}
+      </View>
     );
   return (
-    <View style={[styles.cell, { width }, pinned ? styles.pinPad : null, column.right ? styles.right : null]}>
-      <Text style={[styles.words, pinned ? styles.pinWords : null]} tabular={column.right} numberOfLines={1}>
+    <View
+      style={[styles.cell, themed.line, { width }, pinned ? styles.pinPad : null, column.right ? styles.right : null]}
+    >
+      <Text style={[styles.words, pinned ? themed.ink : themed.ink2]} tabular={column.right} numberOfLines={1}>
         {words}
       </Text>
     </View>
@@ -113,6 +119,7 @@ const RowHalf = memo(function RowHalf({
   testID?: string;
 }) {
   const tinted = useRowTinted(row.id);
+  const themed = useThemedStyles(makeThemed);
   const pinned = from === 0;
   return (
     <Animated.View
@@ -126,13 +133,13 @@ const RowHalf = memo(function RowHalf({
         haptic="selection"
         accessibilityRole="button"
         accessibilityLabel={row.said}
-        style={[styles.row, { width }, tinted ? styles.tint : null]}
+        style={[styles.row, { width }, tinted ? themed.tint : themed.row]}
         testID={testID}
       >
         {row.cells.slice(from, to).map((words, j) => (
           <Cell key={j} words={words} width={widths[from + j]} column={columns[from + j]} pinned={pinned} />
         ))}
-        {pinned ? null : <View style={styles.grow} />}
+        {pinned ? null : <View style={[styles.grow, themed.line]} />}
       </PressableScale>
     </Animated.View>
   );
@@ -194,7 +201,11 @@ export function TemplateGrid({
   );
   const stuck = useAnimatedStyle(() => ({ transform: [{ translateY: Math.max(0, scrollY.get() - stickAt.get()) }] }));
   const follows = useAnimatedStyle(() => ({ transform: [{ translateX: -scrollX.get() }] }));
-  const shadow = useAnimatedStyle(() => ({ shadowOpacity: scrollX.get() > 0 ? 0.06 : 0 }));
+  // The pinned column's shadow once scrolled sideways (`--pin-shadow`): faint on the white, deeper on the dark page.
+  const pin = useSchemed(PIN_SHADOW);
+  const pinOpacity = pin.opacity;
+  const shadow = useAnimatedStyle(() => ({ shadowOpacity: scrollX.get() > 0 ? pinOpacity : 0 }));
+  const themed = useThemedStyles(makeThemed);
 
   // The swipe. One row moves at a time: `active` is which, for React; `opened` is which rests open, for the gesture.
   const [active, setActive] = useState(-1);
@@ -298,22 +309,35 @@ export function TemplateGrid({
   return (
     <View onLayout={onLayout} testID={testID} accessibilityLabel="Table">
       <Animated.View
-        style={[styles.head, stuck]}
+        style={[styles.head, themed.head, stuck]}
         accessibilityElementsHidden
         importantForAccessibility="no-hide-descendants"
       >
         <Animated.View style={[styles.headRest, { left: pinned, width: restWidth }, follows]}>
           {columns.slice(1).map((c, j) => (
-            <View key={c.label} style={[styles.headCell, { width: widths[j + 1] }, c.right ? styles.right : null]}>
-              <Text style={styles.headWords} numberOfLines={1}>
+            <View
+              key={c.label}
+              style={[styles.headCell, themed.line, { width: widths[j + 1] }, c.right ? styles.right : null]}
+            >
+              <Text style={[styles.headWords, themed.secondary]} numberOfLines={1}>
                 {c.label}
               </Text>
             </View>
           ))}
         </Animated.View>
         {columns[0] ? (
-          <Animated.View style={[styles.headCell, styles.headPin, styles.pinPad, { width: pinned }, shadow]}>
-            <Text style={styles.headWords} numberOfLines={1}>
+          <Animated.View
+            style={[
+              styles.headCell,
+              themed.line,
+              styles.headPin,
+              themed.head,
+              styles.pinPad,
+              { width: pinned },
+              shadow,
+            ]}
+          >
+            <Text style={[styles.headWords, themed.secondary]} numberOfLines={1}>
               {columns[0].label}
             </Text>
           </Animated.View>
@@ -366,7 +390,7 @@ export function TemplateGrid({
             ))}
           </Animated.View>
           {active >= 0 && rows[active] ? (
-            <Animated.View style={[styles.delete, { top: active * ROW }, reveal]}>
+            <Animated.View style={[styles.delete, themed.delete, { top: active * ROW }, reveal]}>
               <PressableScale
                 onPress={() => onDelete(rows[active])}
                 feedback="opacity"
@@ -375,7 +399,7 @@ export function TemplateGrid({
                 style={styles.deleteButton}
                 testID={`${testID}-delete`}
               >
-                <Text style={styles.deleteWords} numberOfLines={1}>
+                <Text style={[styles.deleteWords, themed.deleteWords]} numberOfLines={1}>
                   Delete
                 </Text>
               </PressableScale>
@@ -397,18 +421,16 @@ export function TemplateGrid({
 }
 
 const styles = StyleSheet.create({
-  head: { height: HEAD, zIndex: 4, overflow: "hidden", backgroundColor: COLORS.surface },
+  head: { height: HEAD, zIndex: 4, overflow: "hidden" },
   headRest: { position: "absolute", top: 0, flexDirection: "row" },
   headCell: {
     height: HEAD,
     paddingHorizontal: 12,
     justifyContent: "center",
     borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: COLORS.line,
   },
   headPin: {
-    backgroundColor: COLORS.surface,
-    shadowColor: "black",
+    shadowColor: PIN_SHADOW.light.color,
     shadowOffset: { width: 4, height: 0 },
     shadowRadius: 4,
   },
@@ -416,7 +438,6 @@ const styles = StyleSheet.create({
     fontFamily: FONTS.medium,
     fontSize: GRID_TYPE.head.size,
     lineHeight: GRID_TYPE.head.line,
-    color: SECONDARY_TEXT,
   },
   body: { position: "relative" },
   // Not clipped, so a swiped row's cells show where its pinned half has moved from. The pinned rows cover the rest.
@@ -426,35 +447,31 @@ const styles = StyleSheet.create({
     left: 0,
     top: 0,
     zIndex: 2,
-    shadowColor: "black",
+    shadowColor: PIN_SHADOW.light.color,
     shadowOffset: { width: 4, height: 0 },
     shadowRadius: 4,
   },
-  row: { flexDirection: "row", backgroundColor: COLORS.bg },
-  tint: { backgroundColor: COLORS.new },
+  row: { flexDirection: "row" },
   cell: {
     height: ROW,
     paddingHorizontal: 12,
     justifyContent: "center",
     borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: COLORS.line,
   },
   pinPad: { paddingLeft: 16 },
   right: { alignItems: "flex-end" },
   // `.tdt td.dn`: a yes is a tick in the middle of its cell.
   tick: { alignItems: "center" },
-  grow: { flex: 1, height: ROW, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: COLORS.line },
+  grow: { flex: 1, height: ROW, borderBottomWidth: StyleSheet.hairlineWidth },
   words: {
     fontFamily: FONTS.regular,
     fontSize: GRID_TYPE.cell.size,
     lineHeight: GRID_TYPE.cell.line,
-    color: COLORS.ink2,
   },
-  pinWords: { color: COLORS.ink },
-  delete: { position: "absolute", right: 0, height: ROW, zIndex: 3, overflow: "hidden", backgroundColor: COLORS.over },
+  delete: { position: "absolute", right: 0, height: ROW, zIndex: 3, overflow: "hidden" },
   deleteButton: { width: REVEAL, height: ROW, alignItems: "center", justifyContent: "center" },
   // `.xdel` (board v103): SemiBold 16.
-  deleteWords: { fontFamily: FONTS.semibold, fontSize: 16, lineHeight: 22, color: readableOn(COLORS.over).ink },
+  deleteWords: { fontFamily: FONTS.semibold, fontSize: 16, lineHeight: 22 },
   // `.lt-sk`.
   bones: {
     height: ROW,
@@ -463,6 +480,21 @@ const styles = StyleSheet.create({
     gap: 28,
     paddingHorizontal: 16,
     borderBottomWidth: 1,
-    borderBottomColor: COLORS.line,
   },
 });
+
+// Colour only, one set per scheme (useThemedStyles), the board's `.ltable` in each: the head's grey (`--surface`) and its
+// words (`--ink-3`), the rows on the page (`--bg`), a just-saved row's wash (`--new`), the hairlines (`--line`), the
+// cells in ink-2 and the pinned one in ink, and Delete in the late red with its words readable on it.
+const makeThemed = (t: ThemeLook) =>
+  StyleSheet.create({
+    head: { backgroundColor: t.ink.surface },
+    secondary: { color: t.secondaryText },
+    row: { backgroundColor: t.ink.bg },
+    tint: { backgroundColor: t.newWash },
+    line: { borderBottomColor: t.ink.line },
+    ink: { color: t.ink.ink },
+    ink2: { color: t.ink.ink2 },
+    delete: { backgroundColor: t.over },
+    deleteWords: { color: readableOn(t.over).ink },
+  });

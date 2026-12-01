@@ -6,7 +6,7 @@ import { ScrollView } from "react-native-gesture-handler";
 
 import { PressableScale } from "@/ui/Pressable";
 import { Text } from "@/ui/Text";
-import { COLORS, RADII, TEXT, useAppTheme, useInk, WIDGET } from "@/ui/tokens";
+import { RADII, strongFill, TEXT, useAppTheme, useInk, useTheme, WIDGET } from "@/ui/tokens";
 
 export type ChoiceChip = { value: string; label: string };
 
@@ -25,6 +25,10 @@ export function ChoiceChips({
 }) {
   const theme = useAppTheme();
   const ink = useInk();
+  const t = useTheme();
+  const page = t.ink;
+  // The chosen pill in the palette's accent; in dark, the ink where the default near-black accent would vanish.
+  const chosen = t.dark ? strongFill(theme, page) : { bg: theme.accent, ink: theme.accentInk };
   return (
     <ScrollView
       horizontal
@@ -48,12 +52,9 @@ export function ChoiceChips({
             accessibilityState={{ selected: on }}
             haptic={on ? undefined : "selection"}
             testID={`choice-${option}`}
-            style={[
-              styles.chip,
-              { backgroundColor: on ? theme.accent : COLORS.bg, borderColor: on ? theme.accent : ink.line },
-            ]}
+            style={[styles.chip, { backgroundColor: on ? chosen.bg : page.bg, borderColor: on ? chosen.bg : ink.line }]}
           >
-            <Text style={[TEXT.label, { color: on ? theme.accentInk : ink.ink2 }]} numberOfLines={1}>
+            <Text style={[TEXT.label, { color: on ? chosen.ink : ink.ink2 }]} numberOfLines={1}>
               {label}
             </Text>
           </PressableScale>
