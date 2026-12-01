@@ -6,9 +6,9 @@
 // profile button, which opens Settings, is ./ProfileButton.tsx's (founder, 30 Nov: it replaces Ask AI); the shelf is ./Shelf.tsx's, one poster per app in the person's order and the Templates tile
 // last; Recently added is ./RecentlyAdded.tsx's. With no app there is no reminders line, only the tile, and no list.
 //
-// A poster's figure is its template's words from GET /api/home/now (Expenses: what's left today in whole ringgit, "RM
-// 12" over "left today"), or, for an app that keeps lists of to-dos, how many are still to do this week ("5" over "this
-// week"), counted on the phone. A tap on the poster opens the app's page; its "+" opens the app's add form straight over
+// A poster's figure is its template's words from GET /api/home/now (Expenses: what was spent today with its sen, "RM
+// 9.50" over "spent today", board round 84), or, for an app that keeps lists of to-dos, how many are still to do this
+// week ("5" over "this week"), counted on the phone. A tap on the poster opens the app's page; its "+" opens the app's add form straight over
 // Home, in the app's own look: "Add a to-do" on its first list, "Add a spend" on the table its Home lists its entries
 // from. When Home's read fails the page says so, once, with Try Again, where the reminders line goes; when the apps
 // themselves did not load (none kept from before), it says that there instead, and the shelf holds only the Templates
@@ -19,7 +19,6 @@ import { StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import type { ResponseOf } from "@storelah/shared/api/contracts";
-import { wholeAmount } from "@storelah/shared/money/currency";
 
 import { EntryDrawer, type DrawerTarget } from "@/features/record/RowDrawer";
 import { useFlowToast } from "@/features/numbers/FlowToast";
@@ -50,11 +49,6 @@ type App = ResponseOf<"apps">["apps"][number];
 const NO_APPS: App[] = [];
 const NO_POSTERS: ShelfApp[] = [];
 const ADD: DrawerTarget = { kind: "add" };
-
-/** A money figure whole, in any currency, as a poster shows it: "RM 12.40" reads "RM 12", "S$12.40" "S$12" (Math.floor). */
-export function wholeFigure(figure: string | null): string | null {
-  return figure === null ? null : wholeAmount(figure);
-}
 
 export type AppsPageProps = {
   /** Goes up each time Home's page is scrolled to its end: Recently added shows six more. */
@@ -119,7 +113,7 @@ export function AppsPage({ endSeq = 0 }: AppsPageProps) {
     const table = runsEngine(app) ? homeEntries({ app })?.table : undefined;
     return {
       ...base,
-      figure: wholeFigure(card?.figure ?? null),
+      figure: card?.figure ?? null,
       caption: card?.caption ?? null,
       action: table ? addAction(app.slug, table, ADD_WORDS.money) : null,
     };
