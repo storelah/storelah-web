@@ -7,7 +7,7 @@
  *
  * One process only: a browser connected to another replica hears nothing from here. That is covered twice: the
  * events route re-reads the row every few seconds on its own, and the browser falls back to polling when the stream
- * says nothing. (Railway runs one replica today: railway.json sets no numReplicas.) Kept on globalThis so a dev hot
+ * says nothing. (Railway runs one replica today: .railway/railway.ts sets one.) Kept on globalThis so a dev hot
  * reload of the route and of the job share one bus.
  */
 import { EventEmitter } from "node:events";

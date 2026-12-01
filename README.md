@@ -74,7 +74,7 @@ Models default to `qwen3.8-max` (generation), `qwen3.8-flash` (extraction) and `
 
 ## Deploying on Railway
 
-The full setup is in [docs/setup/railway.md](docs/setup/railway.md): services (Postgres, PgBouncer, a Railway Bucket, this repo as `storelah-web`), variables, and the deploy settings in `railway.json`.
+The full setup is in [docs/setup/railway.md](docs/setup/railway.md): services (Postgres, PgBouncer, a Railway Bucket, this repo as `storelah-web`), variables, and the deploy settings in `.railway/railway.ts`.
 
 In short: Railpack builds with `pnpm build` on Node 24 (`engines`) and pnpm from `packageManager`. Before traffic moves, the pre-deploy command `pnpm release` runs the Drizzle migrations (`scripts/migrate.ts`), Payload's migrations, the idempotent seeds and the tenant isolation check (`scripts/check-isolation.ts`); any failure keeps the previous deployment live. The app starts with `pnpm start -H ::`. CI (`.github/workflows/tests.yml`) runs that same `pnpm release` on a database already migrated by the base branch, so a migration that cannot apply to production fails the pull request.
 

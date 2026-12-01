@@ -184,7 +184,17 @@ Run `pnpm agent:eval` after changing the labelled set or the Jev model. It print
 
 The worker is a long-running process, so it runs as its own Railway service from this repo, next to the web service:
 
-- Config file: set the service's **Settings → Config file** to `agent/railway.json` (build `pnpm agent:download-files`, so the model files are present; start `pnpm agent:start`; no pre-deploy). Without it the service reads the root `railway.json`, which belongs to the web app: it would run `pnpm release` and `pnpm start -H ::` instead of the worker.
+- Settings: declare it in `.railway/railway.ts` next to `storelah-web`, then `railway config plan` and `apply` (see `docs/setup/railway.md`, Deploy settings). Build `pnpm agent:download-files`, so the model files are present; start `pnpm agent:start`; no pre-deploy, no health check:
+
+  ```ts
+  const storelahAgent = service("storelah-agent", {
+    source: github("storelah/storelah-web", { branch: "main", checkSuites: false }),
+    build: "pnpm agent:download-files",
+    start: "pnpm agent:start",
+  });
+  ```
+
+  Add it to the project's `resources`. New Railway services cannot read a `railway.json`; this replaces the old `agent/railway.json`.
 - Environment: the same `DATABASE_URL`, DashScope and Jev variables as the web service, plus the LiveKit and `AGENT_*` variables above. `AGENT_NAME` must match on both services.
 - The worker only makes outbound connections (WebSocket to the LiveKit server, HTTPS to DashScope and Jev), so Railway hosts it without trouble.
 
