@@ -241,6 +241,9 @@ describe("Coming up", () => {
       [netflix?.kind, netflix?.right, netflix?.time, netflix?.note, netflix?.tick],
       ["commitment", "RM 55", null, null, null],
     );
+    // Its row, which its preview reads; nothing else carries one.
+    assert.equal(netflix?.commitment, "netflix");
+    assert.ok(cards.filter((c) => c.kind !== "commitment").every((c) => c.commitment === null));
   });
 
   test("a commitment's amount is written in its app's currency, ringgit when the app has none", () => {
@@ -407,6 +410,7 @@ function card(key: string, day = TODAY): ReminderCard {
     status: false,
     note: null,
     tick: null,
+    commitment: null,
     kind: "todo",
   };
 }

@@ -499,7 +499,8 @@ On the app page, cards have no fill, only a hairline on top (round 53); elsewher
   1. "Show items from" (a switch per app for what reminds you) has no way in now that the Messages sheet can't be
      reached.
   2. Page titles are 700 on the board; the phone embeds Geist Bold for them since v102 (`FONTS.bold`).
-  3. The phone has no commitment preview.
+  3. A commitment's preview: Coming up's commitments open it (board v111 `SHEETS["n-commit"]`); Today's, from Home's
+     line, which names no row, still open the app's page.
   4. The capture prompt must pick a to-do's priority (round 51); the board can't show the model doing it.
   5. The money model's "posts a line in Notifications" (a row the app adds, a change Claude makes) predates round 57:
      Notifications now hold reminders only, so where those lines show is still to decide.

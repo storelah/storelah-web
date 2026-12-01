@@ -98,6 +98,28 @@ describe("one toast look (Sonner's default toast)", () => {
     expect(screen.queryByTestId("flow-toast")).toBeNull();
   });
 
+  it("while a preview card draws it above its dim, the page's own steps aside, and takes it back once the card goes", () => {
+    const announce = jest.spyOn(ReactNative.AccessibilityInfo, "announceForAccessibility").mockImplementation(() => {});
+    // react-native's jest setup already mocks it, so earlier tests' calls are on it.
+    announce.mockClear();
+    const { rerender } = render(
+      <>
+        <FlowToast />
+        <FlowToast over />
+      </>,
+    );
+    act(() => useFlowToast.getState().say("Saved"));
+    expect(screen.getAllByText("Saved")).toHaveLength(1);
+    // Read out once, by the one that shows.
+    expect(announce).toHaveBeenCalledTimes(1);
+    rerender(<FlowToast />);
+    expect(screen.getAllByText("Saved")).toHaveLength(1);
+    expect(useFlowToast.getState().covered).toBe(0);
+    // Taken over, not heard again.
+    expect(announce).toHaveBeenCalledTimes(1);
+    announce.mockRestore();
+  });
+
   it("QuietToast takes the same look, near the bottom of its box, and never a touch", () => {
     render(<QuietToast message="Deleted" testID="quiet" />);
     expect(style("quiet")).toMatchObject({

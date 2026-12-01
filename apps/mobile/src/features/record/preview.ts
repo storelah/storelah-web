@@ -1,8 +1,12 @@
 // What a row's preview says (`poc.html` viewSheet, tdView, entry-view, round 45), from its table's `data.view`: its
 // title, a to-do's done or an entry's amount, its plain lines (a note), its badges ("Food", "Due today, 8 pm"), and the
-// rest under "View info" ("Last edited: 5 hr ago"). Pure, so it is tested alone.
+// rest under "View info" ("Last edited: 5 hr ago"); and a commitment's, from its app's money facts (`n-commit`). Pure,
+// so it is tested alone.
 import { clockTime, relativeTime } from "@storelah/shared/format";
-import { addDays, dayMonth } from "@storelah/shared/money/ymd";
+import { senText } from "@storelah/shared/money/currency";
+import { commitmentUntil } from "@storelah/shared/money/draft";
+import type { CommitmentRow } from "@storelah/shared/money/values";
+import { addDays, dayMonth, monthShort, yearOf, type Ymd } from "@storelah/shared/money/ymd";
 import { isYes } from "@storelah/shared/records/filters";
 import { shownValue, type TableField } from "@storelah/shared/templates/data-view";
 import type { TableView, TableViewRow } from "@storelah/shared/templates/spec";
@@ -119,5 +123,35 @@ export function rowView(view: TableView, row: TableRow, ctx: ViewContext): RowVi
     rows: lines(view.rows),
     badges: lines(view.badges, true),
     more: lines(view.more),
+  };
+}
+
+/** "Mar 2026" */
+const monthYear = (date: Ymd) => `${monthShort(date)} ${yearOf(date)}`;
+
+/**
+ * A commitment's preview (board v111 `SHEETS["n-commit"]`, opened from Notifications' Coming up): its name and amount
+ * ("RM 50.00"), then "Day 5 each month" (or "Last day each month"), "From Mar 2026", and "Until Jun 2027" or "Ongoing",
+ * its end the day before a newer row of its name starts, else its own (`commitmentUntil`). Nothing more: it changes
+ * through Settings.
+ */
+export function commitmentView(
+  row: CommitmentRow,
+  commitments: readonly CommitmentRow[],
+  currency?: string | null,
+): RowViewModel {
+  const until = commitmentUntil(commitments, row);
+  const badge = (label: string, text: string): ViewLine => ({ label, text, late: false });
+  return {
+    title: row.what,
+    amount: row.amount === null ? "" : senText(row.amount, { currency, style: "cents" }),
+    done: null,
+    rows: [],
+    badges: [
+      badge("Day", row.day === "last" ? "Last day each month" : `Day ${row.day} each month`),
+      badge("From", `From ${monthYear(row.from)}`),
+      badge("Until", until ? `Until ${monthYear(until)}` : "Ongoing"),
+    ],
+    more: [],
   };
 }

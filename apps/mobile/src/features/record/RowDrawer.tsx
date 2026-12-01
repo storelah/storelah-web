@@ -449,7 +449,13 @@ function RowSheet({
       card
       held={editing}
       veiled={changing}
-      over={<ChangeByVoiceLayer recordId={row.id} />}
+      over={
+        <>
+          <ChangeByVoiceLayer recordId={row.id} />
+          {/* What a save says, once: over the dock above the card's dim, the page's own toast stepping aside. */}
+          <FlowToast over />
+        </>
+      }
       testID="row-sheet"
     >
       {editing ? (
@@ -488,8 +494,6 @@ function RowSheet({
           />
         </Animated.View>
       )}
-      {/* What a save says shows over the sheet it lands back on; the page's own toast reads it out. */}
-      <FlowToast announce={false} />
     </DrawerShell>
   );
 }
