@@ -36,6 +36,7 @@ import { db, pool, withTenant, type Tx } from "@/lib/db/client";
 import * as t from "@/lib/db/schema";
 import { serverToday } from "@/lib/money/clock";
 import { findMoneyApp, MONEY_COLUMNS, readFacts } from "@/lib/money/store";
+import { writeRecords } from "@/lib/record-write";
 import { DEFAULT_TEMPLATES } from "@/lib/templates/defaults";
 import { appConfigOf, type TemplateSpec } from "@/lib/templates/spec";
 
@@ -86,11 +87,11 @@ export async function planInRinggit(tx: Tx, tenantId: string, appId: string, tod
       const exact = row === covering && pm === current;
       return { id: row.id, save: exact ? now / 100 : Math.round(payMonth(facts, pm).keepAmount / 100) };
     });
+  // Through the one writer of `records` (record-write.ts), as the money store writes the app's locked rows: a merge
+  // that isn't a person's edit. Only rows read without an amount in this same locked transaction are given one.
+  const who = { tenantId };
   for (const { id, save } of amounts) {
-    await tx
-      .update(t.records)
-      .set({ data: sql`${t.records.data} || ${JSON.stringify({ [MONEY_COLUMNS.plan.save]: save })}::jsonb` })
-      .where(and(eq(t.records.tenantId, tenantId), eq(t.records.id, id), sql`not (${t.records.data} ? ${MONEY_COLUMNS.plan.save})`));
+    await writeRecords(tx, who, { op: "silentPatch", id, values: { [MONEY_COLUMNS.plan.save]: save } });
   }
   // This pay month's row, when the row covering it started in another month and its amount would save another sum
   // this month than its share did (an amount is never more than what's left: values.ts savingsOf).
@@ -101,7 +102,7 @@ export async function planInRinggit(tx: Tx, tenantId: string, appId: string, tod
   if (added && covering) {
     const keep = typeof covering.keep === "number" ? { [MONEY_COLUMNS.plan.keep]: covering.keep } : {};
     const data = { [MONEY_COLUMNS.plan.from]: natural, ...keep, [MONEY_COLUMNS.plan.save]: now / 100 };
-    await tx.insert(t.records).values({ tenantId, collectionId: app.tables.plan, data, source: "app" });
+    await writeRecords(tx, who, { op: "insert", rows: [{ collectionId: app.tables.plan, data, source: "app" }] });
   }
   return amounts.length + (added ? 1 : 0);
 }
