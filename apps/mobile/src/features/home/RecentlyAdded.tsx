@@ -6,23 +6,26 @@
 //
 // A row is two lines, with no badge (round 61: a badge means a reminder, on Notifications). Line 1: the title, and the
 // value at the right in grey ("RM 9.50", "Due 20 Nov, 5 pm"; "Overdue" in the late red, Medium). Line 2, 4 under it:
-// the app's name and how long ago it was added ("To-do · 10 minutes ago"). A tap opens the entry's preview: a
+// the app's name, then Lucide's timer and how long ago it was added ("To-do · ⏲ 10 minutes ago", board v103). Rows are
+// split by hairlines, none over the first (round 79). A tap opens the entry's preview: a
 // template's table opens its row in its drawer over Home, in the app's own look, as the app's own Home page does; any
 // other opens the entry's sheet.
 //
 // What an app lists comes from its own `layout.home` (./recent.ts recentSources), so a new template is listed with no
 // change here. With no app that lists anything, the section draws nothing.
 //
-// Search (board v92, rounds 69 and 70): the heading row ends in a 36 pt round search button; a tap drops a search field
-// down under the heading (200 ms, its height and fade; at once under Reduce Motion) with the keyboard in it, and the list
-// shows every row whose title, value or app holds what is typed (recentMatches), with no paging, or "No results for “…”".
-// Tapped again, the field folds up and is cleared; a capture landing on Home folds it too. The search reads the rows
-// already loaded.
+// Search (board v92, rounds 69, 70 and 75): the heading row ends in a 44 pt round search button, 12 over the list; a tap
+// drops a search field down under the heading (200 ms, its height and fade; at once under Reduce Motion) with the
+// keyboard in it. A quarter second after the typing stops, every table is searched on the server, newest added first
+// (`order=added&q=`, ./recent.ts searchWords; an app whose name holds the words lists every row), and the list shows
+// every match, reading the next pages as its end comes into view; else the empty state, "No matches for “…”", with
+// Clear search, which empties the field and keeps the keyboard in it. Tapped again, the field folds up and is cleared;
+// a capture landing on Home folds it too. With no rows at all the list says "Nothing added yet".
 //
 // A capture tossed into its poster (board v92, round 69) washes its new row as it leads the list (store/recent-wash.ts).
 import { useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "expo-router";
-import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { StyleSheet, TextInput, View } from "react-native";
 import Animated, {
   Easing,
@@ -50,6 +53,7 @@ import { useNow } from "@/lib/now";
 import { useHomeStore } from "@/store/home";
 import { useRecentWash, washAt } from "@/store/recent-wash";
 import { Banner } from "@/ui/Banner";
+import { EmptyState } from "@/ui/EmptyState";
 import { Icon, iconStroke } from "@/ui/Icon";
 import { PressableScale } from "@/ui/Pressable";
 import { Skeleton } from "@/ui/Skeleton";
@@ -58,14 +62,13 @@ import { COLORS, FONTS, LookProvider, lookOf, PLACEHOLDER, useLook, useShelfInk,
 
 import {
   NOTHING_YET,
-  noResultsFor,
+  noMatchesFor,
   RECENT_PAGE,
   RECENTLY_ADDED,
   recentLabel,
-  recentMatches,
-  recentMeta,
   recentRows,
   recentSources,
+  searchWords,
   type RecentRow,
 } from "./recent";
 
@@ -74,10 +77,17 @@ const NO_APPS: App[] = [];
 
 /** The most tables Recently added reads: one read each, a fixed number so the hooks keep their order. */
 export const RECENT_TABLES = 8;
-/** A row (`.rr`): 12 above and below, a hairline over it; line 2 4 under line 1. Its skeleton: 14 above, 12 below. */
-export const RECENT_ROW = { pad: 12, under: 4, gap: 8 };
-/** The search button (`.rr-sbtn`: 36 round, the Home cards' "+" size; a 20 pt glass at 1.25). */
-export const RECENT_SEARCH = { button: 36, glyph: 20 };
+/**
+ * A row (`.rr`): 12 above and below, a hairline over it but the first; line 2 4 under line 1, its timer 14 at stroke 2,
+ * 4 before when (board v103 `.rr-when`). Its skeleton: 14 above, 12 below.
+ */
+export const RECENT_ROW = { pad: 12, under: 4, gap: 8, timer: 14, timerGap: 4 };
+/** The search button (`.rr-sbtn`: 44 round, the profile button's size, round 75; a 20 pt glass at 1.25). */
+export const RECENT_SEARCH = { button: 44, glyph: 20 };
+/** The heading row (`.rr-hrow`): 44 high, 12 over what comes under it (round 76). */
+export const RECENT_HEAD = { height: 44, below: 12 };
+/** How long the typing rests before the tables are searched. */
+export const RECENT_SEARCH_WAIT_MS = 250;
 /** The field (`.rr-find`, `.bsearch.rr-q`): 44 tall, 12 corners, 4 under the heading and 12 over the first row. */
 export const RECENT_FIELD = { height: 44, radius: 12, above: 4, below: 12 };
 /** It drops down or folds up in this long (round 70: 200 ms in, 180 ms out). */
@@ -87,15 +97,21 @@ export const WASH = { share: 0.18, ms: 2_100, hold: 0.4, reducedMs: 1_600 };
 
 /**
  * Every app's newest rows in one list, newest added first: each table's newest added (one page at a time from the
- * server, `order: "added"`, under the table's own key so a save, a tick or an edit shows here at once). `rows` is null
+ * server, `order: "added"`, under the table's own key so a save, a tick or an edit shows here at once), or with `query`
+ * the rows of every table that match it, read the same way. `rows` is null
  * until every table is read; `listed` is whether any app lists anything; `more` whether a table has pages still unread,
  * which `loadMore` reads; `moreFailed` whether a table's next page did not come (it stays so until one does), and
  * `fetching` whether a next page is on its way.
  */
-export function useRecentlyAdded() {
+export function useRecentlyAdded(query = "") {
   const apps = useApps().data?.apps ?? NO_APPS;
   const sources = useMemo(() => apps.flatMap(recentSources).slice(0, RECENT_TABLES), [apps]);
-  const newest = (i: number) => ({ enabled: !!sources[i], order: "added" as const });
+  // While searching, each table is read with the words (none for an app whose name holds them: every row matches).
+  const newest = (i: number) => ({
+    enabled: !!sources[i],
+    order: "added" as const,
+    q: sources[i] ? searchWords(sources[i].app.name, query) : undefined,
+  });
   const queries = [
     useCollectionRows(sources[0]?.table.id ?? "", newest(0)),
     useCollectionRows(sources[1]?.table.id ?? "", newest(1)),
@@ -148,16 +164,19 @@ export function useRecentlyAdded() {
   return { rows, listed: listed > 0, failed, retry, more, loadMore, moreFailed, fetching };
 }
 
-/** One row: a hairline over it, its title and value, then its app and how long ago. */
+/** One row: a hairline over it (none over the first), its title and value, then its app and how long ago. */
 export const RecentLine = memo(function RecentLine({
   row,
   ink,
   onOpen,
+  first = false,
   testID,
 }: {
   row: RecentRow;
   ink: ShelfInk;
   onOpen: (row: RecentRow) => void;
+  /** The list's first row: no hairline over it (board v103). */
+  first?: boolean;
   testID: string;
 }) {
   return (
@@ -167,7 +186,7 @@ export const RecentLine = memo(function RecentLine({
       accessibilityRole="button"
       accessibilityLabel={recentLabel(row)}
       accessibilityHint="Opens it"
-      style={[styles.row, { borderTopColor: ink.line }]}
+      style={[styles.row, first ? styles.firstRow : { borderTopColor: ink.line }]}
       testID={testID}
     >
       <RowWash id={row.id} testID={`${testID}-wash`} />
@@ -187,9 +206,19 @@ export const RecentLine = memo(function RecentLine({
           </Text>
         ) : null}
       </View>
-      <Text variant="meta" style={[styles.meta, { color: ink.ink3 }]} numberOfLines={1} testID={`${testID}-meta`}>
-        {recentMeta(row)}
-      </Text>
+      <View style={styles.meta} testID={`${testID}-meta`}>
+        <Text variant="meta" style={[styles.metaApp, { color: ink.ink3 }]} numberOfLines={1}>
+          {row.ago ? `${row.appName} · ` : row.appName}
+        </Text>
+        {row.ago ? (
+          <View style={styles.when}>
+            <TimerGlyph color={ink.ink3} />
+            <Text variant="meta" style={{ color: ink.ink3 }} numberOfLines={1}>
+              {row.ago}
+            </Text>
+          </View>
+        ) : null}
+      </View>
     </PressableScale>
   );
 });
@@ -238,6 +267,28 @@ function RowWash({ id, testID }: { id: string; testID: string }) {
   );
 }
 
+/** Lucide's timer (ISC), 14 pt at stroke 2 on its 24 grid, before when a row was added (board v103 `I.timer`). */
+function TimerGlyph({ color }: { color: string }) {
+  const size = RECENT_ROW.timer;
+  return (
+    <Svg
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke={color}
+      strokeWidth={2}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      accessible={false}
+      importantForAccessibility="no-hide-descendants"
+    >
+      <Path d="M10 2h4M12 14l3-3" />
+      <Circle cx={12} cy={14} r={8} />
+    </Svg>
+  );
+}
+
 /** Lucide's search, the board's 20 pt glass at 1.25, in `color`. */
 function SearchGlyph({ color }: { color: string }) {
   const size = RECENT_SEARCH.glyph;
@@ -259,12 +310,15 @@ function RecentSearch({
   query,
   onQuery,
   onFolded,
+  inputRef,
   ink,
 }: {
   open: boolean;
   query: string;
   onQuery: (q: string) => void;
   onFolded: () => void;
+  /** The field, so Clear search can keep the keyboard in it. */
+  inputRef: RefObject<TextInput | null>;
   ink: ShelfInk;
 }) {
   const reduced = useReducedMotion();
@@ -301,6 +355,7 @@ function RecentSearch({
       <View style={[styles.field, { backgroundColor: ink.surface }]}>
         <Icon name="search" size={18} tone="ink3" strokeWidth={1.7} />
         <TextInput
+          ref={inputRef}
           value={query}
           onChangeText={onQuery}
           autoFocus
@@ -330,12 +385,12 @@ function RecentSearch({
   );
 }
 
-/** Two rows' bones (`.rr-sk`): a title bar and a value bar, then a meta bar. */
-function RecentBones({ ink, testID }: { ink: ShelfInk; testID: string }) {
+/** Two rows' bones (`.rr-sk`): a title bar and a value bar, then a meta bar; no hairline over the list's first. */
+function RecentBones({ ink, first = false, testID }: { ink: ShelfInk; first?: boolean; testID: string }) {
   return (
     <View testID={testID}>
       {[0, 1].map((i) => (
-        <View key={i} style={[styles.bones, { borderTopColor: ink.line }]}>
+        <View key={i} style={[styles.bones, first && i === 0 ? styles.firstRow : { borderTopColor: ink.line }]}>
           <View style={styles.first}>
             <Skeleton width={150} height={16} radius={6} />
             <Skeleton width={56} height={14} radius={6} style={styles.boneRight} />
@@ -352,34 +407,61 @@ export type RecentlyAddedProps = {
   endSeq?: number;
 };
 
+/** `value` once it has stayed the same `wait` ms; "" at once. */
+function useSettled(value: string, wait: number): string {
+  const [settled, setSettled] = useState(value);
+  useEffect(() => {
+    const t = setTimeout(() => setSettled(value), wait);
+    return () => clearTimeout(t);
+  }, [value, wait]);
+  return value.trim() === "" ? "" : settled;
+}
+
 /** The section on Home, under the shelf's dots. */
 export function RecentlyAdded({ endSeq = 0 }: RecentlyAddedProps) {
   const router = useRouter();
   const ink = useShelfInk();
-  const { rows, listed, failed, retry, more, loadMore, moreFailed, fetching } = useRecentlyAdded();
+  // The search: `open` while the field is down (or dropping), `mounted` while it is drawn (folding up included).
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [searchMounted, setSearchMounted] = useState(false);
+  const [query, setQuery] = useState("");
+  const input = useRef<TextInput>(null);
+  const searched = useSettled(query, RECENT_SEARCH_WAIT_MS).trim();
+  const searching = searched !== "";
+  const { rows, listed, failed, retry, more, loadMore, moreFailed, fetching } = useRecentlyAdded(searched);
   const apps = useApps().data?.apps ?? NO_APPS;
   const [shown, setShown] = useState(RECENT_PAGE);
-  // The end came into view: six more, and the tables' next pages once the loaded rows run out.
+  // The end came into view: six more, and the tables' next pages once the loaded rows run out. A search shows every
+  // match it has, and reads its next pages each time.
   const seen = useRef(endSeq);
+  const [searchEnd, setSearchEnd] = useState(0);
   useEffect(() => {
     if (endSeq === seen.current) return;
     seen.current = endSeq;
     setShown((n) => n + RECENT_PAGE);
+    setSearchEnd((n) => n + 1);
   }, [endSeq]);
   const loaded = rows?.length ?? 0;
-  // Not after a next page failed: each try that ends makes `loadMore` anew, so this would ask again and again (every
+  const visible = searching ? loaded : shown;
+  // Not after a next page failed: each try that ended makes `loadMore` anew, so this would ask again and again (every
   // few seconds offline, back to back on a refusal). Try Again asks once more.
   useEffect(() => {
-    if (rows && more && shown >= loaded && !moreFailed) loadMore();
-  }, [rows, more, shown, loaded, loadMore, moreFailed]);
+    if (!searching && rows && more && shown >= loaded && !moreFailed) loadMore();
+  }, [searching, rows, more, shown, loaded, loadMore, moreFailed]);
+  const asked = useRef(0);
+  useEffect(() => {
+    if (!searching || searchEnd === asked.current) return;
+    asked.current = searchEnd;
+    if (rows && more && !moreFailed) loadMore();
+  }, [searching, searchEnd, rows, more, moreFailed, loadMore]);
   // The next page did not come and every loaded row shows: Try Again where the bones stood, bones again while it asks.
-  const moreStuck = moreFailed && !fetching && !!rows && shown >= rows.length;
+  const moreStuck = moreFailed && !fetching && !!rows && visible >= rows.length;
   // The row whose preview is open in its table's drawer, which draws from its app's bundle.
   const [preview, setPreview] = useState<RecentRow | null>(null);
   const bundle = useAppBundle(preview?.appSlug ?? "");
   const client = useQueryClient();
   // The row last tapped, while its app's bundle is read: a later tap takes over from it.
-  const asked = useRef<RecentRow | null>(null);
+  const tapped = useRef<RecentRow | null>(null);
   const openSheet = useCallback(
     (row: RecentRow) => router.push(LINKS.record(row.appSlug, row.table, row.id)),
     [router],
@@ -387,27 +469,23 @@ export function RecentlyAdded({ endSeq = 0 }: RecentlyAddedProps) {
   const open = useCallback(
     (row: RecentRow) => {
       const app = apps.find((a) => a.slug === row.appSlug);
-      asked.current = app && tableDataOf(app.config)[row.table] ? row : null;
-      if (!asked.current) return openSheet(row);
+      tapped.current = app && tableDataOf(app.config)[row.table] ? row : null;
+      if (!tapped.current) return openSheet(row);
       // The preview opens once the app's bundle is here (the phone's own, else read now). The app not loading opens the
       // entry's own sheet instead, which reads the entry alone, and no preview is left to come up when the app does.
       void client.ensureQueryData(appBundleQuery(row.appSlug)).then(
         () => {
-          if (asked.current === row) setPreview(row);
+          if (tapped.current === row) setPreview(row);
         },
         () => {
-          if (asked.current !== row) return;
-          asked.current = null;
+          if (tapped.current !== row) return;
+          tapped.current = null;
           openSheet(row);
         },
       );
     },
     [apps, client, openSheet],
   );
-  // The search: `open` while the field is down (or dropping), `mounted` while it is drawn (folding up included).
-  const [searchOpen, setSearchOpen] = useState(false);
-  const [searchMounted, setSearchMounted] = useState(false);
-  const [query, setQuery] = useState("");
   const toggleSearch = () => {
     if (searchOpen) {
       setSearchOpen(false);
@@ -416,6 +494,11 @@ export function RecentlyAdded({ endSeq = 0 }: RecentlyAddedProps) {
     }
     setSearchMounted(true);
     setSearchOpen(true);
+  };
+  // Clear search (the no-match state's pill): the field empties and keeps the keyboard.
+  const clearSearch = () => {
+    setQuery("");
+    input.current?.focus();
   };
   // A capture landing on Home folds it at once (board: the landing closes the search).
   const glide = useHomeStore((s) => s.glide?.seq ?? 0);
@@ -427,14 +510,14 @@ export function RecentlyAdded({ endSeq = 0 }: RecentlyAddedProps) {
     setSearchMounted(false);
     setQuery("");
   }, [glide]);
-  const searching = query.trim() !== "";
-  const matches = useMemo(() => (rows && searching ? recentMatches(rows, query) : null), [rows, searching, query]);
   // No app lists anything (none yet, or none that names what it lists): the section draws nothing.
   if (!listed) return <View style={styles.section} testID="home-recent" />;
-  const any = !!rows?.length;
+  // Anything to search; the field, once down, stays whatever its words find.
+  const searchable = (!searching && !!rows?.length) || searchMounted;
+  const list = rows?.slice(0, visible) ?? [];
   return (
     <View style={styles.section} testID="home-recent">
-      <View style={styles.head}>
+      <View style={styles.head} testID="home-recent-head">
         <Text
           variant="sectionHeading"
           style={[styles.heading, { color: ink.ink }]}
@@ -443,7 +526,7 @@ export function RecentlyAdded({ endSeq = 0 }: RecentlyAddedProps) {
         >
           {RECENTLY_ADDED}
         </Text>
-        {any ? (
+        {searchable ? (
           <PressableScale
             onPress={toggleSearch}
             accessibilityRole="button"
@@ -457,12 +540,13 @@ export function RecentlyAdded({ endSeq = 0 }: RecentlyAddedProps) {
           </PressableScale>
         ) : null}
       </View>
-      {any && searchMounted ? (
+      {searchable && searchMounted ? (
         <RecentSearch
           open={searchOpen}
           query={query}
           onQuery={setQuery}
           onFolded={() => setSearchMounted(false)}
+          inputRef={input}
           ink={ink}
         />
       ) : null}
@@ -475,25 +559,18 @@ export function RecentlyAdded({ endSeq = 0 }: RecentlyAddedProps) {
           testID="home-recent-error"
         />
       ) : !rows ? (
-        <RecentBones ink={ink} testID="home-recent-loading" />
-      ) : matches ? (
-        matches.length ? (
-          matches.map((row) => (
-            <RecentLine key={row.id} row={row} ink={ink} onOpen={open} testID={`home-recent-${row.id}`} />
-          ))
-        ) : (
-          <Text
-            variant="body"
-            style={[styles.none, { color: ink.ink3, borderTopColor: ink.line }]}
-            testID="home-recent-no-results"
-          >
-            {noResultsFor(query)}
-          </Text>
-        )
+        <RecentBones ink={ink} first testID="home-recent-loading" />
       ) : rows.length ? (
         <>
-          {rows.slice(0, shown).map((row) => (
-            <RecentLine key={row.id} row={row} ink={ink} onOpen={open} testID={`home-recent-${row.id}`} />
+          {list.map((row, i) => (
+            <RecentLine
+              key={row.id}
+              row={row}
+              ink={ink}
+              onOpen={open}
+              first={i === 0}
+              testID={`home-recent-${row.id}`}
+            />
           ))}
           {moreStuck ? (
             <Banner
@@ -503,18 +580,19 @@ export function RecentlyAdded({ endSeq = 0 }: RecentlyAddedProps) {
               action={{ label: "Try Again", onPress: loadMore }}
               testID="home-recent-more-error"
             />
-          ) : shown < rows.length || more ? (
+          ) : visible < rows.length || more ? (
             <RecentBones ink={ink} testID="home-recent-more" />
           ) : null}
         </>
+      ) : searching ? (
+        <EmptyState
+          title={noMatchesFor(searched)}
+          action={{ label: "Clear search", onPress: clearSearch, plus: false }}
+          place="list"
+          testID="home-recent-no-results"
+        />
       ) : (
-        <Text
-          variant="body"
-          style={[styles.none, { color: ink.ink3, borderTopColor: ink.line }]}
-          testID="home-recent-none"
-        >
-          {NOTHING_YET}
-        </Text>
+        <EmptyState title={NOTHING_YET} place="list" testID="home-recent-none" />
       )}
       {preview && bundle.data ? (
         <LookProvider look={lookOf(bundle.data.app.templateSlug)}>
@@ -533,10 +611,17 @@ export function RecentlyAdded({ endSeq = 0 }: RecentlyAddedProps) {
 const styles = StyleSheet.create({
   // `.shf-rc`: 6 under the dots, the page's 20 gutter (the page's own foot clears the dock).
   section: { paddingTop: 6, paddingHorizontal: 20 },
-  // `.rr-hrow` (round 70): the heading, then the search button on the right, 44 high.
-  head: { minHeight: 44, flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 12 },
+  // `.rr-hrow` (rounds 70 and 76): the heading, then the search button on the right, 44 high, 12 over the list.
+  head: {
+    minHeight: RECENT_HEAD.height,
+    paddingBottom: RECENT_HEAD.below,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 12,
+  },
   heading: { flexShrink: 1 },
-  // `.rr-sbtn`: 36 round on the soft grey (ink while the field is down); its target reaches 44.
+  // `.rr-sbtn`: 44 round on the soft grey (ink while the field is down).
   searchButton: {
     width: RECENT_SEARCH.button,
     height: RECENT_SEARCH.button,
@@ -544,7 +629,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-  // `.rr-find`: clips while it moves; 4 under the heading, 12 over the first row.
+  // `.rr-find`: clips while it moves; 4 under the heading row's 12, 12 over the first row.
   find: { overflow: "hidden", paddingTop: RECENT_FIELD.above },
   field: {
     height: RECENT_FIELD.height,
@@ -567,6 +652,8 @@ const styles = StyleSheet.create({
   },
   // `.rr`: 12 above and below, a hairline over it.
   row: { paddingVertical: RECENT_ROW.pad, borderTopWidth: 1 },
+  // `#recent-home > .rr:first-child` (board v103): no line over the list's first row.
+  firstRow: { borderTopWidth: 0 },
   // `.spot::after`: behind the row's words, the row's own box.
   wash: { ...StyleSheet.absoluteFill },
   // `.rr-1`: the title, then the value at the right, 8 apart.
@@ -575,11 +662,11 @@ const styles = StyleSheet.create({
   right: { flexShrink: 0 },
   // `.rr-v.late`: Medium, in the late red.
   late: { fontFamily: FONTS.medium },
-  // `.rr-2`: 4 under line 1.
-  meta: { marginTop: RECENT_ROW.under },
+  // `.rr-2`: 4 under line 1: the app's name and " · ", then `.rr-when`, the timer 4 before when.
+  meta: { marginTop: RECENT_ROW.under, flexDirection: "row", alignItems: "center", minWidth: 0 },
+  metaApp: { flexShrink: 1 },
+  when: { flexDirection: "row", alignItems: "center", gap: RECENT_ROW.timerGap, flexShrink: 0 },
   // `.rr-sk`: 14 above, 12 below, 8 between its lines.
   bones: { gap: 8, paddingTop: 14, paddingBottom: 12, borderTopWidth: 1 },
   boneRight: { marginLeft: "auto" },
-  // `.rr-none`.
-  none: { paddingVertical: 14, borderTopWidth: 1 },
 });

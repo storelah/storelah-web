@@ -1,6 +1,6 @@
 // Home's first page, the Shelf, where Home opens (the Templates board's v88: appsGrid, rounds 47 to 67): one white page,
-// top to bottom the storelah wordmark with the profile button on its row, a hairline, the reminders line, the shelf of posters with
-// its dots, and Recently added. The dock stays over its foot.
+// top to bottom the storelah wordmark with the profile button on its row, the reminders line 22 under it (no hairline
+// since board v103), the shelf of posters with its dots, and Recently added. The dock stays over its foot.
 //
 // The reminders line is ./RemindersLine.tsx's ("You have 6 new reminders today", opening Notifications on Today); the
 // profile button, which opens Settings, is ./ProfileButton.tsx's (founder, 30 Nov: it replaces Ask AI); the shelf is ./Shelf.tsx's, one poster per app in the person's order and the Templates tile
@@ -31,7 +31,7 @@ import { useSession } from "@/lib/auth/session";
 import { LINKS } from "@/lib/links";
 import { Banner } from "@/ui/Banner";
 import { Wordmark } from "@/ui/BrandMarks";
-import { LookProvider, lookOf, useShelfInk } from "@/ui/tokens";
+import { LookProvider, lookOf } from "@/ui/tokens";
 
 import { HOME_HEAD, SHELF, WORDMARK } from "./layout";
 import { ProfileButton } from "./ProfileButton";
@@ -74,7 +74,6 @@ export function AppsPage({ endSeq = 0 }: AppsPageProps) {
   // One read feeds the reminders line's failure and the posters' figures: failed, the page says so once, and the posters keep their names.
   const failed = isError && !data;
   const items = useUpNext();
-  const ink = useShelfInk();
   // A poster's add: the add form on the app's table, over Home. The form draws from the app's tables, so the page reads
   // each app's bundle that has an add and the button waits for it; the drawer opens once, as the form, in the app's look.
   const [adding, setAdding] = useState<{ slug: string; table: string } | null>(null);
@@ -138,8 +137,6 @@ export function AppsPage({ endSeq = 0 }: AppsPageProps) {
           </View>
           <ProfileButton />
         </View>
-        {/* `.hhead::after`: a hairline across the gutters, 14 under the row. */}
-        <View style={[styles.hairline, { backgroundColor: ink.line }]} testID="home-head-line" />
       </View>
       {session === "readOnly" ? (
         <View style={styles.notice}>
@@ -190,8 +187,6 @@ const styles = StyleSheet.create({
   // `.hhead`: 4 in at the top, the page's 20 gutter; its one row as tall as the 44 pt profile button, the wordmark at the left.
   head: { paddingHorizontal: SHELF.gutter },
   headRow: { flexDirection: "row", alignItems: "flex-start", justifyContent: "space-between", gap: 12 },
-  // 14 under the row (the head's 2 gap and the line's 12), 1 high.
-  hairline: { height: 1, marginTop: 14 },
   // `.site.wm`: the Large Title's 41 pt line 2 under the row's top, the wordmark 4.26 under the line's top.
   wordmark: {
     alignSelf: "flex-start",
@@ -201,6 +196,6 @@ const styles = StyleSheet.create({
     marginBottom: HOME_HEAD.arrow - HOME_HEAD.titleTop - WORDMARK.line,
   },
   notice: { paddingHorizontal: SHELF.gutter, paddingBottom: 6 },
-  // `.dofirst.wv`: 18 under the hairline (the head's 16 foot and its 2 gap), in the page's 20 gutter.
-  reminders: { marginTop: 18, paddingHorizontal: SHELF.gutter },
+  // `.dofirst.wv`: 22 under the row (board v103, round 79: `.hhead`'s 22 foot, no hairline), in the page's 20 gutter.
+  reminders: { marginTop: 22, paddingHorizontal: SHELF.gutter },
 });

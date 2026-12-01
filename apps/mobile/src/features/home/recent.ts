@@ -17,7 +17,8 @@ type Table = App["collections"][number];
 /** How many rows Home shows first, and how many more each time the list's end comes into view (round 53). */
 export const RECENT_PAGE = 6;
 export const RECENTLY_ADDED = "Recently added";
-export const NOTHING_YET = "Nothing yet";
+/** The list with no rows at all (board v103 `esBox`, rounds 75b and 77). */
+export const NOTHING_YET = "Nothing added yet";
 
 /** A table Recently added reads, and how its rows read: the title's field and what stands on the right. */
 export type RecentSource = {
@@ -112,22 +113,21 @@ export function recentRows(
     });
 }
 
-/** A row's second line: its app's name, then how long ago it was added ("To-do · 10 minutes ago"). */
-export const recentMeta = (row: RecentRow): string => [row.appName, row.ago].filter(Boolean).join(" · ");
-
 /** What VoiceOver reads for a row: its title, its value, its app and how long ago it was added. */
 export const recentLabel = (row: RecentRow): string =>
   [row.title, row.right, row.appName, row.ago].filter(Boolean).join(", ");
 
 /**
- * Recently added's search (board v92, rounds 69 and 70): the rows whose title, value or app's name hold `query`, in any
- * case, all of them (no paging); every row while the query is empty or only spaces.
+ * Recently added's search (board v92, rounds 69 and 70; every row since board v103): what a table of `appName` is read
+ * with while `query` is typed. The server looks through every row of the table for the words, in the words Data shows
+ * (`GET /api/collections/:id/rows?order=added&q=`); an app whose name holds the words has every row matching, so its
+ * tables are read whole (undefined). Undefined too while the query is empty or only spaces.
  */
-export function recentMatches(rows: readonly RecentRow[], query: string): RecentRow[] {
-  const q = query.trim().toLowerCase();
-  if (!q) return [...rows];
-  return rows.filter((r) => [r.title, r.right, r.appName].filter(Boolean).join(" ").toLowerCase().includes(q));
+export function searchWords(appName: string, query: string): string | undefined {
+  const q = query.trim();
+  if (!q) return undefined;
+  return appName.toLowerCase().includes(q.toLowerCase()) ? undefined : q;
 }
 
-/** What the search says when nothing matches: "No results for “kopi”". */
-export const noResultsFor = (query: string): string => `No results for “${query.trim()}”`;
+/** What the search says when nothing matches: "No matches for “kopi”" (board v103 `esBox`). */
+export const noMatchesFor = (query: string): string => `No matches for “${query.trim()}”`;

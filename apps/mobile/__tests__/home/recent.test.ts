@@ -2,12 +2,10 @@
 // a row's second line in words ("To-do · 10 minutes ago"), "Overdue" marked late, and a table with pages still unread
 // holding back the older rows of the others, so the list never skips one.
 import {
-  noResultsFor,
+  noMatchesFor,
   recentLabel,
-  recentMatches,
-  recentMeta,
   recentRows,
-  type RecentRow,
+  searchWords,
   type RecentSource,
 } from "@/features/home/recent";
 
@@ -39,7 +37,11 @@ describe("Recently added's rows", () => {
       NOW,
     );
     expect(rows.map((r) => r.id)).toEqual(["a", "c", "b"]);
-    expect(rows.map(recentMeta)).toEqual(["To-do · 10 minutes ago", "Expenses · 20 minutes ago", "To-do · Yesterday"]);
+    expect(rows.map((r) => `${r.appName} · ${r.ago}`)).toEqual([
+      "To-do · 10 minutes ago",
+      "Expenses · 20 minutes ago",
+      "To-do · Yesterday",
+    ]);
     expect(rows.map((r) => r.late)).toEqual([false, false, true]);
     expect(recentLabel(rows[1])).toBe("c, RM 6.70, Expenses, 20 minutes ago");
     expect(recentLabel(rows[0])).toBe("a, To-do, 10 minutes ago");
@@ -61,38 +63,22 @@ describe("Recently added's rows", () => {
   });
 });
 
-// Board v92, rounds 69 and 70: the search filters every row as it is typed, by its title, value and app.
+// Board v103 (H9): the search looks through every row of every table on the server, by the words Data shows; an app
+// whose name holds the words lists every row of its tables.
 describe("Recently added's search", () => {
-  const r = (id: string, title: string, right: string, appName: string): RecentRow => ({
-    id,
-    appSlug: appName.toLowerCase(),
-    appName,
-    table: "t",
-    title,
-    right,
-    late: false,
-    ago: "10 minutes ago",
-  });
-  const rows = [
-    r("1", "Chicken rice", "RM 6.70", "Expenses"),
-    r("2", "Call the dentist", "Due today, 4 pm", "To-do"),
-    r("3", "Teh tarik", "RM 2.80", "Expenses"),
-  ];
-
-  it("keeps every row for an empty or blank query", () => {
-    expect(recentMatches(rows, "")).toEqual(rows);
-    expect(recentMatches(rows, "   ")).toEqual(rows);
+  it("reads nothing narrowed for an empty or blank query", () => {
+    expect(searchWords("To-do", "")).toBeUndefined();
+    expect(searchWords("To-do", "   ")).toBeUndefined();
   });
 
-  it("matches the title, the value or the app's name, in any case, and shows every match", () => {
-    expect(recentMatches(rows, "DENTIST").map((x) => x.id)).toEqual(["2"]);
-    expect(recentMatches(rows, "rm 2").map((x) => x.id)).toEqual(["3"]);
-    expect(recentMatches(rows, " expenses ").map((x) => x.id)).toEqual(["1", "3"]);
-    expect(recentMatches(rows, "4 pm").map((x) => x.id)).toEqual(["2"]);
+  it("searches a table for the words, trimmed, unless its app's name holds them, in any case", () => {
+    expect(searchWords("To-do", " dentist ")).toBe("dentist");
+    expect(searchWords("Expenses", " EXPENSES ")).toBeUndefined();
+    expect(searchWords("Expenses", "pens")).toBeUndefined();
+    expect(searchWords("To-do", "pens")).toBe("pens");
   });
 
-  it("finds nothing and says so with what was typed", () => {
-    expect(recentMatches(rows, "kopi")).toEqual([]);
-    expect(noResultsFor(" kopi ")).toBe("No results for “kopi”");
+  it("says what was typed when nothing matches", () => {
+    expect(noMatchesFor(" kopi ")).toBe("No matches for “kopi”");
   });
 });
