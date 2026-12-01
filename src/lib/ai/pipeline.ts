@@ -31,16 +31,18 @@
  * entry in the last table it was routed to.
  */
 import { Type } from "@sinclair/typebox";
-import { and, asc, desc, eq, gt, inArray, isNotNull, lt, ne, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gt, inArray, isNotNull, lt, ne, or, sql } from "drizzle-orm";
 import { withTenant, type Tx } from "@/lib/db/client";
 import * as t from "@/lib/db/schema";
 import { env } from "@/lib/env";
 import { listCollectionsCached } from "@/lib/apps";
 import { isBlankRecord, validateRecord } from "@/lib/registry/validate";
 import { captureRowEntries } from "@storelah/shared/location";
+import { rowName } from "@storelah/shared/capture/held-places";
 import { editedRows } from "@/lib/form-entry";
 import { limitErrorMessage, TableFullError, tableRoomError } from "@/lib/record-limits";
 import { writeRecords, writeRefusal } from "@/lib/record-write";
+import { changeRecordIn } from "@/lib/record-change";
 import { captureConfig } from "@/lib/ingest/config";
 import { parseValues } from "@/lib/ingest/parse";
 import { captureScopes, fillability, fuseRoute, habitDisagrees, asksWithoutValue, namesSubject, nothingToRecord, onlyNamesPlace, routeOutcome, subjectGate, subjectWords, thinEntry, withoutProformOnes, type TableScore } from "@/lib/ingest/plan";
@@ -73,8 +75,10 @@ import {
 import { lastTable, rememberLastTable } from "@/lib/ingest/schema-cache";
 import type { ParsedValues } from "@/lib/ingest/types";
 import { putObject } from "@/lib/storage/s3";
-import { CHECK_AMOUNTS, EDIT_REFUSED, ONLY_PLACE_ERROR, repeatsQuestion, UNFILLED_PREFIX, type Unfilled } from "@/lib/held-reason";
+import { CHANGE_LOCKED, CHANGE_REFUSED, CHECK_AMOUNTS, EDIT_REFUSED, NO_PLACE_ERROR, ONLY_PLACE_ERROR, repeatsQuestion, UNFILLED_PREFIX, type ChangedEntry, type ChangeRefusal, type Unfilled } from "@/lib/held-reason";
+import { CHANGE_HISTORY_DAYS, CHANGE_HISTORY_MAX, CHANGE_LOOKUP_DAYS, changeable, changedValues, changeRequest, doneKeys, PICK_MAX, PICK_PER_TABLE, pickedEntry, pickRequest, type EntryCandidate } from "@/lib/ingest/change";
 import { repeatsAlready } from "@/lib/money/repeats";
+import { modelFields } from "@/lib/money/store";
 import { STT_FAILED_MESSAGE, SttFailedError, sttUsesVocabulary, transcribe, type Transcription } from "./asr";
 import { stripVocabularyEcho } from "@/lib/ingest/vocab-echo";
 import { keytermWaitMs, peekKeyterms, RECENT_PER_TABLE, refreshKeyterms, termsFromSchema, type KeytermRecord, type KeytermTable } from "@/lib/ingest/keyterms";
@@ -173,6 +177,18 @@ export type CaptureInput = {
    * of them fit (captureScopes). An app that no longer exists is ignored.
    */
   appId?: string;
+  /**
+   * The entry this capture changes (a preview's "Change by voice"): nothing is routed or added; CHANGE reads the new
+   * values and the speech writer applies them (changeEntry). An entry that is gone, or not the tenant's, fails in words.
+   */
+  recordId?: string;
+  /**
+   * The client makes a spoken change the dock mic hears, and shows it with Undo (captures.may_change: the phone's
+   * `x-capture-version`, contracts.ts CHANGES_SINCE). Without it (the web dock, an older phone build, an AI client) a
+   * change is refused in words and nothing is written (EDIT_REFUSED), as before round 76. A preview's change
+   * (`recordId`) comes only from a build that has it.
+   */
+  mayChange?: boolean;
   /**
    * A voice capture's transcript from an earlier attempt of the same job (saved on the row as soon as speech-to-text
    * answered): used as is, so a retry after a later step failed does not pay for speech-to-text again.
@@ -424,6 +440,20 @@ async function extractEntries(transcript: string, collection: Pick<ExtractTable,
   return { entries: value.entries, ms: Date.now() - started, attempts };
 }
 
+/** CHANGE for one entry: only the fields the words ask to change (src/lib/ingest/change.ts changeRequest). */
+async function readChange(transcript: string, table: ExtractTable, values: Record<string, unknown>, said: readonly string[], now: string, locale: TenantLocale): Promise<{ changes: Record<string, unknown> }> {
+  const req = changeRequest(table, values, said, transcript, now, locale);
+  const { value } = await withUsageStep("change", () => generateValidatedJson<{ changes: Record<string, unknown> }>({ model: extractModel(), system: req.system, prompt: req.prompt, schema: req.schema, temperature: 0 }), "ingest");
+  return value;
+}
+
+/** PICK: the keys of the candidates the words are about (src/lib/ingest/change.ts pickRequest). */
+async function pickEntries(transcript: string, candidates: readonly EntryCandidate[]): Promise<{ matches: string[] }> {
+  const req = pickRequest(candidates, transcript);
+  const { value } = await withUsageStep("pick", () => generateValidatedJson<{ matches: string[] }>({ model: extractModel(), system: req.system, prompt: req.prompt, schema: req.schema, temperature: 0 }), "ingest");
+  return value;
+}
+
 /**
  * The model calls a capture makes and the field-context writer, in one place so a test can stand in for them
  * (agent/tests/capture-extract.test.ts): DECIDE's answers, EXTRACT's reading, ensureFieldContexts, and whether Money in
@@ -432,6 +462,8 @@ async function extractEntries(transcript: string, collection: Pick<ExtractTable,
 export const captureModels = {
   decide: answerQuestions,
   extract: extractEntries,
+  change: readChange,
+  pick: pickEntries,
   fieldContexts: (tenantId: string, collectionId: string) => ensureFieldContexts(tenantId, collectionId),
   sameIncome: askSameIncome,
 };
@@ -657,6 +689,8 @@ async function runCaptureInner(input: CaptureInput): Promise<CaptureResult> {
 
   if (sttFailed) return { capture: await finish(draft, { ...base(), status: "failed", decision: { stt: sttInfo }, error: STT_FAILED_MESSAGE }) };
   if (!transcript) return { capture: await finish(draft, { ...base(), status: "failed", ...(sttInfo ? { decision: { stt: sttInfo } } : {}), error: "Nothing was heard." }) };
+  // A preview's "Change by voice": the entry is known, so nothing is routed or added (changeEntry).
+  if (input.recordId) return changeEntry({ input, draft, transcript, all, base, decision: { ...(sttInfo ? { stt: sttInfo } : {}), ...(language ? { language } : {}) } }, input.recordId);
   if (collections.length === 0) return { capture: await finish(draft, { ...base(), status: "failed", error: "No app to save into yet." }) };
 
   // MEMORY: the person's past entries that read like this one (pg_trgm), awaited with the rows above for at most
@@ -838,11 +872,21 @@ async function runCaptureInner(input: CaptureInput): Promise<CaptureResult> {
     }
   };
 
-  // The mic only adds: an entry that means to change, tick off or delete something already saved writes nothing and is
-  // not held, whatever table won (held-reason.ts EDIT_REFUSED). A person changes an entry by opening it.
+  // A change to something already saved (round 76; founder, 1 Dec): nothing is added. The entry is found among the
+  // person's recent ones (findEntry: the tables DECIDE ranked first and the entries sharing the words, PICK choosing,
+  // the newest of several), then CHANGE changes its values as a preview's mic does (changeEntry). Values only: done and
+  // delete are refused in words. Nothing found: refused in words, nothing written.
   if (decision.editIntent >= cfg.editRefuseAt) {
-    decisionJson.editRefused = { p: Math.round(decision.editIntent * 100) / 100 };
-    return { capture: await finish(draft, { ...base(), status: "failed", decision: decisionJson, confidence: decision.targetConfidence, error: EDIT_REFUSED }) };
+    // An AI client's log_entry still only adds (it has update_entry), and so does a client that can't show a change
+    // with its Undo (the web dock, an older phone build): refused in words, nothing written, as before.
+    if (input.source || !input.mayChange) {
+      decisionJson.editRefused = { p: Math.round(decision.editIntent * 100) / 100 };
+      return { capture: await finish(draft, { ...base(), status: "failed", decision: decisionJson, confidence: decision.targetConfidence, error: EDIT_REFUSED }) };
+    }
+    decisionJson.changeIntent = { p: Math.round(decision.editIntent * 100) / 100 };
+    const found = await findEntry(input.tenantId, transcript, all, decision.scores.slice(0, 2).map((x) => apps.flatMap((a) => a.tables).find((tb) => tb.key === x.tableKey)?.col.id).filter((id): id is string => !!id), span);
+    if (!found) return { capture: await finish(draft, { ...base(), status: "failed", decision: { ...decisionJson, changeRefused: { reason: "notFound" } }, confidence: decision.targetConfidence, error: CHANGE_REFUSED.notFound }) };
+    return changeEntry({ input, draft, transcript, all, base, decision: decisionJson }, found.id, found);
   }
 
   // Held for confirmation (the record button opens a drawer to settle it by voice): "none of these" won but it is
@@ -896,7 +940,9 @@ async function runCaptureInner(input: CaptureInput): Promise<CaptureResult> {
       // under the gate or gated (names nothing, too thin), keeps the entry for the person to settle.
       if (!decision.target && first.reading.read && !rows.some((r) => saysSomething(target.fields, r))) {
         decisionJson.nothingToSave = { collectionId: target.id, extractPath: first.path };
-        return { capture: await finish(draft, { ...base(), status: "failed", decision: decisionJson, confidence: decision.targetConfidence, error: "This did not match any of your apps." }) };
+        // Words that fit none of the person's apps: the phone asks where they go (held-reason.ts `no_place`).
+        decisionJson.noPlace = true;
+        return { capture: await finish(draft, { ...base(), status: "failed", decision: decisionJson, confidence: decision.targetConfidence, error: NO_PLACE_ERROR }) };
       }
       decisionJson.suggestions = suggestions;
       decisionJson.extractPath = first.path;
@@ -927,13 +973,16 @@ async function runCaptureInner(input: CaptureInput): Promise<CaptureResult> {
       const capture = await finish(draft, first.reading.read || !decision.target ? held : { ...held, ...unreadHold(decisionJson) });
       return { capture, collection: ctxOf(target) };
     }
+    // Words that fit none of the person's apps (`no_place`: the phone asks where they go), unless they only named an app
+    // (ONLY_PLACE_ERROR) or give nothing to record at all ("uh", chit-chat: plan.ts nothingToRecord).
+    if (!placeOnly && !nothingToRecord(transcript, parsed) && !asksWithoutValue(transcript, parsed)) decisionJson.noPlace = true;
     return {
       capture: await finish(draft, {
         ...base(),
         status: "failed",
         decision: decisionJson,
         confidence: decision.targetConfidence,
-        error: placeOnly ? ONLY_PLACE_ERROR : "This did not match any of your apps.",
+        error: placeOnly ? ONLY_PLACE_ERROR : NO_PLACE_ERROR,
       }),
     };
   }
@@ -1004,6 +1053,186 @@ function unfilled(decision: Record<string, unknown>, why: Unfilled, detail: stri
   return { status: "needs_confirmation" as const, decision: { ...decision, unfilled: why }, error: `${UNFILLED_PREFIX} ${detail}` };
 }
 
+/** What changeEntry needs of the capture it runs in: its input, its draft, what was said, every table, its row's base. */
+type ChangeCtx = {
+  input: CaptureInput;
+  draft: Draft;
+  transcript: string;
+  all: CollectionCtx[];
+  base: () => { tenantId: string; kind: CaptureInput["kind"]; mediaKey: string | null; transcript: string; collectionId: null };
+  decision: Record<string, unknown>;
+};
+
+/** An entry as the change path reads it. */
+type EntryRow = { id: string; collectionId: string; data: Record<string, unknown>; source: string; createdAt: Date };
+
+/**
+ * Changes one entry's values by voice (round 76; founder, 1 Dec): a preview's "Change by voice" (the capture carries
+ * the entry) or the dock mic hearing a change (findEntry found it). CHANGE reads only the fields to change from the
+ * words, given the entry's values and what was said about it in the last CHANGE_HISTORY_DAYS (its own captures:
+ * context, never values). Values only (src/lib/ingest/change.ts changeable): a change that asks for nothing they hold
+ * (done, delete, a move) is refused in words. A new number the words never said is held back, never rewritten. The
+ * write goes through changeRecord as "speech", so an app's own row is refused by the write policy. A locked table's
+ * row (Expenses' commitments, the plan) is never changed here: the capture ends `change_locked` with the values it
+ * would have, and the phone opens that number's own Change step with them filled in.
+ *
+ * The capture ends `saved` with `decision.changed` (before and after, the changed fields only) and `record_id`, and no
+ * collection_id or record_ids: memory, habits, calibration, the last-table guess and the double-tap check read only
+ * captures with a table, so a change never teaches them that its words were an entry. Undo is the phone's PATCH of
+ * `before`.
+ */
+async function changeEntry(c: ChangeCtx, recordId: string, known?: EntryRow): Promise<CaptureResult> {
+  const { input, draft, transcript } = c;
+  if (!known) draft.report("understanding");
+  // The entry's app owns the capture once it is known (app_id), so deleting that app takes the capture, its words and
+  // its values before and after with it (apps.ts deleteApp: a capture with no table is its app_id's).
+  const owner: { appId?: string } = {};
+  const end = async (fields: Partial<typeof t.captures.$inferInsert>, change?: InTxChange) => ({
+    capture: await finish(draft, { ...c.base(), recordId, ...(owner.appId ? { appId: owner.appId } : {}), ...fields } as Omit<typeof t.captures.$inferInsert, "timings">, undefined, change),
+  });
+  const refused = (reason: ChangeRefusal, extra: Record<string, unknown> = {}) => ({
+    status: "failed" as const,
+    decision: { ...c.decision, ...extra, changeRefused: { reason } },
+    error: CHANGE_REFUSED[reason],
+    confidence: 0,
+  });
+  const refuse = (reason: ChangeRefusal, extra: Record<string, unknown> = {}) => end(refused(reason, extra));
+  const read = await withTenant(input.tenantId, async (tx) => {
+    const [row] = known
+      ? [known]
+      : await tx
+          .select({ id: t.records.id, collectionId: t.records.collectionId, data: t.records.data, source: t.records.source, createdAt: t.records.createdAt })
+          .from(t.records)
+          .where(and(eq(t.records.tenantId, input.tenantId), eq(t.records.id, recordId)))
+          .limit(1);
+    if (!row) return null;
+    // What was said about this entry lately: the capture that saved it and earlier changes to it, oldest first.
+    const said = await tx
+      .select({ transcript: t.captures.transcript })
+      .from(t.captures)
+      .where(
+        and(
+          eq(t.captures.tenantId, input.tenantId),
+          or(sql`${recordId}::uuid = any(${t.captures.recordIds})`, eq(t.captures.recordId, recordId)),
+          gt(t.captures.createdAt, sql`now() - make_interval(days => ${CHANGE_HISTORY_DAYS})`),
+          ...(input.captureId ? [ne(t.captures.id, input.captureId)] : []),
+        ),
+      )
+      .orderBy(desc(t.captures.createdAt))
+      .limit(CHANGE_HISTORY_MAX);
+    // Its app's cards: the fields that say it is done (doneKeys) are never changed by voice.
+    const app = c.all.find((x) => x.id === row.collectionId)?.app.id;
+    const cards = app ? await tx.select({ config: t.components.config }).from(t.components).where(and(eq(t.components.tenantId, input.tenantId), eq(t.components.appId, app))) : [];
+    return { row, said: said.map((x) => x.transcript.trim()).filter(Boolean).reverse(), cards };
+  });
+  const col = read ? c.all.find((x) => x.id === read.row.collectionId) : undefined;
+  if (!read || !col) return refuse("gone");
+  owner.appId = col.app.id;
+  const entry = read.row.data as Record<string, unknown>;
+  const where = { table: col.label, app: col.app.name };
+  const locale = await tenantLocale(input.tenantId);
+  const clock = clockAt(ENTRY_TZ, input.recordedAt);
+  const withContext = await withContexts(col, (id) => captureModels.fieldContexts(input.tenantId, id), FIELD_CONTEXT_WAIT_MS);
+  // Values only, and never an upgraded Plan's old percent (`keep`): a change of the plan sets its amount (`save`). Never
+  // what says it is done either, whatever its type (an Upcoming card's status select, a to-do's done-at).
+  const shown = new Set(modelFields(col).map((f) => f.key));
+  const done = doneKeys(read.cards, col.app.config, col.key);
+  const table = { ...withContext, fields: withContext.fields.filter((f) => changeable(f) && shown.has(f.key) && !done.has(f.key)) };
+  const c0 = Date.now();
+  const { changes } = await captureModels.change(transcript, table, entry, read.said, clock.now, locale);
+  draft.timings.change = Date.now() - c0;
+  const parseCtx = { ...clock, timeZone: ENTRY_TZ, currency: locale.currency, locale: locale.locale };
+  const parsed = withoutProformOnes(transcript, parseValues(transcript, parseCtx));
+  // Found by its words (the dock mic): a number the entry holds already pointed at it, and is no new value.
+  const { before, after, unsaid } = changedValues(table.fields, entry, changes ?? {}, transcript, parsed, !!known);
+  const decision = { ...c.decision, changeOf: { recordId, collectionId: col.id, fields: Object.keys(after) } };
+  if (Object.keys(after).length === 0) return refuse("valuesOnly", decision);
+  if (unsaid.length) return refuse("unsaid", { ...decision, numberCheck: { kinds: ["unsaid"], held: true } });
+  const changed: ChangedEntry = { recordId, name: rowName(col.fields, entry), collectionId: col.id, table: col.label, app: col.app.name, appSlug: col.app.slug, before, after, applied: false };
+  // A locked table's row: proposed, never written here (the phone opens its Change step, filled in).
+  if (col.writePolicy === "locked") return end({ status: "failed", decision: { ...decision, changed }, error: CHANGE_LOCKED });
+  draft.report("saving", where);
+  // The entry's change and the capture's final row in one transaction (finish's): a failure between them leaves
+  // neither, so a retried job finds the entry as it was and reads the same `before` again (the Undo's only copy). A
+  // refusal (the write policy, the table's rules) writes nothing and says why in fixed words, never the validator's.
+  return end(
+    { status: "saved", decision: { ...decision, changed: { ...changed, applied: true } }, confidence: 1 },
+    {
+      write: async (tx) => {
+        const done = await changeRecordIn(tx, input.tenantId, recordId, after, SPEECH.actor);
+        if (!done) return refused("gone", decision);
+        if (!done.ok) return refused("policy" in done ? "policy" : "invalid", decision);
+        // As it was written (validation may store a value its own way).
+        const [now] = await tx.select({ data: t.records.data }).from(t.records).where(and(eq(t.records.tenantId, input.tenantId), eq(t.records.id, recordId))).limit(1);
+        const stored = (now?.data ?? {}) as Record<string, unknown>;
+        const written = Object.fromEntries(Object.keys(after).map((k) => [k, stored[k] ?? after[k]]));
+        return { decision: { ...decision, changed: { ...changed, after: written, applied: true } } };
+      },
+      // The guard refused it in the database (a limit, a negative): rolled back, and said in the same fixed words.
+      refused: () => refused("invalid", decision),
+    },
+  );
+}
+
+/**
+ * A write finish() makes in its own transaction, before the capture's row: the row's fields it returns go over the
+ * given ones (a refusal's, when the write was refused). A guard's refusal thrown there (a limit) rolls both back, and
+ * the capture ends with `refused`'s fields instead.
+ */
+type InTxChange = {
+  write: (tx: Tx) => Promise<Partial<typeof t.captures.$inferInsert>>;
+  refused: (message: string) => Partial<typeof t.captures.$inferInsert>;
+};
+
+/**
+ * The entry a change heard by the dock mic is about: among the newest entries (CHANGE_LOOKUP_DAYS) of the tables
+ * DECIDE ranked first (`top`) and the entries of any table sharing the words (PICK_MAX of them at most), and the newest
+ * PICK_PER_TABLE rows of every locked table whatever their age or words, PICK chooses; only an entry from that list is
+ * taken, the newest when several match (founder, 1 Dec). Null when none matches.
+ *
+ * DECIDE never ranks a locked table (captureScopes: the mic never adds to one), and a commitment or the plan is set
+ * once and changed later in other words than it was saved in ("my house payment" for Rent), so neither the ranking nor
+ * the words would find it: a change aimed at a locked number is offered its rows, and ends in that number's Change step
+ * (changeEntry: `change_locked`). They come after the others, never in their place.
+ */
+async function findEntry(tenantId: string, transcript: string, all: CollectionCtx[], top: string[], span: string): Promise<EntryRow | null> {
+  const words = subjectWords(span).filter((w) => w.length >= 3).slice(0, 6);
+  const tables = all.map((x) => x.id);
+  if (!tables.length) return null;
+  const locked = all.filter((x) => x.writePolicy === "locked").map((x) => x.id);
+  const { open, fixed } = await withTenant(tenantId, async (tx) => {
+    const cols = { id: t.records.id, collectionId: t.records.collectionId, data: t.records.data, source: t.records.source, createdAt: t.records.createdAt };
+    const recent = sql`${t.records.createdAt} > now() - make_interval(days => ${CHANGE_LOOKUP_DAYS})`;
+    const newest = top.length
+      ? await tx.select(cols).from(t.records).where(and(eq(t.records.tenantId, tenantId), inArray(t.records.collectionId, top), recent)).orderBy(desc(t.records.createdAt)).limit(PICK_PER_TABLE * top.length)
+      : [];
+    const like = words.map((w) => sql`${t.records.data}::text ilike ${`%${w.replace(/[%_\\]/g, (ch) => `\\${ch}`)}%`}`);
+    const said = like.length
+      ? await tx
+          .select(cols)
+          .from(t.records)
+          .where(and(eq(t.records.tenantId, tenantId), inArray(t.records.collectionId, tables), locked.length ? or(recent, inArray(t.records.collectionId, locked)) : recent, or(...like)))
+          .orderBy(desc(t.records.createdAt))
+          .limit(PICK_MAX)
+      : [];
+    // Each locked table's own newest rows, a table at a time, so one with many rows never crowds out another.
+    const fixed: typeof newest = [];
+    for (const id of locked)
+      fixed.push(...(await tx.select(cols).from(t.records).where(and(eq(t.records.tenantId, tenantId), eq(t.records.collectionId, id))).orderBy(desc(t.records.createdAt)).limit(PICK_PER_TABLE)));
+    return { open: [...said, ...newest], fixed };
+  });
+  const shown = [...new Map(open.map((r) => [r.id, r])).values()].slice(0, PICK_MAX);
+  // A locked row the words found is among `shown` already; one that fell past PICK_MAX there comes back here.
+  const ids = new Set(shown.map((r) => r.id));
+  const candidates = [...shown, ...fixed.filter((r) => !ids.has(r.id))].flatMap((r) => {
+    const col = all.find((x) => x.id === r.collectionId);
+    return col ? [{ ...r, data: r.data as Record<string, unknown>, table: col.label, app: col.app.name, fields: modelFields(col) }] : [];
+  });
+  if (!candidates.length) return null;
+  const { matches } = await captureModels.pick(transcript, candidates);
+  return pickedEntry(candidates, matches ?? []);
+}
+
 /** A row without its null and empty values (a value the model left out is stored as null anyway). Nothing is rewritten. */
 function compact(row: Record<string, unknown>): Record<string, unknown> {
   return Object.fromEntries(Object.entries(row).filter(([, v]) => v !== null && v !== ""));
@@ -1057,7 +1286,7 @@ type Draft = {
  * row when `captureId` was given, else a new row. With persist: false nothing is written and the would-be capture is
  * returned with a placeholder id.
  */
-async function finish(d: Draft, given: Omit<typeof t.captures.$inferInsert, "timings">, records?: Record<string, unknown>[]): Promise<t.Capture> {
+async function finish(d: Draft, given: Omit<typeof t.captures.$inferInsert, "timings">, records?: Record<string, unknown>[], change?: InTxChange): Promise<t.Capture> {
   // The capture row never holds a device place (captureRowEntries): only the records do.
   const values = withoutDevicePlaces(given);
   if (records?.length) d.report("saving");
@@ -1068,10 +1297,13 @@ async function finish(d: Draft, given: Omit<typeof t.captures.$inferInsert, "tim
   if (!d.persist) return dryRun(d.input, row);
   let capture: t.Capture;
   try {
-    capture = await withTenant(d.input.tenantId, (tx) => writeOutcome(tx, d, values, row, records), SPEECH);
+    capture = await withTenant(d.input.tenantId, (tx) => writeOutcome(tx, d, values, row, records, change), SPEECH);
   } catch (e) {
     // Settled meanwhile (given up on by a sweep, say): nothing was written (the records rolled back); that outcome stands.
     if (e instanceof NotProcessingError) return e.current;
+    // A spoken change the database refused (a guard, a limit): rolled back with the row; the capture says so instead.
+    const refusedChange = change ? limitErrorMessage(e) : null;
+    if (change && refusedChange) return finish(d, { ...values, ...change.refused(refusedChange) } as typeof values);
     // The table is full (MAX_ROWS_PER_TABLE): nothing is saved, and the capture says why instead of being retried. A
     // routed entry is held in its table (with its rows) so it can be saved once there is room.
     const full = records?.length ? limitErrorMessage(e) : null;
@@ -1116,8 +1348,10 @@ async function writeOutcome(
   values: Omit<typeof t.captures.$inferInsert, "timings">,
   outcome: typeof t.captures.$inferInsert,
   records?: Record<string, unknown>[],
+  change?: InTxChange,
 ): Promise<t.Capture> {
-  let row = outcome;
+  // A spoken change, written first in this same transaction: its outcome (changed, or refused) is the row's.
+  let row = change ? { ...outcome, ...(await change.write(tx)) } : outcome;
   // The identical entry accepted again seconds apart (a double tap): settled to the earlier capture (saved, pointing at
   // its records and table) instead of saving the rows twice. A similar entry outside that is saved as its own.
   const twin = records?.length && values.status === "saved" ? await recentResend(tx, d.input.tenantId, values.collectionId!, d.input.kind, values.transcript ?? "", d.input.captureId) : null;
@@ -1178,6 +1412,8 @@ function dryRun(input: CaptureInput, v: typeof t.captures.$inferInsert): t.Captu
     timings: v.timings ?? {},
     clientKey: null,
     appId: input.appId ?? null,
+    recordId: input.recordId ?? null,
+    mayChange: input.mayChange ?? false,
     recordedAt: null,
     userId: null,
     attempts: 0,

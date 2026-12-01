@@ -79,6 +79,11 @@ export async function writeRefusal(tx: Tx, tenantId: string, collectionId: strin
  */
 export async function signedKey(tx: Tx, tenantId: string, collectionId: string, actor: WriteActor): Promise<string | null> {
   if (!storesNegatives(actor)) return null;
+  return tableSignedKey(tx, tenantId, collectionId);
+}
+
+/** The table's signed_field_key, whoever writes: the one column that may hold a negative. */
+export async function tableSignedKey(tx: Tx, tenantId: string, collectionId: string): Promise<string | null> {
   const [table] = await tx.select({ key: t.collections.signedFieldKey }).from(t.collections).where(and(eq(t.collections.tenantId, tenantId), eq(t.collections.id, collectionId))).limit(1);
   return table?.key ?? null;
 }

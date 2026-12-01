@@ -1,9 +1,9 @@
-// Settings on a fixed template, the hub (`poc.html` settingsView, tdSettingsView, SHEETS.connect): its sticker tiles and
-// where each goes, a save that began on Data's "+" going back to that table, Connections, About, and Delete app with its
-// alert and Undo. Connect Claude's state comes from the account's connections.
+// Settings on a fixed template, the hub (`poc.html` settingsView, tdSettingsView): its sticker tiles and where each goes,
+// a save that began on Data's "+" going back to that table, About, and Delete app with its alert and Undo; no
+// Connections group (board v88 on, and the Connect sheet went with it: Settings › Connected AIs is the one way in);
+// round 60's type and tiles; and the hub drawn in both schemes (the dark-mode sweep's worked example).
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
-import { Linking } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 
 import type { CommandFacts } from "@storelah/shared/money/commands";
@@ -11,7 +11,6 @@ import { EXPENSES_V2 } from "@storelah/shared/templates/expenses";
 import { appConfigOf } from "@storelah/shared/templates/spec";
 import { TO_DO_SPEC } from "@storelah/shared/templates/todo";
 
-import { ConnectSheet } from "@/features/app/ConnectSheet";
 import { useSettingsHub } from "@/features/app/settings-hub";
 import { useNumbersDraft } from "@/features/numbers/draft";
 import { UNDO_MS, useFlowToast } from "@/features/numbers/FlowToast";
@@ -19,6 +18,8 @@ import { salaryLine, TemplateSettings } from "@/features/structure/TemplateSetti
 import type { AppBundle } from "@/lib/api/queries/apps";
 import { qk } from "@/lib/api/queries/keys";
 import { confirmDestructive } from "@/ui/alerts";
+import { setAppearance } from "@/ui/appearance";
+import { PAGE_DARK_INK, THEME, ThemeInkProvider } from "@/ui/tokens";
 
 jest.mock("@/lib/auth/client", () => ({ authClient: { getCookie: jest.fn(async () => "storelah.session=abc") } }));
 const mockApiFetch = jest.fn();
@@ -73,7 +74,9 @@ function draw(node: React.ReactElement, connections: unknown[] = []) {
         insets: { top: 62, bottom: 34, left: 0, right: 0 },
       }}
     >
-      <QueryClientProvider client={client}>{node}</QueryClientProvider>
+      <QueryClientProvider client={client}>
+        <ThemeInkProvider>{node}</ThemeInkProvider>
+      </QueryClientProvider>
     </SafeAreaProvider>,
   );
   return { ...view, client };
@@ -121,6 +124,8 @@ const todo = {
 
 const deletes = () => mockApiFetch.mock.calls.filter(([, init]) => init?.method === "DELETE");
 
+afterEach(() => act(() => setAppearance("system")));
+
 beforeEach(() => {
   jest.clearAllMocks();
   act(() => {
@@ -131,7 +136,7 @@ beforeEach(() => {
 });
 
 describe("Expenses' Settings", () => {
-  it("has Add, Your numbers with today's figures, Connections and About, in the board's words", async () => {
+  it("has Add, Your numbers with today's figures and About, in the board's words", async () => {
     draw(<TemplateSettings bundle={expenses} canEdit />);
     expect(screen.getByText("Add")).toBeTruthy();
     expect(screen.getByLabelText("Spending, Food and transport")).toBeTruthy();
@@ -141,7 +146,6 @@ describe("Expenses' Settings", () => {
     expect(screen.getByLabelText("Commitments, RM 2,030 a month")).toBeTruthy();
     expect(screen.getByTestId("settings-save")).toBeTruthy();
     expect(screen.getByLabelText(/^Planned savings, RM [\d,]+ a month$/)).toBeTruthy();
-    expect(await screen.findByLabelText("Claude, Not connected")).toBeTruthy();
     expect(screen.getByLabelText("Template version, 5")).toBeTruthy();
     expect(screen.getByLabelText("Author, Storelah")).toBeTruthy();
     expect(screen.getByLabelText("Created, 2 Nov 2026")).toBeTruthy();
@@ -182,8 +186,8 @@ describe("Expenses' Settings", () => {
     expect(useNumbersDraft.getState().path).toEqual(["commits", "when"]);
     expect(useNumbersDraft.getState().slug).toBe("expenses");
     fireEvent.press(screen.getByTestId("settings-save"));
-    expect(mockPush).toHaveBeenLastCalledWith("/numbers/expenses/keep");
-    expect(useNumbersDraft.getState().path).toEqual(["keep", "when"]);
+    expect(mockPush).toHaveBeenLastCalledWith("/numbers/expenses/save");
+    expect(useNumbersDraft.getState().path).toEqual(["save", "when"]);
   });
 
   it("Spending and Additional income open their add drawers over Settings, and closing stays there", async () => {
@@ -223,11 +227,50 @@ describe("Expenses' Settings", () => {
     expect(salaryLine({ ...facts, sources: stopped })).toBe("Salary stopped");
   });
 
-  it("Connections' Claude opens the Connect sheet", async () => {
-    const onClaude = jest.fn();
-    draw(<TemplateSettings bundle={expenses} canEdit onClaude={onClaude} />, [claude()]);
-    fireEvent.press(await screen.findByLabelText("Claude, Connected"));
-    expect(onClaude).toHaveBeenCalled();
+  // The board's groups are Add, Your numbers, About and Delete app: Settings › Connected AIs is the one way in.
+  it("has no Connections group and no Claude row, connected or not", async () => {
+    draw(<TemplateSettings bundle={expenses} canEdit />, [claude()]);
+    expect(await screen.findByLabelText("Monthly salary, RM 3,300")).toBeTruthy();
+    expect(screen.queryByText("Connections")).toBeNull();
+    expect(screen.queryByTestId("settings-claude")).toBeNull();
+    expect(screen.queryByText("Claude")).toBeNull();
+  });
+
+  it("keeps the Name row and the template's revision in About (ST3, ST4)", () => {
+    draw(<TemplateSettings bundle={expenses} canEdit />);
+    expect(screen.getByLabelText("Name, Expenses")).toBeTruthy();
+    expect(screen.getByLabelText("Template version, 5")).toBeTruthy();
+  });
+
+  it("draws round 60's type and tiles: rows 400 16/22, tile lines 14/20, half tiles from 132, the wide chevron centred", async () => {
+    draw(<TemplateSettings bundle={expenses} canEdit />);
+    expect(screen.getByText("Author")).toHaveStyle({ fontFamily: "Geist-Regular", fontSize: 16, lineHeight: 22 });
+    expect(screen.getByText("Storelah")).toHaveStyle({
+      fontSize: 16,
+      lineHeight: 22,
+      color: THEME.light.secondaryText,
+    });
+    expect(screen.getByText("Delete app")).toHaveStyle({ fontSize: 16, lineHeight: 22, color: THEME.light.over });
+    expect(screen.getByText("Food and transport")).toHaveStyle({ fontSize: 14, lineHeight: 20 });
+    expect(screen.getByTestId("settings-add-spend")).toHaveStyle({ minHeight: 132 });
+    expect(await screen.findByTestId("settings-monthly-go")).toHaveStyle({
+      top: 0,
+      bottom: 0,
+      justifyContent: "center",
+    });
+    expect(screen.getByTestId("settings-add-spend-go")).toHaveStyle({ top: 16, right: 16 });
+  });
+
+  it("is drawn on the dark page's greys and inks in dark", async () => {
+    act(() => setAppearance("dark"));
+    draw(<TemplateSettings bundle={expenses} canEdit />);
+    expect(screen.getByTestId("settings-add-spend")).toHaveStyle({ backgroundColor: PAGE_DARK_INK.surface });
+    expect(screen.getByText("Spending")).toHaveStyle({ color: PAGE_DARK_INK.ink });
+    expect(screen.getByText("Food and transport")).toHaveStyle({ color: PAGE_DARK_INK.ink2 });
+    expect(screen.getByText("About")).toHaveStyle({ color: THEME.dark.secondaryText });
+    expect(screen.getByText("Delete app")).toHaveStyle({ color: THEME.dark.over });
+    expect(screen.getByTestId("settings-author")).toHaveStyle({ borderBottomColor: PAGE_DARK_INK.line });
+    expect(await screen.findByLabelText("Monthly salary, RM 3,300")).toBeTruthy();
   });
 
   it("a read-only session can look but not add, change or delete", async () => {
@@ -289,12 +332,12 @@ describe("Delete app", () => {
 });
 
 describe("To-do's Settings", () => {
-  it("adds to Work and Personal from their tiles, then Connections, About and Delete app", async () => {
+  it("adds to Work and Personal from their tiles, then About and Delete app", async () => {
     draw(<TemplateSettings bundle={todo} canEdit />);
     expect(screen.getByLabelText("Work, Meetings and tasks")).toBeTruthy();
     expect(screen.getByLabelText("Personal, Errands and plans")).toBeTruthy();
     expect(screen.queryByText("Your numbers")).toBeNull();
-    expect(await screen.findByLabelText("Claude, Not connected")).toBeTruthy();
+    expect(screen.queryByText("Connections")).toBeNull();
     expect(screen.getByLabelText("Created, 10 Nov 2026")).toBeTruthy();
     expect(screen.getByLabelText("Delete app")).toBeTruthy();
     fireEvent.press(screen.getByTestId("settings-add-personal"));
@@ -312,44 +355,5 @@ describe("Add tiles from each template", () => {
     expect(screen.getByLabelText("Spending, Add a spend")).toBeTruthy();
     expect(screen.getByTestId("settings-add-income")).toBeTruthy();
     expect(screen.queryByTestId("settings-add-commitments")).toBeNull();
-  });
-});
-
-describe("Connect Claude", () => {
-  it("not connected: Connect opens Claude's own dialog", async () => {
-    const open = jest.spyOn(Linking, "openURL").mockResolvedValue(true);
-    const onClose = jest.fn();
-    draw(<ConnectSheet name="Expenses" canEdit onClose={onClose} />);
-    expect(await screen.findByText("Connect Claude")).toBeTruthy();
-    expect(screen.getByText("Claude can read your Expenses and change your numbers when you ask.")).toBeTruthy();
-    fireEvent.press(screen.getByTestId("connect-on"));
-    expect(open.mock.calls[0][0]).toMatch(/^https:\/\/claude\.ai\/customize\/connectors/);
-    expect(onClose).toHaveBeenCalled();
-  });
-
-  it("on To-do, says Claude can change your to-dos", async () => {
-    draw(<ConnectSheet name="To-do" changes="your to-dos" canEdit onClose={jest.fn()} />);
-    expect(await screen.findByText("Claude can read your To-do and change your to-dos when you ask.")).toBeTruthy();
-  });
-
-  it("connected: Disconnect ends it, by the existing route", async () => {
-    const onClose = jest.fn();
-    draw(<ConnectSheet name="Expenses" canEdit onClose={onClose} />, [claude()]);
-    expect(await screen.findByText("Claude connected")).toBeTruthy();
-    await act(async () => fireEvent.press(screen.getByTestId("connect-off")));
-    const call = mockApiFetch.mock.calls.find(([p]) => String(p).includes("disconnect"));
-    expect(JSON.parse(call![1].body)).toEqual({ clientId: "c1" });
-    expect(useFlowToast.getState().message).toBe("Claude disconnected");
-  });
-
-  it("a read-only connection says so, and several open Connected AIs", async () => {
-    draw(<ConnectSheet name="Expenses" canEdit onClose={jest.fn()} />, [
-      claude({ allows: ["Read your apps and entries"] }),
-    ]);
-    expect(await screen.findByText("Claude can read your Expenses.")).toBeTruthy();
-    draw(<ConnectSheet name="Expenses" canEdit onClose={jest.fn()} />, [claude(), claude({ clientId: "c2" })]);
-    const offs = await screen.findAllByTestId("connect-off");
-    fireEvent.press(offs[offs.length - 1]);
-    expect(mockPush).toHaveBeenCalledWith("/settings/connected-ais");
   });
 });

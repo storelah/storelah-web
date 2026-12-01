@@ -29,7 +29,16 @@ import { VIEWS, type Collection, type RenderCtx } from "@/renderer/views";
 import { calendarDayLabel } from "@/renderer/views/calendar";
 import { HOURLY_MIN, cellAt } from "@/renderer/views/heatmap";
 import { KANBAN_GAP, kanbanColumnWidth } from "@/renderer/views/kanban";
-import { COLORS, ON_COLOR_RAISED, heatShade, onColorInk } from "@/ui/tokens";
+import { setAppearance } from "@/ui/appearance";
+import {
+  COLORS,
+  ON_COLOR_RAISED,
+  THEME as SCHEMES,
+  ThemeInkProvider,
+  cardLook,
+  heatShade,
+  onColorInk,
+} from "@/ui/tokens";
 
 // The views' index reaches the API client (the form and table views); the session cookie is stubbed.
 jest.mock("@/lib/auth/client", () => ({ authClient: { getCookie: jest.fn(async () => "storelah.session=abc") } }));
@@ -449,4 +458,38 @@ describe("kanban", () => {
     expect(bgOf("kanban-column-due")).toBe(COLORS.surface);
     expect(bgOf("kanban-card-r1")).toBe(COLORS.bg);
   });
+});
+
+describe("kanban in each scheme", () => {
+  const config: ConfigOf<"kanban"> = {
+    collection: "bills",
+    groupField: "status",
+    titleField: "payee",
+    subtitleField: "payee",
+    amountField: "amount",
+    dateField: "due",
+    sumField: "amount",
+  };
+  afterEach(() => act(() => setAppearance("system")));
+
+  it.each(["light", "dark"] as const)(
+    "sets its columns and cards apart inside the plain card on the %s page",
+    (scheme) => {
+      act(() => setAppearance(scheme));
+      const t = SCHEMES[scheme];
+      const data = previewKanban(bills, config);
+      const { Render } = VIEWS.kanban as unknown as { Render: (p: { data: unknown; ctx: unknown }) => React.ReactNode };
+      render(
+        <ThemeInkProvider>
+          <Render data={data} ctx={ctxFor(bills, config)} />
+        </ThemeInkProvider>,
+      );
+      const card = cardLook(t.ink);
+      const g = data.groups.find((x) => x.rows.length > 0)!;
+      // The column is a step off the card's own fill, and a card in it is the card's fill again.
+      expect(bgOf(`kanban-column-${g.value ?? "none"}`)).toBe(t.dark ? t.ink.surface2 : t.ink.surface);
+      expect(bgOf(`kanban-column-${g.value ?? "none"}`)).not.toBe(card.fill);
+      expect(bgOf(`kanban-card-${g.rows[0].id}`)).toBe(card.fill);
+    },
+  );
 });

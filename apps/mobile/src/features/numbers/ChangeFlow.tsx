@@ -31,9 +31,9 @@ import type {
 } from "@storelah/shared/templates/spec";
 
 import { AmountField, DateField, DayField, Drawer, Field, FilledInput } from "@/features/setup/Drawer";
-import { amountDigits, onlyDigits, type ListStep, type MoneyStep, type PercentStep } from "@/features/setup/flow";
-import { Cta, DottedTip, FlowScreen, FLOW_TEXT, Hint, NotHere, Question, Tally } from "@/features/setup/parts";
-import { DayScreen, ListScreen, MoneyScreen, PercentScreen } from "@/features/setup/steps";
+import { amountDigits, onlyDigits, type ListStep, type MoneyStep, type SaveStep } from "@/features/setup/flow";
+import { Cta, DottedTip, FlowScreen, Hint, NotHere, Question, Tally, useFlowText } from "@/features/setup/parts";
+import { DayScreen, ListScreen, MoneyScreen, SaveScreen } from "@/features/setup/steps";
 import { Wheel } from "@/features/setup/Wheel";
 import { failureText } from "@/lib/api/client";
 import { useAppBundle } from "@/lib/api/queries/apps";
@@ -47,7 +47,7 @@ import { Icon } from "@/ui/Icon";
 import { PressableScale } from "@/ui/Pressable";
 import { Skeleton } from "@/ui/Skeleton";
 import { Text } from "@/ui/Text";
-import { COLORS, FONTS, SECONDARY_TEXT } from "@/ui/tokens";
+import { FONTS, useThemedStyles, type ThemeLook } from "@/ui/tokens";
 
 import { useNumbersDraft } from "./draft";
 import { useFlowToast } from "./FlowToast";
@@ -76,6 +76,7 @@ const fromRows = (rows: readonly ListRow[]): DraftCommitment[] =>
 function Loaded({ slug, children }: { slug: string; children: (config: Frozen, facts: CommandFacts) => ReactNode }) {
   const bundle = useAppBundle(slug);
   const money = useMoneyFacts(slug);
+  const themed = useThemedStyles(makeThemed);
   const config = bundle.data?.app.config as Frozen | null | undefined;
   // Every amount in the app's currency (round 64): its prefix, its fields' names, its words.
   if (config && money.data)
@@ -86,7 +87,7 @@ function Loaded({ slug, children }: { slug: string; children: (config: Frozen, f
     );
   const failed = bundle.isError || money.isError;
   return (
-    <View style={styles.loading} testID="numbers-loading">
+    <View style={[styles.loading, themed.page]} testID="numbers-loading">
       {failed ? (
         <Banner
           tone="bad"
@@ -158,7 +159,8 @@ function useSend(slug: string) {
   return { send, error, sending: numbers.isPending };
 }
 
-function PickRow({
+/** A `.picks` row: its title (and a line under it), and a chevron or a plus. Also "Where should this go?"'s rows. */
+export function PickRow({
   title,
   sub,
   onPress,
@@ -173,18 +175,20 @@ function PickRow({
   last?: boolean;
   testID: string;
 }) {
+  const themed = useThemedStyles(makeThemed);
+  const flow = useFlowText();
   return (
     <PressableScale
       onPress={onPress}
       feedback="opacity"
       accessibilityRole="button"
       accessibilityLabel={sub ? `${title}, ${sub}` : title}
-      style={[styles.pick, last ? null : styles.pickLine]}
+      style={[styles.pick, last ? null : [styles.pickLine, themed.line]]}
       testID={testID}
     >
       <View style={styles.pickText}>
-        <Text style={FLOW_TEXT.body}>{title}</Text>
-        {sub ? <Text style={styles.pickSub}>{sub}</Text> : null}
+        <Text style={flow.body}>{title}</Text>
+        {sub ? <Text style={[styles.pickSub, themed.secondary]}>{sub}</Text> : null}
       </View>
       <Icon name={icon} size={20} tone="ink3" />
     </PressableScale>
@@ -204,7 +208,7 @@ export function ChangeScreen({ slug, screen }: { slug: string; screen: string })
         if (screen === "fix") return <FixCommitment slug={slug} config={config} facts={facts} />;
         const step = config.setup?.steps.find((s) => s.id === screen);
         if (step?.kind === "list") return <Commitments slug={slug} config={config} facts={facts} step={step} />;
-        if (step?.kind === "percent") return <Keep slug={slug} config={config} facts={facts} step={step} />;
+        if (step?.kind === "save") return <Savings slug={slug} config={config} facts={facts} step={step} />;
         return <Gone />;
       }}
     </Loaded>
@@ -234,6 +238,7 @@ function Monthly({ slug, config, facts }: Body) {
   const forSource = useNumbersDraft((s) => s.forSource);
   const [sheet, setSheet] = useState<RepeatSource | null>(null);
   const [adding, setAdding] = useState(false);
+  const themed = useThemedStyles(makeThemed);
   const on = (s: RepeatSource) => (s.day === "last" ? "on the last day" : `on the ${dayWord(s.day)}`);
   const act = (screen: "amount" | "day" | "stopped") => {
     if (!sheet) return;
@@ -244,12 +249,16 @@ function Monthly({ slug, config, facts }: Body) {
   return (
     <FlowScreen onBack={back} testID="numbers-monthly">
       <Question title="Money every month" />
-      <View style={styles.picks}>
+      <View style={[styles.picks, themed.picks]}>
         {facts.sources.map((s, i) =>
           s.until ? (
-            <View key={s.id} style={[styles.pick, styles.pickLine, styles.pickOff]} testID={`source-${i}-off`}>
-              <Text style={styles.pickOffWords}>{s.name}</Text>
-              <Text style={styles.pickSub}>Stopped</Text>
+            <View
+              key={s.id}
+              style={[styles.pick, styles.pickLine, themed.line, styles.pickOff]}
+              testID={`source-${i}-off`}
+            >
+              <Text style={[styles.pickOffWords, themed.secondary]}>{s.name}</Text>
+              <Text style={[styles.pickSub, themed.secondary]}>Stopped</Text>
             </View>
           ) : (
             <PickRow
@@ -265,7 +274,7 @@ function Monthly({ slug, config, facts }: Body) {
       </View>
       {sheet ? (
         <Drawer title={sheet.name} onClose={() => setSheet(null)} testID="source-sheet">
-          <View style={styles.picks}>
+          <View style={[styles.picks, themed.picks]}>
             <PickRow title="New amount" onPress={() => act("amount")} testID="source-amount" />
             <PickRow title="New day" onPress={() => act("day")} testID="source-day" />
             <PickRow title="This stopped" onPress={() => act("stopped")} last testID="source-stopped" />
@@ -471,11 +480,15 @@ const scopeOf = (
   rows: readonly ListRow[],
   commitsAnswer: string,
   salaryAnswer: string,
-  keepAnswer: string,
-  keep: number,
+  saveAnswer: string,
+  save: number,
   currency: CurrencyCode,
 ): SetupScope => {
-  const answers = { [salaryAnswer]: ringgit(base?.moneyIn ?? 0), [commitsAnswer]: [...rows], [keepAnswer]: keep };
+  const answers = {
+    [salaryAnswer]: ringgit(base?.moneyIn ?? 0),
+    [commitsAnswer]: [...rows],
+    [saveAnswer]: ringgit(save),
+  };
   return {
     answers,
     values: setup ? setupValues(setup, answers) : {},
@@ -492,7 +505,7 @@ const answerOf = (steps: readonly SetupStep[], kind: SetupStep["kind"], fallback
 
 /** The change's words read what she's been told so far, in the app's currency (Loaded provides it). */
 function useChangeScope(config: Frozen) {
-  const { base, commits, keep } = useNumbersDraft();
+  const { base, commits, save } = useNumbersDraft();
   const currency = useContext(CurrencyContext);
   const steps = config.setup?.steps ?? [];
   return scopeOf(
@@ -501,8 +514,8 @@ function useChangeScope(config: Frozen) {
     toRows(commits),
     answerOf(steps, "list", "commitments"),
     answerOf(steps, "money", "salary"),
-    answerOf(steps, "percent", "keep"),
-    keep,
+    answerOf(steps, "save", "save"),
+    save,
     currency,
   );
 }
@@ -546,32 +559,32 @@ function Commitments({ slug, config, facts, step }: Body & { step: ListStep }) {
   );
 }
 
-/** How much I keep: the setup's choices, on what's left of next pay month. */
-function Keep({ slug, config, step }: Body & { step: PercentStep }) {
+/** Planned savings: setup's amounts, from what's left of next pay month after its commitments. */
+function Savings({ slug, config, step }: Body & { step: SaveStep }) {
   const router = useRouter();
   const chrome = useChrome(step.id);
   const finish = useFinish(slug, config);
-  const { base, keep, set, fixId, path } = useNumbersDraft();
+  const { base, save, set, fixId, path } = useNumbersDraft();
   const { send, error, sending } = useSend(slug);
-  // A row that has started can only have its share corrected, so that's all there is to ask.
+  // A row that has started can only have its amount corrected, so that's all there is to ask.
   const fixesHere = !!fixId && path.length === 1;
   const scope = useChangeScope(config);
-  const left = Math.max(0, Number(scope.values?.left ?? 0));
+  const left = Math.max(0, Number(setupValue(step.left, scope) ?? 0));
   return (
-    <PercentScreen
+    <SaveScreen
       chrome={chrome}
       title={setupText(step.change?.title ?? step.title, scope)}
-      options={step.options}
-      labels={step.labels ?? ["Keep", "Spend"]}
+      sub={setupText(step.change?.sub ?? step.sub ?? "", scope) || undefined}
       left={left}
-      keep={keep}
-      onKeep={(k) => set({ keep: k })}
+      shares={step.shares}
+      save={Number.isFinite(save) ? ringgit(save) : null}
+      onSave={(amount) => set({ save: amount === null ? Number.NaN : Math.round(amount * 100) })}
       cta={fixesHere ? "Save" : "Next"}
       loading={sending}
       error={error}
       onNext={() => {
-        if (fixesHere) return send({ kind: "fixPlan", id: fixId!, keep }, () => finish("Fixed", "plan"));
-        if (!fixId && keep === base?.keep) return finish("Nothing changed");
+        if (fixesHere) return send({ kind: "fixPlan", id: fixId!, save }, () => finish("Fixed", "plan"));
+        if (!fixId && save === base?.save) return finish("Nothing changed");
         router.push(LINKS.numbers(slug, "when"));
       }}
     />
@@ -662,25 +675,32 @@ function FixCommitment({ slug, config, facts }: Body) {
 function When({ slug, config, facts }: Body) {
   const chrome = useChrome("when");
   const finish = useFinish(slug, config);
-  const { base, commits, keep, sourceId, amount, path, fixId } = useNumbersDraft();
+  const { base, commits, save: saving, sourceId, amount, path, fixId, when } = useNumbersDraft();
   const { send, error, sending } = useSend(slug);
-  const kind: WheelFor = sourceId ? "money" : path[0] === "keep" ? "plan" : "commitments";
+  const savesHere = config.setup?.steps.find((s) => s.id === path[0])?.kind === "save";
+  const kind: WheelFor = sourceId ? "money" : savesHere ? "plan" : "commitments";
   const wheel = useMemo(() => whenWheel(facts, kind), [facts, kind]);
   const next = currentPm(facts.state, facts.today) + 1;
-  // A fix opens on the row's own month.
+  // A fix opens on the row's own month; a spoken change on the month it was heard to start from, when the wheel has it.
   const fixing = fixId ? facts.plan.find((p) => p.id === fixId) : undefined;
-  const opensOn = fixing ? (pmOf(facts.state, fixing.from) ?? next) : next;
+  const heardPm = when ? pmOf(facts.state, when) : null;
+  const opensOn = fixing
+    ? (pmOf(facts.state, fixing.from) ?? next)
+    : heardPm !== null && wheel.some((o) => o.pm === heardPm)
+      ? heardPm
+      : next;
   const start = Math.max(
     0,
     wheel.findIndex((o) => o.pm === opensOn),
   );
   const [at, setAt] = useState(start);
+  const themed = useThemedStyles(makeThemed);
   const draft: ChangeDraft = sourceId
     ? { kind: "newAmount", sourceId, amount }
     : fixing
-      ? { kind: "fixPlan", id: fixing.id, keep }
+      ? { kind: "fixPlan", id: fixing.id, save: saving }
       : kind === "plan"
-        ? { kind: "changeKeep", keep }
+        ? { kind: "changeSave", save: saving }
         : { kind: "changeCommitments", ...commitmentDraft(base?.commits ?? [], commits) };
   const preview = previewChange(facts, draft, wheel[at].pm);
   const save = () =>
@@ -707,11 +727,11 @@ function When({ slug, config, facts }: Body) {
         testID="wheel-when"
       />
       <View style={styles.was}>
-        <Text style={styles.now} tabular testID="when-now">
+        <Text style={[styles.now, themed.ink]} tabular testID="when-now">
           {senWriters(facts.state.currency).whole(preview.perDay)}
         </Text>
         {preview.perDayWas !== null ? (
-          <Text style={styles.old} tabular testID="when-was">
+          <Text style={[styles.old, themed.secondary]} tabular testID="when-was">
             {senWriters(facts.state.currency).whole(preview.perDayWas)}
           </Text>
         ) : null}
@@ -724,14 +744,14 @@ function When({ slug, config, facts }: Body) {
 }
 
 const styles = StyleSheet.create({
-  loading: { flex: 1, padding: 16, paddingTop: 80, backgroundColor: COLORS.bg },
-  picks: { borderRadius: 20, paddingHorizontal: 16, backgroundColor: COLORS.surface },
+  loading: { flex: 1, padding: 16, paddingTop: 80 },
+  picks: { borderRadius: 20, paddingHorizontal: 16 },
   pick: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 12, minHeight: 68 },
-  pickLine: { borderBottomWidth: 1, borderBottomColor: COLORS.line },
+  pickLine: { borderBottomWidth: 1 },
   pickText: { flex: 1, minWidth: 0 },
-  pickSub: { fontFamily: FONTS.regular, fontSize: 15, lineHeight: 20, color: SECONDARY_TEXT },
+  pickSub: { fontFamily: FONTS.regular, fontSize: 15, lineHeight: 20 },
   pickOff: { flexDirection: "column", alignItems: "flex-start", justifyContent: "center", gap: 0 },
-  pickOffWords: { fontFamily: FONTS.regular, fontSize: 18, lineHeight: 24, color: SECONDARY_TEXT },
+  pickOffWords: { fontFamily: FONTS.regular, fontSize: 18, lineHeight: 24 },
   was: {
     flexDirection: "row",
     flexWrap: "wrap",
@@ -740,12 +760,22 @@ const styles = StyleSheet.create({
     gap: 10,
     minHeight: 40,
   },
-  now: { fontFamily: FONTS.semibold, fontSize: 32, lineHeight: 38, letterSpacing: -0.6, color: COLORS.ink },
+  now: { fontFamily: FONTS.semibold, fontSize: 32, lineHeight: 38, letterSpacing: -0.6 },
   old: {
     fontFamily: FONTS.regular,
     fontSize: 17,
     lineHeight: 22,
-    color: SECONDARY_TEXT,
     textDecorationLine: "line-through",
   },
 });
+
+// Colour only, one set per scheme (useThemedStyles): the loading page, the grey list of picks with its hairlines, the
+// secondary words, and the new figure in ink.
+const makeThemed = (t: ThemeLook) =>
+  StyleSheet.create({
+    page: { backgroundColor: t.ink.bg },
+    picks: { backgroundColor: t.ink.surface },
+    line: { borderBottomColor: t.ink.line },
+    secondary: { color: t.secondaryText },
+    ink: { color: t.ink.ink },
+  });

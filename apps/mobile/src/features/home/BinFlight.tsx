@@ -26,7 +26,7 @@ import type { WindowRect } from "@/ui/Menu";
 import { measureInWindow } from "@/ui/measure";
 import { EASE_IN_OUT, EASE_OUT, KEEP_UNDER_REDUCE_MOTION } from "@/ui/motion";
 import { TEXT_SCALE_CAP } from "@/ui/Text";
-import { COLORS, HOME, HOME_TEXT, RADII, SPACE, TEXT } from "@/ui/tokens";
+import { HOME, HOME_TEXT, RADII, SPACE, TEXT, useTheme } from "@/ui/tokens";
 
 import {
   BALL_LAND_SCALE,
@@ -79,10 +79,12 @@ export function useBinHandOff(): { ref: RefObject<View | null>; bin: (run: BinRu
 
 type BinRun = { key: string; slug: string | null; title: string; reduced: boolean };
 
-/** The paper's fill as a row (the band's raised grey, as it lifts off the blue) and as a ball (paper white), and its creases. */
+/**
+ * The paper's fill as a row (the band's raised grey, as it lifts off the blue, in both schemes). As a ball it takes the
+ * page's raised grey and strong hairline for its creases (Paper reads them from the theme): light paper on the white
+ * page, the dark page's greys in dark, as the name it lands in sits on that page.
+ */
 const ROW_FILL = HOME.raised;
-const BALL_FILL = COLORS.surface2;
-const CREASE = COLORS.lineStrong;
 
 /** Over the band: the paper of the run under way. `stopped` (a recording started) ends the run. */
 export function BinLayer({ stopped }: { stopped: boolean }) {
@@ -134,6 +136,9 @@ const finish = (key: string) => send({ type: "done", key });
 /** The row's paper: it squashes into a ball (crumple), flies (fly), drops away (toss), or only fades (fade). */
 function Paper({ state }: { state: Run }) {
   const { key, slug, from, phase, dx, dy } = state;
+  const { ink } = useTheme();
+  const ballFill = ink.surface2;
+  const crease = { backgroundColor: ink.lineStrong };
   /** 0..1 through the crumple; the flight; the fade (or the toss). */
   const crumple = useSharedValue(0);
   const flight = useSharedValue(0);
@@ -188,7 +193,7 @@ function Paper({ state }: { state: Run }) {
     const c = crumple.get();
     return {
       opacity: reducedFade ? 1 - gone.get() : interpolate(c, [0, 0.55, 0.9], [1, 1, 0], "clamp"),
-      backgroundColor: interpolateColor(c, [0, 1], [ROW_FILL, BALL_FILL]),
+      backgroundColor: interpolateColor(c, [0, 1], [ROW_FILL, ballFill]),
       transform: [
         { scaleX: 1 - c * (1 - BALL_SIZE / from.width) },
         { scaleY: 1 - c * (1 - BALL_SIZE / from.height) },
@@ -228,14 +233,18 @@ function Paper({ state }: { state: Run }) {
         <Animated.View
           style={[
             styles.ball,
-            { left: from.x + from.width / 2 - BALL_SIZE / 2, top: from.y + from.height / 2 - BALL_SIZE / 2 },
+            {
+              left: from.x + from.width / 2 - BALL_SIZE / 2,
+              top: from.y + from.height / 2 - BALL_SIZE / 2,
+              backgroundColor: ballFill,
+            },
             ball,
           ]}
           testID="home-bin-ball"
         >
-          <View style={[styles.crease, styles.creaseA]} />
-          <View style={[styles.crease, styles.creaseB]} />
-          <View style={[styles.crease, styles.creaseC]} />
+          <View style={[styles.crease, crease, styles.creaseA]} />
+          <View style={[styles.crease, crease, styles.creaseB]} />
+          <View style={[styles.crease, crease, styles.creaseC]} />
         </Animated.View>
       )}
     </>
@@ -349,11 +358,10 @@ const styles = StyleSheet.create({
     width: BALL_SIZE,
     height: BALL_SIZE,
     borderRadius: BALL_SIZE / 2,
-    backgroundColor: BALL_FILL,
     overflow: "hidden",
   },
   // A crumpled ball's folds: three short lines across it at odd angles.
-  crease: { position: "absolute", height: 1.5, borderRadius: 1, backgroundColor: CREASE },
+  crease: { position: "absolute", height: 1.5, borderRadius: 1 },
   creaseA: { left: 4, top: 9, width: 18, transform: [{ rotate: "28deg" }] },
   creaseB: { left: 8, top: 16, width: 16, transform: [{ rotate: "-36deg" }] },
   creaseC: { left: 3, top: 20, width: 12, transform: [{ rotate: "12deg" }] },

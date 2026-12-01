@@ -5,6 +5,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, screen, within } from "@testing-library/react-native";
 import type { ReactNode } from "react";
 import * as Audio from "expo-audio";
+import { BlurView } from "expo-blur";
 import { AccessibilityInfo, AppState, BackHandler, Dimensions, StyleSheet } from "react-native";
 import { getByGestureTestId } from "react-native-gesture-handler/jest-utils";
 import { SafeAreaProvider } from "react-native-safe-area-context";
@@ -12,16 +13,19 @@ import { SafeAreaProvider } from "react-native-safe-area-context";
 import { EDIT_REFUSED } from "@storelah/shared/capture/held-reason";
 import { NEEDS_NOTICE, type CaptureCard } from "@storelah/shared/capture/queue-core";
 
+import { useAimedPreviews } from "@/features/capture/aimed-previews";
 import { DockOrb, DockOverlay, DockProvider, type DockRecorder } from "@/features/capture/Dock";
 import {
   JobCardStack,
   LATE_NOTE,
+  cardAppSlug,
   WAITING_NOTE,
   cardLabel,
   cardStatus,
   cardTitle,
 } from "@/features/capture/JobCardStack";
 import { DockVeil } from "@/features/capture/Veil";
+import { useFlowToast } from "@/features/numbers/FlowToast";
 import { askingForMicrophone, ensureMicrophone } from "@/features/capture/microphone";
 import { warmCapture } from "@/features/capture/transport";
 import { FINISH_MS, wavePoints } from "@/features/capture/progress";
@@ -36,7 +40,8 @@ import {
 import { useHomeStore } from "@/store/home";
 import { useDockTargetStore } from "@/store/dock-target";
 import { haptic } from "@/ui/haptics";
-import { CAPTURE_CARD, COLORS, FONTS, MIC } from "@/ui/tokens";
+import { setAppearance } from "@/ui/appearance";
+import { CAPTURE_CARD, COLORS, FONTS, MIC, THEME, ThemeInkProvider } from "@/ui/tokens";
 
 // The dock reaches the API client through the records invalidation; the session cookie is stubbed.
 jest.mock("@/lib/auth/client", () => ({ authClient: { getCookie: jest.fn(async () => "storelah.session=abc") } }));
@@ -515,6 +520,53 @@ describe("Recording surface, continued", () => {
   });
 });
 
+describe("In each scheme (Settings › Appearance)", () => {
+  afterEach(() => act(() => setAppearance("system")));
+
+  function renderThemed(recorder: DockRecorder | null) {
+    return render(
+      <ThemeInkProvider>
+        <DockProvider recorder={recorder}>
+          <DockVeil />
+          <DockOrb />
+          <DockOverlay />
+        </DockProvider>
+      </ThemeInkProvider>,
+      { wrapper: Wrapper },
+    );
+  }
+
+  it.each(["light", "dark"] as const)("veils the page in its own colour and draws the voice in ink, %s", (scheme) => {
+    act(() => setAppearance(scheme));
+    const t = THEME[scheme];
+    const rec = { start: jest.fn(async () => {}), finish: jest.fn(async () => {}), onLevel: jest.fn(() => () => {}) };
+    renderThemed(rec);
+    activate(screen.getByRole("button", { name: "Record" }));
+    // Board `.mic-veil`: the page's colour over the blur, never a white sheet on the dark page.
+    expect(screen.UNSAFE_getByType(BlurView).props.tint).toBe(scheme);
+    const wash = StyleSheet.flatten(screen.getByTestId("dock-veil-wash", hidden).props.style).backgroundColor;
+    expect(wash).toBe(scheme === "dark" ? "rgba(18, 18, 20, 0.7)" : "rgba(255, 255, 255, 0.7)");
+    // `.mic-float .mic-live:empty`: the placeholder in the icons' grey (--ink-3i).
+    expect(screen.getByTestId("mic-live")).toHaveStyle({ color: t.ink.ink3 });
+  });
+
+  it.each(["light", "dark"] as const)("draws the text field on the page's colours, %s", (scheme) => {
+    act(() => setAppearance(scheme));
+    const t = THEME[scheme];
+    renderThemed(null);
+    activate(screen.getByRole("button", { name: "Capture" }));
+    expect(screen.getByTestId("text-capture")).toHaveStyle({ backgroundColor: t.ink.bg, borderColor: t.ink.line });
+    const input = screen.getByTestId("text-capture-input");
+    expect(input.props.placeholderTextColor).toBe(t.placeholder);
+    expect(input.props.keyboardAppearance).toBe(t.keyboard);
+    expect(input).toHaveStyle({ color: t.ink.ink });
+    // Send's strong fill: the near-black accent on white, the page's ink on the dark page (the accent would vanish).
+    expect(screen.getByTestId("text-capture-send")).toHaveStyle({
+      backgroundColor: scheme === "dark" ? t.ink.ink : COLORS.accent,
+    });
+  });
+});
+
 describe("JobCardStack", () => {
   const card = (c: Partial<CaptureCard>): CaptureCard => ({
     key: "k",
@@ -535,6 +587,55 @@ describe("JobCardStack", () => {
     expect(cardStatus(card({ state: "filed" }))).toBe("Saved");
     expect(cardStatus(card({ state: "failed" }))).toBe("Couldn't save");
     expect(cardTitle(card({}))).toBe("“nasi lemak”");
+  });
+
+  it("a change says the table it changed, and never flies or glides into an app (round 76)", () => {
+    const change = {
+      recordId: "rec-1",
+      name: "Chicken rice",
+      collectionId: "c",
+      table: "Expenses",
+      app: "Expenses",
+      appSlug: "expenses",
+      before: { amount: 12 },
+      after: { amount: 15 },
+      applied: true,
+    };
+    const filed = card({
+      state: "filed",
+      result: { capture: { entries: [] }, changed: change } as unknown as CaptureCard["result"],
+    });
+    expect(cardStatus(filed)).toBe("Changed in Expenses");
+    expect(cardAppSlug(filed)).toBeNull();
+    expect(
+      cardAppSlug(
+        card({
+          stage: "saving",
+          stageDetail: { table: "Expenses", app: "Expenses", appSlug: "expenses" },
+          recordId: "rec-1",
+        }),
+      ),
+    ).toBeNull();
+  });
+
+  it("on Notifications a saved card fades where it is and a toast names where it went (round 75)", () => {
+    jest.useFakeTimers();
+    const onDismiss = jest.fn();
+    const saved = card({
+      key: "s",
+      state: "filed",
+      result: {
+        capture: { entries: [] },
+        collection: { label: "Personal", appSlug: "todo" },
+      } as unknown as CaptureCard["result"],
+    });
+    render(<JobCardStack cards={[saved]} onDismiss={onDismiss} stay />);
+    act(() => jest.advanceTimersByTime(FINISH_MS));
+    act(() => jest.advanceTimersByTime(FILED_REST_MS));
+    expect(useFlowToast.getState().message).toBe("Saved to Personal");
+    act(() => jest.advanceTimersByTime(1_000));
+    expect(onDismiss).toHaveBeenCalledWith("s");
+    useFlowToast.getState().clear();
   });
 
   it("says what a card waiting on the person needs, never that it failed", () => {
@@ -765,6 +866,17 @@ describe("JobCardStack", () => {
     // The wave starts half its 10 pt stroke in, so its round cap meets the 16 pt edge.
     expect(wavePoints(320)[0].x).toBe(5);
     expect(wavePoints(320).at(-1)?.x).toBeCloseTo(315, 6);
+  });
+
+  it("leaves out a change's card while its preview is open and draws it (once, in the sheet), back here once it closes", () => {
+    mockCards = [card({ key: "x" }), card({ key: "v", recordId: "rec-1" } as Partial<CaptureCard>)];
+    renderDock();
+    expect(screen.getByTestId("job-card-v")).toBeOnTheScreen();
+    act(() => useAimedPreviews.getState().add("rec-1"));
+    expect(screen.queryByTestId("job-card-v")).toBeNull();
+    expect(screen.getByTestId("job-card-x")).toBeOnTheScreen();
+    act(() => useAimedPreviews.getState().remove("rec-1"));
+    expect(screen.getByTestId("job-card-v")).toBeOnTheScreen();
   });
 
   it("hides the cards while typing", () => {

@@ -5,10 +5,13 @@
 // (expo-file-system's uploadAsync, in a background session on iOS so leaving the app mid-upload does not cut it).
 // A thrown request is "no connection" to the queue; a 401 also ends the session, as every other API call does.
 // Every upload carries the phone's locale and time zone (x-locale, x-time-zone, from Intl): the tenant's first capture
-// adopts them as its currency, time zone and locale.
+// adopts them as its currency, time zone and locale. It also says which capture endings this build shows
+// (x-capture-version, contracts.ts CAPTURE_VERSION): a spoken change the dock mic hears is made only for a build that
+// shows it with Undo.
 import * as FileSystem from "expo-file-system/legacy";
 import * as Network from "expo-network";
 
+import { CAPTURE_VERSION, CAPTURE_VERSION_HEADER } from "@storelah/shared/api/contracts";
 import { routes } from "@storelah/shared/api/routes";
 import { localeHeaders } from "@storelah/shared/capture/locale";
 import type { CaptureLook, UploadReply } from "@storelah/shared/capture/queue-core";
@@ -54,7 +57,7 @@ export const MISSING_RECORDING: UploadReply = {
 };
 
 /**
- * Sends one outbox entry: typed entries as JSON `{text, appId?, key, recordedAt}`, recordings as multipart from their
+ * Sends one outbox entry: typed entries as JSON `{text, appId?, recordId?, key, recordedAt}`, recordings as multipart from their
  * file. `recordedAt` (when it was made) dates the entry on the server, however late it is sent.
  */
 export async function uploadCapture(item: OutboxItem): Promise<UploadReply> {
@@ -68,6 +71,7 @@ async function uploadText(item: OutboxItem): Promise<UploadReply> {
     ...localeHeaders(),
   });
   headers.set(CAPTURE_KEY_HEADER, item.key);
+  headers.set(CAPTURE_VERSION_HEADER, String(CAPTURE_VERSION));
   const res = await fetch(`${API_URL}${routes.capture()}`, {
     method: "POST",
     headers,
@@ -77,6 +81,7 @@ async function uploadText(item: OutboxItem): Promise<UploadReply> {
     body: JSON.stringify({
       text: item.text ?? "",
       ...(item.appId ? { appId: item.appId } : {}),
+      ...(item.recordId ? { recordId: item.recordId } : {}),
       key: item.key,
       recordedAt: recordedAt(item),
     }),
@@ -92,7 +97,7 @@ async function knownOffline(): Promise<boolean> {
 }
 
 /**
- * POST multipart: `audio` (the WAV file), `key`, `appId` and `recordedAt` fields, with the cookie, x-client and x-capture-key
+ * POST multipart: `audio` (the WAV file), `key`, `appId`, `recordId` and `recordedAt` fields, with the cookie, x-client and x-capture-key
  * headers. Offline it answers "no connection" without starting: a background session would otherwise wait for the
  * network silently, and the card could not say it is waiting for one.
  */
@@ -104,6 +109,7 @@ async function uploadRecording(item: OutboxItem): Promise<UploadReply> {
 
   const headers = await authHeaders({ accept: "application/json", ...localeHeaders() });
   headers.set(CAPTURE_KEY_HEADER, item.key);
+  headers.set(CAPTURE_VERSION_HEADER, String(CAPTURE_VERSION));
   const at = recordedAt(item);
   const plain: Record<string, string> = {};
   headers.forEach((value, name) => (plain[name] = value));
@@ -113,7 +119,12 @@ async function uploadRecording(item: OutboxItem): Promise<UploadReply> {
     uploadType: FileSystem.FileSystemUploadType.MULTIPART,
     fieldName: "audio",
     mimeType: item.mime ?? "audio/wav",
-    parameters: { key: item.key, ...(item.appId ? { appId: item.appId } : {}), ...(at ? { recordedAt: at } : {}) },
+    parameters: {
+      key: item.key,
+      ...(item.appId ? { appId: item.appId } : {}),
+      ...(item.recordId ? { recordId: item.recordId } : {}),
+      ...(at ? { recordedAt: at } : {}),
+    },
     headers: plain,
     sessionType: FileSystem.FileSystemSessionType.BACKGROUND,
   }).finally(() => releaseUploadCopy(uri));

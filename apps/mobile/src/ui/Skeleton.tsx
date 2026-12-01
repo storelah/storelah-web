@@ -10,7 +10,7 @@ import Animated, {
 } from "react-native-reanimated";
 
 import { EASE_IN_OUT } from "./motion";
-import { RADII, useInk } from "./tokens";
+import { RADII, useInk, useTheme } from "./tokens";
 
 export type SkeletonProps = {
   width?: DimensionValue;
@@ -24,11 +24,14 @@ const PULSE_MS = 900;
 const PULSE_LOW = 0.5;
 
 /**
- * A placeholder block that pulses its opacity while content loads; static under Reduce Motion. Filled with the ink's
- * `surface2`, so it reads on the page, a colour card or the dark band alike.
+ * A placeholder block that pulses its opacity while content loads; static under Reduce Motion. On the page it takes the
+ * scheme's skeleton grey (board `--sk`: #ececef, #34343a in dark); on a ground of its own (a colour card, the dark band)
+ * the ink's `surface2`, so it reads there alike.
  */
 export function Skeleton({ width = "100%", height = 16, radius = RADII.sm, style, testID }: SkeletonProps) {
   const ink = useInk();
+  const theme = useTheme();
+  const fill = ink === theme.ink ? theme.skeleton.fill : ink.surface2;
   const reduced = useReducedMotion();
   const opacity = useSharedValue(1);
 
@@ -47,7 +50,7 @@ export function Skeleton({ width = "100%", height = 16, radius = RADII.sm, style
     <Animated.View
       accessibilityElementsHidden
       importantForAccessibility="no-hide-descendants"
-      style={[styles.block, { width, height, borderRadius: radius, backgroundColor: ink.surface2 }, style, animated]}
+      style={[styles.block, { width, height, borderRadius: radius, backgroundColor: fill }, style, animated]}
       testID={testID}
     />
   );

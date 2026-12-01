@@ -13,14 +13,15 @@ import { shortNumber, shortValue } from "@storelah/shared/format";
 import type { ComponentDataByType } from "@storelah/shared/records/component-data";
 import type { ConfigOf } from "@storelah/shared/registry/components";
 import { donutCenter, fitFontSize, scaledMeasure } from "@storelah/shared/render/donut";
-import { chartInk, seriesColors } from "@storelah/shared/theme/chart";
+import { seriesColors } from "@storelah/shared/theme/chart";
 
 import { Text } from "@/ui/Text";
-import { COLORS, SPACE } from "@/ui/tokens";
+import { SPACE, cardLook, useTheme } from "@/ui/tokens";
 
 import { CardTitle } from "../CardParts";
 import { CartesianPlot } from "../charts/CartesianPlot";
 import { chartModel, chartSummary, pieSlices, readouts, type ChartModel, type Fmt } from "../charts/model";
+import { useChartInk } from "../charts/ink";
 import { BarTracks, barWidthOf, ChartEmpty, Legend } from "../charts/parts";
 import { ColorCard, fillOf, GlassWell } from "../ColorCard";
 import { defineView, type ViewProps } from "./view";
@@ -33,6 +34,8 @@ function ChartView({ data, ctx }: ViewProps<ConfigOf<"chart">, ComponentDataByTy
   const field = config.y.aggregate !== "count" ? ctx.field(config.y.field) : undefined;
   const fmt: Fmt = (n) => (field ? shortValue(n, field) : shortNumber(n));
   const model = useMemo(() => chartModel(config, data, colors), [config, data, colors]);
+  // A pie's gaps are the card's own fill: the colour, or the plain card's in the app's scheme.
+  const plain = cardLook(useTheme().ink).fill;
   return (
     <ColorCard fill={fill} testID={`card-${ctx.componentId}`}>
       {/* The title says what is plotted and the legend names the series: no "sum of amount by date (week)" hint. */}
@@ -41,7 +44,7 @@ function ChartView({ data, ctx }: ViewProps<ConfigOf<"chart">, ComponentDataByTy
         <ChartEmpty>No data yet.</ChartEmpty>
       ) : (
         <GlassWell on={onColor}>
-          <ChartPlot model={model} colors={colors} fmt={fmt} onColor={onColor} gap={fill ?? COLORS.bg} field={field} />
+          <ChartPlot model={model} colors={colors} fmt={fmt} onColor={onColor} gap={fill ?? plain} field={field} />
         </GlassWell>
       )}
     </ColorCard>
@@ -87,7 +90,7 @@ export function ChartPlot({
 }
 
 function CartesianBody({ model, fmt, onColor }: { model: ChartModel; fmt: Fmt; onColor: boolean }) {
-  const ink = chartInk(onColor);
+  const ink = useChartInk(onColor);
   const keys = model.series.map((s) => s.key);
   const lines = model.kind === "line";
   return (

@@ -1,47 +1,39 @@
 // One calendar spec for both templates (`poc.html` v88, pass 3 "one calendar spec", rounds 62 to 66): "Mon" to "Sun"
 // with no fill, then whole weeks of 48 pt cells, 4 apart both ways, round 8, the days of the months either side left
 // empty. A date is 500 13/16 and tabular, its line 16 from the cell's top; a day still to come reads in the quiet grey.
-// A fill (the Heatmap's step, To-do's shading) takes the cell, its number in the step's ink. The day in focus (the one
-// picked, else today on the page that holds it) sits on a soft brand disc of 24 pt; while another day is picked, today
-// sits on the grey. On a filled cell (board v92, round 68: so two blues never sit on each other) the day in focus is a
-// disc of the page's own colour with its number in the brand's blue, SemiBold, and today aside has no disc, its number
-// SemiBold in the step's own ink. Today's number is SemiBold in every state. No rings, borders or outlines. Activity's
-// dots sit 3 under the date's disc. The key goes one line under the grid.
+// A fill (the Heatmap's step, To-do's shading) takes the cell, its number in the step's ink. No date is marked as
+// picked (board round 77): a tap opens the day's sheet. Today is its number in 600 over a 2 pt underline 4 under its
+// baseline, in the number's own colour (`#cal-card .cd.today .n`). No discs, rings, borders or outlines. Activity's
+// dots sit at 39. The key goes one line under the grid. To-do's week strip and Notifications' day picker keep their
+// marks (DATE_MARK).
 //
 // On iOS the board's keyboard focus rings have no touch counterpart, so none are drawn.
-import { useContext } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 
 import { Text } from "@/ui/Text";
-import { COLORS, FONTS, SECONDARY_TEXT, useDateMark, type CalendarStep } from "@/ui/tokens";
-
-import { OnCardContext } from "./card";
+import { FONTS, useTheme, useThemedStyles, type CalendarStep, type ThemeLook } from "@/ui/tokens";
+import { Underline } from "@/ui/Underline";
 
 const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 
-/** The cell's layout: 48 high, its date's line 16 from the top, the disc of 24 centred on it, the dots at 39. */
-export const CELL = { height: 48, gap: 4, radius: 8, dateTop: 16, disc: 24, dotsTop: 39, dot: 6 } as const;
+/** The cell's layout: 48 high, its date's line 16 from the top, the dots at 39. */
+export const CELL = { height: 48, gap: 4, radius: 8, dateTop: 16, dotsTop: 39, dot: 6 } as const;
+/** The date's type, and today's underline under it (`.cd.today .n`: 2 thick, 4 under the baseline). */
+const DATE_TYPE = { fontSize: 13, lineHeight: 16 } as const;
+const TODAY_LINE = { thickness: 2, offset: 4 } as const;
 
 /** "Mon" to "Sun", 500 12/16 in the quiet grey, 16 under the head, 8 over the grid (`.cal-wd`). */
 export function WeekdayRow() {
+  const themed = useThemedStyles(makeThemed);
   return (
     <View style={styles.weekdays} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
       {WEEKDAYS.map((w) => (
-        <Text key={w} style={styles.weekday}>
+        <Text key={w} style={[styles.weekday, themed.quiet]}>
           {w}
         </Text>
       ))}
     </View>
   );
-}
-
-/** How a date is marked: in focus, set aside (today while another day is picked), or not at all. */
-export type DateMarkKind = "focus" | "aside" | null;
-
-/** The mark a date takes: the picked day is in focus; with none picked, today is; today aside while another is picked. */
-export function markOf(date: string, picked: string | null, today: string, holdsToday: boolean): DateMarkKind {
-  if (picked) return date === picked ? "focus" : date === today ? "aside" : null;
-  return holdsToday && date === today ? "focus" : null;
 }
 
 export type CellSpec = {
@@ -50,43 +42,33 @@ export type CellSpec = {
   /** Still to come: its number in the quiet grey, unless a fill gives it an ink. */
   later: boolean;
   today: boolean;
-  mark: DateMarkKind;
   dots?: readonly string[];
   /** A button when it has somewhere to go. */
   onPress?: () => void;
   label: string;
-  selected: boolean;
   testID: string;
 };
 
 function DateCell({ cell }: { cell: CellSpec }) {
-  const marks = useDateMark();
-  const onCard = useContext(OnCardContext);
-  const { fill, mark } = cell;
-  // Off a card the grey of the board; on a card's grey, the page's own colour; on a fill, none (round 68).
-  const aside = fill ? null : onCard ? marks.asideOnTint : marks.asideBg;
-  const disc = mark === "focus" ? (fill ? marks.focusOnTint : marks.focusBg) : mark === "aside" ? aside : null;
-  const ink =
-    mark === "focus"
-      ? marks.focusInk
-      : mark === "aside" && !fill
-        ? marks.asideInk
-        : fill
-          ? fill.ink
-          : cell.later
-            ? SECONDARY_TEXT
-            : COLORS.ink;
-  const font = cell.today || (mark === "focus" && fill) ? FONTS.semibold : FONTS.medium;
+  const { fill } = cell;
+  const t = useTheme();
+  const ink = fill ? fill.ink : cell.later ? t.secondaryText : t.ink.ink;
+  const number = (
+    <Text style={[styles.date, { color: ink, fontFamily: cell.today ? FONTS.semibold : FONTS.medium }]} tabular>
+      {Number(cell.date.slice(8, 10))}
+    </Text>
+  );
   const inner = (
     <>
-      {disc ? (
-        <View style={styles.discRow} pointerEvents="none">
-          <View style={[styles.disc, { backgroundColor: disc }]} testID={`${cell.testID}-${mark}`} />
-        </View>
-      ) : null}
-      <Text style={[styles.date, { color: ink, fontFamily: font }]} tabular>
-        {Number(cell.date.slice(8, 10))}
-      </Text>
+      <View style={styles.dateRow} pointerEvents="none">
+        {cell.today ? (
+          <Underline {...DATE_TYPE} {...TODAY_LINE} color={ink} testID={`${cell.testID}-today`}>
+            {number}
+          </Underline>
+        ) : (
+          number
+        )}
+      </View>
       {cell.dots?.length ? (
         <View style={styles.dots} pointerEvents="none">
           {cell.dots.map((c, i) => (
@@ -107,7 +89,6 @@ function DateCell({ cell }: { cell: CellSpec }) {
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={cell.label}
-      accessibilityState={{ selected: cell.selected }}
       onPress={cell.onPress}
       style={box}
       testID={cell.testID}
@@ -152,6 +133,7 @@ export function CalendarKey({
   ring: string;
   testID: string;
 }) {
+  const themed = useThemedStyles(makeThemed);
   return (
     <View
       style={styles.key}
@@ -159,7 +141,7 @@ export function CalendarKey({
       accessibilityLabel={`${lead ? `${lead} ` : ""}${items.map((k) => k.label).join(", ")}`}
       testID={testID}
     >
-      {lead ? <Text style={styles.keyWord}>{lead}</Text> : null}
+      {lead ? <Text style={[styles.keyWord, themed.quiet]}>{lead}</Text> : null}
       {items.map((k) => (
         <View key={k.label} style={styles.keyItem}>
           {k.swatch ? (
@@ -169,7 +151,7 @@ export function CalendarKey({
           ) : k.dot ? (
             <View style={[styles.dot, { backgroundColor: k.dot }]} />
           ) : null}
-          <Text style={styles.keyWord}>{k.label}</Text>
+          <Text style={[styles.keyWord, themed.quiet]}>{k.label}</Text>
         </View>
       ))}
     </View>
@@ -184,28 +166,12 @@ const styles = StyleSheet.create({
     fontFamily: FONTS.medium,
     fontSize: 12,
     lineHeight: 16,
-    color: SECONDARY_TEXT,
   },
   grid: { rowGap: CELL.gap },
   week: { flexDirection: "row", columnGap: CELL.gap },
   cell: { flex: 1, height: CELL.height, borderRadius: CELL.radius, borderCurve: "continuous" },
-  discRow: {
-    position: "absolute",
-    left: 0,
-    right: 0,
-    top: CELL.dateTop + 8 - CELL.disc / 2,
-    alignItems: "center",
-  },
-  disc: { width: CELL.disc, height: CELL.disc, borderRadius: CELL.disc / 2 },
-  date: {
-    position: "absolute",
-    left: 0,
-    right: 0,
-    top: CELL.dateTop,
-    textAlign: "center",
-    fontSize: 13,
-    lineHeight: 16,
-  },
+  dateRow: { position: "absolute", left: 0, right: 0, top: CELL.dateTop, alignItems: "center" },
+  date: { textAlign: "center", ...DATE_TYPE },
   dots: {
     position: "absolute",
     left: 0,
@@ -218,7 +184,10 @@ const styles = StyleSheet.create({
   dot: { width: CELL.dot, height: CELL.dot, borderRadius: CELL.dot / 2 },
   key: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", columnGap: 12, rowGap: 4, marginTop: 12 },
   keyItem: { flexDirection: "row", alignItems: "center", gap: 6 },
-  keyWord: { fontFamily: FONTS.regular, fontSize: 12, lineHeight: 16, color: SECONDARY_TEXT },
+  keyWord: { fontFamily: FONTS.regular, fontSize: 12, lineHeight: 16 },
   swatch: { width: 10, height: 10, borderRadius: 3, overflow: "hidden" },
   swatchRing: { position: "absolute", left: 0, right: 0, top: 0, bottom: 0, borderRadius: 3, borderWidth: 1 },
 });
+
+// Colour only, one set per scheme (useThemedStyles): the weekdays and the key in the quiet grey (`--ink-3`).
+const makeThemed = (t: ThemeLook) => StyleSheet.create({ quiet: { color: t.secondaryText } });

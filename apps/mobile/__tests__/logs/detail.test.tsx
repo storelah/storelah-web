@@ -6,6 +6,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react-native";
 import * as Audio from "expo-audio";
 import type { ReactElement } from "react";
+import { StyleSheet } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 
 import type { CaptureCard } from "@storelah/shared/capture/queue-core";
@@ -16,6 +17,8 @@ import { clock, MiniPlayer } from "@/features/logs/MiniPlayer";
 import { qk } from "@/lib/api/queries/keys";
 import type { SessionState } from "@/lib/auth/session";
 import { useDockStore } from "@/store/dock";
+import { setAppearance } from "@/ui/appearance";
+import { DARK_INK, DARK_SHEET, HOME, PAGE_DARK_INK } from "@/ui/tokens";
 
 jest.mock("@/lib/auth/client", () => ({ authClient: { getCookie: jest.fn(async () => "storelah.session=abc") } }));
 let mockSessionState: SessionState = "ready";
@@ -370,5 +373,85 @@ describe("capture detail sheet", () => {
     expect(onClose).toHaveBeenCalledTimes(1);
     // Let the fresh read land inside the test, not after it.
     await waitFor(() => expect(client.getQueryState(qk.capture("cap-1"))?.status).toBe("success"));
+  });
+});
+
+describe("CaptureDetail's ground", () => {
+  afterEach(() => act(() => setAppearance("system")));
+
+  it.each(["light", "dark"] as const)("is a dark sheet in %s mode, from that scheme's palette", async (scheme) => {
+    act(() => setAppearance(scheme));
+    respond(200, SAVED);
+    show(<CaptureDetail captureId="cap-1" onClose={jest.fn()} />);
+    const sheet = screen.getByTestId("capture-detail");
+    expect(StyleSheet.flatten(sheet.props.style).backgroundColor).toBe(DARK_SHEET[scheme].ground);
+    // Light keeps the band's raised grey and inks; dark is the board's dark page, never the old band black.
+    expect(DARK_SHEET[scheme]).toEqual(
+      scheme === "dark" ? { ground: "#121214", ink: PAGE_DARK_INK } : { ground: HOME.card, ink: DARK_INK },
+    );
+    const title = await screen.findByTestId("capture-detail-title");
+    expect(StyleSheet.flatten(title.props.style).color).toBe(DARK_SHEET[scheme].ink.ink);
+    await waitFor(() => expect(client.getQueryState(qk.capture("cap-1"))?.status).toBe("success"));
+  });
+});
+
+describe("a spoken change in its Notifications sheet", () => {
+  const change = {
+    recordId: "rec-1",
+    name: "Chicken rice",
+    collectionId: "col-1",
+    table: "Expenses",
+    app: "Money",
+    appSlug: "money",
+    before: { amount: 12 },
+    after: { amount: 15 },
+    applied: true,
+  };
+  // A change reported late (or while offline): its card never offered Undo, so this sheet does.
+  const CHANGED: CaptureResponse = {
+    capture: captureOf({
+      transcript: "change the chicken rice to 15",
+      collectionId: null,
+      recordIds: [],
+      entries: [],
+      decision: { changed: change },
+    }),
+    outcome: "changed",
+    changed: change,
+  };
+
+  it("says what it changed, and Undo sends the values from before back", async () => {
+    respond(200, CHANGED);
+    show(<CaptureDetail captureId="cap-1" onClose={jest.fn()} />);
+    expect(await screen.findByText("Changed Chicken rice in Expenses.")).toBeOnTheScreen();
+    // Not the saved rows' "Its table no longer exists": a change keeps no table of its own.
+    expect(screen.queryByText("Its table no longer exists.")).toBeNull();
+    respond(200, { ok: true, id: "rec-1" });
+    await act(async () => activate(screen.getByTestId("capture-detail-undo")));
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
+    expect(path(1)).toBe("/api/records/rec-1");
+    const init = fetchMock.mock.calls[1][1] as RequestInit;
+    expect(init.method).toBe("PATCH");
+    expect(JSON.parse(init.body as string)).toMatchObject({ data: { amount: 12 } });
+    expect(await screen.findByText("Chicken rice is back as it was.")).toBeOnTheScreen();
+    expect(screen.queryByTestId("capture-detail-undo")).toBeNull();
+  });
+
+  it("says why an Undo was refused, and offers it again", async () => {
+    respond(200, CHANGED);
+    show(<CaptureDetail captureId="cap-1" onClose={jest.fn()} />);
+    await screen.findByTestId("capture-detail-undo");
+    respond(404, { error: "Not found" });
+    await act(async () => activate(screen.getByTestId("capture-detail-undo")));
+    expect(await screen.findByTestId("capture-detail-undo-failed")).toHaveTextContent("Not found");
+    expect(screen.getByTestId("capture-detail-undo")).toBeOnTheScreen();
+  });
+
+  it("offers no Undo to an account whose changes are off", async () => {
+    mockSessionState = "readOnly";
+    respond(200, CHANGED);
+    show(<CaptureDetail captureId="cap-1" onClose={jest.fn()} />);
+    expect(await screen.findByText("Changed Chicken rice in Expenses.")).toBeOnTheScreen();
+    expect(screen.queryByTestId("capture-detail-undo")).toBeNull();
   });
 });

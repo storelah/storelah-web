@@ -5,7 +5,7 @@ import { StyleSheet } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 
 import { TemplateBar, TemplatePageHead, useTemplateBarHeight } from "@/features/app/TemplateBar";
-import { HEADER_MATERIAL, HEADER_MATERIAL_DARK, LARGE_TITLE } from "@/features/shell/headers";
+import { HEADER_MATERIAL, LARGE_TITLE } from "@/features/shell/headers";
 import { LookProvider, TEXT, lookOf } from "@/ui/tokens";
 
 jest.mock("expo-router", () => ({
@@ -23,10 +23,9 @@ test("the Large Title role is 34/41", () => {
   expect(TEXT.largeTitle).toMatchObject({ fontSize: 34, lineHeight: 41 });
 });
 
-test("native large titles (Notifications, Settings) are drawn in it, on the light and the dark material", () => {
+test("native large titles (Notifications, Settings) are drawn in it, on the header material in either scheme", () => {
   expect(LARGE_TITLE).toEqual({ fontFamily: TEXT.largeTitle.fontFamily, fontSize: 34 });
   expect(HEADER_MATERIAL.headerLargeTitleStyle).toEqual(LARGE_TITLE);
-  expect(HEADER_MATERIAL_DARK.headerLargeTitleStyle).toMatchObject(LARGE_TITLE);
 });
 
 test("an app page's name is in its band at 28/34, and the band's buttons sit 4 under the status bar", () => {

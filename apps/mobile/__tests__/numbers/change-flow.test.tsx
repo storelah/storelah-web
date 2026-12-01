@@ -15,6 +15,8 @@ import { changePath } from "@/features/numbers/open-change";
 import { useFlowToast } from "@/features/numbers/FlowToast";
 import { StartSheet } from "@/features/numbers/StartSheet";
 import { qk } from "@/lib/api/queries/keys";
+import { setAppearance } from "@/ui/appearance";
+import { THEME, ThemeInkProvider } from "@/ui/tokens";
 
 import { EXPENSES_V2 } from "../../../../packages/shared/test/expenses-v2";
 
@@ -87,8 +89,8 @@ beforeEach(() => {
 describe("Nothing changed", () => {
   it("goes back to the Data table Data's pencil began on, and ends that errand", () => {
     useSettingsHub.getState().enter(SLUG, "commitments");
-    useNumbersDraft.getState().open(SLUG, { moneyIn: 0, keep: 20, commits: [] }, ["keep", "when"]);
-    draw(<ChangeScreen slug={SLUG} screen="keep" />);
+    useNumbersDraft.getState().open(SLUG, { moneyIn: 0, save: 25_400, commits: [] }, ["save", "when"]);
+    draw(<ChangeScreen slug={SLUG} screen="save" />);
     fireEvent.press(screen.getByTestId("flow-next"));
     expect(useFlowToast.getState().message).toBe("Nothing changed");
     expect(mockDismissTo).toHaveBeenCalledWith(`/apps/${SLUG}?view=data&table=commitments`);
@@ -96,16 +98,16 @@ describe("Nothing changed", () => {
   });
 
   it("begun in Settings, goes back to Settings", () => {
-    useNumbersDraft.getState().open(SLUG, { moneyIn: 0, keep: 20, commits: [] }, ["keep", "when"]);
-    draw(<ChangeScreen slug={SLUG} screen="keep" />);
+    useNumbersDraft.getState().open(SLUG, { moneyIn: 0, save: 25_400, commits: [] }, ["save", "when"]);
+    draw(<ChangeScreen slug={SLUG} screen="save" />);
     fireEvent.press(screen.getByTestId("flow-next"));
     expect(mockDismissTo).toHaveBeenCalledWith(`/apps/${SLUG}?view=structure`);
   });
 
   it("Back from a step ends the errand, so a later save stays in Settings", () => {
     useSettingsHub.getState().enter(SLUG, "plan");
-    useNumbersDraft.getState().open(SLUG, { moneyIn: 0, keep: 20, commits: [] }, ["keep", "when"]);
-    draw(<ChangeScreen slug={SLUG} screen="keep" />);
+    useNumbersDraft.getState().open(SLUG, { moneyIn: 0, save: 25_400, commits: [] }, ["save", "when"]);
+    draw(<ChangeScreen slug={SLUG} screen="save" />);
     fireEvent.press(screen.getByTestId("flow-back"));
     expect(mockBack).toHaveBeenCalled();
     expect(useSettingsHub.getState().from).toBeNull();
@@ -115,7 +117,7 @@ describe("Nothing changed", () => {
 describe("Fix this row", () => {
   it("corrects a commitment where it stands, every value going", async () => {
     const rent = facts.commitments.find((c) => c.what === "Rent")!;
-    useNumbersDraft.getState().open(SLUG, { moneyIn: 0, keep: 20, commits: [] }, ["fix"], rent.id);
+    useNumbersDraft.getState().open(SLUG, { moneyIn: 0, save: 25_400, commits: [] }, ["fix"], rent.id);
     draw(<ChangeScreen slug={SLUG} screen="fix" />);
     expect(screen.getByText("Fix Rent")).toBeTruthy();
     fireEvent.changeText(screen.getByTestId("fix-amount"), "");
@@ -141,7 +143,7 @@ describe("Fix this row", () => {
       ...facts,
       commitments: facts.commitments.map((c) => (c.id === rent.id ? { ...c, amount: 5050 } : c)),
     };
-    useNumbersDraft.getState().open(SLUG, { moneyIn: 0, keep: 20, commits: [] }, ["fix"], rent.id);
+    useNumbersDraft.getState().open(SLUG, { moneyIn: 0, save: 25_400, commits: [] }, ["fix"], rent.id);
     draw(<ChangeScreen slug={SLUG} screen="fix" />, withSen);
     expect(screen.getByTestId("fix-amount").props.value).toBe("50.50");
     await act(async () => fireEvent.press(screen.getByTestId("fix-save")));
@@ -154,7 +156,7 @@ describe("Fix this row", () => {
       ...facts,
       commitments: facts.commitments.map((c) => (c.id === rent.id ? { ...c, until: "2035-06-30" } : c)),
     };
-    useNumbersDraft.getState().open(SLUG, { moneyIn: 0, keep: 20, commits: [] }, ["fix"], rent.id);
+    useNumbersDraft.getState().open(SLUG, { moneyIn: 0, save: 25_400, commits: [] }, ["fix"], rent.id);
     draw(<ChangeScreen slug={SLUG} screen="fix" />, far);
     fireEvent.press(screen.getByTestId("fix-until"));
     expect(screen.getByText("2035", HIDDEN)).toBeTruthy();
@@ -163,14 +165,14 @@ describe("Fix this row", () => {
     expect(sent()).toMatchObject({ kind: "fixCommitment", until: "2035-06-30" });
   });
 
-  it("a Plan row that has started asks only its share", async () => {
+  it("a Plan row that has started asks only its amount", async () => {
     const row = facts.plan[0];
-    useNumbersDraft.getState().open(SLUG, { moneyIn: 0, keep: row.keep, commits: [] }, ["keep"], row.id);
-    draw(<ChangeScreen slug={SLUG} screen="keep" />);
+    useNumbersDraft.getState().open(SLUG, openChange(facts), ["save"], row.id);
+    draw(<ChangeScreen slug={SLUG} screen="save" />);
     expect(screen.getByText("Save")).toBeTruthy();
-    fireEvent.press(screen.getByTestId("flow-keep-30"));
+    fireEvent.press(await screen.findByTestId("flow-save-500"));
     await act(async () => fireEvent.press(screen.getByTestId("flow-next")));
-    expect(sent()).toEqual({ kind: "fixPlan", id: row.id, keep: 30 });
+    expect(sent()).toEqual({ kind: "fixPlan", id: row.id, save: 50_000 });
     expect(useFlowToast.getState().message).toBe("Fixed");
   });
 });
@@ -180,7 +182,7 @@ describe("a screen or row that isn't there", () => {
     ["an unknown screen", "nowhere", null],
     ["a fix for a row gone since", "fix", "gone-id"],
   ])("%s says so, with a way back", async (_name, where, fixId) => {
-    useNumbersDraft.getState().open(SLUG, { moneyIn: 0, keep: 20, commits: [] }, [where], fixId ?? undefined);
+    useNumbersDraft.getState().open(SLUG, { moneyIn: 0, save: 25_400, commits: [] }, [where], fixId ?? undefined);
     draw(<ChangeScreen slug={SLUG} screen={where} />);
     expect(await screen.findByText("This is not here any more")).toBeTruthy();
     fireEvent.press(screen.getByTestId("flow-not-here-back"));
@@ -197,13 +199,13 @@ describe("a screen or row that isn't there", () => {
 describe("the Your numbers tiles' changes", () => {
   it("Commitments and Planned savings start on their own step, then When, from the app's config", () => {
     expect(changePath(config, "commits")).toEqual(["commits", "when"]);
-    expect(changePath(config, "save")).toEqual(["keep", "when"]);
-    expect(changePath({ setup: config.setup }, "save")).toEqual(["keep", "when"]);
+    expect(changePath(config, "save")).toEqual(["save", "when"]);
+    expect(changePath({ setup: config.setup }, "save")).toEqual(["save", "when"]);
     expect(changePath({}, "save")).toBeNull();
   });
 });
 
-describe("How much I keep", () => {
+describe("Planned savings (revision 10: an amount, never a share)", () => {
   // Planned savings' tile (open-change.ts).
   const open = async () => {
     draw(<></>);
@@ -213,47 +215,62 @@ describe("How much I keep", () => {
   it("asks in the app's currency: ringgit by default, Singapore dollars in an app set up in them", async () => {
     await open();
     screen.unmount();
-    draw(<ChangeScreen slug={SLUG} screen="keep" />);
-    expect(await screen.findByText("How much of the RM 1,270 do you want to keep?")).toBeTruthy();
+    draw(<ChangeScreen slug={SLUG} screen="save" />);
+    expect(await screen.findByText("How much do you want to save?")).toBeTruthy();
+    expect(screen.getByText("Each month, from the RM 1,270 left after commitments.")).toBeTruthy();
+    // Ready amounts of a tenth, a quarter, two fifths and three fifths of it, each to its leading digit.
+    for (const amount of ["RM 100", "RM 300", "RM 500", "RM 800"]) expect(screen.getByText(amount)).toBeTruthy();
+    // The share is only said under it, never picked.
+    expect(screen.queryByTestId(/^flow-keep-/)).toBeNull();
     screen.unmount();
 
     const sgd: CommandFacts = { ...facts, state: { ...facts.state, currency: "SGD" } };
-    draw(<ChangeScreen slug={SLUG} screen="keep" />, sgd);
-    expect(await screen.findByText("How much of the S$1,270 do you want to keep?")).toBeTruthy();
+    draw(<ChangeScreen slug={SLUG} screen="save" />, sgd);
+    expect(await screen.findByText("Each month, from the S$1,270 left after commitments.")).toBeTruthy();
     expect(screen.queryByText(/RM/)).toBeNull();
   });
 
   it("nothing changed says so and goes back", async () => {
     await open();
     screen.unmount();
-    draw(<ChangeScreen slug={SLUG} screen="keep" />);
-    await screen.findByTestId("flow-keep-20");
+    draw(<ChangeScreen slug={SLUG} screen="save" />);
+    // It opens on RM 254, next pay month's savings, typed in Other amount, with its share and what it leaves.
+    expect(await screen.findByTestId("flow-save-other")).toHaveProp("value", "254");
+    expect(screen.getByTestId("flow-save-line")).toHaveTextContent("20% of what's left · RM 1,016 to spend");
     fireEvent.press(screen.getByTestId("flow-next"));
     expect(useFlowToast.getState().message).toBe("Nothing changed");
     expect(mockPush).not.toHaveBeenCalledWith("/numbers/expenses/when");
   });
 
-  it("a new share asks when, from next payday on, and saves that date", async () => {
+  it("more than what's left says so and keeps Next off", async () => {
     await open();
     screen.unmount();
-    draw(<ChangeScreen slug={SLUG} screen="keep" />);
-    await screen.findByTestId("flow-keep-40");
-    fireEvent.press(screen.getByTestId("flow-keep-40"));
+    draw(<ChangeScreen slug={SLUG} screen="save" />);
+    fireEvent.changeText(await screen.findByTestId("flow-save-other"), "2000");
+    expect(screen.getByTestId("flow-save-line")).toHaveTextContent("More than the RM 1,270 left after commitments.");
+    expect(screen.getByTestId("flow-next")).toBeDisabled();
+  });
+
+  it("a new amount asks when, from next payday on, and saves that date", async () => {
+    await open();
+    screen.unmount();
+    draw(<ChangeScreen slug={SLUG} screen="save" />);
+    fireEvent.press(await screen.findByTestId("flow-save-500"));
     fireEvent.press(screen.getByTestId("flow-next"));
     expect(mockPush).toHaveBeenCalledWith("/numbers/expenses/when");
     screen.unmount();
 
     draw(<ChangeScreen slug={SLUG} screen="when" />);
     await screen.findByText("When does this start?");
-    expect(screen.getByText("Keep")).toBeTruthy();
-    expect(screen.getByText("20% → 40%")).toBeTruthy();
+    expect(screen.getByText("Savings")).toBeTruthy();
+    expect(screen.getByText("RM 254 → RM 500")).toBeTruthy();
     expect(screen.getByText("a day from 25 Nov")).toBeTruthy();
     expect(screen.queryByText("25 Oct · Last payday", HIDDEN)).toBeNull();
     expect(screen.getByText("25 Nov · Next payday", HIDDEN)).toBeTruthy();
     await act(async () => {
       fireEvent.press(screen.getByTestId("when-save"));
     });
-    expect(sent()).toEqual({ kind: "changeKeep", from: "2026-11-25", keep: 40 });
+    expect(sent()).toEqual({ kind: "changeSave", from: "2026-11-25", save: 50_000 });
     expect(useFlowToast.getState().message).toBe("Saved. Counts from 25 Nov");
     expect(mockDismissTo).toHaveBeenCalledWith("/apps/expenses?view=structure");
   });
@@ -262,8 +279,8 @@ describe("How much I keep", () => {
     useSettingsHub.getState().enter(SLUG, "commitments");
     await open();
     screen.unmount();
-    draw(<ChangeScreen slug={SLUG} screen="keep" />);
-    fireEvent.press(await screen.findByTestId("flow-keep-40"));
+    draw(<ChangeScreen slug={SLUG} screen="save" />);
+    fireEvent.press(await screen.findByTestId("flow-save-500"));
     fireEvent.press(screen.getByTestId("flow-next"));
     screen.unmount();
     draw(<ChangeScreen slug={SLUG} screen="when" />);
@@ -420,6 +437,25 @@ describe("Money every month", () => {
     fireEvent.press(screen.getByTestId("source-amount"));
     expect(mockPush).toHaveBeenCalledWith("/numbers/expenses/amount");
     expect(useNumbersDraft.getState().path).toEqual(["amount", "when"]);
+  });
+
+  it.each(["light", "dark"] as const)("draws the list of sources in the %s scheme", async (scheme) => {
+    act(() => setAppearance(scheme));
+    try {
+      draw(
+        <ThemeInkProvider>
+          <ChangeScreen slug={SLUG} screen="monthly" />
+        </ThemeInkProvider>,
+      );
+      await screen.findByText("Money every month");
+      const t = THEME[scheme];
+      expect(screen.getByText("RM 3,300 on the 25th")).toHaveStyle({ color: t.secondaryText });
+      // A row's title (PickRow, FLOW_TEXT's body) in the scheme's ink.
+      expect(screen.getByText("Salary")).toHaveStyle({ color: t.ink.ink });
+      expect(screen.getByTestId("source-0")).toHaveStyle({ borderBottomColor: t.ink.line });
+    } finally {
+      act(() => setAppearance("system"));
+    }
   });
 
   it("Add another refuses a name that's already active, in the engine's words", async () => {

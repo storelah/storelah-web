@@ -4,6 +4,7 @@
 // date is picked, then the date alone, money in's cards, its commitments as one card over their total, and every thing
 // bought, each opening its own entry, over theirs.
 import { act, fireEvent, screen, within } from "@testing-library/react-native";
+import { StyleSheet } from "react-native";
 
 import { qk } from "@/lib/api/queries/keys";
 import { itemDetails, rowsOn } from "@/renderer/tree/dayCards";
@@ -11,6 +12,8 @@ import { limitFill } from "@/renderer/tree/limitBar";
 import { keysOf, liftHeader } from "@/renderer/tree/pager";
 import { canPick, marksOf, padsBefore } from "@/renderer/tree/payCalendar";
 import { treeStore } from "@/renderer/tree/store";
+import { setAppearance } from "@/ui/appearance";
+import { COLORS, THEME } from "@/ui/tokens";
 
 import { CALENDAR } from "../../../../../packages/shared/test/expenses-r7";
 import { drawCard, monthDays, NOW, SLUG, stateOf, TODAY_DATA } from "../../../test-utils/tree-fixture";
@@ -312,5 +315,32 @@ describe("the calendar's rules", () => {
     expect(header).toEqual(head);
     expect(kids).toEqual([{ b: "stack", id: "s", kids: [body] }]);
     expect(liftHeader([body]).header).toBeNull();
+  });
+});
+
+describe.each(["light", "dark"] as const)("in %s", (scheme) => {
+  afterEach(() => act(() => setAppearance("system")));
+  const t = THEME[scheme];
+
+  test("the date large in Expenses' ink (pale in dark), today's disc, the bar's words and a picked date's cards", () => {
+    act(() => setAppearance(scheme));
+    draw();
+    // `--exp-ink`: #0077b6 in light, `--b1` (#caf0f8) in dark.
+    expect(screen.getByTestId("head-big")).toHaveStyle({
+      color: scheme === "dark" ? COLORS.exp5 : COLORS.expensesInk,
+    });
+    const today = within(screen.getByTestId("date-2026-11-15")).getByText("15");
+    // White on the cyan disc in light; the dark page's own colour on it in dark.
+    expect(today).toHaveStyle({ color: scheme === "dark" ? t.ink.bg : COLORS.accentInk });
+    expect(screen.getAllByText("Mon", { includeHiddenElements: true })[0]).toHaveStyle({ color: t.ink.ink });
+    pick("2026-11-05");
+    expect(StyleSheet.flatten(screen.getByTestId("date-2026-11-05").props.style)).toMatchObject({
+      backgroundColor: t.ink.bg,
+      borderColor: t.ink.line,
+    });
+    expect(screen.getByTestId("day-commitments")).toHaveStyle({ backgroundColor: t.ink.bg });
+    // Under the grid, the rule over the day (UNDER_GRID) in the scheme's hairline.
+    expect(screen.getByTestId("day")).toHaveStyle({ borderTopWidth: 1, borderTopColor: t.ink.line });
+    expect(within(screen.getByTestId("day-spent")).getByText("Total spent")).toHaveStyle({ color: t.ink.ink });
   });
 });

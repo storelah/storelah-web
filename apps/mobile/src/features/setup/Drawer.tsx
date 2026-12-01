@@ -22,7 +22,6 @@ import {
   Pressable,
   ScrollView,
   StyleSheet,
-  Switch,
   TextInput,
   View,
   type StyleProp,
@@ -31,7 +30,7 @@ import {
 } from "react-native";
 import Animated, { FadeIn, SlideInDown } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import Svg, { Path } from "react-native-svg";
+import Svg, { Circle, Path, Rect } from "react-native-svg";
 
 import { addDays, dayMonth, dayWord, monthName, yearOf, type MonthDay, type Ymd } from "@storelah/shared/money/ymd";
 
@@ -44,10 +43,10 @@ import { EASE_PAGER } from "@/ui/motion";
 import { PortalScope } from "@/ui/Portal";
 import { PressableScale } from "@/ui/Pressable";
 import { Text } from "@/ui/Text";
-import { COLORS, FONTS, SCRIM, SECONDARY_TEXT, useLook } from "@/ui/tokens";
+import { COLORS, FONTS, useLook, useTheme, useThemedStyles, type ThemeLook } from "@/ui/tokens";
 
 import { amountText, DAY_CHOICES, DAY_LABELS, dayIndex, withCommas, yearChoices } from "./flow";
-import { FLOW_TEXT, ON_BRAND } from "./parts";
+import { ON_BRAND, useFlowText } from "./parts";
 import { monthOf, monthWeeks, shiftMonth, whenDay, whenTime, whenWords } from "./when";
 import { Wheel } from "./Wheel";
 
@@ -78,13 +77,14 @@ export function DrawerShell({
   testID: string;
 }) {
   const { bottom } = useSafeAreaInsets();
+  const themed = useThemedStyles(makeThemed);
   return (
     <Modal transparent visible animationType="none" onRequestClose={onClose} statusBarTranslucent>
       <PortalScope>
         <KeyboardAvoidingView behavior="padding" style={styles.root}>
           <Animated.View entering={FadeIn.duration(260)} style={StyleSheet.absoluteFill}>
             <Pressable
-              style={styles.scrim}
+              style={[styles.scrim, themed.scrim]}
               onPress={held ? undefined : onClose}
               accessibilityRole="button"
               accessibilityLabel="Close"
@@ -99,7 +99,7 @@ export function DrawerShell({
             <Animated.View
               key="sheet"
               entering={SlideInDown.duration(260).easing(EASE_PAGER)}
-              style={[styles.sheet, { paddingBottom: Math.max(bottom, 34) }]}
+              style={[styles.sheet, themed.page, { paddingBottom: Math.max(bottom, 34) }]}
               accessibilityViewIsModal
               testID={testID}
             >
@@ -166,30 +166,32 @@ export function Drawer({
   const inShell = useContext(InShell);
   // In a floating card (a row's form in place of its preview) there is no grab handle: the card has none.
   const inCard = useFloatCard() !== null;
+  const flow = useFlowText();
+  const themed = useThemedStyles(makeThemed);
   const content = (
     <View
       style={[styles.content, read ? styles.reading : null, inCard ? (band ? styles.underBand : styles.inCard) : null]}
       testID={inShell ? testID : undefined}
     >
-      {inCard ? null : <View style={styles.grab} />}
+      {inCard ? null : <View style={[styles.grab, themed.grab]} />}
       {band ?? (
         <View style={styles.head}>
           <View style={styles.heading}>
             <Text
-              style={[FLOW_TEXT.question, read ? styles.readTitle : null, small ? styles.smallTitle : null]}
+              style={[flow.question, read ? styles.readTitle : null, small ? styles.smallTitle : null]}
               numberOfLines={2}
               accessibilityRole="header"
             >
               {title}
             </Text>
-            {sub ? <Text style={styles.sub}>{sub}</Text> : null}
+            {sub ? <Text style={[styles.sub, themed.secondary]}>{sub}</Text> : null}
           </View>
           {closes ? (
             <PressableScale
               onPress={onClose}
               accessibilityRole="button"
               accessibilityLabel={closeLabel ?? "Close"}
-              style={[styles.close, small ? styles.smallClose : null]}
+              style={[styles.close, small ? [styles.smallClose, themed.surface] : themed.surface2]}
               testID={`${testID}-close`}
             >
               <Icon name="close" size={16} tone="ink2" />
@@ -224,9 +226,10 @@ export function Drawer({
  * keeps it from screen readers, so it isn't read twice.
  */
 function FieldLabel({ label, spoken = false }: { label: string; spoken?: boolean }) {
+  const themed = useThemedStyles(makeThemed);
   return (
     <Text
-      style={styles.label}
+      style={[styles.label, themed.ink2]}
       accessibilityElementsHidden={!spoken}
       importantForAccessibility={spoken ? "auto" : "no-hide-descendants"}
     >
@@ -263,6 +266,8 @@ const SLIDE_MS = 260;
 export function FilledInput({ bad = false, style, autoFocus = false, ...rest }: TextInputProps & { bad?: boolean }) {
   const [focused, setFocused] = useState(false);
   const input = useRef<TextInput>(null);
+  const t = useTheme();
+  const themed = useThemedStyles(makeThemed);
   useEffect(() => {
     if (!autoFocus) return;
     const t = setTimeout(() => input.current?.focus(), SLIDE_MS);
@@ -282,8 +287,9 @@ export function FilledInput({ bad = false, style, autoFocus = false, ...rest }: 
         setFocused(false);
         rest.onBlur?.(e);
       }}
-      placeholderTextColor={COLORS.ink3}
-      style={[styles.input, focused ? styles.typing : null, bad ? styles.bad : null, style]}
+      placeholderTextColor={t.placeholder}
+      keyboardAppearance={t.keyboard}
+      style={[styles.input, themed.input, focused ? themed.typing : null, bad ? themed.bad : null, style]}
     />
   );
 }
@@ -310,10 +316,11 @@ export function NoteField({ lines, style, ...rest }: TextInputProps & { lines: n
 
 /** A read-only value in a sheet: like a field, in quieter text (`poc.html` `.ro`). */
 export function ReadOnlyField({ label, value, testID }: { label: string; value: string; testID?: string }) {
+  const themed = useThemedStyles(makeThemed);
   return (
     <Field label={label}>
-      <View style={styles.input} accessible accessibilityLabel={`${label}, ${value}`} testID={testID}>
-        <Text style={styles.readOnly}>{value}</Text>
+      <View style={[styles.input, themed.input]} accessible accessibilityLabel={`${label}, ${value}`} testID={testID}>
+        <Text style={[styles.readOnly, themed.secondary]}>{value}</Text>
       </View>
     </Field>
   );
@@ -358,6 +365,8 @@ export function SelectField(props: SelectProps) {
   const row = useRef<View>(null);
   const [open, setOpen] = useState(false);
   const [anchor, setAnchor] = useState<WindowRect | null>(null);
+  const t = useTheme();
+  const themed = useThemedStyles(makeThemed);
   const chosen: readonly string[] = typeof value === "string" ? [value] : value;
   const shown = props.multiple
     ? chosenWords(options, chosen)
@@ -392,14 +401,14 @@ export function SelectField(props: SelectProps) {
         accessibilityRole="button"
         accessibilityLabel={`${label}, ${shown}`}
         accessibilityState={{ expanded: open }}
-        style={({ pressed }) => [styles.input, styles.row, pressed ? styles.typing : null]}
+        style={({ pressed }) => [styles.input, themed.input, styles.row, pressed ? themed.typing : null]}
         testID={testID}
       >
         <View style={styles.rowValue}>
-          <Text style={styles.rowWords} numberOfLines={1}>
+          <Text style={[styles.rowWords, themed.ink]} numberOfLines={1}>
             {shown}
           </Text>
-          <UpDownGlyph color={SECONDARY_TEXT} />
+          <UpDownGlyph color={t.secondaryText} />
         </View>
       </Pressable>
       {open ? (
@@ -431,6 +440,7 @@ export function DeleteWord({
   disabled?: boolean;
   testID: string;
 }) {
+  const themed = useThemedStyles(makeThemed);
   return (
     <PressableScale
       onPress={onPress}
@@ -441,7 +451,7 @@ export function DeleteWord({
       style={styles.deleteWord}
       testID={testID}
     >
-      <Text style={styles.deleteWords}>Delete</Text>
+      <Text style={[styles.deleteWords, themed.over]}>Delete</Text>
     </PressableScale>
   );
 }
@@ -465,9 +475,11 @@ export function AmountField({
   const [focused, setFocused] = useState(false);
   const [whole, cents] = digits.split(".");
   const { symbol, unit } = useCurrency();
+  const t = useTheme();
+  const themed = useThemedStyles(makeThemed);
   return (
-    <View style={[styles.amount, focused ? styles.typing : null, bad ? styles.bad : null]}>
-      <Text style={styles.amountRm}>{symbol}</Text>
+    <View style={[styles.amount, themed.surface, focused ? themed.typing : null, bad ? themed.bad : null]}>
+      <Text style={[styles.amountRm, themed.secondary]}>{symbol}</Text>
       <TextInput
         value={`${withCommas(whole)}${cents === undefined ? "" : `.${cents}`}`}
         onChangeText={(t) => onChange(amountText(t, decimal))}
@@ -475,10 +487,11 @@ export function AmountField({
         autoComplete="off"
         accessibilityLabel={`Amount in ${unit}`}
         placeholder={placeholder}
-        placeholderTextColor={COLORS.ink3}
+        placeholderTextColor={t.placeholder}
+        keyboardAppearance={t.keyboard}
         onFocus={() => setFocused(true)}
         onBlur={() => setFocused(false)}
-        style={styles.amountInput}
+        style={[styles.amountInput, themed.ink]}
         testID={testID}
       />
     </View>
@@ -504,16 +517,18 @@ function WheelField({
   icon?: "chevronDown" | "calendar";
 }) {
   const [open, setOpen] = useState(false);
+  const flow = useFlowText();
+  const themed = useThemedStyles(makeThemed);
   return (
     <Field label={label}>
       <Pressable
         onPress={() => setOpen(!open)}
         accessibilityRole="button"
         accessibilityLabel={`${label}, ${shown || "not set"}`}
-        style={[styles.input, styles.pickField, bad ? styles.bad : null]}
+        style={[styles.input, themed.input, styles.pickField, bad ? themed.bad : null]}
         testID={testID}
       >
-        <Text style={shown ? FLOW_TEXT.body : styles.placeholder}>{shown || "Pick a date"}</Text>
+        <Text style={shown ? flow.body : [styles.placeholder, themed.secondary]}>{shown || "Pick a date"}</Text>
         <Icon name={icon} size={18} tone="ink" />
       </Pressable>
       {open ? children : null}
@@ -619,7 +634,7 @@ const HALVES = ["am", "pm"];
 const OPENING_TIME = "09:00";
 
 /** A wall-clock "HH:MM" on an hour, a five-minute and an am or pm wheel. */
-function TimeWheels({
+export function TimeWheels({
   value,
   onChange,
   testID,
@@ -677,7 +692,7 @@ const WEEK_LETTERS = ["M", "T", "W", "T", "F", "S", "S"];
  * A compact month (Reminders' inline calendar) on white: its name with back and on arrows, weeks from Monday, today in
  * Storelah's blue and the chosen day filled with it.
  */
-function MonthCalendar({
+export function MonthCalendar({
   value,
   today,
   onPick,
@@ -689,6 +704,7 @@ function MonthCalendar({
   testID: string;
 }) {
   const [month, setMonth] = useState(() => monthOf(value));
+  const themed = useThemedStyles(makeThemed);
   const arrow = (by: number, name: "back" | "chevronRight", word: string) => (
     <PressableScale
       onPress={() => setMonth(shiftMonth(month, by))}
@@ -702,9 +718,9 @@ function MonthCalendar({
     </PressableScale>
   );
   return (
-    <View style={styles.cal} testID={testID}>
+    <View style={[styles.cal, themed.page]} testID={testID}>
       <View style={styles.calHead}>
-        <Text style={styles.calTitle} accessibilityRole="header" testID={`${testID}-month`}>
+        <Text style={[styles.calTitle, themed.ink]} accessibilityRole="header" testID={`${testID}-month`}>
           {`${monthName(month)} ${yearOf(month)}`}
         </Text>
         <View style={styles.calArrows}>
@@ -714,7 +730,7 @@ function MonthCalendar({
       </View>
       <View style={styles.calWeek}>
         {WEEK_LETTERS.map((w, i) => (
-          <Text key={i} style={styles.calLetter} importantForAccessibility="no">
+          <Text key={i} style={[styles.calLetter, themed.secondary]} importantForAccessibility="no">
             {w}
           </Text>
         ))}
@@ -737,7 +753,12 @@ function MonthCalendar({
               >
                 <View style={[styles.calDot, on ? styles.calDotOn : null]}>
                   <Text
-                    style={[styles.calNumber, now ? styles.calToday : null, on ? styles.calNumberOn : null]}
+                    style={[
+                      styles.calNumber,
+                      themed.ink,
+                      now ? [styles.calToday, themed.brandInk] : null,
+                      on ? styles.calNumberOn : null,
+                    ]}
                     tabular
                   >
                     {Number(day.slice(8, 10))}
@@ -752,52 +773,239 @@ function MonthCalendar({
   );
 }
 
-/** One of the panel's switches: its word, what it holds under it in the app's colour, and the switch. */
-function SwitchRow({
-  label,
-  value,
-  on,
-  onToggle,
-  onOpen,
-  testID,
+/** The Due date panel's grey outline marks (board v103 `WP_I`): 20 pt at 1.7 on a 24 grid. */
+const WHEN_MARKS = {
+  today: (
+    <>
+      <Circle cx={12} cy={12} r={4} />
+      <Path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4" />
+    </>
+  ),
+  tomorrow: <Path d="M4 12h15M13 6l6 6-6 6" />,
+  day: (
+    <>
+      <Rect x={3.5} y={5} width={17} height={15.5} rx={3.5} />
+      <Path d="M3.5 10h17M8 3v4M16 3v4" />
+    </>
+  ),
+  time: (
+    <>
+      <Circle cx={12} cy={12} r={8.5} />
+      <Path d="M12 7.5V12l3 2" />
+    </>
+  ),
+  none: (
+    <>
+      <Circle cx={12} cy={12} r={8.5} />
+      <Path d="M6 6l12 12" />
+    </>
+  ),
+} as const;
+
+function WhenMark({
+  name,
+  color,
+  size = 20,
+  stroke = 1.7,
 }: {
-  label: string;
-  value: string;
-  on: boolean;
-  onToggle: (on: boolean) => void;
-  /** Its words, when on: open what it holds (the calendar, the wheel). */
-  onOpen: () => void;
-  testID: string;
+  name: keyof typeof WHEN_MARKS;
+  color: string;
+  size?: number;
+  stroke?: number;
 }) {
   return (
-    <View style={styles.switchRow}>
+    <Svg
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke={color}
+      strokeWidth={stroke}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      {WHEN_MARKS[name]}
+    </Svg>
+  );
+}
+
+/** A small line mark of the panel (board `I.tick`, `WP_I.x`, `WP_I.go`), 16 pt. */
+function PanelGlyph({ d, color, stroke = 2 }: { d: string; color: string; stroke?: number }) {
+  return (
+    <Svg
+      width={16}
+      height={16}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke={color}
+      strokeWidth={stroke}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <Path d={d} />
+    </Svg>
+  );
+}
+const TICK_D = "M5 12.5l4.5 4.5L19 7.5";
+const REMOVE_D = "M6 6l12 12M18 6 6 18";
+const GO_D = "m9 6 6 6-6 6";
+
+/** The panel's measures (board v103 `.wp58`): rows 48 high, 12 between the mark and the words, hairlines from 32 in. */
+export const WHEN_PANEL = { row: 48, gap: 12, mark: 20, lineFrom: 32 };
+
+/**
+ * To-do's Due date panel (board v103 `tdWhenPanel`, round 58, after Todoist's scheduler, Things' When and Apple
+ * Reminders): a plain list split by hairlines. Today and Tomorrow, each with its weekday on the right; Another day, with
+ * the date on the right once one is chosen, opening the drawn month under it (the app has no native date picker: adding
+ * one is a native build); Time, once there is a day, as Add or the time with its remove, the time opening the forms'
+ * wheel; and No date. Grey outline marks, a tick on the one chosen. No date clears the day and the time and closes it.
+ */
+export function WhenPanel({
+  date,
+  time,
+  around,
+  onChange,
+  onClose,
+  inPlace = false,
+  testID,
+}: {
+  date: Ymd | null;
+  time: string | null;
+  around: Ymd;
+  onChange: (next: { date: Ymd | null; time: string | null }) => void;
+  onClose: () => void;
+  /** Under a preview's badges, edited in place (`.sv-ip .when-panel.wp58`): 4 back up from the card's 14. */
+  inPlace?: boolean;
+  testID: string;
+}) {
+  const theme = useTheme();
+  const themed = useThemedStyles(makeWhenThemed);
+  const grey = theme.secondaryText;
+  const tomorrow = addDays(around, 1);
+  const chosen = !date ? "none" : date === around ? "today" : date === tomorrow ? "tomorrow" : "day";
+  const [calendar, setCalendar] = useState(false);
+  const [wheels, setWheels] = useState(false);
+  const row = (
+    key: "today" | "tomorrow" | "day" | "none",
+    words: string,
+    value: string,
+    onPress: () => void,
+    first = false,
+  ) => {
+    const on = chosen === key;
+    return (
       <Pressable
-        onPress={on ? onOpen : () => onToggle(true)}
-        accessible={false}
-        style={styles.switchWords}
-        testID={`${testID}-words`}
+        onPress={onPress}
+        accessibilityRole="button"
+        accessibilityLabel={value ? `${words}, ${value}` : words}
+        accessibilityState={{ selected: on }}
+        style={styles.wpRow}
+        testID={`${testID}-${key}`}
       >
-        <Text style={FLOW_TEXT.body}>{label}</Text>
-        {on && value ? <Text style={styles.switchValue}>{value}</Text> : null}
+        {first ? null : <View style={[styles.wpLine, themed.line]} />}
+        <WhenMark name={key} color={grey} />
+        <Text style={[styles.wpWords, themed.ink, on ? styles.wpWordsOn : null]} numberOfLines={1}>
+          {words}
+        </Text>
+        {value ? (
+          <Text style={[styles.wpValue, themed.secondary]} tabular numberOfLines={1}>
+            {value}
+          </Text>
+        ) : null}
+        <View style={styles.wpEnd}>
+          {on ? (
+            <PanelGlyph d={TICK_D} color={theme.ink.ink} />
+          ) : key === "day" ? (
+            <PanelGlyph d={GO_D} color={grey} />
+          ) : null}
+        </View>
       </Pressable>
-      <Switch
-        value={on}
-        onValueChange={onToggle}
-        trackColor={{ true: COLORS.brand, false: undefined }}
-        accessibilityLabel={label}
-        accessibilityValue={on && value ? { text: value } : undefined}
-        testID={testID}
-      />
+    );
+  };
+  return (
+    <View style={[styles.wp, inPlace ? styles.wpInPlace : null]} testID={`${testID}-panel`}>
+      {row("today", "Today", WEEKDAY_SHORT(around), () => onChange({ date: around, time }), true)}
+      {row("tomorrow", "Tomorrow", WEEKDAY_SHORT(tomorrow), () => onChange({ date: tomorrow, time }))}
+      {row("day", "Another day", chosen === "day" && date ? whenDay(date, around) : "", () => setCalendar(!calendar))}
+      {calendar ? (
+        <MonthCalendar
+          key={date ?? around}
+          value={date ?? around}
+          today={around}
+          onPick={(next) => {
+            setCalendar(false);
+            onChange({ date: next, time });
+          }}
+          testID={`${testID}-calendar`}
+        />
+      ) : null}
+      {date ? (
+        <View style={styles.wpRow} testID={`${testID}-time`}>
+          <View style={[styles.wpLine, themed.line]} />
+          <WhenMark name="time" color={grey} />
+          <Text style={[styles.wpWords, themed.ink]}>Time</Text>
+          {time ? (
+            <>
+              <Pressable
+                onPress={() => setWheels(!wheels)}
+                accessibilityRole="button"
+                accessibilityLabel={`Time, ${whenTime(time)}`}
+                accessibilityState={{ expanded: wheels }}
+                style={styles.wpTime}
+                testID={`${testID}-time-value`}
+              >
+                <Text style={[styles.wpTimeWords, themed.ink]} tabular>
+                  {whenTime(time)}
+                </Text>
+              </Pressable>
+              <Pressable
+                onPress={() => {
+                  setWheels(false);
+                  onChange({ date, time: null });
+                }}
+                accessibilityRole="button"
+                accessibilityLabel="Remove the time"
+                style={styles.wpRemove}
+                testID={`${testID}-time-remove`}
+              >
+                <PanelGlyph d={REMOVE_D} color={grey} />
+              </Pressable>
+            </>
+          ) : (
+            <Pressable
+              onPress={() => {
+                setWheels(true);
+                onChange({ date, time: OPENING_TIME });
+              }}
+              accessibilityRole="button"
+              accessibilityLabel="Add a time"
+              style={styles.wpAdd}
+              testID={`${testID}-time-add`}
+            >
+              <Text style={[styles.wpAddWords, { color: theme.brandInk }]}>Add</Text>
+            </Pressable>
+          )}
+        </View>
+      ) : null}
+      {date && time && wheels ? (
+        <TimeWheels value={time} onChange={(next) => onChange({ date, time: next })} testID={`${testID}-time`} />
+      ) : null}
+      {row("none", "No date", "", () => {
+        setCalendar(false);
+        setWheels(false);
+        onChange({ date: null, time: null });
+        onClose();
+      })}
     </View>
   );
 }
 
+/** A day's short weekday ("Sun"). */
+const WEEKDAY_SHORT = (day: Ymd): string => whenDay(day, day).split(",")[0];
+
 /**
- * When (R44 §5, Apple Reminders, `board-v60` `.when-panel`): one row, "No date", "Tue, 24 Nov" or "Tue, 24 Nov,
- * 8:00 pm". A tap opens its panel under it: a Date switch, with Today and Tomorrow and a compact calendar when on, then a
- * Time switch, with a time wheel when on, and Clear and Done. A day turned on is `around` (today); a time, 9:00 am. The
- * app has no native date picker (adding one is a native build), so the calendar is drawn here and the time is the
- * forms' own wheel.
+ * When (R44 §5, Apple Reminders): one row, "No date", "Tue, 24 Nov" or "Tue, 24 Nov, 8:00 pm". A tap opens the Due date
+ * panel under it (WhenPanel, board v103 round 58) and closes it again.
  */
 export function WhenField({
   label,
@@ -815,10 +1023,9 @@ export function WhenField({
   testID: string;
 }) {
   const [open, setOpen] = useState(false);
-  // What the panel shows of the day and the time it holds: the calendar or the wheel.
-  const [part, setPart] = useState<"date" | "time">(time ? "time" : "date");
+  const t = useTheme();
+  const themed = useThemedStyles(makeThemed);
   const shown = whenWords(date, time, around);
-  const day = date ?? (time ? around : null);
   return (
     <View style={styles.field}>
       <FieldLabel label={label} />
@@ -827,105 +1034,25 @@ export function WhenField({
         accessibilityRole="button"
         accessibilityLabel={`${label}, ${shown}`}
         accessibilityState={{ expanded: open }}
-        style={({ pressed }) => [styles.input, styles.row, pressed ? styles.typing : null]}
+        style={({ pressed }) => [styles.input, themed.input, styles.row, pressed ? themed.typing : null]}
         testID={testID}
       >
         <View style={styles.rowValue}>
-          <Text style={styles.rowWords} numberOfLines={1} testID={`${testID}-value`}>
+          <Text style={[styles.rowWords, themed.ink]} numberOfLines={1} testID={`${testID}-value`}>
             {shown}
           </Text>
-          <UpDownGlyph color={SECONDARY_TEXT} />
+          <UpDownGlyph color={t.secondaryText} />
         </View>
       </Pressable>
       {open ? (
-        <View style={styles.panel} testID={`${testID}-panel`}>
-          <SwitchRow
-            label="Date"
-            value={day ? whenDay(day, around) : ""}
-            on={!!day}
-            onToggle={(on) => {
-              setPart("date");
-              onChange(on ? { date: around, time: null } : { date: null, time: null });
-            }}
-            onOpen={() => setPart("date")}
-            testID={`${testID}-date`}
-          />
-          {day && part === "date" ? (
-            <>
-              <View style={styles.quick}>
-                {[
-                  { word: "Today", on: around },
-                  { word: "Tomorrow", on: addDays(around, 1) },
-                ].map((q) => (
-                  <PressableScale
-                    key={q.word}
-                    onPress={() => onChange({ date: q.on, time })}
-                    accessibilityRole="button"
-                    accessibilityLabel={q.word}
-                    accessibilityState={{ selected: day === q.on }}
-                    style={[styles.quickPill, day === q.on ? styles.quickOn : null]}
-                    testID={`${testID}-${q.word.toLowerCase()}`}
-                  >
-                    <Text style={[styles.quickWords, day === q.on ? styles.quickWordsOn : null]}>{q.word}</Text>
-                  </PressableScale>
-                ))}
-              </View>
-              <MonthCalendar
-                key={day}
-                value={day}
-                today={around}
-                onPick={(next) => onChange({ date: next, time })}
-                testID={`${testID}-calendar`}
-              />
-            </>
-          ) : null}
-          {day ? (
-            <SwitchRow
-              label="Time"
-              value={time ? whenTime(time) : ""}
-              on={!!time}
-              onToggle={(on) => {
-                setPart(on ? "time" : "date");
-                onChange({ date: day, time: on ? OPENING_TIME : null });
-              }}
-              onOpen={() => setPart("time")}
-              testID={`${testID}-time`}
-            />
-          ) : null}
-          {day && time && part === "time" ? (
-            <TimeWheels
-              value={time}
-              onChange={(next) => onChange({ date: day, time: next })}
-              testID={`${testID}-time`}
-            />
-          ) : null}
-          <View style={styles.panelFoot}>
-            <PressableScale
-              onPress={() => {
-                setOpen(false);
-                setPart("date");
-                onChange({ date: null, time: null });
-              }}
-              feedback="opacity"
-              accessibilityRole="button"
-              accessibilityLabel="Clear"
-              style={styles.panelButton}
-              testID={`${testID}-clear`}
-            >
-              <Text style={styles.panelClear}>Clear</Text>
-            </PressableScale>
-            <PressableScale
-              onPress={() => setOpen(false)}
-              feedback="opacity"
-              accessibilityRole="button"
-              accessibilityLabel="Done"
-              style={styles.panelButton}
-              testID={`${testID}-done`}
-            >
-              <Text style={styles.panelDone}>Done</Text>
-            </PressableScale>
-          </View>
-        </View>
+        <WhenPanel
+          date={date ?? (time ? around : null)}
+          time={time}
+          around={around}
+          onChange={onChange}
+          onClose={() => setOpen(false)}
+          testID={testID}
+        />
       ) : null}
     </View>
   );
@@ -950,6 +1077,7 @@ export function DateField({
   testID: string;
 }) {
   const look = useLook();
+  const themed = useThemedStyles(makeThemed);
   const shown = value ? `${dayMonth(value)} ${yearOf(value)}` : "";
   return (
     <WheelField
@@ -966,10 +1094,10 @@ export function DateField({
               accessibilityRole="radio"
               accessibilityLabel="Ongoing"
               accessibilityState={{ selected: !value }}
-              style={[styles.chip, !value ? [styles.chipOn, { backgroundColor: look.paper }] : null]}
+              style={[styles.chip, !value ? [styles.chipOn, { backgroundColor: look.paper }] : themed.surface]}
               testID={`${testID}-ongoing`}
             >
-              <Text style={[styles.chipWords, !value ? styles.chipWordsOn : null]}>Ongoing</Text>
+              <Text style={[styles.chipWords, !value ? styles.chipWordsOn : themed.ink]}>Ongoing</Text>
             </PressableScale>
           </View>
         ) : null
@@ -982,19 +1110,18 @@ export function DateField({
 
 const styles = StyleSheet.create({
   root: { flex: 1, justifyContent: "flex-end" },
-  scrim: { flex: 1, backgroundColor: SCRIM },
+  scrim: { flex: 1 },
   sheet: {
     maxHeight: "92%",
     borderTopLeftRadius: 28,
     borderTopRightRadius: 28,
     borderCurve: "continuous",
-    backgroundColor: COLORS.bg,
   },
   // What's in it: `.sheet-up`'s padding and gap, its scroll shrinking with the sheet.
   content: { flexShrink: 1, minHeight: 0, paddingTop: 8, paddingHorizontal: 16, gap: 14 },
   // `.sheet-up.read`.
   reading: { gap: 18, paddingHorizontal: 20 },
-  grab: { alignSelf: "center", width: 36, height: 5, borderRadius: 3, backgroundColor: COLORS.lineStrong },
+  grab: { alignSelf: "center", width: 36, height: 5, borderRadius: 3 },
   // The card's own 20 under it; 20 over the title, clear of its corner.
   inCard: { paddingTop: 20 },
   // Headed by a preview's band: the band starts at the card's top edge.
@@ -1005,22 +1132,21 @@ const styles = StyleSheet.create({
   // `#display .sheet-h .t-title`: v88's sheet title, 22/28 at `.t-title`'s -0.48.
   smallTitle: { fontSize: 22, lineHeight: 28 },
   // `.sheet-sub`.
-  sub: { marginTop: 2, fontFamily: FONTS.regular, fontSize: 15, lineHeight: 20, color: SECONDARY_TEXT },
+  sub: { marginTop: 2, fontFamily: FONTS.regular, fontSize: 15, lineHeight: 20 },
   close: {
     width: 32,
     height: 32,
     borderRadius: 16,
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: COLORS.surface2,
   },
   // v88's `.x-btn`: round 10, on the soft grey.
-  smallClose: { borderRadius: 10, borderCurve: "continuous", backgroundColor: COLORS.surface },
+  smallClose: { borderRadius: 10, borderCurve: "continuous" },
   // It shrinks with the sheet when the keyboard is up, and scrolls, while the foot (Save) stays in sight under it.
   scroll: { flexGrow: 0, flexShrink: 1 },
   body: { gap: 14 },
   field: { gap: 6 },
-  label: { fontFamily: FONTS.medium, fontSize: 16, lineHeight: 22, color: COLORS.ink2 },
+  label: { fontFamily: FONTS.medium, fontSize: 16, lineHeight: 22 },
   input: {
     minHeight: 42,
     borderRadius: 10,
@@ -1029,13 +1155,9 @@ const styles = StyleSheet.create({
     fontFamily: FONTS.regular,
     fontSize: 18,
     lineHeight: 24,
-    color: COLORS.ink,
-    backgroundColor: COLORS.surface,
   },
   pickField: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8 },
-  placeholder: { fontFamily: FONTS.regular, fontSize: 18, lineHeight: 24, color: SECONDARY_TEXT },
-  typing: { backgroundColor: COLORS.surface2 },
-  bad: { borderWidth: 1.5, borderColor: COLORS.over },
+  placeholder: { fontFamily: FONTS.regular, fontSize: 18, lineHeight: 24 },
   amount: {
     flexDirection: "row",
     alignItems: "baseline",
@@ -1043,9 +1165,8 @@ const styles = StyleSheet.create({
     paddingVertical: 8,
     paddingHorizontal: 14,
     borderRadius: 14,
-    backgroundColor: COLORS.surface,
   },
-  amountRm: { fontFamily: FONTS.regular, fontSize: 18, lineHeight: 24, color: SECONDARY_TEXT },
+  amountRm: { fontFamily: FONTS.regular, fontSize: 18, lineHeight: 24 },
   amountInput: {
     flex: 1,
     minWidth: 0,
@@ -1055,7 +1176,6 @@ const styles = StyleSheet.create({
     fontSize: 26,
     lineHeight: 32,
     letterSpacing: -0.5,
-    color: COLORS.ink,
   },
   dateWheels: { flexDirection: "row", gap: 8 },
   // A row that opens a pull-down or a panel: 44 high, under its label as every field is (round 45), its value as an
@@ -1069,46 +1189,38 @@ const styles = StyleSheet.create({
     justifyContent: "space-between",
     gap: 6,
   },
-  rowWords: { flexShrink: 1, fontFamily: FONTS.regular, fontSize: 18, lineHeight: 24, color: COLORS.ink },
-  // When's panel (`.when-panel`): the field's fill, 12 round, 12 by 14 in, 10 between its switches and what they hold.
-  panel: {
-    gap: 10,
-    paddingVertical: 12,
-    paddingHorizontal: 14,
-    borderRadius: 12,
-    borderCurve: "continuous",
-    backgroundColor: COLORS.surface,
+  rowWords: { flexShrink: 1, fontFamily: FONTS.regular, fontSize: 18, lineHeight: 24 },
+  // The Due date panel (board v103 `.wp58`): rows of 48, the mark, the words 17/22 (600 when chosen), the value 15/20
+  // in ink-3 on the right, a 20 pt slot for the tick; a hairline over every row but the first, from 32 in.
+  wp: { marginTop: 4 },
+  wpInPlace: { marginTop: -4 },
+  wpRow: { minHeight: WHEN_PANEL.row, flexDirection: "row", alignItems: "center", gap: WHEN_PANEL.gap },
+  wpLine: {
+    position: "absolute",
+    left: WHEN_PANEL.lineFrom,
+    right: 0,
+    top: 0,
+    height: 1,
   },
-  switchRow: { minHeight: 44, flexDirection: "row", alignItems: "center", gap: 12 },
-  switchWords: { flex: 1, minWidth: 0, justifyContent: "center" },
-  switchValue: { fontFamily: FONTS.regular, fontSize: 15, lineHeight: 20, color: COLORS.brand },
-  // Today and Tomorrow: white pills, 32 high.
-  quick: { flexDirection: "row", gap: 8 },
-  quickPill: {
-    height: 32,
-    paddingHorizontal: 12,
-    borderRadius: 999,
-    alignItems: "center",
-    justifyContent: "center",
-    backgroundColor: COLORS.bg,
-  },
-  quickOn: { backgroundColor: COLORS.brandTint },
-  quickWords: { fontFamily: FONTS.medium, fontSize: 16, lineHeight: 22, color: COLORS.ink },
-  quickWordsOn: { color: COLORS.brand },
-  panelFoot: { flexDirection: "row", justifyContent: "space-between" },
-  panelButton: { height: 44, minWidth: 64, justifyContent: "center" },
-  panelClear: { fontFamily: FONTS.medium, fontSize: 17, lineHeight: 22, color: COLORS.brand },
-  panelDone: { fontFamily: FONTS.semibold, fontSize: 17, lineHeight: 22, color: COLORS.brand, textAlign: "right" },
-  // The compact month on white: its name and arrows, then seven columns of 40 high days.
+  wpWords: { flex: 1, minWidth: 0, fontFamily: FONTS.regular, fontSize: 17, lineHeight: 22 },
+  wpWordsOn: { fontFamily: FONTS.semibold },
+  wpValue: { flexShrink: 0, fontFamily: FONTS.regular, fontSize: 15, lineHeight: 20 },
+  wpEnd: { width: 20, alignItems: "center", justifyContent: "center" },
+  // Time: the time in Medium ink, its remove a 32 by 44 target; or Add in the brand blue.
+  wpTime: { minHeight: 44, justifyContent: "center" },
+  wpTimeWords: { fontFamily: FONTS.medium, fontSize: 17, lineHeight: 22 },
+  wpRemove: { width: 32, height: 44, marginLeft: -4, marginRight: -6, alignItems: "center", justifyContent: "center" },
+  wpAdd: { height: 44, paddingHorizontal: 2, justifyContent: "center" },
+  wpAddWords: { fontFamily: FONTS.medium, fontSize: 17, lineHeight: 22 },
+  // The compact month on the page's colour: its name and arrows, then seven columns of 40 high days.
   cal: {
     paddingHorizontal: 8,
     paddingBottom: 8,
     borderRadius: 10,
     borderCurve: "continuous",
-    backgroundColor: COLORS.bg,
   },
   calHead: { height: 44, flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingLeft: 6 },
-  calTitle: { fontFamily: FONTS.semibold, fontSize: 17, lineHeight: 22, color: COLORS.ink },
+  calTitle: { fontFamily: FONTS.semibold, fontSize: 17, lineHeight: 22 },
   calArrows: { flexDirection: "row" },
   calArrow: { width: 44, height: 40, alignItems: "center", justifyContent: "center" },
   calWeek: { flexDirection: "row" },
@@ -1118,28 +1230,58 @@ const styles = StyleSheet.create({
     fontFamily: FONTS.medium,
     fontSize: 13,
     lineHeight: 24,
-    color: SECONDARY_TEXT,
   },
   calDay: { flex: 1, height: 40, alignItems: "center", justifyContent: "center" },
   calDot: { width: 36, height: 36, borderRadius: 18, alignItems: "center", justifyContent: "center" },
   calDotOn: { backgroundColor: COLORS.brand },
-  calNumber: { fontFamily: FONTS.regular, fontSize: 17, lineHeight: 22, color: COLORS.ink },
-  calToday: { fontFamily: FONTS.semibold, color: COLORS.brand },
-  calNumberOn: { fontFamily: FONTS.semibold, color: COLORS.bg },
+  calNumber: { fontFamily: FONTS.regular, fontSize: 17, lineHeight: 22 },
+  calToday: { fontFamily: FONTS.semibold },
+  // White on the brand fill in both schemes (`--on-brand`).
+  calNumberOn: { fontFamily: FONTS.semibold, color: ON_BRAND },
   chips: { flexDirection: "row", gap: 6, marginTop: 2 },
-  readOnly: { fontFamily: FONTS.regular, fontSize: 18, lineHeight: 24, color: COLORS.ink3 },
+  readOnly: { fontFamily: FONTS.regular, fontSize: 18, lineHeight: 24 },
   deleteWord: { height: 44, alignItems: "center", justifyContent: "center" },
-  deleteWords: { fontFamily: FONTS.medium, fontSize: 18, lineHeight: 24, color: COLORS.over },
+  deleteWords: { fontFamily: FONTS.medium, fontSize: 18, lineHeight: 24 },
   chip: {
     height: 32,
     paddingHorizontal: 12,
     borderRadius: 999,
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: COLORS.surface,
   },
   // The app's own colour: Expenses' cyan paper, To-do's orange (`poc.html` tdSheet, `.td-theme`).
   chipOn: { backgroundColor: COLORS.paper },
-  chipWords: { fontFamily: FONTS.medium, fontSize: 16, lineHeight: 22, color: COLORS.ink },
+  chipWords: { fontFamily: FONTS.medium, fontSize: 16, lineHeight: 22 },
   chipWordsOn: { color: ON_BRAND },
 });
+
+/**
+ * The sheet's colours, one set per scheme (useThemedStyles): the sheet on the page's `--bg` over `--scrim`, its grabber in
+ * `--line-strong`, Close and the fields on `--surface` (`--surface-2` while typed in, a `--c-over` ring when refused), the
+ * labels in `--ink-2`, quiet words (a read-only value, a placeholder, `.sheet-sub`) in `--ink-3`, today's date in
+ * `--brand-ink`.
+ */
+const makeThemed = (t: ThemeLook) =>
+  StyleSheet.create({
+    page: { backgroundColor: t.ink.bg },
+    scrim: { backgroundColor: t.scrim },
+    grab: { backgroundColor: t.ink.lineStrong },
+    surface: { backgroundColor: t.ink.surface },
+    surface2: { backgroundColor: t.ink.surface2 },
+    input: { color: t.ink.ink, backgroundColor: t.ink.surface },
+    typing: { backgroundColor: t.ink.surface2 },
+    bad: { borderWidth: 1.5, borderColor: t.over },
+    ink: { color: t.ink.ink },
+    ink2: { color: t.ink.ink2 },
+    secondary: { color: t.secondaryText },
+    over: { color: t.over },
+    brandInk: { color: t.brandInk },
+  });
+
+/** The Due date list's colours, which follow the scheme (B4's recipe, ui/tokens.ts useThemedStyles). */
+const makeWhenThemed = (t: ThemeLook) =>
+  StyleSheet.create({
+    line: { backgroundColor: t.ink.line },
+    ink: { color: t.ink.ink },
+    secondary: { color: t.secondaryText },
+  });

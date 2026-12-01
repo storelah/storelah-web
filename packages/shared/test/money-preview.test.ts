@@ -28,7 +28,7 @@ const commits = (over: Partial<Extract<ChangeDraft, { kind: "changeCommitments" 
   ...over,
 });
 
-const keep = (share: number): ChangeDraft => ({ kind: "changeKeep", keep: share });
+const save = (ringgit: number): ChangeDraft => ({ kind: "changeSave", save: rm(ringgit) });
 
 /** What the prototype's screen reads, with the words the preview gives. */
 function reads(facts: CommandFacts, draft: ChangeDraft, pm: number) {
@@ -53,7 +53,7 @@ test("a raise from the next payday", () => {
     now: "RM 47",
     was: "RM 34",
     label: "a day from 25 Nov",
-    tip: "25 Nov – 24 Dec, 30 days\nMoney in RM 3,800, keep 20%",
+    tip: "25 Nov – 24 Dec, 30 days\nMoney in RM 3,800, savings RM 354",
     until: "",
     past: "",
     saveOff: false,
@@ -66,7 +66,7 @@ test("a raise from a payday passed: which months' Kept changes, and today's figu
     now: "RM 46",
     was: "RM 33",
     label: "a day now",
-    tip: "25 Oct – 24 Nov, 31 days\nMoney in RM 3,800, keep 20%",
+    tip: "25 Oct – 24 Nov, 31 days\nMoney in RM 3,800, savings RM 354",
     until: "",
     past: "Kept in Oct changes too.",
     saveOff: false,
@@ -81,7 +81,7 @@ test("the old figure shows only when it reads differently in whole ringgit", () 
     now: "RM 34",
     was: null,
     label: "a day from 25 Nov",
-    tip: "25 Nov – 24 Dec, 30 days\nMoney in RM 3,301, keep 20%",
+    tip: "25 Nov – 24 Dec, 30 days\nMoney in RM 3,301, savings RM 254",
     until: "",
     past: "",
     saveOff: false,
@@ -98,7 +98,7 @@ test("a change slotted before a later one runs until it, and rows after keep the
     now: "RM 46",
     was: null,
     label: "a day now",
-    tip: "25 Oct – 24 Nov, 31 days\nMoney in RM 3,800, keep 20%",
+    tip: "25 Oct – 24 Nov, 31 days\nMoney in RM 3,800, savings RM 354",
     until: "Until 25 Sep, when RM 3,800 starts.",
     past: "Kept in Aug and Sep changes too.",
     saveOff: false,
@@ -120,7 +120,7 @@ test("already that amount on this date: Save stays off, and saving it would writ
     now: "RM 46",
     was: null,
     label: "a day now",
-    tip: "25 Oct – 24 Nov, 31 days\nMoney in RM 3,800, keep 20%",
+    tip: "25 Oct – 24 Nov, 31 days\nMoney in RM 3,800, savings RM 354",
     until: "",
     past: "Already RM 3,800 on this date",
     saveOff: true,
@@ -140,7 +140,7 @@ test("a moved month reads from where it shows, and the old figure is for that mo
     now: "RM 61",
     was: "RM 47",
     label: "a day from 28 Nov",
-    tip: "28 Nov – 24 Dec, 27 days\nMoney in RM 3,800, keep 20%",
+    tip: "28 Nov – 24 Dec, 27 days\nMoney in RM 3,800, savings RM 414",
     until: "",
     past: "",
     saveOff: false,
@@ -200,7 +200,7 @@ test("a new amount on a commitment", () => {
     now: "RM 33",
     was: "RM 34",
     label: "a day from 25 Nov",
-    tip: "25 Nov – 24 Dec, 30 days\nCommitments RM 2,080, keep 20%",
+    tip: "25 Nov – 24 Dec, 30 days\nCommitments RM 2,080, savings RM 244",
     until: "",
     past: "",
     saveOff: false,
@@ -210,7 +210,7 @@ test("a new amount on a commitment", () => {
     now: "RM 31",
     was: "RM 33",
     label: "a day now",
-    tip: "25 Oct – 24 Nov, 31 days\nCommitments RM 2,080, keep 20%",
+    tip: "25 Oct – 24 Nov, 31 days\nCommitments RM 2,080, savings RM 244",
     until: "",
     past: "Kept in Oct changes too.",
     saveOff: false,
@@ -223,7 +223,7 @@ test("a new day, a new row and a removed row each say so", () => {
     now: "RM 34",
     was: null,
     label: "a day from 25 Nov",
-    tip: "25 Nov – 24 Dec, 30 days\nCommitments RM 2,030, keep 20%",
+    tip: "25 Nov – 24 Dec, 30 days\nCommitments RM 2,030, savings RM 254",
     until: "",
     past: "",
     saveOff: false,
@@ -239,7 +239,7 @@ test("a new day, a new row and a removed row each say so", () => {
     now: "RM 31",
     was: "RM 34",
     label: "a day from 25 Nov",
-    tip: "25 Nov – 24 Dec, 30 days\nCommitments RM 2,120, keep 20%",
+    tip: "25 Nov – 24 Dec, 30 days\nCommitments RM 2,120, savings RM 236",
     until: "",
     past: "",
     saveOff: false,
@@ -249,7 +249,7 @@ test("a new day, a new row and a removed row each say so", () => {
     now: "RM 35",
     was: "RM 34",
     label: "a day from 25 Nov",
-    tip: "25 Nov – 24 Dec, 30 days\nCommitments RM 1,980, keep 20%",
+    tip: "25 Nov – 24 Dec, 30 days\nCommitments RM 1,980, savings RM 264",
     until: "",
     past: "",
     saveOff: false,
@@ -284,7 +284,7 @@ test("a change before a later row of its name runs until that row", () => {
     now: "RM 33",
     was: "RM 34",
     label: "a day from 25 Nov",
-    tip: "25 Nov – 24 Dec, 30 days\nCommitments RM 2,055, keep 20%",
+    tip: "25 Nov – 24 Dec, 30 days\nCommitments RM 2,055, savings RM 249",
     until: "Until 1 Jan, when RM 800 starts.",
     past: "",
     saveOff: false,
@@ -308,7 +308,7 @@ test("already like this on this date: Save stays off", () => {
     now: "RM 36",
     was: null,
     label: "a day from 25 Jan",
-    tip: "25 Jan – 24 Feb, 31 days\nCommitments RM 1,900, keep 20%",
+    tip: "25 Jan – 24 Feb, 31 days\nCommitments RM 1,900, savings RM 280",
     until: "",
     past: "Already RM 800 on this date",
     saveOff: true,
@@ -330,7 +330,7 @@ test("already like this on this date: Save stays off", () => {
     now: "RM 43",
     was: null,
     label: "a day from 25 Feb",
-    tip: "25 Feb – 24 Mar, 28 days\nCommitments RM 1,800, keep 20%",
+    tip: "25 Feb – 24 Mar, 28 days\nCommitments RM 1,800, savings RM 300",
     until: "",
     past: "Already like this on this date",
     saveOff: true,
@@ -365,85 +365,86 @@ test("bug 4: past a name's end the save would be refused, so the wheel says that
 
 // ---- the Plan -------------------------------------------------------------------------------------------------------
 
-test("what you keep, from the next payday", () => {
-  assert.deepEqual(reads(ainaCommands(), keep(30), pmAt(1)), {
-    tally: [["Keep", "20% → 30%"]],
-    now: "RM 30",
+test("your savings, from the next payday (revision 10: an amount)", () => {
+  assert.deepEqual(reads(ainaCommands(), save(300), pmAt(1)), {
+    tally: [["Savings", "RM 254 → RM 300"]],
+    now: "RM 32",
     was: "RM 34",
     label: "a day from 25 Nov",
-    tip: "25 Nov – 24 Dec, 30 days\nCommitments RM 2,030, keep 30%",
+    tip: "25 Nov – 24 Dec, 30 days\nCommitments RM 2,030, savings RM 300",
     until: "",
     past: "",
     saveOff: false,
   });
 });
 
-const PLAN_40: PlanRow = { id: "plan-40", from: "2027-02-25", keep: 40 };
+const PLAN_500: PlanRow = { id: "plan-500", from: "2027-02-25", save: rm(500) };
+/** Aina's first row, from before revision 10: its share, which counts until it has an amount. */
 const PLAN_1: PlanRow = { id: "plan-1", from: "2026-06-25", keep: 20 };
 
 test("before a later Plan row, it runs until that row", () => {
-  const facts = ainaCommands({ plan: [PLAN_1, PLAN_40] });
-  assert.deepEqual(reads(facts, keep(30), pmAt(1)), {
-    tally: [["Keep", "20% → 30%"]],
-    now: "RM 30",
+  const facts = ainaCommands({ plan: [PLAN_1, PLAN_500] });
+  assert.deepEqual(reads(facts, save(300), pmAt(1)), {
+    tally: [["Savings", "RM 254 → RM 300"]],
+    now: "RM 32",
     was: "RM 34",
     label: "a day from 25 Nov",
-    tip: "25 Nov – 24 Dec, 30 days\nCommitments RM 2,030, keep 30%",
-    until: "Until 25 Feb, when 40% starts.",
+    tip: "25 Nov – 24 Dec, 30 days\nCommitments RM 2,030, savings RM 300",
+    until: "Until 25 Feb, when RM 500 starts.",
     past: "",
     saveOff: false,
   });
 });
 
-test("already that share on this date", () => {
-  const facts = ainaCommands({ plan: [PLAN_1, { id: "plan-40", from: "2026-12-25", keep: 40 }] });
-  assert.deepEqual(reads(facts, keep(40), pmAt(2)), {
-    tally: [["Keep", "40% → 40%"]],
-    now: "RM 25",
+test("already that amount on this date", () => {
+  const facts = ainaCommands({ plan: [PLAN_1, { id: "plan-400", from: "2026-12-25", save: rm(400) }] });
+  assert.deepEqual(reads(facts, save(400), pmAt(2)), {
+    tally: [["Savings", "RM 400 → RM 400"]],
+    now: "RM 28",
     was: null,
     label: "a day from 25 Dec",
-    tip: "25 Dec – 24 Jan, 31 days\nCommitments RM 2,030, keep 40%",
+    tip: "25 Dec – 24 Jan, 31 days\nCommitments RM 2,030, savings RM 400",
     until: "",
-    past: "Already 40% on this date",
+    past: "Already RM 400 on this date",
     saveOff: true,
   });
 });
 
 test("Plan's wheel starts at next payday: a date already under way says so", () => {
-  const preview = previewChange(ainaCommands(), keep(30), pmAt(0));
+  const preview = previewChange(ainaCommands(), save(300), pmAt(0));
   assert.deepEqual(
     [preview.same, preview.past],
-    [true, "What you keep can only change from your next payday, 25 Nov."],
+    [true, "Your savings can only change from your next payday, 25 Nov."],
   );
 });
 
 test("fixing a Plan row: where it stands, and onto a date that has a row", () => {
   const facts = ainaCommands({
-    plan: [PLAN_1, { id: "plan-30", from: "2026-12-25", keep: 30 }, PLAN_40],
+    plan: [PLAN_1, { id: "plan-300", from: "2026-12-25", save: rm(300) }, PLAN_500],
   });
-  const fix: ChangeDraft = { kind: "fixPlan", id: "plan-30", keep: 35 };
+  const fix: ChangeDraft = { kind: "fixPlan", id: "plan-300", save: rm(350) };
   assert.deepEqual(reads(facts, fix, pmAt(2)), {
-    tally: [["Keep", "30% → 35%"]],
-    now: "RM 27",
-    was: "RM 29",
+    tally: [["Savings", "RM 300 → RM 350"]],
+    now: "RM 30",
+    was: "RM 31",
     label: "a day from 25 Dec",
-    tip: "25 Dec – 24 Jan, 31 days\nCommitments RM 2,030, keep 35%",
-    until: "Until 25 Feb, when 40% starts.",
+    tip: "25 Dec – 24 Jan, 31 days\nCommitments RM 2,030, savings RM 350",
+    until: "Until 25 Feb, when RM 500 starts.",
     past: "",
     saveOff: false,
   });
   assert.deepEqual(reads(facts, fix, pmAt(4)), {
-    tally: [["Keep", "40% → 35%"]],
-    now: "RM 34",
-    was: "RM 31",
+    tally: [["Savings", "RM 500 → RM 350"]],
+    now: "RM 39",
+    was: "RM 34",
     label: "a day from 25 Feb",
-    tip: "25 Feb – 24 Mar, 28 days\nCommitments RM 1,850, keep 35%",
+    tip: "25 Feb – 24 Mar, 28 days\nCommitments RM 1,850, savings RM 350",
     until: "",
     past: "That date already has a row.",
     saveOff: true,
   });
-  // The same share, moved to another date: nothing to tally.
-  const moving = previewChange(facts, { kind: "fixPlan", id: "plan-30", keep: 30 }, pmAt(3));
+  // The same amount, moved to another date: nothing to tally.
+  const moving = previewChange(facts, { kind: "fixPlan", id: "plan-300", save: rm(300) }, pmAt(3));
   assert.deepEqual([moving.tally, moving.from, moving.same], [[], "2027-01-25", false]);
 });
 
@@ -452,7 +453,7 @@ test("fixing a Plan row: where it stands, and onto a date that has a row", () =>
 test("a preview reads what the save writes, and changes nothing", () => {
   const facts = ainaCommands();
   const before = JSON.stringify(facts);
-  const drafts: ChangeDraft[] = [amount(3800), commits({ rows: [RENT_800] }), keep(30)];
+  const drafts: ChangeDraft[] = [amount(3800), commits({ rows: [RENT_800] }), save(300)];
   for (const draft of drafts) {
     const preview = previewChange(facts, draft, pmAt(1));
     assert.equal(preview.from, "2026-11-25");

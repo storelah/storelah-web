@@ -19,8 +19,12 @@
 // middle of ‹ › (32 pt, 8 apart, round 10 on the grey, 20 pt chevrons at 1.25), with the year of the page's end when it
 // isn't today's (`year`) and the week's Today beside it away from this week. With `views`, a switch under it, full width
 // ("Heatmap | Activity", `.cv-seg`), setting its text state. A build that doesn't know `title` draws the plain row.
-import { useContext, useRef, type ReactNode } from "react";
-import { Pressable, StyleSheet, View } from "react-native";
+// Revision 10: with a `title` (board round 78, calHeadInner), the card's title and its ⓘ lead the row in `text`'s place;
+// `text` is read with the ⓘ ("About this pay month, 25 Oct – 24 Nov") and said when the page changes. With `home`
+// (round 53, tdWeekHead), a round back-to-today icon sits left of ‹ › whenever today isn't the day in view, in place of
+// the Today chip; it brings this week back with today picked and no set shown.
+import { useContext, useEffect, useRef, type ReactNode } from "react";
+import { AccessibilityInfo, Pressable, StyleSheet, View } from "react-native";
 
 import { plainText, type BindScope } from "@storelah/shared/blocks/bind";
 import { dayMonth, monthName, yearOf } from "@storelah/shared/money/ymd";
@@ -28,15 +32,15 @@ import { withYear } from "@storelah/shared/render/calendar";
 
 import { Segmented } from "@/renderer/blocks/Segmented";
 import { Text } from "@/ui/Text";
-import { COLORS, FONTS, SECONDARY_TEXT } from "@/ui/tokens";
+import { FONTS, useTheme, useThemedStyles, type ThemeLook } from "@/ui/tokens";
 
 import { useBound, useStateValue, useTree, type BlockProps } from "./bind";
 import { OnCardContext } from "./card";
-import { BackGlyph, ChevronDownGlyph, ChevronRightGlyph, InfoGlyph } from "./icons";
-import { DOTTED, toneColor, useDayLook } from "./look";
-import { PagerStepContext, type PagerStep } from "./pager";
+import { BackGlyph, BackToTodayGlyph, ChevronDownGlyph, ChevronRightGlyph, InfoGlyph } from "./icons";
+import { useCardText, useDayLook, useToneColor } from "./look";
+import { PageShownContext, PagerStepContext, type PagerStep } from "./pager";
 import { useTip } from "./Tip";
-import { pickedDay } from "./todo";
+import { pickedDay, weekday } from "./todo";
 
 type Pill = { text: string; tap: unknown };
 type Key = { label: string; tone: string }[];
@@ -59,6 +63,8 @@ function Arrow({
   onCard: boolean;
   glyph: (color: string) => ReactNode;
 }) {
+  const themed = useThemedStyles(makeThemed);
+  const t = useTheme();
   return (
     <Pressable
       accessibilityRole="button"
@@ -67,14 +73,14 @@ function Arrow({
       disabled={!on}
       onPress={onPress}
       style={[
-        styles.arrow,
-        page ? styles.pageArrow : null,
-        page && onCard ? styles.cardArrow : null,
+        [styles.arrow, themed.arrow],
+        page ? [styles.pageArrow, themed.pageArrow] : null,
+        page && onCard ? themed.cardArrow : null,
         on ? null : styles.arrowOff,
       ]}
       testID={testID}
     >
-      {glyph(on ? COLORS.ink : COLORS.ink3)}
+      {glyph(on ? t.ink.ink : t.ink.ink3)}
     </Pressable>
   );
 }
@@ -118,6 +124,8 @@ function Arrows({ id, pager, page }: { id: string; pager: PagerStep; page: boole
 
 /** The pay month above a page of cards. */
 function PageHeader({ node, scope, title, range }: BlockProps & { scope: BindScope; title: string; range: string }) {
+  const themed = useThemedStyles(makeThemed);
+  const t = useTheme();
   const { run, slug } = useTree();
   const pager = useContext(PagerStepContext);
   // A template's preview has no app behind it, and nothing there explains itself on tap.
@@ -126,10 +134,17 @@ function PageHeader({ node, scope, title, range }: BlockProps & { scope: BindSco
   const pill = node.pill as Pill | undefined;
   return (
     <View style={styles.page}>
-      {node.eyebrow ? <Text style={styles.eyebrow}>{plainText(String(node.eyebrow), scope)}</Text> : null}
+      {node.eyebrow ? (
+        <Text style={[styles.eyebrow, themed.eyebrow]}>{plainText(String(node.eyebrow), scope)}</Text>
+      ) : null}
       <View style={styles.pageRow}>
         <View style={styles.pageTitle}>
-          <Text style={styles.pageName} numberOfLines={1} accessibilityRole="header" testID={`${node.id}-month`}>
+          <Text
+            style={[styles.pageName, themed.pageName]}
+            numberOfLines={1}
+            accessibilityRole="header"
+            testID={`${node.id}-month`}
+          >
             {title}
           </Text>
           {info ? (
@@ -141,7 +156,7 @@ function PageHeader({ node, scope, title, range }: BlockProps & { scope: BindSco
               style={styles.info}
               testID={`${node.id}-info`}
             >
-              <InfoGlyph color={COLORS.ink3} />
+              <InfoGlyph color={t.ink.ink3} />
             </Pressable>
           ) : null}
         </View>
@@ -149,7 +164,7 @@ function PageHeader({ node, scope, title, range }: BlockProps & { scope: BindSco
       </View>
       {node.sub ? (
         <View style={styles.subRow}>
-          <Text style={styles.sub} testID={`${node.id}-sub`}>
+          <Text style={[styles.sub, themed.sub]} testID={`${node.id}-sub`}>
             {plainText(String(node.sub), scope)}
           </Text>
           {typeof node.today === "string" && pager && !pager.atHome ? (
@@ -165,10 +180,10 @@ function PageHeader({ node, scope, title, range }: BlockProps & { scope: BindSco
           style={styles.dates}
           testID={`${node.id}-pill`}
         >
-          <Text style={styles.datesWords} tabular>
+          <Text style={[styles.datesWords, themed.datesWords]} tabular>
             {plainText(pill.text, scope)}
           </Text>
-          <ChevronDownGlyph color={COLORS.ink3} />
+          <ChevronDownGlyph color={t.ink.ink3} />
         </Pressable>
       ) : null}
     </View>
@@ -193,6 +208,9 @@ function TodayButton({ label, onPress, testID }: { label: string; onPress: () =>
 }
 
 export function MonthHeaderBlock({ node }: BlockProps) {
+  const themed = useThemedStyles(makeThemed);
+  const t = useTheme();
+  const cardText = useCardText();
   const scope = useBound(node);
   const { run } = useTree();
   const pager = useContext(PagerStepContext);
@@ -211,20 +229,20 @@ export function MonthHeaderBlock({ node }: BlockProps) {
       <View style={styles.month}>
         {pill ? (
           <>
-            <Text style={styles.name} testID={`${node.id}-month`}>
+            <Text style={[styles.name, themed.name]} testID={`${node.id}-month`}>
               {title}
             </Text>
             <Pressable
               accessibilityRole="button"
               accessibilityLabel={`${range.replace(" – ", " to ")}, change the start`}
               onPress={() => run(pill.tap, scope)}
-              style={styles.pill}
+              style={[styles.pill, themed.pill]}
               testID={`${node.id}-pill`}
             >
-              <Text style={styles.pillWords} tabular>
+              <Text style={[styles.pillWords, themed.pillWords]} tabular>
                 {plainText(pill.text, scope)}
               </Text>
-              <ChevronDownGlyph color={COLORS.brand} />
+              <ChevronDownGlyph color={t.brandInk} />
             </Pressable>
           </>
         ) : (
@@ -234,7 +252,7 @@ export function MonthHeaderBlock({ node }: BlockProps) {
             onPress={() => range && showTip(range, name.current)}
             testID={`${node.id}-month`}
           >
-            <Text style={[styles.name, range ? DOTTED : null]}>{title}</Text>
+            <Text style={[styles.name, themed.name, range ? cardText.dotted : null]}>{title}</Text>
           </Pressable>
         )}
       </View>
@@ -245,6 +263,7 @@ export function MonthHeaderBlock({ node }: BlockProps) {
 
 /** The date picked large, over its month and year; ‹ › level with it. */
 function DayHeader({ node, scope }: BlockProps & { scope: BindScope }) {
+  const themed = useThemedStyles(makeThemed);
   const { config, today } = useTree();
   const pager = useContext(PagerStepContext);
   const day = useDayLook();
@@ -267,7 +286,7 @@ function DayHeader({ node, scope }: BlockProps & { scope: BindScope }) {
         <Text style={[styles.dayBig, { color: day.todayInk }]} numberOfLines={1} tabular testID={`${node.id}-big`}>
           {big}
         </Text>
-        <Text style={styles.dayUnder} numberOfLines={1}>
+        <Text style={[styles.dayUnder, themed.dayUnder]} numberOfLines={1}>
           {under}
         </Text>
       </View>
@@ -296,7 +315,9 @@ function TitleArrow({
   testID: string;
   back: boolean;
 }) {
-  const color = on ? COLORS.ink : COLORS.ink3;
+  const themed = useThemedStyles(makeThemed);
+  const t = useTheme();
+  const color = on ? t.ink.ink : t.ink.ink3;
   // On a card's grey the board's grey would vanish: white there, as `.wk-sw` on a card.
   const onCard = useContext(OnCardContext);
   return (
@@ -307,10 +328,10 @@ function TitleArrow({
       disabled={!on}
       onPress={onPress}
       style={({ pressed }) => [
-        styles.titleArrow,
-        onCard ? styles.cardArrow : null,
+        [styles.titleArrow, themed.titleArrow],
+        onCard ? themed.cardArrow : null,
         on ? null : styles.titleArrowOff,
-        pressed ? styles.titleArrowDown : null,
+        pressed ? themed.titleArrowDown : null,
       ]}
       testID={testID}
     >
@@ -319,8 +340,84 @@ function TitleArrow({
   );
 }
 
+type Home = { pick: string; set?: string };
+
+/** "Sunday 15 Nov". */
+const longDay = (date: string) => `${weekday(date)} ${dayMonth(date)}`;
+
+/**
+ * Back to today (board round 53, `.wk-back`): a 32 pt circle on the grey holding a turning arrow in the app's ink, so it
+ * isn't read as the earlier-week arrow beside it. It picks today on this week and closes any set shown.
+ */
+function BackToToday({ home, pager, testID }: { home: Home; pager: PagerStep; testID: string }) {
+  const { today } = useTree();
+  const day = useDayLook();
+  const theme = useTheme();
+  const [pick, setPick] = useStateValue(home.pick);
+  const [set, setSet] = useStateValue(home.set);
+  const away = !pager.atHome || (typeof pick === "string" && pick !== today) || (typeof set === "string" && !!set);
+  if (!away) return null;
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={`Back to today, ${longDay(today)}`}
+      hitSlop={{ top: 6, bottom: 6, left: 4, right: 4 }}
+      onPress={() => {
+        if (home.set) setSet(null);
+        setPick(null);
+        if (!pager.atHome) pager.home();
+      }}
+      style={({ pressed }) => [
+        styles.backToday,
+        { backgroundColor: theme.ink.surface },
+        pressed ? styles.backTodayDown : null,
+      ]}
+      testID={testID}
+    >
+      <BackToTodayGlyph color={day.todayInk} />
+    </Pressable>
+  );
+}
+
+/** The card's title and its ⓘ in the row's lead (board round 78, `.cal-ct`): the dates are read out, not shown. */
+function TitleLead({ node, scope, title, range }: BlockProps & { scope: BindScope; title: string; range: string }) {
+  const { run, slug } = useTree();
+  const theme = useTheme();
+  const cardText = useCardText();
+  const shown = useContext(PageShownContext);
+  const was = useRef(shown);
+  // The dates are no longer on show: say them when this page comes into view (the board's aria-live range).
+  useEffect(() => {
+    if (shown && !was.current && range) AccessibilityInfo.announceForAccessibility(range);
+    was.current = shown;
+  }, [shown, range]);
+  // A template's preview has no app behind it, and nothing there explains itself on tap.
+  const info = slug && Array.isArray(node.info) ? node.info : undefined;
+  return (
+    <View style={styles.titleWords}>
+      <Text style={cardText.title} numberOfLines={1} accessibilityRole="header" testID={`${node.id}-title`}>
+        {title}
+      </Text>
+      {info ? (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={`About this pay month, ${range}`}
+          onPress={() => run(info, scope)}
+          hitSlop={6}
+          style={styles.titleInfo}
+          testID={`${node.id}-info`}
+        >
+          <InfoGlyph color={theme.secondaryText} />
+        </Pressable>
+      ) : null}
+    </View>
+  );
+}
+
 /** The calendars' one row (v88): the title on the middle of ‹ ›, then the views' switch under it. */
 function TitleHeader({ node, scope, title }: BlockProps & { scope: BindScope; title: string }) {
+  const themed = useThemedStyles(makeThemed);
+  const t = useTheme();
   const { today } = useTree();
   const pager = useContext(PagerStepContext);
   const unit = useUnit();
@@ -332,23 +429,29 @@ function TitleHeader({ node, scope, title }: BlockProps & { scope: BindScope; ti
   const options = views?.options.map((o) => ({ value: o.key, label: o.label })) ?? [];
   const keys = views?.options.map((o) => o.key) ?? [];
   const shown = typeof view === "string" && keys.includes(view) ? view : (keys[0] ?? "");
+  const home = node.home as Home | undefined;
   return (
     <View style={styles.titleHead}>
       <View style={styles.titleRow}>
-        <View style={styles.titleWords}>
-          <Text
-            style={styles.titleText}
-            numberOfLines={1}
-            accessibilityRole="header"
-            tabular
-            testID={`${node.id}-month`}
-          >
-            {words}
-          </Text>
-          {typeof node.today === "string" && pager && !pager.atHome ? (
-            <TodayButton label={node.today} onPress={pager.home} testID={`${node.id}-today`} />
-          ) : null}
-        </View>
+        {typeof node.title === "string" ? (
+          <TitleLead node={node} scope={scope} title={node.title} range={words} />
+        ) : (
+          <View style={styles.titleWords}>
+            <Text
+              style={[styles.titleText, themed.titleText]}
+              numberOfLines={1}
+              accessibilityRole="header"
+              tabular
+              testID={`${node.id}-month`}
+            >
+              {words}
+            </Text>
+            {!home && typeof node.today === "string" && pager && !pager.atHome ? (
+              <TodayButton label={node.today} onPress={pager.home} testID={`${node.id}-today`} />
+            ) : null}
+          </View>
+        )}
+        {home && pager ? <BackToToday home={home} pager={pager} testID={`${node.id}-back-today`} /> : null}
         {node.arrows && pager ? (
           <View style={styles.titleArrows}>
             <TitleArrow
@@ -375,7 +478,7 @@ function TitleHeader({ node, scope, title }: BlockProps & { scope: BindScope; ti
             options={options}
             value={shown}
             onChange={(v) => setView(v)}
-            track={onCard ? COLORS.surface2 : undefined}
+            track={onCard ? t.ink.surface2 : undefined}
             testID="cal-view-switch"
           />
         </View>
@@ -386,18 +489,20 @@ function TitleHeader({ node, scope, title }: BlockProps & { scope: BindScope; ti
 
 /** The month over its lists' key, ‹ › beside both. */
 function KeyHeader({ node, title }: BlockProps & { title: string }) {
+  const themed = useThemedStyles(makeThemed);
+  const toneColor = useToneColor();
   const pager = useContext(PagerStepContext);
   return (
     <View style={styles.keyed}>
       <View style={styles.keyTitle}>
-        <Text style={styles.name} accessibilityRole="header" testID={`${node.id}-month`}>
+        <Text style={[styles.name, themed.name]} accessibilityRole="header" testID={`${node.id}-month`}>
           {title}
         </Text>
         <View style={styles.key} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
           {(node.key as Key).map((k) => (
             <View key={k.label} style={styles.keyItem}>
               <View style={[styles.keyDot, { backgroundColor: toneColor(k.tone) }]} />
-              <Text style={styles.keyWord}>{k.label}</Text>
+              <Text style={[styles.keyWord, themed.keyWord]}>{k.label}</Text>
             </View>
           ))}
         </View>
@@ -410,7 +515,7 @@ function KeyHeader({ node, title }: BlockProps & { title: string }) {
 const styles = StyleSheet.create({
   row: { flexDirection: "row", gap: 6, alignItems: "flex-start", marginTop: 8 },
   month: { flex: 1, minWidth: 0, paddingTop: 6, alignItems: "flex-start" },
-  name: { fontFamily: FONTS.semibold, fontSize: 18, lineHeight: 24, color: COLORS.ink },
+  name: { fontFamily: FONTS.semibold, fontSize: 18, lineHeight: 24 },
   pill: {
     flexDirection: "row",
     alignItems: "center",
@@ -420,9 +525,8 @@ const styles = StyleSheet.create({
     paddingLeft: 14,
     paddingRight: 12,
     borderRadius: 999,
-    backgroundColor: COLORS.brandTint,
   },
-  pillWords: { fontFamily: FONTS.medium, fontSize: 15, lineHeight: 20, color: COLORS.brand },
+  pillWords: { fontFamily: FONTS.medium, fontSize: 15, lineHeight: 20 },
   arrows: { flexDirection: "row", gap: 6 },
   arrow: {
     width: 36,
@@ -430,12 +534,11 @@ const styles = StyleSheet.create({
     borderRadius: 18,
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: COLORS.bg,
   },
   arrowOff: { backgroundColor: "transparent", opacity: 0.45 },
   // `.pm`.
   page: { alignItems: "flex-start" },
-  eyebrow: { fontFamily: FONTS.regular, fontSize: 15, lineHeight: 20, color: SECONDARY_TEXT },
+  eyebrow: { fontFamily: FONTS.regular, fontSize: 15, lineHeight: 20 },
   pageRow: { alignSelf: "stretch", flexDirection: "row", alignItems: "center", gap: 12 },
   pageTitle: { flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", gap: 2 },
   pageName: {
@@ -444,17 +547,15 @@ const styles = StyleSheet.create({
     fontSize: 26,
     lineHeight: 32,
     letterSpacing: -0.5,
-    color: COLORS.ink,
   },
   info: { width: 32, height: 32, borderRadius: 16, alignItems: "center", justifyContent: "center" },
   pageArrows: { gap: 8 },
-  pageArrow: { width: 32, height: 32, borderRadius: 16, backgroundColor: COLORS.surface },
-  cardArrow: { backgroundColor: COLORS.bg },
+  pageArrow: { width: 32, height: 32, borderRadius: 16 },
   dates: { flexDirection: "row", alignItems: "center", gap: 4, height: 24, marginTop: 10 },
-  datesWords: { fontFamily: FONTS.regular, fontSize: 16, lineHeight: 22, color: COLORS.ink2 },
+  datesWords: { fontFamily: FONTS.regular, fontSize: 16, lineHeight: 22 },
   // `.card.week .wk-head small`: the week's name, then Today 10 beside it.
   subRow: { flexDirection: "row", alignItems: "center", gap: 10 },
-  sub: { fontFamily: FONTS.regular, fontSize: 15, lineHeight: 20, color: SECONDARY_TEXT },
+  sub: { fontFamily: FONTS.regular, fontSize: 15, lineHeight: 20 },
   // `.wk-today`: 24 high, 10 in at the sides, round, 600 13/24 in the app's ink on 14% of its colour.
   today: { height: 24, paddingHorizontal: 10, borderRadius: 12, justifyContent: "center" },
   todayDown: { opacity: 0.6 },
@@ -465,7 +566,7 @@ const styles = StyleSheet.create({
   key: { flexDirection: "row", gap: 12 },
   keyItem: { flexDirection: "row", alignItems: "center", gap: 6 },
   keyDot: { width: 8, height: 8, borderRadius: 4 },
-  keyWord: { fontFamily: FONTS.regular, fontSize: 13, lineHeight: 18, color: SECONDARY_TEXT },
+  keyWord: { fontFamily: FONTS.regular, fontSize: 13, lineHeight: 18 },
   // `.tcal .wk-head`, `.tmh`: the large line 40/44, the month and year 16/22 under it; ‹ › centred on the large line.
   dayRow: { flexDirection: "row", alignItems: "flex-start", justifyContent: "space-between", gap: 12 },
   dayTitle: { flexShrink: 1, minWidth: 0 },
@@ -478,13 +579,25 @@ const styles = StyleSheet.create({
     letterSpacing: -1.2,
     transform: [{ translateY: 4 }],
   },
-  dayUnder: { fontFamily: FONTS.medium, fontSize: 16, lineHeight: 22, color: COLORS.ink },
+  dayUnder: { fontFamily: FONTS.medium, fontSize: 16, lineHeight: 22 },
   dayArrows: { marginTop: 6 },
   // v88 `.wk-head`: the title 500 14/20 on the middle of ‹ › (32, 8 apart, round 10, `--surface`); the switch 8 under.
   titleHead: { alignSelf: "stretch" },
   titleRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 12, minHeight: 32 },
   titleWords: { flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", gap: 10 },
-  titleText: { flexShrink: 1, fontFamily: FONTS.medium, fontSize: 14, lineHeight: 20, color: COLORS.ink },
+  titleText: { flexShrink: 1, fontFamily: FONTS.medium, fontSize: 14, lineHeight: 20 },
+  // `#cal-head .info-btn`: 32, 5 over the title's line above and below.
+  titleInfo: { width: 32, height: 32, marginVertical: -5, alignItems: "center", justifyContent: "center" },
+  // `.wk-back`: 32, round, on the grey, 8 before ‹ › (`.wk-ctl`'s gap).
+  backToday: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    marginRight: -4,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  backTodayDown: { transform: [{ scale: 0.94 }] },
   titleArrows: { flexDirection: "row", gap: 8 },
   titleArrow: {
     width: 32,
@@ -493,9 +606,28 @@ const styles = StyleSheet.create({
     borderCurve: "continuous",
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: COLORS.surface,
   },
   titleArrowOff: { backgroundColor: "transparent", opacity: 0.45 },
-  titleArrowDown: { backgroundColor: COLORS.surface2 },
   views: { marginTop: 8 },
 });
+
+// Colour only, one set per scheme (useThemedStyles).
+const makeThemed = (t: ThemeLook) =>
+  StyleSheet.create({
+    name: { color: t.ink.ink },
+    // `.cal-start`: the brand's tint with its words in `--brand-ink`, lifted in dark.
+    pill: { backgroundColor: t.brandTint },
+    pillWords: { color: t.brandInk },
+    arrow: { backgroundColor: t.ink.bg },
+    eyebrow: { color: t.secondaryText },
+    pageName: { color: t.ink.ink },
+    pageArrow: { backgroundColor: t.ink.surface },
+    cardArrow: { backgroundColor: t.ink.bg },
+    datesWords: { color: t.ink.ink2 },
+    sub: { color: t.secondaryText },
+    keyWord: { color: t.secondaryText },
+    dayUnder: { color: t.ink.ink },
+    titleText: { color: t.ink.ink },
+    titleArrow: { backgroundColor: t.ink.surface },
+    titleArrowDown: { backgroundColor: t.ink.surface2 },
+  });

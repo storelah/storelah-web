@@ -24,7 +24,16 @@ import { FADE_IN } from "@/ui/motion";
 import { PressableScale } from "@/ui/Pressable";
 import { Skeleton } from "@/ui/Skeleton";
 import { Text } from "@/ui/Text";
-import { AppThemeProvider, COLORS, FONTS, LookProvider, lookOf, RADII, SPACE } from "@/ui/tokens";
+import {
+  AppThemeProvider,
+  FONTS,
+  LookProvider,
+  lookOf,
+  RADII,
+  SPACE,
+  useThemedStyles,
+  type ThemeLook,
+} from "@/ui/tokens";
 
 import { NameShine, useBinName } from "./BinFlight";
 import { HOME_HEAD } from "./layout";
@@ -52,11 +61,12 @@ type Props = {
 export function TopSheet({ app, onBack, onOpen, leave }: Props) {
   const { top } = useSafeAreaInsets();
   const contentStyle = useAnimatedStyle(() => ({ opacity: Math.max(0, 1 - leave.get() * 2) }));
+  const themed = useThemedStyles(makeThemed);
   return (
-    <View style={styles.sheet} testID="home-sheet">
+    <View style={themed.page} testID="home-sheet">
       <View style={{ paddingTop: top + HOME_HEAD.belowStatusBar }} testID="home-head-ground">
         {/* The header's ground continues above it when the page is pulled down. */}
-        <View pointerEvents="none" style={styles.overscroll} />
+        <View pointerEvents="none" style={[styles.overscroll, themed.page]} />
         <Animated.View style={contentStyle}>
           <Header app={app} onBack={onBack} />
         </Animated.View>
@@ -76,6 +86,7 @@ function Header({ app, onBack }: { app: SheetApp | undefined; onBack: () => void
   // A saved entry's paper ball lands in this name, which lights up as it does (BinFlight.tsx).
   const self = useRef<View>(null);
   useBinName(app?.slug ?? "", self);
+  const themed = useThemedStyles(makeThemed);
   return (
     <View style={styles.head}>
       <View style={styles.top}>
@@ -83,13 +94,13 @@ function Header({ app, onBack }: { app: SheetApp | undefined; onBack: () => void
           onPress={onBack}
           accessibilityRole="button"
           accessibilityLabel={BACK_TO_HOME}
-          style={styles.back}
+          style={[styles.back, themed.grey]}
           testID="home-back"
         >
           <Icon name="back" size={20} tone="ink" />
         </PressableScale>
         <View ref={self} collapsable={false} style={styles.nameBox}>
-          <Text style={LARGE_TITLE} accessibilityRole="header" numberOfLines={1} testID="home-title">
+          <Text style={[LARGE_TITLE, themed.ink]} accessibilityRole="header" numberOfLines={1} testID="home-title">
             {app?.name ?? ""}
           </Text>
           {app ? <NameShine slug={app.slug} name={app.name} /> : null}
@@ -101,6 +112,7 @@ function Header({ app, onBack }: { app: SheetApp | undefined; onBack: () => void
 
 /** "Open ›", at the page's right under its cards. */
 function Foot({ onOpen, name }: { onOpen: (() => void) | null; name: string }) {
+  const themed = useThemedStyles(makeThemed);
   return (
     <View style={styles.foot}>
       {onOpen ? (
@@ -109,10 +121,10 @@ function Foot({ onOpen, name }: { onOpen: (() => void) | null; name: string }) {
           accessibilityRole="button"
           accessibilityLabel={`Open ${name}`}
           accessibilityHint="Shows the app full screen"
-          style={styles.open}
+          style={[styles.open, themed.open]}
           testID="home-open"
         >
-          <Text style={styles.openWords} accessibilityRole="none" numberOfLines={1}>
+          <Text style={[styles.openWords, themed.ink]} accessibilityRole="none" numberOfLines={1}>
             Open
           </Text>
           <Icon name="chevronRight" size={16} tone="ink2" />
@@ -202,19 +214,16 @@ function CardsLoading() {
   );
 }
 
-/** Home's title: iOS's Large Title, 34/41 (the board's `.hhead .site`). */
-// TODO(token): agent S's title role; the app loads no bold Geist, so its semibold stands in.
+/** Home's title: iOS's Large Title, Bold 34/41 (the board's `.hhead .site`, 700). */
 const LARGE_TITLE = {
-  fontFamily: FONTS.semibold,
+  fontFamily: FONTS.bold,
   fontSize: 34,
   lineHeight: 41,
   letterSpacing: -0.6,
-  color: COLORS.ink,
 };
 
 const styles = StyleSheet.create({
-  sheet: { backgroundColor: COLORS.bg },
-  overscroll: { position: "absolute", left: 0, right: 0, top: -1000, height: 1000, backgroundColor: COLORS.bg },
+  overscroll: { position: "absolute", left: 0, right: 0, top: -1000, height: 1000 },
   // `.hhead`: 4 in at the top, 6 at the foot.
   head: {
     paddingTop: HOME_HEAD.padTop,
@@ -229,7 +238,6 @@ const styles = StyleSheet.create({
     width: HOME_HEAD.arrow,
     height: HOME_HEAD.arrow,
     borderRadius: RADII.pill,
-    backgroundColor: COLORS.surface,
     alignItems: "center",
     justifyContent: "center",
   },
@@ -261,8 +269,15 @@ const styles = StyleSheet.create({
     borderRadius: RADII.pill,
     borderCurve: "continuous",
     borderWidth: 1,
-    borderColor: COLORS.lineStrong,
-    backgroundColor: COLORS.surface,
   },
-  openWords: { fontFamily: FONTS.semibold, fontSize: 15, lineHeight: 20, color: COLORS.ink },
+  openWords: { fontFamily: FONTS.semibold, fontSize: 15, lineHeight: 20 },
 });
+
+// Colour only, one set per scheme (useThemedStyles): the page, its grey, its strong hairline and its ink.
+const makeThemed = (t: ThemeLook) =>
+  StyleSheet.create({
+    page: { backgroundColor: t.ink.bg },
+    grey: { backgroundColor: t.ink.surface },
+    open: { borderColor: t.ink.lineStrong, backgroundColor: t.ink.surface },
+    ink: { color: t.ink.ink },
+  });

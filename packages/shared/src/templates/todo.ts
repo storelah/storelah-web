@@ -42,6 +42,21 @@ const aheadRead = (table: string) => ({ table, kind: "value", aggregate: "count"
 /** Both lists' to-dos still to do: an older build's whole card, and the web's. */
 const summary = (caption: string) => ({ figure: { op: "add", a: "$read.workLeft", b: "$read.personalLeft" }, format: "number", caption });
 
+/**
+ * A day with no to-dos (`poc.html` v88 tdFree), by how far it is from today; with none in either list at all, "No
+ * to-dos yet" on any day (revision 10, board round 75b). Under the week's strip a later or a past day is said by name,
+ * `{item.day}` being "Tue 2 Dec" (`laterOn`, `pastOn`; board rounds 75b and 77); its own sheet's title names it already.
+ */
+const FREE = {
+  today: "You're free today",
+  tomorrow: "You're free tomorrow",
+  later: "You're free",
+  past: "Nothing was due",
+  laterOn: "Nothing on {item.day}",
+  pastOn: "Nothing was due on {item.day}",
+  none: "No to-dos yet",
+};
+
 /** Work, then Personal, each by its tone. */
 const LISTS = [
   { label: "Work", days: "$read.work", tone: "list1" },
@@ -73,9 +88,9 @@ const setLists = (when: When) => [
  */
 const SETS = [
   { key: "overdue", label: "Overdue", word: "overdue", tone: "over", empty: "Nothing overdue", lists: setLists("over") },
-  { key: "today", label: "Today", word: "due today", tone: "accent", empty: "Nothing today", soon: true, oneDay: true, noun: false, none: "none", lists: setLists("today") },
-  { key: "tomorrow", label: "Tomorrow", word: "due tomorrow", tone: "accent", empty: "Nothing tomorrow", soon: true, oneDay: true, noun: false, none: "none", lists: setLists("tomorrow") },
-  { key: "week", label: "This week", word: "more this week", tone: "accent", empty: "Nothing this week", soon: true, noun: false, lists: setLists("week") },
+  { key: "today", label: "Today", word: "due today", tone: "accent", empty: "Nothing due today", soon: true, oneDay: true, noun: false, none: "none", lists: setLists("today") },
+  { key: "tomorrow", label: "Tomorrow", word: "due tomorrow", tone: "accent", empty: "Nothing due tomorrow", soon: true, oneDay: true, noun: false, none: "none", lists: setLists("tomorrow") },
+  { key: "week", label: "This week", word: "more this week", tone: "accent", empty: "Nothing more this week", soon: true, noun: false, lists: setLists("week") },
 ];
 
 /**
@@ -91,7 +106,7 @@ const SETS = [
 export const WEEK_CARD = {
   type: "blocks" as const,
   version: 1,
-  title: "Week",
+  title: "Schedule",
   config: {
     key: "week",
     collection: "work",
@@ -130,46 +145,55 @@ export const WEEK_CARD = {
           item: "item",
           items: "items",
           none: "no",
-          stop: ".",
+          // Revision 10 (board round 75b): no full stops. With no to-dos at all this build says nothing (the day says
+          // it once) and with none coming up only `clear`; `empty` and `hint` stay for an older build.
           empty: "Start by creating your first to-do",
           clear: "Nothing coming up",
           hint: "Speak into the app",
-          caughtUp: "You're all caught up this week.",
+          caughtUp: "You're all caught up this week",
           ahead: ["$read.aheadWork", "$read.aheadPersonal"],
         },
+        // Revision 10 (board round 78, tdWeekCard): the week in a card titled "Schedule", its top line under the summary.
         {
-          b: "pager",
-          id: "weeks",
-          swipe: false,
-          glide: true,
+          b: "card",
+          id: "card",
           kids: [
+            { b: "title", id: "title", text: "Schedule" },
             {
-              b: "stack",
-              id: "week",
+              b: "pager",
+              id: "weeks",
+              swipe: false,
+              glide: true,
               kids: [
-                // v88 `.wk-head`: the week's name alone, on the middle of ‹ ›, and Today away from this week. An older
-                // build draws `text` and ‹ ›.
-                { b: "monthHeader", id: "head", text: "{page.range}", size: "title", arrows: true, today: "Today" },
-                { b: "weekTiles", id: "tiles", lists: LISTS, pick: "day", show: "dayOpen", set: "set", today: "Today", free: "Free", allDone: "All done", strip: true },
                 {
-                  b: "dayList",
-                  id: "day",
-                  lists: LISTS,
-                  pick: "day",
-                  show: "dayOpen",
-                  today: "Today",
-                  empty: "Nothing planned",
-                  ...DAY_ROWS,
-                  set: "set",
-                  sets: SETS,
-                  tomorrow: "Tomorrow",
-                  one: "to-do",
-                  many: "to-dos",
-                  allDone: "All done",
-                  group: { state: "group", label: "Group by list", other: "Other" },
-                  bare: true,
-                  free: { today: "You're free today", tomorrow: "You're free tomorrow", later: "You're free", past: "Nothing was due" },
-                  add: "Add a to-do",
+                  b: "stack",
+                  id: "week",
+                  kids: [
+                    // v88 `.wk-head`: the week's name alone, on the middle of ‹ ›, and Today away from this week. An older
+                    // build draws `text` and ‹ ›.
+                    { b: "monthHeader", id: "head", text: "{page.range}", size: "title", arrows: true, today: "Today", home: { pick: "day", set: "set" } },
+                    { b: "weekTiles", id: "tiles", lists: LISTS, pick: "day", show: "dayOpen", set: "set", today: "Today", free: "Free", allDone: "All done", strip: true },
+                    {
+                      b: "dayList",
+                      id: "day",
+                      lists: LISTS,
+                      pick: "day",
+                      show: "dayOpen",
+                      today: "Today",
+                      empty: "Nothing planned",
+                      ...DAY_ROWS,
+                      set: "set",
+                      sets: SETS,
+                      tomorrow: "Tomorrow",
+                      one: "to-do",
+                      many: "to-dos",
+                      allDone: "All done",
+                      group: { state: "group", label: "Group by list", other: "Other" },
+                      bare: true,
+                      free: FREE,
+                      add: "Add a to-do",
+                    },
+                  ],
                 },
               ],
             },
@@ -207,6 +231,8 @@ export const MONTH_CARD = {
       b: "card",
       id: "card",
       kids: [
+        // Revision 10 (board round 78, tdMonthCard): "Calendar" over the month's name.
+        { b: "title", id: "title", text: "Calendar" },
         {
           b: "pager",
           id: "months",
@@ -229,7 +255,7 @@ export const MONTH_CARD = {
                   today: "Today",
                   head: "**{item.date|dayMonth}** to-dos",
                   empty: "Nothing planned",
-                  free: { today: "You're free today", tomorrow: "You're free tomorrow", later: "You're free", past: "Nothing was due" },
+                  free: FREE,
                   add: "Add a to-do",
                   left: "to do",
                   allDone: "All done",
@@ -359,7 +385,10 @@ export const TO_DO_SPEC: TemplateSpec = {
   // round 51's priority (`priority`, Low, Normal or High) on both lists in place of Work's type: a "High" badge on a
   // day's rows, the preview's badge, the form's row and Data's column. `templates:upgrade` adds the field; Work's `type`
   // leaves the spec, so an app from before keeps it and its values, stored, shown nowhere.
-  revision: 9,
+  // 10: board v103 (rounds 75b to 78): the week in a card titled "Schedule" under the summary, which has no full stops
+  // and says nothing with no to-dos at all; "Calendar" over the month; "No to-dos yet" on a day while there are none;
+  // the sets' empty words ("Nothing due today"). An older build draws the same blocks.
+  revision: 10,
   layout: {
     fixed: true,
     lists: ["work", "personal"],

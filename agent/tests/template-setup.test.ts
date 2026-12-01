@@ -117,7 +117,7 @@ describe("setting up a template", { skip }, () => {
     assert.equal(facts.sources[0].nextNatural, "2026-11-25");
     assert.equal(facts.commitments.length, 6);
     assert.deepEqual(facts.commitments.find((c) => c.what === "PTPTN"), { id: facts.commitments.find((c) => c.what === "PTPTN")!.id, what: "PTPTN", amount: 10_000, day: "last", from: "2026-10-25", until: null });
-    assert.deepEqual(facts.plan.map((p) => [p.from, p.keep]), [["2026-10-25", 20]]);
+    assert.deepEqual(facts.plan.map((p) => [p.from, p.save]), [["2026-10-25", 25_400]]);
     const [source] = await lib.withTenant(tenantId, (tx) => tx.select().from(lib.t.repeatSources).where(lib.eq(lib.t.repeatSources.appId, app.id)));
     assert.equal(source.nextDue, "2026-11-25");
     const notices = await lib.withTenant(tenantId, (tx) => tx.select().from(lib.t.notices).where(lib.eq(lib.t.notices.appId, app.id)));

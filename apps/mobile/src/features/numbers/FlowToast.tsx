@@ -1,14 +1,10 @@
-// What a change says as she lands back on the app (`poc.html` toast): one line in a dark pill over the bar, for 2.2 s, or
-// 4 s when it offers Undo.
+// What a change says as she lands back on the app (board `.toast`): one line in the one toast look (ui/Toast.tsx
+// ToastPill, 12 corners) over the bar, for 2.2 s, or 4 s when it offers Undo.
 import { useEffect } from "react";
 import { AccessibilityInfo, StyleSheet } from "react-native";
-import Animated from "react-native-reanimated";
 import { create } from "zustand";
 
-import { FADE_OUT, QUICK_FADE_IN } from "@/ui/motion";
-import { PressableScale } from "@/ui/Pressable";
-import { Text } from "@/ui/Text";
-import { COLORS, FONTS, TOAST_ACCENT } from "@/ui/tokens";
+import { ToastPill } from "@/ui/Toast";
 
 const TOAST_MS = 2200;
 export const UNDO_MS = 4000;
@@ -41,46 +37,24 @@ export function FlowToast({ announce = true }: { announce?: boolean } = {}) {
   }, [message, undo, clear, announce]);
   if (!message) return null;
   return (
-    <Animated.View
-      entering={QUICK_FADE_IN}
-      exiting={FADE_OUT}
-      pointerEvents={undo ? "auto" : "none"}
-      style={styles.toast}
+    <ToastPill
+      message={message}
+      onUndo={
+        undo
+          ? () => {
+              undo();
+              clear();
+            }
+          : undefined
+      }
+      style={styles.place}
       testID="flow-toast"
-    >
-      <Text style={styles.words} numberOfLines={1}>
-        {message}
-      </Text>
-      {undo ? (
-        <PressableScale
-          onPress={() => {
-            undo();
-            clear();
-          }}
-          feedback="opacity"
-          accessibilityRole="button"
-          accessibilityLabel="Undo"
-          testID="flow-toast-undo"
-        >
-          <Text style={styles.undo}>Undo</Text>
-        </PressableScale>
-      ) : null}
-    </Animated.View>
+      undoTestID="flow-toast-undo"
+    />
   );
 }
 
+// Over the dock, 112 from the bottom of its box (`.toast`).
 const styles = StyleSheet.create({
-  toast: {
-    position: "absolute",
-    alignSelf: "center",
-    bottom: 112,
-    flexDirection: "row",
-    gap: 12,
-    paddingVertical: 10,
-    paddingHorizontal: 16,
-    borderRadius: 999,
-    backgroundColor: COLORS.ink,
-  },
-  words: { fontFamily: FONTS.medium, fontSize: 16, lineHeight: 22, color: COLORS.bg },
-  undo: { fontFamily: FONTS.semibold, fontSize: 16, lineHeight: 22, color: TOAST_ACCENT },
+  place: { position: "absolute", bottom: 112 },
 });

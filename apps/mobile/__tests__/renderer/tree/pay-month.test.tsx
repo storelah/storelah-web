@@ -83,11 +83,11 @@ test("the amount opens its figures in a sheet: each with its note, Money in behi
   open();
   expect(screen.getByTestId("figures")).toHaveTextContent(/This November/);
   expect(screen.getByTestId("figures")).toHaveTextContent(/25 Oct – 24 Nov/);
-  expect(screen.getByTestId("key-Money in")).toHaveTextContent(/Salary and anything extra/);
+  expect(screen.getByTestId("key-Money in")).toHaveTextContent(/Salary and additional income/);
   expect(screen.getByTestId("key-Money in")).not.toHaveTextContent(/3,300/);
   expect(screen.getByTestId("key-Commitments")).toHaveTextContent(/Leave on their own datesRM 2,030/);
   expect(screen.getByTestId("key-Spent")).toHaveTextContent(/So far this pay monthRM 806/);
-  expect(screen.getByTestId("key-Saving planned")).toHaveTextContent(/20% of what's left after commitmentsRM 254/);
+  expect(screen.getByTestId("key-Planned savings")).toHaveTextContent(/20% of what's left after commitmentsRM 254/);
   expect(screen.getByTestId("tile-Planned a day")).toHaveTextContent(/RM 33Spread over 31 days/);
   expect(screen.getByTestId("tile-Now a day")).toHaveTextContent(/RM 21To stay on track/);
   expect(screen.queryByTestId("tile-Spent a day")).toBeNull();
@@ -117,7 +117,8 @@ test("a pay month ahead: Money in expected, nothing spent yet, and only what was
   draw();
   setShared("pm", 8);
   // A month ahead has spent nothing, so no amount opens it: its sheet, opened, still says so.
-  act(() => treeStore(SLUG).getState().setValue("k1:info", true));
+  // Its state is shared (revision 10): Calendar's ⓘ opens it too.
+  act(() => treeStore(SLUG).getState().setValue("shared:info", true));
   expect(screen.getByTestId("key-Money in")).toHaveTextContent(/Expected on payday/);
   expect(screen.getByTestId("key-Spent")).toHaveTextContent(/Nothing yet/);
   expect(screen.getByTestId("tile-Planned a day")).toBeTruthy();
@@ -140,7 +141,7 @@ test("the sheet closes with its ✕, and opens on the page on show alone, though
   expect(screen.getAllByTestId("figures")).toHaveLength(1);
   fireEvent.press(screen.getByTestId("figures-close"));
   expect(screen.queryByTestId("figures")).toBeNull();
-  expect(stateOf("k1:info")).toBe(false);
+  expect(stateOf("shared:info")).toBe(false);
 });
 
 test("the calendar's ‹ waits until every card on the one pay month has that page, so they all move together", async () => {

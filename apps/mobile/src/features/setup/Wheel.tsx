@@ -13,7 +13,7 @@ import Svg, { Defs, LinearGradient, Rect, Stop } from "react-native-svg";
 
 import { haptic } from "@/ui/haptics";
 import { Text } from "@/ui/Text";
-import { COLORS, FONTS, SECONDARY_TEXT } from "@/ui/tokens";
+import { FONTS, useTheme, useThemedStyles, type ThemeLook } from "@/ui/tokens";
 
 export const WHEEL_ROW = 44;
 const VISIBLE = 5;
@@ -43,6 +43,8 @@ export function Wheel({
   const [at, setAt] = useState(start);
   const shown = useRef(start);
   const fade = useId().replace(/:/g, "");
+  const t = useTheme();
+  const themed = useThemedStyles(makeThemed);
 
   const onScroll = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
     const index = wheelIndex(e.nativeEvent.contentOffset.y, labels.length);
@@ -67,7 +69,7 @@ export function Wheel({
       }
       testID={testID}
     >
-      <View style={styles.band} />
+      <View style={[styles.band, themed.band]} />
       <ScrollView
         ref={list}
         style={styles.list}
@@ -89,7 +91,7 @@ export function Wheel({
             testID={`${testID}-${i}`}
             accessibilityElementsHidden
           >
-            <Text style={i === at ? styles.on : styles.off} numberOfLines={1} tabular>
+            <Text style={i === at ? [styles.on, themed.on] : [styles.off, themed.off]} numberOfLines={1} tabular>
               {word}
             </Text>
           </Pressable>
@@ -98,10 +100,10 @@ export function Wheel({
       <Svg pointerEvents="none" width="100%" height="100%" style={StyleSheet.absoluteFill}>
         <Defs>
           <LinearGradient id={fade} x1="0" y1="0" x2="0" y2="1">
-            <Stop offset="0" stopColor={COLORS.bg} stopOpacity={1} />
-            <Stop offset="0.34" stopColor={COLORS.bg} stopOpacity={0} />
-            <Stop offset="0.66" stopColor={COLORS.bg} stopOpacity={0} />
-            <Stop offset="1" stopColor={COLORS.bg} stopOpacity={1} />
+            <Stop offset="0" stopColor={t.ink.bg} stopOpacity={1} />
+            <Stop offset="0.34" stopColor={t.ink.bg} stopOpacity={0} />
+            <Stop offset="0.66" stopColor={t.ink.bg} stopOpacity={0} />
+            <Stop offset="1" stopColor={t.ink.bg} stopOpacity={1} />
           </LinearGradient>
         </Defs>
         <Rect width="100%" height="100%" fill={`url(#${fade})`} />
@@ -120,11 +122,19 @@ const styles = StyleSheet.create({
     top: PAD,
     height: WHEEL_ROW,
     borderRadius: 12,
-    backgroundColor: COLORS.brandTint,
   },
   list: { flex: 1 },
   rows: { paddingVertical: PAD },
   row: { height: WHEEL_ROW, alignItems: "center", justifyContent: "center" },
-  off: { fontFamily: FONTS.regular, fontSize: 20, lineHeight: 26, color: SECONDARY_TEXT },
-  on: { fontFamily: FONTS.semibold, fontSize: 24, lineHeight: 30, color: COLORS.brand },
+  off: { fontFamily: FONTS.regular, fontSize: 20, lineHeight: 26 },
+  on: { fontFamily: FONTS.semibold, fontSize: 24, lineHeight: 30 },
 });
+
+// Colour only, one set per scheme (useThemedStyles): the band in `--brand-tint`, the picked row in `--brand-ink`, the
+// others in `--ink-3`; the fade above runs into the page's `--bg`.
+const makeThemed = (t: ThemeLook) =>
+  StyleSheet.create({
+    band: { backgroundColor: t.brandTint },
+    off: { color: t.secondaryText },
+    on: { color: t.brandInk },
+  });

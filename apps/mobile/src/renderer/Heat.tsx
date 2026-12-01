@@ -9,6 +9,8 @@ import { heatLegendLabels } from "@storelah/shared/render/heat-scale";
 import { Text } from "@/ui/Text";
 import { SPACE, TYPE, heatShade, useAppTheme, useInk, type HeatShade } from "@/ui/tokens";
 
+import { wellOn } from "./card-ink";
+
 /** The shade of a level above 0 on this card (`fill` for a colour card), or null for an empty cell. */
 export function useHeatShade(fill: string | undefined): (level: number, count: number) => HeatShade | null {
   const theme = useAppTheme();
@@ -19,11 +21,11 @@ export function useHeatShade(fill: string | undefined): (level: number, count: n
         ? heatShade(
             level,
             count,
-            { data: theme.data, dataInk: theme.dataInk, surface: ink.surface, ink2: ink.ink2 },
+            { data: theme.data, dataInk: theme.dataInk, surface: wellOn(ink), ink2: ink.ink2 },
             fill,
           )
         : null,
-    [theme.data, theme.dataInk, ink.surface, ink.ink2, fill],
+    [theme.data, theme.dataInk, ink, fill],
   );
 }
 
@@ -61,7 +63,7 @@ export function HeatLegend({
           style={[
             styles.box,
             box,
-            { backgroundColor: ink.surface, borderColor: ink.line, borderWidth: StyleSheet.hairlineWidth },
+            { backgroundColor: wellOn(ink), borderColor: ink.line, borderWidth: StyleSheet.hairlineWidth },
           ]}
         />
         <Text variant="caption" tone="ink3" tabular style={styles.small}>

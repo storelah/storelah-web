@@ -2,14 +2,26 @@
 // palette, the darkest step from the top of the screen with the other four rippling in from its top-right corner, one
 // row of back, the name (28/34, white) and "+" (× on Settings), the page dots under it, one per app; the "Overview |
 // Data" switch on the white page under it. Any other look draws the band plain.
-import { fireEvent, render, screen } from "@testing-library/react-native";
+import { HugeiconsIcon } from "@hugeicons/react-native";
+import { act, fireEvent, render, screen } from "@testing-library/react-native";
 import { StyleSheet, type StyleProp, type ViewStyle } from "react-native";
 import * as Reanimated from "react-native-reanimated";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 
 import { PAGE_HINT_MS, resetHint } from "@/features/app/pages";
 import { bandBody, TemplateBar, TemplatePageHead } from "@/features/app/TemplateBar";
-import { COLORS, EXPENSES_PALETTE, LookProvider, lookOf, ON_PAPER, RINGS, TODO_PALETTE } from "@/ui/tokens";
+import { setAppearance } from "@/ui/appearance";
+import {
+  COLORS,
+  EXPENSES_PALETTE,
+  LookProvider,
+  lookOf,
+  ON_PAPER,
+  RINGS,
+  THEME,
+  ThemeInkProvider,
+  TODO_PALETTE,
+} from "@/ui/tokens";
 
 jest.mock("@/features/capture/BinTarget", () => ({
   BinTarget: ({ children }: { children: React.ReactNode }) => children,
@@ -34,27 +46,32 @@ function draw(
   const on = { back: jest.fn(), settings: jest.fn(), page: jest.fn() };
   render(
     <SafeAreaProvider initialMetrics={metrics}>
-      <LookProvider look={lookOf(templateSlug)}>
-        <TemplateBar
-          slug={slug}
-          name="To-do"
-          settings={settings}
-          scrollY={scrollY}
-          pages={pages}
-          onBack={on.back}
-          onSettings={on.settings}
-          onPage={on.page}
-          openedFrom={openedFrom}
-        />
-        <TemplatePageHead view={settings ? "structure" : "overview"} onView={jest.fn()} />
-      </LookProvider>
+      <ThemeInkProvider>
+        <LookProvider look={lookOf(templateSlug)}>
+          <TemplateBar
+            slug={slug}
+            name="To-do"
+            settings={settings}
+            scrollY={scrollY}
+            pages={pages}
+            onBack={on.back}
+            onSettings={on.settings}
+            onPage={on.page}
+            openedFrom={openedFrom}
+          />
+          <TemplatePageHead view={settings ? "structure" : "overview"} onView={jest.fn()} />
+        </LookProvider>
+      </ThemeInkProvider>
     </SafeAreaProvider>,
   );
   return on;
 }
 
 beforeEach(() => resetHint());
-afterEach(() => jest.restoreAllMocks());
+afterEach(() => {
+  jest.restoreAllMocks();
+  act(() => setAppearance("system"));
+});
 
 test("To-do's band is its palette's orange from the top of the screen, its rings, the name white and the glass frosted", () => {
   draw("todo");
@@ -147,4 +164,25 @@ test("another look draws the band plain", () => {
   expect(screen.queryByTestId("app-bar-rings", { includeHiddenElements: true })).toBeNull();
   expect(screen.getByTestId("app-bar-title")).toHaveStyle({ color: COLORS.ink });
   expect(screen.getByTestId("app-back")).toHaveStyle({ backgroundColor: COLORS.surface });
+});
+
+// Dark mode (Settings › Appearance): a band with no colour reads the dark page's bar glass, greys and ink; on the app's
+// colour the band and its frosted white glass stay as they are, their icons the near-black in both schemes.
+test.each(["light", "dark"] as const)("another look's plain band follows the %s page", (scheme) => {
+  act(() => setAppearance(scheme));
+  draw("gym");
+  const t = THEME[scheme];
+  expect(screen.getByTestId("app-bar")).toHaveStyle({ backgroundColor: t.barGlass });
+  expect(screen.getByTestId("app-bar-title")).toHaveStyle({ color: t.ink.ink });
+  expect(screen.getByTestId("app-back")).toHaveStyle({ backgroundColor: t.ink.surface });
+  expect(screen.UNSAFE_getAllByType(HugeiconsIcon)[0].props.color).toBe(t.ink.ink);
+});
+
+test.each(["light", "dark"] as const)("To-do's band and its glass icons are the same in %s", (scheme) => {
+  act(() => setAppearance(scheme));
+  draw("todo");
+  expect(screen.getByTestId("app-bar-paper")).toHaveStyle({ backgroundColor: TODO_PALETTE.steps[0] });
+  expect(screen.getByTestId("app-back")).toHaveStyle({ backgroundColor: ON_PAPER.glass });
+  expect(screen.getByTestId("app-bar-title")).toHaveStyle({ color: COLORS.paperInk });
+  for (const icon of screen.UNSAFE_getAllByType(HugeiconsIcon)) expect(icon.props.color).toBe(THEME.light.ink.ink);
 });

@@ -175,6 +175,8 @@ export function UseLocation({
   testID?: string;
 }) {
   const [state, setState] = useState<"idle" | "busy" | "none">("idle");
+  // The accent, or the ink where the accent would vanish on the ground (the default near-black on the dark page).
+  const tone = accentShows(useAppTheme(), controlInk(useInk()).bg) ? "accent" : "ink";
   /** Bumped by each request and by Clear: a position that arrives after either is dropped. */
   const request = useRef(0);
   // Typing while a position is on its way: the late position is dropped (the words are newer).
@@ -210,8 +212,8 @@ export function UseLocation({
         testID={testID}
         style={styles.locateButton}
       >
-        <Icon name="locate" size={14} tone="accent" />
-        <Text variant="label" system tone="accent">
+        <Icon name="locate" size={14} tone={tone} />
+        <Text variant="label" system tone={tone}>
           {state === "busy" ? "Finding you…" : "Use current location"}
         </Text>
       </PressableScale>

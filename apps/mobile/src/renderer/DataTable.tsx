@@ -24,7 +24,7 @@ import { PressableScale } from "@/ui/Pressable";
 import { Skeleton } from "@/ui/Skeleton";
 import { Text } from "@/ui/Text";
 import { QuietToast } from "@/ui/Toast";
-import { COLORS, RADII, SPACE } from "@/ui/tokens";
+import { RADII, SPACE, cardLook, useThemedStyles, type ThemeLook } from "@/ui/tokens";
 
 import { FreshRemoveButton, useRemoveFresh } from "./FreshRemove";
 import { EntryForm } from "./views/form";
@@ -79,6 +79,7 @@ const GridRow = memo(function GridRow({
   onFresh: (id: string, spot: RowSpot | null) => void;
 }) {
   const fresh = useFreshRow(row.id);
+  const themed = useThemedStyles(makeThemed);
   const spot = useRef<RowSpot | null>(null);
   const onLayout = useCallback(
     (e: LayoutChangeEvent) => {
@@ -97,7 +98,7 @@ const GridRow = memo(function GridRow({
     <>
       <View style={[styles.cell, styles.id]}>
         {selected ? (
-          <View style={[styles.tick, { backgroundColor: COLORS.bad }]}>
+          <View style={[styles.tick, themed.tick]}>
             <Icon name="check" size={12} tone="onStrong" />
           </View>
         ) : (
@@ -128,7 +129,7 @@ const GridRow = memo(function GridRow({
   const exiting = leaving ? FADE_OUT : undefined;
   if (!onToggle)
     return (
-      <Animated.View exiting={exiting} onLayout={onLayout} style={styles.row}>
+      <Animated.View exiting={exiting} onLayout={onLayout} style={[styles.row, themed.row]}>
         {cells}
       </Animated.View>
     );
@@ -147,7 +148,7 @@ const GridRow = memo(function GridRow({
         accessibilityHint={selected ? "Deselects this entry" : "Selects this entry"}
         accessibilityState={{ selected }}
         testID={`row-${row.id}`}
-        style={[styles.row, selected ? styles.selected : null]}
+        style={[styles.row, themed.row, selected ? themed.selected : null]}
       >
         {cells}
       </PressableScale>
@@ -206,6 +207,7 @@ export function DataTable({
   const width = ID_W + fields.length * COL_W + SOURCE_W;
   // New rows a capture just saved: each offers an × on the grid's right edge, wherever it has scrolled to.
   const fresh = useRemoveFresh(col.id);
+  const themed = useThemedStyles(makeThemed);
   const [spots, setSpots] = useState<Readonly<Record<string, RowSpot>>>({});
   const onFresh = useCallback((id: string, spot: RowSpot | null) => {
     setSpots((s) => {
@@ -262,10 +264,10 @@ export function DataTable({
         </Animated.View>
       ) : null}
 
-      <View style={styles.frame}>
+      <View style={[styles.frame, themed.frame]}>
         <ScrollView horizontal showsHorizontalScrollIndicator={rows.length > 0} bounces={false}>
           <View style={{ width }}>
-            <View style={[styles.row, styles.head]} accessibilityRole="header">
+            <View style={[styles.row, themed.row, styles.head, themed.head]} accessibilityRole="header">
               <View style={[styles.cell, styles.id]}>
                 <Text variant="caption" tone="ink3">
                   ID
@@ -301,7 +303,7 @@ export function DataTable({
           <FreshRemoveButton
             key={id}
             onPress={() => fresh.remove(id)}
-            style={[styles.remove, { top: spot.y + (spot.height - REMOVE_SIZE) / 2 }]}
+            style={[styles.remove, themed.remove, { top: spot.y + (spot.height - REMOVE_SIZE) / 2 }]}
             testID={`row-remove-${id}`}
           />
         ))}
@@ -352,30 +354,40 @@ const styles = StyleSheet.create({
     borderRadius: RADII.md,
     borderCurve: "continuous",
     borderWidth: StyleSheet.hairlineWidth,
-    borderColor: COLORS.line,
   },
-  head: { backgroundColor: COLORS.surface, borderTopWidth: 0 },
+  head: { borderTopWidth: 0 },
   row: {
     flexDirection: "row",
     minHeight: 44,
     borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: COLORS.line,
   },
   cell: { paddingHorizontal: SPACE.sm + 4, paddingVertical: SPACE.sm + 2, justifyContent: "center" },
   id: { width: ID_W },
   col: { width: COL_W },
   source: { width: SOURCE_W },
-  selected: { backgroundColor: COLORS.surface },
   small: { fontSize: 12 },
   cellText: { fontSize: 14, lineHeight: 20 },
   remove: {
     position: "absolute",
     right: SPACE.xs,
     borderRadius: RADII.pill,
-    backgroundColor: COLORS.bg,
   },
   tick: { width: 18, height: 18, borderRadius: 9, alignItems: "center", justifyContent: "center" },
   loading: { gap: SPACE.sm, padding: SPACE.md },
   empty: { textAlign: "center", paddingVertical: SPACE.xl },
   footer: { flexDirection: "row", alignItems: "center", gap: SPACE.md, minHeight: 44 },
 });
+
+// The grid's colours in the app's scheme, as the Card it sits in is drawn (cardLook): the card's hairline, its inset
+// grey for the head row and a selected row, the card's fill under a row's ×, and the scheme's red for a selected tick.
+const makeThemed = (t: ThemeLook) => {
+  const card = cardLook(t.ink);
+  return StyleSheet.create({
+    frame: { borderColor: card.line },
+    head: { backgroundColor: card.inset },
+    row: { borderTopColor: card.line },
+    selected: { backgroundColor: card.inset },
+    remove: { backgroundColor: card.fill },
+    tick: { backgroundColor: t.ink.bad },
+  });
+};

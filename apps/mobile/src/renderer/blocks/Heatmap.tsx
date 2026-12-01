@@ -11,7 +11,7 @@ import Svg, { Rect, Text as SvgText } from "react-native-svg";
 import { heatColumnsFor } from "@storelah/shared/widgets/derive";
 
 import { Text } from "@/ui/Text";
-import { FONTS, HEAT_RAMP, TEXT, TYPE, useInk, WIDGET } from "@/ui/tokens";
+import { FONTS, HEAT_RAMP, TEXT, TYPE, useInk, useThemedStyles, WIDGET, type ThemeLook } from "@/ui/tokens";
 
 import { EmptyLine } from "./EmptyLine";
 
@@ -51,6 +51,7 @@ export function Heatmap({
   onWidth,
 }: HeatmapProps) {
   const ink = useInk();
+  const ramp = useThemedStyles(heatRamp);
   const [width, setWidth] = useState(0);
   const active = columns.some((col) => col.some((v) => v > 0));
   if (!active) return <EmptyLine text={emptyText} testID="heatmap-empty" />;
@@ -101,7 +102,7 @@ export function Heatmap({
                     width={cell}
                     height={cell}
                     rx={radius}
-                    fill={HEAT_RAMP[Math.min(HEAT_RAMP.length - 1, v)]}
+                    fill={ramp[Math.min(ramp.length - 1, v)]}
                   />
                 ),
               ),
@@ -121,7 +122,7 @@ export function Heatmap({
           <Text tone="ink3" style={[TEXT.caption, styles.less]}>
             Less
           </Text>
-          {HEAT_RAMP.map((fill) => (
+          {ramp.map((fill) => (
             <View key={fill} style={[styles.swatch, { backgroundColor: fill }]} />
           ))}
           <Text tone="ink3" style={[TEXT.caption, styles.more]}>
@@ -132,6 +133,13 @@ export function Heatmap({
     </View>
   );
 }
+
+/**
+ * The ramp in the scheme: an empty day in the page's hairline grey and the fullest in its green, so neither glares on the
+ * dark page; the two greens between are the same in both.
+ */
+const heatRamp = (t: ThemeLook): readonly string[] =>
+  t.dark ? [t.ink.line, HEAT_RAMP[1], HEAT_RAMP[2], t.ink.ok] : HEAT_RAMP;
 
 const styles = StyleSheet.create({
   wrap: { alignSelf: "stretch" },

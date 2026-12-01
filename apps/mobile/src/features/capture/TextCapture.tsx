@@ -11,7 +11,17 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { dockBottom } from "@/features/shell/FloatingTabBar";
 import { Icon } from "@/ui/Icon";
 import { PressableScale } from "@/ui/Pressable";
-import { COLORS, FONTS, PLACEHOLDER, RADII, SPACE, TYPE } from "@/ui/tokens";
+import {
+  FONTS,
+  RADII,
+  SPACE,
+  strongFill,
+  TYPE,
+  useAppTheme,
+  useTheme,
+  useThemedStyles,
+  type ThemeLook,
+} from "@/ui/tokens";
 import { MAX_TEXT_CHARS } from "@/store/dock";
 
 /** The field keeps the full-width bar it always had: the dock's pill is too short and narrow to type in. */
@@ -31,6 +41,11 @@ export function TextCapture({ onSend, onClose }: Props) {
   const input = useRef<TextInput>(null);
   const text = useRef("");
   const [empty, setEmpty] = useState(true);
+  const t = useTheme();
+  const themed = useThemedStyles(makeThemed);
+  // The send button's strong fill: the palette's near-black accent on the white page, the page's ink on the dark one
+  // (where the accent would vanish), with its arrow in the ground's colour.
+  const strong = strongFill(useAppTheme(), t.ink);
 
   const onChangeText = useCallback((next: string) => {
     text.current = next;
@@ -53,7 +68,7 @@ export function TextCapture({ onSend, onClose }: Props) {
       style={[styles.dock, { bottom }]}
       pointerEvents="box-none"
     >
-      <View style={styles.bar} testID="text-capture">
+      <View style={[styles.bar, themed.bar]} testID="text-capture">
         <PressableScale
           onPress={onClose}
           accessibilityRole="button"
@@ -75,11 +90,12 @@ export function TextCapture({ onSend, onClose }: Props) {
           enablesReturnKeyAutomatically
           maxLength={MAX_TEXT_CHARS}
           placeholder={TEXT_PLACEHOLDER}
-          placeholderTextColor={PLACEHOLDER}
+          placeholderTextColor={t.placeholder}
+          keyboardAppearance={t.keyboard}
           accessibilityLabel="Entry"
           accessibilityHint="Type what to save, then send"
           testID="text-capture-input"
-          style={styles.input}
+          style={[styles.input, themed.input]}
         />
         <PressableScale
           onPress={send}
@@ -88,9 +104,9 @@ export function TextCapture({ onSend, onClose }: Props) {
           accessibilityLabel="Send"
           haptic="light"
           testID="text-capture-send"
-          style={[styles.round, styles.send, empty && styles.sendOff]}
+          style={[styles.round, { backgroundColor: strong.bg }, empty && styles.sendOff]}
         >
-          <Icon name="send" size={18} tone="onStrong" strokeWidth={1.8} />
+          <Icon name="send" size={18} color={strong.ink} strokeWidth={1.8} />
         </PressableScale>
       </View>
     </KeyboardStickyView>
@@ -110,8 +126,6 @@ const styles = StyleSheet.create({
     borderRadius: RADII.pill,
     borderCurve: "continuous",
     borderWidth: StyleSheet.hairlineWidth,
-    borderColor: COLORS.line,
-    backgroundColor: COLORS.bg,
   },
   input: {
     flex: 1,
@@ -120,7 +134,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: SPACE.xs,
     fontFamily: FONTS.regular,
     fontSize: TYPE.lg,
-    color: COLORS.ink,
   },
   round: {
     width: 44,
@@ -129,6 +142,12 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-  send: { backgroundColor: COLORS.accent },
   sendOff: { opacity: 0.4 },
 });
+
+// Colour only, one set per scheme (useThemedStyles): the page's colour, its hairline and its ink.
+const makeThemed = (t: ThemeLook) =>
+  StyleSheet.create({
+    bar: { borderColor: t.ink.line, backgroundColor: t.ink.bg },
+    input: { color: t.ink.ink },
+  });

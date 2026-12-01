@@ -48,6 +48,10 @@ export type JobRow = {
   /** For a typed entry, the text itself (stored as the transcript at once). */
   transcript: string;
   appId: string | null;
+  /** The entry it changes (a preview's "Change by voice"); null or absent for every other capture. */
+  recordId?: string | null;
+  /** The client makes and shows a spoken change the dock mic hears (captures.may_change); absent is false. */
+  mayChange?: boolean;
   userId: string | null;
   clientKey: string | null;
   /** When it was recorded, as the client said (clamped by the route); null when it did not say. */

@@ -26,6 +26,8 @@ export type AnswersRefusal = { ok: false; step: string; error: string };
 export const MAX_LIST_ROWS = 30;
 /** A list name's longest, as a row's text keeps it. */
 const MAX_NAME = 60;
+/** The most a month's savings can be, as the largest salary setup takes. */
+const MAX_SAVE = 100_000;
 
 const isDay = (v: unknown): v is MonthDay => v === "last" || (Number.isInteger(v) && (v as number) >= 1 && (v as number) <= 31);
 const isAmount = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
@@ -51,6 +53,11 @@ function checkStep(step: SetupStep, value: unknown, firstStart?: Ymd, currency?:
       return isDay(value) ? { ok: true, value } : { ok: false, error: "Pick a day." };
     case "percent":
       return typeof value === "number" && step.options.includes(value) ? { ok: true, value } : { ok: false, error: "Pick one of the choices." };
+    case "save":
+      // Whole amounts, as the field takes them; more than is left after commitments is setup's check.
+      return isAmount(value) && Number.isInteger(value) && value >= 0 && value <= MAX_SAVE
+        ? { ok: true, value }
+        : { ok: false, error: `Enter how much to save each month, in ${currencyOf(currency).unit}.` };
     case "list": {
       const noName = step.hint ?? "Give it a name.";
       if (!Array.isArray(value) || value.length > MAX_LIST_ROWS) return { ok: false, error: noName };
@@ -240,7 +247,7 @@ export type SetupMoney = {
   perDay: number;
   /** What goes out to commitments in that pay month, which a commitment ending before it lands isn't in. */
   commitments: number;
-  /** Money in less those commitments: what Keep takes its share of. */
+  /** Money in less those commitments: what the savings come out of. */
   left: number;
   keepAmount: number;
   free: number;
@@ -276,7 +283,12 @@ export function setupMoney(spec: TemplateSpec, checked: CheckedAnswers, today: Y
       from: String(d.from),
       until: typeof d.until === "string" ? d.until : null,
     })),
-    plan: rowsOf(plan).map((d, i) => ({ id: `plan-${i}`, from: String(d.from), keep: Number(d.keep) })),
+    // Revision 10's rows hold an amount (`save`); a spec from before, a share (`keep`).
+    plan: rowsOf(plan).map((d, i) =>
+      d.save !== undefined
+        ? { id: `plan-${i}`, from: String(d.from), save: Math.round(Number(d.save) * 100) }
+        : { id: `plan-${i}`, from: String(d.from), keep: Number(d.keep) },
+    ),
   };
   const month = payMonth(facts, 0);
   return {
@@ -291,6 +303,21 @@ export function setupMoney(spec: TemplateSpec, checked: CheckedAnswers, today: Y
     month: monthName(month.to),
   };
 }
+
+/** A whole amount rounded to its leading digit (board roundTo): 127 is 100, 317 is 300, 762 is 800; under 1 is 0. */
+const toLeadingDigit = (x: number): number => {
+  if (x < 1) return 0;
+  const p = 10 ** Math.floor(Math.log10(x));
+  return Math.round(x / p) * p;
+};
+
+/**
+ * The savings step's ready amounts (board readyAmounts): each share of what is left after commitments, rounded to its
+ * leading digit, none twice, none above what is left or at nothing. RM 1,270 with [0.1, 0.25, 0.4, 0.6]: 100, 300, 500,
+ * 800.
+ */
+export const readyAmounts = (left: number, shares: readonly number[]): number[] =>
+  [...new Set(shares.map((k) => toLeadingDigit(left * k)))].filter((a) => a > 0 && a <= left);
 
 /** What setup's words can read: the answers and values so far, and what the engine works out. */
 export type SetupScope = {

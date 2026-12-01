@@ -42,8 +42,21 @@ import { seriesColors } from "@storelah/shared/theme/chart";
 
 import { Chip } from "@/ui/Chip";
 import { Text, type TextProps } from "@/ui/Text";
-import { COLORS, FONTS, RADII, SPACE, TEXT, TYPE, toneColor, useAppTheme, useInk, type Tone } from "@/ui/tokens";
+import {
+  FONTS,
+  RADII,
+  SPACE,
+  TEXT,
+  TYPE,
+  cardLook,
+  toneColor,
+  useAppTheme,
+  useInk,
+  useTheme,
+  type Tone,
+} from "@/ui/tokens";
 
+import { wellOn } from "../card-ink";
 import { CardTitle, Short } from "../CardParts";
 import { chartModel, type Fmt } from "../charts/model";
 import { ChartEmpty } from "../charts/parts";
@@ -381,6 +394,8 @@ function ChartBlock({ ctx, b }: { ctx: Ctx; b: Extract<CustomBlock, { type: "cha
   const field = config.y.aggregate !== "count" && config.y.field ? ctx.fields.get(config.y.field) : undefined;
   const fmt: Fmt = (n) => (field ? shortValue(n, field) : shortNumber(n));
   const model = chartModel(config, { series }, colors);
+  // A pie's gaps are the card's own fill: the hero's colour, or the plain card's in the app's scheme.
+  const plain = cardLook(useTheme().ink).fill;
   return onWell(
     ctx,
     <View style={styles.chart} testID="custom-chart">
@@ -388,14 +403,7 @@ function ChartBlock({ ctx, b }: { ctx: Ctx; b: Extract<CustomBlock, { type: "cha
       {model.empty ? (
         <ChartEmpty>No data yet.</ChartEmpty>
       ) : (
-        <ChartPlot
-          model={model}
-          colors={colors}
-          fmt={fmt}
-          onColor={ctx.well}
-          gap={ctx.fill ?? COLORS.bg}
-          field={field}
-        />
+        <ChartPlot model={model} colors={colors} fmt={fmt} onColor={ctx.well} gap={ctx.fill ?? plain} field={field} />
       )}
     </View>,
   );
@@ -434,7 +442,7 @@ function Repeat({ ctx, b }: { ctx: Ctx; b: Extract<CustomBlock, { type: "repeat"
   return (
     <Grid columns={(w) => repeatColumns(b.columns, w)} gap={SPACE.sm + 4}>
       {rows.map((row, i) => (
-        <View key={i} style={[styles.repeatCard, { backgroundColor: ink.surface }]} testID={`custom-row-${i}`}>
+        <View key={i} style={[styles.repeatCard, { backgroundColor: wellOn(ink) }]} testID={`custom-row-${i}`}>
           {b.items.map((it, j) => (
             <Item key={j} ctx={ctx} b={it} row={row} />
           ))}

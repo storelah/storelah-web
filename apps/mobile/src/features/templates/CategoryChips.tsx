@@ -7,7 +7,7 @@ import type { GalleryChip } from "@storelah/shared/templates/gallery";
 
 import { PressableScale } from "@/ui/Pressable";
 import { Text } from "@/ui/Text";
-import { COLORS, RADII, SPACE, useAppTheme } from "@/ui/tokens";
+import { RADII, SPACE, strongFill, useAppTheme, useTheme } from "@/ui/tokens";
 
 export function CategoryChips({
   items,
@@ -19,6 +19,9 @@ export function CategoryChips({
   onSelect: (value: string) => void;
 }) {
   const theme = useAppTheme();
+  const t = useTheme();
+  // The chosen chip in the palette's accent; in dark, the ink where the default near-black accent would vanish.
+  const chosen = t.dark ? strongFill(theme, t.ink) : { bg: theme.accent, ink: theme.accentInk };
   return (
     <ScrollView
       horizontal
@@ -42,13 +45,13 @@ export function CategoryChips({
             accessibilityLabel={label}
             accessibilityState={{ selected: on }}
             testID={`chip-${value}`}
-            style={[styles.chip, on ? { backgroundColor: theme.accent } : styles.off]}
+            style={[styles.chip, { backgroundColor: on ? chosen.bg : t.ink.surface }]}
           >
             <Text
               variant="label"
               system
               numberOfLines={1}
-              style={on ? { color: theme.accentInk } : undefined}
+              style={on ? { color: chosen.ink } : undefined}
               tone={on ? undefined : "ink2"}
             >
               {label}
@@ -71,5 +74,4 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-  off: { backgroundColor: COLORS.surface },
 });

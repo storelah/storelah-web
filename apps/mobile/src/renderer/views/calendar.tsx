@@ -17,6 +17,7 @@ import { haptic } from "@/ui/haptics";
 import { Text } from "@/ui/Text";
 import { FONTS, RADII, SPACE, TYPE, textOn, useAppTheme, useInk, type HeatShade } from "@/ui/tokens";
 
+import { cardFillOn, wellOn } from "../card-ink";
 import { CardTitle } from "../CardParts";
 import { ColorCard, fillOf } from "../ColorCard";
 import { HeatLegend, useHeatShade } from "../Heat";
@@ -155,7 +156,7 @@ const DayCell = memo(function DayCell({
 }) {
   const ink = useInk();
   const theme = useAppTheme();
-  const bg = heat ? (shade?.bg ?? ink.surface) : entry ? ink.surface : ink.bg;
+  const bg = heat ? (shade?.bg ?? wellOn(ink)) : entry ? wellOn(ink) : cardFillOn(ink);
   const more = entry ? entry.count - entry.titles.length : 0;
   return (
     <Pressable
@@ -172,7 +173,10 @@ const DayCell = memo(function DayCell({
     >
       {isToday ? (
         // On the darker shades a filled data-colour circle would vanish, so today is drawn inverted there.
-        <View testID="calendar-today" style={[styles.today, { backgroundColor: shade?.strong ? ink.bg : theme.data }]}>
+        <View
+          testID="calendar-today"
+          style={[styles.today, { backgroundColor: shade?.strong ? cardFillOn(ink) : theme.data }]}
+        >
           <Text tabular style={[styles.todayText, { color: shade?.strong ? theme.data : theme.dataInk }]}>
             {String(day)}
           </Text>

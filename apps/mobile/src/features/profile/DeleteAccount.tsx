@@ -11,7 +11,7 @@ import { Banner } from "@/ui/Banner";
 import { Button } from "@/ui/Button";
 import { Screen } from "@/ui/Screen";
 import { Text } from "@/ui/Text";
-import { FONTS, RADII, SPACE, TYPE, onDark, textOn, useInk } from "@/ui/tokens";
+import { FONTS, RADII, SPACE, TYPE, useInk, useTheme } from "@/ui/tokens";
 
 export const CONFIRM_WORD = "DELETE";
 const FAILED = "Your account wasn't deleted. Try again.";
@@ -101,6 +101,7 @@ export async function deleteAccount(userId: string): Promise<void> {
 export function DeleteAccount({ userId }: { userId: string }) {
   const queryClient = useQueryClient();
   const ink = useInk();
+  const theme = useTheme();
   const [typed, setTyped] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -150,8 +151,8 @@ export function DeleteAccount({ userId }: { userId: string }) {
       <TextInput
         accessibilityLabel={`Type ${CONFIRM_WORD} to confirm`}
         placeholder={CONFIRM_WORD}
-        placeholderTextColor={textOn(ink.ink3, ink)}
-        keyboardAppearance={onDark(ink) ? "dark" : "default"}
+        placeholderTextColor={theme.placeholder}
+        keyboardAppearance={theme.keyboard}
         autoCapitalize="characters"
         autoCorrect={false}
         autoComplete="off"

@@ -10,7 +10,7 @@ import { useDerivedValue } from "react-native-reanimated";
 
 import { LiveWords } from "@/features/home/Listening";
 import { Text } from "@/ui/Text";
-import { COLORS, FONTS, SPACE } from "@/ui/tokens";
+import { FONTS, SPACE, useTheme } from "@/ui/tokens";
 
 import { waveBars, type VoiceMeter } from "./meter";
 
@@ -59,10 +59,12 @@ export function Waveform({ meter }: { meter: Pick<VoiceMeter, "levels" | "shift"
   const { width: screen } = useWindowDimensions();
   // The board's 260 pt, narrower only on a phone that cannot fit it beside the dock's margins.
   const width = Math.min(FLOAT_WIDTH, screen - SPACE.md * 4);
+  // The page's ink in its scheme (`.mic-float .mic-live`, `.mic-wave.ink i`: --ink; the placeholder --ink-3i).
+  const { ink } = useTheme();
   return (
     <View style={styles.box} testID="dock-listening">
-      <LiveWords style={styles.live} placeholder={COLORS.ink3} />
-      <WaveBars meter={meter} width={width} height={FLOAT_HEIGHT} color={COLORS.ink} />
+      <LiveWords style={[styles.live, { color: ink.ink }]} placeholder={ink.ink3} />
+      <WaveBars meter={meter} width={width} height={FLOAT_HEIGHT} color={ink.ink} />
       <Text variant="body" tone="ink2" style={styles.tip}>
         Tap to send
       </Text>
@@ -82,7 +84,6 @@ const styles = StyleSheet.create({
     fontSize: 22,
     lineHeight: 28,
     letterSpacing: -0.2,
-    color: COLORS.ink,
   },
   tip: { fontSize: 17, lineHeight: 22 },
 });

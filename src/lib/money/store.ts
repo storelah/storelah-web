@@ -43,14 +43,26 @@ export type EngineTable = (typeof ENGINE_TABLES)[number];
 export type EngineConfig = { kind: "pay_month_money"; tables: Record<EngineTable, string> };
 
 /**
- * The columns each table keeps, as the Expenses template makes them. A commitment's `day` is text: "25" or "last".
+ * The columns each table keeps, as the Expenses template makes them. A commitment's `day` is text: "25" or "last". The
+ * Plan's `save` is the amount saved each pay month (revision 10); `keep`, its share in percent, is what a row from before
+ * held until templates:upgrade converted it, and stays stored, read only while `save` is empty.
  */
 export const MONEY_COLUMNS = {
   spending: { amount: "amount" },
   moneyIn: { what: "source", amount: "amount", date: "date" },
   commitments: { what: "what", amount: "amount", day: "day", from: "from", until: "until" },
-  plan: { from: "from", keep: "keep" },
+  plan: { from: "from", save: "save", keep: "keep" },
 } as const;
+
+/**
+ * The fields of `table` a capture model is shown (CHANGE and PICK, src/lib/ai/pipeline.ts): all of them, except an
+ * upgraded Plan's `keep`. The plan counts in ringgit (`save`); `keep` is only the share a row from before held, still
+ * stored and described in percent, so a spoken change of the plan must never see it and can only set `save`.
+ */
+export function modelFields<F extends { key: string }>(table: { key: string; app: { config: unknown }; fields: F[] }): F[] {
+  if (engineOf(table.app.config)?.tables.plan !== table.key) return table.fields;
+  return table.fields.filter((f) => f.key !== MONEY_COLUMNS.plan.keep);
+}
 
 /** A money app, as a command or a read needs it. */
 export type MoneyApp = { tenantId: string; appId: string; tables: Record<EngineTable, string> };
@@ -135,11 +147,15 @@ const commitmentOf = (id: string, data: Values): CommitmentRow => {
   };
 };
 
-const planOf = (id: string, data: Values): PlanRow => ({
-  id,
-  from: text(data[MONEY_COLUMNS.plan.from]),
-  keep: typeof data[MONEY_COLUMNS.plan.keep] === "number" ? (data[MONEY_COLUMNS.plan.keep] as number) : 0,
-});
+/**
+ * A Plan row as the engine reads it: its amount, and a row from before revision 10 its stored share too, which the
+ * engine reads only while there is no amount (and a build from before revision 10 reads alone).
+ */
+export const planOf = (id: string, data: Values): PlanRow => {
+  const p = MONEY_COLUMNS.plan;
+  const keep = typeof data[p.keep] === "number" ? (data[p.keep] as number) : null;
+  return { id, from: text(data[p.from]), save: toSen(data[p.save]), ...(keep === null ? {} : { keep }) };
+};
 
 /** Everything the engine reads about the app, in the caller's transaction. */
 export async function readFacts(tx: Tx, app: MoneyApp, today: Ymd): Promise<CommandFacts> {
@@ -232,7 +248,7 @@ const commitmentData = (row: Partial<Omit<CommitmentRow, "id">>): Values => {
 const planData = (row: Partial<Omit<PlanRow, "id">>): Values => {
   const data: Values = {};
   if ("from" in row) data[MONEY_COLUMNS.plan.from] = row.from;
-  if ("keep" in row) data[MONEY_COLUMNS.plan.keep] = row.keep;
+  if ("save" in row) data[MONEY_COLUMNS.plan.save] = toRinggit(row.save ?? null);
   return data;
 };
 

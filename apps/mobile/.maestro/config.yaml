@@ -4,9 +4,8 @@
 #   maestro test -e SESSION_URL="$URL" apps/mobile/.maestro
 # Seed again before each run: the last flow signs out. subflows/ hold shared steps and are not run on their own.
 # The capture flows need the web server's AI (Qwen) configured. The flows that need more than the simulator run only
-# when told, and do nothing otherwise: "Capture a recording" with -e MIC=1 (words spoken into the Mac's microphone while it records), "Voice session gets
-# ready" with -e LIVEKIT=1 (a LiveKit server and the voice agent; "Voice without a server" then does nothing, as it
-# expects none), and "Offline capture waits, then sends" on Android only (setAirplaneMode; on iOS, outbox/ covers it by
+# when told, and do nothing otherwise: "Capture a recording" with -e MIC=1 (words spoken into the Mac's microphone while it records),
+# and "Offline capture waits, then sends" on Android only (setAirplaneMode; on iOS, outbox/ covers it by
 # hand, with the web server stopped and started between its two flows: outbox/offline.yaml).
 # Run the whole suite without --exclude-tags: Maestro keeps flowsOrder only up to the first flow it is not running, and
 # runs the rest in no set order, so "Sign out" can come before the flows that need the session. Tags are for running a
@@ -35,8 +34,6 @@ executionOrder:
     - "Capture detail"
     - "Offline capture waits, then sends"
     - "Capture a recording"
-    - "Voice without a server"
-    - "Voice session gets ready"
     - "To-do"
     # After To-do, whose template app it opens; before Sign out, or it would run signed out.
     - "The calendars"

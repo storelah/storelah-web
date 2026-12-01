@@ -24,7 +24,7 @@ import { haptic } from "@/ui/haptics";
 import { Screen } from "@/ui/Screen";
 import { Skeleton } from "@/ui/Skeleton";
 import { Text } from "@/ui/Text";
-import { COLORS, FONTS, RADII, SECONDARY_TEXT, SPACE } from "@/ui/tokens";
+import { FONTS, RADII, SPACE, useThemedStyles, type ThemeLook } from "@/ui/tokens";
 
 import { bylineOf } from "./TemplateCard";
 import { TemplateActions } from "./TemplateActions";
@@ -37,9 +37,10 @@ import { previewToday, specKey, specOf } from "./preview";
  * publishes), and "Say it like this": the things to say to it, each as a quote, left out when it has none.
  */
 function TemplateStory({ story, examples }: { story: string; examples: readonly string[] }) {
+  const themed = useThemedStyles(makeThemed);
   if (!story && !examples.length) return null;
   return (
-    <View style={styles.about} testID="template-story">
+    <View style={[styles.about, themed.line]} testID="template-story">
       {story ? <Text>{story}</Text> : null}
       {examples.length > 0 ? (
         <View style={styles.section} testID="template-examples">
@@ -79,6 +80,7 @@ function StorelahTemplatePage({
   const adopt = useAdoptTemplate();
   const [problem, setProblem] = useState("");
   const { top } = useSafeAreaInsets();
+  const themed = useThemedStyles(makeThemed);
   const copy = templateCopy(template);
   const today = spec.preview?.today ?? previewToday();
   const first = spec.setup?.steps[0]?.id;
@@ -105,22 +107,22 @@ function StorelahTemplatePage({
     }
   };
   return (
-    <View style={[styles.setupPage, { paddingTop: top }]} testID="template-screen">
+    <View style={[styles.setupPage, themed.page, { paddingTop: top }]} testID="template-screen">
       <Stack.Screen options={{ headerShown: false }} />
       <ScrollView contentContainerStyle={styles.setupBody}>
         <View style={styles.setupTop}>
           <GlassBack onPress={() => router.back()} testID="BackButton" />
         </View>
-        <Text style={styles.setupTitle} accessibilityRole="header">
+        <Text style={[styles.setupTitle, themed.ink]} accessibilityRole="header">
           {template.name}
         </Text>
-        <Text style={styles.setupByline}>{bylineOf(template)}</Text>
+        <Text style={[styles.setupByline, themed.ink2]}>{bylineOf(template)}</Text>
         <HomePreview spec={spec} today={today} memoKey={specKey(template)} templateSlug={template.slug} />
-        <View style={styles.setupAbout} testID="template-story">
+        <View style={[styles.setupAbout, themed.line]} testID="template-story">
           {copy.story ? <BoldLine text={copy.story} style={FLOW_TEXT.body} /> : null}
           {copy.examples.length > 0 ? (
             <View style={styles.setupSay} testID="template-examples">
-              <Text style={styles.setupEyebrow} accessibilityRole="header">
+              <Text style={[styles.setupEyebrow, themed.secondary]} accessibilityRole="header">
                 Say it like this
               </Text>
               {copy.examples.map((e, i) => (
@@ -253,22 +255,30 @@ const styles = StyleSheet.create({
     paddingVertical: SPACE.lg,
     borderTopWidth: StyleSheet.hairlineWidth,
     borderBottomWidth: StyleSheet.hairlineWidth,
-    borderColor: COLORS.line,
   },
   section: { gap: SPACE.sm },
   preview: { gap: SPACE.sm },
-  setupPage: { flex: 1, backgroundColor: COLORS.bg },
+  setupPage: { flex: 1 },
   setupBody: { gap: SPACE.md, paddingHorizontal: SPACE.md, paddingBottom: SPACE.md },
   setupTop: { flexDirection: "row", minHeight: 44 },
-  setupTitle: { fontFamily: FONTS.semibold, fontSize: 32, lineHeight: 38, letterSpacing: -0.6, color: COLORS.ink },
-  setupByline: { marginTop: -12, fontFamily: FONTS.medium, fontSize: 16, lineHeight: 22, color: COLORS.ink2 },
+  setupTitle: { fontFamily: FONTS.semibold, fontSize: 32, lineHeight: 38, letterSpacing: -0.6 },
+  setupByline: { marginTop: -12, fontFamily: FONTS.medium, fontSize: 16, lineHeight: 22 },
   setupAbout: {
     gap: SPACE.lg,
     paddingVertical: SPACE.lg,
     borderTopWidth: 1,
     borderBottomWidth: 1,
-    borderColor: COLORS.line,
   },
   setupSay: { gap: SPACE.sm },
-  setupEyebrow: { fontFamily: FONTS.medium, fontSize: 14, lineHeight: 18, color: SECONDARY_TEXT },
+  setupEyebrow: { fontFamily: FONTS.medium, fontSize: 14, lineHeight: 18 },
 });
+
+// Colour only, one set per scheme (useThemedStyles): the page, the title and byline, the hairlines, the eyebrow.
+const makeThemed = (t: ThemeLook) =>
+  StyleSheet.create({
+    page: { backgroundColor: t.ink.bg },
+    ink: { color: t.ink.ink },
+    ink2: { color: t.ink.ink2 },
+    line: { borderColor: t.ink.line },
+    secondary: { color: t.secondaryText },
+  });

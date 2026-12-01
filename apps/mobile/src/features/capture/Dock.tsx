@@ -17,6 +17,7 @@
 // no recorder, from the mic itself. Where it lives on the phone is the founder's to decide; until then an E2E build
 // (lib/e2e.ts) draws a plain "Type" button above the mic (`dock-type`), so Maestro's typed captures still run.
 import { useQueryClient } from "@tanstack/react-query";
+import { usePathname } from "expo-router";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, type ReactNode } from "react";
 import { AppState, BackHandler, StyleSheet, View, type AccessibilityActionEvent } from "react-native";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
@@ -55,7 +56,7 @@ import {
 } from "@/ui/motion";
 import { ACTIVATE, PressableScale } from "@/ui/Pressable";
 import { Text } from "@/ui/Text";
-import { COLORS, MIC, RADII, SPACE } from "@/ui/tokens";
+import { MIC, RADII, SPACE, useThemedStyles, type ThemeLook } from "@/ui/tokens";
 import {
   MAX_RECORDING_MS,
   MIC_HOLD_MS,
@@ -67,10 +68,12 @@ import {
   type DockEvent,
   type DockPhase,
 } from "@/store/dock";
-import { useDockTargetAppId } from "@/store/dock-target";
+import { useDockTargetAppId, useDockTargetStore } from "@/store/dock-target";
 import { useHomeBand } from "@/store/home";
 import { useLanding } from "@/store/landing";
 
+import { useAimedPreviews } from "./aimed-previews";
+import { CaptureEndings } from "./CaptureEndings";
 import { useHeldAutoOpen } from "./held/auto-open";
 import { DropLayer } from "./DropChip";
 import { JobCardStack } from "./JobCardStack";
@@ -89,8 +92,11 @@ import { Waveform } from "./Waveform";
 export type DockRecorder = {
   /** Opens the microphone. Rejects when it cannot (no permission, busy): the dock shows the message. */
   start(): Promise<void>;
-  /** Closes the microphone; `send` hands the recording to the capture queue, filed into `appId`. */
-  finish(send: boolean, appId: string | null): Promise<void>;
+  /**
+   * Closes the microphone; `send` hands the recording to the capture queue, filed into `appId`, or changing the entry
+   * `recordId` (a preview's "Change by voice").
+   */
+  finish(send: boolean, appId: string | null, recordId?: string | null): Promise<void>;
   /** The input level (0..1) every few tens of ms while recording, for the waveforms; returns the off. */
   onLevel?(cb: (level: number) => void): () => void;
 };
@@ -117,6 +123,11 @@ export function useDock(): DockApi {
   return dock;
 }
 
+/** The dock, or null where none is above (a sheet opened outside the tabs): a preview's mic then doesn't show. */
+export function useDockIfAny(): DockApi | null {
+  return useContext(DockContext);
+}
+
 /**
  * `recorder`: left out, the phone's own (voice.ts); null, no voice (the orb types); or a stand-in (tests).
  */
@@ -140,14 +151,19 @@ export function DockProvider({ recorder: given, children }: { recorder?: DockRec
   useEffect(() => {
     latest.current = { recorder, appId };
   });
-  // A recording files into the app that was open when it started, wherever the page has gone by the time it ends.
+  // A recording files into the app that was open when it started, wherever the page has gone by the time it ends; and
+  // changes the entry a preview's mic aimed it at, when one did (read once, as it starts).
   const recordingFor = useRef<string | null>(null);
+  const changing = useRef<string | null>(null);
 
   const perform = useCallback((effect: DockEffect) => {
     const { recorder: rec, appId: target } = latest.current;
     if (!effect || !rec) return;
     if (effect === "start") {
       recordingFor.current = target;
+      changing.current = useDockTargetStore.getState().change;
+      // One recording only: the next one files as usual unless a preview's mic aims it again.
+      useDockTargetStore.setState({ change: null, changing: changing.current });
       haptic.light();
       warmCapture();
       rec.start().catch((e: unknown) => {
@@ -158,7 +174,14 @@ export function DockProvider({ recorder: given, children }: { recorder?: DockRec
       return;
     }
     if (effect === "send") haptic.light();
-    void rec.finish(effect === "send", recordingFor.current).catch((e: unknown) => {
+    const recordId = changing.current;
+    changing.current = null;
+    useDockTargetStore.setState({ changing: null });
+    const send = effect === "send";
+    const finished = recordId
+      ? rec.finish(send, recordingFor.current, recordId)
+      : rec.finish(send, recordingFor.current);
+    void finished.catch((e: unknown) => {
       const message = e instanceof Error ? e.message : "the recording was lost";
       haptic.error();
       useDockStore.getState().dispatch({ type: "micFailed", message: `Couldn't save: ${message}` });
@@ -394,9 +417,14 @@ export function DockOverlay() {
   const { phase, queue, meter, run, sendText } = useDock();
   const reduced = useReducedMotion();
   const all = useCaptureCards(queue);
-  // A card set down in Home's list is its row now (TodayCard), not a floating card.
+  // A card set down in Home's list is its row now (TodayCard), not a floating card. A change's card whose preview is
+  // open is drawn in that sheet (ChangeByVoiceLayer), never here too: its haptic, announcement and dismiss run once.
   const landed = useLanding((s) => s.rows);
-  const cards = useMemo(() => all.filter((c) => landed[c.key] !== "shown"), [all, landed]);
+  const aimed = useAimedPreviews((s) => s.open);
+  const cards = useMemo(
+    () => all.filter((c) => landed[c.key] !== "shown" && !(c.recordId && aimed[c.recordId])),
+    [all, landed, aimed],
+  );
   const note = useDockStore((s) => s.note);
   const listening = useDockListening();
   const insets = useSafeAreaInsets();
@@ -404,6 +432,9 @@ export function DockOverlay() {
   const above = foot + SPACE.md;
   // Home's app pages draw the listening state in their band.
   const band = useHomeBand();
+  // A capture spoken on Notifications stays there (round 75): its card fades with a toast, Home never comes forward.
+  const onNotifications = usePathname().startsWith("/notifications");
+  const themed = useThemedStyles(makeThemed);
 
   // Hints clear themselves.
   useEffect(() => {
@@ -421,14 +452,14 @@ export function DockOverlay() {
     <View pointerEvents="box-none" style={StyleSheet.absoluteFill} testID="dock-overlay">
       <View pointerEvents="box-none" style={[styles.above, { bottom: above }]}>
         {/* Out of the way while recording or typing (the keyboard would cover them anyway). */}
-        {phase === "idle" ? <JobCardStack cards={cards} onDismiss={dismiss} /> : null}
+        {phase === "idle" ? <JobCardStack cards={cards} onDismiss={dismiss} stay={onNotifications} /> : null}
         {listening === "listening" && !band ? (
           <Animated.View entering={reduced ? WAVE_IN_REDUCED : WAVE_IN} exiting={WAVE_OUT}>
             <Waveform meter={meter} />
           </Animated.View>
         ) : null}
         {phase === "idle" && note ? (
-          <Animated.View entering={QUICK_FADE_IN} exiting={QUICK_FADE_OUT} style={styles.note}>
+          <Animated.View entering={QUICK_FADE_IN} exiting={QUICK_FADE_OUT} style={[styles.note, themed.note]}>
             <Text variant="caption" accessibilityLiveRegion="polite" accessibilityRole="alert">
               {note}
             </Text>
@@ -441,7 +472,7 @@ export function DockOverlay() {
             accessibilityRole="button"
             accessibilityLabel="Type instead"
             testID="dock-type"
-            style={styles.note}
+            style={[styles.note, themed.note]}
           >
             <Text variant="label">Type</Text>
           </PressableScale>
@@ -450,6 +481,8 @@ export function DockOverlay() {
       {/* A saved capture's chip on its way into its poster (board v92), over the page and the cards. */}
       <DropLayer />
       {listening === "drawer" ? <ListenDrawer meter={meter} bottom={foot + DRAWER_GAP} /> : null}
+      {/* Words that fit no app, a change made or one aimed at a locked number: what comes next (CaptureEndings). */}
+      <CaptureEndings cards={all} onDismiss={dismiss} />
       {phase === "typing" ? <TextCapture onSend={sendText} onClose={() => run({ type: "toggleTyping" })} /> : null}
     </View>
   );
@@ -497,7 +530,11 @@ const styles = StyleSheet.create({
     borderRadius: RADII.pill,
     borderCurve: "continuous",
     borderWidth: StyleSheet.hairlineWidth,
-    borderColor: COLORS.line,
-    backgroundColor: COLORS.bg,
   },
 });
+
+// The hint's pill in the page's colours, one set per scheme (useThemedStyles).
+const makeThemed = (t: ThemeLook) =>
+  StyleSheet.create({
+    note: { borderColor: t.ink.line, backgroundColor: t.ink.bg },
+  });

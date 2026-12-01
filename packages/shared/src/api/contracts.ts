@@ -38,6 +38,25 @@ export const CLIENT_HEADER = "x-client";
 export const CLIENT_KINDS = ["web", "ios", "android"] as const;
 export type ClientKind = (typeof CLIENT_KINDS)[number];
 
+/**
+ * `x-capture-version` on a capture upload (POST /api/capture): what of a capture's endings the build handles, as a
+ * version, the way `x-catalogue` names the blocks it draws. A request without it (the web dock, a phone build from
+ * before, an AI client) is 0.
+ *  - 1 (round 76; founder, 1 Dec): it shows a spoken change the dock mic heard, with Undo, so the server makes it.
+ *    Below it the mic only adds: a change is refused in words and nothing is written (EDIT_REFUSED).
+ */
+export const CAPTURE_VERSION_HEADER = "x-capture-version";
+/** The capture version this build handles: sent as CAPTURE_VERSION_HEADER on every capture upload. */
+export const CAPTURE_VERSION = 1;
+/** The capture version from which the dock mic's change is made rather than refused. */
+export const CHANGES_SINCE = 1;
+
+/** The capture version a request says it handles: a whole number in CAPTURE_VERSION_HEADER, else 0. */
+export function captureVersionOf(headers: { get(name: string): string | null }): number {
+  const raw = headers.get(CAPTURE_VERSION_HEADER)?.trim() ?? "";
+  return /^\d{1,4}$/.test(raw) ? Number(raw) : 0;
+}
+
 // ---- shared shapes (domain/dto.ts as schemas) ----------------------------------------------------------------------
 
 export const Field = Type.Object({
@@ -116,8 +135,13 @@ export const CaptureView = Type.Object({
   suggestionFields: Type.Optional(Type.Record(Type.String(), Type.Array(Field))),
   places: Type.Optional(Type.Array(Json)),
   transcript: Type.Optional(Nullable(Type.String())),
-  /** How it ended past its status (capture/held-reason.ts captureOutcome): `edit_refused` when the mic refused a change. */
+  /**
+   * How it ended past its status (capture/held-reason.ts captureOutcome): `changed`, `change_locked`, `change_refused`,
+   * `no_place`, or an older capture's `edit_refused`.
+   */
   outcome: Type.Optional(Nullable(Type.String())),
+  /** The entry a spoken change made or proposed, with its values before and after (held-reason.ts ChangedEntry). */
+  changed: Type.Optional(Nullable(Json)),
 });
 const TableRow = Type.Object({
   id: Type.String(),
@@ -244,6 +268,8 @@ export const BuildChunk = Type.Object({ type: Type.String() });
 export const CaptureRequest = Type.Object({
   text: Type.String({ maxLength: 2000 }),
   appId: Type.Optional(Type.String()),
+  /** The entry this capture changes (a preview's "Change by voice"): its values change, nothing is added. */
+  recordId: Type.Optional(Type.String()),
   key: Type.Optional(Type.String({ pattern: "^[A-Za-z0-9_-]{8,64}$" })),
   recordedAt: Type.Optional(Type.String()),
 });
@@ -591,6 +617,11 @@ export const ClearActivityResponse = Type.Object({ cleared: Type.Number() });
 const Sen = Type.Integer();
 const MonthDay = Type.Union([Type.Integer({ minimum: 1, maximum: 31 }), Type.Literal("last")]);
 const Name = Type.String({ maxLength: 200 });
+/**
+ * A Plan row: its amount saved each pay month (revision 10), and a row from before it its stored share in percent too,
+ * which a build from before revision 10 reads.
+ */
+const PlanRow = Type.Object({ id: Type.String(), from: Day, save: Type.Optional(Nullable(Sen)), keep: Type.Optional(Type.Number()) });
 export const MoneyFacts = Type.Object({
   today: Day,
   state: Type.Object({
@@ -632,7 +663,7 @@ export const MoneyFacts = Type.Object({
       until: Nullable(Day),
     }),
   ),
-  plan: Type.Array(Type.Object({ id: Type.String(), from: Day, keep: Type.Number() })),
+  plan: Type.Array(PlanRow),
   postings: Type.Array(
     Type.Object({
       recordId: Type.String(),
@@ -653,7 +684,7 @@ export const MoneyFacts = Type.Object({
         until: Nullable(Day),
       }),
     ),
-    plan: Type.Array(Type.Object({ id: Type.String(), from: Day, keep: Type.Number() })),
+    plan: Type.Array(PlanRow),
   }),
 });
 export const MoneyResponse = Type.Object({ facts: MoneyFacts });
@@ -676,7 +707,7 @@ export const MoneyCommand = Type.Union([
     ends: Type.Array(CommitmentEnd, { maxItems: 100 }),
   }),
   Closed({ kind: Type.Literal("changeEnds"), ends: Type.Array(CommitmentEnd, { maxItems: 100 }) }),
-  Closed({ kind: Type.Literal("changeKeep"), from: Day, keep: Type.Number() }),
+  Closed({ kind: Type.Literal("changeSave"), from: Day, save: Sen }),
   Closed({
     kind: Type.Literal("fixCommitment"),
     id: Uuid,
@@ -686,7 +717,7 @@ export const MoneyCommand = Type.Union([
     from: Day,
     until: Nullable(Day),
   }),
-  Closed({ kind: Type.Literal("fixPlan"), id: Uuid, keep: Type.Number(), from: Type.Optional(Day) }),
+  Closed({ kind: Type.Literal("fixPlan"), id: Uuid, save: Sen, from: Type.Optional(Day) }),
   Closed({ kind: Type.Literal("deleteRow"), table: LockedTable, id: Uuid }),
   Closed({ kind: Type.Literal("restoreRow"), table: LockedTable, id: Uuid }),
   Closed({ kind: Type.Literal("moveStart"), pm: Type.Integer({ minimum: 0 }), date: Day }),

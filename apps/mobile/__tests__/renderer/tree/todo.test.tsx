@@ -1,8 +1,9 @@
 // To-do's week and month (`poc.html` v70 tdSummary, tdWeekCard, tdMonthCard), drawn from Lim's sample on the prototype's
-// Sunday, 15 November: the summary and its sets in the week's fold, on Home too; the week on the page with no card,
-// named "This week" or by its dates with Today away from it, its tiles and the day picked, folding, as a checklist in
-// time order that a tree button groups by list, an empty day under its picture; the month's date, badges and key and a
-// date's lists, one open at a time; a tick and its Undo. Revision 4's week, its card and dots, still draws.
+// Sunday, 15 November: the summary and its sets in the week's fold, on Home too; the week in its card titled Schedule,
+// named "This week" or by its dates with the back-to-today icon away from today, its tiles and the day picked, folding,
+// as a checklist in time order that a tree button groups by list, an empty day's empty state; the month's date, badges
+// and key and a date's lists, one open at a time; a tick and its Undo. Revision 4's week, its card and dots, still
+// draws.
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react-native";
 import { StyleSheet } from "react-native";
 
@@ -14,10 +15,24 @@ import { TO_DO_SPEC, WEEK_CARD as WEEK_R9 } from "@storelah/shared/templates/tod
 import { limSample, TO_DO_TODAY } from "@storelah/shared/templates/todo-sample";
 
 import { useFlowToast } from "@/features/numbers/FlowToast";
+import { qk } from "@/lib/api/queries/keys";
 import { resetPeriods, treeStore } from "@/renderer/tree/store";
 import type { Collection } from "@/renderer/views";
 import { stripMark } from "@/renderer/tree/weekTiles";
-import { COLORS, DATE_MARK, EXPENSES_LOOK, TBADGE, TBADGE_WORDS } from "@/ui/tokens";
+import { dayByName } from "@/renderer/tree/listCards";
+import { setAppearance } from "@/ui/appearance";
+import {
+  COLORS,
+  DATE_MARK,
+  EXPENSES_LOOK,
+  SHELF,
+  TBADGE,
+  TBADGE_WORDS,
+  THEME,
+  TICK_FILL,
+  TODO_LOOK,
+  lookInk,
+} from "@/ui/tokens";
 
 import { drawCards, SLUG } from "../../../test-utils/tree-fixture";
 
@@ -89,7 +104,7 @@ beforeEach(() => {
 });
 
 describe("the summary", () => {
-  test("says what's overdue and what's due today, each count a button, the last with its full stop", () => {
+  test("says what's overdue and what's due today, each count a button, with no full stop (round 75b)", () => {
     draw(WEEK_CARD);
     const sentence = within(screen.getByTestId("summary"));
     expect(sentence.getByText("You have")).toBeTruthy();
@@ -97,7 +112,7 @@ describe("the summary", () => {
     expect(screen.getByTestId("summary-overdue").props.accessibilityState).toEqual({ selected: false });
     expect(sentence.getByText("1 overdue item")).toBeTruthy();
     expect(sentence.getByText("4 due today")).toBeTruthy();
-    expect(sentence.getByText(".")).toBeTruthy();
+    expect(sentence.queryByText(".")).toBeNull();
     expect(sentence.queryByText(/upcoming/)).toBeNull();
     expect(sentence.queryByText(/caught up/)).toBeNull();
   });
@@ -123,7 +138,7 @@ describe("the summary", () => {
       caught.reads[read] = { kind: "rows", rows: [], count: 0 };
     draw(WEEK_CARD, caught as unknown as Record<string, unknown>);
     expect(screen.getByText("1 overdue item")).toBeTruthy();
-    expect(screen.getByTestId("summary-caught-up").props.children).toBe("You're all caught up this week.");
+    expect(screen.getByTestId("summary-caught-up").props.children).toBe("You're all caught up this week");
     expect(screen.queryByText("and")).toBeNull();
     // With nothing overdue either, the green line alone, while there's still something later on.
     caught.reads.overWork = { kind: "rows", rows: [], count: 0 };
@@ -221,14 +236,21 @@ describe("the summary", () => {
     expect(patches()[1].path).toBe(`/api/records/${idOf("Fix the login bug on Android")}`);
   });
 
-  test("with nothing left anywhere: where to start, or nothing coming up", async () => {
+  test("with nothing left anywhere: no summary at all with no to-dos, else one plain line, Nothing coming up", async () => {
     const empty = previewTables(spec, { work: [], personal: [] }, TO_DO_TODAY);
     const none = previewBlocks(empty.get("work")!, WEEK_CARD.config as unknown as BlocksConfig, TO_DO_TODAY, empty);
     mockCounts = { work: 0, personal: 0 };
-    draw(WEEK_CARD, none as unknown as Record<string, unknown>);
-    await waitFor(() => expect(screen.getByText("Start by creating your first to-do")).toBeTruthy());
-    expect(screen.getByText("Speak into the app")).toBeTruthy();
+    const { client } = draw(WEEK_CARD, none as unknown as Record<string, unknown>);
+    await waitFor(() => expect(client.getQueryData(qk.app(SLUG))).toBeDefined());
+    expect(screen.queryByTestId("summary-empty")).toBeNull();
+    expect(screen.queryByText("Start by creating your first to-do")).toBeNull();
+    expect(screen.queryByText("Speak into the app")).toBeNull();
     expect(screen.queryByText("You have")).toBeNull();
+    // Done or undated ones only: nothing coming up, said once, with no hint and no wave.
+    mockCounts = { work: 2, personal: 0 };
+    draw(WEEK_CARD, none as unknown as Record<string, unknown>);
+    await waitFor(() => expect(screen.getByTestId("summary-empty")).toHaveTextContent("Nothing coming up"));
+    expect(screen.queryByText("Speak into the app")).toBeNull();
   });
 
   test("is drawn on Home too, where a count opens the app page with its set shown", () => {
@@ -287,9 +309,9 @@ describe("the week", () => {
     expect(tile("2026-11-13").getByText("Fri")).toBeTruthy();
   });
 
-  test("sits on the page with no card and no dots; revision 4's week keeps its card and dots until upgraded", () => {
+  test("sits in its card titled Schedule (round 78) with no dots; revision 4's week keeps its card and dots until upgraded", () => {
     draw(WEEK_CARD);
-    expect(screen.queryByTestId("card-k1")).toBeNull();
+    expect(within(screen.getByTestId("card-k1")).getByText("Schedule")).toBeTruthy();
     expect(screen.queryAllByLabelText("Week 2 of 4 in November")).toHaveLength(0);
     draw(TODO_R4.WEEK_CARD);
     expect(screen.getByTestId("card-k1")).toBeTruthy();
@@ -299,18 +321,25 @@ describe("the week", () => {
     expect(within(screen.getByTestId("day-list")).getByText("Buy groceries")).toBeTruthy();
   });
 
-  test("away from this week it's named by its dates, and a Today button brings this week back", async () => {
+  test("away from today it's named by its dates, and the round back-to-today icon brings today back (round 53)", async () => {
     draw(WEEK_CARD);
+    const back = () => screen.queryAllByLabelText("Back to today, Sunday 15 Nov");
+    expect(back()).toHaveLength(0);
     expect(screen.queryByTestId("head-today")).toBeNull();
     fireEvent.press(screen.getByLabelText("Earlier week"));
     await waitFor(() => expect(screen.getAllByText("2 – 8 Nov").length).toBeGreaterThan(0));
     fireEvent.press(screen.getByLabelText("Later week"));
-    await waitFor(() => expect(screen.queryByTestId("head-today")).toBeNull());
+    await waitFor(() => expect(back()).toHaveLength(0));
+    // Another day of this week picked: the icon shows too.
+    fireEvent.press(screen.getByTestId("tile-2026-11-12"));
+    expect(back().length).toBeGreaterThan(0);
+    fireEvent.press(back()[0]);
+    await waitFor(() => expect(screen.getByLabelText("Today 15th Nov")).toBeTruthy());
+    expect(back()).toHaveLength(0);
     fireEvent.press(screen.getByLabelText("Later week"));
     await waitFor(() => expect(screen.getAllByText("16 – 22 Nov").length).toBeGreaterThan(0));
-    fireEvent.press(screen.getByTestId("head-today"));
+    fireEvent.press(back()[0]);
     await waitFor(() => expect(screen.getByLabelText("Today 15th Nov")).toBeTruthy());
-    expect(screen.queryByTestId("head-today")).toBeNull();
     expect(screen.getAllByText("This week").length).toBeGreaterThan(0);
   });
 
@@ -398,10 +427,8 @@ describe("the week", () => {
     expect(screen.getByText("Investor call")).toBeTruthy();
     fireEvent.press(screen.getByTestId("tile-2026-11-10"));
     expect(screen.getByText("Nothing planned")).toBeTruthy();
-    // Under a picture of a free day: an empty calendar with a sun.
-    expect(
-      within(screen.getByTestId("todo-nothing")).getByTestId("empty-art-calendar", { includeHiddenElements: true }),
-    ).toBeTruthy();
+    // The one empty state (round 75b): its art over the words.
+    expect(screen.getByTestId("todo-nothing-art", { includeHiddenElements: true })).toBeTruthy();
     expect(screen.queryByTestId("day-group")).toBeNull();
   });
 
@@ -412,7 +439,8 @@ describe("the week", () => {
     await waitFor(() => expect(screen.getAllByText("16 – 22 Nov").length).toBeGreaterThan(0));
     for (let d = 16; d <= 22; d++)
       expect(screen.getByTestId(`tile-2026-11-${d}`).props.accessibilityState).toEqual({ selected: false });
-    expect(screen.queryByLabelText(/Nov$/)).toBeNull();
+    // No day picked on it; only the back-to-today icon names a date.
+    expect(screen.queryByLabelText(/^(?!Back to today).*Nov$/)).toBeNull();
     fireEvent.press(screen.getByLabelText("Earlier week"));
     await waitFor(() => expect(screen.getByLabelText("Today 15th Nov")).toBeTruthy());
     expect(screen.queryByLabelText("Thursday 12th Nov")).toBeNull();
@@ -590,7 +618,7 @@ describe("the week strip", () => {
     expect(screen.getByTestId("day-list")).toBeTruthy();
   });
 
-  test("a day with nothing on it says it's free, as the day sheet does", () => {
+  test("a day gone with nothing on it says so by name (board v103 tdFree, rounds 75b and 77)", () => {
     const data = blocks(WEEK_R9.config) as {
       reads: Record<string, { kind?: string; days?: { date: string; rows: unknown[] }[] }>;
     };
@@ -604,9 +632,59 @@ describe("the week strip", () => {
     expect(free).toBeDefined();
     draw(WEEK_R9, data as unknown as Record<string, unknown>);
     fireEvent.press(screen.getByTestId(`tile-${free}`));
-    // A day gone by: "Nothing was due", with no Add.
-    expect(screen.getByTestId("todo-day-free")).toHaveTextContent("Nothing was due");
+    // A day gone by, by name under the strip ("Nothing was due on Tue 10 Nov"; its sheet says "Nothing was due"), with
+    // no Add.
+    expect(screen.getByTestId("todo-day-free")).toHaveTextContent(`Nothing was due on ${dayByName(free!)}`);
     expect(screen.queryByTestId("todo-day-add")).toBeNull();
     expect(screen.queryByText("Nothing planned")).toBeNull();
+  });
+});
+
+describe("in light and dark (Settings › Appearance)", () => {
+  afterEach(() => act(() => setAppearance("system")));
+
+  test.each(["light", "dark"] as const)("the strip and the day's single lines in %s", (scheme) => {
+    act(() => setAppearance(scheme));
+    const t = THEME[scheme];
+    draw(WEEK_R9);
+    expect(screen.getByText("Sun")).toHaveStyle({ color: t.ink.ink });
+    expect(screen.getByText("Mon")).toHaveStyle({ color: t.secondaryText });
+    expect(screen.getByTestId("tile-mark-2026-11-15")).toHaveStyle({ backgroundColor: DATE_MARK[scheme].focusBg });
+    const deck = idOf("Review the pricing deck");
+    // `.pri-b` on `--surface` in the look's words (#caf0f8 for Expenses' in dark), the title in ink, the ring in
+    // `--shf-tick`.
+    expect(screen.getByTestId(`todo-${deck}-badge`)).toHaveStyle({ backgroundColor: t.ink.surface });
+    expect(within(screen.getByTestId(`todo-${deck}-badge`)).getByText("High")).toHaveStyle({
+      color: lookInk(EXPENSES_LOOK, scheme).accentInk,
+    });
+    expect(screen.getByText("Review the pricing deck")).toHaveStyle({ color: t.ink.ink });
+    expect(screen.getByTestId(`todo-${deck}-ring`)).toHaveStyle({ borderColor: SHELF[scheme].tick });
+    // Friday's done ones: To-do's orange (the dark peach in dark) with the page's colour for the tick, struck through.
+    fireEvent.press(screen.getByTestId("tile-2026-11-13"));
+    const retro = idOf("Sprint retro");
+    const fill = scheme === "dark" ? lookInk(TODO_LOOK, "dark").accent : TICK_FILL;
+    expect(screen.getByTestId(`todo-${retro}-ring`)).toHaveStyle({ backgroundColor: fill, borderColor: fill });
+    expect(screen.getByText("Sprint retro")).toHaveStyle({
+      color: t.secondaryText,
+      textDecorationLine: "line-through",
+    });
+  });
+
+  test.each(["light", "dark"] as const)("revision 8's tiles, checklist and summary in %s", (scheme) => {
+    act(() => setAppearance(scheme));
+    const t = THEME[scheme];
+    const look = lookInk(EXPENSES_LOOK, scheme);
+    draw(WEEK_CARD);
+    // On the card's grey a tile is the page's colour; the summary's counts on `--surface` in their colours.
+    expect(screen.getByTestId("tile-2026-11-14")).toHaveStyle({ backgroundColor: t.ink.bg });
+    expect(screen.getByTestId("summary-overdue")).toHaveStyle({ backgroundColor: t.ink.surface });
+    expect(within(screen.getByTestId("summary")).getByText("You have")).toHaveStyle({ color: t.ink.ink });
+    fireEvent.press(screen.getByTestId("tile-2026-11-13"));
+    const retro = idOf("Sprint retro");
+    expect(screen.getByTestId(`todo-${retro}-tick`)).toHaveStyle({ backgroundColor: look.accent });
+    // One still to do: an empty ring in `--tick-ring`.
+    const fix = idOf("Fix the login bug on Android");
+    expect(screen.getByTestId(`todo-${fix}-tick`)).toHaveStyle({ borderColor: t.tickRing });
+    expect(StyleSheet.flatten(screen.getByTestId(`todo-${fix}-tick`).props.style).backgroundColor).toBeUndefined();
   });
 });

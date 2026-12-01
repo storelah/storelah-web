@@ -19,7 +19,7 @@ import { useFlowToast } from "@/features/numbers/FlowToast";
 import { RowDrawer, type DrawerTarget } from "@/features/record/RowDrawer";
 import type { AppBundle } from "@/lib/api/queries/apps";
 import { qk } from "@/lib/api/queries/keys";
-import { COLORS, EXPENSES_LOOK, TBADGE, TBADGE_WORDS, TICK_FILL, TICK_RING } from "@/ui/tokens";
+import { COLORS, EXPENSES_LOOK, PREVIEW_BADGE, TICK_FILL, TICK_RING } from "@/ui/tokens";
 
 jest.mock("@/lib/auth/client", () => ({ authClient: { getCookie: jest.fn(async () => "storelah.session=abc") } }));
 jest.mock("expo-router", () => ({ useRouter: () => ({ push: jest.fn(), back: jest.fn() }) }));
@@ -146,30 +146,36 @@ test("List is one row: its pull-down ticks the list it's in, and a pick closes i
   expect(screen.getByLabelText("Priority, High")).toBeTruthy();
 });
 
-test("Due date opens its panel: Date on is today with a calendar, Time on is 9:00 am on a wheel, Done closes it", async () => {
+test("Due date opens round 58's plain list: Today, Tomorrow, Another day's drawn month, Time once there's a day, No date", async () => {
   const onClose = draw("personal", { kind: "add" });
   fireEvent.press(screen.getByTestId("row-when"));
   expect(screen.getByTestId("row-when-panel")).toBeTruthy();
-  // No date: the Date switch off, and no Time switch yet.
-  expect(screen.getByTestId("row-when-date").props.value).toBe(false);
+  // Each with what it means on the right; No date ticked; no Time row until there is a day.
+  expect(screen.getByTestId("row-when-today").props.accessibilityLabel).toBe("Today, Sun");
+  expect(screen.getByTestId("row-when-tomorrow").props.accessibilityLabel).toBe("Tomorrow, Mon");
+  expect(screen.getByTestId("row-when-none").props.accessibilityState).toMatchObject({ selected: true });
   expect(screen.queryByTestId("row-when-time")).toBeNull();
-  fireEvent(screen.getByTestId("row-when-date"), "valueChange", true);
-  expect(screen.getByLabelText("Due date, Sun, 15 Nov")).toBeTruthy();
+  expect(StyleSheet.flatten(screen.getByTestId("row-when-today").props.style)).toMatchObject({
+    minHeight: 48,
+    gap: 12,
+  });
+  // Another day opens the drawn month (no native picker); a day picked closes it, ticked with its date.
+  fireEvent.press(screen.getByTestId("row-when-day"));
   expect(screen.getByTestId("row-when-calendar-month")).toHaveTextContent("November 2026");
-  expect(screen.getByTestId("row-when-calendar-2026-11-15").props.accessibilityState).toMatchObject({ selected: true });
-  fireEvent.press(screen.getByTestId("row-when-calendar-2026-11-24"));
-  expect(screen.getByLabelText("Due date, Tue, 24 Nov")).toBeTruthy();
-  // The calendar turns to the next month and back.
   fireEvent.press(screen.getByTestId("row-when-calendar-on"));
   expect(screen.getByTestId("row-when-calendar-month")).toHaveTextContent("December 2026");
   fireEvent.press(screen.getByTestId("row-when-calendar-back"));
-  expect(screen.getByTestId("row-when-time").props.value).toBe(false);
-  fireEvent(screen.getByTestId("row-when-time"), "valueChange", true);
-  expect(screen.getByLabelText("Due date, Tue, 24 Nov, 9:00 am")).toBeTruthy();
-  // The wheel in the calendar's place.
+  fireEvent.press(screen.getByTestId("row-when-calendar-2026-11-24"));
   expect(screen.queryByTestId("row-when-calendar")).toBeNull();
+  expect(screen.getByLabelText("Due date, Tue, 24 Nov")).toBeTruthy();
+  expect(screen.getByTestId("row-when-day").props.accessibilityLabel).toBe("Another day, Tue, 24 Nov");
+  expect(screen.getByTestId("row-when-day").props.accessibilityState).toMatchObject({ selected: true });
+  // Time: Add sets 9:00 am on its wheel.
+  fireEvent.press(screen.getByTestId("row-when-time-add"));
+  expect(screen.getByLabelText("Due date, Tue, 24 Nov, 9:00 am")).toBeTruthy();
   expect(screen.getByTestId("row-when-time-hour")).toBeTruthy();
-  fireEvent.press(screen.getByTestId("row-when-done"));
+  // The badge's row closes the list again.
+  fireEvent.press(screen.getByTestId("row-when"));
   expect(screen.queryByTestId("row-when-panel")).toBeNull();
   fireEvent.changeText(screen.getByTestId("row-what"), "Dentist");
   fireEvent.press(screen.getByTestId("row-save"));
@@ -180,20 +186,21 @@ test("Due date opens its panel: Date on is today with a calendar, Time on is 9:0
   });
 });
 
-test("Due date's Today and Tomorrow pick the day; Time off keeps it; Date off clears both", () => {
+test("Due date's Today and Tomorrow pick the day; the time's remove keeps it; No date clears both and closes", () => {
   draw("personal", { kind: "add" });
   fireEvent.press(screen.getByTestId("row-when"));
-  fireEvent(screen.getByTestId("row-when-date"), "valueChange", true);
-  // Today and Tomorrow are the quick picks over the calendar.
+  fireEvent.press(screen.getByTestId("row-when-today"));
+  expect(screen.getByLabelText("Due date, Sun, 15 Nov")).toBeTruthy();
   expect(screen.getByTestId("row-when-today").props.accessibilityState).toMatchObject({ selected: true });
   fireEvent.press(screen.getByTestId("row-when-tomorrow"));
   expect(screen.getByLabelText("Due date, Mon, 16 Nov")).toBeTruthy();
-  fireEvent(screen.getByTestId("row-when-time"), "valueChange", true);
-  fireEvent(screen.getByTestId("row-when-time"), "valueChange", false);
+  fireEvent.press(screen.getByTestId("row-when-time-add"));
+  expect(screen.getByLabelText("Due date, Mon, 16 Nov, 9:00 am")).toBeTruthy();
+  fireEvent.press(screen.getByTestId("row-when-time-remove"));
   expect(screen.getByLabelText("Due date, Mon, 16 Nov")).toBeTruthy();
-  fireEvent(screen.getByTestId("row-when-date"), "valueChange", false);
+  fireEvent.press(screen.getByTestId("row-when-none"));
   expect(screen.getByLabelText("Due date, No date")).toBeTruthy();
-  expect(screen.queryByTestId("row-when-time")).toBeNull();
+  expect(screen.queryByTestId("row-when-panel")).toBeNull();
 });
 
 test("Notes is a few lines right after What, never needed, and saved when typed", async () => {
@@ -371,21 +378,21 @@ test("a to-do shows its list and priority as badges; one undated shows no due da
     "Work",
     "High priority",
   ]);
-  // High is the app's ink (To-do's #c2410c on its page; this drawer is drawn in the default look), SemiBold, on the
-  // same grey (`.tbadge.pri-high`).
+  // High keeps its words in the app's ink (To-do's #c2410c on its page; this drawer is drawn in the default look) on
+  // the same grey pill, Medium 12/16 as every badge (board v103, round 54's rule).
   expect(StyleSheet.flatten(badges.getByText("High priority").props.style)).toMatchObject({
     color: EXPENSES_LOOK.accentInk,
-    fontFamily: "Geist-SemiBold",
+    fontFamily: "Geist-Medium",
+    fontSize: 12,
+    lineHeight: 16,
   });
-  expect(StyleSheet.flatten(screen.getByTestId("preview-badge-Priority").props.style)).toEqual(TBADGE);
-  const late = StyleSheet.flatten(screen.getByTestId("preview-badge-Due").props.style);
+  expect(StyleSheet.flatten(screen.getByTestId("preview-badge-Priority").props.style)).toEqual(PREVIEW_BADGE.pill);
+  // A late one: its words red, on the same grey (board v103).
   expect(StyleSheet.flatten(badges.getByText("Overdue since 13 Nov").props.style).color).not.toBe(COLORS.ink2);
-  expect(late.backgroundColor).not.toBe(
-    StyleSheet.flatten(screen.getByTestId("preview-badge-List").props.style).backgroundColor,
-  );
-  // The others are the grey .tbadge, the one a to-do's time sits on in its row (ui/tokens TBADGE).
-  expect(StyleSheet.flatten(screen.getByTestId("preview-badge-List").props.style)).toEqual(TBADGE);
-  expect(StyleSheet.flatten(badges.getByText("Work").props.style)).toMatchObject(TBADGE_WORDS);
+  expect(StyleSheet.flatten(screen.getByTestId("preview-badge-Due").props.style)).toEqual(PREVIEW_BADGE.pill);
+  // The others: a 20 pt grey pill, Medium 12/16 in ink-2.
+  expect(StyleSheet.flatten(screen.getByTestId("preview-badge-List").props.style)).toEqual(PREVIEW_BADGE.pill);
+  expect(StyleSheet.flatten(badges.getByText("Work").props.style)).toMatchObject(PREVIEW_BADGE.words);
   screen.unmount();
   const someday = { ...callMum, id: "p2", data: { what: "Learn to swim", date: null, done: false } };
   draw("personal", { kind: "row", id: "p2" }, (c) => c.setQueryData(qk.collectionRows("col-personal"), rows(someday)));
@@ -396,7 +403,7 @@ test("a to-do shows its list and priority as badges; one undated shows no due da
   expect(screen.getByTestId("preview-badge-Priority")).toHaveTextContent("Normal priority");
   expect(
     StyleSheet.flatten(within(screen.getByTestId("preview-badge-Priority")).getByText("Normal priority").props.style),
-  ).toMatchObject(TBADGE_WORDS);
+  ).toMatchObject(PREVIEW_BADGE.words);
   screen.unmount();
   const low = { ...callMum, id: "p3", data: { what: "Haircut", priority: "low", date: "2026-11-24", done: false } };
   draw("personal", { kind: "row", id: "p3" }, (c) => c.setQueryData(qk.collectionRows("col-personal"), rows(low)));
@@ -478,9 +485,11 @@ test("Edit to-do moves it to the list picked, one from before priority as Normal
   await edit();
   expect(await screen.findByLabelText(/^Edit to-do/)).toBeTruthy();
   expect(screen.getByDisplayValue("Call Mum")).toBeTruthy();
+  // The preview's own layout, made editable (board v103): the badges are its choices.
   expect(screen.getByLabelText("Due date, Sun, 15 Nov, 8:00 pm")).toBeTruthy();
-  // Call Mum has no priority stored: its form opens on Normal, as its preview reads it.
-  expect(screen.getByLabelText("Priority, Normal")).toBeTruthy();
+  // Call Mum has no priority stored: it opens on Normal, as its preview reads it.
+  expect(screen.getByLabelText("Priority, Normal priority")).toBeTruthy();
+  expect(screen.getByLabelText("List, Personal")).toBeTruthy();
   pick("row-list", "work");
   fireEvent.press(screen.getByTestId("row-save"));
   // Back on its preview, in the list it's in now.
@@ -501,20 +510,67 @@ test("Edit to-do moves it to the list picked, one from before priority as Normal
   expect(onClose).not.toHaveBeenCalled();
 });
 
-test("Due date's Clear clears the day and the time, and closes its panel", async () => {
+test("in place, Due date's No date clears the day and the time, and closes its list", async () => {
   draw("personal", { kind: "row", id: "p1" });
   await edit();
   fireEvent.press(screen.getByTestId("row-when"));
-  // It opens on what it holds: the day and the time, on the time's wheel.
-  expect(screen.getByTestId("row-when-date").props.value).toBe(true);
-  expect(screen.getByTestId("row-when-time").props.value).toBe(true);
-  expect(screen.getByTestId("row-when-time-hour")).toBeTruthy();
-  fireEvent.press(screen.getByTestId("row-when-clear"));
+  // It opens on what it holds: today ticked, the time with its remove.
+  expect(screen.getByTestId("row-when-today").props.accessibilityState).toMatchObject({ selected: true });
+  expect(screen.getByTestId("row-when-time-value")).toHaveTextContent("8:00 pm");
+  fireEvent.press(screen.getByTestId("row-when-none"));
   expect(screen.queryByTestId("row-when-panel")).toBeNull();
   expect(screen.getByLabelText("Due date, No date")).toBeTruthy();
   fireEvent.press(screen.getByTestId("row-save"));
   await waitFor(() => expect(sent()).toHaveLength(1));
   expect(sent()[0].body).toEqual({ data: { what: "Call Mum", priority: "normal", date: null, time: "" } });
+});
+
+test("in place: the title and the note are typed where they stand, washed in the grey; Done is off while What is empty", async () => {
+  callMum.data = { what: "Call Mum", date: "2026-11-15", time: "20:00", done: false };
+  draw("personal", { kind: "row", id: "p1" });
+  await edit();
+  const title = screen.getByTestId("row-what");
+  expect(StyleSheet.flatten(title.props.style)).toMatchObject({
+    backgroundColor: COLORS.surface,
+    borderRadius: 8,
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    marginHorizontal: -6,
+    fontFamily: "Geist-SemiBold",
+    fontSize: 22,
+    lineHeight: 28,
+  });
+  // No labelled form: no "What" over it.
+  expect(screen.queryByText("What", { includeHiddenElements: true })).toBeNull();
+  // The badges are 24 high on the grey, 8 corners, Medium 13/24, each with its triangle.
+  expect(StyleSheet.flatten(screen.getByTestId("row-list").props.style)).toMatchObject({
+    height: 24,
+    borderRadius: 8,
+    backgroundColor: COLORS.surface,
+  });
+  fireEvent.changeText(title, "");
+  expect(await screen.findByText("Say what it is.")).toBeTruthy();
+  expect(screen.getByTestId("row-save").props.accessibilityState).toMatchObject({ disabled: true });
+  fireEvent.changeText(screen.getByTestId("row-what"), "Call Mum");
+  expect(screen.getByTestId("row-save").props.accessibilityState).toMatchObject({ disabled: false });
+  // Cancel comes back to the preview with nothing changed.
+  fireEvent.press(screen.getByLabelText("Cancel"));
+  expect(screen.getByTestId("row-preview-title")).toHaveTextContent("Call Mum");
+  expect(sent()).toEqual([]);
+});
+
+test("in place: a to-do that already breaks a rule says why at once, so Done is never off without a reason", async () => {
+  const long = "Call Mum about the trip to Penang and the tickets for the ferry";
+  expect(long.length).toBeGreaterThan(60);
+  callMum.data = { what: long, date: "2026-11-15", time: "20:00", done: false };
+  draw("personal", { kind: "row", id: "p1" });
+  await edit();
+  // Nothing typed yet: the reason shows beside the disabled Done.
+  expect(screen.getByTestId("row-hint")).toHaveTextContent("Keep it to 60 characters.");
+  expect(screen.getByTestId("row-save").props.accessibilityState).toMatchObject({ disabled: true });
+  fireEvent.changeText(screen.getByTestId("row-what"), "Call Mum");
+  expect(screen.queryByTestId("row-hint")).toBeNull();
+  expect(screen.getByTestId("row-save").props.accessibilityState).toMatchObject({ disabled: false });
 });
 
 test("a time with no day is saved on today", async () => {

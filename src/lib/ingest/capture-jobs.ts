@@ -15,7 +15,7 @@ import { getObjectBytes } from "@/lib/storage/s3";
 import { captureRowEntries, wantsLocation, withRecordPlaces } from "@storelah/shared/location";
 import { withUsageContext, type UsageContext } from "@/lib/usage/context";
 import { recordRequest, recordStep } from "@/lib/usage/queue";
-import { captureOutcome, UNREAD_NOTE, type CaptureOutcome, type HeldPlaceOption } from "@/lib/held-reason";
+import { captureOutcome, changedEntry, UNREAD_NOTE, type CaptureOutcome, type ChangedEntry, type HeldPlaceOption } from "@/lib/held-reason";
 import { hasCaptureFollowers, publishCapture } from "./capture-events";
 import { readStage, readStageDetail } from "./stages";
 import { failureCode } from "./capture-log";
@@ -44,6 +44,8 @@ const jobColumns = {
   mediaKey: t.captures.mediaKey,
   transcript: t.captures.transcript,
   appId: t.captures.appId,
+  recordId: t.captures.recordId,
+  mayChange: t.captures.mayChange,
   userId: t.captures.userId,
   clientKey: t.captures.clientKey,
   recordedAt: t.captures.recordedAt,
@@ -217,6 +219,8 @@ export async function processCapture(row: JobRow, extra: CaptureJobExtra | undef
       heard,
       audio,
       appId: row.appId ?? undefined,
+      recordId: row.recordId ?? undefined,
+      mayChange: row.mayChange ?? false,
       captureId: row.id,
       // Dated from when it was made, not from this attempt (a resumed job, a retry, an entry sent late from the outbox).
       recordedAt: row.createdAt,
@@ -315,8 +319,9 @@ export async function captureView(tenantId: string, id: string): Promise<Capture
     const stage = processing ? readStage(cap.stage) : null;
     const stageDetail = processing && stage ? readStageDetail(cap.stageDetail) : null;
     const transcript = cap.transcript || null;
-    // How it ended past its status: `edit_refused` when the mic refused a change (held-reason.ts captureOutcome).
+    // How it ended past its status (held-reason.ts captureOutcome): `changed`, `no_place`, … and the change itself.
     const outcome = captureOutcome(cap);
+    const changed = changedEntry(cap);
     const suggested = ((cap.decision as { suggestions?: CaptureSuggestion[] }).suggestions ?? []).map((x) => x.collectionId);
     const ids = [...new Set([...(cap.collectionId ? [cap.collectionId] : []), ...suggested])];
     const fieldRows = ids.length ? await tx.select().from(t.fields).where(and(eq(t.fields.tenantId, tenantId), inArray(t.fields.collectionId, ids))).orderBy(asc(t.fields.position)) : [];
@@ -333,14 +338,14 @@ export async function captureView(tenantId: string, id: string): Promise<Capture
           .where(and(eq(t.collections.tenantId, tenantId), ne(t.collections.writePolicy, "locked")))
           .orderBy(desc(t.apps.createdAt), asc(t.collections.position))
       : undefined;
-    if (!cap.collectionId) return { capture: { ...cap, entries: captureRowEntries(cap.entries) }, suggestionFields, places, stage, stageDetail, transcript, outcome };
+    if (!cap.collectionId) return { capture: { ...cap, entries: captureRowEntries(cap.entries) }, suggestionFields, places, stage, stageDetail, transcript, outcome, changed };
     const [col] = await tx
       .select({ id: t.collections.id, key: t.collections.key, label: t.collections.label, appSlug: t.apps.slug, appName: t.apps.name, appIcon: t.apps.icon, appIconColor: t.apps.iconColor })
       .from(t.collections)
       .innerJoin(t.apps, and(eq(t.collections.appId, t.apps.id), eq(t.apps.tenantId, tenantId)))
       .where(and(eq(t.collections.tenantId, tenantId), eq(t.collections.id, cap.collectionId)))
       .limit(1);
-    if (!col) return { capture: { ...cap, entries: captureRowEntries(cap.entries) }, suggestionFields, places, stage, stageDetail, transcript, outcome };
+    if (!col) return { capture: { ...cap, entries: captureRowEntries(cap.entries) }, suggestionFields, places, stage, stageDetail, transcript, outcome, changed };
     const fields = fieldsOf(col.id);
     // A saved entry's place lives in its record only (src/lib/ingest/locate.ts): read from there, so a deleted entry
     // takes its place with it.
@@ -355,13 +360,15 @@ export async function captureView(tenantId: string, id: string): Promise<Capture
       const byId = new Map(recs.map((r) => [r.id, r.data as Record<string, unknown>]));
       capture = { ...capture, entries: withRecordPlaces(fields, capture.entries, cap.recordIds.map((id) => byId.get(id) ?? null)) };
     }
-    return { capture, collection: { ...col, fields }, suggestionFields, places, stage, stageDetail, transcript, outcome };
+    return { capture, collection: { ...col, fields }, suggestionFields, places, stage, stageDetail, transcript, outcome, changed };
   });
 }
 
 export type CaptureView = CaptureResult & {
-  /** How it ended past its status, when that says more: `edit_refused` (the mic only adds). Null otherwise. */
+  /** How it ended past its status, when that says more (held-reason.ts captureOutcome). Null otherwise. */
   outcome?: CaptureOutcome | null;
+  /** The entry a spoken change made (`changed`) or proposed (`change_locked`): its values before and after. */
+  changed?: ChangedEntry | null;
   /** collectionId -> its fields, for each of a held capture's suggested tables. */
   suggestionFields?: Record<string, t.Field[]>;
   /** For a held capture: every table of the person's apps, apps in the grid's order, to pick from. */

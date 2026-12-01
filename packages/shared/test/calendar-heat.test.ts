@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-import { heatStep, heatWords, moneyTotalWords, shadeStep, withYear } from "../src/render/calendar";
+import { heatKeyWords, heatStep, heatWords, moneyTotalWords, shadeStep, withYear } from "../src/render/calendar";
 
 test("a day's Heatmap step: under half, half to full (both ends in), over plan", () => {
   assert.equal(heatStep(10, 22), 1);
@@ -47,4 +47,9 @@ test("the day sheet's money in: Total salary when every row is the salary, else 
   assert.equal(moneyTotalWords([{ salary: true }, {}], "Total salary", "Total money in"), "Total money in");
   assert.equal(moneyTotalWords([{ salary: false }], "Total salary", "Total money in"), "Total money in");
   assert.equal(moneyTotalWords([], "Total salary", "Total money in"), "Total money in");
+});
+
+test("the Heatmap's key says its steps in percentages of the daily plan (board round 78)", () => {
+  assert.deepEqual(heatKeyWords([0.5, 1]), ["< 50%", "50–100%", "> 100%"]);
+  assert.deepEqual(heatKeyWords([0.25, 1.5]), ["< 25%", "25–150%", "> 150%"]);
 });

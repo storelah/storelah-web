@@ -1,14 +1,15 @@
-// Today and Daily spending, drawn from revision 3's cards: what's left today, today's limit beside what was planned,
-// its reasoning in a sheet in two sentences, and its chart with what was planned behind the days up to today and the
-// forecast ahead.
+// Today and Daily spending: what's left today, today's limit beside what was planned (underlined in yellow below plan),
+// its reasoning in a sheet in two sentences, and revision 10's chart: the days so far, last month's on the days to come,
+// the plan dotted across and the commitments under it.
 import { act, fireEvent, screen, within } from "@testing-library/react-native";
 import { StyleSheet } from "react-native";
 
 import { DAILY_SPENDING, TODAY_CARD } from "@storelah/shared/templates/expenses";
 
-import { chartMax, columnTip, zoneWidth } from "@/renderer/tree/dayColumns";
+import { chartMax, columnTip } from "@/renderer/tree/dayColumns";
 import { treeStore } from "@/renderer/tree/store";
-import { COLORS } from "@/ui/tokens";
+import { setAppearance } from "@/ui/appearance";
+import { COLORS, DAY_FAINT, THEME, YELLOW_9 } from "@/ui/tokens";
 
 import { drawCard, drawCards, inCard, NOW, SLUG, stateOf, TODAY_DATA } from "../../../test-utils/tree-fixture";
 
@@ -17,6 +18,9 @@ jest.mock("@/lib/auth/client", () => ({ authClient: { getCookie: jest.fn(async (
 const draw = (now: object = NOW, data: object = TODAY_DATA) => drawCard(DAILY_SPENDING.config, { ...data, now });
 const setShared = (name: string, value: unknown) =>
   act(() => treeStore(SLUG).getState().setValue(`shared:${name}`, value));
+
+// The scheme is the app's (Settings › Appearance): a test that picks one hands it back.
+afterEach(() => act(() => setAppearance("system")));
 
 describe("Today", () => {
   test("what's left today, with no bar and no percentage", () => {
@@ -80,41 +84,108 @@ describe("Daily spending", () => {
     );
   });
 
-  test("this pay month: planned behind the days passed, the forecast ahead, Actual and Forecast", () => {
+  /** November with last month's spend on two days to come (16 Nov against 17 Oct) and Rent leaving on 1 Nov. */
+  const withLast = () => {
+    const nov = TODAY_DATA.pages["7"].page;
+    const days = (nov.days as { date: string; items: unknown[] }[]).map((d) =>
+      d.date === "2026-11-16"
+        ? { ...d, last: 12, lastDate: "2026-10-17" }
+        : d.date === "2026-11-01"
+          ? { ...d, items: [{ type: "out", what: "Rent", amount: 750, expected: false, id: "c1", day: 1 }] }
+          : d,
+    );
+    return { ...TODAY_DATA, pages: { ...TODAY_DATA.pages, "7": { ...TODAY_DATA.pages["7"], page: { ...nov, days } } } };
+  };
+
+  test("below plan the figure is underlined in yellow; past it red, with no underline; on track neither", () => {
     draw();
+    expect(screen.getByTestId("rate-warn")).toHaveStyle({ backgroundColor: YELLOW_9, height: 4 });
+    expect(screen.getByTestId("rate-figure")).toHaveStyle({ color: COLORS.ink, fontSize: 34, lineHeight: 40 });
+    draw({ ...NOW, limit: 0, pastIt: true, cutDown: false });
+    expect(screen.queryByTestId("rate-warn")).toBeNull();
+    draw({ ...NOW, limit: 33, cutDown: false, onTrack: true });
+    expect(screen.queryByTestId("rate-warn")).toBeNull();
+  });
+
+  test("this pay month: spent bars, last month's hatched on the days to come, the plan dotted, commitments as dots", () => {
+    draw(NOW, withLast());
     expect(screen.getByText("Spent each day since payday")).toBeTruthy();
     expect(screen.getByText("Today")).toBeTruthy();
     expect(screen.getByText("Payday")).toBeTruthy();
-    expect(
-      screen.getByLabelText("Spending each day, 25 Oct to 24 Nov, planned RM 33 a day, now RM 21 a day"),
-    ).toBeTruthy();
-    // Up to the right edge of today's bar, the 22nd of 31 columns 2 apart, square at its end.
-    fireEvent(screen.getByTestId("chart-chart"), "layout", { nativeEvent: { layout: { width: 310, height: 110 } } });
-    expect(screen.getByTestId("day-zone")).toHaveStyle({ width: ((310 - 30 * 2) / 31) * 22 + 21 * 2 });
-    expect(zoneWidth(310, 31, 21)).toBeCloseTo(219.42, 2);
-    expect(screen.getByText("Actual")).toBeTruthy();
-    expect(screen.getByText("Forecast")).toBeTruthy();
-  });
-
-  test("a pay month passed: its own caption, planned across it, and no key in the same room", () => {
-    draw();
-    setShared("pm", 6);
-    expect(screen.getByText("Spent each day in October")).toBeTruthy();
-    for (const chart of screen.getAllByTestId("chart-chart"))
-      fireEvent(chart, "layout", { nativeEvent: { layout: { width: 310, height: 110 } } });
-    expect(screen.getAllByTestId("day-zone").some((z) => StyleSheet.flatten(z.props.style).width === 310)).toBe(true);
-    expect(screen.getByTestId("day-legend")).toBeTruthy();
-    expect(screen.queryByText("Actual")).toBeNull();
+    expect(screen.getByLabelText("Spending each day, 25 Oct to 24 Nov, planned RM 33 a day")).toBeTruthy();
+    expect(screen.getByTestId("chart-plan")).toBeTruthy();
+    // One day to come with last month's spend; the others draw nothing at all, no stub.
+    expect(screen.getAllByTestId("day-last-bar")).toHaveLength(1);
+    expect(screen.getAllByTestId("day-commit")).toHaveLength(1);
+    expect(screen.getByLabelText("Rent, RM 750, 1 Nov")).toBeTruthy();
+    for (const word of ["Spent", "Last month", "Plan a day", "Commitment"]) expect(screen.getByText(word)).toBeTruthy();
+    // No sentence under the chart, and revision 9's zone and Actual / Forecast are gone.
+    expect(screen.queryByTestId("day-zone")).toBeNull();
     expect(screen.queryByText("Forecast")).toBeNull();
   });
 
-  test("a pay month ahead: its forecast, captioned, with Forecast alone and nothing planned behind it", () => {
+  describe.each(["light", "dark"] as const)("the chart in %s (board v103 fcA2)", (scheme) => {
+    const strokeOf = (id: string) =>
+      screen.getByTestId(id).findAll((n) => typeof n.props.stroke === "string")[0]?.props.stroke as string;
+
+    test("the bars in `--c-spent`, last month's hatched in it, the plan and the commitments in the icons' grey", () => {
+      act(() => setAppearance(scheme));
+      draw(NOW, withLast());
+      const t = THEME[scheme];
+      // Expenses' bars keep their cyan (`--b2`) in both; the hatch rings them at 35%.
+      expect(screen.getByTestId("day-last-bar")).toHaveStyle({ borderColor: `${COLORS.exp2}59` });
+      expect(strokeOf("chart-plan")).toBe(DAY_FAINT[scheme]);
+      expect(screen.getByTestId("day-commit")).toHaveStyle({ backgroundColor: DAY_FAINT[scheme] });
+      expect(screen.getByText("Spent each day since payday")).toHaveStyle({ color: t.secondaryText });
+      expect(screen.getByText("Payday")).toHaveStyle({ color: t.secondaryText });
+      expect(screen.getByText("Today")).toHaveStyle({ color: t.ink.ink });
+      expect(screen.getByText("Plan a day")).toHaveStyle({ color: t.secondaryText });
+      const spent = screen
+        .getByTestId("day-key-spent")
+        .findAll((n) => typeof n.type === "string" && StyleSheet.flatten(n.props.style)?.width === 9)[0];
+      expect(spent).toHaveStyle({ backgroundColor: COLORS.exp2 });
+    });
+  });
+
+  test("with no month before, nothing shows after today and the key has no Last month", () => {
+    draw();
+    expect(screen.queryByTestId("day-last-bar")).toBeNull();
+    expect(screen.queryByText("Last month")).toBeNull();
+    expect(screen.getByTestId("day-key-spent")).toBeTruthy();
+  });
+
+  test("a pay month passed: its own caption, its bars and no Last month", () => {
+    draw();
+    setShared("pm", 6);
+    expect(screen.getByText("Spent each day in October")).toBeTruthy();
+    expect(screen.queryByText("Last month")).toBeNull();
+    expect(screen.getAllByTestId("day-key-spent").length).toBeGreaterThan(0);
+  });
+
+  test("a pay month ahead: compared with last month, with no Spent in its key", () => {
     draw();
     setShared("pm", 8);
-    expect(screen.getByText("Forecast for December")).toBeTruthy();
-    expect(screen.queryByTestId("day-zone")).toBeNull();
-    expect(screen.queryByText("Actual")).toBeNull();
-    expect(screen.getByText("Forecast")).toBeTruthy();
+    expect(screen.getByText("Compared with last month")).toBeTruthy();
+  });
+
+  test("the axis gives way to Today: its first date within 16%, Payday within 84%", () => {
+    const at = (today: string) => {
+      const days = (TODAY_DATA.pages["7"].page.days as { date: string }[]).map((d) => ({
+        ...d,
+        when: d.date < today ? "past" : d.date === today ? "today" : "later",
+      }));
+      return {
+        ...TODAY_DATA,
+        pages: { "7": { ...TODAY_DATA.pages["7"], page: { ...TODAY_DATA.pages["7"].page, days } } },
+        window: { first: 7, current: 7, last: 7 },
+      };
+    };
+    draw(NOW, at("2026-10-26"));
+    expect(screen.queryByText("25 Oct")).toBeNull();
+    expect(screen.getByText("Payday")).toBeTruthy();
+    draw(NOW, at("2026-11-23"));
+    expect(screen.getByText("25 Oct")).toBeTruthy();
+    expect(screen.queryByText("Payday")).toBeNull();
   });
 
   test("a swipe moves the one pay month and clears a picked day", () => {
@@ -130,22 +201,19 @@ describe("Daily spending", () => {
     expect(stateOf("shared:calDay")).toBeNull();
   });
 
-  test("a column's tip says its day and figures: what it spent, and what today and a day ahead may take", () => {
-    const tips = { today: "today", actual: "Actual", forecast: "Forecast", later: "To stay on track" };
-    expect(columnTip({ date: "2026-11-08", spent: 38, when: "past", limit: 33 }, tips, 21)).toBe("8 Nov\nRM 38");
-    expect(columnTip({ date: "2026-11-15", spent: 0, when: "today", limit: 21 }, tips, 21)).toBe(
-      "15 Nov, today\nActual RM 0\nForecast RM 21",
-    );
-    expect(columnTip({ date: "2026-11-20", spent: 0, when: "later", limit: null }, tips, 21)).toBe(
-      "20 Nov\nForecast RM 21\nTo stay on track",
-    );
+  test("a column's tip says its day and what it spent; a day to come, last month's same day", () => {
+    const tips = { today: "today", last: "Last month" };
+    expect(columnTip({ date: "2026-11-08", spent: 38, when: "past", limit: 33 }, tips)).toBe("8 Nov\nRM 38");
+    expect(columnTip({ date: "2026-11-15", spent: 0, when: "today", limit: 21 }, tips)).toBe("15 Nov, today\nRM 0");
+    expect(
+      columnTip({ date: "2026-11-16", spent: 0, when: "later", limit: null, last: 12, lastDate: "2026-10-17" }, tips),
+    ).toBe("16 Nov\nLast month (17 Oct) RM 12");
   });
 
-  test("the chart's top leaves room above its tallest column, the plan and the forecast, and never drops below RM 60", () => {
+  test("the chart's top leaves room above its tallest column and the plan, and never drops below RM 60", () => {
     expect(chartMax([10], 20)).toBeCloseTo(63);
     expect(chartMax([10], 100)).toBeCloseTo(168);
     expect(chartMax([200], 33)).toBeCloseTo(210);
-    expect(chartMax([10], 33, 80)).toBeCloseTo(100.8);
   });
 
   describe("on Home", () => {
@@ -201,6 +269,21 @@ describe("revision 1's chart", () => {
     fireEvent.press(screen.getByTestId("day-clear"));
     expect(stateOf("shared:dayPick")).toBeNull();
   });
+
+  test.each(["light", "dark"] as const)(
+    "in %s the day picked stands out in `--b1`, which turns pale in dark, its ✕ on the page's colour",
+    (scheme) => {
+      act(() => setAppearance(scheme));
+      drawCard(chart, { ...TODAY_DATA, window: { first: 6, current: 7, last: 7 } });
+      setShared("dayPick", "2026-11-08");
+      expect(screen.getByTestId("day-picked-bar")).toHaveStyle({
+        backgroundColor: scheme === "dark" ? COLORS.exp5 : COLORS.exp1,
+      });
+      expect(screen.getByTestId("day-picked")).toHaveStyle({ color: THEME[scheme].ink.ink });
+      expect(screen.getByTestId("day-clear")).toHaveStyle({ backgroundColor: THEME[scheme].ink.bg });
+      expect(screen.getByTestId("chart-line")).toHaveStyle({ backgroundColor: THEME[scheme].ink.surface });
+    },
+  );
 
   test("its tips: today's figure or Nothing yet, and Still to come", () => {
     const tips = { today: "today", empty: "Nothing yet", later: "Still to come" };

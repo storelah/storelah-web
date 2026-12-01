@@ -22,7 +22,7 @@ import { haptic } from "@/ui/haptics";
 import { Icon } from "@/ui/Icon";
 import { PressableScale } from "@/ui/Pressable";
 import { Text } from "@/ui/Text";
-import { COLORS, SPACE } from "@/ui/tokens";
+import { SPACE, useInk } from "@/ui/tokens";
 
 import { AddColumn } from "./AddColumn";
 import { TextField } from "./inputs";
@@ -208,6 +208,7 @@ export function CollectionSchema({
 }) {
   const slug = bundle.app.slug;
   const remove = useRemoveColumn(slug, collection.id);
+  const ink = useInk();
   const [adding, setAdding] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const lastColumn = collection.fields.length <= 1;
@@ -262,7 +263,7 @@ export function CollectionSchema({
       <View>
         {collection.fields.map((f, i) => (
           <View key={f.id}>
-            {i > 0 ? <View style={styles.divider} /> : null}
+            {i > 0 ? <View style={[styles.divider, { backgroundColor: ink.line }]} /> : null}
             <ColumnRow
               slug={slug}
               collectionId={collection.id}
@@ -290,7 +291,7 @@ const styles = StyleSheet.create({
   grow: { flex: 1, minWidth: 0 },
   row: { flexDirection: "row", alignItems: "center", gap: SPACE.sm, minHeight: 52, paddingVertical: SPACE.sm },
   remove: { width: 44, height: 44, marginRight: -SPACE.sm, alignItems: "center", justifyContent: "center" },
-  divider: { height: StyleSheet.hairlineWidth, backgroundColor: COLORS.line },
+  divider: { height: StyleSheet.hairlineWidth },
   context: { marginTop: SPACE.xs, alignSelf: "flex-start" },
   editor: { gap: SPACE.md, paddingVertical: SPACE.sm },
   actions: { flexDirection: "row", gap: SPACE.sm },

@@ -5,10 +5,10 @@ import { RecordSheet, RecordSheetPlaceholder } from "@/features/record/RecordShe
 import { SessionPending } from "@/features/shell/SessionPending";
 import { useAppBundle } from "@/lib/api/queries/apps";
 import { useSession } from "@/lib/auth/session";
-import { DarkInkProvider } from "@/ui/tokens";
+import { DarkSheetInkProvider } from "@/ui/tokens";
 
 // One entry of a table (formSheet, registered in features/shell/RootStack.tsx): storelah://record/<id>?app=&table=,
-// opened from a row of the Data grid or of Home's band (`dark=1`: the band's dark ground). It sits outside (tabs), so
+// opened from a row of the Data grid or of Home's band (`dark=1`: a dark sheet in both schemes, DARK_SHEET). It sits outside (tabs), so
 // it repeats the gate: any admitted session may look; only a writable one edits and deletes. The app's bundle is
 // usually cached by the page it was opened from; opened cold (a link), the sheet waits quietly while it loads.
 export default function RecordScreen() {
@@ -28,5 +28,5 @@ export default function RecordScreen() {
   ) : (
     <RecordSheetPlaceholder missing={!bundle.isPending} />
   );
-  return dark === "1" ? <DarkInkProvider>{sheet}</DarkInkProvider> : sheet;
+  return dark === "1" ? <DarkSheetInkProvider>{sheet}</DarkSheetInkProvider> : sheet;
 }

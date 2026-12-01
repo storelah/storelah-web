@@ -39,10 +39,9 @@ import { useHomeStore } from "@/store/home";
 import { Banner } from "@/ui/Banner";
 import { PortalScope } from "@/ui/Portal";
 import { Skeleton } from "@/ui/Skeleton";
-import { AppThemeProvider, COLORS, LookProvider, lookOf, RADII, SPACE, useInk } from "@/ui/tokens";
+import { AppThemeProvider, LookProvider, lookOf, RADII, SPACE, useInk } from "@/ui/tokens";
 
 import { BarTitle, SettingsButton } from "./AppHeader";
-import { ConnectSheet } from "./ConnectSheet";
 import { PageSwipe } from "./PageSwipe";
 import { pageOrder, swipes, swipeTarget, type PageDir } from "./pages";
 import { useScrollAnchor } from "./scroll-anchor";
@@ -198,7 +197,6 @@ export function AppPage({
     },
     [scrollY],
   );
-  const [connecting, setConnecting] = useState(false);
   // Settings is the hub: Data's "+" and pencil open it, and a save begun there comes back to that table. Leaving the page
   // ends that errand.
   const enterHub = useSettingsHub((s) => s.enter);
@@ -309,11 +307,12 @@ export function AppPage({
         headerTitleAlign: "center",
         headerLargeTitleEnabled: false,
         headerShadowVisible: true,
-        // A white bar with its hairline over the white page, as the mock draws it, at the top edge and scrolled: not
-        // the clear bar over the navigator's grey ground, nor the system's grey material.
+        // A bar in the page's colour with its hairline over the page, as the mock draws it, at the top edge and
+        // scrolled: not the clear bar over the navigator's grey ground, nor the system's grey material. The page's
+        // white, or the dark page in dark.
         headerBlurEffect: "none",
-        headerStyle: { backgroundColor: COLORS.bg },
-        headerLargeStyle: { backgroundColor: COLORS.bg },
+        headerStyle: { backgroundColor: ink.bg },
+        headerLargeStyle: { backgroundColor: ink.bg },
         headerBackTitle: "Apps",
         headerRight: app ? barRight : undefined,
       }}
@@ -428,7 +427,6 @@ export function AppPage({
                               table={table}
                               canEdit={canEdit}
                               onDragging={setDragging}
-                              onClaude={() => setConnecting(true)}
                               onData={toData}
                             />
                           </TreeScrollContext.Provider>
@@ -453,14 +451,6 @@ export function AppPage({
               ) : null}
             </View>
           </PageSwipe>
-          {connecting && app ? (
-            <ConnectSheet
-              name={app.name}
-              changes={hasLists(app.config) ? "your to-dos" : undefined}
-              canEdit={canEdit}
-              onClose={() => setConnecting(false)}
-            />
-          ) : null}
           <FlowToast />
         </PortalScope>
       </LookProvider>

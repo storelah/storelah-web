@@ -6,9 +6,11 @@ appId: com.storelah.app
 name: Templates gallery
 tags: [templates]
 ---
+# Settings is Home's profile button (board v103: Notifications has no gear).
 - tapOn:
-    id: "tab-notifications"
-- tapOn: "Settings"
+    id: "tab-apps"
+- tapOn:
+    id: "home-profile"
 - scrollUntilVisible:
     element:
       id: "settings-templates"
@@ -85,7 +87,7 @@ tags: [templates]
 # next flow's tab tap can land on Settings while it is still leaving.
 - extendedWaitUntil:
     notVisible:
-      id: "settings-voice"
+      id: "settings-screen"
     timeout: 10000
 - extendedWaitUntil:
     visible:

@@ -29,12 +29,21 @@ import { useHomeStore } from "@/store/home";
 import { Banner } from "@/ui/Banner";
 import { haptic } from "@/ui/haptics";
 import { Skeleton } from "@/ui/Skeleton";
-import { COLORS } from "@/ui/tokens";
+import { useThemedStyles, type ThemeLook } from "@/ui/tokens";
 
 import { useSetupDraft } from "./draft";
 import { onlyDigits, paydayLine } from "./flow";
 import { GlassBack, NotHere } from "./parts";
-import { DayScreen, ListScreen, MoneyScreen, NumbersScreen, PercentScreen, rangeWords, SummaryScreen } from "./steps";
+import {
+  DayScreen,
+  ListScreen,
+  MoneyScreen,
+  NumbersScreen,
+  PercentScreen,
+  rangeWords,
+  SaveScreen,
+  SummaryScreen,
+} from "./steps";
 
 /** Setup, with every amount in the currency picked so far (round 64). */
 export function SetupRunner({ slug, stepId }: { slug: string; stepId: string }) {
@@ -60,6 +69,7 @@ function SetupSteps({ slug, stepId }: { slug: string; stepId: string }) {
   const selectAppsPage = useHomeStore((s) => s.selectAppsPage);
   const client = useQueryClient();
   const today = useMemo(() => localToday(), []);
+  const themed = useThemedStyles(makeThemed);
 
   useEffect(() => {
     if (setup) begin(slug, setup);
@@ -72,7 +82,7 @@ function SetupSteps({ slug, stepId }: { slug: string; stepId: string }) {
   if (query.error instanceof ApiFailure && query.error.status === 404) return <NotHere onBack={leave} />;
   if (!setup || !spec || draft.slug !== slug) {
     return (
-      <View style={styles.loading} testID="setup-loading">
+      <View style={[styles.loading, themed.loading]} testID="setup-loading">
         {query.error ? <GlassBack onPress={leave} testID="setup-back" /> : null}
         {query.error ? (
           <Banner
@@ -185,6 +195,21 @@ function SetupSteps({ slug, stepId }: { slug: string; stepId: string }) {
           onNext={next}
         />
       );
+    case "save": {
+      const saved = answers[step.answer];
+      return (
+        <SaveScreen
+          chrome={chrome}
+          title={setupText(step.title, scope)}
+          sub={step.sub ? setupText(step.sub, scope) : undefined}
+          left={Math.max(0, Number(setupValue(step.left, scope) ?? 0))}
+          shares={step.shares}
+          save={typeof saved === "number" && Number.isFinite(saved) ? saved : null}
+          onSave={(amount) => answer(step.answer, amount ?? Number.NaN)}
+          onNext={next}
+        />
+      );
+    }
     case "summary": {
       const checked = checkAnswers(setup, sent, today);
       const money = checked.ok ? setupMoney(spec, checked, today) : null;
@@ -281,5 +306,7 @@ function MoneyDigits({
 }
 
 const styles = StyleSheet.create({
-  loading: { flex: 1, gap: 16, padding: 16, paddingTop: 80, backgroundColor: COLORS.bg },
+  loading: { flex: 1, gap: 16, padding: 16, paddingTop: 80 },
 });
+
+const makeThemed = (t: ThemeLook) => StyleSheet.create({ loading: { backgroundColor: t.ink.bg } });

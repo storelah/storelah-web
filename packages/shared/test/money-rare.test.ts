@@ -130,8 +130,8 @@ test("bug 5: removing a never-started starter drops its payday and gives the old
 test("bug 6: a Plan row moves with its pay month, so Fix finds it", () => {
   const facts = ainaCommands({
     plan: [
-      { id: "plan-1", from: "2026-06-25", keep: 20 },
-      { id: "plan-2", from: "2027-01-25", keep: 30 },
+      { id: "plan-1", from: "2026-06-25", save: rm(254) },
+      { id: "plan-2", from: "2027-01-25", save: rm(300) },
     ],
   });
   const before = pmOf(facts.state, "2027-01-25");
@@ -139,12 +139,12 @@ test("bug 6: a Plan row moves with its pay month, so Fix finds it", () => {
   assert.equal(moved.plan[1].from, "2027-01-20");
   assert.equal(pmOf(moved.state, "2027-01-20"), before);
 
-  // Fix to 40%: still 20 Jan, the same pay month, whether or not the wheel's date comes with it. The prototype moved it.
+  // Fix to RM 400: still 20 Jan, the same pay month, whether or not the wheel's date comes with it. The prototype moved it.
   for (const from of [undefined, "2027-01-20"]) {
-    const fixed = run(moved, { kind: "fixPlan", id: "plan-2", keep: 40, ...(from ? { from } : {}) });
-    assert.deepEqual(fixed.plan[1], { id: "plan-2", from: "2027-01-20", keep: 40 });
-    assert.equal(payMonth(fixed, before ?? -1).keepPct, 40);
-    assert.equal(payMonth(fixed, (before ?? -1) - 1).keepPct, 20);
+    const fixed = run(moved, { kind: "fixPlan", id: "plan-2", save: rm(400), ...(from ? { from } : {}) });
+    assert.deepEqual(fixed.plan[1], { id: "plan-2", from: "2027-01-20", save: rm(400) });
+    assert.equal(payMonth(fixed, before ?? -1).keepAmount, rm(400));
+    assert.equal(payMonth(fixed, (before ?? -1) - 1).keepAmount, rm(254));
   }
 });
 

@@ -3,6 +3,11 @@
 // and a bottom bar in place of the floating one, with a seamless search and a round "+", or a round pencil on a locked
 // table. Both open the app's Settings, the hub where everything is added and changed (settings-hub.ts). A locked table is read whole and matched here, so "Ongoing" finds rows; the others search every row
 // on the server. All of it is fed by `collections[].data`.
+//
+// Board v103: the search field has 12 corners (round 54), the "+" and the pencil are a 52 pt rounded square (16
+// corners, a 24 pt mark at 1.5). A table with no rows is the one empty state in its role's words (./data-empty.ts),
+// its add pill opening the add drawer straight away; a search that finds nothing says so with Clear search. While
+// rows are read, three skeleton rows, never a spinner.
 import { BlurView } from "expo-blur";
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { RefreshControl, ScrollView, StyleSheet, TextInput, View } from "react-native";
@@ -31,13 +36,20 @@ import { flattenRows, useCollectionRows } from "@/lib/api/queries/rows";
 import { measureCell, TemplateGrid } from "@/renderer/blocks/TemplateGrid";
 import type { Collection } from "@/renderer/views";
 import { Banner } from "@/ui/Banner";
+import { EmptyState } from "@/ui/EmptyState";
 import { Icon } from "@/ui/Icon";
 import { useNoPageSwipe } from "@/ui/page-swipe";
 import { PressableScale } from "@/ui/Pressable";
 import { Text } from "@/ui/Text";
-import { BAR_GLASS, COLORS, FONTS, PLACEHOLDER, SECONDARY_TEXT, useInk } from "@/ui/tokens";
+import { COLORS, DATA_ADD_SHADOW, FONTS, useInk, useTheme, useThemedStyles, type ThemeLook } from "@/ui/tokens";
+
+import { dataEmpty, noMatchesFor } from "./data-empty";
 
 const SEARCH_WAIT_MS = 250;
+/** The "+" and the pencil (board v103 `.addfab`, round 54): a 52 pt rounded square, 16 corners, a 24 pt mark at 1.5. */
+export const DATA_ADD = { size: 52, radius: 16, glyph: 24, stroke: 1.5 };
+/** The search field (`.bsearch`, round 54's "one shape, squarer"): 48 high, 12 corners. */
+export const DATA_SEARCH = { height: 48, radius: 12 };
 /** The bar's own height, without the phone's foot. */
 const BAR = 12 + 52;
 /** How near the end a table reads its next page. */
@@ -57,10 +69,11 @@ function useSettled(value: string, wait: number): string {
 
 /** A locked table's mark (`poc.html` I.lock). */
 function Lock() {
+  const { ink3 } = useTheme().ink;
   return (
     <Svg width={12} height={12} viewBox="0 0 16 16">
-      <Rect x={3} y={7} width={10} height={7.5} rx={2} fill={COLORS.ink3} />
-      <Path d="M5.2 7V5.2a2.8 2.8 0 0 1 5.6 0V7" fill="none" stroke={COLORS.ink3} strokeWidth={1.6} />
+      <Rect x={3} y={7} width={10} height={7.5} rx={2} fill={ink3} />
+      <Path d="M5.2 7V5.2a2.8 2.8 0 0 1 5.6 0V7" fill="none" stroke={ink3} strokeWidth={1.6} />
     </Svg>
   );
 }
@@ -79,6 +92,7 @@ function Tabs({
 }) {
   // On a page that swipes to the next app, a drag along the tabs scrolls them, never the page.
   const noPageSwipe = useNoPageSwipe();
+  const themed = useThemedStyles(makeThemed);
   const row = (
     <ScrollView
       horizontal
@@ -105,22 +119,22 @@ function Tabs({
             testID={`data-tab-${t.key}`}
           >
             {locked ? <Lock /> : null}
-            <Text style={[styles.tabWords, on ? styles.tabOn : null]} numberOfLines={1}>
+            <Text style={[styles.tabWords, on ? themed.ink : themed.secondary]} numberOfLines={1}>
               {t.label}
             </Text>
             {count != null ? (
-              <Text style={styles.tabCount} tabular>
+              <Text style={[styles.tabCount, themed.ink3]} tabular>
                 {count}
               </Text>
             ) : null}
-            {on ? <View style={styles.underline} /> : null}
+            {on ? <View style={[styles.underline, themed.inkFill]} /> : null}
           </PressableScale>
         );
       })}
     </ScrollView>
   );
   return (
-    <View style={styles.tabs}>
+    <View style={[styles.tabs, themed.tabs]}>
       {noPageSwipe ? <GestureDetector gesture={noPageSwipe}>{row}</GestureDetector> : row}
     </View>
   );
@@ -141,24 +155,27 @@ function DataBar({
   action: ReactNode;
 }) {
   const { bottom } = useSafeAreaInsets();
+  const theme = useTheme();
+  const themed = useThemedStyles(makeThemed);
   const foot = Math.max(bottom, 34);
   return (
     <KeyboardStickyView offset={{ closed: 0, opened: foot - 26 }} style={styles.barWrap}>
-      <View style={[styles.bar, { paddingBottom: foot }]} testID="data-bar">
-        <BlurView intensity={40} tint="light" style={StyleSheet.absoluteFill} />
+      <View style={[styles.bar, themed.bar, { paddingBottom: foot }]} testID="data-bar">
+        <BlurView intensity={40} tint={theme.dark ? "dark" : "light"} style={StyleSheet.absoluteFill} />
         <View style={styles.searchWrap}>
-          <View style={styles.search}>
+          <View style={[styles.search, themed.surface]} testID="data-search-field">
             <Icon name="search" size={18} tone="ink3" strokeWidth={1.7} />
             <TextInput
               value={query}
               onChangeText={onQuery}
               placeholder={col.writePolicy === "locked" ? "Search" : `Search ${col.label}`}
-              placeholderTextColor={PLACEHOLDER}
+              placeholderTextColor={theme.placeholder}
+              keyboardAppearance={theme.keyboard}
               accessibilityLabel={`Search ${col.label}`}
               autoComplete="off"
               autoCorrect={false}
               returnKeyType="search"
-              style={styles.searchInput}
+              style={[styles.searchInput, themed.ink]}
               testID="data-search"
             />
             {query ? (
@@ -167,7 +184,7 @@ function DataBar({
                 feedback="opacity"
                 accessibilityRole="button"
                 accessibilityLabel="Clear search"
-                style={styles.clear}
+                style={[styles.clear, themed.clear]}
                 testID="data-search-clear"
               >
                 <Icon name="close" size={12} tone="onStrong" strokeWidth={2} />
@@ -175,7 +192,7 @@ function DataBar({
             ) : null}
           </View>
           {count ? (
-            <Text style={styles.count} accessibilityLiveRegion="polite" testID="data-count">
+            <Text style={[styles.count, themed.secondary]} accessibilityLiveRegion="polite" testID="data-count">
               {count}
             </Text>
           ) : null}
@@ -277,6 +294,24 @@ function Table({
   const { bottom } = useSafeAreaInsets();
   const barHeight = BAR + Math.max(bottom, 34);
   const hasForm = !!data.add;
+  const words = dataEmpty(bundle.app.config, col, data);
+  const empty = typed ? (
+    <EmptyState
+      title={noMatchesFor(query)}
+      action={{ label: "Clear search", onPress: () => setQuery(""), plus: false }}
+      testID={`table-${col.key}-empty`}
+    />
+  ) : (
+    <EmptyState
+      title={words.title}
+      action={
+        words.action && canEdit && hasForm && !locked
+          ? { label: words.action, onPress: () => setDrawer({ kind: "add" }) }
+          : undefined
+      }
+      testID={`table-${col.key}-empty`}
+    />
+  );
 
   return (
     <>
@@ -322,7 +357,8 @@ function Table({
             topInset={topInset}
             swipes={canEdit && !locked && hasForm}
             loading={reader.isPending}
-            emptyText={typed ? "Nothing matches." : "Nothing yet."}
+            more={reader.isFetchingNextPage}
+            empty={empty}
             onRowPress={press}
             onDelete={swipeDelete}
             testID={`table-${col.key}`}
@@ -358,9 +394,9 @@ function Table({
             >
               <Icon
                 name={locked ? "edit" : "add"}
-                size={locked ? 24 : 26}
+                size={DATA_ADD.glyph}
                 tone="onStrong"
-                strokeWidth={locked ? 2 : 2.2}
+                strokeWidth={DATA_ADD.stroke}
               />
             </PressableScale>
           ) : null
@@ -446,12 +482,11 @@ export function TemplateData({
 
 const styles = StyleSheet.create({
   page: { paddingHorizontal: 16, gap: 16 },
-  tabs: { marginHorizontal: -16, marginBottom: 8, borderBottomWidth: 1, borderBottomColor: COLORS.line },
+  tabs: { marginHorizontal: -16, marginBottom: 8, borderBottomWidth: 1 },
   tabRow: { gap: 16, paddingHorizontal: 16 },
   tab: { height: 48, flexDirection: "row", alignItems: "center", gap: 5 },
-  tabWords: { fontFamily: FONTS.medium, fontSize: 16, lineHeight: 22, color: SECONDARY_TEXT },
-  tabOn: { color: COLORS.ink },
-  tabCount: { marginLeft: 6, fontFamily: FONTS.medium, fontSize: 13, lineHeight: 22, color: COLORS.ink3 },
+  tabWords: { fontFamily: FONTS.medium, fontSize: 16, lineHeight: 22 },
+  tabCount: { marginLeft: 6, fontFamily: FONTS.medium, fontSize: 13, lineHeight: 22 },
   underline: {
     position: "absolute",
     left: 0,
@@ -459,7 +494,6 @@ const styles = StyleSheet.create({
     bottom: -1,
     height: 2,
     borderRadius: 1,
-    backgroundColor: COLORS.ink,
   },
   more: { padding: 16, alignItems: "center" },
   barWrap: { position: "absolute", left: 0, right: 0, bottom: 0 },
@@ -470,20 +504,18 @@ const styles = StyleSheet.create({
     paddingTop: 12,
     paddingHorizontal: 16,
     overflow: "hidden",
-    backgroundColor: BAR_GLASS,
     borderTopWidth: 1,
-    borderTopColor: COLORS.line,
   },
   searchWrap: { flex: 1, minWidth: 0 },
   search: {
-    height: 48,
+    height: DATA_SEARCH.height,
     flexDirection: "row",
     alignItems: "center",
     gap: 10,
     paddingLeft: 16,
     paddingRight: 12,
-    borderRadius: 24,
-    backgroundColor: COLORS.surface,
+    borderRadius: DATA_SEARCH.radius,
+    borderCurve: "continuous",
   },
   searchInput: {
     flex: 1,
@@ -491,7 +523,6 @@ const styles = StyleSheet.create({
     paddingVertical: 0,
     fontFamily: FONTS.regular,
     fontSize: 18,
-    color: COLORS.ink,
   },
   clear: {
     width: 24,
@@ -499,7 +530,6 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: COLORS.lineStrong,
   },
   count: {
     position: "absolute",
@@ -508,14 +538,30 @@ const styles = StyleSheet.create({
     fontFamily: FONTS.regular,
     fontSize: 14,
     lineHeight: 18,
-    color: SECONDARY_TEXT,
   },
+  // `.addfab`: the brand blue on a soft blue shadow.
   add: {
-    width: 52,
-    height: 52,
-    borderRadius: 26,
+    width: DATA_ADD.size,
+    height: DATA_ADD.size,
+    borderRadius: DATA_ADD.radius,
+    borderCurve: "continuous",
     alignItems: "center",
     justifyContent: "center",
     backgroundColor: COLORS.brand,
+    boxShadow: DATA_ADD_SHADOW,
   },
 });
+
+// Colour only, one set per scheme (useThemedStyles): the tabs' hairline, words and underline, the bar's glass and
+// hairline, the search field's grey, its words and clear button, and the count's secondary words.
+const makeThemed = (t: ThemeLook) =>
+  StyleSheet.create({
+    tabs: { borderBottomColor: t.ink.line },
+    ink: { color: t.ink.ink },
+    ink3: { color: t.ink.ink3 },
+    secondary: { color: t.secondaryText },
+    inkFill: { backgroundColor: t.ink.ink },
+    bar: { backgroundColor: t.barGlass, borderTopColor: t.ink.line },
+    surface: { backgroundColor: t.ink.surface },
+    clear: { backgroundColor: t.ink.lineStrong },
+  });

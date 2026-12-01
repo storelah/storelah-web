@@ -20,7 +20,7 @@
 // only settling the last one does.
 //
 // Behind the dock the page's ground fades in, so the last rows run under it without a hard edge: Home's paper
-// (`fade`), a light page's white (`pageFade`).
+// (`fade`), a page's own colour in the app's scheme (`pageFade`, the theme's dockFade).
 import type { Tabs } from "expo-router";
 import { useState, type ComponentProps, type ReactNode } from "react";
 import { StyleSheet, View } from "react-native";
@@ -32,18 +32,7 @@ import { scheduleOnRN } from "react-native-worklets";
 import { useHomeStore } from "@/store/home";
 import { iconStroke } from "@/ui/Icon";
 import { PressableScale } from "@/ui/Pressable";
-import {
-  APP_LOOKS,
-  DARK_INK,
-  DOCK,
-  HOME,
-  PAGE_DOCK_FADE,
-  PAGE_EDGE,
-  RADII,
-  SPACE,
-  useSchemed,
-  type AppLook,
-} from "@/ui/tokens";
+import { APP_LOOKS, DARK_INK, DOCK, HOME, RADII, SPACE, useSchemed, useTheme, type AppLook } from "@/ui/tokens";
 
 import { DockGlass } from "./DockGlass";
 import { StaticOrb } from "./StaticOrb";
@@ -66,7 +55,7 @@ export type FloatingTabBarProps = TabBarProps & {
    * to To-do's orange as Home moves between them. Left out, the default blue.
    */
   looks?: SharedValue<number[]>;
-  /** How strongly a light page's white fades in behind the dock, 0..1 (a page pushed over Home); left out, none. */
+  /** How strongly a page's own colour fades in behind the dock, 0..1 (a page pushed over Home); left out, none. */
   pageFade?: SharedValue<number>;
 };
 
@@ -165,19 +154,20 @@ export function useTabBarEdgeInset() {
 }
 
 /**
- * The bottom scroll edge of a list on the band's black that runs under the bar (Notifications): the rows fade into the
- * black as they come down to the bar and are gone below it, instead of running crisp up to its glass and on to the
+ * The bottom scroll edge of a list on the page that runs under the bar (Notifications): the rows fade into the page's
+ * colour in the app's scheme (the theme's pageEdge) as they come down to the bar and are gone below it, instead of running crisp up to its glass and on to the
  * screen's edge (HIG Liquid Glass: content fades where it meets a bar, never collides with it). The list pads its end
  * by useTabBarEdgeInset. The screen draws the edge over its list, so the recording veil covers it with the page;
  * touches pass through to the rows.
  */
-export function TabBarEdge({ light = false }: { light?: boolean }) {
+export function TabBarEdge() {
   const height = useTabBarEdgeInset();
+  const theme = useTheme();
   return (
     <View
       pointerEvents="none"
       testID="tab-bar-edge"
-      style={[styles.edgeFade, { height }, light ? { experimental_backgroundImage: PAGE_EDGE } : null]}
+      style={[styles.edgeFade, { height, experimental_backgroundImage: theme.pageEdge }]}
     />
   );
 }
@@ -185,26 +175,28 @@ export function TabBarEdge({ light = false }: { light?: boolean }) {
 /** The page's ground behind the dock, as strong as `shown`: the rows run under it without a hard edge. */
 function DockFade({
   shown,
-  light = false,
+  page = false,
   look,
   share,
 }: {
   shown: SharedValue<number>;
-  light?: boolean;
+  /** The page's own colour in the app's scheme, not a paper. */
+  page?: boolean;
   /** The paper this fade is in, as `share` of it shows (one of the looks Home's receipt passes through). */
   look?: AppLook;
   share?: SharedValue<number[]>;
 }) {
   const at = look ? APP_LOOKS.indexOf(look) : -1;
+  const theme = useTheme();
   const style = useAnimatedStyle(() => ({ opacity: shown.get() * (share && at >= 0 ? (share.get()[at] ?? 0) : 1) }));
   return (
     <Animated.View
       pointerEvents="none"
-      testID={light ? "tab-bar-page-fade" : at > 0 ? `tab-bar-fade-${at}` : "tab-bar-fade"}
-      // Its one image: the look's paper, else the page's white, else the default paper.
+      testID={page ? "tab-bar-page-fade" : at > 0 ? `tab-bar-fade-${at}` : "tab-bar-fade"}
+      // Its one image: the page's colour in the app's scheme, else the look's paper, else the default paper.
       style={[
         styles.fade,
-        { experimental_backgroundImage: light ? PAGE_DOCK_FADE : look ? paperFade(look) : HOME.dockFade },
+        { experimental_backgroundImage: page ? theme.dockFade : look ? paperFade(look) : HOME.dockFade },
         style,
       ]}
     />
@@ -358,7 +350,7 @@ export function FloatingTabBar({
 
   return (
     <>
-      {pageFade ? <DockFade shown={pageFade} light /> : null}
+      {pageFade ? <DockFade shown={pageFade} page /> : null}
       {fade ? <PaperFades fade={fade} looks={looks} /> : null}
       <View pointerEvents="box-none" testID="tab-bar-dock" style={[styles.dock, { bottom: dockBottom(insets.bottom) }]}>
         <View pointerEvents="box-none" testID="tab-bar" style={styles.bar}>
@@ -393,7 +385,7 @@ const styles = StyleSheet.create({
   bar: { width: TAB_BAR_WIDTH, height: DOCK_HEIGHT, flexDirection: "row", gap: DOCK_GAP },
   // `.dpill`: 140 × 64, fully round.
   pill: { width: DOCK_PILL_WIDTH, height: TAB_BAR_HEIGHT },
-  edgeFade: { position: "absolute", left: 0, right: 0, bottom: 0, experimental_backgroundImage: HOME.edge },
+  edgeFade: { position: "absolute", left: 0, right: 0, bottom: 0 },
   // At the bell's top right, over its edge: the red of a late badge, ringed in the capsule's white.
   unsaved: {
     position: "absolute",

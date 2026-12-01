@@ -30,6 +30,7 @@ import { haptic } from "@/ui/haptics";
 import { Text } from "@/ui/Text";
 import { SPACE, TYPE, useInk, type HeatShade } from "@/ui/tokens";
 
+import { wellOn } from "../card-ink";
 import { CardTitle } from "../CardParts";
 import { ColorCard, fillOf } from "../ColorCard";
 import { HeatLegend, useHeatShade } from "../Heat";
@@ -201,7 +202,7 @@ function YearHeat({
                     byDay={byDay}
                     steps={steps}
                     shadeOf={shadeOf}
-                    empty={ink.surface}
+                    empty={wellOn(ink)}
                     ring={ink.ink3}
                   />
                   {sel >= 0 ? (
@@ -400,7 +401,7 @@ function HourGrid({
               gap={gap}
               bin={bin}
               shadeOf={shadeOf}
-              empty={ink.surface}
+              empty={wellOn(ink)}
             />
             {selected ? <Ring left={selected.i * pitch} top={selected.d * pitch} size={cell} color={ink.ink} /> : null}
           </View>

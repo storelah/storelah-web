@@ -22,6 +22,8 @@ import Animated, {
 
 import { mixHex } from "@storelah/shared/theme/chart";
 
+import { ChangeByVoice } from "@/features/capture/ChangeByVoice";
+import { WashFill, Washed, type PreviewWash } from "@/features/capture/change-wash";
 import { CloseGlyph, ChevronDownGlyph, TickGlyph } from "@/renderer/tree/icons";
 import { useFloatCard } from "@/ui/FloatCard";
 import { EASE_OUT } from "@/ui/motion";
@@ -29,24 +31,19 @@ import { PaletteRings } from "@/ui/PaletteRings";
 import { ShimmerBar, useShimmer } from "@/ui/SkeletonCard";
 import { Text } from "@/ui/Text";
 import {
-  COLORS,
   FONTS,
   ON_BAND,
   RINGS,
-  SECONDARY_TEXT,
-  TBADGE,
-  TBADGE_WORDS,
+  PREVIEW_BADGE,
   TICK_FILL,
-  TICK_RING,
   useLook,
+  useThemedStyles,
   useUpNextInk,
+  type ThemeLook,
 } from "@/ui/tokens";
 
 import type { RowViewModel, ViewLine } from "./preview";
 
-/** A late to-do's due badge: the red mixed a fifth toward the ink, on 12% of the red (`poc.html` `.tbadge.late`). */
-const LATE = mixHex(COLORS.over, COLORS.ink, 0.8);
-const LATE_FILL = mixHex(COLORS.over, COLORS.bg, 0.12);
 /** The tick's pop and the fold's turn. */
 const POP_MS = 260;
 const TURN_MS = 200;
@@ -85,11 +82,14 @@ function BandBar({
   app,
   onClose,
   onEdit,
+  voice,
   testID,
 }: {
   app: string;
   onClose: () => void;
   onEdit?: () => void;
+  /** The entry "Change by voice" changes, for its mic beside Edit (B3, round 76). */
+  voice?: string;
   testID: string;
 }) {
   const { palette } = useLook();
@@ -108,17 +108,20 @@ function BandBar({
       >
         <CloseGlyph size={16} color={ON_BAND.white} />
       </Pressable>
-      {onEdit ? (
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Edit"
-          onPress={onEdit}
-          style={({ pressed }) => [styles.edit, pressed ? styles.down : null]}
-          testID={`${testID}-edit`}
-        >
-          <Text style={[styles.editWords, { color: palette.steps[0] }]}>Edit</Text>
-        </Pressable>
-      ) : null}
+      <View style={styles.right}>
+        {voice ? <ChangeByVoice recordId={voice} testID={`${testID}-voice`} /> : null}
+        {onEdit ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Edit"
+            onPress={onEdit}
+            style={({ pressed }) => [styles.edit, pressed ? styles.down : null]}
+            testID={`${testID}-edit`}
+          >
+            <Text style={[styles.editWords, { color: palette.steps[0] }]}>Edit</Text>
+          </Pressable>
+        ) : null}
+      </View>
     </View>
   );
 }
@@ -131,6 +134,7 @@ export function EditBar({
   app,
   label,
   busy,
+  disabled = false,
   onCancel,
   onDone,
 }: {
@@ -138,6 +142,8 @@ export function EditBar({
   /** What the card is now, for VoiceOver ("Edit spend"; the board's `aria-label`). */
   label: string;
   busy: boolean;
+  /** A rule of the form breaks (board v103 svCheck): Done is off until it's put right. */
+  disabled?: boolean;
   onCancel: () => void;
   onDone: () => void;
 }) {
@@ -166,10 +172,10 @@ export function EditBar({
       <Pressable
         accessibilityRole="button"
         accessibilityLabel="Done"
-        accessibilityState={{ busy }}
-        disabled={busy}
+        accessibilityState={{ busy, disabled }}
+        disabled={busy || disabled}
         onPress={onDone}
-        style={({ pressed }) => [styles.edit, pressed || busy ? styles.down : null]}
+        style={({ pressed }) => [styles.edit, pressed || busy ? styles.down : null, disabled ? styles.off : null]}
         testID="row-save"
       >
         <Text style={[styles.editWords, { color: palette.steps[0] }]}>Done</Text>
@@ -199,6 +205,7 @@ function Tick({ done, onTick, testID }: { done: boolean; onTick?: () => void; te
     was.current = done;
   }, [done, still, scale]);
   const popped = useAnimatedStyle(() => ({ transform: [{ scale: scale.get() }] }));
+  const themed = useThemedStyles(makeThemed);
   return (
     <Pressable
       accessibilityRole="checkbox"
@@ -209,7 +216,10 @@ function Tick({ done, onTick, testID }: { done: boolean; onTick?: () => void; te
       onPress={onTick}
       testID={`${testID}-tick`}
     >
-      <Animated.View style={[styles.tick, done ? styles.tickDone : null, popped]} testID={`${testID}-tick-ring`}>
+      <Animated.View
+        style={[styles.tick, themed.tickRing, done ? styles.tickDone : null, popped]}
+        testID={`${testID}-tick-ring`}
+      >
         {done ? <TickGlyph color={ON_BAND.white} /> : null}
       </Animated.View>
     </Pressable>
@@ -217,24 +227,28 @@ function Tick({ done, onTick, testID }: { done: boolean; onTick?: () => void; te
 }
 
 /**
- * A badge: only its words, a late to-do's in red, a strong one ("High priority", `.tbadge.pri-high`) SemiBold in the
- * app's ink; VoiceOver hears its label first ("List, Work") unless they say it.
+ * A badge (board v103 `#display .tbadge`): only its words, Medium 12/16 on a 20 pt grey pill; a late to-do's in red, a
+ * strong one ("High priority", `.tbadge.pri-high`, round 54's rule) in the app's ink on the same grey; VoiceOver hears
+ * its label first ("List, Work") unless they say it.
  */
-function Badge({ line }: { line: ViewLine }) {
+function Badge({ line, wash }: { line: ViewLine; wash?: PreviewWash }) {
   const { accentInk } = useLook();
+  const themed = useThemedStyles(makeThemed);
   const said = line.text.toLowerCase().includes(line.label.toLowerCase());
   return (
     <View
-      style={[styles.badge, line.late ? styles.badgeLate : null]}
+      style={[styles.badge, themed.badge]}
       accessible
       accessibilityLabel={said ? line.text : `${line.label}, ${line.text}`}
       testID={`preview-badge-${line.label}`}
     >
+      <WashFill wash={wash} slot={`badge:${line.label}`} radius={PREVIEW_BADGE.pill.borderRadius} />
       <Text
         style={[
           styles.badgeWords,
-          line.late ? styles.badgeWordsLate : null,
-          line.strong ? [styles.badgeWordsStrong, { color: accentInk }] : null,
+          themed.ink2,
+          line.late ? themed.late : null,
+          line.strong ? { color: accentInk } : null,
         ]}
         numberOfLines={1}
         tabular
@@ -246,13 +260,14 @@ function Badge({ line }: { line: ViewLine }) {
 }
 
 /** "Show more" and its chevron, turned up while the rest shows. */
-function MoreButton({ open, onPress, testID }: { open: boolean; onPress: () => void; testID: string }) {
+export function MoreButton({ open, onPress, testID }: { open: boolean; onPress: () => void; testID: string }) {
   const still = useReducedMotion();
   const turn = useSharedValue(open ? 1 : 0);
   useEffect(() => {
     turn.set(still ? (open ? 1 : 0) : withTiming(open ? 1 : 0, { duration: TURN_MS, easing: EASE_OUT }));
   }, [open, still, turn]);
   const turned = useAnimatedStyle(() => ({ transform: [{ rotate: `${180 * turn.get()}deg` }] }));
+  const themed = useThemedStyles(makeThemed);
   return (
     <Pressable
       accessibilityRole="button"
@@ -262,11 +277,25 @@ function MoreButton({ open, onPress, testID }: { open: boolean; onPress: () => v
       style={styles.more}
       testID={`${testID}-more`}
     >
-      <Text style={styles.moreWords}>{open ? "Show less" : "Show more"}</Text>
+      <Text style={[styles.moreWords, themed.ink2]}>{open ? "Show less" : "Show more"}</Text>
       <Animated.View style={turned}>
-        <ChevronDownGlyph color={COLORS.ink2} />
+        <ChevronDownGlyph color={themed.ink2.color} />
       </Animated.View>
     </Pressable>
+  );
+}
+
+/** What "Show more" folds, each "Label: words", easing in from 6 pt above. */
+export function MoreLines({ lines, testID }: { lines: readonly ViewLine[]; testID: string }) {
+  const themed = useThemedStyles(makeThemed);
+  return (
+    <Animated.View entering={MORE_IN} style={styles.extra} testID={`${testID}-extra`}>
+      {lines.map((line) => (
+        <Text key={line.label} style={[styles.extraWords, themed.secondary]} tabular testID={`preview-${line.label}`}>
+          {`${line.label}: ${line.text}`}
+        </Text>
+      ))}
+    </Animated.View>
   );
 }
 
@@ -278,6 +307,8 @@ export function RowPreview({
   onClose,
   onEdit,
   onTick,
+  voice,
+  wash,
   testID = "row-preview",
 }: {
   model: RowViewModel;
@@ -290,9 +321,14 @@ export function RowPreview({
   /** None for a row that can't be changed here (a read-only session). */
   onEdit?: () => void;
   onTick?: () => void;
+  /** The entry "Change by voice" changes (a to-do, a spend), or none: no mic (B3, features/capture/ChangeByVoice.tsx). */
+  voice?: string;
+  /** What a spoken change just moved, washed once (B3, features/capture/change-wash.tsx). */
+  wash?: PreviewWash;
   testID?: string;
 }) {
   const card = useFloatCard();
+  const themed = useThemedStyles(makeThemed);
   const body = (
     <ScrollView
       style={styles.scroll}
@@ -304,19 +340,24 @@ export function RowPreview({
     >
       <View style={styles.titleRow}>
         {model.done !== null ? <Tick done={model.done} onTick={onTick} testID={testID} /> : null}
-        <Text style={[styles.title, model.done ? styles.titleDone : null]} testID={`${testID}-title`}>
+        <Text
+          style={[styles.title, themed.ink, model.done ? [styles.titleDone, themed.secondary] : null]}
+          testID={`${testID}-title`}
+        >
           {model.title}
         </Text>
         {model.amount ? (
-          <Text style={styles.amount} tabular testID={`${testID}-amount`}>
-            {model.amount}
-          </Text>
+          <Washed wash={wash} slot="amount" style={styles.amountBox}>
+            <Text style={[styles.amount, themed.ink]} tabular testID={`${testID}-amount`}>
+              {model.amount}
+            </Text>
+          </Washed>
         ) : null}
       </View>
       {model.rows.map((line) => (
         <Text
           key={line.label}
-          style={[styles.words, line.late ? styles.badgeWordsLate : null]}
+          style={[styles.words, themed.ink2, line.late ? themed.late : null]}
           testID={`preview-${line.label}`}
         >
           {line.text}
@@ -325,22 +366,14 @@ export function RowPreview({
       {model.badges.length ? (
         <View style={styles.badges} testID={`${testID}-badges`}>
           {model.badges.map((line) => (
-            <Badge key={line.label} line={line} />
+            <Badge key={line.label} line={line} wash={wash} />
           ))}
         </View>
       ) : null}
       {model.more.length ? (
         <>
           <MoreButton open={more} onPress={onMore} testID={testID} />
-          {more ? (
-            <Animated.View entering={MORE_IN} style={styles.extra} testID={`${testID}-extra`}>
-              {model.more.map((line) => (
-                <Text key={line.label} style={styles.extraWords} tabular testID={`preview-${line.label}`}>
-                  {`${line.label}: ${line.text}`}
-                </Text>
-              ))}
-            </Animated.View>
-          ) : null}
+          {more ? <MoreLines lines={model.more} testID={testID} /> : null}
         </>
       ) : null}
     </ScrollView>
@@ -348,7 +381,7 @@ export function RowPreview({
   return (
     <View style={styles.sheet} testID={testID}>
       <Band>
-        <BandBar app={app} onClose={onClose} onEdit={onEdit} testID={testID} />
+        <BandBar app={app} onClose={onClose} onEdit={onEdit} voice={voice} testID={testID} />
       </Band>
       {/* In a floating card the scroll keeps its own drags alongside the card's swipe down (ui/FloatCard.tsx). */}
       {card ? <GestureDetector gesture={card.scroll}>{body}</GestureDetector> : body}
@@ -419,18 +452,22 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     backgroundColor: ON_BAND.glass,
   },
-  // `.sv-edit`: 34 high, 16 in, round, white with the band's colour in it.
+  // The mic and Edit at the bar's end, 10 apart (`.sv-rt`, round 76).
+  right: { flexDirection: "row", alignItems: "center", gap: 10 },
+  // `.sv-edit`: 34 high, 16 in, 10 corners (board v103), white with the band's colour in it.
   edit: {
     height: 34,
     paddingHorizontal: 16,
-    borderRadius: 17,
+    borderRadius: 10,
+    borderCurve: "continuous",
     justifyContent: "center",
     backgroundColor: ON_BAND.white,
   },
+  off: { opacity: 0.5 },
   editWords: { fontFamily: FONTS.semibold, fontSize: 16, lineHeight: 22 },
   // Editing: Cancel in the band's white words, where the ✕ was.
   cancel: { minHeight: 34, justifyContent: "center" },
-  cancelWords: { fontFamily: FONTS.regular, fontSize: 17, lineHeight: 22, color: ON_BAND.white },
+  cancelWords: { fontFamily: FONTS.regular, fontSize: 16, lineHeight: 22, color: ON_BAND.white },
   down: { opacity: 0.7 },
   scroll: { flexGrow: 0, flexShrink: 1 },
   // `.sheet-up.sv`'s grid: 14 between its parts, each part's own margin pulling it in from there.
@@ -444,16 +481,15 @@ const styles = StyleSheet.create({
     fontSize: 22,
     lineHeight: 28,
     letterSpacing: -0.3,
-    color: COLORS.ink,
   },
-  titleDone: { color: SECONDARY_TEXT, textDecorationLine: "line-through" },
+  titleDone: { textDecorationLine: "line-through" },
+  amountBox: { flexShrink: 0 },
   amount: {
     flexShrink: 0,
     fontFamily: FONTS.semibold,
     fontSize: 22,
     lineHeight: 28,
     letterSpacing: -0.3,
-    color: COLORS.ink,
   },
   // `.sv-head .tick`, the base `.tick`: 24 round, a 1.5 ring in `--tick-ring`; 2 down, on the title's line.
   tick: {
@@ -462,22 +498,18 @@ const styles = StyleSheet.create({
     marginTop: 2,
     borderRadius: 12,
     borderWidth: 1.5,
-    borderColor: TICK_RING,
     alignItems: "center",
     justifyContent: "center",
   },
   // `.tick[aria-pressed="true"]`: filled in `--c-spent`, To-do's orange under `.td-theme`, with a white tick.
   tickDone: { backgroundColor: TICK_FILL, borderColor: TICK_FILL },
-  // `.sv-note`: plain words, 10 under the title (the grid's 14, 4 back).
-  words: { marginTop: -4, fontFamily: FONTS.regular, fontSize: 17, lineHeight: 24, color: COLORS.ink2 },
+  // `.sv-note` (board v103): plain words 16/22, 10 under the title (the grid's 14, 4 back).
+  words: { marginTop: -4, fontFamily: FONTS.regular, fontSize: 16, lineHeight: 22 },
   // `.sv-badges`: 14 under what's above, 6 apart, wrapping.
   badges: { flexDirection: "row", flexWrap: "wrap", gap: 6 },
-  // `.tbadge`, as a to-do's time on its row; `.tbadge.late` on its red.
-  badge: TBADGE,
-  badgeLate: { backgroundColor: LATE_FILL },
-  badgeWords: TBADGE_WORDS,
-  badgeWordsLate: { color: LATE },
-  badgeWordsStrong: { fontFamily: FONTS.semibold },
+  // `#display .tbadge` (board v103): a 20 pt grey pill, 8 in; a late one keeps the grey, its words red.
+  badge: PREVIEW_BADGE.pill,
+  badgeWords: PREVIEW_BADGE.words,
   // `.sv-more`: on the right, 44 high, 8 under the badges and the rest right under it (6 and 10 back from the grid's
   // 14). When it's last, its 10 below reaches 2 past the body's 8, which the scroll clips; the 6 of slop above keeps
   // the tap 48 high.
@@ -490,8 +522,20 @@ const styles = StyleSheet.create({
     marginTop: -6,
     marginBottom: -10,
   },
-  moreWords: { fontFamily: FONTS.medium, fontSize: 15, lineHeight: 20, color: COLORS.ink2 },
+  moreWords: { fontFamily: FONTS.medium, fontSize: 14, lineHeight: 20 },
   // `.sv-extra`: "Label: words", quiet, from the left, right under "Show more" (4 more back).
   extra: { gap: 4, marginTop: -4 },
-  extraWords: { fontFamily: FONTS.regular, fontSize: 15, lineHeight: 20, color: SECONDARY_TEXT },
+  extraWords: { fontFamily: FONTS.regular, fontSize: 15, lineHeight: 20 },
 });
+
+// Colour only, one set per scheme (useThemedStyles): the page's inks and grey under the band, the empty tick's ring, and
+// a late value's red (`--c-over-ink`: the red mixed a fifth toward the ink in light, the lighter red itself in dark).
+const makeThemed = (t: ThemeLook) =>
+  StyleSheet.create({
+    ink: { color: t.ink.ink },
+    ink2: { color: t.ink.ink2 },
+    secondary: { color: t.secondaryText },
+    tickRing: { borderColor: t.tickRing },
+    badge: { backgroundColor: t.ink.surface },
+    late: { color: t.dark ? t.over : mixHex(t.over, t.ink.ink, 0.8) },
+  });

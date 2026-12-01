@@ -65,7 +65,7 @@ exports[`FloatingTabBar is Liquid Glass tinted with the white frost where the ph
         testID="tab-bar-glass"
       >
         <ViewManagerAdapter_ExpoGlassEffect
-          colorScheme="auto"
+          colorScheme="light"
           glassEffectStyle="regular"
           isInteractive={false}
           style={
@@ -513,7 +513,7 @@ exports[`FloatingTabBar is Liquid Glass tinted with the white frost where the ph
             testID="dock-mic-glass"
           >
             <ViewManagerAdapter_ExpoGlassEffect
-              colorScheme="auto"
+              colorScheme="light"
               glassEffectStyle="regular"
               isInteractive={false}
               style={

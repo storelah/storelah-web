@@ -2,24 +2,27 @@ import * as Haptics from "expo-haptics";
 import { Platform } from "react-native";
 
 import { sheet, sheetDetentHaptics } from "@/ui/sheet";
-import { COLORS } from "@/ui/tokens";
+import { THEME } from "@/ui/tokens";
 
 describe("sheet", () => {
-  it("is a native formSheet resting at its detents, with the grabber on iOS", () => {
-    expect(sheet([0.6, 1])).toEqual({
-      presentation: "formSheet",
-      animation: "default",
-      sheetAllowedDetents: [0.6, 1],
-      sheetGrabberVisible: true,
-      sheetExpandsWhenScrolledToEdge: true,
-      contentStyle: { backgroundColor: COLORS.bg },
-    });
-  });
+  it.each(["light", "dark"] as const)(
+    "is a native formSheet resting at its detents, with the grabber on iOS, on the %s page",
+    (scheme) => {
+      expect(sheet([0.6, 1], THEME[scheme])).toEqual({
+        presentation: "formSheet",
+        animation: "default",
+        sheetAllowedDetents: [0.6, 1],
+        sheetGrabberVisible: true,
+        sheetExpandsWhenScrolledToEdge: true,
+        contentStyle: { backgroundColor: THEME[scheme].ink.bg },
+      });
+    },
+  );
 
   it("has no grabber on Android", () => {
     const android = jest.replaceProperty(Platform, "OS", "android");
     try {
-      expect(sheet([1])).toMatchObject({ presentation: "formSheet", sheetGrabberVisible: false });
+      expect(sheet([1], THEME.light)).toMatchObject({ presentation: "formSheet", sheetGrabberVisible: false });
     } finally {
       android.restore();
     }

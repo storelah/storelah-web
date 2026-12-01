@@ -15,12 +15,12 @@ import { monthName } from "@storelah/shared/money/ymd";
 import { monthCells, shadeStep } from "@storelah/shared/render/calendar";
 
 import { CapTextScale, Text } from "@/ui/Text";
-import { COLORS, FONTS, SECONDARY_TEXT, useCalendarInk } from "@/ui/tokens";
+import { COLORS, FONTS, useCalendarInk, useTheme, useThemedStyles, type ThemeLook } from "@/ui/tokens";
 
 import { useBound, useStateValue, useTree, type BlockProps } from "./bind";
-import { CalendarGrid, CalendarKey, markOf, WeekdayRow, type CellSpec } from "./calendarGrid";
+import { CalendarGrid, CalendarKey, WeekdayRow, type CellSpec } from "./calendarGrid";
 import { useDaySheet } from "./daySheet";
-import { listBadge, toneColor, useDayLook } from "./look";
+import { listBadge, useDayLook, useToneColor } from "./look";
 import { PagerStepContext } from "./pager";
 import { listsIn, listsOn, pickedDay, weekday } from "./todo";
 import { tileCounts } from "./weekTiles";
@@ -61,7 +61,8 @@ export function ListBadge({
   ground?: string;
   big?: boolean;
 }) {
-  const look = listBadge(tone, ground);
+  const t = useTheme();
+  const look = listBadge(tone, t, ground);
   return (
     <View style={[styles.badge, big ? styles.big : null, { backgroundColor: look.backgroundColor }]}>
       <Text style={[styles.badgeN, big ? styles.bigN : null, { color: look.color }]} tabular>
@@ -84,13 +85,11 @@ function ShadedMonth({ node, shade }: BlockProps & { shade: Shade }) {
   const scope = useBound(node);
   const { config, today } = useTree();
   const ink = useCalendarInk();
-  const [stored, setPick] = useStateValue(String(node.pick));
+  const [, setPick] = useStateValue(String(node.pick));
   const [, openSheet] = useDaySheet(String(node.pick));
   const { from, to } = (scope.page ?? {}) as { from?: string; to?: string };
   if (!from || !to) return null;
   const lists = listsIn(node);
-  const picked = pickedDay(stored, String(node.pick), scope, config, null);
-  const holdsToday = today >= from && today <= to;
   const cells = monthCells(from, to).map((date): CellSpec | null => {
     if (!date) return null;
     const days = listsOn(lists, scope, date);
@@ -102,7 +101,6 @@ function ShadedMonth({ node, shade }: BlockProps & { shade: Shade }) {
       fill: step ? ink.shade[step - 1] : null,
       later: date > today,
       today: date === today,
-      mark: markOf(date, picked, today, holdsToday),
       onPress: () => {
         setPick(date);
         openSheet(date);
@@ -113,7 +111,6 @@ function ShadedMonth({ node, shade }: BlockProps & { shade: Shade }) {
         n,
         days.some((d) => d.count > 0),
       ),
-      selected: picked === date,
       testID: `date-${date}`,
     };
   });
@@ -139,6 +136,8 @@ export function MonthGridBlock({ node }: BlockProps) {
 
 /** Revision 7's and before: a badge per list under each date, the lists' key, the pick shown under the grid. */
 function BadgedMonth({ node }: BlockProps) {
+  const themed = useThemedStyles(makeThemed);
+  const toneColor = useToneColor();
   const scope = useBound(node);
   const { config, today, showFoot } = useTree();
   const day = useDayLook();
@@ -179,11 +178,11 @@ function BadgedMonth({ node }: BlockProps) {
               accessibilityLabel={`${weekday(date)} ${Number(date.slice(8, 10))} ${monthName(date)}: ${said}`}
               accessibilityState={{ selected: on }}
               onPress={() => onPick(date)}
-              style={[styles.cell, on ? styles.on : null]}
+              style={[styles.cell, on ? themed.on : null]}
               testID={`date-${date}`}
             >
               <View style={[styles.number, now ? { backgroundColor: day.today } : null]}>
-                <Text style={[styles.date, now ? styles.dateNow : null]} tabular>
+                <Text style={[styles.date, themed.date, now ? [styles.dateNow, themed.dateNow] : null]} tabular>
                   {Number(date.slice(8, 10))}
                 </Text>
               </View>
@@ -201,7 +200,7 @@ function BadgedMonth({ node }: BlockProps) {
           {lists.map((l) => (
             <View key={l.label} style={styles.keyItem}>
               <View style={[styles.keyDot, { backgroundColor: toneColor(l.tone) }]} />
-              <Text style={styles.keyWord}>{l.label}</Text>
+              <Text style={[styles.keyWord, themed.keyWord]}>{l.label}</Text>
             </View>
           ))}
         </View>
@@ -240,7 +239,6 @@ const styles = StyleSheet.create({
     borderColor: "transparent",
   },
   out: { borderWidth: 0 },
-  on: { backgroundColor: COLORS.bg, borderColor: COLORS.line },
   number: {
     width: 28,
     height: 28,
@@ -249,8 +247,8 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-  date: { fontFamily: FONTS.regular, fontSize: 15, lineHeight: 28, color: COLORS.ink },
-  dateNow: { fontFamily: FONTS.semibold, color: COLORS.accentInk },
+  date: { fontFamily: FONTS.regular, fontSize: 15, lineHeight: 28 },
+  dateNow: { fontFamily: FONTS.semibold },
   marks: { flexDirection: "row", justifyContent: "center", gap: 3, height: 20, marginTop: 4 },
   badge: {
     minWidth: 20,
@@ -267,5 +265,16 @@ const styles = StyleSheet.create({
   key: { flexDirection: "row", gap: 12, marginTop: 4 },
   keyItem: { flexDirection: "row", alignItems: "center", gap: 6 },
   keyDot: { width: 8, height: 8, borderRadius: 4 },
-  keyWord: { fontFamily: FONTS.regular, fontSize: 13, lineHeight: 18, color: SECONDARY_TEXT },
+  keyWord: { fontFamily: FONTS.regular, fontSize: 13, lineHeight: 18 },
 });
+
+// Colour only, one set per scheme (useThemedStyles).
+const makeThemed = (t: ThemeLook) =>
+  StyleSheet.create({
+    on: { backgroundColor: t.ink.bg, borderColor: t.ink.line },
+    date: { color: t.ink.ink },
+    keyWord: { color: t.secondaryText },
+    // Today's number on its disc of the app's colour: white on the light page's deep colour, the dark page's own on the
+    // colour lifted for dark (To-do's #ffc078, `.ws.on .ws-n`).
+    dateNow: { color: t.dark ? t.ink.bg : COLORS.accentInk },
+  });

@@ -13,13 +13,14 @@ import { label } from "@/ui/copy";
 import { Button } from "@/ui/Button";
 import { haptic } from "@/ui/haptics";
 import { Text } from "@/ui/Text";
-import { COLORS, RADII, SPACE } from "@/ui/tokens";
+import { RADII, SPACE, useInk } from "@/ui/tokens";
 
 import { TextField } from "./inputs";
 
 export function DeleteApp({ app }: { app: Pick<AppBundle["app"], "slug" | "name"> }) {
   const router = useRouter();
   const remove = useDeleteApp(app.slug);
+  const ink = useInk();
   const [typed, setTyped] = useState("");
   const [error, setError] = useState<string | null>(null);
   const matches = typed.trim() === app.name;
@@ -68,7 +69,7 @@ export function DeleteApp({ app }: { app: Pick<AppBundle["app"], "slug" | "name"
   };
 
   return (
-    <View style={styles.section} testID="delete-app">
+    <View style={[styles.section, { backgroundColor: ink.surface }]} testID="delete-app">
       <View style={styles.text}>
         <Text variant="heading">{label("Delete This App")}</Text>
         <Text tone="ink2">Removes its tables, entries, recordings and views. This can&apos;t be undone.</Text>
@@ -111,7 +112,6 @@ const styles = StyleSheet.create({
     padding: SPACE.md,
     borderRadius: RADII.lg,
     borderCurve: "continuous",
-    backgroundColor: COLORS.surface,
   },
   text: { gap: SPACE.xs },
 });

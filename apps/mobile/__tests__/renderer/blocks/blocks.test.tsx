@@ -2,7 +2,8 @@ import { act, fireEvent, render, screen } from "@testing-library/react-native";
 import { Line, Rect, Text as SvgText } from "react-native-svg";
 import { Text } from "react-native";
 
-import { COLORS, HEAT_RAMP, WIDGET } from "@/ui/tokens";
+import { setAppearance } from "@/ui/appearance";
+import { COLORS, HEAT_RAMP, PAGE_DARK_INK, SWITCH_ON, ThemeInkProvider, WIDGET } from "@/ui/tokens";
 
 import {
   BarChart,
@@ -316,6 +317,23 @@ describe("Heatmap", () => {
     expect(screen.getByTestId("heatmap-scale", { includeHiddenElements: true })).toBeTruthy();
   });
 
+  // Dark mode: an empty day in the dark page's hairline grey and the fullest in its green, so neither glares; the two
+  // greens between are the same in both.
+  it.each(["light", "dark"] as const)("draws its ramp in %s", (scheme) => {
+    act(() => setAppearance(scheme));
+    render(
+      <ThemeInkProvider>
+        <Heatmap columns={columns} months={months} fit={{ columns: 3, gap: 3 }} accessibilityLabel="Last 12 weeks" />
+      </ThemeInkProvider>,
+    );
+    layout("heatmap", 300);
+    const ramp = scheme === "dark" ? [PAGE_DARK_INK.line, HEAT_RAMP[1], HEAT_RAMP[2], PAGE_DARK_INK.ok] : HEAT_RAMP;
+    expect(svgAll("heat-0")[0].props.fill).toBe(ramp[0]);
+    expect(svgAll("heat-2")[0].props.fill).toBe(HEAT_RAMP[2]);
+    expect(svgAll("heat-3")[0].props.fill).toBe(ramp[3]);
+    act(() => setAppearance("system"));
+  });
+
   it("keeps the cell size and shows the latest weeks that fit, shifting the months", () => {
     render(<Heatmap columns={columns} months={months} fit={{ cell: 11, gap: 2 }} accessibilityLabel="h" />);
     layout("heatmap", 24); // two columns fit
@@ -506,6 +524,45 @@ describe("Segmented", () => {
     expect(onChange).toHaveBeenCalledWith("b");
     activate(screen.getByRole("tab", { name: "A" }));
     expect(onChange).toHaveBeenCalledTimes(1);
+  });
+
+  // Board v103, round 79: every switch's chosen segment is one look.
+  const options = [
+    { value: "a", label: "A" },
+    { value: "b", label: "B" },
+  ];
+  const kinds = [
+    ["plain", {}],
+    ["large", { large: true }],
+    ["page", { large: true, page: true }],
+    ["compact", { compact: true }],
+  ] as const;
+
+  it.each(kinds)("lifts the chosen segment of a %s switch on one soft shadow with no ring in light", (_, kind) => {
+    render(<Segmented options={options} value="a" onChange={jest.fn()} {...kind} />);
+    expect(flat(screen.getByTestId("segment-a").props.style)).toMatchObject({
+      backgroundColor: COLORS.bg,
+      boxShadow: "0 1px 2px rgba(17, 17, 26, 0.08)",
+      borderWidth: 0,
+    });
+    expect(flat(screen.getByTestId("segment-b").props.style).boxShadow).toBeUndefined();
+  });
+
+  it.each(kinds)("keeps a 1 pt ring on the raised grey, with no shadow, for a %s switch in dark", (_, kind) => {
+    act(() => setAppearance("dark"));
+    render(
+      <ThemeInkProvider>
+        <Segmented options={options} value="a" onChange={jest.fn()} {...kind} />
+      </ThemeInkProvider>,
+    );
+    expect(flat(screen.getByTestId("segment-a").props.style)).toMatchObject({
+      backgroundColor: SWITCH_ON.dark.fill,
+      borderWidth: 1,
+      borderColor: SWITCH_ON.dark.ring,
+    });
+    expect(flat(screen.getByTestId("segment-a").props.style).boxShadow).toBeUndefined();
+    expect(SWITCH_ON.dark).toMatchObject({ fill: "#2c2c30", ring: "#2c2c31" });
+    act(() => setAppearance("system"));
   });
 });
 

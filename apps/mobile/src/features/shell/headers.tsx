@@ -1,16 +1,16 @@
-// Header buttons: Settings is the gear on Notifications (03-ARCHITECTURE.md), and the stacks pushed over the tabs
-// (Settings, Templates) lead with BackToTabs.
+// Header buttons: Notifications' Pick a day (board v103: no gear there, Settings is Home's profile button), and the
+// stacks pushed over the tabs (Settings, Templates) lead with BackToTabs.
 import { type NativeStackNavigationOptions, router, useRouter } from "expo-router";
-import { Platform, StyleSheet, View } from "react-native";
+import { Platform, StyleSheet } from "react-native";
+import Svg, { Path, Rect } from "react-native-svg";
 
-import { LINKS } from "@/lib/links";
 import { label } from "@/ui/copy";
 import { Icon, type IconName } from "@/ui/Icon";
 import { PressableScale } from "@/ui/Pressable";
-import { DARK_INK, HOME, TEXT } from "@/ui/tokens";
+import { TEXT, useInk } from "@/ui/tokens";
 
 /**
- * A large title in the app's type (Notifications, Settings, Voice): the Large Title role, 34 pt (the system sets its
+ * A large title in the app's type (Notifications, Settings): the Large Title role, 34 pt (the system sets its
  * 41 pt line), as Home's, an app page's and Templates' titles are drawn.
  */
 export const LARGE_TITLE = { fontFamily: TEXT.largeTitle.fontFamily, fontSize: TEXT.largeTitle.fontSize };
@@ -35,33 +35,6 @@ export const HEADER_MATERIAL: NativeStackNavigationOptions =
     : {};
 
 /**
- * HEADER_MATERIAL on a dark ground (Notifications, Settings): the dark chrome material once scrolled, white titles and
- * tint, and Android's opaque header in the ground's own black. On iOS the bar itself is drawn dark (the app is
- * light-only), so its glass buttons are the dark glass the system draws on a dark ground, not a light glass that reads
- * as a grey slab on black.
- *
- * On iOS the bar is also transparent, with the page drawn under it, for every title size. A large title gets that on its
- * own, but a standard title ("Delete Account") would otherwise get an opaque bar in the navigation theme's light card
- * colour with the page starting below it: a light band behind a white title, the back glass turning light over it.
- * Transparent, the black page shows through at the top edge and the dark material blurs it once scrolled, as under a
- * large title. Its hairline stays for the scrolled bar, as a large title's does.
- */
-export const HEADER_MATERIAL_DARK: NativeStackNavigationOptions = {
-  ...HEADER_MATERIAL,
-  headerTintColor: DARK_INK.ink,
-  headerTitleStyle: { color: DARK_INK.ink },
-  headerLargeTitleStyle: { ...LARGE_TITLE, color: DARK_INK.ink },
-  ...(Platform.OS === "ios"
-    ? {
-        headerBlurEffect: "systemChromeMaterialDark",
-        headerTransparent: true,
-        headerShadowVisible: true,
-        unstable_nativeProps: { headerConfig: { experimental_userInterfaceStyle: "dark" } },
-      }
-    : { headerStyle: { backgroundColor: HOME.band } }),
-};
-
-/**
  * A stack header's static title ("Delete Account"): title case on iOS, sentence case on Android (ui/copy.ts). Only for
  * the app's own copy: a header showing an app's or a template's name sets it as is.
  */
@@ -69,7 +42,7 @@ export function headerTitle(text: string): string {
   return label(text);
 }
 
-/** A 44pt icon button for a stack header (the gear here). */
+/** A 44pt icon button for a stack header (BackToTabs). */
 export function HeaderButton({
   icon,
   label,
@@ -94,54 +67,58 @@ export function HeaderButton({
   );
 }
 
-const openSettings = () => router.push(LINKS.settings);
-
-/** Android's gear (iOS draws the system's own, SETTINGS_HEADER). */
-export function SettingsButton() {
-  return <HeaderButton icon="settings" label="Settings" onPress={openSettings} />;
-}
-
-/**
- * The gear at the right of Notifications' header. On iOS it is a system bar button, the same component as the back
- * button beside an app's name: the same 44pt glass, the same press (the glass lifts under the finger), and the system's
- * gear symbol to match the back chevron's. Elsewhere it is SettingsButton.
- */
-export const SETTINGS_HEADER: NativeStackNavigationOptions = {
-  headerRight: () => <SettingsButton />,
-  ...(Platform.OS === "ios"
-    ? {
-        unstable_headerRightItems: () => [
-          { type: "button", label: "Settings", icon: { type: "sfSymbol", name: "gearshape" }, onPress: openSettings },
-        ],
-      }
-    : {}),
-};
-
 const openDayPicker = () => router.push("/pick-day");
 
-/** Android's two buttons on Notifications: Pick a day, then the gear (iOS draws the system's own, NOTIFICATIONS_HEADER). */
-export function NotificationsButtons() {
+/** The board's calendar (`I.cal`), 20 pt at 1.7 on its 24 grid, in `color`. */
+function CalendarGlyph({ color }: { color: string }) {
   return (
-    <View style={styles.row}>
-      <HeaderButton icon="calendar" label="Pick a day" onPress={openDayPicker} testID="pick-day-button" />
-      <SettingsButton />
-    </View>
+    <Svg
+      width={20}
+      height={20}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke={color}
+      strokeWidth={1.7}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <Rect x={3.5} y={5} width={17} height={15.5} rx={3.5} />
+      <Path d="M3.5 10h17M8 3v4M16 3v4" />
+    </Svg>
   );
 }
 
 /**
- * Notifications' header buttons (`board-v59` .n-top): "Pick a day" (the calendar, which opens the day picker sheet,
- * app/pick-day.tsx) beside the gear. On iOS both are system bar buttons, the same 44pt glass at the same height as the
- * back button on an app's page and Home's buttons; elsewhere NotificationsButtons.
+ * Notifications' one header button, "Pick a day" (board v103 `.n-top .glassbtn`, round 79): a 44 pt circle on the soft
+ * grey with no glass and no shadow, as Home's profile and search buttons are, opening the day picker sheet
+ * (app/pick-day.tsx).
+ */
+export function PickDayButton() {
+  const ink = useInk();
+  return (
+    <PressableScale
+      onPress={openDayPicker}
+      accessibilityRole="button"
+      accessibilityLabel="Pick a day"
+      fill={{ rest: ink.surface, pressed: ink.surface2 }}
+      style={styles.circle}
+      testID="pick-day-button"
+    >
+      <CalendarGlyph color={ink.ink} />
+    </PressableScale>
+  );
+}
+
+/**
+ * Notifications' header button (board v103): Pick a day only. The board has no gear: Settings is Home's profile button
+ * (features/home/ProfileButton.tsx). On iOS it is a custom bar item with the shared glass hidden, so the circle is drawn
+ * as it is on the board; elsewhere the header's right view.
  */
 export const NOTIFICATIONS_HEADER: NativeStackNavigationOptions = {
-  headerRight: () => <NotificationsButtons />,
+  headerRight: () => <PickDayButton />,
   ...(Platform.OS === "ios"
     ? {
-        unstable_headerRightItems: () => [
-          { type: "button", label: "Settings", icon: { type: "sfSymbol", name: "gearshape" }, onPress: openSettings },
-          { type: "button", label: "Pick a day", icon: { type: "sfSymbol", name: "calendar" }, onPress: openDayPicker },
-        ],
+        unstable_headerRightItems: () => [{ type: "custom", element: <PickDayButton />, hidesSharedBackground: true }],
       }
     : {}),
 };
@@ -160,5 +137,5 @@ export function BackToTabs() {
 
 const styles = StyleSheet.create({
   button: { width: 44, height: 44, alignItems: "center", justifyContent: "center" },
-  row: { flexDirection: "row", alignItems: "center" },
+  circle: { width: 44, height: 44, borderRadius: 22, alignItems: "center", justifyContent: "center" },
 });

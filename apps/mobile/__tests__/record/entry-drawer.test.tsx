@@ -132,18 +132,22 @@ test("an entry a page read already holds opens at once as its preview, with noth
   expect(reads()).toEqual([]);
 });
 
-test("a spend's Note reads as plain words under its name, with no label, and comes before Category in its form", async () => {
+test("a spend's Note reads as plain words under its name, with no label, and is typed in that place in Edit", async () => {
   const lunch = spend("e1", "Chicken rice");
   draw("e1", "expenses", { ...lunch, data: { ...lunch.data, notes: "With Wei" } });
   expect(screen.getByTestId("preview-Note")).toHaveTextContent("With Wei");
+  expect(StyleSheet.flatten(screen.getByTestId("preview-Note").props.style)).toMatchObject({
+    fontSize: 16,
+    lineHeight: 22,
+  });
   expect(screen.queryByText("Note")).toBeNull();
-  // Its form has the field, holding it, right after what and how much (round 45).
+  // Edited in place (board v103): no labels; the note in its own place, under the title and the amount.
   fireEvent.press(screen.getByTestId("row-preview-edit"));
-  expect(screen.getByText("Note")).toBeTruthy();
+  expect(screen.queryByText(/^(What|Amount|Note|Category)$/, { includeHiddenElements: true })).toBeNull();
+  expect(screen.getByTestId("row-item").props.value).toBe("Chicken rice");
+  expect(screen.getByTestId("row-amount").props.value).toBe("32.00");
   expect(screen.getByTestId("row-notes").props.value).toBe("With Wei");
-  expect(screen.getByTestId("row-notes").props.placeholder).toBe("What was it for?");
-  const labels = screen.getAllByText(/^(What|Amount|Note|Category)$/, { includeHiddenElements: true });
-  expect(labels.map((t) => t.props.children)).toEqual(["What", "Amount", "Note", "Category"]);
+  expect(screen.getByTestId("row-notes").props.placeholder).toBe("Add a note");
   screen.unmount();
   // Roti has none: no note line.
   draw("e1");
@@ -191,7 +195,7 @@ test("a spend with no category opens Edit with none and saves none, never the ne
   draw("e1", "expenses", { ...bare, data: { item: "Roti", amount: 32, date: "2026-11-05" } });
   fireEvent.press(screen.getByTestId("row-preview-edit"));
   // Category's column says nothing of an empty value (To-do's Priority reads Normal; a spend's category reads none).
-  expect(screen.getByTestId("row-category").props.accessibilityLabel).toBe("Category, ");
+  expect(screen.getByTestId("row-category").props.accessibilityLabel).toBe("Category, None");
   expect(within(screen.getByTestId("row-category")).queryByText("Food")).toBeNull();
   const patch = jest.fn(async (_path: string, _body: unknown) => ({ ok: true, id: "e1" }));
   const read = mockApiFetch.getMockImplementation()!;
@@ -204,14 +208,13 @@ test("a spend with no category opens Edit with none and saves none, never the ne
   expect(patch).toHaveBeenCalledWith("/api/records/e1", { data: { item: "Roti", amount: 32, category: "" } });
 });
 
-test("Edit spend's Category is one row under its label: its pull-down ticks Food, and the pick is what's saved", async () => {
+test("Edit spend's Category is its badge: its menu ticks Food, and the pick is what's saved", async () => {
   draw("e1");
   fireEvent.press(screen.getByTestId("row-preview-edit"));
   expect(screen.getByLabelText("Category, Food")).toBeTruthy();
-  // Its label over the row, as What's and Amount's (round 45); the row holds only the value.
-  expect(screen.getByText("Category", { includeHiddenElements: true })).toBeTruthy();
-  expect(within(screen.getByTestId("row-category")).queryByText("Category")).toBeNull();
+  // The badge holds only the value (board v103 `.dd-row` in `.sv-ip`), then the day's badge.
   expect(within(screen.getByTestId("row-category")).getByText("Food")).toBeTruthy();
+  expect(screen.getByLabelText("When, Thu 5 Nov")).toBeTruthy();
   // No chips: the choices are in the pull-down only.
   expect(screen.queryByText("Transport")).toBeNull();
   fireEvent.press(screen.getByTestId("row-category"));
@@ -229,4 +232,41 @@ test("Edit spend's Category is one row under its label: its pull-down ticks Food
   expect(patch).toHaveBeenCalledWith("/api/records/e1", {
     data: { item: "Roti", amount: 32, category: "transport" },
   });
+});
+
+test("the add form filled with a whole spoken sentence keeps all of it, and Save says it runs past What's limit", async () => {
+  draw("e1");
+  const said = "Blood pressure 120 over 80 this morning";
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } });
+  client.setQueryData(qk.app(SLUG), bundle);
+  screen.unmount();
+  render(
+    <SafeAreaProvider
+      initialMetrics={{
+        frame: { x: 0, y: 0, width: 402, height: 874 },
+        insets: { top: 62, bottom: 34, left: 0, right: 0 },
+      }}
+    >
+      <QueryClientProvider client={client}>
+        <EntryDrawer
+          bundle={bundle}
+          table="expenses"
+          target={{ kind: "add", preset: { item: said } }}
+          onClose={() => {}}
+        />
+      </QueryClientProvider>
+    </SafeAreaProvider>,
+  );
+  // Never cut: the field holds the whole sentence (its limit is never shorter than what it was filled with).
+  expect(screen.getByTestId("row-item").props.value).toBe(said);
+  expect(screen.getByTestId("row-item").props.maxLength).toBe(said.length);
+  fireEvent.changeText(screen.getByTestId("row-amount"), "12");
+  const posted = jest.fn();
+  const read = mockApiFetch.getMockImplementation()!;
+  mockApiFetch.mockImplementation(async (path: string, init?: RequestInit) =>
+    init?.method === "POST" ? posted(path) : read(path),
+  );
+  fireEvent.press(screen.getByTestId("row-save"));
+  expect(screen.getByTestId("row-hint")).toHaveTextContent("Keep it to 32 characters.");
+  expect(posted).not.toHaveBeenCalled();
 });

@@ -12,7 +12,7 @@
  *  - Data pages a list in the order the apps draw it (tableModel): open ones first, never ticked among them, then by day
  *    and time, undated last, across pages; and its search finds a row by the words it shows, and only those;
  *  - Home's Recently added reads each list newest added first (`order=added`), a page of 50, done ones and undated
- *    ones too, a moved to-do by when it was first added;
+ *    ones too, a moved to-do by when it was first added, and its search (`q`) looks through every row the same way;
  *  - the web's date filter (Data page `period`) leaves an undated to-do out of its page and its count;
  *  - a drawer reads one to-do by its id (GET /api/records/[id]), however deep in its list's pages, with the list it's in
  *    now; another tenant's is not found;
@@ -117,7 +117,8 @@ describe("the To-do template", { skip }, () => {
     const config = to.bundle.app.config as { minCatalogue?: number; layout?: { fixed?: boolean; lists?: string[] } };
     assert.deepEqual([config.minCatalogue, config.layout?.fixed, config.layout?.lists], [5, true, ["work", "personal"]]);
     assert.deepEqual(to.bundle.collections.map((c) => [c.key, c.writePolicy, c.schemaLocked]), [["work", "open", true], ["personal", "open", true]]);
-    assert.deepEqual(to.bundle.components.filter((c) => c.type === "blocks").map((c) => c.title), ["Week", "Calendar"]);
+    // Revision 10 (board round 78, tdWeekCard): the week is a card titled "Schedule".
+    assert.deepEqual(to.bundle.components.filter((c) => c.type === "blocks").map((c) => c.title), ["Schedule", "Calendar"]);
 
     assert.deepEqual(await lib.templateAppOf(to.tenantId, slug, PUBLISHED), { slug: to.slug, name: "To-do" });
     assert.deepEqual(await lib.adoptTemplate(to.tenantId, slug), { ok: false, status: 409, errors: ["You already have To-do. Open it from Home."], slug: to.slug });
@@ -364,6 +365,15 @@ describe("the To-do template", { skip }, () => {
     const personal = await newest(to.personal);
     assert.deepEqual(personal.rows.map((r) => r.data.what), ["Buy groceries"]);
     assert.equal(personal.nextCursor, null);
+    // Recently added's search (board v103): `q` with `order=added` looks through every row, not only the newest 50,
+    // newest added first, and says how many match.
+    const searched = async (id: string, q: string) =>
+      lib.tableRowsPage(to.tenantId, (await lib.getCollectionContext(to.tenantId, id))!, null, q, "added");
+    const found = await searched(to.work, "work 1");
+    assert.deepEqual(found.rows.map((r) => r.data.what), ["Work 19", "Work 18", "Work 17", "Work 16", "Work 15", "Work 14", "Work 13", "Work 12", "Work 11", "Work 10", "Work 1"]);
+    assert.equal(found.matched, 11);
+    assert.deepEqual((await searched(to.work, "call mum")).rows.map((r) => r.data.what), ["Call Mum"], "past the newest 50 too");
+    assert.deepEqual((await searched(to.personal, "kopi")).rows, []);
   });
 
   test("a to-do reads by its id, as its list's rows read gives it, with the list it's in now; another tenant's is not found", async () => {

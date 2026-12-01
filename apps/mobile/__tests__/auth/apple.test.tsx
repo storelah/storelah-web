@@ -1,7 +1,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react-native";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import * as AppleAuthentication from "expo-apple-authentication";
-import { Platform } from "react-native";
+import { Platform, StyleSheet, View } from "react-native";
 
 import SignIn from "../../app/(auth)/sign-in";
 import type { MeResponse } from "@storelah/shared/api/contracts";
@@ -10,6 +10,8 @@ import { qk } from "@/lib/api/queries/keys";
 import { SessionProvider } from "@/lib/auth/session";
 import { appleSignInEnabled, signInWithApple } from "@/lib/auth/apple";
 import { authClient } from "@/lib/auth/client";
+import { setAppearance } from "@/ui/appearance";
+import { THEME, ThemeInkProvider } from "@/ui/tokens";
 
 // Node's crypto, typed here because the app's tsconfig has no Node types.
 type NodeCrypto = {
@@ -67,7 +69,9 @@ function renderSignIn() {
   return render(
     <QueryClientProvider client={client}>
       <SessionProvider>
-        <SignIn />
+        <ThemeInkProvider>
+          <SignIn />
+        </ThemeInkProvider>
       </SessionProvider>
     </QueryClientProvider>,
   );
@@ -215,4 +219,28 @@ describe("Sign-in screen Apple button", () => {
     await meSettled();
     expect(mockReplace).not.toHaveBeenCalled();
   });
+});
+
+describe("Sign-in screen in either scheme", () => {
+  afterEach(() => act(() => setAppearance("system")));
+
+  it.each(["light", "dark"] as const)(
+    "draws on the %s page with Apple's button in its matching style",
+    async (scheme) => {
+      act(() => setAppearance(scheme));
+      renderSignIn();
+      const button = await screen.findByTestId("apple-sign-in");
+      await meSettled();
+      expect(button.props.buttonStyle).toBe(
+        scheme === "dark"
+          ? AppleAuthentication.AppleAuthenticationButtonStyle.WHITE
+          : AppleAuthentication.AppleAuthenticationButtonStyle.BLACK,
+      );
+      const grounds = screen
+        .UNSAFE_queryAllByType(View)
+        .map((v) => StyleSheet.flatten(v.props.style)?.backgroundColor)
+        .filter(Boolean);
+      expect(grounds).toContain(THEME[scheme].ink.bg);
+    },
+  );
 });

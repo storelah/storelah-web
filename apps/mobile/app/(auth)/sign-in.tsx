@@ -12,7 +12,7 @@ import { openPrivacyPolicy } from "@/lib/auth/privacy";
 import { Banner } from "@/ui/Banner";
 import { Button } from "@/ui/Button";
 import { Text } from "@/ui/Text";
-import { COLORS, RADII, SPACE } from "@/ui/tokens";
+import { RADII, SPACE, useTheme } from "@/ui/tokens";
 
 const FAILED = "Google sign-in didn't finish. Try again.";
 
@@ -22,6 +22,7 @@ export default function SignIn() {
   const router = useRouter();
   const queryClient = useQueryClient();
   const appleAvailable = useAppleSignInAvailable();
+  const theme = useTheme();
   const [busy, setBusy] = useState<Provider | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -55,7 +56,7 @@ export default function SignIn() {
   const signInApple = () => run("apple", signInWithApple, APPLE_FAILED);
 
   return (
-    <SafeAreaView style={styles.screen}>
+    <SafeAreaView style={[styles.screen, { backgroundColor: theme.ink.bg }]}>
       <View style={styles.hero}>
         <Text variant="title">Storelah</Text>
         <Text tone="ink2">Say what happened. Storelah files it into your apps.</Text>
@@ -64,10 +65,15 @@ export default function SignIn() {
         {error ? <Banner tone="bad" title="Couldn't sign in" message={error} /> : null}
         {appleAvailable ? (
           <View style={styles.apple} testID="apple-sign-in-group">
-            {/* Apple's own button (HIG): its label, logo and colours are drawn natively. */}
+            {/* Apple's own button (HIG): its label, logo and colours are drawn natively; black on the light page,
+                white on the dark one (HIG "Sign in with Apple": use the white style on dark backgrounds). */}
             <AppleAuthentication.AppleAuthenticationButton
               buttonType={AppleAuthentication.AppleAuthenticationButtonType.CONTINUE}
-              buttonStyle={AppleAuthentication.AppleAuthenticationButtonStyle.BLACK}
+              buttonStyle={
+                theme.dark
+                  ? AppleAuthentication.AppleAuthenticationButtonStyle.WHITE
+                  : AppleAuthentication.AppleAuthenticationButtonStyle.BLACK
+              }
               cornerRadius={RADII.md}
               onPress={signInApple}
               style={[styles.appleButton, busy !== null && styles.dimmed]}
@@ -94,7 +100,7 @@ export default function SignIn() {
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, padding: SPACE.lg, justifyContent: "space-between", backgroundColor: COLORS.bg },
+  screen: { flex: 1, padding: SPACE.lg, justifyContent: "space-between" },
   hero: { flex: 1, justifyContent: "center", gap: SPACE.sm },
   actions: { gap: SPACE.sm },
   apple: { gap: SPACE.xs },

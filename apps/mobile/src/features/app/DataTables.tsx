@@ -35,7 +35,7 @@ import { Icon } from "@/ui/Icon";
 import { FADE_IN, FADE_OUT } from "@/ui/motion";
 import { PressableScale } from "@/ui/Pressable";
 import { Text } from "@/ui/Text";
-import { controlInk, PLACEHOLDER, RADII, SPACE, TEXT, useInk } from "@/ui/tokens";
+import { controlInk, RADII, SPACE, TEXT, useInk, useTheme } from "@/ui/tokens";
 
 type AddForm = { title: string; config: FormConfig };
 
@@ -86,6 +86,7 @@ function CollectionTable({
   const router = useRouter();
   const client = useQueryClient();
   const ink = useInk();
+  const theme = useTheme();
   const rowsQuery = useCollectionRows(col.id);
   const summary = useCollectionSummary(col.id);
   const [adding, setAdding] = useState(false);
@@ -132,7 +133,8 @@ function CollectionTable({
               onChangeText={setQuery}
               autoFocus
               placeholder="Search"
-              placeholderTextColor={PLACEHOLDER}
+              placeholderTextColor={theme.placeholder}
+              keyboardAppearance={theme.keyboard}
               returnKeyType="search"
               clearButtonMode="while-editing"
               accessibilityLabel={label`Search ${col.label}`}

@@ -276,7 +276,7 @@ exports[`Text renders every variant 1`] = `
     style={
       [
         {
-          "fontFamily": "Geist-SemiBold",
+          "fontFamily": "Geist-Bold",
           "fontSize": 34,
           "letterSpacing": -0.6,
           "lineHeight": 41,

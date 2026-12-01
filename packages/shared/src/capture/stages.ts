@@ -73,6 +73,11 @@ export type CapturePath = {
   saves: boolean;
   /** Nothing was heard: the capture fails right after speech-to-text. */
   empty?: boolean;
+  /**
+   * It changes one entry (a preview's "Change by voice", or a change the dock mic heard and found): never routed or
+   * extracted; "saving" to that entry's table once the change is read and goes through (pipeline.ts changeEntry).
+   */
+  change?: { table: string; app: string; applied: boolean };
 };
 
 /** The steps the pipeline reports for a path, in order: the planner the pipeline follows. */
@@ -82,6 +87,10 @@ export function stagePlan(p: CapturePath): StageStep[] {
   if (p.transcribed) report("transcribing");
   if (p.empty) return out;
   report("understanding");
+  if (p.change) {
+    if (p.change.applied) report("saving", { table: p.change.table, app: p.change.app });
+    return out;
+  }
   if (!p.table) return out;
   if (p.held) report("filing", { table: p.table.label, app: p.table.appName });
   else report("routed", { table: p.table.label, app: p.table.appName, ...(p.table.appSlug ? { appSlug: p.table.appSlug } : {}), ...(p.table.id ? { collectionId: p.table.id } : {}) });
