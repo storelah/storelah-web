@@ -1453,12 +1453,39 @@ export const SWITCH_ON: Schemed<{ fill: string | undefined; shadow: string | und
 };
 
 /**
- * Every toast (ui/Toast.tsx ToastPill, board `.toast`, round 54's 12 corners): the ink fill with the page's colour for
- * its words, and Undo in a light blue on the dark fill (the brand blue on dark mode's light fill).
+ * Every toast (ui/Toast.tsx ToastPill; round 80, the founder, 1 Dec: "make the toast more professional ... not asking u
+ * to put colours or icons"), as Sonner's default toast (emilkowalski/sonner `src/styles.css`, `[data-sonner-toast]
+ * [data-styled='true']`: `background: var(--normal-bg)`, `border: 1px solid var(--normal-border)`, `box-shadow: 0px
+ * 4px 12px rgba(0, 0, 0, 0.1)`; `[data-button]`: `color: var(--normal-bg)`, `background: var(--normal-text)`): a card
+ * on the page's raised surface, white in light (Sonner's light `--normal-bg: #fff`) and the board's `--surface-2` in
+ * dark, ringed in the hairline that shows on it (`--line`; `--line-strong` in dark), its words in ink, and its action
+ * a filled pill in the ink with the card's own page colour for words. No blue and no icons.
  */
-export const TOAST: Schemed<{ fill: string; ink: string; undo: string }> = {
-  light: { fill: SHELF_LIGHT.ink, ink: SHELF_LIGHT.page, undo: TOAST_ACCENT },
-  dark: { fill: SHELF_DARK.ink, ink: SHELF_DARK.page, undo: COLORS.brand },
+export const TOAST: Schemed<{
+  fill: string;
+  line: string;
+  ink: string;
+  action: string;
+  actionInk: string;
+  shadow: string;
+}> = {
+  light: {
+    fill: SHELF_LIGHT.page,
+    line: SHELF_LIGHT.line,
+    ink: SHELF_LIGHT.ink,
+    action: SHELF_LIGHT.ink,
+    actionInk: SHELF_LIGHT.page,
+    shadow: "0px 4px 12px rgba(0, 0, 0, 0.1)",
+  },
+  dark: {
+    fill: SHELF_DARK.surface2,
+    // `--line-strong` (PAGE_DARK_INK.lineStrong): `--line` is the fill's own grey in dark.
+    line: "#3d3d43",
+    ink: SHELF_DARK.ink,
+    action: SHELF_DARK.ink,
+    actionInk: SHELF_DARK.page,
+    shadow: "0px 4px 12px rgba(0, 0, 0, 0.1)",
+  },
 };
 
 // v102 port: b2
