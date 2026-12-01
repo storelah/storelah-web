@@ -22,7 +22,7 @@ import { RowDrawer } from "@/features/record/RowDrawer";
 import { Drawer } from "@/features/setup/Drawer";
 import { useAppBundle, useApps } from "@/lib/api/queries/apps";
 import { useSession } from "@/lib/auth/session";
-import { COLORS, LookProvider, lookOf } from "@/ui/tokens";
+import { LookProvider, lookOf, useInk } from "@/ui/tokens";
 
 /** What a close without a save says (board v99: the sheet's ✕, its scrim, or the add drawer closed unsaved). */
 export const NOT_SAVED = "Not saved";
@@ -38,6 +38,7 @@ export function addTableOf(app: App): string | null {
 }
 
 export function WhereSheet({ words, onClose }: { words: string; onClose: () => void }) {
+  const ink = useInk();
   const list = useApps();
   const say = useFlowToast((s) => s.say);
   const places = useMemo(
@@ -59,7 +60,7 @@ export function WhereSheet({ words, onClose }: { words: string; onClose: () => v
     );
   return (
     <Drawer title={WHERE_TITLE} sub={words} small onClose={notSaved} testID="where-sheet">
-      <View style={styles.picks}>
+      <View style={[styles.picks, { backgroundColor: ink.surface }]}>
         {places.map(({ app, table }, i) => (
           <PickRow
             key={app.slug}
@@ -128,5 +129,5 @@ function AddWith({
 
 const styles = StyleSheet.create({
   // `.picks`: the surface, round 20, 16 in, as "Money every month" draws its rows (ChangeFlow.tsx PickRow).
-  picks: { borderRadius: 20, paddingHorizontal: 16, backgroundColor: COLORS.surface },
+  picks: { borderRadius: 20, paddingHorizontal: 16 },
 });

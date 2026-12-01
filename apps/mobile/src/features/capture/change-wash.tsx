@@ -18,7 +18,7 @@ import { create } from "zustand";
 import { mixHex } from "@storelah/shared/theme/chart";
 
 import type { RowViewModel } from "@/features/record/preview";
-import { COLORS, useLook } from "@/ui/tokens";
+import { useInk, useLook } from "@/ui/tokens";
 
 /**
  * The wash itself, as a new row's (`.spot`; features/home/RecentlyAdded.tsx WASH, which this mirrors: importing it from
@@ -149,6 +149,7 @@ function WashLayer({
 }) {
   const reduced = useReducedMotion();
   const look = useLook();
+  const ink = useInk();
   const shown = useSharedValue(1);
   useEffect(() => {
     shown.set(1);
@@ -174,7 +175,7 @@ function WashLayer({
       pointerEvents="none"
       style={[
         bleed ? styles.bleed : StyleSheet.absoluteFill,
-        { borderRadius: radius, backgroundColor: mixHex(look.accent, COLORS.bg, WASH.share) },
+        { borderRadius: radius, backgroundColor: mixHex(look.accent, ink.bg, WASH.share) },
         style,
       ]}
       testID={testID}
