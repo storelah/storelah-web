@@ -18,6 +18,7 @@ const FILES = [
   ["package/dist/fonts/geist-sans/Geist-Regular.ttf", "Geist-Regular.ttf"],
   ["package/dist/fonts/geist-sans/Geist-Medium.ttf", "Geist-Medium.ttf"],
   ["package/dist/fonts/geist-sans/Geist-SemiBold.ttf", "Geist-SemiBold.ttf"],
+  ["package/dist/fonts/geist-sans/Geist-Bold.ttf", "Geist-Bold.ttf"],
   ["package/dist/fonts/geist-mono/GeistMono-Regular.ttf", "GeistMono-Regular.ttf"],
   ["package/dist/fonts/geist-mono/GeistMono-Medium.ttf", "GeistMono-Medium.ttf"],
   ["package/LICENSE.txt", "OFL.txt"],

@@ -1,14 +1,14 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import type { ReactNode } from "react";
-import { Alert, Linking } from "react-native";
+import { Alert } from "react-native";
 import * as WebBrowser from "expo-web-browser";
+import { SafeAreaProvider } from "react-native-safe-area-context";
 
 import SettingsLayout from "../../app/settings/_layout";
 import SettingsScreen from "../../app/settings/index";
 import type { MeResponse } from "@storelah/shared/api/contracts";
 
-import { ADMIN_URL } from "@/features/profile/Places";
 import { HEADER_MATERIAL } from "@/features/shell/headers";
 import { useMe } from "@/lib/api/queries/me";
 import { authClient } from "@/lib/auth/client";
@@ -16,7 +16,8 @@ import { useSession, type SessionState } from "@/lib/auth/session";
 import { registerOutbox, signOut } from "@/lib/auth/sign-out";
 import { consentGivenAt, giveConsent } from "@/lib/consent";
 import { kv } from "@/lib/kv";
-import { COLORS, DARK_INK } from "@/ui/tokens";
+import { setAppearance } from "@/ui/appearance";
+import { COLORS, DARK_INK, PAGE_DARK_INK, THEME, ThemeInkProvider } from "@/ui/tokens";
 import { useLogsVisit } from "@/store/logs-visit";
 import { useUpNextHidden } from "@/store/up-next";
 
@@ -72,17 +73,25 @@ const me = (over: Partial<MeResponse> & { role?: "admin" | "user" } = {}): MeRes
   ...over,
 });
 
+const METRICS = { frame: { x: 0, y: 0, width: 393, height: 852 }, insets: { top: 59, left: 0, right: 0, bottom: 34 } };
+
 const newClient = () => new QueryClient({ defaultOptions: { queries: { retry: false } } });
 
 function show(m: MeResponse) {
   (useMe as jest.Mock).mockReturnValue({ data: m });
-  // Under the page's inks, as its layout draws it.
+  // Under the root's inks (ThemeRoot's ThemeInkProvider), as the app draws it.
   render(
-    <QueryClientProvider client={newClient()}>
-      <SettingsScreen />
-    </QueryClientProvider>,
+    <SafeAreaProvider initialMetrics={METRICS}>
+      <QueryClientProvider client={newClient()}>
+        <ThemeInkProvider>
+          <SettingsScreen />
+        </ThemeInkProvider>
+      </QueryClientProvider>
+    </SafeAreaProvider>,
   );
 }
+
+afterEach(() => act(() => setAppearance("system")));
 
 beforeEach(() => {
   (WebBrowser.openBrowserAsync as jest.Mock).mockClear();
@@ -104,24 +113,29 @@ describe("Settings", () => {
     expect(screen.getByText("A")).toBeOnTheScreen();
   });
 
-  it("hides Admin from a member, and has Templates but no Chats", () => {
+  it("has Templates but no Chats", () => {
     show(me());
-    expect(screen.queryByTestId("settings-admin")).toBeNull();
     expect(screen.getByTestId("settings-templates")).toBeOnTheScreen();
     expect(screen.queryByRole("button", { name: /Chats/ })).toBeNull();
   });
 
-  it("shows Admin to an admin and opens it on the web", () => {
-    const open = jest.spyOn(Linking, "openURL").mockResolvedValue(true);
-    show(me({ role: "admin" }));
-    fireEvent.press(screen.getByTestId("settings-admin"));
-    expect(open).toHaveBeenCalledWith(ADMIN_URL);
-    open.mockRestore();
+  // Round 75: the website and the app are kept apart, so Admin stays on the web, for everyone.
+  it.each([
+    ["a member", me()],
+    ["an admin", me({ role: "admin" })],
+    ["an admin in a read-only session", me({ role: "admin", readOnly: true })],
+  ])("shows %s no Admin row and no Voice row", (_who, m) => {
+    show(m);
+    expect(screen.queryByTestId("settings-admin")).toBeNull();
+    expect(screen.queryByText("Admin")).toBeNull();
+    expect(screen.queryByTestId("settings-voice")).toBeNull();
+    expect(screen.queryByText("Voice")).toBeNull();
   });
 
-  it("hides Admin in a read-only session", () => {
-    show(me({ role: "admin", readOnly: true }));
-    expect(screen.queryByTestId("settings-admin")).toBeNull();
+  it("opens Licences from its row", () => {
+    show(me());
+    fireEvent.press(screen.getByTestId("settings-licences"));
+    expect(mockPush).toHaveBeenCalledWith("/settings/licences");
   });
 
   it("hides Delete Account in a read-only session", () => {
@@ -206,6 +220,39 @@ describe("Settings on the page's white", () => {
   });
 });
 
+// Founder, 1 Dec: Appearance in Settings, System (the default), Light or Dark.
+describe("Appearance", () => {
+  it("says System until a choice is made, and lists the three choices with a tick on the chosen one", () => {
+    show(me());
+    expect(screen.getByTestId("settings-appearance-value")).toHaveTextContent("System");
+    fireEvent.press(screen.getByTestId("settings-appearance"));
+    const checked = (v: string) =>
+      screen.getByTestId(`settings-appearance-menu-${v}`).props.accessibilityState?.checked;
+    expect(["system", "light", "dark"].map(checked)).toEqual([true, false, false]);
+  });
+
+  it("keeps the choice on the phone and redraws Settings on the dark page", () => {
+    show(me());
+    fireEvent.press(screen.getByTestId("settings-appearance"));
+    fireEvent.press(screen.getByTestId("settings-appearance-menu-dark"));
+    expect(kv.get("storelah:appearance")).toBe("dark");
+    expect(screen.getByTestId("settings-appearance-value")).toHaveTextContent("Dark");
+    expect(screen.queryByTestId("settings-appearance-menu")).toBeNull();
+    expect(screen.getByTestId("settings-screen")).toHaveStyle({ backgroundColor: PAGE_DARK_INK.bg });
+    expect(screen.getByTestId("profile-card")).toHaveStyle({ backgroundColor: PAGE_DARK_INK.surface });
+    expect(screen.getByText("Ada")).toHaveStyle({ color: PAGE_DARK_INK.ink });
+    expect(screen.getByText("ada@example.com")).toHaveStyle({ color: THEME.dark.secondaryText });
+  });
+
+  it("is per device: signing out keeps it", async () => {
+    kv.set("storelah:appearance", "dark");
+    await act(async () => {
+      await signOut(newClient());
+    });
+    expect(kv.get("storelah:appearance")).toBe("dark");
+  });
+});
+
 describe("Settings gate", () => {
   const withState = (state: SessionState) => {
     (useSession as jest.Mock).mockReturnValue({ state, error: null, me: undefined, refetch: jest.fn() });
@@ -234,13 +281,21 @@ describe("Settings gate", () => {
     expect(screen.queryByText("redirect:/")).toBeNull();
   });
 
-  it("puts its stack on the page's white under the light header", () => {
+  it("puts its stack on the page's white under the header material", () => {
     withState("ready");
     expect(mockScreenOptions).toHaveBeenCalledWith(
       expect.objectContaining({
         ...HEADER_MATERIAL,
         contentStyle: { backgroundColor: COLORS.bg },
       }),
+    );
+  });
+
+  it("puts its stack on the dark page in dark", () => {
+    act(() => setAppearance("dark"));
+    withState("ready");
+    expect(mockScreenOptions).toHaveBeenLastCalledWith(
+      expect.objectContaining({ contentStyle: { backgroundColor: PAGE_DARK_INK.bg } }),
     );
   });
 
@@ -254,6 +309,7 @@ describe("Settings gate", () => {
       unknown
     >;
     expect(deleteAccount).toEqual({ title: "Delete Account" });
+    expect(mockScreen).toHaveBeenCalledWith("licences", { title: "Licences" });
   });
 
   it("waits with the root's dark status bar text while the session loads", () => {

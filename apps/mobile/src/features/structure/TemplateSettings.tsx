@@ -1,8 +1,12 @@
 // Settings on a fixed template (`poc.html` settingsView, tdSettingsView): the hub where everything is added and changed.
 // "Add" holds a sticker tile for each table she adds to, opening its add drawer over Settings; Expenses' "Your numbers"
 // holds the locked numbers (Monthly salary as one wide tile, then Commitments and Planned savings), each opening its own
-// change; then Connections (Claude), About, and Delete app. A save that began on Data's "+" or pencil goes back to that
-// Data table (settings-hub.ts); one begun here stays here.
+// change; then About and Delete app. There is no Connections group (board v88 on): Settings › Connected AIs is the one
+// place to connect an AI. A save that began on Data's "+" or pencil goes back to that Data table (settings-hub.ts); one
+// begun here stays here.
+//
+// Drawn in both schemes (the dark-mode sweep's worked example): layout in the module's StyleSheet, colour in
+// makeThemed (useThemedStyles), so nothing here reads a light-only constant.
 import { useRouter } from "expo-router";
 import { useEffect, useState, type ReactNode } from "react";
 import { StyleSheet, View } from "react-native";
@@ -14,7 +18,6 @@ import { sourceAmount } from "@storelah/shared/money/draft";
 import { andList, payMonth } from "@storelah/shared/money/values";
 import type { TemplateEngine, TemplateSetup, TemplateSpec } from "@storelah/shared/templates/spec";
 
-import { useClaudeConnected } from "@/features/app/ConnectSheet";
 import { useDeleteWithUndo } from "@/features/app/delete-app";
 import { takeHubReturn } from "@/features/app/settings-hub";
 import { useOpenChange, type ChangePick } from "@/features/numbers/open-change";
@@ -30,7 +33,7 @@ import { PressableScale } from "@/ui/Pressable";
 import { Skeleton } from "@/ui/Skeleton";
 import { Sticker, type StickerId, type StickerTones } from "@/ui/Sticker";
 import { Text } from "@/ui/Text";
-import { COLORS, FONTS, SECONDARY_TEXT, useSchemed } from "@/ui/tokens";
+import { FONTS, useSchemed, useThemedStyles, type ThemeLook } from "@/ui/tokens";
 
 import { identityHref } from "./IdentityEditor";
 import { addTilesOf } from "./settings-tiles";
@@ -76,13 +79,14 @@ function Tile({
   onPress?: () => void;
   testID: string;
 }) {
+  const themed = useThemedStyles(makeThemed);
   const words = (
     <>
-      <Text style={[styles.tileTitle, wide ? styles.tileTitleWide : null]}>{title}</Text>
+      <Text style={[styles.tileTitle, themed.ink, wide ? styles.tileTitleWide : null]}>{title}</Text>
       {sub === null ? (
         <Skeleton width={96} height={16} />
       ) : (
-        <Text style={styles.tileSub} tabular>
+        <Text style={[styles.tileSub, themed.ink2]} tabular>
           {sub}
         </Text>
       )}
@@ -95,23 +99,26 @@ function Tile({
       feedback="opacity"
       accessibilityRole="button"
       accessibilityLabel={sub ? `${title}, ${sub}` : title}
-      style={[styles.tile, wide ? styles.tileWide : styles.tileHalf]}
+      style={[styles.tile, themed.surface, wide ? styles.tileWide : styles.tileHalf]}
       testID={testID}
     >
-      <View style={styles.tileGo}>
+      <View style={[styles.tileGo, wide ? styles.tileGoWide : null]} testID={`${testID}-go`}>
         <Icon name="chevronRight" size={16} tone="ink3" />
       </View>
       <Sticker id={art} tones={tones} testID={`sticker-${art}`} />
-      {wide ? <View style={styles.tileWords}>{words}</View> : words}
+      {/* A half tile keeps its art at the top and its words at the foot (round 60 pass 3): any height the row adds
+          falls between them. */}
+      {wide ? <View style={styles.tileWords}>{words}</View> : <View style={styles.tileFoot}>{words}</View>}
     </PressableScale>
   );
 }
 
 function Group({ title, children }: { title?: string; children: ReactNode }) {
+  const themed = useThemedStyles(makeThemed);
   return (
     <View style={styles.group}>
       {title ? (
-        <Text style={styles.groupTitle} accessibilityRole="header">
+        <Text style={[styles.groupTitle, themed.secondary]} accessibilityRole="header">
           {title}
         </Text>
       ) : null}
@@ -136,15 +143,16 @@ function Row({
   last?: boolean;
   testID: string;
 }) {
+  const themed = useThemedStyles(makeThemed);
   const body = (
     <>
-      <Text style={[styles.label, bad ? styles.bad : null]}>{label}</Text>
+      <Text style={[styles.label, bad ? themed.bad : themed.ink]}>{label}</Text>
       {value !== undefined || onPress ? (
         <View style={styles.right}>
           {value === null ? (
             <Skeleton width={56} height={16} />
           ) : value !== undefined ? (
-            <Text style={styles.words} numberOfLines={1}>
+            <Text style={[styles.words, themed.secondary]} numberOfLines={1}>
               {value}
             </Text>
           ) : null}
@@ -153,7 +161,7 @@ function Row({
       ) : null}
     </>
   );
-  const style = [styles.row, last ? null : styles.line];
+  const style = [styles.row, last ? null : [styles.line, themed.line]];
   const said = value ? `${label}, ${value}` : label;
   return onPress ? (
     <PressableScale
@@ -213,12 +221,14 @@ function useStorageUsed(bundle: AppBundle) {
 export function TemplateSettings({
   bundle,
   canEdit,
-  onClaude,
   onData,
 }: {
   bundle: AppBundle;
   canEdit: boolean;
-  /** Connections' Claude: the same sheet as the bar's Claude button. */
+  /**
+   * Unused since the Connections group went (board v88 on). AppPage still passes it; it can go there with its
+   * ConnectSheet, which nothing on a template's page opens any more.
+   */
   onClaude?: () => void;
   /** Back to Data on `table`, after a save Data's "+" or pencil began. */
   onData?: (table: string) => void;
@@ -233,9 +243,9 @@ export function TemplateSettings({
   const storage = useStorageUsed(bundle);
   // Its template's Add tiles (settings-tiles.ts), each on its table, in the template's tones.
   const addTiles = addTilesOf(app.templateSlug, app.config, bundle.collections);
-  const claude = useClaudeConnected(true);
   const [adding, setAdding] = useState<Collection | null>(null);
   const tones = useSchemed(addTiles.tones ?? NO_TONES);
+  const themed = useThemedStyles(makeThemed);
   const add = (col: Collection | undefined) => (canEdit && col ? () => setAdding(col) : undefined);
   const change = (pick: ChangePick) => (canEdit && facts ? () => openChange(pick, config, facts) : undefined);
   const now = facts ? payMonth(facts, currentPm(facts.state, facts.today)) : null;
@@ -295,19 +305,8 @@ export function TemplateSettings({
           </View>
         </Group>
       ) : null}
-      <Group title="Connections">
-        <View style={styles.list}>
-          <Row
-            label="Claude"
-            value={claude.length ? "Connected" : "Not connected"}
-            onPress={onClaude}
-            last
-            testID="settings-claude"
-          />
-        </View>
-      </Group>
       <Group title="About">
-        <View style={styles.list}>
+        <View style={[styles.list, themed.surface]}>
           {canEdit ? (
             <Row
               label="Name"
@@ -324,7 +323,7 @@ export function TemplateSettings({
         </View>
       </Group>
       {canEdit ? (
-        <View style={styles.list}>
+        <View style={[styles.list, themed.surface]}>
           <Row label="Delete app" bad onPress={() => void remove()} last testID="settings-delete" />
         </View>
       ) : null}
@@ -342,38 +341,39 @@ export function TemplateSettings({
   );
 }
 
+// Layout and type only: the same in both schemes (board round 60 S1 and S7 for the tiles and rows).
 const styles = StyleSheet.create({
   view: { gap: 16 },
   group: { gap: 8 },
-  groupTitle: {
-    paddingHorizontal: 16,
-    fontFamily: FONTS.regular,
-    fontSize: 14,
-    lineHeight: 18,
-    color: SECONDARY_TEXT,
-  },
+  groupTitle: { paddingHorizontal: 16, fontFamily: FONTS.regular, fontSize: 14, lineHeight: 18 },
   grid: { flexDirection: "row", flexWrap: "wrap", gap: 12 },
-  tile: { padding: 16, borderRadius: 20, borderCurve: "continuous", backgroundColor: COLORS.surface },
-  // Two to a row: half the row, less half the 12 between them.
-  tileHalf: { flexBasis: "47%", flexGrow: 1, minHeight: 144 },
+  tile: { padding: 16, borderRadius: 20, borderCurve: "continuous" },
+  // Two to a row: half the row, less half the 12 between them; at least 132 tall (round 60 S1).
+  tileHalf: { flexBasis: "47%", flexGrow: 1, minHeight: 132 },
   tileWide: { width: "100%", flexDirection: "row", alignItems: "center", gap: 16 },
   tileGo: { position: "absolute", top: 16, right: 16 },
+  // The wide tile's chevron on its middle (round 60 S1): the tile's own height, centred, 16 in from its right.
+  tileGoWide: { top: 0, bottom: 0, justifyContent: "center" },
+  tileFoot: { marginTop: "auto" },
   tileWords: { flex: 1, minWidth: 0, paddingRight: 24, gap: 2 },
-  tileTitle: {
-    paddingTop: 12,
-    fontFamily: FONTS.semibold,
-    fontSize: 17,
-    lineHeight: 22,
-    letterSpacing: -0.2,
-    color: COLORS.ink,
-  },
+  tileTitle: { paddingTop: 12, fontFamily: FONTS.semibold, fontSize: 17, lineHeight: 22, letterSpacing: -0.2 },
   tileTitleWide: { paddingTop: 0 },
-  tileSub: { marginTop: 2, fontFamily: FONTS.regular, fontSize: 15, lineHeight: 20, color: COLORS.ink2 },
-  list: { borderRadius: 20, borderCurve: "continuous", paddingHorizontal: 16, backgroundColor: COLORS.surface },
+  tileSub: { marginTop: 2, fontFamily: FONTS.regular, fontSize: 14, lineHeight: 20 },
+  list: { borderRadius: 20, borderCurve: "continuous", paddingHorizontal: 16 },
   row: { minHeight: 52, flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 12 },
-  line: { borderBottomWidth: 1, borderBottomColor: COLORS.line },
-  label: { fontFamily: FONTS.regular, fontSize: 17, lineHeight: 22, color: COLORS.ink },
-  bad: { color: COLORS.over },
+  line: { borderBottomWidth: 1 },
+  label: { fontFamily: FONTS.regular, fontSize: 16, lineHeight: 22 },
   right: { flexShrink: 1, flexDirection: "row", alignItems: "center", gap: 4 },
-  words: { flexShrink: 1, fontFamily: FONTS.regular, fontSize: 17, lineHeight: 22, color: SECONDARY_TEXT },
+  words: { flexShrink: 1, fontFamily: FONTS.regular, fontSize: 16, lineHeight: 22 },
 });
+
+// Colour only, one set per scheme (useThemedStyles): the page's grey for the tiles and lists, its hairline, its inks.
+const makeThemed = (t: ThemeLook) =>
+  StyleSheet.create({
+    surface: { backgroundColor: t.ink.surface },
+    line: { borderBottomColor: t.ink.line },
+    ink: { color: t.ink.ink },
+    ink2: { color: t.ink.ink2 },
+    secondary: { color: t.secondaryText },
+    bad: { color: t.over },
+  });

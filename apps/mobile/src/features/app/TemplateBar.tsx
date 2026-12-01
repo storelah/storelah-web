@@ -42,8 +42,8 @@ export const useTemplateBarHeight = (dots = false) => useSafeAreaInsets().top + 
 /** The page has moved under the band once it's scrolled past this. */
 const MOVED = 1;
 
-/** The app's name in the band (`.aname`): 28/34, −0.56. SemiBold: the app embeds Geist up to 600 (README, open). */
-const NAME = { fontFamily: FONTS.semibold, fontSize: 28, lineHeight: 34, letterSpacing: -0.56 } as const;
+/** The app's name in the band (`.aname`): 700 28/34, −0.56. */
+const NAME = { fontFamily: FONTS.bold, fontSize: 28, lineHeight: 34, letterSpacing: -0.56 } as const;
 
 export function TemplateBar({
   slug,
