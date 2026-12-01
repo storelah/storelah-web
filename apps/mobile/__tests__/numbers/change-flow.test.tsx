@@ -450,6 +450,8 @@ describe("Money every month", () => {
       await screen.findByText("Money every month");
       const t = THEME[scheme];
       expect(screen.getByText("RM 3,300 on the 25th")).toHaveStyle({ color: t.secondaryText });
+      // A row's title (PickRow, FLOW_TEXT's body) in the scheme's ink.
+      expect(screen.getByText("Salary")).toHaveStyle({ color: t.ink.ink });
       expect(screen.getByTestId("source-0")).toHaveStyle({ borderBottomColor: t.ink.line });
     } finally {
       act(() => setAppearance("system"));

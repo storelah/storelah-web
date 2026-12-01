@@ -310,6 +310,7 @@ export function TodoRow({
               { borderColor: ring },
               done ? { backgroundColor: sheetFill, borderColor: sheetFill } : null,
             ]}
+            testID={`${testID}-ring`}
           >
             {done ? <TickGlyph size={12} color={t.ink.bg} /> : null}
           </View>

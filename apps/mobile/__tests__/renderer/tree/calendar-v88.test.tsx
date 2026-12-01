@@ -356,6 +356,16 @@ describe("the calendars' rules", () => {
     expect(freeWords("2026-11-16", "2026-11-15", free)).toBe("You're free tomorrow");
     expect(freeWords("2026-11-20", "2026-11-15", free)).toBe("You're free");
     expect(freeWords("2026-11-10", "2026-11-15", free)).toBe("Nothing was due");
+    // Under the week's strip (not its sheet) a later or a past day is said by name (board v103 tdFree); a spec from
+    // before revision 10's `laterOn` and `pastOn` keeps the plain words there too.
+    const named = { ...free, laterOn: "Nothing on {item.day}", pastOn: "Nothing was due on {item.day}" };
+    expect(freeWords("2026-11-20", "2026-11-15", named, false)).toBe("Nothing on Fri 20 Nov");
+    expect(freeWords("2026-11-10", "2026-11-15", named, false)).toBe("Nothing was due on Tue 10 Nov");
+    expect(freeWords("2026-11-16", "2026-11-15", named, false)).toBe("You're free tomorrow");
+    expect(freeWords("2026-11-15", "2026-11-15", named, false)).toBe("You're free today");
+    expect(freeWords("2026-11-20", "2026-11-15", named)).toBe("You're free");
+    expect(freeWords("2026-11-10", "2026-11-15", named)).toBe("Nothing was due");
+    expect(freeWords("2026-11-20", "2026-11-15", free, false)).toBe("You're free");
     const r = (id: string, time?: string) => ({ id, data: time ? { time } : {} });
     const list = (label: string) => ({ label, days: `$read.${label}`, tone: label });
     const days = [
