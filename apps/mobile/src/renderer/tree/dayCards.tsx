@@ -25,7 +25,7 @@ import { shownValue, type TableField } from "@storelah/shared/templates/data-vie
 import { CurrencyContext } from "@/lib/currency";
 import { EmptyState } from "@/ui/EmptyState";
 import { Text } from "@/ui/Text";
-import { COLORS, FONTS, SECONDARY_TEXT, useCalendarInk } from "@/ui/tokens";
+import { FONTS, useCalendarInk, useTheme, useThemedStyles, type ThemeLook } from "@/ui/tokens";
 
 import type { Collection } from "../views/view";
 import { useBound, useStateValue, useTree, type BlockProps } from "./bind";
@@ -100,9 +100,10 @@ function BoughtRows({
   scope: BindScope;
   all?: boolean;
 }) {
+  const themed = useThemedStyles(makeThemed);
   const { col, run } = useTree();
   return (
-    <View style={[styles.bought, all ? styles.boughtAll : null]} testID="day-spent-rows">
+    <View style={[[styles.bought, themed.bought], all ? styles.boughtAll : null]} testID="day-spent-rows">
       {rows.map((row, i) => {
         const title = cellWords(col, spent.titleField, row);
         const sub = cellWords(col, spent.subField, row);
@@ -115,16 +116,16 @@ function BoughtRows({
             onPress={() => run(spent.tap, { ...scope, item: row })}
             style={({ pressed }) => [
               styles.boughtRow,
-              i < rows.length - 1 ? styles.boughtLine : null,
-              pressed ? styles.pressed : null,
+              i < rows.length - 1 ? [styles.boughtLine, themed.boughtLine] : null,
+              pressed ? themed.pressed : null,
             ]}
             testID={`day-spent-row-${row.id}`}
           >
-            <Text style={styles.boughtTitle} numberOfLines={1}>
+            <Text style={[styles.boughtTitle, themed.boughtTitle]} numberOfLines={1}>
               {title}
-              {sub ? <Text style={styles.boughtSub}>{`  ${sub}`}</Text> : null}
+              {sub ? <Text style={[styles.boughtSub, themed.boughtSub]}>{`  ${sub}`}</Text> : null}
             </Text>
-            <Text style={styles.boughtWords} tabular>
+            <Text style={[styles.boughtWords, themed.boughtWords]} tabular>
               {value}
             </Text>
           </Pressable>
@@ -136,10 +137,11 @@ function BoughtRows({
 
 /** The picked day's heading, "**15th November** expenses": its bold runs set larger (`poc.html` `.cal-dayhead`). */
 export function DayHead({ text, scope }: { text: string; scope: BindScope }) {
+  const themed = useThemedStyles(makeThemed);
   return (
     <View style={styles.dayHead} accessibilityRole="header" testID="day-head">
       {fillText(text, scope).map((part, i) => (
-        <Text key={i} style={part.bold ? styles.dayDate : styles.dayWords}>
+        <Text key={i} style={part.bold ? [styles.dayDate, themed.dayDate] : [styles.dayWords, themed.dayWords]}>
           {part.text.trim()}
         </Text>
       ))}
@@ -161,11 +163,12 @@ function CommitCard({
   onToggle: (key: string) => void;
   total: string;
 }) {
+  const themed = useThemedStyles(makeThemed);
   const sum = items.reduce((n, { item }) => n + Math.abs(item.amount), 0);
   const currency = useContext(CurrencyContext);
   return (
-    <View style={styles.card} testID="day-commitments">
-      <View style={[styles.bought, styles.boughtAll]}>
+    <View style={[styles.card, themed.card]} testID="day-commitments">
+      <View style={[[styles.bought, themed.bought], styles.boughtAll]}>
         {items.map(({ item, key }, i) => {
           const shown = open === key;
           const amount = formatValue(Math.abs(item.amount), "rmShort", currency);
@@ -179,25 +182,28 @@ function CommitCard({
                 onPress={() => onToggle(key)}
                 style={({ pressed }) => [
                   styles.boughtRow,
-                  last && !shown ? null : styles.boughtLine,
-                  pressed ? styles.pressed : null,
+                  last && !shown ? null : [styles.boughtLine, themed.boughtLine],
+                  pressed ? themed.pressed : null,
                 ]}
                 testID={`day-item-${item.what}`}
               >
-                <Text style={styles.boughtTitle} numberOfLines={1}>
+                <Text style={[styles.boughtTitle, themed.boughtTitle]} numberOfLines={1}>
                   {item.what}
-                  {item.expected ? <Text style={styles.boughtSub}>{"  "}Expected</Text> : null}
+                  {item.expected ? <Text style={[styles.boughtSub, themed.boughtSub]}>{"  "}Expected</Text> : null}
                 </Text>
-                <Text style={styles.boughtWords} tabular>
+                <Text style={[styles.boughtWords, themed.boughtWords]} tabular>
                   {amount}
                 </Text>
               </Pressable>
               {shown ? (
-                <View style={[styles.rowMore, last ? null : styles.boughtLine]} testID={`day-item-${item.what}-more`}>
+                <View
+                  style={[styles.rowMore, last ? null : [styles.boughtLine, themed.boughtLine]]}
+                  testID={`day-item-${item.what}-more`}
+                >
                   {itemDetails(item, date).map(([a, b]) => (
                     <View key={a} style={styles.detail}>
-                      <Text style={styles.rowMoreName}>{a}</Text>
-                      <Text style={styles.rowMoreValue} tabular>
+                      <Text style={[styles.rowMoreName, themed.rowMoreName]}>{a}</Text>
+                      <Text style={[styles.rowMoreValue, themed.rowMoreValue]} tabular>
                         {b}
                       </Text>
                     </View>
@@ -208,11 +214,15 @@ function CommitCard({
           );
         })}
       </View>
-      <View style={styles.total} accessible accessibilityLabel={`${total}, ${formatValue(sum, "rmShort", currency)}`}>
-        <Text style={styles.totalWords}>{total}</Text>
+      <View
+        style={[styles.total, themed.total]}
+        accessible
+        accessibilityLabel={`${total}, ${formatValue(sum, "rmShort", currency)}`}
+      >
+        <Text style={[styles.totalWords, themed.totalWords]}>{total}</Text>
         <View style={styles.amount}>
           <Sign tone="commit" plus={false} size={18} />
-          <Text style={styles.totalWords} tabular testID="day-commitments-total">
+          <Text style={[styles.totalWords, themed.totalWords]} tabular testID="day-commitments-total">
             {formatValue(sum, "rmShort", currency)}
           </Text>
         </View>
@@ -234,10 +244,12 @@ function ItemCard({
   onToggle: () => void;
   shown: boolean;
 }) {
+  const themed = useThemedStyles(makeThemed);
+  const t = useTheme();
   const out = item.type === "out";
   const currency = useContext(CurrencyContext);
   return (
-    <View style={styles.card}>
+    <View style={[styles.card, themed.card]}>
       <Pressable
         accessibilityRole="button"
         accessibilityState={{ expanded: open }}
@@ -245,35 +257,35 @@ function ItemCard({
         style={styles.head}
         testID={`day-item-${item.what}`}
       >
-        <Text style={styles.name} numberOfLines={1}>
+        <Text style={[styles.name, themed.name]} numberOfLines={1}>
           {item.what}
-          {out ? <Text style={styles.small}>{"  "}Commitment</Text> : null}
+          {out ? <Text style={[styles.small, themed.small]}>{"  "}Commitment</Text> : null}
         </Text>
         <View style={styles.right}>
           <View style={styles.amount}>
             <Sign tone={out ? "commit" : "in"} plus={!out && item.amount > 0} size={18} />
             {out || shown ? (
-              <Text style={styles.words} tabular>
+              <Text style={[styles.words, themed.words]} tabular>
                 {formatValue(Math.abs(item.amount), "rmShort", currency)}
               </Text>
             ) : (
               <>
-                <Text style={styles.words}>{currencyOf(currency).symbol}</Text>
+                <Text style={[styles.words, themed.words]}>{currencyOf(currency).symbol}</Text>
                 <HiddenBar size="small" />
               </>
             )}
           </View>
           <View style={open ? styles.flipped : null}>
-            <ChevronDownGlyph color={COLORS.ink3} />
+            <ChevronDownGlyph color={t.ink.ink3} />
           </View>
         </View>
       </Pressable>
       {open ? (
-        <View style={styles.more} testID={`day-item-${item.what}-more`}>
+        <View style={[styles.more, themed.more]} testID={`day-item-${item.what}-more`}>
           {itemDetails(item, date).map(([a, b]) => (
             <View key={a} style={styles.detail}>
-              <Text style={styles.detailName}>{a}</Text>
-              <Text style={styles.detailValue} tabular>
+              <Text style={[styles.detailName, themed.detailName]}>{a}</Text>
+              <Text style={[styles.detailValue, themed.detailValue]} tabular>
                 {b}
               </Text>
             </View>
@@ -327,12 +339,13 @@ function MoneyIn({ amount, shown, total = false }: { amount: number; shown: bool
 
 /** An item's details, in place under its row. */
 function Details({ item, date, line, testID }: { item: DayItem; date: string; line: boolean; testID: string }) {
+  const themed = useThemedStyles(makeThemed);
   return (
-    <View style={[styles.sheetMore, line ? styles.boughtLine : null]} testID={testID}>
+    <View style={[styles.sheetMore, line ? [styles.boughtLine, themed.boughtLine] : null]} testID={testID}>
       {itemDetails(item, date).map(([a, b]) => (
         <View key={a} style={styles.detail}>
-          <Text style={styles.detailName}>{a}</Text>
-          <Text style={styles.detailValue} tabular>
+          <Text style={[styles.detailName, themed.detailName]}>{a}</Text>
+          <Text style={[styles.detailValue, themed.detailValue]} tabular>
             {b}
           </Text>
         </View>
@@ -482,6 +495,8 @@ function InlineDay({ node }: BlockProps) {
 }
 
 function DayList({ node, day, scope }: BlockProps & { day: Day; scope: BindScope }) {
+  const themed = useThemedStyles(makeThemed);
+  const t = useTheme();
   const { run, showFoot } = useTree();
   const pager = useContext(PagerStepContext);
   const [shown] = useStateValue(node.hiddenUnless as string | undefined);
@@ -506,7 +521,7 @@ function DayList({ node, day, scope }: BlockProps & { day: Day; scope: BindScope
   const keyed = items.map((item, k) => ({ item, key: `${day.date}:${k}` }));
   const outs = commitTotal ? keyed.filter(({ item }) => item.type === "out") : [];
   return (
-    <View style={styles.list} testID={node.id}>
+    <View style={[styles.list, themed.list]} testID={node.id}>
       {node.head ? <DayHead text={String(node.head)} scope={{ ...scope, item: day }} /> : null}
       {keyed
         .filter(({ item }) => !commitTotal || item.type !== "out")
@@ -524,24 +539,24 @@ function DayList({ node, day, scope }: BlockProps & { day: Day; scope: BindScope
         <CommitCard items={outs} date={day.date} open={open} onToggle={toggle} total={commitTotal} />
       ) : null}
       {hasCome && day.spent > 0 && spent && node.total ? (
-        <View style={styles.card} testID="day-spent">
+        <View style={[styles.card, themed.card]} testID="day-spent">
           <BoughtRows spent={spent} rows={bought} scope={scope} all />
           <View
-            style={styles.total}
+            style={[styles.total, themed.total]}
             accessible
             accessibilityLabel={`${String(node.total)}, ${formatValue(day.spent, "rmShort", scope.currency)}`}
           >
-            <Text style={styles.totalWords}>{String(node.total)}</Text>
+            <Text style={[styles.totalWords, themed.totalWords]}>{String(node.total)}</Text>
             <View style={styles.amount}>
               <Sign tone="spend" plus={false} size={18} />
-              <Text style={styles.totalWords} tabular testID="day-spent-total">
+              <Text style={[styles.totalWords, themed.totalWords]} tabular testID="day-spent-total">
                 {formatValue(day.spent, "rmShort", scope.currency)}
               </Text>
             </View>
           </View>
         </View>
       ) : hasCome && day.spent > 0 ? (
-        <View style={styles.card}>
+        <View style={[styles.card, themed.card]}>
           <Pressable
             accessibilityRole="button"
             accessibilityState={spent ? { expanded: spentOpen } : undefined}
@@ -549,20 +564,20 @@ function DayList({ node, day, scope }: BlockProps & { day: Day; scope: BindScope
             style={styles.head}
             testID="day-spent"
           >
-            <Text style={styles.words}>{String(node.spentLabel ?? "")}</Text>
+            <Text style={[styles.words, themed.words]}>{String(node.spentLabel ?? "")}</Text>
             <View style={styles.right}>
               <View style={styles.amount}>
                 <Sign tone="spend" plus={false} size={18} />
-                <Text style={styles.words} tabular>
+                <Text style={[styles.words, themed.words]} tabular>
                   {formatValue(day.spent, "rmShort", scope.currency)}
                 </Text>
               </View>
               {spent ? (
                 <View style={spentOpen ? styles.flipped : null}>
-                  <ChevronDownGlyph color={COLORS.ink3} />
+                  <ChevronDownGlyph color={t.ink.ink3} />
                 </View>
               ) : (
-                <ChevronRightGlyph size={18} color={COLORS.ink3} />
+                <ChevronRightGlyph size={18} color={t.ink.ink3} />
               )}
             </View>
           </Pressable>
@@ -570,7 +585,7 @@ function DayList({ node, day, scope }: BlockProps & { day: Day; scope: BindScope
         </View>
       ) : null}
       {hasCome && day.spent <= 0 && empty ? (
-        <Text style={styles.quiet} testID="day-nothing">
+        <Text style={[styles.quiet, themed.quiet]} testID="day-nothing">
           {day.when === "today" ? `${empty} yet` : empty}
         </Text>
       ) : null}
@@ -580,7 +595,7 @@ function DayList({ node, day, scope }: BlockProps & { day: Day; scope: BindScope
 
 const styles = StyleSheet.create({
   list: { ...UNDER_GRID, gap: 6 },
-  card: { backgroundColor: COLORS.bg, borderRadius: 12, borderCurve: "continuous" },
+  card: { borderRadius: 12, borderCurve: "continuous" },
   head: {
     flexDirection: "row",
     alignItems: "center",
@@ -590,9 +605,9 @@ const styles = StyleSheet.create({
     paddingLeft: 14,
     paddingRight: 10,
   },
-  name: { flexShrink: 1, fontFamily: FONTS.regular, fontSize: 16, lineHeight: 22, color: COLORS.ink },
-  small: { fontFamily: FONTS.regular, fontSize: 14, color: SECONDARY_TEXT },
-  words: { fontFamily: FONTS.regular, fontSize: 16, lineHeight: 22, color: COLORS.ink },
+  name: { flexShrink: 1, fontFamily: FONTS.regular, fontSize: 16, lineHeight: 22 },
+  small: { fontFamily: FONTS.regular, fontSize: 14 },
+  words: { fontFamily: FONTS.regular, fontSize: 16, lineHeight: 22 },
   right: { flexDirection: "row", alignItems: "center", gap: 4, flexShrink: 0 },
   amount: { flexDirection: "row", alignItems: "center", gap: 6 },
   flipped: { transform: [{ rotate: "180deg" }] },
@@ -602,12 +617,11 @@ const styles = StyleSheet.create({
     paddingTop: 8,
     paddingBottom: 12,
     borderTopWidth: 1,
-    borderTopColor: COLORS.line,
   },
   detail: { flexDirection: "row", justifyContent: "space-between", gap: 12 },
-  detailName: { fontFamily: FONTS.regular, fontSize: 15, lineHeight: 20, color: SECONDARY_TEXT },
-  detailValue: { fontFamily: FONTS.regular, fontSize: 15, lineHeight: 20, color: COLORS.ink },
-  quiet: { fontFamily: FONTS.regular, fontSize: 14, lineHeight: 18, color: SECONDARY_TEXT },
+  detailName: { fontFamily: FONTS.regular, fontSize: 15, lineHeight: 20 },
+  detailValue: { fontFamily: FONTS.regular, fontSize: 15, lineHeight: 20 },
+  quiet: { fontFamily: FONTS.regular, fontSize: 14, lineHeight: 18 },
   dayHead: {
     flexDirection: "row",
     alignItems: "baseline",
@@ -616,14 +630,13 @@ const styles = StyleSheet.create({
     paddingHorizontal: 2,
     paddingBottom: 4,
   },
-  dayDate: { fontFamily: FONTS.semibold, fontSize: 18, lineHeight: 24, color: COLORS.ink },
-  dayWords: { fontFamily: FONTS.regular, fontSize: 14, lineHeight: 18, color: SECONDARY_TEXT },
+  dayDate: { fontFamily: FONTS.semibold, fontSize: 18, lineHeight: 24 },
+  dayWords: { fontFamily: FONTS.regular, fontSize: 14, lineHeight: 18 },
   bought: {
     marginHorizontal: 14,
     paddingTop: 2,
     paddingBottom: 6,
     borderTopWidth: 1,
-    borderTopColor: COLORS.line,
   },
   // `.spent-all`: listed whole, 4 under the card's top, no rule over them; the total's rule under them.
   boughtAll: { paddingTop: 4, paddingBottom: 0, borderTopWidth: 0 },
@@ -637,19 +650,44 @@ const styles = StyleSheet.create({
     marginHorizontal: 14,
     paddingVertical: 12,
     borderTopWidth: 1,
-    borderTopColor: COLORS.line,
   },
-  totalWords: { fontFamily: FONTS.semibold, fontSize: 15, lineHeight: 20, color: COLORS.ink },
-  boughtLine: { borderBottomWidth: 1, borderBottomColor: COLORS.line },
+  totalWords: { fontFamily: FONTS.semibold, fontSize: 15, lineHeight: 20 },
+  boughtLine: { borderBottomWidth: 1 },
   // `.spent-rows .sr-more`: a commitment's details under its row, 14/18, the next row's rule under them.
   rowMore: { gap: 4, paddingTop: 2, paddingBottom: 10 },
-  rowMoreName: { fontFamily: FONTS.regular, fontSize: 14, lineHeight: 18, color: SECONDARY_TEXT },
-  rowMoreValue: { fontFamily: FONTS.regular, fontSize: 14, lineHeight: 18, color: COLORS.ink },
-  pressed: { backgroundColor: COLORS.surface },
-  boughtTitle: { flexShrink: 1, fontFamily: FONTS.regular, fontSize: 15, lineHeight: 20, color: COLORS.ink },
-  boughtSub: { fontFamily: FONTS.regular, fontSize: 13, color: SECONDARY_TEXT },
-  boughtWords: { fontFamily: FONTS.regular, fontSize: 15, lineHeight: 20, color: COLORS.ink },
+  rowMoreName: { fontFamily: FONTS.regular, fontSize: 14, lineHeight: 18 },
+  rowMoreValue: { fontFamily: FONTS.regular, fontSize: 14, lineHeight: 18 },
+  boughtTitle: { flexShrink: 1, fontFamily: FONTS.regular, fontSize: 15, lineHeight: 20 },
+  boughtSub: { fontFamily: FONTS.regular, fontSize: 13 },
+  boughtWords: { fontFamily: FONTS.regular, fontSize: 15, lineHeight: 20 },
   // A sheet row's details (`.spent-rows .sr-more`, round 63: indented, no line between): 16 in, 2 apart, 12 under,
   // 15/20; the next row's hairline under them.
   sheetMore: { gap: 2, paddingLeft: 16, paddingBottom: 12 },
 });
+
+// Colour only, one set per scheme (useThemedStyles).
+const makeThemed = (t: ThemeLook) =>
+  StyleSheet.create({
+    card: { backgroundColor: t.ink.bg },
+    name: { color: t.ink.ink },
+    small: { color: t.secondaryText },
+    words: { color: t.ink.ink },
+    more: { borderTopColor: t.ink.line },
+    detailName: { color: t.secondaryText },
+    detailValue: { color: t.ink.ink },
+    quiet: { color: t.secondaryText },
+    dayDate: { color: t.ink.ink },
+    dayWords: { color: t.secondaryText },
+    bought: { borderTopColor: t.ink.line },
+    total: { borderTopColor: t.ink.line },
+    // UNDER_GRID's rule over what's under the grid.
+    list: { borderTopColor: t.ink.line },
+    totalWords: { color: t.ink.ink },
+    boughtLine: { borderBottomColor: t.ink.line },
+    rowMoreName: { color: t.secondaryText },
+    rowMoreValue: { color: t.ink.ink },
+    pressed: { backgroundColor: t.ink.surface },
+    boughtTitle: { color: t.ink.ink },
+    boughtSub: { color: t.secondaryText },
+    boughtWords: { color: t.ink.ink },
+  });

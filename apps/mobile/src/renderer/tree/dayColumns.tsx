@@ -26,14 +26,14 @@ import { formatValue, plainText, resolve, valueOf } from "@storelah/shared/block
 import { dayMonth } from "@storelah/shared/money/ymd";
 
 import { Text } from "@/ui/Text";
-import { COLORS, DAY_FAINT, FONTS, SECONDARY_TEXT, useLook, useSchemed } from "@/ui/tokens";
+import { DAY_FAINT, FONTS, useLookInk, useSchemed, useTheme, useThemedStyles, type ThemeLook } from "@/ui/tokens";
 
 import { SCROLL_SETTLE_MS } from "./actions";
 import { useGlance } from "../glance";
 import { useBound, useStateValue, type BlockProps } from "./bind";
 import { weekdayDate, type Day, type DayItem } from "./days";
 import { CloseGlyph } from "./icons";
-import { DOTTED } from "./look";
+import { useCardText } from "./look";
 import { useTip } from "./Tip";
 
 const CHART_HEIGHT = 110;
@@ -131,6 +131,7 @@ function Column({
   last: boolean;
   scale: readonly string[];
 }) {
+  const themed = useThemedStyles(makeThemed);
   if (day.when === "later") {
     // A day to come: last month's same day where it spent something; else nothing at all, or revision 1's stub.
     if (last)
@@ -141,7 +142,7 @@ function Column({
       );
     return (
       <View style={styles.column}>
-        <View style={[styles.bar, styles.later]} />
+        <View style={[styles.bar, styles.later, themed.later]} />
       </View>
     );
   }
@@ -187,12 +188,13 @@ function KeyMark({ kind, color, faint }: { kind: keyof Key; color: string; faint
 
 /** Spent, Last month, Plan a day and Commitment under the chart, each only where the chart shows it. */
 function ChartKey({ words, show, color, faint }: { words: Key; show: (keyof Key)[]; color: string; faint: string }) {
+  const themed = useThemedStyles(makeThemed);
   return (
     <View style={styles.legend} testID="day-key">
       {show.map((kind) => (
         <View key={kind} style={styles.legendItem} testID={`day-key-${kind}`}>
           <KeyMark kind={kind} color={color} faint={faint} />
-          <Text style={styles.legendWords}>{words[kind]}</Text>
+          <Text style={[styles.legendWords, themed.legendWords]}>{words[kind]}</Text>
         </View>
       ))}
     </View>
@@ -241,12 +243,17 @@ function CommitDots({ days, currency }: { days: readonly Day[]; currency?: strin
 }
 
 export function DayColumnsBlock({ node }: BlockProps) {
+  const themed = useThemedStyles(makeThemed);
   const scope = useBound(node);
   const [stored, setPick] = useStateValue(node.pick as string | undefined);
   // A pick belongs to the app page's chart: Home's keeps to its one month (`poc.html` dayChart's `paged`).
   const pick = useGlance() ? null : stored;
   const showTip = useTip();
-  const { scale } = useLook();
+  // The chart's scale in the scheme: the bars in `--c-spent` (its second step), the day picked in `--b1`, which turns
+  // light in dark so it still stands out from the rest.
+  const { scale } = useLookInk();
+  const t = useTheme();
+  const cardText = useCardText();
   const faint = useSchemed(DAY_FAINT);
   const chart = useRef<View>(null);
   const label = useRef<View>(null);
@@ -294,7 +301,7 @@ export function DayColumnsBlock({ node }: BlockProps) {
   if (picked) {
     caption = (
       <>
-        <Text style={styles.pickedHead} tabular testID="day-picked">
+        <Text style={[styles.pickedHead, themed.pickedHead]} tabular testID="day-picked">
           {`${weekdayDate(picked.date)} · ${formatValue(picked.spent, "rmShort", scope.currency)}`}
         </Text>
         <Pressable
@@ -302,16 +309,16 @@ export function DayColumnsBlock({ node }: BlockProps) {
           accessibilityLabel="Clear the day"
           onPress={() => setPick(null)}
           hitSlop={10}
-          style={styles.clear}
+          style={[styles.clear, themed.clear]}
           testID="day-clear"
         >
-          <CloseGlyph color={COLORS.ink3} />
+          <CloseGlyph color={t.ink.ink3} />
         </Pressable>
       </>
     );
   } else {
     const text = (future && node.futureCaption) || (past && node.pastCaption) || node.caption;
-    caption = <Text style={styles.caption}>{plainText(String(text), scope)}</Text>;
+    caption = <Text style={[styles.caption, themed.caption]}>{plainText(String(text), scope)}</Text>;
   }
 
   return (
@@ -361,7 +368,7 @@ export function DayColumnsBlock({ node }: BlockProps) {
                   y1="1"
                   x2="100%"
                   y2="1"
-                  stroke={COLORS.ink2}
+                  stroke={t.ink.ink2}
                   strokeWidth={1.5}
                   strokeDasharray="0.01 3"
                   strokeLinecap="round"
@@ -373,10 +380,10 @@ export function DayColumnsBlock({ node }: BlockProps) {
               collapsable={false}
               accessibilityRole="button"
               onPress={() => tips.line && showTip(plainText(tips.line, scope), label.current)}
-              style={styles.lineLabel}
+              style={[styles.lineLabel, themed.lineLabel]}
               testID={`${node.id}-line`}
             >
-              <Text style={[styles.lineWords, DOTTED]} tabular>
+              <Text style={[styles.lineWords, themed.lineWords, cardText.dotted]} tabular>
                 {formatValue(line, "rm", scope.currency)}
               </Text>
             </Pressable>
@@ -385,13 +392,15 @@ export function DayColumnsBlock({ node }: BlockProps) {
       </View>
       {node.commits === true ? <CommitDots days={days} currency={scope.currency} /> : null}
       <View style={styles.axis}>
-        <Text style={styles.axisWords}>
+        <Text style={[styles.axisWords, themed.axisWords]}>
           {first && !(current && todayShare < AXIS_ROOM.start) ? dayMonth(first) : ""}
         </Text>
         {current ? (
-          <Text style={[styles.axisWords, styles.todayWord, { left: `${todayShare * 100}%` }]}>Today</Text>
+          <Text style={[styles.axisWords, styles.todayWord, themed.todayWord, { left: `${todayShare * 100}%` }]}>
+            Today
+          </Text>
         ) : null}
-        <Text style={styles.axisWords}>
+        <Text style={[styles.axisWords, themed.axisWords]}>
           {current ? (todayShare > AXIS_ROOM.end ? "" : "Payday") : final ? dayMonth(final) : ""}
         </Text>
       </View>
@@ -404,15 +413,14 @@ const styles = StyleSheet.create({
   box: { marginTop: 16 },
   // `.dcap`: 14/20 (round 60), at least 24 high, 6 over the chart.
   head: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", minHeight: 24, marginBottom: 6 },
-  caption: { fontFamily: FONTS.regular, fontSize: 14, lineHeight: 20, color: SECONDARY_TEXT },
-  pickedHead: { fontFamily: FONTS.medium, fontSize: 14, lineHeight: 20, color: COLORS.ink },
+  caption: { fontFamily: FONTS.regular, fontSize: 14, lineHeight: 20 },
+  pickedHead: { fontFamily: FONTS.medium, fontSize: 14, lineHeight: 20 },
   clear: {
     width: 24,
     height: 24,
     borderRadius: 12,
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: COLORS.bg,
   },
   chart: { height: CHART_HEIGHT },
   columns: { flex: 1, flexDirection: "row", alignItems: "flex-end", gap: COLUMN_GAP },
@@ -426,7 +434,7 @@ const styles = StyleSheet.create({
   },
   hatched: { overflow: "hidden", borderWidth: 1 },
   fill: { flex: 1 },
-  later: { height: 2, backgroundColor: COLORS.lineStrong },
+  later: { height: 2 },
   picked: { transformOrigin: "50% 100%" },
   // `.fc-pl`: across the chart, over the bars, 1.5 dotted in the ink grey.
   plan: { position: "absolute", left: 0, right: 0, height: 2, marginBottom: -1 },
@@ -436,7 +444,7 @@ const styles = StyleSheet.create({
   // `.dleg.fleg`: 8 under the axis, 14 across and 4 down between its items, 6 between a mark and its word.
   legend: { flexDirection: "row", flexWrap: "wrap", columnGap: 14, rowGap: 4, minHeight: 16, marginTop: 8 },
   legendItem: { flexDirection: "row", alignItems: "center", gap: 6 },
-  legendWords: { fontFamily: FONTS.regular, fontSize: 13, lineHeight: 16, color: SECONDARY_TEXT },
+  legendWords: { fontFamily: FONTS.regular, fontSize: 13, lineHeight: 16 },
   swatch: { width: 9, height: 9, borderRadius: 2, overflow: "hidden" },
   keyDot: { width: 5, height: 5, borderRadius: 2.5 },
   line: { position: "absolute", left: 0, right: 0, height: 0 },
@@ -447,16 +455,28 @@ const styles = StyleSheet.create({
     bottom: 3,
     paddingHorizontal: 3,
     borderRadius: 4,
-    backgroundColor: COLORS.surface,
   },
-  lineWords: { fontFamily: FONTS.semibold, fontSize: 12, lineHeight: 14, color: COLORS.ink2 },
+  lineWords: { fontFamily: FONTS.semibold, fontSize: 12, lineHeight: 14 },
   axis: { flexDirection: "row", justifyContent: "space-between", marginTop: 6 },
-  axisWords: { fontFamily: FONTS.regular, fontSize: 12, lineHeight: 14, color: SECONDARY_TEXT },
+  axisWords: { fontFamily: FONTS.regular, fontSize: 12, lineHeight: 14 },
   todayWord: {
     position: "absolute",
     top: 0,
     fontFamily: FONTS.medium,
-    color: COLORS.ink,
     transform: [{ translateX: "-50%" }],
   },
 });
+
+// Colour only, one set per scheme (useThemedStyles).
+const makeThemed = (t: ThemeLook) =>
+  StyleSheet.create({
+    caption: { color: t.secondaryText },
+    pickedHead: { color: t.ink.ink },
+    clear: { backgroundColor: t.ink.bg },
+    later: { backgroundColor: t.ink.lineStrong },
+    legendWords: { color: t.secondaryText },
+    lineLabel: { backgroundColor: t.ink.surface },
+    lineWords: { color: t.ink.ink2 },
+    axisWords: { color: t.secondaryText },
+    todayWord: { color: t.ink.ink },
+  });

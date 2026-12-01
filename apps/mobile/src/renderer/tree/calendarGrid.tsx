@@ -11,7 +11,7 @@
 import { Pressable, StyleSheet, View } from "react-native";
 
 import { Text } from "@/ui/Text";
-import { COLORS, FONTS, SECONDARY_TEXT, type CalendarStep } from "@/ui/tokens";
+import { FONTS, useTheme, useThemedStyles, type CalendarStep, type ThemeLook } from "@/ui/tokens";
 import { Underline } from "@/ui/Underline";
 
 const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
@@ -24,10 +24,11 @@ const TODAY_LINE = { thickness: 2, offset: 4 } as const;
 
 /** "Mon" to "Sun", 500 12/16 in the quiet grey, 16 under the head, 8 over the grid (`.cal-wd`). */
 export function WeekdayRow() {
+  const themed = useThemedStyles(makeThemed);
   return (
     <View style={styles.weekdays} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
       {WEEKDAYS.map((w) => (
-        <Text key={w} style={styles.weekday}>
+        <Text key={w} style={[styles.weekday, themed.quiet]}>
           {w}
         </Text>
       ))}
@@ -50,7 +51,8 @@ export type CellSpec = {
 
 function DateCell({ cell }: { cell: CellSpec }) {
   const { fill } = cell;
-  const ink = fill ? fill.ink : cell.later ? SECONDARY_TEXT : COLORS.ink;
+  const t = useTheme();
+  const ink = fill ? fill.ink : cell.later ? t.secondaryText : t.ink.ink;
   const number = (
     <Text style={[styles.date, { color: ink, fontFamily: cell.today ? FONTS.semibold : FONTS.medium }]} tabular>
       {Number(cell.date.slice(8, 10))}
@@ -131,6 +133,7 @@ export function CalendarKey({
   ring: string;
   testID: string;
 }) {
+  const themed = useThemedStyles(makeThemed);
   return (
     <View
       style={styles.key}
@@ -138,7 +141,7 @@ export function CalendarKey({
       accessibilityLabel={`${lead ? `${lead} ` : ""}${items.map((k) => k.label).join(", ")}`}
       testID={testID}
     >
-      {lead ? <Text style={styles.keyWord}>{lead}</Text> : null}
+      {lead ? <Text style={[styles.keyWord, themed.quiet]}>{lead}</Text> : null}
       {items.map((k) => (
         <View key={k.label} style={styles.keyItem}>
           {k.swatch ? (
@@ -148,7 +151,7 @@ export function CalendarKey({
           ) : k.dot ? (
             <View style={[styles.dot, { backgroundColor: k.dot }]} />
           ) : null}
-          <Text style={styles.keyWord}>{k.label}</Text>
+          <Text style={[styles.keyWord, themed.quiet]}>{k.label}</Text>
         </View>
       ))}
     </View>
@@ -163,7 +166,6 @@ const styles = StyleSheet.create({
     fontFamily: FONTS.medium,
     fontSize: 12,
     lineHeight: 16,
-    color: SECONDARY_TEXT,
   },
   grid: { rowGap: CELL.gap },
   week: { flexDirection: "row", columnGap: CELL.gap },
@@ -182,7 +184,10 @@ const styles = StyleSheet.create({
   dot: { width: CELL.dot, height: CELL.dot, borderRadius: CELL.dot / 2 },
   key: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", columnGap: 12, rowGap: 4, marginTop: 12 },
   keyItem: { flexDirection: "row", alignItems: "center", gap: 6 },
-  keyWord: { fontFamily: FONTS.regular, fontSize: 12, lineHeight: 16, color: SECONDARY_TEXT },
+  keyWord: { fontFamily: FONTS.regular, fontSize: 12, lineHeight: 16 },
   swatch: { width: 10, height: 10, borderRadius: 3, overflow: "hidden" },
   swatchRing: { position: "absolute", left: 0, right: 0, top: 0, bottom: 0, borderRadius: 3, borderWidth: 1 },
 });
+
+// Colour only, one set per scheme (useThemedStyles): the weekdays and the key in the quiet grey (`--ink-3`).
+const makeThemed = (t: ThemeLook) => StyleSheet.create({ quiet: { color: t.secondaryText } });
