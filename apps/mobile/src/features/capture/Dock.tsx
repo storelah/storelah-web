@@ -289,8 +289,8 @@ const BREATH_RING = 7;
 /**
  * The mic, the dock's round button beside the tabs' capsule (board v92 .orb and its pointer handlers): one touch, the
  * microphone opening as it lands, a tap or a hold by the time it lifts (store/dock.ts). VoiceOver's activate is a whole
- * tap. At rest its round glass with the blue microphone; recording after a tap, the blue disc with the stop square;
- * held, the blue disc with the microphone in white (round 68).
+ * tap. At rest its round glass with the microphone in the dock's ink (round 81); recording after a tap, the blue disc
+ * with the stop square; held, the blue disc with the microphone in white (round 68).
  */
 export function DockOrb() {
   const { phase, voice, disabled, run } = useDock();

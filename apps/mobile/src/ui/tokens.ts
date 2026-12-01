@@ -390,12 +390,12 @@ export function useSchemed<T>(look: Schemed<T>): T {
 /**
  * The dock (board v92, rounds 68 and 71: .dbar, .dpill, .tb, .orb): two white round pieces with a glass rim, a capsule
  * holding Apps and the bell straight on it with no tile (the tab in front filled in `on`, the other an outline in
- * `icon`), and the round mic beside it (MIC). The board ends on React Bits' Glass Surface with a white frost of .6
- * (round 71: "I was expecting white rounded button well padded"), so each piece reads as a white button and only its
- * rim shows the glass. `frost`: that white over the system's glass (Liquid Glass's tint) or over the blur (`blur`, the
- * iOS material) where there is no Liquid Glass; `solid`: the piece under Reduce Transparency and on Android; `rim`: the
- * inner light rim and edge drawn where the system draws none (the component's fallback, round 70's `.gs-frost`); `ring`
- * keeps the bell's red dot apart from the white under it.
+ * `icon`), and the round mic beside it (MIC), its microphone at rest in `on` too (round 81). The board ends on React
+ * Bits' Glass Surface with a white frost of .6 (round 71: "I was expecting white rounded button well padded"), so each
+ * piece reads as a white button and only its rim shows the glass. `frost`: that white over the system's glass (Liquid
+ * Glass's tint) or over the blur (`blur`, the iOS material) where there is no Liquid Glass; `solid`: the piece under
+ * Reduce Transparency and on Android; `rim`: the inner light rim and edge drawn where the system draws none (the
+ * component's fallback, round 70's `.gs-frost`); `ring` keeps the bell's red dot apart from the white under it.
  */
 export const DOCK: Schemed<{
   blur: "systemChromeMaterialLight" | "systemChromeMaterialDark";
@@ -437,12 +437,12 @@ export const DOCK: Schemed<{
 export const DOCK_SHADOW =
   "0 4px 16px rgba(17, 17, 26, 0.05), 0 8px 24px rgba(17, 17, 26, 0.05), 0 16px 56px rgba(17, 17, 26, 0.05)";
 /**
- * The mic (board v92, round 68): Phosphor's Microphone in brand blue on its round glass at rest (`glyph`); recording or
- * held, the circle fills brand blue (`disc`) with its mark in white (`ink`): the stop square after a tap, the microphone
- * while held (`.dock:is(.rec, .hold) .orb { background: var(--brand); color: var(--on-brand) }`).
+ * The mic (board v92, round 68): recording or held, the circle fills brand blue (`disc`) with its mark in white (`ink`):
+ * the stop square after a tap, the microphone while held (`.dock:is(.rec, .hold) .orb { background: var(--brand); color:
+ * var(--on-brand) }`). At rest its microphone is in the dock's ink, as the bell in front (DOCK `on`; board v110, round
+ * 81: `.orb { color: var(--dock-on) }`).
  */
 export const MIC = {
-  glyph: COLORS.brand,
   disc: COLORS.brand,
   ink: "#ffffff",
   /** The ring the mic breathes while it listens (`@keyframes micpulse`): ink, 0.1 at rest to 0.06 at its widest. */
