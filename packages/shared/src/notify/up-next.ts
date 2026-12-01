@@ -131,13 +131,14 @@ export function moneyItems({ appSlug, appName, now, currency }: UpNextMoney): Up
     const left = `${rmShort(now.limit - spent)} left`;
     out.push(item("near", "Close to today's limit", `${left} today`, { title: "Close to today's limit", right: left }));
   }
-  // Today's limit under the plan's rate, in whole ringgit as she reads them: the pay month is running over plan.
+  // Today's limit under the plan's rate, in whole ringgit as she reads them, as the board writes every rate a day ("RM 22
+  // a day"): the pay month is running over plan.
   if (!now.onTrack) {
     out.push(
       item(
         "plan",
         `${rmWhole(now.overPlan)} over plan so far`,
-        `Now ${rmShort(Math.max(0, now.limit))} a day`,
+        `Now ${rmWhole(Math.max(0, now.limit))} a day`,
         { title: "Over plan so far", right: rmWhole(now.overPlan) },
         false,
         "Plan",
