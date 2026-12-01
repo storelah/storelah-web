@@ -50,18 +50,19 @@ which swipes left for Later and Done, with Undo. It holds reminders only, nothin
 _Avoid_: Inbox, activity, Past
 
 **Timeline**:
-How Notifications lays out its cards: one date after another, each with its Date node and a short line down to its
-last card.
+How Notifications lays out its cards: one date after another, each with its Date node and a thin line down to the
+next date, which ends on a small dot where it stops.
 _Avoid_: Tree, feed
 
 **Date node**:
-A date's mark on the Timeline: its weekday in small caps over a round day number, with a month row where the month
-changes.
+A date's mark on the Timeline: its weekday ("Mon") small and grey over the day's number in bold, with a month row
+where the month changes.
 _Avoid_: Stop, dot, header
 
 **Day in focus**:
-The day a screen is about: today, or the day picked. It is drawn the same everywhere, as a soft Storelah blue disc
-behind its number. Today, while another day is picked, is a soft grey disc.
+The day a screen is about: today, or the day picked. On the Timeline its Date node sits on an ink tile; in To-do's
+week the picked day is a grey disc and today its underlined number; the calendars mark only today, its number
+underlined. Never an accent colour.
 _Avoid_: Selected day, highlight, ring
 
 **Pick a day**:
@@ -97,7 +98,7 @@ _Avoid_: Add an app, new app
 
 **Recently added**:
 The one list on the Shelf of every app's newest entries, newest first: the title and its value, then the app and how
-long ago ("To-do · 10 minutes ago"), with no badge. A tap opens the row's Preview.
+long ago, as the app's badge and a timer ("10 minutes ago"). A tap opens the row's Preview.
 _Avoid_: Feed, activity, history
 
 **Preview**:
