@@ -91,3 +91,27 @@ test("the card works toward a checkpoint from the capture's real steps, and is p
   assert.equal(cardStage({ state: "failed", stage: "understanding" }), 1);
   assert.equal(cardStage({ state: "failed", stage: "routed" }), 2);
 });
+
+test("a spoken change, a refused one, one aimed at a locked number and words that fit no app (round 76, v99)", () => {
+  const changed = { recordId: "r1", name: "Chicken rice", collectionId: "c1", table: "Expenses", app: "Expenses", appSlug: "expenses", before: { amount: 12 }, after: { amount: 15 } };
+  assert.equal(captureOutcome({ status: "saved", decision: { changed: { ...changed, applied: true } } }), "changed");
+  assert.equal(captureOutcome({ status: "failed", decision: { changed: { ...changed, applied: false } } }), "change_locked");
+  assert.equal(captureOutcome({ status: "failed", decision: { changeRefused: { reason: "notFound" } } }), "change_refused");
+  assert.equal(captureOutcome({ status: "failed", decision: { noPlace: true } }), "no_place");
+  // A saved entry, or a held one, is never "changed" without the change applied.
+  assert.equal(captureOutcome({ status: "saved", decision: { changed: { ...changed, applied: false } } }), null);
+  assert.equal(captureOutcome({ status: "needs_confirmation", decision: { noPlace: true } }), null);
+  const card = (capture: Record<string, unknown>) => ({ result: { capture } }) as unknown as Parameters<typeof unsavedOf>[0];
+  assert.deepEqual(unsavedOf(card({ status: "failed", decision: { changeRefused: { reason: "notFound" } } })), {
+    state: "refused",
+    text: "Couldn't find what to change. Open it and change it there.",
+  });
+  // The table's own rule: its words, as the server said them.
+  assert.deepEqual(unsavedOf(card({ status: "failed", decision: { changeRefused: { reason: "policy" } }, error: "Change it with Change your numbers." })), {
+    state: "refused",
+    text: "Change it with Change your numbers.",
+  });
+  assert.deepEqual(unsavedOf(card({ status: "failed", decision: { changed: { ...changed, applied: false } } })), { state: "refused", text: "Nothing changed yet. Check it and confirm." });
+  // Fits no app waits on the person ("Where should this go?"): never drawn as a failure.
+  assert.deepEqual(unsavedOf(card({ status: "failed", decision: { noPlace: true } })), { state: "needs", text: "Fits no app" });
+});

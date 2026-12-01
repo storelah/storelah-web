@@ -230,3 +230,40 @@ test("Edit spend's Category is one row under its label: its pull-down ticks Food
     data: { item: "Roti", amount: 32, category: "transport" },
   });
 });
+
+test("the add form filled with a whole spoken sentence keeps all of it, and Save says it runs past What's limit", async () => {
+  draw("e1");
+  const said = "Blood pressure 120 over 80 this morning";
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } });
+  client.setQueryData(qk.app(SLUG), bundle);
+  screen.unmount();
+  render(
+    <SafeAreaProvider
+      initialMetrics={{
+        frame: { x: 0, y: 0, width: 402, height: 874 },
+        insets: { top: 62, bottom: 34, left: 0, right: 0 },
+      }}
+    >
+      <QueryClientProvider client={client}>
+        <EntryDrawer
+          bundle={bundle}
+          table="expenses"
+          target={{ kind: "add", preset: { item: said } }}
+          onClose={() => {}}
+        />
+      </QueryClientProvider>
+    </SafeAreaProvider>,
+  );
+  // Never cut: the field holds the whole sentence (its limit is never shorter than what it was filled with).
+  expect(screen.getByTestId("row-item").props.value).toBe(said);
+  expect(screen.getByTestId("row-item").props.maxLength).toBe(said.length);
+  fireEvent.changeText(screen.getByTestId("row-amount"), "12");
+  const posted = jest.fn();
+  const read = mockApiFetch.getMockImplementation()!;
+  mockApiFetch.mockImplementation(async (path: string, init?: RequestInit) =>
+    init?.method === "POST" ? posted(path) : read(path),
+  );
+  fireEvent.press(screen.getByTestId("row-save"));
+  expect(screen.getByTestId("row-hint")).toHaveTextContent("Keep it to 32 characters.");
+  expect(posted).not.toHaveBeenCalled();
+});

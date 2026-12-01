@@ -524,3 +524,13 @@ export const requestOfWorks: [
   Same<QueryOf<"appData">, { f?: string[] }>,
   Same<QueryOf<"me">, undefined>,
 ] = [true, true, true, true, true, true];
+
+test("a capture may carry the entry it changes, and its view the change made (round 76)", () => {
+  assert.ok(Value.Check(CONTRACTS.capture.request, { text: "make it 15", recordId: "5b0d3c1e-7a3f-4d55-9c1b-2f6e8a9b0c11" }));
+  const view = {
+    capture: { id: "c1", kind: "voice", transcript: "make it 15", status: "saved", stage: null, collectionId: null, recordIds: [], error: null, appId: null, updatedAt: "2026-12-01T00:00:00.000Z", createdAt: "2026-12-01T00:00:00.000Z" },
+    outcome: "changed",
+    changed: { recordId: "r1", name: "Chicken rice", collectionId: "t1", table: "Expenses", app: "Expenses", appSlug: "expenses", before: { amount: 12 }, after: { amount: 15 }, applied: true },
+  };
+  assert.ok(Value.Check(CONTRACTS.captureGet.response, view));
+});
