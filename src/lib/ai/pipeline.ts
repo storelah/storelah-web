@@ -1413,6 +1413,7 @@ function dryRun(input: CaptureInput, v: typeof t.captures.$inferInsert): t.Captu
     clientKey: null,
     appId: input.appId ?? null,
     recordId: input.recordId ?? null,
+    mayChange: input.mayChange ?? false,
     recordedAt: null,
     userId: null,
     attempts: 0,
