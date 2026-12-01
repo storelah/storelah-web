@@ -49,9 +49,9 @@ export function WhereSheet({ words, onClose }: { words: string; onClose: () => v
       }),
     [list.data],
   );
+  // Other words that fit no app (a later capture, the sheet still up) draw it afresh (CaptureEndings keys it by them):
+  // the choice again, never the last pick's form.
   const [picked, setPicked] = useState<{ slug: string; table: string } | null>(null);
-  // Other words that fit no app (a later capture, the sheet still up): the choice again, never the last pick's form.
-  useEffect(() => setPicked(null), [words]);
   const notSaved = () => {
     say(NOT_SAVED);
     onClose();

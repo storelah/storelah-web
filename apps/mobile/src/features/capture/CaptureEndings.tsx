@@ -126,7 +126,8 @@ export function CaptureEndings({
 
   return (
     <>
-      {where !== null ? <WhereSheet words={where} onClose={() => set({ where: null })} /> : null}
+      {/* Keyed by its words: a later capture's words open it afresh, on the choice. */}
+      {where !== null ? <WhereSheet key={where} words={where} onClose={() => set({ where: null })} /> : null}
       {opened ? <ChangedPreview change={opened} onClose={() => set({ opened: null })} /> : null}
       {locked ? <LockedChange change={locked.change} heard={locked.heard} onDone={() => set({ locked: null })} /> : null}
     </>
