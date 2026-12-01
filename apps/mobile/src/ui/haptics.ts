@@ -1,5 +1,6 @@
 // Haptics (04-DESIGN-SYSTEM.md, "Haptics"): one per user action, in the same frame as the visual, never the only
-// feedback. `setHapticsMuted(true)` silences all of them, e.g. for the length of a LiveKit session.
+// feedback. `setHapticsMuted(true)` silences all of them while something needs the phone still (nothing does since the
+// Voice screen went).
 import * as Haptics from "expo-haptics";
 import { useEffect, useRef } from "react";
 

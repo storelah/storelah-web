@@ -13,6 +13,7 @@ import { ApiFailure } from "@/lib/api/client";
 import { LIFECYCLE_MUTATION_DEFAULTS, LIFECYCLE_QUERY_DEFAULTS, listenForAppLifecycle } from "@/lib/api/lifecycle";
 import { MAX_AGE_MS, usePersistedQueryCache } from "@/lib/api/persister";
 import { SessionProvider } from "@/lib/auth/session";
+import { dropRetiredKeys } from "@/lib/kv";
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
 
@@ -25,6 +26,9 @@ const FONTS = {
   "GeistMono-Regular": require("../assets/fonts/GeistMono-Regular.ttf"),
   "GeistMono-Medium": require("../assets/fonts/GeistMono-Medium.ttf"),
 };
+
+// Settings an older build kept that nothing reads any more (lib/kv.ts).
+dropRetiredKeys();
 
 // Coming back to the app (from the background, not just "inactive") and a connection coming back refetch what is
 // mounted and stale (lib/api/lifecycle.ts): React Native has neither event TanStack Query listens for by default.
