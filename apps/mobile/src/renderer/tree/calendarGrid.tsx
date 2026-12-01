@@ -120,18 +120,22 @@ export type KeyItem = { label: string; swatch?: string; dot?: string };
 
 /**
  * The key, one line 12 under the grid, 400 12/16 in the quiet grey: its lead ("Spent of daily plan:"), then each item.
- * VoiceOver reads it as one line, "Spent of daily plan: Under half, Half to full, Over plan".
+ * VoiceOver reads it as one line, "Spent of daily plan: Under half, Half to full, Over plan". `leadAbove` puts the lead
+ * on its own line with the items under it, as the board's four-step heat key does (round 80), so a step never wraps
+ * onto a line of its own.
  */
 export function CalendarKey({
   lead,
   items,
   ring,
   testID,
+  leadAbove = false,
 }: {
   lead?: string;
   items: readonly KeyItem[];
   ring: string;
   testID: string;
+  leadAbove?: boolean;
 }) {
   const themed = useThemedStyles(makeThemed);
   return (
@@ -141,7 +145,7 @@ export function CalendarKey({
       accessibilityLabel={`${lead ? `${lead} ` : ""}${items.map((k) => k.label).join(", ")}`}
       testID={testID}
     >
-      {lead ? <Text style={[styles.keyWord, themed.quiet]}>{lead}</Text> : null}
+      {lead ? <Text style={[styles.keyWord, leadAbove && styles.keyLeadAbove, themed.quiet]}>{lead}</Text> : null}
       {items.map((k) => (
         <View key={k.label} style={styles.keyItem}>
           {k.swatch ? (
@@ -185,6 +189,7 @@ const styles = StyleSheet.create({
   key: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", columnGap: 12, rowGap: 4, marginTop: 12 },
   keyItem: { flexDirection: "row", alignItems: "center", gap: 6 },
   keyWord: { fontFamily: FONTS.regular, fontSize: 12, lineHeight: 16 },
+  keyLeadAbove: { flexBasis: "100%" },
   swatch: { width: 10, height: 10, borderRadius: 3, overflow: "hidden" },
   swatchRing: { position: "absolute", left: 0, right: 0, top: 0, bottom: 0, borderRadius: 3, borderWidth: 1 },
 });

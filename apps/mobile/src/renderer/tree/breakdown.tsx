@@ -16,6 +16,7 @@ import { Text } from "@/ui/Text";
 import {
   BREAKDOWN,
   FONTS,
+  useCategoryScale,
   useLookInk,
   useSchemed,
   useTheme,
@@ -147,6 +148,7 @@ type Shown = { row: Row; value: number; figure: string; bad: boolean; color: str
 export function BreakdownBlock({ node }: BlockProps) {
   const scope = useBound(node);
   const look = useLookInk();
+  const scale = useCategoryScale();
   const theme = useTheme();
   const own = useSchemed(BREAKDOWN);
   const tree = useThemedStyles(makeTreeLook);
@@ -165,7 +167,8 @@ export function BreakdownBlock({ node }: BlockProps) {
       : [];
   const days = typeof node.days === "string" ? ((resolve(node.days, scope) as Day[] | undefined) ?? []) : [];
   const labels = typeof node.cats === "string" ? choiceLabels(col, config, node.cats) : [];
-  const shade = (label: string) => shadeFor(label, labels, look.scale, theme.ink.ink3);
+  // The categories in Spending breakdown's shades (round 80), so the bar and the ring agree.
+  const shade = (label: string) => shadeFor(label, labels, scale, theme.ink.ink3);
   const rows = ((node.rows ?? []) as Row[]).filter((r) => r.if === undefined || holds(r.if, scope));
   const shown: Shown[] = rows.map((row) => {
     const { value: written } = row;

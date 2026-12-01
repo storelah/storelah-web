@@ -10,9 +10,15 @@
 // Later and Done (./SwipeRow.tsx): every Today card has both, a Coming up to-do Done only (Later hides an item from
 // Home's feed, which a future to-do isn't in), a commitment neither (it changes through Settings).
 //
-// The tab: Home's line always lands on Today (useNotificationsDay.showToday); otherwise the last tab stays. Pick a day
-// (app/pick-day.tsx) goes to Today for today, else to Coming up with that day's group about 118 pt from the top and in
-// the focus. A pick is this visit's: it clears as the tab is left.
+// The tab: Home's line always lands on Today (useNotificationsDay.showToday), at the top; otherwise the last tab stays.
+// Pick a day (app/pick-day.tsx) goes to Today for today, else to Coming up with that day's weekday just under the held
+// switch and in the focus. A pick is this visit's: it clears as the tab is left.
+//
+// Scrolling (board v103 `.n-seg`, `n-tab`, `n-app`): the switch is held under the bar once the large title has
+// collapsed (./HeldUnderBar.tsx), and tapping a tab or an app shows its list from the top, the large title out, as the
+// board's `view.scrollTop = 0`: the list changes in place, never at some middle of the new list. iOS rests the list
+// below the large title (its inset, the offset the list first reports); "the top" is there, not at 0, where the switch
+// and the filter would sit under the bar.
 //
 // Board v103 (rounds 75b to 79): a quiet app filter under the switch ("All", then each app that sends reminders; ./
 // AppFilter.tsx) narrows both tabs and Pick a day's dots, as a view only (Home's line still counts every reminder; it
@@ -22,7 +28,15 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useFocusEffect, useRouter } from "expo-router";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactElement } from "react";
-import { RefreshControl, ScrollView, StyleSheet, View, type LayoutChangeEvent } from "react-native";
+import {
+  Platform,
+  RefreshControl,
+  ScrollView,
+  StyleSheet,
+  useWindowDimensions,
+  View,
+  type LayoutChangeEvent,
+} from "react-native";
 import { useReducedMotion } from "react-native-reanimated";
 
 import type { ResponseOf } from "@storelah/shared/api/contracts";
@@ -61,6 +75,7 @@ import { Text } from "@/ui/Text";
 import { COLORS, FONTS, LookProvider, lookOf, useDateMark, useInk, useShelfInk } from "@/ui/tokens";
 
 import { AppFilter } from "./AppFilter";
+import { HeldTop, HeldUnderBar, useBarFoot } from "./HeldUnderBar";
 import { ReminderCard } from "./ReminderCard";
 import { anchorOf, RemindMenu } from "./RemindMenu";
 import { SwipeRow, type SwipeAction } from "./SwipeRow";
@@ -78,7 +93,7 @@ const NO_APPS: App[] = [];
  * The timeline's measures (`.n61l`): 20 pt gutters; a node column 32 wide, 18 to the cards; the weekday 10 above the
  * group, the circle 10 down; the line 2 wide from 4 under the circle; 24 between groups and around a month row; cards
  * 8 apart. The first group's weekday stands 24 under the switch, a first month row 14 (the switch's own 9 under it
- * counted in).
+ * counted in). A picked day's weekday comes to rest 4 under the held switch (the board's 118 under its 114).
  */
 export const TIMELINE = {
   gutter: 20,
@@ -94,8 +109,8 @@ export const TIMELINE = {
   cardGap: 8,
   firstDate: 34 - 9,
   firstMonth: 14 - 9,
-  /** Where a picked day's group comes to rest, from the list's top. */
-  pickedAt: 118,
+  /** How far under the held switch's foot a picked day's weekday comes to rest. */
+  pickedGap: 4,
 };
 
 /** The switch (`.n-seg`): 14 above it, 9 under it, on the page's own ground so cards pass under it. */
@@ -163,30 +178,72 @@ export function Timeline({ header, bottomInset = 0 }: { header?: ReactElement; b
     ),
   );
 
-  // ---- Scrolling: Home's line to the top, a pick to its group --------------------------------------------------------
+  // ---- Scrolling: Home's line, a tab and an app to the top, a pick to its group --------------------------------------
   const scroll = useRef<ScrollView>(null);
   const bodyY = useRef(0);
   const groupY = useRef<Record<string, number>>({});
+  // Where the list rests at its top (iOS: below the large title, the inset it reports first; Android: 0, its bar is
+  // above it) and where it is now.
+  const rest = useRef<number | null>(Platform.OS === "ios" ? null : 0);
+  const at = useRef<number | null>(null);
+  // A jump to the top made while the bar is folded can land pulled past it, as the bar unfolds (iOS moves the list by
+  // the large title's height): with no finger on the list, it is set back at its top, at most twice per jump.
+  const settle = useRef(0);
+  const finger = useRef(false);
+  const barFoot = useBarFoot();
+  const switchH = useRef(0);
+  /**
+   * Back to the top, the large title out: gliding when the list had moved no further than the title's fold and the
+   * switch (and not under Reduce Motion), at once from further down. Nothing when the list is there, or never moved.
+   */
+  const toTop = useCallback(
+    (glide: boolean) => {
+      const top = rest.current;
+      const now = at.current;
+      if (top === null || now === null || Math.abs(now - top) < 1) return;
+      const fold = Math.max(0, -top - barFoot);
+      const near = now - top <= fold + switchH.current;
+      scroll.current?.scrollTo({ y: top, animated: glide && near && !reduced });
+      at.current = top;
+      settle.current = 2;
+    },
+    [barFoot, reduced],
+  );
+  // Home's line asks while Notifications is still behind Home: the list goes to its top once it is in front again, a
+  // frame after, as a scroll made while the tab is away comes back pulled past the top.
   const topped = useRef(seen.todaySeq);
+  const wantTop = useRef(false);
   useEffect(() => {
     if (topped.current === todaySeq) return;
     topped.current = todaySeq;
-    scroll.current?.scrollTo({ y: 0, animated: false });
+    wantTop.current = true;
   }, [todaySeq]);
+  useFocusEffect(
+    useCallback(() => {
+      if (!wantTop.current) return;
+      wantTop.current = false;
+      const frame = requestAnimationFrame(() => toTop(false));
+      return () => cancelAnimationFrame(frame);
+    }, [toTop]),
+  );
   const jumped = useRef(seen.pickSeq);
   const [laidOut, setLaidOut] = useState(0);
   useEffect(() => {
     if (!picked || jumped.current === pickSeq || !items) return;
     if (picked <= today) {
       jumped.current = pickSeq;
-      scroll.current?.scrollTo({ y: 0, animated: true });
+      toTop(true);
       return;
     }
     const y = groupY.current[picked];
     if (tab !== "up" || y === undefined) return;
     jumped.current = pickSeq;
-    scroll.current?.scrollTo({ y: Math.max(0, bodyY.current + y - TIMELINE.pickedAt), animated: !reduced });
-  }, [picked, pickSeq, items, today, tab, laidOut, reduced]);
+    // Its weekday just under the held switch, never above the list's top.
+    const under = barFoot + switchH.current + TIMELINE.pickedGap + TIMELINE.weekdayUp;
+    const to = Math.max(rest.current ?? 0, bodyY.current + y - under);
+    scroll.current?.scrollTo({ y: to, animated: !reduced });
+    at.current = to;
+  }, [picked, pickSeq, items, today, tab, laidOut, reduced, barFoot, toTop]);
   const onGroupLayout = useCallback((day: string, e: LayoutChangeEvent) => {
     groupY.current[day] = e.nativeEvent.layout.y;
     setLaidOut((n) => n + 1);
@@ -297,8 +354,8 @@ export function Timeline({ header, bottomInset = 0 }: { header?: ReactElement; b
     if (value === shownApp) return;
     haptic.selection();
     setRevealed(null);
+    toTop(true);
     setOnlyApp(value);
-    scroll.current?.scrollTo({ y: 0, animated: false });
   };
 
   const [pulling, setPulling] = useState(false);
@@ -399,70 +456,92 @@ export function Timeline({ header, bottomInset = 0 }: { header?: ReactElement; b
       )
     );
 
-  // The grid behind the title runs down to where the switch's strip starts, measured on the screen at rest.
-  const root = useRef<View>(null);
-  const switchBox = useRef<View>(null);
-  const [gridHeight, setGridHeight] = useState(0);
-  const measureGrid = () =>
-    root.current?.measureInWindow((_x, rootY) =>
-      switchBox.current?.measureInWindow((_sx, switchY) => setGridHeight(Math.max(0, Math.round(switchY - rootY)))),
-    );
+  // The grid behind the title stands on the switch's strip and reaches past the screen's top. Measuring the gap
+  // instead read the switch before the large title's inset had moved it down: a grid 16 pt tall.
+  const gridHeight = useWindowDimensions().height;
 
   return (
     <PortalScope>
-      <View ref={root} style={styles.root} collapsable={false}>
-        <TitleGrid height={gridHeight} />
-        <ScrollView
-          ref={scroll}
-          stickyHeaderIndices={[1]}
-          contentInsetAdjustmentBehavior="automatic"
-          contentContainerStyle={{ paddingBottom: bottomInset }}
-          scrollIndicatorInsets={{ bottom: bottomInset }}
-          onScrollBeginDrag={() => setRevealed(null)}
-          refreshControl={
-            <RefreshControl refreshing={pulling} onRefresh={() => void onRefresh()} tintColor={ink.ink3} />
-          }
-          testID="notifications-screen"
-        >
-          <View style={styles.top}>
-            {header}
-            {failed ? (
-              <Banner
-                tone="bad"
-                title="Notifications did not load"
-                message="Check your connection, then try again."
-                action={{ label: "Try Again", onPress: () => void retry() }}
-                testID="notifications-error"
-              />
-            ) : null}
-          </View>
-          <View
-            ref={switchBox}
-            collapsable={false}
-            onLayout={measureGrid}
-            style={[styles.switch, { backgroundColor: ink.bg }]}
-          >
-            <Segmented
-              large
-              options={TIMELINE_TABS}
-              value={tab}
-              onChange={(t) => {
-                setRevealed(null);
-                setTab(t);
-              }}
-              testID="notifications-tabs"
-            />
-          </View>
-          <View
-            style={styles.body}
-            onLayout={(e) => {
-              bodyY.current = e.nativeEvent.layout.y;
+      <View style={styles.root}>
+        <HeldTop.Provider value={barFoot}>
+          <ScrollView
+            ref={scroll}
+            stickyHeaderIndices={[1]}
+            StickyHeaderComponent={HeldUnderBar}
+            contentInsetAdjustmentBehavior="automatic"
+            // The top is above 0 on iOS (the large title's inset): a scroll there must not be cut to 0.
+            scrollToOverflowEnabled
+            contentContainerStyle={{ paddingBottom: bottomInset }}
+            scrollIndicatorInsets={{ bottom: bottomInset }}
+            scrollEventThrottle={16}
+            onScroll={(e) => {
+              const y = e.nativeEvent.contentOffset.y;
+              // The first report is the list at rest at its top (iOS sets the large title's inset as it lays out).
+              if (rest.current === null) rest.current = y;
+              at.current = y;
+              if (settle.current > 0 && !finger.current && rest.current !== null && y < rest.current - 1) {
+                settle.current -= 1;
+                scroll.current?.scrollTo({ y: rest.current, animated: false });
+              }
             }}
+            onScrollBeginDrag={(e) => {
+              if (rest.current === null) rest.current = e.nativeEvent.contentOffset.y;
+              finger.current = true;
+              settle.current = 0;
+              setRevealed(null);
+            }}
+            onScrollEndDrag={() => {
+              finger.current = false;
+            }}
+            refreshControl={
+              <RefreshControl refreshing={pulling} onRefresh={() => void onRefresh()} tintColor={ink.ink3} />
+            }
+            testID="notifications-screen"
           >
-            {filters.length > 1 ? <AppFilter options={filters} value={shownApp} onChange={pickApp} /> : null}
-            {body}
-          </View>
-        </ScrollView>
+            <View style={styles.top}>
+              {/* In the list, not before it: the native large title follows only a scroll view that is its screen's
+                first view, and it scrolls away with the title, as the board's page does. */}
+              <TitleGrid height={gridHeight} />
+              {header}
+              {failed ? (
+                <Banner
+                  tone="bad"
+                  title="Notifications did not load"
+                  message="Check your connection, then try again."
+                  action={{ label: "Try Again", onPress: () => void retry() }}
+                  testID="notifications-error"
+                />
+              ) : null}
+            </View>
+            <View
+              style={[styles.switch, { backgroundColor: ink.bg }]}
+              onLayout={(e) => {
+                switchH.current = e.nativeEvent.layout.height;
+              }}
+            >
+              <Segmented
+                large
+                options={TIMELINE_TABS}
+                value={tab}
+                onChange={(t) => {
+                  setRevealed(null);
+                  toTop(true);
+                  setTab(t);
+                }}
+                testID="notifications-tabs"
+              />
+            </View>
+            <View
+              style={styles.body}
+              onLayout={(e) => {
+                bodyY.current = e.nativeEvent.layout.y;
+              }}
+            >
+              {filters.length > 1 ? <AppFilter options={filters} value={shownApp} onChange={pickApp} /> : null}
+              {body}
+            </View>
+          </ScrollView>
+        </HeldTop.Provider>
       </View>
       {menu ? (
         <RemindMenu

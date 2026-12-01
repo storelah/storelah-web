@@ -412,6 +412,22 @@ describe("FloatingTabBar", () => {
     },
   );
 
+  it.each(["light", "dark"] as const)(
+    "fades the Shelf's own %s page in behind the dock, never a white paper in dark",
+    (scheme) => {
+      act(() => setAppearance(scheme));
+      mockReduceTransparency(false);
+      const shown = { get: () => 1, value: 1 } as unknown as SharedValue<number>;
+      // The Shelf is APPS_PAGE_LOOK, the last of APP_LOOKS, at full share.
+      const looks = { get: () => [0, 0, 0, 1], value: [0, 0, 0, 1] } as unknown as SharedValue<number[]>;
+      render(<FloatingTabBar {...props().p} fade={shown} looks={looks} />);
+      expect(StyleSheet.flatten(screen.getByTestId("tab-bar-fade-3").props.style).experimental_backgroundImage).toBe(
+        THEME[scheme].dockFade,
+      );
+      act(() => setAppearance("system"));
+    },
+  );
+
   it("steps aside when hidden", () => {
     mockReduceTransparency(false);
     render(<FloatingTabBar {...props().p} hidden />);

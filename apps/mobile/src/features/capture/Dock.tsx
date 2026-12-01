@@ -34,6 +34,7 @@ import Animated, {
 } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { scheduleOnRN } from "react-native-worklets";
+import { create } from "zustand";
 
 import type { CaptureQueue } from "@storelah/shared/capture/queue-core";
 
@@ -72,7 +73,7 @@ import { useDockTargetAppId, useDockTargetStore } from "@/store/dock-target";
 import { useHomeBand } from "@/store/home";
 import { useLanding } from "@/store/landing";
 
-import { useAimedPreviews } from "./aimed-previews";
+import { useAimedPreviews, usePreviewOwnsVoice } from "./aimed-previews";
 import { CaptureEndings } from "./CaptureEndings";
 import { useHeldAutoOpen } from "./held/auto-open";
 import { DropLayer } from "./DropChip";
@@ -266,6 +267,12 @@ export function DockProvider({ recorder: given, children }: { recorder?: DockRec
   return <DockContext.Provider value={value}>{children}</DockContext.Provider>;
 }
 
+/**
+ * How many of the dock's mics are on the screen (the bar draws one, unless it is off, as on a fixed app's Data): a
+ * preview's change layer, over the page in its own Modal, takes a tap on that spot for the mic (ChangeByVoiceLayer).
+ */
+export const useDockOrbShown = create<{ shown: number }>()(() => ({ shown: 0 }));
+
 /** Held, the mic grows a little (`poc.html` .dock.hold .orb). */
 export const HOLD_SCALE = 1.08;
 /**
@@ -295,6 +302,10 @@ export function DockOrb() {
   const grown = useSharedValue(0);
   const breath = useSharedValue(0);
   const breathing = useSharedValue(0);
+  useEffect(() => {
+    useDockOrbShown.setState((s) => ({ shown: s.shown + 1 }));
+    return () => useDockOrbShown.setState((s) => ({ shown: s.shown - 1 }));
+  }, []);
 
   // Held: it grows a little while the drawer is up. Recording after a tap: a ring breathes round it. Neither under
   // Reduce Motion (the stop square still says it is recording).
@@ -415,7 +426,6 @@ export function DockOrb() {
  */
 export function DockOverlay() {
   const { phase, queue, meter, run, sendText } = useDock();
-  const reduced = useReducedMotion();
   const all = useCaptureCards(queue);
   // A card set down in Home's list is its row now (TodayCard), not a floating card. A change's card whose preview is
   // open is drawn in that sheet (ChangeByVoiceLayer), never here too: its haptic, announcement and dismiss run once.
@@ -430,8 +440,9 @@ export function DockOverlay() {
   const insets = useSafeAreaInsets();
   const foot = DOCK_HEIGHT + dockBottom(insets.bottom);
   const above = foot + SPACE.md;
-  // Home's app pages draw the listening state in their band.
+  // Home's app pages draw the listening state in their band; a preview's change draws it over the preview.
   const band = useHomeBand();
+  const previewVoice = usePreviewOwnsVoice();
   // A capture spoken on Notifications stays there (round 75): its card fades with a toast, Home never comes forward.
   const onNotifications = usePathname().startsWith("/notifications");
   const themed = useThemedStyles(makeThemed);
@@ -453,11 +464,7 @@ export function DockOverlay() {
       <View pointerEvents="box-none" style={[styles.above, { bottom: above }]}>
         {/* Out of the way while recording or typing (the keyboard would cover them anyway). */}
         {phase === "idle" ? <JobCardStack cards={cards} onDismiss={dismiss} stay={onNotifications} /> : null}
-        {listening === "listening" && !band ? (
-          <Animated.View entering={reduced ? WAVE_IN_REDUCED : WAVE_IN} exiting={WAVE_OUT}>
-            <Waveform meter={meter} />
-          </Animated.View>
-        ) : null}
+        {listening === "listening" && !band && !previewVoice ? <VoiceFloat meter={meter} /> : null}
         {phase === "idle" && note ? (
           <Animated.View entering={QUICK_FADE_IN} exiting={QUICK_FADE_OUT} style={[styles.note, themed.note]}>
             <Text variant="caption" accessibilityLiveRegion="polite" accessibilityRole="alert">
@@ -485,6 +492,19 @@ export function DockOverlay() {
       <CaptureEndings cards={all} onDismiss={dismiss} />
       {phase === "typing" ? <TextCapture onSend={sendText} onClose={() => run({ type: "toggleTyping" })} /> : null}
     </View>
+  );
+}
+
+/**
+ * The words, the waveform and "Tap to send" over the veil (`.mic-float`), above the mic: the dock's (DockOverlay), or a
+ * preview's change (ChangeByVoiceLayer), never both.
+ */
+export function VoiceFloat({ meter }: { meter: Pick<VoiceMeter, "levels" | "shift"> }) {
+  const reduced = useReducedMotion();
+  return (
+    <Animated.View entering={reduced ? WAVE_IN_REDUCED : WAVE_IN} exiting={WAVE_OUT} testID="dock-float">
+      <Waveform meter={meter} />
+    </Animated.View>
   );
 }
 

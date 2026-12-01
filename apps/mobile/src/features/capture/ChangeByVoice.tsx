@@ -5,13 +5,21 @@
 // and no flight into a poster (JobCardStack `changesEntry`); CaptureEndings applies what comes back (the wash, "Changed"
 // with Undo). Closing the preview while it records throws the recording away: nothing changes (ChangeByVoiceLayer).
 //
-// The preview is a sheet in its own Modal (features/setup/Drawer.tsx DrawerShell), drawn over the tab layout's veil and
-// dock, so the recording's waveform and the change's capture card are drawn again inside the sheet (ChangeByVoiceLayer):
-// the preview stays above the veil, and the voice and the card above the preview.
+// The preview is a card in its own Modal (features/setup/Drawer.tsx DrawerShell), drawn over the tab layout's veil and
+// dock. So while it records a change, the recording's voice is this preview's to draw (ChangeByVoiceLayer, in the
+// shell's screen-wide `over` layer, not in the card): the words, the waveform and "Tap to send" once, where the dock
+// draws them above its mic, and nothing under the Modal draws them too (aimed-previews.ts usePreviewOwnsVoice). The
+// preview's dim gives way to the veil under it (the board's `.svmic`), so the page is blurred, the dock shows through
+// in its recording look, and a tap on its mic (taken by this layer over that spot) sends, as the preview's own mic
+// does. Once sent, the change's capture card runs its stages in the same place; CaptureEndings then washes the changed
+// values and says "Changed" with Undo, or the card says why it was refused.
+//
+// One owner at a time: idle, the preview alone; recording, the stop square in the band, the dock's mic, and this
+// layer's voice; sending to its end, this layer's card; then the preview with its wash (or the refusal on the card).
 //
 // Where no dock is above the sheet (a screen outside the tabs), or for a read-only session, there is no mic.
 import { useCallback, useEffect, useMemo } from "react";
-import { Pressable, StyleSheet, View } from "react-native";
+import { Pressable, StyleSheet, useWindowDimensions, View } from "react-native";
 import Animated, {
   cancelAnimation,
   useAnimatedStyle,
@@ -23,7 +31,7 @@ import Animated, {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Svg, { Path, Rect } from "react-native-svg";
 
-import { DOCK_HEIGHT, dockBottom } from "@/features/shell/FloatingTabBar";
+import { DOCK_HEIGHT, dockBottom, MIC_OFFSET, ORB_SIZE } from "@/features/shell/FloatingTabBar";
 import { haptic } from "@/ui/haptics";
 import { EASE_IN_OUT } from "@/ui/motion";
 import { MIC, ON_BAND, SPACE } from "@/ui/tokens";
@@ -31,10 +39,9 @@ import { useDockStore } from "@/store/dock";
 import { useDockTargetStore } from "@/store/dock-target";
 
 import { useAimedPreview } from "./aimed-previews";
-import { useDockIfAny } from "./Dock";
+import { useDockIfAny, useDockOrbShown, VoiceFloat } from "./Dock";
 import { JobCardStack } from "./JobCardStack";
 import { useCaptureCards } from "./queue";
-import { Waveform } from "./Waveform";
 
 /** The band's mic (`.sv-band .sv-vmic`): a 34 pt glass square, radius 10, Phosphor's Microphone at 20 in white. */
 export const VOICE_MIC = { size: 34, radius: 10, glyph: 20, stroke: 1.5, stop: 12, stopRadius: 3, gap: 10 } as const;
@@ -128,10 +135,11 @@ export function ChangeByVoice({ recordId, testID = "row-preview-voice" }: { reco
 }
 
 /**
- * Inside the preview's sheet, over its scrim: while the dock records a change of `recordId`, the waveform and "Tap to
- * send" (as over the veil); once sent, that change's capture card, where the dock's cards stand, and only here (the
- * dock's overlay leaves it out meanwhile). The sheet closing while it records (its ✕, the dimmed page, a swipe) throws
- * the recording away: nothing changes.
+ * Over the preview's Modal, screen-wide (DrawerShell's `over`): while the dock records a change of `recordId`, the
+ * words, the waveform and "Tap to send" above the dock's mic, as the dock draws them, with the mic's spot taken for a
+ * tap that sends; once sent, that change's capture card, where the dock's cards stand, and only here (the dock's
+ * overlay leaves it out meanwhile). The preview closing while it records (its ✕, a swipe) throws the recording away:
+ * nothing changes.
  */
 export function ChangeByVoiceLayer({ recordId }: { recordId: string }) {
   const dock = useDockIfAny();
@@ -149,12 +157,27 @@ export function ChangeByVoiceLayer({ recordId }: { recordId: string }) {
   const all = useCaptureCards(dock?.queue ?? null);
   const cards = useMemo(() => all.filter((c) => c.recordId === recordId && !c.late), [all, recordId]);
   const insets = useSafeAreaInsets();
+  const { width } = useWindowDimensions();
+  const orb = useDockOrbShown((s) => s.shown > 0);
   const above = DOCK_HEIGHT + dockBottom(insets.bottom) + SPACE.md;
   const dismiss = useCallback((key: string) => dock?.queue?.dismiss(key), [dock]);
+  const send = useCallback(() => dock?.run({ type: "tap", now: Date.now(), voice: dock.voice }), [dock]);
   if (!dock || (!recording && cards.length === 0)) return null;
   return (
-    <View pointerEvents="box-none" style={[styles.layer, { bottom: above }]} testID="row-preview-voice-layer">
-      {recording ? <Waveform meter={dock.meter} /> : <JobCardStack cards={cards} onDismiss={dismiss} />}
+    <View pointerEvents="box-none" style={StyleSheet.absoluteFill} testID="row-preview-voice-layer">
+      <View pointerEvents="box-none" style={[styles.above, { bottom: above }]} testID="row-preview-voice-above">
+        {recording ? <VoiceFloat meter={dock.meter} /> : <JobCardStack cards={cards} onDismiss={dismiss} />}
+      </View>
+      {recording && orb ? (
+        // The dock's mic shows through, in its recording look, under the Modal: its tap is taken here, on its spot.
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Stop and send"
+          onPress={send}
+          style={[styles.orb, { bottom: dockBottom(insets.bottom), left: width / 2 + MIC_OFFSET - ORB_SIZE / 2 }]}
+          testID="row-preview-voice-orb"
+        />
+      ) : null}
     </View>
   );
 }
@@ -174,6 +197,8 @@ const styles = StyleSheet.create({
   ring: { borderRadius: VOICE_MIC.radius },
   stop: { width: VOICE_MIC.stop, height: VOICE_MIC.stop, borderRadius: VOICE_MIC.stopRadius, backgroundColor: MIC.ink },
   down: { opacity: 0.7 },
-  // Where the dock's cards stand over the page: 12 in from the sides, above the dock.
-  layer: { position: "absolute", left: 12, right: 12, gap: SPACE.sm, alignItems: "stretch" },
+  // Where the dock's cards and voice stand over the page (DockOverlay's `above`): 12 in from the sides, above the dock.
+  above: { position: "absolute", left: 12, right: 12, gap: SPACE.sm, alignItems: "stretch" },
+  // The dock's mic: a 64 pt circle, MIC_OFFSET right of the screen's middle.
+  orb: { position: "absolute", width: ORB_SIZE, height: ORB_SIZE, borderRadius: ORB_SIZE / 2 },
 });

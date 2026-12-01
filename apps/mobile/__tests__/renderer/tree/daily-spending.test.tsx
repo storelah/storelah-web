@@ -134,6 +134,12 @@ describe("Daily spending", () => {
       const t = THEME[scheme];
       // Expenses' bars keep their cyan (`--b2`) in both; the hatch rings them at 35%.
       expect(screen.getByTestId("day-last-bar")).toHaveStyle({ borderColor: `${COLORS.exp2}59` });
+      // Its stripes are drawn lines in the same colour, not an SVG pattern (a rotated pattern drew dots on the phone).
+      const stripes = screen
+        .getByTestId("day-last-bar")
+        .findAll((n) => typeof n.props.d === "string" && !!n.props.stroke);
+      expect(stripes.map((n) => n.props.stroke)).toContain(`${COLORS.exp2}59`);
+      expect(screen.getByTestId("day-last-bar").findAll((n) => n.props.patternTransform !== undefined)).toHaveLength(0);
       expect(strokeOf("chart-plan")).toBe(DAY_FAINT[scheme]);
       expect(screen.getByTestId("day-commit")).toHaveStyle({ backgroundColor: DAY_FAINT[scheme] });
       expect(screen.getByText("Spent each day since payday")).toHaveStyle({ color: t.secondaryText });

@@ -44,6 +44,7 @@ import Animated, {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useReanimatedTransitionProgress } from "react-native-screens/reanimated";
 
+import { usePreviewOwnsVoice } from "@/features/capture/aimed-previews";
 import { useDock } from "@/features/capture/Dock";
 import { useCaptureCards } from "@/features/capture/queue";
 import { lookIndexes, sharesAt, useHomeLooks } from "@/features/shell/home-looks";
@@ -215,8 +216,10 @@ export function HomeScreen() {
 
   const { phase, queue, meter } = useDock();
   const recording = phase === "recording";
-  // A tap on the mic on an app's page listens in its band (a hold has its drawer; the Shelf veils).
-  const listening = useDockListening() === "listening" && !!app;
+  // A tap on the mic on an app's page listens in its band (a hold has its drawer; the Shelf veils), unless it records a
+  // change from a preview open over the page, which draws its voice over that preview (aimed-previews.ts).
+  const previewVoice = usePreviewOwnsVoice();
+  const listening = useDockListening() === "listening" && !!app && !previewVoice;
   // A saved capture's row is Home's only while it draws its list: under a pushed screen (or on Notifications) the
   // floating card flies into its app instead, and a row already set down goes, taking its card (TodayCard's JobRow).
   const here = useHomeRows();

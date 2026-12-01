@@ -1,15 +1,19 @@
 // The one empty state (board v103 `esBox()` and `.es`, rounds 75b and 77): every empty list, day, table, search and
 // sheet says it the same way. The art, a 72 × 64 box standing on its bottom edge (no blob, no float, no halo) in the ink
-// grey; one short title 12 under it (600 17/22, the page's ink); and at most one action 16 under that, a 44 pt brand
-// pill with an 18 pt "+" (none where it doesn't add, "Clear search"). No explaining line (round 77). The art is
-// decoration and never read out; the title is.
+// grey; one short title 12 under it (600 17/22, the page's ink); and at most one action 16 under that, a 44 pt button
+// with an 18 pt "+" (none where it doesn't add, "Clear search"). No explaining line (round 77). The art is decoration
+// and never read out; the title is.
+// Round 80 (the founder, 1 Dec: "change the add to do to be the default grey button (i told you before but you didnt
+// listen)"): the action is the app's grey button, the look the ‹ › arrows beside a calendar's title already have
+// (monthHeader.tsx TitleArrow) and the board's Remind me (`.un-b.quiet`): the grey surface (`--surface`) with its words
+// and "+" in the page's ink, the same in light and dark through the theme. No brand blue.
 import { StyleSheet, View } from "react-native";
 import Svg, { Path } from "react-native-svg";
 
 import { Icon } from "./Icon";
 import { PressableScale } from "./Pressable";
 import { Text } from "./Text";
-import { COLORS, EMPTY_STATE, FONTS, ON_BRAND, useSchemed } from "./tokens";
+import { EMPTY_STATE, FONTS, RADII, useSchemed, useTheme, useThemedStyles, type ThemeLook } from "./tokens";
 
 /** A one-colour picture: its view box and paths, each filled in the art grey at its own strength. */
 export type EmptyArtwork = {
@@ -75,6 +79,8 @@ export const EMPTY_STATE_SIZE = {
 
 export function EmptyState({ title, action, place = "page", testID = "empty-state" }: EmptyStateProps) {
   const look = useSchemed(EMPTY_STATE);
+  const t = useTheme();
+  const themed = useThemedStyles(makeThemed);
   const timeline = place === "timeline";
   const plus = action ? action.plus !== false : false;
   return (
@@ -103,11 +109,11 @@ export function EmptyState({ title, action, place = "page", testID = "empty-stat
           onPress={action.onPress}
           accessibilityRole="button"
           accessibilityLabel={action.label}
-          style={[styles.action, plus ? styles.actionWithPlus : null]}
+          style={[styles.action, themed.action, plus ? styles.actionWithPlus : null]}
           testID={`${testID}-action`}
         >
-          {plus ? <Icon name="add" size={EMPTY_STATE_SIZE.action.plus} color={ON_BRAND} strokeWidth={2} /> : null}
-          <Text style={styles.actionWords} numberOfLines={1}>
+          {plus ? <Icon name="add" size={EMPTY_STATE_SIZE.action.plus} color={t.ink.ink} strokeWidth={2} /> : null}
+          <Text style={[styles.actionWords, themed.actionWords]} numberOfLines={1}>
             {action.label}
           </Text>
         </PressableScale>
@@ -143,10 +149,17 @@ const styles = StyleSheet.create({
     minHeight: EMPTY_STATE_SIZE.action.height,
     marginTop: EMPTY_STATE_SIZE.actionGap,
     paddingHorizontal: EMPTY_STATE_SIZE.action.padX,
-    borderRadius: 999,
+    // the app's default button (ui/Button.tsx): RADII.md corners, not a pill (founder, 1 Dec: "the default grey button")
+    borderRadius: RADII.md,
     borderCurve: "continuous",
-    backgroundColor: COLORS.brand,
   },
   actionWithPlus: { paddingLeft: EMPTY_STATE_SIZE.action.padLeftWithPlus },
-  actionWords: { fontFamily: FONTS.medium, fontSize: 16, lineHeight: 22, letterSpacing: 0, color: ON_BRAND },
+  actionWords: { fontFamily: FONTS.medium, fontSize: 16, lineHeight: 22, letterSpacing: 0 },
 });
+
+// Colour only, one set per scheme (useThemedStyles): the grey button's fill and its words in the page's ink.
+const makeThemed = (t: ThemeLook) =>
+  StyleSheet.create({
+    action: { backgroundColor: t.ink.surface },
+    actionWords: { color: t.ink.ink },
+  });

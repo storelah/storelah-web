@@ -1098,13 +1098,13 @@ export function useArtInk(): ArtInk {
 
 /**
  * A calendar's fills in an app's look (`poc.html` v88 `.cd.sp1` to `.sp3`, `.ld1` to `.ld5`, `.cm i`; rounds 59 to 66):
- * the Heatmap's three steps of spending over the daily plan, each a fill with its number's ink; Activity's dots for
- * money in, commitments and spending; To-do's five steps of what's left. Expenses' cyans, To-do's oranges, the bright
- * blue for any other app. Keyed on the look itself (calendarInkOf), so no look gains a field.
+ * the Heatmap's four steps of spending over the daily plan (HEAT_LIGHT, HEAT_DARK), each a fill with its number's ink;
+ * Activity's dots for money in, commitments and spending; To-do's five steps of what's left, in its oranges. Keyed on
+ * the look itself (calendarInkOf), so no look gains a field.
  */
 export type CalendarStep = { fill: string; ink: string };
 export type CalendarInk = {
-  heat: readonly [CalendarStep, CalendarStep, CalendarStep];
+  heat: readonly [CalendarStep, CalendarStep, CalendarStep, CalendarStep];
   dots: { in: string; commit: string; spend: string };
   shade: readonly [CalendarStep, CalendarStep, CalendarStep, CalendarStep, CalendarStep];
   /** A key swatch's 1 pt inset ring. */
@@ -1127,8 +1127,28 @@ const TODO_SHADE_DARK = [
   step("#f76b15", "#121214"),
   step("#ffa057", "#121214"),
 ] as const;
-const BLUE_HEAT_LIGHT = [step("#8fb0ff", "#0a0a0a"), step("#4d82ff", "#0a0a0a"), step("#185aff", "#ffffff")] as const;
-const BLUE_HEAT_DARK = [step("#1d3f8f", "#ffffff"), step("#185aff", "#ffffff"), step("#4d82ff", "#121214")] as const;
+/**
+ * The Heatmap's four steps (round 80; the founder, 1 Dec: "light blue for light usage to medium blue and bright red if it
+ * went over ... minimal colour differences like how most uses it. Maybe have 3 shades of blue before hitting red"):
+ * Radix Colors' blue 5, 7 and 9 under the plan, then red 9 over it, from radix-ui/colors `src/light.ts` (`blue5:
+ * "#c2e5ff"`, `blue7: "#8ec8f6"`, `blue9: "#0090ff"`, `red9: "#e5484d"`) and `src/dark.ts` (`blueDark` `blue5:
+ * "#004074"`, `blue7: "#205d9e"`, `blue9: "#0090ff"`, `redDark` `red9: "#e5484d"`). Each number in the ink that passes
+ * 4.5:1 on its fill: the page's ink on the light steps; on blue 9 and red 9 white fails (3.26:1, 3.91:1), so the near
+ * black there, in both schemes (light 6.07:1 and 5.06:1; dark #121214 5.73:1 and 4.78:1). Dark's blue 5 and 7 take the
+ * dark page's ink (9.62:1, 6.12:1); light's blue 5 and 7 the ink (15.03:1, 11.07:1).
+ */
+const HEAT_LIGHT = [
+  step("#c2e5ff", "#0a0a0a"),
+  step("#8ec8f6", "#0a0a0a"),
+  step("#0090ff", "#0a0a0a"),
+  step("#e5484d", "#0a0a0a"),
+] as const;
+const HEAT_DARK = [
+  step("#004074", "#f4f4f5"),
+  step("#205d9e", "#f4f4f5"),
+  step("#0090ff", "#121214"),
+  step("#e5484d", "#121214"),
+] as const;
 const DOTS_LIGHT = { in: "#1a9150", commit: "#5b6472", spend: "#0891b2" } as const;
 const DOTS_DARK = { in: "#22a55a", commit: "#a1a1aa", spend: "#00b4d8" } as const;
 const RING_LIGHT = "rgba(0, 0, 0, 0.08)";
@@ -1136,13 +1156,13 @@ const RING_DARK = "rgba(255, 255, 255, 0.08)";
 
 export const EXPENSES_CALENDAR: Schemed<CalendarInk> = {
   light: {
-    heat: [step("#90e0ef", "#0a0a0a"), step("#00b4d8", "#0a0a0a"), step("#0077b6", "#ffffff")],
+    heat: HEAT_LIGHT,
     dots: DOTS_LIGHT,
     shade: TODO_SHADE_LIGHT,
     swatchRing: RING_LIGHT,
   },
   dark: {
-    heat: [step("#003459", "#ffffff"), step("#00587a", "#ffffff"), step("#0077b6", "#ffffff")],
+    heat: HEAT_DARK,
     dots: DOTS_DARK,
     shade: TODO_SHADE_DARK,
     swatchRing: RING_DARK,
@@ -1150,14 +1170,14 @@ export const EXPENSES_CALENDAR: Schemed<CalendarInk> = {
 };
 
 export const TODO_CALENDAR: Schemed<CalendarInk> = {
-  light: { heat: BLUE_HEAT_LIGHT, dots: DOTS_LIGHT, shade: TODO_SHADE_LIGHT, swatchRing: RING_LIGHT },
-  dark: { heat: BLUE_HEAT_DARK, dots: DOTS_DARK, shade: TODO_SHADE_DARK, swatchRing: RING_DARK },
+  light: { heat: HEAT_LIGHT, dots: DOTS_LIGHT, shade: TODO_SHADE_LIGHT, swatchRing: RING_LIGHT },
+  dark: { heat: HEAT_DARK, dots: DOTS_DARK, shade: TODO_SHADE_DARK, swatchRing: RING_DARK },
 };
 
-/** Every other app's: the board's "Bright blue" heat. */
+/** Every other app's: the same Heatmap steps. */
 export const BLUE_CALENDAR: Schemed<CalendarInk> = {
-  light: { heat: BLUE_HEAT_LIGHT, dots: DOTS_LIGHT, shade: TODO_SHADE_LIGHT, swatchRing: RING_LIGHT },
-  dark: { heat: BLUE_HEAT_DARK, dots: DOTS_DARK, shade: TODO_SHADE_DARK, swatchRing: RING_DARK },
+  light: { heat: HEAT_LIGHT, dots: DOTS_LIGHT, shade: TODO_SHADE_LIGHT, swatchRing: RING_LIGHT },
+  dark: { heat: HEAT_DARK, dots: DOTS_DARK, shade: TODO_SHADE_DARK, swatchRing: RING_DARK },
 };
 
 /** An app's calendar fills, by its look. */
@@ -1410,7 +1430,7 @@ export const WIDGET = {
 /** Radix yellow 9 (board v103 `--rx-yellow-9`), the same in both themes: Daily spending's under-plan underline. */
 export const YELLOW_9 = "#ffe629";
 
-/** White on the brand blue (board `--on-brand`), in both themes: the empty state's action. */
+/** White on the brand blue (board `--on-brand`), in both themes: the brand marks. */
 export const ON_BRAND = "#ffffff";
 
 /**
@@ -1433,12 +1453,39 @@ export const SWITCH_ON: Schemed<{ fill: string | undefined; shadow: string | und
 };
 
 /**
- * Every toast (ui/Toast.tsx ToastPill, board `.toast`, round 54's 12 corners): the ink fill with the page's colour for
- * its words, and Undo in a light blue on the dark fill (the brand blue on dark mode's light fill).
+ * Every toast (ui/Toast.tsx ToastPill; round 80, the founder, 1 Dec: "make the toast more professional ... not asking u
+ * to put colours or icons"), as Sonner's default toast (emilkowalski/sonner `src/styles.css`, `[data-sonner-toast]
+ * [data-styled='true']`: `background: var(--normal-bg)`, `border: 1px solid var(--normal-border)`, `box-shadow: 0px
+ * 4px 12px rgba(0, 0, 0, 0.1)`; `[data-button]`: `color: var(--normal-bg)`, `background: var(--normal-text)`): a card
+ * on the page's raised surface, white in light (Sonner's light `--normal-bg: #fff`) and the board's `--surface-2` in
+ * dark, ringed in the hairline that shows on it (`--line`; `--line-strong` in dark), its words in ink, and its action
+ * a filled pill in the ink with the card's own page colour for words. No blue and no icons.
  */
-export const TOAST: Schemed<{ fill: string; ink: string; undo: string }> = {
-  light: { fill: SHELF_LIGHT.ink, ink: SHELF_LIGHT.page, undo: TOAST_ACCENT },
-  dark: { fill: SHELF_DARK.ink, ink: SHELF_DARK.page, undo: COLORS.brand },
+export const TOAST: Schemed<{
+  fill: string;
+  line: string;
+  ink: string;
+  action: string;
+  actionInk: string;
+  shadow: string;
+}> = {
+  light: {
+    fill: SHELF_LIGHT.page,
+    line: SHELF_LIGHT.line,
+    ink: SHELF_LIGHT.ink,
+    action: SHELF_LIGHT.ink,
+    actionInk: SHELF_LIGHT.page,
+    shadow: "0px 4px 12px rgba(0, 0, 0, 0.1)",
+  },
+  dark: {
+    fill: SHELF_DARK.surface2,
+    // `--line-strong` (PAGE_DARK_INK.lineStrong): `--line` is the fill's own grey in dark.
+    line: "#3d3d43",
+    ink: SHELF_DARK.ink,
+    action: SHELF_DARK.ink,
+    actionInk: SHELF_DARK.page,
+    shadow: "0px 4px 12px rgba(0, 0, 0, 0.1)",
+  },
 };
 
 // v102 port: b2
@@ -1749,3 +1796,25 @@ const STATUS_DARK: Record<StatusTone, BadgeLook> = {
   bad: { bg: "rgba(248, 113, 113, 0.12)", text: PAGE_DARK_INK.bad },
   neutral: { bg: PAGE_DARK_INK.surface, text: PAGE_DARK_INK.ink2 },
 };
+
+// v102 port: r80
+
+/**
+ * Expenses' category shades in dark (renderer/tree/ring.tsx, breakdown.tsx and keyRows.tsx through shades.ts; round 80,
+ * the founder's screenshot of a lone category drawn as a huge near-white #caf0f8 ring on the dark page): mid-tones that
+ * sit calmly on #121214, none lighter than the template's #90e0ef and none darker than its #0077b6, in light mode's
+ * order, the strongest first (Food, Transport, Shopping, Fun, Health; light's own scale starts at its deepest, #03045e).
+ * Four are the template's cyans (board `[data-look="cyan"]`: #0077b6, #00b4d8, #48cae4, #90e0ef); the fifth, #0096c7,
+ * is the midpoint of #0077b6 and #00b4d8. On #121214 they read 3.84, 5.51, 7.59, 9.66 and 12.56 to 1.
+ */
+export const EXPENSES_CATEGORIES_DARK = ["#0077b6", "#0096c7", "#00b4d8", "#48cae4", "#90e0ef"] as const;
+
+/** A look's category shades in `scheme`: its chart scale, but Expenses' mid-tones in dark (EXPENSES_CATEGORIES_DARK). */
+export function categoryScale(look: AppLook, scheme: Scheme): readonly string[] {
+  return scheme === "dark" && look === EXPENSES_LOOK ? EXPENSES_CATEGORIES_DARK : lookInk(look, scheme).scale;
+}
+
+/** The category shades of the app being drawn, in the app's scheme. */
+export function useCategoryScale(): readonly string[] {
+  return categoryScale(useLook(), useScheme());
+}

@@ -6,6 +6,9 @@
 // tappable on top of it, and it swallows touches meant for the page underneath: a recording is ended by the mic,
 // never by brushing a row.
 //
+// A preview's change (ChangeByVoice.tsx) records over the preview's own Modal: the veil stands in for the preview's dim
+// there (the board's `.svmic .mic-veil`), on Home's app pages too, whose band then leaves the voice to the preview.
+//
 // Blurred glass on iOS; a near-opaque wash on Android and under Reduce Transparency. Only its opacity animates; the
 // blur itself never does (04-DESIGN-SYSTEM.md "Motion gate" 3).
 import { BlurView } from "expo-blur";
@@ -17,6 +20,8 @@ import { useDockListening } from "@/store/dock";
 import { useHomeBand } from "@/store/home";
 import { EASE_OUT, KEEP_UNDER_REDUCE_MOTION } from "@/ui/motion";
 import { MIC_DIM, useSchemed, VEIL_LOOK } from "@/ui/tokens";
+
+import { usePreviewOwnsVoice } from "./aimed-previews";
 
 /** How long the veil takes to fade in; the waveform waits this long before it follows (web VEIL_IN_S). */
 export const VEIL_IN_MS = 120;
@@ -35,6 +40,7 @@ export function DockVeil() {
   const reduceTransparency = useReduceTransparency();
   // Home's app pages keep their page while recording: the band turns into the listening card instead.
   const band = useHomeBand();
+  const previewVoice = usePreviewOwnsVoice();
   const veil = useSchemed(VEIL_LOOK);
   if (listening === "drawer") {
     return (
@@ -48,7 +54,7 @@ export function DockVeil() {
       />
     );
   }
-  if (listening !== "listening" || band) return null;
+  if (listening !== "listening" || (band && !previewVoice)) return null;
   const glass = Platform.OS === "ios" && !reduceTransparency;
   return (
     <Animated.View

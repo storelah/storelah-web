@@ -19,7 +19,7 @@ export function gridPath(width: number, height: number): string {
   return d;
 }
 
-/** The grid, `height` tall from the top of its box (where the switch starts); nothing while that isn't known. */
+/** The grid, `height` tall up from the foot of its box (where the switch starts); nothing while that isn't known. */
 export function TitleGrid({ height }: { height: number }) {
   const shelf = useShelfInk();
   const { width } = useWindowDimensions();
@@ -53,5 +53,6 @@ export function TitleGrid({ height }: { height: number }) {
 }
 
 const styles = StyleSheet.create({
-  grid: { position: "absolute", top: 0, left: 0, right: 0, overflow: "hidden" },
+  // Up from the foot of the box it is in (the list's top, which ends where the switch starts) to the screen's top.
+  grid: { position: "absolute", bottom: 0, left: 0, right: 0, overflow: "hidden" },
 });

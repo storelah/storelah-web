@@ -28,18 +28,19 @@ import {
   type TextInputProps,
   type ViewStyle,
 } from "react-native";
-import Animated, { FadeIn, SlideInDown } from "react-native-reanimated";
+import Animated, { FadeIn, SlideInDown, useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Svg, { Circle, Path, Rect } from "react-native-svg";
 
 import { addDays, dayMonth, dayWord, monthName, yearOf, type MonthDay, type Ymd } from "@storelah/shared/money/ymd";
 
+import { VEIL_IN_MS, VEIL_OUT_MS } from "@/features/capture/Veil";
 import { FlowToast } from "@/features/numbers/FlowToast";
 import { useCurrency } from "@/lib/currency";
 import { FloatCard, useFloatCard } from "@/ui/FloatCard";
 import { Icon } from "@/ui/Icon";
 import { PickMenu, type PickOption, type WindowRect } from "@/ui/Menu";
-import { EASE_PAGER } from "@/ui/motion";
+import { EASE_OUT, EASE_PAGER } from "@/ui/motion";
 import { PortalScope } from "@/ui/Portal";
 import { PressableScale } from "@/ui/Pressable";
 import { Text } from "@/ui/Text";
@@ -65,6 +66,8 @@ export function DrawerShell({
   children,
   card = false,
   held = false,
+  veiled = false,
+  over,
   testID,
 }: {
   /** The scrim's: the dimmed background closes the whole sheet, unless it's `held`. */
@@ -74,22 +77,36 @@ export function DrawerShell({
   card?: boolean;
   /** A row edited in place in its card (rounds 47 and 48): neither the dimmed page nor a swipe down closes it. */
   held?: boolean;
+  /**
+   * The dock's veil stands in for the dim (a preview's change being recorded, the board's `.svmic`): the dim fades as the
+   * veil comes in under it, and comes back as it goes. Meanwhile a tap beside the card does nothing, as on the veil.
+   */
+  veiled?: boolean;
+  /** Drawn over the sheet and its card across the whole screen, not inside the card (a preview's change by voice). */
+  over?: ReactNode;
   testID: string;
 }) {
   const { bottom } = useSafeAreaInsets();
   const themed = useThemedStyles(makeThemed);
+  const dim = useSharedValue(veiled ? 0 : 1);
+  useEffect(() => {
+    dim.set(withTiming(veiled ? 0 : 1, { duration: veiled ? VEIL_IN_MS : VEIL_OUT_MS, easing: EASE_OUT }));
+  }, [veiled, dim]);
+  const dimStyle = useAnimatedStyle(() => ({ opacity: dim.get() }));
   return (
     <Modal transparent visible animationType="none" onRequestClose={onClose} statusBarTranslucent>
       <PortalScope>
         <KeyboardAvoidingView behavior="padding" style={styles.root}>
           <Animated.View entering={FadeIn.duration(260)} style={StyleSheet.absoluteFill}>
-            <Pressable
-              style={[styles.scrim, themed.scrim]}
-              onPress={held ? undefined : onClose}
-              accessibilityRole="button"
-              accessibilityLabel="Close"
-              testID={`${testID}-scrim`}
-            />
+            <Animated.View style={[StyleSheet.absoluteFill, dimStyle]} testID={`${testID}-dim`}>
+              <Pressable
+                style={[styles.scrim, themed.scrim]}
+                onPress={held || veiled ? undefined : onClose}
+                accessibilityRole="button"
+                accessibilityLabel="Close"
+                testID={`${testID}-scrim`}
+              />
+            </Animated.View>
           </Animated.View>
           {card ? (
             <FloatCard key="card" onClose={onClose} swipes={!held} testID={testID}>
@@ -106,6 +123,11 @@ export function DrawerShell({
               <InShell.Provider value>{children}</InShell.Provider>
             </Animated.View>
           )}
+          {over ? (
+            <View pointerEvents="box-none" style={StyleSheet.absoluteFill}>
+              {over}
+            </View>
+          ) : null}
         </KeyboardAvoidingView>
       </PortalScope>
     </Modal>

@@ -9,6 +9,7 @@ import { act, fireEvent, screen, waitFor, within } from "@testing-library/react-
 import { StyleSheet, type ViewStyle } from "react-native";
 
 import type { BlocksConfig } from "@storelah/shared/registry/types/blocks";
+import { contrast } from "@storelah/shared/theme/palettes";
 import { CALENDAR, EXPENSES_V2 } from "@storelah/shared/templates/expenses";
 import { previewRecords } from "@storelah/shared/templates/preview-overview";
 import { previewBlocks, previewCollection, previewTables } from "@storelah/shared/templates/preview-data";
@@ -136,16 +137,18 @@ describe("Expenses' calendar", () => {
     expect(within(screen.getByTestId("cal-view-switch")).getByText("Heatmap")).toBeTruthy();
     expect(screen.getByTestId("segment-heat").props.accessibilityState).toMatchObject({ selected: true });
     expect(screen.getByText("Spent of daily plan:", hidden)).toBeTruthy();
-    // Round 78: the steps in percentages of the daily plan.
-    expect(screen.getByText("< 50%", hidden)).toBeTruthy();
-    expect(screen.getByText("50–100%", hidden)).toBeTruthy();
+    // Round 78: the steps in percentages of the daily plan; round 80, four of them.
+    expect(screen.getByText("< 33%", hidden)).toBeTruthy();
+    expect(screen.getByText("33–66%", hidden)).toBeTruthy();
+    expect(screen.getByText("66–100%", hidden)).toBeTruthy();
     expect(screen.getByText("> 100%", hidden)).toBeTruthy();
-    // 10 of 40 is under half, 20 is half (in), 38 under full, 42 over plan; no spend and days to come have none.
+    expect(screen.queryByText("< 50%", hidden)).toBeNull();
+    // 10 of 40 is under a third, 20 half, 38 under full, 42 over plan; no spend and days to come have none.
     expect(fillOf("2026-10-26")).toBe(light.heat[0].fill);
     expect(fillOf("2026-11-10")).toBe(light.heat[1].fill);
-    expect(fillOf("2026-11-08")).toBe(light.heat[1].fill);
-    expect(fillOf("2026-11-05")).toBe(light.heat[2].fill);
-    expect(within(day("2026-11-05")).getByText("5")).toHaveStyle({ color: light.heat[2].ink });
+    expect(fillOf("2026-11-08")).toBe(light.heat[2].fill);
+    expect(fillOf("2026-11-05")).toBe(light.heat[3].fill);
+    expect(within(day("2026-11-05")).getByText("5")).toHaveStyle({ color: light.heat[3].ink });
     expect(fillOf("2026-11-02")).toBeUndefined();
     expect(screen.getByTestId("cal-day-2026-11-22")).toBeTruthy();
     expect(screen.queryByText("Money in", hidden)).toBeNull();
@@ -598,6 +601,75 @@ describe("To-do with no to-dos at all", () => {
   });
 });
 
+// Round 80 (the founder, 1 Dec: "light blue for light usage to medium blue and bright red if it went over ... Maybe have
+// 3 shades of blue before hitting red"): Radix blue 5, 7, 9 and red 9, each number at 4.5:1 or more on its fill.
+describe("the Heatmap's four steps (round 80), in light and dark", () => {
+  afterEach(() => act(() => setAppearance("system")));
+  const RADIX = {
+    light: ["#c2e5ff", "#8ec8f6", "#0090ff", "#e5484d"],
+    dark: ["#004074", "#205d9e", "#0090ff", "#e5484d"],
+  } as const;
+  // 20%, 50%, 80% and 120% of the RM 40 a day plan, on four days that have come.
+  const SPENT = { "2026-11-02": 8, "2026-11-03": 20, "2026-11-04": 32, "2026-11-06": 48 };
+  const drawSteps = () =>
+    drawCard(CALENDAR.config as unknown as Record<string, unknown>, {
+      ...DATA,
+      pages: {
+        ...DATA.pages,
+        "7": { ...novPage, page: { ...novPage.page, days: monthDays("2026-10-25", 31, "2026-11-15", SPENT, {}) } },
+      },
+    });
+
+  test.each(["light", "dark"] as const)("20%, 50%, 80% and 120% of the plan take steps 1 to 4 in %s", (scheme) => {
+    act(() => setAppearance(scheme));
+    const ink = EXPENSES_CALENDAR[scheme];
+    expect(ink.heat.map((h) => h.fill)).toEqual(RADIX[scheme]);
+    drawSteps();
+    Object.keys(SPENT).forEach((date, i) => {
+      expect(fillOf(date)).toBe(ink.heat[i].fill);
+      expect(within(day(date)).getByText(String(Number(date.slice(8))))).toHaveStyle({ color: ink.heat[i].ink });
+    });
+    // Empty days stay unshaded.
+    expect(fillOf("2026-11-05")).toBeUndefined();
+    // The key: four swatches in the same steps, in order, with their percentages.
+    const key = screen.getByTestId("grid-key-heat");
+    expect(key.props.accessibilityLabel).toBe("Spent of daily plan: < 33%, 33–66%, 66–100%, > 100%");
+    const swatches = key
+      .findAll((n) => typeof n.type === "string" && StyleSheet.flatten(n.props.style)?.width === 10)
+      .map((n) => StyleSheet.flatten(n.props.style).backgroundColor);
+    expect(swatches).toEqual(RADIX[scheme]);
+    // As the board: the lead on its own line, the four steps under it, so "> 100%" never wraps alone.
+    expect(within(key).getByText("Spent of daily plan:")).toHaveStyle({ flexBasis: "100%" });
+  });
+
+  test.each(["light", "dark"] as const)("each step's number passes 4.5:1 on its fill in %s", (scheme) => {
+    for (const { fill, ink } of EXPENSES_CALENDAR[scheme].heat) expect(contrast(fill, ink)).toBeGreaterThanOrEqual(4.5);
+  });
+
+  test("the builds' old spec with no percent key keeps its own three steps, its last still red", () => {
+    const tree = JSON.parse(JSON.stringify(CALENDAR.config.tree)) as Tree;
+    const strip = (n: Tree): void => {
+      const heat = n.heat as Record<string, unknown> | undefined;
+      if (heat) delete heat.percent;
+      n.kids?.forEach(strip);
+    };
+    strip(tree);
+    drawCard({ ...CALENDAR.config, tree } as unknown as Record<string, unknown>, DATA);
+    const ink = EXPENSES_CALENDAR.light;
+    expect(screen.getByTestId("grid-key-heat").props.accessibilityLabel).toBe(
+      "Spent of daily plan: Under half, Half to full, Over plan",
+    );
+    // Its three words still fit beside the lead, so the lead stays inline.
+    expect(within(screen.getByTestId("grid-key-heat")).getByText("Spent of daily plan:")).not.toHaveStyle({
+      flexBasis: "100%",
+    });
+    // 10 of 40 under half, 38 half to full, 42 over plan: red.
+    expect(fillOf("2026-10-26")).toBe(ink.heat[0].fill);
+    expect(fillOf("2026-11-08")).toBe(ink.heat[1].fill);
+    expect(fillOf("2026-11-05")).toBe(ink.heat[3].fill);
+  });
+});
+
 describe("To-do's week", () => {
   test("its name alone on the arrows' row", () => {
     drawTodo(WEEK_CARD);
@@ -616,8 +688,8 @@ describe('in dark (board v103\'s dark `:root`, `[data-look="cyan"]`)', () => {
     draw();
     expect(screen.getByTestId("head-title")).toHaveStyle({ color: PAGE_DARK_INK.ink2 });
     expect(fillOf("2026-10-26")).toBe(dark.heat[0].fill);
-    expect(fillOf("2026-11-05")).toBe(dark.heat[2].fill);
-    expect(within(day("2026-11-05")).getByText("5")).toHaveStyle({ color: dark.heat[2].ink });
+    expect(fillOf("2026-11-05")).toBe(dark.heat[3].fill);
+    expect(within(day("2026-11-05")).getByText("5")).toHaveStyle({ color: dark.heat[3].ink });
     expect(screen.getAllByText("Mon", hidden)[0]).toHaveStyle({ color: THEME.dark.secondaryText });
     expect(screen.getByText("Spent of daily plan:", hidden)).toHaveStyle({ color: THEME.dark.secondaryText });
     // A day still to come, in the quiet grey.

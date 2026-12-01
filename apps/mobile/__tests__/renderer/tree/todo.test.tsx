@@ -18,6 +18,7 @@ import { useFlowToast } from "@/features/numbers/FlowToast";
 import { qk } from "@/lib/api/queries/keys";
 import { resetPeriods, treeStore } from "@/renderer/tree/store";
 import type { Collection } from "@/renderer/views";
+import { BackToTodayGlyph } from "@/renderer/tree/icons";
 import { stripMark } from "@/renderer/tree/weekTiles";
 import { dayByName } from "@/renderer/tree/listCards";
 import { setAppearance } from "@/ui/appearance";
@@ -25,6 +26,7 @@ import {
   COLORS,
   DATE_MARK,
   EXPENSES_LOOK,
+  FONTS,
   SHELF,
   TBADGE,
   TBADGE_WORDS,
@@ -493,6 +495,9 @@ describe("the week", () => {
     expect(screen.getByTestId("pager-k1-weeks-scroll").props.scrollEnabled).toBe(false);
     fireEvent.press(screen.getByLabelText("Later week"));
     await waitFor(() => expect(screen.getAllByText("16 – 22 Nov").length).toBeGreaterThan(0));
+    // Away from this week the head gains the back-to-today button (round 80), which redraws the arrows' row: wait for
+    // that row to settle before pressing, or a slow full run presses an arrow that has just been replaced.
+    await waitFor(() => expect(screen.getByLabelText(/^Back to today/)).toBeTruthy());
     fireEvent.press(screen.getByLabelText("Earlier week"));
     await waitFor(() => expect(screen.getByLabelText("Today 15th Nov")).toBeTruthy());
   });
@@ -578,19 +583,21 @@ describe("the month", () => {
 // Revision 9 (board v93 `.wk-strip`, round 50): the week as one row of seven days, the day's to-dos under it with no
 // head, in the day sheet's single lines.
 describe("the week strip", () => {
-  test("a day is marked by focus, else today aside while another is picked", () => {
-    expect(stripMark("2026-11-15", null, "2026-11-15")).toBe("focus");
-    expect(stripMark("2026-11-15", "2026-11-15", "2026-11-15")).toBe("focus");
-    expect(stripMark("2026-11-13", "2026-11-13", "2026-11-15")).toBe("focus");
-    expect(stripMark("2026-11-15", "2026-11-13", "2026-11-15")).toBe("aside");
-    expect(stripMark("2026-11-14", "2026-11-13", "2026-11-15")).toBeNull();
+  // Round 80 (the founder, 1 Dec): one mark per meaning, the day picked on the grey disc, today underlined.
+  test("a day is marked as picked, as today, as both or as neither", () => {
+    expect(stripMark("2026-11-15", null, "2026-11-15")).toEqual({ selected: false, today: true });
+    expect(stripMark("2026-11-15", "2026-11-15", "2026-11-15")).toEqual({ selected: true, today: true });
+    expect(stripMark("2026-11-13", "2026-11-13", "2026-11-15")).toEqual({ selected: true, today: false });
+    expect(stripMark("2026-11-15", "2026-11-13", "2026-11-15")).toEqual({ selected: false, today: true });
+    expect(stripMark("2026-11-14", "2026-11-13", "2026-11-15")).toEqual({ selected: false, today: false });
   });
 
-  test("seven days in a row, today in focus, its to-dos under it at once with no head; a tap moves the focus", () => {
+  test("seven days in a row, today picked, its to-dos under it at once with no head; a tap moves the pick", () => {
     draw(WEEK_R9);
     expect(screen.getByText("Sun")).toHaveStyle({ color: COLORS.ink });
-    expect(screen.getByTestId("tile-mark-2026-11-15")).toHaveStyle({ backgroundColor: DATE_MARK.light.focusBg });
-    expect(screen.getByTestId("tile-date-2026-11-15")).toHaveStyle({ color: DATE_MARK.light.focusInk });
+    expect(screen.getByTestId("tile-mark-2026-11-15")).toHaveStyle({ backgroundColor: DATE_MARK.light.asideBg });
+    expect(screen.getByTestId("tile-date-2026-11-15")).toHaveStyle({ color: COLORS.ink });
+    expect(screen.getByTestId("tile-today-2026-11-15")).toBeTruthy();
     expect(screen.queryByTestId("tile-today-badge")).toBeNull();
     expect(screen.queryByTestId("day-head")).toBeNull();
     const list = within(screen.getByTestId("day-list"));
@@ -612,8 +619,9 @@ describe("the week strip", () => {
     expect(screen.queryByTestId(`todo-${idOf("Plan the week")}-badge`)).toBeNull();
     expect(screen.queryByTestId(`todo-${idOf("Call Mum")}-badge`)).toBeNull();
     fireEvent.press(screen.getByTestId("tile-2026-11-13"));
-    expect(screen.getByTestId("tile-mark-2026-11-13")).toHaveStyle({ backgroundColor: DATE_MARK.light.focusBg });
-    expect(screen.getByTestId("tile-mark-2026-11-15")).toHaveStyle({ backgroundColor: DATE_MARK.light.asideBg });
+    expect(screen.getByTestId("tile-mark-2026-11-13")).toHaveStyle({ backgroundColor: DATE_MARK.light.asideBg });
+    expect(StyleSheet.flatten(screen.getByTestId("tile-mark-2026-11-15").props.style).backgroundColor).toBeUndefined();
+    expect(screen.getByTestId("tile-today-2026-11-15")).toBeTruthy();
     expect(screen.getByTestId("tile-2026-11-13").props.accessibilityState).toEqual({ selected: true });
     expect(screen.getByTestId("day-list")).toBeTruthy();
   });
@@ -643,13 +651,63 @@ describe("the week strip", () => {
 describe("in light and dark (Settings › Appearance)", () => {
   afterEach(() => act(() => setAppearance("system")));
 
+  // Round 80 (the founder, 1 Dec: "Remove the blue colour. Indicate today as the underline date, and the current circular
+  // grey colour will be the selected date indicator"): the three marks, and never the brand's blue.
+  test.each(["light", "dark"] as const)("the strip's marks in %s: today alone, picked alone, both", (scheme) => {
+    act(() => setAppearance(scheme));
+    const t = THEME[scheme];
+    const grey = DATE_MARK[scheme].asideBg;
+    const disc = (date: string) => StyleSheet.flatten(screen.getByTestId(`tile-mark-${date}`).props.style);
+    const number = (date: string) => StyleSheet.flatten(screen.getByTestId(`tile-date-${date}`).props.style);
+    const blue = [DATE_MARK[scheme].focusBg, DATE_MARK[scheme].focusInk, COLORS.brand];
+    draw(WEEK_R9);
+    // Today picked (nothing else picked yet): the grey disc and the underline, SemiBold in ink.
+    expect(disc("2026-11-15").backgroundColor).toBe(grey);
+    expect(number("2026-11-15")).toMatchObject({ color: t.ink.ink, fontFamily: FONTS.semibold, fontSize: 17 });
+    expect(screen.getByTestId("tile-today-2026-11-15")).toHaveStyle({ height: 2, backgroundColor: t.ink.ink });
+    // Another day picked: it takes the grey disc, SemiBold in ink, with no underline; today keeps only its underline.
+    fireEvent.press(screen.getByTestId("tile-2026-11-13"));
+    expect(disc("2026-11-13").backgroundColor).toBe(grey);
+    expect(number("2026-11-13")).toMatchObject({ color: t.ink.ink, fontFamily: FONTS.semibold });
+    expect(screen.queryByTestId("tile-today-2026-11-13")).toBeNull();
+    expect(disc("2026-11-15").backgroundColor).toBeUndefined();
+    expect(number("2026-11-15")).toMatchObject({ color: t.ink.ink, fontFamily: FONTS.semibold });
+    expect(screen.getByTestId("tile-today-2026-11-15")).toHaveStyle({ height: 2, backgroundColor: t.ink.ink });
+    // A day neither picked nor today: no disc, 500 in the quiet grey.
+    expect(disc("2026-11-14").backgroundColor).toBeUndefined();
+    expect(number("2026-11-14")).toMatchObject({ color: t.secondaryText, fontFamily: FONTS.medium });
+    // No blue anywhere on the strip.
+    for (let d = 9; d <= 15; d++) {
+      const date = `2026-11-${String(d).padStart(2, "0")}`;
+      expect(blue).not.toContain(disc(date).backgroundColor);
+      expect(blue).not.toContain(number(date).color);
+    }
+  });
+
+  // Round 80 (the founder, 1 Dec: "why is the back button yellow colour to refer to today's date??"): the ‹ ›' neutral
+  // grey button, its arrow in ink, no accent.
+  test.each(["light", "dark"] as const)("back to today is the ‹ ›' grey button with an ink arrow in %s", (scheme) => {
+    act(() => setAppearance(scheme));
+    const t = THEME[scheme];
+    draw(WEEK_R9);
+    fireEvent.press(screen.getByTestId("tile-2026-11-12"));
+    const back = screen.getAllByLabelText("Back to today, Sunday 15 Nov")[0];
+    const arrow = screen.getAllByLabelText("Earlier week")[0];
+    const look = StyleSheet.flatten(back.props.style);
+    const arrows = StyleSheet.flatten(arrow.props.style);
+    for (const k of ["width", "height", "borderRadius", "backgroundColor"] as const) expect(look[k]).toBe(arrows[k]);
+    // The week sits on its card's grey here, so both take the page's colour there, as `.wk-sw` on a card does.
+    expect(look).toMatchObject({ width: 32, height: 32, borderRadius: 10, backgroundColor: t.ink.bg });
+    expect(within(back).UNSAFE_getByType(BackToTodayGlyph).props.color).toBe(t.ink.ink);
+  });
+
   test.each(["light", "dark"] as const)("the strip and the day's single lines in %s", (scheme) => {
     act(() => setAppearance(scheme));
     const t = THEME[scheme];
     draw(WEEK_R9);
     expect(screen.getByText("Sun")).toHaveStyle({ color: t.ink.ink });
     expect(screen.getByText("Mon")).toHaveStyle({ color: t.secondaryText });
-    expect(screen.getByTestId("tile-mark-2026-11-15")).toHaveStyle({ backgroundColor: DATE_MARK[scheme].focusBg });
+    expect(screen.getByTestId("tile-mark-2026-11-15")).toHaveStyle({ backgroundColor: DATE_MARK[scheme].asideBg });
     const deck = idOf("Review the pricing deck");
     // `.pri-b` on `--surface` in the look's words (#caf0f8 for Expenses' in dark), the title in ink, the ring in
     // `--shf-tick`.
