@@ -24,7 +24,6 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Svg, { Path, Rect } from "react-native-svg";
 
 import { DOCK_HEIGHT, dockBottom } from "@/features/shell/FloatingTabBar";
-import { useSession } from "@/lib/auth/session";
 import { haptic } from "@/ui/haptics";
 import { EASE_IN_OUT } from "@/ui/motion";
 import { MIC, ON_BAND, SPACE } from "@/ui/tokens";
@@ -54,7 +53,6 @@ export function useRecordingChange(recordId: string): boolean {
  */
 export function ChangeByVoice({ recordId, testID = "row-preview-voice" }: { recordId: string; testID?: string }) {
   const dock = useDockIfAny();
-  const writable = useSession().state === "ready";
   const recording = useRecordingChange(recordId);
   const reduced = useReducedMotion();
   const pulse = useSharedValue(0);
@@ -90,7 +88,8 @@ export function ChangeByVoice({ recordId, testID = "row-preview-voice" }: { reco
     }
   }, [dock, recordId]);
 
-  if (!dock || !dock.voice || dock.disabled || !writable) return null;
+  // The dock is off for a read-only session (or no one signed in): no mic then.
+  if (!dock || !dock.voice || dock.disabled) return null;
   return (
     <Pressable
       accessibilityRole="button"

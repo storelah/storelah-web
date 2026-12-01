@@ -1075,7 +1075,12 @@ type EntryRow = { id: string; collectionId: string; data: Record<string, unknown
 async function changeEntry(c: ChangeCtx, recordId: string, known?: EntryRow): Promise<CaptureResult> {
   const { input, draft, transcript } = c;
   if (!known) draft.report("understanding");
-  const end = async (fields: Partial<typeof t.captures.$inferInsert>) => ({ capture: await finish(draft, { ...c.base(), recordId, ...fields } as Omit<typeof t.captures.$inferInsert, "timings">) });
+  // The entry's app owns the capture once it is known (app_id), so deleting that app takes the capture, its words and
+  // its values before and after with it (apps.ts deleteApp: a capture with no table is its app_id's).
+  const owner: { appId?: string } = {};
+  const end = async (fields: Partial<typeof t.captures.$inferInsert>) => ({
+    capture: await finish(draft, { ...c.base(), recordId, ...(owner.appId ? { appId: owner.appId } : {}), ...fields } as Omit<typeof t.captures.$inferInsert, "timings">),
+  });
   const refuse = (reason: ChangeRefusal | "policy", error: string, extra: Record<string, unknown> = {}) =>
     end({ status: "failed", decision: { ...c.decision, ...extra, changeRefused: { reason } }, error });
   const read = await withTenant(input.tenantId, async (tx) => {
@@ -1105,6 +1110,7 @@ async function changeEntry(c: ChangeCtx, recordId: string, known?: EntryRow): Pr
   });
   const col = read ? c.all.find((x) => x.id === read.row.collectionId) : undefined;
   if (!read || !col) return refuse("gone", CHANGE_REFUSED.gone);
+  owner.appId = col.app.id;
   const entry = read.row.data as Record<string, unknown>;
   const where = { table: col.label, app: col.app.name };
   const locale = await tenantLocale(input.tenantId);
