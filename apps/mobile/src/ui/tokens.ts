@@ -43,6 +43,8 @@ export const FONTS = {
   regular: "Geist-Regular",
   medium: "Geist-Medium",
   semibold: "Geist-SemiBold",
+  /** Page titles and an app band's name only (board round 60 S7: "700 only on the two title roles"). */
+  bold: "Geist-Bold",
   mono: "GeistMono-Regular",
   monoMedium: "GeistMono-Medium",
 } as const;
@@ -82,9 +84,9 @@ export const TEXT = {
   sectionTitle: { fontFamily: FONTS.medium, fontSize: 26, lineHeight: 32, letterSpacing: -0.3 },
   /**
    * A top-level screen's title (Home, Notifications, an app's page, Templates; round 39 `.t-display`): iOS's Large Title,
-   * 34/41. "Bold" in Geist's heaviest embedded weight: the board loads Geist up to 600 too.
+   * 34/41, Geist Bold (board v103 `.t-display` 700).
    */
-  largeTitle: { fontFamily: FONTS.semibold, fontSize: 34, lineHeight: 41, letterSpacing: -0.6 },
+  largeTitle: { fontFamily: FONTS.bold, fontSize: 34, lineHeight: 41, letterSpacing: -0.6 },
   // The board's design system (rounds 60 to 67). Added beside the roles above, which keep their values so screens not
   // yet ported don't move. A row's title is `body` (16/22 Regular).
   /** A badge's words (the app badge, a poster's name pill): 12/16 Medium. */

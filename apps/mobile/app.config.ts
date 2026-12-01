@@ -5,9 +5,14 @@ const IS_DEV_VARIANT = process.env.APP_VARIANT === "development";
 
 // Geist weights fetched by scripts/fetch-fonts.mjs. Embedded at build time; app/_layout.tsx loads the same files at
 // runtime (Expo Go) under their PostScript names, so fontFamily is the same either way.
-const FONTS = ["Geist-Regular", "Geist-Medium", "Geist-SemiBold", "GeistMono-Regular", "GeistMono-Medium"].map(
-  (name) => `./assets/fonts/${name}.ttf`,
-);
+const FONTS = [
+  "Geist-Regular",
+  "Geist-Medium",
+  "Geist-SemiBold",
+  "Geist-Bold",
+  "GeistMono-Regular",
+  "GeistMono-Medium",
+].map((name) => `./assets/fonts/${name}.ttf`);
 
 // Sign in with Apple is a paid Apple Developer Program capability: a free personal team can't sign a build that asks
 // for it. Request it only when the button ships (the same flag src/lib/auth/apple.ts reads); see
