@@ -211,9 +211,12 @@ export function InPlaceEdit({
   const currency = useCurrency();
   const { add, when, target, values, set, setValues, setProblem, problem, check, save, busy, negative, signed } = form;
   const [panel, setPanel] = useState<Panel>(null);
-  // The rule's words show once something has been changed (board svCheck on input); Done is off while one breaks.
+  // The rule's words show once something has been changed (board svCheck on input); Done is off while one breaks. A row
+  // that already broke one when it opened (a title past its length, a spend with no day or a later one) says why at
+  // once, so Done is never off without a reason.
   const [touched, setTouched] = useState(false);
   const broken = check();
+  const [brokeOnOpen] = useState(() => !!broken);
   const change = (key: string, value: string) => {
     setTouched(true);
     set(key, value);
@@ -304,7 +307,7 @@ export function InPlaceEdit({
     return null;
   });
 
-  const words = problem?.text ?? (touched && broken ? broken.text : "");
+  const words = problem?.text ?? ((touched || brokeOnOpen) && broken ? broken.text : "");
   const body = (
     <ScrollView
       style={styles.scroll}

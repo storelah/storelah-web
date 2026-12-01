@@ -559,6 +559,20 @@ test("in place: the title and the note are typed where they stand, washed in the
   expect(sent()).toEqual([]);
 });
 
+test("in place: a to-do that already breaks a rule says why at once, so Done is never off without a reason", async () => {
+  const long = "Call Mum about the trip to Penang and the tickets for the ferry";
+  expect(long.length).toBeGreaterThan(60);
+  callMum.data = { what: long, date: "2026-11-15", time: "20:00", done: false };
+  draw("personal", { kind: "row", id: "p1" });
+  await edit();
+  // Nothing typed yet: the reason shows beside the disabled Done.
+  expect(screen.getByTestId("row-hint")).toHaveTextContent("Keep it to 60 characters.");
+  expect(screen.getByTestId("row-save").props.accessibilityState).toMatchObject({ disabled: true });
+  fireEvent.changeText(screen.getByTestId("row-what"), "Call Mum");
+  expect(screen.queryByTestId("row-hint")).toBeNull();
+  expect(screen.getByTestId("row-save").props.accessibilityState).toMatchObject({ disabled: false });
+});
+
 test("a time with no day is saved on today", async () => {
   callMum.data = { what: "Call Mum", time: "20:00", done: false } as typeof callMum.data;
   draw("personal", { kind: "row", id: "p1" });
