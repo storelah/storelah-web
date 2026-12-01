@@ -8,6 +8,7 @@
 // is a drawer from the bottom.
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react-native";
+import type { ReactNode } from "react";
 import { Dimensions, Keyboard, StyleSheet, type KeyboardEvent } from "react-native";
 import { State } from "react-native-gesture-handler";
 import { fireGestureHandler, getByGestureTestId } from "react-native-gesture-handler/jest-utils";
@@ -16,7 +17,7 @@ import { SafeAreaProvider } from "react-native-safe-area-context";
 import { appConfigOf } from "@storelah/shared/templates/spec";
 import { TO_DO_SPEC } from "@storelah/shared/templates/todo";
 
-import { useFlowToast } from "@/features/numbers/FlowToast";
+import { FlowToast, useFlowToast } from "@/features/numbers/FlowToast";
 import { RowDrawer, type DrawerTarget } from "@/features/record/RowDrawer";
 import type { AppBundle } from "@/lib/api/queries/apps";
 import { qk } from "@/lib/api/queries/keys";
@@ -68,7 +69,7 @@ const sent = () =>
     .filter(([, init]) => init?.method === "POST" || init?.method === "PATCH")
     .map(([path, init]) => ({ path, method: init!.method, body: JSON.parse(String(init!.body)) as unknown }));
 
-function draw(table: string, target: DrawerTarget, seed?: (client: QueryClient) => void) {
+function draw(table: string, target: DrawerTarget, seed?: (client: QueryClient) => void, page?: ReactNode) {
   fetchMock.mockImplementation(
     async () =>
       new Response(JSON.stringify({ ok: true, id: "new" }), { headers: { "content-type": "application/json" } }),
@@ -90,6 +91,7 @@ function draw(table: string, target: DrawerTarget, seed?: (client: QueryClient) 
       }}
     >
       <QueryClientProvider client={client}>
+        {page}
         <RowDrawer bundle={bundle} col={col(table)} target={target} canEdit onClose={onClose} />
       </QueryClientProvider>
     </SafeAreaProvider>,
@@ -394,6 +396,21 @@ test("editing keeps the card (round 81): its badge alone on top, where it was, r
   expect(screen.getByTestId("row-save")).toHaveStyle({ backgroundColor: THEME.light.brand });
   // Delete in red words, just above the foot.
   expect(screen.getByTestId("row-delete")).toBeTruthy();
+});
+
+test.each([
+  ["under a page that draws its own toast (Notifications, an app's page)", true],
+  ["over Home's Shelf, which draws none", false],
+])("a Done in the card says Saved once, over the dock above the card's dim: %s", async (_where, pageToast) => {
+  callMum.data = { what: "Call Mum", date: "2026-11-15", time: "20:00", done: false };
+  draw("personal", { kind: "row", id: "p1" }, undefined, pageToast ? <FlowToast /> : null);
+  await edit();
+  fireEvent.changeText(screen.getByTestId("row-what"), "Call Mum and Dad");
+  fireEvent.press(screen.getByTestId("row-save"));
+  await waitFor(() => expect(screen.getByTestId("row-preview")).toBeTruthy());
+  expect(screen.getAllByText("Saved")).toHaveLength(1);
+  // Not in the card: in the shell's screen-wide layer over it (DrawerShell `over`).
+  expect(within(screen.getByTestId("row-sheet")).queryByText("Saved")).toBeNull();
 });
 
 test("editing with the keyboard up: the card rises clear of it, Cancel and Done stay under the scroll, a drag puts it away", async () => {
