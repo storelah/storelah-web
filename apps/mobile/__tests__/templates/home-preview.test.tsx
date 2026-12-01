@@ -6,7 +6,7 @@ import { act, render, screen, within } from "@testing-library/react-native";
 import { StyleSheet } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 
-import { AINA_SPENDING, aina, TODAY } from "@storelah/shared/templates/expenses-sample";
+import { AINA_ADDED, AINA_SPENDING, aina, TODAY } from "@storelah/shared/templates/expenses-sample";
 import { EXPENSES_V2 } from "@storelah/shared/templates/expenses";
 import type { TemplateSpec } from "@storelah/shared/templates/spec";
 import { TO_DO_SPEC } from "@storelah/shared/templates/todo";
@@ -27,7 +27,7 @@ jest.mock("expo-router", () => ({
 
 const EXPENSES: TemplateSpec = {
   ...EXPENSES_V2,
-  preview: { today: TODAY, facts: aina(), records: { expenses: AINA_SPENDING } },
+  preview: { today: TODAY, facts: aina(), records: { expenses: AINA_SPENDING }, added: { expenses: AINA_ADDED } },
 };
 const lim = limSample(TO_DO_TODAY);
 const TODO: TemplateSpec = {
@@ -96,11 +96,18 @@ test("the sample Shelf: To-do's poster from Lim's week, the reminders, and Recen
       { spec: todoSampleSpec(TODAY), slug: "todo" },
     ],
     TODAY,
-    3,
+    6,
   );
-  expect(rows).toHaveLength(3);
-  // Newest added first: Lim's "Plan the team offsite" at 9:31, ten minutes before the sample's 9:41.
-  expect(rows[0]).toMatchObject({ title: "Plan the team offsite", appName: "To-do", ago: "10 minutes ago" });
+  // Newest added first, as the board's template page lists them at 9:41: Lim's to-dos and Aina's spends by the times
+  // they were added.
+  expect(rows.map((r) => [r.title, r.appName, r.ago])).toEqual([
+    ["Plan the team offsite", "To-do", "10 minutes ago"],
+    ["Email Aisyah the pricing deck", "To-do", "21 minutes ago"],
+    ["Chicken rice", "Expenses", "25 minutes ago"],
+    ["Buy groceries", "To-do", "39 minutes ago"],
+    ["Plan the week", "To-do", "46 minutes ago"],
+    ["Teh tarik", "Expenses", "1 hour ago"],
+  ]);
 
   draw(EXPENSES, "personal-finance", TODAY);
   const hidden = { includeHiddenElements: true };
