@@ -1,11 +1,11 @@
 // A row's preview floats (ui/FloatCard.tsx, ui/last-press.ts; the Templates board's round 46b `.sv-card`, svGrow): a
 // card that grows out of the row that was pressed, sits 43 pt above the screen's middle with 16 pt side margins and a
-// 28 pt radius, and closes on a swipe down past 70 pt.
+// 20 pt radius, rises above the keyboard while it's up, and closes on a swipe down past 70 pt.
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import { GestureDetector, State } from "react-native-gesture-handler";
 import { fireGestureHandler, getByGestureTestId } from "react-native-gesture-handler/jest-utils";
 import { useEffect } from "react";
-import { ScrollView, StyleSheet, Text } from "react-native";
+import { Dimensions, Keyboard, ScrollView, StyleSheet, Text, type KeyboardEvent } from "react-native";
 
 import { FLOAT_CARD, FloatCard, growFrom, useFloatCard } from "@/ui/FloatCard";
 import { notePress, PRESS_FRESH_MS, takePress } from "@/ui/last-press";
@@ -57,7 +57,7 @@ describe("the card", () => {
       side: 16,
       top: 64,
       bottom: 150,
-      radius: 28,
+      radius: 20,
       growMs: 260,
       fadeMs: 160,
       close: 70,
@@ -71,12 +71,45 @@ describe("the card", () => {
     );
     expect(screen.getByText("floating")).toBeOnTheScreen();
     expect(StyleSheet.flatten(screen.getByTestId("card").props.style)).toMatchObject({
-      borderRadius: 28,
+      borderRadius: 20,
       maxHeight: "100%",
       transformOrigin: "left top",
     });
     render(<Inside />);
     expect(screen.getByText("in a drawer")).toBeOnTheScreen();
+  });
+
+  it("keeps 16 clear above a shown keyboard, so what it holds under its scroll stays in reach, and rests again once down", () => {
+    const listeners = new Map<string, (e: KeyboardEvent) => void>();
+    jest.spyOn(Keyboard, "addListener").mockImplementation(((event: string, cb: (e: KeyboardEvent) => void) => {
+      listeners.set(event, cb);
+      return { remove: jest.fn() };
+    }) as unknown as typeof Keyboard.addListener);
+    render(
+      <FloatCard onClose={jest.fn()} testID="card">
+        <Text>Call Mum</Text>
+      </FloatCard>,
+    );
+    const room = () => StyleSheet.flatten(screen.getByTestId("card-frame").props.style).paddingBottom;
+    expect(room()).toBe(FLOAT_CARD.bottom);
+    // iOS says where the keyboard is going, ahead of it (KeyboardAvoidingView's event): 336 up from the screen's foot.
+    const screenHeight = Dimensions.get("window").height;
+    const move = (height: number) =>
+      act(() =>
+        listeners.get("keyboardWillChangeFrame")?.({
+          duration: 250,
+          easing: "keyboard",
+          endCoordinates: { screenX: 0, screenY: screenHeight - height, width: 402, height },
+        } as KeyboardEvent),
+      );
+    move(336);
+    expect(room()).toBe(336 + FLOAT_CARD.overKeyboard);
+    // A short keyboard (a hardware one's bar) leaves the card where it rests.
+    move(44);
+    expect(room()).toBe(FLOAT_CARD.bottom);
+    move(0);
+    expect(room()).toBe(FLOAT_CARD.bottom);
+    jest.restoreAllMocks();
   });
 
   it("closes on a swipe down past 70 pt, and comes back from a shorter one", async () => {

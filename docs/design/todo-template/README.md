@@ -4,23 +4,24 @@ The founder approved this design on 2026-11-06: "I AM VERY HAPPY WITH THE CURREN
 and revised it over five comment rounds on 9 Nov 2026 (prototype v69). **Build to it. Don't reinterpret it.**
 
 - **The reference is the To-do of [`poc.html`](../expenses-template/poc.html)**, the one prototype that holds both
-  templates (the "Templates" board itself, **v93 of 30 Nov, byte for byte**, with its side panel and comments column,
-  which are review tools and never built: v70, then the board's rounds 36 to 72 of 18 to 30 Nov. Rounds 36 to 46 gave
+  templates (the "Templates" board itself, **v111 of 2 Dec, byte for byte**, with its side panel and comments column,
+  which are review tools and never built: v70, then the board's rounds 36 to 86 of 18 Nov to 2 Dec. Rounds 36 to 46 gave
   To-do Settings as its hub, dropdowns, a Reminders-style When, a Notes field, relative times and its poster on Home's
   Shelf. Rounds 47 to 67 gave it the week as one row of seven days, rows like the old Messages sheet's, a round Today
   back icon, "You're free today", Priority in place of Work's type, the month shaded by to-dos left with a day sheet,
   template cards as posters and the "Nothing planned" sticker. Rounds 68 to 74 gave it the white glass dock, the
   capture landing in its poster on Home, Recently added's search, the white disc for the day in focus on its shaded
   month and the profile button in Ask AI's place (Expenses' README, "Rounds 68 to 74"); the decisions of 30 Nov are in
-  [Expenses' README](../expenses-template/README.md), "Decided on 30 Nov 2026"). Open it in a browser and use
+  [Expenses' README](../expenses-template/README.md), "Decided on 30 Nov 2026"). Rounds 81 to 85 gave it the white
+  preview card with Edit by voice and Edit at its foot, round value badges with "High priority" in grey, Notifications'
+  bold dates on a 1 px line, and its badge on Recently added's rows (Expenses' README, "Rounds 75 to 85"). Open it in a browser and use
   the side panel's To-do jumps: Template (`td-template`), To-do (`td-app`), Data (`td-data`) and Empty
   (`td-empty`, To-do with no to-dos; "Start over" brings the sample back). Its code is the `td`-prefixed module:
   `TD_SEED`, `TD_SETS`, `tdInSet`, `tdSummary`, `tdSetList`, `tdWeekTiles`, `tdWeekLabel`, `tdDayList`,
   `tdWeekCard`, `tdMonthCard`, `tdMonthHead`, `tdMonthPage`, `tdCalSummary`, `tdCalCard`, `tdRecentList`, `tdRecentRow`,
   `tdAgo`, `tdDue`, `tdDataView`, `tdSettingsView`, `tdSheet`, `tdSave`, `tdAct` and `SCREENS.todoTpl`. When this page
   and the prototype disagree, the prototype wins.
-- **v92 is being built** (branch `feat/v92-board`; round 72's profile button is PR #150), over the merged v88 port.
-  Until it merges, where the phone and this page differ, v93 is the target.
+- **The phone draws v110** (rounds 81 to 85 in PR #155, over v103 in #153 and round 80 in #154).
 - **The phone app draws version 70's week and previews** (To-do revision 5, the "Lists and previews" PR: section 11 of
   [`template-foundation.md`](../../architecture/template-foundation.md), [`mobile.md`](../../architecture/mobile.md)
   "Lists and previews"): the week on the page with no card, named "This week" or by its dates with a Today button away
@@ -110,8 +111,8 @@ that opens Settings and turns into ×, page dots, a sideways swipe to the next a
 is white; cards have no fill, a hairline on top. Then the summary, the week and the month. The layout is the
 template's: no column editing, no card removal or reorder.
 
-**Settings** is To-do's hub, as Expenses' is: **Add**, two sticker tiles in To-do's oranges, **Work** ("Meetings and
-tasks", a laptop) and **Personal** ("Errands and plans", a potted plant), each opening the New to-do drawer on that
+**Settings** is To-do's hub, as Expenses' is: **Add**, two sticker tiles (brand blue, as every template's), **Work** ("Meetings and
+tasks", a laptop) and **Personal** ("Errands and plans", a plant), each opening the New to-do drawer on that
 list; **About** (Template version, Author, Created, Storage
 used); and a red **Delete app** with its alert and Undo. No Connections group: connecting an AI is the account's
 Settings (Connected AIs), which Home's profile button opens (round 72; round 48 had put it in Home's Ask AI).
@@ -179,19 +180,21 @@ or "Nothing here yet" when empty.
 ### The preview (`tdView`, `viewSheet`)
 
 A tap on a to-do, wherever it is (the week, a set, the month, Recently added, Data), opens it read only first, in the
-same design as every template's rows (the founder, 15 and 16 Nov; round 45, 25 Nov: "just show the values"). A band in
-To-do's palette (#cc5803 with a shade on its text side, the four lighter oranges as rings from its top-right corner) is
-the header only: a glass ✕, "To-do" (17/22 semibold, white, centred) and a white Edit pill. Under it the values with
-no labels: the tick and the title (22/28 bold; the tick ticks it, the title struck through, the tick popping), then
-the **Notes** as plain words when it has any, then badges (`.tbadge`): the due date ("Due today, 8 pm"; "Overdue
-since 13 Nov" in red words), the list ("Work") and the priority ("High priority" and so on). "Show more", on the right, opens
-"Added: 2 hours ago" and "Last edited: …"; it stays open while the sheet is.
+same design as every template's rows (the founder, 15 and 16 Nov; round 45, 25 Nov: "just show the values"). Since
+round 81 it is a white card with no band: its top row holds To-do's badge and Close (an xmark on a 32 px grey square),
+and stays in view as the card scrolls. Under it the values with no labels: the tick and the title (22/28 bold; the tick
+ticks it, the title struck through, the tick popping), then the **Notes** as plain words when it has any, then badges
+(24 px round grey pills, round 82): the due date ("Due today, 8 pm"; "Overdue since 13 Nov" in red words), the list
+("Work") and the priority ("High priority" and so on, all grey). "View info" (round 83), on the right, opens "Added: 2
+hours ago" and "Last edited: …" and reads "Hide info"; it stays open while the sheet is. At the card's foot, two equal
+grey buttons: **Edit by voice** (blue, "Send", while it records) and **Edit**.
 
 **The preview floats** (round 46b), as every template's does ([Expenses' README](../expenses-template/README.md),
 Drawers): a card that grows out of the tapped row and settles 43 px above the screen's middle, 16 px in from the
-sides, radius 28, with no ring and no grab handle; closed by ✕, the dimmed page or a swipe down past 70 px. **Edit
-happens in place** (rounds 47 and 48): Cancel | "Edit to-do" | Done in the band, the values as fields in the card's
-own layout, a Priority picker, and Delete in red at its foot. Adding a to-do stays the drawer below.
+sides, radius 20, with no ring and no grab handle; closed by ✕, the dimmed page or a swipe down past 70 px. **Edit
+happens in place** (rounds 47, 48 and 81), and nothing moves: the top row keeps the badge alone, where it was, the
+values turn into fields in the card's own layout, with a Priority picker, Delete in red sits just above the foot, and
+the foot reads **Cancel** and **Done** (blue) where Edit by voice and Edit were. Adding a to-do stays the drawer below.
 
 ### The drawer (`tdSheet`)
 

@@ -1,9 +1,9 @@
-// "Change by voice" on a row's preview (round 76; founder, 1 Dec): a mic in the preview's band, beside Edit, that runs
-// the dock mic's own flow aimed at that entry. A tap starts the dock's recording (store/dock.ts, the recorder, the
-// veil) with the entry as its one-shot target (store/dock-target.ts `aim`), and the mic turns brand blue with a white
-// stop square; a second tap (or the dock's) sends. The capture then runs its normal stages to Saved, with no glide Home
-// and no flight into a poster (JobCardStack `changesEntry`); CaptureEndings applies what comes back (the wash, "Changed"
-// with Undo). Closing the preview while it records throws the recording away: nothing changes (ChangeByVoiceLayer).
+// "Edit by voice" on a row's preview (round 76; founder, 1 Dec): the first of the preview's two foot buttons, beside
+// Edit (board v110 `.sv-vmic`, round 81), that runs the dock mic's own flow aimed at that entry. A tap starts the
+// dock's recording (store/dock.ts, the recorder, the veil) with the entry as its one-shot target (store/dock-target.ts
+// `aim`), and the button turns brand blue with a white stop square and reads "Send"; a second tap (or the dock's) sends.
+// The capture then runs its normal stages to Saved, with no glide Home and no flight into a poster (JobCardStack
+// `changesEntry`); CaptureEndings applies what comes back (the wash, "Changed" with Undo). Closing the preview while it records throws the recording away: nothing changes (ChangeByVoiceLayer).
 //
 // The preview is a card in its own Modal (features/setup/Drawer.tsx DrawerShell), drawn over the tab layout's veil and
 // dock. So while it records a change, the recording's voice is this preview's to draw (ChangeByVoiceLayer, in the
@@ -14,7 +14,7 @@
 // does. Once sent, the change's capture card runs its stages in the same place; CaptureEndings then washes the changed
 // values and says "Changed" with Undo, or the card says why it was refused.
 //
-// One owner at a time: idle, the preview alone; recording, the stop square in the band, the dock's mic, and this
+// One owner at a time: idle, the preview alone; recording, the Send button in the card's foot, the dock's mic, and this
 // layer's voice; sending to its end, this layer's card; then the preview with its wash (or the refusal on the card).
 //
 // Where no dock is above the sheet (a screen outside the tabs), or for a read-only session, there is no mic.
@@ -32,9 +32,10 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Svg, { Path, Rect } from "react-native-svg";
 
 import { DOCK_HEIGHT, dockBottom, MIC_OFFSET, ORB_SIZE } from "@/features/shell/FloatingTabBar";
+import { Button } from "@/ui/Button";
 import { haptic } from "@/ui/haptics";
 import { EASE_IN_OUT } from "@/ui/motion";
-import { MIC, ON_BAND, SPACE } from "@/ui/tokens";
+import { PREVIEW_CARD, RADII, SPACE } from "@/ui/tokens";
 import { useDockStore } from "@/store/dock";
 import { useDockTargetStore } from "@/store/dock-target";
 
@@ -43,8 +44,8 @@ import { useDockIfAny, useDockOrbShown, VoiceFloat } from "./Dock";
 import { JobCardStack } from "./JobCardStack";
 import { useCaptureCards } from "./queue";
 
-/** The band's mic (`.sv-band .sv-vmic`): a 34 pt glass square, radius 10, Phosphor's Microphone at 20 in white. */
-export const VOICE_MIC = { size: 34, radius: 10, glyph: 20, stroke: 1.5, stop: 12, stopRadius: 3, gap: 10 } as const;
+/** Its marks (`.sv81 .sv-vmic`): Phosphor's Microphone, 1.5 thick, at the button's icon size; recording, a stop. */
+const VOICE_MIC = { stroke: 1.5, stop: 12, stopRadius: 3 } as const;
 /** Its breathing while it records (`@keyframes micpulse`, 1.6 s): 800 ms each way. */
 const PULSE_MS = 800;
 /** The breathing ring at `t` (0..1): ink, 0 → 7 pt wide, 0.1 → 0.06 (the dock's mic's, `micpulse`). */
@@ -61,8 +62,8 @@ export function useRecordingChange(recordId: string): boolean {
 }
 
 /**
- * The preview band's mic for `recordId`. Null where it can't record: no dock above (outside the tabs), a read-only
- * session, or a dock with no recorder.
+ * The preview's "Edit by voice" for `recordId`. Null where it can't record: no dock above (outside the tabs), a
+ * read-only session, or a dock with no recorder.
  */
 export function ChangeByVoice({ recordId, testID = "row-preview-voice" }: { recordId: string; testID?: string }) {
   const dock = useDockIfAny();
@@ -103,34 +104,36 @@ export function ChangeByVoice({ recordId, testID = "row-preview-voice" }: { reco
   // The dock is off for a read-only session (or no one signed in): no mic then.
   if (!dock || !dock.voice || dock.disabled) return null;
   return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={recording ? "Stop and send" : "Change by voice"}
-      accessibilityState={{ selected: recording }}
-      hitSlop={5}
-      onPress={press}
-      style={({ pressed }) => [styles.mic, recording ? styles.recording : null, pressed ? styles.down : null]}
-      testID={testID}
-    >
-      <Animated.View style={[StyleSheet.absoluteFill, styles.ring, ring]} pointerEvents="none" />
-      {recording ? (
-        <View style={styles.stop} testID={`${testID}-stop`} />
-      ) : (
-        <Svg
-          width={VOICE_MIC.glyph}
-          height={VOICE_MIC.glyph}
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke={ON_BAND.white}
-          strokeWidth={VOICE_MIC.stroke}
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        >
-          <Rect x={8.25} y={2.25} width={7.5} height={13.5} rx={3.75} />
-          <Path d="M5.25 12a6.75 6.75 0 0 0 13.5 0M12 18.75v3" />
-        </Svg>
-      )}
-    </Pressable>
+    // The breathing ring is on a box round the button, which takes the foot's share.
+    <Animated.View style={[PREVIEW_CARD.footButton, styles.ring, ring]}>
+      <Button
+        label={recording ? "Send" : "Edit by voice"}
+        accessibilityHint={recording ? "Stops recording and sends the change" : undefined}
+        variant={recording ? "brand" : "soft"}
+        selected={recording}
+        icon={(color, size) =>
+          recording ? (
+            <View style={[styles.stop, { backgroundColor: color }]} testID={`${testID}-stop`} />
+          ) : (
+            <Svg
+              width={size}
+              height={size}
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke={color}
+              strokeWidth={VOICE_MIC.stroke}
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            >
+              <Rect x={8.25} y={2.25} width={7.5} height={13.5} rx={3.75} />
+              <Path d="M5.25 12a6.75 6.75 0 0 0 13.5 0M12 18.75v3" />
+            </Svg>
+          )
+        }
+        onPress={press}
+        testID={testID}
+      />
+    </Animated.View>
   );
 }
 
@@ -183,20 +186,9 @@ export function ChangeByVoiceLayer({ recordId }: { recordId: string }) {
 }
 
 const styles = StyleSheet.create({
-  mic: {
-    width: VOICE_MIC.size,
-    height: VOICE_MIC.size,
-    borderRadius: VOICE_MIC.radius,
-    borderCurve: "continuous",
-    alignItems: "center",
-    justifyContent: "center",
-    backgroundColor: ON_BAND.glass,
-  },
-  // Recording: the brand disc with the white stop square, as the dock's mic.
-  recording: { backgroundColor: MIC.disc },
-  ring: { borderRadius: VOICE_MIC.radius },
-  stop: { width: VOICE_MIC.stop, height: VOICE_MIC.stop, borderRadius: VOICE_MIC.stopRadius, backgroundColor: MIC.ink },
-  down: { opacity: 0.7 },
+  ring: { borderRadius: RADII.md },
+  // Recording: the stop square in the white words' colour, as the dock's mic has it.
+  stop: { width: VOICE_MIC.stop, height: VOICE_MIC.stop, borderRadius: VOICE_MIC.stopRadius },
   // Where the dock's cards and voice stand over the page (DockOverlay's `above`): 12 in from the sides, above the dock.
   above: { position: "absolute", left: 12, right: 12, gap: SPACE.sm, alignItems: "stretch" },
   // The dock's mic: a 64 pt circle, MIC_OFFSET right of the screen's middle.

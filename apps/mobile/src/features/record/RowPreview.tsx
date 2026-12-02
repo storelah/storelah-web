@@ -1,13 +1,15 @@
 // A row's preview, read before its edit form, the same in every template (`poc.html` viewSheet, round 45: "Just show
-// the values"): a band in the app's palette with its rings, as on Home, holding only a glass ✕, the app's name and a
-// white Edit pill. Under it the values, never as label and value: the title (a to-do's tick before it, an entry's
-// amount on its right), the plain lines (a note), then the badges ("Food", a spend's day "Today"; "Due today, 8 pm", a
-// late one red). "Show more", on the right, folds the rest, each "Label: words" ("Last edited: 5 hr ago"); the sheet
-// remembers it while it's open. It's drawn in a floating card (round 46b, ui/FloatCard.tsx: no grab handle, long
-// content scrolling under the band), inside the row's DrawerShell, so Edit brings the form up in its place. While the row
-// is on its way, PreviewSkeleton holds its shape. Ticking pops the tick (0.7 → 1.15 → 1 over 260 ms, none under Reduce
-// Motion); "Show more" turns its chevron and eases the rest in from 6 pt above over 200 ms (Reanimated skips it under
-// Reduce Motion, so the rest just appears).
+// the values"). Round 81 (founder: "make it white popup default"): a plain card in the page's colour, no band. Its top
+// row is what it is and the way out: the app's badge (ui/AppBadge) on the leading side, Close on the trailing side; it
+// stays put while the rest scrolls. Then the values, never as label and value: the title (a to-do's tick before it, an
+// entry's amount on its right), the plain lines (a note), the badges ("Food", a spend's day "Today"; "Due today, 8 pm",
+// a late one red), and "View info" on the right under them, folding the rest, each "Label: words" ("Last edited: 5 hr
+// ago"); the sheet remembers it while it's open. At the card's foot, in thumb reach, Edit by voice and Edit, two equal
+// grey buttons (ui/Button.tsx `soft`); a row that can't be changed here has no foot. It's drawn in a floating card
+// (round 46b, ui/FloatCard.tsx), inside the row's DrawerShell, so Edit turns the same card into its form
+// (./InPlaceEdit.tsx). While the row is on its way, PreviewSkeleton holds its shape. Ticking pops the tick (0.7 →
+// 1.15 → 1 over 260 ms, none under Reduce Motion); "View info" turns its chevron and eases the rest in from 6 pt above
+// over 200 ms (Reanimated skips it under Reduce Motion, so the rest just appears).
 import { useEffect, useRef, type ReactNode } from "react";
 import { Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { GestureDetector } from "react-native-gesture-handler";
@@ -24,19 +26,19 @@ import { mixHex } from "@storelah/shared/theme/chart";
 
 import { ChangeByVoice } from "@/features/capture/ChangeByVoice";
 import { WashFill, Washed, type PreviewWash } from "@/features/capture/change-wash";
-import { CloseGlyph, ChevronDownGlyph, TickGlyph } from "@/renderer/tree/icons";
+import { CloseGlyph, ChevronDownGlyph, PencilGlyph, TickGlyph } from "@/renderer/tree/icons";
+import { AppBadge } from "@/ui/AppBadge";
+import { Button } from "@/ui/Button";
 import { useFloatCard } from "@/ui/FloatCard";
 import { EASE_OUT } from "@/ui/motion";
-import { PaletteRings } from "@/ui/PaletteRings";
+import { PressableScale } from "@/ui/Pressable";
 import { ShimmerBar, useShimmer } from "@/ui/SkeletonCard";
 import { Text } from "@/ui/Text";
 import {
   FONTS,
-  ON_BAND,
-  RINGS,
   PREVIEW_BADGE,
+  PREVIEW_CARD,
   TICK_FILL,
-  useLook,
   useThemedStyles,
   useUpNextInk,
   type ThemeLook,
@@ -53,135 +55,53 @@ const MORE_IN = new Keyframe({
   100: { opacity: 1, transform: [{ translateY: 0 }], easing: EASE_OUT },
 }).duration(TURN_MS);
 
-/** The band: the app's darkest step, its other four rippling in from the top-right corner, a shade on its text side. */
-export function Band({ children }: { children: ReactNode }) {
-  const { palette } = useLook();
-  const [ground, ...rings] = palette.steps;
-  // A floating card has no grab handle: it closes by its ✕, the dimmed page or a swipe down.
-  const floating = useFloatCard() !== null;
-  return (
-    <View
-      style={[
-        styles.band,
-        { backgroundColor: ground },
-        palette.shade ? { experimental_backgroundImage: palette.shade } : null,
-      ]}
-    >
-      <PaletteRings colors={rings} radii={RINGS.templateCard} />
-      {floating ? null : <View style={styles.grab} />}
-      {children}
-    </View>
-  );
-}
-
 /**
- * The band's bar: the glass ✕ that closes the sheet, the app's name centred as the sheet's heading, and Edit when the
- * row can be changed.
+ * The card's top row (`.sv81 .sv-top`), 16 from its top and outside its scroll, so it stays in view: the app's badge,
+ * then Close (an xmark on a 32 pt soft grey square, 44 to the finger). Editing, the badge alone, in a row still Close's
+ * 32 high, so nothing moves (round 48: "Edit keeps the preview exactly as it is").
  */
-function BandBar({
+export function PreviewTop({
   app,
+  templateSlug,
+  heading,
   onClose,
-  onEdit,
-  voice,
   testID,
 }: {
   app: string;
-  onClose: () => void;
-  onEdit?: () => void;
-  /** The entry "Change by voice" changes, for its mic beside Edit (B3, round 76). */
-  voice?: string;
+  /** The template the app was made from: its badge's colour. */
+  templateSlug: string | null | undefined;
+  /**
+   * What the card is, read on its badge when it isn't the preview ("Edit to-do, To-do"; the board's `aria-label`); the
+   * preview's badge reads as the app's name. Either way the card's heading, as the band's name was.
+   */
+  heading?: string;
+  onClose?: () => void;
   testID: string;
 }) {
-  const { palette } = useLook();
+  const themed = useThemedStyles(makeThemed);
   return (
-    <View style={styles.bar}>
-      <Text style={styles.app} numberOfLines={1} accessibilityRole="header" testID={`${testID}-app`}>
-        {app}
-      </Text>
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel="Close"
-        hitSlop={8}
-        onPress={onClose}
-        style={({ pressed }) => [styles.close, pressed ? styles.down : null]}
-        testID={`${testID}-close`}
-      >
-        <CloseGlyph size={16} color={ON_BAND.white} />
-      </Pressable>
-      <View style={styles.right}>
-        {voice ? <ChangeByVoice recordId={voice} testID={`${testID}-voice`} /> : null}
-        {onEdit ? (
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Edit"
-            onPress={onEdit}
-            style={({ pressed }) => [styles.edit, pressed ? styles.down : null]}
-            testID={`${testID}-edit`}
-          >
-            <Text style={[styles.editWords, { color: palette.steps[0] }]}>Edit</Text>
-          </Pressable>
-        ) : null}
+    <View style={styles.top} testID={`${testID}-top`}>
+      <View accessible accessibilityRole="header" accessibilityLabel={heading ?? app} testID={`${testID}-app`}>
+        <AppBadge name={app} templateSlug={templateSlug} />
       </View>
+      {onClose ? (
+        <PressableScale
+          onPress={onClose}
+          accessibilityRole="button"
+          accessibilityLabel="Close"
+          style={[styles.close, themed.surface]}
+          testID={`${testID}-close`}
+        >
+          <CloseGlyph size={PREVIEW_CARD.close.glyph} color={themed.ink2.color} />
+        </PressableScale>
+      ) : null}
     </View>
   );
 }
 
-/**
- * The band while the card is the row's form (board v93 rounds 47 and 48, `.sv-card` editing): Cancel on the left, the
- * app's name centred, and Done, the white pill, saving it.
- */
-export function EditBar({
-  app,
-  label,
-  busy,
-  disabled = false,
-  onCancel,
-  onDone,
-}: {
-  app: string;
-  /** What the card is now, for VoiceOver ("Edit spend"; the board's `aria-label`). */
-  label: string;
-  busy: boolean;
-  /** A rule of the form breaks (board v103 svCheck): Done is off until it's put right. */
-  disabled?: boolean;
-  onCancel: () => void;
-  onDone: () => void;
-}) {
-  const { palette } = useLook();
-  return (
-    <View style={styles.bar}>
-      <Text
-        style={styles.app}
-        numberOfLines={1}
-        accessibilityRole="header"
-        accessibilityLabel={`${label}, ${app}`}
-        testID="row-edit-app"
-      >
-        {app}
-      </Text>
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel="Cancel"
-        hitSlop={8}
-        onPress={onCancel}
-        style={({ pressed }) => [styles.cancel, pressed ? styles.down : null]}
-        testID="row-drawer-close"
-      >
-        <Text style={styles.cancelWords}>Cancel</Text>
-      </Pressable>
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel="Done"
-        accessibilityState={{ busy, disabled }}
-        disabled={busy || disabled}
-        onPress={onDone}
-        style={({ pressed }) => [styles.edit, pressed || busy ? styles.down : null, disabled ? styles.off : null]}
-        testID="row-save"
-      >
-        <Text style={[styles.editWords, { color: palette.steps[0] }]}>Done</Text>
-      </Pressable>
-    </View>
-  );
+/** The card's foot (`.sv81 .sv-foot`): its two buttons side by side, 8 apart, under the scroll. */
+export function PreviewFoot({ children }: { children: ReactNode }) {
+  return <View style={styles.foot}>{children}</View>;
 }
 
 /**
@@ -220,46 +140,36 @@ function Tick({ done, onTick, testID }: { done: boolean; onTick?: () => void; te
         style={[styles.tick, themed.tickRing, done ? styles.tickDone : null, popped]}
         testID={`${testID}-tick-ring`}
       >
-        {done ? <TickGlyph color={ON_BAND.white} /> : null}
+        {done ? <TickGlyph color={PREVIEW_CARD.tickInk} /> : null}
       </Animated.View>
     </Pressable>
   );
 }
 
 /**
- * A badge (board v103 `#display .tbadge`): only its words, Medium 12/16 on a 20 pt grey pill; a late to-do's in red, a
- * strong one ("High priority", `.tbadge.pri-high`, round 54's rule) in the app's ink on the same grey; VoiceOver hears
- * its label first ("List, Work") unless they say it.
+ * A badge (board v110 `.sv81 .sv-badges .tbadge`, round 82 D): only its words, Medium 12/16 on a 24 pt round grey pill;
+ * a late to-do's in red, every other in ink-2 ("High priority" too); VoiceOver hears its label first ("List, Work")
+ * unless they say it.
  */
 function Badge({ line, wash }: { line: ViewLine; wash?: PreviewWash }) {
-  const { accentInk } = useLook();
   const themed = useThemedStyles(makeThemed);
   const said = line.text.toLowerCase().includes(line.label.toLowerCase());
   return (
     <View
-      style={[styles.badge, themed.badge]}
+      style={[styles.badge, themed.surface]}
       accessible
       accessibilityLabel={said ? line.text : `${line.label}, ${line.text}`}
       testID={`preview-badge-${line.label}`}
     >
       <WashFill wash={wash} slot={`badge:${line.label}`} radius={PREVIEW_BADGE.pill.borderRadius} />
-      <Text
-        style={[
-          styles.badgeWords,
-          themed.ink2,
-          line.late ? themed.late : null,
-          line.strong ? { color: accentInk } : null,
-        ]}
-        numberOfLines={1}
-        tabular
-      >
+      <Text style={[styles.badgeWords, themed.ink2, line.late ? themed.late : null]} numberOfLines={1} tabular>
         {line.text}
       </Text>
     </View>
   );
 }
 
-/** "Show more" and its chevron, turned up while the rest shows. */
+/** "View info" and its chevron (board v110, round 83), "Hide info" with it turned up while the rest shows. */
 export function MoreButton({ open, onPress, testID }: { open: boolean; onPress: () => void; testID: string }) {
   const still = useReducedMotion();
   const turn = useSharedValue(open ? 1 : 0);
@@ -273,11 +183,10 @@ export function MoreButton({ open, onPress, testID }: { open: boolean; onPress: 
       accessibilityRole="button"
       accessibilityState={{ expanded: open }}
       onPress={onPress}
-      hitSlop={{ top: 6, bottom: 6 }}
       style={styles.more}
       testID={`${testID}-more`}
     >
-      <Text style={[styles.moreWords, themed.ink2]}>{open ? "Show less" : "Show more"}</Text>
+      <Text style={[styles.moreWords, themed.ink2]}>{open ? "Hide info" : "View info"}</Text>
       <Animated.View style={turned}>
         <ChevronDownGlyph color={themed.ink2.color} />
       </Animated.View>
@@ -285,7 +194,7 @@ export function MoreButton({ open, onPress, testID }: { open: boolean; onPress: 
   );
 }
 
-/** What "Show more" folds, each "Label: words", easing in from 6 pt above. */
+/** What "View info" folds, each "Label: words", easing in from 6 pt above. */
 export function MoreLines({ lines, testID }: { lines: readonly ViewLine[]; testID: string }) {
   const themed = useThemedStyles(makeThemed);
   return (
@@ -302,6 +211,7 @@ export function MoreLines({ lines, testID }: { lines: readonly ViewLine[]; testI
 export function RowPreview({
   model,
   app,
+  templateSlug,
   more,
   onMore,
   onClose,
@@ -312,8 +222,10 @@ export function RowPreview({
   testID = "row-preview",
 }: {
   model: RowViewModel;
-  /** The app's name, over the title. */
+  /** The app's name, on its badge over the title. */
   app: string;
+  /** The template the app was made from: its badge's colour. */
+  templateSlug: string | null | undefined;
   /** Whether the rest shows: kept by the sheet, so it stays while the sheet is open. */
   more: boolean;
   onMore: () => void;
@@ -321,7 +233,7 @@ export function RowPreview({
   /** None for a row that can't be changed here (a read-only session). */
   onEdit?: () => void;
   onTick?: () => void;
-  /** The entry "Change by voice" changes (a to-do, a spend), or none: no mic (B3, features/capture/ChangeByVoice.tsx). */
+  /** The entry "Edit by voice" changes (a to-do, a spend), or none: no mic (B3, features/capture/ChangeByVoice.tsx). */
   voice?: string;
   /** What a spoken change just moved, washed once (B3, features/capture/change-wash.tsx). */
   wash?: PreviewWash;
@@ -329,12 +241,13 @@ export function RowPreview({
 }) {
   const card = useFloatCard();
   const themed = useThemedStyles(makeThemed);
+  const foot = !!(voice || onEdit);
   const body = (
     <ScrollView
       style={styles.scroll}
-      contentContainerStyle={styles.body}
+      contentContainerStyle={[styles.body, foot ? styles.overFoot : null]}
       bounces={false}
-      // In a floating card, long content scrolls under the band, and a swipe down closes the card only from its top.
+      // In a floating card, long content scrolls under the top row, and a swipe down closes the card only from its top.
       onScroll={card ? (e) => card.scrollY.set(e.nativeEvent.contentOffset.y) : undefined}
       scrollEventThrottle={16}
     >
@@ -380,17 +293,40 @@ export function RowPreview({
   );
   return (
     <View style={styles.sheet} testID={testID}>
-      <Band>
-        <BandBar app={app} onClose={onClose} onEdit={onEdit} voice={voice} testID={testID} />
-      </Band>
+      <PreviewTop app={app} templateSlug={templateSlug} onClose={onClose} testID={testID} />
       {/* In a floating card the scroll keeps its own drags alongside the card's swipe down (ui/FloatCard.tsx). */}
       {card ? <GestureDetector gesture={card.scroll}>{body}</GestureDetector> : body}
+      {foot ? (
+        <PreviewFoot>
+          {voice ? <ChangeByVoice recordId={voice} testID={`${testID}-voice`} /> : null}
+          {onEdit ? (
+            <Button
+              label="Edit"
+              variant="soft"
+              icon={(color, size) => <PencilGlyph size={size} color={color} />}
+              onPress={onEdit}
+              style={PREVIEW_CARD.footButton}
+              testID={`${testID}-edit`}
+            />
+          ) : null}
+        </PreviewFoot>
+      ) : null}
     </View>
   );
 }
 
-/** The preview's shape while its row is on its way: the band with its ✕ and the app's name, a title, a line, badges. */
-export function PreviewSkeleton({ app, onClose, testID }: { app: string; onClose: () => void; testID: string }) {
+/** The preview's shape while its row is on its way: the top row (the app's badge, Close), a title, a line, badges. */
+export function PreviewSkeleton({
+  app,
+  templateSlug,
+  onClose,
+  testID,
+}: {
+  app: string;
+  templateSlug: string | null | undefined;
+  onClose: () => void;
+  testID: string;
+}) {
   const sweep = useShimmer();
   const ink = useUpNextInk();
   return (
@@ -401,15 +337,25 @@ export function PreviewSkeleton({ app, onClose, testID }: { app: string; onClose
       accessibilityState={{ busy: true }}
       testID={testID}
     >
-      <Band>
-        <BandBar app={app} onClose={onClose} testID={testID} />
-      </Band>
+      <PreviewTop app={app} templateSlug={templateSlug} onClose={onClose} testID={testID} />
       <View style={styles.body}>
         <ShimmerBar width="70%" height={28} radius={8} sweep={sweep} ink={ink} />
         <ShimmerBar width="90%" height={18} radius={6} sweep={sweep} ink={ink} />
         <View style={styles.badges}>
-          <ShimmerBar width={64} height={24} radius={8} sweep={sweep} ink={ink} />
-          <ShimmerBar width={96} height={24} radius={8} sweep={sweep} ink={ink} />
+          <ShimmerBar
+            width={64}
+            height={PREVIEW_BADGE.pill.height}
+            radius={PREVIEW_BADGE.pill.height / 2}
+            sweep={sweep}
+            ink={ink}
+          />
+          <ShimmerBar
+            width={96}
+            height={PREVIEW_BADGE.pill.height}
+            radius={PREVIEW_BADGE.pill.height / 2}
+            sweep={sweep}
+            ink={ink}
+          />
         </View>
       </View>
     </View>
@@ -417,61 +363,34 @@ export function PreviewSkeleton({ app, onClose, testID }: { app: string; onClose
 }
 
 const styles = StyleSheet.create({
-  // `.sheet-up.read.sv`: 16 in at the sides, nothing above the band, 20 under it.
-  sheet: { flexShrink: 1, minHeight: 0, paddingHorizontal: 16, gap: 20 },
-  // `.sv-band`: the sheet's full width and its round top, 8 above the grabber, 4 under the grabber, 12 under the bar.
-  band: {
-    gap: 4,
-    marginHorizontal: -16,
-    paddingTop: 8,
-    paddingHorizontal: 16,
-    paddingBottom: 12,
-    borderTopLeftRadius: 28,
-    borderTopRightRadius: 28,
-    borderCurve: "continuous",
-    overflow: "hidden",
+  // `.sheet-up.read.sv`: 16 in at the sides; the card keeps 20 under it.
+  sheet: { flexShrink: 1, minHeight: 0, paddingHorizontal: 16 },
+  // `.sv81 .sv-top`: 16 from the card's top, the badge and Close at its ends, level on their middles; Close's 32 high
+  // with or without it, so editing moves nothing.
+  top: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 12,
+    minHeight: PREVIEW_CARD.top + PREVIEW_CARD.close.size,
+    paddingTop: PREVIEW_CARD.top,
   },
-  grab: { alignSelf: "center", width: 36, height: 5, borderRadius: 3, backgroundColor: ON_BAND.grab },
-  // `.sv-band .tv-bar`: 44 high, the ✕ and Edit at its ends, the app's name centred between them.
-  bar: { minHeight: 44, flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
-  app: {
-    position: "absolute",
-    left: 56,
-    right: 56,
-    textAlign: "center",
-    fontFamily: FONTS.semibold,
-    fontSize: 17,
-    lineHeight: 22,
-    color: ON_BAND.white,
-  },
+  // `.x-btn`: a 32 square with 10 corners on the soft grey.
   close: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
+    width: PREVIEW_CARD.close.size,
+    height: PREVIEW_CARD.close.size,
+    borderRadius: PREVIEW_CARD.close.radius,
+    borderCurve: "continuous",
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: ON_BAND.glass,
   },
-  // The mic and Edit at the bar's end, 10 apart (`.sv-rt`, round 76).
-  right: { flexDirection: "row", alignItems: "center", gap: 10 },
-  // `.sv-edit`: 34 high, 16 in, 10 corners (board v103), white with the band's colour in it.
-  edit: {
-    height: 34,
-    paddingHorizontal: 16,
-    borderRadius: 10,
-    borderCurve: "continuous",
-    justifyContent: "center",
-    backgroundColor: ON_BAND.white,
-  },
-  off: { opacity: 0.5 },
-  editWords: { fontFamily: FONTS.semibold, fontSize: 16, lineHeight: 22 },
-  // Editing: Cancel in the band's white words, where the ✕ was.
-  cancel: { minHeight: 34, justifyContent: "center" },
-  cancelWords: { fontFamily: FONTS.regular, fontSize: 16, lineHeight: 22, color: ON_BAND.white },
-  down: { opacity: 0.7 },
   scroll: { flexGrow: 0, flexShrink: 1 },
-  // `.sheet-up.sv`'s grid: 14 between its parts, each part's own margin pulling it in from there.
-  body: { gap: 14, paddingBottom: 8 },
+  // `.sheet-up.sv`'s grid: 14 between its parts, each part's own margin pulling it in from there; the title 10 under
+  // the top row.
+  body: { gap: 14, paddingTop: PREVIEW_CARD.underTop },
+  overFoot: { paddingBottom: PREVIEW_CARD.overFoot.inScroll },
+  // `.sv81 .sv-foot`: the two buttons, 8 apart, 18 under the rest.
+  foot: { flexDirection: "row", gap: PREVIEW_CARD.foot.gap, marginTop: PREVIEW_CARD.overFoot.out },
   // `.sv-head`: the tick, the title and the amount, 12 apart, at the top of the line.
   titleRow: { flexDirection: "row", alignItems: "flex-start", gap: 12 },
   title: {
@@ -503,39 +422,40 @@ const styles = StyleSheet.create({
   },
   // `.tick[aria-pressed="true"]`: filled in `--c-spent`, To-do's orange under `.td-theme`, with a white tick.
   tickDone: { backgroundColor: TICK_FILL, borderColor: TICK_FILL },
-  // `.sv-note` (board v103): plain words 16/22, 10 under the title (the grid's 14, 4 back).
+  // `.sv-note`: plain words 16/22, 10 under the title (the grid's 14, 4 back).
   words: { marginTop: -4, fontFamily: FONTS.regular, fontSize: 16, lineHeight: 22 },
   // `.sv-badges`: 14 under what's above, 6 apart, wrapping.
   badges: { flexDirection: "row", flexWrap: "wrap", gap: 6 },
-  // `#display .tbadge` (board v103): a 20 pt grey pill, 8 in; a late one keeps the grey, its words red.
   badge: PREVIEW_BADGE.pill,
   badgeWords: PREVIEW_BADGE.words,
-  // `.sv-more`: on the right, 44 high, 8 under the badges and the rest right under it (6 and 10 back from the grid's
-  // 14). When it's last, its 10 below reaches 2 past the body's 8, which the scroll clips; the 6 of slop above keeps
-  // the tap 48 high.
+  // `.sv81 .sv-more`: on the right, 44 high, 4 in at its sides and 4 out past the right edge, so its chevron ends on
+  // the badges' edge; 8 under the badges and the rest 6 under it (6 and 8 back from the grid's 14).
   more: {
     alignSelf: "flex-end",
     flexDirection: "row",
     alignItems: "center",
     gap: 6,
     minHeight: 44,
+    paddingHorizontal: 4,
     marginTop: -6,
-    marginBottom: -10,
+    marginBottom: -8,
+    marginRight: -4,
   },
   moreWords: { fontFamily: FONTS.medium, fontSize: 14, lineHeight: 20 },
-  // `.sv-extra`: "Label: words", quiet, from the left, right under "Show more" (4 more back).
+  // `.sv-extra`: "Label: words", quiet, from the left, right under "View info" (4 more back).
   extra: { gap: 4, marginTop: -4 },
   extraWords: { fontFamily: FONTS.regular, fontSize: 15, lineHeight: 20 },
 });
 
-// Colour only, one set per scheme (useThemedStyles): the page's inks and grey under the band, the empty tick's ring, and
-// a late value's red (`--c-over-ink`: the red mixed a fifth toward the ink in light, the lighter red itself in dark).
+// Colour only, one set per scheme (useThemedStyles): the page's inks and soft grey (Close's square, a badge), the empty
+// tick's ring, and a late value's red (`--c-over-ink`: the red mixed a fifth toward the ink in light, the lighter red
+// itself in dark).
 const makeThemed = (t: ThemeLook) =>
   StyleSheet.create({
     ink: { color: t.ink.ink },
     ink2: { color: t.ink.ink2 },
     secondary: { color: t.secondaryText },
+    surface: { backgroundColor: t.ink.surface },
     tickRing: { borderColor: t.tickRing },
-    badge: { backgroundColor: t.ink.surface },
     late: { color: t.dark ? t.over : mixHex(t.over, t.ink.ink, 0.8) },
   });

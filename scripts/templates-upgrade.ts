@@ -7,7 +7,8 @@
  * today. A field the spec has and its table doesn't is added, at the spec's position: revision 6 of both templates adds
  * `notes`, which its rows simply don't hold yet. The refreshed config carries each table's `data` too, its form and its
  * row's preview: revision 7 of both (round 45) reorders the forms and draws the preview's badges, from the config alone.
- * Revision 8 of both (v88's calendars) changes the calendar cards and To-do's week head alone.
+ * Revision 8 of both (v88's calendars) changes the calendar cards and To-do's week head alone. Revision 11 of Expenses
+ * (board v110) puts its cards in a new order and changes Salary breakdown and Home's card (`layout.home.card`) alone.
  * Its rows, the fields it has and the engine's state never change: the cards read the same figures. The one exception is
  * Expenses' revision 10, the Plan in ringgit (the founder's savings model): each Plan row from before holds only its
  * share of what was left after commitments (`keep`, in percent), and gets its amount (`save`) here (planInRinggit).

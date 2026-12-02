@@ -97,6 +97,14 @@ export const CloseGlyph = ({ size = 14, color }: GlyphProps) => (
   </Glyph>
 );
 
+/** Edit's pencil (board round 81 `I.pen`, Lucide's pencil, ISC): 18 at 1.7. */
+export const PencilGlyph = ({ size = 18, color, stroke = 1.7 }: GlyphProps) => (
+  <Glyph size={size} width={stroke} color={color}>
+    <Path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z" />
+    <Path d="m15 5 4 4" />
+  </Glyph>
+);
+
 export const EyeGlyph = ({ size = 20, color, off }: GlyphProps & { off?: boolean }) => (
   <Glyph size={size} width={1.7} color={color}>
     <Path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12Z" />

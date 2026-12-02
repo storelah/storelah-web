@@ -4,9 +4,10 @@
 //
 // A poster is its template's (lookOf(templateSlug).poster: its fill, its words, its name pill and four rings; a template
 // without one takes storelah's blue), so a new template brings its own with no change here. The whole poster is one
-// button that opens the app's page (round 47: "Tapping the card should open it"), named "Open Expenses, RM 12 left
+// button that opens the app's page (round 47: "Tapping the card should open it"), named "Open Expenses, RM 9.50 spent
 // today". On it: the app's name on a dark pill (round 67), its one-tap add as a round "+" on the chip's colour at the
-// top right (its own button, over the poster's), and its figure over its label at the foot ("RM 12" over "left today").
+// top right (its own button, over the poster's), and its figure over its label at the foot ("RM 9.50" over "spent
+// today", round 84).
 // The Templates tile is the soft grey with "Templates" over "Ready-made apps" and a quiet chevron disc; it opens the
 // Templates page.
 //
@@ -99,7 +100,7 @@ export function Glyph({
   );
 }
 
-/** What VoiceOver reads for a poster: "Open Expenses, RM 12 left today". */
+/** What VoiceOver reads for a poster: "Open Expenses, RM 9.50 spent today". */
 export const posterLabel = (app: ShelfApp): string =>
   [`Open ${app.name}`, [app.figure, app.caption].filter(Boolean).join(" ")].filter(Boolean).join(", ");
 

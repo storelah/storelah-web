@@ -6,7 +6,7 @@ import { act, render, screen, within } from "@testing-library/react-native";
 import { StyleSheet } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 
-import { AINA_SPENDING, aina, TODAY } from "@storelah/shared/templates/expenses-sample";
+import { AINA_ADDED, AINA_SPENDING, aina, TODAY } from "@storelah/shared/templates/expenses-sample";
 import { EXPENSES_V2 } from "@storelah/shared/templates/expenses";
 import type { TemplateSpec } from "@storelah/shared/templates/spec";
 import { TO_DO_SPEC } from "@storelah/shared/templates/todo";
@@ -27,7 +27,7 @@ jest.mock("expo-router", () => ({
 
 const EXPENSES: TemplateSpec = {
   ...EXPENSES_V2,
-  preview: { today: TODAY, facts: aina(), records: { expenses: AINA_SPENDING } },
+  preview: { today: TODAY, facts: aina(), records: { expenses: AINA_SPENDING }, added: { expenses: AINA_ADDED } },
 };
 const lim = limSample(TO_DO_TODAY);
 const TODO: TemplateSpec = {
@@ -57,18 +57,18 @@ const draw = (spec: TemplateSpec, slug: string, today: string) =>
 
 afterEach(() => act(() => setAppearance("system")));
 
-test("Expenses: the Shelf at half size, its poster saying what's left today from the preview's facts", () => {
-  // Aina on 15 November: RM 21 left today.
+test("Expenses: the Shelf at half size, its poster saying what was spent today from the preview's facts", () => {
+  // Aina on 15 November: Teh tarik and Chicken rice, the board's "RM 9.50 spent today" (revision 11, round 84).
   expect(previewPoster(EXPENSES, "personal-finance")).toMatchObject({
     name: "Expenses",
-    figure: "RM 21",
-    caption: "left today",
+    figure: "RM 9.50",
+    caption: "spent today",
   });
   draw(EXPENSES, "personal-finance", TODAY);
   const phone = within(screen.getByTestId("template-phone-shelf", { includeHiddenElements: true }));
   const hidden = { includeHiddenElements: true };
-  expect(phone.getByTestId("home-poster-figure-personal-finance", hidden)).toHaveTextContent("RM 21");
-  expect(phone.getByText("left today", hidden)).toBeTruthy();
+  expect(phone.getByTestId("home-poster-figure-personal-finance", hidden)).toHaveTextContent("RM 9.50");
+  expect(phone.getByText("spent today", hidden)).toBeTruthy();
   expect(phone.getByText("Recently added", hidden)).toBeTruthy();
   // The Templates tile peeks in after it, and the dots follow.
   expect(phone.getByText("Templates", hidden)).toBeTruthy();
@@ -96,11 +96,18 @@ test("the sample Shelf: To-do's poster from Lim's week, the reminders, and Recen
       { spec: todoSampleSpec(TODAY), slug: "todo" },
     ],
     TODAY,
-    3,
+    6,
   );
-  expect(rows).toHaveLength(3);
-  // Newest added first: Lim's "Plan the team offsite" at 9:31, ten minutes before the sample's 9:41.
-  expect(rows[0]).toMatchObject({ title: "Plan the team offsite", appName: "To-do", ago: "10 minutes ago" });
+  // Newest added first, as the board's template page lists them at 9:41: Lim's to-dos and Aina's spends by the times
+  // they were added.
+  expect(rows.map((r) => [r.title, r.appName, r.ago])).toEqual([
+    ["Plan the team offsite", "To-do", "10 minutes ago"],
+    ["Email Aisyah the pricing deck", "To-do", "21 minutes ago"],
+    ["Chicken rice", "Expenses", "25 minutes ago"],
+    ["Buy groceries", "To-do", "39 minutes ago"],
+    ["Plan the week", "To-do", "46 minutes ago"],
+    ["Teh tarik", "Expenses", "1 hour ago"],
+  ]);
 
   draw(EXPENSES, "personal-finance", TODAY);
   const hidden = { includeHiddenElements: true };

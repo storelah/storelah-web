@@ -406,7 +406,7 @@ Everything below is drawn on mobile, except that `taskRows` has only its schema 
 
 | Where | Element | Block or fixed |
 | --- | --- | --- |
-| Pay month | "This cycle [25th Oct – 24th Nov] you've spent [RM 806]." over "RM 118 over plan so far." (revision 3) | `sentence`: parts with `chip`, `label`, `tap`, `stop` and `line`, revision 2's header as its `fallback` |
+| Pay month | "This cycle [25th Oct – 24th Nov] you've spent [RM 806]." over "RM 108 over plan so far." (revision 3) | `sentence`: parts with `chip`, `label`, `tap`, `stop` and `line`, revision 2's header as its `fallback` |
 | | Revision 2: "Pay month", **This November**, ⓘ, ‹ › of 32 px, the pill `25 Oct – 24 Nov ⌄` | `monthHeader` with `eyebrow`, `info`, `size: "page"` |
 | | Its drawer: name and dates, then its figures | `sheet` |
 | | Money in with the eye, Commitments, Spent, Saving planned, each with its note | `keyRows` with `note`, `eye` |
@@ -414,7 +414,7 @@ Everything below is drawn on mobile, except that `taskRows` has only its schema 
 | Today | "RM 21" and "left today" | `title`, `figure` |
 | Daily spending | Title and info icon | `title` |
 | | `RM 21 ~~RM 33~~ a day` | `figure` with `was` |
-| | "Why RM 21 a day" and its reasoning, two sentences with each figure a chip | `sheet`, `lines` with `style: "sentence"` (older builds: `reveal`) |
+| | "Why RM 22 a day" and its reasoning, two sentences with each figure a chip | `sheet`, `lines` with `style: "sentence"` (older builds: `reveal`) |
 | | Chart pager | `pager` |
 | | Columns, the planned zone, grey forecast bars, today's forecast behind it, Actual and Forecast, tips | `dayColumns` with `zone`, `forecast`, `futureCaption`, `legend` |
 | Calendar | "25 Oct – 24 Nov" (the year when it ends in another) on one row with ‹ › of 32 pt, then "Heatmap \| Activity" (revision 8) | `monthHeader` with `size: "title"`, `year`, `views` (a text state, `calView`; older builds: the plain row of `text`) |
@@ -554,6 +554,21 @@ field), shown nowhere, and the model no longer reads a description for it from t
 `upgrade-base` locally) seeds a revision 8 To-do whose release `scripts/upgrade-writes.ts` checks; the legacy chain's
 apps have no template revision, so it holds none. `packages/shared/test/todo-r8.ts` keeps revision 8's tables, which the
 older cards' checks read.
+
+Revision 11 of Expenses (the board's v110, rounds 81b to 85) added, with no `since` (`CATALOGUE_VERSION` and
+`DRAWN_CATALOGUE` stay 6): a `breakdown` row's `parts` (each a `label`, a `value` and a `tone`), the row being what they
+come to, opening in place onto them with a square swatch each, its part of the bar splitting into theirs while open; and
+the tone `used`, what has been spent of the money to spend. Salary breakdown's running month is Commitments, **To spend**
+(`parts`: Already spent, `$page.spent` in `used`, and Remaining free to spend, `$page.stillFree` in `spend`) and **To
+save** ("RM 120 of 200" once spending has eaten into it, the rest "Taken from To save"); Spent is one colour, its
+categories Spending breakdown's, so the card reads no `cats`. A later month's To spend is `$page.free` with no rows; a
+finished month keeps Spent and Kept or Overspent. An older build ignores `parts` and draws To spend's `value`
+(`$page.free`, which is To spend unless spending has eaten into To save). The cards run Spending breakdown, Calendar,
+Salary breakdown, then Daily spending (round 81b), and Home's card (`layout.home.card`) is what was spent today, with
+its sen ("RM 9.50 spent today", round 84; the poster leaves its pill out). `templates:upgrade` takes revision 10's apps
+to it in place, every card keeping its id; `packages/shared/test/expenses-r10.ts` keeps revision 10 whole for the
+upgrade's test and the phone's, which still draws its Spent by category. The heatmap's final colours (round 85) are the
+phone's (`ui/tokens.ts` HEAT_LIGHT, HEAT_DARK), not config.
 
 **Fixed behaviour the config doesn't carry.**
 
@@ -709,7 +724,7 @@ counts as 0 in every figure and draws blank on Data and Home.
 | Rule | Test |
 | --- | --- |
 | Free to spend = `max(0, in − commitments) × (1 − keep)` | 3,300, 2,030, 20%: keep 254, free 1,016, 32.77 a day over 31 days |
-| Daily limit = `max(0, free − spent before today) ÷ days left`; left today = limit − spent today | 806 after 21 days: 210 over 10 days, RM 21 |
+| Daily limit = `max(0, free − spent before today) ÷ days left`; left today = limit − spent today | 796.50 before today: 219.50 over 10 days, RM 21.95; RM 9.50 today leaves RM 12.45 |
 | Kept = in − commitments − spent; the bar draws `max(0, kept)` | Aina's seed: Jul 330, Aug 210, Sep 630, Oct 300 |
 | Pay month runs whether or not money landed, named by the month it ends in | 28 Jun to 27 Jul is July; two pay months may share a name after a new day |
 | A missing day and "Last day" | 31st in February is its last day |

@@ -1,10 +1,15 @@
 // `breakdown`: Salary breakdown's "Bar and tree" (board v103 bkBar, bkTree; rounds 75b to 77, the founder's pick B2).
-// One 12 pt bar of the rows shown, in order, 1 pt apart: Commitments, Spent in its categories' shades (the four largest
-// and Other), then what is still free to spend (Spent's colour at 22% with a 1.5 pt edge of it) and Savings; savings
-// eaten by spending show as a dashed outline. Each part says its name and figure on tap. Under it, the rows as a tree:
-// an 8 pt dot in the row's colour (a ring for what is still free), its name, its figure in tabular figures; Commitments
-// and Spent open in place onto their children (each commitment by name; each category with its swatch), 14/20 in the
-// secondary ink under a 1.5 pt "L" from the dot. A row's note sits under it ("Plan was RM 254").
+// One 12 pt bar of the rows shown, in order, 1 pt apart; savings eaten by spending show as a dashed outline. Each part
+// says its name and figure on tap. Under it, the rows as a tree: an 8 pt dot in the row's colour, its name, its figure in
+// tabular figures; a row with children opens in place onto them, 14/20 in the secondary ink under a 1.5 pt "L" from the
+// dot. A row's note sits under it ("Plan was RM 254").
+//
+// Revision 11 (board v110 bkParts, bkBar; rounds 81b and 82): Commitments (each by name), To spend and To save. To spend
+// is its `parts` added up, one part of the bar in its colour, closed at first; open, it shows Already spent and Remaining
+// free to spend, each with a square swatch in its colour, and its part of the bar splits into them: Already spent in
+// BREAKDOWN's `used` blue, Remaining in To spend's own. Spent is one colour.
+// Revision 10's rows still draw (an app not yet upgraded): Spent in its categories' shades (the four largest and Other),
+// open on them, and what is still free to spend as Spent's colour at 22% with a 1.5 pt edge of it (a ring for its dot).
 import { useRef, useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 
@@ -16,6 +21,7 @@ import { Text } from "@/ui/Text";
 import {
   BREAKDOWN,
   FONTS,
+  type BreakdownInk,
   useCategoryScale,
   useLookInk,
   useSchemed,
@@ -33,6 +39,9 @@ import { toneColor } from "./look";
 import { choiceLabels, shadeFor } from "./shades";
 import { useTip } from "./Tip";
 
+/** One of a row's parts (revision 11): To spend's Already spent and Remaining free to spend. */
+type RowPart = { label: string; value: unknown; tone: string };
+
 type Row = {
   label: string;
   value: unknown;
@@ -47,6 +56,7 @@ type Row = {
   abs?: boolean;
   note?: string;
   bar?: boolean;
+  parts?: RowPart[];
   if?: unknown;
 };
 
@@ -61,8 +71,8 @@ const makeTreeLook = (t: ThemeLook) => ({
   line: { borderColor: t.ink.lineStrong },
 });
 
-/** A child row: a commitment by name, or a category. */
-export type Part = { label: string; amount: number };
+/** A child row: a commitment by name, a category or one of a row's parts, with a swatch in its colour when it has one. */
+export type Part = { label: string; amount: number; swatch?: string };
 
 /** The bar's and the tree's sizes (`#display .bk-bar`, `.bk-r`, `.bk-c li`, `.bk-sub`). */
 const SIZE = { bar: 12, row: 44, kid: 28, kidIn: 21, dot: 8, swatch: 8, line: 1.5 } as const;
@@ -96,12 +106,13 @@ export function commitmentsOf(days: readonly Day[]): Part[] {
 }
 
 /**
- * A row's colour: Salary breakdown's own for commitments and savings, the chart's for spending (`--cal-spend: var(--b2)`,
- * the app's scale in the scheme drawn).
+ * A row's colour: Salary breakdown's own for commitments, savings and what is already spent (`--bk-used`), the chart's
+ * for spending (`--cal-spend: var(--b2)`, the app's scale in the scheme drawn).
  */
-function toneOf(tone: string, look: LookInk, own: { commit: string; kept: string }, t: ThemeLook): string {
+function toneOf(tone: string, look: LookInk, own: BreakdownInk, t: ThemeLook): string {
   if (tone === "commit") return own.commit;
   if (tone === "kept") return own.kept;
+  if (tone === "used") return own.used;
   if (tone === "spend") return look.scale[1];
   return toneColor(tone, look, t);
 }
@@ -170,10 +181,18 @@ export function BreakdownBlock({ node }: BlockProps) {
   // The categories in Spending breakdown's shades (round 80), so the bar and the ring agree.
   const shade = (label: string) => shadeFor(label, labels, scale, theme.ink.ink3);
   const rows = ((node.rows ?? []) as Row[]).filter((r) => r.if === undefined || holds(r.if, scope));
+  const numberOf = (written: unknown) => {
+    const raw = valueOf(written, scope);
+    return typeof raw === "number" ? raw : 0;
+  };
   const shown: Shown[] = rows.map((row) => {
     const { value: written } = row;
-    const raw = valueOf(written, scope);
-    const number = typeof raw === "number" ? raw : 0;
+    const parts = row.parts?.map(({ label, value: part, tone }) => ({
+      label,
+      amount: numberOf(part),
+      swatch: toneOf(tone, look, own, theme),
+    }));
+    const number = parts ? parts.reduce((sum, p) => sum + p.amount, 0) : numberOf(written);
     const value = row.abs ? Math.abs(number) : number;
     const bad = row.overIf !== undefined && holds(row.overIf, scope);
     const of = row.of === undefined ? null : valueOf(row.of, scope);
@@ -182,7 +201,13 @@ export function BreakdownBlock({ node }: BlockProps) {
       bad && typeof of === "number"
         ? `${formatValue(value, format, scope.currency)} of ${keyFigure(of, format, scope.currency)}`
         : formatValue(value, format, scope.currency);
-    const kids = row.kids === "categories" ? cats : row.kids === "commitments" ? commitmentsOf(days) : [];
+    const kids =
+      parts ??
+      (row.kids === "categories"
+        ? cats.map((c) => ({ ...c, swatch: shade(c.label) }))
+        : row.kids === "commitments"
+          ? commitmentsOf(days)
+          : []);
     return { row, value, figure, bad, color: toneOf(row.tone, look, own, theme), kids };
   });
   const [open, setOpen] = useState<ReadonlySet<string>>(() => new Set(rows.filter((r) => r.open).map((r) => r.label)));
@@ -193,18 +218,20 @@ export function BreakdownBlock({ node }: BlockProps) {
     setOpen(next);
   };
 
-  // The bar's parts, in the rows' order, each with what its tap says.
+  // The bar's parts, in the rows' order, each with what its tap says: a row split into its categories, or into its parts
+  // while it's open.
   type Segment = { key: string; amount: number; color: string; tip: string; hollow?: boolean; gone?: boolean };
-  const segments: Segment[] = shown.flatMap(({ row, value, color, bad }): Segment[] => {
+  const segments: Segment[] = shown.flatMap(({ row, value, color, bad, kids }): Segment[] => {
     if (row.bar === false) return [];
     const money = (v: number) => formatValue(v, "rmShort", scope.currency);
+    const split = row.kids === "categories" || (!!row.parts && open.has(row.label));
     const parts: Segment[] =
-      row.kids === "categories" && cats.length
-        ? cats.map((c) => ({
-            key: `${row.label}:${c.label}`,
-            amount: c.amount,
-            color: shade(c.label),
-            tip: `${c.label}\n${money(c.amount)}`,
+      split && kids.length
+        ? kids.map((k) => ({
+            key: `${row.label}:${k.label}`,
+            amount: k.amount,
+            color: k.swatch ?? color,
+            tip: `${k.label}\n${money(k.amount)}`,
           }))
         : [{ key: row.label, amount: value, color, tip: `${row.label}\n${money(value)}`, hollow: row.hollow }];
     const of = row.of === undefined ? null : valueOf(row.of, scope);
@@ -314,7 +341,7 @@ export function BreakdownBlock({ node }: BlockProps) {
                     <CategoryRow
                       label={k.label}
                       figure={formatValue(k.amount, "rmShort", scope.currency)}
-                      swatch={row.kids === "categories" ? shade(k.label) : undefined}
+                      swatch={k.swatch}
                     />
                   </View>
                 ))}

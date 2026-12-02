@@ -3,7 +3,8 @@
  *  - GET /api/home/now's body (homeNow) from an adopted To-do's rules over Lim's to-dos: overdue first, then today's by
  *    time, each app's card, matching its contract; a tick or a delete takes a line off on the next read; tomorrow's
  *    show once today's are all done; another tenant sees none of it;
- *  - from a money app's rules: a commitment on the day it leaves, and today's limit passed, its card never negative;
+ *  - from a money app's rules: a commitment on the day it leaves, and today's limit passed; its card says what was spent
+ *    today (Expenses revision 11, board round 84);
  *  - the scheduled job (notifyTenant, runNotifyTick) writes each notice once, by its dedupe key: To-do's 08:00 line
  *    "4 due today" and the money app's threshold, nothing before 08:00 or in quiet hours, nothing again on a second
  *    run, and the line reads as its rule worded it in Notifications.
@@ -180,7 +181,7 @@ describe("notification rules", { skip }, () => {
     const line = over.entries.find((e) => e.rule === "over_today")!;
     assert.deepEqual([line.when, line.subject, line.late, line.recordId], ["Today", "Over today's limit", false, null]);
     assert.match(line.detail, /^RM 500 spent of RM \d+$/);
-    assert.equal(over.cards[0].figure, "RM 0");
+    assert.deepEqual([over.cards[0].figure, over.cards[0].caption], ["RM 500", "spent today"]);
   });
 
   test("the job writes To-do's 08:00 line once, never before 08:00 or in quiet hours, and Notifications reads it", async () => {

@@ -48,6 +48,8 @@ export type ReminderCard = {
   note: string | null;
   /** What Done ticks off; null when there's nothing to tick. */
   tick: UpNextTick | null;
+  /** A Coming up commitment's row in its app's facts, for its preview (board `SHEETS["n-commit"]`); else null. */
+  commitment: string | null;
   kind: ReminderKind;
 };
 
@@ -169,6 +171,7 @@ export function todayCards(
         status: true,
         note: null,
         tick: null,
+        commitment: null,
         kind: "money",
       };
     if (!x.tick)
@@ -182,6 +185,7 @@ export function todayCards(
         status: false,
         note: null,
         tick: null,
+        commitment: null,
         kind: "commitment",
       };
     const row = byId.get(x.tick.recordId);
@@ -199,6 +203,7 @@ export function todayCards(
       status: false,
       note: row?.note || null,
       tick: x.tick,
+      commitment: null,
       kind: "todo",
     };
   });
@@ -246,6 +251,7 @@ export function upCards(
         status: false,
         note: r.note || null,
         tick: r.tick,
+        commitment: null,
         kind: "todo",
       });
     }
@@ -264,6 +270,7 @@ export function upCards(
         status: false,
         note: null,
         tick: null,
+        commitment: row.id,
         kind: "commitment",
       });
   return out;
@@ -314,9 +321,9 @@ export type TimelineDate = {
   kind: "date";
   key: string;
   day: Ymd;
-  /** The weekday in caps over the circle: "FRI". */
+  /** The weekday over the date, in title case (board v110, round 81: no capitals): "Fri". */
   weekday: string;
-  /** The day of the month in the circle. */
+  /** The day of the month, under its weekday. */
   num: number;
   /** What VoiceOver says for the date (`dayLabel`). */
   label: string;
@@ -353,7 +360,7 @@ export function timelineGroups(
       kind: "date",
       key: `date-${day}`,
       day,
-      weekday: WEEKDAYS[weekdayOf(day)].toUpperCase(),
+      weekday: WEEKDAYS[weekdayOf(day)],
       num: Number(day.slice(8, 10)),
       label: dayLabel(day, today),
       focus: tab === "today" ? day === today : day === picked,

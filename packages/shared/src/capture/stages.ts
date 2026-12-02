@@ -74,7 +74,7 @@ export type CapturePath = {
   /** Nothing was heard: the capture fails right after speech-to-text. */
   empty?: boolean;
   /**
-   * It changes one entry (a preview's "Change by voice", or a change the dock mic heard and found): never routed or
+   * It changes one entry (a preview's "Edit by voice", or a change the dock mic heard and found): never routed or
    * extracted; "saving" to that entry's table once the change is read and goes through (pipeline.ts changeEntry).
    */
   change?: { table: string; app: string; applied: boolean };

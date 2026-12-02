@@ -3,13 +3,14 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { aina, AINA_SPENDING, TODAY } from "../src/templates/expenses-sample";
+import { aina, AINA_ADDED, AINA_SPENDING, TODAY } from "../src/templates/expenses-sample";
 import { EXPENSES_V2 } from "../src/templates/expenses";
 import { previewTables } from "../src/templates/preview-data";
 import { previewRecords } from "../src/templates/preview-overview";
 
-const spec = { ...EXPENSES_V2, preview: { today: TODAY, facts: aina(), records: { expenses: AINA_SPENDING } } };
-const spending = previewTables(spec, previewRecords(spec, TODAY), TODAY).get("expenses")!.entries.map((e) => e.data);
+const spec = { ...EXPENSES_V2, preview: { today: TODAY, facts: aina(), records: { expenses: AINA_SPENDING }, added: { expenses: AINA_ADDED } } };
+const entries = previewTables(spec, previewRecords(spec, TODAY), TODAY).get("expenses")!.entries;
+const spending = entries.map((e) => e.data);
 const byCategory = (from: string, to: string) => {
   const sums: Record<string, number> = {};
   for (const r of spending) {
@@ -21,6 +22,15 @@ const byCategory = (from: string, to: string) => {
 
 test("November's ring is Food 412, Transport 182, Shopping 150, Fun 62: RM 806", () => {
   assert.deepEqual(byCategory("2026-10-25", "2026-11-24"), { food: 412, transport: 182, shopping: 150, fun: 62 });
+});
+
+test("each row was added when the board's seed says: today's Chicken rice at 9:16, Teh tarik at 8:10, a past month's at midday", () => {
+  assert.equal(AINA_ADDED.length, AINA_SPENDING.length);
+  const addedAt = (item: string, date: string) => entries.find((e) => e.data.item === item && e.data.date === date)?.created;
+  assert.equal(addedAt("Chicken rice", "2026-11-15"), Date.parse("2026-11-15T09:16:00+08:00"));
+  assert.equal(addedAt("Teh tarik", "2026-11-15"), Date.parse("2026-11-15T08:10:00+08:00"));
+  assert.equal(addedAt("Nasi kandar", "2026-10-25"), Date.parse("2026-10-25T12:52:00+08:00"));
+  assert.equal(entries[0].created, Date.parse(`${spending[0].date}T12:00:00+08:00`));
 });
 
 test("a past month's rows keep its categories", () => {

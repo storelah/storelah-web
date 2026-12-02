@@ -390,12 +390,12 @@ export function useSchemed<T>(look: Schemed<T>): T {
 /**
  * The dock (board v92, rounds 68 and 71: .dbar, .dpill, .tb, .orb): two white round pieces with a glass rim, a capsule
  * holding Apps and the bell straight on it with no tile (the tab in front filled in `on`, the other an outline in
- * `icon`), and the round mic beside it (MIC). The board ends on React Bits' Glass Surface with a white frost of .6
- * (round 71: "I was expecting white rounded button well padded"), so each piece reads as a white button and only its
- * rim shows the glass. `frost`: that white over the system's glass (Liquid Glass's tint) or over the blur (`blur`, the
- * iOS material) where there is no Liquid Glass; `solid`: the piece under Reduce Transparency and on Android; `rim`: the
- * inner light rim and edge drawn where the system draws none (the component's fallback, round 70's `.gs-frost`); `ring`
- * keeps the bell's red dot apart from the white under it.
+ * `icon`), and the round mic beside it (MIC), its microphone at rest in `on` too (round 81). The board ends on React
+ * Bits' Glass Surface with a white frost of .6 (round 71: "I was expecting white rounded button well padded"), so each
+ * piece reads as a white button and only its rim shows the glass. `frost`: that white over the system's glass (Liquid
+ * Glass's tint) or over the blur (`blur`, the iOS material) where there is no Liquid Glass; `solid`: the piece under
+ * Reduce Transparency and on Android; `rim`: the inner light rim and edge drawn where the system draws none (the
+ * component's fallback, round 70's `.gs-frost`); `ring` keeps the bell's red dot apart from the white under it.
  */
 export const DOCK: Schemed<{
   blur: "systemChromeMaterialLight" | "systemChromeMaterialDark";
@@ -437,12 +437,12 @@ export const DOCK: Schemed<{
 export const DOCK_SHADOW =
   "0 4px 16px rgba(17, 17, 26, 0.05), 0 8px 24px rgba(17, 17, 26, 0.05), 0 16px 56px rgba(17, 17, 26, 0.05)";
 /**
- * The mic (board v92, round 68): Phosphor's Microphone in brand blue on its round glass at rest (`glyph`); recording or
- * held, the circle fills brand blue (`disc`) with its mark in white (`ink`): the stop square after a tap, the microphone
- * while held (`.dock:is(.rec, .hold) .orb { background: var(--brand); color: var(--on-brand) }`).
+ * The mic (board v92, round 68): recording or held, the circle fills brand blue (`disc`) with its mark in white (`ink`):
+ * the stop square after a tap, the microphone while held (`.dock:is(.rec, .hold) .orb { background: var(--brand); color:
+ * var(--on-brand) }`). At rest its microphone is in the dock's ink, as the bell in front (DOCK `on`; board v110, round
+ * 81: `.orb { color: var(--dock-on) }`).
  */
 export const MIC = {
-  glyph: COLORS.brand,
   disc: COLORS.brand,
   ink: "#ffffff",
   /** The ring the mic breathes while it listens (`@keyframes micpulse`): ink, 0.1 at rest to 0.06 at its widest. */
@@ -761,7 +761,7 @@ export const BLUE_PALETTE: Palette = {
 
 /**
  * The rings' radii, largest first (PaletteRings), as `poc.html` v70 draws each: Up next's corner (all five steps,
- * the darkest outermost), an app card's and a template card's (the four lighter steps), and the app page's header bar.
+ * the darkest outermost), an app card's (the four lighter steps), and the app page's header bar.
  */
 export const RINGS = {
   upNext: [55, 44, 33, 22, 11],
@@ -771,7 +771,6 @@ export const RINGS = {
    * `POSTER_RINGS_AT` in.
    */
   poster: [140, 110, 79, 51],
-  templateCard: [84, 64, 44, 24],
   /** A template's poster on the Templates page (`.tcard.tposter`: 140, 106, 72 and 38 at its top-right corner). */
   templatePoster: [140, 106, 72, 38],
   header: [100, 76, 52, 28],
@@ -989,17 +988,15 @@ export function useShelfInk(): ShelfInk {
 }
 
 /**
- * How a calendar marks a day (rounds 62 and 66; the notifications and calendar ports draw them, Home draws none): the day
- * in focus on a soft brand disc with its number in the brand's ink, SemiBold; a day set aside on the grey, or on the
- * page's own colour where it sits on a tint, its number in the page's ink. Board v92: on a shaded calendar cell the day
- * in focus is a page-colour disc (`focusOnTint`) and today aside has no disc (round 68); Notifications' today is a white
- * disc lifted by a soft shadow (`todayBg`, `todayShadow`; round 70), its number in the brand's ink.
+ * How a calendar marks a day (rounds 62 and 66; the calendar ports and Pick a day draw them, Home draws none): the day in
+ * focus on a soft brand disc with its number in the brand's ink, SemiBold; a day set aside on the grey, or on the page's
+ * own colour where it sits on a tint, its number in the page's ink. Board v92: on a shaded calendar cell the day in
+ * focus is a page-colour disc (`focusOnTint`) and today aside has no disc (round 68). Notifications' date rail marks its
+ * day in focus its own way since board v110 (features/notifications/Timeline.tsx).
  */
 export type DateMark = {
   focusBg: string;
   focusOnTint: string;
-  todayBg: string;
-  todayShadow: string;
   focusInk: string;
   focusFont: string;
   asideBg: string;
@@ -1011,8 +1008,6 @@ export const DATE_MARK: Schemed<DateMark> = {
   light: {
     focusBg: "#e8efff",
     focusOnTint: "#ffffff",
-    todayBg: "#ffffff",
-    todayShadow: "0 1px 2px rgba(17, 17, 26, 0.08), 0 2px 8px rgba(17, 17, 26, 0.1)",
     focusInk: "#185aff",
     focusFont: FONTS.semibold,
     asideBg: "#ededef",
@@ -1022,9 +1017,6 @@ export const DATE_MARK: Schemed<DateMark> = {
   dark: {
     focusBg: "#16234a",
     focusOnTint: "#121214",
-    // Dark: the raised grey under the dark brand blue, no shadow (a white disc would glare).
-    todayBg: "#2c2c30",
-    todayShadow: "none",
     focusInk: "#6b97ff",
     focusFont: FONTS.semibold,
     asideBg: "#2c2c30",
@@ -1037,6 +1029,17 @@ export const DATE_MARK: Schemed<DateMark> = {
 export function useDateMark(): DateMark {
   return useSchemed(DATE_MARK);
 }
+
+/**
+ * Notifications' date rail (board v110, rounds 81 and 83): which of the page's line tokens it takes. The 1 pt line down
+ * the rail's middle is the line (dark: the strong line, as the board's dark rail is), and the 5 pt dot it ends on the
+ * strong line. The day in focus sits on a tile of the ink with its words in the page's colour (SHELF's `ink` and
+ * `page`), so it has no colour of its own.
+ */
+export const TIMELINE_RAIL: Schemed<{ line: InkToken; end: InkToken }> = {
+  light: { line: "line", end: "lineStrong" },
+  dark: { line: "lineStrong", end: "lineStrong" },
+};
 
 /** A spent day's number and a day's dot on Notifications' Pick a day (`--ink-3i`, the board's v88 `.n-cal`). */
 export const DAY_FAINT: Schemed<string> = { light: "#8b8b94", dark: "#7d7d87" };
@@ -1061,16 +1064,6 @@ export const TBADGE = {
 
 /** A grey badge's words (`poc.html` `.tbadge`): Medium 13 in ink-2, on the badge's whole 24. */
 export const TBADGE_WORDS = { fontFamily: FONTS.medium, fontSize: 13, lineHeight: 24, color: COLORS.ink2 } as const;
-
-/**
- * On a row's preview band, its app's palette (`poc.html` `.sv-band`, round 45: only the app's name, ✕ and Edit): the
- * words and the Edit pill, the grabber and the ✕'s glass, all white at some strength.
- */
-export const ON_BAND = {
-  white: "#ffffff",
-  grab: "rgba(255, 255, 255, 0.5)",
-  glass: "rgba(255, 255, 255, 0.2)",
-} as const;
 
 /**
  * The small pictures in empty spaces (ui/EmptyArt.tsx, `poc.html` v70 ART): a soft blob, a card, its lines and the accent
@@ -1128,26 +1121,23 @@ const TODO_SHADE_DARK = [
   step("#ffa057", "#121214"),
 ] as const;
 /**
- * The Heatmap's four steps (round 80; the founder, 1 Dec: "light blue for light usage to medium blue and bright red if it
- * went over ... minimal colour differences like how most uses it. Maybe have 3 shades of blue before hitting red"):
- * Radix Colors' blue 5, 7 and 9 under the plan, then red 9 over it, from radix-ui/colors `src/light.ts` (`blue5:
- * "#c2e5ff"`, `blue7: "#8ec8f6"`, `blue9: "#0090ff"`, `red9: "#e5484d"`) and `src/dark.ts` (`blueDark` `blue5:
- * "#004074"`, `blue7: "#205d9e"`, `blue9: "#0090ff"`, `redDark` `red9: "#e5484d"`). Each number in the ink that passes
- * 4.5:1 on its fill: the page's ink on the light steps; on blue 9 and red 9 white fails (3.26:1, 3.91:1), so the near
- * black there, in both schemes (light 6.07:1 and 5.06:1; dark #121214 5.73:1 and 4.78:1). Dark's blue 5 and 7 take the
- * dark page's ink (9.62:1, 6.12:1); light's blue 5 and 7 the ink (15.03:1, 11.07:1).
+ * The Heatmap's four steps (< 33%, 33–66%, 66–100% and over the daily plan; board round 85, `--hm1` to `--hm4`): three
+ * of the template's blues, deeper as more is spent, then the over-plan red. Light: #caf0f8 and #90e0ef with the ink
+ * (16.3 and 13.3:1), then the deep blue #0077b6 with white (4.87:1, the founder on a 95% day: "darker shade of blue white
+ * text"). Dark, the same way, light to deep: #90e0ef and #00b4d8 with the dark page's colour (12.56 and 7.59:1), then
+ * #0077b6 with white. Over plan #dc2626 with white (4.83:1) in both.
  */
 const HEAT_LIGHT = [
-  step("#c2e5ff", "#0a0a0a"),
-  step("#8ec8f6", "#0a0a0a"),
-  step("#0090ff", "#0a0a0a"),
-  step("#e5484d", "#0a0a0a"),
+  step("#caf0f8", "#0a0a0a"),
+  step("#90e0ef", "#0a0a0a"),
+  step("#0077b6", "#ffffff"),
+  step("#dc2626", "#ffffff"),
 ] as const;
 const HEAT_DARK = [
-  step("#004074", "#f4f4f5"),
-  step("#205d9e", "#f4f4f5"),
-  step("#0090ff", "#121214"),
-  step("#e5484d", "#121214"),
+  step("#90e0ef", "#121214"),
+  step("#00b4d8", "#121214"),
+  step("#0077b6", "#ffffff"),
+  step("#dc2626", "#ffffff"),
 ] as const;
 const DOTS_LIGHT = { in: "#1a9150", commit: "#5b6472", spend: "#0891b2" } as const;
 const DOTS_DARK = { in: "#22a55a", commit: "#a1a1aa", spend: "#00b4d8" } as const;
@@ -1491,20 +1481,44 @@ export const TOAST: Schemed<{
 // v102 port: b2
 
 /**
- * A row preview's badge (board v103 `#display .tbadge`, rounds 54 and 60): a 20 pt pill on the soft grey, 2 by 8 in,
- * its words Medium 12/16 in ink-2 ("Work", "Normal priority"); a late one's words red, a strong one's ("High
- * priority") in the app's ink, on the same grey.
+ * A row preview's value badge (board v110 `.sv81 .sv-badges .tbadge`, round 82 D: "the badges same padding but
+ * circular"): the app badge's 4 by 8 and 24 high, but round, on the soft grey; its words Medium 12/16 in ink-2 ("Work",
+ * "High priority"), a late one's red on the same grey. Editing, the pickers keep its size and shape, with their caret.
  */
 export const PREVIEW_BADGE = {
   pill: {
-    height: 20,
+    height: 24,
     paddingHorizontal: 8,
-    paddingVertical: 2,
+    paddingVertical: 4,
     borderRadius: 999,
     justifyContent: "center",
     backgroundColor: COLORS.surface,
   },
   words: { fontFamily: FONTS.medium, fontSize: 12, lineHeight: 16, color: COLORS.ink2 },
+} as const;
+
+/**
+ * A row preview's card (board v110 `.sv81`, round 81: "make it white popup default"): no band. Its top row, 16 from the
+ * card's top, holds the app's badge and Close (`.x-btn`: 32 square, 10 corners, the soft grey, an xmark of 16 at 2 in
+ * ink-2), and stays put while the rest scrolls; 10 under it the title. Its foot (`.sv-foot`), 18 under the rest: two
+ * equal buttons 8 apart (`footButton`), each the app's default grey button (`.sv-b`: ui/Button.tsx `soft`). Editing,
+ * Done is the one filled in the brand blue (`brand`, SemiBold); recording, Edit by voice is too (`.sv-vmic.rec`).
+ */
+export const PREVIEW_CARD = {
+  top: 16,
+  close: { size: 32, radius: RADII.sm, glyph: 16 },
+  /** Under the top row to the title: the card's 14, 4 back. */
+  underTop: 10,
+  /**
+   * Above the foot, the card's 14 and 4 more: 10 of it inside the scroll, so a last control's pull (Delete's 10 back)
+   * isn't cut off, and 8 outside.
+   */
+  overFoot: { inScroll: 10, out: 8 },
+  foot: { gap: 8 },
+  /** Each foot button's style: an equal share of the foot. */
+  footButton: { flex: 1, minWidth: 0 },
+  /** A to-do's tick once ticked: white on To-do's orange (TICK_FILL). */
+  tickInk: "#ffffff",
 } as const;
 
 /** Data's "+" and pencil (board v103 `.addfab`): lifted on a soft shadow in the brand's blue. */
@@ -1681,11 +1695,14 @@ export function ThemeInkProvider({ children }: { children: ReactNode }) {
 
 /**
  * Salary breakdown's bar and tree (renderer/tree/breakdown.tsx, board v103 `--cal-commit` and `--cal-kept` under round
- * 57's look "C"): commitments in slate, savings in the palest cyan; spending takes the chart's colour.
+ * 57's look "C"): commitments in slate, savings in the palest cyan; spending takes the chart's colour. What is already
+ * spent of To spend (board round 82 `--bk-used`): the template's deep blue in light, beside To spend's cyan and To save's
+ * pale cyan; in dark, where To save takes the deep blue, the pale #90e0ef.
  */
-export const BREAKDOWN: Schemed<{ commit: string; kept: string }> = {
-  light: { commit: "#5b6472", kept: "#90e0ef" },
-  dark: { commit: "#a1a1aa", kept: "#0077b6" },
+export type BreakdownInk = { commit: string; kept: string; used: string };
+export const BREAKDOWN: Schemed<BreakdownInk> = {
+  light: { commit: "#5b6472", kept: "#90e0ef", used: "#0077b6" },
+  dark: { commit: "#a1a1aa", kept: "#0077b6", used: "#90e0ef" },
 };
 
 // v102 port: s1

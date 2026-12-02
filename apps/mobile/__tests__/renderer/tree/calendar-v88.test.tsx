@@ -151,6 +151,10 @@ describe("Expenses' calendar", () => {
     expect(within(day("2026-11-05")).getByText("5")).toHaveStyle({ color: light.heat[3].ink });
     expect(fillOf("2026-11-02")).toBeUndefined();
     expect(screen.getByTestId("cal-day-2026-11-22")).toBeTruthy();
+    // Round 83: a filled day's number in 600; a plain one in 500 and the ink, even a day still to come.
+    expect(within(day("2026-11-05")).getByText("5")).toHaveStyle({ fontFamily: "Geist-SemiBold" });
+    expect(within(day("2026-11-02")).getByText("2")).toHaveStyle({ fontFamily: "Geist-Medium", color: COLORS.ink });
+    expect(within(day("2026-11-22")).getByText("22")).toHaveStyle({ fontFamily: "Geist-Medium", color: COLORS.ink });
     expect(screen.queryByText("Money in", hidden)).toBeNull();
     // Under the grid, only what has ended.
     expect(screen.getByText("SPayLater ended")).toBeTruthy();
@@ -165,6 +169,9 @@ describe("Expenses' calendar", () => {
     expect(screen.getByText("Commitments", hidden)).toBeTruthy();
     expect(screen.queryByText("Spent of daily plan:", hidden)).toBeNull();
     expect(fillOf("2026-11-05")).toBeUndefined();
+    // Every number in 500, a day still to come in the quiet grey.
+    expect(within(day("2026-11-05")).getByText("5")).toHaveStyle({ fontFamily: "Geist-Medium" });
+    expect(within(day("2026-11-22")).getByText("22")).toHaveStyle({ color: THEME.light.secondaryText });
     // 5 November: a commitment and spending, in that order.
     const dots = screen
       .getByTestId("cal-day-2026-11-05")
@@ -179,7 +186,7 @@ describe("Expenses' calendar", () => {
     draw(OFF_CARD);
     expect(within(day("2026-11-15")).getByText("15")).toHaveStyle({ fontFamily: "Geist-SemiBold", color: COLORS.ink });
     expect(screen.getByTestId("cal-day-2026-11-15-today")).toHaveStyle({ height: 2, backgroundColor: COLORS.ink });
-    expect(within(day("2026-11-05")).getByText("5")).toHaveStyle({ fontFamily: "Geist-Medium" });
+    expect(within(day("2026-11-02")).getByText("2")).toHaveStyle({ fontFamily: "Geist-Medium" });
     // A tap opens the day's sheet and marks nothing.
     fireEvent.press(day("2026-11-05"));
     expect(screen.queryByTestId(/-focus$/)).toBeNull();
@@ -601,13 +608,18 @@ describe("To-do with no to-dos at all", () => {
   });
 });
 
-// Round 80 (the founder, 1 Dec: "light blue for light usage to medium blue and bright red if it went over ... Maybe have
-// 3 shades of blue before hitting red"): Radix blue 5, 7, 9 and red 9, each number at 4.5:1 or more on its fill.
-describe("the Heatmap's four steps (round 80), in light and dark", () => {
+// Round 80's four steps (the founder: "Maybe have 3 shades of blue before hitting red"), in round 85's colours (board
+// v110 `--hm1` to `--hm4`): the template's blues, deeper as more is spent, then the over-plan red, each number at 4.5:1
+// or more on its fill.
+describe("the Heatmap's four steps (round 85), in light and dark", () => {
   afterEach(() => act(() => setAppearance("system")));
-  const RADIX = {
-    light: ["#c2e5ff", "#8ec8f6", "#0090ff", "#e5484d"],
-    dark: ["#004074", "#205d9e", "#0090ff", "#e5484d"],
+  const BOARD = {
+    light: ["#caf0f8", "#90e0ef", "#0077b6", "#dc2626"],
+    dark: ["#90e0ef", "#00b4d8", "#0077b6", "#dc2626"],
+  } as const;
+  const INKS = {
+    light: ["#0a0a0a", "#0a0a0a", "#ffffff", "#ffffff"],
+    dark: ["#121214", "#121214", "#ffffff", "#ffffff"],
   } as const;
   // 20%, 50%, 80% and 120% of the RM 40 a day plan, on four days that have come.
   const SPENT = { "2026-11-02": 8, "2026-11-03": 20, "2026-11-04": 32, "2026-11-06": 48 };
@@ -623,11 +635,15 @@ describe("the Heatmap's four steps (round 80), in light and dark", () => {
   test.each(["light", "dark"] as const)("20%, 50%, 80% and 120% of the plan take steps 1 to 4 in %s", (scheme) => {
     act(() => setAppearance(scheme));
     const ink = EXPENSES_CALENDAR[scheme];
-    expect(ink.heat.map((h) => h.fill)).toEqual(RADIX[scheme]);
+    expect(ink.heat.map((h) => h.fill)).toEqual(BOARD[scheme]);
+    expect(ink.heat.map((h) => h.ink)).toEqual(INKS[scheme]);
     drawSteps();
     Object.keys(SPENT).forEach((date, i) => {
       expect(fillOf(date)).toBe(ink.heat[i].fill);
-      expect(within(day(date)).getByText(String(Number(date.slice(8))))).toHaveStyle({ color: ink.heat[i].ink });
+      expect(within(day(date)).getByText(String(Number(date.slice(8))))).toHaveStyle({
+        color: ink.heat[i].ink,
+        fontFamily: "Geist-SemiBold",
+      });
     });
     // Empty days stay unshaded.
     expect(fillOf("2026-11-05")).toBeUndefined();
@@ -637,7 +653,7 @@ describe("the Heatmap's four steps (round 80), in light and dark", () => {
     const swatches = key
       .findAll((n) => typeof n.type === "string" && StyleSheet.flatten(n.props.style)?.width === 10)
       .map((n) => StyleSheet.flatten(n.props.style).backgroundColor);
-    expect(swatches).toEqual(RADIX[scheme]);
+    expect(swatches).toEqual(BOARD[scheme]);
     // As the board: the lead on its own line, the four steps under it, so "> 100%" never wraps alone.
     expect(within(key).getByText("Spent of daily plan:")).toHaveStyle({ flexBasis: "100%" });
   });
@@ -692,8 +708,8 @@ describe('in dark (board v103\'s dark `:root`, `[data-look="cyan"]`)', () => {
     expect(within(day("2026-11-05")).getByText("5")).toHaveStyle({ color: dark.heat[3].ink });
     expect(screen.getAllByText("Mon", hidden)[0]).toHaveStyle({ color: THEME.dark.secondaryText });
     expect(screen.getByText("Spent of daily plan:", hidden)).toHaveStyle({ color: THEME.dark.secondaryText });
-    // A day still to come, in the quiet grey.
-    expect(within(day("2026-11-22")).getByText("22")).toHaveStyle({ color: THEME.dark.secondaryText });
+    // A day still to come, on the Heatmap in the dark page's ink (round 83).
+    expect(within(day("2026-11-22")).getByText("22")).toHaveStyle({ color: PAGE_DARK_INK.ink });
     // ‹ › on the card's grey take the page's colour (`.wk-sw button`), the chevrons its ink.
     expect(screen.getByTestId("head-next")).toHaveStyle({ backgroundColor: PAGE_DARK_INK.bg });
   });

@@ -1,8 +1,12 @@
 // What a row's preview says (`poc.html` viewSheet, tdView, entry-view, round 45), from its table's `data.view`: its
 // title, a to-do's done or an entry's amount, its plain lines (a note), its badges ("Food", "Due today, 8 pm"), and the
-// rest under "Show more" ("Last edited: 5 hr ago"). Pure, so it is tested alone.
+// rest under "View info" ("Last edited: 5 hr ago"); and a commitment's, from its app's money facts (`n-commit`). Pure,
+// so it is tested alone.
 import { clockTime, relativeTime } from "@storelah/shared/format";
-import { addDays, dayMonth } from "@storelah/shared/money/ymd";
+import { senText } from "@storelah/shared/money/currency";
+import { commitmentUntil } from "@storelah/shared/money/draft";
+import type { CommitmentRow } from "@storelah/shared/money/values";
+import { addDays, dayMonth, monthShort, yearOf, type Ymd } from "@storelah/shared/money/ymd";
 import { isYes } from "@storelah/shared/records/filters";
 import { shownValue, type TableField } from "@storelah/shared/templates/data-view";
 import type { TableView, TableViewRow } from "@storelah/shared/templates/spec";
@@ -12,10 +16,9 @@ import type { TableRow } from "@/lib/api/queries/rows";
 
 /**
  * One line or badge of the preview: its label and what it reads (`text`); `late` for a to-do still to do on a day
- * passed; `strong` for the choice its spec singles out (a to-do's "High priority", in the app's ink). A line and a badge
- * show only their words; a line under "Show more" reads "Label: words".
+ * passed. A line and a badge show only their words; a line under "View info" reads "Label: words".
  */
-export type ViewLine = { label: string; text: string; late: boolean; strong?: boolean };
+export type ViewLine = { label: string; text: string; late: boolean };
 
 export type RowViewModel = {
   title: string;
@@ -99,12 +102,12 @@ function lineOf(spec: TableViewRow, row: TableRow, view: TableView, ctx: ViewCon
   const field = fieldOf(spec.field);
   if (!field) return null;
   // Revision 9 (round 51): a row without a value reads as the spec's `or` ("Normal priority" for a to-do from before
-  // priority), its words followed by its `suffix`, and the `strong` choice marked.
+  // priority), its words followed by its `suffix`. The spec's `strong` choice is drawn as the rest: board v110's "High
+  // priority" is grey like the other badges.
   const raw = row.data[spec.field];
   const value = (raw == null || raw === "") && spec.or ? spec.or : raw;
   const text = shownValue(field, value).trim();
-  const shown = line(spec.label ?? field.label ?? field.key, text && spec.suffix ? `${text}${spec.suffix}` : text);
-  return shown && spec.strong !== undefined && value === spec.strong ? { ...shown, strong: true } : shown;
+  return line(spec.label ?? field.label ?? field.key, text && spec.suffix ? `${text}${spec.suffix}` : text);
 }
 
 /** The preview of `row`, as its table's `view` says it. */
@@ -120,5 +123,35 @@ export function rowView(view: TableView, row: TableRow, ctx: ViewContext): RowVi
     rows: lines(view.rows),
     badges: lines(view.badges, true),
     more: lines(view.more),
+  };
+}
+
+/** "Mar 2026" */
+const monthYear = (date: Ymd) => `${monthShort(date)} ${yearOf(date)}`;
+
+/**
+ * A commitment's preview (board v111 `SHEETS["n-commit"]`, opened from Notifications' Coming up): its name and amount
+ * ("RM 50.00"), then "Day 5 each month" (or "Last day each month"), "From Mar 2026", and "Until Jun 2027" or "Ongoing",
+ * its end the day before a newer row of its name starts, else its own (`commitmentUntil`). Nothing more: it changes
+ * through Settings.
+ */
+export function commitmentView(
+  row: CommitmentRow,
+  commitments: readonly CommitmentRow[],
+  currency?: string | null,
+): RowViewModel {
+  const until = commitmentUntil(commitments, row);
+  const badge = (label: string, text: string): ViewLine => ({ label, text, late: false });
+  return {
+    title: row.what,
+    amount: row.amount === null ? "" : senText(row.amount, { currency, style: "cents" }),
+    done: null,
+    rows: [],
+    badges: [
+      badge("Day", row.day === "last" ? "Last day each month" : `Day ${row.day} each month`),
+      badge("From", `From ${monthYear(row.from)}`),
+      badge("Until", until ? `Until ${monthYear(until)}` : "Ongoing"),
+    ],
+    more: [],
   };
 }

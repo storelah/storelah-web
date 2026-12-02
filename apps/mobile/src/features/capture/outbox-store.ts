@@ -45,7 +45,7 @@ CREATE TABLE IF NOT EXISTS outbox (
  * opens (SQLite's ADD COLUMN keeps its rows, each reading null there). Never dropped or renamed.
  */
 const ADDED_COLUMNS: readonly (readonly [name: string, type: string])[] = [
-  // The entry a recording changes (a preview's "Change by voice", round 76).
+  // The entry a recording changes (a preview's "Edit by voice", round 76).
   ["record_id", "TEXT"],
 ];
 

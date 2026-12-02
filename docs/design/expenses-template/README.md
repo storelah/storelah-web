@@ -3,8 +3,8 @@
 The founder approved this flow, these components and this feel on 2026-11-03: "I like the EXACT FLOW design, user
 experience, feel and components." **Build to it. Don't reinterpret it.**
 
-- **The reference is [`poc.html`](./poc.html).** It is the "Templates" board itself, **v93 of 30 Nov 2026, byte for
-  byte**: v70 of 16 Nov, then the board's rounds 36 to 72 (18 to 30 Nov). Earlier copies here (v60, v64) were cut down
+- **The reference is [`poc.html`](./poc.html).** It is the "Templates" board itself, **v111 of 2 Dec 2026, byte for
+  byte**: v70 of 16 Nov, then the board's rounds 36 to 86 (18 Nov to 2 Dec). Earlier copies here (v60, v64) were cut down
   to a standalone page; this one keeps the board's side panel (Colours, Badges, Component numbers, Start over) and its
   comments column. Both are **review tools and are never built**. The page still works on its own: with no
   `window.claude`, the comment store does nothing. It holds Expenses and To-do; To-do's design is
@@ -20,9 +20,8 @@ experience, feel and components." **Build to it. Don't reinterpret it.**
 - **Its setup is version 66's model**, savings as an amount ("What's your saving plan?", RM 100 to RM 800 or your own),
   with its last screen, "Your numbers", redesigned and approved on 9 Nov. The phone draws "Your numbers" but still asks
   the savings as a share (10% to 40%) and works the amount from it, as the money engine's Plan keeps a share.
-- **v92 is being built** (rounds 68 to 71, branch `feat/v92-board`; round 72's profile button is PR #150), over the
-  v88 port (PRs #143 to #149, merged 30 Nov). Until it merges, where this page and the prototype disagree with the
-  phone, v93 is the target. Before v88 the phone drew v64
+- **The phone draws v110** (rounds 81 to 85 in PR #155, over v103 in #153 and round 80 in #154; the v88 port was PRs
+  #143 to #149). Before v88 the phone drew v64
   (rounds 36 to 46) and, before that, v70. v70's lists and previews (Expenses and To-do revision 5: the calendar day's
   commitments as one card, a preview before every typed row's form) are in
   [`mobile.md`](../../architecture/mobile.md) "Lists and previews" and below.
@@ -106,6 +105,30 @@ Rent to RM 900?" with Change Rent / Add as new; "Where should this go?" with one
 editable. The side panel's "What the mic hears" switches the demo. It waits for the founder's go and is not in the app:
 the phone still ends those captures with the server's refusal.
 
+## Rounds 75 to 85 (30 Nov to 2 Dec)
+
+Rounds 75 to 79 (v97 to v103) are in #153 and round 80 (v104) in #154. Rounds 81 to 85 (v105 to v110), as the phone
+draws them since #155, Expenses revision 11:
+
+1. **The Overview's order** (round 81): the pay month sentence, then **Spending breakdown**, Calendar, Salary breakdown
+   and **Daily spending last**.
+2. **Salary breakdown is three parts** (rounds 81 and 82; founder: "Keep things simple"): **Commitments**, **To spend**
+   and **To save**. To spend is what's spent plus what's still free, and opens (closed at first) to **Already spent**
+   and **Remaining free to spend**. The bar shows To spend as one part; opened, that part splits into two blues,
+   Already spent in the deep blue (#0077b6, dark #90e0ef) and Remaining in To spend's own. Spent is one colour here:
+   the categories are Spending breakdown's. A finished month keeps Spent and Kept or Overspent, "Plan was" under it.
+3. **The Heatmap** (round 85, after four tries): under 33% #caf0f8, 33–66% #90e0ef (the day's number in ink), 66–100%
+   #0077b6 and over the plan #dc2626 (white numbers, 600). Dark: #90e0ef, #00b4d8, #0077b6, #dc2626.
+4. **Home's poster** says what was spent today: "RM 9.50 spent today" (round 84), never what's left.
+5. **The preview** is a white card (round 81): the app's badge and Close on top; the name and amount, the note, round
+   value badges and "View info" on the right; at its foot two of the app's grey buttons, **Edit by voice** and **Edit**,
+   which read **Cancel** and a blue **Done** while editing in place. Recording, Edit by voice turns blue and reads
+   "Send".
+6. **Notifications' dates** follow the founder's reference (round 81): the weekday small and grey over the date in
+   bold, the day in focus on an ink tile, a 1 px line that ends on a small dot (round 83).
+7. **The app badge** is Radix's size 2 (24 tall, 4 corners) everywhere, and leads Recently added's second line (round
+   83). **The dock** is drawn as the phone draws it, its mic in the dock's ink.
+
 ## How it should feel
 
 These are the founder's rules, reached by rejecting what broke them.
@@ -119,7 +142,7 @@ These are the founder's rules, reached by rejecting what broke them.
 6. **One fact, once.** See `docs/design/design-system.md`. One exception: the calendar's rows repeat Salary breakdown's
    figures, because they are also the key to the calendar's marks.
 7. **Details on tap.** A dotted underline means there's more. Keep labels short.
-8. **Plain, consumer words, in sentence case.** "Add a spend", "Additional income", "Cut down to RM 21 a day to stay on
+8. **Plain, consumer words, in sentence case.** "Add a spend", "Additional income", "Cut down to RM 22 a day to stay on
    track". Numbers are real and relatable: a salary, a Myvi loan, money to Mum.
 9. **Smooth, native motion.** Things slide and ease; nothing jumps. Finger-following pagers, not re-rendered pages. A tap
    brings what it opened into view.
@@ -152,8 +175,8 @@ These are the founder's rules, reached by rejecting what broke them.
   rules, and each change posts a Notification and updates Last edited.
 
 Worked figures for the sample: salary RM 3,300, commitments RM 2,030, keep 20% (RM 254), free to spend RM 1,016, RM 33 a
-day over 31 days. RM 806 spent after 21 days leaves RM 210 over 10 days: **RM 21 left today**. Kept: Jul 330, Aug 210,
-Sep 630, Oct 300.
+day over 31 days. RM 796.50 spent before today leaves RM 219.50 over 10 days, RM 21.95 a day; RM 9.50 spent today (Teh
+tarik and Chicken rice) leaves **RM 12.45**, and RM 806 in all. Kept: Jul 330, Aug 210, Sep 630, Oct 300.
 
 ## Flow
 
@@ -201,7 +224,8 @@ a hairline, the reminders line, the shelf of posters and its dots, then Recently
   - **The "+"** (rounds 59 and 60): a 36 px disc in the poster's chip colour, top right, its centre 34 px from the
     top, level with the name pill. It opens the app's add drawer over Home ("Add a spend", "Add a to-do").
   - **The figure** 600 51/45.9 at −2.04 letter spacing (34 when it is longer than 6 characters), on the bottom
-    padding, over its **label** at 600 16/22: "RM 12" / "left today", "5" / "this week".
+    padding, over its **label** at 600 16/22: "RM 9.50" / "spent today" (round 84: what was spent today, with its
+    sen), "5" / "this week".
   - **The last tile is "Templates"** (rounds 62 and 63): 163 × 297, `--surface` fill, "Templates" over "Ready-made
     apps" and a 36 px chevron disc (`--surface-2`). It opens the Templates page. It replaces "Add an app".
   - **Dots:** one per poster, 6 px, the one in view 16 px wide; only with two apps or more.
@@ -282,19 +306,21 @@ cards together, from the first pay month to 6 ahead, and clears a picked day.
 The amount opens the month's drawer: its name and dates, then rows with a small note each: **Money in** ("Salary and anything
 extra", or "Expected on payday" ahead) behind the eye, **Commitments** ("Leave on their own dates"), **Spent** ("So far
 this pay month", "In October", "Nothing yet") and **Saving planned** ("20% of what's left after commitments"). Under
-them two tiles: "Planned a day" (RM 33, "Spread over 31 days") and "Now a day" (RM 21, "To stay on track"). A past
+them two tiles: "Planned a day" (RM 33, "Spread over 31 days") and "Now a day" (RM 22, "To stay on track"). A past
 month's second tile is "Spent a day" ("On average"); a month ahead shows only "Planned a day".
 
-**The Today card is gone** (round 51): the poster on Home already says "RM 12 left today". Daily spending is card 1.
+**The Today card is gone** (round 51). Since round 81b the cards run Spending breakdown, Calendar, Salary breakdown,
+then Daily spending, last.
 
-**1. Daily spending.** Title with an info icon. `RM 21 ~~RM 33~~ a day`: today's Daily limit, with what was planned
+**1. Daily spending.** Title with an info icon. `RM 22 ~~RM 33~~ a day`: today's Daily limit, with what was planned
 struck through beside it only when the two round differently. The figure turns red once nothing is left. The icon
-opens a drawer, "Why RM 21 a day", with the short reasoning in her numbers as two sentences, their words 18/700 in the
+opens a drawer, "Why RM 22 a day", with the short reasoning in her numbers as two sentences, their words 18/700 in the
 ink (round 51), each figure a soft blue chip:
 
 > Your balance after commitments is **RM 1,270** and you save **RM 254** of it, so you can spend **RM 1,016** this month,
 > or **RM 33** a day.
-> You've spent **RM 806** so far, so cut down to **RM 21** a day to stay on track.
+> You've spent **RM 796.50** before today, so cut down to **RM 22** a day to stay on track, and today's **RM 9.50**
+> leaves **RM 12.45**.
 
 The second follows her situation: "so you can spend RM 61 a day and stay on track"; "past it, so nothing is left until
 payday"; with ", and today's RM 5 leaves RM 16" or ", and today's RM 45 puts you RM 24 over" after it, "before today"
@@ -305,8 +331,8 @@ soft line over a light area marks what was planned a day, behind the days up to 
 of today's bar (across the whole of a month passed). Days ahead have light grey
 forecast bars (round 59: `--fc` is the hairline grey, `--line`; dark `#34343a`) at what they may take (today's limit this month, the plan in a later one), and today's column draws its
 forecast bar behind what was spent. "Actual" and "Forecast" sit under this month's chart, "Forecast" alone under a later
-month's. Tips: `8 Nov / RM 38`; `15 Nov, today / Actual RM 0 / Forecast RM 21`; `20 Nov / Forecast RM 21 / To stay on
-track`.
+month's. Tips: `8 Nov / RM 38`; `15 Nov, today / Actual RM 9.50 / Forecast RM 22`; `20 Nov / Forecast RM 22 / To stay
+on track`.
 
 **2. Calendar** (rounds 59 and 61 to 64), on the one calendar spec it shares with To-do's month.
 
@@ -335,9 +361,12 @@ track`.
 
 **3. Salary breakdown.** It follows the pay month above, with no month header of its own. `RM ▒▒▒▒` with an eye
 toggle: salary is hidden by default as a shimmering skeleton, and the eye also covers Money in on the calendar and in
-the month's drawer. A stacked bar of Commitments (slate), Spent (the chart's blue), Kept, then its key. Commitments and
-Spent have one-line tap details; Kept has its aim. Then a ring, "Spent on" in its centre, with categories and amounts
-beside it in the same key rows. The ring stays blue, and each category keeps its shade.
+the month's drawer. One thin bar, then the rows as a tree (rounds 81b and 82): **Commitments** (opening to each by
+name), **To spend** (what is spent plus what is still free; closed at first, it opens to "Already spent" and
+"Remaining free to spend", each with a square swatch, and its one part of the bar splits into the deep blue and its own
+cyan) and **To save** ("RM 120 of 200" in red once spending eats into it, the rest "Taken from To save"). Spent is one
+colour: its categories are Spending breakdown's. A month still to come has To spend with no rows; a finished one says
+Spent, then Kept or Overspent over "Plan was RM 254".
 
 There is no "Kept each month" card.
 
@@ -366,11 +395,11 @@ Undo. Ending a commitment isn't deleting it.
 The band's "+" opens the app's Settings, the one place where things are added and numbers changed (the rule for every
 template). "What's changed?" and "Change your numbers" are retired. Groups under small titles, iOS's grouped rows:
 
-- **Add:** two tiles, each with its Fluent sticker in the app's tones and a chevron: **Spending** ("Food and
-  transport", shopping bags) opens the add-spend drawer; **Additional income** ("A bonus or side job", a wrapped gift)
-  opens its drawer on Money in: What, Amount, Date (today or earlier).
+- **Add:** two tiles, each with its sticker (a Phosphor line in brand blue on a 44 pt brand-tint disc, round 60) and a
+  chevron: **Spending** ("Food and transport", a shopping bag) opens the add-spend drawer; **Additional income** ("A
+  bonus or side job", a gift) opens its drawer on Money in: What, Amount, Date (today or earlier).
 - **Your numbers:** **Monthly salary** as one wide tile (a briefcase, "RM 3,300"), then **Commitments** ("RM 2,030 a
-  month", a house) and **Planned savings** ("RM 254 a month", a jar). Each opens its own step.
+  month", a house) and **Planned savings** ("RM 254 a month", a piggy bank). Each opens its own step.
 - No Connections group: round 48 moved connecting an AI to Home's Ask AI, and round 72 to the account's Settings
   (Connected AIs), which Home's profile button opens.
 - **About:** Currency ("RM · Malaysian ringgit"), Template version (1.0.0), Author (Storelah), Created, Storage used.
@@ -393,23 +422,26 @@ Each step keeps its checks:
 
 **A row's preview comes first** (v70 `viewSheet`, the same in every template; the founder's of 15 and 16 Nov, and of
 25 Nov, round 45: "just show the values"): a typed spend or money-in row, opened from Home's Recently added, the calendar
-day's spending or Data, shows read only. A band in Expenses' palette (#03045e, the four lighter steps as rings from its
-top-right corner) is the header only: a glass ✕, "Expenses" (17/22 semibold, white, centred) and a white Edit pill in
-the navy. Under it the values with no labels: what it was on the left and how much on the right (22/28 bold:
-`Chicken rice  RM 6.70`), then a spend's **Note** as plain words when it has one, then badges (`.tbadge`): a spend's
-category and day ("Food", "Today"), money in's day ("Sun 30 Aug"), a commitment's "Day 1 each month", "From Mar 2026"
-and "Ongoing". "Show more", on the right, opens "Last edited: 5 hr ago" (and money in's "Added by: You"), and stays
-open while the sheet is. No "Saved in", and no labelled rows.
+day's spending or Data, shows read only. Since round 81 it is a white card with no band: its top row holds Expenses'
+badge and Close (an xmark on a 32 px grey square), and stays in view as the card scrolls. Under it the values with no
+labels: what it was on the left and how much on the right (22/28 bold:
+`Chicken rice  RM 6.70`), then a spend's **Note** as plain words when it has one, then badges (24 px round grey pills, round 82): a
+spend's category and day ("Food", "Today"), money in's day ("Sun 30 Aug"), a commitment's "Day 1 each month", "From
+Mar 2026" and "Ongoing". "View info" (round 83), on the right, opens "Last edited: 5 hr ago" (and money in's "Added
+by: You") and reads "Hide info"; it stays open while the sheet is. No "Saved in", and no labelled rows. At the card's
+foot, two equal grey buttons, **Edit by voice** (blue, "Send", while it records) and **Edit**; a row that can't be
+changed there (a commitment) has no foot.
 
 **The preview floats** (round 46b, `.sv-card`, `svGrow`): from wherever it opens, it is a card that grows out of the
 row that was tapped and settles at reading height, not a bottom drawer. Its centre sits about 43 px above the screen's
-middle (64 px clear above it, 150 under), 16 px in from the sides, radius 28, with a soft shadow and **no ring**
+middle (64 px clear above it, 150 under), 16 px in from the sides, radius 20, with a soft shadow and **no ring**
 (round 47; in the dark it is one step lighter than the page).
-It is never taller than that room: long content scrolls inside, under the band, which stays. It has no grab handle.
+It is never taller than that room: long content scrolls inside, under the top row, which stays. It has no grab handle.
 It grows over 260 ms, ease-out with a slight overshoot, from the row's rect; under Reduce Motion it fades in over 160
-ms. It closes by ✕, a tap on the dimmed page, or a swipe down past 70 px. **Edit happens in place** (rounds 47 and
-48): the same card's band reads Cancel | "Edit spend" | Done, its values turn into fields in the preview's own layout
-(washed values, ▾ badges), and Delete sits in red at its foot. While editing, the dimmed page and the swipe don't
+ms. It closes by ✕, a tap on the dimmed page, or a swipe down past 70 px. **Edit happens in place** (rounds 47, 48
+and 81), and nothing moves: the same card keeps the badge alone on top, where it was, its values turn into fields in
+the preview's own layout (washed values, ▾ badges), Delete sits in red just above the foot, and the foot reads
+**Cancel** and **Done** (blue) where Edit by voice and Edit were. While editing, the dimmed page and the swipe don't
 close it. Adding stays a drawer, and commitments keep their checked flow. While the row is on its way the card
 holds the preview's shape, shimmering. Rows the app added (the read-only money sheet) and locked rows stay drawers, as
 below.
@@ -467,7 +499,8 @@ On the app page, cards have no fill, only a hairline on top (round 53); elsewher
   1. "Show items from" (a switch per app for what reminds you) has no way in now that the Messages sheet can't be
      reached.
   2. Page titles are 700 on the board; the phone embeds Geist Bold for them since v102 (`FONTS.bold`).
-  3. The phone has no commitment preview.
+  3. A commitment's preview: Coming up's commitments open it (board v111 `SHEETS["n-commit"]`); Today's, from Home's
+     line, which names no row, still open the app's page.
   4. The capture prompt must pick a to-do's priority (round 51); the board can't show the model doing it.
   5. The money model's "posts a line in Notifications" (a row the app adds, a change Claude makes) predates round 57:
      Notifications now hold reminders only, so where those lines show is still to decide.

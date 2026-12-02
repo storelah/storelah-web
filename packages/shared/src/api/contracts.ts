@@ -268,7 +268,7 @@ export const BuildChunk = Type.Object({ type: Type.String() });
 export const CaptureRequest = Type.Object({
   text: Type.String({ maxLength: 2000 }),
   appId: Type.Optional(Type.String()),
-  /** The entry this capture changes (a preview's "Change by voice"): its values change, nothing is added. */
+  /** The entry this capture changes (a preview's "Edit by voice"): its values change, nothing is added. */
   recordId: Type.Optional(Type.String()),
   key: Type.Optional(Type.String({ pattern: "^[A-Za-z0-9_-]{8,64}$" })),
   recordedAt: Type.Optional(Type.String()),

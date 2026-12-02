@@ -73,9 +73,10 @@ export const Cond = Type.Union([
 /**
  * Tones by meaning. The apps map each one to their own colours. `list1` and `list2` are an app's first and second list,
  * such as To-do's Work and Personal; `accent` is the app's own colour (To-do's orange, Expenses' cyan); `good` says all
- * is well (To-do's "You're all caught up this week.").
+ * is well (To-do's "You're all caught up this week."); `used` is what has been spent of the money to spend (Salary
+ * breakdown's Already spent, revision 11).
  */
-export const TONES = ["plain", "quiet", "in", "commit", "spend", "kept", "over", "list1", "list2", "accent", "good"] as const;
+export const TONES = ["plain", "quiet", "in", "commit", "spend", "kept", "over", "list1", "list2", "accent", "good", "used"] as const;
 const Tone = literals(TONES);
 
 // ---- actions -----------------------------------------------------------------------------------------------------------
@@ -136,6 +137,8 @@ const KeyRow = closed({
   eye: opt(Type.Boolean()),
   if: opt(Cond),
 });
+/** A part of a row of Salary breakdown's tree: its label, its figure and its tone (revision 11, To spend's two). */
+const BreakdownPart = closed({ label: Text(40), value: Value, tone: Tone });
 /** A row of Salary breakdown's tree (`breakdown`). */
 const BreakdownRow = closed({
   label: Text(40),
@@ -151,6 +154,7 @@ const BreakdownRow = closed({
   abs: opt(Type.Boolean()),
   note: opt(Text(80)),
   bar: opt(Type.Boolean()),
+  parts: opt(Type.Array(BreakdownPart, { minItems: 2, maxItems: 4 })),
   if: opt(Cond),
 });
 /** A tile: a figure with its label above and a caption below. */
@@ -484,6 +488,9 @@ export const BLOCKS: readonly BlockEntry[] = [
    * its part as a pale fill with an edge (what is still free to spend). With `of`, the figure reads "RM 120 of 200"
    * while `overIf` holds, and the bar shows what is gone (`of` less the value) as a dashed outline tipped `gone`. `abs`
    * shows the figure without its sign, `note` a quiet line under the row, and `bar: false` keeps a row out of the bar.
+   * `parts` (revision 11, board rounds 81b and 82, no `since`): the row is what its parts come to, one part of the bar in
+   * its tone; it opens in place onto them, each with a square swatch in its tone, and while open its part of the bar
+   * splits into theirs. Its `value` is what an older build draws as the row, with no parts.
    */
   {
     name: "breakdown",
@@ -653,7 +660,7 @@ export const BLOCKS: readonly BlockEntry[] = [
   },
   /**
    * Words and soft buttons as one sentence, wrapping as one row, then lines of their own under it (`poc.html` v69
-   * pmSum: "This cycle [25th Oct – 24th Nov] you've spent [RM 806]." over "RM 118 over plan so far."). On Home a chip
+   * pmSum: "This cycle [25th Oct – 24th Nov] you've spent [RM 806]." over "RM 108 over plan so far."). On Home a chip
    * opens the app page.
    */
   { name: "sentence", since: 5, schema: block({ parts: Type.Array(SentencePart, { minItems: 1, maxItems: 12 }) }) },

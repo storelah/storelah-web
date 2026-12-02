@@ -13,6 +13,7 @@ import * as R1 from "./expenses-r1";
 import { MONTH_CARD, TO_DO_SPEC, WEEK_CARD } from "../src/templates/todo";
 import * as TODO_R1 from "./todo-r1";
 import * as R2 from "./expenses-r2";
+import * as R10 from "./expenses-r10";
 import * as TODO_R2 from "./todo-r2";
 import * as TODO_R4 from "./todo-r4";
 import { R8_COLLECTIONS } from "./todo-r8";
@@ -47,6 +48,10 @@ for (const card of [PAY_MONTH, TODAY_CARD, DAILY_SPENDING, CALENDAR, SALARY_BREA
   });
 }
 
+test("revision 10's Salary breakdown, by category with Still free to spend and Savings, which apps hold until upgraded, passes its checks", () => {
+  assert.deepEqual(problems(R10.SALARY_BREAKDOWN.config, EXPENSES_CTX), []);
+});
+
 for (const card of [R1.DAILY_SPENDING, R1.CALENDAR, R1.SALARY_BREAKDOWN]) {
   test(`revision 1's ${card.title}, which apps set up from it still hold, passes its checks`, () => {
     assert.deepEqual(problems(card.config, EXPENSES_CTX), []);
@@ -59,10 +64,10 @@ for (const card of [R2.PAY_MONTH, R2.TODAY_CARD, R2.DAILY_SPENDING, R2.CALENDAR]
   });
 }
 
-test("the Expenses fixture has the pay month and its four cards (no Today since revision 9, Spending breakdown since 10), and still passes the seed path", () => {
+test("the Expenses fixture has the pay month and its four cards (no Today since revision 9, Spending breakdown first and Daily spending last since 11), and still passes the seed path", () => {
   const titles = EXPENSES_V2.components.filter((c) => c.type === "blocks").map((c) => c.title);
-  assert.deepEqual(titles, ["Pay month", "Daily spending", "Calendar", "Salary breakdown", "Spending breakdown"]);
-  assert.equal(EXPENSES_V2.revision, 10);
+  assert.deepEqual(titles, ["Pay month", "Spending breakdown", "Calendar", "Salary breakdown", "Daily spending"]);
+  assert.equal(EXPENSES_V2.revision, 11);
   const check = checkTemplateSpec(EXPENSES_V2);
   assert.ok(check.ok, check.ok ? "" : check.errors.join("\n"));
   assert.deepEqual(check.warnings, []);
@@ -97,7 +102,7 @@ test("a money card refuses overIf false and a week's read", () => {
   const cfg = daily();
   cfg.tree.kids[2].overIf = false;
   assert.ok(problems(cfg, EXPENSES_CTX).length > 0);
-  const week = copy(SALARY_BREAKDOWN.config) as unknown as { reads: Record<string, { period: unknown }> };
+  const week = copy(SPENDING_BREAKDOWN.config) as unknown as { reads: Record<string, { period: unknown }> };
   week.reads.cats.period = { by: "calendar", preset: "week" };
   assert.match(problems(week, EXPENSES_CTX).join("\n"), /reads by pay month only/);
 });
@@ -169,7 +174,7 @@ test("a block's references are the kind it draws, and a summary reads $now or $r
   const swap = (card: { config: unknown }, from: string, to: string) => JSON.parse(JSON.stringify(card.config).replace(from, to));
   assert.match(problems(swap(CALENDAR, '"days":"$page.days"', '"days":"$page.spent"'), EXPENSES_CTX).join("\n"), /days: \$page\.spent is money, not a list/);
   assert.match(problems(swap(SPENDING_BREAKDOWN, '"series":"$read.cats"', '"series":"$now.free"'), EXPENSES_CTX).join("\n"), /series: \$now\.free is money, not a series/);
-  assert.match(problems(swap(SALARY_BREAKDOWN, '"cats":"$read.cats"', '"cats":"$now.free"'), EXPENSES_CTX).join("\n"), /cats: \$now\.free is money, not a series/);
+  assert.match(problems(swap(R10.SALARY_BREAKDOWN, '"cats":"$read.cats"', '"cats":"$now.free"'), EXPENSES_CTX).join("\n"), /cats: \$now\.free is money, not a series/);
   assert.match(problems(swap(DAILY_SPENDING, '"figure":"$now.limit"', '"figure":"$state.why"'), EXPENSES_CTX).join("\n"), /summary\.figure: a summary reads \$now or \$read, not \$state\.why/);
   // A series read is a day list too, as a pager of days reads one.
   assert.deepEqual(problems(GYM_MONTH, NO_ENGINE), []);
@@ -241,7 +246,7 @@ test("a days read covers a bounded period, and a day's spent rows read one, with
   const field = edit(CALENDAR);
   spentRowsOf(field).subField = "what";
   assert.match(problems(field, EXPENSES_CTX).join("\n"), /spentRows\.subField: expenses has no field what/);
-  const sorted = edit(SALARY_BREAKDOWN);
+  const sorted = edit(SPENDING_BREAKDOWN);
   sorted.reads.cats.sort = { field: "amount", direction: "desc" };
   assert.match(problems(sorted, EXPENSES_CTX).join("\n"), /sort is only for rows and days reads/);
 });
@@ -261,7 +266,7 @@ test("openRow opens an entry of a day's spent rows, from catalogue 2", () => {
 });
 
 test("Expenses needs catalogue 6, revision 2's cards catalogue 2, and revision 1's catalogue 1", () => {
-  // Revision 10's Salary breakdown draws the `breakdown` block (catalogue 6); a build on 5 draws its fallback.
+  // Salary breakdown draws the `breakdown` block (catalogue 6, revision 10 on); a build on 5 draws its fallback.
   assert.equal(minCatalogueOf(EXPENSES_V2), 6);
   assert.match(checkBlocks(SALARY_BREAKDOWN.config as unknown as BlocksConfig, { ...EXPENSES_CTX, catalogue: 5 }).join("\n"), /breakdown needs catalogue 6/);
   // Its setup asks the savings in RM (the save step, catalogue 6), so the older cards on their own come with a setup
@@ -530,9 +535,12 @@ test("checkPage refuses a key used twice and a shared state with two types", () 
 
 // ---- bindings ---------------------------------------------------------------------------------------------------------
 
-/** Aina's day in ringgit, as the server sends it (README: keep RM 254, spend RM 1,016, RM 33 a day, RM 806 so far). */
+/**
+ * Aina's day in ringgit, as the server sends it (README: keep RM 254, spend RM 1,016, RM 33 a day; the board's 15 Nov:
+ * RM 796.50 before today and RM 9.50 today).
+ */
 const AINA = {
-  now: { keepAmount: 254, keepPct: 20, afterCommitments: 1270, free: 1016, perDay: 33, spentBefore: 806, limit: 21, left: 21, over: false, overBy: 0, spentToday: 0, firstMonth: false, hasSpentToday: false, cutDown: true, onTrack: false, pastIt: false },
+  now: { keepAmount: 254, keepPct: 20, afterCommitments: 1270, free: 1016, perDay: 33, spentBefore: 796.5, limit: 21.95, left: 12.45, over: false, overBy: 0, spentToday: 9.5, firstMonth: false, hasSpentToday: true, cutDown: true, onTrack: false, pastIt: false },
 };
 
 /** The lines a `lines` block shows in a scope, bold runs in `**`. */
@@ -542,14 +550,15 @@ const linesShown = (lines: { if?: unknown; text: string }[], scope: Parameters<t
 test("Daily spending's reasoning reads her numbers in two sentences", () => {
   const node = (DAILY_SPENDING.config.tree.kids[1] as { kids: { lines: { if?: unknown; text: string }[]; style?: string }[] }).kids[0];
   assert.equal(node.style, "sentence");
+  // The board's "Why RM 22 a day" sheet, word for word.
   assert.deepEqual(linesShown(node.lines, AINA), [
     "Your balance after commitments is **RM 1,270** and you save **RM 254** of it, so you can spend **RM 1,016** this month, or **RM 33** a day.",
-    "You've spent **RM 806** so far, so cut down to **RM 21** a day to stay on track.",
+    "You've spent **RM 796.50** before today, so cut down to **RM 22** a day to stay on track, and today's **RM 9.50** leaves **RM 12.45**.",
   ]);
-  const leaves = { now: { ...AINA.now, hasSpentToday: true, spentToday: 5, left: 16 } };
-  assert.deepEqual(linesShown(node.lines, leaves)[1], "You've spent **RM 806** before today, so cut down to **RM 21** a day to stay on track, and today's **RM 5** leaves **RM 16**.");
+  const soFar = { now: { ...AINA.now, hasSpentToday: false, spentToday: 0, spentBefore: 806, limit: 21, left: 21 } };
+  assert.deepEqual(linesShown(node.lines, soFar)[1], "You've spent **RM 806** so far, so cut down to **RM 21** a day to stay on track.");
   const past = { now: { ...AINA.now, limit: 0, cutDown: false, pastIt: true, hasSpentToday: true, spentToday: 45, over: true, overBy: 45 } };
-  assert.deepEqual(linesShown(node.lines, past)[1], "You've spent **RM 806** before today, past it, so nothing is left until payday, and today's **RM 45** puts you **RM 45** over.");
+  assert.deepEqual(linesShown(node.lines, past)[1], "You've spent **RM 796.50** before today, past it, so nothing is left until payday, and today's **RM 45** puts you **RM 45** over.");
   // A first month says the first sentence alone, with today's after it.
   const first = { now: { ...AINA.now, firstMonth: true, hasSpentToday: true, spentToday: 5, left: 28 } };
   assert.deepEqual(linesShown(node.lines, first), [
@@ -563,7 +572,7 @@ test("the pay month says itself in one sentence, and this cycle whether it's on 
   const say = (scope: Parameters<typeof holds>[1]) =>
     parts.filter((p) => p.if === undefined || holds(p.if, scope)).map((p) => `${p.line ? "/ " : ""}${p.chip ? `[${plainText(p.text, scope)}]` : plainText(p.text, scope)}${p.stop ?? ""}`);
   const page = { key: 4, name: "November", from: "2026-10-25", to: "2026-11-24", spent: 806 };
-  assert.deepEqual(say({ now: { key: 4, onTrack: false, overPlan: 118 }, page }), ["This pay month", "[25 Oct – 24 Nov]", "you've spent", "[RM 806]", "/ RM 118 over plan so far"]);
+  assert.deepEqual(say({ now: { key: 4, onTrack: false, overPlan: 108 }, page }), ["This pay month", "[25 Oct – 24 Nov]", "you've spent", "[RM 806]", "/ RM 108 over plan so far"]);
   assert.deepEqual(say({ now: { key: 4, onTrack: true, overPlan: 0 }, page }), ["This pay month", "[25 Oct – 24 Nov]", "you've spent", "[RM 806]", "/ You're on track"]);
   const october = { key: 3, name: "October", from: "2026-09-25", to: "2026-10-24", spent: 1150 };
   assert.deepEqual(say({ now: { key: 4, onTrack: false }, page: october }), ["October's pay month", "[25 Sep – 24 Oct]", "you spent", "[RM 1,150]"]);
@@ -582,14 +591,15 @@ test("Calendar's summary is the pay month's Spent, not today's", () => {
 test("a summary shows its over caption with the figure's size", () => {
   const over = { now: { left: -24, over: true } };
   assert.deepEqual(bindSummary(TODAY_CARD.config.summary, over), { figure: "RM 24", caption: "over today", over: true });
-  assert.deepEqual(bindSummary(TODAY_CARD.config.summary, AINA), { figure: "RM 21", caption: "left today", over: false });
+  assert.deepEqual(bindSummary(TODAY_CARD.config.summary, AINA), { figure: "RM 12.45", caption: "left today", over: false });
 });
 
 test("the web's summaries: days to payday, today's limit a day, red once nothing is left", () => {
   const now = wireToday(todayValues(aina()));
   assert.deepEqual(bindSummary(PAY_MONTH.config.summary, { now }), { figure: "10 days", caption: "to payday", over: false });
   assert.deepEqual(bindSummary(PAY_MONTH.config.summary, { now: { daysLeft: 1 } }), { figure: "1 day", caption: "to payday", over: false });
-  assert.deepEqual(bindSummary(DAILY_SPENDING.config.summary, { now }), { figure: "RM 21", caption: "a day", over: false });
+  // The board's Daily spending: "RM 22 a day" (RM 21.95).
+  assert.deepEqual(bindSummary(DAILY_SPENDING.config.summary, { now }), { figure: "RM 22", caption: "a day", over: false });
   assert.deepEqual(bindSummary(DAILY_SPENDING.config.summary, { now: { limit: 0, pastIt: true } }), { figure: "RM 0", caption: "a day", over: true });
 });
 

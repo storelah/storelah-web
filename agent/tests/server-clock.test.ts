@@ -2,7 +2,8 @@
  * The server's one clock (src/lib/money/clock.ts) and Aina's sample (scripts/seed-expenses-sample.ts):
  *  - `MONEY_TODAY` pins the day outside production and is refused in production, by the boot check and by every read;
  *  - the sample, set up through setup from the published template and run up to 15 November, says what the prototype says
- *    (README "Daily spending": keep RM 254, spend RM 1,016 or RM 33 a day, RM 806 so far, RM 21 a day left).
+ *    (README "Daily spending": keep RM 254, spend RM 1,016 or RM 33 a day, RM 796.50 before today and the board's RM 9.50
+ *    today, RM 22 a day left).
  *
  * The sample needs a real, migrated Postgres, so it is skipped unless TEST_DATABASE_URL is set.
  */
@@ -77,7 +78,7 @@ describe("Aina's sample", { skip }, () => {
     const rm = (sen: number) => Math.round(sen / 100);
     assert.deepEqual(
       { firstMonth: now.firstMonth, keep: rm(now.keepAmount), free: rm(now.free), perDay: rm(now.perDay), spent: rm(now.spentBefore), limit: rm(now.limit), cutDown: now.cutDown },
-      { firstMonth: false, keep: 254, free: 1016, perDay: 33, spent: 806, limit: 21, cutDown: true },
+      { firstMonth: false, keep: 254, free: 1016, perDay: 33, spent: 797, limit: 22, cutDown: true },
     );
     // The README's worked figures: Kept Jul 330, Aug 210, Sep 630, Oct 300, and RM 2,030 of commitments now.
     assert.deepEqual([0, 1, 2, 3].map((pm) => rm(lib.values.payMonth(facts, pm).kept)), [330, 210, 630, 300]);

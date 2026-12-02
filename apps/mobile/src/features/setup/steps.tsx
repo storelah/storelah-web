@@ -277,6 +277,7 @@ export function ListScreen({
     <FlowScreen
       {...chrome}
       scroll
+      endInSight
       testID="flow-list-screen"
       foot={<Cta label="Next" disabled={short && !allowShort} loading={loading} onPress={onNext} testID="flow-next" />}
     >
@@ -465,6 +466,8 @@ export function SaveScreen({
   return (
     <FlowScreen
       {...chrome}
+      scroll
+      endInSight
       testID="flow-save-screen"
       foot={<Cta label={cta} disabled={save === null || over} loading={loading} onPress={onNext} testID="flow-next" />}
     >

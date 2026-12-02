@@ -8,7 +8,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react-native";
 import type { ReactNode } from "react";
-import { Linking, StyleSheet } from "react-native";
+import { Linking, StyleSheet, Text } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 
 import type { HomeNowResponse } from "@storelah/shared/api/contracts";
@@ -17,11 +17,13 @@ import { appConfigOf } from "@storelah/shared/templates/spec";
 import { TO_DO_SPEC, TODO_NOTIFY } from "@storelah/shared/templates/todo";
 import { contrast } from "@storelah/shared/theme/palettes";
 
-import { AppsPage, wholeFigure } from "@/features/home/AppsPage";
+import { AppsPage } from "@/features/home/AppsPage";
+import { RecentLine } from "@/features/home/RecentlyAdded";
 import { REMINDERS_LINE, RemindersLine } from "@/features/home/RemindersLine";
 import { SHELF } from "@/features/home/layout";
 import { useNotificationsDay } from "@/store/notifications-day";
 import { FlowToast, useFlowToast } from "@/features/numbers/FlowToast";
+import { NAME_MAX } from "@/features/structure/IdentityEditor";
 import { qk } from "@/lib/api/queries/keys";
 import { useUpNextHidden } from "@/store/up-next";
 import { PortalScope } from "@/ui/Portal";
@@ -105,8 +107,8 @@ const CARDS: HomeNowResponse["cards"] = [
     appSlug: "finance",
     appName: "Expenses",
     templateSlug: "personal-finance",
-    figure: "RM 12.40",
-    caption: "left today",
+    figure: "RM 12",
+    caption: "spent today",
     pill: "9 days to payday",
   },
   { appSlug: "todo", appName: "To-do", templateSlug: "todo", figure: "2", caption: "due today", pill: "1 overdue" },
@@ -299,6 +301,11 @@ afterEach(() => {
 });
 
 const press = (id: string) => fireEvent.press(screen.getByTestId(id));
+/** A Recently added row's second line as read: its badge's words, then how long ago. */
+const meta = (id: string) =>
+  within(screen.getByTestId(`home-recent-${id}-meta`))
+    .UNSAFE_getAllByType(Text)
+    .map((t) => [t.props.children].flat().join(""));
 const OVERDUE_KEY = "todo:Fix the login bug on Android";
 
 describe("Home's head: the wordmark, the profile button and the reminders line", () => {
@@ -488,7 +495,7 @@ describe("the shelf", () => {
     expect(StyleSheet.flatten(todos.props.style)).toMatchObject({ backgroundColor: TODO_POSTER.bg });
     // The whole poster is one button, named for the app and its figure; there is no Open.
     expect(expenses.props.accessibilityRole).toBe("button");
-    expect(expenses.props.accessibilityLabel).toBe("Open Expenses, RM 12 left today");
+    expect(expenses.props.accessibilityLabel).toBe("Open Expenses, RM 12 spent today");
     expect(screen.queryByTestId(/^home-poster-open-/)).toBeNull();
     expect(screen.queryByText("Open")).toBeNull();
     // The name on a dark pill, hidden from VoiceOver (the poster names the app).
@@ -509,7 +516,7 @@ describe("the shelf", () => {
       letterSpacing: -2.04,
       color: EXPENSES_POSTER.ink,
     });
-    expect(within(expenses).getByText("left today")).toBeOnTheScreen();
+    expect(within(expenses).getByText("spent today")).toBeOnTheScreen();
     // Its add: a 36 pt disc on the chip's colour at the top right, named for what it adds.
     const add = screen.getByTestId("home-poster-add-finance");
     expect(add.props.accessibilityLabel).toBe("Add a spend");
@@ -550,8 +557,12 @@ describe("the shelf", () => {
       borderRadius: 10,
     });
     view.unmount();
-    renderPage([], { money: false, cards: [{ ...CARDS[0], figure: "RM 1,204.50" }] });
-    expect(screen.getByTestId("home-poster-figure-finance")).toHaveTextContent("RM 1,204");
+    // Board round 84: the sen stay, "RM 9.50 spent today", seven characters set smaller.
+    renderPage([], { money: false, cards: [{ ...CARDS[0], figure: "RM 9.50" }] });
+    expect(screen.getByTestId("home-poster-figure-finance")).toHaveTextContent("RM 9.50");
+    expect(screen.getByTestId("home-poster-finance").props.accessibilityLabel).toBe(
+      "Open Expenses, RM 9.50 spent today",
+    );
     expect(StyleSheet.flatten(screen.getByTestId("home-poster-figure-finance").props.style)).toMatchObject({
       fontSize: 34,
       lineHeight: 44,
@@ -559,9 +570,9 @@ describe("the shelf", () => {
     });
   });
 
-  it("writes the poster's figure in the app's own currency, whole (round 64)", () => {
+  it("writes the poster's figure in the app's own currency, with its cents (rounds 64 and 84)", () => {
     renderPage([], { money: false, cards: [{ ...CARDS[0], figure: "S$21.40" }] });
-    expect(screen.getByTestId("home-poster-figure-finance")).toHaveTextContent("S$21");
+    expect(screen.getByTestId("home-poster-figure-finance")).toHaveTextContent("S$21.40");
     expect(screen.getByTestId("home-poster-figure-finance")).not.toHaveTextContent("RM");
   });
 
@@ -837,11 +848,10 @@ describe("Recently added", () => {
       "home-recent-p2",
       "home-recent-e2",
     ]);
-    expect(screen.queryByTestId(/-badge$/)).toBeNull();
-    // Line 1: the title and the value in grey; line 2: the app, the timer and how long ago.
-    expect(screen.getByTestId("home-recent-w1-meta")).toHaveTextContent("To-do · 10 minutes ago");
-    expect(screen.getByTestId("home-recent-e1-meta")).toHaveTextContent("Expenses · 20 minutes ago");
-    expect(screen.getByTestId("home-recent-e2-meta")).toHaveTextContent("Expenses · 4 hours ago");
+    // Line 1: the title and the value in grey; line 2: the app's badge, the timer and how long ago (round 83).
+    expect(meta("w1")).toEqual(["To-do", "10 minutes ago"]);
+    expect(meta("e1")).toEqual(["Expenses", "20 minutes ago"]);
+    expect(meta("e2")).toEqual(["Expenses", "4 hours ago"]);
     expect(screen.getByTestId("home-recent-e1-value")).toHaveTextContent("RM 6.70");
     expect(StyleSheet.flatten(screen.getByTestId("home-recent-e1-value").props.style)).toMatchObject({
       fontFamily: "Geist-Regular",
@@ -849,9 +859,25 @@ describe("Recently added", () => {
       lineHeight: 20,
       color: SHELF_LIGHT.ink2,
     });
-    const meta = screen.getByTestId("home-recent-e1-meta");
-    expect(StyleSheet.flatten(meta.props.style)).toMatchObject({ marginTop: 4, flexDirection: "row" });
-    expect(StyleSheet.flatten(within(meta).getByText("Expenses ·", { exact: false }).props.style)).toMatchObject({
+    // Line 2: 4 under line 1, at least the badge's 24, the badge 8 before the time, all on the badge's middle.
+    const line2 = screen.getByTestId("home-recent-e1-meta");
+    expect(StyleSheet.flatten(line2.props.style)).toMatchObject({
+      marginTop: 4,
+      minHeight: 24,
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 8,
+    });
+    // The app's badge, Notifications' own: its app's colour, 24 high, 4 by 8 in, 4 corners.
+    expect(StyleSheet.flatten(screen.getByTestId("home-recent-e1-badge").props.style)).toMatchObject({
+      minHeight: 24,
+      paddingVertical: 4,
+      paddingHorizontal: 8,
+      borderRadius: 4,
+      backgroundColor: EXPENSES_POSTER.badge.fill,
+    });
+    expect(screen.getByTestId("home-recent-w1-badge")).toHaveStyle({ backgroundColor: TODO_POSTER.badge.fill });
+    expect(StyleSheet.flatten(within(line2).getByText("20 minutes ago").props.style)).toMatchObject({
       fontSize: 14,
       color: SHELF_LIGHT.ink3,
     });
@@ -876,6 +902,37 @@ describe("Recently added", () => {
     });
     // More to come: two skeleton rows at the list's end.
     expect(screen.getByTestId("home-recent-more")).toBeOnTheScreen();
+  });
+
+  it("lets a long app name give way to the time on line 2, its badge's words ending in an ellipsis", () => {
+    // The longest name an app may have: at a large text size its badge would push the time off the row.
+    const name = "A".repeat(NAME_MAX);
+    render(
+      <RecentLine
+        row={{
+          id: "x",
+          appSlug: "x",
+          appName: name,
+          templateSlug: null,
+          table: "t",
+          title: "Teh tarik",
+          right: "",
+          late: false,
+          ago: "10 minutes ago",
+        }}
+        ink={SHELF_LIGHT}
+        onOpen={() => {}}
+        testID="long"
+      />,
+    );
+    // The badge shrinks and grows taller with larger words (a least height, not a height); the time keeps its width.
+    const badge = StyleSheet.flatten(screen.getByTestId("long-badge").props.style);
+    expect(badge).toMatchObject({ flexShrink: 1, minWidth: 0, minHeight: 24 });
+    expect(badge.height).toBeUndefined();
+    expect(screen.getByText(name).props.numberOfLines).toBe(1);
+    expect(screen.getByText(name).props.ellipsizeMode ?? "tail").toBe("tail");
+    expect(StyleSheet.flatten(screen.getByTestId("long-when").props.style)).toMatchObject({ flexShrink: 0 });
+    expect(within(screen.getByTestId("long-when")).getByText("10 minutes ago")).toBeOnTheScreen();
   });
 
   it("ends its heading row in a 44 pt round search button that drops a field down and searches every row (board v103)", async () => {
@@ -932,13 +989,13 @@ describe("Recently added", () => {
     await waitFor(() => expect(screen.getAllByTestId(/^home-recent-[a-z]\d$/)).toHaveLength(6));
     view.rerender(<AppsPage endSeq={1} />);
     await waitFor(() => expect(screen.getAllByTestId(/^home-recent-[a-z]\d$/)).toHaveLength(8));
-    expect(screen.getByTestId("home-recent-w3-meta")).toHaveTextContent("To-do · Yesterday");
+    expect(meta("w3")).toEqual(["To-do", "Yesterday"]);
     expect(screen.getByTestId("home-recent-w3-value")).toHaveTextContent(/^Overdue$/);
     expect(StyleSheet.flatten(screen.getByTestId("home-recent-w3-value").props.style)).toMatchObject({
       fontFamily: "Geist-Medium",
       color: SHELF_LIGHT.lateInk,
     });
-    expect(screen.getByTestId("home-recent-p3-meta")).toHaveTextContent("To-do · 2 days ago");
+    expect(meta("p3")).toEqual(["To-do", "2 days ago"]);
     expect(screen.getByTestId("home-recent-p3-value")).toHaveTextContent("Done");
     // All shown and nothing left to read: no bones at the end.
     expect(screen.queryByTestId("home-recent-more")).toBeNull();
@@ -954,7 +1011,7 @@ describe("Recently added", () => {
     await waitFor(() => expect(screen.getAllByTestId(/^home-recent-[a-z]\d$/).length).toBeGreaterThan(0));
     view.rerender(<AppsPage endSeq={1} />);
     await waitFor(() => expect(screen.getByTestId("home-recent-e3")).toBeOnTheScreen());
-    expect(screen.getByTestId("home-recent-e3-meta")).toHaveTextContent("Expenses · 1 Nov");
+    expect(meta("e3")).toEqual(["Expenses", "1 Nov"]);
   });
 
   it("a next page that does not come is asked for once, then Try Again stands where the bones were", async () => {
@@ -1025,22 +1082,5 @@ describe("Recently added", () => {
     expect(await screen.findByTestId("home-recent-none-title")).toHaveTextContent("Nothing added yet");
     expect(screen.queryByTestId("home-recent-none-action")).toBeNull();
     expect(screen.queryByTestId("home-recent-more")).toBeNull();
-  });
-});
-
-describe("the posters' words", () => {
-  it("drops the sen from a money figure", () => {
-    expect(wholeFigure("RM 12.40")).toBe("RM 12");
-    expect(wholeFigure("RM 1,204.99")).toBe("RM 1,204");
-    expect(wholeFigure("RM 21")).toBe("RM 21");
-    expect(wholeFigure("5")).toBe("5");
-    expect(wholeFigure(null)).toBeNull();
-  });
-
-  it("drops the cents in the app's own currency too (round 64)", () => {
-    expect(wholeFigure("S$12.40")).toBe("S$12");
-    expect(wholeFigure("$1,204.99")).toBe("$1,204");
-    expect(wholeFigure("Rp 1,200.50")).toBe("Rp 1,200");
-    expect(wholeFigure("฿21")).toBe("฿21");
   });
 });

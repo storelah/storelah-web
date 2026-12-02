@@ -19,7 +19,7 @@ import { previewTables } from "@storelah/shared/templates/preview-data";
 import type { TemplateSpec } from "@storelah/shared/templates/spec";
 import { activeTheme } from "@storelah/shared/theme/palettes";
 
-import { ADD_WORDS, wholeFigure } from "@/features/home/AppsPage";
+import { ADD_WORDS } from "@/features/home/AppsPage";
 import { RECENTLY_ADDED } from "@/features/home/recent";
 import { RecentLine } from "@/features/home/RecentlyAdded";
 import { RemindersLine } from "@/features/home/RemindersLine";
@@ -77,7 +77,8 @@ const noop = () => {};
 
 /**
  * This template's poster on the Shelf, as Home draws it (AppsPage posterOf): its Home card's figure and caption worked
- * out from the preview's facts, whole ("RM 21 left today"). Null for a template with no Home card or no facts.
+ * out from the preview's facts ("RM 9.50 spent today" on Aina's sample day, as the board). Null for a template with no Home card or no
+ * facts.
  */
 export function previewPoster(spec: TemplateSpec, templateSlug: string): ShelfApp | null {
   const card = spec.layout?.home?.card;
@@ -88,7 +89,7 @@ export function previewPoster(spec: TemplateSpec, templateSlug: string): ShelfAp
     slug: templateSlug,
     name: spec.app.name,
     templateSlug,
-    figure: wholeFigure(said.figure),
+    figure: said.figure,
     caption: said.caption,
     action: null,
   };

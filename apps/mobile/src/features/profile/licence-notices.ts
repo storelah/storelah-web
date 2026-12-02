@@ -1,8 +1,8 @@
 // The notices for the art, icons and fonts the app ships (Settings › Licences, app/settings/licences.tsx). Each text is
 // its project's own licence file, word for word: Geist's OFL.txt (assets/fonts, from the geist package), Hugeicons'
-// LICENSE.md (node_modules/@hugeicons/core-free-icons), Microsoft's Fluent Emoji notice (THIRD_PARTY_NOTICES.md),
-// Lucide's LICENSE (lucide-react 1.33.0) and Phosphor's LICENSE (github.com/phosphor-icons/core). The four MIT texts share
-// one body (MIT_BODY); __tests__/settings/licences.test.tsx holds the ones with a copy in the repo to their files.
+// LICENSE.md (node_modules/@hugeicons/core-free-icons), Lucide's LICENSE (lucide-react 1.33.0) and Phosphor's LICENSE
+// (github.com/phosphor-icons/core). The three MIT texts share one body (MIT_BODY); __tests__/settings/licences.test.tsx
+// holds the ones with a copy in the repo to their files.
 
 /** The MIT licence's terms under its copyright line, the same in every MIT notice here. */
 export const MIT_BODY = `Permission is hereby granted, free of charge, to any person obtaining a copy
@@ -150,14 +150,14 @@ export const LICENCES: readonly Licence[] = [
   },
   {
     name: "Phosphor Icons",
-    use: "The microphone, the capture card's marks and the empty-state art",
+    use: "The microphone, the capture card's marks, the empty-state art and Settings' stickers",
     licence: "MIT License",
     source: "https://github.com/phosphor-icons/core",
     text: mit("Copyright (c) 2023 Phosphor Icons"),
   },
   {
     name: "Lucide",
-    use: "The search and timer icons",
+    use: "The search, timer and pencil icons",
     licence: "ISC License, with the MIT License for icons from Feather",
     source: "https://github.com/lucide-icons/lucide",
     text: `ISC License
@@ -187,12 +187,5 @@ The MIT License (MIT) (for the icons listed above)
 Copyright (c) 2013-present Cole Bemis
 
 ${MIT_BODY}`,
-  },
-  {
-    name: "Fluent Emoji",
-    use: "The stickers, recoloured",
-    licence: "MIT License",
-    source: "https://github.com/microsoft/fluentui-emoji",
-    text: mit("Copyright (c) Microsoft Corporation."),
   },
 ];

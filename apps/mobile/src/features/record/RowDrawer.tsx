@@ -5,10 +5,9 @@
 //
 // A typed row of a table with a `data.view` opens as its preview first (`poc.html` v70 viewSheet, RowPreview), the same
 // in every template. The preview floats (round 46b): a card grown out of the row that was tapped (DrawerShell `card`,
-// ui/FloatCard.tsx). Edit turns that card into its form in place (board v93, rounds 47, 48 and 58), under the preview's
-// band with Cancel and Done, and either comes back to the preview; the dimmed background closes the preview, never the
-// form being edited. A to-do's tick on the preview ticks it. A row
-// the app added and a locked row stay drawers.
+// ui/FloatCard.tsx). Edit turns that card into its form in place (board v110, rounds 47, 48, 58 and 81), its foot's two
+// buttons then Cancel and Done, and either comes back to the preview; the dimmed background closes the preview, never
+// the form being edited. A to-do's tick on the preview ticks it. A row the app added and a locked row stay drawers.
 import { useRouter } from "expo-router";
 import { useMemo, useState, type ComponentProps } from "react";
 import { StyleSheet, View } from "react-native";
@@ -182,6 +181,7 @@ export function RowDrawer({
         key={target.id}
         slug={slug}
         app={bundle.app.name}
+        templateSlug={bundle.app.templateSlug}
         col={col}
         tables={tables}
         id={target.id}
@@ -230,6 +230,18 @@ export function EntryDrawer({
       canEdit={state === "ready"}
       onClose={onClose}
       onDone={onDone}
+    />
+  );
+}
+
+/** What a sheet says when what it opens did not load: why, and Try Again (a row's, a commitment's preview). */
+export function NotLoaded({ onRetry }: { onRetry: () => void }) {
+  return (
+    <Banner
+      tone="bad"
+      title="This did not load"
+      message="Check your connection, then try again."
+      action={{ label: "Try Again", onPress: onRetry }}
     />
   );
 }
@@ -283,6 +295,7 @@ function FormSkeleton() {
 function RowSheet({
   slug,
   app,
+  templateSlug,
   col: first,
   tables,
   id,
@@ -298,8 +311,10 @@ function RowSheet({
   onSettings,
 }: {
   slug: string;
-  /** The app's name, over a preview's title. */
+  /** The app's name, on a preview's badge over its title. */
   app: string;
+  /** The template the app was made from: the badge's colour. */
+  templateSlug: string | null | undefined;
   col: Collection;
   tables: Record<string, TableData>;
   id: string;
@@ -326,7 +341,7 @@ function RowSheet({
   if (found && found !== opened) setOpened(found);
   const row = found ?? opened;
   const [different, setDifferent] = useState(false);
-  // The preview swaps in its form in place, and remembers "Show more" while the sheet is open.
+  // The preview swaps in its form in place, and remembers "View info" while the sheet is open.
   const [editing, setEditing] = useState(false);
   // Once the card has turned into its form, coming back to the preview fades it in too.
   const [turned, setTurned] = useState(false);
@@ -348,12 +363,7 @@ function RowSheet({
   if (!row || (locked && !facts)) {
     const failed = !!error || (locked && factsFailed);
     const why = failed ? (
-      <Banner
-        tone="bad"
-        title="This did not load"
-        message="Check your connection, then try again."
-        action={{ label: "Try Again", onPress: error ? retry : onRetry }}
-      />
+      <NotLoaded onRetry={error ? retry : onRetry} />
     ) : missing ? (
       <Hint text="This row is not here any more." center testID="row-drawer-missing" />
     ) : null;
@@ -361,7 +371,7 @@ function RowSheet({
     if (view && !why)
       return (
         <DrawerShell onClose={onClose} card testID="row-sheet">
-          <PreviewSkeleton app={app} onClose={onClose} testID="row-drawer-loading" />
+          <PreviewSkeleton app={app} templateSlug={templateSlug} onClose={onClose} testID="row-drawer-loading" />
         </DrawerShell>
       );
     if (view)
@@ -446,7 +456,13 @@ function RowSheet({
       card
       held={editing}
       veiled={changing}
-      over={<ChangeByVoiceLayer recordId={row.id} />}
+      over={
+        <>
+          <ChangeByVoiceLayer recordId={row.id} />
+          {/* What a save says, once: over the dock above the card's dim, the page's own toast stepping aside. */}
+          <FlowToast over />
+        </>
+      }
       testID="row-sheet"
     >
       {editing ? (
@@ -460,6 +476,7 @@ function RowSheet({
             facts={facts}
             lists={lists}
             app={app}
+            templateSlug={templateSlug}
             view={view}
             more={model.more}
             moreOpen={more}
@@ -473,6 +490,7 @@ function RowSheet({
           <RowPreview
             model={model}
             app={app}
+            templateSlug={templateSlug}
             more={more}
             onMore={() => setMore(!more)}
             onClose={onClose}
@@ -483,8 +501,6 @@ function RowSheet({
           />
         </Animated.View>
       )}
-      {/* What a save says shows over the sheet it lands back on; the page's own toast reads it out. */}
-      <FlowToast announce={false} />
     </DrawerShell>
   );
 }
@@ -495,6 +511,7 @@ function RowSheet({
  */
 function InPlaceSheet({
   app,
+  templateSlug,
   view,
   more,
   moreOpen,
@@ -503,6 +520,7 @@ function InPlaceSheet({
 }: EntryFormProps & {
   row: TableRow;
   app: string;
+  templateSlug: string | null | undefined;
   view: TableView;
   more: readonly ViewLine[];
   moreOpen: boolean;
@@ -516,6 +534,7 @@ function InPlaceSheet({
     <InPlaceEdit
       form={form}
       app={app}
+      templateSlug={templateSlug}
       view={view}
       col={props.col}
       row={props.row}

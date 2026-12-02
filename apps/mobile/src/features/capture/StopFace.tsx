@@ -1,7 +1,8 @@
 // The mic's faces (board v92, round 68 .orb): at rest a round white glass piece beside the dock's capsule
-// (shell/DockGlass.tsx) with Phosphor's Microphone (Regular, 24, a 1.5 line) in brand blue; recording or held, the
-// circle fills brand blue: after a tap it is the stop button, a rounded white square, and while held it keeps the
-// microphone, in white. Decorative: the button around it carries the label ("Record", "Stop and send").
+// (shell/DockGlass.tsx) with Phosphor's Microphone (Regular, 24, a 1.5 line) in the dock's ink, as the bell in front
+// (board v110, round 81: "turn to similar colour to the black icons"); recording or held, the circle fills brand blue:
+// after a tap it is the stop button, a rounded white square, and while held it keeps the microphone, in white.
+// Decorative: the button around it carries the label ("Record", "Stop and send").
 import type { ReactNode } from "react";
 import { StyleSheet, View } from "react-native";
 import Animated from "react-native-reanimated";
@@ -10,7 +11,7 @@ import Svg, { Path, Rect } from "react-native-svg";
 import { DockGlass } from "@/features/shell/DockGlass";
 import { iconStroke } from "@/ui/Icon";
 import { QUICK_FADE_IN } from "@/ui/motion";
-import { MIC } from "@/ui/tokens";
+import { DOCK, MIC, useSchemed } from "@/ui/tokens";
 
 /** The microphone's box (`.orb .lens svg`: 24). */
 export const MIC_GLYPH = 24;
@@ -33,8 +34,8 @@ export function MicDisc({ size, children }: { size: number; children: ReactNode 
   );
 }
 
-/** Phosphor's Microphone, Regular (the board's own drawing): blue on the glass, white on the disc. */
-export function MicGlyph({ color = MIC.glyph }: { color?: string }) {
+/** Phosphor's Microphone, Regular (the board's own drawing): the dock's ink on the glass, white on the disc. */
+export function MicGlyph({ color }: { color: string }) {
   return (
     <View testID="dock-mic-glyph">
       <Svg
@@ -54,8 +55,9 @@ export function MicGlyph({ color = MIC.glyph }: { color?: string }) {
   );
 }
 
-/** The mic at rest: its round glass piece with the blue microphone. */
+/** The mic at rest: its round glass piece with the microphone in the dock's ink. */
 export function MicRest({ size }: { size: number }) {
+  const look = useSchemed(DOCK);
   return (
     <View
       style={[styles.rest, { width: size, height: size }]}
@@ -65,7 +67,7 @@ export function MicRest({ size }: { size: number }) {
       testID="dock-mic-rest"
     >
       <DockGlass radius={size / 2} testID="dock-mic-glass" />
-      <MicGlyph />
+      <MicGlyph color={look.on} />
     </View>
   );
 }
