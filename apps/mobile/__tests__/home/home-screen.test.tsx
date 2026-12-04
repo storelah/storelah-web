@@ -10,7 +10,9 @@ import { SafeAreaProvider } from "react-native-safe-area-context";
 
 import { NEEDS_NOTICE, type CaptureCard } from "@storelah/shared/capture/queue-core";
 
+import { UPGRADES_SOON, UpgradeSheet } from "@/features/capture/UpgradeSheet";
 import { HomeScreen, SHELF_END_SLACK } from "@/features/home/HomeScreen";
+import { useFlowToast } from "@/features/numbers/FlowToast";
 import { treeStore } from "@/renderer/tree/store";
 import { qk } from "@/lib/api/queries/keys";
 import { useDockStore } from "@/store/dock";
@@ -290,7 +292,8 @@ function seed() {
 
 const metrics = { frame: { x: 0, y: 0, width: 393, height: 852 }, insets: { top: 59, bottom: 34, left: 0, right: 0 } };
 let client: QueryClient | null = null;
-function show() {
+/** Home, and anything drawn over it (`over`: a sheet). */
+function show(over?: ReactNode) {
   client = seed();
   const qc = client;
   const wrapper = ({ children }: { children: ReactNode }) => (
@@ -298,7 +301,13 @@ function show() {
       <QueryClientProvider client={qc}>{children}</QueryClientProvider>
     </SafeAreaProvider>
   );
-  return render(<HomeScreen />, { wrapper });
+  return render(
+    <>
+      <HomeScreen />
+      {over}
+    </>,
+    { wrapper },
+  );
 }
 
 afterEach(() => {
@@ -505,6 +514,27 @@ describe("Home", () => {
     act(() => useHomeStore.getState().select("todos"));
     expect(useHomeStore.getState().appsPage).toBe(false);
     expect(screen.getByTestId("home-title")).toHaveTextContent("To-dos");
+  });
+
+  it("says what the upgrade sheet's Upgrade says on the Shelf, over the dock, in the app's one toast (round 88)", () => {
+    useHomeStore.setState({ appsPage: true });
+    const quota = {
+      quota: "ingest",
+      label: "Entries",
+      used: 200,
+      limit: 200,
+      resetsAt: "2099-01-04T16:00:00.000Z",
+    } as const;
+    const onClose = jest.fn();
+    // The sheet as the dock draws it over Home: Upgrade closes it and says upgrades open soon.
+    show(<UpgradeSheet quota={quota} onClose={onClose} />);
+    expect(screen.getByTestId("home-shelf-page")).toBeOnTheScreen();
+    expect(screen.queryByTestId("flow-toast")).toBeNull();
+    fireEvent.press(screen.getByTestId("upgrade-sheet-upgrade"));
+    expect(onClose).toHaveBeenCalled();
+    expect(within(screen.getByTestId("flow-toast")).getByText(UPGRADES_SOON)).toBeOnTheScreen();
+    expect(screen.getAllByTestId("flow-toast")).toHaveLength(1);
+    act(() => useFlowToast.getState().clear());
   });
 
   it("lets a capture made on the apps page show as the floating cards do with no app in view", () => {

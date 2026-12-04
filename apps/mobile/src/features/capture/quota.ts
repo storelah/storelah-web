@@ -50,8 +50,10 @@ export function moreWhen(resetsAt: string, now = Date.now()): string {
 
 /**
  * What an upload's answer means for the quota: "accepted" counts one entry; "full", a 429 that says `quota` (rate-limit.ts,
- * not the minute's burst limit), means it is used up; anything else leaves the count alone. A resend the server already
- * had is accepted without being counted again, so the phone may count one too many until its next read.
+ * not the minute's burst limit), means it is used up; anything else leaves the count alone. The phone hears one
+ * acceptance per entry (the outbox keeps no item once accepted), and a resend the server answers without counting is
+ * the answer to a request it did count, so the phone never counts ahead. It can fall behind: confirming a held entry,
+ * an AI app's log_entry, voice sessions and the web count on the server only, and its 429 then says the week is used.
  */
 export function quotaAnswer(reply: UploadReply): "accepted" | "full" | null {
   if (classify(reply.status, reply.json, reply.retryAfter).kind === "accepted") return "accepted";

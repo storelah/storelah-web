@@ -89,7 +89,7 @@ import { countAnswer, entriesQuota, onQuotaAnswer, quotaFull, type Usage } from 
 import { MicDisc, MicGlyph, MicRest, StopFace } from "./StopFace";
 import { TextCapture } from "./TextCapture";
 import { warmCapture } from "./transport";
-import { DOCK_SHEET, showUpgrade, UpgradeSheetHost } from "./UpgradeSheet";
+import { showUpgrade, UpgradeSheetHost } from "./UpgradeSheet";
 import { VEIL_IN_MS } from "./Veil";
 import { useDockRecorder } from "./voice";
 import { Waveform } from "./Waveform";
@@ -200,15 +200,16 @@ export function DockProvider({ recorder: given, children }: { recorder?: DockRec
   }, []);
 
   // At the week's limit a press that would record (or type) opens the upgrade sheet instead (round 88's quotaGate): the
-  // phone's own count says so, with nothing asked first. Where a preview's "Edit by voice" aimed it, the sheet opens over
-  // that preview. me is read again then, in case the count ran ahead. The finger's lift after such a press is its own.
+  // phone's own count says so, with nothing asked first. Where a preview's "Edit by voice" aimed it, that preview steps
+  // aside for the sheet. me is read again then, in case the limit changed since it was read. The finger's lift after such
+  // a press is its own.
   const gated = useRef(false);
   const run = useCallback(
     (event: DockEvent) => {
       const starts = event.type === "down" || event.type === "tap";
       if (starts && useDockStore.getState().phase === "idle" && quotaFull(latest.current.me)) {
         gated.current = event.type === "down";
-        showUpgrade(useDockTargetStore.getState().change ?? DOCK_SHEET);
+        showUpgrade(useDockTargetStore.getState().change);
         void queryClient.invalidateQueries({ queryKey: qk.me });
         return;
       }
@@ -498,7 +499,7 @@ export function DockOverlay() {
   }, [note, run]);
 
   const dismiss = useCallback((key: string) => queue?.dismiss(key), [queue]);
-  const upgrade = useCallback(() => showUpgrade(DOCK_SHEET), []);
+  const upgrade = useCallback(() => showUpgrade(), []);
   // A capture held because its app was unclear opens the held sheet once the dock is idle, and only for a session that
   // can settle it (useHeldAutoOpen reads the session).
   useHeldAutoOpen(all, phase === "idle");
@@ -543,7 +544,7 @@ export function DockOverlay() {
       {/* Words that fit no app, a change made or one aimed at a locked number: what comes next (CaptureEndings). */}
       <CaptureEndings cards={all} onDismiss={dismiss} />
       {phase === "typing" ? <TextCapture onSend={sendText} onClose={() => run({ type: "toggleTyping" })} /> : null}
-      <UpgradeSheetHost at={DOCK_SHEET} quota={quota} />
+      <UpgradeSheetHost quota={quota} />
     </View>
   );
 }
