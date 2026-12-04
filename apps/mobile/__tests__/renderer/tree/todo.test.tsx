@@ -728,6 +728,16 @@ describe("in light and dark (Settings › Appearance)", () => {
     });
   });
 
+  // Round 58: "Overdue" in words is one red everywhere (`--c-over-ink`): the set's heading as the summary's count.
+  test.each(["light", "dark"] as const)("Overdue's heading in the late red in %s", (scheme) => {
+    act(() => setAppearance(scheme));
+    draw(WEEK_CARD);
+    fireEvent.press(screen.getByTestId("summary-overdue"));
+    expect(within(screen.getByTestId("day-set-head")).getByText("Overdue")).toHaveStyle({
+      color: SHELF[scheme].lateInk,
+    });
+  });
+
   test.each(["light", "dark"] as const)("revision 8's tiles, checklist and summary in %s", (scheme) => {
     act(() => setAppearance(scheme));
     const t = THEME[scheme];
