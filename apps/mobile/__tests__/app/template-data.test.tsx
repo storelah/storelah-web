@@ -13,7 +13,7 @@ import { TO_DO_SPEC } from "@storelah/shared/templates/todo";
 import { dataEmpty, noMatchesFor } from "@/features/app/data-empty";
 import { DATA_SEARCH, hasTemplateData, TemplateData } from "@/features/app/TemplateData";
 import { FlowToast, useFlowToast } from "@/features/numbers/FlowToast";
-import { useUndo } from "@/features/shell/UndoRing";
+import { UndoRing, useUndo } from "@/features/shell/UndoRing";
 import type { AppBundle } from "@/lib/api/queries/apps";
 import { TickGlyph } from "@/renderer/tree/icons";
 import { useRowTinted } from "@/store/tinted";
@@ -118,6 +118,8 @@ function Page({ table, add }: { table?: string; add?: boolean }) {
         onSettings={mockSettings}
       />
       <FlowToast />
+      {/* The dock's layer's ring (app/(tabs)/_layout.tsx), over Data's bar. */}
+      <UndoRing above={98} />
     </>
   );
 }

@@ -154,23 +154,24 @@ describe("the undo ring", () => {
 });
 
 describe("the toast and the ring", () => {
-  it("FlowToast draws the ring where it draws the toast, and a toast with no Undo stays a toast", () => {
+  it("a page's FlowToast leaves the ring to the dock's layer, and a toast with no Undo stays a toast", () => {
     draw(<FlowToast />);
     act(() => useFlowToast.getState().say("Saved"));
     expect(screen.getByTestId("flow-toast")).toHaveTextContent("Saved");
-    expect(screen.queryByTestId("undo-ring")).toBeNull();
     act(() => useUndo.getState().offerUndo("Done", jest.fn()));
-    expect(ring()).toBeOnTheScreen();
+    expect(screen.queryByTestId("undo-ring")).toBeNull();
   });
 
-  it("over a preview card the page's ring steps aside with its toast", () => {
+  it("a sheet's and a preview card's FlowToast draw it over their own layer, the sheet's above its foot", () => {
     draw(
       <>
-        <FlowToast />
-        <FlowToast over />
+        <FlowToast announce={false} ring={{ above: 0 }} />
+        <FlowToast over ring={{}} />
       </>,
     );
     act(() => useUndo.getState().offerUndo("Changed", jest.fn()));
+    // The preview card's is shown; the sheet's steps aside under it, as its toast does.
     expect(screen.getAllByTestId("undo-ring")).toHaveLength(1);
+    expect(place()).toMatchObject({ bottom: 26, zIndex: 1 });
   });
 });

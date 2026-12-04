@@ -462,7 +462,7 @@ function RowSheet({
         <>
           <ChangeByVoiceLayer recordId={row.id} />
           {/* What a save says, once: over the dock above the card's dim, the page's own toast stepping aside. */}
-          <FlowToast over />
+          <FlowToast over ring={{}} />
         </>
       }
       testID="row-sheet"

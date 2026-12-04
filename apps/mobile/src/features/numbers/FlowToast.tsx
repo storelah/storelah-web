@@ -1,8 +1,8 @@
 // What a change says as she lands back on the app (board `.toast`): one line in the one toast look (ui/Toast.tsx
-// ToastPill, 12 corners) over the bar, for 2.2 s; and, where the change can be taken back, the undo ring at the bottom
-// left instead (features/shell/UndoRing.tsx, round 88), drawn wherever the toast is. While a row's preview card is open
-// over the page, the card's holder draws them above the card's dim, over the dock (the board's `.toast` sits over its
-// `.overlay`), and the page's own step aside, so a save in the card says it once.
+// ToastPill, 12 corners) over the bar, for 2.2 s; where the change can be taken back, the undo ring at the bottom left
+// instead (features/shell/UndoRing.tsx, round 88). While a row's preview card is open over the page, the card's holder
+// draws them above the card's dim, over the dock (the board's `.toast` sits over its `.overlay`), and the page's own
+// step aside, so a save in the card says it once.
 import { useEffect } from "react";
 import { AccessibilityInfo, StyleSheet } from "react-native";
 import { create } from "zustand";
@@ -29,15 +29,16 @@ export const useFlowToast = create<{
 }));
 
 /**
- * The toast and the undo ring. `announce: false` for a second one drawn over a sheet (a drawer's), so VoiceOver hears
- * it once, from the page's; `above` for the ring where no dock stands at the foot (a sheet: 0; Data's bar). `over` for
- * a row preview card's: drawn above its dim and read out, while every other toast steps aside.
+ * The toast. `announce: false` for a second one drawn over a sheet (a drawer's), so VoiceOver hears it once, from the
+ * page's. `over` for a row preview card's: drawn above its dim and read out, while every other toast steps aside.
+ * `ring` where it is drawn in a layer over the dock's own (a sheet's, a preview card's): the undo ring too, `above`
+ * where no dock stands at the foot (a sheet: 0). A page's ring is the dock's layer's (app/(tabs)/_layout.tsx).
  */
 export function FlowToast({
   announce = true,
   over = false,
-  above,
-}: { announce?: boolean; over?: boolean; above?: number } = {}) {
+  ring,
+}: { announce?: boolean; over?: boolean; ring?: { above?: number } } = {}) {
   const message = useFlowToast((s) => s.message);
   const clear = useFlowToast((s) => s.clear);
   const shown = useFlowToast((s) => over || s.covered === 0);
@@ -59,7 +60,7 @@ export function FlowToast({
   return (
     <>
       {message ? <ToastPill message={message} style={styles.place} testID="flow-toast" /> : null}
-      <UndoRing above={above} announce={announce} />
+      {ring ? <UndoRing above={ring.above} announce={announce} /> : null}
     </>
   );
 }

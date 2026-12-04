@@ -142,7 +142,8 @@ function Ring({ offer, above, announce }: { offer: Offer; above?: number; announ
 }
 
 const styles = StyleSheet.create({
-  place: { position: "absolute", left: UNDO_RING.left },
+  // Over whatever it is drawn beside at the foot: the dock's fades and pieces, a sheet's foot.
+  place: { position: "absolute", left: UNDO_RING.left, zIndex: 1 },
   button: {
     width: SIZE,
     height: SIZE,

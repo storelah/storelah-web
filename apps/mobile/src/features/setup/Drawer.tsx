@@ -238,7 +238,7 @@ export function Drawer({
   return (
     <DrawerShell onClose={onClose} testID={testID}>
       {content}
-      {toast ? <FlowToast announce={false} above={0} /> : null}
+      {toast ? <FlowToast announce={false} ring={{ above: 0 }} /> : null}
     </DrawerShell>
   );
 }

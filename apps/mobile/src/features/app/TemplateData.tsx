@@ -43,6 +43,7 @@ import { PressableScale } from "@/ui/Pressable";
 import { Text } from "@/ui/Text";
 import { COLORS, DATA_ADD_SHADOW, FONTS, useInk, useTheme, useThemedStyles, type ThemeLook } from "@/ui/tokens";
 
+import { useDataBarHeight } from "./data-bar";
 import { dataEmpty, noMatchesFor } from "./data-empty";
 
 const SEARCH_WAIT_MS = 250;
@@ -50,12 +51,6 @@ const SEARCH_WAIT_MS = 250;
 export const DATA_ADD = { size: 52, radius: 16, glyph: 24, stroke: 1.5 };
 /** The search field (`.bsearch`, round 54's "one shape, squarer"): 48 high, 12 corners. */
 export const DATA_SEARCH = { height: 48, radius: 12 };
-/** The bar's own height, without the phone's foot. */
-const BAR = 12 + 52;
-/** The bar's height with the phone's foot under it: what a table's last rows, and the undo ring, stand clear of. */
-export function useDataBarHeight(): number {
-  return BAR + Math.max(useSafeAreaInsets().bottom, 34);
-}
 /** How near the end a table reads its next page. */
 const NEAR_END = 400;
 

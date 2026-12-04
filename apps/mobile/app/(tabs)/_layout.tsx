@@ -5,8 +5,10 @@ import { useDerivedValue, useSharedValue } from "react-native-reanimated";
 
 import { isLayoutFixed } from "@storelah/shared/templates/spec";
 
+import { useDataBarHeight } from "@/features/app/data-bar";
 import { DockOrb, DockOverlay, DockProvider } from "@/features/capture/Dock";
 import { DockVeil } from "@/features/capture/Veil";
+import { useFlowToast } from "@/features/numbers/FlowToast";
 import {
   atHome,
   dataInFront,
@@ -17,6 +19,7 @@ import {
 import { BLUE_SHARES, HomeLooksContext, useHomeLooks } from "@/features/shell/home-looks";
 import { HomeShownContext, useHomeShown } from "@/features/shell/home-shown";
 import { SessionPending } from "@/features/shell/SessionPending";
+import { UndoRing } from "@/features/shell/UndoRing";
 import { useActivityHeartbeat } from "@/lib/activity";
 import { useAppBundle } from "@/lib/api/queries/apps";
 import { useUnsavedCount } from "@/lib/api/queries/captures";
@@ -70,9 +73,16 @@ export default function TabsLayout() {
  * it follows Home in and out. The bell's red dot counts the Unsaved captures from the Notifications feed's own query
  * (useUnsavedCount). Behind it, the page's ground fades in: Home's paper with Home, a pushed page's white otherwise.
  * A fixed app's Data has no bar at all, as it draws its own (dockShows).
+ *
+ * Then the undo ring (features/shell/UndoRing.tsx), drawn here so it stands over every fade at the foot: the bar's
+ * (Home's paper, a page's white) and a screen's own (Notifications' TabBarEdge), which a ring drawn by the screen sat
+ * under (round 88, the phone check). Over Data's own bar where the dock is off. Under a preview card's dim the card
+ * draws its own (FlowToast `ring`), and while recording the page steps back under the veil, so it does too.
  */
 function DockTabBar(props: FloatingTabBarProps) {
   const recording = useDockPhase() === "recording";
+  const covered = useFlowToast((s) => s.covered > 0);
+  const dataBar = useDataBarHeight();
   const unsaved = useUnsavedCount();
   const front = props.state.routes[props.state.index];
   // The app whose Data is in front, from the bundle its page already reads.
@@ -96,12 +106,13 @@ function DockTabBar(props: FloatingTabBarProps) {
     // Only on a switch of tab and once the stack is known: within the Apps tab Home's transition drives it.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [notifications, known, homeShown]);
+  const hidden = props.hidden || !dockShows(front, () => isLayoutFixed(dataApp?.app.config));
   return (
     <>
       <DockVeil />
       <FloatingTabBar
         {...props}
-        hidden={props.hidden || !dockShows(front, () => isLayoutFixed(dataApp?.app.config))}
+        hidden={hidden}
         orb={<DockOrb />}
         locked={recording}
         fade={fade}
@@ -109,6 +120,7 @@ function DockTabBar(props: FloatingTabBarProps) {
         pageFade={pageFade}
         unsaved={unsaved}
       />
+      {covered || recording ? null : <UndoRing above={hidden ? dataBar : undefined} />}
     </>
   );
 }
