@@ -442,7 +442,7 @@ Everything below is drawn on mobile, except that `taskRows` has only its schema 
 | | Revision 2 to 7: **15** large, "November 2026" under it, ‹ › level with it | `monthHeader` with `size: "day"`, `pick` (older builds: "This November" with its `key`) |
 | | Each date shaded by how many of its to-dos are left (1 to 5+), the date marks, the key "To-dos 1 2 3 4 5+" (revision 8) | `monthGrid` with `shade` (`label`, `steps`) |
 | | Revision 2 to 7: weekday bar, grid with the months either side left empty, today, a badge per list under each date, the picked date, the key under it | `monthGrid` with `key` |
-| | A tapped date in a sheet: one list in time order with its ticks, or "You're free today", "You're free tomorrow", "You're free", "Nothing was due", and from today on "Add a to-do" on that date (revision 8) | `listCards` with `in: "sheet"`, `today`, `free`, `add` (older builds: inline) |
+| | A tapped date in a sheet: one list in time order with its ticks, or "You're free today", "You're free tomorrow", "You're free", "Nothing was due" (revision 8; an older build also offered "Add a to-do" from today on, gone since round 88) | `listCards` with `in: "sheet"`, `today`, `free`, `add` (older builds: inline) |
 | | Revision 2 to 7: **15th November** to-dos, a card per list ("2 to do" or "All done") opening into its rows | `listCards` |
 | To-do's Home | "Recently added": every to-do, newest added first, how long ago, when it's due | Fixed, fed by `layout.home.recent` over `layout.lists` |
 | Any card | Layout | `card`, `stack`, `row`, `text` |
@@ -532,7 +532,8 @@ Revision 9 (the board's v93 and v94, rounds 50 to 54 and 61 to 65; not yet relea
 - **To-do**: `weekTiles`' `strip`, the week as one row of seven days (each its weekday over its date, the day in focus on
   the soft blue disc), which an older build draws as its tiles; `dayList`'s `bare`, the picked day's to-dos under the
   strip with no head of their own and never folded, in the day sheet's single lines, and a free day said as the day sheet
-  says it (`free`, `add`: "You're free today" with "Add a to-do"); and round 51's **priority**. Every to-do on both lists
+  says it (`free`: "You're free today"; `add`'s "Add a to-do" only on an older build, since round 88); and round 51's
+  **priority**. Every to-do on both lists
   has a `priority` select, Low, Normal or High, Normal when nothing says otherwise, in place of Work's type (Meeting,
   Email, Task, Idea), which leaves the spec. A day's rows show only a "High" badge (`badge` on `dayList` and
   `listCards`: `field`, `is`, `text`); the preview's badge says "High priority", "Normal priority" or "Low priority" (a
@@ -1193,12 +1194,12 @@ two lists, Work and Personal, each to-do on its day. Its spec is `packages/share
   back, and on the app picked whenever it or the apps change or Home lays out, while nothing moves them; the app page sets the fade to its own app's colour whenever it shows. A summary's count tapped brings the week's top to just under the bar; a day opened
   is brought into view under the bar (`TreeScroll` showBelow, the prototype's tdShowBelow), and the app page opens at
   its top. A tick in a set keeps its row there, struck through, once a read leaves it out, until the set closes, and
-  unticking it there or with the toast's Undo brings it back and counts it at once (`renderer/tree/sets.ts`
+  unticking it there or with the undo ring brings it back and counts it at once (`renderer/tree/sets.ts`
   keptDone, on every write of its done); opening the app page closes
   a set left open (`store.ts` resetPeriods). A tick shows
   at once wherever the to-do is drawn (`useUpdateRecord` patches the cached cards' reads, `records/row-patch.ts`
-  patchBlockRows), then "Done" with Undo; opening one again says nothing. A to-do's writes reach the server in the
-  order made (`useUpdateRecord` inOrder), so a quick Undo is the one kept even when the tick's request is slower. The week's pager, its header carrying ‹ ›,
+  patchBlockRows), then the undo ring offers "Undo Done"; opening one again says nothing. A to-do's writes reach the
+  server in the order made (`useUpdateRecord` inOrder), so a quick Undo is the one kept even when the tick's request is slower. The week's pager, its header carrying ‹ ›,
   pages on Home too, inside Home's own pager, by those arrows only: it takes no swipe, so a swipe on it moves Home to
   the next app (`poc.html` v58). A template's phone draws this week alone. Home's own copy of a card's state goes back
   to its defaults whenever Home comes back into view or the app comes back from the background (`store.ts` resetHome),
