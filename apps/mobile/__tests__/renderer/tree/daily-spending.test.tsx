@@ -9,7 +9,7 @@ import { DAILY_SPENDING, TODAY_CARD } from "@storelah/shared/templates/expenses"
 import { chartMax, columnTip } from "@/renderer/tree/dayColumns";
 import { treeStore } from "@/renderer/tree/store";
 import { setAppearance } from "@/ui/appearance";
-import { COLORS, DAY_FAINT, THEME, YELLOW_9 } from "@/ui/tokens";
+import { COLORS, DAY_FAINT, FONTS, THEME, YELLOW_9 } from "@/ui/tokens";
 
 import { drawCard, drawCards, inCard, NOW, SLUG, stateOf, TODAY_DATA } from "../../../test-utils/tree-fixture";
 
@@ -69,6 +69,11 @@ describe("Daily spending", () => {
     for (const figure of ["RM 1,270", "RM 254", "RM 1,016", "RM 33", "RM 796.50", "RM 22", "RM 9.50"])
       expect(lines.getByText(figure)).toBeTruthy();
     expect(lines.getByText("RM 12.45")).toBeTruthy();
+    // Round 51: "smaller and bolder", 18/30 Bold, the words and the chips alike; chips 26 tall, 7 at the sides, corners 8.
+    const type = { fontFamily: FONTS.bold, fontSize: 18, lineHeight: 30, letterSpacing: -0.2 };
+    expect(lines.getByText("Your")).toHaveStyle(type);
+    expect(lines.getByText("RM 1,270")).toHaveStyle(type);
+    expect(lines.getAllByTestId("whyLines-chip")[0]).toHaveStyle({ height: 26, paddingHorizontal: 7, borderRadius: 8 });
     fireEvent.press(screen.getByTestId("why-close"));
     expect(screen.queryByTestId("why")).toBeNull();
     expect(stateOf("k1:why")).toBe(false);

@@ -231,10 +231,11 @@ Delete, with "Deleted" and Undo. A tick says "Done" with Undo.
 | "You're all caught up this week." `--c-left` | `#1baf7a` | `#22b582` |
 | Time badge | 7% `--ink` over `--surface`, `--ink-2` text | same |
 
-- **The summary**: 22/30 semibold; its words and buttons wrap as one row, 8 px apart across and down, so a wrapped button
-  starts at the text's left edge; 4 px above and below it, 20 px above the week card. A button 30 high, radius 9,
-  padding 0 9; the upcoming tint 26% when picked. Nothing to show: 20/26 semibold, "Speak into the app" 16/22 `--ink-3`
-  4 px under it, the 28 px wave in `--ink-3i` 12 px under that.
+- **The summary**: the design system's Heading, 17/24 (round 89: the founder found 22 "way too large and bolded"), its
+  words 400 and its counts 600; its words and buttons wrap as one row, 6 px apart across and down, so a wrapped button
+  starts at the text's left edge; 4 px above and below it, 20 px above the week card. A button 26 high, radius 8,
+  padding 0 7; Overdue's count in `--c-over-ink`; the picked one underlined. Nothing to show: 20/26 semibold, "Speak
+  into the app" 16/22 `--ink-3` 4 px under it, the 28 px wave in `--ink-3i` 12 px under that.
 - **The week strip, the rows and the month** follow the type, weight, grey and shape rules of
   `docs/design/design-system.md`, "Templates on the phone (board rounds 47 to 67)": row titles 400 16/22, times and
   notes 14/20, the "High" badge a 20 px pill (500 12/16, padding 2/8), the ring 20 px, day-sheet cards radius 12, the

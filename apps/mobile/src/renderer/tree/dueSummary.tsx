@@ -1,8 +1,9 @@
 // `dueSummary` and `dueSentence`: one sentence over the week (`poc.html` tdSummary, `.tdsum`), plain on the page. Each
 // count is a soft button in its set's colour (overdue red, the others the app's) that shows its set in the week's fold,
 // pressed while it shows, and brings the week's top to just under the bar; the same button again goes back to the day.
-// The words and buttons wrap as one row, 8 pt apart across and down, so a button that wraps starts at the text's left
-// edge. The numbers follow every tick: each read's count less the rows ticked since.
+// The words and buttons wrap as one row, 6 pt apart across and down, so a button that wraps starts at the text's left
+// edge, in the sentence's type (sentence.tsx SENTENCE_WORDS: the design system's Heading, round 89). The numbers follow
+// every tick: each read's count less the rows ticked since.
 //
 // Which sets it says is the shared rule (render/due-sentence.ts dueSaid). Revision 2's `dueSummary` says each set with
 // any left: "You have 1 overdue item and 16 upcoming items", on the app page only. v69's `dueSentence` says what's
@@ -170,7 +171,7 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     flexWrap: "wrap",
     alignItems: "center",
-    gap: 8,
+    gap: 6,
     marginTop: ABOVE,
     marginBottom: BELOW,
   },
