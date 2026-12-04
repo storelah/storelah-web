@@ -1,6 +1,6 @@
 // Notifications as reminders (app/(tabs)/notifications/index.tsx, features/notifications/Timeline.tsx; the board's v88):
 // Today holds Home's reminders card for card, each to-do under its own date; Coming up the next two weeks' open to-dos
-// and commitments; cards swipe left to Later and Done with Undo; Pick a day goes to Coming up and that day; Home's line
+// and commitments; cards swipe left to one Done, taken back on the undo ring; Pick a day goes to Coming up and that day; Home's line
 // lands on Today; a link to an entry opens its capture over the screen; the list fades into the page at the bar.
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react-native";
@@ -8,6 +8,7 @@ import { State } from "react-native-gesture-handler";
 import { fireGestureHandler, getByGestureTestId } from "react-native-gesture-handler/jest-utils";
 import type { ReactNode } from "react";
 import { Animated, ScrollView, StyleSheet, Text } from "react-native";
+import * as Reanimated from "react-native-reanimated";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 
 import { aina } from "@storelah/shared/templates/expenses-sample";
@@ -27,6 +28,7 @@ import { useNotificationsDay } from "@/store/notifications-day";
 import { useUpNextHidden } from "@/store/up-next";
 import { setAppearance } from "@/ui/appearance";
 import { COLORS, SHELF_LIGHT, THEME, TIMELINE_FOCUS, TIMELINE_RAIL } from "@/ui/tokens";
+import { useUndo } from "@/ui/UndoRing";
 
 const mockPush = jest.fn();
 let mockParams: { entry?: string } = {};
@@ -203,14 +205,17 @@ beforeEach(() => {
   }) as unknown as typeof fetch;
   useUpNextHidden.setState({ hidden: {}, off: {} });
   useFlowToast.getState().clear();
+  useUndo.setState({ offer: null, told: false });
   useNotificationsDay.setState({ picked: null, seq: 0, todaySeq: 0, days: [], today: "" });
 });
-afterEach(() => client?.clear());
+afterEach(() => {
+  client?.clear();
+  jest.restoreAllMocks();
+});
 
 const card = (key: string) => screen.getByTestId(`reminder-card-${key}`);
 /** To-do's bundle served, so its add drawer can open. */
 const cards = () => screen.queryAllByTestId(/^reminder-card-/);
-const toast = () => screen.getByTestId("flow-toast");
 const tab = (value: "today" | "up") => screen.getByTestId(`segment-${value}`);
 
 describe("Today", () => {
@@ -521,71 +526,110 @@ describe("Coming up", () => {
   });
 });
 
-describe("Later and Done", () => {
-  it("a swipe left shows Later and Done; Later's 30 minutes hides the card with Undo", async () => {
-    show();
-    await waitFor(() => expect(cards().length).toBeGreaterThan(0));
-    const key = "todo:pricing-deck";
-    await act(async () =>
+describe("Done", () => {
+  // The card laid out 300 wide (a full swipe is past 120), then swiped. Laid out each time: the test's shared values
+  // don't outlive a render.
+  const swipe = (key: string, dx: number) => {
+    fireEvent(screen.getByTestId(`reminder-swipe-${key}`), "layout", {
+      nativeEvent: { layout: { x: 0, y: 0, width: 300, height: 96 } },
+    });
+    return act(async () =>
       fireGestureHandler(getByGestureTestId(`reminder-swipe-${key}-pan`), [
         { state: State.BEGAN, translationX: 0 },
-        { state: State.ACTIVE, translationX: -40 },
-        { state: State.END, translationX: -80 },
+        { state: State.ACTIVE, translationX: dx / 2 },
+        { state: State.END, translationX: dx },
       ]),
     );
-    expect(screen.getByTestId(`reminder-swipe-${key}-later`)).toHaveTextContent("Later");
-    expect(screen.getByTestId(`reminder-swipe-${key}-done`)).toHaveTextContent("Done");
-    const before = Date.now();
-    await act(async () => fireEvent.press(screen.getByTestId(`reminder-swipe-${key}-later`)));
-    const menu = await screen.findByTestId("remind-menu");
-    expect(
-      within(menu)
-        .getAllByRole("menuitem")
-        .map((m) => m.props.accessibilityLabel),
-    ).toEqual(["10 minutes", "30 minutes", "1 hour"]);
-    await act(async () => fireEvent.press(screen.getByTestId("remind-30")));
-    expect(useUpNextHidden.getState().hidden[key]).toBeGreaterThanOrEqual(before + 30 * 60_000);
-    expect(toast()).toHaveTextContent(/^Reminder in 30 minutes/);
-    await act(async () => fireEvent.press(screen.getByTestId("flow-toast-undo")));
+  };
+  // Closed, Done is hidden from VoiceOver too (the card's own action reaches it).
+  const behind = (key: string) => screen.getByTestId(`reminder-swipe-${key}-behind`, { includeHiddenElements: true });
+  const patches = () => calls.filter((c) => c.method === "PATCH");
+
+  it("a swipe left shows one Done, nothing else; Done ticks the to-do off and the undo ring takes it back", async () => {
+    show();
+    await waitFor(() => expect(cards().length).toBeGreaterThan(0));
+    const key = "todo:fix-login";
+    await swipe(key, -80);
+    expect(behind(key).props.pointerEvents).toBe("box-none");
+    expect(StyleSheet.flatten(behind(key).props.style)).toMatchObject({ position: "absolute", right: 0, width: 76 });
+    const done = screen.getByTestId(`reminder-swipe-${key}-done`);
+    expect(done).toHaveTextContent("Done");
+    expect(screen.queryByText("Later")).toBeNull();
+    // The card's corners, the ink, the page's colour for words: no accent.
+    expect(StyleSheet.flatten(done.props.style)).toMatchObject({ borderRadius: 16, backgroundColor: SHELF_LIGHT.ink });
+    expect(StyleSheet.flatten(within(done).getByText("Done").props.style)).toMatchObject({ color: SHELF_LIGHT.page });
+    await act(async () => fireEvent.press(done));
+    await waitFor(() => expect(patches()).toHaveLength(1));
+    expect(patches()[0].url).toMatch(/\/api\/records\/fix-login$/);
+    expect(patches()[0].body).toEqual({ data: { done: true }, intent: "tick" });
+    // No toast: the ring at the bottom left.
+    expect(screen.queryByTestId("flow-toast")).toBeNull();
+    const ring = screen.getByTestId("undo-ring");
+    expect(ring.props.accessibilityLabel).toBe("Undo Done");
+    await act(async () => fireEvent.press(ring));
+    await waitFor(() => expect(patches()).toHaveLength(2));
+    expect(patches()[1].body).toEqual({ data: { done: false }, intent: "tick" });
+    expect(screen.queryByTestId("undo-ring")).toBeNull();
+  });
+
+  it("a short swipe eases back with nothing shown; a full one, past 40% of the card, is done at once", async () => {
+    show();
+    await waitFor(() => expect(cards().length).toBeGreaterThan(0));
+    const key = "finance:plan";
+    await swipe(key, -30);
+    expect(behind(key).props.pointerEvents).toBe("none");
+    expect(behind(key).props.accessibilityElementsHidden).toBe(true);
+    await swipe(key, -110);
+    // Short of 40%: it rests open.
+    expect(behind(key).props.pointerEvents).toBe("box-none");
+    expect(useUpNextHidden.getState().hidden[key]).toBeUndefined();
+    const timing = jest.spyOn(Reanimated, "withTiming");
+    const delay = jest.spyOn(Reanimated, "withDelay");
+    await swipe(key, -130);
+    // Out to the left over 220 ms; 200 ms in, the list closes up over its place in 180.
+    expect(timing).toHaveBeenCalledWith(expect.closeTo(-330), expect.objectContaining({ duration: 220 }));
+    expect(delay).toHaveBeenCalledWith(200, expect.anything());
+    expect(timing).toHaveBeenCalledWith(0, expect.objectContaining({ duration: 180 }), expect.any(Function));
+    const midnight = new Date();
+    midnight.setHours(24, 0, 0, 0);
+    await waitFor(() => expect(useUpNextHidden.getState().hidden[key]).toBe(midnight.getTime()));
+    // Expenses' figure has nothing to tick: it is cleared for the day, and nothing is sent.
+    expect(patches()).toHaveLength(0);
+    await act(async () => fireEvent.press(screen.getByRole("button", { name: "Undo Done" })));
     expect(useUpNextHidden.getState().hidden).toEqual({});
   });
 
-  it("Done on a to-do ticks it off with Undo; Done on Expenses' figure clears it for the day", async () => {
+  it("under Reduce Motion a full swipe still does it, the card fading instead of sliding away", async () => {
+    jest.spyOn(Reanimated, "useReducedMotion").mockReturnValue(true);
+    const delay = jest.spyOn(Reanimated, "withDelay");
     show();
     await waitFor(() => expect(cards().length).toBeGreaterThan(0));
+    await swipe("todo:fix-login", -200);
+    await waitFor(() => expect(patches()).toHaveLength(1));
+    // No slide and no closing up: those wait on the slide.
+    expect(delay).not.toHaveBeenCalled();
+    expect(screen.getByRole("button", { name: "Undo Done" })).toBeOnTheScreen();
+  });
+
+  it("VoiceOver's action is Done alone: on Today, on a coming to-do, and nothing on a commitment", async () => {
+    show();
+    await waitFor(() => expect(cards().length).toBeGreaterThan(0));
+    // Besides the tap's own "activate".
+    const names = (key: string) =>
+      (card(key).props.accessibilityActions ?? [])
+        .map((a: { name: string }) => a.name)
+        .filter((n: string) => n !== "activate");
+    expect(names("finance:plan")).toEqual(["done"]);
     await act(async () =>
       fireEvent(card("todo:fix-login"), "accessibilityAction", { nativeEvent: { actionName: "done" } }),
     );
-    await waitFor(() => expect(calls.filter((c) => c.method === "PATCH")).toHaveLength(1));
-    const patch = calls.find((c) => c.method === "PATCH");
-    expect(patch?.url).toMatch(/\/api\/records\/fix-login$/);
-    expect(patch?.body).toEqual({ data: { done: true }, intent: "tick" });
-    expect(toast()).toHaveTextContent(/^Done/);
-    await act(async () => fireEvent.press(screen.getByTestId("flow-toast-undo")));
-    await waitFor(() => expect(calls.filter((c) => c.method === "PATCH")).toHaveLength(2));
-    expect(calls.filter((c) => c.method === "PATCH")[1].body).toEqual({ data: { done: false }, intent: "tick" });
-
-    await act(async () =>
-      fireEvent(card("finance:plan"), "accessibilityAction", { nativeEvent: { actionName: "done" } }),
-    );
-    const midnight = new Date();
-    midnight.setHours(24, 0, 0, 0);
-    expect(useUpNextHidden.getState().hidden["finance:plan"]).toBe(midnight.getTime());
-    expect(calls.filter((c) => c.method === "PATCH")).toHaveLength(2);
-    expect(toast()).toHaveTextContent(/^Done/);
-  });
-
-  it("offers Later and Done on Today, Done only on a coming to-do, and nothing on a commitment", async () => {
-    show();
-    await waitFor(() => expect(cards().length).toBeGreaterThan(0));
-    const names = (key: string) => (card(key).props.accessibilityActions ?? []).map((a: { name: string }) => a.name);
-    expect(names("finance:plan")).toEqual(expect.arrayContaining(["later", "done"]));
+    await waitFor(() => expect(patches()).toHaveLength(1));
+    expect(screen.getByTestId("undo-ring").props.accessibilityLabel).toBe("Undo Done");
     await act(async () => fireEvent.press(tab("up")));
     await screen.findByTestId("notifications-day-2026-11-16");
-    expect(names("todo:standup")).toContain("done");
-    expect(names("todo:standup")).not.toContain("later");
+    expect(names("todo:standup")).toEqual(["done"]);
     const netflix = screen.getAllByTestId(/^reminder-card-finance:commitment:/)[0];
-    expect((netflix.props.accessibilityActions ?? []).map((a: { name: string }) => a.name)).not.toContain("done");
+    expect(names(netflix.props.testID.replace("reminder-card-", ""))).toEqual([]);
   });
 });
 

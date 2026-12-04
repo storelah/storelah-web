@@ -1,9 +1,9 @@
 // A calendar's day in a sheet (`poc.html` v88 SHEETS["exp-day"], SHEETS["td-day"]; rounds 49 and 64): a Drawer with
 // v88's head, "Today" or its weekday (600 22/28) over its date ("25 October", 400 15/20, grey) and Close on the right,
 // and what's on the day under them. A tap on a date opens it (useDaySheet); the date stays picked on the grid after the
-// sheet closes, until the page changes. What a tick in it says ("Done" and its Undo, or why it was refused) shows over
-// the sheet, as the page's toast is under its scrim. An entry opened from the sheet (its preview) takes the screen while
-// it's open, and closing it comes back to the sheet (`poc.html` calDayBack, td.dayBack): the sheet steps aside first, so
+// sheet closes, until the page changes. What a tick in it says (the undo ring, or why it was refused) shows over the
+// sheet, as the page's is under its scrim. An entry opened from the sheet (its preview) takes the screen while it's
+// open, and closing it comes back to the sheet (`poc.html` calDayBack, td.dayBack): the sheet steps aside first, so
 // two sheets are never presented at once.
 import { useEffect, useState, type ReactNode } from "react";
 import { Pressable, StyleSheet, View } from "react-native";

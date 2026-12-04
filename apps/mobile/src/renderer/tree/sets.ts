@@ -95,7 +95,7 @@ export function useKept(key: string | null): [KeptRows, (r: SetRow) => void] {
 }
 
 /**
- * A write of a row's done, wherever it comes from (a tick, the toast's Undo, a write refused and put back): a row kept
+ * A write of a row's done, wherever it comes from (a tick, the ring's Undo, a write refused and put back): a row kept
  * in the set shown takes it at once, as the cached reads do (patchBlockRows), since the set's read may no longer send it.
  */
 export function keptDone(store: TreeStore, owner: string, id: string, field: string, done: boolean): void {

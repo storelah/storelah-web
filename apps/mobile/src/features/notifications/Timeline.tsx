@@ -13,9 +13,9 @@
 // A card opens what it's about: a to-do its preview (the drawer over the list in its app's look once its app is read;
 // its record sheet when the table keeps no drawer or the app does not load), a Coming up commitment its preview (board
 // v111 `SHEETS["n-commit"]`, features/record/CommitmentPreview.tsx), a money figure (and Today's commitment, which
-// comes from Home's line with no row to read) its app's page. It swipes left, or is held, to show
-// Later and Done (./SwipeRow.tsx): every Today card has both, a Coming up to-do Done only (Later hides an item from
-// Home's feed, which a future to-do isn't in), a commitment neither (it changes through Settings).
+// comes from Home's line with no row to read) its app's page. It swipes left to one Done (./SwipeRow.tsx, round 88):
+// every Today card and a Coming up to-do, not a commitment (it changes through Settings); done, the undo ring offers to
+// take it back (ui/UndoRing.tsx).
 //
 // The tab: Home's line always lands on Today (useNotificationsDay.showToday), at the top; otherwise the last tab stays.
 // Pick a day (app/pick-day.tsx) goes to Today for today, else to Coming up with that day's weekday just under the held
@@ -48,7 +48,6 @@ import {
 import { useReducedMotion } from "react-native-reanimated";
 
 import type { ResponseOf } from "@storelah/shared/api/contracts";
-import { remindWords, REMIND_CHOICES } from "@storelah/shared/notify/up-next";
 import {
   byApp,
   nothingOn,
@@ -65,7 +64,7 @@ import {
 import { tableDataOf } from "@storelah/shared/templates/data-view";
 
 import { useTickDue } from "@/features/home/up-next";
-import { FlowToast, useFlowToast } from "@/features/numbers/FlowToast";
+import { FlowToast } from "@/features/numbers/FlowToast";
 import { CommitmentPreview, type CommitmentApp } from "@/features/record/CommitmentPreview";
 import { EntryDrawer } from "@/features/record/RowDrawer";
 import { useFloatingTabBarHeight } from "@/features/shell/FloatingTabBar";
@@ -78,12 +77,10 @@ import { APP_BADGE } from "@/ui/AppBadge";
 import { Banner } from "@/ui/Banner";
 import { EmptyState } from "@/ui/EmptyState";
 import { haptic } from "@/ui/haptics";
-import type { WindowRect } from "@/ui/Menu";
 import { PortalScope } from "@/ui/Portal";
 import { Skeleton } from "@/ui/Skeleton";
 import { Text } from "@/ui/Text";
 import {
-  COLORS,
   FONTS,
   LookProvider,
   lookOf,
@@ -94,12 +91,12 @@ import {
   useShelfInk,
   useTheme,
 } from "@/ui/tokens";
+import { useUndo } from "@/ui/UndoRing";
 
 import { AppFilter } from "./AppFilter";
 import { HeldTop, HeldUnderBar, useBarFoot } from "./HeldUnderBar";
 import { ReminderCard } from "./ReminderCard";
-import { anchorOf, RemindMenu } from "./RemindMenu";
-import { SwipeRow, type SwipeAction } from "./SwipeRow";
+import { SwipeRow } from "./SwipeRow";
 import { TitleGrid } from "./TitleGrid";
 import { useReminders } from "./useReminders";
 
@@ -136,9 +133,6 @@ export const TIMELINE = {
 
 /** The switch (`.n-seg`): 14 above it, 9 under it, on the page's own ground so cards pass under it. */
 const SWITCH = { top: 14, bottom: 9 };
-
-/** Later's and Done's fills (founder, 30 Nov): the brand's blue and the ink, white words. */
-const LATER_FILL = COLORS.brand;
 
 export function Timeline({ header, bottomInset = 0 }: { header?: ReactElement; bottomInset?: number }) {
   const router = useRouter();
@@ -270,23 +264,11 @@ export function Timeline({ header, bottomInset = 0 }: { header?: ReactElement; b
     setLaidOut((n) => n + 1);
   }, []);
 
-  // ---- Later and Done ------------------------------------------------------------------------------------------------
-  const say = useFlowToast((s) => s.say);
-  const hide = useUpNextHidden((s) => s.hide);
+  // ---- Done --------------------------------------------------------------------------------------------------------
+  const offerUndo = useUndo((s) => s.offerUndo);
   const clearToday = useUpNextHidden((s) => s.clearToday);
   const unhide = useUpNextHidden((s) => s.unhide);
   const tickDue = useTickDue();
-  const [menu, setMenu] = useState<{ key: string; anchor: WindowRect | null } | null>(null);
-  const later = useCallback(
-    (key: string, label: string, minutes: number) => {
-      haptic.selection();
-      setRevealed(null);
-      setMenu(null);
-      hide(key, minutes);
-      say(remindWords(label), () => unhide(key));
-    },
-    [hide, unhide, say],
-  );
   const done = useCallback(
     (card: Card) => {
       haptic.selection();
@@ -296,14 +278,10 @@ export function Timeline({ header, bottomInset = 0 }: { header?: ReactElement; b
         return;
       }
       clearToday(card.key);
-      say("Done", () => unhide(card.key));
+      offerUndo("Done", () => unhide(card.key));
     },
-    [tickDue, clearToday, unhide, say],
+    [tickDue, clearToday, unhide, offerUndo],
   );
-  const openMenu = useCallback((key: string, at: View | null) => {
-    setMenu({ key, anchor: null });
-    anchorOf(at, (anchor) => setMenu((m) => (m && m.key === key ? { ...m, anchor } : m)));
-  }, []);
 
   // ---- Opening a card ------------------------------------------------------------------------------------------------
   const [preview, setPreview] = useState<Preview | null>(null);
@@ -386,50 +364,25 @@ export function Timeline({ header, bottomInset = 0 }: { header?: ReactElement; b
     }
   }, [retry]);
 
-  const actionsOf = (card: Card): SwipeAction[] => {
-    const laterAction: SwipeAction = {
-      key: "later",
-      label: "Later",
-      fill: LATER_FILL,
-      ink: COLORS.accentInk,
-      onPress: (at) => openMenu(card.key, at),
-    };
-    const doneAction: SwipeAction = {
-      key: "done",
-      label: "Done",
-      fill: shelf.ink,
-      ink: shelf.page,
-      onPress: () => done(card),
-    };
-    if (tab === "today") return [laterAction, doneAction];
-    return card.kind === "todo" && card.tick ? [doneAction] : [];
-  };
-  const a11yOf = (card: Card, actions: SwipeAction[]) =>
-    actions.map((a) =>
-      a.key === "later"
-        ? {
-            name: "later",
-            label: "Later",
-            onAction: () => later(card.key, REMIND_CHOICES[2].label, REMIND_CHOICES[2].minutes),
-          }
-        : { name: "done", label: "Done", onAction: () => done(card) },
-    );
-
+  // Done (the ink, the page's colour for words) on every Today card and a Coming up to-do; VoiceOver's action too.
   const renderCard = (card: Card) => {
-    const actions = actionsOf(card);
+    const can = tab === "today" || (card.kind === "todo" && !!card.tick);
     return (
       <SwipeRow
         key={card.key}
-        actions={actions}
+        done={can ? { fill: shelf.ink, ink: shelf.page, onDone: () => done(card) } : undefined}
         revealed={revealed === card.key}
         reduced={reduced}
-        onReveal={(on) => {
-          if (on) haptic.selection();
-          setRevealed(on ? card.key : null);
-        }}
+        onReveal={(on) => setRevealed((r) => (on ? card.key : r === card.key ? null : r))}
+        gap={TIMELINE.cardGap}
         testID={`reminder-swipe-${card.key}`}
       >
-        <ReminderCard card={card} today={today} onPress={open} actions={a11yOf(card, actions)} />
+        <ReminderCard
+          card={card}
+          today={today}
+          onPress={open}
+          actions={can ? [{ name: "done", label: "Done", onAction: () => done(card) }] : []}
+        />
       </SwipeRow>
     );
   };
@@ -556,13 +509,6 @@ export function Timeline({ header, bottomInset = 0 }: { header?: ReactElement; b
           </ScrollView>
         </HeldTop.Provider>
       </View>
-      {menu ? (
-        <RemindMenu
-          anchor={menu.anchor}
-          onPick={(label, minutes) => later(menu.key, label, minutes)}
-          onClose={() => setMenu(null)}
-        />
-      ) : null}
       <FlowToast />
       {preview && bundle.data ? (
         <LookProvider look={lookOf(bundle.data.app.templateSlug)}>

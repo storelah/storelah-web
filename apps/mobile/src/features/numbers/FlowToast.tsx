@@ -1,41 +1,44 @@
 // What a change says as she lands back on the app (board `.toast`): one line in the one toast look (ui/Toast.tsx
-// ToastPill, 12 corners) over the bar, for 2.2 s, or 4 s when it offers Undo. While a row's preview card is open over
-// the page, the card's holder draws it above the card's dim, over the dock (the board's `.toast` sits over its
-// `.overlay`), and the page's own steps aside, so a save in the card says it once.
+// ToastPill, 12 corners) over the bar, for 2.2 s; and, where the change can be taken back, the undo ring at the bottom
+// left instead (ui/UndoRing.tsx, round 88), drawn wherever the toast is. While a row's preview card is open over the
+// page, the card's holder draws them above the card's dim, over the dock (the board's `.toast` sits over its
+// `.overlay`), and the page's own step aside, so a save in the card says it once.
 import { useEffect } from "react";
 import { AccessibilityInfo, StyleSheet } from "react-native";
 import { create } from "zustand";
 
 import { ToastPill } from "@/ui/Toast";
+import { UndoRing } from "@/ui/UndoRing";
 
 const TOAST_MS = 2200;
-export const UNDO_MS = 4000;
 
 export const useFlowToast = create<{
   message: string | null;
-  undo: (() => void) | null;
   /** How many row previews are open over the page, each drawing the toast itself (`over`). */
   covered: number;
   /** Whether VoiceOver has heard this message: a toast taking it over (the card closing) doesn't read it again. */
   told: boolean;
-  say: (message: string, undo?: () => void) => void;
+  say: (message: string) => void;
   clear: () => void;
 }>()((set) => ({
   message: null,
-  undo: null,
   covered: 0,
   told: false,
-  say: (message, undo) => set({ message, undo: undo ?? null, told: false }),
-  clear: () => set({ message: null, undo: null }),
+  say: (message) => set({ message, told: false }),
+  clear: () => set({ message: null }),
 }));
 
 /**
- * The toast. `announce: false` for a second one drawn over a sheet (a drawer's), so VoiceOver hears it once, from the
- * page's. `over` for a row preview card's: drawn above its dim and read out, while every other toast steps aside.
+ * The toast and the undo ring. `announce: false` for a second one drawn over a sheet (a drawer's), so VoiceOver hears
+ * it once, from the page's; `above` for the ring where no dock stands at the foot (a sheet: 0; Data's bar). `over` for
+ * a row preview card's: drawn above its dim and read out, while every other toast steps aside.
  */
-export function FlowToast({ announce = true, over = false }: { announce?: boolean; over?: boolean } = {}) {
+export function FlowToast({
+  announce = true,
+  over = false,
+  above,
+}: { announce?: boolean; over?: boolean; above?: number } = {}) {
   const message = useFlowToast((s) => s.message);
-  const undo = useFlowToast((s) => s.undo);
   const clear = useFlowToast((s) => s.clear);
   const shown = useFlowToast((s) => over || s.covered === 0);
   useEffect(() => {
@@ -49,25 +52,15 @@ export function FlowToast({ announce = true, over = false }: { announce?: boolea
       useFlowToast.setState({ told: true });
       AccessibilityInfo.announceForAccessibility(message);
     }
-    const timer = setTimeout(clear, undo ? UNDO_MS : TOAST_MS);
+    const timer = setTimeout(clear, TOAST_MS);
     return () => clearTimeout(timer);
-  }, [message, undo, clear, announce, shown]);
-  if (!message || !shown) return null;
+  }, [message, clear, announce, shown]);
+  if (!shown) return null;
   return (
-    <ToastPill
-      message={message}
-      onUndo={
-        undo
-          ? () => {
-              undo();
-              clear();
-            }
-          : undefined
-      }
-      style={styles.place}
-      testID="flow-toast"
-      undoTestID="flow-toast-undo"
-    />
+    <>
+      {message ? <ToastPill message={message} style={styles.place} testID="flow-toast" /> : null}
+      <UndoRing above={above} announce={announce} />
+    </>
   );
 }
 

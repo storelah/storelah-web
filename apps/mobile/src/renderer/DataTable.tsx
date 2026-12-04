@@ -1,9 +1,8 @@
 // A table of entries (web TableComponent.tsx), shared by the table view and "My data": a card with the title, the
 // "Add Entry" toggle that opens the collection's form in place, a grid of the columns that scrolls sideways on its own,
 // and the count with "Load More" under it (a capture still on its way in has no row: its capture card says how far it
-// has got). With `selection`, tapping rows selects them and a Delete button appears; Undo for a delete is a banner that
-// stays until dismissed (04-DESIGN-SYSTEM.md: no timed UI carrying actions). The data and the delete live with the
-// caller.
+// has got). With `selection`, tapping rows selects them and a Delete button appears. The data and the delete live with
+// the caller.
 import { memo, useCallback, useEffect, useRef, useState } from "react";
 import { ScrollView, StyleSheet, View, type LayoutChangeEvent } from "react-native";
 import Animated from "react-native-reanimated";
@@ -15,7 +14,6 @@ import type { TableRow } from "@/lib/api/queries/rows";
 import { optionsOf } from "@/lib/validate";
 import { LocationLink } from "@/renderer/LocationLink";
 import { useFreshRow } from "@/store/fresh";
-import { Banner } from "@/ui/Banner";
 import { Button } from "@/ui/Button";
 import { Card } from "@/ui/Card";
 import { Icon } from "@/ui/Icon";
@@ -163,8 +161,6 @@ export type TableSelection = {
   onDelete: () => void;
 };
 
-export type TableUndo = { message: string; onUndo: () => void; onDismiss: () => void };
-
 export function DataTable({
   title,
   col,
@@ -175,7 +171,6 @@ export function DataTable({
   addForm,
   today,
   selection,
-  undo,
   error,
   hasMore = false,
   loadingMore = false,
@@ -194,7 +189,6 @@ export function DataTable({
   addForm?: { title: string; config: FormConfig };
   today: string;
   selection?: TableSelection;
-  undo?: TableUndo | null;
   error?: string | null;
   hasMore?: boolean;
   loadingMore?: boolean;
@@ -247,16 +241,6 @@ export function DataTable({
           />
         ) : null}
       </View>
-
-      {undo ? (
-        <Banner
-          tone="info"
-          title={undo.message}
-          action={{ label: "Undo", onPress: undo.onUndo }}
-          onDismiss={undo.onDismiss}
-          testID={`${testID}-undo`}
-        />
-      ) : null}
 
       {adding && addForm ? (
         <Animated.View entering={FADE_IN} exiting={FADE_OUT} style={styles.form}>

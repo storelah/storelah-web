@@ -13,7 +13,7 @@ import baseline from "./light-reads.baseline.json";
  * posters, the brand fill) are the same in both schemes and are not counted.
  */
 const LIGHT_ONLY =
-  /\bCOLORS\.(?:bg|surface2|surface|lineStrong|line|ink3|ink2|ink|brandTint|new|over|ok|warn|bad)\b|\b(?:SECONDARY_TEXT|PLACEHOLDER|SCRIM|BAR_GLASS|TICK_RING|PREVIEW_FRAME|OK_DOT|PAGE_EDGE|PAGE_DOCK_FADE|TOAST_ACCENT|SKELETON_SHINE)\b/g;
+  /\bCOLORS\.(?:bg|surface2|surface|lineStrong|line|ink3|ink2|ink|brandTint|new|over|ok|warn|bad)\b|\b(?:SECONDARY_TEXT|PLACEHOLDER|SCRIM|BAR_GLASS|TICK_RING|PREVIEW_FRAME|OK_DOT|PAGE_EDGE|PAGE_DOCK_FADE|SKELETON_SHINE)\b/g;
 
 /** Light-only reads in one file's code: imports and comment lines are not reads. */
 export function lightReads(text: string): number {

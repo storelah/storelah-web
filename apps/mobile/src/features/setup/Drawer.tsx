@@ -10,8 +10,8 @@
 //
 // With `small`, its head is v88's (`board-v88.html` `#display .sheet-h .t-title`, `.x-btn`): the title 22/28 and Close
 // round 10 on the soft grey, as a calendar's day sheet and the Currency pick list have it. With `toast`, what a change
-// made in it says (a tick's "Done" and its Undo) shows over it, where the page's own toast, under the scrim, can't be
-// seen or reached. With `reach`, its scroll reaches that far into the sheet's left gutter and pads its content back by
+// made in it says (a toast, or the undo ring after a tick) shows over it, where the page's own, under the scrim, can't
+// be seen or reached. With `reach`, its scroll reaches that far into the sheet's left gutter and pads its content back by
 // as much, so nothing moves while a control pulled past the content's edge (a day sheet's tick) stays inside the
 // scroll's clip.
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
@@ -166,7 +166,7 @@ export function Drawer({
    */
   small?: boolean;
   /**
-   * Its own toast over it, which the page's own reads out (a day sheet's tick says "Done" with its Undo). Only a Drawer
+   * Its own toast and undo ring over it, which the page's own reads out (a day sheet's tick offers Undo). Only a Drawer
    * that brings its own shell draws it; inside another's shell, that shell's owner does.
    */
   toast?: boolean;
@@ -238,7 +238,7 @@ export function Drawer({
   return (
     <DrawerShell onClose={onClose} testID={testID}>
       {content}
-      {toast ? <FlowToast announce={false} /> : null}
+      {toast ? <FlowToast announce={false} above={0} /> : null}
     </DrawerShell>
   );
 }

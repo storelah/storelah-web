@@ -1,6 +1,6 @@
 // A whole `blocks` card: its tree, with what its blocks need around them. A tap runs here, because it can reach other
-// cards: their page state, their place on the page. A tick shows at once wherever the entry is drawn, then "Done" with
-// Undo (`poc.html` td-tick); opening it again says nothing. An entry a list draws opens in its drawer, as its preview
+// cards: their page state, their place on the page. A tick shows at once wherever the entry is drawn, then the undo
+// ring offers to take "Done" back (`poc.html` td-tick, round 88); opening it again says nothing. An entry a list draws opens in its drawer, as its preview
 // first where its table has one (`poc.html` v70 td-edit, row-open).
 import { useQueryClient } from "@tanstack/react-query";
 import { router, type Href } from "expo-router";
@@ -23,6 +23,7 @@ import { useUpdateRecord } from "@/lib/api/queries/records";
 import { useAppCurrency } from "@/lib/api/queries/currency";
 import { CurrencyContext } from "@/lib/currency";
 import { haptic } from "@/ui/haptics";
+import { useUndo } from "@/ui/UndoRing";
 
 import { useGlance } from "../glance";
 import type { RenderCtx } from "../views/view";
@@ -62,6 +63,8 @@ export function TreeCard({
   const qc = useQueryClient();
   const { mutateAsync: change } = useUpdateRecord();
   const say = useFlowToast((s) => s.say);
+  const offerUndo = useUndo((s) => s.offerUndo);
+  const withdraw = useUndo((s) => s.withdraw);
   const { data: bundle } = useAppBundle(slug);
   const collections = bundle?.collections;
   const scroll = useContext(TreeScrollContext);
@@ -121,7 +124,7 @@ export function TreeCard({
         const collectionId = (collections ?? [col]).find((c) => c.key === table)?.id;
         if (typeof row !== "string" || !field || !collectionId) return;
         const done = !isYes((scope.item as BlockRow | undefined)?.data[field]);
-        // A row a set keeps shows each write at once too, the toast's Undo among them.
+        // A row a set keeps shows each write at once too, the ring's Undo among them.
         const write = (to: boolean) => {
           keptDone(store, owner, row, field, to);
           return change({
@@ -142,8 +145,17 @@ export function TreeCard({
           say(failureText(e));
         };
         haptic.selection();
-        write(done).catch(refused);
-        if (done) say("Done", () => void write(false).catch(refused));
+        if (!done) {
+          write(false).catch(refused);
+          return;
+        }
+        // A tick refused has nothing to take back: its ring goes as it says why.
+        const undo = () => void write(false).catch(refused);
+        write(true).catch((e: unknown) => {
+          withdraw(undo);
+          refused(e);
+        });
+        offerUndo("Done", undo);
       },
       openRow: (row, scope: BindScope) => {
         const table = typeof row === "string" && slug ? rowTable(config, scope.read, row) : null;
@@ -179,6 +191,8 @@ export function TreeCard({
     store,
     change,
     say,
+    offerUndo,
+    withdraw,
     collections,
     entry,
   ]);
