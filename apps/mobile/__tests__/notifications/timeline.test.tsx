@@ -1,6 +1,6 @@
 // Notifications as reminders (app/(tabs)/notifications/index.tsx, features/notifications/Timeline.tsx; the board's v88):
 // Today holds Home's reminders card for card, each to-do under its own date; Coming up the next two weeks' open to-dos
-// and commitments; cards swipe left to Later and Done with Undo; Pick a day goes to Coming up and that day; Home's line
+// and commitments; cards swipe left to Later and Done, taken back on the undo ring; Pick a day goes to Coming up and that day; Home's line
 // lands on Today; a link to an entry opens its capture over the screen; the list fades into the page at the bar.
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react-native";
@@ -26,6 +26,7 @@ import { LINKS } from "@/lib/links";
 import { useNotificationsDay } from "@/store/notifications-day";
 import { useUpNextHidden } from "@/store/up-next";
 import { setAppearance } from "@/ui/appearance";
+import { useUndo } from "@/ui/UndoRing";
 import { COLORS, SHELF_DARK, SHELF_LIGHT, THEME, TIMELINE_RAIL } from "@/ui/tokens";
 
 const mockPush = jest.fn();
@@ -203,6 +204,7 @@ beforeEach(() => {
   }) as unknown as typeof fetch;
   useUpNextHidden.setState({ hidden: {}, off: {} });
   useFlowToast.getState().clear();
+  useUndo.setState({ offer: null, told: false });
   useNotificationsDay.setState({ picked: null, seq: 0, todaySeq: 0, days: [], today: "" });
 });
 afterEach(() => client?.clear());
@@ -216,7 +218,7 @@ const withTodoBundle = () => {
   ) as unknown as typeof fetch;
 };
 const cards = () => screen.queryAllByTestId(/^reminder-card-/);
-const toast = () => screen.getByTestId("flow-toast");
+const ring = () => screen.getByTestId("undo-ring");
 const tab = (value: "today" | "up") => screen.getByTestId(`segment-${value}`);
 
 describe("Today", () => {
@@ -530,8 +532,8 @@ describe("Later and Done", () => {
     ).toEqual(["10 minutes", "30 minutes", "1 hour"]);
     await act(async () => fireEvent.press(screen.getByTestId("remind-30")));
     expect(useUpNextHidden.getState().hidden[key]).toBeGreaterThanOrEqual(before + 30 * 60_000);
-    expect(toast()).toHaveTextContent(/^Reminder in 30 minutes/);
-    await act(async () => fireEvent.press(screen.getByTestId("flow-toast-undo")));
+    expect(ring().props.accessibilityLabel).toBe("Undo Reminder in 30 minutes");
+    await act(async () => fireEvent.press(ring()));
     expect(useUpNextHidden.getState().hidden).toEqual({});
   });
 
@@ -545,8 +547,8 @@ describe("Later and Done", () => {
     const patch = calls.find((c) => c.method === "PATCH");
     expect(patch?.url).toMatch(/\/api\/records\/fix-login$/);
     expect(patch?.body).toEqual({ data: { done: true }, intent: "tick" });
-    expect(toast()).toHaveTextContent(/^Done/);
-    await act(async () => fireEvent.press(screen.getByTestId("flow-toast-undo")));
+    expect(ring().props.accessibilityLabel).toBe("Undo Done");
+    await act(async () => fireEvent.press(ring()));
     await waitFor(() => expect(calls.filter((c) => c.method === "PATCH")).toHaveLength(2));
     expect(calls.filter((c) => c.method === "PATCH")[1].body).toEqual({ data: { done: false }, intent: "tick" });
 
@@ -557,7 +559,7 @@ describe("Later and Done", () => {
     midnight.setHours(24, 0, 0, 0);
     expect(useUpNextHidden.getState().hidden["finance:plan"]).toBe(midnight.getTime());
     expect(calls.filter((c) => c.method === "PATCH")).toHaveLength(2);
-    expect(toast()).toHaveTextContent(/^Done/);
+    expect(ring().props.accessibilityLabel).toBe("Undo Done");
   });
 
   it("offers Later and Done on Today, Done only on a coming to-do, and nothing on a commitment", async () => {

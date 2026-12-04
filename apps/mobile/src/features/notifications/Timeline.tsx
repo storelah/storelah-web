@@ -91,6 +91,7 @@ import {
   useShelfInk,
   useTheme,
 } from "@/ui/tokens";
+import { useUndo } from "@/ui/UndoRing";
 
 import { AppFilter } from "./AppFilter";
 import { HeldTop, HeldUnderBar, useBarFoot } from "./HeldUnderBar";
@@ -271,6 +272,7 @@ export function Timeline({ header, bottomInset = 0 }: { header?: ReactElement; b
 
   // ---- Later and Done ------------------------------------------------------------------------------------------------
   const say = useFlowToast((s) => s.say);
+  const offerUndo = useUndo((s) => s.offerUndo);
   const hide = useUpNextHidden((s) => s.hide);
   const clearToday = useUpNextHidden((s) => s.clearToday);
   const unhide = useUpNextHidden((s) => s.unhide);
@@ -282,9 +284,9 @@ export function Timeline({ header, bottomInset = 0 }: { header?: ReactElement; b
       setRevealed(null);
       setMenu(null);
       hide(key, minutes);
-      say(remindWords(label), () => unhide(key));
+      offerUndo(remindWords(label), () => unhide(key));
     },
-    [hide, unhide, say],
+    [hide, unhide, offerUndo],
   );
   const done = useCallback(
     (card: Card) => {
@@ -295,9 +297,9 @@ export function Timeline({ header, bottomInset = 0 }: { header?: ReactElement; b
         return;
       }
       clearToday(card.key);
-      say("Done", () => unhide(card.key));
+      offerUndo("Done", () => unhide(card.key));
     },
-    [tickDue, clearToday, unhide, say],
+    [tickDue, clearToday, unhide, offerUndo],
   );
   const openMenu = useCallback((key: string, at: View | null) => {
     setMenu({ key, anchor: null });

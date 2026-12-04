@@ -22,6 +22,7 @@ import { BackToTodayGlyph } from "@/renderer/tree/icons";
 import { stripMark } from "@/renderer/tree/weekTiles";
 import { dayByName } from "@/renderer/tree/listCards";
 import { setAppearance } from "@/ui/appearance";
+import { useUndo } from "@/ui/UndoRing";
 import {
   COLORS,
   DATE_MARK,
@@ -103,6 +104,7 @@ beforeEach(() => {
   mockApiFetch.mockClear();
   mockCounts = { work: 16, personal: 11 };
   useFlowToast.getState().clear();
+  useUndo.setState({ offer: null, told: false });
 });
 
 describe("the summary", () => {
@@ -192,7 +194,7 @@ describe("the summary", () => {
     fireEvent.press(screen.getByLabelText("Mark done: Fix the login bug on Android"));
     await waitFor(() => expect(patches()).toHaveLength(1));
     expect(patches()[0].path).toBe(`/api/records/${idOf("Fix the login bug on Android")}`);
-    expect(useFlowToast.getState().message).toBe("Done");
+    expect(useUndo.getState().offer?.what).toBe("Done");
     // The cached read shows it done at once (patchBlockRows)...
     const ticked = blocks(WEEK_CARD.config) as { reads: Record<string, { rows: { data: object }[] }> };
     const late = ticked.reads.overWork.rows[0];
@@ -219,7 +221,7 @@ describe("the summary", () => {
     expect(screen.getByText("4 due today")).toBeTruthy();
   });
 
-  test("the toast's Undo opens a row the set keeps at once, as a tick there does", async () => {
+  test("the ring's Undo opens a row the set keeps at once, as a tick there does", async () => {
     const { redraw } = draw(WEEK_CARD);
     fireEvent.press(screen.getByTestId("summary-overdue"));
     fireEvent.press(screen.getByLabelText("Mark done: Fix the login bug on Android"));
@@ -229,9 +231,8 @@ describe("the summary", () => {
     read.reads.overWork = { kind: "rows", rows: [], count: 0 };
     redraw([{ config: WEEK_CARD.config as Record<string, unknown>, data: read, table: WORK }]);
     expect(screen.getByLabelText("Mark not done: Fix the login bug on Android")).toBeTruthy();
-    const undo = useFlowToast.getState().undo;
-    expect(undo).not.toBeNull();
-    act(() => undo?.());
+    expect(useUndo.getState().offer).not.toBeNull();
+    act(() => useUndo.getState().take());
     expect(screen.getByLabelText("Mark done: Fix the login bug on Android")).toBeTruthy();
     expect(screen.getByText("1 overdue item")).toBeTruthy();
     await waitFor(() => expect(patches()).toHaveLength(2));
@@ -459,15 +460,17 @@ describe("the week", () => {
     expect(screen.getByText("and 28 more in Data")).toBeTruthy();
   });
 
-  test("a tick marks it done, says Done with Undo, and Undo opens it again", async () => {
+  test("a tick marks it done, offers the undo ring, and its Undo opens it again", async () => {
     draw(WEEK_CARD);
     fireEvent.press(screen.getByTestId("day-head"));
     const id = idOf("Plan the week");
     fireEvent.press(screen.getByLabelText("Mark done: Plan the week"));
     await waitFor(() => expect(patches()).toHaveLength(1));
     expect(patches()[0]).toEqual({ path: `/api/records/${id}`, body: { data: { done: true }, intent: "tick" } });
-    expect(useFlowToast.getState().message).toBe("Done");
-    await act(async () => useFlowToast.getState().undo?.());
+    // No toast: the ring, "Undo Done".
+    expect(useFlowToast.getState().message).toBeNull();
+    expect(useUndo.getState().offer?.what).toBe("Done");
+    await act(async () => useUndo.getState().take());
     await waitFor(() => expect(patches()).toHaveLength(2));
     expect(patches()[1].body).toEqual({ data: { done: false }, intent: "tick" });
   });
@@ -479,6 +482,7 @@ describe("the week", () => {
     await waitFor(() => expect(patches()).toHaveLength(1));
     expect(patches()[0].body).toEqual({ data: { done: false }, intent: "tick" });
     expect(useFlowToast.getState().message).toBeNull();
+    expect(useUndo.getState().offer).toBeNull();
   });
 
   // poc.html v58: a sideways swipe on the week belongs to Home's pager, which moves to the next app.

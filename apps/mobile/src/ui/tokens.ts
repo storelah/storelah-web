@@ -238,8 +238,6 @@ export const SECONDARY_TEXT = "#6b6b73";
 export const PREVIEW_FRAME = "#1c1c1f";
 /** What dims the page behind a sheet (`poc.html` `--scrim`). */
 export const SCRIM = "rgba(10, 10, 12, 0.34)";
-/** The toast's Undo (`poc.html` --toast-accent). */
-export const TOAST_ACCENT = "#8fb0ff";
 /** All is well: Claude's connected dot, To-do's "You're all caught up this week." (`poc.html` --c-left). */
 export const OK_DOT = "#1baf7a";
 /** Claude's own mark (`poc.html` I.claude). */
@@ -1448,23 +1446,19 @@ export const SWITCH_ON: Schemed<{ fill: string | undefined; shadow: string | und
  * [data-styled='true']`: `background: var(--normal-bg)`, `border: 1px solid var(--normal-border)`, `box-shadow: 0px
  * 4px 12px rgba(0, 0, 0, 0.1)`; `[data-button]`: `color: var(--normal-bg)`, `background: var(--normal-text)`): a card
  * on the page's raised surface, white in light (Sonner's light `--normal-bg: #fff`) and the board's `--surface-2` in
- * dark, ringed in the hairline that shows on it (`--line`; `--line-strong` in dark), its words in ink, and its action
- * a filled pill in the ink with the card's own page colour for words. No blue and no icons.
+ * dark, ringed in the hairline that shows on it (`--line`; `--line-strong` in dark), its words in ink. No blue and no
+ * icons. A toast carries no action: an Undo is the undo ring (UNDO_RING, round 88).
  */
 export const TOAST: Schemed<{
   fill: string;
   line: string;
   ink: string;
-  action: string;
-  actionInk: string;
   shadow: string;
 }> = {
   light: {
     fill: SHELF_LIGHT.page,
     line: SHELF_LIGHT.line,
     ink: SHELF_LIGHT.ink,
-    action: SHELF_LIGHT.ink,
-    actionInk: SHELF_LIGHT.page,
     shadow: "0px 4px 12px rgba(0, 0, 0, 0.1)",
   },
   dark: {
@@ -1472,11 +1466,20 @@ export const TOAST: Schemed<{
     // `--line-strong` (PAGE_DARK_INK.lineStrong): `--line` is the fill's own grey in dark.
     line: "#3d3d43",
     ink: SHELF_DARK.ink,
-    action: SHELF_DARK.ink,
-    actionInk: SHELF_DARK.page,
     shadow: "0px 4px 12px rgba(0, 0, 0, 0.1)",
   },
 };
+
+// v113 port: u
+
+/**
+ * The undo ring (board v113, round 88, `.undo-ring`; the founder: "a bottom left undo circle that fully loads up that
+ * is minimalistic. apply this design for all of the undo"): a 44 round button 16 from the screen's left, its middle
+ * level with the dock's (16 above the safe area's foot where there is no dock), on the dock's glass (DockGlass), with
+ * Lucide's undo-2 (20, a 1.75 line) in the dock's ink and a 2.5 ink ring on its rim that fills clockwise from 12 over
+ * the undo window, then fades out over 200 ms.
+ */
+export const UNDO_RING = { size: 44, left: 16, lift: 16, glyph: 20, stroke: 1.75, ring: 2.5, fadeMs: 200 } as const;
 
 // v102 port: b2
 
@@ -1602,8 +1605,6 @@ export type ThemeLook = {
   /** A glass button's fill and pressed fill (`--glass-fill`, `--glass-on`). */
   glassFill: string;
   glassOn: string;
-  /** The toast's Undo (`--toast-accent`): TOAST_ACCENT in light. */
-  toastAccent: string;
   /** The page faded in behind the dock (PAGE_DOCK_FADE) and a list's foot under it (PAGE_EDGE). */
   dockFade: string;
   pageEdge: string;
@@ -1635,7 +1636,6 @@ export const THEME: Schemed<ThemeLook> = {
     tickRing: TICK_RING,
     glassFill: "rgba(118, 118, 128, 0.12)",
     glassOn: "rgba(118, 118, 128, 0.24)",
-    toastAccent: TOAST_ACCENT,
     dockFade: PAGE_DOCK_FADE,
     pageEdge: PAGE_EDGE,
     statusBar: "dark",
@@ -1660,7 +1660,6 @@ export const THEME: Schemed<ThemeLook> = {
     tickRing: "#5a5a63",
     glassFill: "rgba(118, 118, 128, 0.24)",
     glassOn: "rgba(118, 118, 128, 0.36)",
-    toastAccent: COLORS.brand,
     dockFade: "linear-gradient(to bottom, rgba(18, 18, 20, 0) 0%, #121214 100%)",
     pageEdge: edgeTo("18, 18, 20", "#121214"),
     statusBar: "light",

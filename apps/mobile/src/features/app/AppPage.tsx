@@ -47,7 +47,7 @@ import { pageOrder, swipes, swipeTarget, type PageDir } from "./pages";
 import { useScrollAnchor } from "./scroll-anchor";
 import { leaveHub, useSettingsHub } from "./settings-hub";
 import { TemplateBar, TemplatePageHead, useTemplateBarHeight } from "./TemplateBar";
-import { hasTemplateData, TemplateData } from "./TemplateData";
+import { hasTemplateData, TemplateData, useDataBarHeight } from "./TemplateData";
 import { ViewBody } from "./ViewBody";
 
 /** The phone's app page views: the Overview, Data (`data`) and Settings (`structure`, as the URL has kept it). */
@@ -189,6 +189,7 @@ export function AppPage({
   const barTitle = useCallback(() => (app ? <BarTitle app={app} /> : null), [app]);
   // A fixed template draws the prototype's chrome and its own Settings. An app with `data` draws its own Data.
   const ownData = view === "data" && hasTemplateData(app?.config);
+  const dataBar = useDataBarHeight();
   const topInset = fixed ? barHeight : 0;
   const scrollY = useSharedValue(0);
   const onPageScroll = useCallback(
@@ -451,7 +452,8 @@ export function AppPage({
               ) : null}
             </View>
           </PageSwipe>
-          <FlowToast />
+          {/* Over Data's own bar where it stands in place of the dock, the undo ring clears it. */}
+          <FlowToast above={ownData ? dataBar : undefined} />
         </PortalScope>
       </LookProvider>
     </AppThemeProvider>

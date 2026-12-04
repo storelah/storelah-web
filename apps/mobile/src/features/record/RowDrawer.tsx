@@ -64,6 +64,7 @@ import { haptic } from "@/ui/haptics";
 import { EASE_OUT, KEEP_UNDER_REDUCE_MOTION } from "@/ui/motion";
 import { ShimmerBar, useShimmer } from "@/ui/SkeletonCard";
 import { useUpNextInk } from "@/ui/tokens";
+import { useUndo } from "@/ui/UndoRing";
 
 import { InPlaceEdit, loggedKeys } from "./InPlaceEdit";
 import { rowView, type ViewLine } from "./preview";
@@ -94,18 +95,19 @@ function useNowAt(today: Ymd): number {
   return Date.parse(zonedInstant(APP_TZ, `${today}T${clock}`) ?? "");
 }
 
-/** Takes a typed row out, saying so with an Undo. */
+/** Takes a typed row out, with the undo ring to put it back. */
 export function useRemoveRow(col: Collection) {
   const remove = useDeleteRecords(col.id);
   const restore = useRestoreRecords(col.id);
   const say = useFlowToast((s) => s.say);
+  const offerUndo = useUndo((s) => s.offerUndo);
   return {
     pending: remove.isPending,
     remove: async (id: string) => {
       try {
         const { batchId } = await remove.mutateAsync([id]);
         haptic.success();
-        say("Deleted", () => {
+        offerUndo("Deleted", () => {
           restore.mutateAsync(batchId).catch((e: unknown) => say(failureText(e)));
         });
       } catch (e) {
@@ -1081,6 +1083,7 @@ function LockedSheet({
   const router = useRouter();
   const numbers = useNumbers(slug);
   const say = useFlowToast((s) => s.say);
+  const offerUndo = useUndo((s) => s.offerUndo);
   const [error, setError] = useState("");
   const sheet = lockedRowSheet(facts, table, id);
   if (!sheet) return null;
@@ -1097,7 +1100,7 @@ function LockedSheet({
         onSuccess: () => {
           haptic.success();
           onClose();
-          say("Deleted", () => {
+          offerUndo("Deleted", () => {
             numbers.mutateAsync({ kind: "restoreRow", table, id }).catch((e: unknown) => say(failureText(e)));
           });
         },

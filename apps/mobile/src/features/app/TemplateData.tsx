@@ -52,6 +52,10 @@ export const DATA_ADD = { size: 52, radius: 16, glyph: 24, stroke: 1.5 };
 export const DATA_SEARCH = { height: 48, radius: 12 };
 /** The bar's own height, without the phone's foot. */
 const BAR = 12 + 52;
+/** The bar's height with the phone's foot under it: what a table's last rows, and the undo ring, stand clear of. */
+export function useDataBarHeight(): number {
+  return BAR + Math.max(useSafeAreaInsets().bottom, 34);
+}
 /** How near the end a table reads its next page. */
 const NEAR_END = 400;
 
@@ -291,8 +295,7 @@ function Table({
   const press = useCallback((row: TableRowModel) => setDrawer({ kind: "row", id: row.id }), []);
   const swipeDelete = useCallback((row: TableRowModel) => void remove(row.id), [remove]);
   const ink = useInk();
-  const { bottom } = useSafeAreaInsets();
-  const barHeight = BAR + Math.max(bottom, 34);
+  const barHeight = useDataBarHeight();
   const hasForm = !!data.add;
   const words = dataEmpty(bundle.app.config, col, data);
   const empty = typed ? (

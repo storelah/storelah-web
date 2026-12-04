@@ -26,6 +26,7 @@ import { treeStore } from "@/renderer/tree/store";
 import { byKey, oneList, SHEET_TICK, timeKey } from "@/renderer/tree/todo";
 import type { Collection } from "@/renderer/views";
 import { setAppearance } from "@/ui/appearance";
+import { useUndo } from "@/ui/UndoRing";
 import { COLORS, EXPENSES_CALENDAR, PAGE_DARK_INK, THEME, TICK_FILL, TODO_CALENDAR } from "@/ui/tokens";
 
 import { drawCard, drawCards, monthDays, NOW, SLUG, stateOf, TODAY_DATA } from "../../../test-utils/tree-fixture";
@@ -463,6 +464,7 @@ describe("To-do's month", () => {
   beforeEach(() => {
     mockApiFetch.mockClear();
     useFlowToast.getState().clear();
+    useUndo.setState({ offer: null, told: false });
   });
 
   test("its name on one row with ‹ ›, no key in the head, and no badges", () => {
@@ -506,7 +508,7 @@ describe("To-do's month", () => {
     expect(screen.getByTestId("date-2026-11-15-today")).toBeTruthy();
   });
 
-  test("a tick in the sheet says Done over it, and its Undo there opens the to-do again", async () => {
+  test("a tick in the sheet offers the undo ring over it, which opens the to-do again", async () => {
     drawTodo(MONTH_CARD);
     fireEvent.press(date("2026-11-16"));
     const sheet = () => within(screen.getByTestId("todo-day-sheet"));
@@ -516,13 +518,16 @@ describe("To-do's month", () => {
     expect(sheet().getByText(what)).toHaveStyle({ fontSize: 16, lineHeight: 22 });
     expect(tick).toHaveStyle({ width: 44, height: 44 });
     fireEvent.press(tick);
-    expect(sheet().getByTestId("flow-toast")).toHaveTextContent("DoneUndo");
+    // Over the sheet, 16 above the safe area: no dock stands there.
+    const ring = sheet().getByRole("button", { name: "Undo Done" });
+    expect(sheet().queryByTestId("flow-toast")).toBeNull();
+    expect(StyleSheet.flatten(sheet().getByTestId("undo-ring-place").props.style)).toMatchObject({ left: 16 });
     await waitFor(() => expect(patches()).toHaveLength(1));
     expect(patches()[0].body).toEqual({ data: { done: true }, intent: "tick" });
-    fireEvent.press(sheet().getByTestId("flow-toast-undo"));
+    fireEvent.press(ring);
     await waitFor(() => expect(patches()).toHaveLength(2));
     expect(patches()[1].body).toEqual({ data: { done: false }, intent: "tick" });
-    expect(screen.queryByTestId("flow-toast")).toBeNull();
+    expect(screen.queryByTestId("undo-ring")).toBeNull();
   });
 
   test("a tick's whole 44 pt target is inside the sheet's scroll, its ring at the rows' edge as the board has it", () => {
@@ -552,7 +557,7 @@ describe("To-do's month", () => {
     await waitFor(() =>
       expect(sheet().getByTestId("flow-toast")).toHaveTextContent("Check your connection, then try again."),
     );
-    expect(sheet().queryByTestId("flow-toast-undo")).toBeNull();
+    expect(sheet().queryByTestId("undo-ring")).toBeNull();
   });
 
   test("a to-do done in the sheet: its ring in To-do's orange, its title struck through", () => {

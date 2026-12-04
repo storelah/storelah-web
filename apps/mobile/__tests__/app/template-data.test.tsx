@@ -18,6 +18,7 @@ import { TickGlyph } from "@/renderer/tree/icons";
 import { useRowTinted } from "@/store/tinted";
 import { setAppearance } from "@/ui/appearance";
 import { COLORS, LookProvider, lookOf, THEME, ThemeInkProvider } from "@/ui/tokens";
+import { useUndo } from "@/ui/UndoRing";
 import { ActivityIndicator, RefreshControl, StyleSheet, Text } from "react-native";
 
 import { EXPENSES_V2 } from "../../../../packages/shared/test/expenses-v2";
@@ -167,6 +168,7 @@ beforeEach(() => {
   emptied = new Set();
   money = async () => ({ facts });
   useFlowToast.getState().clear();
+  useUndo.setState({ offer: null, told: false });
 });
 
 describe("Data", () => {
@@ -418,10 +420,10 @@ describe("Drawers", () => {
     expect(screen.getByText(/^Deleting it recounts Kept in /)).toBeTruthy();
     await act(async () => fireEvent.press(screen.getByTestId("row-delete")));
     expect(post("/numbers").command.kind).toBe("deleteRow");
-    expect(useFlowToast.getState().message).toBe("Deleted");
+    expect(useFlowToast.getState().message).toBeNull();
     mockApiFetch.mockClear();
     mockApiFetch.mockResolvedValue({ ok: true, changed: true, rows: [] });
-    await act(async () => fireEvent.press(await screen.findByTestId("flow-toast-undo")));
+    await act(async () => fireEvent.press(await screen.findByRole("button", { name: "Undo Deleted" })));
     expect(post("/numbers").command.kind).toBe("restoreRow");
   });
 
@@ -461,14 +463,14 @@ describe("Drawers", () => {
     expect(mockSettings).toHaveBeenCalledWith("plan");
   });
 
-  it("deleting a typed row says so, with an Undo", async () => {
+  it("deleting a typed row offers the undo ring", async () => {
     draw(<Page />);
     fireEvent.press(await screen.findByTestId("table-expenses-row-1"));
     fireEvent.press(await screen.findByTestId("row-preview-edit"));
     expect(await screen.findByLabelText(/^Edit spend/)).toBeTruthy();
     await act(async () => fireEvent.press(screen.getByTestId("row-delete")));
     expect(post("/records/delete")).toEqual({ ids: ["s1"] });
-    await waitFor(() => expect(useFlowToast.getState().message).toBe("Deleted"));
+    await waitFor(() => expect(useUndo.getState().offer?.what).toBe("Deleted"));
   });
 });
 
