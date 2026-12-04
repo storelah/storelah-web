@@ -4,8 +4,11 @@
 // come, the plans as a list (mock prices: nothing can be bought yet, and its note says so), "Upgrade" in the brand (a
 // toast: "Upgrades open soon") and a grey "Not now".
 //
-// One sheet, drawn where it can be seen: over the page by the dock (DockOverlay), or over a preview whose "Edit by voice"
-// was refused (ChangeByVoiceLayer, inside that preview's Modal, where a sheet under it couldn't show).
+// One sheet, the dock's (DockOverlay), and never two Modals at once (as the day sheet steps aside for an entry): from a
+// preview ("Edit by voice", or its refused card's Upgrade) the preview steps aside (RowDrawer reads `usePreviewAside`),
+// the sheet comes a frame after its Modal has gone, and the preview comes back a frame after the sheet's has, so what
+// Upgrade's toast says shows over it.
+import { useEffect, useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { create } from "zustand";
 
@@ -18,11 +21,22 @@ import { FONTS, useThemedStyles, type ThemeLook } from "@/ui/tokens";
 
 import { countWords, moreWhen, usedUpWords, type Usage } from "./quota";
 
-/** Where the sheet is open: by the dock (DOCK_SHEET), or over the preview of the entry a change was aimed at (its id). */
-export const useUpgradeSheet = create<{ at: string | null }>()(() => ({ at: null }));
-export const DOCK_SHEET = "dock";
-export const showUpgrade = (at: string) => useUpgradeSheet.setState({ at });
-const closeUpgrade = () => useUpgradeSheet.setState({ at: null });
+/** Whether the sheet is open, and the entry whose preview stepped aside for it (null when it was opened from the page). */
+export const useUpgradeSheet = create<{ open: boolean; aside: string | null }>()(() => ({ open: false, aside: null }));
+
+/** Opens the sheet; `aside` names the entry whose open preview steps aside for it. */
+export const showUpgrade = (aside: string | null = null) => useUpgradeSheet.setState({ open: true, aside });
+
+/** Closes it; a preview that stepped aside comes back a frame later, once the sheet's Modal has gone. */
+function closeUpgrade() {
+  useUpgradeSheet.setState({ open: false });
+  requestAnimationFrame(() => {
+    if (!useUpgradeSheet.getState().open) useUpgradeSheet.setState({ aside: null });
+  });
+}
+
+/** This entry's preview is stepped aside while the upgrade sheet is up (RowDrawer draws nothing meanwhile). */
+export const usePreviewAside = (recordId: string) => useUpgradeSheet((s) => s.aside === recordId);
 
 /** What Upgrade says while upgrading isn't open. */
 export const UPGRADES_SOON = "Upgrades open soon";
@@ -35,10 +49,19 @@ const plans = (limit: number) => [
   { name: "Pro", allowance: "Unlimited", price: "RM 19.90 a month" },
 ];
 
-/** The sheet where `at` says it is open, for `quota` (this week's Entries); nothing without one. */
-export function UpgradeSheetHost({ at, quota }: { at: string; quota: Usage | null }) {
-  const open = useUpgradeSheet((s) => s.at === at);
-  if (!open || !quota) return null;
+/** The sheet, once open, for `quota` (this week's Entries; nothing without one): a frame later, so a preview's goes first. */
+export function UpgradeSheetHost({ quota }: { quota: Usage | null }) {
+  const open = useUpgradeSheet((s) => s.open);
+  const [shown, setShown] = useState(false);
+  useEffect(() => {
+    if (!open) return;
+    const frame = requestAnimationFrame(() => setShown(true));
+    return () => {
+      cancelAnimationFrame(frame);
+      setShown(false);
+    };
+  }, [open]);
+  if (!open || !shown || !quota) return null;
   return <UpgradeSheet quota={quota} onClose={closeUpgrade} />;
 }
 

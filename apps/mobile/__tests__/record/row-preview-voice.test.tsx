@@ -104,7 +104,7 @@ afterEach(() => {
   jest.useRealTimers();
   mockSession = "ready";
   mockUsage = [];
-  useUpgradeSheet.setState({ at: null });
+  useUpgradeSheet.setState({ open: false, aside: null });
   mockCards = [];
   useDockStore.getState().reset();
   useDockTargetStore.setState({ appId: null, change: null, changing: null });
@@ -185,7 +185,7 @@ describe("the preview's mic", () => {
     expect(screen.getByRole("button", { name: "Edit by voice" })).toBeOnTheScreen();
   });
 
-  it("at the week's Entries limit records nothing: the upgrade sheet opens over the preview (round 88)", () => {
+  it("at the week's Entries limit records nothing: its preview steps aside for the dock's upgrade sheet (round 88)", async () => {
     const resetsAt = new Date(Date.now() + 86_400_000).toISOString();
     mockUsage = [{ quota: "ingest", label: "Entries", used: 200, limit: 200, resetsAt }];
     const error = jest.spyOn(haptic, "error");
@@ -203,10 +203,12 @@ describe("the preview's mic", () => {
     expect(rec.start).not.toHaveBeenCalled();
     expect(useDockStore.getState().phase).toBe("idle");
     expect(useDockTargetStore.getState().change).toBeNull();
-    // Drawn once, by the preview's layer (inside its Modal), never under it by the dock; the sheet says why, no buzz.
-    const layer = screen.getByTestId("row-preview-voice-layer");
-    expect(within(layer).getByTestId("upgrade-sheet")).toBeOnTheScreen();
+    // Its preview is the one that steps aside (RowDrawer reads it); the sheet is the dock's, never inside the preview.
+    expect(useUpgradeSheet.getState()).toEqual({ open: true, aside: "rec-1" });
+    await screen.findByTestId("upgrade-sheet");
+    expect(within(screen.getByTestId("dock-overlay")).getByTestId("upgrade-sheet")).toBeOnTheScreen();
     expect(screen.getAllByTestId("upgrade-sheet")).toHaveLength(1);
+    // The sheet says why: no buzz.
     expect(error).not.toHaveBeenCalled();
   });
 

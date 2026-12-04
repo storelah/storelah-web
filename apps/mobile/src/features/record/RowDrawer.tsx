@@ -32,6 +32,7 @@ import {
 } from "@storelah/shared/templates/spec";
 
 import { ChangeByVoiceLayer, useRecordingChange } from "@/features/capture/ChangeByVoice";
+import { usePreviewAside } from "@/features/capture/UpgradeSheet";
 import { previewWash, useChangeMark } from "@/features/capture/change-wash";
 import { FlowToast, useFlowToast } from "@/features/numbers/FlowToast";
 import {
@@ -356,6 +357,8 @@ function RowSheet({
   const changeMark = useChangeMark(id);
   // Its change being recorded: the veil stands in for the dim, and the voice is drawn over the card (ChangeByVoice.tsx).
   const changing = useRecordingChange(id);
+  // Stepped aside for the upgrade sheet (its "Edit by voice" at the week's limit): no two Modals at once.
+  const aside = usePreviewAside(id);
   const locked = lockedTableOf(col, config?.engine);
   const view = locked ? undefined : data.view;
   const tick = useToggleDone(col, view?.tick, onDone);
@@ -452,6 +455,7 @@ function RowSheet({
     : undefined;
   // The preview floats, a card grown out of the row that was tapped; Edit turns that card into its form in place, fading
   // in (board v93, rounds 47, 48 and 58: no drawer), and while it's edited neither the dimmed page nor a swipe closes it.
+  if (aside) return null;
   return (
     <DrawerShell
       onClose={onClose}

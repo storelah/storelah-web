@@ -128,7 +128,7 @@ afterEach(() => {
   mockCards = [];
   mockUsage = [];
   mockReduceTransparency = false;
-  useUpgradeSheet.setState({ at: null });
+  useUpgradeSheet.setState({ open: false, aside: null });
   useFlowToast.getState().clear();
   useDockStore.getState().reset();
   useHomeStore.setState({ focused: false, shown: null });
@@ -476,6 +476,8 @@ describe("At the week's Entries limit (round 88)", () => {
   const mic = () => (getByGestureTestId("tab-orb") as unknown as { handlers: Handlers }).handlers;
   const down = () => act(() => void (mic().onBegin?.({} as never), jest.advanceTimersByTime(1)));
   const up = () => act(() => void (mic().onFinalize?.({} as never, false), jest.advanceTimersByTime(1)));
+  /** The frame the sheet waits for. */
+  const frame = () => act(() => void jest.advanceTimersByTime(20));
   /** Monday's reset, three days off. */
   const resetsAt = () => new Date(Date.now() + 3 * 86_400_000).toISOString();
   const entries = (used: number, limit = 200): Usage => ({
@@ -495,7 +497,7 @@ describe("At the week's Entries limit (round 88)", () => {
     expect(screen.queryByTestId("upgrade-sheet")).toBeNull();
   });
 
-  it("says so on the mic, and a tap opens the upgrade sheet instead of recording", () => {
+  it("says so on the mic, and a tap opens the upgrade sheet instead of recording", async () => {
     mockUsage = [entries(200)];
     const rec = recorder();
     renderDock(rec);
@@ -504,7 +506,8 @@ describe("At the week's Entries limit (round 88)", () => {
     activate(orb);
     expect(rec.start).not.toHaveBeenCalled();
     expect(useDockStore.getState().phase).toBe("idle");
-    const sheet = screen.getByTestId("upgrade-sheet");
+    // A frame later: a preview, were one open, steps aside first (no two Modals at once).
+    const sheet = await screen.findByTestId("upgrade-sheet");
     expect(within(sheet).getByRole("header", { name: "You've used this week's 200 entries" })).toBeOnTheScreen();
     expect(within(sheet).getByText("More on Monday, or upgrade for more.")).toBeOnTheScreen();
     expect(within(sheet).getByLabelText("Free, 200 a week, Current")).toBeOnTheScreen();
@@ -516,7 +519,7 @@ describe("At the week's Entries limit (round 88)", () => {
     fireEvent.press(within(sheet).getByRole("button", { name: "Not now" }));
     expect(screen.queryByTestId("upgrade-sheet")).toBeNull();
     activate(screen.getByRole("button", { name: QUOTA_FULL_LABEL }));
-    fireEvent.press(screen.getByTestId("upgrade-sheet-upgrade"));
+    fireEvent.press(await screen.findByTestId("upgrade-sheet-upgrade"));
     expect(screen.queryByTestId("upgrade-sheet")).toBeNull();
     expect(useFlowToast.getState().message).toBe(UPGRADES_SOON);
     expect(rec.start).not.toHaveBeenCalled();
@@ -528,6 +531,7 @@ describe("At the week's Entries limit (round 88)", () => {
     const rec = recorder();
     renderDock(rec);
     down();
+    frame();
     expect(rec.start).not.toHaveBeenCalled();
     expect(screen.getByTestId("upgrade-sheet")).toBeOnTheScreen();
     act(() => jest.advanceTimersByTime(MIC_HOLD_MS));
@@ -542,6 +546,7 @@ describe("At the week's Entries limit (round 88)", () => {
     renderDock(null);
     down();
     up();
+    frame();
     expect(screen.queryByTestId("text-capture")).toBeNull();
     expect(screen.getByTestId("upgrade-sheet")).toBeOnTheScreen();
   });
@@ -554,7 +559,7 @@ describe("At the week's Entries limit (round 88)", () => {
     expect(rec.start).toHaveBeenCalledTimes(1);
   });
 
-  it("draws one card for every capture the quota held back, with Upgrade and ×, and only for one refused here and now", () => {
+  it("draws one card for every capture the quota held back, with Upgrade and ×, and only for one refused here and now", async () => {
     mockUsage = [entries(200)];
     const held = (key: string, late = false): CaptureCard => ({
       key,
@@ -572,7 +577,7 @@ describe("At the week's Entries limit (round 88)", () => {
     expect(screen.queryByText("Waiting to send")).toBeNull();
     expect(screen.queryByText(WAITING_NOTE)).toBeNull();
     fireEvent.press(screen.getByTestId("job-card-quota-upgrade"));
-    expect(screen.getByTestId("upgrade-sheet")).toBeOnTheScreen();
+    expect(await screen.findByTestId("upgrade-sheet")).toBeOnTheScreen();
     // × puts away the cards it stands for; their entries stay on the phone for the reset.
     fireEvent.press(screen.getByRole("button", { name: "Dismiss" }));
     expect(mockQueue.dismiss.mock.calls.map(([key]) => key)).toEqual(["a", "b", "c"]);
@@ -691,7 +696,7 @@ describe("In each scheme (Settings › Appearance)", () => {
 
   it.each(["light", "dark"] as const)(
     "draws the upgrade sheet on the page's greys and inks, %s (round 88)",
-    (scheme) => {
+    async (scheme) => {
       act(() => setAppearance(scheme));
       const t = THEME[scheme];
       const resetsAt = new Date(Date.now() + 86_400_000).toISOString();
@@ -700,7 +705,7 @@ describe("In each scheme (Settings › Appearance)", () => {
       activate(screen.getByRole("button", { name: QUOTA_FULL_LABEL }));
       // `.list` on the surface with the line between `.q-plan`s; the name 600 16/22 ink over its allowance 400 14/20
       // ink-3; the price 500 15/20 ink-2, Free's "Current" in ink-3; `.q-note` 13/18 ink-3.
-      const free = screen.getByTestId("upgrade-plan-Free");
+      const free = await screen.findByTestId("upgrade-plan-Free");
       expect(screen.getByTestId("upgrade-plans")).toHaveStyle({
         backgroundColor: t.ink.surface,
         borderRadius: 20,
