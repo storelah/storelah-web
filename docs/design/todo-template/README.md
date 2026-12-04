@@ -151,7 +151,7 @@ phone, on the page with no card of its own.
   Personal headings. A done one is faded and struck through. A to-do with High priority shows a "High" badge (round
   51). A tap on the ring ticks it, with Undo; a tap on the row opens its preview.
 - **An empty day** (round 54): "You're free today" (or "You're free tomorrow", "You're free"; a past day "Nothing was
-  due"), with "Add a to-do", which opens a new to-do on that date.
+  due"), with no button (round 88: the mic adds).
 
 **2. The month** (`tdMonthCard`), on the app page only, on the one calendar spec it shares with Expenses (round 61).
 

@@ -91,13 +91,13 @@ test("on Home it says this pay month, and either chip opens the app page", () =>
   expect(screen.queryByTestId("figures")).toBeNull();
 });
 
-test("the amount opens its figures in a sheet: each with its note, Money in behind the eye, and what a day may take", () => {
+test("the amount opens its figures in a sheet: each with its note, Money in with its eye, and what a day may take", () => {
   draw();
   open();
   expect(screen.getByTestId("figures")).toHaveTextContent(/This November/);
   expect(screen.getByTestId("figures")).toHaveTextContent(/25 Oct – 24 Nov/);
-  expect(screen.getByTestId("key-Money in")).toHaveTextContent(/Salary and additional income/);
-  expect(screen.getByTestId("key-Money in")).not.toHaveTextContent(/3,300/);
+  // Shown until the eye hides it (revision 12, round 87).
+  expect(screen.getByTestId("key-Money in")).toHaveTextContent(/Salary and additional incomeRM 3,300/);
   expect(screen.getByTestId("key-Commitments")).toHaveTextContent(/Leave on their own datesRM 2,030/);
   expect(screen.getByTestId("key-Spent")).toHaveTextContent(/So far this pay monthRM 806/);
   expect(screen.getByTestId("key-Planned savings")).toHaveTextContent(/20% of what's left after commitmentsRM 254/);
@@ -106,14 +106,14 @@ test("the amount opens its figures in a sheet: each with its note, Money in behi
   expect(screen.queryByTestId("tile-Spent a day")).toBeNull();
 });
 
-test("the eye shows Money in, everywhere it's hidden, and hides it again", () => {
+test("the eye hides Money in, everywhere it's shown, and shows it again", () => {
   draw();
   open();
-  fireEvent.press(screen.getByLabelText("Show the amount"));
-  expect(screen.getByTestId("key-Money in")).toHaveTextContent(/RM 3,300/);
-  expect(stateOf("shared:showIncome")).toBe(true);
   fireEvent.press(screen.getByLabelText("Hide the amount"));
   expect(screen.getByTestId("key-Money in")).not.toHaveTextContent(/3,300/);
+  expect(stateOf("shared:showIncome")).toBe(false);
+  fireEvent.press(screen.getByLabelText("Show the amount"));
+  expect(screen.getByTestId("key-Money in")).toHaveTextContent(/RM 3,300/);
 });
 
 test("a pay month passed says what was spent in it, and on average a day", () => {

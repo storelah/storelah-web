@@ -6,7 +6,7 @@ import Svg, { Path } from "react-native-svg";
 import { setAppearance } from "../../src/ui/appearance";
 import { EMPTY_STATE_ART, EMPTY_STATE_SIZE, EmptyState } from "../../src/ui/EmptyState";
 import { Icon } from "../../src/ui/Icon";
-import { COLORS, EMPTY_STATE, RADII, THEME, ThemeInkProvider } from "../../src/ui/tokens";
+import { COLORS, EMPTY_STATE, RADII, SYSTEM_GRAY_3, THEME, ThemeInkProvider } from "../../src/ui/tokens";
 
 const style = (testID: string) => StyleSheet.flatten(screen.getByTestId(testID).props.style);
 const activate = (el: ReturnType<typeof screen.getByRole>) =>
@@ -14,23 +14,31 @@ const activate = (el: ReturnType<typeof screen.getByRole>) =>
 
 afterEach(() => jest.restoreAllMocks());
 
-describe("EmptyState (board v103 .es)", () => {
-  it("draws the art, 72 × 64 on its bottom edge in the ink grey, hidden from assistive tech", () => {
+describe("EmptyState (board v112 .es)", () => {
+  it("draws Phosphor's Tray, Thin, 72 × 64 on its bottom edge in systemGray3, hidden from assistive tech", () => {
     render(<EmptyState title="Nothing added yet" />);
     const art = screen.UNSAFE_getByType(Svg);
     expect(art.props).toMatchObject({
       width: 72,
       height: 64,
-      viewBox: EMPTY_STATE_ART.viewBox,
+      viewBox: "0 0 256 256",
       preserveAspectRatio: "xMidYMax meet",
       accessible: false,
       testID: "empty-state-art",
     });
     const paths = screen.UNSAFE_getAllByType(Path);
-    expect(paths).toHaveLength(EMPTY_STATE_ART.paths.length);
-    for (const p of paths) expect(p.props.fill).toBe(COLORS.ink3);
-    // The tray's duotone fill at a fifth, its outline whole.
-    expect(paths.map((p) => p.props.opacity)).toEqual([0.2, undefined]);
+    expect(paths.map((p) => p.props.d)).toEqual(EMPTY_STATE_ART.paths);
+    // Outlines only, 8 on 256 (2 pt at 64), round ends and joins: Phosphor's raw/thin/tray-thin.svg.
+    for (const p of paths) {
+      expect(p.props).toMatchObject({
+        fill: "none",
+        stroke: SYSTEM_GRAY_3.light,
+        strokeWidth: 8,
+        strokeLinecap: "round",
+        strokeLinejoin: "round",
+      });
+    }
+    expect(EMPTY_STATE.light.art).toBe("#c7c7cc");
   });
 
   it("titles it 600 17/22 in the page's ink, 12 under the art, with no action by default", () => {
@@ -47,58 +55,49 @@ describe("EmptyState (board v103 .es)", () => {
     expect(style("empty-state")).toMatchObject({ alignItems: "center", paddingVertical: 24, paddingHorizontal: 16 });
   });
 
-  // Round 80 (the founder, 1 Dec: "change the add to do to be the default grey button"): the ‹ › arrows' grey, ink words
-  // and an ink "+", never the brand blue.
-  describe("its one action, the app's grey button, in light and dark", () => {
+  // Round 80's grey button; round 88 leaves it only to a search's Clear search, with no "+".
+  describe("its one action, Clear search, the app's grey button, in light and dark", () => {
     afterEach(() => act(() => setAppearance("system")));
 
     it.each(["light", "dark"] as const)(
-      "a 44 pt default grey button (RADII.md corners) with an ink + and words, 16 under the title, in %s",
+      "a 44 pt default grey button (RADII.md corners), its words in the ink, 16 under the title, in %s",
       (scheme) => {
         act(() => setAppearance(scheme));
         const t = THEME[scheme];
         const onPress = jest.fn();
         render(
           <ThemeInkProvider>
-            <EmptyState title="Nothing spent yet" action={{ label: "Add a spend", onPress }} />
+            <EmptyState title="No matches for “taxi”" action={{ label: "Clear search", onPress }} />
           </ThemeInkProvider>,
         );
-        const pill = screen.getByRole("button", { name: "Add a spend" });
+        const pill = screen.getByRole("button", { name: "Clear search" });
         expect(StyleSheet.flatten(pill.props.style)).toMatchObject({
           minHeight: 44,
           marginTop: 16,
-          paddingHorizontal: 20,
-          paddingLeft: 16,
+          paddingHorizontal: EMPTY_STATE_SIZE.action.padX,
           borderRadius: RADII.md,
           backgroundColor: t.ink.surface,
         });
         expect(StyleSheet.flatten(pill.props.style).backgroundColor).not.toBe(COLORS.brand);
-        expect(StyleSheet.flatten(screen.getByText("Add a spend").props.style)).toMatchObject({
+        expect(StyleSheet.flatten(pill.props.style).paddingLeft).toBeUndefined();
+        expect(StyleSheet.flatten(screen.getByText("Clear search").props.style)).toMatchObject({
           fontSize: 16,
           lineHeight: 22,
           color: t.ink.ink,
         });
-        expect(screen.UNSAFE_getByType(Icon).props).toMatchObject({ name: "add", size: 18, color: t.ink.ink });
+        expect(screen.UNSAFE_queryByType(Icon)).toBeNull();
         activate(pill);
         expect(onPress).toHaveBeenCalledTimes(1);
       },
     );
   });
 
-  it("drops the + where the action doesn't add (Clear search), keeping 20 on both sides", () => {
-    render(
-      <EmptyState title="No matches for “taxi”" action={{ label: "Clear search", onPress: jest.fn(), plus: false }} />,
-    );
-    const pill = StyleSheet.flatten(screen.getByRole("button", { name: "Clear search" }).props.style);
-    expect(pill.paddingHorizontal).toBe(EMPTY_STATE_SIZE.action.padX);
-    expect(pill.paddingLeft).toBeUndefined();
-  });
-
+  // Round 87: the same room above and below in a card, a list or a sheet; in the middle of a page of its own.
   it.each([
-    ["list", { paddingTop: 20 }],
-    ["sheet", { paddingTop: 12 }],
-    ["timeline", { alignItems: "flex-start", paddingTop: 4, paddingBottom: 8, paddingHorizontal: 0 }],
-  ] as const)("sits in a %s with its own padding", (place, expected) => {
+    ["block", { paddingVertical: 24, paddingHorizontal: 16 }],
+    ["alone", { flexGrow: 1, justifyContent: "center", paddingVertical: 24 }],
+    ["timeline", { alignItems: "flex-start", paddingTop: 4, paddingBottom: 4, paddingHorizontal: 0 }],
+  ] as const)("sits %s with its own room", (place, expected) => {
     render(<EmptyState title="Nothing" place={place} testID="es" />);
     expect(style("es")).toMatchObject(expected);
   });
@@ -108,11 +107,11 @@ describe("EmptyState (board v103 .es)", () => {
     expect(style("empty-state-title").textAlign).toBe("left");
   });
 
-  it("takes the dark page's greys in dark mode", () => {
+  it("takes systemGray3's dark and the dark page's ink in dark mode", () => {
     jest.spyOn(ReactNative, "useColorScheme").mockReturnValue("dark");
     render(<EmptyState title="Nothing added yet" />);
-    for (const p of screen.UNSAFE_getAllByType(Path)) expect(p.props.fill).toBe(EMPTY_STATE.dark.art);
+    for (const p of screen.UNSAFE_getAllByType(Path)) expect(p.props.stroke).toBe(EMPTY_STATE.dark.art);
     expect(style("empty-state-title").color).toBe(EMPTY_STATE.dark.title);
-    expect(EMPTY_STATE.dark).toEqual({ art: "#7d7d87", title: "#f4f4f5" });
+    expect(EMPTY_STATE.dark).toEqual({ art: "#48484a", title: "#f4f4f5" });
   });
 });
