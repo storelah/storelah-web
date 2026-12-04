@@ -169,8 +169,15 @@ poster opens its app, and the Messages sheet is gone.
 - **Charts and heatmaps use the app's own colours** (round 64: Expenses' Heatmap `#90e0ef` / `#00b4d8` / `#0077b6`,
   dark `#003459` / `#00587a` / `#0077b6`; each step's date 4.5:1 or more), never Storelah blue.
 - **Every amount shows its currency** (round 64), the one picked in setup ("RM" by default). No conversion.
-- **Swipe rows:** a reminder card swipes left for Later and Done, with Undo (decided 30 Nov; the app's existing swipe
-  row, not drawn on the board).
+- **Swipe rows** (board v113, round 88): a Today reminder card (and a coming to-do) swipes left to one Done, 76 px
+  wide, radius 16, `--ink` with `--bg` words, resting open at 84 px; past 40% of the card's width (or Done tapped) the
+  card slides out (220 ms), the list closes up (180 ms) and it is done. No Later.
+- **Undo is the undo ring** (board v113, round 88): every Undo in the app, never a toast's button. A 44 px round button
+  16 px from the left, its middle level with the dock's (16 px above the safe area where there is no dock: a sheet,
+  Data's bar), on the dock's glass, Lucide's undo-2 (20 px, 1.75) in `--ink`, a 2.5 px `--ink` ring filling clockwise
+  from 12 over the undo window (4 s), then fading out (200 ms). Named "Undo <what>"; a screen reader hears "<what>. Undo
+  available."; a newer Undo replaces it. Under Reduce Motion the ring is drawn whole and nothing fades. A toast carries
+  no action.
 - **Recently added's search** (board v92, rounds 69 and 70): a 36 px round button ends the heading row (`--surface`, a
   20 px magnifier at 1.25 in ink; an ink disc with a page-colour icon while open, 44 px target). It drops a search
   field under the heading (200 ms height and fade; at once under Reduce Motion): 44 tall, 12 corners, `--surface`,
