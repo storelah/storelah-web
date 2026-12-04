@@ -3,8 +3,8 @@
 // over the daily plan or dotted in Activity, its key, the date marks, and a tap on a day opening its sheet (money in
 // over "Total salary", the commitments, every thing bought over "Total spent"), which steps aside for an entry's
 // preview and comes back; To-do's month as "November", shaded by what's left with its key, and its day sheet in time
-// order with its empty words and "Add a to-do", a tick there saying Done (or why not) over the sheet; the week's name
-// alone.
+// order with its empty words (nothing to add from them, round 88), a tick there saying Done (or why not) over the sheet;
+// the week's name alone.
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react-native";
 import { StyleSheet, type ViewStyle } from "react-native";
 
@@ -316,13 +316,10 @@ describe("Expenses' calendar", () => {
     fireEvent.press(day("2026-11-15"));
     expect(within(screen.getByTestId("exp-day-sheet")).getByText("Today")).toBeTruthy();
     expect(screen.getByTestId("day-nothing-title")).toHaveTextContent("Nothing spent yet");
-    expect(screen.getByTestId("day-nothing-action")).toHaveTextContent("Add a spend");
-    fireEvent.press(screen.getByTestId("day-nothing-action"));
-    act(() => jest.runOnlyPendingTimers());
-    await waitFor(() =>
-      expect(screen.getByTestId("entry-drawer-stub")).toHaveTextContent('expenses add {"date":"2026-11-15"}'),
-    );
-    fireEvent.press(screen.getByTestId("entry-drawer-stub"));
+    expect(screen.queryByTestId("day-nothing-action")).toBeNull();
+    // 24 above and below, as in any card or list (round 87).
+    expect(StyleSheet.flatten(screen.getByTestId("day-nothing").props.style)).toMatchObject({ paddingVertical: 24 });
+    expect(StyleSheet.flatten(screen.getByTestId("day-nothing").props.style).paddingTop).toBeUndefined();
     fireEvent.press(screen.getByTestId("exp-day-sheet-close"));
     fireEvent.press(day("2026-11-20"));
     expect(screen.queryByTestId("day-nothing")).toBeNull();
@@ -573,19 +570,12 @@ describe("To-do's month", () => {
     });
   });
 
-  test("a free day says so: today, a day ahead with Add a to-do on that date, a past day with nothing more", async () => {
+  test("a free day says so, a day ahead and a past day alike, with nothing to add (round 88)", () => {
     const { client } = drawTodo(MONTH_CARD);
     act(() => client.setQueryData(qk.app(SLUG), { collections: [{ ...WORK, recordCount: 4 }, wire("personal")] }));
     fireEvent.press(date("2026-11-25"));
     expect(within(screen.getByTestId("todo-day-sheet")).getByText("You're free")).toBeTruthy();
-    fireEvent.press(screen.getByTestId("todo-day-free-action"));
-    act(() => jest.runOnlyPendingTimers());
-    await waitFor(() =>
-      expect(screen.getByTestId("entry-drawer-stub")).toHaveTextContent('work add {"date":"2026-11-25"}'),
-    );
-    expect(screen.queryByTestId("todo-day-sheet")).toBeNull();
-    fireEvent.press(screen.getByTestId("entry-drawer-stub"));
-    expect(screen.getByTestId("todo-day-sheet")).toBeTruthy();
+    expect(screen.queryByTestId("todo-day-free-action")).toBeNull();
     fireEvent.press(screen.getByTestId("todo-day-sheet-close"));
     fireEvent.press(date("2026-11-02"));
     expect(within(screen.getByTestId("todo-day-sheet")).getByText("Nothing was due")).toBeTruthy();
@@ -594,7 +584,7 @@ describe("To-do's month", () => {
 });
 
 describe("To-do with no to-dos at all", () => {
-  test("every day says No to-dos yet (round 75b), with Add a to-do from today on", () => {
+  test("every day says No to-dos yet (round 75b), with nothing to add (round 88)", () => {
     const { client } = drawTodo(MONTH_CARD);
     act(() =>
       client.setQueryData(qk.app(SLUG), {
@@ -606,7 +596,7 @@ describe("To-do with no to-dos at all", () => {
     );
     fireEvent.press(date("2026-11-25"));
     expect(screen.getByTestId("todo-day-free-title")).toHaveTextContent("No to-dos yet");
-    expect(screen.getByTestId("todo-day-free-action")).toHaveTextContent("Add a to-do");
+    expect(screen.queryByTestId("todo-day-free-action")).toBeNull();
     fireEvent.press(screen.getByTestId("todo-day-sheet-close"));
     fireEvent.press(date("2026-11-02"));
     expect(screen.getByTestId("todo-day-free-title")).toHaveTextContent("No to-dos yet");

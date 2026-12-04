@@ -125,7 +125,9 @@ draws them since #155, Expenses revision 11:
    which read **Cancel** and a blue **Done** while editing in place. Recording, Edit by voice turns blue and reads
    "Send".
 6. **Notifications' dates** follow the founder's reference (round 81): the weekday small and grey over the date in
-   bold, the day in focus on an ink tile, a 1 px line that ends on a small dot (round 83).
+   bold, a 1 px line that ends on a small dot (round 83). The day in focus sits on a white tile with a soft shadow, in
+   dark mode too, its number in ink; today's weekday is red `#dc2626` and 600, a picked later day's grey (round 87,
+   after Apple Calendar's icon).
 7. **The app badge** is Radix's size 2 (24 tall, 4 corners) everywhere, and leads Recently added's second line (round
    83). **The dock** is drawn as the phone draws it, its mic in the dock's ink.
 
@@ -272,8 +274,9 @@ status bar.
     above.
 - **Pick a day** (`SHEETS["n-date"]`): a calendar sheet; a date picked becomes the day in focus and the list scrolls to
   it.
-- **Empty states:** "No reminders yet today" (Today), "Nothing coming up" (Coming up), "Nothing planned" (a picked day
-  with nothing on it).
+- **Empty states:** "No reminders today" (Today), "Nothing coming up" (Coming up), each in the middle of the room
+  between the filter and the dock (round 87), "Nothing on Tue 2 Dec" (a picked day with nothing on it). No buttons
+  (round 88: the mic adds).
 - Every template adds its reminders here through the registry (`notify` in its spec).
 
 ### The app page's header

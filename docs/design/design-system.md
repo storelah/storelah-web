@@ -161,13 +161,22 @@ poster opens its app, and the Messages sheet is gone.
 - **The timeline spec** (Notifications, board v110 rounds 81 and 83): a 44 px date rail, 14 px to the cards. Per date,
   its weekday in title case ("Mon", 500 13/16, `--ink-3`) over its number (700 20/24, -0.3 tracking, `--ink`), left
   aligned in itself and centred in the rail, 6/8 px in; the day in focus (today on Today, the picked day on Coming up)
-  on a tile of `--ink` with radius 10 and both in `--bg`. No circle, no blue. A 1 px line (`--line`; dark
+  on a white tile with radius 10 and round 70's soft shadow (0 1 2 and 0 2 8 of rgba(17,17,26,.08/.10)), white in dark
+  mode too, its number `#0a0a0a`; today's weekday `#dc2626` 600, a picked later day's `#6b6b73` (round 87). No circle,
+  no blue. A 1 px line (`--line`; dark
   `--line-strong`) down the rail's middle from 8 px under a date to 8 px over the next date; where it stops (the last
   date, or before a month row) it ends on a 5 px `--line-strong` dot. A date with nothing on it draws neither. Cards
   `--surface`, radius 16, padding 16, 8 px apart, 24 px between dates.
 - **Totals:** a total row starts with its 6 px coloured dot, 8 px before the words ("● Total spent").
-- **Charts and heatmaps use the app's own colours** (round 64: Expenses' Heatmap `#90e0ef` / `#00b4d8` / `#0077b6`,
-  dark `#003459` / `#00587a` / `#0077b6`; each step's date 4.5:1 or more), never Storelah blue.
+- **Charts and heatmaps use the app's own colours** (Expenses' Heatmap, rounds 85 and 87: `#caf0f8` / `#90e0ef` /
+  Spending breakdown's navy `#03045e` / over plan `#dc2626`, dark `#90e0ef` / `#00b4d8` / `#0077b6` / `#dc2626`; each
+  step's date 4.5:1 or more; Salary breakdown's Already spent the same navy, dark `#90e0ef`), never Storelah blue.
+- **One empty state** (`EmptyState`, board v112 rounds 87 and 88): Phosphor's Tray at its Thin weight in a 72 × 64 box
+  on its bottom edge, in Apple's systemGray3 (`#c7c7cc`, dark `#48484a`), the same on every screen; its title 12 under
+  it, 600 17/22 in ink. 24 above and below in a card, a list or a sheet; 4 above and below, left, in Notifications'
+  card column; on a page of its own (Notifications with nothing to show, an empty table on Data) in the middle of the
+  room between what is above it and the dock or the search bar. No button to fill anything in (the mic adds); a search
+  with no matches keeps Clear search, the default grey button.
 - **Every amount shows its currency** (round 64), the one picked in setup ("RM" by default). No conversion.
 - **Swipe rows:** a reminder card swipes left for Later and Done, with Undo (decided 30 Nov; the app's existing swipe
   row, not drawn on the board).

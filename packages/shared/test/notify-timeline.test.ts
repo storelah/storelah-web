@@ -390,7 +390,7 @@ describe("the app filter and the empty words", () => {
   });
 
   test("says what's empty in the board's words: a picked day by its weekday, day and short month", () => {
-    assert.deepEqual(TIMELINE_EMPTY, { today: "No reminders today", up: "Nothing coming up", add: "Add a to-do" });
+    assert.deepEqual(TIMELINE_EMPTY, { today: "No reminders today", up: "Nothing coming up" });
     assert.equal(nothingOn("2026-12-01"), "Nothing on Tue 1 Dec");
     assert.equal(nothingOn("2026-11-16"), "Nothing on Mon 16 Nov");
   });

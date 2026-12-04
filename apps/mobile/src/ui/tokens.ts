@@ -1033,13 +1033,25 @@ export function useDateMark(): DateMark {
 /**
  * Notifications' date rail (board v110, rounds 81 and 83): which of the page's line tokens it takes. The 1 pt line down
  * the rail's middle is the line (dark: the strong line, as the board's dark rail is), and the 5 pt dot it ends on the
- * strong line. The day in focus sits on a tile of the ink with its words in the page's colour (SHELF's `ink` and
- * `page`), so it has no colour of its own.
+ * strong line.
  */
 export const TIMELINE_RAIL: Schemed<{ line: InkToken; end: InkToken }> = {
   light: { line: "line", end: "lineStrong" },
   dark: { line: "lineStrong", end: "lineStrong" },
 };
+
+/**
+ * The rail's day in focus (board v112 round 87 `.n-node:is(.now, .on)`, after Apple Calendar's icon; founder: "white bg,
+ * red text above"): a white tile on round 70's soft shadow, white in dark mode too, with its number in the light page's
+ * ink; today's weekday red (#dc2626, 4.83:1 on the white) and Semibold, a picked later day's the light page's grey.
+ */
+export const TIMELINE_FOCUS = {
+  tile: "#ffffff",
+  shadow: "0 1px 2px rgba(17, 17, 26, 0.08), 0 2px 8px rgba(17, 17, 26, 0.1)",
+  num: SHELF_LIGHT.ink,
+  weekday: SHELF_LIGHT.ink3,
+  today: COLORS.bad,
+} as const;
 
 /** A spent day's number and a day's dot on Notifications' Pick a day (`--ink-3i`, the board's v88 `.n-cal`). */
 export const DAY_FAINT: Schemed<string> = { light: "#8b8b94", dark: "#7d7d87" };
@@ -1424,13 +1436,16 @@ export const YELLOW_9 = "#ffe629";
 /** White on the brand blue (board `--on-brand`), in both themes: the brand marks. */
 export const ON_BRAND = "#ffffff";
 
+/** Apple's systemGray3 (HIG Color, iOS), light and dark: lighter than any words' grey, for a picture that says nothing. */
+export const SYSTEM_GRAY_3: Schemed<string> = { light: "#c7c7cc", dark: "#48484a" };
+
 /**
- * The one empty state (ui/EmptyState.tsx, board v103 `.es`): the art in the ink grey (`--ink-3i`, the same grey as
- * DAY_FAINT), the title in the page's ink.
+ * The one empty state (ui/EmptyState.tsx, board v112 `.es`): the art in systemGray3 (round 87 `--es-art`, founder:
+ * "lighter grey consistently for all the empty placeholders"), the title in the page's ink.
  */
 export const EMPTY_STATE: Schemed<{ art: string; title: string }> = {
-  light: { art: DAY_FAINT.light, title: SHELF_LIGHT.ink },
-  dark: { art: DAY_FAINT.dark, title: SHELF_DARK.ink },
+  light: { art: SYSTEM_GRAY_3.light, title: SHELF_LIGHT.ink },
+  dark: { art: SYSTEM_GRAY_3.dark, title: SHELF_DARK.ink },
 };
 
 /**

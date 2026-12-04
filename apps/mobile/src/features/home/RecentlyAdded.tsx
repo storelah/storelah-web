@@ -590,12 +590,11 @@ export function RecentlyAdded({ endSeq = 0 }: RecentlyAddedProps) {
       ) : searching ? (
         <EmptyState
           title={noMatchesFor(searched)}
-          action={{ label: "Clear search", onPress: clearSearch, plus: false }}
-          place="list"
+          action={{ label: "Clear search", onPress: clearSearch }}
           testID="home-recent-no-results"
         />
       ) : (
-        <EmptyState title={NOTHING_YET} place="list" testID="home-recent-none" />
+        <EmptyState title={NOTHING_YET} testID="home-recent-none" />
       )}
       {preview && bundle.data ? (
         <LookProvider look={lookOf(bundle.data.app.templateSlug)}>

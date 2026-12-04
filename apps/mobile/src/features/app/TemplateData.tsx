@@ -5,9 +5,9 @@
 // on the server. All of it is fed by `collections[].data`.
 //
 // Board v103: the search field has 12 corners (round 54), the "+" and the pencil are a 52 pt rounded square (16
-// corners, a 24 pt mark at 1.5). A table with no rows is the one empty state in its role's words (./data-empty.ts),
-// its add pill opening the add drawer straight away; a search that finds nothing says so with Clear search. While
-// rows are read, three skeleton rows, never a spinner.
+// corners, a 24 pt mark at 1.5). A table with no rows is the one empty state in its role's words (./data-empty.ts), with
+// nothing to add from it (round 88), in the middle of the room between the table's head and the bar (round 87); a search
+// that finds nothing says so with Clear search. While rows are read, three skeleton rows, never a spinner.
 import { BlurView } from "expo-blur";
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { RefreshControl, ScrollView, StyleSheet, TextInput, View } from "react-native";
@@ -294,21 +294,14 @@ function Table({
   const { bottom } = useSafeAreaInsets();
   const barHeight = BAR + Math.max(bottom, 34);
   const hasForm = !!data.add;
-  const words = dataEmpty(bundle.app.config, col, data);
-  const empty = typed ? (
+  const failed = !!base.error && !base.data;
+  // The empty state alone under the table's head: the list grows to the bar, and it stands in the middle of that room.
+  const alone = !failed && !reader.isPending && shown.length === 0;
+  const empty = (
     <EmptyState
-      title={noMatchesFor(query)}
-      action={{ label: "Clear search", onPress: () => setQuery(""), plus: false }}
-      testID={`table-${col.key}-empty`}
-    />
-  ) : (
-    <EmptyState
-      title={words.title}
-      action={
-        words.action && canEdit && hasForm && !locked
-          ? { label: words.action, onPress: () => setDrawer({ kind: "add" }) }
-          : undefined
-      }
+      title={typed ? noMatchesFor(query) : dataEmpty(bundle.app.config, col)}
+      action={typed ? { label: "Clear search", onPress: () => setQuery("") } : undefined}
+      place="alone"
       testID={`table-${col.key}-empty`}
     />
   );
@@ -322,7 +315,10 @@ function Table({
         keyboardDismissMode="on-drag"
         keyboardShouldPersistTaps="handled"
         scrollIndicatorInsets={{ top: topInset, bottom: barHeight }}
-        contentContainerStyle={{ paddingTop: topInset, paddingBottom: barHeight + 16 }}
+        contentContainerStyle={[
+          { paddingTop: topInset, paddingBottom: alone ? barHeight : barHeight + 16 },
+          alone ? styles.grow : null,
+        ]}
         refreshControl={
           <RefreshControl
             refreshing={refreshing}
@@ -338,7 +334,7 @@ function Table({
           {head}
           {tabs}
         </View>
-        {base.error && !base.data ? (
+        {failed ? (
           <View style={styles.page}>
             <Banner
               tone="bad"
@@ -481,6 +477,7 @@ export function TemplateData({
 }
 
 const styles = StyleSheet.create({
+  grow: { flexGrow: 1 },
   page: { paddingHorizontal: 16, gap: 16 },
   tabs: { marginHorizontal: -16, marginBottom: 8, borderBottomWidth: 1 },
   tabRow: { gap: 16, paddingHorizontal: 16 },

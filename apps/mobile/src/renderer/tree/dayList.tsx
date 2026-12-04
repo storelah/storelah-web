@@ -164,7 +164,7 @@ function DayList({ node }: BlockProps) {
         <View style={bare ? null : styles.body} testID={`${node.id}-list`}>
           {!rows.length ? (
             bare && node.free ? (
-              <FreeDay node={node} day={day} leave={now} />
+              <FreeDay node={node} day={day} />
             ) : (
               <Nothing text={String(node.empty)} />
             )
@@ -199,9 +199,6 @@ function DayList({ node }: BlockProps) {
     </View>
   );
 }
-
-/** Under the strip there's no sheet to step aside from: the add form opens at once. */
-const now = (go: () => void) => go();
 
 /** A day or a set with nothing in it, as the empty state with no action (board round 75b: "Nothing overdue"). */
 function Nothing({ text }: { text: string }) {
