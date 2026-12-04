@@ -22,7 +22,7 @@ import { dueSaid } from "@storelah/shared/render/due-sentence";
 import { useAppBundle } from "@/lib/api/queries/apps";
 import { useGlance, useGlanceOpen } from "@/renderer/glance";
 import { Text } from "@/ui/Text";
-import { useTheme, useThemedStyles, type ThemeLook } from "@/ui/tokens";
+import { useShelfInk, useTheme, useThemedStyles, type ThemeLook } from "@/ui/tokens";
 
 import { useBound, useTree, type BlockProps } from "./bind";
 import { setLeft, setsIn, useForgetKept, useKept, useSetShown, type SetSpec } from "./sets";
@@ -51,6 +51,7 @@ function DueSummary({ node, home }: BlockProps & { home: boolean }) {
   const scope = useBound(node);
   const { config, componentId, slug } = useTree();
   const tone = useToneColor();
+  const lateInk = useShelfInk().lateInk;
   const t = useTheme();
   const themed = useThemedStyles(makeThemed);
   const scroll = useContext(TreeScrollContext);
@@ -110,7 +111,8 @@ function DueSummary({ node, home }: BlockProps & { home: boolean }) {
   const stop = typeof node.stop === "string" ? node.stop : "";
   const parts = counted.flatMap(({ set, left }, i) => {
     const on = shown === set.key;
-    const ink = tone(set.tone);
+    // "Overdue" in words is one red everywhere, the late ink (`--c-over-ink`, round 58), not the fills' red.
+    const ink = set.tone === "over" ? lateInk : tone(set.tone);
     const none = set.none ?? String(node.none);
     const words = `${left || none} ${set.word}${set.noun === false ? "" : ` ${left === 1 ? String(node.item) : String(node.items)}`}`;
     // The last count keeps its full stop, so it never wraps alone (`.tdend`).

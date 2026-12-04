@@ -737,6 +737,19 @@ describe("in light and dark (Settings › Appearance)", () => {
     expect(screen.getByTestId("tile-2026-11-14")).toHaveStyle({ backgroundColor: t.ink.bg });
     expect(screen.getByTestId("summary-overdue")).toHaveStyle({ backgroundColor: t.ink.surface });
     expect(within(screen.getByTestId("summary")).getByText("You have")).toHaveStyle({ color: t.ink.ink });
+    // The board's size and weight (`.tdsum`, `#display p.tdsum`): 22/30, the words Regular, the counts SemiBold; Overdue's
+    // count in the late red (`--c-over-ink`, round 58: #b22020 light, #f87171 dark), a count to come in the app's ink.
+    const type = { fontSize: 22, lineHeight: 30, letterSpacing: -0.3 };
+    expect(within(screen.getByTestId("summary")).getByText("You have")).toHaveStyle({
+      ...type,
+      fontFamily: FONTS.regular,
+    });
+    expect(screen.getByText("1 overdue item")).toHaveStyle({
+      ...type,
+      fontFamily: FONTS.semibold,
+      color: SHELF[scheme].lateInk,
+    });
+    expect(screen.getByText("4 due today")).toHaveStyle({ ...type, fontFamily: FONTS.semibold, color: look.accentInk });
     fireEvent.press(screen.getByTestId("tile-2026-11-13"));
     const retro = idOf("Sprint retro");
     expect(screen.getByTestId(`todo-${retro}-tick`)).toHaveStyle({ backgroundColor: look.accent });
