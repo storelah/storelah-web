@@ -1,9 +1,10 @@
 // `dueSummary` and `dueSentence`: one sentence over the week (`poc.html` tdSummary, `.tdsum`), plain on the page. Each
 // count is a soft button in its set's colour (overdue red, the others the app's) that shows its set in the week's fold,
 // pressed while it shows, and brings the week's top to just under the bar; the same button again goes back to the day.
-// The words and buttons wrap as one row, 6 pt apart across and down, so a button that wraps starts at the text's left
-// edge, in the sentence's type (sentence.tsx SENTENCE_WORDS: the design system's Heading, round 89). The numbers follow
-// every tick: each read's count less the rows ticked since.
+// The words and buttons wrap as one row, 6 pt apart across and down, each button with "You have" or "and" before it as
+// one unit (sentence.tsx Phrase), so a phrase that wraps starts at the text's left edge, in the sentence's type
+// (sentence.tsx SENTENCE_WORDS: the design system's Heading, round 89). The numbers follow every tick: each read's
+// count less the rows ticked since.
 //
 // Which sets it says is the shared rule (render/due-sentence.ts dueSaid). Revision 2's `dueSummary` says each set with
 // any left: "You have 1 overdue item and 16 upcoming items", on the app page only. v69's `dueSentence` says what's
@@ -30,7 +31,7 @@ import { setLeft, setsIn, useForgetKept, useKept, useSetShown, type SetSpec } fr
 import { useToneColor } from "./look";
 import { TreeScrollContext } from "./scroll";
 import { handOff, stateKey } from "./store";
-import { Chip, SENTENCE_PLAIN } from "./sentence";
+import { Chip, Phrase, SENTENCE_PLAIN } from "./sentence";
 import { useAnyRows } from "./todo";
 
 /** The summary's own space: 4 above and below it, and the week card 20 under it (`.tdsum`, `.abody`'s gap). */
@@ -110,41 +111,36 @@ function DueSummary({ node, home }: BlockProps & { home: boolean }) {
 
   const counted = said.said.flatMap((key) => sets.get(key) ?? []);
   const stop = typeof node.stop === "string" ? node.stop : "";
-  const parts = counted.flatMap(({ set, left }, i) => {
+  const parts = counted.map(({ set, left }, i) => {
     const on = shown === set.key;
     // "Overdue" in words is one red everywhere, the late ink (`--c-over-ink`, round 58), not the fills' red.
     const ink = set.tone === "over" ? lateInk : tone(set.tone);
     const none = set.none ?? String(node.none);
     const words = `${left || none} ${set.word}${set.noun === false ? "" : ` ${left === 1 ? String(node.item) : String(node.items)}`}`;
-    // The last count keeps its full stop, so it never wraps alone (`.tdend`).
-    const ended = (
-      <Chip
-        key={set.key}
-        words={words}
-        fill={t.ink.surface}
-        ink={ink}
-        marked={on}
-        stop={stop && i === counted.length - 1 ? stop : undefined}
-        hint={
-          home
-            ? `Opens them in ${bundle?.app?.name ?? "the app"}`
-            : on
-              ? "Shows the day again"
-              : "Shows them in the week"
-        }
-        selected={on}
-        onPress={() => pick(set)}
-        testID={`${node.id}-${set.key}`}
-      />
+    // The last count keeps its full stop, so it never wraps alone (`.tdend`); each count wraps with the words before it,
+    // "You have" or "and", as one (Phrase).
+    return (
+      <Phrase key={set.key} testID={`${node.id}-phrase`}>
+        <Text style={[styles.words, styles.lead, themed.ink]}>{String(i === 0 ? node.lead : node.and)}</Text>
+        <Chip
+          words={words}
+          fill={t.ink.surface}
+          ink={ink}
+          marked={on}
+          stop={stop && i === counted.length - 1 ? stop : undefined}
+          hint={
+            home
+              ? `Opens them in ${bundle?.app?.name ?? "the app"}`
+              : on
+                ? "Shows the day again"
+                : "Shows them in the week"
+          }
+          selected={on}
+          onPress={() => pick(set)}
+          testID={`${node.id}-${set.key}`}
+        />
+      </Phrase>
     );
-    return i === 0
-      ? [ended]
-      : [
-          <Text key={`and-${set.key}`} style={[styles.words, themed.ink]}>
-            {String(node.and)}
-          </Text>,
-          ended,
-        ];
   });
 
   return (
@@ -155,7 +151,6 @@ function DueSummary({ node, home }: BlockProps & { home: boolean }) {
       }}
       testID={node.id}
     >
-      {counted.length ? <Text style={[styles.words, themed.ink]}>{String(node.lead)}</Text> : null}
       {parts}
       {said.caughtUp && typeof node.caughtUp === "string" ? (
         <Text style={[styles.words, { color: tone("good") }]} testID={`${node.id}-caught-up`}>
@@ -177,6 +172,8 @@ const styles = StyleSheet.create({
   },
   // Board v93 (`#display p.tdsum`): the words Regular, the counts SemiBold on the soft grey, the picked one underlined.
   words: SENTENCE_PLAIN,
+  // "You have" or "and" wraps within its phrase only when it can't share a line with its count.
+  lead: { flexShrink: 1 },
 });
 
 // Colour only, one set per scheme (useThemedStyles): the sentence's words in the page's ink.

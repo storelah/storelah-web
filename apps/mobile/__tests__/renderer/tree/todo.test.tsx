@@ -116,6 +116,16 @@ describe("the summary", () => {
     expect(screen.getByTestId("summary-overdue").props.accessibilityState).toEqual({ selected: false });
     expect(sentence.getByText("1 overdue item")).toBeTruthy();
     expect(sentence.getByText("4 due today")).toBeTruthy();
+    // Each count wraps with "You have" or "and" before it as one unit, never alone on a line (board v114).
+    const phrases = screen.getAllByTestId("summary-phrase");
+    expect(phrases.map((p) => p.props.children.length)).toEqual([2, 2]);
+    expect(phrases[0]).toHaveTextContent("You have1 overdue item");
+    expect(phrases[1]).toHaveTextContent("and4 due today");
+    for (const p of phrases) {
+      expect(p).toHaveStyle({ flexDirection: "row", gap: 6 });
+      expect(StyleSheet.flatten(p.props.style).flexWrap).toBeUndefined();
+    }
+    expect(screen.getByTestId("summary")).toHaveStyle({ flexWrap: "wrap" });
     expect(sentence.queryByText(".")).toBeNull();
     expect(sentence.queryByText(/upcoming/)).toBeNull();
     expect(sentence.queryByText(/caught up/)).toBeNull();
