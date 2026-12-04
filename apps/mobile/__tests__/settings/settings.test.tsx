@@ -464,7 +464,7 @@ describe("Sign out", () => {
     kv.set("storelah:onboarded", true);
     useLogsVisit.setState({ lastVisit: "2026-10-01T00:00:00.000Z" });
     kv.set("storelah:buildModel", "qwen3.8-flash");
-    useUpNextHidden.getState().hide("todo:call", 30);
+    useUpNextHidden.getState().clearToday("todo:call");
 
     await act(async () => {
       await expect(signOut(client)).resolves.toBe(true);

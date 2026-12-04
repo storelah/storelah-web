@@ -433,7 +433,7 @@ describe("Home's head: the wordmark, the profile button and the reminders line",
     renderPage([OVERDUE], { money: false });
     await waitFor(() => expect(screen.getByTestId("home-reminders-count")).toHaveTextContent("1 new reminder"));
     expect(screen.getByTestId("home-reminders-count")).not.toHaveTextContent("reminders");
-    useUpNextHidden.getState().hide(OVERDUE_KEY, 60);
+    useUpNextHidden.getState().clearToday(OVERDUE_KEY);
     await waitFor(() => expect(screen.getByTestId("home-reminders-count")).toHaveTextContent("All caught up"));
     const line = screen.getByTestId("home-reminders-line");
     expect(line).toHaveTextContent(/^All caught up$/);
