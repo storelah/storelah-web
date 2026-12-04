@@ -26,6 +26,7 @@ import {
 import { donePatch, flagItem, flagRule, undonePatch } from "@storelah/shared/records/mark-done";
 
 import { useFlowToast } from "@/features/numbers/FlowToast";
+import { useUndo } from "@/features/shell/UndoRing";
 import { failureText } from "@/lib/api/client";
 import { useApps } from "@/lib/api/queries/apps";
 import { farRows, markNearest, useHomeNow, type ListRule } from "@/lib/api/queries/home";
@@ -34,7 +35,6 @@ import { useMoneyFactsOf } from "@/lib/api/queries/money";
 import { usePendingTicks, useUpdateRecord } from "@/lib/api/queries/records";
 import { useUpNextHidden } from "@/store/up-next";
 import { haptic } from "@/ui/haptics";
-import { useUndo } from "@/ui/UndoRing";
 
 type App = ResponseOf<"apps">["apps"][number];
 const NO_APPS: App[] = [];

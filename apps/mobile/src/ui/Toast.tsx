@@ -2,9 +2,9 @@
 // asking u to put colours or icons"), Sonner's default toast (emilkowalski/sonner `src/styles.css`, the shadcn toast):
 // a card on the page's raised surface (TOAST: white in light, `--surface-2` in dark) with a 1 pt hairline and a soft
 // shadow, 12 corners, 12 above and below and 16 at the sides; the message, 500 15/20 in ink. No blue words, no icons
-// and no action: since round 88 an Undo is the undo ring (ui/UndoRing.tsx). As wide as the screen less its 16 pt
-// gutters, 360 at most, centred in its box. It fades in and out and never takes a touch. FlowToast (features/numbers)
-// is the app's toast ("Saved to …", "Not saved"); QuietToast is a quiet one in a box of its own.
+// and no action: since round 88 an Undo is the undo ring (features/shell/UndoRing.tsx). As wide as the screen less its
+// 16 pt gutters, 360 at most, centred in its box. It fades in and out and never takes a touch. FlowToast
+// (features/numbers) is the app's toast ("Saved to …", "Not saved"); QuietToast is a quiet one in a box of its own.
 import { useEffect } from "react";
 import { AccessibilityInfo, StyleSheet, useWindowDimensions, type StyleProp, type ViewStyle } from "react-native";
 import Animated from "react-native-reanimated";

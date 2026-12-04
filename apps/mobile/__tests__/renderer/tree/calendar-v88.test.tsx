@@ -18,6 +18,7 @@ import { MONTH_CARD, TO_DO_SPEC, WEEK_CARD } from "@storelah/shared/templates/to
 import { limSample, TO_DO_TODAY } from "@storelah/shared/templates/todo-sample";
 
 import { useFlowToast } from "@/features/numbers/FlowToast";
+import { useUndo } from "@/features/shell/UndoRing";
 import { qk } from "@/lib/api/queries/keys";
 import { freeWords } from "@/renderer/tree/listCards";
 import { shadeWords } from "@/renderer/tree/monthGrid";
@@ -26,7 +27,6 @@ import { treeStore } from "@/renderer/tree/store";
 import { byKey, oneList, SHEET_TICK, timeKey } from "@/renderer/tree/todo";
 import type { Collection } from "@/renderer/views";
 import { setAppearance } from "@/ui/appearance";
-import { useUndo } from "@/ui/UndoRing";
 import { COLORS, EXPENSES_CALENDAR, PAGE_DARK_INK, THEME, TICK_FILL, TODO_CALENDAR } from "@/ui/tokens";
 
 import { drawCard, drawCards, monthDays, NOW, SLUG, stateOf, TODAY_DATA } from "../../../test-utils/tree-fixture";

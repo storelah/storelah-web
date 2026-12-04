@@ -1,14 +1,14 @@
 // What a change says as she lands back on the app (board `.toast`): one line in the one toast look (ui/Toast.tsx
 // ToastPill, 12 corners) over the bar, for 2.2 s; and, where the change can be taken back, the undo ring at the bottom
-// left instead (ui/UndoRing.tsx, round 88), drawn wherever the toast is. While a row's preview card is open over the
-// page, the card's holder draws them above the card's dim, over the dock (the board's `.toast` sits over its
+// left instead (features/shell/UndoRing.tsx, round 88), drawn wherever the toast is. While a row's preview card is open
+// over the page, the card's holder draws them above the card's dim, over the dock (the board's `.toast` sits over its
 // `.overlay`), and the page's own step aside, so a save in the card says it once.
 import { useEffect } from "react";
 import { AccessibilityInfo, StyleSheet } from "react-native";
 import { create } from "zustand";
 
+import { UndoRing } from "@/features/shell/UndoRing";
 import { ToastPill } from "@/ui/Toast";
-import { UndoRing } from "@/ui/UndoRing";
 
 const TOAST_MS = 2200;
 

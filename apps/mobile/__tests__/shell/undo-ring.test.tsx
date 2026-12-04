@@ -1,6 +1,7 @@
-// The undo ring (ui/UndoRing.tsx; board v113, round 88, `.undo-ring`): every Undo in the app, a 44 round button at the
-// bottom left level with the dock, on the dock's glass with undo-2 and an ink ring that fills over the window. A tap
-// undoes; the window ends it; a newer offer replaces it; VoiceOver hears it once; Reduce Motion draws the ring whole.
+// The undo ring (features/shell/UndoRing.tsx; board v113, round 88, `.undo-ring`): every Undo in the app, a 44 round
+// button at the bottom left level with the dock, on the dock's glass with undo-2 and an ink ring that fills over the
+// window. A tap undoes; the window ends it; a newer offer replaces it; VoiceOver hears it once; Reduce Motion draws the
+// ring whole.
 import { act, fireEvent, render, screen } from "@testing-library/react-native";
 import * as ReactNative from "react-native";
 import { StyleSheet } from "react-native";
@@ -9,9 +10,9 @@ import { SafeAreaProvider } from "react-native-safe-area-context";
 import { Circle } from "react-native-svg";
 
 import { FlowToast, useFlowToast } from "../../src/features/numbers/FlowToast";
+import { UNDO_MS, UndoRing, useUndo } from "../../src/features/shell/UndoRing";
 import { setAppearance } from "../../src/ui/appearance";
 import { DOCK, UNDO_RING } from "../../src/ui/tokens";
-import { UNDO_MS, UndoRing, useUndo } from "../../src/ui/UndoRing";
 
 // A phone with a home indicator: the dock's foot 16 up, its middle 48 up.
 const METRICS = { frame: { x: 0, y: 0, width: 393, height: 852 }, insets: { top: 59, bottom: 34, left: 0, right: 0 } };
