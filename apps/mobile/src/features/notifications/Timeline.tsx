@@ -15,7 +15,7 @@
 // v111 `SHEETS["n-commit"]`, features/record/CommitmentPreview.tsx), a money figure (and Today's commitment, which
 // comes from Home's line with no row to read) its app's page. It swipes left to one Done (./SwipeRow.tsx, round 88):
 // every Today card and a Coming up to-do, not a commitment (it changes through Settings); done, the undo ring offers to
-// take it back (ui/UndoRing.tsx).
+// take it back (features/shell/UndoRing.tsx).
 //
 // The tab: Home's line always lands on Today (useNotificationsDay.showToday), at the top; otherwise the last tab stays.
 // Pick a day (app/pick-day.tsx) goes to Today for today, else to Coming up with that day's weekday just under the held
@@ -68,6 +68,7 @@ import { FlowToast } from "@/features/numbers/FlowToast";
 import { CommitmentPreview, type CommitmentApp } from "@/features/record/CommitmentPreview";
 import { EntryDrawer } from "@/features/record/RowDrawer";
 import { useFloatingTabBarHeight } from "@/features/shell/FloatingTabBar";
+import { useUndo } from "@/features/shell/UndoRing";
 import { appBundleQuery, useAppBundle, useApps } from "@/lib/api/queries/apps";
 import { LINKS } from "@/lib/links";
 import { Segmented } from "@/renderer/blocks/Segmented";
@@ -91,7 +92,6 @@ import {
   useShelfInk,
   useTheme,
 } from "@/ui/tokens";
-import { useUndo } from "@/ui/UndoRing";
 
 import { AppFilter } from "./AppFilter";
 import { HeldTop, HeldUnderBar, useBarFoot } from "./HeldUnderBar";

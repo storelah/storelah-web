@@ -15,6 +15,7 @@ import { TO_DO_SPEC, WEEK_CARD as WEEK_R9 } from "@storelah/shared/templates/tod
 import { limSample, TO_DO_TODAY } from "@storelah/shared/templates/todo-sample";
 
 import { useFlowToast } from "@/features/numbers/FlowToast";
+import { useUndo } from "@/features/shell/UndoRing";
 import { qk } from "@/lib/api/queries/keys";
 import { resetPeriods, treeStore } from "@/renderer/tree/store";
 import type { Collection } from "@/renderer/views";
@@ -22,7 +23,6 @@ import { BackToTodayGlyph } from "@/renderer/tree/icons";
 import { stripMark } from "@/renderer/tree/weekTiles";
 import { dayByName } from "@/renderer/tree/listCards";
 import { setAppearance } from "@/ui/appearance";
-import { useUndo } from "@/ui/UndoRing";
 import {
   COLORS,
   DATE_MARK,

@@ -21,7 +21,7 @@ import {
 import { useChangeWash } from "@/features/capture/change-wash";
 import { NOT_SAVED } from "@/features/capture/WhereSheet";
 import { useFlowToast } from "@/features/numbers/FlowToast";
-import { useUndo } from "@/ui/UndoRing";
+import { useUndo } from "@/features/shell/UndoRing";
 
 jest.mock("@/lib/auth/client", () => ({ authClient: { getCookie: jest.fn(async () => "storelah.session=abc") } }));
 jest.mock("@/lib/auth/session", () => ({ useSession: () => ({ state: "ready", me: { user: { id: "user-a" } } }) }));

@@ -97,9 +97,8 @@ Expenses' rules hold here too ([its README](../expenses-template/README.md)); th
     `#ff9505` and `#ffa716`. On it the Dark name pill ("To-do", `#3d1a00` with `#fff`, round 67), the 36 px "+" disc that opens the
     New to-do drawer in one tap, and "5" / "this week" (how many are still to do this week).
   - **In Notifications,** To-do's cards carry its badge (`#ffb627` with `#3d1a00`, round 63): its reminders on their
-    day (at their time, else 8 am) and an overdue one once a day at 9 am. Swipe left for Later and Done, with Undo
-    (decided 30 Nov, not drawn on the board); Done also ticks the to-do off in To-do: "Done, and ticked off in To-do ·
-    Undo", and Undo puts both back.
+    day (at their time, else 8 am) and an overdue one once a day at 9 am. A card swipes left to one Done (round 88),
+    which also ticks the to-do off in To-do; the undo ring puts both back.
   - **In Home's Recently added,** a to-do's row is its title with when it's due on the right ("Due today, 8 pm", "Due
     20 Nov, 5 pm", "Overdue" alone in red; none when undated; "Done" once done), over "To-do · 10 minutes ago".
 - **The floating bar** fades into the page's white.
@@ -210,7 +209,7 @@ the to-do) and **Priority** (Low, Normal, High; Normal by default).
 - **Notes:** "Notes", "Add details", a multi-line field of 1 to 4 lines, growing, right under What.
 
 Save says "Saved to Work" for a new one, "Saved" for an edit; an empty What says "Say what it is." under it. Edit has
-Delete, with "Deleted" and Undo. A tick says "Done" with Undo.
+Delete, with the undo ring ("Undo Deleted"). A tick offers the undo ring too ("Undo Done"); no toast says either.
 
 ## Visual values
 

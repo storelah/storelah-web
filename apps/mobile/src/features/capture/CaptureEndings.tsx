@@ -4,8 +4,9 @@
 //  - `no_place` (words that fit none of the apps): the card goes after Understanding and "Where should this go?" opens
 //    (WhereSheet.tsx);
 //  - `changed` (a spoken change made): its values are marked for the wash (change-wash.tsx) and the undo ring offers to
-//    take "Changed" back (ui/UndoRing.tsx, 4 s), sending the values from before back (PATCH /api/records/:id). A change from a preview's mic lands
-//    on that preview, which redraws in place; one the dock mic heard opens that entry's preview over the page;
+//    take "Changed" back (features/shell/UndoRing.tsx, 4 s), sending the values from before back (PATCH
+//    /api/records/:id). A change from a preview's mic lands on that preview, which redraws in place; one the dock mic
+//    heard opens that entry's preview over the page;
 //  - `change_locked` (a change aimed at a locked number: a commitment, the savings plan): nothing changed; the card goes
 //    and that number's own checked Change step opens with what was heard filled in (LockedChange, lockedPrefill: the
 //    commitment found by its row's id, its amount, day and end, the plan's savings, and the pay month either starts
@@ -28,6 +29,7 @@ import { changePath } from "@/features/numbers/open-change";
 import { useNumbersDraft } from "@/features/numbers/draft";
 import { useFlowToast } from "@/features/numbers/FlowToast";
 import { EntryDrawer } from "@/features/record/RowDrawer";
+import { useUndo } from "@/features/shell/UndoRing";
 import { failureText } from "@/lib/api/client";
 import { useAppBundle } from "@/lib/api/queries/apps";
 import { useMoneyFacts } from "@/lib/api/queries/money";
@@ -35,7 +37,6 @@ import { useUpdateRecord } from "@/lib/api/queries/records";
 import { LINKS } from "@/lib/links";
 import { haptic } from "@/ui/haptics";
 import { LookProvider, lookOf } from "@/ui/tokens";
-import { useUndo } from "@/ui/UndoRing";
 
 import { markChange } from "./change-wash";
 import { dismissCard } from "./JobCardStack";

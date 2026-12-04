@@ -51,7 +51,7 @@ tags: [data]
           visible: "Maestro lunch.*"
           timeout: 10000
       - takeScreenshot: SIM-DATA-tinted
-      # Sideways the table goes first; at its right end the row swipes, and Delete offers Undo.
+      # Sideways the table goes first; at its right end the row swipes, and Delete offers the undo ring.
       - swipe:
           start: "90%,40%"
           end: "10%,40%"
@@ -69,12 +69,11 @@ tags: [data]
       - tapOn:
           id: "table-expenses-delete"
       - extendedWaitUntil:
-          visible:
-            id: "flow-toast-undo"
+          visible: "Undo Deleted"
           timeout: 5000
       - takeScreenshot: SIM-DATA-deleted
       - tapOn:
-          id: "flow-toast-undo"
+          id: "undo-ring"
       - swipe:
           start: "50%,40%"
           end: "95%,40%"

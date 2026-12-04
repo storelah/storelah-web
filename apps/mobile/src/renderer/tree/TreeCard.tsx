@@ -16,6 +16,7 @@ import type { BlocksConfig } from "@storelah/shared/registry/types/blocks";
 import { useFlowToast } from "@/features/numbers/FlowToast";
 import { StartSheet } from "@/features/numbers/StartSheet";
 import { EntryDrawer } from "@/features/record/RowDrawer";
+import { useUndo } from "@/features/shell/UndoRing";
 import { failureText } from "@/lib/api/client";
 import { useAppBundle } from "@/lib/api/queries/apps";
 import { blocksPageQuery } from "@/lib/api/queries/data";
@@ -23,7 +24,6 @@ import { useUpdateRecord } from "@/lib/api/queries/records";
 import { useAppCurrency } from "@/lib/api/queries/currency";
 import { CurrencyContext } from "@/lib/currency";
 import { haptic } from "@/ui/haptics";
-import { useUndo } from "@/ui/UndoRing";
 
 import { useGlance } from "../glance";
 import type { RenderCtx } from "../views/view";

@@ -46,11 +46,10 @@ The founder's picks of the night v88 was made. They hold over anything older on 
    dark `#16234a` with `#6b97ff`.
 4. **The Expenses calendar opens on Heatmap**, under a switch that reads "Heatmap | Activity" (round 63).
 5. **Currency is set in onboarding** (round 64): the salary step's Currency row, MYR ("RM") by default.
-6. **Notifications cards get swipe-left Later and Done, with Undo.** This is **not drawn on the board**. Build it
-   with the app's existing swipe row pattern, the one the old Messages sheet used: a left swipe shows Later and Done
-   under the card's end (Later opens the Remind me menu, "10 minutes", "30 minutes", "1 hour"; Done clears it, and on
-   a to-do also ticks it off in To-do), each with an accessibility action of the same name and a toast with Undo
-   ("Reminder in 1 hour · Undo", "Done, and ticked off in To-do · Undo").
+6. **Notifications cards swipe left to one Done** (superseded by round 88, board v113 `.n-sw`): the card follows the
+   finger; let go past 50 px it rests open on Done (76 px, the ink with the page's words), past 40% of its width (or
+   Done tapped) it slides out and the list closes up. Done clears it, and on a to-do also ticks it off in To-do; Done is
+   its accessibility action too. No Later. The Undo is the undo ring (round 88, `.undo-ring`), never a toast.
 7. **"You have N new reminders today" opens Notifications on Today** (round 63).
 
 ## Rounds 68 to 74 (30 Nov)
@@ -270,7 +269,7 @@ status bar.
   - **Line 2:** the title, 400 16/22.
   - **Line 3:** the note, 14/20 in `--ink-3`, only when there is one.
   - A tap opens the item in its app.
-  - **Swipe left for Later and Done, with Undo** (decided 30 Nov, not on the board): see "Decided on 30 Nov 2026"
+  - **Swipe left to one Done** (round 88, `.n-sw`), with the undo ring to take it back: see "Decided on 30 Nov 2026"
     above.
 - **Pick a day** (`SHEETS["n-date"]`): a calendar sheet; a date picked becomes the day in focus and the list scrolls to
   it.
@@ -497,8 +496,7 @@ On the app page, cards have no fill, only a hairline on top (round 53); elsewher
 
 - **The clock is fixed** at Sunday 15 Nov 2026, 9:41, so a row can't be watched landing.
 - **Speech and Claude aren't simulated.**
-- **Swipe-left Later and Done on Notifications cards** (decided 30 Nov) isn't drawn; build it from the app's existing
-  swipe row (above).
+- **The Done swipe and the undo ring** are drawn since round 88 (board v113); build them to it.
 - **Still open after v88:**
   1. "Show items from" (a switch per app for what reminds you) has no way in now that the Messages sheet can't be
      reached.

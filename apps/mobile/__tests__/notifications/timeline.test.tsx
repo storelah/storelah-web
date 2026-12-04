@@ -22,13 +22,13 @@ import { heldLine, heldShift, HeldTop, HeldUnderBar } from "@/features/notificat
 import { gridPath, TitleGrid, TITLE_GRID } from "@/features/notifications/TitleGrid";
 import { DOCK_HEIGHT } from "@/features/shell/FloatingTabBar";
 import { useFlowToast } from "@/features/numbers/FlowToast";
+import { UndoRing, useUndo } from "@/features/shell/UndoRing";
 import { qk } from "@/lib/api/queries/keys";
 import { LINKS } from "@/lib/links";
 import { useNotificationsDay } from "@/store/notifications-day";
 import { useUpNextHidden } from "@/store/up-next";
 import { setAppearance } from "@/ui/appearance";
 import { COLORS, SHELF_LIGHT, THEME, TIMELINE_FOCUS, TIMELINE_RAIL } from "@/ui/tokens";
-import { useUndo } from "@/ui/UndoRing";
 
 const mockPush = jest.fn();
 let mockParams: { entry?: string } = {};
@@ -174,7 +174,14 @@ function show({ home = true, apps = APPS }: { home?: boolean; apps?: typeof APPS
       <QueryClientProvider client={client}>{children}</QueryClientProvider>
     </SafeAreaProvider>
   );
-  return render(<NotificationsScreen />, { wrapper });
+  // The undo ring is the dock's layer's (app/(tabs)/_layout.tsx), drawn over the screen.
+  return render(
+    <>
+      <NotificationsScreen />
+      <UndoRing />
+    </>,
+    { wrapper },
+  );
 }
 
 beforeEach(() => {

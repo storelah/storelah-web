@@ -6,7 +6,8 @@
 // stands. A tap takes the change back and the ring goes; a newer offer takes its place (the older change stands).
 // VoiceOver and TalkBack hear "<what>. Undo available." once, and the button is "Undo <what>". Under Reduce Motion the
 // ring is drawn whole and still, and the button goes without fading. The window is the store's, not a drawing's, so
-// every place that draws the ring (a page's, a sheet's: features/numbers/FlowToast.tsx) shows the same moment.
+// every place that draws the ring (a page's, a sheet's: features/numbers/FlowToast.tsx) shows the same moment. It
+// lives beside the dock it stands with, and draws on its glass.
 import { useEffect } from "react";
 import { AccessibilityInfo, StyleSheet } from "react-native";
 import Animated, {
@@ -22,13 +23,13 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Svg, { Circle } from "react-native-svg";
 import { create } from "zustand";
 
-import { DockGlass } from "@/features/shell/DockGlass";
-import { dockBottom, TAB_BAR_HEIGHT } from "@/features/shell/FloatingTabBar";
 import { BackToTodayGlyph } from "@/renderer/tree/icons";
+import { EASE_OUT } from "@/ui/motion";
+import { PressableScale } from "@/ui/Pressable";
+import { DOCK, UNDO_RING, useSchemed } from "@/ui/tokens";
 
-import { EASE_OUT } from "./motion";
-import { PressableScale } from "./Pressable";
-import { DOCK, UNDO_RING, useSchemed } from "./tokens";
+import { DockGlass } from "./DockGlass";
+import { dockBottom, TAB_BAR_HEIGHT } from "./FloatingTabBar";
 
 /** How long a change can be taken back (the toast's Undo had the same 4 s). */
 export const UNDO_MS = 4000;
@@ -141,7 +142,8 @@ function Ring({ offer, above, announce }: { offer: Offer; above?: number; announ
 }
 
 const styles = StyleSheet.create({
-  place: { position: "absolute", left: UNDO_RING.left },
+  // Over whatever it is drawn beside at the foot: the dock's fades and pieces, a sheet's foot.
+  place: { position: "absolute", left: UNDO_RING.left, zIndex: 1 },
   button: {
     width: SIZE,
     height: SIZE,

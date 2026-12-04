@@ -14,13 +14,13 @@ import { TO_DO_SPEC } from "@storelah/shared/templates/todo";
 import { useSettingsHub } from "@/features/app/settings-hub";
 import { useNumbersDraft } from "@/features/numbers/draft";
 import { useFlowToast } from "@/features/numbers/FlowToast";
+import { UNDO_MS, useUndo } from "@/features/shell/UndoRing";
 import { salaryLine, TemplateSettings } from "@/features/structure/TemplateSettings";
 import type { AppBundle } from "@/lib/api/queries/apps";
 import { qk } from "@/lib/api/queries/keys";
 import { confirmDestructive } from "@/ui/alerts";
 import { setAppearance } from "@/ui/appearance";
 import { PAGE_DARK_INK, THEME, ThemeInkProvider } from "@/ui/tokens";
-import { UNDO_MS, useUndo } from "@/ui/UndoRing";
 
 jest.mock("@/lib/auth/client", () => ({ authClient: { getCookie: jest.fn(async () => "storelah.session=abc") } }));
 const mockApiFetch = jest.fn();

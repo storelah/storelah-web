@@ -49,6 +49,7 @@ import {
   WhenField,
 } from "@/features/setup/Drawer";
 import { Cta, Hint } from "@/features/setup/parts";
+import { useUndo } from "@/features/shell/UndoRing";
 import { failureText } from "@/lib/api/client";
 import type { AppBundle } from "@/lib/api/queries/apps";
 import { useMoneyFacts, useNumbers } from "@/lib/api/queries/money";
@@ -65,7 +66,6 @@ import { haptic } from "@/ui/haptics";
 import { EASE_OUT, KEEP_UNDER_REDUCE_MOTION } from "@/ui/motion";
 import { ShimmerBar, useShimmer } from "@/ui/SkeletonCard";
 import { useUpNextInk } from "@/ui/tokens";
-import { useUndo } from "@/ui/UndoRing";
 
 import { InPlaceEdit, loggedKeys } from "./InPlaceEdit";
 import { rowView, type ViewLine } from "./preview";
@@ -466,7 +466,7 @@ function RowSheet({
         <>
           <ChangeByVoiceLayer recordId={row.id} />
           {/* What a save says, once: over the dock above the card's dim, the page's own toast stepping aside. */}
-          <FlowToast over />
+          <FlowToast over ring={{}} />
         </>
       }
       testID="row-sheet"
