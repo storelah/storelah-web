@@ -3709,20 +3709,6 @@ table.ltable { table-layout: fixed; border-collapse: separate; border-spacing: 0
 #display .sv81 .btn-del { margin: -6px 0 -10px; }
 @media (prefers-reduced-motion: reduce) { #display .sv81 .sv-vmic.rec { animation: none; } #display .sv81 .sv-b:active { transform: none; } }
 
-/* 2. The dock, as the app draws it (DockGlass.tsx; tokens.ts DOCK and DOCK_SHADOW). */
-/* The frost lies over the system's own material (BlurView's systemChromeMaterial, Liquid Glass's glass), which the
-   browser can't draw: a second layer stands in for it (light white .75, dark #3e3e42 at .75), set against the phone's
-   own screenshots so what passes under the dock shows as little as there (its colour under 10%). */
-:root { --dka-frost: rgba(255, 255, 255, .6); --dka-mat: rgba(255, 255, 255, .75); --dka-solid: #ffffff;
-  --dka-rim: inset 0 0 2px 1px rgba(0, 0, 0, .15), inset 0 0 10px 4px rgba(0, 0, 0, .1), inset 0 4px 16px rgba(17, 17, 26, .05), inset 0 8px 24px rgba(17, 17, 26, .05), inset 0 16px 56px rgba(17, 17, 26, .05); }
-@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --dka-frost: rgba(0, 0, 0, .45); --dka-mat: rgba(62, 62, 66, .75); --dka-solid: #2c2c30; --dka-rim: inset 0 0 2px 1px rgba(255, 255, 255, .35), inset 0 0 10px 4px rgba(255, 255, 255, .15); } }
-:root[data-theme="dark"] { --dka-frost: rgba(0, 0, 0, .45); --dka-mat: rgba(62, 62, 66, .75); --dka-solid: #2c2c30; --dka-rim: inset 0 0 2px 1px rgba(255, 255, 255, .35), inset 0 0 10px 4px rgba(255, 255, 255, .15); }
-#display .dock.gs-app .dbar :is(.dpill, .orb) { background: linear-gradient(var(--dka-frost), var(--dka-frost)), var(--dka-mat); -webkit-backdrop-filter: blur(20px) saturate(1.8); backdrop-filter: blur(20px) saturate(1.8);
-  box-shadow: var(--dka-rim), 0 4px 16px rgba(17, 17, 26, .05), 0 8px 24px rgba(17, 17, 26, .05), 0 16px 56px rgba(17, 17, 26, .05); }
-#display .dock.gs-app .dbar :is(.dpill, .orb)::before, #display .dock.gs-app .dbar :is(.dpill, .orb)::after { content: none; }
-#display .dock.gs-app:is(.rec, .hold) .dbar .orb { background: var(--brand); color: var(--on-brand); -webkit-backdrop-filter: none; backdrop-filter: none; box-shadow: none; }
-@media (prefers-reduced-transparency: reduce) { #display .dock.gs-app .dbar :is(.dpill, .orb) { background: var(--dka-solid); -webkit-backdrop-filter: none; backdrop-filter: none; } }
-
 /* 6. The mic in the black icons' colour ("turn to similar colour to the black icons instead"): the dock's ink, as the
    bell in front; white on the blue disc while it listens. */
 #display .dock .dbar .orb { color: var(--dock-on); }
@@ -3817,6 +3803,48 @@ table.ltable { table-layout: fixed; border-collapse: separate; border-spacing: 0
 :root, :root[data-look] { --hm1: #caf0f8; --hm2: #90e0ef; --hm3: #0077b6; --hm4: #dc2626; --hm1-t: #0a0a0a; --hm2-t: #0a0a0a; --hm3-t: #ffffff; --hm4-t: #ffffff; }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]), :root[data-look]:not([data-theme="light"]) { --hm1: #90e0ef; --hm2: #00b4d8; --hm3: #0077b6; --hm4: #dc2626; --hm1-t: #121214; --hm2-t: #121214; --hm3-t: #ffffff; --hm4-t: #ffffff; } }
 :root[data-theme="dark"], :root[data-look][data-theme="dark"] { --hm1: #90e0ef; --hm2: #00b4d8; --hm3: #0077b6; --hm4: #dc2626; --hm1-t: #121214; --hm2-t: #121214; --hm3-t: #ffffff; --hm4-t: #ffffff; }
+</style>
+<style>
+/* ROUND 87 (4 Dec, the founder's seven comments) */
+
+/* 1. Notifications' today (founder: "the black for todays date is a little odd ... white bg, red text above", with
+   Apple Calendar's icon as the reference): the day in focus sits on a white tile lifted by round 70's soft shadow (0 1 2
+   and 0 2 8 of rgba(17,17,26,.08/.10)); today's weekday is red (#dc2626, 4.83:1 on white) over its number in ink. A
+   picked later day keeps its weekday grey. The tile stays white in dark mode, as the reference on black. */
+#view .n-tl2 .n-list.n61l .n-node:is(.now, .on), #view .n-tl2 .n-list.n61l .n-grp.n-pick .n-node { background: #ffffff; box-shadow: 0 1px 2px rgba(17, 17, 26, .08), 0 2px 8px rgba(17, 17, 26, .1); }
+#view .n-tl2 .n-list.n61l .n-node:is(.now, .on) .n-num, #view .n-tl2 .n-list.n61l .n-grp.n-pick .n-node .n-num { color: #0a0a0a; }
+#view .n-tl2 .n-list.n61l .n-node:is(.now, .on) .n-mon, #view .n-tl2 .n-list.n61l .n-grp.n-pick .n-node .n-mon { color: #6b6b73; }
+#view .n-tl2 .n-list.n61l .n-node.now .n-mon, #view .n-tl2 .n-list.n61l .n-grp.n-pick .n-node.now .n-mon { color: #dc2626; font-weight: 600; }
+
+/* 3. One palette on the Overview (founder: "The blue def doesnt match, prefer to the above spending breakdown colour
+   chart"): the deep blue that wasn't on the chart (#0077b6) becomes the chart's own navy, Food's #03045e, for the
+   heatmap's 66-100% (white numbers, 17.75:1) and for Salary breakdown's Already spent. Dark keeps #0077b6, which is the
+   dark chart's own first colour. */
+:root, :root[data-look] { --hm3: #03045e; }
+:root { --bk-used: #03045e; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]), :root[data-look]:not([data-theme="light"]) { --hm3: #0077b6; } :root:not([data-theme="light"]) { --bk-used: #90e0ef; } }
+:root[data-theme="dark"], :root[data-look][data-theme="dark"] { --hm3: #0077b6; }
+:root[data-theme="dark"] { --bk-used: #90e0ef; }
+
+/* 5. Empty states (founder: "border seems to thick", "lighter grey consistently for all the empty placeholders, place them
+   vertically balanced for all the placeholders of all screens"):
+   - the picture is Phosphor's Tray at its Thin weight (2 px at 64), in Apple's systemGray3 (#c7c7cc; dark #48484a),
+     the same on every screen;
+   - in a card or a list it has the same room above and below (24, no shorter top);
+   - on a page of its own (Notifications with nothing to show, an empty table on Data) it stands in the middle of the
+     room left between what is above it and the dock or the search (an empty Notifications page keeps only the
+     dock's 68 at its foot, not the list's 130, so the middle is the middle of what shows). */
+:root { --es-art: #c7c7cc; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --es-art: #48484a; } }
+:root[data-theme="dark"] { --es-art: #48484a; }
+#display .es-art, #display .es-f .es-art { color: var(--es-art); }
+#display .es, #display .es.es-list, #display .tday-body > .es { padding-top: 24px; padding-bottom: 24px; }
+#display .n-grp .es.es-n { padding-top: 4px; padding-bottom: 4px; }
+#display .scr.notif:has(> .n-body > .es) { display: flex; flex-direction: column; padding-bottom: 68px; }
+#display .scr.notif > .n-body:has(> .es) { flex: 1 0 auto; align-content: center; }
+#display .abody:has(> .ltab .es) > .ltab { flex: 1 0 auto; display: flex; flex-direction: column; }
+#display .abody > .ltab:has(.es) > .lwrap { flex: 1 0 auto; display: flex; flex-direction: column; }
+#display .abody > .ltab > .lwrap > .es { flex: 1 0 auto; align-content: center; }
 </style>
 <script>
 (() => {
@@ -4087,7 +4115,7 @@ table.ltable { table-layout: fixed; border-collapse: separate; border-spacing: 0
       firstO: -4, firstMonth: false, calO: 0, calDay: null, cur: "MYR",
       stack: ["template"], nav: "apps", tab: "overview", dtab: 0, sheet: null, draft: null,
       search: { open: false, q: "" },
-      homeApp: "apps", dfLoad: true, todayTiles: ["td-over", "td-due", "exp-spent"], upShow: {}, dfSnooze: new Set(), dfLast: null, wDone: new Set(), wHist: [], wOpen: false, wStory: 0, wSkip: [], wFront: null, tdM: tdFresh(), tdE: { ...tdFresh(), items: [], created: TODAY }, tdWho: "todo", todoDone: new Set(), salMonth: 4, claude: false, dayO: 0, dayPick: null, showIncome: false, calItem: null,
+      homeApp: "apps", dfLoad: true, todayTiles: ["td-over", "td-due", "exp-spent"], upShow: {}, dfSnooze: new Set(), dfLast: null, wDone: new Set(), wHist: [], wOpen: false, wStory: 0, wSkip: [], wFront: null, tdM: tdFresh(), tdE: { ...tdFresh(), items: [], created: TODAY }, tdWho: "todo", todoDone: new Set(), salMonth: 4, claude: false, dayO: 0, dayPick: null, showIncome: true, calItem: null,
       // Apps deleted from their Settings (back with Undo, a reload or Start over); when Aina made Expenses; Notifications'
       // tab and the day picked in it.
       gone: new Set(), created: new Date(2026, 5, 25), nTab: "today", nDay: null,
@@ -4738,7 +4766,7 @@ table.ltable { table-layout: fixed; border-collapse: separate; border-spacing: 0
   // ContentUnavailableView and Primer's Blankslate draw the glyph in the secondary grey for the same reason).
   // B, F and G take the page's greys as tokens so they follow dark mode; H keeps the emoji's own colours.
   const EMPTY_ART = {
-    a: { n: "Phosphor tray", svg: `<svg viewBox="0 0 256 256" preserveAspectRatio="xMidYMax meet" fill="currentColor"><path d="M216,48V160H179.31a8,8,0,0,0-5.66,2.34l-19.31,19.32a8,8,0,0,1-5.66,2.34H107.31a8,8,0,0,1-5.66-2.34L82.34,162.34A8,8,0,0,0,76.68,160H40V48a8,8,0,0,1,8-8H208A8,8,0,0,1,216,48Z" opacity="0.2"/><path d="M208,32H48A16,16,0,0,0,32,48V208a16,16,0,0,0,16,16H208a16,16,0,0,0,16-16V48A16,16,0,0,0,208,32Zm0,16V152h-28.7A15.86,15.86,0,0,0,168,156.69L148.69,176H107.31L88,156.68A15.89,15.89,0,0,0,76.69,152H48V48Zm0,160H48V168H76.69L96,187.32A15.89,15.89,0,0,0,107.31,192h41.38A15.86,15.86,0,0,0,160,187.31L179.31,168H208v40Z"/></svg>` },
+    a: { n: "Phosphor tray", svg: `<svg viewBox="0 0 256 256" preserveAspectRatio="xMidYMax meet" fill="none"><rect x="40" y="40" width="176" height="176" rx="8" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="8"/><path d="M40,160H76.69a8,8,0,0,1,5.65,2.34l19.32,19.32a8,8,0,0,0,5.65,2.34h41.38a8,8,0,0,0,5.65-2.34l19.32-19.32a8,8,0,0,1,5.65-2.34H216" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="8"/></svg>` },
     b: { n: "Ant Design tray", svg: `<svg viewBox="0 0 64 41" preserveAspectRatio="xMidYMax meet" ><g transform="translate(0 1)" fill="none" fill-rule="evenodd"><ellipse fill="var(--surface-2)" cx="32" cy="33" rx="32" ry="7"/><g fill-rule="nonzero" stroke="var(--ink-3i)"><path d="M55 12.8 44.9 1.3Q44 0 42.9 0H21.1q-1.2 0-2 1.3L9 12.8V22h46z"/><path d="M41.6 16c0-1.7 1-3 2.2-3H55v18.1c0 2.2-1.3 3.9-3 3.9H12c-1.7 0-3-1.7-3-3.9V13h11.2c1.2 0 2.2 1.3 2.2 3s1 2.9 2.2 2.9h14.8c1.2 0 2.2-1.4 2.2-3" fill="var(--bg)"/></g></g></svg>` },
     c: { n: "Phosphor calendar", svg: `<svg viewBox="0 0 256 256" preserveAspectRatio="xMidYMax meet" fill="currentColor"><path d="M216,48V88H40V48a8,8,0,0,1,8-8H208A8,8,0,0,1,216,48Z" opacity="0.2"/><path d="M208,32H184V24a8,8,0,0,0-16,0v8H88V24a8,8,0,0,0-16,0v8H48A16,16,0,0,0,32,48V208a16,16,0,0,0,16,16H208a16,16,0,0,0,16-16V48A16,16,0,0,0,208,32ZM72,48v8a8,8,0,0,0,16,0V48h80v8a8,8,0,0,0,16,0V48h24V80H48V48ZM208,208H48V96H208V208Z"/></svg>` },
     d: { n: "Octicons inbox", svg: `<svg viewBox="0 0 24 24" preserveAspectRatio="xMidYMax meet" fill="currentColor"><path d="M4.801 3.57A1.75 1.75 0 0 1 6.414 2.5h11.174c.702 0 1.337.42 1.611 1.067l3.741 8.828c.04.092.06.192.06.293v7.562A1.75 1.75 0 0 1 21.25 22H2.75A1.75 1.75 0 0 1 1 20.25v-7.5c0-.1.02-.199.059-.291L4.8 3.571ZM6.414 4a.25.25 0 0 0-.23.153L2.88 12H8a.75.75 0 0 1 .648.372L10.18 15h3.638l1.533-2.628a.75.75 0 0 1 .64-.372l5.13-.051-3.304-7.797a.25.25 0 0 0-.23-.152ZM21.5 13.445l-5.067.05-1.535 2.633a.75.75 0 0 1-.648.372h-4.5a.75.75 0 0 1-.648-.372L7.57 13.5H2.5v6.75c0 .138.112.25.25.25h18.5a.25.25 0 0 0 .25-.25Z"/></svg>` },
@@ -8659,12 +8687,32 @@ ${tdWhenPanel(x)}</div>`;
     if (dr && !reduce) dr.animate([{ opacity: 1, transform: "none" }, { opacity: 0, transform: "translateY(64px) scale(.18)" }], { duration: 260, easing: "cubic-bezier(.4,0,.6,1)", fill: "forwards" });
     micLater(() => { if (dr) dr.remove(); if (dim) dim.remove(); micSend(MIC_SAY.heard, MIC_LIVE_STEPS, -1); }, reduce ? 0 : 240);
   }
-  // Round 81 (founder: "This glass visual effect is not onto the app's current code, i want it to be similar 100%"):
-  // the dock's two pieces are drawn as the app draws them (apps/mobile src/features/shell/DockGlass.tsx and ui/tokens.ts
-  // DOCK, DOCK_SHADOW): the system's blur under a white frost of .6 (dark: black .45), Glass Surface's rim inside, its
-  // three soft shadows under; solid white (dark #2c2c30) under Reduce Transparency. Round 70's SVG refraction, which bent
-  // and split the colours of what passed under it, is gone: the app never drew it.
-  dock.classList.add("gs-app");
+  // Round 87 (founder: "there was a previous version of the glass look i prefer that"): round 70 and 71's Glass Surface
+  // again, as v104 drew it; round 81's calibrated app material is gone.
+  // Round 70 (founder: "glass visual effect ui needs some transaparency similar to reactbits.dev/components/glass-surface"):
+  // the dock's two pieces are React Bits' Glass Surface (DavidHDev/react-bits, src/content/Components/GlassSurface), its
+  // demo's "tabs" preset: borderWidth .07, brightness 50, opacity .93, blur 11, displace .5 (round 71: 3, its "frost" preset's), backgroundOpacity .1 (round 71: .6),
+  // saturation 1, distortionScale -180, channel offsets 0 / 10 / 20, x R, y G, blend difference. Where the browser can
+  // refract the backdrop through an SVG filter (Chromium), each piece bends and splits what is behind its edges through a
+  // displacement map made for its size, as the component does; Safari and Firefox get the component's frosted fallback.
+  {
+    const ua = navigator.userAgent, webkit = /Safari/.test(ua) && !/Chrome/.test(ua), firefox = /Firefox/.test(ua);
+    const probe = document.createElement("div");
+    probe.style.backdropFilter = "url(#dk-gl-pill)";
+    const svgOk = !webkit && !firefox && probe.style.backdropFilter !== "";
+    dock.classList.add(svgOk ? "gs-svg" : "gs-frost");
+    // React Bits' generateDisplacementMap: red across, blue down, combined by difference; a neutral grey middle (50%
+    // at .93) blurred 11, inset by half the border width, so only the rim bends what is behind.
+    const gsMap = (w, h, r) => {
+      const edge = Math.min(w, h) * (0.07 * 0.5);
+      const svgText = `<svg width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" xmlns="http://www.w3.org/2000/svg"><defs><linearGradient id="rg" x1="100%" y1="0%" x2="0%" y2="0%"><stop offset="0%" stop-color="#0000"/><stop offset="100%" stop-color="red"/></linearGradient><linearGradient id="bg" x1="0%" y1="0%" x2="0%" y2="100%"><stop offset="0%" stop-color="#0000"/><stop offset="100%" stop-color="blue"/></linearGradient><filter id="sf" filterUnits="userSpaceOnUse" x="0" y="0" width="${w}" height="${h}" color-interpolation-filters="sRGB"><feGaussianBlur stdDeviation="11"/></filter></defs><rect x="0" y="0" width="${w}" height="${h}" fill="black"/><rect x="0" y="0" width="${w}" height="${h}" rx="${r}" fill="url(#rg)"/><rect x="0" y="0" width="${w}" height="${h}" rx="${r}" fill="url(#bg)" style="mix-blend-mode: difference"/><rect x="${edge}" y="${edge}" width="${w - edge * 2}" height="${h - edge * 2}" rx="${r}" fill="hsl(0 0% 50% / 0.93)" filter="url(#sf)"/></svg>`;
+      return `data:image/svg+xml,${encodeURIComponent(svgText)}`;
+    };
+    if (svgOk) {
+      dock.querySelector("#dk-gl-pill feImage").setAttribute("href", gsMap(140, 64, 32));
+      dock.querySelector("#dk-gl-orb feImage").setAttribute("href", gsMap(64, 64, 32));
+    }
+  }
   {
     const orb = dock.querySelector(".orb");
     orb.addEventListener("pointerdown", (e) => {
