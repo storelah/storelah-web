@@ -1,14 +1,12 @@
 import { StyleSheet, View } from "react-native";
 
-import type { MeResponse } from "@storelah/shared/api/contracts";
 import { formatDateTime } from "@storelah/shared/format";
 
+import { countWords as count, usedNow, type Usage } from "@/features/capture/quota";
 import { Card } from "@/ui/Card";
 import { label } from "@/ui/copy";
 import { Text } from "@/ui/Text";
 import { RADII, SPACE, accentShows, cardLook, useAppTheme, useInk } from "@/ui/tokens";
-
-type Usage = MeResponse["usage"][number];
 
 /**
  * What counts against each quota shown, in the person's words (web src/components/UsageQuotas.tsx). Build has ended, so
@@ -20,9 +18,11 @@ const COUNTS: Partial<Record<Usage["quota"], string>> = {
 
 /** "Monday 19 Oct, 12:00 am", Kuala Lumpur time: the week resets at midnight going into a Monday. */
 const resetsOn = (iso: string) => `Monday ${formatDateTime(iso, false)}`;
-const count = (n: number) => n.toLocaleString("en-US");
 
-/** This week's Ingest quota from /api/me. A limit of 0 means no quota, so it gets no bar. */
+/**
+ * This week's Ingest quota from /api/me, as the phone counts it (features/capture/quota.ts: one more for each entry
+ * sent, none once the week has reset). A limit of 0 means no quota, so it gets no bar.
+ */
 export function UsageQuotas({ usage }: { usage: Usage[] }) {
   const theme = useAppTheme();
   const ink = useInk();
@@ -35,14 +35,15 @@ export function UsageQuotas({ usage }: { usage: Usage[] }) {
       <Text variant="heading">{label("This Week")}</Text>
       <Card style={styles.card}>
         {quotas.map((u) => {
-          const full = u.used >= u.limit;
-          const pct = Math.min(100, (u.used / u.limit) * 100);
+          const used = usedNow(u);
+          const full = used >= u.limit;
+          const pct = Math.min(100, (used / u.limit) * 100);
           return (
             <View key={u.quota} style={styles.quota} testID={`quota-${u.quota}`}>
               <View style={styles.head}>
                 <Text variant="body">{u.label}</Text>
                 <Text variant="label" tone={full ? "bad" : "ink2"} tabular>
-                  {`${count(u.used)} of ${count(u.limit)}`}
+                  {`${count(used)} of ${count(u.limit)}`}
                 </Text>
               </View>
               <View
@@ -50,7 +51,7 @@ export function UsageQuotas({ usage }: { usage: Usage[] }) {
                 accessible
                 accessibilityRole="progressbar"
                 accessibilityLabel={`${u.label} used this week`}
-                accessibilityValue={{ min: 0, max: u.limit, now: Math.min(u.used, u.limit) }}
+                accessibilityValue={{ min: 0, max: u.limit, now: Math.min(used, u.limit) }}
               >
                 <View
                   testID={`quota-${u.quota}-fill`}
